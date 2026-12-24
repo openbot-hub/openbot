@@ -3,6 +3,7 @@ import type {
   AgentModelId,
   AgentNotificationLevelsSnapshot,
   AgentProviderId,
+  AgentReasoningEffort,
   CentralAuthUser,
   DirectMessageRealtimeEvent,
   DirectTypingRealtimeEvent,
@@ -556,6 +557,7 @@ interface TeamApiDefaultProvider {
 export interface ProviderDefaultSetting {
   provider: AgentProviderId | null;
   model: AgentModelId | null;
+  effort: AgentReasoningEffort | null;
 }
 
 interface TeamApiLocalServer {

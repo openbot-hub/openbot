@@ -96,7 +96,7 @@ const answer = (message) => {
       return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
     }
     case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: STATE === "no-models" ? [] : [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
+    case "model/list": return write({ id: message.id, result: { data: STATE === "no-models" ? [] : [{ model: "gpt-6-luna", displayName: "GPT-6 Luna", defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }, { reasoningEffort: "high" }] }] } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
@@ -830,6 +830,24 @@ try {
     const created = await create(await login(OWNER), "signed-in");
     assert.equal(created.status, 201);
     return { status: created.status };
+  });
+
+  await step("a new agent with no model of its own starts on the default model and effort of the host", async () => {
+    const { agents } = current();
+    const model = "gpt-6-luna";
+    const add = async (name: string) => {
+      const agent = await runCauseEffect(
+        agents.createAgentProfile({ name, description: "", avatarSeed: name, avatarHue: null }),
+      );
+      return { model: agent.model, effort: agent.reasoningEffort };
+    };
+    await runCauseEffect(agents.setPreferredProvider("codex", model, "high"));
+    assert.deepEqual(await add("chosen"), { model, effort: "high" });
+    await runCauseEffect(agents.setPreferredProvider("codex", model, "ultra"));
+    assert.deepEqual(await add("unsupported"), { model, effort: "medium" });
+    await runCauseEffect(agents.setPreferredProvider("codex", null));
+    assert.deepEqual(await add("recommended"), { model, effort: "medium" });
+    return { model };
   });
 
   report.passed = true;

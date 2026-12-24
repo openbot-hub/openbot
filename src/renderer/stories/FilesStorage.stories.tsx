@@ -52,6 +52,7 @@ const overviewArgs = (): OverviewArgs => ({
   now: FILES_NOW,
   canManage: true,
   onRescan: fn(),
+  opensApps: true,
   onOpenAgent: fn(),
   onOpenConversation: fn(),
   onClear: fn(async () => undefined),
@@ -77,6 +78,11 @@ function OverviewStage(props: { args: OverviewArgs; narrow?: boolean }) {
 export const StorageReady: Story = {
   name: "Storage: Ready",
   render: () => <OverviewStage args={overviewArgs()} />,
+};
+
+export const StorageAppStudioOff: Story = {
+  name: "Storage: App Studio off",
+  render: () => <OverviewStage args={{ ...overviewArgs(), opensApps: false }} />,
 };
 
 export const StorageMember: Story = {
@@ -162,6 +168,7 @@ export const StorageNarrow: Story = {
 const storageArgs = (hostName: string) => ({
   hostName,
   canManage: true,
+  opensApps: true,
   onOpenAgent: fn(),
   onShowMessage: fn(),
 });

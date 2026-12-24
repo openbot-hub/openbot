@@ -577,6 +577,23 @@ try {
   await releaseAll();
 
   busyMessageMode = "steer";
+  await sendAs(asker.id, recipient.id, { ...reply, text: "HOLD-TURN for a follow-up request.", expectsReply: true });
+  await running(recipient.id);
+  const duringFollowUp = await runCauseEffect(
+    agents.sendMessage({ agentId: recipient.id, text: "Message during a follow-up request." }),
+  );
+  await waitFor("the message to wait for the follow-up request", () =>
+    agents
+      .listQueue(recipient.id)
+      .deliveries.some(
+        (delivery) =>
+          delivery.id === duringFollowUp.deliveries[0]?.id &&
+          delivery.status === "queued" &&
+          delivery.steerFallback === "steer-failed",
+      ),
+  );
+  await releaseAll();
+
   const chat = async () => (await runCauseEffect(agents.readConversation(recipient.id))).messages;
   const resets = async () => (await chat()).filter(isContextResetMarker).length;
   const askForOwnNewChat = async <T>(start: () => Promise<T>) => {

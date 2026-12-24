@@ -1223,7 +1223,7 @@ export function createWebWorkspace(
       if (draft.presence) draft.presence = presenceWithChatColors(draft.presence, colors.members);
     });
   }
-  function reconcileAgents(profiles: ClientAgentSummary[]): void {
+  function reconcileAgents(profiles: ClientAgentSummary[]): ClientAgentSummary[] {
     const { agents, studioProjects } = splitProfiles(profiles);
     const ids = new Set(agents.map((agent) => agent.id));
     const nextSelected = selectedId && ids.has(selectedId) ? selectedId : null;
@@ -1251,6 +1251,7 @@ export function createWebWorkspace(
         ),
       };
     });
+    return agents;
   }
   function setHostAppearance(id: string, appearance: ServerAppearance | null): void {
     setState((draft) => {
@@ -2227,7 +2228,7 @@ export function createWebWorkspace(
       ]);
       if (disposed || current !== generation) return;
       syncedAt = Date.now();
-      reconcileAgents(agents);
+      const [firstAgent] = reconcileAgents(agents);
       setState((draft) => {
         if (sidebarLayout.revision >= draft.sidebarLayout.revision) draft.sidebarLayout = sidebarLayout;
         draft.userHiddenAgents = userHiddenAgents;
@@ -2237,7 +2238,7 @@ export function createWebWorkspace(
       receiveChatColors(chatColors);
       loadQueues(agents.map((agent) => agent.id));
       loadReads();
-      if (!selectedId && state.agents[0]) await select(state.agents[0].id);
+      if (!selectedId && firstAgent) await select(firstAgent.id);
       await refresh();
     } catch (error) {
       if (current === generation) report(error);
@@ -2850,11 +2851,11 @@ export function createWebWorkspace(
           agents.map((agent) => agent.id),
         );
         if (disposed || current !== generation) return;
-        reconcileAgents(agents);
+        const [firstAgent] = reconcileAgents(agents);
         setState((draft) => {
           if (sidebarLayout.revision >= draft.sidebarLayout.revision) draft.sidebarLayout = sidebarLayout;
         });
-        if (wasSelected && selectedId === null && state.agents[0]) await select(state.agents[0].id);
+        if (wasSelected && selectedId === null && firstAgent) await select(firstAgent.id);
       } catch (error) {
         if (current === generation) report(error);
         throw error;

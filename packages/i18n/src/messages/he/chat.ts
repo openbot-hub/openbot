@@ -209,6 +209,7 @@ export const messages = {
     "מודלי הגיבוי של הסוכן הזה לא עובדים עם „סביבת עבודה בלבד” ב-Windows וב-Linux. כדי להשתמש בהם, שנו את ההרשאות ל„גישה מלאה” בהגדרות הסוכן, או הוסיפו מודל גיבוי של Claude או ChatGPT.",
   "chat.marker.marketplaceSuggestion": "הציע אפליקציה מהחנות",
   "chat.marker.settingLink": "הציג הגדרה",
+  "chat.marker.usageReading": "בדק את השימוש",
   "chat.marker.dashboardPage": "הציג דף בלוח המחוונים",
   "chat.marker.customWidgetCreated": "נוצר הווידג׳ט {name} למסך הבית. פתחו את OpenBot בטלפון כדי להוסיף אותו.",
   "chat.marker.customWidgetUpdated": "הווידג׳ט {name} למסך הבית השתנה. הטלפון מציג את השינוי.",

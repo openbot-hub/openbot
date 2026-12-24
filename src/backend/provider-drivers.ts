@@ -131,8 +131,10 @@ import {
   openCodeModelName,
   openCodeSignInMessage,
 } from "./opencode-config";
-import { openCodeGoKeyPlugin, openCodeKeepsOwnGoKey } from "./opencode-go-key-plugin";
+import { OPENCODE_GO_KEY_PLUGIN } from "./opencode-go-key-plugin";
 import { openCodeModelReadsOnlyText } from "./opencode-model-inputs";
+import { OPENCODE_NUL_TEXT_PLUGIN } from "./opencode-nul-text-plugin";
+import { openCodeLoadsPlugins, writeOpenCodePlugin } from "./opencode-plugin";
 import {
   checkOpenCodeGoKey,
   hasOpenCodeMediaSignIn,
@@ -812,7 +814,9 @@ function openCodeGoKey(context: ProviderClientContext): string | null {
 }
 
 function savedGoKeyPlugin(cli: AgentCliInfo, context: ProviderClientContext): string | null {
-  return openCodeGoKey(context) ? openCodeGoKeyPlugin(context.providerStateDirectory, cli.version) : null;
+  return openCodeGoKey(context)
+    ? writeOpenCodePlugin(OPENCODE_GO_KEY_PLUGIN, context.providerStateDirectory, cli.version)
+    : null;
 }
 
 function openCodeSecrets(context: ProviderClientContext): () => readonly string[] {
@@ -994,7 +998,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
       keyAccount: { variable: "ANTHROPIC_API_KEY", checkKey: checkAnthropicApiKey },
       modelHasOwnUsageWindow: claudeHasOwnWeeklyLimit,
     },
-    catalog: { modelName: claudeModelName, modelFields: serviceTierFields },
+    catalog: { modelName: claudeModelName, modelFields: serviceTierFields, relistWhileRunning: true },
     resolveCli: resolveClaudeCli,
     createClient: (cli, requestTimeoutMs, context) =>
       new ClaudeAgentClient(
@@ -1150,7 +1154,10 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
               openCodeAgentConfig(mediaSignIn, openCodeUserExperimental(processEnv)),
               openCodeEndpoints(context),
               openCodeGoKey(context),
-              savedGoKeyPlugin(cli, context),
+              {
+                goKey: savedGoKeyPlugin(cli, context),
+                nulText: writeOpenCodePlugin(OPENCODE_NUL_TEXT_PLUGIN, context.providerStateDirectory, cli.version),
+              },
             ),
             ...keyEnv,
             ...(confinement ? OPENCODE_CONFINED_ENV : {}),
@@ -1198,7 +1205,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
             readOpenCodeTruncatedReplyTokens(sessionId, { ...process.env, ...context.agentEnvironment?.() }),
           ),
         savedKeyShadowed: () => {
-          if (!openCodeKeepsOwnGoKey(cli.version) || savedGoKeyPlugin(cli, context)) return false;
+          if (!openCodeLoadsPlugins(cli.version) || savedGoKeyPlugin(cli, context)) return false;
           const ownKey = Effect.runSync(
             readOpenCodeStoredKey(OPENCODE_GO_PROVIDER, { ...process.env, ...context.agentEnvironment?.() }),
           );
@@ -1233,12 +1240,9 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         redactValues: openCodeSecrets(context),
         extraEnv: () => ({
           ...opencodeEnv(cli),
-          ...openCodeConfigEnv(
-            OPENCODE_PROFILE_CONFIG,
-            openCodeEndpoints(context),
-            openCodeGoKey(context),
-            savedGoKeyPlugin(cli, context),
-          ),
+          ...openCodeConfigEnv(OPENCODE_PROFILE_CONFIG, openCodeEndpoints(context), openCodeGoKey(context), {
+            goKey: savedGoKeyPlugin(cli, context),
+          }),
           ...clearedInheritedOpenCodeKeyEnv(openCodeGoKey(context)),
         }),
         signInMessage: openCodeSignInMessage(openCodeEndpoints(context)().length),

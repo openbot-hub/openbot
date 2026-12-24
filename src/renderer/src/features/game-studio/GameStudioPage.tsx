@@ -135,7 +135,7 @@ export function GameStudioPage(props: { serverId: string }) {
           ready={ready()}
           models={agents.modelOptions()}
           status={agents.agentStatus()}
-          preference={agents.serverSetupChoice() ?? setupState()}
+          preference={agents.creationPreference() ?? setupState()}
           development={agents.developmentCreation()}
           customProviders={activeCustomProviders()}
           agentNames={agents.agentList().map((agent) => agent.name)}

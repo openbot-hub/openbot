@@ -74,10 +74,7 @@ export function createAppStudioSwitch(props: {
   };
 
   return {
-    on: () => {
-      const server = props.server();
-      return !!server && !turnedOff().has(server.id);
-    },
+    on: (serverId = props.server()?.id) => serverId !== undefined && !turnedOff().has(serverId),
     setting,
   };
 }

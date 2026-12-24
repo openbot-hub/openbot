@@ -211,6 +211,7 @@ export const messages = {
     "Les modèles de secours de cet agent ne fonctionnent pas avec Espace de travail seul sous Windows et Linux. Pour les utiliser, passez Accès à Accès complet dans les réglages de l’agent, ou ajoutez un modèle de secours de Claude ou ChatGPT.",
   "chat.marker.marketplaceSuggestion": "A suggéré une app de la Marketplace",
   "chat.marker.settingLink": "A montré un réglage",
+  "chat.marker.usageReading": "A vérifié l'utilisation",
   "chat.marker.dashboardPage": "A montré une page du Tableau de bord",
   "chat.marker.customWidgetCreated":
     "Widget d’écran d’accueil {name} créé. Ouvrez OpenBot sur votre téléphone pour l’ajouter.",

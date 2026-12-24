@@ -53,6 +53,7 @@ export interface StorageOverviewProps {
   files: readonly StoredFileRow[];
   now?: Date;
   onRescan: () => void;
+  opensApps: boolean;
   onOpenAgent: (agentId: string) => void;
   onOpenConversation: (conversationId: string) => void;
   canManage?: boolean;
@@ -109,6 +110,10 @@ export function StorageOverview(props: StorageOverviewProps) {
   const filesBytes = () => props.files.reduce((sum, file) => sum + file.size, 0);
   const agentName = (agentId: string) =>
     props.agents.find((agent) => agent.id === agentId)?.name ?? t("files.storage.removedAgent");
+  const canOpen = (agentId: string) => {
+    const agent = props.agents.find((candidate) => candidate.id === agentId);
+    return props.opensApps || agent === undefined || !isStudioProject(agent);
+  };
 
   return (
     <Show
@@ -226,7 +231,7 @@ export function StorageOverview(props: StorageOverviewProps) {
           title={t("files.games")}
           rows={agentRows().filter((row) => row.game)}
           total={total()}
-          onOpen={props.onOpenAgent}
+          onOpen={props.opensApps ? props.onOpenAgent : undefined}
         />
 
         <Show when={largestChats().length > 0}>
@@ -238,13 +243,9 @@ export function StorageOverview(props: StorageOverviewProps) {
               <For each={largestChats()}>
                 {(chat) => (
                   <li>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      class="storage-row"
-                      aria-label={t("files.storage.rowLabel", { name: chat.title, size: format.fileSize(chat.bytes) })}
-                      data-cuelume-tap="navigate"
-                      onClick={() => props.onOpenConversation(chat.id)}
+                    <StorageRow
+                      label={t("files.storage.rowLabel", { name: chat.title, size: format.fileSize(chat.bytes) })}
+                      onOpen={canOpen(chat.agentId) ? () => props.onOpenConversation(chat.id) : undefined}
                     >
                       <span class="storage-row-copy">
                         <span class="storage-row-title" title={chat.title}>
@@ -256,7 +257,7 @@ export function StorageOverview(props: StorageOverviewProps) {
                         </span>
                       </span>
                       <span class="storage-row-size">{format.fileSize(chat.bytes)}</span>
-                    </Button>
+                    </StorageRow>
                   </li>
                 )}
               </For>
@@ -315,7 +316,7 @@ function AgentRows(props: {
   title: string;
   rows: readonly AgentRow[];
   total: number;
-  onOpen: (agentId: string) => void;
+  onOpen: ((agentId: string) => void) | undefined;
 }) {
   const { t, format } = useText();
   const headingId = `storage-agents-${createUniqueId()}`;
@@ -330,16 +331,12 @@ function AgentRows(props: {
           <For each={props.rows}>
             {(row) => (
               <li>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  class="storage-row"
-                  aria-label={t("files.storage.rowLabel", {
+                <StorageRow
+                  label={t("files.storage.rowLabel", {
                     name: row.agent?.name ?? t("files.storage.removedAgent"),
                     size: format.fileSize(row.bytes),
                   })}
-                  data-cuelume-tap="navigate"
-                  onClick={() => props.onOpen(row.agentId)}
+                  onOpen={props.onOpen && (() => props.onOpen?.(row.agentId))}
                 >
                   <AgentAvatar
                     agent={row.agent}
@@ -366,12 +363,29 @@ function AgentRows(props: {
                       {sharePercentLabel(sharePercent(row.bytes, props.total), format)}
                     </span>
                   </span>
-                </Button>
+                </StorageRow>
               </li>
             )}
           </For>
         </ul>
       </section>
+    </Show>
+  );
+}
+
+function StorageRow(props: { label: string; onOpen: (() => void) | undefined; children: JSX.Element }) {
+  return (
+    <Show when={props.onOpen} fallback={<div class="storage-row">{props.children}</div>}>
+      <Button
+        type="button"
+        variant="ghost"
+        class="storage-row"
+        aria-label={props.label}
+        data-cuelume-tap="navigate"
+        onClick={() => props.onOpen?.()}
+      >
+        {props.children}
+      </Button>
     </Show>
   );
 }

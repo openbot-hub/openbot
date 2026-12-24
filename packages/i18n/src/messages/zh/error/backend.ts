@@ -402,6 +402,8 @@ export const messages = {
   "error.backend.mcpLocalServerOff":
     "这台电脑上 {address} 没有服务器响应。请启动该服务器，或在运行它的应用中将其开启，然后重试。",
   "error.backend.mcpServerBlocked": "这台电脑阻止了与该服务器的连接。请检查你的防火墙或安全软件，然后重试。",
+  "error.backend.mcpServerCookieCheck":
+    "该服务器要求进行会设置 Cookie 的浏览器检查。OpenBot 无法保留此 Cookie，因此无法连接。请让服务器所有者为此地址移除该检查，或使用其他地址。",
   "error.backend.mcpServerIncompatible":
     "该地址上有响应，但不是通过 Streamable HTTP 的 MCP 服务器。请检查 URL，并更新运行该服务器的应用。",
   "error.backend.mcpServerKeyNotAccepted": "服务器没有接受该 API 密钥。请检查密钥，然后重试。",

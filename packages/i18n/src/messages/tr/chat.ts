@@ -213,6 +213,7 @@ export const messages = {
     "Bu ajanın yedek modelleri Windows ve Linux'ta Yalnızca çalışma alanı ile çalışmaz. Bunları kullanmak için ajan ayarlarında İzinler'i Tam erişim olarak değiştirin veya Claude ya da ChatGPT'den bir yedek model ekleyin.",
   "chat.marker.marketplaceSuggestion": "Bir Pazaryeri uygulaması önerildi",
   "chat.marker.settingLink": "Bir ayar gösterildi",
+  "chat.marker.usageReading": "Kullanım kontrol edildi",
   "chat.marker.dashboardPage": "Bir Pano sayfası gösterildi",
   "chat.marker.customWidgetCreated":
     "Ana ekran widget’ı {name} oluşturuldu. Eklemek için telefonunuzda OpenBot’u açın.",

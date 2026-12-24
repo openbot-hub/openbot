@@ -19,6 +19,7 @@ import { createServerAgents, createStorageUsage } from "./storage-usage";
 export interface ServerStorageOptions {
   hostName: string;
   canManage: boolean;
+  opensApps: boolean;
   onOpenAgent: (agentId: string) => void;
   onShowMessage: (agentId: string, messageId: string) => void;
   members?: readonly TeamMemberSummary[];
@@ -167,6 +168,7 @@ export function ServerStoragePanel(
       files={usage()?.files ?? []}
       canManage={props.canManage}
       onRescan={() => void storage.refresh(true)}
+      opensApps={props.opensApps}
       onOpenAgent={props.onOpenAgent}
       onOpenConversation={(conversationId) => {
         const agentId = usage()?.conversations.find((chat) => chat.id === conversationId)?.agentId;

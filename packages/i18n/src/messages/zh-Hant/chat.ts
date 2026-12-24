@@ -229,6 +229,7 @@ export const messages = {
     "在 Windows 和 Linux 上，此智慧體的備用模型不支援「僅工作區」。要使用它們，請在智慧體設定中將權限改為「完全訪問」，或新增來自 Claude 或 ChatGPT 的備用模型。",
   "chat.marker.marketplaceSuggestion": "建議了一個市場中的應用",
   "chat.marker.settingLink": "顯示了一個設定",
+  "chat.marker.usageReading": "查看了用量",
   "chat.marker.dashboardPage": "顯示了一個儀表板頁面",
   "chat.marker.customWidgetCreated": "已建立主螢幕小元件 {name}。請在手機上開啟 OpenBot 新增。",
   "chat.marker.customWidgetUpdated": "已更改主螢幕小元件 {name}。手機會顯示此更改。",

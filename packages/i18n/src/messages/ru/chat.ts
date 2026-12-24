@@ -273,6 +273,7 @@ export const messages = {
     "В Windows и Linux резервные модели этого агента не работают в режиме «Рабочее пространство». Чтобы использовать их, смените Доступ на «Полный доступ» в настройках агента или добавьте резервную модель Claude или ChatGPT.",
   "chat.marker.marketplaceSuggestion": "Предложено приложение из маркетплейса",
   "chat.marker.settingLink": "Показан параметр",
+  "chat.marker.usageReading": "Проверено использование",
   "chat.marker.dashboardPage": "Показана страница Панели",
   "chat.marker.customWidgetCreated":
     "Создан виджет экрана «Домой» {name}. Откройте OpenBot на телефоне, чтобы добавить его.",

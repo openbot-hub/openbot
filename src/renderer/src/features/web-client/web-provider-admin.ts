@@ -33,6 +33,7 @@ import {
   CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES,
 } from "@openbot/contracts/team-protocol/custom-provider-model-settings-v1";
 import { CUSTOM_PROVIDER_UNREADABLE_CAPABILITY } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
+import { DEFAULT_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/default-model-v1";
 import { LIVE_VOICE_ACCOUNT_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-account-v1";
 import { PROVIDER_ACCOUNT_CODE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-code-v1";
 import {
@@ -91,10 +92,12 @@ import {
   deleteCustomAgent,
   deleteCustomProvider,
   downloadProviderRuntime,
+  getHostDefaultModel,
   getHostProviderDefault,
   getProviderApiKeyState,
   getProviderRuntimes,
   getProviderUse,
+  type HostDefaultModel,
   type HostProviderDefault,
   listCustomAgents,
   listCustomProviders,
@@ -116,6 +119,7 @@ import {
   resetProviderUsage,
   saveCustomAgent,
   saveCustomProvider,
+  setHostDefaultModel,
   setHostProviderDefault,
   setLiveVoiceAccount,
   setProviderAccountPool,
@@ -179,9 +183,13 @@ export function openWebDestination(destination: ExternalDestination): Promise<vo
   return Promise.resolve();
 }
 
-function knownHostDefault({ provider, model }: HostProviderDefault): HostDefaultProvider {
+function knownHostDefault({
+  provider,
+  model,
+  effort,
+}: HostProviderDefault & Partial<HostDefaultModel>): HostDefaultProvider {
   return provider !== null && isKnownAgentProvider(provider)
-    ? { preferredProvider: provider, preferredModel: model }
+    ? { preferredProvider: provider, preferredModel: model, ...(effort ? { preferredReasoningEffort: effort } : {}) }
     : { preferredProvider: null, preferredModel: null };
 }
 
@@ -197,6 +205,7 @@ function webProviderAdmin(
   accountPools: () => boolean,
   accountPoolStrategy: () => boolean,
   liveVoiceAccount: () => boolean,
+  choosesDefaultModel: () => boolean,
   providerRelay: (provider: AgentProviderId) => ReturnType<typeof providerSignInRelay>,
 ): ProviderAdminDesktopApi {
   const accountParts = new Map<string, ProviderAccountPartsEntry>();
@@ -351,14 +360,20 @@ function webProviderAdmin(
       runTeamEffect(setLiveVoiceAccount(request(serverId), input).pipe(Effect.mapError((error) => error.cause))),
     hostDefaultProvider: async (serverId) =>
       knownHostDefault(
-        await runTeamEffect(getHostProviderDefault(request(serverId)).pipe(Effect.mapError((error) => error.cause))),
+        await runTeamEffect(
+          Effect.suspend(() =>
+            choosesDefaultModel() ? getHostDefaultModel(request(serverId)) : getHostProviderDefault(request(serverId)),
+          ).pipe(Effect.mapError((error) => error.cause)),
+        ),
       ),
-    setHostDefaultProvider: async ({ preferredProvider, preferredModel }, serverId) =>
+    setHostDefaultProvider: async (input, serverId) =>
       knownHostDefault(
         await runTeamEffect(
-          setHostProviderDefault(request(serverId), preferredProvider, preferredModel).pipe(
-            Effect.mapError((error) => error.cause),
-          ),
+          Effect.suspend(() =>
+            choosesDefaultModel()
+              ? setHostDefaultModel(request(serverId), input)
+              : setHostProviderDefault(request(serverId), input.preferredProvider, input.preferredModel),
+          ).pipe(Effect.mapError((error) => error.cause)),
         ),
       ),
     usageResets: async (provider, serverId) =>
@@ -453,6 +468,7 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_POOL_CAPABILITY),
     () => serverSupportsCapability(options.server(), PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY),
     () => serverSupportsCapability(options.server(), LIVE_VOICE_ACCOUNT_CAPABILITY),
+    () => serverSupportsCapability(options.server(), DEFAULT_MODEL_CAPABILITY),
     (provider) => providerSignInRelay(provider, (capability) => serverSupportsCapability(options.server(), capability)),
   );
   const serverId = createMemo(() => remoteAdminServer(options.server(), "providers-v1")?.id);

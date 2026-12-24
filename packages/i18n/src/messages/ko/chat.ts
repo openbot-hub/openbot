@@ -206,6 +206,7 @@ export const messages = {
     "Windows와 Linux에서는 이 에이전트의 백업 모델이 '워크스페이스만'에서 작동하지 않아요. 사용하려면 에이전트 설정에서 권한을 '전체 접근'으로 바꾸거나, Claude 또는 ChatGPT 백업 모델을 추가하세요.",
   "chat.marker.marketplaceSuggestion": "마켓플레이스 앱을 추천함",
   "chat.marker.settingLink": "설정을 표시함",
+  "chat.marker.usageReading": "사용량을 확인함",
   "chat.marker.dashboardPage": "대시보드 페이지를 표시함",
   "chat.marker.customWidgetCreated": "홈 화면 위젯 {name}을(를) 만들었습니다. 휴대폰에서 OpenBot을 열어 추가하세요.",
   "chat.marker.customWidgetUpdated": "홈 화면 위젯 {name}을(를) 변경했습니다. 휴대폰에 변경 사항이 표시됩니다.",

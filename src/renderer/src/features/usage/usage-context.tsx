@@ -159,7 +159,7 @@ const context = createSimpleContext({
       openLibrary,
       openGameStudio,
       gameStudioDraft,
-      gameStudioAvailable: () => appStudio.on() && serverHasGameStudio(activeServer()),
+      gameStudioAvailable: (server = activeServer()) => appStudio.on(server?.id) && serverHasGameStudio(server),
       appStudioSetting: appStudio.setting,
       openCrm,
       openEmail,

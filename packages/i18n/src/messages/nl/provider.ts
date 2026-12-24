@@ -306,6 +306,9 @@ export const messages = {
   "provider.settings.noMatch": "Geen aanbieder komt overeen met “{query}”.",
   "provider.settings.noConnectedMatch": "Geen verbonden aanbieder komt overeen met “{query}”.",
   "provider.settings.defaultHint": "Nieuwe agents starten met deze aanbieder.",
+  "provider.settings.defaultModel": "Standaardmodel",
+  "provider.settings.defaultModelHint": "Nieuwe agents starten met dit model.",
+  "provider.settings.useRecommended": "Aanbevolen gebruiken",
   "provider.settings.accountsWaiting": {
     one: "{accounts} · {count} moet inloggen",
     other: "{accounts} · {count} moeten inloggen",

@@ -694,6 +694,7 @@ import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
 import { createWorkflowFileExporter, type WorkflowFileExporter } from "./workflow-file-export";
 import { WorkflowFoldersService } from "./workflow-folders-service";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
+import { wslOutputEnvironment } from "./wsl-output-environment";
 
 const logger = createOpenBotLogger("application-services");
 const REVIEWED_SKILLS_PER_FOLDER = 200;
@@ -1900,7 +1901,6 @@ export async function createApplicationServices({
     folder: join(workspaceData, SHARED_GAME_FOLDER),
     signedIn: () => centralAuth.hasSession(),
   });
-  gameSharing.start();
   centralAuth.on("changed", gameSharing.resumeDeletes);
   teardown.push(TEARDOWN_ORDER.gameSharing, "the shared games", () => {
     centralAuth.off("changed", gameSharing.resumeDeletes);
@@ -1956,6 +1956,7 @@ export async function createApplicationServices({
       ? agentProcessEnvironment(existsSync(cpuLimitModule) ? cpuLimitModule : null)
       : { [AGENT_PROCESS_VARIABLE]: "1" }),
     ...certificateEnvironment,
+    ...wslOutputEnvironment(process.platform, process.env),
   };
   if (hostMemory) {
     hostMemory.start();
@@ -3067,6 +3068,7 @@ export async function createApplicationServices({
     dashboardPages: dashboardPagesService.forAgents(),
     customWidgets,
     preferredModel: setupState.preferredModel,
+    preferredReasoningEffort: setupState.preferredReasoningEffort,
     developmentDefaults: appVariant === "dev",
     credentials: {
       apiKey: (provider) => providerCredentials.get(provider),
@@ -3945,6 +3947,7 @@ export async function createApplicationServices({
   );
   const teamStore = new TeamStore(join(workspaceData, TEAM_STORE_FILE), join(workspaceData, LEGACY_TEAM_STORE_FILE));
   await runCauseEffect(teamStore.initialize());
+  gameSharing.start();
   nearHost.serverId = () => teamStore.getIdentity()?.serverId ?? null;
   performance.mark("openbot:services.team");
   const machineAlertStore = new MachineAlertPreferenceStore(
@@ -4809,23 +4812,35 @@ export async function createApplicationServices({
       defaultProvider: {
         get: () =>
           readSetupState(setupFile).pipe(
-            Effect.map((state) => ({
-              provider: service.preferredProvider(),
-              model: state.preferredProvider === service.preferredProvider() ? state.preferredModel : null,
-            })),
+            Effect.map((state) => {
+              const provider = service.preferredProvider();
+              return state.preferredProvider === provider
+                ? { provider, model: state.preferredModel, effort: state.preferredReasoningEffort ?? null }
+                : { provider, model: null, effort: null };
+            }),
           ),
         set: (input) =>
           readSetupState(setupFile).pipe(
             Effect.flatMap((before) => saveAnalyticsDefault(analyticsPreferenceFile, before.completed)),
             Effect.flatMap(() => writeSetupState(setupFile, input)),
-            Effect.tap(() => service.setPreferredProvider(input.preferredProvider, input.preferredModel)),
+            Effect.tap(() =>
+              service.setPreferredProvider(
+                input.preferredProvider,
+                input.preferredModel,
+                input.preferredReasoningEffort,
+              ),
+            ),
             Effect.tap((state) =>
               Effect.sync(() => {
                 for (const window of BrowserWindow.getAllWindows())
                   sendToRenderer(window, IPC_ENDPOINTS.app.setupState, state);
               }),
             ),
-            Effect.map((state) => ({ provider: state.preferredProvider, model: state.preferredModel })),
+            Effect.map((state) => ({
+              provider: state.preferredProvider,
+              model: state.preferredModel,
+              effort: state.preferredReasoningEffort ?? null,
+            })),
           ),
       },
       routineResults: routineResultRuntime,

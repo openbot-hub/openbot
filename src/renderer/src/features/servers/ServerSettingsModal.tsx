@@ -13,6 +13,7 @@ import {
 import { APP_STUDIO_SETTING_CAPABILITY } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
+import { DEFAULT_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/default-model-v1";
 import { EMAIL_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
@@ -81,6 +82,7 @@ import type {
   HostContextCompactionSizesOptions,
   ProviderContextCompactionSizesSource,
 } from "../settings/provider-context-compaction-sizes";
+import type { ProviderDefaultModelsSource } from "../settings/provider-default-models";
 import type { HostProviderEnvironmentOptions, ProviderEnvironmentSource } from "../settings/provider-environment";
 import type { HostDefaultProviderOptions, HostDefaultProviderSource } from "../settings/provider-host-default";
 import type { HostModelVisibilityOptions, ProviderModelVisibilitySource } from "../settings/provider-model-visibility";
@@ -435,6 +437,11 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     if (!options || local() || !actionsAvailable() || !serverCanAdminister(props.server, "provider-default-v1"))
       return undefined;
     return { ...options, serverId: props.server.id };
+  }
+  function defaultModelsSource(): ProviderDefaultModelsSource | undefined {
+    const models = props.agentDefaults?.models;
+    if (!models || !(local() || serverCanAdminister(props.server, DEFAULT_MODEL_CAPABILITY))) return undefined;
+    return { serverId: props.server.id, calls: models.calls, onModelsChanged: models.onModelsChanged };
   }
   function personalityOptions(): ServerPersonalityOptions | undefined {
     const options = props.hostPersonality;
@@ -1107,6 +1114,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                   providerEnvironment={providerEnvironmentSource()}
                   modelVisibility={modelVisibilitySource()}
                   hostDefaultProvider={hostDefaultProviderSource()}
+                  defaultModels={defaultModelsSource()}
                 />
               )}
             </Show>

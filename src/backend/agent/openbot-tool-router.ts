@@ -80,6 +80,7 @@ import type {
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import {
+  type AccountUsage,
   type AgentMemorySource,
   type AgentPermissionLevel,
   agentAccessRank,
@@ -108,11 +109,14 @@ import {
   sameAgentModelChoice,
   settingLinkItemType,
   skillConversationEventItemType,
+  USAGE_READING_ITEM_TYPE,
+  usageReadingText,
   VAULT_CHANGE_ITEM_TYPE,
   withoutWorkflowBuilder,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { isUiBlockId, normalizeUiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
 import {
@@ -123,6 +127,7 @@ import {
   registerSecretValue,
   toLogValue,
 } from "@openbot/logging";
+import { planLimitRows } from "@openbot/team-client/plan-limits";
 import { skillEditsFileList } from "@openbot/team-client/skill-edits-approval";
 import { Duration, Effect, Fiber, Option, Result } from "effect";
 import { z } from "zod";
@@ -432,6 +437,13 @@ import { ToolOperationFailed, toolStep, toToolOperationFailed } from "./tool-ope
 import type { AgentBrowserHost } from "./turn-lifecycle";
 import { unknownAgentMessage } from "./unknown-agent";
 import { handleUpdateAgentsTool } from "./update-agents-tool";
+import {
+  READ_USAGE_TOOL,
+  readUsageToolSchema,
+  type UsageToolRequest,
+  usageOfAccounts,
+  usageToolPayload,
+} from "./usage-tool";
 import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } from "./video-reader";
 import { visualPageText } from "./visual-page-text";
 import type { WebhookRoutineRequester } from "./webhook-routine-tool";
@@ -700,6 +712,7 @@ export interface OpenBotToolRouterHooks {
   poolModel?(provider: AgentProvider, model: string): AgentModelOption | undefined;
   providerAccounts: ProviderAccountRows;
   providerStatuses(): readonly ProviderStatusRow[];
+  accountUsage(): Effect.Effect<Pick<UsageToolRequest, "usage" | "statuses">, ToolOperationFailed>;
   customEndpoints(): readonly ListedCustomEndpoint[];
   preferredProvider(): AgentProvider;
   createAgent(
@@ -1560,6 +1573,7 @@ export class OpenBotToolRouter {
               isDataTool(tool) ||
               tool.startsWith("channel_") ||
               tool === "list_channels" ||
+              tool === READ_USAGE_TOOL ||
               tool === "attach_files_to_response" ||
               tool === "read_image" ||
               tool === "read_document" ||
@@ -3448,6 +3462,39 @@ export class OpenBotToolRouter {
       return { success: true, contentItems: [{ type: "inputText", text: redactText(JSON.stringify(payload)) }] };
     }
 
+    if (params.tool === READ_USAGE_TOOL) {
+      readUsageToolSchema.parse(params.arguments ?? {});
+      if (
+        this.#messaging.store.linkForThread(executionThreadId) ||
+        this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId)
+      )
+        return openBotToolFailure("read_usage does not work in an external chat. Ask the user in OpenBot.");
+      const reader = this.#store.get(senderAgentId);
+      if (!reader) throw new Error("The calling agent no longer exists.");
+      const read = yield* this.#hooks.accountUsage();
+      const onlyAccountsOf = this.#usageReadersAgents(senderAgentId, params.turnId, executionThreadId);
+      const payload = usageToolPayload({ ...read, reader, onlyAccountsOf });
+      const carded =
+        this.#requestedInPersonChat(senderAgentId, params.turnId, params.threadId) &&
+        payload.accounts.length > 0 &&
+        this.#postUsageCard(
+          senderAgentId,
+          executionThreadId,
+          params.turnId,
+          usageOfAccounts({
+            ...read,
+            onlyAccountsOf: this.#crmAgentVisibleToMembers(senderAgentId) ? [reader] : onlyAccountsOf,
+          }),
+        ) === payload.accounts.length;
+      const answer = {
+        ...payload,
+        ...(carded
+          ? { next: "The user sees these percentages and reset times on a card in the chat. Do not list them again." }
+          : {}),
+      };
+      return { success: true, contentItems: [{ type: "inputText", text: redactText(JSON.stringify(answer)) }] };
+    }
+
     if (params.tool === ANSWER_TEAMMATE_QUESTION_TOOL) {
       const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
       return yield* this.#teammateQuestions.answer(params, senderAgentId, (agentId) =>
@@ -4958,6 +5005,22 @@ export class OpenBotToolRouter {
     );
   }
 
+  #usageReadersAgents(agentId: string, turnId: string, threadId: string): AgentSummary[] | null {
+    const channelId = this.#channels.store.channelForThread(threadId);
+    if (channelId) {
+      const members = new Set(this.#channels.store.get(channelId).members.map((member) => member.agentId));
+      return this.#hooks.listAgents().filter((agent) => agent.id === agentId || members.has(agent.id));
+    }
+    const memberIds = this.#memberRequesters(agentId, turnId);
+    if (!memberIds.every((personId) => this.#personCanAdminister(personId)))
+      return this.#reachableAgents(agentId, memberIds);
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    if (deliveries.length > 0 && deliveries.every(({ delivery }) => delivery.sender.kind === "user")) return null;
+    const agents = this.#hooks.listAgents();
+    const shared = new Set(agents.filter(({ id }) => this.#crmAgentVisibleToMembers(id)).map(({ id }) => id));
+    return shared.size === 0 ? null : agents.filter(({ id }) => id === agentId || shared.has(id));
+  }
+
   #turnMemberAccess(agentId: string, turnId: string): WorkflowMemberAccess | null {
     const memberIds = this.#memberRequesters(agentId, turnId);
     if (memberIds.length === 0) return null;
@@ -5003,6 +5066,22 @@ export class OpenBotToolRouter {
       eventType: "vault.changed",
       detail: {},
     });
+  }
+
+  #postUsageCard(agentId: string, threadId: string, turnId: string, usage: AccountUsage): number {
+    const shown = usageWithoutMoney(usage);
+    const accounts = planLimitRows(shown).length;
+    if (accounts === 0) return 0;
+    this.#postSystemCard(agentId, threadId, turnId, {
+      itemType: USAGE_READING_ITEM_TYPE,
+      text: usageReadingText(shown),
+      eventType: "usage.shown",
+      detail: {},
+      replaces: this.#conversation
+        .ensureSnapshot(agentId, threadId)
+        .messages.find((message) => message.turnId === turnId && message.itemType === USAGE_READING_ITEM_TYPE)?.id,
+    });
+    return accounts;
   }
 
   #postDashboardPageCard(agentId: string, threadId: string, turnId: string, saved: DashboardPageSaved): boolean {
@@ -5113,20 +5192,23 @@ export class OpenBotToolRouter {
         | { pageId: string }
         | { widgetId: string }
         | Record<string, never>;
+      replaces?: string | undefined;
     },
   ): void {
     const snapshot = structuredClone(this.#conversation.ensureSnapshot(agentId, threadId));
+    const replaced = snapshot.messages.findIndex((item) => item.id === card.replaces);
     const message: ConversationMessage = {
-      id: randomUUID(),
+      id: snapshot.messages[replaced]?.id ?? randomUUID(),
       ...(turnId ? { turnId } : {}),
       author: "system",
       source: "system",
       status: "completed",
-      createdAt: new Date().toISOString(),
+      createdAt: snapshot.messages[replaced]?.createdAt ?? new Date().toISOString(),
       itemType: card.itemType,
       text: card.text,
     };
-    snapshot.messages.push(message);
+    if (replaced < 0) snapshot.messages.push(message);
+    else snapshot.messages[replaced] = message;
     snapshot.revision = this.#store.database.persistConversationChanges({
       agentId,
       threadId,

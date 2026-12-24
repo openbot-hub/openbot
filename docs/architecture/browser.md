@@ -1251,7 +1251,8 @@ form's field ids. Another remote client shows the ordinary form. Messaging threa
 
 The browser host owns the protection state and serializes entry behind existing browser work. CDP
 resolves fields before consent and checks the document and origin again before entry. The host
-stops recording, suppresses page diagnostics, blocks inspection and capture, rejects remote input,
+ends a running recording and keeps the part before the entry for `recording_stop` (`stoppedReason:
+"secret-entry"`), suppresses page diagnostics, blocks inspection and capture, rejects remote input,
 and invalidates existing live-view streams. Capture protection remains after same-document navigation
 or an uncertain submission. After a completed submit action without document replacement, the host
 waits up to five seconds, then empties the filled code fields and the `value` attributes of all

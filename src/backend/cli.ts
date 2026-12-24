@@ -819,6 +819,10 @@ export function codexCompactsInBackground(version: string): boolean {
   return isMinimumVersion(version, [0, 174, 0]);
 }
 
+export function codexTakesMcpMixedOutput(version: string): boolean {
+  return isMinimumVersion(version, [0, 180, 0]);
+}
+
 export function antigravityTakesStateFolders(version: string): boolean {
   return isMinimumVersion(version, [1, 5, 3]);
 }

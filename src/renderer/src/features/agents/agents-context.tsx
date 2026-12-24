@@ -12,6 +12,7 @@ import {
   type UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import { AGENT_HIDDEN_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/current";
+import { DEFAULT_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/default-model-v1";
 import { PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-models-v1";
 import { PROVIDER_ACCOUNTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
@@ -34,6 +35,7 @@ import { useServers } from "../servers/servers-context";
 import { useWindowPage } from "../window/window-page-context";
 import { AGENT_SELECTION_STORAGE_KEY, readAgentSelection, writeAgentSelection } from "./agent-selection";
 import { agentsPort } from "./agents-port";
+import { createHostCreationDefault } from "./host-creation-default";
 import {
   createHostAccounts,
   withHostAccounts,
@@ -68,6 +70,22 @@ const Agents = createSimpleContext({
     const [agentSetupError, setAgentSetupError] = createSignal<string | null>(null);
     const [creatingAgent, setCreatingAgent] = createSignal(false);
     const [serverSetupChoice, setServerSetupChoice] = createSignal<CreationPreference | null>(null);
+    const hostCreationDefault = createHostCreationDefault({
+      serverId: () => {
+        const server = activeServer();
+        return server?.kind === "remote" &&
+          server.state === "online" &&
+          activeServerSupportsCapability(DEFAULT_MODEL_CAPABILITY)
+          ? server.id
+          : undefined;
+      },
+      dialogOpen: agentSetupOpen,
+      read: (serverId) => agentsPort().providerAdmin.hostDefaultProvider(serverId),
+    });
+    const creationPreference = () =>
+      agentList().length === 0
+        ? (serverSetupChoice() ?? hostCreationDefault())
+        : (hostCreationDefault() ?? serverSetupChoice());
     const serverOnboardingOpen = createMemo(
       () =>
         agentSetupOpen() &&
@@ -367,7 +385,7 @@ const Agents = createSimpleContext({
       appendUiError,
       agentSetupOpen,
       serverOnboardingOpen,
-      serverSetupChoice,
+      creationPreference,
       setServerSetupChoice,
       setAgentSetupOpen,
       agentSetupDraft,
