@@ -402,6 +402,13 @@ self-hosted host that has a plan.
   keep their seats. A new join or a reactivation waits for a free seat.
 - The host list (`GET /v2/remote/hosts/`) gives `memberLimit` for each host. The desktop, web and
   mobile member screens show it. They use 3 when an older Worker sends no limit.
+- `planRaisesMemberLimit` of the host list is `true` only when a larger plan raises the limit of the
+  plan: the plan of a hosted server sets the limit, is `active` and renews, and is not a configured server. It is
+  `false` on Pro, with a custom limit, and when the license has fewer users than the plan. A full server
+  then names the plan, and the owner gets **Change plan** in the desktop app and the web client when
+  Billing offers a larger plan. When the license has as many users as the plan, the owner needs both, so
+  the section also says that a new person adds a license user. An older Worker does not send the field, and the clients keep the
+  "Remove a member" text.
 - After each subscription sync, the Worker sends `account-servers-changed` to each active member,
   so their devices read the host list, and the new limit, again.
 - A host that is not on an account keeps 3 in its own store (`src/main/team-store.ts`). It has no plan.

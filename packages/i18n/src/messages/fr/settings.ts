@@ -182,7 +182,7 @@ export const messages = {
     "Affiche Réagir, Répondre et Plus à côté d’un message, et l’heure entre les messages. Désactivé, toutes les actions et l’heure s’affichent sous chaque message.",
   "settings.busyMessage.title": "Orienter les agents pendant leur travail",
   "settings.busyMessage.description":
-    "Les nouveaux messages rejoignent le travail en cours de l’agent, pas la file. Avec les agents qui ne le permettent pas, ils attendent dans la file.",
+    "Les nouveaux messages rejoignent le travail en cours de l’agent, pas la file. Avec les agents qui ne le permettent pas, ils attendent dans la file. Pendant que l’agent traite la demande d’un autre agent, votre message attend dans la file.",
   "settings.agentDefaults.title": "Valeurs par défaut",
   "settings.agentDefaults.description": "Les agents suivent ces valeurs, sauf si vous les modifiez pour un agent.",
   "settings.agentDefaults.value": "Par défaut : {value}",
@@ -1110,7 +1110,7 @@ export const messages = {
     "Lomasub-open reconnaît uniquement le thaï. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
   "settings.voice.languages.title": "Langues préférées",
   "settings.voice.languages.description":
-    "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions.",
+    "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions. La voix en direct Codex s’attend aussi à entendre ces langues.",
   "settings.voice.languages.edit": "Modifier les langues préférées",
   "settings.voice.languages.dialogDescription":
     "OpenBot suggère les modèles vocaux qui connaissent le mieux ces langues.",

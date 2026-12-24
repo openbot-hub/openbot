@@ -213,7 +213,7 @@ three start routes, and `provider-account-relay-v1` and `-v2` add one more each.
 | `provider-account/start` | An account after the first of Codex or Claude (`PROVIDER_ACCOUNT_RELAY_PROVIDERS`), new or signed out. The separate capability `provider-account-relay-v1` adds this route ([`provider-account-relay-v1.ts`](../../packages/contracts/src/team-protocol/provider-account-relay-v1.ts)) | It replays the query to the loopback listener of the account's CLI on the host, as for `provider/start`. |
 | `provider-account/v2/start` | An account after the first of Codex, Claude or Gemini (`PROVIDER_ACCOUNT_RELAY_V2_PROVIDERS`), new or signed out. The separate capability `provider-account-relay-v2` adds this route ([`provider-account-relay-v2.ts`](../../packages/contracts/src/team-protocol/provider-account-relay-v2.ts)). A host advertises it with v1, and a client uses the newest one that the host advertises | As for `provider-account/start`. |
 | `mcp/start-return` | As `mcp/start`, with `client` `web` or `app`. The separate capability `sign-in-relay-return-v1` adds this route ([`sign-in-relay-return-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-return-v1.ts)). The web client and the phone app send it. The host registers the hosted return address `https://openbot.run/mcp-sign-in/web` or `/mcp-sign-in/app` ([`mcp-sign-in-return.ts`](../../packages/contracts/src/mcp-sign-in-return.ts)) first, with the same fallback as the deep link: a server that refuses it at registration gets the loopback addresses, and the client shows the paste field. The host takes the site from its account service address (`api.openbot.run` gives `https://openbot.run`). A development stack uses its local API for the web page and the Mobile Connect API address (`OPENBOT_MOBILE_AUTH_API_URL`, a private network address) for the app address, so a real phone can reach it. The development LAN guard (`apps/auth-api/dev-network-access.ts`) lets a phone reach `/mcp-sign-in/app` only. The MCP sign-in waits 10 minutes, as long as a relay flow | The web page gives `{state, query}` to the web client tab of the same browser on the `openbot:mcp-sign-in` `BroadcastChannel`; with no tab, it shows the address to copy. The app address answers 303 to `openbot://mcp-sign-in?<query>`, which the phone's auth session takes. The client sends the query with `complete`; the host gives the code to `McpOAuth`. |
-| `mcp/start-deep-link` | As `mcp/start`. The separate capability `sign-in-relay-deep-link-v1` adds this route ([`sign-in-relay-deep-link-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-deep-link-v1.ts)). A desktop client sends it only while its operating system opens `openbot://` in OpenBot. After two sign-ins of the same address got no grant back on `127.0.0.1` and on `localhost`, the host registers `openbot://mcp-auth`: TradingView's firewall blocks a page that returns to a loopback name (#9209). For the servers in `HIDDEN_FRAME_RETURN_MCP_SERVERS` (Octoparse, #19918), one sign-in with no grant is enough | The client takes the callback from `openbot://mcp-auth` by `state` and sends it with `complete`; the host gives the code to `McpOAuth`. |
+| `mcp/start-deep-link` | As `mcp/start`. The separate capability `sign-in-relay-deep-link-v1` adds this route ([`sign-in-relay-deep-link-v1.ts`](../../packages/contracts/src/team-protocol/sign-in-relay-deep-link-v1.ts)). A desktop client sends it only while its operating system opens `openbot://` in OpenBot. After two sign-ins of the same address got no grant back on `127.0.0.1` and on `localhost`, the host registers `openbot://mcp-auth`, because some firewalls block a page that returns to a loopback name (#9209). TradingView refuses that link at registration, so the servers in `RELAY_RETURN_MCP_SERVERS` return through `https://openbot.run/oauth/mcp-callback` from the first sign-in (#16846). For the servers in `HIDDEN_FRAME_RETURN_MCP_SERVERS` (Octoparse, #19918), one sign-in with no grant is enough | The client takes the callback from `openbot://mcp-auth` by `state` and sends it with `complete`; the host gives the code to `McpOAuth`. |
 
 ### Sequence
 
@@ -524,6 +524,11 @@ address for every app (#13663). The "Sign-in app" section shows that redirect as
 The Meta app must list the relay address in "Valid OAuth Redirect URIs", and a user who has no role on the app can sign in only after Meta's
 App Review puts the app in Live mode. `bun run test:mcp-sign-in-https-relay` checks the Meta page,
 the relay, and that another server that names Meta's issuer does not get the app.
+
+TradingView registers clients, but it accepts neither a loopback address on its sign-in page nor
+`openbot://` at registration. `RELAY_RETURN_MCP_SERVERS` gives it the same `openbot.run` redirect with a
+client that OpenBot registers. The dialog of a joined server shows that OpenBot waits for the browser
+only when the listener of that computer has port 28417, and always takes a pasted address.
 
 The one exception is Google's MCP servers (Gmail, Drive, Docs, Sheets, Slides, Calendar). OpenBot brings its
 own Google sign-in app for them ([`google-mcp-sign-in.ts`](../../src/backend/google-mcp-sign-in.ts)):
@@ -1231,14 +1236,39 @@ The extension is a remote client, so no new data channel is necessary:
   `chrome:<member key>:<Chrome key>:<tab id>`; the member key is a short hash of the member id, and the
   Chrome key a short hash of the session that shares the tab, so a command reaches only the Chrome that
   listed the tab (else `not-found`). Only a turn with a message from a session that shares Chrome tabs
-  reaches a Chrome: the Team API request context sets `fromChrome` from the hub, the routes pass it to
+  reaches the tabs that the person opened: the Team API request context sets `fromChrome` from the hub, the routes pass it to
   `sendMessage` and `startTask`, and the agent service keeps those delivery ids in memory (the newest
   200; a message that waits through a host restart counts as an app message). Such a turn gets a note
   in its prompt to work in that Chrome, and `list_tabs` adds the shared tabs of each Chrome of the one
   person who requested it (`#turnRequesters`). `open` with `browser: "chrome"` opens a tab in that
-  person's newest shared Chrome. A message from the OpenBot app or the web app, a routine run, or a
-  message from another agent reaches no Chrome, and the agent instructions do not mention Chrome.
-  In a channel, the route passes `fromChrome` with the command, and only the first agent that gets the
+  person's newest shared Chrome.
+- **Turns from the app.** A message that the person sends in a direct chat or thread from the desktop
+  app, the web app or the phone can open pages in that person's Chrome while the extension shares tabs
+  with this host (#17281). `#chromeTurnOf` in `openbot-tool-router.ts` decides it: the turn has a
+  message of exactly one person in a person chat, and its answer goes only to that person. A turn of more than one
+  person, a routine run, a message from another agent, a channel message from the app, a chat-app message
+  and a script message with no member reach no Chrome. When a person's message and another agent's message are in
+  the same turn, the person's message decides, in each order, as in a side panel turn: a teammate's message that
+  joins the turn does not end the work in Chrome. But page text must go only to that person. So
+  `answersOnlyPerson` follows where the answer of each message goes: a teammate's request, a request that a thread
+  report still holds, and the request that a teammate's result answers, back through the agents that asked. When it ends
+  at a routine, another person or a chat app, or loses the trace, Chrome is refused in that turn, and the agent asks the
+  person to send the request again later. A note, a reminder, or a report of the agent's own thread that holds no request
+  sends no answer back, so it does not count when it is in the turn itself. Farther back, each step must lead to the
+  person: a thread that an agent started for somebody else refuses Chrome. The
+  prompt note goes only on a person's message. Such a turn uses only the tabs that the agent
+  opened there. `OpenedChromeTabs` keeps their ids in memory with the agent (the 200 that were used last on this host, also from
+  side panel turns), until the tab closes or the host restarts, and the host checks each command against
+  it. `list_tabs` says that the Chrome is connected and lists only those tabs: the titles and addresses of the
+  person's other tabs do not go to the agent. For a tab that the person opened, the agent asks the
+  person to send the request from the side panel. The prompt of each such message gets a note
+  (`APP_CHROME_NOTE`) while the extension shares tabs: Chrome is connected, and the agent uses it only when the
+  person asks for it. The OpenBot browser stays the default. Without the note, a Codex agent repeated its last
+  `open` with `browser: "chrome"` for unrelated sites, because only `list_tabs` gave the rule. The note and the
+  tools use the same check (`#chromeTurnOf`). The approvals in the extension are the same
+  for each kind of turn. There is no protocol change, so a released extension works with it. A person
+  with no connected extension gets the text of #16239, which does not name an extension.
+- **Channels and commands.** In a channel, the route passes `fromChrome` with the command, and only the first agent that gets the
   person's message gets the tabs; work that this agent gives to another agent does not. A channel turn
   that another person corrected, or a task that has a message from another person, counts as a turn of
   two people, so it reaches no Chrome.

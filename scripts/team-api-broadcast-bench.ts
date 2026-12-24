@@ -315,6 +315,7 @@ const fakeAgents: TeamApiAgents = {
     return runtimeSnapshot();
   },
   getUsage: unused("getUsage"),
+  refreshUsage: unused("refreshUsage"),
   getAnalytics: unused("getAnalytics"),
   getHostAnalytics: unused("getHostAnalytics"),
   getMemberMessageStats: unused("getMemberMessageStats"),

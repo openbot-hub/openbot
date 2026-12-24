@@ -117,6 +117,7 @@ export const messages = {
   "composer.upload.cancel": "Upload abbrechen",
   "composer.upload.uploading": "{name} wird hochgeladen",
   "composer.upload.progress": "{sent} von {total}",
+  "composer.upload.stalled": "Kein Fortschritt. Verbindung prüfen.",
   "composer.upload.failed": "Upload fehlgeschlagen",
   "composer.upload.retry": "{name} erneut hochladen",
   "composer.voice.progress": "Sprachmodell wird heruntergeladen: {progress}%",
@@ -163,6 +164,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Das Sprachmodell konnte nicht vorbereitet werden. Versuche es erneut.",
   "composer.voice.noSpeechRecorded": "Es wurde keine Sprache aufgenommen.",
   "composer.voice.noSpeechDetected": "Es wurde keine Sprache erkannt.",
+  "composer.voice.otherLanguageOffer":
+    "Das Diktat kennt 25 europäische Sprachen wie Englisch. Wenn du eine andere Sprache gesprochen hast, wähle sie aus. Das Diktat verwendet dann ein größeres Modell ({size}).",
   "composer.voice.transcriptTooShort": "Nur ein kleiner Teil dieser Aufnahme wurde transkribiert.",
   "composer.voice.silentMicrophone": "Das Mikrofon „{microphone}“ hat keinen Ton gesendet.",
   "composer.voice.silentMicrophoneUnnamed": "Das Mikrofon hat keinen Ton gesendet.",

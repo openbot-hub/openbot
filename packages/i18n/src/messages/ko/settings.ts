@@ -175,7 +175,7 @@ export const messages = {
     "메시지 옆에 반응, 답장, 더 보기를 표시하고 메시지 사이에 시간을 표시합니다. 끄면 모든 작업과 시간이 각 메시지 아래에 표시됩니다.",
   "settings.busyMessage.title": "작업 중인 에이전트에 방향 지시",
   "settings.busyMessage.description":
-    "새 메시지가 대기열이 아니라 에이전트의 현재 작업에 반영돼요. 지원하지 않는 에이전트에서는 대기열에서 기다려요.",
+    "새 메시지가 대기열이 아니라 에이전트의 현재 작업에 반영돼요. 지원하지 않는 에이전트에서는 대기열에서 기다려요. 에이전트가 다른 에이전트의 요청을 처리하는 동안에는 내 메시지가 대기열에서 기다려요.",
   "settings.agentDefaults.title": "기본값",
   "settings.agentDefaults.description": "에이전트별로 따로 바꾸지 않으면 이 기본값을 따라요.",
   "settings.agentDefaults.value": "기본값: {value}",
@@ -1038,7 +1038,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open는 태국어만 인식해요. 언어를 지정하려면 Whisper, Cohere 또는 ElevenLabs를 사용해 주세요.",
   "settings.voice.languages.title": "선호 언어",
-  "settings.voice.languages.description": "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다.",
+  "settings.voice.languages.description":
+    "이 언어를 잘 아는 모델이 맨 위에 추천으로 표시됩니다. Codex 라이브 음성도 이 언어를 예상하고 듣습니다.",
   "settings.voice.languages.edit": "선호 언어 편집",
   "settings.voice.languages.dialogDescription": "OpenBot이 이 언어를 가장 잘 아는 음성 모델을 추천합니다.",
   "settings.voice.languages.search": "언어 검색",

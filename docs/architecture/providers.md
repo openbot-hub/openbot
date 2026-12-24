@@ -651,6 +651,12 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   until Codex does it: when Codex is not running or stops first, or another Codex app holds the session, the
   next Codex session start or resume tries again. It drops the archive if the session has a turn that started
   later. A restore also drops it, and the next turn sends `thread/unarchive`.
+- Claude keeps a background command after an interrupt, and starts a turn by itself when the command ends. So
+  Archive and `close_task` also stop the background work of that thread (`AgentService.closeTask`,
+  `TurnLifecycle.stopThreadBackgroundWork`), and interrupt a turn that still starts by itself in the closed
+  thread (#38304). A thread that is opened again runs as usual. An automatic archive does not stop background
+  work. Only the Claude client has a stop for background work: with another provider the background
+  work goes on, but a turn that starts by itself in the closed thread is interrupted. Codex keeps its background terminals, as above.
 - Codex keeps the commands of a turn after `turn/interrupt`. So the Stop of a chat turn (`AgentService.interrupt`:
   the Stop button, and a stop from a routine, channel or chat app) and "Stop all agents" also end the commands
   that the stopped turn started, and those of the subagent turns that this Stop interrupted
@@ -2130,9 +2136,11 @@ it does not trust. `--trust` trusts only the folder that the process starts in, 
 process cannot write the marker that it saves. So before it opens a session, `AcpAgentClient` calls
 the flavor's `trustFolder` (`trustCursorFolder`), which writes the CLI's own
 `<data home>/projects/<slug of the real path>/.workspace-trusted` marker for the agent folder. The
-model list and private prompts use an empty temporary folder (`cursorDiscoveryFolder`) that gets
+model list and private prompts use an empty temporary folder (`discoveryFolder`) that gets
 the same marker, so OpenBot never trusts the folder that it runs in. The agent already works in its
-folder, and earlier CLIs trusted every folder.
+folder, and earlier CLIs trusted every folder. A custom agent that runs `cursor-agent`, such as Cursor
+from the ACP registry, has the same `trustFolder`. The data home comes from the environment of the
+agent process, because a custom agent can set its own `CURSOR_DATA_DIR` or home folder.
 
 The CLI holds one sign-in for each computer user: `auth.json` in a fixed folder, or the login
 Keychain on macOS, and `CURSOR_CONFIG_DIR` moves only its settings. So a Cursor account after the
@@ -2384,11 +2392,15 @@ fails with `-32602` and "Layer 'user-toml': cannot write config file". `AcpFlavo
 reads that failure as a change that applied. A Full access Mistral agent saves the value, so it
 becomes the default of each new Vibe session, also in a terminal. Vibe answers a lost session with
 `-32602` and `{ session_id: <id> }`, which `MISTRAL_ACP_FLAVOR` reads as a missing session.
-An older Vibe cannot read a session that a newer Vibe saved: Vibe 3.1.0 refuses the plugin skill
-names of 3.1.1 and later (`vibe-security:<skill>`), and a block of the newest Vibe moves the copy back
-to the pinned version. Vibe answers that `session/load` with `-31002` and "Invalid Unified session
-store: …". `isUnloadableSession` in `acp-client.ts` reads it as a missing session, so the chat starts a
-new Vibe session with the history handoff, as for a damaged session database (#19447).
+An older Vibe cannot read a session that a newer Vibe saved, and a block of the newest Vibe moves the
+copy back to the pinned version. So keep the pin close to the newest Vibe. Vibe 3.1.0, the pin before
+3.2.9, refused the tool calls that 3.1.5 saved with `-31002` and "Invalid request parameters
+(effect.toolCallId: Extra inputs are not permitted)", and each message in that chat failed (#16320).
+Vibe 3.2.9 opens the sessions of 3.1.0, 3.1.5 and 3.2.0. Vibe 3.1.0 also refuses the plugin skill
+names of 3.1.1 and later (`vibe-security:<skill>`), with `-31002` and "Invalid Unified session
+store: …". `isUnloadableSession` in `acp-client.ts` reads only this second answer as a missing session,
+so the chat starts a new Vibe session with the history handoff, as for a damaged session database
+(#19447).
 
 No frozen Team API protocol knows `mistral`. The host hides Mistral agents, models, status, and
 sign-in state from peers below protocol 8, and `providers-v8` carries it.
@@ -2971,6 +2983,17 @@ at a time; a request that comes during it waits and takes its reading. A reading
 minutes, a little less than the poll, so one view still gets a new reading at each poll. After a failed
 read, the next one waits 5 minutes, then 10, 20 and 40, up to an hour. Between reads and during the wait,
 the last reading stays on the rail, also when one of its windows has reset.
+**Refresh usage** in the usage panel does not wait for the four minutes. `ProviderRuntime.readUsageNow`
+reads the provider of that panel section, with all its accounts, when the last reading is at least one minute
+old. The minute is on the host, so more clicks, windows and members do not add reads, and Claude Code
+answers from its own copy during that time. A refresh also reads an idle provider, but it does not end the wait
+after a failure: then the panel says that the usage could not be read and keeps the last reading. It names a failure
+only for an account that the panel can show: a member does not hear about an account that no agent visible to
+them uses. A joined
+server offers it with `usage-refresh-v1` (`POST /v1/usage/refresh`); without it, the button asks for the kept
+reading as before. When Claude answers HTTP 429, Claude Code can return its last answer, up to an hour old,
+without a sign of it, so OpenBot takes it as a new reading.
+
 A window that resets after the last read starts a read before the four minutes end, but not during the
 wait after a failure; a window that had already reset when the provider sent the reading does not.
 
@@ -3179,6 +3202,18 @@ page and names the code action: `error.provider.geminiOtherDeviceAccount` ("Add 
 for a new account, `error.provider.geminiOtherDeviceUseCode` ("Log in with code") for an account
 that is already added.
 
+### One login in two accounts
+
+An added account cannot take the login of another account (`#loginHolder` in
+`src/backend/agent/provider-accounts.ts`). When a ChatGPT account signs in again with such a login,
+OpenBot stops its idle agent processes, signs its folder out and keeps the refusal text on the account
+until a new sign-in or a restart. A later check refuses the login again if the sign-out failed. A row
+that already had the login of the own sign-in can renew it. The own sign-in keeps such a login: the Codex CLI in the
+terminal uses it too, and its agents continue to work. While a connected added account has the same
+email and workspace, the row of the own sign-in shows `status.provider.codexAccountShared`
+(`#sharedLoginText`). OpenBot sees a `codex login` in a terminal when it reads the own account again.
+`scripts/provider-account-sign-in-again-e2e.ts` covers both.
+
 ### Disconnect the own sign-in
 
 Settings > Providers shows **Disconnect** in the ⋯ menu of the connected own sign-in of Claude,
@@ -3237,9 +3272,20 @@ characters, and `tool_search` cannot find a hashed name, so the server names are
 (`piMcpServerName`, `openbot_` and 8 hex characters). Secrets are supplied through process state,
 not copied into the extension source. A Workspace only Pi runs in a sandbox that its MCP servers
 would inherit, so OpenBot starts each stdio server itself (`mcp-stdio-relay.ts`) and registers it
-in Pi as a Streamable HTTP server on 127.0.0.1, with a bearer token. Each Pi session of the server
-starts its own process, and the process stops with that session or with the thread. The Access
+in Pi as a Streamable HTTP server on 127.0.0.1, with a bearer token. Each Pi session has its
+own process of the server, and the process stops with that session or with the thread. The Access
 setting does not limit MCP servers, as for Claude and Codex (#6191).
+
+The stdio relay remembers the answers to `initialize` and to the first page of each list
+(`mcp-stdio-lists.ts`), in memory only and for at most 60 minutes. A new session of an equal server gets
+these answers with no process. The server starts at the first request that the relay cannot answer,
+usually the first tool call. The relay then compares the lists and sends `list_changed` when one is
+different. Two servers are equal when the command, arguments, environment, folder, client capabilities, and
+the size and date of the program and of each file in the arguments are equal. A change in a file that
+the program imports is not visible to the relay: the old list stays until the first call, the time
+limit, or a check of the server in the settings (`inspectMcpServer`), which deletes all remembered answers.
+A server that sends a request or a notification before its first call, that has more than one page of
+tools, or that has no tools always starts with the session.
 
 Pi reads its input only after the `session_start` handlers of its extensions end
 ([earendil-works/pi#12147](https://github.com/earendil-works/pi/issues/12147)). A user extension that

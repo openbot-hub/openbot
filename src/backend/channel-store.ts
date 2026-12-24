@@ -362,7 +362,7 @@ export class ChannelStore {
   #countsDataVersion: unknown = null;
   #workEpoch = 0;
 
-  #memberFolders: { connection: DatabaseSync; folders: ReadonlyMap<string, readonly string[]> } | null = null;
+  #memberFolders: { connection: DatabaseSync; sources: ReadonlyMap<string, MemberFolderSource> } | null = null;
 
   constructor(
     readonly database: OpenBotDatabase,
@@ -370,32 +370,35 @@ export class ChannelStore {
     private readonly agentNames: () => ReadonlyMap<string, string> = () => new Map(),
   ) {}
 
-  memberFolders(agentId: string): readonly string[] {
-    const connection = this.database.connection;
-    if (connection.isTransaction) return this.#readMemberFolders(connection).get(agentId) ?? [];
-    if (this.#memberFolders?.connection !== connection)
-      this.#memberFolders = { connection, folders: this.#readMemberFolders(connection) };
-    return this.#memberFolders.folders.get(agentId) ?? [];
+  memberFolders(agentId: string, channelId?: string): readonly string[] {
+    const sources = this.#memberFolderSources();
+    const channel = channelId === undefined ? undefined : sources.get(this.parentId(channelId));
+    const read = channelId === undefined ? [...sources.values()] : channel ? [channel] : [];
+    return [...new Set(read.filter((source) => source.agentIds.includes(agentId)).flatMap((source) => source.folders))];
   }
 
-  #readMemberFolders(connection: DatabaseSync): ReadonlyMap<string, readonly string[]> {
-    const folders = new Map<string, string[]>();
+  #memberFolderSources(): ReadonlyMap<string, MemberFolderSource> {
+    const connection = this.database.connection;
+    if (connection.isTransaction) return this.#readMemberFolders(connection);
+    if (this.#memberFolders?.connection !== connection)
+      this.#memberFolders = { connection, sources: this.#readMemberFolders(connection) };
+    return this.#memberFolders.sources;
+  }
+
+  #readMemberFolders(connection: DatabaseSync): ReadonlyMap<string, MemberFolderSource> {
+    const sources = new Map<string, MemberFolderSource>();
     const rows = databaseRows(
       connection
         .prepare(
-          `SELECT ${MEMBER_FOLDER_COLUMNS} FROM projection_channels WHERE json_array_length(channel_json, '$.folders') > 0 ORDER BY rowid`,
+          `SELECT channel_id, ${MEMBER_FOLDER_COLUMNS} FROM projection_channels WHERE json_array_length(channel_json, '$.folders') > 0 ORDER BY rowid`,
         )
         .all(),
     );
     for (const row of rows) {
       const source = storedMemberFolderSource(row);
-      if (!source) continue;
-      for (const agentId of source.agentIds) {
-        const known = folders.get(agentId) ?? [];
-        folders.set(agentId, [...known, ...source.folders.filter((path) => !known.includes(path))]);
-      }
+      if (source) sources.set(requiredStringColumn(row, "channel_id"), source);
     }
-    return folders;
+    return sources;
   }
 
   #replaceMemberFolders(db: DatabaseSync, channelId: string, next: MemberFolderSource | null): void {

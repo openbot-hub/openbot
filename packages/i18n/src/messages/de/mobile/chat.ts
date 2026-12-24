@@ -588,6 +588,7 @@ export const messages = {
   "mobile.chat.reply.to": "Antwort auf: {text}",
   "mobile.chat.reply.attachment": "Anhang",
   "mobile.chat.reply.unavailable": "Nachricht nicht verfügbar",
+  "mobile.chat.reply.stillWorking": "Arbeitet noch daran",
   "mobile.chat.question.inputRequired": "Eingabe erforderlich. {question}",
   "mobile.chat.activity.waitingForAnswer": "Wartet auf deine Antwort",
   "mobile.chat.activity.waitingForApproval": "Wartet auf deine Genehmigung",
@@ -727,6 +728,12 @@ export const messages = {
   "mobile.chat.queue.deleteMessage": "Der Agent erhält sie nie.",
   "mobile.chat.queue.keep": "Behalten",
   "mobile.chat.queue.editedElsewhere": "Ein anderes Gerät bearbeitet diese Nachricht.",
+  "mobile.chat.queue.waitsForAgent": "Wartet auf anderen Agenten",
+  "mobile.chat.queue.waitsForRoutine": "Wartet auf eine Routine",
+  "mobile.chat.queue.waitsForRoutineReason":
+    "Gerade läuft eine Routine, daher wartet die Nachricht in der Warteschlange.",
+  "mobile.chat.queue.waitsForAgentReason":
+    "Gerade läuft eine Anfrage eines anderen Agenten, daher wartet die Nachricht in der Warteschlange.",
   "mobile.chat.queue.steerNeedsTurn": "Steuern braucht einen laufenden Durchlauf.",
   "mobile.chat.queue.sendNowNeedsTurn": "Jetzt senden braucht einen laufenden Durchlauf.",
   "mobile.chat.queue.stillHoldingTitle": "Nachricht wird noch angehalten",

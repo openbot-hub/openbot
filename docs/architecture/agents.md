@@ -1781,7 +1781,15 @@ also archive its finished threads with `archive_threads`, also the ones that the
 (#20455). The host keeps only the threads that pass the same idle check, and shows a confirm card with them
 (`OpenBotToolRouter.#archiveThreads`, `archiveThreadsCardSpec`). On approval it checks again and archives
 the ones that are still idle (`AgentTasks.archiveIdle`). The tool does not work in a channel or in an external
-chat, because other people read the titles there. A message to a
+chat, because other people read the titles there. A person can also archive finished threads by age: the thread
+list in the chat header on desktop and the web (`ThreadArchiveMenu`), and the thread list of one agent on the phone,
+offer the threads with no activity for 1, 3 or 7 days, or all of them (#21328). The client offers only threads that are idle and
+read, did not fail, wait for no teammate and are not routine threads (`finishedThreads` in `@openbot/team-client/agent-tasks`), because
+the host does not know what each member read. When the read marks did not load, the client offers no thread. `AgentService.archiveTasks` checks each thread again with the same idle check, so a
+thread that started again is not stopped, and answers with the threads that it archived. Undo reopens these. On a joined server the
+optional `agent-threads-archive-v1` capability (protocol 10 only) adds `POST /v1/agent-threads/archive` with
+`{agentId, taskIds}` (at most 128) and the answer `{taskIds}`; it needs chat access to the agent. A client hides the action when the host does not
+have the capability. A message to a
 running task waits in the task, or steers the turn when the agent's busy-message mode is "steer"
 and the provider steers natively, as in the main chat. Stop and close keep each user message that waits:
 `DrainScheduler.keepStoppedMessages` writes it to the thread with the delivery status `interrupted` and no
@@ -1801,7 +1809,8 @@ peer cannot see, answers 404. A start and a message carry text only, and "Run in
 Files go through `agent-thread-files-v1`, below.
 The host sends the task events (`agent-tasks-changed`, `agent-task-conversation`,
 `agent-task-conversation-delta`) in their local shape, only to a peer with the capability, and not
-for a hidden agent. The optional `agent-threads-v1` capability
+for a hidden agent. A peer with `agent-task-conversation-changes-v1` gets only the changed messages of a thread
+that it already has ([Team API](team-api.md)). The optional `agent-threads-v1` capability
 (`packages/contracts/src/team-protocol/agent-threads-v1.ts`, host route
 `src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/{rename,delete}` with the
 agent and task ids in the body. They need the `chat` agent level; a hidden agent answers 404. A server
@@ -1813,7 +1822,7 @@ under the side thread's own `threadId`, so the member's devices share them and n
 needed. A desktop marks the open thread read while its window has focus (`markTaskRead` over IPC, or
 the route for a joined server); the phone marks it while the thread screen is in front, and shows a
 dot on the agent's name for an open thread with unread agent messages. The desktop reads the marks
-with `listTaskReads` (`agent:tasks:reads` over IPC, or the `reads` route for a joined server). It shows
+with `listTaskReads` (`agent:tasks:reads` over IPC, or the `reads` route for a joined server and in the web client). It shows
 a dot on the tab and the menu row of an idle thread with unread agent messages. The number on the
 agent's sidebar row counts only the agent's chat. When only its open side threads have unread agent
 messages, the row shows the same badge with no number (`unread` with count 0 from
@@ -2300,6 +2309,15 @@ the note of the next turn, unless the report was cancelled, or failed or stopped
 took it (`MailboxStore.isMissedTaskReport`). When the files did not reach the main chat, the report
 gets the usual key and text.
 
+A provider can start a new turn in a task by itself, such as a Claude Code plugin that continues the work
+after an answer (#26237). The answer already shows then, and it stays. While such a turn runs, the task has
+`continuedAnswerId`, the ID of its newest shown answer, and the clients show "Still working on this" on that
+message. `AgentTasks` makes the field from the running turn (`TurnLifecycle.selfStartedTurn`) and does not
+store it, so it goes away when the turn ends and after a restart. A turn that a message starts gives no mark.
+The answer of the new turn shows as a second message. A turn that takes a message from the user or the agent
+ends the mark for the older answer. A task report that the agent gets during a self-started turn says that the text is
+not the final answer, and `history_search` gives each task that runs `running: true`.
+
 Codex can also write its last words as narration (a `msg_` commentary item) and then send an empty
 answer (#8837). Codex takes that narration as the turn's result, so `TurnLifecycle` makes the
 narration after the turn's last tool step the answer, and removes the empty rows. Outside a channel,
@@ -2349,7 +2367,9 @@ A message to an agent that runs a turn follows the busy-message mode: "steer" ta
 running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT_BUSY_MESSAGE_MODE`).
 A user message does not steer into a turn that runs a request from another agent: it waits with the
 `steer-failed` mark and runs as its own turn, because the agent can answer only the other agent and
-end the turn (#20454). A manual Steer on the queued message still takes it into that turn.
+end the turn (#20454). A manual Steer on the queued message still takes it into that turn. The desktop
+shows "Not steered" and the reason for its own agents. The Team API does not send the mark in the main
+chat queue, so the phone finds the reason from the delivery that runs in the active turn (`queueWait`, #38284).
 Server Settings > Agents changes the app default, and each agent can set its own mode. The preference file
 exists only after the user changes the setting, so a stored "queue" stays "queue". A remote client
 reads the host's default from `agent-host-settings-v1`, so a host on an older version keeps its

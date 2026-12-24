@@ -694,6 +694,18 @@ export const messages = {
     one: "Deze server heeft het maximum van {count} lid. Verwijder een lid om een nieuwe persoon uit te nodigen.",
     other: "Deze server heeft het maximum van {count} leden. Verwijder een lid om een nieuwe persoon uit te nodigen.",
   },
+  "server.invite.planFull": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Wijzig het abonnement bij Facturering om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Wijzig het abonnement bij Facturering om meer mensen uit te nodigen.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+  },
+  "server.invite.planFullLicense":
+    "Je licentie heeft geen vrije gebruiker, dus een nieuwe persoon voegt ook 1 gebruiker toe aan je licentie.",
   "server.invite.qrLabel": "QR-code van uitnodiging",
   "server.invite.qrDescription": "Scan deze code in OpenBot Mobile om lid te worden van deze server.",
   "server.invite.accepted": "Uitnodiging geaccepteerd",

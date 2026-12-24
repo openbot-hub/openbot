@@ -168,6 +168,7 @@ interface Sent {
   content: AnyMessageContent;
   id: string;
   quotedId: string | null;
+  quoted: WAMessage | null;
 }
 
 class FakeSocket implements WhatsAppSocket {
@@ -257,11 +258,17 @@ class FakeSocket implements WhatsAppSocket {
     if (this.#phone.dropNext === jid || dropsText) {
       this.#phone.dropNext = null;
       this.#phone.dropText = null;
-      this.#phone.lost.push({ jid, content, id, quotedId: null });
+      this.#phone.lost.push({ jid, content, id, quotedId: null, quoted: null });
       setTimeout(() => this.close(428), 0);
       return { key: { remoteJid: jid, id, fromMe: true }, message: {} } satisfies WAMessage;
     }
-    this.#phone.sent.push({ jid, content, id, quotedId: options?.quoted?.key.id ?? null });
+    this.#phone.sent.push({
+      jid,
+      content,
+      id,
+      quotedId: options?.quoted?.key.id ?? null,
+      quoted: options?.quoted ?? null,
+    });
     const error = this.#phone.refused.get(jid);
     if (!this.#phone.holdAcks)
       setTimeout(() => {
@@ -1801,6 +1808,77 @@ async function run() {
       return { mention: "told", reply: "not told" };
     });
 
+    await step(
+      "group quotes: a post quotes only a message that OpenBot knows, with its author and text (#28229)",
+      async () => {
+        const values = credentials.get(connectionId(agents));
+        assert.ok(values);
+        const adapter = whatsAppDriver({ runtime }).createAdapter(values, {
+          connectionId: "whatsapp-e2e",
+          rateLimited: () => {},
+        });
+        await runCauseEffect(adapter.identify());
+        const author = `${FRIEND}@s.whatsapp.net`;
+        phone.members = [{ id: author }];
+        await runCauseEffect(messaging.listWhatsAppGroups(OWNER));
+        const said = message({ chat: GROUP, participant: author, text: "who brings the cake?" });
+        const photo: WAMessage = {
+          key: { remoteJid: GROUP, fromMe: false, id: "IN-QUOTE-PHOTO", participant: author },
+          message: { imageMessage: { mimetype: "image/jpeg", fileLength: 4 } },
+          messageTimestamp: Math.floor(Date.now() / 1_000),
+          pushName: "Friend",
+        };
+        const marker = message({ chat: OWNER_JID, fromMe: true, text: "marker quotes" });
+        phone.current().receive([said, photo, marker]);
+        await until(() => phone.reactedTo(marker.key.id), "the marker after the group messages");
+        const post = async (replyTo: string, text: string) => {
+          const from = phone.sent.length;
+          await runCauseEffect(adapter.post({ platformChannelId: GROUP, replyThreadId: replyTo }, { text }));
+          const sent = phone.sent
+            .slice(from)
+            .find((entry) => entry.jid === GROUP && "text" in entry.content && entry.content.text === text);
+          assert.ok(sent, `The post "${text}" did not go out.`);
+          return sent;
+        };
+        const mentionsOf = (entry: Sent) => ("mentions" in entry.content ? entry.content.mentions : null);
+        const known = await post(said.key.id ?? "", "@48600100300 I do");
+        assert.equal(known.quoted?.key.id, said.key.id, "The reply does not quote the known message.");
+        assert.equal(known.quoted?.key.participant, author, "The quote does not name the member who wrote it.");
+        assert.equal(known.quoted?.message?.conversation, "who brings the cake?", "The quote lost its text.");
+        assert.deepEqual(mentionsOf(known), [author], "The reply lost its mention.");
+        const media = await post("IN-QUOTE-PHOTO", "Nice photo");
+        assert.equal(
+          media.quoted?.message?.conversation,
+          sourceText("status.messaging.whatsappQuotedMedia"),
+          "A quoted photo with no text has an empty quote.",
+        );
+        const unknown = await post("IN-QUOTE-NEVER-SEEN", "@48600100300 see you there");
+        assert.equal(unknown.quoted, null, "A post quotes a message that OpenBot does not know.");
+        assert.deepEqual(mentionsOf(unknown), [author], "The post without a quote lost its mention.");
+        const own = await post(known.id, "Thanks");
+        assert.equal(own.quoted?.key.fromMe, true, "The quote of an own post is not marked as own.");
+        assert.equal(own.quoted?.message?.conversation, "@48600100300 I do", "The quote of an own post is empty.");
+        await runCauseEffect(
+          adapter.edit({ platformChannelId: GROUP, replyThreadId: null }, known.id, { text: "I do, with candles" }),
+        );
+        const edited = await post(known.id, "Great");
+        assert.equal(
+          edited.quoted?.message?.conversation,
+          "I do, with candles",
+          "The quote of an edited own post shows the old text.",
+        );
+        phone.members = [];
+        await runCauseEffect(messaging.listWhatsAppGroups(OWNER));
+        return {
+          known: known.quoted?.key.participant ?? null,
+          media: media.quoted?.message?.conversation ?? null,
+          unknownQuoted: unknown.quoted !== null,
+          own: own.quoted?.message?.conversation ?? null,
+          edited: edited.quoted?.message?.conversation ?? null,
+        };
+      },
+    );
+
     await step("group quiet turn: a dedicated number posts and deletes no status message (#20308)", async () => {
       const link = agents.messaging.store.linkByKey(connectionId(agents), GROUP, groupThreadKey);
       assert.ok(link, "No conversation for the group mention.");
@@ -2666,7 +2744,7 @@ async function run() {
           () => savedFileNote(agents, GROUP, "IN-KEEP-1") && savedFileNote(agents, GROUP, "IN-KEEP-2"),
           "the notes of the two failed downloads",
         );
-        const folder = runtime.filesPath(id);
+        const folder = runtime.files.folder(id);
         mkdirSync(folder, { recursive: true });
         const first = join(folder, "copy-first.txt");
         const second = join(folder, "copy-second.txt");
@@ -2761,7 +2839,7 @@ async function run() {
         assert.equal(early.messages.length, 0, "before did not limit the read.");
         const late = await readHistory(agents, { place: GROUP, before: "2999-01-01T00:00:00+02:00" });
         assert.equal(late.messages.length, all.messages.length);
-        const folder = runtime.filesPath(id);
+        const folder = runtime.files.folder(id);
         mkdirSync(folder, { recursive: true });
         const copy = join(folder, "copy-plan.pdf");
         writeFileSync(copy, "plan");
@@ -4725,7 +4803,7 @@ async function run() {
       assert.equal(existsSync(file), false, "The keys stayed on disk.");
       assert.equal(credentials.status(id), "missing");
       assert.equal(agents.messaging.history.recent(id, GROUP, null, 200).length, 0, "The saved messages stayed.");
-      assert.equal(existsSync(runtime.filesPath(id)), false, "The saved files stayed.");
+      assert.equal(existsSync(runtime.files.folder(id)), false, "The saved files stayed.");
       assert.equal(connection(messaging), undefined);
       assert.ok(!agents.listAgents().some((agent) => agent.id === orchestrator), "The orchestrator stayed.");
       assert.ok(

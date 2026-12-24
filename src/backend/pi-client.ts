@@ -209,6 +209,8 @@ const PI_COPY_COMPACTION_TIMEOUT_MS = 20 * 60_000;
 const PI_COPY_COMPACTION_SKIPPED =
   /^\s*(?:nothing to compact \(session too small\)|already compacted|compaction cancelled)\s*$/iu;
 
+const PI_OVERFLOW_RECOVERY_PREFIX = /^Context overflow recovery failed:\s*/u;
+
 function toPiStartTimeout(provider: string) {
   return (failure: ProviderClientOperationError): ProviderClientOperationError =>
     failure.cause instanceof RequestTimeoutError
@@ -247,6 +249,11 @@ const PiSessionCost = Schema.Struct({ cost: Schema.Finite.check(Schema.isGreater
 
 const PiContextUsage = Schema.Struct({
   tokens: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  contextWindow: Schema.Finite.check(Schema.isGreaterThan(0)),
+});
+
+const PiUnknownContextUsage = Schema.Struct({
+  tokens: Schema.Null,
   contextWindow: Schema.Finite.check(Schema.isGreaterThan(0)),
 });
 
@@ -295,6 +302,8 @@ interface PiTurn {
   stop: AbortController;
   dialogsAfterStop: number;
   compacting: boolean;
+  compactionFailure: string | null;
+  cutShort: boolean;
   stalled: string | null;
   repeating: boolean;
   textWatch: RunawayRepetitionWatch;
@@ -429,10 +438,12 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const noOp = isPiCompactionNoOp(message);
     const tooSmall = isContextTooSmallFailure(message);
     if (!noOp && !tooSmall) return yield* failure;
-    const usage = yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
-      Effect.map((stats) => Schema.decodeUnknownOption(PiContextUsage)(getRecord(stats, "contextUsage"))),
-      Effect.orElseSucceed(() => Option.none<typeof PiContextUsage.Type>()),
+    const reading = yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
+      Effect.map((stats) => getRecord(stats, "contextUsage")),
+      Effect.orElseSucceed(() => null),
     );
+    const usage = Schema.decodeUnknownOption(PiContextUsage)(reading);
+    const compactedBefore = Option.isSome(Schema.decodeUnknownOption(PiUnknownContextUsage)(reading));
     const full = Option.exists(
       usage,
       (value) => value.tokens / value.contextWindow >= CONTEXT_COMPACTION_THRESHOLD && !(noOp && exceedsWindow(value)),
@@ -444,7 +455,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       );
       return yield* providerFailure(new Error(this.#contextTooSmall(message, model?.provider ?? null)));
     }
-    if (!noOp || full || Option.isNone(usage)) return yield* failure;
+    if (!noOp || full || (Option.isNone(usage) && !compactedBefore)) return yield* failure;
     logger.info("Pi has nothing to compact, so the session is already compact.", { provider: this.provider });
   });
 
@@ -1206,6 +1217,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         type: "set_thinking_level",
         level: effort === "none" ? "off" : effort,
       });
+    if (!model && !effort) return;
+    const saved = isRecord(thread.params) ? thread.params : {};
+    thread.params = { ...saved, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
   });
 
   readonly #modelReadsImages = Effect.fn("PiAgentClient.modelReadsImages")(function* (
@@ -1309,6 +1323,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       stop: new AbortController(),
       dialogsAfterStop: 0,
       compacting: false,
+      compactionFailure: null,
+      cutShort: false,
       stalled: null,
       repeating: false,
       textWatch: new RunawayRepetitionWatch(),
@@ -1422,14 +1438,23 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   }
 
   #notifyContextUsage(thread: PiThread, stats: unknown): void {
-    const context = Schema.decodeUnknownOption(PiContextUsage)(getRecord(stats, "contextUsage"));
-    if (Option.isNone(context) || exceedsWindow(context.value)) return;
+    const reading = getRecord(stats, "contextUsage");
+    const context = Schema.decodeUnknownOption(PiContextUsage)(reading);
+    if (Option.isSome(context)) {
+      if (exceedsWindow(context.value)) return;
+      this.#notify("thread/tokenUsage/updated", thread, {
+        tokenUsage: {
+          last: { totalTokens: context.value.tokens },
+          modelContextWindow: context.value.contextWindow,
+          estimated: true,
+        },
+      });
+      return;
+    }
+    const unknown = Schema.decodeUnknownOption(PiUnknownContextUsage)(reading);
+    if (Option.isNone(unknown)) return;
     this.#notify("thread/tokenUsage/updated", thread, {
-      tokenUsage: {
-        last: { totalTokens: context.value.tokens },
-        modelContextWindow: context.value.contextWindow,
-        estimated: true,
-      },
+      tokenUsage: { last: { totalTokens: null }, modelContextWindow: unknown.value.contextWindow },
     });
   }
 
@@ -1558,6 +1583,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       turn.retried = true;
     } else if (record.type === "compaction_start" || record.type === "compaction_end") {
       turn.compacting = record.type === "compaction_start";
+      if (record.type === "compaction_end") this.#noteCompactionEnd(turn, record);
     } else if (record.type === "message_update") {
       const update = getRecord(record, "assistantMessageEvent");
       const kind = getString(update, "type");
@@ -1594,6 +1620,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       for (const key of turn.items.keys()) if (key.startsWith(`${id}:`)) turn.items.delete(key);
       const stop = getString(message, "stopReason");
       const toolsWillRun = stop !== "error" && stop !== "aborted";
+      turn.cutShort = stop === "length";
       if (turn.writesFileChange && !toolsWillRun)
         this.#notify("openbot/turn-progress", thread, { detail: sourceText("status.messaging.working") });
       turn.writesFileChange = false;
@@ -1647,6 +1674,18 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         filePaths: piToolFilePaths(item.tool, item.arguments, thread.cwd),
       });
     }
+  }
+
+  #noteCompactionEnd(turn: PiTurn, record: DynamicRecord): void {
+    const message = getString(record, "errorMessage");
+    const failure = message ? this.#redact(message) : null;
+    turn.compactionFailure = failure?.replace(PI_OVERFLOW_RECOVERY_PREFIX, "") ?? null;
+    if (failure)
+      logger.warn("Pi could not compact a chat during a turn.", {
+        provider: this.provider,
+        reason: getString(record, "reason"),
+        error: failure,
+      });
   }
 
   readonly #finish = Effect.fn("PiAgentClient.finishTurn")(function* (
@@ -1716,7 +1755,14 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     }
     if (thread.turn === turn) thread.turn = null;
     this.#notify("turn/completed", thread, {
-      turn: { id: turn.id, status, ...(handledCommand ? { handledCommand } : {}) },
+      turn: {
+        id: turn.id,
+        status,
+        ...(handledCommand ? { handledCommand } : {}),
+        ...(turn.compactionFailure !== null && endsUnfinished(turn)
+          ? { compactionFailure: turn.compactionFailure }
+          : {}),
+      },
     });
     const held = thread.heldRecords ?? [];
     thread.heldRecords = null;
@@ -2115,6 +2161,10 @@ function withSafeModelText(safe: LogValue, original: unknown, values: readonly s
       ? { summary: original.summary.map((part) => redactMcpModelText(part, values)) }
       : {};
   return { ...safe, ...text, ...summary };
+}
+
+function endsUnfinished(turn: PiTurn): boolean {
+  return turn.cutShort || ![...turn.items.values()].some((item) => item.type === "dynamicToolCall");
 }
 
 function isPiAnswer(item: ThreadItem): boolean {

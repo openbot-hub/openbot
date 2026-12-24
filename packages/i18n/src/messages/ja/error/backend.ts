@@ -433,6 +433,8 @@ export const messages = {
     "このサーバーは {url} でのみサインインできます。URL をこのアドレスに変更してから、もう一度サインインしてください。",
   "error.backend.mcpSignInCancelled": "サインインはキャンセルされました。",
   "error.backend.mcpSignInTimedOut": "ブラウザーでサインインが完了しませんでした。",
+  "error.backend.mcpSignInReturnTaken":
+    "このコンピューターの別のプログラムが、サインインページからの戻りをブロックしています。ほかの OpenBot を閉じ、OpenBot を再起動してから、もう一度サインインしてください。OpenBot のスマートフォンアプリまたは openbot.run/app からもサインインできます。",
   "error.backend.mcpSignInRefused": "サインインページでアクセスが拒否されました。もう一度サインインしてください。",
   "error.backend.mcpSignInResponseTimedOut": "サインインの応答が時間内に届きませんでした。",
   "error.backend.mcpSignInMetadataUnreadable":

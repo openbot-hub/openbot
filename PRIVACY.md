@@ -1692,10 +1692,11 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   with the key of the operating system's secret storage. So that a conversation opens at once, it also
   keeps the text of the conversations that you opened and of the 20 newest conversations of the inbox
   (sender, recipients, subject, date, flags, message text and the names and sizes of attachments, not
-  the attachment files) in `email-threads.bin`, encrypted the same way: at most 400 conversations
-  and 24 MB, the oldest removed first. Without secret storage it keeps neither file.
+  the attachment files) in the `email-threads` folder, one file for each conversation, encrypted the
+  same way: at most 400 conversations and 24 MB, the oldest removed first. The file names do not show
+  an address or a subject. Without secret storage it keeps none of these files.
   Remove mailbox deletes the account and its rules from these files and its mail from
-  `email-cache.bin` and `email-threads.bin`; turning Email off deletes both files. The password is
+  `email-cache.bin` and `email-threads`; turning Email off deletes both. The password is
   redacted from logs, exports and diagnostics.
 - The xAI API key for spoken replies is kept in
   `~/Library/Application Support/OpenBot/xai-api-key.json`, encrypted by the operating system's
@@ -2024,9 +2025,14 @@ of the list that it has. Except for shared tabs (below), the extension does not 
 pages you visit. The extension's product analytics, which "Product analytics" describes,
 go to OpenBot's self-hosted analytics and contain none of this content.
 
-Shared tabs are always on while you are signed in to the extension; to stop them, sign out. Your
-open tabs are shared only with your own agents, and an agent uses them only for a message that you
-send from the side panel; for a message in the OpenBot app, it uses its own browser. The extension tells
+Shared tabs are on while you are signed in to the extension; to stop them, turn off **Share browser
+tabs** in the side panel's Settings, or sign out. Your open tabs are shared only with your own agents.
+An agent sees and uses the tabs that you opened only for a message that you send from the side panel.
+For a message that you send in your chat with the agent in the OpenBot app, the web app or the phone
+app, an agent uses its own browser. When you ask for your own Chrome in such a message, the agent can
+open a new tab there, with your sign-ins, and use only the tabs that it opened; OpenBot does not show it
+the titles or addresses of your other tabs. A routine, a message from another agent, a message from a chat app
+such as WhatsApp, and a channel message from the app do not reach your Chrome. The extension tells
 your server the address, title and active state of your open web tabs (at most 50, the tab that you
 look at first), through the same encrypted connection, when they change and every 30 seconds. When an
 agent works in a tab, the tab joins a Chrome tab group named "OpenBot", unless it is in another group. When an agent acts on a site for the
@@ -2093,8 +2099,8 @@ Network traffic can also occur when:
   change. Nothing else about the user's agents, conversations or files is sent in those requests. The
   registration names OpenBot's logo at `openbot.run`; an authorization service that shows it on its
   sign-in page can make the browser load it from `openbot.run`. Meta Ads takes no loopback address,
-  so its sign-in page sends the browser to `https://openbot.run/oauth/mcp-callback` with the grant
-  and the sign-in's random state. The account service keeps nothing and sends the browser on at once
+  and the firewall of TradingView blocks a sign-in page that names one, so each of these pages sends
+  the browser to `https://openbot.run/oauth/mcp-callback` with the grant and the sign-in's random state. The account service keeps nothing and sends the browser on at once
   to `127.0.0.1` on the same computer. The grant cannot be used without a code that only OpenBot on
   that computer holds. For Google's MCP servers (Gmail,
   Google Drive, Google Docs, Google Sheets, Google Slides and Google Calendar), OpenBot uses its own Google sign-in
@@ -2197,22 +2203,24 @@ Network traffic can also occur when:
   text, as for a typed message, and no recording is kept. Recordings show in the Storage tab of
   **Server Settings**, where the user can delete them, and are part of a data export. A recording is
   deleted with the agent's or channel's data;
-- the user turns on Codex live voice in **Settings → Voice** and starts a voice conversation with an agent on
-  this computer, with any provider. OpenBot starts a separate Codex App Server process for the
-  session. The app window sends a WebRTC offer to it, and it opens a realtime voice session with
-  OpenAI through the user's own Codex sign-in: the agent's own Codex account for an agent on Codex,
-  else the default Codex sign-in. The microphone audio then goes from this computer to OpenAI, and the
-  spoken reply comes back, until the pane closes. OpenAI gets the voice instructions and the agent's
-  name. OpenBot does not send the chat history to the voice. The voice can answer simple questions
-  directly. These exchanges do not appear in the chat. For work or questions about the user's chat
-  or files, the voice sends the request to the agent. The request appears in the chat. The agent's
-  provider also gets recent lines from the call as context for the request. The agent's
-  text answer then goes to OpenAI to be spoken. OpenBot never reads the Codex credentials. The voice
-  transcript is not added to the chat; no recording is kept. OpenAI handles the audio and the text
-  under its own policy and the user's ChatGPT plan. The setting is saved in `speech-preference.json`
-  in the application data folder. It is off by default;
+- the user turns on Codex live voice in **Settings → Voice** and starts a voice conversation with an
+  agent on this computer, with any provider. OpenBot starts a separate Codex App Server process for the
+  session. The app window sends a WebRTC offer to it, and it opens a realtime voice session with OpenAI
+  through the user's own Codex sign-in: the agent's own Codex account for an agent on Codex, else the
+  default Codex sign-in. The microphone audio then goes from this computer to OpenAI, and the spoken
+  reply comes back, until the pane closes. OpenAI gets the voice instructions, the agent's name and the
+  names of the languages that the user speaks: the dictation language and the preferred languages in
+  **Settings → Voice**, or the languages of the app and the system if they are not only English. OpenBot does not send the chat
+  history to the voice. The voice can answer simple questions directly. These exchanges do not appear in
+  the chat. For work or questions about the user's chat or files, the voice sends the request to the
+  agent. The request appears in the chat. The agent's provider also gets recent lines from the call as
+  context for the request. The agent's text answer then goes to OpenAI to be spoken. OpenBot never reads
+  the Codex credentials. The voice transcript is not added to the chat; no recording is kept. OpenAI
+  handles the audio and the text under its own policy and the user's ChatGPT plan. The setting is saved
+  in `speech-preference.json` in the application data folder. It is off by default;
 - a member of a server that this computer hosts starts live voice in an agent's chat from their
-  desktop or phone. The member's device sends a WebRTC offer to this computer through the Team API,
+  desktop or phone, or in the web client. The member's device sends a WebRTC offer and the language codes of
+  the member (in the web client, the languages of the app and the browser) to this computer through the Team API,
   and OpenBot answers it as above, with the Codex sign-in of this computer: the call uses the ChatGPT
   account of the host owner. The microphone audio and the spoken reply then go directly between the
   member's device and OpenAI, not through this computer. Direct answers stay out of the chat.
@@ -2689,8 +2697,11 @@ short-lived signed addresses, in transit only.
   agent's attachments. The names of authors are also kept in memory for context, until OpenBot
   quits. The messages of the chat that OpenBot sees, also those that do not address it, are kept in
   the database for 90 days after they arrive, with the names of their files, so that an agent can
-  read them after a restart. Workspace memories are kept for each chat, as for Slack.
-  Disconnect makes the bot leave the chat, unlinks it, deletes the saved messages and keeps the
+  read them after a restart. When an agent asks for the files of one of these messages, they are
+  downloaded, up to 20 MB each, to `<userData>/telegram/files/`, readable only by the user, and are
+  deleted with their message. The copies of one chat use at most 2 GB: when they use more, the copies
+  of the oldest messages are deleted first. Workspace memories are kept for each chat, as for Slack.
+  Disconnect makes the bot leave the chat, unlinks it, deletes the saved messages and their files, and keeps the
   conversations and the workspace memories; deleting an agent removes its conversations.
 - **Read from Telegram.** Every message of a linked chat, the files in them, the names of their
   authors and the name of the chat. The OpenBot bot has privacy mode off, because with it on,

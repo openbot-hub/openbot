@@ -292,6 +292,16 @@ export const messages = {
     "模型供應商的方案每分鐘只接受 {limit} 個 token。此訊息需要 {requested} 個 token，因為它還包含智慧體的指令和工具。等待或縮短訊息都無法解決。請改用其他模型，或在供應商帳號中選擇更大的方案。",
   "error.provider.opencodeFreeLimit":
     "OpenCode 免費模型已達到使用上限。所有免費模型共用這一上限。要繼續，請在 OpenCode 設定中貼上 OpenCode Go 金鑰，或選擇其他供應商的模型。",
+  "error.provider.opencodeFreeLimitResetMinutes": {
+    one: "OpenCode 免費模型已達到使用上限。所有免費模型共用這一上限，且該上限不與任何帳戶繫結。約 {count} 分鐘後重置。要立即繼續，請在 OpenCode 設定中貼上 OpenCode Go 金鑰，或選擇其他供應商的模型。",
+    other:
+      "OpenCode 免費模型已達到使用上限。所有免費模型共用這一上限，且該上限不與任何帳戶繫結。約 {count} 分鐘後重置。要立即繼續，請在 OpenCode 設定中貼上 OpenCode Go 金鑰，或選擇其他供應商的模型。",
+  },
+  "error.provider.opencodeFreeLimitResetHours": {
+    one: "OpenCode 免費模型已達到使用上限。所有免費模型共用這一上限，且該上限不與任何帳戶繫結。約 {count} 小時後重置。要立即繼續，請在 OpenCode 設定中貼上 OpenCode Go 金鑰，或選擇其他供應商的模型。",
+    other:
+      "OpenCode 免費模型已達到使用上限。所有免費模型共用這一上限，且該上限不與任何帳戶繫結。約 {count} 小時後重置。要立即繼續，請在 OpenCode 設定中貼上 OpenCode Go 金鑰，或選擇其他供應商的模型。",
+  },
   "error.provider.opencodeProviderFailed":
     "模型供應商自身出現故障，與你的連線無關。請稍後重試或選擇其他模型。\n{detail}",
   "error.provider.opencodeModelUnavailable": "你無法使用此模型。請為該助手改用其他模型。\n{detail}",
@@ -322,6 +332,8 @@ export const messages = {
     "{provider} 不接受你選擇的工作區。請重新登入，並選擇你的個人帳戶或其他工作區。",
   "error.provider.codexThreadInUse":
     "另一個 Codex 應用（例如 Codex 桌面應用、Codex CLI 或 IDE 擴充功能）開啟了此聊天。同一時間只有一個應用可以寫入 Codex 聊天。請在該應用中關閉此聊天，然後重新發送訊息。",
+  "error.provider.codexManagedPolicyRefused":
+    "你所在組織的 Codex 策略不允許此代理使用的存取權限。請讓管理員更改策略，或為此代理選擇其他供應商。",
   "error.provider.realtimeLimitZero":
     "由於 OpenBot 的即時 CPU 限制為 0，Linux 停止了該提供方。此限制來自你的系統。請安裝並啟動 rtkit（`rtkit-daemon`），執行 `systemctl --user restart xdg-desktop-portal`，然後重新啟動 OpenBot。缺少 rtkit 時，僅重新啟動 xdg-desktop-portal 沒有作用。",
   "error.provider.cpuUnsupported": "這台電腦的處理器無法執行此供應商。請使用其他供應商。",
@@ -652,6 +664,8 @@ export const messages = {
   "error.provider.customAgentCheckStopped": "該助手在響應之前就停止了。",
   "error.provider.customAgentProtocolVersion": "該助手使用 ACP 版本 {version}。OpenBot 使用版本 1。",
   "error.provider.customAgentCheckFailed": "該助手沒有以 ACP 助手的方式響應。",
+  "error.provider.customAgentRequestRefused":
+    "{agent} 未接受 OpenBot 的會話請求。請更新 {agent}，或在「自定義智慧體」中更改它的命令。",
   "error.provider.customAgentRemoveBusy": "請等目前輪次和佇列完成後，再移除此自定義助手。",
   "error.provider.customAgentNone": "沒有已儲存的自定義助手。",
   "error.provider.customAgentMissing": "該自定義助手目前未儲存。請選擇其他模型。",

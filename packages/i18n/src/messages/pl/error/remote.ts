@@ -181,6 +181,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Poczekaj, aż przesyłanie bieżącego załącznika się zakończy.",
   "error.remote.attachmentChanged": "Plik się zmienił lub jest niedostępny. Wybierz go ponownie.",
   "error.remote.uploadTimeout": "Przekroczono limit czasu przesyłania załącznika.",
+  "error.remote.uploadStopped": "Przesyłanie zatrzymało się. Sprawdź połączenie i spróbuj ponownie.",
   "error.remote.hostSessionActive": "Host ma już aktywną zdalną sesję.",
   "error.remote.tooManyConnections": "Zbyt wiele aktywnych zdalnych połączeń.",
   "error.remote.serverRequestFailed": "Żądanie do serwera nie powiodło się.",
@@ -247,6 +248,8 @@ export const messages = {
   "error.remote.serverNotLoaded": "Nie udało się wczytać serwera. Spróbuj ponownie.",
   "error.remote.localServerNotStarted":
     "Serwer na tym komputerze się nie uruchomił. Spróbuj ponownie. Jeśli nadal się nie uruchamia, uruchom ponownie OpenBot na tym komputerze.",
+  "error.remote.localServerDatabaseDamaged":
+    "Dane tego serwera są uszkodzone, więc serwer nie może się uruchomić. OpenBot nie zmienił ani nie usunął danych. Pozostałe serwery nadal działają. Wybierz Pomoc > Zgłoś problem, aby uzyskać pomoc.",
   "error.remote.restoreConflict":
     "Brakuje niektórych plików serwera lub ich zawartość się zmieniła. OpenBot nie może bezpiecznie przywrócić serwera.",
   "error.remote.localServerShared":

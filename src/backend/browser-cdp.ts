@@ -768,7 +768,7 @@ export class BrowserCdpEngine {
               const autocomplete = (this.getAttribute('autocomplete') ?? '').toLowerCase().split(/\\s+/);
               const passwordNamed = /pass(?!code)|pwd/.test(named.replace(/\\bone ?time ?password\\b/g, ' ')) || autocomplete.some((token) => token === 'current-password' || token === 'new-password');
               const codeNamed = this.type === 'password' ? codeWord.test(named) && !passwordNamed : ['text', 'tel', 'number'].includes(this.type) && (codeWord.test(named) || ((/\\b(?:pass)?code\\b/.test(named) || translated.code.test(named)) && !translated.message.test(named) && !translated.otherField.test(named) && (translated.authenticatorApp.test(named) || authenticatorText())));
-              const oneTimeCode = autocomplete.includes('one-time-code') || (codeNamed && !/backup|recovery|mail|phone|sms|name|label|promo|coupon|voucher|discount|gift|invite|referral|zip|postal|country|card|cvc|cvv|csc/.test(named));
+              const oneTimeCode = autocomplete.includes('one-time-code') || (codeNamed && !/backup|recovery|mail|phone|sms|name|label|promo|coupon|voucher|discount|gift|invite|referral|zip|postal|country|card|cvc|cvv|csc/.test(named.replace(/\\bfloating ?label/g, ' ')));
               const shown = (element) => element.checkVisibility({ visibilityProperty: true });
               const formInputs = [...(this.form?.elements ?? [])].filter((element) => element.localName === 'input' && element !== this);
               const hiddenPassword = this.type === 'password' && !shown(this) && formInputs.some((element) => ['text', 'email', 'tel'].includes(element.type) && !element.disabled && !element.readOnly && shown(element)) && !formInputs.some((element) => element.type === 'password' && shown(element));
@@ -2089,6 +2089,7 @@ export class BrowserCdpEngine {
           const box = this.getBoundingClientRect();
           return {
             multiple: this.multiple,
+            listBox: this.size > 1,
             desiredIndices: this.multiple ? uniqueDesiredIndices : uniqueDesiredIndices.slice(0, 1),
             desiredLabel,
             selectedIndex: this.selectedIndex,
@@ -2217,7 +2218,7 @@ export class BrowserCdpEngine {
               yield* dispatchTextKey(send, initial, resolved.sessionId);
               presses++;
             }
-          } else if (firstDesiredIndex !== selectedIndex) {
+          } else if (firstDesiredIndex !== selectedIndex && (plan.listBox === true || process.platform !== "darwin")) {
             yield* dispatchShortcut(send, "Home", resolved.sessionId);
             for (let index = 0; index < targetRank; index++) {
               if (yield* committed) break;

@@ -296,7 +296,7 @@ export interface PageRailProps {
   pinned: readonly PageRailPinnablePage[];
   onPinChange: (page: PageRailPinnablePage, pinned: boolean) => void;
   usageRows: readonly AccountUsageProviderRow[];
-  onRefreshUsage?: (() => Promise<void>) | undefined;
+  onRefreshUsage?: ((provider: AccountUsageProviderRow["provider"]) => Promise<void>) | undefined;
   usagePace?: AccountUsagePaceChoice | undefined;
   customAgentUsage?: readonly CustomAgentUsageRailRow[] | undefined;
   mediaCredits?: readonly MediaCreditsRailRow[] | undefined;

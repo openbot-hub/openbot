@@ -105,6 +105,7 @@ import {
   decodeHostGitHubConnectorStatus,
   decodeHostMemoryReview,
   decodeHostMessagingOverview,
+  decodeHostNewAgentSkills,
   decodeHostOnePasswordConnectorStatus,
   decodeHostPasswordManagerList,
   decodeHostPasswordManagerStatus,
@@ -181,6 +182,7 @@ import {
   type HostMessagingConnectInput,
   type HostMessagingPlatformInput,
   type HostMessagingWorkspaceInput,
+  type HostNewAgentSkills,
   type HostPersonality,
   type HostProviderAccountModels,
   type HostProviderAccounts,
@@ -197,6 +199,7 @@ import {
   type HostUpdateEarlyAccess,
   type HostUpdateSettingsChange,
   type HostUpdateStatus,
+  type HostVoiceLanguageInput,
   type HostVoiceModel,
   type HostVoiceModelChange,
   type InstallAgentTemplateInput,
@@ -303,6 +306,7 @@ import {
   type SetMcpAccessInput,
   type SetMcpServerEnabledInput,
   type SetMessagingEnabledInput,
+  type SetNewAgentSkillInput,
   type SetNotificationDefaultsInput,
   type SetNotificationExceptionInput,
   type SetOwnServerNotificationLevelInput,
@@ -472,6 +476,7 @@ import { HOST_TIMEZONE_ROUTES } from "@openbot/contracts/team-protocol/host-time
 import { HOST_TURN_LIMITS_ROUTES } from "@openbot/contracts/team-protocol/host-turn-limits-v1";
 import { HOST_UPDATE_EARLY_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/host-update-early-access-v1";
 import { HOST_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/host-update-v1";
+import { HOST_VOICE_LANGUAGE_ROUTES } from "@openbot/contracts/team-protocol/host-voice-language-v1";
 import { HOST_VOICE_MODEL_ROUTES } from "@openbot/contracts/team-protocol/host-voice-model-v1";
 import { HOSTED_SITES_ROUTES } from "@openbot/contracts/team-protocol/hosted-sites-v1";
 import {
@@ -490,6 +495,7 @@ import {
 import { MEMORY_REVIEW_ROUTES } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { MESSAGING_STATUS_ROUTE } from "@openbot/contracts/team-protocol/messaging-status-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@openbot/contracts/team-protocol/model-visibility-v1";
+import { NEW_AGENT_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/new-agent-skills-v1";
 import { NOTIFICATION_RULES_ROUTES } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { ONEPASSWORD_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/onepassword-connector-v1";
 import { OPENBOT_MCP_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
@@ -1112,6 +1118,13 @@ export function changeHostVoiceModel(
   return adminCall(() => request("POST", HOST_VOICE_MODEL_ROUTES.change, decodeHostVoiceModel, { action, modelId }));
 }
 
+export function setHostVoiceLanguage(
+  request: TeamApiRequest,
+  { language }: HostVoiceLanguageInput,
+): Effect.Effect<HostVoiceModel, TeamAdminRequestError> {
+  return adminCall(() => request("POST", HOST_VOICE_LANGUAGE_ROUTES.update, decodeHostVoiceModel, { language }));
+}
+
 export function requestHostRestart(request: TeamApiRequest): Effect.Effect<void, TeamAdminRequestError> {
   return adminCall(() => request("POST", HOST_RESTART_ROUTES.restart, ignoreResponse, {}));
 }
@@ -1298,6 +1311,19 @@ export function setHostAgentSkillLimit(
   limit: number,
 ): Effect.Effect<HostAgentSkillLimit, TeamAdminRequestError> {
   return adminCall(() => request("POST", AGENT_SKILL_LIMIT_ROUTES.update, decodeHostAgentSkillLimit, { limit }));
+}
+
+export function getHostNewAgentSkills(
+  request: TeamApiRequest,
+): Effect.Effect<HostNewAgentSkills, TeamAdminRequestError> {
+  return adminCall(() => request("POST", NEW_AGENT_SKILLS_ROUTES.settings, decodeHostNewAgentSkills, {}));
+}
+
+export function setHostNewAgentSkill(
+  request: TeamApiRequest,
+  input: SetNewAgentSkillInput,
+): Effect.Effect<HostNewAgentSkills, TeamAdminRequestError> {
+  return adminCall(() => request("POST", NEW_AGENT_SKILLS_ROUTES.update, decodeHostNewAgentSkills, { ...input }));
 }
 
 export function getHostRetention(request: TeamApiRequest): Effect.Effect<RetentionPolicy, TeamAdminRequestError> {

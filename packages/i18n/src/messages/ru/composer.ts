@@ -114,6 +114,7 @@ export const messages = {
   "composer.upload.cancel": "Прервать загрузку",
   "composer.upload.uploading": "Загрузка {name}",
   "composer.upload.progress": "{sent} из {total}",
+  "composer.upload.stalled": "Нет прогресса. Проверьте сеть.",
   "composer.upload.failed": "Не удалось загрузить",
   "composer.upload.retry": "Повторить {name}",
   "composer.voice.progress": "Скачивание голосовой модели: {progress}%",
@@ -156,6 +157,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Не удалось подготовить голосовую модель. Повторите попытку.",
   "composer.voice.noSpeechRecorded": "Ничего не записано.",
   "composer.voice.noSpeechDetected": "Речи не слышно.",
+  "composer.voice.otherLanguageOffer":
+    "Диктовка знает 25 европейских языков, например английский. Если вы говорили на другом языке, выберите его. Тогда диктовка будет использовать модель побольше ({size}).",
   "composer.voice.transcriptTooShort": "Расшифрована только небольшая часть этой записи.",
   "composer.voice.silentMicrophone": "Микрофон «{microphone}» не передал звук.",
   "composer.voice.silentMicrophoneUnnamed": "Микрофон не передал звук.",

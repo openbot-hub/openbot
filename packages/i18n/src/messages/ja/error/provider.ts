@@ -342,6 +342,14 @@ export const messages = {
     "モデルプロバイダーのプランでは 1 分あたり {limit} トークンまでしか受け付けません。このメッセージにはエージェントの指示とツールも含まれるため、{requested} トークンが必要です。待っても、メッセージを短くしても解決しません。別のモデルを選ぶか、プロバイダーのアカウントでより大きなプランを選んでください。",
   "error.provider.opencodeFreeLimit":
     "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有されます。続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
+  "error.provider.opencodeFreeLimitResetMinutes": {
+    other:
+      "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有され、アカウントには紐づいていません。約 {count} 分後にリセットされます。今すぐ続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
+  },
+  "error.provider.opencodeFreeLimitResetHours": {
+    other:
+      "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有され、アカウントには紐づいていません。約 {count} 時間後にリセットされます。今すぐ続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
+  },
   "error.provider.opencodeProviderFailed":
     "モデルプロバイダー側で障害が発生しました。お使いの接続は原因ではありません。後でもう一度試すか、別のモデルを選んでください。\n{detail}",
   "error.provider.opencodeModelUnavailable":
@@ -376,6 +384,8 @@ export const messages = {
     "{provider} は選択したワークスペースを受け付けませんでした。もう一度サインインして、個人アカウントか別のワークスペースを選んでください。",
   "error.provider.codexThreadInUse":
     "別の Codex アプリ (Codex デスクトップアプリ、Codex CLI、IDE 拡張機能など) がこのチャットを開いています。Codex のチャットに書き込めるアプリは一度に 1 つだけです。そのアプリでチャットを閉じてから、メッセージをもう一度送信してください。",
+  "error.provider.codexManagedPolicyRefused":
+    "組織の Codex ポリシーでは、このエージェントが使うアクセスが許可されていません。管理者にポリシーの変更を依頼するか、このエージェントに別のプロバイダーを選んでください。",
   "error.provider.realtimeLimitZero":
     "OpenBot のリアルタイム CPU 制限が 0 のため、Linux がプロバイダーを停止しました。この制限はシステムから来ています。rtkit をインストールして起動し (`rtkit-daemon`)、`systemctl --user restart xdg-desktop-portal` を実行してから OpenBot を再起動してください。rtkit がない間は、xdg-desktop-portal を再起動するだけでは解決しません。",
   "error.provider.cpuUnsupported":
@@ -747,6 +757,8 @@ export const messages = {
   "error.provider.customAgentProtocolVersion":
     "このエージェントは ACP バージョン {version} を使用しています。OpenBot はバージョン 1 を使用します。",
   "error.provider.customAgentCheckFailed": "エージェントは ACP エージェントとして応答しませんでした。",
+  "error.provider.customAgentRequestRefused":
+    "{agent} は OpenBot からのセッション要求を受け付けませんでした。{agent} を更新するか、カスタムエージェントでコマンドを変更してください。",
   "error.provider.customAgentRemoveBusy":
     "このカスタムエージェントを削除する前に、実行中のターンとキューが終わるまでお待ちください。",
   "error.provider.customAgentNone": "保存されたカスタムエージェントはありません。",

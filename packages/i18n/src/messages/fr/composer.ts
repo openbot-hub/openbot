@@ -118,6 +118,7 @@ export const messages = {
   "composer.upload.cancel": "Annuler l’envoi",
   "composer.upload.uploading": "Envoi de {name}",
   "composer.upload.progress": "{sent} sur {total}",
+  "composer.upload.stalled": "Aucun progrès. Vérifiez la connexion.",
   "composer.upload.failed": "Échec de l’envoi",
   "composer.upload.retry": "Réessayer {name}",
   "composer.voice.progress": "Téléchargement du modèle vocal {progress} %",
@@ -162,6 +163,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Impossible de préparer le modèle vocal. Réessayez.",
   "composer.voice.noSpeechRecorded": "Aucune parole n’a été enregistrée.",
   "composer.voice.noSpeechDetected": "Aucune parole n’a été détectée.",
+  "composer.voice.otherLanguageOffer":
+    "La dictée connaît 25 langues européennes, comme l’anglais. Si vous avez parlé une autre langue, sélectionnez-la. La dictée utilise alors un modèle plus grand ({size}).",
   "composer.voice.transcriptTooShort": "Seule une petite partie de cet enregistrement a été transcrite.",
   "composer.voice.silentMicrophone": "Le microphone « {microphone} » n’a envoyé aucun son.",
   "composer.voice.silentMicrophoneUnnamed": "Le microphone n’a envoyé aucun son.",

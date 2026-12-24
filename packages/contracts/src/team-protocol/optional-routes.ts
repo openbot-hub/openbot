@@ -44,6 +44,7 @@ import { AGENT_THREAD_READS_CODECS } from "./agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CODECS } from "./agent-thread-replies-v1";
 import { AGENT_THREAD_REQUESTS_CODECS } from "./agent-thread-requests-v1";
 import { AGENT_THREAD_UNREAD_CODECS } from "./agent-thread-unread-v1";
+import { AGENT_THREADS_ARCHIVE_CODECS } from "./agent-threads-archive-v1";
 import { AGENT_THREADS_CODECS } from "./agent-threads-v1";
 import { AGENT_UPDATE_CODECS } from "./agent-update-v1";
 import { AGENT_USAGE_LIMIT_CODECS } from "./agent-usage-limit-v1";
@@ -124,6 +125,7 @@ import { HOST_TIMEZONE_CODECS } from "./host-timezone-v1";
 import { HOST_TURN_LIMITS_CODECS } from "./host-turn-limits-v1";
 import { HOST_UPDATE_EARLY_ACCESS_CODECS } from "./host-update-early-access-v1";
 import { HOST_UPDATE_CODECS } from "./host-update-v1";
+import { HOST_VOICE_LANGUAGE_CODECS } from "./host-voice-language-v1";
 import { HOST_VOICE_MODEL_CODECS } from "./host-voice-model-v1";
 import { HOSTED_SITES_CODECS } from "./hosted-sites-v1";
 import { INSTANCE_TRANSFER_CHUNKS_CODECS } from "./instance-transfer-chunks-v1";
@@ -152,6 +154,7 @@ import { MODEL_STEERING_CODECS } from "./model-steering-v1";
 import { MODEL_VISIBILITY_KEPT_CODECS } from "./model-visibility-kept-v1";
 import { MODEL_VISIBILITY_CODECS } from "./model-visibility-v1";
 import { NEAR_WALLET_CODECS } from "./near-wallet-v1";
+import { NEW_AGENT_SKILLS_CODECS } from "./new-agent-skills-v1";
 import { NOTIFICATION_RULES_CODECS } from "./notification-rules-v1";
 import { ONEPASSWORD_CONNECTOR_CODECS } from "./onepassword-connector-v1";
 import { OPENBOT_MCP_CODECS } from "./openbot-mcp-v1";
@@ -232,6 +235,7 @@ import { STUDIO_SHARE_CODEC, STUDIO_SHARE_ROUTE } from "./studio-share-v1";
 import { T3_CODE_CODECS } from "./t3-code-v1";
 import { THREAD_MESSAGE_SEARCH_CODECS } from "./thread-message-search-v1";
 import { USAGE_CREDITS_CODECS } from "./usage-credits-v1";
+import { USAGE_REFRESH_CODECS } from "./usage-refresh-v1";
 import { VAULT_IMPORT_CODECS } from "./vault-import-v1";
 import { VAULT_CODECS } from "./vault-v1";
 import { VAULT_V2_CODECS } from "./vault-v2";
@@ -306,6 +310,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...HOST_UPDATE_EARLY_ACCESS_CODECS,
   ...HOST_TIMEZONE_CODECS,
   ...HOST_VOICE_MODEL_CODECS,
+  ...HOST_VOICE_LANGUAGE_CODECS,
   ...HOST_SIGNAL_HOME_CODECS,
   ...HOST_TURN_LIMITS_CODECS,
   ...HOST_AGENT_LIMIT_CODECS,
@@ -320,6 +325,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...LOCAL_SERVERS_CODECS,
   ...AGENT_MEMORY_LIMIT_CODECS,
   ...AGENT_SKILL_LIMIT_CODECS,
+  ...NEW_AGENT_SKILLS_CODECS,
   ...RETENTION_CODECS,
   ...MEMORY_REVIEW_CODECS,
   ...SKILL_LEARNING_CODECS,
@@ -407,6 +413,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...PROVIDER_ACCOUNT_CODE_CODECS,
   ...GITHUB_SKILLS_CODECS,
   ...AGENT_ARCHIVED_THREADS_CODECS,
+  ...AGENT_THREADS_ARCHIVE_CODECS,
   ...AGENT_THREAD_QUEUE_CODECS,
   ...AGENT_THREAD_REQUESTS_CODECS,
   ...AGENT_ACTIVE_QUEUES_CODECS,
@@ -444,6 +451,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...PROVIDER_USAGE_RESET_CODECS,
   ...USAGE_CREDITS_CODECS,
   ...MEMBER_ACCOUNT_USAGE_CODECS,
+  ...USAGE_REFRESH_CODECS,
   ...PROVIDER_SIGN_OUT_CODECS,
   ...PROVIDER_SIGN_IN_RELAY_V2_CODECS,
   ...ONEPASSWORD_CONNECTOR_CODECS,

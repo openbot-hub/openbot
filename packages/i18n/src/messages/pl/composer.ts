@@ -113,6 +113,7 @@ export const messages = {
   "composer.upload.cancel": "Anuluj przesyłanie",
   "composer.upload.uploading": "Przesyłanie {name}",
   "composer.upload.progress": "{sent} z {total}",
+  "composer.upload.stalled": "Brak postępu. Sprawdź połączenie.",
   "composer.upload.failed": "Nie udało się przesłać",
   "composer.upload.retry": "Ponów {name}",
   "composer.voice.progress": "Pobieranie modelu głosowego {progress}%",
@@ -157,6 +158,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Nie udało się przygotować modelu głosowego. Spróbuj ponownie.",
   "composer.voice.noSpeechRecorded": "Nie nagrano mowy.",
   "composer.voice.noSpeechDetected": "Nie wykryto mowy.",
+  "composer.voice.otherLanguageOffer":
+    "Dyktowanie zna 25 języków europejskich, na przykład angielski. Jeśli mówisz w innym języku, wybierz go. Dyktowanie użyje wtedy większego modelu ({size}).",
   "composer.voice.transcriptTooShort": "Przetranskrybowano tylko niewielką część tego nagrania.",
   "composer.voice.silentMicrophone": "Mikrofon „{microphone}” nie przesłał dźwięku.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon nie przesłał dźwięku.",

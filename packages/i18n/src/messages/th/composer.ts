@@ -106,6 +106,7 @@ export const messages = {
   "composer.upload.cancel": "ยกเลิกการอัปโหลด",
   "composer.upload.uploading": "กำลังอัปโหลด {name}",
   "composer.upload.progress": "{sent} จาก {total}",
+  "composer.upload.stalled": "ไม่คืบหน้า ตรวจสอบการเชื่อมต่อ",
   "composer.upload.failed": "อัปโหลดไม่สำเร็จ",
   "composer.upload.retry": "ลอง {name} อีกครั้ง",
   "composer.voice.progress": "กำลังดาวน์โหลดโมเดลเสียง {progress}%",
@@ -146,6 +147,8 @@ export const messages = {
   "composer.voice.prepareFailed": "ไม่สามารถเตรียมโมเดลเสียงได้ ลองอีกครั้ง",
   "composer.voice.noSpeechRecorded": "ไม่ได้บันทึกเสียงพูด",
   "composer.voice.noSpeechDetected": "ไม่พบเสียงพูด",
+  "composer.voice.otherLanguageOffer":
+    "การพิมพ์ด้วยเสียงรู้จัก 25 ภาษายุโรป เช่น ภาษาอังกฤษ หากคุณพูดภาษาอื่น ให้เลือกภาษานั้น จากนั้นการพิมพ์ด้วยเสียงจะใช้โมเดลที่ใหญ่ขึ้น ({size})",
   "composer.voice.transcriptTooShort": "ถอดความได้เพียงส่วนเล็ก ๆ ของการบันทึกนี้",
   "composer.voice.silentMicrophone": "ไมโครโฟน “{microphone}” ไม่ได้ส่งเสียงมา",
   "composer.voice.silentMicrophoneUnnamed": "ไมโครโฟนไม่ได้ส่งเสียงมา",

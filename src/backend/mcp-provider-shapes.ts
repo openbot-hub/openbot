@@ -94,6 +94,7 @@ export type UsableMcpServer =
   | {
       config: McpServerConfig;
       command: string;
+      commandName?: string;
       args: string[];
       workingDirectory: string;
       path: string | null;
@@ -107,6 +108,7 @@ export type UsableMcpServer =
   | {
       config: McpServerConfig;
       command?: undefined;
+      commandName?: undefined;
       args?: undefined;
       workingDirectory?: undefined;
       path?: undefined;
@@ -178,10 +180,9 @@ export const usableMcpServer = Effect.fnUntraced(function* (
       authorization: null,
       proxied: false,
     };
+  const found = yield* resolveMcpCommand(config, path);
   const command =
-    (yield* resolveMcpCommand(config, path)) ??
-    tools.commandAliases[config.command.trim()] ??
-    currentManagedCommand(config.command, tools);
+    found?.command ?? tools.commandAliases[config.command.trim()] ?? currentManagedCommand(config.command, tools);
   if (!command)
     return {
       config,
@@ -191,6 +192,7 @@ export const usableMcpServer = Effect.fnUntraced(function* (
   return {
     config,
     command,
+    ...(found?.name ? { commandName: found.name } : {}),
     args: yield* withDockerInit(command, config.args, {
       ...process.env,
       ...mcpEnvironment(config),
@@ -235,7 +237,12 @@ export function isPaperDesktopServer(config: McpServerConfig): boolean {
   );
 }
 
-const resolvedCommands = new Map<string, Deferred.Deferred<string | null, McpShapeFailed>>();
+interface FoundMcpCommand {
+  command: string;
+  name?: string;
+}
+
+const resolvedCommands = new Map<string, Deferred.Deferred<FoundMcpCommand | null, McpShapeFailed>>();
 
 const resolveMcpCommand = Effect.fn("McpShape.resolveCommand")(function* (
   config: McpServerConfig,
@@ -243,12 +250,13 @@ const resolveMcpCommand = Effect.fn("McpShape.resolveCommand")(function* (
 ) {
   const trimmed = expandHomePath(config.command);
   if (!trimmed) return null;
-  if (isAbsolute(trimmed)) return (yield* isMissingCommandFile(trimmed, isPaperDesktopServer(config))) ? null : trimmed;
-  if (trimmed.startsWith(".")) return trimmed;
+  if (isAbsolute(trimmed))
+    return (yield* isMissingCommandFile(trimmed, isPaperDesktopServer(config))) ? null : { command: trimmed };
+  if (trimmed.startsWith(".")) return { command: trimmed };
   const key = `${path ?? ""}\u0000${trimmed}`;
   const cached = resolvedCommands.get(key);
   if (cached) return yield* Deferred.await(cached);
-  const pending = Deferred.makeUnsafe<string | null, McpShapeFailed>();
+  const pending = Deferred.makeUnsafe<FoundMcpCommand | null, McpShapeFailed>();
   resolvedCommands.set(key, pending);
   return yield* lookUpMcpCommand(trimmed, path).pipe(
     Effect.tap((value) =>
@@ -299,24 +307,32 @@ export function pickWindowsExecutable(stdout: string, pathext: string | undefine
 }
 
 const lookUpMcpCommand = Effect.fn("McpShape.lookUpCommand")(
-  function* (trimmed: string, path: string | null) {
+  function* (trimmed: string, path: string | null): Effect.fn.Return<FoundMcpCommand | null, McpShapeFailed> {
     const windows = process.platform === "win32";
     if (trimmed.includes("/") || (windows && trimmed.includes("\\"))) return null;
     const names = windows ? windowsCommandNames(trimmed, process.env.PATHEXT) : [trimmed];
     const value = path ?? process.env.PATH ?? "";
     let notRunnable: string | null = null;
+    let nameFindsSameFile = !windows && path !== null;
     for (const folder of windows ? windowsPathEntries(value) : value.split(delimiter)) {
-      if (!isAbsolute(folder)) continue;
+      if (!isAbsolute(folder)) {
+        nameFindsSameFile = false;
+        continue;
+      }
       for (const name of names) {
         const candidate = join(folder, name);
         const found = yield* isExecutable(candidate).pipe(Effect.timeoutOption(COMMAND_FILE_CHECK_MS));
-        if (Option.isNone(found)) break;
+        if (Option.isNone(found)) {
+          nameFindsSameFile = false;
+          break;
+        }
         if (!found.value) continue;
-        if (!windows || isWindowsRunnable(candidate, process.env.PATHEXT)) return candidate;
+        if (!windows || isWindowsRunnable(candidate, process.env.PATHEXT))
+          return { command: candidate, ...(nameFindsSameFile ? { name: trimmed } : {}) };
         notRunnable ??= candidate;
       }
     }
-    return notRunnable;
+    return notRunnable === null ? null : { command: notRunnable };
   },
   Effect.catch(() => Effect.succeed(null)),
 );
@@ -391,6 +407,18 @@ export function claudeMcpServers(
         : { type: "http", url: server.url, headers: withUserAgent(mcpHandoffHeaders(server), userAgent) };
   }
   return { servers: record, dropped };
+}
+
+export function withSavedCommandNames(
+  handed: Record<string, ClaudeMcpServer>,
+  servers: readonly UsableMcpServer[],
+): Record<string, ClaudeMcpServer> {
+  const named = { ...handed };
+  for (const { config, commandName } of servers) {
+    const server = named[config.name];
+    if (commandName && server?.type === "stdio") named[config.name] = { ...server, command: commandName };
+  }
+  return named;
 }
 
 function withUserAgent(headers: Record<string, string>, userAgent: string | undefined): Record<string, string> {

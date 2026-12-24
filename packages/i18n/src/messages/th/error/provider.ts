@@ -297,6 +297,14 @@ export const messages = {
     "แพ็กเกจของผู้ให้บริการโมเดลรับได้เพียง {limit} โทเค็นต่อนาที ข้อความนี้ต้องใช้ {requested} โทเค็น เพราะมีคำสั่งและเครื่องมือของเอเจนต์รวมอยู่ด้วย การรอหรือส่งข้อความที่สั้นลงไม่ช่วยแก้ปัญหานี้ เลือกโมเดลอื่น หรือเลือกแพ็กเกจที่ใหญ่ขึ้นในบัญชีผู้ให้บริการ",
   "error.provider.opencodeFreeLimit":
     "โมเดล OpenCode ฟรีถึงขีดจำกัดการใช้งานแล้ว โมเดลฟรีทั้งหมดใช้ขีดจำกัดนี้ร่วมกัน หากต้องการทำต่อ ให้วางคีย์ OpenCode Go ในการตั้งค่า OpenCode หรือเลือกโมเดลจากผู้ให้บริการอื่น",
+  "error.provider.opencodeFreeLimitResetMinutes": {
+    other:
+      "โมเดล OpenCode ฟรีถึงขีดจำกัดการใช้งานแล้ว โมเดลฟรีทั้งหมดใช้ขีดจำกัดนี้ร่วมกัน และขีดจำกัดนี้ไม่ได้ผูกกับบัญชีใด ขีดจำกัดจะรีเซ็ตในอีกประมาณ {count} นาที หากต้องการทำต่อตอนนี้ ให้วางคีย์ OpenCode Go ในการตั้งค่า OpenCode หรือเลือกโมเดลจากผู้ให้บริการอื่น",
+  },
+  "error.provider.opencodeFreeLimitResetHours": {
+    other:
+      "โมเดล OpenCode ฟรีถึงขีดจำกัดการใช้งานแล้ว โมเดลฟรีทั้งหมดใช้ขีดจำกัดนี้ร่วมกัน และขีดจำกัดนี้ไม่ได้ผูกกับบัญชีใด ขีดจำกัดจะรีเซ็ตในอีกประมาณ {count} ชั่วโมง หากต้องการทำต่อตอนนี้ ให้วางคีย์ OpenCode Go ในการตั้งค่า OpenCode หรือเลือกโมเดลจากผู้ให้บริการอื่น",
+  },
   "error.provider.opencodeProviderFailed":
     "ผู้ให้บริการโมเดลเกิดข้อผิดพลาดฝั่งของตน การเชื่อมต่อของคุณไม่ใช่สาเหตุ ลองอีกครั้งภายหลังหรือเลือกโมเดลอื่น\n{detail}",
   "error.provider.opencodeModelUnavailable": "คุณใช้โมเดลนี้ไม่ได้ เลือกโมเดลอื่นให้เอเจนต์นี้\n{detail}",
@@ -327,6 +335,8 @@ export const messages = {
     "{provider} ไม่ยอมรับเวิร์กสเปซที่คุณเลือก ลงชื่อเข้าใช้อีกครั้งและเลือกบัญชีส่วนตัวหรือเวิร์กสเปซอื่น",
   "error.provider.codexThreadInUse":
     "แอป Codex อื่นเปิดแชทนี้อยู่ เช่น แอปเดสก์ท็อป Codex, Codex CLI หรือส่วนขยาย IDE มีเพียงแอปเดียวเท่านั้นที่เขียนแชท Codex ได้ในแต่ละครั้ง ปิดแชทในแอปนั้น แล้วส่งข้อความอีกครั้ง",
+  "error.provider.codexManagedPolicyRefused":
+    "นโยบาย Codex ขององค์กรคุณไม่อนุญาตสิทธิ์การเข้าถึงที่เอเจนต์นี้ใช้ ขอให้ผู้ดูแลระบบเปลี่ยนนโยบาย หรือเลือกผู้ให้บริการอื่นสำหรับเอเจนต์นี้",
   "error.provider.realtimeLimitZero":
     "Linux หยุดผู้ให้บริการเพราะ OpenBot มีขีดจำกัด CPU แบบเรียลไทม์เป็น 0 ขีดจำกัดนี้มาจากระบบของคุณ ติดตั้งและเริ่ม rtkit (`rtkit-daemon`) รัน `systemctl --user restart xdg-desktop-portal` แล้วรีสตาร์ต OpenBot การรีสตาร์ต xdg-desktop-portal อย่างเดียวไม่ช่วยหากไม่มี rtkit",
   "error.provider.cpuUnsupported": "โปรเซสเซอร์ของคอมพิวเตอร์เครื่องนี้รันผู้ให้บริการนี้ไม่ได้ ใช้ผู้ให้บริการอื่น",
@@ -657,6 +667,8 @@ export const messages = {
   "error.provider.customAgentCheckStopped": "เอเจนต์หยุดก่อนที่จะตอบ",
   "error.provider.customAgentProtocolVersion": "เอเจนต์ใช้ ACP เวอร์ชัน {version} OpenBot ใช้เวอร์ชัน 1",
   "error.provider.customAgentCheckFailed": "เอเจนต์ไม่ได้ตอบในฐานะเอเจนต์ ACP",
+  "error.provider.customAgentRequestRefused":
+    "{agent} ไม่ยอมรับคำขอเซสชันจาก OpenBot อัปเดต {agent} หรือเปลี่ยนคำสั่งของเอเจนต์ในเอเจนต์ที่กำหนดเอง",
   "error.provider.customAgentRemoveBusy": "รอให้รอบที่ทำงานอยู่และคิวเสร็จก่อนนำเอเจนต์แบบกำหนดเองนี้ออก",
   "error.provider.customAgentNone": "ยังไม่ได้บันทึกเอเจนต์แบบกำหนดเอง",
   "error.provider.customAgentsUnavailable": "เซิร์ฟเวอร์นี้เปลี่ยนเอเจนต์แบบกำหนดเองไม่ได้ อัปเดต OpenBot บนเซิร์ฟเวอร์นั้น",

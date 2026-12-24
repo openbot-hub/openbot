@@ -657,6 +657,18 @@ export const messages = {
     one: "Questo server ha il massimo di {count} membro. Rimuovi un membro per invitare una nuova persona.",
     other: "Questo server ha il massimo di {count} membri. Rimuovi un membro per invitare una nuova persona.",
   },
+  "server.invite.planFull": {
+    one: "Il piano di questo server consente {count} membro, proprietario incluso. Per invitare altre persone, cambia il piano in Fatturazione.",
+    other:
+      "Il piano di questo server consente {count} membri, proprietario incluso. Per invitare altre persone, cambia il piano in Fatturazione.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "Il piano di questo server consente {count} membro, proprietario incluso. Per invitare altre persone, chiedi al proprietario di cambiare il piano.",
+    other:
+      "Il piano di questo server consente {count} membri, proprietario incluso. Per invitare altre persone, chiedi al proprietario di cambiare il piano.",
+  },
+  "server.invite.planFullLicense":
+    "La tua licenza non ha utenti liberi, quindi una nuova persona aggiunge anche 1 utente alla tua licenza.",
   "server.invite.qrLabel": "Codice QR dell’invito",
   "server.invite.qrDescription": "Scansiona questo codice in OpenBot Mobile per unirti a questo server.",
   "server.invite.accepted": "Invito accolto",

@@ -115,6 +115,7 @@ export const messages = {
   "composer.upload.cancel": "Cancelar o envio",
   "composer.upload.uploading": "Enviando {name}",
   "composer.upload.progress": "{sent} de {total}",
+  "composer.upload.stalled": "Sem progresso. Verifique a conexão.",
   "composer.upload.failed": "Falha no envio",
   "composer.upload.retry": "Tentar {name} de novo",
   "composer.voice.progress": "Baixando modelo de voz, {progress}%",
@@ -158,6 +159,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Falha ao preparar o modelo de voz. Tente de novo.",
   "composer.voice.noSpeechRecorded": "Não foi gravada nenhuma fala.",
   "composer.voice.noSpeechDetected": "Não foi detectada nenhuma fala.",
+  "composer.voice.otherLanguageOffer":
+    "O ditado conhece 25 idiomas europeus, como o inglês. Se você falou outro idioma, selecione-o. O ditado então usa um modelo maior ({size}).",
   "composer.voice.transcriptTooShort": "Só uma pequena parte desta gravação foi transcrita.",
   "composer.voice.silentMicrophone": "O microfone “{microphone}” não enviou som.",
   "composer.voice.silentMicrophoneUnnamed": "O microfone não enviou som.",

@@ -427,6 +427,8 @@ export const messages = {
     "Este servidor só faz login em {url}. Altere a URL para este endereço e depois entre de novo.",
   "error.backend.mcpSignInCancelled": "O login foi cancelado.",
   "error.backend.mcpSignInTimedOut": "O login não foi concluído no navegador.",
+  "error.backend.mcpSignInReturnTaken":
+    "Outro programa neste computador bloqueia o retorno da página de login. Feche outras cópias do OpenBot, reinicie o OpenBot e entre novamente. Você também pode entrar pelo app OpenBot no celular ou por openbot.run/app.",
   "error.backend.mcpSignInRefused": "A página de login recusou o acesso. Entre novamente.",
   "error.backend.mcpSignInResponseTimedOut": "A resposta do login não chegou a tempo.",
   "error.backend.mcpSignInMetadataUnreadable":

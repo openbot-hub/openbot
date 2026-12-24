@@ -184,6 +184,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Подождите, пока завершится текущее вложение.",
   "error.remote.attachmentChanged": "Файл изменился или недоступен. Выберите его снова.",
   "error.remote.uploadTimeout": "Время ожидания загрузки вложения истекло.",
+  "error.remote.uploadStopped": "Загрузка остановилась. Проверьте подключение и повторите попытку.",
   "error.remote.hostSessionActive": "На хосте уже есть активный удалённый сеанс.",
   "error.remote.tooManyConnections": "Активных удалённых подключений слишком много.",
   "error.remote.serverRequestFailed": "Запрос к серверу не выполнен.",
@@ -251,6 +252,8 @@ export const messages = {
   "error.remote.serverNotLoaded": "Не удалось загрузить сервер. Повторите попытку.",
   "error.remote.localServerNotStarted":
     "Сервер на этом компьютере не запустился. Повторите попытку. Если он не запустится, перезапустите OpenBot на этом компьютере.",
+  "error.remote.localServerDatabaseDamaged":
+    "Данные этого сервера повреждены, поэтому сервер не может запуститься. OpenBot не изменял и не удалял данные. Другие ваши серверы продолжают работать. Выберите Справка > Сообщить о проблеме, чтобы получить помощь.",
   "error.remote.restoreConflict":
     "Некоторые файлы сервера отсутствуют или изменены. OpenBot не может безопасно восстановить сервер.",
   "error.remote.localServerShared":

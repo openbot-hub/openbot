@@ -185,6 +185,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Attendez la fin de l’envoi de la pièce jointe en cours.",
   "error.remote.attachmentChanged": "Le fichier a changé ou n’est pas disponible. Sélectionnez-le à nouveau.",
   "error.remote.uploadTimeout": "L’envoi de la pièce jointe a expiré.",
+  "error.remote.uploadStopped": "L’envoi s’est arrêté. Vérifiez la connexion, puis réessayez.",
   "error.remote.hostSessionActive": "L’hôte a déjà une session distante active.",
   "error.remote.tooManyConnections": "Trop de connexions distantes actives.",
   "error.remote.serverRequestFailed": "La requête au serveur a échoué.",
@@ -254,6 +255,8 @@ export const messages = {
   "error.remote.serverNotLoaded": "OpenBot n'a pas pu charger le serveur. Réessayez.",
   "error.remote.localServerNotStarted":
     "Le serveur sur cet ordinateur n'a pas démarré. Réessayez. S'il ne démarre toujours pas, redémarrez OpenBot sur cet ordinateur.",
+  "error.remote.localServerDatabaseDamaged":
+    "Les données de ce serveur sont endommagées, le serveur ne peut donc pas démarrer. OpenBot n'a ni modifié ni supprimé les données. Vos autres serveurs fonctionnent toujours. Choisissez Aide > Signaler un problème pour obtenir de l'aide.",
   "error.remote.restoreConflict":
     "Certains fichiers du serveur manquent ou ont changé. OpenBot ne peut pas restaurer le serveur en toute sécurité.",
   "error.remote.localServerShared":

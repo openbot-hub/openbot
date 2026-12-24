@@ -115,6 +115,7 @@ export const messages = {
   "composer.upload.cancel": "Annulla il caricamento",
   "composer.upload.uploading": "Caricamento di {name}",
   "composer.upload.progress": "{sent} di {total}",
+  "composer.upload.stalled": "Nessun progresso. Verifica la rete.",
   "composer.upload.failed": "Caricamento non riuscito",
   "composer.upload.retry": "Riprova {name}",
   "composer.voice.progress": "Download del modello vocale: {progress}%",
@@ -160,6 +161,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Il modello vocale non è stato preparato. Riprova.",
   "composer.voice.noSpeechRecorded": "Nessuna voce registrata.",
   "composer.voice.noSpeechDetected": "Nessuna voce rilevata.",
+  "composer.voice.otherLanguageOffer":
+    "La dettatura conosce 25 lingue europee, come l’inglese. Se hai parlato un’altra lingua, selezionala. La dettatura usa poi un modello più grande ({size}).",
   "composer.voice.transcriptTooShort": "È stata trascritta solo una piccola parte di questa registrazione.",
   "composer.voice.silentMicrophone": "Il microfono «{microphone}» non ha inviato alcun suono.",
   "composer.voice.silentMicrophoneUnnamed": "Il microfono non ha inviato alcun suono.",

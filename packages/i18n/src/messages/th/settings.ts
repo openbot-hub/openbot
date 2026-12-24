@@ -167,7 +167,7 @@ export const messages = {
     "แสดง “แสดงความรู้สึก” “ตอบกลับ” และ “เพิ่มเติม” ข้างข้อความ และแสดงเวลาระหว่างข้อความ เมื่อปิดไว้ การดำเนินการทั้งหมดและเวลาจะแสดงใต้แต่ละข้อความ",
   "settings.busyMessage.title": "ปรับทิศทางเอเจนต์ขณะทำงาน",
   "settings.busyMessage.description":
-    "ข้อความใหม่จะเข้าร่วมงานปัจจุบันของเอเจนต์ ไม่ใช่เข้าคิว เอเจนต์ที่ทำแบบนี้ไม่ได้จะเก็บข้อความใหม่ไว้ในคิว",
+    "ข้อความใหม่จะเข้าร่วมงานปัจจุบันของเอเจนต์ ไม่ใช่เข้าคิว เอเจนต์ที่ทำแบบนี้ไม่ได้จะเก็บข้อความใหม่ไว้ในคิว ระหว่างที่เอเจนต์ทำคำขอของเอเจนต์อื่น ข้อความของคุณจะรออยู่ในคิว",
   "settings.agentDefaults.title": "ค่าเริ่มต้น",
   "settings.agentDefaults.description": "เอเจนต์จะใช้ค่าเริ่มต้นเหล่านี้ เว้นแต่คุณเปลี่ยนสำหรับเอเจนต์นั้น",
   "settings.agentDefaults.value": "ค่าเริ่มต้น: {value}",
@@ -1046,7 +1046,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open รู้จักเฉพาะภาษาไทย หากต้องการตั้งภาษา ให้ใช้ Whisper, Cohere หรือ ElevenLabs",
   "settings.voice.languages.title": "ภาษาที่ต้องการ",
-  "settings.voice.languages.description": "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อน เป็นรายการแนะนำ",
+  "settings.voice.languages.description":
+    "โมเดลที่รู้จักภาษาเหล่านี้ดีจะแสดงก่อน เป็นรายการแนะนำ เสียงสดของ Codex จะคาดว่าได้ยินภาษาเหล่านี้ด้วย",
   "settings.voice.languages.edit": "แก้ไขภาษาที่ต้องการ",
   "settings.voice.languages.dialogDescription": "OpenBot แนะนำโมเดลเสียงพูดที่รู้จักภาษาเหล่านี้ดีที่สุด",
   "settings.voice.languages.search": "ค้นหาภาษา",

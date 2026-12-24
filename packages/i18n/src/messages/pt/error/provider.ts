@@ -336,6 +336,16 @@ export const messages = {
     "O plano do provedor do modelo aceita só {limit} tokens por minuto. Esta mensagem precisa de {requested} tokens, porque também contém as instruções e as ferramentas do agente. Aguardar ou enviar uma mensagem mais curta não resolve isso. Escolha outro modelo, ou um plano maior na conta do provedor.",
   "error.provider.opencodeFreeLimit":
     "Os modelos gratuitos do OpenCode atingiram o limite de uso. Todos os modelos gratuitos compartilham esse limite. Para continuar, cole uma chave do OpenCode Go nas configurações do OpenCode ou escolha um modelo de outro provedor.",
+  "error.provider.opencodeFreeLimitResetMinutes": {
+    one: "Os modelos gratuitos do OpenCode atingiram o limite de uso compartilhado. Ele não está vinculado a nenhuma conta e é redefinido em cerca de {count} minuto. Para continuar agora, cole uma chave do OpenCode Go nas configurações do OpenCode ou escolha um modelo de outro provedor.",
+    other:
+      "Os modelos gratuitos do OpenCode atingiram o limite de uso compartilhado. Ele não está vinculado a nenhuma conta e é redefinido em cerca de {count} minutos. Para continuar agora, cole uma chave do OpenCode Go nas configurações do OpenCode ou escolha um modelo de outro provedor.",
+  },
+  "error.provider.opencodeFreeLimitResetHours": {
+    one: "Os modelos gratuitos do OpenCode atingiram o limite de uso compartilhado. Ele não está vinculado a nenhuma conta e é redefinido em cerca de {count} hora. Para continuar agora, cole uma chave do OpenCode Go nas configurações do OpenCode ou escolha um modelo de outro provedor.",
+    other:
+      "Os modelos gratuitos do OpenCode atingiram o limite de uso compartilhado. Ele não está vinculado a nenhuma conta e é redefinido em cerca de {count} horas. Para continuar agora, cole uma chave do OpenCode Go nas configurações do OpenCode ou escolha um modelo de outro provedor.",
+  },
   "error.provider.opencodeProviderFailed":
     "O provedor do modelo falhou do lado dele. Sua conexão não é a causa. Tente mais tarde ou escolha outro modelo.\n{detail}",
   "error.provider.opencodeModelUnavailable":
@@ -370,6 +380,8 @@ export const messages = {
     "{provider} não aceitou o espaço de trabalho selecionado. Entre novamente e escolha sua conta pessoal ou outro espaço de trabalho.",
   "error.provider.codexThreadInUse":
     "Outro app do Codex está com este chat aberto, como o app do Codex para desktop, o Codex CLI ou uma extensão de IDE. Só um app por vez pode escrever em um chat do Codex. Feche o chat nesse app e envie sua mensagem novamente.",
+  "error.provider.codexManagedPolicyRefused":
+    "A política do Codex da sua organização não permite o acesso que este agente usa. Peça ao administrador para mudar a política ou escolha outro provedor para este agente.",
   "error.provider.realtimeLimitZero":
     "O Linux parou o provedor porque o OpenBot tem um limite de CPU em tempo real igual a 0. O limite vem do seu sistema. Instale e inicie o rtkit (`rtkit-daemon`), execute `systemctl --user restart xdg-desktop-portal` e depois reinicie o OpenBot. Reiniciar apenas o xdg-desktop-portal não resolve enquanto o rtkit estiver ausente.",
   "error.provider.cpuUnsupported":
@@ -733,6 +745,8 @@ export const messages = {
   "error.provider.customAgentCheckStopped": "O agente parou antes de dar uma resposta.",
   "error.provider.customAgentProtocolVersion": "O agente usa o ACP versão {version}. O OpenBot usa a versão 1.",
   "error.provider.customAgentCheckFailed": "O agente não respondeu como agente ACP.",
+  "error.provider.customAgentRequestRefused":
+    "{agent} não aceitou a solicitação de sessão do OpenBot. Atualize {agent} ou altere o comando dele em Agentes próprios.",
   "error.provider.customAgentRemoveBusy":
     "Antes de remover este agente personalizado, aguarde o fim do turno ativo e da fila.",
   "error.provider.customAgentNone": "Não há agente personalizado salvo.",

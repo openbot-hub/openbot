@@ -413,6 +413,8 @@ export const messages = {
     "Этот сервер выполняет вход только по адресу {url}. Измените URL на этот адрес, затем войдите снова.",
   "error.backend.mcpSignInCancelled": "Вход отменён.",
   "error.backend.mcpSignInTimedOut": "Вход в браузере не был завершён.",
+  "error.backend.mcpSignInReturnTaken":
+    "Другая программа на этом компьютере блокирует возврат со страницы входа. Закройте другие копии OpenBot, перезапустите OpenBot и войдите снова. Также можно войти через приложение OpenBot на телефоне или на openbot.run/app.",
   "error.backend.mcpSignInRefused": "Страница входа отказала в доступе. Войдите снова.",
   "error.backend.mcpSignInResponseTimedOut": "Ответ на вход не пришёл вовремя.",
   "error.backend.mcpSignInMetadataUnreadable":

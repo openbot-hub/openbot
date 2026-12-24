@@ -266,6 +266,7 @@ export function ConversationTimeline() {
     setExpandedEmojiMessageId,
     setOpenReactionMessageId,
     setRequiredInteractionElement,
+    answeredPrompt,
     registerPromptComposerAnswer,
     keepUnsavedKey,
     showScrollToLatest,
@@ -762,6 +763,9 @@ export function ConversationTimeline() {
     },
   );
   const webhookRoutines = createChatWebhookRoutines(webhookRoutineSource);
+  const continuedAnswerIds = createMemo(
+    () => new Set(channel ? [] : (props.threads?.tasks ?? []).flatMap((task) => task.continuedAnswerId ?? [])),
+  );
   const threadTitle = (taskId: string) => props.threads?.tasks.find((task) => task.id === taskId)?.title;
   const openRoutineThread = (routineId: string) => {
     const routine =
@@ -923,7 +927,10 @@ export function ConversationTimeline() {
     return next.author === "you" ? "user" : "agent";
   };
   const agentRequest = () => props.approval ?? heldFeedback() ?? answeredApproval() ?? props.browserTakeover;
-  const liveCard = () => props.prompt ?? (channel ? undefined : (agentRequest() ?? browserTakeoverResolution()));
+  const liveCard = () =>
+    props.prompt ??
+    answeredPrompt.answeredHere() ??
+    (channel ? undefined : (agentRequest() ?? browserTakeoverResolution()));
   const liveCardContinuesRun = createMemo(() => {
     const card = liveCard();
     const last = timelineMessages().at(-1);
@@ -2001,6 +2008,7 @@ export function ConversationTimeline() {
                             actionRow={!turnStep()}
                             actionTime={rowActionTime()}
                             pinned={pinAction(message() ?? initialMessage)?.pinned}
+                            stillWorking={continuedAnswerIds().has(message()?.id ?? "")}
                             failedSteps={<MessageFailedSteps steps={stepsMenu()} />}
                             steps={
                               <Show when={stepsMenu()}>
@@ -2189,6 +2197,7 @@ export function ConversationTimeline() {
                   {props.firstChat?.()}
                 </Show>
                 <ConversationQuestionPrompt
+                  answered={answeredPrompt}
                   elementRef={setRequiredInteractionElement}
                   registerComposerAnswer={registerPromptComposerAnswer}
                   onUnsavedKeyChange={keepUnsavedKey}

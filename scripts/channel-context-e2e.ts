@@ -36,6 +36,7 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { effectiveAgentFolders } = await import("../src/backend/agent/workspace-sandbox");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -118,7 +119,7 @@ const answer = (message) => {
       const turnId = "turn-" + (++turns);
       const threadId = params.threadId;
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      log({ threadId, turnId, text, model: params.model });
+      log({ threadId, turnId, text, model: params.model, roots: params.runtimeWorkspaceRoots || [], writableRoots: (params.sandboxPolicy && params.sandboxPolicy.writableRoots) || [] });
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
       const assignment = (text.match(/Current assignment:\\n([^\\n]*)/) || [])[1] || "";
@@ -241,6 +242,8 @@ interface TurnLog {
   text: string;
   instructions?: string;
   mcpServers?: string[];
+  roots?: string[];
+  writableRoots?: string[];
 }
 
 interface PacketReport {
@@ -1428,6 +1431,102 @@ try {
     pass(
       "A refused request keeps the session",
       sessionOf(await send(freshId, lead.id, "Say the last word.")) === refusedSession,
+    );
+
+    const folder = (name: string) => {
+      const path = join(root, "folders", name);
+      mkdirSync(path, { recursive: true });
+      return path;
+    };
+    const ownFolder = folder("own");
+    const sharedFolders = [folder("alpha"), folder("beta")];
+    const [alphaFolder = "", betaFolder = ""] = sharedFolders;
+    const folderRoom = async (name: string, path: string) => {
+      const id = randomUUID();
+      await runCauseEffect(
+        channels().command(
+          {
+            type: "save",
+            operationId: randomUUID(),
+            channelId: id,
+            draft: { name, title: "", instructions: "", members: [{ agentId: tester.id }], leadAgentId: tester.id },
+          },
+          PERSON,
+        ),
+      );
+      await runCauseEffect(channels().setFolders(id, [path]));
+      return id;
+    };
+    const alphaRoom = await folderRoom("alpha-room", alphaFolder);
+    const betaRoom = await folderRoom("beta-room", betaFolder);
+    const turnWith = (text: string) =>
+      waitFor(`the turn "${text}"`, () => turnLogs().findLast((entry) => entry.turnId && entry.text.includes(text)));
+    const testerIdle = () =>
+      waitFor("the member to finish", () =>
+        agents
+          .listQueue(tester.id)
+          .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
+      );
+    const instructionsOf = (threadId: string) =>
+      turnLogs().find((entry) => entry.method === "thread/start" && entry.threadId === threadId)?.instructions ?? "";
+    const gets = (turn: TurnLog, paths: readonly string[]) =>
+      [ownFolder, ...sharedFolders].every(
+        (path) =>
+          turn.roots?.includes(path) === paths.includes(path) &&
+          turn.writableRoots?.includes(path) === paths.includes(path) &&
+          instructionsOf(turn.threadId).includes(path) === paths.includes(path),
+      );
+    const askOwnChat = async (text: string) => {
+      await runCauseEffect(agents.sendMessage({ agentId: tester.id, text }));
+      const turn = await turnWith(text);
+      await testerIdle();
+      return turn;
+    };
+    const askChannel = async (id: string, text: string) => {
+      await send(id, tester.id, text);
+      return turnWith(text);
+    };
+    await runCauseEffect(
+      agents.updateAgent({ agentId: tester.id, access: "workspace", additionalFolders: [ownFolder] }),
+    );
+
+    const alphaTurn = await askChannel(alphaRoom, "List the alpha files.");
+    pass("A channel turn gets the folders of its channel and of the agent", gets(alphaTurn, [ownFolder, alphaFolder]));
+    const betaTurn = await askChannel(betaRoom, "List the beta files.");
+    pass("Another channel gets only its own folders", gets(betaTurn, [ownFolder, betaFolder]));
+    const alphaThread = randomUUID();
+    await runCauseEffect(
+      channels().threadCommand(
+        {
+          type: "create",
+          operationId: randomUUID(),
+          threadId: alphaThread,
+          channelId: alphaRoom,
+          title: "Alpha thread",
+        },
+        PERSON,
+      ),
+    );
+    const alphaThreadTurn = await askChannel(alphaThread, "List the alpha files in the thread.");
+    pass("A thread of a channel gets the folders of the channel", gets(alphaThreadTurn, [ownFolder, alphaFolder]));
+    const ownTurn = await askOwnChat("Tell me about an unrelated topic.");
+    pass("The own chat gets no channel folder", gets(ownTurn, [ownFolder]), JSON.stringify(ownTurn));
+    await runCauseEffect(agents.startTask({ agentId: tester.id, text: "Look at another unrelated topic." }));
+    const threadTurn = await turnWith("Look at another unrelated topic.");
+    await testerIdle();
+    pass("A side thread gets no channel folder", gets(threadTurn, [ownFolder]), JSON.stringify(threadTurn));
+    const alphaAgain = await askChannel(alphaRoom, "List the alpha files again.");
+    pass("The channel keeps its folders after the own chat", gets(alphaAgain, [ownFolder, alphaFolder]));
+    pass("The own chat and the channel keep their sessions", alphaAgain.threadId === alphaTurn.threadId);
+    const testerAgent = agents.listAgents().find((agent) => agent.id === tester.id) ?? assert.fail("No tester.");
+    pass(
+      "Files of each channel folder still open for the agent",
+      sharedFolders.every((path) => effectiveAgentFolders(testerAgent).includes(path)),
+    );
+    await runCauseEffect(channels().setFolders(alphaRoom, []));
+    pass(
+      "A channel with no folders gives none",
+      gets(await askChannel(alphaRoom, "List the files after the removal."), [ownFolder]),
     );
   }
   report.passed = true;

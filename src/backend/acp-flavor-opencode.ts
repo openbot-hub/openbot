@@ -342,6 +342,23 @@ const OPENCODE_REQUEST_FAILURES = [
   ],
 ] as const satisfies readonly (readonly [keyof SourceMessages, RegExp])[];
 
+const FREE_LIMIT_LONGEST_RESET_MS = 7 * 86_400_000;
+const FREE_LIMIT_MINUTES_SHOWN_BELOW = 120;
+
+function openCodeFreeLimitText(retryAfterMs: unknown): string {
+  if (
+    typeof retryAfterMs !== "number" ||
+    !Number.isFinite(retryAfterMs) ||
+    retryAfterMs <= 0 ||
+    retryAfterMs > FREE_LIMIT_LONGEST_RESET_MS
+  )
+    return sourceText("error.provider.opencodeFreeLimit");
+  const minutes = Math.ceil(retryAfterMs / 60_000);
+  return minutes < FREE_LIMIT_MINUTES_SHOWN_BELOW
+    ? sourceText("error.provider.opencodeFreeLimitResetMinutes", { count: minutes })
+    : sourceText("error.provider.opencodeFreeLimitResetHours", { count: Math.ceil(minutes / 60) });
+}
+
 const FULL_CONTEXT_MIN_ROOM = 512;
 
 const FULL_CONTEXT_ROOM_SHARE = 0.02;
@@ -442,7 +459,7 @@ function openCodeRequestFailure(
     return sourceText("error.provider.opencodeToolFormatRefused");
   }
   if (isRecord(error.data) && error.data.errorName === "provider.free-limit")
-    return sourceText("error.provider.opencodeFreeLimit");
+    return openCodeFreeLimitText(error.data.retryAfterMs);
   if (/\bapi key has expired\b[\s\S]*\bopencode console\b/iu.test(detail))
     return sourceText("error.provider.opencodeKeyExpired");
   if (isUsageLimitDiagnostic(reason)) return redact(reason);

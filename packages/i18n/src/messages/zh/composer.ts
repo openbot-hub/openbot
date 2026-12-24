@@ -104,6 +104,7 @@ export const messages = {
   "composer.upload.cancel": "放弃上传",
   "composer.upload.uploading": "正在上传 {name}",
   "composer.upload.progress": "{sent} / {total}",
+  "composer.upload.stalled": "没有进展。请检查网络连接。",
   "composer.upload.failed": "上传失败",
   "composer.upload.retry": "重试 {name}",
   "composer.voice.progress": "语音模型下载中 {progress}%",
@@ -143,6 +144,8 @@ export const messages = {
   "composer.voice.prepareFailed": "无法准备语音模型。请重试。",
   "composer.voice.noSpeechRecorded": "未录到语音。",
   "composer.voice.noSpeechDetected": "没有听到语音。",
+  "composer.voice.otherLanguageOffer":
+    "听写支持英语等 25 种欧洲语言。如果你说的是其他语言，请选择该语言。听写随后会使用更大的模型（{size}）。",
   "composer.voice.transcriptTooShort": "此录音只转写了一小部分。",
   "composer.voice.silentMicrophone": "麦克风“{microphone}”没有传来声音。",
   "composer.voice.silentMicrophoneUnnamed": "麦克风没有传来声音。",

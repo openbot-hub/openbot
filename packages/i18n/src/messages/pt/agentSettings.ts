@@ -192,8 +192,7 @@ export const messages = {
     "{provider} não pode orientar um turno em andamento. As mensagens enviadas enquanto ele trabalha esperam na fila.",
   "agentSettings.notificationLevel.title": "Me notificar",
   "agentSettings.notificationLevel.server": "Padrão do servidor ({level})",
-  "agentSettings.notificationLevel.note":
-    "Esta escolha vale só para você, em todos os seus dispositivos. Se o servidor estiver silenciado ou em “Nada”, este agente também fica em silêncio.",
+  "agentSettings.notificationLevel.note": "Esta escolha vale só para você, em todos os seus dispositivos.",
   "agentSettings.newChat.title": "Chat novo",
   "agentSettings.newChat.description":
     "O agente começa do zero no chat principal e ainda pode consultar as mensagens anteriores quando precisar. As threads paralelas e sua configuração são mantidas.",
@@ -228,7 +227,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Usar Perguntar antes",
   "agentSettings.links.usage": "Consumo",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Todos os agentes",
+  "agentSettings.links.appsCount": { one: "{used} de {count} app", other: "{used} de {count} apps" },
   "agentSettings.links.memories": "Memórias",
   "agentSettings.links.memoriesCount": {
     one: "{count} guardada",
@@ -255,6 +254,8 @@ export const messages = {
   "agentSettings.checkIn.failed": "Não foi possível alterar a verificação. Tente novamente.",
   "agentSettings.runtime.workspaceNote":
     "Somente o espaço de trabalho limita as gravações ao espaço de trabalho deste agente, à pasta compartilhada e às pastas temporárias. A leitura e a rede continuam disponíveis.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Somente o espaço de trabalho limita a gravação ao espaço de trabalho deste agente, à pasta compartilhada e às pastas temporárias. A leitura continua disponível, mas os comandos não podem se conectar diretamente a outros computadores, por exemplo com ssh ou a um banco de dados. Para essas conexões, escolha Acesso completo.",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "Um comando que precise gravar fora desses locais, ou usar a GPU em um Mac, pede sua aprovação. Se você aprovar, só esse comando roda fora da sandbox.",
   "agentSettings.runtime.workspaceEnforcedClaude":

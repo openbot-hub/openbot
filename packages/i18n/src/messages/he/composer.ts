@@ -108,6 +108,7 @@ export const messages = {
   "composer.upload.cancel": "ביטול ההעלאה",
   "composer.upload.uploading": "מעלה את {name}",
   "composer.upload.progress": "{sent} מתוך {total}",
+  "composer.upload.stalled": "אין התקדמות. בדוק את החיבור.",
   "composer.upload.failed": "ההעלאה נכשלה",
   "composer.upload.retry": "ניסיון חוזר עבור {name}",
   "composer.voice.progress": "מוריד מודל קול {progress}%",
@@ -149,6 +150,8 @@ export const messages = {
   "composer.voice.prepareFailed": "לא ניתן להכין את מודל הקול. יש לנסות שוב.",
   "composer.voice.noSpeechRecorded": "לא הוקלט דיבור.",
   "composer.voice.noSpeechDetected": "לא זוהה דיבור.",
+  "composer.voice.otherLanguageOffer":
+    "ההכתבה מכירה 25 שפות אירופיות, כמו אנגלית. אם דיברת בשפה אחרת, יש לבחור אותה. ההכתבה תשתמש אז במודל גדול יותר ({size}).",
   "composer.voice.transcriptTooShort": "רק חלק קטן מההקלטה הזו תומלל.",
   "composer.voice.silentMicrophone": "המיקרופון „{microphone}” לא שלח קול.",
   "composer.voice.silentMicrophoneUnnamed": "המיקרופון לא שלח קול.",

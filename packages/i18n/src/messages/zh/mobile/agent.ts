@@ -438,7 +438,7 @@ export const messages = {
     "{name} 开始工作后若因用量上限停止，会用顺序中第一个可用的模型继续同一项工作。额度重置后会回到 {model}；出现服务商错误时，则在 10 分钟后回到 {model}。",
   "mobile.agent.busyMessage.label": "工作时",
   "mobile.agent.busyMessage.footer":
-    "智能体工作时，你或其他智能体发来的消息会如何处理。“排队”会保留到这一轮结束。“引导”会在这一轮中交给智能体。",
+    "智能体工作时，你或其他智能体发来的消息会如何处理。“排队”会保留到这一轮结束。“引导”会在这一轮中交给智能体。智能体处理另一个智能体的请求时，你的消息会在队列中等待。",
   "mobile.agent.busyMessage.queue": "排队",
   "mobile.agent.busyMessage.steer": "引导",
   "mobile.agent.busyMessage.hostDefaultQueue": "主机默认值（排队）",

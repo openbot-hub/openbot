@@ -184,6 +184,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Espera a que termine el archivo adjunto actual.",
   "error.remote.attachmentChanged": "El archivo cambió o no está disponible. Selecciónalo de nuevo.",
   "error.remote.uploadTimeout": "Se agotó el tiempo de carga del archivo adjunto.",
+  "error.remote.uploadStopped": "La subida se detuvo. Revisa la conexión e inténtalo de nuevo.",
   "error.remote.hostSessionActive": "El host ya tiene una sesión remota activa.",
   "error.remote.tooManyConnections": "Hay demasiadas conexiones remotas activas.",
   "error.remote.serverRequestFailed": "La solicitud al servidor falló.",
@@ -251,6 +252,8 @@ export const messages = {
   "error.remote.serverNotLoaded": "OpenBot no pudo cargar el servidor. Inténtalo de nuevo.",
   "error.remote.localServerNotStarted":
     "El servidor de este equipo no se inició. Inténtalo de nuevo. Si no se inicia, reinicia OpenBot en este equipo.",
+  "error.remote.localServerDatabaseDamaged":
+    "Los datos de este servidor están dañados, por lo que el servidor no puede iniciarse. OpenBot no cambió ni eliminó los datos. Tus otros servidores siguen funcionando. Elige Ayuda > Informar de un problema para obtener ayuda.",
   "error.remote.restoreConflict":
     "Faltan archivos del servidor o se han modificado. OpenBot no puede restaurar el servidor de forma segura.",
   "error.remote.localServerShared":

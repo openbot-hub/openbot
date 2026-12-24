@@ -219,8 +219,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "Уведомлять меня",
   "agentSettings.notificationLevel.server": "{level} (по умолчанию на сервере)",
-  "agentSettings.notificationLevel.note":
-    "Этот выбор действует только для вас и на всех ваших устройствах. Если уведомления сервера выключены или выбрано «Ничего», этот агент тоже молчит.",
+  "agentSettings.notificationLevel.note": "Этот выбор действует только для вас и на всех ваших устройствах.",
   "agentSettings.newChat.title": "Новый чат",
 
   "agentSettings.newChat.description":
@@ -257,7 +256,12 @@ export const messages = {
   "agentSettings.links.usage": "Расход",
 
   "agentSettings.links.apps": "Приложения",
-  "agentSettings.links.appsScope": "Все агенты",
+  "agentSettings.links.appsCount": {
+    one: "{used} из {count} приложения",
+    few: "{used} из {count} приложений",
+    many: "{used} из {count} приложений",
+    other: "{used} из {count} приложения",
+  },
   "agentSettings.links.memories": "Воспоминания",
   "agentSettings.links.memoriesCount": {
     one: "сохранено: {count}",
@@ -292,6 +296,8 @@ export const messages = {
   "agentSettings.checkIn.failed": "Не удалось изменить проверку. Повторите попытку.",
   "agentSettings.runtime.workspaceNote":
     "Режим «Рабочее пространство» ограничивает запись рабочим пространством агента, общей папкой и временными папками. Чтение и сеть остаются доступны.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Режим «Только рабочее пространство» ограничивает запись рабочим пространством агента, общей папкой и временными папками. Чтение остаётся доступным, но команды не могут подключаться к другим компьютерам напрямую, например по ssh или к базе данных. Для таких подключений выберите «Полный доступ».",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "Если команде нужно записать данные за пределами рабочего пространства или нужен GPU на Mac, сначала она спросит вас. Если вы согласитесь, только эта команда выполнится вне песочницы.",
   "agentSettings.runtime.workspaceEnforcedClaude":

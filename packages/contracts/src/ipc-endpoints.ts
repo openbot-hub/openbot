@@ -167,6 +167,8 @@ import type {
   AgentTaskReadState,
   AgentTasksSnapshot,
   AgentTaskWindow,
+  ArchiveAgentTasksInput,
+  ArchivedAgentTaskIds,
   ArchivedAgentTasksPage,
   BranchAgentTaskInput,
   ListArchivedAgentTasksInput,
@@ -728,6 +730,7 @@ import type { SetSidebarPinsInput, SidebarPinsSnapshot } from "./ipc-sidebar-pin
 import type {
   DeleteLibrarySkillsInput,
   HostAgentSkillLimit,
+  HostNewAgentSkills,
   HostSkillLearning,
   InstalledSkill,
   InstallLocalSkillInput,
@@ -740,6 +743,7 @@ import type {
   SaveSkillSuggestionInput,
   SaveSkillSuggestionResult,
   SetEnabledSkillInput,
+  SetNewAgentSkillInput,
   UninstallSkillInput,
 } from "./ipc-skills";
 import type {
@@ -809,6 +813,7 @@ import type {
   GeminiLiveStart,
   GeminiLiveStatus,
   GeminiLiveStop,
+  HostVoiceLanguageInput,
   HostVoiceModel,
   HostVoiceModelChange,
   MeetModelRequest,
@@ -917,6 +922,7 @@ import type {
 import type { AssistanceChange, AssistanceSnapshot } from "./team-protocol/proactive-assistance-v1";
 import type { ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
 import type { T3CodeRuntime } from "./team-protocol/t3-code-v1";
+import type { UsageRefreshResult } from "./team-protocol/usage-refresh-v1";
 import type { WorkflowSpotInput } from "./team-protocol/workflow-presence-v1";
 
 declare const payloadType: unique symbol;
@@ -1584,6 +1590,9 @@ export const IPC_ENDPOINTS = {
     changeVoiceModel: scopedRequest<HostVoiceModelChange, HostVoiceModel, "required">()(
       "host-admin:change-voice-model",
     ),
+    setVoiceLanguage: scopedRequest<HostVoiceLanguageInput, HostVoiceModel, "required">()(
+      "host-admin:set-voice-language",
+    ),
     getTurnLimits: scopedQuery<HostTurnLimits, "required">()("host-admin:get-turn-limits"),
     setTurnLimits: scopedRequest<HostTurnLimitsInput, HostTurnLimits, "required">()("host-admin:set-turn-limits"),
     getAgentLimit: scopedQuery<HostAgentLimit, "required">()("host-admin:get-agent-limit"),
@@ -1598,6 +1607,10 @@ export const IPC_ENDPOINTS = {
     setAgentMemoryLimit: scopedRequest<number, HostAgentMemoryLimit, "required">()("host-admin:set-agent-memory-limit"),
     getAgentSkillLimit: scopedQuery<HostAgentSkillLimit, "required">()("host-admin:get-agent-skill-limit"),
     setAgentSkillLimit: scopedRequest<number, HostAgentSkillLimit, "required">()("host-admin:set-agent-skill-limit"),
+    getNewAgentSkills: scopedQuery<HostNewAgentSkills, "required">()("host-admin:get-new-agent-skills"),
+    setNewAgentSkill: scopedRequest<SetNewAgentSkillInput, HostNewAgentSkills, "required">()(
+      "host-admin:set-new-agent-skill",
+    ),
     getRetention: scopedQuery<RetentionPolicy, "required">()("host-admin:get-retention"),
     setRetention: scopedRequest<RetentionPolicy, RetentionPolicy, "required">()("host-admin:set-retention"),
     previewRetention: scopedRequest<RetentionPolicy, RetentionPreview, "required">()("host-admin:preview-retention"),
@@ -1941,6 +1954,7 @@ export const IPC_ENDPOINTS = {
     getMemberMessageStats: scopedQuery<SentMessageStats | null, "required">()("agent:get-member-message-stats"),
     getServerRecap: scopedRequest<ServerRecapRequest, ServerRecap | null, "required">()("host:get-recap"),
     getUsage: scopedRequest<string | undefined, AccountUsage>()("agent:get-usage"),
+    refreshUsage: scopedRequest<AgentProviderId, UsageRefreshResult>()("agent:refresh-usage"),
     listModels: scopedQuery<ClientAgentModelOption[]>()("agent:list-models"),
     listAgents: scopedQuery<ClientAgentSummary[]>()("agent:list"),
     meetModelSettings: scopedRequest<MeetModelRequest, MeetModelSettings, "required">()("agent:meet-model-settings"),
@@ -2054,6 +2068,7 @@ export const IPC_ENDPOINTS = {
     branchTask: scopedRequest<BranchAgentTaskInput, AgentTask>()("agent:tasks:branch"),
     stopTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:stop"),
     closeTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:close"),
+    archiveTasks: scopedRequest<ArchiveAgentTasksInput, ArchivedAgentTaskIds>()("agent:tasks:archive"),
     reopenTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:reopen"),
     renameTask: scopedRequest<RenameAgentTaskInput, void>()("agent:tasks:rename"),
     deleteTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:delete"),

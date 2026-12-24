@@ -19,6 +19,7 @@ import {
   customProviderOfModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  isRunningAgentRequest,
   localVoiceModelBytes,
   type QueueSnapshot,
   queueHoldWorker,
@@ -97,6 +98,8 @@ import { suggestionForLatestTurn } from "./prompt-suggestions";
 import { isMissingAttachmentUpload } from "./restored-draft-attachments";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
+import type { KeptVoiceRecording } from "./stores/voice-store";
+import { VoiceLanguageChoice } from "./VoiceLanguageChoice";
 import { voiceStopNoticeText } from "./voice-status";
 
 const [dismissedCompactions, setDismissedCompactions] = createSignal<Record<string, string>>({});
@@ -129,7 +132,9 @@ export function ConversationComposer() {
     currentChatErrorNotice,
     currentChatErrorCompactionRefusal,
     currentChatErrorRetry,
-    currentVoiceRetry,
+    currentKeptRecording,
+    retryKeptRecording,
+    chooseOtherLanguage,
     currentRetryModels,
     currentRetriedTurn,
     retryingTurn,
@@ -431,21 +436,36 @@ export function ConversationComposer() {
     }
     return false;
   };
-  const errorBannerAction = () => {
-    if (currentChatErrorRetry()) return retryActions(currentRetryModels());
-    const retryVoice = currentVoiceRetry();
-    if (retryVoice)
-      return (
+  const keptRecordingActions = (kept: KeptVoiceRecording) => {
+    const step = kept.otherLanguage;
+    const progress = step?.phase === "downloading" ? step.progress : null;
+    const busy = () => sharedVoicePhase() !== "idle";
+    return (
+      <div class="composer-notice-actions">
+        <Show when={step?.phase === "offered"}>
+          <VoiceLanguageChoice disabled={busy()} onChoose={(language) => void chooseOtherLanguage(kept, language)} />
+        </Show>
         <Button
           variant="outline"
           size="sm"
           type="button"
-          disabled={sharedVoicePhase() !== "idle"}
-          onClick={() => void retryVoice()}
+          disabled={busy() || step?.phase === "downloading"}
+          aria-label={progress === null ? undefined : t("composer.voice.preparing")}
+          onClick={() => void retryKeptRecording(kept)}
         >
-          {t("common.tryAgain")}
+          {progress === null ? t("common.tryAgain") : t("composer.voice.progress", { progress: Math.round(progress) })}
         </Button>
-      );
+      </div>
+    );
+  };
+  const otherLanguageOfferText = () =>
+    currentKeptRecording()?.otherLanguage?.phase === "offered"
+      ? t("composer.voice.otherLanguageOffer", { size: format.fileSize(localVoiceModelBytes("whisper-turbo")) })
+      : undefined;
+  const errorBannerAction = () => {
+    if (currentChatErrorRetry()) return retryActions(currentRetryModels());
+    const kept = currentKeptRecording();
+    if (kept) return keptRecordingActions(kept);
     const updateKey = updateOpenCodeKey();
     if (updateKey)
       return (
@@ -794,13 +814,7 @@ export function ConversationComposer() {
                           delivery.sender.kind === "routine" &&
                           (delivery.status === "starting" || delivery.status === "running"),
                       )}
-                      agentRequestRuns={props.queue?.deliveries.some(
-                        (delivery) =>
-                          delivery.sender.kind === "agent" &&
-                          delivery.sender.agentId !== delivery.recipientAgentId &&
-                          delivery.expectsReply !== false &&
-                          (delivery.status === "starting" || delivery.status === "running"),
-                      )}
+                      agentRequestRuns={props.queue?.deliveries.some(isRunningAgentRequest)}
                       onRunAsTask={props.threads?.onRunQueuedMessage}
                       onCancel={props.onCancelQueuedMessage}
                       onEdit={editQueuedMessage}
@@ -1019,6 +1033,7 @@ export function ConversationComposer() {
             {(message) => (
               <ComposerErrorBanner
                 message={message()}
+                detail={otherLanguageOfferText()}
                 title={chatErrorTitle()}
                 tone={chatErrorTone()}
                 reference={currentChatErrorReference()}

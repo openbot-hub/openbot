@@ -20,6 +20,7 @@ import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
 import { remoteAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
+import { createAnsweredPrompt } from "./answered-prompt";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
 import { ConversationBrowserTakeover } from "./ConversationBrowserTakeover";
@@ -122,13 +123,20 @@ export function ConversationThread() {
   const fromThread = (open: () => void) => openFileFromThread(props.threads?.open?.id, open);
   const takeoverShown = () => props.browserTakeover !== undefined || browserTakeoverResolution() !== null;
   const locationAsked = () => browserTabs().some((tab) => tab.permissionRequest !== undefined);
-  const hasAttention = createMemo(() => takeoverShown() || locationAsked() || props.prompt !== undefined);
   const convertedMessages = createMemo(() => {
     const conversation = props.threads?.conversation;
     const messages = conversation?.messages.filter((message) => message.questionPrompt?.resolution !== null);
     return messages ? toAgentMessages(messages, props.agent?.id) : [];
   });
   const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
+  const answeredPrompt = createAnsweredPrompt({
+    prompt: () => props.prompt,
+    messages: () => messages,
+    chat: () => `${props.server?.id ?? "local"}:${props.threads?.open?.id ?? ""}`,
+    turnRuns: (turnId) => props.threads?.open?.activeTurnId === turnId,
+  });
+  const questionShown = () => props.prompt !== undefined || answeredPrompt.answeredHere() !== undefined;
+  const hasAttention = createMemo(() => takeoverShown() || locationAsked() || questionShown());
   const streamHeld = createTurnStreamHold(() => props.threads?.open?.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
   const shownMessages = createMemo(() =>
@@ -137,7 +145,7 @@ export function ConversationThread() {
         ? naturalThreadRows(messages, props.agent?.provider, streamHeld, showAcpNotes())
         : classicThreadRows(messages, props.agent?.provider),
       messages,
-      props.prompt?.turnId,
+      answeredPrompt.untilRecorded()?.turnId,
       (thinking) => questionContextRows(thinking, props.agent?.provider),
     ),
   );
@@ -291,6 +299,7 @@ export function ConversationThread() {
     return (
       <>
         <ConversationQuestionPrompt
+          answered={answeredPrompt}
           onAnswer={(answers, options) =>
             props.onAnswerPrompt(answers, options ?? failureToast("uiBlock.error.answerFailed"))
           }
@@ -415,7 +424,7 @@ export function ConversationThread() {
             }}
             context={contextUsageView(current().threads.contextState)}
             onCompactContext={current().threads.onCompactContext}
-            waitsForAnswer={props.prompt !== undefined || props.browserTakeover !== undefined}
+            waitsForAnswer={questionShown() || props.browserTakeover !== undefined}
             attention={attention()}
             messageCard={(message, quote) =>
               visualReplyCard(message, quote) ??
