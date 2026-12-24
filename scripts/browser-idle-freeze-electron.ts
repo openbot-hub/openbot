@@ -357,11 +357,40 @@ async function main(): Promise<void> {
       "success",
     );
     recordCases("showing-tab-thaws-frozen-tab-of-same-site");
+    await visitor.executeJavaScript(
+      `void (location.href = ${JSON.stringify(`http://localhost:${fixturePort}/upload`)})`,
+      true,
+    );
+    await expectAwake(holder, "A request that did not commit let the other tab of the shown site freeze.");
+    const pendingPage = uploads.at(-1);
+    assert(pendingPage && !pendingPage.writableEnded, "The shown tab did not request the other page.");
+    pendingPage.writeHead(204).end();
+    recordCases("pending-request-keeps-tab-of-shown-site-awake");
     fixtureWindow.hide();
     await waitForStill(visitor, "The shown store tab was not frozen while the window was hidden.");
     await waitForStill(holder, "The frozen shown tab kept the other tab of its site awake.");
     recordCases("hidden-window-freezes-all-tabs-of-same-site");
     await runCauseEffect(restored.setVisible({ visible: false }));
+    const embedderUrl = `${origin}/timer?embedder`;
+    await runCauseEffect(restored.open(embedderUrl, "fixture-thread", "fixture-agent"));
+    const embedder = await waitForContents(embedderUrl, "The page for the same-site frame did not load.");
+    const frameUrl = `${storeOrigin}/store?frame`;
+    await embedder.executeJavaScript(
+      `new Promise((resolve) => {
+        const frame = document.createElement("iframe");
+        frame.onload = () => resolve(true);
+        frame.src = ${JSON.stringify(frameUrl)};
+        document.body.append(frame);
+      })`,
+      true,
+    );
+    const storeFrame = embedder.mainFrame.framesInSubtree.find((frame) => frame.url === frameUrl);
+    assert(storeFrame, "The same-site frame did not load.");
+    assert.equal(
+      await upgradeStore(storeFrame, 5, "The store upgrade in a same-site frame waited on a frozen tab."),
+      "success",
+    );
+    recordCases("same-site-frame-thaws-frozen-tab");
     fixtureWindow.showInactive();
 
     phase("turn-end-freezes-agent-tab");
@@ -509,7 +538,11 @@ async function waitForContents(url: string, message: string): Promise<WebContent
   }
 }
 
-async function upgradeStore(contents: WebContents, version: number, message: string): Promise<string> {
+async function upgradeStore(
+  contents: Pick<WebContents, "executeJavaScript">,
+  version: number,
+  message: string,
+): Promise<string> {
   const outcome = await Promise.race([
     contents.executeJavaScript(`window.upgradeStore(${version})`, true),
     new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error(message)), STATE_DEADLINE_MS).unref()),

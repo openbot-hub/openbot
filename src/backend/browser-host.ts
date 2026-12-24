@@ -617,26 +617,25 @@ function webPageOrigin(value: string): string | null {
 
 function tabStorageOrigins(tab: BrowserHostTab): Set<string> {
   if (tab.contents.isDestroyed()) return new Set();
-  const pageUrl =
-    tab.contents.isLoadingMainFrame() && tab.mainFrameRequestUrl ? tab.mainFrameRequestUrl : tab.contents.getURL();
-  const pageOrigin = webPageOrigin(pageUrl);
-  if (pageOrigin === null) return new Set();
-  const site = originSite(pageOrigin);
-  const frames = frameOrigins(tab.contents).map(webPageOrigin);
-  return new Set([
-    pageOrigin,
-    ...frames.filter((origin): origin is string => origin !== null && originSite(origin) === site),
-  ]);
+  const page = webPageOrigin(tab.contents.getURL());
+  const requested = tab.contents.isLoadingMainFrame() ? webPageOrigin(tab.mainFrameRequestUrl ?? "") : null;
+  const frames = frameOrigins(tab.contents).map((origin) => sameSiteOrigin(origin, page));
+  return new Set([page, requested, ...frames].filter((origin) => origin !== null));
+}
+
+function navigationStorageOrigins(tab: BrowserHostTab, url: string, isMainFrame: boolean): Set<string> {
+  const origin = isMainFrame ? webPageOrigin(url) : sameSiteOrigin(url, webPageOrigin(tab.contents.getURL()));
+  return new Set(origin === null ? [] : [origin]);
+}
+
+function sameSiteOrigin(url: string, page: string | null): string | null {
+  const origin = webPageOrigin(url);
+  return origin !== null && page !== null && originSite(origin) === originSite(page) ? origin : null;
 }
 
 function originSite(origin: string): string {
   const { protocol, hostname } = new URL(origin);
   return `${protocol}//${getDomain(hostname, { allowPrivateDomains: true }) ?? hostname}`;
-}
-
-function storageOriginSet(url: string): Set<string> {
-  const origin = webPageOrigin(url);
-  return new Set(origin === null ? [] : [origin]);
 }
 
 function cookieSentToHost(cookie: Electron.Cookie, host: string): boolean {
@@ -5183,17 +5182,17 @@ export class BrowserHost {
       delete tab.httpSignInAnswer;
     });
     contents.on("did-start-navigation", (details) => {
-      if (!details.isMainFrame || details.isSameDocument) return;
+      if (details.isSameDocument) return;
+      this.#thawSameOrigin(tab, navigationStorageOrigins(tab, details.url, details.isMainFrame));
+      if (!details.isMainFrame) return;
       tab.mainFrameRequestUrl = withoutFragment(details.url);
-      this.#thawSameOrigin(tab, storageOriginSet(details.url));
       if (!tab.httpSignIn) return;
       delete tab.httpSignIn;
       changed();
     });
     contents.on("did-redirect-navigation", (details) => {
-      if (!details.isMainFrame) return;
-      tab.mainFrameRequestUrl = withoutFragment(details.url);
-      this.#thawSameOrigin(tab, storageOriginSet(details.url));
+      this.#thawSameOrigin(tab, navigationStorageOrigins(tab, details.url, details.isMainFrame));
+      if (details.isMainFrame) tab.mainFrameRequestUrl = withoutFragment(details.url);
     });
     contents.on("close", () => {
       if (tab.contents !== contents) return;
