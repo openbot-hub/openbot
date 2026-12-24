@@ -561,6 +561,12 @@ function threadsRuntime(events: WebRuntimeEvents, options = THREAD_OPTIONS): Web
     [AGENT_TASKS_ROUTES.stop]: (body) => agent.stopTask({ agentId: body.agentId ?? "", taskId: body.taskId ?? "" }),
     [AGENT_TASKS_ROUTES.close]: (body) => agent.closeTask({ agentId: body.agentId ?? "", taskId: body.taskId ?? "" }),
     [AGENT_TASKS_ROUTES.reopen]: (body) => agent.reopenTask({ agentId: body.agentId ?? "", taskId: body.taskId ?? "" }),
+    [AGENT_THREAD_READS_ROUTES.mark]: (body) =>
+      agent.markTaskRead({
+        agentId: body.agentId ?? "",
+        taskId: body.taskId ?? "",
+        throughMessageId: body.throughMessageId ?? "",
+      }),
     [AGENT_THREADS_ROUTES.rename]: (body) =>
       agent.renameTask({ agentId: body.agentId ?? "", taskId: body.taskId ?? "", title: body.title ?? "" }),
     [AGENT_THREADS_ROUTES.delete]: (body) =>
