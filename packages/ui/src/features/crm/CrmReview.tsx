@@ -31,12 +31,7 @@ function useDecision(crm: CrmViewModel, proposal: () => CrmProposal) {
   return { busy, decide };
 }
 
-/**
- * Approves a list of suggestions one at a time and stops at the first one that does not apply. The
- * list is fixed when the person opens the confirmation, so the count they read is what it approves.
- */
 function useApproveAll(crm: CrmViewModel, shown: () => CrmProposal[]) {
-  // The list stays while the dialog closes, so its title keeps the count.
   const [batch, setBatch] = createSignal<{ open: boolean; proposals: CrmProposal[] }>({ open: false, proposals: [] });
   const [running, setRunning] = createSignal(false);
   let unmounted = false;
@@ -44,7 +39,6 @@ function useApproveAll(crm: CrmViewModel, shown: () => CrmProposal[]) {
     unmounted = true;
   });
   const close = () => setBatch((current) => ({ ...current, open: false }));
-  // The panel lists the newest first, so the reversed list starts with the oldest suggestion.
   const ask = () => setBatch({ open: true, proposals: [...shown()].reverse() });
   const run = async () => {
     setRunning(true);
