@@ -72,6 +72,7 @@ const client = new ClaudeAgentClient(
 );
 const approvals: Approval[] = [];
 const caseOfThread = new Map<string, string>();
+const stoppedCards: AppServerRequest[] = [];
 const answers: Record<string, Record<string, "accept" | "decline">> = {
   ask: { "item/commandExecution/requestApproval": "decline", "item/fileChange/requestApproval": "accept" },
   switch: { "item/commandExecution/requestApproval": "decline", "item/fileChange/requestApproval": "decline" },
@@ -85,6 +86,12 @@ client.on("request", (request: AppServerRequest) => {
     command: getString(request.params, "command"),
     reason: getString(request.params, "reason"),
   });
+  if (name === "stop") {
+    stoppedCards.push(request);
+    const turnId = getString(request.params, "turnId");
+    runCauseEffect(client.request("turn/interrupt", { threadId, turnId }, (value) => value)).catch(() => undefined);
+    return;
+  }
   client.respond(request.id, { decision: answers[name]?.[request.method] ?? "accept" });
 });
 client.start();
@@ -103,6 +110,7 @@ try {
   await runCase("full", "on-request", "on-request");
   await runCase("ask", "untrusted", "untrusted");
   await runCase("switch", "on-request", "untrusted");
+  await runCase("stop", "untrusted", "untrusted");
 
   const of = (name: string) => approvals.filter((approval) => approval.case === name);
   expect("Full access runs the commands and the write with no card", of("full").length === 0, of("full"));
@@ -132,6 +140,11 @@ try {
     "a change to Ask first on a running thread applies at the next turn",
     of("switch").length === 3 && !(await holdsOk(shellPath("switch"))) && !(await holdsOk(editPath("switch"))),
     of("switch"),
+  );
+  expect(
+    "Stop closes a card that waits, and its command does not run",
+    stoppedCards[0]?.signal?.aborted === true && of("stop").length === 1 && !(await holdsOk(shellPath("stop"))),
+    of("stop"),
   );
 } catch (error) {
   expect("the run finished", false, error instanceof Error ? error.message : String(error));

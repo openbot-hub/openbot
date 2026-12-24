@@ -139,12 +139,9 @@ export const CLAUDE_COMMAND_TOOLS: ReadonlySet<string> = new Set(["Bash", "Power
 
 export const CLAUDE_ASK_FIRST_TOOLS: ReadonlySet<string> = new Set([...CLAUDE_COMMAND_TOOLS, ...WRITE_TOOLS]);
 
-export function claudeAskFirstHooks(
-  tools: ReadonlySet<string>,
-  asksFirst: () => boolean,
-): NonNullable<Options["hooks"]> {
+export function claudeAskFirstHooks(asksFirst: () => boolean): NonNullable<Options["hooks"]> {
   const matcher: HookCallbackMatcher = {
-    matcher: [...tools].join("|"),
+    matcher: [...CLAUDE_ASK_FIRST_TOOLS].join("|"),
     hooks: [
       async (input) =>
         input.hook_event_name === "PreToolUse" && asksFirst()

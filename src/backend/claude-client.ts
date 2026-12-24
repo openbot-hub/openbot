@@ -1283,7 +1283,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           )
         : config.profileGeneration
           ? {}
-          : claudeAskFirstHooks(CLAUDE_ASK_FIRST_TOOLS, () => config.asksFirst)),
+          : claudeAskFirstHooks(() => config.asksFirst)),
       ...(config.profileGeneration
         ? {}
         : {
@@ -2450,6 +2450,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               toolName,
               toolInput,
               options.toolUseID ?? randomUUID(),
+              options.signal,
             );
           if (toolName === "ExitPlanMode")
             return yield* this.#requestPlanApprovalEffect(
@@ -5283,26 +5284,35 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     toolName: string,
     toolInput: DynamicRecord,
     toolUseId: string,
+    signal: AbortSignal,
   ): Effect.fn.Return<PermissionResult, ProviderClientOperationError> {
     const runtime = this.#threads.get(threadId);
     const turnId = runtime?.activeTurn?.id ?? randomUUID();
     const path = getString(toolInput, "file_path") ?? getString(toolInput, "notebook_path");
     const request = CLAUDE_COMMAND_TOOLS.has(toolName)
-      ? this.#serverRequests.call("item/commandExecution/requestApproval", {
-          threadId,
-          turnId,
-          itemId: toolUseId,
-          command: getString(toolInput, "command") ?? getString(toolInput.ws, "url"),
-          cwd: runtime?.config.cwd ?? null,
-        })
-      : this.#serverRequests.call("item/fileChange/requestApproval", {
-          threadId,
-          turnId,
-          itemId: toolUseId,
-          ...(path
-            ? { reason: sourceText("status.agent.claudeWrite", { path }), grantRoot: fileChangeTarget([path]) }
-            : {}),
-        });
+      ? this.#serverRequests.call(
+          "item/commandExecution/requestApproval",
+          {
+            threadId,
+            turnId,
+            itemId: toolUseId,
+            command: getString(toolInput, "command") ?? getString(toolInput.ws, "url"),
+            cwd: runtime?.config.cwd ?? null,
+          },
+          signal,
+        )
+      : this.#serverRequests.call(
+          "item/fileChange/requestApproval",
+          {
+            threadId,
+            turnId,
+            itemId: toolUseId,
+            ...(path
+              ? { reason: sourceText("status.agent.claudeWrite", { path }), grantRoot: fileChangeTarget([path]) }
+              : {}),
+          },
+          signal,
+        );
     const result = yield* this.#awaitPerson(threadId, request).pipe(toProviderClientOperationError);
     if (isRecord(result) && result.decision === "accept") return { behavior: "allow", updatedInput: toolInput };
     return { behavior: "deny", message: "The user did not allow this action." };
