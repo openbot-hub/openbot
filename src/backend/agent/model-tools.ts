@@ -80,7 +80,10 @@ function toolModel(model: AgentModelOption): ToolModel {
   };
 }
 
-export type ProviderStatusRow = Pick<AgentProviderStatus, "id" | "off" | "state" | "message" | "lastError">;
+export type ProviderStatusRow = Pick<
+  AgentProviderStatus,
+  "id" | "off" | "state" | "message" | "lastError" | "accountPool"
+>;
 
 export function providerCanRun(provider: AgentProvider, statuses: readonly ProviderStatusRow[]): boolean {
   const row = statuses.find((candidate) => candidate.id === provider);
@@ -510,6 +513,20 @@ export function requestedBackupModels(
       );
     }
     const account = accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId };
+    const leftOut = statuses.find((row) => row.id === provider)?.accountPool?.leftOut.includes(accountId);
+    if (providerAccountId !== undefined && leftOut) {
+      const kept = saved?.order.find(
+        (choice) =>
+          sameAgentModelChoice(choice, { provider, model, ...account }) &&
+          (reasoningEffort === undefined || choice.reasoningEffort === reasoningEffort),
+      );
+      if (!kept)
+        throw new AgentSettingsRefused(
+          sourceText("error.provider.accountLeftOutOfPool", { provider: providerLabel(provider) }),
+        );
+      add(kept);
+      continue;
+    }
     const unchanged = saved?.order.find(
       (choice) =>
         sameAgentModelChoice(choice, { provider, model, ...account }) && choice.reasoningEffort === reasoningEffort,

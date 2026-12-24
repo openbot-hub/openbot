@@ -2583,6 +2583,10 @@ export class ProviderRuntime implements ProviderPort {
       }));
   }
 
+  poolAccountIds(provider: AgentProvider): string[] {
+    return this.#providerAccounts?.poolAccountIds(provider) ?? [];
+  }
+
   setPoolInUse(provider: AgentProvider, accountId: string | null): void {
     if ((this.#poolInUse.get(provider) ?? null) === accountId) return;
     this.#poolInUse.set(provider, accountId);

@@ -794,6 +794,8 @@ export const messages = {
   "error.provider.accountLimit": "{provider} unterstützt höchstens {limit} Konten.",
   "error.provider.accountNotFound":
     "Dieses {provider}-Konto ist nicht auf diesem Computer. Aktualisiere und versuche es erneut.",
+  "error.provider.accountLeftOutOfPool":
+    "Dieses {provider}-Konto ist nicht im Kontenpool. Wähle ein Konto aus dem Pool.",
   "error.provider.accountAlreadyAdded": "Dieses {provider}-Konto ist bereits verbunden.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google hat ein {provider}-Konto angemeldet, das bereits verbunden ist. Google nutzt das Konto, mit dem du im Webbrowser angemeldet bist. Um ein anderes Konto hinzuzufügen, wähle Konto mit Code hinzufügen und dann das Konto auf der Google-Seite.",

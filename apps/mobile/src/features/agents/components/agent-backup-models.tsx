@@ -4,6 +4,7 @@ import {
   type AgentBackupModels,
   type AgentModelChoice,
   type AgentModelOption,
+  type AgentProviderId,
   agentBackupSwitchPercentChoices,
   agentProviderName,
   canAdministerServer,
@@ -24,6 +25,7 @@ import { type AgentHostFieldsProps, useAgentHostRecord } from "@/features/agents
 import { useProviderAccountName, useProviderAccounts } from "@/features/agents/components/agent-runtime-fields";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
+import { isPlanlessAccount } from "@/features/servers/model/provider-admin";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
@@ -113,6 +115,24 @@ function choiceKey(choice: AgentModelChoice): string {
   return `${choice.provider}\u0000${choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID}\u0000${choice.model}`;
 }
 
+function poolOf(accounts: HostProviderAccounts | null, provider: AgentProviderId) {
+  return accounts?.pools?.find((entry) => entry.provider === provider)?.pool;
+}
+
+function isLeftOut(accounts: HostProviderAccounts | null, choice: AgentModelChoice): boolean {
+  const accountId = choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+  return poolOf(accounts, choice.provider)?.leftOut.includes(accountId) === true;
+}
+
+function poolRuns(accounts: HostProviderAccounts | null, provider: AgentProviderId): boolean {
+  const pool = poolOf(accounts, provider);
+  const providerAccounts = accounts?.providers.find((entry) => entry.provider === provider)?.accounts ?? [];
+  return providerAccounts.some(
+    (account) =>
+      account.state === "connected" && !isPlanlessAccount(provider, account) && !pool?.leftOut.includes(account.id),
+  );
+}
+
 function useBackupModelOptions(
   models: readonly AgentModelOption[] | undefined,
   accounts: HostProviderAccounts | null,
@@ -125,6 +145,11 @@ function useBackupModelOptions(
     const providerAccounts = accounts?.providers.find((entry) => entry.provider === choice.provider)?.accounts;
     const accountIndex = providerAccounts?.findIndex((candidate) => candidate.id === accountId) ?? -1;
     const account = providerAccounts?.[accountIndex];
+    const accountRuns = isLeftOut(accounts, choice)
+      ? poolRuns(accounts, choice.provider)
+      : providerAccounts !== undefined
+        ? account?.state === "connected" || (accountId === DEFAULT_PROVIDER_ACCOUNT_ID && account?.state === "error")
+        : accounts === null || accountId === DEFAULT_PROVIDER_ACCOUNT_ID;
     const model = models?.find((candidate) => candidate.provider === choice.provider && candidate.id === choice.model);
     const modelName = namesProvider
       ? t("mobile.agent.backupModels.withProvider", {
@@ -148,12 +173,7 @@ function useBackupModelOptions(
             })
           : modelName,
       blocked,
-      ready:
-        !blocked &&
-        (models === undefined || model !== undefined) &&
-        (providerAccounts !== undefined
-          ? account?.state === "connected" || (accountId === DEFAULT_PROVIDER_ACCOUNT_ID && account?.state === "error")
-          : accounts === null || accountId === DEFAULT_PROVIDER_ACCOUNT_ID),
+      ready: !blocked && (models === undefined || model !== undefined) && accountRuns,
     };
   };
   const all = (exclude: readonly AgentModelChoice[]): BackupModelOption[] =>
@@ -167,7 +187,9 @@ function useBackupModelOptions(
           model: model.id,
           ...(accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId }),
         };
-        return exclude.some((other) => sameAgentModelChoice(other, choice)) ? [] : [option(choice, false)];
+        return isLeftOut(accounts, choice) || exclude.some((other) => sameAgentModelChoice(other, choice))
+          ? []
+          : [option(choice, false)];
       });
     });
   return { option, all };

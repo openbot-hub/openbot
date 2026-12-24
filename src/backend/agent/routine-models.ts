@@ -25,6 +25,7 @@ export interface RoutineModelHooks {
   offered(choice: AgentModelChoice): boolean;
   held(agent: AgentSummary, choice: AgentModelChoice): boolean;
   ready(agent: AgentSummary, choice: AgentModelChoice): boolean;
+  backups(agent: AgentSummary): RoutineModelChoice[];
   account(agent: AgentSummary, choice: AgentModelChoice): AgentModelChoice;
   effort(choice: AgentModelChoice, wanted: AgentReasoningEffort): AgentReasoningEffort;
   changed(agentId: string): void;
@@ -195,10 +196,12 @@ export class RoutineModels {
   }
 
   #backup(agent: AgentSummary, left: AgentModelChoice): RoutineModelChoice | undefined {
-    return agent.backupModels?.order.find(
-      (choice) =>
-        !sameAgentModelChoice(choice, left) && this.#hooks.allowed(agent, choice) && this.#hooks.ready(agent, choice),
-    );
+    return this.#hooks
+      .backups(agent)
+      .find(
+        (choice) =>
+          !sameAgentModelChoice(choice, left) && this.#hooks.allowed(agent, choice) && this.#hooks.ready(agent, choice),
+      );
   }
 
   #owns(agentId: string, routineId: string): boolean {

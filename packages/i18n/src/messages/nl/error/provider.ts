@@ -774,6 +774,8 @@ export const messages = {
   "error.provider.accountLimit": "{provider} kan maximaal {limit} accounts hebben.",
   "error.provider.accountNotFound":
     "Dit {provider}-account staat niet op deze computer. Vernieuw en probeer het opnieuw.",
+  "error.provider.accountLeftOutOfPool":
+    "Dit {provider}-account staat buiten de accountpool. Kies een account uit de pool.",
   "error.provider.accountAlreadyAdded": "Dit {provider}-account is al verbonden.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google heeft een {provider}-account gebruikt dat al verbonden is. Google gebruikt het account waarmee je in je webbrowser bent ingelogd. Kies Account toevoegen met code om een ander account toe te voegen, en kies daarna het account op de Google-pagina.",

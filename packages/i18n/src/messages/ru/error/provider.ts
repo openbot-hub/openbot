@@ -772,6 +772,8 @@ export const messages = {
   "error.provider.accountLimit": "Максимум аккаунтов {provider}: {limit}.",
   "error.provider.accountNotFound":
     "Этого аккаунта {provider} нет на этом компьютере. Обновите список и повторите попытку.",
+  "error.provider.accountLeftOutOfPool":
+    "Этот аккаунт {provider} исключён из пула аккаунтов. Выберите аккаунт из пула.",
   "error.provider.accountAlreadyAdded": "Этот аккаунт {provider} уже подключён.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google выполнил вход в аккаунт {provider}, который уже подключён. Google использует аккаунт, в который вы вошли в браузере. Чтобы добавить другой аккаунт, выберите «Добавить аккаунт по коду», а затем аккаунт на странице Google.",

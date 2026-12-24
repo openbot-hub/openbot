@@ -109,6 +109,14 @@ export function isPlanlessAccount(accountId: string, provider: string): boolean 
   return isApiKeyAccount(accountId, provider) && !keyAccountsHavePlan(provider);
 }
 
+export function isPoolMember(
+  account: ProviderAccountStatus,
+  provider: string,
+  pool: { leftOut: readonly string[] },
+): boolean {
+  return !isPlanlessAccount(account.id, provider) && !account.usesApiKey && !pool.leftOut.includes(account.id);
+}
+
 function keyAccountsHavePlan(provider: string): boolean {
   return isAgentProvider(provider) && agentProviderDescriptor(provider).keyAccountsHavePlan === true;
 }

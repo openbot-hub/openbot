@@ -742,6 +742,7 @@ export const messages = {
   "error.provider.usageResetNotConnected": "سجّل الدخول إلى حساب {provider} هذا مرة أخرى قبل إعادة تعيين استخدامه.",
   "error.provider.accountLimit": "يقبل {provider} {limit} من الحسابات كحد أقصى.",
   "error.provider.accountNotFound": "حساب {provider} هذا غير موجود على هذا الحاسوب. حدّث وأعد المحاولة.",
+  "error.provider.accountLeftOutOfPool": "حساب {provider} هذا مستبعد من مجموعة الحسابات. اختر حسابًا من المجموعة.",
   "error.provider.accountAlreadyAdded": "حساب {provider} هذا مرتبط بالفعل.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "سجّل Google الدخول بحساب {provider} مرتبط بالفعل. يستخدم Google الحساب المسجّل دخوله في متصفح الويب. لإضافة حساب آخر، اختر «إضافة حساب برمز» ثم اختر الحساب في صفحة Google.",

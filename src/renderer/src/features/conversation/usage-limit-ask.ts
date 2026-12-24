@@ -10,6 +10,7 @@ import {
 import type { AgentProfile } from "@openbot/ui/data";
 import {
   type BackupModelSource,
+  backupModelOption,
   backupsSkippedForWorkspaceOnly,
   rememberedBackupModels,
   type UsageLimitAskCardProps,
@@ -67,7 +68,10 @@ export function usageLimitAskFrom(source: UsageLimitAskSource) {
     const backupModels = agent.backupModels;
     if (
       backupModels?.automatic &&
-      backupModels.order.some((choice) => options.some((option) => sameAgentModelChoice(option.choice, choice)))
+      backupModels.order.some(
+        (choice) =>
+          !sameAgentModelChoice(choice, { ...agent, provider }) && backupModelOption(choice, choices).state === "ready",
+      )
     )
       return undefined;
     const agentId = agent.id;
@@ -99,7 +103,7 @@ export function usageLimitAskFrom(source: UsageLimitAskSource) {
               ? model.defaultReasoningEffort
               : reasoningEffort,
           leaveUsageLimit: true,
-          ...(remember ? { backupModels: rememberedBackupModels(option.choice, backupModels) } : {}),
+          ...(remember ? { backupModels: rememberedBackupModels(option.choice, backupModels, choices) } : {}),
         });
         desktopAnalytics.track("usage_limit_action", {
           action: "model_switched",

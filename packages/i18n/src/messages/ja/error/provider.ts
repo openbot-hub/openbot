@@ -791,6 +791,8 @@ export const messages = {
   "error.provider.accountLimit": "{provider} で使えるアカウントは最大 {limit} 個です。",
   "error.provider.accountNotFound":
     "この {provider} アカウントはこのコンピューターにありません。更新してからもう一度お試しください。",
+  "error.provider.accountLeftOutOfPool":
+    "この {provider} アカウントはアカウントプールから外されています。プール内のアカウントを選んでください。",
   "error.provider.accountAlreadyAdded": "この {provider} アカウントはすでに接続されています。",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google は、すでに接続されている {provider} アカウントでサインインしました。Google はウェブブラウザでサインインしているアカウントを使います。別のアカウントを追加するには、「コードでアカウントを追加」を選び、Google のページでアカウントを選んでください。",

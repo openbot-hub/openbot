@@ -41,7 +41,7 @@ import { SettingsLinkGroup } from "@openbot/ui/components/SettingsPanel";
 import { errorReference } from "@openbot/user-errors";
 import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { ProviderModelPicker } from "../../components/ProviderModelPicker";
-import { findModelOption, providerAccountName } from "../../components/provider-accounts";
+import { findModelOption, isPoolMember, providerAccountName } from "../../components/provider-accounts";
 import { currentText, useText } from "../../text";
 import { formatUsageReset } from "./ComposerNotice";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
@@ -72,8 +72,41 @@ function blockedByWorkspaceOnly(choice: AgentModelChoice, source: BackupModelSou
   );
 }
 
-export function backupModelOption(choice: AgentBackupModelChoice, source: BackupModelSource): BackupModelOption {
+function poolOf(providers: AgentStatus["providers"], provider: string) {
+  return providers?.find((status) => status.id === provider)?.accountPool;
+}
+
+function poolAccountsFor(providers: AgentStatus["providers"], { provider, model }: AgentModelChoice): string[] {
+  const pool = poolOf(providers, provider);
+  if (!pool) return [];
+  const connected = (providers?.find((status) => status.id === provider)?.accounts ?? []).filter(
+    (account) => account.state === "connected" && isPoolMember(account, provider, pool),
+  );
+  const listing = connected.filter((account) => account.models?.some((option) => option.id === model));
+  const ids = (listing.length > 0 ? listing : connected).map((account) => account.id);
+  return pool.inUse && ids.includes(pool.inUse) ? [...new Set([pool.inUse, ...ids])] : ids;
+}
+
+function isLeftOut(providers: AgentStatus["providers"], choice: AgentModelChoice): boolean {
   const accountId = choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+  return poolOf(providers, choice.provider)?.leftOut.includes(accountId) === true;
+}
+
+function onAccount(choice: AgentBackupModelChoice, accountId: string): AgentBackupModelChoice {
+  const { providerAccountId: _account, ...rest } = choice;
+  return accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? rest : { ...rest, providerAccountId: accountId };
+}
+
+function backupThatRuns(choice: AgentBackupModelChoice, source: BackupModelSource): AgentBackupModelChoice {
+  if (!isLeftOut(source.providers, choice)) return choice;
+  const onPool = poolAccountsFor(source.providers, choice).map((accountId) => onAccount(choice, accountId));
+  return onPool.find((other) => !source.limited?.(other) && !source.failed?.(other)) ?? onPool[0] ?? choice;
+}
+
+export function backupModelOption(choice: AgentBackupModelChoice, source: BackupModelSource): BackupModelOption {
+  const savedAccountId = choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+  const running = backupThatRuns(choice, source);
+  const accountId = running.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
   const provider = source.providers?.find((status) => status.id === choice.provider);
   const accounts = provider?.accounts;
   const account = accounts?.find((candidate) => candidate.id === accountId);
@@ -88,13 +121,14 @@ export function backupModelOption(choice: AgentBackupModelChoice, source: Backup
     model !== undefined &&
     (accounts === undefined
       ? accountId === DEFAULT_PROVIDER_ACCOUNT_ID
-      : account?.state === "connected" || (accountId === DEFAULT_PROVIDER_ACCOUNT_ID && account?.state === "error"));
+      : account?.state === "connected" || (accountId === DEFAULT_PROVIDER_ACCOUNT_ID && account?.state === "error")) &&
+    !isLeftOut(source.providers, running);
   return {
-    key: `${choice.provider}\u0000${accountId}\u0000${choice.model}`,
+    key: `${choice.provider}\u0000${savedAccountId}\u0000${choice.model}`,
     choice,
     model: model?.name ?? choice.model,
     account: accounts && accounts.length > 1 ? providerAccountName(currentText().t, accounts, accountId) : null,
-    state: !usable || workspaceOnly ? "unavailable" : source.limited?.(choice) ? "limit" : "ready",
+    state: !usable || workspaceOnly ? "unavailable" : source.limited?.(running) ? "limit" : "ready",
     ...(workspaceOnly ? { workspaceOnly } : {}),
   };
 }
@@ -104,7 +138,9 @@ export function backupModelOptions(
   exclude: readonly AgentModelChoice[],
 ): BackupModelOption[] {
   const option = (choice: AgentModelChoice) =>
-    exclude.some((other) => sameAgentModelChoice(other, choice)) ? [] : [backupModelOption(choice, source)];
+    isLeftOut(source.providers, choice) || exclude.some((other) => sameAgentModelChoice(other, choice))
+      ? []
+      : [backupModelOption(choice, source)];
   const shared = source.modelOptions.flatMap((model) => {
     if (model.listing === "kept") return [];
     const modelProvider = model.provider;
@@ -222,16 +258,13 @@ function pickedChoice(
   model: AgentModelId,
   provider: AgentProviderId,
   accountId: string | null | undefined,
+  providers: AgentStatus["providers"],
 ): AgentModelChoice {
-  const account =
+  const picked =
     accountId === undefined ? (provider === current.provider ? current.providerAccountId : undefined) : accountId;
-  return {
-    provider,
-    model,
-    ...(account === null || account === undefined || account === DEFAULT_PROVIDER_ACCOUNT_ID
-      ? {}
-      : { providerAccountId: account }),
-  };
+  const choice = onAccount({ provider, model }, picked ?? DEFAULT_PROVIDER_ACCOUNT_ID);
+  const pooled = isLeftOut(providers, choice) ? poolAccountsFor(providers, choice)[0] : undefined;
+  return pooled === undefined ? choice : onAccount(choice, pooled);
 }
 
 const SWITCH_AT_LIMIT = 0;
@@ -256,7 +289,7 @@ export function BackupModelsPage(props: BackupModelsPageProps) {
   const entries = () =>
     order().map((choice) => {
       const option = backupModelOption(choice, props.source);
-      return option.state === "ready" && props.source.failed?.(choice)
+      return option.state === "ready" && props.source.failed?.(backupThatRuns(choice, props.source))
         ? { ...option, state: "unavailable" as const }
         : option;
     });
@@ -368,7 +401,13 @@ export function BackupModelsPage(props: BackupModelsPageProps) {
                             replace(
                               index,
                               withEffort(
-                                pickedChoice(entry().choice, model, provider, accountId),
+                                pickedChoice(
+                                  entry().choice,
+                                  model,
+                                  provider,
+                                  accountId,
+                                  picker().agentStatus.providers,
+                                ),
                                 effort ?? entry().choice.reasoningEffort,
                                 picker(),
                               ),
@@ -613,7 +652,13 @@ export function usageLimitAskOptions(
   backupModels: AgentBackupModels | undefined,
   source: BackupModelSource,
 ): BackupModelOption[] {
-  const saved = (backupModels?.order ?? []).filter((choice) => !sameAgentModelChoice(choice, own));
+  const saved = (backupModels?.order ?? [])
+    .filter((choice) => !sameAgentModelChoice(choice, own))
+    .map((choice) => backupThatRuns(choice, source))
+    .filter(
+      (choice, index, all) =>
+        !sameAgentModelChoice(choice, own) && all.findIndex((other) => sameAgentModelChoice(other, choice)) === index,
+    );
   return [
     ...saved.map((choice) => backupModelOption(choice, source)),
     ...backupModelOptions(source, [own, ...saved]),
@@ -623,8 +668,11 @@ export function usageLimitAskOptions(
 export function rememberedBackupModels(
   choice: AgentModelChoice,
   backupModels: AgentBackupModels | undefined,
+  source: BackupModelSource,
 ): AgentBackupModels {
-  const rest = (backupModels?.order ?? []).filter((other) => !sameAgentModelChoice(other, choice));
+  const rest = (backupModels?.order ?? []).filter(
+    (other) => !sameAgentModelChoice(other, choice) && !sameAgentModelChoice(backupThatRuns(other, source), choice),
+  );
   return {
     ...backupModels,
     automatic: true,

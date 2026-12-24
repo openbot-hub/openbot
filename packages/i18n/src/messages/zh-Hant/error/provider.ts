@@ -689,6 +689,7 @@ export const messages = {
   "error.provider.usageResetNotConnected": "重置用量之前，請先重新登入此 {provider} 帳戶。",
   "error.provider.accountLimit": "{provider} 最多可以儲存 {limit} 個帳戶。",
   "error.provider.accountNotFound": "這台電腦上沒有此 {provider} 帳戶。請重新整理後重試。",
+  "error.provider.accountLeftOutOfPool": "該 {provider} 帳號已被排除在帳號池之外。請選擇帳號池中的帳號。",
   "error.provider.accountAlreadyAdded": "此 {provider} 帳戶已連線。",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google 使用了已連線的 {provider} 帳戶登入。Google 會使用你在網頁瀏覽器中登入的帳戶。要新增其他帳戶，請選擇「用驗證碼新增帳號」，然後在 Google 頁面上選擇帳戶。",

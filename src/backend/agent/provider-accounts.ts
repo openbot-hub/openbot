@@ -787,6 +787,18 @@ export class ProviderAccounts {
       .map((account) => account.id);
   }
 
+  poolAccountIds(provider: AgentProviderId): string[] {
+    const leftOut = this.pool(provider)?.leftOut;
+    if (!leftOut) return [];
+    return [
+      ...(this.#host.defaultUsesApiKey(provider) ? [] : [DEFAULT_PROVIDER_ACCOUNT_ID]),
+      ...this.#store
+        .list(provider)
+        .filter((account) => !this.#planless(account))
+        .map((account) => account.id),
+    ].filter((accountId) => !leftOut.includes(accountId) && !this.removing(provider, accountId));
+  }
+
   recentUsage(accountId: string): AccountUsageLimit | null {
     if (this.#usageFailures.has(accountId) || !this.#usageGate(accountId).hasRecentReading()) return null;
     return this.keptUsage(accountId);

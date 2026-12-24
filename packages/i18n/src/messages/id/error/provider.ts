@@ -774,6 +774,8 @@ export const messages = {
   "error.provider.usageResetNotConnected": "Masuk lagi ke akun {provider} ini sebelum mereset penggunaannya.",
   "error.provider.accountLimit": "{provider} dapat menyimpan maksimal {limit} akun.",
   "error.provider.accountNotFound": "Akun {provider} ini tidak ada di komputer ini. Segarkan dan coba lagi.",
+  "error.provider.accountLeftOutOfPool":
+    "Akun {provider} ini tidak termasuk dalam kumpulan akun. Pilih akun di dalam kumpulan.",
   "error.provider.accountAlreadyAdded": "Akun {provider} ini sudah terhubung.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google masuk dengan akun {provider} yang sudah terhubung. Google menggunakan akun yang aktif di browser web Anda. Untuk menambahkan akun lain, pilih Tambahkan akun dengan kode, lalu pilih akun di halaman Google.",

@@ -694,6 +694,7 @@ export const messages = {
   "error.provider.usageResetNotConnected": "ลงชื่อเข้าใช้บัญชี {provider} นี้อีกครั้งก่อนรีเซ็ตการใช้งาน",
   "error.provider.accountLimit": "{provider} มีบัญชีได้สูงสุด {limit} บัญชี",
   "error.provider.accountNotFound": "บัญชี {provider} นี้ไม่อยู่บนคอมพิวเตอร์เครื่องนี้ รีเฟรชแล้วลองอีกครั้ง",
+  "error.provider.accountLeftOutOfPool": "บัญชี {provider} นี้ถูกนำออกจากกลุ่มบัญชี เลือกบัญชีในกลุ่ม",
   "error.provider.accountAlreadyAdded": "เชื่อมต่อบัญชี {provider} นี้แล้ว",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google ลงชื่อเข้าใช้ด้วยบัญชี {provider} ที่เชื่อมต่ออยู่แล้ว Google ใช้บัญชีที่ลงชื่อเข้าใช้ในเว็บเบราว์เซอร์ หากต้องการเพิ่มบัญชีอื่น ให้เลือก เพิ่มบัญชีด้วยรหัส แล้วเลือกบัญชีในหน้า Google",

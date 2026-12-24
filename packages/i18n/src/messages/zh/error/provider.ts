@@ -688,6 +688,7 @@ export const messages = {
   "error.provider.usageResetNotConnected": "重置用量之前，请先重新登录此 {provider} 账户。",
   "error.provider.accountLimit": "{provider} 最多可以保存 {limit} 个账户。",
   "error.provider.accountNotFound": "这台电脑上没有此 {provider} 账户。请刷新后重试。",
+  "error.provider.accountLeftOutOfPool": "该 {provider} 账号已被排除在账号池之外。请选择账号池中的账号。",
   "error.provider.accountAlreadyAdded": "此 {provider} 账户已连接。",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google 使用了已连接的 {provider} 账户登录。Google 会使用你在网页浏览器中登录的账户。要添加其他账户，请选择“用验证码添加账号”，然后在 Google 页面上选择账户。",

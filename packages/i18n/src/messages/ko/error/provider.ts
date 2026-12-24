@@ -765,6 +765,8 @@ export const messages = {
   "error.provider.usageResetNotConnected": "사용량을 초기화하기 전에 이 {provider} 계정에 다시 로그인하세요.",
   "error.provider.accountLimit": "{provider}은(는) 계정을 최대 {limit}개까지 둘 수 있어요.",
   "error.provider.accountNotFound": "이 {provider} 계정이 이 컴퓨터에 없어요. 새로 고친 후 다시 시도해 주세요.",
+  "error.provider.accountLeftOutOfPool":
+    "이 {provider} 계정은 계정 풀에서 빠져 있어요. 풀에 있는 계정을 선택해 주세요.",
   "error.provider.accountAlreadyAdded": "이 {provider} 계정은 이미 연결되어 있어요.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google이 이미 연결된 {provider} 계정으로 로그인했어요. Google은 웹 브라우저에 로그인된 계정을 사용해요. 다른 계정을 추가하려면 코드로 계정 추가를 선택한 다음 Google 페이지에서 계정을 선택하세요.",

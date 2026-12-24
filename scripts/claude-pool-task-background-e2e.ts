@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
@@ -480,7 +480,8 @@ async function signedOutPoolSteps(secondId: string, thirdId: string) {
     assert.match(channelText, /Every other account is at its usage/u),
   );
 
-  assert.ok(await runCauseEffect(accounts.create("claude")), "The unchecked Claude account was not created.");
+  const unchecked = await runCauseEffect(accounts.create("claude"));
+  assert.ok(unchecked, "The unchecked Claude account was not created.");
   await explain(
     "an account that is not connected gives the neutral reason",
     [],
@@ -491,6 +492,15 @@ async function signedOutPoolSteps(secondId: string, thirdId: string) {
   const alone = await failedSend(lead, "Pool off.");
   step("without a pool the sign-in text stays the same", lead, () =>
     assert.equal(alone, "Connect Claude to continue."),
+  );
+
+  rmSync(flag("signed-out", DEFAULT_PROVIDER_ACCOUNT_ID));
+  await refresh();
+  await waitFor("the default account to sign in", () => claudeAccount("default")?.state === "connected");
+  await pool([DEFAULT_PROVIDER_ACCOUNT_ID, secondId, thirdId]);
+  await send(lead, "The pool account is not checked yet.");
+  step("an agent on a left-out account goes to a pool account that is not checked yet", lead, () =>
+    assert.equal(accountOf(lead), unchecked.id),
   );
 
   step("each language shows a full text with the local reset time", lead, () => {

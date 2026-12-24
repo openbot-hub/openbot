@@ -3123,6 +3123,14 @@ The pool moves an agent only when a message waits, so an idle agent can stay on 
 `AgentService.#agentsWithPoolRoom` tells the clients that its next message still runs: a ready member that is
 below 100% has room. An agent that keeps its pinned account has room only when that account has room.
 
+A saved choice can name an account that the pool leaves out, such as the default login: the agent's
+own account, its return model, a backup, or the model of a routine. The turn then runs on a pool
+account (`#accountInPlaceOfLeftOut`, and `#backupAccounts` for a backup). When no pool account is
+ready, the choice waits on one at its limit or signed out, so its backup or the hold applies there.
+The left-out account runs a turn only when an agent pinned it (`pinnedAccountId`), or when no account
+of the pool can have the model. A pinned left-out account moves only to a ready pool account
+(`#mustLeaveAccount`), and the pin stays while the agent is on its backup.
+
 When no account is open, both strategies use the least used account. `setPool` keeps the strategy
 when an update gives none, so a pool change from a client without the strategy keeps Spread. Turning
 the pool off deletes the entry and its strategy. An older app on the same computer ignores the

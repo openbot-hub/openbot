@@ -60,7 +60,13 @@ import { formatUsageReset, usageWindowLabel } from "../features/account/account-
 import { Check, ChevronDown } from "../icons";
 import { currentText, type TextValue, useText } from "../text";
 import { createScrollFades } from "./createScrollFades";
-import { findModelOption, isApiKeyAccount, isPlanlessAccount, providerAccountName } from "./provider-accounts";
+import {
+  findModelOption,
+  isApiKeyAccount,
+  isPlanlessAccount,
+  isPoolMember,
+  providerAccountName,
+} from "./provider-accounts";
 import {
   customProviderIds,
   groupPickerModels,
@@ -231,9 +237,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     const pool = status?.accountPool;
     if (!pool) return null;
     const accounts = status?.accounts ?? [];
-    const members = accounts.filter(
-      (account) => !isPlanlessAccount(account.id, rail) && !account.usesApiKey && !pool.leftOut.includes(account.id),
-    );
+    const members = accounts.filter((account) => isPoolMember(account, rail, pool));
     const accountsText = t("provider.account.count", { count: members.length });
     const summary = t("provider.account.poolCount", { accounts: accountsText });
     return {

@@ -756,6 +756,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.usageResetNotConnected": "Sign in to this {provider} account again before you reset its usage.",
   "error.provider.accountLimit": "{provider} can hold at most {limit} accounts.",
   "error.provider.accountNotFound": "This {provider} account is not on this computer. Refresh and try again.",
+  "error.provider.accountLeftOutOfPool":
+    "This {provider} account is left out of the account pool. Pick an account in the pool.",
   "error.provider.accountAlreadyAdded": "This {provider} account is already connected.",
   "error.provider.accountAlreadyAddedFromBrowser":
     "Google signed in with a {provider} account that is already connected. Google uses the account that is signed in to your web browser. To add another account, select Add account with code, then choose the account on the Google page.",

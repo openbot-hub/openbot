@@ -4022,6 +4022,63 @@ try {
     return { models: ran.map((turn) => turn.model) };
   });
 
+  await check("a usage limit in the account pool skips a backup on a left-out account", async () => {
+    const accounts = new ProviderAccountStore(
+      join(userData, "openbot-provider-accounts-v1.json"),
+      join(root, "provider-accounts"),
+    );
+    await runCauseEffect(accounts.load());
+    const pooled = accounts.list("claude")[0] ?? (await runCauseEffect(accounts.create("claude")));
+    assert.ok(pooled, "The pool account exists.");
+    await restart(accounts);
+    await waitFor("the pool account to connect", () =>
+      service
+        .getStatus()
+        .providers?.find((row) => row.id === "claude")
+        ?.accounts?.some((candidate) => candidate.id === pooled.id && candidate.state === "connected"),
+    );
+    await runCauseEffect(service.setProviderAccountPool("claude", true, [DEFAULT_PROVIDER_ACCOUNT_ID]));
+    const agent = await create("PoolKeeper");
+    await waitFor("the first turn of PoolKeeper to end", () =>
+      service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    await runCauseEffect(
+      service.updateAgent({
+        agentId: agent.id,
+        provider: "claude",
+        model: PRIMARY,
+        providerAccountId: pooled.id,
+        backupModels: {
+          automatic: true,
+          order: [
+            { provider: "claude", model: PRIMARY },
+            { provider: "claude", model: BACKUP, providerAccountId: pooled.id },
+          ],
+        },
+      }),
+    );
+    assert.equal(agentOf(agent.id).providerAccountId, pooled.id, "The agent runs on the pool account.");
+    failing([]);
+    const since = events.length;
+    const before = turns().length;
+    const outcome = await send(agent.id, "usage-work: save a checkpoint, then finish the last step.");
+    assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+    const ran = turns().slice(before);
+    assert.deepEqual(
+      ran.map((turn) => turn.config === defaultClaudeConfig),
+      ran.map(() => false),
+      "No turn runs on the login that the pool leaves out.",
+    );
+    assert.equal(ran.at(-1)?.model, BACKUP, "The backup on the pool account answers.");
+    const moved = agentOf(agent.id);
+    assert.equal(moved.model, BACKUP, "The agent is on its backup model.");
+    assert.equal(moved.providerAccountId, pooled.id, "The agent is on the backup's pool account.");
+    assert.deepEqual(errorsFor(agent.id, since), [], "No error shows.");
+    await runCauseEffect(service.setProviderAccountPool("claude", false, []));
+    await restart();
+    return { models: ran.map((turn) => turn.model), configs: ran.map((turn) => turn.config === defaultClaudeConfig) };
+  });
+
   await check("out of usage credits stays a spent balance and shows the reason", async () => {
     const agent = await create("CreditsOut");
     await waitFor("the first turn of CreditsOut to end", () =>
@@ -4795,6 +4852,377 @@ try {
     }),
   );
 
+  const leaveOutDefault = (leftOut: boolean) =>
+    runCauseEffect(service.setProviderAccountPool("claude", true, leftOut ? [DEFAULT_PROVIDER_ACCOUNT_ID] : []));
+
+  const ranOn = (before: number) =>
+    turns()
+      .slice(before)
+      .map((turn) => [turn.model, turn.config === defaultClaudeConfig ? "left out" : "pool"]);
+
+  await check("a backup on a left-out account runs on a pool account after a usage limit", () =>
+    withSecondAccount(true, async (accountId) => {
+      await leaveOutDefault(true);
+      const before = turns().length;
+      const agent = await onFirstBackup("Left out only backup", {
+        automatic: true,
+        order: [{ provider: "claude", model: PRIMARY }],
+      });
+      assert.equal(agentOf(agent.id).providerAccountId, accountId, "The agent is on the pool account.");
+      const ran = ranOn(before);
+      assert.deepEqual(ran, [[PRIMARY, "pool"]], "The backup model answers on the pool account.");
+      return { ran };
+    }),
+  );
+
+  await check("a backup on a left-out account runs on a pool account after a provider error", () =>
+    withSecondAccount(true, async (accountId) => {
+      await leaveOutDefault(true);
+      const agent = await create("LeftOutSameProvider");
+      await waitFor("the first turn of LeftOutSameProvider to end", () =>
+        service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+      );
+      await runCauseEffect(
+        service.updateAgent({
+          agentId: agent.id,
+          providerAccountId: accountId,
+          backupModels: { automatic: true, order: [{ provider: "claude", model: BACKUP }] },
+        }),
+      );
+      failing([PRIMARY]);
+      const before = turns().length;
+      const outcome = await send(agent.id, "Finish the last step.");
+      assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+      const ran = ranOn(before);
+      assert.deepEqual(ran.at(-1), [BACKUP, "pool"], "The backup model answers on the pool account.");
+      assert.ok(!ran.some(([, account]) => account === "left out"), "No turn runs on the left-out account.");
+      failing([PRIMARY, BACKUP]);
+      const backupFailed = await send(agent.id, "fail on the pool backup");
+      assert.equal(backupFailed.status, "failed", "The message fails on the backup.");
+      assert.ok(
+        service
+          .getRuntimeSnapshot()
+          .agentFailedModels?.some((failed) => failed.agentId === agent.id && failed.model === BACKUP),
+        "The backup's failure is held for the agent.",
+      );
+      return { ran };
+    }),
+  );
+
+  await check("an agent goes back up to a backup on a left-out account only on a pool account", () =>
+    withSecondAccount(true, async (accountId) => {
+      const agent = await onFirstBackup("Step up left out", {
+        automatic: true,
+        order: [
+          { provider: "claude", model: PRIMARY },
+          { provider: "claude", model: BACKUP, providerAccountId: accountId },
+        ],
+      });
+      failing([PRIMARY]);
+      await modelsOf(agent.id, ["fail on the first backup"]);
+      assert.equal(agentOf(agent.id).model, BACKUP, "The provider error moved the agent to the lower backup.");
+      failing([]);
+      await leaveOutDefault(true);
+      await passTime(11);
+      const before = turns().length;
+      await modelsOf(agent.id, ["one", "two"]);
+      const ran = ranOn(before);
+      assert.deepEqual(
+        ran,
+        [
+          [PRIMARY, "pool"],
+          [PRIMARY, "pool"],
+        ],
+        "The first backup answers again on the pool account.",
+      );
+      return { ran };
+    }),
+  );
+
+  await check("a routine with its own model runs a backup on a left-out account on a pool account", () =>
+    withSecondAccount(true, async () => {
+      await leaveOutDefault(true);
+      const agent = await create("PoolRoutine");
+      await waitFor("the first turn of PoolRoutine to end", () =>
+        service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+      );
+      await runCauseEffect(
+        service.updateAgent({
+          agentId: agent.id,
+          backupModels: { automatic: true, order: [{ provider: "claude", model: BACKUP }] },
+        }),
+      );
+      writeFileSync(usageWindowFile, String(Math.floor(Date.now() / 1000) + OWN_LIMIT_MINUTES * 60));
+      const routine = service.createRoutine({
+        agentId: agent.id,
+        name: "Left out",
+        instruction: "usage-empty case:pool-routine",
+        active: true,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "03:00" },
+      });
+      service.setRoutineModel({
+        agentId: agent.id,
+        routineId: routine.id,
+        model: { provider: "codex", model: CODEX_MODEL },
+      });
+      const before = turns().length;
+      const run = await runCauseEffect(service.testRoutine({ agentId: agent.id, routineId: routine.id }));
+      await waitFor("the routine run to succeed", () =>
+        service
+          .listRoutineRuns({ agentId: agent.id, routineId: routine.id, limit: 5 })
+          .some((candidate) => candidate.id === run.id && candidate.status === "succeeded"),
+      );
+      const ran = ranOn(before);
+      assert.deepEqual(ran, [[BACKUP, "pool"]], "The run uses the pool account.");
+      return { ran };
+    }),
+  );
+
+  const usePoolAccountUp = async (accountId: string, leftOut = DEFAULT_PROVIDER_ACCOUNT_ID) => {
+    const other = await create("LimitedNeighbor");
+    await waitFor("the first turn of LimitedNeighbor to end", () =>
+      service.listQueue(other.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    await runCauseEffect(
+      service.updateAgent({ agentId: other.id, provider: "claude", model: PRIMARY, providerAccountId: accountId }),
+    );
+    await runCauseEffect(service.setProviderAccountPool("claude", true, [leftOut]));
+    const waiting = await submit(other.id, "usage-exhausted case:pool-account");
+    await waitFor("the pool account to reach its limit", () =>
+      service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === other.id),
+    );
+    await waitFor(
+      "the message of LimitedNeighbor to wait",
+      () => mailbox.getDelivery(waiting)?.delivery.status === "queued",
+    );
+    await runCauseEffect(service.cancelQueuedMessage(other.id, waiting));
+  };
+
+  await check("an agent on a left-out account goes to its backup when the pool account is at its limit", () =>
+    withSecondAccount(false, async (accountId) => {
+      const agent = await create("LeftOutWithBackup");
+      await waitFor("the first turn of LeftOutWithBackup to end", () =>
+        service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+      );
+      await runCauseEffect(
+        service.updateAgent({
+          agentId: agent.id,
+          backupModels: { automatic: true, order: [{ provider: "codex", model: CODEX_MODEL }] },
+        }),
+      );
+      assert.equal(agentOf(agent.id).providerAccountId, undefined, "The agent is on the default login.");
+      await usePoolAccountUp(accountId);
+      const before = turns().length;
+      const outcome = await send(agent.id, "left-out-backup");
+      assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+      assert.equal(agentOf(agent.id).provider, "codex", "The backup model answers.");
+      assert.equal(agentOf(agent.id).usageLimitReturn?.providerAccountId, accountId, "The agent returns to the pool.");
+      const ran = ranOn(before);
+      assert.deepEqual(ran, [], "No turn uses the left-out account.");
+      return { ran };
+    }),
+  );
+
+  await check("an agent on a left-out account waits for the reset of the pool account", () =>
+    withSecondAccount(false, async (accountId) => {
+      const agent = await create("LeftOutWaits");
+      await waitFor("the first turn of LeftOutWaits to end", () =>
+        service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+      );
+      await usePoolAccountUp(accountId);
+      const before = turns().length;
+      const deliveryId = await submit(agent.id, "left-out-waits");
+      await waitFor("the message to wait for the usage limit", () =>
+        service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id),
+      );
+      assert.equal(mailbox.getDelivery(deliveryId)?.delivery.status, "queued", "The message waits.");
+      assert.equal(agentOf(agent.id).providerAccountId, accountId, "The agent waits on the pool account.");
+      const ran = ranOn(before);
+      assert.deepEqual(ran, [], "No turn uses the left-out account.");
+      await runCauseEffect(service.cancelQueuedMessage(agent.id, deliveryId));
+      return { ran };
+    }),
+  );
+
+  for (const limited of [false, true])
+    await check(
+      `a routine with its own model on a left-out account ${limited ? "goes to its backup at the limit of" : "runs on"} the pool account`,
+      () =>
+        withSecondAccount(true, async (accountId) => {
+          await leaveOutDefault(true);
+          const agent = await createCodex(
+            "OwnModelRoutine",
+            limited ? { automatic: true, order: [{ provider: "codex", model: CODEX_MODEL }] } : undefined,
+          );
+          const routine = service.createRoutine({
+            agentId: agent.id,
+            name: "Own model",
+            instruction: "case:own-model-routine",
+            active: true,
+            timezone: "UTC",
+            schedule: { kind: "daily", time: "03:00" },
+          });
+          service.setRoutineModel({
+            agentId: agent.id,
+            routineId: routine.id,
+            model: { provider: "claude", model: PRIMARY },
+          });
+          if (limited) await usePoolAccountUp(accountId);
+          const before = turns().length;
+          const run = await runCauseEffect(service.testRoutine({ agentId: agent.id, routineId: routine.id }));
+          await waitFor("the routine run to succeed", () =>
+            service
+              .listRoutineRuns({ agentId: agent.id, routineId: routine.id, limit: 5 })
+              .some((candidate) => candidate.id === run.id && candidate.status === "succeeded"),
+          );
+          const ran = ranOn(before);
+          assert.deepEqual(ran, limited ? [] : [[PRIMARY, "pool"]], "No turn uses the left-out account.");
+          return { ran };
+        }),
+    );
+
+  await check("an agent that an agent pinned to a left-out account waits there when the pool is at its limit too", () =>
+    withSecondAccount(true, async (accountId) => {
+      const agent = await create("PinnedAtLimit");
+      await waitFor("the first turn of PinnedAtLimit to end", () =>
+        service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+      );
+      await usePoolAccountUp(accountId);
+      await runCauseEffect(
+        service.updateAgent({ agentId: agent.id, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID }, agent.id),
+      );
+      const deliveryId = await submit(agent.id, "usage-exhausted case:pinned-account");
+      await waitFor("the message to wait for the usage limit", () =>
+        service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id),
+      );
+      await waitFor("the message to go back to the queue", () =>
+        service.listQueue(agent.id).deliveries.some((delivery) => delivery.status === "queued"),
+      );
+      await passTime(1);
+      assert.equal(agentOf(agent.id).providerAccountId, undefined, "The agent waits on the account that it chose.");
+      assert.equal(agentOf(agent.id).pinnedAccountId, DEFAULT_PROVIDER_ACCOUNT_ID, "The agent keeps its choice.");
+      for (const { id } of service.listQueue(agent.id).deliveries.filter(({ status }) => status === "queued"))
+        await runCauseEffect(service.cancelQueuedMessage(agent.id, id));
+      return { deliveryId };
+    }),
+  );
+
+  for (const pinned of ["default", "added"] as const)
+    for (const backup of ["codex", "claude"] as const)
+      await check(
+        `an agent that an agent pinned to a left-out ${pinned} account goes back to it from its ${backup} backup`,
+        () =>
+          withSecondAccount(true, async (accountId) => {
+            const leftOut = pinned === "default" ? DEFAULT_PROVIDER_ACCOUNT_ID : accountId;
+            const pooled = pinned === "default" ? accountId : DEFAULT_PROVIDER_ACCOUNT_ID;
+            const agent = await create("PinnedLeftOut");
+            await waitFor("the first turn of PinnedLeftOut to end", () =>
+              service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+            );
+            await usePoolAccountUp(pooled, leftOut);
+            await runCauseEffect(service.updateAgent({ agentId: agent.id, providerAccountId: leftOut }, agent.id));
+            await runCauseEffect(
+              service.updateAgent({
+                agentId: agent.id,
+                backupModels: {
+                  automatic: true,
+                  order: [
+                    backup === "codex"
+                      ? { provider: "codex", model: CODEX_MODEL }
+                      : { provider: "claude", model: BACKUP, providerAccountId: leftOut },
+                  ],
+                },
+              }),
+            );
+            assert.equal(agentOf(agent.id).pinnedAccountId, leftOut, "The agent keeps the account that it chose.");
+            failing([PRIMARY]);
+            const outcome = await send(agent.id, "fail on the pinned account");
+            assert.equal(outcome.status, "completed", `The backup answers: ${outcome.error}`);
+            assert.equal(agentOf(agent.id).provider, backup, "The agent is on its backup.");
+            assert.equal(agentOf(agent.id).pinnedAccountId, leftOut, "The backup keeps the chosen account.");
+            failing([]);
+            await passTime(11);
+            const before = turns().length;
+            await modelsOf(agent.id, ["back on the pinned account"]);
+            const ran = turns()
+              .slice(before)
+              .map((turn) => [turn.model, turn.config === defaultClaudeConfig ? "default" : "added"]);
+            assert.deepEqual(ran, [[PRIMARY, pinned]], "The agent answers again on the account that it chose.");
+            return { ran };
+          }),
+      );
+
+  const pinnedOnLeftOutLogin = async (name: string, accountId: string, order: AgentBackupModels["order"]) => {
+    const agent = await create(name);
+    await waitFor(`the first turn of ${name} to end`, () =>
+      service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    await usePoolAccountUp(accountId);
+    await runCauseEffect(
+      service.updateAgent({ agentId: agent.id, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID }, agent.id),
+    );
+    await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels: { automatic: true, order } }));
+    return agent;
+  };
+
+  await check("a backup at its limit on a pinned left-out account runs on a ready pool account", () =>
+    withSecondAccount(false, async (accountId) => {
+      const other = await create("LimitedBackup");
+      await waitFor("the first turn of LimitedBackup to end", () =>
+        service.listQueue(other.id).deliveries.every((delivery) => delivery.status === "completed"),
+      );
+      await runCauseEffect(service.updateAgent({ agentId: other.id, provider: "claude", model: BACKUP }));
+      const waiting = await submit(other.id, "usage-exhausted case:backup-model");
+      await waitFor("the backup model to reach its limit", () =>
+        service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === other.id),
+      );
+      await waitFor(
+        "the message of LimitedBackup to wait",
+        () => mailbox.getDelivery(waiting)?.delivery.status === "queued",
+      );
+      await runCauseEffect(service.cancelQueuedMessage(other.id, waiting));
+      const agent = await pinnedOnLeftOutLogin("PinnedBackupLimited", accountId, [
+        { provider: "claude", model: BACKUP },
+      ]);
+      failing([PRIMARY]);
+      const before = turns().length;
+      const outcome = await send(agent.id, "fail on the pinned account");
+      assert.equal(outcome.status, "completed", `The backup answers: ${outcome.error}`);
+      const ran = ranOn(before);
+      assert.deepEqual(ran.at(-1), [BACKUP, "pool"], "The backup runs on the pool account.");
+      return { ran };
+    }),
+  );
+
+  await check("a backup on a left-out account does not use a pin that the user's choice ended", () =>
+    withSecondAccount(true, async (accountId) => {
+      const agent = await pinnedOnLeftOutLogin("EndedPin", accountId, [
+        { provider: "claude", model: BACKUP, providerAccountId: accountId },
+      ]);
+      failing([PRIMARY]);
+      await modelsOf(agent.id, ["fail on the pinned account"]);
+      assert.equal(agentOf(agent.id).providerAccountId, accountId, "The agent is on its backup on the pool account.");
+      await runCauseEffect(
+        service.updateAgent({
+          agentId: agent.id,
+          provider: "claude",
+          model: BACKUP,
+          providerAccountId: accountId,
+          backupModels: { automatic: true, order: [{ provider: "claude", model: PRIMARY }] },
+        }),
+      );
+      assert.equal(agentOf(agent.id).usageLimitReturn, undefined, "The user's choice ends the way back.");
+      failing([BACKUP]);
+      await passTime(11);
+      const before = turns().length;
+      await send(agent.id, "fail on the chosen model");
+      const ran = ranOn(before);
+      assert.ok(ran.length > 0 && !ran.some(([, account]) => account === "left out"), JSON.stringify(ran));
+      return { ran };
+    }),
+  );
+
   await check("a pooled agent goes back up one time and does not switch again", () =>
     withSecondAccount(true, async () => {
       const agent = await onFirstBackup("Step up pool");
@@ -4872,7 +5300,17 @@ try {
     });
   }
 
-  await check("a paused backup provider starts again once for each task that no backup can run", async () => {
+  const pausedBackupStartsAgain = async (leftOut: boolean) => {
+    const accounts = new ProviderAccountStore(
+      join(userData, "openbot-provider-accounts-v1.json"),
+      join(root, "provider-accounts"),
+    );
+    await runCauseEffect(accounts.load());
+    const added = leftOut ? (accounts.list("codex")[0] ?? (await runCauseEffect(accounts.create("codex")))) : undefined;
+    if (added) {
+      await runCauseEffect(accounts.setPool("codex", { leftOut: [added.id] }));
+      await restart(accounts);
+    }
     failing([]);
     const helper = await createCodex("Codex Helper");
     const lead = await create("PausedBackupLead");
@@ -4886,13 +5324,13 @@ try {
           automatic: true,
           order: [
             { provider: "kimi", model: "kimi-off" },
-            { provider: "codex", model: CODEX_MODEL },
+            { provider: "codex", model: CODEX_MODEL, ...(added ? { providerAccountId: added.id } : {}) },
           ],
         },
       }),
     );
     writeFileSync(codexStartFailsFile, "");
-    await restart();
+    await restart(added ? accounts : undefined);
     const codexRow = () => service.getStatus().providers?.find((row) => row.id === "codex");
     const paused = sourceText("error.provider.startPaused", { provider: "ChatGPT" });
     for (let request = 0; request < 3 && codexRow()?.message !== paused; request += 1)
@@ -4938,16 +5376,27 @@ try {
       return starts() - before;
     };
     const whileDown = await codexStarts("Codex is down");
-    assert.equal(whileDown, 1, "One task gives one start.");
+    if (!leftOut) assert.equal(whileDown, 1, "One task gives one start.");
     await rm(codexStartFailsFile);
     await codexStarts("Codex works again");
     await waitFor("Codex to be available", () => codexRow()?.state === "available");
     const recovered = await task("Runs on the backup");
     assert.equal(recovered.state, "completed", `The backup runs the task: ${recovered.error}`);
     assert.equal(agentOf(lead.id).provider, "codex", "The agent is on its backup.");
+    assert.equal(agentOf(lead.id).providerAccountId, undefined, "The backup runs on the default login.");
     refuseModelSwitch([]);
+    if (added) {
+      await runCauseEffect(accounts.setPool("codex", null));
+      await restart();
+    }
     return { whileDown, recovered: recovered.state };
-  });
+  };
+  await check("a paused backup provider starts again once for each task that no backup can run", () =>
+    pausedBackupStartsAgain(false),
+  );
+  await check("a paused backup provider starts again when the backup is on a left-out account", () =>
+    pausedBackupStartsAgain(true),
+  );
 
   const deleteAgentsWithWaitingWork = async () => {
     for (const { id } of service.listAgents())
