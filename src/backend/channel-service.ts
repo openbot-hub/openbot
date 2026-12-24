@@ -968,12 +968,17 @@ export class ChannelService {
             task.state === "queued" &&
             (task.ownerAgentId === null || task.ownerAgentId === steerCandidate?.ownerAgentId),
         );
+        const sharedRequest =
+          steerCandidate !== undefined &&
+          !recipients.length &&
+          open.some((task) => task.id !== steerCandidate.id && sameRequest(task, steerCandidate));
         const steerTarget =
           !referenced &&
           !committed &&
           steerCandidate?.ownerAgentId &&
           !otherCandidates.length &&
           !ownQueued &&
+          !sharedRequest &&
           this.hooks.steersWhenBusy?.(steerCandidate.ownerAgentId) === true
             ? steerCandidate
             : undefined;
