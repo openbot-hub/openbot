@@ -59,7 +59,7 @@ export interface ConversationRuntime {
     Partial<Pick<OpenBotDesktopApi["agent"], "openMessageLink" | "pasteMessageLink" | "cancelMessageLink">> &
     Partial<Pick<OpenBotDesktopApi["agent"], "stopAttachmentDownload" | "onAttachmentDownload">> &
     Partial<Pick<OpenBotDesktopApi["agent"], "retryAttachmentImport" | "discardAttachmentImport">> &
-    Partial<Pick<OpenBotDesktopApi["agent"], "testMcpServer">> &
+    Partial<Pick<OpenBotDesktopApi["agent"], "testMcpServer" | "getMcpAccess">> &
     Partial<Pick<OpenBotDesktopApi["agent"], "readSpreadsheetCell" | "editSpreadsheetCell">> &
     Partial<
       Pick<
@@ -114,6 +114,7 @@ export interface ConversationRuntime {
     | "onStreamTranscript"
   >;
   openUrl: OpenBotDesktopApi["openUrl"];
+  githubConnector?: Pick<OpenBotDesktopApi["githubConnector"], "hostStatus"> | undefined;
   askSideQuestion?: ((input: AskSideQuestionInput) => Promise<string>) | undefined;
   sideQuestionThreads?: boolean | undefined;
   dictation?: boolean | undefined;

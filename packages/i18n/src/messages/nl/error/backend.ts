@@ -102,6 +102,10 @@ export const messages = {
     "Het comprimeren van deze chat duurde te lang, dus OpenBot heeft het gestopt. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent.",
   "error.backend.providerModelAtCapacity":
     "Het model zit aan zijn capaciteit. De provider probeert het over een paar minuten opnieuw. Stop de beurt en kies een ander model om nu door te gaan.",
+  "error.backend.providerModelRerouted":
+    "OpenAI antwoordde met {toModel} in plaats van {fromModel}. De instellingen van je agent zijn niet gewijzigd.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI antwoordde met {toModel} in plaats van {fromModel}, omdat het dit account heeft gemarkeerd voor mogelijk risicovolle cyberactiviteit. Verifieer het account bij OpenAI om het gekozen model weer te gebruiken.",
   "error.backend.providerRetrying":
     "De provider kon dit verzoek {attempts} keer niet uitvoeren en probeert het opnieuw. Als de agent niet verdergaat, stop dan de beurt.",
   "error.backend.providerRetryingNetwork":
@@ -432,6 +436,8 @@ export const messages = {
     "Deze server meldt alleen aan op {url}. Wijzig de URL in dit adres en meld je daarna opnieuw aan.",
   "error.backend.mcpSignInCancelled": "Het inloggen is geannuleerd.",
   "error.backend.mcpSignInTimedOut": "Het inloggen is niet afgerond in de browser.",
+  "error.backend.mcpSignInReturnTaken":
+    "Een ander programma op deze computer blokkeert de terugweg vanaf de inlogpagina. Sluit andere kopieën van OpenBot, start OpenBot opnieuw en log dan opnieuw in. Je kunt ook inloggen via de OpenBot-app op je telefoon of via openbot.run/app.",
   "error.backend.mcpSignInRefused": "De inlogpagina weigerde de toegang. Log opnieuw in.",
   "error.backend.mcpSignInResponseTimedOut": "Het antwoord op het inloggen kwam niet op tijd.",
   "error.backend.mcpSignInMetadataUnreadable":
@@ -665,6 +671,11 @@ export const messages = {
   "error.backend.browserInputProtected": "Browserinvoer is beveiligd tijdens de verificatie.",
   "error.backend.browserScreenshotViewportCut":
     "De schermafbeelding kon niet de hele geëmuleerde viewport tonen, omdat de browserweergave tijdens het vastleggen van grootte veranderde. Maak de schermafbeelding opnieuw.",
+  "error.backend.browserTypingValueRefused":
+    "Het veld accepteerde de tekst niet en behield zijn waarde. Gebruik de notatie {format}.",
+  "error.backend.browserTypingReadOnly": "Het veld is alleen-lezen en behield zijn waarde.",
+  "error.backend.browserTypingValueChanged":
+    "De pagina heeft de waarde na het invoeren gewijzigd. Lees de waarde van het veld voordat je verdergaat.",
   "error.backend.mcpServerHttpCredentials":
     "De server antwoordde met {status}. Controleer de API-sleutel of andere inloggegevens.",
   "error.backend.mcpServerHttpUrl":

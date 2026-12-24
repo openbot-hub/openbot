@@ -712,7 +712,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} per {agent}",
   "mobile.settings.agents.steer": "Indirizza gli agenti mentre lavorano",
   "mobile.settings.agents.steerFooter":
-    "I nuovi messaggi si uniscono al lavoro in corso dell'agente, non alla coda. Con gli agenti che non lo supportano, restano in coda.",
+    "I nuovi messaggi si uniscono al lavoro in corso dell'agente, non alla coda. Con gli agenti che non lo supportano, restano in coda. Mentre l'agente lavora alla richiesta di un altro agente, il tuo messaggio resta in coda.",
   "mobile.settings.agents.planCardFooter": "Prima di un'attività lunga, l'agente mostra il suo piano.",
   "mobile.settings.agents.commitSection": "Commit Git",
   "mobile.settings.agents.commitCoAuthor": "Cita OpenBot nei commit",

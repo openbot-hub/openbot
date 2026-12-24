@@ -1243,8 +1243,23 @@
   border-style: dashed;
 }
 
+.composer-attachment[data-stalled] {
+  width: 320px;
+}
+
 .composer-attachment[data-upload="failed"] {
   border-color: var(--openbot-danger);
+}
+
+.composer-attachment[data-refused] {
+  width: 320px;
+  height: auto;
+  min-height: 52px;
+}
+
+.composer-attachment[data-refused] .composer-attachment-copy small {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .composer-attachment[data-upload="failed"] .composer-attachment-copy small {

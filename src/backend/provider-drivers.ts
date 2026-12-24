@@ -65,6 +65,7 @@ import { readAntigravityUsage } from "./antigravity-usage";
 import { CodexAppServerClient } from "./app-server-client";
 import { ClaudeAgentClient, type ClaudeEnvironmentSource, claudeHasOwnWeeklyLimit } from "./claude-client";
 import { claudeSignInFailure } from "./claude-sign-in-failure";
+import type { OpenBotAgentNames } from "./claude-teammate-send";
 import { claudeUserConfigDirectory } from "./claude-user-config";
 import {
   type AgentCliInfo,
@@ -91,7 +92,6 @@ import {
   resolvePiCli,
 } from "./cli";
 import { clineFreeModels } from "./cline-free-models";
-import { trustCursorFolder } from "./cursor-mcp-disabled";
 import { checkCursorApiKey, readCursorUsage } from "./cursor-usage";
 import { CustomAcpAgentsClient, type CustomAgentConfig, type CustomAgentSource } from "./custom-acp-agents-client";
 import { discoveryFolder } from "./discovery-folder";
@@ -600,6 +600,7 @@ export interface ProviderClientContext {
   readonly launchProcess?: ProcessLaunch;
   readonly hostedPlan?: boolean;
   readonly waitsForPerson?: (threadId: string, turnId: string) => boolean;
+  readonly openBotAgents?: OpenBotAgentNames;
   readonly claudeCompactWindow?: () => number | null;
   readonly codexTurnContext?: TurnContext;
   readonly claudeTurnContext?: TurnContext;
@@ -1042,6 +1043,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         context.claudeTurnContext,
         context.claudeCompactWindow,
         () => context.accountEnvironment?.ANTHROPIC_API_KEY,
+        context.openBotAgents,
       ),
     authState: (account) => ({ kind: "claude", email: account?.email ?? null }),
     validateAccount: () => undefined,
@@ -1393,7 +1395,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         flavor: CURSOR_ACP_FLAVOR,
         argv: ["acp"],
         env: {},
-        discoveryCwd: cursorDiscoveryFolder,
+        discoveryCwd: () => discoveryFolder("cursor"),
         ...(confinement ? { confine: (target) => confineSpawnTarget(target, confinement, cursorStatePaths()) } : {}),
         extraEnv: () => ({
           ...context.agentEnvironment?.(),
@@ -1424,7 +1426,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         argv: ["acp"],
         profileGeneration: true,
         env: {},
-        discoveryCwd: cursorDiscoveryFolder,
+        discoveryCwd: () => discoveryFolder("cursor"),
         ...(context.accountEnvironment ? { extraEnv: () => ({ ...context.accountEnvironment }) } : {}),
         signInMessage: sourceText("error.provider.cursorSignIn"),
         servesModel: context.servesModel,
@@ -1945,16 +1947,6 @@ function customAgentChild(
 
 export function savedCustomAgents(context: ProviderClientContext): readonly CustomAgentConfig[] {
   return context.customAgents?.() ?? [];
-}
-
-function cursorDiscoveryFolder(): string {
-  const folder = discoveryFolder("cursor");
-  try {
-    trustCursorFolder(folder);
-    return folder;
-  } catch {
-    return folder;
-  }
 }
 
 const CUSTOM_AGENTS_CLI: AgentCliInfo = { executable: "", version: "", source: "system" };

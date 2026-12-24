@@ -793,7 +793,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.agents.agentLabel": "{setting} for {agent}",
   "mobile.settings.agents.steer": "Steer agents while they work",
   "mobile.settings.agents.steerFooter":
-    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue.",
+    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue. While the agent works on another agent’s request, your message waits in the queue.",
   "mobile.settings.agents.planCardFooter": "Before a long task, the agent shows its plan.",
   "mobile.settings.agents.commitSection": "Git commits",
   "mobile.settings.agents.commitCoAuthor": "Credit OpenBot in commits",

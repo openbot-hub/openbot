@@ -177,6 +177,7 @@ export const messages = defineMessages("error.remote", {
   "error.remote.attachmentBusy": "Wait for the current attachment to finish.",
   "error.remote.attachmentChanged": "The file changed or is not available. Select it again.",
   "error.remote.uploadTimeout": "The attachment upload timed out.",
+  "error.remote.uploadStopped": "The upload stopped. Check your connection and try again.",
   "error.remote.hostSessionActive": "The host already has an active remote session.",
   "error.remote.tooManyConnections": "Too many active remote connections.",
   "error.remote.serverRequestFailed": "The server request failed.",

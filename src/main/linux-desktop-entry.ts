@@ -1,8 +1,19 @@
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access, lstat, mkdir, readdir, readFile, realpath, stat, unlink, utimes, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import {
+  access,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  readlink,
+  realpath,
+  stat,
+  unlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Message, sessionBus } from "@particle/dbus-next";
@@ -10,6 +21,7 @@ import { Effect, Schema, Semaphore } from "effect";
 import { nativeImage } from "electron";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
+import { appImageLauncherPath, launcherState, pointLauncherAt, userDataDirectory } from "./linux-appimage-launcher";
 import { isNixStoreInstall } from "./update-service";
 
 const logger = createOpenBotLogger("linux-desktop-entry");
@@ -126,6 +138,25 @@ const anotherLauncherShouldOwnWindow = Effect.fn("LinuxDesktopEntry.anotherLaunc
   return yield* gnomeFavoritesLeaveOutOurLauncher(environment);
 });
 
+const installAppImageLauncher = Effect.fn("LinuxDesktopEntry.installAppImageLauncher")(function* (
+  dataDirectory: string,
+  appImagePath: string,
+) {
+  const launcher = appImageLauncherPath(dataDirectory);
+  const target = yield* resolvedPath(appImagePath);
+  const result = yield* Effect.result(
+    desktopEntryIO(async () => {
+      await mkdir(dirname(launcher), { recursive: true });
+      if (launcherState(launcher) === "other") throw new Error(`${launcher} is not a link that OpenBot made.`);
+      if ((await readlink(launcher).catch(() => null)) === target) return;
+      pointLauncherAt(launcher, target);
+    }),
+  );
+  if (result._tag === "Success") return launcher;
+  logger.warn("Unable to make the launcher link, so the entry names the AppImage.", toLogValue(result.failure.cause));
+  return appImagePath;
+});
+
 interface DesktopEntryOptions {
   platform: NodeJS.Platform;
   environment: NodeJS.ProcessEnv;
@@ -133,10 +164,6 @@ interface DesktopEntryOptions {
   isPackaged: boolean;
   executablePath: string;
   homeDirectory?: string;
-}
-
-function userDataDirectory(options: Pick<DesktopEntryOptions, "environment" | "homeDirectory">): string {
-  return options.environment.XDG_DATA_HOME?.trim() || join(options.homeDirectory ?? homedir(), ".local", "share");
 }
 
 const anotherInstallOwnsEntry = Effect.fn("LinuxDesktopEntry.anotherInstallOwnsEntry")(function* (
@@ -216,7 +243,8 @@ export const installLinuxDesktopEntry = Effect.fn("LinuxDesktopEntry.install")(f
   }
   const icon = yield* installThemeIcon(dataDirectory, options.iconPath);
   const ownsWindow = !(yield* anotherLauncherShouldOwnWindow(directory, executablePath, options.environment));
-  const entry = linuxDesktopEntry(executablePath, icon, ownsWindow);
+  const launcher = appImagePath ? yield* installAppImageLauncher(dataDirectory, appImagePath) : executablePath;
+  const entry = linuxDesktopEntry(launcher, icon, ownsWindow);
   const result = yield* Effect.result(
     Effect.gen(function* () {
       if ((yield* readEntry(path)) === entry) return path;

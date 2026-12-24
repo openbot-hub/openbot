@@ -193,8 +193,7 @@ export const messages = {
     "{provider} çalışan bir turu yönlendiremez. Çalışırken gönderilen mesajlar kuyrukta bekler.",
   "agentSettings.notificationLevel.title": "Bana bildir",
   "agentSettings.notificationLevel.server": "Sunucu varsayılanı ({level})",
-  "agentSettings.notificationLevel.note":
-    "Bu seçim yalnızca sizin için geçerlidir ve tüm cihazlarınızda uygulanır. Sunucu sessize alınmışsa veya “Hiçbir şey” seçiliyse bu ajan da sessiz kalır.",
+  "agentSettings.notificationLevel.note": "Bu seçim yalnızca sizin için geçerlidir ve tüm cihazlarınızda uygulanır.",
   "agentSettings.newChat.title": "Yeni sohbet",
   "agentSettings.newChat.description":
     "Ajan ana sohbette sıfırdan başlar ve gerektiğinde eski mesajlarda arama yapabilir. Yan konular ve yapılandırması kalır.",
@@ -227,7 +226,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Önce sor",
   "agentSettings.links.usage": "Kullanım",
   "agentSettings.links.apps": "Uygulamalar",
-  "agentSettings.links.appsScope": "Tüm ajanlar",
+  "agentSettings.links.appsCount": { one: "{used}/{count} uygulama", other: "{used}/{count} uygulama" },
   "agentSettings.links.memories": "Anılar",
   "agentSettings.links.memoriesCount": { one: "{count} kayıtlı", other: "{count} kayıtlı" },
   "agentSettings.links.skills": "Beceriler",

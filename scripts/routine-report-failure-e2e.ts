@@ -1668,6 +1668,16 @@ try {
       healthPrompt?.includes(`routineId "${health.id}"`) === false,
     scriptPrompt,
   );
+  const routineChangeLine = "When the task asks for a routine change that this run cannot make, do not stop";
+  const pausedRunLine = "If you paused this routine in this run, do not call that tool";
+  pass(
+    "A run does the rest of a task that asks for a routine change, and a run that may pause its routine does not undo the pause (#13886)",
+    scriptPrompt?.includes(routineChangeLine) === true &&
+      scriptPrompt.includes(pausedRunLine) &&
+      healthPrompt?.includes(routineChangeLine) === true &&
+      !healthPrompt.includes(pausedRunLine),
+    { scriptPrompt, healthPrompt },
+  );
   const userStopLine = "A stop that the user asked for is not a failure.";
   pass(
     "The Test-run and script-run prompts do not say to skip the task when the routine is paused (#11578)",

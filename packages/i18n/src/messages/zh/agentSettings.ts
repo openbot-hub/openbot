@@ -185,8 +185,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "通知我",
   "agentSettings.notificationLevel.server": "服务器默认（{level}）",
-  "agentSettings.notificationLevel.note":
-    "此选项仅对你生效，并适用于你的所有设备。当服务器已静音或设为“无”时，此助手也保持静默。",
+  "agentSettings.notificationLevel.note": "此选项仅对你生效，并适用于你的所有设备。",
   "agentSettings.newChat.title": "新聊天",
 
   "agentSettings.newChat.description":
@@ -219,7 +218,7 @@ export const messages = {
   "agentSettings.links.usage": "使用量",
 
   "agentSettings.links.apps": "应用",
-  "agentSettings.links.appsScope": "所有助手",
+  "agentSettings.links.appsCount": { one: "{count} 个应用中的 {used} 个", other: "{count} 个应用中的 {used} 个" },
   "agentSettings.links.memories": "记忆",
   "agentSettings.links.memoriesCount": {
     other: "已存 {count} 条",

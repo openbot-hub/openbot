@@ -275,6 +275,7 @@ export interface AcpFlavor {
   openWaitEnded?(error: unknown): boolean;
   mcpListLimit?: { ms: number; since: string };
   relayStdioMcpServers?: true | "unconfined" | "unconfined-working-directory";
+  retriesRefusedRequestsTyped?: true;
   mcpServerFailure?(method: string, params: DynamicRecord): AcpMcpServerFailure | null;
   mcpStartupWait?: { ms: number; ready(method: string, params: DynamicRecord): string | null };
   sessionMcpList?: AcpSessionMcpList;
@@ -285,7 +286,7 @@ export interface AcpFlavor {
   toolLoopRefusal?: { refused(error: unknown): boolean; sentBefore: string };
   sessionEffortGone?(error: unknown): boolean;
   enableMcpServers?(cwd: string, names: readonly string[]): void;
-  trustFolder?(cwd: string): void;
+  trustFolder?(cwd: string, env: NodeJS.ProcessEnv): void;
   mcpToolCallLimitMs?: number;
   ignoresMcpProgress?: true;
   mcpResourceLinksAsText?: true;
@@ -1054,6 +1055,7 @@ const OMP_ACP_FLAVOR: AcpFlavor = {
 
 const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   relayStdioMcpServers: "unconfined-working-directory",
+  retriesRefusedRequestsTyped: true,
   sessionNotFound: customSessionNotFound,
   unloadableOnBareRestoreError: true,
   opensWithoutRefusedMcp: true,
@@ -1159,6 +1161,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     messagePerId: true,
   },
   copilot: { ...CUSTOM_ACP_FLAVOR, openToolStallMs: 30 * 60_000 },
+  "cursor-agent": { ...CUSTOM_ACP_FLAVOR, trustFolder: trustCursorFolder },
   devin: {
     ...CUSTOM_ACP_FLAVOR,
     mcpToolCallLimitMs: 120_000,

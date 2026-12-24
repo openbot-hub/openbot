@@ -175,6 +175,7 @@ export const messages = {
   "error.remote.attachmentBusy": "انتظر حتى يكتمل المرفق الحالي.",
   "error.remote.attachmentChanged": "تغيّر الملف أو أنه غير متاح. حدده مرة أخرى.",
   "error.remote.uploadTimeout": "انتهت مهلة رفع المرفق.",
+  "error.remote.uploadStopped": "توقف الرفع. تحقّق من الاتصال، ثم حاول مرة أخرى.",
   "error.remote.hostSessionActive": "لدى المضيف بالفعل جلسة بعيدة نشطة.",
   "error.remote.tooManyConnections": "عدد كبير جدًا من الاتصالات البعيدة النشطة.",
   "error.remote.serverRequestFailed": "فشل طلب الخادم.",

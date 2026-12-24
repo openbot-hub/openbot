@@ -213,8 +213,7 @@ export const messages = {
     "{provider} nie może kierować trwającą turą. Wiadomości wysłane w trakcie pracy czekają w kolejce.",
   "agentSettings.notificationLevel.title": "Powiadamiaj mnie",
   "agentSettings.notificationLevel.server": "Domyślne serwera ({level})",
-  "agentSettings.notificationLevel.note":
-    "Ten wybór dotyczy tylko ciebie, na wszystkich twoich urządzeniach. Gdy serwer jest wyciszony lub ustawiony na „Nic”, ten agent też milczy.",
+  "agentSettings.notificationLevel.note": "Ten wybór dotyczy tylko ciebie, na wszystkich twoich urządzeniach.",
   "agentSettings.newChat.title": "Nowy czat",
   "agentSettings.newChat.description":
     "Agent zacznie od nowa w czacie głównym, ale w razie potrzeby przeszuka wcześniejsze wiadomości. Wątki poboczne i jego konfiguracja zostaną.",
@@ -247,7 +246,12 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Najpierw pytaj",
   "agentSettings.links.usage": "Użycie",
   "agentSettings.links.apps": "Aplikacje",
-  "agentSettings.links.appsScope": "Wszyscy agenci",
+  "agentSettings.links.appsCount": {
+    one: "{used} z {count} aplikacji",
+    few: "{used} z {count} aplikacji",
+    many: "{used} z {count} aplikacji",
+    other: "{used} z {count} aplikacji",
+  },
   "agentSettings.links.memories": "Wspomnienia",
   "agentSettings.links.memoriesCount": {
     one: "Zapisane: {count}",

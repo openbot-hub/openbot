@@ -166,7 +166,7 @@ export const messages = {
     "在消息旁显示“回应”“回复”和“更多”，并在消息之间显示时间。关闭后，所有操作和时间都显示在每条消息下方。",
   "settings.busyMessage.title": "在助手工作时引导它们",
   "settings.busyMessage.description":
-    "新消息会并入助手当前的工作，而不是进入队列。不支持此功能的助手会让消息在队列中等待。",
+    "新消息会并入助手当前的工作，而不是进入队列。不支持此功能的助手会让消息在队列中等待。助手处理另一个助手的请求时，你的消息会在队列中等待。",
   "settings.agentDefaults.title": "默认设置",
   "settings.agentDefaults.description": "除非你为某个助手单独更改，助手都会遵循这些默认值。",
   "settings.agentDefaults.value": "默认为：{value}",

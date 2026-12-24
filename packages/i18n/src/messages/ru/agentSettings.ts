@@ -219,8 +219,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "Уведомлять меня",
   "agentSettings.notificationLevel.server": "{level} (по умолчанию на сервере)",
-  "agentSettings.notificationLevel.note":
-    "Этот выбор действует только для вас и на всех ваших устройствах. Если уведомления сервера выключены или выбрано «Ничего», этот агент тоже молчит.",
+  "agentSettings.notificationLevel.note": "Этот выбор действует только для вас и на всех ваших устройствах.",
   "agentSettings.newChat.title": "Новый чат",
 
   "agentSettings.newChat.description":
@@ -257,7 +256,12 @@ export const messages = {
   "agentSettings.links.usage": "Расход",
 
   "agentSettings.links.apps": "Приложения",
-  "agentSettings.links.appsScope": "Все агенты",
+  "agentSettings.links.appsCount": {
+    one: "{used} из {count} приложения",
+    few: "{used} из {count} приложений",
+    many: "{used} из {count} приложений",
+    other: "{used} из {count} приложения",
+  },
   "agentSettings.links.memories": "Воспоминания",
   "agentSettings.links.memoriesCount": {
     one: "сохранено: {count}",

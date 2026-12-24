@@ -664,7 +664,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{agent}的{setting}",
   "mobile.settings.agents.steer": "助手工作時的訊息處理方式",
   "mobile.settings.agents.steerFooter":
-    "新訊息會併入助手目前的工作，而不是進入佇列。不支援此功能的助手會讓訊息在佇列中等待。",
+    "新訊息會併入助手目前的工作，而不是進入佇列。不支援此功能的助手會讓訊息在佇列中等待。助手處理另一個助手的請求時，你的訊息會在佇列中等待。",
   "mobile.settings.agents.planCardFooter": "長任務開始前，助手會先顯示計劃。",
   "mobile.settings.agents.commitSection": "Git 提交",
   "mobile.settings.agents.commitCoAuthor": "在提交中署名 OpenBot",

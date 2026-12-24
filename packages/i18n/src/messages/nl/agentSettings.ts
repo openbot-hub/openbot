@@ -193,8 +193,7 @@ export const messages = {
     "{provider} kan een lopende beurt niet bijsturen. Berichten die je stuurt terwijl hij werkt, wachten in de wachtrij.",
   "agentSettings.notificationLevel.title": "Meld mij",
   "agentSettings.notificationLevel.server": "Serverstandaard ({level})",
-  "agentSettings.notificationLevel.note":
-    "Deze keuze geldt alleen voor jou, op al je apparaten. Is de server gedempt of op ‘Niets’ gezet, dan blijft ook deze agent stil.",
+  "agentSettings.notificationLevel.note": "Deze keuze geldt alleen voor jou, op al je apparaten.",
   "agentSettings.newChat.title": "Nieuwe chat",
   "agentSettings.newChat.description":
     "De agent begint opnieuw in de hoofdchat en kan de oude berichten nog doorzoeken als dat nodig is. Zijthreads en de instellingen blijven.",
@@ -228,7 +227,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Eerst vragen gebruiken",
   "agentSettings.links.usage": "Gebruik",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Alle agents",
+  "agentSettings.links.appsCount": { one: "{used} van {count} app", other: "{used} van {count} apps" },
   "agentSettings.links.memories": "Herinneringen",
   "agentSettings.links.memoriesCount": { one: "{count} opgeslagen", other: "{count} opgeslagen" },
   "agentSettings.links.skills": "Vaardigheden",

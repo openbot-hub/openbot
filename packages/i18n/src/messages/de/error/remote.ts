@@ -185,6 +185,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Warte, bis der aktuelle Anhang abgeschlossen ist.",
   "error.remote.attachmentChanged": "Die Datei hat sich geändert oder ist nicht verfügbar. Wähle sie erneut aus.",
   "error.remote.uploadTimeout": "Die Zeit für den Anhangsupload ist abgelaufen.",
+  "error.remote.uploadStopped": "Der Upload wurde angehalten. Prüfe die Verbindung und versuche es noch einmal.",
   "error.remote.hostSessionActive": "Der Host hat bereits eine aktive entfernte Sitzung.",
   "error.remote.tooManyConnections": "Zu viele aktive entfernte Verbindungen.",
   "error.remote.serverRequestFailed": "Die Serveranfrage ist fehlgeschlagen.",

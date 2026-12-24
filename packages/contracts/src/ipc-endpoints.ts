@@ -575,6 +575,7 @@ import type {
   ConnectWhatsAppAgentResult,
   DiscordAccess,
   DiscordRoleList,
+  FinishMessagingInstallInput,
   HostAddMessagingOrchestratorInput,
   HostDiscordAccessInput,
   HostMessagingConnectInput,
@@ -813,6 +814,7 @@ import type {
   GeminiLiveStart,
   GeminiLiveStatus,
   GeminiLiveStop,
+  HostVoiceLanguageInput,
   HostVoiceModel,
   HostVoiceModelChange,
   MeetModelRequest,
@@ -921,6 +923,7 @@ import type {
 import type { AssistanceChange, AssistanceSnapshot } from "./team-protocol/proactive-assistance-v1";
 import type { ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
 import type { T3CodeRuntime } from "./team-protocol/t3-code-v1";
+import type { UsageRefreshResult } from "./team-protocol/usage-refresh-v1";
 import type { WorkflowSpotInput } from "./team-protocol/workflow-presence-v1";
 
 declare const payloadType: unique symbol;
@@ -1431,6 +1434,7 @@ export const IPC_ENDPOINTS = {
     addSlackOrchestrator: request<AddSlackOrchestratorInput, AddSlackOrchestratorResult>()(
       "messaging:add-slack-orchestrator",
     ),
+    finishMessagingInstall: request<FinishMessagingInstallInput, boolean>()("messaging:finish-install"),
     getDiscordOverview: request<undefined, MessagingOverview>()("messaging:get-discord-overview"),
     connectDiscordGuild: request<undefined, void>()("messaging:connect-discord-guild"),
     disconnectDiscordGuild: request<MessagingWorkspaceInput, void>()("messaging:disconnect-discord-guild"),
@@ -1587,6 +1591,9 @@ export const IPC_ENDPOINTS = {
     getVoiceModel: scopedQuery<HostVoiceModel, "required">()("host-admin:get-voice-model"),
     changeVoiceModel: scopedRequest<HostVoiceModelChange, HostVoiceModel, "required">()(
       "host-admin:change-voice-model",
+    ),
+    setVoiceLanguage: scopedRequest<HostVoiceLanguageInput, HostVoiceModel, "required">()(
+      "host-admin:set-voice-language",
     ),
     getTurnLimits: scopedQuery<HostTurnLimits, "required">()("host-admin:get-turn-limits"),
     setTurnLimits: scopedRequest<HostTurnLimitsInput, HostTurnLimits, "required">()("host-admin:set-turn-limits"),
@@ -1949,6 +1956,7 @@ export const IPC_ENDPOINTS = {
     getMemberMessageStats: scopedQuery<SentMessageStats | null, "required">()("agent:get-member-message-stats"),
     getServerRecap: scopedRequest<ServerRecapRequest, ServerRecap | null, "required">()("host:get-recap"),
     getUsage: scopedRequest<string | undefined, AccountUsage>()("agent:get-usage"),
+    refreshUsage: scopedRequest<AgentProviderId, UsageRefreshResult>()("agent:refresh-usage"),
     listModels: scopedQuery<ClientAgentModelOption[]>()("agent:list-models"),
     listAgents: scopedQuery<ClientAgentSummary[]>()("agent:list"),
     meetModelSettings: scopedRequest<MeetModelRequest, MeetModelSettings, "required">()("agent:meet-model-settings"),

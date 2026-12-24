@@ -239,8 +239,8 @@ the preview from the task through `/v1/agent-tasks/read`. The web client notifie
 tells the phone. A host does not send the event of another side thread, and a client without the
 capability gets nothing, as before.
 
-The notification data has the thread of the event, not a task id, and the phone does not know the
-thread of an agent's own chat. So the app (`outside-target.ts`, used by `(app)/_layout.tsx`) opens
+The notification data has the thread of the event, not a task id, and a tap can come before the phone
+has the agent. So the app (`outside-target.ts`, used by `(app)/_layout.tsx`) opens
 the channel whose thread it is, or the side thread when the phone has read the agent's thread list.
 Else it opens the agent's chat at once and reads the thread list from the host
 (`agent-tasks-v1`); when the thread is a side thread, it opens on top of that chat. While the app is
@@ -276,10 +276,27 @@ that shows, ignores an update older than the last one, and opens the seal with t
 active host that the app writes into `live-update-keys.json`. A seal that it cannot open shows the
 fallback view as stale. A host advertises the capability only when it has an Android sender.
 
+A reply shows as a notification or on the Live Update, not on both. The Live Update is silent and the
+host does not know if it shows, so on Android the notification comes first. While the first send of a
+reply notification runs, `LiveActivityPushService` holds a view that would show that reply. When the
+relay takes the notification, `PushNotificationService` keeps the unread count and the first unread
+message of that agent for the phone session (`notifiedReplies`, in memory), and the Live Update does
+not count these replies. With nothing else to show, the host sends an urgent `end`. When the send
+fails, or the host sends no notification for the reply, the Live Update shows the reply. Work,
+questions, approvals, browser steps, failed turns and side threads do not use this rule. After an
+`end`, the Live Update comes back when the app runs and has something to show.
+
+The app uses the same rule, because each push starts a background refresh that could show the Live
+Update again. Before `use-live-activity.ts` shows a message view on Android, it reads the reply
+notifications of the main chats that Android shows now. It keeps the unread replies of their agents in
+`live-activity-dismissals.json` (`notifiedUnread`), so they stay off the Live Update after the user
+swipes the notification away or the app restarts. A new reply without a notification shows again.
+
 ## Android notifications
 
 An Android phone gets the same notifications in the same conditions, through Firebase Cloud
-Messaging. The host does not check the Android Live Update before it sends a notification. The phone registers with
+Messaging. The host does not check the Android Live Update before it sends a notification; a reply that
+sent a notification stays off the Live Update ([Android Live Updates](#android-live-updates)). The phone registers with
 every connected server that supports `push-notifications-android-v1`
 (`POST /v1/push-notifications/android-registration`): the Firebase token of the app, the secret of
 that host, the language, the level, a mute end, the preview switch, and the sound. A registration
@@ -804,10 +821,20 @@ refused erases nothing, and no thread can be made while the channel is deleted.
   (`src/main/agent-import-manifest.ts`) has no field for it, so an imported channel starts with it off.
 - The folders of a channel (`Channel.folders`, at most 8 host paths, in `channel_json`, so no
   migration) let each member agent change files and run commands there (#3711). `setChannelFolderSource`
-  in `src/backend/agent/workspace-sandbox.ts` feeds `effectiveAgentFolders`, which adds the folders of
-  each channel that an agent is a member of to its own folders. The writable roots, the attachment
-  gateway and the workspace file access use it, so the folders also apply to the agent's own chats and
-  tasks. `ChannelStore` keeps the member folders in a cache. A projection or a delete clears it only
+  in `src/backend/agent/workspace-sandbox.ts` feeds `effectiveAgentFolders`, which adds channel folders
+  to the agent's own folders. A provider session gets only the folders of its own channel, and a thread
+  of a channel gets the folders of that channel (#15280):
+  `ThreadLifecycle.withThreadFolders` finds the channel of the thread, and the session start, the
+  resume, the tool fingerprint, the instructions, the turn sandbox and the automatic answer to a
+  confined write use that list. The agent's own chats, side threads and routines get no channel folder.
+  A user who wants the folder there adds it to the agent's own folders. Code that knows only the agent
+  uses the folders of all its channels: the attachment gateway, the workspace file access, site
+  publishing, the excluded folders, `writeAreas`, the check script of a routine, and the confined
+  process of an agent. That process serves all threads of the agent, and its key has the writable
+  roots, so a list for each thread would stop the work of the other threads. Thus the process of a
+  "Workspace only" agent of such a provider can still write to a channel folder from another chat.
+  A channel turn cannot start a side thread, so a side thread never needs the folders of a channel.
+  `ChannelStore` keeps the member folders in a cache. A projection or a delete clears it only
   when the folders, the member list or the archived state of a channel change, and then the member
   agents unload their loaded threads, as for an agent folder change. A row that does not decode gives
   no folders. The packet gives the folders in the channel facts with a rule line, and a line when the
@@ -1214,6 +1241,12 @@ the token and does the platform work for the hosts:
   with the same link, so main reports only its first delivery. The web client reports the same result
   from its tab hand-off. The connect dialog shows an error for a refused link, and after 10 minutes
   with no result, which is the life of the account service's sign-in state.
+- **Copied link.** When "Open OpenBot" on the return page opens nothing, the page offers "Copy link", and
+  the desktop connect dialog has a field for it while it waits (`messaging:finish-install`). Main finishes
+  it as the opened link: on this computer, then on the joined server. A refused copy keeps the install
+  waiting and sends no result. The page does not offer it after its own automatic open, because Firefox
+  gives the page no event while it asks for permission. Reconnect uses the same dialog when it opens the
+  install page.
 - **Events.** Signal keeps one Gateway connection (`@discordjs/ws`) with the guilds, guild messages
   and direct messages intents, and no privileged intent. It passes on only a guild message that
   mentions the bot or the bot's own role, and a press of an OpenBot button, which it acknowledges to

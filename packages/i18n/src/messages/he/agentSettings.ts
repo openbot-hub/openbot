@@ -201,8 +201,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "התראות אליי",
   "agentSettings.notificationLevel.server": "ברירת המחדל של השרת ({level})",
-  "agentSettings.notificationLevel.note":
-    "הבחירה הזו היא רק שלך וחלה בכל המכשירים שלך. כשהשרת מושתק או מוגדר ל״ללא״, גם הסוכן הזה שותק.",
+  "agentSettings.notificationLevel.note": "הבחירה הזו היא רק שלך וחלה בכל המכשירים שלך.",
 
   "agentSettings.newChat.title": "צ'אט חדש",
   "agentSettings.newChat.description":
@@ -237,7 +236,11 @@ export const messages = {
 
   "agentSettings.links.usage": "שימוש",
   "agentSettings.links.apps": "אפליקציות",
-  "agentSettings.links.appsScope": "כל הסוכנים",
+  "agentSettings.links.appsCount": {
+    one: "{used} מתוך אפליקציה אחת",
+    two: "{used} מתוך שתי אפליקציות",
+    other: "{used} מתוך {count} אפליקציות",
+  },
   "agentSettings.links.memories": "זיכרונות",
   "agentSettings.links.memoriesCount": { one: "אחד נשמר", two: "שניים נשמרו", other: "{count} נשמרו" },
   "agentSettings.links.skills": "מיומנויות",

@@ -147,8 +147,8 @@ export function ConversationSideThread(props: {
   const showAcpNotes = useShowAcpNotes();
   const shownMessages = createMemo(() =>
     view.responseStyle === "natural"
-      ? naturalThreadRows(messages, agent()?.provider, streamHeld, showAcpNotes())
-      : classicThreadRows(messages, agent()?.provider),
+      ? naturalThreadRows(messages, agent()?.provider, streamHeld, showAcpNotes(), thread()?.channel !== undefined)
+      : classicThreadRows(messages, agent()?.provider, thread()?.channel !== undefined),
   );
   const placedPages = createPlacedPages(
     shownMessages,

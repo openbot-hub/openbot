@@ -440,7 +440,7 @@ export const messages = {
     "{name} 開始工作後若因用量上限停止，會用順序中第一個可用的模型繼續同一項工作。額度重置後會回到 {model}；出現供應商錯誤時，則在 10 分鐘後回到 {model}。",
   "mobile.agent.busyMessage.label": "工作時",
   "mobile.agent.busyMessage.footer":
-    "智慧體工作時，你或其他智慧體發來的訊息會如何處理。「排隊」會保留到這一輪結束。「引導」會在這一輪中交給智慧體。",
+    "智慧體工作時，你或其他智慧體發來的訊息會如何處理。「排隊」會保留到這一輪結束。「引導」會在這一輪中交給智慧體。智慧體處理另一個智慧體的請求時，你的訊息會在佇列中等待。",
   "mobile.agent.busyMessage.queue": "排隊",
   "mobile.agent.busyMessage.steer": "引導",
   "mobile.agent.busyMessage.hostDefaultQueue": "主機預設值（排隊）",

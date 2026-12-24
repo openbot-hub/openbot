@@ -193,8 +193,7 @@ export const messages = {
     "{provider} kann einen laufenden Durchlauf nicht steuern. Während der Arbeit gesendete Nachrichten warten in der Warteschlange.",
   "agentSettings.notificationLevel.title": "Mich benachrichtigen",
   "agentSettings.notificationLevel.server": "Server-Standard ({level})",
-  "agentSettings.notificationLevel.note":
-    "Diese Wahl gilt nur für dich, auf allen deinen Geräten. Ist der Server stummgeschaltet oder auf „Nichts“ gesetzt, bleibt auch dieser Agent still.",
+  "agentSettings.notificationLevel.note": "Diese Wahl gilt nur für dich, auf allen deinen Geräten.",
   "agentSettings.newChat.title": "Neuer Chat",
   "agentSettings.newChat.description":
     "Der Agent beginnt im Hauptchat neu und kann die alten Nachrichten bei Bedarf noch durchsuchen. Nebenthreads und seine Einrichtung bleiben erhalten.",
@@ -229,7 +228,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Erst fragen nutzen",
   "agentSettings.links.usage": "Nutzung",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Alle Agenten",
+  "agentSettings.links.appsCount": { one: "{used} von {count} App", other: "{used} von {count} Apps" },
   "agentSettings.links.memories": "Erinnerungen",
   "agentSettings.links.memoriesCount": {
     one: "{count} gespeichert",

@@ -270,6 +270,7 @@ function server(summary: DynamicRecord): ServerSummary {
     hostedStart,
     memberLimit,
     licenseRaisesMemberLimit,
+    planRaisesMemberLimit,
     hosted,
     restartAvailable,
     storageGb,
@@ -292,6 +293,9 @@ function server(summary: DynamicRecord): ServerSummary {
   }
   if (licenseRaisesMemberLimit !== undefined && !isBoolean(licenseRaisesMemberLimit)) {
     throw new Error("Invalid licenseRaisesMemberLimit.");
+  }
+  if (planRaisesMemberLimit !== undefined && !isBoolean(planRaisesMemberLimit)) {
+    throw new Error("Invalid planRaisesMemberLimit.");
   }
   if (hosted !== undefined && !isBoolean(hosted)) throw new Error("Invalid hosted.");
   if (restartAvailable !== undefined && !isBoolean(restartAvailable)) throw new Error("Invalid restartAvailable.");
@@ -346,6 +350,7 @@ function server(summary: DynamicRecord): ServerSummary {
     ...(hostedStart === undefined ? {} : { hostedStart: decodeHostedStart(hostedStart) }),
     ...(memberLimit === undefined ? {} : { memberLimit }),
     ...(licenseRaisesMemberLimit === undefined ? {} : { licenseRaisesMemberLimit }),
+    ...(planRaisesMemberLimit === undefined ? {} : { planRaisesMemberLimit }),
     ...(hosted === undefined ? {} : { hosted }),
     ...(restartAvailable === undefined ? {} : { restartAvailable }),
     ...(storageGb === undefined ? {} : { storageGb }),

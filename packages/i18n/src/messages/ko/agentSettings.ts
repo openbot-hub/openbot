@@ -186,8 +186,7 @@ export const messages = {
     "{provider}은(는) 실행 중인 턴에 방향을 지시할 수 없어요. 작업 중에 보낸 메시지는 대기열에서 기다려요.",
   "agentSettings.notificationLevel.title": "내 알림",
   "agentSettings.notificationLevel.server": "서버 기본값 ({level})",
-  "agentSettings.notificationLevel.note":
-    "이 설정은 나에게만 적용되며 내 모든 기기에 적용돼요. 서버가 음소거되었거나 '없음'으로 설정되면 이 에이전트도 알리지 않아요.",
+  "agentSettings.notificationLevel.note": "이 설정은 나에게만 적용되며 내 모든 기기에 적용돼요.",
   "agentSettings.newChat.title": "새 채팅",
   "agentSettings.newChat.description":
     "에이전트가 메인 채팅에서 새로 시작하지만, 필요하면 이전 메시지를 찾아볼 수 있어요. 사이드 스레드와 설정은 그대로 유지돼요.",
@@ -219,7 +218,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "먼저 묻기 사용",
   "agentSettings.links.usage": "사용량",
   "agentSettings.links.apps": "앱",
-  "agentSettings.links.appsScope": "모든 에이전트",
+  "agentSettings.links.appsCount": { other: "앱 {count}개 중 {used}개" },
   "agentSettings.links.memories": "메모리",
   "agentSettings.links.memoriesCount": { other: "{count}개 저장됨" },
   "agentSettings.links.skills": "스킬",

@@ -184,6 +184,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Подождите, пока завершится текущее вложение.",
   "error.remote.attachmentChanged": "Файл изменился или недоступен. Выберите его снова.",
   "error.remote.uploadTimeout": "Время ожидания загрузки вложения истекло.",
+  "error.remote.uploadStopped": "Загрузка остановилась. Проверьте подключение и повторите попытку.",
   "error.remote.hostSessionActive": "На хосте уже есть активный удалённый сеанс.",
   "error.remote.tooManyConnections": "Активных удалённых подключений слишком много.",
   "error.remote.serverRequestFailed": "Запрос к серверу не выполнен.",
