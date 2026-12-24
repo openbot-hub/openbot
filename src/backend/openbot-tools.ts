@@ -216,7 +216,7 @@ const uiActionSchema = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      "The desktop and web apps ask the user again before they send this action. An app that shows only the plain question does not.",
+      "The desktop and web apps ask again before they send this. Apps that show only the plain question do not.",
     ),
 });
 const uiChoices = z.array(uiLabelSchema).min(1).max(UI_BLOCK_LIMITS.selectOptions);
@@ -263,15 +263,19 @@ const holdDuration = z.number().int().min(UI_BLOCK_LIMITS.holdMinMs).max(UI_BLOC
 const confirmationSchema = z.strictObject({
   type: z.literal("confirm"),
   title: uiTextSchema(UI_BLOCK_LIMITS.title),
-  danger: z.boolean().optional().describe("Show a warning and require the user to hold the primary button."),
+  danger: z.boolean().optional().describe("Warn and make the user hold the primary button."),
   confirmHold: holdDuration.optional(),
   fields: z.array(confirmationField).max(UI_BLOCK_LIMITS.confirmFields).optional(),
-  preview: uiTextSchema(UI_BLOCK_LIMITS.preview).optional().describe("Markdown to review before confirmation."),
-  actions: z.array(uiActionSchema).min(1).max(UI_BLOCK_LIMITS.actions),
+  preview: uiTextSchema(UI_BLOCK_LIMITS.preview).optional().describe("Markdown to review."),
+  actions: z
+    .array(uiActionSchema)
+    .min(1)
+    .max(UI_BLOCK_LIMITS.actions)
+    .describe("Never Hold, Later or Keep open: the card has Skip."),
 });
 
 export const askUiToolSchema = z.object({
-  blockId: uiBlockIdSchema.optional().describe("OpenBot sets the block ID if you omit it."),
+  blockId: uiBlockIdSchema.optional().describe("Set by OpenBot if omitted."),
   block: confirmationSchema,
 });
 
@@ -930,7 +934,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       "Show a confirm card for an action or a draft in its preview, up to 4 buttons, and wait. Put facts in your reply, questions or choices in ask_user.",
       'Result: {"status":"answered","actionId","values"}: actionId is the button; values maps select keys to options;',
       'actionId "_text" with "text" is a typed answer. {"status":"skipped"}: no decision, do not act. {"status":"expired"}: turn ended.',
-      "OpenBot adds Skip (X on phones): add no button only to wait or close, like Hold. Name a real no plainly, like Do not merge, never danger. Keep draft saves edits, Skip drops them.",
+      "OpenBot adds Skip (X on phones): never add Hold, Later, Keep open or Cancel. Name a no after the action, like Do not merge, never danger. Keep draft saves edits, Skip drops them.",
       "Only the server owner or admins press danger or confirm buttons. Provider approvals still apply.",
       "Ids: 1-64 of A-Z a-z 0-9 _.:-, no _ first. Fields are plain text. Only members who can see you see it.",
       'Example: {"block":{"type":"confirm","title":"Send to Ann?","fields":[{"label":"To","value":"ann@example.com"}],"preview":"Hi Ann","actions":[{"id":"send","label":"Send","style":"primary"},{"id":"edit_preview","label":"Edit"},{"id":"keep","label":"Keep draft"}]}}.',
