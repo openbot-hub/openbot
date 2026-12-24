@@ -558,6 +558,8 @@ const SERVER_TERMS = ["server", "computer", "machine", "device", "laptop", "macb
 const OWN_COMPUTER_TERMS = ["computer", "machine", "laptop", "macbook", "imac", "mac", "pc"];
 const COMPUTER_SHARING_TERMS = ["share", "sharing", "let", "allow", "connect", "user"];
 const PEOPLE_TERMS = ["team", "people", "person", "member", "friend", "colleague", "coworker", "family"];
+const AGENT_PERMISSION_TERMS = ["role", "permission", "member", "visibility"];
+const INVITED_PEOPLE_TERMS = [...PEOPLE_TERMS, "client", "customer", "guest", "invite", "invitation"];
 const REMOTE_DESKTOP_TOOLS = ["sunshine", "moonlight", "vnc", "rdp"];
 const REMOTE_DESKTOP_ACTIONS = ["control", "screen"];
 
@@ -657,8 +659,11 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     place: `On a computer: ${SERVER_SETTINGS} > Permissions. To give a role to a member: Server settings > Members > the role menu beside the person's name > Roles. On the phone app: the server's Server settings > Permissions, and Members > the member > Roles.`,
     about:
       "Only the owner or an admin; a member asks the owner. Chooses which agents the members see and use: No access, Can view, Can chat or Can manage for each agent. An agent with no level under Everyone is Can manage for all members. A member gets the highest access of Everyone and of their roles; owners and admins can use all agents. To let a person use only one agent: under Everyone, set each agent that shows there to No access, then select Add agents and add all the others, also that one, with No access. This changes all members, so give the others a role for the agents that they need. Then select Create role, name it, select Add agents, choose the one agent with Can chat, and give the role to the person in Members. The person must have the server role Member, not Admin, and no role that gives other agents.",
-    words: "permissions permission role roles member members everyone visibility restrict client guest",
-    foundWithoutServerWord: ["role", "roles", "permission", "permissions", "member", "members", "visibility"],
+    words: [...AGENT_PERMISSION_TERMS, ...INVITED_PEOPLE_TERMS, "everyone", "restrict"].join(" "),
+    matchesQuery: (query) =>
+      query.some((term) => hits(term, AGENT_PERMISSION_TERMS)) ||
+      (query.some((term) => hits(term, INVITED_PEOPLE_TERMS)) && query.some((term) => hits(term, ["agent"]))),
+    shownBesideOthers: true,
   },
   {
     title: "Use my Claude Code setup",
