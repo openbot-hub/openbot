@@ -526,6 +526,7 @@ import {
 } from "@openbot/contracts/team-protocol/ui-block-vault-v1";
 import { USAGE_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import { USAGE_LIMIT_EVENT_CAPABILITY } from "@openbot/contracts/team-protocol/usage-limit-event-v1";
+import { TEAM_USAGE_MONEY_CAPABILITY, usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { usageEventWithoutReadFailed } from "@openbot/contracts/team-protocol/usage-read-failed-v1";
 import { USER_ANSWER_TURN_CAPABILITY } from "@openbot/contracts/team-protocol/user-answer-turn-v1";
 import {
@@ -2472,6 +2473,7 @@ export class TeamApiServer {
         usageGroups: capabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
         usageReadFailed: capabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
         usageReadFailedReason: capabilities.has(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY),
+        usageMoney: capabilities.has(TEAM_USAGE_MONEY_CAPABILITY),
         agentPendingRuntime: capabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
         agentSetupGuide: capabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
         queueHold: capabilities.has(QUEUE_HOLD_CAPABILITY),
@@ -3116,6 +3118,13 @@ export class TeamApiServer {
     );
   }
 
+  #seesUsageMoney(connection: EventClientState): boolean {
+    return (
+      connection.capabilities.has(TEAM_USAGE_MONEY_CAPABILITY) &&
+      canAdministerServer(this.#connectionMember(connection).role)
+    );
+  }
+
   #eventFor(connection: EventClientState, event: AgentEvent, access?: () => EventAccess): AgentEvent {
     if (
       event.type === "workflows-changed" &&
@@ -3125,11 +3134,13 @@ export class TeamApiServer {
       return { type: event.type, workflowId: event.workflowId };
     if (event.type === "email-sync-changed" && !seesEveryMailbox(connection.capabilities))
       return { ...event, accounts: singleMailboxSync(event.accounts, this.#options.email?.defaultAccountId() ?? null) };
-    if (event.type === "usage-changed" && event.usage.limits.some((limit) => limit.accountId !== undefined))
-      return {
-        ...event,
-        usage: { ...event.usage, limits: event.usage.limits.filter((limit) => limit.accountId === undefined) },
-      };
+    if (event.type === "usage-changed") {
+      const signIns = event.usage.limits.some((limit) => limit.accountId !== undefined)
+        ? { ...event.usage, limits: event.usage.limits.filter((limit) => limit.accountId === undefined) }
+        : event.usage;
+      const usage = this.#seesUsageMoney(connection) ? signIns : usageWithoutMoney(signIns);
+      return usage === event.usage ? event : { ...event, usage };
+    }
     if (event.type === "browser-user-control-changed") {
       const hidden = this.#hiddenTab(connection, event.tabIds, access);
       if (!hidden) return event;
@@ -3703,6 +3714,7 @@ export class TeamApiServer {
       usageGroups: route.capabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
       usageReadFailed: route.capabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
       usageReadFailedReason: route.capabilities.has(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY),
+      usageMoney: route.capabilities.has(TEAM_USAGE_MONEY_CAPABILITY),
       agentPendingRuntime: route.capabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
       agentSetupGuide: route.capabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
       queueHold: route.capabilities.has(QUEUE_HOLD_CAPABILITY),
@@ -4748,6 +4760,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   TEAM_USAGE_GROUPS_CAPABILITY,
   TEAM_USAGE_READ_FAILED_CAPABILITY,
   TEAM_USAGE_READ_FAILED_REASON_CAPABILITY,
+  TEAM_USAGE_MONEY_CAPABILITY,
   TEAM_USAGE_TERTIARY_CAPABILITY,
   AGENT_PENDING_RUNTIME_CAPABILITY,
   AGENT_SETUP_GUIDE_CAPABILITY,

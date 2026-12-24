@@ -1689,6 +1689,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Totale",
   "mobile.server.planLimits.window.cursorModels": "Modelli Cursor",
   "mobile.server.planLimits.window.otherModels": "Altri modelli",
+  "mobile.server.planLimits.money.balance": "Saldo",
+  "mobile.server.planLimits.money.spentThisMonth": "Speso questo mese",
   "mobile.server.settings.updates": "Aggiornamenti",
   "mobile.server.settings.updateAvailable": "Aggiornamento disponibile",
   "mobile.server.route.updates": "Aggiornamenti",
