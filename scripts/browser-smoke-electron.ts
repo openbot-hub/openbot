@@ -41,6 +41,7 @@ const actionNavigationReleased = new Promise<void>((resolve) => {
 });
 let browserToolCall = 0;
 let stuckTakeoverLoads = 0;
+const stuckClickResponses: ServerResponse[] = [];
 let slowScriptDelayMs = 0;
 let slowScriptsSent = 0;
 let onSlowScriptSent = (): void => {};
@@ -96,6 +97,17 @@ const server = createServer((request, response) => {
         stuckTakeoverLoads === 1 ? "setTimeout(() => { for (;;) {} }, 300);" : ""
       }</script>`,
     );
+    return;
+  }
+  if (url.pathname === "/stuck-click") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(
+      `<input aria-label="Draft" id="draft"><button onclick="window.clicks = (window.clicks || 0) + 1; const wait = new XMLHttpRequest(); wait.open('GET', '/stuck-click-wait', false); wait.send()">Start a post</button>`,
+    );
+    return;
+  }
+  if (url.pathname === "/stuck-click-wait") {
+    stuckClickResponses.push(response);
     return;
   }
   if (url.pathname === "/takeover-healthy") {
@@ -747,6 +759,7 @@ const SCENARIOS = [
   "stalled-open",
   "cookie-banner",
   "takeover-stuck-page",
+  "stuck-click-live-view",
   "slow-script-page",
   "select-postback",
   "file-input-pages",
@@ -860,6 +873,8 @@ async function main(): Promise<void> {
           await runTypingAtFocusScenario(browser, origin);
         } else if (scenario === "takeover-stuck-page") {
           await runStuckPageTakeoverScenario(browser, origin);
+        } else if (scenario === "stuck-click-live-view") {
+          await runStuckClickWithLiveViewScenario(browser, origin);
         } else if (scenario === "slow-script-page") {
           await runSlowScriptPageScenario(origin, temporaryRoot);
         } else if (scenario === "cookie-banner") {
@@ -914,6 +929,7 @@ async function main(): Promise<void> {
     await runTypingFocusScenario(browser, origin);
     await runTypingAtFocusScenario(browser, origin);
     await runStuckPageTakeoverScenario(browser, origin);
+    await runStuckClickWithLiveViewScenario(browser, origin);
     await runNoScriptsScenario(browser, origin);
     await runLateDrawScenario(browser, origin);
     await runSiteDataScenario(browser, origin);
@@ -2606,6 +2622,75 @@ async function runStuckPageTakeoverScenario(browser: BrowserHost, origin: string
   } finally {
     await runCauseEffect(browser.close(stuck.tab.id));
     await runCauseEffect(browser.close(healthy.tab.id));
+  }
+}
+
+async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: string): Promise<void> {
+  const { tab, contents } = await openTabWithContents(browser, `${origin}/stuck-click`, "smoke-thread", "smoke-bot");
+  let frames = 0;
+  await runCauseEffect(browser.beginTakeover(tab.id));
+  const stopView = await runCauseEffect(
+    browser.startView(tab.id, () => {
+      frames += 1;
+    }),
+  );
+  const answerWithin = async (description: string, tool: string, args: DynamicRecord) => {
+    const result = await Promise.race([
+      callBrowserTool(browser, tool, { tabId: tab.id, ...args }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 20_000)),
+    ]);
+    if (!result) throw new Error(`The tab stayed blocked after a stuck click: ${description}.`);
+    return result;
+  };
+  const clickAndGetStuck = async () => {
+    const click = await answerWithin("the click", "click", {
+      target: { kind: "role", role: "button", name: "Start a post", exact: true },
+      timeoutMs: 1_500,
+    });
+    assert(!click.success && toolError(click).includes("timed out after its input reached the page"));
+    await waitFor(async () => stuckClickResponses.length === 1, "the click to stop the page");
+  };
+  const releasePage = () => {
+    for (const response of stuckClickResponses.splice(0)) response.end();
+  };
+  try {
+    await waitFor(async () => frames > 0, "the live view of the clicked page");
+    browser.endTakeover(tab.id, true);
+    await contents.executeJavaScript("document.querySelector('#draft').value = 'kept draft'", true);
+    await clickAndGetStuck();
+    const started = Date.now();
+    const stuckRead = await answerWithin("a snapshot of the stuck page", "snapshot", { image: "never" });
+    const stuckReadMs = Date.now() - started;
+    assert(!stuckRead.success);
+    const stuckReadNamesReload = toolError(stuckRead).includes("Reload the tab with navigate direction=reload");
+    releasePage();
+    const pageState = await contents.executeJavaScript(
+      "document.querySelector('#draft').value + '|' + window.clicks",
+      true,
+    );
+    const framesBefore = frames;
+    await contents.executeJavaScript("document.body.style.background = '#c33'", true);
+    await waitFor(async () => frames > framesBefore, "the live view of the recovered page");
+    const recovered = await answerWithin("a snapshot of the recovered page", "snapshot", { image: "never" });
+    await clickAndGetStuck();
+    const reloaded = await answerWithin("a reload of the stuck page", "navigate", { direction: "reload" });
+    const report = { stuckReadNamesReload, pageState, recovered: recovered.success, reloaded: reloaded.success };
+    await mkdir(join(process.cwd(), ".openbot-build"), { recursive: true });
+    await writeFile(
+      join(process.cwd(), ".openbot-build", "browser-stuck-click-live-view.json"),
+      `${JSON.stringify({ ...report, stuckReadMs }, null, 2)}\n`,
+    );
+    assert.deepEqual(report, {
+      stuckReadNamesReload: true,
+      pageState: "kept draft|1",
+      recovered: true,
+      reloaded: true,
+    });
+    process.stdout.write("BrowserHost: a stuck click with an open live view leaves the tab usable.\n");
+  } finally {
+    releasePage();
+    await runCauseEffect(stopView());
+    await runCauseEffect(browser.close(tab.id));
   }
 }
 
@@ -5411,7 +5496,80 @@ async function runAgentTabBackgroundScenario(browser: BrowserHost, origin: strin
   process.stdout.write(`BrowserHost: ${cases.length} agent tab background cases passed.\n`);
 }
 
+async function runStalledPopupScenario(browser: BrowserHost, origin: string): Promise<void> {
+  const { tab: parent, contents } = await openTabWithContents(
+    browser,
+    `${origin}/popup-parent`,
+    "smoke-thread",
+    "smoke-bot",
+  );
+  let stalled = false;
+  let detached = false;
+  const stallSetup = (_event: ElectronEvent, popup: WebContents) => {
+    const send = popup.debugger.sendCommand.bind(popup.debugger);
+    popup.debugger.sendCommand = (method, params, sessionId) => {
+      if (method !== "Emulation.setEmulatedMedia") return send(method, params, sessionId);
+      popup.debugger.sendCommand = send;
+      stalled = true;
+      return new Promise((_resolve, reject) => {
+        popup.debugger.once("detach", () => {
+          detached = true;
+          reject(new Error("Popup debugger detached."));
+        });
+      });
+    };
+  };
+  try {
+    const configured = await callBrowserTool(browser, "set_environment", { tabId: parent.id, preset: "tablet" });
+    assert(configured.success, "Could not set the opener size.");
+    await runCauseEffect(browser.beginTakeover(parent.id));
+    app.once("web-contents-created", stallSetup);
+    await contents.executeJavaScript("document.querySelector('button').click()", true);
+    const popup = await waitForValue(() =>
+      browser
+        .listTabs()
+        .find((tab) => tab.openerTabId === parent.id && tab.url.endsWith("/popup-login") && !tab.loading),
+    );
+    browser.endTakeover(parent.id, true);
+    await waitFor(async () => stalled, "popup display setup to stall");
+    const listed = await callBrowserTool(browser, "list_tabs", {});
+    assert(JSON.stringify(toolTextPayload(listed)).includes(popup.id), "Missing popup after takeover.");
+    const started = Date.now();
+    const snapshot = await Promise.race([
+      callBrowserTool(browser, "snapshot", { tabId: popup.id, image: "never" }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 20_000)),
+    ]);
+    const waitMs = Date.now() - started;
+    assert(snapshot?.success, "Popup snapshot stayed blocked after setup stalled.");
+    assert(detached, "The snapshot bypassed the stalled setup.");
+    const page = toolTextPayload(snapshot);
+    assert(JSON.stringify(page).includes("Use test account"), "The sign-in page was lost.");
+    assert(isDynamicRecord(page?.viewport) && page.viewport.mode === "fill", "Popup reported the opener size.");
+    const clicked = await callBrowserTool(browser, "click", {
+      tabId: popup.id,
+      target: { kind: "role", role: "button", name: "Use test account", exact: true },
+    });
+    assert(clicked.success, "Could not finish sign-in after popup setup timed out.");
+    await waitFor(
+      async () =>
+        browser.activeTabId === parent.id &&
+        !browser.listTabs().some((tab) => tab.id === popup.id) &&
+        (await contents.executeJavaScript("document.querySelector('#result').textContent")) === "Signed in",
+      "sign-in callback after popup setup timed out",
+    );
+    await mkdir(".openbot-build", { recursive: true });
+    await writeFile(
+      ".openbot-build/browser-stalled-popup.json",
+      JSON.stringify({ stalled, detached, waitMs, viewport: page.viewport, signedIn: true }, null, 2),
+    );
+  } finally {
+    app.off("web-contents-created", stallSetup);
+    await runCauseEffect(browser.close(parent.id));
+  }
+}
+
 async function runPopupScenario(browser: BrowserHost, origin: string): Promise<void> {
+  await runStalledPopupScenario(browser, origin);
   const { tab: parent, contents } = await openTabWithContents(
     browser,
     `${origin}/popup-parent`,

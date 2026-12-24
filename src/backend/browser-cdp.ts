@@ -1238,6 +1238,7 @@ export class BrowserCdpEngine {
   });
   #retainDebugger = false;
   #ownsDebugger = false;
+  #cancellations = 0;
   #idleDetach: NodeJS.Immediate | undefined;
   #idleFocusOff = false;
   #frozen = false;
@@ -3072,6 +3073,7 @@ export class BrowserCdpEngine {
 
   cancelPendingCommands(): boolean {
     if (!this.#ownsDebugger || this.#dialog) return false;
+    this.#cancellations += 1;
     this.#detachOwnedDebugger();
     return true;
   }
@@ -4953,8 +4955,11 @@ export class BrowserCdpEngine {
     }
     this.#activeLeases += 1;
     const inputHold = yield* BrowserInputHold;
+    const cancellationsAtStart = this.#cancellations;
     const send: SendCommand = (method, params = {}, sessionId) =>
       Effect.gen({ self: this }, function* () {
+        if (this.#cancellations !== cancellationsAtStart)
+          return yield* browserFailure(new Error("Browser command was cancelled."));
         const held = startsInput(method, params) ? inputHold() : null;
         if (held) return yield* browserFailure(held);
         const press = pressesMouse(method, params) ? Symbol("press") : null;
