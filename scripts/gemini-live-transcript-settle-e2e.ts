@@ -753,6 +753,23 @@ const relayedWords = await keptBy(async (call) => {
   voiceSays(call, "You have two new mails from Tom.");
   disposeConversation();
 });
+const overlappedWords = await keptBy(async (call) => {
+  say(call, "Check my mail.");
+  call.receive(toolCall("call-25", "Check my mail."));
+  advance(700);
+  await Bun.sleep(0);
+  call.receive({ serverContent: { outputTranscription: { text: "Let me check that" } } });
+  hostEvent({ type: "answer", sessionId: session.sessionId, callId: "call-25", success: true, text: "Two mails." });
+  voiceSays(call, " for you right now.");
+  say(call, "And book a table for two.");
+  voiceSays(call, "You have two new mails from Tom.");
+  disposeConversation();
+});
+check(
+  "an answer that arrives while the voice speaks does not count as the voice's own words",
+  overlappedWords.join() === "And book a table for two.",
+  overlappedWords,
+);
 const interruptAnswer = async (call: SocketStub) => {
   say(call, "Check my mail.");
   call.receive(toolCall("call-24", "Check my mail."));
@@ -799,6 +816,19 @@ const goodbyeWords = await keptBy((call) => {
   disposeConversation();
 });
 check("a goodbye and a line with no words are not kept", goodbyeWords.length === 0, goodbyeWords);
+const wordsBeforeGoodbye = await keptBy(async (call) => {
+  say(call, "Rename the report.");
+  voiceSays(call, "Okay.");
+  say(call, "Bye!");
+  voiceSays(call, "Goodbye, and have a great day!");
+  advance(10_000);
+  await Bun.sleep(0);
+});
+check(
+  "the voice's goodbye does not drop words",
+  wordsBeforeGoodbye.join() === "Rename the report.",
+  wordsBeforeGoodbye,
+);
 
 await mkdir(OUT, { recursive: true });
 await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks, asks }, null, 2)}\n`);

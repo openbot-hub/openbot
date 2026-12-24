@@ -208,6 +208,7 @@ export function createGeminiLiveConversation(
   let transcriptDue = false;
   let relaying = false;
   let relaySpoken = false;
+  let relayNextTurn = false;
   let keptWords = false;
   let settling: SettlingAsk | null = null;
   let step: LiveStep = "starting";
@@ -319,7 +320,10 @@ export function createGeminiLiveConversation(
     const functionResponses = answers.map(({ silent, ...answer }) =>
       silent && !silentRefused ? { ...answer, scheduling: "SILENT" } : answer,
     );
-    if (answers.some((answer) => !answer.silent)) relaying = true;
+    if (answers.some((answer) => !answer.silent)) {
+      if (turnDone && !assistantLine.trim()) relaying = true;
+      else relayNextTurn = true;
+    }
     if (answersSinceSilent.length > 0 || answers.some((answer) => answer.silent)) answersSinceSilent.push(...answers);
     send({ toolResponse: { functionResponses } });
   }
@@ -334,7 +338,7 @@ export function createGeminiLiveConversation(
   function flushLines(): void {
     const said = userLine.trim();
     if (said && !wasSent(said)) unsentWords.push(said);
-    if (!relaying && answersTheUser(assistantLine)) unsentWords = [];
+    if (!ending && !relaying && answersTheUser(assistantLine)) unsentWords = [];
     for (const [role, line] of [
       ["user", userLine],
       ["assistant", assistantLine],
@@ -516,10 +520,9 @@ export function createGeminiLiveConversation(
         endWhenAsked(userLine);
         flushLines();
       }
-      if (relaySpoken) {
-        relaying = false;
-        relaySpoken = false;
-      }
+      relaying = relayNextTurn || (relaying && !relaySpoken);
+      relaySpoken = false;
+      relayNextTurn = false;
       interruptedTurn = false;
       silenced = false;
       turnDone = true;
@@ -642,6 +645,7 @@ export function createGeminiLiveConversation(
     transcriptDue = false;
     relaying = false;
     relaySpoken = false;
+    relayNextTurn = false;
     keptWords = false;
     asking.clear();
     try {

@@ -35,6 +35,7 @@ import {
   draftAfterEndedEdit,
   EMPTY_DRAFT,
   QUEUE_EDIT_STORAGE_KEY,
+  type QueueEditBackup,
   queueEditChanged,
   type StoredQueueEdit,
 } from "../composer-draft";
@@ -99,10 +100,8 @@ export interface ComposerActionsDeps {
   setEditingEditId: (id: string | null) => void;
   editingDeliveryId: () => string | null;
   setEditingDeliveryId: (id: string | null) => void;
-  editingDraftBackup: () => ComposerDraft | null;
-  setEditingDraftBackup: (draft: ComposerDraft | null) => void;
-  wordsSpokenDuringEdit: () => string;
-  setWordsSpokenDuringEdit: (words: string) => void;
+  editingDraftBackup: () => QueueEditBackup | null;
+  setEditingDraftBackup: (draft: QueueEditBackup | null) => void;
   editingOriginalAttachmentIds: () => string[];
   setEditingOriginalAttachmentIds: (ids: string[]) => void;
   editingPendingSave: () => StoredQueueEdit["pendingSave"] | null;
@@ -407,10 +406,10 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.props.server?.kind !== "remote" ||
       Boolean(deps.props.server.compatibility?.capabilities.includes(TEAM_QUEUE_EDIT_CAPABILITY));
     const editId = supportsHold ? crypto.randomUUID() : null;
-    const setEditingDraft = (original: QueueDelivery) => {
+    const setEditingDraft = (original: QueueDelivery, keptBackup: QueueEditBackup) => {
       deps.setEditingAgentId(agentId);
       deps.setEditingServerId(serverId);
-      deps.setEditingDraftBackup(backup);
+      deps.setEditingDraftBackup(keptBackup);
       deps.setEditingOriginalAttachmentIds(original.attachments.map((attachment) => attachment.id));
       deps.setEditingDeliveryId(original.id);
       deps.setEditingEditId(editId);
@@ -440,7 +439,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
             replyToMessageId: delivery.replyToMessageId,
           },
         });
-      setEditingDraft(delivery);
+      setEditingDraft(delivery, backup);
       if (editId) {
         const held = await conversationRuntime(deps.props).agent.editQueuedMessage(
           { agentId, action: "begin", deliveryId: delivery.id, editId },
@@ -460,7 +459,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
             serverId,
           );
         }
-        setEditingDraft(original);
+        setEditingDraft(original, deps.editingDraftBackup() ?? backup);
       }
     } catch (error) {
       deps.setComposerError(
@@ -522,7 +521,10 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       }
     }
     if (target) {
-      deps.setDrafts((current) => ({ ...current, [composerDraftKey(target)]: backup ?? EMPTY_DRAFT }));
+      deps.setDrafts((current) => ({
+        ...current,
+        [composerDraftKey(target)]: copyComposerDraft(backup ?? EMPTY_DRAFT),
+      }));
       deps.setComposerError(null, target);
     }
     clearQueueEditState();
@@ -577,7 +579,6 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     deps.setEditingPendingSave(null);
     clearStoredQueueEdit();
     deps.setEditingDraftBackup(null);
-    deps.setWordsSpokenDuringEdit("");
     deps.setEditingOriginalAttachmentIds([]);
   }
 
@@ -730,7 +731,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       for (const attachment of deps.editingDraftBackup()?.attachments ?? []) {
         discardDraft(conversationRuntime(deps.props).agent, attachment.id, serverId);
       }
-      const spokenWords = deps.wordsSpokenDuringEdit();
+      const spokenWords = deps.editingDraftBackup()?.spokenWords;
       if (spokenWords)
         deps.setDrafts((current) => {
           const next = current[composerDraftKey(savedTarget)] ?? EMPTY_DRAFT;

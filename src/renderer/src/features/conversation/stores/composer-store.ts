@@ -1,7 +1,7 @@
 import { attachmentReferenceIds } from "@openbot/contracts/attachment-references";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
 import { createMemo } from "solid-js";
-import { EMPTY_DRAFT, rowAttachments, type StoredQueueEdit } from "../composer-draft";
+import { EMPTY_DRAFT, type QueueEditBackup, rowAttachments, type StoredQueueEdit } from "../composer-draft";
 import { composerDraftKey } from "../conversation-keys";
 import type { ComposerDraft, ConversationProps, ConversationTarget } from "../conversation-types";
 import type { PastePreview } from "./composer-actions";
@@ -19,10 +19,8 @@ export interface ComposerStoreDeps {
   editingServerId: () => string | null;
   editingDeliveryId: () => string | null;
   editingPendingSave: () => StoredQueueEdit["pendingSave"] | null;
-  editingDraftBackup: () => ComposerDraft | null;
-  setEditingDraftBackup: (draft: ComposerDraft | null) => void;
-  wordsSpokenDuringEdit: () => string;
-  setWordsSpokenDuringEdit: (words: string) => void;
+  editingDraftBackup: () => QueueEditBackup | null;
+  setEditingDraftBackup: (draft: QueueEditBackup | null) => void;
   pastePreviews: () => readonly PastePreview[];
   seenMessageIds: Set<string>;
 }
@@ -191,9 +189,12 @@ export function createComposerStore(deps: ComposerStoreDeps) {
       restoreVoiceTranscript(target, words);
       return;
     }
-    const draft = deps.editingDraftBackup() ?? EMPTY_DRAFT;
-    deps.setEditingDraftBackup({ ...draft, text: appendVoiceTranscript(draft.text, words) });
-    deps.setWordsSpokenDuringEdit(appendVoiceTranscript(deps.wordsSpokenDuringEdit(), words));
+    const backup: QueueEditBackup = deps.editingDraftBackup() ?? EMPTY_DRAFT;
+    deps.setEditingDraftBackup({
+      ...backup,
+      text: appendVoiceTranscript(backup.text, words),
+      spokenWords: appendVoiceTranscript(backup.spokenWords ?? "", words),
+    });
   }
 
   return {
