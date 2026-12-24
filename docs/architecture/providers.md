@@ -1502,6 +1502,8 @@ the stored session, so a session that already has them works again:
   prototype and replaces only `content`. OpenCode 1 has no such hooks and gets no plugin.
 - Pi: the extension of `pi-nul-text.ts` cleans the payload in `before_provider_request`, which also sees
   compaction requests. The copy that prepares a compaction loads it too.
+- Requests with no tools, such as the finish check: `toollessTurn` (`profile-generation.ts`) cleans the
+  prompt for each provider, because the prompt can hold the results of tools.
 - On Windows, OpenBot sets `WSL_UTF8=1` for all agent processes (`wsl-output-environment.ts`), so
   `wsl.exe` writes UTF-8. A value that the user set stays.
 
