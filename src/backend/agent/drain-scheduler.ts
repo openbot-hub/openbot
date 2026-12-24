@@ -185,6 +185,7 @@ export interface DrainHooks {
   clearStopNote(threadId: string, sent: StopNote | undefined): void;
   deliveriesStarting(deliveryIds: readonly string[], start: DeliveryStart): void;
   startRequestedNewChat(agentId: string, queuedRuns?: readonly string[]): Effect.Effect<void>;
+  startRequestedChannelContext(agentId: string, channelId: string): Effect.Effect<void>;
   dropRequestedNewChat(agentId: string): void;
   newChatBeforeQueued(agentId: string, deliveryIds: readonly string[]): boolean;
   signInWait(agentId: string, provider: AgentProvider): void;
@@ -724,6 +725,10 @@ export class DrainScheduler {
     this.retrySlotWaiters();
   }
 
+  scheduleChannelDrain(agentId: string, channelId: string): void {
+    this.#scheduleLane({ agentId, taskId: channelLane(channelId) }, false);
+  }
+
   scheduleDrains(agentIds: Iterable<string>): void {
     this.#slots.round(() => {
       for (const agentId of agentIds) this.scheduleDrain(agentId);
@@ -1035,7 +1040,9 @@ export class DrainScheduler {
       const context = yield* drainStep(() => this.#nextOpenQueued(lane));
       if (!context) {
         this.#recoverIdleLane(lane);
+        const channelId = laneChannelId(taskId);
         if (taskId === null) yield* this.#hooks.startRequestedNewChat(agentId);
+        else if (channelId !== null) yield* this.#hooks.startRequestedChannelContext(agentId, channelId);
         return;
       }
       const planNote = context.planContinuation?.queued
@@ -1058,6 +1065,7 @@ export class DrainScheduler {
         const publicThreadId = this.#publicThreadId(context, agent?.threadId);
         if (assignment && publicThreadId)
           this.#conversation.registerChannelThread(agentId, publicThreadId, assignment.channelId);
+        if (assignment) yield* this.#hooks.startRequestedChannelContext(agentId, assignment.channelId);
         const ownSession = this.#runsInOwnSession(context);
         const continuesTeammateRequest = planNote !== null && context.delivery.sender.kind === "agent";
         if (agent && publicThreadId === agent.threadId && !continuesTeammateRequest) {

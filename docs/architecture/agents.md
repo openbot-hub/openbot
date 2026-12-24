@@ -2124,11 +2124,12 @@ for the new chat and then send the task. A queued message from another sender en
 (`turnStopped`), so a teammate's request does not change a backup model move or a run again of the
 target's current turn. The new chat covers only the target's own chat. Its session in each channel
 stays, and both results say so (#37810). "New conversation" and "Delete history" in the channel
-settings end the channel sessions, for all members at once.
+settings end the channel sessions, for all members at once. A member can end its own channel session
+from a task in that channel ([How a channel keeps context](channels-and-messaging.md#how-a-channel-keeps-context)).
 
 Without an `agentId`, the tool starts a new chat for the caller. It accepts the call from the agent's
-main chat and from a run of the agent's own routine in its routine thread, and refuses it from other
-threads, tasks and channels. A request from a routine run waits until that run is closed, so its report
+main chat, from a run of the agent's own routine in its routine thread and from a channel task, and
+refuses it from other threads and tasks. A request from a routine run waits until that run is closed, so its report
 is in the main chat before the new chat starts. It then follows the same rules as a teammate's request:
 it does not stop a turn in the main chat, and a queued message that runs first ends it (#36173). When
 the user stops the run, the request ends. A teammate's request replaces it.
