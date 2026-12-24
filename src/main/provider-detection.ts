@@ -13,7 +13,7 @@ import {
   isNewCustomProviderId,
   sameCustomProviderOrigin,
 } from "@openbot/contracts/ipc";
-import { Context, Effect, Exit, Fiber, Layer, ManagedRuntime, Result, Scope } from "effect";
+import { Clock, Context, Effect, Exit, Fiber, Layer, ManagedRuntime, Result, Scope } from "effect";
 import { scanAcpAgents } from "../backend/acp-agent-scan";
 import type { CustomProviderConfig } from "../backend/opencode-config";
 import { ModelServerProbe, type ProbeError } from "./model-server-probe";
@@ -113,16 +113,23 @@ class ProviderDiscovery extends Context.Service<
         ) {
           const versioned = keepAddress ? null : versionedAddress(target.baseUrl);
           if (!versioned) return { baseUrl: target.baseUrl, models: yield* probe(target, timeoutMs) };
+          const versionedTarget = { ...target, baseUrl: versioned };
+          const deadline = (yield* Clock.currentTimeMillis) + timeoutMs;
           const [typed, prefixed] = yield* Effect.all(
-            [
-              Effect.result(probe(target, timeoutMs)),
-              Effect.result(probe({ ...target, baseUrl: versioned }, timeoutMs)),
-            ],
+            [Effect.result(probe(target, timeoutMs)), Effect.result(probe(versionedTarget, timeoutMs))],
             { concurrency: 2 },
           );
-          if (Result.isSuccess(prefixed)) return { baseUrl: versioned, models: prefixed.success };
+          if (Result.isSuccess(prefixed)) {
+            const left = deadline - (yield* Clock.currentTimeMillis);
+            const [missingAsTyped, missingAtVersion] = yield* Effect.all(
+              [modelProbe.chatRouteMissing(target, left), modelProbe.chatRouteMissing(versionedTarget, left)],
+              { concurrency: 2 },
+            );
+            if (missingAsTyped && !missingAtVersion) return { baseUrl: versioned, models: prefixed.success };
+          }
           if (Result.isSuccess(typed)) return { baseUrl: target.baseUrl, models: typed.success };
-          return yield* Effect.fail(typed.failure._tag === "ModelListNotFound" ? prefixed.failure : typed.failure);
+          const clearerFailure = typed.failure._tag === "ModelListNotFound" && Result.isFailure(prefixed);
+          return yield* Effect.fail(clearerFailure ? prefixed.failure : typed.failure);
         });
         const modelScanInputs = () =>
           JSON.stringify([

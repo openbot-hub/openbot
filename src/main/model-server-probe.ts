@@ -31,10 +31,17 @@ function hostOf(baseUrl: string): string {
   }
 }
 
-function modelsUrl(baseUrl: string): URL {
+function endpointUrl(baseUrl: string, path: "models" | "chat/completions"): URL {
   const url = new URL(baseUrl);
-  url.pathname = `${url.pathname.replace(/\/+$/, "")}/models`;
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/${path}`;
   return url;
+}
+
+function requestHeaders(target: ModelServerTarget): Headers {
+  const headers = new Headers({ Accept: "application/json" });
+  for (const header of target.headers) headers.set(header.name, header.value);
+  if (target.apiKey) headers.set("Authorization", `Bearer ${target.apiKey}`);
+  return headers;
 }
 
 class ModelServerUnavailable extends Schema.TaggedError<ModelServerUnavailable>()("ModelServerUnavailable", {
@@ -78,12 +85,10 @@ export const probeModels = Effect.fn("ModelServerProbe.probe")(function* (
 ): Effect.fn.Return<DetectedModel[], ProbeError> {
   const host = hostOf(target.baseUrl);
   const url = yield* Effect.try({
-    try: () => modelsUrl(target.baseUrl),
+    try: () => endpointUrl(target.baseUrl, "models"),
     catch: () => new ModelServerRejected({ message: sourceText("error.provider.baseUrlInvalid") }),
   });
-  const headers = new Headers({ Accept: "application/json" });
-  for (const header of target.headers) headers.set(header.name, header.value);
-  if (target.apiKey) headers.set("Authorization", `Bearer ${target.apiKey}`);
+  const headers = requestHeaders(target);
   const unavailable = () =>
     new ModelServerUnavailable({ message: sourceText("error.provider.discoveryUnreachable", { host }) });
   const startedAt = yield* Clock.currentTimeMillis;
@@ -134,6 +139,32 @@ export const probeModels = Effect.fn("ModelServerProbe.probe")(function* (
   return wanted ? models : yield* withOllamaInputs(target, models, startedAt + timeoutMs);
 });
 
+export const chatRouteMissing = Effect.fn("ModelServerProbe.chatRouteMissing")(function* (
+  target: ModelServerTarget,
+  timeoutMs: number,
+) {
+  const headers = requestHeaders(target);
+  headers.set("Content-Type", "application/json");
+  return yield* Effect.acquireUseRelease(
+    Effect.sync(() => new AbortController()),
+    (controller) =>
+      Effect.tryPromise(() =>
+        fetch(endpointUrl(target.baseUrl, "chat/completions"), {
+          method: "POST",
+          headers,
+          body: "{}",
+          redirect: "manual",
+          signal: controller.signal,
+        }),
+      ).pipe(
+        Effect.map((response) => response.status === 404 || response.status === 405),
+        Effect.timeoutOrElse({ duration: Math.max(0, timeoutMs), orElse: () => Effect.succeed(false) }),
+        Effect.orElseSucceed(() => false),
+      ),
+    (controller) => Effect.sync(() => controller.abort()),
+  );
+});
+
 function ollamaInputs(capabilities: readonly string[]): CustomProviderInputKind[] {
   return capabilities.includes("vision") ? ["image"] : [];
 }
@@ -162,9 +193,10 @@ export class ModelServerProbe extends Context.Service<
   ModelServerProbe,
   {
     probe(target: ModelServerTarget, timeoutMs: number): Effect.Effect<DetectedModel[], ProbeError>;
+    chatRouteMissing(target: ModelServerTarget, timeoutMs: number): Effect.Effect<boolean>;
   }
 >()("openbot/main/ModelServerProbe") {
-  static readonly layer = Layer.succeed(ModelServerProbe, { probe: probeModels });
+  static readonly layer = Layer.succeed(ModelServerProbe, { probe: probeModels, chatRouteMissing });
 }
 
 const readLimited = Effect.fn("ModelServerProbe.readLimited")(function* (response: Response, host: string) {

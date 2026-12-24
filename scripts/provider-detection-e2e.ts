@@ -18,6 +18,7 @@ const KEY = "sk-e2e-endpoint-key";
 const HEADER = { name: "X-Team", value: "e2e-header-value" };
 
 interface Seen {
+  chatCheckBytes?: string | undefined;
   path: string;
   authorization: string | null;
   team: string | null;
@@ -50,6 +51,7 @@ async function fakeServer(
   const seen: Seen[] = [];
   const server: Server = createServer((request: IncomingMessage, response) => {
     seen.push({
+      ...(request.method === "POST" ? { chatCheckBytes: request.headers["content-length"] } : {}),
       path: request.url ?? "",
       authorization: request.headers.authorization ?? null,
       team: typeof request.headers["x-team"] === "string" ? request.headers["x-team"] : null,
@@ -554,11 +556,15 @@ try {
   );
   assert.ok(report.ollamaShowHangMs < 1_500, "A slow /api/show ends at the discovery timeout.");
 
-  const bothPaths = await fakeServer(["root-and-v1"], undefined, ["/models", "/v1/models"]);
+  const chatAtVersion = ["/models", "/v1/models", "/v1/chat/completions"];
+  const bothPaths = await fakeServer(["root-and-v1"], undefined, chatAtVersion);
+  const versionOnly = await fakeServer(["v1-only"], undefined, ["/v1/models", "/v1/chat/completions"]);
+  const chatAtRoot = await fakeServer(["agent-model"], undefined, ["/v1/models", "/chat/completions"]);
+  const chatAtBoth = await fakeServer(["mirrored"], undefined, [...chatAtVersion, "/chat/completions"]);
   const rootOnly = await fakeServer(["root-only"], undefined, ["/models"]);
-  const hiddenServer = await fakeServer(["hidden"], undefined, ["/models", "/v1/models"]);
+  const hiddenServer = await fakeServer(["hidden"], undefined, chatAtVersion);
   const keyed = await fakeServer([], undefined, [], ["/v1/models"]);
-  servers.push(bothPaths, rootOnly, hiddenServer, keyed);
+  servers.push(bothPaths, versionOnly, chatAtRoot, chatAtBoth, rootOnly, hiddenServer, keyed);
   const bare = (server: FakeServer) => server.baseUrl.slice(0, -"/v1".length);
   const discoveredBoth = await Effect.runPromise(
     detection.discoverModels({ baseUrl: `${bare(bothPaths)}/`, apiKey: null, headers: [] }),
@@ -577,6 +583,29 @@ try {
     Effect.flip(detection.discoverModels({ baseUrl: bare(keyed), apiKey: "sk-wrong", headers: [] })),
   );
   assert.equal(keyedFailure._tag, "ModelServerRejected", "A refused key at /v1 beats a missing list at the root.");
+  const discoveredVersionOnly = await Effect.runPromise(
+    detection.discoverModels({ baseUrl: bare(versionOnly), apiKey: null, headers: [] }),
+  );
+  assert.equal(discoveredVersionOnly.baseUrl, versionOnly.baseUrl, "A server that answers only at /v1 gets /v1.");
+  const chatAtRootFailure = await Effect.runPromise(
+    Effect.flip(detection.discoverModels({ baseUrl: bare(chatAtRoot), apiKey: null, headers: [] })),
+  );
+  assert.equal(chatAtRootFailure._tag, "ModelListNotFound", "A server with chat only at the root never gets /v1.");
+  const discoveredMirrored = await Effect.runPromise(
+    detection.discoverModels({ baseUrl: bare(chatAtBoth), apiKey: null, headers: [] }),
+  );
+  assert.equal(discoveredMirrored.baseUrl, bare(chatAtBoth), "An address where chat works stays as typed.");
+  assert.ok(
+    [bothPaths, versionOnly, chatAtRoot, chatAtBoth]
+      .flatMap((server) => server.seen)
+      .filter((entry) => entry.path.endsWith("/chat/completions"))
+      .every((entry) => entry.chatCheckBytes === String("{}".length)),
+    "The chat check sends an empty request.",
+  );
+  assert.ok(
+    !rootOnly.seen.some((entry) => entry.path.endsWith("/chat/completions")),
+    "No chat check without a list at /v1.",
+  );
   const explicit = await Effect.runPromise(
     detection.discoverModels({ baseUrl: bothPaths.baseUrl, apiKey: null, headers: [] }),
   );
@@ -625,6 +654,9 @@ try {
     discoveredRootOnly: discoveredRoot.baseUrl,
     discoveredExplicit: explicit.baseUrl,
     keyedFailure: keyedFailure.message,
+    discoveredVersionOnly: discoveredVersionOnly.baseUrl,
+    chatAtRootFailure: chatAtRootFailure.message,
+    discoveredMirrored: discoveredMirrored.baseUrl,
     scannedBare: scannedBoth[0]?.baseUrl,
     scannedHidden: versionedScan.find((server) => server.baseUrl.startsWith(bare(hiddenServer)))?.baseUrl,
   };
