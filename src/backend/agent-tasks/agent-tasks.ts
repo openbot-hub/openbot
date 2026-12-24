@@ -222,9 +222,9 @@ export class AgentTasks implements TaskLanes {
     this.#mailbox = options.mailbox;
     this.#conversation = options.conversation;
     this.#hooks = options.hooks;
-    this.#mailbox.useThreadTitle((taskId) => {
+    this.#mailbox.useThreads((taskId) => {
       const task = this.#store.task(taskId);
-      return task ? fitAgentTaskTitle(task.title) : null;
+      return task ? { title: fitAgentTaskTitle(task.title), origin: task.origin } : null;
     });
   }
 
@@ -960,9 +960,17 @@ export class AgentTasks implements TaskLanes {
     const open = this.#store.openTaskIds(agentId, "ordinary").flatMap((taskId) => this.#store.task(taskId) ?? []);
     const archived = this.#archivedToKeepAFreePlace(open);
     if (open.length - archived.length >= INPUT_LIMITS.agentTasks) return { status: "full" };
+    for (const idle of archived) this.#closeQuietly(idle);
     const task = this.create(agentId, title, "agent");
-    const receipt = yield* enqueue(task.taskId).pipe(Effect.tapError(() => Effect.sync(() => this.discard(task))));
-    this.#archiveIdle(agentId, archived);
+    if (archived.length > 0) this.#hooks.fork(this.#hooks.archived(agentId, archived));
+    const receipt = yield* enqueue(task.taskId).pipe(
+      Effect.tapError(() =>
+        Effect.sync(() => {
+          this.discard(task);
+          if (archived.length > 0) this.changed(agentId);
+        }),
+      ),
+    );
     this.changed(agentId);
     return { status: "started", taskId: task.taskId, receipt };
   });

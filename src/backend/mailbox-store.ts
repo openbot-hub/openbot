@@ -55,6 +55,7 @@ import { StoredStateFailure, storedIO, storedSync, toStoredStateFailure } from "
 
 export type { ExportedAttachmentFile, GeneratedAttachmentSource } from "./attachment-files";
 
+import type { AgentThreadOrigin } from "./agent-threads/agent-thread-store";
 import { isEmptyStoredFile, parseStoredJson } from "./atomic-json-file";
 import { routineNameInLimit } from "./database/legacy-conversation-message";
 import { type MailboxRowLookup, mailboxReactionRowKey } from "./database/mailbox-projection";
@@ -464,6 +465,11 @@ export function cleanReplyReference(reference: string | null | undefined): strin
 
 export const MESSAGING_LANE = "\u0001messaging";
 
+export interface MailboxThread {
+  title: string;
+  origin: AgentThreadOrigin;
+}
+
 export class MailboxStore {
   readonly #statePath: string;
   readonly #files: AttachmentFiles;
@@ -495,7 +501,7 @@ export class MailboxStore {
   readonly #stagedGeneratedAttachments = new Map<string, StoredGeneratedAttachment>();
   #state: StoredState = structuredClone(EMPTY_STATE);
   #taskRunsInProvider: (agentId: string, taskId: string) => boolean = () => false;
-  #threadTitle: (taskId: string) => string | null = () => null;
+  #thread: (taskId: string) => MailboxThread | null = () => null;
   #keptConversationIndex: ConversationIndex | undefined;
   #stateGeneration = 0;
   #generationSource: Pick<StoredState, "messages" | "deliveries" | "idempotency"> | undefined;
@@ -819,8 +825,8 @@ export class MailboxStore {
     return received ? request.senderTaskId : null;
   }
 
-  useThreadTitle(title: (taskId: string) => string | null): void {
-    this.#threadTitle = title;
+  useThreads(thread: (taskId: string) => MailboxThread | null): void {
+    this.#thread = thread;
   }
 
   #threadStarter(taskId: string): string | null {
@@ -833,7 +839,8 @@ export class MailboxStore {
           starters.set(threadTaskId, sender.kind === "agent" ? sender.agentId : null);
       },
     );
-    return this.#keptThreadStarters.index.get(taskId) ?? null;
+    const starter = this.#keptThreadStarters.index.get(taskId) ?? null;
+    return starter !== null && (this.#thread(taskId)?.origin ?? "agent") === "agent" ? starter : null;
   }
 
   teammateStarter(agentId: string, taskId: string): string | null {
@@ -869,8 +876,8 @@ export class MailboxStore {
 
   #recipientThread(message: StoredMessage, senderAgentId: string): AgentExchangeSummary["recipientThread"] {
     if (!message.taskId || this.#threadStarter(message.taskId) !== senderAgentId) return undefined;
-    const title = this.#threadTitle(message.taskId);
-    return title === null ? undefined : { taskId: message.taskId, title };
+    const thread = this.#thread(message.taskId);
+    return thread ? { taskId: message.taskId, title: thread.title } : undefined;
   }
 
   sideThreadWaitsFor(agentId: string, messageId: string): boolean {

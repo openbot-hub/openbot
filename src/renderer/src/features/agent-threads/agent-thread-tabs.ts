@@ -3,7 +3,7 @@ import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { TOAST_DURATION, toast } from "@openbot/ui";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { createScopeGuard } from "../../scope-lifetime";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import {
@@ -539,21 +539,20 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     (key) => tasks.showConversations(key ? key.split("\n") : []),
   );
 
-  createEffect(
-    () => {
-      const beside = held();
-      if (!beside) return null;
-      return {
-        ...beside,
-        listed: tasks.snapshot(beside.agentId) !== undefined,
-        read: tasks.conversation(beside.taskId) !== undefined,
-      };
-    },
-    (beside) => {
-      if (beside && !beside.listed) void tasks.loadTasks(beside.agentId);
-      if (beside && !beside.read) tasks.openTask(beside.agentId, beside.taskId);
-    },
-  );
+  const unlisted = createMemo(() => {
+    const beside = held();
+    return beside && !tasks.snapshot(beside.agentId) ? beside : null;
+  });
+  const unread = createMemo(() => {
+    const beside = held();
+    return beside && !tasks.conversation(beside.taskId) ? beside : null;
+  });
+  createEffect(unlisted, (beside) => {
+    if (beside) void tasks.loadTasks(beside.agentId);
+  });
+  createEffect(unread, (beside) => {
+    if (beside) tasks.openTask(beside.agentId, beside.taskId);
+  });
 
   let reading: ReadonlySet<string> = new Set();
   createEffect(

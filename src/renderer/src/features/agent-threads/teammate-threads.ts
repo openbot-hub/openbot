@@ -20,6 +20,7 @@ export function teammateThreads(input: {
     canStop: canChat,
     stop: (agentId, taskId) => void tasks.stopTask(agentId, taskId),
     threads,
+    loaded: (agentId) => tasks.snapshot(agentId) !== undefined,
     hold: tabs.hold,
   };
 }

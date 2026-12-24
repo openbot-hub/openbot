@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { serializeChatTagReference } from "@openbot/contracts/chat-tag-references";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_PROVIDERS,
   CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
@@ -34,6 +35,7 @@ const { DashboardPagesStore } = await import("../src/backend/dashboard-pages-sto
 const { DashboardPagesService } = await import("../src/main/dashboard-pages-service");
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -636,6 +638,42 @@ async function checkTeammateThreads() {
             .conversationMessages(lead.id)
             .some((message) => message.text === `Result of held-fill-${task.title.split(" ").at(-1)}`),
       ),
+  );
+
+  const threadStore = new AgentThreadStore(database);
+  const open = () => threadStore.openTaskIds(worker.id, "ordinary");
+  const ownThread = threadStore.create({
+    agentId: worker.id,
+    origin: "user",
+    title: "Own thread",
+    titleSource: "auto",
+  });
+  await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: lead.id },
+      recipientAgentIds: [worker.id],
+      taskId: ownThread.taskId,
+      text: "An answer that is the oldest message left.",
+      replyToMessageId: null,
+      expectsReply: false,
+      idempotencyKey: "own-thread-answer",
+    }),
+  );
+  pass(
+    "A thread that a person started never names a teammate as its starter",
+    mailbox.teammateStarter(worker.id, ownThread.taskId) === null &&
+      mailbox
+        .conversationMessages(lead.id)
+        .every(({ exchange }) => exchange?.recipientThread?.taskId !== ownThread.taskId),
+  );
+  while (open().length < INPUT_LIMITS.agentTasks)
+    threadStore.create({ agentId: worker.id, origin: "user", title: "Filler", titleSource: "auto" });
+  const full = open();
+  const roomy = await ask("thread-roomy", { text: "Read this.", newThreadTitle: "Roomy" });
+  pass(
+    "A new thread archives an idle one when the list of the teammate is full",
+    roomy.success && threads().some((task) => task.title === "Roomy") && full.some((id) => !open().includes(id)),
+    roomy.text,
   );
 }
 

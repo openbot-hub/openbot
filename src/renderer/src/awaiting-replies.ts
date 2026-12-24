@@ -37,6 +37,7 @@ export interface TeammateThreads {
   canStop: (agentId: string) => boolean;
   stop: (agentId: string, taskId: string) => void;
   threads: (agentId: string) => ConversationThreads | undefined;
+  loaded: (agentId: string) => boolean;
   hold: (agentId: string, taskId: string) => () => void;
 }
 
@@ -282,7 +283,7 @@ function lastRequestIndexByRecipient(messages: readonly AgentMessage[]): Map<str
   const last = new Map<string, number>();
   messages.forEach((message, index) => {
     const exchange = message.exchange;
-    if (exchange?.direction !== "outgoing" || exchange.expectsReply === false) return;
+    if (exchange?.direction !== "outgoing" || exchange.expectsReply === false || exchange.recipientThread) return;
     for (const delivery of exchange.deliveries) last.set(delivery.recipientAgentId, index);
   });
   return last;

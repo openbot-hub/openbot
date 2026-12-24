@@ -193,6 +193,11 @@ const NEW_ROWS_LIMIT = 8;
 const ANSWER_START_GAP_PX = 16;
 const WAITING_QUESTION_CARD = '.question-prompt-bubble:not([data-state="done"])';
 
+interface BesideFocusRequest {
+  draftKey: string | null;
+  nonce: number;
+}
+
 interface PreviewThreadTarget {
   draftKey: string;
   panelThreadId?: string;
@@ -868,8 +873,8 @@ export function createConversationViewScope(props: ConversationProps) {
   const shownSubagentId = () => (paneShown("subagent") ? panelSubagentId() : null);
   const shownTeammateThread = () => (paneShown("teammate") ? panelTeammateThread() : null);
   const teammateThreadMissing = (agentId: string, taskId: string) => {
-    const threads = props.teammateThreads?.threads(agentId);
-    return threads !== undefined && threads.tasks.length > 0 && !threads.side.thread(taskId);
+    const teammates = props.teammateThreads;
+    return teammates?.loaded(agentId) === true && !teammates.threads(agentId)?.side.thread(taskId);
   };
   function closeTeammateThread() {
     const { panes, files } = sidePanel();
@@ -1354,8 +1359,14 @@ export function createConversationViewScope(props: ConversationProps) {
     setEdit: controller.setThreadQueueEdit,
     persist: persistDrafts,
   });
+  const draftThreads = (key: string | undefined) => {
+    const teammate = panelTeammateThread();
+    if (teammate === null || !key || threadComposer.sideDraftKey(teammate.taskId) !== key) return props.threads;
+    return props.teammateThreads?.threads(teammate.agentId);
+  };
   const threadComposer = createThreadComposerActions({
     props,
+    draftThreads,
     imports: resources.threadImports,
     sendingDrafts: resources.sendingThreadDrafts,
     threadDrafts: controller.threadDrafts,
@@ -1368,7 +1379,7 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const messagePins = createMessagePinsStore({ props });
   const [threadFocusRequest, setThreadFocusRequest] = createSignal(0);
-  const [besideFocusRequest, setBesideFocusRequest] = createSignal(0);
+  const [besideFocusRequest, setBesideFocusRequest] = createSignal<BesideFocusRequest>({ draftKey: null, nonce: 0 });
   const requestThreadFocus = () => setThreadFocusRequest((current) => current + 1);
   const voice = createVoiceStore({
     props,
@@ -1492,7 +1503,7 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   function requestDraftFocus(key: string): void {
     if (threadComposer.openDraftKey() === key) setThreadFocusRequest((current) => current + 1);
-    else if (besideThreadOf(key)) setBesideFocusRequest((current) => current + 1);
+    else if (besideThreadOf(key)) setBesideFocusRequest(({ nonce }) => ({ draftKey: key, nonce: nonce + 1 }));
   }
   const threadDraftShown = (key: string | undefined) =>
     key === threadComposer.openDraftKey() || (key !== undefined && besideThreadOf(key) !== undefined);

@@ -172,10 +172,10 @@ export function ConversationSideThread(props: {
   );
   const fromThread = (open: () => void) => openFileFromThread(props.threadId, open);
   const draftKey = () => threadComposer.sideDraftKey(props.threadId);
-  const shownAt = untrack(besideFocusRequest);
+  const shownAt = untrack(besideFocusRequest).nonce;
   const focusRequest = () => {
     const request = besideFocusRequest();
-    return request > shownAt ? request : undefined;
+    return request.draftKey === draftKey() && request.nonce > shownAt ? request.nonce : undefined;
   };
   const rowImages = () => {
     const key = draftKey();
