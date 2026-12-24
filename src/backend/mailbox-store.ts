@@ -864,6 +864,7 @@ export class MailboxStore {
     if (!message.taskId || message.sender.kind !== "agent") return false;
     if (this.teammateStarter(agentId, message.taskId) !== message.sender.agentId) return false;
     return (
+      message.expectsReply !== false ||
       message.replyToMessageId === null ||
       this.#answeredRequestOf(agentId, { replyToMessageId: message.replyToMessageId }) === undefined
     );

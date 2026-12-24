@@ -640,6 +640,41 @@ async function checkTeammateThreads() {
       ),
   );
 
+  await ask("thread-chatty", { text: "STEP:held-chatty", newThreadTitle: "Chatty" });
+  const chatty = await waitFor("the chatty thread to run", () =>
+    threads().find((task) => task.title === "Chatty" && task.activeTurnId),
+  );
+  const brief = mailbox
+    .conversationMessages(lead.id)
+    .find(({ exchange }) => exchange?.recipientThread?.taskId === chatty.id)?.exchange;
+  assert.ok(brief);
+  const early = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: worker.id },
+      senderTaskId: chatty.id,
+      recipientAgentIds: [lead.id],
+      text: "Early result.",
+      replyToMessageId: brief.messageId,
+      idempotencyKey: "early-result",
+    }),
+  );
+  await ask("thread-chatty-more", { text: "STEP:held-more", replyToMessageId: early.messageId });
+  const more = await waitFor("the follow-up to wait in the thread", () =>
+    threads()
+      .find((task) => task.id === chatty.id)
+      ?.queuedMessages.find((message) => message.text === "STEP:held-more"),
+  );
+  await runCauseEffect(agents.stopTask({ agentId: worker.id, taskId: chatty.id }));
+  const moreStatus = () => mailbox.getDelivery(more.deliveryId)?.delivery.status;
+  pass(
+    "Stop also ends a follow-up on a result that did not say that it needs no reply",
+    moreStatus() === "cancelled",
+    moreStatus(),
+  );
+  release("held-more");
+  await idle(worker.id);
+  await idle(lead.id);
+
   const threadStore = new AgentThreadStore(database);
   const open = () => threadStore.openTaskIds(worker.id, "ordinary");
   const ownThread = threadStore.create({
