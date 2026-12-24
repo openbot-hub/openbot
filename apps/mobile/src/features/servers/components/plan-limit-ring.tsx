@@ -94,7 +94,7 @@ export function PlanLimitRing({
         ) : null}
         <G mask={cutout ? `url(#${maskId})` : undefined}>
           <G rotation={-90} origin={`${center}, ${center}`}>
-            {row.unavailable ? (
+            {windows.length === 0 ? (
               <Circle
                 cx={center}
                 cy={center}

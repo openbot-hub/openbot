@@ -2,6 +2,7 @@ import {
   type AccountUsage,
   type AccountUsageGroup,
   type AccountUsageLimit,
+  type AccountUsageMoney,
   type AccountUsageWindow,
   type AgentProviderId,
   accountUsageCoversModel,
@@ -54,6 +55,7 @@ export interface PlanLimitRow {
   accountId: string | null;
   windows: readonly PlanLimitWindow[];
   listedWindows: readonly PlanLimitListedWindow[];
+  money: readonly AccountUsageMoney[];
   remainingPercent: number;
   tone: PlanLimitTone;
   unavailable: PlanLimitUnavailable | null;
@@ -159,14 +161,17 @@ export function planLimitRows(usage: AccountUsage | null | undefined): PlanLimit
         }),
       );
     });
-    const unavailable = windows.length === 0 && groupWindows.length === 0 ? unavailableReading(limit) : null;
-    if (windows.length === 0 && groupWindows.length === 0 && unavailable === null) continue;
+    const money = limit.money ?? [];
+    const noReading = windows.length === 0 && groupWindows.length === 0 && money.length === 0;
+    const unavailable = noReading ? unavailableReading(limit) : null;
+    if (noReading && unavailable === null) continue;
     const remainingPercent = Math.min(100, ...windows.map((window) => window.remainingPercent));
     rows.push({
       provider: limit.id,
       accountId: limit.accountId ?? null,
       windows,
       listedWindows: groupWindows.length > 0 ? groupWindows : windows.map((window) => ({ ...window, group: null })),
+      money,
       remainingPercent,
       tone: usageTone(remainingPercent),
       unavailable,

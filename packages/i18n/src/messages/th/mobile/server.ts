@@ -1832,6 +1832,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "ทั้งหมด",
   "mobile.server.planLimits.window.cursorModels": "โมเดล Cursor",
   "mobile.server.planLimits.window.otherModels": "โมเดลอื่น",
+  "mobile.server.planLimits.money.balance": "ยอดคงเหลือ",
+  "mobile.server.planLimits.money.spentThisMonth": "ใช้ไปเดือนนี้",
   "mobile.server.settings.updates": "อัปเดต",
   "mobile.server.settings.updateAvailable": "มีอัปเดต",
   "mobile.server.route.updates": "อัปเดต",

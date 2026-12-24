@@ -1562,6 +1562,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "總計",
   "mobile.server.planLimits.window.cursorModels": "Cursor 模型",
   "mobile.server.planLimits.window.otherModels": "其他模型",
+  "mobile.server.planLimits.money.balance": "餘額",
+  "mobile.server.planLimits.money.spentThisMonth": "本月已用",
   "mobile.server.settings.updates": "軟體更新",
   "mobile.server.settings.updateAvailable": "發現新版本",
   "mobile.server.route.updates": "軟體更新",

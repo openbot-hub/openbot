@@ -9,6 +9,7 @@ import {
   type AccountUsagePaceChoice,
   type AccountUsageProviderRow,
   type AccountUsageWindowRow,
+  accountUsageRowHasReading,
   accountUsageRowKey,
   accountUsageRowLabel,
   formatUsageResetIn,
@@ -34,10 +35,12 @@ function order(a: Row, b: Row) {
 
 export function usageRingLayout(rows: readonly Row[], slots: number) {
   const providers = new Set(
-    rows.filter((row) => row.reportsUsage && (row.windows.length || row.readFailed)).map((row) => row.provider),
+    rows
+      .filter((row) => row.reportsUsage && (accountUsageRowHasReading(row) || row.readFailed))
+      .map((row) => row.provider),
   );
   const reported = rows.filter(
-    (row) => providers.has(row.provider) && (row.windows.length || row.readFailed || row.accountName),
+    (row) => providers.has(row.provider) && (accountUsageRowHasReading(row) || row.readFailed || row.accountName),
   );
   const groups = new Map<Row["provider"], Row[]>();
   for (const row of reported) {
@@ -93,7 +96,7 @@ function UsageRing(props: { group: ProviderUsage; pace: Pace; now: number }) {
               r={RING.radius}
               stroke-width={RING.stroke}
               pathLength="100"
-              stroke-dasharray="4 6"
+              stroke-dasharray={row().money.length ? undefined : "4 6"}
             />
           }
         >
@@ -180,6 +183,14 @@ function UsageMeters(props: { row: Row; now: number; pace: Pace }) {
               now={props.now}
               paceShown={props.pace?.shown.includes(accountUsageRowKey(props.row))}
             />
+          </div>
+        )}
+      </For>
+      <For each={props.row.money}>
+        {(money) => (
+          <div class="usage-rail-meter usage-rail-figure">
+            <strong>{money.amount}</strong>
+            <span>{money.label}</span>
           </div>
         )}
       </For>
@@ -393,7 +404,7 @@ function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: n
       <Show
         when={multiple()}
         fallback={
-          <Show when={props.first.windows.length} fallback={<UsageUnavailable row={props.first} />}>
+          <Show when={accountUsageRowHasReading(props.first)} fallback={<UsageUnavailable row={props.first} />}>
             <Show
               when={props.first.windows.some((w) => w.group)}
               fallback={<UsageMeters row={props.first} now={props.now} pace={props.pace} />}
@@ -436,12 +447,13 @@ export function RailUsage(props: UsageActions & { groups: ProviderUsage[]; overf
     const row = props.groups[0]?.reading;
     if (props.overflow || !row) return t("app.rail.moreUsage", { count: count() });
     if (row.verifyAccount) return t("app.rail.usageVerifyAccount", { name: row.name });
-    if (!row.windows.length) return t("app.rail.usageUnavailable", { name: row.name });
+    if (!accountUsageRowHasReading(row)) return t("app.rail.usageUnavailable", { name: row.name });
     return t("app.rail.usageRings", {
       name: row.name,
-      windows: row.windows
-        .map((w) => t("account.usage.row.window", { window: w.label, percent: w.remainingPercent }))
-        .join(", "),
+      windows: [
+        ...row.windows.map((w) => t("account.usage.row.window", { window: w.label, percent: w.remainingPercent })),
+        ...row.money.map((money) => t("account.usage.row.money", { ...money })),
+      ].join(", "),
     });
   };
   const overview = () => sections().some((rows) => rows.length > 1);
