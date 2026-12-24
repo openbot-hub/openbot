@@ -801,7 +801,7 @@ async function main(): Promise<void> {
     const downloadsRoot = join(temporaryRoot, "downloads");
     const statePath = join(temporaryRoot, "browser-tabs.json");
     const browser = new BrowserHost(window, downloadsRoot, statePath, {
-      recordingDurationMs: 500,
+      recordingDurationMs: scenario === "secret-handoff" ? 60_000 : 500,
       recordingMaxConcurrent: 1,
       recordingMaxAggregateBytes: 100 * 1024 * 1024,
       downloadStallMs: STALLED_DOWNLOAD_MS,
@@ -826,7 +826,7 @@ async function main(): Promise<void> {
         } else if (scenario === "agent-tab-background") {
           await runAgentTabBackgroundScenario(browser, origin);
         } else if (scenario === "secret-handoff") {
-          await runSecretHandoffScenario(browser, origin);
+          await runSecretHandoffScenario(browser, origin, downloadsRoot);
         } else if (scenario === "tool-boundary") {
           await runToolBoundaryScenario(browser, origin);
         } else if (scenario === "redirect-navigation") {
@@ -2028,6 +2028,29 @@ async function main(): Promise<void> {
     }
     if (browser.listTabs().find((candidate) => candidate.id === v2Tab.id)?.recording !== false) {
       throw new Error("V2 recording state was not cleaned up.");
+    }
+    const savedVideos = async () => (await readdir(downloadsRoot)).filter((name) => name.endsWith(".webm"));
+    const videosBefore = await savedVideos();
+    const heldRecording = await callBrowserTool(browser, "recording_start", { tabId: v2Tab.id });
+    if (!heldRecording.success) throw new Error(`V2 held recording did not start: ${toolError(heldRecording)}`);
+    const heldWait = callBrowserTool(browser, "wait_for", {
+      tabId: v2Tab.id,
+      text: "text that never shows",
+      timeoutMs: 2_000,
+    });
+    const heldTakeover = runCauseEffect(browser.beginTakeover(v2Tab.id));
+    await waitFor(
+      async () => browser.listTabs().find((candidate) => candidate.id === v2Tab.id)?.recording === false,
+      "the recording to end while the person has the tab",
+    );
+    await Promise.all([heldWait, heldTakeover]);
+    browser.endTakeover(v2Tab.id);
+    if ((await savedVideos()).length !== videosBefore.length) {
+      throw new Error("V2 kept the video file of a page that a person had.");
+    }
+    const heldStopped = await callBrowserTool(browser, "recording_stop", { tabId: v2Tab.id });
+    if (heldStopped.success || !toolError(heldStopped).includes("not being recorded")) {
+      throw new Error("V2 returned a recording that shows the page while the person had the tab.");
     }
     const { tab: actionNavigationTab, contents: actionNavigationContents } = await openTabWithContents(
       browser,

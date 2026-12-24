@@ -172,6 +172,7 @@ import {
   requestFollowUps,
 } from "@openbot/team-client/follow-ups";
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client/remote-directory";
+import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
 import {
   cancelHostUpdate,
   checkHostForUpdate,
@@ -1636,6 +1637,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     () => workspace.state.host?.hostId ?? "",
   );
   onCleanup(workflowPreviews.dispose);
+  const workflowMedia = createWebAttachmentMedia(
+    workspace.runtime,
+    () => workspace.state.host?.hostId ?? "",
+    undefined,
+    undefined,
+    MOBILE_ATTACHMENT_BYTES,
+  );
+  onCleanup(workflowMedia.dispose);
   const workflowHost = webWorkflowHost({
     request: () => hostRequest(),
     capabilities: () => workspace.state.capabilities,
@@ -1650,7 +1659,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
     githubConnector: githubPort,
     hostId: () => workspace.state.host?.hostId,
-    attachmentMedia: runtime.attachmentMedia,
+    attachmentMedia: workflowMedia,
     previewMedia: workflowPreviews,
     download: (attachmentId) => workspace.runtime.download(attachmentId),
     saveFile: createWebFileSaver(),
