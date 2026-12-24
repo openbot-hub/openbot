@@ -731,7 +731,10 @@ export class BrowserHost {
   readonly #proxyLock = Semaphore.makeUnsafe(1);
   readonly #proxyFailures = new Map<string, { failure: BrowserProxyFailure; memberId: string | null }>();
   readonly #proxySignInRefused = new WeakSet<BrowserHostTab>();
-  readonly #pagePartProxyNotes = new WeakMap<BrowserHostTab, { document: number; errorsSinceNote: number }>();
+  readonly #pagePartProxyNotes = new WeakMap<
+    BrowserHostTab,
+    { document: number; clears: number; errorsSinceNote: number }
+  >();
   readonly #quitShortcut: (input: Input) => boolean;
   readonly #siteMemories: (agentId: string, hostname: string) => BrowserSiteMemory[];
   readonly #userBrowsing: BrowserUserBrowsing | null;
@@ -4696,15 +4699,18 @@ export class BrowserHost {
 
   #notePagePartProxyFailure(tab: BrowserHostTab, url: string, error: string): void {
     const noted = this.#pagePartProxyNotes.get(tab);
+    const current = { document: tab.documents, clears: tab.diagnostics.clears };
     const errorsSinceNote =
-      noted?.document === tab.documents ? noted.errorsSinceNote + 1 : PAGE_PART_PROXY_NOTE_INTERVAL;
+      noted?.document === current.document && noted.clears === current.clears
+        ? noted.errorsSinceNote + 1
+        : PAGE_PART_PROXY_NOTE_INTERVAL;
     if (errorsSinceNote < PAGE_PART_PROXY_NOTE_INTERVAL) {
-      this.#pagePartProxyNotes.set(tab, { document: tab.documents, errorsSinceNote });
+      this.#pagePartProxyNotes.set(tab, { ...current, errorsSinceNote });
       return;
     }
     const note = this.#pagePartProxyNote(tab, url);
     if (note === null) return;
-    this.#pagePartProxyNotes.set(tab, { document: tab.documents, errorsSinceNote: 0 });
+    this.#pagePartProxyNotes.set(tab, { ...current, errorsSinceNote: 0 });
     tab.diagnostics.add({ kind: "network", level: "error", message: `${note} (${error})`, ...diagnosticUrlField(url) });
   }
 
