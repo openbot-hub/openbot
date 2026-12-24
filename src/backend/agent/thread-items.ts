@@ -447,6 +447,7 @@ export function continuesInNewSession(provider: AgentProvider, refusedFailure: s
   return (
     refusesUnreadableFile(provider, refusedFailure) ||
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
+    refusedFailure === sourceText("error.provider.claudeContextFull") ||
     (runsOnPiClient(provider) &&
       refusedFailure === sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) }))
   );
