@@ -373,15 +373,25 @@ try {
     provider: "OpenCode",
     detail: "The plugin folder is missing.",
   });
-  assert.equal(
+  const exitError = (text: string) =>
     workflowGenerationError(
-      new Error(sourceText("error.agent.profileFailed"), {
-        cause: new ProviderReportedError(writtenOutput, "provider_exited"),
-      }),
+      new Error(sourceText("error.agent.profileFailed"), { cause: new ProviderReportedError(text, "provider_exited") }),
       "opencode",
-    ),
+    );
+  assert.equal(
+    exitError(writtenOutput),
     sourceText("error.workflow.providerRefused", { reason: writtenOutput }),
     "What a provider wrote before it stopped stays in the step error.",
+  );
+  assert.equal(
+    exitError(sourceText("error.provider.cpuUnsupported")),
+    sourceText("error.provider.cpuUnsupported"),
+    "A known cause of a stopped provider stays, because the same step fails again.",
+  );
+  assert.equal(
+    exitError(sourceText("error.provider.piThreadStopped")),
+    sourceText("error.workflow.modelStopped"),
+    "A stopped Pi does not tell a workflow user to send a message.",
   );
 
   const usageLimitSignals = async (errorName: string): Promise<[string, string[]]> => {

@@ -31,21 +31,26 @@ export function workflowGenerationError(
   const reason = turnFailed && !ownText ? shortReason(said) : null;
   const refusal = providerRefusal(failure, reason);
   if (refusal) return refusal;
-  if (reason) return namedProviderCauseText(said) ?? sourceText("error.workflow.providerRefused", { reason });
+  const chatText = turnFailed ? stepTextOfChatText(said) : null;
+  if (chatText) return chatText;
+  if (reason) return sourceText("error.workflow.providerRefused", { reason });
   if (!ownText) return sourceText("error.workflow.modelFailed");
-  if (said === sourceText("error.provider.opencodeContextFull")) return sourceText("error.workflow.inputTooLong");
   const causeCode = reported instanceof ProviderReportedError ? reported.causeCode : null;
   return stepCauseText(causeCode) ?? (isProviderText(said) ? said : sourceText("error.workflow.modelFailed"));
 }
 
-function namedProviderCauseText(said: string): string | null {
+function stepTextOfChatText(said: string): string | null {
   const keys = matchingSourceKeys(said);
   if (keys.length !== 1) return null;
   switch (keys[0]) {
     case "error.provider.acpProcessStopped":
+    case "error.provider.piThreadStopped":
+    case "error.provider.hermesConnectionLost":
       return sourceText("error.workflow.modelStopped");
     case "error.provider.acpNoAnswer":
       return sourceText("error.workflow.modelNoAnswer");
+    case "error.provider.opencodeContextFull":
+      return sourceText("error.workflow.inputTooLong");
   }
   return null;
 }
@@ -60,8 +65,6 @@ function stepCauseText(causeCode: CauseCode | null): string | null {
       return sourceText("error.workflow.inputTooLong");
     case "empty_answer":
       return sourceText("error.workflow.modelNoAnswer");
-    case "provider_exited":
-      return sourceText("error.workflow.modelStopped");
   }
   return null;
 }
