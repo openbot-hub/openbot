@@ -4628,7 +4628,6 @@ export class ProviderRuntime implements ProviderPort {
     const failed = state === "error" || state === "sign-in-required";
     if (!failed || this.#clients.has(provider) || this.#cliSources.get(provider)?.source !== "managed") return;
     this.#copyFallback.delete(provider);
-    this.#copyChosen.delete(provider);
   }
 
   readonly #endSignedOutClient = Effect.fn("ProviderRuntime.endSignedOutClient")(function* (
@@ -4891,7 +4890,9 @@ export class ProviderRuntime implements ProviderPort {
                   if (
                     stage === "initialize" &&
                     !isOpenCodeInternalFailure(failed) &&
-                    this.#copyCanReplace(provider, cli) &&
+                    (this.#copyCanReplace(provider, cli) ||
+                      this.#copyFallback.has(provider) ||
+                      this.#copyChosen.has(provider)) &&
                     !disposed()
                   )
                     this.#scheduleRestart(provider, 5_000 * 2 ** ((this.#startFailures.get(provider) ?? 1) - 1), true);
