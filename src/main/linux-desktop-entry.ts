@@ -1,19 +1,6 @@
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import {
-  access,
-  lstat,
-  mkdir,
-  readdir,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  stat,
-  unlink,
-  utimes,
-  writeFile,
-} from "node:fs/promises";
+import { access, lstat, mkdir, readdir, readFile, realpath, stat, unlink, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -21,6 +8,7 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Message, sessionBus } from "@particle/dbus-next";
 import { Effect, Schema, Semaphore } from "effect";
 import { nativeImage } from "electron";
+import { writeFileAtomically } from "../backend/atomic-json-file";
 import { causeHelpers } from "../backend/effect-boundary";
 import { isNixStoreInstall } from "./update-service";
 
@@ -275,7 +263,7 @@ const installThemeIcon = Effect.fn("LinuxDesktopEntry.installThemeIcon")(functio
       const icon = yield* desktopEntrySync(() => themeIconPng(iconPath));
       if (icon.equals(yield* readIcon(path))) return false;
       yield* desktopEntryIO(() => mkdir(directory, { recursive: true }));
-      yield* desktopEntryIO(() => replaceIcon(path, icon));
+      yield* rewrap(writeFileAtomically(path, icon));
       logger.info(`Installed the launcher icon at ${path}.`);
       return true;
     }),
@@ -292,17 +280,6 @@ const installThemeIcon = Effect.fn("LinuxDesktopEntry.installThemeIcon")(functio
   );
   return iconPath;
 });
-
-async function replaceIcon(path: string, icon: Buffer): Promise<void> {
-  const temporaryPath = `${path}.${process.pid}.tmp`;
-  try {
-    await writeFile(temporaryPath, icon, { mode: 0o644 });
-    await rename(temporaryPath, path);
-  } catch (cause) {
-    await rm(temporaryPath, { force: true }).catch(() => undefined);
-    throw cause;
-  }
-}
 
 function markThemeChanged(themeDirectory: string): Effect.Effect<void> {
   const now = new Date();
@@ -365,7 +342,7 @@ class DesktopEntryFailure extends Schema.TaggedError<DesktopEntryFailure>()("Des
   cause: Schema.Defect(),
 }) {}
 
-const { io: desktopEntryIO, sync: desktopEntrySync } = causeHelpers(DesktopEntryFailure);
+const { io: desktopEntryIO, sync: desktopEntrySync, rewrap } = causeHelpers(DesktopEntryFailure);
 
 function quoteExecutable(path: string): string {
   return `"${path.replace(/(["`$\\])/gu, "\\$1")}"`;
