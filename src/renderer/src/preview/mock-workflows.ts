@@ -18,6 +18,7 @@ import {
   type WorkflowBuilderSession,
   type WorkflowConcurrency,
   type WorkflowDetail,
+  type WorkflowEdge,
   type WorkflowFoldersSnapshot,
   type WorkflowGitHubCatalog,
   type WorkflowGitHubDelivery,
@@ -394,14 +395,14 @@ export function mockWorkflows(
   };
   const inputsStart = (
     graph: WorkflowGraph,
-    nodeId: string,
+    before: readonly WorkflowEdge[],
     inputs: ReturnType<typeof inputsOf>,
     latest: ReadonlyMap<string, WorkflowStep>,
   ) => {
     const constants = new Set(
       graph.nodes.filter((node) => isWorkflowConstantInputKind(node.kind)).map((node) => node.id),
     );
-    const live = graph.edges.filter((edge) => edge.to === nodeId && !constants.has(edge.from));
+    const live = before.filter((edge) => !constants.has(edge.from));
     if (inputs.some((input) => !constants.has(input.from))) return true;
     return (
       inputs.length > 0 && (live.length === 0 || live.some((edge) => endedWithoutAnswer(graph, edge.from, latest)))
@@ -427,7 +428,7 @@ export function mockWorkflows(
         )
           continue;
         const inputs = inputsOf(graph, node.id, latest);
-        if (before.length > 0 && !inputsStart(graph, node.id, inputs, latest)) {
+        if (before.length > 0 && !inputsStart(graph, before, inputs, latest)) {
           if (!current) {
             const skipped = addStep(run.workflowId, runId, node, "", recordOf(graph, node, latest));
             clearTimeout(timers.get(skipped.id));
