@@ -62,6 +62,7 @@ export interface SetupProviderProps {
   providerKeys?: ProviderKeyApi | undefined;
   connection?: ProviderConnectionApi | undefined;
   onRefreshProviders?: (() => void | Promise<void>) | undefined;
+  onRecheckProviders?: (() => void | Promise<void>) | undefined;
   onAddCustomProvider?: ((value: SaveCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
   onDeleteCustomProvider?: ((id: string) => Promise<CustomProviderRestart>) | undefined;
   customProviders?: readonly CustomProviderSummary[] | undefined;
@@ -548,8 +549,8 @@ export function createSetupProviders(
     }
   }
 
-  async function refreshProviders(): Promise<void> {
-    if (!props.onRefreshProviders || props.refreshingProviders) return;
+  async function refreshProviders(refresh = props.onRefreshProviders): Promise<void> {
+    if (!refresh || props.refreshingProviders) return;
     setError("");
     setProviderErrors({});
     for (const provider of SETUP_PROVIDERS) {
@@ -558,7 +559,7 @@ export function createSetupProviders(
       connectionStartingMessages.delete(provider.id);
     }
     try {
-      await props.onRefreshProviders();
+      await refresh();
     } catch (cause) {
       setError(t("onboarding.error.refresh"), cause);
     }
