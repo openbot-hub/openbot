@@ -862,7 +862,9 @@ the host copies their visits with their read positions.
 A server transfer keeps this state in the `listed` field of each thread in the chat index. A routine
 thread that a member of the source opened, or that was never hidden, is in the list of every member
 after the import. Other routine threads stay hidden. A file from an older version has no `listed`
-field: the import then lists the routine threads that are not archived.
+field: the import then lists the routine threads that are not archived. The thread of
+a workflow step moves to the archive: the imported workflow has a new ID, so its next run starts a new
+thread. The same applies to the thread of a routine that the import could not create.
 
 The host archives the routine thread when the last run ends if no member has opened it.
 This also applies when the run fails, stops or returns no update. The host waits for active
