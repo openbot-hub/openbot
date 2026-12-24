@@ -3559,9 +3559,14 @@ export function createConversationViewScope(props: ConversationProps) {
       if (reply) followDictatedThreadReply(reply.thread, reply.view);
     },
   );
-  async function speakToThread(agentId: string, taskId: string, text: string): Promise<boolean> {
+  async function speakToThread(
+    agentId: string,
+    taskId: string,
+    speak: SideThread["onSpeak"],
+    text: string,
+  ): Promise<boolean> {
     const thread = threadSpeaker(agentId, taskId);
-    const messageId = await props.threads?.side.thread(taskId)?.onSpeak?.(text);
+    const messageId = await speak?.(text);
     if (!messageId) return false;
     claimDictatedSend(thread)?.(messageId);
     const view = untrack(() => threadReplyView(taskId));
@@ -3580,6 +3585,9 @@ export function createConversationViewScope(props: ConversationProps) {
   onCleanup(() => controller.voiceSessions.release());
   const startVoiceConversation = ({ agentId, taskId }: VoiceChat, startMuted: boolean) => {
     const serverId = props.server?.id ?? "local";
+    const callAgent = () =>
+      props.agent?.id === agentId ? props.agent : props.agents.find((item) => item.id === agentId);
+    const speak = taskId === null ? undefined : untrack(() => props.threads?.side.thread(taskId)?.onSpeak);
     return createVoiceConversation({
       agentId,
       taskId,
@@ -3589,18 +3597,18 @@ export function createConversationViewScope(props: ConversationProps) {
       agent: conversationRuntime(props).agent,
       hearsAudio: () => {
         if (actions.composerAnswersPrompt()) return false;
-        const agent = props.agent?.id === agentId ? props.agent : props.agents.find((item) => item.id === agentId);
+        const agent = callAgent();
         return agent !== undefined && agentHearsAudio(agent, props.modelOptions);
       },
       submit: (draft, target, submittedSnapshot, voice) =>
         taskId === null
           ? actions.submitMessage(draft, target, submittedSnapshot, voice)
-          : speakToThread(agentId, taskId, draft.text),
+          : speakToThread(agentId, taskId, speak, draft.text),
       serverOnline: () => props.server?.kind !== "remote" || props.server.state === "online",
       progressUpdate: (message) => !channel && isProgressBubbleItemId(message.id, props.agent?.provider),
       keepsRecording: !channel && taskId === null,
       inChannel: Boolean(channel),
-      agentName: () => (channel ? channel.voiceAgent() : props.agent)?.name,
+      agentName: () => (channel ? channel.voiceAgent() : callAgent())?.name,
       end: () => controller.voiceSessions.stop({ agentId, taskId }),
       keepWords: (words) => keepSpokenWords({ agentId, taskId }, serverId, words),
       showFailure: (message) => {
