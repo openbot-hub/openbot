@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
-import type { DeliveryContext, MailboxStore } from "../mailbox-store";
+import { type DeliveryContext, INTERRUPT_NOTICE_END, type MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { DrainScheduler } from "./drain-scheduler";
@@ -70,15 +70,24 @@ export class AgentInterruptTool {
       return yield* new ToolOperationFailed({ cause: new Error(unknownAgentMessage(agentId, candidates)) });
     }
 
+    let cancelledMessages = yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
     if (this.#mailbox.startingDeliveryForAgent(agentId, null)) {
       const start = this.#drain.mainLaneTaskFor(agentId);
-      if (start) yield* Effect.interruptible(Effect.ignore(start)).pipe(Effect.timeoutOption(STARTING_TURN_WAIT_MS));
+      if (start) {
+        yield* Effect.interruptible(Effect.ignore(start)).pipe(Effect.timeoutOption(STARTING_TURN_WAIT_MS));
+        cancelledMessages += yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
+      }
     }
     if (this.#mailbox.startingDeliveryForAgent(agentId, null)) {
-      return openBotToolFailure(sourceText("error.backend.interruptStarting"));
+      const state = { cancelledMessages, starting: true };
+      if (cancelledMessages === 0) return openBotToolFailure(sourceText("error.backend.interruptStarting"), state);
+      return openBotToolResult({
+        ...state,
+        interruptedTurnId: null,
+        note: sourceText("error.backend.interruptStartingCancelled"),
+      });
     }
 
-    const cancelledMessages = yield* toolStep(() => this.#cancelQueuedFrom(agentId, callerAgentId));
     const refuse = (message: string) =>
       openBotToolFailure(message, cancelledMessages > 0 ? { cancelledMessages } : undefined);
 
@@ -188,7 +197,7 @@ export class AgentInterruptTool {
         ? `I interrupted your turn for my message ${messageId}.`
         : "I interrupted the turn that you ran for my message.",
       reason ? `Reason: ${reason}` : null,
-      "Do not resume that work unless I send you a new request. I do not need a result for it, and I do not need a reply to this notice.",
+      INTERRUPT_NOTICE_END,
     ]
       .filter(Boolean)
       .join("\n");
