@@ -993,6 +993,12 @@ export class OpenBotToolRouter {
           Effect.catch(() => Effect.succeed(null)),
         ),
       recentThreads: (agentId, after, limit, last) => options.tasks.recent(agentId, after, limit, last),
+      waitingMessages: (agentId, threadId) => {
+        const taskId = options.tasks.taskForThread(threadId);
+        return taskId === null
+          ? []
+          : options.mailbox.waitingUserMessages(agentId, taskId).map(({ delivery }) => delivery);
+      },
     });
     this.#store = options.store;
     this.#mailbox = options.mailbox;
@@ -1303,10 +1309,20 @@ export class OpenBotToolRouter {
               : searchAll
                 ? this.#history.searchAll(scope.agentId, scope.threadId, params.arguments)
                 : readsOne
-                  ? this.#history.call(scope.agentId, targetThreadId ?? scope.threadId, "history_read", {
-                      ...(typeof limit === "number" ? { limit } : {}),
-                    })
-                  : this.#history.call(scope.agentId, targetThreadId ?? scope.threadId, params.tool, params.arguments);
+                  ? this.#history.call(
+                      scope.agentId,
+                      targetThreadId ?? scope.threadId,
+                      "history_read",
+                      { ...(typeof limit === "number" ? { limit } : {}) },
+                      scope.threadId,
+                    )
+                  : this.#history.call(
+                      scope.agentId,
+                      targetThreadId ?? scope.threadId,
+                      params.tool,
+                      params.arguments,
+                      scope.threadId,
+                    );
             const historyFailure = (error: unknown) =>
               Effect.sync(() => {
                 if (error instanceof z.ZodError) {

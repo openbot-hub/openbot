@@ -1397,6 +1397,18 @@ export function agentNamesById(agents: AgentSummary[]): ReadonlyMap<string, stri
   return new Map(agents.map((agent) => [agent.id, agent.name]));
 }
 
+export function stoppedBeforeStart(message: ConversationMessage): boolean {
+  return (
+    message.author === "user" &&
+    message.source === "user" &&
+    message.delivery?.status === "interrupted" &&
+    message.turnId === undefined
+  );
+}
+
+const NOT_STARTED_NOTE =
+  "[This message was stopped before you got it. Do not do its work unless the user asks for it again.]";
+
 export function renderHandoffMessage(
   message: ConversationSnapshot["messages"][number],
   agentNames: ReadonlyMap<string, string>,
@@ -1409,7 +1421,10 @@ export function renderHandoffMessage(
       ? ` ${personLabel(message.senderMember)}`
       : "";
   const body = displayMessageReferences(message.text, message.attachments ?? [], agentNames);
-  return [`[${message.createdAt}] ${message.author}${sender}:`, body, attachmentMetadata].filter(Boolean).join("\n");
+  const note = stoppedBeforeStart(message) ? NOT_STARTED_NOTE : "";
+  return [`[${message.createdAt}] ${message.author}${sender}:`, note, body, attachmentMetadata]
+    .filter(Boolean)
+    .join("\n");
 }
 
 const SENDER_ROLE_LABELS: Record<TeamRole, string> = {
