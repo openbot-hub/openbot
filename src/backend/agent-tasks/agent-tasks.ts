@@ -488,7 +488,9 @@ export class AgentTasks implements TaskLanes {
       title: task.title,
       outcome,
       closed: task.closedAt !== null,
-      working: this.works(task),
+      continues: this.#inSelfStartedTurn(
+        this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId ?? null,
+      ),
       stillRunning,
       queued,
       resultsShown: this.#reportResults.get(task.taskId)?.get(messageId) ?? this.#resultsInChat(task),
@@ -1360,6 +1362,7 @@ export class AgentTasks implements TaskLanes {
         const announced = !event.quiet && !event.continues;
         const reports = announced && this.#reportsTurn(task, event);
         const direct = reports && this.#decideDirectReport(task, event);
+        this.#noteShownAnswer(task.taskId, event, direct);
         this.#progress.delete(task.taskId);
         this.#store.setOutcome(
           task.taskId,
@@ -1569,7 +1572,7 @@ export class AgentTasks implements TaskLanes {
   }
 
   works(task: AgentThreadRecord): boolean {
-    return task.closedAt === null && !this.#finished(task) && this.publicTask(task).hold === null;
+    return this.publicTask(task).state === "running";
   }
 
   unfinished(task: AgentThreadRecord): boolean {
@@ -1607,22 +1610,23 @@ export class AgentTasks implements TaskLanes {
     const createdAt = new Date().toISOString();
     chat.messages.push({ id, author: "assistant", source: "assistant", text, createdAt, status: "completed" });
     this.#conversation.emitConversation(chat, "conversation.task-report-shown", { taskId: task.taskId, turnId });
-    this.#answerShown(task, id);
     return createdAt;
   }
 
-  #answerShown(task: AgentThreadRecord, messageId: string): void {
-    this.#shownAnswers.delete(task.taskId);
-    this.#shownAnswers.set(task.taskId, messageId);
+  #noteShownAnswer(taskId: string, event: AgentTurnCompletedEvent, direct: boolean): void {
+    if (direct || (event.origin ?? "unknown") !== "unknown") this.#shownAnswers.delete(taskId);
+    if (!direct) return;
+    this.#shownAnswers.set(taskId, shownReportId(taskId, event.turnId));
     const oldest = this.#shownAnswers.keys().next().value;
     if (this.#shownAnswers.size > DIRECT_REPORTS_KEPT && oldest !== undefined) this.#shownAnswers.delete(oldest);
-    this.changed(task.agentId);
+  }
+
+  #inSelfStartedTurn(activeTurnId: string | null): boolean {
+    return activeTurnId !== null && this.#hooks.selfStartedTurn?.(activeTurnId) === true;
   }
 
   #continuedAnswerId(taskId: string, activeTurnId: string | null): string | undefined {
-    return activeTurnId !== null && this.#hooks.selfStartedTurn?.(activeTurnId)
-      ? this.#shownAnswers.get(taskId)
-      : undefined;
+    return this.#inSelfStartedTurn(activeTurnId) ? this.#shownAnswers.get(taskId) : undefined;
   }
 
   shownReports(

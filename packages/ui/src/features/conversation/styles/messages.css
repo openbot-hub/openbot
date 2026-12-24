@@ -204,8 +204,7 @@
   flex: none;
 }
 
-.message-entry-with-author > .ui-message-content > .message-pinned,
-.message-entry-with-author > .ui-message-content > .message-still-working {
+.message-entry-with-author > .ui-message-content > .message-pinned {
   grid-column: 2;
   grid-row: 3;
 }
