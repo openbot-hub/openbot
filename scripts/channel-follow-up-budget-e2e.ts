@@ -795,6 +795,17 @@ try {
   settle(stoppedByPerson.channelId);
 
   const needed = await afterFollowUp("Continue starts a replaced part that new work needs");
+  const nestedId = randomUUID();
+  service.store.update(service.store.get(needed.channelId), {
+    tasks: [
+      {
+        ...taskById(needed.channelId, needed.originalId),
+        id: nestedId,
+        parentTaskId: needed.originalId,
+        instruction: "Find a title for the notes.",
+      },
+    ],
+  });
   const neededTurn = await startLead(needed.channelId, needed.rootId);
   const dependent = await give(needed.channelId, neededTurn, reviewer, "Send the notes.", {
     dependencies: [needed.originalId],
@@ -807,6 +818,11 @@ try {
     taskById(needed.channelId, needed.originalId).error,
     null,
     "The new subtask waits for a subtask that Continue left out.",
+  );
+  assert.equal(
+    taskById(needed.channelId, nestedId).state,
+    "paused",
+    "Continue started a replaced part of the subtask that the new work needs.",
   );
   settle(needed.channelId);
 

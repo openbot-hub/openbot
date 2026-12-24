@@ -4975,22 +4975,18 @@ export function descendants(tasks: readonly ChannelTask[], id: string): ChannelT
 }
 function branchWithoutReplacedWork(tasks: readonly ChannelTask[], id: string): ChannelTask[] {
   const byId = new Map(tasks.map((task) => [task.id, task]));
-  const branch = descendants(tasks, id);
-  const partIds = (task: ChannelTask) => descendants(tasks, task.id).map((part) => part.id);
-  const replaced = branch.filter((task) => {
-    const parent = task.parentTaskId ? byId.get(task.parentTaskId) : undefined;
-    return task.id !== id && task.error === PARENT_REQUEST_CHANGED && parent && !parent.dependencies.includes(task.id);
-  });
-  const skipped = new Set(replaced.flatMap(partIds));
-  const continued = branch.filter((task) => !skipped.has(task.id));
-  for (const task of continued)
-    for (const dependency of branch)
-      if (skipped.has(dependency.id) && task.dependencies.includes(dependency.id))
-        for (const partId of partIds(dependency)) {
-          const part = byId.get(partId);
-          if (part && skipped.delete(partId)) continued.push(part);
-        }
-  return branch.filter((task) => !skipped.has(task.id));
+  const branch = new Map(descendants(tasks, id).map((task) => [task.id, task]));
+  const kept = new Set([id]);
+  for (const keptId of kept) {
+    const awaited = branch.get(keptId)?.dependencies ?? [];
+    for (const task of tasks) {
+      const replaced =
+        task.error === PARENT_REQUEST_CHANGED && byId.get(keptId)?.dependencies.includes(task.id) === false;
+      if ((task.parentTaskId === keptId && !replaced) || (branch.has(task.id) && awaited.includes(task.id)))
+        kept.add(task.id);
+    }
+  }
+  return [...branch.values()].filter((task) => kept.has(task.id));
 }
 function channelMemoryFullReason(memories: readonly ChannelMemory[], limit: number, memoriesHidden: boolean): string {
   const full = `This channel has ${memories.length} of ${limit} memories.`;
