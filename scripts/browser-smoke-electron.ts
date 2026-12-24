@@ -2023,6 +2023,8 @@ async function main(): Promise<void> {
     if (browser.listTabs().find((candidate) => candidate.id === v2Tab.id)?.recording !== false) {
       throw new Error("V2 recording state was not cleaned up.");
     }
+    const savedVideos = async () => (await readdir(downloadsRoot)).filter((name) => name.endsWith(".webm"));
+    const videosBefore = await savedVideos();
     const heldRecording = await callBrowserTool(browser, "recording_start", { tabId: v2Tab.id });
     if (!heldRecording.success) throw new Error(`V2 held recording did not start: ${toolError(heldRecording)}`);
     const heldWait = callBrowserTool(browser, "wait_for", {
@@ -2037,6 +2039,9 @@ async function main(): Promise<void> {
     );
     await Promise.all([heldWait, heldTakeover]);
     browser.endTakeover(v2Tab.id);
+    if ((await savedVideos()).length !== videosBefore.length) {
+      throw new Error("V2 kept the video file of a page that a person had.");
+    }
     const heldStopped = await callBrowserTool(browser, "recording_stop", { tabId: v2Tab.id });
     if (heldStopped.success || !toolError(heldStopped).includes("not being recorded")) {
       throw new Error("V2 returned a recording that shows the page while the person had the tab.");

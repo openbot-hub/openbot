@@ -2121,9 +2121,7 @@ export class BrowserHost {
     return this.#enqueue(
       tabId,
       () =>
-        recordedAtStart || this.#recorder.isRecording(tabId)
-          ? this.#recorder.discard(tabId, "tab-closed")
-          : Effect.void,
+        recordedAtStart || this.#recorder.isRecording(tabId) ? this.#recorder.discardWithVideo(tabId) : Effect.void,
       true,
     );
   }

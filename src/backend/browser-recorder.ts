@@ -320,7 +320,7 @@ export class BrowserRecorder {
     this: BrowserRecorder,
     tabId: string,
     reason: BrowserRecordingArtifact["stoppedReason"] = "tab-closed",
-  ): Effect.fn.Return<void, BrowserOperationError> {
+  ): Effect.fn.Return<BrowserRecordingArtifact | undefined, BrowserOperationError> {
     const session = this.#sessions.get(tabId);
     if (session) {
       const finalization = session.finalizing;
@@ -334,8 +334,18 @@ export class BrowserRecorder {
         yield* this.#discardSession(session, true);
       }
     }
+    const ended = this.#artifacts.get(tabId);
     this.#artifacts.delete(tabId);
     this.#errors.delete(tabId);
+    return ended;
+  });
+
+  readonly discardWithVideo = Effect.fn("BrowserRecorder.discardWithVideo")(function* (
+    this: BrowserRecorder,
+    tabId: string,
+  ): Effect.fn.Return<void, BrowserOperationError> {
+    const ended = yield* this.discard(tabId);
+    if (ended) yield* browserCall(() => rm(ended.path, { force: true }));
   });
 
   readonly destroy = Effect.fn("BrowserRecorder.destroy")(function* (

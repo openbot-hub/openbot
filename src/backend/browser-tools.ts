@@ -587,13 +587,12 @@ export const BROWSER_TOOL_DEFINITIONS = [
   }),
   browserTool({
     name: "recording_start",
-    description:
-      "Start a sandboxed video-only WebM recording of a tab. It stops automatically after 5 minutes or 100 MB, and when submit_secret or an approved fill_card starts. The video up to then is kept: call recording_stop to get it. To record more, call recording_start again; on a page that received a password, code or card, it works only after the tab opens a new page.",
+    description: "Start a silent WebM recording of a tab. It ends at 5 minutes, 100 MB, submit_secret or fill_card.",
     shape: { tabId },
   }),
   browserTool({
     name: "recording_stop",
-    description: "Stop a tab recording and return the saved Downloads path and artifact metadata.",
+    description: "Stop a tab recording, or get one that ended. Returns the Downloads path and metadata.",
     shape: { tabId },
   }),
   browserTool({
