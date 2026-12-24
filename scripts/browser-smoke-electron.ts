@@ -3443,9 +3443,10 @@ async function readNewTabFocus(
         }),
       ),
     );
+    const earlierTabIds = new Set(browser.listTabs().map((tab) => tab.id));
     await openTab();
     const created = await loaded;
-    const newTab = await waitForValue(() => browser.listTabs().find((tab) => tab.id !== tabId));
+    const newTab = await waitForValue(() => browser.listTabs().find((tab) => !earlierTabIds.has(tab.id)));
     await runCauseEffect(browser.close(newTab.id));
     return { focused, created };
   };
