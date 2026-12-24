@@ -206,6 +206,8 @@ const MISTRAL_OTHER_CALLS = [
   { toolCallId: "vibe-edit", title: "mcp_openbot.send_message", kind: "edit", untitledPermission: true },
 ];
 
+const ACCENTED_FOLDER = "Résumés";
+
 function sandboxCalls(name: string) {
   const folder = join(root, name);
   return [
@@ -239,6 +241,12 @@ function sandboxCalls(name: string) {
       title: "Edit case.md",
       kind: "edit",
       locations: [{ path: join(folder, "workspace", "case.md").toUpperCase() }],
+    },
+    {
+      toolCallId: "accent-edit",
+      title: "Edit accent.md",
+      kind: "edit",
+      locations: [{ path: join(folder, ACCENTED_FOLDER.normalize("NFC"), "accent.md") }],
     },
     { toolCallId: "pathless-delete", title: "Delete a file", kind: "delete" },
   ];
@@ -327,7 +335,16 @@ async function run(
     ...(confined
       ? {
           confine: (target) =>
-            sandboxed ? { ...target, sandboxWritableRoots: [workspace, realpathSync(workspace)] } : target,
+            sandboxed
+              ? {
+                  ...target,
+                  sandboxWritableRoots: [
+                    workspace,
+                    realpathSync(workspace),
+                    join(root, name, ACCENTED_FOLDER.normalize("NFD")),
+                  ],
+                }
+              : target,
         }
       : {}),
   });
@@ -586,8 +603,8 @@ try {
     assert.equal(sandbox.outcomes[id], "reject", `${id} outside the sandbox is refused.`);
   assert.deepEqual(
     sandbox.cards,
-    ["Edit inside.md", "Move outside.md", "Edit linked.md", "Edit case.md", "Delete a file"],
-    "A change outside every folder that the sandbox can write shows no card; a change inside, a move, a path through a link into the workspace, a path in other letter case and a request with no path keep the card.",
+    ["Edit inside.md", "Move outside.md", "Edit linked.md", "Edit case.md", "Edit accent.md", "Delete a file"],
+    "A change outside every folder that the sandbox can write shows no card; a change inside, a move, a path through a link into the workspace, a path in other letter case, a path with the accents stored in another form and a request with no path keep the card.",
   );
 
   report.passed = true;

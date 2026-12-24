@@ -529,12 +529,12 @@ export function confineSpawnTarget(
 
 export function writableInSandbox(path: string, sandboxWritableRoots: readonly string[]): boolean {
   return realPaths(path)
-    .map(caseFolded)
-    .some((candidate) => sandboxWritableRoots.some((root) => isPathInside(caseFolded(root), candidate)));
+    .map(foldedLikeMacDisk)
+    .some((candidate) => sandboxWritableRoots.some((root) => isPathInside(foldedLikeMacDisk(root), candidate)));
 }
 
-function caseFolded(path: string): string {
-  return path.toLowerCase();
+function foldedLikeMacDisk(path: string): string {
+  return path.normalize("NFC").toLowerCase();
 }
 
 export function canConfineProcesses(platform: NodeJS.Platform = process.platform): boolean {
