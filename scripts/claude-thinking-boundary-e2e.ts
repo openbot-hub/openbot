@@ -761,7 +761,9 @@ try {
   const fileOrder = (messages: ConversationMessage[], answerId: string | undefined) => {
     const label = (id: string) => (id === answerId ? "answer" : id);
     const shown = (rows: readonly { id: string }[]) =>
-      rows.flatMap(({ id }) => (id === answerId || id.endsWith("-files") || id === "steer" ? [label(id)] : []));
+      rows.flatMap(({ id }) =>
+        id === answerId || (id.endsWith("-files") && !id.startsWith("exchange:")) || id === "steer" ? [label(id)] : [],
+      );
     const rows = toAgentMessages(messages);
     return {
       phone: shown(projectChatMessages(messages)),
@@ -803,6 +805,30 @@ try {
       "a user message between the files and the answer",
       [...filesTurn.slice(0, filesAnswerAt), steer, ...filesTurn.slice(filesAnswerAt)],
       ["first-files", "second-files", "steer", "answer"],
+    );
+    const teammateRequest: ConversationMessage = {
+      id: "teammate-files",
+      turnId: filesAnswer.turnId,
+      author: "assistant",
+      source: "assistant",
+      text: "Check this file.",
+      createdAt: new Date(Date.parse(filesAnswer.createdAt) - 3).toISOString(),
+      status: "completed",
+      itemType: "agent_message",
+      attachments: filesTurn.find((message) => message.id === "first-files")?.attachments,
+      exchange: {
+        messageId: "teammate-request",
+        direction: "incoming",
+        senderAgentId: "teammate",
+        recipientAgentIds: [agent.id],
+        replyToMessageId: null,
+        deliveries: [],
+      },
+    };
+    expectFileOrder(
+      "a teammate message with a file before the files of the agent",
+      [teammateRequest, ...filesTurn.slice(filesAnswerAt - 2)],
+      ["teammate-files", "answer", "first-files", "second-files"],
     );
   }
   const cardTurn = () => {

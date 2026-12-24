@@ -1,3 +1,5 @@
+export const AGENT_FILES_ITEM_TYPE = "agent_attachment";
+
 export interface TurnFileRow {
   role: "files" | "answer" | "boundary" | "other";
   turnId?: string | undefined;

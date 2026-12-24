@@ -1,11 +1,16 @@
 import { chatVisualReply } from "@openbot/contracts/chat-visual";
-import { answersAboveOlderFiles, filesBelowAnswers, type TurnFileRow } from "@openbot/contracts/turn-file-rows";
+import {
+  AGENT_FILES_ITEM_TYPE,
+  answersAboveOlderFiles,
+  filesBelowAnswers,
+  type TurnFileRow,
+} from "@openbot/contracts/turn-file-rows";
 import type { AgentMessage } from "../../data";
 
 const NO_ANSWERS: ReadonlyMap<string, AgentMessage> = new Map();
 
 function isFilesRow(row: AgentMessage): boolean {
-  return row.itemType === "agent_attachment" && row.author === "agent" && !row.body.trim();
+  return row.itemType === AGENT_FILES_ITEM_TYPE && row.author === "agent" && !row.body.trim();
 }
 
 function isAnswerRow(row: AgentMessage): boolean {

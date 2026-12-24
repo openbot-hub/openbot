@@ -74,7 +74,12 @@ import {
   usageReadingEvent,
 } from "@openbot/contracts/ipc";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
-import { answersAboveOlderFiles, filesBelowAnswers, type TurnFileRow } from "@openbot/contracts/turn-file-rows";
+import {
+  AGENT_FILES_ITEM_TYPE,
+  answersAboveOlderFiles,
+  filesBelowAnswers,
+  type TurnFileRow,
+} from "@openbot/contracts/turn-file-rows";
 import type { ConversationUiBlock } from "@openbot/contracts/ui-blocks";
 import { readFeedbackCardText } from "@openbot/i18n/feedback-card";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
@@ -209,6 +214,7 @@ export type ChatMessage =
       status?: ConversationMessage["status"];
       replyToMessageId?: string | null | undefined;
       attachments?: AttachmentSummary[] | undefined;
+      agentFiles?: true;
       visual?: { height?: number };
       imageGeneration?: ImageGenerationInfo | undefined;
       videoGeneration?: VideoGenerationInfo | undefined;
@@ -317,7 +323,7 @@ function turnRowRole(row: ChatRow): TurnFileRow["role"] {
   if (row.author === "user") return "boundary";
   if (row.progress || row.visual || row.imageGeneration || row.videoGeneration) return "other";
   if (row.body.trim()) return "answer";
-  return row.attachments?.length ? "files" : "other";
+  return row.agentFiles ? "files" : "other";
 }
 
 function readTurnRow(row: ChatRow): TurnFileRow {
@@ -1144,6 +1150,7 @@ function projectBubble(message: MobileConversationMessage, reader: Reader, repla
       ...(message.shortened ? { shortened: true } : {}),
       status: message.status,
       attachments: message.attachments,
+      ...(message.itemType === AGENT_FILES_ITEM_TYPE ? { agentFiles: true as const } : {}),
       ...visualReply(message),
       imageGeneration: message.imageGeneration,
       videoGeneration: message.videoGeneration,
