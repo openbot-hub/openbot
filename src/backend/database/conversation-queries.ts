@@ -299,6 +299,18 @@ export class ConversationQueries {
     return row ? optionalStringColumn(row, "active_turn_id") : null;
   }
 
+  readLastSessionTurnId(providerSessionId: string): string | null {
+    const row = databaseRow(
+      this.#core
+        .statement(
+          `SELECT turn_id FROM projection_turns WHERE provider_session_id = ?
+           ORDER BY started_at DESC, last_event_sequence DESC LIMIT 1`,
+        )
+        .get(providerSessionId),
+    );
+    return row ? requiredStringColumn(row, "turn_id") : null;
+  }
+
   readLatestMessageTimes(notAfter: string): Map<string, number> {
     const times = new Map<string, number>();
     for (const row of databaseRows(

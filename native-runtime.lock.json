@@ -297,7 +297,7 @@
     }
   },
   "remoteDesktop": {
-    "recipeVersion": 20,
+    "recipeVersion": 21,
     "sunshine": {
       "sourceMode": "upstream-with-patch",
       "repository": "https://github.com/LizardByte/Sunshine.git",
@@ -383,27 +383,27 @@
     "releaseArtifacts": {
       "darwin-arm64": {
         "asset": "remote-desktop-runtime-darwin-arm64.tar.gz",
-        "sha256": "09c0428de88e3efe02b6c0eb8811f951917d73abc159b646c250a12a94cdf3b9"
+        "sha256": "e49e0912f59e61db19385b419eb10bec3d3d3f3ab1daac0994b631b12f470ae1"
       },
       "darwin-x64": {
         "asset": "remote-desktop-runtime-darwin-x64.tar.gz",
-        "sha256": "607d0dc8fe299f987fae04e3b2a3fcd72540cd5b653be075da3034fa892be761"
+        "sha256": "ea84cf3cbf5121918c60d8b0e7ff9e6eba414318db984faa6856021917bf0818"
       },
       "win32-x64": {
         "asset": "remote-desktop-runtime-win32-x64.tar.gz",
-        "sha256": "7a9864c5057599041555f174f5c796501ca89a9480427aa8f997b7d9488cf6c2"
+        "sha256": "73ab2f8dc4c94572efcf6553479380da4056a855919f8604e567daa6dfeca8e7"
       },
       "linux-x64": {
         "asset": "remote-desktop-runtime-linux-x64.tar.gz",
-        "sha256": "c8dee0c7eb7c9d4c08a6aef5a587dff79bee30fba4636485e8406439ed2f8215"
+        "sha256": "b876d0b0c4ba3da4d228e299480da48187053baf5e6516b4e1a837e3f5c1ab03"
       }
     },
     "artifactRelease": {
       "repository": "openbot-hub/openbot",
-      "tag": "remote-desktop-runtime-333e12b70cda0fbeda9bbe768be655b1263a3edc927f7240fd7ff0712ff52757",
-      "inputDigest": "333e12b70cda0fbeda9bbe768be655b1263a3edc927f7240fd7ff0712ff52757",
+      "tag": "remote-desktop-runtime-9b08d83d692692eaa04302f44e5bf884b5a00bdc60999346bb21be644e7306e6",
+      "inputDigest": "9b08d83d692692eaa04302f44e5bf884b5a00bdc60999346bb21be644e7306e6",
       "manifestAsset": "remote-desktop-runtime-manifest.json",
-      "manifestSha256": "5ba6d4b0897db2022cf84ce1f4fedb8dd55462156c74a661d12ff73150f7e16b"
+      "manifestSha256": "a9ff612ca61983e52f55e14844c77ee8ff94a7fcbcf0dc9ac09d55135f19cc14"
     }
   },
   "bun": {
@@ -461,7 +461,6 @@
       }
     }
   },
-
   "antigravity": {
     "version": "1.5.4",
     "license": "Proprietary",

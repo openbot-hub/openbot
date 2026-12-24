@@ -100,7 +100,12 @@ import { isProviderTimeout } from "./provider-status";
 import { newestFiles, refusedFilesNote } from "./refused-files";
 import { sessionSettingsIdentity } from "./session-settings";
 import type { SkillInstallSource } from "./skill-learning";
-import { isArchivedThreadError, isMissingProviderSessionError, providerLabel } from "./thread-items";
+import {
+  isArchivedThreadError,
+  isCodexThreadInUse,
+  isMissingProviderSessionError,
+  providerLabel,
+} from "./thread-items";
 import { toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
 import {
   AGENT_INSTRUCTIONS_FILE_BYTES,
@@ -146,6 +151,7 @@ interface PendingRuntimeRefresh {
 
 type ProviderSessionStartReason =
   | "configuration-change"
+  | "held-session"
   | "missing-session"
   | "retired-session"
   | "provider-switch"
@@ -692,6 +698,7 @@ export class ThreadLifecycle {
     agent: AgentSummary,
     client: AgentClient,
     executionThreadId?: string,
+    replacesHeldSession = false,
   ) {
     const publicThreadId =
       executionThreadId ?? (yield* this.#store.ensureThreadId(agent.id).pipe(toThreadOperationFailed));
@@ -707,20 +714,18 @@ export class ThreadLifecycle {
       );
       if (Result.isSuccess(handoff)) this.#pendingHandoffs.set(session.externalSessionId, handoff.success);
       else if (!missingSessionFile(handoff.failure.cause)) return yield* handoff.failure;
-      if (!(yield* this.#hasCurrentSessionTools(currentAgent, client, session.externalSessionId))) {
-        const replacement = yield* this.startProviderThread(
-          currentAgent,
-          client,
-          publicThreadId,
-          "configuration-change",
-        );
-        yield* this.#releaseProviderSession(session.externalSessionId, client);
-        yield* threadStep(() => {
-          this.retireProviderSession(currentAgent, session.externalSessionId);
-          this.#hooks.logRecovery(currentAgent.id, client.provider, "replaced");
+      const replaceSession = (reason: "configuration-change" | "held-session") =>
+        Effect.gen({ self: this }, function* () {
+          const replacement = yield* this.startProviderThread(currentAgent, client, publicThreadId, reason);
+          yield* this.#releaseProviderSession(session.externalSessionId, client);
+          yield* threadStep(() => {
+            this.retireProviderSession(currentAgent, session.externalSessionId);
+            this.#hooks.logRecovery(currentAgent.id, client.provider, "replaced");
+          });
+          return replacement;
         });
-        return replacement;
-      }
+      if (!(yield* this.#hasCurrentSessionTools(currentAgent, client, session.externalSessionId)))
+        return yield* replaceSession("configuration-change");
       const turnContext = yield* this.#turnContextKey(currentAgent, client);
       if (
         this.#conversation.loadedClientFor(session.externalSessionId) !== client ||
@@ -728,6 +733,8 @@ export class ThreadLifecycle {
       ) {
         const resumed = yield* Effect.result(this.resumeThread(currentAgent, client, session.externalSessionId));
         if (Result.isFailure(resumed)) {
+          if (replacesHeldSession && isCodexThreadInUse(resumed.failure.cause))
+            return yield* replaceSession("held-session");
           if (!isMissingProviderSessionError(resumed.failure.cause, client.provider)) return yield* resumed.failure;
           const carried = yield* this.#resumeCarriedSession(
             currentAgent,
@@ -898,7 +905,7 @@ export class ThreadLifecycle {
     agent: AgentSummary,
     client: AgentClient,
     publicThreadId: string,
-    reason?: Extract<ProviderSessionStartReason, "configuration-change" | "missing-session">,
+    reason?: Extract<ProviderSessionStartReason, "configuration-change" | "held-session" | "missing-session">,
   ) {
     return yield* Effect.acquireUseRelease(
       Effect.sync(() => this.holdRuntimeRefresh(agent.id, this.#conversation.isSideThread(publicThreadId))),
@@ -1135,7 +1142,7 @@ export class ThreadLifecycle {
     owner: AgentSummary,
     client: AgentClient,
     publicThreadId: string,
-    reason?: Extract<ProviderSessionStartReason, "configuration-change" | "missing-session">,
+    reason?: Extract<ProviderSessionStartReason, "configuration-change" | "held-session" | "missing-session">,
   ) {
     const refreshAtStart = this.#pendingRuntimeRefreshes.get(owner.id);
     const givenContext = yield* this.#turnContextKey(owner, client);
@@ -1231,7 +1238,12 @@ export class ThreadLifecycle {
     this.#conversation.ensureSnapshot(agent.id, publicThreadId);
     yield* this.#nameSession(client, externalThreadId, agent, null);
     yield* this.#archiveRetries.retry(client);
-    if (replaced) yield* this.#archiveSession(client, replaced.externalSessionId);
+    if (replaced && startReason === "held-session")
+      yield* this.#archiveRetries.archiveUnlessContinued(
+        replaced.externalSessionId,
+        this.#store.database.readLastSessionTurnId(replaced.id),
+      );
+    else if (replaced) yield* this.#archiveSession(client, replaced.externalSessionId);
     return externalThreadId;
   });
 
