@@ -4,6 +4,7 @@ const CURRENT_HIGHLIGHT = "openbot-chat-search-current";
 export interface ChatSearchMatch {
   range: Range;
   message: HTMLElement;
+  messageId: string | undefined;
 }
 
 interface TextSegment {
@@ -91,6 +92,25 @@ function lineContainer(text: Text, message: HTMLElement): Element {
     if (LINE_CONTAINER_TAGS.has(element.tagName) || element.classList.contains(CODE_LINE_CLASS)) return element;
   }
   return message;
+}
+
+function groupEntry(text: Text): HTMLElement | null {
+  return text.parentElement?.closest<HTMLElement>("[data-chat-search-entry]") ?? null;
+}
+
+export function matchesOfMessage(matches: readonly ChatSearchMatch[], messageId: string): ChatSearchMatch[] {
+  const own = matches.filter((match) => match.messageId === messageId);
+  const inEntry = own.filter((match) => match.message.dataset.chatSearchEntry === messageId);
+  return inEntry.length > 0 ? inEntry : own;
+}
+
+export function chatSearchElement(root: HTMLElement, messageId: string): HTMLElement | null {
+  const id = CSS.escape(messageId);
+  return (
+    root.querySelector<HTMLElement>(`[data-chat-search-entry="${id}"]`) ??
+    root.querySelector<HTMLElement>(`[data-chat-search-message="${id}"]`) ??
+    root.querySelector<HTMLElement>(`[data-chat-search-group~="${id}"]`)
+  );
 }
 
 function escapeRegExp(value: string): string {
@@ -186,7 +206,12 @@ export function findChatSearchMatches(root: HTMLElement, query: string): ChatSea
       const range = document.createRange();
       range.setStart(startSegment.node, matchStart - startSegment.start);
       range.setEnd(endSegment.node, matchEnd - endSegment.start);
-      matches.push({ range, message });
+      const entry = groupEntry(startSegment.node);
+      matches.push({
+        range,
+        message: entry ?? message,
+        messageId: entry?.dataset.chatSearchEntry ?? message.dataset.chatSearchMessage,
+      });
     }
   }
   return matches;

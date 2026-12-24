@@ -1,8 +1,19 @@
 import type { AgentMessage } from "@openbot/ui/data";
-import { createEffect, createMemo, flush, onCleanup } from "solid-js";
+import type { SearchedMessage } from "@openbot/ui/features/conversation/ChatActionMarker";
+import { createEffect, createMemo, flush, onCleanup, untrack } from "solid-js";
 import type { ChatSearchMatch } from "../chat-search";
-import { clearChatSearchHighlights, findChatSearchMatches, renderChatSearchHighlights } from "../chat-search";
+import {
+  chatSearchElement,
+  clearChatSearchHighlights,
+  findChatSearchMatches,
+  matchesOfMessage,
+  renderChatSearchHighlights,
+} from "../chat-search";
 import type { ConversationProps } from "../conversation-types";
+
+const MATCH_VIEW_MARGIN_PX = 64;
+const RESULT_SETTLE_MS = 5000;
+const RESULT_SETTLE_FRAMES = 20;
 
 export interface SearchStoreDeps {
   props: Pick<ConversationProps, "onSearchMessages" | "onOpenSearchMessage"> & {
@@ -13,6 +24,9 @@ export interface SearchStoreDeps {
   activeChatSearchIndex: () => number;
   scrollElement: () => HTMLElement | undefined;
   revealMatch: () => void;
+  openMessageRow?: (messageId: string) => void;
+  searchedMessage?: () => SearchedMessage | undefined;
+  readerMovedSince?: (time: number) => boolean;
   setChatSearchOpen: (open: boolean) => void;
   setChatSearchQuery: (query: string) => void;
   chatSearchMatches: () => ChatSearchMatch[];
@@ -30,25 +44,66 @@ export function createSearchStore(deps: SearchStoreDeps) {
 
   let chatSearchFrame: number | undefined;
   let revealedMessageId: string | undefined;
+  let revealedQuery: string | undefined;
+  let revealedAt = 0;
+  let settleFrame: number | undefined;
 
-  const matchMessageId = (match: ChatSearchMatch | undefined) => match?.message.dataset.chatSearchMessage;
+  const activeMatchIndex = (activeIndex: number) => (deps.props.onSearchMessages ? 0 : activeIndex);
 
   function openSearchResult(messageId: string): void {
-    const drawn = deps
-      .scrollElement()
-      ?.querySelector<HTMLElement>(`[data-chat-search-message="${CSS.escape(messageId)}"]`);
+    const scrollElement = deps.scrollElement();
+    const drawn = scrollElement && chatSearchElement(scrollElement, messageId);
+    deps.openMessageRow?.(messageId);
     if (drawn) revealSearchMessage(drawn);
     else void deps.props.onOpenSearchMessage?.(messageId);
   }
 
   function revealSearchMessage(message: HTMLElement): void {
-    revealedMessageId = message.dataset.chatSearchMessage;
     deps.revealMatch();
     message.scrollIntoView({
       behavior: "instant",
       block: "center",
       inline: "nearest",
     });
+  }
+
+  function scrollToHiddenWord(range: Range): void {
+    const scrollElement = deps.scrollElement();
+    const word = range.getBoundingClientRect();
+    if (!scrollElement || word.height === 0) return;
+    const view = scrollElement.getBoundingClientRect();
+    if (word.top >= view.top + MATCH_VIEW_MARGIN_PX && word.bottom <= view.bottom - MATCH_VIEW_MARGIN_PX) return;
+    deps.revealMatch();
+    scrollElement.scrollTop += (word.top + word.bottom - view.top - view.bottom) / 2;
+  }
+
+  function revealSearchMatch(match: ChatSearchMatch): void {
+    revealSearchMessage(match.message);
+    scrollToHiddenWord(match.range);
+  }
+
+  function resultSettles(): boolean {
+    return performance.now() - revealedAt < RESULT_SETTLE_MS && deps.readerMovedSince?.(revealedAt) === false;
+  }
+
+  function stopSettling(): void {
+    if (settleFrame !== undefined) cancelAnimationFrame(settleFrame);
+    settleFrame = undefined;
+  }
+
+  function keepWordInView(range: Range, frames = RESULT_SETTLE_FRAMES): void {
+    stopSettling();
+    if (frames === 0 || !resultSettles() || !range.startContainer.isConnected) return;
+    scrollToHiddenWord(range);
+    settleFrame = requestAnimationFrame(() => keepWordInView(range, frames - 1));
+  }
+
+  function placeSearchResult(messageId: string): boolean {
+    if (!deps.chatSearchOpen()) return false;
+    const match = deps.chatSearchMatches()[activeMatchIndex(deps.activeChatSearchIndex())];
+    if (match?.messageId !== messageId || !match.range.startContainer.isConnected) return false;
+    revealSearchMatch(match);
+    return true;
   }
 
   const remoteQuery = createMemo(() => {
@@ -105,6 +160,7 @@ export function createSearchStore(deps: SearchStoreDeps) {
             : "",
         remoteMessageIds: deps.chatSearchMessageIds(),
         activeRemoteIndex: deps.activeChatSearchIndex(),
+        searchedMessage: deps.searchedMessage?.(),
       };
     },
     ({ open, query, remoteMessageIds, activeRemoteIndex }, previous) => {
@@ -125,10 +181,7 @@ export function createSearchStore(deps: SearchStoreDeps) {
           chatSearchFrame = undefined;
           const scrollElement = deps.scrollElement();
           if (!scrollElement || !activeMessageId) return;
-          const matches = findChatSearchMatches(scrollElement, query).filter(
-            (match) => match.message.dataset.chatSearchMessage === activeMessageId,
-          );
-          deps.setChatSearchMatches(matches);
+          deps.setChatSearchMatches(matchesOfMessage(findChatSearchMatches(scrollElement, query), activeMessageId));
         });
         return;
       }
@@ -142,9 +195,9 @@ export function createSearchStore(deps: SearchStoreDeps) {
         deps.setActiveChatSearchIndex((current) => {
           if (matches.length === 0) return -1;
           if (queryChanged || current < 0) {
-            const previousMessageId = matchMessageId(previousMatches[current]);
+            const previousMessageId = previousMatches[current]?.messageId;
             const keptIndex = previousMessageId
-              ? matches.findIndex((match) => matchMessageId(match) === previousMessageId)
+              ? matches.findIndex((match) => match.messageId === previousMessageId)
               : -1;
             return Math.max(keptIndex, 0);
           }
@@ -157,21 +210,33 @@ export function createSearchStore(deps: SearchStoreDeps) {
   createEffect(
     () => ({
       open: deps.chatSearchOpen(),
+      query: untrack(deps.chatSearchQuery),
       matches: deps.chatSearchMatches(),
       activeIndex: deps.activeChatSearchIndex(),
+      resultIds: deps.props.onSearchMessages ? deps.chatSearchMessageIds() : undefined,
     }),
-    ({ open, matches, activeIndex }) => {
+    ({ open, query, matches, activeIndex, resultIds }) => {
+      stopSettling();
       if (!open) return;
-      const renderedIndex = deps.props.onSearchMessages ? 0 : activeIndex;
+      const renderedIndex = activeMatchIndex(activeIndex);
       renderChatSearchHighlights(matches, renderedIndex);
       const match = matches[renderedIndex];
-      if (!match || matchMessageId(match) === revealedMessageId) return;
-      revealSearchMessage(match.message);
+      if (!match || (resultIds && match.messageId !== resultIds[activeIndex])) return;
+      const sameMessage = match.messageId === revealedMessageId;
+      const sameQuery = query === revealedQuery;
+      revealedMessageId = match.messageId;
+      revealedQuery = query;
+      if (!sameMessage) {
+        revealedAt = performance.now();
+        revealSearchMatch(match);
+      } else if (!sameQuery) scrollToHiddenWord(match.range);
+      keepWordInView(match.range);
     },
   );
 
   onCleanup(() => {
     if (chatSearchFrame !== undefined) cancelAnimationFrame(chatSearchFrame);
+    stopSettling();
     clearChatSearchHighlights();
   });
 
@@ -226,7 +291,7 @@ export function createSearchStore(deps: SearchStoreDeps) {
         if (messageId) openSearchResult(messageId);
       }
       const unchangedLocalMatch = next === current && !deps.props.onSearchMessages ? matches[next] : undefined;
-      if (unchangedLocalMatch) revealSearchMessage(unchangedLocalMatch.message);
+      if (unchangedLocalMatch) revealSearchMatch(unchangedLocalMatch);
       return next;
     });
   }
@@ -239,6 +304,7 @@ export function createSearchStore(deps: SearchStoreDeps) {
     openChatSearch,
     closeChatSearch,
     moveChatSearch,
+    placeSearchResult,
     setChatSearchInputElement,
   };
 }

@@ -1219,6 +1219,9 @@ export function createConversationViewScope(props: ConversationProps) {
     toggleRoutineRun,
     toggleActivityGroup,
     toggleAgentMessage,
+    searchedMessage,
+    openMessageRow,
+    forgetSearchedMessage,
     updateAnswers,
     timelineIndexById,
     keepPageDrawn,
@@ -1272,6 +1275,7 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   createEffect(chatSearchOpen, (open) => {
     if (open) messageVirtualizer.drawAllRows();
+    else forgetSearchedMessage();
   });
   const search = createSearchStore({
     props,
@@ -1280,6 +1284,10 @@ export function createConversationViewScope(props: ConversationProps) {
     activeChatSearchIndex,
     scrollElement: () => scrollElement,
     revealMatch: () => setStickToLatest(false),
+    openMessageRow,
+    searchedMessage,
+    readerMovedSince: (time) =>
+      stickToLatest || readerDragging || readerPressedAt >= time || (readerIntent?.at ?? 0) >= time,
     setChatSearchOpen,
     setChatSearchQuery,
     chatSearchMatches,
@@ -1916,6 +1924,7 @@ export function createConversationViewScope(props: ConversationProps) {
   let lastMaxScrollTop = 0;
   let readerLeftLatest = false;
   let readerDragging = false;
+  let readerPressedAt = 0;
   let readerIntent: { up: boolean; at: number } | undefined;
   let lastTouchY: number | undefined;
   let currentUnreadCount = 0;
@@ -2449,7 +2458,8 @@ export function createConversationViewScope(props: ConversationProps) {
           const place = () => {
             const divider = unreadJumpFocusRequests.has(request) ? unreadMessagesDivider : undefined;
             if (divider?.isConnected && scrollElement) scrollToUnreadDivider(scrollElement);
-            else target.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
+            else if (!search.placeSearchResult(request.messageId))
+              target.scrollIntoView({ behavior: "auto", block: "center", inline: "nearest" });
           };
           unreadOpening = { ...unreadOpening, pending: false, holding: false };
           stickToLatest = false;
@@ -3422,6 +3432,7 @@ export function createConversationViewScope(props: ConversationProps) {
     lastTouchY = undefined;
   }
   function readerPointerDown(event: PointerEvent) {
+    readerPressedAt = performance.now();
     if (event.button === 0) {
       readerDragging = true;
       stopChatGlides();
@@ -3830,6 +3841,7 @@ export function createConversationViewScope(props: ConversationProps) {
     toggleRoutineRun,
     toggleActivityGroup,
     toggleAgentMessage,
+    searchedMessage,
     updateAnswers,
     timelineIndexById,
     keepPageDrawn,

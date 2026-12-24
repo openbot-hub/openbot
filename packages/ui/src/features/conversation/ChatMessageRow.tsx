@@ -64,6 +64,7 @@ export interface ChatMessageRowProps {
   actionTime?: boolean | undefined;
   class?: string | undefined;
   "data-chat-search-message"?: string | undefined;
+  "data-chat-search-entry"?: string | undefined;
   onSelectAgent: (agentId: string) => void;
   onOpenLink: (url: string) => void;
   mailLinks?: boolean | undefined;
@@ -406,6 +407,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
         aria-label={t("chat.row.label", { name: props.author.name })}
         data-author={person() ? "user" : "assistant"}
         data-chat-search-message={props["data-chat-search-message"]}
+        data-chat-search-entry={props["data-chat-search-entry"]}
         style={[authorStyle(), props.menu ? undefined : "-webkit-touch-callout: default"]
           .filter((style) => style !== undefined)
           .join("; ")}

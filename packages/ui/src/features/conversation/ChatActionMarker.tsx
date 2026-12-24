@@ -26,7 +26,7 @@ import {
   X,
 } from "@openbot/ui";
 import { Dynamic, type JSX } from "@solidjs/web";
-import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import { avatarHeadColor } from "../../bloub-avatar";
 import type {
   AgentMessageMarkerModel,
@@ -46,6 +46,10 @@ import { FeedbackSentCard } from "./FeedbackSentCard";
 import { InstructionsChangeActions } from "./InstructionsChangeActions";
 import { LegacyRoutineRunCard, RoutineRunCard } from "./RoutineRunCard";
 import { MAIN_THREAD_ID } from "./threads/thread-types";
+
+export interface SearchedMessage {
+  id: string;
+}
 
 interface ChatActionMarkerProps {
   marker: ChatActionMarkerModel;
@@ -68,6 +72,7 @@ interface ChatActionMarkerProps {
   onToggleActivityGroup?: ((marker: ActivityGroupMarkerModel) => void) | undefined;
   onToggleAgentMessage?: ((messageId: string) => void) | undefined;
   agentMessageText?: ((messageId: string) => JSX.Element) | undefined;
+  searchedMessage?: SearchedMessage | undefined;
   instructions?: AgentInstructionsFileCalls | undefined;
   onOpenInstructions?: ((agentId: string) => void) | undefined;
   onSignInProvider?: ((provider: AgentProviderId) => void) | undefined;
@@ -278,6 +283,7 @@ function OtherChatActionMarker(props: ChatActionMarkerProps) {
             threadTitle={props.threadTitle}
             onToggleAgentMessage={props.onToggleAgentMessage}
             agentMessageText={props.agentMessageText}
+            searchedMessage={props.searchedMessage}
           />
         )}
       </Show>
@@ -287,18 +293,26 @@ function OtherChatActionMarker(props: ChatActionMarkerProps) {
 
 function useGroupHistory(external?: () => (() => void) | undefined, isExpanded?: () => boolean) {
   const panelId = createUniqueId();
-  const [phase, setPhase] = createSignal<"open" | "closing" | "hidden">("hidden");
-  const expanded = () => (external?.() ? Boolean(isExpanded?.()) : phase() === "open");
+  const [phase, setPhase] = createSignal<"open" | "shown" | "closing" | "hidden">("hidden");
+  const opened = () => phase() === "open" || phase() === "shown";
+  const expanded = () => (external?.() ? Boolean(isExpanded?.()) : opened());
   const toggle = () => {
     const request = external?.();
     if (request) request();
-    else if (phase() !== "open") setPhase("open");
+    else if (!opened()) setPhase("open");
     else setPhase(prefersReducedMotion() ? "hidden" : "closing");
   };
   return {
     panelId,
     expanded,
     visible: () => phase() !== "hidden",
+    state: () => {
+      if (!expanded()) return "closed";
+      return phase() === "shown" ? "shown" : "open";
+    },
+    showAtOnce(): void {
+      setPhase((current) => (current === "open" ? current : "shown"));
+    },
     finish(event: AnimationEvent) {
       if (event.currentTarget === event.target && phase() === "closing") setPhase("hidden");
     },
@@ -357,7 +371,7 @@ function GroupHistory(props: {
             class="chat-action-history-panel"
             onAnimationEnd={props.history.finish}
             inert={!props.history.expanded()}
-            data-state={props.history.expanded() ? "open" : "closed"}
+            data-state={props.history.state()}
           >
             <div class="chat-action-history-clip">
               <ol
@@ -402,10 +416,18 @@ function AgentMessageGroupMarker(
     initialCount: number;
     onSelectAgent: (agentId: string, tabId?: string) => void;
     threadTitle?: ((taskId: string) => string | undefined) | undefined;
+    searchedMessage?: SearchedMessage | undefined;
   },
 ) {
   const { t, format } = useText();
   const history = useGroupHistory();
+  const searchedEntry = createMemo(() => {
+    const searched = props.searchedMessage;
+    return searched && props.group.messages.some((entry) => entry.id === searched.id) ? searched : undefined;
+  });
+  createEffect(searchedEntry, (searched) => {
+    if (searched) history.showAtOnce();
+  });
   const agentIds = () => [...new Set(activityEntryAgentIds(props.group))];
   const agents = () => agentIds().map((agentId) => props.agents.find((agent) => agent.id === agentId));
   const label = () => t("chat.marker.messageGroup", { count: props.group.messages.length });

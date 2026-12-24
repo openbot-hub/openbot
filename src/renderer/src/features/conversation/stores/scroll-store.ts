@@ -3,6 +3,7 @@ import type { AgentMessage } from "@openbot/ui/data";
 import type {
   ActivityGroupMarkerModel,
   RoutineRunToggleMarkerModel,
+  SearchedMessage,
 } from "@openbot/ui/features/conversation/ChatActionMarker";
 import { groupedMessageIds, groupRoutineCards } from "@openbot/ui/features/conversation/chat-grouping";
 import {
@@ -27,7 +28,7 @@ import type { VirtualItem } from "@tanstack/virtual-core";
 import { createEffect, createMemo, createSignal, mapArray, onCleanup, untrack } from "solid-js";
 import { useShowAcpNotes } from "../../../acp-notes-preference";
 import { actionToast } from "../../../action-toast";
-import { foldActivityRows } from "../activity-group-timeline";
+import { activityGroupHolds, foldActivityRows } from "../activity-group-timeline";
 import {
   groupAgentMessageMarkers,
   groupMeetTranscripts,
@@ -343,6 +344,17 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       return next;
     });
   }
+  const [searchedMessage, setSearchedMessage] = createSignal<SearchedMessage>();
+  const searchedMessageLoaded = createMemo(() => {
+    const searched = searchedMessage();
+    return searched && listedMessages().some((message) => message.id === searched.id) ? searched : undefined;
+  });
+  function openMessageRow(messageId: string): void {
+    setSearchedMessage({ id: messageId });
+  }
+  function forgetSearchedMessage(): void {
+    setSearchedMessage(undefined);
+  }
   const visitUnread = createMemo<{ identity: string; messageId: string | null }>((previous) => {
     const identity = `${deps.props.server?.id ?? "local"}:${conversationOwnerId(deps.props) ?? ""}`;
     const messageId = deps.props.firstUnreadMessageId;
@@ -394,6 +406,33 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       boundary < 0 ? group(messages) : [...group(messages.slice(0, boundary)), ...group(messages.slice(boundary))];
     return expandRoutineRunGroups(rows, messages, routineRunTurns(), openRoutineRuns());
   });
+  const searchedExchangeId = createMemo(() => {
+    const searched = searchedMessageLoaded();
+    if (!searched) return undefined;
+    const marker = listedMessages().find((message) => message.id === searched.id)?.actionMarker;
+    return marker?.kind === "agent-message" ? marker.messageId : undefined;
+  });
+  const searchedActivityGroupId = createMemo(() => {
+    const searched = searchedMessageLoaded();
+    if (!searched) return undefined;
+    for (const { actionMarker } of timelineMessages()) {
+      if (actionMarker?.kind === "activity-group" && activityGroupHolds(actionMarker, searched.id))
+        return actionMarker.groupId;
+    }
+    return undefined;
+  });
+  createEffect(
+    () => ({ searched: searchedMessageLoaded(), exchangeId: searchedExchangeId() }),
+    ({ exchangeId }) => {
+      if (exchangeId) setOpenAgentMessages((open) => new Set(open).add(exchangeId));
+    },
+  );
+  createEffect(
+    () => ({ searched: searchedMessageLoaded(), groupId: searchedActivityGroupId() }),
+    ({ groupId }) => {
+      if (groupId) setOpenActivityGroups((open) => new Set(open).add(groupId));
+    },
+  );
   const rowKey = (message: AgentMessage): string =>
     message.meetTranscript ? message.id : (deps.handedOverRowKeys().get(message.id) ?? message.id);
   const timelineIndexById = createMemo(() => {
@@ -712,6 +751,9 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     toggleRoutineRun,
     toggleActivityGroup,
     toggleAgentMessage,
+    searchedMessage,
+    openMessageRow,
+    forgetSearchedMessage,
     updateAnswers,
     timelineIndexById,
     keepPageDrawn,

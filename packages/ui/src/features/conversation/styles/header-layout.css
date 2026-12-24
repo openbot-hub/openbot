@@ -170,6 +170,10 @@
   color: var(--openbot-paper-text);
 }
 
+.message-bubble-solid-dark-text ::highlight(openbot-chat-search-current) {
+  color: var(--openbot-bubble-tone-light);
+}
+
 .conversation-title[aria-label="View agent settings"]:hover {
   color: var(--openbot-text-primary);
 }

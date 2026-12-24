@@ -223,6 +223,7 @@ export function ConversationTimeline() {
     toggleRoutineRun,
     toggleActivityGroup,
     toggleAgentMessage,
+    searchedMessage,
     updateAnswers,
     timelineIndexById,
     keepPageDrawn,
@@ -657,6 +658,8 @@ export function ConversationTimeline() {
                 kind: "text",
               }}
               author={exchangeAuthor(current())}
+              data-chat-search-entry={current().id}
+              showFull={chatSearchOpen() && chatSearchOpensMessage(current().body, chatSearchQuery())}
               showAuthor
               showTime
               agents={props.agents}
@@ -1432,6 +1435,7 @@ export function ConversationTimeline() {
                                                                         onToggleRoutineRun={toggleRoutineRun}
                                                                         onToggleActivityGroup={toggleActivityGroup}
                                                                         onToggleAgentMessage={toggleAgentMessage}
+                                                                        searchedMessage={searchedMessage()}
                                                                         agentMessageText={agentMessageText}
                                                                         instructions={changeMarkerActions.instructions}
                                                                         onOpenInstructions={

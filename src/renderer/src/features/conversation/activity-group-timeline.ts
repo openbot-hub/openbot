@@ -1,4 +1,5 @@
 import type { AgentMessage, ChatActionMarkerModel, RoutineRunMarkerModel } from "@openbot/ui/data";
+import type { ActivityGroupMarkerModel } from "@openbot/ui/features/conversation/ChatActionMarker";
 import { startsDay } from "./agent-message-timeline";
 
 const ACTIVITY_GROUP_MIN_ROWS = 3;
@@ -87,6 +88,14 @@ function activityStart(marker: ChatActionMarkerModel): string {
   if (marker.kind === "routine-run-group") return marker.runs[0]?.marker.timestamp ?? marker.timestamp;
   if (marker.kind === "agent-message-group") return marker.messages[0]?.marker.timestamp ?? marker.timestamp;
   return marker.timestamp;
+}
+
+export function activityGroupHolds(group: ActivityGroupMarkerModel, messageId: string): boolean {
+  return group.entries.some(
+    ({ id, marker }) =>
+      id === messageId ||
+      (marker.kind === "agent-message-group" && marker.messages.some((message) => message.id === messageId)),
+  );
 }
 
 function activityGroupEntryId(messageId: string): string {
