@@ -5,12 +5,13 @@ import { ChannelActivityIndicator, type ChannelWorker } from "@openbot/ui/featur
 import { ChannelAvatar } from "@openbot/ui/features/channels/ChannelAvatar";
 import { AttachmentCards } from "@openbot/ui/features/conversation/AttachmentCards";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
-import { RichMessageText, safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
+import { safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { avatarAgent, bubbleColors, composerAgents, lookProfile } from "./agent-look";
 import { ChatComposer } from "./ChatComposer";
 import { stickToBottom } from "./stick-to-bottom";
+import { UserMessageText } from "./UserMessageText";
 import { isChatMessage, type OpenChannel, type Workspace } from "./workspace";
 
 export function ChannelScreen(props: {
@@ -158,7 +159,7 @@ function ChannelView(props: {
                       when={!mine(entry())}
                       fallback={
                         <div class="ch-bubble ch-user">
-                          <RichMessageText
+                          <UserMessageText
                             body={entry().message.text}
                             agents={agents()}
                             attachments={entry().message.attachments}

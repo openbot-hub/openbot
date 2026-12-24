@@ -8,13 +8,14 @@ import { AgentActivityIndicator, nextAgentActivityLabel } from "@openbot/ui/feat
 import { AttachmentCards } from "@openbot/ui/features/conversation/AttachmentCards";
 import { ApprovalCard } from "@openbot/ui/features/conversation/ConversationPrompts";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
-import { RichMessageText, safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
+import { safeBrowserUrl } from "@openbot/ui/features/conversation/RichMessageText";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { avatarAgent, bubbleColors, composerAgents, lookProfile } from "./agent-look";
 import { ChatComposer } from "./ChatComposer";
 import { createMenuPresence } from "./menu-presence";
 import { stickToBottom } from "./stick-to-bottom";
+import { UserMessageText } from "./UserMessageText";
 import { isChatMessage, type OpenChat, queuedMessageAction, queuedUserDelivery, type Workspace } from "./workspace";
 
 const SLIDE_MS = 340;
@@ -261,7 +262,7 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
                     when={message().author !== "user"}
                     fallback={
                       <div class="ch-bubble ch-user">
-                        <RichMessageText
+                        <UserMessageText
                           body={message().text}
                           agents={mentionAgents()}
                           attachments={message().attachments}
