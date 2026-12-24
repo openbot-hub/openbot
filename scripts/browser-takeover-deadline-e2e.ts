@@ -2125,7 +2125,9 @@ try {
     async () => {
       const vaultEvents: AgentEvent[] = [];
       const ended: string[] = [];
+      const lateAnswers: string[] = [];
       let failure = "";
+      let reload: Deferred.Deferred<boolean> | undefined;
       const vaultRegistry = new AttentionRegistry({
         conversation: {
           agentForThread: (threadId) => (threadId === THREAD ? AGENT : undefined),
@@ -2154,6 +2156,7 @@ try {
           endTakeover: (tabId) => {
             ended.push(tabId);
           },
+          takeoverRecovery: () => (reload ? Deferred.await(reload) : undefined),
         },
         hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
         routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => false },
@@ -2161,6 +2164,8 @@ try {
         emitError: () => {},
         emitRuntimeSnapshot: () => {},
         lateAnswerTarget: () => ({}),
+        sendLateAnswer: (_agentId, _target, text) => lateAnswers.push(text),
+        takeoverRecoveryLimitMs: RECOVERY_LIMIT_MS,
         passwordVault: {
           connected: () => true,
           loginsFor: () =>
@@ -2215,6 +2220,47 @@ try {
       assert.equal(filtered.success, false);
       assert.doesNotMatch(JSON.stringify(filtered), /\d+ characters/u, "a field with no limit gave a count");
       assert.equal(cards(), shown, "a field with no limit sent the page to the user");
+      const keptFailure = "Authentication field did not keep the value. The field accepts at most 8 characters.";
+      const reloading = async () => {
+        const page = Deferred.makeUnsafe<boolean>();
+        reload = page;
+        const endedBefore = ended.length;
+        const requestId = nextRequest;
+        const answer = fill(keptFailure);
+        while (ended.length === endedBefore) await new Promise((done) => setImmediate(done));
+        return { page, requestId, answer };
+      };
+      const reloads: Record<string, string> = {};
+      for (const [outcome, cleared, expected] of [
+        ["loaded", false, /loaded the page again.*Take a fresh snapshot/u],
+        ["cleared", true, /opened a blank page.*Open the site again/u],
+      ] as const) {
+        const { page, answer } = await reloading();
+        const early = await Promise.race([
+          answer.then(() => "answered"),
+          new Promise((done) => setTimeout(() => done("waiting"), DEADLINE_MS * 2)),
+        ]);
+        assert.equal(early, "waiting", "the agent got the error before the page was loaded again");
+        Effect.runSync(Deferred.succeed(page, cleared));
+        reloads[outcome] = JSON.stringify(answerOf(await answer));
+        assert.match(reloads[outcome], expected);
+      }
+      const slow = await reloading();
+      reloads.loading = JSON.stringify(answerOf(await slow.answer));
+      assert.match(reloads.loading, /still loading the page.*do not call request_takeover for that/u);
+      const stoppedWaiting = await reloading();
+      vaultRegistry.cancelRequest(client, stoppedWaiting.requestId, true);
+      Effect.runSync(Deferred.succeed(stoppedWaiting.page, false));
+      while (lateAnswers.length === 0) await new Promise((done) => setImmediate(done));
+      assert.match(lateAnswers[0] ?? "", /The field accepts at most 8 characters\./u);
+      const stoppedTurn = await reloading();
+      vaultRegistry.cancelRequest(client, stoppedTurn.requestId, true);
+      vaultRegistry.clearForTurn(THREAD, `turn-kept-${stoppedTurn.requestId}`, false);
+      Effect.runSync(Deferred.succeed(stoppedTurn.page, false));
+      await new Promise((done) => setTimeout(done, DEADLINE_MS));
+      assert.equal(lateAnswers.length, 1, "a stopped turn got a late answer");
+      assert.equal(cards(), shown, "a page reload sent the page to the user");
+      reload = undefined;
       const moved = fill("Authentication target changed.");
       let answered = false;
       void moved.finally(() => {
@@ -2226,7 +2272,7 @@ try {
       assert(card, "no card for another fill failure");
       vaultRegistry.clearForTurn(THREAD, card.turnId, false);
       await moved;
-      return { limited, filtered };
+      return { limited, filtered, reloads, late: lateAnswers[0] };
     },
   );
 
