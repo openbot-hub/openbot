@@ -1808,6 +1808,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Всего",
   "mobile.server.planLimits.window.cursorModels": "Модели Cursor",
   "mobile.server.planLimits.window.otherModels": "Другие модели",
+  "mobile.server.planLimits.money.balance": "Баланс",
+  "mobile.server.planLimits.money.spentThisMonth": "Потрачено за месяц",
   "mobile.server.settings.updates": "Обновления",
   "mobile.server.settings.updateAvailable": "Доступно обновление",
   "mobile.server.route.updates": "Обновления",

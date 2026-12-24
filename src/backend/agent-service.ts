@@ -465,6 +465,7 @@ import {
 } from "./agent/usage-limit-gate";
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
+import { webSearchError } from "./agent/web-search-error";
 import { WebSearchFailed, type WebSearchFailureReason } from "./agent/web-search-failed";
 import { removeWebhookSecretKey, type WebhookRoutineWriter } from "./agent/webhook-routine-tool";
 import {
@@ -2837,6 +2838,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       apiKey: () => options.geminiLiveKey?.() ?? null,
       send: (agentId, relayed, sender, privileged) => this.#sendLiveVoiceRequest(agentId, relayed, sender, privileged),
       reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
+      turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
       emit: (event, memberId) => this.emit("geminiLive", event, memberId),
       redact: (text) => this.#mcp.redact(text),
       ...(options.geminiLiveFetch ? { fetch: options.geminiLiveFetch } : {}),
@@ -8971,7 +8973,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.mapError((failure) =>
           failure instanceof GenerationUsageLimitError
             ? failed(sourceText("error.provider.usageLimitReached"), "usage-limit")
-            : failed(sourceText("error.agent.webSearchFailed")),
+            : failed(webSearchError(failure.cause)),
         ),
       );
   }).bind(this);

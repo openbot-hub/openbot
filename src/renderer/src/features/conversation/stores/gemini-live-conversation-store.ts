@@ -1,4 +1,9 @@
-import type { GeminiLiveEvent, GeminiLiveLine, OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import {
+  GEMINI_LIVE_ANSWERED_MARK,
+  type GeminiLiveEvent,
+  type GeminiLiveLine,
+  type OpenBotDesktopApi,
+} from "@openbot/contracts/ipc";
 import { type GoodbyeWait, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
@@ -30,6 +35,7 @@ const TRANSCRIPT_QUIET_MS = 700;
 const TRANSCRIPT_WAIT_MS = 2_000;
 const GOODBYE_RESULT = "The user ended the call. Say only a short goodbye in the user's language.";
 const REFUSED_CLOSE_CODES: ReadonlySet<number> = new Set([1007, 1008]);
+const SCHEDULING_REFUSAL = /\bscheduling\b/i;
 
 export type GeminiLivePort = Pick<
   OpenBotDesktopApi["voice"],
@@ -45,6 +51,13 @@ interface SettlingAsk {
   readonly request: string;
   readonly calledAt: number;
   timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+interface ToolAnswer {
+  readonly id: string;
+  readonly name: string;
+  readonly response: Readonly<Record<string, string>>;
+  readonly silent?: boolean;
 }
 
 function downsampled(input: Float32Array, rate: number): Int16Array<ArrayBuffer> {
@@ -156,7 +169,9 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
   let turnDone = true;
   let silenced = false;
   const asking = new Set<string>();
-  const heldResponses: unknown[] = [];
+  const heldResponses: ToolAnswer[] = [];
+  let answersSinceSilent: ToolAnswer[] = [];
+  let silentRefused = false;
   let heard: GeminiLiveLine[] = [];
   let userLine = "";
   let assistantLine = "";
@@ -217,7 +232,11 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
       return;
     }
     if (!asking.delete(event.callId)) return;
-    respond({ id: event.callId, name: ASK_TOOL, response: { result: event.text, scheduling: "WHEN_IDLE" } });
+    respond(
+      event.text === GEMINI_LIVE_ANSWERED_MARK
+        ? { id: event.callId, name: ASK_TOOL, response: { result: event.text }, silent: true }
+        : { id: event.callId, name: ASK_TOOL, response: { result: event.text, scheduling: "WHEN_IDLE" } },
+    );
     if (asking.size === 0 && step === "thinking") setStep("listening");
   });
 
@@ -225,14 +244,29 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   }
 
-  function respond(response: unknown): void {
-    if (ready && socket?.readyState === WebSocket.OPEN) send({ toolResponse: { functionResponses: [response] } });
-    else heldResponses.push(response);
+  function respond(answer: ToolAnswer): void {
+    if (ready && socket?.readyState === WebSocket.OPEN) sendAnswers([answer]);
+    else heldResponses.push(answer);
   }
 
   function sendHeldResponses(): void {
-    const responses = heldResponses.splice(0);
-    if (responses.length > 0) send({ toolResponse: { functionResponses: responses } });
+    const answers = heldResponses.splice(0);
+    if (answers.length > 0) sendAnswers(answers);
+  }
+
+  function sendAnswers(answers: readonly ToolAnswer[]): void {
+    const functionResponses = answers.map(({ silent, ...answer }) =>
+      silent && !silentRefused ? { ...answer, scheduling: "SILENT" } : answer,
+    );
+    if (answersSinceSilent.length > 0 || answers.some((answer) => answer.silent)) answersSinceSilent.push(...answers);
+    send({ toolResponse: { functionResponses } });
+  }
+
+  function resendAfterSchedulingRefusal(event: CloseEvent): boolean {
+    if (silentRefused || answersSinceSilent.length === 0 || !SCHEDULING_REFUSAL.test(event.reason)) return false;
+    silentRefused = true;
+    heldResponses.unshift(...answersSinceSilent);
+    return true;
   }
 
   function flushLines(): void {
@@ -435,6 +469,7 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     next.binaryType = "arraybuffer";
     socket = next;
     ready = false;
+    answersSinceSilent = [];
     next.addEventListener("open", () => {
       try {
         next.send(withResumption(setup, resumeHandle));
@@ -450,7 +485,8 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
       socket = null;
       ready = false;
       if (disposed || failed) return;
-      if (resumeHandle && reconnects < RECONNECT_LIMIT && !REFUSED_CLOSE_CODES.has(event.code)) {
+      const canReconnect = !REFUSED_CLOSE_CODES.has(event.code) || resendAfterSchedulingRefusal(event);
+      if (resumeHandle && reconnects < RECONNECT_LIMIT && canReconnect) {
         reconnects += 1;
         connect();
         return;
