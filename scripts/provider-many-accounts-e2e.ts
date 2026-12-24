@@ -153,6 +153,7 @@ const teamBrowser: TeamApiBrowser = {
   navigate: unused,
   reload: unused,
   stop: unused,
+  clearSiteData: unused,
   answerPermission: unused,
   takeUserControl: unused,
   startTeach: unused,
@@ -309,6 +310,8 @@ function providersAdmin(store: ProviderAccountStore, agents: AgentService): Team
         cancel: unused,
         checkForUpdates: unused,
         startKeyProviderCli: () => Effect.succeed(false),
+        measureDownload: () => Effect.succeed({ bytes: 0, versions: 0 }),
+        removeDownload: () => Effect.die("unused"),
       },
       customProviders: {
         list: notUsed,

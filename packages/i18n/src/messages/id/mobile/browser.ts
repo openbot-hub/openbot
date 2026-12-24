@@ -12,6 +12,12 @@ export const messages = {
   "mobile.browser.trackpadMode": "Mode trackpad",
   "mobile.browser.recenterPointer": "Pusatkan penunjuk",
   "mobile.browser.reload": "Muat ulang halaman",
+  "mobile.browser.siteData.action": "Hapus data situs",
+  "mobile.browser.siteData.title": "Hapus data {site}?",
+  "mobile.browser.siteData.body":
+    "Tindakan ini mengeluarkan akun Anda dari {site} dan menghapus cookie serta data tersimpannya di profil browser ini. Situs lain tetap masuk. Halaman {site} yang terbuka akan dimuat ulang.",
+  "mobile.browser.siteData.confirm": "Hapus data",
+  "mobile.browser.siteData.failed": "OpenBot tidak dapat menghapus data situs.",
   "mobile.browser.previousPage": "Halaman sebelumnya",
   "mobile.browser.nextPage": "Halaman berikutnya",
   "mobile.browser.share": "Bagikan",

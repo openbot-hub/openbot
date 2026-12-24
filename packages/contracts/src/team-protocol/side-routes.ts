@@ -1,6 +1,7 @@
 import { withAgentTaskUiBlocks } from "./agent-task-ui-blocks-v1";
 import { AGENT_TURN_RETRY_CODEC, isAgentTurnRetryRoute } from "./agent-turn-retry-v1";
 import { ATTACHMENT_PREVIEW_CODEC, isAttachmentPreviewRoute } from "./attachment-preview-v1";
+import { channelAssignmentLimitRequest, withChannelAssignmentLimit } from "./channel-assignment-limit-v1";
 import { isChannelAttentionRoute, withChannelAttention } from "./channel-attention-v1";
 import { withChannelBrowser, withChannelDraftBrowser } from "./channel-browser-v1";
 import { withChannelDraftIsolation, withChannelIsolation } from "./channel-isolation-v1";
@@ -32,7 +33,8 @@ import { providerManyAccountsRequest, providerManyAccountsResponse } from "./pro
 import { providerManyAccountsV2Request, providerManyAccountsV2Response } from "./provider-many-accounts-v2";
 import { routineCardThreadInput, withRoutineCardThreads } from "./routine-cards-v1";
 import { isRoutineResultsRoute, routineResultsWhatsAppResponse } from "./routine-results-whatsapp-v1";
-import { isStorageRoute, storageRequest, storageResponse } from "./storage-v1";
+import { storageResponseWithShared } from "./storage-shared-v1";
+import { isStorageRoute, storageRequest } from "./storage-v1";
 import { withStorageWorkflowFiles } from "./storage-workflow-files-v1";
 import type { TeamProtocolV2Json } from "./webrtc-framing";
 
@@ -47,6 +49,7 @@ export interface TeamSideRouteOptions {
   channelBrowser?: boolean;
   channelTaskRetry?: boolean;
   channelParallelLimit?: boolean;
+  channelAssignmentLimit?: boolean;
   channelSeenSubtasks?: boolean;
   channelTaskWaits?: boolean;
   channelTaskWaitsV2?: boolean;
@@ -58,6 +61,7 @@ export interface TeamSideRouteOptions {
   providerAccountUsage?: ProviderAccountUsageMode;
   routineResultsWhatsApp?: boolean;
   storageWorkflowFiles?: boolean;
+  storageShared?: boolean;
 }
 
 export interface TeamSideRouteCodec {
@@ -71,6 +75,8 @@ const CHANNEL_CODEC: TeamSideRouteCodec = {
     if (retry) return retry;
     const parallel = options?.channelParallelLimit && channelParallelLimitRequest(path, value);
     if (parallel) return parallel;
+    const assignment = options?.channelAssignmentLimit && channelAssignmentLimitRequest(path, value);
+    if (assignment) return assignment;
     const projected = channelRequest(path, value);
     const isolated = options?.channelIsolation ? withChannelDraftIsolation(path, projected, value) : projected;
     const pictured = options?.channelPicture ? withChannelDraftPicture(path, isolated, value) : isolated;
@@ -79,8 +85,10 @@ const CHANNEL_CODEC: TeamSideRouteCodec = {
   response: (path, status, value, options) => {
     const base = channelResponse(path, status, value);
     const retried = options?.channelTaskRetry && status < 400 ? withChannelRetry(path, base, value) : base;
-    const projected =
+    const parallel =
       options?.channelParallelLimit && status < 400 ? withChannelParallelLimit(path, retried, value) : retried;
+    const projected =
+      options?.channelAssignmentLimit && status < 400 ? withChannelAssignmentLimit(path, parallel, value) : parallel;
     const extended =
       options?.historyExtent && status < 400 && isChannelHistoryExtentRoute(path)
         ? withChannelHistoryExtent(projected, value)
@@ -113,9 +121,12 @@ const CHANNEL_PICTURE_CODEC: TeamSideRouteCodec = {
     const base = channelPictureRoute.response(status, value);
     if (status >= 400) return base;
     const retried = options?.channelTaskRetry ? withChannelRetry(CHANNEL_ROUTES.command, base, value) : base;
-    const projected = options?.channelParallelLimit
+    const parallel = options?.channelParallelLimit
       ? withChannelParallelLimit(CHANNEL_ROUTES.command, retried, value)
       : retried;
+    const projected = options?.channelAssignmentLimit
+      ? withChannelAssignmentLimit(CHANNEL_ROUTES.command, parallel, value)
+      : parallel;
     const isolated = options?.channelIsolation
       ? withChannelIsolation(CHANNEL_ROUTES.command, projected, value)
       : projected;
@@ -131,7 +142,7 @@ const MCP_CODEC: TeamSideRouteCodec = {
 const STORAGE_CODEC: TeamSideRouteCodec = {
   request: storageRequest,
   response: (path, status, value, options) => {
-    const projected = storageResponse(path, status, value);
+    const projected = storageResponseWithShared(path, status, value, options?.storageShared === true);
     return options?.storageWorkflowFiles && status < 400 ? withStorageWorkflowFiles(path, projected, value) : projected;
   },
 };

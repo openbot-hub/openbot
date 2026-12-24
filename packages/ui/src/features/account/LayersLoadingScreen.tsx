@@ -44,9 +44,12 @@ function keepPictures(drawing: WindowDrawing, found: FoundWindow): void {
   }
 }
 
+function startsStill(): boolean {
+  return prefersReducedMotion() || stillFacesEnabled();
+}
+
 export function LayersLoadingScreen(props: AppLoadingScreenProps) {
   const { t } = useText();
-  const still = prefersReducedMotion() || stillFacesEnabled();
   const appWindow: AppWindowView | undefined = untrack(() => props.appWindow);
   const seat = takeLayersSeat(appWindow);
   const [phase, setPhase] = createSignal<Phase>("loading");
@@ -87,6 +90,10 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
     clearTimeout(guard);
   }
 
+  function holdsStill(): boolean {
+    return motion?.still() ?? startsStill();
+  }
+
   async function waitForRise(): Promise<void> {
     let watched: LayersMotion | undefined;
     while (motion && watched !== motion) {
@@ -125,7 +132,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
   }
 
   async function leave(exit: "quick" | "land"): Promise<void> {
-    if (still || (exit === "quick" && !(await pageStillLoads()))) {
+    if (holdsStill() || (exit === "quick" && !(await pageStillLoads()))) {
       if (!exited) fade();
       return;
     }
@@ -139,7 +146,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
       keepLoading();
       return;
     }
-    if (!seat.alone()) {
+    if (holdsStill() || !seat.alone()) {
       fade();
       return;
     }
@@ -151,7 +158,7 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
       keepLoading();
       return;
     }
-    if (!found || !motion) {
+    if (!found || !motion || holdsStill()) {
       fade();
       return;
     }
@@ -195,12 +202,12 @@ export function LayersLoadingScreen(props: AppLoadingScreenProps) {
         return;
       }
       motion?.stop();
-      motion = startLayers({ root, room, canvas }, seat, still);
+      motion = startLayers({ root, room, canvas }, seat, startsStill());
     });
     if (root && room && canvas) {
       width = root.clientWidth;
       height = root.clientHeight;
-      motion = startLayers({ root, room, canvas }, seat, still);
+      motion = startLayers({ root, room, canvas }, seat, startsStill());
       sizes.observe(root);
     }
     return () => {

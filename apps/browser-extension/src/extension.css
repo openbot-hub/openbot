@@ -218,6 +218,11 @@ textarea:focus-visible {
   text-wrap: balance;
 }
 
+.ext-app-signin-hint {
+  margin: 0;
+  font-size: var(--openbot-text-sm);
+}
+
 .ext-app-signin-account {
   display: inline-flex;
   min-width: 0;
@@ -1123,6 +1128,11 @@ textarea:focus-visible {
   animation: ch-up-in 240ms var(--openbot-ease-out) backwards;
 }
 
+.ch-bubble.ch-user .message-file-reference {
+  --file-reference-color: currentColor;
+  --file-reference-soft: color-mix(in srgb, currentColor 18%, transparent);
+}
+
 .ch-files {
   max-width: 88%;
   align-self: flex-start;
@@ -1130,6 +1140,16 @@ textarea:focus-visible {
 
 .ch-files-user {
   align-self: flex-end;
+}
+
+.ch-queued {
+  display: flex;
+  align-self: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: -4px;
+  color: var(--openbot-text-muted);
+  font-size: 12.5px;
 }
 
 .ch-agent:has(table, pre, img, .katex-display) {

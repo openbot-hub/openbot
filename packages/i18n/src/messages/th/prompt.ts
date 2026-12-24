@@ -28,6 +28,10 @@ export const messages = {
   "prompt.approval.deny": "ปฏิเสธ",
   "prompt.approval.cut":
     "การ์ดนี้แสดงเฉพาะส่วนต้นของคำขอ จึงมีให้เลือกเพียง “ปฏิเสธ” หากปุ่ม “อนุญาต” ยังไม่แสดงในไม่ช้า ให้อัปเดต OpenBot บนเซิร์ฟเวอร์",
+  "prompt.approval.skill.replaceTitle": "แทนที่สกิล {skill} ด้วย v{version} ไหม",
+  "prompt.approval.skill.removeTitle": "นำสกิล {skill} ออกไหม",
+  "prompt.approval.skill.editsLost": "การแก้ไขของคุณใน {files} จะหายไป",
+  "prompt.approval.skill.keepEdits": "เก็บการแก้ไขไว้",
   "prompt.approval.report.bugHeadline": "พบข้อบกพร่องใช่ไหม มาแก้ไขกัน",
   "prompt.approval.report.ideaHeadline": "มีไอเดียใช่ไหม มาทำให้เป็นจริงกัน",
   "prompt.approval.report.dontSend": "ไม่ใช่ตอนนี้",

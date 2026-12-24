@@ -35,7 +35,7 @@ const context = createSimpleContext({
   init: () => {
     const { activeServer, hostStatus } = useServers();
     const { publishLocalServer } = useServerSettings();
-    const { agentList, agentStatus, modelOptions, serverSetupChoice, developmentCreation } = useAgents();
+    const { agentList, agentStatus, modelOptions, creationPreference, developmentCreation } = useAgents();
     const { setupState } = useSetup();
     const endpoints = useCustomProviders();
     const localAgents = useCustomAgents();
@@ -47,7 +47,7 @@ const context = createSimpleContext({
         modelOptions: options,
         agentStatus: agentStatus(),
         initial: resolveCreationModel(
-          serverSetupChoice() ?? setupState(),
+          creationPreference() ?? setupState(),
           options,
           agentStatus(),
           developmentCreation(),
@@ -120,7 +120,11 @@ const context = createSimpleContext({
           onePassword: () => onePassword,
           bitwarden: () => bitwarden,
           passwordManagers: () => passwordManagers,
-          messaging: hostMessagingApi(() => target()?.id),
+          messaging: hostMessagingApi(
+            () => target()?.id,
+            () => window.openbot.messaging,
+            (link) => window.openbot.messaging.finishMessagingInstall({ link }),
+          ),
           whatsapp: () => whatsapp,
           whatsappAgent,
         },

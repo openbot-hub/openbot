@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import type { AgentPromptQuestion, AgentSummary, VoiceLiveEvent } from "@openbot/contracts/ipc";
+import { liveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets } from "@openbot/logging";
 import { Deferred, Effect, Schema } from "effect";
@@ -197,19 +198,26 @@ const pendingCards = new Map<string | number, readonly AgentPromptQuestion[]>();
 const cardsSpoken: string[] = [];
 const updateCases: Record<string, string[]> = {};
 let deliveryTurn = "agent-turn";
+const CALLED_THREAD = "task-1";
+const threadCall: string[] = [];
+const sentTo: (string | null)[] = [];
 const voice = new LiveVoice({
   agent: () => agent,
+  requireThread: (_agentId, taskId) => {
+    if (taskId !== CALLED_THREAD) throw new Error(sourceText("error.backend.threadNotFound"));
+  },
   relay: () => Effect.succeed({ client: server, model: agent.model, effort: agent.reasoningEffort }),
   prepare: (agentId) =>
     Effect.sync(() => {
       prepared.push(agentId);
     }),
-  send: (agentId, relayed, sender) =>
+  send: (agentId, relayed, sender, _privileged, taskId) =>
     Effect.gen(function* () {
       assert.equal(agentId, agent.id);
       assert.deepEqual(sender, owner.sender);
       if (sendError) return yield* Effect.fail({ cause: sendError });
       delivered.push(relayed);
+      sentTo.push(taskId);
       if (busy) queuedIds.add(String(delivered.length));
       server.emit("delivery", relayed);
       if (sendGate) yield* Deferred.await(sendGate);
@@ -232,7 +240,10 @@ const voice = new LiveVoice({
     );
   }),
   busy: () => busy,
-  answer: (_agentId, _threadId, turnId) => {
+  answer: (_agentId, threadId, turnId, taskId) => {
+    if (threadId !== (taskId === null ? agent.threadId : `${taskId}-chat`)) return null;
+    if (turnId === "thread-turn") return "Answer from the thread.";
+    if (turnId === "main-turn") return "Answer from the main chat.";
     if (turnId === "typed-turn") return "Typed **private**-value.";
     return answer?.turnId === turnId ? answer.text : "Already spoken.";
   },
@@ -938,6 +949,69 @@ try {
   voiceModel = { model: server.voiceStart?.model, voice: server.voiceStart?.voice };
   assert.deepEqual(voiceModel, { model: "gpt-live-1.2", voice: "maple" });
 
+  const voiceRules = async (languages?: string[]) => {
+    await Effect.runPromise(
+      voice.start({ agentId: agent.id, sdp: "offer", ...(languages ? { languages } : {}) }, null, owner),
+    );
+    return JSON.stringify(server.voiceStart?.initialItems);
+  };
+  const rules = await voiceRules();
+  assert.equal(await voiceRules([]), rules);
+  assert.equal(await voiceRules(["qqq"]), rules);
+  assert.equal(rules.includes("most used first"), false);
+  const thaiRules = await voiceRules(["th", "nb", "fil", "qqq", "en"]);
+  assert.ok(
+    thaiRules.includes("The user's languages, most used first: Thai, Norwegian Bokmål, Filipino, English."),
+    thaiRules,
+  );
+  assert.ok(thaiRules.includes("If the user clearly speaks a different language, follow it."));
+  const english = ["en", "en-US", "en-GB"];
+  assert.deepEqual(liveVoiceLanguages(null, null, english), []);
+  assert.deepEqual(liveVoiceLanguages(null, null, []), []);
+  assert.deepEqual(liveVoiceLanguages(null, ["en"], english), ["en"]);
+  assert.deepEqual(liveVoiceLanguages("en", null, english), ["en"]);
+  assert.deepEqual(liveVoiceLanguages("th", null, english), ["th", "en"]);
+  assert.deepEqual(liveVoiceLanguages("th", ["no", "en"], ["fr-FR"]), ["th", "no", "en"]);
+  assert.deepEqual(liveVoiceLanguages(null, null, ["en-US", "de-DE", "fr", "es-419", "nb_NO", "th"]), [
+    "en",
+    "de",
+    "fr",
+    "es",
+    "nb",
+    "th",
+  ]);
+
+  answer = null;
+  await assert.rejects(
+    Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer", taskId: "task-gone" }, null, owner)),
+  );
+  const preparedBefore = prepared.length;
+  assert.ok(sentTo.every((taskId) => taskId === null));
+  await Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer", taskId: CALLED_THREAD }, null, owner));
+  await request("thread-request", "Update the media page");
+  assert.equal(sentTo.at(-1), CALLED_THREAD);
+  assert.equal(prepared.length, preparedBefore);
+  const spokenBeforeThread = server.spoken.length;
+  const threadSpeech = once(server, "speech", { signal: AbortSignal.timeout(5_000) });
+  voice.sayReport(agent.id, "report-1", "Report for the main chat.");
+  voice.observe({
+    type: "turn-completed",
+    agentId: agent.id,
+    threadId: agent.threadId,
+    turnId: "main-turn",
+    status: "completed",
+  });
+  voice.observe({
+    type: "turn-completed",
+    agentId: agent.id,
+    threadId: `${CALLED_THREAD}-chat`,
+    turnId: "thread-turn",
+    status: "completed",
+  });
+  await threadSpeech;
+  threadCall.push(...server.spoken.slice(spokenBeforeThread));
+  assert.deepEqual(threadCall, ["Answer from the thread."]);
+
   const signedInText = await refusedText();
   assert.equal(signedInText, sourceText("error.voice.live.failed", { reason: REFUSED }));
   signedOut = true;
@@ -962,6 +1036,7 @@ const report = {
   stopped: !server.running,
   routes: routes.map(({ provider, model }) => ({ provider, model })),
   voiceModel,
+  threadCall: { sentTo: sentTo.at(-1), spoken: threadCall },
   refusals,
 };
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

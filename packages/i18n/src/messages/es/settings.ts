@@ -160,6 +160,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Usar",
   "settings.externalLinks.fallback.title": "No se pudo abrir {name}",
   "settings.externalLinks.fallback.description": "El enlace se abrió en el navegador habitual.",
+  "settings.linkSource.title": "Indicar a los sitios que vienes de OpenBot",
+  "settings.linkSource.description": "Añade utm_source=openbot a los enlaces web que abres desde un chat.",
   "settings.sendShortcut.title": "Atajo para enviar",
   "settings.sendShortcut.description": "Elige las teclas para enviar mensajes en este dispositivo y navegador.",
   "settings.chatOrder.description":
@@ -178,7 +180,7 @@ export const messages = {
     "Muestra Reaccionar, Responder y Más junto a un mensaje, y la hora entre los mensajes. Si está desactivado, todas las acciones y la hora se muestran debajo de cada mensaje.",
   "settings.busyMessage.title": "Orientar a los agentes mientras trabajan",
   "settings.busyMessage.description":
-    "Los mensajes nuevos se incorporan al trabajo actual del agente, no a la cola. Con los agentes que no lo admiten, esperan en la cola.",
+    "Los mensajes nuevos se incorporan al trabajo actual del agente, no a la cola. Con los agentes que no lo admiten, esperan en la cola. Mientras el agente trabaja en la solicitud de otro agente, tu mensaje espera en la cola.",
   "settings.agentDefaults.title": "Predeterminados",
   "settings.agentDefaults.description": "Los agentes siguen estos valores, salvo que los cambies para un agente.",
   "settings.agentDefaults.value": "Predeterminado: {value}",
@@ -427,6 +429,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "Reiniciar",
   "settings.notch.idle.title": "Mostrar la isla inactiva",
   "settings.notch.idle.description": "Mostrar el logotipo de OpenBot y el saludo cuando no hay un estado activo.",
+  "settings.notch.idle.descriptionNotch":
+    "Mostrar el logotipo de OpenBot y el saludo cuando no hay un estado activo. En una pantalla con muesca, lleva el puntero a la muesca para verlos.",
   "settings.notch.displays.title": "Mostrar en pantallas adicionales",
   "settings.notch.displays.description": "Mostrar Dynamic Island en las pantallas externas conectadas.",
   "settings.notch.haptics.title": "Respuesta háptica",
@@ -995,6 +999,10 @@ export const messages = {
   "settings.voice.talkKey.recording": "Pulsa la combinación",
   "settings.voice.talkKey.refused": "Añade una tecla más",
   "settings.voice.talkKey.reset": "Restablecer",
+  "settings.voice.talkKey.typesNote":
+    "Esta tecla escribe texto. No empieza a hablar mientras el cursor está en un cuadro de texto. Añade otra tecla, como Ctrl, o restablécela.",
+  "settings.voice.talkKey.pressesNote":
+    "Esta tecla escribe texto y pulsa botones. No empieza a hablar mientras el cursor está en un cuadro de texto o en un botón. Añade otra tecla, como Ctrl, o restablécela.",
   "settings.tab.keyboard.title": "Teclado",
   "settings.tab.keyboard.description": "Cambia los atajos de teclado en este dispositivo.",
   "settings.tab.readAloud.title": "Leer en voz alta",
@@ -1100,7 +1108,7 @@ export const messages = {
     "Lomasub-open solo reconoce tailandés. Para fijar un idioma, usa Whisper, Cohere o ElevenLabs.",
   "settings.voice.languages.title": "Idiomas preferidos",
   "settings.voice.languages.description":
-    "Los modelos que conocen bien estos idiomas aparecen primero, como sugeridos.",
+    "Los modelos que conocen bien estos idiomas aparecen primero, como sugeridos. La voz en directo de Codex también espera oír estos idiomas.",
   "settings.voice.languages.edit": "Editar idiomas preferidos",
   "settings.voice.languages.dialogDescription": "OpenBot sugiere los modelos de voz que mejor conocen estos idiomas.",
   "settings.voice.languages.search": "Buscar idiomas",

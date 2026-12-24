@@ -160,6 +160,12 @@ export const messages = {
   "browser.dock.held.sending": "前のメッセージの送信が終わるまで待ってから、もう一度送信してください。",
   "browser.tab.newRight": "右に新しいタブ",
   "browser.tab.duplicate": "複製",
+  "browser.siteData.action": "サイトデータを消去",
+  "browser.siteData.title": "{site} のデータを消去しますか？",
+  "browser.siteData.description":
+    "このブラウザープロファイルで {site} からサインアウトし、その Cookie と保存データを削除します。ほかのサイトはサインインしたままです。開いている {site} のページは再読み込みされます。",
+  "browser.siteData.confirm": "データを消去",
+  "browser.siteData.failed": "OpenBot はサイトデータを消去できませんでした。",
   "browser.tab.moveLeft": "タブを左へ移動",
   "browser.tab.moveRight": "タブを右へ移動",
   "browser.tab.close": "タブを閉じる",
@@ -187,6 +193,7 @@ export const messages = {
   "browser.signIn.windowClosed":
     "サインインウィンドウは閉じています。完了を選択してサインインを送信するか、ウィンドウをもう一度開いてください。",
   "browser.signIn.reopen": "サインインウィンドウを開く",
+  "browser.signIn.restart": "最初からやり直す",
   "browser.signIn.sending": "{server} に送信中…",
   "browser.signIn.sent": "{site} のサインインを {server} に送信しました",
   "browser.signIn.notFound":

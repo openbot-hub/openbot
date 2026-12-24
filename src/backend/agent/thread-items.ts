@@ -61,7 +61,8 @@ export function isNonActionableCodexWarning(message: string): boolean {
     message.startsWith("Codex could not update marketplace") ||
     message.startsWith("This session was recorded with model ") ||
     message.startsWith("Model metadata for ") ||
-    message.startsWith("`[features].multi_agent` is deprecated.")
+    message.startsWith("`[features].multi_agent` is deprecated.") ||
+    message.startsWith("Your account was flagged for potentially high-risk cyber activity")
   );
 }
 
@@ -116,6 +117,29 @@ export function isCodexCompactionRefusal(error: unknown): boolean {
   );
 }
 
+const CODEX_POLICY_NETWORK_REFUSAL = "sandboxPolicy exceeds the built-in permissions";
+const CODEX_MANAGED_POLICY_REFUSALS = [
+  CODEX_POLICY_NETWORK_REFUSAL,
+  "managed requirements do not allow",
+  "sandboxPolicy.writableRoots exceeds the selected workspace roots",
+];
+
+function isCodexRequestRefusal(error: unknown, prefixes: readonly string[]): boolean {
+  return (
+    error instanceof AppServerError &&
+    error.code === -32600 &&
+    prefixes.some((prefix) => error.message.startsWith(prefix))
+  );
+}
+
+export function isCodexPolicyNetworkRefusal(error: unknown): boolean {
+  return isCodexRequestRefusal(error, [CODEX_POLICY_NETWORK_REFUSAL]);
+}
+
+export function isCodexManagedPolicyRefusal(error: unknown): boolean {
+  return isCodexRequestRefusal(error, CODEX_MANAGED_POLICY_REFUSALS);
+}
+
 export function isCodexThreadInUse(error: unknown): boolean {
   return (
     error instanceof AppServerError && error.code === -32600 && error.message.includes("already has an active writer")
@@ -146,8 +170,19 @@ function isDuplicateToolResult(message: string): boolean {
   return /\bDuplicate function_call_output\b/i.test(message);
 }
 
-export function isCodexRefusedCompaction(provider: AgentProvider, message: string): boolean {
-  return provider === "codex" && /^Error running remote compact task: unexpected status 403\b/u.test(message);
+export function isCodexCompactionError(provider: AgentProvider, message: string): boolean {
+  return provider === "codex" && message.startsWith("Error running remote compact task:");
+}
+
+export function isCodexRefusedCompaction(
+  provider: AgentProvider,
+  message: string,
+  codexErrorInfo: string | null,
+): boolean {
+  return (
+    isCodexCompactionError(provider, message) &&
+    (codexErrorInfo === "cyberPolicy" || /^[^:]+: unexpected status 403\b/u.test(message))
+  );
 }
 
 function isCodexUnstoredItem(provider: AgentProvider, message: string): boolean {
@@ -173,6 +208,15 @@ function isCodexUnreadableAudio(provider: AgentProvider, message: string): boole
   return (
     provider === "codex" &&
     /\b(?:couldn['’]?t|could not|can(?:not|['’]?t)|unable to) (?:read|process|decode) (?:the |this )?audio input\b/i.test(
+      message,
+    )
+  );
+}
+
+export function isCodexRefusedImage(provider: AgentProvider, message: string): boolean {
+  return (
+    provider === "codex" &&
+    /\bInvalid image in your last message\b|\bThe image data you provided does not represent a valid image\b|\bcould not parse image\b/i.test(
       message,
     )
   );
@@ -287,11 +331,19 @@ export function isCodexContextOverflow(provider: AgentProvider, message: string,
   );
 }
 
+function runsOnPiClient(provider: AgentProvider): boolean {
+  return provider === "pi" || isKeyOnlyProvider(provider);
+}
+
 function isPiContextOverflow(provider: AgentProvider, message: string): boolean {
   return (
-    (provider === "pi" || isKeyOnlyProvider(provider)) &&
-    (classifyFailure(message) === "context_too_long" || isUnreadRequestBody(message))
+    runsOnPiClient(provider) &&
+    (classifyFailure(message) === "context_too_long" || isUnreadRequestBody(message) || isCutPiSummary(message))
   );
+}
+
+function isCutPiSummary(message: string): boolean {
+  return /\bgeneration hit the token cap and the summary is incomplete\b/u.test(message);
 }
 
 function isUnreadRequestBody(message: string): boolean {
@@ -335,8 +387,6 @@ export function refusedSessionFailure(
   if (isCodexUnmatchedToolOutput(provider, message)) return sourceText("error.provider.codexHistoryStepIncomplete");
   if (isCodexBareBadRequest(provider, message))
     return sourceText("error.provider.codexRequestRefused", { provider: providerLabel(provider) });
-  if (isCodexRefusedCompaction(provider, message))
-    return sourceText("error.provider.codexCompactionRefused", { provider: providerLabel(provider) });
   if (isCodexRefusedAudio(provider, message)) return sourceText("error.provider.codexAudioRefused");
   if (isCodexUnreadableAudio(provider, message)) return sourceText("error.provider.codexAudioUnreadable");
   if (isImageTooSmallDiagnostic(message))
@@ -347,7 +397,11 @@ export function refusedSessionFailure(
     return imageLimitRepeated
       ? sourceText("error.provider.imageCountLimitRepeated")
       : sourceText("error.provider.imageCountLimit", { provider: providerLabel(provider) });
-  if (isImageUnreadableDiagnostic(message) || isUnsendableOpenCodeMedia(provider, message))
+  if (
+    isImageUnreadableDiagnostic(message) ||
+    isUnsendableOpenCodeMedia(provider, message) ||
+    isCodexRefusedImage(provider, message)
+  )
     return sourceText("error.provider.imageUnreadable", { provider: providerLabel(provider) });
   if (isMediaUnreadableDiagnostic(message))
     return sourceText("error.provider.mediaUnreadable", { provider: providerLabel(provider) });
@@ -378,6 +432,24 @@ export function refusedSessionFailure(
   if (isPiContextOverflow(provider, message))
     return sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) });
   return null;
+}
+
+export function refusesUnreadableFile(provider: AgentProvider | undefined, refusedFailure: string | null): boolean {
+  if (provider !== "antigravity") return false;
+  const values = { provider: providerLabel(provider) };
+  return (
+    refusedFailure === sourceText("error.provider.mediaUnreadable", values) ||
+    refusedFailure === sourceText("error.provider.imageUnreadable", values)
+  );
+}
+
+export function continuesInNewSession(provider: AgentProvider, refusedFailure: string | null): boolean {
+  return (
+    refusesUnreadableFile(provider, refusedFailure) ||
+    refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
+    (runsOnPiClient(provider) &&
+      refusedFailure === sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) }))
+  );
 }
 
 const REFUSED_REQUEST_REASON_LIMIT = 150;
@@ -583,16 +655,23 @@ function isAcpSearch(item: ThreadItem): boolean {
 
 const ACP_MCP_TITLE = /^Run mcp_(.+?)\??$/u;
 
-function acpBridgedTool(item: ThreadItem) {
-  if (item.type !== "toolCall" || getString(item, "toolKind") === null) return undefined;
+function acpCall(item: ThreadItem) {
+  if (item.type !== "toolCall" || getString(item, "toolKind") === null) return null;
   const args = getRecord(item, "arguments");
   const server = getString(args, "ServerName");
   const tool = getString(args, "ToolName");
-  const title = ACP_MCP_TITLE.exec(getString(item, "name") ?? "")?.[1];
-  const named = server && tool ? `${server}_${tool}` : title;
-  if (!named) return undefined;
-  if (named === "openbot_tool_call") {
-    const input = server && tool ? getRecord(args, "Arguments") : args;
+  if (server && tool) return { server, tool, named: `${server}_${tool}`, input: getRecord(args, "Arguments") };
+  const named = ACP_MCP_TITLE.exec(getString(item, "name") ?? "")?.[1];
+  return { server: null, tool: null, named, input: args };
+}
+
+const ACP_TOOL_CALL = "openbot_tool_call";
+
+function acpBridgedTool(item: ThreadItem) {
+  const call = acpCall(item);
+  if (!call?.named) return undefined;
+  const { server, tool, named, input } = call;
+  if (named === ACP_TOOL_CALL) {
     const called = getString(input, "name") ?? getString(input, "tool");
     return called ? BUILTIN_TOOL_CATALOG.find((entry) => entry.name === qualifiedToolName(called)) : undefined;
   }
@@ -843,6 +922,17 @@ export function toolResultText(
   const parts = resultParts(item);
   const summarized = summary(parts.join("\n"));
   return boundedResultText(item, summarized === null ? parts : [summarized], redact);
+}
+
+export function toolInputText(item: ThreadItem, redact: (text: string) => string): string | null {
+  if (isShellCommand(item)) return null;
+  const acp = acpCall(item);
+  const sent = acp?.input ?? item.arguments;
+  const input = bridgedToolName(item) || acp?.named === ACP_TOOL_CALL ? getRecord({ sent }, "sent")?.arguments : sent;
+  if (input === undefined || input === null) return null;
+  const raw = isString(input) ? input : JSON.stringify(input);
+  if (raw.length > FAILURE_WINDOW) return null;
+  return redact(raw).trim() || null;
 }
 
 export function toolCallName(item: ThreadItem): string | null {

@@ -53,6 +53,7 @@ export interface RoutineFlowsDependencies {
   };
   delivery(deliveryId: string): RoutineFlowDelivery | null;
   turnAnswer(agentId: string, turnId: string): string | null;
+  runAnswer(agentId: string, deliveryId: string): string | null;
   agentName(agentId: string): string;
   sendHandoff(input: {
     run: Pick<RoutineFlowRun, "id" | "routineId" | "routineName" | "scheduledFor">;
@@ -210,7 +211,7 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
         const recordOwnerStep = (run: RoutineFlowRun): boolean => {
           const delivery = run.deliveryId ? dependencies.delivery(run.deliveryId) : null;
           if (run.status === "succeeded") {
-            const output = delivery?.turnId ? dependencies.turnAnswer(run.agentId, delivery.turnId) : null;
+            const output = run.deliveryId ? dependencies.runAnswer(run.agentId, run.deliveryId) : null;
             return (
               store.addStep({
                 runId: run.id,
@@ -286,7 +287,8 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
               ({ step }) => step?.status === "succeeded" && !(step.output === null && quietRoutineRun(run)),
             );
             if (answered.length === 0) {
-              const skipped = store.addStep({ runId: run.id, agentId, input: "", status: "skipped" });
+              const error = skipReason(sources.flatMap(({ step }) => step ?? []));
+              const skipped = store.addStep({ runId: run.id, agentId, input: "", status: "skipped", error });
               if (skipped) {
                 steps.set(agentId, skipped);
                 changed.add(agentId);
@@ -390,7 +392,13 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
               const started = new Set(steps.map((step) => step.agentId));
               for (const agentId of routineFlowDepths(run.agentId, links).keys())
                 if (agentId !== run.agentId && !started.has(agentId))
-                  store.addStep({ runId: run.id, agentId, input: "", status: "skipped" });
+                  store.addStep({
+                    runId: run.id,
+                    agentId,
+                    input: "",
+                    status: "skipped",
+                    error: sourceText("error.backend.routineFlowEarlierAgentEnded"),
+                  });
               return open;
             }),
           );
@@ -450,6 +458,13 @@ function sweepWindow(swept: SweepMark | null, at: number): { since: number; full
   if (swept === null || at < swept.at || at - swept.fullAt >= FULL_SWEEP_INTERVAL_MS)
     return { since: at - SWEEP_WINDOW_MS, fullAt: at };
   return { since: swept.at - SWEEP_OVERLAP_MS, fullAt: swept.fullAt };
+}
+
+function skipReason(sources: readonly RoutineFlowStep[]): string {
+  return sources.some((step) => step.status === "succeeded") &&
+    !sources.some((step) => step.status === "failed" || step.status === "cancelled")
+    ? sourceText("error.backend.routineFlowNoReport")
+    : sourceText("error.backend.routineFlowEarlierAgentEnded");
 }
 
 function handoffText(

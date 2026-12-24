@@ -18,6 +18,9 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "사용 한도에 도달했어요. {model}(으)로 전환했어요.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "작업을 시작한 뒤 사용 한도에 도달해서, 백업 모델 순서에서 처음으로 사용할 수 있는 {model}(으)로 작업을 이어 갔어요.",
+  "status.agent.modelSwitchedForLowUsage":
+    "{previous}의 사용량이 {percent}% 이하로 남았어요. {model}(으)로 전환했어요.",
+  "status.agent.modelReturnedWithoutBackup": "준비된 백업 모델이 없어요. {model}(으)로 다시 전환했어요.",
   "status.agent.modelReturnedAfterLimit": "사용 한도가 끝났어요. {model}(으)로 다시 전환했어요.",
   "status.agent.modelTriedAfterLimit":
     "다시 시도하려고 {model}(으)로 전환했어요. 사용 한도가 끝났는지 제공자가 알려주지 않았어요.",
@@ -30,6 +33,7 @@ export const messages = {
     "건너뜀: 이전 실행이 OpenBot을 실행하는 컴퓨터의 여유 용량을 기다리는 중",
   "status.agent.routineSkippedRunWaitsProvider": "건너뜀: 이전 실행이 제공자 시작을 기다리는 중",
   "status.agent.routineSkippedUsageLimit": "건너뜀: 사용 한도에 도달함",
+  "status.agent.routineSkippedNotRunning": "건너뜀: OpenBot이 실행 중이 아니었음",
   "status.agent.modelSwitchedForError": "제공자 오류가 발생했어요. {model}(으)로 전환했어요.",
   "status.agent.modelSwitchedForNoAnswer": "{previous}이(가) 답변 없이 턴을 끝냈어요. {model}(으)로 전환했어요.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -107,6 +111,8 @@ export const messages = {
   "status.agent.deleteAgents": "{agents}을(를) 채팅 및 파일과 함께 삭제합니다. 되돌릴 수 없습니다.",
   "status.agent.deleteAgentsWithProviderHistory":
     "{agents}을(를) 채팅, 파일, 제공자 기록과 함께 삭제합니다. Codex는 채팅을 보관만 하고, 제공자 기록 일부가 남을 수 있습니다. 되돌릴 수 없습니다.",
+  "status.agent.skillReplaceEdits": "{skill} 스킬을 v{version}(으)로 바꿀까요? {files}에서 편집한 내용이 사라집니다.",
+  "status.agent.skillRemoveEdits": "{skill} 스킬을 제거할까요? {files}에서 편집한 내용이 사라집니다.",
   "status.agent.nearSignatureReceived": "OpenBot이 서명을 받았습니다. 이 탭은 닫아도 됩니다.",
   "status.agent.nearSignatureUnknown": "OpenBot이 이 서명을 기다리고 있지 않습니다. OpenBot에서 다시 시작하세요.",
   "status.agent.nearPayment":
@@ -134,6 +140,13 @@ export const messages = {
   "status.agent.meetSearchBusy": "웹을 검색하지 못했어요. 실행 중인 검색이 너무 많아요. 1분 후에 다시 요청하세요.",
   "status.agent.meetSearchFailed":
     "웹 검색이 완료되지 않았어요. 다시 요청하세요. 또 실패하면 서버 설정 → 제공자에서 ChatGPT를 확인하세요.",
+  "status.agent.meetStepCamera": "아바타 카메라를 준비하는 중입니다.",
+  "status.agent.meetStepOpen": "회의를 여는 중입니다.",
+  "status.agent.meetStepName": "게스트 이름 {guest}을(를) 입력하는 중입니다.",
+  "status.agent.meetStepRequest": "{guest}(으)로 Google Meet 참여를 요청하는 중입니다.",
+  "status.agent.meetNotStarted": "Google Meet 통화가 시작되지 않았습니다. 몇 분 후에 다시 시도하세요.",
+  "status.agent.meetStoppedAt": "Google Meet이 이 단계에서 중지되었습니다: {detail}",
+  "status.agent.meetStoppedWaiting": "{guest}이(가) 참여를 기다리는 동안 Google Meet이 중지되었습니다.",
   "status.agent.browserOpening": "웹 페이지를 여는 중…",
   "status.agent.browserReading": "웹 페이지를 읽는 중…",
   "status.agent.browserClicking": "웹 페이지를 클릭하는 중…",
@@ -221,6 +234,9 @@ export const messages = {
   "status.agent.compactionContinues": "에이전트가 컨텍스트를 압축하는 동안 연결이 끊겼어요. 에이전트가 계속해요.",
   "status.agent.providerExitContinues": "에이전트가 답변을 끝내기 전에 멈췄어요. 에이전트가 계속해요.",
   "status.agent.branchTitle": "분기된 채팅",
+  "status.agent.archiveThreads.title": { other: "완료된 스레드 {count}개를 보관할까요?" },
+  "status.agent.archiveThreads.archive": "보관",
+  "status.agent.archiveThreads.stillOpen": "다시 사용 중이어서 아직 열려 있음: {threads}",
   "status.agent.gmailSend.title": "이 이메일을 보낼까요?",
   "status.agent.gmailSend.from": "보낸 사람",
   "status.agent.gmailSend.to": "받는 사람",

@@ -401,9 +401,8 @@ export function createWorkflowsController(
       : Promise.resolve(EMPTY_GITHUB_HISTORY);
 
   const unavailableGitHub = unavailableGitHubConnectorPort();
-  const connector = createGitHubConnector(
-    () => (host.githubManageSupported() ? host.githubConnector : unavailableGitHub),
-    () => host.hostName(),
+  const connector = createGitHubConnector(() =>
+    host.githubManageSupported() ? host.githubConnector : unavailableGitHub,
   );
   const [githubCatalog, setGitHubCatalog] = createSignal<WorkflowGitHubCatalog | undefined>(undefined, {
     equals: sameGitHubCatalog,

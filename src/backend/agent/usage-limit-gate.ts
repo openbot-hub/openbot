@@ -11,6 +11,8 @@ import { agentProviderAccount as accountOf, providerForAgent } from "./thread-it
 
 export const USAGE_LIMIT_METHOD = "openbot/usageLimit";
 
+export const RATE_LIMIT_RETRY_METHOD = "openbot/rateLimitRetry";
+
 export const BACKUP_WAIT_RETURN_CAUSE = "backup-wait";
 
 export function returnsAfterProviderError(cause: string | undefined): boolean {
@@ -41,6 +43,7 @@ const TURN_FAILURE_CAUSES: ReadonlySet<CauseCode> = new Set([
   "invalid_request",
   "empty_answer",
   "provider_exited",
+  "stalled",
 ]);
 
 const MAX_TIMER_MS = 2_147_483_647;
@@ -165,6 +168,10 @@ export class UsageLimitGate {
   mayDrain(agentId: string): boolean {
     const agent = this.#agent(agentId);
     return !agent || !this.#limits.has(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
+  }
+
+  atLimit(limit: UsageLimitKey): boolean {
+    return this.#limits.has(limitKey(limit.provider, limit.accountId, limit.model));
   }
 
   waitsForBackup(agentId: string): boolean {

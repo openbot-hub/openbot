@@ -159,6 +159,12 @@ export const messages = {
   "browser.dock.held.sending": "Aguarde o envio da última mensagem. Depois envie novamente.",
   "browser.tab.newRight": "Nova aba à direita",
   "browser.tab.duplicate": "Duplicar",
+  "browser.siteData.action": "Limpar dados do site",
+  "browser.siteData.title": "Limpar os dados de {site}?",
+  "browser.siteData.description":
+    "Isso encerra a sessão em {site} e exclui os cookies e dados salvos dele neste perfil do navegador. Os outros sites continuam conectados. As páginas abertas de {site} são recarregadas.",
+  "browser.siteData.confirm": "Limpar dados",
+  "browser.siteData.failed": "O OpenBot não conseguiu limpar os dados do site.",
   "browser.tab.moveLeft": "Mover para a esquerda",
   "browser.tab.moveRight": "Mover para a direita",
   "browser.tab.close": "Fechar aba",
@@ -188,6 +194,7 @@ export const messages = {
   "browser.signIn.windowClosed":
     "A janela de login está fechada. Selecione Concluído para enviar o login ou abra a janela novamente.",
   "browser.signIn.reopen": "Abrir a janela de login",
+  "browser.signIn.restart": "Recomeçar",
   "browser.signIn.sending": "Enviando para {server}…",
   "browser.signIn.sent": "Login de {site} enviado para {server}",
   "browser.signIn.notFound": "O OpenBot não encontrou um login para {site}. Entre na janela e selecione Concluído.",

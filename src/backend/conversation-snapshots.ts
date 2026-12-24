@@ -17,6 +17,7 @@ import {
 import { isString } from "@openbot/contracts/runtime-values";
 import { displayMessageReferences, type TeammatePrompt, teammatePrompts } from "./agent/delivery-content";
 import {
+  generationFailedText,
   imageGenerationAspectRatio,
   imageGenerationFailure,
   isImageGenerationItem,
@@ -115,7 +116,7 @@ export function messagesFromThreadItems(
                 : {}),
           resolution: isString(item.resolution) ? item.resolution : "",
           aspectRatio: imageGenerationAspectRatio(item) ?? "square",
-          ...(failure ? { error: failure } : {}),
+          ...(failure ? { error: failure } : item.status === "failed" ? { error: generationFailedText("image") } : {}),
         },
       });
     }
@@ -185,7 +186,7 @@ export function promptMessage(
     turnId: row.turnId,
     ...turnStartedAt(context?.turnStarts, row.turnId),
     author: delivery?.sender.kind === "agent" ? "agent" : "user",
-    source: delivery?.sender.kind === "agent" ? "agent" : "user",
+    source: delivery?.sender.kind === "agent" || delivery?.sender.kind === "routine" ? delivery.sender.kind : "user",
     senderAgentId: delivery?.sender.kind === "agent" ? delivery.sender.agentId : undefined,
     replyToMessageId: delivery?.replyToMessageId,
     attachments: delivery?.attachments,

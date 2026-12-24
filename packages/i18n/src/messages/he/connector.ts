@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "כל סוכן במחשב הזה יכול להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
+    "סוכנים במחשב הזה יכולים להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
   "connector.github.connect": "חיבור GitHub",
   "connector.github.pendingTitle": "יש להקליד את הקוד הזה ב-GitHub",
   "connector.github.pendingDescription": "GitHub נפתח בדפדפן. יש להקליד שם את הקוד כדי להתחבר.",
@@ -17,6 +17,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "מאגרים",
   "connector.github.repositoriesDescription":
     "סוכנים יכולים להשתמש רק במאגרים שבהם מותקנת אפליקציית OpenBot GitHub App.",
+  "connector.github.agentsNote":
+    "חל על כלי GitHub, על gh ועל git. סוכן עדיין יכול למצוא פרטי כניסה ל-GitHub ששמורים במחשב שבו הוא פועל.",
   "connector.github.chooseRepositories": "בחירת מאגרים",
   "connector.github.repositoriesLoading": "קורא את המאגרים מ-GitHub",
   "connector.github.repositoriesFailed": "OpenBot לא הצליח לקרוא את המאגרים מ-GitHub.",
@@ -48,9 +50,9 @@ export const messages = {
   "connector.github.failedTitle": "החיבור ל-GitHub נכשל",
   "connector.github.cancelConnecting": "ביטול החיבור ל-GitHub",
   "connector.github.connectedSummary": {
-    one: "מאגר אחד · כל סוכן במחשב הזה",
-    two: "שני מאגרים · כל סוכן במחשב הזה",
-    other: "{count} מאגרים · כל סוכן במחשב הזה",
+    one: "מאגר אחד",
+    two: "שני מאגרים",
+    other: "{count} מאגרים",
   },
   "connector.github.done": "סיום",
   "connector.github.later": "מאוחר יותר",
@@ -60,12 +62,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "לאחר מכן GitHub נפתח, ושם אפשר לבטל את הגישה של OpenBot.",
   "connector.github.disconnectEffectKept": "הצ'אטים, הקבצים והזיכרון של הסוכנים נשארים במחשב הזה.",
   "connector.github.descriptionHost":
-    "כל סוכן ב-{host} יכול להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
-  "connector.github.connectedSummaryHost": {
-    one: "מאגר אחד · כל סוכן ב-{host}",
-    two: "שני מאגרים · כל סוכן ב-{host}",
-    other: "{count} מאגרים · כל סוכן ב-{host}",
-  },
+    "סוכנים ב-{host} יכולים להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
   "connector.github.disconnectConfirmDescriptionHost": "הניתוק מסיר את ההתחברות של @{login} מ-{host}.",
   "connector.github.disconnectEffectKeptHost": "הצ'אטים, הקבצים והזיכרון של הסוכנים נשארים ב-{host}.",
   "connector.github.keepConnected": "השארת החיבור",
@@ -98,6 +95,11 @@ export const messages = {
     other: "{count} סביבות עבודה דורשות תשומת לב",
   },
   "connector.slack.attentionDescription": "הסטטוס שמוצג למטה מסביר מה לעשות.",
+  "connector.slack.noAgentTitle": {
+    one: "סביבת עבודה אחת בלי סוכן",
+    two: "שתי סביבות עבודה בלי סוכן",
+    other: "{count} סביבות עבודה בלי סוכן",
+  },
   "connector.slack.connect": "חיבור Slack",
   "connector.slack.addAgent": "הוספת סוכן",
   "connector.slack.actionFailed": "Slack לא קיבל את השינוי",
@@ -132,6 +134,7 @@ export const messages = {
   "connector.slack.connectStepReturn": "החלון הזה ממשיך כש-Slack מסיים",
   "connector.slack.connectInSlack": "חיבור ב-Slack",
   "connector.slack.connectWaiting": "ממתין ל-Slack. יש לסיים את ההתקנה בדפדפן.",
+  "connector.slack.connectFailed": "החיבור ל-Slack לא הושלם. יש לבחור את הכפתור למטה כדי לנסות שוב.",
   "connector.slack.agentStepTitle": "הוספת מתזמר Slack",
   "connector.slack.agentStepDescription": "הסוכן החדש הזה עונה על כל מה שנשלח אל @OpenBot ב-{workspace}.",
   "connector.slack.orchestratorName": "מתזמר Slack",
@@ -176,6 +179,11 @@ export const messages = {
     other: "{count} שרתי Discord דורשים תשומת לב",
   },
   "connector.discord.attentionDescription": "הסטטוס שמוצג למטה מסביר מה לעשות.",
+  "connector.discord.noAgentTitle": {
+    one: "שרת Discord אחד בלי סוכן",
+    two: "שני שרתי Discord בלי סוכן",
+    other: "{count} שרתי Discord בלי סוכן",
+  },
   "connector.discord.connect": "חיבור Discord",
   "connector.discord.addAgent": "הוספת סוכן",
   "connector.discord.actionFailed": "Discord לא קיבל את השינוי",
@@ -208,6 +216,13 @@ export const messages = {
   "connector.discord.connectStepReturn": "החלון הזה ממשיך כש-Discord מסיים",
   "connector.discord.connectInDiscord": "חיבור ב-Discord",
   "connector.discord.connectWaiting": "ממתין ל-Discord. יש לסיים את האישור בדפדפן.",
+  "connector.discord.connectFailed": "החיבור ל-Discord לא הושלם. יש לבחור את הכפתור למטה כדי לנסות שוב.",
+  "connector.messaging.pasteLinkLabel": "קישור מדף הדפדפן",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot לא נפתח מהדפדפן? בדף ההוא, בחרו 'פתיחת OpenBot', אחר כך 'העתקת הקישור', והדביקו את הקישור כאן.",
+  "connector.messaging.pasteLinkFinish": "סיום החיבור",
+  "connector.messaging.pasteLinkFailed":
+    "הקישור הזה לא עבד. העתיקו את הקישור שוב מדף הדפדפן, או סגרו את החלון הזה והתחברו מחדש.",
   "connector.discord.agentStepTitle": "הוספת מתזמר Discord",
   "connector.discord.agentStepDescription": "הסוכן החדש הזה עונה על כל מה שנשלח אל @OpenBot ב-{workspace}.",
   "connector.discord.orchestratorName": "מתזמר Discord",
@@ -275,6 +290,11 @@ export const messages = {
     other: "{count} צ'אטים דורשים תשומת לב",
   },
   "connector.telegram.attentionDescription": "הסטטוס שמוצג למטה מסביר מה לעשות.",
+  "connector.telegram.noAgentTitle": {
+    one: "צ'אט אחד בלי סוכן",
+    two: "שני צ'אטים בלי סוכן",
+    other: "{count} צ'אטים בלי סוכן",
+  },
   "connector.telegram.connect": "חיבור Telegram",
   "connector.telegram.addAgent": "הוספת סוכן",
   "connector.telegram.actionFailed": "Telegram לא קיבל את השינוי",
@@ -362,6 +382,11 @@ export const messages = {
     other: "{count} מספרים דורשים תשומת לב",
   },
   "connector.whatsapp.attentionDescription": "הסטטוס שמוצג למטה מסביר מה לעשות.",
+  "connector.whatsapp.noAgentTitle": {
+    one: "מספר אחד בלי סוכן",
+    two: "שני מספרים בלי סוכן",
+    other: "{count} מספרים בלי סוכן",
+  },
   "connector.whatsapp.connect": "קישור WhatsApp",
   "connector.whatsapp.addAgent": "הוספת סוכן",
   "connector.whatsapp.actionFailed": "WhatsApp לא קיבל את השינוי",

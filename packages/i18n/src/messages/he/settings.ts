@@ -153,6 +153,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "שימוש",
   "settings.externalLinks.fallback.title": "לא ניתן לפתוח את {name}",
   "settings.externalLinks.fallback.description": "הקישור נפתח בדפדפן ברירת המחדל.",
+  "settings.linkSource.title": "לספר לאתרים שהגעת מ-OpenBot",
+  "settings.linkSource.description": "מוסיף utm_source=openbot לקישורי אינטרנט שנפתחים מצ'אט.",
   "settings.sendShortcut.title": "קיצור שליחה",
   "settings.sendShortcut.description": "בחירת המקשים ששולחים הודעה במכשיר ובדפדפן הזה.",
   "settings.chatOrder.description":
@@ -171,7 +173,7 @@ export const messages = {
     "הצגת תגובה, מענה ועוד לצד הודעה, ואת השעה בין הודעות. כשההגדרה כבויה, כל הפעולות והשעה מוצגות מתחת לכל הודעה.",
   "settings.busyMessage.title": "הכוונת סוכנים בזמן שהם עובדים",
   "settings.busyMessage.description":
-    "הודעות חדשות מצטרפות לעבודה הנוכחית של הסוכן ולא לתור. בסוכנים שלא תומכים בזה, ההודעות ממתינות בתור.",
+    "הודעות חדשות מצטרפות לעבודה הנוכחית של הסוכן ולא לתור. בסוכנים שלא תומכים בזה, ההודעות ממתינות בתור. כשהסוכן עובד על בקשה של סוכן אחר, ההודעה שלך ממתינה בתור.",
   "settings.agentDefaults.title": "ברירות מחדל",
   "settings.agentDefaults.description": "הסוכנים פועלים לפי ברירות המחדל האלה, אלא אם משנים אותן לסוכן.",
   "settings.agentDefaults.value": "ברירת מחדל: {value}",
@@ -413,6 +415,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "הפעלה מחדש",
   "settings.notch.idle.title": "הצגת האי במצב סרק",
   "settings.notch.idle.description": "הצגת הלוגו של OpenBot וברכה כשאין סטטוס פעיל.",
+  "settings.notch.idle.descriptionNotch":
+    "הצגת הלוגו של OpenBot וברכה כשאין סטטוס פעיל. בתצוגה עם חריץ, הזזת המצביע אל החריץ מציגה אותם.",
   "settings.notch.displays.title": "הצגה בתצוגות נוספות",
   "settings.notch.displays.description": "הצגת Dynamic Island בתצוגות חיצוניות מחוברות.",
   "settings.notch.haptics.title": "משוב haptic",
@@ -960,6 +964,10 @@ export const messages = {
   "settings.voice.talkKey.recording": "לחץ על המקשים",
   "settings.voice.talkKey.refused": "הוסף עוד מקש",
   "settings.voice.talkKey.reset": "איפוס",
+  "settings.voice.talkKey.typesNote":
+    "המקש הזה מקליד טקסט. הוא לא מתחיל דיבור כשהסמן נמצא בתיבת טקסט. הוסף עוד מקש, כמו Ctrl, או אפס אותו.",
+  "settings.voice.talkKey.pressesNote":
+    "המקש הזה מקליד טקסט ולוחץ על כפתורים. הוא לא מתחיל דיבור כשהסמן נמצא בתיבת טקסט או על כפתור. הוסף עוד מקש, כמו Ctrl, או אפס אותו.",
   "settings.tab.keyboard.title": "מקלדת",
   "settings.tab.keyboard.description": "שנו את קיצורי המקלדת במכשיר הזה.",
   "settings.tab.readAloud.title": "הקראה",
@@ -1086,7 +1094,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open מזהה תאית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
   "settings.voice.languages.title": "שפות מועדפות",
-  "settings.voice.languages.description": "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים.",
+  "settings.voice.languages.description":
+    "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים. גם הקול החי של Codex מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.edit": "עריכת שפות מועדפות",
   "settings.voice.languages.dialogDescription": "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב.",
   "settings.voice.languages.search": "חיפוש שפות",

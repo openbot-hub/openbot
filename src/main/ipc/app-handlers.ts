@@ -113,6 +113,7 @@ const EXTERNAL_DESTINATIONS: Record<ExternalDestination, string | ((translate: A
 
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { DOWNLOAD_URL } from "../download-url";
+import { drawsWithoutGpu } from "../gpu-compositing";
 import { openHttpLink } from "../message-link-relay";
 import type { ResourceMonitor } from "../resource-monitor";
 import type { StartupTiming } from "../startup-timing";
@@ -210,7 +211,7 @@ export function appIpcHandlers({
           throw new Error(`Unsupported desktop platform: ${platform}`);
         }
         const version = app.isPackaged ? app.getVersion() : developmentVersion;
-        const softwareRendering = !app.getGPUFeatureStatus().gpu_compositing.startsWith("enabled");
+        const softwareRendering = drawsWithoutGpu();
         const hourCycle = systemHourCycle();
         const aboveAppsSupport = aboveAppsScreenSupport();
         const { off: telemetryOff, installId: analyticsInstallId } = telemetry.state();
@@ -325,7 +326,9 @@ export function appIpcHandlers({
         const before = await runCauseEffect(readSetupState(setupFile));
         await runCauseEffect(analyticsPreferences.saveDefault(before.completed));
         const state = await runCauseEffect(writeSetupState(setupFile, input));
-        await runCauseEffect(service.setPreferredProvider(input.preferredProvider, input.preferredModel));
+        await runCauseEffect(
+          service.setPreferredProvider(input.preferredProvider, input.preferredModel, input.preferredReasoningEffort),
+        );
         await initializeAgent();
         return state;
       }),

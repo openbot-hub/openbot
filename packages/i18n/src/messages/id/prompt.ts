@@ -28,6 +28,10 @@ export const messages = {
   "prompt.approval.deny": "Tolak",
   "prompt.approval.cut":
     "Kartu ini hanya menampilkan bagian awal permintaan sehingga Anda hanya dapat memilih Tolak. Jika opsi Izinkan tidak segera muncul, perbarui OpenBot di server.",
+  "prompt.approval.skill.replaceTitle": "Ganti keahlian {skill} dengan v{version}?",
+  "prompt.approval.skill.removeTitle": "Hapus keahlian {skill}?",
+  "prompt.approval.skill.editsLost": "Editan Anda di {files} akan hilang.",
+  "prompt.approval.skill.keepEdits": "Simpan editan saya",
   "prompt.approval.report.bugHeadline": "Menemukan bug? Mari kita perbaiki.",
   "prompt.approval.report.ideaHeadline": "Punya ide? Mari kita wujudkan.",
   "prompt.approval.report.dontSend": "Nanti saja",

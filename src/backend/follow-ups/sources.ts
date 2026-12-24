@@ -48,6 +48,7 @@ export interface FollowUpSources {
   active(memberId: string): boolean;
   canStart?(memberId: string): boolean;
   memberAccountId?(memberId: string): string | null;
+  memberFormerIds?(memberId: string): readonly string[];
   canChat(memberId: string, agentId: string): boolean;
   soleViewer?(memberId: string, agentId: string): boolean;
   canUseConnectors(memberId: string): boolean;
@@ -57,6 +58,7 @@ export interface FollowUpSources {
   readMail(ref: FollowUpMail, verifySender?: boolean): Effect.Effect<MailCheck, unknown>;
   githubAvailable(): boolean;
   readPull(repo: string, number: number): Effect.Effect<PullCheck, unknown>;
+  allowsGitHub?(agentId: string): boolean;
   calendars?(): { id: string; name: string; ready: boolean }[] | null;
   readCalendar?(calendarId: string, from: number, to: number): Effect.Effect<CalendarCheck, unknown>;
   allowsCalendar?(calendarId: string, agentId: string): boolean;
@@ -178,6 +180,16 @@ export function canReviewText(text: string): boolean {
     .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
     .trim();
   return !acknowledgements.has(words) && !words.split(" ").every((word) => acknowledgements.has(word));
+}
+
+export function followUpMemberActive(
+  memberId: string,
+  actorId: string,
+  member: { disabled?: boolean | undefined } | null,
+  accountlessServer: boolean,
+): boolean {
+  if (accountlessServer && memberId === SIGNED_OUT_CHANNEL_MEMBER_ID) return false;
+  return memberId === actorId || (!!member && !member.disabled);
 }
 
 export function messageOwner(message: ConversationMessage): string | null {

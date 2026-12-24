@@ -253,7 +253,7 @@ export interface BrowserRecordingArtifact {
   mimeType: "video/webm";
   bytes: number;
   durationMs: number;
-  stoppedReason: "requested" | "duration-limit" | "size-limit" | "tab-closed" | "error";
+  stoppedReason: "requested" | "duration-limit" | "size-limit" | "secret-entry" | "tab-closed" | "error";
 }
 
 export type BrowserJsonValue = string | number | boolean | null | BrowserJsonValue[] | BrowserJsonObject;
@@ -421,6 +421,11 @@ export type BrowserNavigationDirection = "back" | "forward";
 export type BrowserNavigateInput =
   | { tabId: string; direction: BrowserNavigationDirection }
   | { tabId: string; url: string };
+
+export interface BrowserLiveViewStart {
+  tabId: string;
+  viewport?: { width: number; height: number } | undefined;
+}
 
 export interface BrowserVisibilityInput {
   visible: boolean;

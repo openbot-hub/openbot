@@ -899,6 +899,13 @@ it.
 | Takeover held | No agent tool touches that tab, `close_tab` included. |
 | Renderer crashed | Stays open. The next browser call loads the page again (see below). |
 
+A tab has sound only while a person can see it on the host computer: it is the selected tab, the browser
+panel, the browser window or the picture-in-picture window shows it, and that window is not hidden or
+minimized (`BrowserHost.#syncTabSound`). Another app in front of the window does not stop the sound.
+Each other tab is muted, so a page that an agent uses in the background, or a tab that a restart
+restores, makes no sound that the user cannot find. A live view on another device sends no sound.
+`bun run test:browser --scenario=tab-sound` covers it and writes `.openbot-build/browser-tab-sound.json`.
+
 On desktop, the idle check reads available memory only when a tab can sleep under the shorter
 timeout. Low memory on desktop does not prevent a new tab from opening. A server uses its existing
 memory monitor.
@@ -948,6 +955,15 @@ request, and keeps the debugger attached while the override is set. If the debug
 host attaches again and sets the override again. A load of another origin clears the override. A
 remote Allow without a location gets HTTP 400, so a page on a server never gets the location of the
 server. If the host cannot set the override, the request gets Block.
+
+Electron can tell a page only `granted` or `denied`, so without help a page reads `denied` before a
+person answers. A site that checks first then turns its location button off and never asks. The tab
+preload (`src/preload/browser-page.ts`) makes `PermissionStatus.state` read `prompt` for `geolocation`
+until a location request of that page gets `PERMISSION_DENIED`. `granted`, the other permissions,
+pages with no secure context and frames that may not use the location keep the value from Electron.
+The preload has no IPC, so it does not know the answer of the host. After Block and a reload, and in
+a tab that always gets Block, the page reads `prompt` until it asks. The host then refuses at once
+and shows no question. `bun scripts/browser-fingerprint-e2e.ts` covers these states; CI does not run it.
 
 ### A press on the page takes control
 
@@ -1028,6 +1044,33 @@ A client hides the button when the host does not have the capability. The full v
 pickers that this client started, with the button or by opening a note, when it closes or when the
 active tab changes.
 
+### Clear site data
+
+The tab menu of the full browser view, and the menu of the phone's browser screen, have "Clear site
+data" for an `http` or `https` tab. After a confirmation, `BrowserHost.clearSiteData` calls
+`clearStorageData` on the session of the tab (the shared profile, a named profile, the agent's own
+profile or a private session) for the origin of the page. It clears file system, IndexedDB,
+localStorage, service workers and Cache Storage of the origin. `clearStorageData` removes only the
+cookies of the exact host, so the host also removes each cookie that the browser sends to that host,
+also one set for a parent domain (`.example.com`). Then it starts a reload of each open tab of that
+session that shows the same origin, and does not wait for it: a tab can be busy with an agent script.
+Other origins and other profiles keep their data. The client sends the
+origin that the confirmation named. When the tab shows another origin at that time (an agent or a
+redirect moved it), the host clears nothing and answers `error.backend.browserSiteDataMoved`.
+
+A script in the page cannot do this. `indexedDB.deleteDatabase` stays blocked while the page or its
+workers keep a connection to the database open, and a restart does not help, because the page opens
+the database again at load. The browser process closes those connections when it clears the
+origin. This is how a site with broken saved data recovers, for example WhatsApp Web that shows a
+spinner and no QR code after a logout that did not finish (#27579). The `site-data`
+scenario of `scripts/browser-smoke.ts` checks both behaviors in a real Electron process.
+
+A joined server has the same action through the `browser-site-data-v1` capability (protocol 10):
+`POST /v1/browser/site-data/clear` with `{ tabId, origin }`
+(`packages/contracts/src/team-protocol/browser-site-data-v1.ts`). A member can clear the data of a
+tab that they can see, as they can sign in or out on it. A client hides the action when the host
+does not have the capability.
+
 ### Page dialogs
 
 A page `alert` or `confirm` that an agent action opens goes to that agent. An `alert` that the page
@@ -1057,12 +1100,13 @@ For a page's own `alert` with no watch, the engine calls the reply callback of E
 | Event | Dialog |
 | --- | --- |
 | Page's own `alert` in an agent tab, with no agent action and no person input in the last 5 s | OK at once. The agent gets the text in its next snapshot. |
+| `alert` while an agent's `submit_secret` fills and submits a sign-in form | OK at once, so the submit click returns and the fields are cleared. The text, without the submitted secret, goes to the agent as `pageAlert` in the `submit_secret` result. A `confirm` there stays native, and the submit goes to a takeover. |
 | Person's click, or a `confirm` from a tool that is not an input action, or any dialog in a person's tab | Native box. The agent is not told. A live view with `browser-view-dialog-v1` shows it (below). |
 | Turn ends | Handed off: the box stays for a person, and the agent can no longer answer it. |
 | Person answers first | `handle_dialog` fails with "This dialog is closed". |
 | Tab closed or browser destroyed | The engine detaches its debugger, so the tab queue drains. Then it cancels every box of the tab, a person's box too, also a box that shows after the close: Electron keeps a box open after its page closes. |
 | `prompt()` | Electron has no prompt box: its own `prompt` throws "prompt() is not supported.". The tab preload replaces `prompt` in each frame where it runs. After a trusted `pointerdown` or `keydown` in that document, the next 3 `prompt()` calls get `null` (Cancel) and write a fixed console marker; with no new input, it throws the same error as Electron's own `prompt`. So a page that asks again until it gets text stops, also when it shows an alert or waits for a request between the prompts, and a page that calls `prompt()` while it loads and then reloads itself loads once. In a child frame, Electron writes its own `prompt` again after the preload, so the preload puts its replacement back at `DOMContentLoaded` when the value is still Electron's native `prompt`. The host turns both into an error note in the agent's action result that says not to try again. After a Cancel, the page code goes on, so the note for the marker says to check the page before the agent reports the result. The note for Electron's error says that the action did not finish, and to tell the user to do the step in their own browser. A person sees no box. |
-| `beforeunload` | `will-prevent-unload` handles it. Not intercepted. |
+| `beforeunload` | No box and no dialog ID. Electron keeps the page and sends `will-prevent-unload` at once. OpenBot never lets the page go by itself, because that loses text that was not saved. A reload, Back, Forward or a new address fails at once: a person reads `error.backend.browserPageKeptOpen`, and an agent reads `NAVIGATION_REFUSED`. When an agent's click or key starts the navigation, the action is a success with `LEAVE_REFUSED_NOTE`. `close_tab` closes the page with no question. |
 
 The agent never gets a dialog id for a dialog that an `evaluate`, `wait_for`, or `fill_fields` call opens,
 or one in a cross-origin frame. A `confirm` there stays native. An `alert` there in an agent tab gets
@@ -1089,6 +1133,18 @@ tab ("openbot.run says"). It dims only the page: the tabs, the address and the c
 A click outside it does not answer it, and OK has the focus. Escape answers Cancel only when the focus
 is on the sheet or the page, not in the chat box or the address. Before the first
 frame, the page area says that the page waits for the answer. The phone shows it in `Alert.alert`.
+
+### Files that an agent uploads
+
+`upload_files` (`src/backend/agent/browser-uploads.ts`) makes a temporary copy of the files and gives the
+copy to the page, so a later change to the file does not break the upload. The copies count toward the
+limits of the tab (250 MB), the chat (500 MB) and the host (2000 MB), and stay until the tab closes.
+
+If a file is larger than 100 MB, or the files of one call are larger than 250 MB in total, the page gets
+the original files. OpenBot makes no copy, so these uploads have no size limit, use no disk space and do
+not count toward the limits. The tool result tells the agent to keep the files and the tab until the site
+finishes. If a file changes after the page gets it, Chromium refuses to send it. OpenBot never deletes an
+original file. `bun run test:browser --scenario=upload-quota` covers both paths.
 
 ### File windows in the live view
 
@@ -1196,7 +1252,8 @@ form's field ids. Another remote client shows the ordinary form. Messaging threa
 
 The browser host owns the protection state and serializes entry behind existing browser work. CDP
 resolves fields before consent and checks the document and origin again before entry. The host
-stops recording, suppresses page diagnostics, blocks inspection and capture, rejects remote input,
+ends a running recording and keeps the part before the entry for `recording_stop` (`stoppedReason:
+"secret-entry"`), suppresses page diagnostics, blocks inspection and capture, rejects remote input,
 and invalidates existing live-view streams. Capture protection remains after same-document navigation
 or an uncertain submission. After a completed submit action without document replacement, the host
 waits up to five seconds, then empties the filled code fields and the `value` attributes of all
@@ -1218,7 +1275,11 @@ shadow root. The `secret-handoff` scenario of `bun run test:browser` covers it a
 `.openbot-build/browser-captcha-after-password.json`.
 The user's live view and takeover stay. The tab refuses a navigation, redirect or popup whose address
 holds the password (as a whole address value when the password is shorter than 8 characters), adds a
-load diagnostic for it, and does not save such an address. Otherwise it loads the current
+load diagnostic for it, and does not save such an address. For a frame on HTTPS and on the same site
+as the page, it ignores the part after `#`, which a browser does not send to a server: some sites sign
+in through a hidden frame this way. It reads the full address when agent code ran on the site of the
+frame, and it checks each redirect, because a redirect keeps the part after `#`. The saved-login fill
+uses the same rule. Otherwise it loads the current
 URL with GET to replace the document without replaying a form POST. Failure retains protection and falls back to takeover. A new document releases it and
 clears navigation history; manual takeover
 completion alone cannot release it. Secrets are not retried. Authentication inside unsupported frames,

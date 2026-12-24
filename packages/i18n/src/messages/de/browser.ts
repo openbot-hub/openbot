@@ -168,6 +168,12 @@ export const messages = {
   "browser.dock.held.sending": "Warte, bis die letzte Nachricht gesendet ist. Sende dann erneut.",
   "browser.tab.newRight": "Neuer Tab rechts",
   "browser.tab.duplicate": "Duplizieren",
+  "browser.siteData.action": "Websitedaten löschen",
+  "browser.siteData.title": "Daten von {site} löschen?",
+  "browser.siteData.description":
+    "Dadurch wirst du von {site} abgemeldet, und die Cookies und gespeicherten Daten der Website in diesem Browserprofil werden gelöscht. Andere Websites bleiben angemeldet. Die geöffneten Seiten von {site} werden neu geladen.",
+  "browser.siteData.confirm": "Daten löschen",
+  "browser.siteData.failed": "OpenBot konnte die Websitedaten nicht löschen.",
   "browser.tab.moveLeft": "Tab nach links",
   "browser.tab.moveRight": "Tab nach rechts",
   "browser.tab.close": "Tab schließen",
@@ -197,6 +203,7 @@ export const messages = {
   "browser.signIn.windowClosed":
     "Das Anmeldefenster ist geschlossen. Wähle Fertig, um die Anmeldung zu senden, oder öffne das Fenster erneut.",
   "browser.signIn.reopen": "Anmeldefenster öffnen",
+  "browser.signIn.restart": "Neu beginnen",
   "browser.signIn.sending": "Wird an {server} gesendet…",
   "browser.signIn.sent": "{site}-Anmeldung an {server} gesendet",
   "browser.signIn.notFound":

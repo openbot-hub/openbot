@@ -10,6 +10,7 @@ export const messages = {
   "files.category.caches": "File server dalam cache",
   "files.category.runtimes": "Runtime penyedia",
   "files.category.logs": "Log",
+  "files.category.shared": "Folder bersama",
   "files.group.workspaces": "Ruang kerja agen",
   "files.group.files": "File obrolan",
   "files.group.chats": "Riwayat obrolan",
@@ -93,7 +94,7 @@ export const messages = {
   "files.folder.changeFailed": "Gagal mengubah folder",
   "files.drag.onlyAgent": "Hanya dapat dipindahkan di dalam {name}",
   "files.drag.mixedAgents": "File dari beberapa agen tidak dapat dipindahkan bersamaan",
-  "files.action.reveal": "Tampilkan di Finder",
+  "files.action.reveal": "Tampilkan di folder",
   "files.action.showInChat": "Tampilkan di obrolan",
   "files.action.moreActions": "Tindakan lainnya untuk {name}",
   "files.status.missing": "Tidak ditemukan",
@@ -125,6 +126,7 @@ export const messages = {
   "files.storage.emptyTitle": "Belum ada yang disimpan",
   "files.storage.emptyDescription":
     "Ruang kerja agen, file obrolan, dan riwayat obrolan muncul di sini saat Anda mulai menggunakan OpenBot.",
+  "files.games": "Aplikasi",
   "files.storage.agents": "Agen",
   "files.storage.largestChats": "Obrolan terbesar",
   "files.storage.files": "File",
@@ -167,6 +169,8 @@ export const messages = {
   "files.cleanup.canBeCleared": "{size} dapat dikosongkan",
   "files.cleanup.description.caches": "Salinan file server. OpenBot mengunduhnya lagi saat Anda membukanya.",
   "files.cleanup.description.logs": "Log diagnostik. Log baru langsung dimulai.",
+  "files.cleanup.gameEngine": "Alat App Studio",
+  "files.cleanup.description.gameEngine": "App Studio mengunduh lagi alatnya saat sebuah aplikasi membutuhkannya.",
   "files.cleanup.description.runtimes":
     "Versi lama CLI penyedia yang tidak digunakan agen mana pun. OpenBot mempertahankan versi yang digunakan.",
   "files.cleanup.description.runtimeDownloads":
@@ -175,6 +179,7 @@ export const messages = {
   "files.cleanup.clearCategory": "Bersihkan {category}",
   "files.cleanup.confirm.caches": "Hapus cache file server?",
   "files.cleanup.confirm.logs": "Hapus log?",
+  "files.cleanup.confirm.gameEngine": "Hapus alat App Studio?",
   "files.cleanup.confirm.runtimes": "Hapus versi lama CLI penyedia?",
   "files.cleanup.confirm.runtimeDownloads": "Hapus unduhan CLI penyedia?",
   "files.cleanup.confirmDescription": "Tindakan ini mengosongkan {size}. {description}",

@@ -154,7 +154,7 @@ interface MentionContext {
   trigger: "@" | "$";
 }
 
-const DICTATION_INTERIM_WORDS = 2;
+const DICTATION_INTERIM_WORDS = 6;
 const EMPTY_TABS: ComposerBrowserTab[] = [];
 const EMPTY_THREADS: ComposerThread[] = [];
 const THREAD_SEARCH_MIN_QUERY = 3;
@@ -1296,7 +1296,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 <span
                   class="composer-dictation-word"
                   data-interim={
-                    !props.dictation?.final && index() >= dictationWords().length - DICTATION_INTERIM_WORDS
+                    props.dictation?.final || index() >= dictationWords().length - DICTATION_INTERIM_WORDS
                       ? ""
                       : undefined
                   }

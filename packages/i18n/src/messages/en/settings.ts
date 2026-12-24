@@ -153,6 +153,8 @@ export const messages = defineMessages("settings", {
   "settings.externalLinks.useCommand": "Use",
   "settings.externalLinks.fallback.title": "Could not open {name}",
   "settings.externalLinks.fallback.description": "The link opened in the default browser.",
+  "settings.linkSource.title": "Tell sites you came from OpenBot",
+  "settings.linkSource.description": "Adds utm_source=openbot to web links you open from a chat.",
   "settings.sendShortcut.title": "Send shortcut",
   "settings.sendShortcut.description": "Choose the keys that send a message on this device and browser.",
   "settings.chatOrder.description":
@@ -171,7 +173,7 @@ export const messages = defineMessages("settings", {
     "Show React, Reply and More beside a message, and the time between messages. When this is off, every action and the time show under each message.",
   "settings.busyMessage.title": "Steer agents while they work",
   "settings.busyMessage.description":
-    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue.",
+    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue. While the agent works on another agent’s request, your message waits in the queue.",
   "settings.agentDefaults.title": "Defaults",
   "settings.agentDefaults.description": "Agents follow these defaults, unless you change them for an agent.",
   "settings.agentDefaults.value": "Default: {value}",
@@ -398,6 +400,8 @@ export const messages = defineMessages("settings", {
   "settings.notch.xwayland.restart": "Restart",
   "settings.notch.idle.title": "Show idle island",
   "settings.notch.idle.description": "Show the OpenBot logo and greeting when no status is active.",
+  "settings.notch.idle.descriptionNotch":
+    "Show the OpenBot logo and greeting when no status is active. On a display with a notch, move the pointer onto the notch to see them.",
   "settings.notch.displays.title": "Show on additional displays",
   "settings.notch.displays.description": "Show Dynamic Island on connected external displays.",
   "settings.notch.haptics.title": "Haptic feedback",
@@ -969,6 +973,10 @@ export const messages = defineMessages("settings", {
   "settings.voice.talkKey.recording": "Press the keys",
   "settings.voice.talkKey.refused": "Add one more key",
   "settings.voice.talkKey.reset": "Reset",
+  "settings.voice.talkKey.typesNote":
+    "This key types text. It does not start talking while the cursor is in a text box. Add one more key, such as Ctrl, or reset it.",
+  "settings.voice.talkKey.pressesNote":
+    "This key types text and presses buttons. It does not start talking while the cursor is in a text box or on a button. Add one more key, such as Ctrl, or reset it.",
   "settings.tab.keyboard.title": "Keyboard",
   "settings.tab.keyboard.description": "Change the keyboard shortcuts on this device.",
   "settings.tab.readAloud.title": "Read aloud",
@@ -1098,7 +1106,8 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open recognizes Thai only. To set a language, use Whisper, Cohere or ElevenLabs.",
   "settings.voice.languages.title": "Preferred languages",
-  "settings.voice.languages.description": "Models that know these languages well show first, as suggested.",
+  "settings.voice.languages.description":
+    "Models that know these languages well show first, as suggested. Codex live voice also expects to hear these languages.",
   "settings.voice.languages.edit": "Edit preferred languages",
   "settings.voice.languages.dialogDescription": "OpenBot suggests the speech models that know these languages best.",
   "settings.voice.languages.search": "Search languages",

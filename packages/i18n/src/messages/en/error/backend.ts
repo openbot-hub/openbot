@@ -62,6 +62,10 @@ export const messages = defineMessages("error.backend", {
   "error.backend.browserSignInSitePrompt":
     "This site asks for its own username and password. OpenBot cannot send that kind of sign-in from this computer.",
   "error.backend.browserStopUnsupported": "This remote host cannot stop a page load.",
+  "error.backend.browserSiteDataUnsupported": "This remote host cannot clear site data.",
+  "error.backend.browserSiteDataUnavailable": "This tab does not show a website, so it has no site data to clear.",
+  "error.backend.browserSiteDataMoved":
+    "This tab now shows another site, so nothing was cleared. Open the menu of the tab again.",
   "error.backend.browserLocationFailed": "Could not set the location for the page.",
   "error.backend.browserPermissionsUnsupported": "This remote host cannot answer location requests.",
   "error.backend.browserLocationRequired": "Send the location of the device to allow the request.",
@@ -89,6 +93,10 @@ export const messages = defineMessages("error.backend", {
     "Compacting this chat timed out, so OpenBot stopped it. The chat did not change. Messages that wait go to the agent now.",
   "error.backend.providerModelAtCapacity":
     "The model is at capacity. The provider tries again in a few minutes. To continue now, stop the turn and choose a different model.",
+  "error.backend.providerModelRerouted":
+    "OpenAI answered with {toModel}, not {fromModel}. Your agent settings did not change.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI answered with {toModel}, not {fromModel}, because it flagged this account for possible high-risk cyber activity. To use the selected model again, verify the account with OpenAI.",
   "error.backend.providerRetrying":
     "The provider failed this request {attempts} times and tries again. If the agent does not continue, stop the turn.",
   "error.backend.providerRetryingNetwork":
@@ -104,6 +112,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.providerRetryingLargeContext":
     "The provider failed this request {attempts} times and tries again. This chat uses {percent}% of the model's context window. If the agent does not continue, stop the turn: OpenBot then compacts the chat before the next message.",
   "error.backend.sharedDataUnavailable": "Shared data is unavailable.",
+  "error.backend.sharedTableMissing": "This table no longer exists.",
   "error.backend.shuttingDown": "OpenBot is shutting down.",
   "error.backend.channelUnconfirmedStart":
     "The channel has an unconfirmed assignment start. Check its outcome before deleting it.",
@@ -123,6 +132,12 @@ export const messages = defineMessages("error.backend", {
     "No member of this channel can compact on request. Members that support it compact their context automatically when it is almost full.",
   "error.backend.channelCompactProviderUnavailable":
     "The provider of the channel members does not work now. Refresh the providers, then compact the channel again.",
+  "error.backend.channelCompactSessionUnavailable":
+    "The members could not open their channel conversation to compact it. Send a message in the channel, then compact it again.",
+  "error.backend.channelCompactStartFailed":
+    "The provider of the channel members did not start the compaction. Compact the channel again later, or start a new conversation.",
+  "error.backend.channelMemberCompactNotStarted":
+    "This agent could not compact its channel conversation. The other members of the channel compacted theirs. Compact the channel again later.",
   "error.backend.channelArchived": "Restore this channel before sending messages or changing tasks.",
   "error.backend.channelArchiveRunning": "Stop the running work in this channel, then delete it.",
   "error.backend.channelReferenceUnavailable": "The referenced channel message is unavailable.",
@@ -139,6 +154,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.channelTaskStopped": "Stopped. Continue or reassign this task.",
   "error.backend.channelSteerUnconfirmed":
     "The agent did not confirm that it got your new message. Check its last reply, then continue or reassign this task.",
+  "error.backend.channelTaskUnconfirmed":
+    "The previous turn has no confirmed result. Check its work before you resume.",
   "error.backend.channelRoutingUnreadable": "The lead could not route this message. Reassign it to a member.",
   "error.backend.channelRoutingFailed": "Routing failed. Choose a member or try again.",
   "error.backend.channelLeadTimedOut": "The channel lead did not answer in time. Choose a member or try again.",
@@ -189,6 +206,7 @@ export const messages = defineMessages("error.backend", {
     "Provider requests failed in the last three scheduled runs of “{name}”. The schedule is still active. Check the run history and the agent’s model.",
   "error.backend.routineRunFailedNoReason":
     "The run stopped with an error, but no reason came with it. Open the run to see what the agent did.",
+  "error.backend.routineRunNotStarted": "OpenBot could not open the agent's folder, so this run did not start.",
   "error.backend.turnNotStarted": "The provider did not start this turn.",
   "error.backend.turnStartUnconfirmed":
     "{provider} did not confirm in time that it started this message. OpenBot does not send it again, so the work does not run twice. OpenBot waits up to 5 minutes for the agent to start.",
@@ -249,6 +267,9 @@ export const messages = defineMessages("error.backend", {
   "error.backend.videoGenerationFailed": "Video generation failed.",
   "error.backend.videoGenerationNoVideo": "Video generation did not return a video.",
   "error.backend.videoGenerationInterrupted": "Video generation was interrupted.",
+  "error.backend.imageGenerationNoReason": "The provider did not make the picture and did not say why. Try again.",
+  "error.backend.imageGenerationNoImage": "Image generation did not return an image.",
+  "error.backend.imageGenerationInterrupted": "Image generation was interrupted.",
   "error.backend.grokVideoNoQuota": "Your Grok account cannot make videos. Generate the video with credits instead.",
   "error.backend.attachmentNotRegularFile": "Only regular files can be attached: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot could not copy {name}.",
@@ -316,6 +337,9 @@ export const messages = defineMessages("error.backend", {
   "error.backend.messagePinNotFound": "The message to pin is not in this chat.",
   "error.backend.messagePinLimit": "This chat has 50 pinned messages. Unpin one before you pin another.",
   "error.backend.routineFlowHandoffFailed": "The routine could not pass the work on to this agent.",
+  "error.backend.routineFlowNoReport": "The agent before this one ended without a report, so this agent did not start.",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "The agent before this one did not finish its work, so this agent did not start.",
   "error.backend.mcpServerLimit": "OpenBot keeps up to {limit} MCP servers.",
   "error.backend.mcpServerNameTaken": "An MCP server named {name} already exists.",
   "error.backend.mcpServerInvalid": "OpenBot cannot save this MCP server configuration.",
@@ -358,6 +382,8 @@ export const messages = defineMessages("error.backend", {
     "OpenBot could not find Paper. Install Paper Desktop on the computer that runs OpenBot. Start Paper Desktop, open a file, then connect again. Or connect the Paper Cloud app, which works without Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "This agent can use only a limited number of MCP servers. To use this server, turn off an MCP server that the agent does not need.",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "A Workspace only agent cannot start an MCP server in a working directory. Clear the working directory of the server, or choose Full access in the agent settings.",
   "error.backend.mcpRegistrationRefused":
     "The sign-in server does not accept OpenBot as an app yet. Your account is not the cause. Use another way to connect, such as a local MCP server.",
   "error.backend.mcpRegistrationUnavailable":
@@ -379,12 +405,16 @@ export const messages = defineMessages("error.backend", {
     "This server signs in only at {url}. Change the URL to this address, then sign in again.",
   "error.backend.mcpSignInCancelled": "The sign-in was cancelled.",
   "error.backend.mcpSignInTimedOut": "The sign-in was not finished in the browser.",
+  "error.backend.mcpSignInReturnTaken":
+    "Another program on this computer blocks the way back from the sign-in page. Close other copies of OpenBot, restart OpenBot, then sign in again. You can also sign in from the OpenBot phone app or openbot.run/app.",
   "error.backend.mcpSignInRefused": "The sign-in page refused access. Sign in again.",
   "error.backend.mcpSignInResponseTimedOut": "The sign-in response did not arrive in time.",
   "error.backend.mcpSignInMetadataUnreadable":
     "OpenBot could not read the sign-in information of this server. Check the server address and try again.",
   "error.backend.mcpSignInAnswerUnreadable":
     "The sign-in server sent an answer that OpenBot cannot read. If the service gives you an API key or a token, add it to the settings of this server, then test the connection again.",
+  "error.backend.mcpSignInMetadataInvalid":
+    "This server sent sign-in information that OpenBot cannot use. Possibly the server does not know its own address: in the app that runs the server, set its URL, then sign in again. Or, if the service gives you an API key or a token, add it under Headers, then test the connection again.",
   "error.backend.mcpServerExited":
     "The server stopped before it answered. Run the command in a terminal to see its error.",
   "error.backend.mcpServerExitedWithOutput": "The server stopped before it answered. It wrote: {detail}",
@@ -418,6 +448,8 @@ export const messages = defineMessages("error.backend", {
     "{provider} could not start the MCP server {name}. Open {name} in Marketplace, Apps, and choose Test connection to see the cause.",
   "error.backend.mcpServerFailedInProvider":
     "{provider} could not start the MCP server {name}. Its tools are not available to {provider}. {provider} starts the server itself, so the connection test in OpenBot can pass. Start a new chat to try again.",
+  "error.backend.mcpServerRateLimitedInProvider":
+    "{provider} could not start the MCP server {name}, because the server got too many requests. Wait a few minutes, then start a new chat to try again.",
   "error.backend.mcpServerTimedOutInProvider":
     "{provider} could not start the MCP server {name}, because the server did not answer in time. Start a new chat to try again.",
   "error.backend.mcpServerUnavailableInProvider":
@@ -471,6 +503,8 @@ export const messages = defineMessages("error.backend", {
     "No server answers at {address} on this computer. Start the server, or turn it on in the app that runs it, then try again.",
   "error.backend.mcpServerBlocked":
     "This computer blocked the connection to the server. Check your firewall or security software, then try again.",
+  "error.backend.mcpServerCookieCheck":
+    "This server asks for a browser check that sets a cookie. OpenBot cannot keep this cookie, so it cannot connect. Ask the owner of the server to remove this check for this address, or use a different address.",
   "error.backend.mcpServerIncompatible":
     "Something answered at this address, but not as an MCP server over Streamable HTTP. Check the URL, and update the app that runs the server.",
   "error.backend.mcpServerKeyNotAccepted": "The server did not accept the API key. Check the key, then try again.",
@@ -601,6 +635,8 @@ export const messages = defineMessages("error.backend", {
     "The computer that this profile uses opens only public sites. It does not open addresses on a local network, so the page did not open.",
   "error.backend.browserCertificateUntrusted":
     "The security certificate of this site is not trusted, so the page did not open.",
+  "error.backend.browserPageKeptOpen":
+    "This page stayed open: it has unsaved changes. Save them, or close the tab to discard them.",
   "error.backend.browserLowMemory":
     "This server is low on memory, so the browser cannot open another tab. Close a tab, or wait for other agents to finish.",
   "error.backend.browserNoMemory":
@@ -633,6 +669,17 @@ export const messages = defineMessages("error.backend", {
     "The screenshot could not show the whole emulated viewport, because the browser view changed size during the capture. Take the screenshot again.",
   "error.backend.browserTypingSubmitSkipped":
     "The text is in the field, but the page moved focus away, so Enter was not sent. Do not type the text again. Take a fresh snapshot.",
+  "error.backend.browserTypingTargetHidden":
+    "The field is hidden, so nothing was typed. Click the control that shows it, such as the row or button around it, take a fresh snapshot, then type again.",
+  "error.backend.browserTypingTargetNotFocusable":
+    "The field cannot take focus now, so nothing was typed. It can be disabled or behind an open dialog. Take a fresh snapshot.",
+  "error.backend.browserTypingValueRefused":
+    "The field did not accept the text and kept its value. Use the format {format}.",
+  "error.backend.browserTypingReadOnly": "The field is read-only and kept its value.",
+  "error.backend.browserTypingValueChanged":
+    "The page changed the value after it was entered. Read the value of the field before you continue.",
+  "error.backend.browserTargetNoMatch":
+    "No element matches {target}. If the element is hidden, click the control that shows it first.",
   "error.backend.mcpServerHttpCredentials": "The server answered {status}. Check the API key or other credentials.",
   "error.backend.mcpServerHttpUrl":
     "The server answered {status}. Check the URL. The link may be wrong, expired, or deleted.",
@@ -648,6 +695,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.mcpSignInAppNoServer": "Save this MCP server as a URL server before you add a sign-in app.",
   "error.backend.mcpSignInAppUnavailable": "This computer cannot keep a sign-in app.",
   "error.backend.taskMoveRefused": "Only a message that you sent to this agent alone can run as a task.",
+  "error.backend.archiveThreadsInUse": "These threads are in use again, so they stay open.",
   "error.backend.taskNotFound": "This task is not available.",
   "error.backend.taskClosed": "This task is closed. Open it again to send a message.",
   "error.backend.taskStillRunning": "This task still runs. Wait until it stops, then close it.",

@@ -164,6 +164,12 @@ export const messages = defineMessages("browser", {
   "browser.dock.held.sending": "Wait until the last message is sent. Then send again.",
   "browser.tab.newRight": "New tab to the right",
   "browser.tab.duplicate": "Duplicate",
+  "browser.siteData.action": "Clear site data",
+  "browser.siteData.title": "Clear the data of {site}?",
+  "browser.siteData.description":
+    "This signs out of {site} and deletes its cookies and saved data in this browser profile. Other sites stay signed in. The open pages of {site} load again.",
+  "browser.siteData.confirm": "Clear data",
+  "browser.siteData.failed": "OpenBot could not clear the site data.",
   "browser.tab.moveLeft": "Move tab left",
   "browser.tab.moveRight": "Move tab right",
   "browser.tab.close": "Close tab",
@@ -193,6 +199,7 @@ export const messages = defineMessages("browser", {
   "browser.signIn.windowClosed":
     "The sign-in window is closed. Select Done to send the sign-in, or open the window again.",
   "browser.signIn.reopen": "Open the sign-in window",
+  "browser.signIn.restart": "Start again",
   "browser.signIn.sending": "Sending to {server}…",
   "browser.signIn.sent": "Sent the {site} sign-in to {server}",
   "browser.signIn.notFound": "OpenBot found no sign-in for {site}. Sign in in the window, then select Done.",

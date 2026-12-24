@@ -122,6 +122,7 @@ import {
   FollowUpStore,
   initialState,
   mailPairs,
+  type UnreadableFollowUp,
 } from "./store";
 
 export interface FollowUpsOptions {
@@ -144,6 +145,7 @@ export interface FollowUpsOptions {
   redact(text: string): string;
   arm(): void;
   failed(): void;
+  removedUnreadable?(entries: readonly UnreadableFollowUp[]): void;
   now?(): number;
   idleMs?: number | undefined;
 }
@@ -226,7 +228,7 @@ export class FollowUps implements RoutineDueSource {
   readonly #reviewing = new Set<string>();
 
   constructor(private readonly options: FollowUpsOptions) {
-    this.#store = new FollowUpStore(options.database);
+    this.#store = new FollowUpStore(options.database, (entries) => options.removedUnreadable?.(entries));
     this.#now = options.now ?? Date.now;
     this.#assistance = new Assistance(options, {
       now: this.#now,
@@ -400,14 +402,18 @@ export class FollowUps implements RoutineDueSource {
 
   #senders(memberId: string): string[] {
     const accountId = this.options.sources?.memberAccountId?.(memberId);
-    return accountId ? [memberId, `local-user:${accountId}`] : [memberId];
+    const formerIds = this.options.sources?.memberFormerIds?.(memberId) ?? [];
+    return [memberId, ...formerIds, ...(accountId ? [`local-user:${accountId}`] : [])];
   }
 
   #stored(memberId: string): FollowUpState | null {
     const state = this.#store.read(memberId);
     if (state) return state;
-    const [, localId] = this.#senders(memberId);
-    return localId ? this.#store.adoptLocal(localId, memberId) : null;
+    for (const earlierId of this.#senders(memberId).slice(1)) {
+      const adopted = this.#store.adoptLocal(earlierId, memberId);
+      if (adopted) return adopted;
+    }
+    return null;
   }
 
   #messages(memberId: string, agentId: string, ids: readonly string[]) {
@@ -1155,6 +1161,13 @@ export class FollowUps implements RoutineDueSource {
     this.options.arm();
   }
 
+  adoptFormerIds(memberId: string): void {
+    this.#background(() => {
+      if (this.#stored(memberId)) this.#emit(memberId, this.#read(memberId));
+    });
+    this.options.arm();
+  }
+
   resumeLimitedReviews(): void {
     this.#background(() => this.#store.resumeLimitedReviews(iso(this.#now())));
     this.#background(() => this.#assistance.reconcileUsage());
@@ -1504,10 +1517,7 @@ export class FollowUps implements RoutineDueSource {
           Effect.catchCause(() =>
             Effect.sync(() => {
               this.options.failed();
-              this.#background(() => {
-                const state = this.#store.read(memberId);
-                if (state) this.#store.write(memberId, state, iso(this.#now() + HOUR));
-              });
+              this.#background(() => this.#store.postpone(memberId, iso(this.#now() + HOUR)));
             }),
           ),
           Effect.ensuring(
@@ -1823,6 +1833,17 @@ export class FollowUps implements RoutineDueSource {
   ) {
     const sources = this.options.sources;
     if (!sources) return;
+    if (sources.allowsGitHub?.(pull.agentId) === false) {
+      const state = current();
+      const later = iso(this.#now() + HOUR);
+      const watches = state?.watches.map((watch) =>
+        watch.repo === pull.repo && watch.number === pull.number
+          ? { ...watch, nextCheck: later, lastFailure: null }
+          : watch,
+      );
+      if (state && watches) this.#save(memberId, { ...state, watches }, false);
+      return;
+    }
     const checked = yield* Effect.result(sources.readPull(pull.repo, pull.number));
     const state = current();
     if (!state?.watches.some((watch) => watch.repo === pull.repo && watch.number === pull.number)) return;

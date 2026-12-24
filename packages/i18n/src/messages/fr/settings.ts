@@ -161,6 +161,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Utiliser",
   "settings.externalLinks.fallback.title": "Impossible d’ouvrir {name}",
   "settings.externalLinks.fallback.description": "Le lien s’est ouvert dans le navigateur par défaut.",
+  "settings.linkSource.title": "Indiquer aux sites que vous venez d’OpenBot",
+  "settings.linkSource.description": "Ajoute utm_source=openbot aux liens web que vous ouvrez depuis une discussion.",
   "settings.sendShortcut.title": "Raccourci d’envoi",
   "settings.sendShortcut.description":
     "Choisissez les touches qui envoient un message sur cet appareil et dans ce navigateur.",
@@ -180,7 +182,7 @@ export const messages = {
     "Affiche Réagir, Répondre et Plus à côté d’un message, et l’heure entre les messages. Désactivé, toutes les actions et l’heure s’affichent sous chaque message.",
   "settings.busyMessage.title": "Orienter les agents pendant leur travail",
   "settings.busyMessage.description":
-    "Les nouveaux messages rejoignent le travail en cours de l’agent, pas la file. Avec les agents qui ne le permettent pas, ils attendent dans la file.",
+    "Les nouveaux messages rejoignent le travail en cours de l’agent, pas la file. Avec les agents qui ne le permettent pas, ils attendent dans la file. Pendant que l’agent traite la demande d’un autre agent, votre message attend dans la file.",
   "settings.agentDefaults.title": "Valeurs par défaut",
   "settings.agentDefaults.description": "Les agents suivent ces valeurs, sauf si vous les modifiez pour un agent.",
   "settings.agentDefaults.value": "Par défaut : {value}",
@@ -430,6 +432,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "Redémarrer",
   "settings.notch.idle.title": "Afficher l’îlot au repos",
   "settings.notch.idle.description": "Afficher le logo OpenBot et un message d’accueil lorsqu’aucun état n’est actif.",
+  "settings.notch.idle.descriptionNotch":
+    "Afficher le logo OpenBot et un message d’accueil lorsqu’aucun état n’est actif. Sur un écran avec encoche, amenez le pointeur sur l’encoche pour les voir.",
   "settings.notch.displays.title": "Afficher sur les écrans supplémentaires",
   "settings.notch.displays.description": "Afficher l’îlot dynamique sur les écrans externes connectés.",
   "settings.notch.haptics.title": "Retour haptique",
@@ -996,6 +1000,10 @@ export const messages = {
   "settings.voice.talkKey.recording": "Pressez les touches",
   "settings.voice.talkKey.refused": "Ajoutez une touche de plus",
   "settings.voice.talkKey.reset": "Réinitialiser",
+  "settings.voice.talkKey.typesNote":
+    "Cette touche saisit du texte. Elle ne démarre pas la prise de parole quand le curseur est dans une zone de texte. Ajoutez une touche de plus, comme Ctrl, ou réinitialisez-la.",
+  "settings.voice.talkKey.pressesNote":
+    "Cette touche saisit du texte et active les boutons. Elle ne démarre pas la prise de parole quand le curseur est dans une zone de texte ou sur un bouton. Ajoutez une touche de plus, comme Ctrl, ou réinitialisez-la.",
   "settings.tab.keyboard.title": "Clavier",
   "settings.tab.keyboard.description": "Modifiez les raccourcis clavier sur cet appareil.",
   "settings.tab.readAloud.title": "Lecture à voix haute",
@@ -1102,7 +1110,7 @@ export const messages = {
     "Lomasub-open reconnaît uniquement le thaï. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
   "settings.voice.languages.title": "Langues préférées",
   "settings.voice.languages.description":
-    "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions.",
+    "Les modèles qui connaissent bien ces langues s’affichent en premier, comme suggestions. La voix en direct Codex s’attend aussi à entendre ces langues.",
   "settings.voice.languages.edit": "Modifier les langues préférées",
   "settings.voice.languages.dialogDescription":
     "OpenBot suggère les modèles vocaux qui connaissent le mieux ces langues.",

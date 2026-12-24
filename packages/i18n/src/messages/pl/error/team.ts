@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "Ten OpenBot nie został skonfigurowany.",
   "error.team.keyRotationMissing": "Żadna zmiana klucza serwera nie czeka.",
   "error.team.serverNotActive": "Ten serwer nie jest już aktywnym serwerem zalogowanego konta.",
+  "error.team.newServerHasWallet":
+    "Tylko stary serwer może używać połączonego tu portfela kryptowalut. Przenieś potrzebne środki, wybierz Odłącz portfel w Sejfie i spróbuj ponownie.",
   "error.team.logoInvalid": "Wybierz prawidłowy obraz PNG, JPEG lub WebP o rozmiarze do 512 KB.",
   "error.team.ownerMembershipConflict": "Członkostwo właściciela w warstwie sterowania koliduje z tym hostem.",
   "error.team.ownerIdentityMismatch": "Tożsamość właściciela w warstwie sterowania nie pasuje do tego hosta.",
@@ -19,6 +21,13 @@ export const messages = {
   "error.team.activeInviteLimit": "Host może mieć maksymalnie {limit} aktywnych zaproszeń.",
   "error.team.inviteInvalid": "Zaproszenie jest nieprawidłowe lub wygasło.",
   "error.team.inviteEmailMismatch": "To zaproszenie należy do innego adresu e-mail.",
+  "error.team.inviteEmailRateLimited": {
+    one: "OpenBot nie może teraz wysłać więcej e-maili. Poczekaj {count} minutę, a potem wyślij zaproszenie ponownie.",
+    few: "OpenBot nie może teraz wysłać więcej e-maili. Poczekaj {count} minuty, a potem wyślij zaproszenie ponownie.",
+    many: "OpenBot nie może teraz wysłać więcej e-maili. Poczekaj {count} minut, a potem wyślij zaproszenie ponownie.",
+    other:
+      "OpenBot nie może teraz wysłać więcej e-maili. Poczekaj {count} minuty, a potem wyślij zaproszenie ponownie.",
+  },
   "error.team.memberDisabled": "Ten członek zespołu jest wyłączony.",
   "error.team.memberLimit": "Host może mieć maksymalnie {limit} członków.",
   "error.team.accountNotMember": "To konto OpenBot nie jest członkiem zespołu.",
@@ -74,6 +83,7 @@ export const messages = {
   "error.team.channelDeleteUnsupported": "To połączenie nie obsługuje usuwania kanałów.",
   "error.team.routineCheckScriptsUnsupported": "To połączenie nie obsługuje skryptów sprawdzających rutyn.",
   "error.team.routineEndTimesUnsupported": "To połączenie nie obsługuje czasu zakończenia rutyn.",
+  "error.team.routineModelsUnsupported": "To połączenie nie obsługuje modeli rutyn.",
   "error.team.historyDeleteUnsupported": "To połączenie nie obsługuje usuwania historii.",
   "error.team.channelTaskCancelUnsupported": "To połączenie nie obsługuje anulowania zadań kanałów.",
   "error.team.membersCannotDeleteChannels": "Członkowie nie mogą usuwać kanałów.",
@@ -157,6 +167,8 @@ export const messages = {
   "error.team.hostKeyRotationUnsupported": "To połączenie nie obsługuje zmiany klucza serwera.",
   "error.team.localServersUnsupported": "To połączenie nie obsługuje serwerów na tym komputerze.",
   "error.team.routineResultsUnsupported": "To połączenie nie obsługuje miejsc docelowych rutyn.",
+  "error.team.agentSkillLimitUnsupported": "To połączenie nie obsługuje limitu umiejętności agentów.",
+  "error.team.newAgentSkillsUnsupported": "To połączenie nie obsługuje umiejętności dla nowych agentów.",
   "error.team.agentMemoryLimitUnsupported": "To połączenie nie obsługuje limitu wspomnień agentów.",
   "error.team.retentionUnsupported": "To połączenie nie obsługuje ustawień przechowywania danych.",
   "error.team.agentMemoryArchiveUnsupported": "Ten serwer nie może archiwizować wspomnień. Zaktualizuj serwer.",
@@ -173,6 +185,7 @@ export const messages = {
     "To połączenie nie obsługuje rozmiaru kompaktowania dla tego dostawcy.",
   "error.team.cacheExpiryCompactionUnsupported":
     "To połączenie nie obsługuje kompaktowania przed wygaśnięciem pamięci podręcznej.",
+  "error.team.appStudioUnsupported": "To połączenie nie obsługuje ustawienia App Studio.",
   "error.team.backgroundCompactionUnsupported": "To połączenie nie obsługuje kompaktowania w tle.",
   "error.team.promptSuggestionsUnsupported": "To połączenie nie obsługuje sugestii następnej wiadomości.",
   "error.team.mediaApprovalCreditsUnsupported": "To połączenie nie obsługuje progu zatwierdzania kredytów.",

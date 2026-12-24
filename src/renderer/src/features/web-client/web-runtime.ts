@@ -5,12 +5,21 @@ import {
 } from "@openbot/contracts/attachment-files";
 import { isAvatarMimeType } from "@openbot/contracts/avatar-images";
 import { FEEDBACK_CHECK_CAPABILITY, feedbackChatPath } from "@openbot/contracts/feedback";
+import {
+  isStudioHistoryResult,
+  isStudioShareResult,
+  type StudioHistoryInput,
+  type StudioHistoryResult,
+  type StudioShareInput,
+  type StudioShareResult,
+} from "@openbot/contracts/game-studio";
 import type {
   AccountUsage,
   AgentApproval,
   AgentColors,
   AgentEvent,
   AgentNotificationLevelsSnapshot,
+  AgentProviderId,
   AgentRuntimePrompt,
   AgentStatus,
   AgentVoiceChanges,
@@ -118,6 +127,7 @@ import {
   isTeamPresenceSnapshot,
   withAudioModels,
   withFastServiceTiers,
+  withFixedEffortModels,
   withKeptModels,
   withModelInputs,
   withModelListings,
@@ -143,6 +153,11 @@ import {
   AGENT_FAST_MODE_CAPABILITY,
   AGENT_FAST_MODE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
+import { AGENT_FIRST_REQUEST_CAPABILITY } from "@openbot/contracts/team-protocol/agent-first-request-v1";
+import {
+  AGENT_MODEL_FIXED_EFFORT_CAPABILITY,
+  AGENT_MODEL_FIXED_EFFORT_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-model-fixed-effort-v1";
 import {
   AGENT_MODEL_INPUTS_CAPABILITY,
   AGENT_MODEL_INPUTS_ROUTES,
@@ -182,6 +197,11 @@ import {
   decodeBrowserPageStateSnapshot,
 } from "@openbot/contracts/team-protocol/browser-page-state-v1";
 import {
+  BROWSER_SITE_DATA_CAPABILITY,
+  BROWSER_SITE_DATA_ROUTES,
+  type BrowserSiteDataClear,
+} from "@openbot/contracts/team-protocol/browser-site-data-v1";
+import {
   BROWSER_TEACH_CAPABILITY,
   BROWSER_TEACH_ROUTES,
   decodeBrowserTeachSteps,
@@ -199,6 +219,7 @@ import {
   TEAM_BROWSER_VIEW_FRAME_POINT_CAPABILITY,
   TEAM_BROWSER_VIEW_FRAME_SIZE_CAPABILITY,
   TEAM_BROWSER_VIEW_PAGE_COPY_CAPABILITY,
+  TEAM_BROWSER_VIEW_VIEWPORT_CAPABILITY,
 } from "@openbot/contracts/team-protocol/browser-view-v1";
 import {
   CHANNEL_COMPACT_AVAILABILITY_CAPABILITY,
@@ -243,6 +264,10 @@ import {
   MEDIA_APPROVAL_CHOICE_CAPABILITY,
   MEDIA_APPROVAL_CHOICE_ROUTES,
 } from "@openbot/contracts/team-protocol/media-approval-choice-v1";
+import {
+  MEMBER_ACCOUNT_USAGE_CAPABILITY,
+  MEMBER_ACCOUNT_USAGE_ROUTES,
+} from "@openbot/contracts/team-protocol/member-account-usage-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import {
   decodeMessagePinsResponse,
@@ -291,6 +316,8 @@ import {
   SPREADSHEET_CELLS_CAPABILITY,
   SPREADSHEET_CELLS_ROUTES,
 } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
+import { STUDIO_HISTORY_CAPABILITY, STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
+import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
   decodeThreadMessageSearchResponse,
   THREAD_MESSAGE_SEARCH_CAPABILITY,
@@ -298,6 +325,12 @@ import {
   THREAD_MESSAGE_SEARCH_ROUTES,
 } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { USAGE_CREDITS_CAPABILITY, USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
+import {
+  decodeUsageRefreshResult,
+  USAGE_REFRESH_CAPABILITY,
+  USAGE_REFRESH_ROUTES,
+  type UsageRefreshResult,
+} from "@openbot/contracts/team-protocol/usage-refresh-v1";
 import type { TeamProtocolSupportV1 } from "@openbot/contracts/team-protocol/v1";
 import { TEAM_PROTOCOL_V2_MAX_FILE_BYTES, type TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 import {
@@ -314,9 +347,10 @@ import {
   WORKSPACE_PATH_FIND_CAPABILITY,
   WORKSPACE_PATH_FIND_ROUTE,
 } from "@openbot/contracts/team-protocol/workspace-path-find-v1";
+import { matchingSourceKeys } from "@openbot/i18n";
 import { runTeamEffect } from "@openbot/team-client";
 import type { AccountLiveHostList } from "@openbot/team-client/account-live";
-import { bytesToBase64 } from "@openbot/team-client/base64";
+import { base64ToBytes, bytesToBase64 } from "@openbot/team-client/base64";
 import { createRemoteBrowserView, type RemoteBrowserView } from "@openbot/team-client/browser-view";
 import {
   type AgentsSync,
@@ -458,6 +492,7 @@ export interface WebWorkspaceRuntime {
   navigateBrowserTab(input: BrowserNavigateInput): Promise<void>;
   reloadBrowserTab(tabId: string): Promise<void>;
   stopBrowserTab(tabId: string): Promise<void>;
+  clearBrowserSiteData(input: BrowserSiteDataClear): Promise<void>;
   answerBrowserHttpSignIn(input: BrowserHttpSignInInput): Promise<void>;
   changeBrowserElementNotes(change: BrowserElementNotesChange): Promise<void>;
   takeBrowserElementNotes(tabId: string): Promise<BrowserElementNote[]>;
@@ -549,6 +584,8 @@ export interface WebWorkspaceRuntime {
   downloadPreview(attachmentId: string): Promise<WebFile>;
   sharedFile(path: string): Promise<WebFile>;
   workspaceFile(agentId: string, path: string, options?: { exactPath?: boolean }): Promise<WebFile>;
+  studioHistory(input: StudioHistoryInput): Promise<StudioHistoryResult>;
+  studioShare(input: StudioShareInput): Promise<StudioShareResult>;
   workspaceDirectory(agentId: string, path: string): Promise<WorkspaceDirectory>;
   findWorkspacePath(agentId: string, path: string): Promise<FoundWorkspacePath>;
   readSpreadsheetCell(input: SpreadsheetCellInput): Promise<SpreadsheetCellValue>;
@@ -589,6 +626,7 @@ export interface WebWorkspaceRuntime {
   status(): Promise<AgentStatus>;
   modelSources?: () => Promise<ProviderModelSourceEntry[]>;
   accountUsage?: () => Promise<AccountUsage>;
+  refreshUsage?: (provider: AgentProviderId) => Promise<UsageRefreshResult>;
   createAgent(input: CreateAgentInput): Promise<ClientAgentSummary>;
   duplicateAgent(agentId: string): Promise<DuplicateAgentResult>;
   updateAgent(input: UpdateAgentInput): Promise<void>;
@@ -928,6 +966,7 @@ export function createWebWorkspaceRuntime(
   let generation = 0;
   let uploadGeneration = 0;
   let capabilities: string[] = [];
+  let negotiating: Promise<string[]> | null = null;
   let connectedHost: RemoteTeamHost | null = null;
   let connectedCompatibility: WebHostCompatibility | null = null;
   const duplicateIds = retryOperationIds(() => crypto.randomUUID());
@@ -1022,10 +1061,14 @@ export function createWebWorkspaceRuntime(
     if (!isSidebarLayoutSnapshot(value)) throw new Error(currentText().t("error.remote.invalidData"));
     return value;
   }
-  function readModelSources(): Promise<ProviderModelSourceEntry[]> {
+  function negotiatedCapabilities(): Promise<string[]> {
+    return negotiating ?? Promise.resolve(capabilities);
+  }
+  async function readModelSources(): Promise<ProviderModelSourceEntry[]> {
+    const capabilities = await negotiatedCapabilities();
     return capabilities.includes(PROVIDER_MODEL_SOURCE_CAPABILITY)
       ? request("POST", PROVIDER_MODEL_SOURCE_ROUTES.list, {}).then(decodeProviderModelSources, () => [])
-      : Promise.resolve([]);
+      : [];
   }
   async function request(
     method: string,
@@ -1074,7 +1117,9 @@ export function createWebWorkspaceRuntime(
     }
     if (!result.ok || (result.status ?? 500) >= 400)
       throw new WebHostRequestError(
-        hostRefusal(result) ?? currentText().t("webClient.error.requestIncomplete"),
+        hostRefusal(result) ??
+          (upload ? uploadFailure(result) : null) ??
+          currentText().t("webClient.error.requestIncomplete"),
         result.status === undefined ? (result.reference ?? null) : referenceFrom("http", result.status),
       );
     return result.body;
@@ -1269,6 +1314,7 @@ export function createWebWorkspaceRuntime(
       });
     return listed;
   }
+  let liveViewPageSize: { width: number; height: number } | null = null;
   const browserView = createRemoteBrowserView(
     (data) => peer.sendHostStreamData(data),
     request,
@@ -1277,7 +1323,7 @@ export function createWebWorkspaceRuntime(
     () => ({
       cursor: false,
       contextMenu: false,
-      viewport: null,
+      viewport: capabilities.includes(TEAM_BROWSER_VIEW_VIEWPORT_CAPABILITY) ? liveViewPageSize : null,
       pageCopy: capabilities.includes(TEAM_BROWSER_VIEW_PAGE_COPY_CAPABILITY),
       dialog: capabilities.includes(TEAM_BROWSER_VIEW_DIALOG_CAPABILITY),
       fileChooser: capabilities.includes(TEAM_BROWSER_VIEW_FILE_CHOOSER_CAPABILITY),
@@ -1310,6 +1356,7 @@ export function createWebWorkspaceRuntime(
     );
   let liveView: RemoteBrowserView | null = null;
   let liveViewGeneration = 0;
+  let latestLiveViewStart: { tabId: string } | null = null;
   async function releaseLiveView(): Promise<void> {
     liveViewGeneration += 1;
     const current = liveView;
@@ -1373,6 +1420,13 @@ export function createWebWorkspaceRuntime(
     if (lockedHostId === hostId) await closeOpenedHost();
   }
   async function connectHost(host: RemoteTeamHost, { takeOver = false, early }: WebConnectOptions): Promise<string[]> {
+    let publish: (capabilities: string[]) => void = () => undefined;
+    let abandon: (error: unknown) => void = () => undefined;
+    negotiating = new Promise((resolve, reject) => {
+      publish = resolve;
+      abandon = reject;
+    });
+    negotiating.catch(() => undefined);
     try {
       const switchingHost = lockedHostId !== host.hostId;
       if (switchingHost) parkSelectedAgents();
@@ -1454,6 +1508,8 @@ export function createWebWorkspaceRuntime(
           ),
         );
       capabilities = support.capabilities;
+      publish(capabilities);
+      negotiating = null;
       connectedCompatibility = { support, negotiated };
       const inherited = unpark(host.hostId);
       startSync(host, peer, capabilities, inherited ? { agents: inherited, live: kept } : null);
@@ -1463,6 +1519,8 @@ export function createWebWorkspaceRuntime(
       stopSync();
       dropParkedAgents();
       capabilities = [];
+      abandon(error);
+      negotiating = null;
       connectedHost = null;
       connectedCompatibility = null;
       try {
@@ -1481,14 +1539,24 @@ export function createWebWorkspaceRuntime(
     ...(hosts ? { hosts } : {}),
     syncLive: () => Boolean(sync && sync.hostId === lockedHostId && !sync.paused),
     browser: {
-      async startLiveView(tabId) {
+      async startLiveView({ tabId, viewport }) {
         const currentGeneration = ++liveViewGeneration;
+        const start = { tabId };
+        latestLiveViewStart = start;
+        const replacedOnSameTab = () => latestLiveViewStart !== start && latestLiveViewStart?.tabId === tabId;
+        const replaced = liveView;
+        liveView = null;
+        if (replaced) await runTeamEffect(replaced.close()).catch(() => undefined);
+        if (currentGeneration !== liveViewGeneration) throw new Error(currentText().t("webClient.error.viewChanged"));
+        liveViewPageSize = viewport ?? null;
         const next = await runTeamEffect(
           browserView.open(
             tabId,
             (frame) => emitView({ type: "frame", tabId, ...frame }),
-            (reason) =>
-              emitView({ type: "stopped", tabId, reason: reason || currentText().t("webClient.error.viewEnded") }),
+            (reason) => {
+              if (replacedOnSameTab()) return;
+              emitView({ type: "stopped", tabId, reason: reason || currentText().t("webClient.error.viewEnded") });
+            },
             (copied) => emitView({ ...copied, tabId }),
             (message) => {
               if (message.type === "pageCopied") writePageCopy(message.text);
@@ -1591,6 +1659,11 @@ export function createWebWorkspaceRuntime(
       if (!capabilities.includes(BROWSER_PAGE_STATE_CAPABILITY))
         throw new Error(currentText().t("error.backend.browserStopUnsupported"));
       decodeBrowserPageStateSnapshot(await request("POST", BROWSER_PAGE_STATE_ROUTES.stop, { tabId }));
+    },
+    async clearBrowserSiteData(input) {
+      if (!capabilities.includes(BROWSER_SITE_DATA_CAPABILITY))
+        throw new Error(currentText().t("error.backend.browserSiteDataUnsupported"));
+      await request("POST", BROWSER_SITE_DATA_ROUTES.clear, { ...input });
     },
     async answerBrowserHttpSignIn(input) {
       if (!capabilities.includes(BROWSER_HTTP_SIGN_IN_CAPABILITY))
@@ -2094,6 +2167,20 @@ export function createWebWorkspaceRuntime(
         await request("GET", `${TEAM_API_ROUTES.workspaceFiles}?${query}`, {}, undefined, WEB_FILE_DOWNLOAD),
       );
     },
+    async studioHistory(input) {
+      if (!capabilities.includes(STUDIO_HISTORY_CAPABILITY)) return { kind: "unavailable" };
+      const waits = input.kind === "preview" ? WEB_FILE_DOWNLOAD : undefined;
+      const value = await request("POST", STUDIO_HISTORY_ROUTE, input, undefined, waits);
+      if (isStudioHistoryResult(value)) return value;
+      if (input.kind !== "preview") throw new Error(currentText().t("error.team.requestFailed"));
+      return { kind: "web", html: new TextDecoder().decode(base64ToBytes(decodeWebFile(value).base64)) };
+    },
+    async studioShare(input) {
+      if (!capabilities.includes(STUDIO_SHARE_CAPABILITY)) return { kind: "unavailable" };
+      const value = await request("POST", STUDIO_SHARE_ROUTE, { ...input });
+      if (!isStudioShareResult(value)) throw new Error(currentText().t("error.team.requestFailed"));
+      return value;
+    },
     async workspaceDirectory(agentId, path) {
       if (!capabilities.includes(WORKSPACE_DIRECTORY_CAPABILITY))
         throw new Error(currentText().t("error.team.workspaceDirectoryUnsupported"));
@@ -2250,11 +2337,12 @@ export function createWebWorkspaceRuntime(
       return runTeamEffect(removeNotificationException(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async models() {
-      const models = guardedListDecoder(
-        isClientAgentModelOption,
-        "models",
-      )(await request("GET", TEAM_API_ROUTES.agents.models));
-      const [fast, listings, steering, kept, inputs, hearing] = await Promise.all([
+      const [listed, capabilities] = await Promise.all([
+        request("GET", TEAM_API_ROUTES.agents.models),
+        negotiatedCapabilities(),
+      ]);
+      const models = guardedListDecoder(isClientAgentModelOption, "models")(listed);
+      const [fast, listings, steering, kept, inputs, hearing, fixedEfforts] = await Promise.all([
         capabilities.includes(AGENT_SPEED_CAPABILITY)
           ? request("POST", AGENT_SPEED_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
           : capabilities.includes(AGENT_FAST_MODE_CAPABILITY)
@@ -2275,12 +2363,18 @@ export function createWebWorkspaceRuntime(
         capabilities.includes(VOICE_MESSAGE_AUDIO_CAPABILITY)
           ? request("POST", VOICE_MESSAGE_AUDIO_ROUTES.models, {}).then(decodeAgentSteeringModels, () => [])
           : [],
+        capabilities.includes(AGENT_MODEL_FIXED_EFFORT_CAPABILITY)
+          ? request("POST", AGENT_MODEL_FIXED_EFFORT_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
+          : [],
       ]);
       return withWorkspaceOnlyLimit(
         withAudioModels(
           withModelInputs(
             withSteeringModels(
-              withKeptModels(withModelListings(withFastServiceTiers(models, fast), listings), kept),
+              withKeptModels(
+                withModelListings(withFixedEffortModels(withFastServiceTiers(models, fast), fixedEfforts), listings),
+                kept,
+              ),
               steering,
             ),
             inputs,
@@ -2297,8 +2391,13 @@ export function createWebWorkspaceRuntime(
     },
     modelSources: readModelSources,
     async accountUsage() {
-      const [value, credits] = await Promise.all([
+      const [value, accounts, credits] = await Promise.all([
         request("GET", TEAM_API_ROUTES.agents.usage),
+        capabilities.includes(MEMBER_ACCOUNT_USAGE_CAPABILITY)
+          ? request("POST", MEMBER_ACCOUNT_USAGE_ROUTES.list, {})
+              .then((reading) => (isAccountUsage(reading) ? reading.limits : []))
+              .catch(() => [])
+          : [],
         capabilities.includes(USAGE_CREDITS_CAPABILITY)
           ? request("POST", USAGE_CREDITS_ROUTES.list, {})
               .then((rows) => decodeUsageCredits(isDynamicRecord(rows) ? rows.accounts : null))
@@ -2306,9 +2405,15 @@ export function createWebWorkspaceRuntime(
           : [],
       ]);
       if (!isAccountUsage(value)) throw new Error(currentText().t("error.remote.invalidData"));
-      return withUsageCredits(value, credits);
+      return withUsageCredits({ limits: [...value.limits, ...accounts] }, credits);
+    },
+    async refreshUsage(provider) {
+      if (!capabilities.includes(USAGE_REFRESH_CAPABILITY)) return { failed: false };
+      return decodeUsageRefreshResult(await request("POST", USAGE_REFRESH_ROUTES.refresh, { provider }));
     },
     async createAgent(input) {
+      if (input.firstRequest && !capabilities.includes(AGENT_FIRST_REQUEST_CAPABILITY))
+        throw new Error(currentText().t("error.team.agentInstallUnsupported"));
       const { avatarColor, providerAccountId, quietStart, ...draft } = input;
       const profile =
         quietStart && capabilities.includes(AGENT_QUIET_START_CAPABILITY) ? { ...draft, quietStart } : draft;
@@ -2323,6 +2428,7 @@ export function createWebWorkspaceRuntime(
         throw error;
       });
       if (!isClientAgentSummary(value)) throw new Error(currentText().t("error.remote.invalidData"));
+      removeCompletedDrafts(input.attachmentDraftIds ?? []);
       const agent: ClientAgentSummary = await withCreatedAgentAccount(value, providerAccountId);
       if (!avatarColor || !capabilities.includes(AGENT_COLORS_CAPABILITY)) return agent;
       const colored = await runTeamEffect(
@@ -2529,6 +2635,23 @@ export function decodeWebFile(value: unknown): WebFile {
     mimeType: requiredString(value, "mimeType"),
     base64,
   };
+}
+
+const UPLOAD_FAILURE_KEYS = [
+  "error.remote.uploadTimeout",
+  "error.remote.attachmentConnectionClosed",
+  "error.remote.attachmentConnectionChanged",
+  "error.remote.attachmentRejected",
+  "error.remote.attachmentChanged",
+  "error.remote.fileTooLarge",
+  "error.remote.uploadCancelled",
+] as const;
+
+function uploadFailure(result: RemoteTeamCommandResult): string | null {
+  if (result.ok || result.status !== undefined || result.reference?.startsWith("host/") || !result.error) return null;
+  const keys = matchingSourceKeys(result.error.trim());
+  const key = UPLOAD_FAILURE_KEYS.find((candidate) => keys.includes(candidate));
+  return key ? currentText().t(key) : null;
 }
 
 function hostRefusal(result: RemoteTeamCommandResult): string | null {

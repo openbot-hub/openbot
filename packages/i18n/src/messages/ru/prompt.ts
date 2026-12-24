@@ -28,6 +28,10 @@ export const messages = {
   "prompt.approval.deny": "Запретить",
   "prompt.approval.cut":
     "На этой карточке только начало запроса, поэтому его можно только отклонить. Если кнопка «Разрешить» скоро не появится, обновите OpenBot на сервере.",
+  "prompt.approval.skill.replaceTitle": "Заменить навык {skill} версией v{version}?",
+  "prompt.approval.skill.removeTitle": "Удалить навык {skill}?",
+  "prompt.approval.skill.editsLost": "Ваши правки в {files} будут потеряны.",
+  "prompt.approval.skill.keepEdits": "Оставить правки",
   "prompt.approval.report.bugHeadline": "Нашли ошибку? Давайте исправим.",
   "prompt.approval.report.ideaHeadline": "Есть идея? Давайте воплотим.",
   "prompt.approval.report.dontSend": "Не сейчас",

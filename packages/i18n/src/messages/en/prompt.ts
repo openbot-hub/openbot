@@ -27,6 +27,10 @@ export const messages = defineMessages("prompt", {
   "prompt.approval.deny": "Deny",
   "prompt.approval.cut":
     "This card shows only the start of the request, so it offers only Deny. If Allow does not show soon, update OpenBot on the server.",
+  "prompt.approval.skill.replaceTitle": "Replace the {skill} skill with v{version}?",
+  "prompt.approval.skill.removeTitle": "Remove the {skill} skill?",
+  "prompt.approval.skill.editsLost": "Your edits in {files} will be lost.",
+  "prompt.approval.skill.keepEdits": "Keep my edits",
   "prompt.approval.report.bugHeadline": "Found a bug? Let's get it fixed.",
   "prompt.approval.report.ideaHeadline": "Have an idea? Let's make it real.",
   "prompt.approval.report.dontSend": "Not now",

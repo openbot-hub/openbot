@@ -153,6 +153,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "استخدام",
   "settings.externalLinks.fallback.title": "تعذّر فتح {name}",
   "settings.externalLinks.fallback.description": "فُتح الرابط في المتصفح الافتراضي.",
+  "settings.linkSource.title": "إخبار المواقع بأنك أتيت من OpenBot",
+  "settings.linkSource.description": "يضيف utm_source=openbot إلى روابط الويب التي تفتحها من الدردشة.",
   "settings.sendShortcut.title": "اختصار الإرسال",
   "settings.sendShortcut.description": "اختر المفاتيح التي ترسل رسالة على هذا الجهاز والمتصفح.",
   "settings.chatOrder.description":
@@ -171,7 +173,7 @@ export const messages = {
     "يعرض التفاعل والرد والمزيد بجانب الرسالة، والوقت بين الرسائل. عند إيقافه تظهر كل الإجراءات والوقت تحت كل رسالة.",
   "settings.busyMessage.title": "توجيه الوكلاء أثناء عملهم",
   "settings.busyMessage.description":
-    "تنضم الرسائل الجديدة إلى العمل الحالي للوكيل، لا إلى قائمة الانتظار. مع الوكلاء الذين لا يدعمون ذلك، تنتظر الرسائل في قائمة الانتظار.",
+    "تنضم الرسائل الجديدة إلى العمل الحالي للوكيل، لا إلى قائمة الانتظار. مع الوكلاء الذين لا يدعمون ذلك، تنتظر الرسائل في قائمة الانتظار. أثناء عمل الوكيل على طلب من وكيل آخر، تنتظر رسالتك في قائمة الانتظار.",
   "settings.agentDefaults.title": "الإعدادات الافتراضية",
   "settings.agentDefaults.description": "يتبع الوكلاء هذه الإعدادات الافتراضية، ما لم تغيّرها لوكيل.",
   "settings.agentDefaults.value": "الافتراضي: {value}",
@@ -445,6 +447,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "إعادة التشغيل",
   "settings.notch.idle.title": "عرض الجزيرة في وضع الخمول",
   "settings.notch.idle.description": "عرض شعار OpenBot والتحية عند عدم وجود حالة نشطة.",
+  "settings.notch.idle.descriptionNotch":
+    "عرض شعار OpenBot والتحية عند عدم وجود حالة نشطة. على شاشة ذات نتوء، حرّك المؤشر إلى النتوء لرؤيتهما.",
   "settings.notch.displays.title": "العرض على شاشات إضافية",
   "settings.notch.displays.description": "عرض Dynamic Island على الشاشات الخارجية المتصلة.",
   "settings.notch.haptics.title": "الاستجابة اللمسية",
@@ -1038,6 +1042,10 @@ export const messages = {
   "settings.voice.talkKey.recording": "اضغط المفاتيح",
   "settings.voice.talkKey.refused": "أضف مفتاحًا إضافيًا",
   "settings.voice.talkKey.reset": "إعادة الضبط",
+  "settings.voice.talkKey.typesNote":
+    "هذا المفتاح يكتب نصًا. لا يبدأ التحدث عندما يكون المؤشر في مربع نص. أضف مفتاحًا إضافيًا، مثل Ctrl، أو أعد ضبطه.",
+  "settings.voice.talkKey.pressesNote":
+    "هذا المفتاح يكتب نصًا ويضغط الأزرار. لا يبدأ التحدث عندما يكون المؤشر في مربع نص أو على زر. أضف مفتاحًا إضافيًا، مثل Ctrl، أو أعد ضبطه.",
   "settings.tab.keyboard.title": "لوحة المفاتيح",
   "settings.tab.keyboard.description": "غيّر اختصارات لوحة المفاتيح على هذا الجهاز.",
   "settings.tab.readAloud.title": "القراءة بصوت عالٍ",
@@ -1166,7 +1174,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "يتعرّف Lomasub-open على التايلاندية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
   "settings.voice.languages.title": "اللغات المفضلة",
-  "settings.voice.languages.description": "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا، كمقترحة.",
+  "settings.voice.languages.description":
+    "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا، كمقترحة. ويتوقع صوت Codex المباشر أيضًا سماع هذه اللغات.",
   "settings.voice.languages.edit": "تعديل اللغات المفضلة",
   "settings.voice.languages.dialogDescription": "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها.",
   "settings.voice.languages.search": "ابحث عن لغات",

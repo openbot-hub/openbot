@@ -18,6 +18,8 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "تم بلوغ حد الاستخدام. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "تم بلوغ حد الاستخدام بعد بدء العمل، لذلك استمر العمل على {model}، أول نموذج متاح في ترتيب النماذج الاحتياطية.",
+  "status.agent.modelSwitchedForLowUsage": "تبقى {percent}% أو أقل من حد استخدام {previous}. تم التبديل إلى {model}.",
+  "status.agent.modelReturnedWithoutBackup": "لا يوجد نموذج احتياطي جاهز. تمت العودة إلى {model}.",
   "status.agent.modelReturnedAfterLimit": "انتهى حد الاستخدام. تمت العودة إلى {model}.",
   "status.agent.modelTriedAfterLimit":
     "تمت العودة إلى {model} لتجربته مرة أخرى. لم يُظهر المزوّد ما إذا كان حد الاستخدام قد انتهى.",
@@ -30,6 +32,7 @@ export const messages = {
     "تشغيل متخطى: ينتظر التشغيل السابق سعة متاحة على الكمبيوتر الذي يشغّل OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "تشغيل متخطى: ينتظر التشغيل السابق بدء المزوّد",
   "status.agent.routineSkippedUsageLimit": "تشغيل متخطى: تم بلوغ حد الاستخدام",
+  "status.agent.routineSkippedNotRunning": "تشغيل متخطى: لم يكن OpenBot قيد التشغيل",
   "status.agent.modelSwitchedForError": "خطأ في المزوّد. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForNoAnswer": "أنهى {previous} الدور بدون إجابة. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -104,6 +107,8 @@ export const messages = {
   "status.agent.deleteAgents": "احذف {agents} مع محادثاتهم وملفاتهم. لا يمكنك التراجع عن ذلك.",
   "status.agent.deleteAgentsWithProviderHistory":
     "احذف {agents} مع محادثاتهم وملفاتهم وسجل المزوّد. يؤرشف Codex محادثاته فقط، وقد يبقى بعض سجل المزوّد. لا يمكنك التراجع عن ذلك.",
+  "status.agent.skillReplaceEdits": "هل تريد استبدال المهارة {skill} بالإصدار v{version}؟ ستفقد تعديلاتك في {files}.",
+  "status.agent.skillRemoveEdits": "هل تريد إزالة المهارة {skill}؟ ستفقد تعديلاتك في {files}.",
   "status.agent.vaultCardFillFrames": "حقول البطاقة موجودة في إطارات من {origins}.",
   "status.agent.linkCardFill":
     "تعبئة بطاقة Link لمرة واحدة {card} في {site}. وافقت على هذا الدفع في Link لصالح {merchant}.",
@@ -134,6 +139,13 @@ export const messages = {
   "status.agent.meetSearchBusy": "تعذّر عليّ البحث في الويب. تعمل عمليات بحث كثيرة جدًا. اسألني مرة أخرى بعد دقيقة.",
   "status.agent.meetSearchFailed":
     "لم يكتمل البحث في الويب. اسألني مرة أخرى. إذا فشل مجددًا، فتحقّق من ChatGPT في إعدادات الخادم ← المزوّدون.",
+  "status.agent.meetStepCamera": "جارٍ تجهيز كاميرا الصورة الرمزية.",
+  "status.agent.meetStepOpen": "جارٍ فتح الاجتماع.",
+  "status.agent.meetStepName": "جارٍ إدخال اسم الضيف {guest}.",
+  "status.agent.meetStepRequest": "جارٍ طلب الوصول إلى Google Meet باسم {guest}.",
+  "status.agent.meetNotStarted": "لم تبدأ مكالمة Google Meet. حاول مرة أخرى بعد بضع دقائق.",
+  "status.agent.meetStoppedAt": "توقف Google Meet عند هذه الخطوة: {detail}",
+  "status.agent.meetStoppedWaiting": "توقف Google Meet أثناء انتظار {guest} للانضمام.",
   "status.agent.browserOpening": "جارٍ فتح صفحة ويب…",
   "status.agent.browserReading": "جارٍ قراءة صفحة الويب…",
   "status.agent.browserClicking": "جارٍ النقر على صفحة الويب…",
@@ -247,6 +259,16 @@ export const messages = {
   "status.agent.compactionContinues": "توقف الاتصال أثناء ضغط الوكيل لسياقه. يتابع الوكيل.",
   "status.agent.providerExitContinues": "توقف الوكيل قبل أن يكمل إجابته. يتابع الوكيل.",
   "status.agent.branchTitle": "دردشة متفرعة",
+  "status.agent.archiveThreads.title": {
+    zero: "أرشفة {count} سلسلة مكتملة؟",
+    one: "أرشفة سلسلة واحدة مكتملة؟",
+    two: "أرشفة سلسلتين مكتملتين؟",
+    few: "أرشفة {count} سلاسل مكتملة؟",
+    many: "أرشفة {count} سلسلةً مكتملة؟",
+    other: "أرشفة {count} سلسلة مكتملة؟",
+  },
+  "status.agent.archiveThreads.archive": "أرشفة",
+  "status.agent.archiveThreads.stillOpen": "ما زالت مفتوحة لأنها قيد الاستخدام مجددًا: {threads}",
   "status.agent.gmailSend.title": "هل تريد إرسال هذه الرسالة؟",
   "status.agent.gmailSend.from": "من",
   "status.agent.gmailSend.to": "إلى",

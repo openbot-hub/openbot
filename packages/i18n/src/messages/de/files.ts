@@ -10,6 +10,7 @@ export const messages = {
   "files.category.caches": "Zwischengespeicherte Serverdateien",
   "files.category.runtimes": "Anbieter-Laufzeitumgebungen",
   "files.category.logs": "Protokolle",
+  "files.category.shared": "Gemeinsamer Ordner",
   "files.group.workspaces": "Arbeitsbereiche der Agenten",
   "files.group.files": "Chatdateien",
   "files.group.chats": "Chatverlauf",
@@ -114,7 +115,7 @@ export const messages = {
   "files.folder.changeFailed": "Die Ordner konnten nicht geändert werden",
   "files.drag.onlyAgent": "Nur innerhalb von {name} verschiebbar",
   "files.drag.mixedAgents": "Dateien mehrerer Agenten können nicht zusammen verschoben werden",
-  "files.action.reveal": "Im Finder anzeigen",
+  "files.action.reveal": "Im Ordner anzeigen",
   "files.action.showInChat": "Im Chat anzeigen",
   "files.action.moreActions": "Weitere Aktionen für {name}",
   "files.status.missing": "Nicht gefunden",
@@ -149,6 +150,7 @@ export const messages = {
   "files.storage.emptyTitle": "Noch nichts gespeichert",
   "files.storage.emptyDescription":
     "Arbeitsbereiche der Agenten, Chatdateien und der Chatverlauf erscheinen hier, sobald du OpenBot verwendest.",
+  "files.games": "Apps",
   "files.storage.agents": "Agenten",
   "files.storage.largestChats": "Größte Chats",
   "files.storage.files": "Dateien",
@@ -192,6 +194,8 @@ export const messages = {
   "files.cleanup.description.caches":
     "Kopien von Serverdateien. OpenBot lädt sie erneut herunter, wenn du sie öffnest.",
   "files.cleanup.description.logs": "Diagnoseprotokolle. Neue Protokolle werden sofort begonnen.",
+  "files.cleanup.gameEngine": "App-Studio-Werkzeuge",
+  "files.cleanup.description.gameEngine": "App Studio lädt seine Werkzeuge erneut herunter, wenn eine App sie braucht.",
   "files.cleanup.description.runtimes":
     "Ältere Anbieter-CLI-Versionen, die kein Agent verwendet. OpenBot behält die verwendete Version.",
   "files.cleanup.description.runtimeDownloads":
@@ -200,6 +204,7 @@ export const messages = {
   "files.cleanup.clearCategory": "{category} leeren",
   "files.cleanup.confirm.caches": "Zwischengespeicherte Serverdateien löschen?",
   "files.cleanup.confirm.logs": "Protokolle löschen?",
+  "files.cleanup.confirm.gameEngine": "App-Studio-Werkzeuge entfernen?",
   "files.cleanup.confirm.runtimes": "Alte Anbieter-CLI-Versionen entfernen?",
   "files.cleanup.confirm.runtimeDownloads": "Anbieter-CLI-Downloads entfernen?",
   "files.cleanup.confirmDescription": "Dadurch werden {size} freigegeben. {description}",

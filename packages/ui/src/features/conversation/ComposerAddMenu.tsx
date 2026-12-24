@@ -9,6 +9,7 @@ import {
   Plus,
   Puzzle,
   Scan,
+  toast,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createSignal, Show } from "solid-js";
@@ -29,6 +30,7 @@ export interface ComposerAddMenuProps {
         agent: Pick<AgentProfile, "name" | "avatarSeed" | "avatarHue" | "avatarUrl">;
         start: () => Promise<void>;
         disabled?: boolean | undefined;
+        working?: boolean | undefined;
       }
     | undefined;
 }
@@ -39,10 +41,11 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
   let skillPickerChosen = false;
   const hasPromptTools = () => Boolean(props.onAskScreen || props.onPickSkill || props.onTeach);
   const hasChatTools = () => Boolean(props.onSideQuestion || props.newChat);
+  const hasMenu = () => hasPromptTools() || hasChatTools();
   return (
     <>
       <div class="composer-add-actions">
-        <Show when={hasPromptTools() || hasChatTools()}>
+        <Show when={hasMenu()}>
           <DropdownMenu.Root
             open={props.open ?? false}
             onOpenChange={(open) => {
@@ -58,15 +61,29 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
             gutter={8}
             modal={false}
           >
-            <DropdownMenu.Trigger
-              class="composer-button"
-              aria-label={t("composer.add.label")}
-              disabled={props.disabled}
+            <LabelTooltip
+              content={t(props.onAttach ? "composer.add.tooltip" : "composer.add.label")}
+              disabled={props.open ?? false}
             >
-              <Plus aria-hidden="true" />
-            </DropdownMenu.Trigger>
+              <DropdownMenu.Trigger
+                as={LabelTooltipTrigger}
+                class="composer-button"
+                aria-label={t("composer.add.label")}
+                disabled={props.disabled}
+              >
+                <Plus aria-hidden="true" />
+              </DropdownMenu.Trigger>
+            </LabelTooltip>
             <DropdownMenu.Portal>
               <DropdownMenu.Content aria-label={t("composer.add.label")}>
+                <Show when={props.onAttach}>
+                  {(attach) => (
+                    <DropdownMenu.Item onSelect={() => attach()()}>
+                      <Paperclip aria-hidden="true" />
+                      <span>{t("composer.add.files")}</span>
+                    </DropdownMenu.Item>
+                  )}
+                </Show>
                 <Show when={props.onAskScreen}>
                   {(ask) => (
                     <DropdownMenu.Item onSelectAfterClose={() => ask()()}>
@@ -96,7 +113,7 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
                     </DropdownMenu.Item>
                   )}
                 </Show>
-                <Show when={hasPromptTools() && hasChatTools()}>
+                <Show when={(props.onAttach || hasPromptTools()) && hasChatTools()}>
                   <DropdownMenu.Separator />
                 </Show>
                 <Show when={props.onSideQuestion}>
@@ -115,7 +132,13 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
                   {(newChat) => (
                     <DropdownMenu.Item
                       disabled={newChat().disabled ?? false}
-                      onSelectAfterClose={() => setConfirmingNewChat(true)}
+                      onSelectAfterClose={() => {
+                        if (newChat().working) {
+                          toast.info(t("agentSettings.newChat.busy"), { id: "agent-new-chat-busy" });
+                          return;
+                        }
+                        setConfirmingNewChat(true);
+                      }}
                     >
                       <MessageCirclePlus aria-hidden="true" />
                       <span>{t("composer.newChat.action")}</span>
@@ -126,7 +149,7 @@ export function ComposerAddMenu(props: ComposerAddMenuProps) {
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         </Show>
-        <Show when={props.onAttach}>
+        <Show when={!hasMenu() && props.onAttach}>
           {(attach) => (
             <LabelTooltip content={t("composer.add.files")}>
               <LabelTooltipTrigger

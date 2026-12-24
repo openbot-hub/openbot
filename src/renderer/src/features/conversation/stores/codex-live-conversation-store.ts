@@ -4,6 +4,8 @@ import { toast } from "@openbot/ui";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
 import { createStore, onCleanup } from "solid-js";
+import { isCodexMissing } from "../live-voice-fallback";
+import { savedVoiceLanguages } from "../voice-languages";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
 import {
@@ -20,10 +22,18 @@ const EVENTS_CHANNEL = "oai-events";
 export type CodexLivePort = Pick<OpenBotDesktopApi["voice"], "startLive" | "stopLive" | "onLiveEvent">;
 
 function codexLivePort(): CodexLivePort {
-  return window.openbot.voice;
+  const { voice } = window.openbot;
+  return {
+    startLive: async (input, serverId) =>
+      voice.startLive({ ...input, languages: await savedVoiceLanguages(voice) }, serverId),
+    stopLive: (input) => voice.stopLive(input),
+    onLiveEvent: (listener) => voice.onLiveEvent(listener),
+  };
 }
 
-export function createCodexLiveConversation(deps: LiveConversationDeps & { port?: CodexLivePort }) {
+export function createCodexLiveConversation(
+  deps: LiveConversationDeps & { port?: CodexLivePort; onCodexMissing?: ((muted: boolean) => void) | undefined },
+) {
   const port = deps.port ?? codexLivePort();
   const [state, setState] = createStore<LiveState>({
     step: "starting",
@@ -215,9 +225,12 @@ export function createCodexLiveConversation(deps: LiveConversationDeps & { port?
       if (!offer.sdp) throw new Error(currentText().t("conversation.voice.error"));
       starting = true;
       endedEarly.clear();
-      const session = await port.startLive({ agentId: deps.agentId, sdp: offer.sdp }, deps.serverId).finally(() => {
-        starting = false;
-      });
+      const thread = deps.taskId === null ? {} : { taskId: deps.taskId };
+      const session = await port
+        .startLive({ agentId: deps.agentId, sdp: offer.sdp, ...thread }, deps.serverId)
+        .finally(() => {
+          starting = false;
+        });
       if (disposed) {
         void port.stopLive({ sessionId: session.sessionId }).catch(() => undefined);
         return;
@@ -234,6 +247,12 @@ export function createCodexLiveConversation(deps: LiveConversationDeps & { port?
       setStep("listening");
     } catch (error) {
       if (disposed) return;
+      if (deps.onCodexMissing && isCodexMissing(error)) {
+        const wasMuted = muted;
+        fail(null);
+        deps.onCodexMissing(wasMuted);
+        return;
+      }
       const { t, errorMessage } = currentText();
       fail(errorMessage(error, t("conversation.voice.error")));
     }

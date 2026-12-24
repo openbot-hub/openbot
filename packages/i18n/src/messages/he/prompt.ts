@@ -28,6 +28,10 @@ export const messages = {
   "prompt.approval.deny": "דחייה",
   "prompt.approval.cut":
     "הכרטיס מציג רק את תחילת הבקשה, ולכן אפשר רק לדחות. אם כפתור האישור לא יופיע בקרוב, יש לעדכן את OpenBot בשרת.",
+  "prompt.approval.skill.replaceTitle": "להחליף את המיומנות {skill} בגרסה v{version}?",
+  "prompt.approval.skill.removeTitle": "להסיר את המיומנות {skill}?",
+  "prompt.approval.skill.editsLost": "העריכות שלך ב-{files} יאבדו.",
+  "prompt.approval.skill.keepEdits": "שמירת העריכות שלי",
   "prompt.approval.report.bugHeadline": "מצאת באג? בוא נתקן אותו.",
   "prompt.approval.report.ideaHeadline": "יש לך רעיון? בוא נגשים אותו.",
   "prompt.approval.report.dontSend": "לא עכשיו",

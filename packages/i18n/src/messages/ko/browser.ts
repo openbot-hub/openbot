@@ -158,6 +158,12 @@ export const messages = {
   "browser.dock.held.sending": "마지막 메시지가 전송될 때까지 기다린 다음 다시 보내세요.",
   "browser.tab.newRight": "오른쪽에 새 탭",
   "browser.tab.duplicate": "복제",
+  "browser.siteData.action": "사이트 데이터 지우기",
+  "browser.siteData.title": "{site}의 데이터를 지울까요?",
+  "browser.siteData.description":
+    "이 브라우저 프로필에서 {site}에서 로그아웃하고 해당 쿠키와 저장된 데이터를 삭제해요. 다른 사이트는 로그인 상태로 유지돼요. 열려 있는 {site} 페이지는 다시 로드돼요.",
+  "browser.siteData.confirm": "데이터 지우기",
+  "browser.siteData.failed": "OpenBot에서 사이트 데이터를 지우지 못했어요.",
   "browser.tab.moveLeft": "탭을 왼쪽으로 이동",
   "browser.tab.moveRight": "탭을 오른쪽으로 이동",
   "browser.tab.close": "탭 닫기",
@@ -181,6 +187,7 @@ export const messages = {
   "browser.signIn.windowClosed":
     "로그인 창이 닫혔어요. 로그인 정보를 보내려면 완료를 선택하거나 창을 다시 열어 주세요.",
   "browser.signIn.reopen": "로그인 창 열기",
+  "browser.signIn.restart": "처음부터 다시",
   "browser.signIn.sending": "{server}(으)로 보내는 중…",
   "browser.signIn.sent": "{site} 로그인 정보를 {server}에 보냈어요",
   "browser.signIn.notFound": "OpenBot이 {site}의 로그인 정보를 찾지 못했어요. 창에서 로그인한 후 완료를 선택해 주세요.",

@@ -37,7 +37,7 @@ interface TasksPanelProps {
 
 export function TasksPanel(props: TasksPanelProps) {
   const { agentList } = useAgents();
-  const { approvals, pendingPrompts, respondToApprovalRequest } = useTurns();
+  const { approvals, pendingPrompts, respondToApprovalRequest, turnStepLines } = useTurns();
   const threads = useAgentTasks();
   const mediaApproval = useDesktopMediaApproval();
   const { servers } = useServers();
@@ -98,6 +98,7 @@ export function TasksPanel(props: TasksPanelProps) {
       }}
       sendShortcut={deviceSendShortcut(platform.appInfo()?.platform)}
       responseStyle={responseStyle()}
+      turnStepLines={turnStepLines()}
       taskReadHandler={threads.taskReadHandler}
       onRespondApproval={respondApproval}
       approvalCard={(approval) => {

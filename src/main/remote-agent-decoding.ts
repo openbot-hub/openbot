@@ -57,6 +57,7 @@ import {
   isAgentTaskReadState,
   isAgentTasksSnapshot,
   isAgentTaskWindow,
+  isArchivedAgentTaskIds,
   isArchivedAgentTasksPage,
   isAttachmentSummary,
   isChannelFolderChange,
@@ -69,6 +70,7 @@ import {
   isNotificationRules,
   isQueuedMessageReceipt,
   isQueueSnapshot,
+  isReasoningEffort,
   isRoutine,
   isRoutineRun,
   isSidebarLayoutSnapshot,
@@ -105,6 +107,7 @@ export const decodeAgentNotificationLevelsFromHost = guardedDecoder(
 );
 export const decodeNotificationRulesFromHost = guardedDecoder(isNotificationRules, "notification rules response");
 export const decodeRemoteAgentTasks = guardedDecoder(isAgentTasksSnapshot, "remote agent tasks");
+export const decodeRemoteArchivedAgentTaskIds = guardedDecoder(isArchivedAgentTaskIds, "remote thread archive");
 export const decodeRemoteArchivedAgentTasks = guardedDecoder(isArchivedAgentTasksPage, "remote archived threads");
 export const decodeRemoteAgentTask = guardedDecoder(isAgentTask, "remote agent task");
 export const decodeRemoteAgentThreadBranches = guardedDecoder(isAgentThreadBranchLinks, "remote thread branches");
@@ -235,11 +238,15 @@ export function decodeProviderUseFromHost(value: unknown): AgentProviderId[] {
 }
 
 export function decodeHostDefaultProviderFromHost(value: unknown): HostDefaultProvider {
-  const { provider, model } = decodeRecord(value, "default provider");
+  const { provider, model, effort } = decodeRecord(value, "default provider");
   if (provider !== null && !isString(provider)) throw new Error("Invalid default provider.");
   if (!isAgentProvider(provider)) return { preferredProvider: null, preferredModel: null };
   if (model !== null && !isAgentModel(model)) throw new Error("Invalid default model.");
-  return { preferredProvider: provider, preferredModel: model };
+  return {
+    preferredProvider: provider,
+    preferredModel: model,
+    ...(isReasoningEffort(effort) ? { preferredReasoningEffort: effort } : {}),
+  };
 }
 
 export function decodeProviderUsageResetsFromHost(value: unknown): ProviderUsageResets[] {
