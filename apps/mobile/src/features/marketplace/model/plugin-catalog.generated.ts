@@ -5828,6 +5828,39 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "lemongraph",
+    name: "Lemongraph",
+    tagline: "Daily plans, action items and context from your inbox",
+    description:
+      "Lemongraph lets agents read today's plan and open action items with their notes, people and source quotes. Agents can also create, edit, take, reassign or complete tasks and review suggestions waiting for your approval. Each user signs in to their own Lemongraph account through the browser. Agents get read and write access to tasks and can approve suggestions that trigger actions in connected tools such as sending email or updating docs, tasks and CRM records.",
+    category: "productivity",
+    creatorName: "Lemongraph",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-today", text: "What's on my plate today?" },
+      { id: "prompt-add-task", text: "Remind me to call Sam on Friday." },
+      { id: "prompt-suggestions", text: "Show me the suggestions waiting for my approval." },
+    ],
+    websiteUrl: "https://www.lemongraph.dev",
+    privacyPolicyUrl: "https://www.lemongraph.dev/privacy",
+    termsUrl: "https://www.lemongraph.dev/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-lemongraph-mcp",
+        name: "Lemongraph",
+        description:
+          "Today's plan, action items, notes and approval suggestions, over Lemongraph's MCP server with browser sign-in.",
+        server: {
+          name: "lemongraph",
+          transport: "http",
+          url: "https://api.lemongraph.dev/mcp",
+          auth: [{ id: "lemongraph-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "littlebird",
     name: "Littlebird",
     tagline: "Personal work memory",

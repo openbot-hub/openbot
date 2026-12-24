@@ -170,6 +170,7 @@
     "lark",
     "launchdarkly",
     "lemlist",
+    "lemongraph",
     "littlebird",
     "localmcp",
     "longbridge",
@@ -273,5 +274,10 @@
     "zapier",
     "zoominfo"
   ],
-  "featured": ["aave", "canva", "notion", "figma"]
+  "featured": [
+    "aave",
+    "canva",
+    "notion",
+    "figma"
+  ]
 }

@@ -1005,6 +1005,12 @@
       "detailSha256": "a28e032a10d1ebe7ef0e3ef1e687d48379f719c67ff13c4c5d131526c427497c"
     },
     {
+      "slug": "lemongraph",
+      "version": "1.0.0",
+      "featured": false,
+      "detailSha256": "6c502edcd36fdfbfa9356eb2e64c8a2db137c40951b63e78308cbddf461b43e9"
+    },
+    {
       "slug": "littlebird",
       "version": "1.0.0",
       "featured": false,
