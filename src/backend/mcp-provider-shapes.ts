@@ -181,18 +181,18 @@ export const usableMcpServer = Effect.fnUntraced(function* (
       proxied: false,
     };
   const found = yield* resolveMcpCommand(config, path);
-  const command = found ?? tools.commandAliases[config.command.trim()] ?? currentManagedCommand(config.command, tools);
+  const command =
+    found?.command ?? tools.commandAliases[config.command.trim()] ?? currentManagedCommand(config.command, tools);
   if (!command)
     return {
       config,
       error: sourceText("error.backend.mcpCommandNotFound", { command: config.command }),
       reason: "command_not_found",
     };
-  const commandName = commandNameOnPath(config, found, path);
   return {
     config,
     command,
-    ...(commandName ? { commandName } : {}),
+    ...(found?.name ? { commandName: found.name } : {}),
     args: yield* withDockerInit(command, config.args, {
       ...process.env,
       ...mcpEnvironment(config),
@@ -205,12 +205,6 @@ export const usableMcpServer = Effect.fnUntraced(function* (
     proxied: false,
   };
 });
-
-function commandNameOnPath(config: McpServerConfig, found: string | null, path: string | null): string | null {
-  const name = expandHomePath(config.command);
-  if (process.platform === "win32" || !found || found === name) return null;
-  return path?.split(delimiter).every((folder) => isAbsolute(folder)) ? name : null;
-}
 
 function currentManagedCommand(command: string, tools: McpToolRuntimes): string | null {
   const expanded = expandHomePath(command);
@@ -243,7 +237,12 @@ export function isPaperDesktopServer(config: McpServerConfig): boolean {
   );
 }
 
-const resolvedCommands = new Map<string, Deferred.Deferred<string | null, McpShapeFailed>>();
+interface FoundMcpCommand {
+  command: string;
+  name?: string;
+}
+
+const resolvedCommands = new Map<string, Deferred.Deferred<FoundMcpCommand | null, McpShapeFailed>>();
 
 const resolveMcpCommand = Effect.fn("McpShape.resolveCommand")(function* (
   config: McpServerConfig,
@@ -251,12 +250,13 @@ const resolveMcpCommand = Effect.fn("McpShape.resolveCommand")(function* (
 ) {
   const trimmed = expandHomePath(config.command);
   if (!trimmed) return null;
-  if (isAbsolute(trimmed)) return (yield* isMissingCommandFile(trimmed, isPaperDesktopServer(config))) ? null : trimmed;
-  if (trimmed.startsWith(".")) return trimmed;
+  if (isAbsolute(trimmed))
+    return (yield* isMissingCommandFile(trimmed, isPaperDesktopServer(config))) ? null : { command: trimmed };
+  if (trimmed.startsWith(".")) return { command: trimmed };
   const key = `${path ?? ""}\u0000${trimmed}`;
   const cached = resolvedCommands.get(key);
   if (cached) return yield* Deferred.await(cached);
-  const pending = Deferred.makeUnsafe<string | null, McpShapeFailed>();
+  const pending = Deferred.makeUnsafe<FoundMcpCommand | null, McpShapeFailed>();
   resolvedCommands.set(key, pending);
   return yield* lookUpMcpCommand(trimmed, path).pipe(
     Effect.tap((value) =>
@@ -307,24 +307,32 @@ export function pickWindowsExecutable(stdout: string, pathext: string | undefine
 }
 
 const lookUpMcpCommand = Effect.fn("McpShape.lookUpCommand")(
-  function* (trimmed: string, path: string | null) {
+  function* (trimmed: string, path: string | null): Effect.fn.Return<FoundMcpCommand | null, McpShapeFailed> {
     const windows = process.platform === "win32";
     if (trimmed.includes("/") || (windows && trimmed.includes("\\"))) return null;
     const names = windows ? windowsCommandNames(trimmed, process.env.PATHEXT) : [trimmed];
     const value = path ?? process.env.PATH ?? "";
     let notRunnable: string | null = null;
+    let nameFindsSameFile = !windows && path !== null;
     for (const folder of windows ? windowsPathEntries(value) : value.split(delimiter)) {
-      if (!isAbsolute(folder)) continue;
+      if (!isAbsolute(folder)) {
+        nameFindsSameFile = false;
+        continue;
+      }
       for (const name of names) {
         const candidate = join(folder, name);
         const found = yield* isExecutable(candidate).pipe(Effect.timeoutOption(COMMAND_FILE_CHECK_MS));
-        if (Option.isNone(found)) break;
+        if (Option.isNone(found)) {
+          nameFindsSameFile = false;
+          break;
+        }
         if (!found.value) continue;
-        if (!windows || isWindowsRunnable(candidate, process.env.PATHEXT)) return candidate;
+        if (!windows || isWindowsRunnable(candidate, process.env.PATHEXT))
+          return { command: candidate, ...(nameFindsSameFile ? { name: trimmed } : {}) };
         notRunnable ??= candidate;
       }
     }
-    return notRunnable;
+    return notRunnable === null ? null : { command: notRunnable };
   },
   Effect.catch(() => Effect.succeed(null)),
 );
