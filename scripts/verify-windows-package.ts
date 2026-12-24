@@ -9,6 +9,7 @@ import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contract
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { parse as parseYaml } from "yaml";
 import { isMissingFileError } from "../src/backend/file-errors";
+import { verifyPackagedLibraries } from "./packaged-archive";
 
 const logger = createOpenBotLogger("verify-windows-package");
 
@@ -103,6 +104,7 @@ await Promise.all(["darwin", "linux"].map((name) => assertAbsent(resolve(resourc
 await Promise.all(["codex", "claude", "grok"].map((name) => assertAbsent(resolve(resourcesPath, name))));
 await assertAbsent(resolve(resourcesPath, "cloudflared"));
 await assertAbsent(resolve(resourcesPath, "app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64"));
+await verifyPackagedLibraries(resolve(resourcesPath, "app.asar"));
 
 if (
   [

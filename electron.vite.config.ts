@@ -18,19 +18,7 @@ const rendererPort = readRendererPort(process.env.OPENBOT_DEV_RENDERER_PORT);
 delete process.env.MIMALLOC_PURGE_DELAY;
 delete process.env.MIMALLOC_ALLOW_THP;
 
-const UNBUNDLED_MAIN_PACKAGES = new Set([
-  "@1password/sdk",
-  "@anthropic-ai/claude-agent-sdk",
-  "@betteroffice/xlsx",
-  "@indutny/simple-windows-notifications",
-  "@jitl/quickjs-wasmfile-release-sync",
-  "@lydell/node-pty",
-  "@norbert_bodziony/bloub",
-  "@solidjs/web",
-  "electron-updater",
-  "koffi",
-  "solid-js",
-]);
+const BUNDLED_COPIES_OF_PACKAGED_LIBRARIES = ["effect", "ws"];
 
 const devWatch = { exclude: ["**/node_modules/**"] };
 
@@ -56,7 +44,7 @@ export default defineConfig({
       languageCatalogsOnDisk(),
       databaseHostImportsEffect(),
       latin1Source(),
-      externalizeDepsPlugin({ exclude: bundledMainPackages() }),
+      externalizeDepsPlugin({ exclude: BUNDLED_COPIES_OF_PACKAGED_LIBRARIES }),
     ],
     build: {
       watch: devWatch,
@@ -153,13 +141,6 @@ function benchBuildMarker(): Plugin {
       );
     },
   };
-}
-
-function bundledMainPackages(): string[] {
-  const { dependencies }: { dependencies: Record<string, string> } = JSON.parse(
-    readFileSync(resolve("package.json"), "utf8"),
-  );
-  return Object.keys(dependencies).filter((name) => !UNBUNDLED_MAIN_PACKAGES.has(name));
 }
 
 function databaseHostImportsEffect(): Plugin {
