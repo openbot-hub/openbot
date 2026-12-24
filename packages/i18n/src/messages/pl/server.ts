@@ -863,6 +863,8 @@ export const messages = {
   "server.update.dialog.downloadDone": "Pobrano.",
   "server.update.dialog.downloadFailed":
     "Ostatnie pobieranie nie powiodło się. Jeśli znowu się nie uda, skontaktuj się z administratorem hosta.",
+  "server.update.dialog.packagesFailed":
+    "Potrzebne pakiety systemowe nie zostały zainstalowane. Skontaktuj się z administratorem hosta.",
   "server.update.dialog.restartStep": "Uruchom ponownie {name}",
   "server.update.dialog.restartPending": "Członkowie stracą połączenie na około minutę.",
   "server.update.dialog.restartWaiting": "Restart czeka na: {reasons}.",

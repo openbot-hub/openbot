@@ -810,6 +810,8 @@ export const messages = {
   "server.update.dialog.downloadDone": "İndirildi.",
   "server.update.dialog.downloadFailed":
     "Son indirme başarısız oldu. Tekrar başarısız olursa ana makine yöneticisiyle iletişime geçin.",
+  "server.update.dialog.packagesFailed":
+    "Gereken sistem paketleri kurulmadı. Ana makine yöneticisiyle iletişime geçin.",
   "server.update.dialog.restartStep": "{name} sunucusunu yeniden başlat",
   "server.update.dialog.restartPending": "Üyelerin bağlantısı yaklaşık bir dakika kesilir.",
   "server.update.dialog.restartWaiting": "Bitmesi beklenen işler: {reasons}.",

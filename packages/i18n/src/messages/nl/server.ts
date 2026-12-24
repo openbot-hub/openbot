@@ -851,6 +851,8 @@ export const messages = {
   "server.update.dialog.downloadDone": "Gedownload.",
   "server.update.dialog.downloadFailed":
     "De laatste download is mislukt. Neem contact op met de beheerder van de host als het weer mislukt.",
+  "server.update.dialog.packagesFailed":
+    "De benodigde systeempakketten zijn niet geïnstalleerd. Neem contact op met de hostbeheerder.",
   "server.update.dialog.restartStep": "Herstart {name}",
   "server.update.dialog.restartPending": "Leden verliezen de verbinding ongeveer een minuut.",
   "server.update.dialog.restartWaiting": "Wacht tot {reasons} klaar is.",

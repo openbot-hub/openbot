@@ -799,6 +799,7 @@ export const messages = {
   "server.update.dialog.downloadRunning": "{progress} · 助手繼續工作。",
   "server.update.dialog.downloadDone": "下載完畢。",
   "server.update.dialog.downloadFailed": "上次下載失敗。如果再次失敗，請聯絡主機管理員。",
+  "server.update.dialog.packagesFailed": "所需的系統軟體包未安裝。請聯絡主機管理員。",
   "server.update.dialog.restartStep": "重新啟動 {name}",
   "server.update.dialog.restartPending": "成員會斷開連線約一分鐘。",
   "server.update.dialog.restartWaiting": "正在等待{reasons}完成。",

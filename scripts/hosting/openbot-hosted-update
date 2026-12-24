@@ -11,6 +11,7 @@ RESTORE=/var/lib/ascii-lazy
 HOSTED_FILES=(openbot-hosted-server openbot-hosted-env openbot-hosted-update openbot-hosted-keyring openbot)
 REQUESTS=/run/openbot
 STATE=/run/openbot-update.state
+FAILURE=/run/openbot-update.failure
 UNIT_DIRECTORY=/etc/systemd/system
 MEMORY_GUARD_CONFIG=/etc/systemd/oomd.conf.d/50-openbot.conf
 TMP_MOUNT_UNIT=/usr/lib/systemd/system/tmp.mount
@@ -449,6 +450,7 @@ remove_lazy_harnesses() {
 
 stage() {
   local architecture manifest version path sha512 size current
+  rm -f "$FAILURE"
   case $(uname -m) in
     x86_64) architecture=x86_64 manifest=latest-linux.yml ;;
     aarch64) architecture=arm64 manifest=latest-linux-arm64.yml ;;
@@ -486,8 +488,10 @@ stage() {
     [ -f "$work/squashfs-root/resources/hosting/$file" ] || fail "The release has no hosting files."
   done
   prepare_release "$work/squashfs-root"
+  echo packages >"$FAILURE"
   install_packages "$work/squashfs-root/resources/hosting/packages.txt"
   install_optional_packages "$work/squashfs-root/resources/hosting/optional-packages.txt"
+  rm -f "$FAILURE"
   stage_release "$work/squashfs-root"
   echo "OpenBot $version starts at the next start of the server."
 }

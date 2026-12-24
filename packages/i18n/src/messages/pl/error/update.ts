@@ -17,6 +17,8 @@ export const messages = {
   "error.update.needsAdministrator":
     "OpenBot nie mógł sam zainstalować aktualizacji, ponieważ macOS prosi o hasło administratora, aby zastąpić OpenBot. Kliknij Restart na tym komputerze, a potem wpisz hasło.",
   "error.update.downloadFailed": "Nie udało się pobrać aktualizacji. Spróbuj ponownie.",
+  "error.update.packagesNotInstalled":
+    "Serwer nie mógł zainstalować pakietów systemowych potrzebnych do aktualizacji. Poproś administratora hosta o sprawdzenie źródeł pakietów apt, a potem spróbuj ponownie.",
   "error.update.signatureNotConfirmed":
     "OpenBot nie mógł zweryfikować aktualizacji. Spróbuj ponownie. Jeśli błąd się powtarza, pobierz OpenBot ze strony openbot.run/download.",
   "error.update.macSignatureRejected":

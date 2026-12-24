@@ -1119,6 +1119,8 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
   }
 }
 
+export const HOST_PACKAGES_ERROR_CODE = "ERR_HOST_PACKAGES";
+export const HOST_PACKAGES_MESSAGE = sourceText("error.update.packagesNotInstalled");
 const INSTALL_FAILED_MESSAGE = sourceText("error.update.installFailed");
 const MAC_SIGNATURE_REJECTED = sourceText("error.update.macSignatureRejected");
 const MANAGED_HOST_MESSAGE = sourceText("error.update.managedByHost");
@@ -1229,6 +1231,7 @@ function isMissingPathError(cause: unknown): boolean {
 /** The download finished, but the Windows signature check did not accept the installer (`NsisUpdater`). */
 function downloadFailureMessage(error: unknown): string | undefined {
   const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+  if (code === HOST_PACKAGES_ERROR_CODE) return HOST_PACKAGES_MESSAGE;
   return code === "ERR_UPDATER_INVALID_SIGNATURE" ? sourceText("error.update.signatureNotConfirmed") : undefined;
 }
 

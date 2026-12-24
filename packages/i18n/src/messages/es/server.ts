@@ -819,6 +819,8 @@ export const messages = {
   "server.update.dialog.downloadDone": "Descargada.",
   "server.update.dialog.downloadFailed":
     "La última descarga falló. Si vuelve a fallar, contacta con el administrador del host.",
+  "server.update.dialog.packagesFailed":
+    "No se instalaron los paquetes del sistema que necesita. Contacta con el administrador del host.",
   "server.update.dialog.restartStep": "Reiniciar {name}",
   "server.update.dialog.restartPending": "Los miembros pierden la conexión durante un minuto aproximadamente.",
   "server.update.dialog.restartWaiting": "Esperando a que termine {reasons}.",

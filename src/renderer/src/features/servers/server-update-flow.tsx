@@ -562,6 +562,7 @@ function viewOf(flow: Flow): ServerUpdateView {
     restartMode: flow.status.restart?.mode ?? null,
     waitingFor: flow.status.restart?.waitingFor ?? [],
     failure: flow.failure,
+    failureReason: flow.status.errorReason ?? null,
     elapsedSeconds: flow.elapsedSeconds,
   };
 }

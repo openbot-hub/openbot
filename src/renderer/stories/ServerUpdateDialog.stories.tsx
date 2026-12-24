@@ -11,6 +11,7 @@ const OFFER: ServerUpdateView = {
   restartMode: null,
   waitingFor: [],
   failure: null,
+  failureReason: null,
   elapsedSeconds: 0,
 };
 
@@ -43,6 +44,16 @@ export const Offer: Story = { render: () => <DialogStory update={{}} /> };
 export const OfferDownloaded: Story = { render: () => <DialogStory update={{ download: "done" }} /> };
 
 export const OfferAfterFailedDownload: Story = { render: () => <DialogStory update={{ download: "failed" }} /> };
+
+export const OfferAfterFailedPackages: Story = {
+  render: () => <DialogStory update={{ download: "failed", failureReason: "packages" }} />,
+};
+
+export const PackagesFailed: Story = {
+  render: () => (
+    <DialogStory update={{ stage: "failed", download: "failed", failure: "download", failureReason: "packages" }} />
+  ),
+};
 
 export const MemberOffer: Story = { render: () => <DialogStory update={{}} canManage={false} /> };
 

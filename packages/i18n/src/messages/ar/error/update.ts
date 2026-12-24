@@ -13,6 +13,8 @@ export const messages = {
   "error.update.needsAdministrator":
     "لم يتمكن OpenBot من تثبيت التحديث بنفسه، لأن macOS يطلب كلمة مرور المسؤول لاستبدال OpenBot. انقر على «إعادة التشغيل» على هذا الكمبيوتر، ثم أدخل كلمة المرور.",
   "error.update.downloadFailed": "تعذّر تنزيل التحديث. حاول مرة أخرى.",
+  "error.update.packagesNotInstalled":
+    "تعذّر على الخادم تثبيت حزم النظام التي يحتاجها التحديث. اطلب من مسؤول المضيف التحقق من مصادر حزم apt، ثم حاول مرة أخرى.",
   "error.update.signatureNotConfirmed":
     "تعذّر على OpenBot التحقق من التحديث. حاول مرة أخرى. إذا استمر هذا الخطأ، نزّل OpenBot من openbot.run/download.",
   "error.update.macSignatureRejected":

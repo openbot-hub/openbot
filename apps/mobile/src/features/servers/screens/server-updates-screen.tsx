@@ -361,6 +361,7 @@ function statusMessage({ t, format }: MobileText, snapshot: ServerUpdateSnapshot
     case "up-to-date":
       return t("mobile.server.update.status.upToDate", { name });
     case "error":
+      if (status.errorReason === "packages") return t("error.update.packagesNotInstalled");
       return status.errorCode === "download_failed"
         ? t("mobile.server.update.status.downloadFailed", { name })
         : t("mobile.server.update.status.checkFailed", { name });

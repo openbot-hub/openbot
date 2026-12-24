@@ -856,6 +856,7 @@ export const messages = {
   "server.update.dialog.downloadDone": "Скачано.",
   "server.update.dialog.downloadFailed":
     "Последнее скачивание не удалось. Если ошибка повторится, обратитесь к администратору хоста.",
+  "server.update.dialog.packagesFailed": "Нужные системные пакеты не установлены. Обратитесь к администратору хоста.",
   "server.update.dialog.restartStep": "Перезапустить {name}",
   "server.update.dialog.restartPending": "Участники потеряют соединение примерно на минуту.",
   "server.update.dialog.restartWaiting": "Ожидание завершения: {reasons}.",

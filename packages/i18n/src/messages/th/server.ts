@@ -820,6 +820,7 @@ export const messages = {
   "server.update.dialog.downloadRunning": "{progress} · เอเจนต์ยังทำงานต่อ",
   "server.update.dialog.downloadDone": "ดาวน์โหลดแล้ว",
   "server.update.dialog.downloadFailed": "การดาวน์โหลดครั้งล่าสุดไม่สำเร็จ หากไม่สำเร็จอีก ให้ติดต่อผู้ดูแลโฮสต์",
+  "server.update.dialog.packagesFailed": "แพ็กเกจระบบที่ต้องใช้ติดตั้งไม่สำเร็จ โปรดติดต่อผู้ดูแลโฮสต์",
   "server.update.dialog.restartStep": "รีสตาร์ต {name}",
   "server.update.dialog.restartPending": "สมาชิกจะขาดการเชื่อมต่อประมาณหนึ่งนาที",
   "server.update.dialog.restartWaiting": "กำลังรอให้{reasons}เสร็จ",

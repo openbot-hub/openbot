@@ -6,13 +6,19 @@ import { setTimeout as delay } from "node:timers/promises";
 import { isNewerRelease } from "@openbot/contracts/release-version";
 import type { ProgressInfo, UpdateInfo } from "electron-updater";
 import { fetchLatestLinuxRelease } from "./host-release-service";
-import type { UpdateAdapter, UpdateCancellationToken, UpdateCheckOutcome } from "./update-service";
+import {
+  HOST_PACKAGES_ERROR_CODE,
+  type UpdateAdapter,
+  type UpdateCancellationToken,
+  type UpdateCheckOutcome,
+} from "./update-service";
 
 export const HOSTED_UPDATE_TRIGGER = "/etc/systemd/system/openbot-update-request.path";
 
 export interface HostedUpdatePaths {
   readonly requests: string;
   readonly state: string;
+  readonly failure?: string;
   readonly stagedReady: string;
 }
 
@@ -21,6 +27,7 @@ export const HOSTED_RUNTIME_DIRECTORY = "/run/openbot";
 const HOSTED_UPDATE_PATHS: HostedUpdatePaths = {
   requests: HOSTED_RUNTIME_DIRECTORY,
   state: "/run/openbot-update.state",
+  failure: "/run/openbot-update.failure",
   stagedReady: "/opt/OpenBot/staged.ready",
 };
 
@@ -106,7 +113,7 @@ export class HostedUpdateAdapter implements UpdateAdapter {
         continue;
       }
       const ready = await this.#stagedVersion();
-      if (!ready) throw new Error("The server staged no release.");
+      if (!ready) throw await this.#stageFailure();
       this.#emit("update-downloaded", { version: ready });
       return;
     }
@@ -126,6 +133,16 @@ export class HostedUpdateAdapter implements UpdateAdapter {
       () => "",
     );
     return isNewerRelease(version, this.#options.currentVersion) ? version : null;
+  }
+
+  async #stageFailure(): Promise<Error> {
+    const { failure } = this.#paths;
+    const step = failure ? await readFile(failure, "utf8").catch(() => "") : "";
+    return step.trim() === "packages"
+      ? Object.assign(new Error("The server did not install the packages of the release."), {
+          code: HOST_PACKAGES_ERROR_CODE,
+        })
+      : new Error("The server staged no release.");
   }
 
   async #readState(): Promise<{ changedAt: number; percent: number } | null> {

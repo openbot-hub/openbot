@@ -267,6 +267,7 @@ export function ServerUpdatePanel(
       case "up-to-date":
         return t("server.update.status.upToDate", { name });
       case "error":
+        if (current.errorReason === "packages") return t("error.update.packagesNotInstalled");
         return current.errorCode === "download_failed"
           ? t("server.update.status.downloadFailed", { name })
           : t("server.update.status.checkFailed", { name });

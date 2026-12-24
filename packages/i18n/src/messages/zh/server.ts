@@ -798,6 +798,7 @@ export const messages = {
   "server.update.dialog.downloadRunning": "{progress} · 助手继续工作。",
   "server.update.dialog.downloadDone": "下载完毕。",
   "server.update.dialog.downloadFailed": "上次下载失败。如果再次失败，请联系主机管理员。",
+  "server.update.dialog.packagesFailed": "所需的系统软件包未安装。请联系主机管理员。",
   "server.update.dialog.restartStep": "重新启动 {name}",
   "server.update.dialog.restartPending": "成员会断开连接约一分钟。",
   "server.update.dialog.restartWaiting": "正在等待{reasons}完成。",

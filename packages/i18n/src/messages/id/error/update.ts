@@ -15,6 +15,8 @@ export const messages = {
   "error.update.needsAdministrator":
     "OpenBot gagal menginstal pembaruan secara otomatis karena macOS meminta kata sandi administrator untuk mengganti OpenBot. Klik Mulai ulang di komputer ini, lalu masukkan kata sandi.",
   "error.update.downloadFailed": "Gagal mengunduh pembaruan. Coba lagi.",
+  "error.update.packagesNotInstalled":
+    "Server gagal memasang paket sistem yang diperlukan pembaruan. Minta administrator host memeriksa sumber paket apt, lalu coba lagi.",
   "error.update.signatureNotConfirmed":
     "OpenBot gagal memverifikasi pembaruan. Coba lagi. Jika kesalahan berlanjut, unduh OpenBot dari openbot.run/download.",
   "error.update.macSignatureRejected":

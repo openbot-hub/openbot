@@ -1,4 +1,4 @@
-import type { UpdateRestartMode } from "@openbot/contracts/ipc";
+import type { UpdateFailureReason, UpdateRestartMode } from "@openbot/contracts/ipc";
 import { Button, ConfirmDialog, Progress, SwitchField } from "@openbot/ui";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { RotateCcw, TriangleAlert } from "../../icons";
@@ -21,6 +21,7 @@ export interface ServerUpdateView {
   restartMode: UpdateRestartMode | null;
   waitingFor: readonly string[];
   failure: ServerUpdateFailure | null;
+  failureReason: UpdateFailureReason | null;
   elapsedSeconds: number;
 }
 
@@ -89,7 +90,9 @@ export function ServerUpdateDialog(props: {
       case "failed":
         switch (current?.failure) {
           case "download":
-            return t("server.update.status.downloadFailed", { name: name() });
+            return current.failureReason === "packages"
+              ? t("error.update.packagesNotInstalled")
+              : t("server.update.status.downloadFailed", { name: name() });
           case "install":
             return t("server.update.status.installFailed", { name: name() });
           case "version":
@@ -152,7 +155,9 @@ export function ServerUpdateDialog(props: {
       case "done":
         return t("server.update.dialog.downloadDone");
       case "failed":
-        return t("server.update.dialog.downloadFailed");
+        return view()?.failureReason === "packages"
+          ? t("server.update.dialog.packagesFailed")
+          : t("server.update.dialog.downloadFailed");
       default:
         return t("server.update.dialog.downloadPending");
     }

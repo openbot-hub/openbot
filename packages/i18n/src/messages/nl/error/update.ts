@@ -17,6 +17,8 @@ export const messages = {
   "error.update.needsAdministrator":
     "OpenBot kon de update niet zelf installeren, omdat macOS om een beheerderswachtwoord vraagt om OpenBot te vervangen. Klik op deze computer op Herstarten en voer dan het wachtwoord in.",
   "error.update.downloadFailed": "Kan de update niet downloaden. Probeer het opnieuw.",
+  "error.update.packagesNotInstalled":
+    "De server kan de systeempakketten voor de update niet installeren. Vraag de hostbeheerder om de apt-pakketbronnen te controleren en probeer het opnieuw.",
   "error.update.signatureNotConfirmed":
     "OpenBot kan de update niet verifiëren. Probeer het opnieuw. Blijft deze fout terugkomen, download OpenBot dan via openbot.run/download.",
   "error.update.macSignatureRejected":

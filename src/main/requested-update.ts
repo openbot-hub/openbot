@@ -17,7 +17,7 @@ import { runCauseEffect } from "../backend/effect-boundary";
 import type { PreferenceFileFailure } from "./preference-file";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { blockersAfterMaximumWait, type RestartReadiness } from "./update-readiness";
-import type { UpdateOperationFailure } from "./update-service";
+import { HOST_PACKAGES_MESSAGE, type UpdateOperationFailure } from "./update-service";
 
 export type RequestedUpdateRefusalReason = "disabled" | "managed" | "unsupported" | "restarting";
 
@@ -147,6 +147,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
       availableVersion: status.availableVersion,
       progress: status.progress === null ? null : Math.min(100, Math.max(0, Math.round(status.progress))),
       errorCode: status.errorCode ?? this.#installError,
+      ...(status.message === HOST_PACKAGES_MESSAGE ? { errorReason: "packages" as const } : {}),
       remoteUpdates: status.managedByHost ? "managed" : this.#allowed ? "allowed" : "disabled",
       autoDownload: this.#updater.getAutoDownload(),
       autoInstall: this.#installsAutomatically(),

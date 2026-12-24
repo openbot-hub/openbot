@@ -943,6 +943,8 @@ export const messages = defineMessages("server", {
   "server.update.dialog.downloadRunning": "{progress} · Agents keep working.",
   "server.update.dialog.downloadDone": "Downloaded.",
   "server.update.dialog.downloadFailed": "The last download failed. If it fails again, contact the host administrator.",
+  "server.update.dialog.packagesFailed":
+    "The system packages that it needs did not install. Contact the host administrator.",
   "server.update.dialog.restartStep": "Restart {name}",
   "server.update.dialog.restartPending": "Members lose the connection for about a minute.",
   "server.update.dialog.restartWaiting": "Waiting for {reasons} to finish.",

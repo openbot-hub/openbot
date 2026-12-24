@@ -14,6 +14,8 @@ export const messages = {
   "error.update.needsAdministrator":
     "macOS가 OpenBot을 교체하려면 관리자 암호를 요구해서 OpenBot이 업데이트를 스스로 설치하지 못했어요. 이 컴퓨터에서 다시 시작을 클릭한 다음 암호를 입력해 주세요.",
   "error.update.downloadFailed": "업데이트를 다운로드할 수 없었어요. 다시 시도해 주세요.",
+  "error.update.packagesNotInstalled":
+    "서버가 업데이트에 필요한 시스템 패키지를 설치하지 못했어요. 호스트 관리자에게 apt 패키지 소스를 확인해 달라고 요청한 뒤 다시 시도해 주세요.",
   "error.update.signatureNotConfirmed":
     "OpenBot이 업데이트를 확인할 수 없었어요. 다시 시도해 주세요. 이 오류가 계속되면 openbot.run/download에서 OpenBot을 다운로드하세요.",
   "error.update.macSignatureRejected":

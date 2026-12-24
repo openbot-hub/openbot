@@ -969,6 +969,7 @@ export const messages = {
   "server.update.dialog.downloadRunning": "{progress} · يواصل الوكلاء العمل.",
   "server.update.dialog.downloadDone": "تم التنزيل.",
   "server.update.dialog.downloadFailed": "فشل التنزيل الأخير. إذا فشل مرة أخرى، فتواصل مع مسؤول المضيف.",
+  "server.update.dialog.packagesFailed": "لم تُثبَّت حزم النظام التي يحتاجها. تواصل مع مسؤول المضيف.",
   "server.update.dialog.restartStep": "إعادة تشغيل {name}",
   "server.update.dialog.restartPending": "يفقد الأعضاء الاتصال لمدة دقيقة تقريبًا.",
   "server.update.dialog.restartWaiting": "بانتظار انتهاء {reasons}.",

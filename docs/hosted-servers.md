@@ -609,6 +609,12 @@ root writes the step to `/run/openbot-update.state` and changes its time every 5
 reads each change as download progress, so the download deadline finds a request that root never
 takes or that stops.
 
+`stage` writes `packages` to `/run/openbot-update.failure` before it installs the system packages of
+the release, and removes the file after them. When `stage` stops there, OpenBot reads the file and
+sends `errorReason: "packages"` with `download_failed` in the `host-update-v1` status. The clients
+then show that the system packages did not install, not that the download failed. The field is
+optional: an older client ignores it, and a client ignores a reason that it does not know (#12546).
+
 The release that an older script moves into place has these units, but that script installs only
 the units it knows. So `openbot.service` runs `openbot-hosted-update trigger` as root before OpenBot
 starts; it installs and starts the request units when they are missing. OpenBot offers the controls

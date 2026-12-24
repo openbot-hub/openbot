@@ -794,6 +794,8 @@ export const messages = {
   "server.update.dialog.downloadDone": "ダウンロードしました。",
   "server.update.dialog.downloadFailed":
     "前回のダウンロードは失敗しました。もう一度失敗した場合は、ホストの管理者に連絡してください。",
+  "server.update.dialog.packagesFailed":
+    "必要なシステムパッケージがインストールされませんでした。ホストの管理者にお問い合わせください。",
   "server.update.dialog.restartStep": "{name} を再起動",
   "server.update.dialog.restartPending": "メンバーの接続が約 1 分間切れます。",
   "server.update.dialog.restartWaiting": "{reasons} の完了を待っています。",

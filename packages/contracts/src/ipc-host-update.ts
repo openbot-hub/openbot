@@ -4,6 +4,7 @@ import {
   REMOTE_UPDATES_STATES,
   type ScheduledUpdateRestart,
   UPDATE_FAILURE_CODES,
+  UPDATE_FAILURE_REASONS,
   UPDATE_PHASES,
   UPDATE_RESTART_MODES,
 } from "./ipc-app-auth";
@@ -48,6 +49,7 @@ export function decodeHostUpdateStatus(value: unknown): HostUpdateStatus {
     availableVersion: value.availableVersion,
     progress: value.progress,
     errorCode: value.errorCode,
+    ...(isOneOf(UPDATE_FAILURE_REASONS, value.errorReason) ? { errorReason: value.errorReason } : {}),
     remoteUpdates: value.remoteUpdates,
     autoDownload: value.autoDownload,
     autoInstall: value.autoInstall,

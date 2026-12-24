@@ -89,6 +89,9 @@ export interface IdleRestart {
 export const UPDATE_FAILURE_CODES = ["check_failed", "download_failed", "install_failed"] as const;
 export type UpdateFailureCode = (typeof UPDATE_FAILURE_CODES)[number];
 
+export const UPDATE_FAILURE_REASONS = ["packages"] as const;
+export type UpdateFailureReason = (typeof UPDATE_FAILURE_REASONS)[number];
+
 export interface UpdatePreference {
   autoDownload: boolean;
   allowRemoteUpdates: boolean;
@@ -116,6 +119,7 @@ export interface HostUpdateStatus {
   availableVersion: string | null;
   progress: number | null;
   errorCode: UpdateFailureCode | null;
+  errorReason?: UpdateFailureReason;
   remoteUpdates: RemoteUpdatesState;
   autoDownload: boolean;
   autoInstall: boolean;
