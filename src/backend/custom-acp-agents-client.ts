@@ -934,7 +934,8 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     state.pending = true;
     state.rereads += 1;
     const announceListed = Effect.sync(() => {
-      if (!this.#running || state.pending) return;
+      const waitsForReread = state.pending && this.#emptyLists.get(config.id) === state;
+      if (!this.#running || waitsForReread) return;
       this.#lateModels.add(config.id);
       this.emit("notification", { method: CUSTOM_AGENT_MODELS_LISTED, params: {} });
     });
