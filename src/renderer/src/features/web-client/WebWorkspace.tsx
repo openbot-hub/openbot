@@ -5623,6 +5623,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   usageLimitAsk={usageLimitAsk()}
                   usageLimited={usageLimitsShown() ? usageLimited : undefined}
                   providerFailed={usageLimitsShown() ? providerFailed : undefined}
+                  poolHasRoom={(agentId) => hostUsageLimits()?.poolHasRoom(agentId) === true}
                   onRespondToBrowserTakeover={(decision, options) =>
                     workspace.respondToBrowserTakeover(decision, openThreadId(), options)
                   }

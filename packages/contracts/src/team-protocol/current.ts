@@ -45,6 +45,7 @@ import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "./agent-notification-level
 import { AGENT_PENDING_RUNTIME_CAPABILITY } from "./agent-pending-runtime-v1";
 import { AGENT_PLAN_CARD_CAPABILITY } from "./agent-plan-card-v1";
 import { AGENT_PLAN_STEPS_CAPABILITY } from "./agent-plan-steps-v1";
+import { AGENT_POOL_ROOM_CAPABILITY } from "./agent-pool-room-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "./agent-publish-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "./agent-queue-task-v1";
 import { AGENT_QUIET_START_CAPABILITY } from "./agent-quiet-start-v1";
@@ -1282,6 +1283,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [DEFAULT_MODEL_CAPABILITY, V10],
   [USAGE_READING_MARKERS_CAPABILITY, V10],
   [CHANNEL_COMPACT_START_CAPABILITY, V10],
+  [AGENT_POOL_ROOM_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
