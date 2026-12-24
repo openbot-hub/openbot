@@ -436,6 +436,7 @@ import { runRoutineCheckScript } from "./agent/routine-check-script";
 import { RoutineModels } from "./agent/routine-models";
 import {
   type FollowsUpOwnAnswer,
+  isEmptyRunAnswer,
   isNoUpdateAnswer,
   quietRoutineRun,
   quietTeammateDelivery,
@@ -11930,6 +11931,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const olderTurn = late !== undefined && !inWindow;
     if (olderTurn)
       worker = { ...worker, messages: this.#store.database.readTurnAssistantMessages(run.agentId, late.turnId) };
+    const isEmpty = turnIds.length > 1 ? isEmptyRunAnswer : isNoUpdateAnswer;
     let answer: ConversationMessage | undefined;
     for (const turnId of turnIds) {
       const answers = worker.messages.filter(
@@ -11937,7 +11939,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
       if (answers.some((message) => message.itemType === ROUTINE_REPORTED_ANSWER_ITEM_TYPE)) return;
       answer = answers.findLast(isAgentAnswer) ?? answers.findLast((message) => message.attachments?.length);
-      if (answer && !isNoUpdateAnswer(answer.text)) break;
+      if (answer && !isEmpty(answer.text)) break;
       answer = undefined;
     }
     if (!answer) return;

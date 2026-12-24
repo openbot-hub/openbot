@@ -165,6 +165,7 @@ import {
   answeredRequestId,
   dropNoUpdateAnswers,
   type FollowsUpOwnAnswer,
+  isEmptyRunAnswer,
   isFillerAnswer,
   isNoResponseRequestedAnswer,
   isNoUpdateAnswer,
@@ -5535,8 +5536,20 @@ export class TurnLifecycle {
         this.#planContinuation.hideAnswer(agentId, laneTaskId);
       if (continuation && continuation.kind !== "providerExit") this.#hooks.answerStays(turnId);
       const reportsRoutineRun = outcome === "completed" && !continuation && !quiet && !markerAnswer;
-      if (reportsRoutineRun && routineDelivery)
-        this.#hooks.routineReportDue({ agentId, deliveryId: routineDelivery, turnId });
+      const ownReport = reportsRoutineRun
+        ? (latestAssistant ??
+          snapshot.messages.findLast(
+            (message) => message.turnId === turnId && message.author === "assistant" && message.attachments?.length,
+          ))
+        : undefined;
+      const heldReport =
+        !continuation && (outcome !== "interrupted" || routineStopReason !== null) ? heldAnswer : undefined;
+      const runReport =
+        ownReport && !(heldReport && isEmptyRunAnswer(ownReport.text) && !ownReport.attachments?.length)
+          ? ownReport
+          : heldReport;
+      if (routineDelivery && (reportsRoutineRun || runReport))
+        this.#hooks.routineReportDue({ agentId, deliveryId: routineDelivery, turnId: runReport?.turnId ?? turnId });
       const resultsKey = `${agentId}\u0000${publicThreadId}`;
       let laterResultOf: readonly string[] = [];
       if (deliveries.length > 0) {
@@ -5777,21 +5790,8 @@ export class TurnLifecycle {
       this.#dropSkippedWelcomeReply(snapshot.messages, turnId);
       this.#skippedWelcomes.delete(turnId);
       let reportedTo: string | null = null;
-      if (routineDelivery && !continuation && (outcome !== "interrupted" || routineStopReason !== null)) {
-        const onlyFiller =
-          heldAnswer !== undefined &&
-          latestAssistant !== undefined &&
-          isNoResponseRequestedAnswer(latestAssistant.text);
-        const ownAnswer =
-          reportsRoutineRun && !onlyFiller
-            ? (latestAssistant ??
-              snapshot.messages.findLast(
-                (message) => message.turnId === turnId && message.author === "assistant" && message.attachments?.length,
-              ))
-            : undefined;
-        const answer = ownAnswer ?? heldAnswer;
-        if (answer) reportedTo = yield* this.#hooks.routineAnswered(agentId, routineDelivery, answer, snapshot);
-      }
+      if (routineDelivery && runReport)
+        reportedTo = yield* this.#hooks.routineAnswered(agentId, routineDelivery, runReport, snapshot);
       this.#conversation.emitConversation(snapshot, "turn.completed", { turnId, status: outcome });
       const teammateThread =
         laneTaskId !== null && this.#servesTeammateThread(agentId, laneTaskId)
@@ -7122,7 +7122,7 @@ function answerBeforeContinuation(
     .flatMap(({ planContinuation }) => planContinuation?.turnIds ?? [])
     .filter((id) => id !== turnId)
     .map((id) => latestTurnAnswer(messages, id))
-    .findLast((message) => message !== undefined && !isNoUpdateAnswer(message.text));
+    .findLast((message) => message !== undefined && !isEmptyRunAnswer(message.text));
 }
 
 function routineRunTurn(deliveries: readonly DeliveryContext[]): boolean {

@@ -4430,6 +4430,11 @@ try {
   };
   const sendsNext = (report: string): Verdict => ({ verdict: "continue", missing: `Send the ${report} report.` });
 
+  const dueReports = (deliveryId: string) =>
+    current.database.connection
+      .prepare("SELECT command_id FROM orchestration_command_receipts WHERE command_id LIKE ?")
+      .all(`routine:report-due:%${deliveryId}%`).length;
+
   async function runRoutine(name: string, instruction: string) {
     const agent = await createAgent(name);
     const routine = current.service.createRoutine(
@@ -4455,6 +4460,7 @@ try {
     assert.ok(worker);
     const chat = () => chatMessages(agent.id).filter((message) => message.id.startsWith(routineReportMessageId(id)));
     await waitFor("the routine report", () => chat().length > 0);
+    await waitFor("the report to be settled", () => dueReports(deliveryId) === 0);
     const run = current.mailbox.getDelivery(deliveryId);
     const request = instruction.split(" <<")[0] ?? instruction;
     const thread = chatMessages(agent.id, worker.threadId);
@@ -4565,7 +4571,17 @@ try {
       assert.equal(run.ends, 1, `${name}: the report notifies.`);
       assert.equal(run.cards, 1, `${name}: the card of the run stays.`);
     }
-    return { ends: quietEnds.length };
+    const filler = await runRoutine(
+      "Fillermiddle",
+      `Report the fillers. ${verdicts(sendsNext("filler"), sendsNext("filler"))} ${plan(
+        collected,
+        { ...collected, commands: ["look again"], answer: "No response requested." },
+        { steps: [["Send the report", "completed"]], commands: ["send report"], answer: "[[no-update]]" },
+      )}`,
+    );
+    assert.equal(filler.turns.length, 3);
+    assert.deepEqual(filler.chat, ["I collected the prices."], "A filler does not replace the first answer.");
+    return { ends: quietEnds.length + 1 };
   });
 
   await check("a provider stop during the continuation of a routine run keeps its first answer", async () => {
