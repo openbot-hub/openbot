@@ -165,7 +165,7 @@ const THREAD_WORK_METHODS: ReadonlySet<string> = new Set([
 const CONFIG_READ_TIMEOUT_MS = 5_000;
 
 interface AutoCompactLimit {
-  tokens: number | null;
+  tokens: number | null | undefined;
 }
 
 function startedThreadId(method: string, params: unknown, result: unknown): string | null {
@@ -1453,24 +1453,28 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
   }
 
-  autoCompactTokenLimit(externalThreadId: string): number | null {
-    return this.#autoCompactLimits.get(externalThreadId)?.tokens ?? null;
+  autoCompactTokenLimit(externalThreadId: string): number | null | undefined {
+    return this.#autoCompactLimits.get(externalThreadId)?.tokens;
   }
 
   #readAutoCompactLimit(method: string, params: unknown, result: unknown): void {
     const threadId = startedThreadId(method, params, result);
     if (threadId === null) return;
-    const limit: AutoCompactLimit = { tokens: null };
+    const limit: AutoCompactLimit = { tokens: undefined };
     this.#autoCompactLimits.set(threadId, limit);
     const cwd = isRecord(params) && isString(params.cwd) ? params.cwd : null;
     const quietTimeoutMs = Math.min(CONFIG_READ_TIMEOUT_MS, this.#requestTimeoutMs - 1);
     Effect.runFork(
       this.request("config/read", { includeLayers: false, cwd }, decodeRecordResponse, quietTimeoutMs).pipe(
-        Effect.map((response) => {
-          limit.tokens = totalAutoCompactLimit(getRecord(response, "config"));
-          return limit.tokens;
-        }),
-        Effect.catch(() => Effect.void),
+        Effect.map((response) => totalAutoCompactLimit(getRecord(response, "config"))),
+        Effect.catch(() => Effect.succeed(null)),
+        Effect.andThen((tokens) =>
+          Effect.sync(() => {
+            limit.tokens = tokens;
+            if (this.#autoCompactLimits.get(threadId) === limit)
+              this.emit("notification", { method: "openbot/auto-compact-limit", params: { threadId } });
+          }),
+        ),
       ),
     );
   }

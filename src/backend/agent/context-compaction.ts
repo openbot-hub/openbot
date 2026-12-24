@@ -464,9 +464,11 @@ export class ContextCompaction {
     return [...held];
   }
 
-  noteProviderLimit(threadId: string, tokens: number | null): void {
+  noteProviderLimit(threadId: string, tokens: number | null | undefined): void {
+    if (tokens === undefined || tokens === (this.#providerLimits.get(threadId) ?? null)) return;
     if (tokens === null) this.#providerLimits.delete(threadId);
     else this.#providerLimits.set(threadId, tokens);
+    if (this.#display.has(threadId)) this.#scheduleUsageChange();
   }
 
   autoCompactAt(threadId: string, provider: AgentClient["provider"], contextWindow: number): number {

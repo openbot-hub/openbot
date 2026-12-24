@@ -3223,8 +3223,10 @@ Codex uses `tokenUsage.last.totalTokens` and its reported `modelContextWindow`. 
 start or resume, the Codex client reads `model_auto_compact_token_limit` with `config/read` for the
 thread's `cwd`. When the limit counts the whole context (scope `total` or no scope), the
 `autoCompactAt` of that thread is the smaller of OpenBot's own compaction point ("Compact chats at",
-at most 0.8 of the window) and `limit / modelContextWindow`. Another scope, or a failed or slow read,
-keeps OpenBot's own point. The limit changes only the meter, not when OpenBot compacts. Claude reads the
+at most 0.8 of the window) and `limit / modelContextWindow`. Another scope, or a failed read, gives
+OpenBot's own point. Codex sends the saved token usage of a resumed thread before it answers the read,
+so the client sends `openbot/auto-compact-limit` when the read ends, and the meter keeps the last known
+limit until then. The limit changes only the meter, not when OpenBot compacts. Claude reads the
 SDK `getContextUsage({ detail: "summary" })` result after a turn. This uses the previous response
 and local estimates; it avoids full per-category token-count requests. The read runs outside the
 stream consumer, has a two-second deadline, and cannot block the next turn. Old or unsupported

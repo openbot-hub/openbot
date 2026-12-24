@@ -3410,7 +3410,7 @@ export class TurnLifecycle {
         if (!threadId || !agentId) return;
         if (this.#conversation.openClientFor(threadId) !== source) return;
         this.#compaction.updateBudget(threadId, params, agentId, source);
-        this.#compaction.noteProviderLimit(threadId, source.autoCompactTokenLimit?.(threadId) ?? null);
+        this.#compaction.noteProviderLimit(threadId, source.autoCompactTokenLimit?.(threadId));
         const usage = getRecord(params, "tokenUsage");
         const last = getRecord(usage, "last");
         if (typeof last?.totalTokens === "number" && typeof usage?.modelContextWindow === "number")
@@ -3425,6 +3425,11 @@ export class TurnLifecycle {
             usage.estimated === true,
             isAgentContextCategories(usage.categories) ? usage.categories : undefined,
           );
+        return;
+      }
+      case "openbot/auto-compact-limit": {
+        if (!threadId || !agentId || this.#conversation.openClientFor(threadId) !== source) return;
+        this.#compaction.noteProviderLimit(threadId, source.autoCompactTokenLimit?.(threadId));
         return;
       }
       case "openbot/turn-continues": {
