@@ -3514,8 +3514,9 @@ export function createConversationViewScope(props: ConversationProps) {
   };
   function voiceChatShown({ taskId }: VoiceChat): boolean {
     if (taskId === null) return !sideThreadOpen();
+    if (!props.threads) return true;
     if (!callableThread(taskId)) return false;
-    if (props.threads?.open?.id === taskId) return true;
+    if (props.threads.open?.id === taskId) return true;
     if (!sidePanelOpen() || !sideThreadIds().includes(taskId)) return false;
     return activeRightPanel() !== "thread" || shownPanelThreadId() === taskId;
   }
