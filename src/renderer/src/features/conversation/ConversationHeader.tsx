@@ -200,7 +200,7 @@ export function ConversationHeader() {
         onFastModeChange: fastModeChange(),
       }}
       remoteControl={
-        props.remoteDesktopEnabled !== false && props.server?.kind === "remote"
+        props.remoteDesktopEnabled !== false && props.server?.kind === "remote" && !props.server.thisComputer
           ? {
               enabled: Boolean(props.remoteDesktopSessionActive || props.server.state === "online"),
               active: Boolean(props.remoteDesktopSessionActive),

@@ -150,6 +150,8 @@ export const messages = {
   "composer.voice.prepareFailed": "تعذّر تجهيز النموذج الصوتي. حاول مرة أخرى.",
   "composer.voice.noSpeechRecorded": "لم يتم تسجيل أي كلام.",
   "composer.voice.noSpeechDetected": "لم يتم اكتشاف أي كلام.",
+  "composer.voice.otherLanguageOffer":
+    "يعرف الإملاء الصوتي 25 لغة أوروبية مثل الإنجليزية. إذا تحدثت بلغة أخرى، فاخترها. يستخدم الإملاء بعد ذلك نموذجًا أكبر ({size}).",
   "composer.voice.transcriptTooShort": "تم تحويل جزء صغير فقط من هذا التسجيل إلى نص.",
   "composer.voice.silentMicrophone": "لم يرسل الميكروفون “{microphone}” أي صوت.",
   "composer.voice.silentMicrophoneUnnamed": "لم يرسل الميكروفون أي صوت.",

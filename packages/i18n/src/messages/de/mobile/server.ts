@@ -443,6 +443,16 @@ export const messages = {
     "Widerrufe einen dauerhaften Einladungslink, bevor du einen weiteren erstellst.",
   "mobile.server.members.full":
     "Dieser Server hat die maximale Anzahl von {limit} Mitgliedern. Entferne ein Mitglied, um eine neue Person einzuladen.",
+  "mobile.server.members.planFull": {
+    one: "Der Tarif dieses Servers erlaubt {count} Mitglied, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, ändere den Tarif in OpenBot auf deinem Computer.",
+    other:
+      "Der Tarif dieses Servers erlaubt {count} Mitglieder, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, ändere den Tarif in OpenBot auf deinem Computer.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Der Tarif dieses Servers erlaubt {count} Mitglied, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, bitte den Eigentümer, den Tarif zu ändern.",
+    other:
+      "Der Tarif dieses Servers erlaubt {count} Mitglieder, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, bitte den Eigentümer, den Tarif zu ändern.",
+  },
   "mobile.server.members.inviteUsed": "Einladung angenommen. Das Mitglied ist diesem Server beigetreten.",
   "mobile.server.members.inviteSent": "Einladung an {email} gesendet.",
   "mobile.server.members.permanentCreated":
@@ -627,6 +637,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agenten auf diesem Server verwenden dieses Modell, um den Ton von Videos ohne Untertitel zu transkribieren.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Die Sprache, die du sprichst. Dieses Modell kennt nur diese Sprachen und erkennt die Sprache nicht selbst.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "Die Sprache, die du sprichst. Automatisch erkennt sie aus der Aufnahme.",
   "mobile.server.settings.voiceModelLoading": "Spracherkennung wird geladen …",
   "mobile.server.settings.voiceModelLoadFailed": "Das Spracherkennungsmodell des Servers konnte nicht geladen werden.",
   "mobile.server.settings.voiceModelSaveFailed":

@@ -33,6 +33,7 @@ const config: KnipConfig = {
     "taskkill.exe",
     "cloudflared",
     "sqlite3",
+    "bzip2",
     "ditto",
     "du",
     "say",

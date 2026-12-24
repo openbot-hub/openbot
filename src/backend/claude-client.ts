@@ -143,6 +143,7 @@ import {
   readClaudeSavedKeySignIn,
   readClaudeStoredSignIn,
 } from "./claude-stored-sign-in";
+import { claudeTeammateSendHook, type OpenBotAgentNames } from "./claude-teammate-send";
 import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
   claudeExcludedWriteMessage,
@@ -186,6 +187,7 @@ import {
   mcpAgentParam,
   providerMcpServerName,
   usableMcpServers,
+  withSavedCommandNames,
 } from "./mcp-provider-shapes";
 import { type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
 import { MAX_RUNS, untakenRunId } from "./message-run-ids";
@@ -1176,6 +1178,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #waitsForPerson: (threadId: string, turnId: string) => boolean;
   readonly #promptSuggestions: () => boolean;
   readonly #compactWindow: () => number | null;
+  readonly #openBotAgents: OpenBotAgentNames;
   #onApiKey = false;
   #tokenVariable: "setting" | "environment" | null = null;
   #cliApiKey = false;
@@ -1230,6 +1233,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     turnContext = new TurnContext(),
     compactWindow: () => number | null = () => null,
     savedApiKey?: () => string | undefined,
+    openBotAgents: OpenBotAgentNames = () => [],
   ) {
     super();
     this.#turnContext = turnContext;
@@ -1252,6 +1256,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#waitsForPerson = waitsForPerson;
     this.#promptSuggestions = promptSuggestions;
     this.#savedApiKey = savedApiKey;
+    this.#openBotAgents = openBotAgents;
     const historyEnvironment = agentEnvironment?.();
     const resolvedHistoryIndexDirectory = historyIndexDirectory ?? stateDirectory;
     const historyOptions: ClaudeHistoryOptions = {
@@ -1294,6 +1299,16 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #queryHooks(config: ThreadConfig, threadId: string): Pick<Options, "hooks"> {
+    const { agentId } = config;
+    const teammateSend =
+      config.channelTools || agentId === null
+        ? []
+        : [
+            claudeTeammateSendHook(agentId, () => {
+              const turnId = this.#threads.get(threadId)?.activeTurn?.id;
+              return turnId ? this.#openBotAgents(agentId, turnId) : [];
+            }),
+          ];
     const hooks: NonNullable<Options["hooks"]> = {
       ...(config.workspaceOnly
         ? claudeWorkspaceHooks(
@@ -1308,7 +1323,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : {
             SessionStart: [this.#contextAfterCompaction(threadId), lostSkillsAfterCompaction()],
             UserPromptSubmit: [backgroundTaskLanguage(config.channelTools)],
-            PostToolUse: [currentSkillAfterReload()],
+            PostToolUse: [currentSkillAfterReload(), ...teammateSend],
           }),
     };
     return Object.keys(hooks).length > 0 ? { hooks } : {};
@@ -2649,7 +2664,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : null;
     const mcpRelays: StdioMcpRelay[] = [];
     const closeMcpRelays = closeClaudeMcpRelays(mcpRelays);
-    const claudeServers =
+    const relayedServers =
       handoff && !config.workspaceOnly
         ? yield* relayClaudeStdioMcpServers(
             handoff.servers,
@@ -2662,6 +2677,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             mcpRelays,
           ).pipe(Effect.onError(() => closeMcpRelays))
         : handoff?.servers;
+    const claudeServers = relayedServers && withSavedCommandNames(relayedServers, usable ?? []);
     const mcpConfigFile =
       claudeServers && stateDirectory && !sideloadFlagsRefused && Object.keys(claudeServers).length > 0
         ? yield* writeClaudeMcpConfig(stateDirectory, threadId, claudeServers).pipe(
@@ -4650,7 +4666,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             ? { description: input.description.slice(0, TOOL_DESCRIPTION_LIMIT) }
             : {}),
           ...(completed ? {} : claudeStepTarget(name, input)),
-          ...(name === "Bash" && isRecord(input) && typeof input.command === "string"
+          ...((name === "Bash" || name === "PowerShell") && isRecord(input) && typeof input.command === "string"
             ? { command: input.command.slice(0, INPUT_LIMITS.messageText) }
             : {}),
           ...(recipients === null

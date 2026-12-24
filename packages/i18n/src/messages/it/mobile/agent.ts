@@ -466,7 +466,7 @@ export const messages = {
     "Se un limite di utilizzo ferma {name} dopo l'inizio del lavoro, {name} continua lo stesso lavoro con il primo modello disponibile nell'ordine. Torna a {model} quando il limite termina, o 10 minuti dopo un errore del provider.",
   "mobile.agent.busyMessage.label": "Mentre lavora",
   "mobile.agent.busyMessage.footer":
-    "Cosa fa un tuo messaggio, o quello di un altro agente, quando arriva mentre l'agente lavora. Accoda lo tiene finché il turno non finisce. Indirizza lo consegna all'agente durante il turno.",
+    "Cosa fa un tuo messaggio, o quello di un altro agente, quando arriva mentre l'agente lavora. Accoda lo tiene finché il turno non finisce. Indirizza lo consegna all'agente durante il turno. Mentre l'agente lavora alla richiesta di un altro agente, il tuo messaggio resta in coda.",
   "mobile.agent.busyMessage.queue": "Accoda",
   "mobile.agent.busyMessage.steer": "Indirizza",
   "mobile.agent.busyMessage.hostDefaultQueue": "Predefinita dell'host (Accoda)",

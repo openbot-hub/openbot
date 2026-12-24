@@ -539,6 +539,14 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Cabut tautan undangan permanen sebelum membuat tautan baru.",
   "mobile.server.members.full":
     "Server ini telah mencapai batas {limit} anggota. Hapus satu anggota untuk mengundang orang baru.",
+  "mobile.server.members.planFull": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, ganti paket di OpenBot di komputer Anda.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, minta pemilik mengganti paket.",
+  },
   "mobile.server.members.inviteUsed": "Undangan diterima. Anggota telah bergabung ke server ini.",
   "mobile.server.members.inviteSent": "Undangan dikirim ke {email}.",
   "mobile.server.members.permanentCreated":
@@ -720,6 +728,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agen di server ini menggunakan model ini untuk mentranskripsikan audio video yang tidak memiliki teks terjemahan.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Bahasa yang Anda gunakan saat berbicara. Model ini hanya mengenali bahasa berikut dan tidak mendeteksinya secara otomatis.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "Bahasa yang Anda gunakan saat berbicara. Opsi Otomatis mendeteksinya dari rekaman.",
   "mobile.server.settings.voiceModelLoading": "Memuat pengenalan ucapan…",
   "mobile.server.settings.voiceModelLoadFailed": "Gagal memuat model pengenalan ucapan server.",
   "mobile.server.settings.voiceModelSaveFailed": "Gagal mengubah model pengenalan ucapan. Coba lagi.",

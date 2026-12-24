@@ -426,6 +426,12 @@ export const messages = {
   "mobile.server.members.create": "生成邀請連結",
   "mobile.server.members.permanentLimit": "請先撤銷現有的永久邀請連結，再建立新的。",
   "mobile.server.members.full": "此伺服器的成員已達上限 {limit} 人。請移除一位成員後再邀請新人。",
+  "mobile.server.members.planFull": {
+    other: "此伺服器的方案最多允許 {count} 名成員（含擁有者）。如需邀請更多人，請在電腦上的 OpenBot 中更改方案。",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other: "此伺服器的方案最多允許 {count} 名成員（含擁有者）。如需邀請更多人，請讓擁有者更改方案。",
+  },
   "mobile.server.members.inviteUsed": "邀請已接受。該成員已加入此伺服器。",
   "mobile.server.members.inviteSent": "邀請已傳送到 {email}。",
   "mobile.server.members.permanentCreated": "此連結可多次使用，且不會過期。撤銷後，新的人就無法再透過它加入。",
@@ -600,6 +606,8 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceTokyo": "東京",
   "mobile.server.settings.signalHomePlaceSaoPaulo": "聖保羅",
   "mobile.server.settings.voiceModelDescription": "此伺服器上的助手使用此模型轉寫沒有字幕的影片中的聲音。",
+  "mobile.server.settings.voiceLanguageModelOnly": "你說的語言。此模型只支援這些語言，不會自動識別語言。",
+  "mobile.server.settings.voiceLanguageAutomatic": "你所說的語言。「自動」會根據錄音識別語言。",
   "mobile.server.settings.voiceModelLoading": "正在載入語音識別…",
   "mobile.server.settings.voiceModelLoadFailed": "無法載入伺服器的語音識別模型。",
   "mobile.server.settings.voiceModelSaveFailed": "無法更改語音識別模型，請重試。",

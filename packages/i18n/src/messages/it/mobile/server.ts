@@ -446,6 +446,16 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Prima di crearne un altro, revoca un link di invito permanente.",
   "mobile.server.members.full":
     "Questo server ha il massimo di {limit} membri. Rimuovi un membro per invitare una nuova persona.",
+  "mobile.server.members.planFull": {
+    one: "Il piano di questo server consente {count} membro, proprietario incluso. Per invitare altre persone, cambia il piano in OpenBot sul tuo computer.",
+    other:
+      "Il piano di questo server consente {count} membri, proprietario incluso. Per invitare altre persone, cambia il piano in OpenBot sul tuo computer.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Il piano di questo server consente {count} membro, proprietario incluso. Per invitare altre persone, chiedi al proprietario di cambiare il piano.",
+    other:
+      "Il piano di questo server consente {count} membri, proprietario incluso. Per invitare altre persone, chiedi al proprietario di cambiare il piano.",
+  },
   "mobile.server.members.inviteUsed": "Invito accolto. Il membro è entrato in questo server.",
   "mobile.server.members.inviteSent": "Invito mandato a {email}.",
   "mobile.server.members.permanentCreated":
@@ -627,6 +637,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "San Paolo",
   "mobile.server.settings.voiceModelDescription":
     "Gli agenti su questo server usano questo modello per trascrivere l’audio dei video senza sottotitoli.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "La lingua che parli. Questo modello conosce solo queste lingue e non rileva la lingua da solo.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "La lingua che parli. «Automatica» la riconosce dalla registrazione.",
   "mobile.server.settings.voiceModelLoading": "Caricamento del riconoscimento vocale…",
   "mobile.server.settings.voiceModelLoadFailed": "Impossibile caricare il modello di riconoscimento vocale del server.",
   "mobile.server.settings.voiceModelSaveFailed": "Impossibile cambiare il modello di riconoscimento vocale. Riprova.",

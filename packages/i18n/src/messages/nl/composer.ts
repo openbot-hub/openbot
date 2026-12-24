@@ -160,6 +160,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Kan het spraakmodel niet voorbereiden. Probeer het opnieuw.",
   "composer.voice.noSpeechRecorded": "Er is geen spraak opgenomen.",
   "composer.voice.noSpeechDetected": "Er is geen spraak gedetecteerd.",
+  "composer.voice.otherLanguageOffer":
+    "Dicteren kent 25 Europese talen, zoals Engels. Als je een andere taal hebt gesproken, selecteer je die. Dicteren gebruikt dan een groter model ({size}).",
   "composer.voice.transcriptTooShort": "Maar een klein deel van deze opname is uitgeschreven.",
   "composer.voice.silentMicrophone": "De microfoon ‘{microphone}’ stuurde geen geluid.",
   "composer.voice.silentMicrophoneUnnamed": "De microfoon stuurde geen geluid.",

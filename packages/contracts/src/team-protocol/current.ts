@@ -59,6 +59,7 @@ import { AGENT_SETUP_GUIDE_CAPABILITY } from "./agent-setup-guide-v1";
 import { AGENT_SKILL_LIMIT_CAPABILITY } from "./agent-skill-limit-v1";
 import { AGENT_SPEED_CAPABILITY } from "./agent-speed-v1";
 import { AGENT_TASK_CONTINUED_ANSWER_CAPABILITY } from "./agent-task-continued-answer-v1";
+import { AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY } from "./agent-task-conversation-changes-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "./agent-task-limit-v1";
 import { AGENT_TASK_STEPS_CAPABILITY } from "./agent-task-steps-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "./agent-task-ui-blocks-v1";
@@ -221,6 +222,7 @@ import { HOST_TURN_LIMITS_EVENTS_CAPABILITY } from "./host-turn-limits-events-v1
 import { HOST_TURN_LIMITS_CAPABILITY } from "./host-turn-limits-v1";
 import { HOST_UPDATE_EARLY_ACCESS_CAPABILITY } from "./host-update-early-access-v1";
 import { HOST_UPDATE_CAPABILITY } from "./host-update-v1";
+import { HOST_VOICE_LANGUAGE_CAPABILITY } from "./host-voice-language-v1";
 import { HOST_VOICE_MODEL_CAPABILITY } from "./host-voice-model-v1";
 import { HOSTED_SITES_CAPABILITY } from "./hosted-sites-v1";
 import { INLINE_FILE_BODIES_CAPABILITY } from "./inline-file-bodies-v1";
@@ -395,6 +397,7 @@ import { TEAM_USAGE_MONEY_CAPABILITY } from "./usage-money-v1";
 import { TEAM_USAGE_READ_FAILED_REASON_CAPABILITY } from "./usage-read-failed-reason-v1";
 import { TEAM_USAGE_READ_FAILED_CAPABILITY } from "./usage-read-failed-v1";
 import { USAGE_READING_MARKERS_CAPABILITY } from "./usage-reading-markers-v1";
+import { USAGE_REFRESH_CAPABILITY } from "./usage-refresh-v1";
 import { TEAM_USAGE_TERTIARY_CAPABILITY } from "./usage-tertiary-v1";
 import { USER_ANSWER_TURN_CAPABILITY } from "./user-answer-turn-v1";
 import {
@@ -1328,9 +1331,12 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_TASK_STEPS_CAPABILITY, V10],
   [AGENT_TASK_CONTINUED_ANSWER_CAPABILITY, V10],
   [PROVIDER_DOWNLOAD_CAPABILITY, V10],
+  [AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY, V10],
   [HOST_REMOTE_CONTROL_POLICY_CAPABILITY, V10],
   [NEW_AGENT_SKILLS_CAPABILITY, V10],
   [LIVE_VOICE_LANGUAGES_CAPABILITY, V10],
+  [HOST_VOICE_LANGUAGE_CAPABILITY, V10],
+  [USAGE_REFRESH_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

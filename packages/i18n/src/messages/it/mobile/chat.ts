@@ -724,6 +724,11 @@ export const messages = {
   "mobile.chat.queue.deleteMessage": "L’agente non lo riceverà mai.",
   "mobile.chat.queue.keep": "Conserva",
   "mobile.chat.queue.editedElsewhere": "Questo messaggio è in modifica su un altro dispositivo.",
+  "mobile.chat.queue.waitsForAgent": "In attesa di un altro agente",
+  "mobile.chat.queue.waitsForRoutine": "In attesa di una routine",
+  "mobile.chat.queue.waitsForRoutineReason": "È in corso una routine, quindi il messaggio resta in coda.",
+  "mobile.chat.queue.waitsForAgentReason":
+    "È in corso la richiesta di un altro agente, quindi il messaggio resta in coda.",
   "mobile.chat.queue.steerNeedsTurn": "Indirizza richiede un turno in corso.",
   "mobile.chat.queue.sendNowNeedsTurn": "«Invia ora» richiede un turno in corso.",
   "mobile.chat.queue.stillHoldingTitle": "Il messaggio è ancora bloccato",

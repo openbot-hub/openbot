@@ -1776,12 +1776,14 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `provider-download-v1` | Measure and delete the CLI that the host downloaded for a provider that is off. Protocol 10 only | `providerAdmin` |
 | `usage-credits-v1` | Whether each provider account of the host keeps working on credits when a plan window is spent (`/v1/usage-credits/list`). A member gets the provider's own sign-ins; an owner or admin also gets the accounts after them. Only the flag travels, no balance. The event `usage-credits-changed`, with no data, says that a flag changed. Protocol 9 only | `agent` |
 | `member-account-usage-v1` | The plan usage of the host's other provider accounts that the member's visible agents use: each agent's account, its next account, and each account of a provider pool that the pool does not leave out (`/v1/usage/accounts/list`). No label or email travels. Protocol 10 only | `agent` |
+| `usage-refresh-v1` | Read the plan usage of one provider now, because the user asked for it (`/v1/usage/refresh`). The answer only says if a read failed. See [Usage read pacing](providers.md#usage-read-pacing). Protocol 10 only | `agent` |
 | `usage-money-v1` | The balance and the spend of this month of an OpenRouter or DeepSeek key, in the usage route and the `usage-changed` event. Only owners and admins get the amounts. |
 | `host-admin-v1` | Server name and logo | `hostAdmin` |
 | `host-update-v1` | Check for, download and restart into an app update; cancel a restart that waits | `hostAdmin` |
 | `host-timezone-v1` | Read and set the server timezone | `hostAdmin` |
 | `host-signal-home-v1` | Read (any member) the Signal servers of the host with the latency that the host measures, and choose (owner or admin) one or automatic. Protocol 10 only | `hostAdmin` |
 | `host-voice-model-v1` | Read the speech recognition model of the host and its downloads, and select, download, stop or remove a model. Owner or admin. Only a server in server mode, a hosted server or a server on a computer advertises it: the desktop app of a person keeps the model in its own Settings > Voice. Protocol 10 only | `hostAdmin` |
+| `host-voice-language-v1` | Read and set the language of the speech recognition model of the host. Owner or admin. The same hosts as `host-voice-model-v1` advertise it. Protocol 10 only | `hostAdmin` |
 | `host-turn-limits-v1` | Read and set the turns at the same time on the host (1 to 128, unlimited, or automatic) and the default task limit of an agent (1 to 64). Owner or admin. Protocol 9 only | `hostAdmin` |
 | `host-agent-limit-v1` | Read and set the most agents on the host (1 to 500, or the default 100). Owner or admin. Protocol 10 | `hostAdmin` |
 | `large-agent-lists-v1` | The client decodes agent lists of up to 500 agents. Above 100 agents, the host refuses a client without it. Protocol 10 | none |
@@ -1893,6 +1895,15 @@ of the download arrives, and the download continues on the host; a client reads 
 second while a model downloads. The desktop and web clients show it in Server settings > Agent
 defaults for a joined server; mobile shows it in Server settings > Agents.
 
+`host-voice-language-v1` adds the saved language to the answers of `host-voice-model-v1` and one route
+that changes it (`POST /v1/admin/host/voice-model/language`). A client without the capability gets the
+answers without the language, and its model changes keep the saved language. Cohere Transcribe does not
+find the language itself: without a saved language that it knows, it uses English, and the clients show
+that English. Each client shows a Language row for a model that takes a language, so a language that was
+set for one model stays visible for the next one. The language applies to member dictation and
+`read_video`. Google Meet does not use it, because a call can be in another language than the dictation:
+its models find the language, and Cohere Transcribe uses English there.
+
 `host-signal-home-v1` gives the Signal server (Signal home) of the host to an owner or an admin
 (`HostSignalHomeService`, `src/main/host-signal-home.ts`). The host asks the account service for the
 homes (`POST /v2/remote/hosts/:hostId/signal-homes`, machine token) and measures the latency of each
@@ -1973,7 +1984,9 @@ switch description says this. `developerInstructionParts` adds them after the ag
 The prompt names the author of About me as the owner or an admin of the server, so the agent does not
 take each member who writes to it for that person.
 The side question prompt adds them too. A change of the text that agents get unloads the agents'
-threads, so the next turn uses the new texts. Instance transfer copies
+threads, so the next turn uses the new texts. Codex keeps the instructions of a session, so there the
+next turn starts a new Codex session
+(see [Prompt-driven agent profiles](agents.md#prompt-driven-agent-profiles)). Instance transfer copies
 them. A host without the capability shows no switch, and its agents get no shared texts.
 
 `host-restart-v1` lets an owner or admin restart a self-hosted server from Restart server in the
@@ -2417,9 +2430,11 @@ tries again later; the recap does not run on the main thread. Another year gets 
 `serverRecapUnavailable`, and a client without the capability gets 400 `serverRecapUnsupported`. The
 recap goes only to the member's client. The share card is a PNG that the client draws and downloads,
 and Post on X opens an X draft with the card text in the browser; the person sends it. Download video
-records a 15-second 1080 × 1920 animation of the recap on a canvas with `MediaRecorder`, in real
-time, and downloads it as MP4, or as WebM when the browser cannot record MP4
-(`packages/ui/src/features/wrapped/wrapped-video.ts`). The button is hidden when the browser has no
+makes a 15-second 1080 × 1920 animation of the recap on a canvas and downloads it as MP4. It encodes
+each frame with WebCodecs at a fixed time, so the video is complete also when the window is hidden,
+and `wrapped-mp4.ts` writes the file. When the browser cannot encode H.264 with WebCodecs, or cannot
+record MP4, or the encoder fails, the client records the canvas with `MediaRecorder` in real time, as
+MP4 or as WebM (`packages/ui/src/features/wrapped/wrapped-video.ts`). The button is hidden when the browser has no
 `MediaRecorder`. A switch on the card removes the agent and Routine names from the card, the video
 and the text.
 

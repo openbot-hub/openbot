@@ -191,6 +191,7 @@ export class ContextCompaction {
   readonly #display = new Map<string, Omit<AgentContextState, "agentId" | "threadId">>();
   readonly #awaitingPostCompaction = new Set<string>();
   readonly #usageWhileCompacting = new Map<string, NonNullable<AgentContextState["usage"]>>();
+  readonly #unknownAfterCompaction = new Set<string>();
   readonly #providerLimits = new Map<string, number>();
   readonly #estimating = new Set<string>();
   readonly #durations = new Map<string, number>();
@@ -318,6 +319,7 @@ export class ContextCompaction {
     categories?: AgentContextCategoryUsage[],
   ): void {
     if (!Number.isFinite(usedTokens) || usedTokens < 0 || !Number.isFinite(windowTokens) || windowTokens <= 0) return;
+    this.#unknownAfterCompaction.delete(threadId);
     const display = this.#display.get(threadId) ?? { usage: null, compaction: null };
     const previous = display.usage;
     display.usage = {
@@ -334,6 +336,24 @@ export class ContextCompaction {
     if (after) this.#sendPendingReport(threadId, usedTokens);
     this.#display.set(threadId, display);
     if (after || JSON.stringify(previous) !== JSON.stringify(display.usage)) this.#scheduleUsageChange();
+  }
+
+  forgetUsage(threadId: string): void {
+    const display = this.#display.get(threadId);
+    if (!display?.usage) return;
+    this.#usageWhileCompacting.delete(threadId);
+    if (display.compaction?.status === "running") {
+      this.#unknownAfterCompaction.add(threadId);
+      return;
+    }
+    if (!this.#awaitingPostCompaction.has(threadId)) {
+      display.compaction = null;
+      this.#unknownAfterCompaction.add(threadId);
+      this.observeCompaction(threadId, "completed");
+      return;
+    }
+    display.usage = null;
+    this.#scheduleUsageChange();
   }
 
   #scheduleUsageChange(): void {
@@ -364,6 +384,7 @@ export class ContextCompaction {
           ? display.compaction
           : null
         : display.compaction;
+    const before = previous ? previous.beforeTokens : (display.usage?.usedTokens ?? display.compaction?.beforeTokens);
     const startedAt = previous ? previous.startedAt : Date.now();
     if ((status === "running" || previous?.status !== "running") && !this.#triggers.has(threadId))
       this.#triggers.set(threadId, { trigger: "provider", startedAt: status === "running" ? Date.now() : null });
@@ -379,7 +400,6 @@ export class ContextCompaction {
     };
     compaction.status = status;
     display.compaction = compaction;
-    const before = previous ? previous.beforeTokens : display.usage?.usedTokens;
     if (tokenComparison === "none") {
       delete compaction.beforeTokens;
       delete compaction.afterTokens;
@@ -392,6 +412,7 @@ export class ContextCompaction {
     if (status === "completed" && previous?.status === "running")
       this.#durations.set(threadId, Math.max(1, Date.now() - startedAt));
     if (status !== "running") this.#finishReport(threadId, compaction, display.usage?.windowTokens ?? null);
+    if (status !== "running" && this.#unknownAfterCompaction.delete(threadId)) display.usage = null;
     this.#display.set(threadId, display);
     this.#emitChanged();
     if (status === "completed") {
@@ -932,6 +953,7 @@ export class ContextCompaction {
     this.#durations.delete(threadId);
     this.#awaitingPostCompaction.delete(threadId);
     this.#usageWhileCompacting.delete(threadId);
+    this.#unknownAfterCompaction.delete(threadId);
     this.#providerLimits.delete(threadId);
     this.#estimating.delete(threadId);
     this.#retriedThreads.delete(threadId);
@@ -998,6 +1020,7 @@ export class ContextCompaction {
     this.#durations.clear();
     this.#awaitingPostCompaction.clear();
     this.#usageWhileCompacting.clear();
+    this.#unknownAfterCompaction.clear();
     this.#providerLimits.clear();
     this.#estimating.clear();
   }

@@ -795,7 +795,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} untuk {agent}",
   "mobile.settings.agents.steer": "Arahkan agen saat bekerja",
   "mobile.settings.agents.steerFooter":
-    "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean.",
+    "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean. Saat agen mengerjakan permintaan agen lain, pesan Anda menunggu dalam antrean.",
   "mobile.settings.agents.planCardFooter": "Sebelum memulai tugas panjang, agen menampilkan rencananya.",
   "mobile.settings.agents.commitSection": "Commit Git",
   "mobile.settings.agents.commitCoAuthor": "Cantumkan OpenBot di commit",

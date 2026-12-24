@@ -413,6 +413,12 @@ export const messages = {
   "mobile.server.members.create": "สร้างลิงก์คำเชิญ",
   "mobile.server.members.permanentLimit": "เพิกถอนลิงก์คำเชิญถาวรก่อนสร้างลิงก์ใหม่",
   "mobile.server.members.full": "เซิร์ฟเวอร์นี้มีสมาชิกครบจำนวนสูงสุด {limit} คนแล้ว นำสมาชิกออกเพื่อเชิญคนใหม่",
+  "mobile.server.members.planFull": {
+    other: "แพ็กเกจของเซิร์ฟเวอร์นี้รองรับสมาชิก {count} คน รวมเจ้าของ หากต้องการเชิญเพิ่ม ให้เปลี่ยนแพ็กเกจใน OpenBot บนคอมพิวเตอร์ของคุณ",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other: "แพ็กเกจของเซิร์ฟเวอร์นี้รองรับสมาชิก {count} คน รวมเจ้าของ หากต้องการเชิญเพิ่ม ให้ขอให้เจ้าของเปลี่ยนแพ็กเกจ",
+  },
   "mobile.server.members.inviteUsed": "ยอมรับคำเชิญแล้ว สมาชิกเข้าร่วมเซิร์ฟเวอร์นี้แล้ว",
   "mobile.server.members.inviteSent": "ส่งคำเชิญไปยัง {email} แล้ว",
   "mobile.server.members.permanentCreated": "ลิงก์นี้ใช้ได้มากกว่าหนึ่งครั้งและไม่มีวันหมดอายุ เพิกถอนลิงก์เพื่อหยุดการเข้าร่วมใหม่",
@@ -584,6 +590,8 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceTokyo": "โตเกียว",
   "mobile.server.settings.signalHomePlaceSaoPaulo": "เซาเปาลู",
   "mobile.server.settings.voiceModelDescription": "เอเจนต์บนเซิร์ฟเวอร์นี้ใช้โมเดลนี้ถอดเสียงจากวิดีโอที่ไม่มีคำบรรยาย",
+  "mobile.server.settings.voiceLanguageModelOnly": "ภาษาที่คุณพูด โมเดลนี้รู้จักเฉพาะภาษาเหล่านี้และตรวจหาภาษาเองไม่ได้",
+  "mobile.server.settings.voiceLanguageAutomatic": "ภาษาที่คุณพูด “อัตโนมัติ” จะตรวจหาจากการบันทึกเสียง",
   "mobile.server.settings.voiceModelLoading": "กำลังโหลดการรู้จำเสียงพูด…",
   "mobile.server.settings.voiceModelLoadFailed": "ไม่สามารถโหลดโมเดลรู้จำเสียงพูดของเซิร์ฟเวอร์ได้",
   "mobile.server.settings.voiceModelSaveFailed": "ไม่สามารถเปลี่ยนโมเดลรู้จำเสียงพูดได้ ลองอีกครั้ง",

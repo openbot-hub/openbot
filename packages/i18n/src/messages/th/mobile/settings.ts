@@ -761,7 +761,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} สำหรับ {agent}",
   "mobile.settings.agents.steer": "ปรับทิศทางเอเจนต์ขณะทำงาน",
   "mobile.settings.agents.steerFooter":
-    "ข้อความใหม่จะเข้าร่วมงานปัจจุบันของเอเจนต์ ไม่ใช่เข้าคิว เอเจนต์ที่ทำแบบนี้ไม่ได้จะเก็บข้อความใหม่ไว้ในคิว",
+    "ข้อความใหม่จะเข้าร่วมงานปัจจุบันของเอเจนต์ ไม่ใช่เข้าคิว เอเจนต์ที่ทำแบบนี้ไม่ได้จะเก็บข้อความใหม่ไว้ในคิว ระหว่างที่เอเจนต์ทำคำขอของเอเจนต์อื่น ข้อความของคุณจะรออยู่ในคิว",
   "mobile.settings.agents.planCardFooter": "ก่อนเริ่มงานยาว เอเจนต์จะแสดงแผนของตน",
   "mobile.settings.agents.commitSection": "Git commit",
   "mobile.settings.agents.commitCoAuthor": "ใส่เครดิต OpenBot ใน commit",

@@ -160,6 +160,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Ses modeli hazır hale getirilemedi. Yeniden deneyin.",
   "composer.voice.noSpeechRecorded": "Konuşma kaydedilmedi.",
   "composer.voice.noSpeechDetected": "Konuşma algılanmadı.",
+  "composer.voice.otherLanguageOffer":
+    "Dikte, İngilizce gibi 25 Avrupa dilini bilir. Başka bir dil konuştuysanız o dili seçin. Dikte o zaman daha büyük bir model ({size}) kullanır.",
   "composer.voice.transcriptTooShort": "Bu kaydın yalnızca küçük bir kısmı metne döküldü.",
   "composer.voice.silentMicrophone": "“{microphone}” mikrofonu ses göndermedi.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon ses göndermedi.",

@@ -161,15 +161,15 @@ Its main jobs are:
 | Check | `ubuntu-latest` | `bun run check:assets`, `bun run check:doc-links`, `bun run desktop:typecheck`, `bun run build` and `bun run verify:preload`, then `bun run check:ui`, `bun run knip:check`, `bun run check:migrations`, `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context` and `bun scripts/whats-new-translations.ts` in parallel |
 | Lint | `ubuntu-latest` | `bun run lint` |
 | Released database schemas | `ubuntu-latest` | `bun scripts/released-schema-fixtures.ts --check`, when the `schema` lane runs. It does not gate the Cloudflare deployment |
-| Browser smoke | `ubuntu-latest` | `xvfb-run -a bun run test:browser --skip-slow-script-page --skip-secret-handoff` in shard 1 and `xvfb-run -a bun run test:browser --scenario=secret-handoff` in shard 2, when the `browser` lane runs. The release check runs it with the slow script page, which waits 40 seconds |
+| Browser smoke | `ubuntu-latest` | `bun run test:browser --jobs=4 --skip-slow-script-page`, when the `browser` lane runs. It makes one build and runs the core flow, the scenarios of `scripts/browser-smoke-tasks.ts` and the parts of the secret handoff as separate Electron processes, 4 at a time, each with its own virtual display. The release check runs it with the slow script page, which waits 40 seconds |
 | Tests (desktop) | `ubuntu-latest` | `bun run test:desktop`. A pull request runs only the test files that import a changed file ([Focused tests](#focused-tests)) |
 | Signal E2E | `ubuntu-latest` | `bun run test:signal`, when the `remote` lane runs |
-| Team API routes E2E | `ubuntu-latest` | `test:team-api-routes`, `test:remote-sync` and `test:remote-sync-webrtc`, each with `bun run` in its own step, when desktop code changes |
+| Team API routes E2E | `ubuntu-latest` | `test:team-api-routes`, `test:remote-sync` and `test:remote-sync-webrtc`, each with `bun run` in its own step, at the same time, when desktop code changes |
 | Team API and reverse actions E2E | `ubuntu-latest` | `test:team-legacy-clients`, `test:team-protocol-v10`, `test:team-protocol-decoders`, `test:team-webrtc-wire-parity` and `test:team-session-revoke`, each with `bun run` in its own step, when the `desktop` lane runs |
 | Provider fakes E2E | `ubuntu-latest` | `test:provider-conformance` and `test:provider-transcript-replay`, each with `bun run` in its own step, when the `provider` lane runs. The fake agents are in `scripts/provider-fakes/`; the replayed transcripts of released CLIs are in `scripts/provider-fakes/transcripts/`, and `bun scripts/record-provider-transcript.ts` records a new one |
 | Surfaces | `ubuntu-latest` | Parallel groups described below, then `bun run remote:check:compose`, `test:mobile-share-sender` and `test:mobile-stream-reconcile`. `test:mobile-chart-view` runs with the `mobile_charts` lane; `test:mobile-ota`, `test:mobile-ota-notes` and `test:mobile-release-announcement` run with the `mobile_ota` lane |
 | API | `ubuntu-latest` | With the `api_tests` lane: `typecheck:api`, `test:api`, `test:billing-snapshot`, `test:credits`, `test:account-deletion`, `test:access-token-revoke` and `test:session-ticket-replica`. Always: `api:build:check`, then, for a pull request from this repository, upload `apps/auth-api/dist`. `bun run check:api` runs all API tests locally |
-| Cloudflare deployments | `ubuntu-latest` | `build:account`, `build:landing` and `build:web` of `apps/auth-api`, the Worker size check, `scripts/cloudflare-objects-e2e.ts` and `cloudflare-frontends-e2e.ts`, when the `api_tests` lane runs |
+| Cloudflare deployments | `ubuntu-latest` | `build:account`, `build:landing` and `build:web` of `apps/auth-api`, the Worker size check, `scripts/cloudflare-objects-e2e.ts` (it also checks the deployment hold and the packages that the API Workers load) and `cloudflare-frontends-e2e.ts`, when the `api_tests` lane runs |
 | Storybook build | `ubuntu-latest` | `bun run build-storybook` |
 
 CI runs only the crucial paths: the static checks, the migration, trust boundary and secret
@@ -354,10 +354,11 @@ match takes about 1 second.
   `PATHS_READ_BY_FILE` in `run-focused-tests.ts` lists what they read. An entry for a helper applies to
   each test that imports it. Add a new file of that type there.
 
-On a pull request, CI job Tests (desktop) runs `vitest run --changed HEAD^1`, where `HEAD^1` is the base
-branch. Then it runs four test files that read the repository by path, because the import graph does not
-show what they read: add a new test of that type to the list in `ci.yml`. In CI, a change to a file of
-`FULL_RUN_INPUTS` in `vitest.config.ts` runs every test file. A push to `main` always runs every test file.
+On a pull request, CI job Tests (desktop) runs `scripts/run-focused-tests.ts pull-request`. It selects
+the tests from the files that differ from `HEAD^1`, the base branch. It adds four test files that read
+the repository by path, because the import graph does not show what they read: add a new test of that type
+to `TESTS_OF_EVERY_PULL_REQUEST` in `run-focused-tests.ts`. In CI, a change to a file of
+`FULL_RUN_INPUTS` in `tools/vitest/test-files.ts` runs every test file. A push to `main` always runs every test file.
 
 Locally, a change to a `package.json` or to a file of `INPUTS_OF_EVERY_TEST` in
 `tools/vitest/test-files.ts`, such as `bun.lock`, a `tsconfig*.json` or a patch, can change every test. A
@@ -603,6 +604,17 @@ turns off the built-in rules and enables only that plugin, and subtract the time
   `Reflect.$method($args)` costs about half as much as two `Reflect.<method>($args)` snippets.
   `JsCallExpression(callee=...)` was faster still, but it also matched `Reflect.get?.()` and a call
   with type arguments, so it was rejected.
+- A snippet pattern runs its costly match on each node of its kind. Six global rules first check
+  the text of the file: `file(body=$body) where { $body <: includes "...", $body <: r"...",
+  $body <: contains bubble ... }`. On 2026-12-24 this change and the split of
+  `no-hardcoded-ui-text` cut the plugins from about 232 to 141 CPU-seconds on a busy server.
+  - Keep `bubble`. Without it, the rule reports only the first match in a file.
+  - The text check must accept each spelling that the pattern accepts, with comments, newlines and
+    U+FEFF between the tokens. `\s` does not match U+FEFF.
+  - The text check must reject most files. `contains bubble` in many files costs more than the
+    plain pattern. For this reason `no-unsafe-dictionary-type` does not use it.
+- `no-hardcoded-ui-message` holds the call patterns of `no-hardcoded-ui-text`. Register both files
+  together. Both report `[no-hardcoded-ui-text]`.
 - Do not merge rules into one `or { ... }` file. A merged file of the 8 global rules cost 71
   CPU-seconds, against 24 for the separate files.
 - Scope a plugin only to where its pattern can mean something. `no-collections-in-stores` and

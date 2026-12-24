@@ -146,6 +146,7 @@ import {
   serverRoleCanAdminister,
   serverSupportsCapability,
 } from "./server-capabilities";
+import type { ServerPlanUpgradeCalls } from "./server-plan-upgrade";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
 export interface ServerSettingsModalProps {
@@ -168,6 +169,7 @@ export interface ServerSettingsModalProps {
   onStartNewServer?: (() => Promise<void>) | undefined;
   onCreateInvite: (input: { role: "admin" | "member"; email?: string; permanent?: boolean }) => Promise<InviteSummary>;
   license?: Pick<LicenseCalls, "getState" | "setUsers" | "changePlan"> | undefined;
+  planUpgrade?: ServerPlanUpgradeCalls | undefined;
   companySignIn?: CompanySignInCalls | undefined;
   ownerTransfer?: OwnerTransferCalls | undefined;
   onDownloadDesktopApp?: (() => void) | undefined;
@@ -302,6 +304,7 @@ const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
     "server.settings.timezone",
     "server.settings.turnLimit",
     "server.settings.voiceModel.section",
+    "settings.voice.language.section",
     "server.settings.agentTaskLimit",
     "server.settings.mediaApprovalAgents",
     "server.settings.mediaApprovalCredits",
@@ -653,6 +656,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       saveIdentityDraft: general.saveIdentityDraft,
     },
     roles,
+    () => props.open && section() === "members",
   );
   const companySignIn = createServerCompanySignInSection(
     host,

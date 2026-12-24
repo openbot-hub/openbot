@@ -66,6 +66,7 @@ export const messages = {
     "Belum ada agen yang dapat menjawab di sini. Tambahkan WhatsApp Orchestrator di OpenBot.",
   "status.messaging.whatsappApprovalMenu": "Balas 1 untuk menyetujui atau 2 untuk menolak.",
   "status.messaging.whatsappStopMenu": "Balas stop untuk menghentikan.",
+  "status.messaging.whatsappQuotedMedia": "Lampiran",
   "status.messaging.whatsappPairingCode":
     "Nomor ini hanya menjawab orang yang diizinkan pemiliknya. Berikan kode ini kepada pemilik: {code}",
   "status.messaging.whatsappPairingApproved": "Anda kini dapat mengirim permintaan ke nomor ini.",

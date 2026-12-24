@@ -41,6 +41,7 @@ import {
 } from "@openbot/ui/features/agent-dock/AgentDock";
 import { isDockAnswer, isDockMessage } from "@openbot/ui/features/agent-dock/AgentDockChat";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
+import { placeFilesBelowAnswers } from "@openbot/ui/features/conversation/file-rows";
 import { markdownPlainText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { threadLists } from "@openbot/ui/features/conversation/threads/thread-items";
 import { DRAFT_THREAD_ID, type ThreadItem } from "@openbot/ui/features/conversation/threads/thread-types";
@@ -436,7 +437,9 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       return kept;
     }
     return latestDockRows(
-      withStepAnswers(messages, new Set(running && running !== asking ? [running] : []), () => provider),
+      placeFilesBelowAnswers(
+        withStepAnswers(messages, new Set(running && running !== asking ? [running] : []), () => provider),
+      ),
     );
   };
   const openAgentRows = createMemo(() => {

@@ -792,6 +792,17 @@ export const messages = defineMessages("server", {
     one: "This server has the maximum of {count} member. Remove a member to invite a new person.",
     other: "This server has the maximum of {count} members. Remove a member to invite a new person.",
   },
+  "server.invite.planFull": {
+    one: "This server's plan allows {count} member, including the owner. To invite more people, change the plan in Billing.",
+    other:
+      "This server's plan allows {count} members, including the owner. To invite more people, change the plan in Billing.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "This server's plan allows {count} member, including the owner. To invite more people, ask the owner to change the plan.",
+    other:
+      "This server's plan allows {count} members, including the owner. To invite more people, ask the owner to change the plan.",
+  },
+  "server.invite.planFullLicense": "Your license has no free user, so a new person also adds 1 user to your license.",
   "server.invite.qrLabel": "Invitation QR code",
   "server.invite.qrDescription": "Scan this code in OpenBot Mobile to join this server.",
   "server.invite.accepted": "Invitation accepted",

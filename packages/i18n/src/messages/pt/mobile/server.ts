@@ -436,6 +436,16 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Antes de criar outro link de convite permanente, revogue o atual.",
   "mobile.server.members.full":
     "Este servidor tem o máximo de {limit} membros. Remova um membro para convidar uma nova pessoa.",
+  "mobile.server.members.planFull": {
+    one: "O plano deste servidor permite {count} membro, incluindo o dono. Para convidar mais pessoas, altere o plano no OpenBot no computador.",
+    other:
+      "O plano deste servidor permite {count} membros, incluindo o dono. Para convidar mais pessoas, altere o plano no OpenBot no computador.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "O plano deste servidor permite {count} membro, incluindo o dono. Para convidar mais pessoas, peça ao dono para alterar o plano.",
+    other:
+      "O plano deste servidor permite {count} membros, incluindo o dono. Para convidar mais pessoas, peça ao dono para alterar o plano.",
+  },
   "mobile.server.members.inviteUsed": "Convite aceito. O membro já está neste servidor.",
   "mobile.server.members.inviteSent": "Convite enviado a {email}.",
   "mobile.server.members.permanentCreated":
@@ -621,6 +631,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Os agentes deste servidor usam este modelo para transcrever o som de vídeos que não têm legendas.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "O idioma que você fala. Este modelo conhece só estes idiomas e não detecta o idioma sozinho.",
+  "mobile.server.settings.voiceLanguageAutomatic": "O idioma que você fala. Automático o detecta a partir da gravação.",
   "mobile.server.settings.voiceModelLoading": "Carregando o reconhecimento de fala…",
   "mobile.server.settings.voiceModelLoadFailed":
     "Não foi possível carregar o modelo de reconhecimento de fala do servidor.",

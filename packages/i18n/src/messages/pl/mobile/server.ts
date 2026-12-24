@@ -493,6 +493,20 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Unieważnij stały link z zaproszeniem, zanim utworzysz kolejny.",
   "mobile.server.members.full":
     "Ten serwer ma maksymalną liczbę członków ({limit}). Usuń członka, aby zaprosić nową osobę.",
+  "mobile.server.members.planFull": {
+    one: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w OpenBot na komputerze.",
+    few: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w OpenBot na komputerze.",
+    many: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w OpenBot na komputerze.",
+    other:
+      "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w OpenBot na komputerze.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    few: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    many: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    other:
+      "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+  },
   "mobile.server.members.inviteUsed": "Zaproszenie przyjęte. Członek dołączył do tego serwera.",
   "mobile.server.members.inviteSent": "Wysłano zaproszenie na adres {email}.",
   "mobile.server.members.permanentCreated":
@@ -688,6 +702,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agenci na tym serwerze używają tego modelu, aby transkrybować dźwięk filmów bez napisów.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Język, którym mówisz. Ten model zna tylko te języki i nie rozpoznaje języka sam.",
+  "mobile.server.settings.voiceLanguageAutomatic": "Język, w którym mówisz. Automatycznie rozpoznaje go z nagrania.",
   "mobile.server.settings.voiceModelLoading": "Wczytywanie rozpoznawania mowy…",
   "mobile.server.settings.voiceModelLoadFailed": "Nie udało się wczytać modelu rozpoznawania mowy serwera.",
   "mobile.server.settings.voiceModelSaveFailed": "Nie udało się zmienić modelu rozpoznawania mowy. Spróbuj ponownie.",

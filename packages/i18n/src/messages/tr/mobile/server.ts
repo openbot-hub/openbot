@@ -437,6 +437,16 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Yenisini oluşturmadan önce bir kalıcı davet bağlantısını iptal edin.",
   "mobile.server.members.full":
     "Bu sunucu en fazla {limit} üye sınırında. Yeni bir kişiyi davet etmek için bir üyeyi kaldırın.",
+  "mobile.server.members.planFull": {
+    one: "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için planı bilgisayarınızdaki OpenBot'ta değiştirin.",
+    other:
+      "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için planı bilgisayarınızdaki OpenBot'ta değiştirin.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için sunucu sahibinden planı değiştirmesini isteyin.",
+    other:
+      "Bu sunucunun planı, sahibi dahil {count} üyeye izin verir. Daha fazla kişi davet etmek için sunucu sahibinden planı değiştirmesini isteyin.",
+  },
   "mobile.server.members.inviteUsed": "Davet onaylandı. Üye sunucuya girdi.",
   "mobile.server.members.inviteSent": "Davet, {email} adresine yollandı.",
   "mobile.server.members.permanentCreated":
@@ -619,6 +629,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Bu sunucudaki ajanlar, altyazısı olmayan videoların sesini yazıya dökmek için bu modeli kullanır.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Konuştuğunuz dil. Bu model yalnızca bu dilleri bilir ve dili kendisi bulmaz.",
+  "mobile.server.settings.voiceLanguageAutomatic": "Konuştuğunuz dil. Otomatik, dili kayıttan bulur.",
   "mobile.server.settings.voiceModelLoading": "Konuşma tanıma yükleniyor…",
   "mobile.server.settings.voiceModelLoadFailed": "Sunucunun konuşma tanıma modeli yüklenemedi.",
   "mobile.server.settings.voiceModelSaveFailed": "Konuşma tanıma modeli değiştirilemedi. Tekrar deneyin.",

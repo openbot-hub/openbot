@@ -119,6 +119,7 @@ import type {
   HostUpdateEarlyAccess,
   HostUpdateSettingsChange,
   HostUpdateStatus,
+  HostVoiceLanguageInput,
   HostVoiceModel,
   HostVoiceModelChange,
   InstallAgentTemplateInput,
@@ -349,6 +350,7 @@ export interface MobileServer {
   membershipId: string;
   role: "owner" | "admin" | "member";
   memberLimit?: number;
+  planRaisesMemberLimit?: boolean;
   hosted?: boolean;
   hidden?: true;
   storageGb?: number;
@@ -547,6 +549,7 @@ export interface MobileWorkspaceContextValue {
   meetModelSettings: (input: MeetModelRequest, serverId: string) => Promise<MeetModelSettings>;
   loadServerVoiceModel: (serverId: string) => Promise<HostVoiceModel>;
   changeServerVoiceModel: (change: HostVoiceModelChange, serverId: string) => Promise<HostVoiceModel>;
+  setServerVoiceLanguage: (input: HostVoiceLanguageInput, serverId: string) => Promise<HostVoiceModel>;
   canManageAgentMemoryLimit: (serverId: string) => boolean;
   loadAgentMemoryLimit: (serverId: string) => Promise<HostAgentMemoryLimit>;
   setAgentMemoryLimit: (limit: number, serverId: string) => Promise<HostAgentMemoryLimit>;

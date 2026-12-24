@@ -217,6 +217,12 @@ export const messages = {
   "connector.discord.connectInDiscord": "חיבור ב-Discord",
   "connector.discord.connectWaiting": "ממתין ל-Discord. יש לסיים את האישור בדפדפן.",
   "connector.discord.connectFailed": "החיבור ל-Discord לא הושלם. יש לבחור את הכפתור למטה כדי לנסות שוב.",
+  "connector.messaging.pasteLinkLabel": "קישור מדף הדפדפן",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot לא נפתח מהדפדפן? בדף ההוא, בחרו 'פתיחת OpenBot', אחר כך 'העתקת הקישור', והדביקו את הקישור כאן.",
+  "connector.messaging.pasteLinkFinish": "סיום החיבור",
+  "connector.messaging.pasteLinkFailed":
+    "הקישור הזה לא עבד. העתיקו את הקישור שוב מדף הדפדפן, או סגרו את החלון הזה והתחברו מחדש.",
   "connector.discord.agentStepTitle": "הוספת מתזמר Discord",
   "connector.discord.agentStepDescription": "הסוכן החדש הזה עונה על כל מה שנשלח אל @OpenBot ב-{workspace}.",
   "connector.discord.orchestratorName": "מתזמר Discord",

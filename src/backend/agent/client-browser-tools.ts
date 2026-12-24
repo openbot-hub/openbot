@@ -191,7 +191,16 @@ const FAILURES: Record<ClientBrowserFailureCode, string> = {
 
 const EXTENSION_LATE = "The command took too long, and the agent was told that it did not run.";
 
+const BROWSER_PAGE_REFUSALS = ["The extensions gallery cannot be scripted.", "Cannot access a chrome:// URL"];
+const BROWSER_REFUSES_PAGE =
+  "The browser does not let extensions read or use this page, so OpenBot cannot use this tab. Do not try again on this tab. Tell the person that their browser blocks extensions on this page. When the task does not need the person's sign-in in that browser, open the page in the OpenBot browser: call open without browser.";
+
+function refusesPage(error: ClientBrowserFailed): boolean {
+  return error.code === "failed" && BROWSER_PAGE_REFUSALS.some((refusal) => error.message.endsWith(refusal));
+}
+
 function failureText(error: ClientBrowserFailed): string {
+  if (refusesPage(error)) return BROWSER_REFUSES_PAGE;
   if (!error.message) return FAILURES[error.code];
   if (error.code === "failed") return `${FAILURES.failed} ${redactText(error.message)}`;
   return error.code === "timeout" && error.message !== EXTENSION_LATE ? error.message : FAILURES[error.code];

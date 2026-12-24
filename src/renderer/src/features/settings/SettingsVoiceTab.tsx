@@ -1,5 +1,4 @@
 import {
-  AUTOMATIC_VOICE_LANGUAGE,
   CODEX_LIVE_VOICES,
   type CodexLiveVoice,
   chosenSpeechVoice,
@@ -24,7 +23,6 @@ import {
   VOICE_TURN_PAUSES,
   type VoiceLanguage,
   type VoiceModelId,
-  WHISPER_LANGUAGES,
 } from "@openbot/contracts/ipc";
 import { shortVoiceServerModel, voiceServerHost } from "@openbot/contracts/voice-server";
 import {
@@ -59,6 +57,7 @@ import { LiveVoiceModelRow } from "./LiveVoiceModelRow";
 import { MeetModelSetting } from "./MeetModelSetting";
 import { SpeechSettingsRows } from "./SpeechSettingsRows";
 import type { SettingsVoiceStore } from "./settings-voice-store";
+import { VoiceLanguageRow } from "./VoiceLanguageRow";
 import { VoiceLanguagesDialog } from "./VoiceLanguagesDialog";
 import { ChoiceSegments, type ModelState, VoiceModelCard, VoiceModelSheet } from "./VoiceModelPicker";
 import { type ModelDownload, ModelDownloadToasts, VoiceKeyRow } from "./VoiceModelRow";
@@ -74,16 +73,6 @@ import {
   shownVoiceLanguage,
   VOICE_LANGUAGE_NAME,
 } from "./voice-model-catalog";
-
-function flagFor(language: VoiceLanguage): string {
-  if (language === AUTOMATIC_VOICE_LANGUAGE) return "🌐";
-  try {
-    const region = new Intl.Locale(language === "jw" ? "jv" : language).maximize().region;
-    if (region && /^[A-Z]{2}$/u.test(region))
-      return String.fromCodePoint(...[...region].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
-  } catch {}
-  return "🌐";
-}
 
 type LiveVoiceChoice = CodexLiveVoice | "automatic";
 
@@ -268,18 +257,6 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
     if (parakeetFindsLanguage()) props.store.useModelForLanguage("whisper-turbo", language);
     else props.store.setLanguage(language);
   };
-  const languageName = (language: VoiceLanguage) =>
-    language === AUTOMATIC_VOICE_LANGUAGE ? t("settings.voice.language.automatic") : t(VOICE_LANGUAGE_NAME[language]);
-  const languageOptions = createMemo((): VoiceLanguage[] => {
-    const collator = new Intl.Collator(format.locale);
-    const own = modelLanguages();
-    const languages = own ?? WHISPER_LANGUAGES;
-    const names = new Map(languages.map((language) => [language, languageName(language)]));
-    const sorted = [...languages].sort((left, right) =>
-      collator.compare(names.get(left) ?? left, names.get(right) ?? right),
-    );
-    return own ? sorted : [AUTOMATIC_VOICE_LANGUAGE, ...sorted];
-  });
   const preferredText = () => format.list(preferredLanguages().map((language) => t(VOICE_LANGUAGE_NAME[language])));
 
   const speech = () => props.store.state.speech;
@@ -419,16 +396,6 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
   const liveVoiceName = (voice: LiveVoiceChoice) =>
     voice === "automatic" ? t("settings.voice.language.automatic") : voice.charAt(0).toUpperCase() + voice.slice(1);
 
-  const LanguageLabel = (labelProps: { language: VoiceLanguage | undefined }) => (
-    <Show when={labelProps.language}>
-      {(language) => (
-        <>
-          <span aria-hidden="true">{flagFor(language())}</span> {languageName(language())}
-        </>
-      )}
-    </Show>
-  );
-
   return (
     <>
       <div class="voice-model-cards">
@@ -519,34 +486,14 @@ export function SettingsVoiceTab(props: SettingsVoiceTabProps) {
               </Button>
             </ItemActions>
           </Item>
-          <Item data-settings-row="settings.voice.language.section" class="settings-modal-row">
-            <ItemContent>
-              <ItemTitle>{t("settings.voice.language.section")}</ItemTitle>
-              <ItemDescription>{languageDescription()}</ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              <Select<VoiceLanguage>
-                class="settings-modal-select"
-                options={languageOptions()}
-                value={shownLanguage()}
-                onChange={(next) => next && next !== shownLanguage() && chooseLanguage(next)}
-                disabled={languageLocked()}
-                placement="bottom-end"
-                itemComponent={(selectProps) => (
-                  <SelectItem item={selectProps.item}>
-                    <LanguageLabel language={selectProps.item.rawValue} />
-                  </SelectItem>
-                )}
-              >
-                <SelectTrigger size="sm" aria-label={t("settings.voice.language.section")}>
-                  <SelectValue<VoiceLanguage>>
-                    {(state) => <LanguageLabel language={state.selectedOption()} />}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent mount={props.selectMount} />
-              </Select>
-            </ItemActions>
-          </Item>
+          <VoiceLanguageRow
+            value={shownLanguage()}
+            languages={modelLanguages()}
+            description={languageDescription()}
+            disabled={languageLocked()}
+            mount={props.selectMount}
+            onChoose={chooseLanguage}
+          />
           <Show when={cloudProvider()} keyed>
             {(provider) => (
               <VoiceKeyRow

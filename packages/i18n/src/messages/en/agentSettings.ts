@@ -194,8 +194,7 @@ export const messages = defineMessages("agentSettings", {
 
   "agentSettings.notificationLevel.title": "Notify me",
   "agentSettings.notificationLevel.server": "Server default ({level})",
-  "agentSettings.notificationLevel.note":
-    "This choice is only for you and applies on all your devices. When the server is muted or set to Nothing, this agent stays silent too.",
+  "agentSettings.notificationLevel.note": "This choice is only for you and applies on all your devices.",
 
   "agentSettings.newChat.title": "New chat",
   "agentSettings.newChat.description":
@@ -231,7 +230,7 @@ export const messages = defineMessages("agentSettings", {
 
   "agentSettings.links.usage": "Usage",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "All agents",
+  "agentSettings.links.appsCount": { one: "{used} of {count} app", other: "{used} of {count} apps" },
   "agentSettings.links.memories": "Memories",
   "agentSettings.links.memoriesCount": { one: "{count} saved", other: "{count} saved" },
   "agentSettings.links.skills": "Skills",

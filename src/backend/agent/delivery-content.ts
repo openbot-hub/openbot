@@ -959,6 +959,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
           ]
         : ["Do not create, update, delete, or test routines during this run."]),
       ...(endsAt ? routineEndTimeLines(delivery.sender.routineId, endsAt, sources.routineTimezone) : []),
+      `When the task asks for a routine change that this run cannot make, do not stop: do the rest of the task, then call the ${ROUTINE_REPORT_FAILURE_TOOL} tool and tell the user to ask you for that change in a chat.${canPause ? " If you paused this routine in this run, do not call that tool: only tell the user." : ""}`,
       "Perform the task below now. Do not answer only that the routine or monitoring is active.",
       ...(sources.skippedRoutineRuns ? [skippedRoutineRunsNote(sources.skippedRoutineRuns)] : []),
       "Nobody answers you during this run. Do all of the task in this turn: do not stop after a step to report progress or to ask whether to continue.",

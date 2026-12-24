@@ -22,6 +22,7 @@ export interface ComposerUploadFile {
   sent: number | null;
   stalled?: boolean | undefined;
   error: string | null;
+  refused?: boolean | undefined;
   reattach?: boolean | undefined;
 }
 
@@ -211,6 +212,7 @@ function ComposerUploadChip(props: {
       data-kind="file"
       data-upload={failed() ? "failed" : "uploading"}
       data-stalled={stalled() ? "" : undefined}
+      data-refused={failed() && props.upload.refused ? "" : undefined}
     >
       <span
         class="composer-attachment-preview"
@@ -226,7 +228,7 @@ function ComposerUploadChip(props: {
         </strong>
         <small title={detail()}>{detail()}</small>
       </span>
-      <Show when={failed() && props.onRetry}>
+      <Show when={failed() && !props.upload.refused && props.onRetry}>
         {(retry) => (
           <Button
             variant="ghost"

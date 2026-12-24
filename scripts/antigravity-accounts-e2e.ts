@@ -211,6 +211,7 @@ interface Report {
   pool?: { error: string; savedPoolIgnored: boolean; turnedOff: boolean };
   idleUsage?: { processesStarted: number };
   idleReset?: { resetPassed: boolean; usageReads: number; processesStarted: number; freshReading: boolean };
+  idleAsked?: Record<"soon" | "polled" | "asked", number> & { failed: boolean; processesStarted: number };
   idleVerify?: Record<
     "unverified" | "waiting" | "verified",
     { sent: number; reading: boolean; verifyAccount: boolean }
@@ -899,6 +900,24 @@ try {
   };
   Date.now = () => clockNow() + skewMs;
   try {
+    const accountReads = async () =>
+      (await entries()).filter((entry) => entry.event === "usage" && entry.target === accountToken).length;
+    const startsBeforeAsk = count(await entries(), "start");
+    const ask = async () => {
+      const before = await accountReads();
+      const { failedAccountIds } = await runCauseEffect(idleRuntime.readUsageNow("antigravity"));
+      return { sent: (await accountReads()) - before, failed: failedAccountIds.includes(account.id) };
+    };
+    const soon = await ask();
+    const polled = await readAfter(2);
+    const asked = await ask();
+    report.idleAsked = {
+      soon: soon.sent,
+      polled: polled.sent,
+      asked: asked.sent,
+      failed: asked.failed,
+      processesStarted: count(await entries(), "start") - startsBeforeAsk,
+    };
     await writeFile(verifyFlag, "");
     const unverified = await readAfter((Date.parse(FAR_RESET) - clockNow()) / 60_000 + 1);
     await rm(verifyFlag);
@@ -908,6 +927,11 @@ try {
   } finally {
     Date.now = clockNow;
   }
+  assert.deepEqual(
+    report.idleAsked,
+    { soon: 0, polled: 0, asked: 1, failed: false, processesStarted: 0 },
+    "a refresh by the user reads the usage of an idle account again after a minute, a poll does not",
+  );
   assert.ok(report.idleVerify.unverified.verifyAccount, "an idle account shows that Google must verify it");
   assert.equal(report.idleVerify.waiting.sent, 0, "no read half a minute after the failed read");
   assert.equal(

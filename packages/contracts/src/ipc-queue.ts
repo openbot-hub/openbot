@@ -87,6 +87,15 @@ export function routineRunsTurn(
   );
 }
 
+export function isRunningAgentRequest({ sender, recipientAgentId, status, expectsReply }: QueueDelivery): boolean {
+  return (
+    sender.kind === "agent" &&
+    sender.agentId !== recipientAgentId &&
+    expectsReply !== false &&
+    (status === "starting" || status === "running")
+  );
+}
+
 export function isQueueDelivery(value: unknown): value is QueueDelivery {
   return (
     isDynamicRecord(value) &&
