@@ -172,9 +172,7 @@ function openCodeRetryUpdate(update: SessionUpdate, redact: (text: string) => st
     return {
       attempt,
       cause,
-      rateLimitFailure: sourceText("error.provider.opencodeRateLimited", {
-        detail: shownFailureDetail(redact(message)),
-      }),
+      rateLimitFailure: providerRefusal("error.provider.opencodeRateLimited", redact(message)),
       ...nextRetryTime(retry.nextRetryAt),
       ...limitRetryAfter(type, retry.error.retryAfterMs),
     };
@@ -251,10 +249,34 @@ const OPENCODE_STATUS_PREFIX = /^Provider request failed with HTTP \d{3}: /u;
 
 const NO_REFUSAL_REASON = /^(?:$|<|[{[]|Provider request failed with HTTP \d{3}\b)/u;
 
+function readableRefusalReason(text: string): string | null {
+  const reason = text.replace(/\s+/gu, " ").trim().replace(OPENCODE_STATUS_PREFIX, "");
+  return NO_REFUSAL_REASON.test(reason) ? null : reason;
+}
+
+const CHAT_ERROR_LIMIT = 300;
+
+const REFUSAL_REASON_ROOM: Partial<Record<keyof SourceMessages, number>> = {
+  "error.provider.opencodeRateLimited": 139,
+  "error.provider.opencodeBilling": 71,
+  "error.provider.opencodeModelUnavailable": 200,
+  "error.provider.opencodeProviderFailed": 155,
+};
+
+function providerRefusal(key: OpenCodeRequestFailureKey, reason: string): string {
+  const withAdvice = sourceText(key, { detail: shownFailureDetail(reason) });
+  const room = REFUSAL_REASON_ROOM[key];
+  if (room === undefined || Array.from(reason).length <= room) return withAdvice;
+  const readable = readableRefusalReason(reason);
+  if (readable === null) return withAdvice;
+  const reasonAlone = shownFailureDetail(readable, CHAT_ERROR_LIMIT);
+  return userErrorMessage(reasonAlone, withAdvice) === reasonAlone ? reasonAlone : withAdvice;
+}
+
 function endpointRefusal(provider: string, savedReason: string): string {
   const withoutReason = sourceText("error.provider.customEndpointAccessRefused", { provider });
-  const reason = savedReason.replace(/\s+/gu, " ").trim().replace(OPENCODE_STATUS_PREFIX, "");
-  if (NO_REFUSAL_REASON.test(reason)) return withoutReason;
+  const reason = readableRefusalReason(savedReason);
+  if (reason === null) return withoutReason;
   const withReason = sourceText("error.provider.customEndpointRefusalReason", {
     provider,
     detail: shownFailureDetail(reason, ENDPOINT_REFUSAL_ROOM - provider.length),
@@ -341,6 +363,8 @@ const OPENCODE_REQUEST_FAILURES = [
     /\b(?:cannot|unable to|could not) connect\b|\bfetch failed\b|\bfailed to fetch\b|\bgetaddrinfo\b|\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b|\bsocket hang up\b/iu,
   ],
 ] as const satisfies readonly (readonly [keyof SourceMessages, RegExp])[];
+
+type OpenCodeRequestFailureKey = (typeof OPENCODE_REQUEST_FAILURES)[number][0];
 
 const FREE_LIMIT_LONGEST_RESET_MS = 7 * 86_400_000;
 const FREE_LIMIT_MINUTES_SHOWN_BELOW = 120;
@@ -526,7 +550,9 @@ function openCodeRequestFailure(
         ? "error.provider.opencodeModelUnavailable"
         : undefined);
   if (!key) return errorName === "provider.quota" ? redact(reason) : detail;
-  return sourceText(key, { detail: shownFailureDetail(redact(reason)) });
+  if (key === "error.provider.opencodeProviderFailed" && isOpenCodeInvalidRequest(error))
+    return sourceText(key, { detail: shownFailureDetail(redact(reason)) });
+  return providerRefusal(key, redact(reason));
 }
 
 function isGenericOpenCodeRefusal(error: unknown, message: string, detail: string): boolean {

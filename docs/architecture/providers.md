@@ -1559,6 +1559,15 @@ text stays under the 300 characters of the chat in every language. No message, a
 or a message that `@openbot/user-errors` replaces with its own text keeps
 `error.provider.customEndpointAccessRefused`.
 
+For a rate limit, a billing refusal, an unavailable model or a provider failure, OpenBot shows its own
+advice and the provider's reason. When both do not fit in the 300 characters of the chat in every
+language, the chat shows only the reason, up to 300 characters, because the remedy is often at its
+end (`providerRefusal` in `acp-flavor-opencode.ts`, #38671). `REFUSAL_REASON_ROOM` holds the room
+that the longest translation of each advice leaves: change it when a translation gets longer. The
+advice stays, with the reason cut at 200 characters, for a web page, raw JSON or a reason that
+`@openbot/user-errors` replaces with its own text. It also stays for a refused chat
+(`provider.invalid-request`), because OpenBot reads that text to start a new session.
+
 OpenCode 2.4.5 fails a turn with `errorName: "output-limit"` after three replies end with
 `finish: "length"` (#35035). A local server such as vLLM also ends a reply with `length` when the
 prompt fills the whole context window, and OpenCode sends no `usage_update` for a failed turn. The
