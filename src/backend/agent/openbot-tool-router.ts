@@ -257,6 +257,7 @@ import {
   type ClientBrowser,
   isClientBrowserCall,
   OpenedChromeTabs,
+  outsideAnswerRefusal,
   runClientBrowserTool,
   withClientTabs,
   withOpenedTabs,
@@ -1386,6 +1387,10 @@ export class OpenBotToolRouter {
               if (signal?.aborted) return;
               const agent = this.#conversation.requireKnownAgent(agentId);
               const turn = this.#chromeTurn(agentId, toolRequest.params.turnId, toolRequest.params.threadId);
+              if (turn.mayAnswerOutside) {
+                client.respond(toolRequest.id, outsideAnswerRefusal(this.#clientBrowser, turn.requesters));
+                return;
+              }
               const result = yield* runClientBrowserTool(
                 this.#clientBrowser,
                 turn.requesters,
@@ -5021,9 +5026,15 @@ export class OpenBotToolRouter {
   }
 
   appChrome(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean {
-    const { requesters, fromApp } = this.#chromeTurnOf(agentId, threadId ?? agentId, deliveries);
+    const { requesters, fromApp, mayAnswerOutside } = this.#chromeTurnOf(agentId, threadId ?? agentId, deliveries);
     const [requester, ...others] = requesters;
-    return fromApp && requester !== undefined && !others.length && Boolean(this.#clientBrowser?.tabs(requester));
+    return (
+      fromApp &&
+      !mayAnswerOutside &&
+      requester !== undefined &&
+      !others.length &&
+      Boolean(this.#clientBrowser?.tabs(requester))
+    );
   }
 
   #chromeTurn(agentId: string, turnId: string, threadId: string): ChromeTurn {
@@ -5032,18 +5043,22 @@ export class OpenBotToolRouter {
 
   #chromeTurnOf(agentId: string, threadId: string, deliveries: readonly DeliveryContext[]): ChromeTurn {
     if (deliveries.some(({ delivery }) => this.#fromChrome(delivery.id)))
-      return { requesters: this.#requestersOf(deliveries, this.#channelPeople), fromApp: false };
-    const answersPeopleHere =
-      this.#isPersonChat(agentId, threadId) &&
-      !deliveries.some(({ delivery }) => this.#mailbox.answersOutsideChat(delivery.id));
-    return { requesters: answersPeopleHere ? this.#requestersOf(deliveries) : [], fromApp: true };
+      return {
+        requesters: this.#requestersOf(deliveries, this.#channelPeople),
+        fromApp: false,
+        mayAnswerOutside: false,
+      };
+    const requesters = this.#isPersonChat(agentId, threadId) ? this.#requestersOf(deliveries) : [];
+    const mayAnswerOutside =
+      requesters.length > 0 && deliveries.some(({ delivery }) => this.#mailbox.mayAnswerOutsideChat(delivery.id));
+    return { requesters, fromApp: true, mayAnswerOutside };
   }
 
   #withChromeTabs(result: DynamicToolResult, agentId: string, turnId: string, threadId: string): DynamicToolResult {
-    const { requesters, fromApp } = this.#chromeTurn(agentId, turnId, threadId);
+    const { requesters, fromApp, mayAnswerOutside } = this.#chromeTurn(agentId, turnId, threadId);
     if (!fromApp) return withClientTabs(result, this.#clientBrowser, requesters);
     const [requester, ...others] = requesters;
-    return requester === undefined || others.length
+    return requester === undefined || others.length || mayAnswerOutside
       ? result
       : withOpenedTabs(result, this.#clientBrowser, requester, agentId, this.#openedChromeTabs);
   }

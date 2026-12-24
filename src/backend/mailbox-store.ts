@@ -787,10 +787,15 @@ export class MailboxStore {
     return message?.messaging ? structuredClone(message.messaging) : null;
   }
 
-  answersOutsideChat(deliveryId: string): boolean {
+  mayAnswerOutsideChat(deliveryId: string): boolean {
     const delivery = this.#deliveryById(deliveryId);
     const message = delivery ? this.#messageById(delivery.messageId) : undefined;
-    return (message?.messaging ?? message?.messagingReturn) !== undefined;
+    if (!message || message.messaging || message.messagingReturn) return true;
+    if (message.sender.kind !== "agent") return false;
+    const sourceTurn = this.#sourceTurnIds().get(message.id);
+    if (sourceTurn === undefined) return true;
+    const { origins, untraced } = this.turnTrace(message.sender.agentId, sourceTurn, false);
+    return origins.length > 0 || untraced;
   }
 
   #answerReturn(input: EnqueueInput, recipients: readonly string[]): MessagingOrigin | undefined {
@@ -3096,7 +3101,7 @@ export class MailboxStore {
     return this.turnTrace(agentId, turnId).origins.length > 0;
   }
 
-  turnTrace(agentId: string, turnId: string): TurnTrace {
+  turnTrace(agentId: string, turnId: string, activeOnly = true): TurnTrace {
     const sourceTurnIds = this.#sourceTurnIds();
     const messages = this.#messagesById();
     const seen = new Set<string>();
@@ -3133,7 +3138,7 @@ export class MailboxStore {
       }
       if (!found) trace.untraced = true;
     };
-    collect(agentId, turnId, true);
+    collect(agentId, turnId, activeOnly);
     return trace;
   }
 

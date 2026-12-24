@@ -66,6 +66,7 @@ export class OpenedChromeTabs {
 export interface ChromeTurn {
   requesters: readonly string[];
   fromApp: boolean;
+  mayAnswerOutside: boolean;
 }
 
 function memberKey(memberId: string): string {
@@ -135,6 +136,8 @@ export const CHROME_DROPPED =
   "The connection to the person's Chrome dropped for a moment, so this action may not have run. Wait a few seconds, then check the page and try again if needed. If it fails again, tell the person.";
 const APP_SHARING_STOPPED =
   'The person\'s Chrome is not connected now: "Share browser tabs" is off in the OpenBot extension, or the extension lost its connection to OpenBot. Tell the person, and do not move the work to the OpenBot browser without asking.';
+const MAY_ANSWER_OUTSIDE =
+  "The person's Chrome is not available in this turn, because the turn also handles work whose answer can go to a chat app. Do not move the request to the OpenBot browser without asking. Finish that work, and ask the person to send the request again after it.";
 const APP_OPEN_DROPPED = `${CHROME_DROPPED} The new tab can be open in Chrome, but you cannot see it from this chat, so ask the person to look before you open the address again.`;
 const NOT_OPENED_HERE =
   'From this chat, you can use only the Chrome tabs that you opened, and this is not one of them now. For a page, call open with browser: "chrome" again. To use a tab that the person opened, ask the person to send the request from the OpenBot side panel in Chrome.';
@@ -148,6 +151,10 @@ function notSharedText(browser: ClientBrowser | null, requesters: readonly strin
   if (requester === undefined) return requesters.length ? MANY_REQUESTERS : NOT_SHARED;
   if (browser?.tabs(requester)) return FAILURES["not-found"];
   return browser?.dropped(requester) ? CHROME_DROPPED : SHARING_STOPPED;
+}
+
+export function outsideAnswerRefusal(browser: ClientBrowser | null, requesters: readonly string[]): DynamicToolResult {
+  return failure(requesters.some((id) => browser?.tabs(id)) ? MAY_ANSWER_OUTSIDE : NOT_SHARED);
 }
 
 function appRefusal(browser: ClientBrowser | null, requesters: readonly string[], openedTab: string | null): string {

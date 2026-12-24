@@ -326,6 +326,7 @@ try {
   await runCauseEffect(agents.initialize());
   const lead = await createAgent("Lead");
   const helper = await createAgent("Helper");
+  const scout = await createAgent("Scout");
 
   const joined = await openChannel("joined", [lead.id]);
   const joinedTurn = await joined.start(ANN, true);
@@ -402,7 +403,7 @@ try {
   const finishTurn = async (turnId: string) => {
     appendFileSync(commandFile, `${JSON.stringify({ turnId, finish: true })}\n`);
     await waitFor("the direct turn to end", () =>
-      fakeEvents().some((event) => event.event === "turn-end" && event.turnId === turnId),
+      [lead.id, helper.id, scout.id].every((id) => mailbox.findDeliveriesByTurn(id, turnId).length === 0),
     );
   };
   const startChat = async (name: string, person: Person | undefined, fromChrome = false) => {
@@ -538,17 +539,29 @@ try {
     arguments: { recipientAgentIds: [helper.id], text: "HOLD-direct-outside read the page", expectsReply: true },
   });
   const outsideTurn = await heldTurn("direct-outside");
-  const [insideRequest] = (
-    await runCauseEffect(agents.sendMessage({ agentId: helper.id, text: "Use my own Chrome for that." }, ANN))
-  ).deliveries;
-  assert.ok(insideRequest, "Ann's message to the helper has no delivery.");
-  await joinTurn(helper.id, insideRequest.id, outsideTurn);
-  const outside = await reachesNoChrome(outsideTurn, "steer");
-  check(
-    "a person's request that joins a turn for a chat-app request reaches no Chrome",
-    outside.passed && mailbox.findDeliveriesByTurn(helper.id, outsideTurn).length === 2,
-    outside.answers,
-  );
+  await command(outsideTurn, {
+    namespace: "openbot",
+    tool: "send_message",
+    arguments: { recipientAgentIds: [scout.id], text: "HOLD-direct-chain read the page", expectsReply: true },
+  });
+  const chainTurn = await heldTurn("direct-chain");
+  for (const [agent, turnId, steps] of [
+    [helper, outsideTurn, "one step"],
+    [scout, chainTurn, "two steps"],
+  ] as const) {
+    const [request] = (
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Use my own Chrome for that." }, ANN))
+    ).deliveries;
+    assert.ok(request, "Ann's message has no delivery.");
+    await joinTurn(agent.id, request.id, turnId);
+    const outside = await reachesNoChrome(turnId, "steer", "whose answer can go to a chat app");
+    check(
+      `a person's request that joins work for a chat-app request, ${steps} away, reaches no Chrome`,
+      outside.passed && mailbox.findDeliveriesByTurn(agent.id, turnId).length === 2,
+      outside.answers,
+    );
+  }
+  await finishTurn(chainTurn);
   await finishTurn(outsideTurn);
   await finishTurn(messagingTurn);
 
@@ -595,8 +608,8 @@ try {
   await joinTurn(lead.id, teammate.id, askingTurn);
   const afterTeammate = await usesOwnTab(askingTurn);
   check(
-    "another agent's message that joins a person's turn does not end the work in Chrome",
-    beforeTeammate.passed && afterTeammate.passed,
+    "another agent's message that joins a person's turn does not end the work in Chrome, and does not carry the rule",
+    beforeTeammate.passed && afterTeammate.passed && !hasChromeNote(askingTurn, "steer"),
     [beforeTeammate.answers, afterTeammate.answers],
   );
   await finishTurn(askedTurn);
