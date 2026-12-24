@@ -249,6 +249,8 @@ interface Report {
     keptAfterReplacement: boolean;
     keptAfterRevert: boolean;
     droppedWhenOff: boolean;
+    keptWithSubagentAfterRelease: boolean;
+    replacedAfterSubagent: boolean;
     replacedAfterRestart: boolean;
   };
   delete?: { thread: string; archivedBeforeReturn: boolean; workspaceRemoved: boolean };
@@ -480,6 +482,22 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
   const reverted = await turn();
   save("SHARED-RULE-NEW", false);
   const off = await turn();
+  control({ subagent: true });
+  const delegating = await turn();
+  const releaseFrom = protocol().length;
+  await createAgent(app, "Release");
+  await waitFor(
+    "the idle release beside a working subagent",
+    () => count("thread/unsubscribe", delegating.session, releaseFrom) > 0,
+  );
+  save("SHARED-RULE-SUBAGENT");
+  const withSubagent = await turn();
+  const keptWithSubagentAfterRelease = withSubagent.kept && count("thread/archive", delegating.session) === 0;
+  control({});
+  await waitFor("the subagent to end", () =>
+    protocol().some((line) => line.sent && line.threadId === `child-of-${delegating.session}`),
+  );
+  const afterSubagent = await turn();
   await runCauseEffect(app.agents.stop());
   app.database.close();
   sharedInstructions = { enabled: true, aboutUser: "", rules: "SHARED-RULE-LATER" };
@@ -495,6 +513,8 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
     keptAfterReplacement: next.kept,
     keptAfterRevert: reverted.kept,
     droppedWhenOff: !off.kept && off.rules === null,
+    keptWithSubagentAfterRelease,
+    replacedAfterSubagent: !afterSubagent.kept && afterSubagent.rules === "SHARED-RULE-SUBAGENT",
     replacedAfterRestart: !restarted.kept && restarted.rules === "SHARED-RULE-LATER",
   };
 }

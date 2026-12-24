@@ -1765,10 +1765,10 @@ export class ThreadLifecycle {
       this.toolFingerprint(agent, configs, own, approvals, toolRuntimes, environment, proxy, instructionsFile),
     );
     if (storedFingerprint === fingerprint)
-      return yield* this.#keepsSharedInstructions(sessionId, givenSharedInstructions);
+      return yield* this.#keepsSharedInstructions(client, sessionId, givenSharedInstructions);
     if (section && (yield* matches(approvals, [section]))) {
       yield* this.#writeToolManifest(sessionId, fingerprint, approvals, givenSharedInstructions);
-      return yield* this.#keepsSharedInstructions(sessionId, givenSharedInstructions);
+      return yield* this.#keepsSharedInstructions(client, sessionId, givenSharedInstructions);
     }
     if (storedApprovals === undefined) return false;
     const sessionApprovals = yield* threadStep(() => decodeToolApprovals(JSON.parse(storedApprovals))).pipe(
@@ -1777,17 +1777,18 @@ export class ThreadLifecycle {
     if (!sessionApprovals || approvalRevoked(sessionApprovals, approvals)) return false;
     if (!(yield* matches(sessionApprovals, section ? [null, section] : [null]))) return false;
     yield* this.#writeToolManifest(sessionId, fingerprint, approvals, givenSharedInstructions);
-    return yield* this.#keepsSharedInstructions(sessionId, givenSharedInstructions);
+    return yield* this.#keepsSharedInstructions(client, sessionId, givenSharedInstructions);
   });
 
   readonly #keepsSharedInstructions = Effect.fn("ThreadLifecycle.keepsSharedInstructions")(function* (
     this: ThreadLifecycle,
+    client: AgentClient,
     sessionId: string,
     given: string,
   ) {
     if (given === sharedInstructionsFingerprint(this.#sharedInstructions())) return true;
-    const holder = this.#conversation.openClientFor(sessionId);
-    if (!holder?.running || !holder.archiveEndsWork) return false;
+    const holder = this.#conversation.openClientFor(sessionId) ?? client;
+    if (!holder.running || !holder.archiveEndsWork) return false;
     const work = yield* Effect.result(holder.archiveEndsWork(sessionId));
     return Result.isFailure(work) || work.success;
   });
