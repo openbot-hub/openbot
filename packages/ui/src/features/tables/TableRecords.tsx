@@ -184,7 +184,7 @@ export function TableRecords(props: {
       });
       setRecords(keepSameRecords(before, read));
       const current = untrack(selected);
-      if (current) setSelected(followRecord(before, read, current));
+      if (current) setSelected(followRecord(before, read, current, mode !== "replace"));
       if (mode === "replace") scroller()?.scrollTo({ top: 0 });
     } catch (caught) {
       if (token !== run || mode === "refresh") return;
