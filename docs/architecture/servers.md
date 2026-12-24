@@ -650,7 +650,10 @@ for each end: the End button, another chat, a lost connection and a session that
 user speaks while they end the call, the client turns the microphone off, sends `audioStreamEnd` and waits up
 to 2 seconds for the last transcript, because Google sends the text of a sentence only when the sentence is
 complete. The client keeps all words that the agent did not get, also when the voice said something after
-them: it cannot know if "Sure, I'll do that" is an answer. It leaves out a goodbye. While the user edits a queued message, the words wait and go to the message box when the edit ends. After a lost connection,
+them: it cannot know if "Sure, I'll do that" is an answer. It leaves out a goodbye. Words count as sent only
+when they are in the request or in the user lines of an `ask` that the host accepted: at most 20 lines, and a
+long line is split at 4,000 characters. When the host cannot give the request to the agent, it sends the
+reason as the answer event and then refuses the `ask`, so the client keeps the words. While the user edits a queued message, the words wait and go to the message box when the edit ends. After a lost connection,
 the voice bar says that the call ended until the user starts it again.
 
 Each member has at most one session; a new start ends the earlier one. The start needs an open event
