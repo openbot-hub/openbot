@@ -754,7 +754,7 @@ export class AgentTasks implements TaskLanes {
     this.#userStops.delete(task.taskId);
     this.#reportResults.delete(task.taskId);
     this.#turnEndWaiters.delete(task.taskId);
-    this.#closedWithWork.delete(task.taskId);
+    this.#closedWithWork.delete(task.threadId);
     this.#store.delete(task.taskId);
     this.changed(task.agentId);
   }
@@ -769,14 +769,12 @@ export class AgentTasks implements TaskLanes {
   }
 
   closeWithWork(task: AgentThreadRecord): void {
-    this.#closedWithWork.add(task.taskId);
+    this.#closedWithWork.add(task.threadId);
     this.close(task);
   }
 
-  threadClosedWithWork(agentId: string, threadId: string | null): AgentThreadRecord | null {
-    if (threadId === null || this.#closedWithWork.size === 0) return null;
-    const task = this.#store.taskForThread(threadId);
-    return task && task.agentId === agentId && this.#closedWithWork.has(task.taskId) ? task : null;
+  threadClosedWithWork(threadId: string): boolean {
+    return this.#closedWithWork.has(threadId);
   }
 
   archiveStartedWhenIdle(agentId: string, taskId: string): void {
@@ -820,7 +818,7 @@ export class AgentTasks implements TaskLanes {
 
   reopen(task: AgentThreadRecord): void {
     if (task.closedAt !== null) this.#requireRoom(task.agentId, task.routineId);
-    this.#closedWithWork.delete(task.taskId);
+    this.#closedWithWork.delete(task.threadId);
     this.#store.reopen(task.taskId);
     this.#hooks.reopened?.(task);
     this.#conversation.registerTaskThread(task.agentId, task.threadId);
@@ -926,8 +924,8 @@ export class AgentTasks implements TaskLanes {
       this.#stoppedTurns.delete(taskId);
       this.#userStops.delete(taskId);
       this.#reportResults.delete(taskId);
-      this.#closedWithWork.delete(taskId);
     }
+    for (const threadId of this.#store.threadIdsForAgent(agentId)) this.#closedWithWork.delete(threadId);
     this.#store.deleteForAgent(agentId);
   }
 

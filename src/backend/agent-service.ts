@@ -10375,9 +10375,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#returnTaskAnswers(input);
     yield* this.#stopTask(input, false, byUser);
     if (running) yield* running.pipe(Effect.timeoutOption(TASK_STOP_WAIT_MS));
-    yield* this.#stopThreadBackgroundWork(
-      yield* lifecycleStep("find task", () => this.#tasks.requireClosable(input.agentId, input.taskId)),
-    );
     yield* this.#returnTaskAnswers(input);
     const task = yield* lifecycleStep("find task", () => {
       const found = this.#tasks.requireClosable(input.agentId, input.taskId);
@@ -10386,44 +10383,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       return found;
     });
     this.#tasks.closeWithWork(task);
-    this.#endClosedThreadWork(task.agentId, task.threadId);
+    yield* this.#endClosedThreadWork(task.agentId, task.threadId);
     yield* this.#tasks.releaseHeldRequests(task);
     this.#attention.expireDetached(task.agentId, task.threadId);
     yield* this.#memoryReview.threadClosed(task.agentId, task.threadId);
     this.#drain.scheduleDrain(task.agentId);
   }).bind(this);
 
-  readonly #stopThreadBackgroundWork = Effect.fn("AgentService.stopThreadBackgroundWork")(function* (
+  readonly #endClosedThreadWork = Effect.fn("AgentService.endClosedThreadWork")(function* (
     this: AgentService,
-    task: AgentThreadRecord,
+    agentId: string,
+    threadId: string,
   ) {
-    const stopped = yield* Effect.result(this.#turn.stopThreadBackgroundWork(task.agentId, task.threadId));
-    if (Result.isFailure(stopped))
-      logger.warn("Could not stop the background work of a closed thread.", {
-        agentId: task.agentId,
-        error: stopped.failure.cause,
-      });
-  }).bind(this);
-
-  #endClosedThreadWork(agentId: string, threadId: string | null): void {
-    const task = this.#tasks?.threadClosedWithWork(agentId, threadId);
-    if (!task || this.#scope.state._tag === "Closed") return;
-    const turnId = this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId;
+    if (!this.#tasks.threadClosedWithWork(threadId)) return;
+    const turnId = this.#conversation.loadedExecutionSnapshot(threadId)?.activeTurnId;
     if (turnId && !this.#turn.selfStartedTurn(turnId)) return;
-    const work = turnId
-      ? this.#interruptTurn(agentId, turnId, task.threadId).pipe(
-          Effect.catch((failure) =>
-            Effect.sync(() =>
-              logger.warn("Could not stop a turn that started in a closed thread.", {
-                agentId,
-                error: failure.cause,
-              }),
-            ),
-          ),
-        )
-      : this.#stopThreadBackgroundWork(task);
-    Effect.runFork(work.pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
-  }
+    const work: Effect.Effect<unknown, { readonly cause: unknown }> = turnId
+      ? this.#interruptTurn(agentId, turnId, threadId)
+      : this.#turn.stopThreadBackgroundWork(agentId, threadId);
+    const ended = yield* Effect.result(work);
+    if (Result.isFailure(ended))
+      logger.warn("Could not stop the work of a closed thread.", { agentId, error: ended.failure.cause });
+  }).bind(this);
 
   archiveTasks(input: ArchiveAgentTasksInput): ArchivedAgentTaskIds {
     const archived = this.#tasks.archiveIdle(input.agentId, input.taskIds);
@@ -12191,8 +12172,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const keptFromClients =
       this.channels?.event(event) || this.messaging?.event(event, this.#scope) || this.#tasks?.event(event);
     if (!keptFromClients) this.emit("event", event, memberId);
-    if (event.type === "turn-started" || event.type === "turn-completed")
-      this.#endClosedThreadWork(event.agentId, event.threadId);
+    if (
+      (event.type === "turn-started" || event.type === "turn-completed") &&
+      event.threadId !== null &&
+      this.#tasks?.threadClosedWithWork(event.threadId) &&
+      this.#scope.state._tag !== "Closed"
+    )
+      Effect.runFork(
+        this.#endClosedThreadWork(event.agentId, event.threadId).pipe(
+          Effect.forkIn(this.#scope, { startImmediately: true }),
+        ),
+      );
     if (event.type === "turn-started" || event.type === "turn-completed" || event.type === "queue-changed")
       this.#announceWorkingAgents(keptFromClients === true && event.type === "turn-started");
     if (keptFromClients) return;
