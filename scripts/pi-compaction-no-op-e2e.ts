@@ -133,6 +133,7 @@ const report: {
     usedTokensAfterCompaction: number | null;
     usedTokensAfterReply: number | null;
   };
+  piCompactsItself?: Record<string, { status: string | null; beforeTokens: number | null; usedTokens: number | null }>;
   passed: boolean;
   failures: string[];
   error?: string;
@@ -261,6 +262,37 @@ try {
     report.failures.push(
       `After the next reply, the context usage is ${report.unknownUsage.usedTokensAfterReply}, not ${TOKENS_AFTER_REPLY}.`,
     );
+
+  report.piCompactsItself = {};
+  for (const earlier of ["none", "failed"]) {
+    await rm(join(root, "compacts-itself"), { force: true });
+    setContextTokens(TOKENS_BEFORE_COMPACTION);
+    const { id } = await createAgent(`Earlier-${earlier}`);
+    await waitForProvider(
+      "the reading before Pi compacts itself",
+      () => contextState(id)?.usage?.usedTokens === TOKENS_BEFORE_COMPACTION,
+    );
+    if (earlier === "failed") {
+      writeFileSync(join(root, "compact-fails"), "");
+      await compactByHand(id, null);
+    }
+    const before = contextState(id)?.compaction?.status ?? "none";
+    if (before !== earlier) report.failures.push(`The earlier compaction is ${before}, not ${earlier}.`);
+    writeFileSync(join(root, "compacts-itself"), "");
+    const prompts = await logged("prompt");
+    await runCauseEffect(agents.sendMessage({ agentId: id, text: "Next message." }));
+    await waitForProvider("the turn that Pi compacts to start", async () => (await logged("prompt")) > prompts);
+    await waitForProvider("the turn that Pi compacts to end", () => idle(id));
+    const state = contextState(id);
+    const seen = {
+      status: state?.compaction?.status ?? null,
+      beforeTokens: state?.compaction?.beforeTokens ?? null,
+      usedTokens: state?.usage?.usedTokens ?? null,
+    };
+    report.piCompactsItself[earlier] = seen;
+    if (seen.status !== "completed" || seen.beforeTokens !== TOKENS_BEFORE_COMPACTION || seen.usedTokens !== null)
+      report.failures.push(`After Pi compacts itself (earlier: ${earlier}), the state is ${JSON.stringify(seen)}.`);
+  }
 
   report.passed = report.failures.length === 0;
 } catch (error) {

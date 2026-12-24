@@ -346,6 +346,12 @@ export class ContextCompaction {
       this.#unknownAfterCompaction.add(threadId);
       return;
     }
+    if (display.compaction?.status !== "completed" || display.compaction.beforeTokens === undefined) {
+      display.compaction = null;
+      this.#unknownAfterCompaction.add(threadId);
+      this.observeCompaction(threadId, "completed");
+      return;
+    }
     display.usage = null;
     this.#scheduleUsageChange();
   }

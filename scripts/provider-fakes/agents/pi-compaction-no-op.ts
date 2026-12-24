@@ -57,11 +57,20 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
         usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
       },
     });
+    if (existsSync(join(fakeDir, "compacts-itself"))) {
+      write({ type: "compaction_start", reason: "threshold" });
+      writeFileSync(join(fakeDir, "context-tokens"), "unknown");
+      write({ type: "compaction_end", reason: "threshold", aborted: false, willRetry: false });
+    }
     write({ type: "agent_settled" });
   },
   compact: (command) => {
     const tokensBefore = contextTokens();
     log({ event: "compact", contextTokens: tokensBefore });
+    if (existsSync(join(fakeDir, "compact-fails"))) {
+      refuse(command, "Summarization failed");
+      return;
+    }
     if (!existsSync(join(fakeDir, "compacts"))) {
       refuse(command, "Nothing to compact (session too small)");
       return;
