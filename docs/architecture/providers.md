@@ -501,7 +501,8 @@ Without it, or when it fails, the review suggests nothing. The prompt adds the a
 last 20 skill questions of the agent, the last 5 saved skill changes in the chat, and the tool steps
 of the reviewed turns from their traces, failed steps and the step after each first, at most 80. The
 questions come from the agent's own chat and all its side threads (`readLatestSkillSuggestions`), because Skip stays on the
-device and the review must not ask a skipped question again. `openbot.db` is their only copy, so a
+device and the review must not ask a skipped question again. A branched thread copies its messages, so
+the copies of a question count as one. `openbot.db` is their only copy, so a
 deleted thread or history takes its questions with it. Step text passes through the secret
 redaction too. The skill rules follow the background skill review of Hermes Agent (MIT): a signal
 must fire (a correction of how the agent does a class of task, a technique that is not obvious and

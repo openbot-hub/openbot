@@ -525,12 +525,13 @@ export class ConversationQueries {
       this.#core
         .statement(
           `WITH latest AS (
-             SELECT message.thread_id, message.message_id, message.created_at, message.ordinal
+             SELECT message.thread_id, MIN(message.message_id) AS message_id, message.created_at, message.ordinal
              FROM projection_threads AS owner
              CROSS JOIN projection_thread_messages AS message INDEXED BY thread_messages_shown_order
                ON message.thread_id = owner.thread_id
              WHERE owner.agent_id = ? AND message.author = 'system'
                AND message.item_type LIKE '${SKILL_SUGGESTION_ITEM_TYPE_PREFIX}%'
+             GROUP BY message.created_at, message.item_type
              ORDER BY message.created_at DESC, message.ordinal DESC, message.message_id DESC
              LIMIT ?
            )

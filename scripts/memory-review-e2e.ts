@@ -954,11 +954,27 @@ try {
     assert.ok(!afterDelete.includes(lesson(1)), "A deleted side thread takes its question with it.");
     assert.ok(afterDelete.includes(lesson(2)), "The other questions stay.");
 
-    for (let index = 8; index <= 22; index += 1) await askInSideThread(asker.id, index);
+    for (let index = 8; index <= 21; index += 1) await askInSideThread(asker.id, index);
+    const branched = await askInSideThread(asker.id, 22);
+    service.reopenTask({ agentId: asker.id, taskId: branched.id });
+    await send(asker.id, "Go on in this thread.", branched.id);
+    const messageId = service
+      .readTask(asker.id, branched.id)
+      .messages.findLast((message) => message.author === "assistant")?.id;
+    assert.ok(messageId, "The side thread has an answer after its question.");
+    for (const requestId of ["branch-1", "branch-2", "branch-3"]) {
+      const branch = await runCauseEffect(
+        service.branchTask({ agentId: asker.id, taskId: branched.id, messageId, requestId }, "local"),
+      );
+      assert.ok(
+        service.readTask(asker.id, branch.id).messages.some((message) => message.text === lesson(22)),
+        "The branched thread has a copy of the question.",
+      );
+    }
     const latest = (await reviewSideThread(asker.id, "Work after many questions.")).prompt;
     assert.ok(!latest.includes(lesson(2)), "Only the last 20 questions go to the review.");
     for (let index = 3; index <= 22; index += 1)
-      assert.ok(latest.includes(lesson(index)), `The review sees question ${index}.`);
+      assert.equal(latest.split(lesson(index)).length, 2, `The review sees question ${index} one time.`);
     return { promptCharacters: latest.length };
   });
 
