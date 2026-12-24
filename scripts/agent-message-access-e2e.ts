@@ -76,18 +76,35 @@ const whenReleased = (step, run) => {
   if (existsSync(RELEASE + step)) return run();
   setTimeout(() => whenReleased(step, run), 10);
 };
+const steerable = new Map();
+const nextBatch = (threadId, turnId, step, batches, index = 0) => {
+  const batch = batches[index];
+  const next = () => nextBatch(threadId, turnId, step, batches, index + 1);
+  if (!batch) return finish(threadId, turnId);
+  if (batch === "steer") return steerable.set(turnId, next);
+  let open = batch.length;
+  const done = () => {
+    open -= 1;
+    if (open === 0) next();
+  };
+  batch.forEach((call, position) => requestTool(threadId, turnId, step, call, "-" + index + "-" + position, done));
+};
 const callTool = (threadId, turnId, step) => {
   const call = step ? JSON.parse(readFileSync(PLAN, "utf8"))[step] : undefined;
   if (!call) return setTimeout(() => finish(threadId, turnId), 20);
-  const id = "tool-" + turnId;
-  waiting.set(id, { threadId, turnId, step });
+  if (Array.isArray(call)) return nextBatch(threadId, turnId, step, call);
+  return requestTool(threadId, turnId, step, call, "", () => finish(threadId, turnId));
+};
+const requestTool = (threadId, turnId, step, call, suffix, done) => {
+  const id = "tool-" + turnId + suffix;
+  waiting.set(id, { step, done });
   return write({
     id,
     method: "item/tool/call",
     params: {
       threadId,
       turnId,
-      callId: "call-" + turnId,
+      callId: "call-" + turnId + suffix,
       namespace: "openbot",
       tool: "tool_call",
       arguments: { name: "openbot." + call.tool, arguments: call.args },
@@ -156,6 +173,13 @@ const answer = (message) => {
       }
       return callTool(params.threadId, turnId, step);
     }
+    case "turn/steer": {
+      const next = steerable.get(params.expectedTurnId);
+      if (!next) return write({ id: message.id, error: { code: -32600, message: "no active turn to steer" } });
+      steerable.delete(params.expectedTurnId);
+      write({ id: message.id, result: { turnId: params.expectedTurnId } });
+      return next();
+    }
     case "turn/interrupt": {
       write({ id: message.id, result: {} });
       return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
@@ -178,7 +202,7 @@ process.stdin.on("data", (chunk) => {
         const turn = waiting.get(message.id);
         waiting.delete(message.id);
         appendFileSync(LOG, JSON.stringify({ step: turn.step, result: message.result ?? null, error: message.error ?? null }) + "\\n");
-        finish(turn.threadId, turn.turnId);
+        turn.done();
       }
     }
     newline = buffer.indexOf("\\n");
@@ -811,6 +835,89 @@ async function checkTeammateThreads() {
   );
 }
 
+const sentMessage = z.object({ messageId: z.string(), thread: z.object({ taskId: z.string() }).optional() });
+
+async function checkRepeatedMessages() {
+  const lead = await create("Repeater");
+  const worker = await create("Receiver");
+  const message = (args: TeammateMessage) => ({
+    tool: "send_message",
+    args: { recipientAgentIds: [worker.id], expectsReply: false, ...args },
+  });
+  const status = message({ text: "Status: ready." });
+  const run = async (step: string, batches: (ReturnType<typeof message>[] | "steer")[], beforeSteer = 0) => {
+    writeFileSync(planFile, JSON.stringify({ ...JSON.parse(readFileSync(planFile, "utf8")), [step]: batches }));
+    const results = (count: number) =>
+      waitFor(`${count} ${step} tool results`, () => {
+        const found = toolLogs().filter((item) => item.step === step);
+        return found.length >= count ? found : null;
+      });
+    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: `STEP:${step}` }, PERSON));
+    if (beforeSteer > 0) {
+      await results(beforeSteer);
+      await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Ask once more." }, PERSON));
+    }
+    const calls = batches.flatMap((batch) => (batch === "steer" ? [] : batch));
+    const entries = await results(calls.length);
+    await idle(lead.id);
+    await idle(worker.id);
+    return entries.map((entry) => {
+      assert.ok(entry.result?.success, JSON.stringify(entry));
+      return sentMessage.parse(JSON.parse(entry.result.contentItems[0]?.text ?? ""));
+    });
+  };
+  const ids = (sent: { messageId: string }[]) => sent.map(({ messageId }) => messageId);
+  const received = (text: string) =>
+    agents
+      .listQueue(worker.id)
+      .deliveries.filter((delivery) => delivery.sender.kind === "agent" && delivery.text === text).length;
+
+  const burst = ids(
+    await run("repeat-burst", [
+      [status, status, status, status, status],
+      [status],
+      [message({ text: "Status: changed." })],
+    ]),
+  );
+  pass(
+    "Identical messages in one turn reach the teammate once, also from parallel calls",
+    new Set(burst.slice(0, 6)).size === 1 && received("Status: ready.") === 1,
+    burst.join(),
+  );
+  pass(
+    "A message with new text in the same turn is sent",
+    burst[6] !== burst[0] && received("Status: changed.") === 1,
+    burst.join(),
+  );
+  const again = ids(await run("repeat-new-turn", [[status]]));
+  pass(
+    "The same message in a new turn is sent",
+    again[0] !== burst[0] && received("Status: ready.") === 2,
+    again.join(),
+  );
+  const proceed = message({ text: "Continue." });
+  const steered = ids(await run("repeat-steered", [[proceed], "steer", [proceed]], 1));
+  pass(
+    "The same message is sent again after a new message joins the turn",
+    steered[0] !== steered[1] && received("Continue.") === 2,
+    steered.join(),
+  );
+  const start = (newThreadTitle: string) =>
+    message({ text: "Check the prices.", newThreadTitle, expectsReply: undefined });
+  const started = await run("repeat-thread", [[start("Prices"), start("Prices"), start("Prices")], [start("Costs")]]);
+  const titles = agents
+    .listTasks(worker.id)
+    .tasks.map((task) => task.title)
+    .sort();
+  pass(
+    "Identical requests for a new thread start one thread, and another title starts its own",
+    new Set(started.slice(0, 3).map(({ thread }) => thread?.taskId)).size === 1 &&
+      new Set(ids(started)).size === 2 &&
+      titles.join() === "Costs,Prices",
+    `${titles.join()} ${JSON.stringify(started)}`,
+  );
+}
+
 async function checkTeammateReads() {
   const coordinator = await create("Coordinator");
   const worker = await create("Worker");
@@ -1256,6 +1363,7 @@ try {
   await checkTeammateReads();
 
   await checkTeammateThreads();
+  await checkRepeatedMessages();
   await checkStudioToolsAfterHelpers();
   await checkDeletedPreviews();
   await checkLongReplyPreviews();
