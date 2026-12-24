@@ -23,7 +23,7 @@ import { NATIVE_BAR_HEIGHT } from "@/shared/lib/native-bar";
 import { isAndroid } from "@/shared/lib/platform";
 import { useText } from "@/shared/lib/text";
 import { END_X } from "@/shared/lib/text-direction";
-import { Camera, Images, type OpenBotIcon, Paperclip, Sparkles } from "@/shared/ui/icons";
+import { Camera, Images, MessageCirclePlus, type OpenBotIcon, Paperclip, Sparkles } from "@/shared/ui/icons";
 import { saveCameraPreviewSize, useCameraPreferences } from "../model/camera-preferences";
 import { documentScannerAvailable, type ScannedPage } from "../model/document-scanner";
 import { ChatCameraContent } from "./chat-camera-panel";
@@ -143,6 +143,7 @@ export function ChatAttachmentPanel({
   keyboardOffset,
   liquidGlassAvailable,
   onClose,
+  onStartNewChat,
   onUseSkill,
   progress,
 }: {
@@ -156,6 +157,7 @@ export function ChatAttachmentPanel({
   keyboardOffset: number;
   liquidGlassAvailable: boolean;
   onClose: () => void;
+  onStartNewChat?: () => void;
   onUseSkill?: () => void;
   progress: SharedValue<number>;
 }) {
@@ -175,13 +177,14 @@ export function ChatAttachmentPanel({
   const morph = useSharedValue(0);
   const cameraWidth = Math.min(440, safeWidth - BAR_INSET * 2);
   const [keyboardInset] = useState(() => Math.max(0, (Keyboard.metrics()?.height ?? 0) - keyboardOffset));
-  const rowCount = 3 + (onUseSkill ? 1 : 0) + (context ? 1 : 0);
+  const rowCount = 3 + (onUseSkill ? 1 : 0) + (context ? 1 : 0) + (onStartNewChat ? 1 : 0);
+  const chatActionCount = (context ? 1 : 0) + (onStartNewChat ? 1 : 0);
   const roomTop = height - insets.top - keyboardInset - CAMERA_TOP_GAP;
   const openBottom = Math.max(
     anchor.bottom,
     Math.min(
       anchor.barTop + MENU_GAP,
-      roomTop - Math.max(MIN_CAMERA_HEIGHT, optionsHeight(rowCount, Boolean(context))),
+      roomTop - Math.max(MIN_CAMERA_HEIGHT, optionsHeight(rowCount, chatActionCount > 0)),
     ),
   );
   const rise = openBottom - anchor.bottom;
@@ -212,10 +215,11 @@ export function ChatAttachmentPanel({
     files: t("mobile.chat.attachment.files"),
     photos: t("mobile.chat.attachment.photos"),
     camera: t("mobile.chat.attachment.camera"),
+    newChat: t("mobile.agent.newChat.title"),
     context: t("mobile.chat.context.title"),
   };
   const [listWidth, setListWidth] = useState<number | null>(null);
-  const listHeight = useSharedValue(optionsHeight(rowCount, Boolean(context)));
+  const listHeight = useSharedValue(optionsHeight(rowCount, chatActionCount > 0));
   const openedRef = useRef(false);
 
   const keepScannedPages = useCallback((pages: ScannedPage[]) => {
@@ -314,7 +318,13 @@ export function ChatAttachmentPanel({
               setListWidth(Math.min(maxListWidth, Math.max(OPTIONS_MIN_WIDTH, width)));
             }}
           >
-            {(onUseSkill ? [labels.useSkill] : []).concat(labels.files, labels.photos, labels.camera).map((label) => (
+            {[
+              ...(onUseSkill ? [labels.useSkill] : []),
+              labels.files,
+              labels.photos,
+              labels.camera,
+              ...(onStartNewChat ? [labels.newChat] : []),
+            ].map((label) => (
               <Typography.Paragraph key={label}>{label}</Typography.Paragraph>
             ))}
             {context ? (
@@ -374,7 +384,7 @@ export function ChatAttachmentPanel({
           >
             {onUseSkill ? (
               <AttachmentOption
-                index={context ? 4 : 3}
+                index={chatActionCount + 3}
                 icon={Sparkles}
                 label={labels.useSkill}
                 foreground={foreground}
@@ -384,7 +394,7 @@ export function ChatAttachmentPanel({
               />
             ) : null}
             <AttachmentOption
-              index={context ? 3 : 2}
+              index={chatActionCount + 2}
               icon={Paperclip}
               label={labels.files}
               foreground={foreground}
@@ -393,7 +403,7 @@ export function ChatAttachmentPanel({
               onPress={() => choose(attachments.chooseFiles)}
             />
             <AttachmentOption
-              index={context ? 2 : 1}
+              index={chatActionCount + 1}
               icon={Images}
               label={labels.photos}
               foreground={foreground}
@@ -402,7 +412,7 @@ export function ChatAttachmentPanel({
               onPress={() => choose(attachments.choosePhotos)}
             />
             <AttachmentOption
-              index={context ? 1 : 0}
+              index={chatActionCount}
               icon={Camera}
               label={labels.camera}
               foreground={foreground}
@@ -410,29 +420,40 @@ export function ChatAttachmentPanel({
               disabled={attachments.preparing}
               onPress={() => void chooseCamera()}
             />
+            {chatActionCount > 0 ? (
+              <View
+                className="bg-separator"
+                style={{
+                  height: StyleSheet.hairlineWidth,
+                  marginVertical: (DIVIDER_SPACE - StyleSheet.hairlineWidth) / 2,
+                  marginHorizontal: ROW_PADDING,
+                }}
+              />
+            ) : null}
+            {onStartNewChat ? (
+              <AttachmentOption
+                index={context ? 1 : 0}
+                icon={MessageCirclePlus}
+                label={labels.newChat}
+                foreground={foreground}
+                progress={progress}
+                disabled={false}
+                onPress={() => choose(onStartNewChat)}
+              />
+            ) : null}
             {context ? (
-              <>
-                <View
-                  className="bg-separator"
-                  style={{
-                    height: StyleSheet.hairlineWidth,
-                    marginVertical: (DIVIDER_SPACE - StyleSheet.hairlineWidth) / 2,
-                    marginHorizontal: ROW_PADDING,
-                  }}
-                />
-                <AttachmentOption
-                  index={0}
-                  glyph={<ComposerContextRing meter={context} />}
-                  label={labels.context}
-                  accessibilityLabel={context.label}
-                  busy={context.compacting}
-                  value={contextValue}
-                  foreground={foreground}
-                  progress={progress}
-                  disabled={false}
-                  onPress={() => choose(context.onPress)}
-                />
-              </>
+              <AttachmentOption
+                index={0}
+                glyph={<ComposerContextRing meter={context} />}
+                label={labels.context}
+                accessibilityLabel={context.label}
+                busy={context.compacting}
+                value={contextValue}
+                foreground={foreground}
+                progress={progress}
+                disabled={false}
+                onPress={() => choose(context.onPress)}
+              />
             ) : null}
           </Animated.View>
           <Animated.View

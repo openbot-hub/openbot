@@ -202,6 +202,7 @@ export interface ChatViewProps {
   showLatestMessages?: () => Promise<void>;
   loadPrompt?: (byUser: boolean) => Promise<void>;
   onLeave: () => void;
+  onStartNewChat?: (() => void) | undefined;
   onSwipeForward?: (() => void) | null;
   onPullPastEnd?: (() => void) | null;
 }
@@ -318,6 +319,7 @@ export function ChatView({
   showLatestMessages,
   loadPrompt,
   onLeave: leaveConversation,
+  onStartNewChat,
   onSwipeForward = null,
   onPullPastEnd = null,
 }: ChatViewProps) {
@@ -1684,6 +1686,7 @@ export function ChatView({
             keyboardOffset={keyboardOffset}
             liquidGlassAvailable={liquidGlassAvailable}
             onClose={attachments.closeMenu}
+            onStartNewChat={onStartNewChat}
             onUseSkill={mentionSkills?.length ? () => setSkillPickerVersion((version) => version + 1) : undefined}
             progress={menuProgress}
           />

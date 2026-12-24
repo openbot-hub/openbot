@@ -222,6 +222,7 @@ export const Maximize2 = /*#__PURE__*/ createIcon(shapes.Maximize2);
 export const Megaphone = /*#__PURE__*/ createIcon(shapes.Megaphone);
 export const MemoryStick = /*#__PURE__*/ createIcon(shapes.MemoryStick);
 export const MessageCircle = /*#__PURE__*/ createIcon(shapes.MessageCircle);
+export const MessageCirclePlus = /*#__PURE__*/ createIcon(shapes.MessageCirclePlus);
 export const MessageCircleQuestionMark = /*#__PURE__*/ createIcon(shapes.MessageCircleQuestionMark);
 export const MessageCircleX = /*#__PURE__*/ createIcon(mobileIconShapes.MessageCircleX);
 export const MessageSquare = /*#__PURE__*/ createIcon(shapes.MessageSquare);
