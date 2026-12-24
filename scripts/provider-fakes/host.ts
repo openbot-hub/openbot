@@ -130,7 +130,10 @@ export const xorCipher: CustomProviderCipher = {
 export interface ThreadStartParams {
   cwd: string;
   model?: string;
+  effort?: string;
   runtimeWorkspaceRoots?: string[];
+  dynamicTools?: readonly object[];
+  computerUse?: boolean;
   developerInstructions?: string;
   memoryContext?: MemoryContext;
 }
@@ -281,6 +284,7 @@ export const idleTeamBrowser: TeamApiBrowser = {
   navigate: unusedInCheck,
   reload: unusedInCheck,
   stop: unusedInCheck,
+  clearSiteData: unusedInCheck,
   answerPermission: unusedInCheck,
   takeUserControl: unusedInCheck,
   startTeach: unusedInCheck,
@@ -298,6 +302,7 @@ export const idleTeamBrowser: TeamApiBrowser = {
   dispatchViewInput: unusedInCheck,
   copyViewSelection: unusedInCheck,
   answerViewDialog: unusedInCheck,
+  answerViewFileChooser: unusedInCheck,
   importSignIn: unusedInCheck,
   answerHttpSignIn: unusedInCheck,
   changeElementNotes: unusedInCheck,

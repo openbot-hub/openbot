@@ -265,6 +265,8 @@ as a routine completion or PR step.
    Use `bun run test:changed` by default: it runs, on one worker, only the desktop and mobile test
    files that import a file you changed since `origin/main`. Use `bun run test:related -- <source>`
    for the tests of named source files, and `bun run test:desktop -- <path>` for one test file.
+   Tests, E2E scripts and builds wait for a free [work slot](docs/development-checks.md#work-slots)
+   that all worktrees share. A wait is normal: do not start the command again.
 3. To check types, run one project for the code you changed, one at a time:
    `bun run typecheck:node` (`src/main`, `src/backend`, `src/preload`, `scripts`),
    `bun run typecheck:renderer` (`src/renderer`, `packages/ui`), or the `typecheck` script of the
@@ -383,6 +385,10 @@ Decided by the developer on 2026-12-19.
 
 ### Local processes
 
+- Search the repository with `rg -n -j1 <pattern> <paths>`, not `grep -r`. It skips the files that
+  git ignores and uses about 10 times less CPU. Add `--hidden` for folders such as `.github`. When
+  `rg` is not available, use `git grep -n`. Use `grep` for files that git ignores, such as logs, and
+  name the narrowest folder.
 - `bun run dev:seed --dry-run` is read-only.
 - Never kill by process pattern, such as `pkill -f electron` or `pkill -f bun`. `bun run dev:stop`
   stops only this worktree's stack; name another one with `--pid=<supervisor pid>` or `--all`.

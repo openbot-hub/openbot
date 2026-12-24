@@ -39,6 +39,9 @@ export const messages = {
   "account.usage.window.total": "Total",
   "account.usage.window.group": "{group} · {window}",
   "account.usage.window.remaining": "{percent} restant",
+  "account.usage.money.balance": "Solde",
+  "account.usage.money.spentThisMonth": "Dépensé ce mois-ci",
+  "account.usage.row.money": "{label} {amount}",
   "account.usage.paceLines": "Lignes de rythme : {name}",
   "account.usage.paceLines.show": "Afficher les lignes de rythme",
   "account.usage.paceLines.hide": "Masquer les lignes de rythme",
@@ -71,6 +74,7 @@ export const messages = {
   "account.login.unavailableDescription": "OpenBot ne peut pas joindre le service de compte pour le moment.",
   "account.login.signInDescription":
     "Utilisez votre e-mail pour vous connecter ou créer un compte. Nous vous enverrons un code à usage unique.",
+  "account.login.emailStepDescription": "Utilisez votre e-mail pour vous connecter ou créer un compte.",
   "account.login.keyringChangedDescription":
     "Le trousseau du système a perdu votre dernière connexion. OpenBot conserve désormais les connexions dans son propre fichier sur cet ordinateur. Connectez-vous encore une fois.",
   "account.login.codeAccepted": "Votre code a été accepté.",
@@ -102,7 +106,6 @@ export const messages = {
   "account.login.resendFailed": "Un problème est survenu lors de l’envoi d’un nouveau code. Réessayez.",
   "account.login.stillUnreachable": "OpenBot ne peut toujours pas joindre le service de compte.",
   "account.login.resetFailed": "OpenBot n’a pas pu relancer la connexion. Réessayez.",
-  "account.login.codeHint": "Saisissez les 8 caractères pour continuer.",
   "account.login.verified": "Vérifié. Ouverture d’OpenBot…",
   "account.login.developmentCode": "Code de développement : {code}",
   "account.login.sendNewCode": "Envoyer un nouveau code",

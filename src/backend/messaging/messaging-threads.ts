@@ -88,6 +88,7 @@ export type MessagingActivity =
       files: MessagingAnswerFile[];
       posts: readonly MessagingTurnPost[];
       reason?: string | null;
+      quiet?: true;
     }
   | { type: "cancelled"; link: MessagingLink; origin: MessagingOrigin }
   | { type: "progress"; link: MessagingLink; turnId: string; origin: MessagingOrigin; text: string };
@@ -153,12 +154,18 @@ export interface MessagingOutbound {
     limit: number,
     filter: HistoryFilter,
   ): Effect.Effect<{ history: MessagingHistory } | { error: string }>;
+  files(
+    connectionId: string,
+    placeId: string,
+    messageId: string,
+  ): Effect.Effect<{ history: MessagingHistory } | { error: string }>;
   post(
     connectionId: string,
     target: MessageTarget,
     markdown: string,
     files: MessagingAnswerFile[],
     embeds?: DiscordEmbed[],
+    largeFiles?: "refuse" | "skip",
   ): Effect.Effect<
     | {
         posted: true;
@@ -280,6 +287,8 @@ const AUTHOR_QUEUE_LIMIT = 2;
 const EMPTY_MESSAGE_TEXT = "(The message has no text.)";
 const CONTEXT_TIMEOUT_MS = 5_000;
 const HISTORY_TIMEOUT_MS = 15_000;
+const FILES_TIMEOUT_MS = 120_000;
+const FILES_NO_ANSWER = "The files did not arrive in time. Try again in a few minutes.";
 const HISTORY_NO_ANSWER = "The platform did not answer, or it limits reads now. Try again in a minute.";
 const POST_CHANGE_NO_ANSWER =
   "Discord did not answer in time. The change can be applied already: check the post before you try again.";
@@ -546,6 +555,8 @@ export class MessagingThreads {
       );
       return "error" in changed ? openBotToolFailure(changed.error) : openBotToolResult(changed);
     }
+    if (call.tool === "messaging_history" && call.filesOf !== null)
+      return yield* this.#messageFiles(record.connectionId, call.place, call.filesOf);
     if (call.tool === "messaging_history") {
       const read = yield* outbound.history(record.connectionId, call.place, call.limit, call.filter).pipe(
         Effect.timeout(HISTORY_TIMEOUT_MS),
@@ -637,7 +648,8 @@ export class MessagingThreads {
     connectionId: string,
     placeId: string,
     markdown: string,
-  ): Effect.fn.Return<{ posted: true } | { failure: MessagingPostFailure }> {
+    files: readonly MessagingAnswerFile[] = [],
+  ): Effect.fn.Return<{ posted: true; skippedFiles?: string[] } | { failure: MessagingPostFailure }> {
     if (!this.store.connection(connectionId)?.enabled) return { failure: "gone" };
     const outbound = this.#outbound;
     if (!outbound) return { failure: "not-running" };
@@ -645,7 +657,9 @@ export class MessagingThreads {
       connectionId,
       { platformChannelId: placeId, replyThreadId: null },
       markdown,
+      [...files],
       [],
+      "skip",
     );
     return "error" in answer ? { failure: answer.failure } : answer;
   });
@@ -717,6 +731,8 @@ export class MessagingThreads {
           ? openBotToolResult({ accepted: true })
           : openBotToolResult({ accepted: false, reason: "No saved fact of this workspace has that memoryId." });
       case "messaging_history": {
+        if (call.filesOf !== null)
+          return yield* this.#messageFiles(link.connectionId, link.platformChannelId, call.filesOf);
         const source = this.#historySource;
         const history = source
           ? yield* source(link, call.scope, call.limit, call.filter).pipe(
@@ -730,6 +746,20 @@ export class MessagingThreads {
         return historyResult(history.value, call.scope);
       }
     }
+  });
+
+  readonly #messageFiles = Effect.fn("MessagingThreads.messageFiles")(function* (
+    this: MessagingThreads,
+    connectionId: string,
+    placeId: string,
+    messageId: string,
+  ): Effect.fn.Return<OpenBotToolResponse> {
+    if (!this.#outbound) return openBotToolFailure(MESSAGING_NOT_RUNNING);
+    const read = yield* this.#outbound.files(connectionId, placeId, messageId).pipe(
+      Effect.timeout(FILES_TIMEOUT_MS),
+      Effect.catch(() => Effect.succeed({ error: FILES_NO_ANSWER })),
+    );
+    return "error" in read ? openBotToolFailure(read.error) : historyResult(read.history, "channel");
   });
 
   readonly receive = Effect.fn("MessagingThreads.receive")(function* (
@@ -1037,7 +1067,7 @@ export class MessagingThreads {
               )
             : null;
         Effect.runFork(
-          this.#finished(link, event.turnId, event.status, started, reason).pipe(
+          this.#finished(link, event.turnId, event.status, started, reason, event.quiet === true).pipe(
             Effect.uninterruptible,
             Effect.forkIn(scope, { startImmediately: true }),
           ),
@@ -1227,6 +1257,7 @@ export class MessagingThreads {
     status: string,
     { origin, followUp, teammateRequest, posts }: MessagingTurn,
     reason: string | null,
+    quiet: boolean,
   ): Effect.fn.Return<void, MessagingThreadFailed> {
     const messages = yield* threadsStep(() => this.#turnMessages(link, turnId));
     const answer = [...messages].reverse().find(isAnswer)?.text ?? null;
@@ -1250,6 +1281,7 @@ export class MessagingThreads {
       files,
       posts,
       reason,
+      ...(quiet ? { quiet: true as const } : {}),
     });
   });
 

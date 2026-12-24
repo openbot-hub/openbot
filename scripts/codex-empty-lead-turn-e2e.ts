@@ -147,7 +147,7 @@ const finish = (turn) => {
     write({ method: "item/completed", params: { threadId, turnId, item: spawn } });
   }
   if (turn.fail) {
-    const error = turn.usageLimit ? { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" } : { message: "The upstream service refused the call." };
+    const error = turn.usageLimit ? { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" } : turn.error ?? { message: "The upstream service refused the call." };
     write({ method: "error", params: { threadId, turnId, willRetry: false, error } });
     return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error } } });
   }
@@ -170,6 +170,7 @@ const startOwnTurn = (threadId, mode) => {
   appendFileSync(LOG, JSON.stringify({ turnId, model: PRIMARY, kind: "self-started", mode, empty: true }) + "\\n");
   write({ method: "turn/started", params: { threadId, unprompted: true, turn: { id: turnId } } });
   if (mode === "narration") finish({ threadId, turnId, kind: "narration", after: true, calls: [], empty: false, reply: "" });
+  else if (mode === "placeholder") finish({ threadId, turnId, kind: "chat", calls: [], empty: false, reply: "No response requested." });
   else finish({ threadId, turnId, kind: "step-empty", calls: [], empty: true, step: true, reply: "" });
 };
 const toolItem = (turn, item) => {
@@ -201,6 +202,8 @@ const callNext = (turn) => {
 };
 const EMPTY_NOTE = "ended with no text and no step";
 const decide = (text, model) => {
+  const refusal = [...text.matchAll(/--- collaborator message ---\\nTEAMMATE-REFUSED (.+)/g)].at(-1);
+  if (refusal) return { kind: "refused", calls: [], empty: false, fail: true, error: JSON.parse(refusal[1]), reply: "" };
   if (text.includes(${JSON.stringify(THREAD_TITLE_MARKER)})) return { kind: "title", calls: [], empty: false, reply: '{"title":"Work"}' };
   const wake = /WAIT-CHECK mode:([a-z-]+)/.exec(text);
   if (wake) {
@@ -271,6 +274,7 @@ const decide = (text, model) => {
   const narration = /NARRATION-(AFTER|BEFORE)-STEP/.exec(text);
   if (narration) return { kind: "narration", after: narration[1] === "AFTER", calls: [], empty: false, reply: "" };
   if (text.includes("ended its turn without a reply")) return { kind: "empty", calls: [], empty: true, reply: "" };
+  if (text.includes("SELF-START-PLACEHOLDER")) return { kind: "chat", calls: [], empty: false, reply: "Started.", selfStart: "placeholder" };
   if (text.includes("SELF-START-NARRATION")) return { kind: "chat", calls: [], empty: false, reply: "Started.", selfStart: "narration" };
   if (text.includes("SELF-START-THEN-EMPTY")) return { kind: "chat", calls: [], empty: false, reply: "Started.", selfStart: "empty" };
   const startTasks = /ASK-LEAD-TASKS mode:([a-z-]+)/.exec(text);
@@ -1561,6 +1565,41 @@ try {
     return outcome;
   });
 
+  await check("in a WhatsApp conversation, a wake that answers only the placeholder ends quiet", async () => {
+    const place = "placeholder-wake@s.whatsapp.net";
+    const ends: { followUp: boolean; quiet: boolean; answer: string | null }[] = [];
+    const stopListening = agents.messaging.onActivity((activity) => {
+      if (activity.type === "finished" && activity.link.platformChannelId === place)
+        ends.push({ followUp: activity.followUp, quiet: activity.quiet === true, answer: activity.answer });
+    });
+    try {
+      const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+      const received = await runCauseEffect(
+        agents.messaging.receive({
+          connectionId: connection.connectionId,
+          agentId: lead.id,
+          platformChannelId: place,
+          threadKey: "placeholder-wake",
+          isDirect: true,
+          title: "Client",
+          text: "SELF-START-PLACEHOLDER",
+          sourcePaths: [],
+          origin: { authorId: "48200000000", authorName: "Client", platformMessageId: "placeholder-wake-message" },
+          idempotencyKey: "whatsapp:placeholder-wake",
+        }),
+      );
+      assert.equal(received.status, "queued");
+      await waitFor("the wake of the conversation to end", () => ends.length === 2);
+      assert.deepEqual(ends, [
+        { followUp: false, quiet: false, answer: "Started." },
+        { followUp: true, quiet: true, answer: null },
+      ]);
+      return ends;
+    } finally {
+      stopListening();
+    }
+  });
+
   await check("in a WhatsApp conversation, a second empty run of the same result fails the request", async () => {
     const outcome = await askTeammateFromWhatsApp(lead.id, alpha.id, "chat-empty-always");
     assert.equal(outcome.turns.length, 2, `The result runs again only once: ${JSON.stringify(outcome)}`);
@@ -1702,6 +1741,46 @@ try {
     assert.doesNotMatch(result.text, /The user must fix the cause/u);
     return { request: request?.status, text: result.text };
   });
+
+  const flagged = "This content was flagged for possible cybersecurity risk.";
+  for (const [name, error, blocked] of [
+    ["a safety block", { message: flagged, codexErrorInfo: "cyberPolicy" }, true],
+    ["a content-blocked reply", { message: "[400]: content-blocked" }, true],
+    ["a stop of the whole chat", { message: flagged, codexErrorInfo: "misalignmentPolicyViolation" }, false],
+    [
+      "a refused compaction",
+      { message: `Error running remote compact task: ${flagged}`, codexErrorInfo: "cyberPolicy" },
+      false,
+    ],
+    ["another refusal", { message: "The upstream service refused the call." }, false],
+  ] as const) {
+    for (const expectsReply of [true, false]) {
+      await check(`the note for ${name} (${expectsReply ? "request" : "handoff"})`, async () => {
+        const before = new Set(agents.listQueue(lead.id).deliveries.map((delivery) => delivery.id));
+        await runCauseEffect(
+          agents.sendMessage({
+            agentId: lead.id,
+            text: `Ask the team. ${calls({
+              tool: "send_message",
+              arguments: {
+                recipientAgentIds: [alpha.id],
+                text: `TEAMMATE-REFUSED ${JSON.stringify(error)}`,
+                expectsReply,
+              },
+            })}`,
+          }),
+        );
+        const result = await waitFor("the failure note to end", () => {
+          const found = newResults(lead.id, before)[0];
+          return found && ended(found.status) ? found : null;
+        });
+        await waitFor("the lead to be idle", () => agents.listQueue(lead.id).deliveries.every((d) => ended(d.status)));
+        assert.equal(/Do not send it again unchanged/u.test(result.text), blocked, result.text);
+        assert.equal(/The user must fix the cause/u.test(result.text), !blocked, result.text);
+        return { text: result.text };
+      });
+    }
+  }
 
   for (const [mode, reason] of [
     ["text", BLOCK],

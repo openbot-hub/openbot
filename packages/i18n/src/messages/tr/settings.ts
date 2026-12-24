@@ -157,6 +157,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Kullan",
   "settings.externalLinks.fallback.title": "{name} açılamadı",
   "settings.externalLinks.fallback.description": "Bağlantı varsayılan tarayıcıda açıldı.",
+  "settings.linkSource.title": "Sitelere OpenBot'tan geldiğinizi bildir",
+  "settings.linkSource.description": "Sohbetten açtığınız web bağlantılarına utm_source=openbot ekler.",
   "settings.sendShortcut.title": "Gönderme kısayolu",
   "settings.sendShortcut.description": "Bu cihazda ve tarayıcıda mesaj gönderen tuşları seçin.",
   "settings.chatOrder.description":
@@ -175,7 +177,7 @@ export const messages = {
     "Bir mesajın yanında Tepki ver, Yanıtla ve Daha fazla seçeneklerini, mesajların arasında da saati gösterir. Kapalıyken tüm işlemler ve saat her mesajın altında görünür.",
   "settings.busyMessage.title": "Ajanları çalışırken yönlendir",
   "settings.busyMessage.description":
-    "Yeni mesajlar kuyruğa değil, ajanın mevcut işine eklenir. Bunu desteklemeyen ajanlarda kuyrukta bekler.",
+    "Yeni mesajlar kuyruğa değil, ajanın mevcut işine eklenir. Bunu desteklemeyen ajanlarda kuyrukta bekler. Ajan başka bir ajanın isteği üzerinde çalışırken mesajınız kuyrukta bekler.",
   "settings.agentDefaults.title": "Varsayılanlar",
   "settings.agentDefaults.description": "Bir ajan için değiştirmediğiniz sürece ajanlar bu varsayılanları izler.",
   "settings.agentDefaults.value": "Varsayılan: {value}",
@@ -391,10 +393,13 @@ export const messages = {
   "settings.notch.xwayland.title": "Yeniden başlatma gerekli",
   "settings.notch.xwayland.description":
     "Wayland'de OpenBot, Dynamic Island'ı diğer uygulamaların üstünde göstermek için XWayland kullanmalıdır. O zamana kadar ada görünmez.",
+  "settings.notch.xwayland.unsupportedTitle": "Bu masaüstünde gösterilmiyor",
   "settings.notch.xwayland.unsupported": "Bu Wayland masaüstünde Dynamic Island diğer uygulamaların üstünde görünemez.",
   "settings.notch.xwayland.restart": "Yeniden başlat",
   "settings.notch.idle.title": "Boşta adayı göster",
   "settings.notch.idle.description": "Etkin durum yokken OpenBot logosunu ve karşılamayı göster.",
+  "settings.notch.idle.descriptionNotch":
+    "Etkin durum yokken OpenBot logosunu ve karşılamayı göster. Çentikli bir ekranda bunları görmek için işaretçiyi çentiğe getirin.",
   "settings.notch.displays.title": "Diğer ekranlarda da göster",
   "settings.notch.displays.description": "Bağlı harici ekranlarda Dynamic Island'ı gösterin.",
   "settings.notch.haptics.title": "Titreşimli geri bildirim",
@@ -955,6 +960,10 @@ export const messages = {
   "settings.voice.talkKey.recording": "Tuşlara basın…",
   "settings.voice.talkKey.refused": "Lütfen bir tuş daha ekleyin",
   "settings.voice.talkKey.reset": "Başa dön",
+  "settings.voice.talkKey.typesNote":
+    "Bu tuş metin yazar. İmleç bir metin kutusundayken konuşmayı başlatmaz. Ctrl gibi bir tuş daha ekleyin veya “Başa dön” düğmesine basın.",
+  "settings.voice.talkKey.pressesNote":
+    "Bu tuş metin yazar ve düğmelere basar. İmleç bir metin kutusunda veya bir düğmedeyken konuşmayı başlatmaz. Ctrl gibi bir tuş daha ekleyin veya “Başa dön” düğmesine basın.",
   "settings.tab.keyboard.title": "Klavye",
   "settings.tab.keyboard.description": "Bu cihazdaki klavye kısayollarını değiştirin.",
   "settings.tab.readAloud.title": "Sesli okuma",
@@ -1057,7 +1066,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open yalnızca Taycayı tanır. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
   "settings.voice.languages.title": "Tercih edilen diller",
-  "settings.voice.languages.description": "Bu dilleri iyi bilen modeller, önerilen olarak en üstte gösterilir.",
+  "settings.voice.languages.description":
+    "Bu dilleri iyi bilen modeller, önerilen olarak en üstte gösterilir. Codex canlı ses de bu dilleri duymayı bekler.",
   "settings.voice.languages.edit": "Tercih edilen dilleri düzenle",
   "settings.voice.languages.dialogDescription": "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir.",
   "settings.voice.languages.search": "Dil ara",

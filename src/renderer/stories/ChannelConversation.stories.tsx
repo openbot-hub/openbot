@@ -1,4 +1,4 @@
-import { CHANNEL_ASSIGNMENT_LIMIT_ERROR } from "@openbot/contracts/ipc";
+import { CHANNEL_ASSIGNMENT_LIMIT, CHANNEL_ASSIGNMENT_LIMIT_ERROR } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 import type { AwaitingReplyItem } from "@openbot/ui/features/conversation/AwaitingReplies";
 import { createSignal, onCleanup } from "solid-js";
@@ -131,10 +131,7 @@ const stoppedTask = (agentId: string, long = false) => ({
   ...(long
     ? {
         error: CHANNEL_ASSIGNMENT_LIMIT_ERROR,
-        runAgentIds: [
-          agentId,
-          ...[chief.id, sales.id, research.id].filter((id) => id !== agentId).slice(0, agentId === chief.id ? 1 : 2),
-        ],
+        assignmentCount: CHANNEL_ASSIGNMENT_LIMIT,
       }
     : { error: "The agent could not complete this task." }),
 });

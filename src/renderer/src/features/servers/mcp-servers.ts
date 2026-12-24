@@ -26,6 +26,7 @@ export type McpStatusVariant = "success-light" | "destructive-light" | "warning-
 export type McpFailureKind =
   | "sign-in"
   | "sign-in-app"
+  | "known-apps-only"
   | "refused"
   | "url"
   | "timeout"
@@ -37,6 +38,7 @@ const FAILURE_KINDS: Partial<Record<string, McpFailureKind>> = {
   "error.backend.mcpSignInRequired": "sign-in",
   "error.backend.mcpSignInOnHost": "sign-in",
   "error.backend.mcpSignInTimedOut": "sign-in",
+  "error.backend.mcpSignInReturnTaken": "sign-in",
   "error.backend.mcpSignInRefused": "sign-in",
   "error.mcp.signInOnHost": "sign-in",
   "error.backend.mcpSignInAppNeeded": "sign-in-app",
@@ -70,6 +72,7 @@ const FAILURE_KINDS: Partial<Record<string, McpFailureKind>> = {
 const FAILURE_LABELS = {
   "sign-in": "mcp.status.signInNeeded",
   "sign-in-app": "mcp.status.signInAppNeeded",
+  "known-apps-only": "mcp.status.refused",
   refused: "mcp.status.refused",
   url: "mcp.status.checkUrl",
   timeout: "mcp.status.noAnswer",

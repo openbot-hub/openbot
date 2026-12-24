@@ -129,7 +129,12 @@ const SCHEMA = `
     timestamp TEXT,
     final_answer_uuid TEXT
   );
+  CREATE TRIGGER IF NOT EXISTS derived_key_cleared AFTER UPDATE ON history_meta WHEN NEW.key = 'size'
+  BEGIN
+    DELETE FROM history_meta WHERE key = 'derived_key';
+  END;
 `;
+const DERIVED_TABLES_VERSION = 1;
 const MAX_TRANSCRIPT_RECORD_BYTES = 256 * 1024 * 1024;
 const MAX_TURN_FRAGMENT_ITEMS = 50;
 
@@ -265,19 +270,27 @@ async function scanClaudeHistory(
               (before.size === stored.scanOffset && before.mtimeMs !== stored.mtimeMs);
         if (reset) resetIndex(database);
         const startOffset = reset ? 0 : (stored?.scanOffset ?? 0);
-        const nextOffset = await buildIndex(transcript, database, startOffset, before.size, before, signal);
-        const after = await fileIdentity(transcript);
-        const afterCommittedPrefixHash = after
-          ? await prefixHash(transcript, Math.min(before.size, PREFIX_FINGERPRINT_BYTES))
-          : null;
-        if (!after || changed(before, after) || afterCommittedPrefixHash !== before.prefixHash) {
-          resetIndex(database);
-          continue;
+        if (reset || readDerivedKey(database) !== derivedKey(before, startOffset, request.items)) {
+          const nextOffset = await buildIndex(transcript, database, startOffset, before.size, before, signal);
+          const after = await fileIdentity(transcript);
+          const afterCommittedPrefixHash = after
+            ? await prefixHash(transcript, Math.min(before.size, PREFIX_FINGERPRINT_BYTES))
+            : null;
+          if (!after || changed(before, after) || afterCommittedPrefixHash !== before.prefixHash) {
+            resetIndex(database);
+            continue;
+          }
+          writeHistoryState(database, after, nextOffset, await scanBoundaryHash(transcript, nextOffset));
+          await selectConversation(database, signal);
+          await populateTurnMetadata(
+            database,
+            transcript,
+            request.items === "full",
+            derivedKey(before, nextOffset, request.items),
+            signal,
+          );
         }
-        writeHistoryState(database, after, nextOffset, await scanBoundaryHash(transcript, nextOffset));
-        await selectConversation(database, signal);
-        await populateTurnMetadata(database, transcript, request.items === "full", signal);
-        if (request.items === "none") await emitMetadata(database, consume, signal);
+        if (request.items === "none") await emitMetadata(database, transcript, consume, signal);
         else {
           const { resumeKey } = request;
           const fromSeq = resumeKey === undefined ? 0 : resumeStartSeq(database, resumeKey);
@@ -472,6 +485,17 @@ function writeHistoryState(database: DatabaseSync, identity: FileIdentity, scanO
   }
 }
 
+function derivedKey(scanned: FileIdentity, scanOffset: number, items: ProviderHistoryRequest["items"]): string {
+  const { dev, ino, size, mtimeMs, prefixHash } = scanned;
+  return JSON.stringify([DERIVED_TABLES_VERSION, dev, ino, size, mtimeMs, prefixHash, scanOffset, items]);
+}
+
+function readDerivedKey(database: DatabaseSync): string | null {
+  const raw = database.prepare("SELECT value FROM history_meta WHERE key = 'derived_key'").get();
+  const row = raw === undefined ? null : databaseRow(raw);
+  return row ? requiredStringColumn(row, "value") : null;
+}
+
 function resetIndex(database: DatabaseSync): void {
   withTransaction(database, () => {
     database.exec(
@@ -532,7 +556,7 @@ async function writeSelectedConversation(database: DatabaseSync, signal: AbortSi
     .prepare(
       `SELECT e.uuid FROM entries e
        WHERE NOT EXISTS (SELECT 1 FROM entries child WHERE child.parent_uuid = e.uuid)
-       AND e.type IN ('user', 'assistant') AND e.is_sidechain = 0 AND e.is_meta = 0 AND e.team_name IS NULL
+       AND +e.type IN ('user', 'assistant') AND e.is_sidechain = 0 AND e.is_meta = 0 AND e.team_name IS NULL
        ORDER BY e.seq DESC LIMIT 1`,
     )
     .get();
@@ -583,6 +607,7 @@ async function populateTurnMetadata(
   database: DatabaseSync,
   filePath: string,
   includeAnswerMetadata: boolean,
+  completedKey: string,
   signal: AbortSignal,
 ): Promise<void> {
   const turnRows = database.prepare(
@@ -591,8 +616,8 @@ async function populateTurnMetadata(
      WHERE e.type = 'user' AND e.visible_user = 1 AND e.is_meta = 0 ORDER BY e.seq`,
   );
   const nextTurn = database.prepare(
-    `SELECT MIN(e.seq) AS seq FROM entries e JOIN selected s ON s.seq = e.seq
-     WHERE e.type = 'user' AND e.visible_user = 1 AND e.is_meta = 0 AND e.seq > ?`,
+    `SELECT e.seq FROM entries e JOIN selected s ON s.seq = e.seq
+     WHERE e.type = 'user' AND e.visible_user = 1 AND e.is_meta = 0 AND e.seq > ? ORDER BY e.seq LIMIT 1`,
   );
   const insert = database.prepare(
     "INSERT OR REPLACE INTO turn_metadata (turn_id, start_seq, end_seq, timestamp, final_answer_uuid) VALUES (?, ?, ?, ?, ?)",
@@ -613,6 +638,7 @@ async function populateTurnMetadata(
     } finally {
       if (file) await file.close();
     }
+    database.prepare("INSERT OR REPLACE INTO history_meta (key, value) VALUES ('derived_key', ?)").run(completedKey);
   });
 }
 
@@ -648,6 +674,7 @@ async function findFinalAnswer(
 
 async function emitMetadata(
   database: DatabaseSync,
+  filePath: string,
   consume: ProviderHistoryConsumer,
   signal: AbortSignal,
 ): Promise<void> {
@@ -655,26 +682,86 @@ async function emitMetadata(
   const statement = database.prepare(
     "SELECT turn_id, start_seq, end_seq, timestamp, final_answer_uuid FROM turn_metadata WHERE start_seq < ? ORDER BY start_seq DESC LIMIT 1",
   );
-  for (;;) {
-    if (signal.aborted) throw signal.reason;
-    const raw = statement.get(cursor);
-    if (raw === undefined) return;
-    const row = decodeTurnMetadata(raw);
-    cursor = row.startSeq;
-    if (
-      !(await Effect.runPromise(
-        consume({
-          turnId: row.turnId,
-          status: "completed",
-          startedAt: turnStartedAt(row.timestamp, row.startSeq),
-          items: [],
-          complete: true,
-        }),
-        { signal },
-      ))
-    )
-      return;
+  const file = await open(filePath, "r");
+  try {
+    for (;;) {
+      if (signal.aborted) throw signal.reason;
+      const raw = statement.get(cursor);
+      if (raw === undefined) return;
+      const row = decodeTurnMetadata(raw);
+      cursor = row.startSeq;
+      if (
+        !(await Effect.runPromise(
+          consume({
+            turnId: row.turnId,
+            ...((await turnEnded(database, file, row, signal)) ? { status: "completed" } : {}),
+            startedAt: turnStartedAt(row.timestamp, row.startSeq),
+            items: [],
+            complete: true,
+          }),
+          { signal },
+        ))
+      )
+        return;
+    }
+  } finally {
+    await file.close();
   }
+}
+
+async function turnEnded(
+  database: DatabaseSync,
+  file: Awaited<ReturnType<typeof open>>,
+  turn: TurnMetadata,
+  signal: AbortSignal,
+): Promise<boolean> {
+  return (
+    (await lastStepEnded(database, file, turn.startSeq, turn.endSeq, signal)) ||
+    (await lastStepEnded(database, file, turn.endSeq, Number.MAX_SAFE_INTEGER, signal))
+  );
+}
+
+async function lastStepEnded(
+  database: DatabaseSync,
+  file: Awaited<ReturnType<typeof open>>,
+  startSeq: number,
+  endSeq: number,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const statement = database.prepare(
+    `SELECT e.seq, e.uuid, e.type, e.offset, e.length, e.session_id
+     FROM entries e JOIN selected s ON s.seq = e.seq
+     WHERE e.seq >= ? AND e.seq < ? AND +e.type IN ('user', 'assistant') AND e.is_sidechain = 0 AND e.is_meta = 0
+       AND e.team_name IS NULL ORDER BY e.seq DESC`,
+  );
+  for (const raw of statement.iterate(startSeq, endSeq)) {
+    if (signal.aborted) throw signal.reason;
+    const message = await readMessage(file, decodeTranscriptRow(raw));
+    if (!message) continue;
+    if (message.type === "user" && isClaudeInterruptMarker(messageText(message.message))) return false;
+    if (message.type === "assistant" && isTurnStep(message)) return stepEndsTurn(message.message);
+  }
+  return false;
+}
+
+const CONTINUING_STOP_REASONS = new Set(["tool_use", "max_tokens", "pause_turn"]);
+
+function stopReasonOf(message: unknown): string | null {
+  return isRecord(message) && typeof message.stop_reason === "string" ? message.stop_reason : null;
+}
+
+function isTurnStep(entry: ClaudeSessionMessage): boolean {
+  const { message } = entry;
+  return (
+    !isClaudeSkippedReply(entry) &&
+    (stopReasonOf(message) !== null || messageText(message) !== "" || messageToolCalls(message).length > 0)
+  );
+}
+
+function stepEndsTurn(step: unknown): boolean {
+  if (messageToolCalls(step).length > 0) return false;
+  const stopReason = stopReasonOf(step);
+  return stopReason === null || !CONTINUING_STOP_REASONS.has(stopReason);
 }
 
 async function emitTurns(
@@ -772,14 +859,16 @@ async function emitTurnFragments(
   let stopped = false;
   let liveTurnId: string | null = null;
   let wakeWithoutRun = false;
+  let ended: boolean | undefined;
   const flush = async (complete: boolean): Promise<boolean> => {
     if (signal.aborted) throw signal.reason;
     const count = items.length;
+    ended ??= await turnEnded(database, file, turn, signal);
     const result = await Effect.runPromise(
       consume({
         turnId: turn.turnId,
         ...(liveTurnId ? { liveTurnId } : {}),
-        status: "completed",
+        ...(ended ? { status: "completed" } : {}),
         startedAt: turnStartedAt(turn.timestamp, turn.startSeq),
         itemOffset,
         items,
@@ -984,20 +1073,29 @@ function historyFragments(messages: readonly ClaudeSessionMessage[], includeItem
     const fragment: ProviderHistoryFragment = {
       turnId: message.uuid,
       startedAt: turnStartedAt(message.timestamp, position),
-      status: "completed",
       complete: true,
       items: [],
     };
     fragments.push(fragment);
     return fragment;
   };
+  const endedFragments = new Set<ProviderHistoryFragment>();
+  let lastStepEndsTurn = false;
   let current: ProviderHistoryFragment | "compacted" | undefined;
   let currentThinking: ThreadItem | null = null;
   let currentAnswer: ThreadItem | null = null;
+  const noteStepEnd = (ended: boolean) => {
+    lastStepEndsTurn = ended;
+    const fragment = fragments.at(-1);
+    if (!fragment) return;
+    if (ended) endedFragments.add(fragment);
+    else endedFragments.delete(fragment);
+  };
   for (const [messageIndex, message] of messages.entries()) {
     const text = messageText(message.message);
     if (message.type === "user") {
       const kind = historyRequestKind(text);
+      if (isClaudeInterruptMarker(text)) noteStepEnd(false);
       if (kind === "ignore") continue;
       currentThinking = null;
       currentAnswer = null;
@@ -1018,8 +1116,10 @@ function historyFragments(messages: readonly ClaudeSessionMessage[], includeItem
     if (current === "compacted" || message.type !== "assistant" || isClaudeSkippedReply(message)) continue;
     const thinking = messageThinking(message.message);
     const endsStep = messageToolCalls(message.message).length > 0;
-    if (!thinking && !text && !endsStep) continue;
-    current ??= start(message, messageIndex);
+    const shown = thinking || text || endsStep;
+    if (shown) current ??= start(message, messageIndex);
+    if (current && isTurnStep(message)) noteStepEnd(stepEndsTurn(message.message));
+    if (!shown || !current) continue;
     if (!includeItems) continue;
     const beforeThinking = thinking ? textBeforeThinking(message.message) : "";
     if (thinking) {
@@ -1056,6 +1156,9 @@ function historyFragments(messages: readonly ClaudeSessionMessage[], includeItem
       currentAnswer = null;
     }
   }
+  const newest = fragments.at(-1);
+  for (const fragment of fragments)
+    if (endedFragments.has(fragment) || (lastStepEndsTurn && fragment !== newest)) fragment.status = "completed";
   return fragments.reverse();
 }
 

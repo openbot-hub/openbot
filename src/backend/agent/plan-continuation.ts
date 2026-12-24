@@ -6,6 +6,8 @@ import {
   isPlanStoppedNotice,
 } from "@openbot/contracts/ipc";
 import {
+  type AcknowledgedRequest,
+  acknowledgedRequestContinuationPrompt,
   compactionContinuationPrompt,
   finishCheckContinuationPrompt,
   nextStepContinuationPrompt,
@@ -17,7 +19,7 @@ export interface PlanContinuationOptions {
   limit: number;
 }
 
-type ContinuationKind = "plan" | "nextStep" | "finishCheck" | "compaction" | "providerExit";
+type ContinuationKind = "plan" | "nextStep" | "finishCheck" | "compaction" | "providerExit" | "acknowledged";
 
 export type FinishCheckMode = "no" | "allowed" | "only";
 
@@ -28,6 +30,7 @@ export interface FinishCheckPending {
   continuations: number;
   earlierGaps: readonly string[];
   replaces?: StepContinuationKind;
+  elseStops?: true;
 }
 
 const STOPPED = { kind: "stopped" } as const;
@@ -187,6 +190,137 @@ function nextStepTiming(answer: string | undefined): "now" | "unclear" | null {
   return STATES_WORK.test(plain) || DOES_WORK_NOW.test(plain) ? "now" : null;
 }
 
+const STARTS_WITH_ANNOUNCEMENT = new RegExp(
+  String.raw`^(?:(?:ok(?:ay)?|now|next|first|then|so|and|agora|então|primeiro|em\s+seguida)[,:]?\s+)*(?:let\s+me|i['’]ll|i\s+will|i['’]m|i\s+am|(?:eu\s+)?(?:vou|irei|estou|tô)|deix[ae](?:-me|\s+eu)|${WORK_GERUND}|${PT_WORK_GERUND})(?!\p{L})`,
+  "iu",
+);
+const RESTATES_REQUEST =
+  /^(?:(?:so|ok(?:ay)?|now)[,:]?\s+)*(?:the\s+user|[oa]\s+usuári[oa])\s+(?:(?:now|also|just|only|agora|também|só)\s+)?(?:says?|said|asks?|asked|wants?|wanted|would\s+like|requests?|requested|diz|disse|pede|pediu|quer|queria)(?!\p{L})/iu;
+const QUOTED_REQUEST = /(\s(?:says?|said|asks?|asked|diz|disse|pede|pediu))[,:]?\s*["“][^"“”\n]*["”]/giu;
+const ACKNOWLEDGES =
+  /^(?:ok(?:ay)?|sure|got it|great|good|alright|perfect|understood|now|next|first|then|so|certo|beleza|entendi|agora|então|primeiro)$/iu;
+const CLAUSE_BREAK = /[,:;()–—]|\s-\s|\s(?:but|because|since|although|however|while|mas|porque|pois|embora)\s/iu;
+const SECOND_FACT = new RegExp(
+  String.raw`\s(?:and|or|which|who|that|e|ou|que)\s|(?<![\p{L}'’])(?:${STATE_WORD}|é|são|está|estão|foi|foram|tem|têm)(?![\p{L}'’])`,
+  "iu",
+);
+const JOINED_FACT = new RegExp(
+  String.raw`\s(?:and|e)\s.*(?<![\p{L}'’])(?:${STATE_WORD}|é|são|está|estão)(?![\p{L}'’])`,
+  "iu",
+);
+
+function announcesStep(clause: string): boolean {
+  return STARTS_WITH_ANNOUNCEMENT.test(clause) && !JOINED_FACT.test(clause) && nextStepTiming(clause) === "now";
+}
+
+function answerClauses(answer: string): string[] {
+  return answer
+    .replace(QUOTED_REQUEST, "$1")
+    .replace(/[*_`>#]/g, "")
+    .split(/(?<=[.!?…])\s+|\n+/u)
+    .flatMap((sentence) => sentence.replace(/[.!…:]+\s*$/u, "").split(CLAUSE_BREAK))
+    .map((clause) => clause.trim())
+    .filter((clause) => clause.length > 0);
+}
+
+const onlyRestatesRequest = (clause: string) =>
+  RESTATES_REQUEST.test(clause) && !SECOND_FACT.test(clause.replace(RESTATES_REQUEST, ""));
+
+const STEP_LEAD = String.raw`(?:(?:now|next|then|so|and|finally)\s+)?`;
+const STEP_ADVERB = String.raw`(?:(?:now|just|also)\s+)?`;
+const STEP_DONE = "(?:done|complete|completed|finished|closed)";
+const STEP_QUALIFIERS = String.raw`(?:(?:the|my|this|that|all|every|each|of|first|last|final|remaining|open|current|\d+)\s+)*`;
+const STEP_LIST = String.raw`${STEP_QUALIFIERS}(?:steps?|tasks?|items?|plan|checklist|(?:(?:step|task)\s+)?list)(?:\s+\d+)?`;
+const WILL_MARK_DONE = [
+  new RegExp(
+    String.raw`^${STEP_LEAD}(?:let\s+me|i(?:['’]ll|\s+will|(?:['’]m|\s+am)\s+going\s+to))\s+${STEP_ADVERB}mark\s+.{1,80}?\s+(?:as\s+)?${STEP_DONE}(?:\s+now)?$`,
+    "iu",
+  ),
+  /^(?:agora\s+)?(?:vou|deixe-me|deixa\s+eu)\s+(?:agora\s+)?marcar\s+.{1,80}?\s+como\s+(?:conclu[ií]d|feit|complet)[ao]s?$/iu,
+];
+const markedDone = (marked: string) =>
+  new RegExp(
+    String.raw`^${STEP_LEAD}(?:i(?:['’]ve|\s+have)?\s+${STEP_ADVERB}marked|(?:i(?:['’]m|\s+am)\s+)?${STEP_ADVERB}marking)\s+${marked}\s+(?:as\s+)?${STEP_DONE}(?:\s+now)?$`,
+    "iu",
+  );
+const ptMarkedDone = (marked: string) =>
+  new RegExp(
+    String.raw`^(?:agora\s+)?(?:marquei|marcando)\s+${marked}\s+como\s+(?:conclu[ií]d|feit|complet)[ao]s?$`,
+    "iu",
+  );
+const MARKED_STEP_DONE = [
+  markedDone(String.raw`${STEP_QUALIFIERS}steps?(?:\s+\d+)?`),
+  ptMarkedDone(String.raw`(?:(?:[ao]s?|tod[ao]s?|últim[ao]s?|primeir[ao]|\d+)\s+)*(?:etapas?|passos?)(?:\s+\d+)?`),
+];
+const CLOSES_STEP_LIST = new RegExp(
+  String.raw`^${STEP_LEAD}(?:(?:let\s+me|i(?:['’](?:ll|ve)|\s+(?:will|have))?)\s+)?${STEP_ADVERB}(?:clos|updat|complet|finish)(?:e|ed|ing)?\s+${STEP_LIST}$`,
+  "iu",
+);
+const STEP_LIST_IS_DONE = new RegExp(
+  String.raw`^(?:${STEP_LIST}\s+(?:is|are|was|were|has\s+been|have\s+been)\s+(?:(?:now|all|already)\s+)*|(?:(?:it|that|this|everything|all)(?:['’]s|\s+is)?\s+)?(?:now\s+)?)${STEP_DONE}$`,
+  "iu",
+);
+
+const CLOSING_SENTENCES = [...WILL_MARK_DONE, ...MARKED_STEP_DONE];
+const STEP_LIST_SENTENCES = [
+  ...WILL_MARK_DONE,
+  markedDone(".{1,80}?"),
+  ptMarkedDone(".{1,80}?"),
+  CLOSES_STEP_LIST,
+  STEP_LIST_IS_DONE,
+];
+
+export function onlyClosesSteps(text: string, onlyUpdatedStepList: boolean): boolean {
+  const clauses = answerClauses(text).filter((clause) => !ACKNOWLEDGES.test(clause));
+  return (
+    clauses.length > 0 &&
+    clauses.every(
+      (clause) =>
+        announcesStep(clause) ||
+        (onlyUpdatedStepList ? STEP_LIST_SENTENCES : CLOSING_SENTENCES).some((pattern) => pattern.test(clause)),
+    )
+  );
+}
+
+export function onlyAnnouncesNextStep(answer: string): boolean {
+  if (answer.trim().length > NEXT_STEP_ANSWER_MAX || asksToContinue(answer)) return false;
+  const clauses = answerClauses(answer);
+  return (
+    clauses.some(announcesStep) &&
+    clauses.every((clause) => ACKNOWLEDGES.test(clause) || onlyRestatesRequest(clause) || announcesStep(clause))
+  );
+}
+
+const ACCEPTS_REQUEST =
+  /^(?:understood|acknowledged|got it|on it|will do|(?:i['’]m|i am) on it|recebid[oa]|entendid[oa]|entendi|compreendid[oa]|pode deixar|(?:já\s+)?(?:estou|tô)\s+nisso)$/iu;
+const WORKS_ON_REQUEST =
+  /^(?:(?:i['’]m|i am)\s+(?:now\s+|already\s+)?(?:working on|starting(?: on)?)\s+(?:(?:it|this|that)(?:\s+(?:right\s+)?now)?|\S.{0,80}\s(?:right\s+)?now)|(?:já\s+)?(?:estou|tô)\s+trabalhando\s+nisso(?:\s+agora)?)$/iu;
+const PROMISES_REQUEST =
+  /^(?:(?:i['’]ll|i will|let me)\s+(?:now\s+)?(?:(?:do|handle|take care of|start(?: on| with)?|work on|look into|get on)\s+(?:it|this|that)|start|get (?:started|going|to work|right on it))(?:\s+(?:now|right now|right away|immediately))?|(?:eu\s+)?(?:vou|irei)\s+(?:já\s+)?(?:fazer isso|cuidar disso|tratar disso|resolver isso|trabalhar nisso|ver isso|começar)(?:\s+(?:agora(?: mesmo)?|já|imediatamente))?)$/iu;
+const ASKS_FOR_WORK =
+  /(?:^|[.!:\n])\s*(?:(?:hi|hello|hey|please|olá|oi|por favor)[,\s]+(?:[\p{L}]+,\s*)?)?(?:(?:can|could|would|will) you|(?:você\s+)?(?:pode|poderia|consegue))(?!\p{L})/iu;
+
+const REPORTS_BACK =
+  /\s+(?:and|e)\s+(?:(?:i['’]ll|i will|will|(?:eu\s+)?vou)\s+)?(?:report back|get back to you|te aviso|te avisar|retorno|retornar)(?:\s+(?:soon|when (?:it is|it['’]s|i['’]m|i am) done|quando terminar))?$/iu;
+
+export function onlyAcknowledgesRequest(answer: string): boolean {
+  if (answer.trim().length > NEXT_STEP_ANSWER_MAX || /[?？]/u.test(answer)) return false;
+  const clauses = answerClauses(answer).map((clause) => clause.replace(REPORTS_BACK, ""));
+  const accepts = (clause: string) =>
+    ACCEPTS_REQUEST.test(clause) ||
+    WORKS_ON_REQUEST.test(clause) ||
+    PROMISES_REQUEST.test(clause) ||
+    announcesStep(clause);
+  return (
+    clauses.some(accepts) &&
+    clauses.every((clause) => ACKNOWLEDGES.test(clause) || onlyRestatesRequest(clause) || accepts(clause))
+  );
+}
+
+export function asksOnlyForAnswer(request: string): boolean {
+  return /[?？]\s*$/u.test(request) && !ASKS_FOR_WORK.test(request);
+}
+
 const PROMISES_WORK =
   /(?:^|[^\p{L}'’])(?<!(?:^|[^\p{L}])(?:não|nao|nunca)\s+)(?:i['’]ll|i\s+will|let\s+me|i['’]m\s+going\s+to|i\s+am\s+going\s+to|(?:eu\s+)?vou|(?:eu\s+)?irei|deix[ae](?:-me|\s+eu))\s+(?!(?:not|never|know|wait|hold|pause|stop|be\s+here|aguardar|esperar|ficar\s+(?:aguardando|esperando|no\s+aguardo))(?!\p{L}))\p{L}/iu;
 
@@ -311,6 +445,7 @@ interface Chain {
   gap: string | null;
   earlierGaps: readonly string[];
   final?: true;
+  elseStops?: true;
   failureContinued: boolean;
   plan: ConversationPlan | null;
   openSteps: string;
@@ -319,6 +454,8 @@ interface Chain {
   origin?: string | undefined;
   briefedThread?: true;
   replaces?: StepContinuationKind;
+  answerHidden?: true;
+  request?: AcknowledgedRequest;
 }
 
 function laneKey(agentId: string, taskId: string | null): string {
@@ -358,12 +495,17 @@ export function usedToolsInRecentRequests(messages: readonly ConversationMessage
   return false;
 }
 
-export function earlierPlanOf(messages: readonly ConversationMessage[], turnId: string): ConversationPlan | null {
+export function earlierPlanOf(
+  messages: readonly ConversationMessage[],
+  turnId: string,
+  waitedForUser: (planTurnId: string) => boolean,
+): ConversationPlan | null {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (message === undefined || message.turnId === turnId) continue;
     if (isPlanStoppedNotice(message)) return null;
-    if (message.itemType === CONVERSATION_PLAN_ITEM_TYPE) return message.plan ?? null;
+    if (message.itemType === CONVERSATION_PLAN_ITEM_TYPE)
+      return message.turnId !== undefined && waitedForUser(message.turnId) ? null : (message.plan ?? null);
   }
   return null;
 }
@@ -391,6 +533,7 @@ export class PlanContinuation {
     finishCheck?: FinishCheckMode;
     nextStep?: boolean;
     checkFirst?: boolean;
+    checkPlan?: boolean;
     origin?: string | undefined;
     worked: boolean;
     evidence?: readonly (string | null)[];
@@ -451,6 +594,29 @@ export class PlanContinuation {
       });
       return { kind: "check", continuations: count, earlierGaps };
     };
+    const checkBefore = (replaces: StepContinuationKind, elseStops = false): FinishCheckPending => {
+      const step = { replaces, ...(elseStops ? { elseStops: true as const } : {}) };
+      this.#keep(key, {
+        deliveryIds: new Set(input.deliveryIds),
+        count,
+        kind: "finishCheck",
+        shown: this.#shown(count, idleTurns),
+        idleTurns,
+        answer,
+        gap: null,
+        earlierGaps,
+        failureContinued: chained ? previous.failureContinued : false,
+        plan,
+        openSteps: openSignature,
+        earlierSteps,
+        evidence,
+        origin: input.origin,
+        ...step,
+        ...briefed,
+      });
+      return { kind: "check", continuations: count, earlierGaps, ...step };
+    };
+    const stopUnlessUserMustAct = () => (input.checkPlan === true ? checkBefore("plan", true) : STOPPED);
     const timing = nextStepTiming(input.answer);
     if (
       chained &&
@@ -461,12 +627,12 @@ export class PlanContinuation {
       timing === null
     )
       return checkAtLimit();
-    if (count >= this.#limit) return chained && open.length > 0 ? STOPPED : checkAtLimit();
+    if (count >= this.#limit) return chained && open.length > 0 ? stopUnlessUserMustAct() : checkAtLimit();
     let kind: StepContinuationKind;
     if (open.length > 0 && mode !== "only") {
       const afterPlanStep =
         chained && previous.kind !== "nextStep" && (previous.kind !== "finishCheck" || previous.replaces === "plan");
-      if (afterPlanStep && !progressed) return STOPPED;
+      if (afterPlanStep && !progressed) return stopUnlessUserMustAct();
       kind = "plan";
     } else if (
       mode !== "only" &&
@@ -495,27 +661,7 @@ export class PlanContinuation {
       });
       return { kind: "check", continuations: count, earlierGaps };
     } else return checkAtLimit();
-    if (input.checkFirst === true) {
-      this.#keep(key, {
-        deliveryIds: new Set(input.deliveryIds),
-        count,
-        kind: "finishCheck",
-        shown: this.#shown(count, idleTurns),
-        idleTurns,
-        answer,
-        gap: null,
-        earlierGaps,
-        failureContinued: chained ? previous.failureContinued : false,
-        plan,
-        openSteps: openSignature,
-        earlierSteps,
-        evidence,
-        origin: input.origin,
-        replaces: kind,
-        ...briefed,
-      });
-      return { kind: "check", continuations: count, earlierGaps, replaces: kind };
-    }
+    if (input.checkFirst === true || (kind === "plan" && input.checkPlan === true)) return checkBefore(kind);
     const shown = this.#shown(count, kind === "plan" ? 0 : idleTurns);
     this.#keep(key, {
       deliveryIds: new Set(input.deliveryIds),
@@ -576,10 +722,14 @@ export class PlanContinuation {
   continueReplacedStep(
     agentId: string,
     taskId: string | null,
-  ): ({ kind: StepContinuationKind } & ContinuationCount) | null {
+  ): ({ kind: StepContinuationKind } & ContinuationCount) | typeof STOPPED | null {
     const key = laneKey(agentId, taskId);
     const chain = this.#chains.get(key);
     if (chain?.replaces === undefined || chain.gap !== null) return null;
+    if (chain.elseStops) {
+      this.#chains.delete(key);
+      return STOPPED;
+    }
     const { replaces: kind, ...rest } = chain;
     const shown = this.#shown(chain.count, kind === "plan" ? 0 : chain.idleTurns);
     this.#keep(key, { ...rest, kind, count: chain.count + 1, shown });
@@ -611,6 +761,33 @@ export class PlanContinuation {
     briefedThread?: boolean;
   }): ({ kind: ContinuationKind } & ContinuationCount) | null {
     return this.#afterFailure("providerExit", input);
+  }
+
+  continueAcknowledged(
+    agentId: string,
+    taskId: string | null,
+    deliveryId: string,
+    request: AcknowledgedRequest,
+  ): ({ kind: ContinuationKind } & ContinuationCount) | null {
+    if (this.#limit <= 0) return null;
+    const shown = { current: 1, limit: 1, last: true };
+    this.#chains.set(laneKey(agentId, taskId), {
+      deliveryIds: new Set([deliveryId]),
+      count: 1,
+      kind: "acknowledged",
+      shown,
+      idleTurns: 0,
+      answer: "",
+      gap: null,
+      earlierGaps: [],
+      failureContinued: false,
+      plan: null,
+      openSteps: "[]",
+      earlierSteps: new Set(),
+      evidence: new Set(),
+      request,
+    });
+    return { kind: "acknowledged", ...shown };
   }
 
   #afterFailure(
@@ -660,18 +837,25 @@ export class PlanContinuation {
   claim(agentId: string, taskId: string | null, deliveryId: string, othersQueued: boolean): string | null {
     const key = laneKey(agentId, taskId);
     const chain = this.#chains.get(key);
-    if (!chain?.deliveryIds.has(deliveryId) || othersQueued) {
+    if (!chain?.deliveryIds.has(deliveryId) || (othersQueued && chain.kind !== "acknowledged")) {
       this.#chains.delete(key);
       return null;
     }
+    if (chain.request) return acknowledgedRequestContinuationPrompt(chain.request);
     const briefed = chain.briefedThread === true;
+    const answerShown = chain.answerHidden !== true;
     if (chain.kind === "compaction") return compactionContinuationPrompt(briefed);
     if (chain.kind === "providerExit") return providerExitContinuationPrompt();
     if (chain.kind === "finishCheck" && chain.gap !== null)
-      return finishCheckContinuationPrompt(chain.gap, chain.shown, briefed, chain.answer.length > 0);
+      return finishCheckContinuationPrompt(chain.gap, chain.shown, briefed, answerShown && chain.answer.length > 0);
     return chain.kind === "plan" && chain.plan
-      ? planContinuationPrompt(openSteps(chain.plan, chain.earlierSteps), chain.shown, briefed)
-      : nextStepContinuationPrompt(chain.shown, briefed);
+      ? planContinuationPrompt(openSteps(chain.plan, chain.earlierSteps), chain.shown, briefed, answerShown)
+      : nextStepContinuationPrompt(chain.shown, briefed, answerShown);
+  }
+
+  hideAnswer(agentId: string, taskId: string | null): void {
+    const chain = this.#chains.get(laneKey(agentId, taskId));
+    if (chain) chain.answerHidden = true;
   }
 
   mayEndEmpty(agentId: string, taskId: string | null): boolean {
