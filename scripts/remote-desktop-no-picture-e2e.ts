@@ -272,8 +272,7 @@ async function keepsNoPictureAfterPeerFails(page: Page, reports: ViewerReport[],
   while (!lastErrorIsNoPicture()) await once(reported, "report", { signal: AbortSignal.timeout(20_000) });
 }
 
-async function checkRefusedViewer(viewerUrl: string) {
-  const streamUrl = new URL("moonlight/stream.html", viewerUrl);
+async function checkRefusedPage(pageUrl: URL, status: number) {
   const page = await browser.newPage();
   try {
     const reported = Promise.withResolvers<ViewerReport>();
@@ -284,18 +283,26 @@ async function checkRefusedViewer(viewerUrl: string) {
     await page.addInitScript(() => {
       addEventListener("message", (event) => window.openbotNoPictureE2eReport?.(event.data));
     });
-    const [refused, file] = await Promise.all([
-      page.goto(streamUrl.toString()),
-      fetch(new URL("moonlight/stream.js", viewerUrl)),
-    ]);
-    assert.equal(refused?.status(), 401);
-    assert.equal((await reported.promise).state, "error", "A refused stream page tells the app at once.");
-    assert.equal(file.status, 401);
-    assert.equal(await file.text(), "Remote viewer is not authorized.");
-    return { status: refused?.status(), viewerReport: await reported.promise };
+    assert.equal((await page.goto(pageUrl.toString()))?.status(), status);
+    const viewerReport = await reported.promise;
+    assert.equal(viewerReport.state, "error", "A refused viewer page tells the app at once.");
+    return { status, viewerReport };
   } finally {
     await page.close();
   }
+}
+
+async function checkRefusedViewer(viewerUrl: string) {
+  const endedViewer = new URL("/v1/remote-screen/sessions/ended-session/viewer", viewerUrl);
+  const [unauthorized, endedPage, endedStream, file] = await Promise.all([
+    checkRefusedPage(new URL("moonlight/stream.html", viewerUrl), 401),
+    checkRefusedPage(endedViewer, 404),
+    checkRefusedPage(new URL("moonlight/stream.html", endedViewer), 404),
+    fetch(new URL("moonlight/stream.js", viewerUrl)),
+  ]);
+  assert.equal(file.status, 401);
+  assert.equal(await file.text(), "Remote viewer is not authorized.");
+  return { unauthorized, endedPage, endedStream };
 }
 
 interface RelayRun {

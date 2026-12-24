@@ -1,4 +1,4 @@
-import type { ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 
 const VIEWER_PAGE_PATH = new RegExp(
@@ -6,11 +6,19 @@ const VIEWER_PAGE_PATH = new RegExp(
   "u",
 );
 
-export function viewerPageSessionId(method: string | undefined, path: string): string | null {
-  return method === "GET" ? (VIEWER_PAGE_PATH.exec(path)?.[1] ?? null) : null;
-}
-
-export function sendRefusedViewerPage(response: ServerResponse, status: number, sessionId: string): void {
+export function refuseViewerRequest(
+  request: IncomingMessage,
+  response: ServerResponse,
+  path: string,
+  status: number,
+  text: string,
+): void {
+  const sessionId = request.method === "GET" ? VIEWER_PAGE_PATH.exec(path)?.[1] : undefined;
+  if (sessionId === undefined) {
+    response.writeHead(status, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+    response.end(text);
+    return;
+  }
   const refusal = JSON.stringify({ source: "openbot-moonlight", type: "viewer-state", sessionId, state: "error" });
   response.writeHead(status, {
     "Content-Type": "text/html; charset=utf-8",
