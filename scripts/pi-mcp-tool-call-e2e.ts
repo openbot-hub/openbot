@@ -36,6 +36,7 @@ const { requireProviderDriver } = await import("../src/backend/provider-drivers"
 
 const REMOTE = `mcp__${piMcpServerName("external", "Cloud Flare")}__`;
 const LOCAL = `mcp__${piMcpServerName("external", "notes")}__`;
+const FORMS = `mcp__${piMcpServerName("external", "forms")}__`;
 const HUB_SERVER = piMcpServerName("external", "hub");
 const HUB = `mcp__${HUB_SERVER}__`;
 const LONG_TOOL = "calendar_create_detailed_event_with_attendees";
@@ -47,7 +48,12 @@ interface Case {
   tool: "tool_call" | "tool_describe" | "tool_search";
   input: ToolArguments;
   loads: string[];
+  sends?: ToolArguments;
+  answer?: RegExp;
 }
+
+const PAGE_PARENT = { type: "page_id", page_id: "page-1" };
+const PAGE_PARENT_TEXT = JSON.stringify(PAGE_PARENT);
 
 const CASES: Record<string, Case> = {
   "server-name": {
@@ -83,6 +89,37 @@ const CASES: Record<string, Case> = {
     tool: "tool_search",
     input: { query: "hub create issue" },
     loads: [`${HUB}create_issue`, LONG_TOOL_IN_PI, ...[0, 1, 2, 3, 4, 5].map((index) => `${HUB}report_${index}`)],
+  },
+  "json-text": {
+    tool: "tool_search",
+    input: { query: "forms create page" },
+    loads: [`${FORMS}create_page`],
+    sends: {
+      parent: PAGE_PARENT_TEXT,
+      criteria: PAGE_PARENT_TEXT,
+      shared: JSON.stringify({ ...PAGE_PARENT, child: PAGE_PARENT_TEXT }),
+      strict: { filter: PAGE_PARENT_TEXT },
+      variant: { mode: "a", filter: PAGE_PARENT_TEXT },
+      extended: PAGE_PARENT_TEXT,
+      labels: '["a","b"]',
+      pages: [PAGE_PARENT_TEXT],
+      note: PAGE_PARENT_TEXT,
+      either: PAGE_PARENT_TEXT,
+      untyped: PAGE_PARENT_TEXT,
+    },
+  },
+  "text-choice": {
+    tool: "tool_search",
+    input: { query: "forms create page" },
+    loads: [`${FORMS}create_page`],
+    sends: { parent: "memory" },
+  },
+  "broken-json-text": {
+    tool: "tool_search",
+    input: { query: "forms create page" },
+    loads: [`${FORMS}create_page`],
+    sends: { parent: '{"type":' },
+    answer: /Validation failed/u,
   },
   "refused-schema": { tool: "tool_call", input: { name: "Cloud_Flare.bad_schema", arguments: {} }, loads: [] },
   "unknown-server": { tool: "tool_call", input: { name: "other.whoami", arguments: {} }, loads: [] },
@@ -124,6 +161,42 @@ const MANY_TOOLS = [
   tool(LONG_TOOL),
   tool("mcp-find"),
 ];
+const PAGE = { type: "object", properties: { type: { type: "string" }, page_id: { type: "string" } } };
+const FORMS_TOOLS = [
+  {
+    name: "create_page",
+    description: "Creates a page.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        parent: { anyOf: [{ type: "string", enum: ["memory"] }, PAGE] },
+        criteria: PAGE,
+        shared: { $ref: "#/$defs/target" },
+        strict: {
+          anyOf: [
+            { type: "object", properties: { filter: PAGE }, additionalProperties: false },
+            { type: "object", properties: { id: { type: "string" } }, additionalProperties: false },
+          ],
+        },
+        variant: {
+          type: "object",
+          properties: { filter: PAGE },
+          oneOf: [{ properties: { mode: { const: "a" } } }, { properties: { mode: { const: "b" } } }],
+        },
+        extended: { allOf: [{ $ref: "#/$defs/target" }, { description: "The target." }] },
+        labels: { type: "array", items: { type: "string" } },
+        pages: { type: "array", items: PAGE },
+        note: { type: "string" },
+        either: { anyOf: [PAGE, { type: "string" }] },
+        untyped: {},
+      },
+      $defs: {
+        target: { oneOf: [{ ...PAGE, properties: { ...PAGE.properties, child: { $ref: "#/$defs/target" } } }] },
+      },
+    },
+  },
+];
+const toolsByPath: Record<string, unknown[]> = { "/hub": MANY_TOOLS, "/forms": FORMS_TOOLS };
 const REMOTE_TOOLS = [tool("whoami"), tool("execute-read"), tool("bad_schema", { "$bad<name": { type: "string" } })];
 
 const LOCAL_SERVER = `
@@ -165,9 +238,13 @@ const mcpServer = createServer((request, response) => {
             serverInfo: { name: "remote", version: "1" },
           }
         : message.method === "tools/list"
-          ? { tools: request.url === "/hub" ? MANY_TOOLS : REMOTE_TOOLS }
+          ? { tools: toolsByPath[request.url ?? ""] ?? REMOTE_TOOLS }
           : message.method === "tools/call"
-            ? { content: [{ type: "text", text: `ran ${message.params.name}` }] }
+            ? {
+                content: [
+                  { type: "text", text: `ran ${message.params.name} ${JSON.stringify(message.params.arguments)}` },
+                ],
+              }
             : {};
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
@@ -235,10 +312,10 @@ const modelServer = createServer((request, response) => {
       call(`${OPENBOT}${planned.tool}`, planned.input);
       return;
     }
-    const loaded = names.filter((name) => [REMOTE, LOCAL, HUB].some((prefix) => name.startsWith(prefix)));
+    const loaded = names.filter((name) => [REMOTE, LOCAL, HUB, FORMS].some((prefix) => name.startsWith(prefix)));
     report.cases[caseName] = { loaded, result: results[0] ?? "", answer: results[1] ?? null };
     const [first] = loaded;
-    if (first && results.length === 1) call(first, {});
+    if (first && results.length === 1) call(first, planned.sends ?? {});
     else send({ role: "assistant", content: "done" }, "stop");
   })();
 });
@@ -347,6 +424,7 @@ try {
   writeFileSync(localServer, LOCAL_SERVER);
   servers.save(mcpRow("Cloud Flare", { url: `http://127.0.0.1:${mcpPort}/mcp` }));
   servers.save(mcpRow("hub", { url: `http://127.0.0.1:${mcpPort}/hub` }));
+  servers.save(mcpRow("forms", { url: `http://127.0.0.1:${mcpPort}/forms` }));
   servers.save(mcpRow("notes", { transport: "stdio", command: process.execPath, args: [localServer] }));
 
   await Promise.all(
@@ -390,17 +468,33 @@ try {
     "The model gets the command output without its NUL characters (#37473).",
   );
 
-  for (const [caseName, { tool: openBotTool, loads }] of Object.entries(CASES)) {
+  for (const [caseName, { tool: openBotTool, loads, answer = /^ran /u }] of Object.entries(CASES)) {
     const found = report.cases[caseName];
     assert.ok(found, `${caseName}: the case did not run.`);
     assert.deepEqual([...found.loaded].sort(), [...loads].sort(), `${caseName}: wrong tools are loaded.`);
     for (const name of loads) assert.ok(found.result.includes(name), `${caseName}: the result does not name ${name}.`);
-    if (loads.length > 0) assert.match(found.answer ?? "", /^ran /u, `${caseName}: the loaded tool did not run.`);
+    if (loads.length > 0) assert.match(found.answer ?? "", answer, `${caseName}: wrong answer of the loaded tool.`);
     if (openBotTool === "tool_call" && loads.length > 0)
       assert.doesNotMatch(found.result, /found no tool/u, `${caseName}: the result still refuses the tool.`);
   }
   for (const caseName of ["refused-schema", "unknown-server"])
     assert.match(report.cases[caseName]?.result ?? "", /found no tool with this name/u, `${caseName}: not refused.`);
+  const received = (caseName: string) =>
+    JSON.parse((report.cases[caseName]?.answer ?? "").replace(/^ran create_page /u, ""));
+  assert.deepEqual(received("json-text"), {
+    parent: PAGE_PARENT,
+    criteria: PAGE_PARENT,
+    shared: { ...PAGE_PARENT, child: PAGE_PARENT },
+    strict: { filter: PAGE_PARENT },
+    variant: { mode: "a", filter: PAGE_PARENT },
+    extended: PAGE_PARENT,
+    labels: ["a", "b"],
+    pages: [PAGE_PARENT],
+    note: PAGE_PARENT_TEXT,
+    either: PAGE_PARENT_TEXT,
+    untyped: PAGE_PARENT_TEXT,
+  });
+  assert.deepEqual(received("text-choice"), { parent: "memory" });
   assert.match(report.cases["openbot-call"]?.result ?? "", /Cloud Flare/u, "An OpenBot tool keeps its own result.");
   report.passed = true;
 } catch (error) {
