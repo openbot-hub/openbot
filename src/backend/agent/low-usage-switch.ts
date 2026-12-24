@@ -49,8 +49,8 @@ export class LowUsageSwitch {
   }
 
   chosen(agent: AgentSummary, choice: AgentModelChoice): void {
-    if (this.left(agent, choice) === "low") this.#chosen.set(agent.id, choice);
-    else this.#chosen.delete(agent.id);
+    if (this.left(agent, choice) === "enough") this.#chosen.delete(agent.id);
+    else this.#chosen.set(agent.id, choice);
   }
 
   #isLow(account: AgentModelChoice, windows: readonly AccountUsageWindow[], percent: number): boolean {

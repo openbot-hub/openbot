@@ -2807,8 +2807,8 @@ the first ready backup:
 - While its own model is low, the agent does not use that model as a backup, also when the saved order
   has it or has it on another account of the pool, and also when the agent left at the limit
   or after a provider error.
-- A model that a person or an agent selects while its usage is low stays, until its usage is above the
-  percentage again, also when the account pool moves it to another account. This choice is in memory: a
+- A model that a person or an agent selects while its usage is low or not known yet stays, until its
+  usage is above the percentage again, also when the account pool moves it to another account. This choice is in memory: a
   restart forgets it.
 - One Claude reading keeps the own weekly window of each model in `AccountUsageLimit.modelWindows`, so
   no model needs a second request. Codex models with their own limit use the general reading.

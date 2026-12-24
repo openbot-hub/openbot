@@ -3283,9 +3283,13 @@ try {
         await restart();
         assert.equal(await work(agent.id, "early-after-restart"), "claude", "A restart does not end the switch.");
 
+        writeFileSync(usageReadModeFile, "fail");
+        await restart();
         await runCauseEffect(
           service.updateAgent({ agentId: agent.id, provider: "codex", model: CODEX_MODEL, providerAccountId: null }),
         );
+        assert.equal(await work(agent.id, "early-chosen-unread"), "codex", "The user picks with no usage reading.");
+        moveClock(60_000);
         await readAgain(agent.id, 93, "early-chosen");
         assert.equal(await work(agent.id, "early-chosen-stays"), "codex", "A model that the user picks stays.");
         await readAgain(agent.id, 88, "early-chosen-late");
