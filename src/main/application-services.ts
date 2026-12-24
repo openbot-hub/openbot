@@ -130,6 +130,7 @@ import { DiscordConnectFailed, toDiscordConnectFailed } from "../backend/messagi
 import { discordDriver, downloadDiscordAttachment } from "../backend/messaging/discord/discord-driver";
 import { MessagingOperationFailed, MessagingService } from "../backend/messaging/messaging-service";
 import type { MessagingPostFailure } from "../backend/messaging/messaging-threads";
+import { SavedMessagingFiles } from "../backend/messaging/saved-files";
 import { SlackConnectFailed, toSlackConnectFailed } from "../backend/messaging/slack/slack-connect";
 import { slackDriver } from "../backend/messaging/slack/slack-driver";
 import { telegramDriver } from "../backend/messaging/telegram/telegram-driver";
@@ -1174,6 +1175,7 @@ async function createMessagingServices({
   const whatsappAgent = new WhatsAppAgentRuntime({
     origin: app.isPackaged ? undefined : process.env.OPENBOT_DEV_WHATSAPP_AGENT_API_URL || undefined,
   });
+  const telegramFiles = new SavedMessagingFiles(join(workspaceData, "telegram", "files"));
   const messaging = new MessagingService({
     locale: () => language.locale,
     threads: service.messaging,
@@ -1195,7 +1197,7 @@ async function createMessagingServices({
     drivers: [
       slackDriver({ ingress: signalIngress }),
       discordDriver({ ingress: signalIngress }),
-      telegramDriver({ ingress: signalIngress, history: service.messaging.history }),
+      telegramDriver({ ingress: signalIngress, history: service.messaging.history, files: telegramFiles }),
       whatsAppDriver({ runtime: whatsapp }),
       whatsAppAgentDriver({ runtime: whatsappAgent }),
     ],
@@ -1204,6 +1206,7 @@ async function createMessagingServices({
     ingress: signalIngress,
     whatsapp,
     whatsappAgent,
+    telegramFiles,
     sidebar: sidebarLayout,
     slackApp: {
       authorize: (input) =>
@@ -1755,6 +1758,7 @@ export async function createApplicationServices({
             MESSAGING_CREDENTIAL_FILE,
             INGRESS_QUEUE_KEY_FILE,
             "whatsapp",
+            "telegram",
             "messaging-downloads",
             "openbot-messaging-status-v1.json",
           ],

@@ -39,6 +39,9 @@ const VALIDATION_KEYS = new Set([
 
 const SCHEMA_MAPS = new Set(["properties", "patternProperties", "definitions", "$defs"]);
 
+const allowsAnyProperty = (key: string, value: JsonValue): boolean =>
+  key === "additionalProperties" && isObject(value) && Object.keys(value).length === 0;
+
 function tagValue(property: JsonValue | undefined): string | undefined {
   if (!isObject(property)) return undefined;
   if (typeof property.const === "string") return property.const;
@@ -134,7 +137,7 @@ function compact(schema: unknown): JsonValue | undefined {
       : SCHEMA_MAPS.has(key)
         ? compactMap(value)
         : compact(value);
-    if (compacted !== undefined) result[key] = compacted;
+    if (compacted !== undefined && !allowsAnyProperty(key, compacted)) result[key] = compacted;
   }
   if (Array.isArray(result.anyOf)) {
     result.anyOf = uniqueBranches(result.anyOf.flatMap((branch) => (isBareAnyOf(branch) ? branch.anyOf : [branch])));
