@@ -64,8 +64,10 @@ export interface AgentClient {
   readonly cliVersion?: string;
   readonly contextCompaction?: "events" | "request" | "native" | "handoff" | "unsupported";
   readonly compactsOnDemand?: boolean;
+  cancelCompaction?(externalThreadId: string): Effect.Effect<void>;
   promptCacheTtlMs?(externalThreadId: string): number | null;
   contextWindow?(externalThreadId: string): number | null;
+  autoCompactTokenLimit?(externalThreadId: string): number | null | undefined;
   servesLocalModel?(externalThreadId: string): boolean;
   readsOnlyText?(externalThreadId: string): Effect.Effect<boolean>;
   readonly compactsItself?: (externalThreadId: string) => boolean;
@@ -79,10 +81,12 @@ export interface AgentClient {
   readonly deferredMcpTools?: (externalThreadId: string) => boolean;
   readonly mcpToolsFixedAtStart?: (externalThreadId: string) => boolean;
   readonly threadOpen?: (externalThreadId: string) => boolean;
+  keepsEffort?(externalThreadId: string, model: string): boolean;
   readonly catalogAsMcpTools?: (model: string) => boolean;
   readonly toolCallRunsHiddenMcpTools?: (model: string) => boolean;
   readonly quietAnswerMarker?: (externalThreadId: string) => boolean;
   readonly openCodeExecute?: (model: string) => boolean;
+  readonly skillFolders?: (model: string) => readonly string[];
   readonly sessionMcpServerName?: (config: McpServerConfig, cwd: string) => string;
   readonly holdsRetiredMcpServers?: () => boolean;
   readonly imageInput?: (externalThreadId: string) => boolean;
@@ -111,6 +115,7 @@ export interface AgentClient {
   stop(): Effect.Effect<void, ProviderClientOperationError>;
   markTurnsStoppedForShutdown?(): void;
   releaseThread?(externalThreadId: string, resumes?: boolean): Effect.Effect<void, ProviderClientOperationError>;
+  forgetBackgroundStop?(externalThreadId: string): void;
   refreshAppTools?(externalThreadId: string): Effect.Effect<void>;
   callRelayedMcpTool?(
     externalThreadId: string,
@@ -195,6 +200,13 @@ export class ProviderSessionBusyError extends ProviderTurnActiveError {
   constructor(providerName: string) {
     super(providerName);
     this.message = sourceText("error.provider.acpSessionBusy", { provider: providerName });
+  }
+}
+
+export class MuseSessionInUseError extends Error {
+  readonly providerName = "Muse Code";
+  constructor() {
+    super(sourceText("error.provider.museSessionInUse"));
   }
 }
 

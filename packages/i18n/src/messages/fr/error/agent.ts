@@ -116,6 +116,8 @@ export const messages = {
     "Des tâches de cet agent sont en cours. Attendez qu’elles se terminent ou arrêtez-les avant de changer de fournisseur.",
   "error.agent.waitBeforeClearContext":
     "Attendez la fin du tour actif et de la file d’attente avant de commencer une nouvelle discussion.",
+  "error.agent.stopBeforeClearContext":
+    "L’agent travaille, ou des messages attendent dans sa file d’attente. Arrêtez l’agent et retirez les messages en attente, ou attendez qu’il termine. Puis commencez une nouvelle discussion.",
   "error.agent.waitBeforeCompactContext":
     "Attendez la fin du tour actif et de la file d’attente avant de compacter le contexte.",
   "error.agent.waitBeforeDeleteHistory":
@@ -139,6 +141,8 @@ export const messages = {
     "Le point de terminaison utilisé par cet agent a été supprimé. Choisissez un autre modèle pour lui.",
   "error.agent.turnStalled":
     "{provider} ne répond plus, donc OpenBot a terminé ce tour. Renvoyez le message ou choisissez un autre modèle.",
+  "error.agent.endpointUnreachable":
+    "L’ordinateur qui exécute cet agent ne peut pas se connecter à {provider}, donc OpenBot a terminé ce tour. Vérifiez que {provider} fonctionne et que cet ordinateur peut l’atteindre, ou choisissez un autre modèle.",
   "error.agent.stepStalled":
     "L’étape « {detail} » n’a pas progressé pendant longtemps, donc OpenBot a terminé ce tour. Renvoyez le message.",
   "error.agent.promptCancelled": "{provider} a annulé ce message avant son début. Renvoyez le message.",
@@ -231,6 +235,8 @@ export const messages = {
     "Aucun modèle de secours ne peut prendre le relais : chacun a atteint sa limite d’utilisation ou a échoué il y a peu. Les modèles d’un même compte peuvent partager une limite. Pour continuer, ajoutez un modèle de secours d’un autre fournisseur ou d’un autre compte, ou attendez la réinitialisation.",
   "error.agent.backupModelsWorkspaceOnly":
     "Aucun modèle de secours ne peut prendre le relais : sous Windows et Linux, ceux de cet agent ne fonctionnent pas avec Espace de travail seul. Passez Accès à Accès complet dans les réglages de l’agent, ajoutez un secours de Claude ou ChatGPT, ou attendez la réinitialisation.",
+  "error.agent.backupModelsProviderPaused":
+    "Aucun modèle de secours ne peut prendre le relais : le fournisseur d’un modèle de secours n’a pas démarré plusieurs fois de suite. OpenBot essaie de le redémarrer. Dès qu’il démarre, renvoyez votre message. Sinon, actualisez les fournisseurs ou attendez la réinitialisation.",
   "error.agent.taskLimitLocalOnly": "La limite de tâches se règle uniquement sur l’ordinateur qui exécute l’agent.",
   "error.agent.localScriptsOff": "Cet agent n’autorise pas les scripts locaux.",
   "error.agent.localScriptsRateLimited":
@@ -263,6 +269,8 @@ export const messages = {
     "Claude ne peut pas utiliser de bac à sable sur cet ordinateur, donc « Espace de travail uniquement » ne fonctionne pas avec lui. Choisissez « Accès complet » ou un autre fournisseur dans les réglages de l’agent.",
   "error.agent.claudeSandboxBlocked":
     "« Espace de travail uniquement » nécessite le bac à sable de Claude, que Claude ne peut pas démarrer sur cet ordinateur : les commandes de l’agent échouent. Choisissez « Accès complet » ou un autre fournisseur dans les réglages de l’agent.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Une commande n’a pas pu se connecter à un autre ordinateur. Avec « Espace de travail uniquement », le bac à sable de Claude ne laisse pas les commandes se connecter directement à d’autres ordinateurs, par exemple avec ssh ou à une base de données. Pour autoriser ces connexions, choisissez « Accès complet » ou un autre fournisseur dans les réglages de l’agent.",
   "error.agent.claudeModelRestricted":
     "Votre organisation n’autorise pas {requested}, donc Claude utilise {effective}.",
   "error.agent.claudeSkillsBlocked":

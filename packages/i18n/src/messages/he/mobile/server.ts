@@ -368,6 +368,17 @@ export const messages = {
   "mobile.server.threads.actions": "פעולות שרשור",
   "mobile.server.threads.stop": "עצירת השרשור",
   "mobile.server.threads.close": "העברה לארכיון",
+  "mobile.server.threads.archiveFinished.title": "העברת שרשורים שהסתיימו לארכיון",
+  "mobile.server.threads.archiveFinished.day": "ישנים מיום אחד",
+  "mobile.server.threads.archiveFinished.threeDays": "ישנים מ-3 ימים",
+  "mobile.server.threads.archiveFinished.week": "ישנים משבוע אחד",
+  "mobile.server.threads.archiveFinished.all": "כל אלה שהסתיימו",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "שרשור אחד הועבר לארכיון",
+    two: "שני שרשורים הועברו לארכיון",
+    other: "{count} שרשורים הועברו לארכיון",
+  },
+  "mobile.server.threads.archiveFinished.undo": "ביטול",
   "mobile.server.threads.reopen": "שחזור",
   "mobile.server.threads.queued": "הודעות שממתינות בשרשור הזה",
   "mobile.server.threads.failedTitle": "השרשור נכשל",
@@ -440,6 +451,18 @@ export const messages = {
   "mobile.server.members.create": "יצירת קישור הזמנה",
   "mobile.server.members.permanentLimit": "יש לבטל קישור הזמנה קבוע לפני שיוצרים קישור נוסף.",
   "mobile.server.members.full": "בשרת הזה יש המספר המרבי של חברים: {limit}. כדי להזמין אדם חדש, יש להסיר חבר.",
+  "mobile.server.members.planFull": {
+    one: "התוכנית של השרת הזה מאפשרת חבר אחד, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית ב-OpenBot במחשב.",
+    two: "התוכנית של השרת הזה מאפשרת שני חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית ב-OpenBot במחשב.",
+    other:
+      "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לשנות את התוכנית ב-OpenBot במחשב.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "התוכנית של השרת הזה מאפשרת חבר אחד, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+    two: "התוכנית של השרת הזה מאפשרת שני חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+    other:
+      "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
+  },
   "mobile.server.members.inviteUsed": "ההזמנה התקבלה. החבר הצטרף לשרת הזה.",
   "mobile.server.members.inviteSent": "ההזמנה נשלחה אל {email}.",
   "mobile.server.members.permanentCreated":
@@ -479,6 +502,7 @@ export const messages = {
   "mobile.server.route.storage": "אחסון",
   "mobile.server.route.storageFiles": "כל הקבצים",
   "mobile.server.storage.group.workspaces": "סביבות עבודה של סוכנים",
+  "mobile.server.storage.group.shared": "תיקייה משותפת",
   "mobile.server.storage.group.files": "קבצי צ'אט",
   "mobile.server.storage.group.chats": "היסטוריית צ'אטים",
   "mobile.server.storage.group.downloads": "הורדות",
@@ -621,6 +645,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "סאו פאולו",
   "mobile.server.settings.voiceModelDescription":
     "הסוכנים בשרת הזה משתמשים במודל הזה כדי לתמלל את הקול של סרטונים שאין להם כתוביות.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "השפה שבה מדברים. המודל הזה מכיר רק את השפות האלה ואינו מזהה את השפה בעצמו.",
+  "mobile.server.settings.voiceLanguageAutomatic": "השפה שבה מדברים. אוטומטי מזהה אותה מההקלטה.",
   "mobile.server.settings.voiceModelLoading": "טוען את זיהוי הדיבור…",
   "mobile.server.settings.voiceModelLoadFailed": "לא ניתן לטעון את מודל זיהוי הדיבור של השרת.",
   "mobile.server.settings.voiceModelSaveFailed": "לא ניתן לשנות את מודל זיהוי הדיבור. יש לנסות שוב.",
@@ -1615,6 +1642,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "לא ניתן לטעון את המשתנים של {name}.",
   "mobile.server.environment.invalid": "תקנו קודם את השמות.",
   "mobile.server.providers.disconnect": "ניתוק",
+  "mobile.server.providers.deleteTitle": "מחיקת {name}",
+  "mobile.server.providers.deleteBody":
+    "מוחק את ה-CLI ש-OpenBot הוריד עבור {name} ({size}). חשבונות, התחברויות וסוכנים נשארים.",
   "mobile.server.providers.disconnectTitle": "לנתק את {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot מתנתק מ-{provider} בשרת. הסוכנים שלו ממתינים עד שיתבצע חיבור מחדש ל-{provider}.",
@@ -1652,7 +1682,7 @@ export const messages = {
     "או להשתמש במפתח Anthropic API. הוא עובד בלי תוכנית Claude, ו-Anthropic מחייבת כל בקשה למפתח.",
   "mobile.server.providers.claudePlanHint": "כניסה ל-Claude דורשת תוכנית Claude שכוללת את Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "Muse משתמש במפתח הזה, לא בהתחברות שלך. כדי להשתמש בהתחברות, יש להסיר את המפתח.",
+    "Muse Code משתמש במפתח הזה, לא בהתחברות שלך. כדי להשתמש בהתחברות, יש להסיר את המפתח.",
   "mobile.server.providers.sectionUse": "שימוש",
   "mobile.server.providers.useProvider": "שימוש ב-{name}",
   "mobile.server.providers.turnOnToUse": "יש להפעיל את {name} כדי להשתמש בו.",
@@ -1801,6 +1831,8 @@ export const messages = {
   "mobile.server.customProviders.modelNameLabel": "שם לתצוגה של מודל {position}",
   "mobile.server.customProviders.removeModel": "הסרת מודל {position}",
   "mobile.server.customProviders.addModel": "הוספת מודל",
+  "mobile.server.customProviders.tooManyModels":
+    "בנקודת קצה יכולים להיות עד {max} מודלים. יש לערוך את נקודת הקצה הזו ולהסיר את המודלים שאינם נחוצים.",
   "mobile.server.customProviders.modelIdRequired": "יש להזין מזהה מודל.",
   "mobile.server.customProviders.modelIdDuplicate": "הספק הזה כבר מפרט את {id}.",
   "mobile.server.customProviders.modelIdInvalid": "אי אפשר להשתמש במזהה המודל הזה. יש להסיר מרכאות וסימני פיסוק אחרים.",
@@ -1854,7 +1886,7 @@ export const messages = {
   "mobile.server.mcp.http": "URL (HTTP)",
   "mobile.server.mcp.stdioDescription": "השרת מפעיל את הפקודה הזו במחשב של השרת.",
   "mobile.server.mcp.httpDescription": "כל ספק יכול להשתמש בשרת MCP מסוג HTTP.",
-  "mobile.server.mcp.providerLimit": "Claude ו-Codex בלבד: ספקים אחרים לא מקבלים שרת שיש לו ספריית עבודה.",
+  "mobile.server.mcp.providerLimit": "חלק מהספקים לא מקבלים את השרת הזה, כי הם לא יכולים להפעיל אותו בספריית עבודה.",
   "mobile.server.mcp.command": "פקודה",
   "mobile.server.mcp.commandHint": "התוכנית בלבד. כל מילה אחריה נכנסת לארגומנטים.",
   "mobile.server.mcp.arguments": "ארגומנטים",

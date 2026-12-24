@@ -708,7 +708,7 @@ try {
     "A field that update_profile does not take is refused with the fields that its object takes",
     refused(
       extraBackupField,
-      `Remove unsupported profile fields. backupModels takes only: automatic, order. ${entryFields}`,
+      `Remove unsupported profile fields. backupModels takes only: automatic, order, switchAtPercentLeft. ${entryFields}`,
     ) &&
       refused(extraEntryField, `Remove unsupported profile fields. ${entryFields}`) &&
       refused(extraToolField, "Remove unsupported profile fields. update_profile takes only: agentId, name,") &&
@@ -764,6 +764,25 @@ try {
       JSON.stringify(afterFailures.backupModels) === JSON.stringify(afterUpdate.backupModels),
   );
 
+  const switchPercents: (number | undefined)[] = [];
+  for (const switchAtPercentLeft of [10, undefined, 0]) {
+    const saved = await callTool("set switch percentage", coordinator.id, "update_profile", {
+      agentId: worker.id,
+      backupModels: {
+        automatic: true,
+        order: [{ provider: "codex", model: MODEL }],
+        ...(switchAtPercentLeft === undefined ? {} : { switchAtPercentLeft }),
+      },
+    });
+    pass("update_profile saves the switch percentage", saved.success, saved.text);
+    switchPercents.push(storedAgent(worker.id).backupModels?.switchAtPercentLeft);
+  }
+  pass(
+    "update_profile sets the switch percentage, keeps it when it is omitted, and 0 removes it",
+    JSON.stringify(switchPercents) === JSON.stringify([10, 10, undefined]),
+    JSON.stringify(switchPercents),
+  );
+
   const reset = await callTool("reset", coordinator.id, "update_profile", {
     agentId: worker.id,
     providerAccountId: null,
@@ -779,6 +798,50 @@ try {
       reset.body.backupModels === null &&
       reset.body.note === undefined,
     reset.text,
+  );
+
+  const byEmail = await callTool("account by email", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    providerAccountEmail: "  Team-B@Example.com ",
+  });
+  pass(
+    "update_profile finds the account by the email that the user names, and does not show the email",
+    byEmail.success &&
+      storedAgent(worker.id).providerAccountId === second.id &&
+      byEmail.body?.providerAccountId === second.id &&
+      !byEmail.text.includes("@"),
+    byEmail.text,
+  );
+  const unknownEmail = await callTool("unknown account email", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    name: "Renamed",
+    providerAccountEmail: "nobody@example.com",
+  });
+  const emailAndId = await callTool("account email and id", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    name: "Renamed",
+    providerAccountId: null,
+    providerAccountEmail: "codex@example.com",
+  });
+  const afterEmailFailures = storedAgent(worker.id);
+  pass(
+    "An unknown account email, or an email with an id, is a tool failure that changes nothing and shows no saved email",
+    refused(unknownEmail, "No account of this provider has this email.") &&
+      refused(emailAndId, "Use providerAccountId or providerAccountEmail, not both.") &&
+      !unknownEmail.text.includes("team-b@") &&
+      !unknownEmail.text.includes("codex@") &&
+      afterEmailFailures.name === "Worker" &&
+      afterEmailFailures.providerAccountId === second.id,
+    [unknownEmail, emailAndId].map((call) => call.text).join("\n"),
+  );
+  const backToOwnSignIn = await callTool("own sign-in again", coordinator.id, "update_profile", {
+    agentId: worker.id,
+    providerAccountId: null,
+  });
+  pass(
+    "The agent goes back to the own sign-in",
+    backToOwnSignIn.success && storedAgent(worker.id).providerAccountId === undefined,
+    backToOwnSignIn.text,
   );
 
   const ownSignIn = await callTool("account model on the own sign-in", coordinator.id, "update_profile", {

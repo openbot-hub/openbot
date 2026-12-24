@@ -133,6 +133,8 @@ export const messages = {
   "connector.slack.connectStepReturn": "Questa finestra riprende appena Slack ha finito",
   "connector.slack.connectInSlack": "Connetti da Slack",
   "connector.slack.connectWaiting": "In attesa di Slack. Completa l’installazione nel tuo browser.",
+  "connector.slack.connectFailed":
+    "Il collegamento con Slack non è stato completato. Seleziona il pulsante qui sotto per riprovare.",
   "connector.slack.agentStepTitle": "Inserisci lo Slack Orchestrator",
   "connector.slack.agentStepDescription":
     "Questo nuovo agente risponde a tutto ciò che le persone inviano a @OpenBot in {workspace}.",
@@ -218,6 +220,14 @@ export const messages = {
   "connector.discord.connectStepReturn": "Questa finestra riprende appena Discord ha finito",
   "connector.discord.connectInDiscord": "Connetti da Discord",
   "connector.discord.connectWaiting": "In attesa di Discord. Completa l’autorizzazione nel tuo browser.",
+  "connector.discord.connectFailed":
+    "Il collegamento con Discord non è stato completato. Seleziona il pulsante qui sotto per riprovare.",
+  "connector.messaging.pasteLinkLabel": "Link dalla pagina del browser",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot non si è aperto dal browser? In quella pagina, seleziona Apri OpenBot, poi Copia link, e incolla il link qui.",
+  "connector.messaging.pasteLinkFinish": "Completa connessione",
+  "connector.messaging.pasteLinkFailed":
+    "Questo link non ha funzionato. Copia di nuovo il link dalla pagina del browser, oppure chiudi questa finestra e connetti di nuovo.",
   "connector.discord.agentStepTitle": "Inserisci il Discord Orchestrator",
   "connector.discord.agentStepDescription":
     "Questo nuovo agente risponde a tutto ciò che le persone inviano a @OpenBot in {workspace}.",

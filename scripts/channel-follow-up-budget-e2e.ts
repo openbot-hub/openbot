@@ -10,6 +10,7 @@ import {
   CHANNEL_ASSIGNMENT_LIMIT_ERROR,
   type ChannelMessage,
   type ChannelTask,
+  type ConversationSnapshot,
   isChannelHandoff,
   parseChannelCommand,
 } from "@openbot/contracts/ipc";
@@ -51,6 +52,8 @@ interface Report {
   } | null;
   replacements: Record<string, { owner: string | null; state: string; error: string | null }[]>;
   repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
+  lateResultFile?: { beforeFollowUp: string[]; whileNextTurnWaits: string[]; afterResultDelete: string[] };
+  steeredAnswers?: Record<string, { whileRunning: string[]; atTurnEnd: string[] }>;
   passed: boolean;
   failure?: string;
 }
@@ -582,8 +585,7 @@ try {
   };
   const patchTask = (channelId: string, id: string, patch: Partial<ChannelTask>) =>
     service.store.update(service.store.get(channelId), { tasks: [{ ...taskById(channelId, id), ...patch }] });
-  const startLead = async (channelId: string, rootId: string) => {
-    const turnId = randomUUID();
+  const startLead = async (channelId: string, rootId: string, turnId: string = randomUUID()) => {
     const assignment = await until(
       () => service.store.assignments(channelId).find((item) => item.taskId === rootId && active(item)),
       "the lead's turn",
@@ -837,6 +839,185 @@ try {
     "Continue left out a subtask that the person had restarted.",
   );
   settle(restarted.channelId);
+
+  const late = await startTask("A follow-up on a late result with a file");
+  await endTurn(late.channelId, await startLead(late.channelId, late.root.id), lead.id);
+  const { threadId: lateThreadId } = service.store.context(late.channelId, lead.id);
+  const lateTurnId = randomUUID();
+  const lateSnapshot: ConversationSnapshot = {
+    agentId: lead.id,
+    threadId: lateThreadId,
+    activeTurnId: lateTurnId,
+    revision: 1,
+    messages: [],
+  };
+  const captureLate = () => service.event({ type: "conversation", snapshot: structuredClone(lateSnapshot) });
+  const filesShown = () =>
+    service.store
+      .messages(late.channelId)
+      .filter((message) => message.author.id === lead.id && message.message.itemType !== "commentary")
+      .flatMap((message) => (message.message.attachments ?? []).map((file) => `${message.message.text}: ${file.name}`));
+  service.event({
+    type: "turn-started",
+    agentId: lead.id,
+    threadId: lateThreadId,
+    turnId: lateTurnId,
+    origin: "unknown",
+  });
+  await runCauseEffect(
+    service.tool(late.channelId, lead.id, lateTurnId, randomUUID(), "channel_result", { text: "LATE" }),
+  );
+  const pathText: ConversationSnapshot["messages"][number] = {
+    id: randomUUID(),
+    turnId: lateTurnId,
+    author: "assistant",
+    text: "/workspace/notes.txt",
+    createdAt: new Date().toISOString(),
+    status: "completed",
+    itemType: "agentMessage",
+  };
+  lateSnapshot.messages.push(pathText);
+  captureLate();
+  pathText.attachments = [
+    {
+      id: randomUUID(),
+      name: "notes.txt",
+      size: 1,
+      kind: "file",
+      mimeType: "text/plain",
+      previewKind: "text",
+      previewUrl: null,
+    },
+  ];
+  lateSnapshot.activeTurnId = null;
+  captureLate();
+  service.event({
+    type: "turn-completed",
+    agentId: lead.id,
+    threadId: lateThreadId,
+    turnId: lateTurnId,
+    status: "completed",
+  });
+  const beforeFollowUp = filesShown();
+  const lateResult = service.store.messages(late.channelId).find((message) => message.message.text === "LATE");
+  assert.ok(lateResult);
+  await send(late.channelId, "Add the price.", lateResult.id);
+  await until(
+    () =>
+      service.store
+        .assignments(late.channelId)
+        .find((item) => item.taskId === late.root.id && active(item) && item.turnId === null),
+    "the follow-up to wait for its turn",
+  );
+  captureLate();
+  const whileNextTurnWaits = filesShown();
+  await endTurn(late.channelId, await startLead(late.channelId, late.root.id), lead.id);
+  await Effect.runPromise(
+    service.deleteMessage(
+      { channelId: late.channelId, messageId: lateResult.id },
+      { memberId: PERSON.id, deleteAny: true },
+    ),
+  );
+  await send(late.channelId, "Add the date.", late.root.requestMessageId);
+  await until(
+    () => service.store.assignments(late.channelId).find((item) => item.taskId === late.root.id && active(item)),
+    "the second follow-up to wait for its turn",
+  );
+  captureLate();
+  report.lateResultFile = { beforeFollowUp, whileNextTurnWaits, afterResultDelete: filesShown() };
+  assert.deepEqual(report.lateResultFile, {
+    beforeFollowUp: ["LATE: notes.txt"],
+    whileNextTurnWaits: ["LATE: notes.txt"],
+    afterResultDelete: [],
+  });
+  settle(late.channelId);
+
+  const steerAnswers = async (
+    name: string,
+    heldUntilTurnEnd: boolean,
+    newAnswers: readonly string[],
+    newResult?: string,
+  ) => {
+    const { channelId, root } = await startTask(name);
+    const turnId = await startLead(channelId, root.id);
+    const snapshot: ConversationSnapshot = {
+      agentId: lead.id,
+      threadId: service.store.context(channelId, lead.id).threadId,
+      activeTurnId: turnId,
+      revision: 1,
+      messages: [],
+    };
+    const capture = () => service.event({ type: "conversation", snapshot: structuredClone(snapshot) });
+    const answer = (text: string) => {
+      snapshot.messages.push({
+        id: randomUUID(),
+        turnId,
+        author: "assistant",
+        text,
+        createdAt: new Date().toISOString(),
+        status: heldUntilTurnEnd ? "streaming" : "completed",
+        itemType: "agentMessage",
+      });
+      capture();
+    };
+    const shown = () =>
+      service.store
+        .messages(channelId)
+        .filter((message) => message.author.id === lead.id && message.message.itemType !== "commentary")
+        .map(
+          (message) =>
+            `${message.superseded ? "earlier" : "current"} ${message.message.status}: ${message.message.text}`,
+        );
+    const postResult = (text: string) =>
+      runCauseEffect(service.tool(channelId, lead.id, turnId, randomUUID(), "channel_result", { text }));
+    await postResult("RESULT");
+    answer("ONE");
+    const result = service.store.messages(channelId).find((message) => message.message.text === "RESULT");
+    assert.ok(result);
+    for (const followUp of newAnswers.length ? newAnswers : [null]) {
+      await send(channelId, "Check one more item.", result.id);
+      await startLead(channelId, root.id, turnId);
+      capture();
+      if (followUp) answer(followUp);
+      if (newResult) await postResult(newResult);
+    }
+    const whileRunning = shown();
+    for (const message of snapshot.messages) message.status = "completed";
+    snapshot.activeTurnId = null;
+    capture();
+    const atTurnEnd = shown();
+    settle(channelId);
+    return { whileRunning, atTurnEnd };
+  };
+  report.steeredAnswers = {
+    completed: await steerAnswers("Follow-ups after a complete answer", false, ["TWO", "THREE"]),
+    heldUntilTurnEnd: await steerAnswers("Follow-ups after an answer that stays open", true, ["TWO", "THREE"]),
+    noNewAnswer: await steerAnswers("A follow-up with no new answer", false, []),
+    newResult: await steerAnswers("A follow-up with a new result", false, [], "NEW RESULT"),
+    newResultWhileHeld: await steerAnswers("A new result while the answer stays open", true, [], "NEW RESULT"),
+  };
+  assert.deepEqual(report.steeredAnswers, {
+    completed: {
+      whileRunning: ["earlier completed: RESULT", "earlier completed: TWO", "current completed: THREE"],
+      atTurnEnd: ["earlier completed: RESULT", "earlier completed: TWO", "current completed: THREE"],
+    },
+    heldUntilTurnEnd: {
+      whileRunning: ["earlier completed: RESULT", "earlier streaming: TWO", "current streaming: THREE"],
+      atTurnEnd: ["earlier completed: RESULT", "earlier completed: TWO", "current completed: THREE"],
+    },
+    noNewAnswer: {
+      whileRunning: ["earlier completed: RESULT"],
+      atTurnEnd: ["earlier completed: RESULT", "current completed: ONE"],
+    },
+    newResult: {
+      whileRunning: ["earlier completed: RESULT", "current completed: NEW RESULT"],
+      atTurnEnd: ["earlier completed: RESULT", "current completed: NEW RESULT"],
+    },
+    newResultWhileHeld: {
+      whileRunning: ["earlier completed: RESULT", "current completed: NEW RESULT"],
+      atTurnEnd: ["earlier completed: RESULT", "current completed: NEW RESULT"],
+    },
+  });
 
   const draft = service.store.get(guarded.channelId);
   await runCauseEffect(

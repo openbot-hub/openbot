@@ -661,6 +661,18 @@ export const messages = {
     one: "Este servidor tiene el máximo de {count} miembro. Elimina a un miembro para invitar a otra persona.",
     other: "Este servidor tiene el máximo de {count} miembros. Elimina a un miembro para invitar a otra persona.",
   },
+  "server.invite.planFull": {
+    one: "El plan de este servidor permite {count} miembro, incluido el propietario. Para invitar a más personas, cambia el plan en Facturación.",
+    other:
+      "El plan de este servidor permite {count} miembros, incluido el propietario. Para invitar a más personas, cambia el plan en Facturación.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "El plan de este servidor permite {count} miembro, incluido el propietario. Para invitar a más personas, pide al propietario que cambie el plan.",
+    other:
+      "El plan de este servidor permite {count} miembros, incluido el propietario. Para invitar a más personas, pide al propietario que cambie el plan.",
+  },
+  "server.invite.planFullLicense":
+    "Tu licencia no tiene usuarios libres, así que una persona nueva también añade 1 usuario a tu licencia.",
   "server.invite.qrLabel": "Código QR de invitación",
   "server.invite.qrDescription": "Escanea este código en OpenBot Mobile para unirte a este servidor.",
   "server.invite.accepted": "Invitación aceptada",
@@ -805,6 +817,8 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Preparando la descarga…",
   "server.update.dialog.downloadRunning": "{progress} · Los agentes siguen trabajando.",
   "server.update.dialog.downloadDone": "Descargada.",
+  "server.update.dialog.downloadFailed":
+    "La última descarga falló. Si vuelve a fallar, contacta con el administrador del host.",
   "server.update.dialog.restartStep": "Reiniciar {name}",
   "server.update.dialog.restartPending": "Los miembros pierden la conexión durante un minuto aproximadamente.",
   "server.update.dialog.restartWaiting": "Esperando a que termine {reasons}.",

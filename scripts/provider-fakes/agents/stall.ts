@@ -119,7 +119,7 @@ serveFakeAcpAgent(
     initialize: (request, peer) =>
       peer.reply(request, {
         protocolVersion: 1,
-        agentInfo: { name: "stall", version: "1.0.0" },
+        agentInfo: { name: "stall", version: "2.4.5" },
         agentCapabilities: { loadSession, ...sessionCapabilities },
         authMethods: [],
       }),
@@ -205,6 +205,24 @@ serveFakeAcpAgent(
         }, rateRetryMs * 3.5);
         return;
       }
+      if (text === "retry-rate-limit-wait") {
+        const waitMs = rateRetryMs * 4;
+        peer.update(sessionId, {
+          sessionUpdate: "session_info_update",
+          _meta: {
+            "opencode/retry": {
+              attempt: 2,
+              nextRetryAt: new Date(Date.now() + waitMs).toISOString(),
+              error: { type: "provider.rate-limit", message: "Rate limit exceeded" },
+            },
+          },
+        });
+        setTimeout(() => {
+          peer.say(sessionId, "ok");
+          peer.reply(request, { stopReason: "end_turn" });
+        }, waitMs);
+        return;
+      }
       if (text === "vibe-retry") {
         for (let attempt = 1; attempt <= 3; attempt += 1)
           setTimeout(
@@ -221,6 +239,16 @@ serveFakeAcpAgent(
         peer.say(sessionId, "working");
         setTimeout(() => {
           peer.say(sessionId, ", done");
+          peer.reply(request, { stopReason: "end_turn" });
+        }, quietMs);
+        return;
+      }
+      if (text === "hidden-wait") {
+        const toolCallId = "background-job-1";
+        peer.update(sessionId, openStep(toolCallId, "`long-job.sh &`", "execute"));
+        peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+        setTimeout(() => {
+          peer.say(sessionId, "job done");
           peer.reply(request, { stopReason: "end_turn" });
         }, quietMs);
         return;

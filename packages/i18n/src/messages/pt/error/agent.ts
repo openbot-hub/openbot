@@ -109,6 +109,8 @@ export const messages = {
   "error.agent.waitForTasksBeforeProviderChange":
     "Há tarefas deste agente em execução. Aguarde que terminem ou pare-as antes de trocar de provedor.",
   "error.agent.waitBeforeClearContext": "Aguarde o turno ativo e a fila terminarem antes de começar um novo chat.",
+  "error.agent.stopBeforeClearContext":
+    "O agente está trabalhando ou há mensagens esperando na fila. Pare o agente e remova as mensagens em espera, ou espere ele terminar. Depois inicie um novo chat.",
   "error.agent.waitBeforeCompactContext": "Aguarde o turno ativo e a fila terminarem antes de compactar o contexto.",
   "error.agent.waitBeforeDeleteHistory": "Aguarde o turno ativo e a fila terminarem antes de excluir o histórico.",
   "error.agent.compactContextUnavailable": "Este agente não pode compactar o contexto agora.",
@@ -129,6 +131,8 @@ export const messages = {
   "error.agent.endpointRemoved": "O endpoint que este agente usava foi removido. Escolha outro modelo para ele.",
   "error.agent.turnStalled":
     "{provider} parou de responder, então o OpenBot encerrou este turno. Envie a mensagem novamente ou escolha outro modelo.",
+  "error.agent.endpointUnreachable":
+    "O computador que executa este agente não consegue se conectar a {provider}, então o OpenBot encerrou este turno. Verifique se {provider} está em execução e se este computador consegue alcançá-lo, ou escolha outro modelo.",
   "error.agent.stepStalled":
     'A etapa "{detail}" ficou muito tempo sem avançar, então o OpenBot encerrou este turno. Envie a mensagem novamente.',
   "error.agent.promptCancelled": "{provider} cancelou esta mensagem antes de ela começar. Envie a mensagem novamente.",
@@ -216,6 +220,8 @@ export const messages = {
     "Nenhum modelo reserva pode assumir agora: cada um atingiu o limite de uso ou falhou há pouco. Os modelos de uma conta podem dividir um limite. Para continuar agora, adicione um modelo reserva de outro provedor ou de outra conta, ou espere o limite ser renovado.",
   "error.agent.backupModelsWorkspaceOnly":
     "Nenhum modelo reserva pode assumir: no Windows e no Linux, os modelos reserva deste agente não funcionam com Espaço de trabalho. Mude Permissões para Acesso completo nas configurações do agente, adicione um modelo reserva do Claude ou do ChatGPT, ou espere o limite ser renovado.",
+  "error.agent.backupModelsProviderPaused":
+    "Nenhum modelo reserva pode assumir agora: o provedor de um modelo reserva não iniciou várias vezes seguidas. O OpenBot tenta iniciá-lo novamente. Quando ele iniciar, envie sua mensagem de novo. Se não iniciar, atualize os provedores ou aguarde a redefinição.",
   "error.agent.taskLimitLocalOnly": "O limite de tarefas só pode ser definido no computador que executa o agente.",
   "error.agent.localScriptsOff": "Este agente não permite scripts locais.",
   "error.agent.localScriptsRateLimited":
@@ -248,6 +254,8 @@ export const messages = {
     "O Claude não consegue usar um sandbox neste computador, por isso o acesso Somente o espaço de trabalho não funciona com ele. Escolha Acesso completo ou outro provedor nas configurações do agente.",
   "error.agent.claudeSandboxBlocked":
     "O acesso Somente o espaço de trabalho precisa do sandbox do Claude, que o Claude não consegue iniciar neste computador, então os comandos do agente falham. Escolha Acesso completo ou outro provedor nas configurações do agente.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Um comando não conseguiu se conectar a outro computador. No acesso Somente o espaço de trabalho, o sandbox do Claude não deixa os comandos se conectarem diretamente a outros computadores, por exemplo com ssh ou a um banco de dados. Para permitir essas conexões, escolha Acesso completo ou outro provedor nas configurações do agente.",
   "error.agent.claudeModelRestricted": "Sua organização não permite {requested}, então o Claude usa {effective}.",
   "error.agent.claudeSkillsBlocked":
     "As definições do Claude da sua organização não permitem que este agente use as suas habilidades neste computador. O agente ainda pode conversar e usar as outras ferramentas.",

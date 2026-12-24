@@ -680,6 +680,13 @@ export const messages = {
   "server.invite.showQr": "แสดงคิวอาร์โค้ดคำเชิญ",
   "server.invite.permaHint": "ไม่มีวันหมดอายุและใช้ได้หลายครั้ง ทุกคนที่มีลิงก์นี้เข้าร่วมได้ เพิกถอนเพื่อปิดใช้",
   "server.invite.full": { other: "เซิร์ฟเวอร์นี้มีสมาชิกครบสูงสุด {count} คนแล้ว นำสมาชิกออกเพื่อเชิญคนใหม่" },
+  "server.invite.planFull": {
+    other: "แพ็กเกจของเซิร์ฟเวอร์นี้รองรับสมาชิก {count} คน รวมเจ้าของ หากต้องการเชิญเพิ่ม ให้เปลี่ยนแพ็กเกจในการเรียกเก็บเงิน",
+  },
+  "server.invite.planFullAskOwner": {
+    other: "แพ็กเกจของเซิร์ฟเวอร์นี้รองรับสมาชิก {count} คน รวมเจ้าของ หากต้องการเชิญเพิ่ม ให้ขอให้เจ้าของเปลี่ยนแพ็กเกจ",
+  },
+  "server.invite.planFullLicense": "ไลเซนส์ของคุณไม่มีผู้ใช้ว่าง คนใหม่จึงเพิ่มผู้ใช้ 1 คนในไลเซนส์ของคุณด้วย",
   "server.invite.qrLabel": "คิวอาร์โค้ดคำเชิญ",
   "server.invite.qrDescription": "สแกนโค้ดนี้ใน OpenBot Mobile เพื่อเข้าร่วมเซิร์ฟเวอร์นี้",
   "server.invite.accepted": "ยอมรับคำเชิญแล้ว",
@@ -812,6 +819,7 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "กำลังเตรียมการดาวน์โหลด…",
   "server.update.dialog.downloadRunning": "{progress} · เอเจนต์ยังทำงานต่อ",
   "server.update.dialog.downloadDone": "ดาวน์โหลดแล้ว",
+  "server.update.dialog.downloadFailed": "การดาวน์โหลดครั้งล่าสุดไม่สำเร็จ หากไม่สำเร็จอีก ให้ติดต่อผู้ดูแลโฮสต์",
   "server.update.dialog.restartStep": "รีสตาร์ต {name}",
   "server.update.dialog.restartPending": "สมาชิกจะขาดการเชื่อมต่อประมาณหนึ่งนาที",
   "server.update.dialog.restartWaiting": "กำลังรอให้{reasons}เสร็จ",

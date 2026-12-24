@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "46600b6d7d1da847cc27425fb2b4ddeb65c0eed410f8287dc91e7fa392853141",
+  catalogSha256: "74f07321f7c64cc347269030feae70409dce5efa380fa81409f768048e851f4b",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -46,9 +46,9 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     },
     {
       slug: "obsidian",
-      version: "1.1.0",
+      version: "1.1.1",
       featured: false,
-      detailSha256: "3869f8c6df24d2ea40bdc12fe627eedc27c2fc6886b486c30dcb26a48ef1b079",
+      detailSha256: "f45954bc8111dd8c0f26ada5649a03a1f3cfe6e26202b4bb70c9e418a5dc07ec",
     },
     {
       slug: "atlassian",
@@ -172,9 +172,9 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     },
     {
       slug: "apple-apps",
-      version: "1.1.1",
+      version: "1.1.2",
       featured: false,
-      detailSha256: "f65b7f2d31d489f42dd45f2b888959bd9d90ff6cf1abd9568ecc5fb58cf81b7b",
+      detailSha256: "4e0a17b776f05d06e60622aa1e79df41ea8f286763b0b423b7c2c8d1ff9f8cfe",
     },
     {
       slug: "sentry",
@@ -658,9 +658,15 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     },
     {
       slug: "customerio",
+      version: "1.0.1",
+      featured: false,
+      detailSha256: "493fb0c0c70db38a67f017e2efd2b66205e28fd404d01224f2c2ecb229207fbb",
+    },
+    {
+      slug: "customerio-eu",
       version: "1.0.0",
       featured: false,
-      detailSha256: "81225b1043b52c653925c06179ed3ef690bdcee93015d070a598747625c6f4b3",
+      detailSha256: "e9f368bcda2ce6e33eb49c6ee8fcc68b7682af4fa83713895b61d28005b89280",
     },
     {
       slug: "dart",
@@ -1821,7 +1827,7 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     category: "productivity",
     creatorName: "Obsidian",
     iconUrl: "https://obsidian.md/apple-touch-icon.png",
-    version: "1.1.0",
+    version: "1.1.1",
     prompts: [
       { id: "prompt-recall", text: "What do my notes say about the decisions on this project?" },
       { id: "prompt-save", text: "Save this decision as a new note in my vault." },
@@ -1849,10 +1855,10 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
                   id: "token",
                   label: "API key",
                   env: "OBSIDIAN_API_KEY",
-                  hint: "In Obsidian, open Settings > Local REST API and copy the API key.",
+                  hint: 'In Obsidian, open Settings > Community plugins > Browse, then install and enable "Local REST API with MCP" by Adam Coddington. Copy the API key from the plugin\'s settings.',
                 },
               ],
-              docsUrl: "https://github.com/coddingtonbear/obsidian-local-rest-api",
+              docsUrl: "https://community.obsidian.md/plugins/obsidian-local-rest-api",
               docsLabel: "Get a key",
             },
           ],
@@ -2618,7 +2624,7 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     category: "productivity",
     creatorName: "MrGo2",
     iconUrl: "https://www.apple.com/apple-touch-icon.png",
-    version: "1.1.1",
+    version: "1.1.2",
     prompts: [
       { id: "prompt-unread", text: "Summarize my unread email in Apple Mail from today." },
       { id: "prompt-today", text: "What is on my Apple Calendar today and tomorrow?" },
@@ -2634,7 +2640,7 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
         description:
           "Mail, Calendar, Contacts, Reminders, Notes, Messages and Safari, over the local mcp-icloud server. Needs macOS and Automation access.",
         iconUrl: "https://www.apple.com/apple-touch-icon.png",
-        server: { name: "apple-apps", transport: "stdio", command: "npx", args: ["-y", "mcp-icloud@2.1.4"] },
+        server: { name: "apple-apps", transport: "stdio", command: "npx", args: ["-y", "mcp-icloud@2.2.1"] },
         macAutomation: ["calendar", "contacts", "mail", "notes", "reminders", "messages", "safari"],
       },
     ],
@@ -5612,11 +5618,11 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     name: "Customer.io",
     tagline: "Customer messaging data",
     description:
-      "Customer.io lets agents read people, segments, campaigns, broadcasts and message metrics in the workspaces the user chooses. Each user signs in to their own Customer.io account through the browser, and an admin must turn on MCP for the account first.",
+      "Customer.io lets agents read people, segments, campaigns, broadcasts and message metrics in the workspaces the user chooses. Each user signs in to their own Customer.io account through the browser, and an admin must turn on MCP for the account first. For an account in the EU region, use the Customer.io EU app.",
     category: "automation",
     creatorName: "Customer.io",
     iconUrl: "https://customer.io/favicon-96x96.png",
-    version: "1.0.0",
+    version: "1.0.1",
     prompts: [
       { id: "prompt-campaigns", text: "How did my active Customer.io campaigns perform last month?" },
       { id: "prompt-segment", text: "How many people are in the trial users segment?" },
@@ -5634,6 +5640,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
           transport: "http",
           url: "https://mcp.customer.io/mcp",
           auth: [{ id: "customerio-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://customer.io",
+    privacyPolicyUrl: "https://customer.io/legal/privacy-policy",
+    termsUrl: "https://customer.io/legal/terms-of-service",
+    skills: [],
+  },
+  "customerio-eu": {
+    slug: "customerio-eu",
+    name: "Customer.io EU",
+    tagline: "Customer messaging data",
+    description:
+      "Customer.io EU lets agents read people, segments, campaigns, broadcasts and message metrics in the workspaces the user chooses. Each user signs in to their own Customer.io account in the EU region through the browser, and an admin must turn on MCP for the account first. For an account in the US region, use the Customer.io app.",
+    category: "automation",
+    creatorName: "Customer.io",
+    iconUrl: "https://customer.io/favicon-96x96.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-campaigns", text: "How did my active Customer.io campaigns perform last month?" },
+      { id: "prompt-segment", text: "How many people are in the trial users segment?" },
+      { id: "prompt-person", text: "Show the profile and recent messages of this customer." },
+    ],
+    apps: [
+      {
+        id: "app-customerio-eu-mcp",
+        name: "Customer.io EU",
+        description:
+          "People, segments, campaigns, and message metrics, over Customer.io's EU MCP server with browser sign-in.",
+        iconUrl: "https://customer.io/favicon-96x96.png",
+        server: {
+          name: "customerio-eu",
+          transport: "http",
+          url: "https://mcp-eu.customer.io/mcp",
+          auth: [{ id: "customerio-eu-oauth", kind: "link", label: "Sign in" }],
         },
       },
     ],

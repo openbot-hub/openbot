@@ -106,6 +106,8 @@ export const messages = {
   "error.agent.waitForTasksBeforeProviderChange":
     "이 에이전트의 작업이 실행 중이에요. 제공자를 변경하기 전에 작업이 끝날 때까지 기다리거나 작업을 중지해 주세요.",
   "error.agent.waitBeforeClearContext": "새 채팅을 시작하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
+  "error.agent.stopBeforeClearContext":
+    "에이전트가 작업 중이거나 대기열에 메시지가 기다리고 있어요. 에이전트를 중지하고 대기 중인 메시지를 삭제하거나, 끝날 때까지 기다리세요. 그런 다음 새 채팅을 시작하세요.",
   "error.agent.waitBeforeCompactContext": "컨텍스트를 압축하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
   "error.agent.waitBeforeDeleteHistory": "기록을 삭제하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
   "error.agent.compactContextUnavailable": "이 에이전트는 지금 컨텍스트를 압축할 수 없어요.",
@@ -125,6 +127,8 @@ export const messages = {
   "error.agent.endpointRemoved": "이 에이전트가 사용하던 엔드포인트가 제거되었어요. 다른 모델을 선택해 주세요.",
   "error.agent.turnStalled":
     "{provider}이(가) 응답하지 않아 OpenBot이 이 턴을 종료했어요. 메시지를 다시 보내거나 다른 모델을 선택해 주세요.",
+  "error.agent.endpointUnreachable":
+    "이 에이전트를 실행하는 컴퓨터가 {provider}에 연결할 수 없어 OpenBot이 이 턴을 종료했어요. {provider}이(가) 실행 중이고 이 컴퓨터에서 연결할 수 있는지 확인하거나 다른 모델을 선택해 주세요.",
   "error.agent.stepStalled":
     '단계 "{detail}"이(가) 오랫동안 진행되지 않아 OpenBot이 이 턴을 종료했어요. 메시지를 다시 보내 주세요.',
   "error.agent.promptCancelled": "{provider}이(가) 시작 전에 이 메시지를 취소했어요. 메시지를 다시 보내 주세요.",
@@ -209,6 +213,8 @@ export const messages = {
     "지금은 대신 이어받을 백업 모델이 없어요. 각 백업 모델이 사용 한도에 도달했거나 조금 전에 실패했어요. 한 계정의 모델들은 한도를 함께 쓸 수 있어요. 지금 계속하려면 다른 제공업체나 다른 계정의 백업 모델을 추가하거나, 한도가 초기화될 때까지 기다리세요.",
   "error.agent.backupModelsWorkspaceOnly":
     "지금은 대신 이어받을 백업 모델이 없어요. Windows와 Linux에서는 이 에이전트의 백업 모델이 '워크스페이스만'에서 작동하지 않아요. 지금 계속하려면 에이전트 설정에서 권한을 '전체 접근'으로 바꾸거나, Claude 또는 ChatGPT 백업 모델을 추가하거나, 한도가 초기화될 때까지 기다리세요.",
+  "error.agent.backupModelsProviderPaused":
+    "지금은 대신 이어받을 백업 모델이 없어요. 백업 모델의 제공자가 여러 번 연속으로 시작되지 않았어요. OpenBot이 다시 시작을 시도해요. 시작되면 메시지를 다시 보내세요. 시작되지 않으면 제공자를 새로 고치거나 재설정을 기다리세요.",
   "error.agent.taskLimitLocalOnly": "작업 한도는 에이전트를 실행하는 컴퓨터에서만 설정할 수 있어요.",
   "error.agent.localScriptsOff": "이 에이전트는 로컬 스크립트를 허용하지 않아요.",
   "error.agent.localScriptsRateLimited":
@@ -241,6 +247,8 @@ export const messages = {
     "이 컴퓨터에서는 Claude가 샌드박스를 사용할 수 없어서 워크스페이스 전용 모드가 작동하지 않아요. 에이전트 설정에서 전체 접근 권한이나 다른 제공자를 선택하세요.",
   "error.agent.claudeSandboxBlocked":
     "워크스페이스 전용 모드에는 Claude 샌드박스가 필요하지만 이 컴퓨터에서는 Claude가 샌드박스를 시작할 수 없어서 에이전트의 명령이 실패해요. 에이전트 설정에서 전체 접근 권한이나 다른 제공자를 선택하세요.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "명령이 다른 컴퓨터에 연결하지 못했어요. 워크스페이스 전용 모드에서는 Claude 샌드박스 때문에 명령이 ssh나 데이터베이스처럼 다른 컴퓨터에 직접 연결할 수 없어요. 이런 연결을 허용하려면 에이전트 설정에서 전체 접근 권한이나 다른 제공자를 선택하세요.",
   "error.agent.claudeModelRestricted":
     "조직에서 {requested} 사용을 허용하지 않아서 Claude가 {effective}을(를) 사용해요.",
   "error.agent.claudeSkillsBlocked":

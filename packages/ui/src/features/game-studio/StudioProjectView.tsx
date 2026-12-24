@@ -14,6 +14,7 @@ import { type AgentDockChatVoice, isDockMessage } from "../agent-dock/AgentDockC
 import type { AttachmentMediaSource } from "../conversation/AttachmentCards";
 import { UsageLimitAskCard, type UsageLimitAskCardProps } from "../conversation/BackupModels";
 import { ApprovalCard } from "../conversation/ConversationPrompts";
+import { answersAbovePlacedFiles } from "../conversation/file-rows";
 import { MarkdownMessageText } from "../conversation/MarkdownMessageText";
 import type { MediaApprovalControls } from "../conversation/MediaApprovalCard";
 import type { SendShortcut } from "../conversation/send-shortcut";
@@ -45,6 +46,7 @@ export function StudioProjectView(props: {
   name: string;
   player: JSX.Element;
   history?: JSX.Element;
+  historyOpen: boolean;
   active: boolean;
   previewOpen: boolean;
   chatSize: StudioChatSize | undefined;
@@ -121,6 +123,10 @@ export function StudioProjectView(props: {
     return reset ? t("app.gameStudio.limitReset", { reset }) : t("app.gameStudio.limit");
   };
   const lastMessageId = () => messages().at(-1)?.id;
+  const newestMessage = createMemo(() => {
+    const placedFiles = answersAbovePlacedFiles(messages());
+    return messages().findLast((message) => !placedFiles.has(message.id));
+  });
   const [hintHiddenAt, setHintHiddenAt] = createSignal<string | null | undefined>(null);
   const hint = () => {
     if (!showIdeas() || unfinished() || hintHiddenAt() === lastMessageId()) return null;
@@ -187,8 +193,9 @@ export function StudioProjectView(props: {
   });
   createEffect(
     () => [
-      messages().at(-1)?.id,
-      messages().at(-1)?.body,
+      lastMessageId(),
+      newestMessage()?.id,
+      newestMessage()?.body,
       props.unsaved,
       props.working,
       props.approval?.requestId,
@@ -237,6 +244,8 @@ export function StudioProjectView(props: {
         onDragLeave={drop.onDragLeave}
         onDrop={drop.onDrop}
         data-stacked={limits().dimension === "height" ? "" : undefined}
+        data-preview-closed={props.previewOpen ? undefined : ""}
+        data-history-open={props.historyOpen ? "" : undefined}
         style={{ "--studio-chat-size": `${chatSize()}px` }}
       >
         <div id={`studio-chat-${props.id}`} class="studio-discussion">

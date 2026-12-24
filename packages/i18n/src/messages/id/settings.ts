@@ -180,7 +180,7 @@ export const messages = {
     "Tampilkan Reaksi, Balas, dan Lainnya di samping pesan, serta waktu di antara pesan. Jika nonaktif, semua tindakan dan waktu muncul di bawah setiap pesan.",
   "settings.busyMessage.title": "Arahkan agen saat bekerja",
   "settings.busyMessage.description":
-    "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean.",
+    "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean. Saat agen mengerjakan permintaan agen lain, pesan Anda menunggu dalam antrean.",
   "settings.agentDefaults.title": "Pengaturan bawaan",
   "settings.agentDefaults.description":
     "Agen mengikuti pengaturan bawaan ini kecuali jika Anda mengubahnya untuk agen tertentu.",
@@ -976,6 +976,10 @@ export const messages = {
   "settings.voice.talkKey.recording": "Tekan tombol",
   "settings.voice.talkKey.refused": "Tambah satu tombol lagi",
   "settings.voice.talkKey.reset": "Reset",
+  "settings.voice.talkKey.typesNote":
+    "Tombol ini mengetik teks. Tombol ini tidak memulai bicara saat kursor berada di kotak teks. Tambah satu tombol lagi, seperti Ctrl, atau reset tombol ini.",
+  "settings.voice.talkKey.pressesNote":
+    "Tombol ini mengetik teks dan menekan tombol di layar. Tombol ini tidak memulai bicara saat kursor berada di kotak teks atau pada tombol di layar. Tambah satu tombol lagi, seperti Ctrl, atau reset tombol ini.",
   "settings.tab.keyboard.title": "Papan ketik",
   "settings.tab.keyboard.description": "Ubah pintasan papan ketik di perangkat ini.",
   "settings.tab.readAloud.title": "Bacakan",
@@ -1107,7 +1111,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open hanya mengenali bahasa Thai. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
   "settings.voice.languages.title": "Bahasa pilihan",
-  "settings.voice.languages.description": "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran.",
+  "settings.voice.languages.description":
+    "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.edit": "Edit bahasa pilihan",
   "settings.voice.languages.dialogDescription": "OpenBot menyarankan model suara yang paling menguasai bahasa ini.",
   "settings.voice.languages.search": "Cari bahasa",

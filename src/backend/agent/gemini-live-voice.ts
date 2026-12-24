@@ -8,6 +8,7 @@ import {
   type GeminiLiveEvent,
   type GeminiLiveLine,
   type GeminiLiveSession,
+  type GeminiLiveStart,
 } from "@openbot/contracts/ipc";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import { sourceText } from "@openbot/i18n/source";
@@ -16,6 +17,7 @@ import { Effect, Option, Result, Schema } from "effect";
 import { readLimitedBody } from "../limited-body";
 import type { LiveVoiceOwner, LiveVoiceRelayed, LiveVoiceReply } from "./live-voice";
 import { openBotVoicePersonality } from "./openbot-personality";
+import { onlyAnnouncesNextStep } from "./plan-continuation";
 
 const GEMINI_LIVE_MODEL = "gemini-4-live";
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com";
@@ -82,14 +84,18 @@ export type GeminiLiveFetch = (input: string, init: RequestInit) => Promise<Resp
 
 export interface GeminiLiveVoiceHooks {
   agent(agentId: string): AgentSummary;
+  requireThread(agentId: string, taskId: string): void;
   apiKey(): string | null;
   send(
     agentId: string,
     relayed: LiveVoiceRelayed,
     sender: LiveVoiceOwner["sender"],
     privileged: boolean,
+    taskId: string | null,
   ): Effect.Effect<string, { readonly cause: unknown }>;
   reply(agentId: string, deliveryId: string): LiveVoiceReply | null;
+  earlierTurns(deliveryId: string): readonly string[];
+  answer(agentId: string, turnId: string): string | null;
   turn(deliveryId: string): string | null;
   emit(event: GeminiLiveEvent, memberId: string | null): void;
   redact(text: string): string;
@@ -100,6 +106,7 @@ export interface GeminiLiveVoiceHooks {
 interface GeminiSession {
   readonly id: string;
   readonly agentId: string;
+  readonly taskId: string | null;
   readonly owner: LiveVoiceOwner | null;
   readonly calls: Set<string>;
   readonly turnAnswers: Set<string>;
@@ -110,6 +117,12 @@ interface PendingAsk {
   callId: string;
   deliveryId: string | null;
   readonly words: string;
+}
+
+interface RequestAnswer {
+  readonly key: string | null;
+  readonly success: boolean;
+  readonly text: string;
 }
 
 const requestWords = (text: string) =>
@@ -152,6 +165,7 @@ export class GeminiLiveVoice {
   readonly #sessions = new Map<string, GeminiSession>();
   readonly #asks = new Set<PendingAsk>();
   readonly #starts = new Map<string | null, number>();
+  readonly #keptTurns = new Set<string>();
   #turnEndRefused = false;
 
   constructor(hooks: GeminiLiveVoiceHooks) {
@@ -164,11 +178,16 @@ export class GeminiLiveVoice {
 
   readonly start = Effect.fn("GeminiLiveVoice.start")(function* (
     this: GeminiLiveVoice,
-    agentId: string,
+    input: GeminiLiveStart,
     owner: LiveVoiceOwner | null = null,
   ) {
+    const taskId = input.taskId ?? null;
     const agent = yield* Effect.try({
-      try: () => this.#hooks.agent(agentId),
+      try: () => {
+        const found = this.#hooks.agent(input.agentId);
+        if (taskId !== null) this.#hooks.requireThread(found.id, taskId);
+        return found;
+      },
       catch: (cause) => new GeminiLiveVoiceFailed({ cause }),
     });
     const key = this.#hooks.apiKey();
@@ -199,6 +218,7 @@ export class GeminiLiveVoice {
     const session: GeminiSession = {
       id: randomUUID(),
       agentId: agent.id,
+      taskId,
       owner,
       calls: new Set(),
       turnAnswers: new Set(),
@@ -241,18 +261,16 @@ export class GeminiLiveVoice {
         { shown: said || request, request, heard },
         session.owner?.sender,
         session.owner?.privileged ?? true,
+        session.taskId,
       )
       .pipe(Effect.result);
-    if (!this.#asks.has(pending)) return;
     if (Result.isFailure(sent)) {
-      this.#asks.delete(pending);
       const cause = sent.failure.cause;
-      this.#answer(session, pending.callId, {
-        success: false,
-        text: cause instanceof Error ? cause.message : String(cause),
-      });
-      return;
+      const text = cause instanceof Error ? cause.message : String(cause);
+      if (this.#asks.delete(pending)) this.#answer(session, pending.callId, { success: false, text });
+      return yield* failure(this.#hooks.redact(text));
     }
+    if (!this.#asks.has(pending)) return;
     pending.deliveryId = sent.success;
     this.#settle();
   });
@@ -269,29 +287,42 @@ export class GeminiLiveVoice {
     if (event.type === "queue-changed" || event.type === "turn-completed") this.#settle();
   }
 
+  keepAnswerOf(turnId: string): void {
+    if (this.#asks.size === 0) this.#keptTurns.clear();
+    else this.#keptTurns.add(turnId);
+  }
+
   dispose(): void {
     for (const session of [...this.#sessions.values()]) this.#end(session, null);
   }
 
   #settle(): void {
     const settled = [...this.#asks].flatMap((ask) => {
-      const reply = ask.deliveryId === null ? null : this.#hooks.reply(ask.session.agentId, ask.deliveryId);
+      const { agentId } = ask.session;
+      const reply = ask.deliveryId === null ? null : this.#hooks.reply(agentId, ask.deliveryId);
       if (!reply || ask.deliveryId === null) return [];
       this.#asks.delete(ask);
-      const turnId = this.#hooks.turn(ask.deliveryId);
-      return [{ ...ask, reply, turnAnswer: turnId === null ? null : `${turnId}\n${reply.text}` }];
+      const earlier = this.#hooks.earlierTurns(ask.deliveryId).flatMap((turnId) => {
+        const text = this.#keptTurns.has(turnId) ? this.#hooks.answer(agentId, turnId) : null;
+        return text === null || onlyAnnouncesNextStep(text) ? [] : [{ key: `${turnId}\n${text}`, success: true, text }];
+      });
+      return [{ ...ask, answers: requestAnswers(earlier, reply, this.#hooks.turn(ask.deliveryId)) }];
     });
-    for (const [index, { session, callId, reply, turnAnswer }] of settled.entries()) {
-      const answeredByOther =
-        turnAnswer !== null &&
-        (session.turnAnswers.has(turnAnswer) ||
-          settled.slice(index + 1).some((later) => later.session === session && later.turnAnswer === turnAnswer));
-      if (answeredByOther) {
+    for (const [index, { session, callId, answers }] of settled.entries()) {
+      const later = settled.slice(index + 1).filter((other) => other.session === session);
+      const answeredByOther = ({ key }: RequestAnswer) =>
+        key !== null &&
+        (session.turnAnswers.has(key) || later.some((other) => other.answers.some((answer) => answer.key === key)));
+      const unsaid = answers.filter((answer) => !answeredByOther(answer));
+      if (unsaid.length === 0) {
         this.#sendResult(session, callId, true, GEMINI_LIVE_ANSWERED_MARK);
         continue;
       }
-      if (turnAnswer !== null) session.turnAnswers.add(turnAnswer);
-      this.#answer(session, callId, reply);
+      for (const { key } of unsaid) if (key !== null) session.turnAnswers.add(key);
+      this.#answer(session, callId, {
+        success: unsaid.some((answer) => answer.success),
+        text: unsaid.map((answer) => answer.text).join("\n\n"),
+      });
     }
   }
 
@@ -403,6 +434,17 @@ function heardLines(lines: readonly GeminiLiveLine[]): GeminiLiveLine[] {
     .map((line) => ({ role: line.role, text: line.text.trim() }))
     .filter((line) => line.text)
     .slice(-HEARD_LINE_LIMIT);
+}
+
+function requestAnswers(
+  earlier: readonly RequestAnswer[],
+  reply: LiveVoiceReply,
+  turnId: string | null,
+): RequestAnswer[] {
+  if (reply.note && earlier.length > 0) return [...earlier];
+  const last = { key: turnId === null ? null : `${turnId}\n${reply.text}`, success: reply.success, text: reply.text };
+  const answers = [...earlier, last];
+  return answers.filter((answer, index) => !answers.slice(index + 1).some((later) => later.text === answer.text));
 }
 
 function toolText(reply: LiveVoiceReply): string {

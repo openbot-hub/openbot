@@ -55,6 +55,7 @@ export interface AcpConfigurationState {
   id: string;
   configOptions: SessionConfigOption[];
   currentModelId: string | null;
+  requestedEffort?: string | null;
   unlistedOverrides?: Map<string, string>;
   transport?: AcpConnection | null;
 }
@@ -64,7 +65,7 @@ export interface AcpConfigurationOptions {
   label(): string;
   provider: AgentProvider;
   requestTimeoutMs: number;
-  discoveryCwd?: (() => string) | undefined;
+  discoveryCwd(): string;
   skipsModelEfforts?: boolean | undefined;
   processWideModel?: boolean;
   setsConfigOnlyOnChange?: boolean;
@@ -196,7 +197,7 @@ export class AcpConfiguration {
     connection: ClientSideConnection,
     deadline: number,
   ): Effect.Effect<SessionSetupResponse & { sessionId: string }, ProviderClientOperationError> {
-    const cwd = this.options.discoveryCwd?.() ?? process.cwd();
+    const cwd = this.options.discoveryCwd();
     const stillStarting = this.options.stillStarting;
     const opened = Effect.suspend(() => {
       let attemptStartedAt = 0;
@@ -346,6 +347,7 @@ export class AcpConfiguration {
     models: AcpModel[],
     requireModel = false,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
+    thread.requestedEffort = effort;
     for (const [category, value] of [
       ["model", model],
       ["thought_level", effort],
@@ -985,7 +987,7 @@ function effortWireValue(values: { value: string }[], effort: string): string | 
   return listed ? wireValues.get(listed) : undefined;
 }
 
-function listedEffort(effort: string, listed: (level: string) => boolean): string | undefined {
+export function listedEffort(effort: string, listed: (level: string) => boolean): string | undefined {
   if (listed(effort)) return effort;
   return effort === "low" ? ["minimal", "none"].find(listed) : undefined;
 }

@@ -336,7 +336,7 @@ function vaultInstruction(vault: VaultContents): string {
     "The OpenBot Vault keeps the logins, cards, and contact info that you can use.",
     saved ? `The user saved ${saved}.` : "",
     "At a checkout or address form, call openbot_browser.list_vault_items, use the item that fits the request, ask when more than one fits, and follow the browser guidance.",
-    "Save contact info that the user asks you to keep with openbot_browser.save_vault_item kind=contact, and a website password that the user pasted with kind=login. When you turn on two-step verification on a site for the user, choose the authenticator-app method, save the setup key that the site shows with its QR code as twoStepKey on that site's Vault login, then enter the setup code with submit_secret method=authenticator and that loginId. When a task needs a login, a card or contact info that the Vault does not have, call openbot_browser.request_vault_item, with the fields that you know filled in.",
+    "Save contact info that the user asks you to keep with openbot_browser.save_vault_item kind=contact, and a website password that the user pasted with kind=login. When you turn on two-step verification on a site for the user, choose the authenticator-app method, save the setup key that the site shows with its QR code as twoStepKey on that site's Vault login, then enter the setup code with submit_secret method=authenticator and that loginId. When a task needs a login, a card or contact info that the Vault does not have, call openbot_browser.request_vault_item, with the fields that you know filled in. But when the user said that they saved or shared the login, do not open this card for it: follow next of openbot_browser.list_logins, and open the card only when they then ask to add the login.",
     vault.link
       ? "The user connected Link: to pay, you can call openbot_browser.request_link_payment, and the user approves the payment in Link."
       : "",
@@ -568,7 +568,15 @@ export const CONTINUED_REQUEST_NOTE = [
 
 const OPENBOT_STOP_START = "<openbot_stop>";
 
-export type OpenBotStop = "stalled" | "toolLoop" | "repetition" | "compaction" | "capacity" | "quiet" | "agent";
+export type OpenBotStop =
+  | "stalled"
+  | "toolLoop"
+  | "repetition"
+  | "compaction"
+  | "capacity"
+  | "rateLimit"
+  | "quiet"
+  | "agent";
 
 export interface StopNote {
   readonly text: string;
@@ -580,6 +588,7 @@ const OPENBOT_STOP_REASONS: Record<OpenBotStop, string> = {
   repetition: "you wrote the same text again and again",
   compaction: "the compaction of your context did not end",
   capacity: "your model was at capacity, so OpenBot moved the work to another model",
+  rateLimit: "your model provider limited your requests, so OpenBot moved the work to another model",
   quiet: "you had called the no-update tool and sent nothing more",
   agent: "the agent that sent you the request stopped that work",
 };
@@ -808,8 +817,8 @@ export function developerInstructionParts(
             agent.provider === "claude"
               ? "make that one change with a file edit tool, which asks the user, and say why; commands cannot write there; the user decides"
               : agent.provider === "codex"
-                ? "request approval for that one command and say why; the user decides"
-                : "say so and why; no approval lets you write there, and the user can give you Full access"
+                ? `request approval for that one command and say why; the user decides${platform === "darwin" ? ". On this Mac the sandbox also blocks the GPU and some system services: when a command fails because of that, for example Metal finds no device, request approval to run that one command outside the sandbox" : ""}`
+                : "say so and why; no approval lets you write there, and the user can add that folder in your settings, under Folders, or give you Full access"
           }.`
         : "You have full local computer, filesystem, command, and network access as requested by the user.",
     ...(excluded.length
@@ -837,7 +846,7 @@ export function developerInstructionParts(
         : []),
       ...(agentQuickAcknowledgementEnabled(agent, agentDefaults)
         ? [
-            "Before a long task, such as a fix, a build, research, or a change in many files, call openbot.acknowledge_request first: it shows the user one acknowledgement line and your plan, and the work starts when the user presses start, or after the wait that the user set. Do not call it for a quick answer, a question, a small change, a routine run, a teammate's request, or an external chat. The card is your first line; after it, do not repeat the plan as prose.",
+            'The user turned on the plan card. When a message asks for a fix, a build, research, or a change in many files, and it is more than one small step, your first tool call is openbot.acknowledge_request, in place of your opening line and before you look at files or use your plan/todo tool: {"message":"<one short sentence>","steps":[{"label":"<one or two words>","step":"<one line>"}],"startLabel":"<start>","cancelLabel":"<cancel>"}, with 1 to 4 steps and all its text, labels and buttons included, in the language of your replies. It shows the user your plan, and the work starts when the user presses start, or after the wait that the user set. Do not call it for a quick answer, a question, a small change, a routine run, a teammate\'s request, an external chat, or work that the user already approved in this chat. After it, do not repeat the plan as prose.',
           ]
         : []),
       ...(studio

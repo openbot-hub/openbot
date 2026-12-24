@@ -134,6 +134,7 @@ export const messages = {
   "connector.slack.connectStepReturn": "Slack での操作が終わると、このダイアログが続行します",
   "connector.slack.connectInSlack": "Slack で接続",
   "connector.slack.connectWaiting": "Slack を待っています。ブラウザーでインストールを完了してください。",
+  "connector.slack.connectFailed": "Slack との接続が完了しませんでした。下のボタンを選んでもう一度お試しください。",
   "connector.slack.agentStepTitle": "Slack Orchestrator を追加",
   "connector.slack.agentStepDescription":
     "この新しいエージェントは、{workspace} で @OpenBot に送られたすべてのメッセージに回答します。",
@@ -215,6 +216,13 @@ export const messages = {
   "connector.discord.connectStepReturn": "Discord での操作が終わると、このダイアログが続行します",
   "connector.discord.connectInDiscord": "Discord で接続",
   "connector.discord.connectWaiting": "Discord を待っています。ブラウザーで認証を完了してください。",
+  "connector.discord.connectFailed": "Discord との接続が完了しませんでした。下のボタンを選んでもう一度お試しください。",
+  "connector.messaging.pasteLinkLabel": "ブラウザーのページのリンク",
+  "connector.messaging.pasteLinkHint":
+    "ブラウザーから OpenBot が開きませんでしたか？そのページで「OpenBot を開く」、次に「リンクをコピー」を選び、ここにリンクを貼り付けてください。",
+  "connector.messaging.pasteLinkFinish": "接続を完了",
+  "connector.messaging.pasteLinkFailed":
+    "このリンクは使えませんでした。ブラウザーのページからもう一度リンクをコピーするか、このウィンドウを閉じて接続し直してください。",
   "connector.discord.agentStepTitle": "Discord Orchestrator を追加",
   "connector.discord.agentStepDescription":
     "この新しいエージェントは、{workspace} で @OpenBot に送られたすべてのメッセージに回答します。",

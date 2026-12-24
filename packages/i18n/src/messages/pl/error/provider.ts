@@ -202,6 +202,11 @@ export const messages = {
     "{provider} nie odpowiedział na czas. Komputer może być zajęty. Odśwież dostawców, aby spróbować ponownie.",
   "error.provider.stoppedBeforeStart":
     "{provider} zatrzymał się, zanim ta wiadomość się rozpoczęła. Wyślij wiadomość ponownie.",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider} nie był gotowy, więc ta wiadomość się nie rozpoczęła. Poczekaj chwilę, a potem wyślij wiadomość ponownie.",
+  "error.provider.taskStartFailed":
+    "{provider} nie mógł rozpocząć tego zadania. Spróbuj ponownie lub uruchom ponownie {provider} w Dostawcach.",
+  "error.provider.taskTurnEnded": "{provider} zatrzymał się przed ukończeniem tego zadania. Spróbuj ponownie.",
   "error.provider.sessionStartTimedOut":
     "{provider} nie otworzył nowego czatu na czas, więc ta wiadomość się nie rozpoczęła. Na komputerze, na którym działa OpenBot, otwórz Dostawcy, wybierz {provider} i kliknij Uruchom ponownie. Potem spróbuj jeszcze raz.",
   "error.provider.sessionResumeTimedOut":
@@ -250,7 +255,10 @@ export const messages = {
   "error.provider.noMainlandChinaSignIn": "{provider} nie ma logowania dla Chin kontynentalnych.",
   "error.provider.cliNewVersionNotStarted": "Nowa wersja się nie uruchomiła.",
   "error.provider.cliBusyReconnect": "{provider} CLI pracuje nad turą. Zaczekaj, aż skończy, a potem połącz ponownie.",
-  "error.provider.cliBusySignOut": "CLI {provider} przetwarza turę. Poczekaj, aż skończy, a potem odłącz.",
+  "error.provider.signOutBusyAgents":
+    "Ci agenci nadal używają {provider}: {agents}. Zatrzymaj ich pracę lub poczekaj, aż się skończy, a potem odłącz. Agent nie może odłączyć dostawcy, którego używa.",
+  "error.provider.signOutBusyBackground":
+    "OpenBot nadal używa {provider} do pracy w tle. Poczekaj chwilę, a potem odłącz.",
   "error.provider.opencodeCredentialsRejected":
     "Dostawca modelu odrzucił klucz API. Popraw klucz OpenCode w Ustawieniach albo klucz dostawcy poleceniem `opencode auth login`. Potem spróbuj ponownie lub wybierz inny model.\n{detail}",
   "error.provider.opencodeAuthRequired":
@@ -312,10 +320,26 @@ export const messages = {
     "Serwerowi modelu zabrakło pamięci na ten czat. Zacznij nowy czat albo wczytaj model z mniejszą długością kontekstu i wpisz to samo okno w ustawieniach jego dostawcy w OpenBot.",
   "error.provider.opencodeContextTooSmall":
     "Ten czat nie mieści się w oknie kontekstu modelu. W Ollama lub LM Studio wczytaj model z większą długością kontekstu i wpisz to samo okno w ustawieniach jego dostawcy w OpenBot. Możesz też wybrać większy model.",
+  "error.provider.customEndpointContextTooSmall":
+    "Ten czat nie mieści się w oknie kontekstu modelu. Wpisz prawdziwe okno kontekstu modelu w ustawieniach jego dostawcy w OpenBot albo wybierz model z większym oknem.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Plan dostawcy modelu przyjmuje tylko {limit} tokenów na minutę. Ta wiadomość potrzebuje {requested} tokenów, bo zawiera też instrukcje i narzędzia agenta. Czekanie ani krótsza wiadomość tego nie naprawi. Wybierz inny model albo większy plan na koncie dostawcy.",
   "error.provider.opencodeFreeLimit":
     "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit. Aby kontynuować, wklej klucz OpenCode Go w ustawieniach OpenCode albo wybierz model innego dostawcy.",
+  "error.provider.opencodeFreeLimitResetMinutes": {
+    one: "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit, który nie jest powiązany z żadnym kontem. Limit zresetuje się za około {count} minutę. Aby kontynuować teraz, wklej klucz OpenCode Go w ustawieniach OpenCode albo wybierz model innego dostawcy.",
+    few: "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit, który nie jest powiązany z żadnym kontem. Limit zresetuje się za około {count} minuty. Aby kontynuować teraz, wklej klucz OpenCode Go w ustawieniach OpenCode albo wybierz model innego dostawcy.",
+    many: "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit, który nie jest powiązany z żadnym kontem. Limit zresetuje się za około {count} minut. Aby kontynuować teraz, wklej klucz OpenCode Go w ustawieniach OpenCode albo wybierz model innego dostawcy.",
+    other:
+      "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit, który nie jest powiązany z żadnym kontem. Limit zresetuje się za około {count} minuty. Aby kontynuować teraz, wklej klucz OpenCode Go w ustawieniach OpenCode albo wybierz model innego dostawcy.",
+  },
+  "error.provider.opencodeFreeLimitResetHours": {
+    one: "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit, który nie jest powiązany z żadnym kontem. Limit zresetuje się za około {count} godzinę. Aby kontynuować teraz, wklej klucz OpenCode Go w ustawieniach OpenCode albo wybierz model innego dostawcy.",
+    few: "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit, który nie jest powiązany z żadnym kontem. Limit zresetuje się za około {count} godziny. Aby kontynuować teraz, wklej klucz OpenCode Go w ustawieniach OpenCode albo wybierz model innego dostawcy.",
+    many: "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit, który nie jest powiązany z żadnym kontem. Limit zresetuje się za około {count} godzin. Aby kontynuować teraz, wklej klucz OpenCode Go w ustawieniach OpenCode albo wybierz model innego dostawcy.",
+    other:
+      "Darmowe modele OpenCode osiągnęły limit użycia. Wszystkie darmowe modele mają wspólny limit, który nie jest powiązany z żadnym kontem. Limit zresetuje się za około {count} godziny. Aby kontynuować teraz, wklej klucz OpenCode Go w ustawieniach OpenCode albo wybierz model innego dostawcy.",
+  },
   "error.provider.opencodeProviderFailed":
     "Wystąpił błąd po stronie dostawcy modelu. Twoje połączenie nie jest przyczyną. Spróbuj ponownie później lub wybierz inny model.\n{detail}",
   "error.provider.opencodeModelUnavailable":
@@ -328,6 +352,10 @@ export const messages = {
     "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia, więc tura została zatrzymana. Wybierz mniejszy wysiłek lub inny model, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeOutputLimitEndpoint":
     "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia, więc tura została zatrzymana. W Ustawieniach otwórz Własny dostawca, kliknij Edytuj przy tym punkcie końcowym i ustaw większe Maks. wyjście dla tego modelu. Możesz też wybrać mniejszy wysiłek lub inny model.",
+  "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
+    "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia, więc tura została zatrzymana. W Ustawieniach otwórz Własny dostawca, kliknij Edytuj przy tym punkcie końcowym i ustaw większe Maks. wyjście dla tego modelu. Możesz też wybrać inny model.",
+  "error.provider.opencodeOutputLimitNoLowerEffort":
+    "Odpowiedź modelu trzy razy przekroczyła jego limit wyjścia, więc tura została zatrzymana. Wybierz inny model, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeContextFull":
     "Ten czat wypełnił okno kontekstu modelu, więc model nie miał już miejsca na odpowiedź. Skompaktuj kontekst lub rozpocznij nowy czat, a potem wyślij wiadomość ponownie.",
   "error.provider.opencodeReasoningOverlap":
@@ -346,6 +374,8 @@ export const messages = {
     "{provider} nie zaakceptował wybranego obszaru roboczego. Zaloguj się ponownie i wybierz konto osobiste lub inny obszar roboczy.",
   "error.provider.codexThreadInUse":
     "Inna aplikacja Codex ma otwarty ten czat, na przykład aplikacja Codex na komputer, Codex CLI lub rozszerzenie IDE. Tylko jedna aplikacja naraz może pisać do czatu Codex. Zamknij czat w tamtej aplikacji, a potem wyślij wiadomość ponownie.",
+  "error.provider.codexManagedPolicyRefused":
+    "Zasady Codex w twojej organizacji nie pozwalają na dostęp, którego używa ten agent. Poproś administratora o zmianę zasad albo wybierz innego dostawcę dla tego agenta.",
   "error.provider.realtimeLimitZero":
     "Linux zatrzymał dostawcę, ponieważ OpenBot ma limit czasu procesora w czasie rzeczywistym równy 0. Ten limit pochodzi z Twojego systemu. Zainstaluj i uruchom rtkit (`rtkit-daemon`), uruchom `systemctl --user restart xdg-desktop-portal`, a potem uruchom ponownie OpenBot. Sam restart xdg-desktop-portal nie pomoże, dopóki brakuje rtkit.",
   "error.provider.cpuUnsupported": "Procesor tego komputera nie może uruchomić tego dostawcy. Użyj innego dostawcy.",
@@ -355,12 +385,16 @@ export const messages = {
     "Ten dostawca potrzebuje IPv6, a IPv6 jest wyłączone na tym komputerze. Włącz IPv6 i spróbuj ponownie. W WSL usuń ipv6.disable=1 z .wslconfig i uruchom wsl --shutdown.",
   "error.provider.windowsBlocked":
     "Ustawienia zabezpieczeń systemu Windows, takie jak Inteligentna kontrola aplikacji, nie pozwoliły uruchomić tego dostawcy. Użyj innego dostawcy.",
+  "error.provider.windowsBlockedStart":
+    "System Windows lub program zabezpieczający na komputerze, na którym działa OpenBot, mógł nie pozwolić uruchomić {provider}, na przykład Inteligentna kontrola aplikacji lub program antywirusowy. Spróbuj ponownie. Jeśli znów się nie uda, użyj innego dostawcy.",
   "error.provider.windowsBlockedUpdate":
     "System Windows lub program zabezpieczający na tym komputerze, taki jak Inteligentna kontrola aplikacji lub program antywirusowy, zablokował plik nowej wersji {provider}. OpenBot nadal używa obecnej wersji.",
   "error.provider.opencodeDatabaseNewer":
     "OpenCode nie może otworzyć swojej bazy danych, ponieważ zmieniła ją nowsza wersja OpenCode. Zaktualizuj OpenCode do wersji 2 lub nowszej, a potem spróbuj ponownie.",
   "error.provider.grokDefaultModelNotAllowed":
     "Grok się nie uruchomił, ponieważ ustawienie allowed_models w jego konfiguracji nie zawiera jego domyślnego modelu. Dodaj domyślny model do allowed_models albo usuń allowed_models, a potem spróbuj ponownie.",
+  "error.provider.hermesContextTooSmall":
+    "Hermes nie uruchomił się, ponieważ okno kontekstu jego domyślnego modelu jest mniejsze niż wymagane 64 000 tokenów. W Ollama, LM Studio lub na innym lokalnym serwerze wczytaj model z większą długością kontekstu. Możesz też wybrać inny domyślny model w Hermes. Potem spróbuj ponownie.",
   "error.provider.opencodeNoAnswer":
     "Model OpenCode zakończył turę bez odpowiedzi. Spróbuj ponownie albo wybierz inny model.",
   "error.provider.opencodeSubagentNoAnswer":
@@ -612,7 +646,7 @@ export const messages = {
   "error.provider.opencodeCompactionFailed":
     "Model nie zdołał streścić tego długiego czatu, aby zwolnić miejsce w oknie kontekstu. OpenBot rozpoczął nową sesję OpenCode z historią czatu. Spróbuj ponownie. Jeśli błąd się powtarza, wybierz mocniejszy model.",
   "error.provider.museMcpStartupFault":
-    "Muse nie mógł uruchomić serwera MCP i zablokował MCP w tej sesji. OpenBot rozpoczął nową sesję Muse z historią czatu. Spróbuj ponownie. Jeśli błąd się powtarza, wyłącz Sterowanie komputerem lub serwer MCP, który zawiódł, dla tego agenta.",
+    "Muse Code nie mógł uruchomić serwera MCP i zablokował MCP w tej sesji. OpenBot rozpoczął nową sesję Muse Code z historią czatu. Spróbuj ponownie. Jeśli błąd się powtarza, wyłącz Sterowanie komputerem lub serwer MCP, który zawiódł, dla tego agenta.",
   "error.provider.claudeSessionMissing":
     "Claude Code nie znalazł zapisanej sesji tego czatu. OpenBot rozpoczął nową sesję Claude Code z historią czatu. Spróbuj ponownie.",
   "error.provider.claudeMcpHistoryRefused":
@@ -640,6 +674,10 @@ export const messages = {
   "error.provider.acpSignInFailedReason": "Logowanie nie zostało ukończone: {reason}",
   "error.provider.acpSignInNetwork":
     "Logowanie nie mogło połączyć się z serwerem dostawcy. Sprawdź połączenie sieciowe i ustawienia DNS komputera, na którym działa OpenBot, a następnie spróbuj ponownie.",
+  "error.provider.cursorBrowserOpenFailed":
+    "Cursor nie otworzył strony logowania w przeglądarce. Wybierz „Zaloguj się kodem”, aby otworzyć stronę z OpenBot, albo połącz się kluczem API Cursor.",
+  "error.provider.cursorSignInUnfinished":
+    "Logowanie do Cursor nie zostało ukończone. Spróbuj ponownie. Jeśli znów się nie uda, sprawdź, czy VPN lub program antywirusowy nie blokuje Cursor na tym komputerze.",
   "error.provider.acpSignOutFailed": "Wylogowanie nie zostało ukończone.",
   "error.provider.acpSignOutFailedReason": "Wylogowanie nie zostało ukończone: {reason}",
   "error.provider.acpSignInMethodMissing":
@@ -702,6 +740,8 @@ export const messages = {
   "error.provider.customAgentCheckStopped": "Agent zatrzymał się, zanim odpowiedział.",
   "error.provider.customAgentProtocolVersion": "Agent używa ACP w wersji {version}. OpenBot używa wersji 1.",
   "error.provider.customAgentCheckFailed": "Agent nie odpowiedział jak agent ACP.",
+  "error.provider.customAgentRequestRefused":
+    "{agent} nie przyjął żądania sesji od OpenBota. Zaktualizuj {agent} lub zmień jego polecenie w sekcji Własni agenci.",
   "error.provider.customAgentRemoveBusy":
     "Zaczekaj na zakończenie aktywnej tury i kolejki, zanim usuniesz tego własnego agenta.",
   "error.provider.customAgentNone": "Nie zapisano żadnego własnego agenta.",
@@ -740,6 +780,12 @@ export const messages = {
     "To konto {provider} jest już na liście ({account}), ale wymaga ponownego logowania. Wybierz przy nim Zaloguj się ponownie w Ustawienia serwera → Dostawcy.",
   "error.provider.accountNeedsSignInFromBrowser":
     "Google zalogował konto {provider}, które jest już na liście ({account}), ale wymaga ponownego logowania. Wybierz przy nim Zaloguj się ponownie. Aby dodać inne konto, wybierz Dodaj konto kodem, a potem wybierz konto na stronie Google.",
+  "error.provider.claudeAccountAlreadyAdded":
+    "To konto Claude jest już połączone. Aby dodać inne konto Claude, wyloguj się ze strony Claude w przeglądarce, a potem dodaj konto ponownie.",
+  "error.provider.codexWorkspaceAlreadyAdded":
+    "Obszar roboczy {provider} „{workspace}” jest już połączony. Aby dodać inny obszar roboczy, kliknij ponownie Dodaj konto i wybierz inny obszar roboczy na stronie logowania. Jeśli strona nie pyta o obszar roboczy, najpierw wyloguj się z chatgpt.com w przeglądarce.",
+  "error.provider.codexAccountAlreadyAdded":
+    "To konto {provider} jest już połączone. Aby dodać inny obszar roboczy, kliknij ponownie Dodaj konto i wybierz inny obszar roboczy na stronie logowania. Jeśli strona nie pyta o obszar roboczy, najpierw wyloguj się z chatgpt.com w przeglądarce.",
   "error.provider.accountDefault": "Nie można usunąć pierwszego konta {provider}.",
   "error.provider.accountUsesKey":
     "To konto {provider} używa zapisanego klucza API i nie ma logowania. Zmień klucz w Ustawienia serwera → Dostawcy.",
@@ -786,6 +832,10 @@ export const messages = {
     "{provider} nie może wczytać najnowszej wersji tego czatu. Wyślij wiadomość ponownie.",
   "error.provider.acpModelNotOffered":
     "{provider} nie oferuje teraz modelu {model}. Wybierz inny model dla tego agenta i spróbuj ponownie.",
+  "error.provider.acpModelNotFound":
+    "{provider} nie może znaleźć modelu {model}. Wybierz inny model dla tego agenta i wyślij wiadomość ponownie.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} nie może znaleźć modelu tego agenta. Wybierz inny model dla tego agenta i wyślij wiadomość ponownie.\n{detail}",
   "error.provider.piStopped": "Pi nie działa. Połącz Pi i spróbuj ponownie.",
   "error.provider.piStartTimeout":
     "Uruchamianie {provider} trwało zbyt długo. Uruchom ponownie {provider}, aby spróbować jeszcze raz.",
@@ -799,47 +849,53 @@ export const messages = {
   "error.provider.piThreadStopped":
     "Pi nieoczekiwanie zatrzymał się przed zakończeniem tej tury. Wyślij wiadomość, aby kontynuować.",
   "error.provider.piModelInvalid": "Wybierz model Pi, który zawiera nazwę dostawcy.",
+  "error.provider.piNetwork":
+    "OpenBot nie połączył się z dostawcą modelu. Sprawdź połączenie sieciowe komputera, na którym działa OpenBot, a potem spróbuj ponownie.\n{detail}",
   "error.provider.piToolInvalid": "Narzędzie zwróciło nieprawidłowy wynik.",
   "error.provider.piSignIn": "Użyj /login w Pi na komputerze hosta. Zamknij Pi po zakończeniu logowania.",
-  "error.provider.museBusy": "Sesja Muse jest zajęta.",
-  "error.provider.museStopped": "Klient Muse nie działa.",
-  "error.provider.museUnexpectedProvider": "Muse zwrócił nieoczekiwanego dostawcę modelu.",
-  "error.provider.museNoActiveTurn": "Muse nie ma aktywnej tury, którą można pokierować.",
-  "error.provider.museInvalidProtocol": "Muse zwrócił nieprawidłową odpowiedź protokołu.",
-  "error.provider.museNotStarted": "Muse się nie uruchomił.",
-  "error.provider.museNativeWindows": "Muse wymaga natywnego pliku wykonywalnego w systemie Windows.",
-  "error.provider.museStartTimeout": "Upłynął limit czasu inicjalizacji Muse.",
-  "error.provider.museStartStopped": "Muse zatrzymał się podczas inicjalizacji.",
-  "error.provider.museProtocolVersion": "Nieobsługiwana wersja protokołu Muse.",
-  "error.provider.museHistoryRequired": "Muse musi zachowywać historię sesji.",
-  "error.provider.museRequestUnsupported": "Nieobsługiwane żądanie serwera Muse.",
+  "error.provider.piSetup":
+    "Pi nie ma jeszcze modelu. Otwórz Dostawcy (na serwerze: Ustawienia serwera > Dostawcy), otwórz „Własny dostawca”, kliknij „Dodaj” i ustaw „Działa w” na Pi. Na serwerze robi to właściciel lub administrator w aplikacji desktopowej lub webowej. Możesz też użyć /login w Pi na komputerze hosta. Zamknij Pi po zakończeniu logowania.",
+  "error.provider.museBusy": "Sesja Muse Code jest zajęta.",
+  "error.provider.museStopped": "Klient Muse Code nie działa.",
+  "error.provider.museUnexpectedProvider": "Muse Code zwrócił nieoczekiwanego dostawcę modelu.",
+  "error.provider.museNoActiveTurn": "Muse Code nie ma aktywnej tury, którą można pokierować.",
+  "error.provider.museInvalidProtocol": "Muse Code zwrócił nieprawidłową odpowiedź protokołu.",
+  "error.provider.museNotStarted": "Muse Code się nie uruchomił.",
+  "error.provider.museNativeWindows": "Muse Code wymaga natywnego pliku wykonywalnego w systemie Windows.",
+  "error.provider.museStartTimeout": "Upłynął limit czasu inicjalizacji Muse Code.",
+  "error.provider.museStartStopped": "Muse Code zatrzymał się podczas inicjalizacji.",
+  "error.provider.museProtocolVersion": "Nieobsługiwana wersja protokołu Muse Code.",
+  "error.provider.museHistoryRequired": "Muse Code musi zachowywać historię sesji.",
+  "error.provider.museRequestUnsupported": "Nieobsługiwane żądanie serwera Muse Code.",
   "error.provider.museConnectionFailed":
-    "Połączenie z Muse nie powiodło się. Wznów rozmowę, aby odzyskać jej zapisaną historię.",
-  "error.provider.museChatStopped": "Muse zatrzymał się podczas tej odpowiedzi. Wyślij wiadomość ponownie.",
-  "error.provider.museUnknownSession": "Nieznana sesja Muse.",
+    "Połączenie z Muse Code nie powiodło się. Wznów rozmowę, aby odzyskać jej zapisaną historię.",
+  "error.provider.museChatStopped": "Muse Code zatrzymał się podczas tej odpowiedzi. Wyślij wiadomość ponownie.",
+  "error.provider.museSessionInUse":
+    "Muse Code nadal trzyma ten czat otwarty z wcześniejszego uruchomienia, więc nie może go teraz kontynuować. Poczekaj minutę i wyślij wiadomość ponownie. Jeśli to nie pomoże, uruchom ponownie OpenBot na komputerze, na którym działa ten agent.",
+  "error.provider.museUnknownSession": "Nieznana sesja Muse Code.",
   "error.provider.museInvalidToolResult": "Nieprawidłowy wynik narzędzia OpenBot.",
-  "error.provider.museMcpRequired": "Muse musi obsługiwać serwery MCP sesji.",
-  "error.provider.museSessionMismatch": "Muse zwrócił inną sesję.",
-  "error.provider.museCompactRejected": "Muse nie przyjął kompaktowania.",
-  "error.provider.museTurnMismatch": "Muse zwrócił inną turę.",
-  "error.provider.museHistoryMismatch": "Historia Muse obejmuje różne sesje.",
-  "error.provider.museRecoveryFailed": "Muse nie może odzyskać brakujących zdarzeń.",
-  "error.provider.museHistoryStalled": "Kursor historii Muse nie przesunął się.",
-  "error.provider.museApprovalUnavailable": "Muse nie zaoferował tej odpowiedzi zatwierdzenia.",
-  "error.provider.museHistoryOwner": "Historia Muse należy do innej sesji.",
-  "error.provider.museHistoryMissing": "Muse nie zwrócił historii sesji.",
-  "error.provider.museEmptyInput": "Muse potrzebuje tekstu lub obrazu.",
-  "error.provider.museMethodUnsupported": "Muse nie obsługuje {method}.",
-  "error.provider.museTurnFailed": "Tura Muse nie powiodła się.",
+  "error.provider.museMcpRequired": "Muse Code musi obsługiwać serwery MCP sesji.",
+  "error.provider.museSessionMismatch": "Muse Code zwrócił inną sesję.",
+  "error.provider.museCompactRejected": "Muse Code nie przyjął kompaktowania.",
+  "error.provider.museTurnMismatch": "Muse Code zwrócił inną turę.",
+  "error.provider.museHistoryMismatch": "Historia Muse Code obejmuje różne sesje.",
+  "error.provider.museRecoveryFailed": "Muse Code nie może odzyskać brakujących zdarzeń.",
+  "error.provider.museHistoryStalled": "Kursor historii Muse Code nie przesunął się.",
+  "error.provider.museApprovalUnavailable": "Muse Code nie zaoferował tej odpowiedzi zatwierdzenia.",
+  "error.provider.museHistoryOwner": "Historia Muse Code należy do innej sesji.",
+  "error.provider.museHistoryMissing": "Muse Code nie zwrócił historii sesji.",
+  "error.provider.museEmptyInput": "Muse Code potrzebuje tekstu lub obrazu.",
+  "error.provider.museMethodUnsupported": "Muse Code nie obsługuje {method}.",
+  "error.provider.museTurnFailed": "Tura Muse Code nie powiodła się.",
   "error.provider.museModelUnavailable":
-    "Muse nie może użyć tego modelu. Muse może być niedostępny w kraju, w którym działa ten agent, albo to konto nie ma dostępu do modelu. Wybierz inny model i spróbuj ponownie.\n{detail}",
+    "Muse Code nie może użyć tego modelu. Muse Code może być niedostępny w kraju, w którym działa ten agent, albo to konto nie ma dostępu do modelu. Wybierz inny model i spróbuj ponownie.\n{detail}",
   "error.provider.museSavedKeyFailed":
-    "Muse nie mógł ukończyć tego żądania. Muse używa zapisanego klucza Meta API, a nie Twojego logowania. Zastąp klucz lub usuń go w Ustawieniach, aby używać logowania.\n{detail}",
+    "Muse Code nie mógł ukończyć tego żądania. Muse Code używa zapisanego klucza Meta API, a nie Twojego logowania. Zastąp klucz lub usuń go w Ustawieniach, aby używać logowania.\n{detail}",
   "error.provider.museProfileUnsupported":
-    "Muse nie może wygenerować profilu bez dostępu do zewnętrznych narzędzi. Wygeneruj profil innym dostawcą, a potem wybierz Muse dla agenta.",
+    "Muse Code nie może wygenerować profilu bez dostępu do zewnętrznych narzędzi. Wygeneruj profil innym dostawcą, a potem wybierz Muse Code dla agenta.",
   "error.provider.museAuthUnverified":
-    "Uwierzytelnienie Muse nie jest zweryfikowane. Połącz się na komputerze hosta lub ustaw klucz API Meta.",
-  "error.provider.museSignIn": "Zaloguj się do Muse na komputerze hosta, aby kontynuować.",
+    "Uwierzytelnienie Muse Code nie jest zweryfikowane. Połącz się na komputerze hosta lub ustaw klucz API Meta.",
+  "error.provider.museSignIn": "Zaloguj się do Muse Code na komputerze hosta, aby kontynuować.",
   "error.provider.inceptionSignIn": "Dodaj klucz API Inception, aby kontynuować.",
   "error.provider.deepseekSignIn": "Dodaj klucz API DeepSeek, aby kontynuować.",
   "error.provider.openrouterKeyLimit":

@@ -91,6 +91,8 @@ export function emptyInstanceTransferService(
     listAgents: () => [...exported],
     agentLimit: () => 100,
     listRoutines: forExported("listRoutines", []),
+    listRoutineModels: () => [],
+    setRoutineModel: ({ model }) => model,
     listRoutineRuns: (_input) => [],
     importRoutineRuns: (_agentId, _routineId, _runs) => {
       throw unexpected("importRoutineRuns");
@@ -127,7 +129,8 @@ export function emptyInstanceTransferService(
     importTransferHistory: (_input, _readerId) => Effect.die(unexpected("importTransferHistory")),
     channels: {
       store: {
-        ids: () => [],
+        threadIds: () => [],
+        listedIds: () => [],
         get: (_channelId) => {
           throw unexpected("channels.get");
         },

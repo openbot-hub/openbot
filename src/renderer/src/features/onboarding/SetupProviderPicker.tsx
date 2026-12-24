@@ -9,12 +9,12 @@ import {
   type CustomProviderSummary,
   customProviderOfModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  firstSavedChatModel,
   isCustomProviderHarness,
   isLocalOnlyProvider,
   type ProviderApiKeyStatus,
   type ProviderRuntimeStatus,
   type SaveCustomProviderInput,
-  savedCustomModelId,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -102,6 +102,7 @@ const PROVIDER_DESCRIPTION_KEYS: Readonly<Record<string, AppTextKey>> = {
   "DeepSeek models with a DeepSeek API key": "onboarding.provider.deepseekKey",
   "Many models with an OpenRouter API key": "onboarding.provider.openrouterKey",
   "Nous Portal plan or your Hermes setup": "onboarding.provider.hermesNous",
+  "Muse Code plan or Meta API key": "onboarding.provider.museCodePlan",
 };
 
 function planDescription(provider: (typeof SETUP_PROVIDERS)[number]) {
@@ -304,17 +305,13 @@ export function createSetupProviders(
   });
 
   function firstSavedCustomModel(): AgentModelId | null {
-    for (const provider of props.customProviders ?? []) {
-      const [model] = provider.models;
-      if (model) return savedCustomModelId(provider.id, provider.harness, model.id);
-    }
-    return null;
+    return firstSavedChatModel(props.customProviders ?? []);
   }
 
   function selectSavedEndpoint(value: SaveCustomProviderInput): void {
     selectCustomProvider(value.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS);
-    const [firstModel] = value.models;
-    if (firstModel) setCustomModel(savedCustomModelId(value.id, value.harness, firstModel.id));
+    const model = firstSavedChatModel([value]);
+    if (model) setCustomModel(model);
   }
 
   const detectedApi = createMemo((): DetectedProviderApi | undefined => {

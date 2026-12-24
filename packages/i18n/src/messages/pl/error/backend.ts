@@ -100,6 +100,10 @@ export const messages = {
     "Kompaktowanie tego czatu trwało zbyt długo, więc OpenBot je zatrzymał. Czat się nie zmienił. Oczekujące wiadomości trafiają teraz do agenta.",
   "error.backend.providerModelAtCapacity":
     "Model jest przeciążony. Dostawca spróbuje ponownie za kilka minut. Aby kontynuować od razu, zatrzymaj turę i wybierz inny model.",
+  "error.backend.providerModelRerouted":
+    "OpenAI odpowiedziało modelem {toModel} zamiast {fromModel}. Ustawienia agenta się nie zmieniły.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI odpowiedziało modelem {toModel} zamiast {fromModel}, ponieważ oznaczyło to konto z powodu możliwej aktywności cybernetycznej wysokiego ryzyka. Aby znów używać wybranego modelu, zweryfikuj konto w OpenAI.",
   "error.backend.providerRetrying":
     "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
   "error.backend.providerRetryingNetwork":
@@ -115,6 +119,7 @@ export const messages = {
   "error.backend.providerRetryingLargeContext":
     "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Ten czat zajmuje {percent}% okna kontekstu modelu. Jeśli agent nie będzie kontynuować, zatrzymaj turę: OpenBot skompaktuje czat przed następną wiadomością.",
   "error.backend.sharedDataUnavailable": "Dane współdzielone są niedostępne.",
+  "error.backend.sharedTableMissing": "Ta tabela już nie istnieje.",
   "error.backend.shuttingDown": "OpenBot się zamyka.",
   "error.backend.channelUnconfirmedStart":
     "Kanał ma niepotwierdzone rozpoczęcie przydziału. Sprawdź jego wynik przed usunięciem.",
@@ -135,6 +140,12 @@ export const messages = {
     "Żaden członek tego kanału nie może kompaktować na żądanie. Członkowie, którzy to obsługują, kompaktują kontekst automatycznie, gdy jest prawie pełny.",
   "error.backend.channelCompactProviderUnavailable":
     "Dostawca członków kanału teraz nie działa. Odśwież dostawców, a potem ponownie kompaktuj kanał.",
+  "error.backend.channelCompactSessionUnavailable":
+    "Członkowie nie mogli otworzyć rozmowy w kanale, aby ją skompaktować. Wyślij wiadomość w kanale, a potem skompaktuj go ponownie.",
+  "error.backend.channelCompactStartFailed":
+    "Dostawca członków kanału nie rozpoczął kompaktowania. Skompaktuj kanał ponownie później albo zacznij nową rozmowę.",
+  "error.backend.channelMemberCompactNotStarted":
+    "Ten agent nie mógł skompaktować swojej rozmowy w kanale. Pozostali członkowie kanału skompaktowali swoje. Skompaktuj kanał ponownie później.",
   "error.backend.channelArchived": "Przywróć ten kanał, zanim wyślesz wiadomości lub zmienisz zadania.",
   "error.backend.channelArchiveRunning": "Zatrzymaj trwającą pracę w tym kanale, a potem go usuń.",
   "error.backend.channelReferenceUnavailable": "Wskazana wiadomość kanału jest niedostępna.",
@@ -151,6 +162,8 @@ export const messages = {
   "error.backend.channelTaskStopped": "Zatrzymano. Kontynuuj lub przydziel ponownie to zadanie.",
   "error.backend.channelSteerUnconfirmed":
     "Agent nie potwierdził, że otrzymał Twoją nową wiadomość. Sprawdź jego ostatnią odpowiedź, a potem kontynuuj lub przydziel to zadanie ponownie.",
+  "error.backend.channelTaskUnconfirmed":
+    "Poprzednie wykonanie nie ma potwierdzonego wyniku. Sprawdź jego pracę, zanim wznowisz.",
   "error.backend.channelRoutingUnreadable": "Lider nie mógł przydzielić tej wiadomości. Przydziel ją członkowi.",
   "error.backend.channelRoutingFailed": "Kierowanie nie powiodło się. Wybierz członka lub spróbuj ponownie.",
   "error.backend.channelLeadTimedOut": "Lider kanału nie odpowiedział na czas. Wybierz członka lub spróbuj ponownie.",
@@ -382,6 +395,8 @@ export const messages = {
     "OpenBot nie może znaleźć programu Paper. Zainstaluj Paper Desktop na komputerze, na którym działa OpenBot. Uruchom Paper Desktop, otwórz plik i połącz się ponownie. Możesz też połączyć aplikację Paper Cloud, która działa bez Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "Ten agent może używać tylko ograniczonej liczby serwerów MCP. Aby użyć tego serwera, wyłącz serwer MCP, którego agent nie potrzebuje.",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "Agent w trybie „Tylko obszar roboczy” nie może uruchomić serwera MCP w katalogu roboczym. Wyczyść katalog roboczy serwera albo wybierz pełny dostęp w ustawieniach agenta.",
   "error.backend.mcpRegistrationRefused":
     "Serwer logowania nie akceptuje jeszcze OpenBot jako aplikacji. Przyczyną nie jest twoje konto. Połącz się w inny sposób, na przykład przez lokalny serwer MCP.",
   "error.backend.mcpRegistrationUnavailable":
@@ -404,12 +419,16 @@ export const messages = {
     "Ten serwer pozwala zalogować się tylko pod adresem {url}. Zmień URL na ten adres, a potem zaloguj się ponownie.",
   "error.backend.mcpSignInCancelled": "Logowanie zostało anulowane.",
   "error.backend.mcpSignInTimedOut": "Logowanie nie zostało ukończone w przeglądarce.",
+  "error.backend.mcpSignInReturnTaken":
+    "Inny program na tym komputerze blokuje powrót ze strony logowania. Zamknij inne kopie OpenBot, uruchom OpenBot ponownie, a potem zaloguj się jeszcze raz. Możesz też zalogować się w aplikacji OpenBot na telefonie lub na openbot.run/app.",
   "error.backend.mcpSignInRefused": "Strona logowania odmówiła dostępu. Zaloguj się ponownie.",
   "error.backend.mcpSignInResponseTimedOut": "Odpowiedź logowania nie dotarła na czas.",
   "error.backend.mcpSignInMetadataUnreadable":
     "OpenBot nie mógł odczytać danych logowania tego serwera. Sprawdź adres serwera i spróbuj ponownie.",
   "error.backend.mcpSignInAnswerUnreadable":
     "Serwer logowania wysłał odpowiedź, której OpenBot nie może odczytać. Jeśli usługa daje Ci klucz API lub token, dodaj go w ustawieniach tego serwera, a potem ponownie przetestuj połączenie.",
+  "error.backend.mcpSignInMetadataInvalid":
+    "Ten serwer wysłał informacje logowania, których OpenBot nie może użyć. Możliwe, że serwer nie zna własnego adresu: w aplikacji, która uruchamia serwer, ustaw jego adres URL, a potem zaloguj się ponownie. Albo, jeśli usługa daje Ci klucz API lub token, dodaj go w Nagłówkach, a potem ponownie przetestuj połączenie.",
   "error.backend.mcpServerExited":
     "Serwer zatrzymał się przed odpowiedzią. Uruchom polecenie w terminalu, aby zobaczyć błąd.",
   "error.backend.mcpServerExitedWithOutput": "Serwer zatrzymał się przed odpowiedzią. Napisał: {detail}",
@@ -443,6 +462,8 @@ export const messages = {
     "{provider} nie może uruchomić serwera MCP {name}. Otwórz {name} w Marketplace, Aplikacje i wybierz Testuj połączenie, aby zobaczyć przyczynę.",
   "error.backend.mcpServerFailedInProvider":
     "{provider} nie może uruchomić serwera MCP {name}. Jego narzędzia nie są dostępne dla {provider}. {provider} uruchamia serwer samodzielnie, więc test połączenia w OpenBot może się udać. Rozpocznij nowy czat, aby spróbować ponownie.",
+  "error.backend.mcpServerRateLimitedInProvider":
+    "{provider} nie może uruchomić serwera MCP {name}, ponieważ serwer dostał zbyt wiele żądań. Poczekaj kilka minut, a potem rozpocznij nowy czat, aby spróbować ponownie.",
   "error.backend.mcpServerTimedOutInProvider":
     "{provider} nie może uruchomić serwera MCP {name}, ponieważ serwer nie odpowiedział na czas. Rozpocznij nowy czat, aby spróbować ponownie.",
   "error.backend.mcpServerUnavailableInProvider":
@@ -599,6 +620,8 @@ export const messages = {
     "Komputer używany przez ten profil otwiera tylko publiczne witryny. Nie otwiera adresów w sieci lokalnej, więc strona się nie otworzyła.",
   "error.backend.browserCertificateUntrusted":
     "Certyfikat bezpieczeństwa tej witryny nie jest zaufany, więc strona się nie otworzyła.",
+  "error.backend.browserPageKeptOpen":
+    "Strona pozostała otwarta: ma niezapisane zmiany. Zapisz je albo zamknij kartę, aby je odrzucić.",
   "error.backend.browserLowMemory":
     "Na tym serwerze brakuje pamięci, więc przeglądarka nie może otworzyć kolejnej karty. Zamknij kartę lub poczekaj, aż inni agenci skończą.",
   "error.backend.browserNoMemory":
@@ -623,6 +646,11 @@ export const messages = {
   "error.backend.browserInputProtected": "Wprowadzanie w przeglądarce jest chronione podczas uwierzytelniania.",
   "error.backend.browserScreenshotViewportCut":
     "Zrzut ekranu nie mógł pokazać całego emulowanego obszaru widoku, ponieważ widok przeglądarki zmienił rozmiar podczas przechwytywania. Zrób zrzut ekranu ponownie.",
+  "error.backend.browserTypingValueRefused":
+    "Pole nie przyjęło tekstu i zachowało swoją wartość. Użyj formatu {format}.",
+  "error.backend.browserTypingReadOnly": "Pole jest tylko do odczytu i zachowało swoją wartość.",
+  "error.backend.browserTypingValueChanged":
+    "Strona zmieniła wartość po jej wprowadzeniu. Odczytaj wartość pola, zanim przejdziesz dalej.",
   "error.backend.mcpServerHttpCredentials":
     "Serwer odpowiedział {status}. Sprawdź klucz API lub inne dane uwierzytelniające.",
   "error.backend.mcpServerHttpUrl":

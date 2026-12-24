@@ -93,6 +93,8 @@ export const messages = {
   "error.agent.waitBeforeProviderChange": "請等目前輪次和佇列完成後，再更改供應商。",
   "error.agent.waitForTasksBeforeProviderChange": "該助手的任務正在執行。請等它們完成或停止它們，再更改供應商。",
   "error.agent.waitBeforeClearContext": "請等目前輪次和佇列完成後，再開始新對話。",
+  "error.agent.stopBeforeClearContext":
+    "助手正在工作，或佇列中有等待的訊息。請停止助手並移除等待的訊息，或等待它完成。然後再開始新對話。",
   "error.agent.waitBeforeCompactContext": "請等目前輪次和佇列完成後，再壓縮上下文。",
   "error.agent.waitBeforeDeleteHistory": "請等目前輪次和佇列結束後再刪除歷史記錄。",
   "error.agent.compactContextUnavailable": "該助手目前無法壓縮上下文。",
@@ -110,6 +112,8 @@ export const messages = {
   "error.agent.copyNameFailed": "OpenBot 無法為助手副本建立唯一的名稱。",
   "error.agent.endpointRemoved": "該助手使用的端點已被移除。請為它選擇其他模型。",
   "error.agent.turnStalled": "{provider} 停止了響應，因此 OpenBot 結束了這一輪。請重新發送訊息，或選擇其他模型。",
+  "error.agent.endpointUnreachable":
+    "執行此助手的電腦無法連線到 {provider}，因此 OpenBot 結束了該輪次。請確認 {provider} 正在執行且此電腦可以訪問它，或選擇其他模型。",
   "error.agent.stepStalled": "步驟「{detail}」長時間沒有進展，因此 OpenBot 結束了該輪次。請重新發送訊息。",
   "error.agent.promptCancelled": "{provider} 在開始處理前取消了這條訊息。請重新發送訊息。",
   "error.agent.toolLoopStopped":
@@ -188,6 +192,8 @@ export const messages = {
     "現在沒有備用模型可以接手：每個備用模型都已達到使用上限，或剛剛失敗。同一帳號的模型可能共用一個上限。要現在繼續，請新增來自其他供應商或其他帳號的備用模型，或等待上限重置。",
   "error.agent.backupModelsWorkspaceOnly":
     "現在沒有備用模型可以接手：在 Windows 和 Linux 上，此智慧體的備用模型不支援「僅工作區」。要現在繼續，請在智慧體設定中將權限改為「完全訪問」，新增來自 Claude 或 ChatGPT 的備用模型，或等待上限重置。",
+  "error.agent.backupModelsProviderPaused":
+    "現在沒有備用模型可以接手：一個備用模型的供應商連續多次啟動失敗。OpenBot 會再次嘗試啟動它。啟動後，請重新發送你的訊息。如果仍無法啟動，請重新整理供應商或等待重置。",
   "error.agent.taskLimitLocalOnly": "任務上限只能在執行該助手的電腦上設定。",
   "error.agent.localScriptsOff": "該助手不允許本機指令碼。",
   "error.agent.localScriptsRateLimited":
@@ -217,6 +223,8 @@ export const messages = {
     "Claude 無法在這台電腦上使用沙盒，因此「僅工作區」對它不可用。請在助手設定中選擇完全訪問或其他供應商。",
   "error.agent.claudeSandboxBlocked":
     "「僅工作區」需要 Claude 沙盒，但 Claude 無法在這台電腦上啟動它，所以助手的命令會失敗。請在助手設定中選擇完全訪問或其他供應商。",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "有命令無法連線到另一台電腦。在「僅工作區」下，Claude 沙盒不允許命令直接連線其他電腦，例如透過 ssh 或連線資料庫。要允許這些連線，請在助手設定中選擇完全訪問或其他供應商。",
   "error.agent.claudeModelRestricted": "你的組織不允許使用 {requested}，因此 Claude 使用 {effective}。",
   "error.agent.claudeSkillsBlocked":
     "你所在組織的 Claude 設定不允許此智慧體在這台電腦上使用其技能。智慧體仍可聊天並使用其他工具。",

@@ -71,7 +71,7 @@ import { InstallServerOverlay } from "./features/servers/InstallServerOverlay";
 import { mcpToolRuntimeNote } from "./features/servers/mcp-servers";
 import { OwnerTransferPrompt } from "./features/servers/OwnerTransferPrompt";
 import type { ServerGoogleAppsOptions } from "./features/servers/ServerGoogleAppsPanel";
-import { ServerPlanReminder } from "./features/servers/ServerPlanReminder";
+import { ServerPlanCountryPrompt, ServerPlanReminder } from "./features/servers/ServerPlanReminder";
 import type { ServerCopyOptions } from "./features/servers/ServerTransferPanel";
 import { useServerActions } from "./features/servers/server-actions";
 import {
@@ -336,13 +336,16 @@ function PlanReminder() {
   const platform = usePlatform();
   const { allServers, callbacks } = useServerActions();
   return (
-    <Show when={!platform.secondaryWindow}>
-      <ServerPlanReminder
-        servers={allServers()}
-        planDeletesAt={callbacks.planDeletesAt}
-        onRenew={callbacks.onRenewPlan}
-      />
-    </Show>
+    <>
+      <Show when={!platform.secondaryWindow}>
+        <ServerPlanReminder
+          servers={allServers()}
+          planDeletesAt={callbacks.planDeletesAt}
+          onRenew={callbacks.onRenewPlan}
+        />
+      </Show>
+      <ServerPlanCountryPrompt />
+    </>
   );
 }
 
@@ -661,6 +664,7 @@ function ServerSettings() {
     openProviderInstallGuide,
     setProviderOn,
     providerUseServerId,
+    providerDownloadServerId,
     hostOffProviders,
     refreshHostProviderUse,
     measureProviderDownload,
@@ -912,8 +916,12 @@ function ServerSettings() {
       get offProviders() {
         return local ? undefined : hostOffProviders();
       },
-      onMeasureProviderDownload: local ? measureProviderDownload : undefined,
-      onRemoveProviderDownload: local ? removeProviderDownload : undefined,
+      get onMeasureProviderDownload() {
+        return local || server.id === providerDownloadServerId() ? measureProviderDownload : undefined;
+      },
+      get onRemoveProviderDownload() {
+        return local || server.id === providerDownloadServerId() ? removeProviderDownload : undefined;
+      },
       get providerUsers() {
         return Object.fromEntries(
           (agentStatus().providers ?? []).map((provider) => [
@@ -1084,6 +1092,7 @@ function ServerSettings() {
           onStartNewServer={server().kind === "local" ? startNewServer : undefined}
           onCreateInvite={createServerInvite}
           license={appPort().license}
+          planUpgrade={{ billing: appPort().billing, hostedServers: appPort().hostedServers }}
           companySignIn={appPort().auth}
           ownerTransfer={
             server().kind === "remote" &&
@@ -1304,88 +1313,94 @@ function AppSettings(props: AccountProps) {
     setTelemetryOff,
   } = useSettings();
   const appSettingsVisible = () => appSettingsOpen() && windowPage.settingsPlacement("personal") !== undefined;
+  const [appSettingsMounted, setAppSettingsMounted] = createSignal(!platform.landingPreview);
+  createEffect(appSettingsVisible, (visible) => {
+    if (visible) setAppSettingsMounted(true);
+  });
   return (
-    <Loading>
-      <SettingsModal
-        open={appSettingsVisible()}
-        page={windowPage.settingsPlacement("personal")}
-        value={generalSettings()}
-        onValueChange={updateGeneralSettings}
-        preferencesLoadFailed={preferencesLoadFailed()}
-        onRetryPreferencesLoad={reloadPreferences}
-        telemetry={platform.landingPreview ? undefined : { off: telemetryOff(), setOff: setTelemetryOff }}
-        appInfo={platform.appInfo()}
-        chatWindow={platform.secondaryWindow}
-        builtInDisplayGeometry={builtInDisplayGeometry()}
-        servers={servers()}
-        activeServer={activeServer()}
-        followUpSettings={props.followUpSettings}
-        agentDock={agentDockSettings()}
-        updateStatus={updates.status()}
-        onUpdateAction={updates.runAction}
-        onOpenWhatsNew={
-          whatsNew.state.version
-            ? () => {
-                setAppSettingsOpen(false);
-                whatsNew.reopen();
-              }
-            : undefined
-        }
-        onCancelScheduledRestart={updates.cancelScheduledRestart}
-        onRestartWhenIdle={updates.restartWhenIdle}
-        onCancelIdleRestart={updates.cancelIdleRestart}
-        onRestartNow={updates.restartNow}
-        account={props.account()}
-        onUpdateAccountName={auth.updateAccountName}
-        onUpdateAccountAvatar={auth.updateAccountAvatar}
-        onSetChatColor={auth.setChatColor}
-        onCreateMobileConnect={auth.createMobileConnect}
-        onCancelMobileConnect={auth.cancelMobileConnect}
-        onGetMobileConnectLink={auth.getMobileConnectLink}
-        onCreateMobileConnectLink={auth.createMobileConnectLink}
-        onRevokeMobileConnectLink={auth.revokeMobileConnectLink}
-        onListMobileConnectedDevices={() => auth.listMobileConnectedDevices(activeServer()?.id ?? LOCAL_SERVER_ID)}
-        onRevokeMobileConnectedDevice={auth.revokeMobileConnectedDevice}
-        onGetRemoteNetworkRoute={() => settingsPort().getRemoteNetworkRoute()}
-        onSetRemoteNetworkRoute={(route) => settingsPort().setRemoteNetworkRoute({ route })}
-        onListAccountSessions={auth.listAccountSessions}
-        onRevokeAccountSession={auth.revokeAccountSession}
-        accountDeletion={platform.landingPreview ? undefined : accountDeletion}
-        onSignOut={platform.landingPreview ? undefined : auth.logoutCentralAccount}
-        extensionSignIn={EXTENSION_SIGN_IN_SNOOZE_CALLS}
-        extensionSignInReloadKey={extensionSignInChanges()}
-        billingApi={appPort().billing}
-        referralApi={appPort().referral}
-        licenseApi={appPort().license}
-        creditsApi={appPort().credits}
-        onCreditsChange={windowPage.adoptCredits}
-        creditsChanges={windowPage.creditsChanges()}
-        onBuyCredits={(serverId) => windowPage.openCredits(serverId)}
-        onContactUs={() => void appPort().openExternal("hosted-server-contact")}
-        hostedServersApi={appPort().hostedServers}
-        onAddHostedServer={() => {
-          setAppSettingsOpen(false);
-          setAddServerOpen(true, "settings_billing");
-        }}
-        codexLiveAccess={codexLiveAccess()}
-        liveVoiceAccount={liveVoiceAccount()}
-        onConnectCodex={() => {
-          setAppSettingsOpen(false);
-          openServerSettings(LOCAL_SERVER_ID, null, "providers");
-        }}
-        onTestNotification={sendTestNotification}
-        onOpenNotificationSettings={openNotificationSettings}
-        onSetServerNotificationLevel={setServerNotificationLevel}
-        onSetServerMuted={setServerMuted}
-        notificationFocusRequest={notificationFocusRequest()}
-        restoreFocusTarget={appSettingsRestoreTarget()}
-        openTab={appSettingsTab()}
-        openRequest={appSettingsOpenRequest()}
-        hostedServerDeleteRequest={hostedServerDeleteRequest()}
-        mobileInstallRequest={mobileInstallRequest()}
-        onMobileInstallRequestHandled={clearMobileInstallRequest}
-      />
-    </Loading>
+    <Show when={appSettingsMounted()}>
+      <Loading>
+        <SettingsModal
+          open={appSettingsVisible()}
+          page={windowPage.settingsPlacement("personal")}
+          value={generalSettings()}
+          onValueChange={updateGeneralSettings}
+          preferencesLoadFailed={preferencesLoadFailed()}
+          onRetryPreferencesLoad={reloadPreferences}
+          telemetry={platform.landingPreview ? undefined : { off: telemetryOff(), setOff: setTelemetryOff }}
+          appInfo={platform.appInfo()}
+          chatWindow={platform.secondaryWindow}
+          builtInDisplayGeometry={builtInDisplayGeometry()}
+          servers={servers()}
+          activeServer={activeServer()}
+          followUpSettings={props.followUpSettings}
+          agentDock={agentDockSettings()}
+          updateStatus={updates.status()}
+          onUpdateAction={updates.runAction}
+          onOpenWhatsNew={
+            whatsNew.state.version
+              ? () => {
+                  setAppSettingsOpen(false);
+                  whatsNew.reopen();
+                }
+              : undefined
+          }
+          onCancelScheduledRestart={updates.cancelScheduledRestart}
+          onRestartWhenIdle={updates.restartWhenIdle}
+          onCancelIdleRestart={updates.cancelIdleRestart}
+          onRestartNow={updates.restartNow}
+          account={props.account()}
+          onUpdateAccountName={auth.updateAccountName}
+          onUpdateAccountAvatar={auth.updateAccountAvatar}
+          onSetChatColor={auth.setChatColor}
+          onCreateMobileConnect={auth.createMobileConnect}
+          onCancelMobileConnect={auth.cancelMobileConnect}
+          onGetMobileConnectLink={auth.getMobileConnectLink}
+          onCreateMobileConnectLink={auth.createMobileConnectLink}
+          onRevokeMobileConnectLink={auth.revokeMobileConnectLink}
+          onListMobileConnectedDevices={() => auth.listMobileConnectedDevices(activeServer()?.id ?? LOCAL_SERVER_ID)}
+          onRevokeMobileConnectedDevice={auth.revokeMobileConnectedDevice}
+          onGetRemoteNetworkRoute={() => settingsPort().getRemoteNetworkRoute()}
+          onSetRemoteNetworkRoute={(route) => settingsPort().setRemoteNetworkRoute({ route })}
+          onListAccountSessions={auth.listAccountSessions}
+          onRevokeAccountSession={auth.revokeAccountSession}
+          accountDeletion={platform.landingPreview ? undefined : accountDeletion}
+          onSignOut={platform.landingPreview ? undefined : auth.logoutCentralAccount}
+          extensionSignIn={EXTENSION_SIGN_IN_SNOOZE_CALLS}
+          extensionSignInReloadKey={extensionSignInChanges()}
+          billingApi={appPort().billing}
+          referralApi={appPort().referral}
+          licenseApi={appPort().license}
+          creditsApi={appPort().credits}
+          onCreditsChange={windowPage.adoptCredits}
+          creditsChanges={windowPage.creditsChanges()}
+          onBuyCredits={(serverId) => windowPage.openCredits(serverId)}
+          onContactUs={() => void appPort().openExternal("hosted-server-contact")}
+          hostedServersApi={appPort().hostedServers}
+          onAddHostedServer={() => {
+            setAppSettingsOpen(false);
+            setAddServerOpen(true, "settings_billing");
+          }}
+          codexLiveAccess={codexLiveAccess()}
+          liveVoiceAccount={liveVoiceAccount()}
+          onConnectCodex={() => {
+            setAppSettingsOpen(false);
+            openServerSettings(LOCAL_SERVER_ID, null, "providers");
+          }}
+          onTestNotification={sendTestNotification}
+          onOpenNotificationSettings={openNotificationSettings}
+          onSetServerNotificationLevel={setServerNotificationLevel}
+          onSetServerMuted={setServerMuted}
+          notificationFocusRequest={notificationFocusRequest()}
+          restoreFocusTarget={appSettingsRestoreTarget()}
+          openTab={appSettingsTab()}
+          openRequest={appSettingsOpenRequest()}
+          hostedServerDeleteRequest={hostedServerDeleteRequest()}
+          mobileInstallRequest={mobileInstallRequest()}
+          onMobileInstallRequestHandled={clearMobileInstallRequest}
+        />
+      </Loading>
+    </Show>
   );
 }
 

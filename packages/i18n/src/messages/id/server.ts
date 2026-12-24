@@ -788,6 +788,16 @@ export const messages = {
   "server.invite.full": {
     other: "Server ini telah mencapai batas {count} anggota. Hapus satu anggota untuk mengundang orang baru.",
   },
+  "server.invite.planFull": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, ganti paket di Tagihan.",
+  },
+  "server.invite.planFullAskOwner": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, minta pemilik mengganti paket.",
+  },
+  "server.invite.planFullLicense":
+    "Lisensi Anda tidak punya pengguna kosong, jadi orang baru juga menambahkan 1 pengguna ke lisensi Anda.",
   "server.invite.qrLabel": "Kode QR undangan",
   "server.invite.qrDescription": "Pindai kode ini di OpenBot Mobile untuk bergabung ke server ini.",
   "server.invite.accepted": "Undangan diterima",
@@ -930,6 +940,7 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Menyiapkan unduhan…",
   "server.update.dialog.downloadRunning": "{progress} · Agen tetap bekerja.",
   "server.update.dialog.downloadDone": "Sudah diunduh.",
+  "server.update.dialog.downloadFailed": "Unduhan terakhir gagal. Jika gagal lagi, hubungi administrator host.",
   "server.update.dialog.restartStep": "Mulai ulang {name}",
   "server.update.dialog.restartPending": "Koneksi anggota terputus selama sekitar satu menit.",
   "server.update.dialog.restartWaiting": "Menunggu {reasons} selesai.",

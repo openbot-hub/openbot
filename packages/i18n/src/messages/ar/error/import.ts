@@ -57,6 +57,7 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "كل أسماء الملفات في التصدير مسارات كاملة في الكمبيوتر، لذا لا يمكن استيراد أي شيء. أنشئ التصدير مرة أخرى باستخدام وكيل التصدير في OpenBot.",
+  "error.import.transferChannelThreadsLeftOut": "لا تُنقل سلاسل {name}. تُنقل دردشتها الرئيسية فقط.",
   "error.import.transferFoldersLeftOut": "تُترك مجلدات مثل node_modules و.venv و.git خارج ملفات مساحة العمل.",
   "error.import.empty": "التصدير فارغ.",
   "error.import.remoteZipTooLarge": "للاستيراد إلى خادم منضم إليه، يجب أن يكون التصدير ملف .zip بحجم أقل من 100 MB.",
@@ -95,6 +96,8 @@ export const messages = {
   "error.import.transferModelMissing":
     "{name}: النموذج «{model}» غير متاح هنا بعد، لذا يستخدم الوكيل النموذج الافتراضي. اختر النموذج مرة أخرى عندما يصبح مزوّده جاهزًا.",
   "error.import.transferSettingSkipped": "لا يُستورد {name}. {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: النموذج «{model}» للمهمة الدورية «{routine}» غير متاح هنا بعد، لذا تستخدم نموذج الوكيل.",
   "error.import.transferRunsSkipped": "{name}: لا يُستورد سجل تشغيل المهمة الدورية «{routine}».",
   "error.import.transferSharedSkillsSkipped": "تعذّرت قراءة المهارات المشتركة، لذا فهي ليست في الملف.",
   "error.import.transferSharedSkillsNotAdded": "تعذّرت إضافة المهارات المشتركة في الملف إلى هذا الخادم.",

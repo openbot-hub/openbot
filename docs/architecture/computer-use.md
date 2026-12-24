@@ -702,11 +702,19 @@ OpenBot included, get no keys from the user's keyboard (#15359, upstream trycua/
 reads which tools take `delivery_mode` from the tool list, sets `delivery_mode: "foreground"` on
 calls to those tools and on each `run_steps` step that names a mode, and leaves a request line that
 it cannot parse, or that is too long, unchanged. It also removes `parallel_mouse_drag` from the
-tool list, because that tool has no foreground route on X11. The agent instructions on that desktop
-say that the app comes to the front for each action. `scripts/cua-driver-foreground-input-e2e.ts`
-runs the real driver behind the tap on Xvfb and checks that typed text reaches an Electron window
-and that no extra master device appears. When a driver release fixes trycua/cua#7930, the rewrite
-can go.
+tool list, because that tool has no foreground route on X11. The `run_script` tool takes no
+`delivery_mode`, so its actions go in the background and add the same pair (#38206). On that desktop
+the runtime sets `CUA_DRIVER_DISABLE_RUN_SCRIPT=1`, so the driver does not offer the tool, and agents
+use `run_steps`. The daemon and the `mcp` process of each agent both get the setting: the `mcp`
+process writes its own instructions, which name `run_script` without it. A hover ignores
+`delivery_mode`: `move_cursor` with a window target adds the pair also in the foreground, and needs no
+`/dev/uinput`. The tool is hidden, but `run_steps` also takes it as a step, with the names `hover` and
+`mouse_move`. So the tap refuses such a call before anything runs, and tells the agent to read the
+control with `get_window_state` instead. The agent instructions on that desktop say that the app comes
+to the front for each action. `scripts/cua-driver-foreground-input-e2e.ts` runs the real driver behind
+the tap on Xvfb and checks that typed text reaches an Electron window, that a window hover is refused,
+that no extra master device appears, and that the runtime does not offer `run_script`. When a driver
+release fixes trycua/cua#7930, the rewrite, the refusal and the setting can go.
 
 On a Linux desktop where the driver uses its Wayland routes (`cuaDriverDrivesWayland`), drivers
 0.41.3 to 0.82.1 start one libei worker for each process and hold its Remote Desktop portal session
@@ -754,6 +762,22 @@ HID report state and misses a press shorter than one report, so the daemon gets
 mirroir-mcp 50 ms for the same reason. A longer hold also suits an `NSButton` tracking loop, which
 the driver's own note says can miss a shorter one. When a driver release fixes the window routes,
 the rule can go.
+
+### Windows clicks with no window picture
+
+A pixel step of `run_steps` needs a picture of its window. When the session has none, the driver
+refuses the step and then reads that window by itself, with the full accessibility tree
+(`Recovery::after` in the driver's `batch_tools.rs`, 0.73.7 to 0.85.0). On Windows, one call asks the
+app for the whole tree, and an old app can stop responding to it (#37749, upstream trycua/cua#10233).
+
+So on Windows the tap keeps, for each driver session, the windows whose last read returned a picture.
+It adds `observe: { include_accessibility_tree: false, include_screenshot: true }` to a `run_steps`
+call that points at another window by `window_id`. The driver then returns only the picture that the
+step needs. The tap does not change a call that has its own `observe`, or a step that is not input or
+that finds or checks an element. When the tap is wrong, as after a `run_script` that took the
+picture, the agent gets one more picture. A read that the agent asks for does not change. When a
+pinned driver takes only a picture here, the rewrite can go. Check it with
+`bun scripts/computer-use-locked-screen-e2e.ts`.
 
 ### Pictures while Windows is locked
 
@@ -804,21 +828,31 @@ background: the dark color of the app (`#1a1a1a`) with the OpenBot logo (`deskto
 the lilac logo with a light name from `@openbot/brand`) in the center, at each display size. Without
 `hsetroot`, the white root stays, because a dark screen with no logo looks like no video.
 
+The script also starts a panel (`tint2`, with the settings in `desktop/tint2/openbot-panelrc`): a 32 px
+bar at the bottom with the buttons Terminal and Files and the open windows. Without it, users read the
+dark screen with the logo as a connection that did not finish. The panel reserves its space, so a
+maximized window ends above it. It is below all windows, so a window that asks for the size of the full
+display covers it and loses no pixels. A click on a window in the panel focuses and raises that window, and
+shows it again when its program minimized it. No panel action minimizes or closes a window. A button
+shows only when its program is installed. `tint2` is in `optional-packages.txt`: without it, the display
+has no panel, and the menu below stays. Agents see the panel in their screenshots and can click it. The
+panel does not start on a boat hosted server, whose desktop has its own.
+
 Windows get title bars, and a click focuses and raises a window. A right-click on the empty screen or
 on a title bar opens a menu: Terminal (`lxterminal`), Files (`pcmanfm`) and the open windows. A
 maximized window thus does not hide the menu. Openbox takes only Alt+Tab, Alt+Shift+Tab and Alt+F4;
 all other keys and mouse actions go to the window, so Computer Use input arrives as before. The
 configuration has one desktop and no iconify action, so nothing moves the windows of an agent out of
-view. The script starts Openbox again when it stops, and exits when the display stops or when
-Openbox fails 5 times in a row. When the `openbox` package is missing, it does nothing, so a server
-with the old package list keeps the bare display.
+view. The script starts Openbox and the panel again when they stop. For each of them, it ends when the
+display stops or after 5 failures in a row. When the `openbox` package is missing, it starts neither, so
+a server with the old package list keeps the bare display.
 
 Programs from the menu run as the service user, as the agents do, so the Terminal item gives a shell
 as that user. Remote control of a computer gives this control on a desktop host too, and only the
 roles that the owner permits in Server settings › Remote desktop can use input on the display.
-Openbox and the menu programs get the OOM value (500) and the nice value (10) of agent processes, so
-a build in that terminal does not take memory or CPU from main. The menu labels are in the Openbox
-configuration and are not translated.
+Openbox, the panel and their programs get the OOM value (500) and the nice value (10) of agent processes, so
+a build in that terminal does not take memory or CPU from main. The labels of the menu and the panel are
+in their configuration files and are not translated.
 
 A boat hosted server names its desktop `:0`, and OpenBot
 runs on an Xvfb display. Electron keeps its own `DISPLAY`: the built-in browser draws its tabs in
@@ -906,6 +940,14 @@ interrupt another member's session to start a test.
 Local tests use a temporary HTTP listener bound to `127.0.0.1`, without publishing the host or requiring an account. The same single-use viewer grant and cookie checks protect it. The gateway owns the listener and closes it with the test session; its lease expires after three minutes. Local test IPC can address only sessions created for this purpose.
 
 A local video-only test can run without native diagnostics. Its viewer iframe is inert and excluded from keyboard focus; it does not start a native input test or report input success. Local loopback test cookies use HttpOnly, Secure and SameSite=None so the embedded viewer works across the app origin.
+
+A server on the same computer (`thisComputer`) has no remote control button, no **Remote control** row
+and no live test in the app, the same as the first server: its stream would show the app inside itself.
+Its permission checks and its role policy stay, because other members can control the computer.
+
+When the host or the viewer proxy refuses the viewer page or `stream.html`, `remote-viewer-refusal.ts`
+answers with an empty page that posts the `error` viewer state to the app after its load event. The app then
+shows the error at once and does not wait for the 60 s limit. Other refused viewer files stay plain text.
 
 A paste in the viewer puts the member's text on the host's clipboard, and then presses the host's
 paste keys. Moonlight sends Cmd+V or Ctrl+V as keys and cancels them, so the browser fires no paste
@@ -1000,7 +1042,14 @@ The host owner chooses in Server settings › Remote desktop which roles may sta
 (`owner`, `admins` or `members`; `members` by default) and whether the person at the computer must
 allow each session. The section shows for the local server on every platform; the client setup
 steps in it stay macOS only. `remote-control-policy-store.ts` keeps both settings in a JSON file in
-userData, as the Private network setting does. The route checks the role on `sessions`, `setup`,
+userData, as the Private network setting does.
+
+Each server keeps its own policy. The owner of a joined server, an extra server on the same computer
+included, sets it through the optional capability `host-remote-control-policy-v1`
+(`route-host-remote-control-policy.ts`, owner only). The desktop and the web client show the
+selector only when the host has the capability. The host also sends `askAvailable`: a host with no
+question (an extra server, a headless or hosted server) hides the question switch and refuses to
+turn it on. The route checks the role on `sessions`, `setup`,
 `test` and `display`: a new display restarts every open stream.
 
 `remote-control-question.ts` asks with a sheet on the main window. A request is refused when
@@ -1019,7 +1068,7 @@ or a short reconnect keeps the session. A local test session does not count.
 
 An extra server on the same computer (`local-server-child.ts`) runs its own gateway with its own
 policy file and no question, tray or notification. Its members are not covered by the desktop's
-settings.
+settings; its owner sets its policy as on any joined server.
 
 ### Remote desktop on the phone
 

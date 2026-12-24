@@ -102,6 +102,10 @@ export const messages = {
     "Het comprimeren van deze chat duurde te lang, dus OpenBot heeft het gestopt. De chat is niet gewijzigd. Wachtende berichten gaan nu naar de agent.",
   "error.backend.providerModelAtCapacity":
     "Het model zit aan zijn capaciteit. De provider probeert het over een paar minuten opnieuw. Stop de beurt en kies een ander model om nu door te gaan.",
+  "error.backend.providerModelRerouted":
+    "OpenAI antwoordde met {toModel} in plaats van {fromModel}. De instellingen van je agent zijn niet gewijzigd.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI antwoordde met {toModel} in plaats van {fromModel}, omdat het dit account heeft gemarkeerd voor mogelijk risicovolle cyberactiviteit. Verifieer het account bij OpenAI om het gekozen model weer te gebruiken.",
   "error.backend.providerRetrying":
     "De provider kon dit verzoek {attempts} keer niet uitvoeren en probeert het opnieuw. Als de agent niet verdergaat, stop dan de beurt.",
   "error.backend.providerRetryingNetwork":
@@ -117,6 +121,7 @@ export const messages = {
   "error.backend.providerRetryingLargeContext":
     "De provider kon dit verzoek {attempts} keer niet uitvoeren en probeert het opnieuw. Deze chat gebruikt {percent}% van het contextvenster van het model. Als de agent niet verdergaat, stop dan de beurt: OpenBot comprimeert de chat dan voor het volgende bericht.",
   "error.backend.sharedDataUnavailable": "Gedeelde gegevens zijn niet beschikbaar.",
+  "error.backend.sharedTableMissing": "Deze tabel bestaat niet meer.",
   "error.backend.shuttingDown": "OpenBot wordt afgesloten.",
   "error.backend.channelUnconfirmedStart":
     "Het kanaal heeft een start van een opdracht die niet is bevestigd. Controleer het resultaat voordat je het verwijdert.",
@@ -136,6 +141,12 @@ export const messages = {
     "Geen lid van dit kanaal kan op verzoek comprimeren. Leden die het ondersteunen, comprimeren hun context automatisch als die bijna vol is.",
   "error.backend.channelCompactProviderUnavailable":
     "De aanbieder van de kanaalleden werkt nu niet. Vernieuw de aanbieders en comprimeer het kanaal daarna opnieuw.",
+  "error.backend.channelCompactSessionUnavailable":
+    "De leden konden hun kanaalgesprek niet openen om het te comprimeren. Stuur een bericht in het kanaal en comprimeer het daarna opnieuw.",
+  "error.backend.channelCompactStartFailed":
+    "De aanbieder van de kanaalleden is niet met comprimeren begonnen. Comprimeer het kanaal later opnieuw of begin een nieuw gesprek.",
+  "error.backend.channelMemberCompactNotStarted":
+    "Deze agent kon zijn kanaalgesprek niet comprimeren. De andere leden van het kanaal hebben het hunne gecomprimeerd. Comprimeer het kanaal later opnieuw.",
   "error.backend.channelArchived": "Herstel dit kanaal voordat je berichten stuurt of taken wijzigt.",
   "error.backend.channelArchiveRunning": "Stop het lopende werk in dit kanaal en verwijder het daarna.",
   "error.backend.channelReferenceUnavailable": "Het genoemde kanaalbericht is niet beschikbaar.",
@@ -152,6 +163,8 @@ export const messages = {
   "error.backend.channelTaskStopped": "Gestopt. Ga verder of wijs deze taak opnieuw toe.",
   "error.backend.channelSteerUnconfirmed":
     "De agent heeft niet bevestigd dat hij je nieuwe bericht heeft ontvangen. Bekijk zijn laatste antwoord en ga dan verder of wijs deze taak opnieuw toe.",
+  "error.backend.channelTaskUnconfirmed":
+    "De vorige uitvoering heeft geen bevestigd resultaat. Controleer het werk voordat je verdergaat.",
   "error.backend.channelRoutingUnreadable": "De leider kon dit bericht niet toewijzen. Wijs het toe aan een lid.",
   "error.backend.channelRoutingFailed": "Routering is mislukt. Kies een lid of probeer het opnieuw.",
   "error.backend.channelLeadTimedOut": "De kanaalleider reageerde niet op tijd. Kies een lid of probeer het opnieuw.",
@@ -399,6 +412,8 @@ export const messages = {
     "OpenBot kan Paper niet vinden. Installeer Paper Desktop op de computer waarop OpenBot draait. Start Paper Desktop, open een bestand en maak opnieuw verbinding. Of verbind de app Paper Cloud, die zonder Paper Desktop werkt.",
   "error.backend.mcpProviderLimit":
     "Deze agent kan maar een beperkt aantal MCP-servers gebruiken. Zet een MCP-server uit die de agent niet nodig heeft om deze server te gebruiken.",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "Een agent met Alleen werkruimte kan geen MCP-server in een werkmap starten. Maak de werkmap van de server leeg, of kies Volledige toegang in de instellingen van de agent.",
   "error.backend.mcpRegistrationRefused":
     "De inlogserver accepteert OpenBot nog niet als app. Dit ligt niet aan je account. Gebruik een andere manier om te verbinden, zoals een lokale MCP-server.",
   "error.backend.mcpRegistrationUnavailable":
@@ -421,12 +436,16 @@ export const messages = {
     "Deze server meldt alleen aan op {url}. Wijzig de URL in dit adres en meld je daarna opnieuw aan.",
   "error.backend.mcpSignInCancelled": "Het inloggen is geannuleerd.",
   "error.backend.mcpSignInTimedOut": "Het inloggen is niet afgerond in de browser.",
+  "error.backend.mcpSignInReturnTaken":
+    "Een ander programma op deze computer blokkeert de terugweg vanaf de inlogpagina. Sluit andere kopieën van OpenBot, start OpenBot opnieuw en log dan opnieuw in. Je kunt ook inloggen via de OpenBot-app op je telefoon of via openbot.run/app.",
   "error.backend.mcpSignInRefused": "De inlogpagina weigerde de toegang. Log opnieuw in.",
   "error.backend.mcpSignInResponseTimedOut": "Het antwoord op het inloggen kwam niet op tijd.",
   "error.backend.mcpSignInMetadataUnreadable":
     "OpenBot kon de inloggegevens van deze server niet lezen. Controleer het serveradres en probeer het opnieuw.",
   "error.backend.mcpSignInAnswerUnreadable":
     "De inlogserver stuurde een antwoord dat OpenBot niet kan lezen. Als de dienst je een API-sleutel of token geeft, voeg die dan toe aan de instellingen van deze server en test de verbinding opnieuw.",
+  "error.backend.mcpSignInMetadataInvalid":
+    "Deze server stuurde inloginformatie die OpenBot niet kan gebruiken. Misschien kent de server zijn eigen adres niet: stel in de app die de server uitvoert de URL in en log opnieuw in. Of, als de dienst je een API-sleutel of token geeft, voeg die dan toe bij Headers en test de verbinding opnieuw.",
   "error.backend.mcpServerExited":
     "De server is gestopt voordat hij antwoordde. Voer de opdracht uit in een terminal om de fout te zien.",
   "error.backend.mcpServerExitedWithOutput": "De server is gestopt voordat hij antwoordde. Hij schreef: {detail}",
@@ -460,6 +479,8 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet starten. Open {name} in Marktplaats, Apps, en kies Verbinding testen om de oorzaak te zien.",
   "error.backend.mcpServerFailedInProvider":
     "{provider} kon de MCP-server {name} niet starten. De tools ervan zijn niet beschikbaar voor {provider}. {provider} start de server zelf, dus de verbindingstest in OpenBot kan slagen. Begin een nieuwe chat om het opnieuw te proberen.",
+  "error.backend.mcpServerRateLimitedInProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat de server te veel verzoeken kreeg. Wacht een paar minuten en begin dan een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerTimedOutInProvider":
     "{provider} kon de MCP-server {name} niet starten, omdat de server niet op tijd antwoordde. Begin een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerUnavailableInProvider":
@@ -621,6 +642,8 @@ export const messages = {
     "De computer die dit profiel gebruikt, opent alleen openbare sites. Hij opent geen adressen in een lokaal netwerk, dus de pagina is niet geopend.",
   "error.backend.browserCertificateUntrusted":
     "Het beveiligingscertificaat van deze site wordt niet vertrouwd, dus de pagina is niet geopend.",
+  "error.backend.browserPageKeptOpen":
+    "De pagina bleef open: er zijn niet-opgeslagen wijzigingen. Sla ze op of sluit het tabblad om ze te verwijderen.",
   "error.backend.browserLowMemory":
     "Deze server heeft weinig geheugen, dus de browser kan geen tabblad meer openen. Sluit een tabblad, of wacht tot andere agents klaar zijn.",
   "error.backend.browserNoMemory":
@@ -648,6 +671,11 @@ export const messages = {
   "error.backend.browserInputProtected": "Browserinvoer is beveiligd tijdens de verificatie.",
   "error.backend.browserScreenshotViewportCut":
     "De schermafbeelding kon niet de hele geëmuleerde viewport tonen, omdat de browserweergave tijdens het vastleggen van grootte veranderde. Maak de schermafbeelding opnieuw.",
+  "error.backend.browserTypingValueRefused":
+    "Het veld accepteerde de tekst niet en behield zijn waarde. Gebruik de notatie {format}.",
+  "error.backend.browserTypingReadOnly": "Het veld is alleen-lezen en behield zijn waarde.",
+  "error.backend.browserTypingValueChanged":
+    "De pagina heeft de waarde na het invoeren gewijzigd. Lees de waarde van het veld voordat je verdergaat.",
   "error.backend.mcpServerHttpCredentials":
     "De server antwoordde met {status}. Controleer de API-sleutel of andere inloggegevens.",
   "error.backend.mcpServerHttpUrl":
