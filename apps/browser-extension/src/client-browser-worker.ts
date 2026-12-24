@@ -376,6 +376,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
     if (choice === "timeout")
       throw new BrowserCommandError("timeout", "The person did not answer in time. Ask the person in the chat first.");
     if (choice === "deny") throw new BrowserCommandError("denied", "The person denied it.");
+    if (kind !== "download") guardSite(site, event, labels);
     if (choice === "always" && kind === "site") {
       const stored = (await chrome.storage.local.get(SITES_KEY))[SITES_KEY];
       const sites = isDynamicRecord(stored) ? stored : {};
@@ -408,8 +409,8 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
   }
 
   function guardOf(item: chrome.downloads.DownloadItem): DownloadGuard | null {
-    const sites = [item.referrer, item.finalUrl, item.url].map(siteOf);
-    for (const site of [...sites, madePageDownloads.get(item.url), madePageDownloads.get(item.finalUrl)]) {
+    const madePage = madePageDownloads.get(item.url) ?? madePageDownloads.get(item.finalUrl);
+    for (const site of [siteOf(item.referrer), madePage, siteOf(item.finalUrl), siteOf(item.url)]) {
       const guard = site ? downloadGuards.get(site) : undefined;
       if (guard && guard.until > Date.now()) return guard;
     }
@@ -509,7 +510,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       return undefined;
     }
     const name = downloadName(item);
-    const page = siteOf(item.referrer) ?? siteOf(item.finalUrl) ?? siteOf(item.url) ?? guard.site;
+    const page = siteOf(item.referrer) ?? guard.site;
     let decision: Promise<void>;
     if (guard.allowed > 0) {
       guard.allowed -= 1;

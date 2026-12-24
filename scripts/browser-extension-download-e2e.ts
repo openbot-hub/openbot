@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, write
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import type { ClientBrowserCommand } from "@openbot/contracts/team-protocol/client-browser-v1";
-import { type BrowserContext, chromium, type Worker } from "playwright-core";
+import { type BrowserContext, chromium, type Page, type Worker } from "playwright-core";
 import { argument, writeReport } from "./channel-e2e-support";
 
 const NAME = "browser-extension-download-e2e";
@@ -24,7 +24,7 @@ const DIST = builtExtension ? resolve(builtExtension) : resolve(EXTENSION, "dist
 
 interface Scenario {
   name: string;
-  link: "fast" | "slow" | "blob" | "data" | "other";
+  link: "fast" | "slow" | "blob" | "data" | "other" | "next";
   madePage?: "blank" | "popup" | "blob";
   choice: "once" | "deny" | null;
   answerAfterMs: number;
@@ -37,6 +37,7 @@ interface Scenario {
 interface FlowTools {
   context: BrowserContext;
   worker: Worker;
+  page: Page;
   tabId: string;
   command: (id: string, value: ClientBrowserCommand) => Promise<CommandAnswer>;
   listed: () => Promise<ListedTab[]>;
@@ -52,6 +53,7 @@ interface ListedTab {
 
 interface DownloadState {
   asks: string[];
+  sites: string[];
   states: string[];
 }
 
@@ -108,6 +110,30 @@ async function pressSaveButton({ tabId, command, read }: FlowTools): Promise<str
   return downloadEnd(read);
 }
 
+async function approveSlowly({ worker, page, tabId, command, read }: FlowTools): Promise<string> {
+  const answer = async (choice: "once" | "deny") => {
+    const until = Date.now() + 10_000;
+    let state = await read();
+    while (!state.asks.length && !state.states.includes("complete") && Date.now() < until) {
+      await sleep(50);
+      state = await read();
+    }
+    if (choice === "once")
+      await worker.evaluate("{ const now = Date.now; Date.now = () => now.call(Date) + 31000; undefined; }");
+    const reply = { kind: "openbot-browser-answer", id: state.asks[0] ?? "", choice };
+    await page.evaluate(`void chrome.runtime.sendMessage(${JSON.stringify(reply)}).catch(() => undefined)`);
+    while (reply.id && (await read()).asks.includes(reply.id)) await sleep(50);
+  };
+  await command("focus blob", { kind: "press", tabId, key: "Tab" });
+  await command("focus data", { kind: "press", tabId, key: "Tab" });
+  await worker.evaluate(`chrome.storage.local.remove(${JSON.stringify(SITES_KEY)})`);
+  const pressed = command("press", { kind: "press", tabId, key: "Enter" });
+  await answer("once");
+  await answer("deny");
+  await pressed;
+  return downloadEnd(read);
+}
+
 async function saveLater({ tabId, command, read }: FlowTools): Promise<string> {
   const clicked = await command("click", { kind: "click", tabId, target: { css: "#late" } });
   assert.equal(clicked.result?.text, 'Clicked button "Save late".', "The file starts after the click command ended.");
@@ -146,6 +172,25 @@ const SCENARIOS: Scenario[] = [
       flow: saveLater,
     }),
   ),
+  {
+    name: "deny a data: file that the next blob page saves when it opens",
+    link: "next",
+    madePage: "blob",
+    choice: "deny",
+    answerAfterMs: 0,
+    files: [],
+    text: /The download of report\.csv did not start: the person denied it\./u,
+  },
+  {
+    name: "deny a file after an approval that took more than 30 s",
+    link: "data",
+    madePage: "blob",
+    choice: null,
+    answerAfterMs: 0,
+    files: [],
+    text: /^Download: interrupted\.$/u,
+    flow: approveSlowly,
+  },
   {
     name: "deny a file that a blob tab gets from another origin after a redirect",
     link: "other",
@@ -274,7 +319,7 @@ const madePage = `<title>Report</title>${Object.entries(SAVE_LINKS)
   )
   .join(
     "",
-  )}<button id="late" onclick="setTimeout(() => document.getElementById('data').click(), 1500)">Save late</button><button id="other" onclick="location.href = 'http://localhost:' + new window.URL(window.origin).port + '/moved'">Get</button><button id="open-nested" onclick="const made = window.open(''); made.document.write('<title>Nested</title>Nested'); made.document.close()">Nested</button>`;
+  )}<button id="late" onclick="setTimeout(() => document.getElementById('data').click(), 1500)">Save late</button><button id="other" onclick="location.href = 'http://localhost:' + new window.URL(window.origin).port + '/moved'">Get</button><button id="next" onclick="location.href = window.URL.createObjectURL(new Blob([document.getElementById('data').outerHTML + '<script>document.querySelector(&quot;button&quot;).click()</' + 'script>'], { type: 'text/html' }))">Next</button><button id="open-nested" onclick="const made = window.open(''); made.document.write('<title>Nested</title>Nested'); made.document.close()">Nested</button>`;
 const MADE_PAGE_BUTTONS = `<script>
 const page = ${JSON.stringify(madePage)};
 const button = (id, open) => { const made = document.createElement("button"); made.id = id; made.textContent = id; made.onclick = open; document.body.append(made); };
@@ -310,6 +355,7 @@ const mock = Bun.serve({
   },
 });
 const apiUrl = `http://127.0.0.1:${mock.port}`;
+const otherUrl = `http://localhost:${mock.port}`;
 
 async function runScenario(scenario: Scenario) {
   const profile = mkdtempSync(resolve(tmpdir(), "openbot-extension-download-"));
@@ -328,7 +374,7 @@ async function runScenario(scenario: Scenario) {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker", { timeout: WAIT_MS }));
     const stored = {
       [SESSION_KEY]: { token: "download-e2e", user: { id: "download-e2e", email: "download-e2e@example.com" } },
-      [SITES_KEY]: { [apiUrl]: "always" },
+      [SITES_KEY]: { [apiUrl]: "always", [otherUrl]: "always" },
     };
     await worker.evaluate(`chrome.storage.local.set(${JSON.stringify(stored)})`);
     if (scenario.choice === null)
@@ -349,7 +395,7 @@ async function runScenario(scenario: Scenario) {
       );
     const read = () =>
       worker.evaluate<DownloadState>(
-        `Promise.all([chrome.storage.local.get(${JSON.stringify(ASKS_KEY)}), chrome.downloads.search({})]).then(([items, found]) => ({ asks: (items[${JSON.stringify(ASKS_KEY)}] ?? []).map((ask) => ask.id), states: found.map((item) => item.state) }))`,
+        `Promise.all([chrome.storage.local.get(${JSON.stringify(ASKS_KEY)}), chrome.downloads.search({})]).then(([items, found]) => ({ asks: (items[${JSON.stringify(ASKS_KEY)}] ?? []).map((ask) => ask.id), sites: (items[${JSON.stringify(ASKS_KEY)}] ?? []).map((ask) => ask.site), states: found.map((item) => item.state) }))`,
       );
     const opened = await command("open", { kind: "open", url: `${apiUrl}/page` });
     const openedId = opened.result?.tab?.id;
@@ -367,11 +413,13 @@ async function runScenario(scenario: Scenario) {
       assert.equal(tabs.length, 2, "The list has no blank tab that no page opened.");
     }
 
+    if (scenario.link === "other") await command("act on the file host", { kind: "open", url: `${otherUrl}/page` });
+
     const startedAt = Date.now();
     const answers: CommandAnswer[] = [];
     const run = scenario.flow
       ? scenario
-          .flow({ context, worker, tabId, command, listed, read })
+          .flow({ context, worker, page, tabId, command, listed, read })
           .then((text) => ({ ok: true, result: { text } }))
       : command("click", { kind: "click", tabId, target: { css: `#${scenario.link}` } });
     const click = run.then((value) => {
@@ -381,7 +429,8 @@ async function runScenario(scenario: Scenario) {
     let savedWhileAsking = false;
     let answered = false;
     while (!answers.length && Date.now() - startedAt < WAIT_MS) {
-      const { asks, states } = await read();
+      const { asks, sites, states } = await read();
+      if (scenario.madePage) assert.ok(!sites.some((site) => site !== apiUrl), `A card names ${sites.join()}.`);
       if (asks.length > 0) askedAt ??= Date.now();
       if (asks.length > 0 && states.includes("complete")) savedWhileAsking = true;
       if (scenario.choice && !answered && askedAt && Date.now() - askedAt >= scenario.answerAfterMs) {

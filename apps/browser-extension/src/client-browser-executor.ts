@@ -144,7 +144,7 @@ export function installExecutor(downloadBegan: (url: string, site: string) => vo
       const site = madePageSites.get(tabId);
       if (site && isString(params.url)) downloadBegan(params.url, site);
     }
-    if (topFrameNavigated(source.sessionId, method, params)) madePageSites.delete(tabId);
+    if (topFrameNavigated(source.sessionId, method, params)) moveMadePage(tabId, params);
     if (method === "Page.javascriptDialogOpening") return dialogOpened(tabId, params);
     if (method === "Page.javascriptDialogClosed" || topFrameNavigated(source.sessionId, method, params))
       return dialogClosed(tabId);
@@ -189,6 +189,13 @@ function dialogClosed(tabId: number): void {
 function topFrameNavigated(sessionId: string | undefined, method: string, params: DynamicRecord): boolean {
   if (sessionId !== undefined || method !== "Page.frameNavigated" || !isDynamicRecord(params.frame)) return false;
   return params.frame.parentId === undefined;
+}
+
+function moveMadePage(tabId: number, params: DynamicRecord): void {
+  const url = isDynamicRecord(params.frame) && isString(params.frame.url) ? params.frame.url : "";
+  const site = isWebUrl(url) ? null : siteOf(url);
+  if (site) madePageSites.set(tabId, site);
+  else madePageSites.delete(tabId);
 }
 
 function forgetNavigatedWorlds(tabId: number, sessionId: string | undefined, params: DynamicRecord): void {
