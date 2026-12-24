@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nativeImage, type WebContents, webContents } from "electron";
@@ -630,7 +630,128 @@ async function runStayedCodeScenario(browser: BrowserHost): Promise<void> {
   }
 }
 
-export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin: string): Promise<void> {
+const RECORDED_PASSWORD = "fixture-recorded-password-551873";
+const recordingAnswerSchema = z.object({
+  artifact: z.object({ path: z.string(), bytes: z.number(), stoppedReason: z.string() }),
+  note: z.string().optional(),
+});
+
+async function runRecordingScenario(browser: BrowserHost, downloadsRoot: string): Promise<void> {
+  const videos = async () =>
+    (await readdir(downloadsRoot).catch(() => [])).filter((name) => name.endsWith(".webm")).sort();
+  const results: Record<string, Record<string, boolean | string | undefined>> = {};
+  let passed = true;
+  for (const ending of ["new-page", "same-page", "cancelled", "takeover", "takeover-while-recording"] as const) {
+    const samePage = ending === "same-page";
+    const tab = await runCauseEffect(
+      browser.open(
+        `https://authentication.openbot.test/${samePage ? "resend" : "signup"}`,
+        "secret-thread",
+        "secret-agent",
+      ),
+    );
+    try {
+      const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
+      if (!contents) throw new Error("Missing recorded sign-in fixture.");
+      await waitForPresentedFrame(contents);
+      const params = {
+        namespace: "openbot_browser",
+        threadId: "secret-thread",
+        ownerAgentId: "secret-agent",
+        turnId: "secret-turn",
+        callId: `secret-recording-${ending}`,
+      } as const;
+      const record = async (tool: "recording_start" | "recording_stop") => {
+        const result = await runCauseEffect(
+          browser.handleDynamicTool({ ...params, tool, arguments: { tabId: tab.id } }),
+        );
+        const text = result.contentItems.map((item) => (item.type === "inputText" ? item.text : "")).join("");
+        return { success: result.success, text };
+      };
+      const savedVideo = async (before: string[]) => {
+        const deadline = Date.now() + 20_000;
+        while (Date.now() < deadline) {
+          contents.invalidate();
+          const name = (await videos()).find((candidate) => !before.includes(candidate));
+          if (name && (await stat(join(downloadsRoot, name))).size > 0) return join(downloadsRoot, name);
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        throw new Error("The sign-in recording has no video data.");
+      };
+      const before = await videos();
+      const started = await record("recording_start");
+      if (!started.success) throw new Error(`The sign-in recording did not start: ${started.text}`);
+      const file = await savedVideo(before);
+      if (ending === "takeover-while-recording") {
+        await runCauseEffect(browser.beginTakeover(tab.id));
+        browser.endTakeover(tab.id);
+        const stopped = await record("recording_stop");
+        const ok = !stopped.success && (await videos()).length === before.length;
+        if (!ok) passed = false;
+        results[ending] = { ok };
+        continue;
+      }
+      const handoff = await runCauseEffect(
+        browser.prepareSecret({
+          ...params,
+          tool: "submit_secret",
+          arguments: {
+            tabId: tab.id,
+            method: "password",
+            targets: (samePage ? ["#password"] : ["#password", "#confirm"]).map((selector) => ({
+              kind: "css",
+              selector,
+            })),
+            submission: "click",
+            submitTarget: { kind: "css", selector: samePage ? "#continue" : "#submit" },
+          },
+        }),
+      );
+      const savedBeforeEntry = await readFile(file).catch(() => null);
+      if (ending === "new-page" || samePage) await runCauseEffect(handoff.submit(RECORDED_PASSWORD, false));
+      else handoff.cancel();
+      if (ending === "takeover") {
+        await runCauseEffect(browser.beginTakeover(tab.id));
+        browser.endTakeover(tab.id);
+      }
+      const stopped = await record("recording_stop");
+      const answer = stopped.success ? recordingAnswerSchema.parse(JSON.parse(stopped.text)) : null;
+      const saved = await readFile(file).catch(() => null);
+      const beforeNext = await videos();
+      const again = await record("recording_start");
+      if (again.success) await savedVideo(beforeNext);
+      const next = again.success
+        ? recordingAnswerSchema.parse(JSON.parse((await record("recording_stop")).text))
+        : null;
+      const checks = {
+        returnsTheVideo: answer?.artifact.path === file && answer.artifact.bytes === saved?.length,
+        videoIsWebm: saved?.subarray(0, 4).toString("hex") === "1a45dfa3",
+        endedBeforeEntry: savedBeforeEntry !== null && saved?.equals(savedBeforeEntry) === true,
+        saysWhy:
+          answer?.artifact.stoppedReason === "secret-entry" && answer.note?.includes("before a password") === true,
+        nextRecording: samePage
+          ? again.text.includes("received a secret")
+          : next?.artifact.stoppedReason === "requested" && next.note === undefined,
+      };
+      if (Object.values(checks).includes(false)) passed = false;
+      results[ending] = { ...checks, stopped: stopped.success ? undefined : stopped.text };
+    } finally {
+      await runCauseEffect(browser.close(tab.id));
+    }
+  }
+  await mkdir(".openbot-build", { recursive: true });
+  await writeFile(
+    ".openbot-build/browser-secret-recording.json",
+    JSON.stringify({ status: passed ? "passed" : "issues_found", ...results }, null, 2),
+  );
+  if (!passed) throw new Error(`A recording before a password was wrong: ${JSON.stringify(results)}`);
+}
+
+export async function runSecretHandoffScenario(
+  browser: BrowserHost,
+  localOrigin: string,
+  downloadsRoot?: string,
+): Promise<void> {
   const seed = await runCauseEffect(browser.open(localOrigin, "secret-thread", "secret-agent"));
   const seedContents = webContents.getAllWebContents().find((contents) => contents.getURL() === seed.url);
   if (!seedContents) throw new Error("Missing authentication fixture session.");
@@ -893,6 +1014,7 @@ export async function runSecretHandoffScenario(browser: BrowserHost, localOrigin
         await runCauseEffect(browser.close(tab.id));
       }
     }
+    if (downloadsRoot) await runRecordingScenario(browser, downloadsRoot);
     await runPasscodeSignsInCase(browser);
     for (const { selector, submission, vault } of [
       { selector: "#real-password", submission: "enter", vault: true },

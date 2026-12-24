@@ -13,7 +13,14 @@ const MAX_RECORDING_BYTES = 100 * 1024 * 1024;
 const RECORDING_STOP_BYTES = MAX_RECORDING_BYTES - 10 * 1024 * 1024;
 const MAX_CONCURRENT_RECORDINGS = 2;
 const MAX_AGGREGATE_RECORDING_BYTES = 200 * 1024 * 1024;
-const stoppedReasonSchema = Schema.Literals(["requested", "duration-limit", "size-limit", "tab-closed", "error"]);
+const stoppedReasonSchema = Schema.Literals([
+  "requested",
+  "duration-limit",
+  "size-limit",
+  "secret-entry",
+  "tab-closed",
+  "error",
+]);
 const recorderResultSchema = Schema.Struct({
   durationMs: Schema.Number,
   reason: stoppedReasonSchema,
@@ -288,6 +295,34 @@ export class BrowserRecorder {
     return result;
   });
 
+  readonly endBeforeSecret = Effect.fn("BrowserRecorder.endBeforeSecret")(function* (
+    this: BrowserRecorder,
+    tabId: string,
+  ): Effect.fn.Return<void> {
+    const session = this.#sessions.get(tabId);
+    if (!session) return;
+    yield* this.#finalizeSession(session, "secret-entry").pipe(
+      Effect.catch(({ cause }) =>
+        Effect.sync(() => {
+          const reason = cause instanceof Error ? cause.message : String(cause);
+          this.#errors.set(
+            tabId,
+            new Error(
+              `OpenBot ended this recording before a password, code or card entry and could not save it. ${reason}`,
+            ),
+          );
+        }),
+      ),
+    );
+  });
+
+  readonly discardRunning = Effect.fn("BrowserRecorder.discardRunning")(function* (
+    this: BrowserRecorder,
+    tabId: string,
+  ): Effect.fn.Return<void, BrowserOperationError> {
+    if (this.isRecording(tabId)) yield* this.discard(tabId);
+  });
+
   readonly discard = Effect.fn("BrowserRecorder.discard")(function* (
     this: BrowserRecorder,
     tabId: string,
@@ -541,7 +576,11 @@ function stopScript(reason: BrowserRecordingArtifact["stoppedReason"]): string {
 }
 
 function parseStoppedReason(value: string): BrowserRecordingArtifact["stoppedReason"] {
-  return value === "duration-limit" || value === "size-limit" || value === "tab-closed" || value === "error"
+  return value === "duration-limit" ||
+    value === "size-limit" ||
+    value === "secret-entry" ||
+    value === "tab-closed" ||
+    value === "error"
     ? value
     : "requested";
 }

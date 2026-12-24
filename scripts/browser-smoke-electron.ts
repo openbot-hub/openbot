@@ -800,7 +800,7 @@ async function main(): Promise<void> {
     const downloadsRoot = join(temporaryRoot, "downloads");
     const statePath = join(temporaryRoot, "browser-tabs.json");
     const browser = new BrowserHost(window, downloadsRoot, statePath, {
-      recordingDurationMs: 500,
+      recordingDurationMs: scenario === "secret-handoff" ? 60_000 : 500,
       recordingMaxConcurrent: 1,
       recordingMaxAggregateBytes: 100 * 1024 * 1024,
       downloadStallMs: STALLED_DOWNLOAD_MS,
@@ -825,7 +825,7 @@ async function main(): Promise<void> {
         } else if (scenario === "agent-tab-background") {
           await runAgentTabBackgroundScenario(browser, origin);
         } else if (scenario === "secret-handoff") {
-          await runSecretHandoffScenario(browser, origin);
+          await runSecretHandoffScenario(browser, origin, downloadsRoot);
         } else if (scenario === "tool-boundary") {
           await runToolBoundaryScenario(browser, origin);
         } else if (scenario === "redirect-navigation") {

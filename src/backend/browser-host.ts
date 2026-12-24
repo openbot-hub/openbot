@@ -528,6 +528,8 @@ function runBrowserTool<Name extends BrowserToolName>(
 }
 
 const PAYMENT_APPROVED = "Approved by the owner or within the card limits. Do not ask to approve this payment again.";
+const RECORDING_ENDED_BEFORE_SECRET =
+  "OpenBot ended this recording before a password, code or card entry, so that the value is not in the video. The video shows the steps before it. To record the next steps, call recording_start. On a page that received the value, it works only after the tab opens a new page.";
 const AGENT_CODE_CARD_FILL =
   "Card fill is unavailable while a script from evaluate can still run in this page or in another open page of this site. First close or navigate each other tab of this site, also a popup or opener tab where you did not run evaluate. A tab of another chat or agent can also block the fill, and list_tabs does not show it: when no other tab of this site is in list_tabs, ask the user to close the other tabs of this site. Then reload this page with navigate direction=reload, not with evaluate or by opening its address again, take a fresh snapshot, and call fill_card again, or use request_takeover.";
 
@@ -2064,7 +2066,7 @@ export class BrowserHost {
     tab.diagnostics.clearDiagnostics();
     this.#emitChanged();
     yield* Effect.gen({ self: this }, function* () {
-      yield* this.#enqueue(tabId, () => this.#recorder.discard(tabId, "tab-closed"), true);
+      yield* this.#enqueue(tabId, () => this.#recorder.discardRunning(tabId), true);
     }).pipe(
       Effect.catch((operationFailure) =>
         Effect.gen({ self: this }, function* () {
@@ -2104,7 +2106,7 @@ export class BrowserHost {
     stopCookieBanners(tab.contents);
     tab.diagnostics.clearDiagnostics();
     this.#emitChanged();
-    yield* this.#enqueue(tabId, () => this.#recorder.discard(tabId, "tab-closed"), true).pipe(
+    yield* this.#enqueue(tabId, () => this.#recorder.discardRunning(tabId), true).pipe(
       Effect.catch((operationFailure) =>
         Effect.gen({ self: this }, function* () {
           if (this.#userControlTabIds.get(tabId) === holder) this.#endUserControl(tabId);
@@ -2346,7 +2348,7 @@ export class BrowserHost {
         args.tabId,
         (_tab, keepQueueBlocked) =>
           Effect.gen({ self: this }, function* () {
-            yield* this.#recorder.discard(args.tabId, "requested");
+            yield* this.#recorder.endBeforeSecret(args.tabId);
             tab.diagnostics.clearDiagnostics();
             return yield* boundEngineOperation(
               tab,
@@ -3605,8 +3607,10 @@ export class BrowserHost {
       Effect.gen({ self: this }, function* () {
         const tabId = args.tabId;
         yield* browserSync(() => this.#requireToolTab(params, tabId));
+        const artifact = yield* this.#enqueue(tabId, () => this.#recorder.stop(tabId));
         return textResult({
-          artifact: yield* this.#enqueue(tabId, () => this.#recorder.stop(tabId)),
+          artifact,
+          ...(artifact.stoppedReason === "secret-entry" ? { note: RECORDING_ENDED_BEFORE_SECRET } : {}),
         });
       }),
     act: ({ args }, params) =>
@@ -3966,7 +3970,7 @@ export class BrowserHost {
                   }
                   current.chargedCardFill = charge;
                   if (!alreadyCharged) vault.charged?.(fill);
-                  yield* this.#recorder.discard(args.tabId, "requested");
+                  yield* this.#recorder.endBeforeSecret(args.tabId);
                   return true;
                 }),
               onFill: () => {
