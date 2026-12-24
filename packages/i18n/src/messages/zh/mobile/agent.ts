@@ -193,6 +193,7 @@ export const messages = {
   "mobile.agent.record.saveFailed": "无法保存更改。请重试。",
   "mobile.agent.record.testFailed": "无法开始测试运行。",
   "mobile.agent.record.memory": "记忆",
+  "mobile.agent.record.memoryTooLong": "请将记忆缩短到 {limit} 个字符以内，或拆分为多条记忆。更长的记忆不会保存。",
   "mobile.agent.record.deleteMemoryTitle": "要删除这条记忆吗？",
   "mobile.agent.record.deleteMemoryBody": "此记忆将被移除。",
   "mobile.agent.record.deleteMemory": "删除这条记忆",

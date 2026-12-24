@@ -681,20 +681,87 @@ try {
     );
   pass("The teammate who asked gets the one reply and no second result", repliesToRelay.length === 1, repliesToRelay);
 
-  const requestTurnOf = async (text: string) => {
-    const ask: FakeCall = { tool: "send_message", arguments: { recipientAgentIds: [checker.id], text } };
-    await runCauseEffect(agents.sendMessage({ agentId: relay.id, text: `Ask again. ${calls(ask)}` }));
-    const turn = await waitFor(`the turn of "${text}"`, () =>
+  const teammateTurnOf = (text: string) =>
+    waitFor(`the turn of "${text}"`, () =>
       fakeEntries().find(
         (entry) =>
-          entry.method === "turn/start" && entry.text?.includes(text) === true && !entry.text.includes("<<CALLS"),
+          entry.method === "turn/start" &&
+          entry.text?.includes("Message from OpenBot teammate") === true &&
+          entry.text.includes(text) &&
+          !entry.text.includes("<<CALLS"),
       ),
     );
+  const requestTurnOf = async (text: string, replyToMessageId?: string) => {
+    const ask: FakeCall = {
+      tool: "send_message",
+      arguments: { recipientAgentIds: [checker.id], text, ...(replyToMessageId ? { replyToMessageId } : {}) },
+    };
+    await runCauseEffect(agents.sendMessage({ agentId: relay.id, text: `Ask again. ${calls(ask)}` }));
+    const turn = await teammateTurnOf(text);
     const event = await waitFor(`the turn-completed of "${text}"`, () =>
       events.find((candidate) => candidate.type === "turn-completed" && candidate.turnId === turn.turnId),
     );
     return { turn, event, answers: store.database.readTurnAssistantMessages(checker.id, turn.turnId) };
   };
+  const askedAgain = await requestTurnOf("Also check the tests. TEAMMATE-REQUEST", repliesToRelay[0]?.messageId);
+  const askedAgainNoUpdates = toolResults(askedAgain.turn.turnId, "routine_no_update").map((entry) => entry.result);
+  const askedAgainMessageId = /Message ID: (\S+)/.exec(askedAgain.turn.text ?? "")?.[1];
+  const askedAgainReplies = agents
+    .listQueue(relay.id)
+    .deliveries.filter((delivery) => delivery.replyToMessageId === askedAgainMessageId);
+  pass(
+    "A follow-up request to the agent's own answer is a request, ends quiet, and its result goes to the teammate (#18340)",
+    askedAgain.turn.text?.includes(`This replies to message: ${repliesToRelay[0]?.messageId}`) === true &&
+      askedAgain.turn.text.includes("Finish the whole request") &&
+      !askedAgain.turn.text.includes("Give the result to the user naturally") &&
+      askedAgainNoUpdates[0]?.success === false &&
+      askedAgainNoUpdates[0].contentItems.some((item) => item.text.includes("send_message first")) &&
+      askedAgainNoUpdates[1]?.contentItems.some((item) => item.text.includes('"quiet"')) === true &&
+      askedAgain.event.type === "turn-completed" &&
+      askedAgain.event.quiet === true &&
+      latestTurnAnswer(askedAgain.answers, askedAgain.turn.turnId) === undefined &&
+      askedAgainReplies.length === 1,
+    { askedAgain, askedAgainNoUpdates, askedAgainReplies },
+  );
+  const askBack: FakeCall = {
+    tool: "send_message",
+    arguments: { recipientAgentIds: [relay.id], text: "Which release?", replyToMessageId: requestMessageId ?? "" },
+  };
+  await runCauseEffect(agents.sendMessage({ agentId: checker.id, text: `Ask back. ${calls(askBack)}` }));
+  const askedBack = await teammateTurnOf("Which release?");
+  pass(
+    "A reply that asks back to the agent's own request stays a result",
+    askedBack.text?.includes("This replies to a message you sent") === true &&
+      !askedBack.text.includes("Finish the whole request"),
+    askedBack.text,
+  );
+  const answerBack: FakeCall = {
+    tool: "send_message",
+    arguments: {
+      recipientAgentIds: [checker.id],
+      text: "Release 5.",
+      replyToMessageId: /Message ID: (\S+)/.exec(askedBack.text ?? "")?.[1] ?? "",
+      expectsReply: false,
+    },
+  };
+  await runCauseEffect(agents.sendMessage({ agentId: relay.id, text: `Answer it. ${calls(answerBack)}` }));
+  const answeredBack = await teammateTurnOf("Release 5.");
+  const deployedResult: FakeCall = {
+    tool: "send_message",
+    arguments: {
+      recipientAgentIds: [relay.id],
+      text: "Status: done. The newest build is deployed.",
+      replyToMessageId: /Message ID: (\S+)/.exec(answeredBack.text ?? "")?.[1] ?? "",
+    },
+  };
+  await runCauseEffect(agents.sendMessage({ agentId: checker.id, text: `Report it. ${calls(deployedResult)}` }));
+  const resultAfterQuestion = await teammateTurnOf("The newest build is deployed.");
+  pass(
+    "The result after a question back stays a result for the agent that started the exchange",
+    resultAfterQuestion.text?.includes("This replies to a message you sent") === true &&
+      !resultAfterQuestion.text.includes("Finish the whole request"),
+    resultAfterQuestion.text,
+  );
   const textRequest = await requestTurnOf("Check the docs build. TEAMMATE-REQUEST-TEXT");
   pass(
     "The prompt of a teammate request says that the user can read the answer that stays in the chat",
@@ -820,14 +887,7 @@ try {
     },
   };
   await runCauseEffect(agents.sendMessage({ agentId: relay.id, text: `Follow up. ${calls(followUp)}` }));
-  const followUpTurn = await waitFor("the turn of the follow-up request", () =>
-    fakeEntries().find(
-      (entry) =>
-        entry.method === "turn/start" &&
-        entry.text?.includes("Is the release build still green?") === true &&
-        !entry.text.includes("<<CALLS"),
-    ),
-  );
+  const followUpTurn = await teammateTurnOf("Is the release build still green?");
   const followUpMessageId = /Message ID: (\S+)/.exec(followUpTurn.text ?? "")?.[1];
   const followUpResults = await waitFor("the result for the follow-up request", () => {
     const results = agents

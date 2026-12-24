@@ -157,7 +157,9 @@ it directly. `tool_call` does not run the tool itself: a direct call uses the co
 local server keeps its state and the server can still ask the user to confirm. While the
 server connects, the extension waits for it for at most 5 seconds (Pi 1.10 and later). A tool with a parameter
 name that model providers refuse is not loaded, because it would make each later request fail.
-`scripts/pi-mcp-tool-call-e2e.ts` tests this. A prompt returned from
+Pi refuses an object or list argument that a model sends as JSON text before the MCP server gets the call.
+The extension changes such text to the object or list before Pi checks it (`message_end`), only when no
+choice of the parameter's schema accepts the text. `scripts/pi-mcp-tool-call-e2e.ts` tests this. A prompt returned from
 `before_agent_start` would also drop the `<mcp_servers>` section that names the user's deferred
 servers. The OpenBot bridge hides
 `request_api_key` and `suggest_marketplace_app` from Pi (`PI_SEARCH_ONLY_OPENBOT_TOOLS`). The agent
@@ -788,6 +790,12 @@ driver in `src/backend/provider-drivers.ts`: Codex pages its list and reports a 
 Code names its models itself, OpenCode drops models that the stored key cannot use and keeps its
 free tier when discovery fails, and a custom agent gets the full request timeout. A new provider
 adds its rule there, not in the catalog.
+
+Claude sets `relistWhileRunning`, so a Claude Code that the user updates shows its new models within
+about 10 minutes, without a restart (#37968). Claude lists short names such as `sonnet`, and each
+version gives them its newest model. A session that started before the update still runs the old
+version, so `ClaudeAgentClient` keeps the names of the list that was current at the session's start
+(`modelSdkValues`) and sends the full ID of a model that this list does not have.
 
 ## Provider CLI updates
 

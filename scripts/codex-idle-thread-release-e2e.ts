@@ -79,6 +79,8 @@ const answer = (message) => {
     }
     case "thread/realtime/stop": return write({ id: message.id, result: {} });
     case "thread/resume":
+      if (control().heldThread === params.threadId)
+        return write({ id: message.id, error: { code: -32600, message: "thread " + params.threadId + " already has an active writer" } });
       if (archived().has(params.threadId))
         return write({ id: message.id, error: { code: -32600, message: "session " + params.threadId + " is archived. Run codex unarchive first." } });
       if (!loaded.has(params.threadId) && !hasRollout(params.threadId))
@@ -96,7 +98,7 @@ const answer = (message) => {
       return write({ id: message.id, result: {} });
     }
     case "thread/archive":
-      if (control().otherWriter)
+      if (control().otherWriter || control().heldThread === params.threadId)
         return write({ id: message.id, error: { code: -32600, message: "thread " + params.threadId + " already has an active writer" } });
       loaded.delete(params.threadId);
       saveArchived(archived().add(params.threadId));
@@ -122,6 +124,7 @@ const answer = (message) => {
       if (!loaded.has(params.threadId))
         return write({ id: message.id, error: { code: -32600, message: "thread not found: " + params.threadId } });
       const turnId = "turn-" + process.pid + "-" + (++turns);
+      if (JSON.stringify(params.input).includes("earlier runs and messages in this routine thread")) log({ earlierRuns: true, threadId: params.threadId });
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       if (control().subagent) {
@@ -179,6 +182,7 @@ interface ProtocolLine {
   threadId?: string | null;
   answered?: string;
   sent?: string;
+  earlierRuns?: boolean;
 }
 
 interface ResumedTurn {
@@ -219,6 +223,16 @@ interface Report {
     restoredBeforeCodexStartKept: boolean;
     continuedInOtherAppKept: boolean;
     openThreadKept: boolean;
+  };
+  heldRoutine?: {
+    ranInNewSession: boolean;
+    gotEarlierRuns: boolean;
+    oldChatArchivedWhenFree: boolean;
+    continuedChatKept: boolean;
+    nextRunKeptSession: boolean;
+    typedReplyRefused: boolean;
+    typedReplyKeptSession: boolean;
+    freeRoutineKeptSession: boolean;
   };
   statusReads?: { threadsWithUsage: number; stoppedDuringReads: boolean; next: ResumedTurn };
   errors?: { agentId: string; code: string; message: string }[];
@@ -273,6 +287,7 @@ const control = (value: {
   holdList?: boolean;
   holdTurns?: boolean;
   otherWriter?: boolean;
+  heldThread?: string;
   subagent?: boolean;
   exitOnRelease?: string;
   usage?: boolean;
@@ -515,6 +530,89 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
   };
 }
 
+async function runHeldRoutine(): Promise<NonNullable<Report["heldRoutine"]>> {
+  const { agentId } = await createAgent(app, "Routines");
+  const create = (name: string) =>
+    app.agents.createRoutine({
+      agentId,
+      name,
+      instruction: `${name}: check and report.`,
+      active: false,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "09:00" },
+      runIn: "chat",
+    }).id;
+  const taskOf = (routineId: string) => {
+    const task = app.agents.listTasks(agentId).tasks.find((entry) => entry.routineId === routineId);
+    if (!task) throw new Error("The routine has no thread.");
+    return task;
+  };
+  const sessionOf = (routineId: string) =>
+    app.database.activeProviderSession(taskOf(routineId).threadId, "codex")?.externalSessionId ?? "";
+  const run = async (routineId: string) => {
+    const from = protocol().length;
+    const { id } = await runCauseEffect(app.agents.testRoutine({ agentId, routineId }));
+    const status = () => app.agents.listRoutineRuns({ agentId, routineId }).find((entry) => entry.id === id)?.status;
+    await waitFor("the routine run to end", () => ["succeeded", "failed"].includes(status() ?? ""));
+    const session = sessionOf(routineId);
+    await waitFor("the release of the routine session", () =>
+      ["thread/archive", "thread/unsubscribe"].some((method) => count(method, session, from) > 0),
+    );
+    return { status: status(), session, from };
+  };
+
+  const held = create("Harbor check");
+  const first = await run(held);
+  control({ heldThread: first.session });
+  const second = await run(held);
+  const third = await run(held);
+  const archivesOf = ({ session }: { session: string }, from: number) => count("thread/archive", session, from);
+  const savedWhileHeld = pendingArchives().includes(first.session) && archivesOf(first, second.from) > 0;
+  control({});
+  const freeFrom = protocol().length;
+  await run(held);
+  await waitFor("the archive of the old chat", () => !pendingArchives().includes(first.session));
+  const oldChatArchivedWhenFree = savedWhileHeld && archivesOf(first, freeFrom) === 1;
+
+  const continued = create("Buoy check");
+  const continuedRun = await run(continued);
+  addRolloutTurn(continuedRun.session, Math.floor(Date.now() / 1000));
+  control({ heldThread: continuedRun.session });
+  const replacing = await run(continued);
+  control({});
+  await run(continued);
+  await waitFor("the end of the saved archive", () => !pendingArchives().includes(continuedRun.session));
+  const continuedChatKept =
+    replacing.session !== continuedRun.session && archivesOf(continuedRun, replacing.from) === 0;
+
+  const typed = create("Pier check");
+  const typedRun = await run(typed);
+  control({ heldThread: typedRun.session });
+  const { id: taskId } = taskOf(typed);
+  app.agents.reopenTask({ agentId, taskId });
+  const errorsFrom = app.errors.length;
+  await runCauseEffect(app.agents.sendMessage({ agentId, taskId, text: "Continue." }));
+  await waitFor("the refused reply", () => app.errors.length > errorsFrom);
+  const refusals = app.errors.splice(errorsFrom);
+  const typedReplyKeptSession = sessionOf(typed) === typedRun.session;
+  control({});
+  const free = await run(typed);
+
+  return {
+    ranInNewSession: second.status === "succeeded" && second.session !== first.session,
+    gotEarlierRuns: protocol()
+      .slice(second.from)
+      .some((line) => line.earlierRuns && line.threadId === second.session),
+    oldChatArchivedWhenFree,
+    continuedChatKept,
+    nextRunKeptSession: third.status === "succeeded" && third.session === second.session,
+    typedReplyRefused:
+      refusals.length === 1 && refusals.every(({ message }) => message.startsWith("Another Codex app has this chat")),
+    typedReplyKeptSession,
+    freeRoutineKeptSession: free.status === "succeeded" && free.session === typedRun.session,
+  };
+}
+
 async function stopDuringStatusReads(): Promise<NonNullable<Report["statusReads"]>> {
   control({ usage: true });
   const { agentId, thread } = await createAgent(app, "Status");
@@ -679,6 +777,7 @@ try {
   app = await startApp({ releaseAfterMs: 1_000, idleLimit: 1 });
   await runCauseEffect(app.agents.initialize());
   await waitFor("Codex to be ready for the threads", () => app.agents.getStatus().phase === "ready");
+  report.heldRoutine = await runHeldRoutine();
   report.archivedThreads = await archiveThreads();
   errors.push(...app.errors);
 
@@ -729,6 +828,7 @@ try {
     report.archivedThreads.restoredBeforeCodexStartKept &&
     report.archivedThreads.continuedInOtherAppKept &&
     report.archivedThreads.openThreadKept &&
+    Object.values(report.heldRoutine).every(Boolean) &&
     report.statusReads.threadsWithUsage === 1 &&
     report.statusReads.stoppedDuringReads &&
     resumedCleanly(report.statusReads.next) &&
