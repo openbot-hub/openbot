@@ -371,6 +371,8 @@ export interface VaultServiceOptions {
   canPersist: () => boolean;
 }
 
+export type VaultChangeGuard = <A, E>(change: Effect.Effect<A, E>) => Effect.Effect<A, E>;
+
 export class VaultService {
   readonly #store: VaultStore;
   readonly #canPersist: () => boolean;
@@ -378,6 +380,7 @@ export class VaultService {
   readonly #loading = Semaphore.makeUnsafe(1);
   readonly #listeners = new Set<(state: VaultState) => void>();
   readonly #cardPayments = new Map<string, VaultCardPayment>();
+  #guardPersonChange: VaultChangeGuard = (change) => change;
 
   constructor(options: VaultServiceOptions) {
     this.#store = options.store;
@@ -423,14 +426,18 @@ export class VaultService {
     return () => this.#listeners.delete(listener);
   }
 
+  guardPersonChanges(guard: VaultChangeGuard): void {
+    this.#guardPersonChange = guard;
+  }
+
   readonly save = Effect.fn("VaultService.save")(function* (this: VaultService, input: VaultSaveInput) {
-    yield* this.#change((record) => this.#putNew(record, input, () => true, undefined).record);
+    yield* this.#guardPersonChange(this.#change((record) => this.#putNew(record, input, () => true, undefined).record));
     return this.state();
   });
 
   readonly delete = Effect.fn("VaultService.delete")(function* (this: VaultService, id: string) {
-    yield* this.#change((record) =>
-      itemName(record, id) ? this.#without(record, id) : refuse("error.vault.itemMissing"),
+    yield* this.#guardPersonChange(
+      this.#change((record) => (itemName(record, id) ? this.#without(record, id) : refuse("error.vault.itemMissing"))),
     );
     return this.state();
   });
