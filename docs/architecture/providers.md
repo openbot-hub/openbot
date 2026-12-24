@@ -1694,8 +1694,9 @@ The CLI drops each `resource_link` item of an MCP tool result, so an app tool th
 file link gives the model an empty output (checked with 1.5.19 and 1.6.4, #18884). For Antigravity
 agents, the sign-in proxy (`resourceLinksAsText`) and the stdio relay (`mcpResourceLinksAsText` in the
 flavor) send the item as text, with the JSON that `openbot.tool_call` gives
-(`src/backend/mcp-resource-links.ts`). Three kinds of server do not have this change: an HTTP server
-with no sign-in, the GitHub connector, and a stdio server of a **Workspace only** agent.
+(`src/backend/mcp-resource-links.ts`). The model still loses the links of an HTTP server with no
+sign-in or with its own `Authorization` header, of the GitHub connector, of a stdio server of a
+**Workspace only** agent, and of a JSON answer over 1 MB (`JSON_REWRITE_LIMIT`).
 `bun run test:mcp-resource-links --agy=<path>` checks this with a real CLI. Remove the change when the
 CLI passes these links on.
 

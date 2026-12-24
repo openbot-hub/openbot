@@ -23,7 +23,6 @@ import type { McpSignInAddressOutcome, McpSignInOffer } from "../mcp-oauth-provi
 import type { McpProbeOutcome, McpToolArguments, McpToolCallResult } from "../mcp-probe";
 import { providerMcpServerName } from "../mcp-provider-shapes";
 import { redactMcpSecrets } from "../mcp-redaction";
-import { mcpItemText } from "../mcp-resource-links";
 import type { DynamicToolResult } from "../protocol";
 import type { McpGateway, McpGatewayFailed } from "./mcp-gateway";
 import { profileToolErrorMessage } from "./profile-tools";
@@ -219,7 +218,7 @@ export function mcpToolCallResponse(answer: McpToolCallResult): DynamicToolResul
       ? { type: "inputText", text: item.text }
       : item.type === "image"
         ? { type: "inputImage", imageUrl: `data:${item.mimeType};base64,${item.data}` }
-        : { type: "inputText", text: mcpItemText(item) },
+        : { type: "inputText", text: JSON.stringify(item) },
   );
   if (contentItems.length === 0)
     contentItems.push({ type: "inputText", text: JSON.stringify(result.structuredContent ?? {}) });
