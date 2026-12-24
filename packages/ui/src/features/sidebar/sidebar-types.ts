@@ -130,6 +130,7 @@ export interface SidebarProps {
   onOpenSearch: (event: MouseEvent) => void;
   onOpenMarketplace: () => void;
   agentsConnecting?: boolean | undefined;
+  agentsDisconnected?: boolean | undefined;
   emptyAction?:
     | {
         label: string;

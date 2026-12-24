@@ -26,6 +26,14 @@ export function serverHasAssistance(server: ServerSummary): boolean {
   );
 }
 
+export function serverConnectionBlocked(server: ServerSummary): boolean {
+  return server.state === "incompatible" || (server.issue != null && server.issue.code !== "network_unavailable");
+}
+
+export function serverReconnectStopped(server: ServerSummary): boolean {
+  return serverConnectionBlocked(server) || server.hostedSleep === "sleeping" || server.hostedIssue === "plan_ended";
+}
+
 export function serverHasFollowUpControls(server: ServerSummary): boolean {
   return (
     server.kind === "local" ||
