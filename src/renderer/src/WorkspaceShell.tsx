@@ -41,7 +41,7 @@ import { createHostedUpsellOffline } from "./features/servers/hosted-server-upse
 import { useRemoteChatContent } from "./features/servers/remote-chat-content";
 import { createRemoteSyncMarks } from "./features/servers/remote-sync-marks";
 import { renewServerPlan } from "./features/servers/server-actions";
-import { serverCanAdminister } from "./features/servers/server-capabilities";
+import { serverCanAdminister, serverConnectionBlocked } from "./features/servers/server-capabilities";
 import { createServerConnectionToast } from "./features/servers/server-connection-toast";
 import { useServerScope } from "./features/servers/server-scope";
 import { serverWaveRunning } from "./features/servers/server-sweep";
@@ -253,11 +253,7 @@ export function WorkspaceShell(props: {
     if (paywallServer) return paywallServer;
     const server = activeServer();
     if (server?.kind !== "remote" || server.hostedSleep) return null;
-    return server.state === "incompatible" ||
-      serverPlanBlocks(server, planDeletesAt(server.id)) ||
-      (server.issue && server.issue.code !== "network_unavailable")
-      ? server
-      : null;
+    return serverConnectionBlocked(server) || serverPlanBlocks(server, planDeletesAt(server.id)) ? server : null;
   });
   const planScreenShown = () => serverPlanScreenShown(blockedRemoteServer(), planDeletesAt);
   const retryBlockedServer = (serverId: string) => {

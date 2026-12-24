@@ -64,6 +64,7 @@ export interface ChannelsEnvironment {
   contextActionsSupported: () => boolean;
   foldersMode: () => ChannelFoldersMode | null;
   beforeOpen: () => void;
+  onUserOpen?: () => void;
   canMarkRead: () => boolean;
   onList?: (channels: ChannelSummary[], scope: string) => void;
 }
@@ -358,6 +359,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
   }
   async function open(channelId: string) {
     if (!supported()) return;
+    env.onUserOpen?.();
     env.beforeOpen();
     env.writeSelection(channelId);
     keepPage(state.page);

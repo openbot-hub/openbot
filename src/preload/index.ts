@@ -282,6 +282,7 @@ import {
   decodeOwnerTransferList,
   decodeOwnerTransferOrNull,
   decodePendingAgentTemplate,
+  decodePendingChatLink,
   decodePendingEmailLink,
   decodePendingListing,
   decodePendingMarketplaceListing,
@@ -2059,6 +2060,11 @@ const openbotApi: OpenBotDesktopApi = {
     takePending: decodePendingEmailLink,
     openInMainWindow: decodeVoid,
     open: dropInvalid(decodePendingEmailLink),
+  }),
+  chatLinks: bridgeGroup(IPC_ENDPOINTS.chatLinks, {
+    takePending: decodePendingChatLink,
+    openInMainWindow: decodeVoid,
+    open: dropInvalid(decodePendingChatLink),
   }),
   host: bridgeGroup(IPC_ENDPOINTS.host, {
     getStatus: decodeHostStatus,

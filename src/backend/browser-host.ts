@@ -62,7 +62,7 @@ import {
   session,
   type WebContents,
   WebContentsView,
-  type WebContentsWillFrameNavigateEventParams,
+  type WebContentsWillRedirectEventParams,
   webContents,
 } from "electron";
 import { writeJsonFileAtomically } from "./atomic-json-file";
@@ -2461,8 +2461,9 @@ export class BrowserHost {
             let movedInPage = false;
             const contents = tab.contents;
             const addressBefore = contents.getURL();
-            const blockLeak = (event: ElectronEvent<WebContentsWillFrameNavigateEventParams>) => {
-              if (!secrets.some((value) => urlCarriesSecret(event.url, value))) return;
+            const blockLeak = (event: { url: string; isMainFrame: boolean; preventDefault: () => void }) => {
+              const address = this.#addressOpenToOthers(tab, event);
+              if (!secrets.some((value) => urlCarriesSecret(address, value))) return;
               leaked = true;
               event.preventDefault();
               stopWaiting();
@@ -2487,7 +2488,13 @@ export class BrowserHost {
               contents.once("destroyed", finish);
               return Effect.sync(cleanup);
             });
-            if (vault) contents.on("will-frame-navigate", blockLeak);
+            const blockFrameRedirectLeak = (event: ElectronEvent<WebContentsWillRedirectEventParams>) => {
+              if (!event.isMainFrame) blockLeak(event);
+            };
+            if (vault) {
+              contents.on("will-frame-navigate", blockLeak);
+              contents.on("will-redirect", blockFrameRedirectLeak);
+            }
             yield* Effect.gen({ self: this }, function* () {
               yield* this.#enqueue(
                 args.tabId,
@@ -2547,6 +2554,7 @@ export class BrowserHost {
               Effect.ensuring(
                 Effect.sync(() => {
                   contents.off("will-frame-navigate", blockLeak);
+                  contents.off("will-redirect", blockFrameRedirectLeak);
                   protection.running = false;
                   tab.diagnostics.clearDiagnostics();
                   if (protection.replaced) {
@@ -2616,8 +2624,26 @@ export class BrowserHost {
       );
   }
 
-  #blockKeptSecretNavigation(tab: BrowserHostTab, event: { url: string; preventDefault: () => void }): boolean {
-    if (!keptSecretIn(tab, event.url)) return false;
+  #addressOpenToOthers(tab: BrowserHostTab, navigation: { url: string; isMainFrame: boolean }): string {
+    const origin = urlOrigin(navigation.url);
+    const page = webPageOrigin(tab.contents.getURL());
+    if (
+      navigation.isMainFrame ||
+      !origin?.startsWith("https:") ||
+      !page ||
+      !websiteMatchesOrigin({ url: page, autofill: "anywhere" }, origin) ||
+      this.#agentCodeReaches(tab, [origin]) ||
+      this.#cacheTaintedOrigins.get(this.#tabSession(tab))?.has(origin)
+    )
+      return navigation.url;
+    return withoutFragment(navigation.url);
+  }
+
+  #blockKeptSecretNavigation(
+    tab: BrowserHostTab,
+    event: { url: string; isMainFrame: boolean; preventDefault: () => void },
+  ): boolean {
+    if (!keptSecretIn(tab, this.#addressOpenToOthers(tab, event))) return false;
     event.preventDefault();
     tab.diagnostics.add({
       kind: "load",

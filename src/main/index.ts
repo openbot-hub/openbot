@@ -102,6 +102,7 @@ import { browserIpcHandlers } from "./ipc/browser-handlers";
 import { channelFolderIpcHandlers } from "./ipc/channel-folder-handlers";
 import { channelMemoryIpcHandlers } from "./ipc/channel-memory-handlers";
 import { channelRoutineIpcHandlers } from "./ipc/channel-routine-handlers";
+import { chatLinkIpcHandlers } from "./ipc/chat-link-handlers";
 import { computerUseIpcHandlers } from "./ipc/computer-use-handlers";
 import { creditsIpcHandlers } from "./ipc/credits-handlers";
 import { crmIpcHandlers } from "./ipc/crm-handlers";
@@ -1236,6 +1237,10 @@ function registerIpcHandlers({
       takePending: () => takePendingDeepLink("email")?.link ?? null,
       openInMainWindow: (link) => acceptDeepLink({ kind: "email", link }),
     }),
+    ...chatLinkIpcHandlers({
+      takePending: () => takePendingDeepLink("chat")?.link ?? null,
+      openInMainWindow: (link) => acceptDeepLink({ kind: "chat", link }),
+    }),
     ...memoryIpcHandlers({ service, remoteServers }),
     ...sharedTableIpcHandlers({ service, remoteServers }),
     ...routineIpcHandlers({ service, remoteServers, workflows }),
@@ -1612,6 +1617,8 @@ function sendDeepLink(window: BrowserWindow, link: RendererDeepLink): boolean {
       return sendToRenderer(window, IPC_ENDPOINTS.marketplace.openListing, link.link);
     case "email":
       return sendToRenderer(window, IPC_ENDPOINTS.emailLinks.open, link.link);
+    case "chat":
+      return sendToRenderer(window, IPC_ENDPOINTS.chatLinks.open, link.link);
     case "mcp-install":
       return sendToRenderer(window, IPC_ENDPOINTS.marketplace.openMcpInstall, link.request);
   }

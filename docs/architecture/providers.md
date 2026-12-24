@@ -1161,6 +1161,23 @@ and does not connect again while the settings stay the same (#10749). When the b
 its tools within that time after the session request, OpenBot gives the directory a new token and
 resumes the session once. The earlier tokens stay valid until the last session of the directory closes.
 
+OpenCode opens the remote MCP connections of one URL one at a time, across all folders of its process.
+Its headers do not count, so 21 mailboxes at one URL in 5 agents make one line of 105 connections, and
+one server that does not answer holds each agent for 30 s in turn (#19831). A session opens only after
+all its servers connected or failed, so a long line reached the 5-minute limit of a session open.
+`acpMcpServers` adds a URL fragment to each remote app of an OpenCode session: a hash of the
+saved app and the agent folder. An HTTP client does not send a fragment, so the server sees no
+difference. From 2.5.0, OpenCode shares remote connections between folders by default and has the URL in
+the key of a shared connection, so the hash then has only the saved app. It shares only with a server
+that speaks MCP 2026-07-28: with an older server, agents still wait in line for the same app there, but
+not for other apps at that URL. The same agent folder always
+gets the same value, because OpenCode connects again when the URL of a server changes. OpenBot's own
+addresses (the stdio relay, the sign-in proxy and the local MCP bridge) get no fragment. A server
+that accepts only a few new connections at the same time can refuse some of them with HTTP 429; the
+agent then works without that app until its next connection. `scripts/opencode-mcp-reconnect-e2e.ts`
+drives the real OpenCode CLI; its side-by-side cases run only before 2.5.0, because the shared attempts of
+later versions do not wait in line.
+
 The relay does not cover the MCP servers in the user's own OpenCode config. OpenCode starts them one
 time for each directory, and keeps them until the directory has had no session activity for
 `experimental.location_idle_timeout` (60 minutes by default). OpenBot keeps one OpenCode process for
@@ -1187,6 +1204,18 @@ keeps an app for each directory, so the same process still sends its schemas aft
 again without it. After an idle release the chat opens with
 the app again, and the same recovery runs. The check does not start the local apps of a confined agent.
 When it finds no app with a loop, or the session does not open, the turn fails with `error.provider.opencodeToolFormatRefused`.
+
+OpenCode has its own discovery for the provider IDs `ollama` and `lmstudio`. It asks the server for its
+models at start and every 30 seconds, and builds the models again when the answer changes. A model with
+no `variants` in the config has Low, Medium and High until the first answer, and no effort after it.
+OpenBot sets the model again before each turn, which makes OpenCode drop an effort that is gone. But when
+the change comes after that, the next model request of the turn fails with "Variant unavailable for
+<model>: <effort>" (`provider.no-route`; seen on 2.4.5 and 2.6.7, #19653). On that error,
+`#continueWithoutGoneEffort` in `acp-client.ts` sets the model again and sends `CONTINUED_REQUEST_NOTE`
+one time in the same turn.
+The session keeps the user's message and the tool results, so the note repeats neither. OpenBot cannot
+set the model of a session that OpenCode opened for a subagent: when the agent continues such a
+subagent, the agent gets the error as the subagent's result.
 
 On Windows, OpenCode picks PowerShell 7 first and accepts its Microsoft Store alias in `WindowsApps`.
 Its process service (`@opencode/pty` 0.6.0) starts that alias only some of the time: Windows refuses it
@@ -1242,7 +1271,17 @@ table. OpenCode 1 then refuses to start with "Database is not empty and has no s
 (OpenCode issues #53221 and #61106); `ProviderRuntime` replaces that exit text with
 `error.provider.opencodeDatabaseNewer`. When OpenBot's copy fails three starts in a row, the
 installed CLI runs in its place only when it has the same major version: an installed OpenCode 1
-does not run after OpenBot's OpenCode 2, and the user can still select it in Settings. OpenBot does
+does not run after OpenBot's OpenCode 2, and the user can still select it in Settings. The reverse
+also holds: when OpenBot selected an installed OpenCode by itself because its version is the same or
+newer, and that CLI fails three `initialize` starts in a row, OpenBot's copy of the same major
+version runs in its place. A launcher that exits gets these starts through the start retry, with no
+user action, and so does OpenBot's copy after the switch or after a click on its button. The switch
+stays in memory and an update of OpenBot's copy keeps it. The Version row always offers the other
+OpenCode, also when both versions are the same: "Use installed version" is saved, and "Use OpenBot's
+version" runs until OpenBot restarts or the copy fails three starts in a row. When the other
+OpenCode does not start after such a click, the one that ran stays in use and the click is undone.
+When both fail after the automatic switch, a refresh or a restart of the provider tries the
+installed one again, and so does the next message after the copy failed three starts. OpenBot does
 not move OpenCode to a separate database, because the threads would lose their sessions. OpenCode 2
 differs from OpenCode 1 on the wire in three places that `acp-client.ts` handles: a missing session
 is `-32602` "session not found: <id>" instead of an `-32603` service failure; `session/resume` can

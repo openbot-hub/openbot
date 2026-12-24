@@ -2027,6 +2027,19 @@ back in the queue. It keeps the caller's answers, because the target can hold
 them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
 starts one short turn on an idle target, so the provider thread records why the work stopped.
 
+A question or a card leaves its turn after 10 minutes (`USER_ANSWER_LIMIT_MS`), or just before the
+provider stops the call, and stays open in the chat. A later answer reaches the agent as a new message.
+The call result tells the agent what to do (`unansweredNote`). After the full 10 minutes, a question,
+a choice or a form tells it to choose an option that is easy to undo, to say what it assumed, and to
+continue. A confirm card and a plan approval never do, and no text lets the agent assume an approval,
+a payment, a deletion, a message to a person, access or a secret. When the provider stops the call
+sooner, the user can still be reading, so the agent gets no permission to assume. An open confirm card
+also stays open when the agent shows another card; the user's next message closes it. A card whose
+action OpenBot does itself (an email or an archive) closes when a new card shows, so an old version
+cannot run after a corrected one, and it does not leave its turn while the action runs. These hold
+their turn until the answer: permission approvals, secret questions, app forms, location and health
+cards, and a question in a chat with no route for a late answer.
+
 A question that stops a teammate also goes to the agent that asked for the work
 (`src/backend/agent/teammate-question-relay.ts`). When a turn that handles a teammate request opens
 a text question, the relay queues a message from the asker for the requester, or for the side thread
@@ -3044,6 +3057,35 @@ the agent on the default model with a warning. Last, it adds MCP servers whose n
 missing sidebar sections by name and assigns the new agents, connects routine flows with the new
 routine ids, and copies Shared files that are not already there. The result lists the providers that
 were signed in on the other computer and are not signed in here, each with a sign-in button.
+
+## Chat links
+
+A chat link names one agent and, optionally, one of its side threads: the global server ID
+(`TeamIdentity.serverId`, also the `hostId` of the account service), the agent ID and the task ID of
+the thread. `packages/contracts/src/chat-links.ts` makes and reads both forms:
+
+- `https://openbot.run/app?chat=<serverId>&chatAgent=<agentId>&chatThread=<taskId>` opens the web
+  client. The web client of a local development stack copies its own origin; the desktop app always
+  copies `openbot.run`.
+- `openbot://chat/<serverId>/<agentId>?thread=<taskId>` opens the desktop app. The server ID `local`
+  names this computer, so a computer with no server identity has only this form.
+
+A link gives no access and sends nothing. The person must be a member of the server and must see the
+agent.
+
+- "Copy link" and "Copy app link" are in More in the right-click menu of an agent, in the
+  right-click menu of a thread in the sidebar, and in the menu of a thread tab
+  (`CopyChatLinkItems`).
+- The desktop gets an `openbot://chat/...` link from the OS (`deep-link-router.ts`, the `chatLinks` IPC
+  group). The web client reads the link from the address at start, removes it from the address, and
+  opens it after sign-in. A company sign-in leaves the page, so the link waits in `sessionStorage`
+  for up to 10 minutes (`web-chat-link.ts`). A click on an `https://openbot.run/app?chat=...` link in a chat opens the
+  chat in the app, on both.
+- The client selects the server, waits until its agents are loaded, and then opens the chat
+  (`chat-link-requests.ts`). A request ends when the user opens another chat or server, or after 10 minutes,
+  so a hosted server has time to wake up. A link with no thread opens the main chat. A link to an archived thread
+  shows it and does not restore it.
+- The phone app does not open chat links.
 
 ## Agent templates
 

@@ -249,6 +249,7 @@ export interface AcpFlavor {
   mcpServersLoadWithSession?: true;
   opensWithoutRefusedMcp?: true;
   mcpConnectLimitMs?: number;
+  mcpConnectsOneByOnePerUrl?: { acrossFoldersBefore: string };
   mcpListedBeforeOpenReply?: true;
   openWaitEnded?(error: unknown): boolean;
   mcpListLimit?: { ms: number; since: string };
@@ -261,6 +262,7 @@ export interface AcpFlavor {
   mcpServerLimit?: number;
   mcpToolCheck?: "kimi" | "kimi-cli";
   toolLoopRefusal?: { refused(error: unknown): boolean; sentBefore: string };
+  sessionEffortGone?(error: unknown): boolean;
   enableMcpServers?(cwd: string, names: readonly string[]): void;
   trustFolder?(cwd: string): void;
   mcpToolCallLimitMs?: number;

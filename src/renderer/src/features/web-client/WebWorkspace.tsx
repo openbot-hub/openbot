@@ -1,6 +1,7 @@
 import { isKnownAgentProvider, providerDisplayName } from "@openbot/contracts/agent-providers";
 import type { AppAppearance } from "@openbot/contracts/app-appearance";
 import type { AppLanguage } from "@openbot/contracts/app-language";
+import { type ChatLink, chatLinkWebOrigin } from "@openbot/contracts/chat-links";
 import type { CreditMediaGenerationKind } from "@openbot/contracts/credit-media";
 import { type EmailLink, emailLinkWebOrigin } from "@openbot/contracts/email-links";
 import type { FollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
@@ -402,6 +403,13 @@ import { readChannelSelection, writeChannelSelection } from "../channels/channel
 import { ChannelsControllerProvider } from "../channels/channels-context";
 import { createChannelsController } from "../channels/channels-controller";
 import { globalSearchChannels } from "../channels/global-search-channels";
+import { chatLinkCopy } from "../chat-links/chat-link-copy";
+import {
+  requestChatLink,
+  requestedChatLink,
+  setChatLinkOpener,
+  takeChatLinkRequest,
+} from "../chat-links/chat-link-requests";
 import { createConnectorRegistry, createConnectorSet } from "../connectors/connector-registry";
 import { hostMessagingApi } from "../connectors/host-messaging-port";
 import { hostWhatsAppAgentPort, hostWhatsAppPort } from "../connectors/whatsapp-connector";
@@ -641,6 +649,8 @@ type WebWorkspaceProps = {
   onMcpInstallRequestConsumed?: () => void;
   emailLink?: EmailLink | null;
   onEmailLinkConsumed?: () => void;
+  chatLink?: ChatLink | null;
+  onChatLinkConsumed?: () => void;
   start?: WebAppStart | null;
   onStartConsumed?: () => void;
   billingReturn?: boolean;
@@ -726,6 +736,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   const noHost = () => !workspace.state.host && (workspace.state.hostsLoaded || Boolean(workspace.state.hostsError));
   const hostOffline = () => !noHost() && !workspace.state.workspaceLoaded;
+  const reconnectStopped = () =>
+    workspace.state.recovery?.phase === "suspended" && workspace.state.hostedSleep !== "waking";
+  const agentsPending = () => !noHost() && !workspace.state.agentsLoaded;
   const conversationConnecting = () =>
     !workspace.state.hostedSleep &&
     (workspace.state.status === "connecting" ||
@@ -981,7 +994,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     serverWorkspacePhase({
       hostedSleep: workspace.state.hostedSleep,
       updating: hostUpdating(),
-      blocked: workspace.state.recovery?.phase === "suspended",
+      blocked: reconnectStopped(),
       waiting: Boolean(workspace.state.host && workspace.state.connectionError) && !workspace.state.workspaceLoaded,
       // Signal holds the attempt of a host that is offline. As on desktop, that is not a load: the notice
       // shows the connect step, not "Loading" with Connect done.
@@ -1985,6 +1998,61 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       void openLinkedEmail(link).catch(emailLinkFailed);
     },
   );
+  async function openLinkedChat(link: ChatLink): Promise<void> {
+    const findHost = () => workspace.state.hosts.find((item) => item.hostId === link.serverId);
+    if (!findHost()) await workspace.refreshHosts();
+    const host = findHost();
+    if (!host) {
+      actionToast.error(t("chat.link.noServer"));
+      return;
+    }
+    if (workspace.state.host?.hostId === host.hostId) {
+      requestChatLink(link);
+      return;
+    }
+    chatHistory.userOpens({ hostId: host.hostId, kind: "agent", id: link.agentId });
+    requestChatLink(link);
+    await workspace.connect(host);
+  }
+  async function showLinkedChat(link: ChatLink): Promise<void> {
+    if (!workspace.state.agents.some((agent) => agent.id === link.agentId)) {
+      actionToast.error(t("chat.link.noAgent"));
+      return;
+    }
+    setMobilePane("conversation");
+    setAccountSettingsOpen(false);
+    serverSettings.setOpen(false);
+    setMarketplaceOpen(false);
+    const tabs = agentThreads()?.tabs;
+    if (link.threadId === null) tabs?.open(link.agentId, MAIN_THREAD_ID);
+    await select(link.agentId);
+    if (link.threadId !== null) await tabs?.openLinked(link.agentId, link.threadId);
+  }
+  const chatLinkFailed = () => actionToast.error(t("chat.link.openFailed"));
+  onSettled(() => setChatLinkOpener((link) => void openLinkedChat(link).catch(chatLinkFailed)));
+  createEffect(
+    () => (workspace.state.hostsLoaded ? props.chatLink : null),
+    (link) => {
+      if (!link) return;
+      props.onChatLinkConsumed?.();
+      void openLinkedChat(link).catch(chatLinkFailed);
+    },
+  );
+  createEffect(
+    () =>
+      workspace.state.status === "online" && workspace.state.agentsLoaded
+        ? requestedChatLink(workspace.state.host?.hostId)
+        : null,
+    (link) => {
+      if (!link) return;
+      takeChatLinkRequest(link);
+      void untrack(() => showLinkedChat(link)).catch(chatLinkFailed);
+    },
+  );
+  const chatLinks = createMemo(() => {
+    const hostId = workspace.state.host?.hostId;
+    return hostId ? chatLinkCopy(hostId, chatLinkWebOrigin(window.location.origin)) : undefined;
+  });
   const [billingOpen, setBillingOpen] = createSignal(false);
   const [licenseStart, setLicenseStart] = createSignal<{ order: PricingOrder | null } | null>(null);
   const billingCalls = createWebBillingCalls(props.accountFetch);
@@ -3524,6 +3592,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       contextStates: () => workspace.state.threadContextStates,
       onCompactContext: compactSelectedTaskContext(),
       onOpenMainMessage: (messageId) => openSelectedMessage(agent.id, messageId),
+      chatLinks: chatLinks(),
     });
   });
   const openThreadId = () => threads()?.open?.threadId;
@@ -4498,7 +4567,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       providerHistoryDeleted={workspace.state.capabilities.includes(
                         AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY,
                       )}
-                      agentsConnecting={!noHost() && !workspace.state.agentsLoaded}
+                      agentsConnecting={agentsPending() && !reconnectStopped()}
+                      agentsDisconnected={agentsPending() && reconnectStopped()}
                       channels={sidebarChannels().filter((channel) => !channel.archived)}
                       deletedChannels={sidebarChannels().filter((channel) => channel.archived)}
                       activeChannelId={tasksOpen() ? null : channels.state.selectedId}
@@ -4552,6 +4622,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       agents={workspace.profiles()}
                       activeAgentId={sidebarActiveAgentId()}
                       agentThreads={sidebarThreads()}
+                      chatLinks={chatLinks()}
                       people={[]}
                       directThreads={[]}
                       activeDirectMemberId={null}

@@ -12,6 +12,7 @@ import { useAgentTasks } from "./features/agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "./features/agent-threads/agent-threads-context";
 import { useAgents } from "./features/agents/agents-context";
 import { useChannels } from "./features/channels/channels-context";
+import { cancelChatLinkRequest } from "./features/chat-links/chat-link-requests";
 import { useConversation } from "./features/conversation/conversation-context";
 import { useDirectMessages } from "./features/conversation/direct-messages-context";
 import { useServers } from "./features/servers/servers-context";
@@ -82,6 +83,7 @@ const Navigation = createSimpleContext({
     }
 
     function openAgent(agentId: string, tabId?: string): boolean {
+      cancelChatLinkRequest();
       if (studioProjects().some((project) => project.id === agentId)) {
         if (!platform.secondaryWindow && gameStudioAvailable()) {
           gameStudioDraft().selectProject(agentId);
@@ -118,6 +120,7 @@ const Navigation = createSimpleContext({
     async function selectDirectMember(memberId: string): Promise<void> {
       if (agentSetupOpen() && creatingAgent()) return;
       if (!peopleEnabled || !currentTeamMember() || !directPeople().some((member) => member.id === memberId)) return;
+      cancelChatLinkRequest();
       windowPage.showAgents();
       channels.close();
       const previousAgentId = activeAgentId();

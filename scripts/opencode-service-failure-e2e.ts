@@ -7,6 +7,7 @@ import { isCauseCode } from "@openbot/telemetry";
 import { Effect } from "effect";
 import { shownFailureDetail } from "../src/backend/acp-flavor";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
+import { CONTINUED_REQUEST_NOTE, withoutTurnContext } from "../src/backend/agent/developer-instructions";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { refusedSessionFailure } from "../src/backend/agent/thread-items";
 import { FAILOVER_CAUSES } from "../src/backend/agent/turn-lifecycle";
@@ -43,6 +44,14 @@ interface ModelReport {
   durationMs: number;
 }
 
+interface EffortGoneReport {
+  status: string | null;
+  error: string | null;
+  reply: string;
+  prompts: string[];
+  sets: string[];
+}
+
 interface InvalidRequestReport {
   status: number;
   reason: string;
@@ -65,6 +74,7 @@ interface Report {
   loadingModel?: ModelReport;
   goneModel?: ModelReport;
   stuckModel?: ModelReport;
+  effortGone?: Record<string, EffortGoneReport>;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-service-failure-e2e-"));
@@ -109,6 +119,34 @@ async function turnWithModelRefusals(name: string, refusals: number, refusalMs: 
     prompts: events.filter((event) => event === "prompt").length,
     notOffered: failure !== null,
     durationMs,
+  };
+}
+
+async function turnWithGoneEffort(name: string, env: Record<string, string>): Promise<EffortGoneReport> {
+  const folder = join(root, name);
+  const log = join(folder, "fake.jsonl");
+  const executable = join(folder, "bin", "opencode");
+  await installFakeAgent(executable, "opencode-effort-gone", { FAKE_LOG: log, ...env });
+  const client = requireProviderDriver("opencode").createClient(
+    { executable, version: "2.4.5", source: "managed" },
+    10_000,
+    NO_PROVIDER_CREDENTIALS,
+  );
+  clients.push(client);
+  client.start();
+  const thread = await startThread(client, { cwd: folder });
+  const model = "ollama/qwen38-64k:latest";
+  const { status, error, reply } = await runTurn(client, thread, { model, effort: "medium", text: "List the files." });
+  const events = await readJsonl<{ event: string; text?: string; configId?: string; value?: string }>(log);
+  const firstPrompt = events.findIndex(({ event }) => event === "prompt");
+  return {
+    status,
+    error,
+    reply,
+    prompts: events.flatMap(({ event, text }) => (event === "prompt" && text !== undefined ? [text] : [])),
+    sets: events
+      .slice(firstPrompt)
+      .flatMap(({ event, configId, value }) => (event === "set" ? [`${configId}=${value}`] : [])),
   };
 }
 
@@ -424,6 +462,37 @@ try {
   assert.ok(report.stuckModel.refusals > 1);
   assert.ok(report.stuckModel.durationMs <= WAIT_MS + LOADING_REFUSAL_MS, "The wait for the model has a limit.");
   assert.equal(report.stuckModel.prompts, 0);
+
+  const [beforeAnswer, afterTool, goneTwice, notReset, otherRoute] = await Promise.all([
+    turnWithGoneEffort("effort-gone-before-answer", {}),
+    turnWithGoneEffort("effort-gone-after-tool", { FAKE_OPENCODE_WORK_BEFORE_FAILURE: "1" }),
+    turnWithGoneEffort("effort-gone-twice", { FAKE_OPENCODE_FAILING_PROMPTS: "2" }),
+    turnWithGoneEffort("effort-gone-not-reset", { FAKE_OPENCODE_REFUSES_MODEL_RESET: "1" }),
+    turnWithGoneEffort("effort-other-route", {
+      FAKE_OPENCODE_ERROR_MESSAGE: "Internal error: No route for ollama/qwen38-64k:latest",
+    }),
+  ]);
+  report.effortGone = { beforeAnswer, afterTool, goneTwice, notReset, otherRoute };
+  for (const continued of [beforeAnswer, afterTool]) {
+    assert.equal(continued.status, "completed", "A turn continues after OpenCode drops the effort of its model.");
+    assert.equal(continued.error, null);
+    assert.deepEqual(continued.sets, ["model=ollama/qwen38-64k:latest"], "Only the model is set again.");
+    assert.equal(continued.prompts.length, 2);
+    assert.equal(continued.prompts[1], CONTINUED_REQUEST_NOTE, "The second prompt does not repeat the message.");
+    assert.equal(withoutTurnContext(CONTINUED_REQUEST_NOTE).trim(), "", "The note never shows as a user message.");
+  }
+  assert.equal(beforeAnswer.reply, "Finished.");
+  assert.ok(afterTool.reply.startsWith("I list the files."), "The text from before the error stays.");
+  assert.ok(afterTool.reply.endsWith("Finished."));
+  const unavailable = "Variant unavailable for ollama/qwen38-64k:latest: medium";
+  for (const failed of [goneTwice, notReset]) {
+    assert.equal(failed.status, "failed");
+    assert.ok(failed.error?.includes(unavailable), "A turn that cannot continue shows OpenCode's error.");
+  }
+  assert.equal(goneTwice.prompts.length, 2, "A turn continues one time only.");
+  assert.equal(notReset.prompts.length, 1, "No prompt follows when the model cannot be set again.");
+  assert.equal(otherRoute.status, "failed");
+  assert.equal(otherRoute.prompts.length, 1, "Another missing route is not sent again.");
   report.passed = true;
 } finally {
   await stopClients(clients);

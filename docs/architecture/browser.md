@@ -1274,7 +1274,11 @@ shadow root. The `secret-handoff` scenario of `bun run test:browser` covers it a
 `.openbot-build/browser-captcha-after-password.json`.
 The user's live view and takeover stay. The tab refuses a navigation, redirect or popup whose address
 holds the password (as a whole address value when the password is shorter than 8 characters), adds a
-load diagnostic for it, and does not save such an address. Otherwise it loads the current
+load diagnostic for it, and does not save such an address. For a frame on HTTPS and on the same site
+as the page, it ignores the part after `#`, which a browser does not send to a server: some sites sign
+in through a hidden frame this way. It reads the full address when agent code ran on the site of the
+frame, and it checks each redirect, because a redirect keeps the part after `#`. The saved-login fill
+uses the same rule. Otherwise it loads the current
 URL with GET to replace the document without replaying a form POST. Failure retains protection and falls back to takeover. A new document releases it and
 clears navigation history; manual takeover
 completion alone cannot release it. Secrets are not retried. Authentication inside unsupported frames,
