@@ -318,6 +318,17 @@ export const messages = {
   "marketplace.plugin.hindsight.prompt.reflect":
     "Telaah memori Hindsight saya. Pola apa yang terlihat dari pekerjaan saya bulan lalu?",
   "marketplace.plugin.hindsight.hint.apiKey": "Buat kunci di halaman Connect di Hindsight Cloud.",
+  "marketplace.plugin.mnemoverse.tagline": "Memori yang dapat dinilai dan dibagikan",
+  "marketplace.plugin.mnemoverse.description":
+    "Mnemoverse adalah memori jangka panjang berbasis cloud untuk agen AI. Agen menyimpan preferensi atau keputusan, lalu menemukannya kembali dengan pertanyaan biasa. Akun yang sama dapat digunakan di ChatGPT, Claude, Cursor, dan VS Code. Jika memori yang muncul dinilai membantu atau menyesatkan, urutan hasil berikutnya ikut berubah. Dengan ruang bersama, asisten milik beberapa orang dapat membaca dan menulis satu memori yang sama. Jika memori OpenBot dimatikan di pengaturan agen, Mnemoverse menjadi satu-satunya memori agen tersebut. Mnemoverse menerima informasi yang disimpan agen dan pertanyaan yang digunakannya untuk mencari.",
+  "marketplace.plugin.mnemoverse.app": "Simpan, cari, dan nilai memori di akun Mnemoverse Anda.",
+  "marketplace.plugin.mnemoverse.prompt.recall":
+    "Sebelum mulai, cari di Mnemoverse apa yang saya putuskan tentang proyek ini terakhir kali.",
+  "marketplace.plugin.mnemoverse.prompt.save":
+    "Simpan setiap keputusan dari obrolan ini ke Mnemoverse sebagai memori terpisah.",
+  "marketplace.plugin.mnemoverse.prompt.rate":
+    "Di Mnemoverse, nilai memori yang Anda gunakan dalam obrolan ini: mana yang membantu dan mana yang salah.",
+  "marketplace.plugin.mnemoverse.hint.apiKey": "Buat kunci di console.mnemoverse.com.",
   "marketplace.plugin.figma.tagline": "Desain dan prototipe",
   "marketplace.plugin.figma.description":
     "Figma memungkinkan agen membaca file desain, memeriksa komponen, gaya, dan variabel, serta menyerahkan spesifikasi produksi kepada pengembang. Koneksi menggunakan server MCP di aplikasi desktop Figma pada komputer ini. Saat ini server hanya dapat membaca desain. Dukungan penulisan sedang dikembangkan.",
