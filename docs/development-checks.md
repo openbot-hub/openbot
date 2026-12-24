@@ -347,6 +347,12 @@ match takes about 1 second.
   common commit is missing. Fetch `origin/main` first if it is old: an old base selects tests for
   changes that are already on `main`. A path argument keeps only the test files with that text in
   their path.
+- `test:changed` does not select tests for a text catalog in `packages/i18n/src/messages` when the
+  difference only adds lines. The catalogs that `sourceText` reads are in the import graph of about 95
+  test files, but a new text does not change the texts that these tests read. One effect is possible:
+  a new template can also match an existing text in `source-matcher.ts`. CI finds this, because CI and
+  `test:related` select tests for each changed catalog. A changed or removed line selects these tests
+  again, and a changed source file selects its own tests.
 - `test:related` takes files or folders, with no Git comparison.
 - Vitest options go through, such as `-t <name>`. When an option has a separate value and is not in
   `FLAGS_WITH_VALUE`, write it as `--option=value`.
