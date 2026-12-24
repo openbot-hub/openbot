@@ -57,13 +57,16 @@ async function run(reportPath: ReportPath) {
   await server("old-report", t0 + 5 * MINUTE);
 
   const calls: string[] = [];
+  const startedAgain = new Set<string>();
   const boatFetch = async (input: string, init: RequestInit) => {
     const path = new URL(input).pathname.replace("/api/v1", "");
     const method = init.method ?? "GET";
     calls.push(`${method} ${path}`);
+    const sandboxId = decodeURIComponent(path.split("/")[2] ?? "");
+    if (path.endsWith("/resume")) startedAgain.add(sandboxId);
     if (method === "GET") {
-      const sandboxId = decodeURIComponent(path.split("/")[2] ?? "");
-      return Response.json({ ok: true, sandbox: { id: sandboxId, state: "archived" } });
+      const state = startedAgain.has(sandboxId) ? "running" : "archived";
+      return Response.json({ ok: true, sandbox: { id: sandboxId, state } });
     }
     return Response.json({ ok: true });
   };
@@ -167,34 +170,113 @@ async function run(reportPath: ReportPath) {
     stops("passed") === 1 && row("passed")?.desired_state === "idle" && stops("reported") === 1,
     { calls, passed: row("passed"), reported: row("reported") },
   );
-  check(
-    "the idle stop clears a routine time that passed more than 3 minutes ago",
-    row("passed")?.next_run_at === null && row("reported")?.next_run_at === null && row("stale")?.next_run_at === null,
-    { passed: row("passed"), reported: row("reported"), stale: row("stale") },
-  );
-
   await Effect.runPromise(
     service.reportActivity("token-unknown", "unknown", { inUse: false, nextRunAt: t0 + 3 * MINUTE }),
   );
   check(
-    "a late report of a passed routine time from a server that sleeps is not stored",
-    row("unknown")?.next_run_at === null,
+    "a report of a routine time that just passed is kept while the server stops",
+    row("unknown")?.next_run_at === t0 + 3 * MINUTE,
     row("unknown"),
   );
 
-  for (const at of [t0 + 5 * MINUTE, t0 + 8 * MINUTE]) await tick(at);
-  const resumes = calls.filter((call) => call.endsWith("/resume"));
+  for (const at of [5, 8, 11, 14]) await tick(t0 + at * MINUTE);
+  const starts = (id: string) => calls.filter((call) => call === `POST /sandboxes/bx_${id}/resume`).length;
+  const silent = ["passed", "reported", "stale", "unknown"];
   check(
-    "a server that stopped after a passed routine time is not started again for it",
-    resumes.length === 0 && ["passed", "reported", "stale", "unknown"].every((id) => row(id)?.desired_state === "idle"),
-    { resumes, calls },
+    "a server that stopped with a passed routine time starts one time, to report its next routine",
+    silent.every((id) => starts(id) === 1 && row(id)?.next_run_at === null),
+    { calls, rows: silent.map(row) },
   );
+  database.close();
+}
+
+async function runHourlyRoutine(reportPath: ReportPath, outageMinutes: number) {
+  const database = new DatabaseSync(":memory:");
+  database.exec("PRAGMA foreign_keys = ON");
+  for (const name of readdirSync(MIGRATIONS).sort()) database.exec(readFileSync(join(MIGRATIONS, name), "utf8"));
+  const firstRun = Date.UTC(2026, 10, 30, 8, 17);
+  const hour = 60 * MINUTE;
+  let now = firstRun - MINUTE;
+  database
+    .prepare("INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1)")
+    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email);
+  database
+    .prepare(
+      "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES ('session', ?, ?, ?, 1, 1)",
+    )
+    .run(OWNER.id, await Effect.runPromise(sha256("token")), firstRun + 24 * hour);
+  database
+    .prepare(
+      `INSERT INTO hosted_servers(
+         server_id, owner_user_id, name, provider_sandbox_id, size, plan, billing_interval, currency,
+         desired_state, observed_state, idempotency_key, auth_session_id, last_active_at, next_run_at,
+         created_at, updated_at
+       ) VALUES ('hourly', ?, 'Cloud server', 'bx_hourly', 'small', 'starter', 'month', 'eur', 'running', 'running',
+         'key', 'session', ?, ?, 1, ?)`,
+    )
+    .run(OWNER.id, firstRun - 10 * MINUTE, firstRun, firstRun - 10 * MINUTE);
+
+  let machineOn = true;
+  let hostReadyAt = 0;
+  let reportedNextRunAt: number | null = null;
+  const work: Promise<void>[] = [];
+  const base = sqliteD1(database);
+  const service = new HostedServerService(
+    {
+      DB: base,
+      TRUTH_ADD_BACK_CUTS: reportPath === "read then write" ? "" : "hosted-lifecycle",
+      HOSTED_SERVERS_ENABLED: "true",
+      BOAT_API_KEY: "boat-key",
+    },
+    {
+      hostTruth: reportPath === "host database" ? base : null,
+      now: () => now,
+      schedule: (effect) => work.push(Effect.runPromise(effect)),
+      fetch: async (input, init) => {
+        const path = new URL(input).pathname;
+        if (path.endsWith("/resume") && !machineOn) {
+          machineOn = true;
+          hostReadyAt = now + 30 * SECOND;
+          reportedNextRunAt = null;
+        }
+        if (path.endsWith("/stop")) machineOn = false;
+        return (init.method ?? "GET") === "GET"
+          ? Response.json({ ok: true, sandbox: { id: "bx_hourly", state: machineOn ? "running" : "archived" } })
+          : Response.json({ ok: true, status: "resuming" });
+      },
+    },
+  );
+  const hostSample = async () => {
+    const nextRunAt = firstRun + (Math.floor((now - firstRun) / hour) + 1) * hour;
+    const offline = now > firstRun && now < firstRun + outageMinutes * MINUTE;
+    if (offline || nextRunAt === reportedNextRunAt) return;
+    await Effect.runPromise(service.reportActivity("token", "hourly", { inUse: false, nextRunAt }));
+    reportedNextRunAt = nextRunAt;
+  };
+  const runs: boolean[] = [];
+  for (; now <= firstRun + 4 * hour; now += 10 * SECOND) {
+    const hostReady = machineOn && now >= hostReadyAt;
+    if ((now - firstRun) % hour === 0) runs.push(hostReady);
+    if (hostReady && now % MINUTE === 20 * SECOND) await hostSample();
+    if (now % MINUTE === 0) {
+      await Effect.runPromise(service.tick(now));
+      await Promise.all(work.splice(0));
+    }
+  }
+  checks.push({
+    name: `[${reportPath}] an hourly routine runs each hour when the reports fail for ${outageMinutes} minutes`,
+    passed: runs.length === 5 && runs.every(Boolean),
+    detail: { runs, row: database.prepare("SELECT desired_state, next_run_at FROM hosted_servers").get() },
+  });
   database.close();
 }
 
 let passed = false;
 try {
-  for (const reportPath of REPORT_PATHS) await run(reportPath);
+  for (const reportPath of REPORT_PATHS) {
+    await run(reportPath);
+    for (const outageMinutes of [0, 2, 6, 12]) await runHourlyRoutine(reportPath, outageMinutes);
+  }
   passed = checks.every((item) => item.passed);
 } finally {
   await mkdir(OUT, { recursive: true });

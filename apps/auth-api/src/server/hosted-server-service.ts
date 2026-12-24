@@ -159,7 +159,6 @@ const FAILED_STOP_START_COMMAND =
 const SCHEDULE_WAKE_BEFORE_MS = 10 * 60_000;
 const PASSED_RUN_GRACE_MS = 3 * 60_000;
 const NO_ROUTINE_SOON_SQL = "(next_run_at IS NULL OR next_run_at <= ? OR next_run_at > ?)";
-const REPORTED_RUN_SQL = "CASE WHEN ?2 > ?4 OR desired_state = 'running' THEN ?2 END";
 const RETENTION_WAKE_AFTER_MS = 10 * 24 * 60 * 60_000;
 const RETENTION_DISK_KEPT_MS = 14 * 24 * 60 * 60_000;
 const RETENTION_WAKE_EVERY_MINUTES = 10;
@@ -1472,11 +1471,11 @@ export class HostedServerService {
           : yield* hostedCall(() =>
               dependencies.database
                 .prepare(
-                  `UPDATE hosted_servers SET next_run_at = CASE WHEN ?1 THEN next_run_at ELSE ${REPORTED_RUN_SQL} END,
+                  `UPDATE hosted_servers SET next_run_at = CASE WHEN ?1 THEN next_run_at ELSE ?2 END,
              last_active_at = CASE WHEN ?3 AND desired_state = 'running' THEN ?4 ELSE last_active_at END
            WHERE server_id = ?5 AND desired_state != 'deleted' AND auth_session_id = (
              SELECT id FROM auth_sessions WHERE token_hash = ?6 AND revoked_at IS NULL AND expires_at > ?4
-           ) AND ((?3 AND desired_state = 'running') OR (NOT ?1 AND next_run_at IS NOT ${REPORTED_RUN_SQL}))
+           ) AND ((?3 AND desired_state = 'running') OR (NOT ?1 AND next_run_at IS NOT ?2))
            RETURNING server_id, desired_state, observed_state, provider_sandbox_id, lease_until`,
                 )
                 .bind(keepsNextRun ? 1 : 0, nextRunAt, report.inUse ? 1 : 0, now, serverId, sessionTokenHash)
@@ -1513,9 +1512,7 @@ export class HostedServerService {
       const nextRunAt =
         reported === undefined
           ? row.next_run_at
-          : reported !== null &&
-              (reported > now || (row.desired_state === "running" && reported > now - PASSED_RUN_GRACE_MS)) &&
-              reported <= now + NEXT_RUN_MAX_AHEAD_MS
+          : reported !== null && reported > now - PASSED_RUN_GRACE_MS && reported <= now + NEXT_RUN_MAX_AHEAD_MS
             ? reported
             : null;
       const active = report.inUse && row.desired_state === "running";
@@ -1560,10 +1557,10 @@ export class HostedServerService {
     return yield* hostedCall(() =>
       hostTruth
         .prepare(
-          `UPDATE hosted_servers SET next_run_at = CASE WHEN ?1 THEN next_run_at ELSE ${REPORTED_RUN_SQL} END,
+          `UPDATE hosted_servers SET next_run_at = CASE WHEN ?1 THEN next_run_at ELSE ?2 END,
              last_active_at = CASE WHEN ?3 AND desired_state = 'running' THEN ?4 ELSE last_active_at END
            WHERE server_id = ?5 AND desired_state != 'deleted' AND auth_session_id = ?6
-             AND ((?3 AND desired_state = 'running') OR (NOT ?1 AND next_run_at IS NOT ${REPORTED_RUN_SQL}))
+             AND ((?3 AND desired_state = 'running') OR (NOT ?1 AND next_run_at IS NOT ?2))
            RETURNING server_id, desired_state, observed_state, provider_sandbox_id, lease_until`,
         )
         .bind(
@@ -3623,13 +3620,11 @@ export class HostedServerService {
     const idle = yield* hostedCall(() =>
       dependencies.hosts
         .prepare(
-          `UPDATE hosted_servers SET desired_state = 'idle', updated_at = ?,
-           next_run_at = CASE WHEN next_run_at <= ? THEN NULL ELSE next_run_at END
+          `UPDATE hosted_servers SET desired_state = 'idle', updated_at = ?
          WHERE server_id = ? AND desired_state = 'running' AND observed_state = 'running'
            AND COALESCE(last_active_at, 0) <= ? AND operator_host IS NULL AND ${NO_ROUTINE_SOON_SQL}`,
         )
         .bind(
-          checkedAt,
           checkedAt,
           row.server_id,
           now - IDLE_STOP_AFTER_MS,
