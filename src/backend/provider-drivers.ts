@@ -138,6 +138,7 @@ import { OPENCODE_GO_KEY_PLUGIN } from "./opencode-go-key-plugin";
 import { openCodeModelReadsOnlyText } from "./opencode-model-inputs";
 import { OPENCODE_NUL_TEXT_PLUGIN } from "./opencode-nul-text-plugin";
 import { openCodeLoadsPlugins, writeOpenCodePlugin } from "./opencode-plugin";
+import { openCodeServedWindowPlugin } from "./opencode-served-window-plugin";
 import {
   checkOpenCodeGoKey,
   hasOpenCodeMediaSignIn,
@@ -192,6 +193,7 @@ import {
 } from "./protocol";
 import { checkAnthropicApiKey, checkGeminiApiKey } from "./provider-api-key-checks";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
+import type { ServedWindows } from "./served-windows";
 import { windowsPowerShellPathEnv } from "./windows-powershell-path";
 
 interface ProviderCliCommand {
@@ -573,6 +575,7 @@ export interface ProviderClientContext {
   readonly accountKeys?: ProviderAccountKeys;
   readonly history?: (provider: AgentProviderId) => AcpHistoryPersistence | undefined;
   readonly customProviders: CustomProviderSource;
+  readonly servedWindows?: Omit<ServedWindows, "configs">;
   readonly mcpServers: McpServerSource;
   readonly reportMcpDrops?: McpDropReporter;
   readonly mcpToolRuntimes?: McpToolRuntimeSource;
@@ -791,7 +794,9 @@ function piKeyProvider(provider: "pi" | KeyOnlyProviderId, context: ProviderClie
   return {
     customEndpoints,
     hostedEndpoint: (endpointId: string) =>
-      customEndpoints().some((endpoint) => endpoint.id === endpointId && !isLocalModelServer(endpoint.baseUrl)),
+      customEndpoints().some(
+        (endpoint) => endpoint.id === endpointId && !endpoint.servedWindows && !isLocalModelServer(endpoint.baseUrl),
+      ),
   };
 }
 
@@ -833,6 +838,11 @@ function savedGoKeyPlugin(cli: AgentCliInfo, context: ProviderClientContext): st
   return openCodeGoKey(context)
     ? writeOpenCodePlugin(OPENCODE_GO_KEY_PLUGIN, context.providerStateDirectory, cli.version)
     : null;
+}
+
+function servedWindowPlugin(cli: AgentCliInfo, context: ProviderClientContext): string | null {
+  const plugin = openCodeServedWindowPlugin(openCodeEndpoints(context)());
+  return plugin && writeOpenCodePlugin(plugin, context.providerStateDirectory, cli.version);
 }
 
 function openCodeSecrets(context: ProviderClientContext): () => readonly string[] {
@@ -1174,6 +1184,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
               {
                 goKey: savedGoKeyPlugin(cli, context),
                 nulText: writeOpenCodePlugin(OPENCODE_NUL_TEXT_PLUGIN, context.providerStateDirectory, cli.version),
+                servedWindow: servedWindowPlugin(cli, context),
               },
             ),
             ...keyEnv,
@@ -1187,6 +1198,10 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           const contextWindow = endpoint?.models.find(
             (model) => composedCustomModelId(endpoint.id, model.id) === modelId,
           )?.contextWindow;
+          const servedWindow = [...(endpoint?.servedWindows ?? [])].some(
+            ([id, window]) =>
+              endpoint && composedCustomModelId(endpoint.id, id) === modelId && window === contextWindow,
+          );
           const host = endpoint ? URL.parse(endpoint.baseUrl)?.host : undefined;
           return endpoint
             ? {
@@ -1194,7 +1209,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
                 ...(host ? { host } : {}),
                 hasCredentials: Boolean(endpoint.apiKey) || endpoint.headers.length > 0,
                 stallMs: CUSTOM_ENDPOINT_SILENCE_MS,
-                ...(contextWindow === undefined ? {} : { contextWindow }),
+                ...(contextWindow === undefined ? {} : { contextWindow, servedWindow }),
                 answers: Effect.suspend(() =>
                   usesProxy({ ...process.env, ...context.agentEnvironment?.() })
                     ? Effect.succeed(true)

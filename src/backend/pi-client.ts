@@ -428,6 +428,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const noOp = isPiCompactionNoOp(message);
     const tooSmall = isContextTooSmallFailure(message);
     if (!noOp && !tooSmall) return yield* failure;
+    const model = yield* thread.rpc.request({ type: "get_state" }, 2_000).pipe(
+      Effect.map(piStateModel),
+      Effect.orElseSucceed(() => null),
+    );
     const usage = yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
       Effect.map((stats) => Schema.decodeUnknownOption(PiContextUsage)(getRecord(stats, "contextUsage"))),
       Effect.orElseSucceed(() => Option.none<typeof PiContextUsage.Type>()),
@@ -436,16 +440,18 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       usage,
       (value) => value.tokens / value.contextWindow >= CONTEXT_COMPACTION_THRESHOLD && !(noOp && exceedsWindow(value)),
     );
-    if (full && tooSmall) {
-      const model = yield* thread.rpc.request({ type: "get_state" }, 2_000).pipe(
-        Effect.map(piStateModel),
-        Effect.orElseSucceed(() => null),
-      );
+    const served = model && this.#servedWindow(model);
+    const fitsServedWindow = noOp && served !== null && Option.exists(usage, (value) => value.tokens <= served);
+    if (full && tooSmall && !fitsServedWindow)
       return yield* providerFailure(new Error(this.#contextTooSmall(message, model?.provider ?? null)));
-    }
-    if (!noOp || full || Option.isNone(usage)) return yield* failure;
+    if (!noOp || (full && !fitsServedWindow) || Option.isNone(usage)) return yield* failure;
     logger.info("Pi has nothing to compact, so the session is already compact.", { provider: this.provider });
   });
+
+  #servedWindow(model: PiStateModel): number | null {
+    const endpoint = this.options.customEndpoints?.().find(({ id }) => id === model.provider);
+    return endpoint?.servedWindows?.get(model.id) ?? null;
+  }
 
   #contextTooSmall(reason: string, endpointId: string | null): string {
     logger.warn("A Pi request does not fit the model's context window.", {

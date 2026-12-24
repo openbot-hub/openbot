@@ -17,6 +17,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { CustomProviderConfig } from "../src/backend/opencode-config";
 import { getArray, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
+import { createServedWindows } from "../src/backend/served-windows";
 import { createModelReasoningSupport } from "../src/main/model-reasoning-probe";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
@@ -98,6 +99,8 @@ const EFFORT_MODEL = "effort-model";
 const SAVED_EFFORTS = ["low", "high", "max"] as const;
 const NO_EFFORT_MODEL = "no-effort-model";
 const PLAIN_MODEL = "plain-model";
+const SMALL_MODEL = "small-window-model";
+const SMALL_WINDOW = 2_048;
 const GATEWAY_ENDPOINT = "gateway";
 const GATEWAY_PATH = "/gateway/";
 const LISTED_MODEL = "listed-model";
@@ -216,6 +219,7 @@ function chunk(model: string, content: string | null): string {
   return `data: ${JSON.stringify(value)}\n\n`;
 }
 
+let smallModelLoaded = false;
 const server = createServer((request: IncomingMessage, response: ServerResponse) => {
   void (async () => {
     const read = await readRequest(request);
@@ -223,12 +227,17 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
     const path = request.url ?? "";
     if (path.startsWith("/api/")) {
       report.ollamaRequests.push(path);
+      if (path === "/api/generate") smallModelLoaded = true;
       response.writeHead(200, { "content-type": "application/json" });
       response.end(
         JSON.stringify(
           path === "/api/version"
             ? { version: "0.0.0-e2e" }
-            : { capabilities: model === PLAIN_MODEL ? ["completion", "tools"] : ["completion", "tools", "thinking"] },
+            : path === "/api/ps"
+              ? {
+                  models: smallModelLoaded ? [{ model: `${SMALL_MODEL}:latest`, context_length: SMALL_WINDOW }] : [],
+                }
+              : { capabilities: model === PLAIN_MODEL ? ["completion", "tools"] : ["completion", "tools", "thinking"] },
         ),
       );
       return;
@@ -374,6 +383,7 @@ try {
       { id: VISION_MODEL, name: "Vision model", inputs: ["image", "pdf"] },
       { id: TEXT_MODEL, name: "Text model", inputs: [] },
       { id: PLAIN_MODEL, name: "Plain model" },
+      { id: SMALL_MODEL, name: "Small window model", contextWindow: 128_000, maxOutput: 8_192 },
       ...VENDOR_MODELS.map((id) => ({ id, name: id })),
     ],
   };
@@ -398,6 +408,33 @@ try {
     "The probe must ask only about the models with no saved efforts.",
   );
 
+  const windows = createServedWindows(() => reasoning.configs());
+  const smallModel = `${ENDPOINT}/${SMALL_MODEL}`;
+  const readsWindow = () => runCauseEffect(windows.refresh(smallModel, () => true));
+  assert.equal(await readsWindow(), true, "The first answer must change the window.");
+  assert.equal(await readsWindow(), false, "The same answer must not change the window.");
+  const savedSame = createServedWindows(() => [
+    { ...endpoint, models: [{ id: SMALL_MODEL, name: "Small window model", contextWindow: SMALL_WINDOW }] },
+  ]);
+  assert.equal(
+    await runCauseEffect(savedSame.refresh(smallModel, () => true)),
+    true,
+    "A saved window that is the same as the served one must still start the request check.",
+  );
+  assert.equal(savedSame.configs()[0]?.servedWindows?.get(SMALL_MODEL), SMALL_WINDOW);
+  smallModelLoaded = false;
+  const generated = () => report.ollamaRequests.filter((path) => path === "/api/generate").length;
+  const loads = generated();
+  assert.equal(await readsWindow(), false);
+  assert.equal(generated(), loads, "A known window must not wait for the server to load the model again.");
+  windows.waitForLoadNextTime(smallModel);
+  assert.equal(await readsWindow(), false);
+  assert.equal(generated(), loads + 1, "After a refused request, the next one must read the window again.");
+  const served = windows.configs()[0]?.models.find(({ id }) => id === SMALL_MODEL);
+  assert.equal(served?.contextWindow, SMALL_WINDOW, "The window of the server must win over a larger saved one.");
+  assert.equal(served?.maxOutput, undefined, "A saved output limit above the window must go.");
+  assert.equal(endpoint.models.find(({ id }) => id === SMALL_MODEL)?.contextWindow, 128_000);
+
   const cli = await runCauseEffect(resolveOpencodeCli({ bundledExecutable: process.env.OPENCODE_CLI }));
   report.openCodeVersion = cli.version;
   cliPath = cli.executable;
@@ -405,7 +442,7 @@ try {
 
   const client = requireProviderDriver("opencode").createClient(cli, 60_000, {
     apiKey: () => null,
-    customProviders: () => reasoning.configs(),
+    customProviders: () => windows.configs(),
     mcpServers: () => [],
     providerStateDirectory: join(root, "provider-state"),
   });
@@ -450,6 +487,15 @@ try {
     report.turns.push(turn);
     assert.equal(turn.error, null, `The turn failed: ${turn.error}`);
   }
+
+  const smallThread = await startThread(client, { cwd: workspace, model: smallModel });
+  const smallTurn = await runTurn(client, smallThread, { text: "Say one word.", timeoutMs: 120_000 });
+  report.turns.push(smallTurn);
+  assert.equal(smallTurn.error, sourceText("error.provider.opencodeContextTooSmall"));
+  assert.ok(
+    !report.requests.some((request) => request.model === SMALL_MODEL),
+    "A request that the server would cut must not go out.",
+  );
 
   for (const vendorId of VENDOR_MODELS) {
     const vendorModel = composedCustomModelId(ENDPOINT, vendorId);

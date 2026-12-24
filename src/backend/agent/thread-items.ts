@@ -312,14 +312,19 @@ function isUnreadRequestBody(message: string): boolean {
 
 const SMALL_CONTEXT_WINDOW = 64_000;
 
+const FILLED_WINDOW_SHARE = 0.5;
+
 interface ModelWindow {
   readonly contextWindow: number | null;
   readonly localServer: boolean;
+  readonly served?: { readonly usedTokens: number | null };
 }
 
 const UNKNOWN_MODEL_WINDOW: ModelWindow = { contextWindow: null, localServer: false };
 
-function mayNotFitWindow({ contextWindow, localServer }: ModelWindow): boolean {
+function mayNotFitWindow({ contextWindow, localServer, served }: ModelWindow): boolean {
+  if (served && contextWindow !== null)
+    return served.usedTokens === null || served.usedTokens >= contextWindow * FILLED_WINDOW_SHARE;
   return contextWindow === null ? localServer : contextWindow < SMALL_CONTEXT_WINDOW;
 }
 

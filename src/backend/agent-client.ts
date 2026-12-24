@@ -67,6 +67,7 @@ export interface AgentClient {
   cancelCompaction?(externalThreadId: string): Effect.Effect<void>;
   promptCacheTtlMs?(externalThreadId: string): number | null;
   contextWindow?(externalThreadId: string): number | null;
+  readsServedWindow?(externalThreadId: string): boolean;
   autoCompactTokenLimit?(externalThreadId: string): number | null | undefined;
   servesLocalModel?(externalThreadId: string): boolean;
   readsOnlyText?(externalThreadId: string): Effect.Effect<boolean>;

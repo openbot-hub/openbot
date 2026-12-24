@@ -1528,6 +1528,42 @@ are left, the chat shows `error.provider.opencodeContextFull`, which says to com
 start a new chat. No row, no window, or more room keeps the output-limit text, which for a custom
 endpoint asks for a larger Max output.
 
+Ollama cuts the oldest messages, with no error, when a request is larger than the window that it
+loaded the model with. This is 4,096 tokens by default on a computer with less than about 23 GiB of GPU
+memory, and `/v1` has no field to change it (#18463). The `prompt_tokens` in the answer count the prompt
+after the cut. So before each turn on a custom provider, `applyServedWindow` (`provider-runtime.ts`)
+reads the real window with `createServedWindows` (`served-windows.ts`): an empty `/api/generate` loads
+the model with the window that `/v1` uses, and `/api/ps` gives its `context_length`. When Ollama
+unloaded the model and the window is known, the turn starts at once with that window, so the user has the
+Stop button during the load. After a request that was too large, the next turn waits for the load again,
+because the user can have changed the setting in Ollama. An Ollama before 0.11, a cloud model, another
+server, or a load longer than 60 s gives no window, and the turn runs as before.
+OpenCode and Pi get the smaller of this window and the saved Context window. The saved value does not
+change. When the window changes, OpenBot restarts the provider before the turn. When other work uses the
+provider, also a thread of the same agent or background work, the agent waits (`endpoint-reload`) until
+the provider is free. An agent with its own process waits only for its own work. An address that gives no
+Ollama version is asked again after 10 minutes.
+Both harnesses compact at their limit, but they still send a request that stays too large. The Pi
+extension (`before_provider_request`) and the OpenCode plugin `openbot-served-window` (`context` and
+`compaction` hooks) stop such a request with the text of llama.cpp, so the chat shows
+`error.provider.opencodeContextTooSmall`. They count JSON characters / 4 (`oversized-request.ts`), only
+for a window that OpenBot read, and without media. OpenCode gets one compaction first, except when the
+instructions and tools alone are too large. Its `context` event holds a copy of the text in `metadata`,
+which it does not send. OpenCode 1 has no plugins, so there only the limit applies.
+Pi keeps 20,000 recent tokens when it compacts and reserves 16,384, so it had nothing to compact below
+about 48,000 tokens. For a window that OpenBot read, the extension lowers both values in its own Pi process
+(`compactWithinServedWindow` in `pi-custom-endpoints.ts`): it keeps at most 1/8 of the window and reserves
+at most 1/5. The user's Pi settings file does not change, and a lower saved value stays. An old chat can
+be larger than a new window. Then `summarizeInParts` gives Pi only the oldest part that fits (75% of the
+window, less the previous summary) and keeps the rest for the next compaction, so no summary request is cut. Pi does not
+call `before_provider_request` for a summary, so its size must be right before. A very long old chat can
+show the text once or twice until enough parts are done. Pi always keeps the newest large item whole, such
+as the files that an agent read. When a request would be too large, the `context` hook shortens the
+long strings of the older items until the request fits, first to 1/8 of the window for each item, and tells
+the model how many characters it omitted. This covers tool calls and tool results. It never shortens the
+newest message of the user. When Pi has nothing to compact and the request
+still fits the window, the chat shows no text.
+
 In OpenCode 2, a `credential` row for `opencode-go` wins over the config key, also an inactive row
 (OpenCode issue anomalyco/opencode#58394). OpenCode finds that row by the provider's `integrationID`.
 So with a saved key or an account key, OpenBot adds the plugin folder `opencode/openbot-go-key` of

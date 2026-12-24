@@ -11715,6 +11715,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       causeCode,
     });
     const message = this.#mcp.redact(error instanceof Error ? error.message : String(error));
+    if (agentId !== undefined && message === sourceText("error.provider.opencodeContextTooSmall"))
+      this.#providers.windowRefused(this.#store.get(agentId)?.model ?? null);
     errorLogger.warn("An agent error was reported.", {
       code,
       agentId: agentId ?? null,

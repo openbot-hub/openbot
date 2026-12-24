@@ -152,6 +152,7 @@ import {
   routineResultNoticeEvent,
 } from "../backend/routine-results/routine-results";
 import type { ClosedPeriod } from "../backend/routine-store";
+import { createServedWindows } from "../backend/served-windows";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { firstSkillsOfEachFolder } from "../backend/skill-list-limit";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
@@ -2382,6 +2383,7 @@ export async function createApplicationServices({
   });
   const modelReasoning = createModelReasoningSupport(() => customProviders.configs());
   const resolveCustomAgent = resolveCustomAgentCommand((command) => providerRuntimes.installedExecutableFor(command));
+  const servedWindows = createServedWindows(() => modelReasoning.configs());
   const customAgents = new CustomAgentStore({
     path: join(app.getPath("userData"), CUSTOM_AGENTS_FILE),
     cipher: secretCipher,
@@ -3089,7 +3091,8 @@ export async function createApplicationServices({
       promptSuggestions: () => promptSuggestions.get().enabled,
       claudeCompactWindow: () => claudeCompactWindow.get().tokens,
       providerEnvironment: (provider) => providerEnvironmentSetting.resolve(provider),
-      customProviders: () => modelReasoning.configs(),
+      customProviders: () => servedWindows.configs(),
+      servedWindows,
       customAgents: () => customAgents.configs(),
       resolveCustomAgentCommand: resolveCustomAgent,
       mcpServers: () => service.enabledMcpServers(),

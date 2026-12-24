@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { isAgentModel, savedCustomModelId } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -17,6 +18,7 @@ import {
 } from "../src/backend/opencode-config";
 import { getArray, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
+import { createServedWindows } from "../src/backend/served-windows";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/custom-provider-pi-harness");
@@ -32,6 +34,18 @@ const SESSION_HEADER = "commandcode-session-id";
 const SESSION_MODEL = "fake-session";
 const OWN_SESSION_MODEL = "fake-own-session";
 const OWN_SESSION = "my-own-session";
+const SMALL_MODEL = "fake-small-window";
+const SMALL_WINDOW = 1_024;
+const LONG_CHAT_MODEL = "fake-long-chat";
+const LONG_CHAT_WINDOW = 16_384;
+const LONG_CHAT_TURNS = 24;
+const OLD_CHAT_MODEL = "fake-old-chat";
+const OLD_CHAT_TRIES = 3;
+const LARGE_STEP = "Read and write the large files.";
+const READ_FILE_COUNT = 12;
+const DATA_STEP = "Write the data.";
+const DATA_CHARACTERS = [24_000, 30_000, 37_000, 46_000];
+const DATA_TURNS = 4;
 const LONG_TEXT = "lorem ipsum ".repeat(8_000);
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
@@ -47,6 +61,11 @@ interface Request {
   budget: number | null;
   reasoningEffort: string | null;
   images: number;
+  tools: number;
+  characters: number;
+  startsLargeStep: boolean;
+  startsDataStep: boolean;
+  shortReads: number;
 }
 
 interface Report {
@@ -59,6 +78,10 @@ interface Report {
   status?: string | null;
   failure?: { error: string | null; status: string | null; messages: string[] };
   unreachable?: { error: string | null; status: string | null };
+  longChatTokens?: number[];
+  oldChatTokens?: number[];
+  dataTokens?: number[];
+  smallWindow?: { error: string | null; status: string | null };
   extensionFiles?: string[];
   openCodeEndpoints?: string[];
   error?: string;
@@ -67,6 +90,9 @@ interface Report {
 const report: Report = { passed: false, requests: [] };
 const root = await mkdtemp(join(tmpdir(), "openbot-custom-pi-e2e-"));
 const clients: AgentClient[] = [];
+const largeFile = join(root, "large.txt");
+const SHORT_READ = { path: largeFile, limit: 1 };
+const LARGE_TEXT = "The roses grow in the garden bed near the wall.\n".repeat(1_200);
 
 function header(request: IncomingMessage, name: string): string | null {
   const value = request.headers[name];
@@ -75,17 +101,94 @@ function header(request: IncomingMessage, name: string): string | null {
 
 async function requestedModel(
   request: IncomingMessage,
-): Promise<Pick<Request, "model" | "budget" | "reasoningEffort" | "images">> {
+): Promise<
+  Pick<
+    Request,
+    | "model"
+    | "budget"
+    | "reasoningEffort"
+    | "images"
+    | "tools"
+    | "characters"
+    | "startsLargeStep"
+    | "startsDataStep"
+    | "shortReads"
+  >
+> {
   const chunks: Buffer[] = [];
   for await (const part of request) chunks.push(Buffer.from(part));
   const text = Buffer.concat(chunks).toString("utf8");
   const value = text ? JSON.parse(text) : null;
   const sent = isRecord(value) ? (value.max_completion_tokens ?? value.max_tokens) : null;
   const budget = typeof sent === "number" ? sent : null;
+  const tools = getArray(value, "tools").length;
+  const newest = getArray(value, "messages").at(-1);
+  const starts = (step: string) =>
+    getString(newest, "role") === "user" && JSON.stringify(newest).includes(step) && tools > 0;
   const images = getArray(value, "messages")
     .flatMap((message) => getArray(message, "content"))
     .filter((part) => getString(part, "type") === "image_url").length;
-  return { model: getString(value, "model"), budget, reasoningEffort: getString(value, "reasoning_effort"), images };
+  const shortReads = getArray(value, "messages")
+    .flatMap((message) => getArray(message, "tool_calls"))
+    .filter((call) => getString(getRecord(call, "function"), "arguments") === JSON.stringify(SHORT_READ)).length;
+  return {
+    shortReads,
+    model: getString(value, "model"),
+    budget,
+    reasoningEffort: getString(value, "reasoning_effort"),
+    images,
+    tools,
+    characters: text.length,
+    startsLargeStep: starts(LARGE_STEP),
+    startsDataStep: starts(DATA_STEP),
+  };
+}
+
+interface ToolCall {
+  name: string;
+  input: { path: string; limit?: number; content?: string; edits?: { oldText: string; newText: string }[] };
+}
+
+function largeStep(): ToolCall[] {
+  const reads = Array.from({ length: READ_FILE_COUNT }, () => ({
+    name: "read",
+    input: { path: largeFile, limit: 150 },
+  }));
+  const write = { name: "write", input: { path: join(root, "copy.txt"), content: LARGE_TEXT } };
+  const longRead = { name: "read", input: { path: largeFile } };
+  return [...reads, longRead, write];
+}
+
+function jsonWrite(characters: number): ToolCall {
+  const beds = Array.from({ length: Math.ceil(characters / 40) }, (_, bed) => ({ bed, plants: ["rose", "tulip"] }));
+  const content = JSON.stringify(beds, null, 1).slice(0, characters);
+  return { name: "write", input: { path: join(root, "beds.json"), content } };
+}
+
+function shortEdits(characters: number): ToolCall {
+  const edits = Array.from({ length: Math.ceil(characters / 80) }, (_, bed) => ({
+    oldText: `Bed ${bed} has roses.`,
+    newText: `Bed ${bed} has tulips.`,
+  }));
+  return { name: "edit", input: { path: largeFile, edits } };
+}
+
+let dataSteps: readonly ToolCall[] = [];
+
+function toolCalls(model: string, steps: readonly ToolCall[]): string {
+  const calls = steps.map(({ name, input }, index) => ({
+    index,
+    id: `call_${index}`,
+    type: "function",
+    function: { name, arguments: JSON.stringify(input) },
+  }));
+  return [
+    { index: 0, delta: { role: "assistant", content: null, tool_calls: calls }, finish_reason: null },
+    { index: 0, delta: {}, finish_reason: "tool_calls" },
+  ]
+    .map((choice) => ({ id: "chatcmpl-e2e", object: "chat.completion.chunk", created: 0, model, choices: [choice] }))
+    .map((value) => `data: ${JSON.stringify(value)}\n\n`)
+    .join("");
 }
 
 function chunk(model: string, content: string | null): string {
@@ -96,8 +199,31 @@ function chunk(model: string, content: string | null): string {
   return `data: ${JSON.stringify(value)}\n\n`;
 }
 
+const OLLAMA_ANSWERS: ReadonlyMap<string, string> = new Map([
+  ["/api/version", JSON.stringify({ version: "0.0.0-e2e" })],
+  ["/api/show", JSON.stringify({ capabilities: ["completion", "tools"] })],
+  ["/api/generate", JSON.stringify({ done: true, done_reason: "load" })],
+  [
+    "/api/ps",
+    JSON.stringify({
+      models: [
+        { model: SMALL_MODEL, context_length: SMALL_WINDOW },
+        { model: LONG_CHAT_MODEL, context_length: LONG_CHAT_WINDOW },
+        { model: OLD_CHAT_MODEL, context_length: LONG_CHAT_WINDOW },
+      ],
+    }),
+  ],
+]);
+
 const server = createServer((request: IncomingMessage, response: ServerResponse) => {
   void (async () => {
+    const ollamaAnswer = OLLAMA_ANSWERS.get(request.url ?? "");
+    if (ollamaAnswer) {
+      request.resume();
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(ollamaAnswer);
+      return;
+    }
     const sent = await requestedModel(request);
     const { model } = sent;
     const authorization = header(request, "authorization");
@@ -120,6 +246,11 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
       return;
     }
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
+    if (sent.startsLargeStep || sent.startsDataStep) {
+      const steps = sent.startsLargeStep ? largeStep() : dataSteps;
+      response.end(`${toolCalls(model ?? "", steps)}data: [DONE]\n\n`);
+      return;
+    }
     response.write(chunk(model ?? "", REPLY));
     response.write(chunk(model ?? "", null));
     response.end("data: [DONE]\n\n");
@@ -162,12 +293,22 @@ async function extensionFiles(directory: string): Promise<{ names: string[]; tex
   let text = "";
   for (const folder of await readdir(directory).catch(() => [])) {
     if (!folder.startsWith("openbot-pi-")) continue;
-    for (const name of await readdir(join(directory, folder))) {
+    for (const name of await readdir(join(directory, folder)).catch(() => [])) {
       names.push(`${folder}/${name}`);
-      if (name.endsWith(".mjs")) text += await readFile(join(directory, folder, name), "utf8");
+      if (name.endsWith(".mjs")) text += await readFile(join(directory, folder, name), "utf8").catch(() => "");
     }
   }
   return { names, text };
+}
+
+async function idleThreadsClosed(directory: string): Promise<void> {
+  const openThreads = async () =>
+    (await extensionFiles(directory)).names.filter((name) => name.endsWith("/startup-dialogs.mjs")).length;
+  const deadline = Date.now() + 20_000;
+  while ((await openThreads()) > 1) {
+    assert.ok(Date.now() < deadline, "Pi must close the threads that are idle.");
+    await sleep(50);
+  }
 }
 
 try {
@@ -199,6 +340,9 @@ try {
       { id: FAILING_MODEL, name: "Fake broken" },
       { id: EFFORT_MODEL, name: "Fake thinker", reasoningEfforts: [...SAVED_EFFORTS] },
       { id: VISION_MODEL, name: "Fake vision", inputs: ["image", "pdf"] },
+      { id: SMALL_MODEL, name: "Fake small window" },
+      { id: LONG_CHAT_MODEL, name: "Fake long chat" },
+      { id: OLD_CHAT_MODEL, name: "Fake old chat" },
       ...VENDOR_MODELS.map((id) => ({ id, name: id })),
     ],
     harness: "pi",
@@ -236,7 +380,16 @@ try {
     models: [{ id: "stopped-model", name: "Stopped model" }],
     harness: "pi",
   };
-  const source = () => [onPi, onOpenCode, commandCode, ownSession, stopped];
+  const windows = createServedWindows(() => [onPi, onOpenCode, commandCode, ownSession, stopped]);
+  const source = () => windows.configs();
+  assert.equal(await runCauseEffect(windows.refresh(`spark-e2e/${SMALL_MODEL}`, () => true)), true);
+  assert.equal(await runCauseEffect(windows.refresh(`spark-e2e/${LONG_CHAT_MODEL}`, () => true)), true);
+  assert.equal(await runCauseEffect(windows.refresh("stopped-e2e/stopped-model", () => true)), false);
+  assert.equal(
+    source()[0]?.models.find(({ id }) => id === SMALL_MODEL)?.contextWindow,
+    SMALL_WINDOW,
+    "An empty context window must take the window of the server.",
+  );
 
   const layer = openCodeConfigEnv(OPENCODE_PROFILE_CONFIG, customProvidersOn(source, "opencode"), null);
   report.openCodeEndpoints = Object.keys(
@@ -409,11 +562,105 @@ try {
     `A refused connection must name the endpoint and its host: ${unreachable.error}`,
   );
 
+  const smallThread = await startThread(client, { cwd: workspace, model: `spark-e2e/${SMALL_MODEL}` });
+  const longThread = await startThread(client, { cwd: workspace, model: `spark-e2e/${LONG_CHAT_MODEL}` });
+  for (let turn = 1; turn <= LONG_CHAT_TURNS; turn += 1) {
+    const longTurn = await runTurn(client, longThread, {
+      text: `Note ${turn}. ${"The garden has roses. ".repeat(200)}`,
+      timeoutMs: 60_000,
+    });
+    assert.equal(longTurn.status, "completed", `Turn ${turn} of a long chat must complete: ${longTurn.error}`);
+    assert.match(longTurn.reply, new RegExp(REPLY, "u"));
+  }
+  const longSizes = report.requests
+    .filter((request) => request.model === LONG_CHAT_MODEL && request.tools > 0)
+    .map((request) => Math.ceil(request.characters / 4));
+  report.longChatTokens = longSizes;
+  assert.ok(longSizes.length >= LONG_CHAT_TURNS, "Each turn of a long chat must reach the server.");
+  assert.ok(Math.max(...longSizes) <= LONG_CHAT_WINDOW, "Pi must compact before the server cuts the chat.");
+
+  await writeFile(largeFile, LARGE_TEXT);
+  const stepThread = await startThread(client, { cwd: workspace, model: `spark-e2e/${LONG_CHAT_MODEL}` });
+  const stepStart = report.requests.length;
+  const stepTurn = await runTurn(client, stepThread, { text: LARGE_STEP, timeoutMs: 60_000 });
+  assert.equal(
+    stepTurn.status,
+    "completed",
+    "A turn that reads and writes files larger than the window must complete.",
+  );
+  const stepSizes = report.requests.slice(stepStart).map((request) => Math.ceil(request.characters / 4));
+  assert.ok(
+    Math.max(...stepSizes) <= LONG_CHAT_WINDOW,
+    "Pi must shorten large tool calls and results that do not fit.",
+  );
+  const nextStep = report.requests.slice(stepStart).find((request) => request.tools > 0 && !request.startsLargeStep);
+  assert.ok(
+    nextStep && Math.ceil(nextStep.characters / 4) > LONG_CHAT_WINDOW / 2,
+    "Pi must not shorten more than is necessary.",
+  );
+
+  assert.ok(client.releaseIdleThreads, "Pi must release idle threads.");
+  const dataStart = report.requests.length;
+  for (const step of DATA_CHARACTERS.flatMap((characters) => [jsonWrite(characters), shortEdits(characters * 2)])) {
+    dataSteps = [step, { name: "read", input: SHORT_READ }];
+    const dataThread = await startThread(client, { cwd: workspace, model: `spark-e2e/${LONG_CHAT_MODEL}` });
+    for (let turn = 1; turn <= DATA_TURNS; turn += 1) {
+      const text = turn === 1 ? DATA_STEP : "Say pong.";
+      const dataTurn = await runTurn(client, dataThread, { text, timeoutMs: 60_000 });
+      const size = JSON.stringify(step.input).length;
+      assert.equal(
+        dataTurn.status,
+        "completed",
+        `Turn ${turn} of a chat with a ${step.name} of ${size} characters must complete.`,
+      );
+      assert.equal(report.requests.at(-1)?.shortReads, 1, "Pi must not change a tool call that is already short.");
+      if (turn === 2) await runCauseEffect(client.releaseIdleThreads());
+    }
+  }
+  report.dataTokens = report.requests.slice(dataStart).map((request) => Math.ceil(request.characters / 4));
+  assert.ok(Math.max(...report.dataTokens) <= LONG_CHAT_WINDOW, "Pi must shorten a large tool call that does not fit.");
+
+  const oldThread = await startThread(client, { cwd: workspace, model: `spark-e2e/${OLD_CHAT_MODEL}` });
+  for (let turn = 1; turn <= LONG_CHAT_TURNS; turn += 1)
+    await runTurn(client, oldThread, {
+      text: `Note ${turn}. ${"The garden has roses. ".repeat(200)}`,
+      timeoutMs: 60_000,
+    });
+  const sizesOf = (requests: readonly Request[]) =>
+    requests.filter((request) => request.model === OLD_CHAT_MODEL).map((request) => Math.ceil(request.characters / 4));
+  assert.ok(Math.max(...sizesOf(report.requests)) > LONG_CHAT_WINDOW, "The old chat must be larger than the window.");
+  assert.equal(await runCauseEffect(windows.refresh(`spark-e2e/${OLD_CHAT_MODEL}`, () => true)), true);
+  await runCauseEffect(client.releaseIdleThreads());
+  const oldRequests = report.requests.length;
+  let oldStatus: string | null = null;
+  for (let attempt = 1; attempt <= OLD_CHAT_TRIES && oldStatus !== "completed"; attempt += 1)
+    oldStatus = (await runTurn(client, oldThread, { text: "Say pong.", timeoutMs: 60_000 })).status;
+  report.oldChatTokens = sizesOf(report.requests.slice(oldRequests));
+  assert.equal(oldStatus, "completed", "A chat that is larger than a new window must continue.");
+  assert.ok(Math.max(...report.oldChatTokens) <= LONG_CHAT_WINDOW, "Pi must summarize an old chat in parts that fit.");
+
+  const smallErrors: string[] = [];
+  client.on("notification", (notification) => {
+    if (notification.method !== "error" || getString(notification.params, "threadId") !== smallThread) return;
+    smallErrors.push(getString(getRecord(notification.params, "error"), "message") ?? "");
+  });
+  const smallTurn = await runTurn(client, smallThread, { text: "Say pong.", timeoutMs: 60_000 });
+  report.smallWindow = { error: smallErrors.at(-1) ?? null, status: smallTurn.status };
+  assert.equal(smallTurn.status, "failed");
+  assert.equal(smallErrors.at(-1), sourceText("error.provider.opencodeContextTooSmall"));
+  assert.ok(
+    !report.requests.some(
+      (request) => request.model === SMALL_MODEL && Math.ceil(request.characters / 4) > SMALL_WINDOW,
+    ),
+    "A request that the server would cut must not go out.",
+  );
+
   for (const message of messages) {
     assert.ok(!message.includes("sk-e2e"), `A message holds the key: ${message}`);
     assert.ok(!message.includes(HEADER_VALUE), `A message holds the header value: ${message}`);
   }
 
+  await idleThreadsClosed(stateDirectory);
   await stopClients(clients);
   assert.deepEqual((await extensionFiles(stateDirectory)).names, [], "The client must remove the extension.");
   report.passed = true;

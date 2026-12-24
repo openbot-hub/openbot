@@ -4684,6 +4684,9 @@ export class TurnLifecycle {
                 {
                   contextWindow: running.client.contextWindow?.(threadId) ?? null,
                   localServer: running.client.servesLocalModel?.(threadId) ?? false,
+                  ...(running.client.readsServedWindow?.(threadId)
+                    ? { served: { usedTokens: this.#compaction.contextUsage(threadId)?.contextTokens ?? null } }
+                    : {}),
                 },
                 imageLimitRepeated,
               )
