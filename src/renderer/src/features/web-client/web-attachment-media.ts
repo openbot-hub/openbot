@@ -5,8 +5,8 @@ import {
   ATTACHMENT_PREVIEW_SOURCE_PIXELS,
   ATTACHMENT_PREVIEW_SOURCE_TYPES,
 } from "@openbot/contracts/team-protocol/attachment-preview-v1";
+import { TEAM_PROTOCOL_V2_MAX_FILE_BYTES } from "@openbot/contracts/team-protocol/v2";
 import { base64ToBytes, bytesToBase64 } from "@openbot/team-client/base64";
-import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
 import type { AttachmentMediaSource } from "@openbot/ui/features/conversation/AttachmentCards";
 import { createEffect, createRoot, createStore } from "solid-js";
 import { createDownloadLimit } from "./web-download-limit";
@@ -15,8 +15,8 @@ import type { WebFile, WebWorkspaceRuntime } from "./web-runtime";
 const WEB_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 const WEB_COPY_BYTES = 4 * 1024 * 1024;
 const WEB_GENERATED_IMAGE_BYTES = 20 * 1024 * 1024;
-const WEB_MEDIA_BYTES = MOBILE_ATTACHMENT_BYTES;
-const CACHE_BYTES = 64 * 1024 * 1024;
+const WEB_MEDIA_BYTES = TEAM_PROTOCOL_V2_MAX_FILE_BYTES;
+const CACHE_BYTES = WEB_MEDIA_BYTES + 64 * 1024 * 1024;
 const CONCURRENT_DOWNLOADS = 2;
 const CONCURRENT_COPY_DOWNLOADS = 6;
 
