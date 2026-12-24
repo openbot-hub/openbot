@@ -24,6 +24,8 @@ const PATH_ALIASES = [
   ["@/assets/", "apps/mobile/assets/"],
   ["@/", "apps/mobile/src/"],
 ] as const;
+const REPOSITORY_SPECIFIER = /^(\.|@\/|@openbot\/)/u;
+const WRITTEN_SPECIFIER = /\b(?:from|import|require)\s*\(?\s*(["'])([^"'\n]+)\1/gu;
 const RESOLVED_ENDINGS = ["", ".ts", ".tsx", ".mts", ".js", ".mjs", "/index.ts", "/index.tsx"];
 
 export class ImportGraph {
@@ -58,6 +60,15 @@ export class ImportGraph {
     const imports = readable ? this.#specifiersOf(file).flatMap((specifier) => this.#resolve(specifier, file)) : [];
     this.#imports.set(file, imports);
     return imports;
+  }
+
+  importsWithTypesOf(file: string): readonly string[] {
+    if (!SCRIPT_FILE.test(file) || this.#sources.deleted.has(file)) return [];
+    const source = readFileSync(join(this.#sources.root, file), "utf8");
+    const specifiers = [...source.matchAll(WRITTEN_SPECIFIER)].map(([, , path = ""]) => withoutQuery(path));
+    return [...new Set(specifiers)]
+      .filter((path) => REPOSITORY_SPECIFIER.test(path))
+      .flatMap((specifier) => this.#resolve(specifier, file));
   }
 
   saveCache(): void {
@@ -95,8 +106,8 @@ export class ImportGraph {
     try {
       return scanner
         .scanImports(source)
-        .map((found) => found.path.replace(/\?.*$/u, ""))
-        .filter((path) => /^(\.|@\/|@openbot\/)/u.test(path));
+        .map((found) => withoutQuery(found.path))
+        .filter((path) => REPOSITORY_SPECIFIER.test(path));
     } catch (error) {
       throw new Error(`Could not read the imports of ${file}.`, { cause: error });
     }
@@ -135,6 +146,10 @@ export class ImportGraph {
     const file = relative(this.#sources.root, path).split(sep).join("/");
     return file.startsWith("../") || file.split("/").includes("node_modules") ? null : file;
   }
+}
+
+function withoutQuery(specifier: string): string {
+  return specifier.replace(/\?.*$/u, "");
 }
 
 function defaultCachePath(): string {

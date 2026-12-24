@@ -5,8 +5,7 @@ import { gitPaths, readSourceFiles } from "./source-files";
 import { runCommand } from "./with-work-slot";
 
 const ROOT = realpathSync(resolve(import.meta.dirname, ".."));
-const LINTED_CODE =
-  /^(?!.*\/vendor\/)(\.storybook|apps|marketplace|packages|remote|resources|scripts|src)\/.+\.[cm]?[jt]sx?$/u;
+const LINTED_CODE = /^(?!.*\/vendor\/|\.agents\/|tools\/(biome|ui-foundation)\/).+\.[cm]?[jt]sx?$/u;
 const FULL_LINT_INPUTS = [
   "**/biome.json",
   "biome.full.json",
@@ -23,7 +22,7 @@ const FULL_LINT_INPUTS = [
 
 function canImport(graph: ImportGraph, file: string, changed: ReadonlySet<string>): boolean {
   try {
-    return graph.importsOf(file).some((path) => changed.has(path));
+    return graph.importsWithTypesOf(file).some((path) => changed.has(path));
   } catch {
     return true;
   }
@@ -35,7 +34,6 @@ function changedFilesAndImporters(changed: ReadonlySet<string>): string[] {
   const graph = new ImportGraph({ ...sources, deleted });
   const code = [...sources.blobs.keys()].filter((file) => LINTED_CODE.test(file));
   const importers = code.filter((file) => canImport(graph, file, changed));
-  graph.saveCache();
   return [...new Set([...changed, ...importers])].filter((path) => !deleted.has(path));
 }
 

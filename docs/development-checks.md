@@ -535,7 +535,8 @@ on a few files many times, so these rules are only in `biome.full.json`, which e
 `scripts/lint-pull-request.ts`: the same configuration, but only for the changed files and the files
 that import them directly, because a change can break these rules in an importer (a function that
 becomes `async` makes the call in the importer a floating promise). In 800 commits before 2026-12-24,
-half of them selected 41 files or fewer. The scan stays, but the GritQL plugins and the other rules
+half of them selected 53 files or fewer. An importer with only `import type` counts too. The test
+selection leaves it out, because a type cannot change a test run. The scan stays, but the GritQL plugins and the other rules
 do not read all 11,000 files. A change to a Biome configuration, a GritQL rule, `bun.lock`,
 `patches/`, a `tsconfig*.json`, a `.gitignore`, `ci.yml` or the script itself lints all files. An
 indirect importer can still get a finding that only the push to `main` shows. To check changed files for these rules, run
