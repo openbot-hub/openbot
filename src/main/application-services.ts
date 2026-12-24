@@ -1869,16 +1869,17 @@ export async function createApplicationServices({
       ),
     ),
   );
+  const refreshCommandContext = (agentId: string) =>
+    agentLaunchPath().pipe(
+      Effect.orElseSucceed(() => null),
+      Effect.map((path) => ({
+        cwd: store.get(agentId)?.workspacePath,
+        env: { ...dashboardCommandEnvironment(path), ...certificateEnvironment },
+      })),
+    );
   const dashboardRefresher = new DashboardRefresher({
     store: dashboard,
-    context: (agentId) =>
-      agentLaunchPath().pipe(
-        Effect.orElseSucceed(() => null),
-        Effect.map((path) => ({
-          cwd: store.get(agentId)?.workspacePath,
-          env: { ...dashboardCommandEnvironment(path), ...certificateEnvironment },
-        })),
-      ),
+    context: refreshCommandContext,
   });
   const dashboardService = new DashboardService({ store: dashboard, refresher: dashboardRefresher });
   await runCauseEffect(dashboardPages.initialize());
@@ -1886,14 +1887,7 @@ export async function createApplicationServices({
   await runCauseEffect(customWidgets.initialize());
   const customWidgetRefresher = new CustomWidgetRefresher({
     store: customWidgets,
-    context: (agentId) =>
-      agentLaunchPath().pipe(
-        Effect.orElseSucceed(() => null),
-        Effect.map((path) => ({
-          cwd: store.get(agentId)?.workspacePath,
-          env: { ...dashboardCommandEnvironment(path), ...certificateEnvironment },
-        })),
-      ),
+    context: refreshCommandContext,
   });
   customWidgets.bindRefresher((widgetId) => customWidgetRefresher.runNow(widgetId));
   const dashboardPagesService = new DashboardPagesService(dashboardPages);
