@@ -272,6 +272,7 @@ export interface AcpFlavor {
   trustFolder?(cwd: string): void;
   mcpToolCallLimitMs?: number;
   ignoresMcpProgress?: true;
+  mcpResourceLinksAsText?: true;
   mcpToolsFixedAtStart?: true;
   catalogAsMcpTools?: true;
   toolCallRunsHiddenMcpTools?: true;

@@ -1690,6 +1690,15 @@ version with `--version`. OpenBot never searches `PATH`, because the Antigravity
 `agy_acp_server` from the ACP registry; an install of it is not used (`legacyExecutableNames`), and
 `antigravityTakesStateFolders` (1.5.3 and later) gates the accounts after the first.
 
+The CLI drops each `resource_link` item of an MCP tool result, so an app tool that answers only with a
+file link gives the model an empty output (checked with 1.5.19 and 1.6.4, #18884). For Antigravity
+agents, the sign-in proxy (`resourceLinksAsText`) and the stdio relay (`mcpResourceLinksAsText` in the
+flavor) send the item as text, with the JSON that `openbot.tool_call` gives
+(`src/backend/mcp-resource-links.ts`). Three kinds of server do not have this change: an HTTP server
+with no sign-in, the GitHub connector, and a stdio server of a **Workspace only** agent.
+`bun run test:mcp-resource-links --agy=<path>` checks this with a real CLI. Remove the change when the
+CLI passes these links on.
+
 The 1.5 CLI offers its Claude and GPT models to every client, so the flavor sends OpenBot's own
 `clientInfo`. (1.4 offered them only to a client named `zed`.)
 
