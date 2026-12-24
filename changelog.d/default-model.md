@@ -5,4 +5,3 @@
 ### Changed
 
 - On a joined server, the new agent dialog now starts on the default of that server. Before, it started on the default of your own computer.
-- A new agent that starts on the recommended ChatGPT model with no effort chosen now uses the default effort of that model. Before, some of these agents started on Low.

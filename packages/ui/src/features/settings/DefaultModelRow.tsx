@@ -50,7 +50,9 @@ export function DefaultModelRow(props: {
                 variant="ghost"
                 size="sm"
                 disabled={props.disabled}
-                onClick={() => props.control.onChange(choice().provider, null)}
+                onClick={() =>
+                  props.control.onChange(props.control.preference.preferredProvider ?? choice().provider, null)
+                }
               >
                 {t("provider.settings.useRecommended")}
               </Button>
