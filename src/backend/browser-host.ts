@@ -616,21 +616,14 @@ function webPageOrigin(value: string): string | null {
 }
 
 function tabStorageOrigins(tab: BrowserHostTab): Set<string> {
-  if (tab.contents.isDestroyed()) return new Set();
-  const page = webPageOrigin(tab.contents.getURL());
-  const requested = tab.contents.isLoadingMainFrame() ? webPageOrigin(tab.mainFrameRequestUrl ?? "") : null;
-  const frames = frameOrigins(tab.contents).map((origin) => sameSiteOrigin(origin, page));
-  return new Set([page, requested, ...frames].filter((origin) => origin !== null));
-}
-
-function navigationStorageOrigins(tab: BrowserHostTab, url: string, isMainFrame: boolean): Set<string> {
-  const origin = isMainFrame ? webPageOrigin(url) : sameSiteOrigin(url, webPageOrigin(tab.contents.getURL()));
-  return new Set(origin === null ? [] : [origin]);
-}
-
-function sameSiteOrigin(url: string, page: string | null): string | null {
-  const origin = webPageOrigin(url);
-  return origin !== null && page !== null && originSite(origin) === originSite(page) ? origin : null;
+  const { contents } = tab;
+  if (contents.isDestroyed() || contents.mainFrame.isDestroyed()) return new Set();
+  const page = webPageOrigin(contents.mainFrame.origin);
+  if (page === null) return new Set();
+  const site = originSite(page);
+  return new Set(
+    frameOrigins(contents).filter((origin) => webPageOrigin(origin) !== null && originSite(origin) === site),
+  );
 }
 
 function originSite(origin: string): string {
@@ -1289,7 +1282,7 @@ export class BrowserHost {
     tab.unseenSince = undefined;
     if (tab.contents.isDestroyed()) return;
     this.#thaw(tab);
-    this.#thawSameOrigin(tab, tabStorageOrigins(tab));
+    this.#thawSameOrigin(tab);
     if (!tab.contents.getBackgroundThrottling()) return;
     tab.contents.setBackgroundThrottling(false);
     this.#setIdleFocus(tab, true);
@@ -1299,28 +1292,24 @@ export class BrowserHost {
     return !tab.pendingRestore && !tab.engine.dialog && this.#mayRest(tab) && !this.#sameOriginTabUsed(tab, idleMs);
   }
 
-  #sameOriginTabs(
-    tab: BrowserHostTab,
-    origins: ReadonlySet<string>,
-    candidate: (other: BrowserHostTab) => boolean,
-  ): BrowserHostTab[] {
+  #sameOriginTabs(tab: BrowserHostTab, candidate: (other: BrowserHostTab) => boolean): BrowserHostTab[] {
+    const origins = tabStorageOrigins(tab);
     if (origins.size === 0) return [];
     return this.#sessionTabs(this.#tabSession(tab)).filter(
       (other) =>
         other !== tab &&
         !other.closing &&
-        !other.contents.isDestroyed() &&
         candidate(other) &&
         [...tabStorageOrigins(other)].some((origin) => origins.has(origin)),
     );
   }
 
-  #thawSameOrigin(tab: BrowserHostTab, origins: ReadonlySet<string>): void {
-    for (const other of this.#sameOriginTabs(tab, origins, (candidate) => candidate.engine.frozen)) this.#thaw(other);
+  #thawSameOrigin(tab: BrowserHostTab): void {
+    for (const other of this.#sameOriginTabs(tab, (candidate) => candidate.engine.frozen)) this.#thaw(other);
   }
 
   #sameOriginTabUsed(tab: BrowserHostTab, idleMs: number): boolean {
-    return this.#sameOriginTabs(tab, tabStorageOrigins(tab), (other) => this.#awakeInUse(other, idleMs)).length > 0;
+    return this.#sameOriginTabs(tab, (other) => this.#awakeInUse(other, idleMs)).length > 0;
   }
 
   #awakeInUse(tab: BrowserHostTab, idleMs: number): boolean {
@@ -3274,7 +3263,7 @@ export class BrowserHost {
   ) {
     if (tab.previewCapture && showsCurrentPage(tab, tab.previewCapture)) return tab.previewCapture;
     this.#thaw(tab);
-    this.#thawSameOrigin(tab, tabStorageOrigins(tab));
+    this.#thawSameOrigin(tab);
     const page = currentPreviewPage(tab);
     const frame = Deferred.makeUnsafe<BrowserPreview, BrowserOperationError>();
     const capture = { ...page, frame };
@@ -5182,16 +5171,13 @@ export class BrowserHost {
       delete tab.httpSignInAnswer;
     });
     contents.on("did-start-navigation", (details) => {
-      if (details.isSameDocument) return;
-      this.#thawSameOrigin(tab, navigationStorageOrigins(tab, details.url, details.isMainFrame));
-      if (!details.isMainFrame) return;
+      if (!details.isMainFrame || details.isSameDocument) return;
       tab.mainFrameRequestUrl = withoutFragment(details.url);
       if (!tab.httpSignIn) return;
       delete tab.httpSignIn;
       changed();
     });
     contents.on("did-redirect-navigation", (details) => {
-      this.#thawSameOrigin(tab, navigationStorageOrigins(tab, details.url, details.isMainFrame));
       if (details.isMainFrame) tab.mainFrameRequestUrl = withoutFragment(details.url);
     });
     contents.on("close", () => {
@@ -5211,6 +5197,7 @@ export class BrowserHost {
     let documentGeneration = 0;
     contents.on("did-frame-navigate", (_event, _url, _code, _status, isMainFrame) => {
       const generation = ++documentGeneration;
+      this.#thawSameOrigin(tab);
       if (!tab.engine.hasUploadDocuments()) {
         if (this.#tabs.get(tab.id) !== tab) return;
         for (const listener of this.#documentListeners) listener(tab.id, new Set());

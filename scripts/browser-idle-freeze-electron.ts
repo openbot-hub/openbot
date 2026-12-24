@@ -107,8 +107,10 @@ const server = createServer((request, response) => {
   response.end(request.url === "/launch" ? LAUNCH_PAGE : TIMER_PAGE);
 });
 
-const storeServer = createServer((_request, response) => {
+const heldFrames: (() => void)[] = [];
+const storeServer = createServer(async (request, response) => {
   response.setHeader("Content-Type", "text/html; charset=utf-8");
+  if (request.url === "/store?frame") await new Promise<void>((resolve) => heldFrames.push(resolve));
   response.end(STORE_PAGE);
 });
 
@@ -357,25 +359,28 @@ async function main(): Promise<void> {
       "success",
     );
     recordCases("showing-tab-thaws-frozen-tab-of-same-site");
-    await visitor.executeJavaScript(
-      `void (location.href = ${JSON.stringify(`http://localhost:${fixturePort}/upload`)})`,
-      true,
-    );
+    const pendingNavigation = call(restored, "navigate", {
+      tabId: visitorTab.id,
+      url: `http://localhost:${fixturePort}/upload`,
+    });
     await expectAwake(holder, "A request that did not commit let the other tab of the shown site freeze.");
     const pendingPage = uploads.at(-1);
     assert(pendingPage && !pendingPage.writableEnded, "The shown tab did not request the other page.");
     pendingPage.writeHead(204).end();
+    await pendingNavigation;
     recordCases("pending-request-keeps-tab-of-shown-site-awake");
     fixtureWindow.hide();
     await waitForStill(visitor, "The shown store tab was not frozen while the window was hidden.");
     await waitForStill(holder, "The frozen shown tab kept the other tab of its site awake.");
     recordCases("hidden-window-freezes-all-tabs-of-same-site");
     await runCauseEffect(restored.setVisible({ visible: false }));
+    fixtureWindow.showInactive();
     const embedderUrl = `${origin}/timer?embedder`;
     await runCauseEffect(restored.open(embedderUrl, "fixture-thread", "fixture-agent"));
     const embedder = await waitForContents(embedderUrl, "The page for the same-site frame did not load.");
     const frameUrl = `${storeOrigin}/store?frame`;
-    await embedder.executeJavaScript(
+    await runCauseEffect(restored.setVisible({ visible: true, bounds: VIEW_BOUNDS }));
+    const frameLoad = embedder.executeJavaScript(
       `new Promise((resolve) => {
         const frame = document.createElement("iframe");
         frame.onload = () => resolve(true);
@@ -384,6 +389,10 @@ async function main(): Promise<void> {
       })`,
       true,
     );
+    await new Promise<void>((resolve) => setTimeout(resolve, FREEZE_MS));
+    await waitForStill(holder, "The frozen store tab did not rest while the same-site frame was loading.");
+    for (const release of heldFrames) release();
+    await before(frameLoad, "The same-site frame did not finish its load.");
     const storeFrame = embedder.mainFrame.framesInSubtree.find((frame) => frame.url === frameUrl);
     assert(storeFrame, "The same-site frame did not load.");
     assert.equal(
@@ -391,7 +400,7 @@ async function main(): Promise<void> {
       "success",
     );
     recordCases("same-site-frame-thaws-frozen-tab");
-    fixtureWindow.showInactive();
+    await runCauseEffect(restored.setVisible({ visible: false }));
 
     phase("turn-end-freezes-agent-tab");
     await runCauseEffect(restored.destroy());
@@ -538,16 +547,19 @@ async function waitForContents(url: string, message: string): Promise<WebContent
   }
 }
 
+function before<Value>(task: Promise<Value>, message: string): Promise<Value> {
+  return Promise.race([
+    task,
+    new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error(message)), STATE_DEADLINE_MS).unref()),
+  ]);
+}
+
 async function upgradeStore(
   contents: Pick<WebContents, "executeJavaScript">,
   version: number,
   message: string,
 ): Promise<string> {
-  const outcome = await Promise.race([
-    contents.executeJavaScript(`window.upgradeStore(${version})`, true),
-    new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error(message)), STATE_DEADLINE_MS).unref()),
-  ]);
-  return z.string().parse(outcome);
+  return z.string().parse(await before(contents.executeJavaScript(`window.upgradeStore(${version})`, true), message));
 }
 
 function text(result: DynamicToolResult): string {
