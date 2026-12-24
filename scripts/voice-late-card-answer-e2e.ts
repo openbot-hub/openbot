@@ -14,7 +14,7 @@ interface Case {
   cardTurnId: string | null;
   cardReopens?: boolean;
   laterOrigin: "user" | "unknown";
-  laterContinues?: boolean;
+  firstPartStatus?: "completed" | "interrupted";
   expectRead: boolean;
 }
 
@@ -26,7 +26,14 @@ const CASES: Case[] = [
     name: "late card answer that continues in a second turn is read once",
     cardTurnId: "voice-turn",
     laterOrigin: "user",
-    laterContinues: true,
+    firstPartStatus: "completed",
+    expectRead: true,
+  },
+  {
+    name: "late card answer that continues after an interrupted turn is read once",
+    cardTurnId: "voice-turn",
+    laterOrigin: "user",
+    firstPartStatus: "interrupted",
     expectRead: true,
   },
   {
@@ -74,7 +81,7 @@ const results = await page.evaluate(
         type: "turn-started" | "turn-completed";
         turnId: string;
         origin?: "user" | "unknown";
-        status?: "completed";
+        status?: "completed" | "interrupted";
         quiet?: boolean;
         continues?: true;
       }) => speech.readDictatedReplies({ agentId, threadId, ...value }, serverId, isMainThread);
@@ -88,9 +95,9 @@ const results = await page.evaluate(
           serverId,
           isMainThread,
         );
-      if (test.laterContinues) {
+      if (test.firstPartStatus) {
         event({ type: "turn-started", turnId: "first-part", origin: test.laterOrigin });
-        event({ type: "turn-completed", turnId: "first-part", status: "completed", continues: true });
+        event({ type: "turn-completed", turnId: "first-part", status: test.firstPartStatus, continues: true });
       }
       const readEarly = started.length > 0;
       event({ type: "turn-started", turnId: "later-turn", origin: test.laterOrigin });

@@ -510,7 +510,10 @@ function readFollowedTurn(agent: SpeechAgent, event: AgentTurnCompletedEvent): b
   const message = followed.get(key);
   if (!message?.turnId || message.turnId !== event.turnId) return false;
   message.turnId = undefined;
-  if (event.continues && message.lateCardAnswerTurnId === event.turnId) message.lateCardAnswerAt = Date.now();
+  if (event.continues && message.lateCardAnswerTurnId === event.turnId) {
+    message.lateCardAnswerAt = Date.now();
+    return true;
+  }
   if (event.status === "failed") {
     followed.delete(key);
     for (const listener of replyStartListeners) listener(agent);
