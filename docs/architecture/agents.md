@@ -1027,7 +1027,11 @@ review screen of the worker thread. Older peers keep their original task and eve
 Each side thread has the same Computer Use as the agent's chat when the agent has it on: a
 `start_task` task, a branch, a routine thread and a channel thread (see
 [channels](channels-and-messaging.md)). A side thread and the chat of one agent can then drive the
-screen at the same time, as two agents can. The runs of a routine thread also keep the tools of
+screen at the same time, as two agents can. A task from a linked server or an MCP client is the
+exception: it gets no MCP servers. `ThreadLifecycle` sends `withoutMcpServers` with the start and the
+resume of its session, and `sessionMcpServers` in `src/backend/mcp-provider-shapes.ts` applies it for
+each provider client. OpenCode keeps MCP servers for each folder, so this task gets its own OpenCode
+process. The runs of a routine thread also keep the tools of
 the chat that side threads do not have: `OpenBotToolRouter` does not count a routine thread as an
 execution thread, so a run can call `await_event` and `start_task`. A side thread, also one that the
 agent started, can call `await_event` too, but not `start_task`. A wait keeps no thread column: `AgentWaits`
