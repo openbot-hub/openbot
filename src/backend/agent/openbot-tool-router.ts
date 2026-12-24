@@ -3800,7 +3800,9 @@ export class OpenBotToolRouter {
     });
     if (waitResult?.success && params.tool === AWAIT_EVENT_TOOL) {
       const { startedAt } = this.#hooks.turnActivity(senderAgentId, params.turnId);
-      if (startedAt !== null) this.#routines.wakeWaitsOfRunsEndedSince(senderAgentId, startedAt);
+      if (startedAt !== null)
+        for (const { id: waitId } of this.#waits.openedInTurn(senderAgentId, params.turnId))
+          this.#routines.wakeWaitOfEndedRuns(senderAgentId, startedAt, { waitId, openedAfterRun: true });
     }
     if (waitResult) return waitResult;
 

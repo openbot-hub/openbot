@@ -53,6 +53,11 @@ export interface AgentWaitCaller {
   inExecutionThread: boolean;
 }
 
+export interface EndedRunTarget {
+  waitId: string;
+  openedAfterRun: boolean;
+}
+
 export class AgentWaits {
   readonly #store: AgentWaitStore;
   readonly #mailbox: MailboxStore;
@@ -115,23 +120,28 @@ export class AgentWaits {
     deliveryId: string,
     waitId: string | null,
     runTaskId: string | null,
-  ): Map<string | null, string[]> {
+  ): { inRequestChats: Map<string | null, string[]>; stillWaking: string[] } {
     const inRun: string[] = [];
+    const stillWaking: string[] = [];
     const inRequestChats = new Map<string | null, string[]>();
-    for (const wait of this.#matching(run, waitId)) {
-      if (wait.wakeDeliveryId && this.#isPending(wait.wakeDeliveryId)) continue;
+    const named = waitId ? this.#store.get(run.agentId, waitId) : null;
+    const candidates = waitId ? (named ? [named] : []) : this.#store.forRoutineRun(run.agentId, run.routineId);
+    for (const wait of candidates) {
+      if (wait.wakeDeliveryId && this.#isPending(wait.wakeDeliveryId)) {
+        stillWaking.push(wait.id);
+        continue;
+      }
       const requestChat = this.#requestChatOf(wait);
       if (requestChat === undefined || requestChat === runTaskId) inRun.push(wait.id);
       else inRequestChats.set(requestChat, [...(inRequestChats.get(requestChat) ?? []), wait.id]);
     }
     this.markWoken(run.agentId, inRun, deliveryId);
-    return inRequestChats;
+    return { inRequestChats, stillWaking };
   }
 
-  stillWaking(run: { agentId: string; routineId: string }, waitId: string | null): string[] {
-    return this.#matching(run, waitId)
-      .filter((wait) => wait.wakeDeliveryId !== null && this.#isPending(wait.wakeDeliveryId))
-      .map((wait) => wait.id);
+  openedInTurn(agentId: string, turnId: string): AgentWait[] {
+    const requests = new Set(this.#mailbox.findDeliveriesByTurn(agentId, turnId).map(({ delivery }) => delivery.id));
+    return this.#store.list(agentId).filter((wait) => requests.has(wait.requestMessageId) && wait.wokenAt === null);
   }
 
   leftOpenAfterWake(agentId: string): AgentWait[] {
@@ -140,11 +150,17 @@ export class AgentWaits {
       .filter((wait) => wait.wakeDeliveryId !== null && !this.#isPending(wait.wakeDeliveryId));
   }
 
-  forEndedRun(run: RoutineRun, runDeliveryId: string, runWaits: RunWaits): Map<string | null, string[]> {
+  forEndedRun(
+    run: RoutineRun,
+    runDeliveryId: string,
+    runWaits: RunWaits,
+    target: EndedRunTarget | null,
+  ): Map<string | null, string[]> {
     const inRequestChats = new Map<string | null, string[]>();
     for (const wait of this.#store.list(run.agentId)) {
-      if (runWaits.woken.includes(wait.id)) continue;
-      if (!runWaits.missed.includes(wait.id) && !this.#openedDuringRun(wait, run, runDeliveryId)) continue;
+      if ((target && target.waitId !== wait.id) || runWaits.woken.includes(wait.id)) continue;
+      if (!runWaits.missed.includes(wait.id) && !this.#awaitedRun(wait, run, runDeliveryId)) continue;
+      if (wait.createdAt > run.updatedAt && !target?.openedAfterRun) continue;
       if (wait.wakeDeliveryId && this.#isPending(wait.wakeDeliveryId)) continue;
       const requestChat = this.#requestChatOf(wait);
       if (requestChat === undefined) continue;
@@ -295,13 +311,7 @@ export class AgentWaits {
     return `A run of ${routine} that is active now wakes this wait when it ends, unless a script started that run. ${next}`;
   }
 
-  #matching(run: { agentId: string; routineId: string }, waitId: string | null): AgentWait[] {
-    if (!waitId) return this.#store.forRoutineRun(run.agentId, run.routineId);
-    const named = this.#store.get(run.agentId, waitId);
-    return named ? [named] : [];
-  }
-
-  #openedDuringRun(wait: AgentWait, run: RoutineRun, runDeliveryId: string): boolean {
+  #awaitedRun(wait: AgentWait, run: RoutineRun, runDeliveryId: string): boolean {
     if (run.source === "script" || (wait.routineId !== null && wait.routineId !== run.routineId)) return false;
     if (wait.createdAt < run.createdAt || wait.requestMessageId === runDeliveryId) return false;
     const sender = wait.wakeDeliveryId ? this.#mailbox.getDelivery(wait.wakeDeliveryId)?.delivery.sender : undefined;

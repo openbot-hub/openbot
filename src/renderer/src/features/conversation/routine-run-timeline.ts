@@ -27,6 +27,19 @@ function waitWakeIds(messages: readonly AgentMessage[]): ReadonlySet<string> {
   return wakes;
 }
 
+function mainChatWakeIds(messages: readonly AgentMessage[]): ReadonlySet<string> {
+  const wakes = new Set(waitWakeIds(messages));
+  const sent = new Set<string>();
+  for (const message of messages) {
+    const marker = routineRunMarker(message);
+    if (!marker || marker.card || message.itemType !== "routine") continue;
+    const delivery = JSON.stringify([marker.runId, message.body]);
+    if (sent.has(delivery)) wakes.add(message.id);
+    sent.add(delivery);
+  }
+  return wakes;
+}
+
 export function withoutWaitWakes(messages: readonly AgentMessage[]): AgentMessage[] {
   const wakes = waitWakeIds(messages);
   return messages.filter((message) => !wakes.has(message.id));
@@ -34,7 +47,7 @@ export function withoutWaitWakes(messages: readonly AgentMessage[]): AgentMessag
 
 export function summarizeRoutineRunMessages(messages: readonly AgentMessage[]): AgentMessage[] {
   const transitionsByRun = new Map<string, IndexedTransition[]>();
-  const wakes = waitWakeIds(messages);
+  const wakes = mainChatWakeIds(messages);
 
   messages.forEach((message, index) => {
     const marker = routineRunMarker(message);
@@ -136,7 +149,7 @@ export function routineRunTurnMessages(
 ): Map<string, AgentMessage[]> {
   const runByTurn = new Map<string, string>();
   const sharedTurns = new Set<string>();
-  const wakes = waitWakeIds(stored);
+  const wakes = mainChatWakeIds(stored);
   for (const message of stored) {
     if (!message.turnId || wakes.has(message.id)) continue;
     if (message.routine) {
