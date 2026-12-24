@@ -1,5 +1,4 @@
 import type { McpServerConfig } from "@openbot/contracts/ipc";
-import { MAC_APPS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/mac-apps-limit-v1";
 import type { ComposerApp } from "@openbot/ui/data";
 import { connectorNeedsAgent, connectorSummary } from "@openbot/ui/features/connectors/ConnectorDetailPanel";
 import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
@@ -9,15 +8,14 @@ import { pluginNeedsMac } from "@openbot/ui/features/marketplace/marketplace-mod
 import { isPluginAppConfig, type MarketplacePluginDetail } from "@openbot/ui/features/settings/marketplace-plugins";
 import type { TextValue } from "@openbot/ui/text";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
-import { serverSupportsCapability } from "../servers/server-capabilities";
+import { serverMacAppsUnavailable } from "../servers/server-capabilities";
 import { localizedPlugin } from "../settings/marketplace-plugin-text";
 import type { ConversationProps } from "./conversation-types";
 
 type ConnectorEntry = ReturnType<ConnectorRegistry["get"]>;
 
 export function conversationMacAppsUnavailable(props: Pick<ConversationProps, "server" | "platform">): boolean {
-  if (props.server?.kind === "remote") return serverSupportsCapability(props.server, MAC_APPS_LIMIT_CAPABILITY);
-  return props.platform !== undefined && props.platform !== "darwin";
+  return serverMacAppsUnavailable(props.server, props.platform && props.platform === "darwin");
 }
 
 export function pluginConnectState(
