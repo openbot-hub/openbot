@@ -262,6 +262,10 @@ function isStuckAcpTurn(provider: AgentProvider, message: string): boolean {
   return (provider === "mistral" || provider === "acp") && /\bA turn is already running\b/.test(message);
 }
 
+function isFullVibeSession(provider: AgentProvider, message: string): boolean {
+  return (provider === "mistral" || provider === "acp") && /\bstored JSON document is at capacity\b/.test(message);
+}
+
 function isFailedOpenCodeCompaction(provider: AgentProvider, message: string): boolean {
   return (
     provider === "opencode" &&
@@ -405,7 +409,7 @@ export function refusedSessionFailure(
     return sourceText("error.provider.imageUnreadable", { provider: providerLabel(provider) });
   if (isMediaUnreadableDiagnostic(message))
     return sourceText("error.provider.mediaUnreadable", { provider: providerLabel(provider) });
-  if (isRequestBodyLimitDiagnostic(message))
+  if (isRequestBodyLimitDiagnostic(message) || isFullVibeSession(provider, message))
     return sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) });
   if (provider === "opencode" && isUnreadableContentDiagnostic(message))
     return sourceText("error.provider.opencodeUnreadableContent");

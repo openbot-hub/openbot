@@ -2426,9 +2426,14 @@ copy back to the pinned version. So keep the pin close to the newest Vibe. Vibe 
 (effect.toolCallId: Extra inputs are not permitted)", and each message in that chat failed (#16320).
 Vibe 3.2.9 opens the sessions of 3.1.0, 3.1.5 and 3.2.0. Vibe 3.1.0 also refuses the plugin skill
 names of 3.1.1 and later (`vibe-security:<skill>`), with `-31002` and "Invalid Unified session
-store: …". `isUnloadableSession` in `acp-client.ts` reads only this second answer as a missing session,
-so the chat starts a new Vibe session with the history handoff, as for a damaged session database
-(#19447).
+store: …". Of these two answers, `isUnloadableSession` in `acp-client.ts` reads only the second as a
+missing session, on `session/load` and `session/resume`, so the chat starts a new Vibe session with the
+history handoff, as for a damaged session database (#19447).
+Vibe refuses to save a session state larger than 64 MiB, which a few large pictures in one turn can
+reach (mistralai/mistral-vibe#1876). The turn fails with "stored JSON document is at capacity:
+runtime-state.json", and that session never continues. `refusedSessionFailure` in `thread-items.ts`
+reads the failed turn as a refused session, and `isUnloadableSession` reads the same text after a
+restart, so both start a new session with the history (#36585).
 
 No frozen Team API protocol knows `mistral`. The host hides Mistral agents, models, status, and
 sign-in state from peers below protocol 8, and `providers-v8` carries it.
