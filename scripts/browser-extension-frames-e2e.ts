@@ -33,7 +33,15 @@ Object.assign(globalThis, {
   run: (command) =>
     runCommand(command, {
       groupId: null,
-      allow: async (kind, url, detail) => { asks.push({ kind, url, detail, action: command.kind }); await whileAsked(); },
+      allow: async (kind, url, detail) => {
+        asks.push({ kind, url, detail, action: command.kind });
+        if (kind === "site" && globalThis.deny && url.startsWith(globalThis.deny)) throw new Error("Denied in the test.");
+        await whileAsked();
+        while (globalThis.holdAt && url.startsWith(globalThis.holdAt)) {
+          globalThis.holding = true;
+          await new Promise((done) => setTimeout(done, 25));
+        }
+      },
       addToGroup: async () => undefined,
       watchDownloads: async (_url, _allowed, action) => ({ value: await action(), downloads: [] }),
       labels: { working: "Frames test", takeOver: "Take over", userControl: "You control this page", done: "Done" },
@@ -61,8 +69,9 @@ const framed = Bun.serve({
   hostname: "127.0.0.1",
   fetch: () =>
     html(`<title>Report</title><table><tr><td>Quarterly report ${run}</td><td>42</td></tr></table>
-<button type="button" onclick="document.body.dataset.clicked='yes'">Export</button>
-<input aria-label="Card number" autocomplete="cc-number">
+<button type="button" onclick="document.body.dataset.clicked='yes'">Export</button><a href="#updates">Email updates</a>
+<button type="button" onclick="document.body.dataset.dark='yes'">Dark</button> <label>Size <select><option>Small</option><option>Large</option></select></label>
+<input aria-label="Card number" autocomplete="cc-number"> <input aria-label="Email"> <input aria-label="Plan">
 <div contenteditable="true" aria-label="Comment" style="min-height:30px;border:1px solid #999"></div>
 <iframe title="Inner editor" srcdoc="<body contenteditable=true aria-label=Inner></body>" style="width:300px;height:60px"></iframe>`),
 });
@@ -73,8 +82,15 @@ const top = Bun.serve({
   hostname: "127.0.0.1",
   fetch: () =>
     html(`<title>Outer ${run}</title><h1>Outer page</h1>
+<a href="#email">Email us</a> <a href="#size">Size guide</a>
+<select aria-label="Plan"><option>Free</option></select>
+<div id="dark" role="menuitemradio" onclick="this.dataset.clicked='yes'">Dark</div>
+<div id="darkroom" style="cursor:pointer" onclick="this.dataset.clicked='yes'">Darkroom project</div>
+<div role="button" tabindex="0">Draft</div>
+<div id="document" contenteditable="true">My draft text</div>
 <iframe src="${framedOrigin}/report" style="width:600px;height:240px;border:4px solid #888"></iframe>
-<iframe title="Text editor area" srcdoc="${editor}" style="width:600px;height:120px"></iframe>`),
+<iframe title="Text editor area" srcdoc="${editor}" style="width:600px;height:120px"></iframe>
+<iframe title="Help" srcdoc="<p>Export help</p>" style="width:300px;height:60px"></iframe>`),
 });
 const madePage = `<title>Made ${run}</title><p>Made report ${run}</p><button type="button" onclick="document.body.dataset.clicked='yes'">Approve</button>`;
 const OPENS: Record<string, string> = {
@@ -99,13 +115,45 @@ document.querySelector("button").onclick = () => { ${OPENS[how] ?? ""} };</scrip
   },
 });
 const openerOrigin = `http://127.0.0.1:${opener.port}`;
+const other = Bun.serve({
+  port: 0,
+  hostname: "127.0.0.1",
+  fetch: () => html(`<button type="button" onclick="document.body.dataset.clicked='yes'">Export</button>`),
+});
+const player = `<button type="button" onclick="document.body.dataset.speed='open'">Speed</button>
+<button type="button">Speed 1.5x help</button><p>Now 1.5x is new</p>
+<button type="button" id="share" onclick="document.body.dataset.speed='shared'"><share-icon></share-icon></button>
+<script>customElements.define("share-icon", class extends HTMLElement { connectedCallback() {
+this.attachShadow({ mode: "open" }).innerHTML = "<span style='display:block;width:80px;height:20px'></span>"; } });</script>
+<div role="menuitemradio" style="width:80px" onclick="document.body.dataset.speed='1.5x'">1.5x</div>`;
+const lesson = Bun.serve({
+  port: 0,
+  hostname: "127.0.0.1",
+  fetch: (request) =>
+    new URL(request.url).pathname === "/player"
+      ? html(player)
+      : html(`<title>Lesson</title><body onclick="this.dataset.stray='yes'">
+<div style="height:1300px">Intro</div><iframe src="http://localhost:${new URL(request.url).port}/player" style="width:400px;height:200px"></iframe>
+<div style="position:relative;height:60px"><button style="position:absolute;left:0;top:0;width:300px;height:60px">Delete order</button>
+<iframe srcdoc="<button style='width:200px;height:40px'>Book a demo</button>" style="position:absolute;left:0;top:0;width:300px;height:60px;visibility:hidden"></iframe>
+<iframe srcdoc="<div role='menuitemradio'>1.5x</div>" style="position:absolute;left:0;top:0;width:300px;height:60px;opacity:0;pointer-events:none"></iframe></div>
+<div style="position:relative;height:60px"><iframe srcdoc="<button>Covered</button>" style="width:300px;height:60px"></iframe><div style="position:absolute;inset:0;background:#fff">Cover</div></div>
+<div style="height:1500px">End</div>`),
+});
+const lessonUrl = `http://127.0.0.1:${lesson.port}/`;
 const topUrl = `http://127.0.0.1:${top.port}/`;
 
 const profile = resolve(tmpdir(), `${NAME}-${run}`);
 const context = await chromium.launchPersistentContext(profile, {
   channel: "chromium",
   headless: true,
-  args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`, "--site-per-process"],
+  viewport: null,
+  args: [
+    "--window-size=1280,900",
+    `--disable-extensions-except=${EXTENSION}`,
+    `--load-extension=${EXTENSION}`,
+    "--site-per-process",
+  ],
 });
 interface Ask {
   kind: string;
@@ -125,6 +173,20 @@ interface Report {
   comment?: string;
   commentPress?: string;
   inner?: string;
+  textClick?: string;
+  cssType?: string;
+  ambiguous?: string;
+  denied?: string;
+  label?: string;
+  topItem?: string;
+  editor?: string;
+  frameContent?: string;
+  scrolled?: number;
+  hidden?: string[];
+  dropdown?: string;
+  frameSelect?: string;
+  frameField?: string;
+  frameMoved?: string;
   made?: Record<string, string>;
   asks?: Ask[];
   passed: boolean;
@@ -144,6 +206,11 @@ try {
     assert.ok(isDynamicRecord(answer) && isString(answer.text), `The ${value.kind} command gave no text.`);
     return answer.text;
   };
+  const refused = (value: ClientBrowserCommand) =>
+    command(value).then(
+      () => "",
+      (error: unknown) => String(error),
+    );
   const asks = async (): Promise<Ask[]> => {
     const answer = await worker.evaluate<unknown>("globalThis.asks");
     assert.ok(Array.isArray(answer));
@@ -226,6 +293,138 @@ try {
   const innerFrame = reportFrame.childFrames()[0];
   assert.equal(await innerFrame?.evaluate(() => document.body.innerText.trim()), "Inner text");
 
+  await reportFrame.evaluate(() => {
+    document.body.dataset.clicked = "";
+  });
+  report.textClick = await command({ kind: "click", tabId, target: { text: "Export" } });
+  assert.equal(
+    await reportFrame.evaluate(() => document.body.dataset.clicked),
+    "yes",
+    "A click by text reached the button in the cross-origin frame.",
+  );
+  const commentCss = 'div[aria-label="Comment"]';
+  const cssText = `Css ${run}`;
+  report.cssType = await command({ kind: "type", tabId, target: { css: commentCss }, text: cssText, submit: false });
+  const commentText = () =>
+    reportFrame.evaluate(() => document.querySelector("[contenteditable]")?.textContent?.trim());
+  assert.equal(await commentText(), cssText, "Typing by CSS reached the editor in the cross-origin frame.");
+  const frameAsks = (await asks()).filter((ask) => ask.kind === "site" && ask.url.startsWith(framedOrigin));
+  assert.ok(
+    frameAsks.some((ask) => ask.detail === '"Export"' && ask.action === "click") &&
+      frameAsks.some((ask) => ask.detail === commentCss && ask.action === "type"),
+    "A text or CSS target in the cross-origin frame asks the site approval for the frame origin.",
+  );
+
+  report.ambiguous = await refused({ kind: "click", tabId, target: { css: "body[contenteditable]" } });
+  assert.match(report.ambiguous, /embedded frames\. Use the ref/, "A target in more than one frame asks for a ref.");
+
+  await worker.evaluate(`globalThis.deny = ${JSON.stringify(framedOrigin)}`);
+  report.denied = await refused({ kind: "type", tabId, target: { css: commentCss }, text: "Denied", submit: false });
+  await worker.evaluate("globalThis.deny = undefined");
+  assert.match(report.denied, /Denied in the test/);
+  assert.equal(await commentText(), cssText, "A denied frame approval stops the typing.");
+
+  report.label = await command({ kind: "type", tabId, target: { text: "Email" }, text: "a@b.c", submit: false });
+  assert.equal(
+    await reportFrame.evaluate(() => document.querySelector<HTMLInputElement>("[aria-label=Email]")?.value),
+    "",
+    "Text for a match in the top page does not go into a frame field.",
+  );
+  report.topItem = await command({ kind: "click", tabId, target: { text: "Dark" } });
+  assert.deepEqual(
+    [
+      await page.locator("#dark").getAttribute("data-clicked"),
+      await page.locator("#darkroom").getAttribute("data-clicked"),
+      await reportFrame.evaluate(() => document.body.dataset.dark),
+    ],
+    ["yes", null, undefined],
+    "A click reaches the top-page item, not a later partial match or the frame button.",
+  );
+  report.editor = await command({ kind: "type", tabId, target: { text: "Draft" }, text: "New", submit: false });
+  assert.equal(
+    await page.locator("#document").innerText(),
+    "My draft text",
+    "Text for a button does not replace an editor that contains its name.",
+  );
+  const kept = await editorFrame.evaluate(() => document.body.innerText);
+  report.frameContent = await refused({
+    kind: "type",
+    tabId,
+    target: { text: "Hello frames" },
+    text: "New",
+    submit: false,
+  });
+  assert.match(report.frameContent, /No element matches/, "The content of a frame editor is not its name.");
+  assert.equal(await editorFrame.evaluate(() => document.body.innerText), kept, "The frame editor keeps its text.");
+  report.dropdown = await refused({ kind: "type", tabId, target: { text: "Plan" }, text: "Pro", submit: false });
+  assert.match(
+    report.dropdown,
+    /select_option/,
+    "A named top-page dropdown refuses text that a frame field would take.",
+  );
+
+  report.frameSelect = await command({ kind: "select", tabId, target: { text: "Size" }, values: ["Large"] });
+  assert.equal(
+    await reportFrame.evaluate(() => document.querySelector("select")?.value),
+    "Large",
+    "A top-page link that contains the name does not hide a dropdown in the frame.",
+  );
+  const named = `Named ${run}`;
+  report.frameField = await command({ kind: "type", tabId, target: { text: "Comment" }, text: named, submit: false });
+  assert.equal(await commentText(), named, "Typing by name reached the editor in the frame.");
+
+  await worker.evaluate(`globalThis.holdAt = ${JSON.stringify(framedOrigin)}`);
+  const held = refused({ kind: "click", tabId, target: { text: "Export" } });
+  await worker.evaluate(
+    "(async () => { while (!globalThis.holding) await new Promise((done) => setTimeout(done, 25)); })()",
+  );
+  await reportFrame.goto(`http://localhost:${other.port}/`);
+  await worker.evaluate("globalThis.holdAt = undefined");
+  report.frameMoved = await held;
+  assert.match(report.frameMoved, /No element matches/, "An approval for a frame holds for one site.");
+  assert.equal(await reportFrame.evaluate(() => document.body.dataset.clicked), undefined);
+  report.asks = await asks();
+
+  const lessonPage = await context.newPage();
+  await lessonPage.goto(lessonUrl);
+  const playerFrame = lessonPage.frames().find((frame) => frame.url().endsWith("/player"));
+  assert.ok(playerFrame);
+  await playerFrame.getByText("1.5x", { exact: true }).waitFor();
+  const lessonTab = await worker.evaluate<unknown>(
+    `chrome.tabs.query({ url: ${JSON.stringify(lessonUrl)} }).then(([tab]) => String(tab?.id))`,
+  );
+  assert.ok(isString(lessonTab));
+  const lessonState = async () => ({
+    speed: await playerFrame.evaluate(() => document.body.dataset.speed),
+    stray: await lessonPage.evaluate(() => document.body.dataset.stray),
+  });
+  report.scrolled = 0;
+  for (const offset of [0, 700, 900, 1000, 1150, 1250, 1290, 2000]) {
+    await lessonPage.evaluate((top) => window.scrollTo(0, top), offset);
+    await playerFrame.evaluate(() => {
+      document.body.dataset.speed = "";
+    });
+    await command({ kind: "click", tabId: lessonTab, target: { text: "Speed" } });
+    assert.deepEqual(await lessonState(), { speed: "open", stray: undefined }, `The menu opens from ${offset} px.`);
+    await command({ kind: "click", tabId: lessonTab, target: { text: "1.5x" } });
+    assert.deepEqual(await lessonState(), { speed: "1.5x", stray: undefined }, `The option is set from ${offset} px.`);
+    report.scrolled += 1;
+  }
+  await command({ kind: "click", tabId: lessonTab, target: { css: "#share" } });
+  assert.equal((await lessonState()).speed, "shared", "A click reaches a button through its web component icon.");
+  report.hidden = [];
+  for (const [text, answer] of [
+    ["Book a demo", /No element matches/],
+    ["OK", /No element matches/],
+    ["Covered", /hides or covers/],
+  ] as const) {
+    const refusal = await refused({ kind: "click", tabId: lessonTab, target: { text } });
+    report.hidden.push(refusal);
+    assert.match(refusal, answer, `A click on "${text}" fails.`);
+  }
+  assert.equal((await lessonState()).stray, undefined, "A hidden or covered frame does not send a click to the page.");
+  await lessonPage.close();
+
   const made: Record<string, string> = {};
   report.made = made;
   const openMade = async (how: string) => {
@@ -237,11 +436,6 @@ try {
     assert.ok(isString(id));
     return { popup, id };
   };
-  const refused = (value: ClientBrowserCommand) =>
-    command(value).then(
-      () => "",
-      (error: unknown) => String(error),
-    );
   for (const how of Object.keys(OPENS)) {
     const { popup, id } = await openMade(how);
     const before = (await asks()).length;
@@ -278,6 +472,8 @@ try {
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await context.close();
   framed.stop(true);
+  other.stop(true);
+  lesson.stop(true);
   opener.stop(true);
   top.stop(true);
   rmSync(profile, { recursive: true, force: true });

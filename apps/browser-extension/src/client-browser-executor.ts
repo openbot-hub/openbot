@@ -41,6 +41,9 @@ const SNAPSHOT_ELEMENTS = 400;
 const FRAME_WAIT_MS = 5_000;
 const MAX_FRAMES = 12;
 const FRAME_BUDGET_MS = 30_000;
+const FRAME_SETTLE_MS = 3_000;
+const FRAME_SETTLE_STEP_MS = 100;
+const FRAME_SETTLE_TRIES = 4;
 const FRAME_ATTACH = { autoAttach: true, waitForDebuggerOnStart: false, flatten: true, filter: [{ type: "iframe" }] };
 const DIALOG_TEXT = 500;
 const DIALOG_TITLE = 200;
@@ -942,19 +945,28 @@ async function listFrames(tabId: number): Promise<Map<string, Frame>> {
   return frames;
 }
 
-function ownerBox(this: Element) {
+function ownerBox(this: Element, point: { x: number; y: number }) {
   const box = this.getBoundingClientRect();
   const style = getComputedStyle(this);
+  const x = box.left + this.clientLeft + Number.parseFloat(style.paddingLeft);
+  const y = box.top + this.clientTop + Number.parseFloat(style.paddingTop);
+  const root = this.getRootNode();
+  const hit =
+    root instanceof Document || root instanceof ShadowRoot
+      ? root.elementsFromPoint(x + point.x, y + point.y).find((found) => found.localName !== "openbot-agent-overlay")
+      : null;
   return {
-    x: box.left + this.clientLeft + Number.parseFloat(style.paddingLeft),
-    y: box.top + this.clientTop + Number.parseFloat(style.paddingTop),
+    x,
+    y,
     width: this.clientWidth,
     height: this.clientHeight,
+    shown: this.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && style.pointerEvents !== "none",
+    hit: hit === this,
   };
 }
 
-async function frameBox(tabId: number, frame: Frame, frames: Map<string, Frame>) {
-  const box = { x: 0, y: 0, width: 0, height: 0 };
+async function frameBox(tabId: number, frame: Frame, frames: Map<string, Frame>, point = { x: 0, y: 0 }) {
+  const box = { x: 0, y: 0, width: 0, height: 0, shown: true, hit: true };
   for (let current = frame; current.parent !== undefined; ) {
     const parent = frames.get(current.parent);
     if (!parent) return null;
@@ -974,6 +986,7 @@ async function frameBox(tabId: number, frame: Frame, frames: Map<string, Frame>)
     const placed = await call("Runtime.callFunctionOn", {
       objectId,
       functionDeclaration: ownerBox.toString(),
+      arguments: [{ value: { x: point.x + box.x, y: point.y + box.y } }],
       returnByValue: true,
     });
     const value = isDynamicRecord(placed.result) ? placed.result.value : null;
@@ -984,6 +997,8 @@ async function frameBox(tabId: number, frame: Frame, frames: Map<string, Frame>)
     }
     box.x += value.x;
     box.y += value.y;
+    box.shown &&= value.shown === true;
+    box.hit &&= value.hit === true;
     current = parent;
   }
   return box;
@@ -995,6 +1010,11 @@ const frameOf = (tabId: number, target: ClientBrowserTarget) =>
 const frameSite = (frame: Frame | undefined, url: string) =>
   frame && isWebUrl(frame.origin) ? frame.origin : frame && isWebUrl(frame.url) ? frame.url : url;
 
+const sameSite = (approved: Frame, now: Frame | undefined) =>
+  now !== undefined &&
+  frameSite(now, "") === frameSite(approved, "") &&
+  (now.url === approved.url || !looksLikeGrant(now.url));
+
 async function allowFrame(url: string, frame: Frame | undefined, detail: string, context: CommandContext) {
   if (!frame) return;
   const site = frameSite(frame, url);
@@ -1002,14 +1022,68 @@ async function allowFrame(url: string, frame: Frame | undefined, detail: string,
   if (looksLikeGrant(frame.url)) await context.allow("sign-in", frame.url, detail);
 }
 
+const embeddedFrames = (frames: Map<string, Frame>) =>
+  [...frames.values()].filter(
+    (frame) => frame.parent !== undefined && (frame.url.startsWith("about:") || isWebUrl(frame.url)),
+  );
+
+type Purpose = "click" | "type" | "select";
+
+const searched = (purpose: Purpose) => (purpose === "select" ? "select" : INTERACTIVE);
+
+async function framesWith(id: number, target: ClientBrowserTarget, purpose: Purpose): Promise<Frame[]> {
+  const frames = await listFrames(id);
+  const deadline = Date.now() + FRAME_BUDGET_MS;
+  const input = {
+    target,
+    focus: false,
+    probe: true,
+    scroll: false,
+    whole: true,
+    interactive: searched(purpose),
+    purpose,
+  };
+  const matches: Frame[] = [];
+  let read = 0;
+  for (const frame of embeddedFrames(frames)) {
+    if (read === MAX_FRAMES || Date.now() > deadline) break;
+    const box = await frameBox(id, frame, frames).catch(quiet);
+    if (!box?.shown || box.width < 1 || box.height < 1) continue;
+    read += 1;
+    if ((await inPage(id, pageLocate, input, frame).catch(quiet))?.named === true) matches.push(frame);
+  }
+  return matches;
+}
+
+async function targetFrame(id: number, target: ClientBrowserTarget, purpose: Purpose): Promise<Frame | undefined> {
+  if (!("text" in target) && !("css" in target)) return frameOf(id, target);
+  await attachForInput(id);
+  const input = {
+    target,
+    focus: false,
+    probe: true,
+    scroll: false,
+    whole: false,
+    interactive: searched(purpose),
+    purpose,
+  };
+  const top = await inPage(id, pageLocate, input);
+  if (isString(top.reason) || (purpose === "select" ? top.dropdown : top.found) === true) return undefined;
+  const matches = await framesWith(id, target, purpose);
+  if (matches.length > 1)
+    throw new BrowserCommandError(
+      "failed",
+      `${targetWords(target)} matches elements in ${matches.length} embedded frames. Use the ref from the snapshot.`,
+    );
+  return matches[0];
+}
+
 async function frameSections(id: number, budget: { start: number; elements: number; text: number }) {
   const frames = await listFrames(id);
   const refs = new Map<string, Frame>();
   frameRefs.set(id, refs);
   const lines: string[] = [];
-  const children = [...frames.values()].filter(
-    (frame) => frame.parent !== undefined && (frame.url.startsWith("about:") || isWebUrl(frame.url)),
-  );
+  const children = embeddedFrames(frames);
   const deadline = Date.now() + FRAME_BUDGET_MS;
   let read = 0;
   let left = 0;
@@ -1159,21 +1233,80 @@ interface Located {
 async function locate(
   id: number,
   target: ClientBrowserTarget,
+  frame: Frame | undefined,
   focus: boolean,
-  purpose: "click" | "type" | "select",
+  purpose: Purpose,
 ): Promise<Located> {
-  const interactive = purpose === "select" ? "select" : INTERACTIVE;
-  const frame = frameOf(id, target);
+  if (frame && purpose === "click") return settledInFrame(id, target, frame);
+  return (await locateOnce(id, target, frame, focus, purpose, true)).located;
+}
+
+async function pointerGoesTo(
+  id: number,
+  frame: Frame,
+  at: { x: number; y: number },
+): Promise<"target" | "elsewhere" | "unseen"> {
+  agentControls(id);
+  const frames = await listFrames(id);
+  const chain: (Frame | undefined)[] = [frame];
+  for (let above = frames.get(frame.parent ?? ""); above; above = frames.get(above.parent ?? ""))
+    chain.push(above.parent === undefined ? undefined : above);
+  for (const watched of chain) await inPage(id, pageWatchPointer, null, watched);
+  for (const x of [at.x - 1, at.x]) await send(id, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y: at.y });
+  const [own, ...above] = await Promise.all(chain.map((watched) => inPage(id, pagePointed, null, watched)));
+  if (own?.reached === true) return "target";
+  return own?.seen === true || above.some((page) => page.seen === true) ? "elsewhere" : "unseen";
+}
+
+async function settledInFrame(id: number, target: ClientBrowserTarget, frame: Frame): Promise<Located> {
+  const deadline = Date.now() + FRAME_SETTLE_MS;
+  let scrolled = false;
+  let steady = 0;
+  let tries = 0;
+  let last = "";
+  for (let scroll = false; ; ) {
+    const { located, reached } = await locateOnce(id, target, frame, false, "click", scroll);
+    const at = `${located.x},${located.y}`;
+    steady = at === last ? steady + 1 : 0;
+    last = at;
+    const settled = steady >= (scrolled ? 2 : 1);
+    const pointer = settled && reached ? await pointerGoesTo(id, frame, located) : "elsewhere";
+    if (pointer === "target") return located;
+    scroll = !scrolled && (!reached || (settled && pointer === "elsewhere"));
+    if (scroll) {
+      scrolled = true;
+      continue;
+    }
+    if (settled && (reached || "ref" in target)) tries += 1;
+    if (tries === FRAME_SETTLE_TRIES || Date.now() > deadline) {
+      if ("ref" in target || pointer === "unseen") return located;
+      throw new BrowserCommandError(
+        "failed",
+        `The page hides or covers ${targetWords(target)} in an embedded frame, so a click does not reach it. Take a new snapshot.`,
+      );
+    }
+    await sleep(FRAME_SETTLE_STEP_MS);
+  }
+}
+
+async function locateOnce(
+  id: number,
+  target: ClientBrowserTarget,
+  frame: Frame | undefined,
+  focus: boolean,
+  purpose: Purpose,
+  scroll: boolean,
+): Promise<{ located: Located; reached: boolean }> {
   const gone = `No element matches ${targetWords(target)}. Take a new snapshot.`;
-  const value: DynamicRecord = await inPage(id, pageLocate, { target, focus, interactive, purpose }, frame).catch(
-    (error: unknown) => {
-      if (!frame || endsCommand(error)) throw error;
-      return { found: false, reason: gone };
-    },
-  );
+  const frames = frame ? await listFrames(id) : new Map<string, Frame>();
+  if (frame && !sameSite(frame, frames.get(frame.id))) throw new BrowserCommandError("failed", gone);
+  const whole = frame !== undefined;
+  const input = { target, focus, probe: false, scroll, whole, interactive: searched(purpose), purpose };
+  const value: DynamicRecord = await inPage(id, pageLocate, input, frame).catch((error: unknown) => {
+    if (!frame || endsCommand(error)) throw error;
+    return { found: false, reason: gone };
+  });
   if (value.found !== true) throw new BrowserCommandError("failed", isString(value.reason) ? value.reason : gone);
-  const box = frame ? await frameBox(id, frame, await listFrames(id)).catch(quiet) : null;
-  if (frame && !box) throw new BrowserCommandError("failed", gone);
   const { x, y, label, href, download, password, payment, dropdown } = value;
   if (
     !isNumber(x) ||
@@ -1186,7 +1319,13 @@ async function locate(
     !isBoolean(dropdown)
   )
     throw new BrowserCommandError("failed", "The page did not answer.");
-  return { x: x + (box?.x ?? 0), y: y + (box?.y ?? 0), label, href, download, password, payment, dropdown };
+  const box = frame ? await frameBox(id, frame, frames, { x, y }).catch(quiet) : null;
+  if (frame && !box) throw new BrowserCommandError("failed", gone);
+  const at = { x: x + (box?.x ?? 0), y: y + (box?.y ?? 0) };
+  return {
+    located: { ...at, label, href, download, password, payment, dropdown },
+    reached: value.hit === true && box?.hit !== false,
+  };
 }
 
 async function mouseClick(id: number, x: number, y: number): Promise<void> {
@@ -1210,9 +1349,10 @@ async function click(
   from: string | undefined,
 ): Promise<ClientBrowserResult> {
   await context.allow("site", url, targetWords(target));
-  await allowFrame(url, frameOf(id, target), targetWords(target), context);
+  const frame = await targetFrame(id, target, "click");
+  await allowFrame(url, frame, targetWords(target), context);
   await attachForInput(id);
-  const found = await locate(id, target, false, "click");
+  const found = await locate(id, target, frame, false, "click");
   if (looksLikeGrant(url) || looksLikeGrant(found.href)) await context.allow("sign-in", url, found.label);
   if (found.download) await context.allow("download", url, found.href || found.label);
   await overlay(id, "click", found.x, found.y);
@@ -1232,11 +1372,11 @@ async function focusAllowedField(
   context: CommandContext,
 ): Promise<{ found: Located; frame: Frame | undefined }> {
   const { target } = command;
-  const frame = frameOf(id, target);
   await context.allow("site", url, targetWords(target));
+  const frame = await targetFrame(id, target, command.kind);
   await allowFrame(url, frame, targetWords(target), context);
   await attachForInput(id);
-  const found = await locate(id, target, false, command.kind);
+  const found = await locate(id, target, frame, false, command.kind);
   if (command.kind === "type" && found.dropdown) throw new BrowserCommandError("failed", TYPED_AT_DROPDOWN);
   const site = frameSite(frame, url);
   if (found.password) await context.allow("password", site, found.label);
@@ -1244,7 +1384,7 @@ async function focusAllowedField(
   if (looksLikeGrant(url)) await context.allow("sign-in", url, found.label);
   await overlay(id, "point", found.x, found.y);
   agentControls(id);
-  await locate(id, target, true, command.kind);
+  await locate(id, target, frame, true, command.kind);
   return { found, frame };
 }
 
@@ -1867,11 +2007,36 @@ function pageSelect(values: string[]) {
   };
 }
 
+function pageWatchPointer() {
+  globalThis.openbotPointed = undefined;
+  if (globalThis.openbotPointer) return {};
+  globalThis.openbotPointer = (event) => {
+    globalThis.openbotPointed = event.composedPath();
+  };
+  window.addEventListener("mousemove", globalThis.openbotPointer, { capture: true, passive: true });
+  return {};
+}
+
+function pagePointed() {
+  const wanted = globalThis.openbotTarget?.deref();
+  const path = globalThis.openbotPointed;
+  globalThis.openbotPointed = undefined;
+  if (!wanted || !path) return { seen: path !== undefined, reached: false };
+  const under = path[0] instanceof Node && path[0].contains(wanted);
+  return {
+    seen: true,
+    reached: path.includes(wanted) || (under && getComputedStyle(wanted).pointerEvents === "none"),
+  };
+}
+
 function pageLocate(input: {
   target: ClientBrowserTarget;
   focus: boolean;
+  probe: boolean;
+  scroll: boolean;
+  whole: boolean;
   interactive: string;
-  purpose: "click" | "type" | "select";
+  purpose: Purpose;
 }) {
   const { target } = input;
   const visible = (element: Element) => {
@@ -1956,7 +2121,7 @@ function pageLocate(input: {
         if (settled || !element) element = candidate;
         if (settled) break;
       }
-      if (!loose && name.includes(wanted)) loose = candidate;
+      if (!input.whole && !loose && name.includes(wanted)) loose = candidate;
     }
     if (namedDropdown && shownName(namedDropdown).toLowerCase() === wanted) element ??= namedDropdown;
     element ??= loose;
@@ -1965,7 +2130,9 @@ function pageLocate(input: {
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const parent = node.parentElement;
         if (parent && visible(parent) && (node.textContent ?? "").toLowerCase().includes(wanted)) {
-          element = parent.closest(input.interactive) ?? parent;
+          const candidate = parent.closest(input.interactive) ?? parent;
+          if (input.whole && nameOf(candidate).toLowerCase() !== wanted) continue;
+          element = candidate;
           break;
         }
       }
@@ -1982,8 +2149,25 @@ function pageLocate(input: {
     }
   }
   if (!element) return { found: false };
+  if (input.probe) {
+    const plain = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+    const wanted = "text" in target ? plain(target.text) : null;
+    const probed = fieldOf(element);
+    const dropdown = probed instanceof HTMLSelectElement;
+    const typesInto = input.purpose === "type" && !dropdown && probed.contains(element);
+    const names = typesInto
+      ? ["aria-label", "placeholder", "title"].map((name) => probed.getAttribute(name))
+      : [nameOf(element)];
+    const fits = { click: true, type: dropdown || takesText(element), select: dropdown }[input.purpose];
+    return {
+      found: true,
+      dropdown,
+      named: fits && (wanted === null || names.some((name) => plain(name) === wanted)),
+    };
+  }
   const field = fieldOf(element);
   globalThis.openbotField = new WeakRef(field);
+  globalThis.openbotTarget = new WeakRef(element);
   const opaque = (node: Element) =>
     node instanceof HTMLIFrameElement ||
     node instanceof HTMLFrameElement ||
@@ -1997,7 +2181,7 @@ function pageLocate(input: {
     x = target.x;
     y = target.y;
   } else {
-    element.scrollIntoView({ block: "center", inline: "center" });
+    if (input.scroll) element.scrollIntoView({ block: "center", inline: "center" });
     const box = element.getBoundingClientRect();
     x = box.left + box.width / 2;
     y = box.top + box.height / 2;
@@ -2015,8 +2199,13 @@ function pageLocate(input: {
   }
   const role = element.getAttribute("role") ?? element.tagName.toLowerCase();
   const name = nameOf(element).slice(0, 80);
+  const root = element.getRootNode();
+  const top = root instanceof Document || root instanceof ShadowRoot ? root.elementFromPoint(x, y) : null;
   return {
     found: true,
+    hit:
+      top !== null &&
+      (element.contains(top) || (top.contains(element) && getComputedStyle(element).pointerEvents === "none")),
     x: Math.round(x),
     y: Math.round(y),
     label: name ? `${role} "${name}"` : role,
