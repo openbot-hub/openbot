@@ -4,7 +4,12 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { type ReadSharedTableInput, SHARED_TABLE_READ_LIMITS, type SharedTableFilter } from "@openbot/contracts/ipc";
+import {
+  type ReadSharedTableInput,
+  SHARED_TABLE_READ_LIMITS,
+  type SharedTableCell,
+  type SharedTableFilter,
+} from "@openbot/contracts/ipc";
 import { registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -166,6 +171,37 @@ async function checkUserPages(tables: AgentTables) {
     cut.rows.every(([body]) => typeof body === "string" && body.length === cutAt + 1 && !body.includes("saved-")),
     "a secret at the cut of a long text was shown in part",
   );
+  const wide: Record<string, { rows: number; pageBytes: number }> = {};
+  for (const [name, columnCount, letter] of [
+    ["user_wide_text", 20, "a"],
+    ["user_wide_cjk", 20, "漢"],
+    ["user_wide_most", 1_500, "\u0001"],
+  ] as const) {
+    const columns = Array.from({ length: columnCount }, (_, index) => `c${index}`);
+    const body = `${letter.repeat(cutAt - 10)} ${savedSecret} ${letter.repeat(cutAt * 2)}`;
+    await write(`CREATE TABLE ${name} (${columns.join(", ")})`);
+    await write(`INSERT INTO ${name} (c0) VALUES ('before')`);
+    await write(`INSERT INTO ${name} SELECT ${columns.map(() => "?1").join(", ")}`, [body]);
+    await write(`INSERT INTO ${name} (c0) VALUES ('after')`);
+    const rows: SharedTableCell[][] = [];
+    for (let offset: number | null = 0; offset !== null; ) {
+      const page = await read(name, { offset });
+      const bytes = Buffer.byteLength(JSON.stringify(page.rows));
+      assert.ok(bytes <= SHARED_TABLE_READ_LIMITS.pageBytes, `${name}: a page has ${bytes} bytes`);
+      wide[name] = { rows: rows.push(...page.rows), pageBytes: Math.max(bytes, wide[name]?.pageBytes ?? 0) };
+      offset = page.next;
+    }
+    assert.deepEqual(
+      [rows.length, rows[0]?.[0], rows[2]?.[0]],
+      [3, "before", "after"],
+      `${name}: a row was not reached`,
+    );
+    assert.ok(
+      rows[1]?.every((cell) => typeof cell === "string" && cell.endsWith("…") && !cell.includes("saved-")),
+      `${name}: a long text was not marked as cut, or showed a part of a secret`,
+    );
+    if (columnCount === 20) assert.ok(rows[1]?.every((cell) => typeof cell === "string" && cell.length > 4_000));
+  }
   const refusals: string[] = [];
   for (const name of ["openbot_metadata", "sqlite_master", "not_there"])
     refusals.push(
@@ -175,9 +211,9 @@ async function checkUserPages(tables: AgentTables) {
       ),
     );
   assert.deepEqual(new Set(refusals), new Set(["This table no longer exists."]));
-  for (const name of [table, "user_keys", "user_long", "user_cut", "user_numbers"])
+  for (const name of [table, "user_keys", "user_long", "user_cut", "user_numbers", ...Object.keys(wide)])
     await Effect.runPromise(tables.removeAsUser(name));
-  return { rows: seen.length, longPageRows: long.rows.length, refusals };
+  return { rows: seen.length, longPageRows: long.rows.length, wide, refusals };
 }
 
 async function checkDeletedOwner(tables: AgentTables, deletedAgents: Set<string>) {

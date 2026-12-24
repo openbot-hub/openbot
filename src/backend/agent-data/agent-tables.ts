@@ -48,9 +48,14 @@ export interface AgentDatabaseWriteResult {
   lastInsertRowid: number | null;
 }
 
+type AgentTableResult = { ok: true; value: AgentDatabaseRows } | { ok: false; message: string; overPageSize?: boolean };
+
 const DIRECTORY = "Data";
 const FILE_NAME = "agent-data.db";
 const SECRET_MARGIN_CHARS = 16_000;
+const PAGE_CELL_CHARS = SHARED_TABLE_READ_LIMITS.cellText + SECRET_MARGIN_CHARS;
+const WIDE_ROW_BYTES = 16_000_000;
+const MAX_JSON_BYTES_PER_CHAR = 6;
 
 const HIDDEN_TABLES = `name NOT LIKE 'sqlite~_%' ESCAPE '~' AND name <> '${AGENT_DATABASE_METADATA_TABLE}'`;
 
@@ -137,35 +142,72 @@ export class AgentTables {
         ...(/\bWITHOUT\s+ROWID\b/iu.test(String(schema.rows[0]?.[0] ?? "")) ? [] : ["rowid"]),
       ];
       const count = yield* this.#readForUser(`SELECT COUNT(*) ${matching.sql}`, matching.parameters);
-      const page = yield* this.#readForUser(
+      const page = yield* this.#readRowsForUser(
         `SELECT * ${matching.sql}${order.length > 0 ? ` ORDER BY ${order.join(", ")}` : ""} LIMIT ? OFFSET ?`,
-        [...matching.parameters, SHARED_TABLE_READ_LIMITS.rows, input.offset],
+        matching.parameters,
+        input.offset,
+        columns,
       );
       const total = Number(count.rows[0]?.[0] ?? 0);
       const end = input.offset + page.rows.length;
       return {
         columns: page.columns,
-        rows: page.rows.map((row) => row.map(cellForUser)),
+        rows: page.rows,
         total,
         next: page.rows.length > 0 && end < total ? end : null,
       };
     });
   }
 
-  #readForUser(sql: string, parameters: AgentDatabaseParameter[]): Effect.Effect<AgentDatabaseRows, AgentTablesError> {
-    return Effect.gen({ self: this }, function* (): Effect.fn.Return<AgentDatabaseRows, AgentTablesError> {
-      const result = yield* this.#send({
-        mode: "read",
-        sql,
-        parameters,
-        limits: {
-          ...AGENT_DATABASE_LIMITS,
-          maxResultBytes: SHARED_TABLE_READ_LIMITS.pageBytes,
-          maxCellChars: SHARED_TABLE_READ_LIMITS.cellText + SECRET_MARGIN_CHARS,
-        },
-      });
-      return result.ok ? result.value : yield* new AgentTablesError({ message: redactPostText(result.message) });
+  #readRowsForUser(
+    sql: string,
+    parameters: AgentDatabaseParameter[],
+    offset: number,
+    columns: readonly string[],
+  ): Effect.Effect<Pick<SharedTablePage, "columns" | "rows">, AgentTablesError> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<
+      Pick<SharedTablePage, "columns" | "rows">,
+      AgentTablesError
+    > {
+      const page = yield* this.#sendForUser(sql, [...parameters, SHARED_TABLE_READ_LIMITS.rows, offset]);
+      if (page.ok || !page.overPageSize) {
+        const { columns: names, rows } = yield* readResult(page);
+        return { columns: names, rows: rows.map((row) => row.map((cell) => cellForUser(cell, PAGE_CELL_CHARS))) };
+      }
+      const nameBytes = jsonBytes(columns);
+      const cellBytes = (WIDE_ROW_BYTES - nameBytes) / columns.length;
+      const readChars = Math.min(PAGE_CELL_CHARS, Math.floor(cellBytes / MAX_JSON_BYTES_PER_CHAR) - 2);
+      const wide = yield* readResult(
+        yield* this.#sendForUser(sql, [...parameters, 1, offset], {
+          maxResultBytes: WIDE_ROW_BYTES,
+          maxCellChars: readChars,
+        }),
+      );
+      return {
+        columns: wide.columns,
+        rows: wide.rows.map((row) =>
+          fitRow(
+            row.map((cell) => cellForUser(cell, readChars)),
+            SHARED_TABLE_READ_LIMITS.pageBytes - nameBytes,
+          ),
+        ),
+      };
     });
+  }
+
+  #readForUser(sql: string, parameters: AgentDatabaseParameter[]): Effect.Effect<AgentDatabaseRows, AgentTablesError> {
+    return this.#sendForUser(sql, parameters).pipe(Effect.flatMap(readResult));
+  }
+
+  #sendForUser(
+    sql: string,
+    parameters: AgentDatabaseParameter[],
+    limits: Pick<AgentDatabaseLimits, "maxResultBytes" | "maxCellChars"> = {
+      maxResultBytes: SHARED_TABLE_READ_LIMITS.pageBytes,
+      maxCellChars: PAGE_CELL_CHARS,
+    },
+  ): Effect.Effect<AgentTableResult, AgentTablesError> {
+    return this.#send({ mode: "read", sql, parameters, limits: { ...AGENT_DATABASE_LIMITS, ...limits } });
   }
 
   query(
@@ -469,11 +511,8 @@ export class AgentTables {
     protectedTables?: string[];
     provision?: boolean;
     limits?: AgentDatabaseLimits;
-  }): Effect.Effect<AgentDatabaseCheck<AgentDatabaseRows>, AgentTablesError> {
-    return Effect.gen({ self: this }, function* (): Effect.fn.Return<
-      AgentDatabaseCheck<AgentDatabaseRows>,
-      AgentTablesError
-    > {
+  }): Effect.Effect<AgentTableResult, AgentTablesError> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<AgentTableResult, AgentTablesError> {
       const statement: Omit<AgentDatabaseStatement, "id"> = {
         kind: "statement",
         databasePath: this.#path,
@@ -492,7 +531,9 @@ export class AgentTables {
         if (!ready.ok) return ready;
         outcome = yield* this.#supervisor.send(statement);
       }
-      return outcome.ok ? { ok: true, value: outcome.result } : { ok: false, message: outcome.failure.message };
+      if (outcome.ok) return { ok: true, value: outcome.result };
+      const { kind, message } = outcome.failure;
+      return { ok: false, message, overPageSize: kind === "size-limit" };
     });
   }
 }
@@ -539,16 +580,41 @@ function likePatterns(text: string): string[] {
   return [...spellings].map((spelling) => `%${spelling.replace(/[\\%_]/gu, "\\$&")}%`);
 }
 
-function shortText(text: string): string {
-  const limit = SHARED_TABLE_READ_LIMITS.cellText;
+function readResult(result: AgentTableResult): Effect.Effect<AgentDatabaseRows, AgentTablesError> {
+  return result.ok
+    ? Effect.succeed(result.value)
+    : Effect.fail(new AgentTablesError({ message: redactPostText(result.message) }));
+}
+
+function jsonBytes(value: unknown): number {
+  return Buffer.byteLength(JSON.stringify(value));
+}
+
+function shortText(text: string, limit: number): string {
   return text.length > limit ? `${text.slice(0, limit)}…` : text;
 }
 
-function cellForUser(value: AgentDatabaseValue): SharedTableCell {
+function textForUser(text: string, readChars: number): string {
+  const redacted = redactPostText(text);
+  if (text.length <= readChars) return redacted;
+  return `${redacted.slice(0, Math.max(0, redacted.length - 1 - SECRET_MARGIN_CHARS))}…`;
+}
+
+function cellForUser(value: AgentDatabaseValue, readChars: number): SharedTableCell {
   if (value === null) return null;
-  if (typeof value === "string") return shortText(redactPostText(value));
+  if (typeof value === "string") return shortText(textForUser(value, readChars), SHARED_TABLE_READ_LIMITS.cellText);
   if (typeof value === "number") return Number.isFinite(value) ? value : String(value);
   return { bytes: value.blobBytes };
+}
+
+function fitRow(cells: SharedTableCell[], maxBytes: number): SharedTableCell[] {
+  let fitted = cells;
+  let limit: number = SHARED_TABLE_READ_LIMITS.cellText;
+  while (limit > 0 && jsonBytes(fitted) > maxBytes) {
+    limit = Math.floor(limit / 2);
+    fitted = cells.map((cell) => (typeof cell === "string" ? shortText(cell, limit) : cell));
+  }
+  return fitted;
 }
 
 function quote(name: string): string {
