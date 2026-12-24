@@ -1443,6 +1443,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Kan de variabelen van {name} niet laden.",
   "mobile.server.environment.invalid": "Verbeter eerst de namen.",
   "mobile.server.providers.disconnect": "Ontkoppelen",
+  "mobile.server.providers.deleteTitle": "{name} verwijderen",
+  "mobile.server.providers.deleteBody":
+    "Verwijdert de CLI die OpenBot voor {name} heeft gedownload ({size}). Accounts, aanmeldingen en agents blijven.",
   "mobile.server.providers.disconnectTitle": "{name} ontkoppelen?",
   "mobile.server.providers.disconnectBody":
     "OpenBot meldt {provider} af op de server. De agents wachten tot je {provider} opnieuw koppelt.",

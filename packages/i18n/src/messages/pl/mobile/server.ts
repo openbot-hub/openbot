@@ -1597,6 +1597,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Nie udało się wczytać zmiennych {name}.",
   "mobile.server.environment.invalid": "Najpierw popraw nazwy.",
   "mobile.server.providers.disconnect": "Rozłącz",
+  "mobile.server.providers.deleteTitle": "Usuń {name}",
+  "mobile.server.providers.deleteBody":
+    "Usuwa CLI pobrane przez OpenBot dla {name} ({size}). Konta, logowania i agenci zostają.",
   "mobile.server.providers.disconnectTitle": "Rozłączyć {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot wylogowuje {provider} na serwerze. Agenci czekają, aż ponownie połączysz {provider}.",

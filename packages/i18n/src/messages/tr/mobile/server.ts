@@ -1460,6 +1460,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "{name} değişkenleri yüklenemedi.",
   "mobile.server.environment.invalid": "Önce adları düzeltin.",
   "mobile.server.providers.disconnect": "Bağlantıyı kes",
+  "mobile.server.providers.deleteTitle": "{name} sil",
+  "mobile.server.providers.deleteBody":
+    "OpenBot'un {name} için indirdiği CLI silinir ({size}). Hesaplar, oturumlar ve ajanlar kalır.",
   "mobile.server.providers.disconnectTitle": "{name} bağlantısı kesilsin mi?",
   "mobile.server.providers.disconnectBody":
     "OpenBot sunucuda {provider} oturumunu kapatır. Ajanlar {provider} yeniden bağlanana kadar bekler.",

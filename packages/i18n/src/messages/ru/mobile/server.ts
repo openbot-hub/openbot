@@ -1589,6 +1589,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Не удалось загрузить переменные {name}.",
   "mobile.server.environment.invalid": "Сначала исправьте имена.",
   "mobile.server.providers.disconnect": "Отключить",
+  "mobile.server.providers.deleteTitle": "Удалить {name}",
+  "mobile.server.providers.deleteBody":
+    "Удаляет CLI, который OpenBot загрузил для {name} ({size}). Аккаунты, входы и агенты останутся.",
   "mobile.server.providers.disconnectTitle": "Отключить {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot выходит из {provider} на сервере. Агенты ждут, пока вы снова не подключите {provider}.",

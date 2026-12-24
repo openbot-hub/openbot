@@ -1626,6 +1626,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "לא ניתן לטעון את המשתנים של {name}.",
   "mobile.server.environment.invalid": "תקנו קודם את השמות.",
   "mobile.server.providers.disconnect": "ניתוק",
+  "mobile.server.providers.deleteTitle": "מחיקת {name}",
+  "mobile.server.providers.deleteBody":
+    "מוחק את ה-CLI ש-OpenBot הוריד עבור {name} ({size}). חשבונות, התחברויות וסוכנים נשארים.",
   "mobile.server.providers.disconnectTitle": "לנתק את {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot מתנתק מ-{provider} בשרת. הסוכנים שלו ממתינים עד שיתבצע חיבור מחדש ל-{provider}.",

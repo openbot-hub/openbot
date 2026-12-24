@@ -1488,6 +1488,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Impossibile caricare le variabili di {name}.",
   "mobile.server.environment.invalid": "Correggi prima i nomi.",
   "mobile.server.providers.disconnect": "Disconnetti",
+  "mobile.server.providers.deleteTitle": "Elimina {name}",
+  "mobile.server.providers.deleteBody":
+    "Elimina la CLI che OpenBot ha scaricato per {name} ({size}). Account, accessi e agenti restano.",
   "mobile.server.providers.disconnectTitle": "Disconnettere {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot esce da {provider} sul server. I suoi agenti attendono finché non ricolleghi {provider}.",

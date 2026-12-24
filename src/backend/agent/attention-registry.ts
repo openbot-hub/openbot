@@ -169,6 +169,7 @@ import {
   questionPromptText,
   type SavedLoginSkip,
   savedLoginWaitNote,
+  secureSubmitAlertNote,
   skippedLateAnswerText,
   spokenTurnPromptNote,
   type TakeoverPageChange,
@@ -821,6 +822,7 @@ interface PendingBrowserTakeover {
   clearedCode?: ClearedSecretCode;
   recovering?: true;
   stopped?: true;
+  pageAlert?: string;
   params: DynamicToolCallParams;
   request: BrowserTakeoverRequest;
   resolve: (result: DynamicToolResult) => void;
@@ -1891,6 +1893,8 @@ export class AttentionRegistry {
         ),
       );
       if (this.#takeovers.get(input.requestId) !== pending) return;
+      const pageAlert = secret.pageAlert();
+      if (pageAlert !== undefined) pending.pageAlert = pageAlert;
       if (outcome === "address-blocked") pending.secureInputFailed = SECURE_INPUT_ADDRESS_BLOCKED;
       else if (outcome !== "takeover") {
         if (outcome !== "submitted") {
@@ -1913,9 +1917,10 @@ export class AttentionRegistry {
       if (pending.vaultLoginId !== undefined && this.#routines.runsTurn(pending.request.turnId)) {
         const cause = pending.secureInputFailed || SECURE_INPUT_CAUSE_UNKNOWN;
         const reason = retryStep ? `${cause} ${retryStep}` : cause;
+        const alert = pageAlert === undefined ? "" : ` ${secureSubmitAlertNote(pageAlert)}`;
         pending.resolve(
           browserTakeoverError(
-            `OpenBot could not finish filling saved login ${pending.vaultLoginId}. ${reason} ${ROUTINE_SAVED_LOGIN_NOT_FILLED}`,
+            `OpenBot could not finish filling saved login ${pending.vaultLoginId}. ${reason}${alert} ${ROUTINE_SAVED_LOGIN_NOT_FILLED}`,
           ),
         );
         this.#resolveBrowserTakeover(input.requestId, pending, "cancel");
@@ -4044,7 +4049,7 @@ export class AttentionRegistry {
     this.#scriptSkippedLogins.delete(tabId);
     const withCode = pending.secret.withCode;
     const codeFields =
-      'A code field has autocomplete="one-time-code", or is a text, tel, or number input with a word such as otp, totp, authentication code, or verification code in its id, name, aria-label, placeholder, title, or label, or a field named "code" or "passcode" whose form, or the nearest part of the page around it, shows text that names an authenticator app and no email or SMS. A password input is a code field only with such a word, and with no password word or password autocomplete. Its name and label have no backup, recovery, mail, phone, SMS, name, label, promo, coupon, voucher, discount, gift, invite, referral, zip, postal, country, card, CVC, CVV, or CSC word.';
+      'A code field has autocomplete="one-time-code", or is a text, tel, or number input with a word such as otp, totp, authentication code, or verification code in its id, name, aria-label, placeholder, title, or label, or a field named "code" or "passcode", also in another language that OpenBot supports, whose form, or the nearest part of the page around it, shows text that names an authenticator app and no email or SMS. A password input is a code field only with such a word, and with no password word or password autocomplete. Its name and label have no backup, recovery, mail, phone, SMS, name, label, promo, coupon, voucher, discount, gift, invite, referral, zip, postal, country, card, CVC, CVV, or CSC word.';
     if (pending.secret.vaultFillable !== true) {
       waitNote(kind === "password" ? "field-kind" : "code-field-kind");
       return skip(
@@ -4240,6 +4245,7 @@ export class AttentionRegistry {
         page,
         signInUnchecked,
         pending.clearedCode,
+        pending.pageAlert,
       );
       this.#sendLateAnswer(
         pending.request.agentId,
@@ -4260,6 +4266,7 @@ export class AttentionRegistry {
         page,
         signInUnchecked,
         pending.clearedCode,
+        pending.pageAlert,
       ),
     );
   }

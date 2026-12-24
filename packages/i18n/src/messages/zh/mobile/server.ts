@@ -1364,6 +1364,8 @@ export const messages = {
   "mobile.server.environment.loadFailed": "无法加载 {name} 的变量。",
   "mobile.server.environment.invalid": "请先修正名称。",
   "mobile.server.providers.disconnect": "断开连接",
+  "mobile.server.providers.deleteTitle": "删除 {name}",
+  "mobile.server.providers.deleteBody": "删除 OpenBot 为 {name} 下载的 CLI（{size}）。账户、登录和智能体会保留。",
   "mobile.server.providers.disconnectTitle": "断开 {name}？",
   "mobile.server.providers.disconnectBody":
     "OpenBot 会在服务器上退出 {provider}。其智能体会等待，直到你重新连接 {provider}。",

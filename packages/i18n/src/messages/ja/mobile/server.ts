@@ -1442,6 +1442,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "{name} の変数を読み込めませんでした。",
   "mobile.server.environment.invalid": "先に名前を修正してください。",
   "mobile.server.providers.disconnect": "接続を解除",
+  "mobile.server.providers.deleteTitle": "{name} を削除",
+  "mobile.server.providers.deleteBody":
+    "OpenBot が {name} 用にダウンロードした CLI（{size}）を削除します。アカウント、サインイン、エージェントは残ります。",
   "mobile.server.providers.disconnectTitle": "{name} の接続を解除しますか？",
   "mobile.server.providers.disconnectBody":
     "OpenBot はサーバー上で {provider} からサインアウトします。エージェントは {provider} を再接続するまで待機します。",

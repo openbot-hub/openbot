@@ -75,13 +75,20 @@ const UNSAVED_PAGE = `<!doctype html><meta charset="utf-8"><title>unsaved</title
 <input id="note"><a id="leave" href="/done">Leave</a><a id="jump" href="#below">Jump</a><p id="below">Below</p>
 <script>window.guard = (event) => event.preventDefault(); addEventListener("beforeunload", guard);</script>`;
 
+const SIGN_IN_PASSWORD = "Fixture-pass-41";
+const SIGN_IN_PAGE = `<!doctype html><meta charset="utf-8"><title>sign-in</title>
+<form onsubmit="return false"><input id="user" autocomplete="username" value="fixture">
+<input id="pw" type="password" autocomplete="current-password">
+<button id="go" type="button" onclick="alert('Wrong password ' + document.getElementById('pw').value); document.title = 'refused'">Sign in</button></form>`;
+
 let passwordChecks = 0;
 let gateLoads = 0;
 let statusSaves = 0;
 
 const server = createServer((request, response) => {
   response.setHeader("Content-Type", "text/html; charset=utf-8");
-  if (request.url === "/check") {
+  if (request.url === "/sign-in") response.end(SIGN_IN_PAGE);
+  else if (request.url === "/check") {
     passwordChecks += 1;
     response.statusCode = 403;
     response.end();
@@ -195,8 +202,8 @@ async function main(): Promise<void> {
       call("click", { tabId, target: { kind: "css", selector } }, turnId);
     const answer = (tabId: string, dialogId: string, accept: boolean, turnId = TURN_ID) =>
       call("handle_dialog", { tabId, dialogId, accept }, turnId);
-    const open = async (): Promise<{ tabId: string; contents: WebContents }> => {
-      const tab = await runCauseEffect(host.open(`${origin}/page-${++sequence}`, THREAD_ID, "fixture-agent"));
+    const open = async (path = `/page-${++sequence}`): Promise<{ tabId: string; contents: WebContents }> => {
+      const tab = await runCauseEffect(host.open(`${origin}${path}`, THREAD_ID, "fixture-agent"));
       const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
       assert(contents, "Missing fixture contents.");
       return { tabId: tab.id, contents };
@@ -443,6 +450,40 @@ async function main(): Promise<void> {
       assert.match(text(snapshot), /Session expired/);
       assert(!text(snapshot).includes("hunter2"), "The alert text kept a secret.");
       recordCases("page-alert-reported-to-agent");
+    }
+
+    {
+      const { tabId, contents } = await open("/sign-in");
+      const box = nextBox();
+      const secret = await runCauseEffect(
+        host.prepareSecret({
+          namespace: "openbot_browser",
+          tool: "submit_secret",
+          arguments: {
+            tabId,
+            method: "password",
+            targets: [{ kind: "css", selector: "#pw" }],
+            submission: "click",
+            submitTarget: { kind: "css", selector: "#go" },
+          },
+          ownerAgentId: "fixture-agent",
+          threadId: THREAD_ID,
+          turnId: TURN_ID,
+          callId: `dialogs-${++sequence}`,
+        }),
+      );
+      assert.equal(await runCauseEffect(secret.submit(SIGN_IN_PASSWORD, false)), "submitted");
+      assert.equal(await title(contents), "refused");
+      assert.equal((await box).aborted, true, "Electron's box stayed open after the sign-in alert.");
+      recordCases("secure-submit-alert-accepted");
+      const alert = secret.pageAlert();
+      assert.match(alert ?? "", /Wrong password/);
+      assert(!alert?.includes(SIGN_IN_PASSWORD), "The sign-in alert text kept the password.");
+      recordCases("secure-submit-alert-returned-without-secret");
+      const snapshot = await call("snapshot", { tabId, image: "never" });
+      assert.equal(snapshot.success, true, text(snapshot));
+      assert(!text(snapshot).includes(SIGN_IN_PASSWORD), "The snapshot kept the password.");
+      recordCases("secure-submit-tab-usable-after-alert");
     }
 
     {
