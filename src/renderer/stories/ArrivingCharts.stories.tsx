@@ -44,20 +44,10 @@ function StreamingReply(props: { charts: number }) {
   return <StoryConversation messages={reply(text.slice(0, length()), length() < text.length)} />;
 }
 
-function FinishedChart(props: { source: string }) {
-  const [streaming, setStreaming] = createSignal(true);
-  const timer = setTimeout(() => setStreaming(false), TICK_MS);
-  onCleanup(() => clearTimeout(timer));
+function WholeChart(props: { source: string }) {
   return (
     <div class="message-copy message-markdown">
-      <MarkdownMessageText
-        body={props.source}
-        agentReply
-        streaming={streaming()}
-        agents={[]}
-        onSelectAgent={fn()}
-        onOpenLink={fn()}
-      />
+      <MarkdownMessageText body={props.source} agentReply arriving agents={[]} onSelectAgent={fn()} onOpenLink={fn()} />
     </div>
   );
 }
@@ -71,7 +61,7 @@ function EveryChart() {
       </Button>
       <Show when={round()} keyed>
         <div style={{ display: "grid", gap: "24px", "grid-template-columns": "repeat(auto-fill, minmax(480px, 1fr))" }}>
-          <For each={charts}>{(source) => <FinishedChart source={source} />}</For>
+          <For each={charts}>{(source) => <WholeChart source={source} />}</For>
         </div>
       </Show>
     </div>

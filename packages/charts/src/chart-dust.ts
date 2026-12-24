@@ -29,6 +29,7 @@ const LINGER_MS = 800;
 const TOTAL_MS = LEAD_MS + DRAW_MS + LINGER_MS;
 const SOFT_EDGE = 0.03;
 const VISIBLE_SHARE = 0.35;
+const VISIBLE_STEPS = Array.from({ length: 21 }, (_, step) => (step * VISIBLE_SHARE) / 20);
 const LAYOUT_FRAMES = 240;
 const GLOW_RATIO = 0.5;
 const PIXEL_STEP = 2;
@@ -205,6 +206,13 @@ async function drawnPlot(host: HTMLElement): Promise<HTMLElement | null> {
   return null;
 }
 
+function isInView({ intersectionRatio, intersectionRect, rootBounds }: IntersectionObserverEntry): boolean {
+  return (
+    intersectionRatio >= VISIBLE_SHARE ||
+    (rootBounds !== null && rootBounds.height > 0 && intersectionRect.height >= rootBounds.height * VISIBLE_SHARE)
+  );
+}
+
 export function playChartDust(host: HTMLElement): () => void {
   let frame = 0;
   let ended = false;
@@ -245,11 +253,10 @@ export function playChartDust(host: HTMLElement): () => void {
     frame = requestAnimationFrame(tick);
   };
 
-  const play = async () => {
-    const plot = await drawnPlot(host);
-    const read = plot && !ended ? await readChartMarks(plot) : null;
+  const play = async (plot: HTMLElement) => {
+    const read = await readChartMarks(plot);
     if (ended) return;
-    if (!plot || !read) {
+    if (!read) {
       end();
       return;
     }
@@ -273,13 +280,20 @@ export function playChartDust(host: HTMLElement): () => void {
 
   const seen = new IntersectionObserver(
     (entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
+      const plot = entries.find(isInView)?.target;
+      if (!(plot instanceof HTMLElement)) return;
       seen.disconnect();
-      play().catch(end);
+      play(plot).catch(end);
     },
-    { threshold: VISIBLE_SHARE },
+    { threshold: VISIBLE_STEPS },
   );
+  const watch = async () => {
+    const plot = await drawnPlot(host);
+    if (ended) return;
+    if (plot) seen.observe(plot);
+    else end();
+  };
   host.dataset.waiting = "";
-  seen.observe(host);
+  watch().catch(end);
   return end;
 }

@@ -29,7 +29,7 @@ export function CodePreview(props: {
   document?: boolean | undefined;
   kind: CodePreviewKind;
   streaming?: boolean;
-  arriving?: boolean | undefined;
+  takeArrival?: (() => boolean) | undefined;
   onOpenLink: (url: string) => void;
   remoteContent?: boolean | undefined;
 }) {
@@ -51,7 +51,6 @@ export function CodePreview(props: {
   const [diagram, setDiagram] = createSignal<DiagramState>({ status: "drawing" });
   const [diagramAttempt, setDiagramAttempt] = createSignal(0);
   let diagramRun = 0;
-  let viewChanged = false;
   let card: HTMLElement | undefined;
   let expandButton: HTMLButtonElement | undefined;
   let resize: HTMLDivElement | undefined;
@@ -117,7 +116,7 @@ export function CodePreview(props: {
                   component={view()}
                   spec={spec()}
                   title={title()}
-                  arriving={!fill && !viewChanged && props.arriving}
+                  takeArrival={fill ? undefined : props.takeArrival}
                 />
               </Errored>
             )}
@@ -220,10 +219,7 @@ export function CodePreview(props: {
       class="message-preview"
       data-preview-kind={props.kind}
       value={view()}
-      onChange={(value: string) => {
-        viewChanged = true;
-        setView(value === "code" ? "code" : "preview");
-      }}
+      onChange={(value: string) => setView(value === "code" ? "code" : "preview")}
     >
       <CodeBlock
         block={props.block}

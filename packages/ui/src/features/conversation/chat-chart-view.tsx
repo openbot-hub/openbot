@@ -16,7 +16,7 @@ export type ChatChartViewProps = Readonly<{
   spec: ChatChartSpec;
   title: string;
   fit?: ChatChartFit | undefined;
-  arriving?: boolean | undefined;
+  takeArrival?: (() => boolean) | undefined;
 }>;
 
 export type ChatChartView = (props: ChatChartViewProps) => JSX.Element;

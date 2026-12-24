@@ -8,7 +8,9 @@ import { Loading, lazy, type ParentProps, Show, untrack } from "solid-js";
 
 const ChatChart = lazy(() => import("@openbot/charts/chat-chart").then((module) => ({ default: module.ChatChart })));
 const ArrivingChatChart = lazy(() =>
-  import("@openbot/charts/arriving-chat-chart").then((module) => ({ default: module.ArrivingChatChart })),
+  import("@openbot/charts/arriving-chat-chart")
+    .then((module) => ({ default: module.ArrivingChatChart }))
+    .catch(() => import("@openbot/charts/chat-chart").then((module) => ({ default: module.ChatChart }))),
 );
 const Sparkline = lazy(() => import("@openbot/charts/sparkline").then((module) => ({ default: module.Sparkline })));
 
@@ -30,7 +32,7 @@ function LazySparkline(props: SparklineViewProps): JSX.Element {
 }
 
 function LazyChatChart(props: ChatChartViewProps): JSX.Element {
-  const arriving = untrack(() => props.arriving === true);
+  const arriving = untrack(() => props.takeArrival?.() === true);
   return (
     <Loading>
       <Show when={arriving} fallback={<ChatChart spec={props.spec} title={props.title} fit={props.fit} />}>
