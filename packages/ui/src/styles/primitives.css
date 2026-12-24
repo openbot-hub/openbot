@@ -15,6 +15,11 @@
   user-select: none;
 }
 
+.ui-server-uploaded-logo {
+  border-radius: var(--openbot-radius-pill);
+  object-fit: cover;
+}
+
 :where(.ui-text)[data-tone="secondary"],
 :where(.ui-heading)[data-tone="secondary"] {
   color: var(--openbot-text-secondary);
