@@ -6186,10 +6186,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #usageAccounts(agent: AgentSummary, choice: AgentModelChoice): AgentModelChoice[] {
-    const pooled = sameAgentModelChoice(choice, agentModelChoice(agent))
-      ? this.#movesInPool(agent)
-      : this.#pooled(choice);
-    const members = pooled ? this.#readyPoolMembers(choice.provider, choice.model, agent.id) : [];
+    const members = this.#pooled(choice) ? this.#readyPoolMembers(choice.provider, choice.model, agent.id) : [];
     return members.length === 0
       ? [choice]
       : members.map(({ accountId }) => ({

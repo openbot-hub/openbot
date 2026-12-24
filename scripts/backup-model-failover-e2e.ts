@@ -38,6 +38,7 @@ const refusedModelsFile = join(root, "refused-models.json");
 const usageWindowFile = join(root, "usage-window-end");
 const usageReadLog = join(root, "usage-reads.jsonl");
 const usageReadModeFile = join(root, "usage-read-mode");
+const addedAccountUsageFile = join(root, "added-account-usage");
 const clockOffsetFile = join(root, "clock-offset");
 const heldTurnFile = join(root, "held-turn-release");
 const claudeExecutable = join(root, "claude");
@@ -532,7 +533,8 @@ function receive(request) {
       const now = Math.floor(clock() / 1000);
       const windowEnd = Number(fs.readFileSync(${JSON.stringify(usageWindowFile)}, "utf8")) || null;
       const full = windowEnd === null ? !reset && !balanceOnly : now < windowEnd;
-      const mode = fs.existsSync(${JSON.stringify(usageReadModeFile)}) ? fs.readFileSync(${JSON.stringify(usageReadModeFile)}, "utf8") : "";
+      const modeFile = process.env.CODEX_HOME === ${JSON.stringify(process.env.CODEX_HOME)} ? ${JSON.stringify(usageReadModeFile)} : ${JSON.stringify(addedAccountUsageFile)};
+      const mode = fs.existsSync(modeFile) ? fs.readFileSync(modeFile, "utf8") : "";
       fs.appendFileSync(${JSON.stringify(usageReadLog)}, JSON.stringify({ at: clock(), full, mode }) + "\\n");
       const answer = () => reply({ rateLimits: { limitId: "codex", primary: { usedPercent: mode.startsWith("used:") ? Number(mode.slice(5)) : full ? 100 : 0, windowDurationMins: 300, resetsAt: windowEnd ?? now + 3600 }, secondary: null }, rateLimitsByLimitId: null });
       if (mode === "fail") return write({ id: request.id, error: { code: -32603, message: "Usage is not available now." } });
@@ -900,7 +902,8 @@ function startService(providerAccounts?: InstanceType<typeof ProviderAccountStor
     preferredProvider: "claude",
     offProviders: AGENT_PROVIDERS.filter((provider) => !["claude", "codex", "grok", "antigravity"].includes(provider)),
     clientFactory: (provider, cli, _confinement, accountEnvironment) => {
-      if (provider === "codex") return new CodexAppServerClient(cli.executable, codexRequestTimeoutMs);
+      if (provider === "codex")
+        return new CodexAppServerClient(cli.executable, codexRequestTimeoutMs, accountEnvironment);
       if (provider === "grok")
         return requireProviderDriver("grok").createClient(cli, GROK_REQUEST_TIMEOUT_MS, NO_PROVIDER_CREDENTIALS);
       if (provider === "antigravity")
@@ -3157,6 +3160,80 @@ try {
       }
     },
   );
+
+  for (const pinned of ["own", "added"] as const)
+    await check(
+      `an agent pinned to its low ${pinned} account leaves a pool only when each account is low, and then stays away`,
+      async () => {
+        const accounts = new ProviderAccountStore(
+          join(root, `low-usage-${pinned}.json`),
+          join(root, `low-usage-${pinned}`),
+        );
+        const added = await runCauseEffect(accounts.create("codex"));
+        assert.ok(added, "The added ChatGPT account exists.");
+        await runCauseEffect(accounts.setPool("codex", { leftOut: [] }));
+        const used = (own: number, other: number) => {
+          writeFileSync(usageReadModeFile, `used:${own}`);
+          writeFileSync(addedAccountUsageFile, `used:${other}`);
+        };
+        try {
+          used(10, 10);
+          await restart(accounts);
+          await waitFor("the added ChatGPT account to connect", () =>
+            service
+              .getStatus()
+              .providers?.find((row) => row.id === "codex")
+              ?.accounts?.some((candidate) => candidate.id === added.id && candidate.state === "connected"),
+          );
+          const agent = await createCodex(`Low pool ${pinned}`, { ...automaticBackups, switchAtPercentLeft: 10 });
+          await runCauseEffect(
+            service.updateAgent(
+              { agentId: agent.id, providerAccountId: pinned === "own" ? DEFAULT_PROVIDER_ACCOUNT_ID : added.id },
+              agent.id,
+            ),
+          );
+          const work = async (name: string) => {
+            const outcome = await send(agent.id, `Work case:${name}`);
+            assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+            return agentOf(agent.id);
+          };
+          const readAgain = async (name: string) => {
+            moveClock(5 * 60_000);
+            const before = readLog(usageReadLog).length;
+            await work(name);
+            await waitFor("both usage readings", () => readLog(usageReadLog).length >= before + 2);
+            await settle();
+          };
+          if (pinned === "own") used(92, 10);
+          else used(10, 92);
+          await readAgain("early-pool-read");
+          const stayed = await work("early-pool-stays");
+          assert.equal(stayed.provider, "codex", "The agent stays while another account has usage.");
+          assert.equal(
+            stayed.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID,
+            pinned === "own" ? DEFAULT_PROVIDER_ACCOUNT_ID : added.id,
+            "The agent stays on its pinned account.",
+          );
+          assert.deepEqual(await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]), [], "It does not switch.");
+
+          used(92, 92);
+          await readAgain("early-pool-low");
+          const models: string[] = [];
+          for (const name of ["early-pool-leaves", "early-pool-away"]) models.push((await work(name)).provider);
+          assert.deepEqual(models, ["claude", "claude"], "The agent leaves when each account is low.");
+          const left = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]);
+          const back = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit-ended"]);
+          assert.equal(left.length, 1, "The agent switches one time.");
+          assert.deepEqual(back, [], "The agent does not go back.");
+          await runCauseEffect(service.deleteAgent(agent.id));
+          return { models, left };
+        } finally {
+          await rm(usageReadModeFile, { force: true });
+          await rm(addedAccountUsageFile, { force: true });
+          await restart();
+        }
+      },
+    );
 
   await check("a free usage reading brings the agent back and says that the limit ended", async () => {
     await restart();

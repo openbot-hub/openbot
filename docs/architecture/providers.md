@@ -2589,6 +2589,7 @@ the first ready backup:
 - The return has the cause `low-usage`. The agent goes back when a reading has more left or when the
   low windows reset. When no backup is ready, it goes back early and uses what is left (`reserve-return`).
 - With an account pool, the agent leaves only when each ready account of the pool is low.
+  This is also true for an agent that is pinned to one account. The return counts the same accounts.
 - A model that a person or an agent selects while its usage is low stays, until its usage is above the
   percentage again. This choice is in memory: a restart forgets it.
 - One Claude reading keeps the own weekly window of each model in `AccountUsageLimit.modelWindows`, so
