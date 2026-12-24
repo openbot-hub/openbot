@@ -1,6 +1,11 @@
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES } from "@openbot/contracts/agent-memory-context";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { type AgentSummary, type ConversationMessage, SKILL_DESCRIPTION_MAX_LENGTH } from "@openbot/contracts/ipc";
+import {
+  type AgentSummary,
+  type ConversationMessage,
+  MCP_ELICITATION_DECISION_QUESTION_ID,
+  SKILL_DESCRIPTION_MAX_LENGTH,
+} from "@openbot/contracts/ipc";
 import { Schema } from "effect";
 import type { UserBrowsingStep } from "../user-browsing-log";
 import type { MemoryReviewBase } from "./agent-memories";
@@ -216,23 +221,32 @@ function skillRules(automatic: boolean, canCreate: boolean): string[] {
   ];
 }
 
-export function personCardAnswer(message: ConversationMessage): ConversationMessage | null {
+export function withCardAnswers(message: ConversationMessage): ConversationMessage[] {
   const resolution = message.questionPrompt?.resolution;
   const block = message.uiBlock;
-  if (resolution?.status !== "answered" || resolution.answeredBy || block?.state.autoAnswer?.done) return null;
-  if (block?.apiKey || block?.vault || block?.location || block?.health) return null;
-  const text = (message.questionPrompt?.questions ?? [])
-    .flatMap((question) => {
-      const response = resolution.responses[question.id];
-      if (question.isSecret || response?.status !== "answered" || !response.answers?.length) return [];
-      const asked = block?.spec.type === "confirm" ? question.header : question.question;
-      return [`Question: ${asked}\nAnswer: ${response.answers.join(", ")}`];
-    })
-    .join("\n\n");
-  if (!text) return null;
-  const { id, turnId, createdAt, status } = message;
+  if (resolution?.status !== "answered" || resolution.answeredBy || block?.state.autoAnswer?.done) return [message];
+  if (block?.apiKey || block?.vault || block?.location || block?.health) return [message];
+  const { turnId, createdAt, status } = message;
   const senderMember = block?.state.respondedBy;
-  return { id, turnId, createdAt, status, author: "user", source: "user", senderMember, text };
+  return (message.questionPrompt?.questions ?? []).flatMap((question): ConversationMessage[] => {
+    const response = resolution.responses[question.id];
+    if (question.isSecret || question.id === MCP_ELICITATION_DECISION_QUESTION_ID) return [];
+    if (response?.status !== "answered" || !response.answers?.length) return [];
+    const id = `${message.id}:${question.id}`;
+    const asked = block?.spec.type === "confirm" ? question.header : question.question;
+    return [
+      { id: `${id}:question`, turnId, createdAt, status, author: "assistant", text: asked },
+      {
+        id: `${id}:answer`,
+        turnId,
+        createdAt,
+        status,
+        author: "user",
+        senderMember,
+        text: response.answers.join(", "),
+      },
+    ];
+  });
 }
 
 type ReviewMemory = MemoryReviewBase["memories"][number];

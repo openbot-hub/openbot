@@ -1604,20 +1604,17 @@ try {
     reviewInterval = interval;
     const prompt = reviews().at(-1) ?? "";
     const chatText = /<chat>\n([^\n]*)\n<\/chat>/u.exec(prompt)?.[1] ?? "";
-    const entry = (text: string) => JSON.stringify({ from: "User", text });
+    const card = (question: string, answer: string) =>
+      `${JSON.stringify({ from: "Chooser", text: question })},${JSON.stringify({ from: "User", text: answer })}`;
+    assert.ok(chatText.includes(card("Which language should reports use?", "Polish")), "The answer is the person's.");
     assert.ok(
-      chatText.includes(entry("Question: Which language should reports use?\nAnswer: Polish")),
-      "The answer shows.",
-    );
-    assert.ok(
-      chatText.includes(entry("Question: Stop production until 15 January?\nAnswer: Stop production")),
+      chatText.includes(card("Stop production until 15 January?", "Stop production")),
       "The approval shows its title and the answer only.",
     );
-    assert.ok(!prompt.includes("Question: Which narrator style fits?"), "A teammate's answer is not the user's.");
+    assert.ok(chatText.includes(card("Which key does the old server use?", "[redacted]")), "The key is redacted.");
+    assert.ok(!prompt.includes(SECRET), "The key is nowhere in the prompt.");
     assert.ok(!prompt.includes("Calm style"), "A teammate's answer stays out.");
     assert.ok(!prompt.includes("code-4821"), "A private answer stays out.");
-    assert.ok(prompt.includes("Question: Which key does the old server use?"), "The question with the key shows.");
-    assert.ok(!prompt.includes(SECRET), "The key is redacted.");
     return { cardAnswers: 3 };
   });
 
