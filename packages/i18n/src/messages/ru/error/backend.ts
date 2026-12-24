@@ -69,6 +69,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "На этой вкладке теперь другой сайт, поэтому ничего не очищено. Откройте меню вкладки ещё раз.",
   "error.backend.browserLocationFailed": "Не удалось задать местоположение для страницы.",
+  "error.backend.browserLocationTimeout":
+    "Страница не получила ваше местоположение вовремя. Нажмите «Разрешить», чтобы попробовать снова, или «Блокировать».",
   "error.backend.browserPermissionsUnsupported": "Этот удаленный хост не может отвечать на запросы местоположения.",
   "error.backend.browserLocationRequired": "Отправьте местоположение устройства, чтобы разрешить запрос.",
   "error.backend.browserHttpSignInInactive":

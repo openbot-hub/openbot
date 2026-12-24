@@ -68,6 +68,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "تعرض علامة التبويب هذه الآن موقعًا آخر، لذا لم يُمسح أي شيء. افتح قائمة علامة التبويب مرة أخرى.",
   "error.backend.browserLocationFailed": "تعذر تعيين الموقع للصفحة.",
+  "error.backend.browserLocationTimeout":
+    "لم تحصل الصفحة على موقعك في الوقت المحدد. انقر على سماح للمحاولة مرة أخرى، أو انقر على حظر.",
   "error.backend.browserPermissionsUnsupported": "لا يمكن لهذا المضيف البعيد الرد على طلبات الموقع.",
   "error.backend.browserLocationRequired": "أرسل موقع الجهاز للسماح بالطلب.",
   "error.backend.browserHttpSignInInactive": "لم يعد هذا الموقع يطلب تسجيل الدخول. أعد تحميل الصفحة للمحاولة مرة أخرى.",

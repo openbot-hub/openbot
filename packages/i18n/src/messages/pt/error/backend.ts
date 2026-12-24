@@ -75,6 +75,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "Esta aba agora mostra outro site, então nada foi limpo. Abra o menu da aba novamente.",
   "error.backend.browserLocationFailed": "Não foi possível definir a localização da página.",
+  "error.backend.browserLocationTimeout":
+    "A página não recebeu sua localização a tempo. Clique em Permitir para tentar de novo, ou em Bloquear.",
   "error.backend.browserPermissionsUnsupported": "Este host remoto não pode responder a pedidos de localização.",
   "error.backend.browserLocationRequired": "Envie a localização do dispositivo para permitir o pedido.",
   "error.backend.browserHttpSignInInactive": "Este site não pede mais login. Recarregue a página para tentar de novo.",

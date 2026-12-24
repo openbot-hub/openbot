@@ -71,6 +71,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "Bu sekme artık başka bir site gösteriyor, bu yüzden hiçbir şey temizlenmedi. Sekmenin menüsünü yeniden açın.",
   "error.backend.browserLocationFailed": "Sayfanın konumu ayarlanamadı.",
+  "error.backend.browserLocationTimeout":
+    "Sayfa konumunuzu zamanında alamadı. Yeniden denemek için İzin ver'e veya Engelle'ye tıklayın.",
   "error.backend.browserPermissionsUnsupported": "Bu uzak ana bilgisayar konum isteklerini yanıtlayamaz.",
   "error.backend.browserLocationRequired": "İsteğe izin vermek için cihazın konumunu gönderin.",
   "error.backend.browserHttpSignInInactive":

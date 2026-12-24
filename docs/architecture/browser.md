@@ -954,7 +954,10 @@ device. The host sets it on the tab with `Emulation.setGeolocationOverride` befo
 request, and keeps the debugger attached while the override is set. If the debugger detaches, the
 host attaches again and sets the override again. A load of another origin clears the override. A
 remote Allow without a location gets HTTP 400, so a page on a server never gets the location of the
-server. If the host cannot set the override, the request gets Block.
+server. If the host cannot set the override, the request gets Block. If the page does not take the
+location in 10 seconds, for example because a script on it keeps running, the host answers with an
+error and the request stays open, so Allow and Block work again. The desktop also stops its wait for
+the answer after 15 seconds on a quiet connection, for a host without this limit.
 
 Electron can tell a page only `granted` or `denied`, so without help a page reads `denied` before a
 person answers. A site that checks first then turns its location button off and never asks. The tab
@@ -963,7 +966,8 @@ until a location request of that page gets `PERMISSION_DENIED`. `granted`, the o
 pages with no secure context and frames that may not use the location keep the value from Electron.
 The preload has no IPC, so it does not know the answer of the host. After Block and a reload, and in
 a tab that always gets Block, the page reads `prompt` until it asks. The host then refuses at once
-and shows no question. `bun scripts/browser-fingerprint-e2e.ts` covers these states; CI does not run it.
+and shows no question. `bun scripts/browser-fingerprint-e2e.ts` covers these states and an Allow for a
+stuck page; CI does not run it.
 
 ### A press on the page takes control
 

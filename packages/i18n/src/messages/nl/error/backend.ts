@@ -74,6 +74,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "Dit tabblad toont nu een andere site, dus er is niets gewist. Open het menu van het tabblad opnieuw.",
   "error.backend.browserLocationFailed": "Kan de locatie voor de pagina niet instellen.",
+  "error.backend.browserLocationTimeout":
+    "De pagina heeft je locatie niet op tijd ontvangen. Klik op Toestaan om het opnieuw te proberen, of op Blokkeren.",
   "error.backend.browserPermissionsUnsupported": "Deze externe host kan geen locatieverzoeken beantwoorden.",
   "error.backend.browserLocationRequired": "Stuur de locatie van het apparaat om het verzoek toe te staan.",
   "error.backend.browserHttpSignInInactive":

@@ -73,6 +73,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "Dieser Tab zeigt jetzt eine andere Website, daher wurde nichts gelöscht. Öffne das Menü des Tabs erneut.",
   "error.backend.browserLocationFailed": "Der Standort für die Seite konnte nicht festgelegt werden.",
+  "error.backend.browserLocationTimeout":
+    "Die Seite hat deinen Standort nicht rechtzeitig erhalten. Klicke auf Erlauben, um es erneut zu versuchen, oder auf Blockieren.",
   "error.backend.browserPermissionsUnsupported": "Dieser entfernte Host kann Standortanfragen nicht beantworten.",
   "error.backend.browserLocationRequired": "Sende den Gerätestandort, um die Anfrage zu erlauben.",
   "error.backend.browserHttpSignInInactive":

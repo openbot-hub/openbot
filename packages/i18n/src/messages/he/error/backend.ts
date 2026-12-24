@@ -66,6 +66,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "הכרטיסייה הזו מציגה עכשיו אתר אחר, לכן שום דבר לא נוקה. פתחו שוב את התפריט של הכרטיסייה.",
   "error.backend.browserLocationFailed": "לא ניתן להגדיר את המיקום עבור הדף.",
+  "error.backend.browserLocationTimeout":
+    "הדף לא קיבל את המיקום שלך בזמן. יש ללחוץ על אישור כדי לנסות שוב, או על חסימה.",
   "error.backend.browserPermissionsUnsupported": "המארח המרוחק הזה לא יכול להשיב לבקשות מיקום.",
   "error.backend.browserLocationRequired": "שלח את מיקום המכשיר כדי לאשר את הבקשה.",
   "error.backend.browserHttpSignInInactive": "האתר הזה כבר לא מבקש התחברות. יש לטעון מחדש את הדף כדי לנסות שוב.",

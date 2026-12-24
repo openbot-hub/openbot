@@ -242,6 +242,7 @@ import type { DynamicToolCallParams, DynamicToolResult } from "./protocol";
 import { isRecord, TEXT_ONLY_MODEL_IMAGE_NOTE } from "./protocol";
 import { stepPlace, stepText, type UserBrowsingStep } from "./user-browsing-log";
 import type { VaultCardSecret } from "./vault-items";
+import { withTimeout } from "./with-timeout";
 
 interface BrowserHostEvents {
   changed: [tabs: BrowserTab[], activeTabId: string | null];
@@ -262,6 +263,7 @@ const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "C
 const MAX_ENCODED_CAPTURE_PIXELS = 4_194_304;
 const MIN_CAPTURE_SIDE = 64;
 const DOCUMENT_ENUMERATION_TIMEOUT_MS = 10_000;
+const LOCATION_APPLY_TIMEOUT_MS = 10_000;
 const PREVIEW_STALE_AFTER_MS = 1_000;
 const PAGE_CHANGE_INTERVAL_MS = 250;
 const VIEW_FRAME_QUALITY = 85;
@@ -1936,10 +1938,14 @@ export class BrowserHost {
   ): Effect.fn.Return<void, BrowserOperationError> {
     const location = answer.allow ? answer.location : undefined;
     if (location) {
-      const applied = yield* tab.engine.setLocation(location).pipe(
-        Effect.as(true),
-        Effect.catch(() => Effect.succeed(false)),
-      );
+      const applied = yield* withTimeout(
+        tab.engine.setLocation(location).pipe(
+          Effect.as(true),
+          Effect.catch(() => Effect.succeed(false)),
+        ),
+        LOCATION_APPLY_TIMEOUT_MS,
+        sourceText("error.backend.browserLocationTimeout"),
+      ).pipe(Effect.mapError(browserFailure));
       if (!applied) {
         this.#locations.decide(tab.id, answer.requestId, false);
         return yield* browserFailure(new Error(sourceText("error.backend.browserLocationFailed")));

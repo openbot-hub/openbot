@@ -72,6 +72,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "このタブは別のサイトを表示しているため、何も消去されませんでした。タブのメニューをもう一度開いてください。",
   "error.backend.browserLocationFailed": "ページの位置情報を設定できませんでした。",
+  "error.backend.browserLocationTimeout":
+    "ページは時間内に位置情報を受け取れませんでした。もう一度試すには「許可」を、やめるには「ブロック」をクリックしてください。",
   "error.backend.browserPermissionsUnsupported": "このリモートホストは位置情報のリクエストに応答できません。",
   "error.backend.browserLocationRequired": "リクエストを許可するには、デバイスの位置情報を送信してください。",
   "error.backend.browserHttpSignInInactive":

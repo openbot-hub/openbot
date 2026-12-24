@@ -62,6 +62,7 @@ export const messages = {
   "error.backend.browserSiteDataUnavailable": "แท็บนี้ไม่ได้แสดงเว็บไซต์ จึงไม่มีข้อมูลเว็บไซต์ให้ล้าง",
   "error.backend.browserSiteDataMoved": "แท็บนี้แสดงเว็บไซต์อื่นแล้ว จึงไม่มีการล้างข้อมูล เปิดเมนูของแท็บอีกครั้ง",
   "error.backend.browserLocationFailed": "ไม่สามารถตั้งตำแหน่งสำหรับหน้านี้ได้",
+  "error.backend.browserLocationTimeout": "หน้านี้ไม่ได้รับตำแหน่งของคุณทันเวลา คลิก อนุญาต เพื่อลองอีกครั้ง หรือคลิก บล็อก",
   "error.backend.browserPermissionsUnsupported": "โฮสต์ระยะไกลนี้ตอบคำขอตำแหน่งไม่ได้",
   "error.backend.browserLocationRequired": "ส่งตำแหน่งของอุปกรณ์เพื่ออนุญาตคำขอ",
   "error.backend.browserHttpSignInInactive": "เว็บไซต์นี้ไม่ได้ขอให้ลงชื่อเข้าใช้แล้ว โหลดหน้าใหม่เพื่อลองอีกครั้ง",

@@ -71,6 +71,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "Questa scheda ora mostra un altro sito, quindi non è stato cancellato nulla. Apri di nuovo il menu della scheda.",
   "error.backend.browserLocationFailed": "Impossibile impostare la posizione per la pagina.",
+  "error.backend.browserLocationTimeout":
+    "La pagina non ha ricevuto la tua posizione in tempo. Fai clic su Consenti per riprovare, oppure su Blocca.",
   "error.backend.browserPermissionsUnsupported": "Questo host remoto non può rispondere alle richieste di posizione.",
   "error.backend.browserLocationRequired": "Invia la posizione del dispositivo per consentire la richiesta.",
   "error.backend.browserHttpSignInInactive": "Questo sito non chiede più l’accesso. Ricarica la pagina per riprovare.",

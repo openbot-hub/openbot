@@ -77,6 +77,7 @@ import {
   decodeBrowserTabs,
 } from "../remote-device-decoding";
 import { acceptEmpty, decodeVoid } from "../remote-host-decoding";
+import { RemoteRequestError } from "../remote-server-errors";
 import type { RemoteServerManager } from "../remote-server-manager";
 import {
   parseBrowserBounds,
@@ -104,6 +105,7 @@ import { routeToServer } from "./route-to-server";
 import { optionalPayload, stringPayload } from "./validation";
 
 const logger = createOpenBotLogger("browser-sign-in");
+const REMOTE_LOCATION_ANSWER_TIMEOUT_MS = 15_000;
 
 export interface BrowserIpcDependencies {
   browserPictureInPicture: Pick<BrowserPictureInPicture, "open" | "close" | "dock" | "hide">;
@@ -400,8 +402,13 @@ export function browserIpcHandlers({
               remoteServers.request(serverId, BROWSER_PERMISSIONS_ROUTES.answer, decodeBrowserPermissionsSnapshot, {
                 method: "POST",
                 body: answer,
+                timeoutMs: REMOTE_LOCATION_ANSWER_TIMEOUT_MS,
               }),
-            );
+            ).catch((error: unknown) => {
+              if (answer.allow && error instanceof RemoteRequestError && error.code === "remote_timeout")
+                throw new Error(sourceText("error.backend.browserLocationTimeout"));
+              throw error;
+            });
           },
         }),
       ),

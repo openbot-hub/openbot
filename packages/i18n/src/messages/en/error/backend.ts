@@ -67,6 +67,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.browserSiteDataMoved":
     "This tab now shows another site, so nothing was cleared. Open the menu of the tab again.",
   "error.backend.browserLocationFailed": "Could not set the location for the page.",
+  "error.backend.browserLocationTimeout":
+    "The page did not get your location in time. Click Allow to try again, or click Block.",
   "error.backend.browserPermissionsUnsupported": "This remote host cannot answer location requests.",
   "error.backend.browserLocationRequired": "Send the location of the device to allow the request.",
   "error.backend.browserHttpSignInInactive": "This site no longer asks for a sign-in. Reload the page to try again.",

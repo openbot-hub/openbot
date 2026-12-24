@@ -62,6 +62,7 @@ export const messages = {
   "error.backend.browserSiteDataUnavailable": "此分頁沒有顯示網站，因此沒有可清除的網站資料。",
   "error.backend.browserSiteDataMoved": "此分頁現在顯示的是其他網站，因此沒有清除任何內容。請重新開啟分頁的選單。",
   "error.backend.browserLocationFailed": "無法為頁面設定位置。",
+  "error.backend.browserLocationTimeout": "頁面未能及時收到你的位置。點按「允許」重試，或點按「阻止」。",
   "error.backend.browserPermissionsUnsupported": "此遠端主機無法回應位置請求。",
   "error.backend.browserLocationRequired": "傳送裝置位置以允許此請求。",
   "error.backend.browserHttpSignInInactive": "此網站不再要求登入。請重新載入頁面後重試。",

@@ -60,6 +60,7 @@ export const messages = {
   "error.backend.browserSiteDataUnavailable": "此标签页没有显示网站，因此没有可清除的网站数据。",
   "error.backend.browserSiteDataMoved": "此标签页现在显示的是其他网站，因此没有清除任何内容。请重新打开标签页的菜单。",
   "error.backend.browserLocationFailed": "无法为页面设置位置。",
+  "error.backend.browserLocationTimeout": "页面未能及时收到你的位置。点按“允许”重试，或点按“阻止”。",
   "error.backend.browserPermissionsUnsupported": "此远程主机无法回应位置请求。",
   "error.backend.browserLocationRequired": "发送设备位置以允许此请求。",
   "error.backend.browserHttpSignInInactive": "此网站不再要求登录。请重新加载页面后重试。",

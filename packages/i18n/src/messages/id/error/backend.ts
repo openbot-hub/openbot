@@ -73,6 +73,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "Tab ini sekarang menampilkan situs lain, jadi tidak ada yang dihapus. Buka lagi menu tab.",
   "error.backend.browserLocationFailed": "Gagal menetapkan lokasi untuk halaman ini.",
+  "error.backend.browserLocationTimeout":
+    "Halaman ini tidak menerima lokasi Anda tepat waktu. Klik Izinkan untuk mencoba lagi, atau klik Blokir.",
   "error.backend.browserPermissionsUnsupported": "Host jarak jauh ini tidak dapat menjawab permintaan lokasi.",
   "error.backend.browserLocationRequired": "Kirim lokasi perangkat untuk mengizinkan permintaan ini.",
   "error.backend.browserHttpSignInInactive":

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
+import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import { app, BrowserWindow, screen, type WebContents, webContents } from "electron";
@@ -119,9 +120,14 @@ function locationFrames(port: number): string {
 <iframe name="permitted" allow="geolocation" src="${source}"></iframe><iframe name="refused" src="${source}"></iframe>`;
 }
 
+let holdBlockingRequest: ((response: ServerResponse) => void) | undefined;
 const server = createServer((request, response) => {
+  if (request.url === "/blocking") {
+    holdBlockingRequest?.(response);
+    return;
+  }
   response.setHeader("Content-Type", "text/html; charset=utf-8");
-  if (request.url === "/location") response.end(LOCATION_PAGE);
+  if (request.url?.split("?")[0] === "/location") response.end(LOCATION_PAGE);
   else if (request.url === "/location-frames") response.end(locationFrames(request.socket.localPort ?? 0));
   else response.end(request.url === "/print" ? PRINT_PAGE : PAGE);
 });
@@ -416,6 +422,27 @@ async function main(): Promise<void> {
       assert.equal((await page(allowed.contents, readLocation, locationSchema)).now, "granted");
       recordCase("allowed-location-reads-granted");
 
+      const stuck = await openLocation(`http://localhost:${fixturePort}/location?stuck`);
+      const stuckRequest = await askLocation(stuck);
+      const allowStuck = () =>
+        runCauseEffect(host.answerPermission({ tabId: stuck.tabId, requestId: stuckRequest, allow: true, location }));
+      const held = Promise.withResolvers<ServerResponse>();
+      holdBlockingRequest = held.resolve;
+      const pageRuns = stuck.contents.executeJavaScript(
+        "(() => { const request = new XMLHttpRequest(); request.open('GET', '/blocking', false); request.send(); return true; })()",
+      );
+      const blockingResponse = await held.promise;
+      await assert.rejects(allowStuck(), { message: sourceText("error.backend.browserLocationTimeout") });
+      assert.equal(question(stuck.tabId)?.id, stuckRequest);
+      recordCase("location-answer-to-a-stuck-page-ends-and-keeps-the-question");
+      blockingResponse.end();
+      await pageRuns;
+      assert.deepEqual(await page(stuck.contents, "window.__answers", z.array(z.string())), []);
+      await allowStuck();
+      assert.equal(await nextAnswer(stuck.contents), "latitude 52.5");
+      assert.equal(question(stuck.tabId), undefined);
+      recordCase("location-answer-works-after-the-page-runs-again");
+
       const framed = await openLocation(`${origin}/location-frames`);
       const states: Record<string, string> = {};
       for (const frame of framed.contents.mainFrame.frames) {
@@ -454,7 +481,7 @@ async function main(): Promise<void> {
         "denied",
       );
       recordCase("location-functions-read-native-and-camera-stays-denied");
-      for (const tab of [blocked, allowed, framed, insecure]) await runCauseEffect(host.close(tab.tabId));
+      for (const tab of [blocked, allowed, stuck, framed, insecure]) await runCauseEffect(host.close(tab.tabId));
     }
 
     {

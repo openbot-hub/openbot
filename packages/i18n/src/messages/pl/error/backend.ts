@@ -72,6 +72,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "Ta karta wyświetla teraz inną witrynę, więc nic nie zostało wyczyszczone. Otwórz ponownie menu karty.",
   "error.backend.browserLocationFailed": "Nie można ustawić lokalizacji dla strony.",
+  "error.backend.browserLocationTimeout":
+    "Strona nie otrzymała Twojej lokalizacji na czas. Kliknij Zezwól, aby spróbować ponownie, lub Blokuj.",
   "error.backend.browserPermissionsUnsupported": "Ten zdalny host nie może odpowiadać na prośby o lokalizację.",
   "error.backend.browserLocationRequired": "Wyślij lokalizację urządzenia, aby zezwolić na prośbę.",
   "error.backend.browserHttpSignInInactive":

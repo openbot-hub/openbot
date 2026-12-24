@@ -69,6 +69,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "이 탭은 이제 다른 사이트를 표시해서 아무것도 지우지 않았어요. 탭 메뉴를 다시 여세요.",
   "error.backend.browserLocationFailed": "페이지의 위치를 설정할 수 없습니다.",
+  "error.backend.browserLocationTimeout":
+    "페이지가 제시간에 위치를 받지 못했습니다. 다시 시도하려면 허용을, 중단하려면 차단을 클릭하세요.",
   "error.backend.browserPermissionsUnsupported": "이 원격 호스트는 위치 요청에 응답할 수 없습니다.",
   "error.backend.browserLocationRequired": "요청을 허용하려면 기기 위치를 보내세요.",
   "error.backend.browserHttpSignInInactive":

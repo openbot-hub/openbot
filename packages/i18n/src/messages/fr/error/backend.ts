@@ -74,6 +74,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "Cet onglet affiche maintenant un autre site, donc rien n’a été effacé. Ouvrez de nouveau le menu de l’onglet.",
   "error.backend.browserLocationFailed": "Impossible de définir la position pour la page.",
+  "error.backend.browserLocationTimeout":
+    "La page n’a pas reçu votre position à temps. Cliquez sur Autoriser pour réessayer, ou sur Bloquer.",
   "error.backend.browserPermissionsUnsupported": "Cet hôte distant ne peut pas répondre aux demandes de position.",
   "error.backend.browserLocationRequired": "Envoyez la position de l’appareil pour autoriser la demande.",
   "error.backend.browserHttpSignInInactive": "Ce site ne demande plus de connexion. Rechargez la page pour réessayer.",

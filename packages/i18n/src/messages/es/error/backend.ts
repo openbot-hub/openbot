@@ -74,6 +74,8 @@ export const messages = {
   "error.backend.browserSiteDataMoved":
     "Esta pestaña ahora muestra otro sitio, así que no se borró nada. Abre de nuevo el menú de la pestaña.",
   "error.backend.browserLocationFailed": "No se pudo establecer la ubicación de la página.",
+  "error.backend.browserLocationTimeout":
+    "La página no recibió tu ubicación a tiempo. Haz clic en Permitir para volver a intentarlo, o en Bloquear.",
   "error.backend.browserPermissionsUnsupported": "Este host remoto no puede responder a solicitudes de ubicación.",
   "error.backend.browserLocationRequired": "Envía la ubicación del dispositivo para permitir la solicitud.",
   "error.backend.browserHttpSignInInactive":

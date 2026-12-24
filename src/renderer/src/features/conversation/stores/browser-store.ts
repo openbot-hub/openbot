@@ -698,7 +698,10 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       }
       if (result === "unavailable") deps.setComposerError(currentText().t("browser.location.retry"), target);
     } catch (error) {
-      deps.setComposerError(currentText().t("browser.location.answerFailed"), target, error);
+      const text = currentText();
+      const failed = text.t("browser.location.answerFailed");
+      const timedOut = text.t("error.backend.browserLocationTimeout");
+      deps.setComposerError(text.errorMessage(error, failed) === timedOut ? timedOut : failed, target, error);
     } finally {
       setPermissionAnswerPending(false);
     }
