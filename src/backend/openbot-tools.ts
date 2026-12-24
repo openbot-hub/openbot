@@ -236,14 +236,14 @@ export const acknowledgeRequestToolSchema = z.object({
   steps: z
     .array(
       z.strictObject({
-        label: uiLabelSchema.describe("Such as First or Then."),
+        label: uiLabelSchema.describe("One or two words in your reply language."),
         step: uiTextSchema(UI_BLOCK_LIMITS.text).describe("What you will do, in one line."),
       }),
     )
     .min(1)
     .max(4),
-  startLabel: uiLabelSchema.describe("The start button, such as Start."),
-  cancelLabel: uiLabelSchema.describe("The cancel button, such as Cancel."),
+  startLabel: uiLabelSchema.describe("The start button."),
+  cancelLabel: uiLabelSchema.describe("The cancel button."),
   alternativeLabel: uiLabelSchema
     .optional()
     .describe("A smaller option that the user may prefer, such as Only find the cause."),
