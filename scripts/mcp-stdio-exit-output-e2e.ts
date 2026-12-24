@@ -95,14 +95,14 @@ async function startedArguments(
   server: string,
   command: string,
   args: string[],
-  { helper = "de40ad0", imageStart }: FakeDocker = {},
+  { helper = "0.19.0", imageStart }: FakeDocker = {},
 ): Promise<string[]> {
   const launcher = join(directory, command);
   const written = join(directory, `${command}-arguments`);
   await writeFile(
     launcher,
     `#!/bin/sh
-if [ "$1" = info ]; then echo "${helper}"; exit 0; fi
+if [ "$1" = version ]; then echo "${helper}"; exit 0; fi
 if [ "$1 $2" = "image inspect" ]; then
   for image; do :; done
   [ "$image" = image ] || exit 1

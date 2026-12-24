@@ -7,6 +7,7 @@ const execFileAsync = promisify(execFile);
 
 const DOCKER_READ_MS = 3_000;
 const NO_INIT_HELPER = "N/A";
+const INIT_HELPER_VERSION = '{{range .Server.Components}}{{if eq .Name "docker-init"}}{{.Version}}{{end}}{{end}}';
 const OWN_INIT = /(?:^|\/)(?:init|my_init|tini(?:-static)?|dumb-init|s6-svscan|systemd)$/u;
 const IMAGE_START = "{{range .Config.Entrypoint}}{{println .}}{{end}}{{range .Config.Cmd}}{{println .}}{{end}}";
 const SHORT_SWITCHES = "diPqt";
@@ -75,7 +76,7 @@ export const withDockerInit = Effect.fn("DockerInit.withDockerInit")(function* (
       Effect.orElseSucceed(() => ""),
     );
   const [helper, imageStart] = yield* Effect.all(
-    [read(["info", "-f", "{{.InitCommit.ID}}"]), read(["image", "inspect", "-f", IMAGE_START, run.image])],
+    [read(["version", "-f", INIT_HELPER_VERSION]), read(["image", "inspect", "-f", IMAGE_START, run.image])],
     { concurrency: "unbounded" },
   );
   const start = run.entrypoint ?? imageStart.split("\n")[0] ?? "";
