@@ -319,7 +319,7 @@ export const CHANNEL_MESSAGES_OF_TURNS_SQL = `SELECT m.message_id, m.message_jso
 
 let lastWorkRevision = 0;
 
-function nextWorkRevision(): number {
+function nextWorkRevision() {
   lastWorkRevision += 1;
   return lastWorkRevision;
 }
