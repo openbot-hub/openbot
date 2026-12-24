@@ -802,7 +802,7 @@ export class MailboxStore {
       const waits = message.expectsReply !== false && message.sender.agentId !== recipientAgentId;
       const answered = messages.get(message.replyToMessageId ?? "");
       const requests = [...(waits ? [message] : []), ...(answered ? [answered] : [])];
-      if (!requests.length && !held.length) return message.id === joined?.messageId;
+      if (!requests.length) return message.id === joined?.messageId;
       return requests.every((request) => {
         const { id, sender } = request;
         if (sender.kind !== "agent") return onlyPerson(request, recipientAgentId);

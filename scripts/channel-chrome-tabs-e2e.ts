@@ -703,6 +703,26 @@ try {
   });
   await finishTurn(threadingTurn);
   await asksForOthers("a thread of another person", "direct-thread-asked", await heldTurn("direct-bob-brief"));
+  const sharedRequest = await startChat("direct-shared", ANN);
+  await command(sharedRequest, {
+    namespace: "openbot",
+    tool: "send_message",
+    arguments: { recipientAgentIds: [helper.id], text: "HOLD-direct-shared-asked read the page", expectsReply: true },
+  });
+  const sharedTurn = await heldTurn("direct-shared-asked");
+  const [bobJoin] = (await runCauseEffect(agents.sendMessage({ agentId: helper.id, text: "Send it to me too." }, BOB)))
+    .deliveries;
+  assert.ok(bobJoin, "Bob's message to the helper has no delivery.");
+  await joinTurn(helper.id, bobJoin.id, sharedTurn);
+  await command(sharedTurn, {
+    namespace: "openbot",
+    tool: "start_task",
+    arguments: { title: "Read for both", brief: "HOLD-direct-shared-brief read the page" },
+  });
+  const sharedThread = await heldTurn("direct-shared-brief");
+  await finishTurn(sharedTurn);
+  await finishTurn(sharedRequest);
+  await asksForOthers("a thread that two people caused", "direct-shared-thread-asked", sharedThread);
 
   const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
   agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
