@@ -1,6 +1,14 @@
 import { useText } from "@openbot/ui/text";
 import { Loading, Match, Show, Switch } from "solid-js";
-import { AgentUsagePanel, CrmPage, DashboardPage, EmailPage, LibraryPanel, WorkflowsPage } from "../../lazy-views";
+import {
+  AgentUsagePanel,
+  CrmPage,
+  DashboardPage,
+  EmailPage,
+  LibraryPanel,
+  TablesPage,
+  WorkflowsPage,
+} from "../../lazy-views";
 import { SkillsMarketplace } from "../../WorkspaceOverlays";
 import type { FollowUpSearch } from "../follow-ups/FollowUps";
 import { SchedulePanel } from "../schedule/SchedulePanel";
@@ -67,6 +75,11 @@ export function WindowPageView(props: { followUps: FollowUpSearch | undefined })
               <Match when={usage.state.view === "crm"}>
                 <Loading>
                   <CrmPage serverId={serverId()} />
+                </Loading>
+              </Match>
+              <Match when={usage.state.view === "tables"}>
+                <Loading>
+                  <TablesPage serverId={serverId()} />
                 </Loading>
               </Match>
               <Match when={usage.state.view === "dashboard"}>

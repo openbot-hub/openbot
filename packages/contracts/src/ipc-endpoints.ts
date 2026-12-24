@@ -702,7 +702,7 @@ import type {
 } from "./ipc-selection-speech";
 import type { ServerAuditLog } from "./ipc-server-audit";
 import type { ServerRecap, ServerRecapRequest } from "./ipc-server-recap";
-import type { DeleteSharedTableInput, SharedTable } from "./ipc-shared-tables";
+import type { DeleteSharedTableInput, ReadSharedTableInput, SharedTable, SharedTablePage } from "./ipc-shared-tables";
 import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import type { SetSidebarPinsInput, SidebarPinsSnapshot } from "./ipc-sidebar-pins";
 import type {
@@ -2057,6 +2057,7 @@ export const IPC_ENDPOINTS = {
   },
   sharedTables: {
     listTables: scopedQuery<SharedTable[]>()("shared:list-tables"),
+    readTable: scopedRequest<ReadSharedTableInput, SharedTablePage>()("shared:read-table"),
     deleteTable: scopedRequest<DeleteSharedTableInput, void>()("shared:delete-table"),
   },
   agentRoutines: {

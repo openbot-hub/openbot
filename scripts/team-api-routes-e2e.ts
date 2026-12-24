@@ -944,6 +944,12 @@ import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@openbot/contracts/team
 import { parseTwoStepKey, twoStepCode } from "@openbot/contracts/two-step-code";
 import { UI_CONFIRM_PREVIEW_ANSWER_ID } from "@openbot/contracts/ui-blocks";
 import { translateFor } from "@openbot/i18n";
+import {
+  SHARED_TABLE_ROWS_CAPABILITY,
+  SHARED_TABLE_ROWS_CODECS,
+  SHARED_TABLE_ROWS_ROUTE,
+} from "@openbot/contracts/team-protocol/shared-table-rows-v1";
+import { SHARED_TABLES_CAPABILITY } from "@openbot/contracts/team-protocol/shared-tables-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, replaceSecretValueGroup, teeLogLines } from "@openbot/logging";
 import { planLimitRows } from "@openbot/team-client/plan-limits";
@@ -4546,6 +4552,24 @@ try {
     chat: new TeamChatStore(database),
     skills: chatSkills,
     admin: {
+      sharedTables: {
+        listTables: () => Effect.succeed([{ name: "leads", ownerAgentId: "agent-ada", rowCount: 1 }]),
+        readTable: (input) =>
+          input.name === "leads"
+            ? Effect.succeed({
+                columns: ["company", "score", "logo", "note"],
+                rows: [["Northwind", 7.5, { bytes: 12 }, null]],
+                total: input.offset + 1,
+                next: null,
+              })
+            : Effect.fail(
+                new AgentLifecycleFailed({
+                  operation: "read table",
+                  cause: new Error(sourceText("error.backend.sharedTableMissing")),
+                }),
+              ),
+        deleteTable: unused("sharedTables.deleteTable"),
+      },
       skills: githubSkillsAdmin,
       marketplaceAgents: {
         install: (input) => Effect.fail(new AgentMarketplaceFailure({ cause: installFailure(input.listingId) })),
@@ -5992,6 +6016,47 @@ try {
       "an admin's delete from a client with agent-delete-provider-history-v1 deletes the provider history",
       newerDelete.status === 204 && isDeepStrictEqual(callsOf("deleteAgent").at(-1), ["agent-ada", "delete"]),
       { ...summary(newerDelete), calls: callsOf("deleteAgent") },
+    );
+  }
+
+  {
+    const input = {
+      name: "leads",
+      offset: 4,
+      search: "north",
+      sort: { column: "score", descending: true },
+      filters: [{ column: "score", text: null, min: 1.5, max: null }],
+    };
+    const read = (token: string, json: unknown, capabilities: string[] = [SHARED_TABLE_ROWS_CAPABILITY]) =>
+      call("POST", SHARED_TABLE_ROWS_ROUTE, { token, json, capabilities });
+    const codec = SHARED_TABLE_ROWS_CODECS.get(SHARED_TABLE_ROWS_ROUTE);
+    const page = await read(adaToken, codec?.request(input));
+    check(
+      "an admin reads the rows of a shared table",
+      page.status === 200 &&
+        isDeepStrictEqual(codec?.response(200, page.body), {
+          columns: ["company", "score", "logo", "note"],
+          rows: [["Northwind", 7.5, { bytes: 12 }, null]],
+          total: 5,
+          next: null,
+        }),
+      summary(page),
+    );
+    const member = await read(bobToken, input);
+    const older = await read(adaToken, input, [SHARED_TABLES_CAPABILITY]);
+    const missing = await read(adaToken, { ...input, name: "gone" });
+    const malformed = await Promise.all(
+      [{ ...input, offset: -1 }, { ...input, filters: [{ column: "score" }] }, { ...input, sort: "score" }, {}].map(
+        (json) => read(adaToken, json),
+      ),
+    );
+    check(
+      "shared table rows refuse a member, a client without the capability, a missing table and malformed requests",
+      errorIs(member, 403, sourceText("error.team.adminRequired")) &&
+        errorIs(older, 400, sourceText("error.team.sharedDataUnsupported")) &&
+        errorIs(missing, 409, sourceText("error.backend.sharedTableMissing")) &&
+        malformed.every((result) => result.status === 400),
+      [summary(member), summary(older), summary(missing), ...malformed.map(summary)],
     );
   }
 

@@ -1,8 +1,15 @@
 import { access, chmod, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { SharedTable } from "@openbot/contracts/ipc";
+import {
+  type ReadSharedTableInput,
+  SHARED_TABLE_READ_LIMITS,
+  type SharedTable,
+  type SharedTableCell,
+  type SharedTablePage,
+} from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { redactPostText } from "@openbot/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import {
   AGENT_DATABASE_LIMITS,
@@ -106,6 +113,57 @@ export class AgentTables {
       if (!tables.ok)
         return yield* new AgentTablesError({ message: sourceText("error.backend.sharedDataUnavailable") });
       return tables.value.map(({ name, ownerAgentId, rowCount }) => ({ name, ownerAgentId, rowCount }));
+    });
+  }
+
+  readPage(input: ReadSharedTableInput): Effect.Effect<SharedTablePage, AgentTablesError> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<SharedTablePage, AgentTablesError> {
+      const ready = yield* this.#ensure();
+      if (!ready.ok) return yield* new AgentTablesError({ message: sourceText("error.backend.sharedDataUnavailable") });
+      const schema = yield* this.#readForUser(
+        `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ? AND ${HIDDEN_TABLES}`,
+        [input.name],
+      );
+      if (schema.rows.length === 0)
+        return yield* new AgentTablesError({ message: sourceText("error.backend.sharedTableMissing") });
+      const { columns } = yield* this.#readForUser(`SELECT * FROM "${quote(input.name)}" LIMIT 0`, []);
+      const matching = matchingRows(input, columns);
+      const sorted = input.sort && columns.includes(input.sort.column) ? input.sort : null;
+      const order = [
+        ...(sorted
+          ? [`"${quote(sorted.column)}" COLLATE NOCASE ${sorted.descending ? "DESC" : "ASC"} NULLS LAST`]
+          : []),
+        ...(/\bWITHOUT\s+ROWID\b/iu.test(String(schema.rows[0]?.[0] ?? "")) ? [] : ["rowid"]),
+      ];
+      const count = yield* this.#readForUser(`SELECT COUNT(*) ${matching.sql}`, matching.parameters);
+      const page = yield* this.#readForUser(
+        `SELECT * ${matching.sql}${order.length > 0 ? ` ORDER BY ${order.join(", ")}` : ""} LIMIT ? OFFSET ?`,
+        [...matching.parameters, SHARED_TABLE_READ_LIMITS.rows, input.offset],
+      );
+      const total = Number(count.rows[0]?.[0] ?? 0);
+      const end = input.offset + page.rows.length;
+      return {
+        columns: page.columns,
+        rows: page.rows.map((row) => row.map(cellForUser)),
+        total,
+        next: page.rows.length > 0 && end < total ? end : null,
+      };
+    });
+  }
+
+  #readForUser(sql: string, parameters: AgentDatabaseParameter[]): Effect.Effect<AgentDatabaseRows, AgentTablesError> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<AgentDatabaseRows, AgentTablesError> {
+      const result = yield* this.#send({
+        mode: "read",
+        sql,
+        parameters,
+        limits: {
+          ...AGENT_DATABASE_LIMITS,
+          maxResultBytes: SHARED_TABLE_READ_LIMITS.pageBytes,
+          maxCellChars: SHARED_TABLE_READ_LIMITS.cellText,
+        },
+      });
+      return result.ok ? result.value : yield* new AgentTablesError({ message: redactPostText(result.message) });
     });
   }
 
@@ -436,6 +494,55 @@ export class AgentTables {
       return outcome.ok ? { ok: true, value: outcome.result } : { ok: false, message: outcome.failure.message };
     });
   }
+}
+
+function matchingRows(
+  input: ReadSharedTableInput,
+  columns: readonly string[],
+): { sql: string; parameters: AgentDatabaseParameter[] } {
+  const conditions: string[] = [];
+  const parameters: AgentDatabaseParameter[] = [];
+  const contains = (value: string, text: string) => {
+    const patterns = likePatterns(text);
+    conditions.push(`(${patterns.map(() => `${value} LIKE ? ESCAPE '\\'`).join(" OR ")})`);
+    parameters.push(...patterns);
+  };
+  if (input.search.trim() !== "" && columns.length > 0)
+    contains(
+      columns.map((column) => `IFNULL(CAST("${quote(column)}" AS TEXT), '')`).join(" || char(10) || "),
+      input.search,
+    );
+  for (const filter of input.filters) {
+    if (!columns.includes(filter.column)) continue;
+    const column = `"${quote(filter.column)}"`;
+    if (filter.text !== null && filter.text.trim() !== "") contains(`CAST(${column} AS TEXT)`, filter.text);
+    if (filter.min === null && filter.max === null) continue;
+    conditions.push(`typeof(${column}) IN ('integer', 'real')`);
+    if (filter.min !== null) {
+      conditions.push(`${column} >= ?`);
+      parameters.push(filter.min);
+    }
+    if (filter.max !== null) {
+      conditions.push(`${column} <= ?`);
+      parameters.push(filter.max);
+    }
+  }
+  const where = conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
+  return { sql: `FROM "${quote(input.name)}"${where}`, parameters };
+}
+
+function likePatterns(text: string): string[] {
+  const wanted = text.trim();
+  const lower = wanted.toLowerCase();
+  const spellings = new Set([wanted, lower, wanted.toUpperCase(), lower.charAt(0).toUpperCase() + lower.slice(1)]);
+  return [...spellings].map((spelling) => `%${spelling.replace(/[\\%_]/gu, "\\$&")}%`);
+}
+
+function cellForUser(value: AgentDatabaseValue): SharedTableCell {
+  if (value === null) return null;
+  if (typeof value === "string") return redactPostText(value);
+  if (typeof value === "number") return Number.isFinite(value) ? value : String(value);
+  return { bytes: value.blobBytes };
 }
 
 function quote(name: string): string {

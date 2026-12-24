@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import type { ReadSharedTableInput, SharedTableFilter } from "@openbot/contracts/ipc";
 import { registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -55,6 +56,7 @@ interface Report {
   repeatedFailure?: { failures: string[]; starts: number; reasons: string[]; recovered: string[] };
   triggers?: TriggerStep[];
   pages?: Awaited<ReturnType<typeof checkQueryPages>>;
+  userPages?: Awaited<ReturnType<typeof checkUserPages>>;
   deletedOwner?: { refusedWhileOwnerExists: string[]; listed: unknown; afterDelete: string[] };
   twoProfiles?: { refusedForOtherProfile: string; afterDelete: string };
   deadlines?: Awaited<ReturnType<typeof checkDeadlines>>;
@@ -76,6 +78,85 @@ const queryPage = z.object({
   limit: z.enum(["bytes", "rows"]).optional(),
   note: z.string().optional(),
 });
+
+async function checkUserPages(tables: AgentTables) {
+  const savedSecret = "saved-table-secret-value-4821";
+  registerSecretValue(savedSecret);
+  const write = async (sql: string, parameters: (string | number | null)[] = []) => {
+    const result = await Effect.runPromise(tables.execute("A", sql, parameters));
+    assert.ok(result.ok, result.ok ? "" : result.message);
+  };
+  const read = (name: string, input: Partial<ReadSharedTableInput> = {}) =>
+    Effect.runPromise(tables.readPage({ name, offset: 0, search: "", sort: null, filters: [], ...input }));
+  const filter = (column: string, rest: Partial<SharedTableFilter>): SharedTableFilter => ({
+    column,
+    text: null,
+    min: null,
+    max: null,
+    ...rest,
+  });
+  await write('CREATE TABLE "user ""rows""" (id INTEGER PRIMARY KEY, "full name" TEXT, score, note TEXT, file BLOB)');
+  const table = 'user "rows"';
+  await write(
+    `INSERT INTO "user ""rows""" (id, "full name", score, note)
+     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 450)
+     SELECT i, 'Person ' || i, i % 10, NULL FROM n`,
+  );
+  await write(`UPDATE "user ""rows""" SET "full name" = ?, score = NULL, note = ?, file = x'010203' WHERE id = 7`, [
+    "Łukasz 100%_done",
+    `anna@example.com uses ${savedSecret}`,
+  ]);
+  const first = await read(table);
+  assert.deepEqual(first.columns, ["id", "full name", "score", "note", "file"]);
+  assert.deepEqual([first.rows.length, first.total, first.next], [200, 450, 200]);
+  const seen: unknown[] = [];
+  for (let offset: number | null = 0; offset !== null; ) {
+    const page = await read(table, { offset, sort: { column: "score", descending: true } });
+    seen.push(...page.rows.map((row) => row[0]));
+    offset = page.next;
+  }
+  assert.equal(new Set(seen).size, 450, "pages of a sort with equal values lost or repeated a row");
+  assert.equal(seen.at(-1), 7, "an empty value was not last");
+  const special = first.rows[6];
+  assert.deepEqual(special?.[4], { bytes: 3 });
+  assert.equal(special?.[3], "anna@example.com uses [redacted]");
+  const ids = async (input: Partial<ReadSharedTableInput>) => (await read(table, input)).rows.map((row) => row[0]);
+  assert.deepEqual(await ids({ search: "łukasz" }), [7], "a search ignored the case of a letter outside ASCII");
+  assert.deepEqual(await ids({ search: "100%_" }), [7], "a search used % or _ as a wildcard");
+  assert.deepEqual(
+    await ids({ filters: [filter("full name", { text: "person 44" })] }),
+    [44, 440, 441, 442, 443, 444, 445, 446, 447, 448, 449],
+  );
+  assert.deepEqual(
+    await ids({ filters: [filter("score", { min: 9 }), filter("id", { max: 30 }), filter("gone", { text: "x" })] }),
+    [9, 19, 29],
+  );
+  assert.deepEqual(await ids({ search: "'; DROP TABLE item_revisions; --" }), []);
+  await write("CREATE TABLE user_keys (key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID");
+  await write("INSERT INTO user_keys VALUES ('b', '2'), ('a', '1')");
+  assert.deepEqual((await read("user_keys")).rows, [
+    ["a", "1"],
+    ["b", "2"],
+  ]);
+  await write("CREATE TABLE user_long (body TEXT)");
+  await write("INSERT INTO user_long SELECT hex(randomblob(7000)) FROM sqlite_master, item_revisions LIMIT 1");
+  await write(
+    "INSERT INTO user_long WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 99) SELECT hex(randomblob(7000)) FROM n",
+  );
+  const long = await read("user_long");
+  assert.ok(long.rows.length < 100 && long.next === long.rows.length, "a page over the byte limit did not continue");
+  const refusals: string[] = [];
+  for (const name of ["openbot_metadata", "sqlite_master", "not_there"])
+    refusals.push(
+      await read(name).then(
+        () => "read",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      ),
+    );
+  assert.deepEqual(new Set(refusals), new Set(["This table no longer exists."]));
+  for (const name of [table, "user_keys", "user_long"]) await Effect.runPromise(tables.removeAsUser(name));
+  return { rows: seen.length, longPageRows: long.rows.length, refusals };
+}
 
 async function checkDeletedOwner(tables: AgentTables, deletedAgents: Set<string>) {
   const call = async (agent: string, tool: string, args: Record<string, string>) => {
@@ -632,6 +713,7 @@ try {
     const owner = listed.value.find((table) => table.name === "b_table")?.ownerAgentId;
     assert.equal(owner, "B", "a trigger in OpenBot's own DROP TABLE reassigned the owner of another agent's table");
     report.pages = await checkQueryPages(tables);
+    report.userPages = await checkUserPages(tables);
     const listDuring = async (change: () => Promise<string>) => {
       const started = Promise.withResolvers<void>();
       onStatement = started.resolve;

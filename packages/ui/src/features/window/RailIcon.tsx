@@ -1,4 +1,5 @@
 import { Dynamic } from "@solidjs/web";
+import { Table2 } from "../../editor-icons";
 import {
   Activity,
   Bot,
@@ -26,6 +27,7 @@ const pages = {
   library: Folders,
   providers: Sparkles,
   crm: BriefcaseBusiness,
+  tables: Table2,
   email: Mail,
   more: Ellipsis,
   marketplace: Store,

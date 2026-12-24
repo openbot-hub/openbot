@@ -209,6 +209,7 @@ import {
   isHiddenAgentsSnapshot,
   isNotificationRules,
   isSharedTable,
+  isSharedTablePage,
   isSidebarPinsSnapshot,
   isWhatsAppEveryMessageList,
   isWhatsAppGroupList,
@@ -252,6 +253,7 @@ import {
   type ProviderUsageResetOutcome,
   type ProviderUsageResets,
   type PublishAgentTemplateInput,
+  type ReadSharedTableInput,
   type RemoveMcpServerInput,
   type RemoveNotificationExceptionInput,
   type RemoveProviderAccountInput,
@@ -299,6 +301,7 @@ import {
   type SetWhatsAppStatusReactionsInput,
   type SetWhatsAppWorkingMessageInput,
   type SharedTable,
+  type SharedTablePage,
   type SidebarPin,
   type SidebarPinsSnapshot,
   type SignInRelayStatus,
@@ -335,6 +338,7 @@ import {
 } from "@openbot/contracts/ipc";
 import {
   decodeRecord,
+  guardedDecoder,
   guardedListDecoder,
   nullableString,
   requiredBoolean,
@@ -520,6 +524,7 @@ import {
   ROUTINE_RUN_PLACE_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-run-place-v1";
 import { SERVER_AUDIT_ROUTES } from "@openbot/contracts/team-protocol/server-audit-v1";
+import { SHARED_TABLE_ROWS_ROUTE } from "@openbot/contracts/team-protocol/shared-table-rows-v1";
 import { SHARED_TABLES_ROUTES } from "@openbot/contracts/team-protocol/shared-tables-v1";
 import { SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import { SIGN_IN_RELAY_RETURN_ROUTES } from "@openbot/contracts/team-protocol/sign-in-relay-return-v1";
@@ -583,6 +588,7 @@ const adminCall = <A>(operation: () => Promise<A>) =>
 
 function ignoreResponse(): void {}
 
+const decodeSharedTablePage = guardedDecoder(isSharedTablePage, "remote shared table page");
 const decodeSharedTables = guardedListDecoder(isSharedTable, "remote shared tables");
 
 function decodeInstalledSkill(value: unknown): InstalledSkill {
@@ -735,6 +741,19 @@ export function setAgentSkillEnabled(
 
 export function listSharedTables(request: TeamApiRequest): Effect.Effect<SharedTable[], TeamAdminRequestError> {
   return adminCall(() => request("POST", SHARED_TABLES_ROUTES.list, decodeSharedTables, {}));
+}
+
+export function readSharedTable(
+  request: TeamApiRequest,
+  input: ReadSharedTableInput,
+): Effect.Effect<SharedTablePage, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", SHARED_TABLE_ROWS_ROUTE, decodeSharedTablePage, {
+      ...input,
+      sort: input.sort && { ...input.sort },
+      filters: input.filters.map((filter) => ({ ...filter })),
+    }),
+  );
 }
 
 export function deleteSharedTable(request: TeamApiRequest, name: string): Effect.Effect<void, TeamAdminRequestError> {

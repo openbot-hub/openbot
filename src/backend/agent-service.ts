@@ -108,6 +108,7 @@ import type {
   QueueSnapshot,
   ReadAgentTaskAroundInput,
   ReadAgentTaskPageInput,
+  ReadSharedTableInput,
   RemoveMcpServerInput,
   ReorderQueueInput,
   ResetAgentSessionSettingInput,
@@ -3876,6 +3877,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       Effect.succeed([])
     );
   }
+
+  readonly readTable = Effect.fn("AgentService.readTable")(function* (this: AgentService, input: ReadSharedTableInput) {
+    if (!this.#tables)
+      return yield* new AgentLifecycleFailed({
+        operation: "read table",
+        cause: new Error(sourceText("error.backend.sharedDataUnavailable")),
+      });
+    return yield* this.#tables
+      .readPage(input)
+      .pipe(Effect.mapError((cause) => new AgentLifecycleFailed({ operation: "read table", cause })));
+  }).bind(this);
 
   readonly deleteTable = Effect.fn("AgentService.deleteTable")(function* (
     this: AgentService,

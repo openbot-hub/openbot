@@ -9,7 +9,7 @@ import { desktopEmailHost } from "../email/email-port";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 
-type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
+type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "tables" | "email" | "dashboard";
 
 const context = createSimpleContext({
   name: "UsageProvider",
@@ -31,6 +31,7 @@ const context = createSimpleContext({
       view: windowView(),
     });
     const [workflowRequest, setWorkflowRequest] = createSignal<{ serverId: string; workflowId: string }>();
+    const [tableRequest, setTableRequest] = createSignal<{ serverId: string; name: string }>();
     const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
     const { activeServer, activeServerId } = useServers();
     const crmServerId = createMemo(() => {
@@ -92,6 +93,11 @@ const context = createSimpleContext({
       open("crm", serverId, source);
     }
 
+    function openTables(serverId: string, source: HTMLElement | null, name?: string) {
+      setTableRequest(name === undefined ? undefined : { serverId, name });
+      open("tables", serverId, source);
+    }
+
     function openEmail(serverId: string, source: HTMLElement | null) {
       open("email", serverId, source);
     }
@@ -115,6 +121,7 @@ const context = createSimpleContext({
       if (pageWindow) return;
       setWorkflowRequest(undefined);
       setCrmConnectorsRequest(undefined);
+      setTableRequest(undefined);
       setState((draft) => {
         draft.serverId = null;
         delete draft.agentId;
@@ -131,6 +138,11 @@ const context = createSimpleContext({
       takeWorkflowRequest: () => setWorkflowRequest(undefined),
       openLibrary,
       openCrm,
+      openTables,
+      tableRequest: (serverId: string) => {
+        const request = tableRequest();
+        return request?.serverId === serverId ? request.name : undefined;
+      },
       openEmail,
       openDashboard,
       crmEnabled: crm.enabled,
