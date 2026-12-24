@@ -227,6 +227,8 @@ export const messages = {
     "Yerel betikler bu ajanın rutinlerini son bir saatte {limit} kez çalıştırdı. Daha sonra tekrar deneyin.",
   "error.agent.workspaceOnlyMacOnly":
     "Yalnızca çalışma alanı seçeneği bu sağlayıcı için yalnızca macOS'ta kullanılabilir. Ajan ayarlarında Tam erişim'i seçin.",
+  "error.agent.workspaceOnlyMacOnlyAskFirst":
+    "Yalnızca çalışma alanı seçeneği bu sağlayıcı için yalnızca macOS'ta kullanılabilir. Ajan ayarlarından Önce sor'u veya Tam erişim'i seçin.",
   "error.agent.lowMemory":
     "Bu sunucunun belleği az. Mesajınız kuyrukta bekler ve bellek boşalınca başlar. Daha büyük bir plan sunucuya daha fazla bellek verir.",
   "error.agent.lowMemoryServer":

@@ -409,6 +409,39 @@ try {
   check("1. the message after the damage completes", healed.status === "completed", healed);
 
   const switching = await createClaudeAgent("Provider switch");
+  if (process.platform !== "darwin") {
+    await runCauseEffect(agents.updateAgent({ agentId: switching.id, access: "workspace" }));
+    const refusal = await switchTo(switching.id, "opencode").then(
+      () => null,
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    check(
+      "an unsupported provider switch names Ask first and Full access",
+      refusal?.includes("Ask first or Full access") === true,
+      refusal,
+    );
+    check(
+      "a refused provider switch leaves the provider and Workspace only unchanged",
+      agentNow(switching.id).provider === "claude" && agentNow(switching.id).access === "workspace",
+    );
+    await runCauseEffect(agents.updateAgent({ agentId: switching.id, access: "full" }));
+    const pendingRuntime = { provider: "opencode" as const, model: OPENCODE_MODEL, reasoningEffort: "medium" as const };
+    await runCauseEffect(store.updateAgent({ agentId: switching.id, pendingRuntime }));
+    const queuedRefusal = await runCauseEffect(agents.updateAgent({ agentId: switching.id, access: "workspace" })).then(
+      () => null,
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    check(
+      "a refused Workspace only change with a queued model names Ask first",
+      queuedRefusal?.includes("Ask first or Full access") === true,
+      queuedRefusal,
+    );
+    check(
+      "a refused access change keeps the current access and queued provider",
+      agentNow(switching.id).access === "full" && agentNow(switching.id).pendingRuntime?.provider === "opencode",
+    );
+    await runCauseEffect(store.updateAgent({ agentId: switching.id, pendingRuntime: null }));
+  }
   await switchTo(switching.id, "opencode");
   const onOpenCode = await send(switching.id, "A message on OpenCode.");
   await switchTo(switching.id, "claude");

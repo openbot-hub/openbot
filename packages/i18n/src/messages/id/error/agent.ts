@@ -235,6 +235,8 @@ export const messages = {
     "Dalam satu jam terakhir, skrip lokal menjalankan rutinitas agen ini {limit} kali. Coba lagi nanti.",
   "error.agent.workspaceOnlyMacOnly":
     "Untuk penyedia ini, izin Hanya ruang kerja hanya tersedia di macOS. Pilih Akses penuh di pengaturan agen.",
+  "error.agent.workspaceOnlyMacOnlyAskFirst":
+    "Untuk penyedia ini, izin Hanya ruang kerja hanya tersedia di macOS. Pilih Tanya dulu atau Akses penuh di pengaturan agen.",
   "error.agent.lowMemory":
     "Memori server ini hampir habis. Pesan Anda masuk antrean dan mulai diproses saat memori tersedia. Paket yang lebih besar menyediakan lebih banyak memori untuk server.",
   "error.agent.lowMemoryServer":
