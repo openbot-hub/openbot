@@ -2685,6 +2685,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               this.#flavor.mcpServerName,
               relaysStdio,
               Math.max(0, (this.#flavor.mcpServerLimit ?? Number.POSITIVE_INFINITY) - mcp.servers.length),
+              this.#mcpConnectionOwner(cwd),
             );
             const handoff = this.#mcpToolCheck
               ? yield* this.#mcpToolCheck.handoff(usable, offered, ownMcpServerNames, this.#flavor.mcpServerName)
@@ -4811,6 +4812,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (!("type" in server) || count === 0) return server;
       return { ...server, headers: [...server.headers, { name: MCP_RECONNECT_HEADER, value: String(count) }] };
     });
+  }
+
+  #mcpConnectionOwner(cwd: string): readonly string[] | null {
+    const queue = this.#flavor.mcpConnectsOneByOnePerUrl;
+    if (!queue) return null;
+    const version = this.#initialization?.agentInfo?.version;
+    return typeof version === "string" && olderVersion(version, queue.acrossFoldersBefore) ? [cwd] : [];
   }
 
   #mcpLoadFailureMessage(thread: AcpThread, detail: string): string | null {

@@ -414,12 +414,18 @@ export function grokMcpServerName(name: string): string {
   return /^[A-Za-z_]/u.test(joined) ? joined : `_${joined}`;
 }
 
+function ownMcpConnectionUrl(url: string, owner: readonly string[]): string {
+  const id = createHash("sha256").update(JSON.stringify(owner)).digest("hex").slice(0, 16);
+  return `${url}${url.includes("#") ? "-" : "#"}connection-${id}`;
+}
+
 export function acpMcpServers(
   servers: readonly UsableMcpServer[],
   own: readonly string[] = [],
   form?: (name: string) => string,
   relaysStdio = false,
   limit = Number.POSITIVE_INFINITY,
+  connectionOwner: readonly string[] | null = null,
 ): McpHandoff<AcpMcpServer[]> {
   const entries: AcpMcpServer[] = [];
   const dropped: McpServerDrop[] = [];
@@ -466,7 +472,10 @@ export function acpMcpServers(
       entries.push({
         type: "http",
         name,
-        url: server.url,
+        url:
+          connectionOwner && !server.proxied
+            ? ownMcpConnectionUrl(server.url, [config.id, ...connectionOwner])
+            : server.url,
         headers: Object.entries(mcpHandoffHeaders(server)).map(([name, value]) => ({ name, value })),
       });
     }
