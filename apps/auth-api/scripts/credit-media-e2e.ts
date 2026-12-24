@@ -2,10 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { CREDIT_MEDIA_REQUEST_PART } from "@openbot/contracts/credit-media";
+import { CREDIT_MEDIA_INPUTS_LIMIT_BYTES, CREDIT_MEDIA_REQUEST_PART } from "@openbot/contracts/credit-media";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { createAccountAnalytics } from "../src/server/account-analytics";
 import { BillingError, type BillingOperationError } from "../src/server/billing-errors";
 import {
@@ -27,6 +27,7 @@ const OWNER = "owner";
 const OUTSIDER = "outsider";
 const SERVER_ID = "host-studio";
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+const SIGN_IN_PAGE = new TextEncoder().encode("\n  <!doctype html><html><head><title>Sign in</title></head></html>");
 const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 4, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]);
 
 const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
@@ -141,6 +142,7 @@ interface FakeJob {
   status: string;
   outputs: number;
   failure?: string;
+  page?: "html" | "text" | "gone";
 }
 
 interface FakeSubmit {
@@ -257,6 +259,9 @@ function fakeGateway() {
     const index = Number(job[4]);
     if (!(index < stored.outputs)) return Response.json({ error: { code: "not_found" } }, { status: 404 });
     outputs.push(`${key}/${index}`);
+    if (stored.page === "gone") return Response.json({ error: { code: "expired" } }, { status: 410 });
+    if (stored.page === "text") return new Response("error code: 1015", { headers: { "Content-Type": "image/png" } });
+    if (stored.page) return new Response(SIGN_IN_PAGE, { headers: { "Content-Type": "text/html; charset=utf-8" } });
     return new Response(PNG, { headers: { "Content-Type": "image/png", "Content-Length": String(PNG.length) } });
   };
   const find = (providerJobId: string) => {
@@ -287,6 +292,9 @@ function fakeGateway() {
       const [, job] = find(providerJobId);
       job.status = "completed";
       job.outputs = count;
+    },
+    servePage: (providerJobId: string, page: "html" | "text" | "gone" = "html") => {
+      find(providerJobId)[1].page = page;
     },
     forget: (providerJobId: string) => {
       jobs.delete(find(providerJobId)[0]);
@@ -359,6 +367,98 @@ function multipart(request: DynamicRecord | string, files: { role: string; value
   form.set(CREDIT_MEDIA_REQUEST_PART, typeof request === "string" ? request : JSON.stringify(request));
   for (const file of files) form.append(file.role, file.value);
   return new Request(`${ACCOUNT}/v1/media/jobs`, { method: "POST", body: form });
+}
+
+const BODY_LIMIT_BYTES = CREDIT_MEDIA_INPUTS_LIMIT_BYTES + 1024 * 1024;
+const BODY_CHUNK_BYTES = 64 * 1024;
+
+async function sizedMultipart(size: number) {
+  const encode = async (padding: number) => {
+    const file = new Uint8Array(padding).map((_, index) => (index * 31 + (index >> 8)) % 256);
+    const source = multipart({ jobId: crypto.randomUUID(), model: "video-one", prompt: "x", duration: 5 }, [
+      { role: "first", value: new Blob([file], { type: "image/png" }) },
+    ]);
+    const contentType = source.headers.get("Content-Type") ?? "";
+    return { file, body: new Uint8Array(await source.arrayBuffer()), contentType };
+  };
+  const frame = (await encode(1)).body.length - 1;
+  return encode(size - frame);
+}
+
+function chunkedRequest(body: Uint8Array<ArrayBuffer>, contentType: string) {
+  const sent = { bytes: 0, cancelled: false };
+  const stream = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    pull(controller) {
+      const chunk = body.slice(sent.bytes, sent.bytes + BODY_CHUNK_BYTES);
+      sent.bytes += chunk.length;
+      if (chunk.length > 0) controller.enqueue(chunk);
+      if (sent.bytes >= body.length) controller.close();
+    },
+    cancel() {
+      sent.cancelled = true;
+    },
+  });
+  const request = new Request(`${ACCOUNT}/v1/media/jobs`, {
+    method: "POST",
+    headers: { "Content-Type": contentType },
+    body: stream,
+  });
+  return { request, sent };
+}
+
+function sameBytes(left: Uint8Array | undefined, right: Uint8Array): boolean {
+  return left !== undefined && Buffer.compare(left, right) === 0;
+}
+
+async function bodyLimitFlow() {
+  const small = await sizedMultipart(200_000);
+  const declared = new Request(`${ACCOUNT}/v1/media/jobs`, {
+    method: "POST",
+    headers: { "Content-Type": small.contentType, "Content-Length": String(small.body.length) },
+    body: small.body,
+  });
+  const withLength = await run(readCreditMediaSubmission(declared));
+  const chunked = chunkedRequest(small.body, small.contentType);
+  const headerMissing = !chunked.request.headers.has("Content-Length");
+  const withoutLength = await run(readCreditMediaSubmission(chunked.request));
+  check(
+    "a multipart job gives the same bytes with and without a declared length",
+    headerMissing &&
+      sameBytes(withLength.inputs[0]?.bytes, small.file) &&
+      sameBytes(withoutLength.inputs[0]?.bytes, small.file) &&
+      withoutLength.request.jobId === withLength.request.jobId,
+    { headerMissing, bytes: withoutLength.inputs[0]?.bytes.length },
+  );
+
+  const full = await sizedMultipart(BODY_LIMIT_BYTES);
+  const atLimit = await run(readCreditMediaSubmission(chunkedRequest(full.body, full.contentType).request));
+  check(
+    "a job without a declared length passes at exactly the body limit",
+    full.body.length === BODY_LIMIT_BYTES && sameBytes(atLimit.inputs[0]?.bytes, full.file),
+    { body: full.body.length, bytes: atLimit.inputs[0]?.bytes.length },
+  );
+
+  const over = await sizedMultipart(BODY_LIMIT_BYTES + 1);
+  const overByOne = await Effect.runPromise(
+    Effect.result(readCreditMediaSubmission(chunkedRequest(over.body, over.contentType).request)),
+  );
+  check(
+    "a job without a declared length fails one byte above the body limit",
+    Result.isFailure(overByOne) &&
+      overByOne.failure instanceof BillingError &&
+      overByOne.failure.status === 400 &&
+      overByOne.failure.code === "media_request_invalid",
+    { body: over.body.length },
+  );
+
+  const huge = await sizedMultipart(4 * BODY_LIMIT_BYTES);
+  const { request, sent } = chunkedRequest(huge.body, huge.contentType);
+  const stopped = Result.isFailure(await Effect.runPromise(Effect.result(readCreditMediaSubmission(request))));
+  check(
+    "a job without a declared length stops the read soon after the body limit",
+    stopped && sent.cancelled && sent.bytes <= BODY_LIMIT_BYTES + 16 * BODY_CHUNK_BYTES,
+    { stopped, ...sent, limit: BODY_LIMIT_BYTES, body: huge.body.length },
+  );
 }
 
 async function gatewayFlow() {
@@ -530,6 +630,13 @@ async function gatewayFlow() {
   );
   const missingOutput = await failure(service.output(owner, image.jobId, 5));
   check("an output index past the list is not found", missingOutput.code === "media_job_not_found", missingOutput);
+  upstream.servePage(imageProvider);
+  const pageOutput = await failure(service.output(owner, image.jobId, 1));
+  check(
+    "an output that is a web page, not an image, is refused and not sent on",
+    pageOutput.code === "media_result_invalid" && pageOutput.status === 422,
+    pageOutput,
+  );
 
   const videoRequest = submission("video-one", { resolution: "1080p", duration: 10, audio: true }, [
     { role: "first", bytes: PNG, mimeType: "image/png" },
@@ -756,6 +863,47 @@ async function gatewayFlow() {
     "a completed job with no files is failed and uses no credits",
     emptyView.status === "failed" && emptyView.credits === 0,
     emptyView,
+  );
+  const pageBefore = await balance(owner);
+  const pageJob = await run(service.submit(owner, OWNER, submission("image-one")));
+  const pageProvider = upstream.lastJobId();
+  upstream.complete(pageProvider, 1);
+  upstream.servePage(pageProvider);
+  const sweepCheck = service.checker();
+  const pageCheck = sweepCheck ? await run(sweepCheck(pageProvider, pageJob.jobId, "router")) : null;
+  const spendsBeforePage = ledgerSpends().length;
+  const pageView = await run(service.job(owner, pageJob.jobId));
+  check(
+    "a completed job whose file is a web page, not an image, is failed in the poll and in the sweep, and uses no credits",
+    pageView.status === "failed" &&
+      pageView.credits === 0 &&
+      pageView.outputs.length === 0 &&
+      ledgerSpends().length === spendsBeforePage &&
+      (await balance(owner)) === pageBefore &&
+      pageCheck?.status === "failed" &&
+      pageCheck.reason === "not_media",
+    { pageView, pageCheck },
+  );
+  const textJob = await run(service.submit(owner, OWNER, submission("image-one")));
+  upstream.complete(upstream.lastJobId(), 1);
+  upstream.servePage(upstream.lastJobId(), "text");
+  const textView = await run(service.job(owner, textJob.jobId));
+  const goneJob = await run(service.submit(owner, OWNER, submission("image-one")));
+  const goneProvider = upstream.lastJobId();
+  upstream.complete(goneProvider, 1);
+  upstream.servePage(goneProvider, "gone");
+  const goneCheck = sweepCheck ? await run(sweepCheck(goneProvider, goneJob.jobId, "router")) : null;
+  const goneView = await run(service.job(owner, goneJob.jobId));
+  check(
+    "a plain-text error body declared as a PNG fails, and an output that is gone (410) fails in the poll and the sweep, with no credits used",
+    textView.status === "failed" &&
+      textView.credits === 0 &&
+      goneView.status === "failed" &&
+      goneView.credits === 0 &&
+      goneCheck?.status === "failed" &&
+      goneCheck.reason === "not_found" &&
+      (await balance(owner)) === pageBefore,
+    { textView, goneView, goneCheck },
   );
 
   const studioBefore = await balance(studio);
@@ -1552,6 +1700,7 @@ async function welcomeRouteFlow() {
 let passed = false;
 try {
   await mkdir(OUT, { recursive: true });
+  await bodyLimitFlow();
   await gatewayFlow();
   await routingFlow();
   await personalServerFlow();
