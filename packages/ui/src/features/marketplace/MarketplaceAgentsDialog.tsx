@@ -1,22 +1,5 @@
 import { assignedSkillCount } from "@openbot/contracts/ipc";
-import {
-  Badge,
-  Button,
-  Checkbox,
-  Dialog,
-  IconButton,
-  Input,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemGroup,
-  ItemTitle,
-  Plus,
-  Search,
-  Switch,
-  Text,
-  X,
-} from "@openbot/ui";
+import { Badge, Button, Checkbox, Dialog, IconButton, Input, Plus, Search, SwitchField, Text, X } from "@openbot/ui";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { agentTint } from "@openbot/ui/features/agents/agent-tint";
@@ -283,23 +266,6 @@ export function AgentSearchList(props: {
   );
 }
 
-function NewAgentsChoice(props: { checked: boolean; onChange: (on: boolean) => void }) {
-  const { t } = useText();
-  const id = `marketplace-skill-new-agents-${createUniqueId()}`;
-  return (
-    <ItemGroup class="settings-modal-card">
-      <Item>
-        <ItemContent>
-          <ItemTitle id={id}>{t("marketplace.skills.newAgents.choice")}</ItemTitle>
-        </ItemContent>
-        <ItemActions>
-          <Switch checked={props.checked} onChange={props.onChange} aria-labelledby={id} />
-        </ItemActions>
-      </Item>
-    </ItemGroup>
-  );
-}
-
 export function AgentsDialog(props: { model: MarketplaceModel; skill: DialogSkill; onClose: () => void }) {
   const { t, format } = useText();
   const words = useSkillWords(() => props.model);
@@ -404,16 +370,6 @@ export function AgentsDialog(props: { model: MarketplaceModel; skill: DialogSkil
             }}
           >
             <div class="integration-wizard-body">
-              <Show when={choosesNewAgents(props.model)}>
-                <NewAgentsChoice
-                  checked={newAgentsChecked()}
-                  onChange={(on) =>
-                    setDraft((state) => {
-                      state.newAgents = on;
-                    })
-                  }
-                />
-              </Show>
               <AgentSearchList
                 agents={agents()}
                 label={t("marketplace.skills.dialog.list", { name: props.skill.name })}
@@ -426,6 +382,19 @@ export function AgentsDialog(props: { model: MarketplaceModel; skill: DialogSkil
                 blocked={blocked}
                 note={note}
               />
+              <Show when={choosesNewAgents(props.model)}>
+                <SwitchField
+                  class="marketplace-skill-new-agents"
+                  size="sm"
+                  label={t("marketplace.skills.newAgents.choice")}
+                  checked={newAgentsChecked()}
+                  onChange={(on: boolean) =>
+                    setDraft((state) => {
+                      state.newAgents = on;
+                    })
+                  }
+                />
+              </Show>
             </div>
             <div class="integration-wizard-foot">
               <Button type="button" variant="ghost" onClick={props.onClose}>

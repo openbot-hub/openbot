@@ -880,6 +880,18 @@ label.marketplace-skill-picker-row:hover {
     minmax(var(--agent-role-badge-collapsed-width), 1fr);
 }
 
+.marketplace-skill-new-agents {
+  min-height: calc(var(--openbot-space-1) * 9);
+  flex: none;
+  border-block-start: 1px solid var(--openbot-border);
+  padding-block-start: var(--openbot-space-2);
+  padding-inline: var(--openbot-space-2);
+}
+
+.marketplace-skill-new-agents .ui-switch-label {
+  font-weight: inherit;
+}
+
 .marketplace-skill-picker-none {
   padding: var(--openbot-space-2);
 }
