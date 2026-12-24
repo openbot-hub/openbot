@@ -157,6 +157,7 @@ export function createStableConversationState(
   const [editingOriginalAttachmentIds, setEditingOriginalAttachmentIds] = createSignal<string[]>(
     restoredEdit?.originalAttachmentIds ?? [],
   );
+  const [wordsSpokenDuringEdit, setWordsSpokenDuringEdit] = createSignal("");
   const [editingPendingSave, setEditingPendingSave] = createSignal<StoredQueueEdit["pendingSave"] | null>(
     restoredEdit?.pendingSave ?? null,
   );
@@ -463,6 +464,8 @@ export function createStableConversationState(
     setEditingDeliveryId,
     editingDraftBackup,
     setEditingDraftBackup,
+    wordsSpokenDuringEdit,
+    setWordsSpokenDuringEdit,
     editingOriginalAttachmentIds,
     setEditingOriginalAttachmentIds,
     editingPendingSave,

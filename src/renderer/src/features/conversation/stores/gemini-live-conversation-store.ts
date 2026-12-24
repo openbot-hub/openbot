@@ -207,6 +207,7 @@ export function createGeminiLiveConversation(
   let hearing = false;
   let transcriptDue = false;
   let relaying = false;
+  let relaySpoken = false;
   let keptWords = false;
   let settling: SettlingAsk | null = null;
   let step: LiveStep = "starting";
@@ -488,6 +489,7 @@ export function createGeminiLiveConversation(
       silenced = false;
       interruptedTurn = true;
       spokeSinceRequest = true;
+      if (relaySpoken && assistantLine.trim()) flushLines();
       if (step === "speaking") setStep(settledStep());
     }
     const heardText = content.inputTranscription?.text;
@@ -499,6 +501,7 @@ export function createGeminiLiveConversation(
       if (settling) settleTranscript(settling);
     }
     const spoken = content.outputTranscription?.text;
+    if (spoken && relaying) relaySpoken = true;
     if (spoken && !silenced) assistantLine += spoken;
     for (const part of content.modelTurn?.parts ?? []) {
       const audio = part.inlineData?.data;
@@ -509,11 +512,13 @@ export function createGeminiLiveConversation(
       }
     }
     if (content.turnComplete === true) {
-      const spoke = assistantLine.trim() !== "";
       if (!settling && !interruptedTurn) {
         endWhenAsked(userLine);
         flushLines();
-        if (spoke) relaying = false;
+      }
+      if (relaySpoken) {
+        relaying = false;
+        relaySpoken = false;
       }
       interruptedTurn = false;
       silenced = false;
@@ -636,6 +641,7 @@ export function createGeminiLiveConversation(
     hearing = false;
     transcriptDue = false;
     relaying = false;
+    relaySpoken = false;
     keptWords = false;
     asking.clear();
     try {

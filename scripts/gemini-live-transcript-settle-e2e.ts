@@ -753,6 +753,36 @@ const relayedWords = await keptBy(async (call) => {
   voiceSays(call, "You have two new mails from Tom.");
   disposeConversation();
 });
+const interruptAnswer = async (call: SocketStub) => {
+  say(call, "Check my mail.");
+  call.receive(toolCall("call-24", "Check my mail."));
+  advance(700);
+  await Bun.sleep(0);
+  say(call, "And book a table for two.");
+  hostEvent({ type: "answer", sessionId: session.sessionId, callId: "call-24", success: true, text: "Two mails." });
+  call.receive({ serverContent: { outputTranscription: { text: "You have two new mails from" } } });
+  call.receive(speechStarts);
+  call.receive({ serverContent: { interrupted: true } });
+  call.receive(turnComplete);
+  call.receive(speechEnds);
+};
+const wordsAfterInterruption = await keptBy(async (call) => {
+  await interruptAnswer(call);
+  call.receive(transcript("Also call Ann."));
+  disposeConversation();
+});
+const answeredAfterInterruption = await keptBy(async (call) => {
+  await interruptAnswer(call);
+  call.receive(transcript("What is the capital of Italy?"));
+  voiceSays(call, "The capital of Italy is Rome.");
+  disposeConversation();
+});
+check(
+  "an interrupted answer of the agent drops no words, and the voice can answer the next question itself",
+  wordsAfterInterruption.join() === "And book a table for two. Also call Ann." &&
+    answeredAfterInterruption.length === 0,
+  { wordsAfterInterruption, answeredAfterInterruption },
+);
 check(
   "words that the voice answered itself are not kept, but an interjection or the agent's answer does not drop words",
   answeredWords.length === 0 &&

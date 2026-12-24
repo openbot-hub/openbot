@@ -25,6 +25,7 @@ import {
 } from "@openbot/ui/features/conversation/ComposerEditor";
 import { composerFilePreview } from "@openbot/ui/features/conversation/composer-file-preview";
 import { currentText } from "@openbot/ui/text";
+import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
 import { playActionSound } from "../../../action-sounds";
 import { claimDictatedSend, forgetDictatedMessage } from "../../speech/speech-replies";
 import { rememberAttachmentKinds } from "../attachment-analytics";
@@ -100,6 +101,8 @@ export interface ComposerActionsDeps {
   setEditingDeliveryId: (id: string | null) => void;
   editingDraftBackup: () => ComposerDraft | null;
   setEditingDraftBackup: (draft: ComposerDraft | null) => void;
+  wordsSpokenDuringEdit: () => string;
+  setWordsSpokenDuringEdit: (words: string) => void;
   editingOriginalAttachmentIds: () => string[];
   setEditingOriginalAttachmentIds: (ids: string[]) => void;
   editingPendingSave: () => StoredQueueEdit["pendingSave"] | null;
@@ -574,6 +577,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     deps.setEditingPendingSave(null);
     clearStoredQueueEdit();
     deps.setEditingDraftBackup(null);
+    deps.setWordsSpokenDuringEdit("");
     deps.setEditingOriginalAttachmentIds([]);
   }
 
@@ -726,6 +730,15 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       for (const attachment of deps.editingDraftBackup()?.attachments ?? []) {
         discardDraft(conversationRuntime(deps.props).agent, attachment.id, serverId);
       }
+      const spokenWords = deps.wordsSpokenDuringEdit();
+      if (spokenWords)
+        deps.setDrafts((current) => {
+          const next = current[composerDraftKey(savedTarget)] ?? EMPTY_DRAFT;
+          return {
+            ...current,
+            [composerDraftKey(savedTarget)]: { ...next, text: appendVoiceTranscript(next.text, spokenWords) },
+          };
+        });
       clearQueueEditState();
     }
     return true;

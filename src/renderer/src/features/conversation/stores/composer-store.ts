@@ -21,6 +21,8 @@ export interface ComposerStoreDeps {
   editingPendingSave: () => StoredQueueEdit["pendingSave"] | null;
   editingDraftBackup: () => ComposerDraft | null;
   setEditingDraftBackup: (draft: ComposerDraft | null) => void;
+  wordsSpokenDuringEdit: () => string;
+  setWordsSpokenDuringEdit: (words: string) => void;
   pastePreviews: () => readonly PastePreview[];
   seenMessageIds: Set<string>;
 }
@@ -191,6 +193,7 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     }
     const draft = deps.editingDraftBackup() ?? EMPTY_DRAFT;
     deps.setEditingDraftBackup({ ...draft, text: appendVoiceTranscript(draft.text, words) });
+    deps.setWordsSpokenDuringEdit(appendVoiceTranscript(deps.wordsSpokenDuringEdit(), words));
   }
 
   return {
