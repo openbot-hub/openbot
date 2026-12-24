@@ -1,9 +1,15 @@
 import { type AcpHandler, type AcpParams, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
+if (process.argv.includes("--version")) {
+  process.stdout.write(`${process.env.FAKE_VERSION ?? "1.5.12"}\n`);
+  process.exit(0);
+}
+
 const MODELS = {
   availableModels: [{ modelId: "gemini-3-flash", name: "Gemini 3 Flash" }],
   currentModelId: "gemini-3-flash",
 };
+const ANSWER = process.env.FAKE_ANSWER ?? "OK";
 const servers = new Map<string, NonNullable<AcpParams["mcpServers"]>>();
 let sessions = 0;
 
@@ -83,6 +89,13 @@ const open = (sessionId: string, request: AcpRequest, peer: Parameters<AcpHandle
     peer.reply(request, request.method === "session/new" ? { sessionId, models: MODELS } : { models: MODELS });
   };
   if (mode === "never") return answer(null);
+  if (mode === "afterReply") {
+    answer(null);
+    void listOpenBotTools(sessionId).then((listed) =>
+      logEntry({ method: "listed after reply", sessionId, mode, listed }),
+    );
+    return;
+  }
   void listOpenBotTools(sessionId).then(answer);
 };
 
@@ -105,11 +118,14 @@ serveFakeAcpAgent({
     const text = (request.params.prompt ?? []).map((block) => block.text ?? "").join("");
     const finish = (listed: number | null, outcome = NO_CALL) => {
       logEntry({ method: request.method, sessionId, listed, ...outcome });
-      peer.say(sessionId, "OK");
-      peer.reply(request, { stopReason: "end_turn" });
+      peer.say(sessionId, text.includes("Quiet check") ? "[[no-update]]" : ANSWER);
+      peer.reply(request, {
+        stopReason: "end_turn",
+        ...(text === "/context" ? {} : { usage: { inputTokens: 10, outputTokens: 1, totalTokens: 11 } }),
+      });
     };
-    if (/\bcall\b/u.test(text)) void callOpenBotTool(sessionId).then((outcome) => finish(null, outcome));
-    else if (/\blist\b/u.test(text)) void listOpenBotTools(sessionId).then((listed) => finish(listed));
+    if (text.includes("call the tool")) void callOpenBotTool(sessionId).then((outcome) => finish(null, outcome));
+    else if (text.includes("list the tools")) void listOpenBotTools(sessionId).then((listed) => finish(listed));
     else finish(null);
   },
 });

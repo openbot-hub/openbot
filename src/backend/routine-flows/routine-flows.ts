@@ -18,6 +18,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { nextValidRoutineOccurrence, routineOnceInstant } from "@openbot/team-client/routine-schedule";
 import { Context, Duration, Effect, Exit, Layer, ManagedRuntime, Schema, Scope, Semaphore } from "effect";
+import { answeredWithoutTools } from "../agent/delivery-content";
 import { quietRoutineRun } from "../agent/routine-quiet-runs";
 import { coalescedPasses } from "../coalesced-passes";
 import { routineFlowDepths } from "./routine-flow-graph";
@@ -209,7 +210,7 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
 
         const recordOwnerStep = (run: RoutineFlowRun): boolean => {
           const delivery = run.deliveryId ? dependencies.delivery(run.deliveryId) : null;
-          if (run.status === "succeeded") {
+          if (run.status === "succeeded" || (run.status === "failed" && delivery && answeredWithoutTools(delivery))) {
             const output = delivery?.turnId ? dependencies.turnAnswer(run.agentId, delivery.turnId) : null;
             return (
               store.addStep({

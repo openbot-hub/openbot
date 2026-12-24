@@ -786,6 +786,7 @@ export class TurnLifecycle {
   readonly #stopNotes = new Map<string, StopNote & { agentId: string }>();
   readonly #quietRepeats = new Set<string>();
   readonly #reportedFailures = new Map<string, string>();
+  readonly #turnsWithoutTools = new Map<string, string>();
   readonly #endedTurns = new Set<string>();
   readonly #channelResultNotes = new Map<string, Set<string>>();
   readonly #completingTurns = new Set<string>();
@@ -1162,6 +1163,7 @@ export class TurnLifecycle {
     this.#stopNotes.clear();
     this.#quietRepeats.clear();
     this.#reportedFailures.clear();
+    this.#turnsWithoutTools.clear();
     this.#endedTurns.clear();
     this.#channelResultNotes.clear();
     this.#refusedRetries.clear();
@@ -2479,6 +2481,19 @@ export class TurnLifecycle {
     );
   }
 
+  #noteTurnWithoutTools(agentId: string, turnId: string, reason: string): void {
+    keepBounded(this.#turnsWithoutTools, turnId, reason);
+    const routineDeliveries = this.#mailbox
+      .findDeliveriesByTurn(agentId, turnId)
+      .filter(({ delivery }) => delivery.sender.kind === "routine");
+    if (
+      routineDeliveries.length > 0 &&
+      routineDeliveries.every(({ delivery }) => this.#hooks.startedRoutineRun(delivery.id)) &&
+      !this.#reportedFailures.has(turnId)
+    )
+      this.#reportedFailures.set(turnId, reason);
+  }
+
   toolSucceeded(turnId: string, tool: string, args: unknown): void {
     this.#noteOutcome(turnId, outcomeOfAction(tool, args));
   }
@@ -3333,6 +3348,8 @@ export class TurnLifecycle {
         if (!turnId || this.#completingTurns.has(turnId) || this.#endedTurns.has(turnId)) return;
         this.#releaseQuietAnswers(turnId);
         const reported = getString(turn, "status") ?? "completed";
+        const toolsNotLoaded = getString(turn, "toolsNotLoaded");
+        if (toolsNotLoaded) this.#noteTurnWithoutTools(agentId, turnId, toolsNotLoaded);
         if (
           reported === "interrupted" &&
           turn?.quietStop === true &&
@@ -5117,6 +5134,17 @@ export class TurnLifecycle {
             : quietChannelRun
               ? settleQuietChannelTurn(snapshot, turnId)
               : !channelTurn && !includesRoutine && dropNoUpdateAnswers(snapshot, turnId)));
+      const quietWithoutTools =
+        routineRunTurn(deliveries) &&
+        this.#turnsWithoutTools.has(turnId) &&
+        reportedFailure !== undefined &&
+        settleQuietRoutineTurn(
+          snapshot,
+          turnId,
+          noUpdateCalled,
+          running?.client.provider ?? this.#store.get(agentId)?.provider,
+          true,
+        );
       if (quiet && quietTurn) {
         keepNewest(this.#quietTurns, turnId);
         if (includesRoutine)
@@ -5140,7 +5168,9 @@ export class TurnLifecycle {
           ? writtenAnswer
           : undefined;
       const judgedAnswer = latestAssistant?.text ?? hiddenAnswer;
-      const markerAnswer = includesRoutine && latestAssistant !== undefined && isNoUpdateAnswer(latestAssistant.text);
+      const markerAnswer =
+        quietWithoutTools ||
+        (includesRoutine && latestAssistant !== undefined && isNoUpdateAnswer(latestAssistant.text));
       let routineDelivery = routineRun ? deliveries[0]?.delivery.id : undefined;
       if (!routineRun && laneTaskId && this.#hooks.isRoutineThread(publicThreadId)) {
         if (deliveries.length) routineDelivery = this.#routineReplySource(deliveries);
@@ -5519,6 +5549,16 @@ export class TurnLifecycle {
       ) {
         snapshot.messages.push(turnStoppedNotice(turnId));
       }
+      const toolsNotLoaded = this.#turnsWithoutTools.get(turnId);
+      this.#turnsWithoutTools.delete(turnId);
+      if (
+        toolsNotLoaded !== undefined &&
+        outcome === "completed" &&
+        !continuation &&
+        !quiet &&
+        this.#noAnswerNoticeThread(agentId, threadId)
+      )
+        snapshot.messages.push(toolsNotLoadedNotice(turnId, toolsNotLoaded));
       const signInExpired =
         provider !== undefined &&
         failure === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) });
@@ -5717,6 +5757,7 @@ export class TurnLifecycle {
     this.#capacityNotices.delete(turnId);
     this.#retryNotices.delete(turnId);
     this.#reportedFailures.delete(turnId);
+    this.#turnsWithoutTools.delete(turnId);
     this.#quietEmptyAnswers.delete(turnId);
     this.#clearQuietEnd(turnId);
     this.#markEnded(turnId);
@@ -7009,6 +7050,18 @@ export function turnStoppedNotice(turnId: string): ConversationMessage {
     createdAt: new Date().toISOString(),
     itemType: NO_ANSWER_NOTICE_ITEM_TYPE,
     text: sourceText("status.agent.turnStopped"),
+  };
+}
+
+function toolsNotLoadedNotice(turnId: string, text: string): ConversationMessage {
+  return {
+    id: `${turnId}:tools-not-loaded`,
+    author: "system",
+    source: "system",
+    status: "completed",
+    createdAt: new Date().toISOString(),
+    itemType: NO_ANSWER_NOTICE_ITEM_TYPE,
+    text,
   };
 }
 

@@ -20,7 +20,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { isEmailAddress, ROUTINE_MISSED_COUNT_LIMIT, type TeamRole } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
-import { sourceText } from "@openbot/i18n/source";
+import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { redactSecrets, redactText } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import { CLOSE_WAIT_TOOL, wokenWaitsPromptText } from "../agent-waits/agent-waits";
@@ -102,6 +102,14 @@ export function routineStatusForDelivery({ status, error }: Pick<QueueDelivery, 
     case "cancelled":
       return "cancelled";
   }
+}
+
+export function answeredWithoutTools({ status, error }: Pick<QueueDelivery, "status" | "error">): boolean {
+  return (
+    status === "completed" &&
+    error !== null &&
+    matchingSourceKeys(error).some((key) => key === "error.provider.acpToolsNotLoaded")
+  );
 }
 
 export function failedRunReason(
