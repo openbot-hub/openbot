@@ -154,7 +154,7 @@ export const messages = {
   "conversation.sidePanel.pane.subagent": "Sous-agent",
   "conversation.sideQuestion.emptyTitle": "Question sur ce chat",
   "conversation.sideQuestion.emptyBody":
-    "{name} lit ce chat pour répondre. Rien d’ici n’est ajouté au chat. Fermer l’onglet « Question annexe » ou OpenBot supprime ces questions et réponses. Pour garder une réponse, posez la question dans un fil.",
+    "{name} lit ce chat pour répondre. Rien d’ici n’est ajouté au chat. Ces questions et réponses sont temporaires et OpenBot ne les enregistre pas. Pour garder une réponse, posez la question dans un fil.",
   "conversation.sideQuestion.messages": "Messages de la question annexe",
   "conversation.sideQuestion.placeholder": "Poser une question annexe",
   "conversation.sideQuestion.send": "Envoyer la question annexe",

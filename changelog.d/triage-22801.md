@@ -1,5 +1,4 @@
 ### Changed
 
-- An empty side question now tells you that closing the Side question tab or OpenBot deletes its
-  questions and answers, and that a thread keeps an answer. Before, it did not say that side
-  questions are temporary.
+- An empty side question now tells you that its questions and answers are temporary and not saved, and
+  that you can ask in a thread to keep an answer. Before, it did not say this.

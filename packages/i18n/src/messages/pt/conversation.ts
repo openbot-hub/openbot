@@ -150,7 +150,7 @@ export const messages = {
   "conversation.sidePanel.pane.subagent": "Subagente",
   "conversation.sideQuestion.emptyTitle": "Pergunte sobre este chat",
   "conversation.sideQuestion.emptyBody":
-    "{name} lê este chat para responder. Nada daqui volta para o chat. Fechar a aba “Pergunta à parte” ou o OpenBot exclui estas perguntas e respostas. Para manter uma resposta, faça a pergunta em um tópico.",
+    "{name} lê este chat para responder. Nada daqui volta para o chat. Estas perguntas e respostas são temporárias, e o OpenBot não as salva. Para manter uma resposta, faça a pergunta em um tópico.",
   "conversation.sideQuestion.messages": "Mensagens da pergunta à parte",
   "conversation.sideQuestion.placeholder": "Faça uma pergunta à parte",
   "conversation.sideQuestion.send": "Enviar pergunta à parte",

@@ -348,7 +348,7 @@ export const messages = {
   "mobile.chat.sideQuestion.send": "Enviar pregunta aparte",
   "mobile.chat.sideQuestion.emptyTitle": "Pregunta sobre este chat",
   "mobile.chat.sideQuestion.emptyBody":
-    "{name} lee este chat para responder. Nada de aquí vuelve al chat. Estas preguntas y respuestas solo se conservan mientras la app esté en ejecución.",
+    "{name} lee este chat para responder. Nada de aquí vuelve al chat. Estas preguntas y respuestas son temporales y OpenBot no las guarda.",
   "mobile.chat.sideQuestion.error": "El agente no respondió. Tu pregunta está de nuevo en el cuadro de abajo.",
   "mobile.chat.sideQuestion.delete": "Eliminar pregunta aparte",
   "mobile.chat.sideQuestion.deleteTitle": "¿Eliminar esta pregunta aparte?",

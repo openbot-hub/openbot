@@ -162,7 +162,7 @@ export const messages = {
   "conversation.sidePanel.pane.subagent": "Subagent",
   "conversation.sideQuestion.emptyTitle": "Zapytaj o ten czat",
   "conversation.sideQuestion.emptyBody":
-    "{name} czyta ten czat, aby odpowiedzieć. Nic stąd nie trafia do czatu. Zamknięcie karty „Pytanie poboczne” lub aplikacji OpenBot usuwa te pytania i odpowiedzi. Aby zachować odpowiedź, zadaj pytanie w wątku.",
+    "{name} czyta ten czat, aby odpowiedzieć. Nic stąd nie trafia do czatu. Te pytania i odpowiedzi są tymczasowe i OpenBot ich nie zapisuje. Aby zachować odpowiedź, zadaj pytanie w wątku.",
   "conversation.sideQuestion.messages": "Wiadomości pytania pobocznego",
   "conversation.sideQuestion.placeholder": "Zadaj pytanie poboczne",
   "conversation.sideQuestion.send": "Wyślij pytanie poboczne",

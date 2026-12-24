@@ -147,7 +147,7 @@ export const messages = {
   "conversation.sidePanel.pane.subagent": "子助手",
   "conversation.sideQuestion.emptyTitle": "詢問有關這段對話的問題",
   "conversation.sideQuestion.emptyBody":
-    "{name} 會讀取這段對話來回答。這裡的內容不會回到對話中。關閉「旁路提問」分頁或 OpenBot 會刪除這些問題和回答。要保留回答，請在討論串中提問。",
+    "{name} 會讀取這段對話來回答。這裡的內容不會回到對話中。這些問題和回答是臨時的，OpenBot 不會儲存。要保留回答，請在討論串中提問。",
   "conversation.sideQuestion.messages": "旁路提問訊息",
   "conversation.sideQuestion.placeholder": "提一個旁路問題",
   "conversation.sideQuestion.send": "傳送旁路提問",

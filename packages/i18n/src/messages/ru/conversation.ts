@@ -163,7 +163,7 @@ export const messages = {
   "conversation.sidePanel.pane.subagent": "Субагент",
   "conversation.sideQuestion.emptyTitle": "Спросите об этом чате",
   "conversation.sideQuestion.emptyBody":
-    "{name} читает этот чат, чтобы ответить. Ничего отсюда не попадает в чат. Если закрыть вкладку «Побочный вопрос» или OpenBot, эти вопросы и ответы удалятся. Чтобы сохранить ответ, задайте вопрос в ветке.",
+    "{name} читает этот чат, чтобы ответить. Ничего отсюда не попадает в чат. Эти вопросы и ответы временные, OpenBot их не сохраняет. Чтобы сохранить ответ, задайте вопрос в ветке.",
   "conversation.sideQuestion.messages": "Сообщения побочного вопроса",
   "conversation.sideQuestion.placeholder": "Задайте побочный вопрос",
   "conversation.sideQuestion.send": "Отправить побочный вопрос",

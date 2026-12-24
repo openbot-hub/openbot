@@ -351,7 +351,7 @@ export const messages = {
   "mobile.chat.sideQuestion.send": "Envoyer la question annexe",
   "mobile.chat.sideQuestion.emptyTitle": "Question sur ce chat",
   "mobile.chat.sideQuestion.emptyBody":
-    "{name} lit ce chat pour répondre. Rien d’ici n’est ajouté au chat. Ces questions et réponses restent seulement tant que l’app est en cours d’exécution.",
+    "{name} lit ce chat pour répondre. Rien d’ici n’est ajouté au chat. Ces questions et réponses sont temporaires et OpenBot ne les enregistre pas.",
   "mobile.chat.sideQuestion.error": "L’agent n’a pas répondu. Votre question est de nouveau dans le champ ci-dessous.",
   "mobile.chat.sideQuestion.delete": "Supprimer la question annexe",
   "mobile.chat.sideQuestion.deleteTitle": "Supprimer cette question annexe ?",
