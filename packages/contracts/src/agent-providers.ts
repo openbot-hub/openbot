@@ -524,6 +524,12 @@ export const AGENT_PROVIDER_DESCRIPTORS: readonly AgentProviderDescriptor[] = AG
   (provider) => AGENT_PROVIDER_DESCRIPTOR_TABLE[provider],
 );
 
+const SPEND_REPORTING_PROVIDERS = ["mistral", "deepseek", "openrouter"] as const satisfies readonly AgentProviderId[];
+
+export function showsAccountUsage(provider: AgentProviderId): boolean {
+  return agentProviderDescriptor(provider).reportsUsage || isOneOf(SPEND_REPORTING_PROVIDERS, provider);
+}
+
 export function agentProviderDescriptor(provider: AgentProviderId): AgentProviderDescriptor {
   return AGENT_PROVIDER_DESCRIPTOR_TABLE[provider];
 }
@@ -725,8 +731,15 @@ export function accountUsageCoversModel(provider: AgentProviderId, model: string
   return true;
 }
 
-export function accountUsageHasReading(limit: Pick<AccountUsageLimit, "primary" | "secondary" | "groups">): boolean {
-  return Boolean(limit.primary || limit.secondary || limit.groups?.some((group) => group.primary || group.secondary));
+export function accountUsageHasReading(
+  limit: Pick<AccountUsageLimit, "primary" | "secondary" | "groups" | "money">,
+): boolean {
+  return Boolean(
+    limit.primary ||
+      limit.secondary ||
+      limit.money?.length ||
+      limit.groups?.some((group) => group.primary || group.secondary),
+  );
 }
 
 export function usageQuotaForModel(

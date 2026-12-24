@@ -2180,6 +2180,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "الإجمالي",
   "mobile.server.planLimits.window.cursorModels": "نماذج Cursor",
   "mobile.server.planLimits.window.otherModels": "نماذج أخرى",
+  "mobile.server.planLimits.money.balance": "الرصيد",
+  "mobile.server.planLimits.money.spentThisMonth": "المنفَق هذا الشهر",
   "mobile.server.settings.updates": "التحديثات",
   "mobile.server.settings.updateAvailable": "يتوفر تحديث",
   "mobile.server.route.updates": "التحديثات",

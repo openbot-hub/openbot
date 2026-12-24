@@ -108,6 +108,7 @@ import type {
   McpServerSource,
   McpToolRuntimeSource,
 } from "./mcp-provider-shapes";
+import { readMistralUsage } from "./mistral-usage";
 import { MuseAgentClient } from "./muse-client";
 import { isPublicAddress } from "./network-address";
 import {
@@ -1702,6 +1703,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         mcpToolRuntimes: context.mcpToolRuntimes,
         mcpEndpoint: context.mcpEndpoint,
         history: context.history?.("mistral"),
+        readRateLimits: (connection) => readMistralUsage(connection, discoveryFolder("mistral")),
       }),
     createProfileClient: (cli, timeout, context) =>
       new AcpAgentClient(cli, timeout, {

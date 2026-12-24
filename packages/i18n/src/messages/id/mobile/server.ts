@@ -2090,6 +2090,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Total",
   "mobile.server.planLimits.window.cursorModels": "Model Cursor",
   "mobile.server.planLimits.window.otherModels": "Model lain",
+  "mobile.server.planLimits.money.balance": "Saldo",
+  "mobile.server.planLimits.money.spentThisMonth": "Terpakai bulan ini",
   "mobile.server.settings.updates": "Pembaruan",
   "mobile.server.settings.updateAvailable": "Pembaruan tersedia",
   "mobile.server.route.updates": "Pembaruan",

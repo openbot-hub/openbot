@@ -5,6 +5,7 @@ import {
   lowestPlanLimitsFirst,
   PLAN_LIMIT_RESET_FORMAT,
   planLimitListedWindowLabel,
+  planLimitMoney,
   planLimitName,
   planLimitResetDate,
   planLimitUnavailableText,
@@ -18,7 +19,8 @@ const RING_SIZE = 34;
 const RING_GAP = 12;
 
 export function PlanLimitsSummary({ serverId }: { serverId: string }) {
-  const { t, format } = useText();
+  const text = useText();
+  const { t, format } = text;
   const { rows, accounts } = usePlanLimits(serverId);
   if (rows.length === 0) return null;
   return (
@@ -67,6 +69,11 @@ export function PlanLimitsSummary({ serverId }: { serverId: string }) {
                   </View>
                 );
               })}
+              {planLimitMoney(row, text).map(({ label, amount }) => (
+                <Typography key={`${label}-${amount}`} type="body-sm" style={{ fontVariant: ["tabular-nums"] }}>
+                  {`${label} ${amount}`}
+                </Typography>
+              ))}
             </View>
           </View>
         </View>
