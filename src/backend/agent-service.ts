@@ -338,6 +338,7 @@ import {
   type FinishCheckInput,
   FinishCheckResult,
   finishCheckPrompt,
+  stepSource,
 } from "./agent/finish-check";
 import { type GameBuildHost, gameProject } from "./agent/game-build";
 import type { GamePlaytestHost } from "./agent/game-playtest";
@@ -366,7 +367,6 @@ import {
 import { LOW_USAGE_RETURN_CAUSE, LowUsageSwitch, type UsageLeft } from "./agent/low-usage-switch";
 import { MailboxSync } from "./agent/mailbox-sync";
 import { type GitHubConnectorSource, McpGateway, type TestMcpServerOptions } from "./agent/mcp-gateway";
-import { isMcpTaskSender } from "./agent/mcp-task-access";
 import { agentFallbackMcpServers, type MarketplaceAppServer, mcpServersFromGateway } from "./agent/mcp-tools";
 import { AgentMeet, type AgentMeetOptions, isMeetRetryMessage } from "./agent/meet";
 import { MeetWork } from "./agent/meet-work";
@@ -2253,10 +2253,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       skillRevision: () => options.skillLearning?.() === "automatic",
       sectionTeammates: (agentId) => this.sectionTeammates(agentId),
       channelForThread: (threadId) => this.channels.store.channelForThread(threadId),
-      mcpTaskThread: (threadId) => {
-        const taskId = this.#tasks.taskForThread(threadId);
-        return !!taskId && mailbox.taskHasSender(taskId, isMcpTaskSender);
-      },
+      mcpTaskThread: (threadId) => this.#tasks.isMcpTaskThread(threadId),
       branchThread: (threadId) => this.#tasks.isBranchThread(threadId),
       importedHistory: (threadId) => store.database.threadHasEvent(threadId, HISTORY_IMPORTED_EVENT),
       ...(approvalAutomation === undefined
@@ -4848,7 +4845,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const answer = yield* this.#backgroundJson(agentId, "finish-check", prompt, () => true);
       if (!answer) return null;
       const result = yield* Schema.decodeUnknownEffect(FinishCheckResult)(answer.json);
-      logger.info("A finish check answered.", { agentId, verdict: result.verdict, model: answer.modelId });
+      const source = stepSource(result);
+      logger.info("A finish check answered.", {
+        agentId,
+        verdict: result.verdict,
+        ...(source === null ? {} : { stepNeedsFrom: source }),
+        model: answer.modelId,
+      });
       return result;
     },
     Effect.catchCause((cause) =>

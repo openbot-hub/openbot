@@ -1698,7 +1698,13 @@ export class OpenBotToolRouter {
     );
   }).bind(this);
 
+  #inMcpTask(threadId: string): boolean {
+    const agentId = this.#conversation.agentForThread(threadId);
+    return agentId !== undefined && this.#tasks.isMcpTaskThread(this.#conversation.publicThreadId(agentId, threadId));
+  }
+
   #deferredMcpNote(client: AgentClient, threadId: string): string | null {
+    if (this.#inMcpTask(threadId)) return null;
     if (client.deferredMcpTools?.(threadId)) return DEFERRED_MCP_NOTE;
     if (client.provider === "opencode")
       return openCodeMcpServers(this.#mcpServers?.list() ?? []).length > 0 ? OPENCODE_DEFERRED_MCP_NOTE : null;
@@ -1721,6 +1727,7 @@ export class OpenBotToolRouter {
     request: AppServerRequest,
     params: DynamicToolCallParams,
   ) {
+    if (this.#inMcpTask(params.threadId)) return null;
     const startedAt = Date.now();
     const servers = this.#mcpServers;
     const agentId = this.#conversation.agentForThread(params.threadId);

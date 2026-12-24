@@ -176,16 +176,16 @@ import { skillFolderNames } from "./home-skills";
 import { IdleThreadPool } from "./idle-thread-pool";
 import { MCP_STDIO_PROBE_TIMEOUT_MS } from "./mcp-probe";
 import {
-  agentMcpServers,
   type ClaudeMcpServer,
   claudeMcpServers,
-  computerUseParam,
   type McpDropReporter,
   type McpEndpointSource,
   type McpServerSource,
   type McpToolRuntimeSource,
-  mcpAgentParam,
   providerMcpServerName,
+  type SessionMcpScope,
+  sessionMcpScope,
+  sessionMcpServers,
   usableMcpServers,
   withSavedCommandNames,
 } from "./mcp-provider-shapes";
@@ -428,7 +428,7 @@ interface ClientEvents {
   diagnostic: [message: string];
 }
 
-interface ThreadConfig {
+interface ThreadConfig extends SessionMcpScope {
   cwd: string;
   model?: string | undefined;
   effort?: string | undefined;
@@ -439,13 +439,11 @@ interface ThreadConfig {
   promptCache: boolean;
   profileGeneration: boolean;
   outputSchema: DynamicRecord | null;
-  computerUse: boolean;
   channelTools: boolean;
   workspaceOnly: boolean;
   excludedFolders: string[];
   writeAreas: string[];
   excludedInstructionFiles: string[];
-  agentId: string | null;
   claudeSettingsFolder: string | null;
 }
 
@@ -2558,7 +2556,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const usable = config.profileGeneration
       ? null
       : yield* usableMcpServers(
-          agentMcpServers(this.#mcpServers(config.agentId), config.computerUse),
+          sessionMcpServers(this.#mcpServers, config),
           this.#mcpToolRuntimes?.(),
           this.#mcpEndpoint,
           config.agentId,
@@ -6165,7 +6163,7 @@ function readThreadConfig(params: unknown): ThreadConfig {
       isRecord(params) && params.profileGeneration === true && isDynamicRecord(params.outputSchema)
         ? params.outputSchema
         : null,
-    computerUse: computerUseParam(params),
+    ...sessionMcpScope(params),
     channelTools: isRecord(params) && params.channelTools === true,
     workspaceOnly: isRecord(params) && params.workspaceOnly === true,
     excludedFolders:
@@ -6177,7 +6175,6 @@ function readThreadConfig(params: unknown): ThreadConfig {
       isRecord(params) && Array.isArray(params.excludedInstructionFiles)
         ? params.excludedInstructionFiles.filter((value): value is string => isString(value))
         : [],
-    agentId: mcpAgentParam(params),
     claudeSettingsFolder:
       isRecord(params) && params.profileGeneration === true ? getString(params, "claudeSettingsFolder") : null,
   };

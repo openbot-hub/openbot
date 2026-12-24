@@ -40,6 +40,7 @@ import {
   visualReplyMessageId,
 } from "../agent/delivery-content";
 import type { TaskLanes } from "../agent/drain-scheduler";
+import { isMcpTaskSender } from "../agent/mcp-task-access";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
 import {
   type AgentThreadOrigin,
@@ -900,6 +901,11 @@ export class AgentTasks implements TaskLanes {
   isArchivedThread(threadId: string): boolean {
     const task = this.#store.taskForThread(threadId);
     return Boolean(task && task.closedAt !== null && this.#finished(task));
+  }
+
+  isMcpTaskThread(threadId: string): boolean {
+    const taskId = this.taskForThread(threadId);
+    return taskId !== null && this.#mailbox.taskHasSender(taskId, isMcpTaskSender);
   }
 
   isRoutineThreadId(threadId: string): boolean {
