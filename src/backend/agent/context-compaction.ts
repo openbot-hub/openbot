@@ -384,6 +384,7 @@ export class ContextCompaction {
           ? display.compaction
           : null
         : display.compaction;
+    const before = previous ? previous.beforeTokens : (display.usage?.usedTokens ?? display.compaction?.beforeTokens);
     const startedAt = previous ? previous.startedAt : Date.now();
     if ((status === "running" || previous?.status !== "running") && !this.#triggers.has(threadId))
       this.#triggers.set(threadId, { trigger: "provider", startedAt: status === "running" ? Date.now() : null });
@@ -399,7 +400,6 @@ export class ContextCompaction {
     };
     compaction.status = status;
     display.compaction = compaction;
-    const before = previous ? previous.beforeTokens : display.usage?.usedTokens;
     if (tokenComparison === "none") {
       delete compaction.beforeTokens;
       delete compaction.afterTokens;

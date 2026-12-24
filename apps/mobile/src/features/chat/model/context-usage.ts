@@ -11,7 +11,6 @@ export interface ContextUsageView {
   nativeManaged: boolean;
   estimated: boolean;
   sizeUnknown: boolean;
-  afterCompaction: boolean;
   compacting: boolean;
   lastCompaction: { beforeTokens: number; afterTokens: number } | null;
   lastCompactionFellShort: boolean;
@@ -36,9 +35,7 @@ export function contextUsageView(state: AgentContextState | undefined): ContextU
   if (!state) return undefined;
   const { usage, compaction } = state;
   if (!usage)
-    return compaction === null ||
-      compaction.status === "running" ||
-      (compaction.status === "completed" && compaction.beforeTokens !== undefined)
+    return compaction === null || compaction.status === "running" || compaction.beforeTokens !== undefined
       ? {
           usedTokens: 0,
           windowTokens: 0,
@@ -46,7 +43,6 @@ export function contextUsageView(state: AgentContextState | undefined): ContextU
           nativeManaged: false,
           estimated: false,
           sizeUnknown: true,
-          afterCompaction: compaction?.status === "completed",
           compacting: compaction?.status === "running",
           lastCompaction: null,
           lastCompactionFellShort: false,
@@ -60,7 +56,6 @@ export function contextUsageView(state: AgentContextState | undefined): ContextU
     nativeManaged: usage.nativeManaged,
     estimated: usage.estimated ?? false,
     sizeUnknown: false,
-    afterCompaction: false,
     compacting: compaction?.status === "running",
     lastCompaction:
       compaction?.status === "completed" &&
@@ -91,7 +86,7 @@ export function contextMeterLevel(usage: ContextUsageView): ContextMeterLevel {
 }
 
 export function canCompact(usage: ContextUsageView): boolean {
-  return (usage.sizeUnknown && !usage.afterCompaction) || usage.autoCompactAt !== null;
+  return usage.sizeUnknown || usage.autoCompactAt !== null;
 }
 
 export const CONTEXT_CATEGORY_LABEL = {

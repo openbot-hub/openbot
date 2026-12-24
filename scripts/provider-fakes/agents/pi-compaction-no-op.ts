@@ -11,6 +11,7 @@ if (process.argv.includes("--version")) {
 const CONTEXT_WINDOW = 1_000_000;
 const fakeDir = process.env.FAKE_DIR ?? process.cwd();
 let sessionFile = join(fakeDir, `pi-${process.pid}.jsonl`);
+let compactedSinceLastPrompt = false;
 
 function contextTokens(): number | null {
   const saved = readFileSync(join(fakeDir, "context-tokens"), "utf8");
@@ -47,6 +48,7 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
     }),
   prompt: (command) => {
     log({ event: "prompt" });
+    compactedSinceLastPrompt = false;
     answer(command, { disposition: "started" });
     write({
       type: "message_end",
@@ -75,6 +77,11 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
       refuse(command, "Nothing to compact (session too small)");
       return;
     }
+    if (compactedSinceLastPrompt) {
+      refuse(command, "Already compacted");
+      return;
+    }
+    compactedSinceLastPrompt = true;
     writeFileSync(join(fakeDir, "context-tokens"), "unknown");
     answer(command, { summary: "Summary.", firstKeptEntryId: "entry-1", tokensBefore });
   },

@@ -133,6 +133,10 @@ const report: {
     usedTokensAfterCompaction: number | null;
     usedTokensAfterReply: number | null;
   };
+  compactAgainWhileUnknown?: Record<
+    string,
+    { status: string | null; beforeTokens: number | null; usedTokens: number | null; errors: number }
+  >;
   piCompactsItself?: Record<string, { status: string | null; beforeTokens: number | null; usedTokens: number | null }>;
   passed: boolean;
   failures: string[];
@@ -262,6 +266,44 @@ try {
     report.failures.push(
       `After the next reply, the context usage is ${report.unknownUsage.usedTokensAfterReply}, not ${TOKENS_AFTER_REPLY}.`,
     );
+
+  setContextTokens(TOKENS_BEFORE_COMPACTION);
+  const { id: unmeasured } = await createAgent("Unmeasured");
+  await waitForProvider(
+    "the reading before the first compaction",
+    () => contextState(unmeasured)?.usage?.usedTokens === TOKENS_BEFORE_COMPACTION,
+  );
+  await compactByHand(unmeasured, null);
+  const compactedAgain: NonNullable<typeof report.compactAgainWhileUnknown> = {};
+  report.compactAgainWhileUnknown = compactedAgain;
+  const compactAgain = async (name: string, expected: { status: string; errors: number }) => {
+    const errorsBefore = errors.filter((error) => error.agentId === unmeasured).length;
+    await compactByHand(unmeasured, contextState(unmeasured)?.compaction?.id ?? null);
+    const state = contextState(unmeasured);
+    const seen = {
+      status: state?.compaction?.status ?? null,
+      beforeTokens: state?.compaction?.beforeTokens ?? null,
+      usedTokens: state?.usage?.usedTokens ?? null,
+      errors: errors.filter((error) => error.agentId === unmeasured).length - errorsBefore,
+    };
+    compactedAgain[name] = seen;
+    if (
+      seen.status !== expected.status ||
+      seen.errors !== expected.errors ||
+      seen.beforeTokens !== TOKENS_BEFORE_COMPACTION ||
+      seen.usedTokens !== null
+    )
+      report.failures.push(`Compacting again (${name}) gave ${JSON.stringify(seen)}.`);
+  };
+  await compactAgain("at once", { status: "completed", errors: 0 });
+  const promptsWithoutUsage = await logged("prompt");
+  await runCauseEffect(agents.sendMessage({ agentId: unmeasured, text: "Reply with no token usage." }));
+  await waitForProvider("the turn with no usage to start", async () => (await logged("prompt")) > promptsWithoutUsage);
+  await waitForProvider("the turn with no usage to end", () => idle(unmeasured));
+  await compactAgain("after a reply with no token usage", { status: "completed", errors: 0 });
+  writeFileSync(join(root, "compact-fails"), "");
+  await compactAgain("with a failure", { status: "failed", errors: 1 });
+  await rm(join(root, "compact-fails"));
 
   report.piCompactsItself = {};
   for (const earlier of ["none", "completed", "failed"]) {
