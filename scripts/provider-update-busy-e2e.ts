@@ -187,7 +187,6 @@ try {
   };
   assert.ok(report.otherProvider.ownProcessCurrent, "an agent without GitHub access runs its own process");
   assert.equal(report.otherProvider.currentForOtherProvider, false, "work on another provider waits for the agent");
-  await runCauseEffect(providers.stopAgentProcess(created.id));
 
   busy = true;
   let waited = false;
@@ -225,6 +224,12 @@ try {
   assert.equal(row()?.version, NEWER);
   assert.equal(row()?.state, "available");
   assert.equal(report.turnEnded.holdsNewTurns, false);
+  assert.equal(
+    providers.agentClientCurrent(ownProcessAgent),
+    false,
+    "an own process that uses the first sign-in waits when that sign-in is not known to be the same",
+  );
+  await runCauseEffect(providers.stopAgentProcess(created.id));
   assert.ok(report.turnEnded.resumed >= 1, "held turns are told to go on");
 
   installs = 0;

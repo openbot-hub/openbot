@@ -503,7 +503,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #activations = new Map<AgentProvider, number>();
   readonly #settingsChanges = new Map<AgentProvider, number>();
   readonly #signInChanges = new Map<AgentProvider, number>();
-  readonly #exitedWithSameSettings = new Set<AgentProvider>();
+  readonly #changesSinceExit = new Map<AgentProvider, SharedProcessChange>();
   readonly #usageLimitRefreshes = new WeakSet<AgentClient>();
   readonly #mcpHandoff: McpHandoffLog;
   readonly #redactMcp: (text: string) => string;
@@ -677,7 +677,9 @@ export class ProviderRuntime implements ProviderPort {
       },
       hasActiveClient: (client) => (client ? this.#clients.get("codex") === client : this.#clients.has("codex")),
       activate: (client, cli, account, activateOptions) =>
-        this.#activateProviderClient("codex", client, cli, account, activateOptions).pipe(toCodexLoginFailed),
+        this.#activateProviderClient("codex", client, cli, account, { ...activateOptions, change: "sign-in" }).pipe(
+          toCodexLoginFailed,
+        ),
       setConnecting: () => this.#setProviderConnectionState("codex", "connecting", true),
       isConnecting: () =>
         this.#status.providers?.find((provider) => provider.id === "codex")?.connectionState === "connecting",
@@ -693,7 +695,7 @@ export class ProviderRuntime implements ProviderPort {
           toCliLoginFailed,
         ),
       activate: (provider, client, cli, account, activateOptions) =>
-        this.#activateProviderClient(provider, client, cli, account, activateOptions).pipe(
+        this.#activateProviderClient(provider, client, cli, account, { ...activateOptions, change: "sign-in" }).pipe(
           Effect.tap(() =>
             Effect.sync(() => {
               if (this.#clients.get(provider) !== client) return;
@@ -2360,7 +2362,7 @@ export class ProviderRuntime implements ProviderPort {
         return this.status();
       }
       case "external":
-        return yield* this.#reprobeProvider(provider);
+        return yield* this.#reprobeProvider(provider, { change: "sign-in" });
       case "terminal":
         yield* this.#cancelCliLogin(provider);
         yield* this.#cliLogin
@@ -2948,7 +2950,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#environmentReloadWaitsSince.delete(harness);
     this.#endpointWaitShown.delete(harness);
     if (!this.#clients.has(harness)) {
-      this.#exitedWithSameSettings.delete(harness);
+      this.#changesSinceExit.delete(harness);
       if (this.#released.has(harness))
         yield* this.ensureProvider(harness).pipe(Effect.ignore, Effect.forkIn(this.#scope));
       else if (this.#waitsForEndpoint(harness)) {
@@ -3019,7 +3021,7 @@ export class ProviderRuntime implements ProviderPort {
     const waitingSince = this.#environmentReloadWaitsSince.get(provider) ?? Date.now();
     this.#environmentReloadWaitsSince.delete(provider);
     if (!this.#clients.has(provider)) {
-      this.#exitedWithSameSettings.delete(provider);
+      this.#changesSinceExit.delete(provider);
       return;
     }
     if (this.#hooks.isProviderBusy(provider) || this.#holdsBackgroundWork(provider, waitingSince)) {
@@ -3050,7 +3052,7 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
   ): Effect.fn.Return<CustomProviderRestart, ProviderOperationFailed> {
     if (!this.#clients.has("acp")) {
-      this.#exitedWithSameSettings.delete("acp");
+      this.#changesSinceExit.delete("acp");
       if (savedCustomAgents(this.#credentials).length === 0) return "not-running";
       if (this.#released.has("acp")) {
         yield* this.ensureProvider("acp").pipe(Effect.ignore, Effect.forkIn(this.#scope));
@@ -3111,7 +3113,7 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
     provider: AgentProvider,
   ) {
-    this.#exitedWithSameSettings.delete(provider);
+    this.#changesSinceExit.delete(provider);
     const client = this.#clients.get(provider);
     if (client) {
       yield* providerStep(() => {
@@ -3629,16 +3631,20 @@ export class ProviderRuntime implements ProviderPort {
     this.#activations.set(provider, (this.#activations.get(provider) ?? 0) + 1);
     if (change === "settings") this.#settingsChanges.set(provider, (this.#settingsChanges.get(provider) ?? 0) + 1);
     if (change === "sign-in") this.#signInChanges.set(provider, (this.#signInChanges.get(provider) ?? 0) + 1);
-    this.#exitedWithSameSettings.delete(provider);
+    this.#changesSinceExit.delete(provider);
     this.#providerAccounts?.providerRestarted(provider);
   }
 
-  #settingsChangeWaits(provider: AgentProvider): boolean {
-    return (
+  #knownChange(provider: AgentProvider, change: SharedProcessChange): SharedProcessChange {
+    const settingsWait =
       this.#restartsWhenIdle.has(provider) ||
       this.#environmentReloadPending.has(provider) ||
-      (provider === "acp" && this.#customAgentsReloadPending)
-    );
+      (provider === "acp" && this.#customAgentsReloadPending);
+    return settingsWait ? "settings" : change;
+  }
+
+  #noteSignInAfterExit(provider: AgentProvider): void {
+    if (this.#changesSinceExit.get(provider) === "process") this.#changesSinceExit.set(provider, "sign-in");
   }
 
   #shouldWithholdGitHub(agent: AgentSummary): boolean {
@@ -4393,7 +4399,7 @@ export class ProviderRuntime implements ProviderPort {
       notifyReady?: boolean;
       disposals?: number;
       keepsAgentProcesses?: boolean;
-      keepsSettings?: boolean;
+      change?: SharedProcessChange;
       models?: ModelRefreshScope;
     } = {},
   ) {
@@ -4413,7 +4419,10 @@ export class ProviderRuntime implements ProviderPort {
         const previousActivatedAt = this.#activatedAt.get(provider);
         const wasReleased = this.#released.delete(provider);
         if (!wasReleased && previousClient !== client && !options.keepsAgentProcesses)
-          this.#countActivation(provider, options.keepsSettings ? signInChange(previousAccount, account) : "settings");
+          this.#countActivation(
+            provider,
+            withSignIn(options.change && this.#knownChange(provider, options.change), previousAccount, account),
+          );
         this.#clients.set(provider, client);
         this.#compactionModes.set(provider, client.contextCompaction ?? "unsupported");
         if (previousClient !== client) this.#activatedAt.set(provider, Date.now());
@@ -4677,7 +4686,7 @@ export class ProviderRuntime implements ProviderPort {
     yield* this.#activateProviderClient(provider, candidate.client, cli, candidate.account, {
       notifyReady: false,
       disposals,
-      keepsSettings: !this.#settingsChangeWaits(provider),
+      change: "process",
     }).pipe(toProviderOperationFailed);
   }, Effect.uninterruptible);
 
@@ -4731,7 +4740,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #reprobeProvider = Effect.fn("ProviderRuntime.reprobeProvider")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,
-    options: { releaseOldClientOnFailure?: boolean; models?: ModelRefreshScope } = {},
+    options: { releaseOldClientOnFailure?: boolean; models?: ModelRefreshScope; change?: SharedProcessChange } = {},
   ) {
     if (this.#hooks.isProviderBusy(provider)) {
       return yield* new ProviderOperationFailed({
@@ -4758,6 +4767,7 @@ export class ProviderRuntime implements ProviderPort {
             notifyReady: false,
             disposals,
             ...(options.models ? { models: options.models } : {}),
+            ...(options.change ? { change: options.change } : {}),
           }).pipe(toProviderOperationFailed);
           yield* providerStep(() => this.#clearProviderConnectionState(provider));
           return this.status();
@@ -5032,7 +5042,7 @@ export class ProviderRuntime implements ProviderPort {
           if (!account.account && !this.#runsWithoutOwnSignIn(provider)) {
             const message = this.#signInRequiredMessage(provider);
             this.#startFailures.delete(provider);
-            this.#exitedWithSameSettings.delete(provider);
+            this.#noteSignInAfterExit(provider);
             yield* candidate.stop().pipe(Effect.catch(() => Effect.void));
             this.#setStatus({
               providers: updateProviderStatus(this.#status.providers, provider, {
@@ -5055,9 +5065,7 @@ export class ProviderRuntime implements ProviderPort {
           if (!this.#released.has(provider))
             this.#countActivation(
               provider,
-              this.#exitedWithSameSettings.has(provider)
-                ? signInChange(this.#accounts.get(provider), authenticated)
-                : "settings",
+              withSignIn(this.#changesSinceExit.get(provider), this.#accounts.get(provider), authenticated),
             );
           this.#cli.set(provider, resolvedCli);
           this.#clients.set(provider, candidate);
@@ -5126,7 +5134,7 @@ export class ProviderRuntime implements ProviderPort {
                         { cause: error },
                       )
                     : error;
-              if (failed instanceof ProviderSignInError) this.#exitedWithSameSettings.delete(provider);
+              if (failed instanceof ProviderSignInError) this.#noteSignInAfterExit(provider);
               const message = this.#redactMcp(failed instanceof Error ? failed.message : String(failed));
               const failure = providerFailureStatus(provider, failed, cli?.version);
               this.#setStatus({
@@ -5537,8 +5545,10 @@ export class ProviderRuntime implements ProviderPort {
     this.#conversation.unloadClientThreads(client);
     this.#hooks.onProviderLost(client, lowMemoryStop);
     this.#exitRecovery.add(client.provider);
-    if (!(error instanceof ProviderSignInError) && !this.#settingsChangeWaits(client.provider))
-      this.#exitedWithSameSettings.add(client.provider);
+    this.#changesSinceExit.set(
+      client.provider,
+      this.#knownChange(client.provider, error instanceof ProviderSignInError ? "sign-in" : "process"),
+    );
     this.#emitProviderError(client.provider, "exited", error);
     const ranFor = Date.now() - (this.#activatedAt.get(client.provider) ?? 0);
     const startedWell = ranFor >= STABLE_RUN_MS || this.#servedTurn.has(client);
@@ -6343,10 +6353,12 @@ function linkSignIn(
   };
 }
 
-function signInChange(
+function withSignIn(
+  change: SharedProcessChange | undefined,
   previous: AccountReadResult["account"] | undefined,
   next: AccountReadResult["account"],
 ): SharedProcessChange {
+  if (change !== "process") return change ?? "settings";
   if (!previous || !next) return previous || next ? "sign-in" : "process";
   const identified = Boolean(next.email || next.organization);
   return identified && !accountChanged(previous, next) ? "process" : "sign-in";

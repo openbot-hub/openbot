@@ -55,6 +55,7 @@ if (args.includes("--version")) {
   process.stdout.write("${version} (Claude Code)\\n");
   process.exit(0);
 }
+if (args[0] === "auth") process.exit(0);
 const option = (name) => {
   const index = args.findIndex((arg) => arg === name || arg.startsWith(name + "="));
   if (index < 0) return null;
@@ -494,6 +495,23 @@ async function ownProcessSteps(accountId: string) {
   step("the agent moves to a new process when no thread works", owner, () => {
     assert.notEqual(answeredBy("Main chat with no other work.")?.pid, answeredBy("Main chat after the crash.")?.pid);
   });
+
+  const signedInAgain = await heldTask("login");
+  const signedInProcess = answeredBy("Main chat with no other work.")?.pid;
+  const beforeSignIn = sharedProcess();
+  signedInEmail = "other@example.com";
+  await runCauseEffect(agents.connectProvider("claude", async () => {}));
+  await waitFor("the first account's new sign-in", () => sharedProcess() !== beforeSignIn && sharedProcess());
+  await waitFor("Claude to be ready", () => {
+    const row = agents.getStatus().providers?.find((candidate) => candidate.id === "claude");
+    return row?.state === "available" && row.connectionState === undefined;
+  });
+  await send(owner, "Main chat after the sign-in.");
+  step("a message starts while a thread works after a new sign-in of the first account", owner, () => {
+    assert.ok(works(signedInAgain), "The thread stopped.");
+    assert.equal(answeredBy("Main chat after the sign-in.")?.pid, signedInProcess);
+  });
+  await release("login", signedInAgain);
 
   const updated = await runCauseEffect(agents.startTask({ agentId: owner, text: `${BACKGROUND} and ${HOLD}` }));
   await waitFor("the thread's turn to end", () => idle(owner) && !works(updated.id));
