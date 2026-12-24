@@ -23,6 +23,14 @@ export function agentsWith(model: MarketplaceModel, skillId: string): Marketplac
   return model.agents().filter((agent) => model.installedSkill(agent.id, skillId) !== undefined);
 }
 
+export function choosesNewAgents(model: MarketplaceModel): boolean {
+  return model.setNewAgentSkill !== undefined && model.newAgentSkills?.() !== undefined;
+}
+
+export function onNewAgents(model: MarketplaceModel, skillId: string): boolean {
+  return choosesNewAgents(model) && model.newAgentSkills?.()?.includes(skillId) === true;
+}
+
 export function matches(query: string, text: string): boolean {
   const search = query.trim().toLowerCase();
   return search === "" || text.toLowerCase().includes(search);
@@ -67,6 +75,9 @@ export function useSkillWords(model: () => MarketplaceModel) {
     return t("marketplace.skills.agentCount", { count: agents.length });
   };
 
+  const agentSummary = (agents: readonly MarketplaceAgent[]): string =>
+    agents.length === 1 && agents[0] ? agents[0].name : t("marketplace.skills.agentCount", { count: agents.length });
+
   const plainState = (skill: InstalledSkill, version?: number): string | undefined => {
     const parts: string[] = [];
     if (!isOn(skill)) parts.push(t("marketplace.skills.state.off"));
@@ -110,5 +121,5 @@ export function useSkillWords(model: () => MarketplaceModel) {
   const restingLine = (skill: InstalledSkill): string =>
     skill.origin === "local" ? sourceOf(skill) : (skill.description ?? sourceOf(skill));
 
-  return { agentNames, plainState, stateOn, sourceOf, restingLine };
+  return { agentNames, agentSummary, plainState, stateOn, sourceOf, restingLine };
 }

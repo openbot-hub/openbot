@@ -14,6 +14,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
 import { localSkillTools } from "../src/main/local-skill-tools";
+import { createNewAgentSkillsStore } from "../src/main/new-agent-skills-store";
 import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
 
 const AGENT_ID = "agent-7072";
@@ -26,6 +27,8 @@ interface Context {
   tools: ReturnType<typeof localSkillTools>;
   skillId: string;
   slug: string;
+  newAgentSkills: ReturnType<typeof createNewAgentSkillsStore>;
+  addAgent: (id: string) => Promise<void>;
 }
 
 function skillMarkdown(description: string, body: string): string {
@@ -78,7 +81,14 @@ async function scenario(name: string, run: (context: Context) => Promise<Record<
       avatarHue: null,
       avatarUrl: null,
     };
-    const agents = () => [agent];
+    const list = [agent];
+    const agents = () => list;
+    const addAgent = async (id: string) => {
+      const workspacePath = join(root, id);
+      await mkdir(workspacePath);
+      list.push({ ...agent, id, workspacePath });
+    };
+    const newAgentSkills = createNewAgentSkillsStore(join(root, "new-agent-skills.json"));
     const library = new LocalSkillLibrary(join(root, "library"), agents);
     const auth = new CentralAuthManager({
       apiUrl: "https://example.invalid",
@@ -87,11 +97,30 @@ async function scenario(name: string, run: (context: Context) => Promise<Record<
       encrypt: (value) => Buffer.from(value),
       decrypt: (value) => value.toString("utf8"),
     });
-    const service = new SkillMarketplaceService(auth, agents, () => Effect.void, library);
+    const service = new SkillMarketplaceService(
+      auth,
+      agents,
+      () => Effect.void,
+      library,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      newAgentSkills,
+    );
     const tools = localSkillTools(service);
     await writeFile(join(workspace, "source/SKILL.md"), skillMarkdown("First.", "Revision 1."));
     const created = await Effect.runPromise(tools.create({ agentId: AGENT_ID, sourcePath: "source" }));
-    const result = await run({ workspace, library, service, tools, skillId: created.id, slug: created.slug });
+    const result = await run({
+      workspace,
+      library,
+      service,
+      tools,
+      skillId: created.id,
+      slug: created.slug,
+      newAgentSkills,
+      addAgent,
+    });
     report.push({ name, passed: true, result });
   } catch (error) {
     report.push({ name, passed: false, error: error instanceof Error ? error.message : String(error) });
@@ -110,6 +139,44 @@ await scenario("A Finder file in an installed copy is not a local change", async
   const after = await installedState(context);
   assert.equal(after, "installed@2");
   return { before, revise, after };
+});
+
+await scenario("New agents get the newest revision of the chosen skills only", async (context) => {
+  const { service, skillId } = context;
+  const installed = async (agentId: string) =>
+    (await Effect.runPromise(service.listInstalled(agentId)))
+      .map((skill) => `${skill.name}@${skill.installedVersion}`)
+      .join();
+  const addNewAgent = async (id: string) => {
+    await context.addAgent(id);
+    await Effect.runPromise(service.installForNewAgent(id));
+    return installed(id);
+  };
+  const before = await addNewAgent("agent-before");
+  assert.equal(before, "");
+  await Effect.runPromise(service.setNewAgentSkill({ skillId: "skill-offline", enabled: true }));
+  await Effect.runPromise(service.setNewAgentSkill({ skillId, enabled: true }));
+  await writeFile(join(context.workspace, "source/SKILL.md"), skillMarkdown("First.", "Revision 2."));
+  await Effect.runPromise(context.library.revise(AGENT_ID, skillId, 1, "source"));
+  const on = await addNewAgent("agent-on");
+  assert.equal(on, "Demo Skill@2", "A skill that cannot be read does not stop the others.");
+  assert.equal(await installed("agent-before"), "", "An agent that was there before does not change.");
+
+  await context.addAgent("agent-pinned");
+  await Effect.runPromise(service.installLocal({ agentId: "agent-pinned", skillId, revision: 1 }));
+  await Effect.runPromise(service.installForNewAgent("agent-pinned"));
+  const pinned = await installed("agent-pinned");
+  assert.equal(pinned, "Demo Skill@1", "A skill that the agent came with keeps its revision.");
+
+  await Effect.runPromise(service.setNewAgentSkill({ skillId, enabled: false }));
+  const off = await addNewAgent("agent-off");
+  assert.equal(off, "");
+  assert.equal(await installed("agent-on"), "Demo Skill@2", "Off removes the skill from no agent.");
+
+  await Effect.runPromise(service.setNewAgentSkill({ skillId, enabled: true }));
+  await Effect.runPromise(service.deleteLibrarySkills([skillId]));
+  assert.deepEqual(context.newAgentSkills.get().skillIds, ["skill-offline"], "A deleted skill leaves the choice.");
+  return { before, on, pinned, off };
 });
 
 await scenario("B A save from the installed copy that quotes the frontmatter installs", async (context) => {

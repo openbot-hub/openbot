@@ -258,6 +258,7 @@ import {
   MODEL_VISIBILITY_KEPT_CAPABILITY,
   MODEL_VISIBILITY_KEPT_ROUTES,
 } from "@openbot/contracts/team-protocol/model-visibility-kept-v1";
+import { NEW_AGENT_SKILLS_CAPABILITY } from "@openbot/contracts/team-protocol/new-agent-skills-v1";
 import {
   NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
   NOTIFICATION_RULES_CAPABILITY,
@@ -415,6 +416,7 @@ import {
   getHostMcpAccess,
   getHostMediaApprovalCredits,
   getHostMemoryReview,
+  getHostNewAgentSkills,
   getHostPersonality,
   getHostReleaseStatus,
   getHostRemoteChatContent,
@@ -503,6 +505,7 @@ import {
   setHostMcpAccess,
   setHostMediaApprovalCredits,
   setHostMemoryReview,
+  setHostNewAgentSkill,
   setNotificationDefaults as setHostNotificationDefaults,
   setNotificationException as setHostNotificationException,
   setHostPersonality,
@@ -798,6 +801,8 @@ type HostRequestActions = Pick<
   | "setAgentMemoryLimit"
   | "loadAgentSkillLimit"
   | "setAgentSkillLimit"
+  | "loadNewAgentSkills"
+  | "setNewAgentSkill"
   | "loadMediaApprovalCredits"
   | "setMediaApprovalCredits"
   | "loadGoogleAppsUsage"
@@ -1308,6 +1313,8 @@ export function createHostRequestActions({
     capabilityApi(serverId, AGENT_MEMORY_LIMIT_CAPABILITY, "mobile.server.settings.memoryLimitUnsupported");
   const skillLimitAdmin = (serverId: string) =>
     capabilityApi(serverId, AGENT_SKILL_LIMIT_CAPABILITY, "mobile.server.settings.skillLimitUnsupported");
+  const newAgentSkillsAdmin = (serverId: string) =>
+    capabilityApi(serverId, NEW_AGENT_SKILLS_CAPABILITY, "mobile.marketplace.skill.newAgentsUnsupported");
   const mediaApprovalCreditsAdmin = (serverId: string) =>
     capabilityApi(
       serverId,
@@ -1441,6 +1448,9 @@ export function createHostRequestActions({
     loadAgentSkillLimit: async (serverId) => runTeamRequest(getHostAgentSkillLimit(skillLimitAdmin(serverId))),
     setAgentSkillLimit: async (limit, serverId) =>
       runTeamRequest(setHostAgentSkillLimit(skillLimitAdmin(serverId), limit)),
+    loadNewAgentSkills: async (serverId) => runTeamRequest(getHostNewAgentSkills(newAgentSkillsAdmin(serverId))),
+    setNewAgentSkill: async (input, serverId) =>
+      runTeamRequest(setHostNewAgentSkill(newAgentSkillsAdmin(serverId), input)),
     loadMediaApprovalCredits: async (serverId) =>
       runTeamRequest(getHostMediaApprovalCredits(mediaApprovalCreditsAdmin(serverId))),
     setMediaApprovalCredits: async (update, serverId) =>

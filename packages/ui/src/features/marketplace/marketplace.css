@@ -765,6 +765,17 @@ body[data-skills-marketplace] :is(.integration-dialog-backdrop, .integration-wiz
   margin-inline-start: calc(var(--openbot-space-1) * -1);
 }
 
+.marketplace-new-agents-mark {
+  display: grid;
+  place-items: center;
+  color: var(--openbot-text-muted);
+}
+
+.marketplace-new-agents-mark > svg {
+  width: var(--openbot-space-4);
+  height: var(--openbot-space-4);
+}
+
 .marketplace-skill-picker {
   display: flex;
   flex-direction: column;

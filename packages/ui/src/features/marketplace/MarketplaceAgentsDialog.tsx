@@ -1,5 +1,22 @@
 import { assignedSkillCount } from "@openbot/contracts/ipc";
-import { Badge, Button, Checkbox, Dialog, IconButton, Input, Plus, Search, Text, X } from "@openbot/ui";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Dialog,
+  IconButton,
+  Input,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemGroup,
+  ItemTitle,
+  Plus,
+  Search,
+  Switch,
+  Text,
+  X,
+} from "@openbot/ui";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { agentTint } from "@openbot/ui/features/agents/agent-tint";
@@ -9,7 +26,7 @@ import { createSignal, createStore, createUniqueId, For, onCleanup, onSettled, S
 import { createDragScrollStep } from "../../components/createDragScroll";
 import { SkillMark } from "./MarketplaceParts";
 import type { MarketplaceAgent, MarketplaceModel, MarketplaceSkillRef } from "./marketplace-model";
-import { agentsWith, matches, useSkillWords } from "./marketplace-skill-state";
+import { agentsWith, choosesNewAgents, matches, onNewAgents, useSkillWords } from "./marketplace-skill-state";
 
 export type DialogSkill = MarketplaceSkillRef & { iconUrl?: string | null | undefined };
 
@@ -266,11 +283,34 @@ export function AgentSearchList(props: {
   );
 }
 
-export function AgentsDialog(props: { model: MarketplaceModel; skill: DialogSkill; onClose: () => void }) {
+function NewAgentsChoice(props: { checked: boolean; onChange: (on: boolean) => void }) {
   const { t } = useText();
+  const id = `marketplace-skill-new-agents-${createUniqueId()}`;
+  return (
+    <ItemGroup class="settings-modal-card">
+      <Item>
+        <ItemContent>
+          <ItemTitle id={id}>{t("marketplace.skills.newAgents.choice")}</ItemTitle>
+        </ItemContent>
+        <ItemActions>
+          <Switch checked={props.checked} onChange={props.onChange} aria-labelledby={id} />
+        </ItemActions>
+      </Item>
+    </ItemGroup>
+  );
+}
+
+export function AgentsDialog(props: { model: MarketplaceModel; skill: DialogSkill; onClose: () => void }) {
+  const { t, format } = useText();
   const words = useSkillWords(() => props.model);
   const skillId = untrack(() => props.skill.id);
-  const [draft, setDraft] = createStore<{ on: Record<string, boolean> }>({ on: {} });
+  const [draft, setDraft] = createStore<{ on: Record<string, boolean>; newAgents: boolean | null }>({
+    on: {},
+    newAgents: null,
+  });
+  const newAgentsOn = () => onNewAgents(props.model, skillId);
+  const newAgentsChecked = () => draft.newAgents ?? newAgentsOn();
+  const newAgentsChanged = () => newAgentsChecked() !== newAgentsOn();
   const agents = () => props.model.agents();
   const installed = (agentId: string) => props.model.installedSkill(agentId, skillId);
   const has = (agentId: string) => installed(agentId) !== undefined;
@@ -294,15 +334,28 @@ export function AgentsDialog(props: { model: MarketplaceModel; skill: DialogSkil
   const action = () => {
     const added = adds();
     const removed = removes();
+    if (newAgentsChanged()) {
+      if (newAgentsChecked() ? removed.length > 0 : added.length > 0) return t("common.save");
+      const named = newAgentsChecked() ? added : removed;
+      const agents = format.list([
+        ...(named.length > 0 ? [words.agentSummary(named)] : []),
+        t("marketplace.skills.newAgents.inline"),
+      ]);
+      return newAgentsChecked()
+        ? t("marketplace.skills.dialog.addTo", { agents })
+        : t("marketplace.skills.dialog.removeFrom", { agents });
+    }
     if (added.length > 0 && removed.length > 0)
       return t("marketplace.skills.dialog.saveBoth", { added: added.length, removed: removed.length });
     if (added.length > 0) return t("marketplace.skills.dialog.addTo", { agents: words.agentNames(added) });
     if (removed.length > 0) return t("marketplace.skills.dialog.removeFrom", { agents: words.agentNames(removed) });
     return t("marketplace.skills.dialog.save");
   };
-  const unchanged = () => adds().length === 0 && removes().length === 0;
+  const unchanged = () => adds().length === 0 && removes().length === 0 && !newAgentsChanged();
   const mark = () => ({ iconUrl: props.skill.iconUrl ?? null });
   const save = () => {
+    if (newAgentsChanged())
+      void props.model.setNewAgentSkill?.({ id: skillId, name: props.skill.name }, newAgentsChecked());
     void props.model.changeSkill(
       { id: skillId, name: props.skill.name },
       { add: adds().map((agent) => agent.id), remove: removes().map((agent) => agent.id) },
@@ -351,6 +404,16 @@ export function AgentsDialog(props: { model: MarketplaceModel; skill: DialogSkil
             }}
           >
             <div class="integration-wizard-body">
+              <Show when={choosesNewAgents(props.model)}>
+                <NewAgentsChoice
+                  checked={newAgentsChecked()}
+                  onChange={(on) =>
+                    setDraft((state) => {
+                      state.newAgents = on;
+                    })
+                  }
+                />
+              </Show>
               <AgentSearchList
                 agents={agents()}
                 label={t("marketplace.skills.dialog.list", { name: props.skill.name })}
