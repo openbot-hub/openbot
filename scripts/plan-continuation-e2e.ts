@@ -569,7 +569,11 @@ function errorsFor(agentId: string, since: number) {
   return current.events.slice(since).filter((event) => event.type === "error" && event.agentId === agentId);
 }
 
-const turnsSince = (mark: number) => loggedTurns().slice(mark);
+const MEMORY_REVIEW_MARKER = "You keep the long-term memory of the agent";
+const turnsSince = (mark: number) =>
+  loggedTurns()
+    .slice(mark)
+    .filter((turn) => !turn.text.includes(MEMORY_REVIEW_MARKER));
 
 const waitsInBackground = (agentId: string) =>
   current.service.getRuntimeSnapshot().backgroundWork?.some((work) => work.agentId === agentId) === true;
@@ -4710,6 +4714,38 @@ try {
     return statuses;
   });
 
+  await check("a message in the thread while the first turn of a routine run closes keeps the report", async () => {
+    const { mailbox, service } = current;
+    const requeue = mailbox.requeueForPlan;
+    let sent = false;
+    mailbox.requeueForPlan = (deliveryId, turnId, from) =>
+      requeue(deliveryId, turnId, from).pipe(
+        Effect.tap(() => {
+          const context = mailbox.getDelivery(deliveryId);
+          const taskId = mailbox.taskIdForDelivery(deliveryId);
+          if (sent || !context || !taskId) return Effect.void;
+          sent = true;
+          const agentId = context.delivery.recipientAgentId;
+          return service
+            .sendMessage({ agentId, taskId, text: "How is it going?", attachmentDraftIds: [] })
+            .pipe(Effect.ignore, Effect.andThen(Effect.sleep("1 second")));
+        }),
+      );
+    try {
+      const run = await runRoutine(
+        "Joined",
+        `Report for Joined. ${verdicts(sendsNext("Joined"))} ${plan(collected, { ...collected, answer: "Not reached." })}`,
+      );
+      assert.ok(sent);
+      assert.deepEqual(run.chat, ["I collected the prices."]);
+      assert.equal(run.status, "succeeded");
+      assertSameAnswer(run, "Joined", "I collected the prices.");
+      return { report: run.chat };
+    } finally {
+      mailbox.requeueForPlan = requeue;
+    }
+  });
+
   await check("a routine run that the user stops during its continuation sends nothing", async () => {
     for (const stop of ["run", "thread"]) {
       const name = `Stopped${stop}`;
@@ -4848,7 +4884,9 @@ try {
     await waitFor("the background-work row to clear", () => !waitsInBackground(agent.id));
     assert.equal(subagentStatus(agent.id, "Check the export"), "stopped", "The subagent shows as stopped.");
     await waitFor("the memory review of the cleared chat", () =>
-      turnsSince(cleared).some((turn) => turn.text.includes("You keep the long-term memory of the agent")),
+      loggedTurns()
+        .slice(cleared)
+        .some((turn) => turn.text.includes(MEMORY_REVIEW_MARKER)),
     );
     return { subagent: "stopped" };
   });

@@ -888,6 +888,8 @@ interface WorkflowModelInput {
   light?: boolean;
 }
 
+const TURN_CLOSED_POLL = "50 millis";
+
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
   readonly messaging: MessagingThreads;
@@ -1558,8 +1560,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isRunning: () => this.#initialized && !this.#stopping,
         continuedRunEnded: (deliveryId) => {
           const turnId = this.#mailbox.getDelivery(deliveryId)?.delivery.turnId;
-          if (turnId && this.#turn.isCompleting(turnId)) return;
-          Effect.runFork(this.#recoverRoutineReport(deliveryId).pipe(Effect.forkIn(this.#scope)));
+          const turnClosed = Effect.sync(() => !turnId || !this.#turn.isCompleting(turnId)).pipe(
+            Effect.repeat({ until: (closed) => closed, schedule: Schedule.spaced(TURN_CLOSED_POLL) }),
+          );
+          Effect.runFork(
+            turnClosed.pipe(Effect.andThen(this.#recoverRoutineReport(deliveryId)), Effect.forkIn(this.#scope)),
+          );
         },
         usageLimited: (agentId, routineId) =>
           this.#routineAtLimit(agentId, routineId) ??
