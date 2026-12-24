@@ -307,13 +307,8 @@ function userMustFixStart(reason: string | null | undefined): reason is string {
     reason === sourceText("error.provider.ipv6Missing") ||
     reason === sourceText("error.provider.geminiSettingsUnreadable") ||
     reason === sourceText("error.provider.geminiAccountSettingsUnreadable") ||
-    reason === sourceText("error.provider.grokDefaultModelNotAllowed") ||
-    startNeedsSetup(reason)
+    reason === sourceText("error.provider.grokDefaultModelNotAllowed")
   );
-}
-
-function startNeedsSetup(reason: string | null | undefined): reason is string {
-  return reason === sourceText("error.provider.hermesContextTooSmall");
 }
 
 function keepsStartReason(reason: string | null | undefined): reason is string {
@@ -5021,9 +5016,9 @@ export class ProviderRuntime implements ProviderPort {
                 this.#notFoundWithoutShell.add(provider);
                 this.#recoverLoginPath();
               }
-              if (startNeedsSetup(message)) {
+              if (message === sourceText("error.provider.hermesContextTooSmall")) {
                 this.#recordProviderError(provider, failed);
-                this.#waitForUserFix(provider);
+                this.#pauseStartsUntilRequest(provider);
                 return message;
               }
               if (!(failed instanceof CodexCliError || failed instanceof ProviderSignInError)) {
@@ -5524,11 +5519,11 @@ export class ProviderRuntime implements ProviderPort {
     return true;
   }
 
-  #waitForUserFix(provider: AgentProvider): void {
+  #pauseStartsUntilRequest(provider: AgentProvider): void {
     this.#startFailures.set(provider, START_FAILURE_LIMIT);
-    this.#startWaitsForUser.add(provider);
+    this.#startWaitsForUser.delete(provider);
     this.#cancelRestart(provider);
-    logger.warn("OpenBot stopped starting a provider by itself.", { provider, waitsForUser: true });
+    logger.warn("OpenBot stopped starting a provider by itself.", { provider, waitsForUser: false });
   }
 
   #cancelRestart(provider: AgentProvider): void {
