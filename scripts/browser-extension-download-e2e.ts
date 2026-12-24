@@ -25,7 +25,7 @@ const DIST = builtExtension ? resolve(builtExtension) : resolve(EXTENSION, "dist
 interface Scenario {
   name: string;
   link: "fast" | "slow" | "blob" | "data";
-  madePage?: "blank" | "blob";
+  madePage?: "blank" | "popup" | "blob";
   choice: "once" | "deny" | null;
   answerAfterMs: number;
   lockFolder?: boolean;
@@ -94,10 +94,10 @@ const SCENARIOS: Scenario[] = [
     files: [],
     text: /The download of slow\.mp4 did not start: the person denied it\./u,
   },
-  ...(["blank", "blob"] as const).flatMap((madePage) =>
+  ...(["blank", "popup", "blob"] as const).flatMap((madePage) =>
     (["blob", "data"] as const).map(
       (link): Scenario => ({
-        name: `deny a ${link}: file of a page that a script made in a ${madePage} tab`,
+        name: `deny a ${link}: file of a page that a script made in a ${madePage} ${madePage === "popup" ? "window" : "tab"}`,
         link,
         madePage,
         choice: "deny",
@@ -147,7 +147,9 @@ const madePage = `<title>Report</title>${Object.entries(SAVE_LINKS)
 const MADE_PAGE_BUTTONS = `<script>
 const page = ${JSON.stringify(madePage)};
 const button = (id, open) => { const made = document.createElement("button"); made.id = id; made.textContent = id; made.onclick = open; document.body.append(made); };
-button("open-blank", () => { const made = window.open(""); made.document.write(page); made.document.close(); });
+const write = (made) => { made.document.write(page); made.document.close(); };
+button("open-blank", () => write(window.open("")));
+button("open-popup", () => write(window.open("", "", "width=800,height=600")));
 button("open-blob", () => { window.open(URL.createObjectURL(new Blob([page], { type: "text/html" }))); });
 </script>`;
 
