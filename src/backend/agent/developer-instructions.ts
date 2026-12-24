@@ -568,7 +568,15 @@ export const CONTINUED_REQUEST_NOTE = [
 
 const OPENBOT_STOP_START = "<openbot_stop>";
 
-export type OpenBotStop = "stalled" | "toolLoop" | "repetition" | "compaction" | "capacity" | "quiet" | "agent";
+export type OpenBotStop =
+  | "stalled"
+  | "toolLoop"
+  | "repetition"
+  | "compaction"
+  | "capacity"
+  | "rateLimit"
+  | "quiet"
+  | "agent";
 
 export interface StopNote {
   readonly text: string;
@@ -580,6 +588,7 @@ const OPENBOT_STOP_REASONS: Record<OpenBotStop, string> = {
   repetition: "you wrote the same text again and again",
   compaction: "the compaction of your context did not end",
   capacity: "your model was at capacity, so OpenBot moved the work to another model",
+  rateLimit: "your model provider limited your requests, so OpenBot moved the work to another model",
   quiet: "you had called the no-update tool and sent nothing more",
   agent: "the agent that sent you the request stopped that work",
 };

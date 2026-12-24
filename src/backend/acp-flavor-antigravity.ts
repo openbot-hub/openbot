@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { RequestError } from "@agentclientprotocol/sdk";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
-import type { CauseCode } from "@openbot/telemetry";
+import { type CauseCode, isForbiddenReply } from "@openbot/telemetry";
 import { type AcpFlavor, ANTIGRAVITY_GOAL_MARKERS, shownFailureDetail } from "./acp-flavor";
 import { NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import { isStepListTool, stepListPlan } from "./agent/plan-updates";
@@ -179,6 +179,7 @@ function geminiTurnFailureCause(answer: string, reachedModel: boolean): CauseCod
   if (geminiMcpLoadFailure(answer.replace(GEMINI_WARNING_ANSWER, "")) !== null) return null;
   const { key } = geminiAnswerFailure(answer);
   if (key && key !== "error.provider.antigravityServiceFailure") return GEMINI_FAILURE_CAUSES[key] ?? null;
+  if (isForbiddenReply(answer)) return "permission";
   return reachedModel && GEMINI_NOT_FOUND.test(answer) ? "provider_unavailable" : null;
 }
 

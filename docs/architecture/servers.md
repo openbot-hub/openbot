@@ -626,6 +626,14 @@ When the delivery settles, the host sends the redacted answer in the `gemini-liv
 (`kind: "answer"`) to that member only, and the client gives it to the model as the tool response
 (`WHEN_IDLE`). A long answer starts with `[long answer]`, and the model says a short summary.
 
+The chat shows a request as done before its finish check ends, but this voice waits for the check. When
+the check sends the agent back to work, the voice also waits for that work. The one answer event then
+has the earlier answers of the request that the agent is told not to repeat, and the last answer, in
+order. An earlier text that only announces the next step is left out. A text that broke off, for example
+when the stream dropped or the provider exited, is also left out, because the agent then gives the
+complete answer again. After a Stop, the event has the answers so far and says that the user stopped the
+agent.
+
 Only the newest call gets each answer, so the voice says it once, also when an earlier call failed or was
 cancelled. The same request again while the first waits is not sent again: the earlier call gets
 `[answered in another call]` (`GEMINI_LIVE_ANSWERED_MARK`) at once. When the agent takes a later request

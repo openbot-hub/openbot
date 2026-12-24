@@ -37,7 +37,13 @@ import {
 import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
-import { type CauseCode, classifyFailure, httpStatusCause, structuredCause } from "@openbot/telemetry";
+import {
+  type CauseCode,
+  classifyFailure,
+  httpStatusCause,
+  isForbiddenReply,
+  structuredCause,
+} from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
 import { Deferred, Effect, Exit, Fiber, Option, Result, Scope, Semaphore } from "effect";
 import {
@@ -60,10 +66,13 @@ import {
   type AcpRetryCause,
   type AcpRetryNotice,
   type AcpSessionMcpState,
+  HERMES_AGENT_NAME,
   PARTIAL_LIST_RECHECK_MS,
+  startsHermesBackgroundWork,
 } from "./acp-flavor";
 import { acpPermissionQuestion } from "./acp-permission-question";
 import {
+  contentText,
   foldAcpSubagentTool,
   foldOpenCodeChildUpdate,
   foldOpenCodeLaunch,
@@ -110,7 +119,7 @@ import {
   withCompactDiscoveryTools,
 } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
-import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
+import { RATE_LIMIT_RETRY_METHOD, USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
 import {
   AgentProcessExitError,
   type AgentProvider,
@@ -422,6 +431,7 @@ interface AcpTurn {
   needsFreshSession: boolean;
   accountLink: string | null;
   accountVerification: boolean;
+  providerForbidden: boolean;
   sessionLost: boolean;
   sdkFailureAt: number | null;
   retryNotices: string;
@@ -470,6 +480,7 @@ interface AcpTurn {
   answered: boolean;
   answer: Deferred.Deferred<void>;
   retrying?: "agent" | "model";
+  retryWaitMs?: number;
   compacting?: true;
   waitingOnUser: number;
   userAnswered: Deferred.Deferred<void> | null;
@@ -563,7 +574,7 @@ interface AcpThread {
   backgroundUpdatedAt: string | null;
   backgroundSkipUntil: number;
   backgroundTurnsLive: boolean;
-  stoppedToolCalls: Set<string>;
+  stoppedEntries: Set<string>;
   promptUnconfirmed: boolean;
   backgroundReplay: Deferred.Deferred<void> | null;
   workHold: { since: number; changedAt: number; commands: Map<string, number> } | null;
@@ -2953,8 +2964,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               backgroundSince: 0,
               backgroundUpdatedAt: null,
               backgroundSkipUntil: 0,
-              backgroundTurnsLive: false,
-              stoppedToolCalls: new Set(),
+              backgroundTurnsLive: this.#isHermes(),
+              stoppedEntries: new Set(),
               promptUnconfirmed: false,
               backgroundReplay: null,
               workHold: null,
@@ -3655,6 +3666,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       needsFreshSession: false,
       accountLink: null,
       accountVerification: false,
+      providerForbidden: false,
       sessionLost: false,
       sdkFailureAt: null,
       retryNotices: "",
@@ -3729,6 +3741,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       wake,
       beforeWakeEcho: wake ? [] : null,
     };
+    if (this.#hidesHermesTurn(thread)) thread.backgroundSkipUntil = Date.now() + ACP_STOPPED_OUTPUT_MS;
     thread.activeTurn = turn;
     thread.lastTurnId = turn.id;
     this.#threads.holdForTurn(thread);
@@ -4001,6 +4014,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                   ) ?? rawCause)
                 : rawCause;
             const loadFailure = this.#mcpLoadFailureMessage(thread, detail);
+            turn.providerForbidden = loadFailure === null && isForbiddenReply(detail);
             turn.providerError =
               loadFailure ?? this.options.savedKeyLimitMessage?.(detail) ?? sdkHarness.turnFailure(detail);
             if (!logged && !loadFailure && !turn.providerError.includes(detail))
@@ -4523,6 +4537,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     thread.currentModelId = currentModelFromSessionSetup(restored) ?? thread.currentModelId;
     yield* this.#configuration.applyConfig(thread, model, null, this.#models);
     yield* this.#applyTurnSettings(thread, params);
+    thread.backgroundTurnsLive = this.#isHermes();
     this.#publishSessionSettings(thread);
   });
 
@@ -4994,6 +5009,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#compacted(thread, compactionId);
       return;
     }
+    if (this.#isHermes() && thread.stoppedEntries.has(shownEntryId(update) ?? "")) return;
     const turn = thread.activeTurn ?? this.#catchOwnReply(thread, update) ?? this.#catchBackgroundTurn(thread, update);
     if (!turn || turn.completing || (turn.unprompted && turn.stopped)) return;
     if (endsHeldCommand) turn.backgroundEnded = true;
@@ -5014,10 +5030,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
     if (this.#isEventReply(thread, turn, update)) return;
     if (!turn.stopped && this.#flavor.attemptRetry?.(update)) this.#closeRetriedAttempt(thread, turn);
-    const retry = turn.stopped ? null : this.#flavor.retryUpdate?.(update);
+    const retry = turn.stopped ? null : this.#flavor.retryUpdate?.(update, (text) => this.#redact(text));
+    if (retry || !SESSION_STATE_UPDATES.has(update.sessionUpdate) || this.#flavor.modelRetryUpdate?.(update))
+      delete turn.retryWaitMs;
     if (retry) {
       turn.retrying = "model";
+      if (retry.nextRetryAt !== undefined) turn.retryWaitMs = Math.max(0, retry.nextRetryAt - Date.now());
       this.#emitTurnProgress(thread, turn, this.#modelRetryStatus(thread, retry));
+      if (retry.rateLimitFailure !== undefined)
+        this.emit("notification", {
+          method: RATE_LIMIT_RETRY_METHOD,
+          params: { threadId: thread.id, turnId: turn.id, message: retry.rateLimitFailure },
+        });
     }
     if (turn.retrying && !SESSION_STATE_UPDATES.has(update.sessionUpdate)) {
       const recovered =
@@ -5198,6 +5222,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const id = shownEntryId(update, taskTurns?.toolCallKey);
       if (taskTurns && !id) thread.shownTail = withShownText(thread.shownTail, update);
       else if (id && taskTurns && !thread.shownIds.has(id)) thread.shownTail = EMPTY_SHOWN_TAIL;
+      if (id) thread.shownIds.add(id);
+    } else if (this.#isHermes() && !turn.unprompted) {
+      const id = shownEntryId(update);
       if (id) thread.shownIds.add(id);
     }
     if (endsAnswerMarker(turn, update)) this.#settleAnswerMarker(thread, turn);
@@ -5438,6 +5465,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           !pollsAlready && this.#sendsBackgroundTurns(startsBackgroundJob(update.rawOutput) ? "jobs" : "tasks");
         this.#watchBackground(thread);
       }
+      if (this.#isHermes() && update.status === "completed" && startsHermesBackgroundWork(contentText(update.content)))
+        this.#watchBackground(thread);
       return;
     }
     if (update.sessionUpdate === "plan") this.#showPlan(thread, turn, acpPlanSteps(update.entries));
@@ -5959,7 +5988,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         continue;
       }
       const silentFor = Date.now() - turn.lastActivityAt;
-      const silenceLimit = this.#silenceLimit(thread, turn, limit);
+      const silenceLimit = this.#silenceLimit(thread, turn, limit) + (turn.retryWaitMs ?? 0);
       if (silentFor < silenceLimit) {
         const asleep = yield* sleepMeasuringSystemSleep(Math.min(silenceLimit - silentFor, limit, ACP_STALL_CHECK_MS));
         turn.lastActivityAt = skipSystemSleep(turn.lastActivityAt, asleep);
@@ -6062,6 +6091,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.emit("diagnostic", `${this.#label} sent nothing for ${silentFor} ms; ending turn ${turn.id}.`);
     if (logged) this.emit("diagnostic", this.#redact(logged));
     const cause = logged ? classifyFailure(logged) : "stalled";
+    turn.providerForbidden = logged !== null && isForbiddenReply(logged);
     turn.failureCause =
       cause === "unknown"
         ? (sdkHarness?.fallbackCause?.(
@@ -6245,6 +6275,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return this.#agentIsSince(this.#flavor.backgroundTurnsSentSince?.[kind]);
   }
 
+  #isHermes(): boolean {
+    return this.#initialization?.agentInfo?.name === HERMES_AGENT_NAME;
+  }
+
+  #hidesHermesTurn(thread: AcpThread): boolean {
+    return thread.backgroundSkipUntil === Number.POSITIVE_INFINITY;
+  }
+
   #agentIsSince(since: string | undefined): boolean {
     const version = this.#initialization?.agentInfo?.version;
     return (
@@ -6277,7 +6315,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (id === null || thread.shownIds.has(id)) return null;
     if (Date.now() < thread.backgroundSkipUntil) {
       thread.shownIds.add(id);
-      if (update.sessionUpdate === "tool_call") thread.stoppedToolCalls.add(id);
+      if (update.sessionUpdate === "tool_call" || this.#isHermes()) thread.stoppedEntries.add(id);
       return null;
     }
     this.#watchBackground(thread);
@@ -6619,7 +6657,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #confirmsPrompt(thread: AcpThread, update: SessionUpdate): boolean {
     if (Date.now() < thread.backgroundSkipUntil) return false;
     if (PROMPT_CONFIRMING_UPDATES.has(update.sessionUpdate)) return true;
-    return this.#flavor.retryUpdate?.(update) != null || this.#flavor.modelRetryUpdate?.(update) === true;
+    return (
+      this.#flavor.retryUpdate?.(update, (text) => this.#redact(text)) != null ||
+      this.#flavor.modelRetryUpdate?.(update) === true
+    );
   }
 
   #promptMayBeLost(thread: AcpThread, turn: AcpTurn, status: string, error: unknown): boolean {
@@ -6677,8 +6718,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#turnContext.resend(thread.id);
     }
     thread.promptUnconfirmed = status !== "completed" && !turn.unprompted && !turn.promptConfirmed;
-    if (status !== "completed") thread.backgroundSkipUntil = Date.now() + ACP_STOPPED_OUTPUT_MS;
-    else if (!turn.unprompted && this.#sendsBackgroundTurns("tasks")) {
+    if (status !== "completed") {
+      const hermesGoesOn = turn.unprompted && turn.stopped && this.#isHermes();
+      thread.backgroundSkipUntil = hermesGoesOn ? Number.POSITIVE_INFINITY : Date.now() + ACP_STOPPED_OUTPUT_MS;
+      if (hermesGoesOn)
+        for (const id of [turn.textMessageId, ...turn.toolItems.keys()]) if (id) thread.stoppedEntries.add(id);
+    } else if (!turn.unprompted && (this.#isHermes() || this.#sendsBackgroundTurns("tasks"))) {
       thread.backgroundSkipUntil = 0;
       if (thread.backgroundUntil > 0 && this.#sendsBackgroundTurns("jobs")) thread.backgroundTurnsLive = true;
     }
@@ -6761,6 +6806,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           method: USAGE_LIMIT_METHOD,
           params: { threadId: thread.id, turnId: turn.id, resetsAt: null },
         });
+      const forbidden =
+        turn.failureCause !== null
+          ? turn.providerForbidden
+          : (error instanceof RequestError && dataHttpStatus(error.data) === 403) || isForbiddenReply(detail);
       this.emit("notification", {
         method: "error",
         params: {
@@ -6784,6 +6833,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             ? { continuesAfterWork: true }
             : {}),
           ...(this.#flavor.refusedRequest?.(error, message, detail) ? { refusedRequest: true } : {}),
+          ...(causeCode === "permission" && forbidden ? { httpStatus: 403 } : {}),
         },
       });
     }
@@ -7009,7 +7059,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (this.#historyReplays.has(params.sessionId)) return { outcome: { outcome: "cancelled" } };
     const thread = this.#threads.get(params.sessionId);
     if (thread?.needsResume && !thread.activeTurn) return { outcome: { outcome: "cancelled" } };
-    if (thread?.stoppedToolCalls.has(params.toolCall.toolCallId)) return { outcome: { outcome: "cancelled" } };
+    if (thread && (this.#hidesHermesTurn(thread) || thread.stoppedEntries.has(params.toolCall.toolCallId)))
+      return { outcome: { outcome: "cancelled" } };
     const turn = thread?.activeTurn;
     const turnId = turn?.id ?? randomUUID();
     const { toolCallId } = params.toolCall;

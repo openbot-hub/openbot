@@ -1615,7 +1615,7 @@ export const messages = {
     "Или используйте ключ API Anthropic. Он работает без тарифа Claude. Anthropic списывает оплату за каждый запрос с ключа.",
   "mobile.server.providers.claudePlanHint": "Для входа в Claude нужен тариф Claude, который включает Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "Muse использует этот ключ, а не ваш вход. Чтобы использовать вход, удалите ключ.",
+    "Muse Code использует этот ключ, а не ваш вход. Чтобы использовать вход, удалите ключ.",
   "mobile.server.providers.sectionUse": "Использование",
   "mobile.server.providers.useProvider": "Использовать {name}",
   "mobile.server.providers.turnOnToUse": "Включите {name}, чтобы использовать его.",

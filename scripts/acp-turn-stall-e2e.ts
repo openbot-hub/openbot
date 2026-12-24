@@ -17,6 +17,7 @@ import {
 } from "../src/backend/acp-flavor";
 import { ANTIGRAVITY_ACP_FLAVOR } from "../src/backend/acp-flavor-antigravity";
 import { OPENCODE_ACP_FLAVOR } from "../src/backend/acp-flavor-opencode";
+import { RATE_LIMIT_RETRY_METHOD } from "../src/backend/agent/usage-limit-gate";
 import { type AgentClient, ProviderSessionBusyError } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getString, isRecord } from "../src/backend/protocol";
@@ -49,6 +50,7 @@ interface Report {
   retry?: { status: string | null; reply: string; elapsedMs: number };
   retryForever?: { status: string | null; error: string | null; elapsedMs: number };
   rateLimitRetry?: { status: string | null; reply: string; elapsedMs: number; progress: string[] };
+  rateLimitWait?: { status: string | null; reply: string; elapsedMs: number };
   vibeRetry?: { status: string | null; reply: string; elapsedMs: number; progress: string[] };
   endpointStall?: { status: string | null; error: string | null };
   slowEndpoint?: { status: string | null; reply: string; elapsedMs: number };
@@ -92,6 +94,10 @@ interface Report {
     elapsedMs: number;
   };
   antigravityLogged?: { status: string | null; error: string | null; elapsedMs: number };
+  antigravityLoggedForbidden?: {
+    status: string | null;
+    errors: { causeCode: unknown; httpStatus: unknown }[];
+  };
   lostPrompt?: { status: string | null; reply: string; prompts: number; cancels: number; resumes: number };
   lostTwice?: {
     status: string | null;
@@ -365,7 +371,10 @@ try {
 
   const rateThread = await startThread(retrying, { cwd: workspace });
   const rateProgress: string[] = [];
+  const rateSignals: (string | null)[] = [];
   const noteRateProgress = (notification: AppServerNotification) => {
+    if (notification.method === RATE_LIMIT_RETRY_METHOD && getString(notification.params, "threadId") === rateThread)
+      rateSignals.push(getString(notification.params, "message"));
     if (notification.method !== "openbot/turn-progress" || getString(notification.params, "threadId") !== rateThread)
       return;
     const detail = getString(notification.params, "detail");
@@ -392,11 +401,29 @@ try {
     ],
     "Each rate limit retry shows its status, and the answer after it shows the recovery.",
   );
+  assert.deepEqual(
+    rateSignals,
+    Array.from({ length: 3 }, () =>
+      sourceText("error.provider.opencodeRateLimited", { detail: "Rate limit exceeded" }),
+    ),
+    "Each rate limit retry asks for a backup model.",
+  );
   assert.equal(rateLimited.value.status, "completed", "Rate limit retries keep the turn open.");
   assert.equal(rateLimited.value.reply, "ok", "The answer after the rate limit retries is the turn's answer.");
   assert.ok(
     rateLimited.elapsedMs >= RATE_RETRY_MS + RETRY_STALL_MS * 1.2,
     "The turn went on after the first retry's limit.",
+  );
+
+  const rateWait = await timed(() =>
+    runTurn(retrying, rateThread, { text: "retry-rate-limit-wait", timeoutMs: RETRY_STALL_MS * 10 }),
+  );
+  report.rateLimitWait = { status: rateWait.value.status, reply: rateWait.value.reply, elapsedMs: rateWait.elapsedMs };
+  assert.equal(rateWait.value.status, "completed", "A rate limit wait over the stall limit keeps the turn open.");
+  assert.equal(rateWait.value.reply, "ok", "The answer after the rate limit wait is the turn's answer.");
+  assert.ok(
+    rateWait.elapsedMs > RETRY_STALL_MS * 1.2 * 2,
+    "The announced wait was longer than the stall limit and the time to stop after it.",
   );
 
   for (const devinFlavor of [DEVIN_ACP_FLAVOR, customAgentFlavor("devin")]) {
@@ -828,6 +855,34 @@ try {
     loggedEnd.value.error,
     sourceText("error.provider.antigravityServiceFailure", { detail: "Bad Gateway" }),
     "The turn shows its own error from the agy log, not a generic stall or the error of another session.",
+  );
+
+  const antigravityHarness = ANTIGRAVITY_ACP_FLAVOR.sdkHarness;
+  assert.ok(antigravityHarness, "Antigravity has an SDK harness.");
+  const forbiddenFlavor: AcpFlavor = {
+    ...silentFlavor,
+    sdkHarness: {
+      ...antigravityHarness,
+      silentFailure: () =>
+        "agent executor error: HTTP 403 Forbidden: Your client does not have permission to get URL /v1beta/models/e2e from this server.",
+    },
+  };
+  const forbidden = await open("antigravity", forbiddenFlavor, join(root, "antigravity-forbidden.jsonl"));
+  const forbiddenThread = await startThread(forbidden, { cwd: workspace });
+  const forbiddenErrors: { causeCode: unknown; httpStatus: unknown }[] = [];
+  forbidden.on("notification", (notification: AppServerNotification) => {
+    if (notification.method === "error" && isRecord(notification.params))
+      forbiddenErrors.push({ causeCode: notification.params.causeCode, httpStatus: notification.params.httpStatus });
+  });
+  const forbiddenTurn = await runTurn(forbidden, forbiddenThread, { text: "hang", timeoutMs: STALL_MS * 20 });
+  report.antigravityLoggedForbidden = {
+    status: forbiddenTurn.status,
+    errors: forbiddenErrors,
+  };
+  assert.deepEqual(
+    report.antigravityLoggedForbidden,
+    { status: "failed", errors: [{ causeCode: "permission", httpStatus: 403 }] },
+    "A silent prompt with a logged 403 tells the failover check that the provider refused the request.",
   );
 
   const firstLog = join(root, "antigravity-first.jsonl");

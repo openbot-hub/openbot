@@ -163,7 +163,7 @@ export const messages = {
   "provider.picker.endpointModelsInCustom": "يشغّل {name} نقاط النهاية المخصصة لديك. نماذجها في تبويب مخصص.",
   "provider.picker.showCustomModels": "عرض النماذج",
   "provider.picker.museNoModels":
-    "لم يرسل Muse أي نماذج لهذا الحساب. قد لا يكون Muse متاحًا في البلد الذي يعمل فيه هذا الوكيل. اختر نموذجًا من مزوّد آخر.",
+    "لم يرسل Muse Code أي نماذج لهذا الحساب. قد لا يكون Muse Code متاحًا في البلد الذي يعمل فيه هذا الوكيل. اختر نموذجًا من مزوّد آخر.",
   "provider.picker.customEmpty":
     "أضف نقطة نهاية متوافقة مع OpenAI — خادم نماذج على هذا الحاسوب، أو أي خدمة لها عنوان URL أساسي ومفتاح.",
   "provider.picker.customPending": "لم يتم تحميل نماذج نقاط النهاية بعد. يقرأها المزوّد بعد توقف مهمته الحالية.",
@@ -205,8 +205,8 @@ export const messages = {
   "provider.effort.max": "أقصى",
   "provider.effort.ultra": "فائق",
   "provider.effort.persistent": "مستمر",
-  "provider.museKey.title": "مفتاح Meta API لـ Muse",
-  "provider.museKey.description": "احفظ مفتاح Meta API على المضيف، أو استخدم Muse CLI لتسجيل الدخول.",
+  "provider.museKey.title": "مفتاح Meta API لـ Muse Code",
+  "provider.museKey.description": "احفظ مفتاح Meta API على المضيف، أو استخدم Muse Code CLI لتسجيل الدخول.",
   "provider.museKey.label": "مفتاح Meta API",
   "provider.geminiKey.title": "مفتاح Gemini API",
   "provider.geminiKey.description":
@@ -403,7 +403,7 @@ export const messages = {
   "provider.settings.claudeKeyAlternative":
     "أو استخدم مفتاح Anthropic API. يعمل بدون خطة Claude، وتحتسب Anthropic كل طلب على المفتاح.",
   "provider.settings.claudePlanHint": "يحتاج تسجيل الدخول إلى Claude إلى خطة Claude تتضمن Claude Code.",
-  "provider.settings.museKeyInUse": "يستخدم Muse هذا المفتاح، لا تسجيل دخولك. لاستخدام تسجيل الدخول، أزل المفتاح.",
+  "provider.settings.museKeyInUse": "يستخدم Muse Code هذا المفتاح، لا تسجيل دخولك. لاستخدام تسجيل الدخول، أزل المفتاح.",
   "provider.settings.addKey": "إضافة مفتاح",
   "provider.settings.changeKey": "تغيير المفتاح",
   "provider.settings.runtime": "بيئة التشغيل",

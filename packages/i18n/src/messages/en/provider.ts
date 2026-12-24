@@ -145,7 +145,7 @@ export const messages = defineMessages("provider", {
   "provider.picker.endpointModelsInCustom": "{name} runs your custom endpoints. Their models are on the Custom tab.",
   "provider.picker.showCustomModels": "Show models",
   "provider.picker.museNoModels":
-    "Muse sent no models for this account. Muse may not be available in the country where this agent runs. Choose a model from another provider.",
+    "Muse Code sent no models for this account. Muse Code may not be available in the country where this agent runs. Choose a model from another provider.",
   "provider.picker.customEmpty":
     "Add an OpenAI-compatible endpoint — a model server on this computer, or any service with a base URL and a key.",
   "provider.picker.customPending":
@@ -189,8 +189,8 @@ export const messages = defineMessages("provider", {
   "provider.effort.ultra": "Ultra",
   "provider.effort.persistent": "Persistent",
 
-  "provider.museKey.title": "Meta API key for Muse",
-  "provider.museKey.description": "Save a Meta API key on the host, or use the Muse CLI to sign in.",
+  "provider.museKey.title": "Meta API key for Muse Code",
+  "provider.museKey.description": "Save a Meta API key on the host, or use the Muse Code CLI to sign in.",
   "provider.museKey.label": "Meta API key",
   "provider.geminiKey.title": "Gemini API key",
   "provider.geminiKey.description":
@@ -367,7 +367,7 @@ export const messages = defineMessages("provider", {
   "provider.settings.claudeKeyAlternative":
     "Or use an Anthropic API key. It works without a Claude plan. Anthropic bills each request to the key.",
   "provider.settings.claudePlanHint": "A Claude sign-in needs a Claude plan that includes Claude Code.",
-  "provider.settings.museKeyInUse": "Muse uses this key, not your sign-in. To use your sign-in, remove the key.",
+  "provider.settings.museKeyInUse": "Muse Code uses this key, not your sign-in. To use your sign-in, remove the key.",
   "provider.settings.addKey": "Add key",
   "provider.settings.changeKey": "Change key",
   "provider.settings.runtime": "Runtime",

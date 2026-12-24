@@ -1745,7 +1745,7 @@ export const messages = {
     "Atau gunakan kunci API Anthropic. Kunci ini berfungsi tanpa paket Claude. Anthropic membebankan biaya setiap permintaan ke kunci tersebut.",
   "mobile.server.providers.claudePlanHint": "Masuk ke Claude memerlukan paket Claude yang mencakup Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "Muse menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
+    "Muse Code menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
   "mobile.server.providers.sectionUse": "Gunakan",
   "mobile.server.providers.useProvider": "Gunakan {name}",
   "mobile.server.providers.turnOnToUse": "Aktifkan {name} untuk menggunakannya.",

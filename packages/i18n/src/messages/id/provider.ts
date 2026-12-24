@@ -140,7 +140,7 @@ export const messages = {
   "provider.picker.endpointModelsInCustom": "{name} menjalankan endpoint khusus Anda. Modelnya ada di tab Khusus.",
   "provider.picker.showCustomModels": "Tampilkan model",
   "provider.picker.museNoModels":
-    "Muse tidak mengirim model untuk akun ini. Muse mungkin tidak tersedia di negara tempat agen ini berjalan. Pilih model dari penyedia lain.",
+    "Muse Code tidak mengirim model untuk akun ini. Muse Code mungkin tidak tersedia di negara tempat agen ini berjalan. Pilih model dari penyedia lain.",
   "provider.picker.customEmpty":
     "Tambahkan endpoint yang kompatibel dengan OpenAI, berupa server model di komputer ini atau layanan apa pun dengan URL dasar dan kunci.",
   "provider.picker.customPending":
@@ -183,8 +183,8 @@ export const messages = {
   "provider.effort.max": "Max",
   "provider.effort.ultra": "Ultra",
   "provider.effort.persistent": "Persisten",
-  "provider.museKey.title": "Kunci API Meta untuk Muse",
-  "provider.museKey.description": "Simpan kunci API Meta di host atau gunakan CLI Muse untuk masuk.",
+  "provider.museKey.title": "Kunci API Meta untuk Muse Code",
+  "provider.museKey.description": "Simpan kunci API Meta di host atau gunakan CLI Muse Code untuk masuk.",
   "provider.museKey.label": "Kunci API Meta",
   "provider.geminiKey.title": "Kunci API Gemini",
   "provider.geminiKey.description":
@@ -361,7 +361,7 @@ export const messages = {
     "Atau gunakan kunci API Anthropic. Kunci ini berfungsi tanpa paket Claude. Anthropic membebankan biaya setiap permintaan ke kunci tersebut.",
   "provider.settings.claudePlanHint": "Masuk ke Claude memerlukan paket Claude yang mencakup Claude Code.",
   "provider.settings.museKeyInUse":
-    "Muse menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
+    "Muse Code menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
   "provider.settings.addKey": "Tambahkan kunci",
   "provider.settings.changeKey": "Ganti kunci",
   "provider.settings.runtime": "Runtime",

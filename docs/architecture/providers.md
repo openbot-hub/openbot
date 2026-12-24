@@ -1659,6 +1659,13 @@ showed only that it waited (#22155). The first output after it replaces the stat
 `provider.internal` error shows `error.provider.opencodeProviderFailed`, also when its text matches
 no OpenCode 1 pattern (#10129).
 
+At each rate-limit retry the ACP client also sends `openbot/rateLimitRetry`. When an Automatic backup
+model or a pooled account can take the turn, `TurnLifecycle` stops the OpenCode turn and moves its
+message to the backup with cause `rate_limit`, as it does for a Codex model at capacity (#21402).
+Before, the backup took over only after OpenCode's last attempt. With no backup that can take it,
+OpenCode keeps its retries, and the stall limit counts from the next try that OpenCode announces
+(`nextRetryAt`), so a long rate-limit wait does not end the turn as stalled.
+
 #### Text of two steps
 
 OpenCode 2.2.0 gives the message of each step its own ACP `messageId`. With `messagePerId`, text of a
@@ -2500,6 +2507,22 @@ reads project skills only in a git root that `skills.trusted_project_dirs` names
 stop sending updates while the agent compresses a long chat. The built-in and custom Hermes
 clients wait up to 12 minutes without activity before they stop the turn. Sign-in, session setup
 and other providers keep their existing limits.
+
+Hermes runs each top-level `delegate_task`, and a `terminal` command with `notify_on_complete`, in the
+background. When the work ends, Hermes starts a turn by itself and sends the answer with no open
+`session/prompt` (#21170). For an agent that names itself `hermes-agent` in `initialize` (the built-in
+provider, `hermes acp` and a wrapper script), OpenBot does this:
+
+- The first new message, thought or tool call ID opens a turn with `unprompted: true`. It ends after
+  15 seconds with no update, as for OpenCode. The service notices of Hermes have no message ID and
+  open no turn.
+- The tool result that reports a background start keeps the session for 30 minutes.
+- Hermes does not stop its own turn on `session/cancel`, and also not on `session/close` with a
+  `session/resume` (checked on v1.0.3). After a stop of such a turn, OpenBot hides its output and
+  refuses its approvals until the next message of the user. A step that needs no approval can still
+  run in Hermes.
+- An answer that comes in the 30 seconds after the stop of a prompted turn is hidden, as for each
+  other agent.
 
 When Hermes reports `admitted_turn_failed`, OpenBot reads the structured `failure_reason` or a
 known error message from Hermes. It can identify account, model, input, network and service

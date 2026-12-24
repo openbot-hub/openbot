@@ -69,6 +69,9 @@ const SPEND_CAP_AT_PLAN_LIMIT =
   "You've hit your individual spend limit \u00b7 run /usage-credits to raise it, or visit https://claude.ai/admin-settings/usage \u00b7 your Fable limit resets 9am (UTC) \u00b7 Switch to another model to continue.";
 const SPEND_CAP_WITH_RESET_FRAME = "You've hit your individual spend limit \u00b7 run /usage-credits to raise it";
 const CREDITS_OUT = "You're out of usage credits. Run /usage-credits to keep using Claude Code.";
+const FORBIDDEN_REQUEST =
+  'API Error: 403 {"type":"error","error":{"type":"forbidden","message":"Your client does not have permission to get URL /v1beta/models/e2e from this server."}}';
+const LOCAL_PERMISSION = "EACCES: permission denied, open '/e2e/locked-file'";
 const defaultClaudeConfig = join(home, ".claude");
 const MODEL_NOT_OFFERED = `There's an issue with the selected model (${PRIMARY}). It may not exist or you may not have access to it.`;
 
@@ -343,6 +346,14 @@ const turn = (message) => {
   if (input.includes("refused-request") && model === ${JSON.stringify(PRIMARY)}) {
     if (input.includes("refused-request-after-work")) assistant("Partial answer.");
     result({ is_error: true, result: ${JSON.stringify(REFUSED_REQUEST)} });
+    return;
+  }
+  if (input.includes("forbidden-request") && model === ${JSON.stringify(PRIMARY)}) {
+    result({ is_error: true, result: ${JSON.stringify(FORBIDDEN_REQUEST)} });
+    return;
+  }
+  if (input.includes("local-permission") && model === ${JSON.stringify(PRIMARY)}) {
+    result({ is_error: true, result: ${JSON.stringify(LOCAL_PERMISSION)} });
     return;
   }
   if (fails) {
@@ -1369,6 +1380,43 @@ try {
     assert.deepEqual(errorsFor(refused.id, since), [], "No error shows for the moved turn.");
     await restart();
     return { ran: ran.map((turn) => turn.model) };
+  });
+
+  await check("a provider that answers 403 before work moves the agent to its backup model", async () => {
+    const forbidden = await withBackup("Forbidden");
+    const since = events.length;
+    const before = turns().length;
+    const outcome = await send(forbidden.id, "forbidden-request");
+    assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+    const ran = turns().slice(before);
+    assert.deepEqual(
+      ran.map((turn) => turn.model),
+      [PRIMARY, BACKUP],
+      "The message ran on the own model, then on the backup.",
+    );
+    assert.equal(agentOf(forbidden.id).model, BACKUP, "The agent is on the backup model.");
+    assert.deepEqual(errorsFor(forbidden.id, since), [], "No error shows for the moved turn.");
+    await restart();
+    return { ran: ran.map((turn) => turn.model) };
+  });
+
+  await check("a local file permission error keeps the agent on its model", async () => {
+    const local = await withBackup("Locked");
+    const since = events.length;
+    const before = turns().length;
+    const outcome = await send(local.id, "local-permission");
+    assert.equal(outcome.status, "failed", "The turn fails.");
+    assert.deepEqual(
+      turns()
+        .slice(before)
+        .map((turn) => turn.model),
+      [PRIMARY],
+      "No backup runs the message.",
+    );
+    assert.equal(agentOf(local.id).model, PRIMARY, "The agent stays on its own model.");
+    assert.ok(errorsFor(local.id, since).length > 0, "The error shows.");
+    await restart();
+    return { status: outcome.status };
   });
 
   await check("a model that the account cannot use moves the agent to its backup model", async () => {

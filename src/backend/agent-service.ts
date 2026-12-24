@@ -466,7 +466,7 @@ import { TurnContext } from "./agent/turn-context";
 import {
   type AgentBrowserHost,
   type BlockedBackups,
-  FAILOVER_CAUSES,
+  failsOver,
   isStreamingDelta,
   TurnLifecycle,
 } from "./agent/turn-lifecycle";
@@ -2314,7 +2314,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               isCauseCode(params.causeCode) ? params.causeCode : classifyFailure(error ?? message),
               message,
             );
-            providerError = { causeCode, message };
+            providerError = { causeCode, message, failsOver: failsOver(causeCode, params, message) };
             certificateFailure = routingCertificateFailure(error, message);
           };
           return yield* this.#profileClients
@@ -2352,8 +2352,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 if (
                   !background &&
                   selected === lead &&
-                  failed &&
-                  FAILOVER_CAUSES.has(failed.causeCode) &&
+                  failed?.failsOver &&
                   (this.#usageLimitBackup(lead.id) !== undefined || this.#poolBackup(lead.id))
                 ) {
                   logger.info("A provider error stopped a routing turn, so the lead moves to its backup model.", {
@@ -2878,7 +2877,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       apiKey: () => options.geminiLiveKey?.() ?? null,
       send: (agentId, relayed, sender, privileged) => this.#sendLiveVoiceRequest(agentId, relayed, sender, privileged),
-      reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
+      reply: (agentId, deliveryId) =>
+        this.#mailbox.deliveryInFinishCheck(deliveryId) ? null : this.#liveVoiceReply(agentId, deliveryId),
+      earlierTurns: (deliveryId) => this.#mailbox.earlierTurnIds(deliveryId),
+      answer: (agentId, turnId) => this.#turnAnswer(agentId, turnId),
       turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
       emit: (event, memberId) => this.emit("geminiLive", event, memberId),
       redact: (text) => this.#mcp.redact(text),
@@ -3034,6 +3036,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         continuesClosedWait: (deliveryId) =>
           this.#routines.continuesWait(deliveryId) && this.#routines.wokenWaits(deliveryId).length === 0,
         routineReportDue: (report) => this.#expectRoutineReport(report),
+        answerStays: (turnId) => this.#geminiLive?.keepAnswerOf(turnId),
         routineAnswered: (agentId, deliveryId, answer, worker) =>
           this.#routineAnswered(agentId, deliveryId, answer, worker),
         attachAnswerFiles: (agentId, snapshot, answer, paths) =>
@@ -11571,13 +11574,14 @@ const PROVIDER_BOUND_UPDATE_KEYS: ReadonlySet<string> = new Set(["access", "fast
 interface RoutingFailure {
   causeCode: CauseCode;
   message: string;
+  failsOver: boolean;
 }
 
 const ROUTING_START_METHODS = ["initialize", "config/read", "thread/start"] as const;
 
 function routingStartTimeout(error: unknown): RoutingFailure | null {
   for (const method of ROUTING_START_METHODS)
-    if (isRequestTimeout(error, method)) return { causeCode: "timeout", message: error.message };
+    if (isRequestTimeout(error, method)) return { causeCode: "timeout", message: error.message, failsOver: true };
   return null;
 }
 
