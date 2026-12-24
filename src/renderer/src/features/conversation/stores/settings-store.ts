@@ -113,6 +113,10 @@ export function createSettingsStore(deps: SettingsStoreDeps) {
     const previousAttempt = deps.runtimeSettingsAttempts.get(settingsKey);
     const generation = (previousAttempt?.generation ?? 0) + 1;
     deps.runtimeSettingsAttempts.set(settingsKey, { generation, pending: true, settings });
+    const shownAccount = () => {
+      const agent = deps.props.agent;
+      return agent?.id === agentId ? { accountId: agentNextProviderAccountId(agent) } : null;
+    };
     const pick =
       "providerAccountId" in updates && updates.providerAccountId !== undefined
         ? { accountId: updates.providerAccountId, saving: true }
@@ -130,11 +134,13 @@ export function createSettingsStore(deps: SettingsStoreDeps) {
     let refusal: RuntimeSettingsSave["refusal"];
     let baseValid = true;
     let abandoned = false;
+    let shownBefore: ReturnType<typeof shownAccount> = null;
     try {
       if (previousSave) baseValid = await previousSave;
       abandoned = !deps.viewIsMounted();
       const completePatch = isCompleteRuntimeSettingsPatch(updates);
       if (!abandoned && (baseValid || completePatch)) {
+        shownBefore = shownAccount();
         try {
           saved = await deps.saveAgentPatch(updates, agentId);
         } catch (error) {
@@ -144,12 +150,9 @@ export function createSettingsStore(deps: SettingsStoreDeps) {
       if (completePatch) baseValid = saved;
     } finally {
       if (pick) {
-        const agent = deps.props.agent;
-        settleAccountPick(
-          settingsKey,
-          pick,
-          saved && agent?.id === agentId ? { accountId: agentNextProviderAccountId(agent) } : null,
-        );
+        const shown = shownAccount();
+        const showsOldAccount = saved && shown !== null && shown.accountId === shownBefore?.accountId;
+        settleAccountPick(settingsKey, pick, showsOldAccount ? shown : null);
       }
       releaseSave(baseValid);
       if (deps.runtimeSettingsSaveTails.get(settingsKey) === saveTail) {

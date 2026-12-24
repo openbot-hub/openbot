@@ -1,4 +1,4 @@
-import { Badge, Button, badgeVariants, Clock3, LoaderCircle, Lock, Popover } from "@openbot/ui";
+import { Badge, Button, badgeVariants, Clock3, Lock, Popover, Spinner } from "@openbot/ui";
 import { ProviderModelPicker } from "@openbot/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
@@ -203,8 +203,8 @@ export function ConversationHeader(props: ConversationHeaderProps) {
       </div>
       <div class="conversation-header-actions no-drag">
         <Show when={props.agent && props.switchingModel}>
-          <Badge variant="info-light" class="conversation-model-pending conversation-model-switching" role="status">
-            <LoaderCircle aria-hidden="true" />
+          <Badge variant="info-light" class="conversation-model-pending" role="status">
+            <Spinner size="sm" />
             {t("conversation.header.modelSwitching")}
           </Badge>
         </Show>

@@ -160,7 +160,7 @@ export function ConversationHeader() {
       onOpenSettings={() => setActiveRightPanel("settings")}
       onOpenChat={openMainChat()}
       titleSelected={titleSelected()}
-      pendingModel={accountPick() ? undefined : pendingModel()}
+      pendingModel={accountPick()?.saving ? undefined : pendingModel()}
       switchingModel={accountPick()?.saving === true}
       modelPicker={{
         provider: settingsProvider(),
