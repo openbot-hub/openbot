@@ -105,6 +105,12 @@ const ServerSettings = createSimpleContext({
       const request = ++serverSettingsRequest;
       setServerSettingsLoading(true);
       setServerSettingsError(null);
+      const showLoadError = (error: unknown): undefined => {
+        if (request !== serverSettingsRequest || serverSettingsTargetId() !== serverId) return;
+        const text = currentText();
+        setServerSettingsError(text.errorMessage(error, text.t("server.settings.loadFailed")));
+        setServerSettingsLoading(false);
+      };
       try {
         let server = servers().find((item) => item.id === serverId);
         if (!server) throw new Error(currentText().t("server.settings.unavailable"));
@@ -122,34 +128,26 @@ const ServerSettings = createSimpleContext({
         const canManage = server.kind === "local" ? hostStatus().configured : serverRoleCanAdminister(server);
         const canUseNetwork = server.kind === "local" || server.state === "online";
         const admin = serverAdminPort(server);
-        const [presence, [members, invites]] = await Promise.all([
+        const [presence, members, invites] = await Promise.all([
           admin.getPresence(),
-          Promise.allSettled([
-            canManage && canUseNetwork ? admin.listMembers() : Promise.resolve(null),
-            canManage && canUseNetwork ? admin.listInvites() : Promise.resolve([]),
-          ]),
+          canManage && canUseNetwork ? admin.listMembers().catch(showLoadError) : null,
+          canManage && canUseNetwork ? admin.listInvites().catch(showLoadError) : [],
         ]);
         if (request !== serverSettingsRequest || serverSettingsTargetId() !== serverId) return;
         const presenceById = new Map(presence.members.map((member) => [member.id, member]));
+        const shownMembers = serverSettingsMembers();
+        const keepShownMembers = members === undefined && shownMembers.length > 0;
         setServerSettingsMembers(
-          ((members.status === "fulfilled" ? members.value : null) ?? presence.members).map((member) => ({
+          (keepShownMembers ? shownMembers : (members ?? presence.members)).map((member) => ({
             ...member,
             online: presenceById.get(member.id)?.online ?? false,
             typingAgentId: presenceById.get(member.id)?.typingAgentId ?? null,
           })),
         );
-        if (invites.status === "fulfilled") setServerSettingsInvites(invites.value);
-        const directoryFailure =
-          members.status === "rejected" ? members : invites.status === "rejected" ? invites : null;
-        if (directoryFailure) {
-          const text = currentText();
-          setServerSettingsError(text.errorMessage(directoryFailure.reason, text.t("server.settings.loadFailed")));
-        } else if (identityError) setServerSettingsError(identityError);
+        if (invites) setServerSettingsInvites(invites);
+        if (identityError && members !== undefined && invites) setServerSettingsError(identityError);
       } catch (error) {
-        if (request === serverSettingsRequest && serverSettingsTargetId() === serverId) {
-          const text = currentText();
-          setServerSettingsError(text.errorMessage(error, text.t("server.settings.loadFailed")));
-        }
+        showLoadError(error);
       } finally {
         if (request === serverSettingsRequest) setServerSettingsLoading(false);
       }

@@ -83,38 +83,34 @@ export function createWebServerSettings(options: {
       draft.loading = true;
       draft.error = null;
     });
+    const showLoadError = (error: unknown): undefined => {
+      if (current !== request) return;
+      setState((draft) => {
+        draft.error = currentText().errorMessage(error, currentText().t("server.settings.loadFailed"));
+        draft.loading = false;
+      });
+    };
     try {
       const { server, admin } = requireAdmin();
       const canManage = serverRoleCanAdminister(server);
-      const [presence, [members, invites]] = await Promise.all([
+      const [presence, members, invites] = await Promise.all([
         admin.team.getPresence(),
-        Promise.allSettled([
-          canManage ? admin.team.listMembers() : Promise.resolve(null),
-          canManage ? admin.team.listInvites() : Promise.resolve([]),
-        ]),
+        canManage ? admin.team.listMembers().catch(showLoadError) : null,
+        canManage ? admin.team.listInvites().catch(showLoadError) : [],
       ]);
       if (current !== request) return;
       const presenceById = new Map(presence.members.map((member) => [member.id, member]));
-      const shownMembers = (members.status === "fulfilled" ? members.value : null) ?? presence.members;
-      const directoryFailure = members.status === "rejected" ? members : invites.status === "rejected" ? invites : null;
       setState((draft) => {
-        draft.members = shownMembers.map((member) => ({
+        const keepShownMembers = members === undefined && draft.members.length > 0;
+        draft.members = (keepShownMembers ? draft.members : (members ?? presence.members)).map((member) => ({
           ...member,
           online: presenceById.get(member.id)?.online ?? false,
           typingAgentId: presenceById.get(member.id)?.typingAgentId ?? null,
         }));
-        if (invites.status === "fulfilled") draft.invites = invites.value;
-        if (directoryFailure)
-          draft.error = currentText().errorMessage(
-            directoryFailure.reason,
-            currentText().t("server.settings.loadFailed"),
-          );
+        if (invites) draft.invites = invites;
       });
     } catch (error) {
-      if (current === request)
-        setState((draft) => {
-          draft.error = currentText().errorMessage(error, currentText().t("server.settings.loadFailed"));
-        });
+      showLoadError(error);
     } finally {
       if (current === request)
         setState((draft) => {
