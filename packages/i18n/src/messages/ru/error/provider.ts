@@ -183,7 +183,7 @@ export const messages = {
     "Claude загружен, но запустить его не удалось. Загрузите его заново в OpenBot.",
   "error.provider.claudeMissing": "Claude не скачан. Скачайте его в OpenBot, чтобы продолжить.",
   "error.provider.claudeCannotReadOpenBotFiles":
-    "Этот Claude Code не может открыть файлы, которые передаёт ему OpenBot. Так бывает, когда он работает в WSL. Откройте «Провайдеры» и выберите для Claude «Использовать от OpenBot». Если этой кнопки нет, сначала загрузите версию OpenBot.",
+    "Этот Claude Code не может открыть файлы, которые передаёт ему OpenBot. Так бывает, когда он работает в WSL. Если в разделе «Провайдеры» у Claude есть «Использовать от OpenBot», выберите это. Если нет, удалите этот Claude Code из PATH на компьютере с OpenBot и перезапустите OpenBot.",
   "error.provider.grokOutdated": "Grok CLI {version} устарел. OpenBot требует версию 1.0.5 или новее.",
   "error.provider.grokNotStarted": "Grok CLI найден, но его не удалось запустить.",
   "error.provider.grokNotStartedHint":

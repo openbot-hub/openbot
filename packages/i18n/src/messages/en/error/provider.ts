@@ -180,7 +180,7 @@ export const messages = defineMessages("error.provider", {
     "Claude was downloaded but could not be started. Download it again in OpenBot.",
   "error.provider.claudeMissing": "Claude is not downloaded. Download it in OpenBot to continue.",
   "error.provider.claudeCannotReadOpenBotFiles":
-    "This Claude Code cannot open the files that OpenBot gives it. This can occur when it runs in WSL. Open Providers and select \"Use OpenBot's version\" for Claude. If you do not see this button, download OpenBot's version first.",
+    'This Claude Code cannot open the files that OpenBot gives it. This can occur when it runs in WSL. If Providers shows "Use OpenBot\'s version" for Claude, select it. If not, remove this Claude Code from PATH on the computer that runs OpenBot, then restart OpenBot.',
   "error.provider.grokOutdated": "Grok CLI {version} is too old. OpenBot requires 1.0.5 or newer.",
   "error.provider.grokNotStarted": "Grok CLI was found but could not be started.",
   "error.provider.grokNotStartedHint":

@@ -192,7 +192,7 @@ export const messages = {
   "error.provider.claudeMissing":
     "Claude はダウンロードされていません。続けるには OpenBot でダウンロードしてください。",
   "error.provider.claudeCannotReadOpenBotFiles":
-    "この Claude Code は、OpenBot が渡すファイルを開けません。WSL で動いている場合に起こることがあります。「プロバイダー」を開き、Claude で「OpenBot 版を使う」を選んでください。このボタンが表示されない場合は、先に OpenBot 版をダウンロードしてください。",
+    "この Claude Code は、OpenBot が渡すファイルを開けません。WSL で動いている場合に起こることがあります。「プロバイダー」の Claude に「OpenBot 版を使う」が表示される場合は、それを選んでください。表示されない場合は、OpenBot を実行しているコンピューターの PATH からこの Claude Code を外し、OpenBot を再起動してください。",
   "error.provider.grokOutdated": "Grok CLI {version} は古すぎます。OpenBot には 1.0.5 以降が必要です。",
   "error.provider.grokNotStarted": "Grok CLI は見つかりましたが、起動できませんでした。",
   "error.provider.grokNotStartedHint":
