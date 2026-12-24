@@ -3102,7 +3102,9 @@ that serves `agent-import-v2` or `agent-import-v1` (see [Agent import from a joi
 The format is `openbot-import.json` plus `agents/<key>/`
 folders. `resources/agent-import/grok-bot/SKILL.md` writes it and `src/main/agent-import-manifest.ts`
 reads it; both are a product contract, so add only optional fields and raise `version` for a change
-of meaning. The renderer never names a path: `agent-import:choose` opens the dialog in main, and
+of meaning. A `skills` entry that is only a folder name means `agents/<key>/skills/<name>`, because an
+export agent can write it that way. The renderer never names a path: `agent-import:choose` opens the
+dialog in main, and
 `AgentImportService` keeps the checked export under a single-use token, with the SHA-256 of its size
 and central directory; `apply` refuses a file that changed. `src/main/agent-archive.ts` reads only the
 central directory (ZIP64 too) and inflates one entry at a time from disk, with its size and CRC
