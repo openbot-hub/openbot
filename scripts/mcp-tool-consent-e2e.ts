@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { AgentPromptQuestion, ConversationSnapshot } from "@openbot/contracts/ipc";
+import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
@@ -553,6 +554,12 @@ try {
     await rig.reconnect({ app: crafted }, answer("Don't sign in")),
     (o) => assert.deepEqual(links(o), [APP_PAGE]),
   );
+  for (const app of ["Jira (Beta)", "[Dev] Sales CRM", "Sales (EU & US)", "Monday.com", "1. My_App $5 *new*"])
+    record(`ChatGPT app name shows as it is: ${app}`, await rig.reconnect({ app }, answer("Don't sign in")), (o) => {
+      const shown = markdownPlainText(o.cards[0]?.questions[0]?.question ?? "");
+      assert.ok(shown.startsWith(`${app} on ChatGPT asks`), shown);
+      assert.deepEqual(links(o), [APP_PAGE]);
+    });
   record("link outside chatgpt.com: notice", await rig.reconnect({ url: "https://example.com/apps/flow" }), (o) => {
     noCard(o);
     assert.deepEqual({ actions: actions(o), notices: o.notices }, { actions: ["decline"], notices: [reconnectNotice] });

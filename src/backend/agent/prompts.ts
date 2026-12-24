@@ -305,8 +305,10 @@ function codexAppName(params: unknown): string | null {
   return getString(authFailure, "connector_name")?.trim() || null;
 }
 
+const MARKDOWN_SYNTAX = /[\\`*_~\]<$@]|&(?=#?\w+;)|:(?=\/\/)|(?<=www)\.|^[-+#>=]|(?<=^\d+)[.)]/giu;
+
 function markdownLiteral(text: string): string {
-  return text.replace(/[!-/:-@[-`{-~]/g, "\\$&");
+  return text.replace(MARKDOWN_SYNTAX, "\\$&");
 }
 
 function codexAppSignInPageQuestion(params: unknown, page: { url: string }): AgentPromptQuestion | null {
