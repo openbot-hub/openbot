@@ -578,6 +578,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #installedChosen: Set<AgentProvider>;
   readonly #installedFallback = new Set<AgentProvider>();
   readonly #copyFallback = new Set<AgentProvider>();
+  readonly #copyChosen = new Set<AgentProvider>();
   readonly #unusedCopyVersions = new Map<AgentProvider, string>();
   readonly #saveInstalledChoice: (
     provider: AgentProvider,
@@ -979,7 +980,7 @@ export class ProviderRuntime implements ProviderPort {
       const choice = {
         bundledExecutable: this.#bundledExecutables[cliProvider],
         installedChosen: this.#installedChosen.has(cliProvider) || this.#installedFallback.has(cliProvider),
-        preferInstalled: preferInstalled && !this.#copyFallback.has(cliProvider),
+        preferInstalled: preferInstalled && !this.#copyFallback.has(cliProvider) && !this.#copyChosen.has(cliProvider),
       };
       const unchanged = wake ? this.#unchangedWakeCli(provider, choice) : null;
       if (unchanged && (cliProvider !== "codex" || (yield* isCompleteCodex(unchanged)))) return unchanged;
@@ -3731,6 +3732,8 @@ export class ProviderRuntime implements ProviderPort {
     yield* providerStep(() => this.requireProviderOn(provider));
     this.#installedFallback.delete(provider);
     this.#copyFallback.delete(provider);
+    if (installed) this.#copyChosen.delete(provider);
+    else if (provider === "opencode") this.#copyChosen.add(provider);
     if (installed !== this.#installedChosen.has(provider)) {
       yield* this.#saveInstalledChoice(provider, installed);
       if (installed) this.#installedChosen.add(provider);
@@ -5366,6 +5369,7 @@ export class ProviderRuntime implements ProviderPort {
       installedVersion: installed.version,
     });
     this.#installedFallback.add(cliProvider);
+    this.#copyChosen.delete(cliProvider);
     this.#startFailures.delete(provider);
     this.#resetRestarts(provider);
     this.#scheduleRestart(provider, 0, true);
