@@ -2802,8 +2802,8 @@ the first ready backup:
 - The return has the cause `low-usage`. The agent goes back when a reading has more left or when the
   low windows reset. When no backup is ready, it goes back early and uses what is left (`reserve-return`).
 - With an account pool, the agent leaves only when each ready account of the pool is low.
-  An account that the agent is pinned to counts too, also when the pool leaves it out.
-  This is also true for an agent that is pinned to one account. The return counts the same accounts.
+  This is also true for an agent that is pinned to one account. That account counts too, also when
+  the pool leaves it out. The return counts the same accounts.
 - While its own model is low, the agent does not use that model as a backup, also when the saved order
   has it or has it on another account of the pool, and also when the agent left at the limit
   or after a provider error.
