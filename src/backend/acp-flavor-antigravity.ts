@@ -2,6 +2,7 @@ import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } fr
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { RequestError } from "@agentclientprotocol/sdk";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import type { CauseCode } from "@openbot/telemetry";
@@ -19,7 +20,7 @@ import {
 } from "./agent/provider-diagnostics";
 import { readAntigravitySubagentUsage } from "./antigravity-subagent-usage";
 import { isMissingFileError } from "./file-errors";
-import { matchAntigravityPrompt } from "./invented-prompt";
+import { type InventedPromptMatch, matchAntigravityPrompt } from "./invented-prompt";
 import { getRecord, getString, isRecord } from "./protocol";
 
 const GEMINI_QUOTA_CHUNK = /^\s*(?:\u26A0 )?Usage Limit Reached\n\n([\s\S]*)$/u;
@@ -47,6 +48,8 @@ const GEMINI_VERIFICATION_REQUIRED = new RegExp(
   "u",
 );
 const GEMINI_WARNING_ANSWER = /^\n\u26A0 /u;
+const GEMINI_SAFETY_NOTICE = "This request was blocked by Gemini's filters";
+const GEMINI_SAFETY_BLOCK = /\bThis request was blocked by Gemini['\u2019]s filters\b/u;
 const GEMINI_RETRY_NOTICE = /^\n?⚠ API error \(attempt (\d+)\): /u;
 const geminiFailurePatterns = [
   GEMINI_EXECUTION_ERROR_ANSWER,
@@ -128,6 +131,7 @@ const GEMINI_REQUEST_FAILURES = [
   ["error.provider.antigravityRequestRejected", GEMINI_INVALID_ARGUMENT],
   ["error.provider.antigravityNetwork", GEMINI_NETWORK_FAILURE],
   ["error.provider.antigravityServiceFailure", GEMINI_NOT_FOUND],
+  ["error.provider.claudeSafetyBlockedKeptAdvice", GEMINI_SAFETY_BLOCK],
 ] as const satisfies readonly (readonly [keyof SourceMessages, RegExp])[];
 
 type GeminiRequestFailureKey = (typeof GEMINI_REQUEST_FAILURES)[number][0];
@@ -139,12 +143,25 @@ const GEMINI_FAILURE_CAUSES: Partial<Record<GeminiRequestFailureKey, CauseCode>>
   "error.provider.antigravityRateLimited": "rate_limit",
   "error.provider.antigravityModelUnavailable": "model_not_found",
   "error.provider.antigravityNetwork": "network",
+  "error.provider.claudeSafetyBlockedKeptAdvice": "content_blocked",
 };
+
+function matchGeminiSafetyNotice(text: string): InventedPromptMatch {
+  if (!text.trim()) return "none";
+  const start = text.replace(/^\s*(?:\u26A0\uFE0F?\s*)?/u, "").replaceAll("\u2019", "'");
+  if (start.startsWith(GEMINI_SAFETY_NOTICE)) return "whole";
+  return GEMINI_SAFETY_NOTICE.startsWith(start) ? "partial" : "none";
+}
+
+function geminiSafetyBlockText(): string {
+  return sourceText("error.provider.claudeSafetyBlockedKeptAdvice", { provider: agentProviderName("antigravity") });
+}
 
 function geminiRequestFailureText(key: GeminiRequestFailureKey, text: string, fullText = text): string {
   if (key === "error.provider.antigravityNetwork")
     return sourceText(key, { cause: GEMINI_NETWORK_FAILURE.exec(text)?.[0] ?? "" });
   if (key === "error.provider.antigravityToolFormatRefused") return sourceText(key);
+  if (key === "error.provider.claudeSafetyBlockedKeptAdvice") return geminiSafetyBlockText();
   const detail = shownFailureDetail(text);
   const resets = Array.from(fullText.matchAll(GOOGLE_RESET_FIELDS), ([field]) => field).filter(
     (field) => !detail.includes(field),
@@ -208,12 +225,22 @@ export function geminiSavedKeyLimitFailure(text: string, error?: unknown): strin
   );
 }
 
+function geminiRequestFailureKey(reason: string): GeminiRequestFailureKey | null {
+  if (GEMINI_VERIFICATION_REQUIRED.test(reason) || GEMINI_UNREADABLE_HISTORY.test(reason)) return null;
+  return GEMINI_REQUEST_FAILURES.find(([, pattern]) => pattern.test(reason))?.[0] ?? null;
+}
+
+function geminiRequestFailureCause(error: unknown): CauseCode | null {
+  if (!(error instanceof RequestError)) return null;
+  const reason = `${error.message} ${JSON.stringify(error.data ?? "")}`.replace(GEMINI_INTERNAL_ERROR_PREFIX, "");
+  return geminiRequestFailureKey(reason) === "error.provider.claudeSafetyBlockedKeptAdvice" ? "content_blocked" : null;
+}
+
 function geminiRequestFailure(error: unknown, detail: string, log: (text: string) => void): string {
   if (!(error instanceof RequestError)) return detail;
   const reason = detail.replace(GEMINI_INTERNAL_ERROR_PREFIX, "");
   if (GEMINI_VERIFICATION_REQUIRED.test(reason)) return sourceText("error.provider.geminiVerificationRequired");
-  if (GEMINI_UNREADABLE_HISTORY.test(reason)) return detail;
-  const key = GEMINI_REQUEST_FAILURES.find(([, pattern]) => pattern.test(reason))?.[0];
+  const key = geminiRequestFailureKey(reason);
   if (!key) return detail;
   if (key === "error.provider.antigravityToolFormatRefused") log(`Gemini turn failed: ${reason}`);
   return geminiRequestFailureText(key, reason);
@@ -572,7 +599,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   turnFailure: (error, detail, _redact, log) => geminiRequestFailure(error, detail, log),
   authRequiredSignsOut: true,
   sessionSignInRefusal: antigravitySessionSignInRefusal,
-  failureCause: (error) => (error === "refusal" ? "usage_limit" : null),
+  failureCause: (error) => (error === "refusal" ? "usage_limit" : geminiRequestFailureCause(error)),
   sdkHarness: {
     failedSession: (stderrLine) => GEMINI_SDK_FAILURE.exec(stderrLine)?.[1],
     answerIsFailure: GEMINI_FAILURE_ANSWER,
@@ -594,6 +621,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
         : "error.provider.antigravityQuotaReached";
       return sourceText(key, { detail: shownFailureDetail(detail) });
     },
+    safetyBlock: { match: matchGeminiSafetyNotice, message: geminiSafetyBlockText },
     mcpLoadFailure: geminiMcpLoadFailure,
     refusedMcpTools: antigravityRefusedMcpTools,
     loggedFailure: antigravityLoggedFailure,

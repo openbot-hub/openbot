@@ -55,11 +55,17 @@ const COUNTED = "At most 3 images may be provided in one request.";
 const DUPLICATE = "Error 400, Message: Duplicate function_call_output for call_id call_7. Each function_call must have exactly one matching function_call_output (invalid_request_error) [param=call_id], Status: INVALID_ARGUMENT, Details: []";
 const BUDGET = "Agent execution error: agent executor error: generating and executing: streaming response: resolving message[1170] media part[4] (image/png, uri=file:///workspace/screenshots/step-0042.png): mediaresolve: request inline media budget exceeded: request media exceeds limit 25165824";
 const answer = (failure) => (failure.startsWith("Agent execution error: ") ? failure : NL + "\\u26A0 " + failure);
+const NOTICE = "This request was blocked by Gemini's filters. Try again with a different request.";
+const open = new Map();
 let sessions = 0;
 let tools = 0;
 const logged = () => (fs.existsSync(process.env.FAKE_AGY_LOG) ? fs.readFileSync(process.env.FAKE_AGY_LOG, "utf8") : "");
 function handle(message) {
   const params = message.params ?? {};
+  if (message.method === "session/cancel" && open.has(params.sessionId)) {
+    write({ id: open.get(params.sessionId), result: { stopReason: "cancelled" } });
+    open.delete(params.sessionId);
+  }
   if (message.id === undefined) return;
   if (message.method === "initialize")
     return write({ id: message.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} } } } });
@@ -67,6 +73,12 @@ function handle(message) {
   if (message.method === "session/resume" || message.method === "session/load") return write({ id: message.id, result: { sessionId: params.sessionId, models } });
   if (message.method === "session/prompt") {
     const prompt = params.prompt.map((block) => block.text ?? "").join("");
+    if (prompt.endsWith("FILTERED in parts.")) {
+      log({ sessionId: params.sessionId, refused: true, tool: false, text: prompt });
+      open.set(params.sessionId, message.id);
+      for (const at of [0, 21, 45]) text(params.sessionId, NOTICE.slice(at, { 0: 21, 21: 45 }[at]));
+      return;
+    }
     if (prompt.includes("POISON") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, INVALID);
     if (prompt.includes("OVERSIZE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, OVERSIZED);
     if (prompt.includes("UNENCODABLE") && !prompt.includes("PELICAN")) poisoned.set(params.sessionId, UNENCODABLE);
@@ -294,6 +306,19 @@ try {
   assert.equal(recovered.status, "completed", `The next message answers: ${recovered.error ?? ""}`);
   assert.equal(recovered.prompts[0]?.sessionId, chattyNext, "The next message stays on the continued session.");
 
+  const filtered = await send(agent.id, "FILTERED in parts.");
+  const filterText = sourceText("error.provider.claudeSafetyBlockedKeptAdvice", {
+    provider: providerLabel("antigravity"),
+  });
+  assert.equal(filtered.status, "failed", "A safety filter notice fails the message.");
+  assert.equal(filtered.error, filterText, "The message shows the safety text.");
+  assert.equal(filtered.prompts.length, 1, "A blocked message does not run again.");
+  const saved = (await runCauseEffect(agents.readConversation(agent.id))).messages.map(({ text }) => text);
+  assert.equal(saved.at(-1), filterText, "The saved chat says why the agent stopped.");
+  assert.ok(!saved.some((text) => text.includes("This request was")), "The saved chat keeps no part of the notice.");
+  const unblocked = await send(agent.id, "Are you still there?");
+  assert.equal(unblocked.status, "completed", `The message after a block answers: ${unblocked.error ?? ""}`);
+
   const oversized = await send(agent.id, "OVERSIZE this session.");
   assert.equal(oversized.status, "completed", `A too large chat runs again and answers: ${oversized.error ?? ""}`);
   assert.deepEqual(
@@ -301,9 +326,13 @@ try {
     [true, false],
     "The message ran two times: refused on the old session, then answered.",
   );
-  assert.equal(oversized.prompts[0]?.sessionId, chattyNext, "The refusal came on the old session.");
+  assert.equal(
+    oversized.prompts[0]?.sessionId,
+    unblocked.prompts[0]?.sessionId,
+    "The refusal came on the old session.",
+  );
   const fresh = oversized.prompts[1]?.sessionId;
-  assert.ok(fresh && fresh !== chattyNext, "The message ran again on a new session.");
+  assert.ok(fresh && fresh !== oversized.prompts[0]?.sessionId, "The message ran again on a new session.");
 
   const oversizedTool = await send(agent.id, "OVERSIZE with a TOOL step.");
   assert.equal(oversizedTool.status, "failed", "A too large chat after a tool step fails the message.");
