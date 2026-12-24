@@ -40,6 +40,10 @@ import {
   type ChatLengthHold,
   createChatLengthHold,
 } from "@openbot/ui/features/conversation/chat-length-hold";
+import {
+  type MiddleButtonScroll,
+  trackMiddleButtonScroll,
+} from "@openbot/ui/features/conversation/middle-button-scroll";
 import type { AgentThreadVoice } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
@@ -1831,6 +1835,7 @@ export function createConversationViewScope(props: ConversationProps) {
   let lastMaxScrollTop = 0;
   let readerLeftLatest = false;
   let readerDragging = false;
+  let middleButtonScroll: MiddleButtonScroll | undefined;
   let readerIntent: { up: boolean; at: number } | undefined;
   let lastTouchY: number | undefined;
   let currentUnreadCount = 0;
@@ -2266,6 +2271,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const endReaderDrag = () => {
       readerDragging = false;
     };
+    middleButtonScroll = readerInput && trackMiddleButtonScroll(readerInput);
     readerInput?.addEventListener("wheel", readerWheel, { passive: true });
     readerInput?.addEventListener("touchmove", readerTouchMove, { passive: true });
     readerInput?.addEventListener("touchend", readerTouchEnd);
@@ -2321,6 +2327,8 @@ export function createConversationViewScope(props: ConversationProps) {
         });
       importSounds.dispose();
       window.removeEventListener("pointerdown", closeMessageMenus);
+      middleButtonScroll?.dispose();
+      middleButtonScroll = undefined;
       readerInput?.removeEventListener("wheel", readerWheel);
       readerInput?.removeEventListener("touchmove", readerTouchMove);
       readerInput?.removeEventListener("touchend", readerTouchEnd);
@@ -3238,8 +3246,14 @@ export function createConversationViewScope(props: ConversationProps) {
     lastScrollTop = element.scrollTop;
     lastMaxScrollTop = element.scrollHeight - element.clientHeight;
     const intent = readerIntent && performance.now() - readerIntent.at < READER_INPUT_WINDOW_MS ? readerIntent : null;
-    if (moved < 0 && (readerDragging || intent?.up === true || readerScrolledUpInFrame(element))) leaveLatest();
-    else if (moved > 0 && (readerDragging || intent?.up === false || readerReachedEndInFrame(element))) {
+    const direction = middleButtonScroll?.direction();
+    const scrolledUpWithMiddleButton = direction === "up" && lastMaxScrollTop - lastScrollTop > 1;
+    const movesUp =
+      readerDragging || intent?.up === true || scrolledUpWithMiddleButton || readerScrolledUpInFrame(element);
+    const movesDown =
+      readerDragging || intent?.up === false || direction === "down" || readerReachedEndInFrame(element);
+    if (moved < 0 && movesUp) leaveLatest();
+    else if (moved > 0 && movesDown) {
       readerLeftLatest = false;
       unreadOpening.holding = false;
     }

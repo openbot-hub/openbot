@@ -32,9 +32,13 @@ const STORIES: StoryCase[] = [
 ];
 const GROWTH = 400;
 const TOLERANCE = 2;
+const MIDDLE_SCROLL_DISTANCE = 200;
+const MIDDLE_SCROLL_TIMEOUT_MS = 10_000;
+const MIDDLE_BUTTON_SCROLL_FLAG = "--enable-blink-features=MiddleClickAutoscroll";
 const storybook = option("storybook");
 assert.ok(storybook, "Pass --storybook=<url> with the URL that `bun run storybook:static` reports.");
 const filters = option("stories")?.split(",");
+const middleButtonOnly = process.argv.includes("--middle-button-only");
 
 function option(name: string): string | undefined {
   return process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -62,6 +66,9 @@ interface StoryResult {
   longScrollUp?: HoldResult;
   followsAgain?: Position;
   arrowKeyScrollUp?: HoldResult;
+  followsAfterMiddleClick?: Position;
+  middleButtonScrollUp?: HoldResult;
+  followsAfterMiddleButtonReturn?: Position;
   followsBeforeRailJump?: Position;
   railJump?: HoldResult;
   newMessageCounts?: number[];
@@ -141,6 +148,42 @@ function wheel(page: Page, deltaY: number): Promise<void> {
 
 async function longScrollUp(page: Page): Promise<void> {
   for (let step = 0; step < 8; step += 1) await wheel(page, -40);
+}
+
+async function middleButtonScroll(page: Page, up: boolean, hold = false): Promise<void> {
+  const box = await page.locator(SCROLL).boundingBox();
+  assert.ok(box, "The conversation has no box.");
+  const x = box.x + box.width - 40;
+  const y = box.y + box.height / 2;
+  const target = up ? MIDDLE_SCROLL_DISTANCE : 0;
+  await page.mouse.move(x, y);
+  await page.mouse.down({ button: "middle" });
+  if (!hold) await page.mouse.up({ button: "middle" });
+  await page.mouse.move(x, up ? y - 60 : y + 120, { steps: 4 });
+  await page.waitForFunction(
+    ({ scrollSelector, towardTop, target }) => {
+      const scroll = document.querySelector(scrollSelector);
+      if (!scroll) throw new Error("The conversation is missing.");
+      const distance = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight;
+      return towardTop ? distance >= target : distance <= target + 1;
+    },
+    { scrollSelector: SCROLL, towardTop: up, target },
+    { timeout: MIDDLE_SCROLL_TIMEOUT_MS },
+  );
+  if (!hold) await page.mouse.down({ button: "middle" });
+  await page.mouse.up({ button: "middle" });
+  if (hold) await page.mouse.move(x, y - 60);
+  if (!up) return;
+  await page.evaluate(async (scrollSelector) => {
+    const scroll = document.querySelector(scrollSelector);
+    if (!scroll) throw new Error("The conversation is missing.");
+    let previous = Number.NaN;
+    for (let still = 0; still < 3; ) {
+      await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+      still = scroll.scrollTop === previous ? still + 1 : 0;
+      previous = scroll.scrollTop;
+    }
+  }, SCROLL);
 }
 
 async function holds(page: Page, story: StoryCase, scrollUp: () => Promise<void>): Promise<HoldResult> {
@@ -372,8 +415,32 @@ async function checkRailJump(page: Page, story: StoryCase, result: StoryResult):
   assertHolds(story.id, "a jump with the scroll rail", result.railJump);
 }
 
+async function checkMiddleButton(page: Page, story: StoryCase, result: StoryResult): Promise<void> {
+  await openStory(page, story);
+  const box = await page.locator(SCROLL).boundingBox();
+  assert.ok(box, `${story.id}: the conversation has no box.`);
+  const x = box.x + box.width - 40;
+  const y = box.y + box.height / 2;
+  await page.mouse.click(x, y, { button: "middle" });
+  result.followsAfterMiddleClick = await assertFollows(page, story, "new content after a middle click");
+  await page.mouse.click(x, y, { button: "middle" });
+
+  result.middleButtonScrollUp = await holds(page, story, () => middleButtonScroll(page, true));
+  assertHolds(story.id, "a middle-button scroll up", result.middleButtonScrollUp);
+
+  await middleButtonScroll(page, false, true);
+  result.followsAfterMiddleButtonReturn = await assertFollows(
+    page,
+    story,
+    "new content after a middle-button scroll back to the bottom",
+  );
+}
+
 mkdirSync(OUT, { recursive: true });
-const browser = await chromium.launch({ channel: "chrome", args: ["--disable-smooth-scrolling"] });
+const browser = await chromium.launch({
+  channel: "chrome",
+  args: ["--disable-smooth-scrolling", MIDDLE_BUTTON_SCROLL_FLAG],
+});
 const smoothBrowser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 860 } });
@@ -384,7 +451,9 @@ try {
     const result: StoryResult = {};
     report.stories[story.id] = result;
     try {
-      await checkStory(page, story, result);
+      if (!middleButtonOnly) await checkStory(page, story, result);
+      await checkMiddleButton(page, story, result);
+      if (middleButtonOnly) continue;
       await checkRailJump(smoothPage, story, result);
     } catch (cause) {
       result.error = cause instanceof Error ? cause.message : String(cause);

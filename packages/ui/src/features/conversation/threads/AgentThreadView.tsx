@@ -92,6 +92,7 @@ import {
   type MessageStepsMenu,
   MessageStepsMenuItems,
 } from "@openbot/ui/features/conversation/MessageRendering";
+import { trackMiddleButtonScroll } from "@openbot/ui/features/conversation/middle-button-scroll";
 import { emptyEndedAnswerLabel } from "@openbot/ui/features/conversation/new-message-tally";
 import { type ChatBubbleStyle, ownMessageAuthor } from "@openbot/ui/features/conversation/own-bubble";
 import { QueuePanel } from "@openbot/ui/features/conversation/QueuePanel";
@@ -516,6 +517,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const noteReader = (up: boolean) => {
       readerUpAt = up ? performance.now() : Number.NEGATIVE_INFINITY;
     };
+    const middleButtonScroll = trackMiddleButtonScroll(element);
     const readerMovesUp = () =>
       readerDragging ||
       performance.now() - readerUpAt < READER_INPUT_WINDOW_MS ||
@@ -568,7 +570,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     };
     const onScroll = () => {
       const { scrollTop } = element;
-      if (element.scrollHeight - scrollTop - element.clientHeight < STICK_DISTANCE) atEnd = true;
+      const distanceFromEnd = element.scrollHeight - scrollTop - element.clientHeight;
+      if (scrollTop < lastTop && distanceFromEnd > 1 && middleButtonScroll.direction() === "up") atEnd = false;
+      else if (distanceFromEnd < STICK_DISTANCE) atEnd = true;
       else if (scrollTop < lastTop && readerMovesUp()) atEnd = false;
       else if (scrollTop < lastTop && atEnd) element.scrollTop = element.scrollHeight;
       threadHold.noteScroll(atEnd);
@@ -606,6 +610,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     window.addEventListener("blur", endDrag);
     return () => {
       follow.disconnect();
+      middleButtonScroll.dispose();
       element.removeEventListener("scroll", onScroll);
       element.removeEventListener("wheel", onWheel);
       element.removeEventListener("touchmove", onTouchMove);
