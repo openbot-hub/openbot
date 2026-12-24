@@ -892,8 +892,8 @@ function answerBeforeCall(
   {
     threadId = "thread-1",
     prompt = "Slow waves",
-    approved = Effect.void,
-  }: { threadId?: string; prompt?: string; approved?: Effect.Effect<void> } = {},
+    approved = Effect.succeed(null),
+  }: { threadId?: string; prompt?: string; approved?: Effect.Effect<MediaApprovalChoice | null> } = {},
 ) {
   return tools.handle({
     agentId: "agent-1",
@@ -902,7 +902,7 @@ function answerBeforeCall(
     tool: "generate_video",
     arguments: { prompt, duration: 4 },
     readInputs: (paths) => Effect.succeed(paths.map(() => PNG)),
-    approve: () => approved.pipe(Effect.as({ accepted: true, choice: null, via: "local" as const })),
+    approve: () => approved.pipe(Effect.map((choice) => ({ accepted: true, choice, via: "local" as const }))),
     hold: () => Effect.succeed({ action: "skip" as const }),
     requesters: ["member-1"],
     show: (media) =>
@@ -963,6 +963,48 @@ async function answeredBeforeProviderLimit() {
   );
 }
 
+const JOINED_TEXT = "No second video was started or charged";
+
+async function parallelTakesStayApart() {
+  const submitted = Deferred.makeUnsafe<string>();
+  const shown: CreditMediaShown[] = [];
+  const before = submits.length;
+  heldJob = submitted;
+  const takes = ["turn-10", "turn-11", "turn-12"].map((turnId) =>
+    Effect.runPromise(answerBeforeCall(turnId, { at: Date.now() + 60_000, late: () => undefined }, shown)),
+  );
+  runningJobs.set(await Effect.runPromise(Deferred.await(submitted)), true);
+  const results = await Promise.all(takes);
+  check(
+    "equal calls that run at the same time make one file each, as the agent asked for several takes",
+    submits.length === before + 3 && shown.length === 3 && !JSON.stringify(results).includes(JOINED_TEXT),
+    { submits: submits.length - before, shown: shown.length },
+  );
+}
+
+async function retryWithNoLateNoteJoinsJob() {
+  const submitted = Deferred.makeUnsafe<string>();
+  const shown: CreditMediaShown[] = [];
+  const before = submits.length;
+  heldJob = submitted;
+  const first = Effect.runPromise(
+    answerBeforeCall("turn-13", { at: Date.now(), late: null }, shown, { prompt: "Slow snow" }),
+  );
+  const jobId = await Effect.runPromise(Deferred.await(submitted));
+  const retry = Effect.runPromise(
+    answerBeforeCall("turn-14", { at: Date.now() + 60_000, late: null }, shown, { prompt: "Slow snow" }),
+  );
+  runningJobs.set(jobId, true);
+  const results = await Promise.all([first, retry]);
+  check(
+    "in a chat with no late note, a retry joins the running job and both calls get its file",
+    submits.length === before + 1 &&
+      shown.length === 1 &&
+      results.every((result) => result.success && JSON.stringify(result).includes("shown")),
+    { submits: submits.length - before, shown: shown.length },
+  );
+}
+
 async function retryJoinsRunningJob() {
   const submitted = Deferred.makeUnsafe<string>();
   const firstLate = Deferred.makeUnsafe<string>();
@@ -994,6 +1036,11 @@ async function retryJoinsRunningJob() {
     { first: statusOf(first), retry: statusOf(retry), submits: submits.length - before },
   );
   check(
+    "only the joined answer says that it is the earlier job and how to get another take",
+    !JSON.stringify(first).includes(JOINED_TEXT) && JSON.stringify(retry).includes(JOINED_TEXT),
+    { first, retry },
+  );
+  check(
     "the same request from another chat does not join the running job",
     statusOf(other) === "shown" && otherShown.length === 1,
     { other: statusOf(other), shown: otherShown.length },
@@ -1008,40 +1055,71 @@ async function retryJoinsRunningJob() {
   );
 }
 
-async function retryDuringApprovalJoinsJob() {
-  const approval = Deferred.makeUnsafe<void>();
+async function answerCardsOfCallAndRetry(
+  prompt: string,
+  order: readonly (0 | 1)[],
+  choices: readonly [MediaApprovalChoice | null, MediaApprovalChoice | null],
+) {
   const submitted = Deferred.makeUnsafe<string>();
-  const firstLate = Deferred.makeUnsafe<string>();
   const lateResults: string[] = [];
+  const firstLate = Deferred.makeUnsafe<void>();
   const late = (text: string) => {
     lateResults.push(text);
-    Deferred.doneUnsafe(firstLate, Effect.succeed(text));
+    Deferred.doneUnsafe(firstLate, Effect.void);
   };
   const shown: CreditMediaShown[] = [];
   const before = submits.length;
-  let waiting = 0;
-  const bothWait = Deferred.makeUnsafe<void>();
-  const approved = Effect.suspend(() => {
-    waiting += 1;
-    if (waiting === 2) Deferred.doneUnsafe(bothWait, Effect.void);
-    return Deferred.await(approval);
-  });
   approvalCredits = 0;
   heldJob = submitted;
-  const calls = ["turn-8", "turn-9"].map((turnId) =>
-    Effect.runPromise(answerBeforeCall(turnId, { at: Date.now(), late }, shown, { prompt: "Slow dunes", approved })),
-  );
-  await Effect.runPromise(Deferred.await(bothWait));
-  Deferred.doneUnsafe(approval, Effect.void);
-  await Promise.all(calls);
-  approvalCredits = DEFAULT_MEDIA_APPROVAL_CREDITS;
+  const startAtCard = async (turnId: string, at: number) => {
+    const waits = Deferred.makeUnsafe<void>();
+    const card = Deferred.makeUnsafe<MediaApprovalChoice | null>();
+    const approved = Effect.suspend(() => {
+      Deferred.doneUnsafe(waits, Effect.void);
+      return Deferred.await(card);
+    });
+    const result = Effect.runPromise(answerBeforeCall(turnId, { at, late }, shown, { prompt, approved }));
+    await Effect.runPromise(Deferred.await(waits));
+    return { card, result };
+  };
+  const calls = [
+    await startAtCard(`${prompt}-first`, Date.now()),
+    await startAtCard(`${prompt}-retry`, Date.now() + 60_000),
+  ] as const;
+  for (const index of order) Deferred.doneUnsafe(calls[index].card, Effect.succeed(choices[index]));
   runningJobs.set(await Effect.runPromise(Deferred.await(submitted)), true);
+  await Promise.all(calls.map(({ result }) => result));
   await Effect.runPromise(Deferred.await(firstLate));
-  await Effect.runPromise(Effect.yieldNow);
+  approvalCredits = DEFAULT_MEDIA_APPROVAL_CREDITS;
+  return {
+    submits: submits.length - before,
+    shown: shown.length,
+    late: lateResults.length,
+    resolutions: submits.slice(before).map(({ request }) => request.resolution),
+  };
+}
+
+async function retryAtCards() {
+  const inOrder = await answerCardsOfCallAndRetry("Slow dunes", [0, 1], [null, null]);
+  const retryFirst = await answerCardsOfCallAndRetry("Slow clouds", [1, 0], [null, null]);
   check(
-    "a call and its retry that both wait at a card start one paid job when the user answers",
-    submits.length === before + 1 && shown.length === 1 && lateResults.length === 1,
-    { submits: submits.length - before, shown: shown.length, late: lateResults },
+    "a call and its retry that both wait at a card start one paid job, in each order of the answers",
+    [inOrder, retryFirst].every((run) => run.submits === 1 && run.shown === 1 && run.late === 1),
+    { inOrder, retryFirst },
+  );
+  const choice = { model: "video-both", aspect: "16:9", duration: 4, audio: true };
+  const picked = await answerCardsOfCallAndRetry(
+    "Slow rain",
+    [0, 1],
+    [
+      { ...choice, resolution: "720p" },
+      { ...choice, resolution: "1080p" },
+    ],
+  );
+  check(
+    "a card that the user answers with other settings makes the video with those settings",
+    picked.submits === 2 && picked.shown === 2 && picked.resolutions.join() === "720p,1080p",
+    picked,
   );
 }
 
@@ -1182,7 +1260,9 @@ try {
   await stoppedCall();
   await answeredBeforeProviderLimit();
   await retryJoinsRunningJob();
-  await retryDuringApprovalJoinsJob();
+  await retryWithNoLateNoteJoinsJob();
+  await parallelTakesStayApart();
+  await retryAtCards();
   await claudeMediaDeadline();
   await freeFlow();
   passed = checks.every((item) => item.passed);

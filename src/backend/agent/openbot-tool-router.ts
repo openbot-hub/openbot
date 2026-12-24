@@ -4585,11 +4585,10 @@ export class OpenBotToolRouter {
     const tools = this.#creditMediaTools;
     if (!agentId || !tools) return openBotToolFailure(sourceText("error.billing.mediaSignInRequired"));
     const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
-    const sendLate = request.answerBeforeMs === undefined ? null : this.#attention.lateNoteSender(agentId, threadId);
     const answerBefore =
-      sendLate && request.answerBeforeMs !== undefined
-        ? { at: calledAt + request.answerBeforeMs, late: sendLate }
-        : undefined;
+      request.answerBeforeMs === undefined
+        ? undefined
+        : { at: calledAt + request.answerBeforeMs, late: this.#attention.lateNoteSender(agentId, threadId) };
     const messageId = responseAttachmentMessageId(params.threadId, params.turnId, params.callId);
     if (
       params.tool !== LIST_MEDIA_MODELS_TOOL &&

@@ -135,7 +135,7 @@ export interface CreditMediaToolCall {
 
 export interface CreditMediaAnswerBefore {
   at: number;
-  late: (text: string) => void;
+  late: ((text: string) => void) | null;
 }
 
 export interface CreditAsksPerson {
@@ -548,14 +548,17 @@ interface UnfinishedJob {
 
 type Delivery = Pick<UnfinishedJob, "jobId" | "planned" | "roles"> & { files: readonly Uint8Array[]; key: string };
 
-interface DeliveryEnd {
-  done: boolean;
+interface CallWindow {
+  startedAt: number;
+  limitAt: number | null;
 }
 
-interface RunningJob {
+interface RunningJob extends CallWindow {
+  key: string;
   digest: string;
+  planned: PlannedJob;
   fiber: Fiber.Fiber<DynamicToolResult>;
-  end: DeliveryEnd;
+  retries: number;
   lateNoted: boolean;
 }
 
@@ -565,6 +568,28 @@ function requestKey(call: CreditMediaToolCall, args: JobArguments, inputs: Input
 
 function runningKey(call: CreditMediaToolCall, key: string): string {
   return JSON.stringify([call.threadId, key]);
+}
+
+function callWindow(call: CreditMediaToolCall, run: CreditMediaRun): CallWindow {
+  return { startedAt: run.startedAt, limitAt: call.answerBefore?.at ?? null };
+}
+
+function startedAfterLimit(later: CallWindow, earlier: CallWindow): boolean {
+  return earlier.limitAt !== null && earlier.limitAt <= later.startedAt;
+}
+
+function isRetryPair(one: CallWindow, other: CallWindow): boolean {
+  return startedAfterLimit(one, other) || startedAfterLimit(other, one);
+}
+
+function isSameJob(one: PlannedJob, other: PlannedJob): boolean {
+  return JSON.stringify([one.model.id, one.job]) === JSON.stringify([other.model.id, other.job]);
+}
+
+function joinedResult(kind: CreditMediaGenerationKind, result: DynamicToolResult): DynamicToolResult {
+  if (!result.success) return result;
+  const text = `This is the ${kind} of your earlier call with the same arguments. No second ${kind} was started or charged. When the user wants another take, call again with a changed prompt.`;
+  return { ...result, contentItems: [...result.contentItems, { type: "inputText", text }] };
 }
 
 function inputsDigest(files: readonly Uint8Array[]): string {
@@ -629,7 +654,7 @@ function inputRoles(inputs: Inputs): InputRole[] {
 export class CreditMediaTools {
   readonly #options: CreditMediaToolsOptions;
   readonly #unfinished = new Map<string, UnfinishedJob>();
-  readonly #running = new Map<string, RunningJob>();
+  readonly #running = new Set<RunningJob>();
 
   constructor(options: CreditMediaToolsOptions) {
     this.#options = options;
@@ -823,14 +848,32 @@ export class CreditMediaTools {
     key: string,
     roles: readonly InputRole[],
   ) {
-    const running = this.#running.get(runningKey(call, key));
-    if (!running) return null;
+    const window = callWindow(call, run);
+    const jobKey = runningKey(call, key);
+    const retried = [...this.#running].some((job) => job.key === jobKey && isRetryPair(window, job));
+    if (!retried) return null;
     const read = yield* Effect.result(call.readInputs(roles.map(({ path }) => path)));
-    if (read._tag === "Failure" || inputsDigest(read.success) !== running.digest) return null;
-    if (this.#running.get(runningKey(call, key)) !== running) return null;
-    run.delivering = true;
-    return yield* this.#answer(call, run, running);
+    if (read._tag === "Failure") return null;
+    const running = this.#retriedJob(jobKey, inputsDigest(read.success), window, null);
+    return running ? yield* this.#joinJob(call, run, running) : null;
   });
+
+  #retriedJob(key: string, digest: string, window: CallWindow, planned: PlannedJob | null): RunningJob | null {
+    const jobs = [...this.#running].filter(
+      (job) =>
+        job.key === key &&
+        job.digest === digest &&
+        isRetryPair(window, job) &&
+        (planned === null || isSameJob(planned, job.planned)),
+    );
+    return jobs.sort((one, other) => one.retries - other.retries)[0] ?? null;
+  }
+
+  #joinJob(call: CreditMediaToolCall, run: CreditMediaRun, running: RunningJob) {
+    run.delivering = true;
+    running.retries += 1;
+    return this.#answer(call, run, running).pipe(Effect.map((result) => joinedResult(run.facts.kind, result)));
+  }
 
   #delivered(media: CreditMediaWorkflows, call: CreditMediaToolCall, run: CreditMediaRun, delivery: Delivery) {
     const { roles, files } = delivery;
@@ -840,33 +883,27 @@ export class CreditMediaTools {
       const mimeType = roles[index] && bytes ? creditMediaInputType(bytes) : null;
       return Effect.succeed(bytes && mimeType ? { mimeType, bytes: Effect.succeed(bytes) } : null);
     };
-    const end: DeliveryEnd = { done: false };
     const key = runningKey(call, delivery.key);
     const digest = inputsDigest(files);
+    const window = callWindow(call, run);
+    const { planned } = delivery;
     const start = Effect.suspend(() => {
       run.delivering = true;
       return this.#deliver(media, call, run, delivery, readInput);
     }).pipe(
-      Effect.ensuring(Effect.sync(() => this.#forgetRunning(key, end))),
       Effect.onExit((exit) => this.#report(run, exitOutcome(exit, run.facts.outcome))),
       Effect.forkIn(this.#options.scope(), { startImmediately: true }),
       Effect.flatMap((fiber) => {
-        const running = { digest, fiber, end, lateNoted: false };
-        if (!end.done) this.#running.set(key, running);
+        const running: RunningJob = { ...window, key, digest, planned, fiber, retries: 0, lateNoted: false };
+        this.#running.add(running);
+        fiber.addObserver(() => this.#running.delete(running));
         return this.#answer(call, run, running);
       }),
     );
     return Effect.suspend(() => {
-      const running = this.#running.get(key);
-      if (running?.digest !== digest) return start;
-      run.delivering = true;
-      return this.#answer(call, run, running);
+      const running = this.#retriedJob(key, digest, window, planned);
+      return running ? this.#joinJob(call, run, running) : start;
     });
-  }
-
-  #forgetRunning(key: string, end: DeliveryEnd) {
-    end.done = true;
-    if (this.#running.get(key)?.end === end) this.#running.delete(key);
   }
 
   #answer = Effect.fn("CreditMediaTools.answer")(function* (
@@ -876,14 +913,16 @@ export class CreditMediaTools {
     running: RunningJob,
   ) {
     const delivery = running.fiber;
-    const answerBefore = call.answerBefore;
-    if (!answerBefore) return yield* Fiber.join(delivery);
-    const early = yield* Fiber.join(delivery).pipe(Effect.timeoutOption(Math.max(0, answerBefore.at - Date.now())));
+    const late = call.answerBefore?.late;
+    if (!call.answerBefore || !late) return yield* Fiber.join(delivery);
+    const early = yield* Fiber.join(delivery).pipe(
+      Effect.timeoutOption(Math.max(0, call.answerBefore.at - Date.now())),
+    );
     if (Option.isSome(early)) return early.value;
     if (!running.lateNoted) {
       running.lateNoted = true;
       yield* Fiber.join(delivery).pipe(
-        Effect.flatMap((result) => Effect.sync(() => answerBefore.late(lateText(run.facts.kind, result)))),
+        Effect.flatMap((result) => Effect.sync(() => late(lateText(run.facts.kind, result)))),
         Effect.ignore,
         Effect.forkIn(this.#options.scope(), { startImmediately: true }),
       );
