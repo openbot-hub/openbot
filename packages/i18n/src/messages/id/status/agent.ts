@@ -26,6 +26,7 @@ export const messages = {
   "status.agent.planStop": "Hentikan perencanaan",
   "status.agent.planStopDetail": "Mode rencana dinonaktifkan dan agen menunggu pesan Anda berikutnya.",
   "status.agent.claudeWriteOutside": "Tulis ke {path}, di luar ruang kerja agen, folder bersama, dan folder sementara.",
+  "status.agent.claudeWrite": "Ubah file {path}.",
   "status.agent.contextCleared": "Konteks dikosongkan. Obrolan baru dimulai di sini.",
   "status.agent.instructionsChanged": "Memperbarui instruksinya",
   "status.agent.modelSwitchedForLimit": "Batas penggunaan tercapai. Beralih ke {model}.",

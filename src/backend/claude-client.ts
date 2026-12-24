@@ -144,7 +144,10 @@ import {
   readClaudeStoredSignIn,
 } from "./claude-stored-sign-in";
 import {
+  CLAUDE_ASK_FIRST_TOOLS,
+  CLAUDE_COMMAND_TOOLS,
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
+  claudeAskFirstHooks,
   claudeExcludedWriteMessage,
   claudeHomeSkillPlugin,
   claudeWorkspaceHooks,
@@ -439,6 +442,7 @@ interface ThreadConfig {
   computerUse: boolean;
   channelTools: boolean;
   workspaceOnly: boolean;
+  asksFirst: boolean;
   excludedFolders: string[];
   writeAreas: string[];
   excludedInstructionFiles: string[];
@@ -1300,7 +1304,9 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             config.excludedFolders,
             () => config.writeAreas,
           )
-        : {}),
+        : config.profileGeneration
+          ? {}
+          : claudeAskFirstHooks(() => config.asksFirst)),
       ...(config.profileGeneration
         ? {}
         : {
@@ -2317,12 +2323,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const current = this.#threads.get(threadId);
       if (current && threadConfigKey(current.config, true) === threadConfigKey(config, true)) {
         current.config.writeAreas = config.writeAreas;
+        current.config.asksFirst = config.asksFirst;
         return;
       }
       if (current) {
         if (current.activeTurn) return yield* providerFailure(new Error(sourceText("error.provider.claudeTurnActive")));
         if (threadConfigKey(current.config, false) === threadConfigKey(config, false)) {
           current.config.writeAreas = config.writeAreas;
+          current.config.asksFirst = config.asksFirst;
           return;
         }
         queryLogger.info("Restarting a Claude query.", {
@@ -2498,6 +2506,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                 options.toolUseID ?? randomUUID(),
               );
           }
+          if (config.asksFirst && CLAUDE_ASK_FIRST_TOOLS.has(toolName))
+            return yield* this.#requestAskFirstApprovalEffect(
+              threadId,
+              toolName,
+              toolInput,
+              options.toolUseID ?? randomUUID(),
+              options.signal,
+            );
           if (toolName === "ExitPlanMode")
             return yield* this.#requestPlanApprovalEffect(
               threadId,
@@ -3124,6 +3140,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.contextRequest += 1;
     const writeAreas = readWriteAreas(params);
     if (writeAreas) runtime.config.writeAreas = writeAreas;
+    runtime.config.asksFirst = readAsksFirst(params) ?? runtime.config.asksFirst;
 
     const requestedModel = getString(params, "model");
     const knownRestricted = Boolean(requestedModel && this.#restrictedModels.get(runtime)?.has(requestedModel));
@@ -5328,6 +5345,46 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return { behavior: "deny", message: "The user did not allow this write outside the workspace." };
   });
 
+  readonly #requestAskFirstApprovalEffect = Effect.fn("ClaudeAgentClient.requestAskFirstApproval")(function* (
+    this: ClaudeAgentClient,
+    threadId: string,
+    toolName: string,
+    toolInput: DynamicRecord,
+    toolUseId: string,
+    signal: AbortSignal,
+  ): Effect.fn.Return<PermissionResult, ProviderClientOperationError> {
+    const runtime = this.#threads.get(threadId);
+    const turnId = runtime?.activeTurn?.id ?? randomUUID();
+    const path = getString(toolInput, "file_path") ?? getString(toolInput, "notebook_path");
+    const request = CLAUDE_COMMAND_TOOLS.has(toolName)
+      ? this.#serverRequests.call(
+          "item/commandExecution/requestApproval",
+          {
+            threadId,
+            turnId,
+            itemId: toolUseId,
+            command: getString(toolInput, "command") ?? getString(toolInput.ws, "url"),
+            cwd: runtime?.config.cwd ?? null,
+          },
+          signal,
+        )
+      : this.#serverRequests.call(
+          "item/fileChange/requestApproval",
+          {
+            threadId,
+            turnId,
+            itemId: toolUseId,
+            ...(path
+              ? { reason: sourceText("status.agent.claudeWrite", { path }), grantRoot: fileChangeTarget([path]) }
+              : {}),
+          },
+          signal,
+        );
+    const result = yield* this.#awaitPerson(threadId, request).pipe(toProviderClientOperationError);
+    if (isRecord(result) && result.decision === "accept") return { behavior: "allow", updatedInput: toolInput };
+    return { behavior: "deny", message: "The user did not allow this action." };
+  });
+
   #requireThread(threadId: string): ThreadRuntime {
     const runtime = this.#threads.get(threadId);
     if (runtime) return runtime;
@@ -6051,6 +6108,7 @@ function readThreadConfig(params: unknown): ThreadConfig {
     computerUse: computerUseParam(params),
     channelTools: isRecord(params) && params.channelTools === true,
     workspaceOnly: isRecord(params) && params.workspaceOnly === true,
+    asksFirst: readAsksFirst(params) ?? false,
     excludedFolders:
       isRecord(params) && Array.isArray(params.excludedFolders)
         ? params.excludedFolders.filter((value): value is string => isString(value))
@@ -6072,7 +6130,12 @@ function readWriteAreas(params: unknown): string[] | null {
     : null;
 }
 
-function threadConfigKey({ writeAreas: _, ...config }: ThreadConfig, withModel: boolean): string {
+function readAsksFirst(params: unknown): boolean | null {
+  const policy = getString(params, "approvalPolicy");
+  return policy === null ? null : policy === "untrusted";
+}
+
+function threadConfigKey({ writeAreas: _, asksFirst: __, ...config }: ThreadConfig, withModel: boolean): string {
   const fields = {
     ...config,
     model: withModel ? (config.model ?? null) : null,

@@ -26,6 +26,8 @@ import { defaultFollowUpPreferences } from "@openbot/contracts/follow-up-prefere
 import { GAME_STUDIO_PROFILE, type StudioShareInput } from "@openbot/contracts/game-studio";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  type AgentPermissionLevel,
+  agentPermissionLevels,
   AGENT_TEMPLATE_LIMITS,
   type AccountUsageLimit,
   AGENT_MEMORY_APP_URLS,
@@ -452,6 +454,7 @@ import {
   CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY,
   CHANNEL_PARALLEL_LIMIT_CAPABILITY,
   CHANNEL_TASK_RETRY_CAPABILITY,
+  CLAUDE_ASK_FIRST_CAPABILITY,
   decodeTeamProtocolSupportExpanded,
   TEAM_CURRENT_CAPABILITIES,
   TEAM_HISTORY_EXTENT_CAPABILITY,
@@ -6086,6 +6089,27 @@ try {
         (process.platform !== "darwin") &&
         !list(field(hiddenWorkV8.body, "capabilities")).includes(MAC_APPS_LIMIT_CAPABILITY),
       { platform: process.platform, v9: summary(hiddenWorkV9) },
+    );
+    const claudeAskFirstV10 = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    check(
+      "the host advertises claude-ask-first-v1 to a protocol 10 peer and not to a protocol 9 peer",
+      list(field(claudeAskFirstV10.body, "capabilities")).includes(CLAUDE_ASK_FIRST_CAPABILITY) &&
+        !list(field(hiddenWorkV9.body, "capabilities")).includes(CLAUDE_ASK_FIRST_CAPABILITY),
+      { v10: summary(claudeAskFirstV10) },
+    );
+    const claudeLevelsFor = (peer: typeof claudeAskFirstV10, current: AgentPermissionLevel) =>
+      agentPermissionLevels(
+        "claude",
+        current,
+        true,
+        list(field(peer.body, "capabilities")).includes(CLAUDE_ASK_FIRST_CAPABILITY),
+      );
+    check(
+      "a client offers Ask first for a Claude agent only when the host has claude-ask-first-v1 or the agent is at it",
+      isDeepStrictEqual(claudeLevelsFor(claudeAskFirstV10, "full"), ["workspace", "ask", "full"]) &&
+        isDeepStrictEqual(claudeLevelsFor(hiddenWorkV9, "full"), ["workspace", "full"]) &&
+        isDeepStrictEqual(claudeLevelsFor(hiddenWorkV9, "ask"), ["workspace", "ask", "full"]),
+      [claudeLevelsFor(claudeAskFirstV10, "full"), claudeLevelsFor(hiddenWorkV9, "full")],
     );
     check(
       "the host advertises ui-block-preview-edit to a protocol 9 peer only",

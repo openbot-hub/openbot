@@ -1142,6 +1142,9 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               onOpenTable={serverCanAdminister(props.server, "shared-table-rows-v1") ? props.onOpenTable : undefined}
               autoApprove={props.agentAutoApproves}
               onUpdatePermissions={props.onUpdateAgentPermissions}
+              claudeAsksFirst={
+                props.server?.kind === "local" || serverSupportsCapability(props.server, "claude-ask-first-v1")
+              }
               computerUseEditable={props.server?.kind === "local" || props.remoteComputerUseLoaded === true}
               automationEditable={
                 props.server?.kind === "local" ||

@@ -135,6 +135,23 @@ export function claudeWorkspaceHooks(
   return { PreToolUse: [matcher] };
 }
 
+export const CLAUDE_COMMAND_TOOLS: ReadonlySet<string> = new Set(["Bash", "PowerShell", "Monitor"]);
+
+export const CLAUDE_ASK_FIRST_TOOLS: ReadonlySet<string> = new Set([...CLAUDE_COMMAND_TOOLS, ...WRITE_TOOLS]);
+
+export function claudeAskFirstHooks(asksFirst: () => boolean): NonNullable<Options["hooks"]> {
+  const matcher: HookCallbackMatcher = {
+    matcher: [...CLAUDE_ASK_FIRST_TOOLS].join("|"),
+    hooks: [
+      async (input) =>
+        input.hook_event_name === "PreToolUse" && asksFirst()
+          ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask" } }
+          : {},
+    ],
+  };
+  return { PreToolUse: [matcher] };
+}
+
 export const claudeWriteOutsideRoots = Effect.fn("ClaudeWorkspace.writeOutsideRoots")(function* (
   toolName: string,
   toolInput: unknown,

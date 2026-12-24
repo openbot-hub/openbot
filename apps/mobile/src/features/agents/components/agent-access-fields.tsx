@@ -19,6 +19,7 @@ import {
   type MobileAgent,
   type MobileServer,
   useMobileWorkspaceActions,
+  useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { SaveError } from "@/shared/components/save-error";
@@ -65,6 +66,7 @@ export function AgentAccessFields({
     enabled: available && settings !== null,
     retry: false,
   });
+  const asksClaudeFirst = useMobileWorkspaceSelector((state) => state.asksClaudeFirst(agent.serverId));
   if (!settings) return null;
   const workspaceAvailable = !models.data?.some(
     (option) => option.provider === agent.provider && option.workspaceOnlyUnavailable,
@@ -119,10 +121,12 @@ export function AgentAccessFields({
           trailing={
             <SettingsPicker<AgentPermissionLevel>
               value={current}
-              options={agentPermissionLevels(agent.provider, current, workspaceAvailable).map((level) => ({
-                value: level,
-                label: t(PERMISSION_LABEL[level]),
-              }))}
+              options={agentPermissionLevels(agent.provider, current, workspaceAvailable, asksClaudeFirst).map(
+                (level) => ({
+                  value: level,
+                  label: t(PERMISSION_LABEL[level]),
+                }),
+              )}
               enabled={enabled}
               dark={theme === "dark"}
               label={t("mobile.agent.access.label")}

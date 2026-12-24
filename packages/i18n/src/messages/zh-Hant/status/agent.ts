@@ -14,6 +14,7 @@ export const messages = {
   "status.agent.mcpConsentDecline": "不允許",
   "status.agent.mcpConsentDeclineDetail": "繼續阻止訪問。",
   "status.agent.claudeWriteOutside": "寫入 {path}，它位於助手的工作區、共享資料夾和臨時資料夾之外。",
+  "status.agent.claudeWrite": "更改檔案 {path}。",
   "status.agent.contextCleared": "上下文已清除。新的聊天從這裡開始。",
   "status.agent.instructionsChanged": "更新了它的指令",
   "status.agent.modelSwitchedForLimit": "已達到用量上限。已切換到 {model}。",

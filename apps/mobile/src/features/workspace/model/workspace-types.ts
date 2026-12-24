@@ -727,6 +727,7 @@ export interface MobileWorkspaceContextValue {
   canSetMcpSignInApp: (serverId: string) => boolean;
   canReturnMcpSignInToApp: (serverId: string) => boolean;
   macAppsUnavailable: (serverId: string) => boolean;
+  asksClaudeFirst: (serverId: string) => boolean;
   hostLoadsPluginCatalog: (serverId: string) => boolean;
   hostSupportsOutlookMcp: (serverId: string) => boolean;
   canEditUiBlockPreview: (serverId: string) => boolean;
@@ -1244,6 +1245,7 @@ type ServerCheckKey =
   | "canSetMcpSignInApp"
   | "canReturnMcpSignInToApp"
   | "macAppsUnavailable"
+  | "asksClaudeFirst"
   | "hostLoadsPluginCatalog"
   | "hostSupportsOutlookMcp"
   | "canEditUiBlockPreview"
