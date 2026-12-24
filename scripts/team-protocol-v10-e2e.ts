@@ -39,6 +39,8 @@ import {
   TEAM_PROTOCOL_VERSION_HEADER,
   teamProtocolV2AuthenticationTranscript,
 } from "@openbot/contracts/team-protocol";
+import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
+import { AGENT_THREAD_PAGES_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-pages-v1";
 import {
   AGENT_FIRST_REQUEST_CAPABILITY,
   AGENT_SETUP_GUIDE_CAPABILITY,
@@ -89,6 +91,7 @@ import { Effect } from "effect";
 import { type AgentBrowserHost, turnStoppedNotice } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
+import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -410,6 +413,7 @@ try {
   server = new TeamApiServer({
     store: team,
     agents,
+    agentTasks: agents,
     mailbox,
     browser: {
       listTabs: () => [],
@@ -1644,6 +1648,190 @@ try {
       } finally {
         current.socket.close();
         without.socket.close();
+      }
+    },
+  );
+
+  await step(
+    "a large side thread opens with its newest messages, the older pages give the rest, and its live updates arrive",
+    async () => {
+      const owner = await http(
+        port,
+        { protocol: TEAM_PROTOCOL_V1, method: "POST", path: "/v1/auth/login", body: OWNER },
+        v1Headers,
+      );
+      const ownerToken = text(record(owner.body, "owner login").sessionToken, "owner session token");
+      const capabilities = teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).filter(
+        (capability) => capability !== "agent-runtime-snapshots",
+      );
+      const keys = teamCapabilityLists(TEAM_PROTOCOL_V10, [...capabilities]);
+      const threads = new AgentThreadStore(database);
+      const eventLimit = 1024 * 1024;
+      const idsOf = (snapshot: JsonObject) => {
+        assert.ok(Array.isArray(snapshot.messages), "The thread has no messages.");
+        return snapshot.messages.map((message) => text(record(message, "message").id, "message ID"));
+      };
+      const bodyOf = async (path: string, body: Parameters<typeof web.call>[2]) => {
+        const frame = await web.call(path, keys, body);
+        assert.ok("result" in frame, JSON.stringify(frame).slice(0, 400));
+        const result = record(frame.result, "result");
+        assert.equal(result.status, 200, JSON.stringify(result.body).slice(0, 400));
+        return record(result.body, "body");
+      };
+
+      const live = new Map<string, { bytes: number; snapshot: JsonObject }>();
+      const waiters = new Set<() => void>();
+      const socket = new WebSocket(`ws://127.0.0.1:${port}${TEAM_API_ROUTES.events}`, [
+        TEAM_PROTOCOL_V1_WEBSOCKET,
+        `openbot-token.${ownerToken}`,
+      ]);
+      const scoped = Promise.withResolvers<void>();
+      const ended = new Set<string>();
+      socket.addEventListener("message", (message) => {
+        const frame = JSON.parse(String(message.data));
+        if (!isRecord(frame)) return;
+        if (frame.type === "chat-colors-changed") scoped.resolve();
+        if (frame.type === "agent-task-conversation")
+          live.set(text(frame.taskId, "task ID"), {
+            bytes: Buffer.byteLength(String(message.data)),
+            snapshot: record(frame.snapshot, "snapshot"),
+          });
+        if (frame.type === "agent-task-conversation-delta") ended.add(text(frame.taskId, "task ID"));
+        for (const wake of waiters) wake();
+      });
+      await new Promise<void>((resolveOpen, reject) => {
+        socket.addEventListener("open", () => resolveOpen(), { once: true });
+        socket.addEventListener("error", () => reject(new Error("The event socket did not open.")), { once: true });
+      });
+      socket.send(JSON.stringify({ type: "agent-event-scope", includeConversations: true, capabilities }));
+      await scoped.promise;
+
+      const open = async (name: string, texts: readonly string[], steps = 0) => {
+        const thread = threads.create({ agentId: source.id, origin: "user", title: name, titleSource: "agent" });
+        const at = (seconds: number) => new Date(Date.UTC(2026, 11, 24) + seconds * 1000).toISOString();
+        const messages: ConversationMessage[] = texts.map((value, index) => ({
+          id: `${thread.threadId}-${index}`,
+          turnId: `${thread.threadId}-turn-${index}`,
+          author: "assistant",
+          source: "assistant",
+          text: value,
+          status: "completed",
+          createdAt: at(index),
+          ...(steps
+            ? {
+                trace: {
+                  startedAt: at(index),
+                  endedAt: at(index + 1),
+                  steps: Array.from({ length: steps }, (_, step) => ({
+                    id: `step-${step}`,
+                    kind: "tool" as const,
+                    text: "Run a command",
+                    command: "rg -n total ".repeat(40),
+                    startedAt: at(index),
+                    endedAt: at(index + 1),
+                  })),
+                },
+              }
+            : {}),
+        }));
+        database.persistConversation(
+          { agentId: source.id, threadId: thread.threadId, activeTurnId: null, revision: 0, messages },
+          "conversation.seeded",
+        );
+        const target = { agentId: source.id, taskId: thread.taskId };
+        const read = await bodyOf(AGENT_TASKS_ROUTES.read, target);
+        const opened = idsOf(read);
+        const all = messages.map((message) => message.id);
+        const shown = [...opened];
+        for (let hasOlder = shown.length < all.length; hasOlder; ) {
+          const page = await bodyOf(AGENT_THREAD_PAGES_ROUTES.readOlder, {
+            ...target,
+            beforeMessageId: text(shown[0], "oldest message ID"),
+            limit: 50,
+          });
+          shown.unshift(...idsOf(record(page.conversation, "older page")));
+          hasOlder = page.hasOlder === true;
+        }
+        assert.deepEqual(shown, all, `${name}: the opened messages and the older pages are not the full thread.`);
+
+        const stored = hostAgents.readTask(source.id, thread.taskId);
+        hostAgents.emit("event", { type: "agent-task-conversation", taskId: thread.taskId, snapshot: stored });
+        hostAgents.emit("event", {
+          type: "agent-task-conversation-delta",
+          agentId: source.id,
+          threadId: thread.threadId,
+          taskId: thread.taskId,
+          turnId: "turn-next",
+          messageId: "next-reply",
+          createdAt: at(messages.length),
+          delta: "Next",
+          revision: 2,
+        });
+        await new Promise<void>((resolveEnd) => {
+          const wake = () => {
+            if (!ended.has(thread.taskId)) return;
+            waiters.delete(wake);
+            resolveEnd();
+          };
+          waiters.add(wake);
+          wake();
+        });
+        const event = live.get(thread.taskId);
+        assert.ok(event, `${name}: the live update did not arrive.`);
+        assert.ok(event.bytes <= eventLimit, `${name}: the live update has ${event.bytes} bytes.`);
+        const updated = idsOf(event.snapshot);
+        assert.deepEqual(updated, all.slice(-updated.length), `${name}: the live update is not the end of the thread.`);
+        assert.deepEqual(
+          { revision: event.snapshot.revision, threadId: event.snapshot.threadId },
+          { revision: stored.revision, threadId: stored.threadId },
+        );
+        assert.deepEqual(
+          stored.messages.map((message) => message.text),
+          texts,
+          `${name}: the host copy changed.`,
+        );
+        const last = Array.isArray(read.messages) ? record(read.messages.at(-1), "newest message") : {};
+        return {
+          stored: all.length,
+          opened: opened.length,
+          updated: updated.length,
+          newest: text(last.text, "newest text"),
+          newestSteps: last.trace !== undefined,
+        };
+      };
+
+      try {
+        const replies = (count: number, characters: number) =>
+          Array.from({ length: count }, () => "x".repeat(characters));
+        const summary = ({ newest, ...counts }: Awaited<ReturnType<typeof open>>) => ({
+          ...counts,
+          newestCharacters: newest.length,
+        });
+        const small = await open("Small", replies(20, 2_000));
+        const manySteps = await open("Many steps", replies(20, 2_000), 200);
+        const betweenLimits = await open("Between the limits", replies(20, 60_000));
+        const large = await open("Large", replies(20, 120_000));
+        const longReply = `start ${"y".repeat(3_000_000)} end`;
+        const oneLong = await open("One long reply", ["Short", longReply]);
+        for (const whole of [small, manySteps])
+          assert.deepEqual({ opened: whole.opened, updated: whole.updated }, { opened: 20, updated: 20 });
+        assert.equal(manySteps.newestSteps, true);
+        assert.equal(betweenLimits.opened, 20);
+        assert.ok(betweenLimits.updated > 1 && betweenLimits.updated < 20);
+        assert.ok(large.opened > 1 && large.opened < 20);
+        assert.ok(large.updated > 1 && large.updated <= large.opened);
+        assert.equal(oneLong.opened, 1);
+        assert.ok(oneLong.newest.startsWith("start ") && oneLong.newest.endsWith(" end"));
+        assert.match(oneLong.newest, /MB of this message is not shown on this device/u);
+        return {
+          small: summary(small),
+          manySteps: summary(manySteps),
+          betweenLimits: summary(betweenLimits),
+          large: summary(large),
+          oneLong: summary(oneLong),
+        };
+      } finally {
+        socket.close();
       }
     },
   );

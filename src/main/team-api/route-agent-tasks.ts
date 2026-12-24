@@ -29,6 +29,8 @@ import {
   requireAgentLevel,
   requireListedAgent,
   stringField,
+  threadSnapshotWithin,
+  WEBRTC_FRAME_BODY_BUDGET,
 } from "./request-helpers";
 
 export function agentTaskWire(task: AgentTask, capabilities: ReadonlySet<string>): AgentTask {
@@ -135,17 +137,20 @@ export async function routeAgentTasks(
     case AGENT_TASKS_ROUTES.read:
       return json(
         200,
-        conversationSnapshotForCapabilities(
-          tasks.readTask(
-            agentId,
-            taskId,
-            (capabilities.has(FEEDBACK_CHECK_CAPABILITY) || capabilities.has(ROUTINE_CARDS_CAPABILITY)) &&
-              url.searchParams.get("chat") === "1"
-              ? "chat"
-              : "background",
-            member.id,
+        threadSnapshotWithin(
+          conversationSnapshotForCapabilities(
+            tasks.readTask(
+              agentId,
+              taskId,
+              (capabilities.has(FEEDBACK_CHECK_CAPABILITY) || capabilities.has(ROUTINE_CARDS_CAPABILITY)) &&
+                url.searchParams.get("chat") === "1"
+                ? "chat"
+                : "background",
+              member.id,
+            ),
+            capabilities,
           ),
-          capabilities,
+          WEBRTC_FRAME_BODY_BUDGET,
         ),
       );
     case AGENT_TASKS_ROUTES.send:
