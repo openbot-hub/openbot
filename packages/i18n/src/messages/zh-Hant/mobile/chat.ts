@@ -662,6 +662,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "工作中",
   "mobile.chat.queue.replyState.replied": "已答覆",
   "mobile.chat.queue.replyState.failed": "已失敗",
+  "mobile.chat.queue.replyState.interrupted": "已中斷",
   "mobile.chat.queue.repliesReadNext": "接下來 {name} 會閱讀這些回覆。",
   "mobile.chat.queue.repliesWaitForAll": "每位隊友都完成後，{name} 會閱讀這些回覆。",
   "mobile.chat.queue.repliesHide": "隱藏此清單",

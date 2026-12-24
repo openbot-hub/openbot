@@ -140,6 +140,7 @@ export const messages = {
   "chat.awaiting.state.working": "工作中",
   "chat.awaiting.state.replied": "已答复",
   "chat.awaiting.state.failed": "未成功",
+  "chat.awaiting.state.interrupted": "已中断",
   "chat.awaiting.state.stopped": "已停止",
   "chat.awaiting.readsNext": "{name} 接下来读取",
   "chat.awaiting.working": "{name} 正在工作",

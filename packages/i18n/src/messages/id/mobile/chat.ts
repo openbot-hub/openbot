@@ -696,6 +696,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Sedang bekerja",
   "mobile.chat.queue.replyState.replied": "Membalas",
   "mobile.chat.queue.replyState.failed": "Gagal",
+  "mobile.chat.queue.replyState.interrupted": "Terputus",
   "mobile.chat.queue.repliesReadNext": "Selanjutnya, {name} membaca balasan.",
   "mobile.chat.queue.repliesWaitForAll": "{name} membaca balasan setelah semua rekan tim selesai.",
   "mobile.chat.queue.repliesHide": "Sembunyikan daftar ini",

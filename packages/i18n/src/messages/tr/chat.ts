@@ -123,6 +123,7 @@ export const messages = {
   "chat.awaiting.state.working": "Üzerinde çalışıyor",
   "chat.awaiting.state.replied": "Yanıtladı",
   "chat.awaiting.state.failed": "Hata verdi",
+  "chat.awaiting.state.interrupted": "Yarıda kesildi",
   "chat.awaiting.state.stopped": "Durduruldu",
   "chat.awaiting.readsNext": "Sırada {name} okuyacak",
   "chat.awaiting.working": "{name} iş başında",

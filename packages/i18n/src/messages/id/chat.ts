@@ -151,6 +151,7 @@ export const messages = {
   "chat.awaiting.state.working": "Sedang bekerja",
   "chat.awaiting.state.replied": "Membalas",
   "chat.awaiting.state.failed": "Gagal",
+  "chat.awaiting.state.interrupted": "Terputus",
   "chat.awaiting.state.stopped": "Dihentikan",
   "chat.awaiting.readsNext": "{name} akan membacanya berikutnya",
   "chat.awaiting.working": "{name} sedang bekerja",

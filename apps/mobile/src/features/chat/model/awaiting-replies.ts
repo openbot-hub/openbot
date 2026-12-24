@@ -3,7 +3,7 @@ import type { ConversationMessage, QueueChannelRequest, QueueDelivery } from "@o
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import type { MobileAgentWait } from "@/features/workspace/model/agent-activity";
 
-export type AwaitingReplyState = "asked" | "working" | "replied" | "failed";
+export type AwaitingReplyState = "asked" | "working" | "replied" | "failed" | "interrupted";
 
 export interface AwaitingReply {
   id: string;
@@ -43,7 +43,7 @@ export function awaitingReplies(
         rows.push({
           id,
           agentId: delivery.recipientAgentId,
-          state: "replied",
+          state: reply.requestOutcome ?? "replied",
           preview: replyPreview(reply, agentName),
           deliveryId: reply.id,
           wait: null,
@@ -52,7 +52,8 @@ export function awaitingReplies(
       }
       const state = deliveryState(delivery.status);
       const superseded = index < lastUserIndex || index < (lastRequestIndex.get(delivery.recipientAgentId) ?? index);
-      if (!state || (state === "failed" && superseded)) continue;
+      const ended = state === "failed" || state === "interrupted";
+      if (!state || (ended && superseded)) continue;
       const row: AwaitingReply = {
         id,
         agentId: delivery.recipientAgentId,
@@ -62,7 +63,7 @@ export function awaitingReplies(
         wait: null,
       };
       rows.push(row);
-      if (state !== "failed") claimWait(waitHolders, row);
+      if (!ended) claimWait(waitHolders, row);
     }
   });
   for (const [agentId, row] of waitHolders) row.wait = waits[agentId] ?? null;
@@ -84,7 +85,7 @@ export function awaitingReplies(
     rows.push({
       id: reply.id,
       agentId: reply.sender.agentId,
-      state: "replied",
+      state: reply.requestOutcome ?? "replied",
       preview: replyPreview(reply, agentName),
       deliveryId: reply.id,
       wait: null,
@@ -94,9 +95,8 @@ export function awaitingReplies(
 }
 
 export function awaitingRepliesEnded(rows: readonly AwaitingReply[]): boolean {
-  return (
-    rows.some((row) => row.state === "failed") && rows.every((row) => row.state === "failed" || row.state === "replied")
-  );
+  const failed = (row: AwaitingReply) => row.state === "failed" || row.state === "interrupted";
+  return rows.some(failed) && rows.every((row) => failed(row) || row.state === "replied");
 }
 
 function claimWait(holders: Map<string, AwaitingReply>, row: AwaitingReply): void {
@@ -117,7 +117,8 @@ function lastRequestIndexByRecipient(messages: readonly ConversationMessage[]): 
 function deliveryState(status: QueueDelivery["status"]): Exclude<AwaitingReplyState, "replied"> | null {
   if (status === "queued") return "asked";
   if (status === "starting" || status === "running") return "working";
-  if (status === "failed" || status === "interrupted" || status === "cancelled") return "failed";
+  if (status === "failed" || status === "cancelled") return "failed";
+  if (status === "interrupted") return "interrupted";
   return null;
 }
 

@@ -792,6 +792,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "В работе",
   "mobile.chat.queue.replyState.replied": "Ответ получен",
   "mobile.chat.queue.replyState.failed": "Сбой",
+  "mobile.chat.queue.replyState.interrupted": "Прервано",
   "mobile.chat.queue.repliesReadNext": "Следующим ответы прочитает {name}.",
   "mobile.chat.queue.repliesWaitForAll": "{name} прочитает ответы, когда закончат все агенты.",
   "mobile.chat.queue.repliesHide": "Скрыть этот список",

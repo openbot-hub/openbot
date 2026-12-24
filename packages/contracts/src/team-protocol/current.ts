@@ -294,6 +294,7 @@ import { ANDROID_PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-andr
 import { PUSH_NOTIFICATIONS_CAPABILITY } from "./push-notifications-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "./queue-edit-v1";
 import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "./queue-hold-v1";
+import { QUEUE_REQUEST_OUTCOME_CAPABILITY } from "./queue-request-outcome-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "./queue-welcome-v1";
 import { QUIET_TURN_CAPABILITY } from "./quiet-turn-v1";
 import { TEAM_REASONING_EFFORTS_CAPABILITY } from "./reasoning-efforts-v1";
@@ -1257,6 +1258,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY, V10],
   [GITHUB_AGENT_ACCESS_CAPABILITY, V10],
   [MEMBER_ACCOUNT_USAGE_CAPABILITY, V10],
+  [QUEUE_REQUEST_OUTCOME_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

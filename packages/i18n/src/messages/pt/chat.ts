@@ -123,6 +123,7 @@ export const messages = {
   "chat.awaiting.state.working": "Em atividade",
   "chat.awaiting.state.replied": "Respondeu",
   "chat.awaiting.state.failed": "Com falha",
+  "chat.awaiting.state.interrupted": "Interrompido",
   "chat.awaiting.state.stopped": "Parado",
   "chat.awaiting.readsNext": "{name} lê em seguida",
   "chat.awaiting.working": "{name} trabalha agora",

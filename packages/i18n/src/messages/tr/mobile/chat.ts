@@ -681,6 +681,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "İşte",
   "mobile.chat.queue.replyState.replied": "Yanıtladı",
   "mobile.chat.queue.replyState.failed": "Tamamlanamadı",
+  "mobile.chat.queue.replyState.interrupted": "Yarıda kesildi",
   "mobile.chat.queue.repliesReadNext": "{name} yanıtları sırada okur.",
   "mobile.chat.queue.repliesWaitForAll": "{name}, tüm ekip arkadaşları bitirdiğinde yanıtları okur.",
   "mobile.chat.queue.repliesHide": "Bu listeyi gizle",

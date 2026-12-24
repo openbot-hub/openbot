@@ -108,6 +108,7 @@ import {
 import { PROVIDER_MANY_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v1";
 import { PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
 import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
+import { QUEUE_REQUEST_OUTCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-request-outcome-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import {
   addReplySteps,
@@ -1255,6 +1256,7 @@ export class TeamWebRtcHostPeer {
             queueHold: peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
             queueHoldSignIn: peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
             queueWelcome: peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
+            queueRequestOutcome: peerCapabilities.has(QUEUE_REQUEST_OUTCOME_CAPABILITY),
           };
           const encoded = yield* remoteDecode(() =>
             withBlockExtensions(

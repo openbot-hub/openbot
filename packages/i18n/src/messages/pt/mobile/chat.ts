@@ -682,6 +682,7 @@ export const messages = {
   "mobile.chat.queue.replyState.working": "Em andamento",
   "mobile.chat.queue.replyState.replied": "Respondeu",
   "mobile.chat.queue.replyState.failed": "Com falha",
+  "mobile.chat.queue.replyState.interrupted": "Interrompido",
   "mobile.chat.queue.repliesReadNext": "{name} lê as respostas em seguida.",
   "mobile.chat.queue.repliesWaitForAll": "{name} lê as respostas quando todos os colegas terminarem.",
   "mobile.chat.queue.repliesHide": "Ocultar esta lista",

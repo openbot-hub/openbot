@@ -75,6 +75,7 @@ export interface TeamHttpCodecOptions {
   queueHold?: boolean;
   queueHoldSignIn?: boolean;
   queueWelcome?: boolean;
+  queueRequestOutcome?: boolean;
 }
 
 type DecodedRequest =

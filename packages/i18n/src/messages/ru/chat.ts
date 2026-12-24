@@ -170,6 +170,7 @@ export const messages = {
   "chat.awaiting.state.working": "Занят",
   "chat.awaiting.state.replied": "Дал ответ",
   "chat.awaiting.state.failed": "Сбой",
+  "chat.awaiting.state.interrupted": "Прервано",
   "chat.awaiting.state.stopped": "Остановлено",
   "chat.awaiting.readsNext": "Следующим это прочитает {name}",
   "chat.awaiting.working": "{name} занят работой",

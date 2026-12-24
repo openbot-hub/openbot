@@ -49,6 +49,7 @@ import { withConversationPromptMultiSelect } from "./prompt-multi-select-v1";
 import { OPEN_PROVIDER_ID } from "./provider-aware-codec";
 import { decodeQueueEditRequest, isQueueEditRoute } from "./queue-edit-v1";
 import { withQueueHold } from "./queue-hold-v1";
+import { withQueueRequestOutcomes } from "./queue-request-outcome-v1";
 import { withQueueWelcome } from "./queue-welcome-v1";
 import { TEAM_REASONING_EFFORTS_V2 } from "./reasoning-efforts-v2";
 import {
@@ -214,6 +215,7 @@ export function encodeTeamProtocolV8CurrentHttpResponse(
     queueHold?: boolean;
     queueHoldSignIn?: boolean;
     queueWelcome?: boolean;
+    queueRequestOutcome?: boolean;
   } = {},
 ): string {
   const {
@@ -233,14 +235,19 @@ export function encodeTeamProtocolV8CurrentHttpResponse(
     queueHold,
     queueHoldSignIn,
     queueWelcome,
+    queueRequestOutcome,
     ...frozen
   } = options;
   const encoded = encodeFrozenResponse(method, path, status, value, frozen);
   if (status >= 400) return encoded;
-  if ((queueHold || queueWelcome) && (isQueueSnapshotRoute(method, path) || isQueueEditRoute(method, path))) {
+  if (
+    (queueHold || queueWelcome || queueRequestOutcome) &&
+    (isQueueSnapshotRoute(method, path) || isQueueEditRoute(method, path))
+  ) {
     const parsed = parseJsonValue(encoded);
     const held = queueHold ? withQueueHold(parsed, value, true, queueHoldSignIn === true) : parsed;
-    return JSON.stringify(queueWelcome ? withQueueWelcome(held, value) : held);
+    const welcomed = queueWelcome ? withQueueWelcome(held, value) : held;
+    return JSON.stringify(queueRequestOutcome ? withQueueRequestOutcomes(welcomed, value) : welcomed);
   }
   const withUsage = usageTertiary && isUsageRoute(method, path);
   const withGroups = usageGroups && isUsageRoute(method, path);
@@ -399,16 +406,22 @@ function decodeFrozenResponse(
     return toCurrentAgentKeys(structuredClone(decodeBrowserDisplayResponse(value)));
   if (isQueueEditRoute(method, path) && status === 204) return {};
   if (isQueueEditRoute(method, path))
-    return withQueueHold(
-      withQueueMarks(
-        decodeTeamProtocolV8BaseCurrentHttpResponse("GET", "/v1/agents/queue/queue", status, value),
+    return withQueueRequestOutcomes(
+      withQueueHold(
+        withQueueMarks(
+          decodeTeamProtocolV8BaseCurrentHttpResponse("GET", "/v1/agents/queue/queue", status, value),
+          value,
+        ),
         value,
       ),
       value,
     );
   if (isQueueSnapshotRoute(method, path) && status < 400)
-    return withQueueHold(
-      withQueueMarks(decodeTeamProtocolV8BaseCurrentHttpResponse(method, path, status, value), value),
+    return withQueueRequestOutcomes(
+      withQueueHold(
+        withQueueMarks(decodeTeamProtocolV8BaseCurrentHttpResponse(method, path, status, value), value),
+        value,
+      ),
       value,
     );
   if (isConversationRoute(method, path) && status < 400)
