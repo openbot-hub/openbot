@@ -76,10 +76,8 @@ export interface CommandContext {
     url: string,
     allowed: boolean,
     action: () => Promise<T>,
-    madeByScript?: boolean,
   ) => Promise<{ value: T; downloads: string[] }>;
   labels: OverlayLabels;
-  madeByScript?: boolean;
 }
 
 interface Attached {
@@ -108,7 +106,7 @@ let groupTab: (tabId: number) => Promise<void> = async () => undefined;
 const revisions = new Map<number, number>();
 const frameSessions = new Map<number, Set<string>>();
 const frameRefs = new Map<number, Map<string, Frame>>();
-const blankPageSites = new Map<number, string>();
+const madePageSites = new Map<number, string>();
 
 export const isWebUrl = (url: string | undefined): url is string => Boolean(url && /^https?:\/\//iu.test(url));
 
@@ -128,7 +126,7 @@ function clientTab(tab: chrome.tabs.Tab): ClientTab | null {
   };
 }
 
-export function installExecutor(): void {
+export function installExecutor(downloadBegan: (url: string, site: string) => void = () => undefined): void {
   chrome.debugger.onDetach.addListener((source) => {
     if (source.tabId !== undefined) forget(source.tabId);
   });
@@ -142,6 +140,11 @@ export function installExecutor(): void {
     const { tabId } = source;
     if (tabId === undefined || !attached.has(tabId) || !isDynamicRecord(params)) return;
     if (method === "Page.frameNavigated") forgetNavigatedWorlds(tabId, source.sessionId, params);
+    if (method === "Page.downloadWillBegin") {
+      const site = madePageSites.get(tabId);
+      if (site && isString(params.url)) downloadBegan(params.url, site);
+    }
+    if (topFrameNavigated(source.sessionId, method, params)) madePageSites.delete(tabId);
     if (method === "Page.javascriptDialogOpening") return dialogOpened(tabId, params);
     if (method === "Page.javascriptDialogClosed" || topFrameNavigated(source.sessionId, method, params))
       return dialogClosed(tabId);
@@ -222,7 +225,7 @@ function forget(tabId: number): void {
   dialogs.delete(tabId);
   frameSessions.delete(tabId);
   frameRefs.delete(tabId);
-  blankPageSites.delete(tabId);
+  madePageSites.delete(tabId);
   pageWatchers.delete(tabId);
   forgetWorlds(tabId);
   endUserControl(tabId);
@@ -667,19 +670,6 @@ async function afterAction<T>(
   }
 }
 
-async function actInPage<T>(
-  tabId: number,
-  url: string,
-  context: CommandContext,
-  action: () => Promise<T>,
-): Promise<{ value: T; tab: chrome.tabs.Tab; files: string }> {
-  if (!context.madeByScript) return { ...(await afterAction(tabId, action)), files: "" };
-  const { value, downloads } = await context.watchDownloads(url, false, () => afterAction(tabId, action));
-  return { ...value, files: filesText(downloads) };
-}
-
-const filesText = (downloads: readonly string[]) => (downloads.length ? ` ${downloads.join(" ")}` : "");
-
 async function newTabLoaded(tabId: number): Promise<chrome.tabs.Tab> {
   const attachedNow = await attach(tabId).then(
     () => true,
@@ -746,32 +736,29 @@ async function sharedTab(tabId: string): Promise<{ id: number; tab: chrome.tabs.
 }
 
 async function blankPageSite(tabId: number): Promise<string | null> {
-  const known = blankPageSites.get(tabId);
+  const known = madePageSites.get(tabId);
   if (known && dialogs.has(tabId)) return known;
   await connect(tabId);
   const { origin } = await inPage(tabId, pageOrigin, null);
-  const site = isString(origin) ? siteOf(origin) : null;
-  if (site) blankPageSites.set(tabId, site);
-  return site;
+  return isString(origin) ? siteOf(origin) : null;
 }
 
 async function approvalAddress({ id, tab }: { id: number; tab: chrome.tabs.Tab }): Promise<string> {
   if (isWebUrl(tab.url)) return tab.url;
   const site = tab.url === BLANK_PAGE ? await blankPageSite(id) : siteOf(tab.url);
   if (!site) throw new BrowserCommandError("failed", ONLY_WEB_PAGES);
+  madePageSites.set(id, site);
   return site;
 }
 
 function approvedForSite(context: CommandContext, tabId: string, site: string): CommandContext {
   return {
     ...context,
-    madeByScript: true,
     allow: async (kind, url, detail) => {
       await context.allow(kind, url, detail);
       const now = await approvalAddress(await sharedTab(tabId));
       if (siteOf(now) !== site) throw new BrowserCommandError("failed", PAGE_CHANGED);
     },
-    watchDownloads: (url, allowed, action) => context.watchDownloads(url, allowed, action, true),
   };
 }
 
@@ -832,7 +819,7 @@ export async function runCommand(
         return await typeText(id, url, command, context);
       case "select":
         return await selectOption(id, url, command, context, tab.url);
-      case "press": {
+      case "press":
         await context.allow("site", url, command.key);
         if (looksLikeGrant(url)) await context.allow("sign-in", url, command.key);
         await attachForInput(id);
@@ -845,9 +832,7 @@ export async function runCommand(
             await context.allow("payment", site, command.key);
         }
         agentControls(id);
-        const pressed = await actInPage(id, url, context, () => pressKey(id, command.key));
-        return result(`Pressed ${command.key}.${pressed.files}`, pressed.tab);
-      }
+        return result(`Pressed ${command.key}.`, (await afterAction(id, () => pressKey(id, command.key))).tab);
       case "scroll":
         await context.allow("site", url, "");
         return await scroll(id, command.deltaX, command.deltaY);
@@ -1215,7 +1200,8 @@ async function click(
     value: { tab },
     downloads,
   } = await context.watchDownloads(url, found.download, () => afterAction(id, () => mouseClick(id, found.x, found.y)));
-  return result(`Clicked ${found.label}.${movedText(from, tab)}${filesText(downloads)}`, tab);
+  const files = downloads.length ? ` ${downloads.join(" ")}` : "";
+  return result(`Clicked ${found.label}.${movedText(from, tab)}${files}`, tab);
 }
 
 async function focusAllowedField(
@@ -1249,13 +1235,13 @@ async function selectOption(
   from: string | undefined,
 ): Promise<ClientBrowserResult> {
   const { found, frame } = await focusAllowedField(id, url, command, context);
-  const { value, tab, files } = await actInPage(id, url, context, () => {
+  const { value, tab } = await afterAction(id, () => {
     agentControls(id);
     return inPage(id, pageSelect, command.values, frame);
   });
   if (!isString(value.text)) throw new BrowserCommandError("failed", "The page did not answer.");
   if (value.done !== true) throw new BrowserCommandError("failed", value.text);
-  return result(`${value.text} Dropdown: ${found.label}.${movedText(from, tab)}${files}`, tab);
+  return result(`${value.text} Dropdown: ${found.label}.${movedText(from, tab)}`, tab);
 }
 
 async function typeText(
@@ -1267,11 +1253,9 @@ async function typeText(
   const { found } = await focusAllowedField(id, url, command, context);
   if (command.text) await send(id, "Input.insertText", { text: command.text });
   else await pressKey(id, "Backspace");
-  const { tab, files } = command.submit
-    ? await actInPage(id, url, context, () => pressKey(id, "Enter"))
-    : { tab: await chrome.tabs.get(id), files: "" };
+  const tab = command.submit ? (await afterAction(id, () => pressKey(id, "Enter"))).tab : await chrome.tabs.get(id);
   return result(
-    `Typed ${command.text.length} characters into ${found.label}${command.submit ? " and pressed Enter" : ""}.${files}`,
+    `Typed ${command.text.length} characters into ${found.label}${command.submit ? " and pressed Enter" : ""}.`,
     tab,
   );
 }

@@ -24,7 +24,7 @@ const DIST = builtExtension ? resolve(builtExtension) : resolve(EXTENSION, "dist
 
 interface Scenario {
   name: string;
-  link: "fast" | "slow" | "blob" | "data";
+  link: "fast" | "slow" | "blob" | "data" | "other";
   madePage?: "blank" | "popup" | "blob";
   choice: "once" | "deny" | null;
   answerAfterMs: number;
@@ -101,10 +101,26 @@ async function personSavesFile({ context, tabId, command, read }: FlowTools): Pr
   return `The person saved a file with ${state.asks.length} cards.`;
 }
 
-async function pressSaveButton({ tabId, command }: FlowTools): Promise<string> {
+async function pressSaveButton({ tabId, command, read }: FlowTools): Promise<string> {
   await command("focus blob", { kind: "press", tabId, key: "Tab" });
   await command("focus data", { kind: "press", tabId, key: "Tab" });
-  return (await command("press", { kind: "press", tabId, key: "Enter" })).result?.text ?? "";
+  await command("press", { kind: "press", tabId, key: "Enter" });
+  return downloadEnd(read);
+}
+
+async function saveLater({ tabId, command, read }: FlowTools): Promise<string> {
+  const clicked = await command("click", { kind: "click", tabId, target: { css: "#late" } });
+  assert.equal(clicked.result?.text, 'Clicked button "Save late".', "The file starts after the click command ended.");
+  return downloadEnd(read);
+}
+
+async function downloadEnd(read: FlowTools["read"]): Promise<string> {
+  const until = Date.now() + 10_000;
+  for (;;) {
+    const { states } = await read();
+    if (states.some((state) => state !== "in_progress") || Date.now() > until) return `Download: ${states.join()}.`;
+    await sleep(100);
+  }
 }
 
 const SCENARIOS: Scenario[] = [
@@ -115,8 +131,29 @@ const SCENARIOS: Scenario[] = [
     choice: "deny",
     answerAfterMs: 0,
     files: [],
-    text: /^Pressed Enter\. The download of report\.csv did not start: the person denied it\.$/u,
+    text: /^Download: interrupted\.$/u,
     flow: pressSaveButton,
+  },
+  ...(["blank", "blob"] as const).map(
+    (madePage): Scenario => ({
+      name: `deny a data: file that a page in a ${madePage} tab saves after the click ended`,
+      link: "data",
+      madePage,
+      choice: "deny",
+      answerAfterMs: 0,
+      files: [],
+      text: /^Download: interrupted\.$/u,
+      flow: saveLater,
+    }),
+  ),
+  {
+    name: "deny a file that a blob tab gets from another origin after a redirect",
+    link: "other",
+    madePage: "blob",
+    choice: "deny",
+    answerAfterMs: 0,
+    files: [],
+    text: /The download of video\.mp4 did not start: the person denied it\./u,
   },
   {
     name: "list every tab that a script made",
@@ -237,7 +274,7 @@ const madePage = `<title>Report</title>${Object.entries(SAVE_LINKS)
   )
   .join(
     "",
-  )}<button id="open-nested" onclick="const made = window.open(''); made.document.write('<title>Nested</title>Nested'); made.document.close()">Nested</button>`;
+  )}<button id="late" onclick="setTimeout(() => document.getElementById('data').click(), 1500)">Save late</button><button id="other" onclick="location.href = 'http://localhost:' + new window.URL(window.origin).port + '/moved'">Get</button><button id="open-nested" onclick="const made = window.open(''); made.document.write('<title>Nested</title>Nested'); made.document.close()">Nested</button>`;
 const MADE_PAGE_BUTTONS = `<script>
 const page = ${JSON.stringify(madePage)};
 const button = (id, open) => { const made = document.createElement("button"); made.id = id; made.textContent = id; made.onclick = open; document.body.append(made); };
@@ -261,6 +298,7 @@ const mock = Bun.serve({
     });
     if (path === "/fast") return new Response(new Uint8Array(FILE_BYTES), { headers: attachment("video.mp4") });
     if (path === "/slow") return new Response(slowBody(), { headers: attachment("slow.mp4") });
+    if (path === "/moved") return Response.redirect("/fast", 302);
     if (path === "/person") return new Response(PERSON_PAGE, { headers: { "content-type": "text/html" } });
     if (path === "/page")
       return new Response(

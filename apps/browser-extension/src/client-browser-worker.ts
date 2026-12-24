@@ -68,7 +68,6 @@ interface DownloadGuard {
   until: number;
   allowed: number;
   outcomes: Promise<string>[] | null;
-  takesUnnamed: boolean;
 }
 
 function downloadName(item: chrome.downloads.DownloadItem): string {
@@ -200,7 +199,11 @@ async function writeAsks(asks: readonly BrowserAsk[]): Promise<void> {
 }
 
 export function startClientBrowser(options: Options): ClientBrowserWorker {
-  installExecutor();
+  const madePageDownloads = new Map<string, string>();
+  installExecutor((url, site) => {
+    madePageDownloads.set(url, site);
+    setTimeout(() => madePageDownloads.delete(url), DOWNLOAD_GUARD_MS);
+  });
   const waiting = new Map<string, WaitingAsk>();
   let asksWrite: Promise<void> = Promise.resolve();
   let queue: Promise<unknown> = Promise.resolve();
@@ -219,7 +222,6 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       until: 0,
       allowed: 0,
       outcomes: null,
-      takesUnnamed: false,
     };
     guard.event = event;
     guard.labels = labels;
@@ -387,7 +389,6 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
     url: string,
     allowed: boolean,
     action: () => Promise<T>,
-    madeByScript: boolean,
   ): Promise<{ value: T; downloads: string[] }> {
     const site = siteOf(url);
     if (!site) return { value: await action(), downloads: [] };
@@ -395,28 +396,24 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
     const outcomes: Promise<string>[] = [];
     guard.allowed = allowed ? 1 : 0;
     guard.outcomes = outcomes;
-    guard.takesUnnamed = madeByScript;
     try {
       const deadline = Date.now() + (allowed ? DOWNLOAD_LINK_START_MS : DOWNLOAD_START_MS);
       const value = await action();
       while (!outcomes.length && Date.now() < deadline) await sleep(100);
-      guard.takesUnnamed = false;
       return { value, downloads: await Promise.all(outcomes) };
     } finally {
       if (guard.outcomes === outcomes) guard.outcomes = null;
       guard.allowed = 0;
-      guard.takesUnnamed = false;
     }
   }
 
   function guardOf(item: chrome.downloads.DownloadItem): DownloadGuard | null {
-    for (const url of [item.referrer, item.finalUrl, item.url]) {
-      const site = siteOf(url);
+    const sites = [item.referrer, item.finalUrl, item.url].map(siteOf);
+    for (const site of [...sites, madePageDownloads.get(item.url), madePageDownloads.get(item.finalUrl)]) {
       const guard = site ? downloadGuards.get(site) : undefined;
       if (guard && guard.until > Date.now()) return guard;
     }
-    if (item.referrer || !item.url.startsWith("data:")) return null;
-    return [...downloadGuards.values()].find((guard) => guard.takesUnnamed) ?? null;
+    return null;
   }
 
   async function execute(event: ClientBrowserCommandEvent, labels: AskLabels): Promise<ClientBrowserAnswer> {
@@ -436,8 +433,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
         addToGroup: async (tabId) => {
           await addToGroup(tabId);
         },
-        watchDownloads: (url, allowed, action, madeByScript = false) =>
-          watchDownloads(event, labels, url, allowed, action, madeByScript),
+        watchDownloads: (url, allowed, action) => watchDownloads(event, labels, url, allowed, action),
         labels,
       });
       return { id: event.id, ok: true, result };

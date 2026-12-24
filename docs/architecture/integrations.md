@@ -1349,9 +1349,10 @@ window.
   parameter. `chrome.debugger` cannot stop downloads (`Page.setDownloadBehavior` is a browser-level
   command that an extension may not send), so the worker uses `chrome.downloads.onDeterminingFilename`:
   for 30 s after an agent acts on a site, Chrome holds each new download from that site (by referrer or
-  address; a `blob:` address counts as its origin) until the person answers. A `data:` download with no
-  referrer names no site: it asks only while an action of the agent in a tab that a script made runs, so
-  that a download that the person starts on another site does not ask. Allow once lets it go on; Deny or no answer cancels it. Chrome waits only 15 s for a listener (`determine_filename_timeout_` in Chromium's `downloads_api.cc`), then
+  address; a `blob:` address counts as its origin) until the person answers. A `blob:` page sends
+  no referrer, so a `data:` file or a file of another origin does not name the site there. For a tab that
+  a script made, `Page.downloadWillBegin` of the attached debugger names the tab before
+  `onDeterminingFilename` runs, so the download counts for the site of that tab. A `data:` download of the person on another page does not ask. Allow once lets it go on; Deny or no answer cancels it. Chrome waits only 15 s for a listener (`determine_filename_timeout_` in Chromium's `downloads_api.cc`), then
   saves the file while the card still waits, and `chrome.downloads.cancel` has no effect on a complete
   download. So the worker reads the state of the download after the cancel. When the file is already
   saved, Deny deletes it (`chrome.downloads.removeFile`). No answer keeps it, because it can be a
