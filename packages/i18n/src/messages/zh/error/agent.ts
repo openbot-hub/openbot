@@ -176,6 +176,8 @@ export const messages = {
   "error.agent.webSearchBusy": "正在运行的搜索和旁支问题过多。请稍后重试。",
   "error.agent.webSearchFailed": "网页搜索未完成。请重试。",
   "error.agent.webSearchAccount": "此 {provider} 账户无法使用网页搜索。请检查其套餐，或使用其他账户登录 {provider}。",
+  "error.agent.webSearchRefused":
+    "{provider} 拒绝了网页搜索。它可能屏蔽了此网络：某些服务会屏蔽 VPN、代理或某些国家/地区。该账户也可能不允许搜索。请关闭 VPN 或使用其他网络，然后再次搜索。如果仍然失败，请检查 {provider} 账户。",
   "error.agent.webSearchProviderBusy": "{provider} 正忙。请等待几分钟，然后再次搜索。",
   "error.agent.webSearchOffline": "OpenBot 无法连接到 {provider} 进行网页搜索。请检查网络连接，然后再次搜索。",
   "error.agent.webSearchUnavailable": "{provider} 无法完成网页搜索。",

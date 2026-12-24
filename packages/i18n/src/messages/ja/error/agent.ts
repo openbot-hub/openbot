@@ -215,6 +215,8 @@ export const messages = {
   "error.agent.webSearchFailed": "Web 検索が完了しませんでした。もう一度お試しください。",
   "error.agent.webSearchAccount":
     "この {provider} アカウントでは Web 検索を使えません。プランを確認するか、別のアカウントで {provider} にサインインしてください。",
+  "error.agent.webSearchRefused":
+    "{provider} が Web 検索を拒否しました。このネットワークがブロックされている可能性があります。一部のサービスは VPN、プロキシ、または一部の国をブロックします。アカウントに検索が許可されていない可能性もあります。VPN をオフにするか別のネットワークを使ってから、もう一度検索してください。それでも失敗する場合は、{provider} アカウントを確認してください。",
   "error.agent.webSearchProviderBusy": "{provider} が混み合っています。数分待ってから、もう一度検索してください。",
   "error.agent.webSearchOffline":
     "Web 検索のために OpenBot が {provider} に接続できませんでした。インターネット接続を確認してから、もう一度検索してください。",

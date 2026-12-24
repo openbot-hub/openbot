@@ -197,6 +197,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.webSearchFailed": "The web search did not finish. Try again.",
   "error.agent.webSearchAccount":
     "This {provider} account cannot use web search. Check its plan, or sign in to {provider} with a different account.",
+  "error.agent.webSearchRefused":
+    "{provider} refused the web search. It may block this network: some services block VPNs, proxies or some countries. The account may also not be allowed to search. Turn off the VPN or use a different network, then search again. If it fails again, check the {provider} account.",
   "error.agent.webSearchProviderBusy": "{provider} is busy. Wait a few minutes, then search again.",
   "error.agent.webSearchOffline":
     "OpenBot could not reach {provider} for the web search. Check the internet connection, then search again.",

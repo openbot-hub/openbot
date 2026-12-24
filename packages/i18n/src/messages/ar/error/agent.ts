@@ -184,6 +184,8 @@ export const messages = {
   "error.agent.webSearchFailed": "لم يكتمل البحث في الويب. حاول مرة أخرى.",
   "error.agent.webSearchAccount":
     "لا يمكن لحساب {provider} هذا استخدام البحث في الويب. تحقق من خطته، أو سجّل الدخول إلى {provider} بحساب آخر.",
+  "error.agent.webSearchRefused":
+    "رفض {provider} البحث في الويب. قد يحظر هذه الشبكة: بعض الخدمات تحظر شبكات VPN أو الخوادم الوكيلة أو بعض البلدان. وقد لا يُسمح للحساب بالبحث أيضًا. أوقف VPN أو استخدم شبكة أخرى، ثم ابحث مرة أخرى. إذا فشل البحث مجددًا، فتحقق من حساب {provider}.",
   "error.agent.webSearchProviderBusy": "{provider} مشغول. انتظر بضع دقائق، ثم ابحث مرة أخرى.",
   "error.agent.webSearchOffline":
     "تعذّر على OpenBot الاتصال بـ {provider} للبحث في الويب. تحقق من الاتصال بالإنترنت، ثم ابحث مرة أخرى.",

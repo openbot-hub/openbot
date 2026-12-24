@@ -213,6 +213,8 @@ export const messages = {
   "error.agent.webSearchFailed": "De webzoekopdracht is niet voltooid. Probeer het opnieuw.",
   "error.agent.webSearchAccount":
     "Dit {provider}-account kan zoeken op het web niet gebruiken. Controleer het abonnement, of meld je met een ander account aan bij {provider}.",
+  "error.agent.webSearchRefused":
+    "{provider} heeft de webzoekopdracht geweigerd. Misschien blokkeert de dienst dit netwerk: sommige diensten blokkeren vpn's, proxy's of bepaalde landen. Misschien mag het account ook niet zoeken. Zet de vpn uit of gebruik een ander netwerk en zoek dan opnieuw. Mislukt het weer, controleer dan het {provider}-account.",
   "error.agent.webSearchProviderBusy": "{provider} is bezet. Wacht een paar minuten en zoek dan opnieuw.",
   "error.agent.webSearchOffline":
     "OpenBot kon voor de webzoekopdracht geen verbinding maken met {provider}. Controleer de internetverbinding en zoek dan opnieuw.",

@@ -184,6 +184,8 @@ export const messages = {
   "error.agent.webSearchFailed": "החיפוש באינטרנט לא הסתיים. נסו שוב.",
   "error.agent.webSearchAccount":
     "החשבון הזה של {provider} לא יכול להשתמש בחיפוש באינטרנט. בדקו את התוכנית שלו, או התחברו ל-{provider} עם חשבון אחר.",
+  "error.agent.webSearchRefused":
+    "{provider} דחה את החיפוש באינטרנט. ייתכן שהוא חוסם את הרשת הזו: חלק מהשירותים חוסמים VPN, שרתי Proxy או מדינות מסוימות. ייתכן גם שהחשבון לא מורשה לחפש. כבו את ה-VPN או השתמשו ברשת אחרת, ואז חפשו שוב. אם זה נכשל שוב, בדקו את חשבון {provider}.",
   "error.agent.webSearchProviderBusy": "{provider} עסוק. המתינו כמה דקות, ואז חפשו שוב.",
   "error.agent.webSearchOffline":
     "OpenBot לא הצליח להתחבר ל-{provider} לחיפוש באינטרנט. בדקו את החיבור לאינטרנט, ואז חפשו שוב.",

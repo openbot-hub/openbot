@@ -200,6 +200,8 @@ export const messages = {
   "error.agent.webSearchFailed": "Wyszukiwanie w sieci nie zostało ukończone. Spróbuj ponownie.",
   "error.agent.webSearchAccount":
     "To konto {provider} nie może korzystać z wyszukiwania w sieci. Sprawdź jego plan albo zaloguj się do {provider} innym kontem.",
+  "error.agent.webSearchRefused":
+    "{provider} odrzucił wyszukiwanie w sieci. Może blokować tę sieć: niektóre usługi blokują VPN, serwery proxy lub niektóre kraje. Konto może też nie mieć zgody na wyszukiwanie. Wyłącz VPN albo użyj innej sieci, a potem wyszukaj ponownie. Jeśli znów się nie uda, sprawdź konto {provider}.",
   "error.agent.webSearchProviderBusy": "{provider} jest zajęty. Poczekaj kilka minut, a potem wyszukaj ponownie.",
   "error.agent.webSearchOffline":
     "OpenBot nie mógł połączyć się z {provider}, aby wyszukać w sieci. Sprawdź połączenie z internetem, a potem wyszukaj ponownie.",

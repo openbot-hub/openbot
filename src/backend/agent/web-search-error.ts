@@ -14,6 +14,8 @@ const TRANSIENT_FAILURES = new Set([
   CODEX_CLEAN_EXIT,
 ]);
 
+const HTTP_FORBIDDEN = /\b403\b/u;
+
 const lostProcess = (failure: Error | null) =>
   failure instanceof AgentProcessExitError || failure instanceof ProviderStoppedError;
 
@@ -32,8 +34,8 @@ export function webSearchError(cause: unknown): string {
     case "authentication":
       return sourceText("error.provider.signInExpired", { provider });
     case "permission":
-      if (providerSaid === null) break;
-      return sourceText("error.agent.webSearchAccount", { provider });
+      if (providerSaid === null || !HTTP_FORBIDDEN.test(providerSaid)) break;
+      return sourceText("error.agent.webSearchRefused", { provider });
     case "usage_limit":
       if (providerSaid === null || !isSpentBalanceDiagnostic(providerSaid))
         return sourceText("error.provider.usageLimitReached");

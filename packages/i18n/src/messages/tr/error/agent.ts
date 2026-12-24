@@ -198,6 +198,8 @@ export const messages = {
   "error.agent.webSearchFailed": "Web araması tamamlanmadı. Yeniden deneyin.",
   "error.agent.webSearchAccount":
     "Bu {provider} hesabı web aramasını kullanamıyor. Planını kontrol edin veya {provider} hesabına başka bir hesapla giriş yapın.",
+  "error.agent.webSearchRefused":
+    "{provider} web aramasını reddetti. Bu ağı engelliyor olabilir: bazı hizmetler VPN'leri, proxy'leri veya bazı ülkeleri engeller. Hesabın arama izni de olmayabilir. VPN'i kapatın veya başka bir ağ kullanın, sonra yeniden arayın. Yine başarısız olursa {provider} hesabını kontrol edin.",
   "error.agent.webSearchProviderBusy": "{provider} meşgul. Birkaç dakika bekleyin, sonra yeniden arayın.",
   "error.agent.webSearchOffline":
     "OpenBot web araması için {provider} hizmetine bağlanamadı. İnternet bağlantısını kontrol edin, sonra yeniden arayın.",

@@ -202,6 +202,8 @@ export const messages = {
   "error.agent.webSearchFailed": "A pesquisa na web não terminou. Tente de novo.",
   "error.agent.webSearchAccount":
     "Esta conta do {provider} não pode usar a pesquisa na web. Verifique o plano dela ou entre no {provider} com outra conta.",
+  "error.agent.webSearchRefused":
+    "O {provider} recusou a pesquisa na web. Ele pode bloquear esta rede: alguns serviços bloqueiam VPNs, proxies ou alguns países. A conta também pode não ter permissão para pesquisar. Desative a VPN ou use outra rede e pesquise de novo. Se falhar outra vez, verifique a conta do {provider}.",
   "error.agent.webSearchProviderBusy": "O {provider} está ocupado. Aguarde alguns minutos e pesquise de novo.",
   "error.agent.webSearchOffline":
     "O OpenBot não conseguiu se conectar ao {provider} para a pesquisa na web. Verifique a conexão com a internet e pesquise de novo.",
