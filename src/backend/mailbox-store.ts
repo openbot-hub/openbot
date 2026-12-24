@@ -213,6 +213,12 @@ interface PlanContinuationMarker {
   queued?: true;
 }
 
+interface RetriedTurn {
+  turnId: string;
+  alone?: true;
+  steeredAt?: string;
+}
+
 interface UsageLimitState {
   resumeAfterUsageLimit?: UsageLimitContinuation;
 }
@@ -242,6 +248,7 @@ interface StoredDelivery extends UsageLimitState {
   waitReminders?: string[];
   planWaits?: true;
   unreadReply?: true | undefined;
+  retriedTurn?: RetriedTurn | undefined;
 }
 
 export interface FailedTurnEvidence {
@@ -2878,6 +2885,35 @@ export class MailboxStore {
     );
   }
 
+  startsAlone(deliveryId: string): boolean {
+    return this.#deliveryById(deliveryId)?.retriedTurn?.alone === true;
+  }
+
+  retriedMessagesToStartWith(deliveryId: string): DeliveryContext[] {
+    const next = this.#deliveryById(deliveryId);
+    const turnId = next?.retriedTurn?.turnId;
+    if (!next || turnId === undefined || this.startsAlone(deliveryId)) return [];
+    const messages = this.#messagesById();
+    if (this.#isTypedCommand(next, messages)) return [];
+    const lane = this.#laneOf(next, messages);
+    return this.#contexts(
+      this.#queuedFor(next.recipientAgentId).filter(
+        (candidate) =>
+          candidate.id !== next.id &&
+          candidate.retriedTurn?.turnId === turnId &&
+          !this.startsAlone(candidate.id) &&
+          this.#mayStart(candidate) &&
+          this.#laneOf(candidate, messages) === lane &&
+          !this.#isTypedCommand(candidate, messages),
+      ),
+    );
+  }
+
+  #isTypedCommand(delivery: StoredDelivery, messages: ReadonlyMap<string, StoredMessage>): boolean {
+    const message = this.#requireMessage(delivery.messageId, messages);
+    return isChatMessageFromPerson(message) && isSlashCommand(message.text);
+  }
+
   unansweredRecipients(requestId: string): string[] {
     return this.#state.deliveries
       .filter(
@@ -4015,6 +4051,7 @@ export class MailboxStore {
   markStarting = Effect.fn("MailboxStore.markStarting")(function* (
     this: MailboxStore,
     deliveryId: string,
+    joinsRetriedTurn = false,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       const delivery = this.#deliveryById(deliveryId);
@@ -4022,7 +4059,12 @@ export class MailboxStore {
         this.#finishCancellation(delivery, null);
       this.#assertQueueNotEditing(deliveryId);
       this.#clearSteerFallback(deliveryId);
-      yield* this.#updateDeliveryEffect(deliveryId, ["queued"], { status: "starting", error: null });
+      const steeredAt = joinsRetriedTurn ? delivery?.retriedTurn?.steeredAt : undefined;
+      yield* this.#updateDeliveryEffect(deliveryId, ["queued"], {
+        status: "starting",
+        error: null,
+        ...(steeredAt === undefined ? {} : { steeredAt }),
+      });
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
@@ -4050,6 +4092,7 @@ export class MailboxStore {
         ...(planContinuation
           ? { planContinuation: { turnIds: [...new Set([...planContinuation.turnIds, turnId])] } }
           : {}),
+        ...(stored?.retriedTurn ? { retriedTurn: undefined } : {}),
       });
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
@@ -4755,9 +4798,19 @@ export class MailboxStore {
     deliveryId: string,
     resumeAfterUsageLimit?: UsageLimitContinuation,
     finished = false,
+    startsTogether = true,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       const patch: Partial<StoredDelivery> = { status: "queued", turnId: null, error: null };
+      const delivery = this.#deliveryById(deliveryId);
+      if (delivery?.turnId)
+        patch.retriedTurn = {
+          turnId: delivery.turnId,
+          ...(startsTogether ? {} : { alone: true }),
+          ...(delivery.steeredAt !== undefined && this.steeredIntoOtherWork(deliveryId)
+            ? { steeredAt: delivery.steeredAt }
+            : {}),
+        };
       if (resumeAfterUsageLimit) patch.resumeAfterUsageLimit = resumeAfterUsageLimit;
       yield* this.#updateDeliveryEffect(deliveryId, finished ? ["completed"] : ["starting", "running"], patch);
     } catch (cause) {
@@ -4858,7 +4911,9 @@ export class MailboxStore {
         : null;
     this.#rememberIdempotencyKey(key, message.id);
     if (turnKey) this.#rememberIdempotencyKey(turnKey, message.id);
-    const requeued = yield* Effect.result(this.requeueRefused(deliveryId));
+    const requeued = yield* Effect.result(
+      this.#updateDeliveryEffect(deliveryId, ["starting", "running"], { status: "queued", turnId: null, error: null }),
+    );
     if (Result.isFailure(requeued)) {
       this.forgetIdempotencyKey(key);
       if (turnKey) this.forgetIdempotencyKey(turnKey);
@@ -5485,6 +5540,7 @@ export class MailboxStore {
       waitReminders: _waitReminders,
       planWaits: _planWaits,
       unreadReply: _unreadReply,
+      retriedTurn: _retriedTurn,
       ...publicDelivery
     } = delivery;
     if (waitsForPlanContinuation(delivery)) {
@@ -6210,6 +6266,15 @@ function validUsageLimitState(value: unknown): boolean {
   );
 }
 
+function isRetriedTurn(value: unknown): value is RetriedTurn {
+  return (
+    isRecord(value) &&
+    isString(value.turnId) &&
+    (value.alone === undefined || value.alone === true) &&
+    (value.steeredAt === undefined || (isString(value.steeredAt) && Number.isFinite(Date.parse(value.steeredAt))))
+  );
+}
+
 function isStoredDelivery(value: unknown): value is StoredDelivery {
   return (
     isRecord(value) &&
@@ -6234,6 +6299,7 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
       (Array.isArray(value.waitReminders) && value.waitReminders.every(isString))) &&
     (value.planWaits === undefined || value.planWaits === true) &&
     (value.unreadReply === undefined || value.unreadReply === true) &&
+    (value.retriedTurn === undefined || isRetriedTurn(value.retriedTurn)) &&
     (value.steerFallback === undefined || isOneOf(QUEUE_STEER_FALLBACKS, value.steerFallback)) &&
     (value.turnStarts === undefined ||
       (isRecord(value.turnStarts) &&

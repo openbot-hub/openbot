@@ -2395,7 +2395,13 @@ puts those deliveries back in the queue with `restoreUnsteered`, so they run in 
 the sender gets no "blocked" note (#15062). A channel steer sends a channel message id, not a
 delivery id, so this does not cover it. OpenCode can still give its kept copy to a later prompt, as
 it does after a manual resend; over ACP, OpenBot cannot take that copy back. `scripts/opencode-late-steer-e2e.ts` checks both orders
-of the race and that a read steer does not run again. Antigravity and Devin steer with
+of the race and that a read steer does not run again. When OpenBot runs a turn again by itself (a refused
+session, a refused sign-in token, a usage limit or a backup model), `requeueRefused` saves the turn that each message shared
+(`retriedTurn`), and `retriedMessagesToStartWith` starts those messages in one turn again. So a steered
+message does not wait behind the work that it corrects (#38377). A message that only waited keeps the usual start
+rules, and a typed command, a channel task, an external chat message and a routine run with its
+own session start alone. When the provider refuses that turn too, the messages start one by one, so one bad
+message does not fail the others. `scripts/codex-lost-steer-e2e.ts` checks it. Antigravity and Devin steer with
 a second `session/prompt` (`AcpFlavor.steerByPromptSince` for Antigravity 1.5.0 and later,
 `steerByPromptCapability` for a Devin CLI that reports `cognition.ai/midTurnPrompts`, because Devin
 reports the version "0.0.0-dev"). While an approval or a question is open, the message waits in the

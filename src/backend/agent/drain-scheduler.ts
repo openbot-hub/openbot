@@ -1223,9 +1223,20 @@ export class DrainScheduler {
               delivery.id,
               this.#store.get(delivery.recipientAgentId)?.provider === "claude",
             );
-    const companions = [...replies, ...laterMessages];
-    let batch =
-      planNote !== undefined || delivery.sender.kind === "user" ? [context, ...laterMessages] : [context, ...replies];
+    const retried =
+      planNote !== undefined || reminder || channelDelivery || ownSession || messagingDelivery
+        ? []
+        : this.#mailbox.retriedMessagesToStartWith(delivery.id).filter((item) => !this.#runsInOwnSession(item));
+    const retriedIds = new Set(retried.map((item) => item.delivery.id));
+    const waiting = this.#mailbox.startsAlone(delivery.id)
+      ? []
+      : [...replies, ...laterMessages].filter(
+          (item) => !retriedIds.has(item.delivery.id) && !this.#mailbox.startsAlone(item.delivery.id),
+        );
+    const companions = [...retried, ...waiting].sort(
+      (left, right) => (left.delivery.position ?? 0) - (right.delivery.position ?? 0),
+    );
+    let batch = [context, ...companions];
     let confirmedTurnId: string | null = null;
     let transientRoutineId: string | null = null;
     const lane = { agentId: delivery.recipientAgentId, taskId: laneId };
@@ -1247,7 +1258,9 @@ export class DrainScheduler {
     let unreadReplies: DeliveryContext[] = [];
     yield* Effect.gen({ self: this }, function* () {
       for (const item of batch) {
-        yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
+        yield* this.#mailbox
+          .markStarting(item.delivery.id, retriedIds.has(item.delivery.id))
+          .pipe(toDeliveryStartFailed);
         startSaved = true;
         this.#startAttempts.set(item.delivery.id, attempt);
         if (channelDelivery) this.#channels?.queueDeliveryStarted(item.delivery.id);
@@ -1264,6 +1277,7 @@ export class DrainScheduler {
           const error = verified.failure.cause;
           const reason = this.#hooks.redactMcp(error instanceof Error ? error.message : String(error));
           yield* this.#mailbox.markTerminal(companion.id, "failed", reason).pipe(toDeliveryStartFailed);
+          if (retriedIds.has(companion.id)) yield* this.#answerFailedRequest(companion.id, delivery.recipientAgentId);
           failedCompanions.add(companion.id);
         }
       }
@@ -1623,10 +1637,15 @@ export class DrainScheduler {
         !ownSession &&
         !channelDelivery &&
         !messagingDelivery &&
-        batch.every((item) => item.delivery.sender.kind === "user") &&
+        batch.every((item) => item.delivery.sender.kind === "user" || retriedIds.has(item.delivery.id)) &&
         this.#conversation.publicThreadId(agent.id, providerThreadId) === this.#store.get(agent.id)?.threadId;
       let reference = null;
-      if (batch.length === 1 && inOwnChat(threadId) && !context.resumeAfterUsageLimit && !context.restartedResult) {
+      if (
+        batch.length === retriedIds.size + 1 &&
+        inOwnChat(threadId) &&
+        !context.resumeAfterUsageLimit &&
+        !context.restartedResult
+      ) {
         reference = yield* this.#hooks.apiReference(client, delivery.text).pipe(Effect.interruptible);
         if (this.#hooks.isStopping() || this.#mailbox.getDelivery(delivery.id)?.delivery.status !== "starting") return;
       }
@@ -1677,9 +1696,12 @@ export class DrainScheduler {
               : {}),
             answerOptional:
               (continuationMayEndEmpty && client.provider === "acp") ||
-              (delivery.sender.kind === "agent" &&
-                delivery.expectsReply === false &&
-                (!delivery.replyToMessageId || this.#mailbox.followsUpOwnAnswer(delivery))),
+              batch.every(
+                ({ delivery: item }) =>
+                  item.sender.kind === "agent" &&
+                  item.expectsReply === false &&
+                  (!item.replyToMessageId || this.#mailbox.followsUpOwnAnswer(item)),
+              ),
             wakeAfterCommands: inOwnChat(providerThreadId),
             continueCutAnswer: inOwnChat(providerThreadId),
             promptSuggestions: inOwnChat(providerThreadId),
