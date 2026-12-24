@@ -863,7 +863,7 @@ export class ProviderAccounts {
       this.#states.get(account.id)?.state !== "error"
     )
       return;
-    this.#setState(account.id, { state: "connected", message: null });
+    this.#setState(account.id, { state: "connected", message: null, usesApiKey: this.#usesKeyLogin(account) });
   }
 
   #startCheck(account: StoredProviderAccount): Effect.Effect<void> {
