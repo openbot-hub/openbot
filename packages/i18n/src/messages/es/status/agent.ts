@@ -33,6 +33,7 @@ export const messages = {
     "Omitida: la última ejecución espera capacidad libre en el equipo que ejecuta OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Omitida: la última ejecución espera a que se inicie el proveedor",
   "status.agent.routineSkippedUsageLimit": "Omitida: se alcanzó el límite de uso",
+  "status.agent.routineSkippedNotRunning": "Omitida: OpenBot no estaba en ejecución",
   "status.agent.modelSwitchedForError": "Error del proveedor. Se cambió a {model}.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} terminó el turno sin respuesta. Se cambió a {model}.",
   "status.agent.modelSwitchedForSpentBalance":

@@ -564,6 +564,7 @@ import { type RetentionFailed, RetentionSweep } from "./retention/retention-swee
 import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { RoutineRecords } from "./routine-records";
 import {
+  type ClosedPeriod,
   type ImportedRoutineRun,
   type RoutineHoldWindow,
   readRoutineCalendarRows,
@@ -7580,6 +7581,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     options: {
       heldRoutines?: RoutineHoldWindow | undefined;
+      closedPeriod?: ClosedPeriod | undefined;
       rosterLoaded?: Effect.Effect<void> | undefined;
       beforeProviderStart?: Effect.Effect<void> | undefined;
     } = {},
@@ -7642,8 +7644,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         logger.info("Routines of agents hidden by an earlier version were turned off.", { count: paused });
       const startedAt = new Date();
       const heldRoutines = routineHoldUntilStart(options.heldRoutines, startedAt);
-      this.#routines.skipMissed(startedAt, heldRoutines);
-      this.#channelRoutines.skipMissed(startedAt, heldRoutines);
+      this.#routines.skipMissed(startedAt, heldRoutines, options.closedPeriod);
+      this.#channelRoutines.skipMissed(startedAt, heldRoutines, options.closedPeriod);
       this.#initialized = true;
       this.#memoryHold.start();
     });

@@ -80,7 +80,12 @@ When OpenBot starts, it records each routine time that passed while it was close
 times that did not come yet, and it would keep the real run from starting. A missed run with a time after
 the current time is thus false. OpenBot removes it and sets the routine back to the first time that it
 covered, but not to a time before the last change of the routine. The rule for missed runs then applies
-as usual. Runs that started, and skips that have a reason, stay.
+as usual. Runs that started, and skips that have a reason other than "OpenBot was not running", stay.
+
+The record says "Skipped: OpenBot was not running" when the first missed time is after the last time that
+the run marker (`src/main/run-marker.ts`) saw OpenBot run and before this start. In all other cases, OpenBot
+does not know the reason and the record has none: for example, when the routine timer stopped while OpenBot
+was open, or when the computer slept and OpenBot did not run again before this start.
 
 The clock can also be behind, for example in 2020 after a power cut. The missed runs are then real. When the
 current time is before the creation, the last change or an earlier run of the routine, OpenBot keeps them.
