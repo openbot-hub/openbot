@@ -68,6 +68,7 @@ interface DownloadGuard {
   until: number;
   allowed: number;
   outcomes: Promise<string>[] | null;
+  takesUnnamed: boolean;
 }
 
 function downloadName(item: chrome.downloads.DownloadItem): string {
@@ -138,12 +139,19 @@ function presenceTab(tab: chrome.tabs.Tab): ClientTab | null {
   };
 }
 
-function pagesOfSites(tabs: readonly chrome.tabs.Tab[]): chrome.tabs.Tab[] {
-  const siteTabs = new Set(tabs.filter((tab) => siteOf(tab.url)).map((tab) => tab.id));
+const openedKey = (tabId: number | undefined) => `openbot.client-browser.opened.v1.${tabId}`;
+
+async function rememberOpened(tab: chrome.tabs.Tab): Promise<void> {
+  if (tab.openerTabId !== undefined) await chrome.storage.session.set({ [openedKey(tab.id)]: true });
+}
+
+async function pagesOfSites(tabs: readonly chrome.tabs.Tab[]): Promise<chrome.tabs.Tab[]> {
+  const blank = tabs.filter((tab) => tab.url === BLANK_PAGE);
+  const opened = blank.length ? await chrome.storage.session.get(blank.map((tab) => openedKey(tab.id))) : {};
   return tabs.filter(
     (tab) =>
-      siteTabs.has(tab.id) ||
-      (tab.url === BLANK_PAGE && tab.openerTabId !== undefined && siteTabs.has(tab.openerTabId)),
+      siteOf(tab.url) !== null ||
+      (tab.url === BLANK_PAGE && (tab.openerTabId !== undefined || openedKey(tab.id) in opened)),
   );
 }
 
@@ -151,7 +159,7 @@ function buildBrowserPresence(tabs: readonly chrome.tabs.Tab[], currentTabId?: n
   const rank = (tab: chrome.tabs.Tab) => (tab.id === currentTabId ? Number.MAX_SAFE_INTEGER : (tab.lastAccessed ?? 0));
   return {
     sharing: true,
-    tabs: pagesOfSites(tabs)
+    tabs: [...tabs]
       .sort((left, right) => rank(right) - rank(left))
       .flatMap((tab) => presenceTab(tab) ?? [])
       .slice(0, CLIENT_BROWSER_LIMITS.tabs),
@@ -162,7 +170,7 @@ function buildBrowserPresence(tabs: readonly chrome.tabs.Tab[], currentTabId?: n
 async function presence(): Promise<ClientBrowserPresence> {
   if (!(await readSharingEnabled())) return { sharing: false, tabs: [] };
   const [current] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  return buildBrowserPresence(await chrome.tabs.query({}), current?.id);
+  return buildBrowserPresence(await pagesOfSites(await chrome.tabs.query({})), current?.id);
 }
 
 async function addToGroup(tabId: number): Promise<number | null> {
@@ -204,7 +212,15 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
   let downloadListenerTimer: ReturnType<typeof setTimeout> | undefined;
 
   function guardSite(site: string, event: ClientBrowserCommandEvent, labels: AskLabels): DownloadGuard {
-    const guard = downloadGuards.get(site) ?? { site, event, labels, until: 0, allowed: 0, outcomes: null };
+    const guard = downloadGuards.get(site) ?? {
+      site,
+      event,
+      labels,
+      until: 0,
+      allowed: 0,
+      outcomes: null,
+      takesUnnamed: false,
+    };
     guard.event = event;
     guard.labels = labels;
     guard.until = Date.now() + DOWNLOAD_GUARD_MS;
@@ -371,6 +387,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
     url: string,
     allowed: boolean,
     action: () => Promise<T>,
+    madeByScript: boolean,
   ): Promise<{ value: T; downloads: string[] }> {
     const site = siteOf(url);
     if (!site) return { value: await action(), downloads: [] };
@@ -378,20 +395,18 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
     const outcomes: Promise<string>[] = [];
     guard.allowed = allowed ? 1 : 0;
     guard.outcomes = outcomes;
+    guard.takesUnnamed = madeByScript;
     try {
       const deadline = Date.now() + (allowed ? DOWNLOAD_LINK_START_MS : DOWNLOAD_START_MS);
       const value = await action();
       while (!outcomes.length && Date.now() < deadline) await sleep(100);
+      guard.takesUnnamed = false;
       return { value, downloads: await Promise.all(outcomes) };
     } finally {
       if (guard.outcomes === outcomes) guard.outcomes = null;
       guard.allowed = 0;
+      guard.takesUnnamed = false;
     }
-  }
-
-  function latestGuard(): DownloadGuard | null {
-    const open = [...downloadGuards.values()].filter((guard) => guard.until > Date.now());
-    return open.sort((left, right) => right.until - left.until)[0] ?? null;
   }
 
   function guardOf(item: chrome.downloads.DownloadItem): DownloadGuard | null {
@@ -400,7 +415,8 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       const guard = site ? downloadGuards.get(site) : undefined;
       if (guard && guard.until > Date.now()) return guard;
     }
-    return !item.referrer && item.url.startsWith("data:") ? latestGuard() : null;
+    if (item.referrer || !item.url.startsWith("data:")) return null;
+    return [...downloadGuards.values()].find((guard) => guard.takesUnnamed) ?? null;
   }
 
   async function execute(event: ClientBrowserCommandEvent, labels: AskLabels): Promise<ClientBrowserAnswer> {
@@ -420,7 +436,8 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
         addToGroup: async (tabId) => {
           await addToGroup(tabId);
         },
-        watchDownloads: (url, allowed, action) => watchDownloads(event, labels, url, allowed, action),
+        watchDownloads: (url, allowed, action, madeByScript = false) =>
+          watchDownloads(event, labels, url, allowed, action, madeByScript),
         labels,
       });
       return { id: event.id, ok: true, result };
@@ -480,8 +497,15 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
   chrome.tabs.onUpdated.addListener((_tabId, change) => {
     if (change.groupId !== undefined || change.url || change.title) changed();
   });
-  chrome.tabs.onCreated.addListener(() => changed());
-  chrome.tabs.onRemoved.addListener(() => changed());
+  chrome.tabs.onCreated.addListener((tab) => {
+    void rememberOpened(tab)
+      .catch(() => undefined)
+      .finally(changed);
+  });
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    void chrome.storage.session.remove(openedKey(tabId)).catch(() => undefined);
+    changed();
+  });
   function holdDownload(item: chrome.downloads.DownloadItem, suggest: () => void): true | undefined {
     const guard = guardOf(item);
     if (!guard) {

@@ -1269,8 +1269,10 @@ window.
   the connection when a tab opens, closes or changes. A command groups its tab on attach, unless the tab
   is in another group. The presence also has the tabs that a page of a site made with a script, such as
   a report or a print view: a `blob:` tab of a web origin (sent as `blob:<origin>`), and an
-  `about:blank` tab that a web page or a `blob:` page opened. It does not attach to a tab to make the list. When the
-  tab that opened an `about:blank` tab closes, that tab leaves the list, but commands on it still work.
+  `about:blank` tab that another tab opened. It does not attach to a tab to make the list. Chrome gives
+  `openerTabId` when a page makes a tab, but clears it when another tab opens or the opener closes. So the
+  worker keeps the IDs of opened tabs in `chrome.storage.session` until they close. A blank tab that
+  the person opens has no opener and is not in the list.
 - **Connection** (`src/client-browser-link.ts`). The page that holds the server connection (the side
   panel, else the offscreen page) sends the presence when it changes (at most once in 5 s, and an
   unchanged presence only every 30 s) and at once after a reconnection. It passes each `client-browser-command` event to the worker and posts the worker's
@@ -1348,8 +1350,8 @@ window.
   command that an extension may not send), so the worker uses `chrome.downloads.onDeterminingFilename`:
   for 30 s after an agent acts on a site, Chrome holds each new download from that site (by referrer or
   address; a `blob:` address counts as its origin) until the person answers. A `data:` download with no
-  referrer, as from a `blob:` page, counts for the site of the last agent action. Allow once lets it
-  go on; Deny or no answer cancels it. Chrome waits only 15 s for a listener (`determine_filename_timeout_` in Chromium's `downloads_api.cc`), then
+  referrer names no site: it asks only while an action of the agent in a tab that a script made runs, so
+  that a download that the person starts on another site does not ask. Allow once lets it go on; Deny or no answer cancels it. Chrome waits only 15 s for a listener (`determine_filename_timeout_` in Chromium's `downloads_api.cc`), then
   saves the file while the card still waits, and `chrome.downloads.cancel` has no effect on a complete
   download. So the worker reads the state of the download after the cancel. When the file is already
   saved, Deny deletes it (`chrome.downloads.removeFile`). No answer keeps it, because it can be a

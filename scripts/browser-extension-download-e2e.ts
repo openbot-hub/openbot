@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, write
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import type { ClientBrowserCommand } from "@openbot/contracts/team-protocol/client-browser-v1";
-import { chromium } from "playwright-core";
+import { type BrowserContext, chromium, type Worker } from "playwright-core";
 import { argument, writeReport } from "./channel-e2e-support";
 
 const NAME = "browser-extension-download-e2e";
@@ -31,6 +31,23 @@ interface Scenario {
   lockFolder?: boolean;
   files: string[];
   text: RegExp;
+  flow?: (tools: FlowTools) => Promise<string>;
+}
+
+interface FlowTools {
+  context: BrowserContext;
+  worker: Worker;
+  tabId: string;
+  command: (id: string, value: ClientBrowserCommand) => Promise<CommandAnswer>;
+  listed: () => Promise<ListedTab[]>;
+  read: () => Promise<DownloadState>;
+}
+
+interface ListedTab {
+  id: string;
+  url: string;
+  title: string;
+  active: boolean;
 }
 
 interface DownloadState {
@@ -44,7 +61,82 @@ interface CommandAnswer {
   result?: { text: string; tab?: { id: string } };
 }
 
+async function openManyMadeTabs({ worker, tabId, command, listed }: FlowTools): Promise<string> {
+  const madeTabs = async (count: number) => {
+    const until = Date.now() + 5_000;
+    for (;;) {
+      const made = (await listed()).filter((tab) => tab.id !== tabId);
+      if (made.length === count || Date.now() > until) return made;
+      await sleep(100);
+    }
+  };
+  const openReport = () => command("open-report", { kind: "click", tabId, target: { css: "#open-blank" } });
+  await openReport();
+  const [first] = await madeTabs(1);
+  await openReport();
+  const counts = [(await madeTabs(2)).length];
+  await command("open-nested", { kind: "click", tabId: first?.id ?? "", target: { css: "#open-nested" } });
+  counts.push((await madeTabs(3)).length);
+  await worker.evaluate("chrome.tabs.create({ url: 'chrome://version' }).then(() => undefined)");
+  await openReport();
+  counts.push((await madeTabs(4)).length);
+  await worker.evaluate("chrome.tabs.create({ url: 'about:blank' }).then(() => undefined)");
+  await command("close-opener", { kind: "close_tab", tabId });
+  counts.push((await madeTabs(4)).length);
+  const read = await Promise.all((await listed()).map((tab) => command("read", { kind: "snapshot", tabId: tab.id })));
+  return `Listed ${counts.join(", ")}; read ${read.filter((answer) => answer.ok).length}.`;
+}
+
+async function personSavesFile({ context, tabId, command, read }: FlowTools): Promise<string> {
+  await command("act", { kind: "click", tabId, target: { css: "body" } });
+  const person = await context.newPage();
+  await person.goto(`${apiUrl}/person`);
+  await person.getByText("Save").click();
+  const until = Date.now() + 5_000;
+  let state = await read();
+  while (!state.states.includes("complete") && !state.asks.length && Date.now() < until) {
+    await sleep(100);
+    state = await read();
+  }
+  return `The person saved a file with ${state.asks.length} cards.`;
+}
+
+async function pressSaveButton({ tabId, command }: FlowTools): Promise<string> {
+  await command("focus blob", { kind: "press", tabId, key: "Tab" });
+  await command("focus data", { kind: "press", tabId, key: "Tab" });
+  return (await command("press", { kind: "press", tabId, key: "Enter" })).result?.text ?? "";
+}
+
 const SCENARIOS: Scenario[] = [
+  {
+    name: "deny a data: file that a key press saves in a blob tab",
+    link: "data",
+    madePage: "blob",
+    choice: "deny",
+    answerAfterMs: 0,
+    files: [],
+    text: /^Pressed Enter\. The download of report\.csv did not start: the person denied it\.$/u,
+    flow: pressSaveButton,
+  },
+  {
+    name: "list every tab that a script made",
+    link: "blob",
+    choice: "deny",
+    answerAfterMs: 0,
+    files: [],
+    text: /^Listed 2, 3, 4, 4; read 4\.$/u,
+    flow: openManyMadeTabs,
+  },
+  {
+    name: "a person saves a data: file on another page after the agent acted",
+    link: "data",
+    madePage: "blob",
+    choice: "deny",
+    answerAfterMs: 0,
+    files: ["mine.csv"],
+    text: /^The person saved a file with 0 cards\.$/u,
+    flow: personSavesFile,
+  },
   {
     name: "allow before Chrome saves the file",
     link: "fast",
@@ -143,7 +235,9 @@ const madePage = `<title>Report</title>${Object.entries(SAVE_LINKS)
     ([id, href]) =>
       `<button id="${id}" onclick="const link = document.createElement('a'); link.download = 'report.csv'; link.href = ${href}; link.click()">Save ${id}</button>`,
   )
-  .join("")}`;
+  .join(
+    "",
+  )}<button id="open-nested" onclick="const made = window.open(''); made.document.write('<title>Nested</title>Nested'); made.document.close()">Nested</button>`;
 const MADE_PAGE_BUTTONS = `<script>
 const page = ${JSON.stringify(madePage)};
 const button = (id, open) => { const made = document.createElement("button"); made.id = id; made.textContent = id; made.onclick = open; document.body.append(made); };
@@ -152,6 +246,8 @@ button("open-blank", () => write(window.open("")));
 button("open-popup", () => write(window.open("", "", "width=800,height=600")));
 button("open-blob", () => { window.open(URL.createObjectURL(new Blob([page], { type: "text/html" }))); });
 </script>`;
+
+const PERSON_PAGE = `<meta name="referrer" content="no-referrer"><title>Person</title><a href="data:text/csv,1,2" download="mine.csv">Save</a>`;
 
 const mock = Bun.serve({
   hostname: "127.0.0.1",
@@ -165,6 +261,7 @@ const mock = Bun.serve({
     });
     if (path === "/fast") return new Response(new Uint8Array(FILE_BYTES), { headers: attachment("video.mp4") });
     if (path === "/slow") return new Response(slowBody(), { headers: attachment("slow.mp4") });
+    if (path === "/person") return new Response(PERSON_PAGE, { headers: { "content-type": "text/html" } });
     if (path === "/page")
       return new Response(
         `<title>Video</title>${["fast", "slow"].map((id) => `<button id="${id}" onclick="location.href='/${id}'">Download ${id}</button>`).join("")}${MADE_PAGE_BUTTONS}`,
@@ -219,21 +316,27 @@ async function runScenario(scenario: Scenario) {
     const opened = await command("open", { kind: "open", url: `${apiUrl}/page` });
     const openedId = opened.result?.tab?.id;
     assert.ok(openedId, `The agent must open the page: ${opened.error ?? ""}`);
+    const listed = async () =>
+      (await page.evaluate<{ tabs: ListedTab[] }>(`chrome.runtime.sendMessage({ kind: "openbot-browser-presence" })`))
+        .tabs;
     let tabId = openedId;
     if (scenario.madePage) {
       await command("open-made", { kind: "click", tabId, target: { css: `#open-${scenario.madePage}` } });
-      const presence = await page.evaluate<{ tabs: { id: string; url: string; active: boolean }[] }>(
-        `chrome.runtime.sendMessage({ kind: "openbot-browser-presence" })`,
-      );
-      const made = presence.tabs.find((tab) => tab.active && tab.id !== openedId);
+      const tabs = await listed();
+      const made = tabs.find((tab) => tab.active && tab.id !== openedId);
       assert.equal(made?.url, scenario.madePage === "blob" ? `blob:${apiUrl}` : "about:blank", "The list has the tab.");
       tabId = made?.id ?? "";
-      assert.equal(presence.tabs.length, 2, "The list has no blank tab that no page opened.");
+      assert.equal(tabs.length, 2, "The list has no blank tab that no page opened.");
     }
 
     const startedAt = Date.now();
     const answers: CommandAnswer[] = [];
-    const click = command("click", { kind: "click", tabId, target: { css: `#${scenario.link}` } }).then((value) => {
+    const run = scenario.flow
+      ? scenario
+          .flow({ context, worker, tabId, command, listed, read })
+          .then((text) => ({ ok: true, result: { text } }))
+      : command("click", { kind: "click", tabId, target: { css: `#${scenario.link}` } });
+    const click = run.then((value) => {
       answers.push(value);
     });
     let askedAt: number | null = null;
@@ -287,7 +390,8 @@ results.forEach((result, index) => {
   if (!scenario.text.test(text)) failures.push(`${scenario.name}: the agent got "${text}"`);
   if (files.map(({ file }) => file).join() !== scenario.files.join())
     failures.push(`${scenario.name}: the folder has ${JSON.stringify(files)}`);
-  if (files.some(({ bytes }) => bytes !== FILE_BYTES)) failures.push(`${scenario.name}: the file is not complete`);
+  if (files.some(({ file, bytes }) => file.endsWith(".mp4") && bytes !== FILE_BYTES))
+    failures.push(`${scenario.name}: the file is not complete`);
   const late = scenario.link === "fast" && (scenario.choice === null || scenario.answerAfterMs === LATE_MS);
   if (savedWhileAsking !== late) failures.push(`${scenario.name}: saved while the card waited is ${savedWhileAsking}`);
 });
