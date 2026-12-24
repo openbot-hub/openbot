@@ -720,6 +720,7 @@ import {
   PROMPT_CACHE_TTL_CAPABILITY,
   PROMPT_CACHE_TTL_PI_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-cache-ttl-v1";
+import { AGENT_TASK_CONTINUED_ANSWER_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-continued-answer-v1";
 import { agentTaskCodec } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { addRecipientThreads, TEAMMATE_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/teammate-threads-v1";
 import {
@@ -12661,15 +12662,24 @@ try {
       updatedAt: "2026-12-23T10:00:00.000Z",
       closedAt: null,
       startedByAgentId: "agent-ada",
+      continuedAnswerId: "task-report:task-pricing:turn-1",
     };
+    const wireTask = (capabilities: string[]) =>
+      agentTaskCodec(agentTaskWire(startedTask, new Set(capabilities)));
     const wireStarter = (capabilities: string[]) =>
-      field(
-        parseJson(JSON.stringify(agentTaskCodec(agentTaskWire(startedTask, new Set(capabilities))))),
-        "startedByAgentId",
-      );
+      field(parseJson(JSON.stringify(wireTask(capabilities))), "startedByAgentId");
+    const wireContinuedAnswer = (capabilities: string[]) =>
+      field(parseJson(JSON.stringify(wireTask(capabilities))), "continuedAnswerId");
     check(
       "a thread names the agent that started it only with teammate-threads-v1",
       wireStarter([TEAMMATE_THREADS_CAPABILITY]) === "agent-ada" && wireStarter([]) === undefined,
+    );
+    check(
+      "a thread names the answer that it continues only with agent-task-continued-answer-v1, which protocol 9 does not have",
+      wireContinuedAnswer([AGENT_TASK_CONTINUED_ANSWER_CAPABILITY]) === startedTask.continuedAnswerId &&
+        wireContinuedAnswer([]) === undefined &&
+        teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).includes(AGENT_TASK_CONTINUED_ANSWER_CAPABILITY) &&
+        !teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).includes(AGENT_TASK_CONTINUED_ANSWER_CAPABILITY),
     );
   }
 

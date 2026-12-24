@@ -1004,6 +1004,7 @@ export class OpenBotToolRouter {
           Effect.catch(() => Effect.succeed(null)),
         ),
       recentThreads: (agentId, after, limit, last) => options.tasks.recent(agentId, after, limit, last),
+      taskWorks: (task) => options.tasks.works(task),
       waitingMessages: (agentId, threadId) => {
         const taskId = options.tasks.taskForThread(threadId);
         return taskId === null

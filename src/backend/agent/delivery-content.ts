@@ -267,6 +267,7 @@ export interface TaskReportState {
   title: string;
   outcome: "completed" | "failed" | "interrupted" | "stopped" | null;
   closed: boolean;
+  working: boolean;
   stillRunning: ReadonlyArray<{ taskId: string; title: string }>;
   queued: ReadonlyArray<{ taskId: string; title: string; hold: AgentTaskHold }>;
   resultsShown: boolean;
@@ -662,7 +663,9 @@ function taskReportFraming(
           ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, stopped before it finished. The text below is its last answer, or its title when it gave none, so part of the work can be done.`
           : report === null || report.closed
             ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, is closed. The text below is its last answer, or its title when it gave none.`
-            : `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended its turn. The text below is its final answer.`;
+            : report.working
+              ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended a turn but still works. The text below is its answer so far, not its final answer. Do not treat the work as done: another report comes when the task ends its next turn.`
+              : `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended its turn. The text below is its final answer.`;
   const running = report?.stillRunning.length
     ? [`Still running: ${report.stillRunning.map((other) => `"${other.title}" (taskId ${other.taskId})`).join(", ")}.`]
     : [];
