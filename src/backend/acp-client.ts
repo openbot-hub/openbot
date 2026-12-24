@@ -7001,7 +7001,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           : (error instanceof RequestError && dataHttpStatus(error.data) === 403) || isForbiddenReply(detail);
       const refusedRequest = this.#flavor.refusedRequest?.(error, message, detail) === true;
       const missingModel =
-        message === detail && causeCode === "model_not_found" && !refusedRequest && MISSING_MODEL.test(detail);
+        error instanceof RequestError &&
+        message === detail &&
+        causeCode === "model_not_found" &&
+        !refusedRequest &&
+        MISSING_MODEL.test(detail);
       this.emit("notification", {
         method: "error",
         params: {
