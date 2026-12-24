@@ -580,6 +580,15 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           steps: runs.steps(run.id).map(shownStep),
         });
         const titleOf = (workflowId: string) => store.detail(workflowId)?.summary.title ?? "";
+        const refreshStartWaits = () => {
+          for (const [stepId, shown] of queuedSteps) {
+            const step = runs.step(stepId);
+            const delivery = step && queuedDelivery(step);
+            if (!delivery || waitKey(delivery) === shown) continue;
+            queuedSteps.set(stepId, waitKey(delivery));
+            changed(step.workflowId);
+          }
+        };
         const settle = (step: StoredWorkflowStep, end: WorkflowStepEnd) => {
           queuedSteps.delete(step.id);
           const ended = runs.settleStep(step.id, end, now());
@@ -1740,6 +1749,14 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
 
         const notice = Effect.fn("Workflows.notice")(function* (event: AgentEvent) {
           if (!workflowNoticeEvent(event)) return;
+          if (event.type === "status")
+            return yield* Effect.sync(refreshStartWaits).pipe(
+              Effect.catchCause((cause) =>
+                Effect.sync(() =>
+                  logger.warn("Could not refresh the waiting workflow steps.", { cause: String(cause) }),
+                ),
+              ),
+            );
           yield* requestSweep();
         });
 

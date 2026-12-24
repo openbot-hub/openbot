@@ -14,14 +14,8 @@ import {
   type WorkflowStepStartWait,
 } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
-import {
-  isFixedSourceText,
-  isPlainSourceText,
-  isPoolSignInText,
-  matchingSourceKeys,
-  sourceText,
-} from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { isFixedSourceText, isPoolSignInText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
 import { Cause, Deferred, Effect, Exit, Result, Schema } from "effect";
@@ -2518,8 +2512,8 @@ export class DrainScheduler {
     const provider = this.#store.providerOf(agentId);
     if (provider && keys.includes("error.provider.serviceUnreachable"))
       return sourceText("error.provider.serviceUnreachableTryAgain", { provider: providerLabel(provider) });
-    return isPlainSourceText(text) && !keys.some((key) => RETRY_PROMISE_KEYS.has(key))
-      ? text
+    return keys.length > 0 && !keys.some((key) => RETRY_PROMISE_KEYS.has(key))
+      ? redactText(text)
       : this.#taskStartFailedText(agentId);
   }
 

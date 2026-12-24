@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { WorkflowGraph, WorkflowRunDetail, WorkflowStep } from "@openbot/contracts/ipc";
+import type { AgentStatus, WorkflowGraph, WorkflowRunDetail, WorkflowStep } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -18,6 +18,14 @@ import { createWorkflows, type WorkflowsHandle } from "../src/backend/workflows/
 const OUT = resolve(import.meta.dirname, "../.openbot-build/workflow-agent-step-e2e");
 const WAIT_MS = 5_000;
 const STEP_NAME = "Research competitors";
+const PROVIDER_STATUS: AgentStatus = {
+  phase: "starting",
+  cliVersion: null,
+  auth: { kind: "unknown" },
+  capabilities: { chat: "ready", browser: "ready", computerUse: "ready" },
+  message: null,
+  fullAccess: true,
+};
 
 interface Report {
   checks: string[];
@@ -399,7 +407,17 @@ try {
       { step, updates },
     );
   }
+  const afterStatusEvent = async () => {
+    published.length = 0;
+    await Effect.runPromise(workflows.notice({ type: "status", status: PROVIDER_STATUS }));
+    for (let turn = 0; turn < 50; turn += 1) await new Promise((done) => setImmediate(done));
+    return published.filter((id) => id === waits.workflowId).length;
+  };
+  providerWait = { provider: "ChatGPT", retryAt: "2026-12-24T14:50:00.000Z" };
+  check("a provider status event refreshes the start wait", (await afterStatusEvent()) === 1);
+  check("the same provider status event sends no second update", (await afterStatusEvent()) === 0);
   waitsInQueue = false;
+  check("a provider status event starts no other workflow work", (await afterStatusEvent()) === 0);
   const started = await shownWait();
   check(
     "a step that starts shows no start wait",
