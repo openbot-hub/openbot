@@ -61,7 +61,8 @@ export function isNonActionableCodexWarning(message: string): boolean {
     message.startsWith("Codex could not update marketplace") ||
     message.startsWith("This session was recorded with model ") ||
     message.startsWith("Model metadata for ") ||
-    message.startsWith("`[features].multi_agent` is deprecated.")
+    message.startsWith("`[features].multi_agent` is deprecated.") ||
+    message.startsWith("Your account was flagged for potentially high-risk cyber activity")
   );
 }
 
@@ -114,6 +115,29 @@ export function isCodexCompactionRefusal(error: unknown): boolean {
     error.code === -32603 &&
     error.message.startsWith("failed to submit turn input: ActiveTurnNotSteerable { turn_kind: Compact")
   );
+}
+
+const CODEX_POLICY_NETWORK_REFUSAL = "sandboxPolicy exceeds the built-in permissions";
+const CODEX_MANAGED_POLICY_REFUSALS = [
+  CODEX_POLICY_NETWORK_REFUSAL,
+  "managed requirements do not allow",
+  "sandboxPolicy.writableRoots exceeds the selected workspace roots",
+];
+
+function isCodexRequestRefusal(error: unknown, prefixes: readonly string[]): boolean {
+  return (
+    error instanceof AppServerError &&
+    error.code === -32600 &&
+    prefixes.some((prefix) => error.message.startsWith(prefix))
+  );
+}
+
+export function isCodexPolicyNetworkRefusal(error: unknown): boolean {
+  return isCodexRequestRefusal(error, [CODEX_POLICY_NETWORK_REFUSAL]);
+}
+
+export function isCodexManagedPolicyRefusal(error: unknown): boolean {
+  return isCodexRequestRefusal(error, CODEX_MANAGED_POLICY_REFUSALS);
 }
 
 export function isCodexThreadInUse(error: unknown): boolean {

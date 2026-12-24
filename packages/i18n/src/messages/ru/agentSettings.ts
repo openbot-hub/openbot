@@ -219,8 +219,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "Уведомлять меня",
   "agentSettings.notificationLevel.server": "{level} (по умолчанию на сервере)",
-  "agentSettings.notificationLevel.note":
-    "Этот выбор действует только для вас и на всех ваших устройствах. Если уведомления сервера выключены или выбрано «Ничего», этот агент тоже молчит.",
+  "agentSettings.notificationLevel.note": "Этот выбор действует только для вас и на всех ваших устройствах.",
   "agentSettings.newChat.title": "Новый чат",
 
   "agentSettings.newChat.description":

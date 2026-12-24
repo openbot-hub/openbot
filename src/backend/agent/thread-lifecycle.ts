@@ -354,6 +354,7 @@ export class ThreadLifecycle {
   readonly #asksFirst: (agentId: string) => boolean;
   readonly #pendingHandoffs = new Map<string, string>();
   readonly #routineSources = new Map<string, { threadId: string; messageId: string }>();
+  readonly #codexClientsWithoutNetwork = new WeakSet<AgentClient>();
   readonly #failedTurnImages = new Map<string, readonly string[]>();
   readonly #refusedFiles = new Map<string, readonly string[]>();
   readonly #givenTurnContext = new Map<string, string | null>();
@@ -1177,6 +1178,7 @@ export class ThreadLifecycle {
   ) {
     const refreshAtStart = this.#pendingRuntimeRefreshes.get(owner.id);
     const givenContext = yield* this.#turnContextKey(owner, client);
+    const givenSharedInstructions = sharedInstructionsFingerprint(this.#sharedInstructions());
     const { agent, mcpServers, toolRuntimes, own, environment, proxy, instructionsFile, params } =
       yield* this.#startParams(owner, client, publicThreadId);
     const mcpSet = this.#mcpSetFingerprint(mcpServers, toolRuntimes);
@@ -1220,6 +1222,7 @@ export class ThreadLifecycle {
             externalThreadId,
             this.toolFingerprint(agent, mcpServers, own, approvals, toolRuntimes, environment, proxy, instructionsFile),
             approvals,
+            givenSharedInstructions,
           );
         } else if (instructionsFixedAtStart(client)) {
           yield* this.#writeToolManifest(externalThreadId, instructionsFingerprint(instructionsFile), []);
@@ -1429,9 +1432,13 @@ export class ThreadLifecycle {
           ...CODEX_DIRECT_ONLY_NAMESPACES,
           ...codexDirectMcpNamespaces(servers),
         ],
-        ...(yield* codexSandboxConfig(agent, this.#store.sharedRoot, this.writeAreas(), workspaceRoots).pipe(
-          toThreadOperationFailed,
-        )),
+        ...(yield* codexSandboxConfig(
+          agent,
+          this.#store.sharedRoot,
+          this.writeAreas(),
+          workspaceRoots,
+          this.codexNetworkAccess(client),
+        ).pipe(toThreadOperationFailed)),
         ...Object.fromEntries(
           Object.entries({ ...this.#codexCommandCertificates(), ...environment }).map(([name, value]) => [
             `shell_environment_policy.set.${name}`,
@@ -1552,11 +1559,11 @@ export class ThreadLifecycle {
     sessionId: string,
     fingerprint: string,
     approvals: CodexToolApprovals,
+    sharedInstructions = "",
   ) {
+    const lines = [fingerprint, JSON.stringify(approvals), ...(sharedInstructions ? [sharedInstructions] : [])];
     yield* threadIo(() => mkdir(this.toolManifestDirectory(), { recursive: true, mode: 0o700 }));
-    yield* threadIo(() =>
-      writeFile(this.toolManifestPath(sessionId), `${fingerprint}\n${JSON.stringify(approvals)}`, { mode: 0o600 }),
-    );
+    yield* threadIo(() => writeFile(this.toolManifestPath(sessionId), lines.join("\n"), { mode: 0o600 }));
   });
 
   #proxyFingerprint(configs: readonly McpServerConfig[]): Effect.Effect<string | null, ThreadOperationFailed> {
@@ -1633,6 +1640,14 @@ export class ThreadLifecycle {
 
   writeAreas(): string[] {
     return agentWriteAreas(this.#store.list(), this.#store.sharedRoot);
+  }
+
+  codexNetworkAccess(client: AgentClient): boolean {
+    return !this.#codexClientsWithoutNetwork.has(client);
+  }
+
+  turnOffCodexNetwork(client: AgentClient): void {
+    this.#codexClientsWithoutNetwork.add(client);
   }
 
   #computerUseParam(agent: AgentSummary, client: AgentClient): { computerUse?: false } {
@@ -1727,8 +1742,7 @@ export class ThreadLifecycle {
     const section = this.#sectionTeammates(agent.id);
     const approvals = this.#toolApprovals(configs, own);
     const instructionsFile = yield* this.#instructionsFile(agent, client);
-    const newline = stored.success.indexOf("\n");
-    const storedFingerprint = newline < 0 ? stored.success : stored.success.slice(0, newline);
+    const [storedFingerprint, storedApprovals, givenSharedInstructions = ""] = stored.success.split("\n");
     const matches = (sessionApprovals: CodexToolApprovals, sections: readonly (SectionTeammates | null)[]) =>
       threadStep(() =>
         sections.some(
@@ -1750,19 +1764,33 @@ export class ThreadLifecycle {
     const fingerprint = yield* threadStep(() =>
       this.toolFingerprint(agent, configs, own, approvals, toolRuntimes, environment, proxy, instructionsFile),
     );
-    if (storedFingerprint === fingerprint) return true;
+    if (storedFingerprint === fingerprint)
+      return yield* this.#keepsSharedInstructions(client, sessionId, givenSharedInstructions);
     if (section && (yield* matches(approvals, [section]))) {
-      yield* this.#writeToolManifest(sessionId, fingerprint, approvals);
-      return true;
+      yield* this.#writeToolManifest(sessionId, fingerprint, approvals, givenSharedInstructions);
+      return yield* this.#keepsSharedInstructions(client, sessionId, givenSharedInstructions);
     }
-    if (newline < 0) return false;
-    const sessionApprovals = yield* threadStep(() =>
-      decodeToolApprovals(JSON.parse(stored.success.slice(newline + 1))),
-    ).pipe(Effect.orElseSucceed(() => null));
+    if (storedApprovals === undefined) return false;
+    const sessionApprovals = yield* threadStep(() => decodeToolApprovals(JSON.parse(storedApprovals))).pipe(
+      Effect.orElseSucceed(() => null),
+    );
     if (!sessionApprovals || approvalRevoked(sessionApprovals, approvals)) return false;
     if (!(yield* matches(sessionApprovals, section ? [null, section] : [null]))) return false;
-    yield* this.#writeToolManifest(sessionId, fingerprint, approvals);
-    return true;
+    yield* this.#writeToolManifest(sessionId, fingerprint, approvals, givenSharedInstructions);
+    return yield* this.#keepsSharedInstructions(client, sessionId, givenSharedInstructions);
+  });
+
+  readonly #keepsSharedInstructions = Effect.fn("ThreadLifecycle.keepsSharedInstructions")(function* (
+    this: ThreadLifecycle,
+    client: AgentClient,
+    sessionId: string,
+    given: string,
+  ) {
+    if (given === sharedInstructionsFingerprint(this.#sharedInstructions())) return true;
+    const holder = this.#conversation.openClientFor(sessionId) ?? client;
+    if (!holder.running || !holder.archiveEndsWork) return false;
+    const work = yield* Effect.result(holder.archiveEndsWork(sessionId));
+    return Result.isFailure(work) || work.success;
   });
 
   #instructions(
@@ -2494,6 +2522,11 @@ function instructionsFingerprint({ found }: InstructionsFileInPrompt): string {
   return createHash("sha256")
     .update(JSON.stringify(found && [found.fileName, found.text, found.truncated]))
     .digest("hex");
+}
+
+function sharedInstructionsFingerprint({ enabled, aboutUser, rules }: HostSharedInstructions): string {
+  const texts = enabled ? [aboutUser.trim(), rules.trim()] : [];
+  return texts.some(Boolean) ? createHash("sha256").update(JSON.stringify(texts)).digest("hex") : "";
 }
 
 function missingSessionFile(error: unknown): boolean {

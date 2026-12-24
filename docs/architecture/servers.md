@@ -700,9 +700,10 @@ logical session. The mobile app does not use it.
 `voice-transcription-v1` (`team-protocol/voice-transcription-v1.ts`) lets any member have the host turn
 a short recording into text. `POST /v1/voice/transcribe` takes the raw body (over WebRTC, a file upload):
 a WAV file of 16 kHz mono 16-bit PCM, at most `VOICE_AUDIO_LIMITS.maximumWavBytes` (120 seconds). The
-host answers `{ text }`; the text goes to no agent. The host uses its own speech recognition, as a video
-transcription does (`application-services.ts`): its voice server when it dictates, else the model of
-Settings → Voice when it is ready (a model on the host, or Groq with the host's key). When that model is
+host answers `{ text }`; the text goes to no agent. The host uses its own speech recognition
+(`application-services.ts`): its voice server when it dictates, else the model of Settings → Voice when
+it is ready (a model on the host, or Groq with the host's key). `read_video` does the same and also uses
+ElevenLabs with the host's key, which this route refuses. When the model of this route is
 a local model that is not on the host, the request starts its download and answers 409
 `error.voice.host.preparing`; any other missing recognizer is 409 `error.voice.host.notSetUp`. A WAV that
 is not valid is 400, and a longer one is 413. The host advertises the capability to protocol 10 clients
@@ -1634,7 +1635,8 @@ to choose a reason: a password manager sync would delay the card.
 The host adds the field only for a client with the capability. A client decodes a present value and
 refuses an unknown one. The secret card on the desktop, the web client and mobile shows one line that
 says why; an older host or client shows the card with no reason. The agent still gets its own
-`vaultSkipped` text in the tool result.
+`vaultSkipped` text in the tool result. When the named login is in the OpenBot Vault and this agent can use
+it, but it is for another site, that text names the site of the login and the site of the field (#38803).
 
 ### Skill events
 
@@ -1984,7 +1986,9 @@ switch description says this. `developerInstructionParts` adds them after the ag
 The prompt names the author of About me as the owner or an admin of the server, so the agent does not
 take each member who writes to it for that person.
 The side question prompt adds them too. A change of the text that agents get unloads the agents'
-threads, so the next turn uses the new texts. Instance transfer copies
+threads, so the next turn uses the new texts. Codex keeps the instructions of a session, so there the
+next turn starts a new Codex session
+(see [Prompt-driven agent profiles](agents.md#prompt-driven-agent-profiles)). Instance transfer copies
 them. A host without the capability shows no switch, and its agents get no shared texts.
 
 `host-restart-v1` lets an owner or admin restart a self-hosted server from Restart server in the

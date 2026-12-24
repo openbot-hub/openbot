@@ -799,6 +799,7 @@ import {
   PROVIDER_DOWNLOAD_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-download-v1";
 import {
+  decodeDiscoveredModels,
   PROVIDER_DETECTION_CAPABILITY,
   PROVIDER_DETECTION_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-detection-v1";
@@ -5065,7 +5066,7 @@ try {
           discoverModels: (input) =>
             Effect.sync(() => {
               record("discoverModels", input);
-              return { models: [{ id: "llama3" }] };
+              return { baseUrl: "http://127.0.0.1:11434/v1", models: [{ id: "llama3" }] };
             }),
         },
         settings: {
@@ -28848,6 +28849,11 @@ try {
       ...v9,
       json: discover,
     });
+    const readsAddress = await call("POST", PROVIDER_DETECTION_ROUTES.discoverModels, {
+      token: adaToken,
+      ...v9,
+      json: { ...discover, readsBaseUrl: true },
+    });
     const answers = JSON.stringify([read.body, updated.body, servers.body, found.body, models.body]);
     check(
       "an admin reads and sets where the host looks, scans its model servers and agents, and lists the models of one address; no answer carries a key or a header value",
@@ -28861,8 +28867,10 @@ try {
         found.status === 200 &&
         isDeepStrictEqual(found.body, { agents: [DETECTED_AGENT] }) &&
         models.status === 200 &&
-        isDeepStrictEqual(models.body, { models: [{ id: "llama3" }] }) &&
-        isDeepStrictEqual(callsOf("discoverModels"), [[discover]]) &&
+        isDeepStrictEqual(models.body, { baseUrl: "http://127.0.0.1:11434/v1", models: [{ id: "llama3" }] }) &&
+        decodeDiscoveredModels(models.body).baseUrl === "http://127.0.0.1:11434/v1" &&
+        readsAddress.status === 200 &&
+        isDeepStrictEqual(callsOf("discoverModels"), [[discover], [{ ...discover, readsBaseUrl: true }]]) &&
         !answers.includes("sk-detection-secret") &&
         !answers.includes("header-secret"),
       [summary(read), summary(updated), summary(servers), summary(found), summary(models)],

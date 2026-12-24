@@ -381,6 +381,8 @@ export const messages = {
     "{provider} no aceptó el espacio de trabajo que elegiste. Vuelve a iniciar sesión y elige tu cuenta personal u otro espacio de trabajo.",
   "error.provider.codexThreadInUse":
     "Otra app de Codex tiene este chat abierto, como la app de escritorio de Codex, Codex CLI o una extensión de IDE. Solo una app a la vez puede escribir en un chat de Codex. Cierra el chat en esa app y vuelve a enviar tu mensaje.",
+  "error.provider.codexManagedPolicyRefused":
+    "La política de Codex de tu organización no permite el acceso que usa este agente. Pide a tu administrador que cambie la política o elige otro proveedor para este agente.",
   "error.provider.realtimeLimitZero":
     "Linux detuvo el proveedor porque OpenBot tiene un límite de CPU en tiempo real de 0. El límite viene de tu sistema. Instala e inicia rtkit (`rtkit-daemon`), ejecuta `systemctl --user restart xdg-desktop-portal` y luego reinicia OpenBot. Reiniciar solo xdg-desktop-portal no sirve mientras falte rtkit.",
   "error.provider.cpuUnsupported": "El procesador de este equipo no puede ejecutar este proveedor. Usa otro proveedor.",
@@ -878,6 +880,8 @@ export const messages = {
   "error.provider.museConnectionFailed":
     "Falló la conexión con Muse Code. Reanuda la conversación para recuperar su historial guardado.",
   "error.provider.museChatStopped": "Muse Code se detuvo durante esta respuesta. Envía tu mensaje de nuevo.",
+  "error.provider.museSessionInUse":
+    "Muse Code todavía mantiene este chat abierto desde un inicio anterior, así que no puede continuarlo ahora. Espera un minuto y vuelve a enviar tu mensaje. Si no funciona, reinicia OpenBot en el equipo donde se ejecuta este agente.",
   "error.provider.museUnknownSession": "Sesión de Muse Code desconocida.",
   "error.provider.museInvalidToolResult": "Resultado de herramienta de OpenBot no válido.",
   "error.provider.museMcpRequired": "Muse Code debe admitir servidores MCP de sesión.",

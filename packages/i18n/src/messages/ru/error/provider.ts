@@ -374,6 +374,8 @@ export const messages = {
     "{provider} не принял выбранное рабочее пространство. Войдите снова и выберите личный аккаунт или другое рабочее пространство.",
   "error.provider.codexThreadInUse":
     "Этот чат открыт в другом приложении Codex, например в приложении Codex для компьютера, Codex CLI или расширении IDE. Писать в чат Codex может только одно приложение одновременно. Закройте чат в том приложении, затем отправьте сообщение ещё раз.",
+  "error.provider.codexManagedPolicyRefused":
+    "Политика Codex вашей организации не разрешает доступ, который использует этот агент. Попросите администратора изменить политику или выберите для этого агента другого поставщика.",
   "error.provider.realtimeLimitZero":
     "Linux остановил провайдера, потому что у OpenBot ограничение процессорного времени реального времени равно 0. Это ограничение задаёт ваша система. Установите и запустите rtkit (`rtkit-daemon`), выполните `systemctl --user restart xdg-desktop-portal`, затем перезапустите OpenBot. Один перезапуск xdg-desktop-portal не поможет, пока rtkit не установлен.",
   "error.provider.cpuUnsupported":
@@ -869,6 +871,8 @@ export const messages = {
   "error.provider.museConnectionFailed":
     "Не удалось подключиться к Muse Code. Возобновите диалог, чтобы восстановить его сохранённую историю.",
   "error.provider.museChatStopped": "Muse Code остановился во время этого ответа. Отправьте сообщение ещё раз.",
+  "error.provider.museSessionInUse":
+    "Muse Code всё ещё держит этот чат открытым с прошлого запуска и пока не может его продолжить. Подождите минуту и отправьте сообщение ещё раз. Если не поможет, перезапустите OpenBot на компьютере, где работает этот агент.",
   "error.provider.museUnknownSession": "Неизвестная сессия Muse Code.",
   "error.provider.museInvalidToolResult": "Некорректный результат инструмента OpenBot.",
   "error.provider.museMcpRequired": "Muse Code должен поддерживать серверы MCP для сессии.",

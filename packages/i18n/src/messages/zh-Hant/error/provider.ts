@@ -332,6 +332,8 @@ export const messages = {
     "{provider} 不接受你選擇的工作區。請重新登入，並選擇你的個人帳戶或其他工作區。",
   "error.provider.codexThreadInUse":
     "另一個 Codex 應用（例如 Codex 桌面應用、Codex CLI 或 IDE 擴充功能）開啟了此聊天。同一時間只有一個應用可以寫入 Codex 聊天。請在該應用中關閉此聊天，然後重新發送訊息。",
+  "error.provider.codexManagedPolicyRefused":
+    "你所在組織的 Codex 策略不允許此代理使用的存取權限。請讓管理員更改策略，或為此代理選擇其他供應商。",
   "error.provider.realtimeLimitZero":
     "由於 OpenBot 的即時 CPU 限制為 0，Linux 停止了該提供方。此限制來自你的系統。請安裝並啟動 rtkit（`rtkit-daemon`），執行 `systemctl --user restart xdg-desktop-portal`，然後重新啟動 OpenBot。缺少 rtkit 時，僅重新啟動 xdg-desktop-portal 沒有作用。",
   "error.provider.cpuUnsupported": "這台電腦的處理器無法執行此供應商。請使用其他供應商。",
@@ -772,6 +774,8 @@ export const messages = {
   "error.provider.museRequestUnsupported": "Muse Code 伺服器請求不受支援。",
   "error.provider.museConnectionFailed": "Muse Code 連線失敗。請恢復該對話，以找回它已儲存的歷史。",
   "error.provider.museChatStopped": "Muse Code 在這次回覆中停止了。請重新發送你的訊息。",
+  "error.provider.museSessionInUse":
+    "Muse Code 仍在保持之前啟動時開啟的這個聊天，所以現在無法繼續。請等一分鐘後重新發送訊息。如果仍然不行，請在執行這個智慧體的電腦上重新啟動 OpenBot。",
   "error.provider.museUnknownSession": "找不到這個 Muse Code 會話。",
   "error.provider.museInvalidToolResult": "OpenBot 工具結果無效。",
   "error.provider.museMcpRequired": "Muse Code 需要支援會話級別的 MCP 伺服器。",

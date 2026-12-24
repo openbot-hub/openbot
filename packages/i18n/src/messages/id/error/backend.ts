@@ -100,6 +100,10 @@ export const messages = {
     "Waktu pemadatan obrolan ini habis sehingga OpenBot menghentikannya. Obrolan tidak berubah. Pesan yang menunggu kini dikirim ke agen.",
   "error.backend.providerModelAtCapacity":
     "Kapasitas model sudah penuh. Penyedia akan mencoba lagi dalam beberapa menit. Untuk langsung melanjutkan, hentikan giliran dan pilih model lain.",
+  "error.backend.providerModelRerouted":
+    "OpenAI menjawab dengan {toModel}, bukan {fromModel}. Pengaturan agen Anda tidak berubah.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI menjawab dengan {toModel}, bukan {fromModel}, karena akun ini ditandai atas kemungkinan aktivitas siber berisiko tinggi. Untuk menggunakan lagi model yang dipilih, verifikasi akun di OpenAI.",
   "error.backend.providerRetrying":
     "Penyedia sudah {attempts} kali gagal memproses permintaan ini dan sedang mencoba lagi. Jika agen tidak melanjutkan, hentikan giliran.",
   "error.backend.providerRetryingNetwork":

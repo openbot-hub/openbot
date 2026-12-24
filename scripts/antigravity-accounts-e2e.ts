@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -220,6 +221,7 @@ interface Report {
     "afterReconnect" | "offline" | "recovered",
     { sent: number; reading: boolean; verifyAccount: boolean; failed: boolean }
   >;
+  signInAfterExit?: { joinsWithSameEnvironment: boolean; joinsWithChangedEnvironment: boolean };
   busyReconnect?: { error: string; loggedOut: boolean; agentProcessKept: boolean };
   reconnect?: { logoutFirst: boolean; agentProcessStopped: boolean; accountState: string | undefined };
   remove?: { folderLeft: boolean; rows: number };
@@ -425,6 +427,15 @@ function accountRows(runtime: ProviderRuntime): ProviderAccountStatus[] | undefi
   return runtime.status().providers?.find((row) => row.id === "antigravity")?.accounts;
 }
 
+async function exitUntilStopped(runtime: ProviderRuntime): Promise<void> {
+  while (runtime.status().phase !== "blocked") {
+    await until("the shared process", async () => runtime.currentClient("antigravity") !== null);
+    const shared = runtime.currentClient("antigravity");
+    assert.ok(shared instanceof EventEmitter);
+    shared.emit("exit", new Error("The shared process stopped."));
+  }
+}
+
 async function stop(runtime: ProviderRuntime): Promise<void> {
   for (const client of await runCauseEffect(runtime.dispose())) await runCauseEffect(client.stop());
 }
@@ -579,6 +590,26 @@ async function updateWithoutModels(
   } finally {
     await rm(withoutModels, { force: true });
     await stop(updated);
+  }
+}
+
+async function joinsAfterSignIn(name: string, changesEnvironment: boolean): Promise<boolean> {
+  const { accounts, added } = await geminiFolders(name, { versions: [], log: "", addedAccount: true });
+  assert.ok(added);
+  const gemini = createRuntime(await cli("1.6.1"), accounts, null);
+  try {
+    const created = await runCauseEffect(
+      agents.createAgent({ name: `Agent ${name}`, description: "", avatarSeed: "exit", avatarHue: null }),
+    );
+    const agent = { ...created, provider: "antigravity" as const, providerAccountId: added.id };
+    await runCauseEffect(gemini.ensureAgentClient(agent));
+    await exitUntilStopped(gemini);
+    if (changesEnvironment) await runCauseEffect(gemini.reloadAgentEnvironment());
+    await runCauseEffect(gemini.connectProvider("antigravity", openPage));
+    await until("the sign-in after the exit", async () => gemini.currentClient("antigravity") !== null);
+    return gemini.agentClientCurrent(agent);
+  } finally {
+    await stop(gemini);
   }
 }
 
@@ -1279,6 +1310,17 @@ try {
     ownAgentAfterAccess: null,
   });
   const noModels = sourceText("error.provider.geminiNoModels");
+  report.signInAfterExit = {
+    joinsWithSameEnvironment: await joinsAfterSignIn("exit-same", false),
+    joinsWithChangedEnvironment: await joinsAfterSignIn("exit-changed", true),
+  };
+  assert.ok(report.signInAfterExit.joinsWithSameEnvironment, "a sign-in of the first account does not hold the agent");
+  assert.equal(
+    report.signInAfterExit.joinsWithChangedEnvironment,
+    false,
+    "new turns do not join a process that has the old variables",
+  );
+
   report.shortGoogleFailure = await shortGoogleFailure();
   assert.deepEqual(
     report.shortGoogleFailure,

@@ -124,6 +124,7 @@ import { DashboardRefresher, dashboardCommandEnvironment } from "../backend/dash
 import { DASHBOARD_FILE, DashboardStore } from "../backend/dashboard-store";
 import { diskRestoreEnded, diskRestoring } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
+import { followUpMemberActive } from "../backend/follow-ups/sources";
 import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../backend/library-folders-store";
 import { MailboxStore } from "../backend/mailbox-store";
 import { MCP_OAUTH_REDIRECT_PORT, McpOAuth } from "../backend/mcp-oauth-provider";
@@ -140,7 +141,7 @@ import { WhatsAppRuntime } from "../backend/messaging/whatsapp/whatsapp-runtime"
 import { WhatsAppAgentRuntime, whatsAppAgentDriver } from "../backend/messaging/whatsapp-agent/whatsapp-agent-driver";
 import { microsoftSignIn } from "../backend/microsoft-mcp-sign-in";
 import { OpenBotDatabase } from "../backend/openbot-database";
-import { PASSWORD_MANAGER_BRANDS } from "../backend/password-vault";
+import { OPENBOT_VAULT_LOGIN_PREFIX, PASSWORD_MANAGER_BRANDS } from "../backend/password-vault";
 import { passwordVaultRouter } from "../backend/password-vault-router";
 import { perfTime } from "../backend/perf-probe-hooks";
 import { sweepProviderTemp } from "../backend/provider-temp";
@@ -2971,16 +2972,15 @@ export async function createApplicationServices({
         if (voiceServer.dictates()) return voiceServer.transcribe(audio, voice.getSettings().language);
         return voice.getModelStatus().pipe(
           Effect.flatMap((status) =>
-            status.phase === "ready" && (isLocalVoiceModelId(status.modelId) || isGroqVoiceModelId(status.modelId))
+            status.phase === "ready"
               ? voice.transcribe(audio)
               : Effect.fail(
                   new VoiceOperationError({
                     cause: new Error(
-                      sourceText(
-                        hostedServer || serverModeEnvironment || localServerChild
-                          ? "error.voice.videoModelMissingServer"
-                          : "error.voice.videoModelMissing",
-                      ),
+                      hostedServer || serverModeEnvironment || localServerChild
+                        ? sourceText("error.voice.videoModelMissingServer")
+                        : (!isLocalVoiceModelId(status.modelId) && status.message) ||
+                            sourceText("error.voice.videoModelMissing"),
                     ),
                   }),
                 ),
@@ -3130,7 +3130,7 @@ export async function createApplicationServices({
       { prefix: "", name: PASSWORD_MANAGER_BRANDS.onepassword, vault: onePasswordConnector },
       { prefix: "bitwarden:", name: PASSWORD_MANAGER_BRANDS.bitwarden, vault: bitwardenConnector },
       ...passwordManagers.routes(),
-      { prefix: "openbot:", name: "the OpenBot Vault", vault: vault.logins },
+      { prefix: OPENBOT_VAULT_LOGIN_PREFIX, name: "the OpenBot Vault", vault: vault.logins },
     ]),
     vaultItems: vault.items,
     linkWallet: linkAccount,
@@ -3201,11 +3201,13 @@ export async function createApplicationServices({
         teamStore.configured ? memberId === teamStore.getOwnerMemberId() : memberId === host.channelActor().id,
       memberAccountId: (memberId) => teamStore.getMemberAccountId(memberId),
       memberFormerIds: (memberId) => teamStore.getMemberFormerIds(memberId),
-      active: (memberId) => {
-        if (memberId === host.channelActor().id) return true;
-        const member = teamStore.configured ? teamStore.getMember(memberId) : null;
-        return !!member && !member.disabled;
-      },
+      active: (memberId) =>
+        followUpMemberActive(
+          memberId,
+          host.channelActor().id,
+          teamStore.configured ? teamStore.getMember(memberId) : null,
+          localServerChild !== null,
+        ),
       canChat: (memberId, agentId) =>
         agentAccessRank(host.channelPersonAgentLevel(memberId, agentId)) >= agentAccessRank("chat"),
       canManage: (memberId, agentId) =>
@@ -3235,6 +3237,7 @@ export async function createApplicationServices({
       }),
     tables,
   });
+  providerRuntimes.setRunningExecutables(() => service.agentProcessExecutables());
   teardown.push(TEARDOWN_ORDER.meet, "the Meet call", () => Effect.runPromise(service.stopMeet()));
   teardown.push(TEARDOWN_ORDER.service, "the agent service", () => runCauseEffect(service.stop()));
   const agentEventHandlers: Array<(event: AgentEvent) => void> = [];

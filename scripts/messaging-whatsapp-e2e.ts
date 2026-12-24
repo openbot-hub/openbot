@@ -118,6 +118,7 @@ const PAIRING_CODE: string = "ABCD1234";
 const lidDirectId = "IN-LID-DIRECT";
 const NOTE_ONLY_RULE = "say only that you left a note";
 const HANDOFF_CLAIM_RULE = "unless you post it to them with openbot.messaging_post";
+const NO_OWNER_CHECK_RULE = "OpenBot cannot confirm that a person in this chat is the OpenBot user";
 const DAY_MS = 24 * 60 * 60_000;
 let clockOffset = 0;
 let hostLocale: TranslatedLocale = "en";
@@ -170,6 +171,7 @@ interface Sent {
   content: AnyMessageContent;
   id: string;
   quotedId: string | null;
+  quoted: WAMessage | null;
 }
 
 class FakeSocket implements WhatsAppSocket {
@@ -259,11 +261,17 @@ class FakeSocket implements WhatsAppSocket {
     if (this.#phone.dropNext === jid || dropsText) {
       this.#phone.dropNext = null;
       this.#phone.dropText = null;
-      this.#phone.lost.push({ jid, content, id, quotedId: null });
+      this.#phone.lost.push({ jid, content, id, quotedId: null, quoted: null });
       setTimeout(() => this.close(428), 0);
       return { key: { remoteJid: jid, id, fromMe: true }, message: {} } satisfies WAMessage;
     }
-    this.#phone.sent.push({ jid, content, id, quotedId: options?.quoted?.key.id ?? null });
+    this.#phone.sent.push({
+      jid,
+      content,
+      id,
+      quotedId: options?.quoted?.key.id ?? null,
+      quoted: options?.quoted ?? null,
+    });
     const error = this.#phone.refused.get(jid);
     if (!this.#phone.holdAcks)
       setTimeout(() => {
@@ -1841,6 +1849,10 @@ async function run() {
           "A note from a dedicated number still permits a hand-off claim (#21535).",
         );
         assert.ok(!dedicated.includes("asks for a human"), "A dedicated number stays quiet for a human request.");
+        assert.ok(
+          dedicated.includes(NO_OWNER_CHECK_RULE),
+          "The agent does not know that nothing confirms the owner in the chat (#38442).",
+        );
         await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
         try {
           const personal = await prompt();
@@ -1860,6 +1872,10 @@ async function run() {
           assert.ok(
             personal.includes(NOTE_ONLY_RULE) && !personal.includes(HANDOFF_CLAIM_RULE),
             "A note in the owner's own chat still permits a hand-off claim (#21535).",
+          );
+          assert.ok(
+            !personal.includes(NO_OWNER_CHECK_RULE),
+            "An answer in the owner's name talks about the owner check (#38442).",
           );
         } finally {
           await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, false));
@@ -1988,6 +2004,77 @@ async function run() {
       assert.ok(!reply.text.includes("This message mentions"), "The agent reads a reply as a mention.");
       return { mention: "told", reply: "not told" };
     });
+
+    await step(
+      "group quotes: a post quotes only a message that OpenBot knows, with its author and text (#28229)",
+      async () => {
+        const values = credentials.get(connectionId(agents));
+        assert.ok(values);
+        const adapter = whatsAppDriver({ runtime }).createAdapter(values, {
+          connectionId: "whatsapp-e2e",
+          rateLimited: () => {},
+        });
+        await runCauseEffect(adapter.identify());
+        const author = `${FRIEND}@s.whatsapp.net`;
+        phone.members = [{ id: author }];
+        await runCauseEffect(messaging.listWhatsAppGroups(OWNER));
+        const said = message({ chat: GROUP, participant: author, text: "who brings the cake?" });
+        const photo: WAMessage = {
+          key: { remoteJid: GROUP, fromMe: false, id: "IN-QUOTE-PHOTO", participant: author },
+          message: { imageMessage: { mimetype: "image/jpeg", fileLength: 4 } },
+          messageTimestamp: Math.floor(Date.now() / 1_000),
+          pushName: "Friend",
+        };
+        const marker = message({ chat: OWNER_JID, fromMe: true, text: "marker quotes" });
+        phone.current().receive([said, photo, marker]);
+        await until(() => phone.reactedTo(marker.key.id), "the marker after the group messages");
+        const post = async (replyTo: string, text: string) => {
+          const from = phone.sent.length;
+          await runCauseEffect(adapter.post({ platformChannelId: GROUP, replyThreadId: replyTo }, { text }));
+          const sent = phone.sent
+            .slice(from)
+            .find((entry) => entry.jid === GROUP && "text" in entry.content && entry.content.text === text);
+          assert.ok(sent, `The post "${text}" did not go out.`);
+          return sent;
+        };
+        const mentionsOf = (entry: Sent) => ("mentions" in entry.content ? entry.content.mentions : null);
+        const known = await post(said.key.id ?? "", "@48600100300 I do");
+        assert.equal(known.quoted?.key.id, said.key.id, "The reply does not quote the known message.");
+        assert.equal(known.quoted?.key.participant, author, "The quote does not name the member who wrote it.");
+        assert.equal(known.quoted?.message?.conversation, "who brings the cake?", "The quote lost its text.");
+        assert.deepEqual(mentionsOf(known), [author], "The reply lost its mention.");
+        const media = await post("IN-QUOTE-PHOTO", "Nice photo");
+        assert.equal(
+          media.quoted?.message?.conversation,
+          sourceText("status.messaging.whatsappQuotedMedia"),
+          "A quoted photo with no text has an empty quote.",
+        );
+        const unknown = await post("IN-QUOTE-NEVER-SEEN", "@48600100300 see you there");
+        assert.equal(unknown.quoted, null, "A post quotes a message that OpenBot does not know.");
+        assert.deepEqual(mentionsOf(unknown), [author], "The post without a quote lost its mention.");
+        const own = await post(known.id, "Thanks");
+        assert.equal(own.quoted?.key.fromMe, true, "The quote of an own post is not marked as own.");
+        assert.equal(own.quoted?.message?.conversation, "@48600100300 I do", "The quote of an own post is empty.");
+        await runCauseEffect(
+          adapter.edit({ platformChannelId: GROUP, replyThreadId: null }, known.id, { text: "I do, with candles" }),
+        );
+        const edited = await post(known.id, "Great");
+        assert.equal(
+          edited.quoted?.message?.conversation,
+          "I do, with candles",
+          "The quote of an edited own post shows the old text.",
+        );
+        phone.members = [];
+        await runCauseEffect(messaging.listWhatsAppGroups(OWNER));
+        return {
+          known: known.quoted?.key.participant ?? null,
+          media: media.quoted?.message?.conversation ?? null,
+          unknownQuoted: unknown.quoted !== null,
+          own: own.quoted?.message?.conversation ?? null,
+          edited: edited.quoted?.message?.conversation ?? null,
+        };
+      },
+    );
 
     await step("group quiet turn: a dedicated number posts and deletes no status message (#20308)", async () => {
       const link = agents.messaging.store.linkByKey(connectionId(agents), GROUP, groupThreadKey);
