@@ -537,9 +537,14 @@ pitfalls on their steps, general rules only, in the user's language. It reads th
 redacted reviewed chat and its work steps, and for an update the current description and
 instructions; it keeps every part that the chat does not show is wrong. It answers
 `{description, instructions}` as JSON, at most 500 and 12,000 characters. Main's
-`localSkillLearner` saves it in the local library: a new skill gets a YAML-safe `SKILL.md`, and an
-update keeps the other files and frontmatter keys of the current revision, at that revision. The new
-revision is installed for the agent only; when the install fails, the revision is withdrawn. The
+`localSkillLearner` saves it in the local library: a new skill gets a YAML-safe `SKILL.md`. All agents
+share that library, and a skill's folder name keeps only the letters a-z and digits of its name. When
+a skill with another name has that folder name, an automatic save adds a number to the name, such as
+"Windows 并存升级 2". When the library already has a skill with the same name, or with that name and
+a number, the save fails, so no copy is made of a skill that the user removed or turned off. A save
+from the card keeps the name, so a clash goes to the agent. An update keeps the other files and
+frontmatter keys of the current revision, at that revision. The new revision is installed for the
+agent only; when the install fails, the revision is withdrawn. The
 chat then shows a "Created skill" or "Revised skill" line with the review's turn id, and a later
 review reads it as an earlier skill line, so it does not save the same lesson again. The review
 does not rewrite a skill whose text the redaction changes. When that is the case, when no

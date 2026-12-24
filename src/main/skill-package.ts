@@ -210,7 +210,7 @@ export function isSkillSlugOfName(slug: string, name: string): boolean {
   return slug === slugify(name) || slug === slugify(name, { keepAccentMarks: true });
 }
 
-function slugify(name: string, { keepAccentMarks = false } = {}): string {
+export function slugify(name: string, { keepAccentMarks = false } = {}): string {
   const decomposed = name.toLowerCase().normalize("NFKD");
   const value = (keepAccentMarks ? decomposed : decomposed.replace(/\p{M}/gu, ""))
     .replace(/[^a-z0-9]+/gu, "-")

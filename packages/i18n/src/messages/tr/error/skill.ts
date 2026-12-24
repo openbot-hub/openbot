@@ -59,7 +59,7 @@ export const messages = {
     "Bu beceri {revision} revizyonundan sonra değişti. En son revizyonu {latest}. Revize etmeden önce okuyun.",
   "error.skill.localNameTaken": "Bu ada sahip bir yerel beceri zaten var. Bunun yerine onu düzenleyin.",
   "error.skill.localNameClash":
-    'Bu ad ve "{name}" yerel becerisi aynı "{slug}" değerine dönüşüyor. O beceriyi değiştirmek için revize edin. Yeni bir beceri eklemek için bu addaki Latin harflerini veya rakamları değiştirin.',
+    '"{name}" yerel becerisi bu adın verdiği "{slug}" klasör adını zaten kullanıyor. O beceriyi değiştirmek için revize edin. Yeni bir beceri eklemek için adda başka İngilizce kelimeler veya rakamlar kullanın: klasör adını yalnızca a-z harfleri ve rakamlar oluşturur.',
   "error.skill.localKeepName": "Beceriyi düzenlerken beceri adını değiştirmeyin.",
   "error.skill.localRelativeFolder": "Geçerli ajan çalışma alanının içinde göreli bir beceri klasörü kullanın.",
   "error.skill.localSourceOutside": "Beceri kaynağı ajan çalışma alanının içinde olmalı.",

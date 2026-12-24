@@ -60,7 +60,7 @@ export const messages = {
     "Questa skill è cambiata dopo la revisione {revision}. La sua ultima revisione è {latest}. Leggila prima di rivederla.",
   "error.skill.localNameTaken": "Esiste già una skill locale con questo nome. Rivedila invece.",
   "error.skill.localNameClash":
-    'Questo nome e la skill locale "{name}" diventano entrambi "{slug}". Per cambiare quella skill, rivedila. Per aggiungere una nuova skill, cambia le lettere latine o le cifre di questo nome.',
+    'La skill locale "{name}" usa già il nome di cartella "{slug}", che dà questo nome. Per cambiare quella skill, rivedila. Per aggiungere una nuova skill, usa altre parole inglesi o altre cifre nel nome: solo le lettere a-z e le cifre formano il nome della cartella.',
   "error.skill.localKeepName": "Lascia invariato il nome della skill quando la revisioni.",
   "error.skill.localRelativeFolder":
     "Usa una cartella di skill relativa all’interno del workspace dell’agente attuale.",

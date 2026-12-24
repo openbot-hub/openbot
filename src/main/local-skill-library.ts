@@ -19,11 +19,22 @@ import {
   readSkillArchive,
   SKILL_FRONTMATTER,
   skillZippable,
+  slugify,
 } from "./skill-package";
 
 const logger = createOpenBotLogger("local-skill-library");
+const NUMBERED_NAME_CHARACTERS = 60;
+const NUMBERED_NAME_LIMIT = 99;
 const LIST_CONCURRENCY = 4;
 const ICON_FILE = "assets/icon.png";
+
+function numberedNames(name: string): string[] {
+  const base = name
+    .slice(0, NUMBERED_NAME_CHARACTERS)
+    .replace(/\p{Cs}$/u, "")
+    .trimEnd();
+  return Array.from({ length: NUMBERED_NAME_LIMIT - 1 }, (_, index) => `${base} ${index + 2}`);
+}
 
 export class LocalSkillLibrary {
   readonly #writes = Semaphore.makeUnsafe(1);
@@ -175,6 +186,29 @@ export class LocalSkillLibrary {
 
   createFromBundle(bytes: Uint8Array): Effect.Effect<MarketplaceSkillDetail, LocalSkillFailure> {
     return this.serialize(Effect.suspend(() => this.publishNew(bytes)));
+  }
+
+  createWithFreeName(
+    name: string,
+    bundle: (name: string) => Effect.Effect<Uint8Array, LocalSkillFailure>,
+  ): Effect.Effect<MarketplaceSkillDetail, LocalSkillFailure> {
+    return this.serialize(
+      Effect.gen({ self: this }, function* () {
+        return yield* this.publishNew(yield* bundle(yield* this.freeName(name)));
+      }),
+    );
+  }
+
+  private freeName(name: string): Effect.Effect<string, LocalSkillFailure> {
+    return Effect.gen({ self: this }, function* () {
+      const skills = yield* this.list();
+      const candidates = [name, ...numberedNames(name)];
+      const names = new Set(skills.map((skill) => skill.name.toLocaleLowerCase()));
+      if (candidates.some((candidate) => names.has(candidate.toLocaleLowerCase())))
+        return yield* new LocalSkillFailure({ cause: new Error(sourceText("error.skill.localNameTaken")) });
+      const slugs = new Set(skills.map((skill) => skill.slug));
+      return yield* localSync(() => candidates.find((candidate) => !slugs.has(slugify(candidate))) ?? name);
+    });
   }
 
   revise(

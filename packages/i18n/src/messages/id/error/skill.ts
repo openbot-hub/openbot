@@ -62,7 +62,7 @@ export const messages = {
     "Keahlian ini berubah setelah revisi {revision}. Revisi terbaru adalah {latest}. Baca sebelum merevisinya.",
   "error.skill.localNameTaken": "Keahlian lokal dengan nama ini sudah ada. Revisi keahlian yang ada.",
   "error.skill.localNameClash":
-    "Nama ini dan nama keahlian lokal “{name}” sama-sama menghasilkan “{slug}”. Untuk mengubah keahlian itu, revisi keahlian tersebut. Untuk menambahkan keahlian baru, ubah huruf Latin atau angka dalam nama ini.",
+    'Keahlian lokal "{name}" sudah memakai nama folder "{slug}" yang dihasilkan nama ini. Untuk mengubah keahlian itu, revisi keahlian tersebut. Untuk menambahkan keahlian baru, gunakan kata bahasa Inggris atau angka lain dalam nama: hanya huruf a-z dan angka yang membentuk nama folder.',
   "error.skill.localKeepName": "Jangan ubah nama keahlian saat merevisinya.",
   "error.skill.localRelativeFolder": "Gunakan jalur folder keahlian relatif di dalam ruang kerja agen saat ini.",
   "error.skill.localSourceOutside": "Sumber keahlian harus berada di dalam ruang kerja agen.",

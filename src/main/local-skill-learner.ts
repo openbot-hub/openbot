@@ -23,7 +23,9 @@ export function localSkillLearner(skills: SkillMarketplaceService): SkillLearner
       Effect.gen(function* () {
         const saved =
           draft.action === "create"
-            ? yield* library.createFromBundle(yield* newBundle(draft))
+            ? yield* source === "automatic"
+                ? library.createWithFreeName(draft.name, (name) => newBundle({ ...draft, name }))
+                : library.createFromBundle(yield* newBundle(draft))
             : yield* library.reviseFromBundle(
                 draft.skillId,
                 draft.expectedRevision,
