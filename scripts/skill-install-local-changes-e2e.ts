@@ -29,6 +29,7 @@ interface Context {
   slug: string;
   newAgentSkills: ReturnType<typeof createNewAgentSkillsStore>;
   addAgent: (id: string) => Promise<void>;
+  agents: () => AgentSummary[];
 }
 
 function skillMarkdown(description: string, body: string): string {
@@ -120,6 +121,7 @@ async function scenario(name: string, run: (context: Context) => Promise<Record<
       slug: created.slug,
       newAgentSkills,
       addAgent,
+      agents,
     });
     report.push({ name, passed: true, result });
   } catch (error) {
@@ -191,6 +193,37 @@ await scenario("New agents get the newest revision of the chosen skills only", a
     "A deleted skill leaves the choice, also when a later delete fails.",
   );
   return { before, on, pinned, off };
+});
+
+await scenario("A stalled account service does not hold up a new agent", async (context) => {
+  await context.addAgent("agent-stalled");
+  const detail = { ...(await Effect.runPromise(context.library.get(context.skillId))), id: "skill-catalog" };
+  const bundle = await Effect.runPromise(context.library.bundle(context.skillId, 1));
+  await Effect.runPromise(context.newAgentSkills.set({ skillIds: [detail.id] }));
+  const service = new SkillMarketplaceService(
+    {
+      requestAuthorized: (_path, init, decode) =>
+        init?.method === "POST" ? Effect.never : Effect.sync(() => decode(detail)),
+      downloadAuthorized: () => Effect.succeed(bundle),
+      resolveApiUrl: (value) => value,
+    },
+    context.agents,
+    () => Effect.void,
+    context.library,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    context.newAgentSkills,
+  );
+  const started = Date.now();
+  await Effect.runPromise(service.installForNewAgent("agent-stalled"));
+  const seconds = Math.round((Date.now() - started) / 1000);
+  assert.ok(seconds < 12, `The new agent waited ${seconds} seconds.`);
+  const workspace = context.agents().find((agent) => agent.id === "agent-stalled")?.workspacePath ?? "";
+  const lock = await readFile(join(workspace, ".openbot/skills-lock.json"), "utf8");
+  assert.ok(lock.includes(detail.id), "The skill is installed.");
+  return { waited: "under 12 seconds" };
 });
 
 await scenario("B A save from the installed copy that quotes the frontmatter installs", async (context) => {

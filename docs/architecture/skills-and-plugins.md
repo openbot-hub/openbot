@@ -106,7 +106,9 @@ the newest version of each one, after the agent has its own skills and before it
   that exists, so they get only the skills of that agent.
 - A skill that the agent already has keeps its version.
 - A skill that cannot be installed (no network, the skill limit, a folder with the same name) goes to the
-  log and does not stop the new agent. All installs together have 8 seconds, less than the 15 seconds that a joined client waits for the new agent.
+  log and does not stop the new agent. The new agent waits at most 8 seconds for the installs, because a joined client waits 15 seconds for the new agent. Installs that take longer end in the background. An agent from the Marketplace or a shared template does not wait, because it has no first message.
+- "Your skills" in the Marketplace lists the skills that only new agents get, also a GitHub skill and a
+  skill that is no longer published.
 - Off removes the skill from no agent. A skill that is deleted from the library leaves the list.
 - A server transfer file does not have the list, because a library skill gets a new ID on the other server.
 

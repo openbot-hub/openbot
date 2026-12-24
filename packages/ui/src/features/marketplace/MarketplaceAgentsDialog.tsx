@@ -370,18 +370,20 @@ export function AgentsDialog(props: { model: MarketplaceModel; skill: DialogSkil
             }}
           >
             <div class="integration-wizard-body">
-              <AgentSearchList
-                agents={agents()}
-                label={t("marketplace.skills.dialog.list", { name: props.skill.name })}
-                checked={checked}
-                set={(chosen, on) =>
-                  setDraft((state) => {
-                    for (const agent of chosen) state.on[agent.id] = on;
-                  })
-                }
-                blocked={blocked}
-                note={note}
-              />
+              <Show when={agents().length > 0}>
+                <AgentSearchList
+                  agents={agents()}
+                  label={t("marketplace.skills.dialog.list", { name: props.skill.name })}
+                  checked={checked}
+                  set={(chosen, on) =>
+                    setDraft((state) => {
+                      for (const agent of chosen) state.on[agent.id] = on;
+                    })
+                  }
+                  blocked={blocked}
+                  note={note}
+                />
+              </Show>
               <Show when={choosesNewAgents(props.model)}>
                 <SwitchField
                   class="marketplace-skill-new-agents"
@@ -420,7 +422,7 @@ function DialogButton(props: {
 }) {
   const [open, setOpen] = createSignal(false);
   return (
-    <Show when={props.model.agents().length > 0}>
+    <Show when={props.model.agents().length > 0 || choosesNewAgents(props.model)}>
       <Button
         type="button"
         size="sm"

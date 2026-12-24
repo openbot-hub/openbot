@@ -34,7 +34,7 @@ import { isIdentifier } from "@openbot/contracts/ipc-bounded-values";
 import { isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Cache, Effect, Exit, Result, Schema, Semaphore } from "effect";
+import { Cache, Effect, Exit, Fiber, Result, Schema, Semaphore } from "effect";
 import { parse as parseYaml } from "yaml";
 import type { SkillInstallSource } from "../backend/agent/skill-learning";
 import type { LocalSkillEdits } from "../backend/agent/skill-tools";
@@ -68,7 +68,7 @@ const logger = createOpenBotLogger("skill-marketplace");
 const UNCHANGED_LISTED_ICON_MAX_LENGTH = 24_000;
 const PNG_DATA_URL = "data:image/png;base64,";
 const CATALOG_VERSION_LIFETIME = "10 minutes";
-const NEW_AGENT_SKILLS_DEADLINE = "8 seconds";
+const NEW_AGENT_SKILLS_WAIT = "8 seconds";
 const NEW_AGENT_SKILLS_CONCURRENCY = 4;
 const SKILL_FOLDER_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
@@ -153,7 +153,7 @@ export class SkillMarketplaceService {
   installForNewAgent(agentId: string): Effect.Effect<void> {
     const skillIds = this.newAgentSkills?.get().skillIds ?? [];
     if (skillIds.length === 0) return Effect.void;
-    return this.lockedSkillIds(agentId).pipe(
+    const installs = this.lockedSkillIds(agentId).pipe(
       Effect.flatMap((own) =>
         Effect.forEach(
           skillIds.filter((skillId) => !own.includes(skillId)),
@@ -171,11 +171,15 @@ export class SkillMarketplaceService {
           { concurrency: NEW_AGENT_SKILLS_CONCURRENCY, discard: true },
         ),
       ),
-      Effect.interruptible,
-      Effect.timeout(NEW_AGENT_SKILLS_DEADLINE),
       Effect.catch((failure) =>
-        Effect.sync(() => logger.warn("The skills for new agents were not all installed.", { cause: String(failure) })),
+        Effect.sync(() => logger.warn("The skills for new agents were not installed.", { cause: String(failure) })),
       ),
+    );
+    return Effect.forkDetach(installs, { startImmediately: true }).pipe(
+      Effect.flatMap((fiber) =>
+        Effect.interruptible(Fiber.await(fiber)).pipe(Effect.timeoutOption(NEW_AGENT_SKILLS_WAIT)),
+      ),
+      Effect.asVoid,
     );
   }
 

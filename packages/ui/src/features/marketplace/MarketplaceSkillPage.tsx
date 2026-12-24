@@ -3,6 +3,7 @@ import {
   isRemovableSkill,
   type MarketplaceSkillDetail,
   type MarketplaceSkillSummary,
+  parseGithubSkillId,
 } from "@openbot/contracts/ipc";
 import {
   Button,
@@ -35,7 +36,16 @@ import { VerifiedMark } from "./MarketplaceSkills";
 import { GithubTrustNote, githubOrigin } from "./marketplace-github";
 import { CATEGORY_LABELS } from "./marketplace-listing";
 import type { MarketplaceAgent, MarketplaceModel } from "./marketplace-model";
-import { agentsWith, canSwitch, isOn, matches, onNewAgents, outdated, useSkillWords } from "./marketplace-skill-state";
+import {
+  agentsWith,
+  canSwitch,
+  isOn,
+  matches,
+  onNewAgents,
+  outdated,
+  skillIdName,
+  useSkillWords,
+} from "./marketplace-skill-state";
 import { createDetail, type MarketplaceScope } from "./marketplace-view";
 
 const AGENT_SEARCH_FROM = 6;
@@ -420,6 +430,13 @@ export function MarketplaceLocalSkillPage(props: { scope: MarketplaceScope; skil
     if (skill)
       return { name: skill.name, subtitle: skill.description ?? words.sourceOf(skill), source: words.sourceOf(skill) };
     const entry = library();
+    if (!entry && onNewAgents(model(), props.skillId)) {
+      const github = parseGithubSkillId(props.skillId);
+      const source = github
+        ? t("marketplace.skills.origin.github", { repository: `${github.owner}/${github.repo}` })
+        : t("marketplace.skills.newAgents.description");
+      return { name: skillIdName(props.skillId), subtitle: source, source };
+    }
     if (!entry) return undefined;
     const source = t("marketplace.skills.origin.local");
     return { name: entry.name, subtitle: entry.description || source, source };

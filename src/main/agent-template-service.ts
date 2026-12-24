@@ -337,7 +337,7 @@ export class AgentTemplateService {
           return yield* new AgentTemplateFailure({ cause: error });
         }
       }
-      if (this.skills.installForNewAgent) yield* this.skills.installForNewAgent(agent.id);
+      if (this.skills.installForNewAgent) yield* Effect.forkDetach(this.skills.installForNewAgent(agent.id));
       return { agent };
     });
   }

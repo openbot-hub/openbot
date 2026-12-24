@@ -282,7 +282,7 @@ export class AgentMarketplaceService {
         }
       }
       if (!existing) {
-        if (this.skills.installForNewAgent) yield* this.skills.installForNewAgent(agent.id);
+        if (this.skills.installForNewAgent) yield* Effect.forkDetach(this.skills.installForNewAgent(agent.id));
         yield* this.auth
           .requestAuthorized(
             `/v1/marketplace/agents/${encodeURIComponent(detail.id)}/install`,

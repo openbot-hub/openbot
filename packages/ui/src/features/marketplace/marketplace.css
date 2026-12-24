@@ -888,6 +888,10 @@ label.marketplace-skill-picker-row:hover {
   padding-inline: var(--openbot-space-2);
 }
 
+.marketplace-skill-new-agents:first-child {
+  border-block-start: 0;
+}
+
 .marketplace-skill-new-agents .ui-switch-label {
   font-weight: inherit;
 }

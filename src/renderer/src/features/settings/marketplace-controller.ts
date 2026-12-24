@@ -530,6 +530,7 @@ export function createMarketplaceController(
       setNotice(text);
       toast(text);
     } catch (cause) {
+      void readNewAgentSkills();
       reportSkillFailure(marketplaceErrorMessage(cause), cause);
     }
   }

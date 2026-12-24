@@ -1,5 +1,6 @@
 import {
   type InstalledSkill,
+  isOtherGithubCommit,
   isRemovableSkill,
   type MarketplaceSkillSort,
   type MarketplaceSkillSummary,
@@ -28,7 +29,21 @@ export function choosesNewAgents(model: MarketplaceModel): boolean {
 }
 
 export function onNewAgents(model: MarketplaceModel, skillId: string): boolean {
-  return choosesNewAgents(model) && model.newAgentSkills?.()?.includes(skillId) === true;
+  const chosen = choosesNewAgents(model) ? (model.newAgentSkills?.() ?? []) : [];
+  return chosen.some((id) => id === skillId || isOtherGithubCommit(id, skillId));
+}
+
+export function newAgentOnlyIds(model: MarketplaceModel): readonly string[] {
+  if (!choosesNewAgents(model)) return [];
+  const held = model.agents().flatMap((agent) => model.installedSkills?.(agent.id) ?? []);
+  return (model.newAgentSkills?.() ?? []).filter(
+    (id) => !held.some((skill) => skill.skillId === id || isOtherGithubCommit(id, skill.skillId)),
+  );
+}
+
+export function skillIdName(skillId: string): string {
+  const github = parseGithubSkillId(skillId);
+  return github ? github.path.split("/").at(-1) || github.repo : skillId;
 }
 
 export function matches(query: string, text: string): boolean {
