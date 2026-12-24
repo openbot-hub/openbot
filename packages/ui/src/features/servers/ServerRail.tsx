@@ -686,7 +686,7 @@ export function ServerMark(props: {
     >
       {(url) => (
         <img
-          class={props.class ? cx("ui-server-plush-logo", "ui-server-uploaded-logo", props.class) : "server-rail-logo"}
+          class={props.class ? cx("ui-server-plush-logo", "server-uploaded-logo", props.class) : "server-rail-logo"}
           src={url()}
           alt=""
           draggable={false}
