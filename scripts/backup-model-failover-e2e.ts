@@ -3163,7 +3163,7 @@ try {
 
   for (const pinned of ["own", "added"] as const)
     await check(
-      `an agent pinned to its low ${pinned} account leaves a pool only when each account is low, and then stays away`,
+      `an agent pinned to its low ${pinned} account leaves a pool only when each account is low, and a model that the user picks then stays`,
       async () => {
         const accounts = new ProviderAccountStore(
           join(root, `low-usage-${pinned}.json`),
@@ -3225,6 +3225,27 @@ try {
           const back = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit-ended"]);
           assert.equal(left.length, 1, "The agent switches one time.");
           assert.deepEqual(back, [], "The agent does not go back.");
+
+          if (pinned === "own") used(92, 91);
+          else used(91, 92);
+          await readAgain("early-pool-nearly");
+          await runCauseEffect(
+            service.updateAgent({
+              agentId: agent.id,
+              provider: "codex",
+              model: CODEX_MODEL,
+              providerAccountId: pinned === "own" ? DEFAULT_PROVIDER_ACCOUNT_ID : added.id,
+            }),
+          );
+          for (const name of ["early-pool-picked", "early-pool-picked-again"]) {
+            const picked = await work(name);
+            assert.equal(picked.provider, "codex", "A model that the user picks stays after a move in the pool.");
+            assert.equal(
+              picked.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID,
+              pinned === "own" ? added.id : DEFAULT_PROVIDER_ACCOUNT_ID,
+              "The pool moves the agent to the account with more usage left.",
+            );
+          }
           await runCauseEffect(service.deleteAgent(agent.id));
           return { models, left };
         } finally {

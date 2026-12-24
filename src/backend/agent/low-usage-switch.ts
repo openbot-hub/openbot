@@ -1,9 +1,4 @@
-import {
-  type AccountUsageWindow,
-  type AgentModelChoice,
-  type AgentSummary,
-  sameAgentModelChoice,
-} from "@openbot/contracts/ipc";
+import type { AccountUsageWindow, AgentModelChoice, AgentSummary } from "@openbot/contracts/ipc";
 import type { AgentProvider } from "../agent-client";
 
 export const LOW_USAGE_RETURN_CAUSE = "low-usage";
@@ -42,7 +37,7 @@ export class LowUsageSwitch {
     const left = this.left(agent, current);
     if (left === "enough") this.#chosen.delete(agent.id);
     const chosen = this.#chosen.get(agent.id);
-    return left === "low" && !(chosen && sameAgentModelChoice(chosen, current));
+    return left === "low" && !(chosen?.provider === current.provider && chosen.model === current.model);
   }
 
   chosen(agent: AgentSummary, choice: AgentModelChoice): void {

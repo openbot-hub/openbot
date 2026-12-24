@@ -2591,7 +2591,8 @@ the first ready backup:
 - With an account pool, the agent leaves only when each ready account of the pool is low.
   This is also true for an agent that is pinned to one account. The return counts the same accounts.
 - A model that a person or an agent selects while its usage is low stays, until its usage is above the
-  percentage again. This choice is in memory: a restart forgets it.
+  percentage again, also when the account pool moves it to another account. This choice is in memory: a
+  restart forgets it.
 - One Claude reading keeps the own weekly window of each model in `AccountUsageLimit.modelWindows`, so
   no model needs a second request. Codex models with their own limit use the general reading.
 - A joined server offers the setting with `agent-backup-switch-percent-v1`. The host keeps the saved
