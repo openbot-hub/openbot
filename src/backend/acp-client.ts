@@ -7195,13 +7195,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return confined;
   }
 
-  #writesOutsideSandbox(paths: readonly string[]): boolean {
+  #sandboxDeniesWrites(paths: readonly string[]): boolean {
     const roots = this.#sandboxWritableRoots;
     return (
-      roots !== null &&
-      paths.length > 0 &&
-      paths.every((path) => isAbsolute(path)) &&
-      paths.some((path) => !writableInSandbox(path, roots))
+      roots !== null && paths.length > 0 && paths.every((path) => isAbsolute(path) && !writableInSandbox(path, roots))
     );
   }
 
@@ -7263,17 +7260,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const mcpCall = kind === "permissions" && thread ? this.#mcpPermissionCall(thread, namedToolCall) : null;
     const requestedPermissions = kind === "permissions" ? { [params.toolCall.kind ?? "file-system"]: true } : null;
     const filePaths = kind === "file-change" ? permissionFilePaths(toolCall, thread?.cwd) : [];
-    if (toolKind !== "move" && this.#writesOutsideSandbox(filePaths)) {
-      const reject = bestPermissionOption(params.options, false);
-      return reject
-        ? { outcome: { outcome: "selected", optionId: reject.optionId } }
-        : { outcome: { outcome: "cancelled" } };
-    }
     if (turn && filePaths.length > 0 && !turn.toolLocations.has(toolCallId))
       turn.toolLocations.set(
         toolCallId,
         filePaths.map((path) => ({ path })),
       );
+    if (toolKind !== "move" && turn?.stopped !== true && this.#sandboxDeniesWrites(filePaths)) {
+      const option = params.options.find((candidate) => candidate.kind === "allow_once");
+      if (option) return { outcome: { outcome: "selected", optionId: option.optionId } };
+    }
     const permissionCall = toolCallKey(params.sessionId, toolCallId);
     const stoppedWaiting = new AbortController();
     this.#openPermissionToolCalls.set(permissionCall, stoppedWaiting);

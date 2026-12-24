@@ -248,6 +248,12 @@ function sandboxCalls(name: string) {
       kind: "edit",
       locations: [{ path: join(folder, ACCENTED_FOLDER.normalize("NFC"), "accent.md") }],
     },
+    {
+      toolCallId: "mixed-edit",
+      title: "Edit two files",
+      kind: "edit",
+      locations: [{ path: "inside.md" }, { path: join(folder, "outside", "outside.md") }],
+    },
     { toolCallId: "pathless-delete", title: "Delete a file", kind: "delete" },
   ];
 }
@@ -600,11 +606,19 @@ try {
   report.sandbox = sandbox;
   assert.equal(sandbox.status, "completed", "The sandboxed turn completes.");
   for (const id of ["outside-edit", "outside-delete"])
-    assert.equal(sandbox.outcomes[id], "reject", `${id} outside the sandbox is refused.`);
+    assert.equal(sandbox.outcomes[id], "allow", `${id} goes to the sandbox, which denies it, without a card.`);
   assert.deepEqual(
     sandbox.cards,
-    ["Edit inside.md", "Move outside.md", "Edit linked.md", "Edit case.md", "Edit accent.md", "Delete a file"],
-    "A change outside every folder that the sandbox can write shows no card; a change inside, a move, a path through a link into the workspace, a path in other letter case, a path with the accents stored in another form and a request with no path keep the card.",
+    [
+      "Edit inside.md",
+      "Move outside.md",
+      "Edit linked.md",
+      "Edit case.md",
+      "Edit accent.md",
+      "Edit two files",
+      "Delete a file",
+    ],
+    "A change outside every folder that the sandbox can write shows no card; a change inside, a move, a path through a link into the workspace, a path in other letter case, a path with the accents stored in another form, a request that also names a file inside and a request with no path keep the card.",
   );
 
   report.passed = true;
