@@ -32,6 +32,7 @@ import {
   type AgentVoiceChanges,
   type AgentVoices,
   type AnswerWhatsAppRequestInput,
+  type AppStudioSetting,
   agentVoiceChangeBody,
   assertStorageUsageScope,
   type BackgroundCompactionSetting,
@@ -398,6 +399,10 @@ import { AGENT_SKILL_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent
 import { AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
 import { AGENT_VOICES_ROUTES, decodeAgentVoicesSnapshot } from "@openbot/contracts/team-protocol/agent-voices-v1";
 import {
+  APP_STUDIO_SETTING_ROUTES,
+  decodeAppStudioResponse,
+} from "@openbot/contracts/team-protocol/app-studio-setting-v1";
+import {
   BACKGROUND_COMPACTION_ROUTES,
   decodeBackgroundCompactionResponse,
 } from "@openbot/contracts/team-protocol/background-compaction-v1";
@@ -422,6 +427,7 @@ import {
 import { CONNECTORS_ROUTES, GITHUB_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/connectors-v1";
 import { CONTEXT_COMPACTION_SIZES_ROUTES } from "@openbot/contracts/team-protocol/context-compaction-sizes-v1";
 import { CUSTOM_AGENTS_ROUTES } from "@openbot/contracts/team-protocol/custom-agents-v1";
+import { CUSTOM_PROVIDER_ALL_MODELS_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-all-models-v1";
 import { CUSTOM_PROVIDER_EDIT_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-edit-v1";
 import { CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-harness-choice-v1";
 import type { CUSTOM_PROVIDER_HARNESS_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-harness-v1";
@@ -1384,6 +1390,17 @@ export function setHostBackgroundCompaction(
   return adminCall(() =>
     request("POST", BACKGROUND_COMPACTION_ROUTES.update, decodeBackgroundCompactionResponse, { enabled }),
   );
+}
+
+export function getHostAppStudio(request: TeamApiRequest): Effect.Effect<AppStudioSetting, TeamAdminRequestError> {
+  return adminCall(() => request("POST", APP_STUDIO_SETTING_ROUTES.settings, decodeAppStudioResponse, {}));
+}
+
+export function setHostAppStudio(
+  request: TeamApiRequest,
+  enabled: boolean,
+): Effect.Effect<AppStudioSetting, TeamAdminRequestError> {
+  return adminCall(() => request("POST", APP_STUDIO_SETTING_ROUTES.update, decodeAppStudioResponse, { enabled }));
 }
 
 export function getHostPromptSuggestions(
@@ -2368,8 +2385,16 @@ export function checkProviderRuntimeUpdates(
   return adminCall(() => request("POST", routes.runtimesCheck, runtimeDecoder(routes), {}));
 }
 
+type CustomProviderModelSettingsRoutes =
+  | typeof CUSTOM_PROVIDER_ALL_MODELS_ROUTES
+  | typeof CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES;
+
+function carriesModelSettings(routes: CustomProviderRoutes): routes is CustomProviderModelSettingsRoutes {
+  return routes === CUSTOM_PROVIDER_ALL_MODELS_ROUTES || routes === CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES;
+}
+
 export type CustomProviderRoutes =
-  | typeof CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES
+  | CustomProviderModelSettingsRoutes
   | typeof CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES
   | typeof CUSTOM_PROVIDER_EDIT_ROUTES
   | typeof CUSTOM_PROVIDER_HARNESS_ROUTES
@@ -2387,7 +2412,7 @@ export function saveCustomProvider(
   input: SaveCustomProviderInput,
   routes: CustomProviderRoutes = PROVIDERS_ADMIN_ROUTES,
 ): Effect.Effect<CustomProviderResult, TeamAdminRequestError> {
-  const modelSettings = routes === CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES;
+  const modelSettings = carriesModelSettings(routes);
   return adminCall(() =>
     request("POST", routes.customSave, customResultDecoder(routes), {
       ...input,
@@ -2403,32 +2428,31 @@ export function saveCustomProvider(
 }
 
 function customSummariesDecoder(routes: CustomProviderRoutes): (value: unknown) => CustomProviderSummary[] {
-  return routes === CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES
-    ? decodeCustomProviderModelSettingsSummaries
-    : decodeCustomProviderSummaries;
+  return carriesModelSettings(routes) ? decodeCustomProviderModelSettingsSummaries : decodeCustomProviderSummaries;
 }
 
 function customResultDecoder(routes: CustomProviderRoutes): (value: unknown) => CustomProviderResult {
-  return routes === CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES
-    ? decodeCustomProviderModelSettingsResult
-    : decodeCustomProviderResult;
+  return carriesModelSettings(routes) ? decodeCustomProviderModelSettingsResult : decodeCustomProviderResult;
 }
 
 export function updateCustomProvider(
   request: TeamApiRequest,
   input: UpdateCustomProviderInput,
   routes:
-    | typeof CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES
+    | CustomProviderModelSettingsRoutes
     | typeof CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES
     | typeof CUSTOM_PROVIDER_EDIT_ROUTES,
+  modelSettings: "send" | "keep" = "send",
 ): Effect.Effect<CustomProviderResult, TeamAdminRequestError> {
-  if (routes === CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES)
+  if (carriesModelSettings(routes))
     return adminCall(() =>
       request("POST", routes.customUpdate, decodeCustomProviderModelSettingsResult, {
         id: input.id,
         name: input.name,
         baseUrl: input.baseUrl,
-        models: input.models.map(customProviderModelSettingsBody),
+        models: input.models.map((model) =>
+          modelSettings === "send" ? customProviderModelSettingsBody(model) : { id: model.id, name: model.name },
+        ),
         ...(input.apiKey !== undefined ? { apiKey: input.apiKey } : {}),
         ...(input.headers !== undefined ? { headers: input.headers.map(({ name, value }) => ({ name, value })) } : {}),
         ...(input.harness !== undefined ? { harness: input.harness } : {}),

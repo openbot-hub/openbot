@@ -20,6 +20,7 @@ import {
 } from "@openbot/contracts/team-protocol/agent-memories-v1";
 import { AGENT_MEMORY_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-memory-limit-v1";
 import { AGENT_MEMORY_SOURCE_ROUTES } from "@openbot/contracts/team-protocol/agent-memory-source-v1";
+import { AGENT_MODEL_FIXED_EFFORT_ROUTES } from "@openbot/contracts/team-protocol/agent-model-fixed-effort-v1";
 import { AGENT_MODEL_INPUTS_ROUTES } from "@openbot/contracts/team-protocol/agent-model-inputs-v1";
 import { AGENT_NEW_CHAT_ROUTES } from "@openbot/contracts/team-protocol/agent-new-chat-v1";
 import { AGENT_NOTIFICATION_LEVELS_ROUTES } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
@@ -40,6 +41,7 @@ import { AGENT_THREAD_UNREAD_ROUTE } from "@openbot/contracts/team-protocol/agen
 import { AGENT_USAGE_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
 import { AGENT_VOICES_ROUTES } from "@openbot/contracts/team-protocol/agent-voices-v1";
 import { AGENT_WAITS_ROUTES } from "@openbot/contracts/team-protocol/agent-waits-v1";
+import { APP_STUDIO_SETTING_ROUTES } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
 import { ATTENTION_QUEUE_ROUTES } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import { BACKGROUND_COMPACTION_ROUTES } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { BACKGROUND_PROCESSES_ROUTES } from "@openbot/contracts/team-protocol/background-processes-v1";
@@ -64,6 +66,7 @@ import { CONTEXT_COMPACTION_SIZES_ROUTES } from "@openbot/contracts/team-protoco
 import { CONVERSATION_FILE_SEARCH_ROUTES } from "@openbot/contracts/team-protocol/conversation-file-search-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
 import { CUSTOM_AGENTS_ROUTES } from "@openbot/contracts/team-protocol/custom-agents-v1";
+import { CUSTOM_PROVIDER_ALL_MODELS_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-all-models-v1";
 import { CUSTOM_PROVIDER_EDIT_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-edit-v1";
 import { CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-harness-choice-v1";
 import { CUSTOM_PROVIDER_HARNESS_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-harness-v1";
@@ -228,6 +231,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   CONTEXT_COMPACTION_SIZES_ROUTES.settings,
   CACHE_EXPIRY_COMPACTION_ROUTES.settings,
   BACKGROUND_COMPACTION_ROUTES.settings,
+  APP_STUDIO_SETTING_ROUTES.settings,
   PROMPT_SUGGESTION_ROUTES.settings,
   MEDIA_APPROVAL_CREDITS_ROUTES.settings,
   GOOGLE_APPS_USAGE_ROUTES.usage,
@@ -240,6 +244,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   MODEL_STEERING_ROUTES.list,
   VOICE_MESSAGE_AUDIO_ROUTES.models,
   VOICE_MESSAGE_AUDIO_ROUTES.settings,
+  AGENT_MODEL_FIXED_EFFORT_ROUTES.list,
   AGENT_MODEL_INPUTS_ROUTES.list,
   PROVIDER_MODEL_SOURCE_ROUTES.list,
   PROVIDER_ACCOUNT_MODELS_ROUTES.list,
@@ -342,6 +347,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   CUSTOM_PROVIDER_EDIT_ROUTES.customList,
   CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES.customList,
   CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customList,
+  CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customList,
   CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableList,
   CUSTOM_AGENTS_ROUTES.list,
   PROVIDERS_ADMIN_ROUTES.runtimesStatus,
@@ -509,6 +515,7 @@ const WORKSPACE_PATHS: ReadonlySet<string> = new Set([
   CUSTOM_PROVIDER_HARNESS_ROUTES.customDelete,
   CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES.customDelete,
   CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customDelete,
+  CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customDelete,
   BROWSER_PROFILES_ROUTES.delete,
 ]);
 const WORKSPACE_PREFIXES = [

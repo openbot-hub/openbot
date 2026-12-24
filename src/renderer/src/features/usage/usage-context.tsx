@@ -3,13 +3,27 @@ import { createEffect, createMemo, createSignal, createStore, untrack } from "so
 import { createHostSwitch } from "../../host-switch";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
+import { useAuth } from "../account/account-context";
 import { desktopCrmHost } from "../crm/crm-port";
 import { serverHasEmail } from "../email/email-access";
 import { desktopEmailHost } from "../email/email-port";
+import { createAppStudioSwitch } from "../game-studio/app-studio-switch";
+import { serverHasGameStudio } from "../game-studio/game-studio-access";
+import { createGameStudioDrafts } from "../game-studio/game-studio-draft";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 
-type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "tables" | "email" | "dashboard";
+type HostPaneView =
+  | "usage"
+  | "schedule"
+  | "tasks"
+  | "workflows"
+  | "library"
+  | "game-studio"
+  | "crm"
+  | "tables"
+  | "email"
+  | "dashboard";
 
 const context = createSimpleContext({
   name: "UsageProvider",
@@ -34,6 +48,16 @@ const context = createSimpleContext({
     const [tableRequest, setTableRequest] = createSignal<{ serverId: string; name: string }>();
     const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
     const { activeServer, activeServerId } = useServers();
+    const { signedInAccount } = useAuth();
+    const studioAccountId = createMemo(() => signedInAccount()?.id);
+    const gameStudioDraft = createGameStudioDrafts(activeServerId, studioAccountId);
+    const appStudio = createAppStudioSwitch({
+      server: () => {
+        const server = activeServer();
+        return server && { id: server.id, local: server.kind === "local", online: server.state === "online" };
+      },
+      calls: () => window.openbot.hostAdmin,
+    });
     const crmServerId = createMemo(() => {
       const server = activeServer();
       return serverCanAdminister(server, CRM_CAPABILITY) ? server.id : undefined;
@@ -93,6 +117,10 @@ const context = createSimpleContext({
       open("crm", serverId, source);
     }
 
+    function openGameStudio(serverId: string, source: HTMLElement | null) {
+      open("game-studio", serverId, source);
+    }
+
     function openTables(serverId: string, source: HTMLElement | null, name?: string) {
       setTableRequest(name === undefined ? undefined : { serverId, name });
       open("tables", serverId, source);
@@ -137,6 +165,10 @@ const context = createSimpleContext({
       workflowRequest,
       takeWorkflowRequest: () => setWorkflowRequest(undefined),
       openLibrary,
+      openGameStudio,
+      gameStudioDraft,
+      gameStudioAvailable: (server = activeServer()) => appStudio.on(server?.id) && serverHasGameStudio(server),
+      appStudioSetting: appStudio.setting,
       openCrm,
       openTables,
       tableRequest: (serverId: string) => {

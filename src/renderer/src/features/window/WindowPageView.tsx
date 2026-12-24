@@ -5,6 +5,7 @@ import {
   CrmPage,
   DashboardPage,
   EmailPage,
+  GameStudioPage,
   LibraryPanel,
   TablesPage,
   WorkflowsPage,
@@ -71,6 +72,15 @@ export function WindowPageView(props: { followUps: FollowUpSearch | undefined })
                 <Loading>
                   <LibraryPanel serverId={serverId()} />
                 </Loading>
+              </Match>
+              <Match when={usage.state.view === "game-studio"}>
+                <Show when={serverId()} keyed>
+                  {(id) => (
+                    <Loading>
+                      <GameStudioPage serverId={id} />
+                    </Loading>
+                  )}
+                </Show>
               </Match>
               <Match when={usage.state.view === "crm"}>
                 <Loading>
