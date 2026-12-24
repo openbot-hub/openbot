@@ -2417,9 +2417,11 @@ tries again later; the recap does not run on the main thread. Another year gets 
 `serverRecapUnavailable`, and a client without the capability gets 400 `serverRecapUnsupported`. The
 recap goes only to the member's client. The share card is a PNG that the client draws and downloads,
 and Post on X opens an X draft with the card text in the browser; the person sends it. Download video
-records a 15-second 1080 × 1920 animation of the recap on a canvas with `MediaRecorder`, in real
-time, and downloads it as MP4, or as WebM when the browser cannot record MP4
-(`packages/ui/src/features/wrapped/wrapped-video.ts`). The button is hidden when the browser has no
+makes a 15-second 1080 × 1920 animation of the recap on a canvas and downloads it as MP4. It encodes
+each frame with WebCodecs at a fixed time, so the video is complete also when the window is hidden,
+and `wrapped-mp4.ts` writes the file. When the browser cannot encode H.264 with WebCodecs, or cannot
+record MP4, or the encoder fails, the client records the canvas with `MediaRecorder` in real time, as
+MP4 or as WebM (`packages/ui/src/features/wrapped/wrapped-video.ts`). The button is hidden when the browser has no
 `MediaRecorder`. A switch on the card removes the agent and Routine names from the card, the video
 and the text.
 
