@@ -2317,7 +2317,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       delayMs = Math.min(delayMs * 2, SIGN_IN_RECHECK_LONGEST_MS);
       if (!this.running || this.#signedIn) return;
       const discovered = yield* Effect.result(this.#discoverModels(timeoutMs));
-      if (Result.isFailure(discovered) || discovered.success.length === 0) continue;
+      if (Result.isFailure(discovered)) continue;
       this.#models = discovered.success;
       this.#signedIn = true;
       logger.info("An ACP agent was signed in after its start.", {

@@ -58,7 +58,12 @@ interface Report {
     keptModels: string[];
     refused: string;
   };
-  signInAfterStart?: { beforeSignIn: string[]; afterSignIn: string[]; signedOutProbes: number };
+  signInAfterStart?: {
+    beforeSignIn: string[];
+    afterSignIn: string[];
+    bareUsage: string | null;
+    signedOutProbes: number;
+  };
   stopWhileStarting?: { stopMs: number; starts: number; stopped: boolean };
 }
 
@@ -338,22 +343,22 @@ try {
   report.hiddenMcpTools = { agy, other };
 
   const signedInFile = join(root, "signed-in");
-  const signedOutLog = join(root, "signed-out.jsonl");
-  const signInAgent = (id: string, file: string, log: string) => ({
+  const signInAgent = (id: string, file: string, listsModels: string) => ({
     id,
     name: id,
     command: executable,
     args: ["--acp"],
     env: [
-      { name: "FAKE_LOG", value: log },
-      { name: "FAKE_MODELS", value: "1" },
+      { name: "FAKE_LOG", value: join(root, `${id}.jsonl`) },
+      { name: "FAKE_MODELS", value: listsModels },
       { name: "FAKE_SIGNED_IN_FILE", value: file },
     ],
     usagePrompt: null,
   });
   const signInAgents = [
-    signInAgent("late", signedInFile, join(root, "late.jsonl")),
-    signInAgent("out", join(root, "never-signed-in"), signedOutLog),
+    signInAgent("late", signedInFile, "1"),
+    signInAgent("bare", signedInFile, ""),
+    signInAgent("out", join(root, "never-signed-in"), "1"),
   ];
   const signInClient = driver.createClient(cli, 20_000, { ...context, customAgents: () => signInAgents });
   clients.push(signInClient);
@@ -361,8 +366,10 @@ try {
   signInClient.on("diagnostic", (message) => signInDiagnostics.push(message));
   const signInListed = new Promise<void>((resolveListed, reject) => {
     setTimeout(() => reject(new Error("The models did not come after the sign-in.")), SIGN_IN_CHECK_LIMIT_MS).unref();
+    let signedIn = 0;
     signInClient.on("notification", ({ method }) => {
-      if (method === CUSTOM_AGENT_MODELS_LISTED) resolveListed();
+      if (method === CUSTOM_AGENT_MODELS_LISTED) signedIn += 1;
+      if (signedIn === 2) resolveListed();
     });
   });
   signInListed.catch(() => undefined);
@@ -372,9 +379,18 @@ try {
       String(entry.model),
     );
   const signedOutProbes = async () =>
-    (await readJsonl<LogEntry>(signedOutLog)).filter((entry) => entry.method === "session/new").length;
+    (await readJsonl<LogEntry>(join(root, "out.jsonl"))).filter((entry) => entry.method === "session/new").length;
   const beforeSignIn = await signInModels();
-  assert.deepEqual(beforeSignIn, ["late/default", "out/default"], "A signed-out agent offers only its default.");
+  assert.deepEqual(
+    beforeSignIn,
+    ["late/default", "bare/default", "out/default"],
+    "A signed-out agent offers only its default.",
+  );
+  const signInUsage = (id: string) =>
+    runCauseEffect(
+      signInClient.readUsageText?.(`${id}/${CUSTOM_AGENT_DEFAULT_MODEL}`, "/usage") ?? Effect.succeed(null),
+    );
+  assert.equal(await signInUsage("bare"), null, "A signed-out agent gives no usage.");
   await writeFile(signedInFile, "");
 
   const noModelsFile = join(root, "agy-no-models");
@@ -516,9 +532,11 @@ try {
   }
   const afterSignIn = await signInModels();
   assert.deepEqual(afterSignIn.slice(0, 2), ["late/fast", "late/deep"], "The models come after the sign-in.");
-  assert.equal(afterSignIn.at(-1), "out/default", "An agent that stays signed out keeps its default.");
+  assert.deepEqual(afterSignIn.slice(-2), ["bare/default", "out/default"], "The other agents keep their default.");
+  const bareUsage = await signInUsage("bare");
+  assert.match(String(bareUsage), /heard: \/usage$/, "An agent that lists no models also counts as signed in.");
   assert.deepEqual(signInDiagnostics, [], "A refused sign-in check shows no error.");
-  report.signInAfterStart = { beforeSignIn, afterSignIn, signedOutProbes: await signedOutProbes() };
+  report.signInAfterStart = { beforeSignIn, afterSignIn, bareUsage, signedOutProbes: await signedOutProbes() };
 
   report.passed = true;
 } finally {

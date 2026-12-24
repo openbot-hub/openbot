@@ -700,6 +700,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
       const route = (sessionId: string) => this.#routedSessionId(created, prefix, sessionId);
       created.on("notification", (notification) => {
         if (notification.method === ACP_SIGNED_IN_AFTER_START) {
+          this.#emptyLists.delete(agentId);
           this.emit("notification", { method: CUSTOM_AGENT_MODELS_LISTED, params: {} });
           return;
         }
