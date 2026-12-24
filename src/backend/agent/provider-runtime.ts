@@ -162,6 +162,7 @@ import {
   isIgnoredConfigDiagnostic,
   isMcpSessionClosingDiagnostic,
   isMcpSignInDiagnostic,
+  isMcpStartFailureDiagnostic,
   isMcpSubsystemDiagnostic,
   isNodeProcessWarningDiagnostic,
   isPiWarningDiagnostic,
@@ -5251,6 +5252,14 @@ export class ProviderRuntime implements ProviderPort {
           : undefined;
       if (mcpServer !== undefined && !mcpServer?.builtIn) {
         const server = mcpServer?.name ?? null;
+        if (server && !isMcpStartFailureDiagnostic(redacted)) {
+          stderrLogger.warn("A provider reported a failed MCP server call.", {
+            provider: client.provider,
+            server,
+            message,
+          });
+          return;
+        }
         stderrLogger.warn("A provider reported an MCP server failure.", { provider: client.provider, server, message });
         if (server && client.provider !== "codex") this.#reportMcpServerFailure(client.provider, server, redacted);
         return;
