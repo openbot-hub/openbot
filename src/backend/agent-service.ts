@@ -327,7 +327,7 @@ import type { AgentDashboardPages } from "./agent/dashboard-page-tools";
 import type { AgentDashboard } from "./agent/dashboard-tools";
 import { agentNamesById, requestPreview, type TagReferenceSource } from "./agent/delivery-content";
 import { DeltaBuffer } from "./agent/delta-buffer";
-import type { SectionTeammates } from "./agent/developer-instructions";
+import { type SectionTeammates, type TeammateRequestEntry, teammateRequestEntry } from "./agent/developer-instructions";
 import { DrainScheduler } from "./agent/drain-scheduler";
 import { DuplicationGate, toAgentDuplicationFailed } from "./agent/duplication-gate";
 import type { AgentEmail, AgentEmailLinks } from "./agent/email-tool";
@@ -2894,6 +2894,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         turnRestarting: (turnId) => this.#turn.forgetEnded(turnId),
         stopNote: (threadId) => this.#turn.stopNote(threadId),
+        teammateRequests: (agentId, threadId) => this.#teammateRequests(agentId, threadId),
         runsAgainAfterEmptyAnswer: (deliveryId) => this.#turn.runsAgainAfterEmptyAnswer(deliveryId),
         clearStopNote: (threadId, sent) => this.#turn.clearStopNote(threadId, sent),
         deliveriesStarting: (deliveryIds, start) => this.#turn.deliveriesStarting(deliveryIds, start),
@@ -3049,6 +3050,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             turnId,
             this.#sentByOwner(this.#mailbox.senderMember(messageId)?.id),
           ),
+        teammateRequestsChanged: (agentId, threadId) => this.#refreshTeammateRequests(agentId, threadId),
       },
     });
     this.#turn = new TurnLifecycle({
@@ -3067,6 +3069,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       usageLimits: this.#usageLimits,
       planContinuation: this.#planContinuation,
       hooks: {
+        teammateRequestsChanged: (agentId, threadId) => this.#refreshTeammateRequests(agentId, threadId),
         emitFailure: (failure) => this.emit("failure", failure),
         emit: (event) => this.#emit(event),
         emitError: (code, error, agentId, context, link) =>
@@ -3520,6 +3523,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         steerAgentMessage: (recipientAgentId, deliveryId) =>
           this.#steerAgentMessage(recipientAgentId, deliveryId, true),
         providerWait: (agentId, deliveryId) => this.#providerWait(agentId, deliveryId),
+        teammateRequestsChanged: (agentId, threadId) => this.#refreshTeammateRequests(agentId, threadId),
         searchWeb: (agentId, query) =>
           this.#searchWeb(agentId, query).pipe(Effect.mapError(({ cause }) => new ToolOperationFailed({ cause }))),
         providerVersion: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.version ?? null,
@@ -11289,6 +11293,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         quietTeammateTurnDelivery(delivery, (request) => this.#mailbox.hasOwnReplyFrom(request.id), followsUpOwnAnswer),
       )
     );
+  }
+
+  #refreshTeammateRequests(agentId: string, providerThreadId: string): void {
+    const client = this.#conversation.openClientFor(providerThreadId);
+    if (client?.turnContext === true)
+      client.noteTeammateRequests?.(providerThreadId, this.#teammateRequests(agentId, providerThreadId));
+  }
+
+  #teammateRequests(agentId: string, providerThreadId: string): readonly TeammateRequestEntry[] {
+    if (this.#conversation.isRoutineSession(providerThreadId)) return [];
+    const threadId = this.#conversation.publicThreadId(agentId, providerThreadId);
+    const taskId = this.#conversation.isTaskThread(threadId) ? this.#tasks.taskForThread(threadId) : null;
+    if (taskId === null && threadId !== this.#store.get(agentId)?.threadId) return [];
+    const { messages, activeTurnId } = this.#conversation.ensureSnapshot(agentId, threadId);
+    const answeredAt = (messages.findLast(isAgentAnswer) ?? messages[0])?.createdAt;
+    return this.#mailbox
+      .teammateRequestStates(agentId, taskId, answeredAt === undefined ? null : Date.parse(answeredAt), activeTurnId)
+      .map((state) => teammateRequestEntry(state, this.#store.get(state.teammateId)?.name ?? state.teammateId));
   }
 
   #runningTask(

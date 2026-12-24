@@ -73,6 +73,7 @@ const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const FAILED_REQUEST_REASON_LIMIT = 2_000;
 const BLOCKED_REQUEST_UNBLOCK =
   "Unblock: The model service blocked this request before the teammate answered. Do not send it again unchanged. Tell the user to change the words, or to choose a different model for the teammate. If an ordinary request was blocked by mistake, the user can contact the model provider.";
+const TEAMMATE_REQUEST_STATE_LIMIT = 5;
 const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 export const CHANNEL_RETURN_KEY_PREFIX = "channel-request-result:";
@@ -86,6 +87,14 @@ const KEPT_DRAFT_MAX_AGE_MS = 24 * 60 * 60_000;
 export const KEPT_DRAFT_SWEEP_INTERVAL_MS = 60 * 60_000;
 export const INTERRUPT_NOTICE_END =
   "Do not resume that work unless I send you a new request. I do not need a result for it, and I do not need a reply to this notice.";
+
+export interface TeammateRequestState {
+  readonly requestId: string;
+  readonly teammateId: string;
+  readonly request: string;
+  readonly reply: { readonly text: string; readonly failed: boolean } | null;
+}
+
 export interface MessagingOrigin {
   linkId: string;
   authorId: string;
@@ -1784,6 +1793,61 @@ export class MailboxStore {
         this.#awaitsTeammateDelivery(agentId, taskId, delivery, messages) &&
         !this.hasResultFrom(delivery.recipientAgentId, delivery.messageId),
     );
+  }
+
+  teammateRequestStates(
+    agentId: string,
+    taskId: string | null,
+    answeredAfter: number | null,
+    activeTurnId: string | null,
+  ): TeammateRequestState[] {
+    const requests = this.#state.messages.filter(
+      (request) =>
+        request.sender.kind === "agent" &&
+        request.sender.agentId === agentId &&
+        request.expectsReply !== false &&
+        !request.channelId &&
+        !request.messagingReturn &&
+        (request.senderTaskId ?? null) === taskId,
+    );
+    if (requests.length === 0) return [];
+    const messages = this.#messagesById();
+    const failedNotes = this.#failedRequestNoteIds();
+    const replies = new Map<string, StoredMessage>();
+    for (const message of this.#state.messages)
+      if (isAnswer(message)) replies.set(`${message.replyToMessageId}:${message.sender.agentId}`, message);
+    const states = requests.flatMap((request) =>
+      this.#deliveriesOfMessage(request.id).flatMap((delivery): TeammateRequestState[] => {
+        const reply = replies.get(`${request.id}:${delivery.recipientAgentId}`);
+        const continues =
+          delivery.planContinuation !== undefined && this.onlyAcknowledged(delivery.recipientAgentId, request.id);
+        if (!reply || continues)
+          return this.#awaitsTeammateDelivery(agentId, taskId, delivery, messages)
+            ? [{ requestId: request.id, teammateId: delivery.recipientAgentId, request: request.text, reply: null }]
+            : [];
+        if (this.#handledReply(agentId, reply, answeredAfter, activeTurnId)) return [];
+        const answer = { text: reply.text, failed: failedNotes.has(reply.id) };
+        return [{ requestId: request.id, teammateId: delivery.recipientAgentId, request: request.text, reply: answer }];
+      }),
+    );
+    const open = states.filter((state) => state.reply === null).slice(-TEAMMATE_REQUEST_STATE_LIMIT);
+    const answered = states.filter((state) => state.reply !== null);
+    return [...open, ...answered.slice(Math.max(0, answered.length - TEAMMATE_REQUEST_STATE_LIMIT + open.length))];
+  }
+
+  #handledReply(
+    agentId: string,
+    reply: StoredMessage,
+    answeredAfter: number | null,
+    activeTurnId: string | null,
+  ): boolean {
+    const delivery = this.#deliveriesOfMessage(reply.id).find(({ recipientAgentId }) => recipientAgentId === agentId);
+    if (delivery?.status === "queued" || delivery?.status === "starting") return false;
+    if (delivery?.status === "cancelled") return true;
+    if (delivery?.status === "completed") return activeTurnId === null || delivery.turnId !== activeTurnId;
+    if (answeredAfter === null) return false;
+    const startedAt = delivery?.turnId ? turnStartedAt(delivery.turnStarts, delivery.turnId).turnStartedAt : undefined;
+    return Date.parse(delivery?.steeredAt ?? startedAt ?? reply.createdAt) <= answeredAfter;
   }
 
   #awaitsTeammateDelivery(

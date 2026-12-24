@@ -14,7 +14,7 @@ import { Cause, Deferred, Effect, Exit, Fiber, Option, Schema, Scope, Semaphore 
 import { shownFailureDetail } from "./acp-flavor";
 import { endpointConnectionFailure } from "./acp-flavor-opencode";
 import { CONTEXT_COMPACTION_THRESHOLD } from "./agent/context-compaction";
-import { withoutTurnContext } from "./agent/developer-instructions";
+import { type TeammateRequestEntry, withoutTurnContext } from "./agent/developer-instructions";
 import { secretElicitationField } from "./agent/prompts";
 import { isContextTooSmallFailure, isPiCompactionNoOp } from "./agent/provider-diagnostics";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
@@ -369,6 +369,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     super();
     this.provider = options.keyProvider?.id ?? "pi";
   }
+  noteTeammateRequests(threadId: string, requests: readonly TeammateRequestEntry[]): void {
+    this.#turnContext.noteTeammateRequests(threadId, requests);
+  }
+
   get running(): boolean {
     return this.#running;
   }

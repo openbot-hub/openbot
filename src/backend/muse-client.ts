@@ -15,6 +15,7 @@ import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Option, Result, Schedule, Schema, Scope } from "effect";
 import { ACP_SESSION_PROCESS_START_TIMEOUT_MS } from "./acp-client";
 import { shownFailureDetail } from "./acp-flavor";
+import type { TeammateRequestEntry } from "./agent/developer-instructions";
 import { secretElicitationField } from "./agent/prompts";
 import { TurnContext } from "./agent/turn-context";
 import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
@@ -198,6 +199,10 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     this.#options = options;
     this.#schemaChecks = schemaChecks ?? new McpToolCheck("muse", this.#scope);
   }
+  noteTeammateRequests(threadId: string, requests: readonly TeammateRequestEntry[]): void {
+    this.#turnContext.noteTeammateRequests(threadId, requests);
+  }
+
   get running(): boolean {
     return this.#running;
   }

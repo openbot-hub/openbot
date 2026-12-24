@@ -19,6 +19,7 @@ import {
   withStartModels,
 } from "./acp-client";
 import { type AcpFlavor, customAgentFlavor } from "./acp-flavor";
+import type { TeammateRequestEntry } from "./agent/developer-instructions";
 import {
   type AgentClient,
   AgentProcessExitError,
@@ -175,6 +176,11 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     this.#resolve = resolve;
     this.#history = history;
     this.#confined = confined;
+  }
+
+  noteTeammateRequests(threadId: string, requests: readonly TeammateRequestEntry[]): void {
+    const held = this.#sessions.get(threadId);
+    held?.child.noteTeammateRequests?.(held.sessionId, requests);
   }
 
   get running(): boolean {

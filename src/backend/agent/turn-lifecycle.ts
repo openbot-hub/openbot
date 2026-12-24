@@ -493,6 +493,7 @@ export interface AgentBrowserHost extends AttentionBrowserHost, BrowserUploadTar
 }
 
 export interface TurnHooks {
+  teammateRequestsChanged(agentId: string, threadId: string): void;
   emitFailure?(failure: FailureSignal): void;
   emit(event: AgentEvent): void;
   emitError(code: string, error: unknown, agentId?: string, context?: FailureContext, link?: string): void;
@@ -3242,6 +3243,7 @@ export class TurnLifecycle {
           if (moved) {
             this.#mailboxSync.syncDeliveryMessage(snapshot, turnId);
             this.#mailboxSync.syncMailboxMessages(snapshot);
+            this.#hooks.teammateRequestsChanged(agentId, threadId);
           }
         }
         const endedWhileStarting = () => !endedBeforeStart && this.hasEnded(turnId);
@@ -5907,6 +5909,7 @@ export class TurnLifecycle {
         yield* this.#hooks.conversationTurnEnded(agentId, sideThreadId, counts, memoryCommitted);
       }
       releaseTaskQueue();
+      this.#hooks.teammateRequestsChanged(agentId, threadId);
       if (shouldCompact) yield* this.#compaction.request(agentId, threadId);
       else this.#hooks.scheduleDrain(agentId);
     },

@@ -7,6 +7,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import type { Effect } from "effect";
+import type { TeammateRequestEntry } from "./agent/developer-instructions";
 import { hasZeroRealtimeLimit } from "./agent/realtime-limit";
 import type { McpToolArguments } from "./mcp-probe";
 import type { RelayedMcpToolOutcome } from "./mcp-stdio-relay";
@@ -73,6 +74,7 @@ export interface AgentClient {
   readonly compactsItself?: (externalThreadId: string) => boolean;
   readonly provisionalAnswers?: boolean;
   readonly turnContext?: boolean;
+  noteTeammateRequests?(externalThreadId: string, requests: readonly TeammateRequestEntry[]): void;
   readonly userInputNote?: boolean;
   readonly modelAddressVariable?: string;
   readonly running: boolean;

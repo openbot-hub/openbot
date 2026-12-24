@@ -48,7 +48,12 @@ import { classifyFailure } from "@openbot/telemetry";
 import { Deferred, Effect, Exit, Fiber, Option, Schema, Scope, Semaphore } from "effect";
 import { z } from "zod";
 import { advertisedZodShape } from "./agent/advertised-json-schema";
-import { BASH_STEER_NOTE, isTurnContextBlock } from "./agent/developer-instructions";
+import {
+  BASH_STEER_NOTE,
+  isTurnContextBlock,
+  TEAMMATE_REQUESTS_NOTE_LIMIT,
+  type TeammateRequestEntry,
+} from "./agent/developer-instructions";
 import { fileChangeTarget } from "./agent/file-change-targets";
 import { backgroundTaskLanguageReminder, USER_LANGUAGE_LINE } from "./agent/openbot-personality";
 import {
@@ -621,7 +626,8 @@ const CLAUDE_HOOK_CONTEXT_PART_CHARACTERS = 9_000;
 
 const CLAUDE_HOOK_CONTEXT_SHORTEST_CUT = 6_750;
 
-const COMPACTION_CONTEXT_LONGEST_TEXT = Math.ceil(INPUT_LIMITS.agentInstructionsFile * 1.2) + 2_000;
+const COMPACTION_CONTEXT_LONGEST_TEXT =
+  Math.ceil(INPUT_LIMITS.agentInstructionsFile * 1.2) + TEAMMATE_REQUESTS_NOTE_LIMIT + 2_000;
 
 const COMPACTION_CONTEXT_HOOKS = Math.ceil(COMPACTION_CONTEXT_LONGEST_TEXT / CLAUDE_HOOK_CONTEXT_SHORTEST_CUT);
 
@@ -1288,6 +1294,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       ? claudeHistoryFromMessages(readSessionMessages)
       : claudeHistoryReader(historyOptions);
     this.#historyOptions = historyOptions;
+  }
+
+  noteTeammateRequests(threadId: string, requests: readonly TeammateRequestEntry[]): void {
+    this.#turnContext.noteTeammateRequests(threadId, requests);
   }
 
   get running(): boolean {
@@ -3439,6 +3449,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (taken) this.#takenPrompts.set(copyId, new Set(taken));
     const cacheTtl = this.#cacheTtls.get(threadId);
     if (cacheTtl !== undefined) this.#cacheTtls.set(copyId, cacheTtl);
+    this.#turnContext.moveTeammateRequests(threadId, copyId);
     this.#adoptedCopies.add(copyId);
     return { externalThreadId: copyId, contextTokens };
   });

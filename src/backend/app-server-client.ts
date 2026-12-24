@@ -6,7 +6,7 @@ import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runti
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Result, Schema } from "effect";
-import { codexCommandSteerNote, isTurnContextBlock } from "./agent/developer-instructions";
+import { codexCommandSteerNote, isTurnContextBlock, type TeammateRequestEntry } from "./agent/developer-instructions";
 import { LOG_TIMESTAMP_PREFIX } from "./agent/provider-diagnostics";
 import { TurnContext } from "./agent/turn-context";
 import { leaveOutRefusedFolders } from "./agent/workspace-sandbox";
@@ -304,6 +304,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#extraEnv = extraEnv;
     this.#configOverrides = configOverrides;
     if (modelAddressVariable) this.modelAddressVariable = modelAddressVariable;
+  }
+
+  noteTeammateRequests(threadId: string, requests: readonly TeammateRequestEntry[]): void {
+    this.#turnContext.noteTeammateRequests(threadId, requests);
   }
 
   get running(): boolean {
@@ -1445,6 +1449,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       openBotApiReference: _reference,
       openBotStopNote: _stopNote,
       userLanguageSample: _languageSample,
+      teammateRequests: _teammateRequests,
       ...wire
     } = params;
     return { ...wire, input: [...blocks.map((text) => ({ type: "text", text })), ...input] };
