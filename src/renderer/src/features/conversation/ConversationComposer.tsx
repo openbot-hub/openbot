@@ -313,7 +313,7 @@ export function ConversationComposer() {
       : undefined;
   const newChat = () => {
     const start = startNewMainChat();
-    return props.agent && start ? { agent: props.agent, start } : undefined;
+    return props.agent && start ? { agent: props.agent, start, working: Boolean(props.activeTurnId) } : undefined;
   };
   const newChatMenuItem = () => {
     const action = newChat();

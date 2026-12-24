@@ -296,7 +296,12 @@ import type { ClientBrowser } from "./agent/client-browser-tools";
 import type { ClientComputer } from "./agent/client-computer-tools";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
-import { ContextCompaction, type ContextCompactionReport, compactsOnRequest } from "./agent/context-compaction";
+import {
+  type CompactionStart,
+  ContextCompaction,
+  type ContextCompactionReport,
+  compactsOnRequest,
+} from "./agent/context-compaction";
 import { ConversationReader } from "./agent/conversation-reader";
 import { ConversationRuntime } from "./agent/conversation-runtime";
 import {
@@ -7077,7 +7082,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const threadId = yield* lifecycleStep("clear agent context", () => {
       const agent = this.#conversation.requireKnownAgent(agentId);
       if (this.#mainChatBusy(agent, queuedRuns)) {
-        throw new ContextResetBusyError(sourceText("error.agent.waitBeforeClearContext"));
+        throw new ContextResetBusyError(sourceText("error.agent.stopBeforeClearContext"));
       }
       const database = this.#store.database;
       const threadId = this.#conversation.withConversationTransaction(agentId, ({ threadId, snapshot }) => {
@@ -7429,11 +7434,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       if (!reserved.length) throw new ContextCompactRefusedError(this.#channelCompactRefusal(candidates, agents));
       return reserved;
     });
-    yield* Effect.forEach(
+    const starts = yield* Effect.forEach(
       sessions,
-      ({ agentId, externalSessionId }) => this.#compaction.request(agentId, externalSessionId),
-      { discard: true, concurrency: "unbounded" },
+      ({ agentId, externalSessionId }) =>
+        this.#compaction.request(agentId, externalSessionId).pipe(Effect.map((start) => ({ agentId, start }))),
+      { concurrency: "unbounded" },
     );
+    if (!starts.some(({ start }) => start === "started"))
+      return yield* lifecycleStep("refuse channel compaction", () => {
+        throw new ContextCompactRefusedError(channelCompactStartRefusal(starts.map(({ start }) => start)));
+      });
+    for (const { agentId, start } of starts)
+      if (start === "providerUnavailable" || start === "sessionUnavailable")
+        this.#emitError(
+          "context_compaction_failed",
+          sourceText("error.backend.channelMemberCompactNotStarted"),
+          agentId,
+        );
   }, Effect.uninterruptible).bind(this);
 
   #channelCompactCandidates(
@@ -11628,6 +11645,12 @@ function usageLimitOf(choice: AgentModelChoice): UsageLimitKey {
 
 function stopKey(agentId: string, taskId: string | null): string {
   return taskId === null ? agentId : `${agentId}\u0000${taskId}`;
+}
+
+function channelCompactStartRefusal(starts: readonly CompactionStart[]): string {
+  if (starts.includes("sessionUnavailable")) return sourceText("error.backend.channelCompactSessionUnavailable");
+  if (starts.includes("providerUnavailable")) return sourceText("error.backend.channelCompactProviderUnavailable");
+  return sourceText("error.backend.channelCompactStartFailed");
 }
 
 function lifecycleStep<A>(operation: string, run: () => A): Effect.Effect<A, AgentLifecycleFailed> {
