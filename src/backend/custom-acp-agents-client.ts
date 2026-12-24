@@ -64,6 +64,8 @@ export type CustomAgentChildFactory = (
 ) => AgentClient;
 
 const MODEL_LIST_TIMEOUT_MS = 5_000;
+const EMPTY_LIST_REREAD_MS = 30_000;
+const EMPTY_LIST_REREADS = 10;
 
 interface ClientEvents {
   notification: [notification: AppServerNotification];
@@ -150,6 +152,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly #missingProgramsShown = new Set<string>();
   readonly #startingChildren = new Set<AgentClient>();
   #stops = 0;
+  readonly #emptyLists = new Map<string, { rereads: number; pending: boolean }>();
   #running = false;
 
   constructor(
@@ -274,6 +277,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     this.#stops += 1;
     this.#lateModels.clear();
     this.#startReads.clear();
+    this.#emptyLists.clear();
     const started = [...this.#children.values()].filter(Deferred.isDoneUnsafe);
     const starting = [...this.#startingChildren];
     this.#startingChildren.clear();
@@ -894,17 +898,63 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
         }),
         Effect.flatMap((response) =>
           customStep(() => {
-            const models = routedModels(config, response.data, {
+            this.#missingProgramsShown.delete(missingProgramKey(config));
+            return routedModels(config, response.data, {
               ...(response.steersTurns ? { steersTurns: true } : {}),
               ...(response.hearsAudio ? { hearsAudio: true } : {}),
             });
-            this.#lastModels.set(config.id, models);
-            this.#missingProgramsShown.delete(missingProgramKey(config));
-            return models;
-          }),
+          }).pipe(
+            Effect.flatMap((models) => {
+              if (response.data.length > 0 || !customAgentFlavor(config.command).modelsLoadWithSession) {
+                this.#emptyLists.delete(config.id);
+                this.#lastModels.set(config.id, models);
+                return Effect.succeed(models);
+              }
+              if ((this.#emptyLists.get(config.id)?.rereads ?? 0) >= EMPTY_LIST_REREADS) {
+                this.#lastModels.set(config.id, models);
+                return Effect.succeed(models);
+              }
+              const kept = this.#lastModels.get(config.id) ?? models;
+              this.#lastModels.set(config.id, kept);
+              return this.#rereadEmptyList(config, params).pipe(Effect.as(kept));
+            }),
+          ),
         ),
       );
   }
+
+  readonly #rereadEmptyList = Effect.fn("CustomAcp.rereadEmptyList")(function* (
+    this: CustomAcpAgentsClient,
+    config: CustomAgentConfig,
+    params: unknown,
+  ): Effect.fn.Return<void> {
+    const state = this.#emptyLists.get(config.id) ?? { rereads: 0, pending: false };
+    this.#emptyLists.set(config.id, state);
+    if (state.pending || state.rereads >= EMPTY_LIST_REREADS) return;
+    state.pending = true;
+    state.rereads += 1;
+    const announceListed = Effect.sync(() => {
+      const waitsForReread = state.pending && this.#emptyLists.get(config.id) === state;
+      if (!this.#running || waitsForReread) return;
+      this.#lateModels.add(config.id);
+      this.emit("notification", { method: CUSTOM_AGENT_MODELS_LISTED, params: {} });
+    });
+    const reread = Effect.suspend(() => {
+      state.pending = false;
+      if (!this.#running || this.#emptyLists.get(config.id) !== state) return Effect.void;
+      return this.#readModels(config, params, EMPTY_LIST_REREAD_MS).pipe(
+        Effect.andThen(announceListed),
+        Effect.catch(() =>
+          this.#running && this.#emptyLists.get(config.id) === state
+            ? this.#rereadEmptyList(config, params)
+            : Effect.void,
+        ),
+      );
+    });
+    yield* Effect.forkDetach(Effect.sleep(EMPTY_LIST_REREAD_MS).pipe(Effect.andThen(reread)), {
+      startImmediately: true,
+    });
+  });
 
   #modelsNotListed(config: CustomAgentConfig, error: ProviderClientOperationError): ModelEntry[] {
     const text = this.#modelsFailureText(config, error.cause);

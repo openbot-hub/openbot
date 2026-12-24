@@ -10,7 +10,7 @@ export const messages = {
   "mcp.connect.useKey": "Bunun yerine API anahtarı kullan",
   "mcp.connect.useSignIn": "Bunun yerine oturum aç",
   "mcp.connect.keyDescription":
-    "{name} hesabınızdan bir kimlik bilgisi yapıştırın. OpenBot bununla bağlanır ve {host} üzerinde saklar.",
+    "{name} için kimlik bilgisini yapıştırın. OpenBot bununla bağlanır ve {host} üzerinde saklar.",
   "mcp.connect.thisComputer": "bu bilgisayar",
   "mcp.connect.noCredentialDescription":
     "{name} kimlik bilgisi istemiyor. OpenBot hangi araçları sunduğunu görmek için bir kez bağlanır.",

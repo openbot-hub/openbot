@@ -12,6 +12,8 @@ export interface AcpParams {
   modelId?: string;
   text?: string;
   interjectionId?: string;
+  yolo_mode?: boolean;
+  auto_mode?: boolean;
   content?: { type: string; text?: string; mimeType?: string }[];
   clientCapabilities?: {
     _meta?: { "opencode/child-session-updates"?: boolean };

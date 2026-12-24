@@ -243,6 +243,7 @@ export class ChannelService {
   readonly #resourceQueue = new Set<string>();
   readonly #heldBehind = new Map<string, Set<string>>();
   readonly #waitingForAgents = new Set<string>();
+  readonly #openTurns = new Set<string>();
   readonly #providerTurns = new Set<string>();
   readonly #steeringAssignments = new Set<string>();
   readonly #lateTurns = new Map<string, string>();
@@ -2999,6 +3000,7 @@ export class ChannelService {
       return true;
     }
     if (event.type === "turn-completed") {
+      this.#openTurns.delete(event.turnId);
       this.#providerTurns.delete(event.turnId);
       this.#lateTurns.delete(event.turnId);
       const channelId = this.store.channelForThread(event.threadId);
@@ -3013,6 +3015,7 @@ export class ChannelService {
     if (event.type === "turn-started") {
       const channelId = this.store.channelForThread(event.threadId);
       if (!channelId) return false;
+      this.#openTurns.add(event.turnId);
       if (event.origin === "unknown") {
         this.#providerTurns.add(event.turnId);
         const late = this.#lateAssignment(channelId, event.agentId);
@@ -3150,6 +3153,7 @@ export class ChannelService {
       );
     };
     const messages: ChannelMessage[] = [];
+    const resultUpdates = new Map<string, ChannelMessage>();
     let provisional: boolean | undefined;
     const provisionalAnswers = () => {
       provisional ??= this.hooks.provisionalAnswers?.(snapshot.agentId) === true;
@@ -3222,7 +3226,6 @@ export class ChannelService {
         late !== undefined && message.turnId !== undefined && firstResult?.message.turnId !== message.turnId
           ? (existing(lateResultId(assignment, message.turnId)) ?? firstResult)
           : firstResult;
-      if (result?.message.text === message.text && original?.message.status !== "streaming") continue;
       const end =
         result?.message.turnId === message.turnId
           ? result
@@ -3230,17 +3233,34 @@ export class ChannelService {
               .map((id) => taskOf(id))
               .flatMap((child) => (child && isReplyTask(child) ? [existing(child.requestMessageId)] : []))
               .find((reply) => reply?.message.turnId === message.turnId);
-      if (
-        end &&
+      const answer =
         message.author === "assistant" &&
         !message.questionPrompt &&
-        !message.attachments?.length &&
-        (!message.itemType || message.itemType === "agentMessage" || message.itemType === "final_answer") &&
+        (!message.itemType || message.itemType === "agentMessage" || message.itemType === "final_answer");
+      const afterEnd =
+        answer &&
+        end !== undefined &&
         (original
           ? original.message.itemType === "commentary" && original.sequence > end.sequence
-          : activeAssignment(assignment) || late !== undefined)
-      )
-        message = { ...message, itemType: "commentary" };
+          : activeAssignment(assignment) || late !== undefined);
+      const turnOver =
+        message.turnId !== undefined &&
+        message.turnId !== snapshot.activeTurnId &&
+        !this.#openTurns.has(message.turnId) &&
+        !(owner && activeAssignment(owner));
+      const endedStep = answer && end === undefined && turnOver && original?.message.itemType === "commentary";
+      const { attachments: lateFiles, ...withoutFiles } = message;
+      const filesToResult = afterEnd && end === result && lateFiles?.length ? lateFiles : undefined;
+      if (result && filesToResult) {
+        const withFiles = withResultFiles(result, filesToResult);
+        if (withFiles) {
+          history.set(withFiles.id, withFiles);
+          resultUpdates.set(withFiles.id, withFiles);
+        }
+      }
+      if (result?.message.text === message.text && original?.message.status !== "streaming") continue;
+      if (filesToResult || endedStep) message = { ...withoutFiles, itemType: "commentary" };
+      else if (afterEnd && !lateFiles?.length) message = { ...message, itemType: "commentary" };
       if (
         message.author === "assistant" &&
         (message.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE ||
@@ -3280,6 +3300,7 @@ export class ChannelService {
       )
         messages.push(value);
     }
+    messages.push(...resultUpdates.values());
     if (messages.length) {
       const channel = this.store.get(channelId);
       const [only] = messages;
@@ -4904,6 +4925,16 @@ function releasedParent(tasks: readonly ChannelTask[], task: ChannelTask, state:
 
 function lateResultId(assignment: ChannelAssignment, turnId: string): string {
   return `${channelResultId(assignment)}-late-${turnId}`;
+}
+
+function withResultFiles(
+  result: ChannelMessage,
+  files: NonNullable<ConversationMessage["attachments"]>,
+): ChannelMessage | undefined {
+  const present = result.message.attachments ?? [];
+  const added = files.filter((file) => !present.some((item) => item.id === file.id));
+  if (!added.length) return undefined;
+  return { ...result, message: { ...result.message, attachments: [...present, ...added] } };
 }
 
 function lateResultParent(tasks: readonly ChannelTask[], task: ChannelTask): ChannelTask | undefined {

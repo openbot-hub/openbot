@@ -149,7 +149,7 @@ export const messages = {
   "conversation.sidePanel.pane.subagent": "サブエージェント",
   "conversation.sideQuestion.emptyTitle": "このチャットについて質問",
   "conversation.sideQuestion.emptyBody":
-    "{name} はこのチャットを読んで回答します。ここでのやり取りはチャットに追加されません。",
+    "{name} はこのチャットを読んで回答します。ここでのやり取りはチャットに追加されません。これらの質問と回答は一時的なもので、OpenBot には保存されません。回答を残すには、スレッドで質問してください。",
   "conversation.sideQuestion.messages": "サイド質問のメッセージ",
   "conversation.sideQuestion.placeholder": "サイド質問を入力",
   "conversation.sideQuestion.send": "サイド質問を送信",

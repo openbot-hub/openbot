@@ -15,6 +15,7 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Option, Schema } from "effect";
 import { agentLaunchPath, isExecutable, isWindowsRunnable, windowsPathExtensions } from "./cli";
+import { withDockerInit } from "./docker-init";
 import { causeHelpers } from "./effect-boundary";
 import { isMissingFileError } from "./file-errors";
 import type { McpOperationError } from "./mcp-effects";
@@ -190,7 +191,11 @@ export const usableMcpServer = Effect.fnUntraced(function* (
   return {
     config,
     command,
-    args: [...config.args],
+    args: yield* withDockerInit(command, config.args, {
+      ...process.env,
+      ...mcpEnvironment(config),
+      ...(path ? { PATH: path } : {}),
+    }),
     workingDirectory: expandHomePath(config.workingDirectory),
     path,
     url: "",

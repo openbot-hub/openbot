@@ -1659,6 +1659,8 @@ export const messages = {
   "mobile.server.customProviders.modelNameLabel": "ชื่อที่แสดงของโมเดล {position}",
   "mobile.server.customProviders.removeModel": "นำโมเดล {position} ออก",
   "mobile.server.customProviders.addModel": "เพิ่มโมเดล",
+  "mobile.server.customProviders.tooManyModels":
+    "เอนด์พอยต์หนึ่งรายการมีโมเดลได้ไม่เกิน {max} รายการ แก้ไขเอนด์พอยต์นี้แล้วลบโมเดลที่ไม่ต้องการออก",
   "mobile.server.customProviders.modelIdRequired": "ป้อน ID โมเดล",
   "mobile.server.customProviders.modelIdDuplicate": "ผู้ให้บริการนี้มี {id} ในรายการอยู่แล้ว",
   "mobile.server.customProviders.modelIdInvalid": "ใช้ ID โมเดลนี้ไม่ได้ นำเครื่องหมายคำพูดและเครื่องหมายวรรคตอนอื่นออก",

@@ -9,7 +9,7 @@ export const messages = {
   "mcp.connect.getKey": "קבלת מפתח",
   "mcp.connect.useKey": "שימוש במפתח API במקום זאת",
   "mcp.connect.useSignIn": "התחברות במקום זאת",
-  "mcp.connect.keyDescription": "יש להדביק אישור גישה מחשבון {name} שלך. OpenBot מתחבר באמצעותו ושומר אותו ב-{host}.",
+  "mcp.connect.keyDescription": "יש להדביק את אישור הגישה עבור {name}. OpenBot מתחבר באמצעותו ושומר אותו ב-{host}.",
   "mcp.connect.thisComputer": "המחשב הזה",
   "mcp.connect.noCredentialDescription":
     "{name} לא דורש אישור גישה. OpenBot מתחבר פעם אחת כדי לראות אילו כלים הוא מציע.",

@@ -1530,6 +1530,8 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "Impossibile aggiornare l'agente",
   "mobile.server.acpRegistry.removeFailedTitle": "Impossibile rimuovere il runtime",
   "mobile.server.acpRegistry.cancelFailedTitle": "Impossibile annullare l'installazione",
+  "mobile.server.customProviders.tooManyModels":
+    "Un endpoint non può avere più di {max} modelli. Modifica questo e rimuovi i modelli che non ti servono.",
   "mobile.server.customProviders.removeFailedTitle": "Impossibile rimuovere l'endpoint",
   "mobile.server.customProviders.unreadableUnnamed": "Endpoint senza nome",
   "mobile.server.customProviders.unreadable":

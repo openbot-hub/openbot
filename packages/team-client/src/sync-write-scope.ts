@@ -66,6 +66,7 @@ import { CONTEXT_COMPACTION_SIZES_ROUTES } from "@openbot/contracts/team-protoco
 import { CONVERSATION_FILE_SEARCH_ROUTES } from "@openbot/contracts/team-protocol/conversation-file-search-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
 import { CUSTOM_AGENTS_ROUTES } from "@openbot/contracts/team-protocol/custom-agents-v1";
+import { CUSTOM_PROVIDER_ALL_MODELS_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-all-models-v1";
 import { CUSTOM_PROVIDER_EDIT_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-edit-v1";
 import { CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-harness-choice-v1";
 import { CUSTOM_PROVIDER_HARNESS_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-harness-v1";
@@ -344,6 +345,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   CUSTOM_PROVIDER_EDIT_ROUTES.customList,
   CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES.customList,
   CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customList,
+  CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customList,
   CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableList,
   CUSTOM_AGENTS_ROUTES.list,
   PROVIDERS_ADMIN_ROUTES.runtimesStatus,
@@ -511,6 +513,7 @@ const WORKSPACE_PATHS: ReadonlySet<string> = new Set([
   CUSTOM_PROVIDER_HARNESS_ROUTES.customDelete,
   CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES.customDelete,
   CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customDelete,
+  CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customDelete,
   BROWSER_PROFILES_ROUTES.delete,
 ]);
 const WORKSPACE_PREFIXES = [

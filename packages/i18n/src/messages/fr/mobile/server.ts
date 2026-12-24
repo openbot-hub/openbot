@@ -1532,6 +1532,8 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "Impossible de mettre à jour l’agent",
   "mobile.server.acpRegistry.removeFailedTitle": "Impossible de supprimer le runtime",
   "mobile.server.acpRegistry.cancelFailedTitle": "Impossible d’annuler l’installation",
+  "mobile.server.customProviders.tooManyModels":
+    "Un point de terminaison ne peut pas avoir plus de {max} modèles. Modifiez celui-ci et retirez les modèles dont vous n’avez pas besoin.",
   "mobile.server.customProviders.removeFailedTitle": "Impossible de supprimer le point de terminaison",
   "mobile.server.customProviders.unreadableUnnamed": "Point de terminaison sans nom",
   "mobile.server.customProviders.unreadable":

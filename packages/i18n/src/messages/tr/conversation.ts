@@ -154,7 +154,7 @@ export const messages = {
   "conversation.sidePanel.pane.subagent": "Alt ajan",
   "conversation.sideQuestion.emptyTitle": "Bu sohbet hakkında sor",
   "conversation.sideQuestion.emptyBody":
-    "{name} yanıt vermek için bu sohbeti okur. Buradaki hiçbir şey sohbete eklenmez.",
+    "{name} yanıt vermek için bu sohbeti okur. Buradaki hiçbir şey sohbete eklenmez. Bu sorular ve yanıtlar geçicidir ve OpenBot bunları kaydetmez. Bir yanıtı saklamak için soruyu bir mesaj dizisinde sor.",
   "conversation.sideQuestion.messages": "Yan soru mesajları",
   "conversation.sideQuestion.placeholder": "Yan soru sor",
   "conversation.sideQuestion.send": "Yan soruyu gönder",

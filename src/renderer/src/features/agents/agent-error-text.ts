@@ -22,6 +22,9 @@ const COMPACTION_REFUSAL_KEYS: ReadonlySet<string> = new Set([
   "error.backend.contextCompactionRefusedStopped",
   "error.provider.codexCompactionRefused",
   "error.provider.codexCompactionRestarted",
+  "error.provider.codexChatStopped",
+  "error.provider.codexConversationStopped",
+  "error.provider.codexLinkedChatStopped",
 ]);
 
 export function isCompactionRefusal(message: string): boolean {

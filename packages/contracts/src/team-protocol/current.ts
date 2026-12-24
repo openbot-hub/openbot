@@ -154,6 +154,7 @@ import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "./conversation-unread-from-
 import { CREDITS_HOLD_OWN_CAPABILITY } from "./credits-hold-own-v1";
 import { CRM_CAPABILITY } from "./crm-v1";
 import { CUSTOM_AGENTS_CAPABILITY } from "./custom-agents-v1";
+import { CUSTOM_PROVIDER_ALL_MODELS_CAPABILITY } from "./custom-provider-all-models-v1";
 import { CUSTOM_PROVIDER_EDIT_CAPABILITY } from "./custom-provider-edit-v1";
 import { CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY } from "./custom-provider-harness-choice-v1";
 import { CUSTOM_PROVIDER_HARNESS_CAPABILITY } from "./custom-provider-harness-v1";
@@ -1286,6 +1287,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [USAGE_READING_MARKERS_CAPABILITY, V10],
   [CHANNEL_COMPACT_START_CAPABILITY, V10],
   [AGENT_POOL_ROOM_CAPABILITY, V10],
+  [CUSTOM_PROVIDER_ALL_MODELS_CAPABILITY, V10],
   [AGENT_MODEL_FIXED_EFFORT_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 

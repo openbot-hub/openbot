@@ -10,7 +10,7 @@ export const messages = {
   "mcp.connect.useKey": "Gunakan kunci API sebagai gantinya",
   "mcp.connect.useSignIn": "Masuk sebagai gantinya",
   "mcp.connect.keyDescription":
-    "Tempel kredensial dari akun {name} Anda. OpenBot menggunakannya untuk terhubung dan menyimpannya di {host}.",
+    "Tempel kredensial untuk {name}. OpenBot menggunakannya untuk terhubung dan menyimpannya di {host}.",
   "mcp.connect.thisComputer": "komputer ini",
   "mcp.connect.noCredentialDescription":
     "{name} tidak meminta kredensial. OpenBot akan terhubung satu kali untuk melihat alat yang tersedia.",
