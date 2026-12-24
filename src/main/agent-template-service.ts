@@ -247,11 +247,14 @@ export class AgentTemplateService {
           return new TextDecoder().decode(files["SKILL.md"]);
         });
       const originOf = (skill: MarketplaceSkillDetail) =>
-        library.templateOrigin(skill.id).pipe(Effect.orElseSucceed(() => null));
+        library.templateOrigin(skill.id, skill.version).pipe(Effect.orElseSucceed(() => null));
       const templateSlugs = new Set<string>();
       for (const skill of detail.skills)
-        if (skill.kind === "embedded")
-          templateSlugs.add((yield* templateSync(() => inspectSkillMarkdown(skill.markdown))).slug);
+        templateSlugs.add(
+          skill.kind === "embedded"
+            ? (yield* templateSync(() => inspectSkillMarkdown(skill.markdown))).slug
+            : skill.slug,
+        );
       let origins: Map<string, string | null> | undefined;
       const skills: AgentTemplateSkill[] = [];
       const plans = new Map<
@@ -339,7 +342,7 @@ export class AgentTemplateService {
                 const revision = yield* Effect.gen(function* () {
                   const revision = yield* (
                     existing
-                      ? library.revise(agent.id, existing.id, existing.revision, folder)
+                      ? library.revise(agent.id, existing.id, existing.revision, folder, plan?.origin)
                       : library.create(agent.id, folder, plan?.origin)
                   ).pipe(toAgentTemplateFailure);
                   published.push({ id: revision.id, revision: revision.version });

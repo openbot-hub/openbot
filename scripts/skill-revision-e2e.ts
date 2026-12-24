@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -64,6 +64,7 @@ const MINE = helperFile("My own steps.");
 const TEMPLATE_ALPHA = "TemplateAlpha_00000000";
 const TEMPLATE_BRAVO = "TemplateBravo_00000000";
 const TEMPLATE_CHARLIE = "TemplateCharl_00000000";
+const TEMPLATE_DELTA = "TemplateDelta_00000000";
 const decodeInstalled = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ agentId: Schema.String, name: Schema.String })),
 );
@@ -130,6 +131,7 @@ async function templateScenarios(
 ): Promise<void> {
   const templates = new Map<string, AgentTemplateDetail>();
   let failInstall = false;
+  const marketplaceInstalls: string[] = [];
   const templateService = new AgentTemplateService(
     {
       requestAuthorized: (path, _init, decoder) =>
@@ -143,7 +145,7 @@ async function templateScenarios(
       resolveAvatar: () => null,
       createAgentProfile: (input) =>
         Effect.promise(async () => {
-          const id = `template-agent-${agents.length}`;
+          const id = `template-agent-${randomUUID()}`;
           const workspace = join(base, id);
           await mkdir(workspace);
           const created = { ...agent(id, workspace), name: input.name };
@@ -162,7 +164,7 @@ async function templateScenarios(
     },
     {
       listTemplateSkills: () => Effect.succeed([]),
-      installVersion: () => Effect.die(new Error("A template in this test has no marketplace skills.")),
+      installVersion: (input) => Effect.sync(() => marketplaceInstalls.push(input.skillId)),
       library: () => library,
       installLocal: (input) =>
         failInstall
@@ -257,8 +259,8 @@ async function templateScenarios(
       copyId = copy.id;
       assert.equal(copy.name, `${HELPER} 2`);
       assert.equal(copy.instructions, "The template's steps.");
-      assert.equal(await Effect.runPromise(library.templateOrigin(copy.id)), `${TEMPLATE_ALPHA}:${HELPER}`);
-      assert.equal(await Effect.runPromise(library.templateOrigin(own.id)), null);
+      assert.equal(await Effect.runPromise(library.templateOrigin(copy.id, 1)), `${TEMPLATE_ALPHA}:${HELPER}`);
+      assert.equal(await Effect.runPromise(library.templateOrigin(own.id, 1)), null);
       assert.deepEqual((await installedSlugs(agentId)).toSorted(), [
         [`${HELPER}-2`, copy.id, "installed"],
         ["notes", notes.id, "installed"],
@@ -286,7 +288,7 @@ async function templateScenarios(
       const separate = await bySlug(`${HELPER}-2-2`);
       assert.ok(separate);
       assert.equal(separate.instructions, "A different skill.");
-      assert.equal(await Effect.runPromise(library.templateOrigin(separate.id)), `${TEMPLATE_ALPHA}:${HELPER}-2`);
+      assert.equal(await Effect.runPromise(library.templateOrigin(separate.id, 1)), `${TEMPLATE_ALPHA}:${HELPER}-2`);
     });
 
     await scenario("a different template with the same skill name adds a separate copy", async () => {
@@ -301,7 +303,7 @@ async function templateScenarios(
       assert.ok(copy);
       assert.equal(copy.name, `${HELPER} 3`);
       assert.equal(copy.instructions, "Another author's steps.");
-      assert.equal(await Effect.runPromise(library.templateOrigin(copy.id)), `${TEMPLATE_BRAVO}:${HELPER}`);
+      assert.equal(await Effect.runPromise(library.templateOrigin(copy.id, 1)), `${TEMPLATE_BRAVO}:${HELPER}`);
       assert.deepEqual((await Effect.runPromise(library.revisions(copyId))).toSorted(), [1, 2]);
       assert.deepEqual(await Effect.runPromise(library.revisions(own.id)), [1]);
     });
@@ -320,6 +322,53 @@ async function templateScenarios(
       assert.deepEqual((await readdir(library.root)).toSorted(), before);
       assert.equal(await bySlug(`${HELPER}-4`), undefined);
       assert.deepEqual(await Effect.runPromise(library.revisions(own.id)), [1]);
+    });
+
+    await scenario("adding a template again keeps the edits that somebody made to its copy", async () => {
+      const edited = helperFile("The template's steps with my edit.").replace(`name: ${HELPER}`, `name: ${HELPER} 2`);
+      await Effect.runPromise(library.reviseFromBundle(copyId, 2, bundle(edited)));
+      const add = async (updatedAt: string, text: string) => {
+        templates.set(TEMPLATE_ALPHA, templateDetail(TEMPLATE_ALPHA, updatedAt, [helperFile(text)]));
+        assert.equal((await install(TEMPLATE_ALPHA)).status, 200);
+      };
+      await add("2026-11-25T04:00:00.000Z", "The template's third steps.");
+      assert.equal((await Effect.runPromise(library.get(copyId))).instructions, "The template's steps with my edit.");
+      assert.equal((await Effect.runPromise(library.revisions(copyId))).length, 3);
+      const fresh = await bySlug(`${HELPER}-4`);
+      assert.ok(fresh);
+      assert.equal(fresh.instructions, "The template's third steps.");
+      for (const [updatedAt, text] of [
+        ["2026-11-25T05:00:00.000Z", "The template's fourth steps."],
+        ["2026-11-25T06:00:00.000Z", "The template's fifth steps."],
+      ] as const)
+        await add(updatedAt, text);
+      assert.equal((await Effect.runPromise(library.revisions(fresh.id))).length, 3);
+      assert.equal((await Effect.runPromise(library.get(fresh.id))).instructions, "The template's fifth steps.");
+      assert.equal(await bySlug(`${HELPER}-5`), undefined);
+    });
+
+    await scenario("a renamed copy does not take the folder of a Marketplace skill in the same template", async () => {
+      const detail = templateDetail(TEMPLATE_DELTA, "2026-11-25T07:00:00.000Z", [
+        NOTES.replace("Write short notes.", "Write long notes."),
+      ]);
+      templates.set(TEMPLATE_DELTA, {
+        ...detail,
+        skills: [
+          ...detail.skills,
+          {
+            kind: "marketplace",
+            skillId: "market-notes",
+            versionId: "1",
+            slug: "notes-2",
+            name: "notes 2",
+            version: 1,
+          },
+        ],
+      });
+      assert.equal((await install(TEMPLATE_DELTA)).status, 200);
+      assert.deepEqual(marketplaceInstalls, ["market-notes"]);
+      assert.equal(await bySlug("notes-2"), undefined);
+      assert.equal((await bySlug("notes-3"))?.instructions, "Write long notes.");
     });
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
