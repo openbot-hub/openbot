@@ -2,7 +2,8 @@ import { rendererDuration } from "./activity-timing";
 
 const MAX_ROOM_PX = 240;
 const LAYOUT_CHANGE_WINDOW_MS = 600;
-const WAITING_CARD = '.ui-block-card[data-status="pending"], .question-prompt-bubble:not([data-state="done"])';
+const WAITING_CARD =
+  ':is(.ui-block-card[data-status="pending"], .question-prompt-bubble:not([data-state="done"])):not(.result-wave[data-moving] *)';
 export const CHAT_ROOM_RELEASE_DELAY_MS = 800;
 
 export interface ChatLengthHold {

@@ -482,10 +482,11 @@ async function checkThread(page: Page): Promise<void> {
   await updateStoryArgs(page, THREAD, { approval: undefined });
   await page.waitForTimeout(CARD_WAIT_MS);
   const answeredSamples = await recorded(page);
-  check("Side thread: an answered approval card keeps the text in place", movedDown(answeredSamples) <= 1, {
-    movedDown: movedDown(answeredSamples),
-    after: last(answeredSamples),
-  });
+  check(
+    "Side thread: an answered approval card keeps the text in place",
+    movedDown(answeredSamples) <= 1 && last(answeredSamples).room > 0 && last(answeredSamples).top !== null,
+    { movedDown: movedDown(answeredSamples), after: last(answeredSamples) },
+  );
 }
 
 const browser = await chromium.launch({ channel: "chrome", args: ["--disable-smooth-scrolling"] });

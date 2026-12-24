@@ -1915,6 +1915,7 @@ export function createConversationViewScope(props: ConversationProps) {
   let lastMaxScrollTop = 0;
   let readerLeftLatest = false;
   let readerDragging = false;
+  let readerHoldsButton = false;
   let readerIntent: { up: boolean; at: number } | undefined;
   let lastTouchY: number | undefined;
   let currentUnreadCount = 0;
@@ -3323,9 +3324,12 @@ export function createConversationViewScope(props: ConversationProps) {
     const following = stickToLatest || answerStartFrame !== undefined;
     currentLengthHold()?.keep(turnRuns && following && !readerMovesUp() && !followAtOnce());
   }
+  function readerDragsChat(): boolean {
+    return readerDragging && !readerHoldsButton;
+  }
   function readerMovesUp(): boolean {
     const intent = readerIntent;
-    return readerDragging || (intent?.up === true && performance.now() - intent.at < READER_INPUT_WINDOW_MS);
+    return readerDragsChat() || (intent?.up === true && performance.now() - intent.at < READER_INPUT_WINDOW_MS);
   }
   function contentHeight(element: HTMLDivElement): number {
     return element.scrollHeight - (lengthHold?.heldRoom() ?? 0);
@@ -3387,10 +3391,10 @@ export function createConversationViewScope(props: ConversationProps) {
     lastScrollTop = element.scrollTop;
     lastMaxScrollTop = element.scrollHeight - element.clientHeight;
     const intent = readerIntent && performance.now() - readerIntent.at < READER_INPUT_WINDOW_MS ? readerIntent : null;
-    if (moved < 0 && (readerDragging || intent?.up === true || readerScrolledUpInFrame(element))) {
+    if (moved < 0 && (readerDragsChat() || intent?.up === true || readerScrolledUpInFrame(element))) {
       leaveLatest();
       if (answerStop && readerAboveAnswer(element, answerStop.answerId)) answerStop = undefined;
-    } else if (moved > 0 && (readerDragging || intent?.up === false || readerReachedEndInFrame(element))) {
+    } else if (moved > 0 && (readerDragsChat() || intent?.up === false || readerReachedEndInFrame(element))) {
       readerLeftLatest = false;
       unreadOpening.holding = false;
     }
@@ -3433,7 +3437,8 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   function readerPointerDown(event: PointerEvent) {
     if (event.button === 0) {
-      readerDragging = !(event.target instanceof Element && event.target.closest(HOLD_BUTTON));
+      readerDragging = true;
+      readerHoldsButton = event.target instanceof Element && event.target.closest(HOLD_BUTTON) !== null;
       stopChatGlides();
     }
   }
