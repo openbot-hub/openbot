@@ -64,6 +64,7 @@ import {
   type CustomAgentSummary,
   type CustomProviderResult,
   type CustomProviderSummary,
+  copyRoutineModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   type DeleteBrowserProxyInput,
   type DeleteCustomProviderInput,
@@ -1236,15 +1237,6 @@ export function listRoutineModels(
   return adminCall(() => request("POST", ROUTINE_MODELS_ROUTES.list, decodeRoutineModels, { agentId }));
 }
 
-function routineModelBody({ provider, model, providerAccountId, reasoningEffort }: RoutineModelChoice) {
-  return {
-    provider,
-    model,
-    ...(providerAccountId === undefined ? {} : { providerAccountId }),
-    ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-  };
-}
-
 export function setRoutineModel(
   request: TeamApiRequest,
   { agentId, routineId, model }: SetRoutineModelInput,
@@ -1253,7 +1245,7 @@ export function setRoutineModel(
     request("POST", ROUTINE_MODELS_ROUTES.set, decodeRoutineModel, {
       agentId,
       routineId,
-      model: model && routineModelBody(model),
+      model: model && { ...copyRoutineModel(model) },
     }),
   );
 }

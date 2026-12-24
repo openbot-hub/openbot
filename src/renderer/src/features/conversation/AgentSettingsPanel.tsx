@@ -306,7 +306,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       : legacyRoutinesPort();
   });
   const routineModelPicker = (): RoutineModelPicker => ({
-    agent: props.runtimeSettings,
+    agent: { ...props.runtimeSettings, providerAccountId: props.agent.providerAccountId },
     agentStatus: props.agentStatus,
     modelOptions: props.modelOptions,
     runtimeStatuses: props.providerRuntimeStatuses,

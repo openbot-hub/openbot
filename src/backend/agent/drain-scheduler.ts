@@ -165,7 +165,7 @@ export interface DrainHooks {
   blockedBackups(agentId: string): BlockedBackups | null;
   mayFailOver(agentId: string): boolean;
   runAgent(agent: AgentSummary, taskId: string | null): AgentSummary;
-  runStarted(agent: AgentSummary, taskId: string, run: AgentSummary): void;
+  runStarted(agent: AgentSummary, taskId: string, run: AgentSummary, messageIds: readonly string[]): void;
   runFailsOver(agent: AgentSummary, taskId: string, run: AgentSummary): boolean;
   followUsageLimit(agentId: string, returnOnly?: boolean): boolean;
   pendingRuntimeWaits(agentId: string): boolean;
@@ -1293,7 +1293,13 @@ export class DrainScheduler {
       const messaging = this.#messaging;
       const channels = this.#channels;
       const taskThreadId = taskId === null ? null : this.#tasks.threadId(taskId);
-      if (taskId !== null) this.#hooks.runStarted(savedAgent, taskId, agent);
+      if (taskId !== null)
+        this.#hooks.runStarted(
+          savedAgent,
+          taskId,
+          agent,
+          batch.map((item) => item.delivery.id),
+        );
       const execution: { threadId: string; text?: string } | null | undefined =
         taskId !== null
           ? taskThreadId

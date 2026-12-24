@@ -15,7 +15,6 @@ import { Show } from "solid-js";
 import { ProviderModelPicker, reasoningLabel } from "../../components/ProviderModelPicker";
 import { findModelOption } from "../../components/provider-accounts";
 import { useText } from "../../text";
-import { pickedChoice } from "./BackupModels";
 
 export interface RoutineModelPicker {
   agent: RoutineModelChoice & { reasoningEffort: AgentReasoningEffort };
@@ -51,7 +50,6 @@ export function RoutineModelField(props: {
     const model = option(choice);
     props.onChange({
       ...choice,
-      providerAccountId: choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID,
       reasoningEffort:
         !model || model.supportedReasoningEfforts.includes(effort) ? effort : model.defaultReasoningEffort,
     });
@@ -63,7 +61,14 @@ export function RoutineModelField(props: {
     provider: AgentProviderId,
     accountId: string | null | undefined,
     wanted: AgentReasoningEffort | undefined,
-  ) => change(pickedChoice(choice, model, provider, accountId), wanted ?? effort(choice));
+  ) => {
+    const kept = accountId === undefined && provider === choice.provider ? choice.providerAccountId : accountId;
+    const followsAgent = accountId === undefined && provider === choice.provider && kept === undefined;
+    change(
+      { provider, model, ...(followsAgent ? {} : { providerAccountId: kept ?? DEFAULT_PROVIDER_ACCOUNT_ID }) },
+      wanted ?? effort(choice),
+    );
+  };
   return (
     <div class="settings-field agent-routine-model">
       <span id="agent-routine-model-label">{t("provider.picker.model")}</span>

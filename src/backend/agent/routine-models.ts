@@ -70,7 +70,8 @@ export class RoutineModels {
     if (model && !isSame(saved, model)) {
       if (!this.#hooks.allowed(agent, model))
         throw new RoutineInputError(sourceText("error.agent.workspaceOnlyMacOnly"));
-      if (!this.#hooks.offered(model)) throw new RoutineInputError(sourceText("error.agent.modelUnavailable"));
+      if (!this.#hooks.offered(withoutDefaultAccount(model)))
+        throw new RoutineInputError(sourceText("error.agent.modelUnavailable"));
     }
     this.#write(routineId, model, now);
     this.#hooks.changed(agentId);
@@ -124,10 +125,20 @@ export class RoutineModels {
   }
 
   leaveAccount(provider: AgentProviderId, accountId: string): void {
+    const db = this.#database.connection;
+    const agentIds = databaseRows(
+      cachedStatement(
+        db,
+        `SELECT DISTINCT routine.agent_id FROM agent_routine_models AS model
+         JOIN projection_agent_routines AS routine ON routine.routine_id = model.routine_id
+         WHERE model.provider = ? AND model.provider_account_id = ?`,
+      ).all(provider, accountId),
+    ).map((row) => String(row.agent_id));
     cachedStatement(
-      this.#database.connection,
-      "UPDATE agent_routine_models SET provider_account_id = NULL WHERE provider = ? AND provider_account_id = ?",
-    ).run(provider, accountId);
+      db,
+      "UPDATE agent_routine_models SET provider_account_id = ? WHERE provider = ? AND provider_account_id = ?",
+    ).run(DEFAULT_PROVIDER_ACCOUNT_ID, provider, accountId);
+    for (const agentId of agentIds) this.#hooks.changed(agentId);
   }
 
   runsOwnModel(agent: AgentSummary, routineId: string): boolean {
@@ -167,7 +178,7 @@ export class RoutineModels {
     const known = [this.choice(routineId), ...(agent.backupModels?.order ?? [])].find(
       (choice) => choice?.provider === provider && choice.model === model,
     );
-    return known ?? { provider, model };
+    return known ? withoutDefaultAccount(known) : { provider, model };
   }
 
   failsOver(agent: AgentSummary, routineId: string, failed: AgentModelChoice): boolean {
@@ -180,7 +191,7 @@ export class RoutineModels {
 
   #ownChoice(agent: AgentSummary, routineId: string | null): RoutineModelChoice | null {
     const own = routineId === null ? null : this.choice(routineId);
-    return own && this.#hooks.allowed(agent, own) ? own : null;
+    return own && this.#hooks.allowed(agent, own) ? withoutDefaultAccount(own) : null;
   }
 
   #backup(agent: AgentSummary, left: AgentModelChoice): RoutineModelChoice | undefined {
@@ -220,11 +231,15 @@ function onModel(agent: AgentSummary, choice: AgentModelChoice, reasoningEffort:
   };
 }
 
-function withAccount({ providerAccountId, ...choice }: RoutineModelChoice, agent: AgentSummary): RoutineModelChoice {
-  const accountId = providerAccountId ?? (choice.provider === agent.provider ? agent.providerAccountId : undefined);
-  return accountId === undefined || accountId === DEFAULT_PROVIDER_ACCOUNT_ID
+function withAccount(choice: RoutineModelChoice, agent: AgentSummary): RoutineModelChoice {
+  const followed = choice.provider === agent.provider ? agent.providerAccountId : undefined;
+  return { ...choice, providerAccountId: choice.providerAccountId ?? followed ?? DEFAULT_PROVIDER_ACCOUNT_ID };
+}
+
+function withoutDefaultAccount({ providerAccountId, ...choice }: RoutineModelChoice): RoutineModelChoice {
+  return providerAccountId === undefined || providerAccountId === DEFAULT_PROVIDER_ACCOUNT_ID
     ? choice
-    : { ...choice, providerAccountId: accountId };
+    : { ...choice, providerAccountId };
 }
 
 function isSame(saved: RoutineModelChoice | null, next: RoutineModelChoice): boolean {

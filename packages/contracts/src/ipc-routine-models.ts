@@ -44,7 +44,7 @@ export function isSetRoutineModelInput(value: unknown): value is SetRoutineModel
   );
 }
 
-export function copyRoutineModel(choice: RoutineModelChoice): RoutineModelChoice {
+export function copyRoutineModel(choice: RoutineModelChoice) {
   const { provider, model, providerAccountId, reasoningEffort } = choice;
   return {
     provider,

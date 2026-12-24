@@ -2815,12 +2815,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         blockedBackups: (agentId) => this.#retryBlockedBackups(agentId),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
         runAgent: (agent, taskId) => this.#routineModels.runAgent(agent, this.#routineOfTask(taskId)),
-        runStarted: (agent, taskId, run) => {
+        runStarted: (agent, taskId, run, messageIds) => {
           const routineId = this.#routineOfTask(taskId);
           if (routineId === null) return;
           this.#routineModels.runStarted(agent, routineId, run);
           const threadId = this.#tasks.threadId(taskId);
-          if (threadId) noteThreadRun(this.#store.database.connection, threadId, run);
+          if (threadId) noteThreadRun(this.#store.database.connection, threadId, run, messageIds);
         },
         runFailsOver: (agent, taskId, run) => {
           const routineId = this.#routineOfTask(taskId);

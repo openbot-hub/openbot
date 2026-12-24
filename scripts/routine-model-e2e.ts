@@ -447,6 +447,11 @@ try {
     assert.deepEqual(await run(pinned, "PINNED"), [`codex ${SMALL} low`, `claude ${OPUS} medium`]);
     limitTimers = [...longTimers];
     assert.deepEqual([agent().provider, agent().model], ["codex", BIG], "The agent stays on its own model.");
+    const backupRun = service.listRoutineRuns({ agentId, routineId: pinned, limit: 1 })[0];
+    const counted = database.connection
+      .prepare("SELECT provider, model FROM agent_usage_activity WHERE activity_id = ?")
+      .get(`message:${backupRun?.deliveryId}`);
+    assert.equal(counted?.model, OPUS, "The usage names the backup model that ran.");
     assert.equal((await chat("CHAT-AFTER-LIMIT")).model, BIG, "The chat does not wait for the routine's limit.");
     assert.deepEqual(await run(pinned, "PINNED"), [`claude ${OPUS} medium`], "The next run starts on the backup.");
   });
@@ -528,7 +533,7 @@ try {
     const copy = await runCauseEffect(service.duplicateAgent(agentId));
     assert.deepEqual(
       service.listRoutineModels({ agentId: copy.id }).map(({ model }) => model),
-      [{ provider: "codex", model: MIDDLE, reasoningEffort: "low" }],
+      [{ provider: "codex", model: MIDDLE, providerAccountId: "default", reasoningEffort: "low" }],
     );
     await runCauseEffect(service.deleteAgent(copy.id));
   });
