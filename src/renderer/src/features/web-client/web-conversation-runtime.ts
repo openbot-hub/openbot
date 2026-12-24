@@ -598,7 +598,7 @@ export function createWebConversationRuntime(
     get geminiLive() {
       if (!adminRequest || !onHostEvent || hasCapability?.(GEMINI_LIVE_VOICE_CAPABILITY) !== true || !webGeminiLive())
         return undefined;
-      return webGeminiLivePort(adminRequest, onHostEvent, () => hasCapability(LIVE_VOICE_LANGUAGES_CAPABILITY));
+      return webGeminiLivePort(adminRequest, onHostEvent);
     },
     get liveVoiceThreads() {
       return hasCapability?.(LIVE_VOICE_THREADS_CAPABILITY) === true;

@@ -4192,11 +4192,12 @@ export class TeamApiServer {
         if (
           capability === LIVE_VOICE_CAPABILITY ||
           capability === LIVE_VOICE_MODEL_CAPABILITY ||
+          capability === LIVE_VOICE_LANGUAGES_CAPABILITY ||
           capability === VOICE_AGENT_PREPARE_CAPABILITY
         )
           return this.#options.liveVoice !== undefined;
         if (capability === GEMINI_LIVE_VOICE_CAPABILITY) return this.#options.geminiLive !== undefined;
-        if (capability === LIVE_VOICE_THREADS_CAPABILITY || capability === LIVE_VOICE_LANGUAGES_CAPABILITY)
+        if (capability === LIVE_VOICE_THREADS_CAPABILITY)
           return this.#options.liveVoice !== undefined || this.#options.geminiLive !== undefined;
         if (capability === VOICE_TRANSCRIPTION_CAPABILITY) return this.#options.voiceTranscription !== undefined;
         if (capability === CLIENT_BROWSER_CAPABILITY) return this.#options.clientBrowser !== undefined;

@@ -56,15 +56,19 @@ export function isLiveVoiceName(value: unknown): value is LiveVoiceName {
   return isOneOf(LIVE_VOICE_NAMES, value);
 }
 
-export const liveVoiceLanguageCodes = list(string(LANGUAGE_CODE_LIMIT), LANGUAGES_LIMIT);
-
 export function isLiveVoiceLanguages(value: unknown): value is string[] {
   return Array.isArray(value) && value.length <= LANGUAGES_LIMIT && value.every(isLanguageCode);
 }
 
-export function liveVoiceLanguages(spoken: string | null, preferred: readonly string[]): string[] {
-  const codes = [...(spoken === null ? [] : [spoken]), ...preferred].filter(isLanguageCode);
-  return [...new Set(codes)].slice(0, LANGUAGES_LIMIT);
+export function liveVoiceLanguages(
+  spoken: string | null,
+  preferred: readonly string[] | null,
+  systemLocales: readonly string[],
+): string[] {
+  const system = systemLocales.map((locale) => locale.toLowerCase().split(/[-_]/u)[0] ?? "");
+  const codes = [...(spoken === null ? [] : [spoken]), ...(preferred ?? system)].filter(isLanguageCode);
+  const chosen = spoken !== null || preferred !== null;
+  return chosen || codes.some((code) => code !== "en") ? [...new Set(codes)].slice(0, LANGUAGES_LIMIT) : [];
 }
 
 export const LIVE_VOICE_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
@@ -77,7 +81,7 @@ export const LIVE_VOICE_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Ma
           voice: oneOf(...LIVE_VOICE_NAMES),
           model: string(MODEL_LIMIT),
           taskId: identifier,
-          languages: liveVoiceLanguageCodes,
+          languages: list(string(LANGUAGE_CODE_LIMIT), LANGUAGES_LIMIT),
         },
       ),
       fields({ sessionId: identifier, sdp: string(SDP_LIMIT) }),

@@ -784,7 +784,6 @@ export interface GeminiLiveKeyInput {
 export interface GeminiLiveStart {
   agentId: string;
   taskId?: string;
-  languages?: string[];
 }
 
 export interface GeminiLiveSession {

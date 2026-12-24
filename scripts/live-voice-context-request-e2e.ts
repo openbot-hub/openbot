@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import type { AgentPromptQuestion, AgentSummary, VoiceLiveEvent } from "@openbot/contracts/ipc";
+import { liveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets } from "@openbot/logging";
 import { Deferred, Effect, Schema } from "effect";
@@ -964,6 +965,21 @@ try {
     thaiRules,
   );
   assert.ok(thaiRules.includes("If the user clearly speaks a different language, follow it."));
+  const english = ["en", "en-US", "en-GB"];
+  assert.deepEqual(liveVoiceLanguages(null, null, english), []);
+  assert.deepEqual(liveVoiceLanguages(null, null, []), []);
+  assert.deepEqual(liveVoiceLanguages(null, ["en"], english), ["en"]);
+  assert.deepEqual(liveVoiceLanguages("en", null, english), ["en"]);
+  assert.deepEqual(liveVoiceLanguages("th", null, english), ["th", "en"]);
+  assert.deepEqual(liveVoiceLanguages("th", ["no", "en"], ["fr-FR"]), ["th", "no", "en"]);
+  assert.deepEqual(liveVoiceLanguages(null, null, ["en-US", "de-DE", "fr", "es-419", "nb_NO", "th"]), [
+    "en",
+    "de",
+    "fr",
+    "es",
+    "nb",
+    "th",
+  ]);
 
   answer = null;
   await assert.rejects(

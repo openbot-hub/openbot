@@ -10,7 +10,6 @@ import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
 import { Option, Schema } from "effect";
 import { createStore, onCleanup } from "solid-js";
-import { savedVoiceLanguages } from "../voice-languages";
 import { voiceCaptureError } from "../voice-status";
 import { createTalkControl } from "../voice-talk-mode";
 import {
@@ -42,7 +41,6 @@ const TRANSCRIPT_WAIT_MS = 2_000;
 const GOODBYE_RESULT = "The user ended the call. Say only a short goodbye in the user's language.";
 const REFUSED_CLOSE_CODES: ReadonlySet<number> = new Set([1007, 1008]);
 const SCHEDULING_REFUSAL = /\bscheduling\b/i;
-const LANGUAGE_CODES_FIELD = '"languageCodes"';
 
 export type GeminiLivePort = Pick<
   OpenBotDesktopApi["voice"],
@@ -50,14 +48,7 @@ export type GeminiLivePort = Pick<
 >;
 
 function geminiLivePort(): GeminiLivePort {
-  const { voice } = window.openbot;
-  return {
-    startGeminiLive: async (input, serverId) =>
-      voice.startGeminiLive({ ...input, languages: input.languages ?? (await savedVoiceLanguages(voice)) }, serverId),
-    askGeminiLive: (input) => voice.askGeminiLive(input),
-    stopGeminiLive: (input) => voice.stopGeminiLive(input),
-    onGeminiLiveEvent: (listener) => voice.onGeminiLiveEvent(listener),
-  };
+  return window.openbot.voice;
 }
 
 interface SettlingAsk {
@@ -227,7 +218,6 @@ export function createGeminiLiveConversation(
   let reconnects = 0;
   let socket: WebSocket | null = null;
   let ready = false;
-  let setUp = false;
   const endedEarly = new Map<string, string | null>();
   let microphone: MediaStream | undefined;
   let context: AudioContext | undefined;
@@ -614,7 +604,6 @@ export function createGeminiLiveConversation(
     if (!message) return;
     if (message.setupComplete !== undefined) {
       ready = true;
-      setUp = true;
       reconnects = 0;
       startCapture();
       sendHeldResponses();
@@ -648,10 +637,6 @@ export function createGeminiLiveConversation(
       socket = null;
       ready = false;
       if (disposed || failed) return;
-      if (!setUp && REFUSED_CLOSE_CODES.has(event.code) && setup.includes(LANGUAGE_CODES_FIELD)) {
-        void openSession({ languages: [] });
-        return;
-      }
       const canReconnect = !REFUSED_CLOSE_CODES.has(event.code) || resendAfterSchedulingRefusal(event);
       if (resumeHandle && reconnects < RECONNECT_LIMIT && canReconnect) {
         reconnects += 1;
@@ -705,7 +690,6 @@ export function createGeminiLiveConversation(
     interruptedTurn = false;
     turnDone = true;
     resumeHandle = null;
-    setUp = false;
     reconnects = 0;
     heard = [];
     userLine = "";
@@ -745,29 +729,12 @@ export function createGeminiLiveConversation(
       replyMeter.fftSize = 512;
       output.connect(replyMeter);
       output.connect(context.destination);
-      await openSession();
-    } catch (error) {
-      failStart(error);
-    }
-  }
-
-  function failStart(error: unknown): void {
-    if (disposed) return;
-    const { t, errorMessage } = currentText();
-    fail(errorMessage(error, t("conversation.voice.error")));
-  }
-
-  async function openSession(languages: { languages?: string[] } = {}): Promise<void> {
-    try {
       starting = true;
-      sessionId = null;
       endedEarly.clear();
       const thread = deps.taskId === null ? {} : { taskId: deps.taskId };
-      const session = await port
-        .startGeminiLive({ agentId: deps.agentId, ...thread, ...languages }, deps.serverId)
-        .finally(() => {
-          starting = false;
-        });
+      const session = await port.startGeminiLive({ agentId: deps.agentId, ...thread }, deps.serverId).finally(() => {
+        starting = false;
+      });
       if (disposed) {
         void port.stopGeminiLive({ sessionId: session.sessionId }).catch(() => undefined);
         return;
@@ -782,9 +749,11 @@ export function createGeminiLiveConversation(
       token = session.token;
       setup = session.setup;
       connect();
-      if (!meterTimer) startMeter();
+      startMeter();
     } catch (error) {
-      failStart(error);
+      if (disposed) return;
+      const { t, errorMessage } = currentText();
+      fail(errorMessage(error, t("conversation.voice.error")));
     }
   }
 

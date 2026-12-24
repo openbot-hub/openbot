@@ -1112,7 +1112,7 @@ export const messages = {
     "Lomasub-open hanya mengenali bahasa Thai. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
   "settings.voice.languages.title": "Bahasa pilihan",
   "settings.voice.languages.description":
-    "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung juga memperkirakan Anda berbicara dalam bahasa ini.",
+    "Model yang menguasai bahasa ini berada di urutan teratas sebagai saran. Suara langsung Codex juga memperkirakan Anda berbicara dalam bahasa ini.",
   "settings.voice.languages.edit": "Edit bahasa pilihan",
   "settings.voice.languages.dialogDescription": "OpenBot menyarankan model suara yang paling menguasai bahasa ini.",
   "settings.voice.languages.search": "Cari bahasa",

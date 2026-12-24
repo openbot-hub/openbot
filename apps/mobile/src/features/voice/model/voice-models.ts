@@ -530,7 +530,8 @@ function phoneDefaultLanguages(): string[] {
   const codes = phoneLanguages()
     .map((tag) => tag.split(/[-_]/)[0]?.toLowerCase() ?? "")
     .filter((code) => PREFERENCE_LANGUAGES.includes(code));
-  return [...new Set(codes)].slice(0, 3);
+  const unique = [...new Set(codes)].slice(0, 3);
+  return unique.length > 0 ? unique : ["en"];
 }
 
 let phoneDefault: string[] | null = null;
@@ -538,13 +539,6 @@ let phoneDefault: string[] | null = null;
 export function usePreferredLanguages(): string[] {
   const saved = useVoiceSettings((state) => state.preferredLanguages);
   if (saved) return saved;
-  if (!phoneDefault) {
-    const languages = phoneDefaultLanguages();
-    phoneDefault = languages.length > 0 ? languages : ["en"];
-  }
+  phoneDefault ??= phoneDefaultLanguages();
   return phoneDefault;
-}
-
-export function savedPreferredLanguages(): string[] {
-  return useVoiceSettings.getState().preferredLanguages ?? phoneDefaultLanguages();
 }

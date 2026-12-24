@@ -123,8 +123,6 @@ export function voiceIpcHandlers({
   geminiLive,
   forwardGeminiLiveEvent,
 }: VoiceIpcDependencies): Pick<IpcGroupHandlers, "voice"> {
-  const hostLanguages = (serverId: string, { languages }: { languages?: string[] }) =>
-    languages && remoteServers.supportsCapability(serverId, LIVE_VOICE_LANGUAGES_CAPABILITY) ? { languages } : {};
   const remoteGeminiSessions = new Map<string, string>();
   const stopGemini = (sessionId: string): Promise<void> => {
     const serverId = remoteGeminiSessions.get(sessionId);
@@ -293,7 +291,9 @@ export function voiceIpcHandlers({
                     ...(isLiveVoiceName(codexLiveVoice) ? { voice: codexLiveVoice } : {}),
                     ...(remoteServers.supportsCapability(target, LIVE_VOICE_MODEL_CAPABILITY) ? model : {}),
                     ...(input.taskId ? { taskId: input.taskId } : {}),
-                    ...hostLanguages(target, input),
+                    ...(input.languages && remoteServers.supportsCapability(target, LIVE_VOICE_LANGUAGES_CAPABILITY)
+                      ? { languages: input.languages }
+                      : {}),
                   },
                   timeoutMs: REMOTE_LIVE_START_TIMEOUT_MS,
                 }),
@@ -357,11 +357,7 @@ export function voiceIpcHandlers({
               const started = await runCauseEffect(
                 remoteServers.request(target, GEMINI_LIVE_VOICE_ROUTES.start, decodeGeminiLiveVoiceSession, {
                   method: "POST",
-                  body: {
-                    agentId: input.agentId,
-                    ...(input.taskId ? { taskId: input.taskId } : {}),
-                    ...hostLanguages(target, input),
-                  },
+                  body: { ...input },
                   timeoutMs: REMOTE_LIVE_START_TIMEOUT_MS,
                 }),
               );
