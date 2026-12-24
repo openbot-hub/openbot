@@ -2034,7 +2034,9 @@ a choice or a form tells it to choose an option that is easy to undo, to say wha
 continue. A confirm card and a plan approval never do, and no text lets the agent assume an approval,
 a payment, a deletion, a message to a person, access or a secret. When the provider stops the call
 sooner, the user can still be reading, so the agent gets no permission to assume. An open confirm card
-also stays open when the agent shows another card; the user's next message closes it. These hold
+also stays open when the agent shows another card; the user's next message closes it. A card whose
+action OpenBot does itself (an email or an archive) closes when a new card shows, so an old version
+cannot run after a corrected one, and it does not leave its turn while the action runs. These hold
 their turn until the answer: permission approvals, secret questions, app forms, location and health
 cards, and a question in a chat with no route for a late answer.
 

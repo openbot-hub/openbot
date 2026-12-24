@@ -139,6 +139,7 @@ import {
   browserTakeoverWaitingResult,
   type ClearedSecretCode,
   CONFIRM_CARD_OPEN_NOTE,
+  CONFIRMED_ACTION_OPEN_NOTE,
   type ConfirmedActionOutput,
   closedQuestionTitle,
   commandText,
@@ -166,9 +167,9 @@ import {
   promptResolution,
   questionPromptText,
   type SavedLoginSkip,
-  SPOKEN_TURN_PROMPT_NOTE,
   savedLoginWaitNote,
   skippedLateAnswerText,
+  spokenTurnPromptNote,
   type TakeoverPageChange,
   teammateAnswerNote,
   UNANSWERED_QUESTION_NOTE,
@@ -260,7 +261,14 @@ function staysOpenForMessage(pending: PendingPrompt): boolean {
 
 function staysOpenForNextCard(pending: PendingPrompt): boolean {
   const block = pending.uiBlock;
-  return block?.spec.type === "confirm" && !block.vault && !block.apiKey && !block.location && !block.health;
+  return (
+    block?.spec.type === "confirm" &&
+    !block.confirmed &&
+    !block.vault &&
+    !block.apiKey &&
+    !block.location &&
+    !block.health
+  );
 }
 
 function leavesEmailUnsent(pending: PendingPrompt): boolean {
@@ -269,6 +277,7 @@ function leavesEmailUnsent(pending: PendingPrompt): boolean {
 
 function openCardNote(pending: PendingPrompt): string | undefined {
   if (staysOpenForMessage(pending)) return VAULT_FORM_OPEN_NOTE;
+  if (pending.uiBlock?.confirmed) return CONFIRMED_ACTION_OPEN_NOTE;
   return staysOpenForNextCard(pending) ? CONFIRM_CARD_OPEN_NOTE : undefined;
 }
 
@@ -567,6 +576,7 @@ const TAKEOVER_TAB_OF_OTHER_CHAT =
   "This chat cannot use this tab. Open the page in this chat with open, then call this tool with the new tabId.";
 const TAKEOVER_LOGIN_CHECK_LIMIT_MS = 15_000;
 const USER_ANSWER_LIMIT_MS = 10 * 60_000;
+const SAVING_RECHECK_MS = 1_000;
 const RELEASED_TAKEOVER_LIMIT_MS = 60 * 60_000;
 const TAKEOVER_RECOVERY_LIMIT_MS = 30_000;
 const DETACHED_QUESTION_RESTART_HOLD_MS = 24 * 60 * 60_000;
@@ -1342,7 +1352,9 @@ export class AttentionRegistry {
       this.#prompts.size + this.#approvals.size + this.#takeovers.size <= AGENT_RUNTIME_ATTENTION_LIMIT;
     let remainingAttention = AGENT_RUNTIME_ATTENTION_LIMIT;
     const prompts = this.pendingPrompts();
-    const inTurn = prompts.filter((prompt) => !prompt.detached).slice(0, remainingAttention);
+    const leftTurn = (prompt: RuntimeAttention["pendingPrompts"][number]) =>
+      this.#prompts.get(prompt.requestId)?.detached !== undefined;
+    const inTurn = prompts.filter((prompt) => !leftTurn(prompt)).slice(0, remainingAttention);
     remainingAttention -= inTurn.length;
     const pendingApprovals = [...this.#approvals.values()]
       .slice(0, remainingAttention)
@@ -1352,10 +1364,7 @@ export class AttentionRegistry {
       .slice(0, remainingAttention)
       .map((pending) => structuredClone(pending.request));
     remainingAttention -= pendingBrowserTakeovers.length;
-    const newestDetached = prompts
-      .filter((prompt) => prompt.detached)
-      .reverse()
-      .slice(0, remainingAttention);
+    const newestDetached = prompts.filter(leftTurn).reverse().slice(0, remainingAttention);
     const reported = new Set([...inTurn, ...newestDetached]);
     const pendingPrompts = prompts.filter((prompt) => reported.has(prompt));
     return { attentionComplete, pendingPrompts, pendingApprovals, pendingBrowserTakeovers };
@@ -3567,7 +3576,7 @@ export class AttentionRegistry {
         !keptForVault &&
         spoken &&
         staysOpenForSpeech(pending) &&
-        this.#detachForLateAnswer(requestId, pending, SPOKEN_TURN_PROMPT_NOTE);
+        this.#detachForLateAnswer(requestId, pending, spokenTurnPromptNote(staysOpenForNextCard(pending)));
       if (keptForOwner) pending.heldForOwner = true;
       else if (keptForVault) pending.keptAfterMessage = true;
       else if (!keptForSpeech) this.#closeForUserMessage(requestId, pending);
@@ -3774,13 +3783,14 @@ export class AttentionRegistry {
     const deadlines = [request.detachAfterMs, request.answerBeforeMs].filter((ms) => ms !== undefined);
     const providerLimitMs = Math.min(...deadlines);
     const note = providerLimitMs < this.#userAnswerLimitMs ? undefined : unansweredNote(pending);
-    pending.detach = {
-      target,
-      timer: setTimeout(
-        () => this.#detachPrompt(request.id, pending, target, note),
-        Math.min(this.#userAnswerLimitMs, providerLimitMs),
-      ),
+    const detach: NonNullable<PendingPrompt["detach"]> = { target };
+    const leaveTurn = () => {
+      if (pending.saving && providerLimitMs > this.#userAnswerLimitMs)
+        detach.timer = setTimeout(leaveTurn, SAVING_RECHECK_MS);
+      else this.#detachPrompt(request.id, pending, target, note);
     };
+    detach.timer = setTimeout(leaveTurn, Math.min(this.#userAnswerLimitMs, providerLimitMs));
+    pending.detach = detach;
   }
 
   #limitQuestion(request: AppServerRequest, pending: PendingPrompt): void {

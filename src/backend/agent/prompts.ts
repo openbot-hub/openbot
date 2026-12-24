@@ -600,14 +600,18 @@ export const UNANSWERED_QUESTION_NOTE = `The user did not answer in time and can
 
 export const CONFIRM_CARD_OPEN_NOTE = `The user has not answered yet. ${OPEN_QUESTION_NOTE} The card also stays open when you show another card in this chat, so if you show a changed version of it, act on only one of the two answers. No answer is not an approval: do not do the action. Finish the work that does not need it, tell the user what still waits, then end your turn.`;
 
+export const CONFIRMED_ACTION_OPEN_NOTE = `The user has not answered yet. ${OPEN_QUESTION_NOTE} A new card or question in this chat also closes this card. No answer is not an approval: do not do the action. OpenBot does the action itself when the user chooses its button, and the answer arrives after the action is done, so do not do it or ask for it again. Finish the work that does not need it, tell the user what still waits, then end your turn.`;
+
 export const OWNER_DECISION_PROMPT_NOTE =
   "A member who cannot choose this card's owner-only action wrote a new message, so the card left this turn. It stays open in the chat until the server owner or an admin answers it or writes a new message, or OpenBot restarts, and an answer arrives as a later message, which quotes the question. If it closes with no answer, OpenBot tells you. Do not ask it again while it is open, and do not ask the member to choose its owner-only action. Follow the new message now.";
 
 export const VAULT_FORM_OPEN_NOTE =
   "The user has not saved the form yet. It stays open in the chat, also after a new message from the user, until the user saves or skips it, you show a new card or question in this chat, or OpenBot restarts. A save arrives as a later message from the user, which quotes the form title. Do not call request_vault_item for it again while it is open. Follow the user's new message if there is one. Otherwise end your turn unless other work does not need the form.";
 
-export const SPOKEN_TURN_PROMPT_NOTE =
-  "The user spoke in a voice call, so the card left this turn. It stays open in the chat until the user answers it, writes a new message, or OpenBot restarts, and an answer arrives as a later message, which quotes the question. If it closes with no answer, OpenBot tells you. Do not ask it again while it is open. Follow the spoken message now.";
+export function spokenTurnPromptNote(staysOpenForNextCard: boolean): string {
+  const nextCard = staysOpenForNextCard ? "" : "you show a new card or question in this chat, ";
+  return `The user spoke in a voice call, so the card left this turn. It stays open in the chat until the user answers it, writes a new message, ${nextCard}or OpenBot restarts, and an answer arrives as a later message, which quotes the question. If it closes with no answer, OpenBot tells you. Do not ask it again while it is open. Follow the spoken message now.`;
+}
 
 const CLOSED_QUESTION_TITLE_LIMIT = 200;
 

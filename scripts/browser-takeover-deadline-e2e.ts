@@ -1393,6 +1393,87 @@ try {
     return { waiting: first.waiting, lateAnswer: releasedAnswers.at(-1) };
   });
 
+  const showEmail = (turnId: string, title: string, run: () => Promise<void>) => {
+    const id = nextRequest++;
+    limited.surfaceUiBlock(
+      client,
+      {
+        id,
+        method: "item/tool/call",
+        params: { threadId: THREAD, turnId, callId: `call-${id}`, namespace: "openbot", tool: "send_email" },
+      },
+      {
+        blockId: `block-${id}`,
+        spec: confirmSpec(title),
+        confirmed: {
+          sendsEmail: true,
+          actionId: "send",
+          run: () => Effect.promise(run).pipe(Effect.as({ status: "sent" })),
+        },
+      },
+    );
+    return id;
+  };
+
+  await step("an email that is being sent at the limit gives its result to the waiting call", async () => {
+    const sending = Promise.withResolvers<void>();
+    const id = showEmail("turn-email-1", "Email Ana?", () => sending.promise);
+    const pressed = pressSend(id, "Email Ana?");
+    await askQuestion(limited, "turn-email-1b", false);
+    assert.equal(client.answers.has(id), false, "the card left its turn while the email was being sent");
+    const before = releasedAnswers.length;
+    sending.resolve();
+    await pressed;
+    const result = answerOf(await client.answered(id));
+    assert.equal(result.status, "sent");
+    assert.equal(releasedAnswers.length, before, "the agent got the answer two times");
+    limited.expireDetached(AGENT, THREAD);
+    return result;
+  });
+
+  await step("an unanswered email card tells the agent not to send again, and a newer card closes it", async () => {
+    let sent = 0;
+    const id = showEmail("turn-email-2", "Email Ben?", async () => {
+      sent += 1;
+    });
+    const waiting = answerOf(await client.answered(id));
+    assert.equal(waiting.status, "waiting");
+    assert.match(waiting.next ?? "", /the answer arrives after the action is done, so do not do it/);
+    limited.clearForTurn(THREAD, "turn-email-2", true);
+    const corrected = await showConfirm("turn-email-3", "Email Ben the corrected amount?");
+    assert.deepEqual(openPrompts(), [corrected.id], "the old email card stayed open");
+    await assert.rejects(pressSend(id, "Email Ben?"));
+    assert.equal(sent, 0, "the old email was sent");
+    limited.expireDetached(AGENT, THREAD);
+    return waiting;
+  });
+
+  await step("a live question of a subagent is reported before open cards", async () => {
+    const cards: number[] = [];
+    for (const name of ["Ana", "Ben", "Cleo", "Dan"])
+      cards.push((await showConfirm(`turn-sub-${name}`, `Send the note to ${name}?`)).id);
+    const id = nextRequest++;
+    limited.surfaceDynamicPrompt(client, {
+      id,
+      method: "item/tool/call",
+      subagent: true,
+      params: {
+        threadId: THREAD,
+        turnId: "turn-sub-live",
+        callId: `call-${id}`,
+        namespace: "openbot",
+        tool: "ask_user",
+        arguments: { questions: [{ id: "q1", header: "Code", question: "Which code?", isSecret: true }] },
+      },
+    });
+    for (const name of ["Eva", "Fay", "Gus", "Hal"])
+      cards.push((await showConfirm(`turn-sub-${name}`, `Send the note to ${name}?`)).id);
+    const reported = limited.runtimeAttention().pendingPrompts.map((prompt) => Number(prompt.requestId));
+    assert.deepEqual(reported, [id, ...cards.slice(-3)], "the report left out the question of the subagent");
+    limited.expireDetached(AGENT, THREAD);
+    return { reported: reported.length };
+  });
+
   await step("open cards leave room for a request that holds a turn", async () => {
     const cards: number[] = [];
     for (const name of ["Ana", "Ben", "Cleo", "Dan", "Eva"])
