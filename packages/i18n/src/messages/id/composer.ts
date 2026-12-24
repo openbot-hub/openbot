@@ -159,6 +159,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Gagal menyiapkan model suara. Coba lagi.",
   "composer.voice.noSpeechRecorded": "Tidak ada ucapan yang direkam.",
   "composer.voice.noSpeechDetected": "Tidak ada ucapan yang terdeteksi.",
+  "composer.voice.otherLanguageOffer":
+    "Dikte mengenali 25 bahasa Eropa, termasuk bahasa Inggris. Jika Anda berbicara dalam bahasa lain, pilih bahasa tersebut. Dikte kemudian menggunakan model yang lebih besar ({size}).",
   "composer.voice.transcriptTooShort": "Hanya sebagian kecil rekaman ini yang ditranskripsikan.",
   "composer.voice.silentMicrophone": "Mikrofon “{microphone}” tidak mengirim suara.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon tidak mengirim suara.",
