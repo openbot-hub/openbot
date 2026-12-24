@@ -36,6 +36,8 @@ export const messages = {
     "Предыдущий шаг завершился с ошибкой или был остановлен при последнем запуске. Сначала снова запустите тот шаг.",
   "error.workflow.checkInvalid": "Проверка этого шага недействительна. Исправьте её и запустите шаг снова.",
   "error.workflow.modelFailed": "Модель не смогла ответить. Запустите шаг снова.",
+  "error.workflow.modelNoAnswer": "Модель не дала пригодного ответа. Выберите другую модель или запустите шаг снова.",
+  "error.workflow.modelStopped": "Модель остановилась до ответа. Запустите шаг снова или выберите другую модель.",
   "error.workflow.modelTimedOut":
     "Модель не ответила вовремя. Выберите меньшее усилие или более быструю модель для этого шага и запустите его снова.",
   "error.workflow.modelToolUse":
@@ -152,6 +154,8 @@ export const messages = {
     "Для этой модели Higgsfield нужен тариф Higgsfield. Выберите тариф на higgsfield.ai/pricing или другую модель.",
   "error.workflow.higgsfieldBlocked":
     "Higgsfield не создал файл: его остановила проверка содержимого. Измените промпт или входные изображения и запустите шаг снова.",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "Эта модель Higgsfield не может использовать начальный или конечный кадр вместе с референсами. Уберите кадры или референсы, затем снова запустите шаг.",
   "error.workflow.higgsfieldFailed": "Higgsfield не смог создать файл: {reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield не успел создать файл вовремя. Проверьте историю на higgsfield.ai, прежде чем запускать шаг снова.",

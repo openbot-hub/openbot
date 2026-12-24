@@ -50,7 +50,10 @@ async function openView(options: { hostHasViewport: boolean; pageSize: BrowserVi
       dispatchViewInput: () => Effect.void,
       copyViewSelection: () => Effect.succeed(null),
       answerViewDialog: () => Effect.void,
+      answerViewFileChooser: () => Effect.void,
     },
+    uploadFiles: () => Effect.void,
+    discardFiles: () => Effect.void,
   });
   const server = createServer();
   server.on("upgrade", (request, socket, head) =>
@@ -77,7 +80,10 @@ async function openView(options: { hostHasViewport: boolean; pageSize: BrowserVi
           };
         }),
       closeBrowserViewSession: () => Effect.void,
+      request: () => Effect.die(new Error("This view sends no request.")),
+      finishAttachmentDraft: () => Effect.void,
     },
+    uploadFiles: () => Effect.succeed([]),
     onEvent: (event) => {
       if (event.type === "stopped") ended(event.reason);
     },

@@ -176,6 +176,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     if (dropped.length === 0) return;
     for (const taskId of dropped) {
       hidden.delete(taskId);
+      newestMessages.delete(taskId);
       readRequests.set(taskId, (readRequests.get(taskId) ?? 0) + 1);
     }
     setState((current) => {
@@ -250,6 +251,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
           delete current.conversations[taskId];
           delete current.history[taskId];
           hidden.delete(taskId);
+          newestMessages.delete(taskId);
         }
       }
     });
@@ -819,13 +821,13 @@ export function createAgentTasks(options: AgentTasksOptions) {
 
   const sendIds = retryOperationIds(() => crypto.randomUUID());
 
-  async function sendToTask(
+  async function deliverToTask(
     agentId: string,
     taskId: string,
     text: string,
     attachmentDraftIds: string[] = [],
     replyToMessageId: string | null = null,
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     void loadLatest(agentId, taskId);
     const message = sendIds([agentId, taskId, text, attachmentDraftIds, replyToMessageId]);
     const receipt = await runAction(
@@ -840,8 +842,15 @@ export function createAgentTasks(options: AgentTasksOptions) {
         }),
       "conversation.threads.error.send",
     );
-    if (receipt === null) message.failed();
-    return receipt !== null;
+    if (receipt === null) {
+      message.failed();
+      return null;
+    }
+    return receipt.deliveries[0]?.id ?? receipt.messageId;
+  }
+
+  async function sendToTask(...input: Parameters<typeof deliverToTask>): Promise<boolean> {
+    return (await deliverToTask(...input)) !== null;
   }
 
   const cancellingDeliveries = new Set<string>();
@@ -899,6 +908,17 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return done !== null;
   }
 
+  async function reopenTasks(agentId: string, taskIds: readonly string[]): Promise<void> {
+    await runAction(async () => {
+      const failures: unknown[] = [];
+      for (const taskId of taskIds)
+        await port()
+          .reopenTask({ agentId, taskId })
+          .catch((error: unknown) => failures.push(error));
+      if (failures.length > 0) throw failures[0];
+    }, "conversation.threads.error.restore");
+  }
+
   async function renameTask(agentId: string, taskId: string, title: string): Promise<boolean> {
     const done = await runAction(
       () => port().renameTask({ agentId, taskId, title }),
@@ -916,13 +936,15 @@ export function createAgentTasks(options: AgentTasksOptions) {
       () => port().deleteTask({ agentId, taskId }, serverId),
       "conversation.threads.error.delete",
     );
-    if (done === null || !scopeIsCurrent()) return false;
+    if (done === null) return false;
+    if (!scopeIsCurrent()) return true;
     setState((current) => {
       delete current.conversations[taskId];
       delete current.history[taskId];
     });
     updateArchivedPage(agentId, taskId, (tasks) => tasks.filter((task) => task.id !== taskId));
     hidden.delete(taskId);
+    newestMessages.delete(taskId);
     return true;
   }
 
@@ -1087,6 +1109,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     canBranch,
     branchTask,
     sendToTask,
+    deliverToTask,
     routineCards: options.routineCards,
     stopRoutineRun,
     stopTask,
@@ -1096,6 +1119,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     reorderQueue,
     closeTask,
     reopenTask,
+    reopenTasks,
     renameTask,
     deleteTask,
     canDeleteMessage,
