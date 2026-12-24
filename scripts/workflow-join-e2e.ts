@@ -83,6 +83,30 @@ const BRANCH: WorkflowGraph = {
   strokes: [],
 };
 
+const NO_CONDITION_EDGE: WorkflowGraph = {
+  ...BRANCH,
+  edges: BRANCH.edges.filter((edge) => edge.id !== "gate.no>send"),
+};
+
+const TWO_TRIGGERS: WorkflowGraph = {
+  nodes: [
+    { id: "daily", kind: "trigger", at: { x: 0, y: 0 }, fields: { trigger: "manual" } },
+    { id: "weekly", kind: "trigger", at: { x: 0, y: 300 }, fields: { trigger: "manual" } },
+    { id: "notes", kind: "prompt", at: { x: 0, y: 600 }, fields: { text: "Look for news" } },
+    { id: "sort", kind: "output", at: { x: 300, y: 300 }, fields: { target: "notify" } },
+    { id: "research", kind: "llm", at: { x: 300, y: 600 }, fields: { prompt: "Parse board B" } },
+    { id: "write", kind: "llm", at: { x: 600, y: 0 }, fields: { prompt: "Parse board B" } },
+  ],
+  edges: [
+    { id: "daily>write", from: "daily", to: "write", type: "text" },
+    { id: "weekly>sort", from: "weekly", to: "sort", type: "text" },
+    { id: "weekly>research", from: "weekly", to: "research", type: "text" },
+    { id: "notes>research", from: "notes", to: "research", type: "text" },
+    { id: "research>write", from: "research", to: "write", type: "text" },
+  ],
+  strokes: [],
+};
+
 const NAMED_EDGES = {
   brief: { id: "brief>writer", from: "brief", to: "writer", type: "text" as const },
   style: { id: "style>writer", from: "style", to: "writer", type: "text" as const },
@@ -317,29 +341,47 @@ try {
     report.namedPrompts,
   );
 
-  const branched = await runCauseEffect(workflows.create({ title: "Branch with a prompt" }));
-  const branchSaved = await runCauseEffect(
-    workflows.saveGraph({ workflowId: branched.summary.id, baseRevision: branched.revision, graph: BRANCH }),
-  );
-  check("a branch graph with prompt inputs saves", branchSaved.ok, branchSaved);
-  const branchStatus = async (requestId: string) => {
-    const started = (await runCauseEffect(workflows.startRun({ workflowId: branched.summary.id, requestId }))).run;
-    check(`the ${conditionReply} branch run ends as done`, (await ended(workflows, started.id)) === "done");
+  const stepStates = async (title: string, graph: WorkflowGraph, fromNodeId?: string) => {
+    const branched = await runCauseEffect(workflows.create({ title }));
+    const workflowId = branched.summary.id;
+    const branchSaved = await runCauseEffect(
+      workflows.saveGraph({ workflowId, baseRevision: branched.revision, graph }),
+    );
+    check(`the graph "${title}" saves`, branchSaved.ok, branchSaved);
+    const started = (
+      await runCauseEffect(
+        workflows.startRun({ workflowId, requestId: title, ...(fromNodeId === undefined ? {} : { fromNodeId }) }),
+      )
+    ).run;
+    check(`the run of "${title}" ends as done`, (await ended(workflows, started.id)) === "done");
     const done = (await runCauseEffect(workflows.run(started.id))).steps;
     return new Map(done.map((each) => [each.nodeId, each.status]));
   };
-  const onYes = await branchStatus("branch-yes");
+  const onYes = await stepStates("Yes branch", BRANCH);
   check(
     "a prompt input does not start a step after the branch that the condition did not take",
     onYes.get("send") === "skipped" && onYes.get("stop") === "done" && onYes.get("merge") === "done",
     Object.fromEntries(onYes),
   );
   conditionReply = "no";
-  const onNo = await branchStatus("branch-no");
+  const onNo = await stepStates("No branch", BRANCH);
   check(
     "the step with a prompt input runs after the branch that the condition took",
     onNo.get("send") === "done" && onNo.get("stop") === "skipped" && onNo.get("merge") === "done",
     Object.fromEntries(onNo),
+  );
+  conditionReply = "yes";
+  const unconnected = await stepStates("No line from the condition", NO_CONDITION_EDGE);
+  check(
+    "a step with no line from the condition does not wait for it",
+    unconnected.get("send") === "done" && unconnected.get("stop") === "done",
+    Object.fromEntries(unconnected),
+  );
+  const daily = await stepStates("Two triggers", TWO_TRIGGERS, "daily");
+  check(
+    "a prompt still starts a step that another trigger also feeds",
+    daily.get("research") === "done" && daily.get("write") === "done" && !daily.has("sort"),
+    Object.fromEntries(daily),
   );
 
   report.passed = true;

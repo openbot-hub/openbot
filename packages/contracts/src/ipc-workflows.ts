@@ -38,6 +38,22 @@ export function isWorkflowConstantInputKind(kind: WorkflowNodeKind | undefined):
   return kind !== undefined && isOneOf(WORKFLOW_CONSTANT_INPUT_KINDS, kind);
 }
 
+export function closedByWorkflowCondition(
+  input: WorkflowEdge,
+  forwardInputs: ReadonlyMap<string, readonly WorkflowEdge[]>,
+  stepOf: (nodeId: string) => { status: WorkflowStepStatus; branch: string | null } | undefined,
+): boolean {
+  const seen = new Set<string>();
+  const closed = (edge: WorkflowEdge): boolean => {
+    const source = stepOf(edge.from);
+    if (source?.status === "done") return edge.branch !== undefined && edge.branch !== source.branch;
+    if (source?.status !== "skipped" || seen.has(edge.from)) return false;
+    seen.add(edge.from);
+    return (forwardInputs.get(edge.from) ?? []).some(closed);
+  };
+  return closed(input);
+}
+
 export const WORKFLOW_PORT_TYPES = ["text", "image", "file"] as const;
 export type WorkflowPortType = (typeof WORKFLOW_PORT_TYPES)[number];
 

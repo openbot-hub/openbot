@@ -1,6 +1,7 @@
 import {
   type AgentTask,
   applyWorkflowFolderAction,
+  closedByWorkflowCondition,
   EMPTY_WORKFLOW_FOLDERS,
   isWorkflowConstantInputKind,
   isWorkflowStepKind,
@@ -402,10 +403,14 @@ export function mockWorkflows(
     const constants = new Set(
       graph.nodes.filter((node) => isWorkflowConstantInputKind(node.kind)).map((node) => node.id),
     );
-    const live = before.filter((edge) => !constants.has(edge.from));
     if (inputs.some((input) => !constants.has(input.from))) return true;
+    const inputsBefore = new Map(
+      graph.nodes.map((node) => [node.id, graph.edges.filter((edge) => edge.to === node.id)] as const),
+    );
     return (
-      inputs.length > 0 && (live.length === 0 || live.some((edge) => endedWithoutAnswer(graph, edge.from, latest)))
+      inputs.length > 0 &&
+      (!before.some((edge) => closedByWorkflowCondition(edge, inputsBefore, (id) => latest.get(id))) ||
+        before.some((edge) => endedWithoutAnswer(graph, edge.from, latest)))
     );
   };
   const advance = (runId: string) => {
