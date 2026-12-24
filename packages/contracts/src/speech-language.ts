@@ -554,11 +554,14 @@ function writtenInPersian(text: string, letters: number): boolean {
 function latinLanguage(text: string, fallback: SpeechLanguage): SpeechLanguage | null {
   const lower = text.toLowerCase();
   const words = lower.match(/\p{L}+/gu) ?? [];
+  const fallbackSharedWords = LATIN_LANGUAGES.find(({ language }) => language === fallback)?.sharedWords;
   let best: SpeechLanguage | null = null;
   let bestScore = 0;
   for (const { language, words: known, letters, sharedWords, ownWords, ownLetters } of LATIN_LANGUAGES) {
-    let score = words.filter((word) => known.has(word)).length;
-    if (letters) score += 2 * count(lower, letters);
+    const knownWords = words.filter((word) => known.has(word));
+    const letterCount = letters ? count(lower, letters) : 0;
+    if (letterCount === 0 && knownWords.every((word) => fallbackSharedWords?.has(word))) continue;
+    let score = knownWords.length + 2 * letterCount;
     const anchored = ownWords
       ? Boolean(ownLetters?.test(lower)) || words.some((word) => ownWords.has(word))
       : score > 0;
