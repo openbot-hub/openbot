@@ -1577,7 +1577,7 @@ export class ProviderAccounts {
   ): LoginHolder | null {
     const same = (other: AccountLogin | null | undefined) => sameLogin(other, login);
     const renews = same(this.#states.get(accountId));
-    if (same(own)) return renews ? null : "connected";
+    if (same(own) && !renews) return "connected";
     const holders = this.#store
       .list(provider)
       .filter((other) => other.id !== accountId && same(this.#states.get(other.id)));

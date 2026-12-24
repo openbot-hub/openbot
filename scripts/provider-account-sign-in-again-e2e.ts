@@ -602,6 +602,11 @@ try {
   assert.equal(row("default")?.message, shared("Work"));
   pass("A row that shares the login of the first account can sign in again with it", rows());
 
+  assert.equal(row(other.id)?.email, EXPIRED_LOGIN);
+  assert.equal(await signInOnHostPage(EXPIRED_LOGIN, other.id), alreadyConnected);
+  assert.equal(row(other.id)?.state, "signed-out");
+  pass("A third row cannot take a login that the first account and another row have", rows());
+
   const languages: Record<string, string> = {};
   for (const locale of TRANSLATED_LOCALES) {
     const { messages: desktop } = await import(`../packages/i18n/src/messages/${locale}/provider.ts`);
