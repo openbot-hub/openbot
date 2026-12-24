@@ -494,6 +494,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "Desactivada",
   "server.settings.memoryReviewTurns": { one: "Cada {count} turno", other: "Cada {count} turnos" },
   "server.settings.memoryReviewLoadFailed": "No se pudo cargar el ajuste de revisión de recuerdos.",
+  "server.settings.skillLimit": "Habilidades por agente",
+  "server.settings.skillLimitDescription": "Cuántas habilidades puede tener cada agente en este servidor.",
+  "server.settings.skillLimitLoadFailed": "No se pudo cargar el límite de habilidades de este servidor.",
   "server.settings.skillLearning": "Aprendizaje de habilidades",
   "server.settings.skillLearningDescription":
     "Si los agentes de este servidor guardan lo que aprenden como habilidades.",

@@ -1941,7 +1941,12 @@ export class InstanceTransferService {
                   ).pipe(Effect.mapError(failure), Effect.uninterruptible);
                   published.push({ id: revision.id, revision: revision.version });
                   yield* this.options.skills
-                    .installLocal({ agentId: agent.id, skillId: revision.id, revision: revision.version })
+                    .installLocal({
+                      agentId: agent.id,
+                      skillId: revision.id,
+                      revision: revision.version,
+                      pastLimit: true,
+                    })
                     .pipe(Effect.mapError(failure), Effect.uninterruptible);
                 }),
               () => archiveCall(() => rm(target, { recursive: true, force: true })),

@@ -46,6 +46,7 @@ import {
 } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
 import { AGENT_PLAN_CARD_CAPABILITY } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_PUBLISH_CAPABILITY } from "@openbot/contracts/team-protocol/agent-publish-v1";
+import { AGENT_SKILL_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_TURN_RETRY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-turn-retry-v1";
 import { AGENT_UPDATE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-update-v1";
@@ -3613,6 +3614,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         servesServerSignalHome: (serverId) => serves(serverId, HOST_SIGNAL_HOME_CAPABILITY),
         canReadMachineMetrics: (serverId) => administers(serverId, MACHINE_RESOURCES_CAPABILITY),
         canManageAgentMemoryLimit: (serverId) => administers(serverId, AGENT_MEMORY_LIMIT_CAPABILITY),
+        canManageAgentSkillLimit: (serverId) => administers(serverId, AGENT_SKILL_LIMIT_CAPABILITY),
         canManageMediaApprovalCredits: (serverId) => administers(serverId, MEDIA_APPROVAL_CREDITS_CAPABILITY),
         canManageGoogleAppsUsage: (serverId) => administers(serverId, GOOGLE_APPS_USAGE_CAPABILITY),
         canChooseCreditAsks: (serverId) => serves(serverId, MEDIA_APPROVAL_CHOICE_CAPABILITY),

@@ -121,6 +121,7 @@ import {
 import { AGENT_PUBLISH_CAPABILITY } from "@openbot/contracts/team-protocol/agent-publish-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-queue-task-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-session-settings-v1";
+import { AGENT_SKILL_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import {
   AGENT_TASK_LIMIT_CAPABILITY,
@@ -402,6 +403,7 @@ import {
   getHostAgentBrowserProfile,
   getHostAgentLimit,
   getHostAgentMemoryLimit,
+  getHostAgentSkillLimit,
   getHostAuditLog,
   getHostBrowsingMemory,
   getHostGoogleAppsUsage,
@@ -489,6 +491,7 @@ import {
   setHostAgentAccess,
   setHostAgentLimit,
   setHostAgentMemoryLimit,
+  setHostAgentSkillLimit,
   setHostBrowserProfileProxy,
   setHostBrowsingMemory,
   setHostGoogleAppsLimit,
@@ -788,6 +791,8 @@ type HostRequestActions = Pick<
   | "setServerSignalHome"
   | "loadAgentMemoryLimit"
   | "setAgentMemoryLimit"
+  | "loadAgentSkillLimit"
+  | "setAgentSkillLimit"
   | "loadMediaApprovalCredits"
   | "setMediaApprovalCredits"
   | "loadGoogleAppsUsage"
@@ -1296,6 +1301,8 @@ export function createHostRequestActions({
     capabilityApi(serverId, HOST_VOICE_MODEL_CAPABILITY, "mobile.server.settings.voiceModelUnsupported");
   const memoryLimitAdmin = (serverId: string) =>
     capabilityApi(serverId, AGENT_MEMORY_LIMIT_CAPABILITY, "mobile.server.settings.memoryLimitUnsupported");
+  const skillLimitAdmin = (serverId: string) =>
+    capabilityApi(serverId, AGENT_SKILL_LIMIT_CAPABILITY, "mobile.server.settings.skillLimitUnsupported");
   const mediaApprovalCreditsAdmin = (serverId: string) =>
     capabilityApi(
       serverId,
@@ -1426,6 +1433,9 @@ export function createHostRequestActions({
     loadAgentMemoryLimit: async (serverId) => runTeamRequest(getHostAgentMemoryLimit(memoryLimitAdmin(serverId))),
     setAgentMemoryLimit: async (limit, serverId) =>
       runTeamRequest(setHostAgentMemoryLimit(memoryLimitAdmin(serverId), limit)),
+    loadAgentSkillLimit: async (serverId) => runTeamRequest(getHostAgentSkillLimit(skillLimitAdmin(serverId))),
+    setAgentSkillLimit: async (limit, serverId) =>
+      runTeamRequest(setHostAgentSkillLimit(skillLimitAdmin(serverId), limit)),
     loadMediaApprovalCredits: async (serverId) =>
       runTeamRequest(getHostMediaApprovalCredits(mediaApprovalCreditsAdmin(serverId))),
     setMediaApprovalCredits: async (update, serverId) =>

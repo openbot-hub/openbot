@@ -13,7 +13,6 @@ import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@openbot/contracts/
 import { agentTemplateShareOrigin } from "@openbot/contracts/agent-template-links";
 import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import { emailLinkWebOrigin } from "@openbot/contracts/email-links";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { selfHostedApiOrigin } from "@openbot/contracts/invite-links";
 import {
   type AgentEvent,
@@ -203,6 +202,10 @@ import {
   reloadingAgentMemoryLimit,
 } from "./agent-memory-limit-preference-store";
 import { AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
+import {
+  type AgentSkillLimitPreferenceStore,
+  createAgentSkillLimitPreferenceStore,
+} from "./agent-skill-limit-preference-store";
 import { AgentTemplateService } from "./agent-template-service";
 import { AgentTerminals } from "./agent-terminals";
 import { HostAnalytics } from "./analytics";
@@ -699,6 +702,7 @@ const PUSH_NOTIFICATION_FILE = "openbot-push-notifications-v1.json";
 const BUSY_MESSAGE_MODE_PREFERENCE_FILE = "openbot-busy-message-mode-v1.json";
 const AGENT_DEFAULTS_PREFERENCE_FILE = "openbot-agent-defaults-v1.json";
 const AGENT_MEMORY_LIMIT_PREFERENCE_FILE = "openbot-agent-memory-limit-v1.json";
+const AGENT_SKILL_LIMIT_PREFERENCE_FILE = "openbot-agent-skill-limit-v1.json";
 const RETENTION_POLICY_FILE = "openbot-retention-v1.json";
 const MEMORY_REVIEW_PREFERENCE_FILE = "openbot-memory-review-v1.json";
 const SKILL_LEARNING_PREFERENCE_FILE = "openbot-skill-learning-v1.json";
@@ -940,6 +944,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   busyMessageMode: BusyMessageModePreferenceStore;
   agentDefaults: AgentDefaultsPreferenceStore;
   agentMemoryLimit: AgentMemoryLimitSetting;
+  agentSkillLimit: AgentSkillLimitPreferenceStore;
   retention: RetentionSetting;
   memoryReview: MemoryReviewPreferenceStore;
   skillLearning: SkillLearningPreferenceStore;
@@ -2058,6 +2063,9 @@ export async function createApplicationServices({
   const agentMemoryLimit = new AgentMemoryLimitPreferenceStore(
     join(app.getPath("userData"), AGENT_MEMORY_LIMIT_PREFERENCE_FILE),
   );
+  const agentSkillLimit = createAgentSkillLimitPreferenceStore(
+    join(app.getPath("userData"), AGENT_SKILL_LIMIT_PREFERENCE_FILE),
+  );
   const memoryReview = new MemoryReviewPreferenceStore(join(app.getPath("userData"), MEMORY_REVIEW_PREFERENCE_FILE));
   const agentNotificationLevels = new AgentNotificationLevelStore(
     join(app.getPath("userData"), AGENT_NOTIFICATION_LEVELS_FILE),
@@ -2179,6 +2187,7 @@ export async function createApplicationServices({
       notificationPreference.load(),
       busyMessageMode.load(),
       agentMemoryLimit.load(),
+      agentSkillLimit.load(),
       retentionPolicy.load(),
       agentNotificationLevels.load(),
       notificationRules.load(),
@@ -3079,7 +3088,7 @@ export async function createApplicationServices({
     geminiLiveKey: () => geminiLiveKeys.get(),
     geminiLiveFetch: (input, init) => net.fetch(input, init),
     reviewSkillsFull: (agentId) =>
-      skills.lockedSkillIds(agentId).pipe(Effect.map((ids) => ids.length >= INPUT_LIMITS.agentSkills)),
+      skills.lockedSkillIds(agentId).pipe(Effect.map((ids) => ids.length >= agentSkillLimit.get().limit)),
     routineFlowTools: () => routineFlowRuntime,
     workflowTools: () => workflowRuntime,
     webhookRoutines: () => agentWebhookRoutineWriter(events),
@@ -3856,6 +3865,7 @@ export async function createApplicationServices({
     (agentId, source) => service.skillsChanged(agentId, source),
     new LocalSkillLibrary(join(app.getPath("userData"), "local-skills"), () => service.listAgents()),
     githubSkillSource((url, init) => fetch(url, init)),
+    () => agentSkillLimit.get().limit,
   );
   const marketplaceAgents = new AgentMarketplaceService(marketplaceAuth, service, skills);
   const agentTemplates = new AgentTemplateService(
@@ -4270,6 +4280,7 @@ export async function createApplicationServices({
         },
       },
       memoryLimit: { get: () => agentMemoryLimit.get(), set: (limit) => agentMemoryLimit.set(limit) },
+      skillLimit: agentSkillLimit,
       memoryReview: { get: () => memoryReview.get(), set: (review) => memoryReview.set(review) },
       skillLearning: { get: () => skillLearning.get(), set: (mode) => skillLearning.set(mode) },
       promptCacheTtl: { get: () => promptCacheTtl.get().ttl, set: (ttl) => promptCacheTtl.set(ttl) },
@@ -4706,6 +4717,7 @@ export async function createApplicationServices({
       personality: serverPersonality,
       sharedInstructions: serverSharedInstructions,
       memoryLimit: agentMemoryLimitSetting,
+      skillLimit: agentSkillLimit,
       retention,
       memoryReview,
       skillLearning,
@@ -6162,6 +6174,7 @@ export async function createApplicationServices({
     busyMessageMode,
     agentDefaults,
     agentMemoryLimit: agentMemoryLimitSetting,
+    agentSkillLimit,
     retention,
     memoryReview,
     skillLearning,

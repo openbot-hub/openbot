@@ -684,6 +684,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "Uit",
   "mobile.server.settings.memoryReviewTurns": { one: "Elke {count} beurt", other: "Elke {count} beurten" },
   "mobile.server.settings.memoryReviewLoadFailed": "Kan de instelling voor geheugencontrole niet laden.",
+  "mobile.server.settings.skillLimit": "Vaardigheden per agent",
+  "mobile.server.settings.skillLimitDescription": "Hoeveel vaardigheden elke agent op deze server kan hebben.",
+  "mobile.server.settings.skillLimitLoadFailed": "Kan de vaardighedenlimiet van deze server niet laden.",
+  "mobile.server.settings.skillLimitSaveFailed": "Kan de vaardighedenlimiet niet opslaan. Probeer het opnieuw.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Werk OpenBot bij op deze server om de vaardighedenlimiet hier te wijzigen.",
   "mobile.server.settings.skillLearning": "Vaardigheden leren",
   "mobile.server.settings.skillLearningDescription": "Of agents op deze server wat ze leren als vaardigheden opslaan.",
   "mobile.server.settings.skillLearningAutomatic": "Automatisch",

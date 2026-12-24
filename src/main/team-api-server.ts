@@ -157,6 +157,7 @@ import {
   AGENT_MEMORY_LIMIT_CAPABILITY,
   AGENT_PUBLISH_CAPABILITY,
   AGENT_SETUP_GUIDE_CAPABILITY,
+  AGENT_SKILL_LIMIT_CAPABILITY,
   AGENT_TURN_RETRY_CAPABILITY,
   AGENT_UPDATE_CAPABILITY,
   ANDROID_PUSH_NOTIFICATIONS_CAPABILITY,
@@ -658,6 +659,7 @@ import { routeAgentPublish } from "./team-api/route-agent-publish";
 import { routeAgentBackgroundWorkStop } from "./team-api/route-agent-queue";
 import { routeAgentQueueTask } from "./team-api/route-agent-queue-task";
 import { routeAgentSessionSettings } from "./team-api/route-agent-session-settings";
+import { routeAgentSkillLimit } from "./team-api/route-agent-skill-limit";
 import { agentTasksWireSnapshot, routeAgentTasks, routeRoutineCards } from "./team-api/route-agent-tasks";
 import { routeAgentThreadQueue } from "./team-api/route-agent-thread-queue";
 import { routeAgentThreadRequests } from "./team-api/route-agent-thread-requests";
@@ -2073,6 +2075,7 @@ export class TeamApiServer {
       if ((await routeHostKeyRotation(context, this.#options.admin)) === "handled") return;
       if ((await routeLocalServers(context, this.#options.admin)) === "handled") return;
       if ((await routeAgentMemoryLimit(context, this.#options.admin)) === "handled") return;
+      if ((await routeAgentSkillLimit(context, this.#options.admin)) === "handled") return;
       if ((await routeRetention(context, this.#options.admin)) === "handled") return;
       if ((await routeMemoryReview(context, this.#options.admin)) === "handled") return;
       if ((await routeSkillLearning(context, this.#options.admin)) === "handled") return;
@@ -4327,6 +4330,7 @@ export class TeamApiServer {
         if (capability === HOST_KEY_ROTATION_CAPABILITY) return this.#options.admin?.hostKey !== undefined;
         if (capability === LOCAL_SERVERS_CAPABILITY) return this.#options.admin?.localServers !== undefined;
         if (capability === AGENT_MEMORY_LIMIT_CAPABILITY) return this.#options.admin?.memoryLimit !== undefined;
+        if (capability === AGENT_SKILL_LIMIT_CAPABILITY) return this.#options.admin?.skillLimit !== undefined;
         if (capability === RETENTION_CAPABILITY) return this.#options.admin?.retention !== undefined;
         if (capability === MEMORY_REVIEW_CAPABILITY) return this.#options.admin?.memoryReview !== undefined;
         if (capability === SKILL_LEARNING_CAPABILITY) return this.#options.admin?.skillLearning !== undefined;

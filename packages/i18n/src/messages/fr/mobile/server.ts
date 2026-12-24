@@ -693,6 +693,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "Désactivée",
   "mobile.server.settings.memoryReviewTurns": { one: "Tous les {count} tour", other: "Tous les {count} tours" },
   "mobile.server.settings.memoryReviewLoadFailed": "Impossible de charger le réglage de revue des souvenirs.",
+  "mobile.server.settings.skillLimit": "Compétences par agent",
+  "mobile.server.settings.skillLimitDescription": "Nombre de compétences que chaque agent de ce serveur peut avoir.",
+  "mobile.server.settings.skillLimitLoadFailed": "Impossible de charger la limite de compétences de ce serveur.",
+  "mobile.server.settings.skillLimitSaveFailed": "Impossible d’enregistrer la limite de compétences. Réessayez.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Mettez à jour OpenBot sur ce serveur pour changer sa limite de compétences ici.",
   "mobile.server.settings.skillLearning": "Apprentissage des compétences",
   "mobile.server.settings.skillLearningDescription":
     "Indique si les agents de ce serveur enregistrent ce qu’ils apprennent sous forme de compétences.",

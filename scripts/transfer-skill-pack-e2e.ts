@@ -6,6 +6,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentSummary, MarketplaceAgentDetail, MarketplaceSkillDetail } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
 import { zipSync } from "fflate";
 import { AgentMarketplaceService } from "../src/main/agent-marketplace-service";
@@ -35,6 +36,7 @@ interface Report {
   importWarnings?: string[];
   sourceLock?: Array<{ slug: string; folders: number }>;
   importedLock?: Array<{ slug: string; folders: number }>;
+  skillLimit?: { imported: number; refused: string; installedAfterRaise: number };
   skillFiles?: { source: number; imported: number };
   linkedSkills?: { source: LinkedSkill[]; imported: LinkedSkill[]; updated: LinkedSkill[] };
   reason?: string;
@@ -43,6 +45,9 @@ const report: Report = { status: "running" };
 
 const text = (value: string) => new TextEncoder().encode(value);
 const skillMarkdown = (name: string) => text(`---\nname: ${name}\ndescription: Test ${name}.\n---\nUse ${name}.\n`);
+const loweredLimit = 32;
+const raisedLimit = 64;
+const fullAgentSkills = Array.from({ length: loweredLimit + 8 }, (_, index) => `own-skill-${index + 1}`);
 const children = Array.from({ length: INPUT_LIMITS.agentSkills + 8 }, (_, index) => `kit-skill-${index + 1}`);
 const packFiles: Record<string, Uint8Array> = {
   "SKILL.md": skillMarkdown("kit"),
@@ -206,11 +211,14 @@ try {
     encrypt: (value) => Buffer.from(value),
     decrypt: (value) => value.toString("utf8"),
   });
+  let skillLimit = raisedLimit;
   const skills = new SkillMarketplaceService(
     auth,
     () => agents,
     () => Effect.void,
     library,
+    undefined,
+    () => skillLimit,
   );
   await run(skills.install({ agentId: source.id, skillId: detail.id }));
   await mkdir(join(source.workspacePath, ".agents/skills/notes"), { recursive: true });
@@ -345,6 +353,39 @@ try {
   const importedTree = await skillTree(copy.workspacePath);
   report.skillFiles = { source: Object.keys(sourceTree).length, imported: Object.keys(importedTree).length };
   assert.deepEqual(importedTree, sourceTree, "The imported agent has the same skill folders and files.");
+
+  const full = agentSummary("agent-full", "Full");
+  agents.push(full);
+  for (const slug of fullAgentSkills) {
+    await mkdir(join(full.workspacePath, ".agents/skills", slug), { recursive: true });
+    await writeFile(join(full.workspacePath, ".agents/skills", slug, "SKILL.md"), skillMarkdown(slug));
+  }
+  const fullFile = join(root, "full.zip");
+  await run(transfer.exportTo(fullFile, { agentIds: [full.id], includeFiles: false, includeSettings: false }));
+  skillLimit = loweredLimit;
+  const fullPreview = await run(transfer.stage(fullFile));
+  const fullImport = await run(
+    transfer.apply({
+      token: fullPreview.token,
+      keys: fullPreview.agents.map(({ key }) => key),
+      includeSettings: false,
+    }),
+  );
+  const fullCopy = agents.find((agent) => agent.id === fullImport.agents[0]?.id);
+  assert.ok(fullCopy, `The import creates the full agent: ${JSON.stringify(fullImport.skipped)}`);
+  const keptSkills = (await lockedFolders(fullCopy.workspacePath)).length;
+  assert.equal(keptSkills, fullAgentSkills.length, "An import keeps every skill, also past the limit.");
+  const refused = await run(skills.install({ agentId: fullCopy.id, skillId: detail.id }).pipe(Effect.flip));
+  const refusedText = refused.cause instanceof Error ? refused.cause.message : "";
+  assert.equal(refusedText, sourceText("error.skill.tooManySkills", { limit: loweredLimit }));
+  skillLimit = raisedLimit;
+  await run(skills.install({ agentId: fullCopy.id, skillId: detail.id }));
+  report.skillLimit = {
+    imported: keptSkills,
+    refused: refusedText,
+    installedAfterRaise: (await lockedFolders(fullCopy.workspacePath)).length,
+  };
+  assert.equal(report.skillLimit.installedAfterRaise, keptSkills + 1, "A raised limit permits one more skill.");
 
   const linked = agentSummary("agent-linked", "Linked");
   agents.push(linked);

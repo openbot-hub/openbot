@@ -704,6 +704,13 @@ export const messages = {
   "mobile.server.settings.memoryReviewTurns": { one: "Alle {count} Runde", other: "Alle {count} Runden" },
   "mobile.server.settings.memoryReviewLoadFailed":
     "Die Einstellung für die Erinnerungsprüfung konnte nicht geladen werden.",
+  "mobile.server.settings.skillLimit": "Fähigkeiten pro Agent",
+  "mobile.server.settings.skillLimitDescription": "Wie viele Fähigkeiten jeder Agent auf diesem Server haben kann.",
+  "mobile.server.settings.skillLimitLoadFailed": "Das Fähigkeitenlimit dieses Servers konnte nicht geladen werden.",
+  "mobile.server.settings.skillLimitSaveFailed":
+    "Das Fähigkeitenlimit konnte nicht gespeichert werden. Versuche es erneut.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Aktualisiere OpenBot auf diesem Server, um sein Fähigkeitenlimit hier zu ändern.",
   "mobile.server.settings.skillLearning": "Fähigkeiten lernen",
   "mobile.server.settings.skillLearningDescription":
     "Ob Agenten auf diesem Server das Gelernte als Fähigkeiten speichern.",

@@ -1689,6 +1689,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `owner-transfer-v1` | No routes. The host can take a new owner: the owner gives the server to another account through the account service, and the host applies the change. Only a host in server mode that OpenBot does not host advertises it | none: the client calls the account service |
 | `local-servers-v1` | List the servers that the desktop app runs on the host computer, create one, and delete one. Owner only: an admin gets 403. Only the desktop app's own server advertises it | none: only the mobile app sends it |
 | `agent-memory-limit-v1` | Read and set how many memories each agent keeps | `hostAdmin` |
+| `agent-skill-limit-v1` | Read and set how many skills each agent can have (32, 64, 128 or 256). Owner or admin. Protocol 10 only | `hostAdmin` |
 | `retention-v1` | Read, preview and set the data retention policy of the host. Protocol 10 only | `hostAdmin` |
 | `memory-review-v1` | Read and set how often the host's agents review their memories in the background, or Off | `hostAdmin` |
 | `browsing-memory-v1` | Read and set whether the host records what a person does in an agent's browser tab that they hold, for the memory review of that agent. Protocol 9 only | `hostAdmin` |
@@ -1928,6 +1929,14 @@ agent's memories (`app:agent-memory-limit`). A lower limit deletes no memories. 
 change the 8,192-byte budget of essential memories. Server settings → General → Agents is the only
 place that sets the limit, for this computer (`hostAdmin.setAgentMemoryLimit`, local handler) and for a
 joined server. App Settings does not show it, so that one name does not have two values.
+
+`agent-skill-limit-v1` reads and sets how many skills each agent of the host can have
+(`openbot-agent-skill-limit-v1.json`; 32, 64, 128 or 256, default 128). The snapshot gives the limit
+and the values that the host permits; the host refuses other values. The host reads the value at each
+install. A lower limit removes no skills; it only stops new ones. An import or a transfer keeps all
+skills of an agent, also past the limit. A host without the capability has a fixed limit of 32, and
+clients show that value. Server settings → Memory → Skills per agent sets the limit for this computer
+(`hostAdmin.setAgentSkillLimit`, local handler) and for a joined server.
 
 `memory-review-v1` reads and sets how many completed turns of one conversation pass between two
 background memory reviews of the host's agents (`openbot-memory-review-v1.json`; 10, 20 or 40, default
