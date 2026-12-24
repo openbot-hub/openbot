@@ -26,6 +26,7 @@ interface RoutineHistoryDeliveries {
 interface RoutineRunHistoryProps {
   runs: RoutineRunFields[];
   onOpenRun?: ((messageId: string) => void) | undefined;
+  queuedRunNote?: ((run: RoutineRunFields) => string | null) | undefined;
   activity?: RoutineHistoryActivity | undefined;
   deliveries?: RoutineHistoryDeliveries | undefined;
 }
@@ -120,11 +121,11 @@ export function RoutineRunHistory(props: RoutineRunHistoryProps) {
                   {(run) => (
                     <Show
                       when={props.deliveries?.items.find((delivery) => delivery.runId === run().id)}
-                      fallback={<RunRow run={run()} onOpenRun={props.onOpenRun} />}
+                      fallback={<RunRow run={run()} onOpenRun={props.onOpenRun} queuedNote={props.queuedRunNote} />}
                     >
                       {(delivery) => (
                         <div class="agent-routine-run-entry">
-                          <RunRow run={run()} onOpenRun={props.onOpenRun} />
+                          <RunRow run={run()} onOpenRun={props.onOpenRun} queuedNote={props.queuedRunNote} />
                           <DeliveryRow delivery={delivery()} onResend={resendDelivery} />
                         </div>
                       )}
@@ -180,7 +181,11 @@ export function isRoutineStopReason(error: string): boolean {
   return matchingSourceKeys(error).some((key) => ROUTINE_STOP_KEYS.has(key));
 }
 
-function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string) => void) | undefined }) {
+function RunRow(props: {
+  run: RoutineRunFields;
+  onOpenRun?: ((messageId: string) => void) | undefined;
+  queuedNote?: ((run: RoutineRunFields) => string | null) | undefined;
+}) {
   const text = useText();
   const { t } = text;
   const label = () => {
@@ -191,12 +196,14 @@ function RunRow(props: { run: RoutineRunFields; onOpenRun?: ((messageId: string)
     return t("routine.history.manualRun", { time });
   };
   const late = () => lateStart(props.run);
-  const reason = () => {
+  const stopped = () => {
     const error = props.run.error;
     if (!error) return null;
     if (props.run.status === "failed" || props.run.status === "cancelled") return text.sourceText(error);
     return props.run.status === "interrupted" && isRoutineStopReason(error) ? text.sourceText(error) : null;
   };
+  const waiting = () => (props.run.status === "queued" ? (props.queuedNote?.(props.run) ?? null) : null);
+  const reason = () => stopped() ?? waiting();
   const nothingNew = () => props.run.status === "succeeded" && props.run.quiet === true;
   const reasonId = createUniqueId();
   const nothingNewId = createUniqueId();

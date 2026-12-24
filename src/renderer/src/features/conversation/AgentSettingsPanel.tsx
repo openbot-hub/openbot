@@ -7,6 +7,7 @@ import {
   type BrowserProxySummary,
   DEFAULT_AGENT_DEFAULTS,
   type FilePreview,
+  type RoutineRunFields,
   type ServerNotificationLevel,
   type TestRoutineInput,
   userAssignedSkills,
@@ -117,6 +118,7 @@ interface AgentSettingsPanelProps
   onRoutineSelectionRequestHandled?: ((nonce: number) => void) | undefined;
   onOpenRoutineRun?: ((messageId: string, routineId?: string) => void) | undefined;
   onOpenRoutineThread?: ((routineId: string) => Promise<boolean>) | undefined;
+  queuedRoutineRunNote?: ((run: RoutineRunFields) => string | null) | undefined;
   skillsMode?: AgentSkillsMode | undefined;
   skillsServerId?: string | undefined;
   skillsMarketplaceOpen?: boolean | undefined;
@@ -800,6 +802,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
             onSelectionRequestHandled={props.onRoutineSelectionRequestHandled}
             onOpenRun={props.onOpenRoutineRun}
             onOpenThread={props.onOpenRoutineThread}
+            queuedRunNote={props.queuedRoutineRunNote}
             agentName={props.agent.name}
           />
         </div>

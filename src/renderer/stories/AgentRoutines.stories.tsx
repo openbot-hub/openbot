@@ -6,6 +6,7 @@ import type {
   RoutineRun,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { useText } from "@openbot/ui/text";
 import { onCleanup } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -66,8 +67,10 @@ function RoutinesStory(props: {
   routines?: Routine[];
   runs?: RoutineRun[];
   localHost?: boolean;
+  queuedRunWaits?: boolean;
   results?: Pick<MockOpenBotOptions, "routineResultOptions" | "routineResultDestinations" | "routineResultDeliveries">;
 }) {
+  const { t } = useText();
   const previousApi = window.openbot;
   const mock = createMockOpenBot({ routines: { chief: props.routines ?? storyRoutines }, ...props.results });
   window.openbot = mock.api;
@@ -83,6 +86,7 @@ function RoutinesStory(props: {
         onCountChange={fn()}
         onBack={fn()}
         onClose={fn()}
+        queuedRunNote={props.queuedRunWaits ? () => t("conversation.threads.hold.oneTurn") : undefined}
       />
     </main>
   );
@@ -246,6 +250,7 @@ const runStatuses: RoutineRun["status"][] = [
 export const RunHistoryStatuses: Story = {
   render: () => (
     <RoutinesStory
+      queuedRunWaits
       runs={runStatuses.map((status, index) => ({
         id: `run-${status}`,
         routineId: morningBrief.id,
