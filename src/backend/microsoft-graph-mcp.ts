@@ -1433,7 +1433,10 @@ function formatMessageDetail(raw: unknown) {
   const bodyObj = isDynamicRecord(raw) && isDynamicRecord(raw.body) ? raw.body : null;
   const contentType = bodyObj ? (stringField(bodyObj, "contentType") ?? "").toLowerCase() : "";
   const rawContent = bodyObj ? (stringField(bodyObj, "content") ?? "") : (stringField(raw, "bodyPreview") ?? "");
-  const text = contentType === "html" ? htmlToText(rawContent) : rawContent.replace(/\r\n/gu, "\n").trim();
+  const text =
+    contentType === "html"
+      ? htmlToText(rawContent, { keepLinkAddresses: true })
+      : rawContent.replace(/\r\n/gu, "\n").trim();
   const truncated = text.length > MAX_BODY_CHARS;
   const attachments = arrayField(raw, "attachments").map((item) => ({
     id: stringField(item, "id"),
