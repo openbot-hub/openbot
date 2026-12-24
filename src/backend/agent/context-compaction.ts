@@ -346,7 +346,7 @@ export class ContextCompaction {
       this.#unknownAfterCompaction.add(threadId);
       return;
     }
-    if (display.compaction?.status !== "completed" || display.compaction.beforeTokens === undefined) {
+    if (!this.#awaitingPostCompaction.has(threadId)) {
       display.compaction = null;
       this.#unknownAfterCompaction.add(threadId);
       this.observeCompaction(threadId, "completed");

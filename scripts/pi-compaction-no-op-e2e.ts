@@ -264,7 +264,7 @@ try {
     );
 
   report.piCompactsItself = {};
-  for (const earlier of ["none", "failed"]) {
+  for (const earlier of ["none", "completed", "failed"]) {
     await rm(join(root, "compacts-itself"), { force: true });
     setContextTokens(TOKENS_BEFORE_COMPACTION);
     const { id } = await createAgent(`Earlier-${earlier}`);
@@ -272,12 +272,19 @@ try {
       "the reading before Pi compacts itself",
       () => contextState(id)?.usage?.usedTokens === TOKENS_BEFORE_COMPACTION,
     );
-    if (earlier === "failed") {
-      writeFileSync(join(root, "compact-fails"), "");
-      await compactByHand(id, null);
+    if (earlier === "failed") writeFileSync(join(root, "compact-fails"), "");
+    if (earlier !== "none") await compactByHand(id, null);
+    if (earlier === "completed") {
+      setContextTokens(TOKENS_BEFORE_COMPACTION);
+      await runCauseEffect(agents.sendMessage({ agentId: id, text: "Message after the compaction." }));
+      await waitForProvider(
+        "the reading after the compaction",
+        () => idle(id) && contextState(id)?.usage?.usedTokens === TOKENS_BEFORE_COMPACTION,
+      );
     }
-    const before = contextState(id)?.compaction?.status ?? "none";
-    if (before !== earlier) report.failures.push(`The earlier compaction is ${before}, not ${earlier}.`);
+    const before = contextState(id)?.compaction;
+    if ((before?.status ?? "none") !== earlier)
+      report.failures.push(`The earlier compaction is ${before?.status}, not ${earlier}.`);
     writeFileSync(join(root, "compacts-itself"), "");
     const prompts = await logged("prompt");
     await runCauseEffect(agents.sendMessage({ agentId: id, text: "Next message." }));
@@ -290,6 +297,8 @@ try {
       usedTokens: state?.usage?.usedTokens ?? null,
     };
     report.piCompactsItself[earlier] = seen;
+    if (state?.compaction?.id === before?.id)
+      report.failures.push(`Pi's own compaction (earlier: ${earlier}) has no record of its own.`);
     if (seen.status !== "completed" || seen.beforeTokens !== TOKENS_BEFORE_COMPACTION || seen.usedTokens !== null)
       report.failures.push(`After Pi compacts itself (earlier: ${earlier}), the state is ${JSON.stringify(seen)}.`);
   }
