@@ -34,6 +34,10 @@ export const messages = {
     "{provider} non ha caricato gli strumenti di OpenBot in questa chat, quindi qui l’agente non può contattare i compagni, usare il browser né allegare file. Avvia una nuova chat per caricarli di nuovo.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} non accetta gli strumenti di OpenBot, quindi questo agente funziona senza. Non può contattare i compagni, usare il browser, allegare file né usare i tuoi server MCP.",
+  "error.provider.acpToolsUnreached":
+    "{provider} non si è collegato agli strumenti di OpenBot, quindi questo agente non può contattare i suoi compagni, usare il browser né allegare file. Verifica che l’agente possa usare server MCP via HTTP, poi avvia una nuova chat.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} è in esecuzione in WSL e non raggiunge gli strumenti di OpenBot, quindi questo agente non può contattare i suoi compagni, usare il browser né allegare file. Apri WSL Settings, imposta Networking mode su Mirrored, riavvia il computer, poi avvia una nuova chat.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} non è riuscito ad avviare il server MCP {name}, quindi la risposta si è fermata. Questo server è nelle tue impostazioni di {provider}, non in OpenBot. Rimuovilo o riparalo lì, poi avvia una nuova chat.",
   "error.provider.endpointsReadOnly":

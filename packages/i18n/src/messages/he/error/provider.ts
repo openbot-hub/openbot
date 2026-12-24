@@ -32,6 +32,10 @@ export const messages = {
     "{provider} לא טען את הכלים של OpenBot בצ׳אט הזה, ולכן הסוכן לא יכול כאן להגיע לחברי הצוות שלו, להשתמש בדפדפן או לצרף קבצים. יש להתחיל צ׳אט חדש כדי לטעון אותם שוב.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} לא מקבל את הכלים של OpenBot, ולכן הסוכן הזה עובד בלעדיהם. הוא לא יכול להגיע לחברי הצוות שלו, להשתמש בדפדפן, לצרף קבצים או להשתמש בשרתי ה-MCP שלך.",
+  "error.provider.acpToolsUnreached":
+    "{provider} לא התחבר לכלים של OpenBot, ולכן הסוכן הזה לא יכול להגיע לחברי הצוות שלו, להשתמש בדפדפן או לצרף קבצים. יש לוודא שהסוכן יכול להשתמש בשרתי MCP דרך HTTP, ואז להתחיל צ׳אט חדש.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} פועל ב-WSL ולא יכול להגיע לכלים של OpenBot, ולכן הסוכן הזה לא יכול להגיע לחברי הצוות שלו, להשתמש בדפדפן או לצרף קבצים. יש לפתוח את WSL Settings, להגדיר את Networking mode כ-Mirrored, להפעיל מחדש את המחשב, ואז להתחיל צ׳אט חדש.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, ולכן התשובה נעצרה. השרת הזה נמצא בהגדרות {provider} שלך, ולא ב-OpenBot. הסר את השרת משם או תקן אותו, ואז התחל צ׳אט חדש.",
   "error.provider.endpointsReadOnly":

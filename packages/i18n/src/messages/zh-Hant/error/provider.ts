@@ -28,6 +28,10 @@ export const messages = {
     "{provider} 未在此聊天中載入 OpenBot 工具，因此智慧體在這裡無法聯絡隊友、使用瀏覽器或附加檔案。開始新的聊天即可重新載入。",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} 不接受 OpenBot 的工具，因此這個智慧體在沒有這些工具的情況下工作。它無法聯絡隊友、使用瀏覽器、附加檔案或使用你的 MCP 伺服器。",
+  "error.provider.acpToolsUnreached":
+    "{provider} 沒有連線到 OpenBot 的工具，因此此智慧體無法聯絡隊友、使用瀏覽器或附加檔案。請確認此智慧體可以透過 HTTP 使用 MCP 伺服器，然後開始新的聊天。",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} 在 WSL 中執行，無法訪問 OpenBot 的工具，因此此智慧體無法聯絡隊友、使用瀏覽器或附加檔案。請開啟 WSL Settings，將 Networking mode 設為 Mirrored，重新啟動電腦，然後開始新的聊天。",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} 無法啟動 MCP 伺服器 {name}，因此回覆已停止。此伺服器位於你自己的 {provider} 設定中，而不在 OpenBot 中。請在那裡移除或修復該伺服器，然後開始新的聊天。",
   "error.provider.endpointsReadOnly":

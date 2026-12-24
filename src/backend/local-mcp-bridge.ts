@@ -45,6 +45,7 @@ export interface LocalMcpSession {
   }>;
   setThreadId(threadId: string): void;
   reached(): boolean;
+  reachedNone(): boolean;
   dropped(sentAt: number, limitMs: number): boolean;
   unlistedSince(sentAt: number): boolean;
   listedWithin(from: number, limitMs: number): boolean;
@@ -250,6 +251,7 @@ export class LocalMcpBridge {
         member.threadId = threadId;
       },
       reached: () => routes.every((route) => route.reached),
+      reachedNone: () => routes.every((route) => !route.reached),
       dropped: (sentAt, limitMs) => {
         const now = Date.now();
         let dropped = false;

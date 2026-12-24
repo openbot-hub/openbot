@@ -32,6 +32,10 @@ export const messages = {
     "{provider}가 이 채팅에서 OpenBot 도구를 불러오지 않아, 여기서는 에이전트가 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없습니다. 새 채팅을 시작하면 다시 불러옵니다.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider}가 OpenBot 도구를 받지 않아서 이 에이전트는 도구 없이 작동합니다. 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부하거나 MCP 서버를 사용할 수 없습니다.",
+  "error.provider.acpToolsUnreached":
+    "{provider}가 OpenBot 도구에 연결하지 않아 이 에이전트는 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없습니다. 에이전트가 HTTP로 MCP 서버를 사용할 수 있는지 확인한 다음 새 채팅을 시작하세요.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider}가 WSL에서 실행되어 OpenBot 도구에 연결할 수 없으므로 이 에이전트는 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없습니다. WSL Settings를 열고 Networking mode를 Mirrored로 설정한 뒤 컴퓨터를 다시 시작하고 새 채팅을 시작하세요.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider}가 MCP 서버 {name}을(를) 시작하지 못해 응답이 중단되었습니다. 이 서버는 OpenBot이 아니라 사용자의 {provider} 설정에 있습니다. 그곳에서 서버를 제거하거나 고친 다음 새 채팅을 시작하세요.",
   "error.provider.endpointsReadOnly":

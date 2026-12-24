@@ -30,6 +30,10 @@ export const messages = defineMessages("error.provider", {
     "{provider} did not load OpenBot's tools in this chat, so the agent cannot reach its teammates, use the browser or attach files here. Start a new chat to load them again.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} does not accept OpenBot's tools, so this agent works without them. It cannot reach its teammates, use the browser, attach files or use your MCP servers.",
+  "error.provider.acpToolsUnreached":
+    "{provider} did not connect to OpenBot's tools, so this agent cannot reach its teammates, use the browser or attach files. Make sure that the agent can use MCP servers over HTTP, then start a new chat.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} runs in WSL and cannot reach OpenBot's tools, so this agent cannot reach its teammates, use the browser or attach files. Open WSL Settings, set Networking mode to Mirrored, restart the computer, then start a new chat.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} could not start the MCP server {name}, so the reply stopped. This server is in your own {provider} settings, not in OpenBot. Remove the server there or repair it, then start a new chat.",
   "error.provider.endpointsReadOnly":

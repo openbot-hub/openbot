@@ -34,6 +34,10 @@ export const messages = {
     "{provider} hat die OpenBot-Tools in diesem Chat nicht geladen. Der Agent kann hier daher seine Teammitglieder nicht erreichen, den Browser nicht nutzen und keine Dateien anhängen. Starte einen neuen Chat, um sie erneut zu laden.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} nimmt die OpenBot-Tools nicht an, daher arbeitet dieser Agent ohne sie. Er kann seine Teammitglieder nicht erreichen, den Browser nicht nutzen, keine Dateien anhängen und deine MCP-Server nicht verwenden.",
+  "error.provider.acpToolsUnreached":
+    "{provider} hat sich nicht mit den OpenBot-Tools verbunden. Der Agent kann daher seine Teammitglieder nicht erreichen, den Browser nicht nutzen und keine Dateien anhängen. Stelle sicher, dass der Agent MCP-Server über HTTP nutzen kann, und starte dann einen neuen Chat.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} läuft in WSL und erreicht die OpenBot-Tools nicht. Der Agent kann daher seine Teammitglieder nicht erreichen, den Browser nicht nutzen und keine Dateien anhängen. Öffne WSL Settings, setze Networking mode auf Mirrored, starte den Computer neu und beginne dann einen neuen Chat.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} konnte den MCP-Server {name} nicht starten, daher wurde die Antwort beendet. Dieser Server ist in deinen eigenen {provider}-Einstellungen, nicht in OpenBot. Entferne oder repariere ihn dort und starte dann einen neuen Chat.",
   "error.provider.endpointsReadOnly":

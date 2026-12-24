@@ -358,6 +358,8 @@ const STOPPED_SESSION_PROMPTS_LIMIT = 200;
 
 const stoppedSessionPrompts = new Map<string, StoppedSessionPrompts>();
 
+const toolsUnreachedShown = new Set<string>();
+
 const ACP_WORK_HOLD_QUIET_RELEASE_MS = 10 * 60_000;
 
 const ACP_BACKGROUND_TURN_QUIET_MS = 15_000;
@@ -2466,6 +2468,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return thread.restore.mcpServers.length === 0 && thread.mcp.servers.length > 0;
   }
 
+  #firstToolsUnreached(thread: AcpThread): boolean {
+    const shown = `${thread.agentId ?? thread.cwd}\u0000${this.#label}`;
+    if (toolsUnreachedShown.has(shown)) return false;
+    toolsUnreachedShown.add(shown);
+    return true;
+  }
+
   #openBotToolsDropped(thread: AcpThread): boolean {
     const limit = this.#flavor.mcpConnectLimitMs;
     if (limit === undefined || !this.#supportsSessionResume || Date.now() - thread.mcpSentAt < limit) return false;
@@ -4054,6 +4063,28 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           listed: thread.mcpListed,
           dropped: thread.mcpDropped,
           bridge: thread.mcp.trace(thread.mcpSentAt),
+        });
+      }
+      const toolsUnreached = this.#flavor.openBotToolsUnreached;
+      if (
+        toolsUnreached &&
+        !promptedAgain &&
+        !turn.wake &&
+        !turn.providerError &&
+        !turn.stopped &&
+        response.stopReason === "end_turn" &&
+        thread.mcp.servers.length > 0 &&
+        !this.#openedWithoutMcp(thread) &&
+        thread.mcp.reachedNone() &&
+        this.#firstToolsUnreached(thread)
+      ) {
+        logger.warn("A custom ACP agent finished a message and never reached OpenBot's tools.", {
+          provider: this.provider,
+          bridge: thread.mcp.trace(thread.mcpSentAt),
+        });
+        this.emit("notification", {
+          method: "warning",
+          params: { threadId: thread.id, turnId: turn.id, message: toolsUnreached(this.#label) },
         });
       }
       const textToolCallFailure =

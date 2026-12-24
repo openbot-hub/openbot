@@ -33,6 +33,10 @@ export const messages = {
     "{provider} tidak memuat alat OpenBot di obrolan ini sehingga agen tidak dapat menghubungi rekan tim, menggunakan browser, atau melampirkan file di sini. Mulai obrolan baru untuk memuatnya lagi.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} tidak menerima alat OpenBot, jadi agen ini bekerja tanpanya. Agen ini tidak dapat menghubungi rekan timnya, menggunakan browser, melampirkan file, atau menggunakan server MCP Anda.",
+  "error.provider.acpToolsUnreached":
+    "{provider} tidak terhubung ke alat OpenBot, jadi agen ini tidak dapat menghubungi rekan timnya, menggunakan browser, atau melampirkan file. Pastikan agen dapat menggunakan server MCP melalui HTTP, lalu mulai obrolan baru.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} berjalan di WSL dan tidak dapat menjangkau alat OpenBot, jadi agen ini tidak dapat menghubungi rekan timnya, menggunakan browser, atau melampirkan file. Buka WSL Settings, atur Networking mode ke Mirrored, mulai ulang komputer, lalu mulai obrolan baru.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} gagal memulai server MCP {name} sehingga balasan terhenti. Server ini ada di pengaturan {provider} Anda sendiri, bukan di OpenBot. Hapus atau perbaiki server di sana, lalu mulai obrolan baru.",
   "error.provider.endpointsReadOnly":

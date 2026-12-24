@@ -29,6 +29,10 @@ export const messages = {
     "لم يحمّل {provider} أدوات OpenBot في هذه المحادثة، لذا لا يستطيع الوكيل هنا الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات. ابدأ محادثة جديدة لتحميلها مرة أخرى.",
   "error.provider.acpRefusesOpenBotTools":
     "لا يقبل {provider} أدوات OpenBot، لذا يعمل هذا الوكيل بدونها. لا يمكنه الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات أو استخدام خوادم MCP الخاصة بك.",
+  "error.provider.acpToolsUnreached":
+    "لم يتصل {provider} بأدوات OpenBot، لذا لا يستطيع هذا الوكيل الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات. تأكد من أن الوكيل يستطيع استخدام خوادم MCP عبر HTTP، ثم ابدأ دردشة جديدة.",
+  "error.provider.acpToolsUnreachedWsl":
+    "يعمل {provider} داخل WSL ولا يستطيع الوصول إلى أدوات OpenBot، لذا لا يستطيع هذا الوكيل الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات. افتح WSL Settings، واضبط Networking mode على Mirrored، وأعد تشغيل الكمبيوتر، ثم ابدأ دردشة جديدة.",
   "error.provider.acpOwnMcpServerFailed":
     "تعذّر على {provider} تشغيل خادم MCP {name}، لذا توقّف الرد. هذا الخادم موجود في إعدادات {provider} الخاصة بك، وليس في OpenBot. أزِل الخادم من هناك أو أصلحه، ثم ابدأ محادثة جديدة.",
   "error.provider.endpointsReadOnly":

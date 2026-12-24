@@ -7,7 +7,7 @@ import { sourceTextValues } from "@openbot/i18n/source";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
-import { getRecord, getString } from "../src/backend/protocol";
+import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
 import { installFakeAgent, readJsonl, runTurn, stopClients, xorCipher } from "./provider-fakes/host";
@@ -58,6 +58,7 @@ interface Report {
   passed: boolean;
   phases: Record<string, Phase>;
   drops?: McpServerDrop[];
+  unreachedWarnings?: Record<string, string[]>;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-refused-mcp-e2e-"));
@@ -69,7 +70,7 @@ const workspace = join(root, "workspace");
 async function agentClient(
   name: string,
   http: "false" | "omit",
-  error: "refusal" | "other" = "refusal",
+  error: "refusal" | "other" | "none" = "refusal",
   sessions: "kept" | "lost" = "kept",
 ): Promise<{ client: AgentClient; log: string }> {
   const executable = join(root, name, "fake-acp-agent");
@@ -98,10 +99,21 @@ async function agentClient(
   return { client, log };
 }
 
+function chatWarnings(client: AgentClient): string[] {
+  const threads: string[] = [];
+  client.on("notification", (notification: AppServerNotification) => {
+    if (notification.method !== "warning") return;
+    const message = getString(notification.params, "message") ?? "";
+    assert.ok(sourceTextValues(message, "error.provider.acpToolsUnreached"), "The warning uses the catalog text.");
+    threads.push(getString(notification.params, "threadId") ?? "");
+  });
+  return threads;
+}
+
 async function openThread(
   client: AgentClient,
   method: "thread/start" | "thread/resume",
-  params: { model: string; threadId?: string },
+  params: { model: string; threadId?: string; openbotAgentId?: string },
 ): Promise<string> {
   const response = await runCauseEffect(
     client.request(
@@ -243,6 +255,52 @@ try {
     [["session/new", true]],
     "OpenBot does not open the session again for an error that is not a refusal of MCP servers.",
   );
+
+  const quiet = await agentClient("unreached", "omit", "none");
+  const quietModel = "unreached/default";
+  const quietWarnings = chatWarnings(quiet.client);
+  const chats = [
+    { openbotAgentId: "agent-a", threadId: "" },
+    { openbotAgentId: "agent-a", threadId: "" },
+    { openbotAgentId: "agent-b", threadId: "" },
+  ];
+  for (const chat of chats)
+    chat.threadId = await openThread(quiet.client, "thread/start", {
+      model: quietModel,
+      openbotAgentId: chat.openbotAgentId,
+    });
+  const [unreached, afterUnreached] = await phase(quiet.log, 0, async () => {
+    for (const { threadId } of [...chats, ...chats, ...chats]) {
+      const turn = await runTurn(quiet.client, threadId, { model: quietModel, text: "Reply with OK only." });
+      assert.deepEqual([turn.reply, turn.error], ["OK", null], "The warning does not fail the turn.");
+    }
+    return {};
+  });
+  report.phases.unreached = unreached;
+  assert.ok(
+    unreached.opens.some((line) => line.method === "session/resume"),
+    "OpenBot closes an idle chat and opens its session again.",
+  );
+  await runCauseEffect(quiet.client.stop());
+  const woken = await agentClient("unreached", "omit", "none");
+  const wokenWarnings = chatWarnings(woken.client);
+  const [reopened] = await phase(woken.log, afterUnreached, async () => {
+    for (const chat of chats) {
+      await openThread(woken.client, "thread/resume", { ...chat, model: quietModel });
+      await runTurn(woken.client, chat.threadId, { model: quietModel, text: "Reply with OK only." });
+    }
+    const fresh = await openThread(woken.client, "thread/start", { model: quietModel, openbotAgentId: "agent-a" });
+    await runTurn(woken.client, fresh, { model: quietModel, text: "Reply with OK only." });
+    return {};
+  });
+  report.phases.unreachedReopened = reopened;
+  report.unreachedWarnings = { firstProcess: quietWarnings, secondProcess: wokenWarnings };
+  assert.deepEqual(
+    quietWarnings,
+    [chats[0]?.threadId, chats[2]?.threadId],
+    "Each agent shows the warning once, also with more sessions that take turns.",
+  );
+  assert.deepEqual(wokenWarnings, [], "A new agent process or session does not show the warning again.");
 
   report.drops = drops;
   const refusedDrops = drops.filter((drop) => drop.name === "OpenBot");

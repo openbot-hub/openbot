@@ -33,6 +33,10 @@ export const messages = {
     "{provider} bu sohbette OpenBot araçlarını yüklemedi; bu yüzden ajan burada takım arkadaşlarına ulaşamaz, tarayıcıyı kullanamaz ve dosya ekleyemez. Araçları yeniden yüklemek için yeni bir sohbet başlatın.",
   "error.provider.acpRefusesOpenBotTools":
     "{provider} OpenBot araçlarını kabul etmiyor; bu yüzden bu ajan onlar olmadan çalışır. Takım arkadaşlarına ulaşamaz, tarayıcıyı kullanamaz, dosya ekleyemez ve MCP sunucularınızı kullanamaz.",
+  "error.provider.acpToolsUnreached":
+    "{provider}, OpenBot araçlarına bağlanmadı; bu yüzden bu ajan takım arkadaşlarına ulaşamıyor, tarayıcıyı kullanamıyor ve dosya ekleyemiyor. Ajanın HTTP üzerinden MCP sunucularını kullanabildiğinden emin olun, ardından yeni bir sohbet başlatın.",
+  "error.provider.acpToolsUnreachedWsl":
+    "{provider} WSL içinde çalışıyor ve OpenBot araçlarına ulaşamıyor; bu yüzden bu ajan takım arkadaşlarına ulaşamıyor, tarayıcıyı kullanamıyor ve dosya ekleyemiyor. WSL Settings'i açın, Networking mode'u Mirrored yapın, bilgisayarı yeniden başlatın, ardından yeni bir sohbet başlatın.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider}, {name} MCP sunucusunu başlatamadı, bu yüzden yanıt durdu. Bu sunucu OpenBot'ta değil, kendi {provider} ayarlarınızda. Sunucuyu orada kaldırın veya onarın, ardından yeni bir sohbet başlatın.",
   "error.provider.endpointsReadOnly":
