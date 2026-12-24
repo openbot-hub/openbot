@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -18,7 +17,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { readJsonl, waitForProvider } from "./provider-fakes/host";
+import { linkedServerSender, readJsonl, waitForProvider } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/github-agent-access-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-github-agent-access-"));
@@ -54,7 +53,6 @@ Object.assign(process.env, {
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
-const { mcpTaskSenderId } = await import("../src/backend/agent/mcp-task-access");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -380,26 +378,13 @@ async function taskTurn(
   return session;
 }
 
-function linkServer(agent: AgentSummary): { id: string; name: string } {
-  const name = `peer-${agent.id.slice(-8)}`;
-  const token = `linked-server-token-${agent.id}`;
-  const grantId = createHash("sha256").update(token).digest("hex");
-  for (const folder of ["clients", "grants"]) mkdirSync(join(store.mcpRoot, folder), { recursive: true });
-  writeFileSync(join(store.mcpRoot, "clients", name), token);
-  writeFileSync(
-    join(store.mcpRoot, "grants", `${grantId}.json`),
-    JSON.stringify({ name, agentIds: [agent.id], expiresAt: null }),
-  );
-  return { id: mcpTaskSenderId(grantId), name: `MCP · ${name}` };
-}
-
 async function checkLinkedServerTask(agent: AgentSummary, provider: Tested): Promise<void> {
   const own = await taskTurn("a task of the user", agent, provider, (text) =>
     runCauseEffect(agents.startTask({ agentId: agent.id, text })),
   );
   assert.equal(own.apps.length, 2, `${provider}: a task of the user has Computer Use and GitHub: ${own.apps}`);
 
-  const sender = linkServer(agent);
+  const sender = await linkedServerSender(store.mcpRoot, agent.id);
   let taskId = "";
   const linked = await taskTurn("a task from a linked server", agent, provider, async (text) => {
     taskId = (await runCauseEffect(agents.startTask({ agentId: agent.id, text }, sender))).id;

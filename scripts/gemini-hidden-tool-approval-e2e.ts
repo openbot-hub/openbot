@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -9,6 +8,7 @@ import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { completeLines } from "./complete-lines";
+import { linkedServerSender } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/gemini-hidden-tool-approval-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-hidden-tool-approval-"));
@@ -39,7 +39,6 @@ globalThis.fetch = Object.assign(
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
-const { mcpTaskSenderId } = await import("../src/backend/agent/mcp-task-access");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -322,19 +321,6 @@ async function start(agentId: string, plan: Plan) {
   await runCauseEffect(agents.sendMessage({ agentId, text: `<<PLAN${JSON.stringify(plan)}PLAN>>` }));
 }
 
-function linkedServer(agentId: string): { id: string; name: string } {
-  const name = `peer-${agentId.slice(-8)}`;
-  const token = `linked-server-token-${agentId}`;
-  const grantId = createHash("sha256").update(token).digest("hex");
-  for (const folder of ["clients", "grants"]) mkdirSync(join(store.mcpRoot, folder), { recursive: true });
-  writeFileSync(join(store.mcpRoot, "clients", name), token);
-  writeFileSync(
-    join(store.mcpRoot, "grants", `${grantId}.json`),
-    JSON.stringify({ name, agentIds: [agentId], expiresAt: null }),
-  );
-  return { id: mcpTaskSenderId(grantId), name: `MCP · ${name}` };
-}
-
 const waitingAnswers = (plan: string, count = 1) =>
   waitFor(
     `${plan}: the deadline answer`,
@@ -434,7 +420,8 @@ const scenarios: Record<string, (agentId: string, id: string) => Promise<void>> 
   },
   "a reply of the user in a task from a linked server runs no app tool": async (agentId, id) => {
     automatic.add(agentId);
-    const task = await runCauseEffect(agents.startTask({ agentId, text: "Hello." }, linkedServer(agentId)));
+    const sender = await linkedServerSender(store.mcpRoot, agentId);
+    const task = await runCauseEffect(agents.startTask({ agentId, text: "Hello." }, sender));
     await waitFor(`${id}: the turn of the linked server`, () => idle(agentId));
     const text = `<<PLAN${JSON.stringify({ id, calls: [[search(id)]] })}PLAN>>`;
     await runCauseEffect(agents.sendMessage({ agentId, taskId: task.id, text }));
