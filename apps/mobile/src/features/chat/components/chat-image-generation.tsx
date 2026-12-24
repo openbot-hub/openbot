@@ -5,12 +5,13 @@ import {
   imageAspectRatioOf,
   imagePixelSize,
 } from "@openbot/contracts/ipc";
+import { ATTACHMENT_PREVIEW_EDGE } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import MaskedView from "@react-native-masked-view/masked-view";
 import { Image } from "expo-image";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useState } from "react";
-import { Platform, Pressable, useWindowDimensions, View } from "react-native";
+import { PixelRatio, Platform, Pressable, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
@@ -26,6 +27,7 @@ export type ImageGenerationStatus = "generating" | "completed" | "failed" | "int
 
 const MAX_WIDTH = 300;
 const MAX_HEIGHT = 380;
+const COPY_MAX_STRETCH = 1.2;
 const REVEAL_DURATION = 720;
 const FRAME_RADIUS = 22;
 const REVEAL_EASING = Easing.bezier(0.23, 1, 0.32, 1);
@@ -63,26 +65,36 @@ export function ChatImageGeneration({
   const { t, sourceText } = useText();
   const [base, accent, surface, muted] = useThemeColor(["muted", "accent", "surface-secondary", "muted"]);
   const [previewError, setPreviewError] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const [loaded, setLoaded] = useState<ImageDimensions | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [watched, setWatched] = useState(status === "generating");
   if (status === "generating" && !watched) setWatched(true);
-  const file = useAttachmentFile(serverId, attachment ?? PLACEHOLDER, status === "completed" && Boolean(attachment));
-  const unavailable = status === "completed" && !attachment;
-  const downloadFailed = Boolean(file.query.error) || previewError;
-  const failed = status === "failed" || status === "interrupted" || unavailable || downloadFailed;
-  const ready = status === "completed" && Boolean(file.uri) && !downloadFailed;
-  const source = useChatImageSource(
-    ready && attachment && isViewableImage(attachment) ? attachment.id : null,
-    FRAME_RADIUS,
-  );
+  const shown = attachment ?? PLACEHOLDER;
+  const completed = status === "completed" && Boolean(attachment);
+  const copy = useAttachmentFile(serverId, shown, completed, false, true);
   const hostSize = status === "completed" ? imagePixelSize(generation.resolution) : null;
   const dimensions =
-    file.dimensions ??
+    copy.dimensions ??
     loaded ??
     (hostSize && imageAspectRatioOf(hostSize) === generation.aspectRatio ? hostSize : null);
   const ratio = dimensions ? dimensions.width / dimensions.height : requestedRatio(generation.aspectRatio);
   const frame = generationFrame(ratio, Math.min(MAX_WIDTH, windowWidth - 64));
+  const copyIsSharp =
+    Math.max(frame.width, frame.height) * PixelRatio.get() <= ATTACHMENT_PREVIEW_EDGE * COPY_MAX_STRETCH;
+  const needsFull = completed && (copyFailed || (!copyIsSharp && Boolean(copy.uri)));
+  const full = useAttachmentFile(serverId, needsFull ? shown : PLACEHOLDER, needsFull, false);
+  const uri = full.uri ?? (copyFailed ? null : copy.uri);
+  const queryError = copy.query.error ?? (copyFailed ? full.query.error : null);
+  const unavailable = status === "completed" && !attachment;
+  const downloadFailed =
+    Boolean(queryError) || previewError || (copyFailed && Boolean(full.uri) && full.uri === copy.uri);
+  const failed = status === "failed" || status === "interrupted" || unavailable || downloadFailed;
+  const ready = status === "completed" && Boolean(uri) && !downloadFailed;
+  const source = useChatImageSource(
+    ready && attachment && isViewableImage(attachment) ? attachment.id : null,
+    FRAME_RADIUS,
+  );
   const label = unavailable
     ? t("mobile.chat.imageGeneration.unavailable")
     : downloadFailed
@@ -97,8 +109,8 @@ export function ChatImageGeneration({
               ? t("mobile.chat.imageGeneration.loading")
               : t("mobile.chat.imageGeneration.generating");
   const error = downloadFailed
-    ? file.query.error
-      ? sourceText(file.query.error.message)
+    ? queryError
+      ? sourceText(queryError.message)
       : t("mobile.chat.imageGeneration.previewUnavailable")
     : unavailable
       ? t("mobile.chat.imageGeneration.previewUnavailable")
@@ -162,9 +174,10 @@ export function ChatImageGeneration({
             </Typography.Paragraph>
           </View>
         ) : null}
-        {ready && file.uri ? (
+        {ready && uri ? (
           <GeneratedImageReveal
-            uri={file.uri}
+            uri={uri}
+            copyUri={copyFailed ? null : copy.uri}
             width={frame.width}
             height={frame.height}
             prompt={generation.prompt}
@@ -173,7 +186,7 @@ export function ChatImageGeneration({
               setLoaded((current) => (current?.width === size.width && current.height === size.height ? current : size))
             }
             onRevealed={() => setRevealed(true)}
-            onError={() => setPreviewError(true)}
+            onError={() => (uri === copy.uri && !copyFailed ? setCopyFailed(true) : setPreviewError(true))}
             hiddenStyle={source.hiddenStyle}
             onPress={() => {
               if (attachment) source.open?.(attachment);
@@ -207,7 +220,8 @@ export function ChatImageGeneration({
           className="self-start"
           onPress={() => {
             setPreviewError(false);
-            void file.query.refetch();
+            setCopyFailed(false);
+            void copy.query.refetch();
           }}
         >
           <Button.Label>{t("mobile.chat.attachment.retryImage")}</Button.Label>
@@ -229,6 +243,7 @@ const PLACEHOLDER: AttachmentSummary = {
 
 function GeneratedImageReveal({
   uri,
+  copyUri,
   width,
   height,
   prompt,
@@ -240,6 +255,7 @@ function GeneratedImageReveal({
   onPress,
 }: {
   uri: string;
+  copyUri: string | null;
   width: number;
   height: number;
   prompt: string | undefined;
@@ -293,6 +309,8 @@ function GeneratedImageReveal({
       <Animated.View style={[{ width, height }, hiddenStyle]}>
         <Image
           source={uri}
+          placeholder={copyUri && copyUri !== uri ? { uri: copyUri } : undefined}
+          placeholderContentFit="cover"
           contentFit="cover"
           transition={0}
           accessibilityLabel={prompt ?? t("mobile.chat.imageGeneration.image")}

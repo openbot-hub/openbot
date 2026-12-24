@@ -2714,6 +2714,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         queryClient,
         queryScope,
         capabilities: serverCapabilities.current,
+        keptCapabilities: keptCapabilities.current,
         attachmentDownloads,
         largeAttachmentDownloads,
         synced: syncCollections,

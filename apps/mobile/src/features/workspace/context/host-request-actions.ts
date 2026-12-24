@@ -1182,6 +1182,7 @@ export function createHostRequestActions({
   queryClient,
   queryScope,
   capabilities,
+  keptCapabilities,
   attachmentDownloads,
   largeAttachmentDownloads,
   synced,
@@ -1193,6 +1194,7 @@ export function createHostRequestActions({
   queryClient: QueryClient;
   queryScope: QueryScope;
   capabilities: ServerCapabilities;
+  keptCapabilities: ServerCapabilities;
   attachmentDownloads: DownloadQueue;
   largeAttachmentDownloads: DownloadQueue;
   synced: WorkspaceSyncCollections;
@@ -2812,7 +2814,12 @@ export function createHostRequestActions({
         cancelDownload(serverId, entry.file);
       }
     },
-    hasAttachmentCopies: (serverId) => has(serverId, ATTACHMENT_PREVIEW_CAPABILITY),
+    hasAttachmentCopies: (serverId) =>
+      hasCapability(
+        capabilities.has(serverId) ? capabilities : keptCapabilities,
+        serverId,
+        ATTACHMENT_PREVIEW_CAPABILITY,
+      ),
     downloadAttachmentCopy: (serverId, attachmentId, wanted) =>
       attachmentDownloads.run(`${attachmentDownloadKey(serverId, attachmentId)}\ncopy`, async () => {
         if (wanted?.() === false) throw new Error(sourceText("error.remote.downloadStopped"));

@@ -191,7 +191,7 @@ export function createWebAttachmentMedia(
     const limit = limitFor(type, size);
     const whole = () =>
       attachment.size > limit ? Promise.resolve(false) : loadOnce(key, () => download(attachment, type, limit, key));
-    if (!copied || size !== "thumbnail" || !remote.downloadPreview || !copies) return whole();
+    if (!copied || !remote.downloadPreview || !copies) return whole();
     const supported = copies();
     if (supported === undefined)
       return whenCopiesKnown().then(() => (disposed ? false : load(attachment, size, copied)));
