@@ -7,7 +7,7 @@ import {
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Schema } from "effect";
 import { HOSTED_SITE_ACTIVATE_TIMEOUT_MS, HOSTED_SITE_FILE_TIMEOUT_MS } from "../hosted-site-service";
-import type { LocalServerMarketplaceRequest } from "../local-server-child";
+import { type LocalServerMarketplaceRequest, pickHeaders } from "../local-server-child";
 
 const SITES_PATH = "/v1/sites/";
 const SITE_PATH = /^\/v1\/sites\/[A-Za-z0-9_-]+$/u;
@@ -42,16 +42,6 @@ export function startedSiteUpload(value: unknown): string | null {
   return isDynamicRecord(value) && isString(value.uploadId) ? value.uploadId : null;
 }
 
-function requestHeaders(request: LocalServerMarketplaceRequest, names: readonly string[]): Record<string, string> {
-  const sent = new Headers(request.headers);
-  return Object.fromEntries(
-    names.flatMap((name) => {
-      const value = sent.get(name);
-      return value === null ? [] : [[name, value]];
-    }),
-  );
-}
-
 function siteRequest(
   request: LocalServerMarketplaceRequest,
   url: URL,
@@ -73,7 +63,7 @@ function siteRequest(
             path: url.pathname,
             init: {
               method,
-              headers: requestHeaders(request, ["Idempotency-Key", HOSTED_SITE_RELEASE_ON_FAILURE_HEADER]),
+              headers: pickHeaders(request.headers, ["Idempotency-Key", HOSTED_SITE_RELEASE_ON_FAILURE_HEADER]),
             },
             timeoutMs: HOSTED_SITE_ACTIVATE_TIMEOUT_MS,
             startsUpload: false,
@@ -88,7 +78,7 @@ function siteRequest(
       path: `${url.pathname}?path=${encodeURIComponent(path)}`,
       init: {
         method,
-        headers: requestHeaders(request, ["Content-Type", HOSTED_SITE_RELEASE_ON_FAILURE_HEADER]),
+        headers: pickHeaders(request.headers, ["Content-Type", HOSTED_SITE_RELEASE_ON_FAILURE_HEADER]),
         body: file,
       },
       timeoutMs: HOSTED_SITE_FILE_TIMEOUT_MS,
@@ -103,7 +93,7 @@ function siteRequest(
         method,
         headers: {
           "Content-Type": "application/json",
-          ...requestHeaders(request, ["Idempotency-Key"]),
+          ...pickHeaders(request.headers, ["Idempotency-Key"]),
           ...serverHeaders,
         },
         body: JSON.stringify(decodeSiteUpload(body)),
@@ -116,7 +106,7 @@ function siteRequest(
   if (method === "DELETE" && SITE_PATH.test(url.pathname))
     return {
       path: url.pathname,
-      init: { method, headers: { ...requestHeaders(request, ["Idempotency-Key"]), ...serverHeaders } },
+      init: { method, headers: { ...pickHeaders(request.headers, ["Idempotency-Key"]), ...serverHeaders } },
       startsUpload: false,
     };
   return null;

@@ -193,11 +193,11 @@ function requestTimedOut(): CentralAuthOperationError {
   });
 }
 
-function requestHeaders(init: RequestInit): Record<string, string> {
-  const headers = new Headers(init.headers);
+export function pickHeaders(headers: HeadersInit | undefined, names: readonly string[]): Record<string, string> {
+  const sent = new Headers(headers);
   return Object.fromEntries(
-    LOCAL_SERVER_REQUEST_HEADERS.flatMap((name) => {
-      const value = headers.get(name);
+    names.flatMap((name) => {
+      const value = sent.get(name);
       return value === null ? [] : [[name, value]];
     }),
   );
@@ -288,7 +288,7 @@ export class LocalServerMarketplace {
         download,
         ...(typeof init.body === "string" ? { body: init.body } : {}),
         ...(init.body instanceof ArrayBuffer ? { bytes: Buffer.from(init.body).toString("base64") } : {}),
-        headers: requestHeaders(init),
+        headers: pickHeaders(init.headers, LOCAL_SERVER_REQUEST_HEADERS),
       };
       this.#write(`${LOCAL_SERVER_MARKETPLACE_REQUEST_PREFIX}${jsonLine(request)}`);
       return Deferred.await(pending).pipe(
