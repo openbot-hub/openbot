@@ -24414,13 +24414,13 @@ try {
       () => bobSocket.events.filter((event) => event.kind === "answer").length >= 2,
     );
     check(
-      "when the agent answers, only the first call gets the redacted answer, and the repeated call has the answered mark",
+      "when the agent answers, only the repeated call gets the redacted answer, and the first call has the answered mark",
       answered &&
         isDeepStrictEqual(
           bobSocket.events.filter((event) => event.kind === "answer"),
           [
-            { callId: "call-1b", text: GEMINI_LIVE_ANSWERED_MARK },
-            { callId: "call-1", text: "Milk and REDACTED." },
+            { callId: "call-1", text: GEMINI_LIVE_ANSWERED_MARK },
+            { callId: "call-1b", text: "Milk and REDACTED." },
           ].map(({ callId, text }) => ({
             type: GEMINI_LIVE_VOICE_EVENT,
             kind: "answer",
@@ -24522,11 +24522,11 @@ try {
       check(
         "requests of one agent turn get its answer or failure once; another turn and another failure are still said",
         isDeepStrictEqual(sharedAnswers(), [
-          ["shared-1", "Done."],
-          ["shared-2", GEMINI_LIVE_ANSWERED_MARK],
+          ["shared-1", GEMINI_LIVE_ANSWERED_MARK],
+          ["shared-2", "Done."],
           ["shared-3", "Done."],
-          ["shared-4", "The user stopped the agent."],
-          ["shared-5", GEMINI_LIVE_ANSWERED_MARK],
+          ["shared-4", GEMINI_LIVE_ANSWERED_MARK],
+          ["shared-5", "The user stopped the agent."],
           ["shared-6", "The mail server refused it."],
         ]),
         sharedAnswers(),

@@ -618,13 +618,14 @@ When the delivery settles, the host sends the redacted answer in the `gemini-liv
 (`kind: "answer"`) to that member only, and the client gives it to the model as the tool response
 (`WHEN_IDLE`). A long answer starts with `[long answer]`, and the model says a short summary.
 
-Only one call gets each answer, so the voice says it once. The same request again while the first waits
-is not sent again: its call gets `[answered in another call]` (`GEMINI_LIVE_ANSWERED_MARK`) at once. When
-the agent takes a later request into its running turn, both requests have the answer of that turn: the
-first call gets it, and the later call gets the mark. The client sends the mark with `scheduling: "SILENT"`
+Only the newest call gets each answer, so the voice says it once, also when an earlier call failed or was
+cancelled. The same request again while the first waits is not sent again: the earlier call gets
+`[answered in another call]` (`GEMINI_LIVE_ANSWERED_MARK`) at once. When the agent takes a later request
+into its running turn, both requests have the answer of that turn: the later call gets it, and the
+earlier call gets the mark. The client sends the mark with `scheduling: "SILENT"`
 on the `FunctionResponse` itself, so Google starts no speech for it. Google refuses `scheduling` when the
-setup asks for a thinking level above minimal; the client then resumes the session and sends the mark
-without it. The locked instructions also say to say nothing for the mark, for clients that send it as a
+setup asks for a thinking level above minimal; the client then resumes the session and sends
+that result and the results after it again without it. The locked instructions also say to say nothing for the mark, for clients that send it as a
 normal result.
 
 Each member has at most one session; a new start ends the earlier one. The start needs an open event

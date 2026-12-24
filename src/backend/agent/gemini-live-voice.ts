@@ -102,12 +102,12 @@ interface GeminiSession {
   readonly agentId: string;
   readonly owner: LiveVoiceOwner | null;
   readonly calls: Set<string>;
-  readonly turnAnswers: Map<string, Set<string>>;
+  readonly turnAnswers: Set<string>;
 }
 
 interface PendingAsk {
   readonly session: GeminiSession;
-  readonly callId: string;
+  callId: string;
   deliveryId: string | null;
   readonly words: string;
 }
@@ -201,7 +201,7 @@ export class GeminiLiveVoice {
       agentId: agent.id,
       owner,
       calls: new Set(),
-      turnAnswers: new Map(),
+      turnAnswers: new Set(),
     };
     this.#sessions.set(session.id, session);
     return { sessionId: session.id, token, setup: JSON.stringify({ setup }) } satisfies GeminiLiveSession;
@@ -225,7 +225,8 @@ export class GeminiLiveVoice {
     const words = requestWords(request);
     const same = [...this.#asks].find((ask) => ask.session === session && ask.words === words);
     if (same) {
-      this.#sendResult(session, input.callId, true, GEMINI_LIVE_ANSWERED_MARK);
+      this.#sendResult(session, same.callId, true, GEMINI_LIVE_ANSWERED_MARK);
+      same.callId = input.callId;
       return;
     }
     const pending: PendingAsk = { session, callId: input.callId, deliveryId: null, words };
@@ -271,23 +272,25 @@ export class GeminiLiveVoice {
   }
 
   #settle(): void {
-    for (const ask of [...this.#asks]) {
-      if (ask.deliveryId === null) continue;
-      const reply = this.#hooks.reply(ask.session.agentId, ask.deliveryId);
-      if (!reply) continue;
+    const settled = [...this.#asks].flatMap((ask) => {
+      const reply = ask.deliveryId === null ? null : this.#hooks.reply(ask.session.agentId, ask.deliveryId);
+      if (!reply || ask.deliveryId === null) return [];
       this.#asks.delete(ask);
-      if (this.#alreadyAnswered(ask.session, this.#hooks.turn(ask.deliveryId), reply.text))
-        this.#sendResult(ask.session, ask.callId, true, GEMINI_LIVE_ANSWERED_MARK);
-      else this.#answer(ask.session, ask.callId, reply);
+      const turnId = this.#hooks.turn(ask.deliveryId);
+      return [{ ...ask, reply, turnAnswer: turnId === null ? null : `${turnId}\n${reply.text}` }];
+    });
+    for (const [index, { session, callId, reply, turnAnswer }] of settled.entries()) {
+      const answeredByOther =
+        turnAnswer !== null &&
+        (session.turnAnswers.has(turnAnswer) ||
+          settled.slice(index + 1).some((later) => later.session === session && later.turnAnswer === turnAnswer));
+      if (answeredByOther) {
+        this.#sendResult(session, callId, true, GEMINI_LIVE_ANSWERED_MARK);
+        continue;
+      }
+      if (turnAnswer !== null) session.turnAnswers.add(turnAnswer);
+      this.#answer(session, callId, reply);
     }
-  }
-
-  #alreadyAnswered(session: GeminiSession, turnId: string | null, text: string): boolean {
-    if (!turnId) return false;
-    const answers = session.turnAnswers.get(turnId) ?? new Set<string>();
-    if (answers.has(text)) return true;
-    session.turnAnswers.set(turnId, answers.add(text));
-    return false;
   }
 
   #answer(session: GeminiSession, callId: string, reply: LiveVoiceReply): void {

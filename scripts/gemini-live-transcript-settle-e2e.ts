@@ -507,20 +507,19 @@ const toolResponses = (from: SocketStub): Json[] =>
     return Array.isArray(responses) ? responses : [];
   });
 answerCall("call-12", "You have two mails.");
-answerCall("call-12b", GEMINI_LIVE_ANSWERED_MARK);
+answeredSocket.receive({ sessionResumptionUpdate: { newHandle: "resume-1", resumable: true } });
 answerCall("call-13", GEMINI_LIVE_ANSWERED_MARK);
-const [spoken, accepted, silent] = toolResponses(answeredSocket);
+answerCall("call-14", "Your table is booked.");
+const [spoken, silent] = toolResponses(answeredSocket);
 check(
   "Google speaks the agent's answer, and starts no speech for a call that another call answers",
   field(spoken, "response", "result") === "You have two mails." &&
     field(spoken, "scheduling") === undefined &&
-    field(accepted, "scheduling") === "SILENT" &&
     field(silent, "id") === "call-13" &&
     field(silent, "response", "result") === GEMINI_LIVE_ANSWERED_MARK &&
     field(silent, "scheduling") === "SILENT",
   toolResponses(answeredSocket),
 );
-answeredSocket.receive({ sessionResumptionUpdate: { newHandle: "resume-1", resumable: true } });
 const endingsBeforeRefusal = endings;
 const resumed = new Promise<SocketStub>((resolveSocket) => {
   socketOpened = resolveSocket;
@@ -534,9 +533,16 @@ resumedSocket.open();
 resumedSocket.receive({ setupComplete: {} });
 hostEvent({ type: "answer", sessionId: session.sessionId, callId: "call-13", success: true, text: "twice" });
 check(
-  "a Google refusal of a silent result resumes the call and sends only the refused result without scheduling",
+  "a Google refusal of a silent result resumes the call and sends the refused result and the answers after it again",
   JSON.stringify(toolResponses(resumedSocket)) ===
-    JSON.stringify([{ id: "call-13", name: "ask_agent", response: { result: GEMINI_LIVE_ANSWERED_MARK } }]) &&
+    JSON.stringify([
+      { id: "call-13", name: "ask_agent", response: { result: GEMINI_LIVE_ANSWERED_MARK } },
+      {
+        id: "call-14",
+        name: "ask_agent",
+        response: { result: "Your table is booked.", scheduling: "WHEN_IDLE" },
+      },
+    ]) &&
     field(JSON.parse(resumedSocket.sent[0] ?? "null"), "setup", "sessionResumption", "handle") === "resume-1" &&
     endings === endingsBeforeRefusal,
   resumedSocket.sent,

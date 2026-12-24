@@ -170,7 +170,7 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
   let silenced = false;
   const asking = new Set<string>();
   const heldResponses: ToolAnswer[] = [];
-  let silentAnswers: ToolAnswer[] = [];
+  let answersSinceSilent: ToolAnswer[] = [];
   let silentRefused = false;
   let heard: GeminiLiveLine[] = [];
   let userLine = "";
@@ -258,15 +258,14 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     const functionResponses = answers.map(({ silent, ...answer }) =>
       silent && !silentRefused ? { ...answer, scheduling: "SILENT" } : answer,
     );
-    const silent = answers.filter((answer) => answer.silent);
-    if (silent.length > 0) silentAnswers = silent;
+    if (answersSinceSilent.length > 0 || answers.some((answer) => answer.silent)) answersSinceSilent.push(...answers);
     send({ toolResponse: { functionResponses } });
   }
 
-  function resendRefusedSilentAnswers(event: CloseEvent): boolean {
-    if (silentRefused || silentAnswers.length === 0 || !SCHEDULING_REFUSAL.test(event.reason)) return false;
+  function resendAfterSchedulingRefusal(event: CloseEvent): boolean {
+    if (silentRefused || answersSinceSilent.length === 0 || !SCHEDULING_REFUSAL.test(event.reason)) return false;
     silentRefused = true;
-    heldResponses.unshift(...silentAnswers);
+    heldResponses.unshift(...answersSinceSilent);
     return true;
   }
 
@@ -470,7 +469,7 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     next.binaryType = "arraybuffer";
     socket = next;
     ready = false;
-    silentAnswers = [];
+    answersSinceSilent = [];
     next.addEventListener("open", () => {
       try {
         next.send(withResumption(setup, resumeHandle));
@@ -486,7 +485,7 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
       socket = null;
       ready = false;
       if (disposed || failed) return;
-      const canReconnect = !REFUSED_CLOSE_CODES.has(event.code) || resendRefusedSilentAnswers(event);
+      const canReconnect = !REFUSED_CLOSE_CODES.has(event.code) || resendAfterSchedulingRefusal(event);
       if (resumeHandle && reconnects < RECONNECT_LIMIT && canReconnect) {
         reconnects += 1;
         connect();
