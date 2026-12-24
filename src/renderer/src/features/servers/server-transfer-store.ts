@@ -13,14 +13,14 @@ import type {
   TransferUploadState,
 } from "@openbot/ui/features/transfer/InstanceTransferView";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createStore, onCleanup } from "solid-js";
+import { createEffect, createStore, flush, onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 
 export type ServerTransferCalls = Omit<
   OpenBotDesktopApi["instanceTransfer"],
-  "showExport" | "copy" | "onUploadProgress"
+  "showExport" | "copy" | "onUploadProgress" | "onDownloadProgress"
 > &
-  Partial<Pick<OpenBotDesktopApi["instanceTransfer"], "showExport" | "onUploadProgress">>;
+  Partial<Pick<OpenBotDesktopApi["instanceTransfer"], "showExport" | "onUploadProgress" | "onDownloadProgress">>;
 
 interface ServerTransferState {
   screen: InstanceTransferScreen;
@@ -29,6 +29,7 @@ interface ServerTransferState {
   exportFileName: string | null;
   exportWarnings: string[];
   exportError: string | null;
+  exportProgress: TransferUploadState | null;
   importPhase: InstanceImportPhase;
   importProgress: TransferUploadState | null;
   preview: InstanceTransferPreview | null;
@@ -43,6 +44,7 @@ const INITIAL: ServerTransferState = {
   exportFileName: null,
   exportWarnings: [],
   exportError: null,
+  exportProgress: null,
   importPhase: "idle",
   importProgress: null,
   preview: null,
@@ -57,10 +59,14 @@ interface RunningImport {
   settledAt: number | null;
 }
 
-type ExportOutcome = Pick<ServerTransferState, "exportPhase" | "exportFileName" | "exportWarnings" | "exportError">;
+type ExportOutcome = Pick<
+  ServerTransferState,
+  "exportPhase" | "exportFileName" | "exportWarnings" | "exportProgress" | "exportError"
+>;
 
 interface RunningExport {
   summary: InstanceTransferSummary | null;
+  progress: TransferUploadState | null;
   pending: Promise<ExportOutcome>;
   outcome: ExportOutcome | null;
   settledAt: number | null;
@@ -77,7 +83,11 @@ function current<T extends { settledAt: number | null }>(running: Map<string, T>
 
 function restoredExport(running: RunningExport | undefined): Partial<ServerTransferState> {
   if (!running) return {};
-  return { screen: "export", summary: running.summary, ...(running.outcome ?? { exportPhase: "exporting" }) };
+  return {
+    screen: "export",
+    summary: running.summary,
+    ...(running.outcome ?? { exportPhase: "exporting", exportProgress: running.progress }),
+  };
 }
 
 export function createServerTransferStore(serverId: string, calls: ServerTransferCalls) {
@@ -92,34 +102,54 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
   let disposed = false;
   onCleanup(() => {
     disposed = true;
+    const running = runningExports.get(serverId);
+    if (running) running.progress = state.exportProgress;
   });
 
-  const stopProgress = calls.onUploadProgress?.(({ serverId: target, sent, total }) => {
-    if (target !== serverId || state.importPhase !== "reading") return;
+  const stopProgress = calls.onUploadProgress?.(({ serverId: target, sent, total, copy }) => {
+    if (copy || target !== serverId || state.importPhase !== "reading") return;
     setState((draft) => {
       draft.importProgress = { sent, total };
     });
   });
   if (stopProgress) onCleanup(stopProgress);
 
+  const stopDownloadProgress = calls.onDownloadProgress?.(({ serverId: target, sent, total }) => {
+    if (target !== serverId || state.exportPhase !== "exporting") return;
+    setState((draft) => {
+      draft.exportProgress = { sent, total };
+    });
+  });
+  if (stopDownloadProgress) onCleanup(stopDownloadProgress);
+
+  function loadSummary(): void {
+    void calls
+      .summary(serverId)
+      .then((summary) =>
+        setState((draft) => {
+          draft.summary = summary;
+        }),
+      )
+      .catch((error: unknown) =>
+        setState((draft) => {
+          draft.exportError = message(error, "settings.transfer.export.failed");
+        }),
+      );
+  }
+
   createEffect(
     () => state.screen === "export" && state.exportPhase === "options",
     (load) => {
-      if (!load) return;
-      void calls
-        .summary(serverId)
-        .then((summary) =>
-          setState((draft) => {
-            draft.summary = summary;
-          }),
-        )
-        .catch((error: unknown) =>
-          setState((draft) => {
-            draft.exportError = message(error, "settings.transfer.export.failed");
-          }),
-        );
+      if (load) loadSummary();
     },
   );
+
+  function reloadSummary(): void {
+    setState((draft) => {
+      draft.exportError = null;
+    });
+    loadSummary();
+  }
 
   function setScreen(screen: InstanceTransferScreen): void {
     setState((draft) => {
@@ -148,7 +178,9 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
     setState((draft) => {
       draft.exportPhase = "exporting";
       draft.exportError = null;
+      draft.exportProgress = null;
     });
+    flush();
     const pending = calls
       .export(options, serverId)
       .then((result): ExportOutcome => {
@@ -160,6 +192,7 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
           exportPhase: result.saved ? "saved" : "options",
           exportFileName: result.fileName,
           exportWarnings: result.warnings,
+          exportProgress: null,
           exportError: null,
         };
       })
@@ -173,10 +206,11 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
           exportPhase: "options",
           exportFileName: null,
           exportWarnings: [],
+          exportProgress: null,
           exportError: message(error, "settings.transfer.export.failed"),
         };
       });
-    const running: RunningExport = { summary: state.summary, pending, outcome: null, settledAt: null };
+    const running: RunningExport = { summary: state.summary, progress: null, pending, outcome: null, settledAt: null };
     runningExports.set(serverId, running);
     followExport(running);
   }
@@ -284,7 +318,18 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
     });
   }
 
-  return { state, setScreen, exportFile, showExport, exportAgain, choose, importFile, cancelImport, importDone };
+  return {
+    state,
+    setScreen,
+    reloadSummary,
+    exportFile,
+    showExport,
+    exportAgain,
+    choose,
+    importFile,
+    cancelImport,
+    importDone,
+  };
 }
 
 function message(
