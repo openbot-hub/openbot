@@ -520,7 +520,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
       showSidebarFile({ ownerAgentId, threadId, source: { kind: "attachment", attachment }, preview }, place);
     } catch (error) {
       if (generation !== deps.currentFilePreviewGeneration()) return;
-      fileTabReadFailed(tab, error, () =>
+      fileTabReadFailed(tab, fileMissing(error), () =>
         showFileError(errorMessage(error, t("attachment.error.preview", { name: attachment.name })), target, threadId),
       );
     }
@@ -637,14 +637,18 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
             if (next) {
               if (conversationOwnerId(deps.props) === ownerAgentId) openFileFromThread(threadId, next);
             } else {
-              fileTabReadFailed(tab, error, () => showFileError(filePreviewError(error, path), target, threadId));
+              fileTabReadFailed(tab, sharedFileMayBeMissing(error), () =>
+                showFileError(filePreviewError(error, path), target, threadId),
+              );
             }
           };
           const joinsLaterPath = cutPath !== undefined && /[/\\]/u.test(path.slice(cutPath.length));
           if (cutPath && (!fallback || joinsLaterPath) && sharedFileMayBeMissing(error)) {
             const showWholePathError = () => {
               const knownError = linkTargetMissing(error) ? error : undefined;
-              fileTabReadFailed(tab, error, () => showFileError(filePreviewError(knownError, path), target, threadId));
+              fileTabReadFailed(tab, sharedFileMayBeMissing(error), () =>
+                showFileError(filePreviewError(knownError, path), target, threadId),
+              );
             };
             if (request.belongsToView())
               openFileFromThread(threadId, () => openSharedFile(cutPath, place, next ?? showWholePathError));
@@ -708,7 +712,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
               return;
             }
             const showError = () => {
-              fileTabReadFailed(tab, error, () =>
+              fileTabReadFailed(tab, fileMissing(error), () =>
                 showFileError(
                   lookup.missingText && linkTargetMissing(error) ? lookup.missingText : filePreviewError(error, path),
                   target,
@@ -772,7 +776,9 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
         },
         (error) => {
           if (generation !== deps.currentFilePreviewGeneration()) return;
-          fileTabReadFailed(tab, error, () => deps.setComposerError(filePreviewError(error, path), target));
+          fileTabReadFailed(tab, fileMissing(error), () =>
+            deps.setComposerError(filePreviewError(error, path), target),
+          );
         },
       );
   }
@@ -833,8 +839,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
       files: state.files.map((item) => (item.key === key ? { ...item, unavailable } : item)),
     }));
   }
-  function fileTabReadFailed(tab: OpeningFileTab | null, error: unknown, showError: () => void) {
-    const missing = fileMissing(error);
+  function fileTabReadFailed(tab: OpeningFileTab | null, missing: boolean, showError: () => void) {
     if (tab && missing) setFileTabUnavailable(tab.ownerAgentId, tab.key, true);
     if (!tab?.quiet || !missing) showError();
   }
@@ -1118,7 +1123,11 @@ const MISSING_PATH_KEYS = new Set([
 
 const MISSING_LINK_TARGET_KEYS = new Set([...MISSING_PATH_KEYS, "error.backend.workspaceFileOutside"]);
 
-const MISSING_FILE_KEYS = new Set([...MISSING_PATH_KEYS, "error.attachment.unavailable"]);
+const MISSING_FILE_KEYS = new Set([
+  ...MISSING_PATH_KEYS,
+  "error.attachment.unavailable",
+  "error.team.attachmentNotFound",
+]);
 
 function targetMissing(error: unknown, keys: ReadonlySet<string>): boolean {
   if (error instanceof Error && /\bENOENT\b/u.test(error.message)) return true;
