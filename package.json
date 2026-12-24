@@ -491,6 +491,7 @@
     "test:opencode-compaction": "bun scripts/opencode-compaction-e2e.ts",
     "test:provider-transcript-replay": "bun scripts/provider-transcript-replay-e2e.ts",
     "test:codex-refused-folder": "bun scripts/codex-refused-folder-e2e.ts",
+    "test:codex-windows-sandbox": "bun scripts/codex-windows-sandbox-e2e.ts",
     "test:codex-command-steer": "bun scripts/codex-command-steer-e2e.ts",
     "test:codex-lost-steer": "bun scripts/codex-lost-steer-e2e.ts",
     "test:filesystem": "bun scripts/filesystem-smoke.ts",
