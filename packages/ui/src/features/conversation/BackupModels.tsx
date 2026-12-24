@@ -217,7 +217,7 @@ function withEffort(
     : { ...base, reasoningEffort: effort };
 }
 
-function pickedChoice(
+export function pickedChoice(
   current: AgentModelChoice,
   model: AgentModelId,
   provider: AgentProviderId,

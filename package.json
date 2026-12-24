@@ -448,6 +448,7 @@
     "test:routine-report-failure": "bun scripts/routine-report-failure-e2e.ts",
     "test:routine-check-script": "bun scripts/routine-check-script-e2e.ts",
     "test:routine-end-time": "bun scripts/routine-end-time-e2e.ts",
+    "test:routine-model": "bun scripts/routine-model-e2e.ts",
     "test:agent-webhook-routine": "bun scripts/agent-webhook-routine-e2e.ts",
     "test:webhook-event-file": "bun scripts/webhook-event-file-e2e.ts",
     "test:agent-channel-manage": "bun scripts/agent-channel-manage-e2e.ts",

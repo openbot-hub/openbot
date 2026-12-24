@@ -56,6 +56,7 @@ import {
   isServerNotificationLevel,
   isSpeechVoice,
   type ListChannelRoutineRunsInput,
+  type ListRoutineModelsInput,
   type ListRoutineRunsInput,
   type McpServerConfig,
   ROUTINE_LIMIT_POLICIES,
@@ -64,10 +65,13 @@ import {
   type Routine,
   type RoutineFlowLink,
   type RoutineFlowPosition,
+  type RoutineModelChoice,
+  type RoutineModelEntry,
   type RoutineRunFields,
   type SaveCustomProviderInput,
   type SaveRoutineFlowPositionInput,
   type ServerNotificationLevel,
+  type SetRoutineModelInput,
   SIDEBAR_PIN_KINDS,
   SIDEBAR_PIN_LIMIT,
   type SidebarLayoutAction,
@@ -232,6 +236,8 @@ interface InstanceTransferAgents extends TransferPreferenceAgents, TransferHisto
   listAgents(): AgentSummary[];
   agentLimit(): number;
   listRoutines(agentId: string): Routine[];
+  listRoutineModels(input: ListRoutineModelsInput): RoutineModelEntry[];
+  setRoutineModel(input: SetRoutineModelInput): RoutineModelChoice | null;
   listMemories(agentId: string): AgentMemory[];
   listArchivedMemories(agentId: string): AgentMemory[];
   importArchivedMemories(agentId: string, texts: readonly string[]): unknown;
@@ -535,8 +541,14 @@ export class InstanceTransferService {
         }
       }
 
+      const routineModels = new Map(
+        this.options.agents
+          .listRoutineModels({ agentId: agent.id })
+          .map(({ routineId, model: { providerAccountId: _account, ...model } }) => [routineId, model] as const),
+      );
       const routines = this.options.agents.listRoutines(agent.id).map((routine) => ({
         ...transferRoutine(routine),
+        ...(routineModels.has(routine.id) ? { model: routineModels.get(routine.id) } : {}),
         ...(input.includeHistory
           ? runsOf(() =>
               this.options.agents.listRoutineRuns(
@@ -2012,6 +2024,16 @@ export class InstanceTransferService {
             if (Result.isSuccess(created)) {
               routineIds.set(routine.key, created.success.id);
               const routineId = created.success.id;
+              const { model } = routine;
+              if (
+                model &&
+                this.options.agents
+                  .listModels()
+                  .some((option) => option.provider === model.provider && option.id === model.model)
+              )
+                yield* archiveSync(() =>
+                  this.options.agents.setRoutineModel({ agentId: agent.id, routineId, model }),
+                ).pipe(Effect.ignore);
               const runs = decodeRuns(routine.runs, false);
               importRuns(
                 () => this.options.agents.importRoutineRuns(agent.id, routineId, runs),

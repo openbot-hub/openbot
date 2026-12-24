@@ -64,6 +64,7 @@ import {
   type CustomAgentSummary,
   type CustomProviderResult,
   type CustomProviderSummary,
+  copyRoutineModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   type DeleteBrowserProxyInput,
   type DeleteCustomProviderInput,
@@ -222,6 +223,7 @@ import {
   isWhatsAppStatusReactionsList,
   isWhatsAppWorkingMessageList,
   type LibrarySkill,
+  type ListRoutineModelsInput,
   type McpAccessSnapshot,
   type McpServerConfig,
   type McpSignInAppInput,
@@ -269,6 +271,8 @@ import {
   type ResetProviderUsageInput,
   type RetentionPolicy,
   type RetentionPreview,
+  type RoutineModelChoice,
+  type RoutineModelEntry,
   type RoutineResultConnectionOption,
   type RoutineResultDestination,
   type RoutineResultRoutineInput,
@@ -298,6 +302,7 @@ import {
   type SetOwnServerNotificationLevelInput,
   type SetProviderAccountPoolInput,
   type SetProviderApiKeyInput,
+  type SetRoutineModelInput,
   type SetRoutineResultDestinationInput,
   type SetVoiceAudioInput,
   type SetWhatsAppFailureNoticesInput,
@@ -529,6 +534,11 @@ import { PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-
 import { REMOTE_CHAT_CONTENT_ROUTES } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
 import { RETENTION_ROUTES } from "@openbot/contracts/team-protocol/retention-v1";
 import { decodeRoutineEndTimes, ROUTINE_END_TIMES_ROUTES } from "@openbot/contracts/team-protocol/routine-end-times-v1";
+import {
+  decodeRoutineModel,
+  decodeRoutineModels,
+  ROUTINE_MODELS_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-models-v1";
 import { ROUTINE_RECOVERY_ROUTES } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_ROUTES } from "@openbot/contracts/team-protocol/routine-results-v1";
 import {
@@ -1213,6 +1223,26 @@ export function setRoutineResultDestination(
 ): Effect.Effect<RoutineResultDestination | null, TeamAdminRequestError> {
   return adminCall(() =>
     request("POST", ROUTINE_RESULTS_ROUTES.setDestination, decodeRoutineResultDestinationAnswer, eventBody(input)),
+  );
+}
+
+export function listRoutineModels(
+  request: TeamApiRequest,
+  { agentId }: ListRoutineModelsInput,
+): Effect.Effect<RoutineModelEntry[], TeamAdminRequestError> {
+  return adminCall(() => request("POST", ROUTINE_MODELS_ROUTES.list, decodeRoutineModels, { agentId }));
+}
+
+export function setRoutineModel(
+  request: TeamApiRequest,
+  { agentId, routineId, model }: SetRoutineModelInput,
+): Effect.Effect<RoutineModelChoice | null, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", ROUTINE_MODELS_ROUTES.set, decodeRoutineModel, {
+      agentId,
+      routineId,
+      model: model && { ...copyRoutineModel(model) },
+    }),
   );
 }
 

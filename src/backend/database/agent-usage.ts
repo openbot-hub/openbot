@@ -429,7 +429,30 @@ export class AgentUsage {
   }
 }
 
-export function recordUsageMessage(
+export function recordThreadUsageMessage(
+  db: DatabaseSync,
+  agent: { id: string; provider: string; model: string },
+  threadId: string | null,
+  message: ConversationMessage,
+): void {
+  const own = databaseRow(
+    cachedStatement(
+      db,
+      `SELECT model.provider, model.model FROM projection_agent_threads AS thread
+       JOIN agent_routine_models AS model ON model.routine_id = thread.routine_id
+       WHERE thread.thread_id = ?`,
+    ).get(threadId),
+  );
+  recordUsageMessage(
+    db,
+    agent.id,
+    message,
+    own ? String(own.provider) : agent.provider,
+    own ? String(own.model) : agent.model,
+  );
+}
+
+function recordUsageMessage(
   db: DatabaseSync,
   agentId: string,
   message: ConversationMessage,

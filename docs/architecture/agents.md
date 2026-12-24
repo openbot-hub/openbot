@@ -348,6 +348,33 @@ released routine routes and the once routes do not carry the field, so the remot
 scripts from the capability's list route and send a removal to its remove route. Instance transfer
 keeps the script name.
 
+## Routine models
+
+An agent routine can have its own model (#3409). The table `agent_routine_models` (migration 88) holds
+one row for each routine with an explicit choice: provider, model, account and reasoning effort. A
+routine with no row follows its agent: a change of the agent's model, provider or effort applies to the
+next run. A routine with a row keeps its choice until a person clears it. Channel routines have no
+choice of their own. `RoutineModels` (`src/backend/agent/routine-models.ts`) owns the table.
+
+A run resolves its model when it starts, not when it is queued. `RoutineModels.runAgent` returns a copy
+of the agent with the model of the run. `DrainScheduler` uses that copy for the holds, the provider
+process and the turn of the routine's lane, so a run on another provider can work beside the main chat.
+An agent with its own provider process (Workspace only, an added account or withheld GitHub access) has
+one process. A run on another provider then waits until the other turns end, and the main chat waits for the run.
+
+`RoutineModels.lastRunAgent` gives the model that the last run started on. Use it, and not the agent,
+to find the session, the provider process or a running turn of a routine thread.
+
+A usage limit or a provider failure on the routine's own model does not move the agent. With automatic
+backup models, the run uses the first ready backup, and later runs return to the routine's model when its
+hold ends. With no ready backup, the run waits, or the routine skips it, as `limitPolicy` says.
+An agent with Workspace only access does not use a routine model of a provider that cannot enforce
+that access. The routine then follows the agent.
+
+Clients read and set the choice through the `routineModels` IPC group. A joined host uses the routes of
+`routine-models-v1`. An instance transfer keeps the choice, without the account, when the new server
+offers the model.
+
 ## Routine end times
 
 A temporary routine, such as a follow-up that waits for a reply or an event, has an end time (#34476).
