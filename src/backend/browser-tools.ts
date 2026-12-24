@@ -627,7 +627,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "handle_dialog",
     description:
-      "Answer the dialog that your action opened. accept: true is OK, false is Cancel. Returns the next dialog or the page status.",
+      "Answer a dialog that the page opened. accept: true is OK, false is Cancel. Returns the next dialog or the page status.",
     shape: { tabId, dialogId: identifier, accept: z.boolean() },
   }),
   browserTool({

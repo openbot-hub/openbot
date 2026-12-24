@@ -96,7 +96,15 @@ const server = createServer((request, response) => {
   } else if (request.url === "/done") response.end('<!doctype html><meta charset="utf-8"><title>done</title>');
   else if (request.url === "/greet")
     response.end("<!doctype html><title>start</title><script>alert('Welcome'); document.title = 'greeted'</script>");
-  else if (request.url?.startsWith("/files")) response.end(FILES_PAGE);
+  else if (request.url?.startsWith("/asks-at-load"))
+    response.end(
+      "<!doctype html><title>start</title><script>document.title = 'loaded:' + confirm('Use the saved layout?')</script><p id='late'>Ready</p><script src='/late.js'></script>",
+    );
+  else if (request.url === "/never-loads") return;
+  else if (request.url === "/late.js") {
+    response.setHeader("Content-Type", "text/javascript");
+    response.end("window.lateScript = true;");
+  } else if (request.url?.startsWith("/files")) response.end(FILES_PAGE);
   else response.end(PAGE);
 });
 
@@ -411,6 +419,213 @@ async function main(): Promise<void> {
       recordCases("tools-work-after-person-answer");
     }
 
+    const askLater = (contents: WebContents, question: string) =>
+      contents.executeJavaScript(
+        `setTimeout(() => { document.title = 'asked:' + confirm(${JSON.stringify(question)}) }, 50); 0`,
+      );
+    const questionId = (result: DynamicToolResult) => {
+      const id = /dialogId ([\w-]+)/.exec(text(result))?.[1];
+      assert(id, `The agent got no dialog id: ${text(result)}`);
+      return id;
+    };
+    const usedPage = async (turnId: string) => {
+      const page = await open();
+      const read = await call("snapshot", { tabId: page.tabId, image: "never" }, turnId);
+      assert.equal(read.success, true, text(read));
+      return page;
+    };
+
+    {
+      const { tabId, contents } = await usedPage("turn-page");
+      const box = nextBox();
+      await askLater(contents, "Restore the draft with password=hunter2?");
+      assert.equal((await box).aborted, false);
+      const askedAt = Date.now();
+      const refused = await call("snapshot", { tabId, image: "never" }, "turn-page");
+      assert(Date.now() - askedAt < 2_000, "The call waited for the stopped page.");
+      failure(refused, /A confirm dialog is open in this tab: .*Restore the draft.*Answer it first with handle_dialog/);
+      assert(!text(refused).includes("hunter2"), "The page question kept a secret.");
+      recordCases("page-question-named-at-next-call");
+      const script = await call(
+        "run_script",
+        { tabId, script: "await type(css('#field'), 'x')", finalSnapshot: false },
+        "turn-page",
+      );
+      failure(script, /Answer it first with handle_dialog/);
+      recordCases("page-question-stops-script");
+      const answered = await answer(tabId, questionId(refused), true, "turn-page");
+      assert.equal(answered.success, true, text(answered));
+      assert.equal(await title(contents), "asked:true");
+      assert.equal((await box).aborted, true, "Electron's box stayed open after the agent answered.");
+      recordCases("agent-answers-page-question");
+    }
+
+    {
+      const { tabId, contents } = await usedPage("turn-person");
+      const box = nextBox();
+      await askLater(contents, "Stay signed in?");
+      const shown = await box;
+      failure(await call("snapshot", { tabId, image: "never" }, "turn-person"), /Stay signed in/);
+      shown.answer(1);
+      await waitUntil(async () => (await title(contents)) === "asked:false");
+      const read = await call("snapshot", { tabId, image: "never" }, "turn-person");
+      assert.equal(read.success, true, text(read));
+      recordCases("person-answer-frees-page-question");
+    }
+
+    {
+      const box = nextBox();
+      const openedAt = Date.now();
+      const opened = await call("open", { url: `${origin}/asks-at-load` }, "turn-open");
+      assert(Date.now() - openedAt < 5_000, "The open call waited for the stopped page.");
+      await box;
+      assert.match(text(opened), /Use the saved layout\?.*Answer it first with handle_dialog/);
+      const tab = host.listTabs().find((item) => item.url.endsWith("/asks-at-load"));
+      assert(tab, "The page that asks while it loads has no tab.");
+      const answered = await answer(tab.id, questionId(opened), true, "turn-open");
+      assert.equal(answered.success, true, text(answered));
+      const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
+      assert(contents, "Missing contents of the page that asks while it loads.");
+      assert.equal(await title(contents), "loaded:true");
+      await waitUntil(
+        async () =>
+          (await contents.executeJavaScript(
+            "window.lateScript === true && document.getElementById('late') !== null",
+          )) === true,
+      );
+      recordCases("open-returns-question-of-loading-page");
+      await runCauseEffect(host.close(tab.id));
+    }
+
+    {
+      const slowUrl = `${origin}/never-loads`;
+      const opening = call("open", { url: slowUrl }, "turn-closed");
+      await waitUntil(async () => host.listTabs().some((item) => item.url === slowUrl));
+      const slow = host.listTabs().find((item) => item.url === slowUrl);
+      assert(slow, "The slow page has no tab.");
+      await runCauseEffect(host.close(slow.id));
+      const ended = await Promise.race([opening, new Promise<null>((resolve) => setTimeout(resolve, 5_000, null))]);
+      assert(ended, "The open call got no answer after its tab closed.");
+      assert.equal(ended.success, false);
+      recordCases("open-answers-when-its-tab-closes");
+    }
+
+    for (const showsDialogs of [true, false]) {
+      const { tabId, contents } = await usedPage(`turn-view-${showsDialogs}`);
+      const box = nextBox();
+      await askLater(contents, "Keep watching?");
+      const shown = await box;
+      let frames = 0;
+      const dialogs: Array<BrowserViewDialog | null> = [];
+      const start = runCauseEffect(
+        host.startView(
+          tabId,
+          () => {
+            frames += 1;
+          },
+          () => undefined,
+          { showsDialogs, onDialog: (dialog) => dialogs.push(dialog) },
+        ),
+      );
+      await waitUntil(async () => dialogs.some((dialog) => dialog?.message === "Keep watching?"));
+      if (showsDialogs) {
+        const asked = dialogs.find((dialog) => dialog !== null);
+        assert(asked, "The view got no page question.");
+        await runCauseEffect(host.answerViewDialog(tabId, asked.id, true));
+      }
+      const stop = await start;
+      await waitUntil(async () => frames > 0);
+      assert.equal(shown.aborted, true, "Electron's box stayed open after the view started.");
+      assert.equal(await title(contents), showsDialogs ? "asked:true" : "start");
+      recordCases(showsDialogs ? "view-shows-page-question" : "older-view-reloads-page-with-question");
+      await runCauseEffect(stop());
+      await runCauseEffect(host.close(tabId));
+    }
+
+    {
+      const { tabId, contents } = await usedPage("turn-takeover");
+      const box = nextBox();
+      await askLater(contents, "Keep the draft?");
+      const shown = await box;
+      const id = questionId(await call("snapshot", { tabId, image: "never" }, "turn-takeover"));
+      await runCauseEffect(host.beginTakeover(tabId));
+      assert.equal(shown.aborted, false, "The takeover closed the page question.");
+      await runCauseEffect(host.answerViewDialog(tabId, id, true));
+      await waitUntil(async () => (await title(contents)) === "asked:true");
+      assert.equal(shown.aborted, true, "Electron's box stayed open after the answer in the view.");
+      recordCases("takeover-keeps-page-question");
+      await runCauseEffect(host.close(tabId));
+    }
+
+    {
+      const { tabId, contents } = await usedPage("turn-ended");
+      const box = nextBox();
+      await askLater(contents, "Leave this page open?");
+      const shown = await box;
+      host.endControl(THREAD_ID, "turn-ended");
+      const refused = await call("snapshot", { tabId, image: "never" }, "turn-next");
+      failure(refused, /only a person can answer it: .*Leave this page open.*direction=reload/);
+      assert.equal(shown.aborted, false, "The turn end closed the box of a page question.");
+      recordCases("turn-end-leaves-page-question-to-person");
+      const reloaded = await call("navigate", { tabId, direction: "reload" }, "turn-next");
+      assert.equal(reloaded.success, true, text(reloaded));
+      await waitUntil(async () => shown.aborted);
+      const read = await call("snapshot", { tabId, image: "never" }, "turn-next");
+      assert.equal(read.success, true, text(read));
+      recordCases("reload-ends-page-question");
+    }
+
+    {
+      const { tabId, contents } = await usedPage("turn-evaluate");
+      const asked = await call(
+        "evaluate",
+        { tabId, expression: "document.title = 'asked:' + confirm('Continue?')", timeoutMs: 1_000 },
+        "turn-evaluate",
+      );
+      failure(asked, /timed out\. A confirm dialog is open in this tab: .*Continue\?/);
+      assert(!text(asked).includes("a script on it keeps running"));
+      const answered = await answer(tabId, questionId(asked), false, "turn-evaluate");
+      assert.equal(answered.success, true, text(answered));
+      assert.equal(await title(contents), "asked:false");
+      recordCases("evaluate-question-named-and-answered");
+    }
+
+    {
+      const { tabId, contents } = await usedPage("turn-popup");
+      const popupUrl = `${origin}/popup-${++sequence}`;
+      await contents.executeJavaScript(`window.open(${JSON.stringify(popupUrl)}); 0`, true);
+      const popupContents = () => webContents.getAllWebContents().find((item) => item.getURL() === popupUrl);
+      await waitUntil(async () => popupContents()?.isLoading() === false);
+      const popup = popupContents();
+      const popupTab = host.listTabs().find((tab) => tab.openerTabId === tabId);
+      assert(popup && popupTab, "The page opened no popup tab.");
+      assert.equal(popup.getOSProcessId(), contents.getOSProcessId());
+      const box = nextBox();
+      await askLater(popup, "Close the popup?");
+      await box;
+      const refused = await call("snapshot", { tabId, image: "never" }, "turn-popup");
+      failure(refused, new RegExp(`open in tab ${popupTab.id}, which stops this tab too: .*Close the popup`));
+      const answered = await answer(popupTab.id, questionId(refused), true, "turn-popup");
+      assert.equal(answered.success, true, text(answered));
+      const read = await call("snapshot", { tabId, image: "never" }, "turn-popup");
+      assert.equal(read.success, true, text(read));
+      recordCases("popup-question-named-in-opener");
+      const privateBox = nextBox();
+      await askLater(popup, "Private question?");
+      await privateBox;
+      await runCauseEffect(host.beginTakeover(popupTab.id));
+      for (const [tool, args] of [
+        ["snapshot", { tabId, image: "never" }],
+        ["navigate", { tabId, direction: "reload" }],
+      ] as const) {
+        const held = await call(tool, args, "turn-popup");
+        failure(held, /A person works in tab/);
+        assert.doesNotMatch(text(held), /Private question|dialogId|reload/);
+      }
+      recordCases("protected-popup-question-stays-private");
+      await runCauseEffect(host.close(popupTab.id));
+    }
+
     {
       const { contents } = await open();
       const box = nextBox();
@@ -462,8 +677,19 @@ async function main(): Promise<void> {
       assert.equal((await box).aborted, false, "A person's alert in an agent tab got OK with no person.");
       (await box).answer(0);
       await waitUntil(async () => (await title(contents)) === "alert:done");
-      await runCauseEffect(host.setVisible({ visible: false }));
       recordCases("person-input-alert-in-agent-tab-stays-native");
+      const read = await call("snapshot", { tabId, image: "never" }, "turn-input");
+      assert.equal(read.success, true, text(read));
+      contents.sendInputEvent({ type: "keyDown", keyCode: "Space" });
+      contents.sendInputEvent({ type: "keyUp", keyCode: "Space" });
+      const question = nextBox();
+      await askLater(contents, "Discard your text?");
+      const shown = await question;
+      failure(await call("snapshot", { tabId, image: "never" }, "turn-input"), /only a person can answer it/);
+      shown.answer(0);
+      await waitUntil(async () => (await title(contents)) === "asked:true");
+      await runCauseEffect(host.setVisible({ visible: false }));
+      recordCases("person-input-question-in-agent-tab-stays-native");
     }
 
     {

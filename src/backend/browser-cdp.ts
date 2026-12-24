@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { stat } from "node:fs/promises";
 import type {
   BrowserActionHistoryEntry,
@@ -535,6 +536,8 @@ export interface BrowserDialogOwner {
   threadId: string;
   turnId: string;
 }
+
+type DialogReply = (accept: boolean, text: string) => void;
 
 interface DialogWatch {
   owner: BrowserDialogOwner;
@@ -1224,6 +1227,9 @@ export class BrowserCdpEngine {
   #cancelDialogBox = false;
   #dialogsReleased = false;
   #acceptsPageAlert: ((message: string) => boolean) | undefined;
+  #claimsPageQuestion: (() => { owner: BrowserDialogOwner | undefined } | null) | undefined;
+  #pageQuestionReply: DialogReply | undefined;
+  readonly #cancelsNativeBoxes: boolean;
   #personInputAt = Number.NEGATIVE_INFINITY;
   #highlightSessionId: string | undefined;
   readonly #uploadDocumentIds = new Set<string>();
@@ -1251,7 +1257,14 @@ export class BrowserCdpEngine {
       this.#closing = true;
     });
     const internalEvents: NodeJS.EventEmitter = contents;
-    internalEvents.on(RUN_DIALOG_EVENT, (info: unknown, reply: unknown) => {
+    const nativeBoxes = new EventEmitter();
+    for (const show of internalEvents.listeners(RUN_DIALOG_EVENT))
+      nativeBoxes.on(RUN_DIALOG_EVENT, show.bind(contents));
+    this.#cancelsNativeBoxes = internalEvents.listenerCount(CANCEL_DIALOGS_EVENT) > 0;
+    internalEvents.removeAllListeners(RUN_DIALOG_EVENT);
+    internalEvents.on(RUN_DIALOG_EVENT, (info: unknown, nativeReply: DialogReply) => {
+      const reply = this.#replyOnce(nativeReply);
+      nativeBoxes.emit(RUN_DIALOG_EVENT, info, reply);
       this.#dialogBoxPending = false;
       if (this.#cancelDialogBox) {
         this.#cancelDialogBox = false;
@@ -1259,7 +1272,10 @@ export class BrowserCdpEngine {
         return;
       }
       if (this.#acceptedPageAlert(info, reply)) contents.emit(CANCEL_DIALOGS_EVENT);
+      else this.#holdPageQuestion(info, reply);
     });
+    internalEvents.on(CANCEL_DIALOGS_EVENT, () => this.#dropPageQuestion());
+    contents.on("render-process-gone", () => this.#dropPageQuestion());
     contents.on("before-mouse-event", (_event, input) => {
       if (input.type === "mouseDown") this.#notePersonInput();
     });
@@ -2919,6 +2935,11 @@ export class BrowserCdpEngine {
     id: string,
     accept: boolean,
   ): Effect.fn.Return<void, BrowserOperationError> {
+    if (this.#pageQuestionReply) {
+      this.#pageQuestionReply(accept, "");
+      this.#contents.emit(CANCEL_DIALOGS_EVENT);
+      return;
+    }
     const answered = yield* browserCall(() =>
       this.#contents.debugger.sendCommand("Page.handleJavaScriptDialog", { accept }).then(() => {
         this.#contents.emit(CANCEL_DIALOGS_EVENT);
@@ -2927,6 +2948,7 @@ export class BrowserCdpEngine {
       Effect.as(true),
       Effect.catch(() => Effect.succeed(false)),
     );
+    if (answered) this.#cancelLateBox();
     if (this.#dialog?.id === id) {
       this.#dialog = undefined;
       this.#signalDialogChange();
@@ -2953,6 +2975,55 @@ export class BrowserCdpEngine {
     this.#acceptsPageAlert = accepts;
   }
 
+  claimPageQuestions(claims: () => { owner: BrowserDialogOwner | undefined } | null): void {
+    this.#claimsPageQuestion = claims;
+  }
+
+  readonly pageQuestionOpened = Effect.fn("BrowserCdp.pageQuestionOpened")(function* (
+    this: BrowserCdpEngine,
+  ): Effect.fn.Return<void> {
+    while (!this.holdsPageQuestion) yield* Deferred.await(this.#dialogChanged);
+  });
+
+  get holdsPageQuestion(): boolean {
+    return this.#pageQuestionReply !== undefined;
+  }
+
+  #personUsedPage(): boolean {
+    return Date.now() - this.#personInputAt < PERSON_ACTIVATION_MS;
+  }
+
+  #replyOnce(nativeReply: DialogReply): DialogReply {
+    let answered = false;
+    const reply: DialogReply = (accept, text) => {
+      if (answered) return;
+      answered = true;
+      if (this.#pageQuestionReply === reply) this.#dropPageQuestion();
+      nativeReply(accept, text);
+    };
+    return reply;
+  }
+
+  #holdPageQuestion(info: unknown, reply: DialogReply): void {
+    if (this.#dialog || this.#disposed || this.#closing || this.#dialogsReleased) return;
+    if (!isRecord(info) || info.dialogType !== "confirm") return;
+    const claim = this.#claimsPageQuestion?.();
+    if (!claim) return;
+    const watch = [...this.#dialogWatches].at(-1);
+    this.#pageQuestionReply = reply;
+    this.#openDialog(
+      "confirm",
+      stringValue(info.messageText),
+      watch?.owner ?? (this.#personUsedPage() ? undefined : claim.owner),
+    );
+  }
+
+  #dropPageQuestion(): void {
+    if (!this.#pageQuestionReply) return;
+    this.#pageQuestionReply = undefined;
+    this.#dialogClosed();
+  }
+
   #notePersonInput(): void {
     if (this.#activeLeases === 0) this.#personInputAt = Date.now();
   }
@@ -2966,11 +3037,11 @@ export class BrowserCdpEngine {
     this.#personInputAt = Date.now();
   }
 
-  #acceptedPageAlert(info: unknown, reply: unknown): boolean {
+  #acceptedPageAlert(info: unknown, reply: DialogReply): boolean {
     if (!this.#acceptsPageAlert || this.#dialogsReleased || this.#dialogWatches.size > 0 || this.#dialog?.agent)
       return false;
-    if (Date.now() - this.#personInputAt < PERSON_ACTIVATION_MS) return false;
-    if (!isRecord(info) || info.dialogType !== "alert" || typeof reply !== "function") return false;
+    if (this.#personUsedPage()) return false;
+    if (!isRecord(info) || info.dialogType !== "alert") return false;
     const message = redactText(this.#cardScrub.text(stringValue(info.messageText))).slice(0, DIALOG_MESSAGE_LIMIT);
     if (!this.#acceptsPageAlert(message)) return false;
     reply(true, "");
@@ -2993,20 +3064,30 @@ export class BrowserCdpEngine {
       return;
     }
     const watch = [...this.#dialogWatches].at(-1);
-    const agent = watch !== undefined && this.#ownsDebugger && this.#contents.listenerCount(CANCEL_DIALOGS_EVENT) > 0;
+    const pageOwner = type === "confirm" && !this.#personUsedPage() ? this.#claimsPageQuestion?.()?.owner : undefined;
+    const answerable = this.#ownsDebugger && this.#cancelsNativeBoxes;
+    this.#openDialog(type, stringValue(params.message), answerable ? (watch ? watch.owner : pageOwner) : undefined);
+    this.#dialogBoxPending = true;
+  }
+
+  #openDialog(type: BrowserDialogType, message: string, owner: BrowserDialogOwner | undefined): void {
     const dialog: BrowserDialog = {
       id: randomUUID(),
       type,
-      message: redactText(this.#cardScrub.text(stringValue(params.message))).slice(0, DIALOG_MESSAGE_LIMIT),
-      agent,
+      message: redactText(this.#cardScrub.text(message)).slice(0, DIALOG_MESSAGE_LIMIT),
+      agent: owner !== undefined,
     };
-    this.#dialog = { ...dialog, owner: agent ? watch.owner : undefined };
-    this.#dialogBoxPending = true;
+    this.#dialog = { ...dialog, owner };
     for (const current of this.#dialogWatches) Deferred.doneUnsafe(current.opened, Effect.succeed(dialog));
     this.#signalDialogChange();
   }
 
+  #cancelLateBox(): void {
+    if (this.#dialogBoxPending) this.#cancelDialogBox = true;
+  }
+
   #dialogClosed(): void {
+    this.#cancelLateBox();
     if (!this.#dialog) return;
     this.#dialog = undefined;
     this.#signalDialogChange();
@@ -3039,7 +3120,7 @@ export class BrowserCdpEngine {
   }
 
   cancelPendingCommands(): boolean {
-    if (!this.#ownsDebugger || this.#dialog) return false;
+    if (!this.#ownsDebugger || (this.#dialog && !this.#pageQuestionReply)) return false;
     this.#detachOwnedDebugger();
     return true;
   }
@@ -3823,7 +3904,7 @@ export class BrowserCdpEngine {
     clearImmediate(this.#idleDetach);
     this.#idleDetach = undefined;
     this.#detachOwnedDebugger();
-    if (this.#dialogBoxPending) this.#cancelDialogBox = true;
+    this.#cancelLateBox();
     this.#contents.emit(CANCEL_DIALOGS_EVENT);
     this.#targetSessions.clear();
     this.#targets.clear();
@@ -5009,7 +5090,7 @@ export class BrowserCdpEngine {
     this.#pageEnabled = false;
     this.#chooserSessions.clear();
     this.#dropFileChooser();
-    if (this.#dialog) {
+    if (this.#dialog && !this.#pageQuestionReply) {
       this.#dialog = undefined;
       this.#signalDialogChange();
     }

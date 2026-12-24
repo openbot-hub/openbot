@@ -405,6 +405,7 @@ export class BrowserViewGateway {
             ? { onCursor: (cursor) => this.#send(session, client, { type: "cursor", cursor }) }
             : {}),
           ...(session.viewport ? { viewport: session.viewport } : {}),
+          showsDialogs: session.reportDialog,
           onDialog: (dialog) => {
             if (session.socket !== client) return;
             session.dialog = dialog;

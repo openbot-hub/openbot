@@ -69,6 +69,7 @@ import { writeJsonFileAtomically } from "./atomic-json-file";
 import type { BrowserCardFillResult } from "./browser-card-fill";
 import {
   BrowserCdpEngine,
+  type BrowserDialogOwner,
   type BrowserFileChooserReport,
   type BrowserScreencastFrame,
   type BrowserUploadAssignment,
@@ -94,6 +95,7 @@ import {
   currentTabUrl,
   hasHistoryEntry,
   type KeepQueueBlocked,
+  type OpenBrowserDialog,
   restoreWebContentsFocus,
   toPublicTab,
 } from "./browser-host-tab";
@@ -188,6 +190,7 @@ import {
   isTimeoutError,
   markImageTaken,
   OwnerApprovalWait,
+  openDialogText,
   passImageOn,
   readActionSnapshot,
   readActionStatus,
@@ -310,12 +313,21 @@ interface BrowserDownloadNote {
   text: string;
 }
 
+function openDialogOf(
+  tab: BrowserHostTab,
+  dialog: OpenBrowserDialog["dialog"],
+  reloadable: boolean,
+): OpenBrowserDialog {
+  return { tabId: tab.id, dialog, answerableBy: (turn) => tab.engine.dialogOwnedBy(turn), reloadable };
+}
+
 export interface BrowserViewOptions {
   onCursor?: (cursor: BrowserViewCursor) => void;
   viewport?: BrowserViewViewport;
   frameSize?: BrowserViewViewport;
   onPageCopy?: (text: string) => void;
   onDialog?: (dialog: BrowserViewDialog | null) => void;
+  showsDialogs?: boolean;
 }
 
 function menuAddress(value: string): string | undefined {
@@ -1533,6 +1545,7 @@ export class BrowserHost {
     privateSession?: Session,
     firstLoadEnd: NavigationEnd = "load",
     kept = false,
+    agentCall?: DynamicToolCallParams,
   ): Effect.fn.Return<BrowserTab, BrowserOperationError> {
     if (this.#memoryLow()) {
       if (this.#ownedTabs(ownerThreadId, ownerAgentId).some((tab) => !tab.pendingRestore)) {
@@ -1564,6 +1577,7 @@ export class BrowserHost {
     if (kept) tab.kept = true;
     this.#tabs.set(tab.id, tab);
     this.#bindTabEvents(tab);
+    if (agentCall) this.#noteToolTurn(tab, agentCall);
     if (openedBy === "person" || (openedBy === "agent" && !this.#pageWatched())) this.#activeTabId = tab.id;
     tab.focusOnVisible = focus;
     tab.focusOnCommit = focus;
@@ -1576,13 +1590,14 @@ export class BrowserHost {
       const loadGeneration = tab.loadGeneration;
       yield* Effect.gen({ self: this }, function* () {
         tab.opening = true;
-        yield* navigateAndWait(
+        const navigation = navigateAndWait(
           tab.contents,
           () => tab.contents.loadURL(normalizedUrl, browserLoadOptions()),
           firstLoadTimeoutMs,
           "keep",
           firstLoadEnd,
-        ).pipe(
+        );
+        yield* (agentCall ? this.#untilPageQuestion(tab, navigation) : navigation).pipe(
           Effect.catchIf(isCommittedNavigationTimeout, () => Effect.void),
           Effect.ensuring(Effect.sync(() => (tab.opening = false))),
         );
@@ -2054,7 +2069,7 @@ export class BrowserHost {
   ): Effect.fn.Return<boolean, BrowserOperationError> {
     const tab = this.#tabs.get(tabId);
     if (!tab) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
-    const reloaded = yield* this.#leaveSilentPage(tabId);
+    const reloaded = !tab.engine.dialog && (yield* this.#leaveSilentPage(tabId));
     if (reloaded) yield* this.#reloadPage(tabId).pipe(Effect.timeoutOption(CRASH_RELOAD_TIMEOUT_MS), Effect.ignore);
     if (this.#tabs.get(tabId) !== tab || tab.closing)
       return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
@@ -3197,7 +3212,7 @@ export class BrowserHost {
     onEnded?: (reason: string) => void,
     options: BrowserViewOptions = {},
   ): Effect.fn.Return<() => Effect.Effect<void>, BrowserOperationError> {
-    const { onCursor, viewport, frameSize, onPageCopy, onDialog } = options;
+    const { onCursor, viewport, frameSize, onPageCopy, onDialog, showsDialogs = false } = options;
     const tab = yield* this.#requireTab(tabId);
     const protection = tab.secret;
     if (protection?.submitted && !protection.running && this.#takeoverTabIds.has(tabId))
@@ -3318,7 +3333,7 @@ export class BrowserHost {
     if (onCursor) tab.contents.on("cursor-changed", cursorChanged);
     reportDialog();
     return yield* Effect.gen({ self: this }, function* () {
-      stopStream = yield* this.#startViewStream(tab, () => openStream(generation));
+      stopStream = yield* this.#startViewStream(tab, showsDialogs, () => openStream(generation));
       const stopOnce = () =>
         Effect.gen({ self: this }, function* () {
           tab.viewInvalidations.delete(invalidate);
@@ -3418,10 +3433,13 @@ export class BrowserHost {
           undefined,
           "ready",
           args.keep === true,
+          params,
         );
         this.#controls.updateTab(params, tab.id);
-        yield* this.#enqueue(tab.id, (current) =>
-          current.engine.settle(AGENT_OPEN_SETTLE_MS, startedAt).pipe(Effect.ignore),
+        yield* this.#enqueue(tab.id, ({ engine }) =>
+          Effect.raceFirst(engine.pageQuestionOpened(), engine.settle(AGENT_OPEN_SETTLE_MS, startedAt)).pipe(
+            Effect.ignore,
+          ),
         ).pipe(Effect.ignore);
         let read = yield* Effect.result(this.#finalStepsSnapshot(params, tab.id));
         for (
@@ -3530,7 +3548,7 @@ export class BrowserHost {
     navigate: ({ args }, params) =>
       Effect.gen({ self: this }, function* () {
         const tabId = args.tabId;
-        yield* browserSync(() => this.#requireToolTab(params, tabId));
+        yield* browserSync(() => this.#requireToolTab(params, tabId, this.#reloadEndsDialog(tabId)));
         return snapshotTextResult(this.#snapshotReader(params), yield* this.#navigate(tabId, args, readActionSnapshot));
       }),
     click: (call, params, hooks) => this.#runInputTool(call, params, hooks),
@@ -4917,6 +4935,44 @@ export class BrowserHost {
     );
   }
 
+  readonly #untilPageQuestion = Effect.fn("BrowserHost.untilPageQuestion")(function* (
+    this: BrowserHost,
+    tab: BrowserHostTab,
+    navigation: Effect.Effect<void, BrowserOperationError>,
+  ) {
+    const load = yield* Effect.forkIn(navigation, this.#scope, { startImmediately: true });
+    yield* Effect.raceFirst(Fiber.join(load), tab.engine.pageQuestionOpened()).pipe(
+      Effect.onInterrupt(() => Fiber.interrupt(load)),
+    );
+  });
+
+  #turnOnTab(tab: BrowserHostTab): BrowserDialogOwner | undefined {
+    const opener = tab.openerTabId === undefined ? undefined : this.#tabs.get(tab.openerTabId);
+    const turns = tab.activeToolTurns?.size ? tab.activeToolTurns : opener?.activeToolTurns;
+    const latest = [...(turns ?? [])].at(-1);
+    return latest && { threadId: latest[0], turnId: latest[1] };
+  }
+
+  #openDialog(tab: BrowserHostTab): OpenBrowserDialog | undefined {
+    const own = tab.engine.dialog;
+    if (own) return openDialogOf(tab, own, tab.engine.holdsPageQuestion);
+    const processId = tab.contents.getOSProcessId();
+    if (processId <= 0) return undefined;
+    for (const other of this.#tabs.values()) {
+      if (other === tab || other.closing || other.contents.isDestroyed()) continue;
+      if (other.ownerAgentId !== tab.ownerAgentId || other.ownerThreadId !== tab.ownerThreadId) continue;
+      const dialog = other.engine.dialog;
+      if (!dialog || other.contents.getOSProcessId() !== processId) continue;
+      return this.#agentRunsTab(other) ? openDialogOf(other, dialog, true) : openDialogOf(other, "protected", false);
+    }
+    return undefined;
+  }
+
+  #reloadEndsDialog(tabId: string): boolean {
+    const tab = this.#liveTab(tabId);
+    return tab !== undefined && this.#openDialog(tab)?.reloadable === true;
+  }
+
   #siteSignIn(
     tab: BrowserHostTab,
     details: AuthenticationResponseDetails,
@@ -4953,6 +5009,8 @@ export class BrowserHost {
       tab.diagnostics.add({ kind: "console", level: "warning", message: `${PAGE_ALERT_ACCEPTED}${message}` });
       return true;
     });
+    tab.engine.claimPageQuestions(() => (this.#agentRunsTab(tab) ? { owner: this.#turnOnTab(tab) } : null));
+    tab.openDialog = () => this.#openDialog(tab);
     if (this.#tabProxy(tab)) contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
     let proxySignIns = 0;
     contents.on("login", (event, details, authInfo, callback) => {
@@ -5794,16 +5852,9 @@ export class BrowserHost {
     if (this.#heldByUser(tabId)) throw new BrowserUserControlHeld(tabId);
     tab.lastToolChat = { threadId: params.threadId, at: Date.now() };
     this.#noteToolTurn(tab, params);
-    const { engine } = tab;
-    const dialog = engine.dialog;
-    if (!dialog || dialogTool) return;
-    if (engine.dialogOwnedBy({ threadId: params.threadId, turnId: params.turnId }))
-      throw new Error(
-        `A ${dialog.type} dialog is open in this tab: ${JSON.stringify(dialog.message)}. Answer it first with handle_dialog, dialogId ${dialog.id}.`,
-      );
-    throw new Error(
-      `A ${dialog.type} dialog is open in this tab, and only a person can answer it: ${JSON.stringify(dialog.message)}. Ask the user to answer it, then try again.`,
-    );
+    const open = dialogTool ? undefined : this.#openDialog(tab);
+    if (!open) return;
+    throw new Error(openDialogText(tabId, open, { threadId: params.threadId, turnId: params.turnId }));
   }
 
   #canUseToolTab(
@@ -5835,6 +5886,7 @@ export class BrowserHost {
 
   #noteToolTurn(tab: BrowserHostTab, params: DynamicToolCallParams): void {
     tab.activeToolTurns ??= new Map();
+    tab.activeToolTurns.delete(params.threadId);
     tab.activeToolTurns.set(params.threadId, params.turnId);
     if (this.#fittedTab === tab) this.#fitHeldPage();
   }
@@ -5875,6 +5927,7 @@ export class BrowserHost {
   readonly #startViewStream = Effect.fn("BrowserHost.startViewStream")(function* (
     this: BrowserHost,
     tab: BrowserHostTab,
+    showsDialogs: boolean,
     open: () => Effect.Effect<() => Effect.Effect<void>, BrowserOperationError>,
   ) {
     const start = yield* Effect.forkChild(open(), { startImmediately: true });
@@ -5883,7 +5936,7 @@ export class BrowserHost {
       if (Option.isSome(done) && Exit.isSuccess(done.value)) return done.value.value;
       const agentOperationRuns = tab.pendingOperations > (tab.previewCapture ? 1 : 0);
       if (agentOperationRuns && Option.isNone(done)) continue;
-      if (agentOperationRuns || !(yield* this.#pageStopped(tab))) return yield* Fiber.join(start);
+      if (agentOperationRuns || !(yield* this.#pageStopped(tab, showsDialogs))) return yield* Fiber.join(start);
       break;
     }
     yield* Fiber.interrupt(start);
@@ -5893,9 +5946,14 @@ export class BrowserHost {
     return yield* open();
   });
 
-  readonly #pageStopped = Effect.fn("BrowserHost.pageStopped")(function* (this: BrowserHost, tab: BrowserHostTab) {
+  readonly #pageStopped = Effect.fn("BrowserHost.pageStopped")(function* (
+    this: BrowserHost,
+    tab: BrowserHostTab,
+    showsDialogs: boolean,
+  ) {
     if (tab.secret) return false;
     if (tab.endingSilentPage || (!tab.contents.isDestroyed() && tab.contents.isCrashed())) return true;
+    if (showsDialogs && tab.engine.holdsPageQuestion) return false;
     return yield* this.#leaveSilentPage(tab.id);
   });
 
@@ -5913,17 +5971,18 @@ export class BrowserHost {
     if (blockedBySignIn()) return false;
     if (direction === "back" && !hasHistoryEntry(tab.contents, -1)) return false;
     if (direction === "forward" && !hasHistoryEntry(tab.contents, 1)) return false;
-    if (yield* tab.engine.pageAnswers().pipe(Effect.orElseSucceed(() => true))) return false;
+    if (!tab.engine.holdsPageQuestion && (yield* tab.engine.pageAnswers().pipe(Effect.orElseSucceed(() => true))))
+      return false;
     if (blockedBySignIn() || tab.closing || tab.contents.isDestroyed()) return false;
     logger.warn("Ending the renderer of a browser tab whose page does not answer before it navigates");
     const contents = tab.contents;
     yield* Effect.callback<void>((resume) => {
-      const gone = () => resume(Effect.void);
-      contents.once("render-process-gone", gone);
+      const resumeAfterOtherListeners = () => setImmediate(() => resume(Effect.void));
+      contents.once("render-process-gone", resumeAfterOtherListeners);
       tab.endingSilentPage = true;
       endRenderer(contents);
       return Effect.sync(() => {
-        if (!contents.isDestroyed()) contents.off("render-process-gone", gone);
+        if (!contents.isDestroyed()) contents.off("render-process-gone", resumeAfterOtherListeners);
       });
     }).pipe(
       Effect.timeoutOption(SILENT_PAGE_EXIT_WAIT_MS),

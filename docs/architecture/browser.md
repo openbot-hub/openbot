@@ -1095,21 +1095,43 @@ agent gets a dialog only when the engine owns the debugger and Electron has a `-
 listener. Otherwise, for example under an external debugger, the result says that a person must answer.
 For a page's own `alert` with no watch, the engine calls the reply callback of Electron's internal
 `-run-dialog` event with OK, then emits `-cancel-dialogs`, so it needs no debugger.
+
+A page can also open a `confirm` with no watch: from a timer or a page load between two agent calls, or
+from `evaluate`. CDP does not report it, because `Page` events are off then. In a tab that an agent runs,
+the engine learns of it from `-run-dialog` and holds it. It gives Electron's own listener a reply that it
+wraps, so the native box shows as before and the engine knows when a person answers there. The question
+goes to the newest turn on the tab (for a popup with no turn, the turn on its opener), and to a person
+when the tab has no turn or a person used the page in the last 5 s. The agent's next call fails at once
+with the text and the id, and `handle_dialog` answers through the held reply. Before, the call waited for
+the stopped page and then blamed a page script (#37510). These rules differ from a watched dialog:
+
+- `navigate` stays allowed. It ends the renderer first, so the page gets no answer and its unsaved text
+  is lost. This is the way out for an agent when only a person can answer.
+- A popup shares the renderer process of its opener, so its question stops both tabs. A call on one tab
+  names the tab that has the question.
+- The agent's `open` returns at once with the text and the id, also when the question stops the load.
+- A live view of a client without `browser-view-dialog-v1` cannot show the question, so its start loads
+  the page again. A takeover, and a view of a newer client, keep the page and show the question.
+- A command that waits behind the question is cancelled at its time limit, so it does not block the tab.
+
+A fast CDP answer can come before `-run-dialog`. The engine then cancels the box when it arrives.
 `scripts/browser-dialogs-e2e.ts` fails if an Electron upgrade changes these internal events.
 
 | Event | Dialog |
 | --- | --- |
 | Page's own `alert` in an agent tab, with no agent action and no person input in the last 5 s | OK at once. The agent gets the text in its next snapshot. |
-| Person's click, or a `confirm` from a tool that is not an input action, or any dialog in a person's tab | Native box. The agent is not told. A live view with `browser-view-dialog-v1` shows it (below). |
+| `confirm` in an agent tab with no watch: a timer, a page load or `evaluate` | Native box, and the agent's next call gets the text and the id. The first answer wins. |
+| The same, but a person used the page in the last 5 s, or no turn runs on the tab | Native box for a person. The agent's next call says that only a person can answer. |
+| Any dialog in a person's tab, or an `alert` after a person's input | Native box. The agent is not told. A live view with `browser-view-dialog-v1` shows it (below). |
 | Turn ends | Handed off: the box stays for a person, and the agent can no longer answer it. |
 | Person answers first | `handle_dialog` fails with "This dialog is closed". |
 | Tab closed or browser destroyed | The engine detaches its debugger, so the tab queue drains. Then it cancels every box of the tab, a person's box too, also a box that shows after the close: Electron keeps a box open after its page closes. |
 | `prompt()` | Electron has no prompt box: its own `prompt` throws "prompt() is not supported.". The tab preload replaces `prompt` in each frame where it runs. After a trusted `pointerdown` or `keydown` in that document, the next 3 `prompt()` calls get `null` (Cancel) and write a fixed console marker; with no new input, it throws the same error as Electron's own `prompt`. So a page that asks again until it gets text stops, also when it shows an alert or waits for a request between the prompts, and a page that calls `prompt()` while it loads and then reloads itself loads once. In a child frame, Electron writes its own `prompt` again after the preload, so the preload puts its replacement back at `DOMContentLoaded` when the value is still Electron's native `prompt`. The host turns both into an error note in the agent's action result that says not to try again. After a Cancel, the page code goes on, so the note for the marker says to check the page before the agent reports the result. The note for Electron's error says that the action did not finish, and to tell the user to do the step in their own browser. A person sees no box. |
 | `beforeunload` | `will-prevent-unload` handles it. Not intercepted. |
 
-The agent never gets a dialog id for a dialog that an `evaluate`, `wait_for`, or `fill_fields` call opens,
-or one in a cross-origin frame. A `confirm` there stays native. An `alert` there in an agent tab gets
-OK at once, as above, and the agent gets its text in the next snapshot.
+A `confirm` that an `evaluate` or `wait_for` call opens has no watch: that call fails at its time limit
+with the text and the id. After `fill_fields`, the next call names the question. An `alert` there in an agent tab gets OK at once, as above, and
+the agent gets its text in the next snapshot.
 
 A member on a joined server cannot see the native box: it opens on the host's screen. While a dialog
 is open, the page answers no CDP command that needs its renderer, so a live view that starts then
@@ -1125,7 +1147,8 @@ events on, so it also sees a dialog that the member's own click opens. A pointer
 view with `dialog=1` counts as person input, so a page `alert` that it opens in an agent tab stays for
 the member and is not answered with OK at once. A view without `dialog=1` cannot show the alert, so
 its input does not count. A dialog that opened while
-the engine did not watch stays unknown: `Page.enable` waits behind it and reports nothing. While a
+the engine did not watch stays unknown, because `Page.enable` waits behind it and reports nothing. A held
+`confirm` in an agent tab is known, so a view that starts later shows it too. While a
 dialog is open, the gateway drops pointer and key input and answers `copy` with no text. The desktop
 and web clients show the dialog as a sheet at the top of the page area, named after the site of the
 tab ("openbot.run says"). It dims only the page: the tabs, the address and the chat box stay usable.

@@ -19,7 +19,7 @@ import {
   type BrowserFillFieldsReason,
   fillFieldsFailure,
 } from "./browser-fill-fields";
-import type { BrowserHostTab, KeepQueueBlocked } from "./browser-host-tab";
+import type { BrowserHostTab, KeepQueueBlocked, OpenBrowserDialog } from "./browser-host-tab";
 import { describeBrowserTarget } from "./browser-navigation";
 import { TimeoutError, withTimeout } from "./with-timeout";
 
@@ -59,6 +59,30 @@ export interface DialogTabResult {
   tabId: string;
   dialog: { id?: string; type: BrowserDialog["type"]; message: string };
   note: string;
+}
+
+export function openDialogText(tabId: string, open: OpenBrowserDialog, turn: BrowserDialogOwner | undefined): string {
+  const { dialog } = open;
+  if (dialog === "protected")
+    return `A person works in tab ${open.tabId}, and an open dialog there stops this tab too. Wait until the person is done, then try again.`;
+  const inThisTab = open.tabId === tabId;
+  const place = inThisTab ? "in this tab" : `in tab ${open.tabId}, which stops this tab too`;
+  const message = JSON.stringify(dialog.message);
+  if (turn && open.answerableBy(turn))
+    return `A ${dialog.type} dialog is open ${place}: ${message}. Answer it first with handle_dialog, ${inThisTab ? "" : `tabId ${open.tabId}, `}dialogId ${dialog.id}.`;
+  const wayOut = open.reloadable
+    ? " If nobody can answer, navigate with direction=reload loads the page again, but unsaved text is lost."
+    : "";
+  return `A ${dialog.type} dialog is open ${place}, and only a person can answer it: ${message}. Ask the user to answer it, then try again.${wayOut}`;
+}
+
+function unstartedActionResult(tabId: string, dialog: BrowserDialog): DialogTabResult {
+  const result = dialogTabResult(tabId, dialog);
+  if (!dialog.agent) return result;
+  return {
+    ...result,
+    note: "A dialog was already open in the page, so this action did not run. Answer the dialog with handle_dialog, then do the action again.",
+  };
 }
 
 export function dialogTabResult(tabId: string, dialog: BrowserDialog): DialogTabResult {
@@ -419,6 +443,11 @@ export const boundEngineOperation = Effect.fn("BrowserTab.boundOperation")(funct
         if (!isTimeoutError(error instanceof TimeoutError ? error : error.cause))
           return yield* Effect.fail(error instanceof TimeoutError ? browserFailure(error) : error);
         keepQueueBlocked(unwindStalledOperation(tab, completion));
+        const open = tab.openDialog?.();
+        if (open)
+          return yield* browserFailure(
+            new Error(`${timeoutMessage} ${openDialogText(tab.id, open, yield* BrowserDialogTurn)}`),
+          );
         const answers = yield* tab.engine.pageAnswers().pipe(Effect.orElseSucceed(() => true));
         if (!answers) return yield* browserFailure(new Error(`${timeoutMessage} ${SILENT_PAGE_ADVICE}`));
         return yield* Effect.fail(error instanceof TimeoutError ? browserFailure(error) : error);
@@ -464,8 +493,10 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
               new Error("Browser inspection is protected during authentication. Use takeover."),
             );
           const openDialog = tab.engine.dialog;
-          if (dialogTurn && openDialog)
-            return dialogTabResult(tab.id, { ...openDialog, agent: tab.engine.dialogOwnedBy(dialogTurn) });
+          if (dialogTurn && openDialog) {
+            const dialog = { ...openDialog, agent: tab.engine.dialogOwnedBy(dialogTurn) };
+            return action === "handle_dialog" ? dialogTabResult(tab.id, dialog) : unstartedActionResult(tab.id, dialog);
+          }
           const watch = dialogTurn ? tab.engine.watchDialogs(dialogTurn) : undefined;
           let watchedInput: Fiber.Fiber<void, BrowserOperationError> | undefined;
           if (watch)
