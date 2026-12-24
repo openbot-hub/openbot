@@ -276,6 +276,17 @@ that shows, ignores an update older than the last one, and opens the seal with t
 active host that the app writes into `live-update-keys.json`. A seal that it cannot open shows the
 fallback view as stale. A host advertises the capability only when it has an Android sender.
 
+Android has no time limit for the view, so the host does not apply the limits of an iPhone activity
+(8 hours for updates, 12 hours for the registration). It sends updates while there is something to
+show, and an idle state ends the view. The registration also ends when the phone removes it, when the
+session closes, when the member loses access, and when the Worker answers `410` for a closed session
+or a Firebase token that no longer reaches the app. The phone thus keeps a removal that did not reach
+the host until the host gets it or leaves the server list. Each update can start a background refresh
+of the app, which registers again. While the phone stays away, that registration does not send an
+unchanged view again before 4 minutes after the last update. A view that the phone publishes itself in
+the background is stale after 5 minutes. The phone renews that time when it publishes again after 30
+seconds or more (`renewedStaleDate`), so the host update comes first.
+
 A reply shows as a notification or on the Live Update, not on both. The Live Update is silent and the
 host does not know if it shows, so on Android the notification comes first. While the first send of a
 reply notification runs, `LiveActivityPushService` holds a view that would show that reply. When the

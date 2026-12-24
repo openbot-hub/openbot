@@ -10121,19 +10121,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     timezone: string | undefined,
     fromChrome: boolean,
   ): Effect.fn.Return<AgentTask, AgentLifecycleFailed> {
-    const task = yield* lifecycleStep("start task", () => {
+    const taskId = yield* lifecycleStep("start task", () => {
       if (!this.listAgents().some((agent) => agent.id === input.agentId))
         throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
       const firstDraft = input.attachmentDraftIds?.[0];
       const titleText = input.text.trim() || (firstDraft ? (this.#mailbox.draftName(firstDraft) ?? "") : "");
-      return this.#tasks.create(input.agentId, titleText, "user");
+      return this.#tasks.prepareThread(input.agentId, titleText, input.text);
     });
-    const titleRequest = this.#tasks.startNaming(task, input.text);
-    this.#tasks.changed(task.agentId);
     yield* this.sendMessage(
       {
-        agentId: task.agentId,
-        taskId: task.taskId,
+        agentId: input.agentId,
+        taskId,
         text: input.text,
         ...(input.attachmentDraftIds ? { attachmentDraftIds: input.attachmentDraftIds } : {}),
         ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
@@ -10144,12 +10142,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     ).pipe(
       Effect.tapError(() =>
         Effect.sync(() => {
-          this.#tasks.discard(task);
-          this.#tasks.changed(task.agentId);
+          if (!this.#tasks.has(input.agentId, taskId)) return;
+          this.#tasks.discard(this.#tasks.require(input.agentId, taskId));
+          this.#tasks.changed(input.agentId);
         }),
       ),
+      Effect.ensuring(Effect.sync(() => this.#tasks.forgetUnsavedThread(taskId))),
     );
-    this.#nameThread(task, titleRequest);
+    const task = yield* lifecycleStep("start task", () => this.#tasks.require(input.agentId, taskId));
+    this.#nameThread(task, this.#tasks.startNaming(task, input.text));
     return this.#tasks.publicTask(task);
   }).bind(this);
 
@@ -10909,13 +10910,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("validate message recipient", validateRecipient);
     const takeoverAnswer = lateAnswer === "takeover";
     const taskId = input.taskId;
-    const task = taskId
-      ? yield* lifecycleStep("find message task", () => this.#tasks.requireOpen(agent.id, taskId))
-      : null;
+    const unsavedThread = taskId ? this.#tasks.unsavedThread(agent.id, taskId) : null;
+    const openTask =
+      taskId && !unsavedThread
+        ? yield* lifecycleStep("find message task", () => this.#tasks.requireOpen(agent.id, taskId))
+        : null;
     const receipt = yield* this.#mailbox
       .enqueue({
         ...enqueuedSender(sender),
-        ...(task ? { taskId: task.taskId } : {}),
+        ...(openTask ? { taskId: openTask.taskId } : {}),
+        ...(taskId && unsavedThread ? { taskId, unsavedThread } : {}),
         recipientAgentIds: [agent.id],
         text: input.text,
         draftIds: input.attachmentDraftIds ?? [],
@@ -10929,6 +10933,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .pipe(
         Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "enqueue message", cause: failure.cause })),
       );
+    const task =
+      unsavedThread && taskId
+        ? yield* lifecycleStep("find message task", () => this.#tasks.require(agent.id, taskId))
+        : openTask;
     const [queued] = receipt.deliveries;
     const delivery = queued ? this.#mailbox.getDelivery(queued.id) : null;
     if (!delivery)

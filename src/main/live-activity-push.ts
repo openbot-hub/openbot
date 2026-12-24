@@ -34,10 +34,11 @@ const EVENT_DELAY_MS = 1_000;
 const CHANGE_INTERVAL_MS = 30_000;
 const STALE_AFTER_MS = 15 * 60 * 1000;
 const KEEPALIVE_MS = 10 * 60 * 1000;
+const ANDROID_REPEAT_MS = 4 * 60 * 1000;
 const RETRY_MS = 15_000;
 const RETRY_MAX_MS = 5 * 60 * 1000;
-const ACTIVITY_LIFETIME_MS = 8 * 60 * 60 * 1000;
-const REGISTRATION_LIFETIME_MS = ACTIVITY_LIFETIME_MS + 4 * 60 * 60 * 1000;
+const IOS_ACTIVITY_LIFETIME_MS = 8 * 60 * 60 * 1000;
+const IOS_REGISTRATION_LIFETIME_MS = IOS_ACTIVITY_LIFETIME_MS + 4 * 60 * 60 * 1000;
 
 type LiveActivityPushAgents = Pick<
   TeamApiAgents,
@@ -81,6 +82,7 @@ interface Registration {
   coordinator: DynamicIslandCoordinator;
   expiresAt: number;
   startedAt: number;
+  keepaliveMs: number;
   alert: LiveActivityRelayPush["alert"];
   connected: boolean;
   timer: { handle: ReturnType<typeof setTimeout>; at: number } | null;
@@ -131,6 +133,7 @@ export class LiveActivityPushService {
     const others = [...this.#registrations.values()].filter(
       (other) => other.sessionId !== sessionId && other.value.token === value.token,
     );
+    const repeated = same && previous && repeatsAndroidAway(previous, target) ? previous.sent : null;
     const registration: Registration = {
       sessionId,
       viewer,
@@ -142,12 +145,13 @@ export class LiveActivityPushService {
         same && previous
           ? previous.coordinator
           : new DynamicIslandCoordinator(() => liveActivityIslandText(phoneText(value.locale))),
-      expiresAt: now + REGISTRATION_LIFETIME_MS,
+      expiresAt: target.platform === "ios" ? now + IOS_REGISTRATION_LIFETIME_MS : Number.POSITIVE_INFINITY,
       startedAt: Math.min(same && previous ? previous.startedAt : now, ...others.map((other) => other.startedAt)),
+      keepaliveMs: repeated ? ANDROID_REPEAT_MS : KEEPALIVE_MS,
       alert: null,
       connected: true,
       timer: null,
-      sent: null,
+      sent: repeated,
       timestamp: Math.max(same && previous ? previous.timestamp : 0, ...others.map((other) => other.timestamp)),
       sending: false,
       failures: 0,
@@ -185,7 +189,7 @@ export class LiveActivityPushService {
     const registration = this.#registrations.get(sessionId);
     if (!registration || !away(registration)) return false;
     if (registration.failures > 0) return false;
-    if (startedAt === null || this.#now() >= startedAt + ACTIVITY_LIFETIME_MS) return false;
+    if (startedAt === null || this.#now() >= startedAt + IOS_ACTIVITY_LIFETIME_MS) return false;
     if (!presentationShows(this.#read(registration).presentation, subject)) return false;
     if (alert) {
       registration.alert = alert;
@@ -236,7 +240,7 @@ export class LiveActivityPushService {
       this.#stop(registration);
       return;
     }
-    if (now >= registration.startedAt + ACTIVITY_LIFETIME_MS) {
+    if (registration.target.platform === "ios" && now >= registration.startedAt + IOS_ACTIVITY_LIFETIME_MS) {
       this.#schedule(registration, registration.expiresAt - now);
       return;
     }
@@ -256,8 +260,8 @@ export class LiveActivityPushService {
     const key = JSON.stringify(props);
     const sent = registration.sent;
     const alert = props ? registration.alert : null;
-    if (!alert && sent && sent.key === key && now - sent.at < KEEPALIVE_MS) {
-      if (props) this.#schedule(registration, sent.at + KEEPALIVE_MS - now);
+    if (!alert && sent && sent.key === key && now - sent.at < registration.keepaliveMs) {
+      if (props) this.#schedule(registration, sent.at + registration.keepaliveMs - now);
       return;
     }
     const shownWorkers = sent?.workers ?? null;
@@ -313,6 +317,7 @@ export class LiveActivityPushService {
         Effect.sync(() => {
           registration.failures = 0;
           registration.retryAt = 0;
+          registration.keepaliveMs = KEEPALIVE_MS;
           if (registration.alert === alert) registration.alert = null;
           if (result === "gone" || !props) this.#stop(registration);
           else this.#schedule(registration, KEEPALIVE_MS);
@@ -476,6 +481,10 @@ function shownItem(presentation: DynamicIslandPresentation): string | null {
     default:
       return null;
   }
+}
+
+function repeatsAndroidAway(previous: Registration, target: LiveActivityPushTarget): boolean {
+  return target.platform === "android" && target.value.away && previous.value.away && !previous.sending;
 }
 
 function away(registration: Registration): boolean {

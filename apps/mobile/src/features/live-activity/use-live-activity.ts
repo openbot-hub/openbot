@@ -74,9 +74,13 @@ import {
 } from "./model/live-activity-link";
 import { liveActivityRegistrationFile } from "./model/live-activity-registration-file";
 import { LiveActivityRemovals } from "./model/live-activity-removals";
-import { LiveActivitySync, RESTART_AFTER_MS } from "./model/live-activity-sync";
+import {
+  LiveActivitySync,
+  RESTART_AFTER_MS,
+  renewedStaleDate,
+  STALE_AFTER_BACKGROUND_MS,
+} from "./model/live-activity-sync";
 
-const STALE_AFTER_BACKGROUND_MS = 5 * 60 * 1000;
 const PUBLISH_DELAY_MS = 1000;
 const BACKGROUND_PUBLISH_INTERVAL_MS = 1000;
 const BLOUBS_PER_PAUSE = 4;
@@ -431,6 +435,7 @@ export function useLiveActivity({
         });
       }
       if (fitted && presentation.mode === "message") shownUnread.current.set(fitted, unreadNow);
+      if (isAndroid && staleDate.current) staleDate.current = renewedStaleDate(staleDate.current);
       void activitySync.show(fitted, foregroundRef.current ? undefined : staleDate.current);
 
       function checkNotifications(): void {
@@ -786,6 +791,7 @@ export function useLiveActivity({
     if (!live) return;
     const created = new LiveActivityRemovals({
       storage: liveActivityRegistrationFile,
+      ...(isAndroid ? { hostRegistrationLifetimeMs: Number.POSITIVE_INFINITY } : {}),
       remove: (serverId) =>
         new Promise<void>((resolve, reject) => {
           void enqueueRegistration(() => postRef.current(serverId, PUSH_ROUTES.remove, {}).then(resolve, reject));
