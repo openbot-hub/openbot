@@ -54,6 +54,10 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
   shared `OpenBot Dev` profile, but the local D1 in `apps/auth-api/.wrangler/state/` belongs to each
   checkout, and a new worktree's D1 is empty. The profile's host then has no membership there. Use
   the default profile of the worktree.
+- **A new local D1 database is a copy.** `applyLocalD1Migrations` migrates an empty database once and
+  keeps the file in `~/.cache/openbot/local-d1/`. Later runs with the same migrations, database ID and
+  Miniflare version copy that file. An existing database always gets its pending migrations. Set
+  `CI=1` to run the migrations without the copy. It is safe to delete the folder.
 - **localStorage values are lost after a restart.** First compare the renderer port: a new port is a
   new origin. Start with `OPENBOT_DEV_RENDERER_PORT=<old port>` to keep it. If the port is the same,
   read `Local Storage/leveldb/LOG` in the profile. `Corruption: checksum mismatch` shows a torn
@@ -104,6 +108,10 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
   `electron-vite` each have a heap limit of 1536 MB (`scripts/dev-server-command.ts`). Set
   `OPENBOT_DEV_SERVER_HEAP_MB` to a larger number and start the server again. The limit does not
   apply to Electron or to the provider CLIs.
+- **An agent command stops at `remove <file>?` or `overwrite <file>?` until its timeout.** Claude Code
+  copies the aliases of your shell, and `rm -i`, `cp -i` or `mv -i` asks a question that no one can
+  answer. The `SessionStart` hook in `.claude/settings.json` removes these three aliases from the
+  agent shell. Your own terminal keeps them. A session that started before the hook needs a restart.
 - **On Linux, builds and tests use much system CPU time.** Vite, Vitest, Storybook and `electron-vite`
   use Rolldown, whose memory allocator asks the kernel for huge pages. When the free memory is in small
   parts, the kernel tries to move memory for each request and usually fails. The scripts of this

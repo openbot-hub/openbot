@@ -643,6 +643,9 @@ The local host also records how the agents are used:
   and column), the number of long tasks, whether it was the main window, and whether this computer
   is a server. It holds no URL, directory, argument, value or text of the user. At most one profile
   starts in 30 minutes, and at most one is sent in 6 hours.
+- **Window crash.** When the process of an OpenBot window stops without a clean exit, the host sends
+  one event, at most once per app start: the kind of stop from a fixed list (such as `crashed` or
+  `oom`) and whether this computer is a server. It holds no address, path, text or crash dump.
 - **Startup time.** Once per start, the host sends how long the start took, rounded: until the
   window could show, until the services were ready, and until the workspace loaded; the name of the
   slowest startup step from a fixed list, and how long each step of that list took; and whether it was the first start since the computer
