@@ -3183,8 +3183,9 @@ that is already added.
 
 An added account cannot take the login of another account (`#loginHolder` in
 `src/backend/agent/provider-accounts.ts`). When a ChatGPT account signs in again with such a login,
-OpenBot signs its folder out and keeps the refusal text on the account, because a later check would
-connect a login that stays in the folder. The own sign-in keeps such a login: the Codex CLI in the
+OpenBot stops its idle agent processes, signs its folder out and keeps the refusal text on the account
+until a new sign-in or a restart. A later check refuses the login again if the sign-out failed. A row
+that already had the login of the own sign-in can renew it. The own sign-in keeps such a login: the Codex CLI in the
 terminal uses it too, and its agents continue to work. While a connected added account has the same
 email and workspace, the row of the own sign-in shows `status.provider.codexAccountShared`
 (`#sharedLoginText`). OpenBot sees a `codex login` in a terminal when it reads the own account again.

@@ -91,6 +91,7 @@ const home = process.env.CODEX_HOME;
 const signInFile = join(home, "auth.json");
 const expiredFile = join(home, "expired");
 if (process.argv.includes("logout")) {
+  if (fs.existsSync(join(home, "logout-fails"))) process.exit(1);
   fs.rmSync(signInFile, { force: true });
   process.exit(0);
 }
@@ -483,6 +484,23 @@ try {
   const other = rows().at(-1);
   const otherAccount = accountStore.list("codex").find((account) => account.id === other?.id);
   assert.ok(other && otherAccount);
+  await runCauseEffect(store.updateAgent({ agentId: agent.id, providerAccountId: other.id }));
+  const earlierDelivery = await send(agent.id, "Work before a refused sign-in.");
+  await waitFor(
+    "a turn before a refused sign-in",
+    () => mailbox.getDelivery(earlierDelivery)?.delivery.status === "completed",
+  );
+
+  const logoutFails = join(accountStore.home(otherAccount), "logout-fails");
+  await writeFile(logoutFails, "");
+  assert.equal(await signInOnHostPage(EXPIRED_LOGIN, other.id), needsSignIn("Work"));
+  assert.ok(existsSync(join(accountStore.home(otherAccount), "auth.json")));
+  await checkedLater(expired, otherAccount);
+  assert.equal(row(other.id)?.state, "signed-out");
+  assert.equal(row(other.id)?.message, needsSignIn("Work"));
+  await rm(logoutFails);
+  pass("A later check does not connect the refused row when the sign-out failed", row(other.id));
+
   assert.equal(await signInOnHostPage(EXPIRED_LOGIN, other.id), needsSignIn("Work"));
   assert.equal(row(other.id)?.email, OTHER_LOGIN);
   pass("Sign in again on one row does not take the login of another row", row(other.id));
@@ -491,7 +509,6 @@ try {
   assert.equal(refused.state, "signed-out");
   assert.equal(refused.message, needsSignIn("Work"));
   assert.ok(!existsSync(join(accountStore.home(otherAccount), "auth.json")), "the refused login stays in its folder");
-  await runCauseEffect(store.updateAgent({ agentId: agent.id, providerAccountId: other.id }));
   const refusedDelivery = await send(agent.id, "Work after a refused sign-in.");
   await waitFor(
     "a turn after a refused sign-in",
@@ -502,9 +519,14 @@ try {
   await runCauseEffect(store.updateAgent({ agentId: agent.id, providerAccountId: expired.id }));
   pass("An agent on the row does not work with the refused login, and the row keeps its text", refused);
 
-  await checkedLater(otherAccount);
+  await checkedLater(expired, otherAccount);
   assert.deepEqual(row(other.id), refused);
   pass("A later check does not connect the refused row, and the row keeps its text", row(other.id));
+
+  assert.equal(await signInOnHostPage(OTHER_LOGIN, other.id), null);
+  assert.equal(row(other.id)?.state, "connected");
+  assert.equal(row(other.id)?.message, null);
+  pass("The refused row connects with a login that no other row has", row(other.id));
 
   await writeFile(join(accountStore.home(otherAccount), "auth.json"), JSON.stringify({ email: EXPIRED_LOGIN }));
   await checkAccountsLater();
@@ -570,6 +592,15 @@ try {
   await waitFor("the status after a terminal sign-in", () => row("default")?.message === shared("Work"));
   assert.equal(row("default")?.state, "connected");
   pass("The status shows after a sign-in in a terminal, when OpenBot reads the account again", row("default"));
+
+  await writeFile(join(accountStore.home(expired), "expired"), "");
+  await checkedLater(expired);
+  assert.equal(row(expired.id)?.state, "signed-out");
+  assert.equal(row("default")?.message, null);
+  assert.equal(await signInOnHostPage(EXPIRED_LOGIN, expired.id), null);
+  assert.equal(row(expired.id)?.state, "connected");
+  assert.equal(row("default")?.message, shared("Work"));
+  pass("A row that shares the login of the first account can sign in again with it", rows());
 
   const languages: Record<string, string> = {};
   for (const locale of TRANSLATED_LOCALES) {

@@ -508,7 +508,9 @@ export class ProviderAccounts {
                 this.#host.changed();
                 return;
               }
-              if (this.#states.get(account.id)?.refusedLogin) {
+              if (this.#refusedLogin(account)) {
+                if (!this.#host.isAccountBusy(provider, account.id))
+                  yield* this.#host.stopAgentClients(provider, account.id);
                 yield* this.#signOut(account);
                 this.#setSignedOut(account, message);
                 return;
@@ -637,7 +639,7 @@ export class ProviderAccounts {
       yield* this.#host.stopAgentClients(provider, account.id);
     }
     this.#forgetUsage(account.id);
-    this.#setState(account.id, { state: "connecting", message: null });
+    this.#setState(account.id, { state: "connecting", message: null, refusedLogin: null });
     const saved = keySignIn
       ? this.#runKeySignIn(account, keySignIn.command, key).pipe(
           Effect.mapError((error) => accountFailure(this.#message(provider, error))),
@@ -878,8 +880,12 @@ export class ProviderAccounts {
   #setSignedOut(account: StoredProviderAccount, message: string): void {
     this.#setState(account.id, {
       state: "signed-out",
-      message: this.#states.get(account.id)?.refusedLogin ?? message,
+      message: this.#refusedLogin(account) ?? message,
     });
+  }
+
+  #refusedLogin(account: StoredProviderAccount): string | null {
+    return this.#states.get(account.id)?.refusedLogin ?? null;
   }
 
   foundConnected(account: StoredProviderAccount, client: AgentClient): Effect.Effect<void> {
@@ -938,7 +944,7 @@ export class ProviderAccounts {
         Effect.catchCause((cause) =>
           Effect.sync(() => {
             const error = Cause.squash(cause);
-            if (error instanceof ProviderSignInError || isSignInError(error)) {
+            if (this.#refusedLogin(account) || error instanceof ProviderSignInError || isSignInError(error)) {
               this.#setSignedOut(account, this.#signedOutMessage(account));
               return;
             }
@@ -1181,12 +1187,14 @@ export class ProviderAccounts {
           const email = signedIn.email ?? null;
           const organization = signedIn.organization ?? null;
           const holder =
-            afterSignIn && email
+            (afterSignIn || this.#refusedLogin(account)) && email
               ? this.#loginHolder(provider, account.id, { email, organization }, yield* this.#ownLogin(provider))
               : null;
           if (holder) {
             this.#forgetUsage(account.id);
-            const refusal = this.#loginTakenText(provider, holder, organization, addedFromBrowserAccount);
+            const refusal =
+              this.#refusedLogin(account) ??
+              this.#loginTakenText(provider, holder, organization, addedFromBrowserAccount);
             if (provider === "codex") this.#setState(account.id, { refusedLogin: refusal });
             return yield* accountFailure(refusal);
           }
@@ -1568,12 +1576,13 @@ export class ProviderAccounts {
     own: AccountLogin | null,
   ): LoginHolder | null {
     const same = (other: AccountLogin | null | undefined) => sameLogin(other, login);
-    if (same(own)) return "connected";
+    const renews = same(this.#states.get(accountId));
+    if (same(own)) return renews ? null : "connected";
     const holders = this.#store
       .list(provider)
       .filter((other) => other.id !== accountId && same(this.#states.get(other.id)));
     if (holders.some((holder) => !this.#offersSignInAgain(holder))) return "connected";
-    return same(this.#states.get(accountId)) ? null : (holders[0] ?? null);
+    return renews ? null : (holders[0] ?? null);
   }
 
   #sharedLoginText(provider: AgentProviderId): string | null {
