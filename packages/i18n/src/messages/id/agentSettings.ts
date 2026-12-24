@@ -184,8 +184,7 @@ export const messages = {
     "{provider} tidak dapat menerima arahan saat giliran berjalan. Pesan yang dikirim saat agen bekerja akan menunggu di antrean.",
   "agentSettings.notificationLevel.title": "Beri tahu saya",
   "agentSettings.notificationLevel.server": "Bawaan server ({level})",
-  "agentSettings.notificationLevel.note":
-    "Pilihan ini hanya untuk Anda dan berlaku di semua perangkat Anda. Jika server dibisukan atau diatur ke Tidak ada, agen ini juga senyap.",
+  "agentSettings.notificationLevel.note": "Pilihan ini hanya untuk Anda dan berlaku di semua perangkat Anda.",
   "agentSettings.newChat.title": "Obrolan baru",
   "agentSettings.newChat.description":
     "Agen mulai dari awal di obrolan utama dan masih dapat mencari pesan lama jika perlu. Utas samping dan konfigurasinya tetap sama.",
@@ -220,7 +219,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Gunakan Tanya dulu",
   "agentSettings.links.usage": "Penggunaan",
   "agentSettings.links.apps": "Aplikasi",
-  "agentSettings.links.appsScope": "Semua agen",
+  "agentSettings.links.appsCount": { other: "{used} dari {count} aplikasi" },
   "agentSettings.links.memories": "Memori",
   "agentSettings.links.memoriesCount": { other: "{count} disimpan" },
   "agentSettings.links.skills": "Keahlian",

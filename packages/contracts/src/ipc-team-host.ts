@@ -94,6 +94,7 @@ export interface ServerSummary {
   active: boolean;
   memberLimit?: number;
   licenseRaisesMemberLimit?: boolean;
+  planRaisesMemberLimit?: boolean;
   hosted?: boolean;
   restartAvailable?: boolean;
   storageGb?: number;

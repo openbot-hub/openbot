@@ -108,6 +108,7 @@ import {
   browserCall,
   browserFailure,
   browserSync,
+  keptValueFailure,
   secureInputFailure,
 } from "./browser-effects";
 import {
@@ -127,6 +128,13 @@ import {
   waitForLoading,
 } from "./browser-navigation";
 import { BrowserPageRequests } from "./browser-page-requests";
+import {
+  dateBeforeKeys,
+  ENTER_PICKER_VALUE_FUNCTION,
+  MAX_PICKER_TABS,
+  partsBetweenKeys,
+  pickerValueEntered,
+} from "./browser-picker-fields";
 import { guardedPress } from "./browser-press-guard";
 import { createFramePacer } from "./browser-screencast-pacing";
 import {
@@ -768,7 +776,7 @@ export class BrowserCdpEngine {
               const autocomplete = (this.getAttribute('autocomplete') ?? '').toLowerCase().split(/\\s+/);
               const passwordNamed = /pass(?!code)|pwd/.test(named.replace(/\\bone ?time ?password\\b/g, ' ')) || autocomplete.some((token) => token === 'current-password' || token === 'new-password');
               const codeNamed = this.type === 'password' ? codeWord.test(named) && !passwordNamed : ['text', 'tel', 'number'].includes(this.type) && (codeWord.test(named) || ((/\\b(?:pass)?code\\b/.test(named) || translated.code.test(named)) && !translated.message.test(named) && !translated.otherField.test(named) && (translated.authenticatorApp.test(named) || authenticatorText())));
-              const oneTimeCode = autocomplete.includes('one-time-code') || (codeNamed && !/backup|recovery|mail|phone|sms|name|label|promo|coupon|voucher|discount|gift|invite|referral|zip|postal|country|card|cvc|cvv|csc/.test(named));
+              const oneTimeCode = autocomplete.includes('one-time-code') || (codeNamed && !/backup|recovery|mail|phone|sms|name|label|promo|coupon|voucher|discount|gift|invite|referral|zip|postal|country|card|cvc|cvv|csc/.test(named.replace(/\\bfloating ?label/g, ' ')));
               const shown = (element) => element.checkVisibility({ visibilityProperty: true });
               const formInputs = [...(this.form?.elements ?? [])].filter((element) => element.localName === 'input' && element !== this);
               const hiddenPassword = this.type === 'password' && !shown(this) && formInputs.some((element) => ['text', 'email', 'tel'].includes(element.type) && !element.disabled && !element.readOnly && shown(element)) && !formInputs.some((element) => element.type === 'password' && shown(element));
@@ -960,13 +968,19 @@ export class BrowserCdpEngine {
                   const kept = yield* this.#callOnNode(
                     send,
                     node.backendNodeId,
-                    `function(text) { return this.value === text; }`,
+                    `function(text) { return this.value === text || { kept: this.value.length, maxLength: this.maxLength }; }`,
                     [text],
                     node.sessionId,
                     node.contextId,
                   );
                   if (kept !== true)
-                    return yield* browserFailure(new Error("Authentication field did not keep the value."));
+                    return yield* browserFailure(
+                      new Error(
+                        vault && isDynamicRecord(kept)
+                          ? keptValueFailure(kept.kept, kept.maxLength, text.length)
+                          : keptValueFailure(undefined, undefined, text.length),
+                      ),
+                    );
                 }).pipe(
                   Effect.tapError(() =>
                     this.#callOnNode(
@@ -1658,6 +1672,24 @@ export class BrowserCdpEngine {
             }),
           ),
         );
+        const submit = Effect.gen(function* () {
+          if (options.submit !== true) return;
+          yield* checkFocus("error.backend.browserTypingSubmitSkipped");
+          const total = [...text].length;
+          yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, total, total));
+          yield* dispatchShortcut(send, "Enter", resolved.sessionId);
+        });
+        if (mode === "replace" || text !== "") {
+          yield* browserSync(() => assertBeforeDeadline(deadline));
+          const outcome = yield* this.#callOnNode(
+            send,
+            targetNodeId,
+            ENTER_PICKER_VALUE_FUNCTION,
+            [text],
+            resolved.sessionId,
+          );
+          if (yield* pickerValueEntered(outcome)) return yield* submit;
+        }
         const useEndKey = yield* this.#callOnNode(
           send,
           resolved.backendNodeId,
@@ -1714,12 +1746,7 @@ export class BrowserCdpEngine {
                 Effect.andThen(checkFocus("error.backend.browserTypingFocusMovedWhileTyping")),
               ),
           });
-        if (options.submit === true) {
-          yield* checkFocus("error.backend.browserTypingSubmitSkipped");
-          const total = [...text].length;
-          yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, total, total));
-          yield* dispatchShortcut(send, "Enter", resolved.sessionId);
-        }
+        yield* submit;
       }),
     );
   });
@@ -1840,22 +1867,28 @@ export class BrowserCdpEngine {
         if (field) return yield* this.#insertAtFocus(send, field, typed, submit, deadline, onDispatch);
         onDispatch?.();
         let sent = 0;
-        const pieces = focusedTextPieces(typed);
-        for (const [index, piece] of pieces.entries()) {
-          const richText = piece.combining ? yield* this.#focusedRichText(send) : undefined;
-          if (richText) {
-            yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
-            yield* dispatchComposition(send, piece.text, richText.sessionId);
-            if (/^(?:[\n\t]|$)/.test(pieces[index + 1]?.text ?? "")) yield* this.#compositionApplied(send, richText);
-            sent += [...piece.text].length;
-            continue;
-          }
-          for (const character of piece.text) {
-            yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
-            if (character === "\n") yield* dispatchShortcut(send, "Enter");
-            else if (character === "\t") yield* dispatchShortcut(send, "Tab");
-            else yield* dispatchTextKey(send, character);
-            sent += 1;
+        for (const part of partsBetweenKeys(typed)) {
+          yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
+          const date = dateBeforeKeys(part);
+          const entered = date === undefined ? 0 : yield* this.#enterPickerValueAtFocus(send, date, part);
+          sent += [...part.slice(0, entered)].length;
+          const pieces = focusedTextPieces(part.slice(entered));
+          for (const [index, piece] of pieces.entries()) {
+            const richText = piece.combining ? yield* this.#focusedRichText(send) : undefined;
+            if (richText) {
+              yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
+              yield* dispatchComposition(send, piece.text, richText.sessionId);
+              if (/^(?:[\n\t]|$)/.test(pieces[index + 1]?.text ?? "")) yield* this.#compositionApplied(send, richText);
+              sent += [...piece.text].length;
+              continue;
+            }
+            for (const character of piece.text) {
+              yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
+              if (character === "\n") yield* dispatchShortcut(send, "Enter");
+              else if (character === "\t") yield* dispatchShortcut(send, "Tab");
+              else yield* dispatchTextKey(send, character);
+              sent += 1;
+            }
           }
         }
         if (submit) {
@@ -1864,6 +1897,31 @@ export class BrowserCdpEngine {
         }
       }),
     );
+  });
+
+  readonly #enterPickerValueAtFocus = Effect.fn("BrowserCdp.enterPickerValueAtFocus")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    date: string,
+    part: string,
+  ) {
+    const { contextId, sessionId } = yield* this.#focusedWorld(send);
+    const atFocus = (body: string) =>
+      send(
+        "Runtime.evaluate",
+        { expression: `(() => {${FOCUSED_SELECTION}${body}})()`, contextId, returnByValue: true },
+        sessionId,
+      ).pipe(Effect.map((answer) => recordValue(answer.result)?.value));
+    const outcome = yield* atFocus(`
+      globalThis.openbotPicker = active;
+      return active ? (${ENTER_PICKER_VALUE_FUNCTION}).call(active, ${JSON.stringify(date)}) : null;`);
+    if (!(yield* pickerValueEntered(outcome))) return 0;
+    if (part[date.length] !== "\t") return date.length;
+    for (let presses = 0; presses < MAX_PICKER_TABS; presses += 1) {
+      yield* dispatchShortcut(send, "Tab");
+      if ((yield* atFocus("return active === globalThis.openbotPicker;")) !== true) break;
+    }
+    return date.length + 1;
   });
 
   readonly #focusedRichText = Effect.fn("BrowserCdp.focusedRichText")(function* (

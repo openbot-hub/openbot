@@ -16,7 +16,7 @@ import {
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import { createFormat, localeDirection, resolveLocale, translateFor, withHourCycle } from "@openbot/i18n";
-import { localizeSourceText } from "@openbot/i18n/source";
+import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { ACCOUNT_LIVE_CHECK_INTERVAL_MS } from "@openbot/team-client/account-live";
 import { createRemoteDirectoryRefresh, REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client/remote-directory";
@@ -197,6 +197,7 @@ import { recoverFromBlockedWindow, recoverFromNewerDatabase } from "./newer-data
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { forwardOwnerTransferReloads } from "./owner-transfer-reloads";
 import { flushMainLog, startMainLog } from "./provider-log";
+import { completeMessagingInstall } from "./relayed-messaging-installs";
 import { notifyRemoteControlStarted } from "./remote-control-question";
 import { watchRemoteHostDirectory } from "./remote-server-host-directory";
 import { predatesRemoteChatContent } from "./remote-server-summaries";
@@ -224,6 +225,7 @@ import {
   configureContentSecurityPolicy,
   configureRendererPermissions,
   RENDERER_ROOT,
+  reserveServiceProtocols,
 } from "./session-configuration";
 import { OWNER_PIN_KEY } from "./sidebar-pin-store";
 import { singleInstanceExitMessage, singleInstanceOwnerPid } from "./single-instance-owner";
@@ -1358,6 +1360,8 @@ function registerIpcHandlers({
       remoteServers,
       installAttempts: messagingInstallAttempts,
       relayedInstalls: relayedMessagingInstalls,
+      reportInstallFinished: (finished) =>
+        sendToRenderer(windowHolder.current, IPC_ENDPOINTS.messaging.installFinished, finished),
       openExternal: openLink,
     }),
     ...mcpServerIpcHandlers({
@@ -1722,16 +1726,8 @@ function receiveMessagingInstall(link: Extract<DeepLink, { kind: "slack-workspac
       accepted,
     });
   };
-  const completed =
-    platform === "slack"
-      ? current.messaging.completeSlackWorkspace(link.nonce, link.grant)
-      : current.messaging.completeDiscordGuild(link.nonce, link.grant);
   void Effect.runPromise(
-    completed.pipe(
-      Effect.flatMap((accepted) =>
-        accepted ? Effect.succeed(true) : current.relayedMessagingInstalls.forward(platform, link.nonce, link.grant),
-      ),
-    ),
+    completeMessagingInstall(current.messaging, current.relayedMessagingInstalls, platform, link.nonce, link.grant),
   )
     .then((accepted) => {
       reportFinished(accepted);
@@ -1862,6 +1858,7 @@ if (!hasSingleInstanceLock) {
         !localServerChild && !serverMode && !hostedServer && !process.env.ELECTRON_RENDERER_URL;
       const rendererEntryHold = loadsRendererEarly ? await Effect.runPromise(holdRendererEntry(RENDERER_ROOT)) : null;
       configureApplicationProtocol(rendererEntryHold);
+      if (rendererEntryHold) reserveServiceProtocols();
       const earlyRenderer = rendererEntryHold && windows.loadRendererEarly(mainWindow, rendererEntryHold);
 
       const built = await createApplicationServices({

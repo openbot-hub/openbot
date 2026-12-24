@@ -96,7 +96,10 @@ export interface VoiceLiveTranscript extends ConversationTarget {
 
 export type BrowserTakeoverRequest = Extract<AgentEvent, { type: "browser-takeover-requested" }>["request"];
 
-export type PromptAnswerOptions = { onError?: ((cause: unknown) => void) | undefined };
+export type PromptAnswerOptions = {
+  onError?: ((cause: unknown) => void) | undefined;
+  skipped?: boolean | undefined;
+};
 export type PromptAnswer = (answers: Record<string, string[]>, callbacks?: PromptAnswerOptions) => Promise<boolean>;
 
 export interface ApprovalAnswerOptions extends PromptAnswerOptions {

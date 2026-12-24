@@ -180,6 +180,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Geçerli ekin bitmesini bekleyin.",
   "error.remote.attachmentChanged": "Dosya değişti veya kullanılamıyor. Yeniden seçin.",
   "error.remote.uploadTimeout": "Ek yüklemesi zaman aşımına uğradı.",
+  "error.remote.uploadStopped": "Yükleme durdu. Bağlantıyı kontrol edin, sonra tekrar deneyin.",
   "error.remote.hostSessionActive": "Ana makinede etkin bir uzak oturum zaten mevcut.",
   "error.remote.tooManyConnections": "Çok fazla etkin uzak bağlantı var.",
   "error.remote.serverRequestFailed": "Sunucu isteği tamamlanamadı.",

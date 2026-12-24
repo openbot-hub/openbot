@@ -80,6 +80,7 @@ import {
   type ChatLengthHold,
   createChatLengthHold,
 } from "@openbot/ui/features/conversation/chat-length-hold";
+import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
 import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import {
@@ -379,7 +380,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const starterName = () =>
     props.agents.find((agent) => agent.id === props.task?.startedByAgentId)?.name ??
     (props.task?.startedByAgentId ? t("chat.marker.unavailableAgent") : props.agent.name);
-  const attention = children(() => !props.readOnly && props.attention);
+  const readOnly = createMemo(() => props.readOnly === true);
+  const attention = children(() => !readOnly() && props.attention);
   const [sending, setSending] = createSignal(false);
   const [addMenuOpen, setAddMenuOpen] = createSignal(false);
   const [skillPickerRequest, setSkillPickerRequest] = createSignal(0);
@@ -565,6 +567,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     };
     const onUserPointerDown = (event: PointerEvent) => {
       const inThread = event.target instanceof Node && element.contains(event.target);
+      if (inThread) lengthHold?.notePress();
       readerDragging = inThread;
       if (inThread || (event.target instanceof Element && event.target.closest(DIALOG_SELECTOR)))
         userActionAt = performance.now();
@@ -584,10 +587,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const endDrag = () => {
       readerDragging = false;
     };
-    const threadHold = createChatLengthHold(element, list);
+    const threadHold = createChatLengthHold(element, list, () => untrack(() => props.waitsForAnswer === true));
     lengthHold = threadHold;
-    const onClick = () => {
-      threadHold.noteReaderAction();
+    const onClick = (event: MouseEvent) => {
+      threadHold.noteReaderAction(event);
     };
     const onScroll = () => {
       const { scrollTop } = element;
@@ -970,11 +973,14 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     ...(message.createdAt === undefined ? {} : { createdAt: message.createdAt }),
     ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
   });
+  const answersAboveFiles = createMemo(() => answersAbovePlacedFiles(shownRows()));
+  const timedRow = (row: AgentMessage) => answersAboveFiles().get(row.id) ?? row;
   const timeMarkers = createMemo(() => {
     const labels = new Map<string, string>();
     const showGaps = props.compactMessageActions !== false;
     let previous: AgentMessage | undefined;
     for (const message of shownRows()) {
+      if (answersAboveFiles().has(message.id)) continue;
       const label = timeMarkerLabel(previous, message, { t, format, showGaps });
       if (label !== null) labels.set(message.id, label);
       previous = message;
@@ -988,7 +994,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     for (const message of shownRows()) {
       if (
         (holdsSenderRun(message) || message.questionPrompt !== undefined) &&
-        continuesSenderRun(previous && senderRunRow(previous), senderRunRow(message), {
+        continuesSenderRun(previous && senderRunRow(timedRow(previous)), senderRunRow(message), {
           previousDrawsTime: previous !== undefined && holdsSenderRun(previous),
           startsDay: markers.has(message.id),
         })
@@ -1006,7 +1012,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const source = props.branchSource;
     if (!source) return undefined;
     const shown = shownRows();
-    if (shown.some((message) => message.id === source.throughMessageId)) return source.throughMessageId;
+    if (shown.some((message) => message.id === source.throughMessageId))
+      return shown.findLast((message) => timedRow(message).id === source.throughMessageId)?.id;
     const branchedAt = props.task ? Date.parse(props.task.createdAt) : Number.NaN;
     if (Number.isNaN(branchedAt)) return undefined;
     return shown.findLast((message) => message.createdAt !== undefined && Date.parse(message.createdAt) < branchedAt)

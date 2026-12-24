@@ -285,6 +285,11 @@ import { SKILL_LEARNING_CAPABILITY, SKILL_LEARNING_ROUTES } from "@openbot/contr
 import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
 import { USAGE_CREDITS_CAPABILITY, USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import {
+  decodeUsageRefreshResult,
+  USAGE_REFRESH_CAPABILITY,
+  USAGE_REFRESH_ROUTES,
+} from "@openbot/contracts/team-protocol/usage-refresh-v1";
+import {
   VOICE_MESSAGE_AUDIO_CAPABILITY,
   VOICE_MESSAGE_AUDIO_ROUTES,
 } from "@openbot/contracts/team-protocol/voice-message-audio-v1";
@@ -399,9 +404,12 @@ import {
   parseUpdateQueuedMessage,
   parseWithdrawFeedback,
 } from "./agent-inputs";
+import { parseProviderId } from "./app-inputs";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { readRemoteAgentStatus } from "./remote-agent-status";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
+
+const REMOTE_USAGE_REFRESH_TIMEOUT_MS = 150_000;
 
 const USAGE_LIMIT_MOVE_FIELDS: ReadonlySet<string> = new Set([
   "agentId",
@@ -681,6 +689,22 @@ export function agentIpcHandlers({
             ),
           );
         },
+      }),
+      refreshUsage: scopedHandler(parseProviderId, {
+        local: async (provider) => {
+          const { failedAccountIds } = await runCauseEffect(service.refreshUsage(provider));
+          return { failed: failedAccountIds.length > 0 };
+        },
+        remote: (provider, serverId) =>
+          remoteServers.supportsCapability(serverId, USAGE_REFRESH_CAPABILITY)
+            ? runCauseEffect(
+                remoteServers.request(serverId, USAGE_REFRESH_ROUTES.refresh, decodeUsageRefreshResult, {
+                  method: "POST",
+                  body: { provider },
+                  timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS,
+                }),
+              )
+            : { failed: false },
       }),
       listModels: scopedQueryHandler({
         local: async () =>

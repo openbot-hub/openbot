@@ -1,4 +1,4 @@
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { NearWalletDesktopApi } from "@openbot/contracts/ipc";
 import {
   type AgentEvent,
@@ -13,6 +13,7 @@ import {
   STORAGE_CAPABILITY,
   type TeamRealtimeEvent,
   type TestRoutineInput,
+  withoutGitHubPages,
 } from "@openbot/contracts/ipc";
 import {
   AGENT_EMAIL_SEND_CAPABILITY,
@@ -36,6 +37,7 @@ import {
 import { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import {
   LIVE_VOICE_CAPABILITY,
+  LIVE_VOICE_LANGUAGES_CAPABILITY,
   LIVE_VOICE_MODEL_CAPABILITY,
   LIVE_VOICE_THREADS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
@@ -70,6 +72,8 @@ import { WEBHOOK_DOMAIN_CAPABILITY } from "@openbot/contracts/team-protocol/webh
 import { runTeamEffect } from "@openbot/team-client";
 import {
   deleteSharedTable,
+  getHostMcpAccess,
+  githubConnectorRequest,
   installAgentSkill,
   listAgentSkills,
   listMcpServers,
@@ -348,43 +352,51 @@ export function createWebConversationRuntime(
 
   const failedImports = new Map<string, { serverId: string; files: readonly File[] }>();
   let cancelGeneration = 0;
-  const announceImport = (requestId: string, serverId: string, files: readonly File[], retryable: boolean) =>
+  const announceImport = (requestId: string, serverId: string, files: readonly File[]) =>
     emit({
       type: "started",
       serverId,
       requestId,
-      files: retryable
-        ? files.map((file) => ({ name: file.name, size: file.size, preview: composerFilePreview(file) }))
-        : [],
+      files: files.map((file) => ({ name: file.name, size: file.size, preview: composerFilePreview(file) })),
     });
+  const refuseImport = (serverId: string, files: readonly File[], message: string) => {
+    const requestId = crypto.randomUUID();
+    emit({
+      type: "started",
+      serverId,
+      requestId,
+      files: files.map(({ name, size }) => ({ name, size })),
+      refused: true,
+    });
+    emit({ type: "error", serverId, requestId, message });
+  };
   async function importPick(files: readonly File[]) {
     const serverId = hostId();
+    const { t } = currentText();
     if (files.length > INPUT_LIMITS.attachments) {
-      const requestId = crypto.randomUUID();
-      announceImport(requestId, serverId, files, false);
-      await runImportFiles(requestId, serverId, files, false);
+      refuseImport(serverId, files, t("webClient.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
       return;
     }
     const generation = cancelGeneration;
-    const imports = files.map((file) => ({ requestId: crypto.randomUUID(), files: [file] }));
-    for (const item of imports) announceImport(item.requestId, serverId, item.files, true);
+    const fits = (file: File) => file.size <= ATTACHMENT_LIMITS.fileBytes;
+    const imports = files.filter(fits).map((file) => ({ requestId: crypto.randomUUID(), files: [file] }));
+    for (const item of imports) announceImport(item.requestId, serverId, item.files);
+    for (const file of files) if (!fits(file)) refuseImport(serverId, [file], t("error.remote.fileTooLarge"));
     for (const item of imports) {
       if (generation !== cancelGeneration || hostId() !== serverId)
         emit({ type: "completed", serverId, requestId: item.requestId, attachments: [] });
-      else await runImportFiles(item.requestId, serverId, item.files, true);
+      else await runImportFiles(item.requestId, serverId, item.files);
     }
   }
-  async function runImportFiles(requestId: string, serverId: string, files: readonly File[], retryable: boolean) {
+  async function runImportFiles(requestId: string, serverId: string, files: readonly File[]) {
     failedImports.delete(requestId);
     if (importing) {
-      if (retryable) failedImports.set(requestId, { serverId, files });
+      failedImports.set(requestId, { serverId, files });
       emit({ type: "error", serverId, requestId, message: currentText().t("error.remote.attachmentBusy") });
       return;
     }
     await runImport(serverId, async (job) => {
       try {
-        if (files.length > INPUT_LIMITS.attachments)
-          throw new Error(currentText().t("webClient.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
         const attachments = (await uploadFiles(job, files)) ?? [];
         emit({ type: "completed", serverId, requestId, attachments });
       } catch (error) {
@@ -392,7 +404,7 @@ export function createWebConversationRuntime(
           emit({ type: "completed", serverId, requestId, attachments: [] });
           return;
         }
-        if (retryable) failedImports.set(requestId, { serverId, files });
+        failedImports.set(requestId, { serverId, files });
         emit({
           type: "error",
           serverId,
@@ -485,6 +497,10 @@ export function createWebConversationRuntime(
               if (serverId !== hostId()) throw new Error(currentText().t("webClient.error.hostChanged"));
               return runTeamEffect(testMcpServer(adminRequest(), input).pipe(Effect.mapError((error) => error.cause)));
             },
+            getMcpAccess: async (serverId) => {
+              if (serverId !== hostId()) throw new Error(currentText().t("webClient.error.hostChanged"));
+              return runTeamEffect(getHostMcpAccess(adminRequest()).pipe(Effect.mapError((error) => error.cause)));
+            },
           }
         : {}),
       listWorkspaceDirectory: ({ agentId, path }) => remote.workspaceDirectory(agentId, path),
@@ -505,8 +521,8 @@ export function createWebConversationRuntime(
       retryAttachmentImport(requestId) {
         const failed = failedImports.get(requestId);
         if (!failed) return;
-        announceImport(requestId, failed.serverId, failed.files, true);
-        void runImportFiles(requestId, failed.serverId, failed.files, true);
+        announceImport(requestId, failed.serverId, failed.files);
+        void runImportFiles(requestId, failed.serverId, failed.files);
       },
       discardAttachmentImport(requestId) {
         failedImports.delete(requestId);
@@ -541,6 +557,18 @@ export function createWebConversationRuntime(
         : unavailable,
       setMessageReaction: (input) => remote.react(input),
     },
+    githubConnector: adminRequest
+      ? {
+          hostStatus: async (serverId) => {
+            if (serverId !== hostId()) throw new Error(currentText().t("webClient.error.hostChanged"));
+            return withoutGitHubPages(
+              await runTeamEffect(
+                githubConnectorRequest(adminRequest(), "githubStatus").pipe(Effect.mapError((error) => error.cause)),
+              ),
+            );
+          },
+        }
+      : undefined,
     browser: {
       capturePreview: remote.browserPreview ?? unavailable,
       closePictureInPicture: async () => {},
@@ -590,8 +618,11 @@ export function createWebConversationRuntime(
     get liveVoice() {
       if (!adminRequest || !onHostEvent || hasCapability?.(LIVE_VOICE_CAPABILITY) !== true || !webLiveVoice())
         return undefined;
-      return webLiveVoicePort(adminRequest, onHostEvent, () =>
-        hasCapability(LIVE_VOICE_MODEL_CAPABILITY) ? webLiveModel() : null,
+      return webLiveVoicePort(
+        adminRequest,
+        onHostEvent,
+        () => (hasCapability(LIVE_VOICE_MODEL_CAPABILITY) ? webLiveModel() : null),
+        () => hasCapability(LIVE_VOICE_LANGUAGES_CAPABILITY),
       );
     },
     get geminiLive() {

@@ -18,7 +18,8 @@ import { EMPTY_DRAFT } from "../composer-draft";
 import { composerDraftKey, threadDraftKey } from "../conversation-keys";
 import { conversationRuntime, discardDraft } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget, ConversationThreads } from "../conversation-types";
-import { importPastedFiles, type PastePreview, pastePreviewTracker } from "./composer-actions";
+import type { AttachmentUploadStore } from "./attachment-upload-store";
+import { AttachmentLimitError, importPastedFiles, type PastePreview, pastePreviewTracker } from "./composer-actions";
 import { currentConversationTarget } from "./composer-store";
 
 const { t, errorMessage } = currentText();
@@ -43,6 +44,7 @@ export interface ThreadComposerActionsDeps {
   draftLocked?: ((key: string) => boolean) | undefined;
   keepsAttachment?: ((id: string) => boolean) | undefined;
   uploadFailed?: ((key: string) => boolean) | undefined;
+  refuseUpload: AttachmentUploadStore["refuse"];
 }
 
 export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
@@ -182,8 +184,12 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const available = Math.max(0, INPUT_LIMITS.attachments - draft(key).attachments.length);
     const accepted = imported.slice(0, available);
     discard(imported.slice(available), serverId);
-    if (imported.length > accepted.length)
-      actionToast.error(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+    if (imported.length > accepted.length) {
+      const target = currentConversationTarget(deps.props);
+      const exceeded = t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments });
+      if (target) deps.refuseUpload(target, imported.slice(available), exceeded, key);
+      else actionToast.error(exceeded);
+    }
     if (!accepted.length) return;
     const references = accepted
       .map((attachment) => serializeAttachmentReference(attachment.name, attachment.id))
@@ -241,7 +247,9 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
       );
       return addFiles(key, target.serverId, imported, { before, selection }) ?? fallback(before);
     } catch (error) {
-      actionToast.error(errorMessage(error, t("composer.error.keepAttachments")));
+      if (error instanceof AttachmentLimitError && text === undefined)
+        deps.refuseUpload(target, error.files, error.message, key);
+      else actionToast.error(errorMessage(error, t("composer.error.keepAttachments")));
       return fallback(before);
     } finally {
       previews.stop();

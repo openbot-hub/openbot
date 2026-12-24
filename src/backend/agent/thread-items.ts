@@ -61,7 +61,8 @@ export function isNonActionableCodexWarning(message: string): boolean {
     message.startsWith("Codex could not update marketplace") ||
     message.startsWith("This session was recorded with model ") ||
     message.startsWith("Model metadata for ") ||
-    message.startsWith("`[features].multi_agent` is deprecated.")
+    message.startsWith("`[features].multi_agent` is deprecated.") ||
+    message.startsWith("Your account was flagged for potentially high-risk cyber activity")
   );
 }
 
@@ -114,6 +115,29 @@ export function isCodexCompactionRefusal(error: unknown): boolean {
     error.code === -32603 &&
     error.message.startsWith("failed to submit turn input: ActiveTurnNotSteerable { turn_kind: Compact")
   );
+}
+
+const CODEX_POLICY_NETWORK_REFUSAL = "sandboxPolicy exceeds the built-in permissions";
+const CODEX_MANAGED_POLICY_REFUSALS = [
+  CODEX_POLICY_NETWORK_REFUSAL,
+  "managed requirements do not allow",
+  "sandboxPolicy.writableRoots exceeds the selected workspace roots",
+];
+
+function isCodexRequestRefusal(error: unknown, prefixes: readonly string[]): boolean {
+  return (
+    error instanceof AppServerError &&
+    error.code === -32600 &&
+    prefixes.some((prefix) => error.message.startsWith(prefix))
+  );
+}
+
+export function isCodexPolicyNetworkRefusal(error: unknown): boolean {
+  return isCodexRequestRefusal(error, [CODEX_POLICY_NETWORK_REFUSAL]);
+}
+
+export function isCodexManagedPolicyRefusal(error: unknown): boolean {
+  return isCodexRequestRefusal(error, CODEX_MANAGED_POLICY_REFUSALS);
 }
 
 export function isCodexThreadInUse(error: unknown): boolean {
@@ -184,6 +208,15 @@ function isCodexUnreadableAudio(provider: AgentProvider, message: string): boole
   return (
     provider === "codex" &&
     /\b(?:couldn['’]?t|could not|can(?:not|['’]?t)|unable to) (?:read|process|decode) (?:the |this )?audio input\b/i.test(
+      message,
+    )
+  );
+}
+
+export function isCodexRefusedImage(provider: AgentProvider, message: string): boolean {
+  return (
+    provider === "codex" &&
+    /\bInvalid image in your last message\b|\bThe image data you provided does not represent a valid image\b|\bcould not parse image\b/i.test(
       message,
     )
   );
@@ -303,7 +336,14 @@ function runsOnPiClient(provider: AgentProvider): boolean {
 }
 
 function isPiContextOverflow(provider: AgentProvider, message: string): boolean {
-  return runsOnPiClient(provider) && (classifyFailure(message) === "context_too_long" || isUnreadRequestBody(message));
+  return (
+    runsOnPiClient(provider) &&
+    (classifyFailure(message) === "context_too_long" || isUnreadRequestBody(message) || isCutPiSummary(message))
+  );
+}
+
+function isCutPiSummary(message: string): boolean {
+  return /\bgeneration hit the token cap and the summary is incomplete\b/u.test(message);
 }
 
 function isUnreadRequestBody(message: string): boolean {
@@ -357,7 +397,11 @@ export function refusedSessionFailure(
     return imageLimitRepeated
       ? sourceText("error.provider.imageCountLimitRepeated")
       : sourceText("error.provider.imageCountLimit", { provider: providerLabel(provider) });
-  if (isImageUnreadableDiagnostic(message) || isUnsendableOpenCodeMedia(provider, message))
+  if (
+    isImageUnreadableDiagnostic(message) ||
+    isUnsendableOpenCodeMedia(provider, message) ||
+    isCodexRefusedImage(provider, message)
+  )
     return sourceText("error.provider.imageUnreadable", { provider: providerLabel(provider) });
   if (isMediaUnreadableDiagnostic(message))
     return sourceText("error.provider.mediaUnreadable", { provider: providerLabel(provider) });

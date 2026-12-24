@@ -192,8 +192,7 @@ export const messages = {
     "{provider} não pode orientar um turno em andamento. As mensagens enviadas enquanto ele trabalha esperam na fila.",
   "agentSettings.notificationLevel.title": "Me notificar",
   "agentSettings.notificationLevel.server": "Padrão do servidor ({level})",
-  "agentSettings.notificationLevel.note":
-    "Esta escolha vale só para você, em todos os seus dispositivos. Se o servidor estiver silenciado ou em “Nada”, este agente também fica em silêncio.",
+  "agentSettings.notificationLevel.note": "Esta escolha vale só para você, em todos os seus dispositivos.",
   "agentSettings.newChat.title": "Chat novo",
   "agentSettings.newChat.description":
     "O agente começa do zero no chat principal e ainda pode consultar as mensagens anteriores quando precisar. As threads paralelas e sua configuração são mantidas.",
@@ -228,7 +227,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Usar Perguntar antes",
   "agentSettings.links.usage": "Consumo",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Todos os agentes",
+  "agentSettings.links.appsCount": { one: "{used} de {count} app", other: "{used} de {count} apps" },
   "agentSettings.links.memories": "Memórias",
   "agentSettings.links.memoriesCount": {
     one: "{count} guardada",

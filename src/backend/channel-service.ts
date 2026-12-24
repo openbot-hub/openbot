@@ -276,7 +276,7 @@ export class ChannelService {
       (agentIds) => hooks.memberFoldersChanged?.(agentIds),
       () => new Map(hooks.agents().map((agent) => [agent.id, agent.name] as const)),
     );
-    setChannelFolderSource((agentId) => this.store.memberFolders(agentId));
+    setChannelFolderSource((agentId, channelId) => this.store.memberFolders(agentId, channelId));
     this.memories = new ChannelMemoryStore(database);
     this.#history = new ChannelHistory(this.store, hooks.generate, this.memories);
   }
@@ -1179,20 +1179,9 @@ export class ChannelService {
           item.ownerAgentId && !continued.some((entry) => entry.id === item.id) ? [item.ownerAgentId] : [],
         ),
       );
-      const releaseQuestions = this.hooks.releaseQuestions;
-      if (queuedFor.size && releaseQuestions)
-        yield* Effect.gen({ self: this }, function* () {
-          const blocked = (yield* channelSync(() => this.store.assignments(current.id))).filter(
-            (item) => item.state === "running" && queuedFor.has(item.agentId),
-          );
-          for (const { agentId, turnId, requestMessageId } of blocked) {
-            if (!turnId || !requestMessageId) continue;
-            const request = yield* channelSync(() => this.store.message(current.id, requestMessageId));
-            if (request?.author.kind !== "member" || request.author.id !== actor.id) continue;
-            const { threadId } = yield* channelSync(() => this.store.context(current.id, agentId));
-            yield* channelSync(() => releaseQuestions(agentId, threadId, turnId));
-          }
-        }).pipe(Effect.catch((failure) => Effect.sync(() => this.hooks.error(failure.cause))));
+      yield* this.#releaseQuestions(current.id, queuedFor, actor.id, null).pipe(
+        Effect.catch((failure) => Effect.sync(() => this.hooks.error(failure.cause))),
+      );
       yield* this.interruptTasks(
         current.id,
         affected.filter((item) => !continued.some((entry) => entry.id === item.id)),
@@ -1785,6 +1774,7 @@ export class ChannelService {
           task = { ...task, ownerAgentId: onlyMember };
           yield* channelSync(() => this.store.update(channel, { tasks: [task] }));
           channel = yield* channelSync(() => this.store.get(channelId));
+          yield* this.#releaseRoutedQuestions(channelId, [task]);
         }
       }
       if (!task.ownerAgentId) {
@@ -2117,6 +2107,7 @@ export class ChannelService {
           );
           if (this.#tryTasks.has(task.id)) for (const sibling of siblings) this.#tryTasks.add(sibling.id);
           this.publish(channelId);
+          yield* this.#releaseRoutedQuestions(channelId, [task, ...siblings]);
           if (siblings.length) this.#wakeAgain.add(channelId);
           channel = channelResult(yield* Effect.result(channelSync(() => this.store.get(channelId))));
         } catch (error) {
@@ -3300,6 +3291,15 @@ export class ChannelService {
         this.hooks.quietRoutineRequest?.(requestId) !== true
       );
     };
+    const newestRevisionCopy = (original: ChannelMessage, revision: number): ChannelMessage =>
+      this.store
+        .messagesById(
+          channelId,
+          Array.from({ length: revision }, (_, earlier) => `${original.id}-revision-${earlier}`),
+        )
+        .reduce((newest, copy) => (copy.sequence > newest.sequence ? copy : newest), original);
+    const lastAnswerId = (answerTurnId: string | undefined): string | undefined =>
+      snapshot.messages.findLast((item) => item.turnId === answerTurnId && isPlainAnswer(item) && item.text.trim())?.id;
     const messages: ChannelMessage[] = [];
     const resultUpdates = new Map<string, ChannelMessage>();
     let provisional: boolean | undefined;
@@ -3320,6 +3320,7 @@ export class ChannelService {
       const owner = turnOwner ?? assignments.find((item) => item.turnId === message.turnId) ?? late;
       if (!owner && message.turnId !== undefined && this.#providerTurns.has(message.turnId)) continue;
       const note = channelNote(message, author?.provider, this.hooks.channelNote);
+      const sourceId = message.id;
       const resultNoteId = `${message.id}${CHANNEL_RESULT_NOTE_SUFFIX}`;
       const entryId =
         note !== undefined && !existing(message.id) && (note === "result" || existing(resultNoteId))
@@ -3381,10 +3382,7 @@ export class ChannelService {
               .map((id) => taskOf(id))
               .flatMap((child) => (child && isReplyTask(child) ? [existing(child.requestMessageId)] : []))
               .find((reply) => reply?.message.turnId === message.turnId);
-      const answer =
-        message.author === "assistant" &&
-        !message.questionPrompt &&
-        (!message.itemType || message.itemType === "agentMessage" || message.itemType === "final_answer");
+      const answer = isPlainAnswer(message);
       const afterEnd =
         answer &&
         end !== undefined &&
@@ -3428,6 +3426,18 @@ export class ChannelService {
         original?.superseded && task?.revision === assignment.taskRevision
           ? `${entryId}-revision-${task.revision}`
           : entryId;
+      if (original && answer && messageId !== entryId && !existing(messageId)) {
+        const newest = newestRevisionCopy(original, assignment.taskRevision);
+        const { text, status, turnId: answerTurnId } = message;
+        const grew = text.trim() !== newest.message.text.trim();
+        const lastAnswer = owner !== undefined && end === undefined && lastAnswerId(answerTurnId) === sourceId;
+        const answersRevision = lastAnswer && (grew || answerTurnId !== snapshot.activeTurnId);
+        if (!answersRevision && !withResultFiles(newest, message.attachments ?? [])) {
+          if (newest.message.status === "streaming" && (grew || status !== "streaming"))
+            messages.push({ ...newest, message: { ...newest.message, text, status } });
+          continue;
+        }
+      }
       if (messageId !== entryId && JSON.stringify(original?.message) === JSON.stringify(message)) continue;
       const value: ChannelMessage = {
         id: messageId,
@@ -4461,6 +4471,63 @@ export class ChannelService {
     };
   }).bind(this);
 
+  readonly #releaseQuestions = Effect.fn("ChannelService.releaseQuestions")(function* (
+    this: ChannelService,
+    channelId: string,
+    agentIds: ReadonlySet<string>,
+    personId: string,
+    shownBeforeSequence: number | null,
+  ): Effect.fn.Return<void, ChannelOperationError> {
+    const releaseQuestions = this.hooks.releaseQuestions;
+    if (!agentIds.size || !releaseQuestions) return;
+    const blocked = (yield* channelSync(() => this.store.assignments(channelId))).filter(
+      (item) => item.state === "running" && agentIds.has(item.agentId),
+    );
+    for (const { agentId, turnId, requestMessageId } of blocked) {
+      if (!turnId || !requestMessageId) continue;
+      const request = yield* channelSync(() => this.store.message(channelId, requestMessageId));
+      if (request?.author.kind !== "member" || request.author.id !== personId) continue;
+      if (
+        shownBeforeSequence !== null &&
+        !(yield* channelSync(() =>
+          this.#questionShown(channelId, agentId, turnId, request.sequence, shownBeforeSequence),
+        ))
+      )
+        continue;
+      const { threadId } = yield* channelSync(() => this.store.context(channelId, agentId));
+      yield* channelSync(() => releaseQuestions(agentId, threadId, turnId));
+    }
+  });
+
+  readonly #releaseRoutedQuestions = Effect.fn("ChannelService.releaseRoutedQuestions")(function* (
+    this: ChannelService,
+    channelId: string,
+    tasks: readonly ChannelTask[],
+  ): Effect.fn.Return<void> {
+    const [first] = tasks;
+    if (!first) return;
+    yield* Effect.gen({ self: this }, function* () {
+      const request = yield* channelSync(() => this.store.message(channelId, first.requestMessageId));
+      const person = requestPerson(request);
+      if (!request || !person) return;
+      const owners = new Set(tasks.flatMap((item) => (item.ownerAgentId ? [item.ownerAgentId] : [])));
+      yield* this.#releaseQuestions(channelId, owners, person.id, request.sequence);
+    }).pipe(Effect.catch((failure) => Effect.sync(() => this.hooks.error(failure.cause))));
+  });
+
+  #questionShown(channelId: string, agentId: string, turnId: string, after: number, before: number): boolean {
+    return this.store
+      .messagesMentioning(channelId, after, [turnId])
+      .some(
+        (entry) =>
+          entry.sequence < before &&
+          entry.author.kind === "agent" &&
+          entry.author.id === agentId &&
+          entry.message.turnId === turnId &&
+          entry.message.questionPrompt?.resolution === null,
+      );
+  }
+
   #failedPartLine(task: ChannelTask): string {
     const line = (text: string) => text.replace(/\s+/gu, " ").trim().slice(0, FAILED_PART_CHARACTERS);
     return `- ${task.id}, ${this.memberName(task.ownerAgentId ?? "")}: ${line(task.instruction)} Failed: ${line(task.error ?? "")}`;
@@ -5153,6 +5220,14 @@ function channelCandidate(message: ConversationMessage): boolean {
     mcpSignInEvent(message) !== null ||
     settingLinkEvent(message) !== null ||
     marketplaceSuggestionEvent(message) !== null
+  );
+}
+
+function isPlainAnswer(message: ConversationMessage): boolean {
+  return (
+    message.author === "assistant" &&
+    !message.questionPrompt &&
+    (!message.itemType || message.itemType === "agentMessage" || message.itemType === "final_answer")
   );
 }
 

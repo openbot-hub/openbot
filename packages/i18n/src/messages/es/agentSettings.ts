@@ -192,8 +192,7 @@ export const messages = {
     "{provider} no puede orientar un turno en curso. Los mensajes enviados mientras trabaja esperan en la cola.",
   "agentSettings.notificationLevel.title": "Avisarme",
   "agentSettings.notificationLevel.server": "Predeterminado del servidor ({level})",
-  "agentSettings.notificationLevel.note":
-    "Esta opción es solo para ti y se aplica en todos tus dispositivos. Si el servidor está silenciado o en «Nada», este agente también queda en silencio.",
+  "agentSettings.notificationLevel.note": "Esta opción es solo para ti y se aplica en todos tus dispositivos.",
   "agentSettings.newChat.title": "Nuevo chat",
   "agentSettings.newChat.description":
     "El agente empieza de cero en el chat principal y puede consultar los mensajes anteriores cuando lo necesite. Se conservan los hilos secundarios y su configuración.",
@@ -228,7 +227,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Usar Preguntar antes",
   "agentSettings.links.usage": "Uso",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Todos los agentes",
+  "agentSettings.links.appsCount": { one: "{used} de {count} app", other: "{used} de {count} apps" },
   "agentSettings.links.memories": "Recuerdos",
   "agentSettings.links.memoriesCount": {
     one: "{count} guardado",

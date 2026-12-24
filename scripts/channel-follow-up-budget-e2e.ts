@@ -53,6 +53,7 @@ interface Report {
   replacements: Record<string, { owner: string | null; state: string; error: string | null }[]>;
   repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   lateResultFile?: { beforeFollowUp: string[]; whileNextTurnWaits: string[]; afterResultDelete: string[] };
+  steeredAnswers?: Record<string, { whileRunning: string[]; atTurnEnd: string[] }>;
   passed: boolean;
   failure?: string;
 }
@@ -584,8 +585,7 @@ try {
   };
   const patchTask = (channelId: string, id: string, patch: Partial<ChannelTask>) =>
     service.store.update(service.store.get(channelId), { tasks: [{ ...taskById(channelId, id), ...patch }] });
-  const startLead = async (channelId: string, rootId: string) => {
-    const turnId = randomUUID();
+  const startLead = async (channelId: string, rootId: string, turnId: string = randomUUID()) => {
     const assignment = await until(
       () => service.store.assignments(channelId).find((item) => item.taskId === rootId && active(item)),
       "the lead's turn",
@@ -931,6 +931,93 @@ try {
     afterResultDelete: [],
   });
   settle(late.channelId);
+
+  const steerAnswers = async (
+    name: string,
+    heldUntilTurnEnd: boolean,
+    newAnswers: readonly string[],
+    newResult?: string,
+  ) => {
+    const { channelId, root } = await startTask(name);
+    const turnId = await startLead(channelId, root.id);
+    const snapshot: ConversationSnapshot = {
+      agentId: lead.id,
+      threadId: service.store.context(channelId, lead.id).threadId,
+      activeTurnId: turnId,
+      revision: 1,
+      messages: [],
+    };
+    const capture = () => service.event({ type: "conversation", snapshot: structuredClone(snapshot) });
+    const answer = (text: string) => {
+      snapshot.messages.push({
+        id: randomUUID(),
+        turnId,
+        author: "assistant",
+        text,
+        createdAt: new Date().toISOString(),
+        status: heldUntilTurnEnd ? "streaming" : "completed",
+        itemType: "agentMessage",
+      });
+      capture();
+    };
+    const shown = () =>
+      service.store
+        .messages(channelId)
+        .filter((message) => message.author.id === lead.id && message.message.itemType !== "commentary")
+        .map(
+          (message) =>
+            `${message.superseded ? "earlier" : "current"} ${message.message.status}: ${message.message.text}`,
+        );
+    const postResult = (text: string) =>
+      runCauseEffect(service.tool(channelId, lead.id, turnId, randomUUID(), "channel_result", { text }));
+    await postResult("RESULT");
+    answer("ONE");
+    const result = service.store.messages(channelId).find((message) => message.message.text === "RESULT");
+    assert.ok(result);
+    for (const followUp of newAnswers.length ? newAnswers : [null]) {
+      await send(channelId, "Check one more item.", result.id);
+      await startLead(channelId, root.id, turnId);
+      capture();
+      if (followUp) answer(followUp);
+      if (newResult) await postResult(newResult);
+    }
+    const whileRunning = shown();
+    for (const message of snapshot.messages) message.status = "completed";
+    snapshot.activeTurnId = null;
+    capture();
+    const atTurnEnd = shown();
+    settle(channelId);
+    return { whileRunning, atTurnEnd };
+  };
+  report.steeredAnswers = {
+    completed: await steerAnswers("Follow-ups after a complete answer", false, ["TWO", "THREE"]),
+    heldUntilTurnEnd: await steerAnswers("Follow-ups after an answer that stays open", true, ["TWO", "THREE"]),
+    noNewAnswer: await steerAnswers("A follow-up with no new answer", false, []),
+    newResult: await steerAnswers("A follow-up with a new result", false, [], "NEW RESULT"),
+    newResultWhileHeld: await steerAnswers("A new result while the answer stays open", true, [], "NEW RESULT"),
+  };
+  assert.deepEqual(report.steeredAnswers, {
+    completed: {
+      whileRunning: ["earlier completed: RESULT", "earlier completed: TWO", "current completed: THREE"],
+      atTurnEnd: ["earlier completed: RESULT", "earlier completed: TWO", "current completed: THREE"],
+    },
+    heldUntilTurnEnd: {
+      whileRunning: ["earlier completed: RESULT", "earlier streaming: TWO", "current streaming: THREE"],
+      atTurnEnd: ["earlier completed: RESULT", "earlier completed: TWO", "current completed: THREE"],
+    },
+    noNewAnswer: {
+      whileRunning: ["earlier completed: RESULT"],
+      atTurnEnd: ["earlier completed: RESULT", "current completed: ONE"],
+    },
+    newResult: {
+      whileRunning: ["earlier completed: RESULT", "current completed: NEW RESULT"],
+      atTurnEnd: ["earlier completed: RESULT", "current completed: NEW RESULT"],
+    },
+    newResultWhileHeld: {
+      whileRunning: ["earlier completed: RESULT", "current completed: NEW RESULT"],
+      atTurnEnd: ["earlier completed: RESULT", "current completed: NEW RESULT"],
+    },
+  });
 
   const draft = service.store.get(guarded.channelId);
   await runCauseEffect(

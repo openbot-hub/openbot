@@ -123,7 +123,7 @@ function MarketplaceWindow(props: MarketplaceProps) {
     },
   );
   let body: HTMLDivElement | undefined;
-  const fades = createScrollFades();
+  const fades = createScrollFades({ stuck: ".marketplace-skill-group-bar" });
   const frameObserver = new ResizeObserver(() => fades.measure());
   onCleanup(() => {
     fades.stop();
@@ -143,6 +143,7 @@ function MarketplaceWindow(props: MarketplaceProps) {
       const place = length < previousLength ? places[length - 1] : undefined;
       places.length = length < previousLength ? length : length - 1;
       body?.scrollTo({ top: place?.top ?? 0 });
+      fades.measure();
       if (document.activeElement?.closest(".marketplace-nav")) return;
       const opener = place?.opener
         ? body?.querySelector<HTMLElement>(`[aria-label="${CSS.escape(place.opener)}"]`)
@@ -157,7 +158,9 @@ function MarketplaceWindow(props: MarketplaceProps) {
   createEffect(
     () => nav.state.tab,
     (_tab, previous) => {
-      if (previous !== undefined) body?.scrollTo({ top: 0 });
+      if (previous === undefined) return;
+      body?.scrollTo({ top: 0 });
+      fades.measure();
     },
   );
 
@@ -169,6 +172,7 @@ function MarketplaceWindow(props: MarketplaceProps) {
       <MarketplaceNav scope={scope} lists={lists} />
       <div
         class={["skills-marketplace-body", fades.classes()]}
+        data-group-bar-stuck={fades.stuckHeight() > 0 ? "" : undefined}
         ref={(element) => {
           body = element;
           fades.bind(element);

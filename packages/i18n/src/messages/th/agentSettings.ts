@@ -182,8 +182,7 @@ export const messages = {
   "agentSettings.busyMessage.steerUnsupported": "{provider} ปรับทิศทางรอบที่กำลังทำงานไม่ได้ ข้อความที่ส่งขณะทำงานจะรอในคิว",
   "agentSettings.notificationLevel.title": "แจ้งเตือนฉัน",
   "agentSettings.notificationLevel.server": "ค่าเริ่มต้นของเซิร์ฟเวอร์ ({level})",
-  "agentSettings.notificationLevel.note":
-    "ตัวเลือกนี้ใช้กับคุณเท่านั้นและมีผลกับทุกอุปกรณ์ของคุณ เมื่อเซิร์ฟเวอร์ปิดเสียงหรือตั้งเป็น ไม่แจ้งเตือน เอเจนต์นี้ก็จะเงียบด้วย",
+  "agentSettings.notificationLevel.note": "ตัวเลือกนี้ใช้กับคุณเท่านั้นและมีผลกับทุกอุปกรณ์ของคุณ",
   "agentSettings.newChat.title": "แชทใหม่",
   "agentSettings.newChat.description":
     "เอเจนต์จะเริ่มต้นใหม่ในแชทหลักและยังค้นดูข้อความเดิมได้เมื่อจำเป็น เธรดย่อยและการตั้งค่าของเอเจนต์ยังคงเดิม",
@@ -214,7 +213,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "ใช้ ถามก่อน",
   "agentSettings.links.usage": "การใช้งาน",
   "agentSettings.links.apps": "แอป",
-  "agentSettings.links.appsScope": "ทุกเอเจนต์",
+  "agentSettings.links.appsCount": { other: "{used} จาก {count} แอป" },
   "agentSettings.links.memories": "ความจำ",
   "agentSettings.links.memoriesCount": { other: "บันทึกแล้ว {count} รายการ" },
   "agentSettings.links.skills": "สกิล",

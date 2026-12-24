@@ -192,8 +192,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "自分への通知",
   "agentSettings.notificationLevel.server": "サーバーの既定 ({level})",
-  "agentSettings.notificationLevel.note":
-    "この設定はあなただけに適用され、すべてのデバイスで有効です。サーバーがミュート中か「なし」の場合、このエージェントも通知しません。",
+  "agentSettings.notificationLevel.note": "この設定はあなただけに適用され、すべてのデバイスで有効です。",
 
   "agentSettings.newChat.title": "新しいチャット",
   "agentSettings.newChat.description":
@@ -231,7 +230,7 @@ export const messages = {
 
   "agentSettings.links.usage": "使用状況",
   "agentSettings.links.apps": "アプリ",
-  "agentSettings.links.appsScope": "すべてのエージェント",
+  "agentSettings.links.appsCount": { other: "{count} 個中 {used} 個のアプリ" },
   "agentSettings.links.memories": "メモリー",
   "agentSettings.links.memoriesCount": { other: "{count} 件保存済み" },
   "agentSettings.links.skills": "スキル",
