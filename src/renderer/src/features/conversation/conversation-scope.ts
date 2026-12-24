@@ -1436,12 +1436,13 @@ export function createConversationViewScope(props: ConversationProps) {
     if (sideThreadOpen()) requestThreadFocus();
     else setComposerFocusRequest((value) => value + 1);
   };
+  const dictationAvailable = () => !props.runtime || props.runtime.dictation === true;
   const canStartDictation = () => {
     if (voiceConversationOpen() || sidePanelMaximized() || narrowSidePanel() || browserExpandedOpen()) return false;
     if (!conversationOwnerId(props) || channel?.readOnly() || channel?.loading?.()) return false;
     if (props.threads?.readOnly) return false;
-    if (sideThreadOpen()) return !props.runtime;
-    return (!props.runtime || props.runtime.dictation === true) && agentReady() && !providerUpdateRequired();
+    if (!dictationAvailable()) return false;
+    return sideThreadOpen() || (agentReady() && !providerUpdateRequired());
   };
   const toggleDictation = (): void => {
     if (voicePhase() === "recording") {
@@ -1483,7 +1484,7 @@ export function createConversationViewScope(props: ConversationProps) {
     return live && key !== undefined && live.threadKey === key ? live.text : "";
   };
   const threadVoice = (key: string | undefined): AgentThreadVoice | undefined => {
-    if (props.runtime) return undefined;
+    if (!dictationAvailable()) return undefined;
     const owned = threadVoiceOwned(key);
     return {
       phase: owned ? voicePhase() : "idle",
