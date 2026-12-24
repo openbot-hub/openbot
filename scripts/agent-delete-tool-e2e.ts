@@ -19,6 +19,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
+const promptLog = join(root, "prompts.jsonl");
 const heldLog = join(root, "held-releases.jsonl");
 
 process.env.HOME = home;
@@ -53,6 +54,7 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 const LOG = ${JSON.stringify(fakeLog)};
+const PROMPTS = ${JSON.stringify(promptLog)};
 const HELD_LOG = ${JSON.stringify(heldLog)};
 const heldThreads = new Set();
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
@@ -92,6 +94,7 @@ const answer = (message) => {
     case "turn/start": {
       const turnId = "turn-" + (++turns);
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      appendFileSync(PROMPTS, JSON.stringify(text) + "\\n");
       if (text.includes(${JSON.stringify(HOLD_MARK)})) heldThreads.add(params.threadId);
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
@@ -390,6 +393,7 @@ try {
   const keeper = await profile("Keeper");
   const twinB = await profile("Editor B");
   const asker = await profile("Asker");
+  const reader = await profile("Reader");
   const setup = parseCreateAgent({
     setupGuide: true,
     name: "OpenBot",
@@ -546,6 +550,35 @@ try {
       .listQueue(twinB.id)
       .deliveries.some((delivery) => delivery.sender.kind === "agent" && delivery.sender.agentId === twinB.id);
   pass("Before the deletion, the thread holds the request for Editor A's answer", !releasedRequest());
+  await runCauseEffect(agents.sendMessage({ agentId: reader.id, text: "Hello." }, PERSON));
+  await idle(reader.id);
+  const question = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: reader.id },
+      recipientAgentIds: [editorB.id],
+      text: "A question for Editor B.",
+    }),
+  );
+  for (const delivery of question.deliveries) {
+    await runCauseEffect(mailbox.markStarting(delivery.id));
+    await runCauseEffect(mailbox.markTerminal(delivery.id, "completed"));
+  }
+  const unread = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: editorB.id },
+      recipientAgentIds: [reader.id],
+      text: "UNREAD-REPLY of Editor B.",
+      replyToMessageId: question.messageId,
+      expectsReply: false,
+    }),
+  );
+  const unreadId = unread.deliveries[0]?.id ?? "";
+  await runCauseEffect(mailbox.markStarting(unreadId));
+  await runCauseEffect(mailbox.markTerminal(unreadId, "failed", "The provider did not start."));
+  pass(
+    "Before the deletion, Reader has an unread reply of Editor B",
+    mailbox.unreadReplies(reader.id, null).length === 1,
+  );
   const queueEventsBefore = queueEvents.length;
 
   const acceptedCall = callFromChat("delete accepted", chief.id, targets);
@@ -578,6 +611,20 @@ try {
   );
   await waitFor("the held request to go back to the main chat", releasedRequest);
   pass("The thread that waited for the deleted agent gives its request back", releasedRequest());
+  pass(
+    "The unread reply of the deleted agent stays in the chat as failed",
+    mailbox.unreadReplies(reader.id, null).length === 0 && mailbox.getDelivery(unreadId)?.delivery.status === "failed",
+  );
+  await runCauseEffect(agents.sendMessage({ agentId: reader.id, text: "READER-NEXT" }, PERSON));
+  await idle(reader.id);
+  const nextPrompt = readFileSync(promptLog, "utf8")
+    .split("\n")
+    .find((line) => line.includes("READER-NEXT"));
+  pass(
+    "The next turn does not get the unread reply of the deleted agent",
+    nextPrompt !== undefined && !nextPrompt.includes("UNREAD-REPLY"),
+    nextPrompt,
+  );
   const layout = sidebar.getSnapshot();
   pass(
     "The sidebar no longer places the deleted agents, and keeps the others",

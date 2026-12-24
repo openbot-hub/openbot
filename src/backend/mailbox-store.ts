@@ -3111,13 +3111,15 @@ export class MailboxStore {
       const messages = this.#messagesById();
       const queueAgentIds = new Set<string>();
       const tasks = new Map<string, string>();
-      this.#state.deliveries = this.#state.deliveries.filter((delivery) => {
-        if (delivery.recipientAgentId === agentId) return false;
+      this.#state.deliveries = this.#state.deliveries.flatMap((delivery) => {
+        if (delivery.recipientAgentId === agentId) return [];
         const message = messages.get(delivery.messageId);
-        if (!waitsForFirstTurn(delivery) || !isDirectMessageFrom(message, agentId)) return true;
-        queueAgentIds.add(delivery.recipientAgentId);
+        const unreadReply = isUnreadReply(delivery);
+        if (!(unreadReply || waitsForFirstTurn(delivery)) || !isDirectMessageFrom(message, agentId)) return [delivery];
         if (message?.taskId) tasks.set(message.taskId, delivery.recipientAgentId);
-        return false;
+        if (unreadReply) return [{ ...delivery, unreadReply: undefined }];
+        queueAgentIds.add(delivery.recipientAgentId);
+        return [];
       });
       const remainingMessageIds = new Set(this.#state.deliveries.map((delivery) => delivery.messageId));
       this.#state.messages = this.#state.messages.filter((message) => {
