@@ -2962,7 +2962,9 @@ for teammates and the Team API; it keeps its meaning and its 2,000-character lim
 - Codex keeps the instructions of a loaded session: the developer instructions, and the
   `AGENTS.md` that it read when the session started. The Codex tool fingerprint therefore includes
   the file name when it is not `AGENTS.md`, and the file text. A change to the file starts a new
-  Codex session. Other providers read the file again when they start or resume a session.
+  Codex session. Hermes also keeps the file text of the session start, so a change to the file starts
+  a new Hermes session, but not during a turn or background work. Other providers read the file again
+  when they start or resume a session.
 
 ## Claude agent context in turns
 
