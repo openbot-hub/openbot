@@ -1669,6 +1669,7 @@ export class ThreadLifecycle {
     sessionId: string,
   ) {
     if (this.#activeTurnOf(agent.id, this.#conversation.publicThreadId(agent.id, sessionId)) !== null) return true;
+    if (client.backgroundWorkThreads?.().includes(sessionId)) return true;
     const instructionsFile = yield* this.#instructionsFile(agent, client);
     return yield* this.#manifestMatches(sessionId, instructionsFingerprint(instructionsFile));
   });

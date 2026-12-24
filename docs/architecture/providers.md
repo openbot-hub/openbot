@@ -2548,8 +2548,8 @@ each session runs in a Hermes process of its own, as for Mistral. Hermes keeps i
 Hermes reads only one project context file: `.hermes.md` or `HERMES.md` before `AGENTS.md`. It
 reads that file only when a session starts and keeps the text for the whole session. So OpenBot
 keeps a fingerprint of the agent's instruction file for each Hermes session in `provider-toolsets`,
-and starts a new session with the chat handoff when the text changed, but not during a running turn.
-`bun scripts/hermes-instructions-change-e2e.ts` checks this with a fake `hermes` agent. Hermes
+and starts a new session with the chat handoff when the text changed, but not during a running turn
+or while the session holds background work, whose answer a new session would lose. Hermes
 reads project skills only in a git root that `skills.trusted_project_dirs` names. A Hermes turn can
 stop sending updates while the agent compresses a long chat. The built-in and custom Hermes
 clients wait up to 12 minutes without activity before they stop the turn. Sign-in, session setup
