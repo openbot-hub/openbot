@@ -2603,17 +2603,16 @@ function holdRoutinesOverUpdateRestart(): void {
   }
 }
 
-function holdWakeOverUpdateRestartWhenKeptAwake(shutdownDeadlineMs: number): void {
+function holdWakeOverUpdateRestartWhenKeptAwake(): void {
   holdWakeOverUpdateRestart({
     platform: process.platform,
     keptAwake: activeKeepAwake?.holding === true,
-    shutdownDeadlineMs,
     onError: (error) => logger.warn("The wake hold for the update restart did not start.", toLogValue(error)),
   });
 }
 
 async function prepareForUpdateInstall(deadlineMs = UPDATE_INSTALL_TIMEOUT_MS): Promise<void> {
-  holdWakeOverUpdateRestartWhenKeptAwake(deadlineMs);
+  holdWakeOverUpdateRestartWhenKeptAwake();
   holdRoutinesOverUpdateRestart();
   recordExit("update");
   if (services) await runCauseEffect(services.browser.flushPersistentStorage());

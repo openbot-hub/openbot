@@ -6,11 +6,9 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Schema } from "effect";
-import { updateRestartWakeHoldSeconds } from "../src/main/update-restart-wake-hold";
 
 const logger = createOpenBotLogger("update-restart-wake-hold-e2e");
 const OUT = resolve(import.meta.dirname, "../.openbot-build/update-restart-wake-hold-e2e");
-const SHUTDOWN_DEADLINE_MS = 300_000;
 const HELPER_URL = pathToFileURL(resolve(import.meta.dirname, "../src/main/update-restart-wake-hold.ts")).href;
 
 const PARENT_PROGRAM = `
@@ -19,7 +17,6 @@ const input = JSON.parse(process.argv[1]);
 const started = holdWakeOverUpdateRestart({
   platform: input.platform,
   keptAwake: input.keptAwake,
-  shutdownDeadlineMs: input.shutdownDeadlineMs,
   command: input.command,
   onError: (error) => {
     console.log(JSON.stringify({ started: true, error: error.code ?? error.message }));
@@ -35,7 +32,6 @@ if (!started || !input.waitForError) {
 interface ParentInput {
   platform: NodeJS.Platform;
   keptAwake: boolean;
-  shutdownDeadlineMs: number;
   command: string;
   waitForError: boolean;
 }
@@ -116,7 +112,6 @@ async function main(): Promise<void> {
     const held = await runParent({
       platform: "darwin",
       keptAwake: true,
-      shutdownDeadlineMs: SHUTDOWN_DEADLINE_MS,
       command: fakeCaffeinate,
       waitForError: false,
     });
@@ -127,12 +122,7 @@ async function main(): Promise<void> {
     );
     const [pidText, ...args] = line.split(" ");
     holdPid = Number(pidText);
-    assert.equal(
-      updateRestartWakeHoldSeconds(SHUTDOWN_DEADLINE_MS),
-      420,
-      "The hold must outlast the shutdown deadline.",
-    );
-    assert.deepEqual(args, ["-i", "-s", "-t", String(updateRestartWakeHoldSeconds(SHUTDOWN_DEADLINE_MS))]);
+    assert.deepEqual(args, ["-i", "-s", "-t", "420"]);
     const outlivesParent = alive(holdPid);
     assert.equal(outlivesParent, true, "The wake hold must keep running after OpenBot exits.");
     const startedHold = holdPid;
@@ -145,7 +135,6 @@ async function main(): Promise<void> {
     const notKeptAwake = await runParent({
       platform: "darwin",
       keptAwake: false,
-      shutdownDeadlineMs: SHUTDOWN_DEADLINE_MS,
       command: fakeCaffeinate,
       waitForError: false,
     });
@@ -155,7 +144,6 @@ async function main(): Promise<void> {
     const linux = await runParent({
       platform: "linux",
       keptAwake: true,
-      shutdownDeadlineMs: SHUTDOWN_DEADLINE_MS,
       command: fakeCaffeinate,
       waitForError: false,
     });
@@ -167,7 +155,6 @@ async function main(): Promise<void> {
     const missing = await runParent({
       platform: "darwin",
       keptAwake: true,
-      shutdownDeadlineMs: SHUTDOWN_DEADLINE_MS,
       command: join(work, "missing-caffeinate"),
       waitForError: true,
     });
