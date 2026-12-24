@@ -250,7 +250,7 @@ try {
   const fileResult = await ask(
     channel.id,
     a.id,
-    "Write the word PUFFIN into a new file named puffin-notes.txt in your workspace folder. Then call the channel_result tool once with the text PUFFIN. After the tool returns, reply only with the absolute path of that file.",
+    "Write the word PUFFIN into a new file named puffin-notes.txt in your workspace folder. Then call the channel_result tool once with the text PUFFIN. After the tool returns, you must still write one more message: only the absolute path of that file.",
     "the result turn with a file ends",
   );
   const withFile = await waitFor(
