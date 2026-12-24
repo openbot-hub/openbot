@@ -450,6 +450,7 @@ interface TeammateMessage {
   text: string;
   newThreadTitle?: string;
   replyToMessageId?: string;
+  expectsReply?: boolean;
 }
 
 async function checkTeammateThreads() {
@@ -580,10 +581,11 @@ async function checkTeammateThreads() {
     newThreadTitle: "Both",
     replyToMessageId: pricingResult.messageId,
   });
+  const silent = await ask("thread-silent", { text: "Read this.", newThreadTitle: "Silent", expectsReply: false });
   pass(
-    "A new thread takes one recipient and no reply",
-    !group.success && !both.success && threads().length === 2,
-    `${group.text} ${both.text}`,
+    "A new thread takes one recipient, no reply reference, and work that expects a result",
+    !group.success && !both.success && !silent.success && threads().length === 2,
+    `${group.text} ${both.text} ${silent.text}`,
   );
 
   for (let index = 0; index < 8; index += 1)

@@ -5671,6 +5671,10 @@ export class OpenBotToolRouter {
         return openBotToolFailure(
           "Pass newThreadTitle for new work, or replyToMessageId to continue the thread of that message, not both.",
         );
+      if (newThreadTitle !== undefined && expectsReply === false)
+        return openBotToolFailure(
+          "A new thread sends its result back to you, so it does not take expectsReply false. Send information without newThreadTitle.",
+        );
 
       const { turnDeliveries, messagingReturn, senderTaskId } = this.#turnRequestContext(
         senderAgentId,

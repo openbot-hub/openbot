@@ -937,6 +937,11 @@ export class AgentTasks implements TaskLanes {
     return isStartedTask(task) && this.#mailbox.teammateStarter(task.agentId, task.taskId) === null;
   }
 
+  startedByTeammate(taskId: string): boolean {
+    const task = this.#store.task(taskId);
+    return task !== null && this.#mailbox.teammateStarter(task.agentId, taskId) !== null;
+  }
+
   readonly startForTeammate = Effect.fn("AgentTasks.startForTeammate")(function* <A, E>(
     this: AgentTasks,
     agentId: string,

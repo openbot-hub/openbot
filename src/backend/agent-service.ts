@@ -11018,6 +11018,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#tasks.reportShownInMainChat(taskId, turnId);
   }
 
+  startedByTeammate(taskId: string): boolean {
+    return this.#tasks.startedByTeammate(taskId);
+  }
+
   #reportShown(report: ShownTaskReport): Effect.Effect<void> {
     const { agentId, messageId, text } = report;
     this.#liveVoice.sayReport(agentId, messageId, text);

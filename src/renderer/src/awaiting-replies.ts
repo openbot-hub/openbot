@@ -101,7 +101,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
       const thread = exchange.recipientThread;
       if (reply) {
         shownReplies.add(reply.id);
-        if (!thread || !stoppedDelivery(delivery.status)) {
+        if (!thread || !endedWithoutResult(delivery.status)) {
           const row = rowFor(delivery.recipientAgentId, "replied", id, reply);
           rows.push(thread ? threadRow(row, delivery.recipientAgentId, thread) : row);
           continue;
@@ -109,7 +109,9 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
       }
       if (thread) {
         const stopped = stoppedDelivery(delivery.status);
-        const result = stopped ? undefined : threadResult(exchange.messageId, delivery.recipientAgentId);
+        const result = endedWithoutResult(delivery.status)
+          ? undefined
+          : threadResult(exchange.messageId, delivery.recipientAgentId);
         const threadState = result ? "replied" : stopped ? "stopped" : deliveryState(delivery.status);
         const replaced = index < lastUserIndex || index < (lastThreadIndex.get(thread.taskId) ?? index);
         if (!threadState || (awaitingReplyEnded(threadState) && replaced)) continue;
@@ -184,8 +186,7 @@ export function teammateThreadResults(
   for (const { exchange } of messages) {
     const delivery = exchange?.deliveries[0];
     if (exchange?.direction !== "outgoing" || exchange.recipientThread?.taskId !== taskId || !delivery) continue;
-    if (!stoppedDelivery(delivery.status) && delivery.status !== "failed")
-      answered.set(exchange.messageId, delivery.recipientAgentId);
+    if (!endedWithoutResult(delivery.status)) answered.set(exchange.messageId, delivery.recipientAgentId);
   }
   const sent = (
     message: Pick<ConversationMessage, "id" | "text" | "attachments" | "createdAt">,
@@ -297,6 +298,10 @@ function lastRequestIndexByThread(messages: readonly AgentMessage[]): Map<string
       last.set(exchange.recipientThread.taskId, index);
   });
   return last;
+}
+
+function endedWithoutResult(status: QueueDelivery["status"]): boolean {
+  return status === "failed" || stoppedDelivery(status);
 }
 
 function stoppedDelivery(status: QueueDelivery["status"]): boolean {
