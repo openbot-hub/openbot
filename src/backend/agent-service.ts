@@ -449,6 +449,7 @@ import {
   routineReportCheckPrompt,
 } from "./agent/routine-report-check";
 import { type RoutineReport, RoutineReportRetries } from "./agent/routine-report-retries";
+import { answerTurnIds, earlierRunTurnIds } from "./agent/routine-run-answer";
 import {
   type RoutineMutationOptions,
   RoutineOperationFailed,
@@ -569,7 +570,6 @@ import type { SignInRegion } from "./kimi-region";
 import type { LinkWallet } from "./link-wallet";
 import {
   channelLane,
-  type DeliveryContext,
   KEPT_DRAFT_SWEEP_INTERVAL_MS,
   type MailboxStore,
   MESSAGING_LANE,
@@ -886,13 +886,6 @@ interface WorkflowModelInput {
   model: string | null;
   effort: AgentReasoningEffort | null;
   light?: boolean;
-}
-
-function reportableTurnIds({ delivery, planContinuation }: DeliveryContext): string[] {
-  const { status, turnId } = delivery;
-  if (status !== "completed" && status !== "failed" && status !== "interrupted") return [];
-  const continued = (planContinuation?.turnIds ?? []).filter((id) => id !== turnId).toReversed();
-  return status === "completed" && turnId ? [turnId, ...continued] : continued;
 }
 
 export class AgentService extends EventEmitter<AgentServiceEvents> {
@@ -1563,6 +1556,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         listAgents: () => this.listAgents(),
         excludedAgents: () => new Set([...this.#duplication.pendingAgents(), ...this.#removal.deleting()]),
         isRunning: () => this.#initialized && !this.#stopping,
+        continuedRunEnded: (deliveryId) => {
+          const turnId = this.#mailbox.getDelivery(deliveryId)?.delivery.turnId;
+          if (turnId && this.#turn.isCompleting(turnId)) return;
+          Effect.runFork(this.#recoverRoutineReport(deliveryId).pipe(Effect.forkIn(this.#scope)));
+        },
         usageLimited: (agentId, routineId) =>
           this.#routineAtLimit(agentId, routineId) ??
           (!this.#usageLimits.mayDrain(agentId) &&
@@ -2884,12 +2882,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Effect.forEach(
             deliveryIds,
             (deliveryId) =>
-              this.#turn.relayUncontinuedAcknowledgement(agentId, deliveryId).pipe(
-                Effect.andThen(this.#recoverRoutineReport(deliveryId)),
-                Effect.catch((failure) =>
-                  Effect.sync(() => this.#emitError("failed_request_answer_failed", failure, agentId)),
+              this.#turn
+                .relayUncontinuedAcknowledgement(agentId, deliveryId)
+                .pipe(
+                  Effect.catch((failure) =>
+                    Effect.sync(() => this.#emitError("failed_request_answer_failed", failure, agentId)),
+                  ),
                 ),
-              ),
             { discard: true },
           ),
         turnRestarting: (turnId) => this.#turn.forgetEnded(turnId),
@@ -11918,7 +11917,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const route = this.#routines.cards.route(run);
     const context = this.#mailbox.getDelivery(deliveryId);
     if (!route || (!route.returnAnswer && !late) || !context) return;
-    const turnIds = late ? [late.turnId] : reportableTurnIds(context);
+    if (!late && context.delivery.status !== "completed" && earlierRunTurnIds(context).length === 0) return;
+    const turnIds = late ? [late.turnId] : answerTurnIds(context);
     if (turnIds.length === 0) return;
     const thread = this.#tasks.threadOfRoutine(run.agentId, run.routineId);
     if (thread?.taskId !== route.taskId || thread.taskId !== this.#mailbox.taskIdForDelivery(deliveryId)) return;

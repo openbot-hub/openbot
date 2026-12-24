@@ -70,6 +70,7 @@ import { OTHER_WORK_HOLDS } from "./drain-scheduler";
 import { historyExcerpt } from "./handoff-history";
 import { RoutineCards, type RoutineProviderFailure } from "./routine-cards";
 import { isNoUpdateAnswer, quietRoutineRun } from "./routine-quiet-runs";
+import { routineRunAnswer } from "./routine-run-answer";
 import {
   COMPLETE_ROUTINE_TOOL,
   localTimezone,
@@ -127,6 +128,7 @@ export interface RoutineHooks {
   isRunning(): boolean;
   usageLimited(agentId: string, routineId: string): boolean;
   awaitsRecovery?(deliveryId: string): boolean;
+  continuedRunEnded?(deliveryId: string): void;
   hasOwnModel?(agentId: string, routineId: string): boolean;
   waitsForBackup?(agentId: string, routineId: string): boolean;
   routineThread(
@@ -451,8 +453,9 @@ export class RoutineScheduler implements RoutineDueSource {
     const run = this.#routines.run(delivery.sender.runId);
     if (!run?.deliveryId) return null;
     if (!this.#endedWakes(run).some((wake) => wake.id === deliveryId)) return null;
-    const turnId = this.#mailbox.getDelivery(run.deliveryId)?.delivery.turnId;
-    const answer = turnId ? this.#routines.answerToHandOn(run.agentId, turnId)?.trim() : undefined;
+    const answer = routineRunAnswer(this.#mailbox.getDelivery(run.deliveryId), (turnId) =>
+      this.#routines.answerToHandOn(run.agentId, turnId),
+    )?.trim();
     return {
       status: run.status,
       error: run.error === null ? null : redactText(run.error),
@@ -1420,7 +1423,11 @@ export class RoutineScheduler implements RoutineDueSource {
       const failure = delivery.status === "failed" && delivery.turnId ? this.#providerFailure(run) : undefined;
       this.#transitionRunWithConversation(run, status, error, failure);
     }
-    if (ENDED_RUN_STATUSES.has(status)) this.#wakeWaitsAfterRun(run);
+    if (ENDED_RUN_STATUSES.has(status)) {
+      this.#wakeWaitsAfterRun(run);
+      const continued = this.#mailbox.getDelivery(delivery.id)?.planContinuation !== undefined;
+      if (continued) this.#hooks.continuedRunEnded?.(delivery.id);
+    }
     return true;
   }
 

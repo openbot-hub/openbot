@@ -53,6 +53,7 @@ export interface RoutineFlowsDependencies {
   };
   delivery(deliveryId: string): RoutineFlowDelivery | null;
   turnAnswer(agentId: string, turnId: string): string | null;
+  runAnswer(agentId: string, deliveryId: string): string | null;
   agentName(agentId: string): string;
   sendHandoff(input: {
     run: Pick<RoutineFlowRun, "id" | "routineId" | "routineName" | "scheduledFor">;
@@ -210,7 +211,7 @@ class RoutineFlows extends Context.Service<RoutineFlows, RoutineFlowsShape>()("o
         const recordOwnerStep = (run: RoutineFlowRun): boolean => {
           const delivery = run.deliveryId ? dependencies.delivery(run.deliveryId) : null;
           if (run.status === "succeeded") {
-            const output = delivery?.turnId ? dependencies.turnAnswer(run.agentId, delivery.turnId) : null;
+            const output = run.deliveryId ? dependencies.runAnswer(run.agentId, run.deliveryId) : null;
             return (
               store.addStep({
                 runId: run.id,

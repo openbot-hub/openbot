@@ -2066,9 +2066,12 @@ an agent with no finish check ends the run as before, because nobody watches the
 earlier run does not count. A run with no open plan step gets no check. The note
 (`routineRunContinuationPrompt`) tells the agent to check what it already sent and to end with the complete report,
 because only the last answer goes to the source chat. After a limit, or a continuation with no tool step and the
-same open steps, the thread and the source chat show "The agent stopped with open steps in its plan". When the last
-turn gives no answer or fails, or a provider stop or a restart ends it, the source chat gets the last earlier answer
-of the run (`answerBeforeContinuation`, `reportableTurnIds`). A run that the user stopped gets no report.
+same open steps, the thread and the source chat show "The agent stopped with open steps in its plan".
+The answer of a run is the answer of its last turn. When that turn is quiet, has only a filler, fails, or does not
+start, it is the last real answer of an earlier turn of the same run (`routine-run-answer.ts`). Each reader uses this
+rule: the source chat, the chat-app destination, the next agent of a flow, the OpenBot MCP server, and a wait that a
+run ends. When a continued run ends outside a turn, `continuedRunEnded` returns the missing report. A failed run still
+stops its flow. A run that the user stopped gives no answer.
 Channel routines, workflow steps, a run that works in the main chat for an older client, and a run that continues a
 wait do not continue in this way.
 

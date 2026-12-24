@@ -1801,7 +1801,11 @@ export class DrainScheduler {
         for (const item of batch) {
           const current = this.#mailbox.getDelivery(item.delivery.id)?.delivery;
           if (current?.status !== "running" || current.turnId !== response.turn.id) continue;
-          yield* this.#mailbox.markTerminal(item.delivery.id, "interrupted", null).pipe(toDeliveryStartFailed);
+          const reason =
+            item.delivery.sender.kind === "routine" && item.planContinuation
+              ? sourceText("error.backend.turnNotStarted")
+              : null;
+          yield* this.#mailbox.markTerminal(item.delivery.id, "interrupted", reason).pipe(toDeliveryStartFailed);
           if (channelDelivery && this.#channels)
             yield* this.#channels
               .deliveryFailed(item.delivery.id, this.#taskTurnEndedText(agent.id))

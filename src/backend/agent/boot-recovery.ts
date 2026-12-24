@@ -658,7 +658,7 @@ export class BootRecovery {
         this.#conversation.publishConversation(snapshot);
       }
     });
-    if (delivery.sender.kind === "routine" && !continuation && !requeued.has(delivery.id))
+    if (terminal === "completed" && delivery.sender.kind === "routine")
       yield* this.#hooks.recoverRoutineReport(delivery.id);
     yield* recoveryStep(() => {
       this.#mailboxSync.emitQueue(delivery.recipientAgentId);
