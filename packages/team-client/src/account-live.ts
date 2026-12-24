@@ -135,6 +135,7 @@ export function startAccountLiveClient(options: AccountLiveClientOptions): Accou
   let exhausted = false;
   let retryTimer: Timer | null = null;
   let retryAt = 0;
+  let backoffUntil = 0;
   let retryNotBefore = 0;
   let initialStateTimer: Timer | null = null;
   let pingTimer: Timer | null = null;
@@ -207,6 +208,7 @@ export function startAccountLiveClient(options: AccountLiveClientOptions): Accou
   };
 
   const retryOrStop = (delayMs: number) => {
+    backoffUntil = Date.now() + delayMs;
     if (failures < ACCOUNT_LIVE_RETRY_LIMIT) {
       scheduleRetry(delayMs);
       return;
@@ -232,7 +234,7 @@ export function startAccountLiveClient(options: AccountLiveClientOptions): Accou
   const resumeWait = (): number => {
     const now = Date.now();
     const sinceAttempt = Math.max(0, now - lastAttemptAt);
-    return Math.max(failures > 0 ? retryAt - now : 0, resumeGapMs - sinceAttempt);
+    return Math.max(failures > 0 ? backoffUntil - now : 0, resumeGapMs - sinceAttempt);
   };
 
   function drop(current: AccountLiveSocket, code: number, retryAfterMs = 0) {
