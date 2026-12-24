@@ -399,6 +399,13 @@ async function checkLongReplyPreviews() {
   pass(
     "Code in a long reply keeps its characters",
     (await shown(`${literal} ${link} is ready.`)) === `${literalText} AGENTS.md is ready.` &&
+      (await shown(
+        `Use \`https://example.com/users/<id>\`, \`https://*.example.com/*\` and \`www.<name>.com\`. ${intro} ${link}`,
+      )) ===
+        `Use https://example.com/users/<id>, https://*.example.com/* and www.<name>.com. ${intro} ${link}`.slice(
+          0,
+          180,
+        ) &&
       (await shown(`\`1. one\` is the first line. ${intro} ${link}`)) ===
         `1. one is the first line. ${intro} AGENTS.md`,
   );

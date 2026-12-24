@@ -9,8 +9,8 @@ import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 const PREVIEW_LIMIT = 180;
 const PREVIEW_SOURCE_LIMIT = 16 * PREVIEW_LIMIT;
 
-const LIST_NUMBER = /^(\d+)(?=[.)])/u;
-const WEB_ADDRESS_OR_MARK = /((?:https?:\/\/|(?<![\p{L}\p{N}_])www\.)[^\s<]*)|^[#>+-]|[\\`*_<\]~$@&]/gu;
+const MARK = /^[#>+-]|[\\`*_<\]~$@&]/gu;
+const LINK_OR_LIST_START = /^\d+(?=[.)])|(?:https?|ftp)(?=:\/\/)|www(?=\.)/giu;
 
 export function previewText(text: string): string {
   if (text.length <= PREVIEW_LIMIT) return text;
@@ -46,7 +46,5 @@ function withLiteralMarks(plain: string): string {
 }
 
 function escapeMarks(plain: string): string {
-  return plain
-    .replace(WEB_ADDRESS_OR_MARK, (match, address: string | undefined) => (address ? match : `\\${match}`))
-    .replace(LIST_NUMBER, "$1\\");
+  return plain.replace(MARK, "\\$&").replace(LINK_OR_LIST_START, "$&\\");
 }
