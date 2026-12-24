@@ -957,7 +957,7 @@ function sendErrorText(code: EmailErrorCode): string {
   }
 }
 
-function savedCopyReason(code: EmailErrorCode | null): string {
+function savedCopyReason(code: EmailErrorCode | null) {
   switch (code) {
     case "auth":
     case "app-password":
