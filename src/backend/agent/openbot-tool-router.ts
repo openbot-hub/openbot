@@ -736,7 +736,7 @@ export interface OpenBotToolRouterHooks {
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
   redactModelText(text: string): string;
-  runsTurn(agentId: string): boolean;
+  workingAgentIds(): ReadonlySet<string>;
   isDeleting(agentId: string): boolean;
   interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
@@ -3144,7 +3144,7 @@ export class OpenBotToolRouter {
         channels: this.#channels,
         listAgents: () => withoutWorkflowBuilder(this.#hooks.listAgents()),
         decodeAvatar: this.#avatarDecoder,
-        taskChannelId: channelId,
+        taskChannelId: channelId ? this.#channels.store.parentId(channelId) : channelId,
       });
     }
     if (params.tool === "send_to_channel") {
@@ -3408,7 +3408,7 @@ export class OpenBotToolRouter {
     }
 
     if (params.tool === "list_agents") {
-      const unresolved = this.#mailbox.unresolvedAgentIds();
+      const workingAgentIds = this.#hooks.workingAgentIds();
       const openWaits = this.#waits.countByAgent();
       const awaitedTeammates = this.#mailbox.awaitedTeammates();
       const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
@@ -3420,7 +3420,7 @@ export class OpenBotToolRouter {
         const waitingForAgents = [...(awaited ?? [])].filter((id) => reachableIds.has(id));
         const deliveries = this.#mailbox.listQueue(agent.id).deliveries;
         const queuedMessages = deliveries.filter((delivery) => delivery.status === "queued").length;
-        const working = this.#hooks.runsTurn(agent.id) || unresolved.has(agent.id);
+        const working = workingAgentIds.has(agent.id);
         const activeTurnId =
           this.#conversation.workingSnapshot(agent.id)?.activeTurnId ??
           this.#conversation.workingChannelSnapshots(agent.id).find((snapshot) => snapshot.activeTurnId)
@@ -3662,7 +3662,7 @@ export class OpenBotToolRouter {
       params.arguments,
       this.#sidebarLayout,
       () => new Set(withoutWorkflowBuilder(this.#hooks.listAgents()).map((agent) => agent.id)),
-      () => new Set(this.#channels.store.ids()),
+      () => new Set(this.#channels.store.listedIds()),
       this.#sidebarUnpinForTurn(senderAgentId, params.turnId, params.threadId),
     );
     if (sidebarResult) return sidebarResult;
@@ -4478,7 +4478,7 @@ export class OpenBotToolRouter {
     const target = yield* this.#captureApprovalReason(host, capture);
     if (typeof target !== "string") return target;
     const promptsForPermission = yield* host.promptsForPermission();
-    const channelName = channelId ? this.#channels.store.get(channelId).name : null;
+    const channelName = channelId ? this.#channels.store.channelName(channelId) : null;
     const reason = [
       target,
       promptsForPermission ? sourceText("status.agent.screenCapturePermissionNext") : null,
@@ -4541,7 +4541,7 @@ export class OpenBotToolRouter {
       command: null,
       cwd: null,
       reason: channelId
-        ? `${reason} ${sourceText("status.agent.creditMediaChannel", { channel: this.#channels.store.get(channelId).name })}`
+        ? `${reason} ${sourceText("status.agent.creditMediaChannel", { channel: this.#channels.store.channelName(channelId) })}`
         : reason,
       grantRoot: null,
       permissions: null,
@@ -5778,7 +5778,7 @@ export class OpenBotToolRouter {
       const receipt = yield* this.#mailbox
         .enqueue({
           sender: { kind: "agent", agentId: senderAgentId },
-          senderChannelId: channelId,
+          senderChannelId: this.#channels.store.parentId(channelId),
           ...(requesterIds.length > 0 ? { requesterIds } : {}),
           recipientAgentIds: [senderAgentId],
           text: args.text,

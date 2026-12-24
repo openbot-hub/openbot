@@ -1440,6 +1440,24 @@ snapshot. The iPhone Live Activity shows "Step N of M" while one agent works. Th
 push and the app's own update read the same value, so the two agree. A host without the capability
 never sends it, so the phone shows no step.
 
+### Working agents
+
+`agent-working-list-v1` (protocol 10) names each agent that works now (see
+`team-protocol/agent-working-list-v1.ts`). It adds `workingAgents` beside the frozen keys of the
+`snapshot` of the `runtime-snapshot` event: one entry with `botId` for each agent that `list_agents`
+calls "working", in any chat, channel or thread. The `work` list of the snapshot stays at 3 agents and
+4 failures: it gives the Dynamic Island and the Live Activity their text. The host adds the field only
+for a connection that advertises the capability, and filters it as the rest of the snapshot.
+
+The channel, messaging and thread services keep the turn events of their own work from the clients. So
+the backend sends a new runtime snapshot when such a turn starts for an agent that is not in the last
+list, and when an agent of the last list stops. A plain turn in the agent's own chat sends no extra
+snapshot, unless a client read the list during the turn.
+
+The sidebar and the avatars of the desktop, the web client and the phone show the agents of the list
+as working. When the field is present, a client does not put work outside the agent's own chat into
+that chat. A host without the capability never sends it, so a client shows what it showed before.
+
 ### Queue window
 
 `queue-window-v1` keeps the queue snapshot of a long-lived agent inside one WebRTC frame. The
@@ -1694,6 +1712,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-speed-v1` | The speed of the agent: standard, fast or ultrafast. Its model list adds the Ultrafast tier ids and the Claude models, which `agent-fast-mode-v1` leaves out. A client that advertises it asks the user to confirm the price before it turns on a faster speed for a Claude agent. The access is that of `agent-fast-mode-v1`. A client uses it in place of `agent-fast-mode-v1` when the host has both. Protocol 9 only | `agentAdmin` |
 | `agent-folders-v1` | The folders that an agent can change besides its workspace, and the folders in them that it must not change: read, add, remove, exclude, include. Lists the folders in one host folder (no files, no hidden folders, at most 500), with the home folder and at most 32 disks, so that a phone or the desktop app of a member can pick one. The host checks each folder as the desktop folder picker does (`src/main/agent-folders.ts`). Protocol 9 only | `agentFolders` |
 | `channel-folders-v1` | The folders of a group chat, which all its member agents can change: read, add, remove, and a list of the folders in one host folder, as `agent-folders-v1` gives. The host checks each folder as the desktop folder picker does (`src/main/channel-folders.ts`). Owner and admin only. Protocol 10 only | `channelFolders` |
+| `channel-threads-v1` | The side threads of the group chats: list, create, rename, archive, restore, delete (`/v1/channel-threads/list`, `/command`). Each member who sees the channel can use them; only an owner or an admin can delete one. Messages use the channel routes with the thread ID. Only the desktop app and the web client advertise it; for another client, the host adds the agent contexts of the threads to the channel (see [Channel side threads](channels-and-messaging.md#channel-side-threads)). Protocol 10 only | none: each member, for a channel they can see |
 | `agent-instructions-v1` | Read and save the instruction file at the root of an agent's workspace (`AGENTS.md`, or `CLAUDE.md` in an older workspace). A save sends the text that the edit started from; the host refuses it with 409 when the file changed. The workspace path does not cross the wire, and a client cannot show the file in its file manager. Protocol 9 only | `agentInstructions` |
 | `browser-profiles-v1` | Named browser profiles of the host: list, create, rename, recolor, clear, delete, and the profile of each agent. One route, `/v1/browser/tab-profiles`, also answers a member: the profile label of each tab that the member can see. Cookies and site data stay on the host. Advertised when the host has `browserProfiles` | `agentAdmin` |
 | `browser-proxies-v1` | Saved proxies of the host's named browser profiles: list, save, delete, and the proxy of each named profile (`/v1/admin/browser-proxies`, `/save`, `/delete`, `/v1/admin/browser-profiles/proxy`). The list also has the computers of members, and `/computer` adds the computer of the member who sends it; no member can add the computer of another. A password goes to the host only in a save request and never comes back. Advertised when the host has `browserProfiles` | `agentAdmin` |

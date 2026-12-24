@@ -205,6 +205,8 @@ export const messages = {
     "{provider}이(가) 제시간에 응답하지 않았어요. 컴퓨터가 바쁜 것 같아요. 제공자를 새로 고쳐 다시 시도해 주세요.",
   "error.provider.stoppedBeforeStart":
     "이 메시지가 시작되기 전에 {provider}이(가) 멈췄어요. 메시지를 다시 보내 주세요.",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider}이(가) 준비되지 않아 이 메시지가 시작되지 않았어요. 잠시 기다린 다음 메시지를 다시 보내 주세요.",
   "error.provider.taskStartFailed":
     "{provider}이(가) 이 작업을 시작하지 못했어요. 다시 시도하거나 제공자에서 {provider}을(를) 다시 시작하세요.",
   "error.provider.taskTurnEnded": "{provider}이(가) 이 작업을 끝내기 전에 멈췄어요. 다시 시도해 주세요.",
@@ -806,6 +808,10 @@ export const messages = {
     "{provider}이(가) 이 채팅의 최신 버전을 불러오지 못했어요. 메시지를 다시 보내 주세요.",
   "error.provider.acpModelNotOffered":
     "{provider}에서 지금 {model}을(를) 제공하지 않아요. 이 에이전트에 다른 모델을 선택한 후 다시 시도해 주세요.",
+  "error.provider.acpModelNotFound":
+    "{provider}에서 {model} 모델을 찾을 수 없어요. 이 에이전트에 다른 모델을 선택한 후 메시지를 다시 보내 주세요.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider}에서 이 에이전트의 모델을 찾을 수 없어요. 이 에이전트에 다른 모델을 선택한 후 메시지를 다시 보내 주세요.\n{detail}",
   "error.provider.piStopped": "Pi가 실행 중이 아니에요. Pi를 연결한 후 다시 시도해 주세요.",
   "error.provider.piStartTimeout":
     "{provider} 시작에 너무 오래 걸렸어요. {provider}을(를) 다시 시작한 후 다시 시도해 주세요.",

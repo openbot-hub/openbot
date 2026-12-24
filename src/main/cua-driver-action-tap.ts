@@ -423,6 +423,31 @@ function stepInForeground(step: DynamicRecord): DynamicRecord {
   );
 }
 
+const MOVE_CURSOR_TOOL = "move_cursor";
+const HOVER_STEPS: ReadonlySet<string> = new Set([MOVE_CURSOR_TOOL, "hover", "mouse_move"]);
+const WINDOW_HOVER_REFUSAL =
+  "OpenBot sent nothing: on this desktop, move_cursor (hover) with a window target is not available, because it can stop the user's keyboard. Do not send it again. Read controls that show only on hover with get_window_state and act on their element_token, and leave the hover out of run_steps.";
+
+function hoversWindow(line: string): boolean {
+  if (!line.includes('"target"')) return false;
+  const parsed = parseAnswerLine(line);
+  if (parsed?.method !== "call" || !isDynamicRecord(parsed.args)) return false;
+  if (parsed.name === MOVE_CURSOR_TOOL) return targetsWindow(parsed.args);
+  const { steps } = parsed.args;
+  return parsed.name === RUN_STEPS_TOOL && Array.isArray(steps) && steps.some(stepHoversWindow);
+}
+
+function stepHoversWindow(step: unknown): boolean {
+  if (!isDynamicRecord(step)) return false;
+  if (typeof step.tool === "string")
+    return HOVER_STEPS.has(step.tool) && (targetsWindow(step) || targetsWindow(step.args));
+  return [...HOVER_STEPS].some((name) => targetsWindow(step[name]));
+}
+
+function targetsWindow(args: unknown): boolean {
+  return isDynamicRecord(args) && isDynamicRecord(args.target) && args.target.kind === "window";
+}
+
 const WINDOW_READ_TOOL = "get_window_state";
 const SCREENSHOT_FILE = "screenshot_out_file";
 const EMPTY_SCREENSHOT_FILE = /"screenshot_out_file"\s*:\s*""/u;
@@ -841,11 +866,8 @@ function sessionCallLine(tool: string, { connectionId, label }: DriverSession): 
   return `${JSON.stringify({ method: "call", name: tool, args, session_id: connectionId, observation_origin: "mcp_proxy" })}\n`;
 }
 
-function stoppedAnswer(): Buffer {
-  return Buffer.from(
-    `${JSON.stringify({ ok: false, error: sourceText("error.computerUse.stoppedByUser") })}\n`,
-    "utf8",
-  );
+function refusedAnswer(error: string): Buffer {
+  return Buffer.from(`${JSON.stringify({ ok: false, error })}\n`, "utf8");
 }
 
 function callDriverSession(
@@ -1326,7 +1348,12 @@ export class CuaDriverActionTap {
       launchLine: string | null,
     ) => {
       if (isStopped(agent) && request.tool !== null) {
-        answers.reply(stoppedAnswer());
+        answers.reply(refusedAnswer(sourceText("error.computerUse.stoppedByUser")));
+        settle?.();
+        return;
+      }
+      if (this.#foregroundInput && hoversWindow(line)) {
+        answers.reply(refusedAnswer(WINDOW_HOVER_REFUSAL));
         settle?.();
         return;
       }

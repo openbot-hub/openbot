@@ -1,6 +1,6 @@
 import { fileReferenceName, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
-import { nestedMarkdownFence, settledBeforeNestedMarkdown } from "@openbot/contracts/chat-code-fence";
+import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
 import {
   blockChatMath,
   chatMathBlockInterrupts,
@@ -11,8 +11,9 @@ import {
 import { type ChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
 import { type DashboardPageBlocks, dashboardPageBlocks } from "@openbot/contracts/dashboard-page-document";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
+import { dashboardPageActionId, dashboardPageLinkId, mailLinkAddress } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
+import { lexStreamedMarkdown, type StreamedMarkdown } from "@openbot/contracts/markdown-stream";
 import { replyTables } from "@openbot/contracts/markdown-tables";
 import { lexWrappedReply } from "@openbot/contracts/markdown-wrapper-tags";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
@@ -60,6 +61,7 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
   math?: boolean | undefined;
   onAction?: ((action: string, label: string) => void) | undefined;
   actionState?: ((action: string) => MarkdownActionState | undefined) | undefined;
+  mailLinks?: boolean | undefined;
 };
 
 export type MarkdownActionState = "chosen" | "other";
@@ -242,38 +244,6 @@ function lexBlockTokens(body: string, parser = markdown, fromAgent = false): Tok
   return tokens;
 }
 
-interface StreamedTokens {
-  parser: Marked;
-  body: string;
-  tokens: TokensList;
-}
-
-function lexStreamingTokens(body: string, previous: StreamedTokens | undefined, parser: Marked): TokensList {
-  if (previous?.parser !== parser || !body.startsWith(previous.body) || Object.keys(previous.tokens.links).length > 0) {
-    return parser.lexer(body);
-  }
-  let kept = previous.tokens.length - 1;
-  while (kept > 0 && previous.tokens[kept]?.type === "space") kept -= 1;
-  while (kept > 0 && previous.tokens[kept]?.type !== "space") kept -= 1;
-  const before = previous.tokens[kept - 1];
-  if (before?.type === "list" || (before?.type === "code" && before.codeBlockStyle === "indented")) kept -= 1;
-  const openMath = previous.tokens.findIndex(
-    (token, index) =>
-      index < kept &&
-      token.type !== "blockMath" &&
-      token.type !== "code" &&
-      chatMathBlockStart(token.raw) !== undefined,
-  );
-  if (openMath !== -1) kept = openMath;
-  const settled = previous.tokens.slice(0, settledBeforeNestedMarkdown(previous.tokens, kept));
-  const settledLength = settled.reduce((length, token) => length + token.raw.length, 0);
-  const previousLength = previous.tokens.reduce((length, token) => length + token.raw.length, 0);
-  if (settled.length === 0 || previousLength !== previous.body.length) return parser.lexer(body);
-  const tail = parser.lexer(body.slice(settledLength));
-  if (Object.keys(tail.links).length > 0) return parser.lexer(body);
-  return Object.assign([...settled, ...tail], { links: tail.links });
-}
-
 function lexInlineTokens(body: string, parser = markdown): Token[] {
   const key = `${parserName(parser)}:${body}`;
   const cached = inlineLexerCache.get(key);
@@ -292,7 +262,7 @@ export function markdownBlocks(body: string): DashboardPageBlocks {
 }
 
 export function MarkdownMessageText(props: MarkdownMessageTextProps) {
-  let streamed: StreamedTokens | undefined;
+  let streamed: StreamedMarkdown | undefined;
   const tokens = createMemo(() => {
     const parser = props.math === false ? markdownWithoutMath : props.agentReply ? replyMarkdown : markdown;
     const fromAgent = props.agentReply === true || props.agentText === true;
@@ -302,8 +272,8 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       return wrapped ?? lexBlockTokens(props.body, parser, fromAgent);
     }
     const body = props.body.replace(/\r\n?/gu, "\n");
-    const wrapped = fromAgent ? lexWrappedReply(parser, body, { previous: streamed?.tokens }) : undefined;
-    const tokens = wrapped ?? lexStreamingTokens(body, streamed, parser);
+    const wrapped = fromAgent ? lexWrappedReply(parser, body, { previous: streamed }) : undefined;
+    const tokens = wrapped ?? lexStreamedMarkdown(parser, body, streamed);
     streamed = { body, tokens, parser };
     return tokens;
   });
@@ -339,6 +309,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       remoteContent: props.remoteContent,
       onAction: props.onAction,
       actionState: props.actionState,
+      mailLinks: props.mailLinks,
       fileDirectory: fileDirectory(),
     }),
   );
@@ -380,6 +351,7 @@ export function MarkdownInlineText(
     onOpenTag: props.onOpenTag,
     linkFavicons: props.linkFavicons,
     remoteContent: props.remoteContent,
+    mailLinks: props.mailLinks,
     fileDirectory: messageFileDirectory(tokens()),
   });
   return <MarkdownInline tokens={tokens()} content={contentProps()} />;
@@ -899,7 +871,10 @@ function MarkdownInline(props: {
                 </Show>
               );
             }
-            const url = safeBrowserUrl(token.href);
+            const url =
+              (props.content.mailLinks === true && /mailto:/iu.test(token.raw) && !isMaskedLinkTarget(token.href)
+                ? mailLinkAddress(token.href)
+                : null) ?? safeBrowserUrl(token.href);
             if (url)
               return (
                 <MessageLink
