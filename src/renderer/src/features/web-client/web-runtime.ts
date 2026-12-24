@@ -126,6 +126,7 @@ import {
   isTeamPresenceSnapshot,
   withAudioModels,
   withFastServiceTiers,
+  withFixedEffortModels,
   withKeptModels,
   withModelInputs,
   withModelListings,
@@ -152,6 +153,10 @@ import {
   AGENT_FAST_MODE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_FIRST_REQUEST_CAPABILITY } from "@openbot/contracts/team-protocol/agent-first-request-v1";
+import {
+  AGENT_MODEL_FIXED_EFFORT_CAPABILITY,
+  AGENT_MODEL_FIXED_EFFORT_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-model-fixed-effort-v1";
 import {
   AGENT_MODEL_INPUTS_CAPABILITY,
   AGENT_MODEL_INPUTS_ROUTES,
@@ -2306,7 +2311,7 @@ export function createWebWorkspaceRuntime(
         isClientAgentModelOption,
         "models",
       )(await request("GET", TEAM_API_ROUTES.agents.models));
-      const [fast, listings, steering, kept, inputs, hearing] = await Promise.all([
+      const [fast, listings, steering, kept, inputs, hearing, fixedEfforts] = await Promise.all([
         capabilities.includes(AGENT_SPEED_CAPABILITY)
           ? request("POST", AGENT_SPEED_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
           : capabilities.includes(AGENT_FAST_MODE_CAPABILITY)
@@ -2327,12 +2332,18 @@ export function createWebWorkspaceRuntime(
         capabilities.includes(VOICE_MESSAGE_AUDIO_CAPABILITY)
           ? request("POST", VOICE_MESSAGE_AUDIO_ROUTES.models, {}).then(decodeAgentSteeringModels, () => [])
           : [],
+        capabilities.includes(AGENT_MODEL_FIXED_EFFORT_CAPABILITY)
+          ? request("POST", AGENT_MODEL_FIXED_EFFORT_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
+          : [],
       ]);
       return withWorkspaceOnlyLimit(
         withAudioModels(
           withModelInputs(
             withSteeringModels(
-              withKeptModels(withModelListings(withFastServiceTiers(models, fast), listings), kept),
+              withKeptModels(
+                withModelListings(withFixedEffortModels(withFastServiceTiers(models, fast), fixedEfforts), listings),
+                kept,
+              ),
               steering,
             ),
             inputs,

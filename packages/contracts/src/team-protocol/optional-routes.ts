@@ -23,6 +23,7 @@ import { AGENT_MEMORIES_CODECS } from "./agent-memories-v1";
 import { AGENT_MEMORY_ARCHIVE_CODECS } from "./agent-memory-archive-v1";
 import { AGENT_MEMORY_LIMIT_CODECS } from "./agent-memory-limit-v1";
 import { AGENT_MEMORY_SOURCE_CODECS } from "./agent-memory-source-v1";
+import { AGENT_MODEL_FIXED_EFFORT_CODECS } from "./agent-model-fixed-effort-v1";
 import { AGENT_MODEL_INPUTS_CODECS } from "./agent-model-inputs-v1";
 import { AGENT_NEW_CHAT_CODECS } from "./agent-new-chat-v1";
 import { AGENT_NOTIFICATION_LEVELS_CODECS } from "./agent-notification-levels-v1";
@@ -319,6 +320,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...MODEL_STEERING_CODECS,
   ...VOICE_MESSAGE_AUDIO_CODECS,
   ...SPOKEN_MESSAGE_CODECS,
+  ...AGENT_MODEL_FIXED_EFFORT_CODECS,
   ...AGENT_MODEL_INPUTS_CODECS,
   ...PROVIDER_MODEL_SOURCE_CODECS,
   ...MODEL_VISIBILITY_CODECS,

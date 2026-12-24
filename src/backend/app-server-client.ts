@@ -21,6 +21,7 @@ import {
 } from "./agent-client";
 import { cliSpawnTarget, codexReportsThreadMcpTools } from "./cli";
 import { CodexCommandWaits } from "./codex-command-waits";
+import { noteListedEffort, withFixedEffort } from "./codex-fixed-efforts";
 import { codexRefusedFolders, type SandboxFolders, sandboxFolderNames } from "./codex-sandbox-log";
 import { sessionWaitTargets } from "./codex-session-waits";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
@@ -1005,11 +1006,12 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #send = Effect.fn("CodexAppServer.send")(function* <T>(
     this: CodexAppServerClient,
     method: string,
-    params: unknown,
+    input: unknown,
     decoder: ResponseDecoder<T>,
     timeoutMs: number,
     continuing = false,
   ) {
+    const params = withFixedEffort(() => this.homeDirectory(), method, input);
     const id = this.#nextId++;
     const child = this.#process;
     const sentAt = Date.now();
@@ -1045,10 +1047,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
           }
           resume(
             Effect.try({
-              try: () =>
-                decoder(
-                  method === "model/list" && isRecord(value) ? withListedModelIds(value, this.#hearingModels) : value,
-                ),
+              try: () => decoder(method === "model/list" && isRecord(value) ? this.#readModelList(value) : value),
               catch: (cause) => new ProviderClientOperationError({ cause }),
             }),
           );
@@ -1098,6 +1097,14 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       ),
     );
   });
+
+  #readModelList(response: DynamicRecord): DynamicRecord {
+    const listed = withListedModelIds(response, this.#hearingModels);
+    if (!Array.isArray(listed.data)) return listed;
+    for (const item of listed.data)
+      if (isRecord(item) && isString(item.model)) noteListedEffort(this.homeDirectory(), item.model.trim(), item);
+    return listed;
+  }
 
   #trackSteer(method: string, params: unknown): SteerInFlight | null {
     if (

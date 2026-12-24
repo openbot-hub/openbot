@@ -59,6 +59,7 @@ import {
   type SidebarLayoutSnapshot,
   withAudioModels,
   withFastServiceTiers,
+  withFixedEffortModels,
   withKeptModels,
   withModelInputs,
   withModelListings,
@@ -91,6 +92,10 @@ import {
 import { AGENT_FIRST_REQUEST_CAPABILITY } from "@openbot/contracts/team-protocol/agent-first-request-v1";
 import { AGENT_HIDDEN_CAPABILITY, AGENT_HIDDEN_ROUTES } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import { AGENT_MEET_MODEL_CAPABILITY, MEET_MODEL_ROUTE } from "@openbot/contracts/team-protocol/agent-meet-model-v1";
+import {
+  AGENT_MODEL_FIXED_EFFORT_CAPABILITY,
+  AGENT_MODEL_FIXED_EFFORT_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-model-fixed-effort-v1";
 import {
   AGENT_MODEL_INPUTS_CAPABILITY,
   AGENT_MODEL_INPUTS_ROUTES,
@@ -724,6 +729,14 @@ export function agentIpcHandlers({
                     })
                     .pipe(Effect.orElseSucceed(() => []))
                 : Effect.succeed([]);
+              const fixedEfforts = remoteServers.supportsCapability(serverId, AGENT_MODEL_FIXED_EFFORT_CAPABILITY)
+                ? remoteServers
+                    .request(serverId, AGENT_MODEL_FIXED_EFFORT_ROUTES.list, decodeAgentSteeringModels, {
+                      method: "POST",
+                      body: {},
+                    })
+                    .pipe(Effect.orElseSucceed(() => []))
+                : Effect.succeed([]);
               const hearing = remoteServers.supportsCapability(serverId, VOICE_MESSAGE_AUDIO_CAPABILITY)
                 ? remoteServers
                     .request(serverId, VOICE_MESSAGE_AUDIO_ROUTES.models, decodeAgentSteeringModels, {
@@ -732,15 +745,21 @@ export function agentIpcHandlers({
                     })
                     .pipe(Effect.orElseSucceed(() => []))
                 : Effect.succeed([]);
-              const [options, fastModels, listed, steered, keptModels, modelInputs, audioModels] = yield* Effect.all(
-                [models, fast, listings, steering, kept, inputs, hearing],
-                { concurrency: "unbounded" },
-              );
+              const [options, fastModels, listed, steered, keptModels, modelInputs, audioModels, fixedModels] =
+                yield* Effect.all([models, fast, listings, steering, kept, inputs, hearing, fixedEfforts], {
+                  concurrency: "unbounded",
+                });
               return withWorkspaceOnlyLimit(
                 withAudioModels(
                   withModelInputs(
                     withSteeringModels(
-                      withKeptModels(withModelListings(withFastServiceTiers(options, fastModels), listed), keptModels),
+                      withKeptModels(
+                        withModelListings(
+                          withFixedEffortModels(withFastServiceTiers(options, fastModels), fixedModels),
+                          listed,
+                        ),
+                        keptModels,
+                      ),
                       steered,
                     ),
                     modelInputs,

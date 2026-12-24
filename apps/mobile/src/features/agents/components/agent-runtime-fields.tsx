@@ -317,7 +317,7 @@ export function AgentRuntimeFields({
             <Typography.Paragraph>{t("mobile.agent.runtime.reasoning")}</Typography.Paragraph>
           </SettingsRow>
         ) : null}
-        {showsModel && !fixedSettings ? (
+        {showsModel && !fixedSettings && selected?.reasoningEffortConfigurable !== false ? (
           <SettingsRow
             trailing={
               <SettingsPicker<string>
