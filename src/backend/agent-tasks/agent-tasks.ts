@@ -209,6 +209,7 @@ export class AgentTasks implements TaskLanes {
   readonly #progressPublish = new Map<string, NodeJS.Timeout>();
   readonly #turnEndWaiters = new Map<string, Set<Deferred.Deferred<void>>>();
   readonly #pendingReports = new Map<string, number>();
+  readonly #closedWithWork = new Set<string>();
   readonly #archiveWhenIdle = new Map<string, string>();
   readonly #pendingRoutineArchives = new Map<string, { agentId: string; threadId: string; background: boolean }>();
   readonly #briefTurns = new Map<string, TaskBrief>();
@@ -753,6 +754,7 @@ export class AgentTasks implements TaskLanes {
     this.#userStops.delete(task.taskId);
     this.#reportResults.delete(task.taskId);
     this.#turnEndWaiters.delete(task.taskId);
+    this.#closedWithWork.delete(task.taskId);
     this.#store.delete(task.taskId);
     this.changed(task.agentId);
   }
@@ -764,6 +766,17 @@ export class AgentTasks implements TaskLanes {
   close(task: AgentThreadRecord): void {
     this.#closeQuietly(task);
     this.changed(task.agentId);
+  }
+
+  closeWithWork(task: AgentThreadRecord): void {
+    this.#closedWithWork.add(task.taskId);
+    this.close(task);
+  }
+
+  threadClosedWithWork(agentId: string, threadId: string | null): AgentThreadRecord | null {
+    if (threadId === null || this.#closedWithWork.size === 0) return null;
+    const task = this.#store.taskForThread(threadId);
+    return task && task.agentId === agentId && this.#closedWithWork.has(task.taskId) ? task : null;
   }
 
   archiveStartedWhenIdle(agentId: string, taskId: string): void {
@@ -807,6 +820,7 @@ export class AgentTasks implements TaskLanes {
 
   reopen(task: AgentThreadRecord): void {
     if (task.closedAt !== null) this.#requireRoom(task.agentId, task.routineId);
+    this.#closedWithWork.delete(task.taskId);
     this.#store.reopen(task.taskId);
     this.#hooks.reopened?.(task);
     this.#conversation.registerTaskThread(task.agentId, task.threadId);
@@ -912,6 +926,7 @@ export class AgentTasks implements TaskLanes {
       this.#stoppedTurns.delete(taskId);
       this.#userStops.delete(taskId);
       this.#reportResults.delete(taskId);
+      this.#closedWithWork.delete(taskId);
     }
     this.#store.deleteForAgent(agentId);
   }
@@ -1084,7 +1099,7 @@ export class AgentTasks implements TaskLanes {
   ): Effect.fn.Return<OpenBotToolResponse> {
     const task = this.#startedBy(caller.agentId, taskId);
     if (!task) return openBotToolFailure(sourceText("error.backend.taskNotFound"));
-    if (task.closedAt === null) {
+    if (task.closedAt === null || !this.#finished(task) || this.#hooks.backgroundWork(task.agentId, task.threadId)) {
       const closed = yield* this.#hooks.closeTask(caller.agentId, task.taskId).pipe(
         Effect.as(true),
         Effect.catch((failure) =>
