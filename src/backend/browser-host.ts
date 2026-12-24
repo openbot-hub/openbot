@@ -97,6 +97,7 @@ import {
   currentTabUrl,
   hasHistoryEntry,
   type KeepQueueBlocked,
+  restoreFocusTakenByPage,
   restoreWebContentsFocus,
   toPublicTab,
 } from "./browser-host-tab";
@@ -5311,8 +5312,7 @@ export class BrowserHost {
     const restoreFocusAfterCommit = () => {
       const previous = focusedBeforeCommit;
       focusedBeforeCommit = null;
-      if (previous && contents.isFocused() && BrowserWindow.getFocusedWindow())
-        restoreWebContentsFocus(previous, contents);
+      restoreFocusTakenByPage(previous, contents);
     };
     const focusPersonRequestedPage = () => {
       if (!focusPageAtCommit) return false;
@@ -5416,6 +5416,7 @@ export class BrowserHost {
         },
         createWindow: (options) => {
           if (popup) return popup.contents;
+          const previouslyFocused = this.#focusedContentsOutsideTabs();
           popup = this.#createTab(
             randomUUID(),
             url,
@@ -5444,6 +5445,7 @@ export class BrowserHost {
           this.#emitChanged();
           this.#schedulePersist();
           const created = popup;
+          setImmediate(() => restoreFocusTakenByPage(previouslyFocused, created.contents));
           void runCauseEffect(
             enqueueTabOperation(
               created,
