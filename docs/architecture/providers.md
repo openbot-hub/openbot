@@ -2277,7 +2277,8 @@ Mistral was signed out (#37621). So on macOS every Mistral process gets `VIBE_TO
 (`MISTRAL_ENV`), which keeps the tokens in that file. The sandbox does not get Keychain access: a
 confined agent could then delete or replace the login keychain, as for Gemini (#2988). File mode does
 not read a Keychain sign-in, so a macOS user of an older OpenBot signs in one more time, and `vibe` in
-a terminal keeps its own sign-in. The variable does not move an API key of the older sign-in.
+a terminal keeps its own sign-in until Disconnect: in file mode, the sign-out of Vibe also deletes and
+revokes the Keychain sign-in (`_clear_leftover_keyring`, checked in the source of Vibe 3.2.9). The variable does not move an API key of the older sign-in.
 
 `MISTRAL_API_KEY` in OpenBot's environment also signs in. A signed-out process answers
 `session/new` with `-32000` and "Missing API key for mistral provider.". Sign out starts the ACP
