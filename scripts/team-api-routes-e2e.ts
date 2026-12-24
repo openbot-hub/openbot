@@ -971,7 +971,7 @@ import {
   runDashboardPageTool,
 } from "../src/backend/agent/dashboard-page-tools";
 import { CustomWidgetInputFailed, runCustomWidgetTool } from "../src/backend/agent/custom-widget-tools";
-import { GeminiLiveVoice } from "../src/backend/agent/gemini-live-voice";
+import { type GeminiLiveReply, GeminiLiveVoice } from "../src/backend/agent/gemini-live-voice";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "../src/backend/agent/inactive-attention-request";
 import type { LiveVoiceRelayed, LiveVoiceReply } from "../src/backend/agent/live-voice";
 import { SteerUnsupportedError } from "../src/backend/agent/queue-controls";
@@ -3965,7 +3965,7 @@ let geminiStopped: (() => void) | null = null;
 let geminiSendGate: Promise<void> | null = null;
 let geminiSendsStarted = 0;
 const geminiSends: { agentId: string; relayed: LiveVoiceRelayed; senderId: string | null; privileged: boolean }[] = [];
-const geminiReplies = new Map<string, LiveVoiceReply>();
+const geminiReplies = new Map<string, GeminiLiveReply>();
 const geminiTurns = new Map<string, string>();
 const geminiListeners = new Set<(event: GeminiLiveEvent, memberId: string | null) => void>();
 const geminiVoice = new GeminiLiveVoice({
@@ -24727,7 +24727,7 @@ try {
     {
       const sharedStart = await call("POST", route.start, { token: bobToken, ...v10, json: start });
       const sharedSessionId = String(field(sharedStart.body, "sessionId"));
-      const askShared = async (callId: string, request: string, turnId: string, reply: LiveVoiceReply) => {
+      const askShared = async (callId: string, request: string, turnId: string, reply: GeminiLiveReply) => {
         await call("POST", route.ask, {
           token: bobToken,
           ...v10,
@@ -24775,6 +24775,48 @@ try {
           ["shared-9", "Done."],
         ]),
         sharedAnswers(),
+      );
+      const answeredBefore = sharedAnswers().length;
+      const partOne = { turnId: "turn-5", text: "Page one has **three** files." };
+      const partTwo = "Page two has secret-in-answer.";
+      const continued = [
+        await askShared("later-1", "Read both pages", "turn-6", { success: true, text: partTwo, earlier: [partOne] }),
+        await askShared("later-2", "Read three pages", "turn-8", {
+          ...stoppedReply,
+          earlier: [{ turnId: "turn-7", text: "Page three is empty." }],
+        }),
+        await askShared("later-3", "Read page four", "turn-10", {
+          success: true,
+          note: true,
+          text: "The agent finished and gave no answer.",
+          earlier: [{ turnId: "turn-9", text: "Page four is empty." }],
+        }),
+        await askShared("later-4", "Read five and six", "turn-12", {
+          success: true,
+          text: "Page six is empty.",
+          earlier: [{ turnId: "turn-11", text: "Page five is empty." }],
+        }),
+        await askShared("later-5", "Be quick", "turn-12", { success: true, text: "Page six is empty." }),
+        await askShared("later-6", "Read the long page", "turn-14", {
+          success: true,
+          text: "The end.",
+          earlier: [{ turnId: "turn-13", text: "word ".repeat(140).trim() }],
+        }),
+      ];
+      for (const answer of continued) answer();
+      geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
+      await bobSocket.until(() => sharedAnswers().length >= answeredBefore + continued.length);
+      check(
+        "a request that the agent continued gets its earlier answers and its last one in one redacted answer event",
+        isDeepStrictEqual(sharedAnswers().slice(answeredBefore), [
+          ["later-1", "Page one has three files. Page two has REDACTED."],
+          ["later-2", "Page three is empty. The user stopped the agent."],
+          ["later-3", "Page four is empty."],
+          ["later-4", "Page five is empty."],
+          ["later-5", "Page six is empty."],
+          ["later-6", `[long answer]\n${"word ".repeat(140).trim()}\n\nThe end.`],
+        ]),
+        sharedAnswers().slice(answeredBefore),
       );
       await call("POST", route.stop, { token: bobToken, ...v10, json: { sessionId: sharedSessionId } });
     }

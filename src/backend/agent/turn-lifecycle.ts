@@ -1578,14 +1578,18 @@ export class TurnLifecycle {
       this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.id);
     }
     this.#conversation.emitConversation(snapshot);
+    this.#emitQueueOrRetry(agentId);
+    this.#hooks.emitRuntimeSnapshot();
+  }).bind(this);
+
+  #emitQueueOrRetry(agentId: string): void {
     try {
       this.#mailboxSync.emitQueue(agentId);
     } catch (error) {
       this.#hooks.emitError("delivery_reconciliation_pending", error, agentId);
       this.#mailboxSync.retryDeliveryReconciliation(agentId);
     }
-    this.#hooks.emitRuntimeSnapshot();
-  }).bind(this);
+  }
 
   #workspaceRoots(agentId: string): Effect.Effect<readonly string[]> {
     const path = this.#store.get(agentId)?.workspacePath;
@@ -5656,7 +5660,9 @@ export class TurnLifecycle {
                 this.#completingTurns.delete(turnId);
                 this.#forgetItemTurns(turnId);
                 this.#quietChannelTurns.delete(turnId);
-                if (this.#mailbox.releaseMainLaneAfterFinishCheck(turnId)) this.#hooks.scheduleDrain(agentId);
+                if (!this.#mailbox.releaseMainLaneAfterFinishCheck(turnId)) return;
+                this.#emitQueueOrRetry(agentId);
+                this.#hooks.scheduleDrain(agentId);
               }),
               () => this.#closeRoutineSession(threadId, this.#archivableRoutineSessions.delete(threadId)),
             ),

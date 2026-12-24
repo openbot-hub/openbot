@@ -1585,10 +1585,18 @@ export class MailboxStore {
     return false;
   }
 
-  #activeOrInFinishCheck(delivery: StoredDelivery): boolean {
-    if (isActiveDelivery(delivery)) return true;
-    for (const hold of this.#finishCheckHolds.values()) if (hold.deliveryIds.has(delivery.id)) return true;
+  deliveryInFinishCheck(deliveryId: string): boolean {
+    for (const hold of this.#finishCheckHolds.values()) if (hold.deliveryIds.has(deliveryId)) return true;
     return false;
+  }
+
+  #activeOrInFinishCheck(delivery: StoredDelivery): boolean {
+    return isActiveDelivery(delivery) || this.deliveryInFinishCheck(delivery.id);
+  }
+
+  earlierTurnIds(deliveryId: string): readonly string[] {
+    const delivery = this.#deliveryById(deliveryId);
+    return (delivery?.planContinuation?.turnIds ?? []).filter((turnId) => turnId !== delivery?.turnId);
   }
 
   laneActive(agentId: string, taskId: string | null): boolean {
