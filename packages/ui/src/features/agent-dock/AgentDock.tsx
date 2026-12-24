@@ -1266,9 +1266,9 @@ export function AgentDock(props: AgentDockProps) {
     },
   );
 
-  const recordingInOpenChat = () => {
-    const voice = props.voice;
-    return voice?.phase === "recording" && voice.seatKey === state.open;
+  const microphoneInUse = () => {
+    const phase = props.voice?.phase;
+    return phase === "preparing" || phase === "requesting" || phase === "recording";
   };
 
   createEffect(
@@ -1276,20 +1276,18 @@ export function AgentDock(props: AgentDockProps) {
     (request, previous) => {
       if (request === previous || previous === undefined) return;
       untrack(() => {
-        if (!state.pinned && !recordingInOpenChat()) closeChat(false);
+        const recordsHere = microphoneInUse() && props.voice?.seatKey === state.open;
+        if (!state.pinned && !recordsHere) closeChat(false);
       });
     },
   );
 
-  createEffect(
-    () => props.voice?.phase === "recording",
-    (recording, wasRecording) => {
-      if (recording || !wasRecording) return;
-      untrack(() => {
-        if (props.blurRequest !== undefined && !state.pinned && !document.hasFocus()) closeChat(false);
-      });
-    },
-  );
+  createEffect(microphoneInUse, (inUse, wasInUse) => {
+    if (inUse || !wasInUse) return;
+    untrack(() => {
+      if (props.blurRequest !== undefined && !state.pinned && !document.hasFocus()) closeChat(false);
+    });
+  });
 
   createEffect(
     () => props.tucked ?? false,
