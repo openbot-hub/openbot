@@ -41,7 +41,10 @@ import {
 } from "@openbot/ui/features/custom-providers/CustomAgentSettings";
 import { CustomProviderDialog } from "@openbot/ui/features/custom-providers/CustomProviderDialog";
 import { CustomProviderPresetDialog } from "@openbot/ui/features/custom-providers/CustomProviderPresetDialog";
-import { savedCustomProviderDraft } from "@openbot/ui/features/custom-providers/custom-provider-form";
+import {
+  customProviderUpdate,
+  savedCustomProviderDraft,
+} from "@openbot/ui/features/custom-providers/custom-provider-form";
 import { localServerProbes, presetSetupProvider } from "@openbot/ui/features/custom-providers/custom-provider-presets";
 import { DetectedProviderSetup } from "@openbot/ui/features/custom-providers/DetectedProviderSetup";
 import { DetectedProviders } from "@openbot/ui/features/custom-providers/DetectedProviders";
@@ -263,15 +266,30 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
     if (!keepsDefault) await selectSavedEndpoint(value);
     return saved;
   }
+  function followUpdatedEndpoint(input: UpdateCustomProviderInput): void {
+    const provider = props.defaultProvider?.preferredProvider ?? null;
+    if (!isCustomProviderHarness(provider)) return;
+    const model = props.defaultProvider?.preferredModel;
+    if (!model?.startsWith(`${input.id}/`)) return;
+    const kept = input.models.find((item) => model === savedCustomModelId(input.id, provider, item.id));
+    if (!kept) {
+      void selectProvider(provider, false, null);
+    } else if (input.harness && input.harness !== provider) {
+      void selectProvider(input.harness, true, savedCustomModelId(input.id, input.harness, kept.id));
+    }
+  }
   const detectedApi = createMemo((): DetectedProviderApi | undefined => {
     const api = props.detectedProviderApi;
     if (!api || !props.defaultProvider) return api;
     return {
       ...api,
-      save: (provider, value) =>
-        value.kind === "models"
-          ? saveEndpoint(value.value, () => api.save(provider, value))
-          : api.save(provider, value),
+      save: async (provider, value) => {
+        if (value.kind !== "models") return api.save(provider, value);
+        if (!provider.added) return saveEndpoint(value.value, () => api.save(provider, value));
+        const restart = await api.save(provider, value);
+        followUpdatedEndpoint(customProviderUpdate(value.value));
+        return restart;
+      },
     };
   });
   const [choosing, setChoosing] = createSignal(false);
@@ -290,18 +308,7 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
         void selectProvider(provider, false, null);
       }
     },
-    onUpdated: (input) => {
-      const provider = props.defaultProvider?.preferredProvider ?? null;
-      if (!isCustomProviderHarness(provider)) return;
-      const model = props.defaultProvider?.preferredModel;
-      if (!model?.startsWith(`${input.id}/`)) return;
-      const kept = input.models.find((item) => model === savedCustomModelId(input.id, provider, item.id));
-      if (!kept) {
-        void selectProvider(provider, false, null);
-      } else if (input.harness && input.harness !== provider) {
-        void selectProvider(input.harness, true, savedCustomModelId(input.id, input.harness, kept.id));
-      }
-    },
+    onUpdated: followUpdatedEndpoint,
   });
   function openAddCustomProvider(): void {
     props.refreshCustomProviders?.();
