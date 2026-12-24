@@ -2085,7 +2085,9 @@ the agent that asked (`newChatBeforeQueued`), the new chat starts before them, s
 for the new chat and then send the task. A queued message from another sender ends the request.
 `AgentService` records who asked: only the agent's own request counts as a stop of its running turn
 (`turnStopped`), so a teammate's request does not change a backup model move or a run again of the
-target's current turn.
+target's current turn. The new chat covers only the target's own chat. Its session in each channel
+stays, and both results say so (#37810). Only "New conversation" in the channel settings ends the
+channel sessions, for all members at once.
 
 Without an `agentId`, the tool starts a new chat for the caller. It accepts the call from the agent's
 main chat and from a run of the agent's own routine in its routine thread, and refuses it from other
