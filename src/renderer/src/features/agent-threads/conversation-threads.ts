@@ -1,5 +1,6 @@
 import type { AgentApproval, AgentContextState, AgentEvent, AgentTask } from "@openbot/contracts/ipc";
 import { isAgentTaskActive, routineRunDetails, taskApproval } from "@openbot/team-client/agent-tasks";
+import type { ChatLinkCopy } from "@openbot/ui/features/chat-links/chat-link-copy";
 import type { AgentThreadOlderMessages } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import {
   activeThreadId,
@@ -37,6 +38,7 @@ export interface ConversationThreadsInput {
   contextStates?: (() => Readonly<Record<string, AgentContextState>>) | undefined;
   onCompactContext?: ((taskId: string) => Promise<void>) | undefined;
   onOpenMainMessage?: ((messageId: string) => Promise<boolean>) | undefined;
+  chatLinks?: ChatLinkCopy | undefined;
 }
 
 export function conversationThreads(input: ConversationThreadsInput): ConversationThreads {
@@ -123,6 +125,8 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     readOnly,
     header: {
       ...lists,
+      agentId,
+      chatLinks: input.chatLinks,
       activeId,
       canStartNew: !readOnly,
       onOpen: (id) => tabs.open(agentId, id),
@@ -155,6 +159,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     open,
     tasks: list,
     onOpenArchived: (taskId, selected) => tabs.openArchived(agentId, taskId, selected),
+    onRestoreThreads: readOnly ? undefined : (taskIds) => void tasks.reopenTasks(agentId, taskIds),
     limit: snapshot?.limit ?? 1,
     running: list.filter(isAgentTaskActive).length,
     conversation: open ? tasks.conversation(open.id) : undefined,
@@ -298,8 +303,8 @@ export interface ThreadWaits {
   takeovers: readonly BrowserTakeoverRequest[];
 }
 
-export function taskWaitsFor(task: AgentTask, waits: ThreadWaits): SidebarWaitReason | undefined {
-  if (taskApproval(task, waits.approvals) !== undefined) return "approval";
+export function taskWaitsFor(task: TaskThread, waits: ThreadWaits): SidebarWaitReason | undefined {
+  if (ofTaskThread(task, waits.approvals) !== undefined) return "approval";
   if (ofTaskThread(task, waits.prompts) !== undefined) return "question";
   if (ofTaskThread(task, waits.takeovers) !== undefined) return "takeover";
   return undefined;
