@@ -5058,6 +5058,7 @@ export class BrowserHost {
     contents.on("did-start-navigation", (details) => {
       if (!details.isMainFrame || details.isSameDocument) return;
       tab.mainFrameRequestUrl = withoutFragment(details.url);
+      this.#emitPageChange();
       if (!tab.httpSignIn) return;
       delete tab.httpSignIn;
       changed();

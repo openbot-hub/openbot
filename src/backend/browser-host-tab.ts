@@ -153,7 +153,7 @@ export function toPublicTab(tab: BrowserHostTab): BrowserTab {
       ? "Secure authentication"
       : restoredTabTitle(tab) || tab.engine.scrubText(tab.contents.getTitle()) || "New tab",
     url: tab.secret?.origin ?? currentTabUrl(tab),
-    loading: tab.contents.isLoading(),
+    loading: tab.contents.isLoadingMainFrame(),
     ownerThreadId: tab.ownerThreadId,
     ownerAgentId: tab.ownerAgentId,
     environment,

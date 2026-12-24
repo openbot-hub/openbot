@@ -64,6 +64,7 @@ const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   if (answerLateDraw(url.pathname, response)) return;
   if (answerSiteData(url.pathname, response)) return;
+  if (answerFrameLoading(url.pathname, response)) return;
   if (url.pathname === "/photo-page" || url.pathname === "/clear-photo-page") {
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(photoPage(url.pathname === "/clear-photo-page" ? "rgb(255 255 255 / 0.5)" : "white"));
@@ -789,6 +790,7 @@ const SCENARIOS = [
   "site-data",
   "tab-sound",
   "styled-radio",
+  "frame-loading",
   "screenshot-format",
 ];
 
@@ -918,6 +920,8 @@ async function main(): Promise<void> {
           await runChatUploadQuotaScenario(browser, origin, temporaryRoot);
         } else if (scenario === "styled-radio") {
           await runStyledRadioScenario(browser, origin);
+        } else if (scenario === "frame-loading") {
+          await runFrameLoadingScenario(browser, origin);
         } else if (scenario === "screenshot-format") {
           await runScreenshotFormatScenario(browser, origin, temporaryRoot);
         } else {
@@ -948,6 +952,7 @@ async function main(): Promise<void> {
       return;
     }
     await trackStep("the cookie banner scenario", () => runCookieBannerScenario(browser, origin));
+    await trackStep("the frame loading scenario", () => runFrameLoadingScenario(browser, origin));
     await runTypingFocusScenario(browser, origin);
     await runTypingAtFocusScenario(browser, origin);
     await runStuckPageTakeoverScenario(browser, origin);
@@ -5719,6 +5724,78 @@ async function runPopupScenario(browser: BrowserHost, origin: string): Promise<v
     await runCauseEffect(browser.close(post.id));
   } finally {
     await runCauseEffect(browser.close(parent.id));
+  }
+}
+
+const heldFrameLoadingResponses: ServerResponse[] = [];
+
+function answerFrameLoading(pathname: string, response: ServerResponse): boolean {
+  if (!pathname.startsWith("/frame-loading/")) return false;
+  response.setHeader("content-type", "text/html; charset=utf-8");
+  if (pathname === "/frame-loading/page") {
+    response.end("<!doctype html><title>Frame loading</title><h1>Still page</h1><iframe></iframe>");
+  } else heldFrameLoadingResponses.push(response);
+  return true;
+}
+
+function releaseFrameLoading(): void {
+  for (const response of heldFrameLoadingResponses.splice(0)) response.end("<!doctype html><title>Loaded</title>");
+}
+
+async function runFrameLoadingScenario(browser: BrowserHost, origin: string): Promise<void> {
+  const { tab, contents } = await openTabWithContents(
+    browser,
+    `${origin}/frame-loading/page`,
+    "smoke-thread",
+    "smoke-bot",
+  );
+  let states: boolean[] = [];
+  let updatedAt = Date.now();
+  const stopWatch = browser.onChanged((tabs) => {
+    updatedAt = Date.now();
+    const current = tabs.find((candidate) => candidate.id === tab.id);
+    if (current) states.push(current.loading);
+  });
+  const loadFrame = async () => {
+    await contents.executeJavaScript('document.querySelector("iframe").src = "/frame-loading/frame"; 0', true);
+    await waitFor(async () => contents.isLoading() && heldFrameLoadingResponses.length === 1, "the frame to load");
+  };
+  try {
+    await waitFor(async () => !contents.isLoading(), "the page to load");
+    const frameLoads: boolean[][] = [];
+    for (let load = 0; load < 3; load += 1) {
+      states = [];
+      await loadFrame();
+      await waitFor(async () => states.length > 0, "a tab update while the frame loads");
+      const whileLoading = browser.listTabs().find((candidate) => candidate.id === tab.id)?.loading === true;
+      releaseFrameLoading();
+      await waitFor(async () => !contents.isLoading(), "the frame to finish");
+      frameLoads.push([...states, whileLoading]);
+    }
+    await loadFrame();
+    await waitFor(async () => Date.now() - updatedAt > 1_000, "the grouped tab updates to end");
+    states = [];
+    await contents.executeJavaScript('location.href = "/frame-loading/next"; 0', true);
+    const pageLoadShown = await waitFor(async () => states.includes(true), "the tab to show the page load").then(
+      () => true,
+      () => false,
+    );
+    await waitFor(async () => heldFrameLoadingResponses.length === 2, "the page request");
+    releaseFrameLoading();
+    await waitFor(async () => !contents.isLoading() && states.at(-1) === false, "the tab to show the loaded page");
+    const report = { frameLoads, pageLoadShown };
+    await mkdir(join(process.cwd(), ".openbot-build"), { recursive: true });
+    await writeFile(
+      join(process.cwd(), ".openbot-build", "browser-frame-loading.json"),
+      `${JSON.stringify(report, null, 2)}\n`,
+    );
+    if (frameLoads.flat().includes(true) || !pageLoadShown) {
+      throw new Error(`The loading state of a tab did not follow its main page: ${JSON.stringify(report)}`);
+    }
+  } finally {
+    stopWatch();
+    releaseFrameLoading();
+    await runCauseEffect(browser.close(tab.id));
   }
 }
 

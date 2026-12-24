@@ -242,6 +242,9 @@ watches a page: no shown native view and no running live view. Otherwise they st
 background, so an agent does not take the page that a person uses. A popup of the watched tab still
 becomes the selected tab. The check is the `agent-tab-background` scenario of `bun run test:browser`;
 its report is `.openbot-build/browser-agent-tab-background-report.json`.
+The loading state of a tab follows its main page. A frame that loads later in a page does not change
+the tab icon or the Reload button. The check is the `frame-loading` scenario; its report is
+`.openbot-build/browser-frame-loading.json`.
 Connected pages in a native opener group can retain references to each other's documents, including
 a document that received a secret. The browser blocks that access between sites, so a secure input
 card is available in a connected tab only when no frame in another live connected tab has the
