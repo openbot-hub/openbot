@@ -129,6 +129,22 @@ export class AgentWaits {
     return inRequestChats;
   }
 
+  openedDuringRun(
+    run: { id: string; agentId: string; routineId: string; createdAt: string },
+    runDeliveryId: string,
+  ): Map<string | null, string[]> {
+    const runTaskId = this.#mailbox.taskIdForDelivery(runDeliveryId);
+    const inRequestChats = new Map<string | null, string[]>();
+    for (const wait of this.#store.forRoutineRun(run.agentId, run.routineId)) {
+      if (wait.createdAt < run.createdAt || wait.requestMessageId === runDeliveryId) continue;
+      if (runTaskId !== null && this.#mailbox.taskIdForDelivery(wait.requestMessageId) === runTaskId) continue;
+      if (wait.wakeDeliveryId && (this.#isPending(wait.wakeDeliveryId) || this.#wokenByRun(wait, run.id))) continue;
+      const requestChat = this.#requestChatOf(wait) ?? null;
+      inRequestChats.set(requestChat, [...(inRequestChats.get(requestChat) ?? []), wait.id]);
+    }
+    return inRequestChats;
+  }
+
   markWoken(agentId: string, waitIds: readonly string[], deliveryId: string): void {
     if (waitIds.length === 0) return;
     this.#store.markWoken(agentId, waitIds, deliveryId);
@@ -210,8 +226,8 @@ export class AgentWaits {
           }
         : {}),
       wakes: wait.routineId
-        ? `The next run of routine ${wait.routineId} wakes this wait, or a script event that names it.`
-        : "The next run of any of your routines wakes this wait, or a script event that names it.",
+        ? `A run of routine ${wait.routineId} that is active now wakes this wait when it ends, unless a script started that run. Otherwise its next run wakes it, or a script event that names it.`
+        : "A run of any of your routines that is active now wakes this wait when it ends, unless a script started that run. Otherwise the next run wakes it, or a script event that names it.",
       scriptEvent: `A local script names the wait with "waitId": "${wait.id}" next to "payload" in the body of its routine run request.`,
       next: "Say in one short sentence what you wait for, then end your turn. The run that wakes the wait repeats the request and your note in the chat where you opened the wait. When the request is done, close the wait with openbot.close_wait before you write your final answer.",
     });
@@ -264,6 +280,11 @@ export class AgentWaits {
   #sideThreadOf(wait: AgentWait): string | null {
     const taskId = this.#mailbox.taskIdForDelivery(wait.requestMessageId);
     return taskId !== null && this.#hooks.isSideThread(wait.agentId, taskId) ? taskId : null;
+  }
+
+  #wokenByRun(wait: AgentWait, runId: string): boolean {
+    const sender = wait.wakeDeliveryId ? this.#mailbox.getDelivery(wait.wakeDeliveryId)?.delivery.sender : undefined;
+    return sender?.kind === "routine" && sender.runId === runId;
   }
 
   #isPending(deliveryId: string): boolean {

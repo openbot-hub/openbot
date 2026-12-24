@@ -136,7 +136,7 @@ import type { AgentTables } from "../agent-data/agent-tables";
 import type { AgentStore } from "../agent-store";
 import { type AgentTasks, ARCHIVE_THREADS_TOOL, archiveThreadsToolSchema } from "../agent-tasks/agent-tasks";
 import { ARCHIVE_THREADS_ACTION_ID, archiveThreadsCardSpec } from "../agent-tasks/archive-threads-card";
-import type { AgentWaits } from "../agent-waits/agent-waits";
+import { type AgentWaits, AWAIT_EVENT_TOOL } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
@@ -3798,6 +3798,10 @@ export class OpenBotToolRouter {
       inExecutionThread:
         caller.inExecutionThread && !(callerTaskId !== null && this.#tasks.isSideThread(senderAgentId, callerTaskId)),
     });
+    if (waitResult?.success && params.tool === AWAIT_EVENT_TOOL) {
+      const { startedAt } = this.#hooks.turnActivity(senderAgentId, params.turnId);
+      if (startedAt !== null) this.#routines.wakeWaitsOfRunsEndedSince(senderAgentId, startedAt);
+    }
     if (waitResult) return waitResult;
 
     const taskResult = yield* this.#tasks.handleTool(params, caller);

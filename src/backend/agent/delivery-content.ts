@@ -129,6 +129,12 @@ export type DeliveryInputItem =
   | { type: "localImage"; path: string }
   | { type: "mention"; name: string; path: string; voice?: true };
 
+export interface EndedRoutineRun {
+  status: RoutineRun["status"];
+  error: string | null;
+  answer: string | null;
+}
+
 export interface DeliveryPromptSources {
   agentNames: ReadonlyMap<string, string>;
   snapshot: ConversationSnapshot;
@@ -142,6 +148,7 @@ export interface DeliveryPromptSources {
   routineEndsAt?: string | undefined;
   wokenWaits?: readonly AgentWait[];
   continuesWait?: boolean;
+  endedRun?: EndedRoutineRun | null;
   forgottenWaits?: readonly AgentWait[];
   executionText?: string | undefined;
   tags?: TagReferenceSource | undefined;
@@ -709,6 +716,23 @@ const FROM_CHROME_NOTE =
 const MEET_LINK_NOTE =
   "This message did not start an OpenBot guest call. If the user wants you to join Google Meet, do not open the meeting in the signed-in browser or transfer their call. Explain that guest calls require a host with Meet enabled. On that host, the user can send /meet followed by the link in your main chat. The guest can transcribe speech and reply in Meet chat without a microphone.";
 
+const ENDED_RUN_TEXT: Partial<Record<RoutineRun["status"], string>> = {
+  succeeded: "The run completed.",
+  failed: "The run failed.",
+  interrupted: "The run was interrupted before it completed.",
+  cancelled: "The run was stopped before it completed.",
+};
+
+function endedRunLines({ status, error, answer }: EndedRoutineRun): string[] {
+  return [
+    ENDED_RUN_TEXT[status] ?? "The run ended.",
+    ...(error ? [`Reason: ${error}`] : []),
+    ...(answer
+      ? ["--- answer of the routine run ---", answer, "--- end of the answer ---"]
+      : ["The run gave no answer."]),
+  ];
+}
+
 export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryPromptSources): DeliveryInputItem[] {
   const { delivery, managedAttachments } = context;
   const { agentNames, snapshot, referencedMessage } = sources;
@@ -873,13 +897,16 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   const wokenWaits = sources.wokenWaits ?? [];
   if (delivery.sender.kind === "routine" && sources.continuesWait) {
     text = [
-      "An event of an existing OpenBot routine continues a wait that you opened in this chat.",
+      sources.endedRun
+        ? "A run of an existing OpenBot routine ended. It continues a wait that you opened."
+        : "An event of an existing OpenBot routine continues a wait that you opened in this chat.",
       `Routine name: ${delivery.sender.routineName}`,
       "The routine run does the routine task in its own chat. Do not do the routine task here, and do not create, update, delete, or test routines.",
       "Continue the work of this chat with the event, then give your answer as usual.",
       ROUTINE_TASK_START,
       displayText,
       ROUTINE_TASK_END,
+      ...(sources.endedRun ? endedRunLines(sources.endedRun) : []),
       wokenWaitsPromptText(wokenWaits) ?? "The wait closed before this message. Do nothing more for it.",
     ].join("\n");
   } else if (delivery.sender.kind === "routine") {
