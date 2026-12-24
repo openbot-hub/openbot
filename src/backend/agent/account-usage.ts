@@ -6,9 +6,12 @@ import {
   type AccountUsageReadFailedReason,
   type AccountUsageWindow,
   MAX_USAGE_GROUPS,
+  MAX_USAGE_MONEY,
 } from "@openbot/contracts/ipc";
 import { isNumber } from "@openbot/contracts/runtime-values";
 import type { AccountRateLimitGroupResult, AccountRateLimitResult, AccountRateLimitsReadResult } from "../protocol";
+
+export const ACCOUNT_USAGE_READ_TIMEOUT_MS = 30_000;
 
 export class UsageReadFailed extends Error {
   readonly reason: AccountUsageReadFailedReason | null;
@@ -17,6 +20,10 @@ export class UsageReadFailed extends Error {
     super(message);
     this.reason = reason;
   }
+}
+
+export function asksForAccountVerification(error: { readonly cause: unknown }): boolean {
+  return error.cause instanceof UsageReadFailed && error.cause.reason === "accountVerification";
 }
 
 export function readFailedUsageLimit(id: string, reason: AccountUsageReadFailedReason | null): AccountUsageLimit {
@@ -47,6 +54,8 @@ export function normalizeAccountUsage(
     limits[0] = { ...limits[0], sharedQuotaWith: rateLimits.sharedQuotaWith };
   const tertiary = normalizeUsageWindow(rateLimits?.tertiary);
   if (tertiary && limits.length === 1 && limits[0]) limits[0] = { ...limits[0], tertiary };
+  const money = rateLimits?.money?.slice(0, MAX_USAGE_MONEY);
+  if (money?.length && limits.length === 1 && limits[0]) limits[0] = { ...limits[0], money };
 
   return rateLimits?.modelWindowUnknown ? { limits, modelWindowUnknown: true } : { limits };
 }
