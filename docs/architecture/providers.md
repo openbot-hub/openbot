@@ -1954,6 +1954,13 @@ or `deadline_exceeded` (Google does not answer, seen with 1.5.32, 1.6.1 and 1.6.
 `outcome=canceled`, and Cancel at Google writes `error_stage=callback`: both keep the sign-in open,
 as does a line that OpenBot does not know. No log text reaches the user.
 
+When Google refuses a new added account (`geminiRefusedSignIn`), its row stays, signed out, with the reason
+(#30377). OpenBot empties the account's folder, so no saved sign-in is left. A later account check keeps the
+reason (`refusedLogin`) until OpenBot starts again. The next refused new account updates that row and is not
+kept, so refused tries do not add more rows, and an agent on that row keeps its account ID. The row does not
+count as an added account (`hasAddedAccounts`) until it signs in. Each other failure, and Cancel, removes a
+new account. `scripts/antigravity-accounts-e2e.ts` checks these cases.
+
 CLI 1.5.4 writes no `[auth-login]` line. When Google does not answer its token request, it says only
 "Sign-in timed out", 30 to 60 s after the callback. It says the same after 300 s when the browser never
 comes back. So an answer more than 15 s before the end of the 300 s gives the network text, and a later

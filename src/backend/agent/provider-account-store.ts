@@ -222,6 +222,20 @@ export class ProviderAccountStore {
     });
   }).bind(this);
 
+  readonly emptyHome = Effect.fn("ProviderAccountStore.emptyHome")(function* (
+    this: ProviderAccountStore,
+    account: StoredProviderAccount,
+  ) {
+    const home = this.home(account);
+    yield* Effect.tryPromise({
+      try: async () => {
+        await rm(home, { recursive: true, force: true });
+        await mkdir(home, { recursive: true, mode: 0o700 });
+      },
+      catch: (cause) => new ProviderAccountStoreFailed({ cause }),
+    });
+  }).bind(this);
+
   readonly remove = Effect.fn("ProviderAccountStore.remove")(function* (
     this: ProviderAccountStore,
     account: StoredProviderAccount,

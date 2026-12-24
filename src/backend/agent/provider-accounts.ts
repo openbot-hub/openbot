@@ -29,6 +29,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Cause, Deferred, Effect, Exit, Fiber, Schema, type Scope, Semaphore } from "effect";
 import { PARTIAL_LIST_RECHECK_MS } from "./../acp-flavor";
+import { geminiRefusedSignIn } from "./../acp-flavor-antigravity";
 import { googleSignInByOpenBot, startAcpAuthentication } from "./../acp-sign-in";
 import type { AgentClient } from "./../agent-client";
 import { type AgentCliInfo, cliPathEnvironment, cliSpawnTarget } from "./../cli";
@@ -188,6 +189,7 @@ export class ProviderAccounts {
   readonly #removing = new Set<string>();
   readonly #signIns = new Map<string, Fiber.Fiber<string | null>>();
   readonly #added = new Set<string>();
+  readonly #refusedAdds = new Set<string>();
   readonly #codeResults = new Map<string, { error: string | null }>();
   readonly #codeSignIns = new Set<string>();
   readonly #pasteLogins = new Map<string, CliCodeLogin>();
@@ -272,7 +274,10 @@ export class ProviderAccounts {
   }
 
   hasAddedAccounts(provider: AgentProviderId): boolean {
-    return ProviderAccounts.support(provider) !== undefined && this.#store.list(provider).length > 0;
+    return (
+      ProviderAccounts.support(provider) !== undefined &&
+      this.#store.list(provider).some((account) => !this.#refusedAdds.has(account.id))
+    );
   }
 
   rows(
@@ -501,6 +506,12 @@ export class ProviderAccounts {
           : Effect.gen({ self: this }, function* () {
               const message = this.#message(provider, Cause.squash(cause));
               logger.warn("A provider account did not sign in.", { provider, message });
+              const refusedRow = geminiRefusedSignIn(message) ? this.#refusedAddRow(account, added) : null;
+              if (refusedRow) {
+                if (refusedRow.id === account.id) yield* this.#deleteSignIn(account);
+                this.#keepRefusedAdd(refusedRow, message);
+                if (refusedRow.id === account.id) return;
+              }
               if (added) {
                 yield* this.#signOut(account).pipe(Effect.ignore);
                 yield* this.#store.remove(account).pipe(Effect.ignore);
@@ -884,6 +895,32 @@ export class ProviderAccounts {
     });
   }
 
+  #deleteSignIn(account: StoredProviderAccount): Effect.Effect<void> {
+    return this.#store.emptyHome(account).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          logger.warn("Could not delete the sign-in of a refused provider account.", {
+            provider: account.provider,
+            message: this.#message(account.provider, error.cause),
+          }),
+        ),
+      ),
+    );
+  }
+
+  #refusedAddRow(account: StoredProviderAccount, added: boolean): StoredProviderAccount | null {
+    if (!added) return this.#refusedAdds.has(account.id) ? account : null;
+    const earlier = this.#store
+      .list(account.provider)
+      .find((other) => this.#refusedAdds.has(other.id) && !this.#signIns.has(other.id));
+    return earlier ?? account;
+  }
+
+  #keepRefusedAdd(account: StoredProviderAccount, reason: string): void {
+    this.#refusedAdds.add(account.id);
+    this.#setState(account.id, { state: "signed-out", message: reason, refusedLogin: reason });
+  }
+
   #refusedLogin(account: StoredProviderAccount): string | null {
     return this.#states.get(account.id)?.refusedLogin ?? null;
   }
@@ -926,6 +963,7 @@ export class ProviderAccounts {
     usesApiKey: boolean,
     checkedAt = Date.now(),
   ): void {
+    this.#refusedAdds.delete(account.id);
     this.#setState(account.id, {
       state: "connected",
       email: signedIn.email ?? null,
@@ -1673,6 +1711,7 @@ export class ProviderAccounts {
   }
 
   #forget(accountId: string): void {
+    this.#refusedAdds.delete(accountId);
     this.#states.delete(accountId);
     this.#codeResults.delete(accountId);
     this.#forgetUsage(accountId);

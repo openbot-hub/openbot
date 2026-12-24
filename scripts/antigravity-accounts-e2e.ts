@@ -115,6 +115,13 @@ function handle(message) {
         return write({ id: message.id, result: {} });
       }
       if (!token || !openPage(message.id)) return;
+      if (fs.existsSync(process.env.FAKE_AGY_SIGN_IN_LOG)) {
+        const logs = path.join(home, appDataDir, "log");
+        fs.mkdirSync(logs, { recursive: true });
+        fs.writeFileSync(token, JSON.stringify({ token: { access_token: "refused", refresh_token: "refused" } }));
+        fs.writeFileSync(path.join(logs, "cli-" + process.pid + ".log"), fs.readFileSync(process.env.FAKE_AGY_SIGN_IN_LOG, "utf8") + NL);
+        return;
+      }
       const wait = setInterval(() => {
         if (!fs.existsSync(process.env.FAKE_AGY_APPROVE)) return;
         clearInterval(wait);
@@ -249,8 +256,30 @@ interface Report {
     keyChecks: string[];
     removed: { key: string | null; rows: number };
   };
+  refusedNewAccount?: RefusedNewAccount;
   updateWithoutModels?: Record<string, UpdateWithoutModels>;
   shortGoogleFailure?: ShortFailure;
+}
+
+type RefusedRow = Pick<ProviderAccountStatus, "state" | "message"> | null;
+
+interface RefusedNewAccount {
+  error: string | null;
+  added: RefusedRow;
+  tokenLeft: boolean;
+  afterLaterCheck: RefusedRow;
+  afterSecondRefusal: RefusedRow;
+  sameRowAfterSecondRefusal: boolean;
+  afterRetry: RefusedRow;
+  tokenLeftAfterRetry: boolean;
+  afterRetryAndLaterCheck: RefusedRow;
+  networkError: string | null;
+  afterNetworkFailure: RefusedRow;
+  afterCancel: RefusedRow;
+  stored: number[];
+  geminiAfterSignOut: string | undefined;
+  afterGoodSignIn: RefusedRow;
+  storedAfterRemoval: number;
 }
 
 interface UpdateWithoutModels {
@@ -281,6 +310,7 @@ const verifyFlag = join(root, "verify");
 const offlineFlag = join(root, "offline");
 const fullHomes = join(root, "full-homes.json");
 const withoutModels = join(root, "without-models.json");
+const signInLog = join(root, "sign-in-log");
 const defaultHome = join(root, "default-gemini");
 const defaultData = join(defaultHome, "antigravity-acp");
 const report: Report = { passed: false };
@@ -293,6 +323,7 @@ process.env.FAKE_AGY_OFFLINE = offlineFlag;
 process.env.FAKE_AGY_FULL_HOMES = fullHomes;
 process.env.FAKE_AGY_FREE_HOME = defaultHome;
 process.env.FAKE_AGY_WITHOUT_MODELS = withoutModels;
+process.env.FAKE_AGY_SIGN_IN_LOG = signInLog;
 process.env.GEMINI_HOME = defaultHome;
 delete process.env.OPENBOT_ANTIGRAVITY_PATH;
 
@@ -687,6 +718,103 @@ const pageOpened: string[] = [];
 async function openPage(url: string): Promise<void> {
   pageOpened.push(url);
   await writeFile(approve, "");
+}
+
+function signInLogLine(fields: string): string {
+  return `I1213 17:00:00.000000 1 auth.go:1] [auth-login] attempt=1 done auth_method=consumer ${fields} outcome=error`;
+}
+
+async function refusedNewAccount(): Promise<RefusedNewAccount> {
+  const { accounts } = await geminiFolders("refused-add", { versions: [], log: "", addedAccount: false });
+  const gemini = createRuntime(await cli("1.6.2"), accounts, null);
+  const realNow = Date.now;
+  let laterMs = 0;
+  Date.now = () => realNow() + laterMs;
+  const stored: number[] = [];
+  const row = (): RefusedRow => {
+    const added = accountRows(gemini)?.[1];
+    return added ? { state: added.state, message: added.message } : null;
+  };
+  const add = async (fields: string | null, accountId: string | null = null) => {
+    if (fields) await writeFile(signInLog, signInLogLine(fields));
+    else await rm(signInLog, { force: true });
+    const error = failureText(
+      await Effect.runPromiseExit(gemini.signInProviderAccountOnHost("antigravity", accountId, openPage)),
+    );
+    await rm(approve, { force: true });
+    stored.push(accounts.list("antigravity").length);
+    return error;
+  };
+  const refusedRow = () => {
+    const [account] = accounts.list("antigravity");
+    assert.ok(account, "the refused account stays in the list");
+    return account;
+  };
+  const laterCheck = async () => {
+    const home = accounts.home(refusedRow());
+    const starts = async () =>
+      (await entries()).filter((entry) => entry.home === home && entry.event === "start").length;
+    const before = await starts();
+    laterMs += 6 * 60_000;
+    await runCauseEffect(gemini.restartProviderWhenIdle("antigravity"));
+    await until("the later account check", async () => (await starts()) > before && row()?.state === "signed-out");
+    return row();
+  };
+  try {
+    await runCauseEffect(gemini.ensureProvider("antigravity"));
+    const error = await add("error_kind=ineligible error_stage=validate failure_kind=ineligible");
+    const added = row();
+    const first = refusedRow();
+    const tokenLeft = await exists(join(accounts.home(first), "antigravity-acp", TOKEN_FILE));
+    const afterLaterCheck = await laterCheck();
+    await add("error_kind=ineligible error_stage=validate failure_kind=verification_required");
+    const afterSecondRefusal = row();
+    const sameRowAfterSecondRefusal = refusedRow().id === first.id;
+    await add("error_kind=other error_stage=validate failure_kind=tos_violation", first.id);
+    const afterRetry = row();
+    const tokenLeftAfterRetry = await exists(join(accounts.home(first), "antigravity-acp", TOKEN_FILE));
+    const afterRetryAndLaterCheck = await laterCheck();
+    const networkError = await add("error_kind=net_error error_stage=load_code_assist");
+    const afterNetworkFailure = row();
+    await rm(signInLog, { force: true });
+    await runCauseEffect(gemini.connectProviderAccount("antigravity", null, () => Promise.resolve()));
+    const canceled = accounts.list("antigravity").at(-1);
+    assert.ok(canceled && canceled.id !== first.id);
+    await runCauseEffect(gemini.cancelProviderAccountSignIn("antigravity", canceled.id));
+    const afterCancel = row();
+    stored.push(accounts.list("antigravity").length);
+    await runCauseEffect(gemini.signOutProvider("antigravity"));
+    const geminiAfterSignOut = gemini.status().providers?.find((provider) => provider.id === "antigravity")?.state;
+    await runCauseEffect(gemini.connectProvider("antigravity", openPage));
+    await until("the first account to sign in again", async () => accountRows(gemini)?.[0]?.state === "connected");
+    await rm(approve, { force: true });
+    assert.equal(await add(null, first.id), null);
+    const afterGoodSignIn = row();
+    await runCauseEffect(gemini.removeProviderAccount("antigravity", first.id));
+    return {
+      error,
+      added,
+      tokenLeft,
+      afterLaterCheck,
+      afterSecondRefusal,
+      sameRowAfterSecondRefusal,
+      afterRetry,
+      tokenLeftAfterRetry,
+      afterRetryAndLaterCheck,
+      networkError,
+      afterNetworkFailure,
+      afterCancel,
+      stored,
+      geminiAfterSignOut,
+      afterGoodSignIn,
+      storedAfterRemoval: accounts.list("antigravity").length,
+    };
+  } finally {
+    Date.now = realNow;
+    await rm(signInLog, { force: true });
+    await rm(approve, { force: true });
+    await stop(gemini);
+  }
 }
 
 function startedIn(entry: LogEntry, home: string): boolean {
@@ -1233,6 +1361,34 @@ try {
   assert.deepEqual(report.keyAccount.removed, { key: null, rows: 1 });
   await stop(runtime);
   runtime = undefined;
+
+  report.refusedNewAccount = await refusedNewAccount();
+  const refusedSignIn = {
+    state: "signed-out",
+    message: sourceText("error.provider.geminiSignInAccountRefused"),
+  } as const;
+  assert.deepEqual(
+    report.refusedNewAccount,
+    {
+      error: refusedSignIn.message,
+      added: refusedSignIn,
+      tokenLeft: false,
+      afterLaterCheck: refusedSignIn,
+      afterSecondRefusal: { state: "signed-out", message: sourceText("error.provider.geminiSignInVerifyAccount") },
+      sameRowAfterSecondRefusal: true,
+      afterRetry: refusedSignIn,
+      tokenLeftAfterRetry: false,
+      afterRetryAndLaterCheck: refusedSignIn,
+      networkError: sourceText("error.provider.geminiSignInGoogleUnreachable"),
+      afterNetworkFailure: refusedSignIn,
+      afterCancel: refusedSignIn,
+      stored: [1, 1, 1, 1, 1, 1],
+      geminiAfterSignOut: "sign-in-required",
+      afterGoodSignIn: { state: "connected", message: null },
+      storedAfterRemoval: 0,
+    },
+    "a new account that Google refuses stays in the list with the reason",
+  );
 
   const both = ["1.6.1", "1.6.2"];
   const refused = sourceText("error.provider.geminiModelsAccountRefused");
