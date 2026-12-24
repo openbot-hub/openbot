@@ -1,5 +1,6 @@
-import { Marked, type Token, type TokenizerExtension, type Tokens } from "marked";
+import { Marked, type MarkedExtension, type Token, type TokenizerExtension, type Tokens } from "marked";
 import { attachmentReferenceAt } from "./attachment-references";
+import { nestedMarkdownFence } from "./chat-code-fence";
 import { blockChatMath, chatMathBlockStart, chatMathStart, inlineChatMath } from "./chat-math";
 import { chatTagReferenceAt, expandChatTagReferences } from "./chat-tag-references";
 
@@ -29,7 +30,7 @@ function readTag(input: string): Tokens.Generic | undefined {
   return { type, raw, text: tag.kind === "quote" ? `“${tag.name}”` : expandChatTagReferences(raw) };
 }
 
-const markdown = new Marked({
+const markdownOptions: MarkedExtension = {
   breaks: true,
   gfm: true,
   extensions: [
@@ -37,6 +38,15 @@ const markdown = new Marked({
     mathExtension("inline"),
     { name: "chatTag", level: "inline", start: (input) => input.indexOf("@["), tokenizer: readTag },
   ],
+};
+const markdown = new Marked(markdownOptions);
+const copyMarkdown = new Marked(markdownOptions, {
+  tokenizer: {
+    fences(source) {
+      const fence = nestedMarkdownFence(source);
+      return fence ? { type: "code", ...fence } : false;
+    },
+  },
 });
 
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
@@ -176,7 +186,17 @@ export function markdownPlainText(body: string): string {
     .trim();
 }
 
-const COPY_SOURCE_TOKENS = new Set(["code", "codespan", "escape", "html", "link", "image", "blockMath", "inlineMath"]);
+const COPY_SOURCE_TOKENS = new Set([
+  "code",
+  "codespan",
+  "def",
+  "escape",
+  "html",
+  "link",
+  "image",
+  "blockMath",
+  "inlineMath",
+]);
 const NUMERIC_CHARACTER_REFERENCE = /&#(?:(\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));/gu;
 const LAST_CODE_POINT = 0x10ffff;
 const AMPERSAND_CODE_POINT = 38;
@@ -222,7 +242,7 @@ export function markdownCopyText(
   decodeReferences: (text: string) => string = decodedNumericCharacterReferences,
 ): string {
   if (!body.includes("&")) return body;
-  const blocks = markdown.lexer(body);
+  const blocks = copyMarkdown.lexer(body);
   if (blocks.map((block) => block.raw).join("") !== body)
     return decodedOutsideCopySourceSpans(body, blocks, decodeReferences);
   return blocks.map((block) => decodedOutsideCopySourceSpans(block.raw, [block], decodeReferences)).join("");
