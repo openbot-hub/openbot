@@ -162,6 +162,7 @@ export const messages = {
   "error.team.hostKeyRotationUnsupported": "이 연결에서는 서버 키 변경을 지원하지 않아요.",
   "error.team.localServersUnsupported": "이 연결은 이 컴퓨터의 서버를 지원하지 않습니다.",
   "error.team.routineResultsUnsupported": "이 연결에서는 루틴 결과 전송 위치를 지원하지 않아요.",
+  "error.team.agentSkillLimitUnsupported": "이 연결에서는 에이전트 스킬 한도를 지원하지 않아요.",
   "error.team.agentMemoryLimitUnsupported": "이 연결에서는 에이전트 메모리 한도를 지원하지 않아요.",
   "error.team.retentionUnsupported": "이 연결에서는 데이터 보존 설정을 지원하지 않아요.",
   "error.team.agentMemoryArchiveUnsupported": "이 서버는 메모리를 보관할 수 없어요. 서버를 업데이트하세요.",

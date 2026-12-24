@@ -38,7 +38,7 @@ GitHub preview lists the first 200 files, because the released Team API codec pe
 
 `src/main/skill-folder-discovery.ts` lists all other skills in the seven workspace folders as
 `workspace` skills. The list is read-only: OpenBot never writes, moves or deletes these folders, and
-they do not count toward the agent's skill limit. A folder without `SKILL.md` is not a skill. A
+they do not count toward the agent's skill limit (`agent-skill-limit-v1` in [servers.md](servers.md)). A folder without `SKILL.md` is not a skill. A
 skill gets a `problem` when its `SKILL.md` does not follow the specification, or when it is in a
 folder that the agent's provider does not read. An agent keeps its workspace when its provider
 changes, so a skill in `.agents/skills` stops working after a change to Claude Code. A skill with a

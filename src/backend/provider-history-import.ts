@@ -532,7 +532,7 @@ function routineTurnAnswers(
             continue;
           }
           foundDelivery = true;
-          requestsOnly &&= teammateRequest(delivery);
+          requestsOnly &&= teammateRequest(delivery, followsUpOwnAnswer);
           routineOnly &&= delivery?.sender.kind === "routine";
           replied &&= delivery !== undefined && input.requestReplied?.(delivery.id) === true;
           if (delivery?.status === "completed" && delivery.error !== null) failureReported = true;

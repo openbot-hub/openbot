@@ -707,6 +707,7 @@ import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "./ipc-sidebar-l
 import type { SetSidebarPinsInput, SidebarPinsSnapshot } from "./ipc-sidebar-pins";
 import type {
   DeleteLibrarySkillsInput,
+  HostAgentSkillLimit,
   HostSkillLearning,
   InstalledSkill,
   InstallLocalSkillInput,
@@ -1555,6 +1556,8 @@ export const IPC_ENDPOINTS = {
     ),
     getAgentMemoryLimit: scopedQuery<HostAgentMemoryLimit, "required">()("host-admin:get-agent-memory-limit"),
     setAgentMemoryLimit: scopedRequest<number, HostAgentMemoryLimit, "required">()("host-admin:set-agent-memory-limit"),
+    getAgentSkillLimit: scopedQuery<HostAgentSkillLimit, "required">()("host-admin:get-agent-skill-limit"),
+    setAgentSkillLimit: scopedRequest<number, HostAgentSkillLimit, "required">()("host-admin:set-agent-skill-limit"),
     getRetention: scopedQuery<RetentionPolicy, "required">()("host-admin:get-retention"),
     setRetention: scopedRequest<RetentionPolicy, RetentionPolicy, "required">()("host-admin:set-retention"),
     previewRetention: scopedRequest<RetentionPolicy, RetentionPreview, "required">()("host-admin:preview-retention"),
@@ -2292,6 +2295,7 @@ export const IPC_ENDPOINTS = {
     windowModel: event<BrowserWindowModel>()("browser:window-model-event"),
     windowEvent: event<BrowserWindowEvent>()("browser:window-event"),
     openLocalSignIn: request<BrowserLocalSignInInput, void>()("browser:local-sign-in-open"),
+    restartLocalSignIn: request<string, void>()("browser:local-sign-in-restart"),
     finishLocalSignIn: request<BrowserLocalSignInFinish, BrowserLocalSignInResult | null>()(
       "browser:local-sign-in-finish",
     ),

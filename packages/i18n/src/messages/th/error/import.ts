@@ -94,6 +94,7 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "การนำเข้าข้ามโฟลว์ของงานประจำหนึ่งรายการ {reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: ไม่นำเข้าเอเจนต์แบบกำหนดเอง เนื่องจากเอเจนต์เหล่านี้เรียกใช้คำสั่ง ตรวจสอบคำสั่ง “{command}” แล้วเพิ่มเอเจนต์อีกครั้งในการตั้งค่า",
+  "error.import.transferOlderSkillLimit": "OpenBot เวอร์ชันเก่านำเข้าเฉพาะ {limit} สกิลแรกของแต่ละเอเจนต์",
   "error.import.transferSkillLimit":
     "{name}: ไฟล์มีเฉพาะ {limit} สกิลแรกจากทั้งหมด {total} สกิล เนื่องจากเอเจนต์มีสกิลได้ {limit} รายการ",
   "error.import.transferFilesGone": "ไฟล์ {number} ไฟล์ถูกลบระหว่างการส่งออก จึงไม่มีอยู่ในไฟล์",

@@ -692,6 +692,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "Desativada",
   "mobile.server.settings.memoryReviewTurns": { one: "A cada {count} turno", other: "A cada {count} turnos" },
   "mobile.server.settings.memoryReviewLoadFailed": "Não foi possível carregar a configuração de revisão de memórias.",
+  "mobile.server.settings.skillLimit": "Habilidades por agente",
+  "mobile.server.settings.skillLimitDescription": "Quantas habilidades cada agente neste servidor pode ter.",
+  "mobile.server.settings.skillLimitLoadFailed": "Não foi possível carregar o limite de habilidades deste servidor.",
+  "mobile.server.settings.skillLimitSaveFailed": "Não foi possível salvar o limite de habilidades. Tente de novo.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Atualize o OpenBot neste servidor para alterar o limite de habilidades aqui.",
   "mobile.server.settings.skillLearning": "Aprendizado de habilidades",
   "mobile.server.settings.skillLearningDescription":
     "Se os agentes deste servidor salvam o que aprendem como habilidades.",

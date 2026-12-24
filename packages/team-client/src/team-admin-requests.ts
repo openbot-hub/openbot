@@ -93,6 +93,7 @@ import {
   decodeHostAddedAgent,
   decodeHostAgentLimit,
   decodeHostAgentMemoryLimit,
+  decodeHostAgentSkillLimit,
   decodeHostAgentTemplatePreview,
   decodeHostAgentTemplatePublication,
   decodeHostBitwardenConnectorStatus,
@@ -166,6 +167,7 @@ import {
   type HostAgentLimit,
   type HostAgentLimitInput,
   type HostAgentMemoryLimit,
+  type HostAgentSkillLimit,
   type HostBrowsingMemory,
   type HostDiscordAccessInput,
   type HostedSiteList,
@@ -385,6 +387,7 @@ import { AGENT_MEMORY_SOURCE_ROUTES } from "@openbot/contracts/team-protocol/age
 import { AGENT_NOTIFICATION_LEVELS_ROUTES } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { AGENT_PUBLISH_IMAGE_BYTES, AGENT_PUBLISH_ROUTES } from "@openbot/contracts/team-protocol/agent-publish-v1";
 import { AGENT_SESSION_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/agent-session-settings-v1";
+import { AGENT_SKILL_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
 import { AGENT_VOICES_ROUTES, decodeAgentVoicesSnapshot } from "@openbot/contracts/team-protocol/agent-voices-v1";
 import {
@@ -1195,6 +1198,19 @@ export function setHostAgentMemoryLimit(
   limit: number,
 ): Effect.Effect<HostAgentMemoryLimit, TeamAdminRequestError> {
   return adminCall(() => request("POST", AGENT_MEMORY_LIMIT_ROUTES.update, decodeHostAgentMemoryLimit, { limit }));
+}
+
+export function getHostAgentSkillLimit(
+  request: TeamApiRequest,
+): Effect.Effect<HostAgentSkillLimit, TeamAdminRequestError> {
+  return adminCall(() => request("POST", AGENT_SKILL_LIMIT_ROUTES.settings, decodeHostAgentSkillLimit, {}));
+}
+
+export function setHostAgentSkillLimit(
+  request: TeamApiRequest,
+  limit: number,
+): Effect.Effect<HostAgentSkillLimit, TeamAdminRequestError> {
+  return adminCall(() => request("POST", AGENT_SKILL_LIMIT_ROUTES.update, decodeHostAgentSkillLimit, { limit }));
 }
 
 export function getHostRetention(request: TeamApiRequest): Effect.Effect<RetentionPolicy, TeamAdminRequestError> {
