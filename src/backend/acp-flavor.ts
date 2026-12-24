@@ -307,6 +307,7 @@ export interface AcpFlavor {
   serverToolTitle?: true;
   webRequest?(toolCall: RequestPermissionRequest["toolCall"]): boolean;
   sessionMeta?: NewSessionRequest["_meta"];
+  openedSessionNotice?: { method: string; params: DynamicRecord };
   workspaceAsAdditionalDirectory?: true;
   loadInsteadOfResume?: { missing(response: LoadSessionResponse): boolean };
   promptUsage?(response: PromptResponse): DynamicRecord | null;
@@ -423,7 +424,13 @@ function grokMcpStartedSession(method: string, params: DynamicRecord): string | 
   return method === "x.ai/mcp_initialized" && typeof params.sessionId === "string" ? params.sessionId : null;
 }
 
+const GROK_ASKS_OPENBOT = {
+  method: "_x.ai/yolo_mode_changed",
+  params: { yolo_mode: false, auto_mode: false },
+};
+
 export const GROK_ACP_FLAVOR: AcpFlavor = {
+  openedSessionNotice: GROK_ASKS_OPENBOT,
   reopenKeepsPrompts: true,
   mediaTools: { kind: grokMediaKind, item: grokMediaItem, permitted: grokMediaToolKind },
   promptUsage: (response) => (isRecord(response._meta) && isRecord(response._meta.usage) ? response._meta.usage : null),

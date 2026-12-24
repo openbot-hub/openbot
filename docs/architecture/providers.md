@@ -1266,6 +1266,18 @@ through a local proxy and a copy of the user's Grok login without its refresh to
 `bun run smoke:grok-agent` checks that an agent can still use a skill, the file and terminal tools,
 a subagent and git, and that the user's `config.toml` value wins.
 
+Grok must ask OpenBot before a tool that needs approval, so that the agent's access decides. The
+`--permission-mode default` argument is not sufficient: Grok also reads `permissions.defaultMode` from
+`~/.claude/settings.json`, and the value `auto` starts its Auto mode. Then Grok's own reviewer decides, and
+a refused call fails with "Auto mode blocked this action" before OpenBot sees it (#18789). After each
+session that Grok opens or restores, `openedSessionNotice` in `acp-flavor.ts` sends
+`_x.ai/yolo_mode_changed` with `yolo_mode` and `auto_mode` set to `false`. Grok's terminal app uses the same
+message for a mode change, but the Grok documentation does not describe it. The mode is lost when the Grok
+process ends, so OpenBot sends the message again after a restore. No `_meta` field or environment
+variable turned this Auto mode off on Grok CLI 1.0.116. `bun run test:grok-auto-mode` runs the real CLI
+against a local stand-in model, with no account, and reports in `.openbot-build/grok-auto-mode-e2e/`.
+Run it after a change of the Grok CLI: `GROK_CLI=<path>` selects a version.
+
 The pinned runtime is OpenCode 2 (`@opencode/cli`). Its platform tarballs carry no licence file, so
 the stage step copies `LICENSE` from the `opencode-ai` tarball that `licensePackage` in
 `native-runtime.lock.json` names. Every OpenCode install on the computer shares
