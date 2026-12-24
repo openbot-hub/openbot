@@ -494,8 +494,9 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
   const withSubagent = await turn();
   const keptWithSubagentAfterRelease = withSubagent.kept && count("thread/archive", delegating.session) === 0;
   control({});
-  await waitFor("the subagent to end", () =>
-    protocol().some((line) => line.sent && line.threadId === `child-of-${delegating.session}`),
+  await waitFor(
+    "both turns of the subagent to end",
+    () => protocol().filter((line) => line.sent && line.threadId === `child-of-${delegating.session}`).length >= 2,
   );
   const afterSubagent = await turn();
   await runCauseEffect(app.agents.stop());
