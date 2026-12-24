@@ -14,7 +14,7 @@ import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { browserFailure } from "../src/backend/browser-effects";
 import type { AgentScriptTab, BrowserSecretOutcome, PreparedBrowserSecret } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import type { PasswordVault } from "../src/backend/password-vault";
+import { type PasswordVault, PasswordVaultError } from "../src/backend/password-vault";
 import { passwordVaultRouter } from "../src/backend/password-vault-router";
 import { type AppServerRequest, PROVIDER_STOPPED_WAITING, type RequestId } from "../src/backend/protocol";
 import { BitwardenConnectorService } from "../src/main/bitwarden-connector-service";
@@ -3132,9 +3132,11 @@ try {
         },
       }),
     });
+    let otherVaultFails = false;
     const otherVault: PasswordVault = {
       connected: () => true,
-      loginsFor: () => Effect.succeed([]),
+      loginsFor: () =>
+        otherVaultFails ? Effect.fail(new PasswordVaultError({ cause: new Error("offline") })) : Effect.succeed([]),
       secretFor: () => Effect.succeed(null),
     };
     const vault = passwordVaultRouter([
@@ -3197,9 +3199,10 @@ try {
       clock += 2_000;
       assert.deepEqual((await list("https://third.example/")).logins, ["Third site"]);
       assert.equal(vaultReads, 1, "a lookup that found a login read the vault again");
-      const added = await list();
+      const [added, addedToo] = await Promise.all([list(), list()]);
       assert.deepEqual(added.logins, ["Shop"], "a login that was just shared is missing after 30 seconds");
-      assert.equal(added.vaultReads, 2);
+      assert.deepEqual(addedToo.logins, ["Shop"], "a second lookup at the same time did not wait for the new read");
+      assert.equal(vaultReads, 2, "two lookups at the same time read the vault twice");
       assert.equal(added.next, "");
 
       refuseReads = true;
@@ -3293,6 +3296,14 @@ try {
         ["Never fill"],
       );
       assert.match(refusedSkipped.next, /could not read 1Password again.*1Password logins in skipped/u);
+      otherVaultFails = true;
+      const bothFailed = await list("https://empty.example/");
+      otherVaultFails = false;
+      assert.deepEqual(
+        bothFailed.unreadable,
+        ["Bitwarden", "1Password"],
+        "a second failed source hid the failed new read",
+      );
       const refusedRoutine = await list("https://empty.example/", "turn-shop-routine");
       assert.deepEqual(refusedRoutine.unreadable, ["1Password"]);
       assert.match(refusedRoutine.next, /routine run.*could not read 1Password again.*say this in your report/u);

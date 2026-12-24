@@ -43,7 +43,7 @@ export function passwordVaultRouter(sources: ReadonlyArray<PasswordVaultSource>)
     if (unreadable.length > 0)
       return yield* new PasswordVaultError({
         cause: new Error(`Unreadable password sources: ${unreadable.join(", ")}.`),
-        sources: unreadable,
+        sources: found.length === 0 ? [...unreadable, ...notRefreshed] : unreadable,
         logins: found,
         skipped,
       });

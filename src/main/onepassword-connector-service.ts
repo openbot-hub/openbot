@@ -519,7 +519,9 @@ export class OnePasswordConnectorService implements PasswordVault {
     if (now - current.readAt < INDEX_REFRESH_ON_MISS_MS) return current;
     if (!this.#indexing && now - this.#missReadAt < INDEX_REFRESH_ON_MISS_MS) return current;
     this.#missReadAt = now;
-    const reading = yield* Effect.forkIn(this.#reported(this.#readIndex(INDEX_REFRESH_ON_MISS_MS)), this.#scope);
+    const reading = yield* Effect.forkIn(this.#reported(this.#readIndex(INDEX_REFRESH_ON_MISS_MS)), this.#scope, {
+      startImmediately: true,
+    });
     return yield* Fiber.join(reading).pipe(
       Effect.timeout(INDEX_REFRESH_WAIT),
       Effect.catch((error) =>
