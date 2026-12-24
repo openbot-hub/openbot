@@ -42,7 +42,12 @@ import {
   USER_LANGUAGE_LINE,
 } from "./openbot-personality";
 import { closedQuestionsNote } from "./prompts";
-import { quietRoutineRun, ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
+import {
+  quietRoutineRun,
+  ROUTINE_NO_UPDATE_MARKER,
+  ROUTINE_NO_UPDATE_TOOL,
+  ROUTINE_REPORT_FAILURE_TOOL,
+} from "./routine-quiet-runs";
 import { COMPLETE_ROUTINE_TOOL } from "./routine-tools";
 import { pendingSkillSuggestionNote } from "./skill-suggestion";
 
@@ -956,7 +961,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
           ? `This is a ${runKind}. A later workflow step reads your answer: always write your full result as your final answer, also when it has nothing new, and do not call the ${ROUTINE_NO_UPDATE_TOOL} tool.`
           : sources.skippedRoutineRuns
             ? `This is a ${runKind}. Report the skipped runs also when the task has nothing new: do not call the ${ROUTINE_NO_UPDATE_TOOL} tool in this run.`
-            : `This is a ${runKind}. Follow the notification conditions in the routine task. When they give nothing to report, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no text, also none before it. A requested reminder or message is a report, also when there is no new information. Do not call ${ROUTINE_NO_UPDATE_TOOL} for it unless the notification conditions of the task say to send nothing. Do not end this run with no text and no ${ROUTINE_NO_UPDATE_TOOL} call: the user then sees a failed run.`,
+            : `This is a ${runKind}. Follow the notification conditions in the routine task. When they give nothing to report, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no text, also none before it. Only when this run does not have that tool, answer only ${ROUTINE_NO_UPDATE_MARKER} instead, with no other text. A requested reminder or message is a report, also when there is no new information. Do not call ${ROUTINE_NO_UPDATE_TOOL} for it unless the notification conditions of the task say to send nothing. Do not end this run with no text and no ${ROUTINE_NO_UPDATE_TOOL} call, also when the task asks for an empty answer: the user then sees a failed run.`,
       ...(sources.feedsNextAgent && !testRun && !sources.skippedRoutineRuns
         ? [
             `Another agent continues this routine with your result. The notification conditions are only about the user. When you have a result that the next agent needs, but nothing for the user, call ${ROUTINE_NO_UPDATE_TOOL} with your full result in forNextAgent. When there is nothing new to work on, such as no new items, call ${ROUTINE_NO_UPDATE_TOOL} without forNextAgent: the routine then stops here and the next agent does not start. Never write in forNextAgent that nothing is new.`,
@@ -965,7 +970,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       ...(testRun || run?.source === "script" || sources.workflowStepFeedsWork
         ? []
         : [
-            `A stop that the user asked for is not a failure. When the user paused this routine, or asked to stop or skip this run, and did not turn it on again, do not do the task and do not call the ${ROUTINE_REPORT_FAILURE_TOOL} tool: call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`,
+            `A stop that the user asked for is not a failure. When the user paused this routine, or asked to stop or skip this run, and did not turn it on again, do not do the task and do not call the ${ROUTINE_REPORT_FAILURE_TOOL} tool: call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer${sources.skippedRoutineRuns ? "" : `, or answer only ${ROUTINE_NO_UPDATE_MARKER} when this run does not have that tool`}.`,
           ]),
       `When the task could not be done, call the ${ROUTINE_REPORT_FAILURE_TOOL} tool with a short reason, then give your answer as usual.`,
       ...(testRun || sources.workflowStepFeedsWork || sources.skippedRoutineRuns ? [] : [ROUTINE_REPORT_FORMAT_LINE]),
