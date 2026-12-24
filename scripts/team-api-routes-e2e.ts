@@ -1010,7 +1010,7 @@ import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { updateCustomProvider } from "@openbot/team-client/team-admin-requests";
 import { Deferred, Effect } from "effect";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { runClientBrowserTool, withClientTabs } from "../src/backend/agent/client-browser-tools";
+import { OpenedChromeTabs, runClientBrowserTool, withClientTabs, withOpenedTabs } from "../src/backend/agent/client-browser-tools";
 import { runUserComputerTool } from "../src/backend/agent/client-computer-tools";
 import { compactsOnRequest } from "../src/backend/agent/context-compaction";
 import {
@@ -29359,6 +29359,49 @@ try {
           ["click", "snapshot"],
         ),
       [lateResult, lateCommands, commandsWhileStepRuns],
+    );
+
+    const openedTabs = new OpenedChromeTabs();
+    const runFromApp = (tool: string, args: unknown) =>
+      Effect.runPromise(runClientBrowserTool(clientBrowser, [bobId], agent, tool, args, openedTabs, true));
+    const appFrom = bobSocket.events.length;
+    const personTab = await runFromApp("snapshot", { tabId: chromeTabId });
+    const appOpening = runFromApp("open", { url: "https://example.com/new", browser: "chrome" });
+    const appCommands = [
+      await answerCommand(appFrom, page("Opened.", newTab)),
+      await answerCommand(appFrom + 1, page("The new page.")),
+    ];
+    const appOpened = await appOpening;
+    const ownTabId = chromeTabId.replace(/:41$/u, ":42");
+    const appReading = runFromApp("snapshot", { tabId: ownTabId });
+    appCommands.push(await answerCommand(appFrom + 2, page("The new page again.")));
+    const appRead = await appReading;
+    const appListed = text(
+      withOpenedTabs({ success: true, contentItems: [] }, clientBrowser, bobId, agent.id, openedTabs),
+    );
+    const closedByPerson = runFromApp("snapshot", { tabId: ownTabId });
+    await answerCommand(appFrom + 3, { ok: false, error: "The tab is closed.", code: "not-found" });
+    const closedResult = await closedByPerson;
+    const afterClosed = await runFromApp("snapshot", { tabId: ownTabId });
+    check(
+      "a turn from the app sends commands to Chrome only for a tab that the agent opened there, lists no other tab, and forgets a closed tab",
+      !personTab.success &&
+        text(personTab).includes("OpenBot side panel") &&
+        appOpened.success &&
+        text(appOpened).includes(ownTabId) &&
+        appRead.success &&
+        text(appRead).includes("The new page again.") &&
+        isDeepStrictEqual(
+          appCommands.map((sent) => sent.kind),
+          ["open", "snapshot", "snapshot"],
+        ) &&
+        list(field(parseJson(appListed), "chromeTabs")).length === 0 &&
+        !appListed.includes(tab.url) &&
+        !closedResult.success &&
+        !afterClosed.success &&
+        text(afterClosed).includes("only the Chrome tabs that you opened") &&
+        bobSocket.events.length === appFrom + 4,
+      [personTab, appOpened, appRead, appListed, closedResult, afterClosed, appCommands],
     );
 
     const waitingFrom = bobSocket.events.length;

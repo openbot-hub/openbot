@@ -5,6 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import type { ClientBrowserCommand, ClientTab } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { Effect } from "effect";
 import { ClientBrowserHub } from "../src/main/client-browser-hub";
 import { idleAgentBrowser } from "./provider-fakes/host";
@@ -86,7 +87,7 @@ const answer = (message) => {
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      const hold = text.includes("Select the channel members") ? null : /HOLD-([a-z-]+)/.exec(text);
+      const hold = text.includes("Select the channel members") ? null : [...text.matchAll(/HOLD-([a-z-]+)/g)].at(-1);
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       running.set(turnId, { threadId: params.threadId });
@@ -169,9 +170,22 @@ const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const clientBrowser = new ClientBrowserHub();
-clientBrowser.setPresence(ANN.id, "session-ann", {
-  sharing: true,
-  tabs: [{ id: "7", url: "https://example.com/", title: TITLE, active: true }],
+const ANN_TAB = { id: "7", url: "https://example.com/", title: TITLE, active: true };
+const AGENT_TAB = { id: "8", url: "https://example.org/", title: "Papaya Page", active: true };
+const annShares = (tabs: ClientTab[]) => clientBrowser.setPresence(ANN.id, "session-ann", { sharing: true, tabs });
+annShares([ANN_TAB]);
+const chromeCommands: ClientBrowserCommand[] = [];
+clientBrowser.subscribe((memberId, sessionId, event) => {
+  chromeCommands.push(event.command);
+  const tab = event.command.kind === "open" ? AGENT_TAB : null;
+  queueMicrotask(() =>
+    clientBrowser.resolve(memberId, sessionId, {
+      id: event.id,
+      ok: true,
+      result: { text: `Ran ${event.command.kind}.`, image: null, tab },
+    }),
+  );
+  return true;
 });
 const agents = new AgentService({
   store,
@@ -209,8 +223,12 @@ async function command(turnId: string, call: { namespace: string; tool: string; 
   return answer.text ?? "";
 }
 
-const listTabs = (turnId: string) =>
-  command(turnId, { namespace: "openbot_browser", tool: "list_tabs", arguments: {} });
+const browserTool = (turnId: string, tool: string, args: unknown) =>
+  command(turnId, { namespace: "openbot_browser", tool, arguments: args });
+const listTabs = (turnId: string) => browserTool(turnId, "list_tabs", {});
+const openInChrome = (turnId: string) =>
+  browserTool(turnId, "open", { url: "https://example.org/", browser: "chrome" });
+const chromeTabId = (text: string) => /chrome:[0-9a-f]{8}:[0-9a-f]{6}:\d+/u.exec(text)?.[0] ?? "";
 
 async function openChannel(name: string, memberIds: string[]) {
   const channelId = randomUUID();
@@ -380,6 +398,170 @@ try {
     check(`work given to another agent with ${tool} gets no tabs`, saysNothing(handed), handed);
     appendFileSync(commandFile, `${JSON.stringify({ turnId: helperTurn, finish: true })}\n`);
   }
+
+  const finishTurn = async (turnId: string) => {
+    appendFileSync(commandFile, `${JSON.stringify({ turnId, finish: true })}\n`);
+    await waitFor("the direct turn to end", () =>
+      fakeEvents().some((event) => event.event === "turn-end" && event.turnId === turnId),
+    );
+  };
+  const startChat = async (name: string, person: Person | undefined, fromChrome = false) => {
+    await runCauseEffect(
+      agents.sendMessage({ agentId: lead.id, text: `HOLD-${name} read the page` }, person, undefined, fromChrome),
+    );
+    return heldTurn(name);
+  };
+  const reachesNoChrome = async (turnId: string) => {
+    const before = chromeCommands.length;
+    const answers = [
+      await listTabs(turnId),
+      await openInChrome(turnId),
+      await browserTool(turnId, "snapshot", { tabId: agentTabId }),
+    ];
+    const [listed = "", opened = "", read = ""] = answers;
+    return {
+      passed:
+        saysNothing(listed) &&
+        opened.includes("No Chrome tabs are shared in this turn") &&
+        read.includes("No Chrome tabs are shared in this turn") &&
+        chromeCommands.length === before,
+      answers,
+    };
+  };
+
+  const panelTurn = await startChat("direct-panel", ANN, true);
+  const personTabId = chromeTabId(await listTabs(panelTurn));
+  assert.ok(personTabId.endsWith(":7"), "The side panel turn did not list the person's tab.");
+  await finishTurn(panelTurn);
+
+  const appTurn = await startChat("direct-app", ANN);
+  const connected = await listTabs(appTurn);
+  check(
+    "a message from the app tells the agent that the person's Chrome is connected, with no title or address of their tabs",
+    connected.includes('\\"chromeTabs\\":[]') &&
+      connected.includes("only when the person asks") &&
+      !seesTabs(connected) &&
+      !connected.includes(ANN_TAB.url),
+    connected,
+  );
+  const refusedBefore = chromeCommands.length;
+  const refused = [
+    await browserTool(appTurn, "snapshot", { tabId: personTabId }),
+    await browserTool(appTurn, "close_tab", { tabId: personTabId }),
+    await browserTool(appTurn, "run_script", { tabId: personTabId, script: "await page.snapshot();" }),
+  ];
+  check(
+    "a message from the app cannot use a tab that the person opened, and the agent learns to name the side panel",
+    refused.every((text) => text.includes("OpenBot side panel") && !seesTabs(text)) &&
+      chromeCommands.length === refusedBefore,
+    refused,
+  );
+  const opened = await openInChrome(appTurn);
+  const agentTabId = chromeTabId(opened);
+  annShares([AGENT_TAB, ANN_TAB]);
+  const withOwn = await listTabs(appTurn);
+  const ownRead = await browserTool(appTurn, "snapshot", { tabId: agentTabId });
+  check(
+    "a message from the app opens a tab in the person's Chrome, and the agent lists and reads only that tab",
+    agentTabId.endsWith(":8") &&
+      withOwn.includes(agentTabId) &&
+      withOwn.includes(AGENT_TAB.title) &&
+      !seesTabs(withOwn) &&
+      ownRead.includes("Ran snapshot."),
+    [opened, withOwn, ownRead],
+  );
+  await finishTurn(appTurn);
+
+  const bobTurn = await startChat("direct-bob", BOB);
+  const bob = await reachesNoChrome(bobTurn);
+  check("another member's app message does not reach the person's Chrome", bob.passed, bob.answers);
+  await finishTurn(bobTurn);
+
+  const scriptTurn = await startChat("direct-script", undefined);
+  const unsigned = await reachesNoChrome(scriptTurn);
+  check("a message with no member reaches no Chrome", unsigned.passed, unsigned.answers);
+  await finishTurn(scriptTurn);
+
+  const routine = agents.createRoutine({
+    agentId: lead.id,
+    name: "Read",
+    instruction: "HOLD-direct-routine read the page",
+    active: true,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  await runCauseEffect(agents.testRoutine({ agentId: lead.id, routineId: routine.id }));
+  const routineTurn = await heldTurn("direct-routine");
+  const scheduled = await reachesNoChrome(routineTurn);
+  check("a routine run reaches no Chrome", scheduled.passed, scheduled.answers);
+  await finishTurn(routineTurn);
+
+  const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+  agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
+  await runCauseEffect(
+    agents.messaging.receive({
+      connectionId: connection.connectionId,
+      agentId: lead.id,
+      platformChannelId: "48200000000",
+      threadKey: "48200000000",
+      isDirect: true,
+      title: "Ann",
+      text: "HOLD-direct-messaging read the page",
+      sourcePaths: [],
+      idempotencyKey: "whatsapp-1",
+      origin: { authorId: "48200000000", authorName: "Ann", platformMessageId: "whatsapp-1" },
+    }),
+  );
+  const messagingTurn = await heldTurn("direct-messaging");
+  const external = await reachesNoChrome(messagingTurn);
+  check("a chat-app message reaches no Chrome", external.passed, external.answers);
+  await finishTurn(messagingTurn);
+
+  const askingTurn = await startChat("direct-asking", ANN);
+  await command(askingTurn, {
+    namespace: "openbot",
+    tool: "send_message",
+    arguments: { recipientAgentIds: [helper.id], text: "HOLD-direct-asked read the page", expectsReply: false },
+  });
+  const askedTurn = await heldTurn("direct-asked");
+  const asked = await reachesNoChrome(askedTurn);
+  check("a message from another agent reaches no Chrome", asked.passed, asked.answers);
+  await finishTurn(askedTurn);
+  const queued = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Also read the footer." }, BOB));
+  const [queuedDelivery] = queued.deliveries;
+  assert.ok(queuedDelivery, "Bob's message has no delivery.");
+  await runCauseEffect(
+    agents.steerQueuedMessage({ agentId: lead.id, deliveryId: queuedDelivery.id, expectedTurnId: askingTurn }),
+  );
+  const shared = await reachesNoChrome(askingTurn);
+  check("an app turn that answers two people reaches no Chrome", shared.passed, shared.answers);
+  await finishTurn(askingTurn);
+
+  const laterTurn = await startChat("direct-later", ANN);
+  const laterRead = await browserTool(laterTurn, "snapshot", { tabId: agentTabId });
+  const closed = await browserTool(laterTurn, "close_tab", { tabId: agentTabId });
+  const afterClose = await browserTool(laterTurn, "snapshot", { tabId: agentTabId });
+  check(
+    "a later app message continues in the tab that the agent opened, until the agent closes it",
+    laterRead.includes("Ran snapshot.") &&
+      closed.includes("Ran close_tab.") &&
+      afterClose.includes("only the Chrome tabs that you opened"),
+    [laterRead, closed, afterClose],
+  );
+  const reopenedTabId = chromeTabId(await openInChrome(laterTurn));
+  clientBrowser.setPresence(ANN.id, "session-ann", { sharing: false, tabs: [] });
+  const stoppedList = await listTabs(laterTurn);
+  const stoppedOpen = await openInChrome(laterTurn);
+  const stoppedRead = await browserTool(laterTurn, "snapshot", { tabId: reopenedTabId });
+  check(
+    "when the person stops sharing, the app turn loses Chrome, and only work in an open tab names the switch",
+    saysNothing(stoppedList) &&
+      stoppedOpen.includes("No Chrome tabs are shared in this turn") &&
+      stoppedRead.includes("Share browser tabs") &&
+      !stoppedRead.includes("sent this message from their own Chrome"),
+    [stoppedList, stoppedOpen, stoppedRead],
+  );
+  await finishTurn(laterTurn);
 
   report.passed = report.checks.every((entry) => entry.passed);
 } catch (error) {

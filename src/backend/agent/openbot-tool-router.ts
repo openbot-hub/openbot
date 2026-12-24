@@ -252,7 +252,15 @@ import {
   listChannelsToolSchema,
 } from "./channel-agent-tools";
 import type { ChatVisualPreviewHost } from "./chat-visual-preview";
-import { type ClientBrowser, isClientBrowserCall, runClientBrowserTool, withClientTabs } from "./client-browser-tools";
+import {
+  type ChromeTurn,
+  type ClientBrowser,
+  isClientBrowserCall,
+  OpenedChromeTabs,
+  runClientBrowserTool,
+  withClientTabs,
+  withOpenedTabs,
+} from "./client-browser-tools";
 import { type ClientComputer, runUserComputerTool, USER_COMPUTER_TOOL } from "./client-computer-tools";
 import { handleSetCommitCoAuthorTool, type SetCommitCoAuthor } from "./commit-co-author-tool";
 import type { ConversationRuntime } from "./conversation-runtime";
@@ -910,6 +918,7 @@ export class OpenBotToolRouter {
   readonly #browser: AgentBrowserHost;
   readonly #browserUploads: BrowserUploads;
   readonly #clientBrowser: ClientBrowser | null;
+  readonly #openedChromeTabs = new OpenedChromeTabs();
   readonly #clientComputer: ClientComputer | null;
   readonly #fromChrome: (deliveryId: string) => boolean;
   readonly #sentHere: (deliveryId: string) => boolean;
@@ -1376,12 +1385,15 @@ export class OpenBotToolRouter {
               const signal = toolRequest.signal;
               if (signal?.aborted) return;
               const agent = this.#conversation.requireKnownAgent(agentId);
+              const turn = this.#chromeTurn(agentId, toolRequest.params.turnId, toolRequest.params.threadId);
               const result = yield* runClientBrowserTool(
                 this.#clientBrowser,
-                this.#chromeRequesters(agentId, toolRequest.params.turnId),
+                turn.requesters,
                 { id: agentId, name: agent.name },
                 toolRequest.params.tool,
                 callArgs,
+                this.#openedChromeTabs,
+                turn.fromApp,
               ).pipe(
                 Effect.flatMap((chromeResult) =>
                   toolRequest.params.tool === "screenshot"
@@ -1479,7 +1491,7 @@ export class OpenBotToolRouter {
                       (yield* readsOnlyText(client, toolRequest.params.threadId)),
                   });
                   if (params.tool === "list_tabs")
-                    return withClientTabs(result, this.#clientBrowser, this.#chromeRequesters(agentId, params.turnId));
+                    return this.#withChromeTabs(result, agentId, params.turnId, params.threadId);
                   if (params.tool !== "screenshot") return result;
                   const workspacePath = () => this.#conversation.requireKnownAgent(agentId).workspacePath;
                   return yield* saveBrowserScreenshot(workspacePath, params.arguments, result);
@@ -5001,11 +5013,24 @@ export class OpenBotToolRouter {
     return deliveries.length > 0 && deliveries.every(({ delivery }) => this.#sentHere(delivery.id));
   }
 
-  #chromeRequesters(agentId: string, turnId: string): string[] {
+  #chromeTurn(agentId: string, turnId: string, threadId: string): ChromeTurn {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
-    return deliveries.some(({ delivery }) => this.#fromChrome(delivery.id))
-      ? this.#turnRequesters(agentId, turnId, this.#channelPeople)
-      : [];
+    if (deliveries.some(({ delivery }) => this.#fromChrome(delivery.id)))
+      return { requesters: this.#turnRequesters(agentId, turnId, this.#channelPeople), fromApp: false };
+    const requesters =
+      this.#requestedInPersonChat(agentId, turnId, threadId) && !this.#mailbox.turnServesExternalChat(agentId, turnId)
+        ? this.#turnRequesters(agentId, turnId)
+        : [];
+    return { requesters: requesters.length === 1 ? requesters : [], fromApp: true };
+  }
+
+  #withChromeTabs(result: DynamicToolResult, agentId: string, turnId: string, threadId: string): DynamicToolResult {
+    const { requesters, fromApp } = this.#chromeTurn(agentId, turnId, threadId);
+    if (!fromApp) return withClientTabs(result, this.#clientBrowser, requesters);
+    const [requester] = requesters;
+    return requester === undefined
+      ? result
+      : withOpenedTabs(result, this.#clientBrowser, requester, agentId, this.#openedChromeTabs);
   }
 
   #turnRequestContext(agentId: string, turnId: string, threadId: string) {

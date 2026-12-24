@@ -2024,9 +2024,14 @@ of the list that it has. Except for shared tabs (below), the extension does not 
 pages you visit. The extension's product analytics, which "Product analytics" describes,
 go to OpenBot's self-hosted analytics and contain none of this content.
 
-Shared tabs are always on while you are signed in to the extension; to stop them, sign out. Your
-open tabs are shared only with your own agents, and an agent uses them only for a message that you
-send from the side panel; for a message in the OpenBot app, it uses its own browser. The extension tells
+Shared tabs are on while you are signed in to the extension; to stop them, turn off **Share browser
+tabs** in the side panel's Settings, or sign out. Your open tabs are shared only with your own agents.
+An agent sees and uses the tabs that you opened only for a message that you send from the side panel.
+For a message that you send in your chat with the agent in the OpenBot app, the web app or the phone
+app, an agent uses its own browser. When you ask for your own Chrome in such a message, the agent can
+open a new tab there, with your sign-ins, and use only the tabs that it opened; OpenBot does not show it
+the titles or addresses of your other tabs. A routine, a message from another agent, a message from a chat app
+such as WhatsApp, and a channel message from the app do not reach your Chrome. The extension tells
 your server the address, title and active state of your open web tabs (at most 50, the tab that you
 look at first), through the same encrypted connection, when they change and every 30 seconds. When an
 agent works in a tab, the tab joins a Chrome tab group named "OpenBot", unless it is in another group. When an agent acts on a site for the
