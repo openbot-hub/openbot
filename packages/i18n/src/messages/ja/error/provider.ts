@@ -36,6 +36,10 @@ export const messages = {
     "{provider} が MCP サーバー {name} を起動できなかったため、応答が止まりました。このサーバーは OpenBot ではなく、ご自身の {provider} の設定にあります。そこでサーバーを削除するか修復してから、新しいチャットを始めてください。",
   "error.provider.endpointsReadOnly":
     "保存されたエンドポイントは新しいバージョンの OpenBot で書き込まれたか、ファイルを読み取れません。変更するには OpenBot を更新してください。",
+  "error.provider.endpointsNewer":
+    "保存されたエンドポイントは新しいバージョンの OpenBot で書き込まれました。変更するには OpenBot を更新してください。",
+  "error.provider.endpointsUnreadable":
+    "OpenBot は保存済みエンドポイントを読み取れないため、変更を保存しませんでした。サーバー設定 → プロバイダー → カスタムプロバイダーで新しいリストを開始してから、もう一度お試しください。",
   "error.provider.endpointNoSecureStorage":
     "このコンピューターには安全なストレージがないため、API キーやヘッダーを保存できません。それらを削除するか、認証情報が不要なエンドポイントを使用してください。",
   "error.provider.endpointDuplicate":
@@ -400,6 +404,8 @@ export const messages = {
     "このサーバーのメモリーが不足している間に {provider} が停止しました。同時に動かすエージェントを減らしてから、メッセージをもう一度送信してください。",
   "error.provider.lowMemoryStoppedHosted":
     "このサーバーのメモリーが不足している間に {provider} が停止しました。同時に動かすエージェントを減らしてから、メッセージをもう一度送信してください。より大きいプランにすると、サーバーのメモリーが増えます。",
+  "error.provider.lowMemoryStoppedComputer":
+    "このコンピューターのメモリーが不足している間に {provider} が停止しました。同時に動かすエージェントを減らしてから、メッセージをもう一度送信してください。",
   "error.provider.chatgptPageFailed": "OpenBot は ChatGPT の接続ページを開けませんでした。",
   "error.provider.noneReady": "準備ができているエージェントのプロバイダーがありません。",
   "error.provider.claudeTurnActive": "コンテキストを更新する前に、実行中の Claude のターンが終わるまでお待ちください。",

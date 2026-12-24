@@ -80,6 +80,7 @@ export function ConversationQuestionPrompt(props: {
                   <UiBlockPrompt
                     block={block()}
                     agents={view.agents}
+                    threads={view.threads}
                     agentId={entry.prompt.agentId}
                     onSelectAgent={view.onSelectAgent}
                     onOpenLink={(url) => void openExternalMessageUrl(url)}

@@ -152,6 +152,11 @@ Each request uses HTTPS only, a 5 s deadline and a size limit. The parser takes 
 `auth` tells the form what to show: `password`, `app-password` (a link to `helpUrl`) or `oauth-only`
 (Outlook.com and Microsoft 365, which refuse basic sign-in; the form stops there).
 
+A refused sign-in at an `app-password` provider has the code `app-password`, also when the user name is
+wrong. The connect form shows `error.email.appPasswordRefused` for that code, because it has the user
+name field. A saved mailbox shows `error.email.appPassword`. The host sends the English of that text to
+released clients, so do not change it.
+
 ## Connections
 
 - TLS is always on. `tls` is implicit TLS. `starttls` requires STARTTLS. Certificates are checked,

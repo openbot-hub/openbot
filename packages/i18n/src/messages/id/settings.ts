@@ -401,6 +401,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "Mulai ulang",
   "settings.notch.idle.title": "Tampilkan saat tidak aktif",
   "settings.notch.idle.description": "Tampilkan logo dan sapaan OpenBot saat tidak ada status aktif.",
+  "settings.notch.idle.descriptionNotch":
+    "Tampilkan logo dan sapaan OpenBot saat tidak ada status aktif. Pada layar berponi, arahkan kursor ke poni untuk melihatnya.",
   "settings.notch.displays.title": "Tampilkan di layar tambahan",
   "settings.notch.displays.description": "Tampilkan Dynamic Island di layar eksternal yang terhubung.",
   "settings.notch.haptics.title": "Umpan balik haptik",

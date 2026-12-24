@@ -34,6 +34,10 @@ export const messages = {
     "{provider}가 MCP 서버 {name}을(를) 시작하지 못해 응답이 중단되었습니다. 이 서버는 OpenBot이 아니라 사용자의 {provider} 설정에 있습니다. 그곳에서 서버를 제거하거나 고친 다음 새 채팅을 시작하세요.",
   "error.provider.endpointsReadOnly":
     "저장된 엔드포인트가 더 새로운 버전의 OpenBot에서 작성되었거나 파일을 읽을 수 없어요. 변경하려면 OpenBot을 업데이트하세요.",
+  "error.provider.endpointsNewer":
+    "저장된 엔드포인트가 더 새로운 버전의 OpenBot에서 작성되었어요. 변경하려면 OpenBot을 업데이트하세요.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot이 저장된 엔드포인트를 읽을 수 없어서 변경 사항을 저장하지 않았어요. 서버 설정 → 제공자 → 사용자 지정 제공자에서 새 목록을 시작한 다음 다시 시도하세요.",
   "error.provider.endpointNoSecureStorage":
     "이 컴퓨터에는 보안 저장소가 없어서 API 키나 헤더를 저장할 수 없어요. 제거하거나 자격 증명이 필요 없는 엔드포인트를 사용하세요.",
   "error.provider.endpointDuplicate":
@@ -387,6 +391,8 @@ export const messages = {
     "이 서버의 메모리가 부족한 동안 {provider}이(가) 멈췄어요. 동시에 작업하는 에이전트 수를 줄인 다음 메시지를 다시 보내 주세요.",
   "error.provider.lowMemoryStoppedHosted":
     "이 서버의 메모리가 부족한 동안 {provider}이(가) 멈췄어요. 동시에 작업하는 에이전트 수를 줄인 다음 메시지를 다시 보내 주세요. 더 큰 플랜을 쓰면 서버 메모리가 늘어나요.",
+  "error.provider.lowMemoryStoppedComputer":
+    "이 컴퓨터의 메모리가 부족한 동안 {provider}이(가) 멈췄어요. 동시에 작업하는 에이전트 수를 줄인 다음 메시지를 다시 보내 주세요.",
   "error.provider.chatgptPageFailed": "OpenBot이 ChatGPT 연결 페이지를 열 수 없었어요.",
   "error.provider.noneReady": "준비된 에이전트 제공자가 없어요.",
   "error.provider.claudeTurnActive": "컨텍스트를 새로 고치기 전에 진행 중인 Claude 턴이 끝날 때까지 기다려 주세요.",

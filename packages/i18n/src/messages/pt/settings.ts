@@ -427,6 +427,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "Reiniciar",
   "settings.notch.idle.title": "Mostrar a ilha ociosa",
   "settings.notch.idle.description": "Mostre o logotipo do OpenBot e a saudação quando nenhum status estiver ativo.",
+  "settings.notch.idle.descriptionNotch":
+    "Mostre o logotipo do OpenBot e a saudação quando nenhum status estiver ativo. Em uma tela com entalhe, leve o ponteiro até o entalhe para vê-los.",
   "settings.notch.displays.title": "Exibir em outras telas",
   "settings.notch.displays.description": "Mostrar a Dynamic Island em telas externas conectadas.",
   "settings.notch.haptics.title": "Resposta háptica",

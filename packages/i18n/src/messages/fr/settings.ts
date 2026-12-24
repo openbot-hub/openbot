@@ -432,6 +432,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "Redémarrer",
   "settings.notch.idle.title": "Afficher l’îlot au repos",
   "settings.notch.idle.description": "Afficher le logo OpenBot et un message d’accueil lorsqu’aucun état n’est actif.",
+  "settings.notch.idle.descriptionNotch":
+    "Afficher le logo OpenBot et un message d’accueil lorsqu’aucun état n’est actif. Sur un écran avec encoche, amenez le pointeur sur l’encoche pour les voir.",
   "settings.notch.displays.title": "Afficher sur les écrans supplémentaires",
   "settings.notch.displays.description": "Afficher l’îlot dynamique sur les écrans externes connectés.",
   "settings.notch.haptics.title": "Retour haptique",

@@ -682,6 +682,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Dieser Computer kann keine Anmelde-App speichern.",
   "error.backend.taskMoveRefused":
     "Nur eine Nachricht, die du allein an diesen Agenten gesendet hast, kann als Aufgabe laufen.",
+  "error.backend.archiveThreadsInUse": "Diese Threads werden wieder verwendet und bleiben daher offen.",
   "error.backend.taskNotFound": "Diese Aufgabe ist nicht verfügbar.",
   "error.backend.taskClosed": "Diese Aufgabe ist geschlossen. Öffne sie wieder, um eine Nachricht zu senden.",
   "error.backend.taskStillRunning": "Diese Aufgabe läuft noch. Warte, bis sie stoppt, und schließe sie dann.",

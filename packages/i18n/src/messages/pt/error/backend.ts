@@ -660,6 +660,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Este computador não consegue guardar um app de login.",
   "error.backend.taskMoveRefused":
     "Só uma mensagem que você enviou apenas para este agente pode ser executada como tarefa.",
+  "error.backend.archiveThreadsInUse": "Estes tópicos estão em uso de novo, então continuam abertos.",
   "error.backend.taskNotFound": "Esta tarefa não está disponível.",
   "error.backend.taskClosed": "Esta tarefa está fechada. Abra-a de novo para enviar uma mensagem.",
   "error.backend.taskStillRunning": "Esta tarefa ainda está em execução. Aguarde até ela parar e depois feche-a.",

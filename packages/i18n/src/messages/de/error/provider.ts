@@ -36,6 +36,10 @@ export const messages = {
     "{provider} konnte den MCP-Server {name} nicht starten, daher wurde die Antwort beendet. Dieser Server ist in deinen eigenen {provider}-Einstellungen, nicht in OpenBot. Entferne oder repariere ihn dort und starte dann einen neuen Chat.",
   "error.provider.endpointsReadOnly":
     "Die gespeicherten Endpunkte wurden mit einer neueren OpenBot-Version geschrieben oder die Datei kann nicht gelesen werden. Aktualisiere OpenBot, um sie zu ändern.",
+  "error.provider.endpointsNewer":
+    "Eine neuere OpenBot-Version hat die gespeicherten Endpunkte geschrieben. Aktualisiere OpenBot, um sie zu ändern.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot kann die gespeicherten Endpunkte nicht lesen und hat die Änderung daher nicht gespeichert. Beginne unter Servereinstellungen → Anbieter → Eigener Anbieter eine neue Liste. Versuche es dann erneut.",
   "error.provider.endpointNoSecureStorage":
     "Dieser Computer hat keinen sicheren Speicher. Ein API-Schlüssel oder Header kann daher nicht gespeichert werden. Entferne sie oder verwende einen Endpunkt ohne Zugangsdaten.",
   "error.provider.endpointDuplicate":
@@ -401,6 +405,8 @@ export const messages = {
     "{provider} wurde beendet, als dieser Server wenig freien Arbeitsspeicher hatte. Lass weniger Agenten gleichzeitig arbeiten und sende die Nachricht dann erneut.",
   "error.provider.lowMemoryStoppedHosted":
     "{provider} wurde beendet, als dieser Server wenig freien Arbeitsspeicher hatte. Lass weniger Agenten gleichzeitig arbeiten und sende die Nachricht dann erneut. Ein größerer Tarif gibt dem Server mehr Arbeitsspeicher.",
+  "error.provider.lowMemoryStoppedComputer":
+    "{provider} wurde beendet, als dieser Computer wenig freien Arbeitsspeicher hatte. Lass weniger Agenten gleichzeitig arbeiten und sende die Nachricht dann erneut.",
   "error.provider.chatgptPageFailed": "OpenBot konnte die ChatGPT-Verbindungsseite nicht öffnen.",
   "error.provider.noneReady": "Kein Agentenanbieter ist bereit.",
   "error.provider.claudeTurnActive":

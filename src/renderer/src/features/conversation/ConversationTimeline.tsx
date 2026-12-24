@@ -318,6 +318,7 @@ export function ConversationTimeline() {
               <UiBlockPrompt
                 onOpenLink={open}
                 agents={props.agents}
+                threads={props.threads}
                 block={saved()}
                 onSelectAgent={props.onSelectAgent}
               />

@@ -107,6 +107,7 @@ import {
   type CustomAgentSummary,
   type CustomProviderSummary,
   channelFolderCoverage,
+  copyMcpServerAccess,
   createMcpServerId,
   type DashboardPageView,
   type DashboardSnapshot,
@@ -128,6 +129,7 @@ import {
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   DEFAULT_EXTERNAL_LINK_PREFERENCE,
   DEFAULT_MACHINE_ALERT_SETTINGS,
+  DEFAULT_MCP_SERVER_ACCESS,
   DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING,
   DEFAULT_MEMORY_REVIEW_INTERVAL,
   DEFAULT_PROMPT_CACHE_TTL,
@@ -154,6 +156,7 @@ import {
   type ExternalLinkPreference,
   type FilePreview,
   folderInside,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
   type HostStatus,
   hostAgentMemoryLimit,
   hostBrowsingMemory,
@@ -942,7 +945,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   const mcpAccessSnapshot = (): McpAccessSnapshot => ({
     revision: mcpAccessRevision,
     mine: Object.fromEntries(mcpServers.map((server) => [server.id, "manage" as const])),
-    servers: clone(mcpAccess),
+    servers: { [GITHUB_CONNECTOR_MCP_SERVER_ID]: copyMcpServerAccess(DEFAULT_MCP_SERVER_ACCESS), ...clone(mcpAccess) },
   });
   let mcpSignedIn = new Set<string>();
   let mcpLost = new Set<string>(["mcp-figma"]);
@@ -3220,7 +3223,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       getMcpAccess: async () => mcpAccessSnapshot(),
       setMcpAccess: async (input) => {
         const change = parseSetMcpAccessInput(input);
-        if (!mcpServers.some((server) => server.id === change.mcpServerId))
+        if (
+          change.mcpServerId !== GITHUB_CONNECTOR_MCP_SERVER_ID &&
+          !mcpServers.some((server) => server.id === change.mcpServerId)
+        )
           throw new Error("Invalid MCP access change.");
         if (change.revision !== mcpAccessRevision) throw new Error(sourceText("error.team.mcpAccessStale"));
         mcpAccessRevision += 1;

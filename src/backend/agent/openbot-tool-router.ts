@@ -129,7 +129,8 @@ import { type AgentApiKeys, apiKeyFailureLog, type SavedApiKey } from "../agent-
 import type { AgentClient, AgentProvider, CommandWaitResult } from "../agent-client";
 import type { AgentTables } from "../agent-data/agent-tables";
 import type { AgentStore } from "../agent-store";
-import type { AgentTasks } from "../agent-tasks/agent-tasks";
+import { type AgentTasks, ARCHIVE_THREADS_TOOL, archiveThreadsToolSchema } from "../agent-tasks/agent-tasks";
+import { ARCHIVE_THREADS_ACTION_ID, archiveThreadsCardSpec } from "../agent-tasks/archive-threads-card";
 import type { AgentWaits } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
@@ -222,7 +223,7 @@ import type { AgentMemories } from "./agent-memories";
 import { AgentSettingsRefused } from "./agent-settings-refused";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
 import type { AttachmentGateway } from "./attachment-gateway";
-import type { AttentionRegistry, CodexSubagentParent } from "./attention-registry";
+import type { AttentionRegistry, CodexSubagentParent, SurfacedUiBlock } from "./attention-registry";
 import { type AvatarImageDecoder, loadAvatarFile } from "./avatar-file";
 import {
   type AgentBrowserProfiles,
@@ -779,6 +780,7 @@ export interface OpenBotToolRouterOptions {
   loadMarketplaceApps?: (() => Effect.Effect<void>) | undefined;
   githubConnected?: (() => boolean) | undefined;
   threadMissesGitHub?: ((threadId: string) => boolean) | undefined;
+  withholdsGitHub?: ((agentId: string) => boolean) | undefined;
   remoteChatContent?: (() => boolean) | undefined;
   passwordManagerConnected?: ((manager: PasswordManagerId) => boolean) | undefined;
   feedbackFacts?: FeedbackFacts | null | undefined;
@@ -913,6 +915,7 @@ export class OpenBotToolRouter {
   readonly #loadMarketplaceApps: () => Effect.Effect<void>;
   readonly #githubConnected: () => boolean;
   readonly #threadMissesGitHub: (threadId: string) => boolean;
+  readonly #withholdsGitHub: (agentId: string) => boolean;
   readonly #remoteChatContent: () => boolean;
   readonly #passwordManagerConnected: (manager: PasswordManagerId) => boolean;
   readonly #feedbackFacts: FeedbackFacts | null;
@@ -1008,6 +1011,7 @@ export class OpenBotToolRouter {
     this.#loadMarketplaceApps = options.loadMarketplaceApps ?? (() => Effect.void);
     this.#githubConnected = options.githubConnected ?? (() => false);
     this.#threadMissesGitHub = options.threadMissesGitHub ?? (() => false);
+    this.#withholdsGitHub = options.withholdsGitHub ?? (() => false);
     this.#remoteChatContent = options.remoteChatContent ?? (() => true);
     this.#passwordManagerConnected = options.passwordManagerConnected ?? (() => false);
     this.#feedbackFacts = options.feedbackFacts ?? null;
@@ -1476,6 +1480,11 @@ export class OpenBotToolRouter {
               if (result && !toolRequest.signal?.aborted && client.running) client.respond(toolRequest.id, result);
               return;
             }
+            if (toolRequest.params.tool === ARCHIVE_THREADS_TOOL) {
+              const result = this.#archiveThreads(client, toolRequest, toolRequest.params);
+              if (result && !toolRequest.signal?.aborted && client.running) client.respond(toolRequest.id, result);
+              return;
+            }
             if (toolRequest.params.tool === "send_gmail_draft") {
               const result = yield* this.#sendGmailDraft(client, toolRequest, toolRequest.params);
               if (result && !toolRequest.signal?.aborted && client.running) client.respond(toolRequest.id, result);
@@ -1867,6 +1876,62 @@ export class OpenBotToolRouter {
     );
     return null;
   });
+
+  #archiveThreads(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams) {
+    const agentId = this.#conversation.agentForThread(params.threadId);
+    if (!agentId) throw new Error("The calling OpenBot agent is unknown.");
+    if (this.#channels.store.channelForThread(this.#conversation.publicThreadId(agentId, params.threadId)))
+      return openBotToolFailure(
+        "archive_threads does not work in a channel, because all members read it. Ask the user to request it in your own chat.",
+      );
+    const parsed = archiveThreadsToolSchema.safeParse(params.arguments);
+    if (!parsed.success)
+      return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
+    const threads = this.#tasks.idleThreads(agentId, parsed.data.taskIds);
+    const ids = threads.map((thread) => thread.taskId);
+    const notShown = parsed.data.taskIds.filter((taskId) => !ids.includes(taskId));
+    if (threads.length === 0)
+      return openBotToolFailure(
+        "None of these threads can be archived. Each one is unknown, already archived, still working, or waits for an answer.",
+      );
+    const spec = archiveThreadsCardSpec(threads);
+    if (!spec) return openBotToolFailure("OpenBot could not show this card. Send fewer taskIds and retry.");
+    const archiveThreads = threads.map(({ taskId, title, updatedAt }) => ({ id: taskId, title, updatedAt }));
+    const card: SurfacedUiBlock = {
+      blockId: randomUUID(),
+      spec,
+      archiveThreads,
+      ...(notShown.length > 0
+        ? { note: `Not on the card, because they are unknown, archived or in use: ${notShown.join(", ")}` }
+        : {}),
+      confirmed: {
+        actionId: ARCHIVE_THREADS_ACTION_ID,
+        members: true,
+        run: () =>
+          Effect.suspend(() => {
+            const archived = this.#tasks.archiveIdle(agentId, ids).map((thread) => thread.taskId);
+            if (archived.length === 0)
+              return Effect.fail({ cause: new Error(sourceText("error.backend.archiveThreadsInUse")) });
+            card.archiveThreads = archiveThreads.filter(({ id }) => archived.includes(id));
+            const stayedOpen = [...notShown, ...ids.filter((id) => !archived.includes(id))];
+            return Effect.succeed({
+              status: "archived",
+              count: String(archived.length),
+              ...(stayedOpen.length > 0 ? { notArchived: stayedOpen.join(", ") } : {}),
+            });
+          }),
+        lateNote: () => {
+          const archived = new Set(card.archiveThreads?.map(({ id }) => id));
+          const open = archiveThreads.flatMap(({ id, title }) => (archived.has(id) ? [] : [title]));
+          return open.length > 0
+            ? sourceText("status.agent.archiveThreads.stillOpen", { threads: open.join(", ") })
+            : "";
+        },
+      },
+    };
+    this.#attention.surfaceUiBlock(client, request, card);
+    return null;
+  }
 
   readonly #sendGmailDraft = Effect.fn("OpenBotToolRouter.sendGmailDraft")(function* (
     this: OpenBotToolRouter,
@@ -3709,17 +3774,23 @@ export class OpenBotToolRouter {
           next: "Marketplace has no app with this name. Call this again only with a listed name for the same service, such as brave-search for Brave. Otherwise say that Marketplace has no app for it, and do not mention a card or an install.",
         });
       }
+      if (args.app === "github" && this.#withholdsGitHub(senderAgentId))
+        return openBotToolResult({
+          status: "not_for_you",
+          app: args.app,
+          next: "GitHub is connected on this server, but its owner or an admin does not let you use it, so no card shows. Do not ask the user to connect it, and do not look for another GitHub sign-in on this computer. When a teammate can use GitHub, ask that teammate to do the GitHub part. Otherwise tell the user, in one sentence, that an owner or admin can add you in Marketplace > Apps > GitHub > Agents.",
+        });
       if (args.app === "github" && this.#githubConnected() && this.#threadMissesGitHub(executionThreadId))
         return openBotToolResult({
           status: "connected_next_turn",
           app: args.app,
-          next: "GitHub is now connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Your current session started before this connection, so the GitHub MCP tools and the gh and git sign-in of this connection reach you only from your next turn. In this turn, do not search for the GitHub tools. When the task needs them or this sign-in, end your answer: tell the one who sent this request, in one sentence, that GitHub is connected now, and ask them to send the request again so that you can continue.",
+          next: "GitHub is now connected for you, so no card shows. Do not ask the user to connect it again. Your current session started before this connection, so the GitHub MCP tools and the gh and git sign-in of this connection reach you only from your next turn. In this turn, do not search for the GitHub tools. When the task needs them or this sign-in, end your answer: tell the one who sent this request, in one sentence, that GitHub is connected now, and ask them to send the request again so that you can continue.",
         });
       if (args.app === "github" && this.#githubConnected())
         return openBotToolResult({
           status: "connected",
           app: args.app,
-          next: 'GitHub is already connected for every agent of this server, so no card shows. Do not ask the user to connect it again. Use the GitHub MCP tools; when they are not in your tool list, search your tools for github, or use gh and git, which this connection signs in. When GitHub refuses access to a repository (HTTP 403, "Resource not accessible by integration", "Write access to repository not granted", or "Not Found" for a repository that exists, but not a rate limit), the OpenBotGit app is not installed on it or does not have the permission. Then tell the user: in OpenBot, open Marketplace > Apps > GitHub > Choose repositories, install OpenBotGit on the owner of the repository and select it, then send the request again. To create repositories, an owner of the account also approves the permission request of OpenBotGit on GitHub, in Settings > Applications > Installed GitHub Apps (for an organization, in its settings). Do not try another credential. For another failure, explain it briefly. Use openbot.send_feedback only for evidence of incorrect behavior by OpenBot.',
+          next: 'GitHub is already connected for you, so no card shows. Do not ask the user to connect it again. Use the GitHub MCP tools; when they are not in your tool list, search your tools for github, or use gh and git, which this connection signs in. When GitHub refuses access to a repository (HTTP 403, "Resource not accessible by integration", "Write access to repository not granted", or "Not Found" for a repository that exists, but not a rate limit), the OpenBotGit app is not installed on it or does not have the permission. Then tell the user: in OpenBot, open Marketplace > Apps > GitHub > Choose repositories, install OpenBotGit on the owner of the repository and select it, then send the request again. To create repositories, an owner of the account also approves the permission request of OpenBotGit on GitHub, in Settings > Applications > Installed GitHub Apps (for an organization, in its settings). Do not try another credential. For another failure, explain it briefly. Use openbot.send_feedback only for evidence of incorrect behavior by OpenBot.',
         });
       if (isPasswordManagerId(args.app) && this.#passwordManagerConnected(args.app)) {
         const name = PASSWORD_MANAGER_BRANDS[args.app];
@@ -3910,7 +3981,7 @@ export class OpenBotToolRouter {
           setting === "proactivity.enabled"
             ? "Explain the relevant choice in Settings > Proactivity in the user's language. The user controls it. Do not claim that you changed it."
             : setting === "credits.explainer"
-              ? "The card is in the chat. Its Open button shows a short explainer of OpenBot credits, on the desktop app and the web client. In one or two sentences, answer the user's question about credits. Do not describe the card."
+              ? "The card is in the chat. Its Open button shows a short explainer of OpenBot credits, on the desktop app and the web client. The OpenBot phone app shows no setting card and cannot sell credits, so in one or two sentences, answer the user's question about credits, and when they want more credits, tell them to buy them on a computer: the credits button in the narrow bar on the left, in the desktop app or at openbot.run/app. Do not describe the card or show it again."
               : SETTING_LINK_SCOPES[setting] !== "agent"
                 ? `The card is in the chat. On the OpenBot desktop app, its Open button shows the row in OpenBot Settings of the computer that shows the chat; the web client shows only where it is. ${SETTING_CARD_ANSWER_NEXT}`
                 : this.#channels.store.channelForThread(executionThreadId)

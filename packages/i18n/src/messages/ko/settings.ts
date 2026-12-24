@@ -388,6 +388,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "다시 시작",
   "settings.notch.idle.title": "대기 상태 아일랜드 표시",
   "settings.notch.idle.description": "활성 상태가 없을 때 OpenBot 로고와 인사말을 표시해요.",
+  "settings.notch.idle.descriptionNotch":
+    "활성 상태가 없을 때 OpenBot 로고와 인사말을 표시해요. 노치가 있는 디스플레이에서는 포인터를 노치로 옮기면 나타나요.",
   "settings.notch.displays.title": "추가 디스플레이에 표시",
   "settings.notch.displays.description": "연결된 외부 디스플레이에 Dynamic Island를 표시해요.",
   "settings.notch.haptics.title": "햅틱 피드백",

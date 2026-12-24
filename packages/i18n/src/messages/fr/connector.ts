@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "Chaque agent de cet ordinateur peut utiliser vos dépôts, tickets et pull requests GitHub, ainsi que gh et git.",
+    "Les agents de cet ordinateur peuvent utiliser vos dépôts, tickets et pull requests GitHub, ainsi que gh et git.",
   "connector.github.connect": "Connecter GitHub",
   "connector.github.pendingTitle": "Saisissez ce code sur GitHub",
   "connector.github.pendingDescription":
@@ -18,6 +18,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "Dépôts",
   "connector.github.repositoriesDescription":
     "Les agents peuvent utiliser uniquement les dépôts où l’app GitHub OpenBot est installée.",
+  "connector.github.agentsNote":
+    "Concerne les outils GitHub, gh et git. Un agent peut quand même trouver une connexion GitHub enregistrée sur l’ordinateur où il s’exécute.",
   "connector.github.chooseRepositories": "Choisir les dépôts",
   "connector.github.repositoriesLoading": "Lecture des dépôts depuis GitHub",
   "connector.github.repositoriesFailed": "OpenBot n’a pas pu lire les dépôts depuis GitHub.",
@@ -46,8 +48,8 @@ export const messages = {
   "connector.github.failedTitle": "GitHub ne s’est pas connecté",
   "connector.github.cancelConnecting": "Annuler la connexion à GitHub",
   "connector.github.connectedSummary": {
-    one: "{count} dépôt · chaque agent de cet ordinateur",
-    other: "{count} dépôts · chaque agent de cet ordinateur",
+    one: "{count} dépôt",
+    other: "{count} dépôts",
   },
   "connector.github.done": "Terminé",
   "connector.github.later": "Plus tard",
@@ -59,11 +61,7 @@ export const messages = {
   "connector.github.disconnectEffectKept":
     "Les discussions, les fichiers et la mémoire des agents restent sur cet ordinateur.",
   "connector.github.descriptionHost":
-    "Chaque agent de {host} peut utiliser vos dépôts, tickets et pull requests GitHub, ainsi que gh et git.",
-  "connector.github.connectedSummaryHost": {
-    one: "{count} dépôt · chaque agent de {host}",
-    other: "{count} dépôts · chaque agent de {host}",
-  },
+    "Les agents de {host} peuvent utiliser vos dépôts, tickets et pull requests GitHub, ainsi que gh et git.",
   "connector.github.disconnectConfirmDescriptionHost": "La déconnexion supprime la connexion de @{login} de {host}.",
   "connector.github.disconnectEffectKeptHost":
     "Les discussions, les fichiers et la mémoire des agents restent sur {host}.",

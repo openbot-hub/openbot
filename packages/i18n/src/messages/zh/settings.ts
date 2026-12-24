@@ -374,6 +374,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "重新启动",
   "settings.notch.idle.title": "显示空闲状态的灵动岛",
   "settings.notch.idle.description": "没有活动状态时，显示 OpenBot 徽标和问候语。",
+  "settings.notch.idle.descriptionNotch":
+    "没有活动状态时，显示 OpenBot 徽标和问候语。在有刘海的显示器上，将指针移到刘海即可看到。",
   "settings.notch.displays.title": "在其他屏幕上也显示",
   "settings.notch.displays.description": "在连接的外部显示器上也显示灵动岛。",
   "settings.notch.haptics.title": "触感反馈",

@@ -889,7 +889,7 @@ export const messages = {
     "{host} remove a chave de API e a senha mestra. Os agentes em {host} não podem mais preencher logins do Bitwarden.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Todos os agentes em {host} podem usar seus repositórios, issues e pull requests do GitHub, além de gh e git.",
+    "Os agentes em {host} podem usar seus repositórios, issues e pull requests do GitHub, além de gh e git.",
   "mobile.server.connectors.github.unavailable": "O OpenBot neste servidor não consegue conectar o GitHub.",
   "mobile.server.connectors.github.connect": "Conectar GitHub",
   "mobile.server.connectors.github.codeTitle": "Digite este código no GitHub",
@@ -898,6 +898,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "Copiar código e abrir o GitHub",
   "mobile.server.connectors.github.accountTitle": "Conta",
   "mobile.server.connectors.github.connectedAs": "Conectado como @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Vale para as ferramentas do GitHub, gh e git. Um agente ainda pode encontrar um login do GitHub salvo no computador em que ele roda.",
   "mobile.server.connectors.github.chooseRepositories": "Escolher repositórios",
   "mobile.server.connectors.github.repositoriesFooter":
     "Os agentes só podem usar os repositórios em que o aplicativo OpenBot para GitHub está instalado.",
@@ -1531,6 +1533,13 @@ export const messages = {
     "O OpenBot não consegue ler este endpoint salvo, então os agentes não podem usar os modelos dele. Remova-o e adicione-o de novo.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "O endereço, os modelos e a chave de API salvos são excluídos. Você não pode desfazer isso.",
+  "mobile.server.customProviders.unreadableList":
+    "O OpenBot não consegue ler o arquivo com seus endpoints salvos, então os agentes não podem usar os modelos deles. Comece uma nova lista e adicione seus endpoints de novo. O OpenBot mantém o arquivo antigo.",
+  "mobile.server.customProviders.newList": "Começar uma nova lista",
+  "mobile.server.customProviders.newListTitle": "Começar uma nova lista?",
+  "mobile.server.customProviders.newListBody":
+    "A nova lista fica vazia, então você precisa adicionar de novo seus endpoints e as chaves de API deles. O OpenBot mantém o arquivo antigo.",
+  "mobile.server.customProviders.newListFailed": "Não foi possível começar uma nova lista.",
   "mobile.server.mcp.unsupported": "Atualize o OpenBot neste servidor para gerenciar os servidores MCP dele aqui.",
   "mobile.server.mcp.accessUnsupported":
     "Atualize o OpenBot neste servidor para escolher quem recebe os servidores MCP dele.",

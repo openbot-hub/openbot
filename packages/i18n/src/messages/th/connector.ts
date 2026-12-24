@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "เอเจนต์ทุกตัวบนคอมพิวเตอร์เครื่องนี้ใช้ที่เก็บ issue และ pull request บน GitHub ของคุณ รวมถึง gh และ git ได้",
+    "เอเจนต์บนคอมพิวเตอร์เครื่องนี้ใช้ที่เก็บ issue และ pull request บน GitHub ของคุณ รวมถึง gh และ git ได้",
   "connector.github.connect": "เชื่อมต่อ GitHub",
   "connector.github.pendingTitle": "พิมพ์โค้ดนี้บน GitHub",
   "connector.github.pendingDescription": "GitHub เปิดในเบราว์เซอร์ของคุณแล้ว พิมพ์โค้ดที่นั่นเพื่อเชื่อมต่อ",
@@ -16,6 +16,8 @@ export const messages = {
   "connector.github.connectedAs": "เชื่อมต่อในชื่อ @{login}",
   "connector.github.repositoriesTitle": "ที่เก็บ",
   "connector.github.repositoriesDescription": "เอเจนต์ใช้ได้เฉพาะที่เก็บที่ติดตั้ง OpenBot GitHub App ไว้",
+  "connector.github.agentsNote":
+    "ครอบคลุมเครื่องมือ GitHub, gh และ git แต่เอเจนต์ยังอาจพบข้อมูลการลงชื่อเข้าใช้ GitHub ที่บันทึกไว้ในคอมพิวเตอร์ที่เอเจนต์ทำงานอยู่ได้",
   "connector.github.chooseRepositories": "เลือกที่เก็บ",
   "connector.github.repositoriesLoading": "กำลังอ่านที่เก็บจาก GitHub",
   "connector.github.repositoriesFailed": "OpenBot อ่านที่เก็บจาก GitHub ไม่สำเร็จ",
@@ -42,7 +44,7 @@ export const messages = {
   "connector.github.codeLabel": "โค้ด {code}",
   "connector.github.failedTitle": "เชื่อมต่อ GitHub ไม่สำเร็จ",
   "connector.github.cancelConnecting": "ยกเลิกการเชื่อมต่อ GitHub ที่กำลังดำเนินการ",
-  "connector.github.connectedSummary": { other: "{count} ที่เก็บ · เอเจนต์ทุกตัวบนคอมพิวเตอร์เครื่องนี้" },
+  "connector.github.connectedSummary": { other: "{count} ที่เก็บ" },
   "connector.github.done": "เสร็จสิ้น",
   "connector.github.later": "ภายหลัง",
   "connector.github.disconnectConfirmTitle": "ยกเลิกการเชื่อมต่อ GitHub ไหม",
@@ -52,8 +54,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "จากนั้น GitHub จะเปิดขึ้นเพื่อให้คุณเพิกถอนสิทธิ์ของ OpenBot ได้",
   "connector.github.disconnectEffectKept": "แชท ไฟล์ และความจำของเอเจนต์ยังอยู่บนคอมพิวเตอร์เครื่องนี้",
   "connector.github.descriptionHost":
-    "เอเจนต์ทุกตัวบน {host} ใช้ที่เก็บ issue และ pull request บน GitHub ของคุณ รวมถึง gh และ git ได้",
-  "connector.github.connectedSummaryHost": { other: "{count} ที่เก็บ · เอเจนต์ทุกตัวบน {host}" },
+    "เอเจนต์บน {host} ใช้ที่เก็บ issue และ pull request บน GitHub ของคุณ รวมถึง gh และ git ได้",
   "connector.github.disconnectConfirmDescriptionHost": "การยกเลิกการเชื่อมต่อจะลบการลงชื่อเข้าใช้ของ @{login} ออกจาก {host}",
   "connector.github.disconnectEffectKeptHost": "แชท ไฟล์ และความจำของเอเจนต์ยังอยู่บน {host}",
   "connector.github.keepConnected": "เชื่อมต่อต่อไป",

@@ -1112,7 +1112,7 @@ export const messages = defineMessages("mobile.server", {
     "{host} removes the API key and the master password. Agents on {host} can no longer fill logins from Bitwarden.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Every agent on {host} can use your GitHub repositories, issues and pull requests, and gh and git.",
+    "Agents on {host} can use your GitHub repositories, issues and pull requests, and gh and git.",
   "mobile.server.connectors.github.unavailable": "OpenBot on this server cannot connect GitHub.",
   "mobile.server.connectors.github.connect": "Connect GitHub",
   "mobile.server.connectors.github.codeTitle": "Type this code on GitHub",
@@ -1121,6 +1121,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.github.copyAndOpen": "Copy code and open GitHub",
   "mobile.server.connectors.github.accountTitle": "Account",
   "mobile.server.connectors.github.connectedAs": "Connected as @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Covers the GitHub tools, gh and git. An agent can still find a GitHub sign-in that is saved on the computer it runs on.",
   "mobile.server.connectors.github.chooseRepositories": "Choose repositories",
   "mobile.server.connectors.github.repositoriesFooter":
     "Agents can use only the repositories where the OpenBot GitHub App is installed.",
@@ -1904,6 +1906,13 @@ export const messages = defineMessages("mobile.server", {
     "OpenBot cannot read this saved endpoint, so agents cannot use its models. Remove it, then add it again.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "This deletes its saved address, models and API key. You cannot undo this.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot cannot read the file with your saved endpoints, so agents cannot use their models. Start a new list, then add your endpoints again. OpenBot keeps the old file.",
+  "mobile.server.customProviders.newList": "Start a new list",
+  "mobile.server.customProviders.newListTitle": "Start a new list?",
+  "mobile.server.customProviders.newListBody":
+    "The new list is empty, so you must add your endpoints and their API keys again. OpenBot keeps the old file.",
+  "mobile.server.customProviders.newListFailed": "Could not start a new list.",
   "mobile.server.mcp.unsupported": "Update OpenBot on this server to manage its MCP servers here.",
   "mobile.server.mcp.accessUnsupported": "Update OpenBot on this server to choose who gets its MCP servers.",
   "mobile.server.mcp.loading": "Loading MCP servers…",

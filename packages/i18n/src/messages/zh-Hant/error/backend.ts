@@ -560,6 +560,7 @@ export const messages = {
   "error.backend.mcpSignInAppNoServer": "新增登入應用之前，請先把此 MCP 伺服器儲存為 URL 伺服器。",
   "error.backend.mcpSignInAppUnavailable": "這台電腦無法儲存登入應用。",
   "error.backend.taskMoveRefused": "只有你單獨發給此智慧體的訊息才能作為任務執行。",
+  "error.backend.archiveThreadsInUse": "這些討論串又在使用中，因此保持開啟。",
   "error.backend.taskNotFound": "此任務不可用。",
   "error.backend.taskClosed": "該任務已關閉。請重新開啟它，再發送訊息。",
   "error.backend.taskStillRunning": "此任務仍在執行。請等它停止後再關閉。",

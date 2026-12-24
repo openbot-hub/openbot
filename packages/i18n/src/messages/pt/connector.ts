@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "Todos os agentes neste computador podem usar seus repositórios, issues e pull requests do GitHub, além do gh e do git.",
+    "Os agentes neste computador podem usar seus repositórios, issues e pull requests do GitHub, além do gh e do git.",
   "connector.github.connect": "Conectar o GitHub",
   "connector.github.pendingTitle": "Insira este código no GitHub",
   "connector.github.pendingDescription": "O GitHub foi aberto no seu navegador. Digite o código lá para conectar.",
@@ -17,6 +17,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "Repositórios",
   "connector.github.repositoriesDescription":
     "Os agentes só podem usar os repositórios em que o app OpenBot do GitHub está instalado.",
+  "connector.github.agentsNote":
+    "Vale para as ferramentas do GitHub, gh e git. Um agente ainda pode encontrar um login do GitHub salvo no computador em que ele roda.",
   "connector.github.chooseRepositories": "Selecionar repositórios",
   "connector.github.repositoriesLoading": "Lendo os repositórios no GitHub",
   "connector.github.repositoriesFailed": "O OpenBot não pôde ler os repositórios do GitHub.",
@@ -50,8 +52,8 @@ export const messages = {
   "connector.github.failedTitle": "O GitHub não foi conectado",
   "connector.github.cancelConnecting": "Cancelar a conexão com o GitHub",
   "connector.github.connectedSummary": {
-    one: "{count} repositório · todos os agentes deste computador",
-    other: "{count} repositórios · todos os agentes deste computador",
+    one: "{count} repositório",
+    other: "{count} repositórios",
   },
   "connector.github.done": "Pronto",
   "connector.github.later": "Depois",
@@ -61,11 +63,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "Depois o GitHub abre, e lá você pode revogar o OpenBot.",
   "connector.github.disconnectEffectKept": "Chats, arquivos e a memória dos agentes permanecem neste computador.",
   "connector.github.descriptionHost":
-    "Todos os agentes em {host} podem usar seus repositórios, issues e pull requests do GitHub, além de gh e git.",
-  "connector.github.connectedSummaryHost": {
-    one: "{count} repositório · todos os agentes em {host}",
-    other: "{count} repositórios · todos os agentes em {host}",
-  },
+    "Os agentes em {host} podem usar seus repositórios, issues e pull requests do GitHub, além de gh e git.",
   "connector.github.disconnectConfirmDescriptionHost": "Desconectar remove o login de @{login} de {host}.",
   "connector.github.disconnectEffectKeptHost": "Os chats, arquivos e a memória dos agentes continuam em {host}.",
   "connector.github.keepConnected": "Continuar conectado",

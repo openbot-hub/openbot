@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "כל סוכן במחשב הזה יכול להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
+    "סוכנים במחשב הזה יכולים להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
   "connector.github.connect": "חיבור GitHub",
   "connector.github.pendingTitle": "יש להקליד את הקוד הזה ב-GitHub",
   "connector.github.pendingDescription": "GitHub נפתח בדפדפן. יש להקליד שם את הקוד כדי להתחבר.",
@@ -17,6 +17,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "מאגרים",
   "connector.github.repositoriesDescription":
     "סוכנים יכולים להשתמש רק במאגרים שבהם מותקנת אפליקציית OpenBot GitHub App.",
+  "connector.github.agentsNote":
+    "חל על כלי GitHub, על gh ועל git. סוכן עדיין יכול למצוא פרטי כניסה ל-GitHub ששמורים במחשב שבו הוא פועל.",
   "connector.github.chooseRepositories": "בחירת מאגרים",
   "connector.github.repositoriesLoading": "קורא את המאגרים מ-GitHub",
   "connector.github.repositoriesFailed": "OpenBot לא הצליח לקרוא את המאגרים מ-GitHub.",
@@ -48,9 +50,9 @@ export const messages = {
   "connector.github.failedTitle": "החיבור ל-GitHub נכשל",
   "connector.github.cancelConnecting": "ביטול החיבור ל-GitHub",
   "connector.github.connectedSummary": {
-    one: "מאגר אחד · כל סוכן במחשב הזה",
-    two: "שני מאגרים · כל סוכן במחשב הזה",
-    other: "{count} מאגרים · כל סוכן במחשב הזה",
+    one: "מאגר אחד",
+    two: "שני מאגרים",
+    other: "{count} מאגרים",
   },
   "connector.github.done": "סיום",
   "connector.github.later": "מאוחר יותר",
@@ -60,12 +62,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "לאחר מכן GitHub נפתח, ושם אפשר לבטל את הגישה של OpenBot.",
   "connector.github.disconnectEffectKept": "הצ'אטים, הקבצים והזיכרון של הסוכנים נשארים במחשב הזה.",
   "connector.github.descriptionHost":
-    "כל סוכן ב-{host} יכול להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
-  "connector.github.connectedSummaryHost": {
-    one: "מאגר אחד · כל סוכן ב-{host}",
-    two: "שני מאגרים · כל סוכן ב-{host}",
-    other: "{count} מאגרים · כל סוכן ב-{host}",
-  },
+    "סוכנים ב-{host} יכולים להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
   "connector.github.disconnectConfirmDescriptionHost": "הניתוק מסיר את ההתחברות של @{login} מ-{host}.",
   "connector.github.disconnectEffectKeptHost": "הצ'אטים, הקבצים והזיכרון של הסוכנים נשארים ב-{host}.",
   "connector.github.keepConnected": "השארת החיבור",

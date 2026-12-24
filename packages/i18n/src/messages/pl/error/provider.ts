@@ -34,6 +34,9 @@ export const messages = {
     "{provider} nie mógł uruchomić serwera MCP {name}, więc odpowiedź została przerwana. Ten serwer jest w Twoich ustawieniach {provider}, a nie w OpenBot. Usuń go tam lub napraw, a potem rozpocznij nowy czat.",
   "error.provider.endpointsReadOnly":
     "Zapisane endpointy zapisała nowsza wersja OpenBot albo nie można odczytać pliku. Zaktualizuj OpenBot, aby je zmienić.",
+  "error.provider.endpointsNewer": "Nowsza wersja OpenBot zapisała te endpointy. Zaktualizuj OpenBot, aby je zmienić.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot nie może odczytać zapisanych endpointów, więc nie zapisał zmiany. W sekcji Ustawienia serwera → Dostawcy → Własny dostawca zacznij nową listę. Potem spróbuj ponownie.",
   "error.provider.endpointNoSecureStorage":
     "Ten komputer nie ma bezpiecznego magazynu, więc nie można zapisać klucza API ani nagłówka. Usuń je albo użyj endpointu, który nie wymaga danych logowania.",
   "error.provider.endpointDuplicate":
@@ -384,6 +387,8 @@ export const messages = {
     "{provider} zatrzymał się, gdy na tym serwerze brakowało pamięci. Pozwól pracować mniejszej liczbie agentów naraz, a potem wyślij wiadomość ponownie.",
   "error.provider.lowMemoryStoppedHosted":
     "{provider} zatrzymał się, gdy na tym serwerze brakowało pamięci. Pozwól pracować mniejszej liczbie agentów naraz, a potem wyślij wiadomość ponownie. Większy plan daje serwerowi więcej pamięci.",
+  "error.provider.lowMemoryStoppedComputer":
+    "{provider} zatrzymał się, gdy na tym komputerze brakowało pamięci. Pozwól pracować mniejszej liczbie agentów naraz, a potem wyślij wiadomość ponownie.",
   "error.provider.chatgptPageFailed": "Nie udało się otworzyć strony połączenia ChatGPT.",
   "error.provider.noneReady": "Żaden dostawca agentów nie jest gotowy.",
   "error.provider.claudeTurnActive": "Zaczekaj na zakończenie aktywnej tury Claude, zanim odświeżysz jego kontekst.",

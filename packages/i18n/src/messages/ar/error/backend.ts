@@ -608,6 +608,7 @@ export const messages = {
   "error.backend.mcpSignInAppNoServer": "احفظ خادم MCP هذا كخادم URL قبل إضافة تطبيق تسجيل دخول.",
   "error.backend.mcpSignInAppUnavailable": "لا يمكن لهذا الحاسوب الاحتفاظ بتطبيق تسجيل دخول.",
   "error.backend.taskMoveRefused": "يمكن تشغيل الرسالة التي أرسلتها إلى هذا الوكيل وحده فقط كمهمة.",
+  "error.backend.archiveThreadsInUse": "هذه السلاسل قيد الاستخدام مجددًا، لذا تبقى مفتوحة.",
   "error.backend.taskNotFound": "هذه المهمة غير متاحة.",
   "error.backend.taskClosed": "هذه المهمة مغلقة. افتحها مرة أخرى لإرسال رسالة.",
   "error.backend.taskStillRunning": "لا تزال هذه المهمة قيد التشغيل. انتظر حتى تتوقف، ثم أغلقها.",

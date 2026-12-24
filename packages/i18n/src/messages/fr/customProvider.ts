@@ -280,4 +280,12 @@ export const messages = {
     "OpenBot ne peut pas lire ce point de terminaison enregistré, donc les agents ne peuvent pas utiliser ses modèles. Supprimez-le, puis ajoutez-le de nouveau.",
   "customProvider.unreadable.confirmDescription":
     "Son adresse, ses modèles et sa clé API enregistrés sont supprimés. Vous ne pouvez pas annuler cette action.",
+  "customProvider.unreadableList.title": "Points de terminaison enregistrés illisibles",
+  "customProvider.unreadableList.description":
+    "OpenBot ne peut pas lire le fichier de vos points de terminaison enregistrés, donc les agents ne peuvent pas utiliser leurs modèles. Commencez une nouvelle liste, puis ajoutez de nouveau vos points de terminaison. OpenBot conserve l’ancien fichier.",
+  "customProvider.unreadableList.start": "Commencer une nouvelle liste",
+  "customProvider.unreadableList.confirmTitle": "Commencer une nouvelle liste ?",
+  "customProvider.unreadableList.confirmDescription":
+    "La nouvelle liste est vide : vous devez ajouter de nouveau vos points de terminaison et leurs clés API. OpenBot conserve l’ancien fichier.",
+  "customProvider.unreadableList.failed": "Impossible de commencer une nouvelle liste.",
 } as const satisfies PartialTranslation<typeof source>;

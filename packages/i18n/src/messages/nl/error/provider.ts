@@ -36,6 +36,10 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet starten, dus het antwoord is gestopt. Deze server staat in je eigen {provider}-instellingen, niet in OpenBot. Verwijder of herstel de server daar en start dan een nieuwe chat.",
   "error.provider.endpointsReadOnly":
     "De opgeslagen endpoints zijn geschreven door een nieuwere versie van OpenBot, of het bestand kan niet worden gelezen. Werk OpenBot bij om ze te wijzigen.",
+  "error.provider.endpointsNewer":
+    "Een nieuwere versie van OpenBot heeft de opgeslagen endpoints geschreven. Werk OpenBot bij om ze te wijzigen.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot kan de opgeslagen endpoints niet lezen en heeft de wijziging daarom niet opgeslagen. Begin in Serverinstellingen → Aanbieders → Eigen aanbieder een nieuwe lijst. Probeer het daarna opnieuw.",
   "error.provider.endpointNoSecureStorage":
     "Deze computer heeft geen beveiligde opslag, dus een API-sleutel of header kan niet worden opgeslagen. Verwijder ze, of gebruik een endpoint dat geen inloggegevens nodig heeft.",
   "error.provider.endpointDuplicate":
@@ -391,6 +395,8 @@ export const messages = {
     "{provider} stopte terwijl deze server weinig geheugen had. Laat minder agents tegelijk werken en stuur het bericht daarna opnieuw.",
   "error.provider.lowMemoryStoppedHosted":
     "{provider} stopte terwijl deze server weinig geheugen had. Laat minder agents tegelijk werken en stuur het bericht daarna opnieuw. Met een groter abonnement krijgt de server meer geheugen.",
+  "error.provider.lowMemoryStoppedComputer":
+    "{provider} stopte terwijl deze computer weinig geheugen had. Laat minder agents tegelijk werken en stuur het bericht daarna opnieuw.",
   "error.provider.chatgptPageFailed": "OpenBot kon de verbindingspagina van ChatGPT niet openen.",
   "error.provider.noneReady": "Er is geen agentaanbieder klaar.",
   "error.provider.claudeTurnActive": "Wacht op de actieve Claude-beurt voordat je de context vernieuwt.",

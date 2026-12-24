@@ -34,6 +34,10 @@ export const messages = {
     "{provider} n’a pas pu démarrer le serveur MCP {name}, la réponse s’est donc arrêtée. Ce serveur est dans vos propres réglages de {provider}, pas dans OpenBot. Supprimez-le ou réparez-le à cet endroit, puis démarrez une nouvelle conversation.",
   "error.provider.endpointsReadOnly":
     "Les points de terminaison enregistrés ont été écrits par une version plus récente d’OpenBot, ou le fichier est illisible. Mettez à jour OpenBot pour les modifier.",
+  "error.provider.endpointsNewer":
+    "Une version plus récente d’OpenBot a écrit les points de terminaison enregistrés. Mettez à jour OpenBot pour les modifier.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot ne peut pas lire les points de terminaison enregistrés et n’a donc pas enregistré la modification. Dans Réglages du serveur → Fournisseurs → Fournisseur personnalisé, commencez une nouvelle liste. Puis réessayez.",
   "error.provider.endpointNoSecureStorage":
     "Cet ordinateur n’a pas de stockage sécurisé : impossible d’enregistrer une clé d’API ou un en-tête. Supprimez-les, ou utilisez un point de terminaison sans identifiants.",
   "error.provider.endpointDuplicate":
@@ -406,6 +410,8 @@ export const messages = {
     "{provider} s’est arrêté pendant que ce serveur manquait de mémoire. Faites travailler moins d’agents en même temps, puis renvoyez le message.",
   "error.provider.lowMemoryStoppedHosted":
     "{provider} s’est arrêté pendant que ce serveur manquait de mémoire. Faites travailler moins d’agents en même temps, puis renvoyez le message. Une offre supérieure donne plus de mémoire au serveur.",
+  "error.provider.lowMemoryStoppedComputer":
+    "{provider} s’est arrêté pendant que cet ordinateur manquait de mémoire. Faites travailler moins d’agents en même temps, puis renvoyez le message.",
   "error.provider.chatgptPageFailed": "OpenBot n’a pas pu ouvrir la page de connexion ChatGPT.",
   "error.provider.noneReady": "Aucun fournisseur d’agent n’est prêt.",
   "error.provider.claudeTurnActive": "Attendez la fin du tour Claude actif avant d’actualiser son contexte.",

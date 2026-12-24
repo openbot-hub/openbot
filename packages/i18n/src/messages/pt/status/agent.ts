@@ -220,6 +220,12 @@ export const messages = {
   "status.agent.compactionContinues": "A conexão parou enquanto o agente compactava o contexto. O agente continua.",
   "status.agent.providerExitContinues": "O agente parou antes de terminar a resposta. O agente continua.",
   "status.agent.branchTitle": "Chat ramificado",
+  "status.agent.archiveThreads.title": {
+    one: "Arquivar {count} tópico concluído?",
+    other: "Arquivar {count} tópicos concluídos?",
+  },
+  "status.agent.archiveThreads.archive": "Arquivar",
+  "status.agent.archiveThreads.stillOpen": "Ainda abertos, porque estão em uso de novo: {threads}",
   "status.agent.gmailSend.title": "Enviar este e-mail?",
   "status.agent.gmailSend.from": "De",
   "status.agent.gmailSend.to": "Para",

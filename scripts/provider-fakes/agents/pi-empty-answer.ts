@@ -44,6 +44,18 @@ function refuseUnreadBodyOnce(): boolean {
   return true;
 }
 
+const TOO_LONG = "prompt is too long: 1204511 tokens > 1000000 maximum";
+const tooLongMarker = join(process.env.FAKE_DIR ?? process.cwd(), "too-long-refused");
+
+function refuseTooLong(text: string): boolean {
+  const repeats = text.includes("TOO-LONG-AGAIN");
+  if (!repeats && existsSync(tooLongMarker)) return false;
+  if (!repeats) writeFileSync(tooLongMarker, sessionFile);
+  if (!text.includes("Continue the unfinished task below.")) toolStep();
+  assistant([], "error", TOO_LONG);
+  return true;
+}
+
 const guardrailMarker = join(process.env.FAKE_DIR ?? process.cwd(), "guardrail-sessions");
 
 function guardrailError(text: string): string | null {
@@ -92,7 +104,9 @@ function turn(text: string): void {
   const answeredTool = /ANSWER-AFTER (\S+)/u.exec(text)?.[1];
   const blocked = guardrailError(text);
   if (blocked) assistant([], "error", blocked);
-  else if (text.includes("OTHER-REFUSAL"))
+  else if (text.includes("TOO-LONG")) {
+    if (!refuseTooLong(text)) done();
+  } else if (text.includes("OTHER-REFUSAL"))
     assistant([], "error", '403: {"code":403,"message":"This model is not available in your region"}');
   else if (text.includes("UNREAD-BODY")) {
     if (!refuseUnreadBodyOnce()) done();

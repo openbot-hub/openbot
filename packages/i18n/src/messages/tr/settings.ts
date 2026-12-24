@@ -398,6 +398,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "Yeniden başlat",
   "settings.notch.idle.title": "Boşta adayı göster",
   "settings.notch.idle.description": "Etkin durum yokken OpenBot logosunu ve karşılamayı göster.",
+  "settings.notch.idle.descriptionNotch":
+    "Etkin durum yokken OpenBot logosunu ve karşılamayı göster. Çentikli bir ekranda bunları görmek için işaretçiyi çentiğe getirin.",
   "settings.notch.displays.title": "Diğer ekranlarda da göster",
   "settings.notch.displays.description": "Bağlı harici ekranlarda Dynamic Island'ı gösterin.",
   "settings.notch.haptics.title": "Titreşimli geri bildirim",

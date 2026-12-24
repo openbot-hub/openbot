@@ -1486,6 +1486,50 @@ try {
     ),
     reports,
   );
+  const placeholderRuns = [];
+  for (const [runIn, started] of [
+    ["thread", "script"],
+    ["chat", "script"],
+    ["thread", "test"],
+  ] as const) {
+    const name = `Placeholder ${runIn} ${started}`;
+    const line = "No response requested.";
+    const { id: routineId } = createRoutine(checker.id, name, `Check quietly. ${finalAnswer(line)}`, runIn);
+    const linesInChat = async () =>
+      (await runCauseEffect(agents.readConversation(checker.id))).messages.filter(
+        ({ author, text }) => author === "assistant" && text === line,
+      ).length;
+    const before = await linesInChat();
+    const { run, delivery } = await settledRun(
+      name,
+      await runCauseEffect(
+        started === "test"
+          ? agents.testRoutine({ agentId: checker.id, routineId })
+          : agents.runRoutineFromAutomation({ agentId: checker.id, routineId, payload: "" }),
+      ),
+    );
+    placeholderRuns.push({
+      started,
+      status: run.status,
+      quiet: run.quiet === true,
+      answers: store.database.readTurnAssistantMessages(checker.id, delivery.turnId ?? "").map(({ text }) => text),
+      addedToChat: (await linesInChat()) - before,
+      routineTurns: routineTurns(delivery.turnId).length,
+    });
+  }
+  pass(
+    'An automatic run that answers only "No response requested." has nothing new, and a Test run keeps the answer',
+    placeholderRuns.every((outcome) =>
+      outcome.started === "test"
+        ? outcome.status === "succeeded" && !outcome.quiet && outcome.answers.includes("No response requested.")
+        : outcome.status === "succeeded" &&
+          outcome.quiet &&
+          !outcome.answers.includes("No response requested.") &&
+          outcome.addedToChat === 0 &&
+          outcome.routineTurns === 0,
+    ),
+    placeholderRuns,
+  );
   const sideTask = await runCauseEffect(agents.startTask({ agentId: checker.id, text: "Hello from a side thread." }));
   const sideTurn = await waitFor("the side thread turn", () =>
     events.find((event) => event.type === "thread-turn-completed" && event.taskId === sideTask.id),

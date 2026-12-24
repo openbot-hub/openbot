@@ -220,6 +220,12 @@ export const messages = {
   "status.agent.compactionContinues": "Ajan bağlamını sıkıştırırken bağlantı kesildi. Ajan devam ediyor.",
   "status.agent.providerExitContinues": "Ajan yanıtını bitirmeden durdu. Ajan devam ediyor.",
   "status.agent.branchTitle": "Dallandırılmış sohbet",
+  "status.agent.archiveThreads.title": {
+    one: "Biten {count} mesaj dizisi arşivlensin mi?",
+    other: "Biten {count} mesaj dizisi arşivlensin mi?",
+  },
+  "status.agent.archiveThreads.archive": "Arşivle",
+  "status.agent.archiveThreads.stillOpen": "Yeniden kullanıldıkları için hâlâ açık: {threads}",
   "status.agent.gmailSend.title": "Bu e-posta gönderilsin mi?",
   "status.agent.gmailSend.from": "Kimden",
   "status.agent.gmailSend.to": "Kime",

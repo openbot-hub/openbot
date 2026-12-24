@@ -612,7 +612,9 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   that is not a daemon holds the session while it runs, also with no output, until Antigravity reports
   its end, a Stop, or 4 hours after it started (#23225). Its wake in the agent's own chat waits as long.
   When memory is low, `releaseQuietBackgroundThreads` closes a held session that did not change for
-  10 minutes.
+  10 minutes. On a Mac desktop only critical memory pressure does this (`src/main/desktop-memory.ts`), not a
+  macOS memory warning, which can last for hours. There, the next message of a Claude chat also tells the
+  agent which background work stopped (`lostBackgroundWorkNote`).
   When Antigravity loads a session again, it can tell the agent that a server restart stopped its
   subagents and background tasks, also when nothing ran (#15853). So when OpenBot stops a session
   with no turn and no held work, the next prompt to that session starts with a note
@@ -2005,6 +2007,13 @@ hover card lists the Cursor reading too, and the ring draws the reading with the
 The Grok reading comes from `_x.ai/billing`, the personal billing of the signed-in account. When
 `_x.ai/auth/info` gives a `teamName`, the team sets the limits and that billing does not apply, so the
 Grok client gives no reading, as the Grok CLI shows no usage for a team account.
+
+Grok 2.x (the `[unified]` build) has no `_x.ai/billing`. When that method is not found, the client
+asks `_x.ai/account/usage` on the same connection. `planUsage` gives the percentage, the period and
+the reset time, and `onDemand` says if pay-as-you-go continues after 100%. Then a full plan does not
+hold a Grok agent until the reset (`refusedWindowReset`), as for Claude extra usage. `managedByTeam`,
+`apiKey`, `modelEndpoint` and `noBillingData` have no plan percentage, so they give no reading. Each
+other answer, also `planUsage` with no percentage, is a failed read.
 
 Team API v1–v5 do not know `cursor`. The host hides Cursor agents, models, status, and sign-in
 state from peers on those versions, and the `providers-v1` to `providers-v3` routes omit it. A route

@@ -230,6 +230,12 @@ export const messages = {
     "La connexion s’est interrompue pendant que l’agent compactait son contexte. L’agent continue.",
   "status.agent.providerExitContinues": "L’agent s’est arrêté avant de finir sa réponse. L’agent continue.",
   "status.agent.branchTitle": "Chat dérivé",
+  "status.agent.archiveThreads.title": {
+    one: "Archiver {count} fil terminé ?",
+    other: "Archiver {count} fils terminés ?",
+  },
+  "status.agent.archiveThreads.archive": "Archiver",
+  "status.agent.archiveThreads.stillOpen": "Toujours ouverts, car ils sont de nouveau utilisés : {threads}",
   "status.agent.gmailSend.title": "Envoyer cet e-mail ?",
   "status.agent.gmailSend.from": "De",
   "status.agent.gmailSend.to": "À",

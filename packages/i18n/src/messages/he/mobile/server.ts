@@ -1034,7 +1034,7 @@ export const messages = {
     "{host} מסיר את מפתח ה-API ואת הסיסמה הראשית. סוכנים ב-{host} לא יוכלו עוד למלא התחברויות מ-Bitwarden.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "כל סוכן ב-{host} יכול להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
+    "סוכנים ב-{host} יכולים להשתמש במאגרי GitHub, בבעיות ובבקשות המשיכה שלך, וב-gh וב-git.",
   "mobile.server.connectors.github.unavailable": "OpenBot בשרת הזה לא יכול לחבר את GitHub.",
   "mobile.server.connectors.github.connect": "חיבור GitHub",
   "mobile.server.connectors.github.codeTitle": "יש להקליד את הקוד הזה ב-GitHub",
@@ -1043,6 +1043,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "העתקת הקוד ופתיחת GitHub",
   "mobile.server.connectors.github.accountTitle": "חשבון",
   "mobile.server.connectors.github.connectedAs": "מחובר בתור @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "חל על כלי GitHub, על gh ועל git. סוכן עדיין יכול למצוא פרטי כניסה ל-GitHub ששמורים במחשב שבו הוא פועל.",
   "mobile.server.connectors.github.chooseRepositories": "בחירת מאגרים",
   "mobile.server.connectors.github.repositoriesFooter":
     "סוכנים יכולים להשתמש רק במאגרים שבהם מותקנת אפליקציית OpenBot GitHub App.",
@@ -1824,6 +1826,13 @@ export const messages = {
     "OpenBot לא יכול לקרוא את נקודת הקצה השמורה הזו, ולכן סוכנים לא יכולים להשתמש במודלים שלה. יש להסיר אותה ואז להוסיף אותה שוב.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "הכתובת, המודלים ומפתח ה-API השמורים שלה יימחקו. אי אפשר לבטל את הפעולה.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot לא יכול לקרוא את הקובץ עם נקודות הקצה השמורות, ולכן סוכנים לא יכולים להשתמש במודלים שלהן. יש להתחיל רשימה חדשה ואז להוסיף שוב את נקודות הקצה. OpenBot שומר את הקובץ הישן.",
+  "mobile.server.customProviders.newList": "התחלת רשימה חדשה",
+  "mobile.server.customProviders.newListTitle": "להתחיל רשימה חדשה?",
+  "mobile.server.customProviders.newListBody":
+    "הרשימה החדשה ריקה, ולכן צריך להוסיף שוב את נקודות הקצה ואת מפתחות ה-API שלהן. OpenBot שומר את הקובץ הישן.",
+  "mobile.server.customProviders.newListFailed": "לא ניתן היה להתחיל רשימה חדשה.",
   "mobile.server.mcp.unsupported": "יש לעדכן את OpenBot בשרת הזה כדי לנהל כאן את שרתי ה-MCP שלו.",
   "mobile.server.mcp.accessUnsupported": "יש לעדכן את OpenBot בשרת הזה כדי לבחור מי מקבל את שרתי ה-MCP שלו.",
   "mobile.server.mcp.loading": "טוען שרתי MCP…",
