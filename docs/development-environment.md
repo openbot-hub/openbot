@@ -54,14 +54,15 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
   owner before you add `--apply`, which deletes them.
   - `remove`: the commits are in a merged PR, or the worktree has no commits and its T3 thread is
     settled. No process, open thread, open PR or other worktree uses it.
-  - `review`: it can hold something that is not in Git, such as a different `.env` or a script in
-    `.openbot-build`. Look at the reason, then accept it with `--also=<name>`.
+  - `review`: it can hold something that is not in Git, such as a different `.env`, or a script, patch
+    or repository in `.openbot-build`. Look at the reason, then accept it with `--also=<name>`.
   - `keep`: `--also` cannot accept it.
   - A profile is deleted only when its worktree path is known: from T3, Git, or the file
     `openbot-dev-worktree.txt` that `bun run dev` saves in the profile.
-  - Pictures, videos and JSON files in `.openbot-build` do not cause a `review`. Move results that
-    you want to keep out of the worktree.
-  - The command stops and deletes nothing when it cannot read GitHub, Git, T3 or the open files.
+  - Test output in `.openbot-build` (pictures, video, sound, JSON, logs and databases) does not
+    cause a `review`. Move results that you want to keep out of the worktree.
+  - The command stops when it cannot read GitHub, Git, T3 or the open files. It reads them again
+    before each deletion, so a stop in the middle leaves the other items.
 - **The computer is slow and `kernel_task`, `fseventsd` or `mds` use much CPU.** Look at memory
   first: `sysctl vm.swapusage` and the compressor lines of `vm_stat`. A full swap makes
   `kernel_task` compress and swap all the time. Dev stacks that nobody uses keep 1 to 4 GB each:

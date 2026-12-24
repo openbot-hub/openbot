@@ -20,15 +20,9 @@ import {
   type DevInstanceRecord,
   devInstanceRegistryDirectory,
   parseDevInstanceRecord,
-  removeDevInstanceRecord,
 } from "./dev-automation/instance-registry";
 import { isProcessGroupAlive, verifyRecordedProcess } from "./dev-automation/registry-files";
-import {
-  type DevStackRecord,
-  devStackRegistryDirectory,
-  parseDevStackRecord,
-  removeDevStackRecord,
-} from "./dev-automation/stack-registry";
+import { type DevStackRecord, devStackRegistryDirectory, parseDevStackRecord } from "./dev-automation/stack-registry";
 import { readProfileWorktree } from "./dev-profile-worktree";
 import { resolveDevelopmentAppDataRoot } from "./development-state-paths";
 import { readScriptArguments } from "./script-arguments";
@@ -52,6 +46,7 @@ const OUTPUT_LIMIT = 1024 * 1024 * 1024;
 const KIB_PER_GIB = 1024 * 1024;
 const LARGE_BUILD_FOLDER_KIB = KIB_PER_GIB;
 const PARALLEL_READS = 4;
+const MOUNT_FOLDERS = ["/Volumes", "/mnt", "/media"];
 const HEADS_PER_QUERY = 15;
 const PROFILE_NAME = /^OpenBot Dev(?: Test Client)? (wt-[a-f0-9]{64})$/u;
 const ENVIRONMENT_FILE = /(^|\/)(\.env(\..+)?|\.dev\.vars(\..+)?)$/u;
@@ -65,9 +60,9 @@ const REGENERATED = [
   /^apps\/mobile\/(targets\/[^/]+\/Assets\.xcassets|modules\/speech\/ios\/vendor)\/$/u,
   /^scripts\/provider-live\/\.e2e\/$/u,
 ];
-const HANDWRITTEN_FILE = /(\.(ts|tsx|mts|js|jsx|mjs|cjs|py|sh|md|swift|sql|csv)|^\.env(\..+)?|^\.dev\.vars(\..+)?)$/u;
-const GENERATED_FILE = "seed.sql";
-const TOOL_OUTPUT_FOLDER = /^(node_modules|storybook-static)$/u;
+const OUTPUT_FILE =
+  /(\.(png|jpe?g|webp|gif|svg|ico|icns|mp4|webm|mov|mkv|wav|mp3|m4a|ogg|pcm|json|jsonl|ndjson|log|err|out|map|pid|lock|pyc|wasm|woff2?|ttf|cpuprofile|heapsnapshot|sample)|\.(sqlite|db)(-wal|-shm)?|^\.DS_Store|^seed\.sql)$/u;
+const TOOL_OUTPUT_FOLDER = /\/(node_modules|\.openbot-build\/(storybook-static|voice))$/u;
 const UNFINISHED_GIT_WORK = [
   "index.lock",
   "MERGE_HEAD",
@@ -108,9 +103,9 @@ interface OrphanProfile {
   worktreePath: string;
 }
 
-function run(command: string, args: string[], acceptedStatuses = [0]): string {
+function run(command: string, args: string[]): string {
   const result = spawnSync(command, args, { cwd: projectRoot, encoding: "utf8", maxBuffer: OUTPUT_LIMIT });
-  if (result.error || result.status === null || !acceptedStatuses.includes(result.status)) {
+  if (result.error || result.status !== 0) {
     const detail = result.error?.message ?? result.stderr.trim().split("\n")[0] ?? "";
     throw new Error(`${command} ${args.slice(0, 3).join(" ")} failed, so no state is certain: ${detail}`);
   }
@@ -216,7 +211,7 @@ async function queryPullRequestStates(heads: string[]): Promise<[string, Set<str
 
 function readOpenPaths(): string[] {
   const user = String(process.getuid?.() ?? "");
-  const output = run("lsof", ["-nP", "-w", "-u", user, "-Fn"], [0, 1]);
+  const output = run("lsof", ["-nP", "-w", "-u", user, "-Fn"]);
   if (output === "") throw new Error("lsof listed no open files, so no state is certain.");
   return output
     .split("\n")
@@ -319,13 +314,13 @@ function hasSameFile(worktree: string, mainCheckout: string, path: string): bool
   return existsSync(original) && readFileSync(join(worktree, path)).equals(readFileSync(original));
 }
 
-function handwrittenFiles(folder: string): string[] {
+function filesToReview(folder: string): string[] {
   if (!existsSync(folder)) return [];
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     const path = join(folder, entry.name);
     if (entry.name === ".git") return [path];
-    if (entry.isDirectory()) return TOOL_OUTPUT_FOLDER.test(entry.name) ? [] : handwrittenFiles(path);
-    return entry.isFile() && HANDWRITTEN_FILE.test(entry.name) && entry.name !== GENERATED_FILE ? [path] : [];
+    if (entry.isDirectory()) return TOOL_OUTPUT_FOLDER.test(path) ? [] : filesToReview(path);
+    return entry.isFile() && !OUTPUT_FILE.test(entry.name) ? [path] : [];
   });
 }
 
@@ -339,7 +334,9 @@ async function hiddenChanges(worktree: string): Promise<string[]> {
 
 function isOnMain(worktree: Worktree): boolean {
   const args = ["merge-base", "--is-ancestor", worktree.head, "refs/remotes/origin/main"];
-  return spawnSync("git", args, { cwd: projectRoot, stdio: "ignore" }).status === 0;
+  const { status } = spawnSync("git", args, { cwd: projectRoot, stdio: "ignore" });
+  if (status !== 0 && status !== 1) throw new Error(`Git did not compare ${basename(worktree.path)} with main.`);
+  return status === 0;
 }
 
 function describeSome(paths: string[]): string {
@@ -396,19 +393,22 @@ async function reasonsToReview(
   if (unknown.length > 0) reasons.push(`ignored files: ${describeSome(unknown)}`);
   const loose = ignored
     .filter((path) => basename(path) === ".openbot-build")
-    .flatMap((path) => handwrittenFiles(join(worktree.path, path)))
+    .flatMap((path) => filesToReview(join(worktree.path, path)))
     .map((path) => path.slice(worktree.path.length + 1));
-  if (loose.length > 0) reasons.push(`scripts and notes: ${describeSome(loose)}`);
+  if (loose.length > 0) reasons.push(`files that can be work: ${describeSome(loose)}`);
   return reasons;
 }
 
-async function judge(worktree: Worktree, surroundings: Surroundings, also: ReadonlySet<string>): Promise<Verdict> {
+async function judge(
+  worktree: Worktree,
+  surroundings: Surroundings,
+  isAccepted: (reason: string) => boolean,
+): Promise<Verdict> {
   const mainCheckout = surroundings.worktrees[0]?.path ?? "";
   const blocked = await reasonsToKeep(worktree, surroundings, mainCheckout);
   if (blocked.length > 0) return { worktree, decision: "keep", reasons: blocked };
   const reasons = await reasonsToReview(worktree, surroundings, mainCheckout);
-  const accepted = reasons.length === 0 || also.has(basename(worktree.path));
-  return { worktree, decision: accepted ? "remove" : "review", reasons };
+  return { worktree, decision: reasons.every(isAccepted) ? "remove" : "review", reasons };
 }
 
 function folderSize(path: string): Promise<number> {
@@ -441,11 +441,11 @@ function report(line: string): void {
   process.stdout.write(`${line}\n`);
 }
 
-async function removeWorktree(name: string, also: ReadonlySet<string>): Promise<boolean> {
+async function removeWorktree(name: string, plannedReasons: string[]): Promise<boolean> {
   const isTarget = (worktree: Worktree): boolean => worktree.path === name;
   const surroundings = await readSurroundings(isTarget);
   const worktree = surroundings.worktrees.find(isTarget);
-  const verdict = worktree ? await judge(worktree, surroundings, also) : null;
+  const verdict = worktree ? await judge(worktree, surroundings, (reason) => plannedReasons.includes(reason)) : null;
   if (verdict?.decision !== "remove") {
     logger.warn(`Kept ${basename(name)}: ${verdict?.reasons.join("; ") ?? "it is not a worktree now"}.`);
     return false;
@@ -461,6 +461,11 @@ async function removeWorktree(name: string, also: ReadonlySet<string>): Promise<
   }
   report(`removed  ${basename(name)}`);
   return true;
+}
+
+function isRemovedFolder(path: string): boolean {
+  const parent = dirname(path);
+  return !existsSync(path) && existsSync(parent) && !MOUNT_FOLDERS.includes(parent);
 }
 
 function findOrphanProfiles(goneWorktrees: string[]): { orphans: OrphanProfile[]; unknown: string[] } {
@@ -480,7 +485,7 @@ function findOrphanProfiles(goneWorktrees: string[]): { orphans: OrphanProfile[]
     if (!instanceId) continue;
     const worktreePath = pathsById.get(instanceId) ?? readProfileWorktree(join(dataRoot, name), instanceId);
     if (worktreePath === undefined) unknown.push(name);
-    else if (goneWorktrees.includes(worktreePath) || (!existsSync(worktreePath) && existsSync(dirname(worktreePath))))
+    else if (goneWorktrees.includes(worktreePath) || isRemovedFolder(worktreePath))
       orphans.push({ path: join(dataRoot, name), worktreePath });
   }
   return { orphans, unknown };
@@ -493,15 +498,6 @@ function removeProfile(profile: OrphanProfile): void {
   }
   rmSync(profile.path, { recursive: true, force: true });
   report(`removed  ${basename(profile.path)}`);
-}
-
-function removeStoppedRecords(): void {
-  for (const record of readStacks()) {
-    if (!existsSync(record.projectRoot) && stackProcessesOf(record).every(isProcessGone)) removeDevStackRecord(record);
-  }
-  for (const record of readInstances()) {
-    if (!existsSync(record.projectRoot) && isProcessGone(record)) removeDevInstanceRecord(record);
-  }
 }
 
 async function main(): Promise<void> {
@@ -522,9 +518,12 @@ async function main(): Promise<void> {
   const wrongName = accepted.find((name) => !names.has(name));
   if (wrongName !== undefined) throw new Error(`${wrongName} is not a worktree in ${folder}.`);
 
-  const verdicts = await inParallel(candidates, (worktree) => judge(worktree, surroundings, also));
+  const verdicts = await inParallel(candidates, (worktree) =>
+    judge(worktree, surroundings, () => also.has(basename(worktree.path))),
+  );
   const pathsOf = (decision: Decision): string[] =>
     verdicts.filter((verdict) => verdict.decision === decision).map((verdict) => verdict.worktree.path);
+  const removals = verdicts.filter((verdict) => verdict.decision === "remove");
   const removable = pathsOf("remove");
   const planned = findOrphanProfiles(removable);
   const profilePaths = planned.orphans.map((profile) => profile.path);
@@ -539,6 +538,8 @@ async function main(): Promise<void> {
   }
   for (const path of buildFolders.filter((build) => (sizes.get(build) ?? 0) > LARGE_BUILD_FOLDER_KIB))
     report(`large    ${formatSize(sizes.get(path) ?? 0)}  ${basename(dirname(path))}/.openbot-build`);
+  for (const { path, worktreePath } of planned.orphans)
+    report(`remove   ${formatSize(sizes.get(path) ?? 0)}  ${basename(path)}  profile of ${worktreePath}`);
   for (const name of planned.unknown) report(`review   ${name}  its worktree path is not known`);
   report("");
   report(`${removable.length} worktrees to remove, ${total(sizes, removable)} without node_modules.`);
@@ -550,9 +551,9 @@ async function main(): Promise<void> {
   }
 
   const removed: string[] = [];
-  for (const path of removable) if (await removeWorktree(path, also)) removed.push(path);
+  for (const { worktree, reasons } of removals)
+    if (await removeWorktree(worktree.path, reasons)) removed.push(worktree.path);
   for (const profile of findOrphanProfiles(removed).orphans) removeProfile(profile);
-  removeStoppedRecords();
   report(`Removed ${removed.length} worktrees. Their branches stay.`);
   if (removed.length < removable.length) process.exitCode = 1;
 }

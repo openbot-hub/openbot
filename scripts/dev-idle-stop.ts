@@ -54,8 +54,10 @@ export function stopWhenAppsAreUnused(
 }
 
 export function stopWhenWorktreeIsRemoved(projectRoot: string, stop: () => void): { cancel(): void } {
+  const gitLink = join(projectRoot, ".git");
+  if (!existsSync(gitLink)) return { cancel: () => {} };
   const timer = setInterval(() => {
-    if (existsSync(join(projectRoot, ".git"))) return;
+    if (existsSync(gitLink)) return;
     clearInterval(timer);
     stop();
   }, WORKTREE_CHECK_INTERVAL_MS);

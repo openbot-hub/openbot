@@ -28,6 +28,7 @@ const savedWorktree = join(work, "saved-worktree");
 const movedAppData = join(work, "app-data");
 const commands = join(work, "bin");
 const pullRequestFile = join(work, "pull-requests.json");
+const lateFile = join(work, "late-file");
 const threadFile = join(home, ".t3/userdata/statev2.sqlite");
 const environment: NodeJS.ProcessEnv = {
   ...process.env,
@@ -46,10 +47,12 @@ const threads: { worktree: string; payload: object }[] = [];
 const checks: { name: string; passed: boolean }[] = [];
 
 const GH_STUB = `#!/usr/bin/env bun
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 if (existsSync(${JSON.stringify(join(work, "gh-fails"))})) { console.error("HTTP 502"); process.exit(1); }
 const states = JSON.parse(readFileSync(${JSON.stringify(pullRequestFile)}, "utf8"));
 const query = process.argv.find((value) => value.startsWith("query=")) ?? "";
+const lateFile = ${JSON.stringify(lateFile)};
+if (existsSync(lateFile) && !query.includes("c1:")) writeFileSync(readFileSync(lateFile, "utf8"), "diff");
 const repository = Object.fromEntries([...query.matchAll(/(c\\d+): object\\(oid: "([a-f0-9]+)"\\)/g)].map(([, alias, oid]) =>
   [alias, states[oid] ? { oid, associatedPullRequests: { nodes: states[oid].map((state) => ({ state })) } } : null]));
 console.log(JSON.stringify({ data: { repository } }));
@@ -171,6 +174,18 @@ async function main(): Promise<void> {
   command("git", ["worktree", "add", "-q", "--detach", join(parent, ".openbot-build/inner"), "main"]);
   const cloned = addWorktree("cloned");
   command("git", ["init", "-q", join(cloned, ".openbot-build/a/b/c/d/copy")]);
+  const bare = addWorktree("bare");
+  command("git", ["init", "-q", "--bare", join(bare, ".openbot-build/backup.git")]);
+  const patch = addWorktree("patch");
+  write(join(patch, ".openbot-build/unfinished.patch"), "diff");
+  const late = addWorktree("late");
+  write(join(late, ".openbot-build/a.patch"), "diff");
+  const noExtension = addWorktree("no-extension");
+  write(join(noExtension, ".openbot-build/plan"), "text");
+  const output = addWorktree("output");
+  write(join(output, ".openbot-build/e2e/report.json"), "{}");
+  write(join(output, ".openbot-build/e2e/openbot.db-wal"), "data");
+  write(join(output, ".openbot-build/voice/runtime-package.txt"), "text");
   const deepSecret = addWorktree("deep-secret");
   write(join(deepSecret, ".openbot-build/a/b/c/x-e2e/.env"), "KEY=deep");
   saveState();
@@ -204,9 +219,13 @@ async function main(): Promise<void> {
     hidden,
     parent,
     cloned,
+    bare,
+    patch,
+    noExtension,
+    late,
     deepSecret,
   ];
-  const everything = [merged, linked, otherSecret, ...kept];
+  const everything = [merged, linked, output, otherSecret, ...kept];
 
   const sleeper = spawn("sleep", ["600"], { cwd: busy, stdio: "ignore" });
   try {
@@ -222,7 +241,13 @@ async function main(): Promise<void> {
     check("a merged worktree can go", has("remove", merged));
     check("untracked node_modules links do not block", has("remove", linked));
     check("a different .env needs a review", has("review", otherSecret, "not in the main checkout: .env"));
-    check("scripts in .openbot-build need a review", has("review", notes, "scripts and notes"));
+    check("scripts in .openbot-build need a review", has("review", notes, "film/cut.ts"));
+    check("a patch in .openbot-build needs a review", has("review", patch, "unfinished.patch"));
+    check("a file with no extension needs a review", has("review", noExtension, ".openbot-build/plan"));
+    check("a bare repository needs a review", has("review", bare, "backup.git/"));
+    check("test output in .openbot-build can go", has("remove", output));
+    check("a dry run lists the profile that --apply deletes", has("remove", profiles.saved, "profile of"));
+    check("a dry run lists no other profile", !has("remove", profiles.dirty) && !has("remove", profiles.wrongPath));
     check("unknown ignored files need a review", has("review", localData, "ignored files: report.local"));
     check("commits with no merged PR need a review", has("review", unmerged, "not in a merged PR"));
     check("commits after the merge need a review", has("review", mergedThenChanged, "not in a merged PR"));
@@ -258,9 +283,14 @@ async function main(): Promise<void> {
     check("an unknown --also name stops the command", clean("--apply", "--also=missing").status === 1);
     check("an unknown --also name deletes nothing", everything.every(existsSync));
 
-    const applied = clean("--apply", "--also=other-secret", "--also=dirty");
-    check("--apply succeeds", applied.status === 0);
-    check("--apply removes merged worktrees", !existsSync(merged) && !existsSync(linked));
+    write(lateFile, join(late, ".openbot-build/b.patch"));
+    const applied = clean("--apply", "--also=other-secret", "--also=dirty", "--also=late");
+    check("--apply reports a worktree that it kept", applied.status === 1 && applied.output.includes("Kept late"));
+    check("--also does not accept a file that appears later", existsSync(join(late, ".openbot-build/b.patch")));
+    check(
+      "--apply removes merged worktrees",
+      [merged, linked, output].every((path) => !existsSync(path)),
+    );
     check("--also removes a reviewed worktree", !existsSync(otherSecret));
     check("--also does not remove changed files", existsSync(join(dirty, "work.txt")));
     check("all other worktrees stay", kept.every(existsSync));
