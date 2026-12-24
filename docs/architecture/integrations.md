@@ -1243,7 +1243,7 @@ The extension is a remote client, so no new data channel is necessary:
   turn is a message of one person in a person chat, and the turn serves no chat app. A turn of more than one
   person, a routine run, a message from another agent, a channel message from the app, a chat-app message
   and a script message with no member reach no Chrome. Such a turn uses only the tabs that the agent
-  opened there. `OpenedChromeTabs` keeps their ids in memory for each agent (the newest 200, also from
+  opened there. `OpenedChromeTabs` keeps their ids in memory with the agent (the 200 that were used last on this host, also from
   side panel turns), until the tab closes or the host restarts, and the host checks each command against
   it. `list_tabs` says that the Chrome is connected and lists only those tabs: the titles and addresses of the
   person's other tabs do not go to the agent. For a tab that the person opened, the agent asks the

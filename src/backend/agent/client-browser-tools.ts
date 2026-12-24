@@ -85,7 +85,7 @@ const NOTE =
   'chromeTabs are the open tabs of the person\'s own Chrome; the first is the tab that the person looks at now. They take snapshot, screenshot, navigate, click, type, select_option, press, scroll, wait_for, run_script and close_tab; open with browser: "chrome" opens one there. open, navigate and wait_for return a snapshot; use run_script for a known sequence of steps. The person approves each new site; a denied action is final.';
 
 const APP_NOTE =
-  "The person's own Chrome is connected through the OpenBot extension. Use it only when the person asks for their own Chrome; else use the OpenBot browser. open with browser: \"chrome\" opens a new tab there, with the person's sign-ins. chromeTabs are only the tabs that you opened there. The person approves each new site in Chrome, so tell them to look there. You cannot use a tab that the person opened: for that, ask the person to send the request from the OpenBot side panel in Chrome.";
+  "The person's own Chrome is connected through the OpenBot extension. Use it only when the person asks for their own Chrome; else use the OpenBot browser. open with browser: \"chrome\" opens a new tab there, with the person's sign-ins. chromeTabs are only the tabs that you opened there. The person approves each new site in Chrome, so tell them to look there. When a click opens another tab, you cannot see it: call open with the address of the link. You cannot use a tab that the person opened: for that, ask the person to send the request from the OpenBot side panel in Chrome.";
 
 export function withOpenedTabs(
   result: DynamicToolResult,
@@ -131,12 +131,13 @@ const SHARING_STOPPED =
   'The person sent this message from their own Chrome, but its tabs are not shared now: "Share browser tabs" is off in the OpenBot extension, or the extension lost its connection to OpenBot. Do not try Chrome again in this turn, and do not move the work to the OpenBot browser without asking. Tell the person to open the OpenBot side panel in Chrome, check that "Share browser tabs" is on in its settings, and send the message again.';
 const MANY_REQUESTERS =
   "Chrome tabs are not available in this turn, because it answers messages from more than one person. Use the OpenBot browser: call open without browser. To use their own Chrome, a person sends the request alone from the OpenBot side panel in Chrome.";
-const APP_SHARING_STOPPED =
-  'The person\'s Chrome is not connected now: "Share browser tabs" is off in the OpenBot extension, or the extension lost its connection to OpenBot. Tell the person, and do not move the work to the OpenBot browser without asking.';
-const NOT_OPENED_HERE =
-  'From this chat, you can use only the Chrome tabs that you opened, and this is not one of them now. For a page, call open with browser: "chrome" again. To use a tab that the person opened, ask the person to send the request from the OpenBot side panel in Chrome.';
 export const CHROME_DROPPED =
   "The connection to the person's Chrome dropped for a moment, so this action may not have run. Wait a few seconds, then check the page and try again if needed. If it fails again, tell the person.";
+const APP_SHARING_STOPPED =
+  'The person\'s Chrome is not connected now: "Share browser tabs" is off in the OpenBot extension, or the extension lost its connection to OpenBot. Tell the person, and do not move the work to the OpenBot browser without asking.';
+const APP_OPEN_DROPPED = `${CHROME_DROPPED} The new tab can be open in Chrome, but you cannot see it from this chat, so ask the person to look before you open the address again.`;
+const NOT_OPENED_HERE =
+  'From this chat, you can use only the Chrome tabs that you opened, and this is not one of them now. For a page, call open with browser: "chrome" again. To use a tab that the person opened, ask the person to send the request from the OpenBot side panel in Chrome.';
 
 function onlyRequester(requesters: readonly string[]): readonly string[] {
   return requesters.length === 1 ? requesters : [];
@@ -162,8 +163,10 @@ function chromeFailureText(
   memberId: string,
   chrome: string,
   fromApp: boolean,
+  opens: boolean,
   error: ClientBrowserFailed,
 ) {
+  if (fromApp && opens && error.message === CHROME_DROPPED) return APP_OPEN_DROPPED;
   if (error.code !== "not-shared") return failureText(error);
   const otherChrome = browser.tabs(memberId)?.some((shared) => shared.chrome !== chrome);
   if (otherChrome) return FAILURES["not-found"];
@@ -393,16 +396,20 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
       Effect.tap((result) =>
         Effect.sync(() => {
           if (next.kind === "open" && result.tab) opened.add(agent.id, sharedTab(member, chrome, result.tab).id);
-          if (next.kind === "close_tab" && calledTab !== null) opened.forget(agent.id, calledTab);
+          if (calledTab === null || !openedHere) return;
+          if (next.kind === "close_tab") opened.forget(agent.id, calledTab);
+          else opened.add(agent.id, calledTab);
         }),
       ),
       Effect.tapError((error) =>
         Effect.sync(() => {
-          if (error.code === "not-found" && calledTab !== null) opened.forget(agent.id, calledTab);
+          const connected = browser.tabs(member)?.some((shared) => shared.chrome === chrome);
+          if (error.code === "not-found" && connected && calledTab !== null) opened.forget(agent.id, calledTab);
         }),
       ),
     );
-  const explain: ExplainFailure = (error) => chromeFailureText(browser, member, chrome, fromApp, error);
+  const explain: ExplainFailure = (error) =>
+    chromeFailureText(browser, member, chrome, fromApp, tool === "open", error);
   const runsSelect = () => {
     const shared = browser.tabs(member)?.find((entry) => entry.chrome === chrome);
     return !shared || shared.commands.includes("select");
