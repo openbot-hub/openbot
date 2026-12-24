@@ -147,6 +147,7 @@ import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
   claudeExcludedWriteMessage,
   claudeHomeSkillPlugin,
+  claudeSandboxBlockedConnection,
   claudeWorkspaceHooks,
   claudeWorkspaceSandbox,
   claudeWorkspaceSkillPlugin,
@@ -4305,7 +4306,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           call.name === "Bash" &&
           runtime.config.workspaceOnly &&
           !turn.sandboxConnectionWarned &&
-          CLAUDE_SANDBOX_CONNECTION_BLOCKED.test(text)
+          claudeSandboxBlockedConnection(text)
         ) {
           turn.sandboxConnectionWarned = true;
           queryLogger.warn("The Claude sandbox blocked a direct connection of the agent's command.");
@@ -5523,9 +5524,6 @@ const CLAUDE_SANDBOX_UNAVAILABLE = /Sandbox required but unavailable: (.+?)\.? S
 
 const CLAUDE_SANDBOX_BLOCKED =
   /^(?:apply-seccomp: (?:unshare\(|write \/proc\/self\/(?:setgroups|uid_map|gid_map)\b)|bwrap: (?:Failed to make \/ slave|setting up uid map|No permissions to creat(?:e a new|ing new) namespace|Creating new namespace failed|pivot_root\b|loopback: Failed RTM_NEW(?:ADDR|LINK)|Can't mount proc on (?:\/newroot)?\/proc: (?:Operation not permitted|Permission denied|Invalid argument)))/mu;
-
-const CLAUDE_SANDBOX_CONNECTION_BLOCKED =
-  /\b(?:connect to host \S+ port \d+: (?:Operation not permitted|Network is unreachable)|connectx? to \S+ port \d+ \(\w+\) failed: Operation not permitted|connection to server at .+ failed: Operation not permitted|connect EPERM \S+:\d+)/u;
 
 const CLAUDE_API_CREDIT_EMPTY = /\bcredit balance (?:is )?too low\b/iu;
 const CLAUDE_PAYMENT_REQUIRED = /\bAPI Error: 402\b/u;
