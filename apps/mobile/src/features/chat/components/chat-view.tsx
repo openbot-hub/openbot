@@ -42,10 +42,11 @@ import {
   type ChatMessage,
   type PendingChatMessage,
   presentChatMessages,
-  progressBubbleIds,
+  progressUpdateIds,
 } from "@/features/chat/model/chat-messages";
 import type { MentionSkill } from "@/features/chat/model/mention-skills";
 import { answerlessTurnSummaries, chatTurnSummaries, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
+import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { useChatBackgroundColor } from "@/features/settings/model/chat-background";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
@@ -478,7 +479,11 @@ export function ChatView({
   }, [conversationMessages, target.kind]);
   const turnLines = useTurnStepLinesOf(target.serverId, turnIds);
   const lastTurnSummaries = useRef<ReadonlyMap<string, TurnStepsSummary> | undefined>(undefined);
-  const bubbleIds = useMemo(() => progressBubbleIds(projectedMessages), [projectedMessages]);
+  const progressUpdates = useProgressUpdates(target.serverId, serverAgents, target.id);
+  const bubbleIds = useMemo(
+    () => progressUpdateIds(target.kind === "agent" ? (conversationMessages ?? []) : [], progressUpdates),
+    [conversationMessages, progressUpdates, target.kind],
+  );
   const agentTurnSummaries = useMemo(() => {
     lastTurnSummaries.current =
       conversationMessages && target.kind === "agent"

@@ -1292,10 +1292,6 @@ function notesForWaitingCard<Note extends { id: string; text: string; createdAt?
   return afterAnswer.slice(-1);
 }
 
-export function progressBubbleIds(rows: readonly ChatMessage[]): ReadonlySet<string> {
-  return new Set(rows.flatMap((row) => (row.kind === "message" && row.progress ? [row.id] : [])));
-}
-
 export function progressUpdateIds(
   messages: readonly ConversationMessage[],
   progressUpdates: ProgressUpdates | undefined,

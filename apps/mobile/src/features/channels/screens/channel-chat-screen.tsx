@@ -6,7 +6,7 @@ import { ChatView } from "@/features/chat/components/chat-view";
 import { useLeaveChat } from "@/features/chat/components/use-leave-chat";
 import { useMessageDelete } from "@/features/chat/components/use-message-delete";
 import { useQuestionPrompt } from "@/features/chat/components/use-question-prompt";
-import { progressBubbleIds, projectChannelMessages } from "@/features/chat/model/chat-messages";
+import { progressUpdateIds, projectChannelMessages } from "@/features/chat/model/chat-messages";
 import { appendComposerDraft } from "@/features/chat/model/composer-drafts";
 import { channelTurnSummaries, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
@@ -255,7 +255,17 @@ function ChannelChat({
   );
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
   const turnLines = useTurnStepLines(serverId);
-  const bubbleIds = useMemo(() => progressBubbleIds(messages), [messages]);
+  const bubbleIds = useMemo(() => {
+    const entries = (page?.messages ?? []).filter(
+      (entry) => !(entry.superseded && entry.message.itemType === "commentary"),
+    );
+    const authors = new Map(entries.map((entry) => [entry.message.id, entry.author.id]));
+    return progressUpdateIds(
+      entries.map((entry) => entry.message),
+      progressUpdates,
+      (message) => authors.get(message.id),
+    );
+  }, [page?.messages, progressUpdates]);
   const lastTurnSummaries = useRef<ReadonlyMap<string, TurnStepsSummary> | undefined>(undefined);
   const turnSummaries = useMemo(() => {
     const entries = page?.messages ?? [];
