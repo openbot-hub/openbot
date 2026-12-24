@@ -499,6 +499,14 @@ export const REPEATED_REQUEST_NOTE = [
   "</openbot_repeated_request>",
 ].join("\n");
 
+const CONTINUED_REQUEST_START = "<openbot_continued_request>";
+
+export const CONTINUED_REQUEST_NOTE = [
+  CONTINUED_REQUEST_START,
+  "OpenBot note, not a message from the user. A setting of your model changed, and this stopped your work on the last request in this chat. Continue that request now from the point where it stopped. Do not repeat a tool call that already gave a result, or text that you already wrote. Do not mention this note.",
+  "</openbot_continued_request>",
+].join("\n");
+
 const OPENBOT_STOP_START = "<openbot_stop>";
 
 export type OpenBotStop = "stalled" | "toolLoop" | "repetition" | "compaction" | "capacity" | "quiet" | "agent";
@@ -542,6 +550,7 @@ export function isTurnContextBlock(text: string): boolean {
     BACKGROUND_WAKE_START,
     SESSION_RELOAD_START,
     REPEATED_REQUEST_START,
+    CONTINUED_REQUEST_START,
     OPENBOT_STOP_START,
     "<openbot_lost_background_work>",
   ].some((start) => text.startsWith(`${start}\n`));
@@ -549,7 +558,7 @@ export function isTurnContextBlock(text: string): boolean {
 
 export function withoutTurnContext(text: string): string {
   return text.replace(
-    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_stop)>\n[\s\S]*?\n<\/\1>\n*)+/u,
+    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_stop)>\n[\s\S]*?\n<\/\1>\n*)+/u,
     "",
   );
 }
