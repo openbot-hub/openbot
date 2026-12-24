@@ -15,12 +15,30 @@ interface IndexedTransition extends RoutineRunMarkerTransition {
   marker: RoutineRunMarker;
 }
 
+function waitWakeIds(messages: readonly AgentMessage[]): ReadonlySet<string> {
+  const shownRuns = new Set<string>();
+  const wakes = new Set<string>();
+  for (const message of messages) {
+    const runId = routineRunMarker(message)?.runId;
+    if (!runId) continue;
+    if (message.routine && shownRuns.has(runId)) wakes.add(message.id);
+    shownRuns.add(runId);
+  }
+  return wakes;
+}
+
+export function withoutWaitWakes(messages: readonly AgentMessage[]): AgentMessage[] {
+  const wakes = waitWakeIds(messages);
+  return messages.filter((message) => !wakes.has(message.id));
+}
+
 export function summarizeRoutineRunMessages(messages: readonly AgentMessage[]): AgentMessage[] {
   const transitionsByRun = new Map<string, IndexedTransition[]>();
+  const wakes = waitWakeIds(messages);
 
   messages.forEach((message, index) => {
     const marker = routineRunMarker(message);
-    if (!marker) return;
+    if (!marker || wakes.has(message.id)) return;
     const transitions = transitionsByRun.get(marker.runId) ?? [];
     transitions.push({ index, status: marker.status, timestamp: marker.timestamp, message, marker });
     transitionsByRun.set(marker.runId, transitions);
@@ -29,6 +47,7 @@ export function summarizeRoutineRunMessages(messages: readonly AgentMessage[]): 
   return messages.flatMap((message, index) => {
     const marker = routineRunMarker(message);
     if (!marker) return [message];
+    if (wakes.has(message.id)) return [];
     const transitions = transitionsByRun.get(marker.runId) ?? [];
     const latest = transitions.at(-1);
     if (!latest || transitions.length === 1) return [message];
@@ -117,8 +136,9 @@ export function routineRunTurnMessages(
 ): Map<string, AgentMessage[]> {
   const runByTurn = new Map<string, string>();
   const sharedTurns = new Set<string>();
+  const wakes = waitWakeIds(stored);
   for (const message of stored) {
-    if (!message.turnId) continue;
+    if (!message.turnId || wakes.has(message.id)) continue;
     if (message.routine) {
       const runId = runByTurn.get(message.turnId);
       if (runId !== undefined && runId !== message.routine.runId) sharedTurns.add(message.turnId);

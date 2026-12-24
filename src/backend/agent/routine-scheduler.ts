@@ -144,6 +144,7 @@ const DELIVERY_TIMEZONE_LIMIT = 10_000;
 const LONG_PROMPT_CACHE_MS = 60 * 60_000;
 const PROVIDER_FAILURE_WARNING_AT = 3;
 const ENDED_RUN_ANSWER_CHARACTERS = 4_000;
+const ENDED_RUN_ANSWER_MARKER = "\n[... omitted; find the full answer with openbot.history_search ...]\n";
 const ENDED_RUNS_READ = 5;
 const ENDED_RUN_STATUSES: ReadonlySet<RoutineRun["status"]> = new Set([
   "succeeded",
@@ -448,7 +449,9 @@ export class RoutineScheduler implements RoutineDueSource {
       status: run.status,
       error: run.error === null ? null : redactText(run.error),
       answer:
-        answer && !isNoUpdateAnswer(answer) ? historyExcerpt(redactSecrets(answer), ENDED_RUN_ANSWER_CHARACTERS) : null,
+        answer && !isNoUpdateAnswer(answer)
+          ? historyExcerpt(redactSecrets(answer), ENDED_RUN_ANSWER_CHARACTERS, ENDED_RUN_ANSWER_MARKER)
+          : null,
     };
   }
 

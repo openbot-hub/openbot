@@ -531,7 +531,7 @@ function latestRoutineRunMessages(messages: readonly ConversationMessage[]) {
   const latest = new Map<string, string>();
   for (const message of messages) {
     const runId = routineMarker(message)?.runId;
-    if (runId) latest.set(runId, message.id);
+    if (runId && !(message.routine && latest.has(runId))) latest.set(runId, message.id);
   }
   return new Set(latest.values());
 }

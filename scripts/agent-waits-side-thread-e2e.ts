@@ -4,9 +4,18 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { type AgentEvent, type AgentWait, isAgentTasksSnapshot } from "@openbot/contracts/ipc";
+import {
+  type AgentEvent,
+  type AgentWait,
+  type ConversationMessage,
+  isAgentTasksSnapshot,
+  routineCardMessageId,
+  routineReportMessageId,
+  routineRunConversationEventItemType,
+} from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
+import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat-messages";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { deliveryPromptInput } from "../src/backend/agent/delivery-content";
 import { RoutineScheduler } from "../src/backend/agent/routine-scheduler";
@@ -22,6 +31,33 @@ import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { RoutineTimer } from "../src/backend/routine-timer";
 import { parseCreateRoutine } from "../src/main/ipc/agent-inputs";
+
+interface DesktopRow {
+  body: string;
+  actionMarker?: { kind: string; status?: string };
+}
+
+const DESKTOP_PROJECTION_MODULE = "../src/renderer/src/app-message-projection";
+const DESKTOP_THREAD_MODULE = "../src/renderer/src/features/conversation/narration-rows";
+const DESKTOP_TIMELINE_MODULE = "../src/renderer/src/features/conversation/routine-run-timeline";
+const { toAgentMessage }: { toAgentMessage(message: ConversationMessage): DesktopRow } = await import(
+  DESKTOP_PROJECTION_MODULE
+);
+const { classicThreadRows }: { classicThreadRows(rows: readonly DesktopRow[], provider: "codex"): DesktopRow[] } =
+  await import(DESKTOP_THREAD_MODULE);
+const {
+  placeRoutineRunTurns,
+  routineRunTurnMessages,
+  summarizeRoutineRunMessages,
+}: {
+  placeRoutineRunTurns(
+    rows: readonly DesktopRow[],
+    turns: ReadonlyMap<string, readonly DesktopRow[]>,
+    openRuns: ReadonlyMap<string, boolean>,
+  ): DesktopRow[];
+  routineRunTurnMessages(stored: readonly DesktopRow[], drawn: readonly DesktopRow[]): Map<string, DesktopRow[]>;
+  summarizeRoutineRunMessages(rows: readonly DesktopRow[]): DesktopRow[];
+} = await import(DESKTOP_TIMELINE_MODULE);
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "agent-waits-side-thread-e2e");
@@ -554,6 +590,68 @@ try {
     await endRun(owner.id, scripted.deliveryId, "completed");
     assert.equal(wakeOf(laterWait), null, "A script event does not wake a wait that opened after it.");
     return { chatPrompt: prompts[0], failedPrompt };
+  });
+
+  await step("The message that continues a wait leaves the card of its run as it is", async () => {
+    const at = (second: number) => new Date(Date.UTC(2026, 0, 5, 9, 0, second)).toISOString();
+    const run = { id: "run-1", routineId: "routine-1", name: "Build check" };
+    const messages: ConversationMessage[] = [
+      {
+        id: routineCardMessageId(run.id),
+        author: "system",
+        source: "system",
+        text: run.name,
+        status: "completed",
+        createdAt: at(1),
+        itemType: routineRunConversationEventItemType("failed", run.routineId, run.id),
+      },
+      {
+        id: routineReportMessageId(run.id),
+        author: "assistant",
+        source: "assistant",
+        text: "The build failed.",
+        status: "completed",
+        createdAt: at(8),
+      },
+      {
+        id: "wake",
+        turnId: "wake-turn",
+        author: "user",
+        source: "routine",
+        text: "Check the build.",
+        status: "completed",
+        createdAt: at(9),
+        itemType: "routine",
+        delivery: { id: "wake", status: "completed", position: null },
+        routine: { routineId: run.routineId, runId: run.id, name: run.name, scheduledFor: at(0) },
+      },
+      {
+        id: "answer",
+        turnId: "wake-turn",
+        author: "assistant",
+        text: "I did not deploy.",
+        status: "completed",
+        createdAt: at(10),
+        itemType: "final_answer",
+      },
+    ];
+    const desktop = messages.map((message) => toAgentMessage(message));
+    const rows = placeRoutineRunTurns(
+      summarizeRoutineRunMessages(desktop),
+      routineRunTurnMessages(desktop, desktop),
+      new Map(),
+    );
+    for (const shown of [rows, classicThreadRows(desktop, "codex")])
+      assert.deepEqual(
+        shown.map((row) => (row.actionMarker?.kind === "routine-run" ? row.actionMarker.status : row.body)),
+        ["failed", "The build failed.", "I did not deploy."],
+      );
+    const markers = projectChatMessages(messages).filter((row) => row.kind === "routine");
+    assert.deepEqual(
+      markers.map((marker) => [marker.id, marker.event]),
+      [[routineCardMessageId(run.id), "failed"]],
+    );
+    return { rows: rows.length };
   });
 
   const delegated = tasks.create(agent.id, "Check the logs", "agent");
