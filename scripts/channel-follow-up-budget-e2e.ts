@@ -49,11 +49,12 @@ interface Report {
     refusedAfterRaise: boolean;
     countAfterRaise: number;
   } | null;
+  replacements: Record<string, { owner: string | null; state: string; error: string | null }[]>;
   repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   passed: boolean;
   failure?: string;
 }
-const report: Report = { cases: {}, guard: null, repliesToAnotherAgent: {}, passed: false };
+const report: Report = { cases: {}, guard: null, replacements: {}, repliesToAnotherAgent: {}, passed: false };
 
 const agent = (id: string, name: string): AgentSummary => ({
   id,
@@ -572,6 +573,271 @@ try {
   assert.ok(report.guard.refusedAfterRaise, "The handoff after the raised limit was accepted.");
   assert.equal(report.guard.countAfterRaise, raised);
   assert.equal(storedRoot().error, CHANNEL_ASSIGNMENT_LIMIT_ERROR);
+
+  const FAILURE = "The agent could not reach its provider.";
+  const taskById = (channelId: string, id: string) => {
+    const found = service.store.tasks(channelId).find((task) => task.id === id);
+    assert.ok(found);
+    return found;
+  };
+  const patchTask = (channelId: string, id: string, patch: Partial<ChannelTask>) =>
+    service.store.update(service.store.get(channelId), { tasks: [{ ...taskById(channelId, id), ...patch }] });
+  const startLead = async (channelId: string, rootId: string) => {
+    const turnId = randomUUID();
+    const assignment = await until(
+      () => service.store.assignments(channelId).find((item) => item.taskId === rootId && active(item)),
+      "the lead's turn",
+    );
+    const root = taskById(channelId, rootId);
+    service.store.update(service.store.get(channelId), {
+      tasks: [{ ...root, state: "running" }],
+      assignments: [
+        {
+          ...assignment,
+          state: "running",
+          turnId,
+          taskRevision: root.revision,
+          awaitedTaskIds: [...root.dependencies],
+        },
+      ],
+    });
+    return turnId;
+  };
+  const give = async (
+    channelId: string,
+    turnId: string,
+    recipient: AgentSummary,
+    task: string,
+    more: { replacesTaskIds?: string[]; dependencies?: string[] } = {},
+  ) => {
+    const answer = await runCauseEffect(
+      service.tool(channelId, lead.id, turnId, randomUUID(), "channel_assign", {
+        recipientAgentId: recipient.id,
+        task,
+        expectedResult: "A short draft.",
+        sourceMessageIds: [service.store.tasks(channelId)[0]?.requestMessageId],
+        ...more,
+      }),
+    );
+    assert.ok(typeof answer === "object" && answer !== null);
+    return {
+      accepted: "accepted" in answer && answer.accepted === true,
+      reason: "reason" in answer ? String(answer.reason) : "",
+      taskId: "taskId" in answer ? String(answer.taskId) : "",
+    };
+  };
+  const endTurn = async (channelId: string, turnId: string, agentId: string) => {
+    const { threadId } = service.store.context(channelId, agentId);
+    service.event({ type: "turn-completed", agentId, threadId, turnId, status: "completed" });
+    await until(
+      () => service.store.assignments(channelId).find((item) => item.turnId === turnId && !active(item)),
+      "the turn to end",
+    );
+  };
+  const finishPart = async (channelId: string, taskId: string, owner: AgentSummary) => {
+    const turnId = randomUUID();
+    const assignment = await until(
+      () => service.store.assignments(channelId).find((item) => item.taskId === taskId && active(item)),
+      "the replacement to start",
+    );
+    patchTask(channelId, taskId, { state: "running" });
+    service.store.update(service.store.get(channelId), {
+      assignments: [{ ...assignment, state: "running", turnId, taskRevision: taskById(channelId, taskId).revision }],
+    });
+    await endTurn(channelId, turnId, owner.id);
+  };
+  const resumeTask = (channelId: string, taskId: string) =>
+    runCauseEffect(
+      service.command({ type: "resume", operationId: randomUUID(), channelId, taskId, recipientAgentId: null }, PERSON),
+    );
+  const note = (name: string, channelId: string) => {
+    report.replacements[name] = service.store
+      .tasks(channelId)
+      .map(({ ownerAgentId, state, error }) => ({ owner: ownerAgentId, state, error }));
+  };
+  const withFailedPart = async (name: string) => {
+    const { channelId, root } = await startTask(name);
+    const turnId = await startLead(channelId, root.id);
+    const original = await give(channelId, turnId, writer, "Write the launch notes.");
+    assert.ok(original.accepted);
+    patchTask(channelId, original.taskId, { state: "failed", error: FAILURE });
+    return { channelId, rootId: root.id, turnId, originalId: original.taskId };
+  };
+
+  const swapped = await withFailedPart("Replacement, then the limit");
+  const siblingId = randomUUID();
+  service.store.update(service.store.get(swapped.channelId), {
+    tasks: [
+      {
+        ...taskById(swapped.channelId, swapped.originalId),
+        id: siblingId,
+        ownerAgentId: writer.id,
+        instruction: "Send the launch notes.",
+        dependencies: [swapped.originalId],
+        state: "queued",
+        error: null,
+      },
+    ],
+  });
+  patchTask(swapped.channelId, swapped.rootId, { dependencies: [swapped.originalId, siblingId] });
+  const asked = await give(swapped.channelId, swapped.turnId, reviewer, "Write the launch notes instead.");
+  assert.equal(asked.accepted, false, "OpenBot did not ask which failed subtask the new one replaces.");
+  assert.ok(asked.reason.includes(swapped.originalId) && asked.reason.includes(FAILURE));
+  assert.equal(taskById(swapped.channelId, swapped.rootId).assignmentCount, 1, "The question used a handoff.");
+  const unknown = await give(swapped.channelId, swapped.turnId, reviewer, "Write the launch notes instead.", {
+    replacesTaskIds: [siblingId],
+  });
+  assert.equal(unknown.accepted, false, "A subtask that did not fail was replaced.");
+  const circular = await give(swapped.channelId, swapped.turnId, reviewer, "Write the launch notes instead.", {
+    replacesTaskIds: [swapped.originalId],
+    dependencies: [siblingId],
+  });
+  assert.equal(circular.accepted, false, "The replacement waits for a task that waits for it.");
+  const replacement = await give(swapped.channelId, swapped.turnId, reviewer, "Write the launch notes instead.", {
+    replacesTaskIds: [swapped.originalId],
+  });
+  assert.equal(replacement.accepted, true);
+  assert.equal(taskById(swapped.channelId, swapped.originalId).state, "cancelled");
+  assert.deepEqual(taskById(swapped.channelId, swapped.rootId).dependencies, [replacement.taskId, siblingId]);
+  assert.deepEqual(taskById(swapped.channelId, siblingId).dependencies, [replacement.taskId]);
+  patchTask(swapped.channelId, swapped.rootId, { assignmentCount: CHANNEL_ASSIGNMENT_LIMIT });
+  assert.equal((await give(swapped.channelId, swapped.turnId, writer, "One more part.")).accepted, false);
+  note("replacedAtLimit", swapped.channelId);
+  assert.equal(taskById(swapped.channelId, replacement.taskId).error, CHANNEL_ASSIGNMENT_LIMIT_ERROR);
+  await resumeTask(swapped.channelId, swapped.rootId);
+  note("replacedAfterContinue", swapped.channelId);
+  assert.equal(taskById(swapped.channelId, swapped.originalId).state, "cancelled", "Continue started replaced work.");
+  for (const id of [swapped.rootId, replacement.taskId, siblingId])
+    assert.equal(taskById(swapped.channelId, id).error, null);
+  settle(swapped.channelId);
+
+  const finished = await withFailedPart("The main task continues after the replacement");
+  const second = await give(finished.channelId, finished.turnId, reviewer, "Write the launch notes instead.", {
+    replacesTaskIds: [finished.originalId],
+  });
+  await endTurn(finished.channelId, finished.turnId, lead.id);
+  assert.equal(taskById(finished.channelId, finished.rootId).state, "waiting");
+  await finishPart(finished.channelId, second.taskId, reviewer);
+  note("replacementFinished", finished.channelId);
+  assert.notEqual(
+    taskById(finished.channelId, finished.rootId).state,
+    "waiting",
+    "The main task still waits for the replaced subtask.",
+  );
+  settle(finished.channelId);
+
+  const unrelated = await withFailedPart("A new part that replaces nothing");
+  assert.equal(
+    (await give(unrelated.channelId, unrelated.turnId, reviewer, "Check the date.", { replacesTaskIds: [] })).accepted,
+    true,
+  );
+  assert.equal(
+    (await give(unrelated.channelId, unrelated.turnId, reviewer, "Check the price.")).accepted,
+    false,
+    "OpenBot did not ask when the agent left out the failed subtask.",
+  );
+  assert.equal(
+    (await give(unrelated.channelId, unrelated.turnId, reviewer, "Check the price.")).accepted,
+    true,
+    "OpenBot asked for the same failed subtask two times in one turn.",
+  );
+  patchTask(unrelated.channelId, unrelated.rootId, { assignmentCount: CHANNEL_ASSIGNMENT_LIMIT });
+  assert.equal((await give(unrelated.channelId, unrelated.turnId, writer, "One more part.")).accepted, false);
+  note("unrelatedAtLimit", unrelated.channelId);
+  const untouched = taskById(unrelated.channelId, unrelated.originalId);
+  assert.deepEqual([untouched.state, untouched.error], ["failed", FAILURE], "The limit hid why the subtask failed.");
+  await resumeTask(unrelated.channelId, unrelated.rootId);
+  assert.equal(
+    taskById(unrelated.channelId, unrelated.originalId).error,
+    null,
+    "Continue left out a failed subtask that the main task still waits for.",
+  );
+  settle(unrelated.channelId);
+
+  const followedUp = await withFailedPart("A person's follow-up replaced the part");
+  await endTurn(followedUp.channelId, followedUp.turnId, lead.id);
+  await send(
+    followedUp.channelId,
+    "Let Ben write the notes.",
+    taskById(followedUp.channelId, followedUp.rootId).requestMessageId,
+  );
+  assert.equal(taskById(followedUp.channelId, followedUp.originalId).error, PARENT_CHANGED);
+  const followUpTurn = await startLead(followedUp.channelId, followedUp.rootId);
+  const third = await give(followedUp.channelId, followUpTurn, reviewer, "Write the launch notes instead.");
+  assert.equal(third.accepted, true);
+  patchTask(followedUp.channelId, followedUp.rootId, { assignmentCount: CHANNEL_ASSIGNMENT_LIMIT });
+  assert.equal((await give(followedUp.channelId, followUpTurn, writer, "One more part.")).accepted, false);
+  await resumeTask(followedUp.channelId, followedUp.rootId);
+  note("followUpAfterContinue", followedUp.channelId);
+  const left = taskById(followedUp.channelId, followedUp.originalId);
+  assert.deepEqual([left.state, left.error], ["paused", PARENT_CHANGED], "Continue started replaced work.");
+  assert.equal(taskById(followedUp.channelId, third.taskId).error, null);
+  settle(followedUp.channelId);
+
+  const afterFollowUp = async (name: string) => {
+    const part = await withFailedPart(name);
+    await endTurn(part.channelId, part.turnId, lead.id);
+    await send(part.channelId, "Add the price.", taskById(part.channelId, part.rootId).requestMessageId);
+    assert.equal(taskById(part.channelId, part.originalId).error, PARENT_CHANGED);
+    return part;
+  };
+  const command = (channelId: string, taskId: string, type: "stop" | "resume") =>
+    runCauseEffect(
+      service.command({ type, operationId: randomUUID(), channelId, taskId, recipientAgentId: null }, PERSON),
+    );
+
+  const stoppedByPerson = await afterFollowUp("Stop keeps the replaced part out of Continue");
+  await command(stoppedByPerson.channelId, stoppedByPerson.rootId, "stop");
+  assert.equal(taskById(stoppedByPerson.channelId, stoppedByPerson.originalId).error, PARENT_CHANGED);
+  await command(stoppedByPerson.channelId, stoppedByPerson.rootId, "resume");
+  note("followUpStopContinue", stoppedByPerson.channelId);
+  assert.equal(taskById(stoppedByPerson.channelId, stoppedByPerson.originalId).state, "paused");
+  settle(stoppedByPerson.channelId);
+
+  const needed = await afterFollowUp("Continue starts a replaced part that new work needs");
+  const nestedId = randomUUID();
+  service.store.update(service.store.get(needed.channelId), {
+    tasks: [
+      {
+        ...taskById(needed.channelId, needed.originalId),
+        id: nestedId,
+        parentTaskId: needed.originalId,
+        instruction: "Find a title for the notes.",
+      },
+    ],
+  });
+  const neededTurn = await startLead(needed.channelId, needed.rootId);
+  const dependent = await give(needed.channelId, neededTurn, reviewer, "Send the notes.", {
+    dependencies: [needed.originalId],
+  });
+  assert.equal(dependent.accepted, true);
+  await command(needed.channelId, needed.rootId, "stop");
+  await command(needed.channelId, needed.rootId, "resume");
+  note("neededAfterContinue", needed.channelId);
+  assert.equal(
+    taskById(needed.channelId, needed.originalId).error,
+    null,
+    "The new subtask waits for a subtask that Continue left out.",
+  );
+  assert.equal(
+    taskById(needed.channelId, nestedId).state,
+    "paused",
+    "Continue started a replaced part of the subtask that the new work needs.",
+  );
+  settle(needed.channelId);
+
+  const restarted = await afterFollowUp("Continue starts a part that a person restarted");
+  await command(restarted.channelId, restarted.originalId, "resume");
+  await command(restarted.channelId, restarted.rootId, "stop");
+  await command(restarted.channelId, restarted.rootId, "resume");
+  note("restartedAfterContinue", restarted.channelId);
+  assert.equal(
+    taskById(restarted.channelId, restarted.originalId).error,
+    null,
+    "Continue left out a subtask that the person had restarted.",
+  );
+  settle(restarted.channelId);
+
   const draft = service.store.get(guarded.channelId);
   await runCauseEffect(
     service.command(

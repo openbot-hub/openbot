@@ -41,6 +41,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsComputer": "ข้าม: การรันครั้งก่อนรอทรัพยากรว่างบนคอมพิวเตอร์ที่รัน OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "ข้าม: การรันครั้งก่อนรอให้ผู้ให้บริการเริ่มทำงาน",
   "status.agent.routineSkippedUsageLimit": "ข้าม: ถึงขีดจำกัดการใช้งานแล้ว",
+  "status.agent.routineSkippedNotRunning": "ข้าม: OpenBot ไม่ได้ทำงานอยู่",
   "status.agent.modelSwitchedForError": "ผู้ให้บริการเกิดข้อผิดพลาด สลับไปใช้ {model}",
   "status.agent.modelSwitchedForNoAnswer": "{previous} จบรอบโดยไม่มีคำตอบ สลับไปใช้ {model}",
   "status.agent.modelSwitchedForSpentBalance":

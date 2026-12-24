@@ -105,6 +105,8 @@ export const messages = {
   "marketplace.app.reconnect": "Подключить заново",
   "marketplace.app.connectNamed": "Подключить {name}",
   "marketplace.app.reconnectNamed": "Подключить заново: {name}",
+  "marketplace.app.addAgent": "Добавить агента",
+  "marketplace.app.addAgentNamed": "Добавить агента: {name}",
   "marketplace.app.connected": "Подключено",
   "marketplace.app.attention": "Нужно внимание",
 

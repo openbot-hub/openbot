@@ -45,6 +45,7 @@ import type { MailboxStore } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { recordRestartActivity } from "../restart-activity";
 import type {
+  ClosedPeriod,
   ImportedRoutineRun,
   OwnedRoutineRecord,
   ReceivedWebhookEvent,
@@ -485,9 +486,9 @@ export class RoutineScheduler implements RoutineDueSource {
     return this.#routines.duplicate(sourceAgentId, targetAgentId, now);
   }
 
-  skipMissed(now: Date, held?: RoutineHoldWindow): void {
+  skipMissed(now: Date, held?: RoutineHoldWindow, closedPeriod?: ClosedPeriod): void {
     for (const run of this.#routines.pendingRuns()) this.#leftoverRunIds.add(run.id);
-    this.#routines.skipMissed(now, held);
+    this.#routines.skipMissed(now, held, closedPeriod);
   }
 
   clockMovedBack(now: Date): void {

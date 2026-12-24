@@ -35,6 +35,7 @@ export const messages = {
     "Pominięto: poprzednie uruchomienie czeka na wolne zasoby komputera, na którym działa OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Pominięto: poprzednie uruchomienie czeka na uruchomienie dostawcy",
   "status.agent.routineSkippedUsageLimit": "Pominięto: osiągnięto limit użycia",
+  "status.agent.routineSkippedNotRunning": "Pominięto: OpenBot nie był uruchomiony",
   "status.agent.modelSwitchedForError": "Błąd dostawcy. Przełączono na {model}.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} zakończył turę bez odpowiedzi. Przełączono na {model}.",
   "status.agent.modelSwitchedForSpentBalance":

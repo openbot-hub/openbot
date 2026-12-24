@@ -128,6 +128,7 @@ import {
 } from "./ServerSharedInstructionsSetting";
 import type { ServerSignalHomeOptions } from "./ServerSignalHomeSetting";
 import type { ServerSkillLearningOptions } from "./ServerSkillLearningSetting";
+import type { ServerSkillLimitOptions } from "./ServerSkillLimitSetting";
 import type { ServerTimezoneOptions } from "./ServerTimezoneSetting";
 import { type ServerTransferOptions, ServerTransferPanel } from "./ServerTransferPanel";
 import type { ServerTurnLimitsOptions } from "./ServerTurnLimitsSetting";
@@ -190,6 +191,7 @@ export interface ServerSettingsModalProps {
   hostSharedInstructions?: ServerSharedInstructionsOptions | undefined;
   hostMemoryLimit?: ServerMemoryLimitOptions | undefined;
   memoryReview?: ServerMemoryReviewOptions | undefined;
+  hostSkillLimit?: ServerSkillLimitOptions | undefined;
   skillLearning?: ServerSkillLearningOptions | undefined;
   browsingMemory?: ServerBrowsingMemoryOptions | undefined;
   hostPromptCacheTtl?: HostPromptCacheTtlOptions | undefined;
@@ -304,6 +306,7 @@ const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
   memory: [
     "server.settings.memoryLimit",
     "server.settings.memoryReview",
+    "server.settings.skillLimit",
     "server.settings.skillLearning",
     "server.settings.browsingMemory",
   ],

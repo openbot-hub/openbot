@@ -244,6 +244,7 @@
     "./team-protocol/agent-new-chat-v1": "./src/team-protocol/agent-new-chat-v1.ts",
     "./team-protocol/agent-host-settings-v1": "./src/team-protocol/agent-host-settings-v1.ts",
     "./team-protocol/agent-memory-limit-v1": "./src/team-protocol/agent-memory-limit-v1.ts",
+    "./team-protocol/agent-skill-limit-v1": "./src/team-protocol/agent-skill-limit-v1.ts",
     "./team-protocol/memory-review-v1": "./src/team-protocol/memory-review-v1.ts",
     "./team-protocol/skill-learning-v1": "./src/team-protocol/skill-learning-v1.ts",
     "./team-protocol/skill-long-lists-v1": "./src/team-protocol/skill-long-lists-v1.ts",

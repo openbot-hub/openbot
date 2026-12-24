@@ -30,6 +30,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsComputer": "已跳过：上一次运行在等待运行 OpenBot 的电脑空出资源",
   "status.agent.routineSkippedRunWaitsProvider": "已跳过：上一次运行在等待服务商启动",
   "status.agent.routineSkippedUsageLimit": "已跳过：已达到使用额度上限",
+  "status.agent.routineSkippedNotRunning": "已跳过：OpenBot 当时未在运行",
   "status.agent.modelSwitchedForError": "服务商出错。已切换到 {model}。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} 结束本轮对话时没有给出回答。已切换到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":

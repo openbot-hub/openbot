@@ -182,6 +182,7 @@ export function emptyInstanceTransferService(
     busyMessageMode: preference("busyMessageMode", { mode: "queue" as const }),
     agentDefaults: preference("agentDefaults", DEFAULT_AGENT_DEFAULTS),
     memoryLimit: preference("memoryLimit", { limit: 128 as const }),
+    skillLimit: preference("skillLimit", { limit: 128 as const }),
     memoryReview: preference("memoryReview", { interval: 0 as const }),
     skillLearning: preference("skillLearning", { mode: "automatic" as const }),
     promptCacheTtl: preference("promptCacheTtl", "5m" as const),

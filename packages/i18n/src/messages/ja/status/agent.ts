@@ -34,6 +34,7 @@ export const messages = {
     "スキップ: 前回の実行は OpenBot を実行しているコンピューターの空きを待っています",
   "status.agent.routineSkippedRunWaitsProvider": "スキップ: 前回の実行はプロバイダーの起動を待っています",
   "status.agent.routineSkippedUsageLimit": "スキップ: 使用量の上限に達しました",
+  "status.agent.routineSkippedNotRunning": "スキップ: OpenBot が起動していませんでした",
   "status.agent.modelSwitchedForError": "プロバイダーのエラーが発生しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} が回答なしでターンを終了しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForSpentBalance":

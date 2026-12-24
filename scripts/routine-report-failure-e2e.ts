@@ -10,6 +10,7 @@ import {
   latestTurnAnswer,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   type RoutineRun,
+  routineCardMessageId,
   routineQuietStepsItemId,
   routineReportMessageId,
   routineRunConversationEvent,
@@ -1932,7 +1933,7 @@ try {
     })} Then send no message. ${replyCalls(noUpdate)}`;
   const quietAsk = createRoutine(checker.id, "Quiet ask", askAndStayQuiet("QUIET-ASK"));
   const shownAsk = createRoutine(checker.id, "Shown ask", askAndStayQuiet("SHOWN-ASK"), "chat");
-  const answerTurn = (routineName: string) =>
+  const answerTurn = (routineName: string, agentId = checker.id) =>
     waitFor(`the answer turn of ${routineName}`, () => {
       const turn = fakeEntries().find(
         (entry) =>
@@ -1941,7 +1942,7 @@ try {
           entry.text.includes(`in a run of your routine "${routineName}"`),
       );
       const messageId = /Message ID: (\S+)/.exec(turn?.text ?? "")?.[1];
-      const delivery = messageId ? mailbox.deliveryForMessage(messageId, checker.id)?.delivery : undefined;
+      const delivery = messageId ? mailbox.deliveryForMessage(messageId, agentId)?.delivery : undefined;
       return turn && ended(delivery?.status) ? turn.turnId : null;
     });
   await settledRun(
@@ -2007,6 +2008,124 @@ try {
       testAnswers.every((message) => message.itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE) &&
       answerEvents(shownAnswerTurnId).length === 1,
     { shownAnswerResult, testAnswers },
+  );
+
+  const reporter = await createAgent("Reporter");
+  await runCauseEffect(agents.updateAgent({ agentId: reporter.id, allowAutomation: true }));
+  const mainMessages = async () => (await runCauseEffect(agents.readConversation(reporter.id))).messages;
+  const askBeforeReport = (afterAsk: FakeCall[], onReply: FakeCall[]) =>
+    `Ask ${finisher.name}. ${calls(
+      {
+        tool: "send_message",
+        arguments: { recipientAgentIds: [finisher.id], text: "Is the mirror up? SHOWN-ASK", expectsReply: true },
+      },
+      ...afterAsk,
+    )} Then report. ${replyCalls(...onReply)}`;
+  const lateReport = async (
+    name: string,
+    runIn: "chat" | "thread",
+    afterAsk: FakeCall[],
+    {
+      onReply = [],
+      whileWaiting = async () => {},
+    }: { onReply?: FakeCall[]; whileWaiting?: (runId: string) => Promise<void> } = {},
+  ) => {
+    const routine = createRoutine(reporter.id, name, askBeforeReport(afterAsk, onReply), runIn);
+    await writeFile(holdReply, "");
+    const { run } = await settledRun(
+      name,
+      await runCauseEffect(
+        agents.runRoutineFromAutomation({ agentId: reporter.id, routineId: routine.id, payload: "" }),
+      ),
+    );
+    const cardId = routineCardMessageId(run.id);
+    const cardWhileWaiting = (await mainMessages()).some((message) => message.id === cardId);
+    await whileWaiting(run.id);
+    await runCauseEffect(agents.sendMessage({ agentId: reporter.id, text: `Newer message after ${name}.` }));
+    await waitFor(`the newer message after ${name}`, () =>
+      agents.listQueue(reporter.id).deliveries.every((delivery) => ended(delivery.status)),
+    );
+    await rm(holdReply);
+    const turnId = await answerTurn(name, reporter.id);
+    await waitFor(`the worker of ${name} to close`, () =>
+      agents.listTasks(reporter.id).tasks.some((task) => task.routineId === routine.id && task.state === "closed"),
+    );
+    const messages = await mainMessages();
+    const stored = agents
+      .listRoutineRuns({ agentId: reporter.id, routineId: routine.id })
+      .find((entry) => entry.id === run.id);
+    return {
+      run,
+      stored,
+      cardWhileWaiting,
+      cards: messages.filter((message) => message.id === cardId),
+      cardIndex: messages.findIndex((message) => message.id === cardId),
+      newerIndex: messages.findIndex((message) => message.text === `Newer message after ${name}.`),
+      report: messages.find((message) => message.id.startsWith(routineReportMessageId(run.id))),
+      event: answerEvents(turnId).find((event) => event.type === "thread-turn-completed"),
+    };
+  };
+  const lateInThread = await lateReport("Late in thread", "thread", [noUpdate]);
+  pass(
+    "A report after a quiet first turn brings the card back at the start time of the run (#37444)",
+    !lateInThread.cardWhileWaiting &&
+      lateInThread.cards.length === 1 &&
+      lateInThread.cards[0]?.createdAt === lateInThread.run.createdAt &&
+      lateInThread.cardIndex < lateInThread.newerIndex &&
+      lateInThread.report === undefined &&
+      lateInThread.stored?.status === "succeeded" &&
+      lateInThread.event?.type === "thread-turn-completed" &&
+      lateInThread.event.turn.routineReport === undefined,
+    lateInThread,
+  );
+  const lateInChat = await lateReport("Late in chat", "chat", [noUpdate]);
+  pass(
+    "A late report in the chat comes with its card and quotes it (#37444)",
+    !lateInChat.cardWhileWaiting &&
+      lateInChat.cards.length === 1 &&
+      lateInChat.report?.replyToMessageId === lateInChat.cards[0]?.id,
+    lateInChat,
+  );
+  const quietReply = await lateReport("Quiet to the end", "thread", [noUpdate], { onReply: [noUpdate] });
+  pass(
+    "A run whose turns are all quiet shows no card after the teammate's answer (#37444)",
+    !quietReply.cardWhileWaiting && quietReply.cards.length === 0 && quietReply.event === undefined,
+    quietReply,
+  );
+  const deletedCard = await lateReport("Late after delete", "thread", [], {
+    whileWaiting: (runId) =>
+      Effect.runPromise(
+        agents.deleteConversationMessage(
+          { agentId: reporter.id, messageId: routineCardMessageId(runId) },
+          { memberId: null, deleteAny: true },
+        ),
+      ),
+  });
+  pass(
+    "A late report does not bring back a card that the user deleted (#37444)",
+    deletedCard.cardWhileWaiting && deletedCard.cards.length === 0,
+    deletedCard,
+  );
+  const persistChanges = database.persistConversationChanges.bind(database);
+  let busyTries = 0;
+  database.persistConversationChanges = (input) => {
+    if (input.eventType === "routine.card-restored" && busyTries++ === 0)
+      throw Object.assign(new Error("database is locked"), { code: "ERR_SQLITE_ERROR", errcode: 5 });
+    return persistChanges(input);
+  };
+  const lateWhenBusy = await lateReport("Late when busy", "thread", [noUpdate]);
+  const cardAfterBusy = await waitFor("the card after a busy database", () =>
+    database
+      .readConversationMessages(reporter.id, store.get(reporter.id)?.threadId ?? "", [
+        routineCardMessageId(lateWhenBusy.run.id),
+      ])
+      .at(0),
+  );
+  database.persistConversationChanges = persistChanges;
+  pass(
+    "A busy database does not lose the card of a late report (#37444)",
+    busyTries === 2 && cardAfterBusy.createdAt === lateWhenBusy.run.createdAt,
+    { busyTries, lateWhenBusy },
   );
 
   const handoffSender = await createAgent("Handoffsender");

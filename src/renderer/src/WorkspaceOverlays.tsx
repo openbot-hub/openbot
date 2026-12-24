@@ -1124,6 +1124,7 @@ function ServerSettings() {
           hostSharedInstructions={{}}
           hostMemoryLimit={{}}
           memoryReview={{}}
+          hostSkillLimit={{}}
           skillLearning={{}}
           browsingMemory={{}}
           hostPromptCacheTtl={{}}

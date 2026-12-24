@@ -114,6 +114,8 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "De import heeft een routineflow weggelaten. {reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: aangepaste agents worden niet geïmporteerd, omdat ze een opdracht uitvoeren. Controleer de opdracht “{command}” en voeg de agent opnieuw toe in Instellingen.",
+  "error.import.transferOlderSkillLimit":
+    "Een oudere OpenBot-versie importeert alleen de eerste {limit} vaardigheden van elke agent.",
   "error.import.transferSkillLimit":
     "{name}: alleen de eerste {limit} van de {total} vaardigheden staan in het bestand, omdat een agent {limit} vaardigheden kan hebben.",
   "error.import.transferFilesGone":
