@@ -3179,6 +3179,17 @@ page and names the code action: `error.provider.geminiOtherDeviceAccount` ("Add 
 for a new account, `error.provider.geminiOtherDeviceUseCode` ("Log in with code") for an account
 that is already added.
 
+### One login in two accounts
+
+An added account cannot take the login of another account (`#loginHolder` in
+`src/backend/agent/provider-accounts.ts`). When a ChatGPT account signs in again with such a login,
+OpenBot signs its folder out and keeps the refusal text on the account, because a later check would
+connect a login that stays in the folder. The own sign-in keeps such a login: the Codex CLI in the
+terminal uses it too, and its agents continue to work. While a connected added account has the same
+email and workspace, the row of the own sign-in shows `status.provider.codexAccountShared`
+(`#sharedLoginText`). OpenBot sees a `codex login` in a terminal when it reads the own account again.
+`scripts/provider-account-sign-in-again-e2e.ts` covers both.
+
 ### Disconnect the own sign-in
 
 Settings > Providers shows **Disconnect** in the ⋯ menu of the connected own sign-in of Claude,
