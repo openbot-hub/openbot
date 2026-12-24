@@ -45,9 +45,13 @@ function saveSteps(sessionId, sessionCost, steps) {
   const file = path.join(process.env.XDG_DATA_HOME, "opencode", "opencode.db");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const database = new DatabaseSync(file);
-  database.exec("CREATE TABLE IF NOT EXISTS session_v2 (id TEXT PRIMARY KEY, cost REAL NOT NULL)");
+  database.exec("CREATE TABLE IF NOT EXISTS session_v2 (id TEXT PRIMARY KEY, parent_id TEXT, cost REAL NOT NULL)");
   database.exec("CREATE TABLE IF NOT EXISTS session_message (seq INTEGER PRIMARY KEY, session_id TEXT NOT NULL, type TEXT NOT NULL, time_created INTEGER NOT NULL, data TEXT NOT NULL)");
-  database.prepare("INSERT INTO session_v2 VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET cost = excluded.cost").run(sessionId, sessionCost);
+  const saveCost = (id, parent, cost) => database.prepare("INSERT INTO session_v2 VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET cost = excluded.cost").run(id, parent, cost);
+  saveCost(sessionId, null, sessionCost - 0.15);
+  saveCost(sessionId + "-subagent", sessionId, 0.1);
+  saveCost(sessionId + "-nested-subagent", sessionId + "-subagent", 0.05);
+  saveCost("another-session", null, 7);
   const save = (type, data) => database.prepare("INSERT INTO session_message (session_id, type, time_created, data) VALUES (?, ?, ?, ?)").run(sessionId, type, Date.now(), JSON.stringify(data));
   for (const [input, cached, written, output, thought] of steps)
     save("assistant", { finish: "tool-calls", tokens: { input, output, reasoning: thought, cache: { read: cached, write: written } } });

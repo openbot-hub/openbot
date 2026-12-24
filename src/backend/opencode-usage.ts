@@ -379,6 +379,9 @@ export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncate
   return input + output + reasoning + cache.read + cache.write;
 });
 
+const SESSION_TREE_COST_QUERY = `WITH RECURSIVE tree(id) AS (
+  SELECT ? UNION SELECT child.id FROM session_v2 child JOIN tree ON child.parent_id = tree.id
+) SELECT sum(cost) AS cost FROM session_v2 WHERE id IN (SELECT id FROM tree)`;
 const decodeStepTokens = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ tokens: StoredTokens })));
 
 export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(function* (
@@ -394,7 +397,7 @@ export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(functio
         steps: database
           .prepare("SELECT data FROM session_message WHERE session_id = ? AND time_created >= ? AND type = 'assistant'")
           .all(sessionId, sinceMs),
-        session: database.prepare("SELECT cost FROM session_v2 WHERE id = ?").get(sessionId),
+        session: database.prepare(SESSION_TREE_COST_QUERY).get(sessionId),
       })),
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
   }).pipe(Effect.orElseSucceed(() => null));
