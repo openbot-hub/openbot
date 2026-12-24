@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   AGENT_PROVIDERS,
+  type AgentModelOption,
   type ConversationMessage,
   PLAN_CONTINUATION_ITEM_TYPE,
   TURN_FAILURE_NOTICE_ITEM_TYPE,
@@ -14,6 +15,7 @@ import { projectChatMessages } from "../apps/mobile/src/features/chat/model/chat
 import { AcpAgentClient } from "../src/backend/acp-client";
 import { type AcpFlavor, CURSOR_ACP_FLAVOR, customAgentFlavor, HERMES_ACP_FLAVOR } from "../src/backend/acp-flavor";
 import { turnAnswerOrAnnouncement } from "../src/backend/agent/next-step-note";
+import { generateTextWithoutTools } from "../src/backend/agent/profile-generation";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -327,6 +329,107 @@ async function runHermesLateReply(
   }
 }
 
+const HERMES_SESSION_AGENTS: readonly {
+  name: string;
+  provider: "hermes" | "acp";
+  flavor: AcpFlavor;
+  argv: readonly string[];
+  env: Readonly<Record<string, string>>;
+}[] = [
+  { name: "built-in", provider: "hermes", flavor: HERMES_ACP_FLAVOR, argv: ["acp"], env: {} },
+  {
+    name: "custom",
+    provider: "acp",
+    flavor: customAgentFlavor("hermes"),
+    argv: ["--profile", "acp", "acp", "--yolo"],
+    env: {},
+  },
+  { name: "hermes-acp", provider: "acp", flavor: customAgentFlavor("hermes-acp"), argv: [], env: {} },
+  {
+    name: "deletes over ACP",
+    provider: "hermes",
+    flavor: HERMES_ACP_FLAVOR,
+    argv: ["acp"],
+    env: { FAKE_DELETES: "1" },
+  },
+];
+
+interface HermesHelperSessions {
+  agent: string;
+  created: number;
+  kept: number;
+  chatKept: boolean;
+  chatReply: string;
+  helperReply: string;
+  failedHelper: boolean;
+  commands: string[];
+}
+
+async function runHermesHelperSessions(
+  directory: string,
+  workspace: string,
+  agent: (typeof HERMES_SESSION_AGENTS)[number],
+): Promise<HermesHelperSessions> {
+  const executable = join(directory, "bin", "hermes");
+  const log = join(directory, "log.jsonl");
+  const store = join(directory, "sessions");
+  await installFakeAgent(executable, "hermes-saved-sessions", { FAKE_LOG: log, FAKE_STORE: store, ...agent.env });
+  const createClient = (profileGeneration: boolean) =>
+    new AcpAgentClient({ executable, version: "1.0.3", source: "managed" }, 20_000, {
+      provider: agent.provider,
+      flavor: agent.flavor,
+      argv: agent.argv,
+      env: {},
+      label: HERMES_LABEL,
+      signInMessage: "Sign in to the fake Hermes.",
+      profileGeneration,
+    });
+  const model: AgentModelOption = {
+    provider: agent.provider,
+    id: "scripted",
+    name: "Scripted",
+    description: "",
+    supportedReasoningEfforts: [],
+    defaultReasoningEffort: "medium",
+    reasoningEffortConfigurable: false,
+  };
+  const helper = (prompt: string) => runCauseEffect(generateTextWithoutTools(createClient(true), model, prompt));
+  const client = createClient(false);
+  try {
+    client.start();
+    const chat = await startThread(client, { cwd: workspace });
+    await runTurn(client, chat, { text: "hello", timeoutMs: 10_000 });
+    const helperReply = await helper("OpenBot finish check.");
+    await helper("OpenBot finish check. BUSY");
+    const failedHelper = await helper("OpenBot finish check. FAIL").then(
+      () => false,
+      () => true,
+    );
+    const cleans = agent.name !== "hermes-acp";
+    if (cleans)
+      await waitForProvider(
+        `the ${agent.name} agent to keep only the chat session`,
+        async () => (await readdir(store)).length === 1,
+        30_000,
+      );
+    const chatReply = (await runTurn(client, chat, { text: "again", timeoutMs: 10_000 })).reply;
+    const entries = await readJsonl<{ event: string; args?: string[]; sessionId?: string }>(log);
+    const kept = await readdir(store);
+    return {
+      agent: agent.name,
+      created: entries.filter((entry) => entry.event === "created").length,
+      kept: kept.length,
+      chatKept: kept.includes(chat),
+      chatReply,
+      helperReply,
+      failedHelper,
+      commands: entries.flatMap((entry) => (entry.event === "command" ? [(entry.args ?? []).join(" ")] : [])),
+    };
+  } finally {
+    await stopClients([client]);
+  }
+}
+
 async function runItemsTurn(client: AgentClient, threadId: string, text: string): Promise<HermesBlockCase> {
   const items: { phase: string | null; text: string }[] = [];
   const listener = (notification: AppServerNotification) => {
@@ -415,6 +518,7 @@ interface Report {
   hermesReasoningBlocks: HermesBlockCase[];
   hermesUnlistedModels: HermesUnlistedModel[];
   hermesLateReplies: HermesLateReply[];
+  hermesHelperSessions: HermesHelperSessions[];
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
   checkedRelay: RelayPlanContinuation | null;
@@ -684,6 +788,7 @@ const report: Report = {
   hermesReasoningBlocks: [],
   hermesUnlistedModels: [],
   hermesLateReplies: [],
+  hermesHelperSessions: [],
   noWorkNotices: [],
   relayPlanContinuation: null,
   cursorPlanContinuation: null,
@@ -881,6 +986,28 @@ try {
     const lost = await runTurn(hermesClient, threadId, { text: "FAIL:GATEWAY", timeoutMs: 10_000 });
     assert.equal(lost.error, sourceText("error.provider.hermesConnectionLost"));
     assert.equal(cause, "network");
+  }
+
+  report.hermesHelperSessions = await Promise.all(
+    HERMES_SESSION_AGENTS.map((agent) =>
+      runHermesHelperSessions(join(root, `hermes-sessions-${agent.name.replaceAll(" ", "-")}`), workspace, agent),
+    ),
+  );
+  for (const [index, agent] of HERMES_SESSION_AGENTS.entries()) {
+    const found = report.hermesHelperSessions[index];
+    const byCommand = agent.name === "built-in" || agent.name === "custom";
+    const prefix = agent.argv.slice(0, agent.argv.lastIndexOf("acp")).join(" ");
+    assert.equal(found?.created, 8, `${agent.name}: one chat, three helpers and four model lists open a session.`);
+    assert.ok(found.chatKept, `${agent.name}: the chat session stays.`);
+    assert.equal(found.chatReply, "Done.", `${agent.name}: the chat goes on.`);
+    assert.equal(found.helperReply, "Done.", `${agent.name}: the helper answers.`);
+    assert.ok(found.failedHelper, `${agent.name}: the failed helper reports its failure.`);
+    assert.equal(found.kept, agent.name === "hermes-acp" ? 8 : 1, `${agent.name}: the sessions that stay.`);
+    assert.equal(found.commands.length, byCommand ? 8 : 0, `${agent.name}: seven deletes and one repeat.`);
+    assert.ok(
+      found.commands.every((command) => command.startsWith(`${prefix} sessions delete local-`.trimStart())),
+      `${agent.name}: the delete uses the arguments before acp.`,
+    );
   }
 
   report.hermesLateReplies = await Promise.all(

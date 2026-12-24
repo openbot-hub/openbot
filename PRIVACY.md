@@ -3246,8 +3246,10 @@ sign-ins, settings, memories, skills and session history in `~/.hermes`, or in `
 it can change them during a turn. OpenBot does not read, copy, or upload these files. It reads only
 the change time of `auth.json`, `.env` and `config.yaml` in that folder, or in the Hermes profile
 that you use, to see that you signed in. Hermes can also use the network
-for its own tools and plugins, as you set them up in Hermes. Nous Research's terms apply. Team
-members see the host's Hermes agents, as for the other providers, when their app supports Hermes.
+for its own tools and plugins, as you set them up in Hermes. OpenBot deletes the short sessions that it
+opened in Hermes for its own checks, with `hermes sessions delete`; it does not delete your chats there.
+Nous Research's terms apply. Team members see the host's Hermes agents, as for the other providers,
+when their app supports Hermes.
 
 ### Inception
 

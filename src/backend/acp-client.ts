@@ -45,7 +45,7 @@ import {
   structuredCause,
 } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
-import { Deferred, Effect, Exit, Fiber, Option, Result, Scope, Semaphore } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option, Result, Schedule, Scope, Semaphore } from "effect";
 import {
   AcpConfiguration,
   type AcpModel,
@@ -291,6 +291,12 @@ const ENDPOINT_RETRY_STATUS = {
 } as const satisfies Record<AcpConnectionFailure, keyof SourceMessages>;
 
 const ACP_STOP_GRACE_MS = 10_000;
+
+const ACP_SESSION_DELETE_COMMAND_MS = 60_000;
+
+const ACP_SESSION_DELETE_RETRY = "10 seconds";
+
+const sessionDeleteCommands = Semaphore.makeUnsafe(1);
 
 const ACP_STOPPED_BUSY_RESTART_REFUSALS = 3;
 
@@ -730,6 +736,12 @@ function trackSdkFailure(turn: AcpTurn, harness: AcpFlavor["sdkHarness"], chunk:
   }
 }
 
+function commandOutput(cause: unknown): string {
+  return cause instanceof Error && "stdout" in cause && "stderr" in cause
+    ? `${cause.stdout}\n${cause.stderr}`.trim()
+    : "";
+}
+
 function markAnswered(turn: AcpTurn): void {
   turn.answered = true;
   endAnswerWait(turn);
@@ -1000,7 +1012,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       keepProbeSession: () => options.flavor.closeKeepsSession === true && this.#supportsSessionResume,
       probeCloseDelayMs: options.flavor.probeCloseDelayMs,
       deletesSessions: () => this.#deletesSessions,
-      discarded: (sessionId) => this.#discardedSessions.add(sessionId),
+      discarded: (sessionId) => this.#discardSession(sessionId),
       effortCategories: options.flavor.effortCategories,
       stillStarting: options.flavor.stillStarting,
     });
@@ -1240,7 +1252,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this: AcpAgentClient,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     yield* this.#deleteThrowawaySessions();
-    const leftovers = this.#leftoverSessionFiles();
+    const leftoverSessions = this.#leftoverSessions();
+    const leftovers = leftoverSessions.flatMap((id) => this.#flavor.sessionFiles?.(this.options.argv, id) ?? []);
     yield* this.#transport
       .stop(
         Effect.gen({ self: this }, function* () {
@@ -1270,7 +1283,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           yield* this.#bridge.close().pipe(toProviderClientOperationError);
         }),
       )
-      .pipe(Effect.ensuring(Scope.close(this.#scope, Exit.void)));
+      .pipe(
+        Effect.ensuring(Scope.close(this.#scope, Exit.void)),
+        Effect.ensuring(
+          Effect.sync(() => {
+            for (const id of leftoverSessions) this.#deleteSessionByCommand(id);
+          }),
+        ),
+      );
     yield* Effect.forEach(
       leftovers,
       (path) => Effect.tryPromise(() => rm(path, { recursive: true, force: true })).pipe(Effect.ignore),
@@ -1278,16 +1298,46 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     );
   }, Effect.uninterruptible);
 
-  #leftoverSessionFiles(): readonly string[] {
+  #leftoverSessions(): readonly string[] {
     const ids = new Set(this.#discardedSessions);
     this.#discardedSessions.clear();
-    const sessionFiles = this.#flavor.sessionFiles;
-    if (!sessionFiles || this.#deletesSessions) return [];
+    if (this.#deletesSessions) return [];
     for (const id of this.#threads.ids()) if (this.#threads.get(id)?.throwaway) ids.add(id);
     if (this.#privateSession) ids.add(this.#privateSession.sessionId);
     const keptProbe = this.#configuration.takeKeptProbe();
     if (keptProbe) ids.add(keptProbe);
-    return [...ids].flatMap((id) => sessionFiles(this.options.argv, id));
+    return [...ids];
+  }
+
+  #discardSession(sessionId: string): void {
+    if (this.options.profileGeneration || !this.#flavor.sessionDeleteCommand) this.#discardedSessions.add(sessionId);
+    else this.#deleteSessionByCommand(sessionId);
+  }
+
+  #deleteSessionByCommand(sessionId: string): void {
+    const command = this.#flavor.sessionDeleteCommand;
+    const argv = command?.argv(this.options.argv, sessionId);
+    if (!command || !argv) return;
+    const run = sessionDeleteCommands.withPermit(this.#transport.run(argv, ACP_SESSION_DELETE_COMMAND_MS));
+    Effect.runFork(
+      run.pipe(
+        Effect.retry({
+          times: 1,
+          schedule: Schedule.spaced(ACP_SESSION_DELETE_RETRY),
+          while: (failure) => command.busy.test(commandOutput(failure.cause)),
+        }),
+        Effect.catch((failure) =>
+          Effect.sync(() => {
+            const output = commandOutput(failure.cause);
+            if (command.missing.test(output)) return;
+            logger.warn("OpenBot could not delete a helper session of an ACP agent.", {
+              provider: this.provider,
+              reason: this.#redact(output || failureText(failure.cause)),
+            });
+          }),
+        ),
+      ),
+    );
   }
 
   readonly #deleteThrowawaySessions = Effect.fn("AcpAgentClient.deleteThrowawaySessions")(function* (
@@ -1749,7 +1799,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<string, ProviderClientOperationError> {
     const connection = yield* providerSync(() => this.#requireConnection());
     if (this.#privateSession?.connection !== connection) {
-      if (this.#privateSession) this.#discardedSessions.add(this.#privateSession.sessionId);
+      if (this.#privateSession) this.#discardSession(this.#privateSession.sessionId);
       const { sessionId } = yield* providerCall(() =>
         connection.newSession({
           cwd: this.options.discoveryCwd?.() ?? process.cwd(),
@@ -1768,7 +1818,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         Effect.gen({ self: this }, function* () {
           this.#privateAnswer = null;
           if (!Exit.hasInterrupts(exit)) return;
-          this.#discardedSessions.add(sessionId);
+          this.#discardSession(sessionId);
           this.#privateSession = null;
           yield* providerCall(() => connection.cancel({ sessionId })).pipe(Effect.ignore);
         }),
@@ -2862,6 +2912,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               opened = withoutServers;
             }
             const { id, response } = providerResult(opened);
+            if (this.#flavor.sessionDeleteCommand && isRecord(params) && params.ephemeral === true)
+              this.#discardedSessions.add(id);
             const configOptions: SessionConfigOption[] = response.configOptions ?? [];
             const currentModelId = currentModelFromSessionSetup(response);
             const listsModels = modelsFromSessionSetup(response).length > 0;

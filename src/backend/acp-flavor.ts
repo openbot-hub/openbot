@@ -178,6 +178,11 @@ export interface AcpFlavor {
   closeKeepsSession?: true;
   probeCloseDelayMs?: number;
   sessionFiles?(argv: readonly string[], sessionId: string): readonly string[];
+  sessionDeleteCommand?: {
+    argv(agentArgv: readonly string[], sessionId: string): readonly string[] | null;
+    busy: RegExp;
+    missing: RegExp;
+  };
   subagentUsage?(argv: readonly string[], sessionId: string): readonly DynamicRecord[];
   effortCategories?: readonly string[];
   promptMediaBase64Bytes?: number;
@@ -537,6 +542,15 @@ const HERMES_LOST_TURNS: NonNullable<AcpFlavor["lostTurns"]> = {
   discard: (sessionId) => ["sessions", "discard", sessionId, "--yes"],
 };
 
+const HERMES_SESSION_DELETE: NonNullable<AcpFlavor["sessionDeleteCommand"]> = {
+  argv: (agentArgv, sessionId) => {
+    const acp = agentArgv.lastIndexOf("acp");
+    return acp < 0 ? null : [...agentArgv.slice(0, acp), "sessions", "delete", sessionId, "--yes"];
+  },
+  busy: /active turn lease|queued or running turn/u,
+  missing: /^No session /mu,
+};
+
 function hermesTurnFailure(error: unknown, detail: string, redact: (text: string) => string, answer: string): string {
   if (hermesAdmittedTurnFailed(error)) {
     const report = hermesFailureReport(error.data, answer);
@@ -691,6 +705,7 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   reopenKeepsPrompts: true,
   sessionNotFound: hermesSessionNotFound,
   lostTurns: HERMES_LOST_TURNS,
+  sessionDeleteCommand: HERMES_SESSION_DELETE,
   refusesUntilRestart: hermesRefusal,
   lostServerUntilRestart: hermesGatewayLost,
   sessionBusy: hermesSessionBusy,
@@ -997,6 +1012,7 @@ const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
   reopenKeepsPrompts: true,
   sessionNotFound: (error, sessionId) => hermesSessionNotFound(error) ?? ompSessionNotFound(error, sessionId),
   lostTurns: HERMES_LOST_TURNS,
+  sessionDeleteCommand: HERMES_SESSION_DELETE,
   refusesUntilRestart: hermesRefusal,
   lostServerUntilRestart: hermesGatewayLost,
   sessionBusy: hermesSessionBusy,
