@@ -93,7 +93,6 @@ declare namespace chrome {
     interface Window {
       id?: number;
       focused: boolean;
-      incognito: boolean;
       type: WindowType;
       tabs?: tabs.Tab[];
     }
