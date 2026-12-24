@@ -171,6 +171,10 @@ async function openTunnel(): Promise<Connection> {
     "ControlMaster=auto",
     "-o",
     `ControlPersist=${SSH_KEEP_OPEN_SECONDS}`,
+    "-o",
+    "ServerAliveInterval=5",
+    "-o",
+    "ServerAliveCountMax=2",
     SSH_HOST,
     `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' ${CONTAINER}`,
   ]);
