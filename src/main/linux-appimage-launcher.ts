@@ -9,8 +9,8 @@ const logger = createOpenBotLogger("linux-appimage-launcher");
 const LAUNCHER_DIRECTORY_NAME = "openbot";
 const LAUNCHER_FILE_NAME = "OpenBot.AppImage";
 
-export function dataDirectoryOf(environment: NodeJS.ProcessEnv, homeDirectory?: string): string {
-  return environment.XDG_DATA_HOME?.trim() || join(homeDirectory ?? homedir(), ".local", "share");
+export function userDataDirectory(options: { environment: NodeJS.ProcessEnv; homeDirectory?: string }): string {
+  return options.environment.XDG_DATA_HOME?.trim() || join(options.homeDirectory ?? homedir(), ".local", "share");
 }
 
 export function appImageLauncherPath(dataDirectory: string): string {
@@ -38,7 +38,7 @@ export function launcherState(launcher: string): "missing" | "link" | "other" {
 }
 
 export function retargetAppImageLauncher(target: string, environment: NodeJS.ProcessEnv): Effect.Effect<void> {
-  const launcher = appImageLauncherPath(dataDirectoryOf(environment));
+  const launcher = appImageLauncherPath(userDataDirectory({ environment }));
   const updatedAppImage = environment.APPIMAGE?.trim();
   return Effect.try(() => {
     if (!updatedAppImage || launcherState(launcher) !== "link" || readlinkSync(launcher) !== updatedAppImage) return;
