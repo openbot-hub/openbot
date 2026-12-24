@@ -72,6 +72,7 @@ import { AGENT_THREAD_REPLIES_CAPABILITY } from "./agent-thread-replies-v1";
 import { AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY } from "./agent-thread-requests-events-v1";
 import { AGENT_THREAD_REQUESTS_CAPABILITY } from "./agent-thread-requests-v1";
 import { AGENT_THREAD_UNREAD_CAPABILITY } from "./agent-thread-unread-v1";
+import { AGENT_THREADS_ARCHIVE_CAPABILITY } from "./agent-threads-archive-v1";
 import { AGENT_THREADS_CAPABILITY } from "./agent-threads-v1";
 import { AGENT_TURN_RETRY_CAPABILITY } from "./agent-turn-retry-v1";
 import { AGENT_UPDATE_CAPABILITY } from "./agent-update-v1";
@@ -1194,6 +1195,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [HOST_SHARED_INSTRUCTIONS_CAPABILITY, V10],
   [CREDITS_HOLD_OWN_CAPABILITY, V10],
   [AGENT_THREAD_UNREAD_CAPABILITY, V10],
+  [AGENT_THREADS_ARCHIVE_CAPABILITY, V10],
   [USAGE_LIMIT_EVENT_CAPABILITY, V10],
   [GOOGLE_APPS_USAGE_CAPABILITY, V10],
   [GEMINI_LIVE_VOICE_CAPABILITY, V10],

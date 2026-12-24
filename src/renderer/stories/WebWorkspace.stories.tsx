@@ -18,6 +18,10 @@ import {
   AGENT_THREAD_PAGES_CAPABILITY,
   AGENT_THREAD_PAGES_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-thread-pages-v1";
+import {
+  AGENT_THREADS_ARCHIVE_CAPABILITY,
+  AGENT_THREADS_ARCHIVE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import {
   DASHBOARD_PAGES_CAPABILITY,
@@ -593,6 +597,15 @@ function threadsRuntime(events: WebRuntimeEvents, options = THREAD_OPTIONS): Web
         }),
       );
     }
+    if (url.pathname === AGENT_THREADS_ARCHIVE_ROUTES.archive) {
+      const taskIds = body && typeof body === "object" && "taskIds" in body ? body.taskIds : null;
+      return decode(
+        await agent.archiveTasks({
+          agentId: fields.agentId ?? "",
+          taskIds: Array.isArray(taskIds) ? taskIds.map(String) : [],
+        }),
+      );
+    }
     if (url.pathname === AGENT_TASKS_ROUTES.read)
       return decode(
         await agent.readTask({
@@ -611,6 +624,7 @@ function threadsRuntime(events: WebRuntimeEvents, options = THREAD_OPTIONS): Web
       ...(await base.connect(host)),
       AGENT_TASKS_CAPABILITY,
       AGENT_ARCHIVED_THREADS_CAPABILITY,
+      AGENT_THREADS_ARCHIVE_CAPABILITY,
       AGENT_THREAD_PAGES_CAPABILITY,
       AGENT_THREADS_CAPABILITY,
       MESSAGE_PINS_CAPABILITY,

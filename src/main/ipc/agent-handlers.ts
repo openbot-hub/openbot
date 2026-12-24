@@ -147,6 +147,10 @@ import {
   AGENT_THREAD_REQUESTS_ROUTES,
   withAgentThreadRequests,
 } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
+import {
+  AGENT_THREADS_ARCHIVE_CAPABILITY,
+  AGENT_THREADS_ARCHIVE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import { AGENT_TURN_RETRY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-turn-retry-v1";
 import {
@@ -323,6 +327,7 @@ import {
   decodeRemoteAgentThreadBranches,
   decodeRemoteAgentThreadQueues,
   decodeRemoteAgentThreadRequests,
+  decodeRemoteArchivedAgentTaskIds,
   decodeRemoteArchivedAgentTasks,
   decodeRemoteTaskConversation,
   decodeRemoteTaskPage,
@@ -345,6 +350,7 @@ import {
   parseAgentIdList,
   parseAgentTask,
   parseApprovalResponse,
+  parseArchiveAgentTasks,
   parseBranchAgentTask,
   parseBrowserTakeoverResponse,
   parseCancelAgentWait,
@@ -1993,6 +1999,18 @@ export function agentIpcHandlers({
         local: (parsed) => runCauseEffect(service.closeTask(parsed)),
         remote: (parsed, serverId) =>
           remoteTaskRequest(serverId, AGENT_TASKS_ROUTES.close, acceptEmpty, agentTaskBody(parsed)),
+      }),
+      archiveTasks: scopedHandler(parseArchiveAgentTasks, {
+        local: (parsed) => service.archiveTasks(parsed),
+        remote: (parsed, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_THREADS_ARCHIVE_CAPABILITY)) taskRemoteUnsupported();
+          return runCauseEffect(
+            remoteServers.request(serverId, AGENT_THREADS_ARCHIVE_ROUTES.archive, decodeRemoteArchivedAgentTaskIds, {
+              method: "POST",
+              body: { agentId: parsed.agentId, taskIds: parsed.taskIds },
+            }),
+          );
+        },
       }),
       reopenTask: scopedHandler(parseAgentTask, {
         local: (parsed) => service.reopenTask(parsed),

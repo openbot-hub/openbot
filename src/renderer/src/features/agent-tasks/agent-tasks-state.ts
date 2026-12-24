@@ -107,6 +107,7 @@ export interface AgentTasksOptions {
   pageable: () => boolean;
   aroundReadable: () => boolean;
   archivedPageable: () => boolean;
+  archivable: () => boolean;
   queuesListed: () => boolean;
   reloadKey: () => unknown;
 }
@@ -126,6 +127,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     pageable,
     aroundReadable,
     archivedPageable,
+    archivable,
     queuesListed,
   } = options;
   const scopeIsCurrent = createScopeGuard();
@@ -893,6 +895,18 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return done !== null;
   }
 
+  const canArchiveTasks = (): boolean => archivable() && port().archiveTasks !== undefined;
+
+  async function archiveTasks(agentId: string, taskIds: readonly string[]): Promise<string[]> {
+    const archive = port().archiveTasks;
+    if (!archive || taskIds.length === 0) return [];
+    const done = await runAction(
+      () => archive({ agentId, taskIds: [...taskIds] }),
+      "conversation.threads.error.archive",
+    );
+    return done?.taskIds ?? [];
+  }
+
   async function reopenTask(agentId: string, taskId: string, serverId?: string): Promise<boolean> {
     const done = await runAction(
       () => port().reopenTask({ agentId, taskId }, serverId),
@@ -1110,6 +1124,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
     steerQueuedMessage,
     reorderQueue,
     closeTask,
+    canArchiveTasks,
+    archiveTasks,
     reopenTask,
     reopenTasks,
     renameTask,

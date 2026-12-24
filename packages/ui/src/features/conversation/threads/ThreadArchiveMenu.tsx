@@ -1,0 +1,57 @@
+import type { AppTextKey } from "@openbot/i18n";
+import { THREAD_ARCHIVE_DAYS, type ThreadArchiveDays, threadsOlderThan } from "@openbot/team-client/agent-tasks";
+import { ChevronRight, DropdownMenu, ListChecks } from "@openbot/ui";
+import { useText } from "@openbot/ui/text";
+import { For, Show } from "solid-js";
+import type { FinishedThreadArchive } from "./thread-types";
+
+const AGE_LABEL = {
+  1: "conversation.threads.archiveFinished.day",
+  7: "conversation.threads.archiveFinished.week",
+  30: "conversation.threads.archiveFinished.month",
+  0: "conversation.threads.archiveFinished.all",
+} as const satisfies Record<ThreadArchiveDays, AppTextKey>;
+
+export function ThreadArchiveMenu(props: {
+  archive: FinishedThreadArchive;
+  onPreview: (ids: ReadonlySet<string> | null) => void;
+}) {
+  const { t, format } = useText();
+  const due = (days: ThreadArchiveDays) => threadsOlderThan(props.archive.threads, days).map((thread) => thread.id);
+  const preview = (days: ThreadArchiveDays) => props.onPreview(new Set(due(days)));
+  return (
+    <DropdownMenu.Sub
+      onOpenChange={(open) => {
+        if (!open) props.onPreview(null);
+      }}
+    >
+      <DropdownMenu.SubTrigger disabled={props.archive.threads.length === 0}>
+        <ListChecks class="agent-context-icon size-4" aria-hidden="true" />
+        <span>{t("conversation.threads.archiveFinished.title")}</span>
+        <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
+      </DropdownMenu.SubTrigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.SubContent class="ui-action-menu agent-context-menu agent-context-submenu">
+          <For each={THREAD_ARCHIVE_DAYS}>
+            {(days) => (
+              <>
+                <Show when={days === 0}>
+                  <DropdownMenu.Separator />
+                </Show>
+                <DropdownMenu.Item
+                  disabled={due(days).length === 0}
+                  onFocus={() => preview(days)}
+                  onPointerEnter={() => preview(days)}
+                  onSelect={() => props.archive.onArchive(due(days))}
+                >
+                  <span>{t(AGE_LABEL[days])}</span>
+                  <span class="ui-menu-trailing">{format.number(due(days).length)}</span>
+                </DropdownMenu.Item>
+              </>
+            )}
+          </For>
+        </DropdownMenu.SubContent>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Sub>
+  );
+}
