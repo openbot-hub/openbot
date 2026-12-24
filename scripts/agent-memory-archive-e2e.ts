@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { idleAgentBrowser as browser } from "./provider-fakes/host";
@@ -30,7 +31,7 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
 interface FakeCall {
-  tool: "remember" | "search_memories";
+  tool: "remember" | "search_memories" | "list_memories" | "forget_memory";
   arguments: Record<string, string | number>;
 }
 
@@ -220,6 +221,8 @@ async function send(agentId: string, text: string) {
 }
 
 const remember = (text: string) => calls({ tool: "remember", arguments: { text } });
+const listAll = () => calls({ tool: "list_memories", arguments: {} });
+const forget = (memoryId: string) => calls({ tool: "forget_memory", arguments: { memoryId } });
 const search = (query: string) => calls({ tool: "search_memories", arguments: { query } });
 
 function active(agentId: string): string[] {
@@ -244,6 +247,55 @@ function idOf(agentId: string, text: string): string {
   return memory.id;
 }
 
+async function readsWithNoSelection(agentId: string, text: string) {
+  const memoryId = idOf(agentId, text);
+  const saved = active(agentId);
+  await send(agentId, `List them. ${listAll()}`);
+  const listed = lastToolResult("list_memories");
+  assert.ok(listed.success, "The list does not fail.");
+  const memories: { id: string; text: string; inclusion: string }[] = JSON.parse(listed.body).memories;
+  assert.deepEqual(memories.map((memory) => memory.text).sort(), saved, "The list has every memory.");
+  assert.equal(memories.find((memory) => memory.id === memoryId)?.inclusion, "searchable");
+  await send(agentId, `Find it. ${search(text.split(" ")[0] ?? "")}`);
+  assert.ok(lastToolResult("search_memories").body.includes(text), "The search finds the memory.");
+  return memoryId;
+}
+
+function chooseEveryChat(agentId: string, memoryId: string) {
+  const find = () => service.getMemorySelection(agentId).selections.find((entry) => entry.memoryId === memoryId);
+  const before = find();
+  assert.ok(before, "Settings has a choice for the memory.");
+  service.setMemoryInclusion({
+    agentId,
+    changes: [{ memoryId, inclusion: "essential", expectedRevision: before.revision }],
+  });
+  assert.equal(find()?.inclusion, "essential", "The user's choice is saved.");
+  assert.equal(find()?.userControlled, true);
+  assert.equal(
+    rowCount("SELECT COUNT(*) AS count FROM agent_memory_selections NOT INDEXED WHERE memory_id = ?", memoryId),
+    1,
+    "The memory has one selection row.",
+  );
+}
+
+function damageSelectionIndex(memoryId: string) {
+  const file = join(userData, "openbot.db");
+  const connection = new DatabaseSync(file);
+  const root = connection
+    .prepare("SELECT rootpage FROM sqlite_schema WHERE name = 'sqlite_autoindex_agent_memory_selections_1'")
+    .get()?.rootpage;
+  const pageSize = connection.prepare("PRAGMA page_size").get()?.page_size;
+  connection.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  connection.close();
+  const bytes = readFileSync(file);
+  const start = (Number(root) - 1) * Number(pageSize);
+  const entry = bytes.subarray(start, start + Number(pageSize)).indexOf(memoryId);
+  assert.ok(entry >= 0, "The index has an entry for the memory.");
+  const last = start + entry + memoryId.length - 1;
+  bytes[last] = bytes[last] === 0x30 ? 0x31 : 0x30;
+  writeFileSync(file, bytes);
+}
+
 function rowCount(sql: string, ...values: string[]): number {
   const row = database.connection.prepare(sql).get(...values);
   return Number(row?.count ?? 0);
@@ -255,6 +307,8 @@ const CHARLIE = "Charlie server runs Debian.";
 const DELTA = "Delta release ships in March.";
 const ECHO = "Echo office is in Lisbon.";
 const FOXTROT = "Foxtrot plan ended in November.";
+const GOLF = "Golf club opens at nine.";
+const HOTEL = "Hotel booking is under Miso.";
 
 try {
   await runCauseEffect(service.initialize());
@@ -468,6 +522,38 @@ try {
     assert.deepEqual(archived(agentId), before);
     assert.deepEqual(active(agentId), [manual[0], manual[1]].sort());
     return { archived: archived(agentId) };
+  });
+
+  await check("a memory with no selection row does not block the other memories", async () => {
+    await send(agentId, `Remember. ${remember(GOLF)}`);
+    const memoryId = idOf(agentId, GOLF);
+    const lose = () =>
+      database.connection.prepare("DELETE FROM agent_memory_selections WHERE memory_id = ?").run(memoryId);
+    lose();
+    await readsWithNoSelection(agentId, GOLF);
+    chooseEveryChat(agentId, memoryId);
+    lose();
+    await send(agentId, `Forget it. ${forget(memoryId)}`);
+    assert.ok(!active(agentId).includes(GOLF), "The agent can forget the memory.");
+    return { active: active(agentId) };
+  });
+
+  await check("a damaged selection index does not block the memories, and a user's choice repairs it", async () => {
+    await send(agentId, `Remember. ${remember(HOTEL)}`);
+    const memoryId = idOf(agentId, HOTEL);
+    await runCauseEffect(service.stop());
+    database.close();
+    damageSelectionIndex(memoryId);
+    ({ database, mailbox, service } = open());
+    await runCauseEffect(service.initialize());
+    const integrity = () =>
+      database.connection.prepare("PRAGMA integrity_check(agent_memory_selections)").get()?.integrity_check;
+    const damage = integrity();
+    assert.ok(String(damage).includes("missing from index sqlite_autoindex_agent_memory_selections_1"));
+    await readsWithNoSelection(agentId, HOTEL);
+    chooseEveryChat(agentId, memoryId);
+    assert.equal(integrity(), "ok", "The index is good again.");
+    return { damage };
   });
 
   await check("clearing the memories also deletes the archive", async () => {

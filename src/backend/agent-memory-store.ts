@@ -80,14 +80,16 @@ function selectionFromRow(row: DynamicRecord): AgentMemorySelection {
   };
 }
 
+const SELECTION_COLUMNS_SQL = `COALESCE(s.inclusion, 'searchable') AS inclusion,
+  COALESCE(s.user_controlled, 0) AS user_controlled, COALESCE(s.revision, 0) AS revision`;
+
 const RETRIEVED_MEMORY_SQL = `SELECT m.memory_id, m.text, m.origin, m.source_turn_id, m.created_at, m.updated_at, m.site,
-  m.archived_at, s.inclusion, s.user_controlled, s.revision
+  m.archived_at, ${SELECTION_COLUMNS_SQL}
   FROM projection_agent_memories m LEFT JOIN agent_memory_selections s USING(memory_id)
   WHERE m.agent_id = ?`;
 
 function retrievedMemory(agentId: string, row: DynamicRecord | null): RetrievedAgentMemory {
-  if (!row || row.inclusion === null)
-    throw new AgentMemorySelectionError({ code: "missing", message: sourceText("error.backend.memoryGone") });
+  if (!row) throw new AgentMemorySelectionError({ code: "missing", message: sourceText("error.backend.memoryGone") });
   const { inclusion, userControlled, revision } = selectionFromRow(row);
   return { ...memoryFromRow(row), agentId, inclusion, userControlled, revision };
 }
@@ -357,9 +359,9 @@ export class AgentMemoryStore extends MemoryStore {
     return databaseRows(
       this.database.connection
         .prepare(
-          `SELECT s.memory_id, s.inclusion, s.user_controlled, s.revision FROM agent_memory_selections s
-       JOIN projection_agent_memories m ON m.memory_id = s.memory_id
-       WHERE m.agent_id = ? AND m.archived_at IS NULL ORDER BY s.memory_id`,
+          `SELECT m.memory_id, ${SELECTION_COLUMNS_SQL} FROM projection_agent_memories m
+       LEFT JOIN agent_memory_selections s USING(memory_id)
+       WHERE m.agent_id = ? AND m.archived_at IS NULL ORDER BY m.memory_id`,
         )
         .all(agentId),
     ).map(selectionFromRow);
@@ -369,8 +371,8 @@ export class AgentMemoryStore extends MemoryStore {
     const row = databaseRow(
       cachedStatement(
         this.database.connection,
-        `SELECT s.memory_id, s.inclusion, s.user_controlled, s.revision FROM agent_memory_selections s
-       JOIN projection_agent_memories m USING(memory_id) WHERE s.memory_id = ? AND m.agent_id = ?`,
+        `SELECT m.memory_id, ${SELECTION_COLUMNS_SQL} FROM projection_agent_memories m
+       LEFT JOIN agent_memory_selections s USING(memory_id) WHERE m.memory_id = ? AND m.agent_id = ?`,
       ).get(memoryId, agentId),
     );
     return row ? selectionFromRow(row) : null;
@@ -444,15 +446,24 @@ export class AgentMemoryStore extends MemoryStore {
           message: sourceText("error.backend.memoryEssentialBudget"),
         });
       }
-      for (const selection of updates) {
-        this.database.connection
-          .prepare(
-            "UPDATE agent_memory_selections SET inclusion = ?, user_controlled = ?, revision = ? WHERE memory_id = ?",
-          )
-          .run(selection.inclusion, Number(selection.userControlled), selection.revision, selection.memoryId);
-      }
+      for (const selection of updates) this.#writeSelection(selection.memoryId, selection);
       return this.selectionState(agentId);
     });
+  }
+
+  #writeSelection(memoryId: string, selection: Pick<AgentMemorySelection, "inclusion" | "userControlled">): void {
+    const db = this.database.connection;
+    const values = [selection.inclusion, Number(selection.userControlled), memoryId] as const;
+    const update = db.prepare(
+      `UPDATE agent_memory_selections SET inclusion = ?, user_controlled = ?, revision = revision + 1
+         WHERE memory_id = ?`,
+    );
+    if (update.run(...values).changes) return;
+    db.exec("REINDEX agent_memory_selections");
+    if (update.run(...values).changes) return;
+    db.prepare(
+      "INSERT INTO agent_memory_selections(inclusion, user_controlled, memory_id, revision) VALUES (?, ?, ?, 1)",
+    ).run(...values);
   }
 
   initializeSelection(agentId: string): void {
@@ -610,12 +621,7 @@ export class AgentMemoryStore extends MemoryStore {
       }
       const memory = super.save(agentId, input);
       if (mergeSelection) {
-        this.database.connection
-          .prepare(
-            `UPDATE agent_memory_selections SET inclusion = ?, user_controlled = ?, revision = revision + 1
-           WHERE memory_id = ?`,
-          )
-          .run(mergeSelection.inclusion, Number(mergeSelection.userControlled), memory.id);
+        this.#writeSelection(memory.id, mergeSelection);
         this.#assertBudget(agentId);
       }
       return memory;
