@@ -16,7 +16,7 @@ import { appPort } from "../../app-port";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useAgents } from "../agents/agents-context";
-import { requestChatLink, setChatLinkOpener } from "../chat-links/chat-link-requests";
+import { cancelChatLinkRequest, requestChatLink, setChatLinkOpener } from "../chat-links/chat-link-requests";
 import { useConversationController } from "../conversation/conversation-controller-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { requestEmailThread, setEmailLinkOpener } from "../email/email-link-requests";
@@ -66,6 +66,7 @@ const ServerSelection = createSimpleContext({
       const analytics = desktopAnalytics.scope();
       const previousServerId = servers().find((server) => server.active)?.id;
       const switchingServers = Boolean(previousServerId && previousServerId !== serverId);
+      if (switchingServers) cancelChatLinkRequest();
       if (switchingServers) setBrowserVisibilitySuspended(true);
       if (switchingServers && recoverAuthoritativeServer) {
         serverOpenTiming.begin(servers().find((server) => server.id === serverId));
