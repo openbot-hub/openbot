@@ -444,6 +444,7 @@ const USES_BACKGROUND_WINDOW =
   process.platform === "darwin" || process.platform === "win32" || process.platform === "linux";
 
 const SHOWS_VIEWS_IN_BACKGROUND = process.platform === "linux";
+const DRAW_COVERED_WINDOWS_SWITCH = "disable-backgrounding-occluded-windows";
 const PAGE_ALERT_ACCEPTED = "The page showed an alert. OpenBot pressed OK so the app stays usable. Alert text: ";
 const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
 const ELECTRON_PROMPT_ERROR = "prompt() is not supported.";
@@ -721,6 +722,7 @@ export class BrowserHost {
   #offersUserControl = false;
   readonly #mountedViews = new Map<WebContentsView, BrowserWindow>();
   readonly #callWindows = new Map<WebContentsView, BaseWindow>();
+  #drawsCoveredWindowsForCall = false;
   #backgroundWindow: BaseWindow | null = null;
   #mainViewsInBackground = false;
   #attachedViewShown = false;
@@ -1511,6 +1513,7 @@ export class BrowserHost {
       this.#unmountView(tab.view);
       const window = createBackgroundWindow();
       this.#callWindows.set(tab.view, window);
+      this.#drawCoveredWindowsDuringCall();
       this.#hideFromWindowSwitchers(window);
       const bounds = this.#hiddenViewBounds(this.#window);
       window.setContentSize(bounds.width, bounds.height);
@@ -5743,10 +5746,20 @@ export class BrowserHost {
     background.destroy();
   }
 
+  #drawCoveredWindowsDuringCall(): void {
+    const needed = process.platform === "win32" && this.#callWindows.size > 0;
+    if (needed === this.#drawsCoveredWindowsForCall) return;
+    if (needed && app.commandLine.hasSwitch(DRAW_COVERED_WINDOWS_SWITCH)) return;
+    if (needed) app.commandLine.appendSwitch(DRAW_COVERED_WINDOWS_SWITCH);
+    else app.commandLine.removeSwitch(DRAW_COVERED_WINDOWS_SWITCH);
+    this.#drawsCoveredWindowsForCall = needed;
+  }
+
   #unmountView(view: WebContentsView): void {
     view.setVisible(false);
     const callWindow = this.#callWindows.get(view);
     this.#callWindows.delete(view);
+    this.#drawCoveredWindowsDuringCall();
     if (callWindow && !callWindow.isDestroyed()) {
       callWindow.contentView.removeChildView(view);
       callWindow.destroy();
