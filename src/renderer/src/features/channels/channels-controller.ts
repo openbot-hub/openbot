@@ -351,8 +351,10 @@ export function createChannelsController(env: ChannelsEnvironment) {
   }
   function takeThreads(view: ChannelsState, threads: ChannelSideThread[]): void {
     reconcile(threads, "id")(view.threads);
-    if (view.drafts.some((draft) => threads.some((thread) => thread.id === draft.id)))
-      view.drafts = view.drafts.filter((draft) => !threads.some((thread) => thread.id === draft.id));
+    const listed = new Set(threads.map((thread) => thread.id));
+    for (const draft of view.drafts) if (listed.has(draft.id)) forgetChannelDraftId(draft.parentChannelId);
+    if (view.drafts.some((draft) => listed.has(draft.id)))
+      view.drafts = view.drafts.filter((draft) => !listed.has(draft.id));
   }
   function startPageLoad(view: ChannelsState, loading: boolean): void {
     view.loading = loading;
@@ -538,6 +540,8 @@ export function createChannelsController(env: ChannelsEnvironment) {
       if (state.selectedId !== started.id) void open(started.id);
       return;
     }
+    if (state.threads.some((thread) => thread.id === channelDraftId(parentChannelId)))
+      forgetChannelDraftId(parentChannelId);
     const draft = { id: channelDraftId(parentChannelId), parentChannelId };
     const page = draftPage(draft);
     env.beforeOpen();
