@@ -393,7 +393,6 @@ import { createChannelsController } from "../channels/channels-controller";
 import { globalSearchChannels } from "../channels/global-search-channels";
 import { chatLinkCopy } from "../chat-links/chat-link-copy";
 import {
-  cancelChatLinkRequest,
   requestChatLink,
   requestedChatLink,
   setChatLinkOpener,
@@ -1937,9 +1936,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       actionToast.error(t("chat.link.noServer"));
       return;
     }
-    requestChatLink(link);
-    if (workspace.state.host?.hostId === host.hostId) return;
+    if (workspace.state.host?.hostId === host.hostId) {
+      requestChatLink(link);
+      return;
+    }
     chatHistory.userOpens({ hostId: host.hostId, kind: "agent", id: link.agentId });
+    requestChatLink(link);
     await workspace.connect(host);
   }
   async function showLinkedChat(link: ChatLink): Promise<void> {
@@ -2939,7 +2941,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   function userOpensChat(kind: WebChatHistoryEntry["kind"], id: string): void {
     const hostId = workspace.state.host?.hostId;
-    cancelChatLinkRequest();
     if (hostId) chatHistory.userOpens({ hostId, kind, id });
   }
   const webhookRoutines = webEventRoutinesApi(

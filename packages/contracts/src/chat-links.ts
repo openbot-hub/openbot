@@ -1,11 +1,11 @@
 import { agentTemplateShareOrigin, OPENBOT_AGENT_TEMPLATE_ORIGIN } from "./agent-template-links";
+import { parseWebAppUrl, WEB_APP_PATH } from "./web-app-url";
 
 export const OPENBOT_CHAT_LINK_HOST = "chat";
 export const WEB_APP_CHAT_SERVER_PARAM = "chat";
 export const WEB_APP_CHAT_AGENT_PARAM = "chatAgent";
 export const WEB_APP_CHAT_THREAD_PARAM = "chatThread";
 const APP_THREAD_PARAM = "thread";
-const WEB_APP_PATH = "/app";
 
 export interface ChatLink {
   serverId: string;
@@ -61,20 +61,9 @@ export function withoutChatLinkParams(url: URL): URL {
   return next;
 }
 
-function isWebAppOrigin(url: URL): boolean {
-  if (url.protocol === "https:") return url.origin === OPENBOT_AGENT_TEMPLATE_ORIGIN;
-  return url.protocol === "http:" && (url.hostname === "127.0.0.1" || url.hostname === "localhost");
-}
-
 export function parseWebAppChatUrl(value: string): ChatLink | null {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return null;
-  }
-  if (!isWebAppOrigin(url) || url.pathname !== WEB_APP_PATH || url.username !== "" || url.password !== "") return null;
-  return chatLinkFromWebAppSearch(url.search);
+  const url = parseWebAppUrl(value);
+  return url && chatLinkFromWebAppSearch(url.search);
 }
 
 export function parseOpenBotChatUrl(value: string): ChatLink | null {

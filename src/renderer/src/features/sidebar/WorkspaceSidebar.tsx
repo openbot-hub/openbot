@@ -40,7 +40,6 @@ import {
 } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
-import { cancelChatLinkRequest } from "../chat-links/chat-link-requests";
 import { useDesktopChatLinks } from "../chat-links/desktop-chat-links";
 import { useConversation } from "../conversation/conversation-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
@@ -327,10 +326,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
         channels={visibleChannels()}
         deletedChannels={sidebarChannels().filter((channel) => channel.archived)}
         activeChannelId={channels.state.selectedId}
-        onSelectChannel={(id) => {
-          cancelChatLinkRequest();
-          void channels.open(id);
-        }}
+        onSelectChannel={(id) => void channels.open(id)}
         onEditChannel={(id) => void channels.editChannel(id)}
         onDeleteChannel={channels.deletionSupported() ? channels.remove : undefined}
         onRestoreChannel={channels.deletionSupported() ? channels.restore : undefined}

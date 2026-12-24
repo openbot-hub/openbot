@@ -3029,7 +3029,7 @@ agent.
   for up to 10 minutes (`web-chat-link.ts`). A click on an `https://openbot.run/app?chat=...` link in a chat opens the
   chat in the app, on both.
 - The client selects the server, waits until its agents are loaded, and then opens the chat
-  (`chat-link-requests.ts`). A request ends when the user opens another chat, or after 10 minutes,
+  (`chat-link-requests.ts`). A request ends when the user opens another chat or server, or after 10 minutes,
   so a hosted server has time to wake up. A link with no thread opens the main chat. A link to an archived thread
   shows it and does not restore it.
 - The phone app does not open chat links.
