@@ -385,7 +385,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     displayName: "Muse Code",
     cliName: "Muse Code CLI",
     onboardingDescription: "Muse Code plan or Meta API key",
-    signInMessage: "Sign in to Muse Code on the host computer to continue.",
+    signInMessage: "Sign in to Muse on the host computer to continue.",
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,

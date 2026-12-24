@@ -821,8 +821,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.museProfileUnsupported":
     "Muse Code cannot generate a profile without access to external tools. Use another provider to generate the profile, then select Muse Code for the agent.",
   "error.provider.museAuthUnverified":
-    "Muse Code authentication is not verified. Connect on the host computer, or set a Meta API key.",
-  "error.provider.museSignIn": "Sign in to Muse Code on the host computer to continue.",
+    "Muse authentication is not verified. Connect on the host computer, or set a Meta API key.",
+  "error.provider.museSignIn": "Sign in to Muse on the host computer to continue.",
   "error.provider.inceptionSignIn": "Add an Inception API key to continue.",
   "error.provider.deepseekSignIn": "Add a DeepSeek API key to continue.",
   "error.provider.openrouterKeyLimit":
