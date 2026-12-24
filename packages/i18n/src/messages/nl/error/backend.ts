@@ -668,8 +668,8 @@ export const messages = {
   "error.backend.browserScreenshotViewportCut":
     "De schermafbeelding kon niet de hele geëmuleerde viewport tonen, omdat de browserweergave tijdens het vastleggen van grootte veranderde. Maak de schermafbeelding opnieuw.",
   "error.backend.browserTypingValueRefused":
-    "Het veld accepteerde de tekst niet, dus er is niets getypt. Gebruik de notatie {format}.",
-  "error.backend.browserTypingReadOnly": "Het veld is alleen-lezen, dus er is niets getypt.",
+    "Het veld accepteerde de tekst niet en behield zijn waarde. Gebruik de notatie {format}.",
+  "error.backend.browserTypingReadOnly": "Het veld is alleen-lezen en behield zijn waarde.",
   "error.backend.browserTypingValueChanged":
     "De pagina heeft de waarde na het invoeren gewijzigd. Lees de waarde van het veld voordat je verdergaat.",
   "error.backend.mcpServerHttpCredentials":

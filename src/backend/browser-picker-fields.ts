@@ -44,6 +44,8 @@ const DATE_BEFORE_KEYS = /^ *\d{4,6}-(?:W\d{2}|\d{2}(?:-\d{2}(?:[T ]\d{2}:\d{2}[
 
 export const dateBeforeKeys = (text: string) => DATE_BEFORE_KEYS.exec(text)?.[0];
 
+export const partsBetweenKeys = (text: string) => text.match(/[^\t\n]*[\t\n]|[^\t\n]+/g) ?? [];
+
 export const MAX_PICKER_TABS = 12;
 
 export const pickerValueEntered = Effect.fn("Browser.pickerValueEntered")(function* (outcome: unknown) {

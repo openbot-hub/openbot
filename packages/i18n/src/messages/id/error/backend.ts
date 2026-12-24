@@ -682,8 +682,8 @@ export const messages = {
   "error.backend.browserTypingTargetNotFocusable":
     "Kolom ini tidak dapat menerima fokus sekarang, jadi tidak ada yang diketik. Kolom mungkin nonaktif atau berada di belakang dialog yang terbuka. Ambil snapshot baru.",
   "error.backend.browserTypingValueRefused":
-    "Kolom ini tidak menerima teks tersebut, jadi tidak ada yang diketik. Gunakan format {format}.",
-  "error.backend.browserTypingReadOnly": "Kolom ini hanya dapat dibaca, jadi tidak ada yang diketik.",
+    "Kolom ini tidak menerima teks tersebut dan nilainya tetap. Gunakan format {format}.",
+  "error.backend.browserTypingReadOnly": "Kolom ini hanya dapat dibaca dan nilainya tetap.",
   "error.backend.browserTypingValueChanged":
     "Halaman mengubah nilai setelah dimasukkan. Baca nilai kolom sebelum melanjutkan.",
   "error.backend.browserTargetNoMatch":

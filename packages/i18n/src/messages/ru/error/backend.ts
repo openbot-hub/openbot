@@ -644,8 +644,8 @@ export const messages = {
   "error.backend.browserScreenshotViewportCut":
     "Снимок экрана не смог показать всю эмулированную область просмотра, потому что размер окна браузера изменился во время съёмки. Сделайте снимок экрана ещё раз.",
   "error.backend.browserTypingValueRefused":
-    "Поле не приняло текст, поэтому ничего не введено. Используйте формат {format}.",
-  "error.backend.browserTypingReadOnly": "Поле доступно только для чтения, поэтому ничего не введено.",
+    "Поле не приняло текст и сохранило своё значение. Используйте формат {format}.",
+  "error.backend.browserTypingReadOnly": "Поле доступно только для чтения и сохранило своё значение.",
   "error.backend.browserTypingValueChanged":
     "Страница изменила значение после ввода. Прочитайте значение поля, прежде чем продолжить.",
   "error.backend.mcpServerHttpCredentials": "Сервер ответил: {status}. Проверьте API-ключ или другие учётные данные.",

@@ -617,8 +617,8 @@ export const messages = {
     "الحقل مخفي، لذا لم تتم كتابة أي شيء. انقر على عنصر التحكم الذي يُظهره، مثل الصف أو الزر المحيط به، ثم التقط لقطة جديدة واكتب مرة أخرى.",
   "error.backend.browserTypingTargetNotFocusable":
     "لا يمكن للحقل أن يستقبل التركيز الآن، لذا لم تتم كتابة أي شيء. قد يكون معطلًا أو خلف مربع حوار مفتوح. التقط لقطة جديدة.",
-  "error.backend.browserTypingValueRefused": "لم يقبل الحقل النص، لذا لم تتم كتابة أي شيء. استخدم التنسيق {format}.",
-  "error.backend.browserTypingReadOnly": "الحقل للقراءة فقط، لذا لم تتم كتابة أي شيء.",
+  "error.backend.browserTypingValueRefused": "لم يقبل الحقل النص واحتفظ بقيمته. استخدم التنسيق {format}.",
+  "error.backend.browserTypingReadOnly": "الحقل للقراءة فقط واحتفظ بقيمته.",
   "error.backend.browserTypingValueChanged": "غيّرت الصفحة القيمة بعد إدخالها. اقرأ قيمة الحقل قبل المتابعة.",
   "error.backend.browserTargetNoMatch":
     "لا يوجد عنصر يطابق {target}. إذا كان العنصر مخفيًا، فانقر أولًا على عنصر التحكم الذي يُظهره.",

@@ -686,8 +686,8 @@ export const messages = {
   "error.backend.browserScreenshotViewportCut":
     "Der Screenshot konnte den emulierten Viewport nicht vollständig zeigen, weil sich die Größe der Browseransicht während der Aufnahme geändert hat. Erstelle den Screenshot erneut.",
   "error.backend.browserTypingValueRefused":
-    "Das Feld hat den Text nicht angenommen, daher wurde nichts eingegeben. Verwende das Format {format}.",
-  "error.backend.browserTypingReadOnly": "Das Feld ist schreibgeschützt, daher wurde nichts eingegeben.",
+    "Das Feld hat den Text nicht angenommen und seinen Wert behalten. Verwende das Format {format}.",
+  "error.backend.browserTypingReadOnly": "Das Feld ist schreibgeschützt und hat seinen Wert behalten.",
   "error.backend.browserTypingValueChanged":
     "Die Seite hat den Wert nach der Eingabe geändert. Lies den Wert des Felds, bevor du fortfährst.",
   "error.backend.mcpServerHttpCredentials":

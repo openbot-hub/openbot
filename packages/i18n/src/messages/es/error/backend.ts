@@ -661,8 +661,8 @@ export const messages = {
   "error.backend.browserScreenshotViewportCut":
     "La captura de pantalla no pudo mostrar toda la ventana gráfica emulada, porque la vista del navegador cambió de tamaño durante la captura. Vuelve a hacer la captura de pantalla.",
   "error.backend.browserTypingValueRefused":
-    "El campo no aceptó el texto, así que no se escribió nada. Usa el formato {format}.",
-  "error.backend.browserTypingReadOnly": "El campo es de solo lectura, así que no se escribió nada.",
+    "El campo no aceptó el texto y conservó su valor. Usa el formato {format}.",
+  "error.backend.browserTypingReadOnly": "El campo es de solo lectura y conservó su valor.",
   "error.backend.browserTypingValueChanged":
     "La página cambió el valor después de introducirlo. Lee el valor del campo antes de continuar.",
   "error.backend.mcpServerHttpCredentials":

@@ -670,8 +670,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.browserTypingTargetNotFocusable":
     "The field cannot take focus now, so nothing was typed. It can be disabled or behind an open dialog. Take a fresh snapshot.",
   "error.backend.browserTypingValueRefused":
-    "The field did not accept the text, so nothing was typed. Use the format {format}.",
-  "error.backend.browserTypingReadOnly": "The field is read-only, so nothing was typed.",
+    "The field did not accept the text and kept its value. Use the format {format}.",
+  "error.backend.browserTypingReadOnly": "The field is read-only and kept its value.",
   "error.backend.browserTypingValueChanged":
     "The page changed the value after it was entered. Read the value of the field before you continue.",
   "error.backend.browserTargetNoMatch":

@@ -608,8 +608,8 @@ export const messages = {
     "השדה מוסתר, ולכן לא הוקלד דבר. יש ללחוץ על הפקד שמציג אותו, למשל השורה או הכפתור סביבו, לצלם snapshot חדש ואז להקליד שוב.",
   "error.backend.browserTypingTargetNotFocusable":
     "השדה לא יכול לקבל מוקד כעת, ולכן לא הוקלד דבר. ייתכן שהוא מושבת או מאחורי חלון דו-שיח פתוח. יש לצלם snapshot חדש.",
-  "error.backend.browserTypingValueRefused": "השדה לא קיבל את הטקסט, ולכן לא הוקלד דבר. יש להשתמש בתבנית {format}.",
-  "error.backend.browserTypingReadOnly": "השדה הוא לקריאה בלבד, ולכן לא הוקלד דבר.",
+  "error.backend.browserTypingValueRefused": "השדה לא קיבל את הטקסט ושמר על ערכו. יש להשתמש בתבנית {format}.",
+  "error.backend.browserTypingReadOnly": "השדה הוא לקריאה בלבד ושמר על ערכו.",
   "error.backend.browserTypingValueChanged": "הדף שינה את הערך לאחר שהוזן. יש לקרוא את ערך השדה לפני שממשיכים.",
   "error.backend.browserTargetNoMatch": "אין רכיב שמתאים ל-{target}. אם הרכיב מוסתר, יש ללחוץ קודם על הפקד שמציג אותו.",
   "error.backend.mcpServerHttpCredentials": "השרת ענה {status}. יש לבדוק את מפתח ה-API או פרטי גישה אחרים.",

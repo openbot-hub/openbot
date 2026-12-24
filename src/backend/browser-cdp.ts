@@ -132,6 +132,7 @@ import {
   dateBeforeKeys,
   ENTER_PICKER_VALUE_FUNCTION,
   MAX_PICKER_TABS,
+  partsBetweenKeys,
   pickerValueEntered,
 } from "./browser-picker-fields";
 import { guardedPress } from "./browser-press-guard";
@@ -1865,25 +1866,29 @@ export class BrowserCdpEngine {
           typed.includes("\n") && !typed.includes("\t") ? yield* this.#visibleFocusedField(send) : undefined;
         if (field) return yield* this.#insertAtFocus(send, field, typed, submit, deadline, onDispatch);
         onDispatch?.();
-        const date = dateBeforeKeys(typed);
-        const entered = date === undefined ? 0 : yield* this.#enterPickerValueAtFocus(send, date, typed);
-        let sent = [...typed.slice(0, entered)].length;
-        const pieces = focusedTextPieces(typed.slice(entered));
-        for (const [index, piece] of pieces.entries()) {
-          const richText = piece.combining ? yield* this.#focusedRichText(send) : undefined;
-          if (richText) {
-            yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
-            yield* dispatchComposition(send, piece.text, richText.sessionId);
-            if (/^(?:[\n\t]|$)/.test(pieces[index + 1]?.text ?? "")) yield* this.#compositionApplied(send, richText);
-            sent += [...piece.text].length;
-            continue;
-          }
-          for (const character of piece.text) {
-            yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
-            if (character === "\n") yield* dispatchShortcut(send, "Enter");
-            else if (character === "\t") yield* dispatchShortcut(send, "Tab");
-            else yield* dispatchTextKey(send, character);
-            sent += 1;
+        let sent = 0;
+        for (const part of partsBetweenKeys(typed)) {
+          yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
+          const date = dateBeforeKeys(part);
+          const entered = date === undefined ? 0 : yield* this.#enterPickerValueAtFocus(send, date, part);
+          sent += [...part.slice(0, entered)].length;
+          const pieces = focusedTextPieces(part.slice(entered));
+          for (const [index, piece] of pieces.entries()) {
+            const richText = piece.combining ? yield* this.#focusedRichText(send) : undefined;
+            if (richText) {
+              yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
+              yield* dispatchComposition(send, piece.text, richText.sessionId);
+              if (/^(?:[\n\t]|$)/.test(pieces[index + 1]?.text ?? "")) yield* this.#compositionApplied(send, richText);
+              sent += [...piece.text].length;
+              continue;
+            }
+            for (const character of piece.text) {
+              yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, sent, characters.length));
+              if (character === "\n") yield* dispatchShortcut(send, "Enter");
+              else if (character === "\t") yield* dispatchShortcut(send, "Tab");
+              else yield* dispatchTextKey(send, character);
+              sent += 1;
+            }
           }
         }
         if (submit) {
@@ -1898,7 +1903,7 @@ export class BrowserCdpEngine {
     this: BrowserCdpEngine,
     send: SendCommand,
     date: string,
-    typed: string,
+    part: string,
   ) {
     const { contextId, sessionId } = yield* this.#focusedWorld(send);
     const atFocus = (body: string) =>
@@ -1911,7 +1916,7 @@ export class BrowserCdpEngine {
       globalThis.openbotPicker = active;
       return active ? (${ENTER_PICKER_VALUE_FUNCTION}).call(active, ${JSON.stringify(date)}) : null;`);
     if (!(yield* pickerValueEntered(outcome))) return 0;
-    if (typed[date.length] !== "\t") return date.length;
+    if (part[date.length] !== "\t") return date.length;
     for (let presses = 0; presses < MAX_PICKER_TABS; presses += 1) {
       yield* dispatchShortcut(send, "Tab");
       if ((yield* atFocus("return active === globalThis.openbotPicker;")) !== true) break;

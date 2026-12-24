@@ -593,8 +593,8 @@ export const messages = {
     "ช่องนี้ถูกซ่อนอยู่ จึงไม่ได้พิมพ์สิ่งใด คลิกตัวควบคุมที่แสดงช่องนี้ เช่น แถวหรือปุ่มรอบช่อง ถ่ายสแนปช็อตใหม่ แล้วพิมพ์อีกครั้ง",
   "error.backend.browserTypingTargetNotFocusable":
     "ช่องนี้รับโฟกัสไม่ได้ในขณะนี้ จึงไม่ได้พิมพ์สิ่งใด ช่องอาจถูกปิดใช้งานหรืออยู่หลังกล่องโต้ตอบที่เปิดอยู่ ถ่ายสแนปช็อตใหม่",
-  "error.backend.browserTypingValueRefused": "ช่องไม่รับข้อความนี้ จึงไม่ได้พิมพ์สิ่งใด ใช้รูปแบบ {format}",
-  "error.backend.browserTypingReadOnly": "ช่องนี้อ่านได้อย่างเดียว จึงไม่ได้พิมพ์สิ่งใด",
+  "error.backend.browserTypingValueRefused": "ช่องไม่รับข้อความนี้และยังคงค่าเดิม ใช้รูปแบบ {format}",
+  "error.backend.browserTypingReadOnly": "ช่องนี้อ่านได้อย่างเดียวและยังคงค่าเดิม",
   "error.backend.browserTypingValueChanged": "หน้าเว็บเปลี่ยนค่าหลังจากป้อนแล้ว อ่านค่าของช่องก่อนดำเนินการต่อ",
   "error.backend.browserTargetNoMatch":
     "ไม่มีองค์ประกอบที่ตรงกับ {target} หากองค์ประกอบถูกซ่อนอยู่ ให้คลิกตัวควบคุมที่แสดงองค์ประกอบนั้นก่อน",

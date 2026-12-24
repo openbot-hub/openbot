@@ -562,8 +562,8 @@ export const messages = {
   "error.backend.browserInputProtected": "认证期间，浏览器输入受到保护。",
   "error.backend.browserScreenshotViewportCut":
     "截图无法显示完整的模拟视口，因为浏览器视图在截取时改变了大小。重新截图。",
-  "error.backend.browserTypingValueRefused": "该字段未接受此文本，因此未输入任何内容。请使用格式 {format}。",
-  "error.backend.browserTypingReadOnly": "该字段为只读，因此未输入任何内容。",
+  "error.backend.browserTypingValueRefused": "该字段未接受此文本，其值保持不变。请使用格式 {format}。",
+  "error.backend.browserTypingReadOnly": "该字段为只读，其值保持不变。",
   "error.backend.browserTypingValueChanged": "输入后，页面更改了该值。继续之前，请读取该字段的值。",
   "error.backend.mcpServerHttpCredentials": "该服务器返回了 {status}。请检查 API 密钥或其他凭据。",
   "error.backend.mcpServerHttpUrl": "该服务器返回了 {status}。请检查 URL。链接可能有误、已过期或已被删除。",
