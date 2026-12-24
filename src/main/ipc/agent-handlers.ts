@@ -409,6 +409,8 @@ import type { IpcGroupHandlers } from "./define-ipc-group";
 import { readRemoteAgentStatus } from "./remote-agent-status";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 
+const REMOTE_USAGE_REFRESH_TIMEOUT_MS = 150_000;
+
 const USAGE_LIMIT_MOVE_FIELDS: ReadonlySet<string> = new Set([
   "agentId",
   "provider",
@@ -699,6 +701,7 @@ export function agentIpcHandlers({
                 remoteServers.request(serverId, USAGE_REFRESH_ROUTES.refresh, decodeUsageRefreshResult, {
                   method: "POST",
                   body: { provider },
+                  timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS,
                 }),
               )
             : { failed: false },
