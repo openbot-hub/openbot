@@ -257,8 +257,10 @@ export const messages = {
   "error.provider.cliNewVersionNotStarted": "Versi baru gagal dimulai.",
   "error.provider.cliBusyReconnect":
     "CLI {provider} sedang memproses giliran. Tunggu hingga selesai, lalu hubungkan kembali.",
-  "error.provider.cliBusySignOut":
-    "CLI {provider} sedang memproses giliran. Tunggu hingga selesai, lalu putuskan koneksi.",
+  "error.provider.signOutBusyAgents":
+    "Agen berikut masih menggunakan {provider}: {agents}. Hentikan pekerjaannya atau tunggu hingga selesai, lalu putuskan koneksi. Agen tidak dapat memutuskan koneksi penyedia yang digunakannya.",
+  "error.provider.signOutBusyBackground":
+    "OpenBot masih menggunakan {provider} untuk pekerjaan di latar belakang. Tunggu sebentar, lalu putuskan koneksi.",
   "error.provider.opencodeCredentialsRejected":
     "Penyedia model menolak kunci API. Perbaiki kunci OpenCode di Pengaturan atau kunci penyedia dengan `opencode auth login`. Lalu coba lagi atau pilih model lain.\n{detail}",
   "error.provider.opencodeAuthRequired":

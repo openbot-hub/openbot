@@ -134,6 +134,8 @@ const WorkflowRunReport = Schema.Struct({
 export type WorkflowRunReport = typeof WorkflowRunReport.Type;
 const isWorkflowRunReport = Schema.is(WorkflowRunReport);
 
+type EndedQueueStatus = Extract<QueueDeliveryStatus, "cancelled" | "interrupted">;
+
 const FAILED_HANDOFF_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["failed", "interrupted", "cancelled"]);
 
 export interface MessageRemovalOptions {
@@ -1531,6 +1533,13 @@ export class MailboxStore {
       if (options.teammateAnswers === false && message.sender.kind === "agent" && message.sender.agentId !== agentId)
         return [];
       return [{ deliveryId: delivery.id, text: message.text, createdAt: message.createdAt }];
+    });
+  }
+
+  waitingUserMessages(agentId: string, taskId: string): DeliveryContext[] {
+    return this.queuedTaskMessages(agentId, taskId).flatMap(({ deliveryId }) => {
+      const context = this.getDelivery(deliveryId);
+      return context?.delivery.sender.kind === "user" && !this.isHiddenTriggerDelivery(deliveryId) ? [context] : [];
     });
   }
 
@@ -3888,7 +3897,7 @@ export class MailboxStore {
     try {
       const delivery = this.#deliveryById(deliveryId);
       if (delivery?.status === "queued" && delivery.editId && !this.#isHeldByEdit(delivery))
-        this.#finishCancellation(delivery, false);
+        this.#finishCancellation(delivery, null);
       this.#assertQueueNotEditing(deliveryId);
       this.#clearSteerFallback(deliveryId);
       yield* this.#updateDeliveryEffect(deliveryId, ["queued"], { status: "starting", error: null });
@@ -4062,11 +4071,19 @@ export class MailboxStore {
   }, Effect.uninterruptible).bind(this);
 
   cancelNow(agentId: string, deliveryId: string): void {
+    this.#endQueued(agentId, deliveryId, "cancelled");
+  }
+
+  stopQueued(agentId: string, deliveryId: string): Effect.Effect<void, StoredStateFailure> {
+    return storedSync(() => this.#endQueued(agentId, deliveryId, "interrupted"));
+  }
+
+  #endQueued(agentId: string, deliveryId: string, status: EndedQueueStatus): void {
     this.#assertQueueNotUpdating(deliveryId);
     const delivery = this.#agentDelivery(agentId, deliveryId);
     if (!delivery) throw new Error(sourceText("error.backend.queuedMessageNotFound"));
     if (delivery.status !== "queued") throw new Error(sourceText("error.backend.cancelQueuedOnly"));
-    this.#finishCancellation(delivery, true);
+    this.#finishCancellation(delivery, status);
   }
 
   restorePersistedState(): void {
@@ -4160,16 +4177,16 @@ export class MailboxStore {
     const delivery = this.#agentDelivery(agentId, deliveryId);
     if (!delivery || delivery.editId !== editId)
       throw new QueueEditRejectedError(sourceText("error.backend.editUnavailable"));
-    this.#finishCancellation(delivery, false);
+    this.#finishCancellation(delivery, null);
   }
 
-  #finishCancellation(delivery: StoredDelivery, cancelDelivery: boolean): void {
+  #finishCancellation(delivery: StoredDelivery, endedStatus: EndedQueueStatus | null): void {
     const editId = delivery.editId;
     const previousStatus = delivery.status;
     const previousOutcomes = delivery.finishedEditOutcomes;
     const released = editId ? this.#state.drafts.filter((draft) => draft.ownerEditId === editId) : [];
     const previousRetention = released.map((draft) => draft.preserveOnRestart);
-    if (cancelDelivery) delivery.status = "cancelled";
+    if (endedStatus) delivery.status = endedStatus;
     if (editId) recordFinishedQueueEdit(delivery, editId, { action: "cancel" });
     delete delivery.editId;
     for (const draft of released) {
@@ -4179,7 +4196,7 @@ export class MailboxStore {
     }
     this.#changes.deliveryIds.add(delivery.id);
     try {
-      this.#persist(cancelDelivery ? "delivery.cancelled" : "delivery.edit-finished");
+      this.#persist(endedStatus ? `delivery.${endedStatus}` : "delivery.edit-finished");
     } catch (error) {
       delivery.status = previousStatus;
       if (editId === undefined) delete delivery.editId;

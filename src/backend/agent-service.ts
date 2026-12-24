@@ -1744,6 +1744,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         releasePersonWaits: (provider) => this.#attention.detachPromptsOf(provider),
         endDroppedTurns: (provider) => this.#endDroppedTurns(provider),
         isProviderBusyApartFrom: (provider, agentId) => this.#isProviderBusyApartFrom(provider, agentId),
+        busyAgentNames: (provider) => this.#busyAgentNames(provider),
         isAgentBusy: (agentId) => this.#runsTurn(agentId),
         withholdsGitHub: (agentId) => this.#withholdsGitHub(agentId),
         isProviderAssigned: (provider) => this.#store.list().some((agent) => providerForAgent(agent) === provider),
@@ -8743,6 +8744,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
+  #busyAgentNames(provider: AgentProvider): string[] {
+    const starting = new Set(this.#drain.startingAgentIds(provider));
+    return this.#store
+      .list()
+      .filter(
+        (agent) =>
+          starting.has(agent.id) ||
+          (providerForAgent(agent) === provider &&
+            (this.#runsTurn(agent.id) || this.#mailbox.startingDeliveriesForAgent(agent.id).length > 0)),
+      )
+      .map((agent) => agent.name);
+  }
+
   #runsTurn(agentId: string): boolean {
     return this.#conversation.anyWorkingSnapshot(agentId) != null || !this.#compaction.mayDrain(agentId);
   }
@@ -9815,6 +9829,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (this.#meet) yield* this.#meet.stopTask(task.taskId);
     yield* this.#drain.endPlanContinuation(task.agentId, task.taskId);
     this.#turn.endReportChecks(task.taskId);
+    const waiting = this.#mailbox.waitingUserMessages(task.agentId, task.taskId);
+    yield* this.#drain
+      .keepStoppedMessages(task, waiting)
+      .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "keep stopped messages", cause })));
+    for (const { delivery } of waiting) this.#returnClosedQuestions(task.agentId, delivery.id);
     for (const message of this.#mailbox.queuedTaskMessages(task.agentId, task.taskId, { teammateAnswers: false }))
       yield* this.cancelQueuedMessage(task.agentId, message.deliveryId);
     const turnId = this.#conversation.loadedExecutionSnapshot(task.threadId)?.activeTurnId;

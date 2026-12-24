@@ -17,6 +17,16 @@ const RETRY_NOTICE_KEYS: ReadonlySet<string> = new Set([
   "error.backend.turnStartUnconfirmed",
 ]);
 
+const MCP_WAIT_KEYS: ReadonlySet<string> = new Set([
+  "error.backend.mcpServerRateLimitedInProvider",
+  "error.backend.mcpServerTimedOutInProvider",
+  "error.backend.mcpServerUnavailableInProvider",
+]);
+
+export function mcpFailureFixableInMarketplace(message: string): boolean {
+  return !matchingSourceKeys(message.trim()).some((sourceKey) => MCP_WAIT_KEYS.has(sourceKey));
+}
+
 const COMPACTION_REFUSAL_KEYS: ReadonlySet<string> = new Set([
   "error.backend.contextCompactionRefused",
   "error.backend.contextCompactionRefusedStopped",

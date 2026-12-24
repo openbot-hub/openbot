@@ -59,6 +59,7 @@ import {
   createTurnErrorBanners,
   isCompactionRefusal,
   isRetryNotice,
+  mcpFailureFixableInMarketplace,
   providerErrorTitle,
   readableAgentError,
   remoteAgentError,
@@ -563,7 +564,7 @@ export function AgentEventBridge() {
         };
         if (event.code === "mcp_server_not_started") {
           showMcpStartFailureToast(activeServerId(), toastKey, {
-            ...(serverCanManageMcp(activeServer())
+            ...(serverCanManageMcp(activeServer()) && mcpFailureFixableInMarketplace(event.message)
               ? {
                   action: {
                     label: currentText().t("agent.error.openMarketplace"),

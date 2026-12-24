@@ -456,6 +456,8 @@ export const messages = {
     "{provider} gagal memulai server MCP {name}. Buka {name} di Marketplace > Aplikasi, lalu pilih Uji koneksi untuk melihat penyebabnya.",
   "error.backend.mcpServerFailedInProvider":
     "{provider} gagal memulai server MCP {name}. Alatnya tidak tersedia bagi {provider}. Karena {provider} memulai server sendiri, uji koneksi di OpenBot bisa saja berhasil. Mulai obrolan baru untuk mencoba lagi.",
+  "error.backend.mcpServerRateLimitedInProvider":
+    "{provider} gagal memulai server MCP {name} karena server menerima terlalu banyak permintaan. Tunggu beberapa menit, lalu mulai obrolan baru untuk mencoba lagi.",
   "error.backend.mcpServerTimedOutInProvider":
     "{provider} gagal memulai server MCP {name} karena server tidak merespons tepat waktu. Mulai obrolan baru untuk mencoba lagi.",
   "error.backend.mcpServerUnavailableInProvider":

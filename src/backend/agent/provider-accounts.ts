@@ -478,7 +478,13 @@ export class ProviderAccounts {
           command.failureText ? "diagnostics" : "silent",
         );
         yield* waitForSignInProcess(child, command).pipe(
-          Effect.mapError((error) => (error.cause instanceof ProviderSignInError ? error.cause : error)),
+          Effect.mapError((error) =>
+            error.cause instanceof ProviderSignInError
+              ? error.cause
+              : new ProviderSignInError({
+                  message: sourceText("error.provider.hostSignInEnded", { provider: providerLabel(provider) }),
+                }),
+          ),
         );
       }),
     ).pipe(
