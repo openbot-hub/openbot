@@ -4542,23 +4542,30 @@ try {
   });
 
   await check("a routine run that goes on and then has nothing to add still gives its report", async () => {
-    const run = await runRoutine(
-      "Silent",
-      `Report the stock. ${verdicts(sendsNext("stock"))} ${plan(collected, {
-        steps: [
-          ["Collect the prices", "completed"],
-          ["Send the report", "completed"],
-        ],
-        commands: ["send report"],
-        answer: "[[no-update]]",
-      })}`,
-    );
-    assert.equal(run.turns.length, 2);
-    assert.deepEqual(run.chat, ["I collected the prices."], "The first answer is not lost.");
-    assert.equal(run.status, "succeeded");
-    assert.equal(run.ends, 1, "The report notifies.");
-    assert.equal(run.cards, 1, "The card of the run stays.");
-    return { report: run.chat };
+    const quietEnds: [string, Partial<FakeTurn>][] = [
+      ["Silent", { answer: "[[no-update]]" }],
+      ["Quiettool", { answer: "Nothing to add.", calls: [{ tool: "routine_no_update", arguments: {} }] }],
+      ["Noresponse", { answer: "No response requested." }],
+    ];
+    for (const [name, end] of quietEnds) {
+      const run = await runRoutine(
+        name,
+        `Report for ${name}. ${verdicts(sendsNext(name))} ${plan(collected, {
+          steps: [
+            ["Collect the prices", "completed"],
+            ["Send the report", "completed"],
+          ],
+          commands: ["send report"],
+          ...end,
+        })}`,
+      );
+      assert.equal(run.turns.length, 2, name);
+      assert.deepEqual(run.chat, ["I collected the prices."], `${name}: the first answer is not lost.`);
+      assert.equal(run.status, "succeeded", name);
+      assert.equal(run.ends, 1, `${name}: the report notifies.`);
+      assert.equal(run.cards, 1, `${name}: the card of the run stays.`);
+    }
+    return { ends: quietEnds.length };
   });
 
   await check("a provider stop during the continuation of a routine run keeps its first answer", async () => {

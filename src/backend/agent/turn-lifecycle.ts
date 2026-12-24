@@ -5285,7 +5285,7 @@ export class TurnLifecycle {
         (this.#ownTaskReports(deliveries) || this.#continuesOnlyClosedWaits(deliveries));
       if (silentUpdate) dropEmptyAttempts(snapshot.messages, turnId);
       const includesRoutine = deliveries.some(({ delivery }) => delivery.sender.kind === "routine");
-      const heldAnswer = routineRun ? answerBeforeContinuation(snapshot.messages, deliveries) : undefined;
+      const heldAnswer = routineRun ? answerBeforeContinuation(snapshot.messages, deliveries, turnId) : undefined;
       const quiet =
         silentUpdate ||
         (settles &&
@@ -5778,12 +5778,17 @@ export class TurnLifecycle {
       this.#skippedWelcomes.delete(turnId);
       let reportedTo: string | null = null;
       if (routineDelivery && !continuation && (outcome !== "interrupted" || routineStopReason !== null)) {
-        const ownAnswer = reportsRoutineRun
-          ? (latestAssistant ??
-            snapshot.messages.findLast(
-              (message) => message.turnId === turnId && message.author === "assistant" && message.attachments?.length,
-            ))
-          : undefined;
+        const onlyFiller =
+          heldAnswer !== undefined &&
+          latestAssistant !== undefined &&
+          isNoResponseRequestedAnswer(latestAssistant.text);
+        const ownAnswer =
+          reportsRoutineRun && !onlyFiller
+            ? (latestAssistant ??
+              snapshot.messages.findLast(
+                (message) => message.turnId === turnId && message.author === "assistant" && message.attachments?.length,
+              ))
+            : undefined;
         const answer = ownAnswer ?? heldAnswer;
         if (answer) reportedTo = yield* this.#hooks.routineAnswered(agentId, routineDelivery, answer, snapshot);
       }
@@ -7111,9 +7116,11 @@ function turnIdsOfRequest(turnId: string, deliveries: readonly DeliveryContext[]
 function answerBeforeContinuation(
   messages: ConversationMessage[],
   deliveries: readonly DeliveryContext[],
+  turnId: string,
 ): ConversationMessage | undefined {
   return deliveries
     .flatMap(({ planContinuation }) => planContinuation?.turnIds ?? [])
+    .filter((id) => id !== turnId)
     .map((id) => latestTurnAnswer(messages, id))
     .findLast((message) => message !== undefined && !isNoUpdateAnswer(message.text));
 }
