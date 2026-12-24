@@ -3610,9 +3610,6 @@ export class ProviderRuntime implements ProviderPort {
           },
         }).pipe(toProviderOperationFailed);
     }
-    const reason = this.#ownWithoutModels(provider);
-    if (reason)
-      return yield* new ProviderOperationFailed({ cause: new ProviderWithoutModelsError({ message: reason }) });
   }, Effect.uninterruptible);
 
   readonly #startConfined = Effect.fn("ProviderRuntime.startConfined")(function* (
@@ -4390,6 +4387,8 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   #ownSignedOutMessage(provider: AgentProvider): string {
+    const withoutModels = this.#ownWithoutModels(provider);
+    if (withoutModels) return withoutModels;
     return provider === "claude" && this.hasProviderKey(provider)
       ? sourceText("error.provider.signInExpired", { provider: providerLabel(provider) })
       : this.#signInRequiredMessage(provider);
