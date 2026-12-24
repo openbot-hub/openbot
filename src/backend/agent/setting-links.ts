@@ -561,7 +561,14 @@ const PEOPLE_TERMS = ["team", "people", "person", "member", "friend", "colleague
 const withPlurals = (words: readonly string[]) => words.flatMap((word) => [word, `${word}s`]);
 const AGENT_PERMISSION_WORDS = [...withPlurals(["role", "permission", "member"]), "visibility"];
 const PERMITTED_PEOPLE_WORDS = [
-  ...withPlurals([...PEOPLE_TERMS, "client", "customer", "guest"]),
+  ...withPlurals([...PEOPLE_TERMS, "user", "client", "customer", "guest", "employee", "partner", "student"]),
+  ...withPlurals(["husband", "spouse", "parent", "kid", "child"]),
+  "wife",
+  "children",
+  "staff",
+  "someone",
+  "somebody",
+  "who",
   "invite",
   "invited",
   "invitation",
