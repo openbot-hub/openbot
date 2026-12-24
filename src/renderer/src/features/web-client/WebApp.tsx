@@ -1,5 +1,4 @@
 import { agentTemplateIdFromWebAppSearch, WEB_APP_AGENT_TEMPLATE_PARAM } from "@openbot/contracts/agent-template-links";
-import { type ChatLink, chatLinkFromWebAppSearch, withoutChatLinkParams } from "@openbot/contracts/chat-links";
 import { companySignInErrorKey, WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM } from "@openbot/contracts/company-sign-in";
 import { type EmailLink, emailLinkFromWebAppSearch, withoutEmailLinkParams } from "@openbot/contracts/email-links";
 import { type FirstTouch, readFirstTouch } from "@openbot/contracts/first-touch";
@@ -72,6 +71,7 @@ import { deleteSavedAgentPictures } from "./web-agent-pictures";
 import { createWebAppearancePreference } from "./web-appearance-preference";
 import { takeWebAppStart, WEB_APP_BILLING_PARAM, type WebAppStart } from "./web-billing";
 import { syncWebChatBackground } from "./web-chat-background";
+import { saveChatLinkForSignIn, takeChatLink } from "./web-chat-link";
 import type { WebRuntimeFactory } from "./web-client-context";
 import { extensionReturnUrl, forgetExtensionConnect, takeExtensionConnect } from "./web-extension-connect";
 import { deleteCachedWebHosts } from "./web-host-cache";
@@ -202,14 +202,6 @@ function takeEmailLink(): EmailLink | null {
   const url = new URL(window.location.href);
   const link = emailLinkFromWebAppSearch(url.search);
   const cleared = withoutEmailLinkParams(url);
-  if (cleared.href !== url.href) window.history.replaceState(window.history.state, "", cleared);
-  return link;
-}
-
-function takeChatLink(): ChatLink | null {
-  const url = new URL(window.location.href);
-  const link = chatLinkFromWebAppSearch(url.search);
-  const cleared = withoutChatLinkParams(url);
   if (cleared.href !== url.href) window.history.replaceState(window.history.state, "", cleared);
   return link;
 }
@@ -611,6 +603,8 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     });
     const value = await response.json().catch(() => null);
     if (response.ok && isDynamicRecord(value) && isString(value.authorizationUrl)) {
+      const link = chatLink();
+      if (link) saveChatLinkForSignIn(link);
       window.location.assign(value.authorizationUrl);
       return;
     }

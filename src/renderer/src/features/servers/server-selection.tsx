@@ -189,6 +189,10 @@ const ServerSelection = createSimpleContext({
     }
 
     async function openLinkedChat(link: ChatLink): Promise<void> {
+      if (agentSetupOpen() && creatingAgent()) {
+        chatLinkFailed();
+        return;
+      }
       const serverId = await selectLinkedServer(link.serverId, "chat.link.noServer");
       if (serverId !== null) requestChatLink({ ...link, serverId });
     }

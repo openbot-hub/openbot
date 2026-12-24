@@ -8,7 +8,7 @@ interface PendingChatLink {
   at: number;
 }
 
-const REQUEST_LIFETIME_MS = 60_000;
+const REQUEST_LIFETIME_MS = 10 * 60_000;
 
 let opener: ChatLinkOpener | null = null;
 const [pendingLink, setPendingLink] = createSignal<PendingChatLink | null>(null);
@@ -34,6 +34,10 @@ export function requestedChatLink(serverId: string | undefined): ChatLink | null
   const pending = pendingLink();
   if (!pending || pending.link.serverId !== serverId) return null;
   return Date.now() - pending.at <= REQUEST_LIFETIME_MS ? pending.link : null;
+}
+
+export function cancelChatLinkRequest(): void {
+  setPendingLink(null);
 }
 
 export function takeChatLinkRequest(link: ChatLink): void {

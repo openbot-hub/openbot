@@ -157,7 +157,11 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
 
   async function openLinked(agentId: string, id: string): Promise<void> {
     await Promise.resolve();
-    if (!scopeIsCurrent() || !tasks.available()) return;
+    if (!scopeIsCurrent()) return;
+    if (!tasks.available()) {
+      toast.error(currentText().t("conversation.threads.error.read"));
+      return;
+    }
     flush();
     await openArchived(agentId, id, () => activeAgentId() === agentId);
   }

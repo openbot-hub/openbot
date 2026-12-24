@@ -3012,7 +3012,8 @@ A chat link names one agent and, optionally, one of its side threads: the global
 the thread. `packages/contracts/src/chat-links.ts` makes and reads both forms:
 
 - `https://openbot.run/app?chat=<serverId>&chatAgent=<agentId>&chatThread=<taskId>` opens the web
-  client. A local development stack uses its own Auth API origin.
+  client. The web client of a local development stack copies its own origin; the desktop app always
+  copies `openbot.run`.
 - `openbot://chat/<serverId>/<agentId>?thread=<taskId>` opens the desktop app. The server ID `local`
   names this computer, so a computer with no server identity has only this form.
 
@@ -3024,11 +3025,12 @@ agent.
   (`CopyChatLinkItems`).
 - The desktop gets an `openbot://chat/...` link from the OS (`deep-link-router.ts`, the `chatLinks` IPC
   group). The web client reads the link from the address at start, removes it from the address, and
-  opens it after sign-in. A click on an `https://openbot.run/app?chat=...` link in a chat opens the
+  opens it after sign-in. A company sign-in leaves the page, so the link waits in `sessionStorage`
+  for up to 10 minutes (`web-chat-link.ts`). A click on an `https://openbot.run/app?chat=...` link in a chat opens the
   chat in the app, on both.
 - The client selects the server, waits until its agents are loaded, and then opens the chat
-  (`chat-link-requests.ts`). A request ends after one minute, so a server that connects later does
-  not take over the screen. A link with no thread opens the main chat. A link to an archived thread
+  (`chat-link-requests.ts`). A request ends when the user opens another chat, or after 10 minutes,
+  so a hosted server has time to wake up. A link with no thread opens the main chat. A link to an archived thread
   shows it and does not restore it.
 - The phone app does not open chat links.
 
