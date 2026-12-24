@@ -3005,6 +3005,33 @@ missing sidebar sections by name and assigns the new agents, connects routine fl
 routine ids, and copies Shared files that are not already there. The result lists the providers that
 were signed in on the other computer and are not signed in here, each with a sign-in button.
 
+## Chat links
+
+A chat link names one agent and, optionally, one of its side threads: the global server ID
+(`TeamIdentity.serverId`, also the `hostId` of the account service), the agent ID and the task ID of
+the thread. `packages/contracts/src/chat-links.ts` makes and reads both forms:
+
+- `https://openbot.run/app?chat=<serverId>&chatAgent=<agentId>&chatThread=<taskId>` opens the web
+  client. A local development stack uses its own Auth API origin.
+- `openbot://chat/<serverId>/<agentId>?thread=<taskId>` opens the desktop app. The server ID `local`
+  names this computer, so a computer with no server identity has only this form.
+
+A link gives no access and sends nothing. The person must be a member of the server and must see the
+agent.
+
+- "Copy link" and "Copy app link" are in More in the right-click menu of an agent, in the
+  right-click menu of a thread in the sidebar, and in the menu of a thread tab
+  (`CopyChatLinkItems`).
+- The desktop gets an `openbot://chat/...` link from the OS (`deep-link-router.ts`, the `chatLinks` IPC
+  group). The web client reads the link from the address at start, removes it from the address, and
+  opens it after sign-in. A click on an `https://openbot.run/app?chat=...` link in a chat opens the
+  chat in the app, on both.
+- The client selects the server, waits until its agents are loaded, and then opens the chat
+  (`chat-link-requests.ts`). A request ends after one minute, so a server that connects later does
+  not take over the screen. A link with no thread opens the main chat. A link to an archived thread
+  shows it and does not restore it.
+- The phone app does not open chat links.
+
 ## Agent templates
 
 An agent template is a link-only copy of one local agent: the name, title and instructions, the

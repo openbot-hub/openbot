@@ -3,6 +3,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "複製連結",
+  "chat.link.copyApp": "複製應用連結",
+  "chat.link.copied": "已複製連結",
+  "chat.link.copyFailed": "無法複製連結。",
+  "chat.link.noServer": "你不是這個聊天所在 OpenBot 伺服器的成員。",
+  "chat.link.noAgent": "OpenBot 找不到這個智慧體。它已被刪除，或你無法檢視。",
+  "chat.link.openFailed": "無法開啟這個聊天。",
   "chat.activity.workingOnIt": "處理中…",
   "chat.activity.thinking": "思考中…",
   "chat.activity.connectingDots": "正在串聯線索…",

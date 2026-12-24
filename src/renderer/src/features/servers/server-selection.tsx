@@ -1,3 +1,4 @@
+import type { ChatLink } from "@openbot/contracts/chat-links";
 import type { EmailLink } from "@openbot/contracts/email-links";
 import type {
   AddedAgent,
@@ -15,6 +16,7 @@ import { appPort } from "../../app-port";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useAgents } from "../agents/agents-context";
+import { requestChatLink, setChatLinkOpener } from "../chat-links/chat-link-requests";
 import { useConversationController } from "../conversation/conversation-controller-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { requestEmailThread, setEmailLinkOpener } from "../email/email-link-requests";
@@ -171,16 +173,49 @@ const ServerSelection = createSimpleContext({
       windowPage.openWorkflows(null, event);
     }
 
-    async function openLinkedEmail(link: EmailLink): Promise<void> {
+    async function selectLinkedServer(
+      linkedServerId: string,
+      noServer: "email.link.noServer" | "chat.link.noServer",
+    ): Promise<string | null> {
       const localId = hostStatus().serverId ?? (await serversPort().host.getStatus()).serverId;
-      const serverId = link.serverId === localId ? LOCAL_SERVER_ID : link.serverId;
+      const serverId = linkedServerId === localId ? LOCAL_SERVER_ID : linkedServerId;
       const known = servers().length > 0 ? servers() : await serversPort().servers.list();
       if (!known.some((server) => server.id === serverId)) {
-        actionToast.error(currentText().t("email.link.noServer"));
-        return;
+        actionToast.error(currentText().t(noServer));
+        return null;
       }
       const onServer = servers().find((server) => server.active)?.id === serverId;
-      if (!onServer && !(await selectServer(serverId, false))) return;
+      return onServer || (await selectServer(serverId, false)) ? serverId : null;
+    }
+
+    async function openLinkedChat(link: ChatLink): Promise<void> {
+      const serverId = await selectLinkedServer(link.serverId, "chat.link.noServer");
+      if (serverId !== null) requestChatLink({ ...link, serverId });
+    }
+
+    function chatLinkFailed(): void {
+      actionToast.error(currentText().t("chat.link.openFailed"));
+    }
+
+    onSettled(() => {
+      if (secondaryWindow)
+        return setChatLinkOpener((link) => void appPort().chatLinks.openInMainWindow(link).catch(chatLinkFailed));
+      const open = (link: ChatLink) => void openLinkedChat(link).catch(chatLinkFailed);
+      const stopOpener = setChatLinkOpener(open);
+      const stopEvents = appPort().chatLinks.onOpen(open);
+      void appPort()
+        .chatLinks.takePending()
+        .then((link) => link && open(link))
+        .catch(() => undefined);
+      return () => {
+        stopOpener();
+        stopEvents();
+      };
+    });
+
+    async function openLinkedEmail(link: EmailLink): Promise<void> {
+      const serverId = await selectLinkedServer(link.serverId, "email.link.noServer");
+      if (serverId === null) return;
       requestEmailThread({ serverId, accountId: link.accountId, messageId: link.messageId });
       windowPage.openEmail(null);
     }

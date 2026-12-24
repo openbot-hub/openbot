@@ -1,4 +1,5 @@
 import { agentTemplateIdFromWebAppSearch, WEB_APP_AGENT_TEMPLATE_PARAM } from "@openbot/contracts/agent-template-links";
+import { type ChatLink, chatLinkFromWebAppSearch, withoutChatLinkParams } from "@openbot/contracts/chat-links";
 import { companySignInErrorKey, WEB_APP_COMPANY_SIGN_IN_ERROR_PARAM } from "@openbot/contracts/company-sign-in";
 import { type EmailLink, emailLinkFromWebAppSearch, withoutEmailLinkParams } from "@openbot/contracts/email-links";
 import { type FirstTouch, readFirstTouch } from "@openbot/contracts/first-touch";
@@ -205,6 +206,14 @@ function takeEmailLink(): EmailLink | null {
   return link;
 }
 
+function takeChatLink(): ChatLink | null {
+  const url = new URL(window.location.href);
+  const link = chatLinkFromWebAppSearch(url.search);
+  const cleared = withoutChatLinkParams(url);
+  if (cleared.href !== url.href) window.history.replaceState(window.history.state, "", cleared);
+  return link;
+}
+
 type BillingReturn = DesktopAnalyticsProperties<"billing_return_viewed">;
 
 function takeBillingReturn(): BillingReturn | null {
@@ -277,6 +286,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   const [marketplaceListing, setMarketplaceListing] = createSignal(takeMarketplaceLink());
   const [mcpInstallRequest, setMcpInstallRequest] = createSignal(takeMcpInstallLink());
   const [emailLink, setEmailLink] = createSignal(takeEmailLink());
+  const [chatLink, setChatLink] = createSignal(takeChatLink());
   const [startLink, setStartLink] = createSignal(takeStartLink());
   const extensionConnect = takeExtensionConnect();
   createEffect(
@@ -302,6 +312,7 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
     marketplaceListing() !== null ||
     mcpInstallRequest() !== null ||
     emailLink() !== null ||
+    chatLink() !== null ||
     startLink() !== null ||
     extensionConnect !== null ||
     initialBillingReturn !== null ||
@@ -779,6 +790,8 @@ function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
                         onMcpInstallRequestConsumed={() => setMcpInstallRequest(null)}
                         emailLink={emailLink()}
                         onEmailLinkConsumed={() => setEmailLink(null)}
+                        chatLink={chatLink()}
+                        onChatLinkConsumed={() => setChatLink(null)}
                         start={startLink()}
                         onStartConsumed={() => setStartLink(null)}
                         billingReturn={billingReturn()}
