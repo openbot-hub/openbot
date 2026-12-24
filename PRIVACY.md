@@ -1567,6 +1567,11 @@ Server settings > General > Memory review sets the number of turns (10, 20 or 40
 the server, or turns these reviews off; off, no review sends anything. An owner or admin of a joined
 server can change it.
 
+Unless Skill learning is Off, each review also sends the last 20 questions in which OpenBot asked to
+save or update a skill of that agent, with secrets redacted, so that it does not ask them again. They
+come from the agent's chat and its side threads, and go only to the agent's own provider. When you
+delete a thread, the agent's history or the agent, later reviews no longer send its questions.
+
 When the user sets the memory of an agent to Hindsight or Mem0, that agent saves and finds its
 memories in the user's account of that app, through an MCP sign-in that only this agent uses, or
 for Hindsight, on a local or self-hosted Hindsight server that the user configures with an optional

@@ -913,6 +913,55 @@ try {
     return { agreedCharacters: agreed.length };
   });
 
+  await check("a side thread review sees the agent's earlier skill questions, also after a restart", async () => {
+    const asker = await createAgent("Questions");
+    const other = await createAgent("Colleague");
+    const lesson = (index: number) => `Should I save lesson ${index} as the skill Lesson ${index}?`;
+    const reviewSideThread = async (agentId: string, text: string) => {
+      const count = reviews().length;
+      const task = await startTask(agentId, text);
+      await runCauseEffect(service.closeTask({ agentId, taskId: task.id }));
+      await reviewed(count + 1);
+      const prompt = reviews().at(-1) ?? "";
+      assert.ok(prompt.includes(text), "The review reads the side thread.");
+      return { task, prompt };
+    };
+    const askInSideThread = async (agentId: string, index: number) => {
+      control({
+        operations: [],
+        skill: { action: "create", signal: "technique", name: `Lesson ${index}`, message: lesson(index) },
+      });
+      const { task } = await reviewSideThread(agentId, `Work on lesson ${index}.`);
+      await waitFor(`question ${index}`, () =>
+        service.readTask(agentId, task.id).messages.some((message) => message.text === lesson(index)),
+      );
+      control({ operations: [] });
+      return task;
+    };
+
+    await askInSideThread(other.id, 99);
+    const first = await askInSideThread(asker.id, 1);
+    for (let index = 2; index <= 7; index += 1) await askInSideThread(asker.id, index);
+    await restart();
+    await send(asker.id, "Back after the restart.");
+    const { prompt } = await reviewSideThread(asker.id, "Work after the restart.");
+    for (let index = 1; index <= 7; index += 1)
+      assert.ok(prompt.includes(lesson(index)), `The review sees question ${index}.`);
+    assert.ok(!prompt.includes(lesson(99)), "The review does not see the question of another agent.");
+
+    await runCauseEffect(service.deleteTask({ agentId: asker.id, taskId: first.id }));
+    const afterDelete = (await reviewSideThread(asker.id, "Work after the delete.")).prompt;
+    assert.ok(!afterDelete.includes(lesson(1)), "A deleted side thread takes its question with it.");
+    assert.ok(afterDelete.includes(lesson(2)), "The other questions stay.");
+
+    for (let index = 8; index <= 22; index += 1) await askInSideThread(asker.id, index);
+    const latest = (await reviewSideThread(asker.id, "Work after many questions.")).prompt;
+    assert.ok(!latest.includes(lesson(2)), "Only the last 20 questions go to the review.");
+    for (let index = 3; index <= 22; index += 1)
+      assert.ok(latest.includes(lesson(index)), `The review sees question ${index}.`);
+    return { promptCharacters: latest.length };
+  });
+
   await check("a suggestion that does not fit is dropped, and the memory changes apply", async () => {
     const answers = [
       {

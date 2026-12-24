@@ -25,6 +25,7 @@ import {
   ROUTINE_RUN_EVENT_ITEM_TYPE_PREFIX,
   SETTING_LINK_ITEM_TYPE_PREFIX,
   SKILL_EVENT_ITEM_TYPE_PREFIX,
+  SKILL_SUGGESTION_ITEM_TYPE_PREFIX,
   USAGE_READING_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
@@ -516,6 +517,29 @@ export class ConversationQueries {
            ORDER BY created_at, ordinal, message_id`,
         )
         .all(threadId, itemType, agentId),
+    ).map((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
+  }
+
+  readLatestSkillSuggestions(agentId: string, limit: number): ConversationMessage[] {
+    return databaseRows(
+      this.#core
+        .statement(
+          `WITH latest AS (
+             SELECT message.thread_id, message.message_id, message.created_at, message.ordinal
+             FROM projection_threads AS owner
+             CROSS JOIN projection_thread_messages AS message INDEXED BY thread_messages_shown_order
+               ON message.thread_id = owner.thread_id
+             WHERE owner.agent_id = ? AND message.author = 'system'
+               AND message.item_type LIKE '${SKILL_SUGGESTION_ITEM_TYPE_PREFIX}%'
+             ORDER BY message.created_at DESC, message.ordinal DESC, message.message_id DESC
+             LIMIT ?
+           )
+           SELECT message.message_json FROM latest
+           JOIN projection_thread_messages AS message
+             ON message.thread_id = latest.thread_id AND message.message_id = latest.message_id
+           ORDER BY latest.created_at, latest.ordinal, latest.message_id`,
+        )
+        .all(agentId, limit),
     ).map((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json")));
   }
 

@@ -345,7 +345,7 @@ import { agentFallbackMcpServers, type MarketplaceAppServer, mcpServersFromGatew
 import { AgentMeet, type AgentMeetOptions, isMeetRetryMessage } from "./agent/meet";
 import { MeetWork } from "./agent/meet-work";
 import { MemoryHold } from "./agent/memory-hold";
-import { MEMORY_REVIEW_MESSAGES, MemoryReview } from "./agent/memory-review";
+import { ASKED_SKILL_QUESTION_LIMIT, MEMORY_REVIEW_MESSAGES, MemoryReview } from "./agent/memory-review";
 import { MemoryReviewCursors } from "./agent/memory-review-cursors";
 import type { ReviewSkill } from "./agent/memory-review-prompt";
 import { MessageDeletion } from "./agent/message-deletion";
@@ -1288,6 +1288,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ? this.#store.database.readLatestConversation(agentId, threadId, MEMORY_REVIEW_MESSAGES).messages
           : [];
       },
+      skillQuestions: (agentId) =>
+        this.#store.database
+          .readLatestSkillSuggestions(agentId, ASKED_SKILL_QUESTION_LIMIT)
+          .map((message) => message.text),
       turnActive: (agentId, sideThreadId) =>
         Boolean(
           (sideThreadId
