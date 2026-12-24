@@ -521,6 +521,7 @@ export function createMarketplaceController(
     const current = untrack(newAgentCalls);
     if (!current) return;
     const request = ++newAgentReads;
+    setError(null);
     try {
       const { skillIds } = await current.set({ skillId: skill.id, enabled: on });
       if (newAgentReads === request) setNewAgentSkills(skillIds);

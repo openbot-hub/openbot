@@ -8,6 +8,13 @@ export function createNewAgentSkillsStore(path: string): NewAgentSkillsStore {
   return new PreferenceStore({
     path,
     defaultValue: { skillIds: [] },
-    decode: (parsed) => (isDynamicRecord(parsed) && parsed.version === 1 ? decodeHostNewAgentSkills(parsed) : null),
+    decode: (parsed) => {
+      if (!isDynamicRecord(parsed) || parsed.version !== 1) return null;
+      try {
+        return decodeHostNewAgentSkills(parsed);
+      } catch {
+        return null;
+      }
+    },
   });
 }
