@@ -138,6 +138,16 @@ async function checkUserPages(tables: AgentTables) {
     ["a", "1"],
     ["b", "2"],
   ]);
+  await write("CREATE TABLE user_numbers (constructor INTEGER, amount REAL)");
+  await write(
+    "INSERT INTO user_numbers VALUES (1234567890123456789, 0.5), (1234567890123456, 2), (-9223372036854775808, 3)",
+  );
+  const numbers = await read("user_numbers", { sort: { column: "constructor", descending: true } });
+  assert.deepEqual(numbers.rows, [
+    ["1234567890123456789", 0.5],
+    [1234567890123456, 2],
+    ["-9223372036854775808", 3],
+  ]);
   await write("CREATE TABLE user_long (body TEXT)");
   await write("INSERT INTO user_long SELECT hex(randomblob(7000)) FROM sqlite_master, item_revisions LIMIT 1");
   await write(
@@ -165,7 +175,8 @@ async function checkUserPages(tables: AgentTables) {
       ),
     );
   assert.deepEqual(new Set(refusals), new Set(["This table no longer exists."]));
-  for (const name of [table, "user_keys", "user_long", "user_cut"]) await Effect.runPromise(tables.removeAsUser(name));
+  for (const name of [table, "user_keys", "user_long", "user_cut", "user_numbers"])
+    await Effect.runPromise(tables.removeAsUser(name));
   return { rows: seen.length, longPageRows: long.rows.length, refusals };
 }
 

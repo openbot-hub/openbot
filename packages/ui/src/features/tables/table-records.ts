@@ -48,6 +48,16 @@ export function columnKind(records: readonly TableRecord[], index: number): Colu
   return texts.some((text) => text.length > LONG_TEXT) ? "long" : "text";
 }
 
+const COLUMN_ID_PREFIX = "column:";
+
+export function columnId(column: string): string {
+  return `${COLUMN_ID_PREFIX}${column}`;
+}
+
+function columnOfId(id: string): string {
+  return id.slice(COLUMN_ID_PREFIX.length);
+}
+
 export type TableQuery = Omit<ReadSharedTableInput, "offset">;
 
 function searchText(text: string | undefined): string {
@@ -64,12 +74,12 @@ export function tableQuery(name: string, sheet: SheetState, search: string): Tab
   return {
     name,
     search: searchText(search),
-    sort: sheet.sort && { ...sheet.sort },
-    filters: [...columns].map((column) => ({
-      column,
-      text: searchText(sheet.find[column]) || null,
-      min: sheet.range[column]?.min ?? null,
-      max: sheet.range[column]?.max ?? null,
+    sort: sheet.sort && { ...sheet.sort, column: columnOfId(sheet.sort.column) },
+    filters: [...columns].map((id) => ({
+      column: columnOfId(id),
+      text: searchText(sheet.find[id]) || null,
+      min: sheet.range[id]?.min ?? null,
+      max: sheet.range[id]?.max ?? null,
     })),
   };
 }

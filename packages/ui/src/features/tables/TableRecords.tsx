@@ -39,6 +39,7 @@ import {
 import type { SheetState } from "../crm/crm-model";
 import {
   type ColumnKind,
+  columnId,
   columnKind,
   columnLabel,
   followRecord,
@@ -67,7 +68,8 @@ function CellValue(props: { cell: SharedTableCell | undefined; onOpenUrl?: ((url
   };
   const text = () => {
     const cell = props.cell;
-    if (typeof cell === "number") return format.number(cell, { maximumSignificantDigits: 15 });
+    if (typeof cell === "number")
+      return format.number(cell, Number.isInteger(cell) ? {} : { maximumSignificantDigits: 15 });
     return cell !== null && typeof cell === "object" ? format.fileSize(cell.bytes) : String(cell);
   };
   return (
@@ -234,7 +236,7 @@ export function TableRecords(props: {
         return cell === null || cell === undefined || typeof cell === "object" ? "" : String(cell);
       };
       return {
-        id: column,
+        id: columnId(column),
         label: columnLabel(column),
         icon: COLUMN_ICON[kind],
         width: index === 0 && kind === "text" ? COLUMN_WIDTH.long : COLUMN_WIDTH[kind],

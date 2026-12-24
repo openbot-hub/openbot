@@ -233,6 +233,7 @@ function readRows(
   limits: AgentDatabaseLimits,
 ): AgentDatabaseRows {
   statement.setReturnArrays(true);
+  statement.setReadBigInts(true);
   const iterator = statement.iterate(...parameters);
   try {
     let next = iterator.next();
