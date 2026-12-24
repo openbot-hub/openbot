@@ -1,8 +1,10 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { promisify } from "node:util";
 import { z } from "zod";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -11,6 +13,9 @@ const OUTPUT = join(ROOT, "src", "backend", "released-schemas", "releases.json")
 const SCHEMA_MODULE = "src/backend/openbot-database-schema.ts";
 const FIRST_DATABASE_TAG = "v0.1.12";
 const APPLIED_AT = "2026-01-01T00:00:00.000Z";
+const TAGS_AT_ONCE = Math.min(availableParallelism(), 4);
+
+const execFileAsync = promisify(execFile);
 
 const dumpSchema = z.object({
   migrations: z.array(z.number().int()),
@@ -87,11 +92,12 @@ async function exportTag(tag: string): Promise<string> {
   const directory = join(WORK, tag);
   await rm(directory, { recursive: true, force: true });
   await mkdir(directory, { recursive: true });
-  const archive = execFileSync("git", ["archive", "--format=tar", tag, "src/backend", "packages"], {
+  const archive = join(WORK, `${tag}.tar`);
+  await execFileAsync("git", ["archive", "--format=tar", `--output=${archive}`, tag, "src/backend", "packages"], {
     cwd: ROOT,
-    maxBuffer: 512 * 1024 * 1024,
   });
-  execFileSync("tar", ["-x", "-C", directory], { input: archive });
+  await execFileAsync("tar", ["-x", "-f", archive, "-C", directory]);
+  await rm(archive);
   await mkdir(join(directory, "node_modules", "@openbot"), { recursive: true });
   for (const name of git("ls-tree", "--name-only", `${tag}:packages`).split("\n").filter(Boolean)) {
     await symlink(join(directory, "packages", name), join(directory, "node_modules", "@openbot", name), "dir");
@@ -99,14 +105,31 @@ async function exportTag(tag: string): Promise<string> {
   return join(directory, SCHEMA_MODULE);
 }
 
-function dumpDatabase(schemaModule: string, database: string): Dump {
-  const output = execFileSync(process.execPath, [import.meta.filename, `--dump=${schemaModule}`, `--db=${database}`], {
-    cwd: join(schemaModule, "..", "..", ".."),
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  return dumpSchema.parse(JSON.parse(output));
+async function dumpDatabase(schemaModule: string, database: string): Promise<Dump> {
+  const { stdout, stderr } = await execFileAsync(
+    process.execPath,
+    [import.meta.filename, `--dump=${schemaModule}`, `--db=${database}`],
+    { cwd: join(schemaModule, "..", "..", ".."), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  process.stderr.write(stderr);
+  return dumpSchema.parse(JSON.parse(stdout));
+}
+
+async function prepareTag(tag: string) {
+  const schemaModule = await exportTag(tag);
+  const newDatabase = join(WORK, `${tag}.db`);
+  return { tag, schemaModule, newDatabase, newDump: await dumpDatabase(schemaModule, newDatabase) };
+}
+
+async function* preparedTags(tags: readonly string[]) {
+  const waiting = tags.slice(0, TAGS_AT_ONCE).map(prepareTag);
+  let next = waiting.length;
+  for (let prepared = waiting.shift(); prepared; prepared = waiting.shift()) {
+    const current = await prepared;
+    waiting.push(...tags.slice(next, next + 1).map(prepareTag));
+    next += 1;
+    yield current;
+  }
 }
 
 function hashOf(sql: string): string {
@@ -155,12 +178,11 @@ const empty: ReleasedSchema = { migrations: [], objects: [] };
 let previous = { newInstall: empty, upgraded: empty };
 const upgradedDatabase = join(WORK, "upgraded.db");
 await rm(WORK, { recursive: true, force: true });
-for (const tag of releaseTags()) {
-  const schemaModule = await exportTag(tag);
-  const newDatabase = join(WORK, `${tag}.db`);
-  const newInstall = releasedSchema(dumpDatabase(schemaModule, newDatabase));
+await mkdir(WORK, { recursive: true });
+for await (const { tag, schemaModule, newDatabase, newDump } of preparedTags(releaseTags())) {
+  const newInstall = releasedSchema(newDump);
   if (releases.length === 0) await copyFile(newDatabase, upgradedDatabase);
-  const upgraded = releasedSchema(dumpDatabase(schemaModule, upgradedDatabase));
+  const upgraded = releasedSchema(await dumpDatabase(schemaModule, upgradedDatabase));
   await rm(join(WORK, tag), { recursive: true, force: true });
   const current = { newInstall, upgraded };
   if (JSON.stringify(current) === JSON.stringify(previous)) continue;
