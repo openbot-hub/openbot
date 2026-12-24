@@ -2,8 +2,10 @@ import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { type AgentProviderId, agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { sourceText } from "@openbot/i18n/source";
 import { workspaceTemporaryPaths } from "./agent/workspace-sandbox";
+import { antigravityAppDataDir, antigravityGeminiHome } from "./antigravity-app-data";
 import { isPathInside } from "./path-containment";
 
 export interface ProcessConfinement {
@@ -83,9 +85,9 @@ export function openCodeDataDirectory(env: NodeJS.ProcessEnv = process.env, home
   return join(env.XDG_DATA_HOME?.trim() || join(home, ".local/share"), "opencode");
 }
 
-export function antigravityStatePaths(env: NodeJS.ProcessEnv = process.env, home = homedir()): ProviderStatePaths {
-  const geminiHome = env.GEMINI_HOME?.trim() || join(home, ".gemini");
-  const acp = join(geminiHome, "antigravity-acp");
+export function antigravityStatePaths(env: NodeJS.ProcessEnv = process.env): ProviderStatePaths {
+  const geminiHome = antigravityGeminiHome(env);
+  const acp = antigravityAppDataDir(env);
   return {
     writable: [acp, join(geminiHome, "artifacts"), join(geminiHome, "config", "projects")],
     protected: [join(acp, "settings.json"), join(acp, "trusted_workspaces.json")],
@@ -342,6 +344,18 @@ export function customAgentStatePaths(): ProviderStatePaths {
   return { writable: [], protected: [] };
 }
 
+const WRITE_DENIED = /\bEPERM\b|operation not permitted|attempt to write a readonly database/iu;
+
+export function isDeniedWriteLine(message: string): boolean {
+  return WRITE_DENIED.test(message);
+}
+
+export const WORKSPACE_ONLY_HINT = sourceText("error.provider.customAgentWorkspaceOnly", { reason: "" });
+
+export function withWorkspaceOnlyHint(message: string): string {
+  return sourceText("error.provider.customAgentWorkspaceOnly", { reason: message.trimEnd().replace(/\.$/u, "") });
+}
+
 export function piAgentDirectory(env: NodeJS.ProcessEnv = process.env, home = homedir()): string {
   return env.PI_CODING_AGENT_DIR?.trim() || join(home, ".pi", "agent");
 }
@@ -525,6 +539,10 @@ function caseFolded(path: string): string {
 
 export function canConfineProcesses(platform: NodeJS.Platform = process.platform): boolean {
   return platform === "darwin";
+}
+
+export function workspaceOnlyUnavailable(provider: AgentProviderId): boolean {
+  return agentProviderDescriptor(provider).workspaceEnforcement === "confined-process" && !canConfineProcesses();
 }
 
 function unavailable(tool: string): string {
