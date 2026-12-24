@@ -1710,7 +1710,7 @@ export const messages = {
   "mobile.server.mcp.http": "URL (HTTP)",
   "mobile.server.mcp.stdioDescription": "เซิร์ฟเวอร์จะเริ่มคำสั่งนี้บนคอมพิวเตอร์ของเซิร์ฟเวอร์",
   "mobile.server.mcp.httpDescription": "ผู้ให้บริการทุกรายใช้เซิร์ฟเวอร์ MCP แบบ HTTP ได้",
-  "mobile.server.mcp.providerLimit": "เฉพาะ Claude และ Codex: ผู้ให้บริการอื่นจะไม่ได้รับเซิร์ฟเวอร์ที่มีไดเรกทอรีทำงาน",
+  "mobile.server.mcp.providerLimit": "ผู้ให้บริการบางรายจะไม่ได้รับเซิร์ฟเวอร์นี้ เพราะเริ่มเซิร์ฟเวอร์ในไดเรกทอรีทำงานไม่ได้",
   "mobile.server.mcp.command": "คำสั่ง",
   "mobile.server.mcp.commandHint": "เฉพาะโปรแกรม ใส่แต่ละคำที่ตามหลังในอาร์กิวเมนต์",
   "mobile.server.mcp.arguments": "อาร์กิวเมนต์",

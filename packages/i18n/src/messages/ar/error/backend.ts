@@ -362,6 +362,8 @@ export const messages = {
     "لم يعثر OpenBot على Paper. ثبّت Paper Desktop على الكمبيوتر الذي يعمل عليه OpenBot. شغّل Paper Desktop وافتح ملفًا، ثم أعد الاتصال. أو اربط تطبيق Paper Cloud الذي يعمل من دون Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "يمكن لهذا الوكيل استخدام عدد محدود فقط من خوادم MCP. لاستخدام هذا الخادم، أوقف خادم MCP لا يحتاجه الوكيل.",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "لا يستطيع وكيل «مساحة العمل فقط» تشغيل خادم MCP في دليل عمل. امسح دليل العمل للخادم، أو اختر الوصول الكامل في إعدادات الوكيل.",
   "error.backend.mcpRegistrationRefused":
     "لا يقبل خادم تسجيل الدخول OpenBot كتطبيق بعد. حسابك ليس السبب. استخدم طريقة أخرى للاتصال، مثل خادم MCP محلي.",
   "error.backend.mcpRegistrationUnavailable":

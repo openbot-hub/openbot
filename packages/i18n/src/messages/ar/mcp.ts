@@ -9,7 +9,7 @@ export const messages = {
   "mcp.connect.getKey": "الحصول على مفتاح",
   "mcp.connect.useKey": "استخدام مفتاح API بدلًا من ذلك",
   "mcp.connect.useSignIn": "تسجيل الدخول بدلًا من ذلك",
-  "mcp.connect.keyDescription": "الصق بيانات اعتماد من حسابك في {name}. يتصل OpenBot بها ويحتفظ بها على {host}.",
+  "mcp.connect.keyDescription": "الصق بيانات اعتماد {name}. يتصل OpenBot بها ويحتفظ بها على {host}.",
   "mcp.connect.thisComputer": "هذا الحاسوب",
   "mcp.connect.noCredentialDescription":
     "لا يطلب {name} أي بيانات اعتماد. يتصل OpenBot مرة واحدة لمعرفة الأدوات التي يقدمها.",
@@ -52,7 +52,7 @@ export const messages = {
   "mcp.status.noAnswer": "لا إجابة",
   "mcp.status.didNotStart": "لم يبدأ",
   "mcp.status.unreachable": "يتعذّر الوصول",
-  "mcp.server.providerLimitNote": "Claude وCodex فقط: لا يُمنح الخادم الذي له دليل عمل للمزوّدين الآخرين.",
+  "mcp.server.providerLimitNote": "لا يحصل بعض المزوّدين على هذا الخادم، لأنه لا يمكنهم تشغيله في دليل عمل.",
   "mcp.server.runtimeDownloading":
     "جارٍ تنزيل بيئة التشغيل التي يبدأ بها خادم STDIO. قد لا يبدأ أي خادم حتى ينتهي التنزيل.",
   "mcp.server.runtimeDownloadingProgress":
@@ -90,7 +90,7 @@ export const messages = {
   "mcp.panel.removePassthroughVariable": "إزالة متغير التمرير {position}",
   "mcp.panel.workingDirectory": "دليل العمل",
   "mcp.panel.workingDirectoryDescription":
-    "يبدأ وكلاء Claude وCodex واختبار الاتصال الخادمَ هنا. اتركه فارغًا لمنح هذا الخادم لكل مزوّد: لا يمكن للمزوّدين الآخرين تعيين دليل، لذا يتخطّون الخادم الذي يحدد دليلًا.",
+    "يبدأ الوكلاء واختبار الاتصال الخادمَ هنا. اتركه فارغًا لمنح هذا الخادم لكل مزوّد: لا يمكن لبعض المزوّدين تعيين دليل، لذا يتخطّون الخادم الذي يحدد دليلًا.",
   "mcp.panel.endpointTitle": "نقطة النهاية",
   "mcp.panel.endpointDescription": "يمكن لكل مزوّد استخدام خادم MCP عبر HTTP.",
   "mcp.panel.serverUrl": "URL الخادم",

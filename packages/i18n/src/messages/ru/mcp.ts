@@ -10,7 +10,7 @@ export const messages = {
   "mcp.connect.useKey": "Использовать ключ API",
   "mcp.connect.useSignIn": "Войти через аккаунт",
   "mcp.connect.keyDescription":
-    "Вставьте учётные данные из своего аккаунта {name}. OpenBot подключится с ними и сохранит их на {host}.",
+    "Вставьте учётные данные для {name}. OpenBot подключится с ними и сохранит их на {host}.",
   "mcp.connect.thisComputer": "данном компьютере",
   "mcp.connect.noCredentialDescription":
     "{name} не запрашивает учётные данные. OpenBot один раз подключится, чтобы узнать, какие инструменты он предлагает.",
@@ -53,7 +53,8 @@ export const messages = {
   "mcp.status.noAnswer": "Нет ответа",
   "mcp.status.didNotStart": "Не запустился",
   "mcp.status.unreachable": "Недоступен",
-  "mcp.server.providerLimitNote": "Только Claude и Codex: сервер с рабочей папкой не передаётся другим провайдерам.",
+  "mcp.server.providerLimitNote":
+    "Некоторые провайдеры не получают этот сервер, потому что не могут запустить его в рабочей папке.",
   "mcp.server.runtimeDownloading":
     "Скачивается среда выполнения, с которой запускается сервер STDIO. Пока скачивание не завершится, сервер может не запуститься.",
   "mcp.server.runtimeDownloadingProgress":
@@ -91,7 +92,7 @@ export const messages = {
   "mcp.panel.removePassthroughVariable": "Удалить передаваемую переменную {position}",
   "mcp.panel.workingDirectory": "Рабочий каталог",
   "mcp.panel.workingDirectoryDescription":
-    "Агенты Claude и Codex и проверка подключения запускают сервер здесь. Оставьте поле пустым, чтобы дать этот сервер всем провайдерам: другие провайдеры не могут задать каталог, поэтому пропускают сервер, у которого он указан.",
+    "Агенты и проверка подключения запускают сервер здесь. Оставьте поле пустым, чтобы дать этот сервер всем провайдерам: некоторые провайдеры не могут задать каталог, поэтому пропускают сервер, у которого он указан.",
   "mcp.panel.endpointTitle": "Конечная точка",
   "mcp.panel.endpointDescription": "С HTTP MCP-сервером может работать любой провайдер.",
   "mcp.panel.serverUrl": "Адрес сервера (URL)",

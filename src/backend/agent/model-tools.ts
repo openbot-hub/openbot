@@ -16,6 +16,7 @@ import {
   composedCustomModelId,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
+  firstChatModel,
   sameAgentModelChoice,
 } from "@openbot/contracts/ipc";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
@@ -47,7 +48,7 @@ function providerDefault(
 }
 
 function preferredDefault(provider: AgentProvider, own: AgentModelOption[]): AgentModelOption | null {
-  return own.find((model) => model.id === defaultProviderModel(provider)) ?? own[0] ?? null;
+  return own.find((model) => model.id === defaultProviderModel(provider)) ?? firstChatModel(own) ?? null;
 }
 
 export type ProviderAccountRows = (provider: AgentProvider) => ProviderAccountStatus[] | undefined;

@@ -735,6 +735,8 @@ export const messages = defineMessages("error.provider", {
     "This {provider} account is already in the list ({account}), but it needs a new sign-in. Choose Sign in again for it in Server settings → Providers.",
   "error.provider.accountNeedsSignInFromBrowser":
     "Google signed in with a {provider} account that is already in the list ({account}) but needs a new sign-in. Choose Sign in again for it. To add another account, select Add account with code, then choose the account on the Google page.",
+  "error.provider.claudeAccountAlreadyAdded":
+    "This Claude account is already connected. To add a different Claude account, sign out of the Claude website in your browser, then add the account again.",
   "error.provider.accountDefault": "The first {provider} account cannot be removed.",
   "error.provider.accountUsesKey":
     "This {provider} account uses the saved API key and has no sign-in. Change the key in Server settings → Providers.",

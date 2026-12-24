@@ -1266,6 +1266,18 @@ through a local proxy and a copy of the user's Grok login without its refresh to
 `bun run smoke:grok-agent` checks that an agent can still use a skill, the file and terminal tools,
 a subagent and git, and that the user's `config.toml` value wins.
 
+Grok must ask OpenBot before a tool that needs approval, so that the agent's access decides. The
+`--permission-mode default` argument is not sufficient: Grok also reads `permissions.defaultMode` from
+`~/.claude/settings.json`, and the value `auto` starts its Auto mode. Then Grok's own reviewer decides, and
+a refused call fails with "Auto mode blocked this action" before OpenBot sees it (#18789). After each
+session that Grok opens or restores, `openedSessionNotice` in `acp-flavor.ts` sends
+`_x.ai/yolo_mode_changed` with `yolo_mode` and `auto_mode` set to `false`. Grok's terminal app uses the same
+message for a mode change, but the Grok documentation does not describe it. The mode is lost when the Grok
+process ends, so OpenBot sends the message again after a restore. No `_meta` field or environment
+variable turned this Auto mode off on Grok CLI 1.0.116. `bun run test:grok-auto-mode` runs the real CLI
+against a local stand-in model, with no account, and reports in `.openbot-build/grok-auto-mode-e2e/`.
+Run it after a change of the Grok CLI: `GROK_CLI=<path>` selects a version.
+
 The pinned runtime is OpenCode 2 (`@opencode/cli`). Its platform tarballs carry no licence file, so
 the stage step copies `LICENSE` from the `opencode-ai` tarball that `licensePackage` in
 `native-runtime.lock.json` names. Every OpenCode install on the computer shares
@@ -1690,6 +1702,16 @@ version with `--version`. OpenBot never searches `PATH`, because the Antigravity
 `agy_acp_server` from the ACP registry; an install of it is not used (`legacyExecutableNames`), and
 `antigravityTakesStateFolders` (1.5.3 and later) gates the accounts after the first.
 
+The CLI drops each `resource_link` item of an MCP tool result, so an app tool that answers only with a
+file link gives the model an empty output (checked with 1.5.19 and 1.6.4, #18884). For Antigravity
+agents, the sign-in proxy (`resourceLinksAsText`) and the stdio relay (`mcpResourceLinksAsText` in the
+flavor) send the item as text, with the JSON that `openbot.tool_call` gives
+(`src/backend/mcp-resource-links.ts`). The model still loses the links of an HTTP server with no
+sign-in or with its own `Authorization` header, of the GitHub connector, of a stdio server of a
+**Workspace only** agent, and of a JSON answer over 1 MB (`JSON_REWRITE_LIMIT`).
+`bun run test:mcp-resource-links --agy=<path>` checks this with a real CLI. Remove the change when the
+CLI passes these links on.
+
 The 1.5 CLI offers its Claude and GPT models to every client, so the flavor sends OpenBot's own
 `clientInfo`. (1.4 offered them only to a client named `zed`.)
 
@@ -1798,6 +1820,12 @@ the log of that process (`sessionSignInRefusal`, by its process ID) before it as
 
 An agent that just moved back up to Gemini does not wait in these two cases. It goes back down to the
 lower backup after the quick tries, or at once when Gemini needs a sign-in (`#leavesMoveUp`).
+
+A teammate's reply whose turn does not start fails, for any provider, but it keeps `unreadReply` in its
+saved delivery (#37724). OpenBot tries it again after 1, 5 and 15 minutes. It goes back to the queue
+only for the try, so a waiting reply does not block a new chat, a compaction, a provider change or a
+delete. The next turn in that chat gives an unread reply to the agent one time (`unread-replies.ts`),
+and then the tries stop. A new chat does not get it.
 
 CLI 1.5.30, 1.5.32 and 1.6.2 write these lines. `scripts/antigravity-expired-token-e2e.ts` and
 `scripts/antigravity-refused-sign-in-routine-e2e.ts` check the three cases, and
@@ -3132,6 +3160,15 @@ turn open. So Stop sends `abort` first, then answers the open dialogs of the tur
 other order, the model could start one more step. OpenBot also cancels up to 100 dialogs that open after
 Stop and shows no card for them. Later ones go to the user, so an extension that asks again without end
 cannot keep Pi busy. `scripts/pi-steer-e2e.ts` tests this.
+
+Command Code refuses a request with no session ID (`session_id_required`). For a custom endpoint on a
+`commandcode.ai` host, `pi-custom-endpoints.ts` registers a `CommandCode-Session-Id` header with a
+placeholder, and the `before_provider_headers` hook of the extension replaces it with the ID of the Pi
+session. The placeholder limits the header to that endpoint, because the hook event does not name the
+endpoint. A header that the user saved stays. Pi's own `sendSessionAffinityHeaders` is not enough: Pi
+sends no session ID when it compacts
+([earendil-works/pi#10022](https://github.com/earendil-works/pi/issues/10022)).
+`scripts/custom-provider-pi-harness-e2e.ts` tests this.
 
 Managed Pi archives come from official GitHub releases and use the published SHA-256 digest.
 Sign-in opens Pi in a host terminal. Close Pi after sign-in to refresh models in OpenBot.

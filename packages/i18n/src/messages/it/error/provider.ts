@@ -767,6 +767,8 @@ export const messages = {
     "Questo account {provider} è già nell’elenco ({account}), ma richiede un nuovo accesso. Scegli Accedi di nuovo per questo account in Impostazioni server → Provider.",
   "error.provider.accountNeedsSignInFromBrowser":
     "Google ha usato un account {provider} già nell’elenco ({account}), ma che richiede un nuovo accesso. Scegli Accedi di nuovo per questo account. Per aggiungere un altro account, scegli Aggiungi account con codice e poi l’account nella pagina di Google.",
+  "error.provider.claudeAccountAlreadyAdded":
+    "Questo account Claude è già connesso. Per aggiungere un altro account Claude, esci dal sito di Claude nel browser, poi aggiungi di nuovo l'account.",
   "error.provider.accountDefault": "Il primo account {provider} non può essere rimosso.",
   "error.provider.accountUsesKey":
     "Questo account {provider} usa la chiave API salvata e non ha un accesso. Cambia la chiave in Impostazioni server → Provider.",

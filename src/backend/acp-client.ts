@@ -153,6 +153,7 @@ import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from 
 import type { McpToolArguments } from "./mcp-probe";
 import {
   type AcpMcpServer,
+  type AcpStdioRelay,
   acpMcpServerName,
   acpMcpServers,
   agentMcpServers,
@@ -164,6 +165,7 @@ import {
   type McpServerSource,
   type McpToolRuntimeSource,
   mcpAgentParam,
+  relaysAcpStdioServer,
   type UsableMcpServer,
   usableMcpServers,
 } from "./mcp-provider-shapes";
@@ -2744,9 +2746,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     let relayedServers: RelayedMcpServers = { own: [], byName: new Map() };
     let retained = false;
     const listsEachOpen = this.#flavor.mcpListedBeforeOpenReply === true && !this.#sessionProcesses;
-    const relaysStdio =
-      this.#flavor.relayStdioMcpServers === true ||
-      (this.#flavor.relayStdioMcpServers === "unconfined" && !this.options.confine);
+    const stdioRelay = acpStdioRelay(this.#flavor.relayStdioMcpServers, this.options.confine !== undefined);
     return yield* Effect.acquireUseRelease(
       this.#bridge
         .createSession(
@@ -2777,7 +2777,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               usable,
               ownMcpServerNames,
               this.#flavor.mcpServerName,
-              relaysStdio,
+              stdioRelay,
               Math.max(0, (this.#flavor.mcpServerLimit ?? Number.POSITIVE_INFINITY) - mcp.servers.length),
               this.#mcpConnectionOwner(cwd),
             );
@@ -2811,8 +2811,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const refusedBefore =
               this.#sessionMcpRefusedBy !== null && this.#sessionMcpRefusedBy === this.#initialization;
             let given = handoff.servers;
-            if (relaysStdio) {
-              const relayed = providerResult(yield* Effect.result(this.#relayStdioMcpServers(given, cwd)));
+            if (stdioRelay === "all" || stdioRelay === "working-directory") {
+              const relayed = providerResult(yield* Effect.result(this.#relayStdioMcpServers(given, cwd, stdioRelay)));
               given = relayed.servers;
               closeRelays = relayed.close;
               relayedServers = { own: ownMcpServerNames, byName: relayed.byName };
@@ -2851,7 +2851,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const restoredId = resume ? requestedThreadId : undefined;
             const restoreMethod = this.#supportsSessionResume ? "resume" : "load";
             const create = (servers: typeof mcpServers) =>
-              providerCall(() => connection().newSession({ cwd, ...directories, mcpServers: servers, ...meta }));
+              providerSync(connection).pipe(
+                Effect.flatMap((current) =>
+                  providerCall(() => current.newSession({ cwd, ...directories, mcpServers: servers, ...meta })).pipe(
+                    Effect.tap(({ sessionId }) => this.#sendOpenedSessionNotice(current, sessionId)),
+                  ),
+                ),
+              );
             const createThenAttach = (servers: typeof mcpServers) =>
               Effect.gen({ self: this }, function* () {
                 logger.warn(
@@ -3123,6 +3129,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this: AcpAgentClient,
     servers: readonly AcpMcpServer[],
     cwd: string,
+    stdioRelay: AcpStdioRelay,
   ) {
     const used: UsedStdioRelay[] = [];
     const release = ({ key, entry, generation }: UsedStdioRelay) =>
@@ -3151,7 +3158,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     };
     const relayed = yield* Effect.forEach(servers, (server) =>
       Effect.gen({ self: this }, function* () {
-        if ("type" in server) return server;
+        if ("type" in server || !relaysAcpStdioServer(stdioRelay, server)) return server;
         const key = this.#flavor.mcpServersPerDirectory ? JSON.stringify([cwd, server.name]) : null;
         const launch = JSON.stringify([server.command, server.args, server.env, server.cwd]);
         const shared = key === null ? undefined : this.#sharedRelays.get(key);
@@ -3171,6 +3178,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               env: { ...environment(), ...Object.fromEntries(server.env.map(({ name, value }) => [name, value])) },
               cwd: server.cwd ? resolve(cwd, server.cwd) : cwd,
               launchProcess: this.options.launchProcess,
+              resourceLinksAsText: this.#flavor.mcpResourceLinksAsText,
               onStartAbandoned: () =>
                 this.#reportFailedMcpServer(
                   cwd,
@@ -3199,6 +3207,26 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return { servers: relayed, close, byName };
   });
 
+  readonly #sendOpenedSessionNotice = Effect.fn("AcpAgentClient.sendOpenedSessionNotice")(function* (
+    this: AcpAgentClient,
+    connection: ClientSideConnection,
+    sessionId: string,
+  ) {
+    const notice = this.#flavor.openedSessionNotice;
+    if (!notice) return;
+    yield* providerCall(() => connection.extNotification(notice.method, { sessionId, ...notice.params })).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("OpenBot could not send its settings to an open ACP session.", {
+            provider: this.provider,
+            method: notice.method,
+            reason: this.#redact(failureText(failure.cause)),
+          }),
+        ),
+      ),
+    );
+  });
+
   readonly #restoreSessionEffect = Effect.fn("AcpAgentClient.restoreSession")(function* (
     this: AcpAgentClient,
     connection: () => ClientSideConnection,
@@ -3210,7 +3238,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         method === "resume"
           ? current.resumeSession(request satisfies ResumeSessionRequest)
           : current.loadSession(request),
-      );
+      ).pipe(Effect.tap(() => this.#sendOpenedSessionNotice(current, request.sessionId)));
     let failure: unknown;
     let recovery: ReturnType<NonNullable<AcpFlavor["restoreFailure"]>> | "replace-if-refused-again" = null;
     let restored: LoadSessionResponse | ResumeSessionResponse | undefined;
@@ -6552,6 +6580,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       started = true;
       load.then(settle, settle);
       yield* providerCall(() => load).pipe(this.#backgroundTimeout("session/load"));
+      yield* this.#sendOpenedSessionNotice(connection, thread.id);
       if (this.#threads.get(thread.id) === thread) this.#applyBackgroundEntries(thread, updates);
     }).pipe(
       Effect.ensuring(
@@ -7964,6 +7993,13 @@ function startsBackgroundTask(rawOutput: unknown, jobsWakeSession: boolean): boo
   if (jobsWakeSession && startsBackgroundJob(rawOutput)) return true;
   const metadata = getRecord(rawOutput, "metadata");
   return metadata?.status === "running" && (isString(metadata.sessionID) || isString(metadata.shellID));
+}
+
+function acpStdioRelay(policy: AcpFlavor["relayStdioMcpServers"], confined: boolean): AcpStdioRelay {
+  if (policy === true) return "all";
+  if (policy === undefined || (policy === "unconfined" && confined)) return "none";
+  if (confined) return "confined";
+  return policy === "unconfined" ? "all" : "working-directory";
 }
 
 function isSessionNotFound(error: unknown, sessionId: string, flavor: AcpFlavor): boolean {

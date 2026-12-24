@@ -671,6 +671,8 @@ export const messages = {
     "此 {provider} 帳戶已在清單中（{account}），但需要重新登入。請在伺服器設定 → 供應商中為該帳戶選擇「再次登入」。",
   "error.provider.accountNeedsSignInFromBrowser":
     "Google 使用了已在清單中的 {provider} 帳戶（{account}）登入，但該帳戶需要重新登入。請為該帳戶選擇「再次登入」。要新增其他帳戶，請選擇「用驗證碼新增帳號」，然後在 Google 頁面上選擇帳戶。",
+  "error.provider.claudeAccountAlreadyAdded":
+    "此 Claude 帳戶已連線。要新增其他 Claude 帳戶，請先在瀏覽器中登出 Claude 網站，然後重新新增該帳戶。",
   "error.provider.accountDefault": "無法移除第一個 {provider} 帳戶。",
   "error.provider.accountUsesKey":
     "此 {provider} 帳號使用已儲存的 API 金鑰，沒有登入。請在伺服器設定 → 供應商中更改金鑰。",

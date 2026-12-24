@@ -754,6 +754,8 @@ export const messages = {
     "Bu {provider} hesabı zaten listede ({account}), ancak yeniden oturum açılması gerekiyor. Sunucu ayarları → Sağlayıcılar bölümünde bu hesap için Tekrar oturum aç'ı seçin.",
   "error.provider.accountNeedsSignInFromBrowser":
     "Google, zaten listede olan ({account}) ancak yeniden oturum açılması gereken bir {provider} hesabıyla oturum açtı. Bu hesap için Tekrar oturum aç'ı seçin. Başka bir hesap eklemek için Kodla hesap ekle'yi seçin, ardından Google sayfasında hesabı seçin.",
+  "error.provider.claudeAccountAlreadyAdded":
+    "Bu Claude hesabı zaten bağlı. Başka bir Claude hesabı eklemek için tarayıcınızda Claude web sitesinden çıkış yapın, ardından hesabı yeniden ekleyin.",
   "error.provider.accountDefault": "İlk {provider} hesabı kaldırılamaz.",
   "error.provider.accountUsesKey":
     "Bu {provider} hesabı kayıtlı API anahtarını kullanır ve oturum açma içermez. Anahtarı Sunucu ayarları → Sağlayıcılar bölümünde değiştirin.",

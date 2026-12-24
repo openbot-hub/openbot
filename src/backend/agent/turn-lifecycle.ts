@@ -204,6 +204,7 @@ import { fileChangePaths, shellReadPaths, shellWorkFolders, ThreadFileHistory } 
 import {
   cancelledImageRequestFailure,
   continuesInNewSession,
+  isCodexCompactionError,
   isCodexContextOverflow,
   isCodexLiveSearchFallback,
   isCodexRefusedCompaction,
@@ -335,6 +336,7 @@ const SAFETY_BLOCK_REASON_LIMIT = 160;
 interface SafetyBlock {
   provider: AgentProviderId;
   stopsConversation: boolean;
+  inCompaction: boolean;
 }
 
 const STOPPED_CONVERSATION_TEXT = {
@@ -357,6 +359,7 @@ function safetyBlock(provider: AgentProviderId, error: DynamicRecord | null | un
   return {
     provider,
     stopsConversation: provider === "codex" && error?.codexErrorInfo === "misalignmentPolicyViolation",
+    inCompaction: isCodexCompactionError(provider, getString(error, "message") ?? ""),
   };
 }
 
@@ -737,6 +740,7 @@ export class TurnLifecycle {
   readonly #freshSessionTurns = new Set<string>();
   readonly #refusedRequestTurns = new Set<string>();
   readonly #contextFullTurns = new Set<string>();
+  readonly #compactionRefusedTurns = new Set<string>();
   readonly #turnRetries = new Map<string, number>();
   readonly #retriedAnswers = new Map<string, Set<string>>();
   readonly #failedAttempts = new Map<string, string>();
@@ -1128,6 +1132,7 @@ export class TurnLifecycle {
     this.#freshSessionTurns.clear();
     this.#refusedRequestTurns.clear();
     this.#contextFullTurns.clear();
+    this.#compactionRefusedTurns.clear();
     this.#turnRetries.clear();
     this.#retriedAnswers.clear();
     this.#failedAttempts.clear();
@@ -3378,7 +3383,9 @@ export class TurnLifecycle {
           isCodexSafetyBlock(source.provider, endError)
         ) {
           this.#turnErrors.set(turnId, endMessage);
-          this.#safetyBlockedTurns.set(turnId, safetyBlock(source.provider, endError));
+          if (isCodexRefusedCompaction(source.provider, endMessage, getString(endError, "codexErrorInfo")))
+            this.#compactionRefusedTurns.add(turnId);
+          else this.#safetyBlockedTurns.set(turnId, safetyBlock(source.provider, endError));
         }
         if (status === "failed" && !this.#turnErrors.has(turnId)) {
           this.#hooks.emitFailure?.({
@@ -3400,6 +3407,7 @@ export class TurnLifecycle {
         if (this.#compaction.isCompactionTurn(threadId, turnId)) {
           this.#runningTurns.delete(turnId);
           this.#forgetItemTurns(turnId);
+          this.#noteRefusedCompaction(agentId, threadId, turnId, source.provider, endError);
           this.#compaction.finish(agentId, threadId, status);
           return;
         }
@@ -3684,16 +3692,25 @@ export class TurnLifecycle {
           });
           return;
         }
-        if (notification.method === "error" && isCodexRefusedCompaction(source.provider, message)) {
+        const compactionRefused =
+          notification.method === "error" &&
+          isCodexRefusedCompaction(source.provider, message, getString(error, "codexErrorInfo"));
+        if (
+          compactionRefused ||
+          (notification.method === "error" &&
+            isCodexCompactionError(source.provider, message) &&
+            isCodexSafetyBlock(source.provider, error))
+        ) {
           logger.warn("The provider refused to compact a chat.", {
             agentId,
             provider: source.provider,
             message: shortenDiagnostic(this.#hooks.redactMcp(message)),
           });
           if (
+            agentId &&
             threadId &&
             errorTurnId &&
-            this.#compaction.providerRefused(threadId, errorTurnId, agentProviderName(source.provider))
+            this.#noteRefusedCompaction(agentId, threadId, errorTurnId, source.provider, error)
           )
             return;
         }
@@ -3724,6 +3741,10 @@ export class TurnLifecycle {
             !(threadId && this.#compaction.isCompactionTurn(threadId, errorTurnId))
           ) {
             this.#contextFullTurns.add(errorTurnId);
+            return;
+          }
+          if (compactionRefused) {
+            this.#compactionRefusedTurns.add(errorTurnId);
             return;
           }
           if (
@@ -4615,22 +4636,26 @@ export class TurnLifecycle {
       const imageLimitRepeated =
         imageLimitChat !== null && this.#imageLimitedChats.get(imageLimitChat.key) === imageLimitChat.model;
       const contextFull = this.#contextFullTurns.delete(turnId) && running !== undefined && status === "failed";
+      const compactionRefused =
+        this.#compactionRefusedTurns.delete(turnId) && running !== undefined && status === "failed";
       const knownRefusal = contextFull
         ? sourceText("error.provider.codexContextFull", { provider: agentProviderName("codex") })
-        : running !== undefined &&
-            status === "failed" &&
-            reportedError !== undefined &&
-            reportedError !== running.promptBlock
-          ? refusedSessionFailure(
-              running.client.provider,
-              reportedError,
-              {
-                contextWindow: running.client.contextWindow?.(threadId) ?? null,
-                localServer: running.client.servesLocalModel?.(threadId) ?? false,
-              },
-              imageLimitRepeated,
-            )
-          : null;
+        : compactionRefused
+          ? sourceText("error.provider.codexCompactionRefused", { provider: agentProviderName("codex") })
+          : running !== undefined &&
+              status === "failed" &&
+              reportedError !== undefined &&
+              reportedError !== running.promptBlock
+            ? refusedSessionFailure(
+                running.client.provider,
+                reportedError,
+                {
+                  contextWindow: running.client.contextWindow?.(threadId) ?? null,
+                  localServer: running.client.servesLocalModel?.(threadId) ?? false,
+                },
+                imageLimitRepeated,
+              )
+            : null;
       const cancelledImageFailure =
         knownRefusal === null &&
         running !== undefined &&
@@ -4666,7 +4691,7 @@ export class TurnLifecycle {
         ? yield* this.#dropSafetyBlockedTurn(
             block,
             agentId,
-            running?.acted === false && !running.carriedHistory ? running.client : null,
+            running?.acted === false && !running.carriedHistory && !block.inCompaction ? running.client : null,
             threadId,
             turnId,
             reportedError ?? "",
@@ -4760,8 +4785,6 @@ export class TurnLifecycle {
         deliveries.length > 0 &&
         (taskTurn || !this.#conversation.isExecutionThread(snapshot.threadId)) &&
         deliveries.every(({ delivery }) => !this.#refusedRetries.has(delivery.id));
-      const compactionRefused =
-        refused && reportedError !== undefined && isCodexRefusedCompaction(running.client.provider, reportedError);
       if (runsAgainAfterRefusal && !(compactionRefused ? running.wroteOutput : running.produced)) {
         if ((contextFull || compactionRefused) && !taskTurn)
           this.#hooks.emitError(
@@ -5973,6 +5996,7 @@ export class TurnLifecycle {
     this.#failoverTurns.delete(turnId);
     this.#compactionFailures.delete(turnId);
     this.#contextFullTurns.delete(turnId);
+    this.#compactionRefusedTurns.delete(turnId);
     this.#noUpdateTurns.delete(turnId);
     this.#taskStartTurns.delete(turnId);
   }
@@ -6020,6 +6044,27 @@ export class TurnLifecycle {
     const publicThreadId = threadId === null ? null : this.#conversation.publicThreadId(agentId, threadId);
     if (this.#conversation.isSideThread(publicThreadId)) return "sideThread";
     return this.#conversation.isExecutionThread(publicThreadId) ? "linkedChat" : "mainChat";
+  }
+
+  #noteRefusedCompaction(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    provider: AgentProviderId,
+    error: DynamicRecord | null | undefined,
+  ): boolean {
+    const message = getString(error, "message") ?? "";
+    if (isCodexRefusedCompaction(provider, message, getString(error, "codexErrorInfo"))) {
+      const name = agentProviderName(provider);
+      return this.#compaction.providerRefused(threadId, turnId, {
+        notice: sourceText("error.backend.contextCompactionRefused", { provider: name }),
+        stoppedNotice: sourceText("error.backend.contextCompactionRefusedStopped", { provider: name }),
+      });
+    }
+    const block = safetyBlock(provider, error);
+    if (!block.inCompaction || !block.stopsConversation) return false;
+    const notice = safetyBlockText(block, message, false, this.#conversationPlace(agentId, threadId));
+    return this.#compaction.providerRefused(threadId, turnId, { notice, stoppedNotice: notice });
   }
 
   #showKeptSafetyBlock(agentId: string, threadId: string | null, turnId: string): void {
