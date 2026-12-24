@@ -363,7 +363,7 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     cliName: "Pi CLI",
     onboardingDescription: "Included with OpenBot",
     signInMessage:
-      "Pi has no model yet. Open Providers (Server settings > Providers on a server), open “Custom provider”, click “Add” and set “Runs on” to Pi. On a server, an owner or admin does this in the desktop or web app. You can also use /login in Pi on the host computer.",
+      "Pi has no model yet. Open Providers (Server settings > Providers on a server), open “Custom provider”, click “Add” and set “Runs on” to Pi. On a server, an owner or admin does this in the desktop or web app. You can also use /login in Pi on the host computer. Close Pi when sign-in is complete.",
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,

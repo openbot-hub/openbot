@@ -838,7 +838,7 @@ export const messages = {
   "error.provider.piToolInvalid": "A ferramenta retornou um resultado inválido.",
   "error.provider.piSignIn": "Use /login no Pi no computador anfitrião. Feche o Pi quando o login terminar.",
   "error.provider.piSetup":
-    "O Pi ainda não tem nenhum modelo. Abra Provedores (Configurações de servidor > Provedores em um servidor), abra “Provedor customizado”, clique em “Adicionar” e defina “Executa em” como Pi. Em um servidor, um proprietário ou administrador faz isso no app para desktop ou web. Você também pode usar /login no Pi no computador anfitrião.",
+    "O Pi ainda não tem nenhum modelo. Abra Provedores (Configurações de servidor > Provedores em um servidor), abra “Provedor customizado”, clique em “Adicionar” e defina “Executa em” como Pi. Em um servidor, um proprietário ou administrador faz isso no app para desktop ou web. Você também pode usar /login no Pi no computador anfitrião. Feche o Pi quando o login terminar.",
   "error.provider.museBusy": "A sessão do Muse Code está ocupada.",
   "error.provider.museStopped": "O cliente Muse Code não está rodando.",
   "error.provider.museUnexpectedProvider": "O Muse Code retornou um provedor de modelo inesperado.",
