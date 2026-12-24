@@ -2,18 +2,25 @@ import type { AgentMessage } from "@openbot/ui/data";
 import { createEffect } from "solid-js";
 import type { TeammateThreads } from "../../awaiting-replies";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
+import type { ConversationThreads } from "../conversation/conversation-types";
+import type { AgentThreadTabsState } from "./agent-thread-tabs";
 import { type ThreadWaits, taskWaitsFor } from "./conversation-threads";
 
-export function teammateThreads(
-  tasks: AgentTasks,
-  waits: ThreadWaits,
-  canChat: (agentId: string) => boolean,
-): TeammateThreads {
+export function teammateThreads(input: {
+  tasks: AgentTasks;
+  tabs: AgentThreadTabsState;
+  waits: ThreadWaits;
+  canChat: (agentId: string) => boolean;
+  threads: (agentId: string) => ConversationThreads | undefined;
+}): TeammateThreads {
+  const { tasks, tabs, waits, canChat, threads } = input;
   return {
     task: (agentId, taskId) => tasks.snapshot(agentId)?.tasks.find((task) => task.id === taskId),
     waitsFor: (task) => taskWaitsFor(task, waits),
     canStop: canChat,
     stop: (agentId, taskId) => void tasks.stopTask(agentId, taskId),
+    threads,
+    hold: tabs.hold,
   };
 }
 

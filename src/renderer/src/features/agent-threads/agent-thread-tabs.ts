@@ -41,6 +41,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   const seen = new Set<string>();
   const viewedArchives = new Map<string, string>();
   const [messageFocus, setMessageFocus] = createSignal<ThreadMessageFocus | null>(null);
+  const [held, setHeld] = createSignal<HeldThread | null>(null);
   const sessionStart = new Date().toISOString();
 
   const storedTabs = (agentId: string): AgentThreadTabs => tabsByServer()[serverId()]?.[agentId] ?? NO_TABS;
@@ -514,6 +515,14 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     await restore(agentId, id);
   }
 
+  function hold(agentId: string, taskId: string): () => void {
+    const beside = { agentId, taskId };
+    setHeld(beside);
+    return () => {
+      setHeld((current) => (current === beside ? null : current));
+    };
+  }
+
   function forgetAgent(agentId: string): void {
     forgetPendingThreadDeletes(serverId(), agentId);
     writeThreadsSeenThrough(serverId(), agentId, null);
@@ -524,9 +533,26 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   createEffect(
     () => {
       const agentId = activeAgentId();
-      return agentId ? [activeId(agentId), ...sideIds(agentId)].join("\n") : "";
+      const beside = held()?.taskId;
+      return [...(agentId ? [activeId(agentId), ...sideIds(agentId)] : []), ...(beside ? [beside] : [])].join("\n");
     },
     (key) => tasks.showConversations(key ? key.split("\n") : []),
+  );
+
+  createEffect(
+    () => {
+      const beside = held();
+      if (!beside) return null;
+      return {
+        ...beside,
+        listed: tasks.snapshot(beside.agentId) !== undefined,
+        read: tasks.conversation(beside.taskId) !== undefined,
+      };
+    },
+    (beside) => {
+      if (beside && !beside.listed) void tasks.loadTasks(beside.agentId);
+      if (beside && !beside.read) tasks.openTask(beside.agentId, beside.taskId);
+    },
   );
 
   let reading: ReadonlySet<string> = new Set();
@@ -641,8 +667,14 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     branch,
     openAt,
     messageFocus,
+    hold,
     forgetAgent,
   };
+}
+
+interface HeldThread {
+  agentId: string;
+  taskId: string;
 }
 
 export interface ThreadMessageFocus {

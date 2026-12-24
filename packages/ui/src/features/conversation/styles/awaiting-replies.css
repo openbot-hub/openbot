@@ -36,6 +36,7 @@
 }
 
 .awaiting-replies-item {
+  position: relative;
   align-items: center;
 }
 
@@ -57,15 +58,11 @@
   line-height: var(--openbot-leading-md);
 }
 
-.awaiting-replies-item:has(> .awaiting-replies-result:not([hidden])) {
-  flex-wrap: wrap;
-}
-
-.awaiting-replies-text.awaiting-replies-toggle {
+.awaiting-replies-text.awaiting-replies-row {
+  position: static;
   height: auto;
   justify-content: flex-start;
   border: 0;
-  border-radius: var(--openbot-radius-sm);
   background: transparent;
   padding: 0;
   color: inherit;
@@ -73,29 +70,29 @@
   text-align: start;
 }
 
-.awaiting-replies-chevron {
-  width: var(--openbot-icon-xs);
-  height: var(--openbot-icon-xs);
-  flex: 0 0 auto;
-  align-self: center;
-  color: var(--openbot-text-muted);
-  transition: rotate var(--openbot-duration-fast) var(--openbot-ease-out);
+.awaiting-replies-row::after {
+  position: absolute;
+  inset: 0 calc(-1 * var(--openbot-space-2));
+  border-radius: var(--openbot-radius-md);
+  content: "";
+  transition: background-color var(--openbot-duration-fast) ease;
 }
 
-.awaiting-replies-toggle[aria-expanded="true"] .awaiting-replies-chevron {
-  rotate: 180deg;
+.awaiting-replies-row:hover::after {
+  background: var(--openbot-hover);
 }
 
-.awaiting-replies-result:not([hidden]) {
-  max-height: 240px;
-  flex: 1 0 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--openbot-space-1) 0 var(--openbot-space-3);
-  padding-inline-start: calc(var(--openbot-icon-md) + var(--openbot-space-2) + var(--task-list-mark-inset));
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
+.awaiting-replies-row[aria-pressed="true"]::after {
+  background: color-mix(in srgb, var(--openbot-text-primary) 9%, transparent);
+}
+
+.awaiting-replies-text.awaiting-replies-row:focus-visible {
+  outline: 0;
+  box-shadow: none;
+}
+
+.awaiting-replies-row:focus-visible::after {
+  box-shadow: inset 0 0 0 1px var(--openbot-text-muted);
 }
 
 .awaiting-replies-name {
@@ -117,7 +114,7 @@
   white-space: nowrap;
 }
 
-.awaiting-replies-toggle:hover .awaiting-replies-preview {
+.awaiting-replies-row:is(:hover, [aria-pressed="true"]) .awaiting-replies-preview {
   color: var(--openbot-text-secondary);
 }
 
@@ -159,6 +156,7 @@
 
 .awaiting-replies-stop-icon {
   position: absolute;
+  z-index: 1;
   inset: 50% auto auto 50%;
   opacity: 0;
   transform: translate(-50%, -50%);
@@ -178,6 +176,7 @@
 .awaiting-replies-open,
 .awaiting-replies-steer,
 .awaiting-replies-stop {
+  z-index: 1;
   flex: 0 0 auto;
 }
 
@@ -192,7 +191,7 @@
   }
 
   .awaiting-replies-stop-icon,
-  .awaiting-replies-chevron {
+  .awaiting-replies-row::after {
     transition: none;
   }
 

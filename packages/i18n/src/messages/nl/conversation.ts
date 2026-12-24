@@ -150,6 +150,7 @@ export const messages = {
   "conversation.sidePanel.pane.settings": "Agentinstellingen",
   "conversation.sidePanel.pane.question": "Zijvraag",
   "conversation.sidePanel.pane.subagent": "Subagent",
+  "conversation.sidePanel.pane.teammate": "Thread van teamgenoot",
   "conversation.sideQuestion.emptyTitle": "Vraag iets over deze chat",
   "conversation.sideQuestion.emptyBody":
     "{name} leest deze chat om te antwoorden. Niets hiervan gaat terug naar de chat.",

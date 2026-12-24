@@ -144,6 +144,7 @@ export const messages = {
   "conversation.sidePanel.pane.settings": "助手設定",
   "conversation.sidePanel.pane.question": "旁路提問",
   "conversation.sidePanel.pane.subagent": "子助手",
+  "conversation.sidePanel.pane.teammate": "隊友的討論串",
   "conversation.sideQuestion.emptyTitle": "詢問有關這段對話的問題",
   "conversation.sideQuestion.emptyBody": "{name} 會讀取這段對話來回答。這裡的內容不會回到對話中。",
   "conversation.sideQuestion.messages": "旁路提問訊息",

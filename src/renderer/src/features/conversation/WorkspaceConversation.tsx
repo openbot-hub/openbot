@@ -16,7 +16,7 @@ import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/mess
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { withWholePromptText } from "@openbot/team-client/runtime-attention";
-import type { AgentMessage } from "@openbot/ui/data";
+import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
 import { unloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
 import { sidebarAgentWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
@@ -308,10 +308,9 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   });
 
   const compactTaskContext = createMemo(() => {
-    const agent = activeAgent();
     const server = activeServer();
-    if (!agent || !server || !serverSupportsCapability(server, "context-compact-v1")) return undefined;
-    return (taskId: string) => turnsPort().agent.compactTaskContext({ agentId: agent.id, taskId }, server.id);
+    if (!server || !serverSupportsCapability(server, "context-compact-v1")) return undefined;
+    return (agentId: string, taskId: string) => turnsPort().agent.compactTaskContext({ agentId, taskId }, server.id);
   });
 
   const conversationAgent = createMemo(() => {
@@ -498,9 +497,9 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     const queue = activeQueue();
     return agent && queue ? withoutSideThreadTurns(queue, agentTasks.snapshot(agent.id)?.tasks ?? []) : queue;
   });
-  const threads = createMemo((): ConversationThreads | undefined => {
-    const agent = activeAgent();
+  const threadsOf = (agent: AgentProfile | undefined): ConversationThreads | undefined => {
     if (!agent || !agentTasks.available()) return undefined;
+    const compactContext = compactTaskContext();
     return conversationThreads({
       canChat: canChatWithAgent(agent.id),
       agent: { id: agent.id, updatedAt: agent.updatedAt ?? agent.time },
@@ -513,22 +512,25 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
       onRespondApproval: (approval, decision, options) =>
         respondToApprovalRequest(approval.agentId, approval.requestId, decision, options),
       contextStates: threadContextStates,
-      onCompactContext: compactTaskContext(),
+      onCompactContext: compactContext && ((taskId) => compactContext(agent.id, taskId)),
       onOpenMainMessage: (messageId) => openAgentMessage(agent.id, messageId),
     });
-  });
+  };
+  const threads = createMemo(() => threadsOf(activeAgent()));
   createTeammateThreadLoading({ tasks: () => agentTasks, messages: activeMessages });
   const shownTeammateThreads = createMemo(() =>
     agentTasks.available()
-      ? teammateThreads(
-          agentTasks,
-          {
+      ? teammateThreads({
+          tasks: agentTasks,
+          tabs: agentThreads,
+          waits: {
             approvals: approvals(),
             prompts: Object.values(pendingPrompts()).filter((event) => event?.type === "prompt"),
             takeovers: pendingTakeovers(),
           },
-          canChatWithAgent,
-        )
+          canChat: canChatWithAgent,
+          threads: (agentId) => threadsOf(agentList().find((agent) => agent.id === agentId)),
+        })
       : undefined,
   );
   const openThreadId = () => threads()?.open?.threadId;

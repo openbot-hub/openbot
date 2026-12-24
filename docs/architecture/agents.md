@@ -2009,7 +2009,8 @@ such a thread, its running and waiting requests end and do not move to the owner
 gets a note for each one, which says that it must not send the request again unless the user asks. A
 follow-up has the same limits as a new thread; when it is refused, it does not go to the main chat. A
 completed turn of the thread stays read, as delegated work in the main chat does. The waiting list above the composer shows one row for each thread
-with its title, progress, result, Open and Stop (`src/renderer/src/awaiting-replies.ts`).
+with its title, progress and Stop (`src/renderer/src/awaiting-replies.ts`). A row opens its thread in the
+side panel, beside the sender's chat ([Side panel](side-panel.md)).
 
 A question that stops a teammate also goes to the agent that asked for the work
 (`src/backend/agent/teammate-question-relay.ts`). When a turn that handles a teammate request opens

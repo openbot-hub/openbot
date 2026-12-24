@@ -146,6 +146,7 @@ export const messages = {
   "conversation.sidePanel.pane.settings": "Pengaturan agen",
   "conversation.sidePanel.pane.question": "Pertanyaan sampingan",
   "conversation.sidePanel.pane.subagent": "Subagen",
+  "conversation.sidePanel.pane.teammate": "Utas rekan tim",
   "conversation.sideQuestion.emptyTitle": "Tanyakan tentang obrolan ini",
   "conversation.sideQuestion.emptyBody":
     "{name} membaca obrolan ini untuk menjawab. Isi percakapan di sini tidak masuk ke obrolan tersebut.",

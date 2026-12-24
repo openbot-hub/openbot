@@ -2,7 +2,7 @@ import { canPreviewAttachment, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
 import { Input } from "@openbot/ui";
-import type { AgentMessage } from "@openbot/ui/data";
+import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { contextUsageView } from "@openbot/ui/features/conversation/ContextUsage";
 import { AgentThreadView } from "@openbot/ui/features/conversation/threads/AgentThreadView";
@@ -15,7 +15,7 @@ import { useShowAcpNotes } from "../../acp-notes-preference";
 import { actionToast } from "../../action-toast";
 import { useShowAgentSteps } from "../../agent-steps-preference";
 import { toAgentMessages } from "../../app-message-projection";
-import { threadAwaitingReplies } from "../../awaiting-replies";
+import { teammateThreadResults, threadAwaitingReplies, withThreadResults } from "../../awaiting-replies";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
@@ -28,7 +28,7 @@ import { shownVisualReply } from "./chat-visual-url";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
-import type { SideThread } from "./conversation-types";
+import type { ConversationThreads, SideThread } from "./conversation-types";
 import { useThreadDashboardPageCard } from "./DashboardPageChatCard";
 import { splitDroppedItems } from "./dropped-files";
 import { useThreadMarketplaceSuggestionCard } from "./MarketplaceSuggestionChatCard";
@@ -46,7 +46,17 @@ import { createTurnSteps } from "./turn-steps";
 import { createTurnStreamHold } from "./turn-stream-hold";
 import { useTurnTrace } from "./turn-trace";
 
-export function ConversationSideThread(props: { threadId: string; resizer: JSX.Element }) {
+export interface SideThreadTeammate {
+  agent: AgentProfile | undefined;
+  threads: ConversationThreads | undefined;
+  onOpenChat: () => void;
+}
+
+export function ConversationSideThread(props: {
+  threadId: string;
+  teammate?: SideThreadTeammate | undefined;
+  resizer: JSX.Element;
+}) {
   const {
     props: view,
     openExternalMessageUrl,
@@ -83,8 +93,12 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const backdropAction = useMessageBackdropAction(conversationRuntime(view));
+  const agent = () => (props.teammate ? props.teammate.agent : view.agent);
+  const threads = () => (props.teammate ? props.teammate.threads : view.threads);
+  const forOwnThread = <Value,>(value: () => Value): Value | undefined => (props.teammate ? undefined : value());
+  const panelId = untrack(() => (props.teammate ? "teammate-thread-panel" : "side-thread-panel"));
   const threadBackgroundWorkSince = (taskId: string | undefined) =>
-    taskId === undefined ? undefined : view.backgroundWorkSince?.(taskId);
+    props.teammate || taskId === undefined ? undefined : view.backgroundWorkSince?.(taskId);
   const { t, errorMessage } = useText();
   const { card: nearPaymentCard } = useNearPaymentApproval(() => nearWalletApi(view.server, view.runtime));
   const { card: cardPaymentCard } = useCardPaymentApproval(
@@ -99,20 +113,33 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
       });
     },
   });
-  const thread = (): SideThread | undefined => view.threads?.side.thread(props.threadId);
-  const item = () => view.threads?.side.tabs.find((tab) => tab.id === props.threadId);
+  const thread = (): SideThread | undefined => threads()?.side.thread(props.threadId);
+  const item = () =>
+    (props.teammate ? threads()?.header.threads : threads()?.side.tabs)?.find((tab) => tab.id === props.threadId);
   const awaiting = createMemo(() => threadAwaitingReplies(thread()?.task, view.agents, view.agentWaits, view.queue));
+  const threadResults = createMemo(() => {
+    const leadId = view.agent?.id;
+    return props.teammate && leadId ? teammateThreadResults(props.threadId, leadId, view.messages, view.queue) : [];
+  });
+  const openedResult = (message: AgentMessage): AgentMessage => {
+    const marker = message.actionMarker;
+    if (marker?.kind !== "agent-message" || marker.direction !== "outgoing") return message;
+    return { ...message, actionMarker: { ...marker, expanded: true } };
+  };
   const convertedMessages = createMemo(() => {
     const messages = thread()?.conversation?.messages.filter((message) => message.questionPrompt?.resolution !== null);
-    return messages ? toAgentMessages(messages, view.agent?.id) : [];
+    if (!messages) return [];
+    const results = threadResults();
+    if (results.length === 0) return toAgentMessages(messages, agent()?.id);
+    return toAgentMessages(withThreadResults(messages, results), agent()?.id).map(openedResult);
   });
   const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
   const streamHeld = createTurnStreamHold(() => thread()?.task.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
   const shownMessages = createMemo(() =>
     view.responseStyle === "natural"
-      ? naturalThreadRows(messages, view.agent?.provider, streamHeld, showAcpNotes())
-      : classicThreadRows(messages, view.agent?.provider),
+      ? naturalThreadRows(messages, agent()?.provider, streamHeld, showAcpNotes())
+      : classicThreadRows(messages, agent()?.provider),
   );
   const placedPages = createPlacedPages(
     shownMessages,
@@ -127,7 +154,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
   });
   const turnTrace = useTurnTrace({
     turnSteps,
-    agentName: () => view.agent?.name,
+    agentName: () => agent()?.name,
     agents: () => view.agents,
   });
   const showAgentSteps = useShowAgentSteps();
@@ -175,7 +202,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     const conversation = panel()?.closest<HTMLElement>(".conversation-panel");
     if (!conversation) return;
     const takeDrop = (event: DragEvent) => {
-      if (!(event.target instanceof Element) || !event.target.closest(SIDE_DROP_TARGETS)) return;
+      if (!(event.target instanceof Element) || !event.target.closest(`#${panelId}, ${SIDE_DROP_TARGETS}`)) return;
       const rect = panel()?.getBoundingClientRect();
       if (!rect || event.clientX < rect.left || event.clientX > rect.right) return;
       if (event.clientY < rect.top || event.clientY > rect.bottom) return;
@@ -197,14 +224,23 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
       ? threadComposer.afterUploads(key, () => threadQueue.save(key))
       : threadComposer.send(side, text, key);
   }
+  const queueTeammate = () => {
+    const shownAgent = props.teammate?.agent;
+    const shownThreads = props.teammate?.threads;
+    return shownAgent && shownThreads ? { agent: shownAgent, threads: shownThreads } : undefined;
+  };
   const waitsForAnswer = () => {
     const status = item()?.status;
     return status?.kind === "waiting" && status.reason !== "approval";
   };
+  const openInChat = () => {
+    if (props.teammate) props.teammate.onOpenChat();
+    else movePanelThreadToChat(props.threadId);
+  };
   const answerCard = () =>
     waitsForAnswer() ? (
-      <CardAgent agent={view.agent}>
-        <TaskAnswerCard agentName={view.agent?.name ?? ""} onAnswer={() => movePanelThreadToChat(props.threadId)} />
+      <CardAgent agent={agent()}>
+        <TaskAnswerCard agentName={agent()?.name ?? ""} onAnswer={openInChat} />
       </CardAgent>
     ) : undefined;
   const mcpSignInCard = useThreadMcpSignInCard((body) => thread()?.onSend(body, [], null) ?? Promise.resolve(false));
@@ -215,42 +251,42 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
   const visualReplyCard = useThreadVisualReplyCard(draftKey, undefined, () => props.threadId);
   const questionCard = createThreadQuestionCard({
     agents: () => view.agents,
-    threads: () => view.threads,
+    threads: () => threads(),
     onSelectAgent: (agentId) => view.onSelectAgent(agentId),
     onOpenLink: (url) => void openExternalMessageUrl(url, { fromThread: true }),
     typedAnswers: typedPromptAnswersOf,
   });
   const branch = () => {
-    if (!view.threads?.onBranch) return undefined;
+    if (props.teammate || !threads()?.onBranch) return undefined;
     return (messageId: string) => void branchThread(props.threadId, messageId);
   };
   const threadPins = (taskId: string) => {
-    if (!messagePins.available()) return undefined;
+    if (props.teammate || !messagePins.available()) return undefined;
     return {
       isPinned: (messageId: string) => messagePins.isPinned(taskId, messageId),
       onToggle: (messageId: string, pinned: boolean) => messagePins.set(taskId, messageId, pinned),
     };
   };
   const deleteMessage = () => {
-    const remove = view.threads?.onDeleteMessage;
+    const remove = threads()?.onDeleteMessage;
     const taskId = thread()?.task.id;
     if (!remove || !taskId) return undefined;
     return (messageId: string) => remove(taskId, messageId);
   };
   const reply = () => {
-    if (!view.threads?.acceptsReplies) return undefined;
+    if (!threads()?.acceptsReplies) return undefined;
     return (message: AgentMessage) => threadComposer.setReply(draftKey(), message.id);
   };
   const replyTo = () => {
-    const id = view.threads?.acceptsReplies ? draft()?.replyToMessageId : null;
+    const id = threads()?.acceptsReplies ? draft()?.replyToMessageId : null;
     return id ? messages.find((message) => message.id === id) : undefined;
   };
   const selectionActions = (side: SideThread) => ({
-    onSend: (messageId: string, body: string) => side.onSend(body, [], view.threads?.acceptsReplies ? messageId : null),
+    onSend: (messageId: string, body: string) => side.onSend(body, [], threads()?.acceptsReplies ? messageId : null),
     quoteShortcut: deviceQuoteShortcut(view.platform),
   });
   const branchSource = (side: SideThread, agentName: string): AgentThreadBranchSource | undefined => {
-    const source = view.threads?.branchSource(side.task);
+    const source = forOwnThread(() => threads()?.branchSource(side.task));
     if (!source) return undefined;
     return {
       throughMessageId: source.throughMessageId,
@@ -259,16 +295,16 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
     };
   };
   const shown = () => {
-    const agent = view.agent;
+    const shownAgent = agent();
     const current = thread();
-    return agent && current ? { agent, thread: current } : undefined;
+    return shownAgent && current ? { agent: shownAgent, thread: current } : undefined;
   };
   return (
     <aside
       ref={setPanel}
-      id="side-thread-panel"
+      id={panelId}
       class="browser-panel side-thread-panel"
-      aria-label={t("conversation.threads.view.label", { title: item()?.title ?? "" })}
+      aria-label={t("conversation.threads.view.label", { title: item()?.title ?? thread()?.task.title ?? "" })}
     >
       {props.resizer}
       <Input
@@ -282,22 +318,22 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
       <Show when={shown()}>
         {(current) => (
           <AgentThreadView
-            readOnly={view.threads?.readOnly}
-            routineTasks={view.threads?.tasks}
-            loadThreadMessage={view.threads?.loadThreadMessage}
+            readOnly={threads()?.readOnly}
+            routineTasks={threads()?.tasks}
+            loadThreadMessage={threads()?.loadThreadMessage}
             task={current().thread.task}
             readingPlaces={readingPlaces()}
             failureText={view.server && view.server.kind !== "local" ? remoteAgentError : undefined}
-            limit={view.threads?.limit ?? 1}
+            limit={threads()?.limit ?? 1}
             agent={current().agent}
             agents={view.agents}
             messages={shownMessages()}
             placedPages={placedPages()}
-            skills={installedSkills()}
-            skillsLoadFailed={installedSkillsLoadFailed()}
+            skills={forOwnThread(installedSkills)}
+            skillsLoadFailed={forOwnThread(installedSkillsLoadFailed)}
             mcpServers={mcpServers()}
-            browserTabs={taggableBrowserTabs()}
-            threads={taggableThreads()}
+            browserTabs={forOwnThread(taggableBrowserTabs)}
+            threads={forOwnThread(taggableThreads)}
             onOpenTag={openTaggedReference}
             draft={draft()?.text ?? ""}
             draftAttachments={draft()?.attachments}
@@ -317,7 +353,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
                   : attachmentAction(attachment, "open"),
               )
             }
-            onAttachFiles={view.threads?.acceptsFiles ? openPicker : undefined}
+            onAttachFiles={threads()?.acceptsFiles ? openPicker : undefined}
             voice={threadVoice(draftKey())}
             focusRequest={focusRequest()}
             mediaSource={view.runtime?.attachmentMedia}
@@ -359,7 +395,7 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
               visualReplyCard(message, quote) ??
               mcpSignInCard(message) ??
               marketplaceCard(message) ??
-              settingLinkCard(message) ??
+              forOwnThread(() => settingLinkCard(message)) ??
               dashboardPageCard(message) ??
               paymentRecordCard(message) ??
               questionCard(message)
@@ -386,10 +422,10 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
             onReply={reply()}
             replyTo={replyTo()}
             onCancelReply={() => threadComposer.setReply(draftKey(), null)}
-            queue={threadQueue.view(current().thread.task, draftKey())}
+            queue={threadQueue.view(current().thread.task, draftKey(), queueTeammate())}
             awaiting={awaiting()}
             selectionActions={selectionActions(current().thread)}
-            subagents={{ selectedId: shownSubagentId(), onOpen: toggleSubagentPanel }}
+            subagents={forOwnThread(() => ({ selectedId: shownSubagentId(), onOpen: toggleSubagentPanel }))}
           />
         )}
       </Show>
@@ -397,4 +433,4 @@ export function ConversationSideThread(props: { threadId: string; resizer: JSX.E
   );
 }
 
-const SIDE_DROP_TARGETS = "#side-thread-panel, .attachment-drop-overlay, .agent-folders-chat-drop";
+const SIDE_DROP_TARGETS = ".attachment-drop-overlay, .agent-folders-chat-drop";

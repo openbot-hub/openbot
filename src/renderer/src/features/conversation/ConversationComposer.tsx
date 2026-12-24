@@ -62,7 +62,6 @@ import {
   ContextUsageMeter,
   contextUsageView,
 } from "@openbot/ui/features/conversation/ContextUsage";
-import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { type OpenWaitItem, OpenWaits } from "@openbot/ui/features/conversation/OpenWaits";
 import { SpeakingBar } from "@openbot/ui/features/conversation/SpeakingBar";
 import { localizeTeammateAnswer, teammateTurnIds } from "@openbot/ui/features/conversation/teammate-reply-labels";
@@ -116,6 +115,8 @@ export function ConversationComposer() {
     retryUpload,
     awaitingReplies,
     dismissAwaitingReplies,
+    shownTeammateThread,
+    toggleTeammateThread,
     stopAwaitingReply,
     openWaitingAgent,
     composerFocusRequest,
@@ -714,18 +715,6 @@ export function ConversationComposer() {
       </Show>
     );
   }
-  function teammateResult(body: string) {
-    return (
-      <MarkdownMessageText
-        body={body}
-        agents={props.agents}
-        skills={installedSkills()}
-        agentText
-        onSelectAgent={props.onSelectAgent}
-        onOpenLink={(url) => void openExternalMessageUrl(url)}
-      />
-    );
-  }
   function ComposerBody() {
     return (
       <div class={["composer-wrap", { "conversation-covered": sideThreadOpen() }]} inert={sideThreadOpen()}>
@@ -750,7 +739,8 @@ export function ConversationComposer() {
                 onOpenAgent={openWaitingAgent}
                 onOpenChannel={channel ? undefined : props.onOpenChannel}
                 onOpenThread={channel ? undefined : props.onSelectAgent}
-                renderResult={channel ? undefined : teammateResult}
+                onShowThread={channel || !props.teammateThreads ? undefined : toggleTeammateThread}
+                shownThreadId={shownTeammateThread()?.taskId}
                 onSteer={
                   props.activeTurnId && !channel && steers() && !steerRefused() ? props.onSteerQueuedMessage : undefined
                 }

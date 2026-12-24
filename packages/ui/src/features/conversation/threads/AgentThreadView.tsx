@@ -228,7 +228,7 @@ export interface AgentThreadQueue {
   editBusy: boolean;
   onSteer?: ((deliveryId: string) => void) | undefined;
   onCancel: (deliveryId: string) => void;
-  onEdit: (delivery: QueueDelivery) => void;
+  onEdit?: ((delivery: QueueDelivery) => void) | undefined;
   onCancelEdit: () => void;
   onReorder: (deliveryIds: string[]) => void;
 }
@@ -746,10 +746,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       avatarSeed: senderId,
     };
   };
-  const [openAgentMessages, setOpenAgentMessages] = createSignal<ReadonlySet<string>>(new Set());
+  const [toggledAgentMessages, setToggledAgentMessages] = createSignal<ReadonlySet<string>>(new Set());
   const toggleAgentMessage = (messageId: string) =>
-    setOpenAgentMessages((open) => {
-      const next = new Set(open);
+    setToggledAgentMessages((toggled) => {
+      const next = new Set(toggled);
       if (!next.delete(messageId)) next.add(messageId);
       return next;
     });
@@ -757,7 +757,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const marker = message.actionMarker;
     if (marker?.kind !== "agent-message" || !props.onSelectAgent) return undefined;
     if (message.body.trim() === "") return marker;
-    return { ...marker, expanded: openAgentMessages().has(marker.messageId) };
+    return { ...marker, expanded: toggledAgentMessages().has(marker.messageId) !== (marker.expanded === true) };
   };
   const changeMarker = (message: AgentMessage) => {
     const marker = message.actionMarker;
@@ -1492,7 +1492,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           canSteer={Boolean(props.task?.activeTurnId)}
                           onSteer={queue().onSteer}
                           onCancel={(deliveryId) => queue().onCancel(deliveryId)}
-                          onEdit={(delivery) => queue().onEdit(delivery)}
+                          onEdit={queue().onEdit}
                           onReorder={(deliveryIds) => queue().onReorder(deliveryIds)}
                         />
                       )}

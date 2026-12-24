@@ -1,7 +1,9 @@
 import { withCurrentAgentNames } from "@openbot/contracts/chat-tag-references";
 import {
+  AGENT_EXCHANGE_ITEM_TYPE,
   type AgentTask,
   type ChannelTask,
+  type ConversationMessage,
   isQueuedAgentReply,
   type QueueDelivery,
   type QueueSnapshot,
@@ -13,10 +15,10 @@ import {
   type AwaitingReplyState,
   awaitingReplyEnded,
 } from "@openbot/ui/features/conversation/AwaitingReplies";
-import { localizeTeammateReply } from "@openbot/ui/features/conversation/teammate-reply-labels";
 import type { SidebarAgentWait } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarWaitReason } from "@openbot/ui/features/sidebar/sidebar-types";
 import { currentText } from "@openbot/ui/text";
+import type { ConversationThreads } from "./features/conversation/conversation-types";
 
 const PREVIEW_LIMIT = 160;
 
@@ -34,6 +36,8 @@ export interface TeammateThreads {
   waitsFor: (task: AgentTask) => SidebarWaitReason | undefined;
   canStop: (agentId: string) => boolean;
   stop: (agentId: string, taskId: string) => void;
+  threads: (agentId: string) => ConversationThreads | undefined;
+  hold: (agentId: string, taskId: string) => () => void;
 }
 
 export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyItem[] {
@@ -50,7 +54,6 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
       ...(reply
         ? {
             preview: previewText(replyResult(reply.text), input.agents),
-            result: localizeTeammateReply(reply.text, t),
             detail: readsNext,
             deliveryId: reply.id,
           }
@@ -114,12 +117,7 @@ export function agentAwaitingReplies(input: AgentAwaitingInput): AwaitingReplyIt
           threadRow(
             {
               ...row,
-              ...(result
-                ? {
-                    preview: previewText(replyResult(result.body), input.agents),
-                    result: localizeTeammateReply(result.body, t),
-                  }
-                : {}),
+              ...(result ? { preview: previewText(replyResult(result.body), input.agents) } : {}),
               ...(threadState === "asked" && row.agent ? { deliveryId: delivery.id } : { stoppable: false }),
             },
             delivery.recipientAgentId,
@@ -173,6 +171,72 @@ function channelRequestRows(
       },
     ];
   });
+}
+
+export function teammateThreadResults(
+  taskId: string,
+  leadId: string,
+  messages: readonly AgentMessage[],
+  queue: QueueSnapshot | undefined,
+): ConversationMessage[] {
+  const answered = new Map<string, string>();
+  for (const { exchange } of messages) {
+    const delivery = exchange?.deliveries[0];
+    if (exchange?.direction !== "outgoing" || exchange.recipientThread?.taskId !== taskId || !delivery) continue;
+    if (!stoppedDelivery(delivery.status) && delivery.status !== "failed")
+      answered.set(exchange.messageId, delivery.recipientAgentId);
+  }
+  const sent = (
+    message: Pick<ConversationMessage, "id" | "text" | "attachments" | "createdAt">,
+    requestId: string,
+    teammateId: string,
+  ): ConversationMessage => ({
+    id: `sent-${message.id}`,
+    author: "system",
+    source: "system",
+    text: message.text,
+    attachments: message.attachments,
+    createdAt: message.createdAt,
+    status: "completed",
+    itemType: AGENT_EXCHANGE_ITEM_TYPE,
+    exchange: {
+      direction: "outgoing",
+      messageId: message.id,
+      senderAgentId: teammateId,
+      recipientAgentIds: [leadId],
+      replyToMessageId: requestId,
+      expectsReply: false,
+      deliveries: [{ id: message.id, recipientAgentId: leadId, status: "completed", position: null, error: null }],
+    },
+  });
+  const received = messages.flatMap(({ id, body, attachments, exchange, actionMarker }) => {
+    const requestId = exchange?.direction === "incoming" ? exchange.replyToMessageId : null;
+    const teammateId = requestId ? answered.get(requestId) : undefined;
+    if (!requestId || !teammateId || exchange?.senderAgentId !== teammateId || actionMarker?.kind !== "agent-message")
+      return [];
+    return [sent({ id, text: body, attachments, createdAt: actionMarker.timestamp }, requestId, teammateId)];
+  });
+  const queued = (queue?.deliveries ?? []).flatMap((delivery) => {
+    const requestId = isQueuedAgentReply(delivery) ? delivery.replyToMessageId : null;
+    const teammateId = requestId ? answered.get(requestId) : undefined;
+    if (!requestId || !teammateId || received.some((message) => message.id === `sent-${delivery.id}`)) return [];
+    return [sent(delivery, requestId, teammateId)];
+  });
+  return [...received, ...queued];
+}
+
+export function withThreadResults(
+  thread: readonly ConversationMessage[],
+  results: readonly ConversationMessage[],
+): ConversationMessage[] {
+  const shown = [...thread];
+  for (const result of results) {
+    const text = result.text.trim();
+    if (thread.some((message) => message.author === "assistant" && message.text.includes(text))) continue;
+    const next = shown.findIndex((message) => message.createdAt > result.createdAt);
+    shown.splice(next < 0 ? shown.length : next, 0, result);
+  }
+  return shown;
 }
 
 export function threadAwaitingReplies(

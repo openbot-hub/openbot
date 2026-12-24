@@ -145,6 +145,7 @@ export const messages = {
   "conversation.sidePanel.pane.settings": "การตั้งค่าเอเจนต์",
   "conversation.sidePanel.pane.question": "คำถามข้างเคียง",
   "conversation.sidePanel.pane.subagent": "เอเจนต์ย่อย",
+  "conversation.sidePanel.pane.teammate": "เธรดของเพื่อนร่วมทีม",
   "conversation.sideQuestion.emptyTitle": "ถามเกี่ยวกับแชทนี้",
   "conversation.sideQuestion.emptyBody": "{name} จะอ่านแชทนี้เพื่อตอบ สิ่งที่อยู่ตรงนี้จะไม่ถูกส่งกลับเข้าไปในแชท",
   "conversation.sideQuestion.messages": "ข้อความของคำถามข้างเคียง",

@@ -84,6 +84,7 @@ import type {
   ConversationTarget,
   RightPanelMode,
   SidePanelPane,
+  SideThread,
 } from "./conversation-types";
 import {
   clearQuotedTextHighlight,
@@ -381,6 +382,8 @@ export function createConversationViewScope(props: ConversationProps) {
     removeSplitPane,
     moveSidePanelPane,
     panelSubagentId,
+    panelTeammateThread,
+    openTeammateThread,
     openMeetTranscript,
     openSubagentPanel,
     panelThreadId,
@@ -863,6 +866,25 @@ export function createConversationViewScope(props: ConversationProps) {
     },
   );
   const shownSubagentId = () => (paneShown("subagent") ? panelSubagentId() : null);
+  const shownTeammateThread = () => (paneShown("teammate") ? panelTeammateThread() : null);
+  const teammateThreadMissing = (agentId: string, taskId: string) => {
+    const threads = props.teammateThreads?.threads(agentId);
+    return threads !== undefined && threads.tasks.length > 0 && !threads.side.thread(taskId);
+  };
+  function toggleTeammateThread(agentId: string, taskId: string) {
+    if (shownTeammateThread()?.taskId === taskId) closeSidePanelPane("teammate");
+    else if (teammateThreadMissing(agentId, taskId)) props.onSelectAgent(agentId, taskId);
+    else openTeammateThread({ agentId, taskId });
+  }
+  createEffect(
+    () => {
+      const shown = shownTeammateThread();
+      return shown !== null && teammateThreadMissing(shown.agentId, shown.taskId);
+    },
+    (missing) => {
+      if (missing) closeSidePanelPane("teammate");
+    },
+  );
   function toggleSubagentPanel(subagentId: string) {
     if (shownSubagentId() === subagentId) closeSidePanelPane("subagent");
     else openSubagentPanel(subagentId);
@@ -1377,7 +1399,7 @@ export function createConversationViewScope(props: ConversationProps) {
     },
     thread: {
       openDraftKey: () => threadComposer.openDraftKey(),
-      besideDraftKey,
+      besideDraftShown: (key) => besideThreadOf(key) !== undefined,
       appendTranscript: (key, text) => {
         threadComposer.setText(key, appendVoiceTranscript(threadComposer.draft(key).text, text));
         requestDraftFocus(key);
@@ -1386,10 +1408,8 @@ export function createConversationViewScope(props: ConversationProps) {
         flush();
         const threads = props.threads;
         if (!threads) return;
-        const besideId =
-          key !== threadComposer.openDraftKey() && key === besideDraftKey() ? shownPanelThreadId() : null;
-        const destination = besideId === null ? threads : threads.side.thread(besideId);
-        if (!destination || (besideId === null && threadComposer.openDraftKey() !== key)) return;
+        const destination = threadComposer.openDraftKey() === key ? threads : besideThreadOf(key);
+        if (!destination) return;
         if (threadQueue.editsDraft(key)) {
           await threadComposer.afterUploads(key, () => threadQueue.save(key));
         } else await threadComposer.send(destination, threadComposer.draft(key).text.trim(), key);
@@ -1453,16 +1473,19 @@ export function createConversationViewScope(props: ConversationProps) {
     focusComposer();
     void startVoiceRecording(threadComposer.openDraftKey());
   };
-  function besideDraftKey(): string | undefined {
-    const id = activeRightPanel() === "thread" ? shownPanelThreadId() : null;
-    return id === null ? undefined : threadComposer.sideDraftKey(id);
+  function besideThreadOf(key: string): SideThread | undefined {
+    const threadId = activeRightPanel() === "thread" ? shownPanelThreadId() : null;
+    if (threadId !== null && threadComposer.sideDraftKey(threadId) === key) return props.threads?.side.thread(threadId);
+    const teammate = shownTeammateThread();
+    if (teammate === null || threadComposer.sideDraftKey(teammate.taskId) !== key) return undefined;
+    return props.teammateThreads?.threads(teammate.agentId)?.side.thread(teammate.taskId);
   }
   function requestDraftFocus(key: string): void {
     if (threadComposer.openDraftKey() === key) setThreadFocusRequest((current) => current + 1);
-    else if (besideDraftKey() === key) setBesideFocusRequest((current) => current + 1);
+    else if (besideThreadOf(key)) setBesideFocusRequest((current) => current + 1);
   }
   const threadDraftShown = (key: string | undefined) =>
-    key === threadComposer.openDraftKey() || (key !== undefined && key === besideDraftKey());
+    key === threadComposer.openDraftKey() || (key !== undefined && besideThreadOf(key) !== undefined);
   const threadVoiceOwned = (key: string | undefined) =>
     key !== undefined && voicePhase() !== "idle" && voiceThreadKey() === key;
   createEffect(
@@ -3542,7 +3565,11 @@ export function createConversationViewScope(props: ConversationProps) {
     paneShown,
     moveSidePanelPane,
     panelSubagentId,
+    panelTeammateThread,
+    openTeammateThread,
     shownSubagentId,
+    shownTeammateThread,
+    toggleTeammateThread,
     shownPanelThreadId,
     openPanelThread,
     closePanelThread,

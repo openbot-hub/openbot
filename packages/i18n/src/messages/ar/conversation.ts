@@ -165,6 +165,7 @@ export const messages = {
   "conversation.sidePanel.pane.settings": "إعدادات الوكيل",
   "conversation.sidePanel.pane.question": "سؤال جانبي",
   "conversation.sidePanel.pane.subagent": "وكيل فرعي",
+  "conversation.sidePanel.pane.teammate": "سلسلة الزميل",
   "conversation.sideQuestion.emptyTitle": "اسأل عن هذه الدردشة",
   "conversation.sideQuestion.emptyBody": "يقرأ {name} هذه الدردشة للإجابة. لا يعود أي شيء هنا إليها.",
   "conversation.sideQuestion.messages": "رسائل السؤال الجانبي",
