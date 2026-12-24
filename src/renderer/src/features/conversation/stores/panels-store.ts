@@ -65,6 +65,7 @@ interface OpeningFileTab {
 
 export interface SidePanelState {
   transcript?: { id: string; createdAt?: string | undefined };
+  fileError?: string | undefined;
   panes: readonly SidePanelPane[];
   selected: SidePanelPane | null;
   files: readonly SidePanelFile[];
@@ -131,6 +132,7 @@ export interface PanelsStoreDeps {
   setBrowserWindowBounds: (bounds: BrowserBounds | null) => void;
   sidebarFilePreview: () => SidebarFilePreview | null;
   setSidebarFilePreview: (preview: SidebarFilePreview | null) => void;
+  composerErrorOf: (target: ConversationTarget) => string | undefined;
   setComposerError: (error: string | null, targetOverride?: ConversationTarget) => void;
   nextFilePreviewGeneration: () => number;
   currentFilePreviewGeneration: () => number;
@@ -501,8 +503,20 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
   }
 
   function showFileError(message: string, target: ConversationTarget, threadId: string | undefined): void {
-    if (threadId === undefined) deps.setComposerError(message, target);
-    else actionToast.error(message);
+    if (threadId !== undefined) {
+      actionToast.error(message);
+      return;
+    }
+    updateSidePanel(target.agentId, (state) => ({ ...state, fileError: message }));
+    deps.setComposerError(message, target);
+  }
+
+  function clearShownFileError(ownerAgentId: string): void {
+    const fileError = panels.side[ownerAgentId]?.fileError;
+    if (fileError === undefined) return;
+    const target = { agentId: ownerAgentId, serverId: deps.props.server?.id ?? "local" };
+    updateSidePanel(ownerAgentId, (state) => ({ ...state, fileError: undefined }));
+    if (deps.composerErrorOf(target) === fileError) deps.setComposerError(null, target);
   }
 
   async function previewAttachment(attachment: AttachmentSummary, place: FileTabPlace = "tab") {
@@ -777,7 +791,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
         (error) => {
           if (generation !== deps.currentFilePreviewGeneration()) return;
           fileTabReadFailed(tab, fileMissing(error), () =>
-            deps.setComposerError(filePreviewError(error, path), target),
+            showFileError(filePreviewError(error, path), target, undefined),
           );
         },
       );
@@ -825,6 +839,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
       else files.push(tab);
       return { ...state, files, file: key, selected: null };
     });
+    if (place === "open") clearShownFileError(ownerAgentId);
     deps.setSidebarFilePreview({ ...file, threadId });
     setActiveRightPanel("file-preview", ownerAgentId);
   }

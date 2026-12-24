@@ -355,6 +355,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setBrowserWindowBounds,
     sidebarFilePreview,
     setSidebarFilePreview,
+    composerErrorOf: (target) => untrack(composerErrors)[composerDraftKey(target)],
     setComposerError: setScopedComposerError,
     nextFilePreviewGeneration: () => {
       resources.filePreviewRequestGeneration += 1;

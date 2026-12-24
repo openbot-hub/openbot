@@ -10,8 +10,10 @@ const OWNER = "Chief";
 const OTHER = "Research";
 const FILE = "brief.md";
 const MISSING_TEXT = `Nothing exists at ${FILE} in the agent workspace.`;
+const ATTACHMENT = "AGENTS.md";
+const OTHER_ERROR = "The disk is not connected.";
 const FILE_TAB = ".conversation-panel .side-panel-file-tab";
-const BANNER = ".composer-notice[role=alert]";
+const BANNER = ".composer-stack-card[data-open=true] .composer-notice[role=alert]";
 
 function option(name: string): string | undefined {
   return process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -42,9 +44,10 @@ async function removeFile(page: Page): Promise<void> {
       const preview = agent.previewWorkspaceFile.bind(agent);
       const list = agent.listWorkspaceDirectory.bind(agent);
       document.documentElement.dataset.e2eMissingReads = "0";
-      agent.previewWorkspaceFile = (input) => (input.path === file ? Promise.reject(new Error(text)) : preview(input));
+      const missing = (path: string) => path === file && document.documentElement.dataset.e2eFileBack === undefined;
+      agent.previewWorkspaceFile = (input) => (missing(input.path) ? Promise.reject(new Error(text)) : preview(input));
       agent.listWorkspaceDirectory = (input) => {
-        if (input.path !== file) return list(input);
+        if (!missing(input.path)) return list(input);
         document.documentElement.dataset.e2eMissingReads = String(
           Number(document.documentElement.dataset.e2eMissingReads ?? "0") + 1,
         );
@@ -53,6 +56,18 @@ async function removeFile(page: Page): Promise<void> {
     },
     [FILE, MISSING_TEXT] as const,
   );
+}
+
+async function bringFileBack(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.documentElement.dataset.e2eFileBack = "";
+  });
+}
+
+async function failAttachmentOpen(page: Page, message: string): Promise<void> {
+  await page.evaluate((text) => {
+    window.openbot.agent.openAttachment = () => Promise.reject(new Error(text));
+  }, message);
 }
 
 function missingReads(page: Page): Promise<number> {
@@ -127,6 +142,34 @@ try {
     afterClick,
   );
   await shot(page, "after-tab-click");
+
+  const openFile = page.locator(".conversation-panel").getByRole("button", { name: "Open externally", exact: true });
+  await bringFileBack(page);
+  const filesTab = page.locator(".conversation-panel").getByRole("tab", { name: "Files", exact: true });
+  await filesTab.click({ timeout: WAIT_MS });
+  await page.locator('.side-panel-tab-close[title="Close Files"]').click({ timeout: WAIT_MS });
+  await openFile.waitFor({ timeout: WAIT_MS });
+  const afterReturn = await bannerTexts(page);
+  check(
+    "automatic open: the error of a missing file goes away when the file opens",
+    !afterReturn.some((text) => text.includes(FILE)),
+    afterReturn,
+  );
+  await shot(page, "after-file-return");
+
+  await failAttachmentOpen(page, OTHER_ERROR);
+  await page.getByRole("button", { name: `Open ${ATTACHMENT}`, exact: true }).click();
+  await page.locator(BANNER).first().waitFor({ timeout: WAIT_MS });
+  const otherError = await bannerTexts(page);
+  await selectAgent(page, OTHER);
+  await selectAgent(page, OWNER);
+  await openFile.waitFor({ timeout: WAIT_MS });
+  const afterOther = await bannerTexts(page);
+  check(
+    "automatic open: an error that is not about opening a file stays",
+    otherError.length > 0 && JSON.stringify(afterOther) === JSON.stringify(otherError),
+    { otherError, afterOther },
+  );
 
   check("no page errors", report.errors.length === 0, report.errors);
   report.passed = checks.every((entry) => entry.passed);
