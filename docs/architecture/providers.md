@@ -2406,7 +2406,9 @@ and the user's own older Hermes then cannot read them. `resolveHermesCli` looks 
 `%LOCALAPPDATA%\hermes`, where the Hermes Windows installer puts it. It reads the version from
 `hermes acp --version`, or from `Hermes Agent vX.Y.Z` in `hermes --version` before Hermes 0.14.
 On Windows, it refuses Hermes 0.22.6 to 0.23.5 as `outdated`: these versions run `git` on the ACP
-input pipe while they answer `session/new`, and can then hang (NousResearch/hermes-agent#156777). When
+input pipe while they answer `session/new`, and can then hang (NousResearch/hermes-agent#156777). The
+Microsoft Store and `.appinstaller` package (an alias in `WindowsApps`) has no `git` checkout, so it does
+not hang and OpenBot starts it. It also has no `hermes update`: the Hermes app updates it. When
 another installed Hermes is not affected, OpenBot starts that one. OpenBot cannot update Hermes, so the
 first setup shows Retry in place of Update.
 On Windows, `where.exe` for each provider CLI also searches the User and Machine `PATH` that the registry

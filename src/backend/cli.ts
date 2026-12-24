@@ -32,6 +32,7 @@ const MINIMUM_CLINE_VERSION = [3, 0, 68] as const;
 const MINIMUM_KIMI_VERSION = [1, 52, 0] as const;
 const HERMES_WINDOWS_HANG_SINCE = "0.22.6";
 const HERMES_WINDOWS_HANG_FIXED = "0.23.6";
+const WINDOWS_STORE_FOLDER = /[\\/]WindowsApps[\\/]/iu;
 const OLDEST_CURSOR_ACP_BUILD = "2026.09.28-64d2043";
 
 interface ResolvedCli {
@@ -548,7 +549,7 @@ export const resolveHermesCli: CliResolver<HermesCliInfo, HermesCliResolveInput>
           ? quick
           : yield* Effect.result(read(["--version"]));
       if (Result.isSuccess(attempt)) {
-        if (!hermesHangsOnWindows(attempt.success.version)) return attempt.success;
+        if (!hermesHangsOnWindows(attempt.success)) return attempt.success;
         hangingVersion ??= attempt.success.version;
         continue;
       }
@@ -567,9 +568,10 @@ export const resolveHermesCli: CliResolver<HermesCliInfo, HermesCliResolveInput>
   Effect.catchDefect((cause) => Effect.fail(providerFailure(cause))),
 );
 
-function hermesHangsOnWindows(version: string): boolean {
+function hermesHangsOnWindows({ executable, version }: HermesCliInfo): boolean {
   return (
     process.platform === "win32" &&
+    !WINDOWS_STORE_FOLDER.test(executable) &&
     !olderVersion(version, HERMES_WINDOWS_HANG_SINCE) &&
     olderVersion(version, HERMES_WINDOWS_HANG_FIXED)
   );
