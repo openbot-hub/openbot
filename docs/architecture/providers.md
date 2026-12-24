@@ -789,6 +789,12 @@ Code names its models itself, OpenCode drops models that the stored key cannot u
 free tier when discovery fails, and a custom agent gets the full request timeout. A new provider
 adds its rule there, not in the catalog.
 
+Claude sets `relistWhileRunning`, so a Claude Code that the user updates shows its new models within
+about 10 minutes, without a restart (#37968). Claude lists short names such as `sonnet`, and each
+version gives them its newest model. A session that started before the update still runs the old
+version, so `ClaudeAgentClient` keeps the names of the list that was current at the session's start
+(`modelSdkValues`) and sends the full ID of a model that this list does not have.
+
 ## Provider CLI updates
 
 The runtime manager offers the latest upstream release of each provider CLI. It checks at startup,
