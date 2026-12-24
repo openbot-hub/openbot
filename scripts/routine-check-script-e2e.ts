@@ -362,6 +362,7 @@ async function refuseMisplacedScheduleKeys(): Promise<CaseDetails> {
           },
           fixture.agentId,
           () => false,
+          () => "not_person",
         ),
       );
       return { success: result?.success === true, text: JSON.stringify(result) };
