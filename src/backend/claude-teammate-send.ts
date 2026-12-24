@@ -1,6 +1,5 @@
-import type { HookCallbackMatcher, HookInput } from "@anthropic-ai/claude-agent-sdk";
+import type { HookCallbackMatcher } from "@anthropic-ai/claude-agent-sdk";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
 
 interface OpenBotAgentName {
   readonly id: string;
@@ -9,57 +8,47 @@ interface OpenBotAgentName {
 
 export type OpenBotAgentNames = (agentId: string, turnId: string) => readonly OpenBotAgentName[];
 
-export interface ClaudeTeammateSendHooks {
-  readonly PreToolUse: HookCallbackMatcher;
-  readonly PostToolUse: HookCallbackMatcher;
-}
-
-const SUBAGENT_TOOLS = ["Agent", "Task"];
 const SEND_TOOL = "SendMessage";
-const CLAUDE_PARENT_TARGET = "main";
+const UNKNOWN_AGENT_ANSWER = "No agent named ";
 
 const targetKey = (value: string) => value.trim().toLowerCase();
 
-function refusal(target: string, teammates: readonly OpenBotAgentName[]): string {
-  const [only] = teammates;
-  if (only && teammates.length === 1)
-    return sourceText("error.backend.claudeSendMessageTeammate", { name: only.name, id: only.id });
-  return sourceText("error.backend.claudeSendMessageTeammates", {
-    name: target,
-    ids: teammates.map((teammate) => `"${teammate.id}"`).join(", "),
-  });
+function foundNoAgent(response: unknown): boolean {
+  return (
+    isDynamicRecord(response) &&
+    response.success === false &&
+    isString(response.message) &&
+    response.message.startsWith(UNKNOWN_AGENT_ANSWER)
+  );
 }
 
-export function claudeTeammateSendHooks(
+function teammateNote(target: string, teammates: readonly OpenBotAgentName[]): string {
+  const ids = teammates.map(({ id }) => `"${id}"`).join(", ");
+  const recipient =
+    teammates.length === 1
+      ? `"${target}" is an OpenBot agent. Send the message to it now with openbot.send_message, recipientAgentIds [${ids}].`
+      : `More than one OpenBot agent has the name "${target}". Their ids are ${ids}. Send the message now with openbot.send_message and the id of the agent that you mean in recipientAgentIds.`;
+  return `OpenBot note, not a message from the user. The message was not sent: SendMessage reaches only the subagents that you started. ${recipient} When you answer its request, also give its Message ID as replyToMessageId. Do not mention this note.`;
+}
+
+export function claudeTeammateSendHook(
   selfAgentId: string,
   reachableAgents: () => readonly OpenBotAgentName[],
-): ClaudeTeammateSendHooks {
-  const subagentNames = new Set<string>();
-  const recordSubagent = async (input: HookInput) => {
-    if (input.hook_event_name !== "PostToolUse" || !isDynamicRecord(input.tool_input)) return {};
-    if (SUBAGENT_TOOLS.includes(input.tool_name) && isString(input.tool_input.name))
-      subagentNames.add(targetKey(input.tool_input.name));
-    return {};
-  };
-  const redirectTeammate = async (input: HookInput) => {
-    if (input.hook_event_name !== "PreToolUse" || input.tool_name !== SEND_TOOL) return {};
-    if (!isDynamicRecord(input.tool_input) || !isString(input.tool_input.to)) return {};
-    const target = targetKey(input.tool_input.to);
-    if (target === CLAUDE_PARENT_TARGET || subagentNames.has(target)) return {};
-    const teammates = reachableAgents().filter(
-      (agent) => agent.id !== selfAgentId && (targetKey(agent.id) === target || targetKey(agent.name) === target),
-    );
-    if (teammates.length === 0) return {};
-    return {
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse" as const,
-        permissionDecision: "deny" as const,
-        permissionDecisionReason: refusal(input.tool_input.to.trim(), teammates),
-      },
-    };
-  };
+): HookCallbackMatcher {
   return {
-    PreToolUse: { matcher: SEND_TOOL, hooks: [redirectTeammate] },
-    PostToolUse: { matcher: SUBAGENT_TOOLS.join("|"), hooks: [recordSubagent] },
+    matcher: SEND_TOOL,
+    hooks: [
+      async (input) => {
+        if (input.hook_event_name !== "PostToolUse" || !foundNoAgent(input.tool_response)) return {};
+        if (!isDynamicRecord(input.tool_input) || !isString(input.tool_input.to)) return {};
+        const target = targetKey(input.tool_input.to);
+        const teammates = reachableAgents().filter(
+          ({ id, name }) => id !== selfAgentId && (targetKey(id) === target || targetKey(name) === target),
+        );
+        if (teammates.length === 0) return {};
+        const additionalContext = teammateNote(input.tool_input.to.trim(), teammates);
+        return { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext } };
+      },
+    ],
   };
 }

@@ -264,10 +264,6 @@ export const messages = {
     "Tidak ada agen dengan ID {id}. Dapatkan ID dari openbot.list_agents, lalu coba lagi.",
   "error.backend.agentIdNear":
     "Tidak ada agen dengan ID {id}. Agen {name} memiliki ID {nearId} yang hampir sama. Jika itu agen yang Anda maksud, coba lagi dengan ID agen tersebut.",
-  "error.backend.claudeSendMessageTeammate":
-    'SendMessage hanya menjangkau subagen yang Anda mulai. {name} adalah agen OpenBot: kirim pesan kepadanya dengan openbot.send_message, recipientAgentIds ["{id}"]. Saat menjawab permintaannya, sertakan juga Message ID-nya sebagai replyToMessageId.',
-  "error.backend.claudeSendMessageTeammates":
-    "SendMessage hanya menjangkau subagen yang Anda mulai. Lebih dari satu agen OpenBot bernama {name}. ID mereka adalah {ids}. Kirim ke agen yang Anda maksud dengan openbot.send_message dan ID-nya di recipientAgentIds. Saat menjawab permintaannya, sertakan juga Message ID-nya sebagai replyToMessageId.",
   "error.backend.replyReferenceUnknown":
     "Tidak ada pesan dengan replyToMessageId {id}. Gunakan ID pesan yang Anda balas atau hilangkan replyToMessageId.",
   "error.backend.replyReferenceRequests": "Pesan dari penerima ini dalam giliran ini: {ids}.",

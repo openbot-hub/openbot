@@ -143,7 +143,7 @@ import {
   readClaudeSavedKeySignIn,
   readClaudeStoredSignIn,
 } from "./claude-stored-sign-in";
-import { claudeTeammateSendHooks, type OpenBotAgentNames } from "./claude-teammate-send";
+import { claudeTeammateSendHook, type OpenBotAgentNames } from "./claude-teammate-send";
 import {
   CLAUDE_WORKSPACE_MANAGED_SETTINGS,
   claudeExcludedWriteMessage,
@@ -1298,27 +1298,31 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #queryHooks(config: ThreadConfig, threadId: string): Pick<Options, "hooks"> {
-    const workspace = config.workspaceOnly
-      ? claudeWorkspaceHooks(config.cwd, config.additionalDirectories, config.excludedFolders, () => config.writeAreas)
-      : {};
     const { agentId } = config;
     const teammateSend =
-      config.profileGeneration || config.channelTools || agentId === null
-        ? null
-        : claudeTeammateSendHooks(agentId, () => {
-            const turnId = this.#threads.get(threadId)?.activeTurn?.id;
-            return turnId ? this.#openBotAgents(agentId, turnId) : [];
-          });
-    const preToolUse = [...(workspace.PreToolUse ?? []), ...(teammateSend ? [teammateSend.PreToolUse] : [])];
+      config.channelTools || agentId === null
+        ? []
+        : [
+            claudeTeammateSendHook(agentId, () => {
+              const turnId = this.#threads.get(threadId)?.activeTurn?.id;
+              return turnId ? this.#openBotAgents(agentId, turnId) : [];
+            }),
+          ];
     const hooks: NonNullable<Options["hooks"]> = {
-      ...workspace,
-      ...(preToolUse.length > 0 ? { PreToolUse: preToolUse } : {}),
+      ...(config.workspaceOnly
+        ? claudeWorkspaceHooks(
+            config.cwd,
+            config.additionalDirectories,
+            config.excludedFolders,
+            () => config.writeAreas,
+          )
+        : {}),
       ...(config.profileGeneration
         ? {}
         : {
             SessionStart: [this.#contextAfterCompaction(threadId), lostSkillsAfterCompaction()],
             UserPromptSubmit: [backgroundTaskLanguage(config.channelTools)],
-            PostToolUse: [currentSkillAfterReload(), ...(teammateSend ? [teammateSend.PostToolUse] : [])],
+            PostToolUse: [currentSkillAfterReload(), ...teammateSend],
           }),
     };
     return Object.keys(hooks).length > 0 ? { hooks } : {};
