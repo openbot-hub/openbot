@@ -772,6 +772,8 @@ export const messages = {
   "error.provider.museRequestUnsupported": "Muse Code 服务器请求不受支持。",
   "error.provider.museConnectionFailed": "Muse Code 连接失败。请恢复该对话，以找回它已保存的历史。",
   "error.provider.museChatStopped": "Muse Code 在这次回复中停止了。请重新发送你的消息。",
+  "error.provider.museSessionInUse":
+    "Muse Code 仍在保持之前启动时打开的这个聊天，所以现在无法继续。请等一分钟后重新发送消息。如果仍然不行，请在运行这个智能体的电脑上重启 OpenBot。",
   "error.provider.museUnknownSession": "找不到这个 Muse Code 会话。",
   "error.provider.museInvalidToolResult": "OpenBot 工具结果无效。",
   "error.provider.museMcpRequired": "Muse Code 需要支持会话级别的 MCP 服务器。",

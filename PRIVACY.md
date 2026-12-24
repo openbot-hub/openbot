@@ -186,6 +186,8 @@ them. It also keeps your OpenBot credit records, so that payments and balances c
 If your account got the welcome credits with a Gmail address, it also keeps that address, so that the
 same inbox does not get them again.
 Data on your computers and servers stays there.
+Encrypted copies of the account databases can keep the deleted data for up to 14 more days (see
+[Central data retention](#central-data-retention)).
 Once a day, the account service sends OpenPanel the number of accounts that were active on the
 day before, with no account ID. It counts each account once, on all its computers, phones and
 servers. It does not count an account whose analytics answer is off, an account whose computer has
@@ -828,7 +830,10 @@ The service stores:
   for a refund or a lost dispute, the credit that it took back. The account that invited sees the
   first name and the initial of the last name of each invited account, the day it joined, whether
   it pays now, has no plan or stopped paying, and the credit that the invited account gave it, which is
-  10% of what the invited account paid. It never sees an email or a plan of an invited account. Deleting either account removes these rows.
+  10% of what the invited account paid. It never sees an email or a plan of an invited account. Deleting an
+  account removes its invite code and its invite links to other accounts. The records of the
+  invoices and credits stay with the billing records after you delete the account, with the ID of its
+  empty account record.
 - hosted sites: the hostname, title, description, framework, state, owner account ID, lifecycle
   times, and for each deployment the file list, sizes and content types. The published site files
   are in R2. Anyone can read a published site. Deleting a site removes its files.
@@ -1012,6 +1017,15 @@ Cloudflare runs a maintenance task once each day. The task removes:
 These technical records are normally removed within 24 hours after they become inactive. A failed
 maintenance run can keep them until a later successful run. The task logs only aggregate deletion
 counts. It does not log account IDs, email addresses, IP addresses, tokens, or ticket values.
+
+Once a day, OpenBot makes an encrypted copy of the account service databases (accounts, memberships,
+servers, billing and credit records) and keeps it on an OpenBot server at
+[Hetzner](https://www.hetzner.com) in Germany, outside Cloudflare, to restore the service after a loss
+of data. The copy is encrypted before it leaves the computer that makes it, and that server does not
+have the key. The copy has no sign-in sessions, sign-in codes, chats or files. Each copy is deleted
+after 14 days at most. Data that you delete, and the data of a deleted account, stays in the older
+copies until then. If OpenBot must restore a copy, it deletes again the accounts that were deleted
+after that copy was made.
 
 Replacing or deleting an account avatar or host logo removes the previous R2 object on a best-effort
 basis. Account/device sessions and logical remote sessions deliberately have no time-based expiration.

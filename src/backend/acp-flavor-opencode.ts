@@ -599,6 +599,8 @@ function isOpenCodeEffortGone(error: unknown): boolean {
   );
 }
 
+const OPENCODE_CALL_NAMES_SESSION_SINCE = "2.0.0";
+
 export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   sessionEffortGone: isOpenCodeEffortGone,
   toolPlan: (name, update) =>
@@ -718,6 +720,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   finishedCompaction: openCodeFinishedCompaction,
   messagePerId: true,
   mcpServersPerDirectory: true,
+  sessionProcessesBefore: OPENCODE_CALL_NAMES_SESSION_SINCE,
   mcpConnectLimitMs: 30_000,
   mcpConnectsOneByOnePerUrl: { acrossFoldersBefore: "2.5.0" },
   openToolStallMs: 30 * 60_000,

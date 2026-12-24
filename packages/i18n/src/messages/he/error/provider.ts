@@ -828,6 +828,8 @@ export const messages = {
   "error.provider.museConnectionFailed":
     "החיבור אל Muse Code נכשל. יש לחדש את השיחה כדי לשחזר את ההיסטוריה השמורה שלה.",
   "error.provider.museChatStopped": "Muse Code נעצר במהלך התשובה הזו. יש לשלוח את ההודעה שוב.",
+  "error.provider.museSessionInUse":
+    "Muse Code עדיין משאיר את הצ׳אט הזה פתוח מהפעלה קודמת, ולכן אינו יכול להמשיך אותו כעת. יש להמתין דקה אחת ולשלוח את ההודעה שוב. אם זה לא עוזר, יש להפעיל מחדש את OpenBot במחשב שמריץ את הסוכן הזה.",
   "error.provider.museUnknownSession": "סשן Muse Code לא מוכר.",
   "error.provider.museInvalidToolResult": "תוצאת כלי OpenBot לא תקינה.",
   "error.provider.museMcpRequired": "Muse Code חייב לתמוך בשרתי MCP של סשן.",

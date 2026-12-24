@@ -22,6 +22,7 @@ import { classifyUserError } from "@openbot/user-errors";
 import { Cause, Deferred, Effect, Exit, Result, Schema } from "effect";
 import {
   type AgentProvider,
+  MuseSessionInUseError,
   ProviderExitedBeforeStartError,
   ProviderModelLimitedError,
   ProviderModelNotOfferedError,
@@ -1893,13 +1894,14 @@ export class DrainScheduler {
           const signInRequired = recipient !== undefined && this.#providers.signInRequired(providerForAgent(recipient));
           const leavesSignedOutMoveUp = leavesMoveUp && signInRequired;
           const settingsConflict = error instanceof ProviderSettingsConflictError;
+          const sessionInUse = error instanceof MuseSessionInUseError;
           const providerGone = error instanceof ProviderExitedBeforeStartError && !(yield* this.#providerReturns());
           const exitRetries = providerGone ? 0 : 1;
           const retryLimit =
             error instanceof ProviderExitedBeforeStartError ? exitRetries : SESSION_RESUME_TIMEOUT_RETRIES;
           const resumeTimedOut =
             !leavesSignedOutMoveUp &&
-            (providerStopped || settingsConflict || isRequestTimeout(error, "thread/resume")) &&
+            (providerStopped || settingsConflict || sessionInUse || isRequestTimeout(error, "thread/resume")) &&
             this.#mayRetryResume(
               delivery.recipientAgentId,
               laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }),
@@ -1928,7 +1930,9 @@ export class DrainScheduler {
                   ? "The provider stopped before the turn was sent. Its messages try again."
                   : settingsConflict
                     ? "The provider changed the session while its settings were set. Its messages try again."
-                    : "A session did not open in time. Its messages try again.",
+                    : sessionInUse
+                      ? "Another Muse process still held the session. Its messages try again."
+                      : "A session did not open in time. Its messages try again.",
                 { agentId: delivery.recipientAgentId, provider: error.providerName },
               );
             if (error instanceof ProviderSessionBusyError || resumeTimedOut)

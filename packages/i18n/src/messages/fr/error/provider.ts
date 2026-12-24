@@ -894,6 +894,8 @@ export const messages = {
   "error.provider.museConnectionFailed":
     "La connexion à Muse Code a échoué. Reprenez la conversation pour récupérer son historique enregistré.",
   "error.provider.museChatStopped": "Muse Code s'est arrêté pendant cette réponse. Envoyez à nouveau votre message.",
+  "error.provider.museSessionInUse":
+    "Muse Code garde encore ce chat ouvert depuis un démarrage précédent et ne peut pas le poursuivre maintenant. Attendez une minute et renvoyez votre message. Si cela ne suffit pas, redémarrez OpenBot sur l'ordinateur qui exécute cet agent.",
   "error.provider.museUnknownSession": "Session Muse Code inconnue.",
   "error.provider.museInvalidToolResult": "Résultat d’outil OpenBot non valide.",
   "error.provider.museMcpRequired": "Muse Code doit prendre en charge les serveurs MCP de session.",

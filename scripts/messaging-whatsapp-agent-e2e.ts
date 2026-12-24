@@ -520,6 +520,7 @@ try {
       assert.ok(prompt.includes("Message from the OpenBot user"), "The prompt does not say the user wrote it.");
       assert.ok(prompt.includes("WhatsApp agent"), "The prompt does not name the WhatsApp agent chat.");
       assert.ok(!prompt.includes("This person is not the OpenBot user"), "The prompt treats the owner as a stranger.");
+      assert.ok(!prompt.includes("OpenBot cannot confirm"), "The prompt doubts the owner in their own chat (#38442).");
       const saved = credentials.get(connectionId(agents));
       assert.equal(saved?.whatsappAgentOwnerId, OWNER, "The owner id is not saved for later posts.");
       return { agentId: link.agentId, offset: saved?.whatsappAgentOffset };
