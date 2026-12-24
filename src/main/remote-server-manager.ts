@@ -247,7 +247,7 @@ import {
   TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS,
   type TeamWebRtcClientTransport,
 } from "./team-webrtc-client-transport";
-import { TeamFileStalledError, TRANSFER_RESUME_MILLISECONDS } from "./team-webrtc-file-transfer";
+import { isUploadStall, TRANSFER_RESUME_MILLISECONDS } from "./team-webrtc-file-transfer";
 
 const STOPPED_LOCAL_SERVER_URL = "http://127.0.0.1:0";
 
@@ -3493,11 +3493,10 @@ function sameAppearance(left: ServerAppearance | null | undefined, right: Server
 }
 
 function stoppedUploadError(error: RemoteWorkflowError): RemoteWorkflowError {
-  const { cause } = error;
-  const stopped =
-    cause instanceof TeamFileStalledError || (cause instanceof RemoteRequestError && cause.code === "remote_timeout");
-  if (!stopped) return error;
-  return new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.uploadStopped"), { cause }) });
+  if (!isUploadStall(error.cause)) return error;
+  return new RemoteWorkflowError({
+    cause: new Error(sourceText("error.remote.uploadStopped"), { cause: error.cause }),
+  });
 }
 
 function isOwnServerInvitation(error: RemoteWorkflowError): boolean {

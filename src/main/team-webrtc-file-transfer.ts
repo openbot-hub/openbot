@@ -19,6 +19,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Result, Semaphore } from "effect";
 import { sha256File } from "../backend/file-hash";
 import { recordRestartActivity } from "../backend/restart-activity";
+import { RemoteRequestError } from "./remote-server-errors";
 import { RemoteWorkflowError, remoteCall, remoteDecode, toRemoteWorkflowError } from "./remote-service-effects";
 import type { TeamWebRtcBridge, TeamWebRtcChannel } from "./team-webrtc-bridge";
 import type { PartialUpload, TeamWebRtcHeldUploads } from "./team-webrtc-held-uploads";
@@ -121,6 +122,12 @@ export interface ReceivedWebRtcFile {
 export class TeamFileTooLargeError extends Error {}
 
 export class TeamFileStalledError extends Error {}
+
+export function isUploadStall(cause: unknown): boolean {
+  return (
+    cause instanceof TeamFileStalledError || (cause instanceof RemoteRequestError && cause.code === "remote_timeout")
+  );
+}
 
 export class TeamWebRtcFileTransfer {
   readonly #bridge: TransferPort;
