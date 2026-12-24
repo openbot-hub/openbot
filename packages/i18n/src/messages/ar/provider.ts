@@ -343,6 +343,9 @@ export const messages = {
   "provider.settings.noMatch": "لا يوجد مزوّد يطابق «{query}».",
   "provider.settings.noConnectedMatch": "لا يوجد مزوّد متصل يطابق «{query}».",
   "provider.settings.defaultHint": "تبدأ الوكلاء الجدد بهذا المزوّد.",
+  "provider.settings.defaultModel": "النموذج الافتراضي",
+  "provider.settings.defaultModelHint": "تبدأ الوكلاء الجدد بهذا النموذج.",
+  "provider.settings.useRecommended": "استخدام الموصى به",
   "provider.settings.accountsWaiting": {
     zero: "{accounts}",
     one: "{accounts} · حساب واحد يحتاج إلى تسجيل الدخول",

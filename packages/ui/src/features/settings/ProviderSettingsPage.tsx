@@ -118,6 +118,7 @@ import type {
   AccountUsageWindowRow,
 } from "../account/account-usage-view";
 import { providerUpdateAvailable, providerVersionLabel } from "../provider-updates/provider-update";
+import { type DefaultModelControl, DefaultModelRow, resolveDefaultModel } from "./DefaultModelRow";
 import { DangerZone, DetailHeader, type IntegrationStatus } from "./IntegrationLayout";
 import { type KeyDialogText, OpenCodeKeyDialog, type ProviderKeyApi } from "./OpenCodeKeyDialog";
 
@@ -185,6 +186,7 @@ export interface ProviderSettingsPageProps extends ProviderRowHost {
         onChange: (choice: ProviderDefaultChoice) => void;
       }
     | undefined;
+  defaultModel?: DefaultModelControl | undefined;
   disabled?: boolean | undefined;
   onCancelProviderRestart?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onChooseInstalledCli?: ((provider: ManagedProviderId, installed: boolean) => void | Promise<void>) | undefined;
@@ -330,6 +332,10 @@ function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) 
       ),
     ),
   );
+  const defaultModel = () => {
+    const control = props.defaultModel;
+    return control && resolveDefaultModel(control) ? control : undefined;
+  };
   const connectedRows = () => shown().filter(isConnected);
   const otherRows = () => shown().filter((option) => !isConnected(option));
   const endpoints = () => props.customProviders ?? [];
@@ -354,7 +360,11 @@ function ProviderList(props: ProviderSettingsPageProps & { onOpen: (id: PageId) 
     <>
       <Show when={props.defaultProvider}>
         <ItemGroup class="settings-modal-card">
-          <DefaultProviderRow {...props} />
+          <Show when={defaultModel()} fallback={<DefaultProviderRow {...props} />}>
+            {(control) => (
+              <DefaultModelRow control={control()} customProviders={props.customProviders} disabled={props.disabled} />
+            )}
+          </Show>
         </ItemGroup>
       </Show>
       <SettingsSection

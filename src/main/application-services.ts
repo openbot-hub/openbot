@@ -3009,6 +3009,7 @@ export async function createApplicationServices({
     dashboardPages: dashboardPagesService.forAgents(),
     customWidgets,
     preferredModel: setupState.preferredModel,
+    preferredReasoningEffort: setupState.preferredReasoningEffort,
     developmentDefaults: appVariant === "dev",
     credentials: {
       apiKey: (provider) => providerCredentials.get(provider),
@@ -4745,23 +4746,35 @@ export async function createApplicationServices({
       defaultProvider: {
         get: () =>
           readSetupState(setupFile).pipe(
-            Effect.map((state) => ({
-              provider: service.preferredProvider(),
-              model: state.preferredProvider === service.preferredProvider() ? state.preferredModel : null,
-            })),
+            Effect.map((state) => {
+              const provider = service.preferredProvider();
+              return state.preferredProvider === provider
+                ? { provider, model: state.preferredModel, effort: state.preferredReasoningEffort ?? null }
+                : { provider, model: null, effort: null };
+            }),
           ),
         set: (input) =>
           readSetupState(setupFile).pipe(
             Effect.flatMap((before) => saveAnalyticsDefault(analyticsPreferenceFile, before.completed)),
             Effect.flatMap(() => writeSetupState(setupFile, input)),
-            Effect.tap(() => service.setPreferredProvider(input.preferredProvider, input.preferredModel)),
+            Effect.tap(() =>
+              service.setPreferredProvider(
+                input.preferredProvider,
+                input.preferredModel,
+                input.preferredReasoningEffort,
+              ),
+            ),
             Effect.tap((state) =>
               Effect.sync(() => {
                 for (const window of BrowserWindow.getAllWindows())
                   sendToRenderer(window, IPC_ENDPOINTS.app.setupState, state);
               }),
             ),
-            Effect.map((state) => ({ provider: state.preferredProvider, model: state.preferredModel })),
+            Effect.map((state) => ({
+              provider: state.preferredProvider,
+              model: state.preferredModel,
+              effort: state.preferredReasoningEffort ?? null,
+            })),
           ),
       },
       routineResults: routineResultRuntime,

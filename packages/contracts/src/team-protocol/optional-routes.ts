@@ -92,6 +92,7 @@ import { CUSTOM_PROVIDER_UNREADABLE_CODECS } from "./custom-provider-unreadable-
 import { CUSTOM_WIDGETS_CODECS } from "./custom-widgets-v1";
 import { DASHBOARD_PAGES_CODECS } from "./dashboard-pages-v1";
 import { DASHBOARD_CODECS } from "./dashboard-v1";
+import { DEFAULT_MODEL_CODECS } from "./default-model-v1";
 import { DISCORD_ACCESS_CODECS } from "./discord-access-v1";
 import { EMAIL_DRAFTS_CODECS } from "./email-drafts-v1";
 import { EMAIL_CODECS } from "./email-v1";
@@ -323,6 +324,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...MODEL_VISIBILITY_KEPT_CODECS,
   ...SERVER_AUDIT_CODECS,
   ...PROVIDER_DEFAULT_CODECS,
+  ...DEFAULT_MODEL_CODECS,
   ...DISCORD_ACCESS_CODECS,
   ...HOST_RELEASE_CODECS,
   ...HOST_RESTART_CODECS,

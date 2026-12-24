@@ -315,6 +315,9 @@ export const messages = {
   "provider.settings.noMatch": "אין ספק שתואם ל-״{query}״.",
   "provider.settings.noConnectedMatch": "אין ספק מחובר שתואם ל-״{query}״.",
   "provider.settings.defaultHint": "סוכנים חדשים מתחילים עם הספק הזה.",
+  "provider.settings.defaultModel": "מודל ברירת מחדל",
+  "provider.settings.defaultModelHint": "סוכנים חדשים מתחילים עם המודל הזה.",
+  "provider.settings.useRecommended": "שימוש במומלץ",
   "provider.settings.accountsWaiting": {
     one: "{accounts} · אחד דורש התחברות",
     two: "{accounts} · שניים דורשים התחברות",

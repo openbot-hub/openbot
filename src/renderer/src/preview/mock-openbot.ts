@@ -1740,8 +1740,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
               ],
     }),
     generateSetupAgents: async () => null,
-    saveSetup: async ({ preferredProvider, preferredModel }) => {
-      setupState = { completed: true, preferredProvider, preferredModel };
+    saveSetup: async (input) => {
+      setupState = { completed: true, ...input };
       return clone(setupState);
     },
     onSetupState: () => () => undefined,
@@ -2422,13 +2422,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       setLiveVoiceAccount: async (input) => {
         await api.setLiveVoiceAccount(input);
       },
-      hostDefaultProvider: async () => ({
-        preferredProvider: setupState.preferredProvider,
-        preferredModel: setupState.preferredModel,
-      }),
+      hostDefaultProvider: async () => {
+        const { completed: _completed, ...preference } = setupState;
+        return preference;
+      },
       setHostDefaultProvider: async (input) => {
-        const { preferredProvider, preferredModel } = await api.saveSetup(input);
-        return { preferredProvider, preferredModel };
+        const { completed: _completed, ...preference } = await api.saveSetup(input);
+        return preference;
       },
       usageResets: (provider) => api.providerUsageResets(provider),
       resetUsage: (input) => api.resetProviderUsage(input),

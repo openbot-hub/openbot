@@ -12,6 +12,7 @@ import type {
   AgentModelId,
   AgentModelOption,
   AgentProviderStatus,
+  AgentReasoningEffort,
   AgentStatus,
   AgentSummary,
   CapabilityState,
@@ -556,6 +557,7 @@ export class ProviderRuntime implements ProviderPort {
   #scope = Scope.makeUnsafe();
   #preferredProvider: AgentProvider;
   #preferredModel: AgentModelId | null;
+  #preferredReasoningEffort: AgentReasoningEffort | undefined;
   readonly #restartAttempts = new Map<AgentProvider, number>();
   readonly #signInRechecks = new Map<AgentProvider, { attempts: number; timer: NodeJS.Timeout | null }>();
   readonly #ownSignedOut = new Set<AgentProvider>();
@@ -601,6 +603,7 @@ export class ProviderRuntime implements ProviderPort {
     longStartTimeoutMs?: number;
     preferredProvider: AgentProvider;
     preferredModel?: AgentModelId | null;
+    preferredReasoningEffort?: AgentReasoningEffort | undefined;
     clientFactory: AgentClientFactory | null;
     bundledExecutables: BundledProviderExecutables;
     credentials: ProviderClientContext;
@@ -625,6 +628,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#longStartTimeoutMs = options.longStartTimeoutMs ?? LONG_START_TIMEOUT_MS;
     this.#preferredProvider = options.preferredProvider;
     this.#preferredModel = options.preferredModel ?? null;
+    this.#preferredReasoningEffort = options.preferredReasoningEffort;
     this.#clientFactory = options.clientFactory;
     this.#bundledExecutables = { ...options.bundledExecutables };
     this.#credentials = options.credentials;
@@ -1329,6 +1333,10 @@ export class ProviderRuntime implements ProviderPort {
 
   preferredModel(): AgentModelId | null {
     return this.#preferredModel;
+  }
+
+  preferredReasoningEffort(): AgentReasoningEffort | undefined {
+    return this.#preferredReasoningEffort;
   }
 
   readonly usage = Effect.fn("ProviderRuntime.usage")(function* (
@@ -2088,9 +2096,11 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
     initialized: boolean,
     model: AgentModelId | null,
+    effort: AgentReasoningEffort | undefined,
   ) {
     this.#preferredProvider = provider;
     this.#preferredModel = model;
+    this.#preferredReasoningEffort = effort;
     if (!initialized) return;
     yield* this.ensureProvider(provider).pipe(Effect.ignore);
     const account = this.#accounts.get(provider);

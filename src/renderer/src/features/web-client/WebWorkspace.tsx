@@ -93,6 +93,7 @@ import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { AGENT_HIDDEN_CAPABILITY, AGENT_HIDDEN_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { DASHBOARD_PAGES_CAPABILITY } from "@openbot/contracts/team-protocol/dashboard-pages-v1";
 import { DASHBOARD_CAPABILITY } from "@openbot/contracts/team-protocol/dashboard-v1";
+import { DEFAULT_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/default-model-v1";
 import { EMAIL_DRAFTS_CAPABILITY } from "@openbot/contracts/team-protocol/email-drafts-v1";
 import {
   EMAIL_BCC_CAPABILITY,
@@ -173,6 +174,7 @@ import {
   requestFollowUps,
 } from "@openbot/team-client/follow-ups";
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client/remote-directory";
+import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
 import {
   cancelHostUpdate,
   checkHostForUpdate,
@@ -323,6 +325,7 @@ import { createGlobalSearchVisibility } from "../../global-search-visibility";
 import { createHostSwitch } from "../../host-switch";
 import { createShortcut } from "../../keyboard-shortcut-preference";
 import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
+import { createHostCreationDefault } from "../agents/host-creation-default";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
 import { createFollowUps } from "../follow-ups/FollowUps";
@@ -1640,6 +1643,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     () => workspace.state.host?.hostId ?? "",
   );
   onCleanup(workflowPreviews.dispose);
+  const workflowMedia = createWebAttachmentMedia(
+    workspace.runtime,
+    () => workspace.state.host?.hostId ?? "",
+    undefined,
+    undefined,
+    MOBILE_ATTACHMENT_BYTES,
+  );
+  onCleanup(workflowMedia.dispose);
   const workflowHost = webWorkflowHost({
     request: () => hostRequest(),
     capabilities: () => workspace.state.capabilities,
@@ -1654,7 +1665,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
     githubConnector: githubPort,
     hostId: () => workspace.state.host?.hostId,
-    attachmentMedia: runtime.attachmentMedia,
+    attachmentMedia: workflowMedia,
     previewMedia: workflowPreviews,
     download: (attachmentId) => workspace.runtime.download(attachmentId),
     saveFile: createWebFileSaver(),
@@ -2890,6 +2901,16 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const id = server()?.id;
     return id ? (serverSetupChoices()[id] ?? null) : null;
   };
+  const hostCreationDefault = createHostCreationDefault({
+    serverId: () =>
+      workspace.state.status === "online" && workspace.state.capabilities.includes(DEFAULT_MODEL_CAPABILITY)
+        ? server()?.id
+        : undefined,
+    dialogOpen: agentFormOpen,
+    read: (serverId) => providerAdmin.hostDefaultProviderCalls.hostDefaultProvider(serverId),
+  });
+  const creationPreference = () =>
+    firstAgent() ? (serverSetupChoice() ?? hostCreationDefault()) : (hostCreationDefault() ?? serverSetupChoice());
   const serverOnboarding = () =>
     agentFormOpen() && firstAgent() && serverSetupChoice() === null ? providerSettings() : undefined;
   createEffect(firstAgent, (first) => {
@@ -4236,7 +4257,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 models={models()}
                                 status={providerAdmin.status()}
                                 self={account().name ?? undefined}
-                                preference={serverSetupChoice()}
+                                preference={creationPreference()}
                                 agentProgress={(agentId) =>
                                   workflowAgentProgress(
                                     agentId,
@@ -5087,7 +5108,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   capabilities={workspace.state.capabilities}
                   first={firstAgent()}
                   host={agentHost()}
-                  preference={serverSetupChoice()}
+                  preference={creationPreference()}
                   customProviders={providerSettings()?.customProviders}
                   onManageProviders={providerSettings() ? openProviderSettings : undefined}
                   liveModels={models()}

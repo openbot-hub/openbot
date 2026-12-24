@@ -360,6 +360,7 @@ import {
   type ProviderPreference,
   runnableStartingChoice,
   startingChoice,
+  startingEffort,
   startingModel,
   workflowProvider,
 } from "./agent/model-choice";
@@ -671,6 +672,7 @@ export interface AgentServiceOptions {
   finishCheck?: boolean;
   preferredProvider?: AgentProvider;
   preferredModel?: AgentModelId | null;
+  preferredReasoningEffort?: AgentReasoningEffort | undefined;
   clientFactory?: AgentClientFactory | null;
   apiReference?: typeof automaticApiReference;
   bundledExecutables?: BundledProviderExecutables;
@@ -1067,6 +1069,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       requestTimeoutMs = 30_000,
       preferredProvider = "codex",
       preferredModel = null,
+      preferredReasoningEffort,
       clientFactory = null,
       bundledExecutables = DEFAULT_BUNDLED_EXECUTABLES,
       prepareAgentWorkspace = () => Effect.void,
@@ -1771,6 +1774,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       requestTimeoutMs,
       preferredProvider,
       preferredModel,
+      preferredReasoningEffort,
       clientFactory,
       bundledExecutables,
       credentials: {
@@ -5135,7 +5139,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #preference(): ProviderPreference {
-    return { provider: this.#providers.preferredProvider(), model: this.#providers.preferredModel() };
+    return {
+      provider: this.#providers.preferredProvider(),
+      model: this.#providers.preferredModel(),
+      effort: this.#providers.preferredReasoningEffort(),
+    };
   }
 
   readonly createAgent = Effect.fn("AgentService.createAgent")(function* (
@@ -5352,13 +5360,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agent: AgentSummary,
     starting: ModelChoice,
   ) {
-    if (starting.provider === agent.provider && starting.model.id === agent.model) return agent;
+    const reasoningEffort = startingEffort(starting, this.#preference());
+    if (
+      starting.provider === agent.provider &&
+      starting.model.id === agent.model &&
+      reasoningEffort === agent.reasoningEffort
+    )
+      return agent;
     return yield* this.#store
       .updateAgent({
         agentId: agent.id,
         provider: starting.provider,
         model: starting.model.id,
-        reasoningEffort: starting.model.defaultReasoningEffort,
+        reasoningEffort,
       })
       .pipe(
         Effect.mapError(
@@ -7730,8 +7744,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   setPreferredProvider(
     provider: AgentProvider,
     model: AgentModelId | null = null,
+    effort?: AgentReasoningEffort,
   ): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#providers.setPreferredProvider(provider, this.#initialized, model);
+    return this.#providers.setPreferredProvider(provider, this.#initialized, model, effort);
   }
 
   ensureProvider(provider: AgentProvider): Effect.Effect<void, AgentLifecycleFailed> {

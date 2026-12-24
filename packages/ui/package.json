@@ -373,6 +373,7 @@
     "./features/settings/ProviderSettingsPage": "./src/features/settings/ProviderSettingsPage.tsx",
     "./features/settings/BackgroundProcessesSection": "./src/features/settings/BackgroundProcessesSection.tsx",
     "./features/settings/AgentModelsPage": "./src/features/settings/AgentModelsPage.tsx",
+    "./features/settings/DefaultModelRow": "./src/features/settings/DefaultModelRow.tsx",
     "./features/settings/agent-models": "./src/features/settings/agent-models.ts",
     "./features/settings/SettingsAgentsTab": "./src/features/settings/SettingsAgentsTab.tsx",
     "./features/settings/SettingsDialogShell": "./src/features/settings/SettingsDialogShell.tsx",

@@ -318,6 +318,9 @@ export const messages = defineMessages("provider", {
   "provider.settings.noMatch": 'No provider matches "{query}".',
   "provider.settings.noConnectedMatch": 'No connected provider matches "{query}".',
   "provider.settings.defaultHint": "New agents start with this provider.",
+  "provider.settings.defaultModel": "Default model",
+  "provider.settings.defaultModelHint": "New agents start with this model.",
+  "provider.settings.useRecommended": "Use recommended",
   "provider.settings.accountsWaiting": {
     one: "{accounts} · {count} needs sign-in",
     other: "{accounts} · {count} need sign-in",
