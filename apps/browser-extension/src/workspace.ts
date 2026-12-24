@@ -669,6 +669,13 @@ export function createWorkspace(
     );
   }
 
+  function forgetSteering(): void {
+    steeringRead = null;
+    setState((draft) => {
+      if (draft.chat) draft.chat.steers = null;
+    });
+  }
+
   async function steeringModels(): Promise<AgentSteeringModel[] | null> {
     steeringRead ??= request("POST", MODEL_STEERING_ROUTES.list, decodeAgentSteeringModels, {}).catch(() => null);
     const read = steeringRead;
@@ -1048,7 +1055,7 @@ export function createWorkspace(
   }
 
   function connection(update: RemoteTeamConnectionUpdate): void {
-    if (update.state !== "online") steeringRead = null;
+    if (update.state !== "online") forgetSteering();
     if (!sync) return;
     if (update.state !== "online") {
       syncPaused = true;
@@ -1107,7 +1114,7 @@ export function createWorkspace(
         }
         return;
       case "status":
-        steeringRead = null;
+        forgetSteering();
         if (chat && mainChatOf(chat.agentId) && chat.queue.some((delivery) => delivery.status === "queued"))
           void showSteering(chat.agentId);
         return;
