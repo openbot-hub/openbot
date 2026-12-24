@@ -377,6 +377,14 @@ function antigravityNoModels(argv: readonly string[], process: { pid: number | n
   return sourceText("error.provider.geminiNoModels");
 }
 
+export function geminiAccountWithoutModels(reason: string | null | undefined): reason is string {
+  return (
+    reason === sourceText("error.provider.geminiNoModels") ||
+    reason === sourceText("error.provider.geminiModelsVerifyAccount") ||
+    reason === sourceText("error.provider.geminiModelsAccountRefused")
+  );
+}
+
 function antigravityLastPromptLog(
   argv: readonly string[],
   sessionId: string,
@@ -630,4 +638,5 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   trailingAnswerMarkers: ANTIGRAVITY_GOAL_MARKERS,
   inventedPrompt: matchAntigravityPrompt,
   noModelsAfterRetry: antigravityNoModels,
+  accountWithoutModels: geminiAccountWithoutModels,
 };

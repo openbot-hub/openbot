@@ -1723,6 +1723,15 @@ No log text or link reaches the user. `authenticate` accepts a saved sign-in wit
 out first when Google refuses the account. The user can then choose a different one. An account that needs
 verification keeps its sign-in. Both texts stay after the start limit (`keepsStartReason`).
 
+All these texts except the network text mean that the account has no models
+(`geminiAccountWithoutModels`), not that the CLI is bad (#19964). When Gemini has an added account, the
+shared process then runs without the own sign-in, as after a Disconnect: the own account row is signed out
+with the text, and agents on the added account work. An agent on the own account reads the models again at
+its next message, when no other agent uses Gemini. A sign-in of the own account that fails or that the
+user cancels keeps the added accounts running (`#endOwnSignIn`). A Restart does the same as a start. A CLI update keeps the new version in this case. When
+the own account worked before the update, OpenBot first starts the earlier version again. The update goes
+back to it, unless it also finds no models. `scripts/antigravity-accounts-e2e.ts` checks these cases.
+
 The CLI gives the same `authRequired` answer when it cannot reach Google, and its log then says
 `token may still be valid` (seen with 1.5.19, #18655). So the driver sets `rechecksFirstSignInFailure`:
 the first start that finds no sign-in, also at launch, runs the 5, 10 and 20 s rechecks that other

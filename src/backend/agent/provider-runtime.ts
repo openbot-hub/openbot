@@ -52,6 +52,7 @@ import { classifyFailure } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import { PARTIAL_LIST_RECHECK_MS } from "./../acp-flavor";
+import { geminiAccountWithoutModels } from "../acp-flavor-antigravity";
 import { isOpenCodeInternalFailure, isOpenCodeStarting, OPENCODE_INTERNAL_FAILURE } from "./../acp-flavor-opencode";
 import { devinSignInPageRelayed, googleSignInByOpenBot, startAcpAuthentication } from "./../acp-sign-in";
 import {
@@ -107,7 +108,7 @@ import {
   getRecord,
   getString,
 } from "./../protocol";
-import { ProviderSignInError } from "../provider-client-effects";
+import { ProviderSignInError, ProviderWithoutModelsError } from "../provider-client-effects";
 import {
   agentEnvironmentFor,
   antigravityTemp,
@@ -558,7 +559,7 @@ export class ProviderRuntime implements ProviderPort {
   #preferredModel: AgentModelId | null;
   readonly #restartAttempts = new Map<AgentProvider, number>();
   readonly #signInRechecks = new Map<AgentProvider, { attempts: number; timer: NodeJS.Timeout | null }>();
-  readonly #ownSignedOut = new Set<AgentProvider>();
+  readonly #ownSignedOut = new Map<AgentProvider, string | null>();
   readonly #refusedCredentials = new Map<AgentProvider, RefusedCredential>();
   readonly #clientCredentialSettings = new WeakMap<AgentClient, CredentialSettings>();
   readonly #firstSignInFailureRechecked = new Set<AgentProvider>();
@@ -684,6 +685,7 @@ export class ProviderRuntime implements ProviderPort {
       clearConnectionState: (provider) => this.#clearProviderConnectionState(provider),
       setFailure: (provider, error, version) => {
         this.#endSignInRecheck(provider);
+        if (error instanceof ProviderWithoutModelsError) this.#setOwnWithoutModels(provider, error.message);
         this.#setProviderConnectionFailure(provider, error, version);
       },
       signedIn: (provider) => this.#hooks.onAccountSignedIn?.(provider, DEFAULT_PROVIDER_ACCOUNT_ID) ?? Effect.void,
@@ -854,7 +856,7 @@ export class ProviderRuntime implements ProviderPort {
                 ?.rows(
                   row.id,
                   row.email ?? null,
-                  ownApiKeyNotice(this.#accounts.get(row.id)),
+                  this.#ownWithoutModels(row.id) ?? ownApiKeyNotice(this.#accounts.get(row.id)),
                   this.#credentialRefusal(row.id),
                 )
                 ?.map((account) => this.#extraModels(row.id, account))
@@ -2255,10 +2257,12 @@ export class ProviderRuntime implements ProviderPort {
         return this.status();
       case "acp-authenticate": {
         const row = this.#status.providers?.find((status) => status.id === provider);
-        const accountRefused = row?.message === sourceText("error.provider.geminiModelsAccountRefused");
+        const withoutModels = this.#ownWithoutModels(provider);
+        const accountRefused =
+          (withoutModels ?? row?.message) === sourceText("error.provider.geminiModelsAccountRefused");
         const fresh =
           provider === "antigravity" &&
-          (row?.state === "available" || accountRefused) &&
+          ((row?.state === "available" && !withoutModels) || accountRefused) &&
           !this.#credentials.apiKey("antigravity");
         if (fresh && this.#hooks.isProviderBusy(provider)) {
           return yield* new ProviderOperationFailed({
@@ -2304,7 +2308,7 @@ export class ProviderRuntime implements ProviderPort {
               Effect.map((login) => ({
                 ...login,
                 done: login.done.pipe(
-                  Effect.onError(() => (loggedOut ? this.#endSignedOutClient(provider, disposals) : Effect.void)),
+                  Effect.onError(() => (loggedOut ? this.#endOwnSignIn(provider, disposals) : Effect.void)),
                 ),
               })),
             );
@@ -2578,7 +2582,13 @@ export class ProviderRuntime implements ProviderPort {
     yield* accounts.remove(provider, accountId).pipe(toProviderOperationFailed);
     if (this.#ownSignedOut.has(provider) && !this.#runsWithoutOwnSignIn(provider)) {
       if (this.#hooks.isProviderBusy(provider)) yield* this.#restartWhenIdle(provider, false);
-      else yield* this.#endSignedOutClient(provider, this.#disposals);
+      else
+        yield* this.#endSignedOutClient(
+          provider,
+          this.#disposals,
+          undefined,
+          this.#ownWithoutModels(provider) ?? undefined,
+        );
     }
     return this.status();
   }, Effect.uninterruptible).bind(this);
@@ -2619,11 +2629,19 @@ export class ProviderRuntime implements ProviderPort {
     return this.#ownSignedOut.has(provider);
   }
 
+  #ownWithoutModels(provider: AgentProvider): string | null {
+    return this.#ownSignedOut.get(provider) ?? null;
+  }
+
   #runsWithoutOwnSignIn(provider: AgentProvider): boolean {
     return provider !== "acp" && this.#providerAccounts?.hasAddedAccounts(provider) === true;
   }
 
-  #setOwnAccount(provider: AgentProvider, account: NonNullable<AccountReadResult["account"]> | null): void {
+  #setOwnAccount(
+    provider: AgentProvider,
+    account: NonNullable<AccountReadResult["account"]> | null,
+    withoutModels = this.#ownWithoutModels(provider),
+  ): void {
     if (account) {
       this.#accounts.set(provider, account);
       this.#ownSignedOut.delete(provider);
@@ -2631,7 +2649,7 @@ export class ProviderRuntime implements ProviderPort {
     }
     this.#accounts.delete(provider);
     this.#endSignInRefusal(provider);
-    this.#ownSignedOut.add(provider);
+    this.#ownSignedOut.set(provider, withoutModels);
   }
 
   #usesOwnSignIn(agent: AgentSummary): boolean {
@@ -3233,6 +3251,7 @@ export class ProviderRuntime implements ProviderPort {
       () => !previousExecutable || !statSync(previousExecutable, { throwIfNoEntry: false }),
     );
     const wasAvailable = this.#status.providers?.find((row) => row.id === provider)?.state === "available";
+    const workingCli = wasAvailable && !this.#ownSignedOut.has(provider) ? this.#cli.get(provider) : undefined;
     let installed = false;
     const replaced = yield* Effect.acquireUseRelease(
       providerStep(() => {
@@ -3262,7 +3281,7 @@ export class ProviderRuntime implements ProviderPort {
                 ),
               ),
             });
-          yield* this.#reloadProviderCli(provider, cli, firstInstall, keepsWorkingCopy);
+          yield* this.#reloadProviderCli(provider, cli, firstInstall, keepsWorkingCopy, workingCli);
           this.cancelProviderRestart(provider);
           this.#environmentReloadPending.delete(provider);
           this.#environmentReloadWaitsSince.delete(provider);
@@ -3465,6 +3484,8 @@ export class ProviderRuntime implements ProviderPort {
       yield* this.#releaseClient(provider, shared);
     }
     yield* this.ensureProvider(provider);
+    if (this.#ownWithoutModels(provider) && this.#usesOwnSignIn(agent))
+      yield* this.#readOwnModelsAgain(provider, agent.id);
     if (this.#ownSignedOut.has(provider) && this.#usesOwnSignIn(agent))
       return yield* new ProviderOperationFailed({
         cause: new ProviderSignInError({
@@ -3559,6 +3580,40 @@ export class ProviderRuntime implements ProviderPort {
       own.withholdsGitHub === true,
     ]);
   }
+
+  readonly #readOwnModelsAgain = Effect.fn("ProviderRuntime.readOwnModelsAgain")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    agentId: string,
+  ) {
+    const shared = this.#clients.get(provider);
+    const cli = this.#cli.get(provider);
+    if (cli && !this.#providerInUse(provider, agentId)) {
+      const candidate = yield* this.#authenticateClient(provider, cli, {
+        startTimeoutMs: this.#longStartWaitMs(provider),
+      }).pipe(
+        Effect.catch((failure) => {
+          const { cause } = failure;
+          if (cause instanceof ProviderWithoutModelsError) this.#setOwnWithoutModels(provider, cause.message);
+          else if (cause instanceof ProviderSignInError && cause.message === this.#noAccountMessage(provider))
+            this.#setOwnWithoutModels(provider, null);
+          else return Effect.fail(failure);
+          return Effect.succeed(null);
+        }),
+      );
+      if (candidate)
+        yield* this.#activateProviderClient(provider, candidate.client, cli, candidate.account, {
+          notifyReady: false,
+          isCurrent: () => {
+            const current = this.#clients.get(provider);
+            return (current === shared || current === candidate.client) && !this.#providerInUse(provider, agentId);
+          },
+        }).pipe(toProviderOperationFailed);
+    }
+    const reason = this.#ownWithoutModels(provider);
+    if (reason)
+      return yield* new ProviderOperationFailed({ cause: new ProviderWithoutModelsError({ message: reason }) });
+  }, Effect.uninterruptible);
 
   readonly #startConfined = Effect.fn("ProviderRuntime.startConfined")(function* (
     this: ProviderRuntime,
@@ -4196,7 +4251,9 @@ export class ProviderRuntime implements ProviderPort {
             const account = response.account;
             if (!account)
               return yield* new ProviderOperationFailed({
-                cause: new ProviderSignInError({ message: this.#noAccountMessage(provider) }),
+                cause: client.withoutModelsReason
+                  ? new ProviderWithoutModelsError({ message: client.withoutModelsReason })
+                  : new ProviderSignInError({ message: this.#noAccountMessage(provider) }),
               });
             yield* providerStep(() => driver.validateAccount(account));
             transferred = true;
@@ -4237,10 +4294,11 @@ export class ProviderRuntime implements ProviderPort {
         if (previousClient !== client) this.#activatedAt.set(provider, Date.now());
         this.#cli.set(provider, cli);
         const ownWasSignedOut = this.#ownSignedOut.has(provider);
+        const ownWithoutModels = this.#ownWithoutModels(provider);
         this.#setOwnAccount(provider, account);
         if (previousAccount && accountChanged(previousAccount, account)) this.#forgetUsage(provider);
         const restorePrevious = Effect.gen({ self: this }, function* () {
-          if (ownWasSignedOut) this.#ownSignedOut.add(provider);
+          if (ownWasSignedOut) this.#ownSignedOut.set(provider, ownWithoutModels);
           if (previousClient) this.#clients.set(provider, previousClient);
           else this.#clients.delete(provider);
           if (previousActivatedAt === undefined) this.#activatedAt.delete(provider);
@@ -4416,6 +4474,7 @@ export class ProviderRuntime implements ProviderPort {
     cli: AgentCliInfo,
     firstInstall: boolean,
     keepsWorkingCopy: boolean,
+    workingCli: AgentCliInfo | undefined,
   ) {
     if (!this.#clients.has(provider)) {
       const learnedWaitMs = this.#slowStarts.get(provider);
@@ -4446,6 +4505,13 @@ export class ProviderRuntime implements ProviderPort {
         this.#restartTimers.has(provider)
       )
         return;
+      const withoutModels = this.#clients.has(provider) ? this.#ownWithoutModels(provider) : status?.message;
+      if (status?.version === cli.version && geminiAccountWithoutModels(withoutModels)) {
+        yield* this.#requireSameWithEarlierCli(provider, workingCli, withoutModels).pipe(
+          Effect.tapError(() => this.#stopProviderClient(provider).pipe(Effect.ignore)),
+        );
+        return;
+      }
       if (status?.version !== cli.version || !["available", "sign-in-required"].includes(status.state)) {
         const message = status?.message;
         return yield* new ProviderOperationFailed({
@@ -4458,6 +4524,7 @@ export class ProviderRuntime implements ProviderPort {
       return;
     }
     const disposals = this.#disposals;
+    let withoutModels: string | undefined;
     const candidate = yield* this.#authenticateClient(provider, cli, {
       startTimeoutMs: this.#longStartWaitMs(provider),
     }).pipe(
@@ -4466,19 +4533,39 @@ export class ProviderRuntime implements ProviderPort {
           failure.cause instanceof ProviderSignInError && failure.cause.message === this.#noAccountMessage(provider),
         () => Effect.succeed(null),
       ),
+      Effect.catch((failure) => {
+        if (!(failure.cause instanceof ProviderWithoutModelsError)) return Effect.fail(failure);
+        withoutModels = failure.cause.message;
+        return this.#requireSameWithEarlierCli(provider, workingCli, withoutModels).pipe(Effect.as(null));
+      }),
     );
     if (!candidate && this.#runsWithoutOwnSignIn(provider)) {
       yield* this.#restartWithoutOwnSignIn(provider, disposals, { preferInstalled: false });
       return;
     }
     if (!candidate) {
-      yield* this.#endSignedOutClient(provider, disposals, cli.version);
+      yield* this.#endSignedOutClient(provider, disposals, cli.version, withoutModels);
       return;
     }
     yield* this.#activateProviderClient(provider, candidate.client, cli, candidate.account, {
       notifyReady: false,
       disposals,
     }).pipe(toProviderOperationFailed);
+  }, Effect.uninterruptible);
+
+  readonly #requireSameWithEarlierCli = Effect.fn("ProviderRuntime.requireSameWithEarlierCli")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    earlier: AgentCliInfo | undefined,
+    withoutModels: string,
+  ) {
+    if (!earlier) return;
+    const result = yield* Effect.result(
+      this.#authenticateClient(provider, earlier, { startTimeoutMs: this.#longStartWaitMs(provider) }),
+    );
+    if (Result.isFailure(result) && result.failure.cause instanceof ProviderWithoutModelsError) return;
+    if (Result.isSuccess(result)) yield* result.success.client.stop().pipe(Effect.ignore);
+    return yield* new ProviderOperationFailed({ cause: new Error(withoutModels) });
   }, Effect.uninterruptible);
 
   readonly #stopReplacedClient = Effect.fn("ProviderRuntime.stopReplacedClient")(function* (
@@ -4543,13 +4630,16 @@ export class ProviderRuntime implements ProviderPort {
         }).pipe(
           Effect.catch((failure) => {
             const cause = failure.cause;
+            const ownAccountMissing =
+              cause instanceof ProviderWithoutModelsError ||
+              (cause instanceof ProviderSignInError && cause.message === this.#noAccountMessage(provider));
+            if (ownAccountMissing && this.#runsWithoutOwnSignIn(provider))
+              return this.#restartWithoutOwnSignIn(provider, this.#disposals).pipe(
+                Effect.andThen(providerStep(() => this.#clearProviderConnectionState(provider))),
+                Effect.map(() => this.status()),
+              );
             if (!(cause instanceof ProviderSignInError)) return Effect.fail(failure);
             return Effect.gen({ self: this }, function* () {
-              if (cause.message === this.#noAccountMessage(provider) && this.#runsWithoutOwnSignIn(provider)) {
-                yield* this.#restartWithoutOwnSignIn(provider, this.#disposals);
-                yield* providerStep(() => this.#clearProviderConnectionState(provider));
-                return this.status();
-              }
               yield* this.#stopProviderClient(provider);
               this.#setProviderConnectionFailure(
                 provider,
@@ -4589,14 +4679,31 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
     disposals: number,
     version = this.#cli.get(provider)?.version,
+    message = this.#signInRequiredMessage(provider),
   ) {
     if (disposals !== this.#disposals || this.#hooks.isStopping()) return;
     yield* this.#stopProviderClient(provider).pipe(Effect.ignore);
-    this.#setProviderConnectionFailure(
-      provider,
-      new ProviderSignInError({ message: this.#signInRequiredMessage(provider) }),
-      version,
-    );
+    this.#setProviderConnectionFailure(provider, new ProviderSignInError({ message }), version);
+  });
+
+  #setOwnWithoutModels(provider: AgentProvider, reason: string | null): void {
+    if (!this.#ownSignedOut.has(provider) || this.#ownWithoutModels(provider) === reason) return;
+    this.#ownSignedOut.set(provider, reason);
+    this.#setStatus({});
+  }
+
+  readonly #endOwnSignIn = Effect.fn("ProviderRuntime.endOwnSignIn")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    disposals: number,
+  ) {
+    if (!this.#runsWithoutOwnSignIn(provider)) return yield* this.#endSignedOutClient(provider, disposals);
+    if (this.#ownSignedOut.has(provider) && this.#clients.has(provider))
+      return this.#setOwnWithoutModels(provider, null);
+    if (disposals !== this.#disposals || this.#hooks.isStopping()) return;
+    yield* this.#stopProviderClient(provider).pipe(Effect.ignore);
+    if (disposals !== this.#disposals || this.#hooks.isStopping()) return;
+    yield* this.#startProvider(provider, { notifyReady: false, preserveCheckErrors: true }).pipe(Effect.ignore);
   });
 
   readonly #restartWithoutOwnSignIn = Effect.fn("ProviderRuntime.restartWithoutOwnSignIn")(function* (
@@ -4729,6 +4836,12 @@ export class ProviderRuntime implements ProviderPort {
               ),
             )
             .pipe(toProviderOperationFailed, Effect.mapError(signInForMissingCodexWorkspace));
+          if (!account.account && candidate.withoutModelsReason && !this.#runsWithoutOwnSignIn(provider)) {
+            stage = "initialize";
+            return yield* new ProviderOperationFailed({
+              cause: new ProviderWithoutModelsError({ message: candidate.withoutModelsReason }),
+            });
+          }
           if (!account.account && !this.#runsWithoutOwnSignIn(provider)) {
             const message = this.#signInRequiredMessage(provider);
             this.#startFailures.delete(provider);
@@ -4757,7 +4870,7 @@ export class ProviderRuntime implements ProviderPort {
           this.#firstSignInFailureRechecked.delete(provider);
           this.#compactionModes.set(provider, candidate.contextCompaction ?? "unsupported");
           this.#activatedAt.set(provider, Date.now());
-          this.#setOwnAccount(provider, authenticated);
+          this.#setOwnAccount(provider, authenticated, candidate.withoutModelsReason ?? null);
           this.#retryUsageAfterRecovery(provider);
           activated.push(provider);
           this.#setStatus({

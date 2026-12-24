@@ -132,6 +132,17 @@ function handle(message) {
     case "session/new":
       if (!keyAuthenticated && !(token && fs.existsSync(token)))
         return write({ id: message.id, error: { code: -32000, message: "Authentication required" } });
+      if (fs.existsSync(process.env.FAKE_AGY_WITHOUT_MODELS)) {
+        const without = JSON.parse(fs.readFileSync(process.env.FAKE_AGY_WITHOUT_MODELS, "utf8"));
+        if (without.home === home && without.versions.includes("${version}")) {
+          const logs = path.join(home, appDataDir, "log");
+          fs.mkdirSync(logs, { recursive: true });
+          fs.writeFileSync(path.join(logs, "cli-" + process.pid + ".log"), without.log + NL);
+          return write({ id: message.id, result: {
+            sessionId: "s-" + message.id, models: { availableModels: [], currentModelId: "" },
+          } });
+        }
+      }
       return write({ id: message.id, result: {
         sessionId: "s-" + message.id,
         models: {
@@ -234,6 +245,26 @@ interface Report {
     keyChecks: string[];
     removed: { key: string | null; rows: number };
   };
+  updateWithoutModels?: Record<string, UpdateWithoutModels>;
+}
+
+interface UpdateWithoutModels {
+  before: string | undefined;
+  updateError: string | null;
+  state: string | undefined;
+  version: string | null | undefined;
+  message: string | null | undefined;
+  accounts: (string | undefined)[];
+  ownAccountMessage: string | null | undefined;
+  addedAccountAgent: string | null;
+  ownAgent: string | null;
+  accountsAfterRestart: (string | undefined)[] | null;
+  ownMessageAfterIdleStop: string | null | undefined;
+  accountsAfterFailedSignIn: (string | undefined)[] | null;
+  ownAgentAfterFailedSignIn: string | null;
+  ownMessageAfterRefusedSignIn: string | null | undefined;
+  messageAfterRemoval: string | null | undefined;
+  ownAgentAfterAccess: string | null;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-accounts-e2e-"));
@@ -243,6 +274,7 @@ const resetIn = join(root, "reset-in");
 const verifyFlag = join(root, "verify");
 const offlineFlag = join(root, "offline");
 const fullHomes = join(root, "full-homes.json");
+const withoutModels = join(root, "without-models.json");
 const defaultHome = join(root, "default-gemini");
 const defaultData = join(defaultHome, "antigravity-acp");
 const report: Report = { passed: false };
@@ -254,6 +286,7 @@ process.env.FAKE_AGY_VERIFY = verifyFlag;
 process.env.FAKE_AGY_OFFLINE = offlineFlag;
 process.env.FAKE_AGY_FULL_HOMES = fullHomes;
 process.env.FAKE_AGY_FREE_HOME = defaultHome;
+process.env.FAKE_AGY_WITHOUT_MODELS = withoutModels;
 process.env.GEMINI_HOME = defaultHome;
 delete process.env.OPENBOT_ANTIGRAVITY_PATH;
 
@@ -389,6 +422,134 @@ function accountRows(runtime: ProviderRuntime): ProviderAccountStatus[] | undefi
 
 async function stop(runtime: ProviderRuntime): Promise<void> {
   for (const client of await runCauseEffect(runtime.dispose())) await runCauseEffect(client.stop());
+}
+
+const REFUSED_LOG = "failed to get model config: rpc error: PERMISSION_DENIED (code 403): not eligible";
+const NETWORK_LOG = "failed to get model config: Post https://example.com: net/http: TLS handshake timeout";
+
+function failureText(exit: Exit.Exit<unknown, unknown>): string | null {
+  if (Exit.isSuccess(exit)) return null;
+  const error = Cause.squash(exit.cause);
+  return error instanceof Error && error.cause instanceof Error ? error.cause.message : String(error);
+}
+
+async function updateWithoutModels(
+  name: string,
+  options: {
+    versions: string[];
+    log: string;
+    addedAccount: boolean;
+    lostWhileRunning?: boolean;
+    removesAccount?: boolean;
+    failsSignIn?: boolean;
+    restartsFirst?: boolean;
+    logAfterIdleStop?: string;
+  },
+): Promise<UpdateWithoutModels> {
+  const home = join(root, `${name}-gemini`);
+  const token = JSON.stringify({
+    token: { access_token: "a", token_type: "Bearer", refresh_token: "r", expiry: FAR_RESET },
+    auth_method: "consumer",
+    id_token_email: "",
+  });
+  const signIn = async (folder: string) => {
+    await mkdir(join(folder, "antigravity-acp"), { recursive: true });
+    await writeFile(join(folder, "antigravity-acp", TOKEN_FILE), token, { mode: 0o600 });
+  };
+  await signIn(home);
+  process.env.GEMINI_HOME = home;
+  const accounts = new ProviderAccountStore(join(root, `${name}-accounts.json`), join(root, `${name}-accounts`));
+  await runCauseEffect(accounts.load());
+  const added = options.addedAccount ? await runCauseEffect(accounts.create("antigravity")) : null;
+  if (added) await signIn(accounts.home(added));
+  const loseModels = (log = options.log) =>
+    writeFile(withoutModels, JSON.stringify({ home, versions: options.versions, log }));
+  if (!options.lostWhileRunning) await loseModels();
+  const updated = createRuntime(await cli("1.6.1"), accounts, null);
+  try {
+    const row = () => updated.status().providers?.find((candidate) => candidate.id === "antigravity");
+    const own = await runCauseEffect(
+      agents.createAgent({ name: `Own ${name}`, description: "", avatarSeed: "own", avatarHue: null }),
+    );
+    const start = async (providerAccountId?: string) =>
+      failureText(
+        await Effect.runPromiseExit(
+          updated.ensureAgentClient({
+            ...own,
+            provider: "antigravity" as const,
+            ...(providerAccountId ? { providerAccountId } : {}),
+          }),
+        ),
+      );
+    await runCauseEffect(updated.ensureProvider("antigravity").pipe(Effect.ignore));
+    const before = row()?.state;
+    if (options.lostWhileRunning) await loseModels();
+    let accountsAfterRestart: (string | undefined)[] | null = null;
+    if (options.restartsFirst) {
+      await runCauseEffect(updated.restartProviderWhenIdle("antigravity"));
+      await until("the restart without the first account", async () => row()?.accounts?.[0]?.state === "signed-out");
+      accountsAfterRestart = row()?.accounts?.map((account) => account.state) ?? [];
+    }
+    if (options.logAfterIdleStop) {
+      await runCauseEffect(updated.releaseSharedProcess("antigravity"));
+      await loseModels(options.logAfterIdleStop);
+    }
+    const newer = await cli("1.6.2");
+    const updateError = failureText(
+      await Effect.runPromiseExit(
+        updated.updateProviderCli(
+          "antigravity",
+          () => Effect.succeed(newer),
+          new AbortController().signal,
+          () => undefined,
+        ),
+      ),
+    );
+    const after = row();
+    const addedAccountAgent = added ? await start(added.id) : null;
+    const ownAgent = await start();
+    let accountsAfterFailedSignIn: (string | undefined)[] | null = null;
+    let ownMessageAfterIdleStop: string | null | undefined = null;
+    let ownAgentAfterFailedSignIn: string | null = null;
+    let ownMessageAfterRefusedSignIn: string | null | undefined = null;
+    if (options.failsSignIn) {
+      await runCauseEffect(updated.releaseSharedProcess("antigravity"));
+      ownMessageAfterIdleStop = row()?.accounts?.[0]?.message;
+      await Effect.runPromiseExit(
+        updated.connectProvider("antigravity", () => Promise.reject(new Error("This check has no browser."))),
+      );
+      await until("the failed sign-in", async () => !updated.hasPendingOperation() && !row()?.connectionState);
+      accountsAfterFailedSignIn = row()?.accounts?.map((account) => account.state) ?? [];
+      ownAgentAfterFailedSignIn = await start();
+      await runCauseEffect(updated.connectProvider("antigravity", openPage));
+      await until("the refused sign-in", async () => !updated.hasPendingOperation() && !row()?.connectionState);
+      ownMessageAfterRefusedSignIn = row()?.accounts?.[0]?.message;
+    }
+    if (added && options.removesAccount) await runCauseEffect(updated.removeProviderAccount("antigravity", added.id));
+    const messageAfterRemoval = options.removesAccount ? row()?.message : null;
+    await rm(withoutModels, { force: true });
+    return {
+      before,
+      updateError,
+      state: after?.state,
+      version: after?.version,
+      message: after?.message,
+      accounts: after?.accounts?.map((account) => account.state) ?? [],
+      ownAccountMessage: after?.accounts?.[0]?.message,
+      addedAccountAgent,
+      ownAgent,
+      accountsAfterRestart,
+      ownMessageAfterIdleStop,
+      accountsAfterFailedSignIn,
+      ownAgentAfterFailedSignIn,
+      ownMessageAfterRefusedSignIn,
+      messageAfterRemoval,
+      ownAgentAfterAccess: await start(),
+    };
+  } finally {
+    await rm(withoutModels, { force: true });
+    await stop(updated);
+  }
 }
 
 const pageOpened: string[] = [];
@@ -916,6 +1077,116 @@ try {
   assert.equal(report.keyAccount.usageReads, 0, "a key account does not read the plan usage");
   assert.deepEqual(report.keyAccount.keyChecks, ["other", "good"]);
   assert.deepEqual(report.keyAccount.removed, { key: null, rows: 1 });
+  await stop(runtime);
+  runtime = undefined;
+
+  const both = ["1.6.1", "1.6.2"];
+  const refused = sourceText("error.provider.geminiModelsAccountRefused");
+  const addedAccount = await updateWithoutModels("refused", { versions: both, log: REFUSED_LOG, addedAccount: true });
+  const onlyAccount = await updateWithoutModels("only", { versions: both, log: REFUSED_LOG, addedAccount: false });
+  const brokenCli = await updateWithoutModels("broken", { versions: ["1.6.2"], log: "", addedAccount: true });
+  const network = await updateWithoutModels("network", { versions: both, log: NETWORK_LOG, addedAccount: true });
+  const lost = { versions: both, log: REFUSED_LOG, lostWhileRunning: true };
+  const addedAccountLost = await updateWithoutModels("added-lost", {
+    ...lost,
+    addedAccount: true,
+    removesAccount: true,
+  });
+  const onlyAccountLost = await updateWithoutModels("only-lost", { ...lost, addedAccount: false });
+  const failedSignIn = await updateWithoutModels("failed-sign-in", {
+    versions: both,
+    log: REFUSED_LOG,
+    addedAccount: true,
+    failsSignIn: true,
+    lostWhileRunning: true,
+    restartsFirst: true,
+  });
+  const networkAfterIdleStop = await updateWithoutModels("idle-network", {
+    versions: both,
+    log: REFUSED_LOG,
+    addedAccount: true,
+    logAfterIdleStop: NETWORK_LOG,
+  });
+  report.updateWithoutModels = {
+    networkAfterIdleStop,
+    failedSignIn,
+    addedAccount,
+    onlyAccount,
+    brokenCli,
+    network,
+    addedAccountLost,
+    onlyAccountLost,
+  };
+  assert.deepEqual(
+    addedAccountLost,
+    { ...addedAccount, messageAfterRemoval: refused },
+    "the same result when the account loses its models while it runs",
+  );
+  assert.equal(failedSignIn.accountsAfterRestart?.[0], "signed-out", "a restart ends the first account only");
+  assert.deepEqual(
+    failedSignIn.accountsAfterFailedSignIn,
+    ["signed-out", "connected"],
+    "a failed sign-in of the first account keeps the added account",
+  );
+  assert.equal(failedSignIn.ownMessageAfterIdleStop, refused, "the reason stays when the idle process stops");
+  assert.equal(
+    failedSignIn.ownAgentAfterFailedSignIn,
+    "Sign in with Google to use Gemini.",
+    "after the sign-out, the first account needs a sign-in and shows no old refusal",
+  );
+  assert.equal(failedSignIn.ownMessageAfterRefusedSignIn, refused, "a new sign-in that Google refuses shows why");
+  assert.equal(failedSignIn.ownAgentAfterAccess, null, "the first account works again when it gets its models");
+  assert.deepEqual(addedAccount, {
+    before: "available",
+    updateError: null,
+    state: "available",
+    version: "1.6.2",
+    message: null,
+    accounts: ["signed-out", "connected"],
+    ownAccountMessage: refused,
+    addedAccountAgent: null,
+    ownAgent: refused,
+    accountsAfterRestart: null,
+    ownMessageAfterIdleStop: null,
+    accountsAfterFailedSignIn: null,
+    ownAgentAfterFailedSignIn: null,
+    ownMessageAfterRefusedSignIn: null,
+    messageAfterRemoval: null,
+    ownAgentAfterAccess: null,
+  });
+  assert.equal(onlyAccount.updateError, null, "the new CLI stays when the only account has no models");
+  assert.equal(onlyAccount.version, "1.6.2");
+  assert.equal(onlyAccount.message, refused, "the row shows the account problem, not a failed update");
+  assert.equal(onlyAccount.ownAgentAfterAccess, null);
+  assert.equal(onlyAccountLost.updateError, null);
+  assert.equal(onlyAccountLost.state, "sign-in-required");
+  assert.equal(onlyAccountLost.version, "1.6.2");
+  assert.equal(onlyAccountLost.message, refused);
+  assert.equal(onlyAccountLost.ownAgentAfterAccess, null);
+  assert.equal(
+    brokenCli.updateError,
+    sourceText("error.provider.cliUpdateFailed", {
+      provider: "Gemini",
+      reason: sourceText("error.provider.geminiNoModels"),
+    }),
+  );
+  assert.equal(brokenCli.version, "1.6.1", "a CLI that loses the models of a working account is not kept");
+  assert.equal(brokenCli.ownAgent, null, "the own account keeps its working process");
+  assert.equal(brokenCli.addedAccountAgent, null);
+  assert.equal(
+    network.updateError,
+    sourceText("error.provider.cliUpdateFailed", {
+      provider: "Gemini",
+      reason: sourceText("error.provider.serviceUnreachableRefresh", { provider: "Gemini" }),
+    }),
+    "a network failure does not count as an account without models",
+  );
+  assert.equal(networkAfterIdleStop.before, "available");
+  assert.equal(
+    networkAfterIdleStop.updateError,
+    network.updateError,
+    "the reason from before an idle stop does not hide a failed start",
+  );
 
   report.passed = true;
 } finally {
