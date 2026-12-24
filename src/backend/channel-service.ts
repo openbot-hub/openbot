@@ -1058,7 +1058,7 @@ export class ChannelService {
           changes.push({
             ...child,
             state: "paused",
-            error: "The parent request changed.",
+            error: PARENT_REQUEST_CHANGED,
             revision: child.revision + 1,
             retry: undefined,
           });
@@ -1188,7 +1188,9 @@ export class ChannelService {
       command.type === "reassign"
         ? branch.filter((task) => task.id === selected.id || task.state === "paused" || task.state === "failed")
         : branch;
-    const updated = affected.map(
+    const changed =
+      command.type === "stop" ? affected.filter((task) => task.id === selected.id || !stopped(task)) : affected;
+    const updated = changed.map(
       (task): ChannelTask => ({
         ...task,
         retry: undefined,
@@ -1858,7 +1860,7 @@ export class ChannelService {
                             ...item,
                             state: "paused",
                             revision: item.revision + 1,
-                            error: "The parent request changed.",
+                            error: PARENT_REQUEST_CHANGED,
                           }),
                         ),
                       { ...task, state: "cancelled" },
@@ -4087,7 +4089,7 @@ export class ChannelService {
       );
     }
     if (root.assignmentCount >= channelAssignmentLimit(channel)) {
-      const live = descendants(tasks, root.id).filter((item) => !stopped(item));
+      const live = descendants(tasks, root.id).filter((item) => item.id === root.id || !stopped(item));
       yield* channelSync(() =>
         this.store.update(
           channel,
@@ -4918,6 +4920,7 @@ function terminal(task: ChannelTask): boolean {
 const ACTIVE_ASSIGNMENT_STATES: readonly ChannelAssignment["state"][] = ["starting", "running", "queued"];
 const STOPPED_TASK_STATES: readonly ChannelTask["state"][] = ["paused", "failed", "cancelled"];
 const FAILED_PART_CHARACTERS = 300;
+const PARENT_REQUEST_CHANGED = "The parent request changed.";
 function channelCandidate(message: ConversationMessage): boolean {
   return (
     message.author === "assistant" ||
@@ -4973,11 +4976,20 @@ export function descendants(tasks: readonly ChannelTask[], id: string): ChannelT
 function branchWithoutReplacedWork(tasks: readonly ChannelTask[], id: string): ChannelTask[] {
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const branch = descendants(tasks, id);
+  const partIds = (task: ChannelTask) => descendants(tasks, task.id).map((part) => part.id);
   const replaced = branch.filter((task) => {
     const parent = task.parentTaskId ? byId.get(task.parentTaskId) : undefined;
-    return task.id !== id && stopped(task) && parent !== undefined && !parent.dependencies.includes(task.id);
+    return task.id !== id && task.error === PARENT_REQUEST_CHANGED && parent && !parent.dependencies.includes(task.id);
   });
-  const skipped = new Set(replaced.flatMap((task) => descendants(tasks, task.id)).map((task) => task.id));
+  const skipped = new Set(replaced.flatMap(partIds));
+  const continued = branch.filter((task) => !skipped.has(task.id));
+  for (const task of continued)
+    for (const dependency of branch)
+      if (skipped.has(dependency.id) && task.dependencies.includes(dependency.id))
+        for (const partId of partIds(dependency)) {
+          const part = byId.get(partId);
+          if (part && skipped.delete(partId)) continued.push(part);
+        }
   return branch.filter((task) => !skipped.has(task.id));
 }
 function channelMemoryFullReason(memories: readonly ChannelMemory[], limit: number, memoriesHidden: boolean): string {

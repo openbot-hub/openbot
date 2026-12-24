@@ -412,10 +412,11 @@ settings > Handoffs per request (8, 16, 32 or 64; command `set-assignment-limit`
 handoff reads the new limit; a stopped task stays stopped until a person continues it. **Continue
 for longer** on the stopped-task card saves a higher limit for the channel and then continues the
 tasks that the limit stopped (#4857).
-The limit pauses only the queued, running and waiting tasks of the request: a
+The limit and **Stop** pause only the queued, running and waiting subtasks: a
 subtask that had already failed or paused keeps its state and its own reason. **Continue** and
-**Reassign** on a parent task skip a stopped subtask, with its own subtasks, that the parent no longer
-has in its `dependencies` (#19970).
+**Reassign** on a parent task skip a subtask, with its own subtasks, that a person's follow-up replaced
+(`The parent request changed.`) and that the parent no longer has in its `dependencies` (#19970). They
+do not skip it when a task that starts again depends on it, or after a person continued it.
 
 A failed subtask holds its parent until a person continues it or the parent's agent replaces it. When
 an agent calls `channel_assign` while its task waits for a failed subtask, the host refuses the call

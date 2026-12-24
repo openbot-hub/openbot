@@ -774,6 +774,54 @@ try {
   assert.equal(taskById(followedUp.channelId, third.taskId).error, null);
   settle(followedUp.channelId);
 
+  const afterFollowUp = async (name: string) => {
+    const part = await withFailedPart(name);
+    await endTurn(part.channelId, part.turnId, lead.id);
+    await send(part.channelId, "Add the price.", taskById(part.channelId, part.rootId).requestMessageId);
+    assert.equal(taskById(part.channelId, part.originalId).error, PARENT_CHANGED);
+    return part;
+  };
+  const command = (channelId: string, taskId: string, type: "stop" | "resume") =>
+    runCauseEffect(
+      service.command({ type, operationId: randomUUID(), channelId, taskId, recipientAgentId: null }, PERSON),
+    );
+
+  const stoppedByPerson = await afterFollowUp("Stop keeps the replaced part out of Continue");
+  await command(stoppedByPerson.channelId, stoppedByPerson.rootId, "stop");
+  assert.equal(taskById(stoppedByPerson.channelId, stoppedByPerson.originalId).error, PARENT_CHANGED);
+  await command(stoppedByPerson.channelId, stoppedByPerson.rootId, "resume");
+  note("followUpStopContinue", stoppedByPerson.channelId);
+  assert.equal(taskById(stoppedByPerson.channelId, stoppedByPerson.originalId).state, "paused");
+  settle(stoppedByPerson.channelId);
+
+  const needed = await afterFollowUp("Continue starts a replaced part that new work needs");
+  const neededTurn = await startLead(needed.channelId, needed.rootId);
+  const dependent = await give(needed.channelId, neededTurn, reviewer, "Send the notes.", {
+    dependencies: [needed.originalId],
+  });
+  assert.equal(dependent.accepted, true);
+  await command(needed.channelId, needed.rootId, "stop");
+  await command(needed.channelId, needed.rootId, "resume");
+  note("neededAfterContinue", needed.channelId);
+  assert.equal(
+    taskById(needed.channelId, needed.originalId).error,
+    null,
+    "The new subtask waits for a subtask that Continue left out.",
+  );
+  settle(needed.channelId);
+
+  const restarted = await afterFollowUp("Continue starts a part that a person restarted");
+  await command(restarted.channelId, restarted.originalId, "resume");
+  await command(restarted.channelId, restarted.rootId, "stop");
+  await command(restarted.channelId, restarted.rootId, "resume");
+  note("restartedAfterContinue", restarted.channelId);
+  assert.equal(
+    taskById(restarted.channelId, restarted.originalId).error,
+    null,
+    "Continue left out a subtask that the person had restarted.",
+  );
+  settle(restarted.channelId);
+
   const draft = service.store.get(guarded.channelId);
   await runCauseEffect(
     service.command(
