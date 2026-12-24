@@ -5529,7 +5529,7 @@ export class TurnLifecycle {
             laneTaskId !== null &&
             this.#servesTeammateThread(agentId, laneTaskId) &&
             this.#hooks.userStoppedTask(laneTaskId, turnId);
-          const blocked = failureCause === "content_blocked";
+          const blocked = block ? !block.stopsConversation : failureCause === "content_blocked";
           for (const { delivery } of deliveries)
             yield* this.#answerFailedRequest(agentId, delivery.id, temporary, evidence, stoppedByUser, blocked);
           yield* this.#relayTaskResults(
