@@ -136,6 +136,7 @@ class LineClient {
   }
 }
 
+const AGENT = "agent";
 const PICTURE_ONLY = { include_accessibility_tree: false, include_screenshot: true };
 
 async function checkRecoveryReads(
@@ -187,6 +188,27 @@ async function checkRecoveryReads(
   ];
   for (const [name, args] of unchanged) await check(name, windowsClient, { ...session(name), ...args }, undefined);
   return results;
+}
+
+async function checkLateReadAfterStop(
+  tap: CuaDriverActionTap,
+  client: LineClient,
+  batches: DynamicRecord[],
+  holdRead: () => { held: Promise<void>; release: () => void },
+): Promise<DynamicRecord> {
+  const name = "a read that ends after a stop gives no picture to the next session";
+  const steps = [{ tool: "click", args: { ...APP_WINDOW, x: 300, y: 200 } }];
+  tap.turnStarted(AGENT, "thread");
+  const { held, release } = holdRead();
+  const read = client.call("get_window_state", APP_WINDOW);
+  await held;
+  await Effect.runPromise(tap.stopAgent(AGENT));
+  release();
+  await read;
+  tap.turnEnded(AGENT, "thread");
+  await client.call("run_steps", { steps });
+  assert.deepEqual(batches.at(-1), { steps, observe: PICTURE_ONLY }, name);
+  return { name };
 }
 
 const READ = { ...APP_WINDOW };
@@ -412,6 +434,17 @@ async function main(): Promise<void> {
   let locked = false;
   let lockAtAnswer = false;
   const batches: DynamicRecord[] = [];
+  let heldRead: ((answer: () => void) => void) | null = null;
+  const holdRead = () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((reached) => {
+      heldRead = (answer) => {
+        release = answer;
+        reached();
+      };
+    });
+    return { held, release: () => release() };
+  };
   const driver = createServer((socket) => {
     socket.on("error", () => undefined);
     createInterface({ input: socket }).on("line", (line) => {
@@ -420,7 +453,13 @@ async function main(): Promise<void> {
       locked = lockAtAnswer;
       const args = isDynamicRecord(request.args) ? request.args : {};
       if (request.name === "run_steps") batches.push(args);
-      socket.write(`${JSON.stringify({ ok: true, result: driverResult(request.name, args) })}\n`);
+      const answer = () => {
+        socket.write(`${JSON.stringify({ ok: true, result: driverResult(request.name, args) })}\n`);
+      };
+      if (heldRead && request.name === "get_window_state") {
+        heldRead(answer);
+        heldRead = null;
+      } else answer();
     });
   });
   const guarded = new CuaDriverActionTap(Date.now, undefined, null, false, process.platform, () => locked);
@@ -434,12 +473,20 @@ async function main(): Promise<void> {
     await new Promise<void>((listening) => driver.listen(address("driver"), listening));
     await Effect.runPromise(guarded.listen({ upstream: address("driver"), tap: address("tap") }));
     await Effect.runPromise(unguarded.listen({ upstream: address("driver"), tap: address("plain-tap") }));
-    await Effect.runPromise(windowsTap.listen({ upstream: address("driver"), tap: address("windows-tap") }));
+    await Effect.runPromise(
+      windowsTap.listen({ upstream: address("driver"), tap: address("windows-tap"), agentAddress: address }),
+    );
     await Effect.runPromise(linuxTap.listen({ upstream: address("driver"), tap: address("linux-tap") }));
     const windowsClient = new LineClient(address("windows-tap"));
     const linuxClient = new LineClient(address("linux-tap"));
     clients.push(windowsClient, linuxClient);
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
+    const agentAddress = windowsTap.addressFor(AGENT);
+    assert.ok(agentAddress);
+    while (!windowsTap.openAddresses().includes(agentAddress)) await new Promise(setImmediate);
+    const agentClient = new LineClient(agentAddress);
+    clients.push(agentClient);
+    results.push(await checkLateReadAfterStop(windowsTap, agentClient, batches, holdRead));
 
     const client = new LineClient(address("tap"));
     const plainClient = new LineClient(address("plain-tap"));

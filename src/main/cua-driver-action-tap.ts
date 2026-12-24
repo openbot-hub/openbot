@@ -1340,8 +1340,15 @@ export class CuaDriverActionTap {
           useSession(agent, session);
           const revival = revivalKey(session);
           if (agent.reviveSessions.has(revival)) {
+            const forgetPictures = () => this.#picturedWindows.delete(driverSessionKey(session));
+            forgetPictures();
             daemon.write(sessionCallLine(START_SESSION_TOOL, session));
-            answers.expect({ revived: () => agent.reviveSessions.delete(revival) });
+            answers.expect({
+              revived: () => {
+                agent.reviveSessions.delete(revival);
+                forgetPictures();
+              },
+            });
           }
         } else if (connection === "ends" && sessionId) forgetConnection(agent, sessionId);
       }
