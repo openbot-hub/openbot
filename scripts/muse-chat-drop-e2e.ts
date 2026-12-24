@@ -293,7 +293,12 @@ try {
   await stopping;
 
   const moved = startClient(30_000);
+  const unloaded: (string | null)[] = [];
+  replacement.on("notification", (notification) => {
+    if (notification.method === "thread/archived") unloaded.push(getString(notification.params, "threadId"));
+  });
   await resume(moved, first);
+  assert.deepEqual(unloaded, [first], "The earlier client tells OpenBot that it no longer holds the chat.");
   await answers(moved, first, "A chat moves to another client while its earlier client keeps running.");
   assert.equal(replacement.running, true, "The earlier client keeps running.");
   await runCauseEffect(moved.releaseThread(first));

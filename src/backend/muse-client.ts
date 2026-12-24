@@ -802,7 +802,14 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     const holder = museSessionHolders.get(id);
     if (!holder) return;
     const released = () => holder.owner.#released() || holder.child.#released();
-    if (!released()) yield* holder.owner.releaseThread(id).pipe(Effect.ignore, Effect.uninterruptible);
+    if (!released())
+      yield* holder.owner
+        .releaseThread(id)
+        .pipe(
+          Effect.andThen(Effect.sync(() => holder.owner.#emit("thread/archived", { threadId: id }))),
+          Effect.ignore,
+          Effect.uninterruptible,
+        );
     if (!released()) return;
     yield* Effect.promise(() => holder.child.#exited()).pipe(Effect.timeoutOption(MUSE_HOLDER_EXIT_WAIT_MS));
   });
