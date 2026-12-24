@@ -1214,6 +1214,8 @@ export class ThreadLifecycle {
             this.toolFingerprint(agent, mcpServers, own, approvals, toolRuntimes, environment, proxy, instructionsFile),
             approvals,
           );
+        } else if (instructionsFixedAtStart(client)) {
+          yield* this.#writeToolManifest(externalThreadId, instructionsFingerprint(instructionsFile), []);
         } else if (client.mcpToolsFixedAtStart?.(externalThreadId)) {
           yield* this.#writeToolManifest(externalThreadId, mcpSet, []);
         }
@@ -1648,6 +1650,7 @@ export class ThreadLifecycle {
     sessionId: string,
   ) {
     if (client.provider === "codex") return yield* this.hasCurrentToolsEffect(agent, client, sessionId);
+    if (instructionsFixedAtStart(client)) return yield* this.#hasCurrentInstructions(agent, client, sessionId);
     if (!client.mcpToolsFixedAtStart?.(sessionId) || this.#conversation.loadedClientFor(sessionId) === client)
       return true;
     const fingerprint = yield* threadStep(() =>
@@ -1656,6 +1659,26 @@ export class ThreadLifecycle {
         this.#toolRuntimes(),
       ),
     );
+    return yield* this.#manifestMatches(sessionId, fingerprint);
+  });
+
+  readonly #hasCurrentInstructions = Effect.fn("ThreadLifecycle.hasCurrentInstructions")(function* (
+    this: ThreadLifecycle,
+    agent: AgentSummary,
+    client: AgentClient,
+    sessionId: string,
+  ) {
+    if (this.#activeTurnOf(agent.id, this.#conversation.publicThreadId(agent.id, sessionId)) !== null) return true;
+    if (client.backgroundWorkThreads?.().includes(sessionId)) return true;
+    const instructionsFile = yield* this.#instructionsFile(agent, client);
+    return yield* this.#manifestMatches(sessionId, instructionsFingerprint(instructionsFile));
+  });
+
+  readonly #manifestMatches = Effect.fn("ThreadLifecycle.manifestMatches")(function* (
+    this: ThreadLifecycle,
+    sessionId: string,
+    fingerprint: string,
+  ) {
     const stored = yield* Effect.result(threadIo(() => readFile(this.toolManifestPath(sessionId), "utf8")));
     if (Result.isSuccess(stored)) return stored.success.split("\n", 1)[0] === fingerprint;
     if (!missingSessionFile(stored.failure.cause)) return yield* stored.failure;
@@ -2446,6 +2469,16 @@ function approvalRevoked(session: CodexToolApprovals, current: CodexToolApproval
       ),
     )
   );
+}
+
+function instructionsFixedAtStart(client: AgentClient): boolean {
+  return client.provider === "hermes";
+}
+
+function instructionsFingerprint({ found }: InstructionsFileInPrompt): string {
+  return createHash("sha256")
+    .update(JSON.stringify(found && [found.fileName, found.text, found.truncated]))
+    .digest("hex");
 }
 
 function missingSessionFile(error: unknown): boolean {
