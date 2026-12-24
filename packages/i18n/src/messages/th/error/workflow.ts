@@ -48,6 +48,8 @@ export const messages = {
   "error.workflow.modelBusy": "มีคำขอโมเดลอื่นกำลังทำงานอยู่ รันขั้นตอนอีกครั้งในอีกสักครู่",
   "error.workflow.mediaFailed": "โมเดลไม่สามารถสร้างรูปภาพหรือวิดีโอได้ รันขั้นตอนอีกครั้ง",
   "error.workflow.mediaNotMade": "โมเดลไม่ได้สร้างรูปภาพหรือวิดีโอ โมเดลแจ้งว่า: {answer}",
+  "error.workflow.mediaCodexIncomplete":
+    "Codex ขาดส่วนประกอบ ที่ การตั้งค่าเซิร์ฟเวอร์ > ผู้ให้บริการ > ChatGPT ให้ใช้เวอร์ชันของ OpenBot หรือติดตั้ง Codex อีกครั้ง แล้วลองใหม่",
   "error.workflow.pictureMissing": "รูปภาพไม่อยู่บนเซิร์ฟเวอร์แล้ว ส่งอีกครั้ง",
   "error.workflow.pictureType": "ใช้รูปภาพ PNG, JPEG หรือ WebP",
   "error.workflow.assetType": "ใช้รูปภาพ PNG, JPEG หรือ WebP วิดีโอ MP4 หรือ MOV หรือไฟล์เสียง MP3, M4A, WAV, AAC, OGG หรือ FLAC",

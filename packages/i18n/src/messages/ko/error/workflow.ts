@@ -59,6 +59,8 @@ export const messages = {
   "error.workflow.modelBusy": "다른 모델 요청이 실행 중이에요. 잠시 후 단계를 다시 실행해 주세요.",
   "error.workflow.mediaFailed": "모델이 이미지나 동영상을 만들 수 없었어요. 단계를 다시 실행해 주세요.",
   "error.workflow.mediaNotMade": "모델이 이미지나 동영상을 만들지 않았어요. 모델의 답변: {answer}",
+  "error.workflow.mediaCodexIncomplete":
+    "Codex에 필요한 구성 요소가 없어요. 서버 설정 > 제공자 > ChatGPT에서 OpenBot 버전을 사용하거나 Codex를 다시 설치한 다음 다시 시도해 주세요.",
   "error.workflow.pictureMissing": "이미지가 서버에 더 이상 없어요. 다시 보내 주세요.",
   "error.workflow.pictureType": "PNG, JPEG 또는 WebP 이미지를 사용해 주세요.",
   "error.workflow.assetType":

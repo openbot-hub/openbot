@@ -23,7 +23,7 @@ import {
   isRecord,
 } from "../protocol";
 import { extractJsonObject, StructuredOutputError } from "../structured-output";
-import { isBalanceDiagnostic, isPlanLimitDiagnostic } from "./provider-diagnostics";
+import { isBalanceDiagnostic, isCodexToolHostMissing, isPlanLimitDiagnostic } from "./provider-diagnostics";
 import { USAGE_LIMIT_METHOD } from "./usage-limit-gate";
 
 const logger = createOpenBotLogger("profile-generation");
@@ -277,7 +277,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
   const instructions = structured ? STRUCTURED_INSTRUCTIONS : TURN_INSTRUCTIONS[mode];
   return yield* Effect.gen(function* () {
     const observe = typeof hooks === "function" ? hooks : hooks?.observe;
-    const completion = yield* Effect.forkChild(profileCompletion(client, provider, observe), {
+    const completion = yield* Effect.forkChild(profileCompletion(client, provider, mode, observe), {
       startImmediately: true,
     });
     yield* prepare;
@@ -354,6 +354,7 @@ function providerFailure(message: string, provider: ProviderErrorText): Error {
 const profileCompletion = Effect.fnUntraced(function* (
   client: AgentClient,
   provider: ProviderErrorText,
+  mode: ToollessMode,
   observe?: GenerationObserver,
 ) {
   return yield* Effect.callback<string, ProfileGenerationFailed | GenerationUsageLimitError>((resume) => {
@@ -380,6 +381,14 @@ const profileCompletion = Effect.fnUntraced(function* (
           resetsAt: isRecord(params) && typeof params.resetsAt === "number" ? params.resetsAt : null,
           creditsRefused: isRecord(params) && params.creditsRefused === true,
         };
+      }
+      if (
+        notification.method === "warning" &&
+        mode === "media" &&
+        isCodexToolHostMissing(getString(params, "message") ?? "")
+      ) {
+        reject(sourceText("error.workflow.mediaCodexIncomplete"));
+        return;
       }
       if (notification.method === "error") {
         const message = getString(params, "message") ?? getString(getRecord(params, "error"), "message");

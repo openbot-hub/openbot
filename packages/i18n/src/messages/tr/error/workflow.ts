@@ -61,6 +61,8 @@ export const messages = {
   "error.workflow.modelBusy": "Başka bir model isteği çalışıyor. Adımı birazdan yeniden çalıştırın.",
   "error.workflow.mediaFailed": "Model görseli veya videoyu oluşturamadı. Adımı yeniden çalıştırın.",
   "error.workflow.mediaNotMade": "Model görseli veya videoyu oluşturmadı. Modelin yanıtı: {answer}",
+  "error.workflow.mediaCodexIncomplete":
+    "Codex'te bir bileşen eksik. Sunucunun ayarları > Model sağlayıcıları > ChatGPT bölümünde OpenBot sürümünü kullanın veya Codex'i yeniden yükleyin.",
   "error.workflow.pictureMissing": "Görsel artık sunucuda değil. Yeniden gönderin.",
   "error.workflow.pictureType": "PNG, JPEG veya WebP görseli kullanın.",
   "error.workflow.assetType":

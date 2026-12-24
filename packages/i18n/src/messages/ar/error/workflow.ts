@@ -53,6 +53,8 @@ export const messages = {
   "error.workflow.modelBusy": "يجري تنفيذ طلب نموذج آخر. شغّل الخطوة مرة أخرى بعد قليل.",
   "error.workflow.mediaFailed": "تعذّر على النموذج إنشاء الصورة أو الفيديو. شغّل الخطوة مرة أخرى.",
   "error.workflow.mediaNotMade": "لم يُنشئ النموذج الصورة أو الفيديو. قال: {answer}",
+  "error.workflow.mediaCodexIncomplete":
+    "ينقص Codex جزء. في إعدادات الخادم > المزوّدون > ChatGPT، استخدم إصدار OpenBot، أو ثبّت Codex مرة أخرى. ثم أعد المحاولة.",
   "error.workflow.pictureMissing": "الصورة لم تعد على الخادم. أرسلها مرة أخرى.",
   "error.workflow.pictureType": "استخدم صورة بتنسيق PNG أو JPEG أو WebP.",
   "error.workflow.assetType":

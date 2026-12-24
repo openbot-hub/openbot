@@ -882,6 +882,11 @@ idleness. The start after an idle stop reuses the CLI that OpenBot found before,
 file again, and a missing file starts the full search (#36610). The download replaces the CLI as Download in Settings
 does.
 
+A workflow image step with GPT Image needs this file too: Codex runs its picture tool in code mode. When the
+file is missing, Codex sends a `warning` before the turn and completes the turn with no picture. The step
+stops at that warning (`isCodexToolHostMissing`) and says how to use the managed copy (#37426). The same
+warning with "Falling back to direct tools" does not stop it, because the picture tool still works then.
+
 The start-up check verifies each installed copy, and a copy that fails is downloaded again. When an
 older copy passes, OpenBot uses it until the update check, which then downloads the failed version
 again or a newer release, never an older one. This also applies to Gemini, whose CLI replaces its own file when it

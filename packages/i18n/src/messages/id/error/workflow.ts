@@ -62,6 +62,8 @@ export const messages = {
   "error.workflow.modelBusy": "Permintaan model lain sedang diproses. Jalankan langkah ini lagi sebentar lagi.",
   "error.workflow.mediaFailed": "Model gagal membuat gambar atau video. Jalankan langkah ini lagi.",
   "error.workflow.mediaNotMade": "Model tidak membuat gambar atau video. Jawabannya: {answer}",
+  "error.workflow.mediaCodexIncomplete":
+    "Codex kekurangan satu komponen. Di Pengaturan server > Penyedia > ChatGPT, gunakan versi dari OpenBot, atau instal ulang Codex. Lalu coba lagi.",
   "error.workflow.pictureMissing": "Gambar sudah tidak ada di server. Kirim ulang.",
   "error.workflow.pictureType": "Gunakan gambar PNG, JPEG, atau WebP.",
   "error.workflow.assetType":

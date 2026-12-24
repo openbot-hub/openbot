@@ -52,6 +52,8 @@ export const messages = {
   "error.workflow.modelBusy": "בקשה אחרת למודל רצה כעת. יש להריץ את השלב שוב בעוד רגע.",
   "error.workflow.mediaFailed": "המודל לא הצליח ליצור את התמונה או את הווידאו. יש להריץ את השלב שוב.",
   "error.workflow.mediaNotMade": "המודל לא יצר את התמונה או את הווידאו. תשובתו: {answer}",
+  "error.workflow.mediaCodexIncomplete":
+    "ל-Codex חסר רכיב. בהגדרות השרת > ספקים > ChatGPT, יש להשתמש בגרסה של OpenBot, או להתקין שוב את Codex. לאחר מכן יש לנסות שוב.",
   "error.workflow.pictureMissing": "התמונה כבר לא בשרת. יש לשלוח אותה שוב.",
   "error.workflow.pictureType": "יש להשתמש בתמונה בפורמט PNG,‏ JPEG או WebP.",
   "error.workflow.assetType":

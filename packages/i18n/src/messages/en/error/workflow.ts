@@ -57,6 +57,8 @@ export const messages = defineMessages("error.workflow", {
   "error.workflow.modelBusy": "Another model request is running. Run the step again soon.",
   "error.workflow.mediaFailed": "The model could not make the image or video. Run the step again.",
   "error.workflow.mediaNotMade": "The model did not make the image or video. It said: {answer}",
+  "error.workflow.mediaCodexIncomplete":
+    "Codex is missing a part. In Server settings > Providers > ChatGPT, use OpenBot's version, or install Codex again. Then retry.",
   "error.workflow.pictureMissing": "The picture is no longer on the server. Send it again.",
   "error.workflow.pictureType": "Use a PNG, JPEG or WebP picture.",
   "error.workflow.assetType":

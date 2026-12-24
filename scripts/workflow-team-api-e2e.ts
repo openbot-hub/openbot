@@ -444,6 +444,10 @@ const root = await mkdtemp(join(tmpdir(), "openbot-workflow-team-api-"));
 const userData = join(root, "user-data");
 const emailDirectory = join(root, "email-user-data");
 const home = join(root, "home");
+const CODEX_WITHOUT_TOOL_HOST = "codex-without-tool-host";
+const CODEX_WITH_DIRECT_TOOLS = "codex-with-direct-tools";
+const ONE_PIXEL_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const FAKE_CODEX = `#!/usr/bin/env node
 if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 99.0.0\\n");
@@ -454,8 +458,27 @@ process.stdout.on("error", (error) => {
   throw error;
 });
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const missingMethod = (message) => write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
+const pictureThread = "picture-thread";
+const notify = (method, params) => write({ method, params: { threadId: pictureThread, ...params } });
+const answerPicture = (message) => {
+  const direct = JSON.stringify(message.params.input).includes("${CODEX_WITH_DIRECT_TOOLS}");
+  write({ id: message.id, result: { turn: { id: "picture-turn" } } });
+  notify("warning", { message: "Code Mode is unavailable because failed to spawn code-mode host /fake/codex-code-mode-host: host executable was not found. " + (direct ? "Falling back to direct tools" : "Code mode will fail closed") + "; enable \`features.code_mode_host\` and install \`codex-code-mode-host\`." });
+  const item = direct
+    ? { type: "imageGeneration", id: "picture", status: "completed", result: "${ONE_PIXEL_PNG}" }
+    : { type: "agentMessage", id: "answer", text: "I could not generate the image." };
+  notify("item/completed", { turnId: "picture-turn", item });
+  notify("turn/completed", { turn: { id: "picture-turn", status: "completed" } });
+};
 const answer = (message) => {
   switch (message.method) {
+    case "thread/start":
+      return message.params.config?.features?.image_generation === true
+        ? write({ id: message.id, result: { thread: { id: pictureThread } } })
+        : missingMethod(message);
+    case "turn/start":
+      return message.params.threadId === pictureThread ? answerPicture(message) : missingMethod(message);
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
     case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
@@ -463,7 +486,7 @@ const answer = (message) => {
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: { config: { mcp_servers: {} }, layers: [] } });
     case "config/batchWrite": return write({ id: message.id, result: {} });
-    default: return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
+    default: return missingMethod(message);
   }
 };
 let buffer = "";
@@ -619,7 +642,10 @@ async function startHost(): Promise<Host> {
           prompt: request.prompt,
           aspect: request.specs.aspect,
         });
-        if (request.account === null) return Effect.succeed(mediaFileId);
+        const asksCodex = [CODEX_WITHOUT_TOOL_HOST, CODEX_WITH_DIRECT_TOOLS].some((marker) =>
+          request.prompt.includes(marker),
+        );
+        if (request.account === null && !asksCodex) return Effect.succeed(mediaFileId);
         return agents.generateWorkflowMedia(request).pipe(
           Effect.mapError((failure) => ({
             message: failure.cause instanceof Error ? failure.cause.message : sourceText("error.workflow.mediaFailed"),
@@ -2599,6 +2625,30 @@ try {
       assert.equal(fallback.status, "done", JSON.stringify(fallback.error));
       assert.deepEqual(mediaAccounts, ["acct-not-on-this-host", null, null]);
       return { missing: missing.error, own: own.status, default: fallback.status, accounts: mediaAccounts };
+    },
+  );
+
+  await step(
+    "Codex with a missing part: an image step says how to repair it, and still works when Codex has another way",
+    async () => {
+      const run = async (prompt: string) => {
+        const workflow = await hostWorkflow(`Image with ${prompt}`, {
+          nodes: [{ id: "image", kind: "image", at: at(0), fields: { model: "gpt-image", prompt } }],
+          edges: [],
+          strokes: [],
+        });
+        const started = await ok(WORKFLOWS_ROUTES.startRun, ownerToken, {
+          workflowId: workflow.id,
+          requestId: requestId(),
+        });
+        return settled(text(record(started.run, "run").id, "run id"), "image");
+      };
+      const closed = await run(CODEX_WITHOUT_TOOL_HOST);
+      assert.equal(closed.status, "failed");
+      assert.equal(closed.error, sourceText("error.workflow.mediaCodexIncomplete"), JSON.stringify(closed.error));
+      const direct = await run(CODEX_WITH_DIRECT_TOOLS);
+      assert.equal(direct.status, "done", JSON.stringify(direct.error));
+      return { closed: closed.error, direct: direct.status };
     },
   );
 

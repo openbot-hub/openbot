@@ -63,6 +63,8 @@ export const messages = {
   "error.workflow.modelBusy": "Outra solicitação ao modelo está em andamento. Execute a etapa novamente em breve.",
   "error.workflow.mediaFailed": "O modelo não conseguiu criar a imagem ou o vídeo. Execute a etapa novamente.",
   "error.workflow.mediaNotMade": "O modelo não criou a imagem ou o vídeo. Ele respondeu: {answer}",
+  "error.workflow.mediaCodexIncomplete":
+    "Falta uma parte ao Codex. Em Configurações de servidor > Provedores > ChatGPT, use a versão do OpenBot, ou reinstale o Codex. Depois, tente de novo.",
   "error.workflow.pictureMissing": "A imagem não está mais no servidor. Envie-a novamente.",
   "error.workflow.pictureType": "Use uma imagem PNG, JPEG ou WebP.",
   "error.workflow.assetType":

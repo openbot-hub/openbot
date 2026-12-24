@@ -132,6 +132,12 @@ export function isIgnoredConfigDiagnostic(message: string): boolean {
   return IGNORED_CONFIG_SUMMARY.test(message);
 }
 
+const CODEX_TOOL_HOST_MISSING = /^Code Mode is unavailable because .*\bCode mode will fail closed\b/s;
+
+export function isCodexToolHostMissing(message: string): boolean {
+  return CODEX_TOOL_HOST_MISSING.test(message);
+}
+
 const GLOG_RECORD =
   /^(?:.*\bharness stderr:\s*|(?!.*\bharness stderr:))(?:ERROR: logging before (?:google\.Init|flag\.Parse):\s*)?([IWEF])\d{4} \d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+[^\s\]]+:\d+\]/su;
 

@@ -67,6 +67,8 @@ export const messages = {
   "error.workflow.modelBusy": "別のモデルリクエストが実行中です。しばらくしてからステップを再実行してください。",
   "error.workflow.mediaFailed": "モデルが画像または動画を作成できませんでした。ステップをもう一度実行してください。",
   "error.workflow.mediaNotMade": "モデルは画像または動画を作成しませんでした。モデルの回答: {answer}",
+  "error.workflow.mediaCodexIncomplete":
+    "Codex に必要な部品がありません。「サーバーの設定 > プロバイダー > ChatGPT」で OpenBot 版を使うか、Codex を再インストールしてから、再試行してください。",
   "error.workflow.pictureMissing": "画像はサーバーにありません。もう一度送信してください。",
   "error.workflow.pictureType": "PNG、JPEG、WebP の画像を使用してください。",
   "error.workflow.assetType":

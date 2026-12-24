@@ -46,6 +46,8 @@ export const messages = {
   "error.workflow.modelBusy": "另一個模型請求正在執行，請稍後再次執行該步驟。",
   "error.workflow.mediaFailed": "模型無法生成圖片或影片，請再次執行該步驟。",
   "error.workflow.mediaNotMade": "模型沒有生成圖片或影片。模型的回答：{answer}",
+  "error.workflow.mediaCodexIncomplete":
+    "Codex 缺少元件。請在「伺服器選項 > 供應商 > ChatGPT」中使用 OpenBot 的版本，或重新安裝 Codex，然後重試。",
   "error.workflow.pictureMissing": "伺服器上已沒有這張圖片，請重新發送。",
   "error.workflow.pictureType": "請使用 PNG、JPEG 或 WebP 圖片。",
   "error.workflow.assetType":

@@ -31,6 +31,7 @@ export function workflowMediaError(cause: unknown, provider: AgentProvider): str
   const failed = sourceText("error.workflow.mediaFailed");
   const failure = cause instanceof Error ? cause : null;
   if (failure?.message === sourceText("error.agent.profileTimedOut")) return failed;
+  if (failure?.message === sourceText("error.workflow.mediaCodexIncomplete")) return failure.message;
   return workflowProviderError(failure, provider, failed) ?? failed;
 }
 
