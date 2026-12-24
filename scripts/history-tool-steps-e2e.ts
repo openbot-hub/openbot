@@ -5,7 +5,8 @@ import { join, resolve } from "node:path";
 import type { AgentSummary, ConversationMessage } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
-import { HistoryTools } from "../src/backend/agent/history-tools";
+import { z } from "zod";
+import { HistoryTools, isHistoryBrowse } from "../src/backend/agent/history-tools";
 import { toolProgressText, toolTraceDetail } from "../src/backend/agent/thread-items";
 import { claudeBridgedToolName } from "../src/backend/agent/tool-catalog";
 import { TurnTraces } from "../src/backend/agent/turn-traces";
@@ -111,6 +112,7 @@ try {
     tool: "history_search" | "history_read",
     args:
       | { query: string; after?: string; limit?: number; cursor?: string }
+      | { cursor: string; limit?: number }
       | { messageId: string; includeWorkSteps?: boolean },
   ) => {
     const response = await runCauseEffect(history.call(agent.id, threadId, tool, args));
@@ -162,6 +164,42 @@ try {
   assert.ok(typeof recent.cursor === "string" && recent.cursor);
   const earlier = await page("history_search", { query: "completed", limit: 1, cursor: recent.cursor });
   assert.equal(earlier.messages[0]?.messageId, image.id);
+  const searchCursor = recent.cursor;
+  assert.equal(isHistoryBrowse("history_search", { cursor: searchCursor }), false);
+  assert.deepEqual(await page("history_search", { cursor: searchCursor, limit: 1 }), earlier);
+  assert.deepEqual(
+    await page("history_search", { query: '"COMPLETED"', limit: 1, cursor: searchCursor }),
+    earlier,
+    "The same search words in other case and with quote marks continue the search.",
+  );
+  const refusalOf = async (
+    tool: "history_search" | "history_read",
+    args: { cursor?: string; query?: string; before?: string },
+  ) => {
+    const error = await runCauseEffect(history.call(agent.id, threadId, tool, args)).then(
+      () => null,
+      (reason: unknown) => reason,
+    );
+    assert.ok(error instanceof z.ZodError, `${tool} did not refuse the arguments.`);
+    return error.issues[0]?.path.join(".");
+  };
+  const newestRead = await runCauseEffect(history.call(agent.id, threadId, "history_read", { limit: 1 }));
+  const newestReadItem = newestRead.contentItems[0];
+  assert.ok(newestReadItem?.type === "inputText");
+  const { nextCursor: readCursor } = JSON.parse(newestReadItem.text);
+  assert.ok(typeof readCursor === "string");
+  const cursorRefusals = {
+    otherWords: await refusalOf("history_search", { query: "youart", cursor: searchCursor }),
+    readCursorInSearch: await refusalOf("history_search", { cursor: readCursor }),
+    searchCursorInRead: await refusalOf("history_read", { before: searchCursor }),
+    damagedCursor: await refusalOf("history_search", { query: "completed", cursor: searchCursor.slice(0, -6) }),
+  };
+  assert.deepEqual(cursorRefusals, {
+    otherWords: "query",
+    readCursorInSearch: "cursor",
+    searchCursorInRead: "before",
+    damagedCursor: "cursor",
+  });
   assert.equal((await page("history_search", { query: "youart", after: agent.updatedAt })).messages.length, 0);
   const read = await page("history_read", { messageId: image.id, includeWorkSteps: true });
   assert.match(String(read.messages[0]?.workSteps), /youart\.run_project_workflow .*\(completed\)/);
@@ -220,7 +258,7 @@ try {
   await mkdir(out, { recursive: true });
   await writeFile(
     join(out, "report.json"),
-    JSON.stringify({ workflow, avatar, both, oneWord, unread, passed: true }, null, 2),
+    JSON.stringify({ workflow, avatar, both, cursorRefusals, oneWord, unread, passed: true }, null, 2),
   );
 } finally {
   database.close();

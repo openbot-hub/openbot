@@ -184,6 +184,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Espera a que termine el archivo adjunto actual.",
   "error.remote.attachmentChanged": "El archivo cambió o no está disponible. Selecciónalo de nuevo.",
   "error.remote.uploadTimeout": "Se agotó el tiempo de carga del archivo adjunto.",
+  "error.remote.uploadStopped": "La subida se detuvo. Revisa la conexión e inténtalo de nuevo.",
   "error.remote.hostSessionActive": "El host ya tiene una sesión remota activa.",
   "error.remote.tooManyConnections": "Hay demasiadas conexiones remotas activas.",
   "error.remote.serverRequestFailed": "La solicitud al servidor falló.",

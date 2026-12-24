@@ -117,6 +117,7 @@ export const messages = {
   "composer.upload.cancel": "Uploaden annuleren",
   "composer.upload.uploading": "{name} wordt geüpload",
   "composer.upload.progress": "{sent} van {total}",
+  "composer.upload.stalled": "Geen voortgang. Check je verbinding.",
   "composer.upload.failed": "Uploaden mislukt",
   "composer.upload.retry": "{name} opnieuw proberen",
   "composer.voice.progress": "Spraakmodel downloaden {progress}%",

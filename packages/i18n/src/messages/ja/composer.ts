@@ -115,6 +115,7 @@ export const messages = {
   "composer.upload.cancel": "アップロードをキャンセル",
   "composer.upload.uploading": "{name} をアップロード中",
   "composer.upload.progress": "{sent} / {total}",
+  "composer.upload.stalled": "進んでいません。接続を確認してください。",
   "composer.upload.failed": "アップロードに失敗しました",
   "composer.upload.retry": "{name} を再試行",
   "composer.voice.progress": "音声モデルをダウンロード中 {progress}%",

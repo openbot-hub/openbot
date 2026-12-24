@@ -400,6 +400,8 @@ export const messages = {
     "이 서버는 {url}에서만 로그인할 수 있습니다. URL을 이 주소로 바꾼 다음 다시 로그인하세요.",
   "error.backend.mcpSignInCancelled": "로그인이 취소되었어요.",
   "error.backend.mcpSignInTimedOut": "브라우저에서 로그인을 마치지 않았어요.",
+  "error.backend.mcpSignInReturnTaken":
+    "이 컴퓨터의 다른 프로그램이 로그인 페이지에서 돌아오는 것을 차단합니다. 다른 OpenBot을 닫고 OpenBot을 다시 시작한 다음 다시 로그인하세요. OpenBot 휴대폰 앱이나 openbot.run/app에서도 로그인할 수 있습니다.",
   "error.backend.mcpSignInRefused": "로그인 페이지에서 접근을 거부했어요. 다시 로그인하세요.",
   "error.backend.mcpSignInResponseTimedOut": "로그인 응답이 제시간에 도착하지 않았어요.",
   "error.backend.mcpSignInMetadataUnreadable":

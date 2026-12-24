@@ -432,6 +432,8 @@ export const messages = {
     "Deze server meldt alleen aan op {url}. Wijzig de URL in dit adres en meld je daarna opnieuw aan.",
   "error.backend.mcpSignInCancelled": "Het inloggen is geannuleerd.",
   "error.backend.mcpSignInTimedOut": "Het inloggen is niet afgerond in de browser.",
+  "error.backend.mcpSignInReturnTaken":
+    "Een ander programma op deze computer blokkeert de terugweg vanaf de inlogpagina. Sluit andere kopieën van OpenBot, start OpenBot opnieuw en log dan opnieuw in. Je kunt ook inloggen via de OpenBot-app op je telefoon of via openbot.run/app.",
   "error.backend.mcpSignInRefused": "De inlogpagina weigerde de toegang. Log opnieuw in.",
   "error.backend.mcpSignInResponseTimedOut": "Het antwoord op het inloggen kwam niet op tijd.",
   "error.backend.mcpSignInMetadataUnreadable":

@@ -448,6 +448,8 @@ export const messages = {
     "Dieser Server meldet sich nur unter {url} an. Ändere die URL in diese Adresse und melde dich dann erneut an.",
   "error.backend.mcpSignInCancelled": "Die Anmeldung wurde abgebrochen.",
   "error.backend.mcpSignInTimedOut": "Die Anmeldung wurde im Browser nicht abgeschlossen.",
+  "error.backend.mcpSignInReturnTaken":
+    "Ein anderes Programm auf diesem Computer blockiert den Rückweg von der Anmeldeseite. Schließe andere Kopien von OpenBot, starte OpenBot neu und melde dich dann erneut an. Du kannst dich auch über die OpenBot-App auf dem Smartphone oder über openbot.run/app anmelden.",
   "error.backend.mcpSignInRefused": "Die Anmeldeseite hat den Zugriff abgelehnt. Melde dich erneut an.",
   "error.backend.mcpSignInResponseTimedOut": "Die Antwort auf die Anmeldung kam nicht rechtzeitig an.",
   "error.backend.mcpSignInMetadataUnreadable":

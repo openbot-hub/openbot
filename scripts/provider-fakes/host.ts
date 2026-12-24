@@ -130,6 +130,7 @@ export const xorCipher: CustomProviderCipher = {
 export interface ThreadStartParams {
   cwd: string;
   model?: string;
+  effort?: string;
   runtimeWorkspaceRoots?: string[];
   developerInstructions?: string;
   memoryContext?: MemoryContext;

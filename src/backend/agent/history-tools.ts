@@ -198,16 +198,18 @@ function listCursor(after: string | null, last: ThreadListPosition | null): stri
 const searchSchema = z
   .strictObject(searchShape)
   .refine(
-    (value) =>
-      value.cursor === undefined ||
-      (readListCursor(value.cursor) === null
-        ? value.query !== undefined
-        : value.query === undefined && value.taskId === undefined),
+    (value) => value.cursor === undefined || readListCursor(value.cursor) !== null || readCursor(value.cursor) !== null,
     {
       path: ["cursor"],
-      message:
-        "A cursor continues the call that gave it. Send a history_search cursor with the same query, a chat list cursor with no query, and a history_read cursor to history_read as before.",
+      message: "This cursor is damaged. Send nextCursor exactly as the answer gave it, or search again with no cursor.",
     },
+  )
+  .refine(
+    (value) =>
+      value.cursor === undefined ||
+      readListCursor(value.cursor) === null ||
+      (value.query === undefined && value.taskId === undefined),
+    { path: ["cursor"], message: "A chat list cursor takes no query and no taskId." },
   );
 const PROGRESS_NOTE_HINT =
   "A progress note from inside the turn, not its answer. history_read lists leave it out; read it by messageId.";
@@ -269,6 +271,14 @@ function unknownReference(argument: "messageId" | "before", input: string): z.Zo
   return new z.ZodError([{ code: "custom", path: [argument], input, message }]);
 }
 
+function cursorRefused(argument: "cursor" | "before" | "query" | "taskId", message: string): z.ZodError {
+  return new z.ZodError([{ code: "custom", path: [argument], input: undefined, message }]);
+}
+
+function sameSearch(left: string, right: string): boolean {
+  return JSON.stringify(searchTerms(left).sort()) === JSON.stringify(searchTerms(right).sort());
+}
+
 function readContent(message: ConversationMessage | undefined): string {
   if (!message) return JSON.stringify(message);
   const { delivery: _delivery, ...content } = message;
@@ -278,7 +288,12 @@ function readContent(message: ConversationMessage | undefined): string {
 export function isHistoryBrowse(tool: string, args: unknown): boolean {
   if (tool !== "history_search") return false;
   if (args === undefined || args === null) return true;
-  return typeof args === "object" && !("query" in args) && !("taskId" in args);
+  return (
+    typeof args === "object" &&
+    !("query" in args) &&
+    !("taskId" in args) &&
+    historyCursorThread("cursor" in args ? args.cursor : undefined) === null
+  );
 }
 
 export const HISTORY_TOOL_DEFINITIONS = [
@@ -317,6 +332,7 @@ const WAITING_HINT =
 
 interface HistoryToolOptions {
   waitingMessages?(agentId: string, threadId: string): readonly WaitingMessage[];
+  taskWorks?(task: AgentThreadRecord): boolean;
   store: AgentStore;
   redact(text: string): string;
   capturedSteps(session: ProviderSession): Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
@@ -335,6 +351,7 @@ interface ThreadEntry {
   kind?: "chat" | "routine" | "branch";
   archived?: true;
   current?: true;
+  running?: true;
   outcome?: string;
   lastActivityAt: string | null;
   lastRequest?: string;
@@ -434,6 +451,7 @@ export class HistoryTools {
           ...(kind ? { kind } : {}),
           ...(record?.closedAt ? { archived: true as const } : {}),
           ...(threadId === currentThreadId ? { current: true as const } : {}),
+          ...(record && this.#options.taskWorks?.(record) ? { running: true as const } : {}),
           ...(record?.outcome ? { outcome: record.outcome } : {}),
           lastActivityAt: activity.sort().at(-1) ?? null,
           ...(lastRequest && lastRequest !== title ? { lastRequest } : {}),
@@ -684,23 +702,34 @@ export class HistoryTools {
   ) {
     const search = tool === "history_search" ? yield* toolStep(() => searchSchema.parse(args)) : null;
     const read = search ? null : yield* toolStep(() => readSchema.parse(args));
-    const searchQuery = search?.query;
-    if (search && searchQuery === undefined) throw new Error(sourceText("error.agent.historyUnavailable"));
-    const terms = searchQuery === undefined ? [] : searchTerms(searchQuery);
-    const after = search?.after === undefined ? null : windowBound(search.after, Date.now());
-    const store = this.#options.store;
-    const redact = (text: string) => this.#options.redact(redactSecrets(text));
-    const query = search?.query;
-    const limit = search?.limit ?? read?.limit ?? (search ? 5 : 10);
     const searchCursor = search?.cursor;
     const cursor = searchCursor
       ? yield* toolStep(() => decodeCursor(searchCursor))
       : read?.before
         ? readCursor(read.before)
         : null;
+    if (search && cursor?.query === null)
+      throw cursorRefused("cursor", "This cursor came from history_read. Send it to history_read as before.");
+    if (read && cursor && cursor.query !== null)
+      throw cursorRefused("before", "This cursor came from history_search. Send it to history_search as cursor.");
+    const query = search?.query ?? cursor?.query ?? undefined;
+    if (search && query === undefined) throw new Error(sourceText("error.agent.historyUnavailable"));
+    const terms = query === undefined ? [] : searchTerms(query);
+    const after = search?.after === undefined ? null : windowBound(search.after, Date.now());
+    const store = this.#options.store;
+    const redact = (text: string) => this.#options.redact(redactSecrets(text));
+    const limit = search?.limit ?? read?.limit ?? (search ? 5 : 10);
     const beforeMessageId = read?.before !== undefined && cursor === null ? read.before : null;
-    if (cursor && (cursor.threadId !== threadId || cursor.query !== (query ?? null)))
+    if (cursor && cursor.threadId !== threadId) {
+      if ((search ?? read)?.taskId !== undefined)
+        throw cursorRefused("taskId", "This cursor continues another chat. Send it with no taskId.");
       throw new Error(sourceText("error.agent.historyUnavailable"));
+    }
+    if (cursor && cursor.query !== null && query !== undefined && !sameSearch(cursor.query, query))
+      throw cursorRefused(
+        "query",
+        "This cursor continues a search for other words. Send it with no query, or search again with no cursor.",
+      );
     const waitingMessages = cursor || beforeMessageId ? [] : this.#waitingMessages(agentId, threadId, currentThreadId);
     const waitingRead = waitingMessages.filter((message) => message.id === read?.messageId);
     if (waitingRead.length > 0)
@@ -735,7 +764,10 @@ export class HistoryTools {
       }
     });
     if (cursor && cursor.resetMessageId !== page.resetMessageId)
-      throw new Error(sourceText("error.agent.historyUnavailable"));
+      throw cursorRefused(
+        search ? "cursor" : "before",
+        "A new chat started after this cursor was given. Search or read again with no cursor.",
+      );
     const nextCursor = (messageId: string) =>
       Buffer.from(
         JSON.stringify({

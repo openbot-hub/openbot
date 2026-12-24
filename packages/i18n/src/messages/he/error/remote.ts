@@ -174,6 +174,7 @@ export const messages = {
   "error.remote.attachmentBusy": "יש להמתין לסיום הקובץ המצורף הנוכחי.",
   "error.remote.attachmentChanged": "הקובץ השתנה או שאינו זמין. יש לבחור אותו שוב.",
   "error.remote.uploadTimeout": "העלאת הקובץ המצורף חרגה ממגבלת הזמן.",
+  "error.remote.uploadStopped": "ההעלאה נעצרה. בדוק את החיבור ונסה שוב.",
   "error.remote.hostSessionActive": "במארח כבר יש סשן מרוחק פעיל.",
   "error.remote.tooManyConnections": "יותר מדי חיבורים מרוחקים פעילים.",
   "error.remote.serverRequestFailed": "הבקשה לשרת נכשלה.",

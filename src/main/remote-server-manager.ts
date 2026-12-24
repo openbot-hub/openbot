@@ -247,6 +247,7 @@ import {
   TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS,
   type TeamWebRtcClientTransport,
 } from "./team-webrtc-client-transport";
+import { isUploadStall, TRANSFER_RESUME_MILLISECONDS } from "./team-webrtc-file-transfer";
 
 const STOPPED_LOCAL_SERVER_URL = "http://127.0.0.1:0";
 
@@ -2583,6 +2584,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     ): Effect.fn.Return<DraftAttachment, RemoteWorkflowError, RemoteRequest> {
       const server = yield* remoteDecode(() => this.#store.require(serverId));
       const keep = this.#attachments.holdUpload(server.id);
+      const progress = requestId === undefined ? undefined : this.#importProgress(serverId, requestId);
+      if (server.transport === "webrtc-v2") progress?.(0, bytes.byteLength);
       const url = new URL(TEAM_API_ROUTES.attachments, server.apiUrl);
       url.searchParams.set("name", name);
       url.searchParams.set("mime", mimeType || "application/octet-stream");
@@ -2602,7 +2605,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         true,
         undefined,
         undefined,
-        requestId === undefined ? undefined : this.#importProgress(serverId, requestId),
+        progress,
+        TRANSFER_RESUME_MILLISECONDS,
       );
       const json = yield* remoteCall(() => response.json());
       const draft = yield* remoteDecode(() =>
@@ -2614,7 +2618,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       if (draft.size === bytes.byteLength) keep(draft.id, { bytes, name: draft.name, mimeType: draft.mimeType });
       return draft;
     },
-    (operation) => this.#owned(operation),
+    (operation) => this.#owned(operation).pipe(Effect.mapError(stoppedUploadError)),
   ).bind(this);
 
   finishAttachmentDraft(serverId: string, draftId: string, fileId?: string): void {
@@ -3486,6 +3490,13 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 function sameAppearance(left: ServerAppearance | null | undefined, right: ServerAppearance | null): boolean {
   if (!left || !right) return (left ?? null) === right;
   return left.shape === right.shape && left.color === right.color;
+}
+
+function stoppedUploadError(error: RemoteWorkflowError): RemoteWorkflowError {
+  if (!isUploadStall(error.cause)) return error;
+  return new RemoteWorkflowError({
+    cause: new Error(sourceText("error.remote.uploadStopped"), { cause: error.cause }),
+  });
 }
 
 function isOwnServerInvitation(error: RemoteWorkflowError): boolean {

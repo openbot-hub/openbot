@@ -429,6 +429,8 @@ export const messages = {
     "Este servidor solo inicia sesión en {url}. Cambia la URL a esta dirección y vuelve a iniciar sesión.",
   "error.backend.mcpSignInCancelled": "Se canceló el inicio de sesión.",
   "error.backend.mcpSignInTimedOut": "El inicio de sesión no se completó en el navegador.",
+  "error.backend.mcpSignInReturnTaken":
+    "Otro programa de este ordenador bloquea la vuelta desde la página de inicio de sesión. Cierra las demás copias de OpenBot, reinicia OpenBot y vuelve a iniciar sesión. También puedes iniciar sesión desde la app móvil de OpenBot o desde openbot.run/app.",
   "error.backend.mcpSignInRefused": "La página de inicio de sesión rechazó el acceso. Inicia sesión de nuevo.",
   "error.backend.mcpSignInResponseTimedOut": "La respuesta del inicio de sesión no llegó a tiempo.",
   "error.backend.mcpSignInMetadataUnreadable":

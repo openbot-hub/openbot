@@ -108,6 +108,7 @@ export const messages = {
   "composer.upload.cancel": "إلغاء الرفع",
   "composer.upload.uploading": "جارٍ رفع {name}",
   "composer.upload.progress": "{sent} من {total}",
+  "composer.upload.stalled": "لا يوجد تقدّم. تحقّق من الاتصال.",
   "composer.upload.failed": "فشل الرفع",
   "composer.upload.retry": "إعادة محاولة {name}",
   "composer.voice.progress": "جارٍ تنزيل النموذج الصوتي {progress}%",

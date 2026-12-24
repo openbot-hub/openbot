@@ -115,6 +115,7 @@ export const messages = {
   "composer.upload.cancel": "Batalkan unggahan",
   "composer.upload.uploading": "Mengunggah {name}",
   "composer.upload.progress": "{sent} dari {total}",
+  "composer.upload.stalled": "Tidak ada kemajuan. Periksa koneksi.",
   "composer.upload.failed": "Unggahan gagal",
   "composer.upload.retry": "Coba lagi {name}",
   "composer.voice.progress": "Mengunduh model suara {progress}%",

@@ -180,6 +180,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Tunggu hingga lampiran saat ini selesai diproses.",
   "error.remote.attachmentChanged": "File berubah atau tidak tersedia. Pilih lagi.",
   "error.remote.uploadTimeout": "Waktu unggahan lampiran habis.",
+  "error.remote.uploadStopped": "Unggahan berhenti. Periksa koneksi dan coba lagi.",
   "error.remote.hostSessionActive": "Host sudah memiliki sesi jarak jauh aktif.",
   "error.remote.tooManyConnections": "Terlalu banyak koneksi jarak jauh aktif.",
   "error.remote.serverRequestFailed": "Permintaan ke server gagal.",

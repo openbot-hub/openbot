@@ -109,6 +109,7 @@ export const messages = defineMessages("composer", {
   "composer.upload.cancel": "Cancel upload",
   "composer.upload.uploading": "Uploading {name}",
   "composer.upload.progress": "{sent} of {total}",
+  "composer.upload.stalled": "No progress. Check your connection.",
   "composer.upload.failed": "Upload failed",
   "composer.upload.retry": "Retry {name}",
   "composer.voice.progress": "Downloading voice model {progress}%",

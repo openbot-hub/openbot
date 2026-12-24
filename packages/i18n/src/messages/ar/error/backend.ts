@@ -387,6 +387,8 @@ export const messages = {
     "يسجّل هذا الخادم الدخول فقط على {url}. غيّر عنوان URL إلى هذا العنوان، ثم سجّل الدخول مرة أخرى.",
   "error.backend.mcpSignInCancelled": "تم إلغاء تسجيل الدخول.",
   "error.backend.mcpSignInTimedOut": "لم يكتمل تسجيل الدخول في المتصفح.",
+  "error.backend.mcpSignInReturnTaken":
+    "يمنع برنامج آخر على هذا الكمبيوتر العودة من صفحة تسجيل الدخول. أغلق نسخ OpenBot الأخرى، وأعد تشغيل OpenBot، ثم سجّل الدخول مرة أخرى. يمكنك أيضًا تسجيل الدخول من تطبيق OpenBot على الهاتف أو من openbot.run/app.",
   "error.backend.mcpSignInRefused": "رفضت صفحة تسجيل الدخول الوصول. سجّل الدخول مرة أخرى.",
   "error.backend.mcpSignInResponseTimedOut": "لم تصل استجابة تسجيل الدخول في الوقت المحدد.",
   "error.backend.mcpSignInMetadataUnreadable":

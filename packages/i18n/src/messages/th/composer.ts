@@ -106,6 +106,7 @@ export const messages = {
   "composer.upload.cancel": "ยกเลิกการอัปโหลด",
   "composer.upload.uploading": "กำลังอัปโหลด {name}",
   "composer.upload.progress": "{sent} จาก {total}",
+  "composer.upload.stalled": "ไม่คืบหน้า ตรวจสอบการเชื่อมต่อ",
   "composer.upload.failed": "อัปโหลดไม่สำเร็จ",
   "composer.upload.retry": "ลอง {name} อีกครั้ง",
   "composer.voice.progress": "กำลังดาวน์โหลดโมเดลเสียง {progress}%",
