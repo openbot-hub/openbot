@@ -16,8 +16,7 @@ export const LINUX_DESKTOP_APP_ID = "openbot";
 const DESKTOP_FILE_NAME = `${LINUX_DESKTOP_APP_ID}.desktop`;
 const ICON_NAME = "openbot";
 const THEME_ICON_PIXELS = 256;
-const ENTRY_NAME = "OpenBot";
-const ENTRY_COMMENT = "A local-first multi-agent desktop workspace.";
+const STARTUP_NOTIFY_LINE = "StartupNotify=true";
 const WM_CLASS = "openbot";
 const LAUNCHER_READ_CONCURRENCY = 16;
 const GSETTINGS_TIMEOUT_MS = 2_000;
@@ -30,15 +29,19 @@ function linuxDesktopEntry(executablePath: string, icon: string, ownsWindow: boo
   return `${[
     "[Desktop Entry]",
     "Type=Application",
-    `Name=${ENTRY_NAME}`,
-    `Comment=${ENTRY_COMMENT}`,
+    "Name=OpenBot",
+    "Comment=A local-first multi-agent desktop workspace.",
     `Exec=${execTarget(executablePath)} %U`,
     `Icon=${icon}`,
     "Terminal=false",
-    "StartupNotify=true",
+    STARTUP_NOTIFY_LINE,
     ...(ownsWindow ? ["Categories=Development;", `StartupWMClass=${WM_CLASS}`] : ["NoDisplay=true"]),
     `MimeType=${SCHEME_MIME_TYPE};`,
   ].join("\n")}\n`;
+}
+
+function withoutStartupNotify(entry: string): string {
+  return entry.replace(`${STARTUP_NOTIFY_LINE}\n`, "");
 }
 
 function desktopEntryKeys(entry: string): Map<string, string> {
@@ -152,8 +155,13 @@ const removeEntryThatStartsNixStoreProgram = Effect.fn("LinuxDesktopEntry.remove
     const entry = yield* readEntry(path);
     if (entry === null) return;
     const keys = desktopEntryKeys(entry);
-    if (keys.get("Name") !== ENTRY_NAME || keys.get("Comment") !== ENTRY_COMMENT) return;
-    if (!isNixStoreInstall(execProgram(keys.get("Exec") ?? ""))) return;
+    const program = execProgram(keys.get("Exec") ?? "");
+    if (!isNixStoreInstall(program)) return;
+    const icon = keys.get("Icon") ?? "";
+    const writtenByOpenBot = [true, false]
+      .map((ownsWindow) => linuxDesktopEntry(program, icon, ownsWindow))
+      .some((written) => entry === written || entry === withoutStartupNotify(written));
+    if (!writtenByOpenBot) return;
     const result = yield* Effect.result(desktopEntryIO(() => unlink(path)));
     if (result._tag === "Success") {
       logger.info(`Removed the desktop entry at ${path}, because the Nix package entry starts OpenBot.`);
