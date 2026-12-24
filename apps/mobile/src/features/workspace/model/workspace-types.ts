@@ -369,6 +369,7 @@ export interface MobileAgent {
   pendingRuntime?: AgentPendingRuntime | undefined;
   notifications?: boolean;
   workspacePath?: string;
+  threadId?: string | null | undefined;
   id: string;
   serverId: string;
   name: string;

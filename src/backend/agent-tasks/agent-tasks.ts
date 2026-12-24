@@ -53,6 +53,7 @@ import {
   type AgentThreadRecord,
   type AgentThreadStore,
   copyBranchMessages,
+  newAgentThreadId,
   type ThreadListPosition,
 } from "../agent-threads/agent-thread-store";
 import {
@@ -61,6 +62,7 @@ import {
   SHOWN_TASK_REPORT_KEY_PREFIX,
   SKIPPABLE_TASK_REPORT_KEY_PREFIX,
   type TaskWork,
+  type UnsavedMessageThread,
 } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { storedSync } from "../stored-state-effects";
@@ -218,6 +220,10 @@ export class AgentTasks implements TaskLanes {
   readonly #progress = new Map<string, string>();
   readonly #steps = new Map<string, { turnId: string; next: number }>();
   readonly #naming = new Set<string>();
+  readonly #unsavedThreads = new Map<
+    string,
+    { agentId: string; title: string; text: string; model: AgentBackupModelChoice | null }
+  >();
   readonly #stoppedTurns = new Map<string, string>();
   readonly #userStops = new Map<string, string>();
   readonly #reportResults = new Map<string, Map<string, boolean>>();
@@ -360,6 +366,57 @@ export class AgentTasks implements TaskLanes {
     const task = this.require(agentId, taskId);
     if (task.routineId !== null) throw new AgentSettingsRefused(sourceText("error.backend.threadNotFound"));
     return this.#models.choose(agentId, task.threadId, model);
+  }
+
+  prepareThread(
+    agentId: string,
+    titleText: string,
+    text: string,
+    requestedModel: AgentBackupModelChoice | null = null,
+  ): string {
+    const title = taskTitle(titleText);
+    if (!title) throw new Error(sourceText("error.backend.threadTitleRequired"));
+    const model = requestedModel && this.#checkedModel(agentId, requestedModel);
+    if (this.#placesToFree(agentId) > this.#idleOrdinaryThreads(agentId).length)
+      throw new AgentThreadLimitError(INPUT_LIMITS.agentTasks);
+    const threadId = newAgentThreadId();
+    this.#unsavedThreads.set(threadId, { agentId, title, text, model });
+    return threadId;
+  }
+
+  unsavedThread(agentId: string, threadId: string): UnsavedMessageThread | null {
+    const thread = this.#unsavedThreads.get(threadId);
+    if (thread?.agentId !== agentId) return null;
+    return {
+      makeRoom: () => {
+        this.#archiveOldestToFreeAPlace(agentId);
+        this.#requireRoom(agentId);
+      },
+      save: () => {
+        const { createdAt } = this.#store.create({
+          threadId,
+          agentId,
+          origin: "user",
+          title: thread.title,
+          titleSource: "auto",
+        });
+        if (thread.model) this.#models.write(threadId, thread.model, createdAt);
+      },
+      saved: () => {
+        this.#unsavedThreads.delete(threadId);
+        this.#conversation.registerTaskThread(agentId, threadId);
+        this.startNaming(this.require(agentId, threadId), thread.text);
+        this.changed(agentId);
+      },
+    };
+  }
+
+  unsavedThreadModel(threadId: string): AgentBackupModelChoice | null {
+    return this.#unsavedThreads.get(threadId)?.model ?? null;
+  }
+
+  forgetUnsavedThread(threadId: string): void {
+    this.#unsavedThreads.delete(threadId);
   }
 
   createArchivedMeeting(agentId: string, title: string) {
@@ -707,8 +764,12 @@ export class AgentTasks implements TaskLanes {
       );
   }
 
+  #placesToFree(agentId: string): number {
+    return this.#store.openTaskIds(agentId, "ordinary").length + 1 - INPUT_LIMITS.agentTasks;
+  }
+
   #archiveOldestToFreeAPlace(agentId: string, keptThreadId: string | null = null): void {
-    const placesToFree = this.#store.openTaskIds(agentId, "ordinary").length + 1 - INPUT_LIMITS.agentTasks;
+    const placesToFree = this.#placesToFree(agentId);
     if (placesToFree <= 0) return;
     const idle = this.#idleOrdinaryThreads(agentId).filter((task) => task.threadId !== keptThreadId);
     this.#archiveIdle(agentId, idle.slice(0, placesToFree));

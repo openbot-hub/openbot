@@ -799,7 +799,7 @@ const SCENARIOS = [
 
 void main().catch((error) => {
   process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
-  app.exit(1);
+  process.kill(process.pid, "SIGKILL");
 });
 
 async function main(): Promise<void> {
@@ -2700,6 +2700,19 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
       { onDialog: () => {} },
     ),
   );
+  let secondFrames = 0;
+  let secondEnded: string | null = null;
+  const stopSecondView = await runCauseEffect(
+    browser.startView(
+      tab.id,
+      () => {
+        secondFrames += 1;
+      },
+      (reason) => {
+        secondEnded = reason;
+      },
+    ),
+  );
   const answerWithin = async (description: string, tool: string, args: DynamicRecord) => {
     const result = await Promise.race([
       callBrowserTool(browser, tool, { tabId: tab.id, ...args }),
@@ -2736,9 +2749,15 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
       true,
     );
     const framesBefore = frames;
+    const secondFramesBefore = secondFrames;
     await contents.executeJavaScript("document.body.style.background = '#c33'", true);
     await waitFor(async () => frames > framesBefore || viewEnded !== null, "the live view of the recovered page");
+    await waitFor(
+      async () => secondFrames > secondFramesBefore || secondEnded !== null,
+      "the second live view of the recovered page",
+    );
     const viewEndedAfterRead = viewEnded;
+    const secondEndedAfterRead = secondEnded;
     const recovered = await answerWithin("a snapshot of the recovered page", "snapshot", { image: "never" });
     await clickAndGetStuck("Hold");
     releasePage();
@@ -2752,6 +2771,7 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
       stuckReadNamesReload,
       pageState,
       viewEndedAfterRead,
+      secondEndedAfterRead,
       recovered: recovered.success,
       reloaded: reloaded.success,
     };
@@ -2764,12 +2784,14 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
       stuckReadNamesReload: true,
       pageState: "kept draft|1",
       viewEndedAfterRead: null,
+      secondEndedAfterRead: null,
       recovered: true,
       reloaded: true,
     });
     process.stdout.write("BrowserHost: a stuck click with an open live view leaves the tab usable.\n");
   } finally {
     releasePage();
+    await runCauseEffect(stopSecondView());
     await runCauseEffect(stopView());
     await runCauseEffect(browser.close(tab.id));
   }
@@ -4151,6 +4173,87 @@ async function runLiveViewScenario(browser: BrowserHost, tabId: string, contents
     `${JSON.stringify({ captured, delivered: afterStop }, null, 2)}\n`,
   );
   await runLiveViewPageCopy(browser, tabId, contents);
+  await runLiveViewWithTwoViewers(browser, contents);
+}
+
+async function runLiveViewWithTwoViewers(browser: BrowserHost, source: WebContents): Promise<void> {
+  const { tab, contents } = await openTabWithContents(
+    browser,
+    new URL("/", source.getURL()).href,
+    "smoke-thread",
+    "smoke-bot",
+  );
+  const pageSize = { width: 1_800, height: 1_000 };
+  const phoneLimit = 1_280;
+  const watch = async (frameSize?: { width: number; height: number }) => {
+    const seen: { frames: number; width: number; ended: string | null } = { frames: 0, width: 0, ended: null };
+    const stop = await runCauseEffect(
+      browser.startView(
+        tab.id,
+        (frame) => {
+          seen.frames += 1;
+          seen.width = nativeImage.createFromBuffer(Buffer.from(frame.image)).getSize().width;
+        },
+        (reason) => {
+          seen.ended = reason;
+        },
+        { viewport: pageSize, ...(frameSize ? { frameSize } : {}) },
+      ),
+    );
+    return { seen, stop: () => runCauseEffect(stop()) };
+  };
+  const expectWidth = async (
+    view: { seen: { width: number } },
+    fits: (width: number) => boolean,
+    description: string,
+  ) => {
+    await waitFor(async () => fits(view.seen.width), description).catch((error: unknown) => {
+      throw new Error(`No ${description}: the last one was ${view.seen.width} px wide.`, { cause: error });
+    });
+  };
+  let color = 0;
+  const nextFrame = async (views: Array<{ seen: { frames: number } }>, description: string) => {
+    const before = views.map((view) => view.seen.frames);
+    color += 1;
+    await contents.executeJavaScript(`document.body.style.background = 'rgb(${color * 20}, 80, 80)'`, true);
+    await waitFor(async () => views.every((view, index) => view.seen.frames > (before[index] ?? 0)), description);
+  };
+  try {
+    const desktop = await watch(pageSize);
+    await expectWidth(desktop, (width) => width > phoneLimit, "large picture in the first live view of a still page");
+    const firstPhone = await watch();
+    await waitFor(async () => firstPhone.seen.frames > 0, "a second live view of a still page");
+    await nextFrame([desktop, firstPhone], "both live views of one tab");
+    await expectWidth(firstPhone, (width) => width === phoneLimit, "picture that fits the smaller live view");
+    const sharedWidths = [desktop.seen.width, firstPhone.seen.width];
+    await firstPhone.stop();
+    await nextFrame([desktop], "the live view that stays when the second one closes");
+    await expectWidth(desktop, (width) => width > phoneLimit, "large picture when the smaller live view closes");
+    const desktopWidth = desktop.seen.width;
+    const phone = await watch();
+    await desktop.stop();
+    await nextFrame([phone], "the smaller live view when the larger one closes");
+    const later = await watch();
+    await waitFor(async () => later.seen.frames > 0, "a later live view of a still page");
+    await phone.stop();
+    await nextFrame([later], "the live view that stays when the first one closes");
+    await later.stop();
+    const stopped = later.seen.frames;
+    const reopened = await watch();
+    await nextFrame([reopened], "a live view after all others closed");
+    await reopened.stop();
+    const report = {
+      sharedWidths,
+      desktopWidth,
+      framesAfterStop: later.seen.frames - stopped,
+      ended: [desktop, firstPhone, phone, later, reopened].map((view) => view.seen.ended),
+    };
+    await writeFile(".openbot-build/browser-live-view-two-viewers.json", `${JSON.stringify(report, null, 2)}\n`);
+    assert.equal(report.framesAfterStop, 0);
+    assert.deepEqual(report.ended, [null, null, null, null, null]);
+  } finally {
+    await runCauseEffect(browser.close(tab.id));
+  }
 }
 
 async function runLiveViewPageCopy(browser: BrowserHost, tabId: string, contents: WebContents): Promise<void> {

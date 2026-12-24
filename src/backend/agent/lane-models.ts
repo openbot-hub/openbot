@@ -155,7 +155,11 @@ export class LaneModels {
   }
 
   runAgent(agent: AgentSummary, key: string | null): AgentSummary {
-    const own = this.#ownChoice(agent, key);
+    return this.runAgentOn(agent, key === null ? null : this.choice(key));
+  }
+
+  runAgentOn(agent: AgentSummary, choice: AgentBackupModelChoice | null): AgentSummary {
+    const own = this.#allowedChoice(agent, choice);
     if (!own) return agent;
     const target = this.#hooks.account(agent, own);
     const chosen =
@@ -197,8 +201,11 @@ export class LaneModels {
     );
   }
 
-  #ownChoice(agent: AgentSummary, key: string | null): AgentBackupModelChoice | null {
-    const own = key === null ? null : this.choice(key);
+  #ownChoice(agent: AgentSummary, key: string): AgentBackupModelChoice | null {
+    return this.#allowedChoice(agent, this.choice(key));
+  }
+
+  #allowedChoice(agent: AgentSummary, own: AgentBackupModelChoice | null): AgentBackupModelChoice | null {
     return own && this.#hooks.allowed(agent, own) ? withoutDefaultAccount(own) : null;
   }
 

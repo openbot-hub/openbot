@@ -644,6 +644,9 @@ try {
     await runCauseEffect(service.refreshProvider("codex"));
     await codexIs("sign-in-required");
     assert.deepEqual(await inThread(plain, "CHAT-THREAD-SIGNED-OUT"), [`claude ${OPUS} medium`]);
+    const started = await startThread("CHAT-NEW-THREAD-SIGNED-OUT", opusMedium);
+    assert.equal(started.ran, `claude ${OPUS} medium`);
+    assert.equal(taskOf(started.taskId)?.model?.model, OPUS);
     signedOut.delete("codex");
     await runCauseEffect(service.refreshProvider("codex"));
     await codexIs("available");
