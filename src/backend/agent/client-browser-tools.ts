@@ -344,10 +344,12 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
           status: "error",
           error: command === UNSUPPORTED ? SCRIPT_UNSUPPORTED : command,
         });
-      if (latest.refused) return Effect.succeed<BrowserStepOutcome>({ status: "error", error: BROWSER_REFUSES_PAGE });
+      if (latest.refused && action !== "navigate")
+        return Effect.succeed<BrowserStepOutcome>({ status: "error", error: BROWSER_REFUSES_PAGE });
       latest.read = null;
       return call(command).pipe(
         Effect.map((result): BrowserStepOutcome => {
+          latest.refused = false;
           if (result.tab) url = result.tab.url;
           if (action === "snapshot") latest.read = result;
           return action === "snapshot" ? { status: "ok", value: result.text } : { status: "ok" };
