@@ -6,14 +6,15 @@ const MIN_CONTENT_PX = 200;
 const ANSWER_SETTLE_MS = 4_000;
 const LAYOUT_CHANGE_WINDOW_MS = 600;
 const WAITING_CARD =
-  ':is(.ui-block-card[data-status="pending"], .question-prompt-bubble:not([data-state="done"])):not(.result-wave[data-moving] *)';
+  ':is(.ui-block-card[data-status="pending"], .question-prompt-bubble:not([data-state="done"])):not([data-report], [data-chat-search-message] *, .result-wave[data-moving] *)';
 export const CHAT_ROOM_RELEASE_DELAY_MS = 800;
 
 export interface ChatLengthHold {
   readonly tail: HTMLElement;
   keep(following: boolean): void;
   noteScroll(following: boolean): void;
-  noteReaderAction(target: EventTarget | null): void;
+  notePress(): void;
+  noteReaderAction(click: MouseEvent): void;
   notePageChange(): void;
   heldRoom(): number;
   release(): void;
@@ -26,7 +27,9 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
   let width = scroller.clientWidth;
   let steadyTop = scroller.scrollTop;
   let layoutChangedAt = Number.NEGATIVE_INFINITY;
-  let pressedCard: Element | undefined;
+  let pressedAt = Number.NEGATIVE_INFINITY;
+  let card: Element | undefined;
+  const seenCards = new WeakSet<Element>();
   let closedAt: number | undefined;
   let maxRoom = MAX_ROOM_PX;
 
@@ -36,14 +39,27 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
     tail.style.marginBottom = next > 0 ? `${next}px` : "";
   }
 
-  function noteLayoutChange(): void {
-    layoutChangedAt = performance.now();
-    pressedCard = undefined;
+  function watch(next: Element | undefined): void {
+    card = next;
     closedAt = undefined;
   }
 
-  function pressedCardClosed(): boolean {
-    return pressedCard !== undefined && !(pressedCard.isConnected && pressedCard.matches(WAITING_CARD));
+  function noteLayoutChange(): void {
+    layoutChangedAt = performance.now();
+    if (cardClosed()) watch(undefined);
+  }
+
+  function watchOpenedCard(): void {
+    const waiting = [...scroller.querySelectorAll(WAITING_CARD)];
+    const opened = waiting.findLast((candidate) => !seenCards.has(candidate));
+    for (const candidate of waiting) seenCards.add(candidate);
+    if (!opened) return;
+    watch(opened);
+    maxRoom = Math.max(MAX_ROOM_PX, room);
+  }
+
+  function cardClosed(): boolean {
+    return card !== undefined && !(card.isConnected && card.matches(WAITING_CARD));
   }
 
   function noteCardClosed(): void {
@@ -60,7 +76,7 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
   function forgetRoom(): void {
     setRoom(0);
     heldEnd = undefined;
-    closedAt = undefined;
+    watch(undefined);
     maxRoom = MAX_ROOM_PX;
   }
 
@@ -75,9 +91,10 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
         noteLayoutChange();
       }
       const layoutSettled = performance.now() - layoutChangedAt > LAYOUT_CHANGE_WINDOW_MS;
-      const cardClosed = pressedCardClosed();
-      if (cardClosed) noteCardClosed();
-      const mayGrow = following && (layoutSettled || cardClosed);
+      watchOpenedCard();
+      const closed = cardClosed();
+      if (closed) noteCardClosed();
+      const mayGrow = following && (layoutSettled || closed);
       const lost = Math.max(0, (heldEnd ?? end + room) - end);
       const next = Math.min(lost, mayGrow ? maxRoom : room);
       setRoom(next);
@@ -90,9 +107,15 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
     noteScroll(following) {
       steadyTop = following ? Math.max(steadyTop, scroller.scrollTop) : scroller.scrollTop;
     },
-    noteReaderAction(target) {
+    notePress() {
+      pressedAt = performance.now();
+    },
+    noteReaderAction(click) {
+      const pressClosedCard = click.detail > 0 && closedAt !== undefined && pressedAt < closedAt;
+      if (pressClosedCard) return;
       noteLayoutChange();
-      if (target instanceof Element) pressedCard = target.closest(WAITING_CARD) ?? undefined;
+      const pressed = click.target instanceof Element ? click.target.closest(WAITING_CARD) : null;
+      if (pressed) watch(pressed);
     },
     notePageChange() {
       heldEnd = undefined;

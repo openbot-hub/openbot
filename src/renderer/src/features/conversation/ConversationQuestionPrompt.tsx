@@ -31,7 +31,7 @@ export function ConversationQuestionPrompt(props: {
   const promptKey = (prompt: NonNullable<ConversationProps["prompt"]>) =>
     JSON.stringify([prompt.turnId, String(prompt.requestId)]);
   const keyedPrompt = createMemo(() => {
-    const prompt = view.prompt ?? props.answered.answeredHere();
+    const prompt = view.prompt ?? (cachedPrompt ? props.answered.answeredHere() : undefined);
     if (!prompt) {
       cachedPrompt = null;
       return null;

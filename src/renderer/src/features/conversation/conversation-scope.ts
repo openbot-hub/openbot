@@ -3353,7 +3353,7 @@ export function createConversationViewScope(props: ConversationProps) {
     },
   );
   function readerClick(event: MouseEvent) {
-    lengthHold?.noteReaderAction(event.target);
+    lengthHold?.noteReaderAction(event);
   }
   createEffect(
     () => Boolean(props.activeTurnId) || (channel?.workers().length ?? 0) > 0,
@@ -3444,6 +3444,7 @@ export function createConversationViewScope(props: ConversationProps) {
     lastTouchY = undefined;
   }
   function readerPointerDown(event: PointerEvent) {
+    lengthHold?.notePress();
     if (event.button === 0) {
       readerDragging = true;
       readerHoldsButton = event.target instanceof Element && event.target.closest(HOLD_BUTTON) !== null;
