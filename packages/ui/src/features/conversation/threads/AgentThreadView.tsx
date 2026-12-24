@@ -80,6 +80,7 @@ import {
   type ChatLengthHold,
   createChatLengthHold,
 } from "@openbot/ui/features/conversation/chat-length-hold";
+import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
 import type { ImageCopies } from "@openbot/ui/features/conversation/ImageLightbox";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import {
@@ -315,6 +316,7 @@ export interface AgentThreadViewProps {
   onRespondApproval: (decision: "accept" | "decline") => Promise<boolean>;
   media?: MediaApprovalControls | undefined;
   approvalCard?: ((approval: AgentApproval) => JSX.Element | undefined) | undefined;
+  modelPicker?: JSX.Element | undefined;
   context?: ContextUsageView | undefined;
   onCompactContext?: (() => Promise<void>) | undefined;
   waitsForAnswer?: boolean | undefined;
@@ -972,11 +974,14 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     ...(message.createdAt === undefined ? {} : { createdAt: message.createdAt }),
     ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
   });
+  const answersAboveFiles = createMemo(() => answersAbovePlacedFiles(shownRows()));
+  const timedRow = (row: AgentMessage) => answersAboveFiles().get(row.id) ?? row;
   const timeMarkers = createMemo(() => {
     const labels = new Map<string, string>();
     const showGaps = props.compactMessageActions !== false;
     let previous: AgentMessage | undefined;
     for (const message of shownRows()) {
+      if (answersAboveFiles().has(message.id)) continue;
       const label = timeMarkerLabel(previous, message, { t, format, showGaps });
       if (label !== null) labels.set(message.id, label);
       previous = message;
@@ -990,7 +995,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     for (const message of shownRows()) {
       if (
         (holdsSenderRun(message) || message.questionPrompt !== undefined) &&
-        continuesSenderRun(previous && senderRunRow(previous), senderRunRow(message), {
+        continuesSenderRun(previous && senderRunRow(timedRow(previous)), senderRunRow(message), {
           previousDrawsTime: previous !== undefined && holdsSenderRun(previous),
           startsDay: markers.has(message.id),
         })
@@ -1008,7 +1013,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const source = props.branchSource;
     if (!source) return undefined;
     const shown = shownRows();
-    if (shown.some((message) => message.id === source.throughMessageId)) return source.throughMessageId;
+    if (shown.some((message) => message.id === source.throughMessageId))
+      return shown.findLast((message) => timedRow(message).id === source.throughMessageId)?.id;
     const branchedAt = props.task ? Date.parse(props.task.createdAt) : Number.NaN;
     if (Number.isNaN(branchedAt)) return undefined;
     return shown.findLast((message) => message.createdAt !== undefined && Date.parse(message.createdAt) < branchedAt)
@@ -1403,6 +1409,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   label={activityLabel()}
                   detail={task().progress}
                   steps={props.activeSteps}
+                  stepProvider={task().model?.provider}
                   latestStepInChat={props.latestStepInChat}
                   stepsOpenByDefault={props.stepsOpenByDefault}
                   plain={plainActivity()}
@@ -1623,6 +1630,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               onSideQuestion={props.onSideQuestion}
             />
             <div class="composer-primary-actions">
+              {props.modelPicker}
               <Show when={props.task?.id} keyed>
                 {(_taskId) => (
                   <Show when={props.context}>

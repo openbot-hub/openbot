@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentEvent, BrowserTab, ConversationSnapshot } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { type UiBlockSpec, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
 import { Deferred, Effect, Schema } from "effect";
 import { NO_APPROVAL_AUTOMATION } from "../src/backend/agent/approval-automation";
@@ -2275,6 +2276,159 @@ try {
       return { limited, filtered, reloads, late: lateAnswers[0] };
     },
   );
+
+  await step("a login of another site gives the agent the two sites, not a wrong id (#38803)", async () => {
+    const root = await mkdtemp(join(tmpdir(), "openbot-other-site-login-e2e-"));
+    try {
+      const vault = new VaultService({
+        store: new VaultStore(join(root, "openbot-vault.json"), {
+          encrypt: (value: string) => Buffer.from(value, "utf8").reverse(),
+          decrypt: (value: Buffer) => Buffer.from(value).reverse().toString("utf8"),
+        }),
+        canPersist: () => true,
+      });
+      await Effect.runPromise(vault.load());
+      const save = async (website: string, agents: string[] | null) => {
+        const known = new Set(vault.state().items.map(({ id }) => id));
+        const { items } = await Effect.runPromise(
+          vault.save({
+            kind: "login",
+            id: null,
+            website,
+            username: "ada",
+            password: VAULT_SECRET,
+            notes: "",
+            agents,
+          }),
+        );
+        const added = items.find(({ id }) => !known.has(id));
+        assert(added);
+        return `openbot:${added.id}`;
+      };
+      const own = await save("app.shop.test/account?ref=mail", null);
+      const hidden = await save("hidden.test", ["agent-2"]);
+      const otherManager: PasswordVault = {
+        connected: () => true,
+        loginsFor: () => Effect.succeed([]),
+        secretFor: () => Effect.succeed(null),
+      };
+      const page: BrowserTab = {
+        id: TAB,
+        title: "Sign in",
+        url: "https://app.shop.test/",
+        loading: false,
+        ownerThreadId: THREAD,
+        ownerAgentId: AGENT,
+      };
+      let routine = false;
+      const siteRegistry = new AttentionRegistry({
+        conversation: {
+          agentForThread: (threadId) => (threadId === THREAD ? AGENT : undefined),
+          publicThreadId: (_agentId, threadId) => threadId,
+          ensureSnapshot: () => snapshot,
+          emitConversation: () => {
+            snapshot.revision += 1;
+          },
+        },
+        browser: {
+          listTabs: () => [page],
+          toolCanUseTab: () => true,
+          prepareSecret: () =>
+            Effect.sync(() => {
+              const prepared = preparedSecret();
+              return {
+                ...prepared,
+                request: { ...prepared.request, origin: new URL(page.url).origin },
+                vaultFillable: true,
+              };
+            }),
+          beginTakeover: () => Effect.succeed(false),
+          endTakeover: () => {},
+        },
+        hostedSites: { prepareApproval: () => Effect.succeed(null), resolveApproval: () => Effect.void },
+        routines: { markNeedsAttention: () => {}, markRunningForTurn: () => {}, runsTurn: () => routine },
+        emit: () => {},
+        emitError: () => {},
+        emitRuntimeSnapshot: () => {},
+        lateAnswerTarget: () => ({}),
+        vaultItems: vault.items,
+        passwordVault: passwordVaultRouter([
+          { prefix: "bitwarden:", name: "Bitwarden", vault: otherManager },
+          { prefix: "openbot:", name: "the OpenBot Vault", vault: vault.logins },
+        ]),
+      });
+      const params = (turnId: string, tool: string, args: DynamicRecord) => ({
+        threadId: THREAD,
+        turnId,
+        callId: `call-${nextRequest++}`,
+        namespace: "openbot_browser",
+        tool,
+        arguments: { tabId: TAB, ...args },
+      });
+      const listed = async (turnId: string) =>
+        JSON.stringify(
+          await runCauseEffect(
+            siteRegistry.listVaultLogins({ ...params(turnId, "list_logins", {}), ownerAgentId: AGENT }),
+          ),
+        );
+      const submit = async (turnId: string, loginId: string) =>
+        answerOf(
+          await runCauseEffect(
+            siteRegistry.surfaceBrowserTakeover(client, {
+              id: nextRequest++,
+              method: "item/tool/call",
+              answerBeforeMs: DEADLINE_MS,
+              params: params(turnId, "submit_secret", {
+                method: "password",
+                targets: [{ kind: "css", selector: "#password" }],
+                submission: "on_input",
+                loginId,
+              }),
+            }),
+          ),
+        );
+      const refused = async (turnId: string, loginId: string) => {
+        const waiting = await submit(turnId, loginId);
+        assert.equal(waiting.status, "waiting");
+        const card = siteRegistry.runtimeAttention().pendingBrowserTakeovers[0];
+        assert(card?.secret, "the card for typing the password is not open");
+        assert.equal(card.vaultSkip, undefined, "the card got a new reason line");
+        await runCauseEffect(siteRegistry.respondToBrowserTakeover({ requestId: card.requestId, decision: "cancel" }));
+        return { waiting: waiting.vaultSkipped ?? "", closed: (await submit(turnId, loginId)).vaultSkipped ?? "" };
+      };
+
+      assert((await listed("turn-site-1")).includes(own), "list_logins does not show the login on its own site");
+      assert.equal((await submit("turn-site-1", own)).status, "completed", "the login did not fill on its own site");
+      page.url = "https://signin.idp.test/login?token=abc";
+      const otherSite = await refused("turn-site-2", own);
+      for (const text of [otherSite.waiting, otherSite.closed]) {
+        assert.match(
+          text,
+          /it is saved for https:\/\/app\.shop\.test, and the field is on https:\/\/signin\.idp\.test\./u,
+        );
+        assert.doesNotMatch(text, /has the id|with its prefix/u, "the text blames a correct id");
+        assert.doesNotMatch(text, /ref=mail|token=abc/u, "the text has more of an address than its site");
+      }
+      assert.match(otherSite.closed, /is correct/u);
+      assert.match(otherSite.closed, /With status completed, the user did this step in the password card/u);
+      const missing = await refused("turn-site-3", "openbot:missing");
+      assert.match(missing.closed, /no saved login for this site has the id openbot:missing\. Call list_logins/u);
+      const notShared = await refused("turn-site-4", hidden);
+      assert.equal(notShared.closed, missing.closed.replace("openbot:missing", hidden), "a hidden login was confirmed");
+      assert.doesNotMatch(notShared.waiting + notShared.closed, /hidden\.test/u, "a hidden login gave its website");
+      const manager = await refused("turn-site-5", "bitwarden:1");
+      assert.match(manager.waiting, /The field is on https:\/\/signin\.idp\.test\./u);
+      assert.match(manager.closed, /has the id bitwarden:1\./u);
+      assert.match(manager.closed, /The field is on https:\/\/signin\.idp\.test\. .* can be saved for another site/u);
+      routine = true;
+      const inRoutine = await submit("turn-site-6", own);
+      assert.match(inRoutine.next ?? "", /saved for https:\/\/app\.shop\.test.*This is a routine run/u);
+      assert.equal(siteRegistry.runtimeAttention().pendingBrowserTakeovers.length, 0, "a routine got a card");
+      return { otherSite, missing, notShared, manager, inRoutine };
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 
   await step(
     "a saved login that an agent script blocks goes back to the agent at once, with no card (#14181)",

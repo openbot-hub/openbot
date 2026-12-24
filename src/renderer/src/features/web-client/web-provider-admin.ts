@@ -422,6 +422,7 @@ function webProviderDetectionCalls(send: TeamApiRequest): ProviderDetectionCalls
         apiKey: input.apiKey,
         headers: input.headers.map((header) => ({ name: header.name, value: header.value })),
         ...(input.savedProviderId === undefined ? {} : { savedProviderId: input.savedProviderId }),
+        ...(input.readsBaseUrl === undefined ? {} : { readsBaseUrl: input.readsBaseUrl }),
       }),
     getSettings: () => send("POST", PROVIDER_DETECTION_ROUTES.settings, decodeDetectionSettings, {}),
     setSettings: (settings) =>
