@@ -201,6 +201,7 @@ import {
   agentFileInputs,
   agentHandoffText,
   agentStepText,
+  blankTextMeansSilence,
   conditionAnswer,
   conditionPrompt,
   currentAnswers,
@@ -215,7 +216,6 @@ import {
   mediaVoice,
   modelStepPrompt,
   nextActions,
-  outputWaitsForText,
   runScope,
   soloInputs,
   stepInputText,
@@ -965,8 +965,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             return;
           }
           const text = step.input.trim() ? resultText(titleOf(step.workflowId), step.input) : "";
-          const graph = stepGraph(step, step.runId ? runs.run(step.runId) : null)?.graph;
-          if (!text && graph && outputWaitsForText(graph, node)) {
+          const found = stepGraph(step, step.runId ? runs.run(step.runId) : null);
+          if (!text && found && blankTextMeansSilence(found.graph, node, found.latest)) {
             settle(step, { status: "done", output: "" });
             return;
           }

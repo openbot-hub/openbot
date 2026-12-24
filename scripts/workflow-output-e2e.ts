@@ -44,6 +44,7 @@ const library = new Set(["picture-file", "late-file"]);
 const MANY_FILES = Array.from({ length: INPUT_LIMITS.attachments + 2 }, (_, index) => `file-${index + 1}`);
 for (const fileId of MANY_FILES) library.add(fileId);
 let agentAnswer = "";
+let conditionReply = "no";
 let deliveries = 0;
 
 const graphOf = (text: string, output: WorkflowNode["fields"]): WorkflowGraph => ({
@@ -117,7 +118,9 @@ async function open() {
       sendHandoff: () => Effect.sync(() => `delivery-${++deliveries}`),
       stopDelivery: () => Effect.void,
       generateText: ({ prompt }) =>
-        prompt.includes("Is it urgent?") ? Effect.succeed("no") : Effect.fail({ message: "The model step fails." }),
+        prompt.includes("Is it urgent?")
+          ? Effect.succeed(conditionReply)
+          : Effect.fail({ message: "The model step fails." }),
       notify: () => {},
       connectionOn: (connectionId) =>
         database.connection
@@ -391,6 +394,85 @@ try {
       `${title}: a picture does not go out when its text step gave no text`,
       step.status === "done" && report.posts.length === postsQuiet,
       { step, posts: report.posts.slice(postsQuiet) },
+    );
+  }
+
+  const at = { x: 0, y: 0 };
+  const prompt: WorkflowNode = { id: "prompt", kind: "prompt", at, fields: { text: " " } };
+  const gate: WorkflowNode = { id: "gate", kind: "condition", at, fields: { rule: "Is it urgent?" } };
+  const approval: WorkflowNode = { id: "approval", kind: "approval", at, fields: { question: "Post it?" } };
+  const quietAgent: WorkflowNode = { id: "agent", kind: "agent", at, fields: { agentId: "agent-news", task: "News." } };
+  const failing: WorkflowNode = { id: "llm", kind: "llm", at, fields: { prompt: "Write the post." } };
+  const text = (from: string, to: string, branch?: "yes" | "no") => ({
+    id: `${from}-${to}`,
+    from,
+    to,
+    type: "text" as const,
+    ...(branch ? { branch } : {}),
+  });
+  const withPicture = (nodes: WorkflowNode[], edges: WorkflowGraph["edges"]): WorkflowGraph => ({
+    nodes: [
+      ...nodes,
+      { id: "picture", kind: "asset", at, fields: { fileId: "picture-file" } },
+      { id: "output", kind: "output", at, fields: { target: "channel", ...toPlace } },
+    ],
+    edges: [...edges, { id: "picture-edge", from: "picture", to: "output", type: "image" }],
+    strokes: [],
+  });
+  const eitherBranch = withPicture(
+    [prompt, gate, approval],
+    [text("prompt", "gate"), text("gate", "approval", "yes"), text("approval", "output"), text("gate", "output", "no")],
+  );
+  const cases: { title: string; graph: WorkflowGraph; reply: "yes" | "no"; sends: boolean }[] = [
+    {
+      title: "Passed check",
+      graph: withPicture([prompt, gate], [text("prompt", "gate"), text("gate", "output", "yes")]),
+      reply: "yes",
+      sends: true,
+    },
+    {
+      title: "Approved picture",
+      graph: withPicture([prompt, approval], [text("prompt", "approval"), text("approval", "output")]),
+      reply: "yes",
+      sends: true,
+    },
+    { title: "Approved branch", graph: eitherBranch, reply: "yes", sends: true },
+    { title: "Other branch", graph: eitherBranch, reply: "no", sends: true },
+    {
+      title: "Quiet agent behind a check",
+      graph: withPicture(
+        [prompt, quietAgent, gate],
+        [text("prompt", "agent"), text("agent", "gate"), text("gate", "output", "yes")],
+      ),
+      reply: "yes",
+      sends: false,
+    },
+    {
+      title: "Failed text next to a blank prompt",
+      graph: withPicture([prompt, failing], [text("prompt", "llm"), text("llm", "output"), text("prompt", "output")]),
+      reply: "yes",
+      sends: false,
+    },
+  ];
+  for (const { title, graph, reply, sends } of cases) {
+    conditionReply = reply;
+    const before = report.posts.length;
+    const started = await runOnce(workflows, await workflowWith(workflows, title, graph));
+    const deadline = Date.now() + WAIT_MS;
+    for (;;) {
+      await runCauseEffect(workflows.sweep());
+      const { steps, run: state } = await runCauseEffect(workflows.run(started.id));
+      const waiting = steps.find((candidate) => candidate.status === "approval");
+      if (waiting) await runCauseEffect(workflows.decide({ stepId: waiting.id, approved: true }));
+      if (state.status !== "running" && state.status !== "approval") break;
+      assert.ok(Date.now() < deadline, `${title}: the run did not end.`);
+      await new Promise((done) => setImmediate(done));
+    }
+    const posts = report.posts.slice(before);
+    check(
+      `${title}: the picture ${sends ? "goes alone" : "stays unsent"} with no text`,
+      sends ? posts.length === 1 && posts[0]?.markdown === "" && posts[0].files.join() === "menu.png" : !posts.length,
+      { posts },
     );
   }
 

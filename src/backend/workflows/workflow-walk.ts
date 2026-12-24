@@ -296,18 +296,33 @@ export function agentFileInputs(
   return [...new Set(files.map((file) => file.attachmentId))];
 }
 
-const GIVEN_TEXT_KINDS: ReadonlySet<WorkflowNode["kind"]> = new Set(["trigger", "prompt"]);
+const TEXT_WRITER_KINDS: ReadonlySet<WorkflowNode["kind"]> = new Set<WorkflowNode["kind"]>(["agent", "llm"]);
 
-export function outputWaitsForText(graph: WorkflowGraph, node: WorkflowNode): boolean {
+export function blankTextMeansSilence(
+  graph: WorkflowGraph,
+  node: WorkflowNode,
+  latest: ReadonlyMap<string, StoredWorkflowStep>,
+): boolean {
   if (fieldText(node, "message").trim()) return true;
   const kinds = new Map(graph.nodes.map((other) => [other.id, other.kind]));
-  return textEdges(
-    kinds,
-    graph.edges.filter((edge) => edge.to === node.id),
-  ).some((edge) => {
-    const kind = kinds.get(edge.from);
-    return kind !== undefined && !GIVEN_TEXT_KINDS.has(kind);
-  });
+  const before = incoming(graph.edges);
+  const seen = new Set<string>();
+  const silent = (nodeId: string): boolean => {
+    if (seen.has(nodeId)) return false;
+    seen.add(nodeId);
+    const inputs = textEdges(kinds, before.get(nodeId) ?? []).map((edge) => ({ edge, source: latest.get(edge.from) }));
+    if (inputs.length === 0) return false;
+    if (inputs.some(({ source }) => source?.status === "failed" || source?.status === "stopped")) return true;
+    const given = inputs.flatMap(({ edge, source }) => (source && edgeActive(edge, source) ? [source] : []));
+    return (
+      given.length === 0 ||
+      given.some(
+        (source) =>
+          TEXT_WRITER_KINDS.has(source.kind) || (PASS_THROUGH_KINDS.has(source.kind) && silent(source.nodeId)),
+      )
+    );
+  };
+  return silent(node.id);
 }
 
 export interface StepRecord {
