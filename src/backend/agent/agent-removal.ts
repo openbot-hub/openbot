@@ -33,6 +33,7 @@ export type ProviderHistoryChoice = "delete" | "keep";
 export interface AgentRemovalHooks {
   emit(event: AgentEvent): void;
   emitQueue(agentId: string): void;
+  taskAnswerLost(taskId: string): void;
   listAgents(): AgentSummary[];
   cancelPlan(agentId: string): void;
   deleteTasks(agentId: string): Effect.Effect<void, AgentRemovalFailed>;
@@ -376,6 +377,7 @@ export class AgentRemoval {
     let stage = "provider-files";
     let orchestratorOf: readonly string[] = [];
     let processKeptForWork = false;
+    let threadsWithoutAnswer: readonly string[] = [];
     const removal = yield* Effect.exit(
       Effect.gen({ self: this }, function* () {
         for (const session of providerSessions)
@@ -387,10 +389,11 @@ export class AgentRemoval {
         stage = "tasks";
         yield* this.#hooks.deleteTasks(agent.id);
         stage = "mailbox";
-        const changedQueues = yield* this.#mailbox
+        const removedWork = yield* this.#mailbox
           .deleteAgentData(agent.id, this.#channels.store.allContextThreads())
           .pipe(toAgentRemovalFailed);
-        yield* Effect.sync(() => this.#refreshQueues(changedQueues));
+        threadsWithoutAnswer = removedWork.taskIds;
+        yield* Effect.sync(() => this.#refreshQueues(removedWork.queueAgentIds));
         stage = "channel-contexts";
         yield* this.#hooks.clearChannelContexts(agent.id);
         stage = "api-keys";
@@ -452,6 +455,9 @@ export class AgentRemoval {
         }),
       ),
     );
+    yield* Effect.sync(() => {
+      for (const taskId of threadsWithoutAnswer) this.#hooks.taskAnswerLost(taskId);
+    });
     const removedHistory = Exit.isSuccess(removal)
       ? sessionHistory
       : sessionHistory.filter(

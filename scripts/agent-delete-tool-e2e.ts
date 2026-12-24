@@ -509,6 +509,39 @@ try {
     queuedSenders(keeper.id).includes(editorA.id),
     JSON.stringify(queuedSenders(keeper.id)),
   );
+  const request = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: keeper.id },
+      recipientAgentIds: [twinB.id],
+      text: "A request that waits for a thread.",
+    }),
+  );
+  const thread = await runCauseEffect(agents.startTask({ agentId: twinB.id, text: "Ask Editor A." }));
+  const brief = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: twinB.id },
+      recipientAgentIds: [twinB.id],
+      text: "Answer the request.",
+      taskId: thread.id,
+      heldRequestIds: [request.messageId],
+    }),
+  );
+  for (const delivery of [...request.deliveries, ...brief.deliveries]) {
+    await runCauseEffect(mailbox.markStarting(delivery.id));
+    await runCauseEffect(mailbox.markTerminal(delivery.id, "completed"));
+  }
+  await waitFor("the thread turn to end", () => !mailbox.taskWork(twinB.id).has(thread.id));
+  await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: editorA.id },
+      recipientAgentIds: [twinB.id],
+      text: "The answer for the thread.",
+      taskId: thread.id,
+      expectsReply: false,
+    }),
+  );
+  const heldRequests = () => mailbox.requestsLeftByTask(twinB.id, thread.id);
+  pass("Before the deletion, the thread holds the request for Editor A's answer", heldRequests().length === 0);
   const queueEventsBefore = queueEvents.length;
 
   const acceptedCall = callFromChat("delete accepted", chief.id, targets);
@@ -539,6 +572,15 @@ try {
       .some((event) => event.agentId === keeper.id && !event.senders.includes(editorA.id)),
     JSON.stringify(queueEvents.slice(queueEventsBefore)),
   );
+  const released = await waitFor("the held request to go back to the main chat", () =>
+    agents
+      .listQueue(twinB.id)
+      .deliveries.find(
+        (delivery) =>
+          delivery.sender.kind === "agent" && delivery.sender.agentId === twinB.id && delivery.text === thread.title,
+      ),
+  );
+  pass("The thread that waited for the deleted agent gives its request back", released.recipientAgentId === twinB.id);
   const layout = sidebar.getSnapshot();
   pass(
     "The sidebar no longer places the deleted agents, and keeps the others",

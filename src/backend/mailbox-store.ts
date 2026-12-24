@@ -249,6 +249,11 @@ export interface MessagingReturnRequest {
   behindOtherWork: boolean;
 }
 
+export interface RemovedAgentWork {
+  queueAgentIds: string[];
+  taskIds: string[];
+}
+
 export interface TaskWork {
   queuedMessages: Array<{ deliveryId: string; text: string; createdAt: string }>;
   queue: QueueDelivery[];
@@ -3091,7 +3096,7 @@ export class MailboxStore {
     this: MailboxStore,
     agentId: string,
     channelThreadIds: readonly string[] = [],
-  ): Effect.fn.Return<string[], StoredStateFailure> {
+  ): Effect.fn.Return<RemovedAgentWork, StoredStateFailure> {
     try {
       const previous = this.#stateBeforeRemoval();
       const removedMessageIds = new Set<string>();
@@ -3103,12 +3108,14 @@ export class MailboxStore {
       );
       const removedTransferRoots = new Set<string>();
       const messages = this.#messagesById();
-      const changedQueues = new Set<string>();
+      const queueAgentIds = new Set<string>();
+      const taskIds = new Set<string>();
       this.#state.deliveries = this.#state.deliveries.filter((delivery) => {
         if (delivery.recipientAgentId === agentId) return false;
-        if (!waitsForFirstTurn(delivery) || !isDirectMessageFrom(messages.get(delivery.messageId), agentId))
-          return true;
-        changedQueues.add(delivery.recipientAgentId);
+        const message = messages.get(delivery.messageId);
+        if (!waitsForFirstTurn(delivery) || !isDirectMessageFrom(message, agentId)) return true;
+        queueAgentIds.add(delivery.recipientAgentId);
+        if (message?.taskId) taskIds.add(message.taskId);
         return false;
       });
       const remainingMessageIds = new Set(this.#state.deliveries.map((delivery) => delivery.messageId));
@@ -3154,7 +3161,7 @@ export class MailboxStore {
         throw error;
       }
       yield* this.#drainFileDeletionOutboxEffect();
-      return [...changedQueues];
+      return { queueAgentIds: [...queueAgentIds], taskIds: [...taskIds] };
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
