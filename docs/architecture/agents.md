@@ -2037,6 +2037,12 @@ The check gets each question and form that the user answered in the request, wit
 chose (`completedFormLine`). An option such as "I will provide the date" is not the date, so the check must
 see it (#36357). Typed and secret answers, and the values of API key, Vault, location and Apple Health
 forms, are not in this list.
+The check runs inside the event queue of the chat, so the events of the agent's next turn wait behind it. Thus the
+check ends the request as soon as another turn of the same provider session waits in that queue
+(`#nextTurnWaits`), as it also does when a new message waits. Without this, an agent that started to work again, for
+example on a message that Claude read too late for the last turn, showed no Stop button for up to 30 seconds. The
+first request then gets no continuation and no stop line, also with an open plan. Other waiting events do not end
+the check (#38364).
 OpenBot also asks the finish check before it continues an open plan step. When the agent needs the user
 (`finishCheckNeedsUser`: a "user" or "blocked" verdict, or a plan of the agent that the user did not approve),
 the agent stays stopped and the chat shows no extra line. Each other verdict, or no verdict, continues the plan
@@ -2389,7 +2395,13 @@ puts those deliveries back in the queue with `restoreUnsteered`, so they run in 
 the sender gets no "blocked" note (#15062). A channel steer sends a channel message id, not a
 delivery id, so this does not cover it. OpenCode can still give its kept copy to a later prompt, as
 it does after a manual resend; over ACP, OpenBot cannot take that copy back. `scripts/opencode-late-steer-e2e.ts` checks both orders
-of the race and that a read steer does not run again. Antigravity and Devin steer with
+of the race and that a read steer does not run again. When OpenBot runs a turn again by itself (a refused
+session, a refused sign-in token, a usage limit or a backup model), `requeueRefused` saves the turn that each message shared
+(`retriedTurn`), and `retriedMessagesToStartWith` starts those messages in one turn again. So a steered
+message does not wait behind the work that it corrects (#38377). A message that only waited keeps the usual start
+rules, and a typed command, a channel task, an external chat message and a routine run with its
+own session start alone. When the provider refuses that turn too, the messages start one by one, so one bad
+message does not fail the others. `scripts/codex-lost-steer-e2e.ts` checks it. Antigravity and Devin steer with
 a second `session/prompt` (`AcpFlavor.steerByPromptSince` for Antigravity 1.5.0 and later,
 `steerByPromptCapability` for a Devin CLI that reports `cognition.ai/midTurnPrompts`, because Devin
 reports the version "0.0.0-dev"). While an approval or a question is open, the message waits in the
@@ -3050,9 +3062,9 @@ for teammates and the Team API; it keeps its meaning and its 2,000-character lim
   file, and a second Save replaces the agent's version.
 - The agent settings show the file as "Instructions" for a local agent only
   (`agentInstructions` IPC group). The row in the Knows group opens a page
-  (`AgentInstructionsView`): a bar with the file name, its folder, Show in Finder and Edit, then
+  (`AgentInstructionsView`): a bar with the file name, its folder, Show in folder and Edit, then
   the file as Markdown. Edit puts the whole file in a field on the page that saves only on Save.
-  Show in Finder sends only the agent id; main finds the file, or the workspace when it has none.
+  Show in folder sends only the agent id; main finds the file, or the workspace when it has none.
   The Team API does not carry the file.
 - `InstructionsChanges` (`src/backend/agent/instructions-changes.ts`) reads the file when the first
   turn of an agent starts and again when a turn ends. When the text changed, the turn ends with an
@@ -3102,7 +3114,9 @@ that serves `agent-import-v2` or `agent-import-v1` (see [Agent import from a joi
 The format is `openbot-import.json` plus `agents/<key>/`
 folders. `resources/agent-import/grok-bot/SKILL.md` writes it and `src/main/agent-import-manifest.ts`
 reads it; both are a product contract, so add only optional fields and raise `version` for a change
-of meaning. The renderer never names a path: `agent-import:choose` opens the dialog in main, and
+of meaning. A `skills` entry that is only a folder name means `agents/<key>/skills/<name>`, because an
+export agent can write it that way. The renderer never names a path: `agent-import:choose` opens the
+dialog in main, and
 `AgentImportService` keeps the checked export under a single-use token, with the SHA-256 of its size
 and central directory; `apply` refuses a file that changed. `src/main/agent-archive.ts` reads only the
 central directory (ZIP64 too) and inflates one entry at a time from disk, with its size and CRC

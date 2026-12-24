@@ -509,6 +509,12 @@ export class HistoryTools {
     return threadId === currentThreadId ? [] : (this.#options.waitingMessages?.(agentId, threadId) ?? []);
   }
 
+  #searchedTrace(threadId: string, message: ConversationMessage): ConversationTurnTrace | null {
+    if (message.trace) return message.trace;
+    if (!message.turnId || (message.author !== "user" && message.author !== "agent")) return null;
+    return this.#options.store.database.readHiddenTraceForPrompt(threadId, message.turnId, message.id);
+  }
+
   #waitingEntries(
     messages: readonly WaitingMessage[],
     terms: readonly string[],
@@ -874,8 +880,8 @@ export class HistoryTools {
       }));
       const searchable = [text, ...attachments.map((file) => `${file.name} ${file.mimeType}`)].join("\n");
       const match = searchMatch(searchable, terms);
-      const matchedTools =
-        search && terms.length && message.trace ? matchingTools(message.trace, searchable, terms, redact) : [];
+      const trace = search && terms.length ? yield* toolStep(() => this.#searchedTrace(threadId, message)) : null;
+      const matchedTools = trace ? matchingTools(trace, searchable, terms, redact) : [];
       if (match < 0 && !matchedTools.length) {
         result.nextCursor = nextCursor(message.id);
         continue;

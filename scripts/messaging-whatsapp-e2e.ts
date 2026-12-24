@@ -116,6 +116,7 @@ const PAIRING_CODE: string = "ABCD1234";
 const lidDirectId = "IN-LID-DIRECT";
 const NOTE_ONLY_RULE = "say only that you left a note";
 const HANDOFF_CLAIM_RULE = "unless you post it to them with openbot.messaging_post";
+const NO_OWNER_CHECK_RULE = "OpenBot cannot confirm that a person in this chat is the OpenBot user";
 const DAY_MS = 24 * 60 * 60_000;
 let clockOffset = 0;
 let hostLocale: TranslatedLocale = "en";
@@ -1660,6 +1661,10 @@ async function run() {
           "A note from a dedicated number still permits a hand-off claim (#21535).",
         );
         assert.ok(!dedicated.includes("asks for a human"), "A dedicated number stays quiet for a human request.");
+        assert.ok(
+          dedicated.includes(NO_OWNER_CHECK_RULE),
+          "The agent does not know that nothing confirms the owner in the chat (#38442).",
+        );
         await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
         try {
           const personal = await prompt();
@@ -1679,6 +1684,10 @@ async function run() {
           assert.ok(
             personal.includes(NOTE_ONLY_RULE) && !personal.includes(HANDOFF_CLAIM_RULE),
             "A note in the owner's own chat still permits a hand-off claim (#21535).",
+          );
+          assert.ok(
+            !personal.includes(NO_OWNER_CHECK_RULE),
+            "An answer in the owner's name talks about the owner check (#38442).",
           );
         } finally {
           await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, false));

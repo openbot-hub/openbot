@@ -199,6 +199,11 @@ export const messages = {
   "connector.discord.connectInDiscord": "前往 Discord 連線",
   "connector.discord.connectWaiting": "正在等待 Discord。請在瀏覽器中完成授權。",
   "connector.discord.connectFailed": "Discord 連線未完成。請選擇下方的按鈕重試。",
+  "connector.messaging.pasteLinkLabel": "瀏覽器頁面中的連結",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot 沒有從瀏覽器開啟？在該頁面依次選擇「用 OpenBot 開啟」和「複製連結」，然後把連結貼上到這裡。",
+  "connector.messaging.pasteLinkFinish": "完成連線",
+  "connector.messaging.pasteLinkFailed": "此連結無效。請從瀏覽器頁面重新複製連結，或關閉此視窗後重新連線。",
   "connector.discord.agentStepTitle": "加入 Discord 排程助手",
   "connector.discord.agentStepDescription": "這個新助手會回覆人們在 {workspace} 中發給 @OpenBot 的所有內容。",
   "connector.discord.orchestratorName": "Discord 排程助手",
