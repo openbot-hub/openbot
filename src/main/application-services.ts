@@ -2347,6 +2347,7 @@ export async function createApplicationServices({
     prefersInstalledCli: (provider) => providerUse.installed().includes(provider),
     root: providerRuntimesRoot,
     downloadRoot: providerDownloads,
+    fetch: (url, init) => net.fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
     hermesInstaller,
     ...(processLauncher ? { launchProcess: processLauncher.launch } : {}),
     providerFails: (runtime) => {
