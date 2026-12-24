@@ -24,10 +24,11 @@ export function workflowGenerationError(
   if (failure?.message === sourceText("error.agent.profileToolUse")) return sourceText("error.workflow.modelToolUse");
   if (failure?.message === sourceText("error.agent.profileDisconnected"))
     return providerRefusal(failure, null) ?? sourceText("error.workflow.modelStopped");
-  const reported = failure?.message === sourceText("error.agent.profileFailed") ? failure.cause : null;
+  const turnFailed = failure?.message === sourceText("error.agent.profileFailed");
+  const reported = turnFailed ? failure?.cause : failure;
   const said = reported instanceof Error ? providerText(reported, redact) : "";
   const ownText = isFixedSourceText(said);
-  const reason = ownText ? null : shortReason(said);
+  const reason = turnFailed && !ownText ? shortReason(said) : null;
   const refusal = providerRefusal(failure, reason);
   if (refusal) return refusal;
   if (reason) return sourceText("error.workflow.providerRefused", { reason });

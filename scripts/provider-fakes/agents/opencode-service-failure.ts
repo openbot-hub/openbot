@@ -7,6 +7,8 @@ serveFakeAcpAgent({
   initialize: (request, peer) =>
     peer.reply(request, { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [] }),
   "session/new": (request, peer) => {
+    if (process.env.FAKE_OPENCODE_PROMPT === "signed-out")
+      return peer.fail(request, { code: -32000, message: "Authentication required" });
     count += 1;
     peer.reply(request, {
       sessionId: `s-${process.pid}-${count}`,

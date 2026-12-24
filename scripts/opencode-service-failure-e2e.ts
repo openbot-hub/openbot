@@ -184,10 +184,14 @@ async function runInvalidRequestTurn(status: number, reason: string): Promise<In
   return { status, reason, error, causes, newSession };
 }
 
-async function workflowStepError(name: string, env: Record<string, string>): Promise<[string, string]> {
-  const executable = join(root, `step ${name}`, "bin", "opencode");
+async function workflowStepError(
+  name: string,
+  env: Record<string, string>,
+  provider: "opencode" | "antigravity" = "opencode",
+): Promise<[string, string]> {
+  const executable = join(root, `step ${name}`, "bin", provider);
   await installFakeAgent(executable, "opencode-service-failure", env);
-  const client = requireProviderDriver("opencode").createClient(
+  const client = requireProviderDriver(provider).createClient(
     { executable, version: "2.6.6", source: "managed" },
     10_000,
     NO_PROVIDER_CREDENTIALS,
@@ -198,7 +202,7 @@ async function workflowStepError(name: string, env: Record<string, string>): Pro
       client,
       {
         id: "opencode/big-pickle",
-        provider: "opencode",
+        provider,
         name: "Big Pickle",
         description: "",
         defaultReasoningEffort: "medium",
@@ -208,7 +212,7 @@ async function workflowStepError(name: string, env: Record<string, string>): Pro
     ).pipe(Effect.flip),
   );
   assert.ok(failure instanceof ProfileGenerationFailed, `The ${name} step fails as a generation.`);
-  return [name, workflowGenerationError(failure.cause, "opencode")];
+  return [name, workflowGenerationError(failure.cause, provider)];
 }
 
 async function startWithActivationFailures(
@@ -330,6 +334,7 @@ try {
       workflowStepError("out of memory", refusal("provider.internal", "CUDA out of memory")),
       workflowStepError("provider reason", refusal("unknown", "The widget is upside down.")),
       workflowStepError("no credit", refusal("unknown", "402 Payment Required")),
+      workflowStepError("signed out", { FAKE_OPENCODE_PROMPT: "signed-out" }, "antigravity"),
     ]),
   );
   assert.deepEqual(
@@ -344,6 +349,7 @@ try {
         reason: "Internal error: The widget is upside down.",
       }),
       "no credit": sourceText("error.workflow.providerBilling"),
+      "signed out": sourceText("error.provider.antigravitySignIn"),
     },
     "A failed workflow model step says why, and keeps a reason that it showed before.",
   );
