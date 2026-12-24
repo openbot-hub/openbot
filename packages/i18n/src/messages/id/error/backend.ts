@@ -421,6 +421,8 @@ export const messages = {
     "OpenBot gagal membaca informasi masuk server ini. Periksa alamat server dan coba lagi.",
   "error.backend.mcpSignInAnswerUnreadable":
     "Server masuk mengirim respons yang tidak dapat dibaca OpenBot. Jika layanan menyediakan kunci API atau token, tambahkan ke pengaturan server ini, lalu uji koneksi lagi.",
+  "error.backend.mcpSignInMetadataInvalid":
+    "Server ini mengirim informasi masuk yang tidak dapat digunakan OpenBot. Mungkin server tidak mengetahui alamatnya sendiri: di aplikasi yang menjalankan server, atur URL-nya, lalu masuk lagi. Atau, jika layanan menyediakan kunci API atau token, tambahkan di bagian Header, lalu uji koneksi lagi.",
   "error.backend.mcpServerExited":
     "Server berhenti sebelum merespons. Jalankan perintah di terminal untuk melihat kesalahannya.",
   "error.backend.mcpServerExitedWithOutput": "Server berhenti sebelum merespons. Pesan server: {detail}",
