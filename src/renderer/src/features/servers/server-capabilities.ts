@@ -10,6 +10,7 @@ import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-pro
 import { supportsTeamCapability, type TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { FOLLOW_UP_CONTROLS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { MAC_APPS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/mac-apps-limit-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mistral-code-sign-in-v1";
 import { ASSISTANCE_CAPABILITY } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { PROVIDER_HOST_SIGN_IN_PROVIDERS } from "@openbot/contracts/team-protocol/provider-host-sign-in-v1";
@@ -257,6 +258,10 @@ export function serverSupportsCapability(
     return server.compatibility?.capabilities.includes(capability) === true;
   }
   return server?.kind !== "remote" || !server.compatibility || server.compatibility.capabilities.includes(capability);
+}
+
+export function serverMacAppsUnavailable(server: ServerSummary | undefined, macOS: boolean | undefined): boolean {
+  return server?.kind === "remote" ? serverSupportsCapability(server, MAC_APPS_LIMIT_CAPABILITY) : macOS === false;
 }
 
 export function remoteRoutineRecovery(server: ServerSummary | undefined): boolean {

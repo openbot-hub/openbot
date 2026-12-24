@@ -706,6 +706,7 @@ export interface AgentServiceOptions {
   marketplaceAppServer?: (appId: string) => MarketplaceAppServer | null;
   listedMarketplaceApps?: () => readonly string[];
   loadMarketplaceApps?: () => Effect.Effect<void>;
+  marketplaceAppNeedsMac?: (appId: string) => boolean;
   passwordManagerConnected?: (manager: PasswordManagerId) => boolean;
   feedbackFacts?: FeedbackFacts | null;
   feedback?: AgentFeedback | null;
@@ -3228,6 +3229,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.marketplaceAppServer === undefined ? {} : { marketplaceAppServer: options.marketplaceAppServer }),
       ...(options.listedMarketplaceApps === undefined ? {} : { listedMarketplaceApps: options.listedMarketplaceApps }),
       ...(options.loadMarketplaceApps === undefined ? {} : { loadMarketplaceApps: options.loadMarketplaceApps }),
+      ...(options.marketplaceAppNeedsMac === undefined
+        ? {}
+        : { marketplaceAppNeedsMac: options.marketplaceAppNeedsMac }),
       githubConnected: () => Boolean(githubConnector?.mcpServer()),
       threadMissesGitHub: (threadId) => this.#threadMissesGitHub(threadId),
       withholdsGitHub: (agentId) => this.#withholdsGitHub(agentId),

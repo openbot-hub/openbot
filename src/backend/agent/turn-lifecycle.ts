@@ -3911,12 +3911,15 @@ export class TurnLifecycle {
             null,
             this.#runningTurns.get(errorTurnId),
           );
+        const failoverCause =
+          FAILOVER_CAUSES.has(context.causeCode) ||
+          (context.causeCode === "stalled" && isRecord(params) && params.silentWithoutWork === true);
         if (
           notification.method === "error" &&
           agentId &&
           errorTurnId !== null &&
           this.#runningTurns.has(errorTurnId) &&
-          FAILOVER_CAUSES.has(context.causeCode) &&
+          failoverCause &&
           ((context.causeCode === "empty_answer" &&
             !(threadId && this.#compaction.isCompactionTurn(threadId, errorTurnId))) ||
             isRefusedGeminiToken(source.provider, message) ||
@@ -3935,7 +3938,7 @@ export class TurnLifecycle {
           !passedOver &&
           !this.#limitedTurns.has(errorTurnId) &&
           context.causeCode !== "empty_answer" &&
-          FAILOVER_CAUSES.has(context.causeCode) &&
+          failoverCause &&
           this.#hooks.runsOnBackup(agentId, context.model)
         )
           yield* this.#markFailed(

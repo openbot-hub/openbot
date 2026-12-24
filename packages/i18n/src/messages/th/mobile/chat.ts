@@ -833,6 +833,7 @@ export const messages = {
   "mobile.chat.appSuggestion.undo": "เลิกทำ",
   "mobile.chat.appSuggestion.notAllowed": "เฉพาะเจ้าของเซิร์ฟเวอร์หรือผู้ดูแลเท่านั้นที่เชื่อมต่อ {name} ได้",
   "mobile.chat.appSuggestion.unavailable": "เซิร์ฟเวอร์นี้เชื่อมต่อ {name} ไม่ได้",
+  "mobile.chat.appSuggestion.needsMac": "{name} ใช้ได้เฉพาะบน Mac ที่เรียกใช้ OpenBot เท่านั้น",
   "mobile.chat.mcpSignIn.signInNamed": "ลงชื่อเข้าใช้ {name}",
   "mobile.chat.mcpSignIn.signedIn": "ลงชื่อเข้าใช้แล้ว",
   "mobile.chat.skillSuggestion.saveNamed": "บันทึก {name} เป็นสกิล",

@@ -869,6 +869,7 @@ export const messages = {
   "mobile.chat.appSuggestion.undo": "Geri al",
   "mobile.chat.appSuggestion.notAllowed": "{name} uygulamasını yalnızca sunucu sahibi veya bir yönetici bağlayabilir.",
   "mobile.chat.appSuggestion.unavailable": "Bu sunucu {name} uygulamasını bağlayamaz.",
+  "mobile.chat.appSuggestion.needsMac": "{name} yalnızca OpenBot çalıştıran bir Mac'te çalışır.",
   "mobile.chat.mcpSignIn.signInNamed": "{name} için oturum aç",
   "mobile.chat.mcpSignIn.signedIn": "Oturum açıldı",
   "mobile.chat.skillSuggestion.saveNamed": "{name} becerisini kaydet",

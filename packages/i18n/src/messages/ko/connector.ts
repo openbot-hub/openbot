@@ -86,6 +86,9 @@ export const messages = {
   "connector.slack.summaryNoAgent": "{workspace} · 아직 답변하는 에이전트 없음",
   "connector.slack.attentionTitle": { other: "워크스페이스 {count}개 확인 필요" },
   "connector.slack.attentionDescription": "아래 상태에서 해야 할 일을 확인하세요.",
+  "connector.slack.noAgentTitle": {
+    other: "워크스페이스 {count}개에 에이전트 없음",
+  },
   "connector.slack.connect": "Slack 연결",
   "connector.slack.addAgent": "에이전트 추가",
   "connector.slack.actionFailed": "Slack이 변경 사항을 받아들이지 않았어요",
@@ -155,6 +158,9 @@ export const messages = {
   "connector.discord.summaryNoAgent": "{workspace} · 아직 답변하는 에이전트 없음",
   "connector.discord.attentionTitle": { other: "Discord 서버 {count}개 확인 필요" },
   "connector.discord.attentionDescription": "아래 상태에서 해야 할 일을 확인하세요.",
+  "connector.discord.noAgentTitle": {
+    other: "Discord 서버 {count}개에 에이전트 없음",
+  },
   "connector.discord.connect": "Discord 연결",
   "connector.discord.addAgent": "에이전트 추가",
   "connector.discord.actionFailed": "Discord가 변경 사항을 받아들이지 않았어요",
@@ -240,6 +246,9 @@ export const messages = {
   "connector.telegram.summaryNoAgent": { other: "채팅 {count}개 · 아직 답변하는 에이전트 없음" },
   "connector.telegram.attentionTitle": { other: "채팅 {count}개 확인 필요" },
   "connector.telegram.attentionDescription": "아래 상태에서 해야 할 일을 확인하세요.",
+  "connector.telegram.noAgentTitle": {
+    other: "채팅 {count}개에 에이전트 없음",
+  },
   "connector.telegram.connect": "Telegram 연결",
   "connector.telegram.addAgent": "에이전트 추가",
   "connector.telegram.actionFailed": "Telegram이 변경 사항을 받아들이지 않았어요",
@@ -321,6 +330,9 @@ export const messages = {
   "connector.whatsapp.summaryReconnecting": "OpenBot이 WhatsApp에 다시 연결하고 있어요",
   "connector.whatsapp.attentionTitle": { other: "번호 {count}개 확인 필요" },
   "connector.whatsapp.attentionDescription": "아래 상태에서 해야 할 일을 확인하세요.",
+  "connector.whatsapp.noAgentTitle": {
+    other: "번호 {count}개에 에이전트 없음",
+  },
   "connector.whatsapp.connect": "WhatsApp 연결",
   "connector.whatsapp.addAgent": "에이전트 추가",
   "connector.whatsapp.actionFailed": "WhatsApp이 변경 사항을 받아들이지 않았어요",

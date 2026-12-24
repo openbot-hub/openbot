@@ -3003,6 +3003,9 @@ export async function createApplicationServices({
     },
     listedMarketplaceApps: () => pluginCatalog.slugs(),
     loadMarketplaceApps: () => Effect.asVoid(pluginCatalog.load()),
+    marketplaceAppNeedsMac: (appId) =>
+      process.platform !== "darwin" &&
+      pluginCatalog.servers().some((server) => server.slug === appId && server.needsMac),
     passwordManagerConnected: (manager) => {
       if (manager === "onepassword") return onePasswordConnector.connected();
       if (manager === "bitwarden") return bitwardenConnector.connected();

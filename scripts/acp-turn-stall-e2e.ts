@@ -103,6 +103,7 @@ interface Report {
   quiet?: { status: string | null; reply: string; prompts: number };
   noLoad?: { stopStatus: string | null; next: string | null; sessionsOpened: number; loads: number };
   silentNew?: { error: string; elapsedMs: number };
+  silentWithoutWork?: Record<"hermesSilent" | "hermesRetrying" | "hermesAnswered" | "otherAgentSilent", StallError>;
   heldSession?: Record<string, ActiveSessionReport>;
   closedHeldSession?: ActiveSessionReport;
   failure?: string;
@@ -172,6 +173,48 @@ async function openStrict(name: string, env: Readonly<Record<string, string>>): 
   clients.push(client);
   client.start();
   return client;
+}
+
+interface StallError {
+  status: string | null;
+  causeCode: string | null;
+  silentWithoutWork: boolean;
+}
+
+async function openCustom(command: string): Promise<AgentClient> {
+  const executable = join(root, `custom-${command}`, "bin", command);
+  await installFakeAgent(executable, "stall", { FAKE_LOG: join(root, `custom-${command}.jsonl`) });
+  const client = new AcpAgentClient({ executable, version: "", source: "system" }, 20_000, {
+    provider: "acp",
+    flavor: customAgentFlavor(executable),
+    label: command,
+    allowNoModels: true,
+    argv: ["acp"],
+    env: {},
+    signInMessage: "Sign in to the fake agent.",
+    turnStallMs: STALL_MS,
+  });
+  clients.push(client);
+  client.start();
+  return client;
+}
+
+async function stallError(client: AgentClient, thread: string, text: string): Promise<StallError> {
+  const errors: Omit<StallError, "status">[] = [];
+  const listen = ({ method, params }: AppServerNotification) => {
+    if (method !== "error" || !isRecord(params) || getString(params, "threadId") !== thread) return;
+    errors.push({
+      causeCode: getString(params, "causeCode") ?? null,
+      silentWithoutWork: params.silentWithoutWork === true,
+    });
+  };
+  client.on("notification", listen);
+  try {
+    const turn = await runTurn(client, thread, { text, timeoutMs: STALL_MS * 10 });
+    return { status: turn.status, ...(errors[0] ?? { causeCode: null, silentWithoutWork: false }) };
+  } finally {
+    client.off("notification", listen);
+  }
 }
 
 async function activeSessionReport(
@@ -276,7 +319,7 @@ try {
 
   const hermes = await open("hermes", HERMES_ACP_FLAVOR, join(root, "hermes.jsonl"));
   report.hermesStallNotice = [];
-  for (const notice of ["notice-after-cancel", "translated-notice-after-cancel"]) {
+  for (const notice of ["notice-after-cancel", "translated-notice-after-cancel", "retry-notice-after-cancel"]) {
     const hermesThread = await startThread(hermes, { cwd: workspace });
     const noticed = await runTurn(hermes, hermesThread, { text: notice, timeoutMs: STALL_MS * 10 });
     report.hermesStallNotice.push({ notice, status: noticed.status, reply: noticed.reply, error: noticed.error });
@@ -915,6 +958,36 @@ try {
     "A session start that the agent never answers fails after the stall limit.",
   );
   assert.ok(silentStart.elapsedMs >= STALL_MS, "The session start waits for the stall limit first.");
+
+  const customHermes = await openCustom("hermes");
+  const hermesSilent = await stallError(customHermes, await startThread(customHermes, { cwd: workspace }), "hang");
+  const hermesRetrying = await stallError(
+    customHermes,
+    await startThread(customHermes, { cwd: workspace }),
+    "retry-notice-after-cancel",
+  );
+  const hermesAnswered = await stallError(
+    customHermes,
+    await startThread(customHermes, { cwd: workspace }),
+    "answer-then-hang",
+  );
+  const other = await openCustom("other-agent");
+  const otherAgentSilent = await stallError(other, await startThread(other, { cwd: workspace }), "hang");
+  report.silentWithoutWork = { hermesSilent, hermesRetrying, hermesAnswered, otherAgentSilent };
+  assert.deepEqual(
+    hermesSilent,
+    { status: "failed", causeCode: "stalled", silentWithoutWork: true },
+    "A silent Hermes turn that did no work can move to the backup model.",
+  );
+  assert.deepEqual(
+    hermesRetrying,
+    hermesSilent,
+    "A Hermes turn that waits to retry a rate limit can move to the backup model, also when Hermes reports the stop.",
+  );
+  assert.equal(hermesAnswered.causeCode, "stalled", "A Hermes turn that answered first also stalls.");
+  assert.equal(hermesAnswered.silentWithoutWork, false, "A Hermes turn that answered first stays on its model.");
+  assert.equal(otherAgentSilent.causeCode, "stalled", "A silent turn of another agent stalls.");
+  assert.equal(otherAgentSilent.silentWithoutWork, false, "A silent turn of another agent stays on its model.");
 
   report.heldSession = {};
   for (const refusal of ["active", "reason", "busy", "internal-busy"]) {
