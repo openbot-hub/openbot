@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "03890a0750c506dbcd10a18c2ac78a89ead61f1defc929b10341ea36e6a16d9f",
+  catalogSha256: "7ea2e6c1783ebee3d366b1513f646150c8e1a6ddeea8ea92904349c4165e0766",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -871,6 +871,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "82763d5ea20e3d92cbc88492761b12e8bbccd855db2d66ff05925252d529a583",
+    },
+    {
+      slug: "gustav",
+      version: "1.0.0",
+      featured: false,
+      detailSha256: "c0cc27f79c6d7e81c597826733fedc8c36ebb154f3aa10e94ba18647c325e4d9",
     },
     {
       slug: "harmonic",
@@ -6861,6 +6867,40 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.getguru.com",
     privacyPolicyUrl: "https://www.getguru.com/privacy",
     termsUrl: "https://www.getguru.com/terms-of-service",
+    skills: [],
+  },
+  gustav: {
+    slug: "gustav",
+    name: "Gustav",
+    tagline: "Personal wealth and budget tracking",
+    description:
+      "Gustav brings together a household's bank accounts, savings, investments, and loans. It lets agents read balances, net worth, spending, budgets, and goals. With write access, agents can also create, change, and delete the accounts, transactions, investments, real estate, loans, budget, goals, and household members recorded in Gustav. The AI assistant feature is part of Gustav+, and each user signs in to their own Gustav account through the browser.",
+    category: "other",
+    creatorName: "Gustav",
+    iconUrl: "https://get-gustav.com/favicon.ico",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-net-worth", text: "How has my net worth changed over the last twelve months?" },
+      { id: "prompt-spending", text: "Where did my money go last month, by category?" },
+      { id: "prompt-budget", text: "Suggest a monthly budget I can keep, based on my spending." },
+    ],
+    apps: [
+      {
+        id: "app-gustav-mcp",
+        name: "Gustav",
+        description: "Accounts, net worth, spending, and budgets, over Gustav's MCP server with browser sign-in.",
+        iconUrl: "https://get-gustav.com/favicon.ico",
+        server: {
+          name: "gustav",
+          transport: "http",
+          url: "https://app.get-gustav.com/api/mcp",
+          auth: [{ id: "gustav-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://get-gustav.com/assistant-ia-finance/",
+    privacyPolicyUrl: "https://get-gustav.com/politique-de-confidentialite/",
+    termsUrl: "https://get-gustav.com/conditions-generales-utilisation/",
     skills: [],
   },
   harmonic: {
