@@ -225,6 +225,7 @@ import {
   configureContentSecurityPolicy,
   configureRendererPermissions,
   RENDERER_ROOT,
+  reserveServiceProtocols,
 } from "./session-configuration";
 import { OWNER_PIN_KEY } from "./sidebar-pin-store";
 import { singleInstanceExitMessage, singleInstanceOwnerPid } from "./single-instance-owner";
@@ -1857,6 +1858,7 @@ if (!hasSingleInstanceLock) {
         !localServerChild && !serverMode && !hostedServer && !process.env.ELECTRON_RENDERER_URL;
       const rendererEntryHold = loadsRendererEarly ? await Effect.runPromise(holdRendererEntry(RENDERER_ROOT)) : null;
       configureApplicationProtocol(rendererEntryHold);
+      if (rendererEntryHold) reserveServiceProtocols();
       const earlyRenderer = rendererEntryHold && windows.loadRendererEarly(mainWindow, rendererEntryHold);
 
       const built = await createApplicationServices({

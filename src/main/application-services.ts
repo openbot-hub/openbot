@@ -2928,8 +2928,8 @@ export async function createApplicationServices({
   if (gameEngine) {
     teardown.push(TEARDOWN_ORDER.gameEngine, "the game engine", () => Effect.runPromise(gameEngine.dispose()));
     gameEngine.on("status", forwardGameEngineStatus);
-    configureGameEngineProtocol(gameEngine);
   }
+  configureGameEngineProtocol(gameEngine);
   const gameWebTest = new GameWebTest(gameEngine);
   const service: AgentService = new AgentService({
     meet: {
