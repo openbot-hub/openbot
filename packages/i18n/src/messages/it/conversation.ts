@@ -164,6 +164,7 @@ export const messages = {
   "conversation.voice.phase.thinking": "Sta pensando",
   "conversation.voice.phase.speaking": "Sta parlando",
   "conversation.voice.phase.offline": "Non connesso",
+  "conversation.voice.phase.ended": "Chiamata terminata",
   "conversation.voice.mute": "Disattiva il microfono",
   "conversation.voice.talkMode": "Modo di parlare",
   "conversation.voice.talkMode.open": "Microfono sempre attivo",
@@ -186,6 +187,10 @@ export const messages = {
   "conversation.voice.start": "Avvia conversazione vocale",
   "conversation.voice.end": "Termina la conversazione vocale",
   "conversation.voice.error": "Impossibile avviare la conversazione vocale.",
+  "conversation.voice.ended": "Chiamata terminata. Tieni premuto o riattiva il microfono per riprendere.",
+  "conversation.voice.endedWordsKept": "Chiamata terminata. Le parole non inviate sono nella casella del messaggio.",
+  "conversation.voice.wordsKept":
+    "L’agente non ha ricevuto le tue ultime parole. Sono nella casella del messaggio della sua chat.",
   "conversation.voice.notSent": "Il messaggio non è stato inviato. Parla di nuovo.",
   "conversation.voice.openSettings": "Impostazioni voce",
   "conversation.voice.replyFailed": "L'agente non è riuscito a rispondere. La chat mostra il motivo.",

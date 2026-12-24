@@ -636,6 +636,15 @@ setup asks for a thinking level above minimal; the client then resumes the sessi
 that result and the results after it again without it. The locked instructions also say to say nothing for the mark, for clients that send it as a
 normal result.
 
+When a call ends, the client puts the words that it did not send with an `ask` in the message box of the
+agent, as unsent text after the text that is there (`keepSpokenWords` in `composer-store.ts`). It does this
+for each end: the End button, another chat, a lost connection and a session that the host ends. When the
+user speaks while they end the call, the client turns the microphone off, sends `audioStreamEnd` and waits up
+to 2 seconds for the last transcript, because Google sends the text of a sentence only when the sentence is
+complete. The client does not keep words that the voice answered itself, a goodbye, or a request that the
+host has. A short interjection of the voice or a question back is not an answer. After a lost connection,
+the voice bar says that the call ended until the user starts it again.
+
 Each member has at most one session; a new start ends the earlier one. The start needs an open event
 connection of the same logical session, or it answers 409. A missing key, a key that Google refuses,
 a rate limit and an unreachable Google answer 409 with a sentence for the member. The host stops the

@@ -33,6 +33,7 @@ const REQUEST_LIMIT = 20_000;
 const RECONNECT_LIMIT = 3;
 const TRANSCRIPT_QUIET_MS = 700;
 const TRANSCRIPT_WAIT_MS = 2_000;
+const INTERJECTION_WORDS = 3;
 const GOODBYE_RESULT = "The user ended the call. Say only a short goodbye in the user's language.";
 const REFUSED_CLOSE_CODES: ReadonlySet<number> = new Set([1007, 1008]);
 const SCHEDULING_REFUSAL = /\bscheduling\b/i;
@@ -126,8 +127,28 @@ const ServerMessage = Schema.Struct({
 });
 const decodeServerMessage = Schema.decodeUnknownOption(Schema.fromJsonString(ServerMessage));
 
+function serverMessage(data: unknown): typeof ServerMessage.Type | null {
+  const raw = typeof data === "string" ? data : data instanceof ArrayBuffer ? new TextDecoder().decode(data) : null;
+  return raw === null ? null : Option.getOrNull(decodeServerMessage(raw));
+}
+
 type GeminiServerContent = typeof ServerContent.Type;
 type GeminiFunctionCall = typeof FunctionCall.Type;
+
+const comparableWords = (text: string) =>
+  text
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+const includesWords = (request: string, said: string) => comparableWords(request).includes(comparableWords(said));
+
+function answersTheUser(spoken: string): boolean {
+  const line = spoken.trim();
+  if (/[?？؟]$/u.test(line)) return false;
+  const words = [...new Intl.Segmenter(undefined, { granularity: "word" }).segment(line)];
+  return words.filter((word) => word.isWordLike).length > INTERJECTION_WORDS;
+}
 
 function withResumption(setup: string, handle: string | null): string {
   if (!handle) return setup;
@@ -136,13 +157,16 @@ function withResumption(setup: string, handle: string | null): string {
   );
 }
 
-export function createGeminiLiveConversation(deps: LiveConversationDeps & { port?: GeminiLivePort }) {
+export function createGeminiLiveConversation(
+  deps: LiveConversationDeps & { keepWords: (words: string) => void; port?: GeminiLivePort },
+) {
   const port = deps.port ?? geminiLivePort();
-  const [state, setState] = createStore<LiveState>({
+  const [state, setState] = createStore<LiveState & { ended: boolean }>({
     step: "starting",
     muted: false,
     error: null,
     levels: quietLevels(),
+    ended: false,
   });
   let disposed = false;
   let failed = false;
@@ -176,6 +200,14 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
   let userLine = "";
   let assistantLine = "";
   let heardAt = 0;
+  let unsentWords: string[] = [];
+  let lastRequest: string | null = null;
+  let spokeSinceRequest = false;
+  let reportsSpeech = false;
+  let hearing = false;
+  let transcriptDue = false;
+  let relaying = false;
+  let keptWords = false;
   let settling: SettlingAsk | null = null;
   let step: LiveStep = "starting";
   let muted = false;
@@ -194,6 +226,33 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
   }
 
   const endedToastId = `gemini-live-ended-${deps.serverId}-${deps.agentId}`;
+  const keptToastId = `gemini-live-kept-${crypto.randomUUID()}`;
+
+  function showCallEnded(): void {
+    const { t } = currentText();
+    setState((draft) => {
+      draft.ended = true;
+      draft.error = t(keptWords ? "conversation.voice.endedWordsKept" : "conversation.voice.ended");
+    });
+  }
+
+  function keepWords(lines: readonly string[]): boolean {
+    const words = lines.filter((line) => /[\p{L}\p{N}]/u.test(line) && !isGoodbye(line)).join(" ");
+    if (!words) return false;
+    deps.keepWords(words);
+    if (disposed || !failed) {
+      toast.info(currentText().t("conversation.voice.wordsKept"), { id: keptToastId });
+      return true;
+    }
+    keptWords = true;
+    showCallEnded();
+    return true;
+  }
+
+  function wasSent(text: string): boolean {
+    if (lastRequest === null || spokeSinceRequest) return false;
+    return reportsSpeech || includesWords(lastRequest, text);
+  }
 
   function fail(message: string | null): void {
     failed = true;
@@ -214,6 +273,7 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     }
     const { t, errorMessage } = currentText();
     fail(null);
+    showCallEnded();
     toast.error(
       error ? errorMessage(new Error(error), t("error.voice.live.disconnected")) : t("error.voice.live.disconnected"),
       { id: endedToastId },
@@ -258,6 +318,7 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     const functionResponses = answers.map(({ silent, ...answer }) =>
       silent && !silentRefused ? { ...answer, scheduling: "SILENT" } : answer,
     );
+    if (answers.some((answer) => !answer.silent)) relaying = true;
     if (answersSinceSilent.length > 0 || answers.some((answer) => answer.silent)) answersSinceSilent.push(...answers);
     send({ toolResponse: { functionResponses } });
   }
@@ -270,6 +331,9 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
   }
 
   function flushLines(): void {
+    const said = userLine.trim();
+    if (said && !wasSent(said)) unsentWords.push(said);
+    if (!relaying && answersTheUser(assistantLine)) unsentWords = [];
     for (const [role, line] of [
       ["user", userLine],
       ["assistant", assistantLine],
@@ -339,21 +403,31 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     if (!userLine.trim()) flushLines();
     asking.add(callId);
     if (step !== "speaking") setStep("thinking");
+    lastRequest = request;
+    spokeSinceRequest = false;
     settling = { callId, request, calledAt: performance.now(), timer: undefined };
     settleTranscript(settling);
   }
 
   function ask(callId: string, request: string): Promise<void> | undefined {
     if (!asking.has(callId)) return;
+    const current = sessionId;
+    const said = userLine.trim() || (unsentWords.length > 0 ? "" : request);
+    const words = said ? [...unsentWords, said] : unsentWords;
     flushLines();
+    unsentWords = current ? [] : words;
+    if (!current) return;
     const lines = heard;
     heard = [];
-    const current = sessionId;
-    if (!current) return;
     return port
       .askGeminiLive({ sessionId: current, callId, request: request.slice(0, REQUEST_LIMIT), heard: lines })
       .catch((error: unknown) => {
+        if (current !== sessionId) {
+          keepWords(words);
+          return;
+        }
         if (!asking.delete(callId)) return;
+        unsentWords.unshift(...words);
         const { t, errorMessage } = currentText();
         respond({
           id: callId,
@@ -413,12 +487,14 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
       stopPlayback();
       silenced = false;
       interruptedTurn = true;
+      spokeSinceRequest = true;
       if (step === "speaking") setStep(settledStep());
     }
     const heardText = content.inputTranscription?.text;
     if (heardText) {
       if (!settling && assistantLine.trim()) flushLines();
       userLine += heardText;
+      if (!hearing) transcriptDue = false;
       heardAt = performance.now();
       if (settling) settleTranscript(settling);
     }
@@ -433,9 +509,11 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
       }
     }
     if (content.turnComplete === true) {
+      const spoke = assistantLine.trim() !== "";
       if (!settling && !interruptedTurn) {
         endWhenAsked(userLine);
         flushLines();
+        if (spoke) relaying = false;
       }
       interruptedTurn = false;
       silenced = false;
@@ -444,12 +522,20 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     }
   }
 
+  function onVoiceActivity(type: string | undefined): void {
+    if (type === "ACTIVITY_END") hearing = false;
+    if (type !== "ACTIVITY_START") return;
+    void sendSettled();
+    if (/\S$/u.test(userLine)) userLine += " ";
+    reportsSpeech = true;
+    hearing = true;
+    transcriptDue = true;
+    spokeSinceRequest = true;
+  }
+
   function onMessage(data: unknown): void {
-    const raw = typeof data === "string" ? data : data instanceof ArrayBuffer ? new TextDecoder().decode(data) : null;
-    if (raw === null) return;
-    const decoded = decodeServerMessage(raw);
-    if (Option.isNone(decoded)) return;
-    const message = decoded.value;
+    const message = serverMessage(data);
+    if (!message) return;
     if (message.setupComplete !== undefined) {
       ready = true;
       reconnects = 0;
@@ -459,7 +545,7 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     }
     const update = message.sessionResumptionUpdate;
     if (update?.newHandle && update.resumable !== false) resumeHandle = update.newHandle;
-    if (message.voiceActivity?.type === "ACTIVITY_START") void sendSettled();
+    if (message.voiceActivity) onVoiceActivity(message.voiceActivity.type);
     if (message.toolCall?.functionCalls) onToolCall(message.toolCall.functionCalls);
     if (message.serverContent) onContent(message.serverContent);
   }
@@ -543,6 +629,14 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     userLine = "";
     assistantLine = "";
     heardAt = 0;
+    unsentWords = [];
+    lastRequest = null;
+    spokeSinceRequest = false;
+    reportsSpeech = false;
+    hearing = false;
+    transcriptDue = false;
+    relaying = false;
+    keptWords = false;
     asking.clear();
     try {
       microphone = await navigator.mediaDevices.getUserMedia({
@@ -595,12 +689,44 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     }
   }
 
+  function keepLateWords(from: WebSocket, keptEarlier: boolean): void {
+    const sentRequest = spokeSinceRequest ? null : lastRequest;
+    let transcript = "";
+    let request = "";
+    let timer = setTimeout(finish, TRANSCRIPT_WAIT_MS);
+    const until = performance.now() + TRANSCRIPT_WAIT_MS;
+    function finish(): void {
+      clearTimeout(timer);
+      from.removeEventListener("message", listen);
+      from.removeEventListener("close", finish);
+      from.close();
+      const line = transcript.trim() || (keptEarlier ? "" : request);
+      if (line && (sentRequest === null || !includesWords(sentRequest, line))) keepWords([line]);
+    }
+    function listen(event: MessageEvent): void {
+      const message = serverMessage(event.data);
+      const heardText = message?.serverContent?.inputTranscription?.text;
+      for (const call of message?.toolCall?.functionCalls ?? [])
+        if (call.name === ASK_TOOL && typeof call.args?.request === "string") request = call.args.request;
+      if (!heardText) return;
+      transcript += heardText;
+      clearTimeout(timer);
+      timer = setTimeout(finish, Math.min(TRANSCRIPT_QUIET_MS, until - performance.now()));
+    }
+    from.addEventListener("message", listen);
+    from.addEventListener("close", finish);
+    from.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+  }
+
   function release(): void {
+    const saidGoodbye = ending !== null;
     ending?.cancel();
     ending = null;
     if (meterTimer) clearInterval(meterTimer);
     meterTimer = undefined;
     const lastAsk = sendSettled();
+    flushLines();
+    const keptEarlier = keepWords(unsentWords.splice(0));
     const stopping = sessionId;
     sessionId = null;
     if (stopping) {
@@ -608,9 +734,12 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
       void (lastAsk ? lastAsk.then(stop) : stop());
     }
     const closing = socket;
+    const speechIsOpen = transcriptDue && (spokeSinceRequest || lastRequest === null);
+    const awaitsWords = ready && !saidGoodbye && (reportsSpeech ? speechIsOpen : true);
     socket = null;
     ready = false;
-    closing?.close();
+    if (closing && awaitsWords && closing.readyState === WebSocket.OPEN) keepLateWords(closing, keptEarlier);
+    else closing?.close();
     stopPlayback();
     capture?.disconnect();
     captureSource?.disconnect();
@@ -641,6 +770,7 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
       toast.dismiss(endedToastId);
       setState((draft) => {
         draft.error = null;
+        draft.ended = false;
       });
       setStep("starting");
       void start();
@@ -687,7 +817,7 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
 
   void start();
 
-  const phase = (): VoicePhase => state.step;
+  const phase = (): VoicePhase => (state.ended ? "ended" : state.step);
   return {
     phase,
     muted: () => state.muted,

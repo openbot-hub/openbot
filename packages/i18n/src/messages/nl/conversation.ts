@@ -166,6 +166,7 @@ export const messages = {
   "conversation.voice.phase.thinking": "Denken",
   "conversation.voice.phase.speaking": "Spreken",
   "conversation.voice.phase.offline": "Niet verbonden",
+  "conversation.voice.phase.ended": "Gesprek beëindigd",
   "conversation.voice.mute": "Microfoon dempen",
   "conversation.voice.talkMode": "Hoe je praat",
   "conversation.voice.talkMode.open": "Microfoon altijd aan",
@@ -188,6 +189,10 @@ export const messages = {
   "conversation.voice.start": "Spraakgesprek starten",
   "conversation.voice.end": "Spraakgesprek beëindigen",
   "conversation.voice.error": "Het spraakgesprek kan niet starten.",
+  "conversation.voice.ended": "Gesprek beëindigd. Houd ingedrukt of zet de microfoon aan om opnieuw te beginnen.",
+  "conversation.voice.endedWordsKept": "Gesprek beëindigd. Je niet-verstuurde woorden staan in het berichtvak.",
+  "conversation.voice.wordsKept":
+    "De agent heeft je laatste woorden niet ontvangen. Ze staan in het berichtvak van zijn chat.",
   "conversation.voice.notSent": "Het bericht is niet verstuurd. Spreek opnieuw.",
   "conversation.voice.openSettings": "Spraakinstellingen",
   "conversation.voice.replyFailed": "De agent kon niet antwoorden. De chat toont de reden.",

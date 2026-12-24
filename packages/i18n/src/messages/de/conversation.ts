@@ -165,6 +165,7 @@ export const messages = {
   "conversation.voice.phase.thinking": "Denkt nach",
   "conversation.voice.phase.speaking": "Spricht",
   "conversation.voice.phase.offline": "Nicht verbunden",
+  "conversation.voice.phase.ended": "Gespräch beendet",
   "conversation.voice.mute": "Mikrofon stummschalten",
   "conversation.voice.talkMode": "So sprichst du",
   "conversation.voice.talkMode.open": "Mikrofon immer an",
@@ -187,6 +188,10 @@ export const messages = {
   "conversation.voice.start": "Sprachgespräch starten",
   "conversation.voice.end": "Sprachgespräch beenden",
   "conversation.voice.error": "Das Sprachgespräch konnte nicht starten.",
+  "conversation.voice.ended": "Gespräch beendet. Zum Neustart halten oder Mikrofon einschalten.",
+  "conversation.voice.endedWordsKept": "Gespräch beendet. Nicht gesendete Worte stehen im Nachrichtenfeld.",
+  "conversation.voice.wordsKept":
+    "Der Agent hat deine letzten Worte nicht erhalten. Sie stehen im Nachrichtenfeld seines Chats.",
   "conversation.voice.notSent": "Die Nachricht wurde nicht gesendet. Sprich noch einmal.",
   "conversation.voice.openSettings": "Diktateinstellungen",
   "conversation.voice.replyFailed": "Der Agent konnte nicht antworten. Der Chat zeigt den Grund.",

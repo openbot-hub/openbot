@@ -162,6 +162,7 @@ export const messages = {
   "conversation.voice.phase.thinking": "Berpikir",
   "conversation.voice.phase.speaking": "Berbicara",
   "conversation.voice.phase.offline": "Tidak terhubung",
+  "conversation.voice.phase.ended": "Panggilan berakhir",
   "conversation.voice.mute": "Bisukan mikrofon",
   "conversation.voice.talkMode": "Cara berbicara",
   "conversation.voice.talkMode.open": "Mikrofon terbuka",
@@ -184,6 +185,10 @@ export const messages = {
   "conversation.voice.start": "Mulai percakapan suara",
   "conversation.voice.end": "Akhiri percakapan suara",
   "conversation.voice.error": "Percakapan suara gagal dimulai.",
+  "conversation.voice.ended": "Panggilan berakhir. Tahan untuk bicara atau bunyikan mikrofon untuk mulai lagi.",
+  "conversation.voice.endedWordsKept": "Panggilan berakhir. Kata-kata yang belum terkirim ada di kotak pesan.",
+  "conversation.voice.wordsKept":
+    "Agen tidak menerima kata-kata terakhir Anda. Kata-kata itu ada di kotak pesan obrolannya.",
   "conversation.voice.notSent": "Pesan tidak terkirim. Silakan bicara lagi.",
   "conversation.voice.openSettings": "Pengaturan suara",
   "conversation.voice.replyFailed": "Agen tidak dapat menjawab. Alasannya ada di obrolan.",

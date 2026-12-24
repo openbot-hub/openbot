@@ -162,6 +162,7 @@ export const messages = {
   "conversation.voice.phase.thinking": "Pensando",
   "conversation.voice.phase.speaking": "Falando",
   "conversation.voice.phase.offline": "Não conectado",
+  "conversation.voice.phase.ended": "Chamada encerrada",
   "conversation.voice.mute": "Silenciar o microfone",
   "conversation.voice.talkMode": "Como você conversa",
   "conversation.voice.talkMode.open": "Abrir microfone",
@@ -184,6 +185,10 @@ export const messages = {
   "conversation.voice.start": "Iniciar conversa por voz",
   "conversation.voice.end": "Encerrar a conversa por voz",
   "conversation.voice.error": "Não foi possível iniciar a conversa por voz.",
+  "conversation.voice.ended": "Chamada encerrada. Segure para falar ou ative o microfone para recomeçar.",
+  "conversation.voice.endedWordsKept": "Chamada encerrada. O que não foi enviado está na caixa de mensagem.",
+  "conversation.voice.wordsKept":
+    "O agente não recebeu suas últimas palavras. Elas estão na caixa de mensagem do chat dele.",
   "conversation.voice.notSent": "A mensagem não foi enviada. Fale de novo.",
   "conversation.voice.openSettings": "Configurações de voz",
   "conversation.voice.replyFailed": "O agente não conseguiu responder. O chat mostra o motivo.",

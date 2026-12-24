@@ -21,12 +21,15 @@ const GEMINI_LIVE_STORE = resolve(
   "../src/renderer/src/features/conversation/stores/gemini-live-conversation-store.ts",
 );
 
+let keptNotices = 0;
 plugin({
   name: "gemini-live-transcript-settle-shared-ui",
   setup(build) {
     build.module("@openbot/ui", () => ({
       loader: "object",
-      exports: { toast: { error: () => undefined, dismiss: () => undefined } },
+      exports: {
+        toast: { error: () => undefined, info: () => (keptNotices += 1), dismiss: () => undefined },
+      },
     }));
   },
 });
@@ -189,6 +192,12 @@ class SocketStub {
   addEventListener(type: string, listener: (event: { data?: string }) => void): void {
     this.#listeners.set(type, [...(this.#listeners.get(type) ?? []), listener]);
   }
+  removeEventListener(type: string, listener: (event: { data?: string }) => void): void {
+    this.#listeners.set(
+      type,
+      (this.#listeners.get(type) ?? []).filter((entry) => entry !== listener),
+    );
+  }
   send(data: string): void {
     this.sent.push(data);
   }
@@ -212,6 +221,9 @@ const { createRoot } = await import("solid-js");
 
 const asks: GeminiLiveAsk[] = [];
 const stops: string[] = [];
+const kept: string[] = [];
+let conversation: LiveConversation | undefined;
+let refuseAsk = false;
 let hostEvent: (event: GeminiLiveEvent) => void = () => undefined;
 let lastAskArrived: () => void = () => undefined;
 let holdAsk: Promise<void> | undefined;
@@ -221,6 +233,7 @@ const port = {
   askGeminiLive: async (input: GeminiLiveAsk) => {
     asks.push(input);
     await holdAsk;
+    if (refuseAsk) throw new Error("The server is not connected.");
   },
   stopGeminiLive: async ({ sessionId }: { sessionId: string }) => {
     stops.push(sessionId);
@@ -232,14 +245,20 @@ const port = {
 };
 
 let disposeConversation: () => void = () => undefined;
+interface LiveConversation {
+  phase(): string;
+  error(): string | null;
+  toggleMute(): void;
+}
 interface GeminiLiveStoreModule {
   createGeminiLiveConversation(deps: {
     agentId: string;
     serverId: string;
     agentName: () => string;
     end: () => void;
+    keepWords: (words: string) => void;
     port: typeof port;
-  }): unknown;
+  }): LiveConversation;
 }
 function isGeminiLiveStoreModule(value: unknown): value is GeminiLiveStoreModule {
   return isDynamicRecord(value) && typeof value.createGeminiLiveConversation === "function";
@@ -255,7 +274,7 @@ async function startCall(): Promise<SocketStub> {
   const opened = await new Promise<SocketStub>((resolveSocket) => {
     socketOpened = resolveSocket;
     createRoot((dispose) => {
-      createGeminiLiveConversation({
+      conversation = createGeminiLiveConversation({
         agentId: agent.id,
         serverId: "local",
         agentName: () => agent.name,
@@ -263,6 +282,7 @@ async function startCall(): Promise<SocketStub> {
           endings += 1;
           dispose();
         },
+        keepWords: (words) => kept.push(words),
         port,
       });
       disposeConversation = dispose;
@@ -549,6 +569,206 @@ check(
 );
 disposeConversation();
 await Bun.sleep(0);
+advance(5_000);
+
+const heardAs = (text: string): Json[] => [speechStarts, speechEnds, transcript(text)];
+const say = (to: SocketStub, text: string) => {
+  for (const message of heardAs(text)) to.receive(message);
+};
+const voiceSays = (to: SocketStub, text: string) => {
+  to.receive({ serverContent: { outputTranscription: { text } } });
+  to.receive(turnComplete);
+};
+const audioEnds = (from: SocketStub) => from.sent.filter((message) => message.includes("audioStreamEnd")).length;
+async function keptBy(run: (call: SocketStub) => void | Promise<void>): Promise<string[]> {
+  kept.length = 0;
+  asks.length = 0;
+  track.enabled = true;
+  const call = await startCall();
+  await run(call);
+  await Bun.sleep(0);
+  const words = [...kept];
+  disposeConversation();
+  await Bun.sleep(0);
+  advance(5_000);
+  assert.deepEqual(kept, words, "The end of a dropped call keeps no words twice.");
+  return words;
+}
+const longTask = ["First rename the report.", "Then move it to the archive.", "After that write to Tom."];
+
+const noticesBefore = keptNotices;
+const wordsAtEnd = await keptBy((call) => {
+  for (const part of longTask) say(call, part);
+  disposeConversation();
+});
+check(
+  "ending the call puts the words that the agent did not get in the message box, with a notice",
+  wordsAtEnd.join() === longTask.join(" ") && asks.length === 0 && keptNotices === noticesBefore + 1,
+  { wordsAtEnd, keptNotices },
+);
+
+const veryLong = Array.from({ length: 60 }, (_, part) => `part ${part} ${"word ".repeat(200)}`.trim());
+const longWords = await keptBy((call) => {
+  for (const part of veryLong) say(call, part);
+  disposeConversation();
+});
+check("a very long request is kept complete", longWords.join() === veryLong.join(" "), longWords.join().length);
+
+let endedBar: { phase: string | undefined; error: string | null | undefined } | undefined;
+const wordsAtDrop = await keptBy(async (call) => {
+  say(call, "Water the plants.");
+  call.emit("close", { code: 1008, reason: "session not found" });
+  await Bun.sleep(0);
+  endedBar = { phase: conversation?.phase(), error: conversation?.error() };
+});
+check(
+  "a dropped connection keeps the words once, and the voice bar says that the call ended",
+  wordsAtDrop.join() === "Water the plants." &&
+    endedBar?.phase === "ended" &&
+    endedBar.error?.includes("message box") === true,
+  { wordsAtDrop, endedBar },
+);
+
+let restarted: { phase: string | undefined; error: string | null | undefined } | undefined;
+const wordsAfterRestart = await keptBy(async (call) => {
+  call.emit("close", { code: 1008, reason: "" });
+  await Bun.sleep(0);
+  const emptyDrop = conversation?.error();
+  const next = new Promise<SocketStub>((resolveSocket) => {
+    socketOpened = resolveSocket;
+  });
+  conversation?.toggleMute();
+  const again = await next;
+  again.open();
+  again.receive({ setupComplete: {} });
+  await Bun.sleep(0);
+  restarted = { phase: conversation?.phase(), error: conversation?.error() };
+  assert.ok(emptyDrop && !emptyDrop.includes("message box"), String(emptyDrop));
+});
+check(
+  "a drop with no words left says only that the call ended, and a restart clears it",
+  wordsAfterRestart.length === 0 && restarted?.phase === "listening" && restarted.error === null,
+  { wordsAfterRestart, restarted },
+);
+
+const wordsAtHostEnd = await keptBy((call) => {
+  say(call, "Feed the cat.");
+  call.receive(toolCall("call-20", "Feed the cat."));
+  hostEvent({ type: "ended", sessionId: session.sessionId, error: null });
+});
+check(
+  "a request that waits when the host ends the session is kept",
+  wordsAtHostEnd.join() === "Feed the cat." && asks.length === 0,
+  { wordsAtHostEnd, asks },
+);
+
+const wordsAfterResume = await keptBy(async (call) => {
+  call.receive({ sessionResumptionUpdate: { newHandle: "resume-2", resumable: true } });
+  say(call, "Before the reconnect.");
+  const next = new Promise<SocketStub>((resolveSocket) => {
+    socketOpened = resolveSocket;
+  });
+  call.emit("close", { code: 1011, reason: "" });
+  const again = await next;
+  again.open();
+  again.receive({ setupComplete: {} });
+  say(again, "After it.");
+  disposeConversation();
+});
+check("a reconnect keeps the words", wordsAfterResume.join() === "Before the reconnect. After it.", wordsAfterResume);
+
+let lateCall: SocketStub | undefined;
+const lateWords = await keptBy((call) => {
+  lateCall = call;
+  say(call, "Buy milk.");
+  call.receive(speechStarts);
+  disposeConversation();
+  assert.ok(!call.readyState || call.readyState === SocketStub.OPEN);
+  advance(500);
+  call.receive(speechEnds);
+  call.receive(transcript("And also bread."));
+  advance(700);
+});
+check(
+  "the end of the call waits shortly for the last sentence",
+  lateWords.join("|") === "Buy milk.|And also bread." &&
+    lateCall?.readyState === 3 &&
+    lateCall !== undefined &&
+    audioEnds(lateCall) === 1,
+  { lateWords, state: lateCall?.readyState },
+);
+
+let silentCall: SocketStub | undefined;
+const silentWords = await keptBy((call) => {
+  silentCall = call;
+  call.receive(speechStarts);
+  disposeConversation();
+  advance(2_000);
+});
+check(
+  "the wait for the last sentence ends after 2 s",
+  silentWords.length === 0 && silentCall?.readyState === 3 && timers.size === 0,
+  { silentWords, state: silentCall?.readyState, timers: timers.size },
+);
+
+const sentWords = await keptBy(async (call) => {
+  say(call, "Check the calendar.");
+  call.receive(toolCall("call-21", "Check the calendar."));
+  advance(700);
+  await Bun.sleep(0);
+  call.receive(transcript("Check the calender for today."));
+  call.receive(turnComplete);
+  disposeConversation();
+});
+check("a request that the agent got is not kept, also with a late transcript", sentWords.length === 0, sentWords);
+
+refuseAsk = true;
+const refusedWords = await keptBy(async (call) => {
+  say(call, "Call the bank.");
+  call.receive(toolCall("call-22", "Call the bank."));
+  disposeConversation();
+  await Bun.sleep(0);
+});
+refuseAsk = false;
+check("a last request that the host refuses is kept", refusedWords.join() === "Call the bank.", refusedWords);
+
+const answeredWords = await keptBy((call) => {
+  say(call, "What is the capital of Italy?");
+  voiceSays(call, "The capital of Italy is Rome.");
+  disposeConversation();
+});
+const interjectedWords = await keptBy((call) => {
+  say(call, "First rename the report.");
+  voiceSays(call, "Okay, go on.");
+  say(call, "Then send it.");
+  disposeConversation();
+});
+const relayedWords = await keptBy(async (call) => {
+  say(call, "Check my mail.");
+  call.receive(toolCall("call-23", "Check my mail."));
+  advance(700);
+  await Bun.sleep(0);
+  say(call, "And book a table for two.");
+  hostEvent({ type: "answer", sessionId: session.sessionId, callId: "call-23", success: true, text: "Two mails." });
+  voiceSays(call, "You have two new mails from Tom.");
+  disposeConversation();
+});
+check(
+  "words that the voice answered itself are not kept, but an interjection or the agent's answer does not drop words",
+  answeredWords.length === 0 &&
+    interjectedWords.join() === "First rename the report. Then send it." &&
+    relayedWords.join() === "And book a table for two.",
+  { answeredWords, interjectedWords, relayedWords },
+);
+
+const goodbyeWords = await keptBy((call) => {
+  say(call, "Bye!");
+  call.receive(speechStarts);
+  call.receive(speechEnds);
+  call.receive(transcript("..."));
+  disposeConversation();
+});
+check("a goodbye and a line with no words are not kept", goodbyeWords.length === 0, goodbyeWords);
 
 await mkdir(OUT, { recursive: true });
 await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks, asks }, null, 2)}\n`);

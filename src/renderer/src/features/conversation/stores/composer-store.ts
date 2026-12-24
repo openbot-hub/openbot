@@ -19,6 +19,8 @@ export interface ComposerStoreDeps {
   editingServerId: () => string | null;
   editingDeliveryId: () => string | null;
   editingPendingSave: () => StoredQueueEdit["pendingSave"] | null;
+  editingDraftBackup: () => ComposerDraft | null;
+  setEditingDraftBackup: (draft: ComposerDraft | null) => void;
   pastePreviews: () => readonly PastePreview[];
   seenMessageIds: Set<string>;
 }
@@ -178,6 +180,19 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     });
   }
 
+  function keepSpokenWords(target: ConversationTarget, words: string): void {
+    const editsQueuedMessage =
+      deps.editingDeliveryId() &&
+      deps.editingAgentId() === target.agentId &&
+      deps.editingServerId() === target.serverId;
+    if (!editsQueuedMessage) {
+      restoreVoiceTranscript(target, words);
+      return;
+    }
+    const draft = deps.editingDraftBackup() ?? EMPTY_DRAFT;
+    deps.setEditingDraftBackup({ ...draft, text: appendVoiceTranscript(draft.text, words) });
+  }
+
   return {
     currentTarget,
     currentEditingDeliveryId,
@@ -200,5 +215,6 @@ export function createComposerStore(deps: ComposerStoreDeps) {
     setComposerErrorForTarget,
     clearChatErrors,
     restoreVoiceTranscript,
+    keepSpokenWords,
   };
 }
