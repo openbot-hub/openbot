@@ -1474,6 +1474,7 @@ function QuestionContent(props: {
         { "agent-accent": accentStyle() !== undefined },
       ]}
       data-long-question={hasRoomForLongQuestion() ? "" : undefined}
+      data-typed-answer-only={directAnswerAvailable() ? undefined : ""}
       style={accentStyle()}
     >
       <DynamicIslandIdentity
