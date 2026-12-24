@@ -452,7 +452,7 @@ async function runRelayPlanContinuation(
       return { ...NOTHING_CONTINUED, nextSteps };
     }
     if (provider === "antigravity") {
-      for (const kind of ["STEPS", "OPENSTEPS", "CLOSEDSTEPS", "WORKEDSTEPS"])
+      for (const kind of ["STEPS", "OPENSTEPS", "CLOSEDSTEPS", "WORKEDSTEPS", "RESULTSTEPS"])
         nextSteps.push(await readNotesTurns(kind));
       return { ...NOTHING_CONTINUED, nextSteps };
     }
@@ -827,7 +827,11 @@ try {
   report.cursorPlanContinuation = await runRelayPlanContinuation(root, "cursor", "relay");
   report.antigravityStepList = await runRelayPlanContinuation(root, "antigravity", "relay");
   for (const { kind, desktop, phone, preview } of report.antigravityStepList.nextSteps) {
-    const shown = kind === "WORKEDSTEPS" ? ["Part 1 is ready.", "I updated the list."] : ["The notes say hello."];
+    const laterResult = new Map([
+      ["WORKEDSTEPS", "I updated the list."],
+      ["RESULTSTEPS", "The total is 42."],
+    ]).get(kind);
+    const shown = laterResult ? ["Part 1 is ready.", laterResult] : ["The notes say hello."];
     assert.deepEqual(desktop, shown, `${kind}: the desktop chat shows the reply before the last step list.`);
     assert.deepEqual(phone, shown, `${kind}: the phone chat shows the reply before the last step list.`);
     assert.equal(preview, shown.at(-1), `${kind}: the preview shows the reply.`);

@@ -2165,8 +2165,8 @@ answer, also when tool steps came after it (`noteBeforeLastSteps`). A later repl
 the other providers keep the rule above. The last tool step is often `update_steps`, which OpenBot shows
 as the plan (#37559). Thus the rule also applies to an Antigravity turn with a plan and to a turn that
 OpenBot continued. When an earlier turn of the request already gave a real answer, a continued
-turn keeps an announcement as a step note. It also keeps a text of at most 400 characters when its only
-steps were `update_steps`, because it only closed the list (`closesStepsAfterAnswer`). Such a turn can still end with no text. `scripts/acp-flavor-e2e.ts` checks these cases.
+turn keeps an announcement as a step note. It also keeps a line such as "I will mark it done." when its
+only steps were `update_steps` (`closesStepsAfterAnswer`). A new result always shows. Such a turn can still end with no text. `scripts/acp-flavor-e2e.ts` checks these cases.
 
 An ACP agent can also end a turn with only an announcement, such as "Now I will check part 2", and OpenBot
 then continues the request up to 30 times (#25872). Each announcement was a message, and they hid the answer.

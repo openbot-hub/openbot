@@ -40,7 +40,7 @@ const LIMIT_REACHED = { kind: "limitReached" } as const;
 const IDLE_TURN_LIMIT = 2;
 
 const ORIGIN_COUNTS_KEPT = 200;
-export const NEXT_STEP_ANSWER_MAX = 400;
+const NEXT_STEP_ANSWER_MAX = 400;
 const CONTINUE_VERB = "(?:continue|keep going|go on|carry on|move on)";
 const WORK_PARTS =
   "(?:steps|work|items|parts|ones|tasks|files|tests|changes|fixes|edits|checks|pages|sections|list|plan)";
@@ -225,6 +225,26 @@ function answerClauses(answer: string): string[] {
 
 const onlyRestatesRequest = (clause: string) =>
   RESTATES_REQUEST.test(clause) && !SECOND_FACT.test(clause.replace(RESTATES_REQUEST, ""));
+
+const MARKS_STEP = /\b(?:mark(?:s|ed|ing)?|marc(?:o|ar|ando)|marquei)\b/iu;
+const STEP_LIST_NOUN = /\b(?:steps?|tasks?|items?|checklist|list|plan|etapas?|passos?|tarefas?|lista|plano)\b/iu;
+const CLOSING_WORD = /\b(?:done|clos|complet|finish|updat|conclu|atualiz)/iu;
+const ONLY_DONE =
+  /^(?:(?:it|that|this|everything|all)(?:['’]s|\s+is)?\s+)?(?:now\s+)?(?:done|complete|completed|finished)$/iu;
+
+export function onlyClosesSteps(text: string): boolean {
+  const clauses = answerClauses(text).filter((clause) => !ACKNOWLEDGES.test(clause));
+  return (
+    clauses.length > 0 &&
+    clauses.every(
+      (clause) =>
+        announcesStep(clause) ||
+        MARKS_STEP.test(clause) ||
+        ONLY_DONE.test(clause) ||
+        (STEP_LIST_NOUN.test(clause) && CLOSING_WORD.test(clause)),
+    )
+  );
+}
 
 export function onlyAnnouncesNextStep(answer: string): boolean {
   if (answer.trim().length > NEXT_STEP_ANSWER_MAX || asksToContinue(answer)) return false;
