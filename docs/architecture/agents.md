@@ -2713,13 +2713,20 @@ turn end relayed nothing for it: when the recipient did not send the result with
 requester waited with no result, and the turn's answer, which could hold that result, went to the
 request that started the turn (#19657). A request that the person steers from the queue still joins
 the turn, and the turn end relays nothing for it and sends no "no reply" note: Claude can still answer
-a late steer in a turn of its own (`moveSteerToTurn`). Until a result or a `command_lifecycle` start lists a steer's uuid, `ClaudeAgentClient` keeps it in
+a late steer in a turn of its own (`moveSteerToTurn`). Until a frame lists a steer's uuid, or a `command_lifecycle` start names it during a turn, `ClaudeAgentClient` keeps it in
 `unreadSteers`. A turn that ends with one waits for Claude's own turn (`awaitOwnTurn`), so the idle
-limit does not close the thread before Claude answers it (#16361). A result that lists no uuids, or a
+limit does not close the thread before Claude answers it (#16361). Claude's own turn starts at the first
+frame that lists the steer (`init`), not at its first text. The thread is thus busy while Claude reads,
+and a settings change or the next message does not close the process (#38522). A message whose session
+opens again at that moment goes back to the queue (`ProviderTurnActiveError`) until the turn ends. When Claude reads two late
+steers in one turn, the turn has the uuid of the last one, as in Claude's transcript. A
+`command_lifecycle` start with no turn does not start one, because it does not name the other steers:
+the steer stays in `unreadSteers` until the turn starts, so a restart in between puts it back in the
+queue. A result that lists no uuids, or a
 stop, clears the list. When the thread closes with a steer that is still unread, `restoreUnsteered` puts
 the message back in the queue: through `unreadSteers` of `turn/completed` when the closing turn holds the
 steer, so the failed turn does not mark it failed, otherwise through `openbot/unread-steers`.
-`scripts/claude-steer-idle-release-e2e.ts` checks both paths. When the turn ends as interrupted before a reply (a
+`scripts/claude-steer-idle-release-e2e.ts` checks these paths. When the turn ends as interrupted before a reply (a
 stop, or an exit of the provider process), the sender gets an OpenBot note (`MailboxStore.answerFailedRequest`), and does not wait for a result that
 never comes. Routine runs, channel work and messages from Slack, Telegram or
 WhatsApp do not steer automatically: each starts a turn of its own. A question back (a reply that
