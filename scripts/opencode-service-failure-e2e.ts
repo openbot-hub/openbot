@@ -66,6 +66,7 @@ interface Report {
   turn?: { error: string };
   oversizedEvent?: { error: string };
   usageLimits?: Record<string, string[]>;
+  goActive?: { error: string | null; causes: unknown[] };
   resetDelays?: Record<string, number | null>;
   storageFailure?: { error: string; diagnostics: string[] };
   providerLock?: { error: string | null };
@@ -308,7 +309,7 @@ try {
     return [errorName, signals];
   };
   const heldLimits = ["provider.go-limit", "provider.budget-limit"];
-  const refusedLimits = ["provider.free-limit", "provider.model-budget-limit", "provider.quota"];
+  const refusedLimits = ["provider.free-limit", "provider.go-active", "provider.model-budget-limit", "provider.quota"];
   report.usageLimits = Object.fromEntries(await Promise.all([...heldLimits, ...refusedLimits].map(usageLimitSignals)));
   assert.deepEqual(
     report.usageLimits,
@@ -317,6 +318,31 @@ try {
       ...refusedLimits.map((errorName) => [errorName, ["error"]]),
     ]),
     "Only an OpenCode Go or workspace limit asks to hold the message, whatever its text.",
+  );
+
+  const goActiveExecutable = join(root, "opencode-go-active", "bin", "opencode");
+  await installFakeAgent(goActiveExecutable, "opencode-service-failure", {
+    FAKE_OPENCODE_ERROR_NAME: "provider.go-active",
+    FAKE_OPENCODE_ERROR_MESSAGE: "Internal error: OpenCode Go is active. Switch to an OpenCode Go model to keep going.",
+    FAKE_OPENCODE_ERROR_STATUS: "429",
+  });
+  const goActiveClient = requireProviderDriver("opencode").createClient(
+    { ...cli, executable: goActiveExecutable },
+    10_000,
+    NO_PROVIDER_CREDENTIALS,
+  );
+  clients.push(goActiveClient);
+  const goActiveCauses: unknown[] = [];
+  goActiveClient.on("notification", ({ method, params }) => {
+    if (method === "error" && isRecord(params)) goActiveCauses.push(params.causeCode);
+  });
+  goActiveClient.start();
+  const { error: goActiveError } = await runTurn(goActiveClient, await startThread(goActiveClient, { cwd: workspace }));
+  report.goActive = { error: goActiveError, causes: goActiveCauses };
+  assert.deepEqual(
+    report.goActive,
+    { error: sourceText("error.provider.opencodeFreeLimitWithGo"), causes: ["usage_limit"] },
+    "A used-up free limit in a workspace with OpenCode Go names the limit and the next step.",
   );
 
   const resetDelay = async (name: string, errorName: string, retryAfterMs: number, text = "This model is paused.") => {

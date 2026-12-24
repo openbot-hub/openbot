@@ -322,6 +322,8 @@ export const messages = defineMessages("error.provider", {
     "The model provider's plan accepts only {limit} tokens per minute. This message needs {requested} tokens, because it also contains the agent's instructions and tools. Waiting or a shorter message does not help. Choose another model, or a larger plan in the provider account.",
   "error.provider.opencodeFreeLimit":
     "The free OpenCode models reached their usage limit. All free models share this limit. To continue, paste an OpenCode Go key in the OpenCode settings, or choose a model from another provider.",
+  "error.provider.opencodeFreeLimitWithGo":
+    "The free OpenCode models reached their usage limit. All free models share this limit. Your workspace has OpenCode Go. To continue, choose an OpenCode Go model or a model from another provider.",
   "error.provider.opencodeProviderFailed":
     "The model provider failed on its side. Your connection is not the cause. Try again later or choose another model.\n{detail}",
   "error.provider.opencodeModelUnavailable":

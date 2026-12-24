@@ -443,6 +443,8 @@ function openCodeRequestFailure(
   }
   if (isRecord(error.data) && error.data.errorName === "provider.free-limit")
     return sourceText("error.provider.opencodeFreeLimit");
+  if (isRecord(error.data) && error.data.errorName === "provider.go-active")
+    return sourceText("error.provider.opencodeFreeLimitWithGo");
   if (/\bapi key has expired\b[\s\S]*\bopencode console\b/iu.test(detail))
     return sourceText("error.provider.opencodeKeyExpired");
   if (isUsageLimitDiagnostic(reason)) return redact(reason);
@@ -529,6 +531,7 @@ const OPENCODE_ERROR_CAUSES: Readonly<Record<string, CauseCode>> = {
   "provider.auth": "authentication",
   "provider.rate-limit": "rate_limit",
   "provider.free-limit": "usage_limit",
+  "provider.go-active": "usage_limit",
   "provider.go-limit": "usage_limit",
   "provider.chatgpt-limit": "usage_limit",
   "provider.quota": "usage_limit",
