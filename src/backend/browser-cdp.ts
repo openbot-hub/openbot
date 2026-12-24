@@ -18,7 +18,7 @@ import {
 } from "@openbot/contracts/team-protocol/browser-view-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
-import { Deferred, Effect, Exit, Fiber, Option, Result, Scope } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option, Result, Schedule, Scope } from "effect";
 import { type NativeImage, nativeImage, type WebContents } from "electron";
 import { type CaptchaArea, findCaptchaArea, sameCaptchaArea } from "./browser-captcha-area";
 import {
@@ -176,6 +176,9 @@ const CHOOSER_ARM_WAIT_MS = 250;
 const CHOOSER_CLOSED_ERROR = "The page no longer waits for files.";
 const DROP_FRAME_WAIT_MS = 1_500;
 const SCALE_PROBE_SIZE = 100;
+const UNDRAWN_VIEW_ERROR = "UnknownVizError";
+const UNDRAWN_VIEW_RETRY_MS = 50;
+const UNDRAWN_VIEW_WAIT_MS = 3_000;
 const NEXT_FRAME_SCRIPT =
   "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))))";
 const NEXT_FRAME_WAIT_MS = 500;
@@ -581,6 +584,17 @@ function opensFileChooser(input: BrowserViewportInput): boolean {
   if (input.type === "key") return input.action === "down";
   return input.type === "pointer" && (input.action === "down" || input.action === "up");
 }
+
+const retryUndrawnView = <A>(capture: Effect.Effect<A, BrowserOperationError>) =>
+  Effect.suspend(() => {
+    const drawnBy = Date.now() + UNDRAWN_VIEW_WAIT_MS;
+    return capture.pipe(
+      Effect.retry({
+        schedule: Schedule.spaced(UNDRAWN_VIEW_RETRY_MS),
+        while: ({ cause }) => cause instanceof Error && cause.message === UNDRAWN_VIEW_ERROR && Date.now() < drawnBy,
+      }),
+    );
+  });
 
 export class BrowserCdpEngine {
   readonly #contents: WebContents;
@@ -3167,10 +3181,12 @@ export class BrowserCdpEngine {
     cssPixels = false,
   ): Effect.fn.Return<NativeImage, BrowserOperationError> {
     return yield* this.#leaseEffect((send) =>
-      Effect.gen({ self: this }, function* () {
-        const clip = target ? yield* this.#elementClipEffect(send, target, deadline) : undefined;
-        return yield* this.#captureEffect(send, clip, cssPixels);
-      }),
+      retryUndrawnView(
+        Effect.gen({ self: this }, function* () {
+          const clip = target ? yield* this.#elementClipEffect(send, target, deadline) : undefined;
+          return yield* this.#captureEffect(send, clip, cssPixels);
+        }),
+      ),
     );
   });
 
@@ -3179,19 +3195,21 @@ export class BrowserCdpEngine {
     secrets: readonly string[],
   ): Effect.fn.Return<{ image: NativeImage; area: CaptchaArea } | null, BrowserOperationError> {
     return yield* this.#leaseEffect((send) =>
-      Effect.gen({ self: this }, function* () {
-        const area = yield* findCaptchaArea(send, secrets);
-        if (!area) return null;
-        const zoom = this.#contents.getZoomFactor();
-        const clip = {
-          x: Math.ceil(area.x * zoom),
-          y: Math.ceil(area.y * zoom),
-          width: Math.floor(area.width * zoom),
-          height: Math.floor(area.height * zoom),
-        };
-        const image = yield* this.#captureEffect(send, clip, true);
-        return sameCaptchaArea(area, yield* findCaptchaArea(send, secrets)) ? { image, area } : null;
-      }),
+      retryUndrawnView(
+        Effect.gen({ self: this }, function* () {
+          const area = yield* findCaptchaArea(send, secrets);
+          if (!area) return null;
+          const zoom = this.#contents.getZoomFactor();
+          const clip = {
+            x: Math.ceil(area.x * zoom),
+            y: Math.ceil(area.y * zoom),
+            width: Math.floor(area.width * zoom),
+            height: Math.floor(area.height * zoom),
+          };
+          const image = yield* this.#captureEffect(send, clip, true);
+          return sameCaptchaArea(area, yield* findCaptchaArea(send, secrets)) ? { image, area } : null;
+        }),
+      ),
     );
   });
 

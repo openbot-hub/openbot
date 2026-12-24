@@ -31,6 +31,7 @@ import { runSecretHandoffScenario } from "./browser-secret-smoke";
 import { answerSiteData, runSiteDataRestartScenario, runSiteDataScenario } from "./browser-site-data";
 import { waitForPresentedFrame } from "./browser-smoke-frames";
 import { parseBrowserToolText } from "./browser-snapshot-text";
+import { runUndrawnCaptureScenario } from "./browser-undrawn-capture";
 
 let cachedPageVersion = 1;
 let slowDocumentVersion = 0;
@@ -735,6 +736,7 @@ const SCENARIOS = [
   "late-draw",
   "upload-quota",
   "site-data",
+  "undrawn-capture",
 ];
 
 void main().catch((error) => {
@@ -853,6 +855,8 @@ async function main(): Promise<void> {
         } else if (scenario === "site-data") {
           await runSiteDataScenario(browser, origin);
           await runSiteDataRestartScenario(origin, temporaryRoot);
+        } else if (scenario === "undrawn-capture") {
+          await runUndrawnCaptureScenario(browser, origin);
         } else if (scenario === "no-scripts") {
           await runNoScriptsScenario(browser, origin);
         } else if (scenario === "upload-quota") {
@@ -891,6 +895,7 @@ async function main(): Promise<void> {
     await runNoScriptsScenario(browser, origin);
     await runLateDrawScenario(browser, origin);
     await runSiteDataScenario(browser, origin);
+    await runUndrawnCaptureScenario(browser, origin);
     const documentChangedTabs: string[] = [];
     const retainedDocumentChanges: Array<{ tabId: string; documentIds: ReadonlySet<string> }> = [];
     browser.onDocumentChanged((tabId, documentIds) => {
