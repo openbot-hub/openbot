@@ -395,6 +395,7 @@ export class AgentMemoryStore extends MemoryStore {
     changes: readonly AgentMemorySelectionChange[],
     actor: "user" | "agent",
   ): AgentMemorySelectionState {
+    this.restoreMissingSelections(agentId);
     return this.withMemoryTransaction(() => {
       const ids = new Set<string>();
       if (changes.length > 25)
@@ -446,24 +447,25 @@ export class AgentMemoryStore extends MemoryStore {
           message: sourceText("error.backend.memoryEssentialBudget"),
         });
       }
-      for (const selection of updates) this.#writeSelection(selection.memoryId, selection);
+      for (const selection of updates) {
+        this.database.connection
+          .prepare(
+            "UPDATE agent_memory_selections SET inclusion = ?, user_controlled = ?, revision = ? WHERE memory_id = ?",
+          )
+          .run(selection.inclusion, Number(selection.userControlled), selection.revision, selection.memoryId);
+      }
       return this.selectionState(agentId);
     });
   }
 
-  #writeSelection(memoryId: string, selection: Pick<AgentMemorySelection, "inclusion" | "userControlled">): void {
-    const db = this.database.connection;
-    const values = [selection.inclusion, Number(selection.userControlled), memoryId] as const;
-    const update = db.prepare(
-      `UPDATE agent_memory_selections SET inclusion = ?, user_controlled = ?, revision = revision + 1
-         WHERE memory_id = ?`,
-    );
-    if (update.run(...values).changes) return;
-    db.exec("REINDEX agent_memory_selections");
-    if (update.run(...values).changes) return;
-    db.prepare(
-      "INSERT INTO agent_memory_selections(inclusion, user_controlled, memory_id, revision) VALUES (?, ?, ?, 1)",
-    ).run(...values);
+  restoreMissingSelections(agentId: string): void {
+    const missing = `SELECT m.memory_id FROM projection_agent_memories m
+       LEFT JOIN agent_memory_selections s USING(memory_id) WHERE m.agent_id = ? AND s.memory_id IS NULL`;
+    if (!cachedStatement(this.database.connection, missing).get(agentId)) return;
+    this.withMemoryTransaction(() => {
+      this.database.connection.exec("REINDEX agent_memory_selections");
+      this.database.connection.prepare(`INSERT INTO agent_memory_selections(memory_id) ${missing}`).run(agentId);
+    });
   }
 
   initializeSelection(agentId: string): void {
@@ -593,6 +595,7 @@ export class AgentMemoryStore extends MemoryStore {
   }
 
   protected override save(agentId: string, input: SaveMemoryInput): MemoryEntry {
+    this.restoreMissingSelections(agentId);
     return this.withMemoryTransaction(() => {
       const existing = input.memoryId
         ? this.findByNormalizedText(agentId, normalizeMemoryText(input.text.trim()))
@@ -621,7 +624,12 @@ export class AgentMemoryStore extends MemoryStore {
       }
       const memory = super.save(agentId, input);
       if (mergeSelection) {
-        this.#writeSelection(memory.id, mergeSelection);
+        this.database.connection
+          .prepare(
+            `UPDATE agent_memory_selections SET inclusion = ?, user_controlled = ?, revision = revision + 1
+           WHERE memory_id = ?`,
+          )
+          .run(mergeSelection.inclusion, Number(mergeSelection.userControlled), memory.id);
         this.#assertBudget(agentId);
       }
       return memory;

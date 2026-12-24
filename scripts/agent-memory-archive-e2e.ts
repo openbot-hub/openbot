@@ -15,6 +15,7 @@ const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const controlPath = join(root, "control.json");
+const holdEndPath = join(root, "hold-end");
 const REVIEW_MARKER = "You keep the long-term memory of the agent";
 const IDLE_MS = 1_000;
 const LIMIT = 3;
@@ -45,6 +46,7 @@ if (process.argv.includes("--version")) {
 }
 const LOG = ${JSON.stringify(fakeLog)};
 const CONTROL = ${JSON.stringify(controlPath)};
+const HOLD_END = ${JSON.stringify(holdEndPath)};
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 let buffer = "";
 let threads = 0;
@@ -63,6 +65,7 @@ const finish = (turn, text) => {
 };
 const callNext = (turn) => {
   const call = turn.calls.shift();
+  if (!call && turn.hold && !fs.existsSync(HOLD_END)) return setTimeout(() => callNext(turn), 20);
   if (!call) return setTimeout(() => finish(turn, "Done."), 5);
   const id = "tool-" + turn.turnId + "-" + turn.calls.length;
   waiting.set(id, { turn, call });
@@ -97,6 +100,7 @@ const answer = (message) => {
       }
       const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text.split("--- current message ---").at(-1));
       turn.calls = named ? JSON.parse(named[1]) : [];
+      turn.hold = text.includes("<<HOLD>>");
       return callNext(turn);
     }
     case "turn/interrupt": {
@@ -294,6 +298,20 @@ function damageSelectionIndex(memoryId: string) {
   const last = start + entry + memoryId.length - 1;
   bytes[last] = bytes[last] === 0x30 ? 0x31 : 0x30;
   writeFileSync(file, bytes);
+}
+
+const selectionIntegrity = () =>
+  database.connection.prepare("PRAGMA integrity_check(agent_memory_selections)").get()?.integrity_check;
+
+async function reopenWithDamage(memoryId: string) {
+  await runCauseEffect(service.stop());
+  database.close();
+  damageSelectionIndex(memoryId);
+  ({ database, mailbox, service } = open());
+  await runCauseEffect(service.initialize());
+  const damage = selectionIntegrity();
+  assert.ok(String(damage).includes("missing from index sqlite_autoindex_agent_memory_selections_1"));
+  return damage;
 }
 
 function rowCount(sql: string, ...values: string[]): number {
@@ -538,21 +556,48 @@ try {
     return { active: active(agentId) };
   });
 
+  await check("the user's edit during a turn wins, also for a memory with no selection row", async () => {
+    const edited = "The user lives in Sopot.";
+    const memoryId = service.createMemory({ agentId, text: "The user lives in Gdynia." }).id;
+    database.connection.prepare("DELETE FROM agent_memory_selections WHERE memory_id = ?").run(memoryId);
+    const staged = logged("toolResult").length;
+    const turn = send(
+      agentId,
+      `<<HOLD>> ${calls({ tool: "remember", arguments: { memoryId, text: "The user lives in Gdansk." } })}`,
+    );
+    await waitFor("the staged update", () => logged("toolResult").length > staged);
+    assert.ok(lastToolResult("remember").success, "The update is staged.");
+    service.updateMemory({ agentId, memoryId, text: edited });
+    writeFileSync(holdEndPath, "");
+    await turn;
+    assert.equal(service.listMemories(agentId).find((memory) => memory.id === memoryId)?.text, edited);
+    service.deleteMemory({ agentId, memoryId });
+    return { edited };
+  });
+
+  await check("a damaged selection index does not hide the user's choice from the agent's changes", async () => {
+    await send(agentId, `Remember. ${remember(HOTEL)}`);
+    const memoryId = idOf(agentId, HOTEL);
+    chooseEveryChat(agentId, memoryId);
+    await reopenWithDamage(memoryId);
+    await readsWithNoSelection(agentId, HOTEL);
+    await send(agentId, `Forget it. ${forget(memoryId)}`);
+    assert.equal(lastToolResult("forget_memory").success, false, "The agent cannot delete the user's memory.");
+    const selection = service.getMemorySelection(agentId).selections.find((entry) => entry.memoryId === memoryId);
+    assert.equal(selection?.inclusion, "essential", "The user's choice is back.");
+    assert.equal(selection?.userControlled, true);
+    assert.equal(selectionIntegrity(), "ok", "The index is good again.");
+    service.deleteMemory({ agentId, memoryId });
+    return { selection };
+  });
+
   await check("a damaged selection index does not block the memories, and a user's choice repairs it", async () => {
     await send(agentId, `Remember. ${remember(HOTEL)}`);
     const memoryId = idOf(agentId, HOTEL);
-    await runCauseEffect(service.stop());
-    database.close();
-    damageSelectionIndex(memoryId);
-    ({ database, mailbox, service } = open());
-    await runCauseEffect(service.initialize());
-    const integrity = () =>
-      database.connection.prepare("PRAGMA integrity_check(agent_memory_selections)").get()?.integrity_check;
-    const damage = integrity();
-    assert.ok(String(damage).includes("missing from index sqlite_autoindex_agent_memory_selections_1"));
+    const damage = await reopenWithDamage(memoryId);
     await readsWithNoSelection(agentId, HOTEL);
     chooseEveryChat(agentId, memoryId);
-    assert.equal(integrity(), "ok", "The index is good again.");
+    assert.equal(selectionIntegrity(), "ok", "The index is good again.");
     return { damage };
   });
 
