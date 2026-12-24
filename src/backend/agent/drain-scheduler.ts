@@ -34,7 +34,6 @@ import {
 import type { AgentStore } from "../agent-store";
 import type { ChannelService } from "../channel-service";
 import { incomingAgentExchange } from "../conversation-snapshots";
-import { HistoryReferenceUnavailable } from "../database/agent-history-queries";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import {
   channelLane,
@@ -2144,9 +2143,8 @@ export class DrainScheduler {
           acrossResets,
         });
         return true;
-      } catch (error) {
-        if (error instanceof HistoryReferenceUnavailable) return false;
-        throw error;
+      } catch {
+        return false;
       }
     };
     return inHistory(false) || !(inHistory(true) || database.deletedConversationMessageIds(threadId).has(delivery.id));
