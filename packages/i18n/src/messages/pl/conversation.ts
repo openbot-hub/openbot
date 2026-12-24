@@ -56,6 +56,7 @@ export const messages = {
   "conversation.header.modelAfterThreadsDetail":
     "{next} zacznie, gdy boczne wątki się skończą. Do tego czasu nowe wiadomości czekają.",
   "conversation.header.modelKeepRunning": "Zostaw {running}",
+  "conversation.header.modelSwitching": "Przełączanie…",
   "conversation.sidePanel.label": "Panel boczny",
   "conversation.sidePanel.open": "Otwórz panel boczny",
   "conversation.sidePanel.close": "Zamknij panel boczny",

@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.modelAfterThreadsDetail":
     "{next} dimulai saat utas samping selesai. Sampai saat itu, pesan baru menunggu.",
   "conversation.header.modelKeepRunning": "Pertahankan {running}",
+  "conversation.header.modelSwitching": "Beralih…",
   "conversation.sidePanel.label": "Panel samping",
   "conversation.sidePanel.open": "Buka panel samping",
   "conversation.sidePanel.close": "Tutup panel samping",

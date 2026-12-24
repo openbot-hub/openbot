@@ -56,6 +56,7 @@ export const messages = {
   "conversation.header.modelAfterThreadsDetail":
     "{next} начнёт, когда боковые треды завершатся. До тех пор новые сообщения ждут.",
   "conversation.header.modelKeepRunning": "Оставить {running}",
+  "conversation.header.modelSwitching": "Переключение…",
   "conversation.sidePanel.label": "Боковая панель",
   "conversation.sidePanel.open": "Открыть боковую панель",
   "conversation.sidePanel.close": "Закрыть боковую панель",

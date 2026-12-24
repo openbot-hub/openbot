@@ -56,6 +56,7 @@ export const messages = {
   "conversation.header.modelAfterThreadsDetail":
     "يبدأ {next} عندما تنتهي السلاسل الجانبية. حتى ذلك الحين، تنتظر الرسائل الجديدة.",
   "conversation.header.modelKeepRunning": "الإبقاء على {running}",
+  "conversation.header.modelSwitching": "جارٍ التبديل…",
   "conversation.sidePanel.label": "اللوحة الجانبية",
   "conversation.sidePanel.open": "فتح اللوحة الجانبية",
   "conversation.sidePanel.close": "إغلاق اللوحة الجانبية",

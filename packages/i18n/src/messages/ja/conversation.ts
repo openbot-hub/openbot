@@ -57,6 +57,7 @@ export const messages = {
   "conversation.header.modelAfterThreadsDetail":
     "サイドスレッドが終わると {next} を使います。それまで新しいメッセージは待機します。",
   "conversation.header.modelKeepRunning": "{running} のままにする",
+  "conversation.header.modelSwitching": "切り替え中…",
   "conversation.sidePanel.label": "サイドパネル",
   "conversation.sidePanel.open": "サイドパネルを開く",
   "conversation.sidePanel.close": "サイドパネルを閉じる",

@@ -56,6 +56,7 @@ export const messages = {
   "conversation.header.modelAfterThreads": "側邊討論串之後",
   "conversation.header.modelAfterThreadsDetail": "側邊討論串完成後，{next} 開始。在那之前，新訊息會等待。",
   "conversation.header.modelKeepRunning": "保留 {running}",
+  "conversation.header.modelSwitching": "正在切換…",
   "conversation.sidePanel.label": "側邊欄",
   "conversation.sidePanel.open": "開啟側邊欄",
   "conversation.sidePanel.close": "關閉側邊欄",
