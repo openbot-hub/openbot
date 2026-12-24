@@ -921,6 +921,7 @@ export const DEVIN_ACP_FLAVOR: AcpFlavor = {
   compactsItself: true,
   turnStallMs: DEVIN_TURN_STALL_MS,
   emptyAnswerError: /\bThe model ended its turn without a response\b/u,
+  quietAnswerMarker: true,
   promptRun: (response) => {
     const run = isRecord(response._meta) ? response._meta["cognition.ai/userMessageId"] : undefined;
     return typeof run === "string" ? run : undefined;
@@ -1156,6 +1157,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     mcpToolCallLimitMs: 120_000,
     compactsItself: true,
     turnStallMs: DEVIN_TURN_STALL_MS,
+    quietAnswerMarker: true,
   },
   droid: { ...CUSTOM_ACP_FLAVOR, sessionNotFound: droidSessionNotFound },
   "kiro-cli": {

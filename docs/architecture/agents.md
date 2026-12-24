@@ -108,9 +108,10 @@ and is read as a Test run. The agent calls the
 `routine_no_update` tool, which the run prompt names, or the user asks in the routine task
 for an answer of only `[[no-update]]`. An answer of only `[SILENT]`, the Hermes Agent cron token
 that the Hermes import copies, is also the marker. Models often write a short sentence instead of an exact
-token, so the tool is the main path. After the tool, an Antigravity or Hermes agent, also a custom agent
-with the `hermes` command, is asked to answer only `[[no-update]]` outside a channel routine run: both
-refuse an empty answer and make the model try again (#14939, #18813). An agent can also run without
+token, so the tool is the main path. After the tool, an Antigravity, Hermes or Devin agent, also a custom agent
+with the `hermes` or `devin` command, is asked to answer only `[[no-update]]` outside a channel routine run:
+Antigravity and Hermes refuse an empty answer and make the model try again (#14939, #18813), and a Devin
+model does not end with no text and repeats a no-op step until OpenBot stops the turn (#25664). An agent can also run without
 OpenBot's tools, for example a custom agent that refuses MCP servers. So the prompt of a run that can end
 quiet also tells the agent to answer only `[[no-update]]` when it does not have the tool (#37954). When a next
 agent continues the routine, such an agent writes its full result instead, so the next agent gets it. There is no setting. The tool and the marker do not
@@ -864,7 +865,9 @@ the host copies their visits with their read positions.
 A server transfer keeps this state in the `listed` field of each thread in the chat index. A routine
 thread that a member of the source opened, or that was never hidden, is in the list of every member
 after the import. Other routine threads stay hidden. A file from an older version has no `listed`
-field: the import then lists the routine threads that are not archived.
+field: the import then lists the routine threads that are not archived. The thread of
+a workflow step moves to the archive: the imported workflow has a new ID, so its next run starts a new
+thread. The same applies to the thread of a routine that the import could not create.
 
 The host archives the routine thread when the last run ends if no member has opened it.
 This also applies when the run fails, stops or returns no update. The host waits for active
@@ -1142,7 +1145,13 @@ changed, on this computer and on a joined host.
   input. A loop has no pass limit. It ends when a condition takes the other branch, a step fails or
   is rejected, or the user stops the run. The canvas marks a loop with no condition as endless.
 - An agent step is a routine handoff (`AgentService.enqueueRoutineHandoff`, with the workflow as the
-  routine) and ends when its delivery ends. Its tokens count under the agent. A model step and a
+  routine) and ends when its delivery ends. Its tokens count under the agent. It runs in the main chat
+  of the agent. With `runIn: "thread"` in its fields (`workflowStepRunsInThread`), it runs in a routine
+  thread that has the workflow ID as its `routine_id`: one thread for each workflow and agent, which
+  later runs use again. The thread is listed at once, because no card in the chat opens it, so the host
+  does not archive it to make room. It uses one of the 64 routine places of the agent. With no free
+  place the step fails; it never goes to the main chat. A deleted workflow archives its threads
+  (`archiveWorkflowStepThreads`). A model step and a
   condition run in a process without tools; a condition must answer yes or no, and only the edges of
   that branch stay active. That process (`warm-generations.ts`) stays for 5 idle minutes, so the
   next step does not start the provider again. Each step still starts a new ephemeral thread, so no
@@ -2033,7 +2042,8 @@ An agent that delegates work can follow and stop it. `openbot.list_agents` repor
 description to 300 characters (`read_agent` returns all of it), its
 `status` (a starting delivery and a context compaction count as `working`; `deleting` while
 `AgentRemoval` deletes the agent, and `read_agent` shows it too), `queuedMessages`
-(channel work excluded), `turnStartedAt`, `waitingFor`, and `lastActivityAt`. A turn that waits for
+(channel work excluded), `queuedBecause`, `turnStartedAt`, `waitingFor`, and `lastActivityAt`.
+`queuedBecause` is `sign-in` or `provider-restart` when a queued message waits for the agent's provider. A turn that waits for
 a person's approval, answer or browser takeover stays open, so its agent stays `working`;
 `waitingFor` names what a turn of the agent waits for, from `AttentionRegistry.waitsFor`. Another
 turn of the agent, such as a channel turn, can still work. A detached question holds no turn, so it
@@ -2200,6 +2210,14 @@ while a refused hold of the account lasts. Pi, OpenCode and other providers that
 key for each model keep the hold on the one model. `TurnLifecycle` records the hold when the error comes, before the end of the turn picks a backup,
 so no backup model on the refused account runs, and a backup on another provider or account takes over.
 A completed turn on that account, or a new sign-in (`credentialChanged`), ends the hold (#19025).
+A message in the agent's own chat, in a task or from a routine that waits because the provider needs a
+sign-in (the `sign-in` hold) also moves to the first ready backup when the agent switches without
+asking (`DrainScheduler.waitsForMissingSignIn`, #37945). The return check for the agent's own model
+runs first. While OpenBot still checks the sign-in again (`signInRecheckPending`), the message waits,
+because a short network loss can look like a missing sign-in. The switch is a provider error, so the
+agent goes back when the provider is available again. The phone notice for a sign-in wait
+(`ProviderSignInWaits`) goes out only when no ready backup takes the message. Channel work and external chats do not start
+this move. A wait for a provider restart starts no move: the restart ends by itself.
 
 A task report of the agent's own task (`senderTaskId`, sent by the agent to itself) can also end with
 no text and no step (#19076). The task tab and the report row in the main chat already show the
@@ -2641,6 +2659,9 @@ in the person's turn would make them refuse the person's own request (#11165).
 For each of these waits in a chat or a thread, the `send_message` result gives `queuedBecause`
 (`OwnTurnReason`) and a `note` that says why the message waits and what the sender can do (#35995).
 A setting, a provider or a routine run that stops every steer to the recipient is named first.
+When no turn runs and the message waits for the recipient's provider, `queuedBecause` is `sign-in` or
+`provider-restart` (`ProviderWait`), with a `note` (#37945). There is no reason when a backup model takes
+the message at once.
 The person can steer any queued answer into the running turn from the waiting block on desktop, the
 web and mobile; it has no other queue action. That is the person's choice, so it can take one answer
 of a group before the others.
@@ -3161,6 +3182,9 @@ agent.
   opens it after sign-in. A company sign-in leaves the page, so the link waits in `sessionStorage`
   for up to 10 minutes (`web-chat-link.ts`). A click on an `https://openbot.run/app?chat=...` link in a chat opens the
   chat in the app, on both.
+- On a Dashboard card or page, both forms open the chat in the app, on the desktop and in the web client
+  (`DashboardScreen`). A link to an agent of the shown server is a chip with the picture of that agent
+  (`chatLinkAgent` of `MarkdownMessageText`). Another web link stays a text link.
 - The client selects the server, waits until its agents are loaded, and then opens the chat
   (`chat-link-requests.ts`). A request ends when the user opens another chat or server, or after 10 minutes,
   so a hosted server has time to wake up. A link with no thread opens the main chat. A link to an archived thread

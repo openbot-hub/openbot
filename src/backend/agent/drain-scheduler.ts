@@ -569,17 +569,22 @@ export class DrainScheduler {
     this.#taskTurnPasses.set(laneKey({ agentId, taskId }), new Set([...waiting, ...turnDeliveryIds]));
   }
 
-  #reportHold(lane: Lane, reason: string): void {
+  #reportHold(lane: Lane, reason: string, moveFailed = false): void {
     const key = laneKey(lane);
-    if (this.#reportedHolds.get(key) === reason || !this.#mailbox.nextQueued(lane.agentId, lane.taskId)) return;
+    const waits = this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null;
+    const provider = reason === "sign-in" ? this.#laneProvider(lane) : null;
+    if (
+      provider &&
+      (moveFailed ? this.waitsForMissingSignIn(lane.agentId) : waits && !this.#hooks.mayFailOver(lane.agentId))
+    )
+      this.#hooks.signInWait(lane.agentId, provider);
+    if (!waits || this.#reportedHolds.get(key) === reason) return;
     this.#reportedHolds.set(key, reason);
     if (reason === "endpoint-reload" || reason === "stopped-turn") this.#mailboxSync.emitQueue(lane.agentId);
     const working =
       reason === "active-turn" && lane.taskId === null ? this.#conversation.workingSnapshot(lane.agentId) : undefined;
     const channelId = laneChannelId(lane.taskId);
     if (channelId !== null) this.#channels?.queueHoldChanged(channelId);
-    const provider = reason === "sign-in" ? this.#laneProvider(lane) : null;
-    if (provider) this.#hooks.signInWait(lane.agentId, provider);
     if (reason === "usage-limit") this.#usageLimits.announceHeld(lane.agentId);
     logger.info("A queued message waits.", {
       agentId: lane.agentId,
@@ -624,6 +629,17 @@ export class DrainScheduler {
   busyWithOtherWork(agentId: string, taskId: string | null): boolean {
     const hold = this.#heldBy({ agentId, taskId });
     return hold !== null && OTHER_WORK_HOLDS.has(hold);
+  }
+
+  waitsForMissingSignIn(agentId: string): boolean {
+    const agent = this.#store.get(agentId);
+    if (!agent) return false;
+    const provider = providerForAgent(agent);
+    if (!this.#providers.signInRequired(provider) || this.#providers.signInRecheckPending(provider)) return false;
+    return [null, ...this.#mailbox.queuedTaskIds(agentId)].some((taskId) => {
+      const next = this.#mailbox.nextQueued(agentId, taskId);
+      return next !== null && this.#waitsForSignIn(next.delivery);
+    });
   }
 
   ownChatHold(agentId: string): string | null {
@@ -859,14 +875,20 @@ export class DrainScheduler {
       (this.#heldByMachine(lane) && "machine");
     const onlyWaitsForSignIn =
       hold === "providers-not-ready" && this.#providers.isBlocked() && this.#heldBy(lane) === "sign-in";
-    if (hold) this.#reportHold(lane, onlyWaitsForSignIn ? "sign-in" : hold);
+    if (
+      followUsageLimit &&
+      hold === "sign-in" &&
+      this.#hooks.followUsageLimit(lane.agentId, !this.waitsForMissingSignIn(lane.agentId))
+    )
+      return true;
+    const moveFailed = lane.taskId === null && !followUsageLimit;
+    if (hold) this.#reportHold(lane, onlyWaitsForSignIn ? "sign-in" : hold, moveFailed);
     if (hold === "stopped-turn") this.#recheckStoppedTurn(lane.agentId);
     if (hold === "active-turn") this.#settleStaleTurn(lane);
     if (hold === "pending-runtime") this.#hooks.settleStaleTaskTurns(lane.agentId);
     if (hold === "machine") this.#recoverIdleLane(lane);
     if (hold === "channel-turn" || hold === "one-turn") this.#recoverOtherChannelLanes(lane);
     if (hold === "pending-runtime") queueMicrotask(() => this.#recoverIdleLane(lane));
-    if (followUsageLimit && hold === "sign-in" && this.#hooks.followUsageLimit(lane.agentId, true)) return true;
     if (
       followUsageLimit &&
       (!hold || hold === "usage-limit" || hold === "provider-failover") &&
@@ -1067,7 +1089,11 @@ export class DrainScheduler {
       Effect.ensuring(
         Effect.sync(() => {
           this.#drainingLanes.delete(key);
-          if (this.#requeuedAtLimit.delete(agentId) || this.#mailbox.nextQueued(agentId))
+          if (
+            this.#requeuedAtLimit.delete(agentId) ||
+            this.#mailbox.nextQueued(agentId) ||
+            (laneTaskId(lane) !== null && this.waitsForMissingSignIn(agentId))
+          )
             this.#scheduleLane(mainLane(agentId));
           this.#scheduleSideLanes(agentId);
           this.retrySlotWaiters();
