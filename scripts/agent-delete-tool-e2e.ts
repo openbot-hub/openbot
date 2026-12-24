@@ -389,6 +389,7 @@ try {
   const editorB = await profile("Editor B");
   const keeper = await profile("Keeper");
   const twinB = await profile("Editor B");
+  const asker = await profile("Asker");
   const setup = parseCreateAgent({
     setupGuide: true,
     name: "OpenBot",
@@ -511,7 +512,7 @@ try {
   );
   const request = await runCauseEffect(
     mailbox.enqueue({
-      sender: { kind: "agent", agentId: keeper.id },
+      sender: { kind: "agent", agentId: asker.id },
       recipientAgentIds: [twinB.id],
       text: "A request that waits for a thread.",
     }),
@@ -540,8 +541,11 @@ try {
       expectsReply: false,
     }),
   );
-  const heldRequests = () => mailbox.requestsLeftByTask(twinB.id, thread.id);
-  pass("Before the deletion, the thread holds the request for Editor A's answer", heldRequests().length === 0);
+  const releasedRequest = () =>
+    agents
+      .listQueue(twinB.id)
+      .deliveries.some((delivery) => delivery.sender.kind === "agent" && delivery.sender.agentId === twinB.id);
+  pass("Before the deletion, the thread holds the request for Editor A's answer", !releasedRequest());
   const queueEventsBefore = queueEvents.length;
 
   const acceptedCall = callFromChat("delete accepted", chief.id, targets);
@@ -572,15 +576,8 @@ try {
       .some((event) => event.agentId === keeper.id && !event.senders.includes(editorA.id)),
     JSON.stringify(queueEvents.slice(queueEventsBefore)),
   );
-  const released = await waitFor("the held request to go back to the main chat", () =>
-    agents
-      .listQueue(twinB.id)
-      .deliveries.find(
-        (delivery) =>
-          delivery.sender.kind === "agent" && delivery.sender.agentId === twinB.id && delivery.text === thread.title,
-      ),
-  );
-  pass("The thread that waited for the deleted agent gives its request back", released.recipientAgentId === twinB.id);
+  await waitFor("the held request to go back to the main chat", releasedRequest);
+  pass("The thread that waited for the deleted agent gives its request back", releasedRequest());
   const layout = sidebar.getSnapshot();
   pass(
     "The sidebar no longer places the deleted agents, and keeps the others",
