@@ -353,7 +353,7 @@ export async function storyWorkspace(options: StoryServerOptions = {}): Promise<
   const workspace = createWorkspace(
     request,
     capabilities,
-    download,
+    { download, downloadPreview: download },
     async () => "Please summarize the open page for me.",
   );
   await workspace.load();

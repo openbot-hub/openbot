@@ -17,6 +17,7 @@ import {
 } from "@openbot/team-client/remote-directory";
 import {
   createRemoteTeamPeer,
+  type RemoteDownloadWatch,
   type RemoteFileUpload,
   type RemoteLargeDownload,
   type RemoteTeamCommandResult,
@@ -27,7 +28,7 @@ import {
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { currentText } from "@openbot/ui/text";
 import { ACCOUNT_API_URL } from "./account";
-import type { HostFile } from "./attachment-media";
+import type { HostFile, HostFiles } from "./attachment-media";
 import {
   type ExtensionSession,
   forgetHostList,
@@ -50,13 +51,12 @@ export interface HostConnectionEvents {
   sessionEnded: () => void;
 }
 
-export interface HostConnection {
+export interface HostConnection extends HostFiles {
   listHosts: () => Promise<RemoteTeamHost[]>;
   connect: (host: RemoteTeamHost) => Promise<string[]>;
   disconnect: () => Promise<void>;
   request: TeamApiRequest;
   sendSync: (message: SyncClientMessage) => Promise<void>;
-  download: (attachmentId: string) => Promise<HostFile>;
   transcribe: (wav: Uint8Array) => Promise<string>;
   dispose: () => Promise<void>;
   abandon: () => Promise<void>;
@@ -78,6 +78,7 @@ export async function createHostConnection(
     hostListCache: hostListCache(accountId),
   });
   let keepSession = false;
+  const downloadWatches = new Map<string, RemoteDownloadWatch>();
   let startedSession: { hostId: string; sessionId: string } | null = null;
   async function bootstrap(hostId: string, clientPublicKey: string, sessionId: string | null) {
     const known = sessionId ?? (startedSession?.hostId === hostId ? startedSession.sessionId : null);
@@ -114,6 +115,8 @@ export async function createHostConnection(
         events.state(update);
       },
       onTeamEvent: async (_hostId, event) => events.event(event),
+      onDownloadProgress: async ({ commandId, received, total }) =>
+        downloadWatches.get(commandId)?.onProgress(received, total),
       onSyncEvent: async (hostId, message) => {
         if (hostId === connectedHostId) events.sync?.(message);
       },
@@ -140,14 +143,41 @@ export async function createHostConnection(
     method: string,
     path: string,
     body: TeamProtocolV2Json = {},
-    options: { largeDownload?: RemoteLargeDownload; upload?: RemoteFileUpload; timeoutMs?: number } = {},
+    {
+      watch,
+      ...options
+    }: {
+      largeDownload?: RemoteLargeDownload;
+      upload?: RemoteFileUpload;
+      timeoutMs?: number;
+      watch?: RemoteDownloadWatch | undefined;
+    } = {},
   ): Promise<TeamProtocolV2Json> {
     const current = generation;
-    const result = await peer.execute({ id: crypto.randomUUID(), type: "request", method, path, body, ...options });
+    const id = crypto.randomUUID();
+    if (watch) downloadWatches.set(id, watch);
+    const result = await peer
+      .execute({
+        id,
+        type: "request",
+        method,
+        path,
+        body,
+        ...options,
+        ...(watch ? { downloadSize: watch.size } : {}),
+      })
+      .finally(() => downloadWatches.delete(id));
     if (current !== generation) throw new Error(currentText().t("extension.connection.changed"));
     if (!result.ok || (result.status ?? 500) >= 400)
       throw new Error(hostRefusal(result) ?? currentText().t("extension.connection.requestFailed"));
     return result.body ?? null;
+  }
+
+  async function readFile(path: string, watch?: RemoteDownloadWatch): Promise<HostFile> {
+    const value = await send("GET", path, {}, { largeDownload: FILE_DOWNLOAD, watch });
+    if (!isDynamicRecord(value) || !isString(value.name) || !isString(value.mimeType) || !isString(value.base64))
+      throw new Error(currentText().t("extension.connection.requestFailed"));
+    return { name: value.name, mimeType: value.mimeType, base64: value.base64 };
   }
 
   async function disconnect() {
@@ -217,12 +247,8 @@ export async function createHostConnection(
     request: async (method, path, decode, body, upload) =>
       decode(await send(method, path, body, upload ? { upload } : {})),
     sendSync: (message) => peer.sendSync(message),
-    async download(attachmentId) {
-      const value = await send("GET", TEAM_API_ROUTES.attachment(attachmentId), {}, { largeDownload: FILE_DOWNLOAD });
-      if (!isDynamicRecord(value) || !isString(value.name) || !isString(value.mimeType) || !isString(value.base64))
-        throw new Error(currentText().t("extension.connection.requestFailed"));
-      return { name: value.name, mimeType: value.mimeType, base64: value.base64 };
-    },
+    download: (attachmentId, watch) => readFile(TEAM_API_ROUTES.attachment(attachmentId), watch),
+    downloadPreview: (attachmentId) => readFile(TEAM_API_ROUTES.attachmentPreview(attachmentId)),
     async transcribe(wav) {
       const upload: RemoteFileUpload = { name: "dictation.wav", mimeType: "audio/wav", base64: bytesToBase64(wav) };
       const answer = await send(

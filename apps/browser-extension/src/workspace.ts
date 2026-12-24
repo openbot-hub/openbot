@@ -47,6 +47,7 @@ import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-proto
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_THREAD_READS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
+import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import { AGENT_WELCOME_CAPABILITY, TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { MODEL_STEERING_CAPABILITY, MODEL_STEERING_ROUTES } from "@openbot/contracts/team-protocol/model-steering-v1";
 import { PENDING_APPROVAL_CAPABILITY } from "@openbot/contracts/team-protocol/pending-approval-v1";
@@ -98,7 +99,7 @@ import { createStore, flush } from "solid-js";
 import { type AgentPicture, createAgentPictures } from "./agent-pictures";
 import { createAgentSettingsApi } from "./agent-settings";
 import { track, withResult } from "./analytics";
-import { createAttachmentMedia, type HostFile } from "./attachment-media";
+import { createAttachmentMedia, type HostFiles } from "./attachment-media";
 
 export interface OpenChat {
   agentId: string;
@@ -229,11 +230,11 @@ export interface WorkspaceSyncLink {
 export function createWorkspace(
   hostRequest: TeamApiRequest,
   capabilities: readonly string[],
-  download: (attachmentId: string) => Promise<HostFile>,
+  files: HostFiles,
   transcribe: (wav: Uint8Array) => Promise<string>,
   syncLink?: WorkspaceSyncLink,
 ) {
-  const media = createAttachmentMedia(download);
+  const media = createAttachmentMedia(files, capabilities.includes(ATTACHMENT_PREVIEW_CAPABILITY));
   const [state, setState] = createStore<WorkspaceState>({
     status: "loading",
     error: null,

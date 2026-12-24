@@ -328,7 +328,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
       capabilities: granted,
       onPresence: setPresence,
     });
-    const next = createWorkspace(current.request, granted, current.download, current.transcribe, {
+    const next = createWorkspace(current.request, granted, current, current.transcribe, {
       role: target.role,
       send: current.sendSync,
     });

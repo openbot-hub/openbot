@@ -142,12 +142,9 @@ function ChannelView(props: {
                         <AttachmentCards
                           attachments={files()}
                           mediaSource={props.workspace.media}
-                          onPreview={(attachment) => {
-                            const url = props.workspace.media.url(attachment.id);
-                            if (url) window.open(url, "_blank", "noopener");
-                            else void props.workspace.media.save(attachment).catch(() => undefined);
-                          }}
-                          onAction={(attachment) => void props.workspace.media.save(attachment).catch(() => undefined)}
+                          downloads={props.workspace.media.downloads}
+                          onPreview={props.workspace.media.open}
+                          onAction={(attachment) => void props.workspace.media.save(attachment)}
                         />
                       </div>
                     )}
