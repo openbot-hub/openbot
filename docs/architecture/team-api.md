@@ -1024,18 +1024,23 @@ The optional `agent-quiet-start-v1` capability (protocol 10) adds `quietStart: t
 `initialMessage` stays required. A client sends the field only when the host has the capability;
 without it, the new agent says hello as before. `scripts/agent-create-retry-e2e.ts` checks the route.
 
-The optional `agent-pending-runtime-v1` capability (protocol 9 only) adds
+The optional `agent-pending-runtime-v1` capability, introduced in protocol 9, adds
 `POST /v1/agent-pending-runtime/update` (`agentId`, and one or more of `provider`, `model`,
 `reasoningEffort` and `providerAccountId`, where `default` is the provider's own sign-in). It changes the
-runtime as the pickers on the host's computer do: while the agent works, the host keeps the change as
-`pendingRuntime` and applies it before the next turn, where the released `PATCH /v1/agents/:agentId`
-refuses a provider change. It needs a visible agent (else 404) and `manage` on it (else 403); another
+runtime as the pickers on the host's computer do. While the agent works, the host keeps the change as
+`pendingRuntime` and applies it before the next turn once active work ends, including when the next
+routine is waiting for a provider-start retry. HTTP 200 can mean that the host accepted a pending
+change. The route needs a visible agent (else 404) and `manage` on it (else 403); another
 account needs an owner or admin (else 403), except the new provider's own sign-in on a provider change. For a peer with the
 capability, the host also adds `pendingRuntime` to each agent of `GET /v1/agents` and of the
 `bots-changed` event, so the "After this turn" badge shows on the client.
-`src/main/team-api/route-agent-pending-runtime.ts` owns the route. The desktop with a joined server and
-the web client send a runtime change alone on it when the host has the capability; mobile still uses the
-released route. Without the capability a provider change during work is refused as before.
+`src/main/team-api/route-agent-pending-runtime.ts` owns the route. The desktop with a joined server
+and the web client use POST for a runtime change alone when the host has the capability. Mobile
+sends runtime changes by POST when the host has the capability and sends profile changes separately
+by PATCH. Mobile sends provider and model changes by PATCH when the host lacks the capability.
+The released `PATCH /v1/agents/:agentId` route can switch providers if every queued delivery
+belongs to a routine lane waiting for a provider-start retry, including routine threads. It returns
+409 for active work or other queued work when the idle check applies.
 
 The optional `hermes-import-v1` capability (protocol 9 only) adds `POST /v1/hermes-import/read` (empty
 body), `POST /v1/hermes-import/apply` (`token`, `profiles` with `key` and `allow`) and
