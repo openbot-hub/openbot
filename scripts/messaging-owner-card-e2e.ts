@@ -611,6 +611,9 @@ try {
     "install server update",
     "update the VPS",
     "new version of the server",
+    "update OpenBot version",
+    "update OpenBot app version",
+    "update OpenBot version new models",
   ];
   const appUpdateQuery = "install updates automatically";
   const providerUpdateQuery = "update Claude on the server";

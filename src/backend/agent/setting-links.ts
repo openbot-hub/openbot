@@ -582,6 +582,8 @@ const PERMITTED_PEOPLE_WORDS = [
 ];
 const REMOTE_DESKTOP_TOOLS = ["sunshine", "moonlight", "vnc", "rdp"];
 const REMOTE_DESKTOP_ACTIONS = ["control", "screen"];
+const UPDATE_WORDS = ["update", "updating", "upgrade", "version", "latest", "newest", "outdated"];
+const UPDATED_ON_SERVER_WORDS = ["openbot", "model", "models"];
 
 const SERVER_PLACES: readonly ServerPlaceEntry[] = [
   {
@@ -754,7 +756,10 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     place: `For a joined server, on a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Updates > Check for updates, then Update when idle. On the phone app: the server's Server settings > Updates, with the same buttons. In the desktop app on the computer that runs the server, use OpenBot Settings > Updates instead.`,
     about:
       "Updates OpenBot on the server that runs the agents. The app on the user's computer has its own version and its own updates, so after an app update the server can still be on an old version, without new features and models. An owner or an admin updates the server; a member can request an update when idle if the server allows it, or asks the owner. The restart disconnects the members for a short time. When a server cannot update itself, such as one in Docker, the page says what to do on its host.",
-    words: "update updating upgrade version latest newest outdated",
+    words: UPDATE_WORDS.join(" "),
+    matchesQuery: (query) =>
+      query.some((term) => hits(term, UPDATE_WORDS)) &&
+      query.some((term) => hits(term, SERVER_TERMS) || UPDATED_ON_SERVER_WORDS.includes(term)),
     shownBesideOthers: true,
   },
   {
