@@ -509,7 +509,7 @@ export function createGeminiLiveConversation(
       silenced = false;
       interruptedTurn = true;
       spokeSinceRequest = true;
-      if (relaySpoken && assistantLine.trim()) flushLines();
+      if (relaySpoken && assistantLine.trim() && !isGoodbye(userLine)) flushLines();
       if (step === "speaking") setStep(settledStep());
     }
     const heardText = content.inputTranscription?.text;
@@ -831,7 +831,7 @@ export function createGeminiLiveConversation(
     silenced = !turnDone;
     const cutLine = assistantLine;
     assistantLine = "";
-    if (!settling) {
+    if (!settling && !isGoodbye(userLine)) {
       flushLines();
       sortWordsBefore(cutLine);
     }

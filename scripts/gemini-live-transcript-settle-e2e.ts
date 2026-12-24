@@ -856,6 +856,28 @@ check(
   wordsAfterButton,
 );
 
+const endingsBeforeButton = endings;
+const wordsAfterCutGoodbye = await keptBy(async (call) => {
+  say(call, "Rename the report.");
+  voiceSays(call, "Okay.");
+  say(call, "Bye!");
+  call.receive({
+    serverContent: {
+      modelTurn: { parts: [{ inlineData: { data: "AAAAAAAA" } }] },
+      outputTranscription: { text: "Goodbye, and have a great" },
+    },
+  });
+  conversation?.interrupt();
+  call.receive(turnComplete);
+  advance(10_000);
+  await Bun.sleep(0);
+});
+check(
+  "the Interrupt button during the voice's goodbye still ends the call and drops no words",
+  endings === endingsBeforeButton + 1 && wordsAfterCutGoodbye.join() === "Rename the report.",
+  { endings, endingsBeforeButton, wordsAfterCutGoodbye },
+);
+
 const goodbyeWords = await keptBy((call) => {
   say(call, "Bye!");
   call.receive(speechStarts);
