@@ -127,6 +127,7 @@ import {
   whatsAppFailurePost,
 } from "./whatsapp/whatsapp-failure-notices";
 import { whatsAppOrchestratorMemories, whatsAppOrchestratorProfile } from "./whatsapp/whatsapp-orchestrator";
+import { whatsAppText } from "./whatsapp/whatsapp-render";
 import type { WhatsAppRuntime } from "./whatsapp/whatsapp-runtime";
 import {
   WHATSAPP_AGENT_CREDENTIAL,
@@ -248,7 +249,7 @@ export class MessagingService {
   readonly #finalFailures = new Map<string, number>();
   readonly #chains = new Map<string, Deferred.Deferred<void>>();
   readonly #recent = new Set<string>();
-  readonly #claimedPings = new Set<string>();
+  readonly #claimedQuestions = new Set<string>();
   readonly #orchestratorLock = Semaphore.makeUnsafe(1);
   readonly #unsubscribe: Array<() => void> = [];
   readonly #ingress: MessagingIngress | null;
@@ -1600,22 +1601,14 @@ export class MessagingService {
     const store = this.#threads.store;
     const existing = store.linkByKey(live.record.connectionId, message.platformChannelId, message.threadKey);
     const slackChannel = live.record.platform === "slack" && !message.isDirect;
-    const pings =
-      slackChannel ||
-      (live.record.platform === "whatsapp" &&
-        message.isDirect &&
-        !existing &&
-        message.authorId !== live.identity.botUserId)
-        ? store.pings(live.record.connectionId, message.platformChannelId, message.threadKey)
-        : [];
+    const pings = slackChannel
+      ? store.pings(live.record.connectionId, message.platformChannelId, message.threadKey)
+      : [];
     const ping = pings.find((candidate) => candidate.userId === message.authorId) ?? null;
-    const poster =
-      live.record.platform === "whatsapp" &&
-      ping &&
-      this.#agents.listAgents().some((agent) => agent.id === ping.agentId)
-        ? ping.agentId
-        : null;
     const whatsappDirect = live.record.platform === "whatsapp" && message.isDirect;
+    const firstContact = whatsappDirect && !existing && message.authorId !== live.identity.botUserId;
+    const asker = firstContact ? this.#question(live.record.connectionId, message, true)?.agentId : undefined;
+    const poster = asker && this.#agents.listAgents().some((agent) => agent.id === asker) ? asker : null;
     if (message.requiresLink && (pings.length ? !ping : !existing)) return;
     const dedupKey = `${live.record.connectionId}:${message.dedupKey}`;
     if (this.#recent.has(dedupKey)) return;
@@ -1624,8 +1617,8 @@ export class MessagingService {
       const oldest = this.#recent.values().next().value;
       if (oldest !== undefined) this.#recent.delete(oldest);
     }
-    const usedPing = whatsappDirect
-      ? yield* this.#claimPing(live.record.connectionId, message)
+    const question = whatsappDirect
+      ? yield* this.#claimQuestion(live.record.connectionId, message, firstContact)
       : existing || message.replyTo
         ? null
         : ping;
@@ -1755,8 +1748,8 @@ export class MessagingService {
       yield* adapter.post(message.target, { text: this.#translate(noAgent) }).pipe(toMessagingOperationFailed);
       return;
     }
-    const replyTo = usedPing
-      ? { authorName: this.#pingAuthor(usedPing.agentId, agentId), text: usedPing.text, sentAt: usedPing.createdAt }
+    const replyTo = question
+      ? { authorName: this.#pingAuthor(question.agentId, agentId), text: question.text, sentAt: question.createdAt }
       : quote
         ? { authorName: quote.authorName, text: withMentionNames(quote.text, mentioned), sentAt: quote.sentAt }
         : null;
@@ -1854,12 +1847,12 @@ export class MessagingService {
             yield* this.#react(live, message.target, message.platformMessageId, "failed");
             return;
           }
-          if (whatsappDirect && usedPing)
-            yield* this.#threads.forgetPing(
+          if (whatsappDirect && question)
+            yield* this.#threads.forgetQuestion(
               live.record.connectionId,
               message.platformChannelId,
               message.threadKey,
-              usedPing,
+              question,
             );
           if (!result.merged) this.#targets.set(key, message.target);
           const receipt = this.#react(live, message.target, message.platformMessageId, "received");
@@ -1909,19 +1902,28 @@ export class MessagingService {
     return allowed.some((role) => roles.has(role.id));
   }
 
-  #claimPing(connectionId: string, message: InboundMessage): Effect.Effect<MessagingPing | null, never, Scope.Scope> {
+  #question(connectionId: string, message: InboundMessage, firstContact: boolean): MessagingPing | null {
     const { platformChannelId, threadKey, authorId } = message;
+    return this.#threads.store.question(connectionId, platformChannelId, threadKey, authorId, firstContact);
+  }
+
+  #claimQuestion(
+    connectionId: string,
+    message: InboundMessage,
+    firstContact: boolean,
+  ): Effect.Effect<MessagingPing | null, never, Scope.Scope> {
+    const { platformChannelId } = message;
     const claimOf = (ping: MessagingPing) => [connectionId, platformChannelId, ping.userId, ping.createdAt].join(":");
     return Effect.acquireRelease(
       Effect.sync(() => {
-        const ping = this.#threads.store.pingAfterLink(connectionId, platformChannelId, threadKey, authorId);
-        if (!ping || !answersPost(message, ping.text) || this.#claimedPings.has(claimOf(ping))) return null;
-        this.#claimedPings.add(claimOf(ping));
+        const ping = this.#question(connectionId, message, firstContact);
+        if (!ping || !answersPost(message, ping.text) || this.#claimedQuestions.has(claimOf(ping))) return null;
+        this.#claimedQuestions.add(claimOf(ping));
         return ping;
       }),
       (ping) =>
         Effect.sync(() => {
-          if (ping) this.#claimedPings.delete(claimOf(ping));
+          if (ping) this.#claimedQuestions.delete(claimOf(ping));
         }),
     );
   }
@@ -3367,14 +3369,10 @@ function postLetters(text: string): string {
 }
 
 function answersPost(message: InboundMessage, post: string): boolean {
-  if (message.repliesToOther) return false;
-  const quote = message.replyTo;
-  return !quote || (quote.ownPost === true && quotesPost(post, quote.text));
-}
-
-function quotesPost(post: string, quoted: string): boolean {
-  const start = postLetters(quoted).slice(0, QUOTE_MATCH_CHARACTERS);
-  return start.length > 0 && postLetters(post).includes(start);
+  if (message.quotedText === undefined) return !message.replyTo;
+  const quoted = postLetters(message.quotedText);
+  if (quoted === postLetters(whatsAppText(post.replace(/(^|\n)Files: [^\n]*$/u, "")))) return true;
+  return quoted.length >= QUOTE_MATCH_CHARACTERS && postLetters(post).includes(quoted.slice(0, QUOTE_MATCH_CHARACTERS));
 }
 
 function isQuietAnswer(answer: string): boolean {

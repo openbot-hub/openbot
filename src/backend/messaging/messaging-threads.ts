@@ -626,13 +626,17 @@ export class MessagingThreads {
   ) {
     yield* Effect.try(() => {
       const { connectionId, platformChannelId, threadKey } = input;
+      const ping = { ...input, text: input.text.slice(0, REPLY_CHARACTERS) };
+      if (this.store.connection(connectionId)?.platform === "whatsapp") {
+        this.store.saveQuestion(ping);
+        return;
+      }
       if (
-        this.store.connection(connectionId)?.platform !== "whatsapp" &&
         this.store.linkByKey(connectionId, platformChannelId, threadKey) &&
         !this.store.pings(connectionId, platformChannelId, threadKey).length
       )
         return;
-      this.store.savePings({ ...input, text: input.text.slice(0, REPLY_CHARACTERS) });
+      this.store.savePings(ping);
     }).pipe(
       Effect.catch((failure) =>
         Effect.sync(() =>
@@ -644,17 +648,17 @@ export class MessagingThreads {
     );
   });
 
-  readonly forgetPing = Effect.fn("MessagingThreads.forgetPing")(function* (
+  readonly forgetQuestion = Effect.fn("MessagingThreads.forgetQuestion")(function* (
     this: MessagingThreads,
     connectionId: string,
     platformChannelId: string,
     threadKey: string,
     ping: MessagingPing,
   ) {
-    yield* Effect.try(() => this.store.deletePing(connectionId, platformChannelId, threadKey, ping)).pipe(
+    yield* Effect.try(() => this.store.deleteQuestion(connectionId, platformChannelId, threadKey, ping)).pipe(
       Effect.catch((failure) =>
         Effect.sync(() =>
-          logger.warn("A used ping was not deleted.", {
+          logger.warn("An answered question was not deleted.", {
             error: failure.cause instanceof Error ? failure.cause.name : "unknown",
           }),
         ),

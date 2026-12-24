@@ -100,7 +100,7 @@ export interface InboundMessage {
   files: InboundFile[];
   authorRoleIds?: readonly string[] | null;
   replyTo?: InboundQuote | null;
-  repliesToOther?: boolean;
+  quotedText?: string;
 }
 
 interface InboundQuote {
@@ -110,7 +110,6 @@ interface InboundQuote {
   sentAt: string;
   messageId?: string;
   files?: InboundFile[];
-  ownPost?: boolean;
 }
 
 interface InboundActionBase {

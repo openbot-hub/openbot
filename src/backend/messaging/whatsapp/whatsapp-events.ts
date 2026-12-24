@@ -245,11 +245,13 @@ export async function whatsAppInbound(
     context.chats.rememberMessage(remembered);
     return null;
   }
+  const directQuote = isGroup || !repliesToMe ? null : quotedTextOf(contextInfo?.quotedMessage);
+  const quotedText = repliesToPost ? directQuote || null : directQuote;
   const replyTo =
     quotedId && contextInfo?.quotedMessage && !repliesToMe
       ? quoteOf(contextInfo, { rawChat, chatJid, quotedId, isGroup }, context)
-      : quotedId && contextInfo?.quotedMessage && repliesToPost && !isGroup
-        ? ownPostQuote(contextInfo.quotedMessage, quotedId, context)
+      : quotedId && quotedText && repliesToPost
+        ? ownPostQuote(quotedText, quotedId, context)
         : null;
   const inbound: InboundMessage = {
     dedupKey: `${chatJid}:${id}`,
@@ -265,7 +267,7 @@ export async function whatsAppInbound(
     mentionedUserIds: mentioned.filter((jid) => !mentionsOfMe.has(jid)).flatMap((jid) => userOf(jid) ?? []),
     files,
     ...(replyTo ? { replyTo } : {}),
-    ...(!isGroup && quotedId !== null && !repliesToPost ? { repliesToOther: true } : {}),
+    ...(quotedText !== null ? { quotedText } : {}),
   };
   context.chats.rememberMessage(remembered);
   return { type: "message", message: inbound, chatJid, isGroup };
@@ -572,17 +574,18 @@ function quoteOf(
   };
 }
 
-function ownPostQuote(quotedMessage: proto.IMessage, quotedId: string, context: WhatsAppInboundContext) {
+function quotedTextOf(quotedMessage: proto.IMessage | null | undefined): string | null {
   const quoted = normalizeMessageContent(quotedMessage);
-  const text = quoted ? textOf(businessMessage(quoted) ?? quoted) : "";
-  if (!text) return null;
+  return quoted ? textOf(businessMessage(quoted) ?? quoted) : null;
+}
+
+function ownPostQuote(text: string, quotedId: string, context: WhatsAppInboundContext) {
   return {
     authorName: "OpenBot",
     text,
     mentionedUserIds: [],
     sentAt: new Date(context.now).toISOString(),
     messageId: quotedId,
-    ownPost: true,
   };
 }
 

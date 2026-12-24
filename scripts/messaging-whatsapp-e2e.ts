@@ -99,6 +99,7 @@ const LID_FRIEND_CHAT = "999123@lid";
 const LEAD = "48600100600";
 const OTHER_LEAD = "48600100700";
 const ASKED_LEAD = "48600100750";
+const LATE_LEAD = "48600100760";
 const NO_COUNTRY_CODE = "600100800";
 const LOCAL_NUMBER = "0501002003";
 const LOCAL_NUMBER_FIXED = "972501002003";
@@ -984,31 +985,6 @@ async function run() {
         const ownChat = await promptFor(OWNER_JID, message({ chat: OWNER_JID, fromMe: true, text: "Yes, send it." }));
         assert.ok(ownChat.includes(teammatePost(ownQuestion)), "The owner's own chat lost the teammate's question.");
 
-        await runCauseEffect(messaging.addWhatsAppSender(OWNER, { id: ASKED_LEAD, kind: "contact", name: "Lead" }));
-        const jid = `${ASKED_LEAD}@s.whatsapp.net`;
-        await promptFor(jid, message({ chat: jid, text: "Hello, I saw your offer." }));
-        const question = "Which day suits you for a call?";
-        await postAs(agents, sales.id, `+${ASKED_LEAD}`, question);
-        const held = agents.messaging.store.linkByKey(connectionId(agents), jid, "dm");
-        assert.ok(held, "No conversation for the lead.");
-        agents.messaging.store.touch(held.linkId);
-        const answer = await promptFor(jid, message({ chat: jid, text: "Tuesday." }));
-        assert.ok(answer.includes(teammatePost(question)), "The conversation lost the teammate's question.");
-        const later = await promptFor(jid, message({ chat: jid, text: "And bring the price list." }));
-        assert.equal(later.includes(question), false, "A later message got the old question again.");
-
-        const second = "Morning or afternoon?";
-        await postAs(agents, sales.id, `+${ASKED_LEAD}`, second);
-        const post = phone.sent.findLast(
-          (sent) => sent.jid === jid && "text" in sent.content && sent.content.text === second,
-        );
-        assert.ok(post, "The second post did not reach the lead.");
-        const quoted = await promptFor(
-          jid,
-          message({ chat: jid, text: "Morning.", quotedId: post.id, quotedParticipant: OWNER_JID, quotedText: second }),
-        );
-        assert.ok(quoted.includes(teammatePost(second)), "A quoted reply lost the teammate's question.");
-
         const third = "Shall I call the lead today?";
         await postAs(agents, sales.id, OWNER_JID, third);
         const elsewhere = await promptFor(
@@ -1047,9 +1023,85 @@ async function run() {
         const [first = "", next = ""] = await promptsFor(OWNER_JID, [aside, answerNow]);
         assert.equal(first.includes(teammatePost(fourth)), false, "The other reply was shown as the answer.");
         assert.ok(next.includes(teammatePost(fourth)), "An answer right after another reply lost the teammate's name.");
-        await runCauseEffect(messaging.removeWhatsAppSender(OWNER, ASKED_LEAD));
+
+        for (const id of [ASKED_LEAD, LATE_LEAD])
+          await runCauseEffect(messaging.addWhatsAppSender(OWNER, { id, kind: "contact", name: "Lead" }));
+        const jid = `${ASKED_LEAD}@s.whatsapp.net`;
+        const replyTo = (chat: string, text: string, quotedText: string) => {
+          const post = phone.sent.findLast(
+            (sent) => sent.jid === chat && "text" in sent.content && sent.content.text === quotedText,
+          );
+          assert.ok(post, "The post did not reach the lead.");
+          return message({ chat, text, quotedId: post.id, quotedParticipant: OWNER_JID, quotedText });
+        };
+        const handle = runtime.get(credentials.get(connectionId(agents))?.storeId ?? "");
+        assert.ok(handle, "No open store.");
+        const lateJid = `${LATE_LEAD}@s.whatsapp.net`;
+        const oldQuestion = "Do you want a printed copy?";
+        await postAs(agents, sales.id, `+${LATE_LEAD}`, oldQuestion);
+        const lateReply = replyTo(lateJid, "Yes, printed.", oldQuestion);
+        let late = "";
+        try {
+          clockOffset = 8 * DAY_MS;
+          handle.store.prune();
+          assert.equal(
+            handle.store.hasOutbound(lateReply.message?.extendedTextMessage?.contextInfo?.stanzaId ?? ""),
+            false,
+          );
+          lateReply.messageTimestamp = Math.floor((Date.now() + clockOffset) / 1_000);
+          late = await promptFor(lateJid, lateReply);
+        } finally {
+          clockOffset = 0;
+        }
+        assert.ok(late.includes(teammatePost(oldQuestion)), "A reply after 8 days lost the teammate's question.");
+        await promptFor(jid, message({ chat: jid, text: "Hello." }));
+        agents.messaging.store.savePings({
+          connectionId: connectionId(agents),
+          platformChannelId: jid,
+          threadKey: "dm",
+          userIds: [ASKED_LEAD],
+          agentId: sales.id,
+          text: "Answered before the update?",
+        });
+        const afterUpdate = await promptFor(jid, message({ chat: jid, text: "I saw your offer." }));
+        assert.equal(afterUpdate.includes("Answered before"), false, "A question that an old version kept came back.");
+
+        const question = "Which day suits you for a call?";
+        await postAs(agents, sales.id, `+${ASKED_LEAD}`, question);
+        const held = agents.messaging.store.linkByKey(connectionId(agents), jid, "dm");
+        assert.ok(held, "No conversation for the lead.");
+        agents.messaging.store.touch(held.linkId);
+        const answer = await promptFor(jid, message({ chat: jid, text: "Tuesday." }));
+        assert.ok(answer.includes(teammatePost(question)), "The conversation lost the teammate's question.");
+        const later = await promptFor(jid, message({ chat: jid, text: "And bring the price list." }));
+        assert.equal(later.includes(question), false, "A later message got the old question again.");
+
+        const second = "Morning or afternoon?";
+        await postAs(agents, sales.id, `+${ASKED_LEAD}`, second);
+        const ownWords = message({
+          chat: jid,
+          text: "I mean this.",
+          quotedId: "LEAD-TYPED",
+          quotedParticipant: jid,
+          quotedText: second,
+        });
+        const repeated = await promptFor(jid, ownWords);
+        assert.equal(
+          repeated.includes(teammatePost(second)),
+          false,
+          "A quote of the lead's own words got the question.",
+        );
+        const quoted = await promptFor(jid, replyTo(jid, "Morning.", second));
+        assert.ok(quoted.includes(teammatePost(second)), "A quoted reply lost the teammate's question.");
+        for (const id of [ASKED_LEAD, LATE_LEAD]) await runCauseEffect(messaging.removeWhatsAppSender(OWNER, id));
         await runCauseEffect(messaging.setWhatsAppWorkingMessage(OWNER, true));
-        return { ownChat: "named", conversation: "named once", quotedReply: "named", otherQuote: "kept", files: asked };
+        return {
+          ownChat: "named",
+          conversation: "named once",
+          quotedReply: "named",
+          after8Days: "named",
+          files: asked,
+        };
       },
     );
 

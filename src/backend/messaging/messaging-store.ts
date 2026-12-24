@@ -78,6 +78,10 @@ export interface MessagingLinkInput {
 
 const LINK_LIST_LIMIT = 200;
 
+function questionKey(threadKey: string): string {
+  return `${threadKey}:question`;
+}
+
 export class MessagingStore {
   readonly #database: OpenBotDatabase;
 
@@ -283,43 +287,38 @@ export class MessagingStore {
     }));
   }
 
-  pingAfterLink(
+  saveQuestion(input: MessagingPingInput): void {
+    this.savePings({ ...input, threadKey: questionKey(input.threadKey) });
+  }
+
+  question(
     connectionId: string,
     platformChannelId: string,
     threadKey: string,
     userId: string,
+    firstContact: boolean,
   ): MessagingPing | null {
-    const row = databaseRow(
-      this.#database.connection
-        .prepare(
-          `SELECT ping.user_id, ping.agent_id, ping.text, ping.created_at FROM projection_messaging_pings AS ping
-           LEFT JOIN projection_messaging_threads AS link
-             ON link.connection_id = ping.connection_id
-            AND link.platform_channel_id = ping.platform_channel_id
-            AND link.thread_key = ping.thread_key
-           WHERE ping.connection_id = ? AND ping.platform_channel_id = ? AND ping.thread_key = ? AND ping.user_id = ?
-             AND (link.link_id IS NULL OR ping.created_at > link.created_at)`,
-        )
-        .get(connectionId, platformChannelId, threadKey, userId),
-    );
-    return row
-      ? {
-          userId: requiredStringColumn(row, "user_id"),
-          agentId: requiredStringColumn(row, "agent_id"),
-          text: requiredStringColumn(row, "text"),
-          createdAt: requiredStringColumn(row, "created_at"),
-        }
-      : null;
+    const asked = this.pings(connectionId, platformChannelId, questionKey(threadKey));
+    const earlier = firstContact ? this.pings(connectionId, platformChannelId, threadKey) : [];
+    return [...asked, ...earlier].find((ping) => ping.userId === userId) ?? null;
   }
 
-  deletePing(connectionId: string, platformChannelId: string, threadKey: string, ping: MessagingPing): void {
+  deleteQuestion(connectionId: string, platformChannelId: string, threadKey: string, ping: MessagingPing): void {
     this.#database.connection
       .prepare(
         `DELETE FROM projection_messaging_pings
-         WHERE connection_id = ? AND platform_channel_id = ? AND thread_key = ? AND user_id = ?
+         WHERE connection_id = ? AND platform_channel_id = ? AND thread_key IN (?, ?) AND user_id = ?
            AND agent_id = ? AND created_at = ?`,
       )
-      .run(connectionId, platformChannelId, threadKey, ping.userId, ping.agentId, ping.createdAt);
+      .run(
+        connectionId,
+        platformChannelId,
+        threadKey,
+        questionKey(threadKey),
+        ping.userId,
+        ping.agentId,
+        ping.createdAt,
+      );
   }
 
   link(linkId: string): MessagingLink | null {
