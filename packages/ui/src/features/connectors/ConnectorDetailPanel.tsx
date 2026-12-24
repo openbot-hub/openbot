@@ -7,7 +7,7 @@ import {
   type BitwardenConnectorPanelProps,
   bitwardenStatus,
 } from "../settings/BitwardenConnectorPanel";
-import { channelRowKind } from "../settings/ChannelParts";
+import { channelRowKind, pausedChannelState } from "../settings/ChannelParts";
 import { GITHUB_STATUS, GitHubConnectorPanel, type GitHubConnectorPanelProps } from "../settings/GitHubConnectorPanel";
 import {
   type IntegrationAgent,
@@ -259,7 +259,11 @@ export function connectorNeedsAgent(detail: ConnectorDetail): boolean {
 }
 
 function connectionsWork(connections: readonly MessagingConnection[]): boolean {
-  return connections.length > 0 && connections.every((connection) => channelRowKind(connection) !== "attention");
+  return (
+    connections.length > 0 &&
+    pausedChannelState(connections) === null &&
+    connections.every((connection) => channelRowKind(connection) !== "attention")
+  );
 }
 
 export function connectorDescription(detail: ConnectorDetail, t: TextValue["t"]): string {
