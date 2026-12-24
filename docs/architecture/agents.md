@@ -3008,7 +3008,11 @@ Codex fixes dynamic tools at provider-session creation; resume does not update t
 `provider-toolsets` manifest records the tool fingerprint for each new Codex session. Sessions with
 missing or outdated fingerprints are replaced before the next turn, using the existing history
 handoff while retaining the public thread, agent identity, workspace, and stored conversation.
-Unchanged fingerprints resume the existing session. Pending history handoffs are written before
+Unchanged fingerprints resume the existing session. The manifest also has a hash of the Custom behavior
+texts that the session got, and no hash when it got none. When only these texts changed, the next turn
+replaces the session too, but not while it has a background command or a working subagent: the
+replacement archives the old session, and Codex then ends them. Until then, the session keeps the old
+texts. `scripts/codex-idle-thread-release-e2e.ts` covers this. Pending history handoffs are written before
 the replacement is bound, reloaded after restart, and removed after a turn accepts the handoff.
 
 The same handoff carries a chat to another provider after a provider switch. It holds the user and
