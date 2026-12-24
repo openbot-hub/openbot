@@ -179,6 +179,7 @@ export const messages = {
   "error.provider.cliTimedOut": "{provider} 未能及时响应。电脑可能正忙。OpenBot 会再试一次。",
   "error.provider.cliTimedOutRefresh": "{provider} 未能及时响应。电脑可能正忙。请刷新服务商后重试。",
   "error.provider.stoppedBeforeStart": "{provider} 在此消息开始前停止了。请重新发送此消息。",
+  "error.provider.acpNotReadyBeforeStart": "{provider} 尚未就绪，因此此消息没有开始。请稍等片刻，然后重新发送此消息。",
   "error.provider.taskStartFailed": "{provider} 无法开始此任务。请重试，或在服务商中重启 {provider}。",
   "error.provider.taskTurnEnded": "{provider} 在完成此任务前停止了。请重试。",
   "error.provider.sessionStartTimedOut":
@@ -719,6 +720,10 @@ export const messages = {
   "error.provider.acpSettingsConflict": "OpenBot 应用设置时，{provider} 更改了此对话。请重试。",
   "error.provider.acpSessionStale": "{provider} 无法加载此对话的最新版本。请重新发送你的消息。",
   "error.provider.acpModelNotOffered": "{provider} 目前不提供 {model}。请为此智能体选择其他模型，然后重试。",
+  "error.provider.acpModelNotFound":
+    "{provider} 找不到模型 {model}。请为此智能体选择其他模型，然后重新发送消息。\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} 找不到此智能体的模型。请为此智能体选择其他模型，然后重新发送消息。\n{detail}",
   "error.provider.piStopped": "Pi 没有运行。请连接 Pi 后重试。",
   "error.provider.piStartTimeout": "{provider} 启动时间过长。请重新启动 {provider} 后重试。",
   "error.provider.piSessionMissing": "这台电脑上没有 Pi 会话文件。",

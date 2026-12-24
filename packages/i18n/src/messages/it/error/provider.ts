@@ -218,6 +218,8 @@ export const messages = {
     "{provider} non ha risposto entro il tempo previsto. Forse il computer è sotto carico. Per ritentare, aggiorna i provider.",
   "error.provider.stoppedBeforeStart":
     "{provider} si è fermato prima che questo messaggio iniziasse. Invia di nuovo il messaggio.",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider} non era pronto, quindi questo messaggio non è iniziato. Attendi un momento, poi invia di nuovo il messaggio.",
   "error.provider.taskStartFailed":
     "{provider} non è riuscito ad avviare questa attività. Riprova o riavvia {provider} in Provider.",
   "error.provider.taskTurnEnded": "{provider} si è fermato prima di finire questa attività. Riprova.",
@@ -829,6 +831,10 @@ export const messages = {
     "{provider} non è riuscito a caricare la versione più recente di questa chat. Invia di nuovo il messaggio.",
   "error.provider.acpModelNotOffered":
     "{provider} non offre {model} al momento. Scegli un altro modello per questo agente, poi riprova.",
+  "error.provider.acpModelNotFound":
+    "{provider} non ha trovato il modello {model}. Scegli un altro modello per questo agente, poi invia di nuovo il messaggio.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} non ha trovato il modello di questo agente. Scegli un altro modello per questo agente, poi invia di nuovo il messaggio.\n{detail}",
   "error.provider.piStopped": "Pi non è in esecuzione. Connetti Pi e riprova.",
   "error.provider.piStartTimeout":
     "{provider} ha impiegato troppo tempo ad avviarsi. Riavvia {provider} per riprovare.",

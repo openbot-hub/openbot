@@ -189,6 +189,8 @@ export const messages = {
   "error.provider.cliTimedOutRefresh":
     "لم يستجب {provider} في الوقت المحدد. قد يكون الحاسوب مشغولًا. حدّث المزوّدين لإعادة المحاولة.",
   "error.provider.stoppedBeforeStart": "توقف {provider} قبل أن تبدأ هذه الرسالة. أرسل الرسالة مرة أخرى.",
+  "error.provider.acpNotReadyBeforeStart":
+    "لم يكن {provider} جاهزًا، لذلك لم تبدأ هذه الرسالة. انتظر قليلًا، ثم أرسل الرسالة مرة أخرى.",
   "error.provider.taskStartFailed":
     "تعذّر على {provider} بدء هذه المهمة. حاول مرة أخرى، أو أعد تشغيل {provider} في المزوّدون.",
   "error.provider.taskTurnEnded": "توقف {provider} قبل أن ينهي هذه المهمة. حاول مرة أخرى.",
@@ -768,6 +770,10 @@ export const messages = {
   "error.provider.acpSessionStale": "تعذّر على {provider} تحميل أحدث نسخة من هذه المحادثة. أرسل رسالتك مرة أخرى.",
   "error.provider.acpModelNotOffered":
     "لا يوفّر {provider} النموذج {model} الآن. اختر نموذجًا آخر لهذا الوكيل، ثم حاول مرة أخرى.",
+  "error.provider.acpModelNotFound":
+    "لم يعثر {provider} على النموذج {model}. اختر نموذجًا آخر لهذا الوكيل، ثم أرسل رسالتك مرة أخرى.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "لم يعثر {provider} على نموذج هذا الوكيل. اختر نموذجًا آخر لهذا الوكيل، ثم أرسل رسالتك مرة أخرى.\n{detail}",
   "error.provider.piStopped": "Pi لا يعمل. اربط Pi وأعد المحاولة.",
   "error.provider.piStartTimeout": "استغرق {provider} وقتًا طويلًا جدًا للبدء. أعد تشغيل {provider} لإعادة المحاولة.",
   "error.provider.piSessionMissing": "ملف جلسة Pi غير متاح على هذا الحاسوب.",

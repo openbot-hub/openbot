@@ -296,11 +296,12 @@ const SESSION_FAILURE_LIMIT = 2;
 const HANDOFF_COMPACTION_LIMIT = 3;
 const HANDOFF_PROGRESS_TOOL_CALLS = 3;
 
-export type BlockedBackups = "at-limit" | "workspace-only";
+export type BlockedBackups = "at-limit" | "workspace-only" | "provider-paused";
 
 export const BLOCKED_BACKUPS_TEXT = {
   "at-limit": "error.agent.backupModelsAtLimit",
   "workspace-only": "error.agent.backupModelsWorkspaceOnly",
+  "provider-paused": "error.agent.backupModelsProviderPaused",
 } as const satisfies Record<BlockedBackups, string>;
 const QUIET_END_MS = 30_000;
 const QUIET_END_MAX_MS = 2 * 60_000;
@@ -4839,11 +4840,12 @@ export class TurnLifecycle {
         this.#forgetItemTurns(turnId);
         return;
       }
+      const refusedInGeneral = generalRefusal !== null && refusedFailure === generalRefusal;
       const channelRunsInNewSession =
         refused &&
         !running.produced &&
         reportedError !== undefined &&
-        isLostSessionRefusal(running.client.provider, reportedError) &&
+        (refusedInGeneral || isLostSessionRefusal(running.client.provider, reportedError)) &&
         deliveries.length === 1 &&
         deliveries.every(
           ({ channelId, delivery }) =>
