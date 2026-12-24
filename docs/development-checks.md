@@ -250,7 +250,7 @@ renderer bundles it. Then it selects the lanes:
 | `docs` | Check, with only `check:doc-links` when `code` is off | any Markdown file, before the removal above, or `scripts/check-doc-links.ts` |
 | `browser` | Browser smoke | browser code in `src/backend` or `src/main`, a helper that it uses, `packages/contracts`, `packages/logging`, the code of `packages/i18n`, or a browser smoke script |
 | `provider` | Provider fakes E2E | in `src/backend`, a package that it uses, the English messages, `resources/plugin-catalog` or `scripts/provider-*` |
-| `schema` | Released database schemas | in `src/backend/migrations` or `src/backend/released-schemas`, `openbot-database-schema*`, or `scripts/released-schema-fixtures.ts` |
+| `schema` | Released database schemas | in `src/backend/migrations` or `src/backend/released-schemas`, `openbot-database-schema*`, `scripts/released-schema-fixtures.ts`, or `scripts/release-module-files.ts` |
 | `desktop` | Team API routes E2E, Team API and reverse actions E2E | outside `apps/auth-api`, `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` and `docker` |
 | `api` | API | in `apps/auth-api`, `apps/site-router`, `src/renderer` or `resources`, or a `CHANGELOG.md`. Alone, it runs only the preview build |
 | `api_tests` | the tests of API, Cloudflare deployments | in `apps/auth-api`, `apps/landing`, `apps/web`, `apps/site-router`, a package or desktop file that the API tests load, `scripts/cloudflare-*` or `scripts/auth-api-*`, or a `CHANGELOG.md` |
