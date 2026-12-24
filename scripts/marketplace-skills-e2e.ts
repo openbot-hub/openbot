@@ -107,15 +107,14 @@ try {
   await source.getByRole("tab", { name: "Verified", exact: true, selected: true }).waitFor();
   await marketplace.getByRole("button", { name: `Add ${SKILL} to agents` }).waitFor();
   await marketplace.getByRole("button", { name: "Add Project Plan to agents" }).waitFor();
-  const verifiedNames = await catalogCards.evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
-  assert.ok(verifiedNames.length >= 2, `Verified lists too few catalog skills: ${verifiedNames.join(", ")}`);
+  const verifiedCount = await catalogCards.count();
   await source.getByRole("tab", { name: "Public", exact: true }).click();
-  await marketplace.getByRole("button", { name: `Add ${SKILL} to agents` }).waitFor({ state: "detached" });
-  await marketplace.getByRole("button", { name: "Add Project Plan to agents" }).waitFor({ state: "detached" });
+  await marketplace.getByText("Nothing matches the filters.", { exact: true }).waitFor();
+  assert.equal(await catalogCards.count(), 0, "Public lists an OpenBot catalog skill");
   await source.getByRole("tab", { name: "All", exact: true }).click();
   await marketplace.getByRole("button", { name: `Add ${SKILL} to agents` }).waitFor();
   await marketplace.getByRole("button", { name: "Add Project Plan to agents" }).waitFor();
-  steps.push(`source switch: Verified shows ${verifiedNames.length} OpenBot catalog skills, Public hides them`);
+  steps.push(`source switch: Verified shows ${verifiedCount} OpenBot catalog skills, Public hides them`);
 
   const extra = ["Project Plan", "Meeting Actions", "Launch Notes", "Outreach Draft"];
   for (const name of extra) {
