@@ -26,16 +26,22 @@ const SKILL_MARKER = "SHIP-SKILL-BODY";
 const COMPACTION_PROMPT = "Respond with TEXT ONLY";
 const SUGGESTION_PROMPT = "[SUGGESTION MODE:";
 const NO_TEXT_PROMPT = "Your previous response had no visible output";
+const ANSWER_PROMPT = "but you wrote no answer after them";
 const REACTION_TOOL = "mcp__openbot__react_to_user_message";
 const NO_ANSWER_AFTER_STEPS = sourceText("error.provider.stepsWithoutAnswer", {
   provider: agentProviderDescriptor("claude").displayName,
 });
 
-type ModelStep = { tool: string; input: { emoji?: string } } | { text: string };
+interface ToolStep {
+  tool: string;
+  input: { emoji?: string };
+  text?: string;
+}
+type ModelStep = ToolStep | { text: string };
 
-const REACT: ModelStep = { tool: REACTION_TOOL, input: { emoji: "👍" } };
+const REACT: ToolStep = { tool: REACTION_TOOL, input: { emoji: "👍" } };
 const REACT_WITH_TEXT: ModelStep = { tool: REACTION_TOOL, input: { emoji: "thanks" } };
-const LIST_AGENTS: ModelStep = { tool: "mcp__openbot__list_agents", input: {} };
+const LIST_AGENTS: ToolStep = { tool: "mcp__openbot__list_agents", input: {} };
 const NO_TEXT: ModelStep = { text: "" };
 
 interface ModelRequest {
@@ -45,6 +51,7 @@ interface ModelRequest {
 
 interface ReactionTurn {
   askedForText: boolean;
+  askedForAnswer: number;
   answers: string[];
   notices: string[];
   reactions: string[];
@@ -92,26 +99,27 @@ function offersLoadedTool(body: unknown, name: string): boolean {
   return body.tools.some((tool) => isRecord(tool) && tool.name === name && tool.defer_loading !== true);
 }
 
-function stepEvents(step: ModelStep) {
-  if ("tool" in step)
-    return [
-      {
-        type: "content_block_start",
-        index: 0,
-        content_block: { type: "tool_use", id: `toolu_${randomUUID()}`, name: step.tool, input: {} },
-      },
-      {
-        type: "content_block_delta",
-        index: 0,
-        delta: { type: "input_json_delta", partial_json: JSON.stringify(step.input) },
-      },
-      { type: "content_block_stop", index: 0 },
-    ];
-  if (!step.text) return [];
+type ContentBlock = { type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: object };
+type BlockDelta = { type: "text_delta"; text: string } | { type: "input_json_delta"; partial_json: string };
+
+function blockEvents(index: number, block: ContentBlock, delta: BlockDelta) {
   return [
-    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: step.text } },
-    { type: "content_block_stop", index: 0 },
+    { type: "content_block_start", index, content_block: block },
+    { type: "content_block_delta", index, delta },
+    { type: "content_block_stop", index },
+  ];
+}
+
+function stepEvents(step: ModelStep) {
+  const text = step.text ? blockEvents(0, { type: "text", text: "" }, { type: "text_delta", text: step.text }) : [];
+  if (!("tool" in step)) return text;
+  return [
+    ...text,
+    ...blockEvents(
+      text.length > 0 ? 1 : 0,
+      { type: "tool_use", id: `toolu_${randomUUID()}`, name: step.tool, input: {} },
+      { type: "input_json_delta", partial_json: JSON.stringify(step.input) },
+    ),
   ];
 }
 
@@ -399,6 +407,7 @@ try {
     const reaction = mailbox.reactionFor(agent.id, id, { kind: "agent", agentId: agent.id });
     const turn: ReactionTurn = {
       askedForText: seen.some((request) => request.text.includes(NO_TEXT_PROMPT)),
+      askedForAnswer: seen.filter((request) => request.text.includes(ANSWER_PROMPT)).length,
       answers: after
         .filter((message) => message.author === "assistant" && message.text.trim() !== "")
         .map((message) => message.text),
@@ -411,22 +420,58 @@ try {
   const onlyReaction = await reactionTurn("Answer with a reaction only.", [REACT, NO_TEXT]);
   assert.deepEqual(
     onlyReaction,
-    { askedForText: false, answers: [], notices: [], reactions: ["👍"] },
+    { askedForText: false, askedForAnswer: 0, answers: [], notices: [], reactions: ["👍"] },
     "A reaction alone ends the turn.",
   );
   const reactionAndAnswer = await reactionTurn("React and answer.", [REACT, { text: "Here is the answer." }]);
   assert.deepEqual(
     reactionAndAnswer,
-    { askedForText: false, answers: ["Here is the answer."], notices: [], reactions: ["👍"] },
+    { askedForText: false, askedForAnswer: 0, answers: ["Here is the answer."], notices: [], reactions: ["👍"] },
     "An answer after a reaction shows.",
   );
   const refusedReaction = await reactionTurn("React with a word.", [REACT_WITH_TEXT, NO_TEXT, { text: "Thanks." }]);
   assert.deepEqual(
     refusedReaction,
-    { askedForText: true, answers: ["Thanks."], notices: [], reactions: [] },
+    { askedForText: true, askedForAnswer: 0, answers: ["Thanks."], notices: [], reactions: [] },
     "After a refused reaction, the agent still has to answer.",
   );
-  const stepWithNoAnswer = await reactionTurn("React and do a step.", [REACT, LIST_AGENTS, NO_TEXT]);
+  const answeredStep = await reactionTurn("React, do a step and answer.", [
+    REACT,
+    LIST_AGENTS,
+    { text: "Two agents." },
+  ]);
+  assert.deepEqual(
+    answeredStep,
+    { askedForText: false, askedForAnswer: 0, answers: ["Two agents."], notices: [], reactions: ["👍"] },
+    "An answer after a reaction and a step ends the turn.",
+  );
+  const reactionAfterAnswer = await reactionTurn("Do a step, answer and react.", [
+    LIST_AGENTS,
+    { text: "Two agents.", ...REACT },
+    NO_TEXT,
+  ]);
+  assert.deepEqual(
+    reactionAfterAnswer,
+    { askedForText: false, askedForAnswer: 0, answers: ["Two agents."], notices: [], reactions: ["👍"] },
+    "A reaction after the answer ends the turn.",
+  );
+  for (const [text, steps] of [
+    ["React and do a step.", [REACT, LIST_AGENTS]],
+    ["React, write a note and do a step.", [REACT, { text: "Let me look.", ...LIST_AGENTS }]],
+    ["Do a step and react.", [LIST_AGENTS, REACT]],
+  ] satisfies [string, ModelStep[]][]) {
+    const recovered = await reactionTurn(text, [...steps, NO_TEXT, { text: "Here are the agents." }]);
+    assert.equal(recovered.askedForAnswer, 1, `${text} The agent is asked once for its answer.`);
+    assert.equal(recovered.answers.at(-1), "Here are the agents.", `${text} The answer shows.`);
+    assert.deepEqual(recovered.notices, [], `${text} No notice shows.`);
+  }
+  const stepWithNoAnswer = await reactionTurn("React, do a step and stay silent.", [
+    REACT,
+    LIST_AGENTS,
+    NO_TEXT,
+    NO_TEXT,
+  ]);
+  assert.equal(stepWithNoAnswer.askedForAnswer, 1, "A silent agent is asked only once.");
   assert.deepEqual(stepWithNoAnswer.notices, [NO_ANSWER_AFTER_STEPS], "A step with no answer shows the notice.");
   assert.ok(reactionToolLoaded, "The agent can react with no tool search first.");
 
