@@ -1037,6 +1037,10 @@ export class CuaDriverActionTap {
     agent.lastCallAt = null;
     agent.action = null;
     agent.pointer = null;
+    this.#forgetSharedActivity(agent);
+  }
+
+  #forgetSharedActivity(agent: AgentTap): void {
     if (this.#actionAgent === agent) {
       this.#action = null;
       this.#actionAgent = null;
@@ -1187,6 +1191,7 @@ export class CuaDriverActionTap {
       agent.lastCallAt = other.lastCallAt;
       agent.action = other.action;
       agent.pointer = other.pointer;
+      this.#forgetSharedActivity(agent);
     } else this.#forgetActivity(agent);
     agent.endedSessionKeys.add(driverSessionKey(ended));
     this.#announceSessions();

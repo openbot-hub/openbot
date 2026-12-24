@@ -26,6 +26,7 @@ const WATCH_AFTER_STOP_MS = 2_000;
 const MANY_SESSIONS = 100;
 const CALLS_AFTER_OTHER_TURN_ENDS = 5;
 const SHORT_IDLE_SECONDS = 5;
+const SHARED_ACTION_MAX_AGE_MS = 60_000;
 const WATCH_IDLE_MS = 40_000;
 const IDLE_LIMIT_ENV = "CUA_DRIVER_RS_SESSION_IDLE_TTL_SECS";
 const MAIN_THREAD = "thread-main";
@@ -151,16 +152,20 @@ function unnamedDriverSessions(payload: unknown): number {
   ).length;
 }
 
-async function idleConnectionCase(directory: string) {
-  const runtime = new CuaDriverRuntime({
+function separateRuntime(directory: string, name: string): CuaDriverRuntime {
+  return new CuaDriverRuntime({
     executable: DRIVER,
-    endpoint: { kind: "unix-socket", directory: join(directory, "i") },
-    stateDirectory: join(directory, "idle-home"),
+    endpoint: { kind: "unix-socket", directory: join(directory, name) },
+    stateDirectory: join(directory, `${name}-home`),
     supported: true,
     hostBundleId: "run.openbot.computer-use-stop-e2e",
     platform: process.platform,
     drawsCursor: false,
   });
+}
+
+async function idleConnectionCase(directory: string) {
+  const runtime = separateRuntime(directory, "i");
   const idleLimit = process.env[IDLE_LIMIT_ENV];
   process.env[IDLE_LIMIT_ENV] = String(SHORT_IDLE_SECONDS);
   try {
@@ -428,7 +433,9 @@ function namedSessionFailures(cases: Awaited<ReturnType<typeof namedSessionCases
   ].filter((failure): failure is string => typeof failure === "string");
 }
 
-async function sessionToolsCase(runtime: CuaDriverRuntime) {
+async function sessionToolsCase(directory: string) {
+  const runtime = separateRuntime(directory, "s");
+  await Effect.runPromise(runtime.start());
   const id = "agent-session-tools";
   const client = await connectAgent(runtime, id);
   const lastCallAt = () => runtime.computerUseSessions().find((session) => session.agentId === id)?.lastCallAt ?? null;
@@ -451,6 +458,7 @@ async function sessionToolsCase(runtime: CuaDriverRuntime) {
     await call(client, PROBE_TOOL, { session: "two", pid: 43_002 });
     await call(client, "end_session", { session: "two" });
     const pidAfterFirstEnd = lastPid();
+    const sharedPidAfterFirstEnd = runtime.lastAction(SHARED_ACTION_MAX_AGE_MS)?.pid ?? null;
     await call(client, "end_session", { session: "one" });
     const activeAfterBothEnd = lastCallAt() !== null;
     await call(client, "start_session");
@@ -469,6 +477,7 @@ async function sessionToolsCase(runtime: CuaDriverRuntime) {
       activeAfterStart: afterStart !== null,
       activeAfterNextProbe,
       otherSessionKeepsItsApp: pidAfterFirstEnd === 43_001,
+      sharedOutlineKeepsEndedApp: sharedPidAfterFirstEnd === 43_002,
       activeAfterBothEnd,
       activeAfterUnnamedRead,
       activeAfterGetSession,
@@ -477,6 +486,7 @@ async function sessionToolsCase(runtime: CuaDriverRuntime) {
     };
   } finally {
     await client.close().catch(() => undefined);
+    await Effect.runPromise(runtime.stop());
   }
 }
 
@@ -489,6 +499,7 @@ function sessionToolsFailures(result: Awaited<ReturnType<typeof sessionToolsCase
     result.activeAfterStart && "start_session counted as Computer Use activity",
     !result.activeAfterNextProbe && "a call after end_session did not show the agent as active",
     !result.otherSessionKeepsItsApp && "the end of one session cleared another live session of the agent",
+    result.sharedOutlineKeepsEndedApp && "the shared outline kept the app of the ended session",
     result.activeAfterBothEnd && "the agent stayed active after the end of both sessions",
     result.activeAfterUnnamedRead && "a read with no session name kept the agent active after its end_session",
     result.activeAfterGetSession && "get_session counted as Computer Use activity",
@@ -667,7 +678,7 @@ async function main(): Promise<void> {
 
     const [namedSessions, sessionTools, idleConnection] = await Promise.all([
       namedSessionCases(runtime, directory),
-      sessionToolsCase(runtime),
+      sessionToolsCase(directory),
       idleConnectionCase(directory),
     ]);
 
