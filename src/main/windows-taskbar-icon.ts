@@ -12,6 +12,7 @@ const ICON_FOLDER = "taskbar-icons";
 const ICON_SIZES = [16, 24, 32, 48, 64, 128, 256] as const;
 const ICO_HEADER_BYTES = 6;
 const ICO_ENTRY_BYTES = 16;
+const TASKBAR_REFRESH_WAIT = "250 millis";
 
 interface WindowsTaskbarIconOptions {
   icon: NativeImage | null;
@@ -181,3 +182,39 @@ export function setWindowTaskbarIdentity(window: BrowserWindow, identity: Window
     logger.warn("Unable to set the taskbar icon of a window.", toLogValue(error));
   }
 }
+
+function hasTaskbarButton(window: BrowserWindow): boolean {
+  return !window.isDestroyed() && (window.isVisible() || window.isMinimized());
+}
+
+function setTaskbarButtonShown(window: BrowserWindow, shown: boolean): void {
+  if (window.isDestroyed()) return;
+  try {
+    window.setSkipTaskbar(!shown);
+  } catch (error) {
+    logger.warn("Unable to refresh the taskbar button of a window.", toLogValue(error));
+  }
+}
+
+function restoreTaskbarButton(window: BrowserWindow): void {
+  if (window.isDestroyed()) return;
+  if (hasTaskbarButton(window)) setTaskbarButtonShown(window, true);
+  else window.once("show", () => setTaskbarButtonShown(window, true));
+}
+
+export const refreshTaskbarButtons = Effect.fn("WindowsTaskbarIcon.refreshTaskbarButtons")(function* (
+  windows: readonly BrowserWindow[],
+  setIdentity: () => void,
+) {
+  const shownWindows = windows.filter(hasTaskbarButton);
+  if (shownWindows.length === 0) {
+    setIdentity();
+    return;
+  }
+  yield* Effect.gen(function* () {
+    for (const window of shownWindows) setTaskbarButtonShown(window, false);
+    yield* Effect.sleep(TASKBAR_REFRESH_WAIT);
+    setIdentity();
+    yield* Effect.sleep(TASKBAR_REFRESH_WAIT);
+  }).pipe(Effect.ensuring(Effect.sync(() => shownWindows.forEach(restoreTaskbarButton))));
+});

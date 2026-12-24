@@ -246,7 +246,12 @@ import { placeWindowButtons } from "./window-buttons";
 import { configureWindowsGpu, windowsGpuRelaunchArguments } from "./windows-gpu-recovery";
 import { clearWindowsNotifications } from "./windows-notification-history";
 import { restartOutsideWindowsPackage } from "./windows-package-restart";
-import { applyWindowsTaskbarIcon, setWindowTaskbarIdentity, type WindowsTaskbarIdentity } from "./windows-taskbar-icon";
+import {
+  applyWindowsTaskbarIcon,
+  refreshTaskbarButtons,
+  setWindowTaskbarIdentity,
+  type WindowsTaskbarIdentity,
+} from "./windows-taskbar-icon";
 
 guardConsoleOutput([process.stdout, process.stderr], () => {
   if (!app.isPackaged) app.quit();
@@ -722,7 +727,7 @@ let appIconColorImage: NativeImage | undefined;
 const dockShowsBundleIcon = process.platform === "darwin" && app.isPackaged && appVariant === "production";
 let backgroundTray: BackgroundTray | null = null;
 
-function applyAppIconColor(color: AppLogoColor, chosen: boolean): void {
+function applyAppIconColor(color: AppLogoColor, chosen: boolean, refreshButtons: boolean): void {
   const worktreeIcon = developmentWorktreeIcon();
   if (worktreeIcon) {
     showAppIcon(worktreeIcon);
@@ -742,36 +747,51 @@ function applyAppIconColor(color: AppLogoColor, chosen: boolean): void {
   if (icon.isEmpty()) return;
   showAppIcon(icon);
   if (process.platform === "win32" && app.isPackaged)
-    updateWindowsTaskbarIcon(color === DEFAULT_APP_LOGO_COLOR ? null : icon);
+    updateWindowsTaskbarIcon(color === DEFAULT_APP_LOGO_COLOR ? null : icon, refreshButtons);
 }
 
 const windowsTaskbarIconGate = Semaphore.makeUnsafe(1);
 let windowsTaskbarIdentity: WindowsTaskbarIdentity | null = null;
+let latestTaskbarIconUpdate = 0;
 
-function updateWindowsTaskbarIcon(icon: NativeImage | null): void {
+function updateWindowsTaskbarIcon(icon: NativeImage | null, refreshButtons: boolean): void {
+  latestTaskbarIconUpdate += 1;
+  const update = latestTaskbarIconUpdate;
+  const apply = applyWindowsTaskbarIcon({
+    icon,
+    appId: WINDOWS_APP_USER_MODEL_ID,
+    executablePath: process.execPath,
+    userDataPath: app.getPath("userData"),
+    appDataPath: app.getPath("appData"),
+    desktopPath: app.getPath("desktop"),
+  }).pipe(Effect.flatMap((iconPath) => showWindowsTaskbarIdentity(iconPath, icon === null, refreshButtons)));
   Effect.runFork(
-    windowsTaskbarIconGate.withPermit(
-      applyWindowsTaskbarIcon({
-        icon,
-        appId: WINDOWS_APP_USER_MODEL_ID,
-        executablePath: process.execPath,
-        userDataPath: app.getPath("userData"),
-        appDataPath: app.getPath("appData"),
-        desktopPath: app.getPath("desktop"),
-      }).pipe(Effect.tap((iconPath) => Effect.sync(() => showWindowsTaskbarIdentity(iconPath, icon === null)))),
-    ),
+    windowsTaskbarIconGate.withPermit(Effect.suspend(() => (update === latestTaskbarIconUpdate ? apply : Effect.void))),
   );
 }
 
-function showWindowsTaskbarIdentity(iconPath: string | null, defaultIcon: boolean): void {
-  if (iconPath === null || (defaultIcon && !windowsTaskbarIdentity)) return;
+function showWindowsTaskbarIdentity(
+  iconPath: string | null,
+  defaultIcon: boolean,
+  refreshButtons: boolean,
+): Effect.Effect<void> {
+  if (iconPath === null || (defaultIcon && !windowsTaskbarIdentity)) return Effect.void;
+  if (windowsTaskbarIdentity?.iconPath === iconPath) return Effect.void;
   if (!windowsTaskbarIdentity)
     app.on("browser-window-created", (_event, window) => {
       if (windowsTaskbarIdentity) setWindowTaskbarIdentity(window, windowsTaskbarIdentity);
     });
   const identity = { appId: WINDOWS_APP_USER_MODEL_ID, executablePath: process.execPath, iconPath };
   windowsTaskbarIdentity = identity;
-  for (const window of BrowserWindow.getAllWindows()) setWindowTaskbarIdentity(window, identity);
+  const setIdentity = () => {
+    for (const window of BrowserWindow.getAllWindows()) setWindowTaskbarIdentity(window, identity);
+  };
+  return refreshButtons ? refreshTaskbarButtons(taskbarWindows(), setIdentity) : Effect.sync(setIdentity);
+}
+
+function taskbarWindows(): BrowserWindow[] {
+  const mainWindow = windowHolder.current;
+  return [...(mainWindow ? [mainWindow] : []), ...windows.getSecondaryWindows()];
 }
 
 let developmentIcon: NativeImage | null | undefined;
@@ -2248,9 +2268,9 @@ if (!hasSingleInstanceLock) {
         }
         placeWindowButtons(BrowserWindow.getAllWindows());
       });
-      applyAppIconColor(logoColor.preference.color, logoColor.chosen);
+      applyAppIconColor(logoColor.preference.color, logoColor.chosen, false);
       logoColor.subscribe((preference) => {
-        applyAppIconColor(preference.color, logoColor.chosen);
+        applyAppIconColor(preference.color, logoColor.chosen, true);
         for (const window of BrowserWindow.getAllWindows()) {
           sendToRenderer(window, IPC_ENDPOINTS.app.appLogoColorPreference, preference);
         }
