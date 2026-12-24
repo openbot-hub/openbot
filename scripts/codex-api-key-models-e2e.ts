@@ -87,6 +87,13 @@ const account = () => {
   if (!auth) return null;
   return auth.OPENAI_API_KEY ? { type: "apiKey" } : { type: "chatgpt", email: "codex@example.com" };
 };
+const activeSettings = () => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(process.env.CODEX_HOME, "active-settings.json"), "utf8"));
+  } catch {
+    return {};
+  }
+};
 const listedModels = () => {
   try {
     return JSON.parse(fs.readFileSync(path.join(process.env.CODEX_HOME, "listed-models.json"), "utf8"));
@@ -95,10 +102,9 @@ const listedModels = () => {
   }
 };
 const answer = (message) => {
-  if (message.method === "thread/unsubscribe") return write({ id: message.id, result: { status: "unsubscribed" } });
   if (["thread/start", "thread/resume", "turn/start"].includes(message.method)) {
     fs.appendFileSync(path.join(process.env.CODEX_HOME, "sent.jsonl"), JSON.stringify(message) + "\\n");
-    return write({ id: message.id, result: { thread: { id: "thread-1", turns: [] }, turn: { id: "turn-1" } } });
+    return write({ id: message.id, result: { ...activeSettings(), thread: { id: "thread-1", turns: [] }, turn: { id: "turn-1" } } });
   }
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
@@ -229,6 +235,9 @@ const EXPECTED_NO_EFFORT: Report["noEffort"] = {
     { method: "turn/start", model: "local-plain", effort: null, configEffort: null },
     { method: "turn/start", model: "local-levels", effort: "high", configEffort: null },
     { method: "turn/start", model: "local-plain", effort: "none", configEffort: null },
+    { method: "thread/resume", model: "local-plain", effort: null, configEffort: null },
+    { method: "turn/start", model: "local-plain", effort: "none", configEffort: null },
+    { method: "thread/resume", model: "local-plain", effort: null, configEffort: null },
     { method: "turn/start", model: "local-plain", effort: null, configEffort: null },
     { method: "turn/start", model: "local-omitted", effort: "high", configEffort: null },
   ],
@@ -288,8 +297,14 @@ async function noEffortReport(): Promise<NonNullable<Report["noEffort"]>> {
   await runCauseEffect(side.stop());
   await send(main, "turn/start", "local-levels");
   await send(main, "turn/start", "local-plain");
-  await runCauseEffect(main.request("thread/unsubscribe", { threadId: "thread-1" }, decodeRecordResponse));
-  await send(main, "turn/start", "local-plain");
+  for (const settings of [
+    { model: "local-levels", reasoningEffort: "high" },
+    { model: "local-plain", reasoningEffort: null },
+  ]) {
+    writeFileSync(join(codexHome, "active-settings.json"), JSON.stringify(settings));
+    await send(main, "thread/resume", "local-plain");
+    await send(main, "turn/start", "local-plain");
+  }
   await send(main, "turn/start", "local-omitted");
   const sent = sentEfforts();
   const changed = await listModels([

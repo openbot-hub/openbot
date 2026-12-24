@@ -15,8 +15,10 @@ export function listedFixedEffort(home: string, model: string): string | undefin
   return effortsByHome.get(home)?.get(model);
 }
 
-export function carriesEffort(params: DynamicRecord): boolean {
-  return isString(params.effort) || (isDynamicRecord(params.config) && isString(params.config.model_reasoning_effort));
+export function sentEffort(params: DynamicRecord): string | null {
+  if (isString(params.effort)) return params.effort;
+  const effort = isDynamicRecord(params.config) ? params.config.model_reasoning_effort : null;
+  return isString(effort) ? effort : null;
 }
 
 export function withoutEffort({ effort: _effort, ...params }: DynamicRecord): DynamicRecord {

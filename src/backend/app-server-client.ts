@@ -21,7 +21,7 @@ import {
 } from "./agent-client";
 import { cliSpawnTarget, codexReportsThreadMcpTools } from "./cli";
 import { CodexCommandWaits } from "./codex-command-waits";
-import { carriesEffort, listedFixedEffort, noteListedEffort, withoutEffort } from "./codex-fixed-efforts";
+import { listedFixedEffort, noteListedEffort, sentEffort, withoutEffort } from "./codex-fixed-efforts";
 import { codexRefusedFolders, type SandboxFolders, sandboxFolderNames } from "./codex-sandbox-log";
 import { sessionWaitTargets } from "./codex-session-waits";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
@@ -256,7 +256,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #turnClocks = new Map<string, TurnClock>();
   readonly #continuations = new Map<string, CommandContinuation>();
   readonly #persistentThreads = new Set<string>();
-  readonly #effortThreads = new Set<string>();
+  readonly #threadEfforts = new Map<string, string>();
   readonly #hostRequests = new Map<string, { threadId: string; turnKey: string }>();
   readonly #steers = new Map<string, SteerInFlight[]>();
   readonly #hearingModels = new Set<string>();
@@ -1022,7 +1022,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         return yield* Effect.fail(new ProviderClientOperationError({ cause: new ProviderSessionBusyError("Codex") }));
       if (method === "turn/start" && isString(params.effort))
         this.#notePersistentEffort(params.threadId, params.effort);
-      if (method === "turn/start" && carriesEffort(params)) this.#effortThreads.add(params.threadId);
+      if (method === "turn/start" && isString(params.effort)) this.#threadEfforts.set(params.threadId, params.effort);
     }
     let counted = false;
     const steer = this.#trackSteer(method, params);
@@ -1036,8 +1036,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
           answered = true;
           if (!continuing) this.#trackTurnContext(method, params, value, sentAt);
           this.#readAutoCompactLimit(method, params, value);
-          const opened = isRecord(params) && carriesEffort(params) ? startedThreadId(method, params, value) : null;
-          if (opened !== null) this.#effortThreads.add(opened);
+          if (isRecord(params)) this.#noteOpenedEffort(method, params, value);
           if (method === "account/read")
             this.#chatgptSignIn = getString(getRecord(value, "account"), "type") === "chatgpt";
           if (steer) {
@@ -1103,16 +1102,34 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   });
 
   keepsEffort(threadId: string, model: string): boolean {
-    return this.#effortThreads.has(threadId) && listedFixedEffort(this.homeDirectory(), model) !== undefined;
+    return this.#threadEfforts.has(threadId) && listedFixedEffort(this.homeDirectory(), model) !== undefined;
   }
 
   #withServedEffort(method: string, params: DynamicRecord): DynamicRecord {
-    if (!carriesEffort(params) || !isString(params.model)) return params;
+    if (sentEffort(params) === null || !isString(params.model)) return params;
     const effort = listedFixedEffort(this.homeDirectory(), params.model);
     if (effort === undefined) return params;
-    return method === "turn/start" && isString(params.threadId) && this.#effortThreads.has(params.threadId)
+    return method === "turn/start" && isString(params.threadId) && this.#threadEfforts.has(params.threadId)
       ? { ...params, effort }
       : withoutEffort(params);
+  }
+
+  #noteOpenedEffort(method: string, params: DynamicRecord, response: unknown): void {
+    const threadId = startedThreadId(method, params, response);
+    if (threadId === null) return;
+    const effort = sentEffort(params);
+    if (effort !== null) this.#threadEfforts.set(threadId, effort);
+    else if (!this.#rejoinedWithEffort(threadId, params, response)) this.#threadEfforts.delete(threadId);
+  }
+
+  #rejoinedWithEffort(threadId: string, params: DynamicRecord, response: unknown): boolean {
+    const kept = this.#threadEfforts.get(threadId);
+    if (kept === undefined || !isString(params.model)) return kept !== undefined;
+    const model = getString(response, "model");
+    if (model !== null && model !== listedModelValue(params.model)) return true;
+    return (
+      kept === listedFixedEffort(this.homeDirectory(), params.model) && getString(response, "reasoningEffort") === kept
+    );
   }
 
   #readModelList(response: DynamicRecord): DynamicRecord {
@@ -1470,14 +1487,12 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       this.#turnContext.forget(params.threadId);
       this.#forgetThreadMcpFailures(params.threadId);
       this.#persistentThreads.delete(params.threadId);
-      this.#effortThreads.delete(params.threadId);
+      this.#threadEfforts.delete(params.threadId);
       this.#turnModels.delete(params.threadId);
       this.#sandboxFolders.delete(params.threadId);
       this.#autoCompactLimits.delete(params.threadId);
-    } else if (method === "thread/unsubscribe") {
-      this.#autoCompactLimits.delete(params.threadId);
-      this.#effortThreads.delete(params.threadId);
-    } else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
+    } else if (method === "thread/unsubscribe") this.#autoCompactLimits.delete(params.threadId);
+    else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
   }
 
   autoCompactTokenLimit(externalThreadId: string): number | null | undefined {
@@ -2083,7 +2098,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#stoppedSubagentTurns.clear();
     for (const key of this.#turnClocks.keys()) this.#forgetTurnClock(key);
     this.#persistentThreads.clear();
-    this.#effortThreads.clear();
+    this.#threadEfforts.clear();
     this.#hostRequests.clear();
     this.#steers.clear();
     this.#userInputs.clear();

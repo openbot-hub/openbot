@@ -46,9 +46,13 @@ log({ start: true });
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 const loaded = new Set();
 const efforts = new Map();
+const models = new Map();
 const openEffort = (threadId, params) => {
-  if (!loaded.has(threadId)) efforts.set(threadId, params.config?.model_reasoning_effort ?? null);
+  if (loaded.has(threadId) || (control().keepsLoaded && models.has(threadId))) return;
+  efforts.set(threadId, params.config?.model_reasoning_effort ?? null);
+  models.set(threadId, params.model);
 };
+const settings = (threadId) => ({ model: models.get(threadId), reasoningEffort: efforts.get(threadId) ?? null });
 const archivedPath = path.join(codexHome, "fake-archived.json");
 const archived = () => { try { return new Set(JSON.parse(fs.readFileSync(archivedPath, "utf8"))); } catch { return new Set(); } };
 const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify([...threads]));
@@ -91,8 +95,9 @@ const answer = (message) => {
       if (!loaded.has(params.threadId) && !hasRollout(params.threadId))
         return write({ id: message.id, error: { code: -32600, message: "no rollout found for thread id " + params.threadId } });
       openEffort(params.threadId, params);
+      if (control().refuseResume) return write({ id: message.id, error: { code: -32603, message: "The resume failed." } });
       loaded.add(params.threadId);
-      return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+      return write({ id: message.id, result: { ...settings(params.threadId), thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe":
       if (control().exitOnRelease === params.threadId) process.exit(1);
       loaded.delete(params.threadId);
@@ -130,6 +135,7 @@ const answer = (message) => {
       if (!loaded.has(params.threadId))
         return write({ id: message.id, error: { code: -32600, message: "thread not found: " + params.threadId } });
       if (params.effort) efforts.set(params.threadId, params.effort);
+      if (params.model) models.set(params.threadId, params.model);
       log({ served: params.model, effort: efforts.get(params.threadId) ?? null, threadId: params.threadId });
       const turnId = "turn-" + process.pid + "-" + (++turns);
       if (JSON.stringify(params.input).includes("earlier runs and messages in this routine thread")) log({ earlierRuns: true, threadId: params.threadId });
@@ -213,6 +219,8 @@ interface Report {
   fixedEffort?: {
     before: ServedEffort;
     withTerminal: ServedEffort;
+    keptLoaded: ServedEffort;
+    refusedTurns: number;
     moved: ServedEffort;
     next: ServedEffort;
     back: ServedEffort;
@@ -314,6 +322,8 @@ const control = (value: {
   subagent?: boolean;
   exitOnRelease?: string;
   usage?: boolean;
+  keepsLoaded?: boolean;
+  refuseResume?: boolean;
 }) => writeFileSync(controlPath, JSON.stringify(value));
 const requested = (method: string, threadId: string, from = 0) =>
   protocol()
@@ -404,11 +414,20 @@ async function moveToFixedEffort(): Promise<NonNullable<Report["fixedEffort"]>> 
   await use("local-plain");
   control({ terminals: true });
   const withTerminal = await turn();
+  control({ keepsLoaded: true });
+  const keptLoaded = await turn();
+  control({ refuseResume: true });
+  const refusedFrom = protocol().length;
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Message during the failure." }));
+  await waitFor("the refused resume", () => count("thread/resume", thread, refusedFrom) > 0);
+  await waitFor("the end of the refused message", () => idle(app, agentId));
+  const refusedTurns = count("turn/start", thread, refusedFrom);
+  app.errors.splice(0);
   control({});
   const moved = await turn();
   const next = await turn();
   await use("gpt-5.5", "high");
-  return { before, withTerminal, moved, next, back: await turn() };
+  return { before, withTerminal, keptLoaded, refusedTurns, moved, next, back: await turn() };
 }
 
 const servedAs = ({ model, effort, turn }: ServedEffort, expected: [string, string | null, boolean]) =>
@@ -847,6 +866,8 @@ try {
   report.passed =
     resumedCleanly(report.timeout.next) &&
     servedAs(report.fixedEffort.withTerminal, ["local-plain", "none", false]) &&
+    servedAs(report.fixedEffort.keptLoaded, ["local-plain", "none", true]) &&
+    report.fixedEffort.refusedTurns === 0 &&
     servedAs(report.fixedEffort.moved, ["local-plain", null, true]) &&
     servedAs(report.fixedEffort.next, ["local-plain", null, false]) &&
     report.fixedEffort.back.model === "gpt-5.5" &&

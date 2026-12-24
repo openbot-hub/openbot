@@ -739,10 +739,11 @@ export class ThreadLifecycle {
       if (!(yield* this.#hasCurrentSessionTools(currentAgent, client, session.externalSessionId)))
         return yield* replaceSession("configuration-change");
       const turnContext = yield* this.#turnContextKey(currentAgent, client);
-      const dropsEffort = yield* this.#canDropEffort(client, session.externalSessionId, currentAgent.model);
-      if (dropsEffort) yield* this.#releaseProviderSession(session.externalSessionId, client, true);
+      if (yield* this.#canDropEffort(client, session.externalSessionId, currentAgent.model)) {
+        this.#conversation.unloadThread(session.externalSessionId);
+        yield* this.#releaseProviderSession(session.externalSessionId, client, true);
+      }
       if (
-        dropsEffort ||
         this.#conversation.loadedClientFor(session.externalSessionId) !== client ||
         this.#turnContextChanged(client, session.externalSessionId, turnContext)
       ) {
