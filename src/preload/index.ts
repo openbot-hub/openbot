@@ -731,9 +731,13 @@ async function runAttachmentImport(
   }
 }
 
-function droppedRegularFiles(transfer: DataTransfer | null): File[] {
+function isFolder(item: DataTransferItem): boolean {
+  return item.kind === "file" && item.webkitGetAsEntry()?.isDirectory === true;
+}
+
+function regularFiles(transfer: DataTransfer | null): File[] {
   return [...(transfer?.items ?? [])].flatMap((item) => {
-    if (item.kind !== "file" || item.webkitGetAsEntry()?.isDirectory === true) return [];
+    if (item.kind !== "file" || isFolder(item)) return [];
     const file = item.getAsFile();
     return file ? [file] : [];
   });
@@ -752,13 +756,14 @@ window.addEventListener("dragover", (event) => {
 });
 window.addEventListener("drop", (event) => {
   if (!isConversationDropTarget(event.target)) return;
-  const files = droppedRegularFiles(event.dataTransfer);
+  const files = regularFiles(event.dataTransfer);
   if (!files.length) return;
   event.preventDefault();
   void importFiles(files);
 });
 window.addEventListener("paste", (event) => {
-  const files = clipboardFiles(event.clipboardData);
+  const holdsFolder = [...(event.clipboardData?.items ?? [])].some(isFolder);
+  const files = holdsFolder ? regularFiles(event.clipboardData) : clipboardFiles(event.clipboardData);
   if (files.length) {
     event.preventDefault();
     void importFiles(files);

@@ -1,17 +1,6 @@
-export function splitDroppedItems(transfer: DataTransfer | null): { files: File[]; folderNames: string[] } {
-  const files: File[] = [];
-  const folderNames: string[] = [];
-  for (const item of transfer?.items ?? []) {
-    if (item.kind !== "file") continue;
-    const file = item.getAsFile();
-    if (!file) continue;
-    if (item.webkitGetAsEntry()?.isDirectory === true) folderNames.push(file.name);
-    else files.push(file);
-  }
-  return { files, folderNames };
-}
+import { splitTransferredItems } from "@openbot/ui/features/conversation/transferred-items";
 
 export function droppedFiles(transfer: DataTransfer | null): File[] {
-  const { files, folderNames } = splitDroppedItems(transfer);
+  const { files, folderNames } = splitTransferredItems(transfer);
   return folderNames.length > 0 ? [] : files;
 }

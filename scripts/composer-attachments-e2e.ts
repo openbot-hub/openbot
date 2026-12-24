@@ -61,6 +61,31 @@ function pasteImages(editor: Locator, files: number[][]) {
   return paste(editor, { files });
 }
 
+async function pasteImageAndFolder(editor: Locator, image: number[], folder: string) {
+  await editor.focus();
+  await editor.evaluate(
+    (host, content) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(new File([Uint8Array.from(content.image)], "image.png", { type: "image/png" }));
+      clipboardData.items.add(new File([], content.folder));
+      const original = Object.getOwnPropertyDescriptor(DataTransferItem.prototype, "webkitGetAsEntry");
+      if (!original) throw new Error("The browser cannot tell a folder from a file.");
+      Object.defineProperty(DataTransferItem.prototype, "webkitGetAsEntry", {
+        ...original,
+        value(this: DataTransferItem) {
+          return { isDirectory: this.getAsFile()?.name === content.folder };
+        },
+      });
+      try {
+        host.dispatchEvent(new ClipboardEvent("paste", { cancelable: true, clipboardData, bubbles: true }));
+      } finally {
+        Object.defineProperty(DataTransferItem.prototype, "webkitGetAsEntry", original);
+      }
+    },
+    { image, folder },
+  );
+}
+
 async function images(editor: Locator) {
   return editor.locator("[data-attachment-reference-id]").evaluateAll(async (refs) => {
     const attachments = [];
@@ -251,6 +276,18 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   await removeImages(pickedTarget, "picked.png");
   await pickedTarget.fill("");
   results.push("A copied file from disk survives its removal from the source draft.");
+
+  const folderTarget = await freshDraft("Research");
+  await pasteImageAndFolder(folderTarget, png, "Project folder");
+  await page
+    .getByText("Folders cannot be attached: Project folder. Attach the files that are in the folder.", { exact: true })
+    .waitFor();
+  await assertImages(folderTarget, [png]);
+  assert.equal(await page.getByText("This file is no longer available.", { exact: true }).count(), 0);
+  results.push("A folder in a paste shows a notice, and the file next to it attaches.");
+  await capture("folder-paste");
+  await removeImages(folderTarget);
+  await folderTarget.fill("");
   await openAgent("Builder");
 
   const combined = await layout(destination);
@@ -293,7 +330,7 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   await waitCount(longTarget, 10);
   await caretAtEnd(longTarget);
   await pasteCopy(longTarget, { "text/plain": longText });
-  await page.getByText("Attach up to 10 files.", { exact: true }).waitFor();
+  await page.getByText("You can attach at most 10 files.", { exact: true }).waitFor();
   assert.ok((await layout(longTarget)).endsWith(longText.replace(/\r\n?/gu, "\n")));
   results.push("At the attachment limit, a long text paste shows the error and keeps the text in the message.");
   await capture("long-paste-limit");

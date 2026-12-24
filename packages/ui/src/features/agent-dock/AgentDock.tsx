@@ -1660,6 +1660,7 @@ export function AgentDock(props: AgentDockProps) {
                     draft={state.drafts[id] ?? ""}
                     attachments={state.attachments[id] ?? []}
                     onPasteFiles={(files, selection, text) => attachFiles(id, files, selection, text)}
+                    onFolderNotice={(notice) => showError(id, notice)}
                     onDropFiles={(files) => void attachFiles(id, files)}
                     pending={state.pending[id] ?? []}
                     error={state.errors[id] ?? null}

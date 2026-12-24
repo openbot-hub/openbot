@@ -4,10 +4,11 @@ import { ConfirmDialog } from "@openbot/ui";
 import { AgentFolderDropOverlay, createAgentFolders } from "@openbot/ui/features/conversation/AgentFolders";
 import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { MessageSelectionActions } from "@openbot/ui/features/conversation/SelectionActions";
+import { splitTransferredItems } from "@openbot/ui/features/conversation/transferred-items";
 import { CoveredVoiceRecording } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@openbot/ui/text";
 import { Portal } from "@solidjs/web";
-import { createEffect, Show } from "solid-js";
+import { createEffect, onSettled, Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { deviceQuoteShortcut } from "../../send-shortcut-preference";
 import { agentFolderCalls } from "./agent-folders-port";
@@ -18,7 +19,6 @@ import { ConversationThread } from "./ConversationThread";
 import { ConversationTimeline } from "./ConversationTimeline";
 import { ConversationViewScopeContext, createConversationViewScope } from "./conversation-scope";
 import type { ConversationProps } from "./conversation-types";
-import { splitDroppedItems } from "./dropped-files";
 import { lowerSplitShare, sideSplitShare } from "./side-split-layout";
 import { conversationOwnerId } from "./stores/composer-store";
 
@@ -98,6 +98,21 @@ export function ConversationView(props: ConversationProps) {
       if (open) setDropActive(false);
     },
   );
+  function warnFoldersNotAttached(folderNames: string[]) {
+    if (folderNames.length === 0) return;
+    actionToast.warning(t("composer.error.folderNotAttached", { name: folderNames.join(", ") }));
+  }
+  onSettled(() => {
+    if (props.runtime?.importFiles) return;
+    const refusePastedFolders = (event: ClipboardEvent) => {
+      const { folderNames } = splitTransferredItems(event.clipboardData);
+      if (folderNames.length === 0) return;
+      event.preventDefault();
+      warnFoldersNotAttached(folderNames);
+    };
+    window.addEventListener("paste", refusePastedFolders);
+    return () => window.removeEventListener("paste", refusePastedFolders);
+  });
   return (
     <ConversationViewScopeContext value={scope}>
       <main
@@ -131,9 +146,8 @@ export function ConversationView(props: ConversationProps) {
         }}
         onDrop={(event) => {
           event.preventDefault();
-          const { files, folderNames } = splitDroppedItems(event.dataTransfer);
-          if (folderNames.length > 0)
-            actionToast.warning(t("composer.error.folderNotAttached", { name: folderNames.join(", ") }));
+          const { files, folderNames } = splitTransferredItems(event.dataTransfer);
+          warnFoldersNotAttached(folderNames);
           if (props.runtime?.importFiles) void props.runtime.importFiles(files);
         }}
       >

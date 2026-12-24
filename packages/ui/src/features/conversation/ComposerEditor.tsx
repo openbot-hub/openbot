@@ -7,7 +7,18 @@ import {
 } from "@openbot/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { DraftAttachment } from "@openbot/contracts/ipc";
-import { AppWindow, ArrowRightToLine, Badge, Blocks, Button, Listbox, Puzzle, Split, UsersRound } from "@openbot/ui";
+import {
+  AppWindow,
+  ArrowRightToLine,
+  Badge,
+  Blocks,
+  Button,
+  Listbox,
+  Puzzle,
+  Split,
+  toast,
+  UsersRound,
+} from "@openbot/ui";
 import { usesTouchLayout } from "@openbot/ui/utils";
 import { Dynamic, type JSX, Portal } from "@solidjs/web";
 import {
@@ -93,6 +104,7 @@ import {
 } from "./composer-tokens";
 import { matchParts, trackEnteringPickerRows, trackPickerScrollFades } from "./mention-picker-motion";
 import { type SendShortcut, submitsOnEnter } from "./send-shortcut";
+import { splitTransferredItems } from "./transferred-items";
 
 type PendingPaste = Promise<ComposerPasteResult | undefined> | undefined;
 type PasteHandler<Payload> = (payload: Payload, selection: ComposerSelection) => PendingPaste;
@@ -127,6 +139,7 @@ interface ComposerEditorProps {
   sendShortcut?: SendShortcut | undefined;
   onOpenAttachment?: ((attachment: DraftAttachment) => void) | undefined;
   onPasteFiles?: ((files: File[], selection: ComposerSelection, text?: string) => PendingPaste) | undefined;
+  onFolderNotice?: ((notice: string) => void) | undefined;
   onPasteAttachments?: PasteHandler<DataTransfer>;
   onCopyAttachments?: (
     clipboard: DataTransfer,
@@ -1122,6 +1135,14 @@ export function ComposerEditor(props: ComposerEditorProps) {
     };
     const fragment = props.onPasteAttachments?.(clipboard, selection);
     if (fragment) return paste(fragment);
+    const transferred = splitTransferredItems(clipboard);
+    if (transferred.folderNames.length > 0) {
+      if (!props.onPasteFiles) return;
+      event.stopPropagation();
+      warnFoldersNotAttached(transferred.folderNames);
+      if (transferred.files.length > 0) paste(props.onPasteFiles(transferred.files, selection));
+      return;
+    }
     const files =
       clipboard.files.length > 0
         ? Array.from(clipboard.files)
@@ -1148,6 +1169,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
     insertPlainText(editor, text);
     emitValue();
     updateMention();
+  }
+
+  function warnFoldersNotAttached(folderNames: string[]) {
+    const notice = t("composer.error.folderNotAttached", { name: folderNames.join(", ") });
+    if (props.onFolderNotice) props.onFolderNotice(notice);
+    else toast.warning(notice);
   }
 
   async function restorePasteCaret(

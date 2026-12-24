@@ -208,6 +208,7 @@
     "./features/conversation/composer-file-preview": "./src/features/conversation/composer-file-preview.ts",
     "./features/conversation/ComposerAttachmentRow": "./src/features/conversation/ComposerAttachmentRow.tsx",
     "./features/conversation/ComposerSendControl": "./src/features/conversation/ComposerSendControl.tsx",
+    "./features/conversation/transferred-items": "./src/features/conversation/transferred-items.ts",
     "./features/conversation/ComposerEditor": "./src/features/conversation/ComposerEditor.tsx",
     "./features/conversation/ComposerErrorBanner": "./src/features/conversation/ComposerErrorBanner.tsx",
     "./features/conversation/VoiceRecordingMorph": "./src/features/conversation/VoiceRecordingMorph.tsx",
