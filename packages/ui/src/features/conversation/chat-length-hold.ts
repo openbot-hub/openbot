@@ -1,6 +1,9 @@
 import { rendererDuration } from "./activity-timing";
 
 const MAX_ROOM_PX = 240;
+const MAX_ANSWER_ROOM_PX = 480;
+const MIN_CONTENT_PX = 200;
+const ANSWER_SETTLE_MS = 4_000;
 const LAYOUT_CHANGE_WINDOW_MS = 600;
 const WAITING_CARD =
   ':is(.ui-block-card[data-status="pending"], .question-prompt-bubble:not([data-state="done"])):not(.result-wave[data-moving] *)';
@@ -24,6 +27,8 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
   let steadyTop = scroller.scrollTop;
   let layoutChangedAt = Number.NEGATIVE_INFINITY;
   let pressedCard: Element | undefined;
+  let closedAt: number | undefined;
+  let maxRoom = MAX_ROOM_PX;
 
   function setRoom(next: number): void {
     if (next === room) return;
@@ -34,10 +39,29 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
   function noteLayoutChange(): void {
     layoutChangedAt = performance.now();
     pressedCard = undefined;
+    closedAt = undefined;
   }
 
   function pressedCardClosed(): boolean {
     return pressedCard !== undefined && !(pressedCard.isConnected && pressedCard.matches(WAITING_CARD));
+  }
+
+  function noteCardClosed(): void {
+    if (closedAt !== undefined) return;
+    closedAt = performance.now();
+    const answerRoom = Math.min(room + MAX_ROOM_PX, MAX_ANSWER_ROOM_PX, scroller.clientHeight - MIN_CONTENT_PX);
+    maxRoom = Math.max(maxRoom, room, answerRoom);
+  }
+
+  function answerSettles(): boolean {
+    return closedAt !== undefined && performance.now() - closedAt < ANSWER_SETTLE_MS;
+  }
+
+  function forgetRoom(): void {
+    setRoom(0);
+    heldEnd = undefined;
+    closedAt = undefined;
+    maxRoom = MAX_ROOM_PX;
   }
 
   return {
@@ -51,11 +75,15 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
         noteLayoutChange();
       }
       const layoutSettled = performance.now() - layoutChangedAt > LAYOUT_CHANGE_WINDOW_MS;
-      const mayGrow = following && (layoutSettled || pressedCardClosed());
+      const cardClosed = pressedCardClosed();
+      if (cardClosed) noteCardClosed();
+      const mayGrow = following && (layoutSettled || cardClosed);
       const lost = Math.max(0, (heldEnd ?? end + room) - end);
-      const next = Math.min(lost, mayGrow ? MAX_ROOM_PX : room);
+      const next = Math.min(lost, mayGrow ? maxRoom : room);
       setRoom(next);
-      heldEnd = end + next;
+      const rowsMayReturn = mayGrow && answerSettles();
+      heldEnd = end + (rowsMayReturn ? lost : next);
+      if (!rowsMayReturn) maxRoom = Math.max(MAX_ROOM_PX, Math.min(maxRoom, next));
       if (mayGrow && scroller.scrollTop < steadyTop) scroller.scrollTop = steadyTop;
       steadyTop = Math.min(steadyTop, scroller.scrollHeight - scroller.clientHeight);
     },
@@ -75,15 +103,13 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
     release() {
       if (room === 0) return;
       const from = room;
-      setRoom(0);
-      heldEnd = undefined;
+      forgetRoom();
       const duration = rendererDuration("--openbot-duration-overlay", 240);
       if (duration > 0)
         tail.animate([{ marginBottom: `${from}px` }, { marginBottom: "0px" }], { duration, easing: "ease-out" });
     },
     reset() {
-      setRoom(0);
-      heldEnd = undefined;
+      forgetRoom();
       steadyTop = 0;
     },
   };

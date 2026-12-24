@@ -91,6 +91,7 @@ export interface ScrollStoreDeps {
   arrivalPlacedSendIds: () => ReadonlySet<string>;
   ownSendTimes: () => ReadonlyMap<string, number>;
   handedOverRowKeys: () => ReadonlyMap<string, string>;
+  questionTurnId: () => string | undefined;
   elements: ScrollElements;
   sticky: ScrollStickyState;
   drawLatestFirst: () => boolean;
@@ -209,7 +210,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
         : placeUpdatesAfterSteers(listed, turnRowsList);
       const complete = progressUpdates ? shown.filter((message) => !held(message)) : shown;
       return summarizeHostedSiteMessages(
-        withQuestionContext(complete, chatMessages(), deps.props.prompt?.turnId, turnQuestionContext),
+        withQuestionContext(complete, chatMessages(), deps.questionTurnId(), turnQuestionContext),
       );
     },
     { equals: sameList },

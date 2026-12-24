@@ -77,6 +77,7 @@ import {
   followDictatedThreadReply,
   type ThreadReplyView,
 } from "../speech/speech-replies";
+import { createAnsweredPrompt } from "./answered-prompt";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
 import { dismissAwaitingReplyRows, dismissedAwaitingReplyIds } from "./awaiting-reply-dismissals";
 import { createChangeMarkerActions } from "./change-marker-actions";
@@ -1183,8 +1184,15 @@ export function createConversationViewScope(props: ConversationProps) {
           .map((send) => `${PENDING_SEND_ID_PREFIX}${send.clientMessageId}`),
       ),
   );
+  const answeredPrompt = createAnsweredPrompt({
+    prompt: () => props.prompt,
+    messages: () => props.messages,
+    chat: () => `${props.server?.id ?? "local"}:${conversationOwnerId(props) ?? ""}`,
+    turnRuns: (turnId) => props.activeTurnId === turnId || channel?.workingTurns().includes(turnId) === true,
+  });
   const scroll = createScrollStore({
     props,
+    questionTurnId: () => answeredPrompt.untilRecorded()?.turnId,
     drawLatestFirst: () => !chatSearchOpen(),
     keepsLoadedRows: () => composer.replyTarget() !== undefined || paneShown("transcript"),
     markingRead,
@@ -3963,6 +3971,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setExpandedEmojiMessageId,
     setOpenReactionMessageId,
     setRequiredInteractionElement,
+    answeredPrompt,
     registerPromptComposerAnswer,
     keepUnsentPromptAnswer,
     keepTypedPromptAnswers: controller.keepTypedPromptAnswers,

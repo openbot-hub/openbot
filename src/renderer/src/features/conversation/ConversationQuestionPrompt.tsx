@@ -5,11 +5,13 @@ import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { createMemo, Loading, Show, untrack } from "solid-js";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { serverSupportsCapability } from "../servers/server-capabilities";
+import type { AnsweredPrompt } from "./answered-prompt";
 import { QuestionPromptBubble, UiBlockPrompt } from "./conversation-cards";
 import { useConversationViewScope } from "./conversation-scope";
 import type { ConversationProps, PromptAnswerOptions } from "./conversation-types";
 
 export function ConversationQuestionPrompt(props: {
+  answered: AnsweredPrompt;
   elementRef?: (element: HTMLElement | undefined) => void;
   onAnswer?: (answers: Record<string, string[]>, options?: PromptAnswerOptions) => Promise<boolean>;
   registerComposerAnswer?: ((answer: QuestionPromptComposerAnswer) => () => void) | undefined;
@@ -29,7 +31,7 @@ export function ConversationQuestionPrompt(props: {
   const promptKey = (prompt: NonNullable<ConversationProps["prompt"]>) =>
     JSON.stringify([prompt.turnId, String(prompt.requestId)]);
   const keyedPrompt = createMemo(() => {
-    const prompt = view.prompt;
+    const prompt = view.prompt ?? props.answered.answeredHere();
     if (!prompt) {
       cachedPrompt = null;
       return null;
@@ -39,9 +41,20 @@ export function ConversationQuestionPrompt(props: {
     cachedPrompt = { key, prompt };
     return cachedPrompt;
   });
-  const pendingPromptBlock = createMemo(() => (keyedPrompt() ? view.promptUiBlock : undefined));
-  const answer = (answers: Record<string, string[]>, options?: PromptAnswerOptions) =>
-    (props.onAnswer ?? view.onAnswerPrompt)(answers, options);
+  const pendingPromptBlock = createMemo<ConversationProps["promptUiBlock"]>((previous) => {
+    if (!keyedPrompt()) return undefined;
+    return view.prompt ? view.promptUiBlock : previous;
+  });
+  const answer = async (answers: Record<string, string[]>, options?: PromptAnswerOptions) => {
+    props.answered.noteAnswer(cachedPrompt?.prompt);
+    let accepted = false;
+    try {
+      accepted = await (props.onAnswer ?? view.onAnswerPrompt)(answers, options);
+      return accepted;
+    } finally {
+      if (!accepted) props.answered.noteAnswer(undefined);
+    }
+  };
   return (
     <Show when={keyedPrompt()} keyed>
       {(entry) => {

@@ -365,6 +365,83 @@ async function checkCards(page: Page): Promise<void> {
     );
   }
 
+  const smallConfirm = { ...confirm, preview: "One short sentence." };
+  for (const [name, spec, opensPlain] of [
+    ["small", smallConfirm, false],
+    ["large", confirm, false],
+    ["large, after a plain form", confirm, true],
+  ] as const) {
+    const requestId = `late ${name}`;
+    const narration = {
+      id: `thinking:${turn}`,
+      turnId: turn,
+      author: "agent",
+      kind: "thinking",
+      itemType: "commentary",
+      time: "10:01",
+      body: "",
+      items: [paragraphs(2)],
+      itemIds: [`${turn}:narration:0`],
+      itemCreatedAt: ["2026-08-19T10:01:00.000Z"],
+      streaming: true,
+    };
+    const waiting = [...history, narration];
+    const plain = { ...question, question: `${confirm.title}\n\n${paragraphs(6)}` };
+    const prompt = {
+      type: "prompt",
+      requestId,
+      agentId: "chief",
+      threadId: "thread-chief",
+      turnId: turn,
+      questions: [plain],
+    };
+    const promptUiBlock = { version: 1, blockId: requestId, spec, state: { status: "pending" } };
+    await open(requestId, spec);
+    await set({ activeTurnId: null, messages: history, prompt: undefined, promptUiBlock: undefined });
+    await page.waitForTimeout(2_000);
+    if (opensPlain) {
+      await set({ messages: waiting, prompt, promptUiBlock: undefined });
+      await page.waitForTimeout(CARD_WAIT_MS);
+    }
+    await set({ messages: waiting, prompt, promptUiBlock });
+    await page.waitForTimeout(CARD_WAIT_MS);
+    await scrollToLatest(page);
+    const roomBefore = await page
+      .locator(".agent-activity-slot")
+      .evaluate((slot) => Number.parseInt(slot instanceof HTMLElement ? slot.style.marginBottom : "", 10) || 0);
+    const before = await cardHeight();
+    await record(page, "ask");
+    await page.getByRole("button", { name: "Open the epic", exact: true }).click();
+    await page.waitForTimeout(150);
+    const lost = before - (await cardHeight());
+    await set({ messages: waiting, prompt: undefined, promptUiBlock: undefined });
+    await page.waitForTimeout(700);
+    const answeredRecord = {
+      id: `question-prompt:${turn}:${requestId}`,
+      turnId: turn,
+      author: "agent",
+      body: "",
+      time: "10:02",
+      createdAt: "2026-08-19T10:02:00.000Z",
+      kind: "question",
+      itemType: "question_prompt",
+      questionPrompt: { requestId, questions: [plain], resolution: { status: "answered", responses: {} } },
+      uiBlock: { ...promptUiBlock, state: { status: "answered", response: { actionId: "open" }, outcome: "Open" } },
+    };
+    await set({ messages: [...waiting, answeredRecord] });
+    await page.waitForTimeout(5_000);
+    samples = await recorded(page);
+    check(
+      `A late record of an answered card (${name}) moves the text only by the height over the limit`,
+      movedDown(samples) <= Math.max(0, lost - ROOM_LIMIT) + 1 &&
+        last(samples).top !== null &&
+        last(samples).room > 0 &&
+        opensPlain === roomBefore > 0 &&
+        (await statusVisible()),
+      { lost, roomBefore, movedDown: movedDown(samples), after: last(samples) },
+    );
+  }
+
   await open("preview", confirm);
   await page.getByRole("button", { name: "Show all", exact: true }).click();
   await page.waitForTimeout(CARD_WAIT_MS);
@@ -508,7 +585,7 @@ try {
     checkPages(loaded),
     checkCards(cards),
   ]);
-  report.passed = report.checks.length === 17 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 20 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });
