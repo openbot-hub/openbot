@@ -2133,6 +2133,20 @@ try {
       "The step runs while the teammate works.",
     );
     assert.equal(continuationLines(lead.id).length, 1, "The chat shows the continuation.");
+    const review: [string, StepStatus][] = [["Review the build after the typo", "pending"]];
+    const idleTurn = await send(
+      lead.id,
+      `Prepare the review. ${verdicts(
+        { verdict: "continue", missing: "Prepare the review of the build." },
+        { verdict: "waiting", missing: "Wait for the build before the review." },
+      )} ${plan(
+        { steps: review, commands: ["open checklist"], answer: "The checklist is open." },
+        { steps: review, answer: "I need the build of Builder first." },
+      )}`,
+    );
+    assert.equal(await settled(idleTurn), "completed");
+    assert.equal(continuationLines(lead.id).length, 2, "The open step continues once.");
+    assert.equal(stopLines(lead.id).length, 0, "A continuation that can only wait shows no stop line.");
     await writeFile(release, "");
     await waitFor("the builder's answer and the lead's answer turn", () =>
       [lead.id, worker.id].every((agentId) =>
