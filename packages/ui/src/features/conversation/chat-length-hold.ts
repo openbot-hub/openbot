@@ -3,7 +3,6 @@ import { rendererDuration } from "./activity-timing";
 const MAX_ROOM_PX = 240;
 const MAX_ANSWER_ROOM_PX = 480;
 const MIN_CONTENT_PX = 200;
-const ANSWER_SETTLE_MS = 4_000;
 const LAYOUT_CHANGE_WINDOW_MS = 600;
 const WAITING_CARD =
   ':is(.ui-block-card[data-status="pending"], .question-prompt-bubble:not([data-state="done"])):not([data-report], [data-chat-search-message] *, .result-wave[data-moving] *)';
@@ -21,9 +20,14 @@ export interface ChatLengthHold {
   reset(): void;
 }
 
-export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): ChatLengthHold {
+export function createChatLengthHold(
+  scroller: HTMLElement,
+  tail: HTMLElement,
+  awaitsAnswerRecord: () => boolean,
+): ChatLengthHold {
   let room = 0;
   let heldEnd: number | undefined;
+  let lastEnd: number | undefined;
   let width = scroller.clientWidth;
   let steadyTop = scroller.scrollTop;
   let layoutChangedAt = Number.NEGATIVE_INFINITY;
@@ -65,17 +69,17 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
   function noteCardClosed(): void {
     if (closedAt !== undefined) return;
     closedAt = performance.now();
-    const answerRoom = Math.min(room + MAX_ROOM_PX, MAX_ANSWER_ROOM_PX, scroller.clientHeight - MIN_CONTENT_PX);
-    maxRoom = Math.max(maxRoom, room, answerRoom);
+    maxRoom = Math.max(maxRoom, Math.min(room + MAX_ROOM_PX, MAX_ANSWER_ROOM_PX));
   }
 
-  function answerSettles(): boolean {
-    return closedAt !== undefined && performance.now() - closedAt < ANSWER_SETTLE_MS;
+  function roomLimit(): number {
+    return Math.max(MAX_ROOM_PX, Math.min(maxRoom, scroller.clientHeight - MIN_CONTENT_PX));
   }
 
   function forgetRoom(): void {
     setRoom(0);
     heldEnd = undefined;
+    lastEnd = undefined;
     watch(undefined);
     maxRoom = MAX_ROOM_PX;
   }
@@ -95,11 +99,13 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
       const closed = cardClosed();
       if (closed) noteCardClosed();
       const mayGrow = following && (layoutSettled || closed);
+      const rowsMayReturn = mayGrow && closed && awaitsAnswerRecord();
+      if (!rowsMayReturn && heldEnd !== undefined && lastEnd !== undefined) heldEnd = Math.min(heldEnd, lastEnd + room);
       const lost = Math.max(0, (heldEnd ?? end + room) - end);
-      const next = Math.min(lost, mayGrow ? maxRoom : room);
+      const next = Math.min(lost, roomLimit(), mayGrow ? maxRoom : room);
       setRoom(next);
-      const rowsMayReturn = mayGrow && answerSettles();
       heldEnd = end + (rowsMayReturn ? lost : next);
+      lastEnd = end;
       if (!rowsMayReturn) maxRoom = Math.max(MAX_ROOM_PX, Math.min(maxRoom, next));
       if (mayGrow && scroller.scrollTop < steadyTop) scroller.scrollTop = steadyTop;
       steadyTop = Math.min(steadyTop, scroller.scrollHeight - scroller.clientHeight);
@@ -119,6 +125,7 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
     },
     notePageChange() {
       heldEnd = undefined;
+      lastEnd = undefined;
       steadyTop = 0;
       noteLayoutChange();
     },

@@ -130,6 +130,11 @@ function record(page: Page, anchor: string, area = CHAT_AREA): Promise<void> {
     { anchorId: anchor, area },
   );
 }
+async function latestSample(page: Page): Promise<Sample> {
+  const sample = await page.evaluate(() => window.__chatRecorder?.samples.at(-1));
+  assert.ok(sample, "No frames were recorded.");
+  return sample;
+}
 async function recorded(page: Page): Promise<Sample[]> {
   const samples = await page.evaluate(() => {
     window.__chatRecorder?.stop();
@@ -457,13 +462,34 @@ async function checkLateRecord(
     uiBlock: { ...promptUiBlock, state: { status: "answered", response: { actionId: "open" }, outcome: "Open" } },
   };
   await set({ messages: [...waiting, answeredRecord] });
+  await page.waitForTimeout(800);
+  const beforeNote = await latestSample(page);
+  const rowsHeight = () => page.locator(CHAT_AREA).evaluate((element) => element.scrollHeight);
+  const rowsBefore = (await rowsHeight()) - beforeNote.room;
+  const note = {
+    ...answerMessages(turn, answered(0, "Done."))[0],
+    id: `${turn}:note`,
+    streaming: false,
+    createdAt: "2026-08-19T10:03:00.000Z",
+  };
+  await set({ messages: [...waiting, answeredRecord, note] });
   await page.waitForTimeout(5_000);
   const samples = await recorded(page);
+  const afterNote = last(samples);
+  const noteHeight = (await rowsHeight()) - afterNote.room - rowsBefore;
+  const expectedMove = Math.max(0, noteHeight - beforeNote.room);
+  check(
+    `New text after an answered card (${name}) uses the room before it moves the chat`,
+    noteHeight > 0 &&
+      Math.abs(afterNote.room - Math.max(0, beforeNote.room - noteHeight)) <= 1 &&
+      Math.abs((beforeNote.top ?? Number.NaN) - (afterNote.top ?? Number.NaN) - expectedMove) <= 1,
+    { noteHeight, expectedMove, beforeNote, afterNote },
+  );
   check(
     `A late record of an answered card (${name}) moves the text only by the height over the limit`,
     movedDown(samples) <= Math.max(0, lost - ROOM_LIMIT) + 1 &&
       last(samples).top !== null &&
-      last(samples).room > 0 &&
+      beforeNote.room > 0 &&
       opensPlain === roomBefore > 0 &&
       (await statusVisible()),
     { lost, roomBefore, movedDown: movedDown(samples), after: last(samples) },
@@ -705,7 +731,7 @@ try {
       return checkLateRecord(page, record);
     }),
   ]);
-  report.passed = report.checks.length === 23 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 27 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });

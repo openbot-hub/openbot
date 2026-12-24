@@ -586,7 +586,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const endDrag = () => {
       readerDragging = false;
     };
-    const threadHold = createChatLengthHold(element, list);
+    const threadHold = createChatLengthHold(element, list, () => untrack(() => props.waitsForAnswer === true));
     lengthHold = threadHold;
     const onClick = (event: MouseEvent) => {
       threadHold.noteReaderAction(event);

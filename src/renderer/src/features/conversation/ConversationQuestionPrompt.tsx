@@ -46,13 +46,14 @@ export function ConversationQuestionPrompt(props: {
     return view.prompt ? view.promptUiBlock : previous;
   });
   const answer = async (answers: Record<string, string[]>, options?: PromptAnswerOptions) => {
-    props.answered.noteAnswer(cachedPrompt?.prompt);
+    const prompt = cachedPrompt?.prompt;
+    if (prompt) props.answered.noteAnswer(prompt);
     let accepted = false;
     try {
       accepted = await (props.onAnswer ?? view.onAnswerPrompt)(answers, options);
       return accepted;
     } finally {
-      if (!accepted) props.answered.noteAnswer(undefined);
+      if (prompt && !accepted) props.answered.dropAnswer(prompt);
     }
   };
   return (

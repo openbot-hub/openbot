@@ -3325,7 +3325,10 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   function currentLengthHold(): ChatLengthHold | undefined {
     if (!scrollElement || !agentActivitySlot) return undefined;
-    if (lengthHold?.tail !== agentActivitySlot) lengthHold = createChatLengthHold(scrollElement, agentActivitySlot);
+    if (lengthHold?.tail !== agentActivitySlot)
+      lengthHold = createChatLengthHold(scrollElement, agentActivitySlot, () =>
+        untrack(() => answeredPrompt.untilRecorded() !== undefined),
+      );
     return lengthHold;
   }
   function keepChatLength(): void {
