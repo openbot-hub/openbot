@@ -44,6 +44,7 @@ import { McpSignInRelayDialog } from "@openbot/ui/features/settings/McpSignInPag
 import { useText } from "@openbot/ui/text";
 import { actionToast } from "../../action-toast";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
+import { writeClipboardText } from "../../clipboard";
 import {
   createSidePanelWidth,
   readSidePanelWidth,
@@ -1476,6 +1477,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                   if (id) setPreviewPageContext(id, text);
                 }}
                 onPageMessage={addPreviewPageText}
+                onPageCopyText={writeClipboardText}
                 isPageAppShortcut={isChatVisualAppShortcut}
                 quoteShortcut={deviceQuoteShortcut(props.platform)}
                 onOpenExternally={openSidebarFileExternally}

@@ -1523,7 +1523,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#waitsForLimit(agentId),
         waitsForBackup: (agentId) => this.#usageLimits.waitsForBackup(agentId),
         awaitsRecovery: (deliveryId) => this.#boot.awaitsRecovery(deliveryId),
-        routineThread: (agentId, routineId, routineName) => this.#tasks.routineThread(agentId, routineId, routineName),
+        routineThread: (agentId, routineId, routineName, listed) =>
+          this.#tasks.routineThread(agentId, routineId, routineName, listed),
         archiveFinishedRoutine: (agentId, taskId) => this.#tasks.archiveFinishedRoutine(agentId, taskId),
         waitThread: (agentId, taskId) => this.#tasks.waitThread(agentId, taskId),
         queueHold: (agentId, taskId) => this.#drain.laneHold(agentId, taskId),
@@ -1543,14 +1544,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         routineDeleted: (agentId, routineId) => {
           const keys = options.agentApiKeys;
           const removeKey = keys ? removeWebhookSecretKey(keys, agentId, routineId) : Effect.void;
-          const thread = this.#tasks.threadOfRoutine(agentId, routineId);
-          if (thread?.closedAt !== null) return removeKey;
-          return this.closeTask({ agentId, taskId: thread.taskId }).pipe(
-            Effect.catch((failure) =>
-              Effect.sync(() => this.#emitError("routine_thread_archive_failed", failure.cause, agentId)),
-            ),
-            Effect.andThen(removeKey),
-          );
+          return this.#archiveRoutineThread(agentId, routineId).pipe(Effect.andThen(removeKey));
         },
       },
     });
@@ -4124,6 +4118,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agentId: string;
     text: string;
     sourcePaths?: readonly string[];
+    inThread?: boolean;
     idempotencyKey: string;
   }): Effect.Effect<string, AgentLifecycleFailed> {
     return this.#routines
@@ -4133,6 +4128,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "enqueueRoutineHandoff", cause: failure.cause }),
         ),
       );
+  }
+
+  interruptHandoff(agentId: string, deliveryId: string, turnId: string): Effect.Effect<void, AgentLifecycleFailed> {
+    const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
+    const threadId = taskId === null ? null : this.#tasks.threadId(taskId);
+    return this.interrupt(agentId, turnId, threadId ?? undefined);
+  }
+
+  archiveWorkflowStepThreads(workflowId: string): Effect.Effect<void> {
+    return Effect.forEach(this.#store.list(), (agent) => this.#archiveRoutineThread(agent.id, workflowId), {
+      discard: true,
+    });
+  }
+
+  #archiveRoutineThread(agentId: string, routineId: string): Effect.Effect<void> {
+    const thread = this.#tasks.threadOfRoutine(agentId, routineId);
+    if (thread?.closedAt !== null) return Effect.void;
+    return this.closeTask({ agentId, taskId: thread.taskId }).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => this.#emitError("routine_thread_archive_failed", failure.cause, agentId)),
+      ),
+    );
   }
 
   readonly runRoutineFromAutomation = Effect.fn("AgentService.runRoutineFromAutomation")(function* (

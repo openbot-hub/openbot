@@ -1016,6 +1016,10 @@ or changes a step value that it does not know (`error.workflow.unknownValue`), a
 is already saved. A server transfer copies saved values as they are. A client shows content of a
 newer format only when `hostFormat` is at least that format.
 
+Format 6 adds `runIn` on an agent step (see [Workflows](agents.md#workflows)). Only a graph with the
+value `thread` has this format. A host before it ignores the field and uses the main chat, so a client
+shows the switch only when `hostFormat` is 6 or higher.
+
 Format 2 adds the output `message` and `{{name}}` in the output title, labels and person. A host of
 format 1 sends the input and keeps `{{...}}` text as it is, so a client shows the message field only
 when `hostFormat` is 2 or higher, or when the field already has a value.
