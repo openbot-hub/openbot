@@ -548,6 +548,10 @@ export const messages = {
     "Claude דחה את אסימון ההתחברות ב-CLAUDE_CODE_OAUTH_TOKEN. התחברות מחדש לא מחליפה אותו. הסר או החלף את המשתנה בסביבה או בהגדרות Claude Code של המחשב שמריץ את OpenBot, ואז הפעל מחדש את OpenBot.",
   "error.provider.claudeEnvTokenRefusedSetting":
     "Claude דחה את אסימון ההתחברות ב-CLAUDE_CODE_OAUTH_TOKEN, בקטע הסביבה של הגדרות Claude. התחברות מחדש לא מחליפה אותו. הסר או החלף שם את המשתנה, ואז שלח את ההודעה שוב.",
+  "error.provider.codexWorkspaceNoCredit":
+    "נגמרו הקרדיטים בסביבת העבודה שלך ב-ChatGPT. אלה קרדיטים של ChatGPT, לא קרדיטים של OpenBot. הוסף קרדיטים לסביבת העבודה בחשבון ChatGPT שלך, או בחר מודל אחר בתפריט המודלים של הסוכן.",
+  "error.provider.codexWorkspaceMemberNoCredit":
+    "נגמרו הקרדיטים בסביבת העבודה שלך ב-ChatGPT. אלה קרדיטים של ChatGPT, לא קרדיטים של OpenBot. בקש מהבעלים של סביבת העבודה ב-ChatGPT להוסיף קרדיטים, או בחר מודל אחר בתפריט המודלים של הסוכן.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code משתמש במפתח API של Anthropic שאינו תקף במקום בתוכנית Claude שלך. הסר את המפתח מההגדרות של Claude Code או ממשתני הסביבה, ואז הפעל מחדש את OpenBot.",
   "error.provider.claudeCustomEndpointBilling":
@@ -828,6 +832,8 @@ export const messages = {
   "error.provider.museConnectionFailed":
     "החיבור אל Muse Code נכשל. יש לחדש את השיחה כדי לשחזר את ההיסטוריה השמורה שלה.",
   "error.provider.museChatStopped": "Muse Code נעצר במהלך התשובה הזו. יש לשלוח את ההודעה שוב.",
+  "error.provider.museSessionInUse":
+    "Muse Code עדיין משאיר את הצ׳אט הזה פתוח מהפעלה קודמת, ולכן אינו יכול להמשיך אותו כעת. יש להמתין דקה אחת ולשלוח את ההודעה שוב. אם זה לא עוזר, יש להפעיל מחדש את OpenBot במחשב שמריץ את הסוכן הזה.",
   "error.provider.museUnknownSession": "סשן Muse Code לא מוכר.",
   "error.provider.museInvalidToolResult": "תוצאת כלי OpenBot לא תקינה.",
   "error.provider.museMcpRequired": "Muse Code חייב לתמוך בשרתי MCP של סשן.",

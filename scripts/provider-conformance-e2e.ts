@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { AGENT_PROVIDERS } from "@openbot/contracts/agent-providers";
-import type { AgentProviderId, McpServerConfig } from "@openbot/contracts/ipc";
+import {
+  type AgentProviderId,
+  COMPUTER_USE_MCP_SERVER_ID,
+  COMPUTER_USE_MCP_SERVER_NAME,
+  type McpServerConfig,
+} from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -413,6 +418,52 @@ const TEXT_TOOL_CALL_TURNS: readonly ReplyTurn[] = [
   })),
 ];
 
+const RETRIED_ATTEMPT: SessionUpdate = {
+  sessionUpdate: "session_info_update",
+  _meta: { "opencode/retry": { attempt: 1, error: { message: "The provider failed." } } },
+};
+const THINK_TAG_TURNS: readonly ReplyTurn[] = [
+  {
+    steps: ["\n<thi", "nking>Plan the", " reply.</thin", "king>\n", "\nClean answer."],
+    streamed: "Plan the reply.Clean answer.",
+    shown: ["commentary: Plan the reply.", "final_answer: Clean answer."],
+  },
+  {
+    steps: [
+      ...response("m-1", "<think>First plan.</think>First part."),
+      ...response("m-2", "<think>Second plan.</think>Second part."),
+    ],
+    streamed: "First plan.First part.Second plan.\n\nSecond part.",
+    shown: ["commentary: First plan.", "commentary: Second plan.", "final_answer: First part.\n\nSecond part."],
+  },
+  {
+    steps: ["Use the <think> tag ", "like this."],
+    streamed: "Use the <think> tag like this.",
+    shown: ["final_answer: Use the <think> tag like this."],
+  },
+  {
+    steps: ["<think>Never", " closed <"],
+    streamed: "Never closed <",
+    shown: ["commentary: Never closed <"],
+    status: "failed",
+  },
+  {
+    steps: [...response("m-1", "<think>Cut plan"), ...response("m-2", "Answer after the cut.")],
+    streamed: "Cut planAnswer after the cut.",
+    shown: ["commentary: Cut plan", "final_answer: Answer after the cut."],
+  },
+  {
+    steps: [
+      ...response("m-1", "<think>Partial"),
+      RETRIED_ATTEMPT,
+      ...response("m-2", "<think>Plan.</think>Full answer."),
+    ],
+    streamed: "PartialPlan.Full answer.",
+    shown: ["commentary: ", "commentary: Plan.", "final_answer: Full answer."],
+  },
+];
+const OPEN_THOUGHT = "Plan the escape of each backslash";
+
 const FOLDER_SERVER = `
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params } = JSON.parse(line);
@@ -445,7 +496,16 @@ interface DriverResult {
   goalMarkers?: ShownReply[];
   inventedPrompts?: ShownReply[];
   textToolCalls?: ShownReply[];
+  thinkTags?: ShownReply[];
   mcpServers?: Record<string, McpServersResult>;
+  busyFolder?: Record<string, BusyFolderResult>;
+}
+
+interface BusyFolderResult {
+  ownCall: string;
+  subagentCall: string;
+  processes: number;
+  restartsFor: { nothing: boolean; stoppedComputerUse: boolean; removedApp: boolean };
 }
 
 interface McpServersResult {
@@ -553,6 +613,36 @@ async function shownReplies(
   return turns;
 }
 
+async function stoppedThought(client: AgentClient, thread: string, model: string): Promise<ShownReply> {
+  const seen: ShownReply = { streamed: "", shown: [] };
+  const { promise: thoughtShown, resolve: showThought } = Promise.withResolvers<void>();
+  const onNotification = ({ method, params }: AppServerNotification) => {
+    if (method === "item/agentMessage/delta") seen.streamed += getString(params, "delta") ?? "";
+    if (seen.streamed === OPEN_THOUGHT) showThought();
+    const item = getRecord(params, "item");
+    if (method === "item/completed" && getString(item, "type") === "agentMessage")
+      seen.shown.push(`${getString(item, "phase")}: ${getString(item, "text")}`);
+  };
+  client.on("notification", onNotification);
+  const steps = inChunks(`<think>${OPEN_THOUGHT}`, 7);
+  const turn = runTurn(client, thread, {
+    model,
+    text: `send steps and wait: ${JSON.stringify(steps)}`,
+    timeoutMs: 20_000,
+  });
+  await Promise.race([thoughtShown, turn]);
+  await runCauseEffect(client.request("turn/interrupt", { threadId: thread }, (value) => value));
+  const { status } = await turn;
+  client.off("notification", onNotification);
+  assert.equal(status, "interrupted", "opencode: a turn that stops inside a thinking block ends as interrupted.");
+  assert.deepEqual(
+    seen,
+    { streamed: OPEN_THOUGHT, shown: [`commentary: ${OPEN_THOUGHT}`] },
+    "opencode: an open thinking block shows live and stays a thought after a stop.",
+  );
+  return seen;
+}
+
 async function customAgentMcpServers(driver: DriverCase, command: string): Promise<McpServersResult> {
   const folder = join(await realpath(root), `${command}-server`);
   await mkdir(folder);
@@ -596,6 +686,84 @@ async function customAgentMcpServers(driver: DriverCase, command: string): Promi
     result,
     { given: { folder: "http", plain: "stdio" }, drops: [], startedInFolder: true, relayed: ["folder"] },
     `${command}: a server with a working directory starts there, and one without it stays with the agent.`,
+  );
+  return result;
+}
+
+async function busyFolderCalls(version: string, processes: number): Promise<BusyFolderResult> {
+  const name = `opencode-busy-folder-${version}`;
+  const log = join(root, `${name}.jsonl`);
+  const executable = join(root, name, "bin", "opencode");
+  await installFakeAgent(executable, "opencode-session-calls", { FAKE_LOG: log, FAKE_VERSION: version });
+  const app: McpServerConfig = {
+    id: "app",
+    name: "app",
+    transport: "http",
+    enabled: true,
+    command: "",
+    args: [],
+    env: [],
+    envPassthrough: [],
+    workingDirectory: "",
+    url: "https://app.example/mcp",
+    headers: [],
+  };
+  const computerUse: McpServerConfig = {
+    ...app,
+    id: COMPUTER_USE_MCP_SERVER_ID,
+    name: COMPUTER_USE_MCP_SERVER_NAME,
+    url: "https://computer.example/mcp",
+  };
+  let apps = [app, computerUse];
+  const client = requireProviderDriver("opencode").createClient({ executable, version, source: "managed" }, 20_000, {
+    ...NO_PROVIDER_CREDENTIALS,
+    mcpServers: () => apps,
+  });
+  clients.push(client);
+  client.on("request", (request) => {
+    if (request.method !== "item/tool/call") return;
+    const text = `caller=${getString(request.params, "threadId")};`;
+    client.respond(request.id, { success: true, contentItems: [{ type: "inputText", text }] });
+  });
+  client.start();
+  const whoami = { type: "function", name: "whoami", inputSchema: { type: "object", properties: {} } };
+  const dynamicTools = [{ type: "namespace", name: "openbot", tools: [whoami] }];
+  const params = { cwd: join(root, "workspace"), model: "opencode/fake-model", dynamicTools, computerUse: false };
+  const calling = await startThread(client, params);
+  const busy = await startThread(client, params);
+  const held = runTurn(client, busy, { text: "hold" });
+  await waitForEntry(log, (entry) => entry.event === "held");
+  const caller = async (text: string) => {
+    const { reply } = await runTurn(client, calling, { text });
+    return reply.includes(`caller=${calling};`) ? "calling chat" : reply;
+  };
+  await startThread(client, { ...params, computerUse: true });
+  const restartsWith = (left: McpServerConfig[]) => {
+    apps = left;
+    return client.holdsRetiredMcpServers?.() === true;
+  };
+  const restartsFor = {
+    nothing: restartsWith([app, computerUse]),
+    stoppedComputerUse: restartsWith([app]),
+    removedApp: restartsWith([]),
+  };
+  const result = {
+    ownCall: await caller("call"),
+    subagentCall: await caller("call from a subagent"),
+    processes: new Set([calling, busy].map((id) => id.split("_")[1])).size,
+    restartsFor,
+  };
+  await runCauseEffect(client.request("turn/interrupt", { threadId: busy }, (value) => value));
+  await held;
+  assert.deepEqual(
+    result,
+    {
+      ownCall: "calling chat",
+      subagentCall: "calling chat",
+      processes,
+      restartsFor: { nothing: false, stoppedComputerUse: false, removedApp: true },
+    },
+    `opencode ${version}: a call goes to the chat that made it, and only a removed app restarts the provider.`,
   );
   return result;
 }
@@ -667,6 +835,11 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
   const textToolCalls =
     driver.provider === "opencode" ? await shownReplies(client, thread, beta, TEXT_TOOL_CALL_TURNS) : undefined;
 
+  const thinkTags =
+    driver.provider === "opencode"
+      ? [...(await shownReplies(client, thread, beta, THINK_TAG_TURNS)), await stoppedThought(client, thread, beta)]
+      : undefined;
+
   const toolsInAutoMode = driver.autoMode ? [await toolAnswers(client, thread, beta)] : undefined;
 
   const waiting = runTurn(client, thread, { model: beta, text: "wait" });
@@ -726,6 +899,11 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
       ? { acp: await customAgentMcpServers(driver, "acp"), omp: await customAgentMcpServers(driver, "omp") }
       : undefined;
 
+  const busyFolder =
+    driver.provider === "opencode"
+      ? { "1.19.6": await busyFolderCalls("1.19.6", 2), "2.4.5": await busyFolderCalls("2.4.5", 1) }
+      : undefined;
+
   return {
     provider: driver.provider,
     models,
@@ -739,7 +917,9 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     ...(goalMarkers ? { goalMarkers } : {}),
     ...(inventedPrompts ? { inventedPrompts } : {}),
     ...(textToolCalls ? { textToolCalls } : {}),
+    ...(thinkTags ? { thinkTags } : {}),
     ...(mcpServers ? { mcpServers } : {}),
+    ...(busyFolder ? { busyFolder } : {}),
   };
 }
 

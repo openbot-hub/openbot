@@ -575,6 +575,7 @@ import type {
   ConnectWhatsAppAgentResult,
   DiscordAccess,
   DiscordRoleList,
+  FinishMessagingInstallInput,
   HostAddMessagingOrchestratorInput,
   HostDiscordAccessInput,
   HostMessagingConnectInput,
@@ -803,6 +804,7 @@ import type {
   TerminalSnapshot,
   TerminalWriteInput,
 } from "./ipc-terminal";
+import type { SetThreadModelInput, ThreadModelChoice } from "./ipc-thread-models";
 import type { RetryTurnInput } from "./ipc-turn-retry";
 import type { VaultImportResult, VaultSaveInput, VaultSecretRequest, VaultState, VaultTwoStepCodes } from "./ipc-vault";
 import type {
@@ -1433,6 +1435,7 @@ export const IPC_ENDPOINTS = {
     addSlackOrchestrator: request<AddSlackOrchestratorInput, AddSlackOrchestratorResult>()(
       "messaging:add-slack-orchestrator",
     ),
+    finishMessagingInstall: request<FinishMessagingInstallInput, boolean>()("messaging:finish-install"),
     getDiscordOverview: request<undefined, MessagingOverview>()("messaging:get-discord-overview"),
     connectDiscordGuild: request<undefined, void>()("messaging:connect-discord-guild"),
     disconnectDiscordGuild: request<MessagingWorkspaceInput, void>()("messaging:disconnect-discord-guild"),
@@ -2065,6 +2068,7 @@ export const IPC_ENDPOINTS = {
     readTaskAround: scopedRequest<ReadAgentTaskAroundInput, AgentTaskWindow>()("agent:tasks:read-around"),
     startTask: scopedRequest<StartAgentTaskInput, AgentTask>()("agent:tasks:start"),
     runQueuedMessageAsTask: scopedRequest<RunQueuedMessageAsTaskInput, AgentTask>()("agent:tasks:run-queued-message"),
+    setTaskModel: scopedRequest<SetThreadModelInput, ThreadModelChoice | null>()("agent:tasks:set-model"),
     branchTask: scopedRequest<BranchAgentTaskInput, AgentTask>()("agent:tasks:branch"),
     stopTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:stop"),
     closeTask: scopedRequest<AgentTaskInput, void>()("agent:tasks:close"),

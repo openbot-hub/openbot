@@ -570,6 +570,10 @@ export const messages = {
     "Claude가 CLAUDE_CODE_OAUTH_TOKEN의 로그인 토큰을 거부했습니다. 다시 로그인해도 이 토큰은 바뀌지 않습니다. OpenBot을 실행하는 컴퓨터의 환경 또는 Claude Code 설정에서 변수를 제거하거나 바꾼 다음 OpenBot을 다시 시작하세요.",
   "error.provider.claudeEnvTokenRefusedSetting":
     "Claude가 Claude 설정의 환경 섹션에 있는 CLAUDE_CODE_OAUTH_TOKEN의 로그인 토큰을 거부했습니다. 다시 로그인해도 이 토큰은 바뀌지 않습니다. 그곳에서 변수를 제거하거나 바꾼 다음 메시지를 다시 보내세요.",
+  "error.provider.codexWorkspaceNoCredit":
+    "ChatGPT 워크스페이스의 크레딧이 모두 소진되었습니다. 이는 OpenBot 크레딧이 아니라 ChatGPT 크레딧입니다. ChatGPT 계정에서 워크스페이스에 크레딧을 추가하거나, 에이전트의 모델 메뉴에서 다른 모델을 선택하세요.",
+  "error.provider.codexWorkspaceMemberNoCredit":
+    "ChatGPT 워크스페이스의 크레딧이 모두 소진되었습니다. 이는 OpenBot 크레딧이 아니라 ChatGPT 크레딧입니다. ChatGPT 워크스페이스 소유자에게 크레딧 추가를 요청하거나, 에이전트의 모델 메뉴에서 다른 모델을 선택하세요.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code가 Claude 플랜 대신 유효하지 않은 Anthropic API 키를 사용하고 있습니다. Claude Code 설정 또는 환경 변수에서 키를 제거한 다음 OpenBot을 다시 시작하세요.",
   "error.provider.claudeCustomEndpointBilling":
@@ -863,6 +867,8 @@ export const messages = {
   "error.provider.museRequestUnsupported": "지원하지 않는 Muse Code 서버 요청이에요.",
   "error.provider.museConnectionFailed": "Muse Code 연결에 실패했어요. 대화를 재개해서 저장된 기록을 복구하세요.",
   "error.provider.museChatStopped": "이 답변 중에 Muse Code가 멈췄어요. 메시지를 다시 보내 주세요.",
+  "error.provider.museSessionInUse":
+    "Muse Code가 이전 시작에서 이 채팅을 아직 열어 두고 있어서 지금은 이어갈 수 없어요. 1분 기다린 뒤 메시지를 다시 보내 주세요. 그래도 안 되면 이 에이전트를 실행하는 컴퓨터에서 OpenBot을 다시 시작해 주세요.",
   "error.provider.museUnknownSession": "알 수 없는 Muse Code 세션이에요.",
   "error.provider.museInvalidToolResult": "올바르지 않은 OpenBot 도구 결과예요.",
   "error.provider.museMcpRequired": "Muse Code는 세션 MCP 서버를 지원해야 해요.",

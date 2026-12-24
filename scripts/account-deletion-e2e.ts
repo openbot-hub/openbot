@@ -108,6 +108,81 @@ function templateRows(database: DatabaseSync, userId: string) {
   return database.prepare("SELECT * FROM agent_templates WHERE owner_user_id = ? ORDER BY id").all(userId);
 }
 
+const REMOVED_ACCOUNT_ROWS = [
+  ["account_attribution", "user_id"],
+  ["referral_codes", "user_id"],
+  ["referrals", "referred_user_id"],
+  ["referrals", "referrer_user_id"],
+  ["company_sign_in_users", "user_id"],
+  ["company_sign_in_identities", "user_id"],
+  ["feedback_daily_counts", "user_id"],
+  ["extension_sign_in_snoozes", "user_id"],
+] as const;
+
+function addAccountRows(
+  database: DatabaseSync,
+  accounts: {
+    readonly userId: string;
+    readonly inviterId: string;
+    readonly invitedId: string;
+    readonly hostId: string;
+  },
+) {
+  const { userId, inviterId, invitedId, hostId } = accounts;
+  const now = Date.now();
+  database
+    .prepare(
+      `INSERT INTO account_attribution(user_id, acquisition_source, source_platform, landing_page, first_visit_on,
+         recorded_via, created_at)
+       VALUES (?, 'direct', 'direct', '/', '2026-12-01', 'sign_in', ?)`,
+    )
+    .run(userId, now);
+  database.prepare("INSERT INTO referral_codes(user_id, code, created_at) VALUES (?, ?, ?)").run(userId, userId, now);
+  const referral = database.prepare(
+    "INSERT INTO referrals(referred_user_id, referrer_user_id, created_at) VALUES (?, ?, ?)",
+  );
+  referral.run(userId, inviterId, now);
+  referral.run(invitedId, userId, now);
+  const credit = database.prepare(
+    `INSERT INTO referral_credits(invoice_id, referrer_user_id, referred_user_id, source_currency, source_amount,
+       currency, amount, created_at)
+     VALUES (?, ?, ?, 'usd', 1000, 'usd', 100, ?)`,
+  );
+  credit.run(`in-earned-${userId}`, userId, invitedId, now);
+  credit.run(`in-paid-${userId}`, inviterId, userId, now);
+  database
+    .prepare("INSERT INTO company_sign_in_users(host_id, user_id, updated_at) VALUES (?, ?, ?)")
+    .run(hostId, userId, now);
+  database
+    .prepare("INSERT INTO company_sign_in_identities(issuer, subject, user_id, created_at) VALUES (?, ?, ?, ?)")
+    .run("https://company.example.com", userId, userId, now);
+  database.prepare("INSERT INTO feedback_daily_counts(user_id, day, count) VALUES (?, '2026-12-01', 2)").run(userId);
+  database.prepare("INSERT INTO extension_sign_in_snoozes(user_id, snoozed_until) VALUES (?, ?)").run(userId, now);
+}
+
+function addCompanySignIn(database: DatabaseSync, hostId: string, ownerId: string) {
+  const now = Date.now();
+  database
+    .prepare(
+      `INSERT INTO company_sign_in_connections(host_id, issuer, client_id, client_secret_ciphertext,
+         updated_by_user_id, tested_at, created_at, updated_at)
+       VALUES (?, 'https://company.example.com', 'client', 'sealed', ?, ?, ?, ?)`,
+    )
+    .run(hostId, ownerId, now, now, now);
+}
+
+function accountRowCounts(database: DatabaseSync, userId: string): number[] {
+  return REMOVED_ACCOUNT_ROWS.map(
+    ([table, column]) => database.prepare(`SELECT 1 FROM ${table} WHERE ${column} = ?`).all(userId).length,
+  );
+}
+
+function referralCredits(database: DatabaseSync, userId: string) {
+  return database
+    .prepare("SELECT * FROM referral_credits WHERE referrer_user_id = ?1 OR referred_user_id = ?1 ORDER BY invoice_id")
+    .all(userId);
+}
+
 function addUnpublishedTemplates(database: DatabaseSync, userId: string, count: number) {
   const now = Date.now();
   const insert = database.prepare(
@@ -311,6 +386,48 @@ try {
         runs.slice(0, 2).every((run) => run.attempts === 0) &&
         runs[2]?.tick?.deleted === 1,
       runs,
+    );
+  }
+
+  async function checkAccountRowRemoval() {
+    const [inviter, leaver, invited, stayer, other, company] = await Promise.all(
+      ["inviter", "leaver", "invited", "stayer", "other", "company"].map((name) => signIn(`${name}@rows.example.com`)),
+    );
+    if (!inviter || !leaver || !invited || !stayer || !other || !company) throw new Error("A sign-in is missing.");
+    addHost(database, "company-host", company.userId, [leaver.userId, stayer.userId]);
+    addCompanySignIn(database, "company-host", company.userId);
+    addAccountRows(database, {
+      userId: leaver.userId,
+      inviterId: inviter.userId,
+      invitedId: invited.userId,
+      hostId: "company-host",
+    });
+    addAccountRows(database, {
+      userId: stayer.userId,
+      inviterId: inviter.userId,
+      invitedId: other.userId,
+      hostId: "company-host",
+    });
+    const before = accountRowCounts(database, leaver.userId);
+    const creditsBefore = referralCredits(database, leaver.userId);
+    const run = await tick(await dueDeletion(leaver.token));
+    const after = accountRowCounts(database, leaver.userId);
+    const stayerRows = accountRowCounts(database, stayer.userId);
+    check(
+      "a deletion removes the attribution, invite, company sign-in, feedback count and snooze rows of the account",
+      run?.deleted === 1 && before.every((rows) => rows === 1) && after.every((rows) => rows === 0),
+      { tick: run, before, after },
+    );
+    check(
+      "a deletion keeps the same rows of another account",
+      stayerRows.every((rows) => rows === 1),
+      stayerRows,
+    );
+    check(
+      "a deletion keeps the invite credit records of the account, because they are money records",
+      creditsBefore.length === 2 &&
+        JSON.stringify(referralCredits(database, leaver.userId)) === JSON.stringify(creditsBefore),
+      creditsBefore,
     );
   }
 
@@ -527,6 +644,7 @@ try {
     });
 
     await checkTemplateRemoval();
+    await checkAccountRowRemoval();
   } finally {
     await runCauseEffect(desktop.dispose());
   }

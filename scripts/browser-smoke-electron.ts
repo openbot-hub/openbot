@@ -29,9 +29,12 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type DynamicToolResult, getString, TEXT_ONLY_MODEL_IMAGE_NOTE } from "../src/backend/protocol";
 import { hiddenCodeFieldPage, runHiddenCodeFieldScenario } from "./browser-hidden-code-field";
 import { answerLateDraw, runLateDrawScenario } from "./browser-late-draw";
+import { runPagePartProxyScenario } from "./browser-page-part-proxy";
+import { runPickerFieldScenario } from "./browser-picker-fields";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
 import { answerSiteData, runSiteDataRestartScenario, runSiteDataScenario } from "./browser-site-data";
 import { waitForPresentedFrame } from "./browser-smoke-frames";
+import { SECRET_PARTS, SKIP_TASK_SCENARIOS_FLAG, type TaskScenario } from "./browser-smoke-tasks";
 import { parseBrowserToolText } from "./browser-snapshot-text";
 
 let cachedPageVersion = 1;
@@ -135,7 +138,9 @@ const server = createServer((request, response) => {
   }
   if (url.pathname === "/focus-navigation") {
     response.setHeader("content-type", "text/html; charset=utf-8");
-    response.end(`<input aria-label="Search" autofocus><a href="/focus-navigation?next">Next page</a>`);
+    response.end(
+      `<input aria-label="Search" autofocus><a href="/focus-navigation?next">Next page</a><a href="/focus-navigation?tab" target="_blank">New tab</a>`,
+    );
     return;
   }
   if (url.pathname === "/popup-parent") {
@@ -783,6 +788,7 @@ const SCENARIOS = [
   "select-postback",
   "file-input-pages",
   "hidden-code-field",
+  "picker-fields",
   "no-scripts",
   "late-draw",
   "upload-quota",
@@ -790,11 +796,12 @@ const SCENARIOS = [
   "tab-sound",
   "styled-radio",
   "screenshot-format",
+  "page-part-proxy",
 ];
 
 void main().catch((error) => {
   process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
-  app.exit(1);
+  process.kill(process.pid, "SIGKILL");
 });
 
 async function main(): Promise<void> {
@@ -802,6 +809,15 @@ async function main(): Promise<void> {
   if (scenario !== undefined && !SCENARIOS.includes(scenario)) {
     throw new Error(`Unknown browser smoke scenario: ${scenario}. Use ${SCENARIOS.join(", ")}.`);
   }
+  const secretPartName = argumentValue("--secret-part=");
+  const secretPart = SECRET_PARTS.find((part) => part === secretPartName);
+  if (secretPartName !== null && (!secretPart || scenario !== "secret-handoff")) {
+    throw new Error(`Use --secret-part with --scenario=secret-handoff and one of ${SECRET_PARTS.join(", ")}.`);
+  }
+  const skipTaskScenarios = process.argv.includes(SKIP_TASK_SCENARIOS_FLAG);
+  const runUnlessTask = async (_name: TaskScenario, run: () => Promise<void>): Promise<void> => {
+    if (!skipTaskScenarios) await run();
+  };
   const googleLive = process.argv.includes("--google-live");
   const xLive = process.argv.includes("--x-live");
   const whatsappLive = process.argv.includes("--whatsapp-live");
@@ -880,7 +896,7 @@ async function main(): Promise<void> {
         } else if (scenario === "agent-tab-background") {
           await runAgentTabBackgroundScenario(browser, origin);
         } else if (scenario === "secret-handoff") {
-          await runSecretHandoffScenario(browser, origin, downloadsRoot);
+          await runSecretHandoffScenario(browser, origin, downloadsRoot, secretPart);
         } else if (scenario === "tool-boundary") {
           await runToolBoundaryScenario(browser, origin);
         } else if (scenario === "redirect-navigation") {
@@ -905,6 +921,8 @@ async function main(): Promise<void> {
           await runFileInputPagesScenario(browser, origin, temporaryRoot);
         } else if (scenario === "hidden-code-field") {
           await runHiddenCodeFieldScenario(browser, origin);
+        } else if (scenario === "picker-fields") {
+          await runPickerFieldScenario(browser, origin);
         } else if (scenario === "late-draw") {
           await runLateDrawScenario(browser, origin);
         } else if (scenario === "site-data") {
@@ -920,6 +938,8 @@ async function main(): Promise<void> {
           await runStyledRadioScenario(browser, origin);
         } else if (scenario === "screenshot-format") {
           await runScreenshotFormatScenario(browser, origin, temporaryRoot);
+        } else if (scenario === "page-part-proxy") {
+          await runPagePartProxyScenario(temporaryRoot);
         } else {
           const { tab, contents } = await openTabWithContents(browser, `${origin}/v2`, "smoke-thread", "smoke-bot");
           try {
@@ -940,22 +960,25 @@ async function main(): Promise<void> {
             await runCauseEffect(browser.close(tab.id));
           }
         }
-        process.stdout.write(`BrowserHost: ${scenario} scenario passed.\n`);
+        process.stdout.write(`BrowserHost: ${[scenario, secretPart].filter(Boolean).join(" ")} scenario passed.\n`);
       } finally {
         await runCauseEffect(browser.destroy());
         window.destroy();
       }
       return;
     }
-    await trackStep("the cookie banner scenario", () => runCookieBannerScenario(browser, origin));
-    await runTypingFocusScenario(browser, origin);
-    await runTypingAtFocusScenario(browser, origin);
-    await runStuckPageTakeoverScenario(browser, origin);
-    await runStuckClickWithLiveViewScenario(browser, origin);
-    await runNoScriptsScenario(browser, origin);
-    await runLateDrawScenario(browser, origin);
+    await runUnlessTask("cookie-banner", () =>
+      trackStep("the cookie banner scenario", () => runCookieBannerScenario(browser, origin)),
+    );
+    await runUnlessTask("typing-focus", () => runTypingFocusScenario(browser, origin));
+    await runUnlessTask("typing-at-focus", () => runTypingAtFocusScenario(browser, origin));
+    await runUnlessTask("takeover-stuck-page", () => runStuckPageTakeoverScenario(browser, origin));
+    await runUnlessTask("stuck-click-live-view", () => runStuckClickWithLiveViewScenario(browser, origin));
+    await runUnlessTask("no-scripts", () => runNoScriptsScenario(browser, origin));
+    await runUnlessTask("late-draw", () => runLateDrawScenario(browser, origin));
     await runScreenshotFormatScenario(browser, origin, temporaryRoot);
-    await runSiteDataScenario(browser, origin);
+    await runUnlessTask("page-part-proxy", () => runPagePartProxyScenario(temporaryRoot));
+    await runUnlessTask("site-data", () => runSiteDataScenario(browser, origin));
     const documentChangedTabs: string[] = [];
     const retainedDocumentChanges: Array<{ tabId: string; documentIds: ReadonlySet<string> }> = [];
     browser.onDocumentChanged((tabId, documentIds) => {
@@ -1015,11 +1038,12 @@ async function main(): Promise<void> {
     await waitForMouseInput(browser, tab.id, pageContents);
     process.stdout.write("BrowserHost: snapshot and actions passed.\n");
 
-    await runDoubleClickScenario(browser, origin);
+    await runUnlessTask("controls", () => runDoubleClickScenario(browser, origin));
     await runRedirectNavigationScenario(browser, origin);
-    await runSelectPostbackScenario(browser, origin);
+    await runUnlessTask("select-postback", () => runSelectPostbackScenario(browser, origin));
     await runFileInputPagesScenario(browser, origin, temporaryRoot);
-    await runHiddenCodeFieldScenario(browser, origin);
+    await runUnlessTask("hidden-code-field", () => runHiddenCodeFieldScenario(browser, origin));
+    await runPickerFieldScenario(browser, origin);
     await runStalledOpenScenario(browser, origin);
     const v2Tab = await runCauseEffect(browser.open(`${origin}/v2`, "smoke-thread", "smoke-bot"));
     const v2Contents = webContents
@@ -1436,8 +1460,8 @@ async function main(): Promise<void> {
     const noDomRefs = await v2Contents.executeJavaScript("document.querySelector('[data-openbot-ref]') === null", true);
     if (noDomRefs !== true) throw new Error("V2 snapshot mutated the page DOM.");
     await runControlActions(browser, v2Tab.id, v2Contents);
-    await runKeyboardScenario(browser, origin, temporaryRoot);
-    await runCanvasGridScenario(browser, origin);
+    await runUnlessTask("controls", () => runKeyboardScenario(browser, origin, temporaryRoot));
+    await runUnlessTask("controls", () => runCanvasGridScenario(browser, origin));
     const blockedTab = await runCauseEffect(browser.open(`${origin}/blocking-frame`, "smoke-thread", "smoke-bot"));
     const blockedContents = webContents
       .getAllWebContents()
@@ -1877,7 +1901,7 @@ async function main(): Promise<void> {
       throw new Error("V2 frame upload input identity changed between CDP sessions.");
     }
     await runStagedUploadScenario(browser, v2Tab.id, v2Contents, uploadPath, join(temporaryRoot, "missing-upload.txt"));
-    await runChatUploadQuotaScenario(browser, origin, temporaryRoot);
+    await runUnlessTask("upload-quota", () => runChatUploadQuotaScenario(browser, origin, temporaryRoot));
     await runCauseEffect(browser.setVisible({ visible: true, bounds: { x: 0, y: 0, width: 220, height: 560 } }));
     const narrowFillEnvironment = await callBrowserTool(browser, "set_environment", {
       tabId: v2Tab.id,
@@ -2474,7 +2498,7 @@ async function main(): Promise<void> {
     }
     process.stdout.write("BrowserHost: stalled download release passed.\n");
     await runToolBoundaryScenario(browser, origin);
-    await runPopupScenario(browser, origin);
+    await runUnlessTask("popups", () => runPopupScenario(browser, origin));
     await runAgentTabBackgroundScenario(browser, origin);
     if (!process.argv.includes("--skip-secret-handoff")) await runSecretHandoffScenario(browser, origin);
     await runStyledRadioScenario(browser, origin);
@@ -2583,7 +2607,7 @@ async function main(): Promise<void> {
     }
     await runCauseEffect(legacyBrowser.destroy());
     legacyWindow.destroy();
-    await runSiteDataRestartScenario(origin, temporaryRoot);
+    await runUnlessTask("site-data", () => runSiteDataRestartScenario(origin, temporaryRoot));
     restoredWindow.destroy();
     process.stdout.write("BrowserHost smoke test passed.\n");
   } finally {
@@ -2678,6 +2702,19 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
       { onDialog: () => {} },
     ),
   );
+  let secondFrames = 0;
+  let secondEnded: string | null = null;
+  const stopSecondView = await runCauseEffect(
+    browser.startView(
+      tab.id,
+      () => {
+        secondFrames += 1;
+      },
+      (reason) => {
+        secondEnded = reason;
+      },
+    ),
+  );
   const answerWithin = async (description: string, tool: string, args: DynamicRecord) => {
     const result = await Promise.race([
       callBrowserTool(browser, tool, { tabId: tab.id, ...args }),
@@ -2714,9 +2751,15 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
       true,
     );
     const framesBefore = frames;
+    const secondFramesBefore = secondFrames;
     await contents.executeJavaScript("document.body.style.background = '#c33'", true);
     await waitFor(async () => frames > framesBefore || viewEnded !== null, "the live view of the recovered page");
+    await waitFor(
+      async () => secondFrames > secondFramesBefore || secondEnded !== null,
+      "the second live view of the recovered page",
+    );
     const viewEndedAfterRead = viewEnded;
+    const secondEndedAfterRead = secondEnded;
     const recovered = await answerWithin("a snapshot of the recovered page", "snapshot", { image: "never" });
     await clickAndGetStuck("Hold");
     releasePage();
@@ -2730,6 +2773,7 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
       stuckReadNamesReload,
       pageState,
       viewEndedAfterRead,
+      secondEndedAfterRead,
       recovered: recovered.success,
       reloaded: reloaded.success,
     };
@@ -2742,12 +2786,14 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
       stuckReadNamesReload: true,
       pageState: "kept draft|1",
       viewEndedAfterRead: null,
+      secondEndedAfterRead: null,
       recovered: true,
       reloaded: true,
     });
     process.stdout.write("BrowserHost: a stuck click with an open live view leaves the tab usable.\n");
   } finally {
     releasePage();
+    await runCauseEffect(stopSecondView());
     await runCauseEffect(stopView());
     await runCauseEffect(browser.close(tab.id));
   }
@@ -3403,6 +3449,47 @@ async function runTabSoundScenario(browser: BrowserHost, origin: string, window:
   }
 }
 
+async function readNewTabFocus(
+  browser: BrowserHost,
+  tabId: string,
+  contents: WebContents,
+  window: BrowserWindow,
+): Promise<{ agentClickKeptAppFocus: boolean; personClickFocusedNewTab: boolean }> {
+  const focusedWhenNewTabLoads = async (openTab: () => Promise<void>) => {
+    let focused: WebContents | null = null;
+    const loaded = new Promise<WebContents>((resolve) =>
+      app.once("web-contents-created", (_event, created) =>
+        created.once("did-navigate", () => {
+          focused = webContents.getFocusedWebContents();
+          resolve(created);
+        }),
+      ),
+    );
+    const earlierTabIds = new Set(browser.listTabs().map((tab) => tab.id));
+    await openTab();
+    const created = await loaded;
+    const newTab = await waitForValue(() => browser.listTabs().find((tab) => !earlierTabIds.has(tab.id)));
+    await runCauseEffect(browser.close(newTab.id));
+    return { focused, created };
+  };
+  const agentClick = await focusedWhenNewTabLoads(async () => {
+    const result = await callBrowserTool(browser, "click", {
+      tabId,
+      target: { kind: "role", role: "link", name: "New tab", exact: true },
+    });
+    if (!result.success) throw new Error(`The new tab click failed: ${toolError(result)}`);
+  });
+  contents.focus();
+  await waitFor(async () => webContents.getFocusedWebContents() === contents, "page focus for a new tab");
+  const personClick = await focusedWhenNewTabLoads(async () => {
+    await contents.executeJavaScript("document.querySelector('a[target]').click()", true);
+  });
+  return {
+    agentClickKeptAppFocus: agentClick.focused === window.webContents,
+    personClickFocusedNewTab: personClick.focused === personClick.created,
+  };
+}
+
 async function runFocusScenario(browser: BrowserHost, origin: string, window: BrowserWindow): Promise<void> {
   await focusAppWindow(window);
   const { tab: sameWindowTab, contents: sameWindowContents } = await openTabWithContents(
@@ -3461,6 +3548,7 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
   });
   if (!afterFragment.success) throw new Error(`The navigation after a fragment failed: ${toolError(afterFragment)}`);
   sameWindowFocus.afterFragment = webContents.getFocusedWebContents() === window.webContents;
+  const newTabFocus = await readNewTabFocus(browser, sameWindowTab.id, sameWindowContents, window);
   await runCauseEffect(browser.close(sameWindowTab.id));
   window.webContents.focus();
   await waitFor(async () => webContents.getFocusedWebContents() === window.webContents, "app window focus for open");
@@ -3478,7 +3566,7 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
   await writeFile(
     ".openbot-build/browser-focus-same-window.json",
     JSON.stringify(
-      { sameWindowFocus, appWindowBlurs, hiddenAddressKeptAppFocus, addressFocusedTab, openedFocusedTab },
+      { sameWindowFocus, appWindowBlurs, newTabFocus, hiddenAddressKeptAppFocus, addressFocusedTab, openedFocusedTab },
       null,
       2,
     ),
@@ -3488,6 +3576,10 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
     throw new Error(`Agent navigation took focus from the app window: ${lost.map(([name]) => name).join(", ")}.`);
   if (appWindowBlurs > 0)
     throw new Error(`Agent navigation took focus from the app window ${appWindowBlurs} times before it came back.`);
+  if (!newTabFocus.agentClickKeptAppFocus)
+    throw new Error("A new tab from an agent click took the focus from the app window until its page loaded.");
+  if (!newTabFocus.personClickFocusedNewTab)
+    throw new Error("A new tab from a click of the person did not have focus when its page loaded.");
   if (!hiddenAddressKeptAppFocus)
     throw new Error("A page that loaded in a hidden view took focus from the app window.");
   if (!addressFocusedTab)
@@ -4129,6 +4221,87 @@ async function runLiveViewScenario(browser: BrowserHost, tabId: string, contents
     `${JSON.stringify({ captured, delivered: afterStop }, null, 2)}\n`,
   );
   await runLiveViewPageCopy(browser, tabId, contents);
+  await runLiveViewWithTwoViewers(browser, contents);
+}
+
+async function runLiveViewWithTwoViewers(browser: BrowserHost, source: WebContents): Promise<void> {
+  const { tab, contents } = await openTabWithContents(
+    browser,
+    new URL("/", source.getURL()).href,
+    "smoke-thread",
+    "smoke-bot",
+  );
+  const pageSize = { width: 1_800, height: 1_000 };
+  const phoneLimit = 1_280;
+  const watch = async (frameSize?: { width: number; height: number }) => {
+    const seen: { frames: number; width: number; ended: string | null } = { frames: 0, width: 0, ended: null };
+    const stop = await runCauseEffect(
+      browser.startView(
+        tab.id,
+        (frame) => {
+          seen.frames += 1;
+          seen.width = nativeImage.createFromBuffer(Buffer.from(frame.image)).getSize().width;
+        },
+        (reason) => {
+          seen.ended = reason;
+        },
+        { viewport: pageSize, ...(frameSize ? { frameSize } : {}) },
+      ),
+    );
+    return { seen, stop: () => runCauseEffect(stop()) };
+  };
+  const expectWidth = async (
+    view: { seen: { width: number } },
+    fits: (width: number) => boolean,
+    description: string,
+  ) => {
+    await waitFor(async () => fits(view.seen.width), description).catch((error: unknown) => {
+      throw new Error(`No ${description}: the last one was ${view.seen.width} px wide.`, { cause: error });
+    });
+  };
+  let color = 0;
+  const nextFrame = async (views: Array<{ seen: { frames: number } }>, description: string) => {
+    const before = views.map((view) => view.seen.frames);
+    color += 1;
+    await contents.executeJavaScript(`document.body.style.background = 'rgb(${color * 20}, 80, 80)'`, true);
+    await waitFor(async () => views.every((view, index) => view.seen.frames > (before[index] ?? 0)), description);
+  };
+  try {
+    const desktop = await watch(pageSize);
+    await expectWidth(desktop, (width) => width > phoneLimit, "large picture in the first live view of a still page");
+    const firstPhone = await watch();
+    await waitFor(async () => firstPhone.seen.frames > 0, "a second live view of a still page");
+    await nextFrame([desktop, firstPhone], "both live views of one tab");
+    await expectWidth(firstPhone, (width) => width === phoneLimit, "picture that fits the smaller live view");
+    const sharedWidths = [desktop.seen.width, firstPhone.seen.width];
+    await firstPhone.stop();
+    await nextFrame([desktop], "the live view that stays when the second one closes");
+    await expectWidth(desktop, (width) => width > phoneLimit, "large picture when the smaller live view closes");
+    const desktopWidth = desktop.seen.width;
+    const phone = await watch();
+    await desktop.stop();
+    await nextFrame([phone], "the smaller live view when the larger one closes");
+    const later = await watch();
+    await waitFor(async () => later.seen.frames > 0, "a later live view of a still page");
+    await phone.stop();
+    await nextFrame([later], "the live view that stays when the first one closes");
+    await later.stop();
+    const stopped = later.seen.frames;
+    const reopened = await watch();
+    await nextFrame([reopened], "a live view after all others closed");
+    await reopened.stop();
+    const report = {
+      sharedWidths,
+      desktopWidth,
+      framesAfterStop: later.seen.frames - stopped,
+      ended: [desktop, firstPhone, phone, later, reopened].map((view) => view.seen.ended),
+    };
+    await writeFile(".openbot-build/browser-live-view-two-viewers.json", `${JSON.stringify(report, null, 2)}\n`);
+    assert.equal(report.framesAfterStop, 0);
+    assert.deepEqual(report.ended, [null, null, null, null, null]);
+  } finally {
+    await runCauseEffect(browser.close(tab.id));
+  }
 }
 
 async function runLiveViewPageCopy(browser: BrowserHost, tabId: string, contents: WebContents): Promise<void> {

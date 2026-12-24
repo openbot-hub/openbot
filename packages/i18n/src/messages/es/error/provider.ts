@@ -581,6 +581,10 @@ export const messages = {
     "Claude rechazó el token de inicio de sesión de CLAUDE_CODE_OAUTH_TOKEN. Iniciar sesión de nuevo no lo reemplaza. Quita o cambia la variable en el entorno o en los ajustes de Claude Code del ordenador que ejecuta OpenBot y reinicia OpenBot.",
   "error.provider.claudeEnvTokenRefusedSetting":
     "Claude rechazó el token de inicio de sesión de CLAUDE_CODE_OAUTH_TOKEN, en la sección Entorno de los ajustes de Claude. Iniciar sesión de nuevo no lo reemplaza. Quita o cambia la variable allí y envía tu mensaje de nuevo.",
+  "error.provider.codexWorkspaceNoCredit":
+    "Tu espacio de trabajo de ChatGPT no tiene créditos. Son créditos de ChatGPT, no de OpenBot. Añade créditos al espacio de trabajo en tu cuenta de ChatGPT o selecciona otro modelo en el menú de modelos del agente.",
+  "error.provider.codexWorkspaceMemberNoCredit":
+    "Tu espacio de trabajo de ChatGPT no tiene créditos. Son créditos de ChatGPT, no de OpenBot. Pide al propietario del espacio de trabajo de ChatGPT que añada créditos o selecciona otro modelo en el menú de modelos del agente.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code usa una clave de API de Anthropic que no es válida en lugar de tu plan de Claude. Quita la clave de la configuración de Claude Code o de las variables de entorno y luego reinicia OpenBot.",
   "error.provider.claudeCustomEndpointBilling":
@@ -880,6 +884,8 @@ export const messages = {
   "error.provider.museConnectionFailed":
     "Falló la conexión con Muse Code. Reanuda la conversación para recuperar su historial guardado.",
   "error.provider.museChatStopped": "Muse Code se detuvo durante esta respuesta. Envía tu mensaje de nuevo.",
+  "error.provider.museSessionInUse":
+    "Muse Code todavía mantiene este chat abierto desde un inicio anterior, así que no puede continuarlo ahora. Espera un minuto y vuelve a enviar tu mensaje. Si no funciona, reinicia OpenBot en el equipo donde se ejecuta este agente.",
   "error.provider.museUnknownSession": "Sesión de Muse Code desconocida.",
   "error.provider.museInvalidToolResult": "Resultado de herramienta de OpenBot no válido.",
   "error.provider.museMcpRequired": "Muse Code debe admitir servidores MCP de sesión.",

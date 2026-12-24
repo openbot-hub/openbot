@@ -576,6 +576,10 @@ export const messages = {
     "Claude menolak token masuk di CLAUDE_CODE_OAUTH_TOKEN. Masuk lagi tidak menggantikannya. Hapus atau ganti variabel itu di lingkungan atau pengaturan Claude Code pada komputer yang menjalankan OpenBot, lalu mulai ulang OpenBot.",
   "error.provider.claudeEnvTokenRefusedSetting":
     "Claude menolak token masuk di CLAUDE_CODE_OAUTH_TOKEN, di bagian Lingkungan pada pengaturan Claude. Masuk lagi tidak menggantikannya. Hapus atau ganti variabel itu di sana, lalu kirim pesan Anda lagi.",
+  "error.provider.codexWorkspaceNoCredit":
+    "Ruang kerja ChatGPT Anda kehabisan kredit. Ini kredit ChatGPT, bukan kredit OpenBot. Tambahkan kredit ke ruang kerja di akun ChatGPT Anda atau pilih model lain di menu model agen.",
+  "error.provider.codexWorkspaceMemberNoCredit":
+    "Ruang kerja ChatGPT Anda kehabisan kredit. Ini kredit ChatGPT, bukan kredit OpenBot. Minta pemilik ruang kerja ChatGPT untuk menambahkan kredit atau pilih model lain di menu model agen.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code menggunakan kunci API Anthropic yang tidak valid sebagai pengganti paket Claude Anda. Hapus kunci dari pengaturan Claude Code atau variabel lingkungan, lalu mulai ulang OpenBot.",
   "error.provider.claudeCustomEndpointBilling":
@@ -871,6 +875,8 @@ export const messages = {
   "error.provider.museConnectionFailed":
     "Koneksi Muse Code gagal. Lanjutkan percakapan untuk memulihkan riwayat yang tersimpan.",
   "error.provider.museChatStopped": "Muse Code berhenti saat menulis balasan ini. Kirim ulang pesan Anda.",
+  "error.provider.museSessionInUse":
+    "Muse Code masih membuka obrolan ini dari proses sebelumnya, jadi belum bisa melanjutkannya sekarang. Tunggu satu menit, lalu kirim ulang pesan Anda. Jika tidak berhasil, mulai ulang OpenBot di komputer yang menjalankan agen ini.",
   "error.provider.museUnknownSession": "Sesi Muse Code tidak dikenal.",
   "error.provider.museInvalidToolResult": "Hasil alat OpenBot tidak valid.",
   "error.provider.museMcpRequired": "Muse Code harus mendukung server MCP sesi.",

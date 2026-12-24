@@ -42,6 +42,7 @@ import {
   type ChatLengthHold,
   createChatLengthHold,
 } from "@openbot/ui/features/conversation/chat-length-hold";
+import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
 import type { AgentThreadVoice, AgentThreadVoiceCall } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
@@ -172,10 +173,12 @@ function onlySentCopy(rows: readonly AgentMessage[], send: PendingSend): AgentMe
 }
 
 function newRowsAtEnd(
-  rows: readonly AgentMessage[],
+  shownRows: readonly AgentMessage[],
   drawnBefore: ReadonlyMap<VirtualItem["key"], number>,
   rowKeys: ReadonlyMap<string, string>,
 ): readonly AgentMessage[] {
+  const placedFiles = answersAbovePlacedFiles(shownRows);
+  const rows = placedFiles.size === 0 ? shownRows : shownRows.filter((row) => !placedFiles.has(row.id));
   for (let index = rows.length - 1; index >= Math.max(0, rows.length - NEW_ROWS_LIMIT); index -= 1) {
     const row = rows[index];
     if (!row) return [];
@@ -3613,6 +3616,14 @@ export function createConversationViewScope(props: ConversationProps) {
     const callAgent = () =>
       props.agent?.id === agentId ? props.agent : props.agents.find((item) => item.id === agentId);
     const speak = taskId === null ? undefined : untrack(() => props.threads?.side.thread(taskId)?.onSpeak);
+    const callProvider = () => {
+      const threads = props.threads;
+      const task =
+        taskId === null
+          ? undefined
+          : (threads?.side.thread(taskId)?.task ?? threads?.tasks.find((item) => item.id === taskId));
+      return task?.model?.provider ?? callAgent()?.provider;
+    };
     return createVoiceConversation({
       agentId,
       taskId,
@@ -3630,7 +3641,7 @@ export function createConversationViewScope(props: ConversationProps) {
           ? actions.submitMessage(draft, target, submittedSnapshot, voice)
           : speakToThread(agentId, taskId, speak, draft.text),
       serverOnline: () => props.server?.kind !== "remote" || props.server.state === "online",
-      progressUpdate: (message) => !channel && isProgressBubbleItemId(message.id, props.agent?.provider),
+      progressUpdate: (message) => !channel && isProgressBubbleItemId(message.id, callProvider()),
       keepsRecording: !channel && taskId === null,
       inChannel: Boolean(channel),
       agentName: () => (channel ? channel.voiceAgent() : callAgent())?.name,

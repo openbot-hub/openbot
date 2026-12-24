@@ -511,6 +511,10 @@ export const messages = {
     "Claude 拒絕了 CLAUDE_CODE_OAUTH_TOKEN 中的登入令牌。重新登入不會替換它。請在執行 OpenBot 的電腦的環境或 Claude Code 設定中刪除或替換該變數，然後重新啟動 OpenBot。",
   "error.provider.claudeEnvTokenRefusedSetting":
     "Claude 拒絕了 Claude 設定「環境」部分中 CLAUDE_CODE_OAUTH_TOKEN 的登入令牌。重新登入不會替換它。請在那裡刪除或替換該變數，然後重新發送訊息。",
+  "error.provider.codexWorkspaceNoCredit":
+    "你的 ChatGPT 工作區的額度已用完。這是 ChatGPT 額度，不是 OpenBot 額度。請在你的 ChatGPT 帳戶中為工作區新增額度，或在智慧體的模型選單中選擇其他模型。",
+  "error.provider.codexWorkspaceMemberNoCredit":
+    "你的 ChatGPT 工作區的額度已用完。這是 ChatGPT 額度，不是 OpenBot 額度。請讓 ChatGPT 工作區的所有者新增額度，或在智慧體的模型選單中選擇其他模型。",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code 正在使用一個無效的 Anthropic API 金鑰，而不是你的 Claude 方案。請從 Claude Code 設定或環境變數中移除該金鑰，然後重新啟動 OpenBot。",
   "error.provider.claudeCustomEndpointBilling":
@@ -774,6 +778,8 @@ export const messages = {
   "error.provider.museRequestUnsupported": "Muse Code 伺服器請求不受支援。",
   "error.provider.museConnectionFailed": "Muse Code 連線失敗。請恢復該對話，以找回它已儲存的歷史。",
   "error.provider.museChatStopped": "Muse Code 在這次回覆中停止了。請重新發送你的訊息。",
+  "error.provider.museSessionInUse":
+    "Muse Code 仍在保持之前啟動時開啟的這個聊天，所以現在無法繼續。請等一分鐘後重新發送訊息。如果仍然不行，請在執行這個智慧體的電腦上重新啟動 OpenBot。",
   "error.provider.museUnknownSession": "找不到這個 Muse Code 會話。",
   "error.provider.museInvalidToolResult": "OpenBot 工具結果無效。",
   "error.provider.museMcpRequired": "Muse Code 需要支援會話級別的 MCP 伺服器。",

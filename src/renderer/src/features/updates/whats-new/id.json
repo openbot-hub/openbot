@@ -1,11 +1,68 @@
 [
   {
-    "version": "0.96.1",
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": ["Perbarui server yang Anda ikuti ke versi 0.96.3 untuk menggunakan fitur dan perbaikan server baru."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "File yang dilampirkan agen ke balasan kini muncul di bawah teks. Sebelumnya, file muncul di atasnya."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Gambar di obrolan, gambar agen, dan logo server muncul lagi setelah OpenBot dimulai. Sebelumnya, gambar bisa tidak muncul sampai jendela dimuat ulang.",
+          "Pesan yang Anda kirim tepat saat agen Claude selesai kini mendapat jawaban. Sebelumnya, pesan bisa tampak terkirim tetapi tidak dijawab.",
+          "Agen dapat membaca Kalender Apple lagi di Mac dengan banyak kalender. macOS bertanya sekali apakah OpenBot boleh menggunakan kalender Anda: izinkan akses penuh.",
+          "Agen mengisi nilai yang benar di kolom tanggal, waktu, dan warna di situs web. Sebelumnya, agen bisa mengisi tanggal yang salah lalu melanjutkan."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [
-      "Perbarui server yang Anda ikuti ke versi 0.96.1 untuk menggunakan fitur dan perbaikan server baru.",
-      "Masuk lagi ke Mistral di setiap Mac yang menjalankan agen Mistral. Setelah itu, agen dengan “Hanya ruang kerja” tetap masuk."
+      "Perbarui server yang Anda ikuti ke versi 0.96.2 untuk menggunakan fitur dan perbaikan server baru.",
+      "Masuk lagi ke Mistral di setiap Mac yang menjalankan agen Mistral. Setelah itu, agen dengan “Hanya ruang kerja” tetap masuk.",
+      "Folder sebuah saluran kini hanya berlaku di saluran tersebut. Jika agen juga memerlukan folder seperti itu di obrolannya sendiri, tambahkan di Pengaturan agen > Folder."
     ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Arsipkan utas lama sebuah agen dalam satu langkah. Buka daftar utas dan pilih “Arsipkan utas selesai”. “Urungkan” akan membuka kembali utas tersebut.",
+          "Tambahkan keahlian ke setiap agen baru secara otomatis. Di Marketplace, buka keahlian, pilih “Tambahkan ke agen”, lalu aktifkan “Tambahkan juga ke agen baru”.",
+          "Atur bahasa pengenalan ucapan di server yang Anda ikuti. Buka Pengaturan server > Pengaturan bawaan agen > Pengenalan ucapan."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Obrolan panjang bereaksi lebih cepat saat Anda mengetik dan saat pesan masuk. Pada peluncuran pertama setelah pembaruan ini, mungkin butuh beberapa detik lebih lama.",
+          "Agen dapat membuka halaman di Chrome Anda sendiri saat Anda memintanya di aplikasi. Ekstensi OpenBot harus terhubung dan “Bagikan tab browser” harus aktif."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "File yang melebihi batas lampiran kini tampil sebagai kartu merah di kotak pesan. Sebelumnya, OpenBot bisa mengirim pesan Anda tanpa file tersebut.",
+          "Tombol “Hentikan” langsung tampil saat agen mulai bekerja lagi. Sebelumnya, ini bisa memakan waktu hingga 30 detik.",
+          "Saat Anda mengganti kunci API atau kata sandi untuk satu agen, nilai baru tetap tersimpan. Sebelumnya, nilai lama bisa kembali.",
+          "Agen ChatGPT tetap bekerja setelah model menolak gambar.",
+          "OpenBot menyimpan kata terakhir Anda saat Anda mengakhiri percakapan suara.",
+          "“Segarkan penggunaan” mendapatkan angka baru dari penyedia. Sebelumnya, angka yang sama bisa tampil hingga 4 menit.",
+          "Di Mac, perintah dari agen dapat meminta akses ke kamera. Sistem hanya menanyakannya sekali."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
     "groups": [
       {
         "type": "added",
