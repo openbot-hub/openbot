@@ -129,6 +129,7 @@ export const messages = defineMessages("connector", {
   "connector.slack.connectStepReturn": "This dialog continues when Slack is done",
   "connector.slack.connectInSlack": "Connect in Slack",
   "connector.slack.connectWaiting": "Waiting for Slack. Finish the install in your browser.",
+  "connector.slack.connectFailed": "Slack did not finish connecting. Select the button below to try again.",
   "connector.slack.agentStepTitle": "Add the Slack Orchestrator",
   "connector.slack.agentStepDescription":
     "This new agent answers everything that people send to @OpenBot in {workspace}.",
@@ -210,6 +211,7 @@ export const messages = defineMessages("connector", {
   "connector.discord.connectStepReturn": "This dialog continues when Discord is done",
   "connector.discord.connectInDiscord": "Connect in Discord",
   "connector.discord.connectWaiting": "Waiting for Discord. Finish the authorization in your browser.",
+  "connector.discord.connectFailed": "Discord did not finish connecting. Select the button below to try again.",
   "connector.discord.agentStepTitle": "Add the Discord Orchestrator",
   "connector.discord.agentStepDescription":
     "This new agent answers everything that people send to @OpenBot in {workspace}.",

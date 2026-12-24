@@ -502,6 +502,7 @@ import {
 } from "./media-approval-credits-preference-store";
 import { MemoryReviewPreferenceStore } from "./memory-review-preference-store";
 import { MessagingCredentialStore } from "./messaging-credential-store";
+import { MessagingInstallAttempts } from "./messaging-install-attempts";
 import { createModelReasoningSupport, MODEL_REASONING_RETRY_WAITS_MS } from "./model-reasoning-probe";
 import { ModelReleaseCatalog, ModelVisibility } from "./model-visibility";
 import { createNearIntentsGateway } from "./near-intents-gateway";
@@ -913,6 +914,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   mcpOAuth: McpOAuth;
   signInRelayClient: SignInRelayClient;
   localSignInPages: LocalSignInPages;
+  messagingInstallAttempts: MessagingInstallAttempts;
   relayedMessagingInstalls: RelayedMessagingInstalls;
   relayedNearSignatures: RelayedNearSignatures;
   nearSigningPageOrigin: string;
@@ -6228,6 +6230,7 @@ export async function createApplicationServices({
     mcpOAuth,
     signInRelayClient,
     localSignInPages,
+    messagingInstallAttempts: new MessagingInstallAttempts(),
     relayedMessagingInstalls: new RelayedMessagingInstalls(remoteServers),
     relayedNearSignatures: new RelayedNearSignatures(remoteServers),
     nearSigningPageOrigin,

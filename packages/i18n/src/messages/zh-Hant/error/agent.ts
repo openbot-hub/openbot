@@ -112,6 +112,8 @@ export const messages = {
   "error.agent.copyNameFailed": "OpenBot 無法為助手副本建立唯一的名稱。",
   "error.agent.endpointRemoved": "該助手使用的端點已被移除。請為它選擇其他模型。",
   "error.agent.turnStalled": "{provider} 停止了響應，因此 OpenBot 結束了這一輪。請重新發送訊息，或選擇其他模型。",
+  "error.agent.endpointUnreachable":
+    "執行此助手的電腦無法連線到 {provider}，因此 OpenBot 結束了該輪次。請確認 {provider} 正在執行且此電腦可以訪問它，或選擇其他模型。",
   "error.agent.stepStalled": "步驟「{detail}」長時間沒有進展，因此 OpenBot 結束了該輪次。請重新發送訊息。",
   "error.agent.promptCancelled": "{provider} 在開始處理前取消了這條訊息。請重新發送訊息。",
   "error.agent.toolLoopStopped":

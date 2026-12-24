@@ -47,6 +47,7 @@ import type { ProviderTempOptions } from "./../provider-temp";
 import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { stopProcessTree } from "../windows-process-tree";
 import {
+  ACCOUNT_USAGE_READ_TIMEOUT_MS,
   asksForAccountVerification,
   type ModelAccountUsage,
   normalizeAccountUsage,
@@ -61,7 +62,7 @@ import { lightModelId } from "./model-choice";
 import type { ProviderAccountStore, StoredProviderAccount, StoredProviderAccountPool } from "./provider-account-store";
 import { ProviderProcessFailed, waitForSignInProcess, waitForSuccessfulProcess } from "./provider-status";
 import { providerLabel } from "./thread-items";
-import { UsageReadGate } from "./usage-read-gate";
+import { PacedUsageReads, UsageReadGate } from "./usage-read-gate";
 
 const logger = createOpenBotLogger("provider-accounts");
 
@@ -196,6 +197,7 @@ export class ProviderAccounts {
   readonly #checkPermits = Semaphore.makeUnsafe(ACCOUNT_CLI_CONCURRENCY);
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
   readonly #usageGates = new Map<string, UsageReadGate>();
+  readonly #stoppedUsage = new PacedUsageReads();
   readonly #usageFailures = new Map<string, AccountUsageReadFailedReason | null>();
   readonly #usageForgets = new Map<string, number>();
   readonly #models = new Map<string, AgentModelOption[]>();
@@ -959,6 +961,7 @@ export class ProviderAccounts {
 
   #forgetUsage(accountId: string): void {
     this.#usage.delete(accountId);
+    this.#stoppedUsage.forget(stoppedUsageKey(accountId, ""));
     this.#usageFailures.delete(accountId);
     this.#usageForgets.set(accountId, (this.#usageForgets.get(accountId) ?? 0) + 1);
   }
@@ -970,9 +973,11 @@ export class ProviderAccounts {
     model: string,
   ) {
     const client = this.#host.agentClients(provider, accountId)[0];
-    if (client)
+    const account = this.account(provider, accountId);
+    const read = client ? this.#host.readUsage(client, model) : account && this.#stoppedUsageFor(account, model);
+    if (read)
       return yield* this.#usageGate(accountId).unlessWaiting({
-        read: this.#host.readUsage(client, model),
+        read,
         waiting: (): AccountUsage => ({ limits: [] }),
         retriesSoon: asksForAccountVerification,
       });
@@ -983,6 +988,26 @@ export class ProviderAccounts {
       ? ({ limits, modelWindowUnknown: true } satisfies ModelAccountUsage)
       : ({ limits } satisfies ModelAccountUsage);
   }).bind(this);
+
+  #stoppedUsageFor(
+    account: StoredProviderAccount,
+    model: string,
+  ): Effect.Effect<ModelAccountUsage, ProviderAccountFailed> | undefined {
+    if (homeSupport(account.provider)?.usageLeavesSession || this.#planless(account)) return undefined;
+    if (this.#signIns.has(account.id) || this.#states.get(account.id)?.state === "signed-out")
+      return Effect.succeed({ limits: [] });
+    return this.#stoppedUsage.run(
+      stoppedUsageKey(account.id, model),
+      this.#readStopped(account, model).pipe(
+        Effect.map((reading) => reading?.usage ?? { limits: [] }),
+        Effect.timeoutOrElse({
+          duration: ACCOUNT_USAGE_READ_TIMEOUT_MS,
+          orElse: () => Effect.fail(new ProviderAccountFailed({ cause: new Error("Usage read timed out.") })),
+        }),
+        this.#checkPermits.withPermit,
+      ),
+    );
+  }
 
   readonly usageResets = Effect.fn("ProviderAccounts.usageResets")(function* (
     this: ProviderAccounts,
@@ -1236,6 +1261,15 @@ export class ProviderAccounts {
       const reading = idleRead ? yield* this.#storeReading(account, yield* idleRead, kept?.resetCredits) : null;
       return reading ?? (retry ? this.#keptOrFailedUsage(account) : null);
     }
+    const reading = yield* this.#readStopped(account, model);
+    return reading && (yield* this.#storeReading(account, reading.usage, reading.resetCredits));
+  });
+
+  readonly #readStopped = Effect.fn("ProviderAccounts.readStopped")(function* (
+    this: ProviderAccounts,
+    account: StoredProviderAccount,
+    model: string | undefined,
+  ) {
     const readPlanUsage = keyPlanUsage(account.provider);
     if (readPlanUsage) {
       const key = this.#host.accountKey(account.provider, account.id);
@@ -1243,16 +1277,16 @@ export class ProviderAccounts {
       const rateLimits = yield* readPlanUsage(key).pipe(
         Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })),
       );
-      return yield* this.#storeReading(account, normalizeAccountUsage(rateLimits, model), null);
+      return { usage: normalizeAccountUsage(rateLimits, model), resetCredits: null };
     }
     const cli = this.#host.cli(account.provider);
     if (!cli) return null;
     return yield* Effect.acquireUseRelease(
       this.#host.authenticate(account.provider, cli, this.environment(account)),
       ({ client }) =>
-        Effect.gen({ self: this }, function* () {
-          return yield* this.#storeUsage(account, client, yield* this.#host.readUsage(client, model));
-        }),
+        this.#host
+          .readUsage(client, model)
+          .pipe(Effect.map((usage) => ({ usage, resetCredits: this.#host.resetCredits(client) }))),
       ({ client }) => this.#host.stopClient(client),
     );
   });
@@ -1560,6 +1594,10 @@ function savedKeyEnvironment(
 
 function isPlanlessKeyAccount(account: StoredProviderAccount): boolean {
   return isKeyAccount(account) && !keyPlanUsage(account.provider);
+}
+
+function stoppedUsageKey(accountId: string, model: string): string {
+  return `${accountId}\u0000${model}`;
 }
 
 function keyPlanUsage(provider: AgentProviderId): ProviderKeyAccountSupport["readPlanUsage"] {

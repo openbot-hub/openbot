@@ -121,6 +121,7 @@ export const messages = {
   "connector.slack.connectStepReturn": "Dialog ini berlanjut setelah proses di Slack selesai",
   "connector.slack.connectInSlack": "Hubungkan di Slack",
   "connector.slack.connectWaiting": "Menunggu Slack. Selesaikan instalasi di browser Anda.",
+  "connector.slack.connectFailed": "Koneksi ke Slack tidak selesai. Pilih tombol di bawah untuk mencoba lagi.",
   "connector.slack.agentStepTitle": "Tambah Slack Orchestrator",
   "connector.slack.agentStepDescription":
     "Agen baru ini menjawab semua pesan yang dikirim pengguna ke @OpenBot di {workspace}.",
@@ -190,6 +191,7 @@ export const messages = {
   "connector.discord.connectStepReturn": "Dialog ini berlanjut setelah proses di Discord selesai",
   "connector.discord.connectInDiscord": "Hubungkan di Discord",
   "connector.discord.connectWaiting": "Menunggu Discord. Selesaikan otorisasi di browser Anda.",
+  "connector.discord.connectFailed": "Koneksi ke Discord tidak selesai. Pilih tombol di bawah untuk mencoba lagi.",
   "connector.discord.agentStepTitle": "Tambah Discord Orchestrator",
   "connector.discord.agentStepDescription":
     "Agen baru ini menjawab semua pesan yang dikirim pengguna ke @OpenBot di {workspace}.",

@@ -235,6 +235,8 @@ const ACP_TURN_STALL_MS = 5 * 60_000;
 const ACP_COMPACTION_STALL_MS = 60 * 60_000;
 
 const ACP_MODEL_RETRY_GRACE = 1.2;
+const ACP_ENDPOINT_CHECK_MS = 60_000;
+const ACP_ENDPOINT_RECHECK_MS = 5_000;
 
 const ACP_FIRST_UPDATE_MS = 3 * 60_000;
 
@@ -799,6 +801,7 @@ export interface AcpProviderOptions {
   fitImage?: ImageFitter | null | undefined;
   turnStallMs?: number;
   firstUpdateMs?: number;
+  endpointCheckMs?: number;
   reportMcpDrops?: McpDropReporter | undefined;
   mcpToolRuntimes?: McpToolRuntimeSource | undefined;
   mcpEndpoint?: McpEndpointSource | undefined;
@@ -5972,6 +5975,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const agentLimit = this.options.turnStallMs ?? this.#flavor.turnStallMs ?? ACP_TURN_STALL_MS;
     const grace = this.#flavor.modelRetryUpdate ? ACP_MODEL_RETRY_GRACE : 1;
     let answeredAt = 0;
+    let checkedAt = 0;
     while (thread.activeTurn === turn && !turn.completing && !turn.stopped) {
       const limit = this.#modelStallMs(thread, agentLimit) * grace;
       if (this.#flavor.promptOpenForBackgroundTasks) {
@@ -5990,13 +5994,35 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const silentFor = Date.now() - turn.lastActivityAt;
       const silenceLimit = this.#silenceLimit(thread, turn, limit) + (turn.retryWaitMs ?? 0);
       if (silentFor < silenceLimit) {
-        const asleep = yield* sleepMeasuringSystemSleep(Math.min(silenceLimit - silentFor, limit, ACP_STALL_CHECK_MS));
-        turn.lastActivityAt = skipSystemSleep(turn.lastActivityAt, asleep);
-        continue;
+        const endpoint = this.options.customEndpoint?.(thread.currentModelId);
+        const checkIn = this.#endpointCheckIn(turn, endpoint, checkedAt);
+        if (checkIn > 0 || !endpoint?.answers) {
+          const asleep = yield* sleepMeasuringSystemSleep(
+            Math.min(silenceLimit - silentFor, limit, checkIn, ACP_STALL_CHECK_MS),
+          );
+          turn.lastActivityAt = skipSystemSleep(turn.lastActivityAt, asleep);
+          if (checkedAt > 0) checkedAt = skipSystemSleep(checkedAt, asleep);
+          continue;
+        }
+        checkedAt = Date.now();
+        const recheckMs = Math.min(this.options.endpointCheckMs ?? ACP_ENDPOINT_CHECK_MS, ACP_ENDPOINT_RECHECK_MS);
+        const unreachable =
+          !(yield* endpoint.answers) && !(yield* Effect.sleep(recheckMs).pipe(Effect.andThen(endpoint.answers)));
+        if (!unreachable || turn.lastActivityAt >= checkedAt || !waitsOnModel(turn)) continue;
+        if (thread.activeTurn !== turn || turn.completing || turn.stopped) return;
+        this.emit("diagnostic", `${this.#label} could not connect to its model endpoint; ending turn ${turn.id}.`);
+        const failure = sourceText("error.agent.endpointUnreachable", { provider: this.#providerName(thread) });
+        return yield* this.#endStalledTurn(thread, turn, silentFor, limit, "network", failure);
       }
       yield* this.#endStalledTurn(thread, turn, silentFor, limit);
     }
   });
+
+  #endpointCheckIn(turn: AcpTurn, endpoint: AcpCustomEndpoint | null | undefined, checkedAt: number): number {
+    if (!endpoint?.answers || !waitsOnModel(turn)) return Number.POSITIVE_INFINITY;
+    const checkMs = this.options.endpointCheckMs ?? ACP_ENDPOINT_CHECK_MS;
+    return Math.max(turn.lastActivityAt, checkedAt) + checkMs - Date.now();
+  }
 
   readonly #endStalledTurn = Effect.fn("AcpAgentClient.endStalledTurn")(function* (
     this: AcpAgentClient,
@@ -6004,18 +6030,19 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn: AcpTurn,
     silentFor: number,
     limit: number,
+    cause: CauseCode = "stalled",
+    failure = this.#stallFailure(thread, turn),
   ) {
     if (usageLimitFailure(turn) !== null) {
       yield* this.#endAtUsageLimit(thread, turn);
       return;
     }
     this.emit("diagnostic", `${this.#label} sent nothing for ${silentFor} ms; ending turn ${turn.id}.`);
-    const failure = this.#stallFailure(thread, turn);
     turn.stallCancel = "waiting";
     yield* providerCall(() => this.#sessionConnection(thread).cancel({ sessionId: thread.id })).pipe(Effect.ignore);
     if (turn.task) yield* Fiber.await(turn.task).pipe(Effect.timeoutOption(Math.min(ACP_STOP_GRACE_MS, limit)));
     if (thread.activeTurn !== turn || turn.completing || turn.stopped) return;
-    turn.failureCause = "stalled";
+    turn.failureCause = cause;
     turn.stoppedByOpenBot = true;
     yield* this.#abandonTurn(thread, turn, "failed", failure);
   });
@@ -7903,6 +7930,10 @@ function failureDetail(error: RequestError): string | null {
         ? (data.details ?? data.detail ?? data.message ?? data.error)
         : undefined;
   return typeof detail === "string" && detail ? detail : null;
+}
+
+function waitsOnModel(turn: AcpTurn): boolean {
+  return turn.toolItems.size === 0 && turn.waitingOnUser === 0;
 }
 
 function acpFailureCause(

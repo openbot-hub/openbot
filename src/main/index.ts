@@ -873,6 +873,7 @@ function registerIpcHandlers({
   service,
   signInRelayClient,
   localSignInPages,
+  messagingInstallAttempts,
   relayedMessagingInstalls,
   relayedNearSignatures,
   nearSigningPageOrigin,
@@ -1324,6 +1325,7 @@ function registerIpcHandlers({
     ...messagingIpcHandlers({
       messaging,
       remoteServers,
+      installAttempts: messagingInstallAttempts,
       relayedInstalls: relayedMessagingInstalls,
       openExternal: openLink,
     }),
@@ -1676,6 +1678,16 @@ function receiveMessagingInstall(link: Extract<DeepLink, { kind: "slack-workspac
   const current = services;
   if (!current) return;
   const platform = link.kind === "slack-workspace" ? "slack" : "discord";
+  const attempt = current.messagingInstallAttempts.firstDelivery(platform, link.nonce);
+  const reportFinished = (accepted: boolean) => {
+    if (!attempt) return;
+    if (!accepted && !current.messagingInstallAttempts.isNewest(attempt)) return;
+    sendToRenderer(windowHolder.current, IPC_ENDPOINTS.messaging.installFinished, {
+      platform,
+      serverId: attempt.serverId,
+      accepted,
+    });
+  };
   const completed =
     platform === "slack"
       ? current.messaging.completeSlackWorkspace(link.nonce, link.grant)
@@ -1688,6 +1700,7 @@ function receiveMessagingInstall(link: Extract<DeepLink, { kind: "slack-workspac
     ),
   )
     .then((accepted) => {
+      reportFinished(accepted);
       if (!accepted) {
         logger.warn(
           `A ${platform} install link was not accepted: no install of this run waits for it, or the joined server refused it.`,
@@ -1698,6 +1711,7 @@ function receiveMessagingInstall(link: Extract<DeepLink, { kind: "slack-workspac
       if (window && !window.isDestroyed()) showMainWindow(window);
     })
     .catch((error: unknown) => {
+      reportFinished(false);
       logger.error(`Unable to finish the ${platform} install:`, toLogValue(error));
     });
 }

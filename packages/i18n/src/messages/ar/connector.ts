@@ -153,6 +153,7 @@ export const messages = {
   "connector.slack.connectStepReturn": "يتابع مربع الحوار هذا عندما ينتهي Slack",
   "connector.slack.connectInSlack": "الربط في Slack",
   "connector.slack.connectWaiting": "في انتظار Slack. أكمل التثبيت في المتصفح.",
+  "connector.slack.connectFailed": "لم يكتمل الاتصال مع Slack. اختر الزر أدناه للمحاولة مرة أخرى.",
   "connector.slack.agentStepTitle": "إضافة Slack Orchestrator",
   "connector.slack.agentStepDescription": "يجيب هذا الوكيل الجديد عن كل ما يرسله الأشخاص إلى @OpenBot في {workspace}.",
   "connector.slack.orchestratorName": "Slack Orchestrator",
@@ -247,6 +248,7 @@ export const messages = {
   "connector.discord.connectStepReturn": "يتابع مربع الحوار هذا عندما ينتهي Discord",
   "connector.discord.connectInDiscord": "الربط في Discord",
   "connector.discord.connectWaiting": "في انتظار Discord. أكمل التفويض في المتصفح.",
+  "connector.discord.connectFailed": "لم يكتمل الاتصال مع Discord. اختر الزر أدناه للمحاولة مرة أخرى.",
   "connector.discord.agentStepTitle": "إضافة Discord Orchestrator",
   "connector.discord.agentStepDescription":
     "يجيب هذا الوكيل الجديد عن كل ما يرسله الأشخاص إلى @OpenBot في {workspace}.",

@@ -577,6 +577,7 @@ import type {
   HostMessagingWorkspaceInput,
   HostSetDiscordAccessInput,
   HostSetMessagingEnabledInput,
+  MessagingInstallFinished,
   MessagingOverview,
   MessagingStatusInput,
   MessagingStatusSettings,
@@ -1542,6 +1543,7 @@ export const IPC_ENDPOINTS = {
     hostDisconnectWhatsAppAgent: scopedRequest<WhatsAppAgentWorkspaceInput, void, "required">()(
       "messaging:host-disconnect-whatsapp-agent",
     ),
+    installFinished: event<MessagingInstallFinished>()("messaging:install-finished"),
   },
   hostAdmin: {
     updateIdentity: scopedRequest<UpdateHostIdentityInput, ServerSummary, "required">()("host-admin:update-identity"),
