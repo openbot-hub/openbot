@@ -1891,6 +1891,10 @@ CLI 1.5.18 refuses the browser sign-in with "No browser is available here" when 
 has no `DISPLAY` and no `WAYLAND_DISPLAY`, also when a browser is installed (#17940). Thus the local
 desktop on Linux also offers "Log in with code" for Gemini (`localCodeSignIn: "paste"`), and the
 code sign-in for an added account. While a browser sign-in runs, "Paste the address" replaces it.
+On macOS, the "Paste the address" dialog of the own Gemini sign-in has the action "Log in with code"
+(`codeSignInFromAddressPaste`, #17477). It ends the browser sign-in and starts the code sign-in in the
+same dialog. The Gemini row on a Mac has no code sign-in. `pasteCodeSignInSupported` stays Linux only,
+because the code sign-in of Claude needs the Linux `script` command.
 
 After the Google login, the CLI checks and sets up the account. CLI 1.6.1 sends the Google tab back to
 its local page without `useWebSocket=false`, so that tab is black, and OpenBot cannot change that
@@ -1900,10 +1904,20 @@ the CLI holds the `authenticate` answer for 300 s, then says only "Sign-in timed
 during a sign-in OpenBot reads the log files that this sign-in creates (`antigravitySignInRefusal`)
 and acts on the last `[auth-login] attempt=N done` line with `outcome=error`. `failure_kind` gives a
 refused (`ineligible`, `tos_violation`) or unverified account. For another failure, `error_stage` must be a step after the Google
-login (`token_exchange`, `load_code_assist`, `onboard_user` or `validate`); `error_kind=net_error`
-gives the network text. The CLI does not try such a step again. Back in the browser writes
+login (`token_exchange`, `user_status`, `load_code_assist`, `onboard_user` or `validate`); `error_kind=net_error`
+or `deadline_exceeded` (Google does not answer, seen with 1.5.32, 1.6.1 and 1.6.4) gives the network text. The CLI does not try such a step again. Back in the browser writes
 `outcome=canceled`, and Cancel at Google writes `error_stage=callback`: both keep the sign-in open,
 as does a line that OpenBot does not know. No log text reaches the user.
+
+CLI 1.5.4 writes no `[auth-login]` line. When Google does not answer its token request, it says only
+"Sign-in timed out", 30 to 60 s after the callback. It says the same after 300 s when the browser never
+comes back. So an answer more than 15 s before the end of the 300 s gives the network text, and a later
+one keeps the text of the CLI (#17477). A TLS timeout or a closed connection at
+`oauth2.googleapis.com/token` gives the network text too (`googleTokenRequestUnreachable`), also in the
+code sign-in, which sends the same request. When Google takes that request but never answers, the code
+sign-in of 1.5.4, 1.5.32 and 1.6.1 ends 120 s after the paste with only `couldn't log in: context deadline
+exceeded`; that line gives the network text too, but only after a paste. A wrong code keeps "The sign-in
+did not finish".
 
 The local Server settings > Providers screen offers Connect for both a managed runtime and an
 external runtime. Gemini has no device-code flow, so a remote host signs it in on a page in its

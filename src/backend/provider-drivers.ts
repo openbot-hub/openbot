@@ -34,6 +34,7 @@ import {
   ANTIGRAVITY_ACP_FLAVOR,
   antigravitySignInRefusal,
   GEMINI_DIR_FLAG,
+  geminiCodeSignInFailure,
   geminiSavedKeyLimitFailure,
 } from "./acp-flavor-antigravity";
 import { OPENCODE_ACP_FLAVOR } from "./acp-flavor-opencode";
@@ -466,6 +467,7 @@ const ANTIGRAVITY_CODE_SIGN_IN: ProviderSignInCommand = {
   env: () => ({ ...ANTIGRAVITY_LINK_ONLY_ENV }),
   timeoutMs: CLI_LOGIN_TIMEOUT_MS,
   pipedInput: true,
+  failureText: geminiCodeSignInFailure,
 };
 
 const ANTIGRAVITY_ACCOUNT_CODE_SIGN_IN: ProviderAccountCodeCommand = {
@@ -473,6 +475,7 @@ const ANTIGRAVITY_ACCOUNT_CODE_SIGN_IN: ProviderAccountCodeCommand = {
   env: () => ({ ...ANTIGRAVITY_LINK_ONLY_ENV }),
   timeoutMs: CLI_LOGIN_TIMEOUT_MS,
   pipedInput: true,
+  failureText: geminiCodeSignInFailure,
 };
 
 const CLINE_ARGV: readonly string[] = ["--acp"];
