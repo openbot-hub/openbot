@@ -627,7 +627,7 @@ export const messages = {
   "error.backend.browserCertificateUntrusted":
     "このサイトのセキュリティ証明書が信頼されていないため、ページを開けませんでした。",
   "error.backend.browserPageKeptOpen":
-    "このページに保存されていない変更があるため、ページを開いたままにしました。ページで保存するか、タブを閉じて変更を破棄してください。",
+    "保存されていない変更があるため、このページは開いたままです。保存するか、タブを閉じて破棄してください。",
   "error.backend.browserLowMemory":
     "このサーバーはメモリーが不足しているため、ブラウザーで新しいタブを開けません。タブを閉じるか、ほかのエージェントの作業が終わるまでお待ちください。",
   "error.backend.browserNoMemory":

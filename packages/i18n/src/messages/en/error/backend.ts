@@ -623,7 +623,7 @@ export const messages = defineMessages("error.backend", {
   "error.backend.browserCertificateUntrusted":
     "The security certificate of this site is not trusted, so the page did not open.",
   "error.backend.browserPageKeptOpen":
-    "This page says that it has unsaved changes, so it stayed open. Save them on the page, or close the tab to discard them.",
+    "This page stayed open: it has unsaved changes. Save them, or close the tab to discard them.",
   "error.backend.browserLowMemory":
     "This server is low on memory, so the browser cannot open another tab. Close a tab, or wait for other agents to finish.",
   "error.backend.browserNoMemory":

@@ -629,7 +629,7 @@ export const messages = {
   "error.backend.browserCertificateUntrusted":
     "O certificado de segurança deste site não é confiável, por isso a página não abriu.",
   "error.backend.browserPageKeptOpen":
-    "Esta página informa que há alterações não salvas, por isso continuou aberta. Salve-as na página ou feche a aba para descartá-las.",
+    "A página continuou aberta: há alterações não salvas. Salve-as ou feche a aba para descartá-las.",
   "error.backend.browserLowMemory":
     "Este servidor está com pouca memória, então o navegador não pode abrir outra aba. Feche uma aba ou espere os outros agentes terminarem.",
   "error.backend.browserNoMemory":

@@ -635,7 +635,7 @@ export const messages = {
   "error.backend.browserCertificateUntrusted":
     "Sertifikat keamanan situs ini tidak tepercaya sehingga halaman tidak terbuka.",
   "error.backend.browserPageKeptOpen":
-    "Halaman ini menyatakan ada perubahan yang belum disimpan sehingga tetap terbuka. Simpan perubahan di halaman, atau tutup tab untuk membuangnya.",
+    "Halaman tetap terbuka: ada perubahan yang belum disimpan. Simpan, atau tutup tab untuk membuangnya.",
   "error.backend.browserLowMemory":
     "Memori server ini hampir habis sehingga browser tidak dapat membuka tab lain. Tutup satu tab atau tunggu hingga agen lain selesai.",
   "error.backend.browserNoMemory":

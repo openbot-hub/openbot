@@ -783,6 +783,9 @@ async function main(): Promise<void> {
       assert.doesNotMatch(allText(typed), note);
       for (const target of [{ direction: "reload" }, { direction: "back" }, { url: other }])
         failure(await refusedAtOnce(() => call("navigate", { tabId, ...target })), refusal);
+      const history = allText(await call("snapshot", { tabId }));
+      assert.match(history, refusal);
+      assert.doesNotMatch(history, /close the tab to discard/, "The agent got the text for a person.");
       recordCases("agent-navigation-refused-by-unsaved-page");
 
       const clicked = await refusedAtOnce(() => click(tabId, "#leave"));

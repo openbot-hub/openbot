@@ -587,7 +587,7 @@ export const messages = {
     "이 프로필이 사용하는 컴퓨터는 공개 사이트만 열어요. 로컬 네트워크의 주소는 열지 않아 페이지를 열지 못했어요.",
   "error.backend.browserCertificateUntrusted": "이 사이트의 보안 인증서를 신뢰할 수 없어 페이지를 열지 못했어요.",
   "error.backend.browserPageKeptOpen":
-    "이 페이지에 저장하지 않은 변경사항이 있어 페이지를 그대로 열어 두었어요. 페이지에서 저장하거나, 변경사항을 버리려면 탭을 닫으세요.",
+    "저장하지 않은 변경사항이 있어 페이지가 그대로 열려 있어요. 저장하거나, 탭을 닫아 변경사항을 버리세요.",
   "error.backend.browserLowMemory":
     "이 서버의 메모리가 부족해서 브라우저에서 탭을 더 열 수 없어요. 탭을 닫거나 다른 에이전트가 끝날 때까지 기다리세요.",
   "error.backend.browserNoMemory":

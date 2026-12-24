@@ -533,8 +533,7 @@ export const messages = {
   "error.backend.browserProxyComputerLocalAddress":
     "此配置文件使用的计算机只打开公共网站。它不打开本地网络上的地址，因此页面没有打开。",
   "error.backend.browserCertificateUntrusted": "此网站的安全证书不受信任，因此页面没有打开。",
-  "error.backend.browserPageKeptOpen":
-    "此页面提示有未保存的更改，因此保持打开。请在页面上保存更改，或关闭标签页以放弃更改。",
+  "error.backend.browserPageKeptOpen": "页面保持打开：有未保存的更改。请保存更改，或关闭标签页以放弃更改。",
   "error.backend.browserLowMemory":
     "该服务器内存不足，因此浏览器无法再打开标签页。请关闭一个标签页，或等其他助手完成。",
   "error.backend.browserNoMemory": "该服务器内存几乎耗尽，浏览器现在无法打开标签页。请等其他助手结束后再试。",

@@ -595,7 +595,7 @@ export const messages = {
   "error.backend.browserCertificateUntrusted":
     "Bu sitenin güvenlik sertifikasına güvenilmiyor, bu yüzden sayfa açılmadı.",
   "error.backend.browserPageKeptOpen":
-    "Bu sayfa kaydedilmemiş değişiklikler olduğunu bildirdiği için açık kaldı. Değişiklikleri sayfada kaydet veya silmek için sekmeyi kapat.",
+    "Sayfa açık kaldı: kaydedilmemiş değişiklikler var. Değişiklikleri kaydet veya silmek için sekmeyi kapat.",
   "error.backend.browserLowMemory":
     "Bu sunucunun belleği az, bu yüzden tarayıcı başka bir sekme açamıyor. Bir sekmeyi kapatın veya diğer ajanların bitmesini bekleyin.",
   "error.backend.browserNoMemory":

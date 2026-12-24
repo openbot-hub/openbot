@@ -4141,13 +4141,10 @@ export class BrowserHost {
           } else if (direction) {
             yield* loadKeepingCommittedPage(() => navigateHistory(tab.contents, direction));
           }
-        }),
+        }).pipe(Effect.mapError(agentNavigationFailure)),
       readResult,
       browserToolTimeout(args.timeoutMs),
-    ).pipe(
-      Effect.mapError(agentNavigationFailure),
-      Effect.catch((failure) => this.#leavePageAfterNavigationTimeout(tabId, failure)),
-    );
+    ).pipe(Effect.catch((failure) => this.#leavePageAfterNavigationTimeout(tabId, failure)));
   });
 
   readonly #leavePageAfterNavigationTimeout = Effect.fn("BrowserHost.leavePageAfterNavigationTimeout")(function* (

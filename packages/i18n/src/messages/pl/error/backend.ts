@@ -608,7 +608,7 @@ export const messages = {
   "error.backend.browserCertificateUntrusted":
     "Certyfikat bezpieczeństwa tej witryny nie jest zaufany, więc strona się nie otworzyła.",
   "error.backend.browserPageKeptOpen":
-    "Ta strona zgłasza niezapisane zmiany, więc pozostała otwarta. Zapisz je na stronie albo zamknij kartę, aby je odrzucić.",
+    "Strona pozostała otwarta: ma niezapisane zmiany. Zapisz je albo zamknij kartę, aby je odrzucić.",
   "error.backend.browserLowMemory":
     "Na tym serwerze brakuje pamięci, więc przeglądarka nie może otworzyć kolejnej karty. Zamknij kartę lub poczekaj, aż inni agenci skończą.",
   "error.backend.browserNoMemory":
