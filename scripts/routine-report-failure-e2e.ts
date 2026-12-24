@@ -907,6 +907,33 @@ try {
       followUpResults[0]?.text.includes("No response requested.") === true,
     { followUpTurn, followUpResults },
   );
+  const userRequest = await runCauseEffect(
+    agents.sendMessage({ agentId: relay.id, text: `Is the docs build green? ${finalAnswer("I will ask Checker.")}` }),
+  );
+  const aboutUserMessage = await requestTurnOf(
+    `Check the docs build. TEAMMATE-REQUEST-NOREPLY ${finalAnswer("The docs build is green.")}`,
+    userRequest.messageId,
+  );
+  const aboutUserMessageId = /Message ID: (\S+)/.exec(aboutUserMessage.turn.text ?? "")?.[1];
+  const aboutUserMessageResults = await waitFor("the result for the request about a user message", () => {
+    const results = agents
+      .listQueue(relay.id)
+      .deliveries.filter(
+        (delivery) =>
+          delivery.sender.kind === "agent" &&
+          delivery.sender.agentId === checker.id &&
+          delivery.replyToMessageId === aboutUserMessageId,
+      );
+    return results.length > 0 && results;
+  });
+  pass(
+    "A request that refers to a user message is a new request, and its result goes to the teammate (#38017)",
+    aboutUserMessage.turn.text?.includes("Finish the whole request") === true &&
+      !aboutUserMessage.turn.text.includes("This replies to") &&
+      aboutUserMessageResults.length === 1 &&
+      aboutUserMessageResults[0]?.text.includes("The docs build is green.") === true,
+    { aboutUserMessage, aboutUserMessageResults },
+  );
   const unanswered = await requestTurnOf("Check the site build. TEAMMATE-REQUEST-NOREPLY");
   const unansweredMessageId = /Message ID: (\S+)/.exec(unanswered.turn.text ?? "")?.[1];
   const sentResults = await waitFor("the result for the unanswered request", () => {

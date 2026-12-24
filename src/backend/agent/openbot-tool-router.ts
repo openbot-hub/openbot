@@ -5882,8 +5882,8 @@ export class OpenBotToolRouter {
         params.threadId,
       );
       const replyReference = cleanReplyReference(replyToMessageId);
-      const replyTo = replyReference && this.#mailbox.replyReferenceMessageId(replyReference);
-      if (replyReference && !replyTo) {
+      const referencedId = replyReference && this.#mailbox.replyReferenceMessageId(replyReference);
+      if (replyReference && !referencedId) {
         const requestIds = turnDeliveries
           .filter(
             ({ delivery }) =>
@@ -5901,6 +5901,9 @@ export class OpenBotToolRouter {
           ].join(" "),
         );
       }
+      const asksAboutUserMessage =
+        referencedId !== null && expectsReply !== false && this.#mailbox.isUserMessage(referencedId);
+      const replyTo = asksAboutUserMessage ? null : referencedId;
       const answeredRequestIds = replyTo
         ? [replyTo]
         : turnDeliveries

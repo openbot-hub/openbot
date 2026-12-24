@@ -191,6 +191,8 @@ sender started the exchange (`followsUpOwnAnswer`, `chainOriginAgentId`). It is 
 agent and is handled as such a request (`teammateRequest`, #18340): its prompt asks for the work and a
 result to the sender, and the desktop chat folds its quiet answers under its marker. When the agent
 started the exchange and only answered a question of the teammate, the reply stays a result.
+A request that `send_message` sends with a `replyToMessageId` of a user's message is stored with no
+reply reference (`isUserMessage`, #38017), so it is a new request and its result goes to the sender.
 It ends quiet when the agent wrote no answer text, or called `routine_no_update`. A written answer
 stays in the chat (`writesNoAnswer`, #14353). So the request prompt tells the agent that the user can
 read its written answer, to end with what the request asks it to tell the user, and else with at most

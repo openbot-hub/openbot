@@ -3329,6 +3329,10 @@ export class MailboxStore {
     return this.#deliveryById(id)?.messageId ?? null;
   }
 
+  isUserMessage(messageId: string): boolean {
+    return this.#messageById(messageId)?.sender.kind === "user";
+  }
+
   #answeredRequestOf(agentId: string, reply: { replyToMessageId: string }): StoredMessage | undefined {
     const request = this.#messageById(reply.replyToMessageId);
     return request?.sender.kind === "agent" && request.sender.agentId === agentId && request.expectsReply !== false
