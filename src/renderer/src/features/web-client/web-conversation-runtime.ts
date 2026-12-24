@@ -228,7 +228,7 @@ function webHostAdmin(
       };
     },
     skills: {
-      skillLimit: () => webAgentSkillLimit(request(), skillLimitSupported?.() === true),
+      skillLimit: async () => webAgentSkillLimit(request(), skillLimitSupported?.() === true),
       listInstalled: (agentId) =>
         runTeamEffect(listAgentSkills(request(), agentId).pipe(Effect.mapError((error) => error.cause))),
       install: (input) =>

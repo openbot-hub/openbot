@@ -95,7 +95,7 @@ export function createWebMarketplaceCalls(
     },
     shareOrigin: agentTemplateShareOrigin(window.location.origin),
     agentSkills: (serverId) => ({
-      skillLimit: () => webAgentSkillLimit(request(serverId), supportsSkillLimit()),
+      skillLimit: async () => webAgentSkillLimit(request(serverId), supportsSkillLimit()),
       listInstalled: async (agentId) =>
         runTeamEffect(listAgentSkills(request(serverId), agentId).pipe(Effect.mapError((error) => error.cause))),
       install: async (input) =>
