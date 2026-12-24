@@ -4461,7 +4461,7 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
   ) {
     const parsed = readDocumentToolSchema.safeParse(params.arguments, { reportInput: true });
-    if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
+    if (!parsed.success) return openBotToolFailure(this.#hooks.redactMcp(profileToolErrorMessage(parsed.error)));
     const file = yield* this.#readLocalFile(senderAgentId, parsed.data.path, PDF_FILE);
     if (Result.isFailure(file)) return openBotToolFailure(file.failure);
     const { firstPage = 1, offset = 0 } = parsed.data;
