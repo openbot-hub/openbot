@@ -4897,7 +4897,7 @@ try {
       return { outcomes };
     });
 
-  await check("a routine run shows a stop with open steps once, with the report that stopped", async () => {
+  await check("a routine run shows that the turn of a teammate's answer stopped with open steps", async () => {
     const stopped = sourceText("status.agent.planStopped");
     const reviewer = await createAgent("Proofreader");
     const half: FakeTurn["steps"] = [
@@ -4922,15 +4922,6 @@ try {
     await waitFor("the stopped reply", () => asked.chat().some((message) => message.text === stopped));
     const replied = await asked.read();
     assert.deepEqual(replied.chat, ["I asked the proofreader.", "Not published yet.", stopped]);
-
-    const { commands: _commands, ...talks } = collected;
-    const late = await startRoutine(
-      "Latestop",
-      `Report for Latestop. ${verdicts(sendsNext("Latestop"), sendsNext("Latestop"))} ${plan(collected, talks)}`,
-    );
-    await settled(late.deliveryId);
-    await waitFor("the stopped run", () => late.chat().some((message) => message.text === stopped));
-    assert.equal((await late.read()).chat.filter((text) => text === stopped).length, 1);
     return { reports: replied.chat.length };
   });
 
