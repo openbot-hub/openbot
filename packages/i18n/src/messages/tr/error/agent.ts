@@ -80,6 +80,12 @@ export const messages = {
     'Seçilen ajan modeli "{model}" kullanılamıyor: {provider} bu modeli listelemiyor. {provider} bu model için şu değerleri listeliyor: {models}.',
   "error.agent.modelProviderMismatch": "Seçilen model bu sağlayıcıya ait değil.",
   "error.agent.modelNotListed": "“{model}” modeli kullanılamıyor. Kullanılabilir modeller: {models}.",
+  "error.agent.modelEndpointLoading": "“{model}” modeli henüz kullanılamıyor. {reason} Sonra yeniden deneyin.",
+  "error.agent.endpointLoading": "{runner}, bu uç noktanın son değişikliğini geçerli görevi bitince okur.",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} hâlâ {agents} sohbetlerinde arka plan işi (bir arka plan komutu veya alt ajan) yürütüyor. {runner}, bu uç noktanın son değişikliğini bu iş bitince, iş sessizleştikten sonra en fazla 30 dakika içinde okur. {settings} içinde {runner} yeniden başlatılırsa değişikliği hemen okur ve bu işi durdurur.",
+  "error.agent.endpointWaitsForWork":
+    "{runner} hâlâ kendi sohbetlerinde arka plan işi (bir arka plan komutu veya alt ajan) yürütüyor. {runner}, bu uç noktanın son değişikliğini bu iş bitince, iş sessizleştikten sonra en fazla 30 dakika içinde okur. {settings} içinde {runner} yeniden başlatılırsa değişikliği hemen okur ve bu işi durdurur.",
   "error.agent.providerNotListed":
     "Şu anda kullanılabilir bir {provider} modeli yok. Kullanılabilir modelleri görmek için list_models çağırın.",
   "error.agent.providerNotReady":
@@ -211,6 +217,8 @@ export const messages = {
     "Bu sunucunun belleği az. Mesajınız kuyrukta bekler ve bellek boşalınca başlar. Daha büyük bir plan sunucuya daha fazla bellek verir.",
   "error.agent.lowMemoryServer":
     "Bu sunucunun belleği azaldı. Mesajınız kuyrukta bekler ve bellek boşaldığında başlar.",
+  "error.agent.lowMemoryComputer":
+    "Bu bilgisayarın belleği azaldı. Mesajınız kuyrukta bekler ve bellek boşaldığında başlar. Bellek açmak için kullanmadığınız uygulamaları kapatın.",
   "error.agent.workspaceOnlyToolMissing":
     "Yalnızca çalışma alanı seçeneği için OpenBot'un bulamadığı {tool} gerekiyor. Onu yükleyin veya ajan ayarlarında Tam erişim'i seçin.",
   "error.agent.codexSandboxUnavailable":

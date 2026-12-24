@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "Bu bilgisayardaki her ajan GitHub depolarınızı, issue ve pull request'lerinizi, gh ve git'i kullanabilir.",
+    "Bu bilgisayardaki ajanlar GitHub depolarınızı, issue ve pull request'lerinizi, gh ve git'i kullanabilir.",
   "connector.github.connect": "GitHub'a bağlan",
   "connector.github.pendingTitle": "Bu kodu GitHub'da girin",
   "connector.github.pendingDescription": "GitHub tarayıcınızda açıldı. Bağlanmak için kodu orada yazın.",
@@ -17,6 +17,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "Depolar",
   "connector.github.repositoriesDescription":
     "Ajanlar yalnızca OpenBot GitHub Uygulamasının kurulu olduğu depoları kullanabilir.",
+  "connector.github.agentsNote":
+    "GitHub araçlarını, gh ve git'i kapsar. Bir ajan, çalıştığı bilgisayarda kayıtlı bir GitHub oturumunu yine de bulabilir.",
   "connector.github.chooseRepositories": "Depo seçin",
   "connector.github.repositoriesLoading": "GitHub'daki depolar okunuyor",
   "connector.github.repositoriesFailed": "OpenBot, depoları GitHub'dan okuyamadı.",
@@ -51,8 +53,8 @@ export const messages = {
   "connector.github.failedTitle": "GitHub bağlanmadı",
   "connector.github.cancelConnecting": "GitHub bağlantısından vazgeç",
   "connector.github.connectedSummary": {
-    one: "{count} depo · bu bilgisayardaki tüm ajanlar için",
-    other: "{count} depo · bu bilgisayardaki tüm ajanlar için",
+    one: "{count} depo",
+    other: "{count} depo",
   },
   "connector.github.done": "Tamam",
   "connector.github.later": "Sonra",
@@ -63,11 +65,7 @@ export const messages = {
     "Ardından GitHub açılır ve buradan OpenBot'un erişimini iptal edebilirsiniz.",
   "connector.github.disconnectEffectKept": "Sohbetler, dosyalar ve ajan belleği bu bilgisayarda kalır.",
   "connector.github.descriptionHost":
-    "{host} sunucusundaki her ajan GitHub depolarınızı, sorunlarınızı (issues), çekme isteklerinizi (pull requests), gh ve git araçlarını kullanabilir.",
-  "connector.github.connectedSummaryHost": {
-    one: "{count} depo · {host} sunucusundaki her ajan",
-    other: "{count} depo · {host} sunucusundaki her ajan",
-  },
+    "{host} sunucusundaki ajanlar GitHub depolarınızı, sorunlarınızı (issues), çekme isteklerinizi (pull requests), gh ve git araçlarını kullanabilir.",
   "connector.github.disconnectConfirmDescriptionHost":
     "Bağlantıyı kesmek @{login} oturumunu {host} sunucusundan kaldırır.",
   "connector.github.disconnectEffectKeptHost": "Sohbetler, dosyalar ve ajan belleği {host} sunucusunda kalır.",

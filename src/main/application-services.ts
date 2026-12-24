@@ -35,6 +35,7 @@ import {
   decodeChannel,
   defaultVoiceSettings,
   type EmailErrorCode,
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
   type HostVoiceModelChange,
   IPC_ENDPOINTS,
   isAvatarColor,
@@ -315,6 +316,7 @@ import { DashboardPagesService } from "./dashboard-pages-service";
 import { DashboardService } from "./dashboard-service";
 import { whileDatabaseCheckWindowShows } from "./database-check-window";
 import { MCP_OAUTH_REDIRECT_URL } from "./deep-link-router";
+import { DesktopMemory } from "./desktop-memory";
 import { desktopRulesAgentEventLevel, desktopShowsAgentEvent, showRetainedNotification } from "./desktop-notifications";
 import { DetachedBrowserWindow } from "./detached-browser-window";
 import { markDevelopmentActivity } from "./development-activity";
@@ -1916,6 +1918,16 @@ export async function createApplicationServices({
     hostMemory.start();
     teardown.push(TEARDOWN_ORDER.serverMemory, "the server memory reading", () => Effect.runPromise(hostMemory.stop()));
   }
+  const computerMemory =
+    hostMemory === null && process.platform === "darwin"
+      ? new DesktopMemory({ onError: (message, error) => logger.warn(message, toLogValue(error)) })
+      : null;
+  if (computerMemory) {
+    computerMemory.start();
+    teardown.push(TEARDOWN_ORDER.serverMemory, "the computer memory reading", () =>
+      Effect.runPromise(computerMemory.stop()),
+    );
+  }
   const browserProfileStore = new BrowserProfileStore(store.database);
   const browserProxyStore = new BrowserProxyStore(store.database);
   const siteMemoryStore = new AgentMemoryStore(store.database);
@@ -2937,7 +2949,7 @@ export async function createApplicationServices({
         toolRuntimes: () => providerRuntimes.mcpToolRuntimes(),
       }),
     screenCapture: hasSeparateAgentDisplay(process.platform) ? null : screenCapturer,
-    hostMemory,
+    hostMemory: hostMemory ?? computerMemory,
     hostTurnLimits,
     hostedStorageGb: () => hostedStorageGb,
     agentCursorDrawn: computerUseCursorShows,
@@ -3009,9 +3021,11 @@ export async function createApplicationServices({
       ...(process.platform === "win32" ? { providerTempDirectory } : {}),
       ...(processLauncher ? { launchProcess: processLauncher.launch } : {}),
       serverEnvironment,
-      agentEnvironment: (inherited, gitConfig) => ({
+      agentEnvironment: (inherited, gitConfig, agentId) => ({
         ...agentDisplayEnvironment(process.platform),
-        ...githubConnector.agentEnvironment(inherited, gitConfig),
+        ...(agentId === undefined || mcpAccessStore.allowsAgent(GITHUB_CONNECTOR_MCP_SERVER_ID, agentId)
+          ? githubConnector.agentEnvironment(inherited, gitConfig)
+          : {}),
       }),
     },
     computerUseMcpServer: (agentId) => cuaDriver.mcpServerForProviders(agentId),
@@ -4138,7 +4152,11 @@ export async function createApplicationServices({
   const instanceTransfer = new InstanceTransferService({
     agents: service,
     userDataPath: workspaceData,
-    skills: { library: () => skills.requireLocalLibrary(), installLocal: (input) => skills.installLocal(input) },
+    skills: {
+      library: () => skills.requireLocalLibrary(),
+      installLocal: (input) => skills.installLocal(input),
+      restoreCatalogSkill: (input) => skills.restoreCatalogSkill(input),
+    },
     sharedRoot: store.sharedRoot,
     channelActor: () => host.channelActor(),
     webhookRoutines: {
@@ -4407,17 +4425,14 @@ export async function createApplicationServices({
     set: (change, existing) =>
       Effect.suspend(() => {
         const before = mcpAccessStore.get(change.mcpServerId).agents;
+        const timing = mcpAgentsOnlyAdded(before, change.access.agents) ? "after-background-work" : "now";
+        const refresh = () =>
+          change.mcpServerId === GITHUB_CONNECTOR_MCP_SERVER_ID
+            ? service.refreshAfterGitHubAccessChange(before, timing)
+            : service.refreshAllAgentRuntimes(timing);
         return mcpAccessStore
           .set(change, existing)
-          .pipe(
-            Effect.andThen(
-              sameMcpAgents(before, change.access.agents)
-                ? Effect.void
-                : service.refreshAllAgentRuntimes(
-                    mcpAgentsOnlyAdded(before, change.access.agents) ? "after-background-work" : "now",
-                  ),
-            ),
-          );
+          .pipe(Effect.andThen(sameMcpAgents(before, change.access.agents) ? Effect.void : Effect.suspend(refresh)));
       }),
     remove: (mcpServerId) => mcpAccessStore.remove(mcpServerId),
     limitNewServer: (mcpServerId, agents) => mcpAccessStore.limitNewServer(mcpServerId, agents),

@@ -773,8 +773,13 @@ try {
   const githubListed = await call("the GitHub connection is listed", "list_mcp_servers", {}, true, githubTools);
   assert.deepEqual(
     githubListed.result.servers?.find((entry) => entry.name === "github"),
-    { name: "github", transport: "http", enabled: true, builtIn: true },
+    { name: "github", transport: "http", enabled: true, builtIn: true, forYou: true },
   );
+  const githubKept = await call("GitHub is not for this agent", "list_mcp_servers", {}, true, {
+    ...githubTools,
+    allowsAgent: () => false,
+  });
+  assert.equal(githubKept.result.servers?.find((entry) => entry.name === "github")?.forYou, false);
   const githubTested = await call(
     "the GitHub connection is not tested",
     "test_mcp_server",

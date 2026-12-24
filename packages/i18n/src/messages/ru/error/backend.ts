@@ -263,6 +263,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "Не удалось создать видео.",
   "error.backend.videoGenerationNoVideo": "Создание видео не вернуло видео.",
   "error.backend.videoGenerationInterrupted": "Создание видео прервано.",
+  "error.backend.imageGenerationNoReason": "Провайдер не создал изображение и не указал причину. Попробуйте ещё раз.",
+  "error.backend.imageGenerationNoImage": "Генерация изображения не вернула изображение.",
+  "error.backend.imageGenerationInterrupted": "Генерация изображения была прервана.",
   "error.backend.grokVideoNoQuota": "Ваш аккаунт Grok не может создавать видео. Создайте видео за кредиты.",
   "error.backend.attachmentNotRegularFile": "Прикрепить можно лишь обычные файлы: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot не удалось скопировать {name}.",
@@ -636,6 +639,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Этот компьютер не может хранить приложение входа.",
   "error.backend.taskMoveRefused":
     "Задачей можно запустить только сообщение, которое вы отправили одному этому агенту.",
+  "error.backend.archiveThreadsInUse": "Эти ветки снова используются, поэтому остаются открытыми.",
   "error.backend.taskNotFound": "Эта задача недоступна.",
   "error.backend.taskClosed": "Эта задача закрыта. Откройте её снова, чтобы отправить сообщение.",
   "error.backend.taskStillRunning": "Эта задача ещё выполняется. Дождитесь её остановки, затем закройте её.",

@@ -113,6 +113,8 @@ export const messages = {
   "status.agent.deleteAgents": "{agents} をチャットとファイルごと削除します。元に戻せません。",
   "status.agent.deleteAgentsWithProviderHistory":
     "{agents} をチャット、ファイル、プロバイダーの履歴ごと削除します。Codex はチャットをアーカイブするだけで、プロバイダーの履歴が一部残ることがあります。元に戻せません。",
+  "status.agent.skillReplaceEdits": "スキル「{skill}」を v{version} に置き換えますか？{files} の編集内容は失われます。",
+  "status.agent.skillRemoveEdits": "スキル「{skill}」を削除しますか？{files} の編集内容は失われます。",
   "status.agent.nearSignatureReceived": "OpenBot が署名を受け取りました。このタブは閉じてかまいません。",
   "status.agent.nearSignatureUnknown": "OpenBot はこの署名を待っていません。OpenBot でもう一度始めてください。",
   "status.agent.nearPayment":
@@ -222,6 +224,9 @@ export const messages = {
     "エージェントがコンテキストを圧縮している間に接続が切れました。エージェントは続行します。",
   "status.agent.providerExitContinues": "エージェントは回答を終える前に停止しました。エージェントは続行します。",
   "status.agent.branchTitle": "分岐したチャット",
+  "status.agent.archiveThreads.title": { other: "完了したスレッド {count} 件をアーカイブしますか?" },
+  "status.agent.archiveThreads.archive": "アーカイブ",
+  "status.agent.archiveThreads.stillOpen": "再び使用中のため、開いたままです: {threads}",
   "status.agent.gmailSend.title": "このメールを送信しますか？",
   "status.agent.gmailSend.from": "差出人",
   "status.agent.gmailSend.to": "宛先",

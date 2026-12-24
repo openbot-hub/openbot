@@ -86,6 +86,12 @@ export const messages = {
     "Het gekozen model “{model}” van de agent is niet beschikbaar: {provider} biedt het niet aan. Gebruik een van deze waarden die {provider} voor dit model aanbiedt: {models}.",
   "error.agent.modelProviderMismatch": "Het gekozen model hoort niet bij die aanbieder.",
   "error.agent.modelNotListed": "Model “{model}” is niet beschikbaar. Beschikbare modellen: {models}.",
+  "error.agent.modelEndpointLoading": "Model “{model}” is nog niet beschikbaar. {reason} Probeer het daarna opnieuw.",
+  "error.agent.endpointLoading": "{runner} leest de laatste wijziging van dit endpoint wanneer de huidige taak stopt.",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} heeft nog achtergrondwerk (een achtergrondopdracht of subagent) in de chats van {agents}. {runner} leest de laatste wijziging van dit endpoint wanneer dat werk stopt, tot 30 minuten nadat het stil wordt. Een herstart van {runner} in {settings} leest hem nu en stopt dat werk.",
+  "error.agent.endpointWaitsForWork":
+    "{runner} heeft nog achtergrondwerk (een achtergrondopdracht of subagent) in zijn chats. {runner} leest de laatste wijziging van dit endpoint wanneer dat werk stopt, tot 30 minuten nadat het stil wordt. Een herstart van {runner} in {settings} leest hem nu en stopt dat werk.",
   "error.agent.providerNotListed":
     "Er is nu geen model van {provider} beschikbaar. Roep list_models aan om de beschikbare modellen te zien.",
   "error.agent.providerNotReady": "{provider} kan nu niet werken: {reason} De gebruiker lost dit op in {settings}.",
@@ -226,6 +232,8 @@ export const messages = {
     "Deze server heeft weinig geheugen. Je bericht wacht in de wachtrij en start zodra er geheugen vrij is. Met een groter abonnement krijgt de server meer geheugen.",
   "error.agent.lowMemoryServer":
     "Deze server heeft weinig geheugen. Je bericht wacht in de wachtrij en start zodra er geheugen vrij is.",
+  "error.agent.lowMemoryComputer":
+    "Deze computer heeft weinig geheugen. Je bericht wacht in de wachtrij en start zodra er geheugen vrij is. Sluit apps die je niet gebruikt om geheugen vrij te maken.",
   "error.agent.workspaceOnlyToolMissing":
     "Alleen werkruimte heeft {tool} nodig, maar OpenBot heeft dit niet gevonden. Installeer het, of kies Volledige toegang in de instellingen van de agent.",
   "error.agent.codexSandboxUnavailable":

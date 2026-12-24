@@ -28,6 +28,10 @@ export const messages = {
   "prompt.approval.deny": "Weigeren",
   "prompt.approval.cut":
     "Deze kaart toont alleen het begin van het verzoek en biedt daarom alleen Weigeren. Verschijnt Toestaan niet snel, werk OpenBot dan bij op de server.",
+  "prompt.approval.skill.replaceTitle": "De vaardigheid {skill} vervangen door v{version}?",
+  "prompt.approval.skill.removeTitle": "De vaardigheid {skill} verwijderen?",
+  "prompt.approval.skill.editsLost": "Je wijzigingen in {files} gaan verloren.",
+  "prompt.approval.skill.keepEdits": "Wijzigingen houden",
   "prompt.approval.report.bugHeadline": "Een bug gevonden? Laten we hem oplossen.",
   "prompt.approval.report.ideaHeadline": "Een idee? Laten we het waarmaken.",
   "prompt.approval.report.dontSend": "Niet nu",

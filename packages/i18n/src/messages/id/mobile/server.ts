@@ -1137,7 +1137,7 @@ export const messages = {
     "{host} menghapus kunci API dan kata sandi utama. Agen di {host} tidak dapat lagi mengisi data masuk dari Bitwarden.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Semua agen di {host} dapat menggunakan repositori, isu, dan pull request GitHub Anda, serta gh dan git.",
+    "Agen di {host} dapat menggunakan repositori, isu, dan pull request GitHub Anda, serta gh dan git.",
   "mobile.server.connectors.github.unavailable": "OpenBot di server ini tidak dapat menghubungkan GitHub.",
   "mobile.server.connectors.github.connect": "Hubungkan GitHub",
   "mobile.server.connectors.github.codeTitle": "Ketik kode ini di GitHub",
@@ -1146,6 +1146,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "Salin kode dan buka GitHub",
   "mobile.server.connectors.github.accountTitle": "Akun",
   "mobile.server.connectors.github.connectedAs": "Terhubung sebagai @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Mencakup alat GitHub, gh, dan git. Agen masih dapat menemukan info masuk GitHub yang tersimpan di komputer tempatnya berjalan.",
   "mobile.server.connectors.github.chooseRepositories": "Pilih repositori",
   "mobile.server.connectors.github.repositoriesFooter":
     "Agen hanya dapat menggunakan repositori yang sudah dipasangi aplikasi GitHub OpenBot.",
@@ -1924,6 +1926,13 @@ export const messages = {
     "OpenBot tidak dapat membaca endpoint tersimpan ini, sehingga agen tidak dapat menggunakan modelnya. Hapus, lalu tambahkan lagi.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "Alamat, model, dan kunci API yang tersimpan akan dihapus. Tindakan ini tidak dapat dibatalkan.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot tidak dapat membaca file berisi endpoint tersimpan Anda, sehingga agen tidak dapat menggunakan modelnya. Mulai daftar baru, lalu tambahkan lagi endpoint Anda. OpenBot menyimpan file lama.",
+  "mobile.server.customProviders.newList": "Mulai daftar baru",
+  "mobile.server.customProviders.newListTitle": "Mulai daftar baru?",
+  "mobile.server.customProviders.newListBody":
+    "Daftar baru kosong, jadi Anda harus menambahkan lagi endpoint dan kunci API-nya. OpenBot menyimpan file lama.",
+  "mobile.server.customProviders.newListFailed": "Tidak dapat memulai daftar baru.",
   "mobile.server.mcp.unsupported": "Perbarui OpenBot di server ini agar dapat mengelola server MCP dari sini.",
   "mobile.server.mcp.accessUnsupported":
     "Perbarui OpenBot di server ini untuk memilih siapa yang mendapat akses ke server MCP.",

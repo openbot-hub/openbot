@@ -287,11 +287,12 @@ export function isCodexContextOverflow(provider: AgentProvider, message: string,
   );
 }
 
+function runsOnPiClient(provider: AgentProvider): boolean {
+  return provider === "pi" || isKeyOnlyProvider(provider);
+}
+
 function isPiContextOverflow(provider: AgentProvider, message: string): boolean {
-  return (
-    (provider === "pi" || isKeyOnlyProvider(provider)) &&
-    (classifyFailure(message) === "context_too_long" || isUnreadRequestBody(message))
-  );
+  return runsOnPiClient(provider) && (classifyFailure(message) === "context_too_long" || isUnreadRequestBody(message));
 }
 
 function isUnreadRequestBody(message: string): boolean {
@@ -378,6 +379,24 @@ export function refusedSessionFailure(
   if (isPiContextOverflow(provider, message))
     return sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) });
   return null;
+}
+
+export function refusesUnreadableFile(provider: AgentProvider | undefined, refusedFailure: string | null): boolean {
+  if (provider !== "antigravity") return false;
+  const values = { provider: providerLabel(provider) };
+  return (
+    refusedFailure === sourceText("error.provider.mediaUnreadable", values) ||
+    refusedFailure === sourceText("error.provider.imageUnreadable", values)
+  );
+}
+
+export function continuesInNewSession(provider: AgentProvider, refusedFailure: string | null): boolean {
+  return (
+    refusesUnreadableFile(provider, refusedFailure) ||
+    refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
+    (runsOnPiClient(provider) &&
+      refusedFailure === sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) }))
+  );
 }
 
 const REFUSED_REQUEST_REASON_LIMIT = 150;

@@ -277,4 +277,12 @@ export const messages = {
     "OpenBot no puede leer este endpoint guardado, así que los agentes no pueden usar sus modelos. Elimínalo y vuelve a añadirlo.",
   "customProvider.unreadable.confirmDescription":
     "Se eliminan su dirección, sus modelos y su clave de API guardados. No puedes deshacerlo.",
+  "customProvider.unreadableList.title": "No se pueden leer los endpoints guardados",
+  "customProvider.unreadableList.description":
+    "OpenBot no puede leer el archivo con tus endpoints guardados, así que los agentes no pueden usar sus modelos. Empieza una lista nueva y vuelve a añadir tus endpoints. OpenBot conserva el archivo antiguo.",
+  "customProvider.unreadableList.start": "Empezar una lista nueva",
+  "customProvider.unreadableList.confirmTitle": "¿Empezar una lista nueva?",
+  "customProvider.unreadableList.confirmDescription":
+    "La lista nueva está vacía, así que debes volver a añadir tus endpoints y sus claves de API. OpenBot conserva el archivo antiguo.",
+  "customProvider.unreadableList.failed": "No se pudo empezar una lista nueva.",
 } as const satisfies PartialTranslation<typeof source>;

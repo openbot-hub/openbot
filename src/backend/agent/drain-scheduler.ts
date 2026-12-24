@@ -1233,6 +1233,10 @@ export class DrainScheduler {
           threadId = yield* this.#threads.ensureThread(agent, client, execution?.threadId).pipe(toDeliveryStartFailed);
         }
       }
+      const routineRun = delivery.sender.kind === "routine" || this.#channels?.runsRoutine(delivery.id) === true;
+      const refreshAppTools = (providerThreadId: string) =>
+        routineRun && client.refreshAppTools ? client.refreshAppTools(providerThreadId) : Effect.void;
+      yield* refreshAppTools(threadId);
       const separatesCommand =
         batch.length === 1 &&
         planNote === undefined &&
@@ -1432,11 +1436,15 @@ export class DrainScheduler {
             : planNote !== undefined && handoff && handoffHasHistory(handoff)
               ? restatedContinuationInput(promptInput(execution?.text), planNote)
               : completeInput;
-        if (!handoff) return input;
-        const withHandoff = prependPromptText(joinCompactCommand(input), `${handoff}${CURRENT_MESSAGE_SEPARATOR}`);
-        if (input.some((item) => item.type === "localImage")) return withHandoff;
+        const note = this.#threads.refusedFilesNote(agent.id, providerThreadId);
+        const preface = [handoff, note]
+          .flatMap((text) => (text ? [`${text}${CURRENT_MESSAGE_SEPARATOR}`] : []))
+          .join("");
+        if (!preface) return input;
+        const withPreface = prependPromptText(handoff ? joinCompactCommand(input) : input, preface);
+        if (!handoff || input.some((item) => item.type === "localImage")) return withPreface;
         const failedTurnImages = this.#threads.failedTurnImages(agent.id, providerThreadId);
-        return [...withHandoff, ...failedTurnImages.map((path) => ({ type: "localImage" as const, path }))];
+        return [...withPreface, ...failedTurnImages.map((path) => ({ type: "localImage" as const, path }))];
       };
 
       this.#pushStartingMessages(snapshot, batch, channelDelivery);
@@ -1551,6 +1559,7 @@ export class DrainScheduler {
         deliveryStart.session = this.#threads.takeSessionStart(threadId);
         if (threadId !== unavailableThreadId)
           this.#hooks.clearStopNote(unavailableThreadId, sentStopNotes.get(unavailableThreadId));
+        yield* refreshAppTools(threadId);
         response = yield* startTurn(threadId);
         if (threadId === unavailableThreadId) {
           this.#threads.logRecovery(agent.id, client.provider, "resumed");

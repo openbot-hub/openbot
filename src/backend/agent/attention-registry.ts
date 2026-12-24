@@ -40,6 +40,7 @@ import {
   UI_BLOCK_LIMITS,
   UI_BLOCK_TEXT_ACTION_ID,
   UI_BLOCK_VERSION,
+  type UiArchiveThread,
   type UiBlockAutoAnswer,
   type UiBlockResponse,
   type UiBlockSpec,
@@ -320,11 +321,13 @@ export interface SurfacedUiBlock {
   note?: string;
   apiKey?: { name: string; vault?: boolean };
   vault?: { kind: UiVaultRequestKind };
+  archiveThreads?: UiArchiveThread[];
   confirmed?: {
-    sendsEmail: true;
+    sendsEmail?: true;
     actionId: string;
     members?: true;
     run: (responder: PromptResponder | undefined) => Effect.Effect<ConfirmedActionOutput, { readonly cause: unknown }>;
+    lateNote?: () => string;
     alternative?: {
       actionId: string;
       run: () => Effect.Effect<ConfirmedActionOutput, { readonly cause: unknown }>;
@@ -390,13 +393,14 @@ function toolAnswer(
 function ownerCardCall(
   approval: AgentApproval,
   request: AppServerRequest,
+  subject: string | null,
 ): Omit<OwnerCardCall, "providerRequestId"> | null {
   if (request.answerBeforeMs === undefined || !isDynamicToolCall(request.params)) return null;
   const { threadId, turnId, tool } = request.params;
   const card = [approval.command, approval.reason];
   const scope = [approval.agentId, threadId, turnId, tool];
   return {
-    key: JSON.stringify([...scope, request.params.arguments ?? null, card]),
+    key: JSON.stringify([...scope, request.params.arguments ?? null, card, subject]),
     scope: JSON.stringify(scope),
     threadId,
     turnId,
@@ -1459,7 +1463,12 @@ export class AttentionRegistry {
           : pending.uiBlock?.vault
             ? vaultLateAnswerText(pending.uiBlock.spec.title ?? "", savedItem ? savedItem.item.name : null)
             : pending.uiBlock
-              ? lateAnswerText(editedPreviewQuestions(pending.questions, pending.uiBlock.spec, preview), answers)
+              ? [
+                  lateAnswerText(editedPreviewQuestions(pending.questions, pending.uiBlock.spec, preview), answers),
+                  done ? pending.uiBlock.confirmed?.lateNote?.() : "",
+                ]
+                  .filter(Boolean)
+                  .join("\n\n")
               : lateAnswerText(pending.questions, answers) || skippedLateAnswerText(pending.questions, answers);
       if (pending.detached && lateAnswer)
         this.#sendLateAnswer(pending.agentId, pending.detached, lateAnswer, responder?.sender);
@@ -2010,6 +2019,7 @@ export class AttentionRegistry {
       readonly alwaysAsk?: boolean;
       readonly ownerOnly?: boolean;
       readonly callAgain?: boolean;
+      readonly subject?: string;
       readonly appTool?: string;
     } = {},
   ) {
@@ -2088,6 +2098,7 @@ export class AttentionRegistry {
       readonly needsPhone?: boolean;
       readonly media?: MediaApprovalOffer;
       readonly callAgain?: boolean;
+      readonly subject?: string;
       readonly closesOnOwnerMessage?: boolean;
       readonly appTool?: string;
     },
@@ -2097,7 +2108,7 @@ export class AttentionRegistry {
     if (!alwaysAsk && this.#answersForAgent(approval.agentId)) return { decision: "accept" } as const;
     if (!alwaysAsk && !options.needsPhone && !options.media && this.#allowedForRequest(approval, options.appTool))
       return { decision: "accept" } as const;
-    const call = alwaysAsk && options.callAgain ? ownerCardCall(approval, request) : null;
+    const call = alwaysAsk && options.callAgain ? ownerCardCall(approval, request, options.subject ?? null) : null;
     if (call) {
       const held = this.#heldOwnerAnswers.get(call.key);
       if (held) {
@@ -4262,6 +4273,8 @@ export class AttentionRegistry {
       message.questionPrompt.questions = editedQuestions;
     }
     message.text = questionPromptText(message.questionPrompt.questions, resolution);
+    if (message.uiBlock && pending.uiBlock?.archiveThreads)
+      message.uiBlock.archiveThreads = pending.uiBlock.archiveThreads;
     if (uiBlockState && message.uiBlock) updateUiBlockState(message.uiBlock, uiBlockState, vaultSaved);
     this.#conversation.emitConversation(snapshot, "prompt.resolved", {
       turnId: pending.turnId,
@@ -4330,7 +4343,7 @@ function adminActionIds({ spec, confirmed }: SurfacedUiBlock): string[] {
 }
 
 function pendingUiBlock(block: SurfacedUiBlock, autoAnswer?: UiBlockAutoAnswer) {
-  const { blockId, spec, location, vault, health, apiKey } = block;
+  const { blockId, spec, location, vault, health, apiKey, archiveThreads } = block;
   const state: UiBlockState = { status: "pending" };
   if (autoAnswer) state.autoAnswer = autoAnswer;
   const visible: ConversationUiBlock = { blockId, spec, state, version: UI_BLOCK_VERSION };
@@ -4338,6 +4351,7 @@ function pendingUiBlock(block: SurfacedUiBlock, autoAnswer?: UiBlockAutoAnswer) 
   if (location) visible.location = true;
   if (vault) visible.vault = { kind: vault.kind };
   if (apiKey?.vault) visible.apiKey = true;
+  if (archiveThreads) visible.archiveThreads = archiveThreads;
   const adminOnly = adminActionIds(block);
   if (adminOnly.length > 0) visible.adminActionIds = adminOnly;
   return normalizeConversationUiBlock(visible);

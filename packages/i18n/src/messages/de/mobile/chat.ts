@@ -614,6 +614,11 @@ export const messages = {
   "mobile.chat.approval.loading": "Vollständige Anfrage wird geladen …",
   "mobile.chat.approval.loadFailed":
     "Die vollständige Anfrage konnte nicht geladen werden. Ablehnen kannst du sie hier.",
+  "mobile.chat.approval.skill.replaceTitle": "Fähigkeit {skill} durch v{version} ersetzen?",
+  "mobile.chat.approval.skill.removeTitle": "Fähigkeit {skill} entfernen?",
+  "mobile.chat.approval.skill.editsLost": "Deine Änderungen in {files} gehen verloren.",
+  "mobile.chat.approval.skill.keepEdits": "Änderungen behalten",
+  "mobile.chat.approval.skill.remove": "Entfernen",
   "mobile.chat.approval.retry": "Erneut",
   "mobile.chat.approval.report.bugHeadline": "Einen Fehler gefunden? Lass ihn uns beheben.",
   "mobile.chat.approval.report.ideaHeadline": "Eine Idee? Lass sie uns umsetzen.",

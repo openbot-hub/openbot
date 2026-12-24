@@ -112,6 +112,8 @@ export const messages = {
   "status.agent.deleteAgents": "Удалить {agents} вместе с их чатами и файлами. Это нельзя отменить.",
   "status.agent.deleteAgentsWithProviderHistory":
     "Удалить {agents} вместе с их чатами, файлами и историей провайдера. Codex только архивирует свои чаты, и часть истории провайдера может остаться. Это нельзя отменить.",
+  "status.agent.skillReplaceEdits": "Заменить навык {skill} версией v{version}? Ваши правки в {files} будут потеряны.",
+  "status.agent.skillRemoveEdits": "Удалить навык {skill}? Ваши правки в {files} будут потеряны.",
   "status.agent.nearSignatureReceived": "OpenBot получил подпись. Эту вкладку можно закрыть.",
   "status.agent.nearSignatureUnknown": "OpenBot не ждёт эту подпись. Начните её заново в OpenBot.",
   "status.agent.nearPayment":
@@ -224,6 +226,14 @@ export const messages = {
   "status.agent.compactionContinues": "Соединение прервалось, пока агент сжимал контекст. Агент продолжает.",
   "status.agent.providerExitContinues": "Агент остановился, не закончив ответ. Агент продолжает.",
   "status.agent.branchTitle": "Ответвлённый чат",
+  "status.agent.archiveThreads.title": {
+    one: "Архивировать {count} завершённую ветку?",
+    few: "Архивировать {count} завершённые ветки?",
+    many: "Архивировать {count} завершённых веток?",
+    other: "Архивировать завершённые ветки ({count})?",
+  },
+  "status.agent.archiveThreads.archive": "Архивировать",
+  "status.agent.archiveThreads.stillOpen": "Ещё открыты, потому что снова используются: {threads}",
   "status.agent.gmailSend.title": "Отправить это письмо?",
   "status.agent.gmailSend.from": "От",
   "status.agent.gmailSend.to": "Кому",

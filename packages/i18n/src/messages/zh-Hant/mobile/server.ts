@@ -830,7 +830,7 @@ export const messages = {
     "{host} 會刪除 API 金鑰和主密碼。{host} 上的代理將無法再從 Bitwarden 填寫登入資訊。",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "{host} 上的每個助手都可以使用你的 GitHub 儲存庫、議題和拉取請求，以及 gh 和 git。",
+    "{host} 上的助手可以使用你的 GitHub 儲存庫、議題和拉取請求，以及 gh 和 git。",
   "mobile.server.connectors.github.unavailable": "此伺服器上的 OpenBot 無法連線 GitHub。",
   "mobile.server.connectors.github.connect": "連線 GitHub",
   "mobile.server.connectors.github.codeTitle": "在 GitHub 上輸入此程式碼",
@@ -839,6 +839,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "複製程式碼並開啟 GitHub",
   "mobile.server.connectors.github.accountTitle": "帳戶",
   "mobile.server.connectors.github.connectedAs": "目前帳號 @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "適用於 GitHub 工具、gh 和 git。助手仍可能找到其執行所在電腦上儲存的 GitHub 登入資訊。",
   "mobile.server.connectors.github.chooseRepositories": "挑選儲存庫",
   "mobile.server.connectors.github.repositoriesFooter": "助手只能使用已安裝 OpenBot GitHub 應用的儲存庫。",
   "mobile.server.connectors.github.repositoriesTitle": "儲存庫",
@@ -1406,6 +1408,13 @@ export const messages = {
   "mobile.server.customProviders.unreadable":
     "OpenBot 無法讀取這個已儲存的端點，因此助手無法使用它的模型。請移除它，然後重新新增。",
   "mobile.server.customProviders.unreadableRemoveBody": "它已儲存的地址、模型和 API 金鑰會被刪除。你無法撤銷此操作。",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot 無法讀取儲存端點的檔案，因此助手無法使用它們的模型。請新建清單，然後重新新增你的端點。OpenBot 會保留舊檔案。",
+  "mobile.server.customProviders.newList": "新建清單",
+  "mobile.server.customProviders.newListTitle": "要新建清單嗎？",
+  "mobile.server.customProviders.newListBody":
+    "新清單是空的，因此你需要重新新增端點及其 API 金鑰。OpenBot 會保留舊檔案。",
+  "mobile.server.customProviders.newListFailed": "無法新建清單。",
   "mobile.server.mcp.unsupported": "請更新此伺服器上的 OpenBot，才能在這裡管理其 MCP 伺服器。",
   "mobile.server.mcp.accessUnsupported": "請更新該伺服器上的 OpenBot，才能選擇誰獲得其 MCP 伺服器。",
   "mobile.server.mcp.loading": "MCP 伺服器載入中…",

@@ -73,6 +73,12 @@ export const messages = {
     'מודל הסוכן שנבחר "{model}" אינו זמין: {provider} אינו מפרסם אותו. יש להשתמש באחד מהערכים ש-{provider} מפרסם עבור המודל הזה: {models}.',
   "error.agent.modelProviderMismatch": "המודל שנבחר אינו שייך לספק הזה.",
   "error.agent.modelNotListed": 'המודל "{model}" אינו זמין. המודלים הזמינים: {models}.',
+  "error.agent.modelEndpointLoading": "המודל ״{model}״ עדיין אינו זמין. {reason} לאחר מכן יש לנסות שוב.",
+  "error.agent.endpointLoading": "{runner} קורא את השינוי האחרון של נקודת הקצה הזו כשהמשימה הנוכחית שלו מסתיימת.",
+  "error.agent.endpointWaitsForAgents":
+    "ל־{runner} עדיין יש עבודה ברקע (פקודת רקע או תת-סוכן) בצ'אטים של {agents}. {runner} קורא את השינוי האחרון של נקודת הקצה הזו כשהעבודה הזו מסתיימת, עד 30 דקות אחרי שהיא נרגעת. הפעלה מחדש של {runner} ב־{settings} קוראת אותו עכשיו ועוצרת את העבודה הזו.",
+  "error.agent.endpointWaitsForWork":
+    "ל־{runner} עדיין יש עבודה ברקע (פקודת רקע או תת-סוכן) בצ'אטים שלו. {runner} קורא את השינוי האחרון של נקודת הקצה הזו כשהעבודה הזו מסתיימת, עד 30 דקות אחרי שהיא נרגעת. הפעלה מחדש של {runner} ב־{settings} קוראת אותו עכשיו ועוצרת את העבודה הזו.",
   "error.agent.providerNotListed":
     "אין עכשיו מודל זמין של {provider}. אפשר לקרוא ל-list_models כדי לראות את המודלים הזמינים.",
   "error.agent.providerNotReady": "{provider} לא יכול לפעול עכשיו: {reason} המשתמש מתקן זאת ב-{settings}.",
@@ -195,6 +201,8 @@ export const messages = {
   "error.agent.lowMemory":
     "בשרת הזה חסר זיכרון. ההודעה שלך ממתינה בתור ותתחיל כשיתפנה זיכרון. תוכנית גדולה יותר נותנת לשרת יותר זיכרון.",
   "error.agent.lowMemoryServer": "בשרת הזה חסר זיכרון. ההודעה שלך ממתינה בתור ותתחיל כשיתפנה זיכרון.",
+  "error.agent.lowMemoryComputer":
+    "במחשב הזה חסר זיכרון. ההודעה שלך ממתינה בתור ותתחיל כשיתפנה זיכרון. יש לסגור אפליקציות שאינן בשימוש כדי לפנות זיכרון.",
   "error.agent.workspaceOnlyToolMissing":
     "מצב סביבת עבודה בלבד דורש את {tool}, ש-OpenBot לא מצא. יש להתקין אותו, או לבחור גישה מלאה בהגדרות הסוכן.",
   "error.agent.codexSandboxUnavailable":

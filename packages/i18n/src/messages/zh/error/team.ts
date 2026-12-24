@@ -21,6 +21,9 @@ export const messages = {
   "error.team.activeInviteLimit": "一台主机最多可以有 {limit} 个有效邀请。",
   "error.team.inviteInvalid": "该邀请无效或已过期。",
   "error.team.inviteEmailMismatch": "该邀请属于另一个电子邮件地址。",
+  "error.team.inviteEmailRateLimited": {
+    other: "OpenBot 暂时无法发送更多邮件。请等待 {count} 分钟后再发送邀请。",
+  },
   "error.team.memberDisabled": "该团队成员已被停用。",
   "error.team.memberLimit": "一台主机最多可以有 {limit} 位成员。",
   "error.team.accountNotMember": "该 OpenBot 账户不是团队成员。",

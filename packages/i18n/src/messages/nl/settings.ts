@@ -409,6 +409,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "Herstarten",
   "settings.notch.idle.title": "Toon inactief eiland",
   "settings.notch.idle.description": "Toon het OpenBot-logo en een begroeting wanneer er geen status actief is.",
+  "settings.notch.idle.descriptionNotch":
+    "Toon het OpenBot-logo en een begroeting wanneer er geen status actief is. Op een scherm met een notch beweeg je de aanwijzer naar de notch om ze te zien.",
   "settings.notch.displays.title": "Toon op extra schermen",
   "settings.notch.displays.description": "Toon het Dynamic Island op aangesloten externe schermen.",
   "settings.notch.haptics.title": "Haptische feedback",

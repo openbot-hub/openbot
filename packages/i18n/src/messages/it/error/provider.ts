@@ -36,6 +36,10 @@ export const messages = {
     "{provider} non è riuscito ad avviare il server MCP {name}, quindi la risposta si è fermata. Questo server è nelle tue impostazioni di {provider}, non in OpenBot. Rimuovilo o riparalo lì, poi avvia una nuova chat.",
   "error.provider.endpointsReadOnly":
     "Gli endpoint salvati sono stati scritti da una versione più recente di OpenBot, oppure il file non può essere letto. Aggiorna OpenBot per modificarli.",
+  "error.provider.endpointsNewer":
+    "Una versione più recente di OpenBot ha scritto gli endpoint salvati. Aggiorna OpenBot per modificarli.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot non riesce a leggere gli endpoint salvati, quindi non ha salvato la modifica. In Impostazioni server → Provider → Provider a scelta, inizia un nuovo elenco. Poi riprova.",
   "error.provider.endpointNoSecureStorage":
     "Questo computer non ha un archivio sicuro, quindi non si può salvare una chiave API o un'intestazione. Rimuovile, oppure usa un endpoint che non richiede credenziali.",
   "error.provider.endpointDuplicate":
@@ -402,6 +406,8 @@ export const messages = {
     "{provider} si è fermato mentre questo server aveva poca memoria. Fai lavorare meno agenti contemporaneamente, poi invia di nuovo il messaggio.",
   "error.provider.lowMemoryStoppedHosted":
     "{provider} si è fermato mentre questo server aveva poca memoria. Fai lavorare meno agenti contemporaneamente, poi invia di nuovo il messaggio. Un piano più grande dà più memoria al server.",
+  "error.provider.lowMemoryStoppedComputer":
+    "{provider} si è fermato mentre questo computer aveva poca memoria. Fai lavorare meno agenti contemporaneamente, poi invia di nuovo il messaggio.",
   "error.provider.chatgptPageFailed": "OpenBot non è riuscito ad aprire la pagina di connessione a ChatGPT.",
   "error.provider.noneReady": "Non c’è nessun provider di agenti pronto.",
   "error.provider.claudeTurnActive": "Aspetta il turno attivo di Claude prima di aggiornare il suo contesto.",

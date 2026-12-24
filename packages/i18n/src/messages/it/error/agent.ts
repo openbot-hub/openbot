@@ -88,6 +88,13 @@ export const messages = {
     "Il modello dell'agente selezionato «{model}» non è disponibile: {provider} non lo elenca. Usa uno di questi valori che {provider} elenca per questo modello: {models}.",
   "error.agent.modelProviderMismatch": "Il modello scelto non è di quel provider.",
   "error.agent.modelNotListed": "Il modello “{model}” non è disponibile. Modelli disponibili: {models}.",
+  "error.agent.modelEndpointLoading": "Il modello “{model}” non è ancora disponibile. {reason} Poi riprova.",
+  "error.agent.endpointLoading":
+    "{runner} legge l’ultima modifica di questo endpoint quando finisce l’attività in corso.",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} ha ancora lavoro in background (un comando in background o un subagente) nelle chat di {agents}. {runner} legge l’ultima modifica di questo endpoint quando quel lavoro finisce, fino a 30 minuti dopo che diventa inattivo. Un riavvio di {runner} in {settings} la legge subito e ferma quel lavoro.",
+  "error.agent.endpointWaitsForWork":
+    "{runner} ha ancora lavoro in background (un comando in background o un subagente) nelle sue chat. {runner} legge l’ultima modifica di questo endpoint quando quel lavoro finisce, fino a 30 minuti dopo che diventa inattivo. Un riavvio di {runner} in {settings} la legge subito e ferma quel lavoro.",
   "error.agent.providerNotListed":
     "Al momento non è disponibile alcun modello di {provider}. Chiama list_models per vedere i modelli disponibili.",
   "error.agent.providerNotReady": "{provider} non può funzionare ora: {reason} L’utente lo risolve in {settings}.",
@@ -229,6 +236,8 @@ export const messages = {
     "Questo server ha poca memoria. Il tuo messaggio attende in coda e parte quando c’è memoria libera. Un piano più grande dà più memoria al server.",
   "error.agent.lowMemoryServer":
     "Questo server ha poca memoria. Il tuo messaggio resta in coda e parte quando si libera memoria.",
+  "error.agent.lowMemoryComputer":
+    "Questo computer ha poca memoria. Il tuo messaggio resta in coda e parte quando si libera memoria. Chiudi le app che non usi per liberare memoria.",
   "error.agent.workspaceOnlyToolMissing":
     "Solo workspace richiede {tool}, che OpenBot non ha trovato. Installalo, oppure scegli Accesso completo nelle impostazioni dell’agente.",
   "error.agent.codexSandboxUnavailable":

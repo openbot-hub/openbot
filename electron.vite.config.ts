@@ -13,6 +13,7 @@ import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
 const rendererPort = readRendererPort(process.env.OPENBOT_DEV_RENDERER_PORT);
 
 delete process.env.MIMALLOC_PURGE_DELAY;
+delete process.env.MIMALLOC_ALLOW_THP;
 
 const UNBUNDLED_MAIN_PACKAGES = new Set([
   "@1password/sdk",

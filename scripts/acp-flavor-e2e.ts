@@ -147,6 +147,15 @@ const HERMES_TURNS = [
   { prompt: "PARTIAL", answerOptional: false, status: "completed", reply: PARTIAL_WITH_NOTICE, error: null },
 ] as const;
 
+const HERMES_ACCEPTED_MODEL = "openai-codex:gpt-6.2-astra";
+const HERMES_REFUSED_MODELS = {
+  "openai-codex:gpt-6.2-luna": "a model that Hermes does not know",
+  "openai-codex:gpt-6.2-sol": "a provider whose sign-in expired",
+  "openai-codex:gpt-6.2-terra": "a model change that was not confirmed",
+  "custom:removed:qwen": "a model of an endpoint that Hermes no longer has",
+};
+const HERMES_NEVER_ASKED_MODEL = "custom:removed:qwen";
+
 const HERMES_FAILURES = [
   ["context_overflow", "context_too_long"],
   ["model_not_found", "model_not_found"],
@@ -244,6 +253,13 @@ interface HermesCase {
   error: string | null;
 }
 
+interface HermesUnlistedModel {
+  flavor: string;
+  ranOn: string[];
+  sets: number;
+  refusals: Record<string, string | null>;
+}
+
 interface NextStepNotes {
   kind: string;
   desktop: string[];
@@ -291,6 +307,7 @@ interface Report {
     error: string | null;
   }[];
   hermesReasoningBlocks: HermesBlockCase[];
+  hermesUnlistedModels: HermesUnlistedModel[];
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
   checkedRelay: RelayPlanContinuation | null;
@@ -549,6 +566,7 @@ const report: Report = {
   hermesFailures: [],
   cursorConnection: [],
   hermesReasoningBlocks: [],
+  hermesUnlistedModels: [],
   noWorkNotices: [],
   relayPlanContinuation: null,
   cursorPlanContinuation: null,
@@ -745,6 +763,60 @@ try {
     const lost = await runTurn(hermesClient, threadId, { text: "FAIL:GATEWAY", timeoutMs: 10_000 });
     assert.equal(lost.error, sourceText("error.provider.hermesConnectionLost"));
     assert.equal(cause, "network");
+  }
+
+  for (const entry of HERMES_FLAVORS) {
+    const executable = join(root, `hermes-unlisted-${entry.name}`, "bin", "hermes");
+    const log = join(root, `hermes-unlisted-${entry.name}.jsonl`);
+    await installFakeAgent(executable, "hermes-unlisted-model", { FAKE_LOG: log });
+    const client = new AcpAgentClient({ executable, version: "0.23.5", source: "managed" }, 20_000, {
+      provider: entry.provider,
+      flavor: entry.flavor,
+      argv: ["acp"],
+      env: {},
+      label: HERMES_LABEL,
+      signInMessage: "Sign in to the fake Hermes.",
+    });
+    clients.push(client);
+    client.start();
+    const accepted = await startThread(client, { cwd: workspace, model: HERMES_ACCEPTED_MODEL });
+    const turns = [
+      await runTurn(client, accepted, { model: HERMES_ACCEPTED_MODEL, timeoutMs: 10_000 }),
+      await runTurn(client, accepted, { model: HERMES_ACCEPTED_MODEL, timeoutMs: 10_000 }),
+    ];
+    const refusals: HermesUnlistedModel["refusals"] = {};
+    for (const model of Object.keys(HERMES_REFUSED_MODELS)) {
+      const refused = await startThread(client, { cwd: workspace, model });
+      refusals[model] = await runTurn(client, refused, { model, timeoutMs: 10_000 }).then(
+        () => null,
+        (error: unknown) => String(error),
+      );
+    }
+    const allSets = await readJsonl<{ sessionId: string; value: string }>(log);
+    const sets = allSets.filter(({ sessionId }) => sessionId === accepted);
+    const probeSession = allSets.find(({ sessionId }) => sessionId.endsWith("-1"))?.sessionId;
+    report.hermesUnlistedModels.push({
+      flavor: entry.name,
+      ranOn: turns.map(({ reply }) => reply),
+      sets: sets.length,
+      refusals,
+    });
+    assert.deepEqual(
+      turns.map(({ status, reply }) => ({ status, reply })),
+      Array(2).fill({ status: "completed", reply: HERMES_ACCEPTED_MODEL }),
+      `${entry.name} Hermes: a model that the session leaves out runs when Hermes accepts it.`,
+    );
+    assert.equal(sets.length, 1, `${entry.name} Hermes: the next turn does not set the same model again.`);
+    assert.ok(
+      !allSets.some(({ sessionId, value }) => sessionId !== probeSession && value === HERMES_NEVER_ASKED_MODEL),
+      `${entry.name} Hermes: OpenBot does not ask for a model that Hermes would send to its default endpoint.`,
+    );
+    for (const [model, reason] of Object.entries(HERMES_REFUSED_MODELS))
+      assert.equal(
+        refusals[model],
+        `ProviderModelNotOfferedError: ${sourceText("error.provider.acpModelNotOffered", { provider: HERMES_LABEL, model })}`,
+        `${entry.name} Hermes: ${reason} keeps the clear message and can move to the backup.`,
+      );
   }
 
   for (const flavor of NO_WORK_FLAVORS) {

@@ -845,7 +845,7 @@ export const messages = {
     "{host}에서 API 키와 마스터 비밀번호를 삭제해요. {host}의 에이전트가 더 이상 Bitwarden에서 로그인을 채울 수 없어요.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "{host}의 모든 에이전트가 GitHub 저장소, 이슈, 풀 리퀘스트와 gh, git을 사용할 수 있어요.",
+    "{host}의 에이전트가 GitHub 저장소, 이슈, 풀 리퀘스트와 gh, git을 사용할 수 있어요.",
   "mobile.server.connectors.github.unavailable": "이 서버의 OpenBot은 GitHub에 연결할 수 없어요.",
   "mobile.server.connectors.github.connect": "GitHub 연결",
   "mobile.server.connectors.github.codeTitle": "GitHub에 이 코드를 입력하세요",
@@ -854,6 +854,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "코드 복사 후 GitHub 열기",
   "mobile.server.connectors.github.accountTitle": "계정",
   "mobile.server.connectors.github.connectedAs": "@{login}(으)로 연결됨",
+  "mobile.server.connectors.github.agentsFooter":
+    "GitHub 도구, gh, git에 적용돼요. 에이전트가 실행되는 컴퓨터에 저장된 GitHub 로그인 정보는 여전히 찾을 수 있어요.",
   "mobile.server.connectors.github.chooseRepositories": "저장소 선택",
   "mobile.server.connectors.github.repositoriesFooter":
     "에이전트는 OpenBot GitHub 앱이 설치된 저장소만 사용할 수 있어요.",
@@ -1454,6 +1456,13 @@ export const messages = {
     "OpenBot이 저장된 이 엔드포인트를 읽을 수 없어서 에이전트가 해당 모델을 사용할 수 없어요. 제거한 다음 다시 추가하세요.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "저장된 주소, 모델, API 키가 삭제돼요. 이 작업은 되돌릴 수 없어요.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot이 저장된 엔드포인트 파일을 읽을 수 없어서 에이전트가 해당 모델을 사용할 수 없어요. 새 목록을 시작한 다음 엔드포인트를 다시 추가하세요. 이전 파일은 OpenBot이 보관해요.",
+  "mobile.server.customProviders.newList": "새 목록 시작",
+  "mobile.server.customProviders.newListTitle": "새 목록을 시작할까요?",
+  "mobile.server.customProviders.newListBody":
+    "새 목록은 비어 있으므로 엔드포인트와 API 키를 다시 추가해야 해요. 이전 파일은 OpenBot이 보관해요.",
+  "mobile.server.customProviders.newListFailed": "새 목록을 시작할 수 없었어요.",
   "mobile.server.mcp.unsupported": "여기에서 MCP 서버를 관리하려면 이 서버의 OpenBot을 업데이트해 주세요.",
   "mobile.server.mcp.accessUnsupported": "MCP 서버를 받을 대상을 선택하려면 이 서버의 OpenBot을 업데이트해 주세요.",
   "mobile.server.mcp.loading": "MCP 서버 불러오는 중…",

@@ -624,6 +624,10 @@ import {
   MEMBER_MESSAGE_STATS_CAPABILITY,
   MEMBER_MESSAGE_STATS_ROUTE,
 } from "@openbot/contracts/team-protocol/member-message-stats-v1";
+import {
+  MEMBER_ACCOUNT_USAGE_CAPABILITY,
+  MEMBER_ACCOUNT_USAGE_ROUTES,
+} from "@openbot/contracts/team-protocol/member-account-usage-v1";
 import { MEMORY_REVIEW_CAPABILITY, MEMORY_REVIEW_ROUTES } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY, MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
@@ -1726,6 +1730,7 @@ const PROVIDER_ACCOUNT_USAGE_LIMITS: AccountUsageLimit[] = [
   { ...ULTRA_ACCOUNT_USAGE, readFailedReason: "accountVerification" },
   FREE_ACCOUNT_USAGE,
 ];
+let providerAccountUsageLimits = PROVIDER_ACCOUNT_USAGE_LIMITS;
 const ARGON_MODEL: AgentModelOption = {
   provider: "antigravity",
   id: "gemini-4-argon",
@@ -1740,6 +1745,23 @@ const REFUSED_ACCOUNT_KEY = "key_e2e_refused";
 const ACCOUNT_KEY = "key_e2e_accepted";
 
 let antigravityPool: ProviderAccountPool | undefined;
+const CLAUDE_B = "a00000000000000b1";
+const CLAUDE_C = "a00000000000000c1";
+const memberAccountLimits = [CLAUDE_B, CLAUDE_C].map((accountId, index) => ({
+  id: "claude",
+  accountId,
+  primary: { usedPercent: 10 * (index + 1), windowDurationMins: 300, resetsAt: 1_900_000_000 },
+  secondary: null,
+  ...(index === 0 ? { creditsAvailable: true } : {}),
+}));
+const memberAccountGroups = [
+  {
+    name: "Opus",
+    models: ["opus"],
+    primary: { usedPercent: 40, windowDurationMins: 300, resetsAt: 1_900_000_000 },
+    secondary: null,
+  },
+];
 let codexLiveVoiceAccount: string | null = null;
 let codeSignInAccount: string | null = null;
 let agentStatus: AgentStatus | null = null;
@@ -5054,7 +5076,7 @@ try {
             codexLiveVoiceAccount = accountId;
             return accountModelsStatus();
           }),
-        getProviderAccountUsage: () => Effect.succeed({ limits: PROVIDER_ACCOUNT_USAGE_LIMITS }),
+        getProviderAccountUsage: () => Effect.succeed({ limits: providerAccountUsageLimits }),
         listAgents: () => [],
         updateAgent: unused("providerAccounts.updateAgent"),
         signInProviderAccountOnHost: unused("providerAccounts.signInProviderAccountOnHost"),
@@ -19465,6 +19487,28 @@ try {
         ]),
       summary(unreadableRemoved),
     );
+    unreadableEndpoints = [{ key: "unreadable-list", name: null, wholeList: true }];
+    const wholeListed = await call("POST", CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableList, {
+      ...unreadableAdmin,
+      json: {},
+    });
+    const wholeListOldPeer = await call("POST", CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableList, {
+      ...settings,
+      json: {},
+    });
+    const wholeListRemoved = await call("POST", CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableRemove, {
+      ...unreadableAdmin,
+      json: { key: "unreadable-list" },
+    });
+    check(
+      "a host that cannot read the full file says so, and a peer without the capability gets 400",
+      isDeepStrictEqual(unreadableDecoded(CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableList, wholeListed), [
+        { key: "unreadable-list", name: null, wholeList: true },
+      ]) &&
+        errorIs(wholeListOldPeer, 400, sourceText("error.team.providersUnsupported")) &&
+        isDeepStrictEqual(unreadableDecoded(CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableRemove, wholeListRemoved), []),
+      [summary(wholeListed), summary(wholeListOldPeer), summary(wholeListRemoved)],
+    );
 
     {
       const damagedPath = join(root, "damaged-custom-providers.json");
@@ -19574,9 +19618,113 @@ try {
         "a file of a newer version stays read-only and unchanged",
         newer.list().length === 0 &&
           newer.listUnreadable().length === 0 &&
-          refused === sourceText("error.provider.endpointsReadOnly") &&
+          refused === sourceText("error.provider.endpointsNewer") &&
           readFileSync(damagedPath, "utf8") === newerFile,
         [refused],
+      );
+      const validFile = JSON.stringify({ version: 1, providers: [good("one"), good("two")] });
+      const utf16 = Buffer.from(`${String.fromCharCode(0xfeff)}${validFile}`, "utf16le");
+      const loadedIds: string[][] = [];
+      for (const bytes of [Buffer.from(validFile), utf16, Buffer.from(utf16).swap16()]) {
+        writeFileSync(damagedPath, bytes);
+        const encoded = damagedStore();
+        await Effect.runPromise(encoded.load());
+        await Effect.runPromise(encoded.save(input("three")));
+        loadedIds.push(savedProviders().map((saved) => String(field(saved, "id"))));
+      }
+      check(
+        "a file in UTF-8 or in UTF-16 of either byte order loads, and a save keeps its endpoints",
+        loadedIds.length === 3 && loadedIds.every((saved) => isDeepStrictEqual(saved, ["one", "two", "three"])),
+        loadedIds,
+      );
+
+      const setAside = () => readdirSync(root).filter((name) => name.startsWith("damaged-custom-providers.json.unreadable-"));
+      const brokenFile = `${validFile.slice(0, -1)},${FAKE_SECRET}`;
+      writeFileSync(damagedPath, brokenFile);
+      const brokenLines: string[] = [];
+      const stopBrokenTee = teeLogLines(["custom-provider-store"], (line) => brokenLines.push(line));
+      const broken = damagedStore();
+      await Effect.runPromise(broken.load());
+      const brokenRefused = await messageOf(broken.save(input("four")));
+      const brokenRow = broken.listUnreadable();
+      const wrongKey = await messageOf(broken.removeUnreadable("another-key"));
+      check(
+        "a file that the host cannot read shows as one list, and each change is refused with the file unchanged",
+        broken.list().length === 0 &&
+          brokenRow.length === 1 &&
+          brokenRow[0]?.wholeList === true &&
+          brokenRow[0].name === null &&
+          brokenRefused === sourceText("error.provider.endpointsUnreadable") &&
+          wrongKey === brokenRefused &&
+          setAside().length === 0 &&
+          readFileSync(damagedPath, "utf8") === brokenFile,
+        [brokenRow, brokenRefused, wrongKey, setAside()],
+      );
+      const afterStart = await Effect.runPromise(broken.removeUnreadable(brokenRow[0]?.key ?? ""));
+      stopBrokenTee();
+      const [keptName] = setAside();
+      const fileGone = !existsSync(damagedPath);
+      await Effect.runPromise(broken.save(input("four")));
+      const sentAgain = await Effect.runPromise(broken.removeUnreadable(brokenRow[0]?.key ?? ""));
+      check(
+        "a new list keeps the old file under another name, a save works at once, and the same request again changes nothing",
+        afterStart.length === 0 &&
+          sentAgain.length === 0 &&
+          fileGone &&
+          setAside().length === 1 &&
+          readFileSync(join(root, keptName ?? ""), "utf8") === brokenFile &&
+          isDeepStrictEqual(
+            savedProviders().map((saved) => field(saved, "id")),
+            ["four"],
+          ) &&
+          brokenLines.length > 0 &&
+          brokenLines.every((line) => !line.includes(FAKE_SECRET)),
+        [afterStart, setAside(), brokenLines],
+      );
+
+      const startNewListAfter = async (contents: string) => {
+        writeFileSync(damagedPath, brokenFile);
+        const changed = damagedStore();
+        await Effect.runPromise(changed.load());
+        writeFileSync(damagedPath, contents);
+        const reloaded: string[] = [];
+        const changes = createCustomProviderChanges({
+          service: {
+            saveCustomProvider: () => Effect.die("unused"),
+            updateCustomProvider: () => Effect.die("unused"),
+            removeCustomProvider: () => Effect.die("unused"),
+            reloadCustomProviderConfig: (harness) =>
+              Effect.sync(() => {
+                reloaded.push(harness);
+                return "restarted" as const;
+              }),
+            startHarnessForMovedAgents: () => Effect.void,
+          },
+          customProviders: changed,
+          providerRuntimes: { startCustomProviderHarness: () => Effect.void },
+        });
+        const message = await Effect.runPromise(
+          changes.removeUnreadable(changed.listUnreadable()[0]?.key ?? "").pipe(
+            Effect.as(""),
+            Effect.catch(({ cause }) => Effect.succeed(cause instanceof Error ? cause.message : String(cause))),
+          ),
+        );
+        return { message, reloaded, ids: changed.list().map((endpoint) => endpoint.id) };
+      };
+      const repaired = await startNewListAfter(validFile);
+      const repairedKept = readFileSync(damagedPath, "utf8") === validFile;
+      const replacedByNewer = await startNewListAfter(newerFile);
+      check(
+        "a new list does not move a file that was repaired or that a newer version wrote in the meantime",
+        repaired.message === "" &&
+          repairedKept &&
+          isDeepStrictEqual(repaired.ids, ["one", "two"]) &&
+          isDeepStrictEqual(repaired.reloaded, ["opencode"]) &&
+          replacedByNewer.message === sourceText("error.provider.endpointsNewer") &&
+          replacedByNewer.reloaded.length === 0 &&
+          readFileSync(damagedPath, "utf8") === newerFile &&
+          setAside().length === 1,
+        [repaired, replacedByNewer, setAside()],
       );
     }
 
@@ -19897,6 +20045,60 @@ try {
         }),
       summary(memberList),
     );
+  }
+
+  {
+    const unsupported = await call("POST", MEMBER_ACCOUNT_USAGE_ROUTES.list, { token: bobToken, json: {} });
+    check(
+      "the member account usage route without the capability gets 400 providersUnsupported",
+      errorIs(unsupported, 400, sourceText("error.team.providersUnsupported")),
+      summary(unsupported),
+    );
+    const ada = agents.find((candidate) => candidate.id === "agent-ada");
+    if (!ada) throw new Error("agent-ada is missing.");
+    const claudeRow = { id: "claude" as const, state: "available" as const, version: "2.1.0", message: null };
+    const read = (...extra: string[]) =>
+      call("POST", MEMBER_ACCOUNT_USAGE_ROUTES.list, {
+        token: bobToken,
+        json: {},
+        capabilities: [MEMBER_ACCOUNT_USAGE_CAPABILITY, ...extra],
+      });
+    const accountsOf = (response: Awaited<ReturnType<typeof read>>) =>
+      list(field(response.body, "limits")).map((limit) => field(limit, "accountId"));
+    try {
+      providerAccountUsageLimits = memberAccountLimits.map((limit) => ({ ...limit, groups: memberAccountGroups }));
+      agentStatus = { ...NO_STATUS, providers: [claudeRow] };
+      const onDefault = await read();
+      ada.providerAccountId = CLAUDE_B;
+      const onB = await read();
+      const withGroups = await read(PROVIDER_ACCOUNT_USAGE_CAPABILITY);
+      agentStatus = {
+        ...NO_STATUS,
+        providers: [{ ...claudeRow, accountPool: { leftOut: [CLAUDE_C], inUse: CLAUDE_B } }],
+      };
+      ada.providerAccountId = "default";
+      const pooled = await read();
+      check(
+        "a member reads the usage of the extra accounts that the visible agents use, or that their pool can use",
+        onDefault.status === 200 &&
+          accountsOf(onDefault).length === 0 &&
+          onB.status === 200 &&
+          isDeepStrictEqual(onB.body, { limits: [memberAccountLimits[0]] }) &&
+          pooled.status === 200 &&
+          isDeepStrictEqual(accountsOf(pooled), [CLAUDE_B]),
+        [summary(onDefault), summary(onB), summary(pooled)],
+      );
+      check(
+        "a member with provider-account-usage-v1 also reads the usage groups of the extra account",
+        withGroups.status === 200 &&
+          isDeepStrictEqual(withGroups.body, { limits: [{ ...memberAccountLimits[0], groups: memberAccountGroups }] }),
+        summary(withGroups),
+      );
+    } finally {
+      delete ada.providerAccountId;
+      agentStatus = null;
+      providerAccountUsageLimits = PROVIDER_ACCOUNT_USAGE_LIMITS;
+    }
   }
 
   {

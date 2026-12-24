@@ -273,6 +273,10 @@ export const messages = {
   "error.backend.videoGenerationFailed": "Het maken van de video is mislukt.",
   "error.backend.videoGenerationNoVideo": "Het maken van de video gaf geen video terug.",
   "error.backend.videoGenerationInterrupted": "Het maken van de video is onderbroken.",
+  "error.backend.imageGenerationNoReason":
+    "De provider heeft de afbeelding niet gemaakt en gaf geen reden. Probeer het opnieuw.",
+  "error.backend.imageGenerationNoImage": "Het genereren van de afbeelding gaf geen afbeelding terug.",
+  "error.backend.imageGenerationInterrupted": "Het genereren van de afbeelding is onderbroken.",
   "error.backend.grokVideoNoQuota":
     "Je Grok-account kan geen video's maken. Maak de video in plaats daarvan met credits.",
   "error.backend.attachmentNotRegularFile": "Alleen gewone bestanden kunnen worden bijgevoegd: {name}",
@@ -659,6 +663,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Deze computer kan geen inlogapp bewaren.",
   "error.backend.taskMoveRefused":
     "Alleen een bericht dat je alleen naar deze agent hebt gestuurd, kan als taak draaien.",
+  "error.backend.archiveThreadsInUse": "Deze threads zijn weer in gebruik en blijven dus open.",
   "error.backend.taskNotFound": "Deze taak is niet beschikbaar.",
   "error.backend.taskClosed": "Deze taak is gesloten. Open de taak opnieuw om een bericht te sturen.",
   "error.backend.taskStillRunning": "Deze taak draait nog. Wacht tot de taak stopt en sluit hem dan.",

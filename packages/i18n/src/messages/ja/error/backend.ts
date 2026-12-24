@@ -274,6 +274,10 @@ export const messages = {
   "error.backend.videoGenerationFailed": "動画の生成に失敗しました。",
   "error.backend.videoGenerationNoVideo": "動画の生成で動画が返されませんでした。",
   "error.backend.videoGenerationInterrupted": "動画の生成が中断されました。",
+  "error.backend.imageGenerationNoReason":
+    "プロバイダーは画像を作成せず、理由も示しませんでした。もう一度お試しください。",
+  "error.backend.imageGenerationNoImage": "画像の生成で画像が返されませんでした。",
+  "error.backend.imageGenerationInterrupted": "画像の生成が中断されました。",
   "error.backend.grokVideoNoQuota":
     "この Grok アカウントでは動画を作成できません。代わりにクレジットで動画を生成してください。",
   "error.backend.attachmentNotRegularFile": "添付できるのは通常のファイルだけです: {name}",
@@ -654,6 +658,7 @@ export const messages = {
     "サインインアプリを追加する前に、この MCP サーバーを URL サーバーとして保存してください。",
   "error.backend.mcpSignInAppUnavailable": "このコンピューターではサインインアプリを保存できません。",
   "error.backend.taskMoveRefused": "タスクとして実行できるのは、このエージェントだけに送信したメッセージのみです。",
+  "error.backend.archiveThreadsInUse": "これらのスレッドは再び使用中のため、開いたままにします。",
   "error.backend.taskNotFound": "このタスクは利用できません。",
   "error.backend.taskClosed": "このタスクは閉じています。メッセージを送信するには、もう一度開いてください。",
   "error.backend.taskStillRunning": "このタスクはまだ実行中です。停止するまで待ってから閉じてください。",

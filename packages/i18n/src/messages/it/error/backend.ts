@@ -273,6 +273,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "La generazione del video non è riuscita.",
   "error.backend.videoGenerationNoVideo": "La generazione del video non ha restituito alcun video.",
   "error.backend.videoGenerationInterrupted": "La generazione del video è stata interrotta.",
+  "error.backend.imageGenerationNoReason": "Il provider non ha creato l'immagine e non ha detto perché. Riprova.",
+  "error.backend.imageGenerationNoImage": "La generazione dell'immagine non ha restituito alcuna immagine.",
+  "error.backend.imageGenerationInterrupted": "La generazione dell'immagine è stata interrotta.",
   "error.backend.grokVideoNoQuota": "Il tuo account Grok non può creare video. Genera il video con i crediti.",
   "error.backend.attachmentNotRegularFile": "È possibile allegare solo file normali: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot non ha potuto copiare {name}.",
@@ -654,6 +657,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Questo computer non può conservare un’app di accesso.",
   "error.backend.taskMoveRefused":
     "Solo un messaggio che hai inviato soltanto a questo agente può essere eseguito come attività.",
+  "error.backend.archiveThreadsInUse": "Questi thread sono di nuovo in uso, quindi restano aperti.",
   "error.backend.taskNotFound": "Questa attività non è disponibile.",
   "error.backend.taskClosed": "Questa attività è chiusa. Riaprila per inviare un messaggio.",
   "error.backend.taskStillRunning": "Questa attività è ancora in corso. Attendi che si fermi, poi chiudila.",

@@ -29,6 +29,7 @@ import {
   type WebhookReceiveResult,
 } from "./routine-store";
 import { ROUTINE_TABLES } from "./routine-tables";
+import { latestWebhookReceipt } from "./webhook-route-store";
 
 function quietRunKey(runId: string): string {
   return `routine:quiet-run:${runId}`;
@@ -92,6 +93,10 @@ export class AgentRoutineStore extends RoutineStore {
     const legacyChat = row ? optionalNumberColumn(row, "legacy_chat") === 1 : earlier;
     if (!this.database.connection.isTransaction) this.#legacyChat.set(routineId, { sequence, legacyChat });
     return legacyChat;
+  }
+
+  lastWebhookEvent(routineId: string) {
+    return latestWebhookReceipt(this.database.connection, "agent", routineId);
   }
 
   get(agentId: string, routineId: string): Routine | null {

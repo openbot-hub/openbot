@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "Alle Agenten auf diesem Computer können deine GitHub-Repositories, Issues und Pull Requests sowie gh und git verwenden.",
+    "Agenten auf diesem Computer können deine GitHub-Repositories, Issues und Pull Requests sowie gh und git verwenden.",
   "connector.github.connect": "GitHub verbinden",
   "connector.github.pendingTitle": "Gib diesen Code auf GitHub ein",
   "connector.github.pendingDescription":
@@ -18,6 +18,8 @@ export const messages = {
   "connector.github.repositoriesTitle": "Repositories",
   "connector.github.repositoriesDescription":
     "Agenten können nur Repositories verwenden, in denen die OpenBot GitHub App installiert ist.",
+  "connector.github.agentsNote":
+    "Gilt für die GitHub-Werkzeuge, gh und git. Ein Agent kann trotzdem eine GitHub-Anmeldung finden, die auf seinem Computer gespeichert ist.",
   "connector.github.chooseRepositories": "Repositories auswählen",
   "connector.github.repositoriesLoading": "Repositories werden von GitHub gelesen",
   "connector.github.repositoriesFailed": "OpenBot konnte die Repositories von GitHub nicht lesen.",
@@ -53,8 +55,8 @@ export const messages = {
   "connector.github.failedTitle": "GitHub wurde nicht verbunden",
   "connector.github.cancelConnecting": "GitHub-Verbindung abbrechen",
   "connector.github.connectedSummary": {
-    one: "{count} Repository · alle Agenten auf diesem Computer",
-    other: "{count} Repositories · alle Agenten auf diesem Computer",
+    one: "{count} Repository",
+    other: "{count} Repositories",
   },
   "connector.github.done": "Fertig",
   "connector.github.later": "Später",
@@ -66,11 +68,7 @@ export const messages = {
     "Danach öffnet sich GitHub. Dort kannst du den Zugriff von OpenBot widerrufen.",
   "connector.github.disconnectEffectKept": "Chats, Dateien und Agentenspeicher bleiben auf diesem Computer erhalten.",
   "connector.github.descriptionHost":
-    "Alle Agenten auf {host} können deine GitHub-Repositories, Issues und Pull Requests sowie gh und git verwenden.",
-  "connector.github.connectedSummaryHost": {
-    one: "{count} Repository · alle Agenten auf {host}",
-    other: "{count} Repositories · alle Agenten auf {host}",
-  },
+    "Agenten auf {host} können deine GitHub-Repositories, Issues und Pull Requests sowie gh und git verwenden.",
   "connector.github.disconnectConfirmDescriptionHost":
     "Beim Trennen wird die Anmeldung von @{login} von {host} entfernt.",
   "connector.github.disconnectEffectKeptHost": "Chats, Dateien und Agentenspeicher bleiben auf {host} erhalten.",

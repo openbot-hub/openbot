@@ -72,6 +72,12 @@ export const messages = {
     "所選的助手模型「{model}」不可用：{provider} 未列出該模型。請使用 {provider} 為該模型列出的以下值之一：{models}。",
   "error.agent.modelProviderMismatch": "所選模型不屬於該供應商。",
   "error.agent.modelNotListed": "模型「{model}」不可用。可用的模型：{models}。",
+  "error.agent.modelEndpointLoading": "模型「{model}」暫時不可用。{reason}之後請重試。",
+  "error.agent.endpointLoading": "{runner} 會在目前任務結束後讀取該端點的最新更改。",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} 在 {agents} 的對話中仍有背景任務（背景命令或子助手）。{runner} 會在這些任務結束時讀取該端點的最新更改，最遲在任務停止後 30 分鐘內。在 {settings} 中重新啟動 {runner} 會立即讀取更改並停止這些任務。",
+  "error.agent.endpointWaitsForWork":
+    "{runner} 在自己的對話中仍有背景任務（背景命令或子助手）。{runner} 會在這些任務結束時讀取該端點的最新更改，最遲在任務停止後 30 分鐘內。在 {settings} 中重新啟動 {runner} 會立即讀取更改並停止這些任務。",
   "error.agent.providerNotListed": "目前沒有可用的 {provider} 模型。呼叫 list_models 檢視可用的模型。",
   "error.agent.providerNotReady": "{provider} 現在無法執行：{reason} 使用者可在 {settings} 中解決。",
   "error.agent.providerOff": "{provider} 已關閉。使用者可在 {settings} 中開啟。",
@@ -187,6 +193,8 @@ export const messages = {
   "error.agent.lowMemory":
     "該伺服器記憶體不足。你的訊息會在佇列中等待，記憶體空閒後開始。更大的方案會給伺服器更多記憶體。",
   "error.agent.lowMemoryServer": "該伺服器記憶體不足。你的訊息會在佇列中等待，記憶體空閒後開始。",
+  "error.agent.lowMemoryComputer":
+    "這台電腦記憶體不足。你的訊息會在佇列中等待，記憶體釋放後自動開始。請關閉不用的應用以釋放記憶體。",
   "error.agent.workspaceOnlyToolMissing":
     "「僅工作區」需要 {tool}，但 OpenBot 沒有找到它。請安裝它，或在助手設定中選擇「完全訪問」。",
   "error.agent.codexSandboxUnavailable":

@@ -961,7 +961,7 @@ export const messages = {
     "{host} จะนำคีย์ API และรหัสผ่านหลักออก เอเจนต์บน {host} จะกรอกข้อมูลเข้าสู่ระบบจาก Bitwarden ไม่ได้อีก",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "เอเจนต์ทุกตัวบน {host} ใช้รีโพซิทอรี อิชชู และพูลรีเควสต์ของ GitHub ของคุณ รวมถึง gh และ git ได้",
+    "เอเจนต์บน {host} ใช้รีโพซิทอรี อิชชู และพูลรีเควสต์ของ GitHub ของคุณ รวมถึง gh และ git ได้",
   "mobile.server.connectors.github.unavailable": "OpenBot บนเซิร์ฟเวอร์นี้เชื่อมต่อ GitHub ไม่ได้",
   "mobile.server.connectors.github.connect": "เชื่อมต่อ GitHub",
   "mobile.server.connectors.github.codeTitle": "พิมพ์รหัสนี้บน GitHub",
@@ -970,6 +970,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "คัดลอกรหัสและเปิด GitHub",
   "mobile.server.connectors.github.accountTitle": "บัญชี",
   "mobile.server.connectors.github.connectedAs": "เชื่อมต่อในชื่อ @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "ครอบคลุมเครื่องมือ GitHub, gh และ git แต่เอเจนต์ยังอาจพบข้อมูลการลงชื่อเข้าใช้ GitHub ที่บันทึกไว้ในคอมพิวเตอร์ที่เอเจนต์ทำงานอยู่ได้",
   "mobile.server.connectors.github.chooseRepositories": "เลือกรีโพซิทอรี",
   "mobile.server.connectors.github.repositoriesFooter": "เอเจนต์ใช้ได้เฉพาะรีโพซิทอรีที่ติดตั้ง OpenBot GitHub App ไว้",
   "mobile.server.connectors.github.repositoriesTitle": "รีโพซิทอรี",
@@ -1680,6 +1682,13 @@ export const messages = {
   "mobile.server.customProviders.unreadable":
     "OpenBot อ่านเอนด์พอยต์ที่บันทึกไว้นี้ไม่ได้ เอเจนต์จึงใช้โมเดลของเอนด์พอยต์นี้ไม่ได้ นำออก แล้วเพิ่มอีกครั้ง",
   "mobile.server.customProviders.unreadableRemoveBody": "ที่อยู่ โมเดล และคีย์ API ที่บันทึกไว้จะถูกลบ คุณเลิกทำสิ่งนี้ไม่ได้",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot อ่านไฟล์เอนด์พอยต์ที่บันทึกไว้ไม่ได้ เอเจนต์จึงใช้โมเดลของเอนด์พอยต์เหล่านั้นไม่ได้ เริ่มรายการใหม่ แล้วเพิ่มเอนด์พอยต์อีกครั้ง OpenBot จะเก็บไฟล์เก่าไว้",
+  "mobile.server.customProviders.newList": "เริ่มรายการใหม่",
+  "mobile.server.customProviders.newListTitle": "เริ่มรายการใหม่ไหม",
+  "mobile.server.customProviders.newListBody":
+    "รายการใหม่จะว่างเปล่า คุณจึงต้องเพิ่มเอนด์พอยต์และคีย์ API อีกครั้ง OpenBot จะเก็บไฟล์เก่าไว้",
+  "mobile.server.customProviders.newListFailed": "เริ่มรายการใหม่ไม่ได้",
   "mobile.server.mcp.unsupported": "อัปเดต OpenBot บนเซิร์ฟเวอร์นี้เพื่อจัดการเซิร์ฟเวอร์ MCP จากที่นี่",
   "mobile.server.mcp.accessUnsupported": "อัปเดต OpenBot บนเซิร์ฟเวอร์นี้เพื่อเลือกผู้ที่ได้รับเซิร์ฟเวอร์ MCP",
   "mobile.server.mcp.loading": "กำลังโหลดเซิร์ฟเวอร์ MCP…",

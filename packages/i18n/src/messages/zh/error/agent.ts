@@ -71,6 +71,12 @@ export const messages = {
     "所选的助手模型“{model}”不可用：{provider} 未列出该模型。请使用 {provider} 为该模型列出的以下值之一：{models}。",
   "error.agent.modelProviderMismatch": "所选模型不属于该提供商。",
   "error.agent.modelNotListed": "模型“{model}”不可用。可用的模型：{models}。",
+  "error.agent.modelEndpointLoading": "模型“{model}”暂时不可用。{reason}之后请重试。",
+  "error.agent.endpointLoading": "{runner} 会在当前任务结束后读取该端点的最新更改。",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} 在 {agents} 的对话中仍有后台任务（后台命令或子助手）。{runner} 会在这些任务结束时读取该端点的最新更改，最迟在任务停止后 30 分钟内。在 {settings} 中重启 {runner} 会立即读取更改并停止这些任务。",
+  "error.agent.endpointWaitsForWork":
+    "{runner} 在自己的对话中仍有后台任务（后台命令或子助手）。{runner} 会在这些任务结束时读取该端点的最新更改，最迟在任务停止后 30 分钟内。在 {settings} 中重启 {runner} 会立即读取更改并停止这些任务。",
   "error.agent.providerNotListed": "目前没有可用的 {provider} 模型。调用 list_models 查看可用的模型。",
   "error.agent.providerNotReady": "{provider} 现在无法运行：{reason} 用户可在 {settings} 中解决。",
   "error.agent.providerOff": "{provider} 已关闭。用户可在 {settings} 中开启。",
@@ -185,6 +191,8 @@ export const messages = {
   "error.agent.workspaceOnlyMacOnly": "此服务商的“仅工作区”只在 macOS 上可用。请在助手设置中选择“完全访问”。",
   "error.agent.lowMemory": "该服务器内存不足。你的消息会在队列中等待，内存空闲后开始。更大的套餐会给服务器更多内存。",
   "error.agent.lowMemoryServer": "该服务器内存不足。你的消息会在队列中等待，内存空闲后开始。",
+  "error.agent.lowMemoryComputer":
+    "这台电脑内存不足。你的消息会在队列中等待，内存释放后自动开始。请关闭不用的应用以释放内存。",
   "error.agent.workspaceOnlyToolMissing":
     "“仅工作区”需要 {tool}，但 OpenBot 没有找到它。请安装它，或在助手设置中选择“完全访问”。",
   "error.agent.codexSandboxUnavailable":

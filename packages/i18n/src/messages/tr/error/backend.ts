@@ -259,6 +259,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "Video oluşturulamadı.",
   "error.backend.videoGenerationNoVideo": "Video oluşturma bir video döndürmedi.",
   "error.backend.videoGenerationInterrupted": "Video oluşturma kesintiye uğradı.",
+  "error.backend.imageGenerationNoReason": "Sağlayıcı görseli oluşturmadı ve nedenini belirtmedi. Tekrar deneyin.",
+  "error.backend.imageGenerationNoImage": "Görsel oluşturma bir görsel döndürmedi.",
+  "error.backend.imageGenerationInterrupted": "Görsel oluşturma kesintiye uğradı.",
   "error.backend.grokVideoNoQuota": "Grok hesabınız video oluşturamıyor. Bunun yerine videoyu kredilerle oluşturun.",
   "error.backend.attachmentNotRegularFile": "Sadece sıradan dosyalar eklenebilir: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot {name} öğesini kopyalayamadı.",
@@ -624,6 +627,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Bu bilgisayar oturum açma uygulaması saklayamaz.",
   "error.backend.taskMoveRefused":
     "Görev olarak yalnızca, doğrudan ve tek başına bu ajana gönderdiğiniz bir mesaj çalışabilir.",
+  "error.backend.archiveThreadsInUse": "Bu mesaj dizileri yeniden kullanılıyor, bu yüzden açık kalıyor.",
   "error.backend.taskNotFound": "Bu görev kullanılamıyor.",
   "error.backend.taskClosed": "Bu görev kapalı. Mesaj göndermek için yeniden açın.",
   "error.backend.taskStillRunning": "Bu görev hâlâ çalışıyor. Durmasını bekleyin, ardından kapatın.",

@@ -68,6 +68,7 @@ import {
   usableMcpServers,
 } from "../mcp-provider-shapes";
 import { decodeRecordResponse, decodeThreadResponse, getRecord, getString, type ResponseDecoder } from "../protocol";
+import type { AgentEnvironmentSource } from "../provider-drivers";
 import { TimeoutError, withTimeout } from "../with-timeout";
 import { isHiggsfieldServer } from "../workflows/higgsfield-media";
 import type { AgentMemories } from "./agent-memories";
@@ -96,6 +97,7 @@ import {
 import { decodeCapturedSteps, readCapturedSteps } from "./handoff-tool-steps";
 import { mcpFallbackRunsServer, mcpToolCallFallback } from "./mcp-tools";
 import { isProviderTimeout } from "./provider-status";
+import { newestFiles, refusedFilesNote } from "./refused-files";
 import { sessionSettingsIdentity } from "./session-settings";
 import type { SkillInstallSource } from "./skill-learning";
 import { isArchivedThreadError, isMissingProviderSessionError, providerLabel } from "./thread-items";
@@ -273,7 +275,7 @@ export interface ThreadLifecycleOptions {
   mcpProxyFingerprint?: (configs: readonly McpServerConfig[]) => Effect.Effect<string | null, McpOperationError>;
   mcpProxiedServerIds?: (configs: readonly McpServerConfig[]) => readonly string[];
   releaseMcpToolSessions?: (externalThreadId: string) => Effect.Effect<void>;
-  agentEnvironment?: (inherited?: NodeJS.ProcessEnv) => Readonly<Record<string, string>>;
+  agentEnvironment?: AgentEnvironmentSource;
   codexCommandCertificates?: () => Readonly<{ SSL_CERT_FILE?: string }>;
   passwordVaultConnected?: () => boolean;
   vaultItems?: (agentId: string) => VaultContents;
@@ -311,7 +313,7 @@ export class ThreadLifecycle {
   ) => Effect.Effect<string | null, McpOperationError>;
   readonly #mcpProxiedServerIds: (configs: readonly McpServerConfig[]) => readonly string[];
   readonly #releaseMcpToolSessions: (externalThreadId: string) => Effect.Effect<void>;
-  readonly #agentEnvironment: () => Readonly<Record<string, string>>;
+  readonly #agentEnvironment: (agentId: string) => Readonly<Record<string, string>>;
   readonly #codexCommandCertificates: () => Readonly<{ SSL_CERT_FILE?: string }>;
   readonly #passwordVaultConnected: () => boolean;
   readonly #vaultItems: (agentId: string) => VaultContents;
@@ -334,6 +336,7 @@ export class ThreadLifecycle {
   readonly #pendingHandoffs = new Map<string, string>();
   readonly #routineSources = new Map<string, { threadId: string; messageId: string }>();
   readonly #failedTurnImages = new Map<string, readonly string[]>();
+  readonly #refusedFiles = new Map<string, readonly string[]>();
   readonly #givenTurnContext = new Map<string, string | null>();
   readonly #handoffWrites = Semaphore.makeUnsafe(1);
   readonly #archiveRetries: CodexArchiveRetries;
@@ -364,7 +367,7 @@ export class ThreadLifecycle {
     this.#mcpProxyFingerprint = options.mcpProxyFingerprint ?? (() => Effect.succeed(null));
     this.#mcpProxiedServerIds = options.mcpProxiedServerIds ?? (() => []);
     this.#releaseMcpToolSessions = options.releaseMcpToolSessions ?? (() => Effect.void);
-    this.#agentEnvironment = options.agentEnvironment ?? (() => ({}));
+    this.#agentEnvironment = (agentId) => options.agentEnvironment?.(undefined, undefined, agentId) ?? {};
     this.#codexCommandCertificates = options.codexCommandCertificates ?? (() => ({}));
     this.#passwordVaultConnected = options.passwordVaultConnected ?? (() => false);
     this.#vaultItems = options.vaultItems ?? (() => ({ available: false, cards: false, contacts: false }));
@@ -440,10 +443,11 @@ export class ThreadLifecycle {
     this.#pendingRuntimeRefreshes.set(agent.id, { since: performance.now(), earlierSince, sessions, lock });
   }
 
-  threadRuntimeMarks(): Map<string, number> {
+  threadRuntimeMarks(covers: (agentId: string) => boolean = () => true): Map<string, number> {
     return new Map(
       this.#store
         .list()
+        .filter((agent) => covers(agent.id))
         .flatMap((agent) => this.#store.database.activeProviderSessionThreads(agent.id))
         .map((threadId) => [threadId, this.#threadRuntimeRefreshes.get(threadId) ?? 0]),
     );
@@ -556,6 +560,16 @@ export class ThreadLifecycle {
     this.#failedTurnImages.delete(this.#conversation.publicThreadId(agentId, providerThreadId));
   }
 
+  refusedFilesNote(agentId: string, providerThreadId: string): string | null {
+    const files = this.#refusedFiles.get(this.#conversation.publicThreadId(agentId, providerThreadId));
+    if (!files || this.#conversation.loadedClientFor(providerThreadId)?.provider !== "antigravity") return null;
+    return refusedFilesNote(files);
+  }
+
+  forgetRefusedFiles(agentId: string, providerThreadId: string): void {
+    this.#refusedFiles.delete(this.#conversation.publicThreadId(agentId, providerThreadId));
+  }
+
   readonly deletePendingHandoff = Effect.fn("ThreadLifecycle.deletePendingHandoff")(function* (
     this: ThreadLifecycle,
     threadId: string,
@@ -665,6 +679,7 @@ export class ThreadLifecycle {
     this.#pendingHandoffs.clear();
     this.#routineSources.clear();
     this.#failedTurnImages.clear();
+    this.#refusedFiles.clear();
     this.#pendingRuntimeRefreshes.clear();
     this.#mcpRuntimeRefreshes.clear();
     this.#pendingStarts.clear();
@@ -1064,7 +1079,7 @@ export class ThreadLifecycle {
     const mcpServers = this.#agentMcpServers(agent, publicThreadId);
     const toolRuntimes = this.#toolRuntimes();
     const own = yield* this.codexOwnServersEffect(client, mcpServers, toolRuntimes);
-    const environment = this.#agentEnvironment();
+    const environment = this.#agentEnvironment(agent.id);
     const section = this.#sectionTeammates(agent.id);
     const proxy = client.provider === "codex" ? yield* this.#proxyFingerprint(mcpServers) : null;
     const instructionsFile = yield* this.#instructionsFile(agent, client);
@@ -1640,7 +1655,7 @@ export class ThreadLifecycle {
     const toolRuntimes = this.#toolRuntimes();
     const own = yield* this.codexOwnServersEffect(client, configs, toolRuntimes);
     const proxy = yield* this.#proxyFingerprint(configs);
-    const environment = this.#agentEnvironment();
+    const environment = this.#agentEnvironment(agent.id);
     const section = this.#sectionTeammates(agent.id);
     const approvals = this.#toolApprovals(configs, own);
     const instructionsFile = yield* this.#instructionsFile(agent, client);
@@ -1880,7 +1895,7 @@ export class ThreadLifecycle {
         configs,
         yield* this.codexOwnServersEffect(client, configs, toolRuntimes),
         toolRuntimes,
-        this.#agentEnvironment(),
+        this.#agentEnvironment(agent.id),
         workspace.runtimeWorkspaceRoots,
       )),
     };
@@ -1927,6 +1942,7 @@ export class ThreadLifecycle {
     agentId: string,
     externalThreadId: string,
     failedTurnImages: readonly string[] = [],
+    refusedFiles: readonly string[] = [],
   ) {
     const agent = this.#store.list().find((candidate) => candidate.id === agentId);
     if (!agent) return;
@@ -1935,6 +1951,8 @@ export class ThreadLifecycle {
     this.retireProviderSession(agent, externalThreadId);
     if (failedTurnImages.length > 0) this.#failedTurnImages.set(publicThreadId, failedTurnImages);
     else this.#failedTurnImages.delete(publicThreadId);
+    if (refusedFiles.length > 0)
+      this.#refusedFiles.set(publicThreadId, newestFiles(this.#refusedFiles.get(publicThreadId) ?? [], refusedFiles));
     this.#hooks.logRecovery(agentId, agent.provider, "replaced");
   }, Effect.uninterruptible).bind(this);
 
@@ -2201,6 +2219,7 @@ export class ThreadLifecycle {
     }
     this.#store.database.deactivateProviderSessions(threadId);
     this.#failedTurnImages.delete(threadId);
+    this.#refusedFiles.delete(threadId);
     for (const session of sessions) {
       yield* this.#releaseProviderSession(session.externalSessionId);
       this.#hooks.endThreadWork(session.externalSessionId);

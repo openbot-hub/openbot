@@ -125,8 +125,9 @@ A host with `mcp-access-v1` keeps one entry for each MCP server in
 | Revision | The snapshot has a `revision`, and a replace names the one that the client read. Each replace adds 1. When another admin saved first, the host answers 409 `error.team.mcpAccessStale` and changes nothing; the client reads again. |
 | Sessions | A replace that changes the agents of a server gives each agent a new provider session. A replace of the levels only does not. |
 | Client | The Marketplace page of a connected app or custom server shows the Agents and Roles sections when `serverCanAdminister(server, "mcp-access-v1")` is true. |
-| Damaged file | Each server is closed to agents and members until an owner or admin saves its access. |
-| Not covered | Access for each tool. The built-in entries (Computer Use, the GitHub connector) have no MCP row, so each agent gets them, also after a damaged file. The MCP management tools of an agent do not apply the agent list, and a server that an agent adds for a member keeps `agents: null`. |
+| GitHub | The built-in GitHub connector has no MCP row, but it has an entry under `openbot-github` (`GITHUB_CONNECTOR_MCP_SERVER_ID`). Only its `agents` apply. The host sends and takes the entry only for an owner or admin whose client has `github-agent-access-v1`. `McpAccessStore.set` always keeps it, also when a client that does not know it saves another server. [GitHub for chosen agents](skills-and-plugins.md#github-for-chosen-agents) says how the list reaches `gh` and `git`. |
+| Damaged file | Each server, and GitHub, is closed to agents and members until an owner or admin saves its access. |
+| Not covered | Access for each tool. Computer Use has no MCP row, so the list does not apply to it, also after a damaged file; each agent has its own Computer Use setting. The MCP management tools of an agent do not apply the agent list, and a server that an agent adds for a member keeps `agents: null`. |
 
 Run `bun run test:mcp-member-access` to check the routes and the levels through the Team API.
 

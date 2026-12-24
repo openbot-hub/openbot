@@ -29,6 +29,9 @@ export const messages = {
     "{provider} 无法启动 MCP 服务器 {name}，因此回复已停止。此服务器位于你自己的 {provider} 设置中，而不在 OpenBot 中。请在那里移除或修复该服务器，然后开始新的聊天。",
   "error.provider.endpointsReadOnly":
     "已保存的端点由更新版本的 OpenBot 写入，或者文件无法读取。请更新 OpenBot 以更改它们。",
+  "error.provider.endpointsNewer": "已保存的端点由更新版本的 OpenBot 写入。请更新 OpenBot 以更改它们。",
+  "error.provider.endpointsUnreadable":
+    "OpenBot 无法读取已保存的端点，因此没有保存更改。请在服务器设置 → 服务商 → 自建服务商中新建列表，然后重试。",
   "error.provider.endpointNoSecureStorage":
     "这台电脑没有安全存储，因此无法保存 API 密钥或请求头。请移除它们，或使用不需要凭据的端点。",
   "error.provider.endpointDuplicate": "已保存具有此服务商 ID 的端点。请先移除它，或使用其他 ID。",
@@ -341,6 +344,8 @@ export const messages = {
     "{provider} 在该服务器内存不足时停止了。请减少同时工作的智能体数量，然后重新发送消息。",
   "error.provider.lowMemoryStoppedHosted":
     "{provider} 在该服务器内存不足时停止了。请减少同时工作的智能体数量，然后重新发送消息。更大的套餐可为服务器提供更多内存。",
+  "error.provider.lowMemoryStoppedComputer":
+    "{provider} 在这台电脑内存不足时停止了。请减少同时工作的智能体数量，然后重新发送消息。",
   "error.provider.chatgptPageFailed": "OpenBot 没能打开 ChatGPT 的连接页面。",
   "error.provider.noneReady": "没有就绪的助手服务商。",
   "error.provider.claudeTurnActive": "请等当前的 Claude 轮次结束后，再刷新它的上下文。",

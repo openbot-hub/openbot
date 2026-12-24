@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -65,6 +66,8 @@ const QUIET_MARK = "QUIET-CHECK";
 const SUBAGENT_MARK = "SUBAGENT-RUN";
 const TASK_START_MARK = "START-LOG-TASK";
 const TASK_BRIEF_MARK = "LOG-TASK-BRIEF";
+const CHANNEL_REQUEST_MARK = "CHANNEL-REQUEST";
+const CHANNEL_ROUTINE_MARK = "CHANNEL-MAIL-CHECK";
 const vaultFixture = {
   origin: "https://routine.openbot.test",
   login: "routine-login",
@@ -170,6 +173,9 @@ const answer = (message) => {
     case "thread/resume":
       log({ method: "thread/resume", threadId: params.threadId });
       return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+    case "app/installed":
+      log({ method: "app/installed", threadId: params.threadId, forceRefresh: params.forceRefresh });
+      return write({ id: message.id, result: { data: [] } });
     case "thread/name/set": return write({ id: message.id, result: {} });
     case "thread/unsubscribe":
       log({ method: "thread/unsubscribe", threadId: params.threadId });
@@ -327,6 +333,7 @@ interface LogEntry {
   turnId?: string;
   ephemeral?: boolean | null;
   persistSession?: boolean | null;
+  forceRefresh?: boolean;
   characters?: number;
   prompt?: number;
   previousAnswer?: string;
@@ -828,6 +835,21 @@ try {
       buildTurns()[1]?.text?.includes(branchUpdate) === true &&
       !buildTurns()[1]?.text?.includes("History message 4.") &&
       !buildTurns()[1]?.text?.includes("Routine report 1"),
+  );
+  const appRefreshes = entries.filter((entry) => entry.method === "app/installed");
+  const beforeRoutineTurns = entries.flatMap((entry, index) =>
+    entry.method === "turn/start" && entry.threadId !== mainBefore
+      ? [entries.slice(0, index).findLast((earlier) => earlier.threadId === entry.threadId)]
+      : [],
+  );
+  pass(
+    "Each routine run, also in a kept session, gets the current ChatGPT apps before its turn",
+    beforeRoutineTurns.length === 3 &&
+      beforeRoutineTurns.every((entry) => entry?.method === "app/installed" && entry.forceRefresh === true),
+  );
+  pass(
+    "A chat turn does not refresh the ChatGPT apps",
+    appRefreshes.length === 3 && appRefreshes.every((entry) => entry.threadId !== mainBefore),
   );
   const after = activeSessions(chatThread);
   report.mainSession = { before: mainBefore, after: after.join(",") };
@@ -1835,6 +1857,64 @@ try {
     taskWait.result?.success === true &&
       startedTask?.origin === "agent" &&
       agents.listWaits(agent.id).waits.some((wait) => wait.note === "Log check runs."),
+  );
+
+  const channelId = randomUUID();
+  const channelAuthor = { id: "local", name: "Alex" };
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        channelId,
+        operationId: randomUUID(),
+        draft: {
+          name: "Mail",
+          title: "",
+          instructions: "Complete the requested steps.",
+          leadAgentId: agent.id,
+          members: [{ agentId: agent.id }],
+        },
+      },
+      channelAuthor,
+    ),
+  );
+  const channelTurn = (mark: string) =>
+    waitFor(`the channel turn for ${mark}`, () => {
+      const seen = fakeEntries();
+      const index = seen.findIndex((entry) => entry.method === "turn/start" && entry.text?.includes(mark));
+      const turn = seen[index];
+      return turn && { turn, before: seen.slice(0, index).findLast((entry) => entry.threadId === turn.threadId) };
+    });
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "send",
+        channelId,
+        operationId: randomUUID(),
+        text: CHANNEL_REQUEST_MARK,
+        recipientAgentId: null,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      channelAuthor,
+    ),
+  );
+  const requestTurn = await channelTurn(CHANNEL_REQUEST_MARK);
+  const channelRoutine = agents.createChannelRoutine({
+    channelId,
+    name: "Mail check",
+    instruction: CHANNEL_ROUTINE_MARK,
+    active: true,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  await runCauseEffect(agents.testChannelRoutine({ channelId, routineId: channelRoutine.id }));
+  const channelRoutineTurn = await channelTurn(CHANNEL_ROUTINE_MARK);
+  pass(
+    "A routine run in a channel gets the current ChatGPT apps, and a channel message does not",
+    channelRoutineTurn.turn.threadId === requestTurn.turn.threadId &&
+      channelRoutineTurn.before?.method === "app/installed" &&
+      requestTurn.before?.method !== "app/installed",
   );
   report.passed = true;
 } catch (error) {

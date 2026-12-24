@@ -169,6 +169,7 @@ export interface AcpFlavor {
   unlistedModelReloadsListSince?: string;
   loadingRefusalMs?: number;
   listedModelRefused?(error: RequestError): boolean;
+  confirmsUnlistedModel?(model: string): boolean;
   modelConfigId?: string;
   configSetUnsaved?(error: RequestError): boolean;
   closeKeepsSession?: true;
@@ -633,6 +634,22 @@ function hermesModelUnresolved(error: RequestError): boolean {
   return error.code === -32603 && isRecord(error.data) && error.data.details === "model_resolution_failed";
 }
 
+const HERMES_ACCOUNT_CHECKED_MODEL = /^openai(?:-codex|-api)?:/u;
+
+function hermesHidesUntilAccountCheck(model: string): boolean {
+  return HERMES_ACCOUNT_CHECKED_MODEL.test(model);
+}
+
+const HERMES_UNLISTED_MODEL_REFUSALS: ReadonlySet<unknown> = new Set([
+  "model_resolution_failed",
+  "provider_reauth_required",
+  "model_switch_cancelled",
+]);
+
+function hermesUnlistedModelRefused(error: RequestError): boolean {
+  return error.code === -32603 && isRecord(error.data) && HERMES_UNLISTED_MODEL_REFUSALS.has(error.data.details);
+}
+
 function hermesSessionNotFound(error: RequestError): boolean | null {
   return error.code === -32603 && isRecord(error.data) && error.data.details === "not_found" ? true : null;
 }
@@ -663,7 +680,9 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   sessionBusy: hermesSessionBusy,
   restartsWhenStopStaysBusy: true,
   configConflict: hermesRevisionConflict,
+  modelNotOffered: hermesUnlistedModelRefused,
   listedModelRefused: hermesModelUnresolved,
+  confirmsUnlistedModel: hermesHidesUntilAccountCheck,
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
   mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
   sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,
@@ -959,7 +978,9 @@ const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
   sessionBusy: hermesSessionBusy,
   restartsWhenStopStaysBusy: true,
   configConflict: hermesRevisionConflict,
+  modelNotOffered: hermesUnlistedModelRefused,
   listedModelRefused: hermesModelUnresolved,
+  confirmsUnlistedModel: hermesHidesUntilAccountCheck,
   mcpServerLimit: HERMES_MCP_SERVER_LIMIT,
   mcpToolCallLimitMs: HERMES_EDITOR_MCP_CALL_LIMIT_MS,
   sessionProcessesBefore: HERMES_SESSION_MCP_SINCE,

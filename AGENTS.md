@@ -385,6 +385,10 @@ Decided by the developer on 2026-12-19.
 
 ### Local processes
 
+- Search the repository with `rg -n -j1 <pattern> <paths>`, not `grep -r`. It skips the files that
+  git ignores and uses about 10 times less CPU. Add `--hidden` for folders such as `.github`. When
+  `rg` is not available, use `git grep -n`. Use `grep` for files that git ignores, such as logs, and
+  name the narrowest folder.
 - `bun run dev:seed --dry-run` is read-only.
 - Never kill by process pattern, such as `pkill -f electron` or `pkill -f bun`. `bun run dev:stop`
   stops only this worktree's stack; name another one with `--pid=<supervisor pid>` or `--all`.

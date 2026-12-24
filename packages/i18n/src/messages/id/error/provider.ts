@@ -35,6 +35,10 @@ export const messages = {
     "{provider} gagal memulai server MCP {name} sehingga balasan terhenti. Server ini ada di pengaturan {provider} Anda sendiri, bukan di OpenBot. Hapus atau perbaiki server di sana, lalu mulai obrolan baru.",
   "error.provider.endpointsReadOnly":
     "Endpoint tersimpan ditulis oleh versi OpenBot yang lebih baru atau filenya tidak dapat dibaca. Perbarui OpenBot untuk mengubahnya.",
+  "error.provider.endpointsNewer":
+    "Versi OpenBot yang lebih baru menulis endpoint tersimpan. Perbarui OpenBot untuk mengubahnya.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot tidak dapat membaca endpoint tersimpan, sehingga perubahan tidak disimpan. Di Pengaturan server → Penyedia → Penyedia khusus, mulai daftar baru. Lalu coba lagi.",
   "error.provider.endpointNoSecureStorage":
     "Komputer ini tidak memiliki penyimpanan aman sehingga kunci API atau header tidak dapat disimpan. Hapus keduanya atau gunakan endpoint yang tidak memerlukan kredensial.",
   "error.provider.endpointDuplicate":
@@ -390,6 +394,8 @@ export const messages = {
     "{provider} berhenti saat memori server ini hampir habis. Kurangi jumlah agen yang bekerja bersamaan, lalu kirim ulang pesan.",
   "error.provider.lowMemoryStoppedHosted":
     "{provider} berhenti saat memori server ini hampir habis. Kurangi jumlah agen yang bekerja bersamaan, lalu kirim ulang pesan. Paket yang lebih besar menyediakan lebih banyak memori untuk server.",
+  "error.provider.lowMemoryStoppedComputer":
+    "{provider} berhenti saat memori komputer ini hampir habis. Kurangi jumlah agen yang bekerja bersamaan, lalu kirim ulang pesan.",
   "error.provider.chatgptPageFailed": "OpenBot gagal membuka halaman koneksi ChatGPT.",
   "error.provider.noneReady": "Belum ada penyedia agen yang siap.",
   "error.provider.claudeTurnActive": "Tunggu hingga giliran aktif Claude selesai sebelum menyegarkan konteksnya.",

@@ -352,6 +352,27 @@ try {
         : [],
     );
 
+  const tooLarge = sourceText("error.provider.requestTooLarge", { provider: DISPLAY_NAME });
+  for (const [text, status, expectedErrors, lastAnswer] of [
+    ["TOO-LONG-AFTER-STEP", "completed", [], "Done."],
+    ["TOO-LONG-AGAIN", "failed", [tooLarge], null],
+  ] as const) {
+    const label = `a refusal after a step (${text})`;
+    const result = await runCase(text);
+    const runs = promptEntries().filter((entry) => entry.text.includes(text));
+    const continued = runs[1]?.text ?? "";
+    if (result.status !== status)
+      report.failures.push(`${label}: the message ended as ${result.status}, not ${status}.`);
+    if (JSON.stringify(result.errors) !== JSON.stringify(expectedErrors))
+      report.failures.push(`${label}: errors ${JSON.stringify(result.errors)}.`);
+    if (result.lastAnswer !== lastAnswer)
+      report.failures.push(`${label}: the last answer is ${JSON.stringify(result.lastAnswer)}.`);
+    if (runs.length !== 2 || new Set(runs.map((entry) => entry.sessionFile)).size !== 2)
+      report.failures.push(`${label}: it ran in ${JSON.stringify(runs.map((entry) => entry.sessionFile))}.`);
+    if (!continued.includes("Continue the unfinished task below.") || !/\(completed\)/u.test(continued))
+      report.failures.push(`${label}: the new session did not get the completed step.`);
+  }
+
   const guarded = await runCauseEffect(
     agents.createAgent({
       name: "Guarded",
@@ -415,11 +436,11 @@ try {
     reopened.readConversationPage(agent.id, threadId, { type: "latest" }, 200).messages,
   );
   reopened.close();
-  for (const [label, notices] of Object.entries(report.failureNotices))
-    if (JSON.stringify(notices) !== JSON.stringify(expectedNotices))
-      report.failures.push(
-        `failure notices (${label}): ${JSON.stringify(notices)}, not ${JSON.stringify(expectedNotices)}.`,
-      );
+  for (const [label, notices] of Object.entries(report.failureNotices)) {
+    const expected = label === "afterRestart" ? [...expectedNotices, tooLarge] : expectedNotices;
+    if (JSON.stringify(notices) !== JSON.stringify(expected))
+      report.failures.push(`failure notices (${label}): ${JSON.stringify(notices)}, not ${JSON.stringify(expected)}.`);
+  }
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

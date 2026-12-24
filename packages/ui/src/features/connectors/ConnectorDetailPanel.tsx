@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { Match, Switch } from "solid-js";
 import type { TextValue } from "../../text";
 import {
@@ -259,7 +260,11 @@ export function connectorDescription(detail: ConnectorDetail, t: TextValue["t"])
 }
 
 export function ConnectorDetailPanel(
-  props: { detail: ConnectorDetail; setup?: boolean | undefined } & IntegrationPageSlots,
+  props: {
+    detail: ConnectorDetail;
+    setup?: boolean | undefined;
+    githubAgents?: JSX.Element;
+  } & IntegrationPageSlots,
 ) {
   const github = () => (props.detail.id === "github" ? props.detail : undefined);
   const onePassword = () => (props.detail.id === "onepassword" ? props.detail : undefined);
@@ -271,7 +276,14 @@ export function ConnectorDetailPanel(
   return (
     <Switch>
       <Match when={github()}>
-        {(detail) => <GitHubConnectorPanel {...detail().props} tagline={props.tagline} details={props.details} />}
+        {(detail) => (
+          <GitHubConnectorPanel
+            {...detail().props}
+            agents={props.githubAgents}
+            tagline={props.tagline}
+            details={props.details}
+          />
+        )}
       </Match>
       <Match when={onePassword()}>
         {(detail) => <OnePasswordConnectorPanel {...detail().props} tagline={props.tagline} details={props.details} />}

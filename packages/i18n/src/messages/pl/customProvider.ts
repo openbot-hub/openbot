@@ -293,4 +293,12 @@ export const messages = {
     "OpenBot nie może odczytać tego zapisanego endpointu, więc agenci nie mogą używać jego modeli. Usuń go, a potem dodaj ponownie.",
   "customProvider.unreadable.confirmDescription":
     "Zapisany adres, modele i klucz API zostaną usunięte. Nie możesz tego cofnąć.",
+  "customProvider.unreadableList.title": "Nie można odczytać zapisanych endpointów",
+  "customProvider.unreadableList.description":
+    "OpenBot nie może odczytać pliku z zapisanymi endpointami, więc agenci nie mogą używać ich modeli. Zacznij nową listę, a potem dodaj endpointy ponownie. OpenBot zachowa stary plik.",
+  "customProvider.unreadableList.start": "Zacznij nową listę",
+  "customProvider.unreadableList.confirmTitle": "Zacząć nową listę?",
+  "customProvider.unreadableList.confirmDescription":
+    "Nowa lista jest pusta, więc musisz ponownie dodać endpointy i ich klucze API. OpenBot zachowa stary plik.",
+  "customProvider.unreadableList.failed": "Nie udało się zacząć nowej listy.",
 } as const satisfies PartialTranslation<typeof source>;

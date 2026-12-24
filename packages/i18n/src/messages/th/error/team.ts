@@ -21,6 +21,9 @@ export const messages = {
   "error.team.activeInviteLimit": "โฮสต์หนึ่งมีคำเชิญที่ใช้งานอยู่ได้สูงสุด {limit} รายการ",
   "error.team.inviteInvalid": "คำเชิญไม่ถูกต้องหรือหมดอายุแล้ว",
   "error.team.inviteEmailMismatch": "คำเชิญนี้เป็นของที่อยู่อีเมลอื่น",
+  "error.team.inviteEmailRateLimited": {
+    other: "ขณะนี้ OpenBot ส่งอีเมลเพิ่มไม่ได้ รอ {count} นาที แล้วส่งคำเชิญอีกครั้ง",
+  },
   "error.team.memberDisabled": "สมาชิกทีมนี้ถูกปิดใช้งาน",
   "error.team.memberLimit": "โฮสต์หนึ่งมีสมาชิกได้สูงสุด {limit} คน",
   "error.team.accountNotMember": "บัญชี OpenBot นี้ไม่ใช่สมาชิกของทีม",
