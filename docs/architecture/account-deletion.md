@@ -64,6 +64,8 @@ same email can make a new account. Name, picture, chat color and analytics answe
 - Data on the user's computers and servers. It stays where it is.
 - Billing records and invoices, with the credit purchases, ledger entries, holds, grants, code
   redemptions and audit records. The audit records end after 400 days, as for each account.
+- The Gmail inbox of an account that got the welcome credits, with the account ID, in
+  `credit_welcome_inboxes`. It stops a second grant to the same inbox.
 - The name of each server that the user owned, in its `remote_hosts` row.
 - Marketplace items, hosted sites and webhook routes of the account.
 - Invites that other users sent to the user's email.

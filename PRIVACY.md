@@ -183,6 +183,8 @@ until then. Then the account service deletes your name, picture, chat color, sig
 memberships and the servers that you own, and replaces your email with a placeholder. It keeps an
 empty account record with its ID, and your billing records and invoices, because the law requires
 them. It also keeps your OpenBot credit records, so that payments and balances can be checked later.
+If your account got the welcome credits with a Gmail address, it also keeps that address, so that the
+same inbox does not get them again.
 Data on your computers and servers stays there.
 Once a day, the account service sends OpenPanel the number of accounts that were active on the
 day before, with no account ID. It counts each account once, on all its computers, phones and
@@ -792,7 +794,8 @@ The service stores:
   records stay after you delete the account. The 10 welcome credits of each account have a grant
   record of the same kind, without a license. For an account with a Gmail address, the service also
   keeps that address without its dots and without the part after a plus sign, with the account ID, so
-  that one inbox gets the welcome credits only once.
+  that one inbox gets the welcome credits only once. This record also stays after you delete the
+  account.
   For credit codes, it keeps the SHA-256 hash of each code, never the code itself, with the credits,
   the number of uses, the end date, and a campaign name and a note from OpenBot. For each redemption it
   keeps the code, the account, the server that got the credits (when one is selected), the grant and
