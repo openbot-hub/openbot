@@ -151,7 +151,12 @@ import {
   gmailSentOutput,
   sendGmailDraft,
 } from "../gmail-drafts";
-import { cleanReplyReference, type MailboxStore, type TeammateRequestSender } from "../mailbox-store";
+import {
+  cleanReplyReference,
+  type DeliveryContext,
+  type MailboxStore,
+  type TeammateRequestSender,
+} from "../mailbox-store";
 import type { McpOperationError } from "../mcp-effects";
 import { agentMcpServers, codexDeferredMcpServers, openCodeMcpServers } from "../mcp-provider-shapes";
 import { type MessagingThreads, PLATFORM_NAMES } from "../messaging/messaging-threads";
@@ -723,6 +728,7 @@ export interface OpenBotToolRouterHooks {
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
   storedActivity(): ReadonlyMap<string, number>;
   turnUnfinished(turnId: string): boolean;
+  requestsBehindSelfStartedTurn(agentId: string, turnId: string): readonly DeliveryContext[];
   startedTask(turnId: string): void;
   toolSucceeded(turnId: string, tool: string, args: unknown): void;
   requestNoUpdate(
@@ -3142,7 +3148,7 @@ export class OpenBotToolRouter {
         channelId ||
         this.#messaging.store.linkForThread(executionThreadId) ||
         this.#store.get(senderAgentId)?.threadId !== executionThreadId ||
-        !this.#requestedInPersonChat(senderAgentId, params.turnId, executionThreadId)
+        !this.#studioWorkForPerson(senderAgentId, params.turnId, executionThreadId)
       )
         return openBotToolFailure("Only a person's request in this App Studio project can read an earlier version.");
       return yield* this.#store.studioHistory.previousFile(senderAgentId, params.turnId, params.arguments);
@@ -3152,7 +3158,7 @@ export class OpenBotToolRouter {
       if (
         channelId ||
         this.#messaging.store.linkForThread(executionThreadId) ||
-        !this.#requestedInPersonChat(senderAgentId, params.turnId, executionThreadId)
+        !this.#studioWorkForPerson(senderAgentId, params.turnId, executionThreadId)
       )
         return openBotToolFailure("Only a person's request in App Studio can start a game test.");
       const agent = this.#conversation.requireKnownAgent(senderAgentId);
@@ -4781,15 +4787,32 @@ export class OpenBotToolRouter {
   }
 
   #requestedInPersonChat(agentId: string, turnId: string, threadId: string): boolean {
-    const executionThreadId = this.#conversation.publicThreadId(agentId, threadId);
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return (
       deliveries.length > 0 &&
       deliveries.every(({ delivery }) => delivery.sender.kind === "user") &&
-      (!this.#conversation.isExecutionThread(executionThreadId) ||
-        (this.#tasks.isPersonThread(agentId, executionThreadId) &&
-          !this.#messaging.store.linkForThread(executionThreadId) &&
-          !this.#channels.store.channelForThread(executionThreadId)))
+      this.#isPersonChat(agentId, threadId)
+    );
+  }
+
+  #studioWorkForPerson(agentId: string, turnId: string, threadId: string): boolean {
+    if (this.#mailbox.findDeliveriesByTurn(agentId, turnId).length > 0)
+      return this.#requestedInPersonChat(agentId, turnId, threadId);
+    const requests = this.#hooks.requestsBehindSelfStartedTurn(agentId, turnId);
+    return (
+      requests.length > 0 &&
+      requests.every(({ delivery, channelId }) => delivery.sender.kind === "user" && channelId === undefined) &&
+      this.#isPersonChat(agentId, threadId)
+    );
+  }
+
+  #isPersonChat(agentId: string, threadId: string): boolean {
+    const executionThreadId = this.#conversation.publicThreadId(agentId, threadId);
+    return (
+      !this.#conversation.isExecutionThread(executionThreadId) ||
+      (this.#tasks.isPersonThread(agentId, executionThreadId) &&
+        !this.#messaging.store.linkForThread(executionThreadId) &&
+        !this.#channels.store.channelForThread(executionThreadId))
     );
   }
 

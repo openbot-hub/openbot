@@ -350,7 +350,7 @@ export const FILES_BREAKDOWN: StorageBreakdown[] = (
     { category: "chats", bytes: 94 * MB, removable: false },
     { category: "downloads", bytes: 412 * MB, removable: false },
     { category: "caches", bytes: 286 * MB, removable: true },
-    { category: "runtimes", bytes: 1.1 * GB, removable: false },
+    { category: "runtimes", bytes: 1.4 * GB, removable: false },
     { category: "logs", bytes: 38 * MB, removable: true },
   ] satisfies StorageBreakdown[]
 ).map((entry) => ({ ...entry, bytes: Math.round(entry.bytes) }));

@@ -173,8 +173,10 @@ export function LibraryPage(props: LibraryPageProps) {
   const folderList = () => snapshot()?.folders ?? NO_FOLDERS;
   const folderById = createMemo(() => new Map(folderList().map((folder) => [folder.id, folder])));
   const canCreateFolder = () => folderList().length < LIBRARY_FOLDER_LIMITS.folders;
-  const organizes = (agentId: string | null): agentId is string =>
-    agentId !== null && agentOf(agentId) !== undefined && (props.canOrganize?.(agentId) ?? true);
+  const organizes = (agentId: string | null): agentId is string => {
+    const agent = agentOf(agentId);
+    return agent !== undefined && !isStudioProject(agent) && (props.canOrganize?.(agent.id) ?? true);
+  };
   const removedFilesExist = createMemo(() => files().some(fromRemovedAgent));
   const isWorkflowFile = (file: StoredFileRow) => file.agentId === null && file.workflow !== undefined;
   const isOtherFile = (file: StoredFileRow) => file.agentId === null && file.workflow === undefined;

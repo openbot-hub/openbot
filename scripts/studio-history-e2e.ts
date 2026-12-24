@@ -8,6 +8,7 @@ import { setImmediate } from "node:timers/promises";
 import { STUDIO_VERSIONS_PAGE, type StudioHistoryInput } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { type AgentSummary, DEFAULT_AGENT_DEFAULTS, OPENBOT_COMMIT_TRAILER } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect, Fiber } from "effect";
 import { developerInstructionParts } from "../src/backend/agent/developer-instructions";
 import { AgentStore } from "../src/backend/agent-store";
@@ -614,7 +615,9 @@ try {
     ),
   );
   await started.promise;
-  await assert.rejects(runCauseEffect(engine.remove()), /in use/u);
+  await assert.rejects(runCauseEffect(engine.remove()), {
+    message: sourceText("error.storage.studioToolsInUse"),
+  });
   assert.equal(existsSync(join(tools, "old", "engine.bin")), true);
   await runCauseEffect(engine.dispose());
   assert.equal(stopped, true);

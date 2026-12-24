@@ -1,4 +1,4 @@
-import { type GameProblem, GODOT_PROJECT_FILE } from "@openbot/contracts/game-studio";
+import { type GameProblem, GODOT_PROJECT_FILE, THREE_GAME_FILE } from "@openbot/contracts/game-studio";
 import type { ServerSummary, WorkspaceDirectoryEntry } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 import {
@@ -68,9 +68,11 @@ export function GamePlayPanel(props: {
   const inWindow = createMemo(() => props.gameWindow?.isOpen(agentId) === true);
   const working = createMemo(() => props.working);
   const shown = createMemo(() => props.active && props.loaded);
-  const hasProject = createMemo(() => entries()?.some((entry) => entry.name === GODOT_PROJECT_FILE) === true);
+  const hasFile = (name: string) => entries()?.some((entry) => entry.name === name) === true;
+  const hasProject = createMemo(() => hasFile(GODOT_PROJECT_FILE));
+  const isBuilt = createMemo(() => hasProject() || hasFile(THREE_GAME_FILE));
   const preparing = createMemo(() => props.building || (props.downloading !== null && hasProject()));
-  const problem = createMemo(() => (props.working || preparing() || !hasProject() ? undefined : props.problem));
+  const problem = createMemo(() => (props.working || preparing() || !isBuilt() ? undefined : props.problem));
   const refresh = () => setReload((tick) => tick + 1);
   const [before, setBefore] = createSignal<string | null>(null);
   let previewRequest = 0;

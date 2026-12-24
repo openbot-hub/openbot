@@ -454,9 +454,9 @@ older `index.html` stays. The library is one line, and each script keeps its nam
 
 `threeGameLibrary` (`scripts/three-game-library-vite-plugin.ts`) bundles `tools/app-studio/three-library.js`
 into `three-game-library.js` next to the main process. This entry file lists the add-ons that a game
-can use. To change the version, change `three` in `package.json` and the revision in
-`BROWSER_GAME_INSTRUCTIONS`. The scripts in the page are base64, so the secret check before a share
-also reads the source files.
+can use. To change the version, change `three` in `package.json` and `THREE_LIBRARY` in
+`src/backend/agent/developer-instructions.ts`. The scripts and files in the page are base64, so the secret
+check before a share decodes them first.
 
 A hosted server draws WebGL on the processor, so a test of a 3D page has 45 seconds and not 20. On an
 Apple M4 Pro with processor graphics, a finished 3D game made 2 frames each second at 1280 by 720 and 10
@@ -474,8 +474,8 @@ part, and search engines are told not to list it. Anyone who has the link can op
 publishes the app again and starts a new period. **Stop sharing** deletes the site.
 
 Only the finished page is published, never the project folder or the chat. Before that, the host
-checks the page and the text files of the project for a known key format or a saved secret, and
-refuses to share when it finds one. A plain password that is not saved in OpenBot is not found.
+checks the page, with the files that are embedded in it, for a known key format or a saved secret, and
+refuses to share when it finds one. For a Godot game it also checks the text files of the project. A plain password that is not saved in OpenBot is not found.
 The host keeps the site and a hash of the published page of each shared app in `openbot-shared-games-v1.json`,
 so the dialog can say that friends still see an older version. A server move does not copy this file.
 **Make this a new server** clears it: the old links belong to the old server, and they stop at their

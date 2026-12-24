@@ -8,6 +8,7 @@ import { pipeline } from "node:stream/promises";
 import { setTimeout as wait } from "node:timers/promises";
 import { createInflateRaw } from "node:zlib";
 import { GAME_ENGINE_VERSION, type GameEngineStatus, type GameProblem } from "@openbot/contracts/game-studio";
+import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Exit, Fiber, Schema, Scope } from "effect";
 import { HELD_TARGET_WAITS_MS, isHeldTargetError } from "../backend/atomic-json-file";
@@ -77,7 +78,7 @@ export class GameEngine extends EventEmitter<{ status: [GameEngineStatus] }> {
   readonly #building = new Set<string>();
   readonly #problems = new Map<string, GameProblem>();
   #uses = 0;
-  #cleaned = false;
+  #cleaning: Promise<void> | undefined;
   #shown: number | null = null;
 
   constructor(options: GameEngineOptions) {
@@ -163,7 +164,8 @@ export class GameEngine extends EventEmitter<{ status: [GameEngineStatus] }> {
   }).bind(this);
 
   readonly remove = Effect.fn("GameEngine.remove")(function* (this: GameEngine) {
-    if (this.#busy()) return yield* new GameEngineFailed({ cause: new Error("The game engine is in use.") });
+    if (this.#busy())
+      return yield* new GameEngineFailed({ cause: new Error(sourceText("error.storage.studioToolsInUse")) });
     yield* engineIO(() => rm(this.#directory, { recursive: true, force: true }));
     return yield* this.size();
   }).bind(this);
@@ -249,8 +251,14 @@ export class GameEngine extends EventEmitter<{ status: [GameEngineStatus] }> {
 
   async #clean(): Promise<void> {
     await mkdir(this.#root, { recursive: true });
-    if (this.#cleaned) return;
-    this.#cleaned = true;
+    this.#cleaning ??= this.#removeLeftovers().catch((cause: unknown) => {
+      this.#cleaning = undefined;
+      throw cause;
+    });
+    await this.#cleaning;
+  }
+
+  async #removeLeftovers(): Promise<void> {
     for (const name of await readdir(this.#directory))
       if (name !== GAME_ENGINE_VERSION) await rm(join(this.#directory, name), { recursive: true, force: true });
     for (const name of await readdir(this.#root))
