@@ -177,7 +177,7 @@ async function smallContext() {
       agents: InstanceType<typeof AgentService>;
       errorsOverAnyChat: string[];
       settled(index: number): Promise<QueueDeliveryStatus>;
-      hermesRow(): { state?: string; message?: string | null };
+      hermesRow(): { state: string | undefined; message: string | null | undefined };
     }) => Promise<T>,
   ): Promise<T> {
     const database = new OpenBotDatabase(userData);
