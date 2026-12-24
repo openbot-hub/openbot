@@ -2093,8 +2093,8 @@ Network traffic can also occur when:
   change. Nothing else about the user's agents, conversations or files is sent in those requests. The
   registration names OpenBot's logo at `openbot.run`; an authorization service that shows it on its
   sign-in page can make the browser load it from `openbot.run`. Meta Ads takes no loopback address,
-  so its sign-in page sends the browser to `https://openbot.run/oauth/mcp-callback` with the grant
-  and the sign-in's random state. The account service keeps nothing and sends the browser on at once
+  and the firewall of TradingView blocks a sign-in page that names one, so each of these pages sends
+  the browser to `https://openbot.run/oauth/mcp-callback` with the grant and the sign-in's random state. The account service keeps nothing and sends the browser on at once
   to `127.0.0.1` on the same computer. The grant cannot be used without a code that only OpenBot on
   that computer holds. For Google's MCP servers (Gmail,
   Google Drive, Google Docs, Google Sheets, Google Slides and Google Calendar), OpenBot uses its own Google sign-in

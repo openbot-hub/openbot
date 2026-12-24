@@ -406,6 +406,8 @@ export const messages = {
     "Bu sunucu yalnızca {url} adresinde oturum açar. URL'yi bu adresle değiştirin, sonra yeniden oturum açın.",
   "error.backend.mcpSignInCancelled": "Oturum açma iptal edildi.",
   "error.backend.mcpSignInTimedOut": "Oturum açma tarayıcıda tamamlanmadı.",
+  "error.backend.mcpSignInReturnTaken":
+    "Bu bilgisayardaki başka bir program oturum açma sayfasından dönüşü engelliyor. Diğer OpenBot kopyalarını kapatın, OpenBot’u yeniden başlatın, sonra yeniden oturum açın. OpenBot telefon uygulamasından veya openbot.run/app adresinden de oturum açabilirsiniz.",
   "error.backend.mcpSignInRefused": "Oturum açma sayfası erişimi reddetti. Yeniden oturum açın.",
   "error.backend.mcpSignInResponseTimedOut": "Oturum açma yanıtı zamanında gelmedi.",
   "error.backend.mcpSignInMetadataUnreadable":

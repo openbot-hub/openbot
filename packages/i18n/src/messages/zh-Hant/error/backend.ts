@@ -358,6 +358,8 @@ export const messages = {
   "error.backend.mcpSignInOtherAddress": "此伺服器只能在 {url} 登入。請將 URL 改為此地址，然後重新登入。",
   "error.backend.mcpSignInCancelled": "已取消登入。",
   "error.backend.mcpSignInTimedOut": "沒有在瀏覽器中完成登入。",
+  "error.backend.mcpSignInReturnTaken":
+    "此電腦上的另一個程式阻止了從登入頁面返回。請關閉其他 OpenBot 副本，重新啟動 OpenBot，然後重新登入。你也可以透過 OpenBot 手機應用或 openbot.run/app 登入。",
   "error.backend.mcpSignInRefused": "登入頁面拒絕了訪問。請重新登入。",
   "error.backend.mcpSignInResponseTimedOut": "登入響應未能及時到達。",
   "error.backend.mcpSignInMetadataUnreadable": "OpenBot 無法讀取此伺服器的登入資訊。請檢查伺服器地址後重試。",

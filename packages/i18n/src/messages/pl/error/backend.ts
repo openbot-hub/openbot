@@ -415,6 +415,8 @@ export const messages = {
     "Ten serwer pozwala zalogować się tylko pod adresem {url}. Zmień URL na ten adres, a potem zaloguj się ponownie.",
   "error.backend.mcpSignInCancelled": "Logowanie zostało anulowane.",
   "error.backend.mcpSignInTimedOut": "Logowanie nie zostało ukończone w przeglądarce.",
+  "error.backend.mcpSignInReturnTaken":
+    "Inny program na tym komputerze blokuje powrót ze strony logowania. Zamknij inne kopie OpenBot, uruchom OpenBot ponownie, a potem zaloguj się jeszcze raz. Możesz też zalogować się w aplikacji OpenBot na telefonie lub na openbot.run/app.",
   "error.backend.mcpSignInRefused": "Strona logowania odmówiła dostępu. Zaloguj się ponownie.",
   "error.backend.mcpSignInResponseTimedOut": "Odpowiedź logowania nie dotarła na czas.",
   "error.backend.mcpSignInMetadataUnreadable":

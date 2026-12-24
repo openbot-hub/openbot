@@ -383,6 +383,8 @@ export const messages = {
   "error.backend.mcpSignInOtherAddress": "השרת הזה מתחבר רק בכתובת {url}. יש לשנות את הכתובת לכתובת הזו ולהתחבר שוב.",
   "error.backend.mcpSignInCancelled": "ההתחברות בוטלה.",
   "error.backend.mcpSignInTimedOut": "ההתחברות לא הושלמה בדפדפן.",
+  "error.backend.mcpSignInReturnTaken":
+    "תוכנה אחרת במחשב הזה חוסמת את החזרה מדף הכניסה. סגרו עותקים אחרים של OpenBot, הפעילו מחדש את OpenBot והיכנסו שוב. אפשר גם להיכנס מאפליקציית OpenBot בטלפון או מ-openbot.run/app.",
   "error.backend.mcpSignInRefused": "דף ההתחברות דחה את הגישה. התחבר שוב.",
   "error.backend.mcpSignInResponseTimedOut": "תשובת ההתחברות לא הגיעה בזמן.",
   "error.backend.mcpSignInMetadataUnreadable":
