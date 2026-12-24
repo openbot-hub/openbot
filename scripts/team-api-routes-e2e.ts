@@ -14656,7 +14656,7 @@ try {
     });
     check(
       "thread archive says so when each thread is in use again",
-      inUse.status >= 400 && field(inUse.body, "error") === sourceText("error.backend.archiveThreadsInUse"),
+      errorIs(inUse, 409, sourceText("error.backend.archiveThreadsInUse")),
       summary(inUse),
     );
   }

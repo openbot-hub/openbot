@@ -6,3 +6,9 @@
   unread replies or belong to a routine stay open. On a joined server, the server must also be on the new
   version.
 - Right-click a thread in that list to archive or delete it, also when it is not open as a tab.
+- The web app now shows a blue dot on a thread with replies that you did not read, as the desktop app does.
+
+### Fixed
+
+- A submenu no longer closes when the pointer crosses another submenu on the way to it, for example from
+  "Move to" over "More" in the menu of an agent.

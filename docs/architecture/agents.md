@@ -1770,7 +1770,7 @@ under the side thread's own `threadId`, so the member's devices share them and n
 needed. A desktop marks the open thread read while its window has focus (`markTaskRead` over IPC, or
 the route for a joined server); the phone marks it while the thread screen is in front, and shows a
 dot on the agent's name for an open thread with unread agent messages. The desktop reads the marks
-with `listTaskReads` (`agent:tasks:reads` over IPC, or the `reads` route for a joined server). It shows
+with `listTaskReads` (`agent:tasks:reads` over IPC, or the `reads` route for a joined server and in the web client). It shows
 a dot on the tab and the menu row of an idle thread with unread agent messages. The number on the
 agent's sidebar row counts only the agent's chat. When only its open side threads have unread agent
 messages, the row shows the same badge with no number (`unread` with count 0 from

@@ -312,7 +312,14 @@ export async function routeAgentThreadsArchive(
   if (hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireListedAgent(tasks, agentId);
   requireAgentLevel(context, agentId, "chat");
-  return json(200, tasks.archiveTasks({ agentId, taskIds: stringArray(body, "taskIds", AGENT_THREADS_ARCHIVE_LIMIT) }));
+  const taskIds = stringArray(body, "taskIds", AGENT_THREADS_ARCHIVE_LIMIT);
+  try {
+    return json(200, tasks.archiveTasks({ agentId, taskIds }));
+  } catch (error) {
+    if (error instanceof Error && error.message === sourceText("error.backend.archiveThreadsInUse"))
+      throw new HttpError(409, error.message);
+    throw error;
+  }
 }
 
 export async function routeAgentThreadPages(
