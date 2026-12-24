@@ -20,12 +20,17 @@ interface PageResult {
   width?: number;
   height?: number;
   distinctFrames?: number;
+  realTimeRecorders?: number;
   visibility: string[];
   dataUrl?: string;
 }
 
 const pageRun = (abortAt: number | null) => `(async () => {
   const { recordWrappedVideo, wrappedVideoFormat } = window.wrappedVideo;
+  let realTimeRecorders = 0;
+  window.MediaRecorder = class extends window.MediaRecorder {
+    constructor(...options) { super(...options); realTimeRecorders += 1; }
+  };
   const visibility = [];
   const started = performance.now();
   document.addEventListener("visibilitychange", () => visibility.push(document.visibilityState + "@" + ((performance.now() - started) / 1000).toFixed(2)));
@@ -70,7 +75,7 @@ const pageRun = (abortAt: number | null) => `(async () => {
     hashes.push(hash);
   }
   const dataUrl = await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsDataURL(blob); });
-  return { format, seconds, duration, width: video.videoWidth, height: video.videoHeight, distinctFrames: new Set(hashes).size, visibility, dataUrl };
+  return { format, seconds, duration, width: video.videoWidth, height: video.videoHeight, distinctFrames: new Set(hashes).size, realTimeRecorders, visibility, dataUrl };
 })()`;
 
 async function runCase(name: string, abortAt: number | null, hideAt: number | null): Promise<PageResult> {
@@ -110,7 +115,7 @@ async function main(): Promise<void> {
       if (result.width !== 1080 || result.height !== 1920)
         throw new Error(`${name}: size ${result.width}x${result.height}`);
       if (result.distinctFrames !== 6) throw new Error(`${name}: ${result.distinctFrames} distinct frames`);
-      if (result.seconds >= 14.5) throw new Error(`${name}: took ${result.seconds} s, so it was not encoded offline`);
+      if (result.realTimeRecorders !== 0) throw new Error(`${name}: the real-time recorder made the video`);
     }
     const hiddenVisibility = cases.hidden?.visibility ?? [];
     if (!hiddenVisibility.some((item) => item.startsWith("hidden@")))
