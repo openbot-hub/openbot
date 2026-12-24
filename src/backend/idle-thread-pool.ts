@@ -181,6 +181,10 @@ export class IdleThreadPool<Thread extends IdleThread, Released> {
     return this.#threads.get(thread.id) === thread && !thread.activeTurn && !this.#keptOpen.has(thread.id);
   }
 
+  #waitsForRelease(thread: Thread): boolean {
+    return thread.idleRelease !== null && thread.idleSince > 0 && this.#isIdle(thread);
+  }
+
   releaseIdle(): Effect.Effect<void, ProviderClientOperationError> {
     return this.#releaseIdleOver(0);
   }
@@ -194,6 +198,17 @@ export class IdleThreadPool<Thread extends IdleThread, Released> {
     return closed;
   });
 
+  readonly releaseIdleHolders = Effect.fn("IdleThreadPool.releaseIdleHolders")(function* (
+    this: IdleThreadPool<Thread, Released>,
+    holds: (thread: Thread) => boolean,
+    hasOtherWork: (thread: Thread) => boolean,
+  ) {
+    const holders = [...this.#threads.values()].filter(holds);
+    if (!holders.every((thread) => this.#waitsForRelease(thread) && !hasOtherWork(thread))) return false;
+    for (const thread of holders) yield* this.#release(thread);
+    return holders.length > 0;
+  }, Effect.uninterruptible);
+
   readonly releaseNow = Effect.fn("IdleThreadPool.releaseNow")(function* (
     this: IdleThreadPool<Thread, Released>,
     thread: Thread,
@@ -206,7 +221,7 @@ export class IdleThreadPool<Thread extends IdleThread, Released> {
     limit: number,
   ) {
     const idle = [...this.#threads.values()]
-      .filter((thread) => thread.idleRelease !== null && thread.idleSince > 0 && this.#isIdle(thread))
+      .filter((thread) => this.#waitsForRelease(thread))
       .sort((left, right) => left.idleSince - right.idleSince);
     for (const thread of idle.slice(0, Math.max(0, idle.length - limit))) {
       yield* this.#release(thread);

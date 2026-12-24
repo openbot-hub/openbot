@@ -1107,6 +1107,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#threads.refreshAllAgentRuntimes(timing).pipe(Effect.ensuring(this.#restartForRetiredMcpServers())),
         reloadMcpServers: () => this.#providers.reloadMcpServers(),
         refreshChatsWithOtherTools: (config, tested) => this.#threads.refreshChatsWithOtherTools(config, tested),
+        stopIdleMcpServer: (config) => this.#providers.stopIdleMcpServer(config),
         googleAppsStopped: (agentId, stop) => this.#tools.postGoogleAppsStop(agentId, stop),
         mcpToolCallLimitMs: (agentId) => this.#turn.mcpToolCallLimitMs(agentId),
         mcpApproval: (agentId, prompt, signal) => {

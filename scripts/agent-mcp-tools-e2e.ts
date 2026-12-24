@@ -246,6 +246,7 @@ const report: {
   refreshes: number;
   failures: string[];
   relayedStdio?: { pid: string; calls: number };
+  singleCopyStopsAsked?: number;
 } = {
   passed: false,
   calls,
@@ -278,6 +279,7 @@ try {
     approved = true,
     using = tools,
     inAgentTask = false,
+    ownServerCopy?: McpToolCaller["ownServerCopy"],
   ) => {
     const approvals: string[] = [];
     const signInCards: string[] = [];
@@ -300,6 +302,7 @@ try {
             signInCards.push(config.id);
           }),
         inAgentTask,
+        ...(ownServerCopy ? { ownServerCopy } : {}),
         added: (config) =>
           Effect.sync(() => {
             added.push(config.id);
@@ -1012,6 +1015,89 @@ process.stdin.on("data", (chunk) => {
   } finally {
     await runCauseEffect(relay.close());
   }
+
+  const lock = join(root, "single-copy.lock");
+  const singleCopyProgram = join(root, "single-copy-mcp-server.js");
+  await writeFile(
+    singleCopyProgram,
+    `if (require("node:fs").existsSync(process.argv[2])) {
+  process.stderr.write("another copy holds the lock\\n");
+  process.exit(5);
+}
+require(${JSON.stringify(statefulProgram)});
+`,
+  );
+  store.save({
+    ...stdioRow,
+    env: [],
+    id: "",
+    name: "Single copy",
+    command: process.execPath,
+    args: [singleCopyProgram, lock],
+  });
+  const singleCopy = store.list().find((row) => row.name === "Single copy");
+  assert.ok(singleCopy, "the single-copy server is saved");
+  let idle = true;
+  const stopsAsked: string[] = [];
+  const singleCopyGateway = new McpGateway({
+    servers: store,
+    credentials: NO_PROVIDER_CREDENTIALS,
+    computerUseMcpServer: () => null,
+    logger: createOpenBotLogger("agent-service", () => undefined),
+    hooks: {
+      emitError: () => undefined,
+      refreshAllAgentRuntimes: () => Effect.void,
+      stopIdleMcpServer: (row) =>
+        Effect.promise(async () => {
+          stopsAsked.push(row.id);
+          if (idle) await rm(lock);
+          return idle;
+        }),
+    },
+  });
+  const callSingleCopy = () => runCauseEffect(singleCopyGateway.callTool(singleCopy, "status", {}));
+  await writeFile(lock, "");
+  assert.ok("result" in (await callSingleCopy()), "the call works after the idle copy stopped");
+  assert.deepEqual(stopsAsked, [singleCopy.id]);
+  assert.ok("result" in (await callSingleCopy()), "a free server starts at once");
+  assert.equal(stopsAsked.length, 1, "a server that starts stops no idle copy");
+  idle = false;
+  await writeFile(lock, "");
+  const refused = await callSingleCopy();
+  assert.ok("error" in refused && refused.error.includes("another copy holds the lock"), "a busy copy stays");
+  assert.equal(stopsAsked.length, 2, "one failed start asks one time");
+  const singleCopyTools = mcpServersFromGateway(singleCopyGateway);
+  const ownCopy = (sameSettings: boolean) => () => Effect.succeed({ sameSettings, toolCount: 1, tools: ["status"] });
+  const useSingleCopy = (
+    tool: McpServerToolName,
+    args: { args?: string[]; enabled?: boolean },
+    copy?: McpToolCaller["ownServerCopy"],
+  ) => call("single copy", tool, { name: "Single copy", ...args }, true, singleCopyTools, false, copy);
+  const ownTest = await useSingleCopy("test_mcp_server", {}, ownCopy(true));
+  assert.equal(ownTest.result.status, "running", "the copy of the asking chat answers the test");
+  assert.deepEqual(ownTest.result.tools, ["status"]);
+  assert.match(String(ownTest.result.error), /another copy holds the lock/u);
+  assert.equal((await useSingleCopy("test_mcp_server", {})).result.status, "error", "a copy of another chat does not");
+  const oldTest = await useSingleCopy("test_mcp_server", {}, ownCopy(false));
+  assert.equal(oldTest.result.status, "error", "a copy with earlier settings proves nothing");
+  assert.match(String(oldTest.result.next), /earlier settings/u);
+  const savedArgs = { args: singleCopy.args };
+  assert.equal((await useSingleCopy("save_mcp_server", savedArgs, ownCopy(true))).result.status, "running");
+  const changedArgs = { args: [...singleCopy.args, "--new"] };
+  const refusedSave = await useSingleCopy("save_mcp_server", changedArgs, ownCopy(false));
+  assert.equal(refusedSave.success, false, "a change that could not be tested is not saved");
+  assert.match(String(refusedSave.result.error), /save the change with enabled false/u);
+  assert.deepEqual(store.list().find((row) => row.id === singleCopy.id)?.args, singleCopy.args);
+  await useSingleCopy("save_mcp_server", { ...changedArgs, enabled: false }, ownCopy(false));
+  await useSingleCopy("set_mcp_server_enabled", { enabled: true });
+  assert.deepEqual(
+    store.list().flatMap((row) => (row.id === singleCopy.id ? [row.args, row.enabled] : [])),
+    [changedArgs.args, true],
+    "the advised steps save the change",
+  );
+  await runCauseEffect(singleCopyGateway.close());
+  store.remove(singleCopy.id);
+  report.singleCopyStopsAsked = stopsAsked.length;
 
   const everything = JSON.stringify(calls.map(({ result, approvals }) => ({ result, approvals })));
   assert.ok(!everything.includes(URL_SECRET), "the address query reached the agent");

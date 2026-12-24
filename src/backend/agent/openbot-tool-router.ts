@@ -3891,7 +3891,12 @@ export class OpenBotToolRouter {
       }
       const installed = this.#marketplaceAppServer(args.app);
       if (installed && this.#mcpServers) {
-        const caller = { agentId: senderAgentId, threadId: executionThreadId };
+        const caller = {
+          agentId: senderAgentId,
+          threadId: executionThreadId,
+          ownServerCopy: (config: McpServerConfig) =>
+            client.ownMcpServerCopy?.(params.threadId, config) ?? Effect.succeed(null),
+        };
         if (!inAgentTask)
           return yield* marketplaceAppStatus(this.#mcpServers, installed, caller, (config) =>
             toolStep(() => this.#postMcpSignInCard(senderAgentId, executionThreadId, params.turnId, config)),
@@ -4531,6 +4536,7 @@ export class OpenBotToolRouter {
           ),
       keysFromPerson: (values) => this.#keysFromPerson(agentId, params.turnId, threadId, values),
       ...this.#mcpSignInRequest(agentId, threadId, params.turnId),
+      ownServerCopy: (config) => client.ownMcpServerCopy?.(params.threadId, config) ?? Effect.succeed(null),
       added: (config) => this.#recordMcpServerAdder(agentId, params.turnId, config),
       removed: (mcpServerId) => this.#keepMcpServerOwners(this.#mcpServerOwners?.removed(mcpServerId)),
     });

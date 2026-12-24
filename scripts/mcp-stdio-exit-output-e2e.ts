@@ -6,7 +6,8 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { testMcpServer } from "../src/backend/mcp-probe";
+import { callMcpServerTool, testMcpServer } from "../src/backend/mcp-probe";
+import { NO_MCP_TOOL_RUNTIMES } from "../src/backend/mcp-provider-shapes";
 
 const SECRET = "wp-secret-7f3a9c1e5b";
 
@@ -54,6 +55,10 @@ process.stdin.on("data", (chunk) => {
     const message = JSON.parse(buffer.slice(0, newline));
     buffer = buffer.slice(newline + 1);
     if (message.id === undefined) continue;
+    if (message.method === "tools/call") {
+      process.stderr.write("Error: publish crashed (token " + process.env.WP_TOKEN + ")\\n", () => process.exit(6));
+      return;
+    }
     if (mode === "late" && message.method === "tools/list") process.exit(5);
     const result =
       message.method === "initialize"
@@ -156,7 +161,25 @@ try {
   const slowMs = Date.now() - startedAt;
   assert.deepEqual(slow, { toolCount: 1, error: null });
 
+  const call = async (mode: string) => {
+    const outcome = await runCauseEffect(
+      callMcpServerTool(stdioConfig(server, mode), "publish", {}, NO_MCP_TOOL_RUNTIMES),
+    );
+    assert.ok("error" in outcome, "a stopped server fails the tool call");
+    assert.ok(!outcome.error.includes(SECRET), "a configured value is masked in a tool call error");
+    return outcome;
+  };
+  const calledAtStart = await call("reason");
+  assert.match(calledAtStart.error, /exit code 1 before it answered\. It wrote: [\s\S]*WP_URL is not set/u);
+  assert.equal(calledAtStart.stoppedAtStart, true);
+
+  const calledThenStopped = await call("answers");
+  assert.match(calledThenStopped.error, /exit code 6 before it answered\. It wrote: [\s\S]*publish crashed/u);
+  assert.equal(calledThenStopped.stoppedAtStart, undefined, "a sent call is not a failed start");
+
   const report = {
+    calledAtStart: calledAtStart.error,
+    calledThenStopped: calledThenStopped.error,
     reason: reason.error,
     silent: silent.error,
     killed: killed.error,

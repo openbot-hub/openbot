@@ -88,7 +88,7 @@ export function withParentDeathSignal(
   return { command: launcher, args: [...PARENT_DEATH_SIGNAL_ARGS, command, ...args] };
 }
 
-function signalProcessGroup(leader: number, signal: NodeJS.Signals): boolean {
+function signalProcessGroup(leader: number, signal: NodeJS.Signals | 0): boolean {
   try {
     process.kill(-leader, signal);
     return true;
@@ -101,6 +101,11 @@ const processGroupLeaders = new WeakSet<RunningProcess>();
 
 export function isProcessGroupLeader(child: RunningProcess): boolean {
   return processGroupLeaders.has(child);
+}
+
+export function processGroupEnded(child: RunningProcess): boolean {
+  if (child.exitCode === null && child.signalCode === null) return false;
+  return child.pid === undefined || !isProcessGroupLeader(child) || !signalProcessGroup(child.pid, 0);
 }
 
 export function endProcessGroupOnExit(child: ChildProcess): void {

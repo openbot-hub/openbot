@@ -86,10 +86,12 @@ export interface McpProbeOutcome extends McpProbeResult {
   needs: McpProbeNeed | null;
   scopeRefused?: true;
   refusedUnsigned?: true;
+  stoppedAtStart?: true;
 }
 
 class McpProbeFailure extends Schema.TaggedError<McpProbeFailure>()("McpProbeFailure", {
   cause: Schema.Defect(),
+  atStart: Schema.optionalKey(Schema.Literal(true)),
 }) {}
 
 const { io: probeIo, rewrap: toMcpProbeFailure } = causeHelpers(McpProbeFailure);
@@ -183,20 +185,33 @@ export const callMcpServerTool = Effect.fnUntraced(function* (
         catch: (cause) => new McpProbeFailure({ cause }),
       }),
       ({ client, transport }) =>
-        connectToolClient(client, transport, timeoutMs).pipe(Effect.andThen(callToolOnClient(client, name, args))),
+        connectToolClient(client, transport, timeoutMs).pipe(
+          Effect.andThen(callToolOnClient(client, name, args)),
+          Effect.catch((failure) => explainWithOutputEffect(failure, transport)),
+        ),
       ({ client, transport }) => closeQuietlyEffect(client, transport),
     ),
   );
   if (Result.isSuccess(called)) return { result: called.success };
-  return toolCallFailure(called.failure.cause, server, seen.challenge);
+  return {
+    ...toolCallFailure(called.failure.cause, server, seen.challenge),
+    ...stoppedAtStart(called.failure, config),
+  };
 });
 
 export type McpToolCallOutcome =
-  | { result: McpToolCallResult }
-  | { error: string; refusedScope?: string | null; status?: number; answered?: true; asksApproval?: true };
+  | { result: McpToolCallResult; stoppedAtStart?: never }
+  | {
+      error: string;
+      refusedScope?: string | null;
+      status?: number;
+      answered?: true;
+      asksApproval?: true;
+      stoppedAtStart?: true;
+    };
 
 function connectToolClient(client: Client, transport: Transport, timeoutMs: number) {
-  return probeIo((signal) => client.connect(transport, { signal })).pipe(
+  return startIo((signal) => client.connect(transport, { signal })).pipe(
     Effect.timeoutOrElse({
       duration: timeoutMs,
       orElse: () => Effect.fail(new McpProbeFailure({ cause: new McpTimeout(timeoutMs) })),
@@ -227,6 +242,18 @@ function toolCallFailure(
     ...(answered ? { answered: true } : {}),
     ...(cause instanceof Error && asksForApproval(cause.message) ? { asksApproval: true } : {}),
   };
+}
+
+function startIo(connect: (signal: AbortSignal) => Promise<void>) {
+  return probeIo(connect).pipe(
+    Effect.mapError(
+      ({ cause }) => new McpProbeFailure({ cause, ...(isConnectionClosed(cause) ? { atStart: true } : {}) }),
+    ),
+  );
+}
+
+function stoppedAtStart(failure: McpProbeFailure, config: McpServerConfig): { stoppedAtStart?: true } {
+  return failure.atStart && config.transport === "stdio" ? { stoppedAtStart: true } : {};
 }
 
 function serverAnswered(error: unknown): boolean {
@@ -553,7 +580,7 @@ const probeMcpServerEffect = Effect.fnUntraced(function* (
     const modern = yield* Effect.result(connectAndCountModernEffect(server, remainingMs));
     if (Result.isSuccess(modern)) return found(modern.success);
   }
-  if (!signIn) return failure(first.failure.cause);
+  if (!signIn) return { ...failure(first.failure.cause), ...stoppedAtStart(first.failure, config) };
   if (first.failure.cause instanceof UnauthorizedError) return yield* afterSignIn(signIn);
   if (httpStatus(first.failure.cause) !== 403 || hasMcpCredentialHeader(config)) return failure(first.failure.cause);
   const refused = seen.challenge?.refusedToken;
@@ -663,7 +690,7 @@ const connectAndCountEffect = Effect.fnUntraced(function* (
   });
 });
 
-const LISTED_TOOLS_PAGE = z.object({
+export const LISTED_TOOLS_PAGE = z.object({
   tools: z.array(z.object({ name: z.string(), inputSchema: z.unknown().optional() })),
   nextCursor: z.string().optional(),
 });
@@ -703,8 +730,11 @@ const countOverEffect = Effect.fnUntraced(function* (timeoutMs: number, open: ()
     Effect.try({ try: open, catch: (cause) => new McpProbeFailure({ cause }) }),
     ({ client, transport, connect, checkTool }) =>
       Effect.gen(function* () {
-        yield* probeIo(connect).pipe(Effect.mapError((failure) => unreadableInitialize(failure, transport)));
-        return yield* countToolsEffect(client, checkTool);
+        yield* startIo(connect).pipe(Effect.mapError((failure) => unreadableInitialize(failure, transport)));
+        return yield* countToolsEffect(
+          (params) => probeIo((signal) => client.listTools(params, { signal })),
+          checkTool,
+        );
       }).pipe(
         Effect.timeoutOrElse({
           duration: timeoutMs,
@@ -729,7 +759,12 @@ const explainWithOutputEffect = Effect.fnUntraced(function* (
     return yield* Effect.fail(new McpProbeFailure({ cause: new McpTimeout(timedOut.timeoutMs, stderr) }));
   }
   const written = stderr.output ? stderr : stdout;
-  return yield* Effect.fail(new McpProbeFailure({ cause: new McpServerExit(written.output, written.cut, code) }));
+  return yield* Effect.fail(
+    new McpProbeFailure({
+      cause: new McpServerExit(written.output, written.cut, code),
+      ...(failure.atStart ? { atStart: true } : {}),
+    }),
+  );
 });
 
 const MCP_STDERR_SHOWN = 1_000;
@@ -927,15 +962,18 @@ export const findUnsupportedMcpTool = Effect.fn("McpProbe.findUnsupportedTool")(
   return Result.isSuccess(listed) ? listed.success.unsupported : undefined;
 });
 
-const countToolsEffect = Effect.fnUntraced(function* (client: ProbeClient, checkTool?: McpToolRule) {
+type ListedToolsPage = Awaited<ReturnType<ProbeClient["listTools"]>>;
+
+export const countToolsEffect = Effect.fnUntraced(function* <Failure>(
+  listPage: (params: { cursor: string } | undefined) => Effect.Effect<ListedToolsPage, Failure>,
+  checkTool?: McpToolRule,
+) {
   const seen = new Set<string>();
   const names: string[] = [];
   let count = 0;
   let cursor: string | undefined;
   for (;;) {
-    const page = yield* probeIo((signal) =>
-      client.listTools(cursor === undefined ? undefined : { cursor }, { signal }),
-    );
+    const page: ListedToolsPage = yield* listPage(cursor === undefined ? undefined : { cursor });
     for (const tool of page.tools) {
       if (names.length < MCP_PROBE_TOOL_NAMES) names.push(tool.name.slice(0, MCP_PROBE_TOOL_NAME_LENGTH));
       const reason = checkTool?.(tool.name, tool.inputSchema);

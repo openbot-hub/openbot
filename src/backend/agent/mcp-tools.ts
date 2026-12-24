@@ -18,7 +18,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { isSecretName, registerSecretValues } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { AgentClient } from "../agent-client";
+import type { AgentClient, OwnMcpServerCopy } from "../agent-client";
 import type { McpSignInAddressOutcome, McpSignInOffer } from "../mcp-oauth-provider";
 import type { McpProbeOutcome, McpToolArguments, McpToolCallResult } from "../mcp-probe";
 import { providerMcpServerName } from "../mcp-provider-shapes";
@@ -128,6 +128,7 @@ export function isMcpServerTool(tool: string): tool is McpServerToolName {
 export interface McpToolCaller {
   agentId: string;
   threadId: string;
+  ownServerCopy?(config: McpServerConfig): Effect.Effect<OwnMcpServerCopy | null>;
 }
 
 export interface AgentRuntimeReloads {
@@ -315,6 +316,8 @@ const runMarketplaceAppStatus = Effect.fn("McpServerTools.marketplaceAppStatus")
       tools: outcome.tools,
       next: outcome.toolCount === 0 ? NO_TOOLS_NEXT : yield* readyAppNext(servers, config, server, caller),
     });
+  const copy = yield* copyOfThisChat(caller, config, outcome);
+  if (copy?.sameSettings) return runningCopyResult(servers, config, outcome, copy);
   if (outcome.error !== null && outcome.needs === null && setupSteps.length > 0)
     return openBotToolResult({
       status: "not_running",
@@ -388,6 +391,8 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
           });
       }
       const outcome = yield* servers.inspect(config, true);
+      const copy = yield* copyOfThisChat(call, config, outcome);
+      if (copy) return runningCopyResult(servers, config, outcome, copy);
       const offer = outcome.error === null ? yield* servers.signInOffer(config) : "none";
       if (offer === "refused")
         return openBotToolResult({
@@ -474,13 +479,18 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
         });
       }
       const outcome = yield* servers.inspect(config);
-      if (outcome.error !== null && outcome.needs === null)
-        return openBotToolFailure(
-          redactMcpSecrets(
-            servers.redact(sourceText("error.agent.mcpServerNotSaved", { error: outcome.error })),
-            config,
-          ),
+      const copy = yield* copyOfThisChat(call, config, outcome);
+      if (copy?.sameSettings) {
+        yield* save();
+        return runningCopyResult(servers, config, outcome, copy);
+      }
+      if (outcome.error !== null && outcome.needs === null) {
+        const refused = redactMcpSecrets(
+          servers.redact(sourceText("error.agent.mcpServerNotSaved", { error: outcome.error })),
+          config,
         );
+        return openBotToolFailure(copy ? `${refused} ${SAVE_BESIDE_OLD_COPY_NEXT}` : refused);
+      }
       yield* save();
       return yield* report(servers, call, config, outcome, true);
     }
@@ -504,6 +514,31 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
     }
   }
 });
+
+const copyOfThisChat = (caller: McpToolCaller, config: McpServerConfig, outcome: McpProbeOutcome) =>
+  outcome.stoppedAtStart === true && caller.ownServerCopy ? caller.ownServerCopy(config) : Effect.succeed(null);
+
+const RUNNING_COPY_NEXT =
+  "This chat already runs this server, and that copy answered now with these tools: they work, so go on with them. Only a second copy did not start, as the error says. Many servers permit only one copy, so do not report the server as broken for that. When the error gives a different reason, tell the user this reason. This does not prove that a new copy starts later.";
+
+const OLD_COPY_NEXT =
+  "This chat still runs this server with its earlier settings, and many servers permit only one copy, so the saved settings could not be tested now. They apply from your next turn: test again then.";
+
+const SAVE_BESIDE_OLD_COPY_NEXT =
+  "This chat runs this server with its earlier settings. When the error says that another copy runs, the server permits only one, so OpenBot cannot test the change beside it: save the change with enabled false, then turn the server on with openbot.set_mcp_server_enabled.";
+
+function runningCopyResult(
+  servers: AgentMcpServers,
+  config: McpServerConfig,
+  outcome: McpProbeOutcome,
+  { sameSettings, toolCount, tools }: OwnMcpServerCopy,
+): OpenBotToolResponse {
+  const server = describeServer(config, servers.signIns());
+  const error = redactMcpSecrets(servers.redact(outcome.error ?? ""), config);
+  return sameSettings
+    ? openBotToolResult({ status: "running", server, toolCount, tools, error, next: RUNNING_COPY_NEXT })
+    : openBotToolResult({ status: "error", server, error, next: OLD_COPY_NEXT });
+}
 
 const findServer = (servers: AgentMcpServers, name: string) => {
   const config = servers.list().find((candidate) => candidate.name === name);

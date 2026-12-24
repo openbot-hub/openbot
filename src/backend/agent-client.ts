@@ -9,7 +9,7 @@ import { sourceText } from "@openbot/i18n/source";
 import type { Effect } from "effect";
 import { hasZeroRealtimeLimit } from "./agent/realtime-limit";
 import type { McpToolArguments } from "./mcp-probe";
-import type { RelayedMcpToolOutcome } from "./mcp-stdio-relay";
+import type { RelayedMcpToolOutcome, RelayedMcpTools } from "./mcp-stdio-relay";
 import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder, RpcError } from "./protocol";
 import type { ProviderClientOperationError } from "./provider-client-effects";
 import type { ReadProviderHistory } from "./provider-history";
@@ -53,6 +53,10 @@ export interface UnsentPrompt {
 export interface ProviderTurn {
   id: string;
   startedAtMs: number | null;
+}
+
+export interface OwnMcpServerCopy extends RelayedMcpTools {
+  sameSettings: boolean;
 }
 
 export interface QuietBackgroundRelease {
@@ -118,6 +122,9 @@ export interface AgentClient {
     args: McpToolArguments,
   ): Effect.Effect<RelayedMcpToolOutcome | null>;
   relaysMcpServer?(externalThreadId: string, config: McpServerConfig): boolean;
+  ownMcpServerCopy?(externalThreadId: string, config: McpServerConfig): Effect.Effect<OwnMcpServerCopy | null>;
+  mcpServerCopies?(config: McpServerConfig): number;
+  stopIdleMcpServer?(config: McpServerConfig): Effect.Effect<boolean, ProviderClientOperationError>;
   holdsBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   waitForCommands?(
     threadId: string,

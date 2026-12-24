@@ -20,15 +20,23 @@ import { Effect } from "effect";
 import { cliSpawnTarget } from "./cli";
 import {
   boundedError,
+  countToolsEffect,
+  LISTED_TOOLS_PAGE,
   MCP_STDIO_PROBE_TIMEOUT_MS,
   MCP_TOOL_CALL_TIMEOUT_MS,
+  type McpProbeOutcome,
   type McpToolArguments,
   type McpToolCallResult,
 } from "./mcp-probe";
 import type { SpawnTarget } from "./process-confinement";
 import { type ProcessLaunch, type StreamedProcess, stopUnspawned } from "./process-launch";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
-import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
+import {
+  endProcessGroupOnExit,
+  PROVIDER_PROCESS_GROUP,
+  processGroupEnded,
+  withParentDeathSignal,
+} from "./provider-process-group";
 import { stopWindowsProcessTree } from "./windows-process-tree";
 
 export interface StdioMcpLaunch {
@@ -43,11 +51,19 @@ export interface StdioMcpLaunch {
 
 export type RelayedMcpToolOutcome = { result: McpToolCallResult } | { error: string };
 
+export type RelayedMcpTools = Pick<McpProbeOutcome, "toolCount" | "tools">;
+
+export interface RelayedMcpCopy {
+  ended: () => boolean;
+}
+
 export interface StdioMcpRelay {
   url: string;
   token: string;
   close: () => Effect.Effect<void, ProviderClientOperationError>;
   callTool: (name: string, args: McpToolArguments) => Effect.Effect<RelayedMcpToolOutcome | null>;
+  listTools: () => Effect.Effect<RelayedMcpTools | null>;
+  runningCopies: () => RelayedMcpCopy[];
 }
 
 type OwnAnswer = (answer: JSONRPCResultResponse | JSONRPCErrorResponse | null) => void;
@@ -74,6 +90,7 @@ interface ServerOutput {
 interface ServerProcess {
   readonly child: StreamedProcess;
   readonly forceStop: () => void;
+  stopping?: Promise<void>;
 }
 
 interface RunningServer {
@@ -108,8 +125,9 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
     return header.length === expected.length && timingSafeEqual(header, expected);
   };
 
-  const newestInitialized = () =>
-    running.findLast((entry) => entry.initialized && entry.child.stdin?.writable === true);
+  const readyServers = () => running.filter((entry) => entry.initialized && entry.child.stdin?.writable === true);
+
+  const newestInitialized = () => readyServers().at(-1);
 
   const stayInSession = (transport: StreamableHTTPServerTransport) => {
     clearTimeout(leaveTimers.get(transport));
@@ -293,25 +311,27 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
       });
   };
 
-  const callTool = (name: string, args: McpToolArguments) =>
-    Effect.callback<RelayedMcpToolOutcome | null>((resume, signal) => {
+  const askServer = (method: string, params: NonNullable<JSONRPCRequest["params"]>) =>
+    Effect.callback<ServerAnswer | "stopped" | null>((resume, signal) => {
       const target = newestInitialized();
       if (closing || !target) return resume(Effect.succeed(null));
       const id = `openbot-${randomBytes(12).toString("hex")}`;
       target.output.own.set(id, (answer) => {
         target.output.own.delete(id);
-        resume(Effect.succeed(relayedOutcome(answer)));
+        resume(Effect.succeed(answer ?? "stopped"));
       });
-      target.child.stdin?.write(
-        serializeMessage({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }),
-      );
+      target.child.stdin?.write(serializeMessage({ jsonrpc: "2.0", id, method, params }));
       signal.addEventListener("abort", () => {
         if (!target.output.own.delete(id)) return;
         target.child.stdin?.write(
           serializeMessage({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id } }),
         );
       });
-    }).pipe(
+    });
+
+  const callTool = (name: string, args: McpToolArguments): Effect.Effect<RelayedMcpToolOutcome | null> =>
+    askServer("tools/call", { name, arguments: args }).pipe(
+      Effect.map((answer) => (answer === null ? null : relayedOutcome(answer))),
       Effect.timeoutOrElse({
         duration: MCP_TOOL_CALL_TIMEOUT_MS,
         orElse: () =>
@@ -319,6 +339,13 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
             error: sourceText("error.backend.mcpServerNoAnswer", { seconds: MCP_TOOL_CALL_TIMEOUT_MS / 1000 }),
           }),
       }),
+    );
+
+  const listTools = (): Effect.Effect<RelayedMcpTools | null> =>
+    countToolsEffect((params) => askServer("tools/list", params ?? {}).pipe(Effect.flatMap(relayedToolsPage))).pipe(
+      Effect.map(({ count, names }) => ({ toolCount: count, tools: names })),
+      Effect.timeoutOrElse({ duration: MCP_STDIO_PROBE_TIMEOUT_MS, orElse: () => Effect.succeed(null) }),
+      Effect.orElseSucceed(() => null),
     );
 
   const server = createServer(handle);
@@ -352,11 +379,24 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
         await closed;
       }),
     callTool,
+    listTools,
+    runningCopies: () =>
+      closing ? [] : readyServers().map(({ child }) => ({ ended: () => processGroupEnded(child) })),
   } satisfies StdioMcpRelay;
 });
 
-function relayedOutcome(answer: JSONRPCResultResponse | JSONRPCErrorResponse | null): RelayedMcpToolOutcome {
-  if (answer === null) return { error: sourceText("error.backend.mcpServerStoppedDuringCall") };
+function relayedToolsPage(answer: ServerAnswer | "stopped" | null) {
+  const page =
+    answer !== null && answer !== "stopped" && isJSONRPCResultResponse(answer)
+      ? LISTED_TOOLS_PAGE.safeParse(answer.result)
+      : null;
+  return page?.success
+    ? Effect.succeed(page.data)
+    : Effect.fail(providerFailure(new Error("The running MCP server did not list its tools.")));
+}
+
+function relayedOutcome(answer: ServerAnswer | "stopped"): RelayedMcpToolOutcome {
+  if (answer === "stopped") return { error: sourceText("error.backend.mcpServerStoppedDuringCall") };
   if (!isJSONRPCResultResponse(answer)) return { error: boundedError(answer.error.message) };
   const decoded = CallToolResultSchema.safeParse(answer.result);
   return decoded.success ? { result: decoded.data } : { error: boundedError(decoded.error.message) };
@@ -481,7 +521,12 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
   return server;
 }
 
-function stopServer({ child, forceStop }: ServerProcess): Promise<void> {
+function stopServer(server: ServerProcess): Promise<void> {
+  server.stopping ??= endServer(server);
+  return server.stopping;
+}
+
+function endServer({ child, forceStop }: ServerProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
   if (process.platform === "win32") return Effect.runPromise(stopWindowsServerTree(child));
   return new Promise((resolve) => {
