@@ -1805,7 +1805,18 @@ try {
         passedOn.last?.deliveryId ? mailbox.getDelivery(passedOn.last.deliveryId)?.delivery.turnId : null,
       ).includes(NEXT_AGENT_LINE),
   );
-  for (const text of ["Nothing to report.", "Brak nowych wiadomości.", "[NO_UPDATE]"]) {
+  const handOffPrompts = [promptOf(passedOn.linkedTurnId), promptOf(passedOn.ownerTurnId)];
+  pass(
+    "A step with a next agent and without the tool writes its result, and ends quiet only with nothing new (#37954)",
+    handOffPrompts.every(
+      (prompt) =>
+        prompt.includes("write your full result as your final answer when the next agent needs it") &&
+        prompt.includes("or answer only [[no-update]] when there is nothing new to work on") &&
+        !prompt.includes(noToolLine),
+    ),
+    handOffPrompts,
+  );
+  for (const text of ["Nothing to report.", "Brak nowych wiadomości.", "[NO_UPDATE]", "[[no-update]]"]) {
     const nothingNew = await quietFlow(`Quiet: ${text}`, finalAnswer(text), [
       text.startsWith("Nothing") ? passOn(null) : noUpdate,
     ]);

@@ -112,7 +112,8 @@ token, so the tool is the main path. After the tool, an Antigravity or Hermes ag
 with the `hermes` command, is asked to answer only `[[no-update]]` outside a channel routine run: both
 refuse an empty answer and make the model try again (#14939, #18813). An agent can also run without
 OpenBot's tools, for example a custom agent that refuses MCP servers. So the prompt of a run that can end
-quiet also tells the agent to answer only `[[no-update]]` when it does not have the tool (#37954). There is no setting. The tool and the marker do not
+quiet also tells the agent to answer only `[[no-update]]` when it does not have the tool (#37954). When a next
+agent continues the routine, such an agent writes its full result instead, so the next agent gets it. There is no setting. The tool and the marker do not
 depend on the language of the answer (`src/backend/agent/routine-quiet-runs.ts`). The tool call is
 held in memory until the turn completes; the history import finds it again by the tool name, as
 it finds the marker by its text. When a turn that ran only quiet routine runs completes and every
