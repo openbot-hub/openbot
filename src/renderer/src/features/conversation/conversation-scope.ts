@@ -3498,7 +3498,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const callableThread = (taskId: string): SideThread | undefined => {
     if (props.threads?.readOnly) return undefined;
     const thread = props.threads?.side.thread(taskId);
-    return thread && thread.task.state !== "closed" ? thread : undefined;
+    return thread?.onSpeak && thread.task.state !== "closed" ? thread : undefined;
   };
   const threadVoiceCall = (taskId: string | undefined): AgentThreadVoiceCall | undefined => {
     if (!taskId || !callableThread(taskId) || !voiceConversationAvailable()) return undefined;
@@ -3557,7 +3557,7 @@ export function createConversationViewScope(props: ConversationProps) {
   );
   async function speakToThread(agentId: string, taskId: string, text: string): Promise<boolean> {
     const thread = threadSpeaker(agentId, taskId);
-    const messageId = await props.threads?.side.thread(taskId)?.onSpeak(text);
+    const messageId = await props.threads?.side.thread(taskId)?.onSpeak?.(text);
     if (!messageId) return false;
     claimDictatedSend(thread)?.(messageId);
     const view = untrack(() => threadReplyView(taskId));
