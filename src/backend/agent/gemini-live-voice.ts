@@ -253,16 +253,13 @@ export class GeminiLiveVoice {
         session.owner?.privileged ?? true,
       )
       .pipe(Effect.result);
-    if (!this.#asks.has(pending)) return;
     if (Result.isFailure(sent)) {
-      this.#asks.delete(pending);
       const cause = sent.failure.cause;
-      this.#answer(session, pending.callId, {
-        success: false,
-        text: cause instanceof Error ? cause.message : String(cause),
-      });
-      return;
+      const text = cause instanceof Error ? cause.message : String(cause);
+      if (this.#asks.delete(pending)) this.#answer(session, pending.callId, { success: false, text });
+      return yield* failure(this.#hooks.redact(text));
     }
+    if (!this.#asks.has(pending)) return;
     pending.deliveryId = sent.success;
     this.#settle();
   });

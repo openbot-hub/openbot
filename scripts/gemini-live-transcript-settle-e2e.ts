@@ -13,7 +13,7 @@ import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { voiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { plugin } from "bun";
 import { Effect } from "effect";
-import { GeminiLiveVoice } from "../src/backend/agent/gemini-live-voice";
+import { GeminiLiveVoice, type GeminiLiveVoiceHooks } from "../src/backend/agent/gemini-live-voice";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/gemini-live-transcript-settle-e2e");
 const GEMINI_LIVE_STORE = resolve(
@@ -66,7 +66,7 @@ const field = (value: Json | undefined, ...path: string[]): Json | undefined =>
   path.reduce<Json | undefined>((at, key) => (isObject(at) ? at[key] : undefined), value);
 
 const tokenBodies: Json[] = [];
-function geminiVoice(refuseTurnEnd: boolean): GeminiLiveVoice {
+function geminiVoice(refuseTurnEnd: boolean, hooks: Partial<GeminiLiveVoiceHooks> = {}): GeminiLiveVoice {
   return new GeminiLiveVoice({
     agent: () => agent,
     apiKey: () => "gemini-test-key",
@@ -95,6 +95,7 @@ function geminiVoice(refuseTurnEnd: boolean): GeminiLiveVoice {
         );
       return Response.json({ name: `auth_tokens/token-${tokenBodies.length}` });
     },
+    ...hooks,
   });
 }
 
@@ -231,6 +232,7 @@ const stops: string[] = [];
 const kept: string[] = [];
 let conversation: LiveConversation | undefined;
 let refuseAsk = false;
+let hostAsk: ((input: GeminiLiveAsk) => Promise<void>) | undefined;
 let hostEvent: (event: GeminiLiveEvent) => void = () => undefined;
 let lastAskArrived: () => void = () => undefined;
 let holdAsk: Promise<void> | undefined;
@@ -241,6 +243,7 @@ const port = {
     asks.push(input);
     await holdAsk;
     if (refuseAsk) throw new Error("The server is not connected.");
+    await hostAsk?.(input);
   },
   stopGeminiLive: async ({ sessionId }: { sessionId: string }) => {
     stops.push(sessionId);
@@ -725,7 +728,7 @@ const sentWords = await keptBy(async (call) => {
   call.receive(toolCall("call-21", "Check the calendar."));
   advance(700);
   await Bun.sleep(0);
-  call.receive(transcript("Check the calender for today."));
+  call.receive(transcript("Check the calendar."));
   call.receive(turnComplete);
   disposeConversation();
 });
@@ -909,6 +912,171 @@ check(
   "the Interrupt button during the voice's goodbye still ends the call and drops no words",
   endings === endingsBeforeButton + 1 && wordsAfterCutGoodbye.join() === "Rename the report.",
   { endings, endingsBeforeButton, wordsAfterCutGoodbye },
+);
+
+const spokenErrors: string[] = [];
+const signedOutHost = geminiVoice(false, {
+  send: () => Effect.fail({ cause: new Error("Sign in to Codex.") }),
+  emit: (event) => {
+    if (event.type === "answer") spokenErrors.push(event.text);
+    hostEvent({ ...event, sessionId: session.sessionId });
+  },
+});
+const hostSession = await Effect.runPromise(signedOutHost.start(agent.id));
+const undeliveredWords: string[] = [];
+for (const endsAtOnce of [false, true]) {
+  const words = await keptBy(async (call) => {
+    hostAsk = (input) =>
+      Effect.runPromise(
+        signedOutHost
+          .ask({ ...input, callId: `${input.callId}-${endsAtOnce}`, sessionId: hostSession.sessionId })
+          .pipe(Effect.mapError((failure) => failure.cause)),
+      );
+    say(call, "Call the bank.");
+    call.receive(toolCall("call-31", "Call the bank."));
+    if (!endsAtOnce) advance(700);
+    if (!endsAtOnce) await Bun.sleep(5);
+    disposeConversation();
+    await Bun.sleep(5);
+  });
+  hostAsk = undefined;
+  undeliveredWords.push(words.join("|"));
+}
+check(
+  "a request that the host cannot give to the agent is kept, and the voice still gets the reason",
+  undeliveredWords.length === 2 &&
+    undeliveredWords.every((words) => words === "Call the bank.") &&
+    spokenErrors.length === 2 &&
+    spokenErrors.every((text) => text === "Sign in to Codex."),
+  { undeliveredWords, spokenErrors },
+);
+
+let failSend: () => void = () => undefined;
+const slowHost = geminiVoice(false, {
+  send: () =>
+    Effect.callback<never, { cause: unknown }>((resume) => {
+      failSend = () => resume(Effect.fail({ cause: new Error("Sign in to Codex.") }));
+    }),
+  emit: (event) => hostEvent({ ...event, sessionId: session.sessionId }),
+});
+const slowSession = await Effect.runPromise(slowHost.start(agent.id));
+const repeatedThenFailedWords = await keptBy(async (call) => {
+  hostAsk = (input) =>
+    Effect.runPromise(
+      slowHost.ask({ ...input, sessionId: slowSession.sessionId }).pipe(Effect.mapError((failure) => failure.cause)),
+    );
+  say(call, "Call the bank.");
+  for (const callId of ["call-39", "call-40"]) {
+    call.receive(toolCall(callId, "Call the bank."));
+    advance(700);
+    await Bun.sleep(5);
+  }
+  failSend();
+  await Bun.sleep(5);
+  disposeConversation();
+});
+hostAsk = undefined;
+check(
+  "a request that Gemini repeats while the host still sends it is kept when the send fails",
+  repeatedThenFailedWords.join() === "Call the bank." && asks.length === 2,
+  { repeatedThenFailedWords, asks: asks.length },
+);
+
+const failedTurnWords = await keptBy(async (call) => {
+  say(call, "Call the bank.");
+  call.receive(toolCall("call-32", "Call the bank."));
+  advance(700);
+  await Bun.sleep(0);
+  hostEvent({ type: "answer", sessionId: session.sessionId, callId: "call-32", success: false, text: "It stopped." });
+  disposeConversation();
+});
+check("a request in the chat whose turn failed is not kept", failedTurnWords.length === 0, failedTurnWords);
+
+const longLine = Array.from({ length: 900 }, (_, word) => `step${word}`).join(" ");
+const longLineWords = await keptBy(async (call) => {
+  say(call, longLine);
+  voiceSays(call, "Okay.");
+  say(call, "Start now.");
+  call.receive(toolCall("call-33", "Start now."));
+  advance(700);
+  await Bun.sleep(0);
+  disposeConversation();
+});
+const sentLongLine = asks[0]?.heard.flatMap((line) => (line.role === "user" ? [line.text] : [])).join(" ");
+const manyLines = Array.from({ length: 30 }, (_, line) => `Task number ${line} here.`);
+const manyLineWords = await keptBy(async (call) => {
+  for (const line of manyLines) {
+    say(call, line);
+    voiceSays(call, "Okay.");
+  }
+  say(call, "Start now.");
+  call.receive(toolCall("call-34", "Start now."));
+  advance(700);
+  await Bun.sleep(0);
+  disposeConversation();
+});
+const sentLines = asks[0]?.heard ?? [];
+check(
+  "a long line goes to the agent complete, and lines over the limit of the host are kept",
+  longLine.length > 6_000 &&
+    longLineWords.length === 0 &&
+    sentLongLine === `${longLine} Start now.` &&
+    sentLines.length === 20 &&
+    manyLines.every((line) => manyLineWords.join().includes(line) !== sentLines.some((sent) => sent.text === line)),
+  { longLineWords: longLineWords.join().length, sentLines: sentLines.length, manyLineWords },
+);
+
+const repeatedWords: string[] = [];
+for (const [request, next] of [
+  ["Run the tests.", "Run the tests."],
+  ["Rename the report and send it to Tom.", "Send it to Tom."],
+]) {
+  const words = await keptBy(async (call) => {
+    call.receive(transcript(request ?? ""));
+    call.receive(toolCall("call-35", request ?? ""));
+    advance(700);
+    await Bun.sleep(0);
+    hostEvent({ type: "answer", sessionId: session.sessionId, callId: "call-35", success: true, text: "Done." });
+    voiceSays(call, "Done.");
+    call.receive(transcript(next ?? ""));
+    voiceSays(call, "Sure, I will do that.");
+    disposeConversation();
+  });
+  repeatedWords.push(words.join("|"));
+}
+check(
+  "with no speech events, a new request with words of an answered request is kept",
+  repeatedWords.join("|") === "Run the tests.|Send it to Tom.",
+  repeatedWords,
+);
+
+const joinedWords = await keptBy(async (call) => {
+  say(call, "Check my mail.");
+  call.receive(toolCall("call-36", "Check my mail."));
+  advance(700);
+  await Bun.sleep(0);
+  say(call, "And call Ann.");
+  voiceSays(call, "Okay.");
+  call.receive(toolCall("call-37", "Check my mail."));
+  advance(700);
+  await Bun.sleep(0);
+  disposeConversation();
+});
+const lateWordsOfRequest = await keptBy(async (call) => {
+  call.receive(speechStarts);
+  call.receive(speechEnds);
+  call.receive(toolCall("call-38", "Rename the report."));
+  advance(2_000);
+  await Bun.sleep(0);
+  disposeConversation();
+  call.receive(transcript("Rename the report and move it to the archive."));
+  advance(700);
+});
+check(
+  "words that a repeated hand-off or a short request leaves out are kept",
+  joinedWords.join() === "And call Ann." &&
+    lateWordsOfRequest.join() === "Rename the report and move it to the archive.",
+  { joinedWords, lateWordsOfRequest },
 );
 
 const goodbyeWords = await keptBy((call) => {
