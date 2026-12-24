@@ -3104,11 +3104,23 @@ try {
         used(40);
         const agent = await createCodex("Low usage", { ...automaticBackups, switchAtPercentLeft: 10 });
         const unset = await createCodex("No percentage", automaticBackups);
+        const listed = await createCodex("Own model in the order", {
+          automatic: true,
+          order: [{ provider: "codex", model: CODEX_MODEL }, ...automaticBackups.order],
+          switchAtPercentLeft: 10,
+        });
+        const confirmed = await createCodex("Confirmed model", { ...automaticBackups, switchAtPercentLeft: 10 });
         await readAgain(agent.id, 40, "early-40");
         assert.equal(await work(agent.id, "early-enough"), "codex", "The agent keeps its model with 60% left.");
         await readAgain(agent.id, 92, "early-92");
         assert.equal(await work(agent.id, "early-low"), "claude", "The agent switches with 8% left.");
         assert.equal(await work(unset.id, "early-unset"), "codex", "An agent with no percentage keeps its model.");
+        for (const name of ["early-listed", "early-listed-stays"])
+          assert.equal(await work(listed.id, name), "claude", "The agent does not step up to its own low model.");
+        assert.deepEqual(await markers(listed.id, MODEL_SWITCH_ITEM_TYPES["usage-limit-ended"]), []);
+        assert.equal(agentOf(confirmed.id).provider, "codex", "The agent did not move before the user confirms.");
+        await runCauseEffect(service.updateAgent({ agentId: confirmed.id, provider: "codex", model: CODEX_MODEL }));
+        assert.equal(await work(confirmed.id, "early-confirmed"), "codex", "A model that the user confirms stays.");
         const left = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]);
         assert.deepEqual(left, [
           sourceText("status.agent.modelSwitchedForLowUsage", {
@@ -3152,7 +3164,7 @@ try {
         assert.equal(await work(agent.id, "early-back"), "codex", "The agent goes back when usage is available.");
         const back = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit-ended"]);
         assert.equal(back.at(-1), sourceText("status.agent.modelReturnedWhenListed", { model: ownModel() }));
-        for (const { id } of [agent, unset]) await runCauseEffect(service.deleteAgent(id));
+        for (const { id } of [agent, unset, listed, confirmed]) await runCauseEffect(service.deleteAgent(id));
         return { left, reserve, back };
       } finally {
         failing([]);
@@ -3185,7 +3197,18 @@ try {
               .providers?.find((row) => row.id === "codex")
               ?.accounts?.some((candidate) => candidate.id === added.id && candidate.state === "connected"),
           );
-          const agent = await createCodex(`Low pool ${pinned}`, { ...automaticBackups, switchAtPercentLeft: 10 });
+          const agent = await createCodex(`Low pool ${pinned}`, {
+            automatic: true,
+            order: [
+              {
+                provider: "codex",
+                model: CODEX_MODEL,
+                ...(pinned === "own" ? { providerAccountId: added.id } : {}),
+              },
+              ...automaticBackups.order,
+            ],
+            switchAtPercentLeft: 10,
+          });
           await runCauseEffect(
             service.updateAgent(
               { agentId: agent.id, providerAccountId: pinned === "own" ? DEFAULT_PROVIDER_ACCOUNT_ID : added.id },
@@ -3216,11 +3239,19 @@ try {
           );
           assert.deepEqual(await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]), [], "It does not switch.");
 
-          used(92, 92);
+          if (pinned === "own") used(92, 95);
+          else used(95, 92);
           await readAgain("early-pool-low");
+          failing(pinned === "own" ? [] : [PRIMARY]);
           const models: string[] = [];
           for (const name of ["early-pool-leaves", "early-pool-away"]) models.push((await work(name)).provider);
           assert.deepEqual(models, ["claude", "claude"], "The agent leaves when each account is low.");
+          assert.equal(
+            agentOf(agent.id).model,
+            pinned === "own" ? PRIMARY : BACKUP,
+            "After a failed backup, the agent takes the next one, not its own low model.",
+          );
+          failing([]);
           const left = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]);
           const back = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit-ended"]);
           assert.equal(left.length, 1, "The agent switches one time.");
@@ -3249,6 +3280,7 @@ try {
           await runCauseEffect(service.deleteAgent(agent.id));
           return { models, left };
         } finally {
+          failing([]);
           await rm(usageReadModeFile, { force: true });
           await rm(addedAccountUsageFile, { force: true });
           await restart();

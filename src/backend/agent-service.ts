@@ -5525,16 +5525,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           queueWhileBusy,
           null,
           input.model !== undefined && !input.leaveUsageLimit,
-        ).pipe(Effect.tap((agent) => Effect.sync(() => this.#modelChosen(before, agent))));
+        ).pipe(
+          Effect.tap((agent) =>
+            Effect.sync(() => this.#modelChosen(before, agent, input.model !== undefined && !input.leaveUsageLimit)),
+          ),
+        );
       })
       .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "updateAgent", cause: failure.cause })));
   }
 
-  #modelChosen(before: AgentSummary | undefined, after: AgentSummary): void {
+  #modelChosen(before: AgentSummary | undefined, after: AgentSummary, confirmed: boolean): void {
+    if (!before) return;
     const chosen = (agent: AgentSummary): AgentModelChoice => agent.pendingRuntime ?? agentModelChoice(agent);
-    if (!before || sameAgentModelChoice(chosen(before), chosen(after))) return;
-    this.#usageLimits.chosen(after.id, usageLimitOf(chosen(after)));
-    this.#lowUsage.chosen(after, chosen(after));
+    const changed = !sameAgentModelChoice(chosen(before), chosen(after));
+    if (changed) this.#usageLimits.chosen(after.id, usageLimitOf(chosen(after)));
+    if (changed || confirmed) this.#lowUsage.chosen(after, chosen(after));
   }
 
   #accountPin(
@@ -6179,7 +6184,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #lowUsageMove(agent: AgentSummary): { input: UpdateAgentInput; move: ModelMove } | null {
     if (agent.usageLimitReturn || !this.#lowUsage.leaves(agent, agentModelChoice(agent))) return null;
-    const next = this.#readyBackup(agent);
+    const next = this.#readyBackup(agent, false, agentModelChoice(agent));
     return next
       ? {
           input: { ...this.#moveInput(agent.id, next, backupEffort(agent, next)), leaveUsageLimit: true },
@@ -6199,19 +6204,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         }));
   }
 
+  #sharesUsageAccounts(left: AgentModelChoice, right: AgentModelChoice): boolean {
+    return (
+      sameAgentModelChoice(left, right) ||
+      (left.provider === right.provider && left.model === right.model && this.#pooled(left) && this.#pooled(right))
+    );
+  }
+
   #higherBackupMove(agent: AgentSummary): { input: UpdateAgentInput; move: ModelMove } | null {
     if (!agent.usageLimitReturn || !agent.backupModels?.automatic) return null;
     const { order } = agent.backupModels;
+    const lowModel = lowUsageReturn(agent);
     const current = agentModelChoice(agent);
-    const position = order.findIndex(
-      (choice) =>
-        sameAgentModelChoice(choice, current) ||
-        (choice.provider === current.provider &&
-          choice.model === current.model &&
-          this.#pooled(current) &&
-          this.#pooled(choice)),
-    );
+    const position = order.findIndex((choice) => this.#sharesUsageAccounts(choice, current));
     for (const choice of order.slice(0, Math.max(0, position))) {
+      if (lowModel && this.#sharesUsageAccounts(choice, lowModel)) continue;
       if (workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)) continue;
       const reasoningEffort = backupEffort(agent, choice);
       for (const target of this.#higherBackupTargets({ ...choice, reasoningEffort }, agent.id)) {
@@ -6330,11 +6337,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #returnsToReserve(agentId: string): boolean {
-    const returnTo = this.#store.get(agentId)?.usageLimitReturn;
-    return (
-      returnTo?.cause === LOW_USAGE_RETURN_CAUSE &&
-      this.#usageLimitReady(this.#returnTarget(returnTo, agentId), agentId)
-    );
+    const agent = this.#store.get(agentId);
+    const returnTo = agent && lowUsageReturn(agent);
+    return returnTo !== undefined && this.#usageLimitReady(this.#returnTarget(returnTo, agentId), agentId);
   }
 
   #runsOnBackup(agentId: string, turnModel: string | null): boolean {
@@ -6578,11 +6583,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#readyBackup(agent, true);
   }
 
-  #readyBackup(agent: AgentSummary, heldTrial = false): AgentBackupModelChoice | undefined {
+  #readyBackup(
+    agent: AgentSummary,
+    heldTrial = false,
+    lowModel: AgentModelChoice | undefined = lowUsageReturn(agent),
+  ): AgentBackupModelChoice | undefined {
     const current = agentModelChoice(agent);
     return agent.backupModels?.order.find(
       (choice) =>
         !sameAgentModelChoice(choice, current) &&
+        !(lowModel && this.#sharesUsageAccounts(choice, lowModel)) &&
         (this.#usageLimitReady(choice, agent.id) || (heldTrial && this.#heldBackupTrial(choice, agent.id))) &&
         !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
     );
@@ -11566,6 +11576,10 @@ function backupEffort(agent: AgentSummary, choice: AgentBackupModelChoice): Agen
 
 function claudeSettingsFolder(agent: AgentSummary): string | null {
   return agent.provider === "claude" && !workspaceAccessEnforced(agent) ? agent.workspacePath : null;
+}
+
+function lowUsageReturn(agent: AgentSummary): AgentUsageLimitReturn | undefined {
+  return agent.usageLimitReturn?.cause === LOW_USAGE_RETURN_CAUSE ? agent.usageLimitReturn : undefined;
 }
 
 function usageLimitOf(choice: AgentModelChoice): UsageLimitKey {
