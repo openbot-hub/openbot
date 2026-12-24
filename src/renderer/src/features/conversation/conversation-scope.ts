@@ -72,6 +72,7 @@ import { defaultPreferredLanguages } from "../settings/voice-model-catalog";
 import { codexLiveAccess } from "../speech/codex-live-access";
 import { followDictatedChannelReply } from "../speech/speech-replies";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
+import { dismissAwaitingReplyRows, dismissedAwaitingReplyIds } from "./awaiting-reply-dismissals";
 import { createChangeMarkerActions } from "./change-marker-actions";
 import type { ChatSearchMatch } from "./chat-search";
 import { appendDraftText, EMPTY_DRAFT } from "./composer-draft";
@@ -308,8 +309,6 @@ export function createConversationViewScope(props: ConversationProps) {
     setChatSearchTotal,
     sidePanelWidth,
     setSidePanelWidth,
-    hiddenAwaitingReplyIds,
-    setHiddenAwaitingReplyIds,
     sideQuestions: sideQuestionStates,
     setSideQuestions,
     sidePanels,
@@ -642,6 +641,8 @@ export function createConversationViewScope(props: ConversationProps) {
     }
     return ids;
   });
+  const awaitingReplyServerId = () => props.server?.id ?? "local";
+  const hiddenAwaitingReplyIds = createMemo(() => dismissedAwaitingReplyIds(awaitingReplyServerId()));
   const queue = createQueueStore({ props, hiddenAwaitingReplyIds, startingDeliveryIds });
   const {
     activeDeliveries,
@@ -658,7 +659,10 @@ export function createConversationViewScope(props: ConversationProps) {
       })
     : queue.awaitingReplies;
   const dismissAwaitingReplies = () => {
-    setHiddenAwaitingReplyIds((ids) => new Set([...ids, ...awaitingReplies().map((row) => row.id)]));
+    dismissAwaitingReplyRows(
+      awaitingReplyServerId(),
+      awaitingReplies().map((row) => row.id),
+    );
     setComposerFocusRequest((value) => value + 1);
   };
   const stopAwaitingReply = (rowId: string) => {
