@@ -37,6 +37,9 @@ export const messages = {
     "Un paso anterior falló o se detuvo la última vez que se ejecutó. Primero vuelve a ejecutar ese paso.",
   "error.workflow.checkInvalid": "La comprobación de este paso no es válida. Corrígela y ejecuta el paso de nuevo.",
   "error.workflow.modelFailed": "El modelo no pudo responder. Ejecuta el paso de nuevo.",
+  "error.workflow.modelNoAnswer": "El modelo no dio una respuesta útil. Elige otro modelo o ejecuta el paso de nuevo.",
+  "error.workflow.modelStopped":
+    "El modelo se detuvo antes de responder. Ejecuta el paso de nuevo o elige otro modelo.",
   "error.workflow.modelTimedOut":
     "El modelo no respondió a tiempo. Elige un esfuerzo menor o un modelo más rápido para este paso y ejecútalo de nuevo.",
   "error.workflow.modelToolUse":
@@ -155,6 +158,8 @@ export const messages = {
     "Este modelo de Higgsfield necesita un plan de Higgsfield. Elige un plan en higgsfield.ai/pricing o selecciona otro modelo.",
   "error.workflow.higgsfieldBlocked":
     "Higgsfield no creó el archivo porque su control de contenido lo detuvo. Cambia el prompt o las imágenes de entrada y vuelve a ejecutar el paso.",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "Este modelo de Higgsfield no puede usar fotogramas inicial o final junto con medios de referencia. Quita los fotogramas o las referencias y vuelve a ejecutar el paso.",
   "error.workflow.higgsfieldFailed": "Higgsfield no pudo crear el archivo: {reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield no terminó el archivo a tiempo. Revisa tu historial en higgsfield.ai antes de volver a ejecutar el paso.",

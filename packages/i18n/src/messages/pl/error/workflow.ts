@@ -35,6 +35,9 @@ export const messages = {
   "error.workflow.checkInvalid":
     "Warunek sprawdzenia w tym kroku jest nieprawidłowy. Popraw go i uruchom krok ponownie.",
   "error.workflow.modelFailed": "Model nie mógł odpowiedzieć. Uruchom krok ponownie.",
+  "error.workflow.modelNoAnswer": "Model nie dał użytecznej odpowiedzi. Wybierz inny model albo uruchom krok ponownie.",
+  "error.workflow.modelStopped":
+    "Model zatrzymał się przed odpowiedzią. Uruchom krok ponownie albo wybierz inny model.",
   "error.workflow.modelTimedOut":
     "Model nie odpowiedział na czas. Wybierz mniejszy wysiłek lub szybszy model dla tego kroku, a potem uruchom go ponownie.",
   "error.workflow.modelToolUse":
@@ -147,6 +150,8 @@ export const messages = {
     "Ten model Higgsfield wymaga planu Higgsfield. Wybierz plan na higgsfield.ai/pricing albo inny model.",
   "error.workflow.higgsfieldBlocked":
     "Higgsfield nie utworzył pliku, bo zatrzymała go kontrola treści. Zmień prompt lub obrazy wejściowe, a potem uruchom krok ponownie.",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "Ten model Higgsfield nie może użyć klatki początkowej ani końcowej razem z materiałami referencyjnymi. Usuń klatki albo referencje, a potem uruchom krok ponownie.",
   "error.workflow.higgsfieldFailed": "Higgsfield nie mógł utworzyć pliku: {reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield nie skończył pliku na czas. Sprawdź swoją historię na higgsfield.ai, zanim uruchomisz krok ponownie.",

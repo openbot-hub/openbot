@@ -28,6 +28,8 @@ export const messages = {
   "error.workflow.sourceNotDone": "前面的某個步驟上次執行時失敗或被停止。請先重新執行那個步驟。",
   "error.workflow.checkInvalid": "此步驟的檢查條件無效。請修正後再次執行該步驟。",
   "error.workflow.modelFailed": "模型無法回答，請再次執行該步驟。",
+  "error.workflow.modelNoAnswer": "模型沒有給出可用的回答。請選擇其他模型，或再次執行該步驟。",
+  "error.workflow.modelStopped": "模型在回答前停止了。請再次執行該步驟，或選擇其他模型。",
   "error.workflow.modelTimedOut": "模型未能及時回答。請為該步驟選擇更低的強度或更快的模型，然後再次執行。",
   "error.workflow.modelToolUse": "模型嘗試使用工具，但該步驟只能用文字回答。請再次執行該步驟，或為它選擇其他模型。",
   "error.workflow.modelImageUnsupported": "此步驟的模型無法讀取圖片。請選擇能讀取圖片的模型，或移除圖片連線。",
@@ -116,6 +118,8 @@ export const messages = {
     "此 Higgsfield 模型需要 Higgsfield 方案。請在 higgsfield.ai/pricing 選擇方案，或選擇其他模型。",
   "error.workflow.higgsfieldBlocked":
     "Higgsfield 的內容檢查攔截了該檔案，因此未生成。請修改提示詞或輸入圖片，然後再次執行該步驟。",
+  "error.workflow.higgsfieldFramesWithReferences":
+    "此 Higgsfield 模型不能將起始幀或結束幀與參考媒體一起使用。請移除幀或參考內容，然後重新執行此步驟。",
   "error.workflow.higgsfieldFailed": "Higgsfield 無法生成檔案：{reason}",
   "error.workflow.higgsfieldTimeout":
     "Higgsfield 未能按時完成檔案。再次執行該步驟前，請先檢視 higgsfield.ai 上的歷史記錄。",
