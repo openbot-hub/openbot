@@ -39,6 +39,10 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
   shared `OpenBot Dev` profile, but the local D1 in `apps/auth-api/.wrangler/state/` belongs to each
   checkout, and a new worktree's D1 is empty. The profile's host then has no membership there. Use
   the default profile of the worktree.
+- **A new local D1 database is a copy.** `applyLocalD1Migrations` migrates an empty database once and
+  keeps the file in `~/.cache/openbot/local-d1/`. Later runs with the same migrations, database ID and
+  Miniflare version copy that file. An existing database always gets its pending migrations. Set
+  `CI=1` to run the migrations without the copy. It is safe to delete the folder.
 - **localStorage values are lost after a restart.** First compare the renderer port: a new port is a
   new origin. Start with `OPENBOT_DEV_RENDERER_PORT=<old port>` to keep it. If the port is the same,
   read `Local Storage/leveldb/LOG` in the profile. `Corruption: checksum mismatch` shows a torn
