@@ -586,12 +586,12 @@ try {
   );
   const bare = (server: FakeServer) => server.baseUrl.slice(0, -"/v1".length);
   const discoveredBoth = await Effect.runPromise(
-    detection.discoverModels({ baseUrl: `${bare(bothPaths)}/`, apiKey: null, headers: [] }),
+    detection.discoverModels({ baseUrl: `${bare(bothPaths)}/`, apiKey: null, headers: [], readsBaseUrl: true }),
   );
   assert.ok(isDiscoverModelsResult(discoveredBoth), "The preload decoder accepts a list with an address.");
   assert.equal(discoveredBoth.baseUrl, bothPaths.baseUrl, "A bare address that also answers /v1 gets /v1.");
   const discoveredRoot = await Effect.runPromise(
-    detection.discoverModels({ baseUrl: bare(rootOnly), apiKey: null, headers: [] }),
+    detection.discoverModels({ baseUrl: bare(rootOnly), apiKey: null, headers: [], readsBaseUrl: true }),
   );
   assert.equal(discoveredRoot.baseUrl, bare(rootOnly), "A bare address with no /v1 list stays as typed.");
   assert.deepEqual(
@@ -599,23 +599,47 @@ try {
     ["root-only"],
   );
   const keyedFailure = await Effect.runPromise(
-    Effect.flip(detection.discoverModels({ baseUrl: bare(keyed), apiKey: "sk-wrong", headers: [] })),
+    Effect.flip(
+      detection.discoverModels({ baseUrl: bare(keyed), apiKey: "sk-wrong", headers: [], readsBaseUrl: true }),
+    ),
   );
   assert.equal(keyedFailure._tag, "ModelServerRejected", "A refused key at /v1 beats a missing list at the root.");
   const discoveredVersionOnly = await Effect.runPromise(
-    detection.discoverModels({ baseUrl: bare(versionOnly), apiKey: null, headers: [] }),
+    detection.discoverModels({ baseUrl: bare(versionOnly), apiKey: null, headers: [], readsBaseUrl: true }),
   );
   assert.equal(discoveredVersionOnly.baseUrl, versionOnly.baseUrl, "A server that answers only at /v1 gets /v1.");
   const chatAtRootFailure = await Effect.runPromise(
-    Effect.flip(detection.discoverModels({ baseUrl: bare(chatAtRoot), apiKey: null, headers: [] })),
+    Effect.flip(detection.discoverModels({ baseUrl: bare(chatAtRoot), apiKey: null, headers: [], readsBaseUrl: true })),
   );
   assert.equal(chatAtRootFailure._tag, "ModelListNotFound", "A server with chat only at the root never gets /v1.");
   const discoveredVersionList = await Effect.runPromise(
-    detection.discoverModels({ baseUrl: bare(listOnlyAtVersion), apiKey: null, headers: [] }),
+    detection.discoverModels({ baseUrl: bare(listOnlyAtVersion), apiKey: null, headers: [], readsBaseUrl: true }),
   );
   assert.equal(discoveredVersionList.baseUrl, listOnlyAtVersion.baseUrl, "A list only at /v1 with chat there is used.");
+  const releasedClientFailure = await Effect.runPromise(
+    Effect.flip(detection.discoverModels({ baseUrl: bare(listOnlyAtVersion), apiKey: null, headers: [] })),
+  );
+  assert.equal(
+    releasedClientFailure._tag,
+    "ModelListNotFound",
+    "A client that cannot read an address gets no /v1 list.",
+  );
+  const askedBefore = bothPaths.seen.length;
+  const releasedClientList = await Effect.runPromise(
+    detection.discoverModels({ baseUrl: bare(bothPaths), apiKey: null, headers: [] }),
+  );
+  assert.equal(
+    releasedClientList.baseUrl,
+    bare(bothPaths),
+    "A client that cannot read an address keeps the typed one.",
+  );
+  assert.deepEqual(
+    bothPaths.seen.slice(askedBefore).map((entry) => entry.path),
+    ["/models"],
+    "For that client only the typed address is asked.",
+  );
   const discoveredMirrored = await Effect.runPromise(
-    detection.discoverModels({ baseUrl: bare(chatAtBoth), apiKey: null, headers: [] }),
+    detection.discoverModels({ baseUrl: bare(chatAtBoth), apiKey: null, headers: [], readsBaseUrl: true }),
   );
   assert.equal(discoveredMirrored.baseUrl, bare(chatAtBoth), "An address where chat works stays as typed.");
   assert.ok(
@@ -630,7 +654,7 @@ try {
     "No chat check without a list at /v1.",
   );
   const explicit = await Effect.runPromise(
-    detection.discoverModels({ baseUrl: bothPaths.baseUrl, apiKey: null, headers: [] }),
+    detection.discoverModels({ baseUrl: bothPaths.baseUrl, apiKey: null, headers: [], readsBaseUrl: true }),
   );
   assert.equal(explicit.baseUrl, bothPaths.baseUrl, "An address with a path stays as typed.");
   await runCauseEffect(
@@ -687,6 +711,8 @@ try {
     keyedFailure: keyedFailure.message,
     discoveredVersionOnly: discoveredVersionOnly.baseUrl,
     chatAtRootFailure: chatAtRootFailure.message,
+    releasedClientFailure: releasedClientFailure.message,
+    releasedClientList: releasedClientList.baseUrl,
     discoveredVersionList: discoveredVersionList.baseUrl,
     discoveredMirrored: discoveredMirrored.baseUrl,
     scannedBare: scannedBoth[0]?.baseUrl,

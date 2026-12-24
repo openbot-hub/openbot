@@ -61,6 +61,7 @@ export interface DiscoverModelsInput {
   apiKey: string | null;
   headers: CustomProviderHeader[];
   savedProviderId?: string;
+  readsBaseUrl?: boolean;
 }
 
 export interface DiscoverModelsResult {

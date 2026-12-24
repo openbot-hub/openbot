@@ -318,6 +318,7 @@ export function createProviderDetectionStore(options: ProviderDetectionStoreOpti
         baseUrl: endpoint.baseUrl,
         apiKey: endpoint.apiKey?.trim() ? endpoint.apiKey : null,
         headers: endpoint.headers.filter((header) => header.name.trim()),
+        readsBaseUrl: true,
         ...(endpoint.savedProviderId === undefined ? {} : { savedProviderId: endpoint.savedProviderId }),
       });
     },

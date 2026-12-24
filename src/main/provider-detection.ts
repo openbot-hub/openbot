@@ -227,7 +227,7 @@ class ProviderDiscovery extends Context.Service<
           }
           headers = headers.filter((header) => header.value);
           const request = yield* Effect.forkIn(
-            probeAddress({ baseUrl: input.baseUrl, apiKey, headers }, DISCOVER_TIMEOUT_MS, false),
+            probeAddress({ baseUrl: input.baseUrl, apiKey, headers }, DISCOVER_TIMEOUT_MS, !input.readsBaseUrl),
             scope,
             { startImmediately: true },
           );
