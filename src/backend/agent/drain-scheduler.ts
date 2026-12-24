@@ -115,6 +115,10 @@ import { checkAgentFolders, codexSandboxPolicy, providerWorkspace } from "./work
 export const REMOVED_ENDPOINT_MESSAGE = sourceText("error.agent.endpointRemoved");
 
 const logger = createOpenBotLogger("drain-scheduler");
+const RETRY_PROMISE_KEYS: ReadonlySet<string> = new Set([
+  "error.provider.cliTimedOut",
+  "error.provider.opencodeStillStarting",
+]);
 const TURN_START_GRACE_MS = 5 * 60_000;
 export const OTHER_WORK_HOLDS: ReadonlySet<string> = new Set([
   "active-turn",
@@ -2514,7 +2518,7 @@ export class DrainScheduler {
     const provider = this.#store.providerOf(agentId);
     if (provider && keys.includes("error.provider.serviceUnreachable"))
       return sourceText("error.provider.serviceUnreachableTryAgain", { provider: providerLabel(provider) });
-    return isPlainSourceText(text) && !keys.includes("error.provider.cliTimedOut")
+    return isPlainSourceText(text) && !keys.some((key) => RETRY_PROMISE_KEYS.has(key))
       ? text
       : this.#taskStartFailedText(agentId);
   }
