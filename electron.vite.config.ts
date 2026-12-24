@@ -11,6 +11,7 @@ import { holdElectronUntilServicesReady } from "./scripts/dev-services-ready-vit
 import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
 import { latin1Source } from "./scripts/latin1-source-vite-plugin";
 import { studioStarterPages } from "./scripts/studio-starters-vite-plugin";
+import { thirdPartyLicenses } from "./scripts/third-party-licenses-vite-plugin";
 import { threeGameLibraryAsset } from "./scripts/three-game-library-vite-plugin";
 
 const rendererPort = readRendererPort(process.env.OPENBOT_DEV_RENDERER_PORT);
@@ -19,6 +20,8 @@ delete process.env.MIMALLOC_PURGE_DELAY;
 delete process.env.MIMALLOC_ALLOW_THP;
 
 const BUNDLED_COPIES_OF_PACKAGED_LIBRARIES = ["effect", "ws"];
+
+const bundledLicenses = thirdPartyLicenses(resolve("."));
 
 const devWatch = { exclude: ["**/node_modules/**"] };
 
@@ -45,6 +48,7 @@ export default defineConfig({
       databaseHostImportsEffect(),
       latin1Source(),
       externalizeDepsPlugin({ exclude: BUNDLED_COPIES_OF_PACKAGED_LIBRARIES }),
+      bundledLicenses(),
     ],
     build: {
       watch: devWatch,
@@ -69,7 +73,7 @@ export default defineConfig({
     },
   },
   preload: {
-    plugins: [externalizeDepsPlugin({ exclude: ["@openbot/contracts"] })],
+    plugins: [externalizeDepsPlugin({ exclude: ["@openbot/contracts"] }), bundledLicenses()],
     build: {
       watch: devWatch,
       rollupOptions: {
@@ -96,6 +100,7 @@ export default defineConfig({
       }),
       tailwindcss({ optimize: false }),
       lazyLanguageCatalogs(),
+      bundledLicenses(),
       devWorktree(resolve(".")),
       markDevActivityOnEdit(process.env.OPENBOT_DEV_ACTIVITY_FILE),
       holdElectronUntilServicesReady(process.env.OPENBOT_DEV_SERVICES_READY_FILE),

@@ -24,6 +24,7 @@ publish:
   repo: openbot
 files:
   - out/**/*
+  - "!out/THIRD-PARTY-LICENSES.txt"
   - package.json
   - LICENSE
   - NOTICE
@@ -67,6 +68,8 @@ extraResources:
     to: licenses/Electron-LICENSE
   - from: node_modules/electron/dist/LICENSES.chromium.html
     to: licenses/LICENSES.chromium.html
+  - from: out/THIRD-PARTY-LICENSES.txt
+    to: licenses/THIRD-PARTY-LICENSES.txt
   - from: build/licenses/sherpa-onnx-LICENSE
     to: licenses/sherpa-onnx-LICENSE
   - from: build/licenses/onnxruntime-LICENSE
