@@ -1,6 +1,12 @@
 import { customAgentIdOfModel } from "@openbot/contracts/agent-providers";
 import { developmentStartingModel } from "@openbot/contracts/development-defaults";
-import type { AgentModelId, AgentModelOption, AgentProviderStatus, CreateAgentInput } from "@openbot/contracts/ipc";
+import type {
+  AgentModelId,
+  AgentModelOption,
+  AgentProviderStatus,
+  AgentReasoningEffort,
+  CreateAgentInput,
+} from "@openbot/contracts/ipc";
 import { defaultProviderModel, PICKER_PROVIDERS } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import type { AgentProvider } from "../agent-client";
@@ -12,6 +18,7 @@ import { providerLabel } from "./thread-items";
 export interface ProviderPreference {
   provider: AgentProvider;
   model: AgentModelId | null;
+  effort?: AgentReasoningEffort | undefined;
 }
 
 export interface ModelChoice {
@@ -29,6 +36,12 @@ export function startingModel(
   return (
     chosen ?? listed(defaultProviderModel(provider)) ?? models.find((model) => model.provider === provider) ?? null
   );
+}
+
+export function startingEffort({ provider, model }: ModelChoice, preference: ProviderPreference): AgentReasoningEffort {
+  const { effort } = preference;
+  const chosen = provider === preference.provider && model.id === preference.model;
+  return chosen && effort && model.supportedReasoningEfforts.includes(effort) ? effort : model.defaultReasoningEffort;
 }
 
 const LIGHT_MODELS: Partial<Record<AgentProvider, readonly AgentModelId[]>> = {

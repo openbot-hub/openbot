@@ -206,6 +206,7 @@ import {
   isString,
   isValueArray,
 } from "@openbot/contracts/runtime-values";
+import { preferredEffort } from "./agent-decoding";
 
 export function decodeAppInfo(value: unknown): AppInfo {
   const info = decodeRecord(value, "app info");
@@ -267,7 +268,12 @@ export function decodeAppSetupState(value: unknown): AppSetupState {
   const { preferredProvider, preferredModel } = state;
   if (preferredProvider !== null && !isAgentProvider(preferredProvider)) throw new Error("Invalid preferredProvider.");
   if (preferredModel !== null && !isAgentModel(preferredModel)) throw new Error("Invalid preferredModel.");
-  return { completed: requiredBoolean(state, "completed"), preferredProvider, preferredModel };
+  return {
+    completed: requiredBoolean(state, "completed"),
+    preferredProvider,
+    preferredModel,
+    ...preferredEffort(state.preferredReasoningEffort),
+  };
 }
 
 export function decodeSetupHistory(value: unknown): SetupHistorySummary | null {
