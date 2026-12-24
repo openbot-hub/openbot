@@ -133,6 +133,14 @@ export const messages = {
     "{name}: z argumentów lub adresu usunięto wartości, które mogą zawierać sekret. Wpisz je ponownie w Ustawieniach.",
   "error.import.transferSharedKept":
     "Liczba plików z folderu współdzielonego, które już tu są: {number}. Zostają bez zmian.",
+  "error.import.transferTablesLeft":
+    "Plik zawiera tylko tabele wyeksportowanych agentów. Tych tabel w nim nie ma: {names}",
+  "error.import.transferTablesKept":
+    "Na tym serwerze są już tabele o tych nazwach, więc tabele z pliku nie zostały dodane: {names}",
+  "error.import.transferTablesNotAdded":
+    "Te tabele nie zostały dodane, bo brakuje agenta lub tabeli, których potrzebują, albo na tym serwerze jest za dużo tabel: {names}",
+  "error.import.transferTablesSkipped":
+    "Nie udało się skopiować tabel agentów. Nadal są na serwerze, z którego pochodzi eksport.",
   "error.import.transferPartSkipped":
     "Nie udało się zaimportować części pliku. Pozostałe części są na tym serwerze, więc nie importuj pliku ponownie.",
   "error.import.transferStalled":

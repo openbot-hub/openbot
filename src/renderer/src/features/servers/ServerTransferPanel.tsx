@@ -7,6 +7,7 @@ import { createServerTransferStore, type ServerTransferCalls } from "./server-tr
 
 export interface ServerCopyOptions {
   servers: readonly CopyAgentsServer[];
+  movesTables: (serverId: string) => boolean;
   onOpenServer: (serverId: string) => void;
   calls?: ServerCopyCalls;
 }
@@ -15,6 +16,7 @@ export interface ServerTransferOptions {
   onSignIn?: ((provider: AgentProviderId) => void) | undefined;
   history?: boolean;
   fullCopy?: boolean;
+  tables?: boolean;
   calls?: ServerTransferCalls;
   copy?: ServerCopyOptions | undefined;
 }
@@ -41,6 +43,7 @@ export function ServerTransferPanel(props: ServerTransferOptions & { serverId: s
         onReloadSummary={() => store.reloadSummary()}
         historyAvailable={props.history}
         fullCopyAvailable={props.fullCopy}
+        tablesAvailable={props.tables}
         onShowExport={store.showExport}
         onExportAgain={() => store.exportAgain()}
         importPhase={store.state.importPhase}
@@ -70,6 +73,8 @@ function ServerCopy(props: { serverId: string; options: ServerCopyOptions; onClo
     () => props.options.servers,
     untrack(() => props.options.calls) ?? window.openbot.instanceTransfer,
   );
+  const movesTables = () =>
+    [store.state.fromId, store.state.toId].every((id) => id !== null && props.options.movesTables(id));
   const openServer = () => {
     const toId = store.state.toId;
     return toId && toId !== props.serverId ? () => props.options.onOpenServer(toId) : undefined;
@@ -89,6 +94,7 @@ function ServerCopy(props: { serverId: string; options: ServerCopyOptions; onClo
       result={store.state.result}
       error={store.state.error}
       includeFiles={store.state.includeFiles}
+      tablesAvailable={movesTables()}
       onIncludeFilesChange={(includeFiles) => store.setIncludeFiles(includeFiles)}
       onCopy={(agentIds) => store.copy(agentIds)}
       onOpenServer={openServer()}

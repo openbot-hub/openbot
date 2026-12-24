@@ -1147,6 +1147,9 @@ export const messages = defineMessages("settings", {
   "settings.transfer.part.files": "Workspace files",
   "settings.transfer.part.filesDescription": "Files your agents made, and the Shared folder.",
   "settings.transfer.part.filesSize": "{size} of files your agents made, plus the Shared folder.",
+  "settings.transfer.part.filesTablesDescription": "Files your agents made, the Shared folder, and the agents' tables.",
+  "settings.transfer.part.filesTablesSize":
+    "{size} of files your agents made, plus the Shared folder and the agents' tables.",
   "settings.transfer.part.preferences": "Server preferences",
   "settings.transfer.part.preferencesDescription":
     "Name, logo, time zone, personality, agent defaults, model choices, memory and skill settings, and the notification levels and pins of each person.",

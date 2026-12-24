@@ -1097,6 +1097,10 @@ export const messages = {
   "settings.transfer.part.files": "ワークスペースのファイル",
   "settings.transfer.part.filesDescription": "エージェントが作成したファイルと共有フォルダーです。",
   "settings.transfer.part.filesSize": "エージェントが作成したファイル {size} と、共有フォルダーです。",
+  "settings.transfer.part.filesTablesDescription":
+    "エージェントが作成したファイル、共有フォルダー、エージェントのテーブルです。",
+  "settings.transfer.part.filesTablesSize":
+    "エージェントが作成したファイル {size} と、共有フォルダー、エージェントのテーブルです。",
   "settings.transfer.part.preferences": "サーバーの環境設定",
   "settings.transfer.part.preferencesDescription":
     "名前、ロゴ、タイムゾーン、パーソナリティ、エージェントのデフォルト、モデルの選択、メモリーとスキルの設定、各メンバーの通知レベルとピン留めです。",

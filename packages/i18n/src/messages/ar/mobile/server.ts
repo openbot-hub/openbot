@@ -2564,6 +2564,8 @@ export const messages = {
   "mobile.server.transfer.includeFiles": "تضمين ملفات مساحة العمل",
   "mobile.server.transfer.includeFilesNote":
     "الملفات التي أنشأها وكلاؤك، والمجلد المشترك. أوقفه للحصول على ملف صغير. يجب أن يكون الملف المرسل من هاتف أقل من 100 MB.",
+  "mobile.server.transfer.includeFilesTablesNote":
+    "الملفات التي أنشأها وكلاؤك، والمجلد المشترك، وجداول الوكلاء. أوقفه للحصول على ملف صغير. يجب أن يكون الملف المرسل من هاتف أقل من 100 MB.",
   "mobile.server.transfer.includeSettings": "تضمين إعدادات الخادم",
   "mobile.server.transfer.includeSettingsNote":
     "خوادم MCP ومزوّدو النماذج المخصصون وأقسام الشريط الجانبي وتدفقات المهام الدورية.",

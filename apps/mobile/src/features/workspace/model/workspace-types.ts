@@ -604,6 +604,7 @@ export interface MobileWorkspaceContextValue {
   canImportVault: (serverId: string) => boolean;
   canImportAgents: (serverId: string) => boolean;
   canTransferServer: (serverId: string) => boolean;
+  canTransferTables: (serverId: string) => boolean;
   canManageVaultApiKeys: (serverId: string) => boolean;
   canManageVaultTwoStep: (serverId: string) => boolean;
   canManageBrowserProfiles: (serverId: string) => boolean;
@@ -1226,6 +1227,7 @@ type ServerCheckKey =
   | "canImportVault"
   | "canImportAgents"
   | "canTransferServer"
+  | "canTransferTables"
   | "canManageVaultApiKeys"
   | "canManageVaultTwoStep"
   | "canManageBrowserProfiles"

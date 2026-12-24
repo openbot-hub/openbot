@@ -1105,6 +1105,10 @@ export const messages = {
   "settings.transfer.part.files": "Çalışma alanı dosyaları",
   "settings.transfer.part.filesDescription": "Ajanlarınızın oluşturduğu dosyalar ve paylaşılan klasör.",
   "settings.transfer.part.filesSize": "Ajanlarınızın oluşturduğu dosyalar ({size}) ve paylaşılan klasör.",
+  "settings.transfer.part.filesTablesDescription":
+    "Ajanlarınızın oluşturduğu dosyalar, paylaşılan klasör ve ajanların tabloları.",
+  "settings.transfer.part.filesTablesSize":
+    "Ajanlarınızın oluşturduğu dosyalar ({size}), paylaşılan klasör ve ajanların tabloları.",
   "settings.transfer.part.preferences": "Sunucu tercihleri",
   "settings.transfer.part.preferencesDescription":
     "Ad, logo, saat dilimi, kişilik, ajan varsayılanları, model seçimleri, bellek ve beceri ayarları ile her kişinin bildirim düzeyleri ve sabitlemeleri.",

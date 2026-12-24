@@ -13,6 +13,7 @@ import {
   LIBRARY_FOLDER,
   SERVER_FOLDER,
   SHARED_FOLDER,
+  TABLES_FILE,
   type TransferManifest,
 } from "./instance-transfer-manifest";
 
@@ -55,6 +56,10 @@ function importSizes(archive: ArchiveFile, manifest: TransferManifest, input: Ap
       if (section !== "files") continue;
     } else {
       if (folder === SHARED_FOLDER && manifest.shared) workspace += size;
+      if (name === TABLES_FILE && manifest.tables === "in-file") {
+        workspace += size;
+        temporary = Math.max(temporary, size);
+      }
       if (
         (folder === LIBRARY_FOLDER && input.includeSettings) ||
         (folder === SERVER_FOLDER && input.includeServerPreferences)

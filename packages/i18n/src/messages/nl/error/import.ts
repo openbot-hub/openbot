@@ -139,6 +139,14 @@ export const messages = {
   "error.import.transferValuesCleared":
     "{name}: waarden die een geheim kunnen bevatten, zijn verwijderd uit de argumenten of het adres. Voer ze opnieuw in bij Instellingen.",
   "error.import.transferSharedKept": "{number} bestanden in de map Shared staan hier al, dus ze blijven zoals ze zijn.",
+  "error.import.transferTablesLeft":
+    "Het bestand bevat alleen de tabellen van de geëxporteerde agents. Deze tabellen staan er niet in: {names}",
+  "error.import.transferTablesKept":
+    "Deze server heeft al tabellen met deze namen, dus de tabellen uit het bestand zijn niet toegevoegd: {names}",
+  "error.import.transferTablesNotAdded":
+    "Deze tabellen zijn niet toegevoegd, omdat een agent of tabel ontbreekt die ze nodig hebben, of omdat deze server te veel tabellen heeft: {names}",
+  "error.import.transferTablesSkipped":
+    "De tabellen van de agents konden niet worden gekopieerd. Ze staan nog op de server waarvan je hebt geëxporteerd.",
   "error.import.transferPartSkipped":
     "Sommige delen van het bestand konden niet worden geïmporteerd. De andere delen staan op deze server, dus importeer het bestand niet opnieuw.",
   "error.import.transferStalled":

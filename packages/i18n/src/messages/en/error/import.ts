@@ -133,6 +133,14 @@ export const messages = defineMessages("error.import", {
     "{name}: values that can hold a secret were removed from its arguments or address. Enter them again in Settings.",
   "error.import.transferSharedKept":
     "{number} files in the Shared folder are already here, so they are kept as they are.",
+  "error.import.transferTablesLeft":
+    "The file has only the tables of the exported agents. These tables are not in it: {names}",
+  "error.import.transferTablesKept":
+    "This server already has tables with these names, so the tables in the file were not added: {names}",
+  "error.import.transferTablesNotAdded":
+    "These tables were not added, because an agent or a table that they need is missing, or this server has too many tables: {names}",
+  "error.import.transferTablesSkipped":
+    "The agents' tables could not be copied. They are still on the server that you exported from.",
   "error.import.transferPartSkipped":
     "Some parts of the file could not be imported. The other parts are on this server, so do not import the file again.",
   "error.import.transferChannelInvalid": "Channel {number} in the file is invalid, so it is skipped.",

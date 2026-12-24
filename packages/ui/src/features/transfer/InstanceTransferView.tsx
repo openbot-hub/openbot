@@ -66,6 +66,7 @@ export interface InstanceTransferViewProps {
   onReloadSummary?: (() => void) | undefined;
   historyAvailable?: boolean | undefined;
   fullCopyAvailable?: boolean | undefined;
+  tablesAvailable?: boolean | undefined;
   onShowExport?: (() => void) | undefined;
   onExportAgain: () => void;
   importPhase: InstanceImportPhase;
@@ -224,9 +225,10 @@ function ExportScreen(props: InstanceTransferViewProps) {
       case "files":
         return {
           label: t("settings.transfer.part.files"),
-          description: t("settings.transfer.part.filesSize", {
-            size: format.fileSize(selected().reduce((total, agent) => total + agent.fileBytes, 0)),
-          }),
+          description: t(
+            props.tablesAvailable ? "settings.transfer.part.filesTablesSize" : "settings.transfer.part.filesSize",
+            { size: format.fileSize(selected().reduce((total, agent) => total + agent.fileBytes, 0)) },
+          ),
         };
       case "preferences":
         return {

@@ -53,7 +53,7 @@ export default defineConfig({
       studioStarterPages(resolve(".")),
       pdfCMapFiles(),
       languageCatalogsOnDisk(),
-      databaseHostImportsEffect(),
+      databaseHostImports(),
       externalizeDepsPlugin({ exclude: bundledMainPackages() }),
     ],
     build: {
@@ -159,15 +159,17 @@ function bundledMainPackages(): string[] {
   return Object.keys(dependencies).filter((name) => !UNBUNDLED_MAIN_PACKAGES.has(name));
 }
 
-function databaseHostImportsEffect(): Plugin {
+function databaseHostImports(): Plugin {
   const host = normalizePath(resolve("src/backend/agent-data/agent-database-host.ts"));
+  const transactionHelper = normalizePath(resolve("src/backend/database/sqlite-transaction.ts"));
   return {
-    name: "openbot:database-host-imports-effect",
+    name: "openbot:database-host-imports",
     enforce: "pre",
-    resolveId: (source, importer) =>
-      source === "effect" && importer !== undefined && normalizePath(importer) === host
-        ? { id: source, external: true }
-        : null,
+    resolveId: (source, importer) => {
+      if (importer === undefined || normalizePath(importer) !== host) return null;
+      if (source === "effect") return { id: source, external: true };
+      return source.endsWith("/sqlite-transaction.ts") ? `${transactionHelper}?database-host` : null;
+    },
   };
 }
 

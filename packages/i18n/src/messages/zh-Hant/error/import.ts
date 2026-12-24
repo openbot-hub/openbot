@@ -114,6 +114,11 @@ export const messages = {
   "error.import.transferMcpSignIn": "{name}：應用以關閉狀態新增。請重新連線，然後在 市場、應用 中開啟。",
   "error.import.transferValuesCleared": "{name}：它的引數或地址中可能含有機密的值已被移除。請在「設定」中重新輸入。",
   "error.import.transferSharedKept": "共享資料夾中有 {number} 個檔案在這裡已經存在，因此保持原樣。",
+  "error.import.transferTablesLeft": "檔案中只有所匯出助手的表格。以下表格不在其中：{names}",
+  "error.import.transferTablesKept": "此伺服器上已有同名表格，因此未新增檔案中的表格：{names}",
+  "error.import.transferTablesNotAdded":
+    "以下表格未新增，因為缺少它們需要的助手或表格，或者此伺服器上的表格過多：{names}",
+  "error.import.transferTablesSkipped": "無法複製助手的表格。它們仍在您匯出時所用的伺服器上。",
   "error.import.transferPartSkipped": "檔案的部分內容無法匯入。其他部分已在此伺服器上，請不要再次匯入該檔案。",
   "error.import.transferStalled": "伺服器沒有響應，上傳已停止。檢查網路連線，然後重試。",
 } as const satisfies PartialTranslation<typeof source>;

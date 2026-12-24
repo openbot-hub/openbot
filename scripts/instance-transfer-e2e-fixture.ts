@@ -80,6 +80,7 @@ export function emptyInstanceTransferService(
   exported: readonly AgentSummary[] = [],
   ownerMemberId?: () => string | null,
   settingsOverrides: Partial<TransferSettings> = {},
+  sharedTables?: InstanceTransferOptions["sharedTables"],
 ): InstanceTransferService {
   const forExported =
     <T>(operation: string, value: T) =>
@@ -210,6 +211,7 @@ export function emptyInstanceTransferService(
     uploadDirectory,
     ...(ownerMemberId ? { ownerMemberId } : {}),
     serverPreferences,
+    ...(sharedTables ? { sharedTables } : {}),
     channelActor: () => ({ id: "local", name: "You" }),
     sharedRoot: join(dirname(uploadDirectory), "shared"),
     userDataPath: dirname(uploadDirectory),

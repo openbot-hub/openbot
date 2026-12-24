@@ -123,6 +123,13 @@ export const messages = {
     "{name}: bağımsız değişkenlerinden veya adresinden gizli bilgi içerebilecek değerler kaldırıldı. Bunları Ayarlar'da yeniden girin.",
   "error.import.transferSharedKept":
     "Paylaşılan klasördeki {number} dosya zaten burada, bu yüzden oldukları gibi korunuyor.",
+  "error.import.transferTablesLeft":
+    "Dosyada yalnızca dışa aktarılan ajanların tabloları var. Şu tablolar dosyada yok: {names}",
+  "error.import.transferTablesKept":
+    "Bu sunucuda bu adlarda tablolar zaten var, bu yüzden dosyadaki tablolar eklenmedi: {names}",
+  "error.import.transferTablesNotAdded":
+    "Gereken bir ajan veya tablo eksik olduğu ya da bu sunucuda çok fazla tablo olduğu için şu tablolar eklenmedi: {names}",
+  "error.import.transferTablesSkipped": "Ajanların tabloları kopyalanamadı. Dışa aktardığınız sunucuda duruyorlar.",
   "error.import.transferPartSkipped":
     "Dosyanın bazı bölümleri içe aktarılamadı. Diğer bölümler bu sunucuda, bu yüzden dosyayı yeniden içe aktarmayın.",
   "error.import.transferStalled":

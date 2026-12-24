@@ -119,6 +119,7 @@ import { HOSTED_SITES_CAPABILITY } from "@openbot/contracts/team-protocol/hosted
 import { INSTANCE_TRANSFER_CHUNKS_CAPABILITY } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_FULL_COPY_CAPABILITY } from "@openbot/contracts/team-protocol/instance-transfer-full-copy-v1";
 import { INSTANCE_TRANSFER_LARGE_CAPABILITY } from "@openbot/contracts/team-protocol/instance-transfer-large-v1";
+import { INSTANCE_TRANSFER_TABLES_CAPABILITY } from "@openbot/contracts/team-protocol/instance-transfer-tables-v1";
 import { INSTANCE_TRANSFER_CAPABILITY } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { MCP_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-sign-in-v1";
@@ -2329,6 +2330,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           calls: instanceTransferCalls,
           history: instanceTransferFullCopy(),
           fullCopy: instanceTransferFullCopy(),
+          tables: workspace.state.capabilities.includes(INSTANCE_TRANSFER_TABLES_CAPABILITY),
         }
       : undefined;
   const memberUpdateAccess = () => !serverRoleCanAdminister(server());

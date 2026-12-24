@@ -1151,6 +1151,10 @@ export const messages = {
   "settings.transfer.part.files": "Fichiers des espaces de travail",
   "settings.transfer.part.filesDescription": "Les fichiers créés par vos agents et le dossier partagé.",
   "settings.transfer.part.filesSize": "{size} de fichiers créés par vos agents, plus le dossier partagé.",
+  "settings.transfer.part.filesTablesDescription":
+    "Les fichiers créés par vos agents, le dossier partagé et les tables des agents.",
+  "settings.transfer.part.filesTablesSize":
+    "{size} de fichiers créés par vos agents, plus le dossier partagé et les tables des agents.",
   "settings.transfer.part.preferences": "Préférences du serveur",
   "settings.transfer.part.preferencesDescription":
     "Nom, logo, fuseau horaire, personnalité, valeurs par défaut des agents, choix de modèles, réglages des souvenirs et des compétences, et les niveaux de notifications et éléments épinglés de chaque personne.",

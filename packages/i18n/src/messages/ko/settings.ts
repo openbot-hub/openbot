@@ -1077,6 +1077,8 @@ export const messages = {
   "settings.transfer.part.files": "워크스페이스 파일",
   "settings.transfer.part.filesDescription": "에이전트가 만든 파일과 공유 폴더예요.",
   "settings.transfer.part.filesSize": "에이전트가 만든 파일 {size}와 공유 폴더예요.",
+  "settings.transfer.part.filesTablesDescription": "에이전트가 만든 파일, 공유 폴더, 에이전트의 테이블이에요.",
+  "settings.transfer.part.filesTablesSize": "에이전트가 만든 파일 {size}와 공유 폴더, 에이전트의 테이블이에요.",
   "settings.transfer.part.preferences": "서버 환경설정",
   "settings.transfer.part.preferencesDescription":
     "이름, 로고, 시간대, 성격, 에이전트 기본값, 모델 선택, 메모리 및 스킬 설정, 각 사용자의 알림 수준과 고정 항목이에요.",

@@ -1178,6 +1178,10 @@ export const messages = {
   "settings.transfer.part.files": "Pliki obszaru roboczego",
   "settings.transfer.part.filesDescription": "Pliki utworzone przez twoich agentów i folder współdzielony.",
   "settings.transfer.part.filesSize": "Pliki utworzone przez twoich agentów ({size}) oraz folder współdzielony.",
+  "settings.transfer.part.filesTablesDescription":
+    "Pliki utworzone przez twoich agentów, folder współdzielony i tabele agentów.",
+  "settings.transfer.part.filesTablesSize":
+    "Pliki utworzone przez twoich agentów ({size}), folder współdzielony i tabele agentów.",
   "settings.transfer.part.preferences": "Preferencje serwera",
   "settings.transfer.part.preferencesDescription":
     "Nazwa, logo, strefa czasowa, osobowość, domyślne ustawienia agentów, wybór modeli, ustawienia wspomnień i umiejętności oraz poziomy powiadomień i przypięte elementy każdej osoby.",

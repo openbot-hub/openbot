@@ -1115,6 +1115,10 @@ export const messages = {
   "settings.transfer.part.files": "Werkruimtebestanden",
   "settings.transfer.part.filesDescription": "Bestanden die je agents hebben gemaakt, en de map Shared.",
   "settings.transfer.part.filesSize": "{size} aan bestanden die je agents hebben gemaakt, plus de map Shared.",
+  "settings.transfer.part.filesTablesDescription":
+    "Bestanden die je agents hebben gemaakt, de map Shared en de tabellen van de agents.",
+  "settings.transfer.part.filesTablesSize":
+    "{size} aan bestanden die je agents hebben gemaakt, plus de map Shared en de tabellen van de agents.",
   "settings.transfer.part.preferences": "Servervoorkeuren",
   "settings.transfer.part.preferencesDescription":
     "Naam, logo, tijdzone, persoonlijkheid, standaarden voor agents, modelkeuzes, instellingen voor herinneringen en vaardigheden, en de meldingsniveaus en vastgezette items van elke persoon.",

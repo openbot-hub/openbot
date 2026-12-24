@@ -1037,6 +1037,8 @@ export const messages = {
   "settings.transfer.part.files": "工作区文件",
   "settings.transfer.part.filesDescription": "助手生成的文件以及共享文件夹。",
   "settings.transfer.part.filesSize": "助手生成的文件 {size}，另加共享文件夹。",
+  "settings.transfer.part.filesTablesDescription": "助手生成的文件、共享文件夹以及助手的表格。",
+  "settings.transfer.part.filesTablesSize": "助手生成的文件 {size}，另加共享文件夹和助手的表格。",
   "settings.transfer.part.preferences": "服务器偏好",
   "settings.transfer.part.preferencesDescription":
     "名称、标志、时区、个性、助手默认值、模型选择、记忆和技能设置，以及每个人的通知级别和置顶项。",

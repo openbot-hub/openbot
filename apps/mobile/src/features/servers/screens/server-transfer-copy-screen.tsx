@@ -31,7 +31,7 @@ export function ServerTransferCopyScreen() {
   const { t, format, errorMessage } = useText();
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
   const queryScope = useQueryScope();
-  const { servers, canTransferServer } = useMobileWorkspace();
+  const { servers, canTransferServer, canTransferTables } = useMobileWorkspace();
   const {
     loadInstanceTransferSummary,
     downloadInstanceTransfer,
@@ -239,7 +239,13 @@ export function ServerTransferCopyScreen() {
           />
         </View>
       ) : null}
-      <SettingsSection footer={t("mobile.server.transfer.includeFilesNote")}>
+      <SettingsSection
+        footer={t(
+          target && canTransferTables(serverId) && canTransferTables(target.id)
+            ? "mobile.server.transfer.includeFilesTablesNote"
+            : "mobile.server.transfer.includeFilesNote",
+        )}
+      >
         <IncludeRow
           label={t("mobile.server.transfer.includeFiles")}
           value={files}

@@ -98,6 +98,7 @@ import { HOST_UPDATE_EARLY_ACCESS_CAPABILITY } from "@openbot/contracts/team-pro
 import { HOST_UPDATE_CAPABILITY } from "@openbot/contracts/team-protocol/host-update-v1";
 import { HOST_VOICE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/host-voice-model-v1";
 import { HOSTED_SITES_CAPABILITY } from "@openbot/contracts/team-protocol/hosted-sites-v1";
+import { INSTANCE_TRANSFER_TABLES_CAPABILITY } from "@openbot/contracts/team-protocol/instance-transfer-tables-v1";
 import { INSTANCE_TRANSFER_CAPABILITY } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import { ANDROID_LIVE_ACTIVITY_PUSH_CAPABILITY } from "@openbot/contracts/team-protocol/live-activity-push-android-v1";
 import { LIVE_ACTIVITY_PUSH_CAPABILITY } from "@openbot/contracts/team-protocol/live-activity-push-v1";
@@ -3664,6 +3665,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canImportVault: (serverId) => administers(serverId, VAULT_IMPORT_CAPABILITY),
         canImportAgents: (serverId) => serves(serverId, AGENT_IMPORT_CAPABILITY),
         canTransferServer: (serverId) => administers(serverId, INSTANCE_TRANSFER_CAPABILITY),
+        canTransferTables: (serverId) => administers(serverId, INSTANCE_TRANSFER_TABLES_CAPABILITY),
         canManageVaultApiKeys: (serverId) => administers(serverId, VAULT_V2_CAPABILITY),
         canManageVaultTwoStep: (serverId) => administers(serverId, VAULT_V3_CAPABILITY),
         canManageBrowserProfiles: (serverId) => administers(serverId, BROWSER_PROFILES_CAPABILITY),

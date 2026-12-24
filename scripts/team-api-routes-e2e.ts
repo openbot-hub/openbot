@@ -16,7 +16,7 @@ import {
 import { createServer, request as httpRequest } from "node:http";
 import { connect } from "node:net";
 import { homedir, tmpdir } from "node:os";
-import { join, parse, resolve } from "node:path";
+import { dirname, join, parse, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
 import type { CreditMediaModel } from "@openbot/contracts/credit-media";
@@ -589,6 +589,7 @@ import {
   INSTANCE_TRANSFER_LARGE_CAPABILITY,
   INSTANCE_TRANSFER_LARGE_ROUTES,
 } from "@openbot/contracts/team-protocol/instance-transfer-large-v1";
+import { INSTANCE_TRANSFER_TABLES_CAPABILITY } from "@openbot/contracts/team-protocol/instance-transfer-tables-v1";
 import {
   INSTANCE_TRANSFER_CAPABILITY,
   INSTANCE_TRANSFER_ROUTES,
@@ -1083,6 +1084,7 @@ import {
   INSTANCE_TRANSFER_FORMAT,
   INSTANCE_TRANSFER_MANIFEST,
   INSTANCE_TRANSFER_VERSION,
+  TABLES_FILE,
 } from "../src/main/instance-transfer-manifest";
 import { LibraryFoldersService, type LibraryFoldersSources } from "../src/main/library-folders-service";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
@@ -1146,6 +1148,7 @@ import { VoiceOperationError } from "../src/main/voice-model-service";
 import { visibleWatchChannels } from "../src/main/watch-relay-commands";
 import { CODEX_FILE_CHANGE_PATH, codexFileChangeApproval } from "./file-change-approval-target-e2e";
 import { emptyInstanceTransferService } from "./instance-transfer-e2e-fixture";
+import { mcpTables } from "./openbot-mcp-actions-e2e";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/team-api-routes-e2e");
 const APP_VERSION = "0.43.0";
@@ -1605,6 +1608,7 @@ const folderChannels = new Map<string, Channel>([
 const transferAgent = agent("agent-transfer", "Tess", "claude", "claude-sonnet-4-5");
 mkdirSync(transferAgent.workspacePath, { recursive: true });
 writeFileSync(join(transferAgent.workspacePath, "random.bin"), randomBytes(INSTANCE_TRANSFER_CHUNK_BYTES + 4096));
+const transferTables = mcpTables(join(dirname(transferUploads), "transfer-tables"));
 for (const folder of ["node_modules/left-pad", "src/.venv/lib", "src/__pycache__", ".git/objects"]) {
   mkdirSync(join(transferAgent.workspacePath, folder), { recursive: true });
   writeFileSync(join(transferAgent.workspacePath, folder, "rebuildable.txt"), "rebuildable");
@@ -5026,7 +5030,13 @@ try {
     connectors,
     vault,
     nearWallet,
-    instanceTransfer: emptyInstanceTransferService(transferUploads, [transferAgent], () => store.getOwnerMemberId()),
+    instanceTransfer: emptyInstanceTransferService(
+      transferUploads,
+      [transferAgent],
+      () => store.getOwnerMemberId(),
+      {},
+      transferTables,
+    ),
     browserProfiles,
     machine,
     hermesImport: {
@@ -5955,6 +5965,13 @@ try {
         !canConfineProcesses() &&
         !list(field(hiddenWorkV8.body, "capabilities")).includes(WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY),
       { platform: process.platform, v9: summary(hiddenWorkV9) },
+    );
+    const tablesPeer = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    check(
+      "the host advertises instance-transfer-tables-v1 to a protocol 10 peer and not to a protocol 9 peer",
+      list(field(tablesPeer.body, "capabilities")).includes(INSTANCE_TRANSFER_TABLES_CAPABILITY) &&
+        !list(field(hiddenWorkV9.body, "capabilities")).includes(INSTANCE_TRANSFER_TABLES_CAPABILITY),
+      summary(tablesPeer),
     );
     check(
       "the host advertises mac-apps-limit to a protocol 9 peer only when it is not a Mac",
@@ -22371,6 +22388,13 @@ try {
     );
 
     const exportInput = { agentIds: [transferAgent.id], includeFiles: true, includeSettings: false };
+    for (const [agentId, sql] of [
+      [transferAgent.id, "CREATE TABLE server_log (entry TEXT)"],
+      [transferAgent.id, "INSERT INTO server_log VALUES ('a record of the server')"],
+      ["agent-other", "CREATE TABLE private_log (entry TEXT)"],
+      ["agent-other", "INSERT INTO private_log VALUES ('a record of another agent')"],
+    ] as const)
+      await Effect.runPromise(transferTables.execute(agentId, sql, []));
     const memberExport = await partsCall(bobToken, INSTANCE_TRANSFER_CHUNKS_ROUTES.exportBegin, exportInput);
     const exported = await partsCall(adaToken, INSTANCE_TRANSFER_CHUNKS_ROUTES.exportBegin, exportInput);
     const exportId = String(field(exported.body, "exportId"));
@@ -22433,6 +22457,19 @@ try {
         field(summaryAgent, "fileCount") === 3 &&
         field(summaryAgent, "fileBytes") === INSTANCE_TRANSFER_CHUNK_BYTES + 4096 + "kept".length + "idea".length,
       [exportedWorkspace, exportWarnings, summary(firstSummary), summary(secondSummary)],
+    );
+    const exportedFiles = unzipSync(whole);
+    const exportedTables = exportedFiles[TABLES_FILE];
+    const tablesManifest = parseJson(new TextDecoder().decode(exportedFiles[INSTANCE_TRANSFER_MANIFEST]));
+    check(
+      "the export of a joined server holds the tables of the exported agent, and names the other tables",
+      exportedTables !== undefined &&
+        Buffer.from(exportedTables).includes("a record of the server") &&
+        !Buffer.from(exportedTables).includes("a record of another agent") &&
+        field(tablesManifest, "tables") === TABLES_FILE &&
+        Array.isArray(exportWarnings) &&
+        exportWarnings.includes(sourceText("error.import.transferTablesLeft", { names: "private_log" })),
+      [field(tablesManifest, "tables"), exportWarnings],
     );
     const done = await partsCall(adaToken, INSTANCE_TRANSFER_CHUNKS_ROUTES.exportDone, { exportId });
     const afterDone = await readPart(adaToken, exportId, 0);
@@ -31886,6 +31923,7 @@ try {
     { lines: logged.length },
   );
 } finally {
+  transferTables.dispose();
   if (channelHost) await Effect.runPromise(channelHost.stop());
   if (channelService) await Effect.runPromise(channelService.stop());
   if (server) await Effect.runPromise(server.stop());

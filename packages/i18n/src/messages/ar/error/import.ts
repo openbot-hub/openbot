@@ -137,6 +137,12 @@ export const messages = {
   "error.import.transferValuesCleared":
     "{name}: أُزيلت من وسائطه أو عنوانه القيم التي يمكن أن تحتوي على سر. أدخلها مرة أخرى في الإعدادات.",
   "error.import.transferSharedKept": "{number} من الملفات في المجلد المشترك موجودة هنا بالفعل، لذا تبقى كما هي.",
+  "error.import.transferTablesLeft": "يحتوي الملف على جداول الوكلاء المصدَّرين فقط. هذه الجداول ليست فيه: {names}",
+  "error.import.transferTablesKept":
+    "توجد على هذا الخادم جداول بهذه الأسماء بالفعل، لذا لم تُضف الجداول الموجودة في الملف: {names}",
+  "error.import.transferTablesNotAdded":
+    "لم تُضف هذه الجداول لأن وكيلاً أو جدولاً تحتاج إليه غير موجود، أو لأن على هذا الخادم جداول كثيرة جدًا: {names}",
+  "error.import.transferTablesSkipped": "تعذّر نسخ جداول الوكلاء. ما زالت على الخادم الذي صدّرت منه.",
   "error.import.transferPartSkipped":
     "تعذّر استيراد بعض أجزاء الملف. الأجزاء الأخرى موجودة على هذا الخادم، لذا لا تستورد الملف مرة أخرى.",
   "error.import.transferStalled": "توقف الرفع لأن الخادم لم يستجب. تحقّق من الاتصال، ثم حاول مرة أخرى.",

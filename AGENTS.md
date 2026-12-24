@@ -190,7 +190,7 @@ windows, its OS dialogs or its native notifications.
 - Tie owned resources to finalizers. Preserve existing deadlines and retries, and forward cancellation
   where the API supports it. Do not add generic retry, fallback, or service-wrapper policies.
 - Keep business authorization and validation in domain operations, and centralize public error mapping.
-- The database host may import `effect` in addition to `node:*`. It remains a separate killable process
+- The database host may import `effect` and `database/sqlite-transaction.ts` in addition to `node:*`. It remains a separate killable process
   and must not import Electron or the application database. Effect cannot interrupt blocked SQLite.
 - Test through injected boundaries and run the affected tests locally. Mobile and browser
   application workflow migration is outside this change; shared package consumers still need checks.

@@ -129,6 +129,14 @@ export const messages = {
     "{name}: i valori che possono contenere un segreto sono stati rimossi dagli argomenti o dall'indirizzo. Inseriscili di nuovo nelle Impostazioni.",
   "error.import.transferSharedKept":
     "{number} file della cartella condivisa sono già presenti qui, quindi restano come sono.",
+  "error.import.transferTablesLeft":
+    "Il file contiene solo le tabelle degli agenti esportati. Queste tabelle non ci sono: {names}",
+  "error.import.transferTablesKept":
+    "Questo server ha già tabelle con questi nomi, quindi quelle del file non sono state aggiunte: {names}",
+  "error.import.transferTablesNotAdded":
+    "Queste tabelle non sono state aggiunte perché manca un agente o una tabella di cui hanno bisogno, o perché questo server ha troppe tabelle: {names}",
+  "error.import.transferTablesSkipped":
+    "Impossibile copiare le tabelle degli agenti. Sono ancora sul server da cui hai esportato.",
   "error.import.transferPartSkipped":
     "Alcune parti del file non sono state importate. Le altre parti sono su questo server, quindi non importare di nuovo il file.",
   "error.import.transferStalled":

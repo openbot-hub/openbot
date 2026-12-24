@@ -27,6 +27,7 @@ export const INSTANCE_TRANSFER_VERSION = 1;
 export const SHARED_FOLDER = "shared";
 export const SERVER_FOLDER = "server";
 export const LIBRARY_FOLDER = "library";
+export const TABLES_FILE = "tables/agent-data.db";
 const TRANSFER_MEMBERS = 1000;
 export const TRANSFER_SHARED_SKILLS = 1000;
 export const TRANSFER_CHANNELS = 1000;
@@ -192,6 +193,7 @@ const Manifest = Schema.Struct({
   serverIdentity: Schema.optionalKey(Schema.Unknown),
   sharedSkills: Schema.optionalKey(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(TRANSFER_SHARED_SKILLS))),
   memberPreferences: Schema.optionalKey(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(TRANSFER_MEMBERS))),
+  tables: Schema.optionalKey(Schema.Unknown),
 });
 
 export type TransferAgent = typeof Agent.Type;
@@ -211,6 +213,7 @@ export interface TransferManifest {
   serverIdentity: unknown;
   sharedSkills: readonly unknown[];
   memberPreferences: readonly unknown[];
+  tables: "in-file" | "not-exported" | null;
 }
 
 export interface TransferManifestFile {
@@ -235,6 +238,7 @@ export interface TransferManifestFile {
         folderPins?: { kind: string; id: string }[];
       }[]
     | undefined;
+  tables?: typeof TABLES_FILE | null;
 }
 
 const decodeManifest = Schema.decodeUnknownResult(Manifest);
@@ -290,6 +294,7 @@ export function decodeTransferManifest(bytes: Uint8Array): { manifest: TransferM
       serverIdentity: file.serverIdentity ?? null,
       sharedSkills: file.sharedSkills ?? [],
       memberPreferences: file.memberPreferences ?? [],
+      tables: file.tables === TABLES_FILE ? "in-file" : file.tables === null ? "not-exported" : null,
     },
     warnings,
   };

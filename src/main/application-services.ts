@@ -4238,6 +4238,7 @@ export async function createApplicationServices({
       restoreCatalogSkill: (input) => skills.restoreCatalogSkill(input),
     },
     sharedRoot: store.sharedRoot,
+    sharedTables: tables,
     channelActor: () => host.channelActor(),
     webhookRoutines: {
       list: (owner) => events.listRoutines({ owner }),

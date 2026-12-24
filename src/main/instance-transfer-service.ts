@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { type AgentProviderId, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
@@ -94,6 +94,7 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { copyManifestBytes, copyTail, ZIP_TAIL_BYTES, zipDirectory } from "@openbot/team-client/instance-transfer-copy";
 import { Cause, Deferred, Effect, Result } from "effect";
 import { zipSync } from "fflate";
+import type { AgentTablesCopy } from "../backend/agent-data/agent-tables";
 import { isMissingFileError } from "../backend/file-errors";
 import type { ImportedRoutineRun } from "../backend/routine-store";
 import { diskSpace } from "../backend/storage-usage";
@@ -135,6 +136,7 @@ import {
   SERVER_FOLDER,
   SHARED_FOLDER,
   splitSkills,
+  TABLES_FILE,
   TRANSFER_ARCHIVED_MEMORIES,
   TRANSFER_CHANNELS,
   TRANSFER_SHARED_SKILLS,
@@ -209,6 +211,7 @@ export interface MemberPreferences<Id> {
   folderPins: { kind: SidebarPinKind; id: Id }[];
 }
 const UPLOAD_TTL_MS = 30 * 60_000;
+const TABLE_NAMES_CHARACTERS = 300;
 const SKILL_STAGING = ".openbot/import-skills";
 const WORKSPACE_SKIPPED = [".openbot", ...MANAGED_SKILL_FOLDERS];
 const REBUILDABLE_FOLDERS = new Set([
@@ -331,6 +334,10 @@ export interface InstanceTransferOptions extends TransferStorage {
     bundle(id: string, version: number): Effect.Effect<Uint8Array, unknown>;
     add(bytes: Uint8Array): Effect.Effect<unknown, unknown>;
   };
+  sharedTables?: {
+    exportTo(path: string, owners: ReadonlyMap<string, string>): Effect.Effect<AgentTablesCopy, unknown>;
+    importFrom(path: string, owners: ReadonlyMap<string, string>): Effect.Effect<AgentTablesCopy, unknown>;
+  };
   memberPreferences?: {
     read(): MemberPreferences<string>[];
     apply(preferences: MemberPreferences<string>, owner: boolean): Effect.Effect<boolean, unknown>;
@@ -357,6 +364,16 @@ interface FileEntry {
   size: number;
   executable: boolean;
 }
+
+interface ExportedTables {
+  path?: string | null;
+  warnings: string[];
+}
+
+const TABLES_NOT_EXPORTED: ExportedTables = {
+  path: null,
+  warnings: [sourceText("error.import.transferTablesSkipped")],
+};
 
 interface StagedTransfer {
   token: string;
@@ -729,20 +746,121 @@ export class InstanceTransferService {
         ? { serverPreferences: readServerPreferences(this.options.serverPreferences, this.#isOwner(exporter)) }
         : {}),
     };
-    const manifestBytes = new TextEncoder().encode(JSON.stringify(manifest, null, 2));
-    entries.unshift({ name: INSTANCE_TRANSFER_MANIFEST, read: () => Promise.resolve(manifestBytes) });
+    const write = (path: string, tables: ExportedTables) => {
+      const manifestBytes = new TextEncoder().encode(
+        JSON.stringify(
+          tables.path === undefined ? manifest : { ...manifest, tables: tables.path && TABLES_FILE },
+          null,
+          2,
+        ),
+      );
+      const written: ZipEntry[] = [
+        { name: INSTANCE_TRANSFER_MANIFEST, read: () => Promise.resolve(manifestBytes) },
+        ...entries,
+        ...(tables.path ? [{ name: TABLES_FILE, path: tables.path }] : []),
+      ];
+      return writeZipEffect(path, written, limits).pipe(
+        Effect.map((gone) => ({
+          saved: true,
+          fileName: basename(path),
+          warnings: [
+            ...warnings,
+            ...tables.warnings,
+            ...(gone > 0 ? [sourceText("error.import.transferFilesGone", { number: gone })] : []),
+          ],
+        })),
+      );
+    };
+    const sizeRefusals = [limits.expandedTooLarge, sourceText("error.import.transferNoSpace")];
+    const writeWithTables = (path: string, tables: ExportedTables) => {
+      if (!tables.path) return write(path, tables);
+      if (entries.length + 2 > limits.files) return write(path, TABLES_NOT_EXPORTED);
+      return write(path, tables).pipe(
+        Effect.catchIf(
+          (error) => sizeRefusals.includes(message(error.cause)),
+          () => write(path, TABLES_NOT_EXPORTED),
+        ),
+      );
+    };
     return {
       write: (path: string) =>
-        writeZipEffect(path, entries, limits).pipe(
-          Effect.map((gone) => ({
-            saved: true,
-            fileName: basename(path),
-            warnings:
-              gone > 0 ? [...warnings, sourceText("error.import.transferFilesGone", { number: gone })] : warnings,
-          })),
-        ),
+        input.includeFiles
+          ? this.#withScratchFolder((folder) =>
+              this.#exportTables(join(folder, "tables.db"), keys).pipe(
+                Effect.flatMap((tables) => writeWithTables(path, tables)),
+              ),
+            )
+          : write(path, { warnings: [] }),
     };
   }).bind(this);
+
+  readonly #exportTables = Effect.fn("InstanceTransfer.exportTables")(function* (
+    this: InstanceTransferService,
+    path: string,
+    keys: ReadonlyMap<string, string>,
+  ): Effect.fn.Return<ExportedTables> {
+    const port = this.options.sharedTables;
+    if (!port) return { warnings: [] };
+    const copied = yield* Effect.result(port.exportTo(path, keys));
+    if (Result.isFailure(copied)) {
+      logger.warn("The shared tables could not be exported.", toLogValue(copied.failure));
+      return TABLES_NOT_EXPORTED;
+    }
+    const { moved, leftOut } = copied.success;
+    return {
+      ...(moved > 0 ? { path } : {}),
+      warnings:
+        leftOut.length > 0 ? [sourceText("error.import.transferTablesLeft", { names: tableNames(leftOut) })] : [],
+    };
+  });
+
+  readonly #importTables = Effect.fn("InstanceTransfer.importTables")(function* (
+    this: InstanceTransferService,
+    archive: ArchiveFile,
+    agentIds: ReadonlyMap<string, string>,
+    warnings: string[],
+  ) {
+    const port = this.options.sharedTables;
+    const entry = archive.entries.get(TABLES_FILE);
+    if (!port || !entry) return;
+    const { leftOut } = yield* this.#withScratchFolder((folder) => {
+      const path = join(folder, "tables.db");
+      return withArchive(archive.path, (handle) => extractEntryEffect(handle, entry, path, 0o600)).pipe(
+        Effect.andThen(port.importFrom(path, agentIds).pipe(Effect.mapError(failure))),
+      );
+    });
+    const kept = leftOut.filter((table) => table.reason === "name-taken");
+    const notAdded = leftOut.filter((table) => table.reason !== "name-taken");
+    if (kept.length > 0) warnings.push(sourceText("error.import.transferTablesKept", { names: tableNames(kept) }));
+    if (notAdded.length > 0)
+      warnings.push(sourceText("error.import.transferTablesNotAdded", { names: tableNames(notAdded) }));
+  });
+
+  #withScratchFolder<A, E>(use: (folder: string) => Effect.Effect<A, E>): Effect.Effect<A, E | ArchiveOperationError> {
+    return Effect.acquireUseRelease(
+      this.#scratchDirectory().pipe(
+        Effect.flatMap((scratch) => archiveCall(() => mkdtemp(join(scratch, "openbot-tables-")))),
+      ),
+      use,
+      (folder) => archiveCall(() => rm(folder, { recursive: true, force: true })).pipe(Effect.ignore),
+    );
+  }
+
+  readonly #scratchDirectory = Effect.fn("InstanceTransfer.scratchDirectory")(function* (
+    this: InstanceTransferService,
+  ): Effect.fn.Return<string> {
+    const uploads = this.options.uploadDirectory;
+    if (!uploads) return tmpdir();
+    return yield* this.#prepareUploadDirectory(uploads).pipe(
+      Effect.as(uploads),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          logger.warn("The transfer upload folder could not be prepared.", toLogValue(error.cause));
+          return tmpdir();
+        }),
+      ),
+    );
+  });
 
   readonly exportForMember = Effect.fn("InstanceTransfer.exportForMember")(function* (
     this: InstanceTransferService,
@@ -1311,18 +1429,7 @@ export class InstanceTransferService {
     if (archive.fingerprint !== staged.fingerprint)
       return yield* archiveFailure(new Error(sourceText("error.import.exportChanged")));
 
-    const uploads = this.options.uploadDirectory;
-    const scratch = uploads
-      ? yield* this.#prepareUploadDirectory(uploads).pipe(
-          Effect.as(uploads),
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              logger.warn("The transfer upload folder could not be prepared.", toLogValue(error.cause));
-              return tmpdir();
-            }),
-          ),
-        )
-      : tmpdir();
+    const scratch = yield* this.#scratchDirectory();
     yield* checkImportSpace(archive, staged.manifest, input, this.options, scratch);
 
     const warnings: string[] = [];
@@ -1429,6 +1536,11 @@ export class InstanceTransferService {
         ),
       );
     if (staged.manifest.shared) yield* optional(this.#importShared(archive, staged.manifest.shared, warnings));
+    if (staged.manifest.tables === "in-file")
+      yield* afterImport(this.#importTables(archive, agentIds, warnings), () =>
+        warnings.push(sourceText("error.import.transferTablesSkipped")),
+      );
+    if (staged.manifest.tables === "not-exported") warnings.push(sourceText("error.import.transferTablesSkipped"));
 
     const signedIn = new Set(
       yield* archiveSync(() => this.options.settings.signedInProviders()).pipe(
@@ -2395,6 +2507,17 @@ export interface PreparedExport {
 }
 
 type ZipEntry = TransferZipEntry;
+
+function tableNames(tables: readonly { name: string }[]): string {
+  const shown: string[] = [];
+  let length = 0;
+  for (const { name } of tables) {
+    length += name.length + 2;
+    if (length > TABLE_NAMES_CHARACTERS) return [...shown, "…"].join(", ");
+    shown.push(name);
+  }
+  return shown.join(", ");
+}
 
 const writeZipEffect = Effect.fn("InstanceTransfer.writeZip")(function* (
   path: string,

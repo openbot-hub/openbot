@@ -14,7 +14,9 @@ import { basename, dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { constants, DatabaseSync, type StatementSync } from "node:sqlite";
 import { Context, Effect, Layer, ManagedRuntime, Result, Schema } from "effect";
+import { withTransaction } from "../database/sqlite-transaction.ts";
 import type {
+  AgentDatabaseCopyTables,
   AgentDatabaseFailure,
   AgentDatabaseHostReady,
   AgentDatabaseLimits,
@@ -25,6 +27,7 @@ import type {
   AgentDatabaseRows,
   AgentDatabaseStatement,
   AgentDatabaseValue,
+  AgentTableLeftOutReason,
 } from "./agent-database-protocol";
 
 const METADATA_TABLE = "openbot_metadata";
@@ -141,7 +144,7 @@ function openDatabase(request: AgentDatabaseStatement): DatabaseSync {
     timeout: request.limits.busyTimeoutMs,
   });
   try {
-    checkSchemaVersion(database, request.mode);
+    checkSchemaVersion(database, "main", request.mode);
     database.exec("PRAGMA trusted_schema = OFF");
     database.exec(`PRAGMA max_page_count = ${request.limits.maxPageCount}`);
     if (typeof database.setAuthorizer !== "function") {
@@ -158,8 +161,8 @@ function openDatabase(request: AgentDatabaseStatement): DatabaseSync {
   return database;
 }
 
-function checkSchemaVersion(database: DatabaseSync, mode: AgentDatabaseMode): void {
-  const row = database.prepare("PRAGMA user_version").get();
+function checkSchemaVersion(database: DatabaseSync, schema: "main" | "source", mode: AgentDatabaseMode): void {
+  const row = database.prepare(`PRAGMA ${schema}.user_version`).get();
   const version = row === undefined ? 0 : Number(row.user_version);
   if (version > SCHEMA_VERSION) {
     throw new HostFailure(
@@ -292,7 +295,7 @@ function runStatement(statement: StatementSync, parameters: readonly AgentDataba
   };
 }
 
-function toFailure(error: unknown, request: AgentDatabaseStatement): AgentDatabaseFailure {
+function toFailure(error: unknown, request: AgentDatabaseStatement | AgentDatabaseCopyTables): AgentDatabaseFailure {
   const { databasePath } = request;
   if (error instanceof HostFailure) return redactFailure(error.failure, databasePath);
   const code = typeof error === "object" && error !== null && "errcode" in error ? Number(error.errcode) : undefined;
@@ -305,7 +308,8 @@ function toFailure(error: unknown, request: AgentDatabaseStatement): AgentDataba
       sqliteCode: code,
     };
   }
-  if (request.mode === "write" && code !== undefined && (code & 0xff) === SQLITE_READONLY) {
+  const writes = request.kind === "copy-tables" || request.mode === "write";
+  if (writes && code !== undefined && (code & 0xff) === SQLITE_READONLY) {
     return {
       kind: "sqlite",
       message:
@@ -449,7 +453,319 @@ function checkDatabase(
   });
 }
 
-function databaseCall<A>(request: AgentDatabaseStatement, operation: () => A): Effect.Effect<A, HostFailure> {
+interface SchemaObject {
+  type: string;
+  name: string;
+  table: string;
+  sql: string;
+}
+
+interface CopiedTable extends SchemaObject {
+  withoutRowid: boolean;
+  internal: string[];
+  columns: string[];
+}
+
+const SCHEMA_NAME =
+  /^(CREATE (?:UNIQUE )?(?:INDEX|TRIGGER) )("(?:[^"]|"")*"|`(?:[^`]|``)*`|'(?:[^']|'')*'|\[[^\]]*\]|[^\s"'`[(]+)/iu;
+const ROWID_NAMES = ["rowid", "_rowid_", "oid"];
+
+function runCheckedSchema(database: DatabaseSync, sql: string, tables: ReadonlySet<string> = new Set()): void {
+  withAuthorizer(database, tables, () => database.prepare(sql).run());
+}
+
+function withAuthorizer<A>(database: DatabaseSync, tables: ReadonlySet<string>, operation: () => A): A {
+  protectedTables = new Set(tables);
+  database.setAuthorizer(authorize);
+  try {
+    return operation();
+  } finally {
+    database.setAuthorizer(null);
+    protectedTables = new Set();
+  }
+}
+
+function sourceObjects(database: DatabaseSync): SchemaObject[] {
+  return database
+    .prepare(
+      `SELECT type, name, tbl_name, sql FROM source.sqlite_schema
+       WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite~_%' ESCAPE '~' AND tbl_name <> '${METADATA_TABLE}' ORDER BY name`,
+    )
+    .all()
+    .map((row) => ({
+      type: String(row.type),
+      name: String(row.name),
+      table: String(row.tbl_name),
+      sql: String(row.sql),
+    }));
+}
+
+function openEmptySchema(): DatabaseSync {
+  const schema = new DatabaseSync(":memory:", {
+    allowExtension: false,
+    enableForeignKeyConstraints: true,
+    defensive: false,
+  });
+  schema.exec("PRAGMA trusted_schema = OFF");
+  return schema;
+}
+
+function isVirtualTable(object: SchemaObject): boolean {
+  return /^CREATE VIRTUAL/iu.test(object.sql);
+}
+
+function internalTables(table: SchemaObject): string[] {
+  const schema = openEmptySchema();
+  try {
+    runCheckedSchema(schema, table.sql);
+    return schema
+      .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name <> ?")
+      .all(table.name)
+      .map((row) => String(row.name));
+  } catch {
+    return [];
+  } finally {
+    schema.close();
+  }
+}
+
+function sourceTables(database: DatabaseSync, objects: readonly SchemaObject[]): CopiedTable[] {
+  const withoutRowid = new Set(
+    database
+      .prepare("SELECT name FROM pragma_table_list WHERE schema = 'source' AND wr = 1")
+      .all()
+      .map((row) => String(row.name)),
+  );
+  const listColumns = database.prepare(
+    "SELECT name FROM pragma_table_xinfo(?, 'source') WHERE hidden = 0 ORDER BY cid",
+  );
+  const tables = objects.filter((object) => object.type === "table");
+  const names = new Set(tables.map(({ name }) => name));
+  const internal = new Map(
+    tables.filter(isVirtualTable).map((table) => [table.name, internalTables(table).filter((name) => names.has(name))]),
+  );
+  const internalNames = new Set([...internal.values()].flat());
+  return tables
+    .filter(({ name }) => !internalNames.has(name))
+    .map((table) => ({
+      ...table,
+      withoutRowid: withoutRowid.has(table.name),
+      internal: internal.get(table.name) ?? [],
+      columns: isVirtualTable(table) ? [] : listColumns.all(table.name).map((row) => String(row.name)),
+    }));
+}
+
+function statementsThatUse(schema: DatabaseSync, object: SchemaObject): string[] {
+  const name = quoteName(object.name);
+  const statements = [`SELECT * FROM ${name}`, `INSERT INTO ${name} DEFAULT VALUES`, `DELETE FROM ${name}`];
+  try {
+    const columns = schema.prepare("SELECT name FROM pragma_table_xinfo(?) WHERE hidden = 0").all(object.name);
+    const changes = columns.map((column) => `${quoteName(String(column.name))} = NULL`);
+    if (changes.length > 0) statements.push(`UPDATE ${name} SET ${changes.join(", ")}`);
+  } catch {}
+  return statements.filter((sql) => statementWorks(schema, object, sql));
+}
+
+function statementWorks(schema: DatabaseSync, object: SchemaObject, sql: string): boolean {
+  try {
+    withAuthorizer(schema, new Set(), () => {
+      const statement = schema.prepare(sql);
+      if (isVirtualTable(object) && sql.startsWith("SELECT")) statement.get();
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function leaveOutBroken(
+  objects: readonly SchemaObject[],
+  tables: ReadonlySet<string>,
+  leftOut: Map<string, AgentTableLeftOutReason>,
+): void {
+  const schema = openEmptySchema();
+  try {
+    const parts = objects.filter(
+      (object) => object.type === "view" || (object.type === "table" && tables.has(object.name)),
+    );
+    for (const object of parts) if (object.type === "table") runCheckedSchema(schema, object.sql);
+    for (const type of ["index", "view", "trigger"])
+      for (const object of objects) if (object.type === type) runCheckedSchema(schema, object.sql);
+    const statements = new Map(parts.map((object) => [object.name, statementsThatUse(schema, object)]));
+    const drop = (object: SchemaObject) =>
+      runCheckedSchema(schema, `DROP ${object.type === "view" ? "VIEW" : "TABLE"} ${quoteName(object.name)}`);
+    for (const object of parts) if (leftOut.has(object.name)) drop(object);
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const object of parts) {
+        if (leftOut.has(object.name)) continue;
+        if (statements.get(object.name)?.every((sql) => statementWorks(schema, object, sql))) continue;
+        drop(object);
+        leftOut.set(object.name, "needs-another");
+        changed = true;
+      }
+    }
+  } finally {
+    schema.close();
+  }
+}
+
+function copyRows(database: DatabaseSync, table: CopiedTable): void {
+  if (isVirtualTable(table)) {
+    for (const internal of table.internal) {
+      const name = quoteName(internal);
+      database.exec(`DELETE FROM main.${name}; INSERT INTO main.${name} SELECT * FROM source.${name}`);
+    }
+    return;
+  }
+  const taken = new Set(table.columns.map((column) => column.toLowerCase()));
+  const rowid = table.withoutRowid ? undefined : ROWID_NAMES.find((name) => !taken.has(name));
+  const columns = [...(rowid ? [rowid] : []), ...table.columns.map(quoteName)].join(", ");
+  const name = quoteName(table.name);
+  withAuthorizer(database, new Set(), () =>
+    database.prepare(`INSERT INTO main.${name} (${columns}) SELECT ${columns} FROM source.${name}`).run(),
+  );
+}
+
+function copySequences(database: DatabaseSync, tables: readonly CopiedTable[]): void {
+  if (!database.prepare("SELECT 1 FROM source.sqlite_schema WHERE name = 'sqlite_sequence'").get()) return;
+  const counted = database.prepare("SELECT 1 FROM source.sqlite_sequence WHERE name = ?");
+  for (const { name } of tables) {
+    if (!counted.get(name)) continue;
+    database.prepare("DELETE FROM main.sqlite_sequence WHERE name = ?").run(name);
+    database
+      .prepare(
+        "INSERT INTO main.sqlite_sequence (name, seq) SELECT name, seq FROM source.sqlite_sequence WHERE name = ?",
+      )
+      .run(name);
+  }
+}
+
+function freeName(name: string, taken: ReadonlySet<string>): string {
+  for (let suffix = 2; ; suffix += 1) {
+    const candidate = `${name}_${suffix}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+function createParts(
+  database: DatabaseSync,
+  objects: readonly SchemaObject[],
+  type: "index" | "trigger",
+  protectedNames: ReadonlySet<string>,
+): void {
+  const taken = new Set(
+    database
+      .prepare("SELECT name FROM main.sqlite_schema")
+      .all()
+      .map((row) => String(row.name).toLowerCase()),
+  );
+  const sourceNames = objects.map((object) => object.name.toLowerCase());
+  for (const object of objects) {
+    if (object.type !== type) continue;
+    const free = taken.has(object.name.toLowerCase())
+      ? freeName(object.name, new Set([...taken, ...sourceNames]))
+      : null;
+    if (free !== null && !SCHEMA_NAME.test(object.sql)) throw new Error(`The ${type} name is already used.`);
+    const sql = free === null ? object.sql : object.sql.replace(SCHEMA_NAME, (_all, start) => start + quoteName(free));
+    runCheckedSchema(database, sql, protectedNames);
+    taken.add((free ?? object.name).toLowerCase());
+  }
+}
+
+function copyTables(request: AgentDatabaseCopyTables): AgentDatabaseRows {
+  const { limits } = request;
+  for (const path of [request.databasePath, ...(request.newTarget ? [] : [request.targetPath])])
+    if (!existsSync(path)) throw new HostFailure("missing", `${basename(path)} does not exist.`);
+  const database = new DatabaseSync(request.targetPath, {
+    allowExtension: false,
+    enableForeignKeyConstraints: false,
+    enableDoubleQuotedStringLiterals: false,
+    timeout: limits.busyTimeoutMs,
+    defensive: false,
+  });
+  try {
+    checkSchemaVersion(database, "main", "write");
+    database.prepare("ATTACH ? AS source").run(request.databasePath);
+    checkSchemaVersion(database, "source", "read");
+    database.exec(
+      `PRAGMA trusted_schema = OFF; PRAGMA ignore_check_constraints = ON; PRAGMA main.max_page_count = ${limits.maxPageCount}`,
+    );
+    return withTransaction(database, () => copyAttachedTables(database, request));
+  } finally {
+    database.close();
+  }
+}
+
+function copyAttachedTables(database: DatabaseSync, request: AgentDatabaseCopyTables): AgentDatabaseRows {
+  const objects = sourceObjects(database);
+  const tables = sourceTables(database, objects);
+  const views = objects.filter((object) => object.type === "view");
+  const hasOwners = database.prepare("SELECT 1 FROM source.sqlite_schema WHERE name = ?").get(METADATA_TABLE);
+  const recorded = new Map(
+    (hasOwners ? database.prepare(`SELECT table_name, owner_agent_id FROM source.${METADATA_TABLE}`).all() : []).map(
+      (row) => [String(row.table_name), String(row.owner_agent_id)],
+    ),
+  );
+  const newOwners = new Map(request.owners);
+  const existing = database.prepare("SELECT type, name FROM main.sqlite_schema").all();
+  const taken = new Set(existing.map((row) => String(row.name).toLowerCase()));
+  const existingTables = new Set(
+    existing.filter((row) => row.type === "table").map((row) => String(row.name).toLowerCase()),
+  );
+  let room =
+    (request.maxTables ?? Number.POSITIVE_INFINITY) -
+    [...existingTables].filter((name) => !name.startsWith("sqlite_") && name !== METADATA_TABLE).length;
+
+  const leftOut = new Map<string, AgentTableLeftOutReason>();
+  const isTaken = (names: readonly string[]) => names.some((name) => taken.has(name.toLowerCase()));
+  for (const table of tables) {
+    const names = [table.name, ...table.internal];
+    if (!newOwners.has(recorded.get(table.name) ?? "")) leftOut.set(table.name, "owner");
+    else if (isTaken(names)) leftOut.set(table.name, "name-taken");
+    else if (room <= 0) leftOut.set(table.name, "table-limit");
+    else room -= names.length;
+  }
+  for (const view of views) if (isTaken([view.name])) leftOut.set(view.name, "name-taken");
+  leaveOutBroken(objects, new Set(tables.map(({ name }) => name)), leftOut);
+
+  const copied = tables.filter((table) => !leftOut.has(table.name));
+  const leftOutTables = tables.filter((table) => leftOut.has(table.name));
+  const leftOutNames = new Set(
+    [...leftOut.keys(), ...leftOutTables.flatMap((table) => table.internal)].map((name) => name.toLowerCase()),
+  );
+  const parts = objects.filter((object) => !leftOutNames.has(object.table.toLowerCase()));
+  for (const table of copied) {
+    runCheckedSchema(database, table.sql, existingTables);
+    copyRows(database, table);
+  }
+  copySequences(database, copied);
+  createParts(database, parts, "index", existingTables);
+  for (const view of parts) if (view.type === "view") runCheckedSchema(database, view.sql, existingTables);
+  createParts(database, parts, "trigger", existingTables);
+
+  database.exec(
+    `CREATE TABLE IF NOT EXISTS main.${METADATA_TABLE} (table_name TEXT PRIMARY KEY, owner_agent_id TEXT NOT NULL, created_at TEXT NOT NULL)`,
+  );
+  const claim = database.prepare(`INSERT OR REPLACE INTO main.${METADATA_TABLE} VALUES (?, ?, ?)`);
+  const createdAt = new Date().toISOString();
+  for (const table of copied) {
+    const owner = newOwners.get(recorded.get(table.name) ?? "") ?? "";
+    for (const name of [table.name, ...table.internal]) claim.run(name, owner, createdAt);
+  }
+  return {
+    columns: ["name", "reason"],
+    rows: [...leftOut],
+    truncated: false,
+    changes: copied.length,
+    lastInsertRowid: null,
+  };
+}
+
+function databaseCall<A>(
+  request: AgentDatabaseStatement | AgentDatabaseCopyTables,
+  operation: () => A,
+): Effect.Effect<A, HostFailure> {
   return Effect.try({
     try: operation,
     catch: (error) => {
@@ -529,6 +845,7 @@ class AgentDatabaseHost extends Context.Service<
           return yield* checkDatabase(request.databasePath, ["quick_check"], quickCheckProblems);
         if (request.kind === "index-check")
           return yield* checkDatabase(request.databasePath, ["index", "estimated_repair_ms"], damagedIndexes);
+        if (request.kind === "copy-tables") return yield* databaseCall(request, () => copyTables(request));
         return yield* Effect.acquireUseRelease(
           Effect.sync(() => {
             provisioning = request.provision;

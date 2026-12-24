@@ -2996,13 +2996,32 @@ never tokens. Arguments and URLs can hold a token too, so the export empties the
 fragment of a URL, also of a URL in an argument such as a connection string. An MCP address keeps only
 its origin, because some services keep the access key in the path; `cleared` names each item it changed, and the import asks for those values again. Messaging connections, connectors, team and account
 sessions, browser data, agent API key values, folders outside the workspace and webhook secrets are not
-exported. Shared tables (`Shared/Data/agent-data.db`) are left out: their owners are agent ids, and the
-only read path for them (`AgentTables`) cuts long cells, so a copy needs a database host operation.
+exported.
+
+With the workspace files, the file also holds the shared tables (`Shared/Data/agent-data.db`) that the
+exported agents own, in `tables/agent-data.db`. `Shared/Data` itself is not copied as a file. The
+database host makes both copies with one operation (`copy-tables`), so long text, binary values, row IDs,
+indexes, triggers, `AUTOINCREMENT` counters, full-text and R*Tree tables arrive as they are, and the
+file has no rows of other tables. Owners are agent keys in the file and the new agent IDs after the
+import. The copy is one transaction: it adds all tables that fit, or none.
+
+- The rows are not redacted, like the workspace files. Only the tables of the exported agents go in.
+- The import never changes a table that is already there. A table with a name that is used is left out.
+  An index or a trigger with a used name gets a new name.
+- A table or view that needs a table that is left out (a foreign key, a trigger, the content of a
+  full-text table) is left out too. The host finds these with the schema in memory, before it copies.
+- A server holds at most 64 tables. The import leaves out the tables over the limit.
+- The import does not trust the file: its schema runs under the same authorizer as the SQL of an agent,
+  its triggers do not run during the copy, and a file with a newer schema version is refused.
+- A warning names each table that is left out. When the copy fails, or the tables do not fit in the file
+  size limit, the agents still arrive. The manifest then has `tables: null`, and the import warns too. The capability `instance-transfer-tables-v1` tells a client that it can promise the tables.
+
 `Shared/Transfers`, which holds the files of messages, is not copied as files: those files go with the
 chat history.
 
 Fields added after version 1 shipped are optional, so an older app ignores them:
 
+- `tables`: the path of the shared tables in the file. An older app imports the agents without them.
 - `agents[].preferences` (`src/main/instance-transfer-preferences.ts`): access, Computer Use, the agent
   defaults, fast mode, backup models, hidden state (`hidden`, with `hiddenWorks` from an app that keeps
   a hidden agent at work), and the owner's notification level, pin and

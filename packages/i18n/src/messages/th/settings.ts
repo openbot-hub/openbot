@@ -1086,6 +1086,8 @@ export const messages = {
   "settings.transfer.part.files": "ไฟล์เวิร์กสเปซ",
   "settings.transfer.part.filesDescription": "ไฟล์ที่เอเจนต์สร้าง และโฟลเดอร์ Shared",
   "settings.transfer.part.filesSize": "ไฟล์ที่เอเจนต์สร้าง {size} และโฟลเดอร์ Shared",
+  "settings.transfer.part.filesTablesDescription": "ไฟล์ที่เอเจนต์สร้าง โฟลเดอร์ Shared และตารางของเอเจนต์",
+  "settings.transfer.part.filesTablesSize": "ไฟล์ที่เอเจนต์สร้าง {size} รวมถึงโฟลเดอร์ Shared และตารางของเอเจนต์",
   "settings.transfer.part.preferences": "ค่ากำหนดของเซิร์ฟเวอร์",
   "settings.transfer.part.preferencesDescription":
     "ชื่อ โลโก้ เขตเวลา บุคลิก ค่าเริ่มต้นของเอเจนต์ ตัวเลือกโมเดล การตั้งค่าความจำและสกิล รวมถึงระดับการแจ้งเตือนและรายการปักหมุดของแต่ละคน",

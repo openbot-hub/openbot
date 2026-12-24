@@ -1176,6 +1176,9 @@ export const messages = {
   "settings.transfer.part.files": "Файлы рабочих пространств",
   "settings.transfer.part.filesDescription": "Файлы, созданные агентами, и общая папка.",
   "settings.transfer.part.filesSize": "Файлы, созданные агентами ({size}), а также общая папка.",
+  "settings.transfer.part.filesTablesDescription": "Файлы, созданные агентами, общая папка и таблицы агентов.",
+  "settings.transfer.part.filesTablesSize":
+    "Файлы, созданные агентами ({size}), а также общая папка и таблицы агентов.",
   "settings.transfer.part.preferences": "Параметры сервера",
   "settings.transfer.part.preferencesDescription":
     "Название, логотип, часовой пояс, характер, настройки агентов по умолчанию, выбор моделей, настройки памяти и навыков, а также уровни уведомлений и закрепления каждого участника.",

@@ -2359,6 +2359,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.transfer.includeFiles": "Include workspace files",
   "mobile.server.transfer.includeFilesNote":
     "Files your agents made, and the Shared folder. Turn off for a small file. A file from a phone must be under 100 MB.",
+  "mobile.server.transfer.includeFilesTablesNote":
+    "Files your agents made, the Shared folder, and the agents' tables. Turn off for a small file. A file from a phone must be under 100 MB.",
   "mobile.server.transfer.includeSettings": "Include server settings",
   "mobile.server.transfer.includeSettingsNote":
     "MCP servers, custom model providers, sidebar sections, and routine flows.",

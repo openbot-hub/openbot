@@ -48,6 +48,7 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { mcpTables } = await import("./openbot-mcp-actions-e2e");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -55,7 +56,7 @@ const { HISTORY_IMPORTED_EVENT } = await import("../src/backend/agent-history-tr
 const { InstanceTransferService } = await import("../src/main/instance-transfer-service");
 const { FREE_SPACE_MARGIN_BYTES } = await import("../src/main/instance-transfer-chunks");
 type MemberPreferences<Id> = import("../src/main/instance-transfer-service").MemberPreferences<Id>;
-const { INSTANCE_TRANSFER_MANIFEST } = await import("../src/main/instance-transfer-manifest");
+const { INSTANCE_TRANSFER_MANIFEST, TABLES_FILE } = await import("../src/main/instance-transfer-manifest");
 const { LocalSkillLibrary } = await import("../src/main/local-skill-library");
 const { WorkflowStore } = await import("../src/backend/workflows/workflow-store");
 const { workflowScheduleDueAt } = await import("../src/backend/workflows/workflow-triggers");
@@ -298,8 +299,10 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
         serverPreferences[key] = value;
       }),
   });
+  const tables = mcpTables(store.sharedRoot);
   const transfer = new InstanceTransferService({
     agents,
+    sharedTables: tables,
     userDataPath: userData,
     ...(disk
       ? {
@@ -432,6 +435,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     mailbox,
     agents,
     transfer,
+    tables,
     pins,
     folderPins,
     levels,
@@ -455,6 +459,285 @@ function idle(agents: InstanceType<typeof AgentService>, agentId: string) {
 }
 
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+type Profile = ReturnType<typeof profile>;
+
+async function run(target: Profile, agentId: string, ...statements: string[]) {
+  for (const sql of statements) {
+    const result = await Effect.runPromise(target.tables.execute(agentId, sql, []));
+    assert.ok(result.ok, `${sql}: ${result.ok ? "" : result.message}`);
+  }
+}
+
+async function rows(target: Profile, sql: string): Promise<string> {
+  const result = await Effect.runPromise(target.tables.query(sql, []));
+  assert.ok(result.ok, `${sql}: ${result.ok ? "" : result.message}`);
+  return JSON.stringify(result.value.rows);
+}
+
+async function owners(target: Profile): Promise<Map<string, string | null>> {
+  const listed = await Effect.runPromise(target.tables.list());
+  assert.ok(listed.ok);
+  return new Map(listed.value.map((table) => [table.name, table.ownerAgentId]));
+}
+
+async function importTables(target: Profile, file: string) {
+  const preview = await runCauseEffect(target.transfer.stage(file));
+  const result = await runCauseEffect(
+    target.transfer.apply({
+      token: preview.token,
+      keys: preview.agents.map((agent) => agent.key),
+      includeSettings: false,
+    }),
+  );
+  const agent = result.agents[0];
+  assert.ok(agent, "The agent was not imported.");
+  return { agent, warnings: result.warnings.filter((warning) => /table/iu.test(warning)) };
+}
+
+const TABLE_READS = [
+  "SELECT id, length(body), hex(raw), CAST(big AS TEXT), doubled FROM ledger ORDER BY id",
+  "SELECT rowid, body FROM notes ORDER BY rowid",
+  "SELECT rowid FROM notes_index('notebook')",
+  "SELECT rowid, title FROM words WHERE words MATCH 'pen'",
+  "SELECT id FROM boxes WHERE low <= 1",
+  "SELECT code, label FROM codes",
+  "SELECT rowid, body FROM pages('guide')",
+  "SELECT term, doc FROM words_terms ORDER BY term",
+  "SELECT * FROM recent",
+];
+
+async function checkSharedTables() {
+  const { unzipSync, zipSync } = await import("fflate");
+  const start = async (name: string) => {
+    const started = profile(name);
+    await runCauseEffect(started.agents.initialize());
+    return started;
+  };
+  const source = await start("tables-source");
+  const create = (target: Profile, name: string) =>
+    runCauseEffect(
+      target.agents.createAgentProfile({ name, description: "Keeps records.", avatarSeed: "keeper", avatarHue: null }),
+    );
+  const keeper = await create(source, "Keeper");
+  const other = await create(source, "Other");
+  const exportInput = { agentIds: [keeper.id], includeFiles: true, includeSettings: false };
+
+  const emptyFile = join(root, "tables-none.zip");
+  const none = await runCauseEffect(source.transfer.exportTo(emptyFile, exportInput));
+  pass(
+    "tables: a server with no tables has none in the file and gives no warning",
+    none.warnings.length === 0 && unzipSync(new Uint8Array(await readFile(emptyFile)))[TABLES_FILE] === undefined,
+    JSON.stringify(none.warnings),
+  );
+
+  await run(
+    source,
+    keeper.id,
+    "CREATE TABLE audit (entry TEXT)",
+    "CREATE TABLE ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT, raw BLOB, big INTEGER, doubled AS (id * 2))",
+    "CREATE UNIQUE INDEX by_day ON ledger (body)",
+    "CREATE TRIGGER on_ledger AFTER INSERT ON ledger BEGIN INSERT INTO audit VALUES ('added ' || NEW.id); END",
+    `INSERT INTO ledger (body, raw, big) VALUES (replace(hex(zeroblob(8000)), '00', 'long '), x'0001FF', 9007199254740993), ('b', NULL, NULL), ('c', NULL, 3)`,
+    "DELETE FROM ledger WHERE id = 3",
+    "CREATE TABLE notes (body TEXT)",
+    "INSERT INTO notes (rowid, body) VALUES (5, 'the blue notebook'), (9, 'a red pen')",
+    "CREATE VIRTUAL TABLE notes_index USING fts5(body, content='notes')",
+    "INSERT INTO notes_index (notes_index) VALUES ('rebuild')",
+    "CREATE VIRTUAL TABLE words USING fts5(title)",
+    "INSERT INTO words VALUES ('a paper'), ('a green pen')",
+    "CREATE VIRTUAL TABLE words_terms USING fts5vocab(words, row)",
+    "CREATE VIRTUAL TABLE boxes USING rtree(id, low, high)",
+    "INSERT INTO boxes VALUES (1, 0, 5), (2, 3, 9)",
+    "CREATE TABLE codes (code TEXT PRIMARY KEY, label TEXT) WITHOUT ROWID",
+    "INSERT INTO codes VALUES ('k', 'key')",
+    "CREATE TABLE pages_content (id INTEGER PRIMARY KEY, body TEXT)",
+    "INSERT INTO pages_content VALUES (7, 'a travel guide')",
+    "CREATE INDEX pages_body ON pages_content (body)",
+    "CREATE VIRTUAL TABLE pages USING fts5(body, content='pages_content', content_rowid='id')",
+    "INSERT INTO pages (pages) VALUES ('rebuild')",
+    "CREATE TABLE app_config (name TEXT)",
+    "CREATE INDEX app_names ON app_config (name)",
+    "CREATE VIEW entry_form AS SELECT label FROM codes",
+    "CREATE TRIGGER on_entry INSTEAD OF INSERT ON entry_form BEGIN INSERT INTO ledger (body) VALUES (NEW.label); END",
+    "CREATE VIEW recent AS SELECT id, doubled FROM ledger ORDER BY id DESC",
+  );
+  await run(
+    source,
+    other.id,
+    "CREATE TABLE others (id INTEGER PRIMARY KEY, body TEXT)",
+    "INSERT INTO others (body) VALUES ('private words of the other agent')",
+    "CREATE VIRTUAL TABLE others_words USING fts5(word)",
+    "CREATE INDEX others_sizes ON others_words_docsize (sz)",
+  );
+  await run(
+    source,
+    keeper.id,
+    "CREATE TABLE depends (other INTEGER REFERENCES others (id))",
+    "CREATE TRIGGER others AFTER DELETE ON audit BEGIN INSERT INTO audit VALUES ('removed'); END",
+  );
+  const sourceRows: string[] = [];
+  for (const sql of TABLE_READS) sourceRows.push(await rows(source, sql));
+
+  const file = join(root, "tables.zip");
+  const exported = await runCauseEffect(source.transfer.exportTo(file, exportInput));
+  const archive = unzipSync(new Uint8Array(await readFile(file)));
+  const inFile = archive[TABLES_FILE];
+  assert.ok(inFile, "The file has no tables.");
+  pass(
+    "tables: the export names the tables that are not in the file",
+    exported.warnings.length === 1 && /: (others, others_words, depends)$/u.test(exported.warnings[0] ?? ""),
+    JSON.stringify(exported.warnings),
+  );
+  pass(
+    "tables: the file has no data of an agent that was not exported",
+    !Buffer.from(inFile).includes("private words of the other agent"),
+  );
+  const withoutFiles = join(root, "tables-off.zip");
+  const off = await runCauseEffect(source.transfer.exportTo(withoutFiles, { ...exportInput, includeFiles: false }));
+  pass(
+    "tables: the tables stay out with the files",
+    off.warnings.length === 0 && unzipSync(new Uint8Array(await readFile(withoutFiles)))[TABLES_FILE] === undefined,
+  );
+
+  const fresh = await start("tables-fresh");
+  const moved = await importTables(fresh, file);
+  const freshRows: string[] = [];
+  for (const sql of TABLE_READS) freshRows.push(await rows(fresh, sql));
+  pass(
+    "tables: a new computer gets each table with the exact values, row IDs, search indexes and views",
+    JSON.stringify(freshRows) === JSON.stringify(sourceRows) && moved.warnings.length === 0,
+    JSON.stringify({ warnings: moved.warnings, freshRows, sourceRows }).slice(0, 2_000),
+  );
+  const freshOwners = await owners(fresh);
+  pass(
+    "tables: the imported agent keeps its tables",
+    freshOwners.size === (await owners(source)).size - 8 &&
+      [...freshOwners.values()].every((owner) => owner === moved.agent.id),
+    JSON.stringify([...freshOwners]),
+  );
+  pass(
+    "tables: the import does not run the triggers of a table",
+    (await rows(fresh, "SELECT count(*) FROM audit")) === "[[3]]",
+  );
+  await run(
+    fresh,
+    moved.agent.id,
+    "INSERT INTO ledger (body) VALUES ('new')",
+    "INSERT INTO words VALUES ('a new pen')",
+    "ALTER TABLE codes ADD COLUMN more TEXT",
+  );
+  pass(
+    "tables: the triggers, the ID counter and the search index work after the import",
+    (await rows(fresh, "SELECT entry FROM audit ORDER BY rowid DESC LIMIT 1")) === '[["added 4"]]' &&
+      (await rows(fresh, "SELECT count(*) FROM words('pen')")) === "[[2]]",
+  );
+  const visitor = await create(fresh, "Visitor");
+  const refused = await Effect.runPromise(fresh.tables.execute(visitor.id, "DROP TABLE codes", []));
+  pass("tables: another agent cannot remove an imported table", !refused.ok);
+
+  const busy = await start("tables-busy");
+  const local = await create(busy, "Local");
+  await run(
+    busy,
+    local.id,
+    "CREATE TABLE Ledger (mine TEXT)",
+    "INSERT INTO Ledger VALUES ('stays')",
+    "CREATE TABLE days (day TEXT)",
+    "CREATE INDEX by_label ON days (day)",
+    "CREATE VIRTUAL TABLE app USING fts5(a)",
+    "CREATE TABLE words (mine TEXT)",
+    "CREATE TABLE pages_content (mine TEXT)",
+  );
+  await run(
+    source,
+    keeper.id,
+    "CREATE INDEX by_label ON codes (label)",
+    "CREATE VIEW by_label_2 AS SELECT label FROM codes",
+  );
+  const copyFile = join(root, "tables-copy.zip");
+  await runCauseEffect(source.transfer.exportTo(copyFile, exportInput));
+  await runCauseEffect(source.transfer.keepCopiedSettings(copyFile));
+  const merged = await importTables(busy, copyFile);
+  const busyOwners = await owners(busy);
+  pass(
+    "tables: a copy to a server in use keeps the table that is there",
+    (await rows(busy, "SELECT * FROM ledger")) === '[["stays"]]' && busyOwners.get("Ledger") === local.id,
+  );
+  pass(
+    "tables: a copy to a server in use adds the other tables",
+    (await rows(busy, "SELECT rowid FROM notes_index('notebook')")) === "[[5]]" &&
+      busyOwners.get("codes") === merged.agent.id &&
+      busyOwners.get("audit") === merged.agent.id &&
+      (await rows(busy, "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'by_label%' ORDER BY 1")) ===
+        '[["by_label"],["by_label_3"]]',
+    JSON.stringify([...busyOwners]),
+  );
+  pass(
+    "tables: the result names the tables that were not added",
+    merged.warnings.length === 2 &&
+      merged.warnings.some((warning) => warning.endsWith(": app_config, ledger, pages_content, words")) &&
+      merged.warnings.some((warning) => warning.endsWith(": entry_form, pages, recent, words_terms")),
+    JSON.stringify(merged.warnings),
+  );
+
+  const full = await start("tables-full");
+  const owner = await create(full, "Owner");
+  for (let index = 0; index < 61; index += 1) await run(full, owner.id, `CREATE TABLE t${index} (a)`);
+  const limited = await importTables(full, file);
+  const fullOwners = await owners(full);
+  pass(
+    "tables: the import stays inside the table limit and names the other tables",
+    fullOwners.size === 67 &&
+      fullOwners.get("audit") === limited.agent.id &&
+      fullOwners.get("boxes") === limited.agent.id &&
+      !fullOwners.has("codes") &&
+      limited.warnings.length === 1,
+    JSON.stringify({ size: fullOwners.size, warnings: limited.warnings }),
+  );
+
+  const smallFile = join(root, "tables-too-large.zip");
+  const small = await runCauseEffect(
+    source.transfer.exportTo(smallFile, exportInput, {
+      files: 1_000,
+      bytes: { limit: inFile.length, tooLarge: "too large" },
+      expandedTooLarge: "too large",
+      invalid: "invalid",
+    }),
+  );
+  const later = await importTables(busy, smallFile);
+  pass(
+    "tables: tables over the file size limit stay out, and the export and the import say so",
+    unzipSync(new Uint8Array(await readFile(smallFile)))[TABLES_FILE] === undefined &&
+      small.warnings.length === 1 &&
+      JSON.stringify(later.warnings) === JSON.stringify(small.warnings),
+    JSON.stringify([small.warnings, later.warnings]),
+  );
+  const damagedBytes = inFile.slice();
+  damagedBytes.fill(0x7a, 100, damagedBytes.length);
+  const newerBytes = inFile.slice();
+  new DataView(newerBytes.buffer, newerBytes.byteOffset).setUint32(60, 99);
+  for (const [label, bytes] of [
+    ["damaged", damagedBytes],
+    ["newer", newerBytes],
+  ] as const) {
+    const badFile = join(root, `tables-${label}.zip`);
+    await writeFile(badFile, zipSync({ ...archive, [TABLES_FILE]: bytes }));
+    const before = JSON.stringify([...(await owners(busy))]);
+    const bad = await importTables(busy, badFile);
+    pass(
+      `tables: a ${label} table file changes no table, and the agent still arrives`,
+      JSON.stringify([...(await owners(busy))]) === before &&
+        bad.warnings.length === 1 &&
+        (await rows(busy, "SELECT * FROM ledger")) === '[["stays"]]',
+      JSON.stringify(bad.warnings),
+    );
+  }
+  for (const { agents, tables } of [source, fresh, busy, full]) {
+    tables.dispose();
+    await runCauseEffect(agents.stop());
+  }
+}
 
 async function checkIncompleteTransfer(file: string, archive: Record<string, Uint8Array>) {
   const { zipSync } = await import("fflate");
@@ -662,6 +945,7 @@ async function checkRoutineThreads() {
 try {
   await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
   await checkRoutineThreads();
+  await checkSharedTables();
   const source = profile("source");
   const target = profile("target");
   const released = profile("released");

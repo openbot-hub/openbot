@@ -7,6 +7,7 @@ import { Effect, Schema, Semaphore } from "effect";
 import {
   AGENT_DATABASE_LIMITS,
   AGENT_DATABASE_METADATA_TABLE,
+  type AgentDatabaseCopyTables,
   type AgentDatabaseLimits,
   type AgentDatabaseParameter,
   type AgentDatabaseRows,
@@ -28,6 +29,11 @@ export interface AgentTableSummary {
   ownerDeleted: boolean;
   rowCount: number | null;
   sql: string;
+}
+
+export interface AgentTablesCopy {
+  moved: number;
+  leftOut: { name: string; reason: string }[];
 }
 
 export interface AgentDatabaseQueryResult {
@@ -178,6 +184,44 @@ export class AgentTables {
       if (!dropped.ok) return yield* new AgentTablesError({ message: dropped.message });
     });
     return this.#schemaLock.withPermit(remove);
+  }
+
+  exportTo(path: string, owners: ReadonlyMap<string, string>): Effect.Effect<AgentTablesCopy, AgentTablesError> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<AgentTablesCopy, AgentTablesError> {
+      const missing = yield* tableIO(() => access(this.#path)).pipe(Effect.isFailure);
+      if (missing) return { moved: 0, leftOut: [] };
+      return yield* this.#schemaLock.withPermit(
+        this.#copy({ databasePath: this.#path, targetPath: path, newTarget: true, owners: [...owners] }),
+      );
+    });
+  }
+
+  importFrom(path: string, owners: ReadonlyMap<string, string>): Effect.Effect<AgentTablesCopy, AgentTablesError> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<AgentTablesCopy, AgentTablesError> {
+      const ready = yield* this.#ensure();
+      if (!ready.ok) return yield* new AgentTablesError({ message: ready.message });
+      return yield* this.#schemaLock.withPermit(
+        this.#copy({ databasePath: path, targetPath: this.#path, newTarget: false, owners: [...owners] }),
+      );
+    });
+  }
+
+  #copy(
+    request: Pick<AgentDatabaseCopyTables, "databasePath" | "targetPath" | "newTarget" | "owners">,
+  ): Effect.Effect<AgentTablesCopy, AgentTablesError> {
+    return Effect.gen({ self: this }, function* (): Effect.fn.Return<AgentTablesCopy, AgentTablesError> {
+      const outcome = yield* this.#supervisor.send({
+        ...request,
+        kind: "copy-tables",
+        maxTables: request.newTarget ? null : INPUT_LIMITS.sharedTables,
+        limits: AGENT_DATABASE_LIMITS,
+      });
+      if (!outcome.ok) return yield* new AgentTablesError({ message: outcome.failure.message });
+      return {
+        moved: outcome.result.changes,
+        leftOut: outcome.result.rows.map(([name, reason]) => ({ name: String(name), reason: String(reason) })),
+      };
+    });
   }
 
   prewarm(): Effect.Effect<void> {

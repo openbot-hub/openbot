@@ -1146,6 +1146,10 @@ export const messages = {
   "settings.transfer.part.files": "File del workspace",
   "settings.transfer.part.filesDescription": "I file creati dai tuoi agenti e la cartella condivisa.",
   "settings.transfer.part.filesSize": "{size} di file creati dai tuoi agenti, più la cartella condivisa.",
+  "settings.transfer.part.filesTablesDescription":
+    "I file creati dai tuoi agenti, la cartella condivisa e le tabelle degli agenti.",
+  "settings.transfer.part.filesTablesSize":
+    "{size} di file creati dai tuoi agenti, più la cartella condivisa e le tabelle degli agenti.",
   "settings.transfer.part.preferences": "Preferenze del server",
   "settings.transfer.part.preferencesDescription":
     "Nome, logo, fuso orario, personalità, predefiniti degli agenti, scelte dei modelli, impostazioni di memoria e skill, e i livelli di notifiche e gli elementi fissati di ogni persona.",

@@ -205,6 +205,7 @@ import {
   INSTANCE_TRANSFER_CHUNKS_CAPABILITY,
   INSTANCE_TRANSFER_FULL_COPY_CAPABILITY,
   INSTANCE_TRANSFER_LARGE_CAPABILITY,
+  INSTANCE_TRANSFER_TABLES_CAPABILITY,
   isAgentMessageRoute,
   isTeamCurrentCapability,
   LARGE_AGENT_LISTS_CAPABILITY,
@@ -4432,6 +4433,7 @@ export class TeamApiServer {
         if (capability === INSTANCE_TRANSFER_CHUNKS_CAPABILITY) return this.#options.instanceTransfer !== undefined;
         if (capability === INSTANCE_TRANSFER_FULL_COPY_CAPABILITY) return this.#options.instanceTransfer !== undefined;
         if (capability === INSTANCE_TRANSFER_LARGE_CAPABILITY) return this.#options.instanceTransfer !== undefined;
+        if (capability === INSTANCE_TRANSFER_TABLES_CAPABILITY) return this.#options.instanceTransfer !== undefined;
         if (capability === LIVE_ACTIVITY_PUSH_CAPABILITY) return this.#options.liveActivityPush !== undefined;
         if (capability === ANDROID_LIVE_ACTIVITY_PUSH_CAPABILITY)
           return this.#options.liveActivityPush?.supportsAndroid === true;

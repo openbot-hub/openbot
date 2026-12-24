@@ -805,6 +805,10 @@ function ServerSettings() {
     if (eligible.length < 2) return undefined;
     return {
       servers: eligible,
+      movesTables: (serverId) => {
+        const entry = eligible.find((candidate) => candidate.id === serverId);
+        return entry?.kind === "local" || serverCanAdminister(entry, "instance-transfer-tables-v1");
+      },
       onOpenServer: (serverId) => {
         setServerSettingsOpen(false);
         if (!eligible.find((entry) => entry.id === serverId)?.active) void selectServer(serverId);
@@ -1187,6 +1191,7 @@ function ServerSettings() {
                   onSignIn: (provider) => void connection.connect(provider, "transfer"),
                   history: true,
                   fullCopy: true,
+                  tables: true,
                   copy: copyOptions(),
                 }
               : serverCanAdminister(server(), "instance-transfer-v1")
@@ -1196,6 +1201,7 @@ function ServerSettings() {
                     fullCopy:
                       serverCanAdminister(server(), "instance-transfer-chunks-v1") &&
                       serverCanAdminister(server(), "instance-transfer-full-copy-v1"),
+                    tables: serverCanAdminister(server(), "instance-transfer-tables-v1"),
                     copy: copyOptions(),
                   }
                 : undefined

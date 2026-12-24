@@ -1133,6 +1133,8 @@ export const messages = {
   "settings.transfer.part.files": "קבצי סביבת עבודה",
   "settings.transfer.part.filesDescription": "קבצים שהסוכנים יצרו, ותיקיית Shared.",
   "settings.transfer.part.filesSize": "{size} של קבצים שהסוכנים יצרו, ובנוסף תיקיית Shared.",
+  "settings.transfer.part.filesTablesDescription": "קבצים שהסוכנים יצרו, תיקיית Shared והטבלאות של הסוכנים.",
+  "settings.transfer.part.filesTablesSize": "{size} של קבצים שהסוכנים יצרו, ובנוסף תיקיית Shared והטבלאות של הסוכנים.",
   "settings.transfer.part.preferences": "העדפות שרת",
   "settings.transfer.part.preferencesDescription":
     "שם, לוגו, אזור זמן, אישיות, ברירות מחדל לסוכנים, בחירות מודלים, הגדרות זיכרון ומיומנויות, ורמות ההתראות והפריטים המוצמדים של כל אדם.",

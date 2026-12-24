@@ -1851,6 +1851,8 @@ export const messages = {
   "mobile.server.transfer.includeFiles": "包含工作區檔案",
   "mobile.server.transfer.includeFilesNote":
     "助手生成的檔案以及共享資料夾。關閉可得到更小的檔案。從手機匯出的檔案必須小於 100 MB。",
+  "mobile.server.transfer.includeFilesTablesNote":
+    "助手生成的檔案、共享資料夾以及助手的表格。關閉可得到更小的檔案。從手機匯出的檔案必須小於 100 MB。",
   "mobile.server.transfer.includeSettings": "包含伺服器設定",
   "mobile.server.transfer.includeSettingsNote": "MCP 伺服器、自定義模型供應商、側邊欄分組和自動化任務流程。",
   "mobile.server.transfer.exportAgents": "要匯出的助手",

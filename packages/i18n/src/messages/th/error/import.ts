@@ -111,6 +111,11 @@ export const messages = {
   "error.import.transferMcpSignIn": "{name}: เพิ่มแอปในสถานะปิด เชื่อมต่ออีกครั้งแล้วเปิดใช้ใน มาร์เก็ตเพลส, แอป",
   "error.import.transferValuesCleared": "{name}: ลบค่าที่อาจมีข้อมูลลับออกจากอาร์กิวเมนต์หรือที่อยู่แล้ว ป้อนค่าเหล่านั้นอีกครั้งในการตั้งค่า",
   "error.import.transferSharedKept": "ไฟล์ {number} ไฟล์ในโฟลเดอร์ Shared มีอยู่ที่นี่แล้ว จึงเก็บไว้ตามเดิม",
+  "error.import.transferTablesLeft": "ไฟล์นี้มีเฉพาะตารางของเอเจนต์ที่ส่งออก ตารางเหล่านี้ไม่อยู่ในไฟล์: {names}",
+  "error.import.transferTablesKept": "เซิร์ฟเวอร์นี้มีตารางชื่อเหล่านี้อยู่แล้ว จึงไม่ได้เพิ่มตารางจากไฟล์: {names}",
+  "error.import.transferTablesNotAdded":
+    "ไม่ได้เพิ่มตารางเหล่านี้ เพราะไม่มีเอเจนต์หรือตารางที่ต้องใช้ หรือเซิร์ฟเวอร์นี้มีตารางมากเกินไป: {names}",
+  "error.import.transferTablesSkipped": "คัดลอกตารางของเอเจนต์ไม่สำเร็จ ตารางยังอยู่บนเซิร์ฟเวอร์ที่คุณส่งออกมา",
   "error.import.transferPartSkipped": "นำเข้าบางส่วนของไฟล์ไม่สำเร็จ ส่วนอื่นอยู่บนเซิร์ฟเวอร์นี้แล้ว อย่านำเข้าไฟล์ซ้ำ",
   "error.import.transferChannelInvalid": "ช่องที่ {number} ในไฟล์ไม่ถูกต้อง จึงถูกข้าม",
   "error.import.transferChannelLimit": "ไฟล์มีเฉพาะ {limit} ช่องแรกเท่านั้น",

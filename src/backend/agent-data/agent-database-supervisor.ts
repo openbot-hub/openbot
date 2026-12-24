@@ -91,7 +91,7 @@ export class AgentDatabaseSupervisor {
         return;
       }
       const id = this.#nextId++;
-      const numbered: AgentDatabaseRequest = request.kind === "statement" ? { ...request, id } : { ...request, id };
+      const numbered: AgentDatabaseRequest = { ...request, id };
       const entry: PendingRequest = {
         request: numbered,
         settle: (outcome) => resume(Effect.succeed(outcome)),
@@ -144,9 +144,10 @@ export class AgentDatabaseSupervisor {
     const generation = this.#generation;
     const isWrite = next.request.kind === "statement" && next.request.mode === "write";
     const stopped = isWrite ? WRITE_STOPPED_MESSAGE : STOPPED_MESSAGE;
+    const statementDeadlineMs = isWrite ? this.#writeDeadlineMs : this.#statementDeadlineMs;
     this.#deadline = setTimeout(
       () => this.#discardHost(generation, stopped),
-      isWrite ? this.#writeDeadlineMs : this.#statementDeadlineMs,
+      next.request.kind === "copy-tables" ? AGENT_DATABASE_LIMITS.copyDeadlineMs : statementDeadlineMs,
     );
     this.#deadline.unref();
     this.#sentAt = performance.now();

@@ -2390,6 +2390,8 @@ export const messages = {
   "mobile.server.transfer.includeFiles": "Sertakan file ruang kerja",
   "mobile.server.transfer.includeFilesNote":
     "File buatan agen dan folder Bersama. Nonaktifkan untuk memperkecil ukuran file. File dari ponsel harus berukuran kurang dari 100 MB.",
+  "mobile.server.transfer.includeFilesTablesNote":
+    "File buatan agen, folder Bersama, dan tabel agen. Nonaktifkan untuk memperkecil ukuran file. File dari ponsel harus berukuran kurang dari 100 MB.",
   "mobile.server.transfer.includeSettings": "Sertakan pengaturan server",
   "mobile.server.transfer.includeSettingsNote":
     "Server MCP, penyedia model khusus, bagian bilah sisi, dan alur rutinitas.",

@@ -131,6 +131,14 @@ export const messages = {
     "{name} : les valeurs qui peuvent contenir un secret ont été retirées de ses arguments ou de son adresse. Saisissez-les de nouveau dans les réglages.",
   "error.import.transferSharedKept":
     "{number} fichiers du dossier partagé sont déjà présents ici. Ils restent tels quels.",
+  "error.import.transferTablesLeft":
+    "Le fichier contient seulement les tables des agents exportés. Ces tables n’y sont pas : {names}",
+  "error.import.transferTablesKept":
+    "Ce serveur a déjà des tables avec ces noms, donc celles du fichier n’ont pas été ajoutées : {names}",
+  "error.import.transferTablesNotAdded":
+    "Ces tables n’ont pas été ajoutées, car il manque un agent ou une table dont elles ont besoin, ou ce serveur a trop de tables : {names}",
+  "error.import.transferTablesSkipped":
+    "Impossible de copier les tables des agents. Elles sont toujours sur le serveur d’où vient l’export.",
   "error.import.transferPartSkipped":
     "Certaines parties du fichier n’ont pas pu être importées. Les autres parties sont sur ce serveur : n’importez pas le fichier une deuxième fois.",
   "error.import.transferStalled":

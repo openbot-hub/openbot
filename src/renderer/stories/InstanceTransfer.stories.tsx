@@ -63,7 +63,7 @@ export const InServerSettings: Story = {
     <ServerSettingsStory
       settings={{
         ...serverSettingsArgs(),
-        instanceTransfer: { onSignIn: fn(), history: true, fullCopy: true },
+        instanceTransfer: { onSignIn: fn(), history: true, fullCopy: true, tables: true },
         initialSection: "transfer",
       }}
     />
@@ -74,7 +74,11 @@ export const Home: Story = { name: "Which computer", render: () => <Stage args={
 
 export const Export: Story = {
   name: "Export",
-  render: () => <Stage args={viewArgs({ screen: "export", historyAvailable: true, fullCopyAvailable: true })} />,
+  render: () => (
+    <Stage
+      args={viewArgs({ screen: "export", historyAvailable: true, fullCopyAvailable: true, tablesAvailable: true })}
+    />
+  ),
 };
 
 export const ExportOlderHost: Story = {
@@ -169,7 +173,10 @@ export const CopyInServerSettings: Story = {
     <ServerSettingsStory
       settings={{
         ...serverSettingsArgs(),
-        instanceTransfer: { onSignIn: fn(), copy: { servers: STORY_SERVERS, onOpenServer: fn() } },
+        instanceTransfer: {
+          onSignIn: fn(),
+          copy: { servers: STORY_SERVERS, movesTables: () => true, onOpenServer: fn() },
+        },
         initialSection: "transfer",
       }}
     />

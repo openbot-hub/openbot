@@ -59,6 +59,7 @@ export interface CopyAgentsDialogProps {
   result: InstanceTransferResult | null;
   error: string | null;
   includeFiles: boolean;
+  tablesAvailable?: boolean | undefined;
   onIncludeFilesChange: (includeFiles: boolean) => void;
   onCopy: (agentIds: string[]) => void;
   onOpenServer?: (() => void) | undefined;
@@ -251,7 +252,11 @@ export function CopyAgentsDialog(props: CopyAgentsDialogProps) {
                     disabled={busy()}
                     onChange={(on: boolean) => props.onIncludeFilesChange(on)}
                     label={t("settings.transfer.part.files")}
-                    description={t("settings.transfer.part.filesDescription")}
+                    description={t(
+                      props.tablesAvailable
+                        ? "settings.transfer.part.filesTablesDescription"
+                        : "settings.transfer.part.filesDescription",
+                    )}
                   />
                 </ItemGroup>
               </Show>

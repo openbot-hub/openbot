@@ -1960,6 +1960,8 @@ export const messages = {
   "mobile.server.transfer.includeFiles": "Çalışma alanı dosyalarını dahil et",
   "mobile.server.transfer.includeFilesNote":
     "Ajanlarınızın oluşturduğu dosyalar ve paylaşılan klasör. Küçük bir dosya için kapatın. Telefondan gelen bir dosya 100 MB'tan küçük olmalıdır.",
+  "mobile.server.transfer.includeFilesTablesNote":
+    "Ajanlarınızın oluşturduğu dosyalar, paylaşılan klasör ve ajanların tabloları. Küçük bir dosya için kapatın. Telefondan gelen bir dosya 100 MB'tan küçük olmalıdır.",
   "mobile.server.transfer.includeSettings": "Sunucu ayarlarını dahil et",
   "mobile.server.transfer.includeSettingsNote":
     "MCP sunucuları, özel model sağlayıcıları, kenar çubuğu bölümleri ve rutin akışları.",

@@ -126,6 +126,11 @@ export const messages = {
   "error.import.transferValuesCleared":
     "{name}: ערכים שעשויים להכיל סוד הוסרו מהארגומנטים או מהכתובת שלו. יש להזין אותם שוב בהגדרות.",
   "error.import.transferSharedKept": "{number} קבצים בתיקייה Shared כבר נמצאים כאן, ולכן הם נשמרים כפי שהם.",
+  "error.import.transferTablesLeft": "הקובץ מכיל רק את הטבלאות של הסוכנים שיוצאו. הטבלאות האלה אינן בו: {names}",
+  "error.import.transferTablesKept": "בשרת הזה כבר יש טבלאות בשמות האלה, ולכן הטבלאות שבקובץ לא נוספו: {names}",
+  "error.import.transferTablesNotAdded":
+    "הטבלאות האלה לא נוספו, כי חסר סוכן או חסרה טבלה שהן צריכות, או כי בשרת הזה יש יותר מדי טבלאות: {names}",
+  "error.import.transferTablesSkipped": "לא ניתן היה להעתיק את הטבלאות של הסוכנים. הן עדיין נמצאות בשרת שממנו ייצאתם.",
   "error.import.transferPartSkipped":
     "לא ניתן היה לייבא חלקים מהקובץ. החלקים האחרים נמצאים בשרת הזה, לכן אל תייבאו את הקובץ שוב.",
   "error.import.transferStalled": "ההעלאה נעצרה כי השרת לא ענה. בדוק את החיבור ונסה שוב.",

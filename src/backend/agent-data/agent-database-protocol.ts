@@ -42,13 +42,30 @@ interface AgentDatabaseIndexCheck {
   databasePath: string;
 }
 
+export type AgentTableLeftOutReason = "owner" | "name-taken" | "table-limit" | "needs-another";
+
+export interface AgentDatabaseCopyTables {
+  kind: "copy-tables";
+  id: number;
+  databasePath: string;
+  targetPath: string;
+  newTarget: boolean;
+  owners: [from: string, to: string][];
+  maxTables: number | null;
+  limits: AgentDatabaseLimits;
+}
+
 export type AgentDatabaseRequest =
   | AgentDatabaseStatement
   | AgentDatabaseClose
   | AgentDatabaseIntegrityCheck
-  | AgentDatabaseIndexCheck;
+  | AgentDatabaseIndexCheck
+  | AgentDatabaseCopyTables;
 
-export type AgentDatabaseRequestInput = Omit<AgentDatabaseStatement, "id"> | Omit<AgentDatabaseClose, "id">;
+export type AgentDatabaseRequestInput =
+  | Omit<AgentDatabaseStatement, "id">
+  | Omit<AgentDatabaseClose, "id">
+  | Omit<AgentDatabaseCopyTables, "id">;
 
 export interface AgentDatabaseRows {
   columns: string[];
@@ -84,6 +101,7 @@ export const AGENT_DATABASE_LIMITS = {
   maxPageCount: 65_536,
   statementDeadlineMs: 5_000,
   writeDeadlineMs: 30_000,
+  copyDeadlineMs: 120_000,
   hostStartDeadlineMs: 15_000,
   indexCheckDeadlineMs: 20_000,
   indexCheckDeadlinePerGigabyteMs: 20_000,

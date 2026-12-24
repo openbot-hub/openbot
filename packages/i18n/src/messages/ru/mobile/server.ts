@@ -2169,6 +2169,8 @@ export const messages = {
   "mobile.server.transfer.includeFiles": "Включить файлы рабочих пространств",
   "mobile.server.transfer.includeFilesNote":
     "Файлы, созданные агентами, и общая папка. Выключите, чтобы файл был меньше. Файл с телефона должен быть меньше 100 МБ.",
+  "mobile.server.transfer.includeFilesTablesNote":
+    "Файлы, созданные агентами, общая папка и таблицы агентов. Выключите, чтобы файл был меньше. Файл с телефона должен быть меньше 100 МБ.",
   "mobile.server.transfer.includeSettings": "Включить настройки сервера",
   "mobile.server.transfer.includeSettingsNote":
     "Серверы MCP, собственные провайдеры моделей, разделы боковой панели и схемы регулярных задач.",

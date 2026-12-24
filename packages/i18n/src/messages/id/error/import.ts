@@ -134,6 +134,13 @@ export const messages = {
     "{name}: nilai yang mungkin berisi rahasia telah dihapus dari argumen atau alamat. Masukkan kembali di Pengaturan.",
   "error.import.transferSharedKept":
     "Sebanyak {number} file di folder Bersama sudah ada di sini sehingga tetap dipertahankan.",
+  "error.import.transferTablesLeft":
+    "File ini hanya berisi tabel dari agen yang diekspor. Tabel berikut tidak ada di dalamnya: {names}",
+  "error.import.transferTablesKept":
+    "Server ini sudah memiliki tabel dengan nama berikut, jadi tabel dari file tidak ditambahkan: {names}",
+  "error.import.transferTablesNotAdded":
+    "Tabel berikut tidak ditambahkan karena agen atau tabel yang dibutuhkan tidak ada, atau server ini memiliki terlalu banyak tabel: {names}",
+  "error.import.transferTablesSkipped": "Tabel agen tidak dapat disalin. Tabel itu masih ada di server asal ekspor.",
   "error.import.transferPartSkipped":
     "Beberapa bagian file gagal diimpor. Bagian lainnya sudah ada di server ini. Jangan impor ulang file.",
   "error.import.transferChannelInvalid": "Saluran nomor {number} dalam file tidak valid sehingga dilewati.",

@@ -1213,6 +1213,9 @@ export const messages = {
   "settings.transfer.part.files": "ملفات مساحة العمل",
   "settings.transfer.part.filesDescription": "الملفات التي أنشأها وكلاؤك، والمجلد المشترك.",
   "settings.transfer.part.filesSize": "{size} من الملفات التي أنشأها وكلاؤك، بالإضافة إلى المجلد المشترك.",
+  "settings.transfer.part.filesTablesDescription": "الملفات التي أنشأها وكلاؤك، والمجلد المشترك، وجداول الوكلاء.",
+  "settings.transfer.part.filesTablesSize":
+    "{size} من الملفات التي أنشأها وكلاؤك، بالإضافة إلى المجلد المشترك وجداول الوكلاء.",
   "settings.transfer.part.preferences": "تفضيلات الخادم",
   "settings.transfer.part.preferencesDescription":
     "الاسم والشعار والمنطقة الزمنية والشخصية والإعدادات الافتراضية للوكلاء واختيارات النماذج وإعدادات الذاكرة والمهارات، ومستويات الإشعارات والعناصر المثبّتة لكل شخص.",

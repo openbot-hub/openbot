@@ -156,8 +156,11 @@ excuse.
 `agent-data/agent-database-host.ts` is the entry of a separate process, and the only file here that
 touches the agents' shared SQLite files. Two rules keep it that way.
 
-**Its runtime imports are limited to `node:*` and `effect`.** Every repository reference in it is an `import
-type`, which both the bundler and Node's type stripping erase. The Effect v4 migration explicitly permits Effect; no other runtime dependency is allowed.
+**Its runtime imports are limited to `node:*`, `effect` and `database/sqlite-transaction.ts`.** Every other
+repository reference in it is an `import type`, which both the bundler and Node's type stripping erase. The
+package unpacks only the host file, so `databaseHostImports` in `electron.vite.config.ts` puts
+`sqlite-transaction.ts` into it. That file must have no runtime imports, and the host imports it with its
+`.ts` extension. The Effect v4 migration explicitly permits Effect; no other runtime dependency is allowed.
 This keeps Electron and the `openbot.db` facade out of the host, and it lets a test spawn the `.ts` source under a
 real `node` and drive the true host instead of a fake.
 

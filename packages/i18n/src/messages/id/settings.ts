@@ -1152,6 +1152,8 @@ export const messages = {
   "settings.transfer.part.files": "File ruang kerja",
   "settings.transfer.part.filesDescription": "File buatan agen dan folder Bersama.",
   "settings.transfer.part.filesSize": "{size} file buatan agen, ditambah folder Bersama.",
+  "settings.transfer.part.filesTablesDescription": "File buatan agen, folder Bersama, dan tabel agen.",
+  "settings.transfer.part.filesTablesSize": "{size} file buatan agen, ditambah folder Bersama dan tabel agen.",
   "settings.transfer.part.preferences": "Preferensi server",
   "settings.transfer.part.preferencesDescription":
     "Nama, logo, zona waktu, kepribadian, pengaturan bawaan agen, pilihan model, pengaturan memori dan keahlian, serta tingkat notifikasi dan item yang disematkan tiap orang.",

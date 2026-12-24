@@ -128,6 +128,14 @@ export const messages = {
     "{name}: se quitaron de sus argumentos o de su dirección los valores que pueden contener un secreto. Vuelve a introducirlos en Ajustes.",
   "error.import.transferSharedKept":
     "{number} archivos de la carpeta compartida ya están aquí, así que se conservan tal como están.",
+  "error.import.transferTablesLeft":
+    "El archivo solo tiene las tablas de los agentes exportados. Estas tablas no están en él: {names}",
+  "error.import.transferTablesKept":
+    "Este servidor ya tiene tablas con estos nombres, así que no se añadieron las del archivo: {names}",
+  "error.import.transferTablesNotAdded":
+    "Estas tablas no se añadieron porque falta un agente o una tabla que necesitan, o porque este servidor tiene demasiadas tablas: {names}",
+  "error.import.transferTablesSkipped":
+    "No se pudieron copiar las tablas de los agentes. Siguen en el servidor desde el que exportaste.",
   "error.import.transferPartSkipped":
     "Algunas partes del archivo no se pudieron importar. Las demás partes están en este servidor, así que no vuelvas a importar el archivo.",
   "error.import.transferStalled":

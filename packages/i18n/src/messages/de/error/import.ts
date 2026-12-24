@@ -130,6 +130,14 @@ export const messages = {
     "{name}: Werte, die ein Geheimnis enthalten können, wurden aus den Argumenten oder der Adresse entfernt. Gib sie in den Einstellungen erneut ein.",
   "error.import.transferSharedKept":
     "{number} Dateien im gemeinsamen Ordner sind hier schon vorhanden und bleiben unverändert.",
+  "error.import.transferTablesLeft":
+    "Die Datei enthält nur die Tabellen der exportierten Agenten. Diese Tabellen fehlen darin: {names}",
+  "error.import.transferTablesKept":
+    "Dieser Server hat schon Tabellen mit diesen Namen, daher wurden die Tabellen aus der Datei nicht hinzugefügt: {names}",
+  "error.import.transferTablesNotAdded":
+    "Diese Tabellen wurden nicht hinzugefügt, weil ein Agent oder eine Tabelle fehlt, die sie brauchen, oder weil dieser Server zu viele Tabellen hat: {names}",
+  "error.import.transferTablesSkipped":
+    "Die Tabellen der Agenten konnten nicht kopiert werden. Sie sind noch auf dem Server, von dem du exportiert hast.",
   "error.import.transferPartSkipped":
     "Einige Teile der Datei konnten nicht importiert werden. Die anderen Teile sind auf diesem Server, also importiere die Datei nicht noch einmal.",
   "error.import.transferStalled":

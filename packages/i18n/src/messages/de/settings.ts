@@ -1141,6 +1141,10 @@ export const messages = {
   "settings.transfer.part.filesDescription": "Dateien, die deine Agenten erstellt haben, und der gemeinsame Ordner.",
   "settings.transfer.part.filesSize":
     "{size} an Dateien, die deine Agenten erstellt haben, dazu der gemeinsame Ordner.",
+  "settings.transfer.part.filesTablesDescription":
+    "Dateien, die deine Agenten erstellt haben, der gemeinsame Ordner und die Tabellen der Agenten.",
+  "settings.transfer.part.filesTablesSize":
+    "{size} an Dateien, die deine Agenten erstellt haben, dazu der gemeinsame Ordner und die Tabellen der Agenten.",
   "settings.transfer.part.preferences": "Serverpräferenzen",
   "settings.transfer.part.preferencesDescription":
     "Name, Logo, Zeitzone, Persönlichkeit, Standardwerte für Agenten, Modellauswahl, Einstellungen für Erinnerungen und Fähigkeiten sowie die Benachrichtigungsstufen und angehefteten Elemente jeder Person.",

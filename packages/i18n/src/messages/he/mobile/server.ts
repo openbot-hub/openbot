@@ -2284,6 +2284,8 @@ export const messages = {
   "mobile.server.transfer.includeFiles": "הכללת קבצים מסביבת העבודה",
   "mobile.server.transfer.includeFilesNote":
     "קבצים שהסוכנים יצרו, והתיקייה Shared. יש לכבות כדי לקבל קובץ קטן. קובץ מטלפון חייב להיות קטן מ-100 MB.",
+  "mobile.server.transfer.includeFilesTablesNote":
+    "קבצים שהסוכנים יצרו, תיקיית Shared והטבלאות של הסוכנים. יש לכבות כדי לקבל קובץ קטן. קובץ מטלפון חייב להיות קטן מ-100 MB.",
   "mobile.server.transfer.includeSettings": "הכללת הגדרות שרת",
   "mobile.server.transfer.includeSettingsNote": "שרתי MCP, ספקי מודלים מותאמים, מקטעי סרגל צד וזרימות שגרה.",
   "mobile.server.transfer.exportAgents": "סוכנים לייצוא",

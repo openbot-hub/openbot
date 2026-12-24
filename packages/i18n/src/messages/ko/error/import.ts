@@ -123,6 +123,13 @@ export const messages = {
   "error.import.transferValuesCleared":
     "{name}: 비밀 정보가 들어 있을 수 있는 값을 인수 또는 주소에서 제거했어요. 설정에서 다시 입력해 주세요.",
   "error.import.transferSharedKept": "공유 폴더의 파일 {number}개는 이미 여기에 있어서 그대로 두었어요.",
+  "error.import.transferTablesLeft":
+    "파일에는 내보낸 에이전트의 테이블만 있어요. 다음 테이블은 들어 있지 않아요: {names}",
+  "error.import.transferTablesKept":
+    "이 서버에 같은 이름의 테이블이 이미 있어서 파일의 테이블을 추가하지 않았어요: {names}",
+  "error.import.transferTablesNotAdded":
+    "필요한 에이전트나 테이블이 없거나 이 서버에 테이블이 너무 많아서 다음 테이블을 추가하지 않았어요: {names}",
+  "error.import.transferTablesSkipped": "에이전트의 테이블을 복사하지 못했어요. 내보낸 서버에는 그대로 남아 있어요.",
   "error.import.transferPartSkipped":
     "파일의 일부를 가져오지 못했어요. 나머지 부분은 이 서버에 있으니 파일을 다시 가져오지 마세요.",
   "error.import.transferStalled": "서버가 응답하지 않아 업로드가 멈췄어요. 연결을 확인한 다음 다시 시도하세요.",
