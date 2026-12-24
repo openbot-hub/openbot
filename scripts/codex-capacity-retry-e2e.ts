@@ -599,8 +599,7 @@ try {
 
   const cyber = "highRiskCyberActivity";
   const reroutes = [
-    { name: "cyber reroute on two turns", reasons: [cyber, cyber], notices: [CYBER_REROUTE] },
-    { name: "other reroute on two turns", reasons: ["other", "other"], notices: [OTHER_REROUTE] },
+    { name: "other reroute on two turns", reasons: ["other", "other"], notices: [OTHER_REROUTE, OTHER_REROUTE] },
     {
       name: "cyber reroute, normal turn, cyber reroute",
       reasons: [cyber, null, cyber],

@@ -780,6 +780,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         }
       : null;
   });
+  const errorBanners = createTurnErrorBanners();
   let resetRevocation = workspace.state.revocationRevision;
   createEffect(
     () => ({ host: workspace.state.host?.hostId, revocation: workspace.state.revocationRevision }),
@@ -789,6 +790,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       controller.setComposerErrors({});
       controller.forgetKeptVoiceRecordings();
       controller.setConversationErrors({});
+      errorBanners.forgetErrors();
       controller.setChannelDrafts({});
       controller.setThreadDrafts({});
       controller.clearTypedPromptAnswers();
@@ -2959,7 +2961,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       applyAgentLevels(hostId, levels);
     }),
   );
-  const errorBanners = createTurnErrorBanners();
   const isMainThread = (agentId: string, threadId: string) =>
     workspace.state.agents.some((agent) => agent.id === agentId && agent.threadId === threadId);
   const ownsSuggestion = (agentId: string, threadId: string) =>
@@ -3021,7 +3022,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (event.agentId && serverId) {
         const key = composerDraftKey({ agentId: event.agentId, serverId });
         const message = readableAgentError(remoteAgentError(event.message));
+        const closed = errorBanners.userClosedReroute(
+          key,
+          event.message,
+          message,
+          controller.conversationErrors()[key],
+        );
         errorBanners.noteError(key, event.message, message, event.code);
+        if (closed) return;
         controller.setConversationErrors((current) => ({ ...current, [key]: message }));
         const details = agentErrorDetails(event.message, message);
         const link = event.link;

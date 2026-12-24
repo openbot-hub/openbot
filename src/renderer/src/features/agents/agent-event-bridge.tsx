@@ -126,7 +126,7 @@ export function AgentEventBridge() {
     hostAccountsChanged,
   } = useAgents();
   const conversationController = useConversationController();
-  const { setConversationErrors, setConversationErrorRuns } = conversationController;
+  const { conversationErrors, setConversationErrors, setConversationErrorRuns } = conversationController;
   const trackPromptSuggestion = createPromptSuggestionTracker(conversationController);
   const { setUiErrors } = useUiErrors();
   const agentTasks = useAgentTasks();
@@ -538,7 +538,9 @@ export function AgentEventBridge() {
         if (agentId) {
           const key = composerDraftKey({ agentId, serverId: activeServerId() });
           const message = readableAgentError(shownError);
+          const closed = errorBanners.userClosedReroute(key, event.message, message, conversationErrors()[key]);
           errorBanners.noteError(key, event.message, message, event.code);
+          if (closed) return;
           setConversationErrors((current) => ({ ...current, [key]: message }));
           const provider = event.provider ? providerDisplayName(event.provider) : null;
           const run =

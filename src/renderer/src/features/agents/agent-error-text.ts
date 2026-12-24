@@ -20,8 +20,7 @@ const RETRY_NOTICE_KEYS: ReadonlySet<string> = new Set([
   "error.backend.turnStartUnconfirmed",
 ]);
 
-const WARNING_NOTICE_KEYS: ReadonlySet<string> = new Set([
-  ...RETRY_NOTICE_KEYS,
+const REROUTE_NOTICE_KEYS: ReadonlySet<string> = new Set([
   "error.backend.providerModelRerouted",
   "error.backend.providerModelReroutedCyber",
 ]);
@@ -56,8 +55,12 @@ function isRetryNotice(message: string): boolean {
   return matchingSourceKeys(message.trim()).some((sourceKey) => RETRY_NOTICE_KEYS.has(sourceKey));
 }
 
+function isRerouteNotice(message: string): boolean {
+  return matchingSourceKeys(message.trim()).some((sourceKey) => REROUTE_NOTICE_KEYS.has(sourceKey));
+}
+
 export function isWarningNotice(message: string): boolean {
-  return matchingSourceKeys(message.trim()).some((sourceKey) => WARNING_NOTICE_KEYS.has(sourceKey));
+  return isRetryNotice(message) || isRerouteNotice(message);
 }
 
 function isCompactionRetryNotice(message: string): boolean {
@@ -75,6 +78,13 @@ export function createTurnErrorBanners() {
   >();
   const keptThroughNextTurn = new Set<string>();
   return {
+    forgetErrors(): void {
+      errors.clear();
+      errorsBeforeTurn.clear();
+    },
+    userClosedReroute(key: string, message: string, readable: string, shown: string | undefined): boolean {
+      return shown === undefined && errors.get(key) === readable && isRerouteNotice(message);
+    },
     noteError(key: string, message: string, readable: string, code?: string): void {
       errors.set(key, readable);
       errorsBeforeTurn.delete(key);
