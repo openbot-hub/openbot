@@ -1219,6 +1219,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   readonly #turnContext: TurnContext;
   readonly #threadResumes = new Map<string, Deferred.Deferred<void, ProviderClientOperationError>>();
   readonly #lostWork = new Map<string, LostThreadWork>();
+  readonly #lostWorkWakes = new Map<string, readonly (string | null)[]>();
   readonly #missingSessions = new Set<string>();
   readonly #sandboxlessThreads = new Set<string>();
   readonly #turnEndUsage = new Map<string, ClaudeTurnEndUsage>();
@@ -1382,6 +1383,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#running = false;
     for (const threadId of this.#lostWork.keys()) this.#keepUntoldLostWork(threadId);
     this.#lostWork.clear();
+    this.#lostWorkWakes.clear();
     this.#sandboxlessThreads.clear();
     const prepared = [...this.#prepared.values()];
     this.#prepared.clear();
@@ -1472,12 +1474,25 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   }
 
   turnsWithOpenWork(): string[] {
-    return [...this.#threads.ids()].flatMap((id) => {
+    const live = [...this.#threads.ids()].flatMap((id) => {
       const runtime = this.#threads.get(id);
       if (!runtime) return [];
-      const running = runtime.backgroundRoster.map((task) => runtime.taskTurns.get(task.id));
-      return [...running, ...runtime.endedTaskTurns, ...(runtime.activeTurn?.origins ?? [])].filter(isString);
+      const tasks = [...runtime.backgroundRoster, ...runtime.unreportedTasks];
+      const origins = tasks.map((task) => runtime.taskTurns.get(task.id));
+      return [...origins, ...runtime.endedTaskTurns, ...(runtime.activeTurn?.origins ?? [])];
     });
+    return [...live, ...[...this.#lostWorkWakes.values()].flat()].filter(isString);
+  }
+
+  skipLostWorkWake(threadId: string): void {
+    this.#lostWorkWakes.delete(threadId);
+  }
+
+  #keepLostWork(runtime: ThreadRuntime, joinsNextTurn = false): void {
+    const work = lostBackgroundWork(runtime);
+    if (!work) return;
+    this.#lostWork.set(runtime.id, { runtime, work, ...(joinsNextTurn ? { joinsNextTurn: true as const } : {}) });
+    this.#lostWorkWakes.set(runtime.id, work.origins);
   }
 
   holdsBackgroundWork(threadId: string): Effect.Effect<boolean, ProviderClientOperationError> {
@@ -1577,10 +1592,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     const lost = this.#lostWork.get(threadId);
     if (!lost?.joinsNextTurn) this.#lostWork.delete(threadId);
-    if (!lost || !this.#running || !this.#threads.isReleased(threadId)) return;
+    if (!lost || !this.#running || !this.#threads.isReleased(threadId)) return this.skipLostWorkWake(threadId);
     yield* this.#threads
       .keepOpen(threadId, () => this.#openLostWorkTurn(threadId, lost))
-      .pipe(toProviderClientOperationError);
+      .pipe(toProviderClientOperationError, Effect.ensuring(Effect.sync(() => this.skipLostWorkWake(threadId))));
   });
 
   readonly #openLostWorkTurn = Effect.fn("ClaudeAgentClient.openLostWorkTurn")(function* (
@@ -1622,6 +1637,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (lost) rememberBackgroundStop(threadId, "toolsChanged", lost.tasks);
     } else untoldBackgroundStops.delete(threadId);
     this.#lostWork.delete(threadId);
+    this.skipLostWorkWake(threadId);
     this.#sandboxlessThreads.delete(threadId);
     if (!resumes) {
       this.#turnContext.forget(threadId);
@@ -3695,6 +3711,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.nextTurnId = null;
     runtime.awaitsResultTurn = false;
     runtime.unreportedTasks = [];
+    this.skipLostWorkWake(runtime.id);
     startClaudePlanTurn(runtime.plan);
     this.#threads.holdForTurn(runtime);
     this.emit("notification", {
@@ -3964,8 +3981,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       noSandbox ? "Claude cannot start its sandbox for a Workspace only thread." : "A Claude query failed.",
       { threadId: runtime.id, error: redactText(String(error)) },
     );
-    const lost = lostBackgroundWork(runtime);
-    if (lost) this.#lostWork.set(runtime.id, { runtime, work: lost });
+    this.#keepLostWork(runtime);
     if (noSandbox && !runtime.config.persistSession && !runtime.activeTurn) this.#sandboxlessThreads.add(runtime.id);
     yield* runtime.config.persistSession
       ? this.#threads.releaseNow(runtime)
@@ -5124,8 +5140,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.activeTurn = null;
     runtime.lastCompletedTurnId = status === "completed" ? turn.id : null;
     if (credentialReplaced && runtime.config.persistSession && !processEnds) {
-      const lost = lostBackgroundWork(runtime);
-      if (lost) this.#lostWork.set(runtime.id, { runtime, work: lost, joinsNextTurn: true });
+      this.#keepLostWork(runtime, true);
       queryLogger.info("Closed a Claude query whose replaced API key was refused.", {
         threadId: runtime.id,
         backgroundTasks: runtime.backgroundTasks,
