@@ -326,7 +326,7 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
   firstUrl: string | undefined,
 ) {
   let url = firstUrl;
-  const latest: { read: ClientBrowserResult | null; refused: boolean } = { read: null, refused: false };
+  const latest: { read: ClientBrowserResult | null } = { read: null };
   const run = yield* runBrowserScript({
     script: args.script,
     timeoutMs: args.timeoutMs ?? BROWSER_SCRIPT_DEFAULT_TIMEOUT_MS,
@@ -344,20 +344,14 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
           status: "error",
           error: command === UNSUPPORTED ? SCRIPT_UNSUPPORTED : command,
         });
-      if (latest.refused && action !== "navigate")
-        return Effect.succeed<BrowserStepOutcome>({ status: "error", error: BROWSER_REFUSES_PAGE });
       latest.read = null;
       return call(command).pipe(
         Effect.map((result): BrowserStepOutcome => {
-          latest.refused = false;
           if (result.tab) url = result.tab.url;
           if (action === "snapshot") latest.read = result;
           return action === "snapshot" ? { status: "ok", value: result.text } : { status: "ok" };
         }),
-        Effect.catchTag("ClientBrowserFailed", (error) => {
-          latest.refused ||= refusesPage(error);
-          return Effect.succeed(stepOutcome(error, explain));
-        }),
+        Effect.catchTag("ClientBrowserFailed", (error) => Effect.succeed(stepOutcome(error, explain))),
       );
     },
   });
@@ -374,7 +368,7 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
   };
   const ended = run.status === "tab_closed" || run.status === "user_control" || run.status === "dialog";
   const final =
-    args.finalSnapshot === false || ended || latest.refused
+    args.finalSnapshot === false || ended
       ? []
       : latest.read
         ? toolResult(memberId, chrome, valueIsRead ? { ...latest.read, text: "" } : latest.read)
