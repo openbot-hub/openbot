@@ -34,7 +34,7 @@ export function withOpenBotSource(address: string): string {
 
 export function mailLinkAddress(address: string): string | null {
   const url = parsedUrl(address);
-  if (url?.protocol !== "mailto:" || url.pathname.includes("&") || !safeMailRecipients(url.pathname)) return null;
+  if (url?.protocol !== "mailto:" || !safeMailRecipients(url.pathname)) return null;
   const fields: string[] = [];
   for (const pair of url.search.replace(/^\?/u, "").split("&")) {
     const [encodedName = ""] = pair.split("=", 1);
