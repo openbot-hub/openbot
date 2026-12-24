@@ -88,6 +88,7 @@ import { HOST_AGENT_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/host-a
 import { HOST_MEMBER_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/host-member-update-v1";
 import { HOST_PERSONALITY_ROUTES } from "@openbot/contracts/team-protocol/host-personality-v1";
 import { HOST_RELEASE_ROUTES } from "@openbot/contracts/team-protocol/host-release-v1";
+import { HOST_REMOTE_CONTROL_POLICY_ROUTES } from "@openbot/contracts/team-protocol/host-remote-control-policy-v1";
 import { HOST_SHARED_INSTRUCTIONS_ROUTES } from "@openbot/contracts/team-protocol/host-shared-instructions-v1";
 import { HOST_SIGNAL_HOME_ROUTES } from "@openbot/contracts/team-protocol/host-signal-home-v1";
 import { HOST_TIMEZONE_ROUTES } from "@openbot/contracts/team-protocol/host-timezone-v1";
@@ -142,6 +143,7 @@ import { ROUTINE_CHECK_SCRIPTS_ROUTES } from "@openbot/contracts/team-protocol/r
 import { ROUTINE_END_TIMES_ROUTES } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import { ROUTINE_FLOW_STOP_ROUTES } from "@openbot/contracts/team-protocol/routine-flow-stop-v1";
 import { ROUTINE_FLOWS_ROUTES } from "@openbot/contracts/team-protocol/routine-flows-v1";
+import { ROUTINE_MODELS_ROUTES } from "@openbot/contracts/team-protocol/routine-models-v1";
 import { ROUTINE_PAUSE_REASONS_ROUTES } from "@openbot/contracts/team-protocol/routine-pause-reasons-v1";
 import { ROUTINE_RECOVERY_ROUTES } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_ROUTES } from "@openbot/contracts/team-protocol/routine-results-v1";
@@ -210,6 +212,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   ROUTINE_PAUSE_REASONS_ROUTES.list,
   ROUTINE_CHECK_SCRIPTS_ROUTES.list,
   ROUTINE_END_TIMES_ROUTES.list,
+  ROUTINE_MODELS_ROUTES.list,
   AGENT_ACTIVE_QUEUES_ROUTES.list,
   ROUTINES_ONCE_ROUTES.list,
   HOST_UPDATE_ROUTES.status,
@@ -223,6 +226,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   HOST_AGENT_LIMIT_ROUTES.settings,
   HOST_PERSONALITY_ROUTES.settings,
   HOST_SHARED_INSTRUCTIONS_ROUTES.settings,
+  HOST_REMOTE_CONTROL_POLICY_ROUTES.settings,
   AGENT_MEMORY_LIMIT_ROUTES.settings,
   AGENT_SKILL_LIMIT_ROUTES.settings,
   NEW_AGENT_SKILLS_ROUTES.settings,

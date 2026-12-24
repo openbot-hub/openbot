@@ -352,6 +352,8 @@ export const messages = {
     "يحتاج هذا المزوّد إلى IPv6، وIPv6 متوقف على هذا الكمبيوتر. شغّل IPv6 ثم حاول مرة أخرى. في WSL، احذف ipv6.disable=1 من .wslconfig وشغّل wsl --shutdown.",
   "error.provider.windowsBlocked":
     "منعت إعدادات أمان Windows، مثل التحكم الذكي في التطبيقات، هذا المزوّد من البدء. استخدم مزوّدًا آخر.",
+  "error.provider.windowsBlockedStart":
+    "ربما منع Windows أو برنامج أمان على الكمبيوتر الذي يشغّل OpenBot بدء {provider}، مثل التحكم الذكي في التطبيقات أو برنامج مكافحة فيروسات. حاول مرة أخرى. إذا فشل مجددًا، فاستخدم مزوّدًا آخر.",
   "error.provider.windowsBlockedUpdate":
     "حظر Windows أو برنامج أمان على هذا الكمبيوتر، مثل التحكم الذكي في التطبيقات أو برنامج مكافحة فيروسات، ملفًا من الإصدار الجديد من {provider}. يواصل OpenBot استخدام الإصدار الحالي.",
   "error.provider.opencodeDatabaseNewer":
@@ -630,6 +632,10 @@ export const messages = {
   "error.provider.acpSignInFailedReason": "لم يكتمل تسجيل الدخول: {reason}",
   "error.provider.acpSignInNetwork":
     "تعذّر على تسجيل الدخول الوصول إلى خادم المزوّد. تحقّق من اتصال الشبكة وإعدادات DNS في الكمبيوتر الذي يشغّل OpenBot، ثم حاول مرة أخرى.",
+  "error.provider.cursorBrowserOpenFailed":
+    "تعذّر على Cursor فتح صفحة تسجيل الدخول في متصفحك. اختر «تسجيل الدخول برمز» لفتح الصفحة من OpenBot، أو اتصل باستخدام مفتاح API من Cursor.",
+  "error.provider.cursorSignInUnfinished":
+    "لم يكتمل تسجيل الدخول إلى Cursor. حاول مرة أخرى. إذا فشل مرة أخرى، فتأكد من أن شبكة VPN أو برنامج مكافحة الفيروسات لا يحظر Cursor على هذا الكمبيوتر.",
   "error.provider.acpSignOutFailed": "لم يكتمل تسجيل الخروج.",
   "error.provider.acpSignOutFailedReason": "لم يكتمل تسجيل الخروج: {reason}",
   "error.provider.acpSignInMethodMissing":
@@ -788,6 +794,8 @@ export const messages = {
     "تعذّر على OpenBot الاتصال بمزوّد النموذج. تحقق من اتصال الشبكة للحاسوب الذي يشغّل OpenBot، ثم أعد المحاولة.\n{detail}",
   "error.provider.piToolInvalid": "أرجعت الأداة نتيجة غير صالحة.",
   "error.provider.piSignIn": "استخدم /login في Pi على الحاسوب المضيف. أغلق Pi عند اكتمال تسجيل الدخول.",
+  "error.provider.piSetup":
+    "لا يملك Pi أي نموذج بعد. افتح المزوّدون (إعدادات الخادم > المزوّدون على الخادم)، وافتح «مزوّد مخصص»، وانقر «إضافة»، واضبط «يعمل على» على Pi. على الخادم، يفعل ذلك المالك أو المسؤول في تطبيق سطح المكتب أو تطبيق الويب. يمكنك أيضًا استخدام /login في Pi على الحاسوب المضيف. أغلق Pi عند اكتمال تسجيل الدخول.",
   "error.provider.museBusy": "جلسة Muse Code مشغولة.",
   "error.provider.museStopped": "عميل Muse Code لا يعمل.",
   "error.provider.museUnexpectedProvider": "أرجع Muse Code مزوّد نموذج غير متوقع.",
