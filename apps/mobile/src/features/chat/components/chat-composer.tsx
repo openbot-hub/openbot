@@ -1,5 +1,6 @@
 import { rankAgentMentions } from "@openbot/contracts/agent-mention-rank";
 import { EVERYONE_MENTION } from "@openbot/contracts/chat-tag-references";
+import { foldSearchText } from "@openbot/contracts/search-text";
 import { GlassView } from "expo-glass-effect";
 import { router, useIsFocused } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
@@ -314,7 +315,7 @@ export const ChatComposer = memo(function ChatComposer({
     query && !skillsOnly
       ? mentionReferences
           .filter((reference) =>
-            `${reference.name} ${reference.search}`.toLocaleLowerCase().includes(query.query.trim()),
+            foldSearchText(`${reference.name} ${reference.search}`).includes(foldSearchText(query.query)),
           )
           .slice(0, 8)
       : [];

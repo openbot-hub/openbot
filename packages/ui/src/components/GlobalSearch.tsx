@@ -2,6 +2,7 @@ import { agentMentionRank } from "@openbot/contracts/agent-mention-rank";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { withChatPageTitles } from "@openbot/contracts/chat-page-links";
 import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
+import { foldSearchText, searchMatchParts, searchSnippet } from "@openbot/contracts/search-text";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   ArrowDown,
@@ -41,7 +42,7 @@ import {
 import { createScrollFades } from "./createScrollFades";
 import { GlobalSearchPlush } from "./GlobalSearchPlush";
 import { playDialogExit, trackDialogInput, trackResultHighlight, trackResultsHeight } from "./global-search-motion";
-import { matchParts, normalizedSearchText, snippetAround } from "./global-search-text";
+import { normalizedSearchText } from "./global-search-text";
 import { VirtualListbox, type VirtualRowProps } from "./VirtualListbox";
 
 const SEARCH_TABS = ["all", "agents", "channels", "messages", "files", "routines"] as const;
@@ -200,23 +201,21 @@ function resultLabel(result: ResultData): string {
 function resultSearchText(result: ResultData): string {
   switch (result.kind) {
     case "agent":
-      return normalizedSearchText(
+      return foldSearchText(
         `${result.agent.name} ${result.agent.title} ${result.agent.description} ${result.agent.preview}`,
       );
     case "channel":
-      return normalizedSearchText(result.channel.name);
+      return foldSearchText(result.channel.name);
     case "message":
-      return normalizedSearchText(
+      return foldSearchText(
         `${messagePreview(result.message)} ${result.agent.name} ${result.agent.title} ${result.agent.description}`,
       );
     case "file":
-      return normalizedSearchText(`${result.file.name} ${result.agent.name}`);
+      return foldSearchText(`${result.file.name} ${result.agent.name}`);
     case "routine":
-      return normalizedSearchText(`${result.routine.name} ${result.routine.detail}`);
+      return foldSearchText(`${result.routine.name} ${result.routine.detail}`);
     case "action":
-      return normalizedSearchText(
-        `${result.action.label} ${result.action.detail ?? ""} ${result.action.keywords ?? ""}`,
-      );
+      return foldSearchText(`${result.action.label} ${result.action.detail ?? ""} ${result.action.keywords ?? ""}`);
   }
 }
 
@@ -391,7 +390,7 @@ function createRemoteSearch<T>(
 
 function Highlighted(props: { text: string; query: string }) {
   return (
-    <For each={matchParts(props.text, props.query)} keyed={false}>
+    <For each={searchMatchParts(props.text, props.query)} keyed={false}>
       {(part) => (
         <Show when={part().match} fallback={part().text}>
           <mark class="global-search-match">{part().text}</mark>
@@ -504,7 +503,7 @@ function MessageResultRow(props: { result: MessageResult; query: string }) {
         <span class="global-search-result-author">{t("conversation.globalSearch.you")}</span>
       </Show>
       <Combobox.ItemLabel class="global-search-result-detail" dir="auto">
-        <Highlighted text={snippetAround(messagePreview(props.result.message), props.query)} query={props.query} />
+        <Highlighted text={searchSnippet(messagePreview(props.result.message), props.query)} query={props.query} />
       </Combobox.ItemLabel>
       <span class="global-search-result-time">{props.result.message.time}</span>
     </>
@@ -657,7 +656,7 @@ export function GlobalSearch(props: GlobalSearchProps) {
   );
 
   const sections = createMemo<GlobalSearchSection[]>(() => {
-    const value = normalizedQuery();
+    const value = foldSearchText(query());
     const category = tab();
     const list = (key: SectionKey, items: GlobalSearchResult[]) => [section(key, items)];
     const remote = (search: RemoteSearch<unknown>, limit?: number) => ({

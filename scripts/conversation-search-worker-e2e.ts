@@ -385,6 +385,57 @@ try {
   );
   check("search skips automatic next-step notices before pagination and keeps final stops and quotations");
 
+  const capitalWords = ["Łukasz", "Über", "Москва", "ΟΔΟΣ", "İstanbul", "CAFÉ"];
+  database.persistConversationChanges({
+    agentId: agentIds[5] ?? "",
+    threadId,
+    activeTurnId: null,
+    changedMessages: capitalWords.map((word, index) => ({
+      id: `capital-${index}`,
+      author: "user",
+      text: `${word} tomorrow at  ${word}`,
+      attachments: [
+        {
+          id: `file-${index}`,
+          name: `${word}  plan.pdf`,
+          size: 1,
+          kind: "file",
+          mimeType: "application/pdf",
+          previewKind: "pdf",
+          previewUrl: null,
+        },
+      ],
+      status: "completed",
+      createdAt: continuation.createdAt,
+    })),
+    eventType: "thread.history-imported",
+  });
+  for (const pass of ["pending", "indexed"]) {
+    for (const [index, word] of capitalWords.entries()) {
+      for (const query of [word, word.toLowerCase(), word.slice(0, 2), `${word} tomorrow at ${word}`]) {
+        const page = await run(worker, { query, agentId: agentIds[5], limit: 100 });
+        assert.ok(
+          page.results.some(({ message }) => message.id === `capital-${index}`),
+          `A ${pass} message with ${word} is not found with ${query}.`,
+        );
+      }
+    }
+    await database.messageSearchIndexed();
+  }
+  check("search finds words with a capital letter outside A to Z, before and after the index has them");
+
+  const plainNames = ["lukasz", "uber", "москва", "οδος", "istanbul", "cafe"];
+  for (const [index, name] of plainNames.entries()) {
+    for (const query of [name, capitalWords[index] ?? "", `${name} plan`]) {
+      assert.deepEqual(
+        database.searchConversationFiles(query).results.map(({ messageId }) => messageId),
+        [`capital-${index}`],
+        `The file search does not find only ${capitalWords[index]} with ${query}.`,
+      );
+    }
+  }
+  check("file search finds names with accents from plain letters and from the exact name");
+
   const holder = new DatabaseSync(database.path);
   holder.exec("PRAGMA busy_timeout = 100");
   holder.exec("BEGIN IMMEDIATE");

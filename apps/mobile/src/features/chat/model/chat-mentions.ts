@@ -4,6 +4,7 @@ import {
   EVERYONE_MENTION,
   serializeChatTagReference,
 } from "@openbot/contracts/chat-tag-references";
+import { foldLetters } from "@openbot/contracts/search-text";
 
 export function mentionDraft(source: string) {
   let cursor = 0;
@@ -58,7 +59,7 @@ export function mentionQuery(source: string, cursor: number) {
 
 export function matchesEveryone(query: string, label: string): boolean {
   const typed = query.trimStart();
-  return EVERYONE_MENTION.slice(1).startsWith(typed) || label.toLocaleLowerCase().startsWith(typed);
+  return EVERYONE_MENTION.slice(1).startsWith(typed) || foldLetters(label).startsWith(foldLetters(typed));
 }
 
 export function everyoneAddressed(query: string): boolean {

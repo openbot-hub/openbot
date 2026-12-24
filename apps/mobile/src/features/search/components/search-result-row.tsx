@@ -1,3 +1,4 @@
+import { searchMatchParts, searchSnippet } from "@openbot/contracts/search-text";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -7,12 +8,7 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { openChatFromPane, useChatListPane } from "@/features/agents/components/chat-list-pane-context";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
 import { showsAsImage } from "@/features/chat/model/attachment-groups";
-import {
-  type MobileSearchResult,
-  type MobileSearchSettingId,
-  mobileSearchMatchParts,
-  mobileSearchSnippet,
-} from "@/features/search/model/mobile-search";
+import type { MobileSearchResult, MobileSearchSettingId } from "@/features/search/model/mobile-search";
 import { usePushFromAgentList } from "@/features/servers/model/drawer-navigation";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
@@ -51,7 +47,7 @@ const AVATAR_SIZE = 44;
 
 function Highlighted({ text, query }: { text: string; query: string }) {
   let start = 0;
-  return mobileSearchMatchParts(text, query).map((part) => {
+  return searchMatchParts(text, query).map((part) => {
     const key = start;
     start += part.text.length;
     return part.match ? (
@@ -240,7 +236,7 @@ export function MobileSearchResultRow({
       });
   };
   const snippet = useMemo(
-    () => (result.kind === "message" ? mobileSearchSnippet(result.text, query) : ""),
+    () => (result.kind === "message" ? searchSnippet(result.text, query, 40) : ""),
     [result, query],
   );
 

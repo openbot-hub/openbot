@@ -7,6 +7,7 @@ import {
 } from "@openbot/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { DraftAttachment } from "@openbot/contracts/ipc";
+import { foldSearchText, searchMatchParts, searchSnippet } from "@openbot/contracts/search-text";
 import { AppWindow, ArrowRightToLine, Badge, Blocks, Button, Listbox, Puzzle, Split, UsersRound } from "@openbot/ui";
 import { usesTouchLayout } from "@openbot/ui/utils";
 import { Dynamic, type JSX, Portal } from "@solidjs/web";
@@ -21,7 +22,6 @@ import {
   Show,
   untrack,
 } from "solid-js";
-import { normalizedSearchText, snippetAround } from "../../components/global-search-text";
 import { plainTextDirectionOverride } from "../../content-direction";
 import type {
   ComposerAgent,
@@ -91,7 +91,7 @@ import {
   syncSkillTokens,
   truncateComposerValue,
 } from "./composer-tokens";
-import { matchParts, trackEnteringPickerRows, trackPickerScrollFades } from "./mention-picker-motion";
+import { trackEnteringPickerRows, trackPickerScrollFades } from "./mention-picker-motion";
 import { type SendShortcut, submitsOnEnter } from "./send-shortcut";
 
 type PendingPaste = Promise<ComposerPasteResult | undefined> | undefined;
@@ -245,18 +245,17 @@ export function ComposerEditor(props: ComposerEditorProps) {
     return rankAgentMentions(others, mention()?.query ?? "");
   });
   const matchesEveryone = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const query = foldSearchText(mention()?.query ?? "");
     if (!props.everyoneMention) return false;
     return (
-      EVERYONE_MENTION.slice(1).startsWith(query) || t("composer.picker.everyone").toLocaleLowerCase().startsWith(query)
+      EVERYONE_MENTION.slice(1).startsWith(query) || foldSearchText(t("composer.picker.everyone")).startsWith(query)
     );
   });
   const matchingAttachments = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const query = foldSearchText(mention()?.query ?? "");
     const referencedIds = attachmentReferenceIds(props.value);
     return (props.attachments ?? []).filter(
-      (attachment) =>
-        !referencedIds.has(attachment.id) && (!query || attachment.name.toLocaleLowerCase().includes(query)),
+      (attachment) => !referencedIds.has(attachment.id) && (!query || foldSearchText(attachment.name).includes(query)),
     );
   });
   const usableSkills = createMemo(() =>
@@ -267,7 +266,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const skillProblems = createMemo(() => {
     const context = mention();
     if (context?.trigger !== "$") return [];
-    const query = context.query.trim().toLocaleLowerCase();
+    const query = foldSearchText(context.query);
     return (props.skills ?? []).flatMap(({ problem, ...skill }) =>
       problem !== undefined && skill.enabled !== false && skillMatchRank(skill, query) !== null
         ? [{ name: skill.name, problem }]
@@ -275,7 +274,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
     );
   });
   const matchingSkills = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const query = foldSearchText(mention()?.query ?? "");
     const ranked = usableSkills().flatMap((skill) => {
       const rank = skillMatchRank(skill, query);
       return rank === null ? [] : [{ skill, rank }];
@@ -292,13 +291,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
     }));
   });
   const matchingMcpServers = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const query = foldSearchText(mention()?.query ?? "");
     return (props.mcpServers ?? []).filter(
-      (server) => server.enabled && (!query || server.name.toLocaleLowerCase().includes(query)),
+      (server) => server.enabled && (!query || foldSearchText(server.name).includes(query)),
     );
   });
   const matchingApps = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const query = foldSearchText(mention()?.query ?? "");
     if (!query || !props.onConnectApp) return [];
     const ranked = (props.apps ?? []).flatMap((app) => {
       const rank = appMatchRank(app, query);
@@ -320,11 +319,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
     },
   );
   const matchingTabs = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const query = foldSearchText(mention()?.query ?? "");
     return browserTabs().filter((tab) => referenceMatches({ tab }, query));
   });
   const matchingThreads = createMemo(() => {
-    const query = mention()?.query.trim().toLocaleLowerCase() ?? "";
+    const query = foldSearchText(mention()?.query ?? "");
     return threads().filter((thread) => referenceMatches({ thread }, query));
   });
   const threadSearchQuery = createMemo(() => {
@@ -358,7 +357,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   );
   const matchingThreadMessages = createMemo(() => {
     const query = threadSearchQuery();
-    const needle = normalizedSearchText(query);
+    const needle = foldSearchText(query);
     if (!needle) return [];
     const titled = new Set(matchingThreads().map((thread) => thread.id));
     const listed = new Map(threads().map((thread) => [thread.id, thread]));
@@ -368,8 +367,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
       const thread = listed.get(match.threadId);
       if (!thread || titled.has(thread.id) || rows.some((row) => row.thread.id === thread.id)) continue;
       const text = threadMessagePreview(match.body);
-      if (!normalizedSearchText(text).includes(needle)) continue;
-      rows.push({ thread, snippet: snippetAround(text, query) });
+      if (!foldSearchText(text).includes(needle)) continue;
+      rows.push({ thread, snippet: searchSnippet(text, query) });
     }
     return rows;
   });
@@ -1494,7 +1493,7 @@ function threadMessagePreview(body: string): string {
 
 function MatchedText(props: { text: string; query: string }) {
   return (
-    <For each={matchParts(props.text, props.query)}>
+    <For each={searchMatchParts(props.text, props.query)}>
       {(part) => (part.match ? <mark class="mention-picker-match">{part.text}</mark> : part.text)}
     </For>
   );

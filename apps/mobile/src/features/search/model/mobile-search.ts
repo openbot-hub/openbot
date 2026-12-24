@@ -8,6 +8,7 @@ import type {
   RoutineCalendarRoutine,
 } from "@openbot/contracts/ipc";
 import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
+import { foldSearchText } from "@openbot/contracts/search-text";
 import { isNextStepContinuationNotice } from "@openbot/team-client/conversation-visibility";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 
@@ -103,7 +104,7 @@ const ALL_SECTION_LIMIT = 3;
 const READ_ON_PAGE_LIMIT = 3;
 
 export function normalizeMobileSearchQuery(query: string): string {
-  return query.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  return query.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 export function mobileSearchSources(filter: MobileSearchFilter, query: string) {
@@ -116,7 +117,7 @@ export function mobileSearchSources(filter: MobileSearchFilter, query: string) {
 }
 
 function matches(query: string, values: readonly (string | undefined)[]): boolean {
-  return !query || values.some((value) => value !== undefined && normalizeMobileSearchQuery(value).includes(query));
+  return !query || values.some((value) => value !== undefined && foldSearchText(value).includes(query));
 }
 
 function searchableMessageText(message: ConversationMessage): string {
@@ -173,20 +174,20 @@ export function mobileSearchView({
   messages: MobileRemoteSearch<ConversationSearchResult>;
   files: MobileRemoteSearch<ConversationFileSearchResult>;
 }): MobileSearchView {
-  const normalized = normalizeMobileSearchQuery(query);
+  const folded = foldSearchText(query);
   const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
   const channelsById = new Map(channels.map((channel) => [channel.id, channel]));
 
   const agentResults = agents
-    .filter((agent) => matches(normalized, [agent.name, agent.title, agent.description, agent.preview]))
-    .map((agent) => ({ agent, rank: agentMentionRank(agent, normalized) ?? Number.MAX_VALUE }))
+    .filter((agent) => matches(folded, [agent.name, agent.title, agent.description, agent.preview]))
+    .map((agent) => ({ agent, rank: agentMentionRank(agent, folded) ?? Number.MAX_VALUE }))
     .sort((left, right) => left.rank - right.rank)
     .map(({ agent }): MobileSearchResult => ({ kind: "agent", id: `agent:${agent.id}`, agent }));
   const channelResults = channels
-    .filter((channel) => matches(normalized, [channel.name, channel.title]))
+    .filter((channel) => matches(folded, [channel.name, channel.title]))
     .map((channel): MobileSearchResult => ({ kind: "channel", id: `channel:${channel.id}`, channel }));
   const settingResults = settings
-    .filter((setting) => matches(normalized, [setting.title, setting.detail]))
+    .filter((setting) => matches(folded, [setting.title, setting.detail]))
     .map((setting): MobileSearchResult => ({ kind: "setting", id: `setting:${setting.id}`, setting }));
   const routineOwner = (owner: RoutineCalendarOwner) => {
     if (owner.kind === "agent") {
@@ -198,7 +199,7 @@ export function mobileSearchView({
   };
   const routineResults = routines.items.flatMap((routine): MobileSearchResult[] => {
     const owner = routineOwner(routine.owner);
-    if (!owner || !matches(normalized, [routine.name, owner.name])) return [];
+    if (!owner || !matches(folded, [routine.name, owner.name])) return [];
     return [{ kind: "routine", id: `routine:${routine.id}`, routine, owner }];
   });
   const messageResults =
@@ -268,7 +269,7 @@ export function mobileSearchView({
       sections = [full("settings", settingResults)];
       break;
     case "all":
-      sections = normalized
+      sections = folded
         ? [
             preview("agents", agentResults),
             preview("channels", channelResults),
@@ -290,7 +291,7 @@ export function mobileSearchView({
         ? "loading"
         : failed
           ? "error"
-          : filter === "messages" && !normalized
+          : filter === "messages" && !folded
             ? "hint"
             : "empty";
   return {
@@ -301,36 +302,4 @@ export function mobileSearchView({
     canLoadMore,
     readOn: { messages: messageState.readOn, files: fileState.readOn },
   };
-}
-
-export interface MobileSearchMatchPart {
-  text: string;
-  match: boolean;
-}
-
-export function mobileSearchMatchParts(text: string, query: string): MobileSearchMatchPart[] {
-  const needle = normalizeMobileSearchQuery(query);
-  const lowered = text.toLocaleLowerCase();
-  if (!needle || lowered.length !== text.length) return [{ text, match: false }];
-  const parts: MobileSearchMatchPart[] = [];
-  let cursor = 0;
-  let index = lowered.indexOf(needle);
-  while (index >= 0) {
-    if (index > cursor) parts.push({ text: text.slice(cursor, index), match: false });
-    parts.push({ text: text.slice(index, index + needle.length), match: true });
-    cursor = index + needle.length;
-    index = lowered.indexOf(needle, cursor);
-  }
-  if (cursor < text.length) parts.push({ text: text.slice(cursor), match: false });
-  return parts;
-}
-
-export function mobileSearchSnippet(text: string, query: string, lead = 40): string {
-  const needle = normalizeMobileSearchQuery(query);
-  const lowered = text.toLocaleLowerCase();
-  const index = needle && lowered.length === text.length ? lowered.indexOf(needle) : -1;
-  if (index <= lead) return text;
-  const start = index - lead;
-  const wordStart = text.indexOf(" ", start);
-  return `…${text.slice(wordStart >= 0 && wordStart < index ? wordStart + 1 : start)}`;
 }

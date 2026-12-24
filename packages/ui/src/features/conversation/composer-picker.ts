@@ -1,4 +1,5 @@
 import type { DraftAttachment } from "@openbot/contracts/ipc";
+import { foldSearchText } from "@openbot/contracts/search-text";
 import type { AppTextKey } from "@openbot/i18n";
 import { Bot, File, Folder, Plug, type Puzzle, ShieldCheck, Store, UsersRound } from "@openbot/ui";
 import type {
@@ -110,7 +111,7 @@ function threadStateLabel(thread: ComposerThread): keyof typeof THREAD_STATE_LAB
 export function referenceMatches(option: { tab: ComposerBrowserTab } | { thread: ComposerThread }, query: string) {
   if (!query) return true;
   const text = "tab" in option ? `${tabTitle(option.tab)} ${browserDisplayUrl(option.tab.url)}` : option.thread.title;
-  return text.toLocaleLowerCase().includes(query);
+  return foldSearchText(text).includes(query);
 }
 
 function mcpServerDescription(server: ComposerMcpServer): string | undefined {
@@ -151,7 +152,7 @@ export function pickerOptionBadge(
 const MCP_BADGE = "MCP";
 
 export function appMatchRank(app: ComposerApp, query: string): number | null {
-  const name = app.name.toLocaleLowerCase();
+  const name = foldSearchText(app.name);
   if (name.startsWith(query)) return 0;
   if (name.split(/[\s\-_]+/u).some((word) => word.startsWith(query))) return 1;
   return name.includes(query) ? 2 : null;
@@ -159,13 +160,13 @@ export function appMatchRank(app: ComposerApp, query: string): number | null {
 
 export function skillMatchRank(skill: ComposerSkill, query: string): number | null {
   if (!query) return 0;
-  const name = skill.name.toLocaleLowerCase();
-  const slug = skill.slug.toLocaleLowerCase();
+  const name = foldSearchText(skill.name);
+  const slug = foldSearchText(skill.slug);
   if (name === query || slug === query) return 0;
   if (name.startsWith(query) || slug.startsWith(query)) return 1;
   if (name.split(/[\s\-_]+/u).some((word) => word.startsWith(query))) return 2;
   if (name.includes(query) || slug.includes(query)) return 3;
-  return skill.description?.toLocaleLowerCase().includes(query) ? 4 : null;
+  return foldSearchText(skill.description ?? "").includes(query) ? 4 : null;
 }
 
 function skillDescription(skill: ComposerSkill): string | undefined {

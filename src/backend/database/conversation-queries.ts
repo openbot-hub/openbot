@@ -29,6 +29,7 @@ import {
   USAGE_READING_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { foldSearchText } from "@openbot/contracts/search-text";
 import {
   agentExclusion,
   decodeSearchCursor,
@@ -53,7 +54,7 @@ import {
   requiredStringColumn,
 } from "./database-rows";
 import { withTransaction } from "./sqlite-transaction";
-import { COLLAPSE_WHITESPACE_FUNCTION, LOWERCASE_FUNCTION } from "./text-functions";
+import { FOLD_SEARCH_TEXT_FUNCTION } from "./text-functions";
 
 export interface ConversationQueriesOptions {
   core: DatabaseCore;
@@ -824,16 +825,14 @@ export class ConversationQueries {
     requestedLimit = 50,
     excludedAgentIds: ReadonlySet<string> = new Set(),
   ): ConversationFileSearchPage {
-    const normalized = query.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+    const folded = foldSearchText(query);
     const limit = pageLimit(requestedLimit);
     const offset = cursor ? decodeSearchCursor(cursor) : 0;
     const threadId = "substr(attachment.owner_id, 1, instr(attachment.owner_id, ':') - 1)";
     const messageId = "substr(attachment.owner_id, instr(attachment.owner_id, ':') + 1)";
-    const nameFilter = normalized
-      ? `AND ${LOWERCASE_FUNCTION}(${COLLAPSE_WHITESPACE_FUNCTION}(attachment.name)) LIKE ? ESCAPE '\\'`
-      : "";
+    const nameFilter = folded ? `AND ${FOLD_SEARCH_TEXT_FUNCTION}(attachment.name) LIKE ? ESCAPE '\\'` : "";
     const exclusion = agentExclusion(excludedAgentIds);
-    const parameters = [...(normalized ? [`%${escapeLike(normalized)}%`] : []), ...exclusion.parameters];
+    const parameters = [...(folded ? [`%${escapeLike(folded)}%`] : []), ...exclusion.parameters];
     const rows = databaseRows(
       this.#core.connection
         .prepare(
