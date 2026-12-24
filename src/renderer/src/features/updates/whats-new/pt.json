@@ -30,7 +30,7 @@
       {
         "type": "fixed",
         "items": [
-          "Em um Mac com pouca memória, as novas mensagens dos agentes agora esperam na fila. Antes, os agentes podiam usar toda a memória até o Mac travar.",
+          "Em um Mac com pouca memória, as novas mensagens para os agentes agora esperam na fila. Antes, os agentes podiam usar toda a memória até o Mac travar.",
           "Uma execução de rotina não se perde mais quando o banco de dados do OpenBot está ocupado.",
           "Um chat do OpenCode não falha mais em todas as mensagens depois que o provedor do modelo recusa uma.",
           "Um provedor personalizado danificado não esconde mais todos os seus outros provedores personalizados.",

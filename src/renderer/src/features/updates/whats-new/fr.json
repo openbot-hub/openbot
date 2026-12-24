@@ -30,7 +30,7 @@
       {
         "type": "fixed",
         "items": [
-          "Sur un Mac qui manque de mémoire, les nouveaux messages des agents attendent désormais dans la file. Avant, les agents pouvaient utiliser toute la mémoire jusqu’à ce que le Mac se bloque.",
+          "Sur un Mac qui manque de mémoire, les nouveaux messages envoyés aux agents attendent désormais dans la file. Avant, les agents pouvaient utiliser toute la mémoire jusqu’à ce que le Mac se bloque.",
           "Une exécution de routine n’est plus perdue lorsque la base de données d’OpenBot est occupée.",
           "Une discussion OpenCode n’échoue plus à chaque message après que le fournisseur du modèle en a refusé un.",
           "Un fournisseur personnalisé endommagé ne masque plus tous vos autres fournisseurs personnalisés.",

@@ -28,7 +28,7 @@
       {
         "type": "fixed",
         "items": [
-          "On a Mac that is low on memory, new agent messages now wait in the queue. Before, agents could use all the memory until the Mac froze.",
+          "On a Mac that is low on memory, new messages to agents now wait in the queue. Before, agents could use all the memory until the Mac froze.",
           "A routine run is no longer lost when the OpenBot database is busy.",
           "An OpenCode chat no longer fails on every message after the model provider refuses one.",
           "One damaged custom provider no longer hides all your other custom providers.",

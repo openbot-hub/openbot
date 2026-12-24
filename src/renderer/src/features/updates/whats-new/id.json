@@ -28,7 +28,7 @@
       {
         "type": "fixed",
         "items": [
-          "Di Mac yang kekurangan memori, pesan agen baru kini menunggu dalam antrean. Sebelumnya, agen dapat menggunakan semua memori hingga Mac membeku.",
+          "Di Mac yang kekurangan memori, pesan baru untuk agen kini menunggu dalam antrean. Sebelumnya, agen dapat menggunakan semua memori hingga Mac membeku.",
           "Eksekusi rutinitas tidak lagi hilang saat database OpenBot sedang sibuk.",
           "Chat OpenCode tidak lagi gagal di setiap pesan setelah penyedia model menolak satu pesan.",
           "Satu penyedia kustom yang rusak tidak lagi menyembunyikan semua penyedia kustom Anda yang lain.",

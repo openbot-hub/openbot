@@ -30,7 +30,7 @@
       {
         "type": "fixed",
         "items": [
-          "En un Mac con poca memoria, los mensajes nuevos de los agentes esperan ahora en la cola. Antes, los agentes podían usar toda la memoria hasta que el Mac se congelaba.",
+          "En un Mac con poca memoria, los mensajes nuevos para los agentes esperan ahora en la cola. Antes, los agentes podían usar toda la memoria hasta que el Mac se congelaba.",
           "Una ejecución de rutina ya no se pierde cuando la base de datos de OpenBot está ocupada.",
           "Un chat de OpenCode ya no falla en cada mensaje después de que el proveedor del modelo rechace uno.",
           "Un proveedor personalizado dañado ya no oculta todos tus otros proveedores personalizados.",

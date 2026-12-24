@@ -30,7 +30,7 @@
       {
         "type": "fixed",
         "items": [
-          "Auf einem Mac mit wenig Arbeitsspeicher warten neue Nachrichten von Agenten jetzt in der Warteschlange. Früher konnten Agenten den ganzen Arbeitsspeicher belegen, bis der Mac einfror.",
+          "Auf einem Mac mit wenig Arbeitsspeicher warten neue Nachrichten an Agenten jetzt in der Warteschlange. Früher konnten Agenten den ganzen Arbeitsspeicher belegen, bis der Mac einfror.",
           "Eine Routine-Ausführung geht nicht mehr verloren, wenn die OpenBot-Datenbank beschäftigt ist.",
           "Ein OpenCode-Chat schlägt nicht mehr bei jeder Nachricht fehl, nachdem der Modellanbieter eine Nachricht abgelehnt hat.",
           "Ein beschädigter eigener Anbieter blendet nicht mehr alle deine anderen eigenen Anbieter aus.",

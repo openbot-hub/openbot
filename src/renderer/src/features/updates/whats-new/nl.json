@@ -28,7 +28,7 @@
       {
         "type": "fixed",
         "items": [
-          "Op een Mac met weinig geheugen wachten nieuwe berichten van agents nu in de wachtrij. Eerder konden agents al het geheugen gebruiken tot de Mac vastliep.",
+          "Op een Mac met weinig geheugen wachten nieuwe berichten aan agents nu in de wachtrij. Eerder konden agents al het geheugen gebruiken tot de Mac vastliep.",
           "Een routine-uitvoering gaat niet meer verloren wanneer de database van OpenBot bezet is.",
           "Een OpenCode-chat mislukt niet meer bij elk bericht nadat de modelaanbieder er een heeft geweigerd.",
           "Eén beschadigde aangepaste aanbieder verbergt niet langer al je andere aangepaste aanbieders.",

@@ -14,7 +14,7 @@
           "Proaktiflik’in takviminizi denetlemesine izin verin. Uygulama listesi ekranında Google Calendar veya Outlook Calendar’ı bağlayın, sonra Ayarlar › Proaktiflik › Kaynaklar bölümünde “Takvimdeki toplantıları denetle” seçeneğini açın.",
           "Hangi ajanların GitHub’ı kullanabileceğini seçin. Pazar yeri › Uygulama listesi › GitHub › Ajanlar bölümünü açın.",
           "Eski verileri otomatik olarak temizleyin. Sunucunun ayarları › Depolama alanı bölümünde “Otomatik temizlik” seçeneğini açın. Siz açana kadar kapalıdır.",
-          "Sesli konuşmayı sesinizle bitirin. “hoşça kal” veya “telefonu kapat” deyin."
+          "Sesli konuşmayı sesinizle bitirin. Şunu deyin: “hoşça kal” veya “telefonu kapat”."
         ]
       },
       {
@@ -30,7 +30,7 @@
       {
         "type": "fixed",
         "items": [
-          "Belleği az kalan bir Mac’te, ajanların yeni mesajları artık kuyrukta bekler. Önceden, ajanlar Mac donana kadar tüm belleği kullanabiliyordu.",
+          "Belleği az kalan bir Mac’te, ajanlara gönderilen yeni mesajlar artık kuyrukta bekler. Önceden, ajanlar Mac donana kadar tüm belleği kullanabiliyordu.",
           "OpenBot veritabanı meşgul olduğunda bir rutin çalıştırma artık kaybolmaz.",
           "Model sağlayıcısı bir mesajı reddettikten sonra OpenCode sohbeti artık her mesajda başarısız olmaz.",
           "Bozuk bir özel sağlayıcı artık diğer tüm özel sağlayıcılarınızı gizlemez.",

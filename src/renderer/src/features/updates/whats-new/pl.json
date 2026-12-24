@@ -28,7 +28,7 @@
       {
         "type": "fixed",
         "items": [
-          "Na Macu z małą ilością pamięci nowe wiadomości agentów czekają teraz w kolejce. Wcześniej agenci mogli zużyć całą pamięć, aż Mac się zawieszał.",
+          "Na Macu z małą ilością pamięci nowe wiadomości do agentów czekają teraz w kolejce. Wcześniej agenci mogli zużyć całą pamięć, aż Mac się zawieszał.",
           "Przebieg rutyny nie przepada już, gdy baza danych OpenBot jest zajęta.",
           "Czat OpenCode nie kończy się już błędem przy każdej wiadomości, gdy dostawca modelu odrzuci jedną z nich.",
           "Jeden uszkodzony dostawca niestandardowy nie ukrywa już wszystkich Twoich pozostałych dostawców niestandardowych.",
