@@ -2591,7 +2591,13 @@ When one window of the agent's own model has that percentage or less left, the n
 the first ready backup:
 
 - The check runs between turns, so one long turn can still reach the limit. The reading is refreshed
-  at most every 4 minutes and by the usage that Claude and Codex push during a turn.
+  at most every 4 minutes and by the usage that Claude and Codex push during a turn. The refresh uses
+  the gate of [Usage read pacing](#usage-read-pacing), so it adds no request while a view polls, and a
+  refused read waits from 5 minutes to an hour. Until then the check uses the last reading.
+- A usage endpoint can answer with an older value than the last push. Usage does not go down in one
+  window, so `LowUsageSwitch` keeps a window that was low as low until it resets (plus 30 seconds) or has
+  more than 10 points above the percentage left. Other windows use the exact percentage. This memory
+  does not survive a restart, so one early return is possible after it.
 - The percentage applies only to the agent's own model, not to its backups. A backup can use the
   same quota.
 - The return has the cause `low-usage`. The agent goes back when a reading has more left or when the

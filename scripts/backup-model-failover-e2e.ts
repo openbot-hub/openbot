@@ -3086,8 +3086,8 @@ try {
     async () => {
       await restart();
       const readings = () => readLog<{ mode: string }>(usageReadLog).length;
-      const used = (percent: number) => writeFileSync(usageReadModeFile, `used:${percent}`);
-      const readAgain = async (agentId: string, percent: number, name: string) => {
+      const used = (percent: number | string) => writeFileSync(usageReadModeFile, `used:${percent}`);
+      const readAgain = async (agentId: string, percent: number | string, name: string) => {
         used(percent);
         moveClock(5 * 60_000);
         const before = readings();
@@ -3136,6 +3136,27 @@ try {
           "claude",
           "The agent stays on its backup while usage is low.",
         );
+        await readAgain(agent.id, 88, "early-late-reading");
+        assert.equal(
+          await work(agent.id, "early-late-stays"),
+          "claude",
+          "A late reading a little above the percentage does not bring the agent back.",
+        );
+
+        const readsBefore = readings();
+        for (const name of ["early-paced-a", "early-paced-b", "early-paced-c"]) await work(agent.id, name);
+        assert.equal(readings(), readsBefore, "Messages in the same four minutes do not read the usage again.");
+        writeFileSync(usageReadModeFile, "fail");
+        moveClock(5 * 60_000);
+        await work(agent.id, "early-refused");
+        await waitFor("the refused usage read", () => readings() > readsBefore);
+        await settle();
+        assert.equal(readings(), readsBefore + 1, "The refused read runs one time.");
+        moveClock(4.5 * 60_000);
+        assert.equal(await work(agent.id, "early-refused-wait"), "claude", "The agent stays after a refused read.");
+        await settle();
+        assert.equal(readings(), readsBefore + 1, "OpenBot waits longer after a refused read.");
+        await readAgain(agent.id, 92, "early-read-again");
 
         failing([PRIMARY, BACKUP]);
         assert.equal(
@@ -3159,6 +3180,9 @@ try {
         );
         await readAgain(agent.id, 93, "early-chosen");
         assert.equal(await work(agent.id, "early-chosen-stays"), "codex", "A model that the user picks stays.");
+        await readAgain(agent.id, 88, "early-chosen-late");
+        await readAgain(agent.id, 92, "early-chosen-low");
+        assert.equal(await work(agent.id, "early-chosen-kept"), "codex", "A late reading does not end the pick.");
         await readAgain(agent.id, 0, "early-reset");
         await readAgain(agent.id, 95, "early-next");
         assert.equal(await work(agent.id, "early-next-window"), "claude", "The next low window switches again.");
@@ -3166,6 +3190,14 @@ try {
         assert.equal(await work(agent.id, "early-back"), "codex", "The agent goes back when usage is available.");
         const back = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit-ended"]);
         assert.equal(back.at(-1), sourceText("status.agent.modelReturnedWhenListed", { model: ownModel() }));
+        await readAgain(agent.id, "92+85", "early-two-windows");
+        assert.equal(await work(agent.id, "early-short-low"), "claude", "The low short window moves the agent.");
+        await readAgain(agent.id, "0+85", "early-short-reset");
+        assert.equal(
+          await work(agent.id, "early-weekly-above"),
+          "codex",
+          "A weekly window above the percentage does not hold the agent.",
+        );
 
         const ownModelListed: AgentBackupModels = {
           automatic: true,
