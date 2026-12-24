@@ -34,6 +34,7 @@ import {
 } from "./remote-desktop-runtime-artifact";
 import { remoteDesktopStreamWatchScript } from "./remote-desktop-stream-watch";
 import { RemoteWorkflowError, remoteCall } from "./remote-service-effects";
+import { sendRefusedViewerPage, viewerPageSessionId } from "./remote-viewer-refusal";
 import {
   RemoteRuntimeStartError,
   type RemoteRuntimeStartStage,
@@ -819,7 +820,12 @@ export class RemoteScreenGateway {
         response.end();
         return;
       }
-      if (!this.#viewerAuthorized(request, session)) return sendText(response, 401, "Remote viewer is not authorized.");
+      if (!this.#viewerAuthorized(request, session)) {
+        const refusal = "Remote viewer is not authorized.";
+        return viewerPageSessionId(request.method, url.pathname)
+          ? sendRefusedViewerPage(response, 401, session.snapshot.id, refusal)
+          : sendText(response, 401, refusal);
+      }
       if (!session.clientSocket && session.viewerAbsenceTimer) this.#closeWhenViewerStaysAway(session);
       if (!route.startsWith("moonlight")) return sendText(response, 404, "Remote route not found.");
       const upstreamPath = route.slice("moonlight".length) || "/";

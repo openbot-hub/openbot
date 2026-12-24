@@ -272,6 +272,32 @@ async function keepsNoPictureAfterPeerFails(page: Page, reports: ViewerReport[],
   while (!lastErrorIsNoPicture()) await once(reported, "report", { signal: AbortSignal.timeout(20_000) });
 }
 
+async function checkRefusedViewer(viewerUrl: string) {
+  const streamUrl = new URL("moonlight/stream.html", viewerUrl);
+  const page = await browser.newPage();
+  try {
+    const reported = Promise.withResolvers<ViewerReport>();
+    await page.exposeBinding("openbotNoPictureE2eReport", (_source, data: unknown) => {
+      const report = viewerReportSchema.safeParse(data);
+      if (report.success) reported.resolve(report.data);
+    });
+    await page.addInitScript(() => {
+      addEventListener("message", (event) => window.openbotNoPictureE2eReport?.(event.data));
+    });
+    const [refused, file] = await Promise.all([
+      page.goto(streamUrl.toString()),
+      fetch(new URL("moonlight/stream.js", viewerUrl)),
+    ]);
+    assert.equal(refused?.status(), 401);
+    assert.equal((await reported.promise).state, "error", "A refused stream page tells the app at once.");
+    assert.equal(file.status, 401);
+    assert.equal(await file.text(), "Remote viewer is not authorized.");
+    return { status: refused?.status(), viewerReport: await reported.promise };
+  } finally {
+    await page.close();
+  }
+}
+
 interface RelayRun {
   loads: number;
   config: RTCConfiguration | undefined;
@@ -439,6 +465,7 @@ const [windowsHost, linuxHost, sharedWindowsHost, noVideoHost, noKeyFrameHost, l
 );
 const hosts = [windowsHost, linuxHost, sharedWindowsHost, noVideoHost, noKeyFrameHost, linuxNoKeyFrameHost];
 try {
+  const refusedViewer = await checkRefusedViewer(windowsHost.viewerUrls[0] ?? "");
   const [windowsReport, linuxReport, noVideoReport, noKeyFrameReport, linuxNoKeyFrameReport, ...sharedReports] =
     await Promise.all([
       watchUntilError(windowsHost.viewerUrls[0] ?? ""),
@@ -489,6 +516,7 @@ try {
   assert.equal(await markerUntil(linuxNoKeyFrameHost.stateDirectory), null);
 
   const report = {
+    refusedViewer,
     relayRoutes: await checkRelayRoutes(),
     windows: { viewerReport: windowsReport, softwareEncoderUntil: windowsUntil, sunshineEncoder: windowsEncoder },
     windowsAfterExpiry: { sunshineEncoder: expiredEncoder },
