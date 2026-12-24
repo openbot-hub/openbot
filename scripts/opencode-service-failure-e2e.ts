@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
@@ -8,7 +8,11 @@ import { Effect } from "effect";
 import { shownFailureDetail } from "../src/backend/acp-flavor";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { CONTINUED_REQUEST_NOTE, withoutTurnContext } from "../src/backend/agent/developer-instructions";
-import { generateTextWithoutTools, ProfileGenerationFailed } from "../src/backend/agent/profile-generation";
+import {
+  generateTextWithoutTools,
+  ProfileGenerationFailed,
+  ProviderReportedError,
+} from "../src/backend/agent/profile-generation";
 import { providerResetDelayMs, reportedRetryAfter } from "../src/backend/agent/provider-diagnostics";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { refusedSessionFailure } from "../src/backend/agent/thread-items";
@@ -187,10 +191,16 @@ async function runInvalidRequestTurn(status: number, reason: string): Promise<In
 async function workflowStepError(
   name: string,
   env: Record<string, string>,
-  provider: "opencode" | "antigravity" = "opencode",
+  provider: "opencode" | "antigravity" | "grok" = "opencode",
+  closesOutputBeforeExit = false,
 ): Promise<[string, string]> {
   const executable = join(root, `step ${name}`, "bin", provider);
   await installFakeAgent(executable, "opencode-service-failure", env);
+  if (closesOutputBeforeExit) {
+    await rename(executable, `${executable}-agent`);
+    await writeFile(executable, `#!/bin/sh\n"${executable}-agent" "$@"\nexec 1>&-\nsleep 0.7\nexit 1\n`);
+    await chmod(executable, 0o755);
+  }
   const client = requireProviderDriver(provider).createClient(
     { executable, version: "2.6.6", source: "managed" },
     10_000,
@@ -330,6 +340,9 @@ try {
       workflowStepError("service failure", {}),
       workflowStepError("no answer", { FAKE_OPENCODE_PROMPT: "empty" }),
       workflowStepError("stopped", { FAKE_OPENCODE_PROMPT: "exit" }),
+      workflowStepError("stopped, exit first", { FAKE_OPENCODE_PROMPT: "exit-with-open-output" }),
+      workflowStepError("stopped, closed output first", { FAKE_OPENCODE_PROMPT: "exit" }, "opencode", true),
+      workflowStepError("no answer with a provider name", { FAKE_OPENCODE_PROMPT: "empty" }, "grok"),
       workflowStepError("output limit", refusal("output-limit", "The reply is too long.")),
       workflowStepError("out of memory", refusal("provider.internal", "CUDA out of memory")),
       workflowStepError("provider reason", refusal("unknown", "The widget is upside down.")),
@@ -343,6 +356,9 @@ try {
       "service failure": sourceText("error.provider.opencodeServiceFailure"),
       "no answer": sourceText("error.workflow.modelNoAnswer"),
       stopped: sourceText("error.workflow.modelStopped"),
+      "stopped, exit first": sourceText("error.workflow.modelStopped"),
+      "stopped, closed output first": sourceText("error.workflow.modelStopped"),
+      "no answer with a provider name": sourceText("error.workflow.modelNoAnswer"),
       "output limit": sourceText("error.provider.opencodeOutputLimitNoLowerEffort"),
       "out of memory": sourceText("error.provider.opencodeOutOfMemory"),
       "provider reason": sourceText("error.workflow.providerRefused", {
@@ -352,6 +368,20 @@ try {
       "signed out": sourceText("error.provider.antigravitySignIn"),
     },
     "A failed workflow model step says why, and keeps a reason that it showed before.",
+  );
+  const writtenOutput = sourceText("error.provider.acpProcessStoppedWithOutput", {
+    provider: "OpenCode",
+    detail: "The plugin folder is missing.",
+  });
+  assert.equal(
+    workflowGenerationError(
+      new Error(sourceText("error.agent.profileFailed"), {
+        cause: new ProviderReportedError(writtenOutput, "provider_exited"),
+      }),
+      "opencode",
+    ),
+    sourceText("error.workflow.providerRefused", { reason: writtenOutput }),
+    "What a provider wrote before it stopped stays in the step error.",
   );
 
   const usageLimitSignals = async (errorName: string): Promise<[string, string[]]> => {

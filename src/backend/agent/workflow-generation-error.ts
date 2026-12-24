@@ -31,11 +31,23 @@ export function workflowGenerationError(
   const reason = turnFailed && !ownText ? shortReason(said) : null;
   const refusal = providerRefusal(failure, reason);
   if (refusal) return refusal;
-  if (reason) return sourceText("error.workflow.providerRefused", { reason });
+  if (reason) return namedProviderCauseText(said) ?? sourceText("error.workflow.providerRefused", { reason });
   if (!ownText) return sourceText("error.workflow.modelFailed");
   if (said === sourceText("error.provider.opencodeContextFull")) return sourceText("error.workflow.inputTooLong");
   const causeCode = reported instanceof ProviderReportedError ? reported.causeCode : null;
   return stepCauseText(causeCode) ?? (isProviderText(said) ? said : sourceText("error.workflow.modelFailed"));
+}
+
+function namedProviderCauseText(said: string): string | null {
+  const keys = matchingSourceKeys(said);
+  if (keys.length !== 1) return null;
+  switch (keys[0]) {
+    case "error.provider.acpProcessStopped":
+      return sourceText("error.workflow.modelStopped");
+    case "error.provider.acpNoAnswer":
+      return sourceText("error.workflow.modelNoAnswer");
+  }
+  return null;
 }
 
 function stepCauseText(causeCode: CauseCode | null): string | null {
