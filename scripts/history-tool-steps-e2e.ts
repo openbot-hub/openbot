@@ -105,7 +105,7 @@ try {
     redact: (text) => text.replaceAll("privateValue", "•••"),
     capturedSteps: () => Effect.succeed(null),
     pageText: () => Effect.succeed(null),
-    recentThreads: () => threads,
+    recentThreads: (_agentId, _after, limit) => threads.slice(0, limit),
   });
   const page = async (
     tool: "history_search" | "history_read",
@@ -187,27 +187,36 @@ try {
   assert.match(await nextOf('"mango lassi"'), suggestsAnother, "A quoted phrase has several words.");
   assert.match(await nextOf("mango", agent.updatedAt), suggestsAnother, "A time window is not the whole history.");
   assert.doesNotMatch(await nextOf("youart"), /complete/);
-  threads = [
-    {
-      agentId: agent.id,
-      taskId: "unreadable",
-      threadId: "openbot-thread-unreadable",
-      origin: "user",
-      title: "Unreadable",
-      titleSource: "user",
-      outcome: null,
-      error: null,
-      createdAt: agent.updatedAt,
-      updatedAt: agent.updatedAt,
-      closedAt: null,
-      branch: null,
-      routineId: null,
-      workflowId: null,
-    },
-  ];
+  const thread = (name: string): AgentThreadRecord => ({
+    agentId: agent.id,
+    taskId: name,
+    threadId: `openbot-thread-${name}`,
+    origin: "user",
+    title: name,
+    titleSource: "user",
+    outcome: null,
+    error: null,
+    createdAt: agent.updatedAt,
+    updatedAt: agent.updatedAt,
+    closedAt: null,
+    branch: null,
+    routineId: null,
+    workflowId: null,
+  });
+  threads = [thread("unreadable")];
   const unread = await nextOf("mango");
   assert.match(unread, suggestsAnother, "A chat that OpenBot could not read keeps the search open.");
   assert.equal(skippedChats, 1);
+  const manyThreads = async (count: number) => {
+    threads = Array.from({ length: count }, (_, index) => thread(`empty-${index}`));
+    const response = await runCauseEffect(history.searchAll(agent.id, threadId, { query: "youart" }));
+    const item = response.contentItems[0];
+    assert.ok(item?.type === "inputText");
+    const { messages, more, searchedNewestChats } = JSON.parse(item.text);
+    return { found: messages.length, more, searchedNewestChats };
+  };
+  assert.deepEqual(await manyThreads(8), { found: 1, more: false, searchedNewestChats: undefined });
+  assert.deepEqual(await manyThreads(9), { found: 1, more: true, searchedNewestChats: 8 });
   await mkdir(out, { recursive: true });
   await writeFile(
     join(out, "report.json"),

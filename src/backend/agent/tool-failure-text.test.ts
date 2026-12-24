@@ -113,6 +113,16 @@ describe("toolInputText", () => {
       arguments: { name: "openbot.history_search", arguments: { query: "mango", limit: 10 } },
     });
     expect(toolInputText(bridged, redactInput)).toBe('{"query":"mango","limit":10}');
+    const sent = { query: "mango", limit: 10 };
+    const acp = { type: "toolCall", toolKind: "other", status: "completed" };
+    const search = { name: "openbot.history_search", arguments: sent };
+    for (const wrapped of [
+      { name: "call", arguments: { ServerName: "openbot", ToolName: "history_search", Arguments: sent } },
+      { name: "call", arguments: { ServerName: "openbot", ToolName: "tool_call", Arguments: search } },
+      { name: "Run mcp_openbot_tool_call", arguments: search },
+      { name: "Run mcp_openbot_history_search", arguments: sent },
+    ])
+      expect(toolInputText(item({ ...acp, ...wrapped }), redactInput)).toBe('{"query":"mango","limit":10}');
     expect(
       toolInputText(item({ type: "commandExecution", status: "completed", command: "ls" }), redactInput),
     ).toBeNull();

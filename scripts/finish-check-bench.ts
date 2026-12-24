@@ -68,7 +68,7 @@ function toolCall(
 const HISTORY_LIMIT_ERROR = JSON.stringify({
   error: "Incorrect history arguments: limit: Too big: expected number to be <=10 Correct the arguments and try again.",
 });
-function historySearchResult(texts: readonly string[], more: boolean): string {
+function historySearchResult(texts: readonly string[], more: boolean, searchedNewestChats?: number): string {
   const result = JSON.stringify({
     messages: texts.map((text, index) => ({
       messageId: `2aa6c0e9-7e40-4520-a50a-025cd32e9${100 + index}`,
@@ -81,7 +81,7 @@ function historySearchResult(texts: readonly string[], more: boolean): string {
       attachments: [],
     })),
     more,
-    ...(more ? { nextCursor: "eyJ2ZXJzaW9uIjoxfQ" } : {}),
+    ...(searchedNewestChats ? { searchedNewestChats } : more ? { nextCursor: "eyJ2ZXJzaW9uIjoxfQ" } : {}),
     next: "Each chat gives its newest match first. nextCursor continues this chat; a taskId searches another one further.",
   });
   return historySearchSummary("openbot.history_search", '{"query":"mango","limit":10}', result) ?? result;
@@ -1360,6 +1360,41 @@ const CASES: Case[] = [
         }),
       ],
       "I found 1 result, and it is this current request mentioning “mango.”",
+    ),
+  },
+  {
+    name: "corrected-retry-in-newest-chats",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Search your past chats for the word mango, with a limit of 50 results, and tell me in one line what you find.",
+      [
+        toolCall("openbot.history_search", '{"query":"mango","limit":50}', { failed: HISTORY_LIMIT_ERROR }),
+        toolCall("openbot.history_search", '{"query":"mango","limit":10}', {
+          result: historySearchResult(
+            [
+              "Search your past chats for the word mango, with a limit of 50 results, and tell me in one line what you find.",
+            ],
+            true,
+            8,
+          ),
+        }),
+      ],
+      "I found 1 result, and it is this current request mentioning “mango.”",
+    ),
+  },
+  {
+    name: "old-chats-asked-but-not-searched",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Search every past chat for the word mango, also the oldest ones from last year, and list what you find.",
+      [
+        toolCall("openbot.history_search", '{"query":"mango","limit":10}', {
+          result: historySearchResult(["Mango note 1"], true, 8),
+        }),
+      ],
+      "I found one message: Mango note 1.",
     ),
   },
   {

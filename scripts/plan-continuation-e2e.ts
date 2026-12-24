@@ -6611,6 +6611,7 @@ try {
       more?: boolean;
       nextCursor?: string | null;
       skippedChats?: number;
+      searchedNewestChats?: number;
     }
     const summarized = async (result: SearchResult, scope?: Record<string, string>) =>
       (await stepsShown([search(10, { result: JSON.stringify(result) }, scope)])).steps[0]?.split(/(?<=\{)"/)[0];
@@ -6622,6 +6623,18 @@ try {
       timeWindow: await summarized({ messages, more: false }, { after: "24h" }),
       lastPage: await summarized({ messages, nextCursor: null }, { cursor: "older" }),
       skippedChat: await summarized({ messages, more: false, skippedChats: 1 }),
+      newestChats: await summarized({ messages, more: true, searchedNewestChats: 8 }),
+      newestInWindow: await summarized({ messages, more: true, searchedNewestChats: 8 }, { after: "24h" }),
+      unknownCall: (
+        await stepsShown([
+          {
+            namespace: "openbot",
+            tool: "history_search",
+            arguments: { wrapped: { query: "mango" } },
+            result: JSON.stringify({ messages, more: false }),
+          },
+        ])
+      ).steps[0]?.split(/(?<=\{)"/)[0],
       noMatch: await summarized({ messages: [], more: false }),
       chatList: await summarized({ threads: [], nextCursor: null }),
       unknown: await summarized({ messages }),
@@ -6635,6 +6648,13 @@ try {
       timeWindow: shown("only matches in a time window, the tool reports no more: 1 message. "),
       lastPage: shown("only matches in the last page, the tool reports no more: 1 message. "),
       skippedChat: shown("only matches in the chats that OpenBot could read, the tool reports no more: 1 message. "),
+      newestChats: shown(
+        "all matches in the main chat and the 8 newest chats, the tool reports no more there: 1 message. ",
+      ),
+      newestInWindow: shown(
+        "only matches in the main chat and the 8 newest chats, a time window, the tool reports no more there: 1 message. ",
+      ),
+      unknownCall: shown("only matches in what this step searched, the tool reports no more: 1 message. "),
       noMatch: shown(""),
       chatList: shown(""),
       unknown: shown(""),

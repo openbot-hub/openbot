@@ -524,20 +524,22 @@ export class HistoryTools {
       throw new Error(sourceText("error.agent.historyUnavailable"));
     const after = input.after === undefined ? null : windowBound(input.after, Date.now());
     const limit = input.limit ?? 5;
-    const conversations = yield* toolStep(() => this.#conversations(agentId, after, SEARCH_ALL_THREADS));
+    const listed = yield* toolStep(() => this.#conversations(agentId, after, SEARCH_ALL_THREADS + 1));
+    const capped = listed.filter((conversation) => conversation.record !== null).length > SEARCH_ALL_THREADS;
+    const conversations = capped ? listed.slice(0, -1) : listed;
     const ordered = [
       ...conversations.filter((conversation) => conversation.threadId === currentThreadId),
       ...conversations.filter((conversation) => conversation.threadId !== currentThreadId),
     ];
     if (!ordered.some((conversation) => conversation.threadId === currentThreadId))
       ordered.unshift({ taskId: null, threadId: currentThreadId, record: null });
-    const capped = conversations.filter((conversation) => conversation.record !== null).length >= SEARCH_ALL_THREADS;
     const result: {
       messages: HistoryEntry[];
       waiting?: WaitingEntry[];
       waitingNote?: string;
       nextCursor?: string;
       more: boolean;
+      searchedNewestChats?: number;
       skippedChats?: number;
       next: string;
     } = {
@@ -590,7 +592,7 @@ export class HistoryTools {
       item.page = page;
       spare -= page.messages.length - 1;
     }
-    result.more = capped || unread || found.length > limit || shown.some((item) => item.page.nextCursor !== null);
+    result.more = unread || found.length > limit || shown.some((item) => item.page.nextCursor !== null);
     const entries = [
       ...shown.map((item) => ({ item, message: item.page.messages[0] })),
       ...shown.flatMap((item) => item.page.messages.slice(1).map((message) => ({ item, message }))),
@@ -608,6 +610,10 @@ export class HistoryTools {
       result.messages.pop();
       entries.pop();
       result.more = true;
+    }
+    if (capped && !result.more) {
+      result.more = true;
+      result.searchedNewestChats = SEARCH_ALL_THREADS;
     }
     const currentItem = shown.find((item) => item.conversation.threadId === currentThreadId);
     if (currentItem) {

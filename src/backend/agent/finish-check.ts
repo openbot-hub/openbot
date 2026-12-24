@@ -7,7 +7,7 @@ import {
   type ConversationTraceStep,
   isRoutineFields,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import type { UiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { Schema } from "effect";
 import { isWithin } from "../workspace-paths";
@@ -179,23 +179,25 @@ export function historySearchSummary(tool: string | null, input: string | null, 
   if (tool !== HISTORY_SEARCH_TOOL) return null;
   const search = parsedRecord(result);
   if (!search || !Array.isArray(search.messages) || search.messages.length === 0) return null;
-  const more = search.more === true || isString(search.nextCursor);
-  if (!more && search.more !== false && search.nextCursor !== null) return null;
+  const newest = isNumber(search.searchedNewestChats) ? search.searchedNewestChats : null;
+  const more = newest === null && (search.more === true || isString(search.nextCursor));
+  if (!more && newest === null && search.more !== false && search.nextCursor !== null) return null;
   const sent = parsedRecord(input);
+  const newestChats = newest === null ? [] : [`the main chat and the ${newest} newest chats`];
   const limits = [
-    ...(sent ? [] : ["what this step searched"]),
+    ...(isString(sent?.query) ? [] : ["what this step searched"]),
     ...(sent?.taskId ? ["one chat"] : []),
     ...(sent?.after ? ["a time window"] : []),
     ...(sent?.cursor ? ["the last page"] : []),
     ...(search.skippedChats ? ["the chats that OpenBot could read"] : []),
   ];
   const found = `${search.messages.length} ${search.messages.length === 1 ? "message" : "messages"}`;
-  const lead = more
-    ? "part of the matches"
-    : limits.length > 0
-      ? `only matches in ${limits.join(", ")}`
-      : "all matches";
-  return `${lead}, the tool reports ${more ? "more" : "no more"}: ${found}. ${result}`;
+  const places = [...newestChats, ...limits].join(", ");
+  const matches = `${limits.length > 0 ? "only" : "all"} matches${places ? ` in ${places}` : ""}`;
+  const fact = more
+    ? "part of the matches, the tool reports more"
+    : `${matches}, the tool reports no more${newest === null ? "" : " there"}`;
+  return `${fact}: ${found}. ${result}`;
 }
 
 const clip = (text: string, limit: number) =>

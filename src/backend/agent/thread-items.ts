@@ -611,16 +611,23 @@ function isAcpSearch(item: ThreadItem): boolean {
 
 const ACP_MCP_TITLE = /^Run mcp_(.+?)\??$/u;
 
-function acpBridgedTool(item: ThreadItem) {
-  if (item.type !== "toolCall" || getString(item, "toolKind") === null) return undefined;
+function acpCall(item: ThreadItem) {
+  if (item.type !== "toolCall" || getString(item, "toolKind") === null) return null;
   const args = getRecord(item, "arguments");
   const server = getString(args, "ServerName");
   const tool = getString(args, "ToolName");
-  const title = ACP_MCP_TITLE.exec(getString(item, "name") ?? "")?.[1];
-  const named = server && tool ? `${server}_${tool}` : title;
-  if (!named) return undefined;
-  if (named === "openbot_tool_call") {
-    const input = server && tool ? getRecord(args, "Arguments") : args;
+  if (server && tool) return { server, tool, named: `${server}_${tool}`, input: getRecord(args, "Arguments") };
+  const named = ACP_MCP_TITLE.exec(getString(item, "name") ?? "")?.[1];
+  return { server: null, tool: null, named, input: args };
+}
+
+const ACP_TOOL_CALL = "openbot_tool_call";
+
+function acpBridgedTool(item: ThreadItem) {
+  const call = acpCall(item);
+  if (!call?.named) return undefined;
+  const { server, tool, named, input } = call;
+  if (named === ACP_TOOL_CALL) {
     const called = getString(input, "name") ?? getString(input, "tool");
     return called ? BUILTIN_TOOL_CATALOG.find((entry) => entry.name === qualifiedToolName(called)) : undefined;
   }
@@ -875,7 +882,9 @@ export function toolResultText(
 
 export function toolInputText(item: ThreadItem, redact: (text: string) => string): string | null {
   if (isShellCommand(item)) return null;
-  const input = bridgedToolName(item) ? getRecord(item, "arguments")?.arguments : item.arguments;
+  const acp = acpCall(item);
+  const sent = acp?.input ?? item.arguments;
+  const input = bridgedToolName(item) || acp?.named === ACP_TOOL_CALL ? getRecord({ sent }, "sent")?.arguments : sent;
   if (input === undefined || input === null) return null;
   const raw = isString(input) ? input : JSON.stringify(input);
   if (raw.length > FAILURE_WINDOW) return null;
