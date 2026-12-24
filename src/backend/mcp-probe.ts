@@ -43,7 +43,9 @@ import {
   type McpSignIn,
   namesAuthorizationServer,
   normalizeResource,
+  REDIRECT_STATUSES,
   secureOAuthFetch,
+  withoutHash,
 } from "./mcp-oauth-provider";
 import { insufficientScopeChallenge, notConnected } from "./mcp-oauth-proxy";
 import {
@@ -1047,17 +1049,11 @@ function challengeRecordingFetch(
   };
 }
 
-const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-
 function redirectsHereWithCookie(response: Response, requested: string | URL): boolean {
   const location = response.headers.get("location");
   if (!REDIRECT_STATUSES.has(response.status) || location === null) return false;
   if (response.headers.getSetCookie().length === 0 || !URL.canParse(location, requested)) return false;
-  const from = new URL(requested);
-  const to = new URL(location, from);
-  from.hash = "";
-  to.hash = "";
-  return from.href === to.href;
+  return withoutHash(new URL(location, requested)) === withoutHash(new URL(requested));
 }
 
 function botProtectionRefusingFetch(fetchFn: FetchLike): FetchLike {
