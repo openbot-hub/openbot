@@ -599,8 +599,8 @@ const ONLY_CHECKED_SOURCES =
   "OpenBot read only the sources in checked. When 1Password, Bitwarden or Proton Pass is not in checked, it is not connected now, and OpenBot did not see the logins in it.";
 const LOGIN_IN_UNCHECKED_MANAGER =
   "When the user says that a login is saved in one that is not in checked, tell them that it is not connected, and call openbot.suggest_marketplace_app with app onepassword, bitwarden or protonpass, so that the user gets a button to connect it. When the user says that a login is saved but not where, tell them which sources OpenBot read. Then, when a password manager is in checked, tell them what to check in it; when none is, ask which password manager has the login. When the user did not mention a saved login, do not mention password managers. Do not say that the user connected one before. Do not read the password with a password manager command or put it in a script.";
-const ROUTINE_LOGIN_IN_UNCHECKED_MANAGER =
-  "This is a routine run, so nobody can answer a question or type a password. Stop the sign-in and say in your report that no login fits, which sources OpenBot read, and that a password manager with this login must be connected in Marketplace. Do not call submit_secret without loginId or request_takeover. Do not read the password with a password manager command or put it in a script.";
+const ROUTINE_NO_LOGIN_FOR_SITE =
+  "This is a routine run, so nobody can answer a question or type a password. Stop the sign-in and say in your report that no saved login is for the site of this page, which sources OpenBot read, and that the user must sign in. Say also what lets OpenBot sign in the next time: a login in a source in checked needs the address of this sign-in page as its website, and a password manager that is not in checked must be connected in Marketplace. Do not call submit_secret without loginId or request_takeover. Do not read the password with a password manager command or put it in a script.";
 const SKIPPED_LOGIN_REASONS: Record<SkippedVaultLogin["reason"], string> = {
   reprompt: "Master password re-prompt is on for this login in Bitwarden.",
   matchRule: "The Match detection of its website in Bitwarden is Starts with, Exact or Regular expression.",
@@ -3181,7 +3181,7 @@ export class AttentionRegistry {
               connected: true,
               logins,
               checked,
-              next: `${ONLY_CHECKED_SOURCES} ${routineRun ? ROUTINE_LOGIN_IN_UNCHECKED_MANAGER : LOGIN_IN_UNCHECKED_MANAGER} ${NO_LOGIN_FOR_SITE}`,
+              next: `${ONLY_CHECKED_SOURCES} ${routineRun ? ROUTINE_NO_LOGIN_FOR_SITE : `${LOGIN_IN_UNCHECKED_MANAGER} ${NO_LOGIN_FOR_SITE}`}`,
             }
           : { connected: true, logins };
     const explained =

@@ -2860,6 +2860,7 @@ try {
       assert.deepEqual(routine.checked, ["the OpenBot Vault"]);
       assert.match(routine.next ?? "", /say in your report/u);
       assert.doesNotMatch(routine.next ?? "", /suggest_marketplace_app/u);
+      assert.doesNotMatch(routine.next ?? "", /Until then, continue/u, "a routine run got the advice for a user");
       return { noMatch, found, dropped, routine };
     } finally {
       globalThis.setTimeout = realSetTimeout;
