@@ -72,6 +72,7 @@ export interface AcpConfigurationOptions {
   modelNotOffered?: ((error: RequestError) => boolean) | undefined;
   loadingRefusalMs?: number | undefined;
   listedModelRefused?: ((error: RequestError) => boolean) | undefined;
+  confirmsUnlistedModel?: ((model: string) => boolean) | undefined;
   modelConfigId?: string | undefined;
   configSetUnsaved?: ((error: RequestError) => boolean) | undefined;
   configConflict?: ((error: unknown) => boolean) | undefined;
@@ -430,12 +431,14 @@ export class AcpConfiguration {
           (candidate) =>
             value.startsWith(`${candidate.value}-`) && isReasoningEffort(value.slice(candidate.value.length + 1)),
         );
-      if (notListed && !this.options.modelNotOffered) return yield* this.#modelNotOffered(value, models);
+      const confirmsUnlisted = notListed ? this.options.confirmsUnlistedModel?.(value) : undefined;
+      if (notListed && (!this.options.modelNotOffered || confirmsUnlisted === false))
+        return yield* this.#modelNotOffered(value, models);
       const selected = offered ?? (notListed ? value : undefined);
       if (!selected) continue;
       if (
         this.options.setsConfigOnlyOnChange &&
-        listed &&
+        (listed || confirmsUnlisted) &&
         option.currentValue === selected &&
         !this.#unconfirmedSets.get(thread)?.has(option.id)
       ) {
@@ -510,8 +513,10 @@ export class AcpConfiguration {
           )
         : yield* this.#confirmingSet(thread, option.id, request);
       thread.configOptions = response.configOptions;
-      if (notListed && !listsValue(response.configOptions, option.id, selected))
-        return yield* this.#modelNotOffered(value, models);
+      const confirmed =
+        listsValue(response.configOptions, option.id, selected) ||
+        (confirmsUnlisted === true && selectsValue(response.configOptions, option.id, selected));
+      if (notListed && !confirmed) return yield* this.#modelNotOffered(value, models);
       if (category === "model") thread.currentModelId = selected;
     }
   });
@@ -954,6 +959,11 @@ function selectValues(option: Extract<SessionConfigOption, { type: "select" }>) 
 function listsValue(options: readonly SessionConfigOption[], configId: string, value: string): boolean {
   const option = options.find((candidate) => candidate.id === configId);
   return option?.type === "select" && selectValues(option).some((entry) => entry.value === value);
+}
+
+function selectsValue(options: readonly SessionConfigOption[], configId: string, value: string): boolean {
+  const option = options.find((candidate) => candidate.id === configId);
+  return option?.type === "select" && option.currentValue === value;
 }
 
 function reasoningEffortWireValues(values: string[]): Map<string, string> {

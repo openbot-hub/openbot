@@ -150,6 +150,7 @@ import {
   usageLimitCause,
 } from "./provider-diagnostics";
 import { PROVIDER_BACKGROUND_WORK_WAIT_MS, type ProviderRuntime } from "./provider-runtime";
+import { newestFiles, readFilePaths } from "./refused-files";
 import { type FinishedReply, ReplyMask } from "./reply-mask";
 import {
   answeredRequestId,
@@ -206,6 +207,7 @@ import {
   openBotTool,
   refusedRequestFailure,
   refusedSessionFailure,
+  refusesUnreadableFile,
   TEXT_BEFORE_WAKE_ITEM_TYPE,
   type ToolUsageSignal,
   toolActivity,
@@ -501,7 +503,9 @@ export interface TurnHooks {
     agentId: string,
     externalThreadId: string,
     failedTurnImages?: readonly string[],
+    refusedFiles?: readonly string[],
   ): Effect.Effect<void, TurnOperationFailed>;
+  forgetRefusedFiles(agentId: string, externalThreadId: string): void;
   listAgents(): AgentSummary[];
   redactMcp(text: string): string;
   redactMcpKeepingUnscanned(text: string): string;
@@ -699,6 +703,7 @@ interface RunningTurn {
   openTools: Set<string>;
   openMcpTools: Map<string, string>;
   failureReports: Set<string>;
+  readFiles: readonly string[];
   lastEventAt: number;
   ownFailureAt: number | null;
   credentialReplaced?: true;
@@ -3088,6 +3093,7 @@ export class TurnLifecycle {
           openTools: new Set(),
           openMcpTools: new Map(),
           failureReports: new Set(),
+          readFiles: [],
           lastEventAt: Date.now(),
           ownFailureAt: null,
           unprompted,
@@ -3182,6 +3188,8 @@ export class TurnLifecycle {
         if (itemId && item.failureReport === true) this.#runningTurns.get(turnId)?.failureReports.add(itemId);
         const running = this.#runningTurns.get(turnId);
         if (running && item.type === "userMessage" && carriesHandoff(item)) running.carriedHistory = true;
+        if (running)
+          running.readFiles = newestFiles(running.readFiles, readFilePaths(item, getArray(params, "filePaths")));
         if (item.type !== "userMessage" && (notification.method !== "item/completed" || !isEmptyAnswer(item))) {
           const acted = isRepeatedWork(item);
           if (running && acted && item.type !== "agentMessage") running.ranStep = true;
@@ -4614,6 +4622,10 @@ export class TurnLifecycle {
           : null;
       const refusedFailure = knownRefusal ?? cancelledImageFailure ?? earlierImageFailure ?? generalRefusal;
       const refused = running !== undefined && refusedFailure !== null;
+      const refusedFiles = refusesUnreadableFile(running?.client.provider, refusedFailure)
+        ? (running?.readFiles ?? [])
+        : [];
+      if (status === "completed") this.#hooks.forgetRefusedFiles(agentId, threadId);
       const block = this.#safetyBlockedTurns.get(turnId);
       this.#safetyBlockedTurns.delete(turnId);
       const safetyFailure = block
@@ -4945,6 +4957,7 @@ export class TurnLifecycle {
           snapshot,
           deliveries.filter((context) => !answeredBeforeRefusal.includes(context)),
           yield* continuedWork,
+          refusedFiles,
         );
         return;
       }
@@ -5046,7 +5059,7 @@ export class TurnLifecycle {
       if (ownLane && outcome === "failed") this.#failedTurns.set(agentId, turnId);
       else if (ownLane) this.#failedTurns.delete(agentId);
       const failure = refusedFailure ?? safetyFailure ?? reportedError;
-      if (refused) yield* this.#hooks.dropRefusedSession(agentId, threadId);
+      if (refused) yield* this.#hooks.dropRefusedSession(agentId, threadId, undefined, refusedFiles);
       if (refused || safetyFailure !== null) {
         const refusedContext =
           refused && failureCause === "context_too_long"
@@ -5996,10 +6009,11 @@ export class TurnLifecycle {
     snapshot: ConversationSnapshot,
     deliveries: readonly DeliveryContext[],
     continuation?: UsageLimitContinuation,
+    refusedFiles?: readonly string[],
   ) {
     for (const { delivery } of deliveries) this.#refusedRetries.add(delivery.id);
     yield* this.#requeueTurn(agentId, threadId, turnId, snapshot, deliveries, continuation);
-    yield* this.#hooks.dropRefusedSession(agentId, threadId);
+    yield* this.#hooks.dropRefusedSession(agentId, threadId, undefined, refusedFiles);
     this.#hooks.scheduleDrain(agentId);
   }, Effect.uninterruptible);
 

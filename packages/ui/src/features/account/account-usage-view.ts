@@ -14,6 +14,7 @@ import {
   type PlanLimitTone,
   planLimitWindowKind,
   reportedUsageWindows,
+  usageLimitAccounts,
   usageRemainingPercent,
   usageTone,
 } from "@openbot/team-client/plan-limits";
@@ -62,7 +63,12 @@ export function accountUsageProviderRows(
   providers?: readonly UsageProvider[],
   text: UsageText = currentText(),
 ): AccountUsageProviderRow[] {
-  const providerInfo = (provider: AgentProviderId) => providers?.find((candidate) => candidate.id === provider);
+  const limitAccounts = usageLimitAccounts(usage);
+  const providerInfo = (provider: AgentProviderId): UsageProvider | undefined => {
+    const info = providers?.find((candidate) => candidate.id === provider);
+    const accounts = info?.accounts ?? limitAccounts.find((row) => row.provider === provider)?.accounts;
+    return accounts ? { id: provider, state: "available", ...info, accounts } : info;
+  };
   const rows = new Map<string, AccountUsageProviderRow>();
   for (const limit of usage?.limits ?? []) {
     if (!isAgentProvider(limit.id)) continue;
@@ -84,7 +90,10 @@ export function accountUsageProviderRows(
         : [null];
     for (const accountId of ids) {
       if (!rows.has(usageRowKey(provider.id, accountId)))
-        rows.set(usageRowKey(provider.id, accountId), usageRow(provider.id, accountId, provider, null, text));
+        rows.set(
+          usageRowKey(provider.id, accountId),
+          usageRow(provider.id, accountId, providerInfo(provider.id), null, text),
+        );
     }
   }
   const accountOrder = (row: AccountUsageProviderRow) =>
