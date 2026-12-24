@@ -689,7 +689,10 @@ export function agentIpcHandlers({
         },
       }),
       refreshUsage: scopedHandler(parseProviderId, {
-        local: (provider) => runCauseEffect(service.refreshUsage(provider)),
+        local: async (provider) => {
+          const { failedAccountIds } = await runCauseEffect(service.refreshUsage(provider));
+          return { failed: failedAccountIds.length > 0 };
+        },
         remote: (provider, serverId) =>
           remoteServers.supportsCapability(serverId, USAGE_REFRESH_CAPABILITY)
             ? runCauseEffect(

@@ -1845,6 +1845,7 @@ const PROVIDER_ACCOUNT_USAGE_LIMITS: AccountUsageLimit[] = [
   FREE_ACCOUNT_USAGE,
 ];
 let providerAccountUsageLimits = PROVIDER_ACCOUNT_USAGE_LIMITS;
+let failedUsageAccountIds: string[] = [];
 const ARGON_MODEL: AgentModelOption = {
   provider: "antigravity",
   id: "gemini-4-argon",
@@ -2497,7 +2498,7 @@ const fakeAgents: TeamApiAgents = {
     }),
   refreshUsage: (provider) => {
     record("refreshUsage", provider);
-    return Effect.succeed({ failed: provider === "claude" });
+    return Effect.succeed({ failedAccountIds: failedUsageAccountIds });
   },
   getAnalytics: unused("getAnalytics"),
   getHostAnalytics: unused("getHostAnalytics"),
@@ -21436,9 +21437,9 @@ try {
   {
     const newer = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
     const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
-    const refresh = (provider: string, capabilities?: string[]) =>
+    const refresh = (provider: string, capabilities?: string[], token = bobToken) =>
       call("POST", USAGE_REFRESH_ROUTES.refresh, {
-        token: bobToken,
+        token,
         json: { provider },
         ...(capabilities ? { capabilities } : {}),
       });
@@ -21452,7 +21453,9 @@ try {
         callsWithout === 0,
       summary(unsupported),
     );
+    agentStatus = NO_STATUS;
     const read = await refresh("codex", [USAGE_REFRESH_CAPABILITY]);
+    failedUsageAccountIds = ["default"];
     const failed = await refresh("claude", [USAGE_REFRESH_CAPABILITY]);
     const unknown = await refresh("no-such-provider", [USAGE_REFRESH_CAPABILITY]);
     check(
@@ -21465,6 +21468,27 @@ try {
         isDeepStrictEqual(callsOf("refreshUsage"), [["codex"], ["claude"]]),
       [summary(read), summary(failed), summary(unknown)],
     );
+    const ada = agents.find((candidate) => candidate.id === "agent-ada");
+    if (!ada) throw new Error("agent-ada is missing.");
+    try {
+      failedUsageAccountIds = [CLAUDE_B];
+      agentStatus = { ...NO_STATUS, providers: [{ id: "claude", state: "available", version: "2.1.0", message: null }] };
+      const memberUnused = await refresh("claude", [USAGE_REFRESH_CAPABILITY]);
+      const admin = await refresh("claude", [USAGE_REFRESH_CAPABILITY], adaToken);
+      ada.providerAccountId = CLAUDE_B;
+      const memberUsed = await refresh("claude", [USAGE_REFRESH_CAPABILITY]);
+      check(
+        "a member hears about the failed read of an extra account only when a visible agent uses it, and an admin always does (#16257)",
+        isDeepStrictEqual(memberUnused.body, { failed: false }) &&
+          isDeepStrictEqual(admin.body, { failed: true }) &&
+          isDeepStrictEqual(memberUsed.body, { failed: true }),
+        [summary(memberUnused), summary(admin), summary(memberUsed)],
+      );
+    } finally {
+      delete ada.providerAccountId;
+      agentStatus = null;
+      failedUsageAccountIds = [];
+    }
   }
 
   {

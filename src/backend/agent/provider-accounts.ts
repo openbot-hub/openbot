@@ -951,14 +951,15 @@ export class ProviderAccounts {
     return readings.filter((limit): limit is AccountUsageLimit => limit !== null);
   }).bind(this);
 
-  usageReadFailing(provider: AgentProviderId): boolean {
+  unreadUsageAccounts(provider: AgentProviderId): string[] {
     return this.#store
       .list(provider)
-      .some(
+      .filter(
         (account) =>
           this.#states.get(account.id)?.state === "connected" &&
           this.#usageGates.get(account.id)?.waitsAfterFailure === true,
-      );
+      )
+      .map((account) => account.id);
   }
 
   #accountUsage(
@@ -979,7 +980,14 @@ export class ProviderAccounts {
     let signedOut = false;
     return this.#usageGate(account.id)
       .run({
-        read: this.#readUsage(account, model, asked),
+        read: asked
+          ? this.#readUsage(account, model, asked).pipe(
+              Effect.timeoutOrElse({
+                duration: ACCOUNT_USAGE_READ_TIMEOUT_MS,
+                orElse: () => Effect.fail(new ProviderAccountFailed({ cause: new Error("Usage read timed out.") })),
+              }),
+            )
+          : this.#readUsage(account, model, asked),
         asked,
         kept: () => this.#keptOrFailedUsage(account, kept()),
         stale: (readAt) => {

@@ -905,8 +905,8 @@ try {
     const startsBeforeAsk = count(await entries(), "start");
     const ask = async () => {
       const before = await accountReads();
-      const { failed } = await runCauseEffect(idleRuntime.readUsageNow("antigravity"));
-      return { sent: (await accountReads()) - before, failed };
+      const { failedAccountIds } = await runCauseEffect(idleRuntime.readUsageNow("antigravity"));
+      return { sent: (await accountReads()) - before, failed: failedAccountIds.includes(account.id) };
     };
     const soon = await ask();
     const polled = await readAfter(2);

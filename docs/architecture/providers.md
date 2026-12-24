@@ -2981,7 +2981,9 @@ the last reading stays on the rail, also when one of its windows has reset.
 reads the provider of that panel section, with all its accounts, when the last reading is at least one minute
 old. The minute is on the host, so more clicks, windows and members do not add reads, and Claude Code
 answers from its own copy during that time. A refresh also reads an idle provider, but it does not end the wait
-after a failure: then the panel says that the usage could not be read and keeps the last reading. A joined
+after a failure: then the panel says that the usage could not be read and keeps the last reading. It names a failure
+only for an account that the panel can show: a member does not hear about an account that no agent visible to
+them uses. A joined
 server offers it with `usage-refresh-v1` (`POST /v1/usage/refresh`); without it, the button asks for the kept
 reading as before. When Claude answers HTTP 429, Claude Code can return its last answer, up to an hour old,
 without a sign of it, so OpenBot takes it as a new reading.

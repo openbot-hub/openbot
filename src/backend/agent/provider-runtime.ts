@@ -1557,10 +1557,13 @@ export class ProviderRuntime implements ProviderPort {
     provider: AgentProvider,
   ) {
     yield* this.usage(undefined, provider, true);
+    const ownUnread =
+      this.#usageGates.get(provider)?.waitsAfterFailure === true && this.#keptOrFailedUsage(provider) !== null;
     return {
-      failed:
-        this.#usageGates.get(provider)?.waitsAfterFailure === true ||
-        this.#providerAccounts?.usageReadFailing(provider) === true,
+      failedAccountIds: [
+        ...(ownUnread ? [DEFAULT_PROVIDER_ACCOUNT_ID] : []),
+        ...(this.#providerAccounts?.unreadUsageAccounts(provider) ?? []),
+      ],
     };
   }).bind(this);
 
@@ -1639,7 +1642,9 @@ export class ProviderRuntime implements ProviderPort {
       !agentProviderDescriptor(provider).reportsUsage
     )
       return Effect.succeed([]);
-    return this.#providerAccounts.usage(provider, defaultUsageModel(provider), asked).pipe(
+    const read = this.#providerAccounts.usage(provider, defaultUsageModel(provider), asked);
+    if (asked) return read;
+    return read.pipe(
       Effect.timeoutOrElse({
         duration: ACCOUNT_USAGE_READ_TIMEOUT_MS,
         orElse: () => Effect.fail(new ProviderOperationFailed({ cause: new Error("Usage read timed out.") })),

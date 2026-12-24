@@ -160,7 +160,8 @@ async function pollAfter(minutes: number): Promise<{ sent: number; percent: numb
 async function askAfter(minutes: number): Promise<{ sent: number; failed: boolean; percent: number | null }> {
   skewMs += minutes * MINUTE;
   const before = reads().length;
-  const { failed } = await runCauseEffect(agents.refreshUsage("codex"));
+  const { failedAccountIds } = await runCauseEffect(agents.refreshUsage("codex"));
+  const failed = failedAccountIds.length > 0;
   const percent = await poll();
   return { sent: reads().length - before, failed, percent };
 }
