@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "54f6c7dc6ad928d112a699c776dc3e4dfa58a613e1cc360ca5a72f25abebd14b",
+  catalogSha256: "aab92b3e8dba7ca9088540dc45cff83a1371753e675705de857a63208056c355",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -666,7 +666,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       slug: "customerio-eu",
       version: "1.0.0",
       featured: false,
-      detailSha256: "c58adb70ed28117197397af103fd626cfba12b6b65e2c19ead4f8f94ab7b539d",
+      detailSha256: "e9f368bcda2ce6e33eb49c6ee8fcc68b7682af4fa83713895b61d28005b89280",
     },
     {
       slug: "dart",
@@ -5651,7 +5651,7 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
   "customerio-eu": {
     slug: "customerio-eu",
     name: "Customer.io EU",
-    tagline: "Customer messaging data, EU region",
+    tagline: "Customer messaging data",
     description:
       "Customer.io EU lets agents read people, segments, campaigns, broadcasts and message metrics in the workspaces the user chooses. Each user signs in to their own Customer.io account in the EU region through the browser, and an admin must turn on MCP for the account first. For an account in the US region, use the Customer.io app.",
     category: "automation",

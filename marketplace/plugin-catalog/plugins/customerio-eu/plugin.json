@@ -1,7 +1,7 @@
 {
   "slug": "customerio-eu",
   "name": "Customer.io EU",
-  "tagline": "Customer messaging data, EU region",
+  "tagline": "Customer messaging data",
   "description": "Customer.io EU lets agents read people, segments, campaigns, broadcasts and message metrics in the workspaces the user chooses. Each user signs in to their own Customer.io account in the EU region through the browser, and an admin must turn on MCP for the account first. For an account in the US region, use the Customer.io app.",
   "category": "automation",
   "creatorName": "Customer.io",
