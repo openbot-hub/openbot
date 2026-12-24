@@ -1899,8 +1899,9 @@ that changes it (`POST /v1/admin/host/voice-model/language`). A client without t
 answers without the language, and its model changes keep the saved language. Cohere Transcribe does not
 find the language itself: without a saved language that it knows, it uses English, and the clients show
 that English. Each client shows a Language row for a model that takes a language, so a language that was
-set for one model stays visible for the next one. The language applies to member dictation, `read_video`
-and, for a model with a fixed language list, Google Meet. All other Google Meet models find the language.
+set for one model stays visible for the next one. The language applies to member dictation and
+`read_video`. Google Meet does not use it, because a call can be in another language than the dictation:
+its models find the language, and Cohere Transcribe uses English there.
 
 `host-signal-home-v1` gives the Signal server (Signal home) of the host to an owner or an admin
 (`HostSignalHomeService`, `src/main/host-signal-home.ts`). The host asks the account service for the
