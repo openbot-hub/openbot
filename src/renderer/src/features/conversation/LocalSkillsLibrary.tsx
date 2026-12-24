@@ -162,7 +162,7 @@ export function LocalSkillsLibrary(props: {
       skills: deleted ? current.skills.filter((entry) => entry.id !== skill.id) : current.skills,
       selected: deleted && current.selected?.id === skill.id ? null : current.selected,
     }));
-    if (props.agentId === agentId) await props.onInstalled();
+    if (props.agentId === agentId) void props.onInstalled();
   }
   const deleteFocusTarget = () => (state.selected ? undefined : root);
   const shownDeleteTarget = createMemo(
