@@ -443,8 +443,7 @@ export const messages = {
   "provider.settings.useTitle": "{name} 사용",
   "provider.settings.deleteTitle": "{name} 삭제",
   "provider.settings.deleteOn": "{name}을 끄고 OpenBot이 다운로드한 CLI를 삭제해요. 계정, 로그인, 에이전트는 유지돼요.",
-  "provider.settings.deleteOff":
-    "OpenBot이 {name}용으로 다운로드한 CLI({size})를 삭제해요. 계정, 로그인, 에이전트는 유지돼요.",
+  "provider.settings.deleteOff": "OpenBot이 다운로드한 CLI({size})를 삭제해요. 계정, 로그인, 에이전트는 유지돼요.",
   "provider.settings.removeDownloadFailed": "다운로드를 삭제하지 못했어요.",
   "provider.settings.endpoints": "엔드포인트",
   "provider.settings.noEndpoints": "엔드포인트가 없어요.",

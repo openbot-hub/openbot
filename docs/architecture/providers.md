@@ -1020,7 +1020,8 @@ program holds open stays whole, and the removal then reports that it did not fin
 stamps the version it activates, so an install it made in the same session is its own. Because a
 provider that is off is not stamped, a sibling can collect its version; turning the provider on
 reads the store again when that version is gone. Turning the provider on later downloads the CLI as
-on first use.
+on first use. On a joined server the page uses the optional `provider-download-v1` routes, with the
+same rules on the host.
 
 Server settings > Storage shows the same downloads in its "Provider runtimes" cleanup row, for this
 computer only. `removableRuntimes` answers the old versions and the download of each provider that is
@@ -1890,6 +1891,10 @@ CLI 1.5.18 refuses the browser sign-in with "No browser is available here" when 
 has no `DISPLAY` and no `WAYLAND_DISPLAY`, also when a browser is installed (#17940). Thus the local
 desktop on Linux also offers "Log in with code" for Gemini (`localCodeSignIn: "paste"`), and the
 code sign-in for an added account. While a browser sign-in runs, "Paste the address" replaces it.
+On macOS, the "Paste the address" dialog of the own Gemini sign-in has the action "Log in with code"
+(`codeSignInFromAddressPaste`, #17477). It ends the browser sign-in and starts the code sign-in in the
+same dialog. The Gemini row on a Mac has no code sign-in. `pasteCodeSignInSupported` stays Linux only,
+because the code sign-in of Claude needs the Linux `script` command.
 
 After the Google login, the CLI checks and sets up the account. CLI 1.6.1 sends the Google tab back to
 its local page without `useWebSocket=false`, so that tab is black, and OpenBot cannot change that
@@ -1899,10 +1904,20 @@ the CLI holds the `authenticate` answer for 300 s, then says only "Sign-in timed
 during a sign-in OpenBot reads the log files that this sign-in creates (`antigravitySignInRefusal`)
 and acts on the last `[auth-login] attempt=N done` line with `outcome=error`. `failure_kind` gives a
 refused (`ineligible`, `tos_violation`) or unverified account. For another failure, `error_stage` must be a step after the Google
-login (`token_exchange`, `load_code_assist`, `onboard_user` or `validate`); `error_kind=net_error`
-gives the network text. The CLI does not try such a step again. Back in the browser writes
+login (`token_exchange`, `user_status`, `load_code_assist`, `onboard_user` or `validate`); `error_kind=net_error`
+or `deadline_exceeded` (Google does not answer, seen with 1.5.32, 1.6.1 and 1.6.4) gives the network text. The CLI does not try such a step again. Back in the browser writes
 `outcome=canceled`, and Cancel at Google writes `error_stage=callback`: both keep the sign-in open,
 as does a line that OpenBot does not know. No log text reaches the user.
+
+CLI 1.5.4 writes no `[auth-login]` line. When Google does not answer its token request, it says only
+"Sign-in timed out", 30 to 60 s after the callback. It says the same after 300 s when the browser never
+comes back. So an answer more than 15 s before the end of the 300 s gives the network text, and a later
+one keeps the text of the CLI (#17477). A TLS timeout or a closed connection at
+`oauth2.googleapis.com/token` gives the network text too (`googleTokenRequestUnreachable`), also in the
+code sign-in, which sends the same request. When Google takes that request but never answers, the code
+sign-in of 1.5.4, 1.5.32 and 1.6.1 ends 120 s after the paste with only `couldn't log in: context deadline
+exceeded`; that line gives the network text too, but only after a paste. A wrong code keeps "The sign-in
+did not finish".
 
 The local Server settings > Providers screen offers Connect for both a managed runtime and an
 external runtime. Gemini has no device-code flow, so a remote host signs it in on a page in its
@@ -2548,6 +2563,10 @@ each session runs in a Hermes process of its own, as for Mistral. Hermes keeps i
 `state.db`, so an idle session closes with its process and loads again in a new one. A version that
 `isVersion` does not read keeps the shared process.
 Hermes reads only one project context file: `.hermes.md` or `HERMES.md` before `AGENTS.md`. It
+reads that file only when a session starts and keeps the text for the whole session. So OpenBot
+keeps a fingerprint of the agent's instruction file for each Hermes session in `provider-toolsets`,
+and starts a new session with the chat handoff when the text changed, but not during a running turn
+or while the session holds background work, whose answer a new session would lose. Hermes
 reads project skills only in a git root that `skills.trusted_project_dirs` names. A Hermes turn can
 stop sending updates while the agent compresses a long chat. The built-in and custom Hermes
 clients wait up to 12 minutes without activity before they stop the turn. Sign-in, session setup
@@ -3159,8 +3178,10 @@ Grok, Muse, Cursor, Devin, GitHub Copilot, Mistral and Gemini have a driver `sig
 `antigravity acp`, and the `_auth/signOut` extension method of `vibe-acp`)
 for the own sign-in only. Gemini's `logout` deletes the token file of the default Gemini home, as a
 Reconnect does; it does not revoke the token at Google. A Gemini account after the first has no
-sign-out: **Remove account** deletes its folder. Muse offers it only on this computer with no OpenBot key saved
-(`apiKeyInUse`): the key keeps Muse connected, and the key dialog removes it. Cline and Pi have no sign-out command.
+sign-out: **Remove account** deletes its folder. Muse offers it only with no OpenBot key saved: the key
+keeps Muse connected, and the key dialog removes it. This computer reads that from `apiKeyInUse`; a
+client of a joined server reads the key status of the host, and shows no Disconnect until it has it.
+Cline and Pi have no sign-out command.
 `ProviderRuntime.signOutProvider` refuses while the provider runs a turn, cancels a
 sign-in, and runs that command with no home variable, so it signs out the user's own home folder.
 On this computer a terminal CLI shares that folder and the macOS keychain item, so it signs out too;

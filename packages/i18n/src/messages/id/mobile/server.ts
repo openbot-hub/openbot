@@ -1706,6 +1706,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Gagal memuat variabel {name}.",
   "mobile.server.environment.invalid": "Perbaiki nama terlebih dahulu.",
   "mobile.server.providers.disconnect": "Putuskan koneksi",
+  "mobile.server.providers.deleteTitle": "Hapus {name}",
+  "mobile.server.providers.deleteBody":
+    "Menghapus CLI yang diunduh OpenBot untuk {name} ({size}). Akun, data masuk, dan agen tetap ada.",
   "mobile.server.providers.disconnectTitle": "Putuskan koneksi {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot mengeluarkan Anda dari {provider} di server. Agen menunggu hingga Anda menghubungkan {provider} kembali.",

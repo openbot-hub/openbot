@@ -1483,6 +1483,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "ไม่สามารถโหลดตัวแปรของ {name} ได้",
   "mobile.server.environment.invalid": "แก้ไขชื่อก่อน",
   "mobile.server.providers.disconnect": "ยกเลิกการเชื่อมต่อ",
+  "mobile.server.providers.deleteTitle": "ลบ {name}",
+  "mobile.server.providers.deleteBody":
+    "ลบ CLI ที่ OpenBot ดาวน์โหลดมาสำหรับ {name} ({size}) บัญชี การลงชื่อเข้าใช้ และเอเจนต์ยังคงอยู่",
   "mobile.server.providers.disconnectTitle": "ยกเลิกการเชื่อมต่อ {name} ไหม",
   "mobile.server.providers.disconnectBody":
     "OpenBot จะออกจากระบบ {provider} บนเซิร์ฟเวอร์ เอเจนต์ของผู้ให้บริการนี้จะรอจนกว่าคุณจะเชื่อมต่อ {provider} อีกครั้ง",

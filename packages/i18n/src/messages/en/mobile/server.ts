@@ -1691,6 +1691,9 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.environment.loadFailed": "Could not load the variables of {name}.",
   "mobile.server.environment.invalid": "Correct the names first.",
   "mobile.server.providers.disconnect": "Disconnect",
+  "mobile.server.providers.deleteTitle": "Delete {name}",
+  "mobile.server.providers.deleteBody":
+    "Deletes the CLI that OpenBot downloaded for {name} ({size}). Accounts, sign-ins and agents stay.",
   "mobile.server.providers.disconnectTitle": "Disconnect {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot signs {provider} out on the server. Its agents wait until you connect {provider} again.",
