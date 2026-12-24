@@ -309,6 +309,9 @@ export const messages = {
   "provider.settings.noMatch": "沒有供應商匹配「{query}」。",
   "provider.settings.noConnectedMatch": "沒有已連線的供應商匹配「{query}」。",
   "provider.settings.defaultHint": "新助手會從此供應商開始。",
+  "provider.settings.defaultModel": "預設模型",
+  "provider.settings.defaultModelHint": "新助手會從此模型開始。",
+  "provider.settings.useRecommended": "使用推薦",
   "provider.settings.accountsWaiting": {
     other: "{accounts} · 其中 {count} 個需登入",
   },
