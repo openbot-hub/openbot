@@ -1,9 +1,9 @@
 import {
-  closedByWorkflowCondition,
   isWorkflowConstantInputKind,
   type WorkflowEdge,
   type WorkflowGraph,
   type WorkflowNode,
+  workflowConstantsStart,
   workflowLoopEdges,
 } from "./ipc-workflows";
 
@@ -87,17 +87,15 @@ function runCheck(
     known.set(nodeId, false);
     const node = nodes.get(nodeId);
     const inputs = before.get(nodeId) ?? [];
-    const closed = inputs.some((edge) =>
-      closedByWorkflowCondition(edge, before, (id) =>
-        runs(id) ? { status: "done", branch: outcome.get(id) ?? null } : { status: "skipped", branch: null },
-      ),
+    const constantsStart = workflowConstantsStart(inputs, before, (id) =>
+      runs(id) ? { status: "done", branch: outcome.get(id) ?? null } : { status: "skipped", branch: null },
     );
     const result =
       node !== undefined &&
       (node.kind === "trigger"
         ? nodeId === start
         : inputs.length === 0 ||
-          inputs.some((edge) => runs(edge.from) && active(edge) && (!closed || !constant(edge))));
+          inputs.some((edge) => runs(edge.from) && active(edge) && (constantsStart || !constant(edge))));
     known.set(nodeId, result);
     return result;
   };

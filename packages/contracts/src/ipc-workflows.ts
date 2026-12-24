@@ -38,20 +38,28 @@ export function isWorkflowConstantInputKind(kind: WorkflowNodeKind | undefined):
   return kind !== undefined && isOneOf(WORKFLOW_CONSTANT_INPUT_KINDS, kind);
 }
 
-export function closedByWorkflowCondition(
-  input: WorkflowEdge,
+export function workflowConstantsStart(
+  inputs: readonly WorkflowEdge[],
   forwardInputs: ReadonlyMap<string, readonly WorkflowEdge[]>,
   stepOf: (nodeId: string) => { status: WorkflowStepStatus; branch: string | null } | undefined,
 ): boolean {
-  const seen = new Set<string>();
-  const closed = (edge: WorkflowEdge): boolean => {
+  const ended = (edge: WorkflowEdge) => ["failed", "stopped"].includes(stepOf(edge.from)?.status ?? "");
+  const behindSkipped = (edge: WorkflowEdge, seen: Set<string>, test: typeof lineClosed) => {
+    if (stepOf(edge.from)?.status !== "skipped" || seen.has(edge.from)) return false;
+    seen.add(edge.from);
+    return (forwardInputs.get(edge.from) ?? []).some((input) => test(input, seen));
+  };
+  const lineClosed = (edge: WorkflowEdge, seen: Set<string>): boolean => {
     const source = stepOf(edge.from);
     if (source?.status === "done") return edge.branch !== undefined && edge.branch !== source.branch;
-    if (source?.status !== "skipped" || seen.has(edge.from)) return false;
-    seen.add(edge.from);
-    return (forwardInputs.get(edge.from) ?? []).some(closed);
+    return ended(edge) || behindSkipped(edge, seen, lineClosed);
   };
-  return closed(input);
+  const answerLost = (edge: WorkflowEdge, seen: Set<string>): boolean =>
+    edge.branch === undefined && (ended(edge) || behindSkipped(edge, seen, answerLost));
+  return (
+    !inputs.some((edge) => edge.branch !== undefined && lineClosed(edge, new Set())) ||
+    inputs.some((edge) => answerLost(edge, new Set()))
+  );
 }
 
 export const WORKFLOW_PORT_TYPES = ["text", "image", "file"] as const;

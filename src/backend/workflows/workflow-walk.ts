@@ -1,6 +1,5 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
-  closedByWorkflowCondition,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   isWorkflowConstantInputKind,
   isWorkflowStepKind,
@@ -17,6 +16,7 @@ import {
   type WorkflowNode,
   type WorkflowNodeKind,
   type WorkflowStepSource,
+  workflowConstantsStart,
   workflowLoopEdges,
 } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
@@ -210,7 +210,7 @@ export function nextActions(
     if (!current || inputChanges) thisRound.add(nodeId);
     if (ahead.some((edge) => due.has(edge.from) || isWaiting(latest.get(edge.from)))) continue;
     const outside = (before.get(nodeId) ?? []).length > edges.length;
-    const constantsStart = constantInputsStart(ahead, forwardBefore, reasons);
+    const constantsStart = workflowConstantsStart(ahead, forwardBefore, (id) => latest.get(id));
     const answered = edges.some((edge) => fresh(edge) && (constantsStart || !isConstantInput(kinds, edge)));
     if (!answered && (ahead.length > 0 || outside)) {
       actions.push({ nodeId, action: "skip" });
@@ -224,20 +224,6 @@ export function nextActions(
 
 function isConstantInput(kinds: ReadonlyMap<string, WorkflowNode["kind"]>, edge: WorkflowEdge): boolean {
   return isWorkflowConstantInputKind(kinds.get(edge.from));
-}
-
-function constantInputsStart(
-  inputs: readonly WorkflowEdge[],
-  forwardInputs: ReadonlyMap<string, readonly WorkflowEdge[]>,
-  reasons: Reasons,
-): boolean {
-  return (
-    !inputs.some((edge) => closedByWorkflowCondition(edge, forwardInputs, (id) => reasons.latest.get(id))) ||
-    inputs.some((edge) => {
-      const source = reasons.latest.get(edge.from);
-      return source !== undefined && missingAnswer(source, reasons, new Set()) !== null;
-    })
-  );
 }
 
 export function soloInputs(
@@ -335,8 +321,7 @@ export function blankTextMeansSilence(
     const seen = known.get(nodeId);
     if (seen) return seen;
     known.set(nodeId, "other-trigger");
-    const live = edges.filter((edge) => !isConstantInput(kinds, edge));
-    const causes = new Set((live.length > 0 ? live : edges).map(edgeCause));
+    const causes = new Set(edges.map(edgeCause));
     const cause =
       (["nothing-to-say", "blank", "branch-not-taken"] as const).find((candidate) => causes.has(candidate)) ??
       "other-trigger";
@@ -347,7 +332,11 @@ export function blankTextMeansSilence(
     const source = latest.get(edge.from);
     if (!source) return kinds.get(edge.from) === "trigger" ? "other-trigger" : "branch-not-taken";
     const inputs = before.get(source.nodeId) ?? [];
-    if (source.status === "skipped") return causeOf(source.nodeId, inputs);
+    if (source.status === "skipped")
+      return causeOf(
+        source.nodeId,
+        inputs.filter((input) => !isConstantInput(kinds, input)),
+      );
     if (source.status !== "done") return "nothing-to-say";
     if (!edgeActive(edge, source)) return "branch-not-taken";
     if (TEXT_WRITER_KINDS.has(source.kind)) return "nothing-to-say";

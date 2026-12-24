@@ -1,7 +1,6 @@
 import {
   type AgentTask,
   applyWorkflowFolderAction,
-  closedByWorkflowCondition,
   EMPTY_WORKFLOW_FOLDERS,
   isWorkflowConstantInputKind,
   isWorkflowStepKind,
@@ -40,6 +39,7 @@ import {
   type WorkflowTriggerState,
   type WorkflowVersion,
   workflowCatalogProvider,
+  workflowConstantsStart,
   workflowFixedCatalogModel,
   workflowGitHubTriggerRepositories,
   workflowGraphFormat,
@@ -382,18 +382,6 @@ export function mockWorkflows(
         const active = source?.status === "done" && (source.branch === null || edge.branch === source.branch);
         return active ? [{ from: edge.from, text: source.output ?? "" }] : [];
       });
-  const endedWithoutAnswer = (
-    graph: WorkflowGraph,
-    nodeId: string,
-    latest: ReadonlyMap<string, WorkflowStep>,
-  ): boolean => {
-    const status = latest.get(nodeId)?.status;
-    if (status === "failed" || status === "stopped") return true;
-    return (
-      status === "skipped" &&
-      graph.edges.some((edge) => edge.to === nodeId && endedWithoutAnswer(graph, edge.from, latest))
-    );
-  };
   const inputsStart = (
     graph: WorkflowGraph,
     before: readonly WorkflowEdge[],
@@ -407,11 +395,7 @@ export function mockWorkflows(
     const inputsBefore = new Map(
       graph.nodes.map((node) => [node.id, graph.edges.filter((edge) => edge.to === node.id)] as const),
     );
-    return (
-      inputs.length > 0 &&
-      (!before.some((edge) => closedByWorkflowCondition(edge, inputsBefore, (id) => latest.get(id))) ||
-        before.some((edge) => endedWithoutAnswer(graph, edge.from, latest)))
-    );
+    return inputs.length > 0 && workflowConstantsStart(before, inputsBefore, (id) => latest.get(id));
   };
   const advance = (runId: string) => {
     const entry = runs.get(runId);

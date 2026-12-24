@@ -1124,12 +1124,12 @@ changed, on this computer and on a joined host.
 - `Workflows` (`workflows.ts`) is an Effect service on its own managed runtime. A run copies the
   graph. Each pass ends the steps that ended and starts each node whose inputs are in
   (`workflow-walk.ts`). A prompt or asset input gives its text or file. It does not
-  start a node when a condition closed another input of that node: the condition took the other branch,
-  or the step before is skipped for that reason (`closedByWorkflowCondition` in the contracts). So a
-  node after the branch that a condition did not take is skipped, also when a prompt or an asset feeds
-  it. It still starts the node when another input failed or was stopped (`constantInputsStart`). A node
-  with no edge from the condition does not wait for it. The answer path check (`runCheck`) uses the
-  same rule. Passes run one at a time; a pass runs after a turn or queue event, after
+  start a node that has a "Yes" or "No" edge from a condition when that edge is closed: the condition
+  took the other branch, failed, was stopped, or did not run for one of these reasons
+  (`workflowConstantsStart` in the contracts). It still starts the node when another input, not from a
+  condition, failed or was stopped, so a join keeps its "No answer" note. Only the edges of the node
+  itself count: a node further down, or with no edge from the condition, does not wait for it. The
+  answer path check (`runCheck`) uses the same rule. Passes run one at a time; a pass runs after a turn or queue event, after
   each user action, and at startup. A node runs again when a node before it has a newer step, as
   after a retry. A retry uses the node's current settings, so a fix made after the failure applies;
   it uses the run's copy when the node is gone or is now another kind. An edge back to the start of a group of nodes that each reach the

@@ -341,7 +341,7 @@ try {
     report.namedPrompts,
   );
 
-  const stepStates = async (title: string, graph: WorkflowGraph, fromNodeId?: string) => {
+  const stepStates = async (title: string, graph: WorkflowGraph, end = "done", fromNodeId?: string) => {
     const branched = await runCauseEffect(workflows.create({ title }));
     const workflowId = branched.summary.id;
     const branchSaved = await runCauseEffect(
@@ -353,7 +353,7 @@ try {
         workflows.startRun({ workflowId, requestId: title, ...(fromNodeId === undefined ? {} : { fromNodeId }) }),
       )
     ).run;
-    check(`the run of "${title}" ends as done`, (await ended(workflows, started.id)) === "done");
+    check(`the run of "${title}" ends as ${end}`, (await ended(workflows, started.id)) === end);
     const done = (await runCauseEffect(workflows.run(started.id))).steps;
     return new Map(done.map((each) => [each.nodeId, each.status]));
   };
@@ -370,6 +370,13 @@ try {
     onNo.get("send") === "done" && onNo.get("stop") === "skipped" && onNo.get("merge") === "done",
     Object.fromEntries(onNo),
   );
+  conditionReply = "maybe";
+  const undecided = await stepStates("No clear answer", BRANCH, "failed");
+  check(
+    "a prompt input does not start a step when the condition gave no answer",
+    undecided.get("gate") === "failed" && ["stop", "send", "merge"].every((id) => undecided.get(id) === "skipped"),
+    Object.fromEntries(undecided),
+  );
   conditionReply = "yes";
   const unconnected = await stepStates("No line from the condition", NO_CONDITION_EDGE);
   check(
@@ -377,7 +384,7 @@ try {
     unconnected.get("send") === "done" && unconnected.get("stop") === "done",
     Object.fromEntries(unconnected),
   );
-  const daily = await stepStates("Two triggers", TWO_TRIGGERS, "daily");
+  const daily = await stepStates("Two triggers", TWO_TRIGGERS, "done", "daily");
   check(
     "a prompt still starts a step that another trigger also feeds",
     daily.get("research") === "done" && daily.get("write") === "done" && !daily.has("sort"),
