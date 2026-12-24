@@ -3116,6 +3116,15 @@ other order, the model could start one more step. OpenBot also cancels up to 100
 Stop and shows no card for them. Later ones go to the user, so an extension that asks again without end
 cannot keep Pi busy. `scripts/pi-steer-e2e.ts` tests this.
 
+Command Code refuses a request with no session ID (`session_id_required`). For a custom endpoint on a
+`commandcode.ai` host, `pi-custom-endpoints.ts` registers a `CommandCode-Session-Id` header with a
+placeholder, and the `before_provider_headers` hook of the extension replaces it with the ID of the Pi
+session. The placeholder limits the header to that endpoint, because the hook event does not name the
+endpoint. A header that the user saved stays. Pi's own `sendSessionAffinityHeaders` is not enough: Pi
+sends no session ID when it compacts
+([earendil-works/pi#10022](https://github.com/earendil-works/pi/issues/10022)).
+`scripts/custom-provider-pi-harness-e2e.ts` tests this.
+
 Managed Pi archives come from official GitHub releases and use the published SHA-256 digest.
 Sign-in opens Pi in a host terminal. Close Pi after sign-in to refresh models in OpenBot.
 Remote clients must complete sign-in on the host. There is no separate Pi account screen.
