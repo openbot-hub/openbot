@@ -757,6 +757,11 @@ export interface WorkflowRun {
   item?: string;
 }
 
+export interface WorkflowStepStartWait {
+  provider: string;
+  retryAt: string | null;
+}
+
 export interface WorkflowStep {
   id: string;
   workflowId: string;
@@ -771,6 +776,7 @@ export interface WorkflowStep {
   startedAt: string | null;
   endedAt: string | null;
   waiting?: boolean;
+  startWait?: WorkflowStepStartWait;
   inputShortened?: boolean;
 }
 
@@ -1125,6 +1131,10 @@ export function isWorkflowRun(value: unknown): value is WorkflowRun {
   );
 }
 
+function isWorkflowStepStartWait(value: unknown): value is WorkflowStepStartWait {
+  return isDynamicRecord(value) && isString(value.provider) && isNullableString(value.retryAt);
+}
+
 export function isWorkflowStep(value: unknown): value is WorkflowStep {
   return (
     isDynamicRecord(value) &&
@@ -1141,6 +1151,7 @@ export function isWorkflowStep(value: unknown): value is WorkflowStep {
     isNullableString(value.startedAt) &&
     isNullableString(value.endedAt) &&
     (value.waiting === undefined || typeof value.waiting === "boolean") &&
+    (value.startWait === undefined || isWorkflowStepStartWait(value.startWait)) &&
     (value.inputShortened === undefined || typeof value.inputShortened === "boolean")
   );
 }

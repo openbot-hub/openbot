@@ -203,6 +203,9 @@ export const messages = {
   "error.provider.cliTimedOutRefresh":
     "{provider} не успел ответить. Возможно, компьютер перегружен. Чтобы попробовать снова, обновите список провайдеров.",
   "error.provider.stoppedBeforeStart": "{provider} остановился до начала этого сообщения. Отправьте сообщение ещё раз.",
+  "error.provider.taskStartFailed":
+    "{provider} не смог начать эту задачу. Попробуйте ещё раз. Если снова не получится, откройте «Провайдеры» на компьютере, где работает OpenBot, выберите {provider} и нажмите «Перезапустить».",
+  "error.provider.taskTurnEnded": "{provider} остановился, не закончив эту задачу. Попробуйте ещё раз.",
   "error.provider.sessionStartTimedOut":
     "{provider} не открыл новый чат вовремя, поэтому это сообщение не началось. На компьютере, где работает OpenBot, откройте «Провайдеры», выберите {provider} и нажмите «Перезапустить». Затем попробуйте ещё раз.",
   "error.provider.sessionResumeTimedOut":

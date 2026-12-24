@@ -215,6 +215,9 @@ export const messages = {
     "{provider} が時間内に応答しませんでした。コンピューターの負荷が高い可能性があります。プロバイダーを更新して再試行してください。",
   "error.provider.stoppedBeforeStart":
     "このメッセージが始まる前に {provider} が停止しました。メッセージをもう一度送信してください。",
+  "error.provider.taskStartFailed":
+    "{provider} がこのタスクを開始できませんでした。もう一度お試しください。再び失敗する場合は、OpenBot を実行しているコンピューターでプロバイダーを開き、{provider} を選択して再起動をクリックしてください。",
+  "error.provider.taskTurnEnded": "{provider} はこのタスクを終える前に停止しました。もう一度お試しください。",
   "error.provider.sessionStartTimedOut":
     "{provider} が時間内に新しいチャットを開けなかったため、このメッセージは開始されませんでした。OpenBot を実行しているコンピューターでプロバイダーを開き、{provider} を選択して再起動をクリックしてください。その後、もう一度お試しください。",
   "error.provider.sessionResumeTimedOut":

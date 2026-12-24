@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { WorkflowGraph, WorkflowRunDetail } from "@openbot/contracts/ipc";
+import type { WorkflowGraph, WorkflowRunDetail, WorkflowStep } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -108,6 +108,9 @@ const assetsGraph = (agentId: string, fileIds: readonly string[]): WorkflowGraph
 const directory = await mkdtemp(join(tmpdir(), "openbot-workflow-agent-step-"));
 let database = new OpenBotDatabase(directory);
 let service: WorkflowsHandle | null = null;
+let providerWait: WorkflowStep["startWait"] | null = null;
+let waitsInQueue = false;
+const published: string[] = [];
 
 async function open() {
   await Effect.runPromise(database.initialize());
@@ -118,7 +121,10 @@ async function open() {
       runs,
       github: new WorkflowGitHubStore({ database }),
       githubApp: () => null,
-      delivery: () => ({ status: "running", turnId: null, error: null }),
+      delivery: () =>
+        waitsInQueue
+          ? { status: "queued", turnId: null, error: null, startWait: providerWait }
+          : { status: "running", turnId: null, error: null },
       turnAnswer: () => null,
       sendHandoff: (input) =>
         Effect.sync(() => {
@@ -145,7 +151,9 @@ async function open() {
       notify: () => {},
       connectionOn: () => false,
       post: () => Effect.die(new Error("No output step runs in this test.")),
-      changed: () => {},
+      changed: (workflowId) => {
+        published.push(workflowId);
+      },
       rearm: () => {},
       timezone: () => "UTC",
     }),
@@ -364,6 +372,40 @@ try {
     modelStep(crowd),
   );
   check("the model of too many pictures gets no request", requestFor("Count the pictures.") === undefined);
+
+  waitsInQueue = true;
+  const waits = await startRun(workflows, "Provider wait", "waiting-agent");
+  const shownWait = async () => {
+    published.length = 0;
+    await runCauseEffect(workflows.sweep());
+    await runCauseEffect(workflows.sweep());
+    const step = agentStep(await runCauseEffect(workflows.run(waits.runId)));
+    return { step, updates: published.filter((id) => id === step?.workflowId).length };
+  };
+  await shownWait();
+  for (const wait of [
+    { provider: "ChatGPT", retryAt: "2026-12-24T14:20:00.000Z" },
+    { provider: "ChatGPT", retryAt: "2026-12-24T14:35:00.000Z" },
+    { provider: "ChatGPT", retryAt: null },
+  ]) {
+    providerWait = wait;
+    const { step, updates } = await shownWait();
+    check(
+      `a queued step shows the start wait of its provider, and the screen gets it one time (${wait.retryAt})`,
+      step?.status === "running" &&
+        step.waiting === true &&
+        JSON.stringify(step.startWait) === JSON.stringify(wait) &&
+        updates === 1,
+      { step, updates },
+    );
+  }
+  waitsInQueue = false;
+  const started = await shownWait();
+  check(
+    "a step that starts shows no start wait",
+    started.step?.waiting === undefined && started.step?.startWait === undefined && started.updates === 1,
+    started,
+  );
 
   report.passed = true;
 } catch (error) {

@@ -11,6 +11,7 @@ import {
   type ConversationSnapshot,
   type QueueDelivery,
   type TeamRole,
+  type WorkflowStepStartWait,
 } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { isFixedSourceText, isPoolSignInText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
@@ -108,7 +109,6 @@ import { checkAgentFolders, codexSandboxPolicy, providerWorkspace } from "./work
 export const REMOVED_ENDPOINT_MESSAGE = sourceText("error.agent.endpointRemoved");
 
 const logger = createOpenBotLogger("drain-scheduler");
-const CHANNEL_START_FAILED = "The provider could not start this assignment. Resume to try again.";
 const TURN_START_GRACE_MS = 5 * 60_000;
 export const OTHER_WORK_HOLDS: ReadonlySet<string> = new Set([
   "active-turn",
@@ -634,6 +634,20 @@ export class DrainScheduler {
     const lane = { agentId, taskId };
     const heldByMachine = !this.#memory.mayDrain(agentId) || this.#slotWaiters.has(laneKey(lane));
     return this.#heldBy(lane) ?? this.#providerHold(agentId) ?? (heldByMachine ? "machine" : null);
+  }
+
+  startWait(deliveryId: string): WorkflowStepStartWait | null {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    const agent = delivery?.status === "queued" ? this.#store.get(delivery.recipientAgentId) : undefined;
+    if (!agent) return null;
+    const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
+    const hold = this.laneHold(agent.id, taskId);
+    const provider = providerLabel(providerForAgent(agent));
+    if (hold === "provider-start") {
+      const head = this.#mailbox.nextQueued(agent.id, taskId)?.delivery.id;
+      return { provider, retryAt: head ? this.#startRetry.retryAt(head) : null };
+    }
+    return hold === "providers-not-ready" && this.#providers.isBlocked() ? { provider, retryAt: null } : null;
   }
 
   #providerHold(agentId: string): "providers-not-ready" | "provider-cli-replaced" | "endpoint-reload" | null {
@@ -1655,7 +1669,9 @@ export class DrainScheduler {
           if (current?.status !== "running" || current.turnId !== response.turn.id) continue;
           yield* this.#mailbox.markTerminal(item.delivery.id, "interrupted", null).pipe(toDeliveryStartFailed);
           if (channelDelivery && this.#channels)
-            yield* this.#channels.deliveryFailed(item.delivery.id, CHANNEL_START_FAILED).pipe(toDeliveryStartFailed);
+            yield* this.#channels
+              .deliveryFailed(item.delivery.id, this.#taskTurnEndedText(agent.id))
+              .pipe(toDeliveryStartFailed);
           this.#messaging?.deliverySettled(item.delivery.id, "interrupted");
         }
         const live = this.#conversation.ensureSnapshot(agent.id, threadId);
@@ -1968,14 +1984,17 @@ export class DrainScheduler {
               return;
             }
           }
-          yield* this.#mailbox.markTerminal(delivery.id, "failed", reason).pipe(toDeliveryStartFailed);
+          const startReason = this.#startReason(recipient, error);
+          const plainReason =
+            startReason ?? (isFixedSourceText(detail) ? detail : this.#taskStartFailedText(delivery.recipientAgentId));
+          const shownReason = providerStartFailed && delivery.sender.kind === "routine" ? plainReason : reason;
+          yield* this.#mailbox.markTerminal(delivery.id, "failed", shownReason).pipe(toDeliveryStartFailed);
           for (const { delivery: companion } of batch) {
             if (companion.id !== delivery.id)
               yield* this.#mailbox.restoreQueued(companion.id).pipe(toDeliveryStartFailed);
           }
           this.#mailboxSync.emitQueue(delivery.recipientAgentId);
           yield* this.#answerFailedRequest(delivery.id, delivery.recipientAgentId);
-          const startReason = this.#startReason(recipient, error);
           const blockedBackups =
             channelDelivery && (modelNotOffered || modelLimited || startTimedOut)
               ? this.#hooks.blockedBackups(delivery.recipientAgentId)
@@ -1984,8 +2003,7 @@ export class DrainScheduler {
             yield* this.#channels
               .deliveryFailed(
                 delivery.id,
-                startReason ??
-                  (blockedBackups ? sourceText(BLOCKED_BACKUPS_TEXT[blockedBackups]) : CHANNEL_START_FAILED),
+                !startReason && blockedBackups ? sourceText(BLOCKED_BACKUPS_TEXT[blockedBackups]) : plainReason,
               )
               .pipe(toDeliveryStartFailed);
           this.#messaging?.deliveryFailed(delivery.id, startReason);
@@ -2188,7 +2206,10 @@ export class DrainScheduler {
     const available = this.#providers
       .status()
       .providers?.some((row) => row.id === provider && row.state === "available");
-    if (!available && this.#startRetry.schedule(deliveryId, agentId, provider, !this.#providers.isReady())) return;
+    if (!available && this.#startRetry.schedule(deliveryId, agentId, provider, !this.#providers.isReady())) {
+      this.#mailboxSync.emitQueue(agentId);
+      return;
+    }
     this.scheduleDrain(agentId);
   });
 
@@ -2271,7 +2292,7 @@ export class DrainScheduler {
           .markTerminal(id, "interrupted", sourceText("error.backend.turnNotStarted"))
           .pipe(toDeliveryStartFailed);
         if (this.#channels?.store.assignmentForDelivery(id))
-          yield* this.#channels.deliveryFailed(id, CHANNEL_START_FAILED).pipe(toDeliveryStartFailed);
+          yield* this.#channels.deliveryFailed(id, this.#taskStartFailedText(agentId)).pipe(toDeliveryStartFailed);
         this.#messaging?.deliverySettled(id, "interrupted");
         settled = true;
       }
@@ -2437,7 +2458,7 @@ export class DrainScheduler {
       for (const id of deliveryIds) {
         yield* this.#mailbox.markTerminal(id, "interrupted", null).pipe(toDeliveryStartFailed);
         if (this.#channels?.store.assignmentForDelivery(id))
-          yield* this.#channels.deliveryFailed(id, CHANNEL_START_FAILED).pipe(toDeliveryStartFailed);
+          yield* this.#channels.deliveryFailed(id, this.#taskTurnEndedText(agentId)).pipe(toDeliveryStartFailed);
         this.#messaging?.deliverySettled(id, "interrupted");
       }
       releaseReservation();
@@ -2474,6 +2495,20 @@ export class DrainScheduler {
 
   #starting(provider: AgentProvider): number {
     return this.#startingDeliveries.get(provider) ?? 0;
+  }
+
+  #taskStartFailedText(agentId: string): string {
+    const agent = this.#store.get(agentId);
+    return agent
+      ? sourceText("error.provider.taskStartFailed", { provider: providerLabel(providerForAgent(agent)) })
+      : sourceText("error.backend.turnNotStarted");
+  }
+
+  #taskTurnEndedText(agentId: string): string {
+    const agent = this.#store.get(agentId);
+    return agent
+      ? sourceText("error.provider.taskTurnEnded", { provider: providerLabel(providerForAgent(agent)) })
+      : sourceText("error.backend.turnNotStarted");
   }
 
   #startReason(recipient: AgentSummary | undefined, error: unknown): string | null {

@@ -192,6 +192,9 @@ export const messages = {
   "error.provider.cliTimedOut": "{provider} לא הגיב בזמן. ייתכן שהמחשב עמוס. OpenBot ינסה שוב.",
   "error.provider.cliTimedOutRefresh": "{provider} לא הגיב בזמן. ייתכן שהמחשב עמוס. יש לרענן את הספקים כדי לנסות שוב.",
   "error.provider.stoppedBeforeStart": "{provider} נעצר לפני שההודעה הזו התחילה. יש לשלוח את ההודעה שוב.",
+  "error.provider.taskStartFailed":
+    "{provider} לא הצליח להתחיל את המשימה הזו. יש לנסות שוב. אם זה נכשל שוב, יש לפתוח את ספקים במחשב שמריץ את OpenBot, לבחור את {provider} וללחוץ על הפעלה מחדש.",
+  "error.provider.taskTurnEnded": "{provider} נעצר לפני שסיים את המשימה הזו. יש לנסות שוב.",
   "error.provider.sessionStartTimedOut":
     "{provider} לא פתח צ׳אט חדש בזמן, ולכן ההודעה הזו לא התחילה. במחשב שמריץ את OpenBot, יש לפתוח את ספקים, לבחור את {provider} וללחוץ על הפעלה מחדש. אחר כך יש לנסות שוב.",
   "error.provider.sessionResumeTimedOut":

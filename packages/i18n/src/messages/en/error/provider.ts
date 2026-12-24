@@ -199,6 +199,9 @@ export const messages = defineMessages("error.provider", {
   "error.provider.cliTimedOutRefresh":
     "{provider} did not answer in time. The computer may be busy. Refresh the providers to try again.",
   "error.provider.stoppedBeforeStart": "{provider} stopped before this message started. Send the message again.",
+  "error.provider.taskStartFailed":
+    "{provider} could not start this task. Try again. If it fails again, open Providers on the computer that runs OpenBot, select {provider} and click Restart.",
+  "error.provider.taskTurnEnded": "{provider} stopped before it finished this task. Try again.",
   "error.provider.sessionStartTimedOut":
     "{provider} did not open a new chat in time, so this message did not start. On the computer that runs OpenBot, open Providers, select {provider} and click Restart. Then try again.",
   "error.provider.sessionResumeTimedOut":

@@ -3510,7 +3510,9 @@ export async function createApplicationServices({
       githubApi: githubRest,
       delivery: (deliveryId) => {
         const found = lookupDelivery(deliveryId);
-        return found ? { status: found.status, turnId: found.turnId, error: found.error } : null;
+        if (!found) return null;
+        const { status, turnId, error } = found;
+        return { status, turnId, error, startWait: status === "queued" ? service.deliveryStartWait(deliveryId) : null };
       },
       ...turnHistory,
       sendHandoff: (input) => service.enqueueRoutineHandoff(input),

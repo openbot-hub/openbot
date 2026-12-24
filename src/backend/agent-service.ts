@@ -229,6 +229,7 @@ import {
   type WorkflowMediaProvider,
   type WorkflowMediaProviders,
   type WorkflowMediaSpecs,
+  type WorkflowStepStartWait,
   withDashboardPageLinkTitles,
   withoutWorkflowBuilder,
   workflowBuilderText,
@@ -9318,6 +9319,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#mailbox
       .listActiveQueues(agentIds, this.#turn.failedTurns())
       .map((queue) => this.#mailboxSync.withHold(queue));
+  }
+
+  deliveryStartWait(deliveryId: string): WorkflowStepStartWait | null {
+    return this.#drain.startWait(deliveryId);
   }
 
   #emitProviderQueues(provider: AgentProvider): void {
