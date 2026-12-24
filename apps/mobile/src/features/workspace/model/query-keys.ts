@@ -103,6 +103,10 @@ export const queryKeys = {
     ...queryKeys.agentRecord(scope, serverId, agentId, "routines"),
     "end-times",
   ],
+  agentRoutineModels: (scope: QueryScope, serverId: string, agentId: string) => [
+    ...queryKeys.agentRecord(scope, serverId, agentId, "routines"),
+    "models",
+  ],
   agentRoutineResultDestination: (scope: QueryScope, serverId: string, agentId: string, routineId: string) => [
     ...queryKeys.agentRecord(scope, serverId, agentId, "routines"),
     "result-destination",
@@ -172,6 +176,8 @@ export const queryKeys = {
   serverSignalHome: (scope: QueryScope, serverId: string) => ["server-signal-home", ...scope, serverId],
   localServers: (scope: QueryScope, serverId: string) => ["local-servers", ...scope, serverId],
   agentMemoryLimit: (scope: QueryScope, serverId: string) => ["agent-memory-limit", ...scope, serverId],
+  agentSkillLimit: (scope: QueryScope, serverId: string) => ["agent-skill-limit", ...scope, serverId],
+  newAgentSkills: (scope: QueryScope, serverId: string) => ["new-agent-skills", ...scope, serverId],
   mediaApprovalCredits: (scope: QueryScope, serverId: string) => ["media-approval-credits", ...scope, serverId],
   googleAppsUsage: (scope: QueryScope, serverId: string) => ["google-apps-usage", ...scope, serverId],
   creditAsksMuted: (scope: QueryScope, serverId: string) => ["credit-asks-muted", ...scope, serverId],
@@ -234,6 +240,12 @@ export const queryKeys = {
   providerDefault: (scope: QueryScope, serverId: string) => ["provider-default", ...scope, serverId],
   providerKey: (scope: QueryScope, serverId: string, provider: string) => [
     "provider-key",
+    ...scope,
+    serverId,
+    provider,
+  ],
+  providerDownload: (scope: QueryScope, serverId: string, provider: string) => [
+    "provider-download",
     ...scope,
     serverId,
     provider,
@@ -325,6 +337,7 @@ export const queryKeys = {
   ],
   serverTasks: (scope: QueryScope, serverId: string) => ["server-tasks", ...scope, serverId],
   assistance: (scope: QueryScope, serverId: string) => ["proactive-assistance", ...scope, serverId],
+  followUpControls: (scope: QueryScope, serverId: string) => ["follow-up-controls", ...scope, serverId],
   followUps: (scope: QueryScope, serverId: string) => ["follow-ups", ...scope, serverId],
   followUpServer: (scope: QueryScope, serverId: string) => ["follow-ups-server", ...scope, serverId],
   followUpsReady: (scope: QueryScope, serverId: string) => ["follow-ups-ready", ...scope, serverId],

@@ -1,15 +1,17 @@
 diff --git a/dist/chunks/lib-CLhLGLN3.js b/dist/chunks/lib-CLhLGLN3.js
-index da0b28a57524b3c3dd8be7995ed5dce1ec535f8d..d53f29b9acf2a5af1696f9acaf799d291a164316 100644
+index da0b28a57524b3c3dd8be7995ed5dce1ec535f8d..1e75644a384afa4209c82623334e1683d08354ca 100644
 --- a/dist/chunks/lib-CLhLGLN3.js
 +++ b/dist/chunks/lib-CLhLGLN3.js
-@@ -26,10 +26,13 @@ async function createServer(inlineConfig = {}, options) {
+@@ -25,11 +25,14 @@ async function createServer(inlineConfig = {}, options) {
+         if (mainViteConfig && !options.rendererOnly) {
              const watchHook = () => {
                  logger.info(colors.green(`\nelectron main process rebuilt successfully`));
-                 if (ps) {
+-                if (ps) {
 -                    ps.removeAllListeners();
 -                    ps.kill();
 -                    ps = startElectron(inlineConfig.root);
 -                    logger.info(colors.green(`\nrestarting electron app...\n`));
++                if (ps && !ps.killed) {
 +                    const previous = ps;
 +                    previous.removeAllListeners();
 +                    previous.once('close', () => {

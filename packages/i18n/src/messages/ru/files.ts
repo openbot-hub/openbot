@@ -143,7 +143,7 @@ export const messages = {
   "files.folder.changeFailed": "Не удалось изменить папки",
   "files.drag.onlyAgent": "Можно переместить только внутри {name}",
   "files.drag.mixedAgents": "Файлы нескольких агентов нельзя переместить вместе",
-  "files.action.reveal": "Показать в Finder",
+  "files.action.reveal": "Показать в папке",
   "files.action.showInChat": "Найти в чате",
   "files.action.moreActions": "Ещё действия: {name}",
   "files.status.missing": "Отсутствует",
@@ -185,6 +185,7 @@ export const messages = {
   "files.storage.emptyTitle": "Пока ничего не хранится",
   "files.storage.emptyDescription":
     "Рабочие пространства агентов, файлы чатов и история чатов появятся здесь, когда вы начнёте пользоваться OpenBot.",
+  "files.games": "Приложения",
   "files.storage.agents": "Агенты",
   "files.storage.largestChats": "Крупнейшие чаты",
   "files.storage.files": "Файлы",
@@ -227,6 +228,8 @@ export const messages = {
   "files.cleanup.canBeCleared": "Можно очистить {size}",
   "files.cleanup.description.caches": "Копии файлов с сервера. OpenBot скачает их заново, когда вы их откроете.",
   "files.cleanup.description.logs": "Диагностические журналы. Новые журналы начнутся сразу.",
+  "files.cleanup.gameEngine": "Инструменты App Studio",
+  "files.cleanup.description.gameEngine": "App Studio снова скачает инструменты, когда они понадобятся приложению.",
   "files.cleanup.description.runtimes":
     "Старые версии CLI провайдеров, которые не использует ни один агент. OpenBot оставляет используемую версию.",
   "files.cleanup.description.runtimeDownloads":
@@ -235,6 +238,7 @@ export const messages = {
   "files.cleanup.clearCategory": "Очистить «{category}»",
   "files.cleanup.confirm.caches": "Очистить кэшированные файлы сервера?",
   "files.cleanup.confirm.logs": "Стереть журналы?",
+  "files.cleanup.confirm.gameEngine": "Удалить инструменты App Studio?",
   "files.cleanup.confirm.runtimes": "Удалить старые версии CLI провайдеров?",
   "files.cleanup.confirm.runtimeDownloads": "Удалить загруженные CLI провайдеров?",
   "files.cleanup.confirmDescription": "Это освободит {size}. {description}",

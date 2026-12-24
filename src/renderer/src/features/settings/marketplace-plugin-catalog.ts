@@ -200,7 +200,7 @@ const OBSIDIAN: MarketplacePluginDetail = {
   category: "productivity",
   creatorName: "Obsidian",
   iconUrl: "https://obsidian.md/apple-touch-icon.png",
-  version: "1.1.0",
+  version: "1.1.1",
   prompts: [
     { id: "prompt-recall", text: "What do my notes say about the decisions on this project?" },
     { id: "prompt-save", text: "Save this decision as a new note in my vault." },
@@ -228,10 +228,10 @@ const OBSIDIAN: MarketplacePluginDetail = {
                 id: "token",
                 label: "API key",
                 env: "OBSIDIAN_API_KEY",
-                hint: "In Obsidian, open Settings > Local REST API and copy the API key.",
+                hint: 'In Obsidian, open Settings > Community plugins > Browse, then install and enable "Local REST API with MCP" by Adam Coddington. Copy the API key from the plugin\'s settings.',
               },
             ],
-            docsUrl: "https://github.com/coddingtonbear/obsidian-local-rest-api",
+            docsUrl: "https://community.obsidian.md/plugins/obsidian-local-rest-api",
             docsLabel: "Get a key",
           },
         ],
@@ -4578,11 +4578,11 @@ const CUSTOMERIO: MarketplacePluginDetail = {
   name: "Customer.io",
   tagline: "Customer messaging data",
   description:
-    "Customer.io lets agents read people, segments, campaigns, broadcasts and message metrics in the workspaces the user chooses. Each user signs in to their own Customer.io account through the browser, and an admin must turn on MCP for the account first.",
+    "Customer.io lets agents read people, segments, campaigns, broadcasts and message metrics in the workspaces the user chooses. Each user signs in to their own Customer.io account through the browser, and an admin must turn on MCP for the account first. For an account in the EU region, use the Customer.io EU app.",
   category: "automation",
   creatorName: "Customer.io",
   iconUrl: "https://customer.io/favicon-96x96.png",
-  version: "1.0.0",
+  version: "1.0.1",
   prompts: [
     { id: "prompt-campaigns", text: "How did my active Customer.io campaigns perform last month?" },
     { id: "prompt-segment", text: "How many people are in the trial users segment?" },
@@ -4611,6 +4611,47 @@ const CUSTOMERIO: MarketplacePluginDetail = {
   featured: false,
   updatedAt: "2026-11-10T00:00:00.000Z",
   shareUrl: "https://openbot.run/plugins/customerio",
+};
+
+const CUSTOMERIO_EU: MarketplacePluginDetail = {
+  id: "plugin-customerio-eu",
+  slug: "customerio-eu",
+  name: "Customer.io EU",
+  tagline: "Customer messaging data",
+  description:
+    "Customer.io EU lets agents read people, segments, campaigns, broadcasts and message metrics in the workspaces the user chooses. Each user signs in to their own Customer.io account in the EU region through the browser, and an admin must turn on MCP for the account first. For an account in the US region, use the Customer.io app.",
+  category: "automation",
+  creatorName: "Customer.io",
+  iconUrl: "https://customer.io/favicon-96x96.png",
+  version: "1.0.0",
+  prompts: [
+    { id: "prompt-campaigns", text: "How did my active Customer.io campaigns perform last month?" },
+    { id: "prompt-segment", text: "How many people are in the trial users segment?" },
+    { id: "prompt-person", text: "Show the profile and recent messages of this customer." },
+  ],
+  apps: [
+    {
+      id: "app-customerio-eu-mcp",
+      name: "Customer.io EU",
+      description:
+        "People, segments, campaigns, and message metrics, over Customer.io's EU MCP server with browser sign-in.",
+      iconUrl: "https://customer.io/favicon-96x96.png",
+      server: {
+        name: "customerio-eu",
+        transport: "http",
+        url: "https://mcp-eu.customer.io/mcp",
+        auth: [{ id: "customerio-eu-oauth", kind: "link", label: "Sign in" }],
+      },
+    },
+  ],
+  websiteUrl: "https://customer.io",
+  privacyPolicyUrl: "https://customer.io/legal/privacy-policy",
+  termsUrl: "https://customer.io/legal/terms-of-service",
+  skills: [],
+  installs: 0,
+  featured: false,
+  updatedAt: "2026-11-10T00:00:00.000Z",
+  shareUrl: "https://openbot.run/plugins/customerio-eu",
 };
 
 const DART: MarketplacePluginDetail = {
@@ -5746,12 +5787,12 @@ const GODADDY: MarketplacePluginDetail = {
   name: "GoDaddy",
   tagline: "Domain name search",
   description:
-    "GoDaddy lets agents check whether domain names are available and suggest names from keywords or a business description. It reads public domain data only and cannot buy domains or change DNS. It needs no account and no key.",
+    "GoDaddy lets agents check whether domain names are available and suggest names from keywords or a business description. It needs no account and no key. This app cannot open your own GoDaddy domains, mailboxes or stores: GoDaddy lets only some apps sign in, and OpenBot is not one of them yet.",
   category: "other",
   creatorName: "GoDaddy",
   iconUrl:
     "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/71/70/4f/71704f77-7c26-d166-ec77-ebcf5235e269/GoDaddy-App-Icon-0-0-1x_U007epad-0-1-0-0-85-220.png/512x512bb.jpg",
-  version: "1.0.0",
+  version: "1.0.1",
   prompts: [
     { id: "prompt-availability", text: "Is northwind-bakery.com available? Check the .com, .co, and .shop names too." },
     { id: "prompt-suggest", text: "Suggest ten short domain names for a mobile dog grooming business." },
@@ -5764,7 +5805,8 @@ const GODADDY: MarketplacePluginDetail = {
     {
       id: "app-godaddy-mcp",
       name: "GoDaddy",
-      description: "Domain availability checks and name suggestions, over the GoDaddy MCP server with no sign-in.",
+      description:
+        "Domain availability checks and name suggestions, with no sign-in. It cannot open your own GoDaddy account.",
       iconUrl:
         "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/71/70/4f/71704f77-7c26-d166-ec77-ebcf5235e269/GoDaddy-App-Icon-0-0-1x_U007epad-0-1-0-0-85-220.png/512x512bb.jpg",
       server: { name: "godaddy", transport: "http", url: "https://mcp.godaddy.com" },
@@ -11380,6 +11422,7 @@ export const MARKETPLACE_PLUGINS: MarketplacePluginDetail[] = [
   CRAFT,
   CRUSTDATA,
   CUSTOMERIO,
+  CUSTOMERIO_EU,
   DART,
   DATADOG,
   DATADOG_EU,

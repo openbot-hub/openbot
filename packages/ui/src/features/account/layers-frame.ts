@@ -93,6 +93,7 @@ export interface LookPlan {
   slab: number;
   composer: number;
   share: { width: number; height: number };
+  fillsRoom: boolean;
   raised: (index: number, time: number) => number;
 }
 
@@ -179,6 +180,54 @@ export function traceBox(frame: Frame, box: DrawingBox, z: number, corners: numb
       typeof corners === "number" ? corners + grow : corners.map((corner) => corner + grow),
     ),
   );
+}
+
+export interface FrontEdge {
+  box: DrawingBox;
+  corners: Corners;
+  z: number;
+  grow: number;
+  depth: number;
+}
+
+export function frontFits({ box, corners, grow, depth }: FrontEdge): boolean {
+  const [, topRight, bottomRight, bottomLeft] = corners;
+  const room = Math.min(box.width, box.height) + grow * 2;
+  return room > depth * 2 + (Math.max(topRight, bottomRight, bottomLeft) + grow) * 2;
+}
+
+function addFrontLine(pen: CanvasRenderingContext2D, { box, corners, grow, depth }: FrontEdge): void {
+  const [, topRight, bottomRight, bottomLeft] = corners;
+  const left = box.x - grow;
+  const top = box.y - grow;
+  const right = box.x + box.width + grow;
+  const bottom = box.y + box.height + grow;
+  pen.moveTo(right - topRight - grow - depth, top);
+  pen.arcTo(right, top, right, bottom, topRight + grow);
+  pen.arcTo(right, bottom, left, bottom, bottomRight + grow);
+  pen.arcTo(left, bottom, left, top, bottomLeft + grow);
+  pen.lineTo(left, bottom - bottomLeft - grow - depth);
+}
+
+export function traceFrontLine(frame: Frame, edge: FrontEdge): void {
+  frame.pen.beginPath();
+  onPlane(frame, edge.z, () => addFrontLine(frame.pen, edge));
+}
+
+export function traceFrontBand(frame: Frame, edge: FrontEdge): void {
+  const { pen } = frame;
+  const { box, corners, grow, depth } = edge;
+  const [, topRight, , bottomLeft] = corners;
+  const right = box.x + box.width + grow - depth;
+  const bottom = box.y + box.height + grow - depth;
+  pen.beginPath();
+  onPlane(frame, edge.z, () => {
+    addFrontLine(pen, edge);
+    pen.lineTo(box.x + depth + bottomLeft, bottom);
+    pen.lineTo(right, bottom);
+    pen.lineTo(right, box.y + depth + topRight);
+    pen.closePath();
+  });
 }
 
 export function ink({ pen, veil }: Frame, color: string, alpha: number, width: number): void {

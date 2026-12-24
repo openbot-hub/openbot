@@ -7,11 +7,13 @@ import {
   WORKFLOW_BRANCHES,
   WORKFLOW_DISCORD_EVENTS,
   WORKFLOW_GITHUB_EVENTS,
+  WORKFLOW_GROUP_FIELDS,
   WORKFLOW_MAX_COORDINATE,
   WORKFLOW_MEDIA_MODELS,
   WORKFLOW_NODE_KINDS,
   WORKFLOW_PORT_TYPES,
   WORKFLOW_PORTS,
+  WORKFLOW_RUNTIME_FIELDS,
   WORKFLOW_SLACK_EVENTS,
   WORKFLOW_STEP_NAME_FIELD,
   WORKFLOW_TELEGRAM_EVENTS,
@@ -243,6 +245,12 @@ const CARD_SIZE: Record<WorkflowNodeKind, { width: number; height: number }> = {
 const COLUMN_GAP = 120;
 const ROW_GAP = 64;
 const ANNOTATION_KINDS: ReadonlySet<WorkflowNodeKind> = new Set(["text", "note", "shape"]);
+const GROUP_FIELDS: ReadonlySet<string> = new Set(Object.values(WORKFLOW_GROUP_FIELDS));
+const CANVAS_FIELDS: Partial<Record<WorkflowNodeKind, readonly string[]>> = {
+  image: ["batch"],
+  asset: ["file"],
+  trigger: ["repository"],
+};
 const OUTPUT_CHARS = 600;
 
 class WorkflowEditRefused extends Error {}
@@ -436,6 +444,16 @@ function checkKnownValues(node: WorkflowNode, op: number, names: ReadonlySet<str
   );
 }
 
+function fieldNameProblem(kind: WorkflowNodeKind, patch: WorkflowOp["fields"], op: number): string | null {
+  if (ANNOTATION_KINDS.has(kind)) return null;
+  const known = [...WORKFLOW_RUNTIME_FIELDS[kind], ...(CANVAS_FIELDS[kind] ?? []), WORKFLOW_STEP_NAME_FIELD];
+  const unknown = Object.entries(patch ?? {})
+    .filter(([name, value]) => value !== null && value !== "" && !known.includes(name) && !GROUP_FIELDS.has(name))
+    .map(([name]) => name);
+  if (unknown.length === 0) return null;
+  return `Op ${op}: ${unknown.join(", ")} ${unknown.length === 1 ? "is not a field" : "are not fields"} of ${kind} steps. Use: ${known.join(", ")}.`;
+}
+
 function checkAgentStepModel(kind: WorkflowNodeKind, patch: WorkflowOp["fields"], op: number): void {
   if (kind !== "agent") return;
   const given = STEP_MODEL_FIELDS.filter((name) => {
@@ -503,7 +521,8 @@ function applyWorkflowOps(
   agentIds: ReadonlySet<string>,
   tidy: boolean,
   scheduleTimezone: string | undefined,
-): { graph: WorkflowGraph; ids: Record<string, string> } {
+): { graph: WorkflowGraph; ids: Record<string, string>; badFieldNames: string | null } {
+  let badFieldNames: string | null = null;
   let nodes = graph.nodes.map((node) => ({ ...node }));
   let edges = [...graph.edges];
   const ids: Record<string, string> = {};
@@ -539,6 +558,7 @@ function applyWorkflowOps(
         if (!op.kind) refuse(`Op ${n}: add needs kind.`);
         if (op.ref !== undefined && ids[op.ref] !== undefined) refuse(`Op ${n}: ref ${op.ref} is already used.`);
         checkAgentStepModel(op.kind, op.fields, n);
+        badFieldNames ??= fieldNameProblem(op.kind, op.fields, n);
         const id = `${op.kind}-${crypto.randomUUID()}`;
         const fields = withRepositoryList(op.kind, mergeFields(newNodeFields(op.kind), op.fields), op.fields, n);
         checkAgent(fields, n);
@@ -562,6 +582,7 @@ function applyWorkflowOps(
       case "update": {
         const node = resolve(op.node, n);
         checkAgentStepModel(node.kind, op.fields, n);
+        badFieldNames ??= fieldNameProblem(node.kind, op.fields, n);
         const fields = withRepositoryList(node.kind, mergeFields(node.fields, op.fields), op.fields, n);
         checkAgent(fields, n);
         const scheduled = checkedSchedule(op.schedule);
@@ -622,7 +643,7 @@ function applyWorkflowOps(
     );
     nodes = layoutNodes(nodes, edges, moving);
   } else nodes = arrangeInserted(nodes, edges, placed, pinned);
-  return { graph: { ...graph, nodes, edges }, ids };
+  return { graph: { ...graph, nodes, edges }, ids, badFieldNames };
 }
 
 function arrangeInserted(
@@ -782,6 +803,7 @@ function compactStep(step: WorkflowStep, nodes: ReadonlyMap<string, WorkflowNode
     ...stepLabel(node),
     status: step.status,
     ...(step.waiting ? { waitsInAgentQueue: true } : {}),
+    ...(step.startWait ? { providerDidNotStart: step.startWait } : {}),
     ...(step.branch ? { branch: step.branch } : {}),
     ...(step.error ? { error: step.error } : {}),
     ...stepOutput(step, node),
@@ -854,7 +876,8 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const applied = yield* toolStep(() => applyWorkflowOps(detail.graph, ops, agentIds, tidy, scheduleTimezone));
       const answers = newAnswerProblems(detail.graph, applied);
-      const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(detail.graph, applied.graph);
+      const problem =
+        graphProblem(applied) ?? applied.badFieldNames ?? answers.refusal ?? memberChange(detail.graph, applied.graph);
       if (problem) return yield* toolStep(() => refuse(problem));
       const result = yield* workflows.saveGraph(
         { workflowId, baseRevision: detail.revision, graph: applied.graph },
@@ -910,7 +933,8 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         const empty: WorkflowGraph = { nodes: [], edges: [], strokes: [] };
         const applied = yield* toolStep(() => applyWorkflowOps(empty, ops, agentIds, tidy, scheduleTimezone));
         const answers = newAnswerProblems(empty, applied);
-        const problem = graphProblem(applied) ?? answers.refusal ?? memberChange(empty, applied.graph);
+        const problem =
+          graphProblem(applied) ?? applied.badFieldNames ?? answers.refusal ?? memberChange(empty, applied.graph);
         if (problem) return openBotToolFailure(problem);
         const created = yield* workflows.create({ title: input.title, graph: applied.graph }, callerId);
         return openBotToolResult({

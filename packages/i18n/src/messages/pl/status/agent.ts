@@ -4,6 +4,7 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "Napraw kontrole {pull}",
   "status.agent.followUpsFailedReason": "Kontrola GitHub ostatniego commitu nie powiodła się.",
+  "status.agent.followUpsMeetingReason": "Uczestnicy: {people}",
   "status.agent.mcpToolApproval": "Użyj aplikacji {app}: {tool}",
   "status.agent.mcpConsentAllowOnce": "Zezwól raz",
   "status.agent.mcpConsentAllowOnceDetail": "Zezwól na to żądanie {name}.",
@@ -18,6 +19,9 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "Osiągnięto limit użycia. Przełączono na {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "Osiągnięto limit użycia po rozpoczęciu pracy. Praca trwa dalej na {model}, pierwszym dostępnym modelu w kolejności modeli zapasowych.",
+  "status.agent.modelSwitchedForLowUsage":
+    "Modelowi {previous} zostało najwyżej {percent}% limitu użycia. Przełączono na {model}.",
+  "status.agent.modelReturnedWithoutBackup": "Żaden model zapasowy nie jest gotowy. Przełączono z powrotem na {model}.",
   "status.agent.modelReturnedAfterLimit": "Limit użycia już nie obowiązuje. Przełączono z powrotem na {model}.",
   "status.agent.modelTriedAfterLimit":
     "Przełączono z powrotem na {model}, aby spróbować ponownie. Dostawca nie pokazał, czy limit użycia już nie obowiązuje.",
@@ -31,6 +35,7 @@ export const messages = {
     "Pominięto: poprzednie uruchomienie czeka na wolne zasoby komputera, na którym działa OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Pominięto: poprzednie uruchomienie czeka na uruchomienie dostawcy",
   "status.agent.routineSkippedUsageLimit": "Pominięto: osiągnięto limit użycia",
+  "status.agent.routineSkippedNotRunning": "Pominięto: OpenBot nie był uruchomiony",
   "status.agent.modelSwitchedForError": "Błąd dostawcy. Przełączono na {model}.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} zakończył turę bez odpowiedzi. Przełączono na {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -123,6 +128,9 @@ export const messages = {
   "status.agent.deleteAgents": "Usuń {agents} razem z ich czatami i plikami. Tej operacji nie można cofnąć.",
   "status.agent.deleteAgentsWithProviderHistory":
     "Usuń {agents} razem z ich czatami, plikami i historią dostawcy. Codex tylko archiwizuje swoje czaty, a część historii dostawcy może zostać. Tej operacji nie można cofnąć.",
+  "status.agent.skillReplaceEdits":
+    "Zastąpić umiejętność {skill} wersją v{version}? Twoje zmiany w {files} zostaną utracone.",
+  "status.agent.skillRemoveEdits": "Usunąć umiejętność {skill}? Twoje zmiany w {files} zostaną utracone.",
   "status.agent.nearSignatureReceived": "OpenBot otrzymał podpis. Możesz zamknąć tę kartę.",
   "status.agent.nearSignatureUnknown": "OpenBot nie czeka na ten podpis. Rozpocznij go ponownie w OpenBot.",
   "status.agent.nearPayment":
@@ -153,6 +161,14 @@ export const messages = {
     "Nie udało mi się przeszukać sieci. Działa zbyt wiele wyszukiwań. Poproś mnie ponownie za minutę.",
   "status.agent.meetSearchFailed":
     "Wyszukiwanie w sieci nie zostało ukończone. Poproś mnie ponownie. Jeśli znów się nie uda, sprawdź ChatGPT w Ustawienia serwera → Dostawcy.",
+  "status.agent.meetStepCamera": "Przygotowywanie kamery awatara.",
+  "status.agent.meetStepOpen": "Otwieranie spotkania.",
+  "status.agent.meetStepName": "Wpisywanie nazwy gościa {guest}.",
+  "status.agent.meetStepRequest": "Wysyłanie prośby o dostęp do Google Meet jako {guest}.",
+  "status.agent.meetNotStarted": "Rozmowa Google Meet się nie rozpoczęła. Spróbuj ponownie za kilka minut.",
+  "status.agent.meetStoppedAt": "Połączenie z Google Meet zatrzymało się na tym etapie: {detail}",
+  "status.agent.meetStoppedWaiting":
+    "Połączenie z Google Meet zatrzymało się podczas oczekiwania na dołączenie: {guest}.",
   "status.agent.browserOpening": "Otwieranie strony internetowej…",
   "status.agent.browserReading": "Czytanie strony internetowej…",
   "status.agent.browserClicking": "Klikanie na stronie internetowej…",
@@ -172,6 +188,7 @@ export const messages = {
   "status.agent.skillUsing": "Używanie umiejętności {name}…",
   "status.agent.backdropSetting": "Zmienianie tła…",
   "status.agent.dashboardUpdating": "Aktualizowanie Pulpitu…",
+  "status.agent.followUpsUpdating": "Sprawdzanie Proaktywności…",
   "status.agent.widgetUpdating": "Aktualizowanie widżetu ekranu głównego…",
   "status.agent.skillReading": "Czytanie umiejętności…",
   "status.agent.toolStepFailed": "Krok z narzędziem się nie powiódł; sprawdzam wynik i decyduję, co spróbować dalej…",
@@ -205,6 +222,7 @@ export const messages = {
   "status.agent.memoryChangesWithConflicts":
     "Wspomnienia: zapisane {saved}, zaktualizowane {updated}, zapomniane {forgotten}, niezmienione {notChanged}, bo inny wątek zmienił je wcześniej.",
   "status.agent.mcpToolCall": "Uruchomić narzędzie {tool} serwera MCP {name}.",
+  "status.agent.teammateAnswered": "Na to pytanie odpowiada {name}.",
   "status.agent.uiBlockClosedByMessage": "Zamknięto po nowej wiadomości",
   "status.agent.emailClosedByMessage": "E-mail nie został wysłany. Zamknięto po nowej wiadomości.",
   "status.agent.apiKeyScope.label": "Zapisz dla",
@@ -232,6 +250,14 @@ export const messages = {
   "status.agent.compactionContinues": "Połączenie przerwało się, gdy agent kompaktował kontekst. Agent kontynuuje.",
   "status.agent.providerExitContinues": "Agent zatrzymał się, zanim skończył odpowiedź. Agent kontynuuje.",
   "status.agent.branchTitle": "Odgałęziony czat",
+  "status.agent.archiveThreads.title": {
+    one: "Zarchiwizować {count} zakończony wątek?",
+    few: "Zarchiwizować {count} zakończone wątki?",
+    many: "Zarchiwizować {count} zakończonych wątków?",
+    other: "Zarchiwizować zakończone wątki ({count})?",
+  },
+  "status.agent.archiveThreads.archive": "Archiwizuj",
+  "status.agent.archiveThreads.stillOpen": "Nadal otwarte, bo są znowu używane: {threads}",
   "status.agent.gmailSend.title": "Wysłać ten e-mail?",
   "status.agent.gmailSend.from": "Od",
   "status.agent.gmailSend.to": "Do",

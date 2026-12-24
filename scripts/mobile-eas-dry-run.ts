@@ -127,9 +127,11 @@ async function asBuildPlugin(encodedInput: string): Promise<number> {
       EAS_LOCAL_BUILD_SKIP_CLEANUP: "1",
       EAS_LOCAL_BUILD_WORKINGDIR: workingdir,
     });
-    if (code !== 0) return code;
+    const ios = join(workingdir, "build/apps/mobile/ios");
+    const stoppedAtIosCompile = isIosBuild(input) && existsSync(join(ios, "Gymfile"));
+    if (code !== 0 && !stoppedAtIosCompile) return code;
     if (!isIosBuild(input)) return 0;
-    const project = join(workingdir, "build/apps/mobile/ios/OpenBot.xcodeproj");
+    const project = join(ios, "OpenBot.xcodeproj");
     if (!existsSync(project)) throw new Error(`The dry run made no iOS project at ${project}.`);
     const problems = await checkSigning(input, project);
     for (const problem of problems) process.stdout.write(`::error::${problem}\n`);
