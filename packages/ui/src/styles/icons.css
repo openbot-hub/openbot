@@ -544,11 +544,11 @@
     --icon-animation: icon-tick ease-in-out;
   }
 
-  :nth-child(2 of [data-icon-motion="indicator"]),
-  :nth-child(2 of [data-icon-motion="message"]),
-  :nth-child(2 of [data-icon-motion="load"]),
-  :nth-child(2 of [data-icon-motion="tick"]),
-  :nth-child(2 of [data-icon-motion="reply-line"]),
+  :where([data-icon-motion]):nth-child(2 of [data-icon-motion="indicator"]),
+  :where([data-icon-motion]):nth-child(2 of [data-icon-motion="message"]),
+  :where([data-icon-motion]):nth-child(2 of [data-icon-motion="load"]),
+  :where([data-icon-motion]):nth-child(2 of [data-icon-motion="tick"]),
+  :where([data-icon-motion]):nth-child(2 of [data-icon-motion="reply-line"]),
   :is(
     [data-icon-motion="signal"],
     [data-icon-motion="relay"],
@@ -560,8 +560,8 @@
     --icon-offset: var(--icon-beat);
   }
 
-  :nth-child(3 of [data-icon-motion="indicator"]),
-  :nth-child(3 of [data-icon-motion="message"]),
+  :where([data-icon-motion]):nth-child(3 of [data-icon-motion="indicator"]),
+  :where([data-icon-motion]):nth-child(3 of [data-icon-motion="message"]),
   :is(
     [data-icon-motion="signal"],
     [data-icon-motion="relay"],
@@ -573,8 +573,8 @@
     --icon-offset: calc(var(--icon-beat) * 2);
   }
 
-  :nth-child(4 of [data-icon-motion="indicator"]),
-  :nth-child(4 of [data-icon-motion="message"]),
+  :where([data-icon-motion]):nth-child(4 of [data-icon-motion="indicator"]),
+  :where([data-icon-motion]):nth-child(4 of [data-icon-motion="message"]),
   [data-icon-motion="tile"]:nth-child(4) {
     --icon-offset: calc(var(--icon-beat) * 3);
   }

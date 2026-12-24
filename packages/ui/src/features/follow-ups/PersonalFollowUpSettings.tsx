@@ -50,7 +50,7 @@ export function CheckDetails(props: { notice: JSX.Element; children: JSX.Element
           {t(open() ? "followUps.hide" : "followUps.details")}
         </Button>
       </div>
-      <div ref={content} id={id} hidden={!open()}>
+      <div ref={content} id={id} class="follow-up-info-details" hidden={!open()}>
         <Show when={open()}>
           <div class="follow-up-field follow-up-note">{props.children}</div>
         </Show>

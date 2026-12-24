@@ -184,7 +184,7 @@
   border-block-start: 1px solid var(--openbot-border);
 }
 
-.follow-up-info + :not([hidden]) {
+.follow-up-info + .follow-up-info-details:not([hidden]) {
   padding-block-end: var(--openbot-space-3);
 }
 

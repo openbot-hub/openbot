@@ -1128,7 +1128,7 @@
 .studio-project[data-stacked] > :is(.studio-stage, .studio-version-stage) {
   grid-area: 1 / 1;
 }
-.studio-project:has(> .studio-versions) .studio-discussion > :not(.studio-resizer),
+.studio-project:has(> .studio-versions) .studio-discussion > :is(.studio-log, .studio-ideas-row, .studio-prompt),
 .studio-project:has(> .studio-version-stage) > .studio-stage {
   visibility: hidden;
 }
