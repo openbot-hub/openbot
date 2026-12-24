@@ -7842,6 +7842,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("recover agent state", () => {
       this.#teammateQuestions.cancelFromEarlierRun();
       this.#boot.recoverPersistedTurns();
+      this.#drain.retryRecentReplies();
       this.#tasks.recoverPendingArchives();
       this.#meet?.recoverInterrupted();
       this.#hostedSites.restore();

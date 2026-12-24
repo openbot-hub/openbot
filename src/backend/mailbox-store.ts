@@ -235,7 +235,7 @@ interface StoredDelivery extends UsageLimitState {
   turnStarts?: DeliveryTurnStarts;
   waitReminders?: string[];
   planWaits?: true;
-  unreadReply?: true;
+  unreadReply?: true | undefined;
 }
 
 export interface FailedTurnEvidence {
@@ -3946,21 +3946,44 @@ export class MailboxStore {
     const messages = this.#messagesById();
     return this.#contexts(
       this.#deliveriesFor(agentId).filter(
-        (delivery) =>
-          delivery.unreadReply === true && delivery.status === "failed" && this.#laneOf(delivery, messages) === lane,
+        (delivery) => isUnreadReply(delivery) && this.#laneOf(delivery, messages) === lane,
       ),
     );
   }
 
-  markRepliesRead = Effect.fn("MailboxStore.markRepliesRead")(function* (
+  unreadReply(deliveryId: string): DeliveryContext | null {
+    const delivery = this.#deliveryById(deliveryId);
+    return delivery && isUnreadReply(delivery) ? this.#context(delivery) : null;
+  }
+
+  unreadRepliesSince(createdAt: string): DeliveryContext[] {
+    return this.#contexts(
+      this.#state.deliveries.filter((delivery) => isUnreadReply(delivery) && delivery.createdAt >= createdAt),
+    );
+  }
+
+  requeueUnreadReply = Effect.fn("MailboxStore.requeueUnreadReply")(function* (
+    this: MailboxStore,
+    deliveryId: string,
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    yield* this.#updateDeliveryEffect(deliveryId, ["failed"], {
+      status: "queued",
+      error: null,
+      unreadReply: undefined,
+    });
+  }, Effect.uninterruptible).bind(this);
+
+  setRepliesUnread = Effect.fn("MailboxStore.setRepliesUnread")(function* (
     this: MailboxStore,
     deliveryIds: readonly string[],
+    unread: boolean,
   ): Effect.fn.Return<void, StoredStateFailure> {
     try {
       for (const id of deliveryIds) {
         const delivery = this.#deliveryById(id);
-        if (!delivery?.unreadReply) continue;
-        delete delivery.unreadReply;
+        if (delivery?.status !== "failed") continue;
+        if (unread) delivery.unreadReply = true;
+        else delete delivery.unreadReply;
         this.#changes.deliveryIds.add(id);
       }
       this.#persist("delivery.updated");
@@ -6139,6 +6162,10 @@ function isPlainHandoff(message: StoredMessage): boolean {
     message.messagingReturn === undefined &&
     !message.text.endsWith(INTERRUPT_NOTICE_END)
   );
+}
+
+function isUnreadReply(delivery: StoredDelivery): boolean {
+  return delivery.unreadReply === true && delivery.status === "failed";
 }
 
 function hasStartedTurn({ turnId, resumeAfterUsageLimit, planContinuation }: StoredDelivery): boolean {

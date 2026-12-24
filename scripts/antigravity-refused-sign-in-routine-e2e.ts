@@ -219,17 +219,21 @@ try {
   };
 
   const beforeReply = await refusals();
+  const allTries = async (since: number) => (await refusals()) - since >= 32;
   const returned = await replyWhileRefused("the returned result");
   await waitForProvider(
     "more refusals than the quick tries",
-    async () => ended(returned.replyId) !== null || (await refusals()) - beforeReply >= 20,
-    60_000,
+    async () => (await refusals()) - beforeReply >= 20,
+    20_000,
   );
   await rm(refused);
-  const networkReturns = await waitForProvider("the reply to start", () => ended(returned.replyId), 60_000);
+  await waitForProvider("the reply to finish", () => ended(returned.replyId) === "completed", 60_000);
+  const networkReturns = delivery(returned.replyId)?.status ?? "missing";
   assert.equal(networkReturns, "completed", "A teammate's reply wakes the agent when the network returns.");
 
+  const beforeMissed = await refusals();
   const missed = await replyWhileRefused("the missed result");
+  await waitForProvider("all tries of the reply", () => allTries(beforeMissed), 60_000);
   const networkStays = await waitForProvider("the reply to fail", () => ended(missed.replyId), 60_000);
   assert.equal(networkStays, "failed", "The reply ends when the network never returns.");
   await rm(refused);
