@@ -109,6 +109,21 @@ import { checkAgentFolders, codexSandboxPolicy, providerWorkspace } from "./work
 export const REMOVED_ENDPOINT_MESSAGE = sourceText("error.agent.endpointRemoved");
 
 const logger = createOpenBotLogger("drain-scheduler");
+const PLAIN_START_FAILURE_KEYS: ReadonlySet<string> = new Set([
+  "error.provider.codexOutdated",
+  "error.provider.claudeOutdated",
+  "error.provider.grokOutdated",
+  "error.provider.clineOutdated",
+  "error.provider.kimiOutdated",
+  "error.provider.hermesOutdated",
+  "error.provider.piOutdated",
+  "error.provider.off",
+  "error.provider.nativeMissing",
+  "error.provider.tempDiskSpace",
+  "error.provider.serviceUnreachable",
+  "error.provider.serviceUnreachableRefresh",
+  "error.provider.serviceUnreachableTryAgain",
+]);
 const TURN_START_GRACE_MS = 5 * 60_000;
 export const OTHER_WORK_HOLDS: ReadonlySet<string> = new Set([
   "active-turn",
@@ -1986,7 +2001,8 @@ export class DrainScheduler {
           }
           const startReason = this.#startReason(recipient, error);
           const plainReason =
-            startReason ?? (isFixedSourceText(detail) ? detail : this.#taskStartFailedText(delivery.recipientAgentId));
+            startReason ??
+            (isPlainStartFailure(detail) ? detail : this.#taskStartFailedText(delivery.recipientAgentId));
           const shownReason = providerStartFailed && delivery.sender.kind === "routine" ? plainReason : reason;
           yield* this.#mailbox.markTerminal(delivery.id, "failed", shownReason).pipe(toDeliveryStartFailed);
           for (const { delivery: companion } of batch) {
@@ -2556,6 +2572,10 @@ export class DeliveryStartFailed extends Schema.TaggedError<DeliveryStartFailed>
 const { sync: drainStep, rewrap: toDeliveryStartFailed } = causeHelpers(DeliveryStartFailed);
 
 type ServiceTierProvider = "codex" | "claude" | "openrouter";
+
+function isPlainStartFailure(text: string): boolean {
+  return isFixedSourceText(text) || matchingSourceKeys(text).some((key) => PLAIN_START_FAILURE_KEYS.has(key));
+}
 
 function serviceTier(
   agent: Pick<AgentSummary, "fastMode" | "ultrafast" | "model">,
