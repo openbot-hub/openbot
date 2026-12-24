@@ -594,6 +594,15 @@ rule already limits `delivery_mode foreground`. Element actions also reach cover
 windows. The rule is short because `check:agent-context` holds the instruction bytes at their
 baseline.
 
+On Windows, the driver sends a foreground click and then checks which window is in front. It accepts
+the target, or a window that Windows links to the target as its owner. A dropdown or a dialog with no
+such link gives `foreground_unavailable: ... was not foreground after the click`, although the click
+worked (#9666, upstream trycua/cua#2681). Driver 0.86.0 still does this. `withClickSentNote`
+(`src/main/cua-driver-structured-text.ts`) adds to this one error that the click was sent, and that
+the agent must look at the screen before it clicks again. The result stays an error, because the click
+can also land on a window that covers the target. The errors that come before the input get no note.
+Remove the note when the pinned driver accepts these windows.
+
 The highlight controller sends the placements to an overlay when they change, and again each second
 (`RESEND_AFTER_MS`), so an overlay page that loads again gets them. It reads
 `list_windows` every 33 ms while the placements change, and every 100 ms after 1 s with no change. Each

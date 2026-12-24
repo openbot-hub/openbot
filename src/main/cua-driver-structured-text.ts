@@ -8,6 +8,11 @@ const MAX_STRUCTURED_TEXT_CHARS = 65_536;
 const ELEMENT_ADDRESS_NOTE =
   "To act on an element, send this pid, window_id and snapshot_id with the element_index that the tree in the result text shows.";
 
+const CLICK_SENT_REFUSAL = /foreground_unavailable: exact target HWND [^\n]* was not foreground after the click/u;
+
+const CLICK_SENT_NOTE =
+  "Next: The driver sent the click before this check, so the click can have worked. For example, it can have opened a menu, a dropdown or a dialog, or changed a value. Do not send it again before you look: call get_desktop_state and continue from what the screen shows. A typing call that ends with this error sent only its click, and no text.";
+
 const REPEATED_TEXT_MIN_CHARS = 256;
 const BINARY_TEXT_MIN_CHARS = 1_024;
 const BASE64_TEXT = /^[A-Za-z0-9+/]+={0,2}$/u;
@@ -15,7 +20,7 @@ const BASE64_TEXT = /^[A-Za-z0-9+/]+={0,2}$/u;
 export function rewriteCallAnswer(parsed: DynamicRecord): string | null {
   if (parsed.ok === false) return refusalWithMessage(parsed);
   if (parsed.ok !== true) return null;
-  const hinted = withBrowserSetupHint(parsed.result);
+  const hinted = withBrowserSetupHint(parsed.result) ?? withClickSentNote(parsed.result);
   const copied = withStructuredText(hinted ?? parsed.result) ?? hinted;
   const result = withErrorReason(copied ?? parsed.result) ?? copied;
   return result ? JSON.stringify({ ...parsed, result }) : null;
@@ -33,6 +38,22 @@ export function parseAnswerLine(line: string): DynamicRecord | null {
     return null;
   }
   return !unsafeInteger && isDynamicRecord(parsed) ? parsed : null;
+}
+
+function withClickSentNote(result: unknown): DynamicRecord | null {
+  if (!isDynamicRecord(result) || result.isError !== true || !Array.isArray(result.content)) return null;
+  const refused = result.content.findIndex(
+    (item) =>
+      isDynamicRecord(item) &&
+      item.type === "text" &&
+      typeof item.text === "string" &&
+      CLICK_SENT_REFUSAL.test(item.text),
+  );
+  if (refused === -1) return null;
+  const content = result.content.map((item, index) =>
+    index === refused ? { ...item, text: `${item.text}\n${CLICK_SENT_NOTE}` } : item,
+  );
+  return { ...result, content };
 }
 
 function withErrorReason(result: unknown): DynamicRecord | null {
