@@ -65,6 +65,14 @@ idempotency key and the first result of its check script. A routine at its end d
 end notice is not lost. Each failed try is in the log. The chat gets one message (`error.kind.databaseBusy`)
 when the database stays busy for about 1 minute. A Test run and all other errors show at once.
 
+The end of a run and its report in the source chat are two separate writes. Before the first one, the
+host records that the report is due (command receipt `routine:report-due:`), and it removes the record when
+the report is in the chat (`src/backend/agent/routine-report-retries.ts`). When the database is busy at the
+second write, the run stays "Succeeded" and the routine timer tries the report again after 2 seconds, then
+at longer times up to 1 minute. After another error, or when OpenBot stops first, the next start adds the
+report. The report has the same message ID on each try, so the chat never gets it two times. The late report
+quotes its run card. The routine digest for the agent is written only one time, with the first try.
+
 ## A computer clock that was wrong
 
 When OpenBot starts, it records each routine time that passed while it was closed as a missed run
@@ -2181,7 +2189,12 @@ Gemini (Antigravity) can write its reply and then run one more tool step before 
 "no answer" notice, so the chat showed no reply. For a completed main-chat turn that only the user
 asked for and that has no answer, `TurnLifecycle` makes the last note of an Antigravity turn the
 answer, also when tool steps came after it (`noteBeforeLastSteps`). A later reply still wins, and
-the other providers keep the rule above.
+the other providers keep the rule above. The last tool step is often `update_steps`, which OpenBot shows
+as the plan (#37559). Thus the rule also applies to an Antigravity turn with a plan and to a turn that
+OpenBot continued. When an earlier turn of the request already gave a real answer, a continued
+turn keeps an announcement as a step note. It also keeps a line that marks a step as done or says that it will, and, when its
+only steps were `update_steps`, a line such as "All steps are done." (`closesStepsAfterAnswer`). Other
+text shows as a message. Such a turn can still end with no text. `scripts/acp-flavor-e2e.ts` checks these cases.
 
 An ACP agent can also end a turn with only an announcement, such as "Now I will check part 2", and OpenBot
 then continues the request up to 30 times (#25872). Each announcement was a message, and they hid the answer.

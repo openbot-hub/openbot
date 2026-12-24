@@ -22,6 +22,9 @@ export const messages = {
   "error.team.activeInviteLimit": "一台主機最多可以有 {limit} 個有效邀請。",
   "error.team.inviteInvalid": "該邀請無效或已過期。",
   "error.team.inviteEmailMismatch": "該邀請屬於另一個電子郵件地址。",
+  "error.team.inviteEmailRateLimited": {
+    other: "OpenBot 暫時無法傳送更多郵件。請等待 {count} 分鐘後再發送邀請。",
+  },
   "error.team.memberDisabled": "該團隊成員已被停用。",
   "error.team.memberLimit": "一台主機最多可以有 {limit} 位成員。",
   "error.team.accountNotMember": "該 OpenBot 帳戶不是團隊成員。",

@@ -7,7 +7,7 @@ import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import type { CauseCode } from "@openbot/telemetry";
 import { type AcpFlavor, ANTIGRAVITY_GOAL_MARKERS, shownFailureDetail } from "./acp-flavor";
 import { NETWORK_FAILURE_TEXT } from "./acp-sign-in";
-import { stepListPlan } from "./agent/plan-updates";
+import { isStepListTool, stepListPlan } from "./agent/plan-updates";
 import {
   GEMINI_INVALID_ARGUMENT,
   GEMINI_INVALID_CREDENTIALS,
@@ -617,7 +617,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   restartNoticeOnReload: true,
   selfWakeTools: /\b(?:start|invoke)_subagent\b|^(?:Run(?:ning)? )?schedule\??$/u,
   toolPlan: (name, update, input) =>
-    /^(?:Run(?:ning)? )?update_steps$/u.test(name) && update.status === "completed" ? stepListPlan(input) : null,
+    isStepListTool(name) && update.status === "completed" ? stepListPlan(input) : null,
   contextCompaction: "handoff",
   closeKeepsSession: true,
   reopenKeepsPrompts: true,
