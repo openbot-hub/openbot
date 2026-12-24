@@ -124,6 +124,7 @@ type Verdict =
       asksApproval?: boolean;
       alreadyApproved?: boolean;
       waitsForUser?: boolean;
+      stepNeedsFrom?: string;
       workVerb?: string;
       onlyFeedback?: boolean;
       delayMs?: number;
@@ -2030,7 +2031,8 @@ try {
         current.service.listQueue(agentId).deliveries.every((delivery) => ended(delivery.status)),
       );
     const cases = [];
-    for (const trigger of ["a status question", "the result of a second teammate"] as const) {
+    const needs: Record<string, string> = { "an answered question": "running", "a question about the user": "user" };
+    for (const trigger of ["a status question", ...Object.keys(needs), "the result of a second teammate"]) {
       const lead = await createAgent("Planner");
       const worker = await createAgent("Builder");
       const writer = await createAgent("Writer");
@@ -2049,7 +2051,11 @@ try {
         },
       });
       const second = trigger === "the result of a second teammate";
-      const waits: Verdict = { verdict: "waiting", missing: `Wait for the build after ${trigger}.` };
+      const missing = `Wait for the build after ${trigger}.`;
+      const stepNeedsFrom = needs[trigger];
+      const waits: Verdict = stepNeedsFrom
+        ? { verdict: "done", stepNeedsFrom, missing }
+        : { verdict: "waiting", stepNeedsFrom: "somebody else", missing };
       const goesOn: Verdict = { verdict: "continue", missing: `Test the build after ${trigger}.` };
       const answers = second ? verdicts(waits, goesOn) : verdicts(goesOn);
       const delegated = await send(
@@ -2079,6 +2085,7 @@ try {
       const asked = loggedChecks().slice(checks);
       assert.equal(asked.length, 1, `${trigger}: one finish check runs.`);
       assert.ok(asked[0]?.text.includes("they still work on them"), `${trigger}: the check knows about the request.`);
+      assert.ok(asked[0]?.text.includes('the plan step "Review the build"'), `${trigger}: the check names the step.`);
       assert.equal(continuationLines(lead.id).length, 0, `${trigger}: no continuation line shows.`);
       assert.equal(stopLines(lead.id).length, 0, `${trigger}: no stop line shows.`);
       await writeFile(release, "");
@@ -2097,7 +2104,7 @@ try {
     const delegated = await send(
       lead.id,
       `Delegate the build. ${plan({
-        steps: [],
+        steps: [["Review the build", "pending"]],
         answer: "I asked Builder for the build.",
         calls: [
           {
@@ -2112,13 +2119,15 @@ try {
     );
     assert.equal(await settled(delegated), "completed");
     const mark = loggedTurns().length;
+    const checks = loggedChecks().length;
     const steps = (tests: StepStatus): [string, StepStatus][] => [
+      ["Review the build", "pending"],
       ["Fix the typo", "completed"],
       ["Run the tests", tests],
     ];
     const fixed = await send(
       lead.id,
-      `Fix the typo meanwhile. ${verdicts({ verdict: "continue", missing: "Run the tests while Builder works." })} ${plan(
+      `Fix the typo meanwhile. ${verdicts({ verdict: "done", stepNeedsFrom: "agent", missing: "Run the tests while Builder works." })} ${plan(
         { steps: steps("pending"), commands: ["fix typo"], answer: "The typo is fixed." },
         { steps: steps("completed"), commands: ["run tests"], answer: "The tests pass." },
       )}`,
@@ -2133,11 +2142,15 @@ try {
       "The step runs while the teammate works.",
     );
     assert.equal(continuationLines(lead.id).length, 1, "The chat shows the continuation.");
+    assert.ok(
+      loggedChecks()[checks]?.text.includes('the plan step "Run the tests"'),
+      "The check names the step that would continue, not the earlier step that waits.",
+    );
     const review: [string, StepStatus][] = [["Review the build after the typo", "pending"]];
     const idleTurn = await send(
       lead.id,
       `Prepare the review. ${verdicts(
-        { verdict: "continue", missing: "Prepare the review of the build." },
+        { verdict: "continue", stepNeedsFrom: "agent", missing: "Prepare the review of the build." },
         { verdict: "waiting", missing: "Wait for the build before the review." },
       )} ${plan(
         { steps: review, commands: ["open checklist"], answer: "The checklist is open." },
@@ -2147,6 +2160,46 @@ try {
     assert.equal(await settled(idleTurn), "completed");
     assert.equal(continuationLines(lead.id).length, 2, "The open step continues once.");
     assert.equal(stopLines(lead.id).length, 0, "A continuation that can only wait shows no stop line.");
+    const half = loggedTurns().length;
+    const missing = "Create todo.txt with one line.";
+    const twoFiles = await send(
+      lead.id,
+      `Any news? Also create notes.txt and todo.txt. ${verdicts(
+        { verdict: "continue", stepNeedsFrom: "running", missing },
+        { verdict: "done", stepNeedsFrom: "running" },
+      )} ${plan(
+        { steps: [["Review the build after the files", "inProgress"]], commands: ["write notes"], answer: "No news." },
+        {
+          steps: [["Review the build after the files", "inProgress"]],
+          commands: ["write todo"],
+          answer: "Both exist.",
+        },
+      )}`,
+    );
+    assert.equal(await settled(twoFiles), "completed");
+    const halfTurns = turnsSince(half).filter((turn) => turn.threadId === leadThread);
+    assert.deepEqual(
+      halfTurns.map((turn) => turn.note),
+      [false, true],
+      "The missing part runs once, then the step waits.",
+    );
+    assert.ok(halfTurns[1]?.text.includes(missing), "The agent gets the missing part, not the open steps of its plan.");
+    assert.equal(continuationLines(lead.id).filter((line) => line.text.includes("open steps")).length, 2);
+    assert.equal(stopLines(lead.id).length, 0, "No stop line shows after the missing part.");
+    const stuck = loggedTurns().length;
+    const release2 = await send(
+      lead.id,
+      `Get ready. ${verdicts(
+        { verdict: "continue", stepNeedsFrom: "agent", missing: "Get ready for the release." },
+        { verdict: "continue", stepNeedsFrom: "running", missing: "Say more about the release." },
+      )} ${plan(
+        { steps: [["Release the build", "pending"]], commands: ["open release"], answer: "The page is open." },
+        { steps: [["Release the build", "pending"]], answer: "I cannot release it yet." },
+      )}`,
+    );
+    assert.equal(await settled(release2), "completed");
+    assert.equal(turnsSince(stuck).filter((turn) => turn.threadId === leadThread).length, 2, "No third turn starts.");
+    assert.equal(stopLines(lead.id).length, 1, "A continuation with no progress still ends with the stop line.");
     await writeFile(release, "");
     await waitFor("the builder's answer and the lead's answer turn", () =>
       [lead.id, worker.id].every((agentId) =>

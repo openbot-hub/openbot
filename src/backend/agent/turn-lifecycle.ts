@@ -110,6 +110,7 @@ import {
   shownFileNames,
   skippedFormLine,
   stepFolder,
+  stepMustWait,
   waitsForApproval,
 } from "./finish-check";
 import { readCapturedSteps } from "./handoff-tool-steps";
@@ -1682,6 +1683,7 @@ export class TurnLifecycle {
     awaitsTeammate: boolean,
     origin: DeliveryContext | null,
     onlyStopsPlan: boolean,
+    openStep: string | undefined,
     nextTurnWaits: () => boolean,
   ): Effect.Effect<FinishCheckOutcome> {
     const check = this.#hooks.checkFinish;
@@ -1810,6 +1812,7 @@ export class TurnLifecycle {
       ...(this.#hooks.waitOpenInChat(agentId, taskId) ? { awaitsEvent: true } : {}),
       ...(this.#briefedThread(agentId, taskId, deliveries) ? { briefedThread: true } : {}),
       ...(onlyStopsPlan ? { decidesOpenPlan: true } : {}),
+      ...(onlyStopsPlan && openStep !== undefined ? { openStep: redact(openStep) } : {}),
       ...(firstRequest && zone
         ? { clock: { now: new Date().toISOString(), requestedAt: firstRequest.createdAt, ...zone } }
         : {}),
@@ -1841,12 +1844,14 @@ export class TurnLifecycle {
             });
             return WAITS_FOR_USER;
           }
-          if (!finishCheckAwaitsWork(result, input)) return NO_VERDICT;
-          logger.info("The agent needs work that still runs, so its open plan waits for the result.", {
-            agentId,
-            turnId,
-          });
-          return CHECK_ENDS;
+          if (finishCheckAwaitsWork(result, input)) {
+            logger.info("The agent needs work that still runs, so its open plan waits for the result.", {
+              agentId,
+              turnId,
+            });
+            return CHECK_ENDS;
+          }
+          if (!awaitsTeammate || result.verdict !== "continue" || !stepMustWait(result)) return NO_VERDICT;
         }
         if (result.verdict === "continue" && result.otherSubject === true) {
           logger.info("A finish check asked for work on an earlier topic of the chat, so the request ends.", {
@@ -5501,6 +5506,7 @@ export class TurnLifecycle {
               awaitsEarlierRequest,
               origin,
               proposed.replaces === "plan" && (proposed.elseStops === true || !eventWaitOpen),
+              proposed.openStep,
               () => running !== undefined && this.#hooks.nextTurnWaits(running.client, threadId, turnId),
             )
           : NO_VERDICT;

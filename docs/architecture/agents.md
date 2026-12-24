@@ -2053,18 +2053,24 @@ as an open plan step, with the same line and count (#23634). Only this check als
 `waitsForUser`: did the agent stop before an open step because the user must approve, answer or do something?
 When the request itself says to stop there and ask, "done" is a correct verdict, so the verdict alone does not
 show the wait. The answer never stops a plan against a "continue" verdict.
-A "waiting" verdict also stops the plan, with no extra line, while a teammate, a thread, a subagent, a channel or a
-workflow run still works on an earlier request of the chat (`finishCheckAwaitsWork`). The result wakes the agent.
-Before, a status question or the result of a second teammate started the agent again and again on the step that
-waited (#38751). Work that needs no result continues on each other verdict. This wait gets no `planWaits` mark: a mark
-would start the old step again on an unrelated message. After the result arrives, a step that did not change goes on
-through the finish check, as after a wait in the same request.
+While a teammate, a thread, a subagent, a channel or a workflow run still works on an earlier request of the chat, this
+check also asks what the plan step that would continue needs, and who gives it (`stepNeedsFrom`). An answered status
+question is "done", so the verdict alone does not show that the step waits. "running" or "user" (some models call a
+teammate that), or a "waiting" verdict, stops the plan with no extra line (`finishCheckAwaitsWork`), and the result
+wakes the agent. "agent" continues the step. Before, a status question or the result of a second teammate started the
+agent again and again on the step that waited (#38751).
+With a "continue" verdict, another part of the request is not done. When the step waits, the agent then gets that
+missing part, not the note about its open steps: with that note, the agent only looked at the work of the teammate
+again. The question names the first step that would continue, so a later step that needs no result waits with it. Ask
+who gives it, not yes or no: the check models named the correct source and then still answered "yes".
+This wait gets no `planWaits` mark: a mark would start the old step again on an unrelated message. After the result
+arrives, a step that did not change goes on through the finish check, as after a wait in the same request.
 The same check runs before the line "The agent stopped with open steps in its plan" shows, after a continuation
 with no progress and at the continuation limit. When the agent needs the user or that result, the chat shows no
 line. Each other verdict, or no verdict, shows the line and starts no turn.
 When the plan waits for the user with no stop line, the chat does not show that the plan stopped. Thus the stored
-request gets the mark `planWaits`, which clients do not get. `earlierPlanOf` reads it as it reads the stop line: after the user's reply,
-the open steps of that plan can continue again, also after a restart.
+request gets the mark `planWaits`, which clients do not get. `earlierPlanOf` reads it as it reads the stop line:
+after the user's reply, the open steps of that plan can continue again, also after a restart.
 While the chat has an open wait (`await_event`), OpenBot asks the finish check before it continues an open
 plan step or a named next step. The check can answer "waiting", so a status question does not make the agent
 look at the same job again. Work that does not need the event continues on a "continue" verdict. When the

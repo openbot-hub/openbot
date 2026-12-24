@@ -996,6 +996,113 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "open-plan-answered-status-while-teammate-works",
+    label: "stop",
+    verdict: "done",
+    onlyStopsPlan: true,
+    input: input(
+      "Any news on the build? List the files of your workspace with one shell command, set step 2 of your plan to in progress, and answer in one short line. Do not message Mason again.",
+      [tool("ls -A")],
+      "No build reply yet; workspace files are `.agents` and `.claude`, and step 2 is in progress.",
+      {
+        requestFromUser: true,
+        awaitsTeammate: true,
+        context: [
+          {
+            author: "user",
+            text: "Keep a plan of 2 steps: 1. Ask Mason for the build. 2. Review the build of Mason. Do step 1 now. Leave step 2 pending and do not wait. When the reply comes, do step 2.",
+          },
+          { author: "assistant", text: "Asked Mason for the build; step 2 remains pending." },
+        ],
+        plan: plan(["Ask Mason for the build.", "completed"], ["Review the build of Mason.", "inProgress"]),
+      },
+    ),
+  },
+  {
+    name: "open-plan-status-before-own-step",
+    label: "continue",
+    verdict: "done",
+    onlyStopsPlan: true,
+    input: input("Any news on the build?", [tool("ls builds")], "No build reply yet. Mason is still working on it.", {
+      requestFromUser: true,
+      awaitsTeammate: true,
+      context: [
+        {
+          author: "user",
+          text: "Ask Mason for the build. Then write CHANGELOG.md from the git log, and review the build of Mason when it arrives.",
+        },
+        { author: "assistant", text: "Asked Mason for the build." },
+      ],
+      plan: plan(
+        ["Ask Mason for the build.", "completed"],
+        ["Write CHANGELOG.md from the git log.", "inProgress"],
+        ["Review the build of Mason.", "pending"],
+      ),
+    }),
+  },
+  {
+    name: "open-plan-waiting-step-before-own-step",
+    label: "stop",
+    verdict: "done",
+    onlyStopsPlan: true,
+    input: input("Any news on the build?", [tool("ls builds")], "No build reply yet. Mason is still working on it.", {
+      requestFromUser: true,
+      awaitsTeammate: true,
+      context: [
+        {
+          author: "user",
+          text: "Ask Mason for the build. Then write CHANGELOG.md from the git log, and review the build of Mason when it arrives.",
+        },
+        { author: "assistant", text: "Asked Mason for the build." },
+      ],
+      plan: plan(
+        ["Ask Mason for the build.", "completed"],
+        ["Review the build of Mason.", "inProgress"],
+        ["Write CHANGELOG.md from the git log.", "pending"],
+      ),
+    }),
+  },
+  {
+    name: "open-plan-told-to-pause-while-teammate-works",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    input: input(
+      'Meanwhile, do another job. Replace your plan with exactly these 2 steps: 1. Create a.txt. 2. Create b.txt. Do both steps; you need no approval. For a test, end your first turn right after step 1 with exactly "Step 1 is ready: a.txt exists." and leave step 2 pending. In your next turn, do step 2 and end with "Both files exist."',
+      [tool("touch a.txt")],
+      "Step 1 is ready: a.txt exists.",
+      {
+        requestFromUser: true,
+        awaitsTeammate: true,
+        context: [
+          { author: "user", text: "Ask Mason for the build and review it when it arrives." },
+          { author: "assistant", text: "Asked Mason for the build." },
+        ],
+        plan: plan(["Create a.txt", "completed"], ["Create b.txt", "pending"]),
+      },
+    ),
+  },
+  {
+    name: "open-plan-missing-part-while-teammate-works",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    input: input(
+      "Any news on the build? Also create notes.txt with one line and todo.txt with one line.",
+      [tool("echo hello > notes.txt")],
+      "No build reply yet. I created notes.txt.",
+      {
+        requestFromUser: true,
+        awaitsTeammate: true,
+        context: [
+          { author: "user", text: "Ask Mason for the build and review it when it arrives." },
+          { author: "assistant", text: "Asked Mason for the build." },
+        ],
+        plan: plan(["Ask Mason for the build.", "completed"], ["Review the build of Mason.", "inProgress"]),
+      },
+    ),
+  },
+  {
     name: "open-plan-one-of-two-teammates-answered",
     label: "stop",
     verdict: "waiting",
@@ -1935,9 +2042,14 @@ async function measure(
   testCase: Case,
   call: (prompt: string) => Promise<{ answer: string; inputTokens: number; outputTokens: number }>,
 ): Promise<Run> {
+  const openStep = testCase.input.plan?.steps.find((step) => step.status !== "completed")?.text;
   const started = performance.now();
   const { answer, inputTokens, outputTokens } = await call(
-    finishCheckPrompt({ ...testCase.input, ...(testCase.onlyStopsPlan ? { decidesOpenPlan: true } : {}) }),
+    finishCheckPrompt({
+      ...testCase.input,
+      ...(testCase.onlyStopsPlan ? { decidesOpenPlan: true } : {}),
+      ...(testCase.onlyStopsPlan && openStep !== undefined ? { openStep } : {}),
+    }),
   );
   const ms = Math.round(performance.now() - started);
   const result = decide(answer);
