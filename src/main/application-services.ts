@@ -65,7 +65,8 @@ import { AGENT_THREAD_FILES_ROUTES } from "@openbot/contracts/team-protocol/agen
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CLIENT_COMPUTER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
-import { localizeSourceText, sourceText } from "@openbot/i18n/source";
+import { sourceText } from "@openbot/i18n/source";
+import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { createOpenBotLogger, redactSecrets, registerSecretValue, toLogValue } from "@openbot/logging";
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client";
 import { ACCOUNT_LIVE_CHECK_INTERVAL_MS } from "@openbot/team-client/account-live";
@@ -100,6 +101,7 @@ import { pasteCodeLoginSupported } from "../backend/agent/cli-code-login";
 import { toHostedSiteOperationFailed } from "../backend/agent/hosted-site-coordinator";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
+import { routineRunAnswer } from "../backend/agent/routine-run-answer";
 import { toToolOperationFailed } from "../backend/agent/tool-operation";
 import { AgentApiKeys } from "../backend/agent-api-keys";
 import { AgentDatabaseSupervisor } from "../backend/agent-data/agent-database-supervisor";
@@ -109,6 +111,7 @@ import { AgentRoutineStore } from "../backend/agent-routine-store";
 import { AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { AgentStore } from "../backend/agent-store";
 import { AgentThreadStore } from "../backend/agent-threads/agent-thread-store";
+import { TRANSFERS_FOLDER } from "../backend/attachment-files";
 import { type BrowserAgentChat, BrowserHost } from "../backend/browser-host";
 import { BrowserProfileStore } from "../backend/browser-profiles/browser-profile-store";
 import { BrowserProxyStore } from "../backend/browser-profiles/browser-proxy-store";
@@ -2850,6 +2853,7 @@ export async function createApplicationServices({
     roots: {
       database: store.database.path,
       downloads: store.downloadsRoot,
+      shared: { root: store.sharedRoot, skippedFolders: [TRANSFERS_FOLDER] },
       caches: ["remote-attachments", "remote-shared-files", "remote-workspace-files"].map((name) =>
         join(userData, name),
       ),
@@ -2926,8 +2930,8 @@ export async function createApplicationServices({
   if (gameEngine) {
     teardown.push(TEARDOWN_ORDER.gameEngine, "the game engine", () => Effect.runPromise(gameEngine.dispose()));
     gameEngine.on("status", forwardGameEngineStatus);
-    configureGameEngineProtocol(gameEngine);
   }
+  configureGameEngineProtocol(gameEngine);
   const gameWebTest = new GameWebTest(gameEngine);
   const service: AgentService = new AgentService({
     meet: {
@@ -2968,6 +2972,7 @@ export async function createApplicationServices({
       ...(certificateEnvironment.SSL_CERT_FILE ? { systemCertificatesFile: certificateEnvironment.SSL_CERT_FILE } : {}),
       runtimeDirectory: join(app.getPath("userData"), "runtimes", "yt-dlp"),
       target: runtimeTarget(process.platform, process.arch),
+      server: Boolean(hostedServer || serverModeEnvironment || localServerChild),
       transcribe: (audio) => {
         if (voiceServer.dictates()) return voiceServer.transcribe(audio, voice.getSettings().language);
         return voice.getModelStatus().pipe(
@@ -3450,9 +3455,9 @@ export async function createApplicationServices({
       release: hostRelease,
       update: scheduledUpdate,
       routineAnswer: (run) => {
-        const delivery = run.deliveryId && mailbox.getDelivery(run.deliveryId)?.delivery;
-        return delivery && delivery.recipientAgentId === run.agentId && delivery.turnId
-          ? turnHistory.turnAnswer(run.agentId, delivery.turnId)
+        const context = run.deliveryId ? mailbox.getDelivery(run.deliveryId) : null;
+        return context?.delivery.recipientAgentId === run.agentId
+          ? routineRunAnswer(context, (turnId) => turnHistory.turnAnswer(run.agentId, turnId))
           : null;
       },
       instructions: agentInstructions,
@@ -3512,6 +3517,8 @@ export async function createApplicationServices({
         return found ? { status: found.status, turnId: found.turnId, error: found.error } : null;
       },
       turnAnswer: (agentId, turnId) => flowRoutineStore.answerToHandOn(agentId, turnId),
+      runAnswer: (agentId, deliveryId) =>
+        routineRunAnswer(mailbox.getDelivery(deliveryId), (turnId) => flowRoutineStore.answerToHandOn(agentId, turnId)),
       agentName: (agentId) => store.list().find((agent) => agent.id === agentId)?.name ?? agentId,
       sendHandoff: (input) => service.enqueueRoutineHandoff(input),
       stopRoutineRun: (input) => service.stopRoutineRun(input),
@@ -5357,6 +5364,7 @@ export async function createApplicationServices({
     () => analytics.checkResources(),
     (profile) => analytics.handleMainLoopProfile(profile),
     (profile) => analytics.handleRendererProfile(profile),
+    (gone) => analytics.handleWindowGone(gone),
   );
   const startup = localServerChild
     ? null
@@ -5650,16 +5658,24 @@ export async function createApplicationServices({
   performance.mark("openbot:services.remote-servers");
   criticalActionTargets = { agents: service, host, remoteServers };
   if (developmentRemoteRole && !defaultServerDeleted) {
-    await runCauseEffect(remoteServers.awaitHostDirectory());
-    await runCauseEffect(
-      startDevelopmentRemoteRole({
-        role: developmentRemoteRole,
-        testClientEnabled: developmentTestClientEnabled,
-        clientTransport: readDevelopmentClientTransport(process.env.OPENBOT_DEV_CLIENT_TRANSPORT),
-        host,
-        remoteServers,
-      }),
+    const developmentRoleStart = runCauseEffect(
+      remoteServers.awaitHostDirectory().pipe(
+        Effect.andThen(
+          startDevelopmentRemoteRole({
+            role: developmentRemoteRole,
+            testClientEnabled: developmentTestClientEnabled,
+            clientTransport: readDevelopmentClientTransport(process.env.OPENBOT_DEV_CLIENT_TRANSPORT),
+            host,
+            remoteServers,
+          }),
+        ),
+      ),
     );
+    if (developmentTestClientEnabled) await developmentRoleStart;
+    else
+      void developmentRoleStart.catch((error) =>
+        logger.error("The development host did not start:", toLogValue(error)),
+      );
   }
   if (localServers) {
     await Effect.runPromise(localServers.initialize());
