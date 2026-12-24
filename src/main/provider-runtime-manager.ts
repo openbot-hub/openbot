@@ -60,7 +60,7 @@ import {
 } from "../backend/cli";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { sha256File } from "../backend/file-hash";
-import { type McpToolRuntimes, NO_MCP_TOOL_RUNTIMES } from "../backend/mcp-provider-shapes";
+import { type McpForwarder, type McpToolRuntimes, NO_MCP_TOOL_RUNTIMES } from "../backend/mcp-provider-shapes";
 import { limitProcessOutputDrain, type ProcessLaunch } from "../backend/process-launch";
 import { launchedProcessOutput } from "../backend/process-launch-output";
 import { measureTree } from "../backend/storage-usage";
@@ -128,6 +128,7 @@ const BUNX_PACKAGES = ".bunx-packages";
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const AWAKE_RETENTION_CHECKS = 3;
 const RELEASE_CHECK_WAIT_MS = 10_000;
+const MCP_FORWARDER_WAIT_MS = 60_000;
 
 type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 type PartialMetadata = { url: string; etag: string | null; expectedBytes: number };
@@ -858,6 +859,23 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     });
     if (!(executable && bunx)) return { ...NO_MCP_TOOL_RUNTIMES, catalogCommand, managedCommand };
     return { binDirectories: [dirname(executable)], commandAliases: { npx: bunx }, catalogCommand, managedCommand };
+  }
+
+  mcpForwarder(script: string): Effect.Effect<McpForwarder | null> {
+    const ready = Effect.suspend(() =>
+      this.#statuses.bun.version === null ? this.downloadAndWait("bun") : Effect.void,
+    );
+    return ready.pipe(
+      Effect.timeout(MCP_FORWARDER_WAIT_MS),
+      Effect.map(() => {
+        const command = this.executablePath("bun");
+        return command ? { command, args: [`--cwd=${dirname(command)}`, script] } : null;
+      }),
+      Effect.catch((error) => {
+        logger.warn("The runtime for the MCP forwarder is not ready.", { reason: String(error) });
+        return Effect.succeed(null);
+      }),
+    );
   }
 
   setCatalogNpxApps(isCatalogNpxApp: (config: McpServerConfig) => boolean): void {

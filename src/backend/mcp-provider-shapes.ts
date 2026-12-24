@@ -424,6 +424,29 @@ function ownMcpConnectionUrl(url: string, owner: readonly string[]): string {
   return `${url}${url.includes("#") ? "-" : "#"}connection-${id}`;
 }
 
+export interface McpForwarder {
+  command: string;
+  args: readonly string[];
+}
+
+export type McpForwarderSource = () => Effect.Effect<McpForwarder | null>;
+
+export function forwardedMcpServer(server: AcpMcpServer, { command, args }: McpForwarder): AcpMcpServer {
+  if (!("type" in server)) return server;
+  return {
+    name: server.name,
+    command,
+    args: [...args],
+    env: [
+      { name: "OPENBOT_MCP_URL", value: server.url },
+      {
+        name: "OPENBOT_MCP_HEADERS",
+        value: JSON.stringify(Object.fromEntries(server.headers.map(({ name, value }) => [name, value]))),
+      },
+    ],
+  };
+}
+
 export type AcpStdioRelay = "all" | "working-directory" | "none" | "confined";
 
 export function relaysAcpStdioServer(relay: AcpStdioRelay, server: Exclude<AcpMcpServer, { type: "http" }>): boolean {

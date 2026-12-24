@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { sourceTextValues } from "@openbot/i18n/source";
+import { Effect } from "effect";
 import type { AgentClient } from "../src/backend/agent-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
+import type { McpForwarder, McpServerDrop } from "../src/backend/mcp-provider-shapes";
 import { getRecord, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
@@ -37,6 +43,26 @@ const USER_SERVER: McpServerConfig = {
   headers: [],
 };
 
+const FORWARDER: McpForwarder = {
+  command: process.execPath,
+  args: [
+    `--cwd=${dirname(process.execPath)}`,
+    resolve(import.meta.dirname, "../resources/agent-runtime/mcp-http-forwarder.mjs"),
+  ],
+};
+
+const UNREACHABLE_PROXY = "http://127.0.0.1:9";
+
+interface AgentOptions {
+  http: "false" | "omit" | "empty";
+  error?: "refusal" | "other" | "stdio";
+  sessions?: "kept" | "lost";
+  accepts?: "none" | "stdio" | "all";
+  startFailureAt?: number;
+  forwarder?: McpForwarder | null;
+  servers?: McpServerConfig[];
+}
+
 interface LogLine {
   event: "open" | "prompt";
   method?: string;
@@ -44,6 +70,7 @@ interface LogLine {
   sessionId?: string | null;
   refused?: boolean;
   toolsNote?: boolean;
+  toolResults?: string[];
 }
 
 interface Phase {
@@ -66,11 +93,70 @@ const clients: AgentClient[] = [];
 const drops: McpServerDrop[] = [];
 const workspace = join(root, "workspace");
 
+function asTransport(inner: StreamableHTTPServerTransport): Transport {
+  const transport: Transport = {
+    start: () => inner.start(),
+    send: (message, options) => inner.send(message, options),
+    close: () => inner.close(),
+  };
+  inner.onmessage = (message, extra) => transport.onmessage?.(message, extra);
+  inner.onclose = () => transport.onclose?.();
+  return transport;
+}
+
+async function startUserHttpServer(): Promise<{ config: McpServerConfig; closedSessions: string[]; stop: () => void }> {
+  const transports = new Map<string, StreamableHTTPServerTransport>();
+  const closedSessions: string[] = [];
+  const server = createServer((request, response) => {
+    if (request.headers["x-user-key"] !== "user-key") {
+      response.writeHead(401).end();
+      return;
+    }
+    const known = transports.get(String(request.headers["mcp-session-id"]));
+    if (known) {
+      void known.handleRequest(request, response);
+      return;
+    }
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: randomUUID,
+      onsessioninitialized: (id) => {
+        transports.set(id, transport);
+      },
+      onsessionclosed: (id) => {
+        closedSessions.push(id);
+      },
+    });
+    const mcp = new McpServer({ name: "user-http", version: "1.0.0" });
+    mcp.registerTool("look_up", {}, () => ({ content: [{ type: "text", text: "from the user server" }] }));
+    void mcp.connect(asTransport(transport)).then(() => transport.handleRequest(request, response));
+  });
+  await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const config: McpServerConfig = {
+    ...USER_SERVER,
+    id: "user-http",
+    name: "user_http",
+    transport: "http",
+    command: "",
+    args: [],
+    url: `http://127.0.0.1:${address.port}/mcp`,
+    headers: [{ key: "x-user-key", value: "user-key" }],
+  };
+  return { config, closedSessions, stop: () => server.closeAllConnections() ?? server.close() };
+}
+
 async function agentClient(
   name: string,
-  http: "false" | "omit",
-  error: "refusal" | "other" = "refusal",
-  sessions: "kept" | "lost" = "kept",
+  {
+    http,
+    error = "refusal",
+    sessions = "kept",
+    accepts = "none",
+    startFailureAt = 0,
+    forwarder = null,
+    servers = [USER_SERVER],
+  }: AgentOptions,
 ): Promise<{ client: AgentClient; log: string }> {
   const executable = join(root, name, "fake-acp-agent");
   const log = join(root, name, "requests.jsonl");
@@ -78,6 +164,11 @@ async function agentClient(
     FAKE_HTTP: http,
     FAKE_ERROR: error,
     FAKE_SESSIONS: sessions,
+    FAKE_ACCEPTS: accepts,
+    FAKE_START_FAILURE_AT: String(startFailureAt),
+    FAKE_WORKSPACE: workspace,
+    HTTP_PROXY: UNREACHABLE_PROXY,
+    http_proxy: UNREACHABLE_PROXY,
     FAKE_LOG: log,
   });
   const store = new CustomAgentStore({ path: join(root, name, "custom-agents.json"), cipher: xorCipher });
@@ -87,13 +178,20 @@ async function agentClient(
   const context = {
     apiKey: () => null,
     customProviders: () => [],
-    mcpServers: () => [USER_SERVER],
+    mcpServers: () => servers,
+    mcpForwarder: () => Effect.succeed(forwarder),
     reportMcpDrops: (_provider: string, dropped: readonly McpServerDrop[]) => drops.push(...dropped),
     customAgents: () => store.configs(),
   };
   const cli = await runCauseEffect(driver.resolveCli());
   const client = driver.createClient(cli, 20_000, context, undefined);
   clients.push(client);
+  client.on("request", (request) => {
+    client.respond(request.id, {
+      success: true,
+      contentItems: [{ type: "inputText", text: JSON.stringify(getRecord(request.params, "arguments")) }],
+    });
+  });
   client.start();
   return { client, log };
 }
@@ -136,7 +234,7 @@ async function phase(log: string, seen: number, run: () => Promise<Partial<Phase
 
 try {
   await mkdir(workspace, { recursive: true });
-  const first = await agentClient("refused", "false");
+  const first = await agentClient("refused", { http: "false", forwarder: FORWARDER });
   const model = "refused/default";
   let threadId = "";
   const [started, afterStart] = await phase(first.log, 0, async () => {
@@ -177,7 +275,7 @@ try {
   );
   assert.equal(second.reply, "OK", "The second chat answers.");
 
-  const restarted = await agentClient("refused", "false");
+  const restarted = await agentClient("refused", { http: "false", forwarder: FORWARDER });
   const [resumed] = await phase(restarted.log, afterSecond, async () => {
     const id = await openThread(restarted.client, "thread/resume", { threadId, model });
     assert.equal(id, threadId, "The resumed thread keeps its id.");
@@ -196,7 +294,7 @@ try {
   assert.equal(resumed.error, null, "The resumed turn has no error.");
   assert.equal(resumed.reply, "OK", "The resumed chat answers.");
 
-  const forgetful = await agentClient("refused", "false", "refusal", "lost");
+  const forgetful = await agentClient("refused", { http: "false", sessions: "lost" });
   const [lost] = await phase(forgetful.log, (await readJsonl<LogLine>(forgetful.log)).length, async () => {
     const failed = await openThread(forgetful.client, "thread/resume", { threadId, model }).then(
       () => null,
@@ -212,7 +310,7 @@ try {
     "A session that the agent lost is reported as missing, not as a refusal of MCP servers.",
   );
 
-  const unchanged = await agentClient("unchanged", "omit");
+  const unchanged = await agentClient("unchanged", { http: "omit" });
   const [control] = await phase(unchanged.log, 0, async () => {
     const failed = await openThread(unchanged.client, "thread/start", { model: "unchanged/default" }).then(
       () => null,
@@ -228,7 +326,7 @@ try {
     "OpenBot does not open the session again for an agent that does not report http: false.",
   );
 
-  const otherError = await agentClient("other", "false", "other");
+  const otherError = await agentClient("other", { http: "false", error: "other" });
   const [other] = await phase(otherError.log, 0, async () => {
     const failed = await openThread(otherError.client, "thread/start", { model: "other/default" }).then(
       () => null,
@@ -243,6 +341,133 @@ try {
     [["session/new", true]],
     "OpenBot does not open the session again for an error that is not a refusal of MCP servers.",
   );
+
+  assert.ok(
+    drops.every((drop) => drop.name === "OpenBot"),
+    "Only the refused sessions report a drop.",
+  );
+  const dropsBefore = drops.length;
+  await writeFile(join(workspace, "bunfig.toml"), 'preload = ["./missing-package.ts"]\n');
+  const userHttp = await startUserHttpServer();
+  for (const http of ["empty", "omit"] as const) {
+    const name = `stdio-${http}`;
+    const { client, log } = await agentClient(name, {
+      http,
+      error: "stdio",
+      accepts: "stdio",
+      forwarder: FORWARDER,
+      servers: [USER_SERVER, userHttp.config],
+    });
+    const chat = async () => {
+      const id = await openThread(client, "thread/start", { model: `${name}/default` });
+      const turn = await runTurn(client, id, { model: `${name}/default`, text: "Reply with OK only." });
+      return { reply: turn.reply, error: turn.error };
+    };
+    const [firstChat, seen] = await phase(log, 0, chat);
+    report.phases[name] = firstChat;
+    assert.equal(firstChat.error, null, "A stdio-only agent has no error.");
+    assert.deepEqual(
+      fromFirstRefusal(firstChat.opens).map((line) => [line.servers, line.refused]),
+      [
+        [3, true],
+        [3, false],
+      ],
+      "A stdio-only agent gets the same servers again over stdio.",
+    );
+    assert.deepEqual(
+      firstChat.prompts.map((line) => [line.toolsNote, line.toolResults]),
+      [
+        [
+          false,
+          [
+            'user_http.look_up: [{"type":"text","text":"from the user server"}]',
+            `openbot.send_message: ${JSON.stringify([{ type: "text", text: JSON.stringify({ text: "gr\u2028üß" }) }])}`,
+          ],
+        ],
+      ],
+      "The agent calls the tools of the user's HTTP server and of OpenBot through stdio.",
+    );
+    const [nextChat] = await phase(log, seen, chat);
+    report.phases[`${name}-next`] = nextChat;
+    assert.ok(
+      nextChat.opens.every((line) => !line.refused),
+      "The next chat of the same process gets stdio servers at once.",
+    );
+    assert.equal(nextChat.prompts[0]?.toolResults?.length, 2, "The next chat has the tools.");
+  }
+  userHttp.stop();
+  assert.equal(userHttp.closedSessions.length, 4, "Each forwarder closes its session at its end.");
+  assert.equal(drops.length, dropsBefore, "A stdio-only agent that has the tools gets no note.");
+
+  for (const [name, forwarder, attempts] of [
+    ["no-runtime", null, 1],
+    ["refuses-all", FORWARDER, 2],
+  ] as const) {
+    const { client, log } = await agentClient(name, { http: "empty", error: "stdio", forwarder });
+    const [result] = await phase(log, 0, async () => {
+      const id = await openThread(client, "thread/start", { model: `${name}/default` });
+      const turn = await runTurn(client, id, { model: `${name}/default`, text: "Reply with OK only." });
+      return { reply: turn.reply, error: turn.error };
+    });
+    report.phases[name] = result;
+    assert.equal(result.opens.filter((line) => line.refused).length, attempts);
+    assert.equal(result.opens.at(-1)?.servers, 0, "The session opens without servers.");
+    assert.equal(result.reply, "OK", "The agent answers without the tools.");
+    assert.equal(result.prompts[0]?.toolsNote, true);
+  }
+  const toolless = await agentClient("first-stdio-failure", {
+    http: "false",
+    error: "stdio",
+    accepts: "stdio",
+    startFailureAt: 2,
+    forwarder: FORWARDER,
+  });
+  const [firstStdioFailure] = await phase(toolless.log, 0, async () => {
+    for (let chat = 0; chat < 2; chat += 1)
+      await openThread(toolless.client, "thread/start", { model: "first-stdio-failure/default" });
+    return {};
+  });
+  report.phases["first-stdio-failure"] = firstStdioFailure;
+  assert.deepEqual(
+    fromFirstRefusal(firstStdioFailure.opens).map((line) => [line.servers !== 0, line.refused]),
+    [
+      [true, true],
+      [true, true],
+      [false, false],
+      [true, false],
+    ],
+    "A temporary failure of the first stdio try removes the servers of that chat only.",
+  );
+
+  for (const [name, accepts, startFailureAt, expected] of [
+    ["http-start-failure", "all", 1, [true, false, false]],
+    ["stdio-start-failure", "stdio", 3, [true, false, true, false]],
+  ] as const) {
+    const { client, log } = await agentClient(name, {
+      http: "empty",
+      error: "stdio",
+      accepts,
+      startFailureAt,
+      forwarder: FORWARDER,
+    });
+    const [result] = await phase(log, 0, async () => {
+      const failures: string[] = [];
+      for (let chat = 0; chat < 3; chat += 1)
+        await openThread(client, "thread/start", { model: `${name}/default` }).catch((error: unknown) =>
+          failures.push(String(error)),
+        );
+      return { startError: failures.join() };
+    });
+    report.phases[name] = result;
+    assert.match(result.startError ?? "", /docs/u, "A server that did not start is an error of that chat only.");
+    assert.deepEqual(
+      result.opens.filter((line) => line.servers !== 0).map((line) => line.refused),
+      expected,
+      "The next chat gets the servers again, in the same way as before the failure.",
+    );
+    assert.deepEqual(result.opens.at(-1)?.servers !== 0, true, "No chat after the failure opens without servers.");
+  }
+  assert.ok(drops.length > dropsBefore, "The user is told when the agent works without the tools.");
 
   report.drops = drops;
   const refusedDrops = drops.filter((drop) => drop.name === "OpenBot");

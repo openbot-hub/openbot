@@ -86,6 +86,10 @@ export function registerMcpSecretValues(config: McpServerConfig): void {
   }
 }
 
+export function withJsonForms(values: readonly string[]): string[] {
+  return values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]);
+}
+
 export function mcpSecretValues(configs: readonly McpServerConfig[]): string[] {
   const values = new Set<string>();
   for (const config of configs) {

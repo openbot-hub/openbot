@@ -5,7 +5,15 @@ export interface AcpParams {
   sessionId?: string;
   cwd?: string;
   additionalDirectories?: string[];
-  mcpServers?: { name: string; type?: string; url?: string; headers?: { name: string; value: string }[] }[];
+  mcpServers?: {
+    name: string;
+    type?: string;
+    url?: string;
+    headers?: { name: string; value: string }[];
+    command?: string;
+    args?: string[];
+    env?: { name: string; value: string }[];
+  }[];
   prompt?: { type: string; text?: string }[];
   configId?: string;
   value?: string;

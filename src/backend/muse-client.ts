@@ -40,6 +40,7 @@ import {
   mcpShownServerOrigins,
   redactMcpModelText,
   redactMcpValues,
+  withJsonForms,
 } from "./mcp-redaction";
 import { McpToolCheck } from "./mcp-tool-check";
 import {
@@ -493,14 +494,14 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
 
   #redactionValues(): string[] {
     const configs = this.#options.mcpServers?.() ?? [];
-    return withJsonForms([...this.#ownSecrets(), ...this.#mcpValues, ...mcpSecretValues(configs)]);
+    return maskedForms([...this.#ownSecrets(), ...this.#mcpValues, ...mcpSecretValues(configs)]);
   }
 
   #modelTextValues(): string[] {
     const configs = this.#options.mcpServers?.() ?? [];
     const shown = mcpShownServerOrigins(configs);
     const mcpValues = [...this.#mcpValues].filter((value) => !shown.has(value));
-    return withJsonForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(configs)]);
+    return maskedForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(configs)]);
   }
 
   #ownSecrets(): Set<string> {
@@ -1311,6 +1312,6 @@ function isModelText(item: MuseItem, field: string): boolean {
   return item.kind === "reasoning" && (field === "text" || field.startsWith("summary"));
 }
 
-function withJsonForms(values: readonly string[]): string[] {
-  return values.flatMap((value) => [value, JSON.stringify(value).slice(1, -1)]).filter((value) => value.length >= 4);
+function maskedForms(values: readonly string[]): string[] {
+  return withJsonForms(values).filter((value) => value.length >= 4);
 }

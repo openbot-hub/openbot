@@ -2708,6 +2708,15 @@ the summary check accepts a summary without it. An older build drops `usagePromp
 the next time it saves the file. An instance transfer does not carry it, because the import never
 saves a custom agent.
 
+A custom agent can refuse the HTTP MCP servers of `session/new`, for example the Doubao CLI, which
+reports `mcpCapabilities: {}` and takes only stdio (#16513). When the refusal says so, OpenBot
+opens the session again with the same servers as stdio entries. Each entry runs
+`resources/agent-runtime/mcp-http-forwarder.mjs` with the managed Bun, and the script sends each message to
+the HTTP server. The first refusal downloads Bun when it is missing, and waits up to 60 s. Without Bun, or
+when the agent refuses the stdio entries too, the session opens with no servers and the user gets a note.
+Bun starts in its own folder (`--cwd`), so a `bunfig.toml` or `.env` of the workspace does not change the
+script. `bun run test:acp-refused-mcp` checks this.
+
 ### Local detection and endpoint edit
 
 The `providerDetection` IPC group scans local model servers and custom agents, loads the models of

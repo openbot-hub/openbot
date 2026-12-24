@@ -3102,6 +3102,7 @@ export async function createApplicationServices({
       resolveCustomAgentCommand: resolveCustomAgent,
       mcpServers: () => service.enabledMcpServers(),
       mcpToolRuntimes: () => providerRuntimes.mcpToolRuntimes(),
+      mcpForwarder: () => providerRuntimes.mcpForwarder(join(agentRuntimeDirectory, "mcp-http-forwarder.mjs")),
       mcpOAuth,
       mcpOAuthProxySettings,
       appVersion: app.getVersion(),

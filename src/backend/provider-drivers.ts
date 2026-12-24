@@ -108,6 +108,7 @@ import type { McpOAuthProxySettingsStore } from "./mcp-oauth-proxy";
 import type {
   McpDropReporter,
   McpEndpointSource,
+  McpForwarderSource,
   McpReconnectSource,
   McpServerSource,
   McpToolRuntimeSource,
@@ -579,6 +580,7 @@ export interface ProviderClientContext {
   readonly mcpServers: McpServerSource;
   readonly reportMcpDrops?: McpDropReporter;
   readonly mcpToolRuntimes?: McpToolRuntimeSource;
+  readonly mcpForwarder?: McpForwarderSource;
   readonly mcpEndpoint?: McpEndpointSource;
   readonly mcpReconnect?: McpReconnectSource;
   readonly mcpOAuth?: McpOAuthAuthority;
@@ -1938,6 +1940,7 @@ function customAgentChild(
           fitImage: context.fitImage,
           reportMcpDrops: context.reportMcpDrops,
           mcpToolRuntimes: context.mcpToolRuntimes,
+          mcpForwarder: context.mcpForwarder,
           mcpEndpoint: context.mcpEndpoint,
         }),
   });
