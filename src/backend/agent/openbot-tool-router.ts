@@ -761,6 +761,7 @@ export interface OpenBotToolRouterHooks {
   ): "quiet" | "shown" | "unanswered" | null;
   reportRoutineFailure(agentId: string, turnId: string, reason: string, channelRun: boolean): boolean;
   requestNewChat(agentId: string, routineDeliveryId: string | null): void;
+  requestChannelContext(agentId: string, channelId: string, taskId: string): void;
   startNewChatFor(agentId: string, requesterId: string): Effect.Effect<NewChatStart>;
   steerAgentMessage(recipientAgentId: string, deliveryId: string): Effect.Effect<AgentMessageSteer>;
   providerWait(agentId: string, deliveryId: string): ProviderWait | null;
@@ -3569,10 +3570,21 @@ export class OpenBotToolRouter {
         : this.#routineRunDelivery(senderAgentId, callerThreadId, params.turnId);
       return yield* handleStartNewChatTool(params, {
         senderAgentId,
-        caller: inOwnChat ? "own-chat" : routineDeliveryId === null ? "elsewhere" : "own-routine-run",
+        caller: channelId
+          ? "channel-task"
+          : inOwnChat
+            ? "own-chat"
+            : routineDeliveryId === null
+              ? "elsewhere"
+              : "own-routine-run",
         reachableAgents: this.#reachableAgents(senderAgentId, this.#memberRequesters(senderAgentId, params.turnId)),
         allowed: (agent) => agentNewChatAllowed(agent, this.#store.agentDefaults()),
-        requestOwn: () => this.#hooks.requestNewChat(senderAgentId, routineDeliveryId),
+        requestOwn: () =>
+          channelId
+            ? this.#channels
+                .runningTaskId(channelId, senderAgentId, params.turnId)
+                .pipe(Effect.map((taskId) => this.#hooks.requestChannelContext(senderAgentId, channelId, taskId)))
+            : Effect.sync(() => this.#hooks.requestNewChat(senderAgentId, routineDeliveryId)),
         startFor: (agentId) => this.#hooks.startNewChatFor(agentId, senderAgentId),
       });
     }

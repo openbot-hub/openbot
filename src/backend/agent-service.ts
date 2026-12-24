@@ -1015,6 +1015,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     string,
     { by: "self" } | { by: "teammate"; requesterId: string } | { by: "routine"; deliveryId: string }
   >();
+  readonly #requestedChannelContexts = new Map<string, Map<string, string>>();
   readonly #listedAfterStart = new WeakSet<AgentClient>();
   #slotRetryQueued = false;
   readonly #queuedModelDeadlines = new Map<string, { choice: string; expired: boolean }>();
@@ -2452,7 +2453,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               }),
             );
         }).pipe(toChannelOperationError),
-      schedule: (agentId) => this.#drain.scheduleDrain(agentId),
+      schedule: (agentId) => {
+        this.#drain.scheduleDrain(agentId);
+        for (const channelId of this.#requestedChannelContexts.get(agentId)?.keys() ?? [])
+          this.#drain.scheduleChannelDrain(agentId, channelId);
+      },
       fromChrome: (deliveryId, personIds) => {
         this.#noteChannelPeople(deliveryId, personIds);
         markDeliveries(this.#fromChrome, [deliveryId]);
@@ -2821,6 +2826,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         deliveriesStarting: (deliveryIds, start) => this.#turn.deliveriesStarting(deliveryIds, start),
         startRequestedNewChat: (agentId, queuedRuns) =>
           this.#startRequestedNewChat(agentId, queuedRuns).pipe(Effect.asVoid),
+        startRequestedChannelContext: (agentId, channelId) => this.#startRequestedChannelContext(agentId, channelId),
         dropRequestedNewChat: (agentId) => {
           if (this.#requestedNewChats.delete(agentId))
             logger.info(`Agent ${agentId} dropped its new chat request: a turn in its chat started first.`);
@@ -3419,6 +3425,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           else if (this.#noNewChatRequestOutsideRoutines(agentId))
             this.#requestedNewChats.set(agentId, { by: "routine", deliveryId: routineDeliveryId });
         },
+        requestChannelContext: (agentId, channelId, taskId) => {
+          const requests = this.#requestedChannelContexts.get(agentId) ?? new Map<string, string>();
+          requests.set(channelId, taskId);
+          this.#requestedChannelContexts.set(agentId, requests);
+        },
         startNewChatFor: (agentId, requesterId) => {
           if (this.#noNewChatRequestOutsideRoutines(agentId))
             this.#requestedNewChats.set(agentId, { by: "teammate", requesterId });
@@ -3647,7 +3658,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   getRuntimeSnapshot(): AgentRuntimeSnapshot {
     const snapshot = buildRuntimeSnapshot({
       contextStates: this.#compaction.snapshot(),
-      threadContextStates: this.#compaction.threadSnapshot(this.#tasks.openExecutionThreads()),
+      threadContextStates: this.#compaction.threadSnapshot([
+        ...this.#tasks.openExecutionThreads(),
+        ...this.#compactingChatThreads(),
+      ]),
       agents: this.listAgents(),
       conversation: this.#conversation,
       database: this.#store.database,
@@ -7744,8 +7758,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#store.database.readActiveTurnId(agent.id, threadId)
     )
       return true;
+    return this.#sessionHeld(agent, threadId);
+  }
+
+  #sessionHeld(agent: AgentSummary, threadId: string): boolean {
     const session = this.#store.database.activeProviderSession(threadId, agent.provider);
     return session !== null && this.#compaction.heldThreads(agent.id).includes(session.externalSessionId);
+  }
+
+  #compactingChatThreads(): Array<{ id: string; threadId: string }> {
+    const heldAgentIds = this.#compaction.heldAgentIds();
+    if (heldAgentIds.size === 0) return [];
+    return [...this.channels.store.executionThreads(), ...this.messaging.store.executionThreads()].filter(
+      ({ id, threadId }) => {
+        const agent = heldAgentIds.has(id) ? this.#store.get(id) : undefined;
+        return agent !== undefined && this.#sessionHeld(agent, threadId);
+      },
+    );
   }
 
   readonly compactChannelContext = Effect.fn("AgentService.compactChannelContext")(function* (
@@ -7868,6 +7897,36 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#threads
       .runsBackgroundWorkIn(agent.threadId ? [agent.threadId] : [])
       .pipe(Effect.flatMap((background) => (background ? Effect.succeed<NewChatStart>("waiting") : startNewChat)));
+  }
+
+  readonly #startRequestedChannelContext = Effect.fn("AgentService.startRequestedChannelContext")(function* (
+    this: AgentService,
+    agentId: string,
+    channelId: string,
+  ) {
+    const taskId = this.#requestedChannelContexts.get(agentId)?.get(channelId);
+    if (taskId === undefined) return;
+    const agent = this.#store.get(agentId);
+    const context = this.channels.store.contexts(channelId).find((item) => item.agentId === agentId);
+    const state =
+      agent && context && agentNewChatAllowed(agent, this.#store.agentDefaults())
+        ? this.channels.contextRequestState(channelId, agentId, taskId)
+        : "stopped";
+    if (state === "stopped" || !context) {
+      this.#dropChannelContextRequest(agentId, channelId);
+      return;
+    }
+    if (state === "open" || this.#channelSessionBusy(agent, context.threadId)) return;
+    if (yield* this.#threads.runsBackgroundWorkIn([context.threadId])) return;
+    yield* this.#threads.endThreadContext(context.threadId);
+    this.#dropChannelContextRequest(agentId, channelId);
+    logger.info("An agent started a new context in a channel.", { agentId, channelId });
+  }, Effect.uninterruptible);
+
+  #dropChannelContextRequest(agentId: string, channelId: string): void {
+    const requests = this.#requestedChannelContexts.get(agentId);
+    requests?.delete(channelId);
+    if (requests?.size === 0) this.#requestedChannelContexts.delete(agentId);
   }
 
   resolveChannelImage(channelId: string): ChannelImageFile | null {
