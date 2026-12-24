@@ -228,7 +228,7 @@ class LexerCache<T> {
 const lexerCache = new LexerCache<TokensList>();
 const inlineLexerCache = new LexerCache<Token[]>();
 
-function parserName(parser: Marked): string {
+function parserName(parser: Marked) {
   if (parser === replyMarkdown) return "reply";
   return parser === markdownWithoutMath ? "no-math" : "text";
 }
