@@ -495,6 +495,10 @@ try {
     transcriptFor = () => similar;
     const kept = await transcribeAs("pt");
     check("real speech that is similar to the prompt stays", kept.text === similar, kept);
+    const whole = "Vou ler o relatório amanhã à noite, e depois envio as notas.";
+    transcriptFor = () => whole;
+    const alone = await transcribeAs("pt");
+    check("a whole message that is almost a prompt sentence stays", alone.text === whole, alone);
   } finally {
     transcriptFor = null;
     await page.evaluate((settings) => window.openbot.voice.setSettings(settings), savedVoice);

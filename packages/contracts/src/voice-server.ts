@@ -165,7 +165,7 @@ export function voiceTranscriptionPrompt(model: string, language: string | null)
   return PUNCTUATED_TRANSCRIPTION_SAMPLES[language] ?? null;
 }
 
-const SENTENCE_BREAK = /(?<=[.?!…؟])\s+|(?<=[。？！])\s*/gu;
+const SENTENCE_BREAK = /(?<=[.?!…؟](?:\s?[\p{Pe}\p{Pf}"'“])*)\s+|(?<=[。？！])\s*/gu;
 const PROMPT_ECHO_SIMILARITY = 0.87;
 
 function lastSentenceStart(text: string): number {
@@ -192,9 +192,9 @@ function editDistance(from: readonly string[], to: readonly string[]): number {
   return previous[to.length] ?? 0;
 }
 
-function isPromptEcho(sentence: readonly string[], sample: readonly string[]): boolean {
+function isPromptEcho(sentence: readonly string[], sample: readonly string[], similarity: number): boolean {
   const longest = Math.max(sentence.length, sample.length);
-  const allowedEdits = longest * (1 - PROMPT_ECHO_SIMILARITY);
+  const allowedEdits = longest * (1 - similarity);
   if (Math.abs(sentence.length - sample.length) > allowedEdits) return false;
   return editDistance(sentence, sample) <= allowedEdits;
 }
@@ -206,7 +206,8 @@ export function transcriptWithoutPromptEcho(text: string, prompt: string | null)
   while (kept) {
     const start = lastSentenceStart(kept);
     const sentence = spokenCharacters(kept.slice(start));
-    if (sentence.length === 0 || !samples.some((sample) => isPromptEcho(sentence, sample))) break;
+    const similarity = start === 0 ? 1 : PROMPT_ECHO_SIMILARITY;
+    if (sentence.length === 0 || !samples.some((sample) => isPromptEcho(sentence, sample, similarity))) break;
     kept = kept.slice(0, start).trimEnd();
   }
   return kept;
