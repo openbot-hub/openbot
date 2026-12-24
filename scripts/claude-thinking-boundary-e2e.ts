@@ -81,6 +81,7 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { isAnswer } = await import("../src/backend/messaging/messaging-threads");
 const {
+  presentChatMessages,
   projectChannelMessages,
   projectChatMessages,
   withQuestionContext: withPhoneQuestionContext,
@@ -468,11 +469,12 @@ const report: {
   cases: Record<string, CaseResult>;
   cards: Record<string, CardViews>;
   fileOrder: Record<string, Record<"phone" | "desktopNatural" | "desktopClassic", string[]>>;
+  phoneSentOrder: Record<"afterAnswer" | "beforeAnswer", string[]> | null;
   afterRestart: { importedTurns: number; shown: string[] } | null;
   passed: boolean;
   failures: string[];
   error?: string;
-} = { cases: {}, cards: {}, fileOrder: {}, afterRestart: null, passed: false, failures: [] };
+} = { cases: {}, cards: {}, fileOrder: {}, phoneSentOrder: null, afterRestart: null, passed: false, failures: [] };
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
@@ -825,6 +827,22 @@ try {
         deliveries: [],
       },
     };
+    const phoneOrderWithSent = (sentBeforeAnswer: boolean) => {
+      const baseline = new Set(filesTurn.flatMap(({ id }) => (sentBeforeAnswer && id === filesAnswer.id ? [] : [id])));
+      const sent = { id: "sent", kind: "message", author: "user", body: "Thanks.", streaming: false } as const;
+      return presentChatMessages(
+        projectChatMessages(filesTurn),
+        [{ message: sent, baseline, serverId: "sent-on-host" }],
+        new Map(),
+      ).flatMap(({ id }) => (id === filesAnswer.id ? ["answer"] : id === "sent" || id.endsWith("-files") ? [id] : []));
+    };
+    report.phoneSentOrder = { afterAnswer: phoneOrderWithSent(false), beforeAnswer: phoneOrderWithSent(true) };
+    const sentOrder = {
+      afterAnswer: ["answer", "first-files", "second-files", "sent"],
+      beforeAnswer: ["sent", "answer", "first-files", "second-files"],
+    };
+    if (JSON.stringify(report.phoneSentOrder) !== JSON.stringify(sentOrder))
+      report.failures.push(`the phone places a sent message as ${JSON.stringify(report.phoneSentOrder)}.`);
     expectFileOrder(
       "a teammate message with a file before the files of the agent",
       [teammateRequest, ...filesTurn.slice(filesAnswerAt - 2)],

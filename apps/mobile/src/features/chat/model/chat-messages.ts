@@ -340,7 +340,10 @@ export function answersAbovePlacedFiles<Row extends ChatRow>(rows: readonly Row[
 
 function afterBaseline(messages: readonly ChatMessage[], baseline: ReadonlySet<string>): number {
   const placedFiles = answersAbovePlacedFiles(messages);
-  const last = messages.findLastIndex((message) => baseline.has(message.id) && !placedFiles.has(message.id));
+  const last = messages.findLastIndex((message) => {
+    const answerId = placedFiles.get(message.id)?.id;
+    return baseline.has(message.id) && (answerId === undefined || baseline.has(answerId));
+  });
   return last + 1 < messages.length ? last + 1 : -1;
 }
 
