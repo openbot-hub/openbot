@@ -514,57 +514,6 @@ try {
   check("a routine run reaches no Chrome", scheduled.passed, scheduled.answers);
   await finishTurn(routineTurn);
 
-  const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
-  agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
-  await runCauseEffect(
-    agents.messaging.receive({
-      connectionId: connection.connectionId,
-      agentId: lead.id,
-      platformChannelId: "48200000000",
-      threadKey: "48200000000",
-      isDirect: true,
-      title: "Ann",
-      text: "HOLD-direct-messaging read the page",
-      sourcePaths: [],
-      idempotencyKey: "whatsapp-1",
-      origin: { authorId: "48200000000", authorName: "Ann", platformMessageId: "whatsapp-1" },
-    }),
-  );
-  const messagingTurn = await heldTurn("direct-messaging");
-  const external = await reachesNoChrome(messagingTurn);
-  check("a chat-app message reaches no Chrome", external.passed, external.answers);
-  await command(messagingTurn, {
-    namespace: "openbot",
-    tool: "send_message",
-    arguments: { recipientAgentIds: [helper.id], text: "HOLD-direct-outside read the page", expectsReply: true },
-  });
-  const outsideTurn = await heldTurn("direct-outside");
-  await command(outsideTurn, {
-    namespace: "openbot",
-    tool: "send_message",
-    arguments: { recipientAgentIds: [scout.id], text: "HOLD-direct-chain read the page", expectsReply: true },
-  });
-  const chainTurn = await heldTurn("direct-chain");
-  for (const [agent, turnId, steps] of [
-    [helper, outsideTurn, "one step"],
-    [scout, chainTurn, "two steps"],
-  ] as const) {
-    const [request] = (
-      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Use my own Chrome for that." }, ANN))
-    ).deliveries;
-    assert.ok(request, "Ann's message has no delivery.");
-    await joinTurn(agent.id, request.id, turnId);
-    const outside = await reachesNoChrome(turnId, "steer", "whose answer can go to a chat app");
-    check(
-      `a person's request that joins work for a chat-app request, ${steps} away, reaches no Chrome`,
-      outside.passed && mailbox.findDeliveriesByTurn(agent.id, turnId).length === 2,
-      outside.answers,
-    );
-  }
-  await finishTurn(chainTurn);
-  await finishTurn(outsideTurn);
-  await finishTurn(messagingTurn);
-
   const askingTurn = await startChat("direct-asking", ANN);
   await command(askingTurn, {
     namespace: "openbot",
@@ -657,6 +606,58 @@ try {
     [stoppedList, stoppedOpen, stoppedRead],
   );
   await finishTurn(laterTurn);
+
+  annShares([ANN_TAB]);
+  const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+  agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
+  await runCauseEffect(
+    agents.messaging.receive({
+      connectionId: connection.connectionId,
+      agentId: lead.id,
+      platformChannelId: "48200000000",
+      threadKey: "48200000000",
+      isDirect: true,
+      title: "Ann",
+      text: "HOLD-direct-messaging read the page",
+      sourcePaths: [],
+      idempotencyKey: "whatsapp-1",
+      origin: { authorId: "48200000000", authorName: "Ann", platformMessageId: "whatsapp-1" },
+    }),
+  );
+  const messagingTurn = await heldTurn("direct-messaging");
+  const external = await reachesNoChrome(messagingTurn);
+  check("a chat-app message reaches no Chrome", external.passed, external.answers);
+  await command(messagingTurn, {
+    namespace: "openbot",
+    tool: "send_message",
+    arguments: { recipientAgentIds: [helper.id], text: "HOLD-direct-outside read the page", expectsReply: true },
+  });
+  const outsideTurn = await heldTurn("direct-outside");
+  await command(outsideTurn, {
+    namespace: "openbot",
+    tool: "send_message",
+    arguments: { recipientAgentIds: [scout.id], text: "HOLD-direct-chain read the page", expectsReply: true },
+  });
+  const chainTurn = await heldTurn("direct-chain");
+  for (const [agent, turnId, steps] of [
+    [helper, outsideTurn, "one step"],
+    [scout, chainTurn, "two steps"],
+  ] as const) {
+    const [request] = (
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Use my own Chrome for that." }, ANN))
+    ).deliveries;
+    assert.ok(request, "Ann's message has no delivery.");
+    await joinTurn(agent.id, request.id, turnId);
+    const outside = await reachesNoChrome(turnId, "steer", "whose answer can go to a chat app");
+    check(
+      `a person's request that joins work for a chat-app request, ${steps} away, reaches no Chrome`,
+      outside.passed && mailbox.findDeliveriesByTurn(agent.id, turnId).length === 2,
+      outside.answers,
+    );
+  }
+  await finishTurn(chainTurn);
+  await finishTurn(outsideTurn);
+  await finishTurn(messagingTurn);
 
   report.passed = report.checks.every((entry) => entry.passed);
 } catch (error) {
