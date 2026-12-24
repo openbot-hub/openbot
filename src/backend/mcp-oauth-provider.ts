@@ -53,6 +53,7 @@ import {
 import type { GoogleMcpUsage } from "./google-mcp-usage";
 import { readLimitedBody } from "./limited-body";
 import { McpOperationError, mcpCall, mcpFailure, mcpSync, toMcpOperationError } from "./mcp-effects";
+import { withHostSignInMetadata } from "./mcp-host-sign-in-metadata";
 import {
   isMicrosoftEntraIssuer,
   isMicrosoftSignInApp,
@@ -453,8 +454,11 @@ export class McpOAuth implements McpOAuthAuthority {
   #fetch(key: string, signal: AbortSignal): FetchLike {
     const { lookup, googleSignIn } = this.#options;
     const resource = mcpOAuthServerUrl(key);
-    const base = withMicrosoftProtectedResourceMetadata(
-      secureOAuthFetch({ signal, resource, ...(lookup ? { lookup } : {}) }),
+    const base = withHostSignInMetadata(
+      withMicrosoftProtectedResourceMetadata(
+        secureOAuthFetch({ signal, resource, ...(lookup ? { lookup } : {}) }),
+        resource,
+      ),
       resource,
     );
     if (!googleSignIn) return base;
@@ -643,7 +647,8 @@ export class McpOAuth implements McpOAuthAuthority {
       registrationStatus: () => provider.registrationStatus,
       registrationRedirectRefused: () => provider.redirectRefused,
       signInServerHost: () => provider.signInServerHost,
-      watchRegistration: (fetch) => provider.watchRegistration(this.#googleDiscovery(key, resource, fetch)),
+      watchRegistration: (fetch) =>
+        provider.watchRegistration(this.#googleDiscovery(key, resource, withHostSignInMetadata(fetch, resource))),
       cancelled: () => cancelled,
       exchangeFailed: () => exchangeFailed,
     };
