@@ -946,7 +946,7 @@ and no live test in the app, the same as the first server: its stream would show
 Its permission checks and its role policy stay, because other members can control the computer.
 
 When the host or the viewer proxy refuses the viewer page or `stream.html`, `remote-viewer-refusal.ts`
-answers with a page that posts the `error` viewer state to the app after its load event. The app then
+answers with an empty page that posts the `error` viewer state to the app after its load event. The app then
 shows the error at once and does not wait for the 60 s limit. Other refused viewer files stay plain text.
 
 A paste in the viewer puts the member's text on the host's clipboard, and then presses the host's

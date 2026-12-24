@@ -215,10 +215,9 @@ export class RemoteViewerProxy {
     }).pipe(
       Effect.catch(() =>
         Effect.sync(() => {
-          const refusal = "Remote viewer resource unavailable";
           const sessionId = viewerPageSessionId(request.method, route.upstreamPath);
-          if (sessionId) sendRefusedViewerPage(response, 502, sessionId, refusal);
-          else sendText(response, 502, refusal);
+          if (sessionId) sendRefusedViewerPage(response, 502, sessionId);
+          else sendText(response, 502, "Remote viewer resource unavailable");
         }),
       ),
     );

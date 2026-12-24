@@ -821,10 +821,9 @@ export class RemoteScreenGateway {
         return;
       }
       if (!this.#viewerAuthorized(request, session)) {
-        const refusal = "Remote viewer is not authorized.";
         return viewerPageSessionId(request.method, url.pathname)
-          ? sendRefusedViewerPage(response, 401, session.snapshot.id, refusal)
-          : sendText(response, 401, refusal);
+          ? sendRefusedViewerPage(response, 401, session.snapshot.id)
+          : sendText(response, 401, "Remote viewer is not authorized.");
       }
       if (!session.clientSocket && session.viewerAbsenceTimer) this.#closeWhenViewerStaysAway(session);
       if (!route.startsWith("moonlight")) return sendText(response, 404, "Remote route not found.");
