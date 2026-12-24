@@ -2166,6 +2166,7 @@ export class ProviderRuntime implements ProviderPort {
     forgetLoginPath();
     forgetWindowsLookups();
     this.#resetRestarts(provider);
+    this.#tryInstalledCliAgain(provider);
     this.#startFailures.delete(provider);
     yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: true });
     this.#recoverLoginPath();
@@ -3271,7 +3272,6 @@ export class ProviderRuntime implements ProviderPort {
           this.#environmentReloadWaitsSince.delete(provider);
           this.#endpointWaitShown.delete(provider);
           this.#installedFallback.delete(provider);
-          this.#copyFallback.delete(provider);
           if (this.#installedChosen.delete(provider))
             yield* this.#saveInstalledChoice(provider, false).pipe(
               Effect.catch(() => Effect.sync(() => logger.warn("The provider CLI choice did not save.", { provider }))),
@@ -3730,6 +3730,8 @@ export class ProviderRuntime implements ProviderPort {
     installed: boolean,
   ) {
     yield* providerStep(() => this.requireProviderOn(provider));
+    if (provider === "opencode" && this.#released.has(provider))
+      yield* this.ensureProvider(provider).pipe(Effect.ignore);
     this.#installedFallback.delete(provider);
     this.#copyFallback.delete(provider);
     if (installed) this.#copyChosen.delete(provider);
@@ -3983,6 +3985,7 @@ export class ProviderRuntime implements ProviderPort {
     const providers = BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter(
       (provider) => !this.#off.has(provider) && !(automatic && this.#startPaused(provider)),
     );
+    for (const provider of providers) this.#tryInstalledCliAgain(provider);
     yield* this.#connectTogether(providers);
     return this.status();
   }, Effect.uninterruptible);
@@ -4571,6 +4574,7 @@ export class ProviderRuntime implements ProviderPort {
           Effect.tapError(() =>
             options.releaseOldClientOnFailure ? this.#releaseClientWithOldCredential(provider) : Effect.void,
           ),
+          Effect.tapError(() => this.#keepRunningOpenCode(provider, cli)),
           Effect.tapError((failure) =>
             Effect.sync(() =>
               this.#setProviderConnectionFailure(
@@ -4590,6 +4594,36 @@ export class ProviderRuntime implements ProviderPort {
         }),
     );
   }, Effect.uninterruptible);
+
+  readonly #keepRunningOpenCode = Effect.fn("ProviderRuntime.keepRunningOpenCode")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    failed: AgentCliInfo | null,
+  ) {
+    const running = this.#clients.has(provider) ? this.#cli.get(provider) : undefined;
+    if (provider !== "opencode" || !failed?.source || !running?.source || running.source === failed.source) return;
+    logger.warn("The other OpenCode did not start, so the OpenCode that runs stays in use.", {
+      running: running.source,
+      version: running.version,
+      failedVersion: failed.version,
+    });
+    if (running.source === "system") {
+      this.#copyChosen.delete(provider);
+      this.#installedFallback.add(provider);
+    } else {
+      this.#copyFallback.add(provider);
+      if (this.#installedChosen.delete(provider))
+        yield* this.#saveInstalledChoice(provider, false).pipe(
+          Effect.catch(() => Effect.sync(() => logger.warn("The provider CLI choice did not save.", { provider }))),
+        );
+    }
+    this.#cliSources.set(provider, running);
+    this.#passedOverClis.set(provider, { source: failed.source, version: failed.version });
+  });
+
+  #tryInstalledCliAgain(provider: AgentProvider): void {
+    if (this.#startPaused(provider)) this.#copyFallback.delete(provider);
+  }
 
   readonly #endSignedOutClient = Effect.fn("ProviderRuntime.endSignedOutClient")(function* (
     this: ProviderRuntime,

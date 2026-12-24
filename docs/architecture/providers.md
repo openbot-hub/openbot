@@ -1228,11 +1228,11 @@ does not run after OpenBot's OpenCode 2, and the user can still select it in Set
 also holds: when OpenBot selected an installed OpenCode by itself because its version is the same or
 newer, and that CLI fails three `initialize` starts in a row, OpenBot's copy of the same major
 version runs in its place. A launcher that exits gets these starts through the start retry, with no
-user action. The switch stays in memory, the Version row offers "Use installed version", and a user
-choice of the installed CLI turns it off. While the
-installed OpenCode runs, the row offers "Use OpenBot's version", also when both versions are the same.
-That button runs OpenBot's copy at once, until OpenBot restarts or the copy fails three starts in a
-row. OpenBot does
+user action. The switch stays in memory and an update of OpenBot's copy keeps it. The Version row always
+offers the other OpenCode, also when both versions are the same: "Use installed version" is saved, and
+"Use OpenBot's version" runs until OpenBot restarts or the copy fails three starts in a row. When the
+other OpenCode does not start after such a click, the one that ran stays in use and the click is undone.
+When both fail, a refresh of the providers tries the installed one again. OpenBot does
 not move OpenCode to a separate database, because the threads would lose their sessions. OpenCode 2
 differs from OpenCode 1 on the wire in three places that `acp-client.ts` handles: a missing session
 is `-32602` "session not found: <id>" instead of an `-32603` service failure; `session/resume` can
