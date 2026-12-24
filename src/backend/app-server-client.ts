@@ -64,6 +64,7 @@ interface ClientEvents {
   diagnostic: [message: string];
 }
 
+export const CODEX_CLEAN_EXIT = "Codex App Server exited with code 0.";
 const CRASH_RECORD = /\bpanicked at\b|^(?:\S+\s+)?FATAL\s|^(?:[A-Za-z]*Error|error|fatal)(?: ?\[[^\]]+\])?:\s*\S/u;
 const STDERR_END_WAIT_MS = 250;
 const WINDOWS_SANDBOX_FAILURE =
@@ -332,7 +333,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
     child.once("error", (error) => this.#fail(error, child));
     child.once("exit", (code, signal) => {
-      if (!signal && code === 0) return this.#fail(new Error("Codex App Server exited with code 0."), child);
+      if (!signal && code === 0) return this.#fail(new Error(CODEX_CLEAN_EXIT), child);
       const ending = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
       const fail = () => {
         const detail = (lastCrash ?? lastRecord)?.replace(LOG_TIMESTAMP_PREFIX, "") ?? null;
