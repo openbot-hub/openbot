@@ -203,7 +203,8 @@ try {
     await withInit(1, "docker", ["run", "-i", "--rm", "image"], script);
     await withInit(1, "docker", ["run", ...flags, "image", "--entrypoint", "/init"], script);
     await withInit(2, "docker", ["container", "run", "-i", "image"], script);
-    await withInit(1, "docker", ["run", "-i", "image"]);
+    await withInit(0, "docker", ["run", "-i", "image"]);
+    await withInit(1, "docker", ["run", "-i", "--entrypoint=python3", "image"]);
     await withInit(0, "docker", ["run", ...flags, "image"], { imageStart: "/init" });
     await withInit(0, "docker", ["run", "-i", "image"], { imageStart: "/usr/bin/tini" });
     await withInit(0, "docker", ["run", "-i", "--entrypoint", "/init", "image"], script);

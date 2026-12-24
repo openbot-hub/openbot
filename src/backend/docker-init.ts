@@ -73,13 +73,13 @@ export const withDockerInit = Effect.fn("DockerInit.withDockerInit")(function* (
   const read = (argv: string[]) =>
     Effect.tryPromise((signal) => execFileAsync(command, argv, { env, signal, timeout: DOCKER_READ_MS })).pipe(
       Effect.map(({ stdout }) => stdout.trim()),
-      Effect.orElseSucceed(() => ""),
+      Effect.orElseSucceed(() => null),
     );
   const [helper, imageStart] = yield* Effect.all(
     [read(["version", "-f", INIT_HELPER_VERSION]), read(["image", "inspect", "-f", IMAGE_START, run.image])],
     { concurrency: "unbounded" },
   );
-  const start = run.entrypoint ?? imageStart.split("\n")[0] ?? "";
-  if (!helper || helper === NO_INIT_HELPER || OWN_INIT.test(start)) return [...args];
+  const start = run.entrypoint ?? imageStart?.split("\n")[0];
+  if (!helper || helper === NO_INIT_HELPER || start === undefined || OWN_INIT.test(start)) return [...args];
   return [...args.slice(0, run.optionsAt), "--init", ...args.slice(run.optionsAt)];
 });
