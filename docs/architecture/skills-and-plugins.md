@@ -17,7 +17,7 @@ A skill follows the [Agent Skills specification](https://agentskills.io/specific
 | `<workspace>/.gemini/skills/` | the user, the agent | Gemini |
 | `<workspace>/.cursor/skills/` | the user, the agent | Cursor |
 | `<workspace>/.cline/skills/`, `<workspace>/.clinerules/skills/` | the user, the agent | Cline |
-| `<workspace>/.omp/skills/`, `<workspace>/.agent/skills/` | the user, the agent | a custom agent that runs `omp` (Oh My Pi), which also reads `.agents/skills/`, `.claude/skills/`, `.codex/skills/` and `.opencode/skills/` |
+| `<workspace>/.omp/skills/`, `<workspace>/.agent/skills/` | the user, the agent | a custom agent that runs `omp` (Oh My Pi), which also reads `.agents/skills/`, `.claude/skills/`, `.codex/skills/` and `.opencode/skills/`. OpenBot lists these two folders only for such an agent |
 | `~/.agents/skills/` | the user | Codex, Grok, OpenCode, Cursor, Cline, Pi; Claude through OpenBot (see below) |
 | `~/.claude/skills/` | the user | Claude Code, OpenCode, Grok, Cursor |
 | `~/.codex/skills/`, `~/.config/opencode/skills/` | the user | Codex, OpenCode |

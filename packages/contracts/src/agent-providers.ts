@@ -689,10 +689,6 @@ const CUSTOM_AGENT_SKILL_FOLDERS: Readonly<Partial<Record<string, readonly [stri
   omp: [".agents/skills", ".agent/skills", ".claude/skills", ".codex/skills", ".opencode/skills", ".omp/skills"],
 };
 
-export const CUSTOM_AGENT_SKILL_FOLDER_NAMES: readonly string[] = Object.values(CUSTOM_AGENT_SKILL_FOLDERS).flatMap(
-  (folders) => folders ?? [],
-);
-
 export function customAgentCommandName(command: string): string {
   const base =
     command
