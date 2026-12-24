@@ -100,7 +100,7 @@ class ProviderDiscovery extends Context.Service<
       ProviderDiscovery,
       Effect.gen(function* () {
         const scope = yield* Scope.Scope;
-        let modelScan: Fiber.Fiber<DetectedModelServer[]> | null = null;
+        let modelScan: { inputs: string; fiber: Fiber.Fiber<DetectedModelServer[]> } | null = null;
         let agentScan: Fiber.Fiber<DetectedAcpAgent[]> | null = null;
         const modelProbe = yield* ModelServerProbe;
         const injectedProbe = dependencies.probe;
@@ -124,8 +124,14 @@ class ProviderDiscovery extends Context.Service<
           if (Result.isSuccess(typed)) return { baseUrl: target.baseUrl, models: typed.success };
           return yield* Effect.fail(typed.failure._tag === "ModelListNotFound" ? prefixed.failure : typed.failure);
         });
+        const modelScanInputs = () =>
+          JSON.stringify([
+            dependencies.settings.get(),
+            dependencies.customProviders.configs().map((config) => config.baseUrl),
+          ]);
         const scan = Effect.fn("ProviderDiscovery.scanModelServers")(function* () {
-          if (modelScan) return yield* Fiber.join(modelScan);
+          const inputs = modelScanInputs();
+          if (modelScan?.inputs === inputs) return yield* Fiber.join(modelScan.fiber);
           const fiber = yield* Effect.forkIn(
             Effect.gen(function* () {
               const current = dependencies.settings.get();
@@ -166,9 +172,9 @@ class ProviderDiscovery extends Context.Service<
             scope,
             { startImmediately: true },
           );
-          modelScan = fiber;
+          modelScan = { inputs, fiber };
           fiber.addObserver(() => {
-            if (modelScan === fiber) modelScan = null;
+            if (modelScan?.fiber === fiber) modelScan = null;
           });
           return yield* Fiber.join(fiber);
         });

@@ -600,7 +600,27 @@ try {
     versionedScan.some((server) => server.baseUrl === bare(hiddenServer)),
     "A hidden address keeps its key, so it stays hidden.",
   );
+  let changing = settings.get();
+  const changingDetection = await Effect.runPromise(
+    createProviderDetection({
+      settings: { get: () => changing },
+      customProviders: endpoints,
+      customAgents: { configs: () => [] },
+      probe: probeModels,
+    }),
+  );
+  detections.push(changingDetection);
+  const scanWhileHidden = Effect.runPromise(changingDetection.scanModelServers());
+  const joinedScan = Effect.runPromise(changingDetection.scanModelServers());
+  changing = { ...changing, hiddenIds: [] };
+  const scanAfterUnhide = await Effect.runPromise(changingDetection.scanModelServers());
+  assert.ok(
+    scanAfterUnhide.some((server) => server.baseUrl === hiddenServer.baseUrl),
+    "A scan after a settings change does not reuse the running scan.",
+  );
+  assert.deepEqual(await joinedScan, await scanWhileHidden, "Two scans with the same settings give the same list.");
   report.versionedAddress = {
+    unhiddenDuringScan: scanAfterUnhide.find((server) => server.baseUrl.startsWith(bare(hiddenServer)))?.baseUrl,
     discoveredBare: discoveredBoth.baseUrl,
     discoveredRootOnly: discoveredRoot.baseUrl,
     discoveredExplicit: explicit.baseUrl,
