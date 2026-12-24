@@ -109,6 +109,8 @@ const SWEDISH_OWN_WORDS: ReadonlySet<string> = new Set([
   "hur",
 ]);
 
+const WORDS_ALSO_ENGLISH: ReadonlySet<string> = new Set(["at", "come", "do", "in", "no", "so"]);
+
 const LATIN_LANGUAGES: readonly {
   language: SpeechLanguage;
   words: ReadonlySet<string>;
@@ -560,7 +562,9 @@ function latinLanguage(text: string, fallback: SpeechLanguage): SpeechLanguage |
   for (const { language, words: known, letters, sharedWords, ownWords, ownLetters } of LATIN_LANGUAGES) {
     const knownWords = words.filter((word) => known.has(word));
     const letterCount = letters ? count(lower, letters) : 0;
-    if (letterCount === 0 && knownWords.every((word) => fallbackSharedWords?.has(word))) continue;
+    const isWeakWord = (word: string) =>
+      fallbackSharedWords?.has(word) || (language !== fallback && WORDS_ALSO_ENGLISH.has(word));
+    if (letterCount === 0 && knownWords.every(isWeakWord)) continue;
     let score = knownWords.length + 2 * letterCount;
     const anchored = ownWords
       ? Boolean(ownLetters?.test(lower)) || words.some((word) => ownWords.has(word))
