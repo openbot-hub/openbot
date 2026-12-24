@@ -948,6 +948,7 @@ export class HostService extends EventEmitter<HostEvents> {
         enabledOnLaunch: identity.enabledOnLaunch,
       });
     } else {
+      this.#loggedStartFailure = null;
       this.#status = initialHostStatus(identity, this.#options.unattended ?? false);
       this.emit("changed", this.getStatus());
     }
