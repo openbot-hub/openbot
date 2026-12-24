@@ -329,7 +329,7 @@ interface PiThread {
   idleRelease: ReturnType<typeof setTimeout> | null;
   idleSince: number;
   workSince: number | null;
-  workChecks: number;
+  workCheck: symbol | null;
   heldRecords: DynamicRecord[] | null;
   compactions: number;
   compacting: boolean;
@@ -386,7 +386,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   canReleaseProcess = (): boolean =>
     !this.runsBackgroundWork() && [...this.#threads.values()].every((thread) => thread.turn === null);
   runsBackgroundWork = (): boolean =>
-    [...this.#threads.values()].some((thread) => thread.workChecks > 0 || thread.workSince !== null);
+    [...this.#threads.values()].some((thread) => thread.workCheck !== null || thread.workSince !== null);
   backgroundWorkThreads = (): string[] =>
     [...this.#threads.values()].filter((thread) => thread.workSince !== null).map((thread) => thread.id);
   notify(): void {}
@@ -560,9 +560,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       return false;
     }
     const runs = yield* thread.rpc.runsBackgroundChild();
-    if (!runs) thread.workSince = null;
-    if (!runs || thread.turn || this.#threads.get(thread.id) !== thread) return false;
-    thread.workSince ??= now;
+    if (thread.turn || this.#threads.get(thread.id) !== thread) return false;
+    if (thread.workCheck !== null) return true;
+    if (!runs && thread.workSince === null) return false;
+    thread.workSince = runs ? (thread.workSince ?? now) : null;
     this.#armIdle(thread);
     return true;
   });
@@ -604,15 +605,25 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       : this.#finish(thread, "failed", sourceText("error.provider.piThreadStopped"), "provider_exited");
   }
 
-  readonly #markIdle = Effect.fn("PiAgentClient.markIdle")(function* (this: PiAgentClient, thread: PiThread) {
-    if (thread.turn || this.#threads.get(thread.id) !== thread) return;
+  readonly #markIdle = Effect.fn("PiAgentClient.markIdle")(function* (
+    this: PiAgentClient,
+    thread: PiThread,
+    check: symbol,
+  ) {
     const runs = yield* thread.rpc.runsBackgroundChild();
+    if (thread.workCheck !== check) return;
+    thread.workCheck = null;
     if (thread.turn || this.#threads.get(thread.id) !== thread) return;
-    thread.idleSince = Date.now();
     thread.workSince = runs ? thread.idleSince : null;
     this.#armIdle(thread);
     const idle = [...this.#threads.values()]
-      .filter((candidate) => candidate.turn === null && candidate.idleSince > 0 && candidate.workSince === null)
+      .filter(
+        (candidate) =>
+          candidate.turn === null &&
+          candidate.idleSince > 0 &&
+          candidate.workCheck === null &&
+          candidate.workSince === null,
+      )
       .sort((left, right) => left.idleSince - right.idleSince);
     for (const candidate of idle.slice(0, Math.max(0, idle.length - PI_IDLE_THREAD_LIMIT)))
       yield* this.#releaseIdle(candidate);
@@ -1108,7 +1119,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         idleRelease: null,
         idleSince: 0,
         workSince: null,
-        workChecks: 0,
+        workCheck: null,
         heldRecords: null,
         compactions: 0,
         compacting: false,
@@ -1798,7 +1809,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       }
     }
     if (thread.turn === turn) thread.turn = null;
-    thread.workChecks += 1;
+    thread.idleSince = Date.now();
+    const check = Symbol("work check");
+    thread.workCheck = check;
     this.#notify("turn/completed", thread, {
       turn: {
         id: turn.id,
@@ -1812,15 +1825,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const held = thread.heldRecords ?? [];
     thread.heldRecords = null;
     for (const record of held) this.#record(thread, record);
-    this.#background(
-      this.#markIdle(thread).pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            thread.workChecks -= 1;
-          }),
-        ),
-      ),
-    );
+    this.#background(this.#markIdle(thread, check));
   });
 
   readonly #ui = Effect.fn("PiAgentClient.userInput")(function* (

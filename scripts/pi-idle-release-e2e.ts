@@ -159,11 +159,12 @@ try {
   const backgroundTurn = await runTurn(client, first, { text: "start background work", timeoutMs: 20_000 });
   assert.equal(backgroundTurn.status, "completed");
   assert.equal(client.runsBackgroundWork?.(), true, "The work is reported from the moment the turn ends.");
+  assert.equal(client.canReleaseProcess?.(), false, "The provider process is not free to stop.");
   const heldPid = await processOf(first);
   assert.ok(heldPid, "The first thread has a process after its background turn.");
   assert.equal((await runTurn(client, third, { timeoutMs: 20_000 })).status, "completed");
   await waitFor("the client to hold the first thread for its background work", async () =>
-    client.canReleaseProcess?.() === false ? true : null,
+    client.backgroundWorkThreads?.().includes(first) ? true : null,
   );
   assert.equal(await processOf(first), heldPid, "The first thread keeps its process while its work runs.");
   await step("background work holds the process", { first, third });

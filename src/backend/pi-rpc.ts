@@ -52,11 +52,18 @@ function commandOutput(file: string, args: readonly string[]): Promise<string> {
   });
 }
 
-async function liveChildren(parent: number): Promise<number[]> {
-  const table = await commandOutput("ps", ["-A", "-o", "pid=,ppid=,stat="]);
+interface PiChild {
+  pid: number;
+  command: string;
+}
+
+const PROCESS_ROW = /^\s*(\d+)\s+(\d+)\s+([^\sZ]\S*)\s+(.*)$/u;
+
+async function liveChildren(parent: number): Promise<PiChild[]> {
+  const table = await commandOutput("ps", ["-A", "-ww", "-o", "pid=,ppid=,stat=,command="]);
   return table.split("\n").flatMap((line) => {
-    const [pid, ppid, state] = line.trim().split(/\s+/u);
-    return Number(ppid) === parent && state !== undefined && !state.startsWith("Z") ? [Number(pid)] : [];
+    const [, pid, ppid, , command] = PROCESS_ROW.exec(line) ?? [];
+    return Number(ppid) === parent && command !== undefined ? [{ pid: Number(pid), command: command.trim() }] : [];
   });
 }
 
@@ -73,9 +80,24 @@ function exitedBeforeRead(error: unknown): boolean {
   return error instanceof Error && "code" in error && EXITED_CHILD_CODES.has(error.code);
 }
 
-async function runsBackgroundChild(parent: number, sessionChildren: ReadonlySet<number>): Promise<boolean> {
-  for (const child of await liveChildren(parent))
-    if (!sessionChildren.has(child) && !(await runsMcpServer(child).catch(exitedBeforeRead))) return true;
+class SessionChildren {
+  readonly #pids: ReadonlySet<number>;
+  readonly #commands = new Set<string>();
+
+  constructor(children: readonly PiChild[]) {
+    this.#pids = new Set(children.map((child) => child.pid));
+    this.startedLater(children);
+  }
+
+  startedLater(children: readonly PiChild[]): PiChild[] {
+    for (const child of children) if (this.#pids.has(child.pid)) this.#commands.add(child.command);
+    return children.filter((child) => !this.#pids.has(child.pid) && !this.#commands.has(child.command));
+  }
+}
+
+async function runsBackgroundChild(parent: number, session: SessionChildren): Promise<boolean> {
+  for (const child of session.startedLater(await liveChildren(parent)))
+    if (!(await runsMcpServer(child.pid).catch(exitedBeforeRead))) return true;
   return false;
 }
 
@@ -120,7 +142,7 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
   readonly #pending = new Map<string, (result: Effect.Effect<DynamicRecord, ProviderClientOperationError>) => void>();
   #child: ChildProcessWithoutNullStreams | null = null;
   #stopping = false;
-  #sessionChildren: ReadonlySet<number> = new Set();
+  #sessionChildren = new SessionChildren([]);
   constructor(
     private readonly redact: (text: string) => string,
     private readonly provider: "pi" | KeyOnlyProviderId = "pi",
@@ -266,7 +288,7 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
       Effect.orElseSucceed(() => []),
       Effect.flatMap((children) =>
         Effect.sync(() => {
-          this.#sessionChildren = new Set(children);
+          this.#sessionChildren = new SessionChildren(children);
         }),
       ),
     );
