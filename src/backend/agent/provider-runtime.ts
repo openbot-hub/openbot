@@ -3633,7 +3633,7 @@ export class ProviderRuntime implements ProviderPort {
     const disposals = this.#disposals;
     const accountEnvironment = own.account ? this.#providerAccounts?.environment(own.account) : undefined;
     const generation = own.account ? (this.#providerAccounts?.agentGeneration(own.account.id) ?? 0) : 0;
-    const { client } = yield* this.#authenticateClient(provider, cli, {
+    const { client, account: signedIn } = yield* this.#authenticateClient(provider, cli, {
       startTimeoutMs: this.#longStartWaitMs(provider),
       agentId,
       ...(own.confinement ? { confinement: own.confinement } : {}),
@@ -3667,7 +3667,7 @@ export class ProviderRuntime implements ProviderPort {
       withholdsGitHub: own.withholdsGitHub === true,
     });
     if (own.account && this.#providerAccounts)
-      yield* this.#providerAccounts.agentStarted(own.account, client, generation);
+      yield* this.#providerAccounts.agentStarted(own.account, client, signedIn, generation);
     return client;
   }, Effect.uninterruptible);
 

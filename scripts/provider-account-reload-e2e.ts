@@ -339,6 +339,11 @@ export async function checkProviderAccountReload(): Promise<void> {
           await runCauseEffect(runtime.ensureAgentClient({ ...agent, provider, providerAccountId }));
         }
         await waitForAccounts(runtime, "connected");
+        for (const id of providersToCheck)
+          assert.equal(
+            runtime.status().providers?.find((entry) => entry.id === id)?.accounts?.[1]?.email,
+            "recovered@example.invalid",
+          );
         results.push({
           passed: true,
           name: "an agent that starts on a failed account makes the account available again",
