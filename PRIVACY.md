@@ -3223,8 +3223,9 @@ attachments, and tool results go to that process, and Vibe sends them to Mistral
 (`api.mistral.ai`). Vibe also asks Mistral for its model list, your account details, and the
 settings that your Mistral organization manages (`console.mistral.ai` and `chat.mistral.ai`). Sign in
 opens Mistral's sign-in page in your browser, and Vibe asks Mistral until the sign-in ends. Vibe
-keeps the API key of the sign-in in the system keychain, or in `~/.vibe/.env`, and its settings, logs
-and session files in `~/.vibe`, or in `$VIBE_HOME`. OpenBot does not read, copy, or upload them. Vibe
+keeps the sign-in in the system keychain, or in a file in `~/.vibe`. On macOS, OpenBot tells Vibe to
+keep the sign-in tokens in the file `oidc_tokens.json` there, not in the Keychain; only your user account can read this file. Vibe
+keeps its settings, logs and session files in `~/.vibe`, or in `$VIBE_HOME`. OpenBot does not read, copy, or upload them. Vibe
 uses `MISTRAL_API_KEY` when OpenBot's environment has it; OpenBot does not log or export this value.
 OpenBot starts Vibe with its telemetry off (`VIBE_ENABLE_TELEMETRY=false`), so it sends no usage
 events, traces or experiment requests, unless your Mistral organization's managed settings turn
