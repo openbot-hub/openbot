@@ -322,7 +322,7 @@ export function blankTextMeansSilence(
   };
   const edgeCause = (edge: WorkflowEdge): BlankTextCause => {
     const source = latest.get(edge.from);
-    if (!source) return kinds.get(edge.from) === "trigger" ? "other-trigger" : "nothing-to-say";
+    if (!source) return kinds.get(edge.from) === "trigger" ? "other-trigger" : "branch-not-taken";
     const inputs = before.get(source.nodeId) ?? [];
     if (source.status === "skipped") return causeOf(source.nodeId, inputs);
     if (source.status !== "done") return "nothing-to-say";

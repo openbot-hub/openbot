@@ -445,6 +445,15 @@ try {
       sends: false,
     },
     {
+      title: "Check passed before its loop ran",
+      graph: withPicture(
+        [prompt, gate, failing],
+        [text("prompt", "gate"), text("gate", "output", "yes"), text("gate", "llm", "no"), text("llm", "gate")],
+      ),
+      reply: "yes",
+      sends: true,
+    },
+    {
       title: "Text of another trigger",
       graph: withPicture(
         [trigger("first"), trigger("second"), prompt, approval],
