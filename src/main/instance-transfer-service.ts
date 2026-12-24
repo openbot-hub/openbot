@@ -30,6 +30,7 @@ import {
   type CustomProviderSummary,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   type ExportInstanceInput,
+  FIXED_AGENT_SKILL_LIMIT,
   INSTANCE_TRANSFER_LIMITS,
   type InstanceExportResult,
   type InstanceTransferAgent,
@@ -133,6 +134,7 @@ import {
   LIBRARY_FOLDER,
   SERVER_FOLDER,
   SHARED_FOLDER,
+  splitSkills,
   TRANSFER_ARCHIVED_MEMORIES,
   TRANSFER_CHANNELS,
   TRANSFER_SHARED_SKILLS,
@@ -471,6 +473,7 @@ export class InstanceTransferService {
     const manifestAgents: TransferAgent[] = [];
     let bytes = 0;
     let foldersLeftOut = false;
+    let skillsPastOlderLimit = false;
     for (const [index, agent] of agents.entries())
       keys.set(agent.id, isAgentImportKey(agent.id) ? agent.id : `agent-${index + 1}`);
     for (const agent of agents) {
@@ -510,6 +513,8 @@ export class InstanceTransferService {
             exportedSkills.has(`${prefix}skills/${entry.slug}`),
           )
         : [];
+      const skillLists = splitSkills(skills, catalogSkills);
+      if (skillLists.moreSkills) skillsPastOlderLimit = true;
 
       let files: string | null = null;
       if (input.includeFiles) {
@@ -576,7 +581,8 @@ export class InstanceTransferService {
         notifications: agent.notifications,
         ...(agent.busyMessageMode ? { busyMessageMode: agent.busyMessageMode } : {}),
         ...(agent.taskLimit === undefined ? {} : { taskLimit: agent.taskLimit }),
-        skills,
+        skills: skillLists.skills,
+        ...(skillLists.moreSkills ? { moreSkills: skillLists.moreSkills } : {}),
         files,
         routines: routines.filter((routine) => routine.schedule.kind !== "once"),
         ...(oneTimeRoutines.length > 0 ? { oneTimeRoutines } : {}),
@@ -588,9 +594,17 @@ export class InstanceTransferService {
         ...(preferences ? { preferences } : {}),
         ...(history ? { history } : {}),
         ...(webhookRoutines.length > 0 ? { webhookRoutines } : {}),
-        ...(agent.marketplaceSource ? { marketplaceSource: agent.marketplaceSource, catalogSkills } : {}),
+        ...(agent.marketplaceSource
+          ? {
+              marketplaceSource: agent.marketplaceSource,
+              catalogSkills: skillLists.catalogSkills,
+              ...(skillLists.moreCatalogSkills ? { moreCatalogSkills: skillLists.moreCatalogSkills } : {}),
+            }
+          : {}),
       });
     }
+    if (skillsPastOlderLimit)
+      warnings.push(sourceText("error.import.transferOlderSkillLimit", { limit: FIXED_AGENT_SKILL_LIMIT }));
     if (foldersLeftOut) warnings.push(sourceText("error.import.transferFoldersLeftOut"));
 
     const channels: TransferChannel[] = [];

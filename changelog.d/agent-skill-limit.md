@@ -5,4 +5,4 @@
 ### Changed
 
 - An agent can now have up to 128 skills by default. Before, the limit was 32 and you could not change it.
-- Import and transfer keep every skill of an agent, up to 256. A transfer file that has an agent with more than 32 skills opens only in this version or later.
+- Import and transfer keep every skill of an agent, up to 256. An older version imports only the first 32 skills of each agent from a new transfer file.

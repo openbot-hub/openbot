@@ -1934,7 +1934,10 @@ joined server. App Settings does not show it, so that one name does not have two
 (`openbot-agent-skill-limit-v1.json`; 32, 64, 128 or 256, default 128). The snapshot gives the limit
 and the values that the host permits; the host refuses other values. The host reads the value at each
 install. A lower limit removes no skills; it only stops new ones. An import or a transfer keeps all
-skills of an agent, also past the limit. A host without the capability has a fixed limit of 32, and
+skills of an agent, also past the limit.
+A transfer file lists the first 32 skills in `skills` and the other skills in `moreSkills`, because an
+older version refuses an agent with more than 32 in `skills`; it imports the first 32. The publish
+preview sends at most 64 skills. A host without the capability has a fixed limit of 32, and
 clients show that value. Server settings → Memory → Skills per agent sets the limit for this computer
 (`hostAdmin.setAgentSkillLimit`, local handler) and for a joined server.
 

@@ -97,6 +97,7 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "导入时略去了一个自动化任务流程。{reason}",
   "error.import.transferCustomAgentCommand":
     "{name}：不会导入自定义助手，因为它们会运行命令。请检查命令“{command}”，然后在“设置”中重新添加该助手。",
+  "error.import.transferOlderSkillLimit": "旧版 OpenBot 只会导入每个助手的前 {limit} 项技能。",
   "error.import.transferSkillLimit":
     "{name}：文件中只包含它 {total} 项技能中的前 {limit} 项，因为一个助手最多可以有 {limit} 项技能。",
   "error.import.transferFilesGone": "导出期间有 {number} 个文件被删除，因此它们不在文件中。",

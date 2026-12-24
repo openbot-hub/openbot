@@ -5,13 +5,19 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentSummary, MarketplaceAgentDetail, MarketplaceSkillDetail } from "@openbot/contracts/ipc";
+import {
+  type AgentSummary,
+  FIXED_AGENT_SKILL_LIMIT,
+  type MarketplaceAgentDetail,
+  type MarketplaceSkillDetail,
+} from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
-import { zipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import { AgentMarketplaceService } from "../src/main/agent-marketplace-service";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { CentralAuthManager } from "../src/main/central-auth-manager";
+import { INSTANCE_TRANSFER_MANIFEST } from "../src/main/instance-transfer-manifest";
 import { type InstanceTransferOptions, InstanceTransferService } from "../src/main/instance-transfer-service";
 import { LocalSkillLibrary } from "../src/main/local-skill-library";
 import { SkillMarketplaceService } from "../src/main/skill-marketplace-service";
@@ -36,7 +42,7 @@ interface Report {
   importWarnings?: string[];
   sourceLock?: Array<{ slug: string; folders: number }>;
   importedLock?: Array<{ slug: string; folders: number }>;
-  skillLimit?: { imported: number; refused: string; installedAfterRaise: number };
+  skillLimit?: { olderVersionReads: number; imported: number; refused: string; installedAfterRaise: number };
   skillFiles?: { source: number; imported: number };
   linkedSkills?: { source: LinkedSkill[]; imported: LinkedSkill[]; updated: LinkedSkill[] };
   reason?: string;
@@ -45,7 +51,12 @@ const report: Report = { status: "running" };
 
 const text = (value: string) => new TextEncoder().encode(value);
 const skillMarkdown = (name: string) => text(`---\nname: ${name}\ndescription: Test ${name}.\n---\nUse ${name}.\n`);
-const loweredLimit = 32;
+const FileAgents = Schema.Struct({
+  agents: Schema.Array(
+    Schema.Struct({ skills: Schema.Array(Schema.String), moreSkills: Schema.optionalKey(Schema.Array(Schema.String)) }),
+  ),
+});
+const loweredLimit = FIXED_AGENT_SKILL_LIMIT;
 const raisedLimit = 64;
 const fullAgentSkills = Array.from({ length: loweredLimit + 8 }, (_, index) => `own-skill-${index + 1}`);
 const children = Array.from({ length: INPUT_LIMITS.agentSkills + 8 }, (_, index) => `kit-skill-${index + 1}`);
@@ -361,7 +372,21 @@ try {
     await writeFile(join(full.workspacePath, ".agents/skills", slug, "SKILL.md"), skillMarkdown(slug));
   }
   const fullFile = join(root, "full.zip");
-  await run(transfer.exportTo(fullFile, { agentIds: [full.id], includeFiles: false, includeSettings: false }));
+  const fullExport = await run(
+    transfer.exportTo(fullFile, { agentIds: [full.id], includeFiles: false, includeSettings: false }),
+  );
+  assert.deepEqual(
+    fullExport.warnings,
+    [sourceText("error.import.transferOlderSkillLimit", { limit: FIXED_AGENT_SKILL_LIMIT })],
+    "The export says what an older version imports.",
+  );
+  const manifestBytes = unzipSync(await readFile(fullFile))[INSTANCE_TRANSFER_MANIFEST];
+  assert.ok(manifestBytes, "The export has a manifest.");
+  const fileAgent = Schema.decodeUnknownSync(FileAgents)(JSON.parse(new TextDecoder().decode(manifestBytes))).agents[0];
+  assert.ok(fileAgent, "The export has the agent.");
+  const olderSkills = fileAgent.skills.length;
+  assert.equal(olderSkills, FIXED_AGENT_SKILL_LIMIT, "An older version reads a skill list that it accepts.");
+  assert.equal(fileAgent.moreSkills?.length, fullAgentSkills.length - FIXED_AGENT_SKILL_LIMIT);
   skillLimit = loweredLimit;
   const fullPreview = await run(transfer.stage(fullFile));
   const fullImport = await run(
@@ -381,6 +406,7 @@ try {
   skillLimit = raisedLimit;
   await run(skills.install({ agentId: fullCopy.id, skillId: detail.id }));
   report.skillLimit = {
+    olderVersionReads: olderSkills,
     imported: keptSkills,
     refused: refusedText,
     installedAfterRaise: (await lockedFolders(fullCopy.workspacePath)).length,
