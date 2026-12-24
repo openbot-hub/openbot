@@ -230,10 +230,10 @@ export class HostedSiteDesktopService {
   }
 
   private requireServerCredential(): HostedSiteServerCredential {
-    if (this.desktopAccount && !this.desktopAccount.signedIn()) throw new Error(sourceText("error.auth.signInFirst"));
     const credential = this.serverCredential();
-    if (!credential) throw new Error(sourceText("error.team.hostedSitesUnregistered"));
-    return credential;
+    if (credential) return credential;
+    const signedOut = this.desktopAccount !== null && !this.desktopAccount.signedIn();
+    throw new Error(sourceText(signedOut ? "error.auth.signInFirst" : "error.team.hostedSitesUnregistered"));
   }
 
   private deleteSite(

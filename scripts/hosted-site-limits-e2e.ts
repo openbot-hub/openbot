@@ -1117,6 +1117,7 @@ async function publishFromExtraServer(account: Account) {
   const other = account.addServer("other");
   const check = (step: string, passed: boolean, detail: string) => record("extra-server", step, passed, detail);
   let fault: Fault | null = null;
+  let published = true;
   const client = account.client(() => fault);
   const child = new PipeChild(
     formatLocalServerReady({
@@ -1186,7 +1187,7 @@ async function publishFromExtraServer(account: Account) {
   });
   const service = new HostedSiteDesktopService(
     bridge,
-    () => ({ hostId: server.id, machineToken: "a token that the desktop app must replace" }),
+    () => (published ? { hostId: server.id, machineToken: "a token that the desktop app must replace" } : null),
     undefined,
     null,
     bridge,
@@ -1208,8 +1209,10 @@ async function publishFromExtraServer(account: Account) {
 
     const site = await runCauseEffect(service.publish(input));
     check("a site of almost 10 MB is published", site.serverId === server.id, `${site.size} bytes`);
-    const replaced = await runCauseEffect(service.replace({ ...input, title: "Second", siteId: site.id }));
-    check("a replacement keeps the address", replaced.url === site.url && replaced.title === "Second", replaced.url);
+    const title = "Second\u2028line\u2029end";
+    const replaced = await runCauseEffect(service.replace({ ...input, title, siteId: site.id }));
+    check("a replacement keeps the address", replaced.url === site.url, replaced.url);
+    check("a title with line separators arrives complete", replaced.title === title, JSON.stringify(replaced.title));
 
     await account.publishMany(null, 1);
     const listed = await runCauseEffect(service.list());
@@ -1237,9 +1240,15 @@ async function publishFromExtraServer(account: Account) {
     check("a lost connection keeps its explanation", lost.startsWith(unconfirmed), lost);
 
     bridge.setSignedIn(false);
+    fault = { step: "all", kind: "offline" };
+    const offline = await failure(service.delete(site.id));
+    fault = null;
+    check("an account service outage does not ask for a sign-in", offline === "fetch failed", offline);
+    published = false;
     const signedOut = await failure(service.publish(input));
     check("a signed-out desktop app asks for a sign-in", signedOut === sourceText("error.auth.signInFirst"), signedOut);
     bridge.setSignedIn(true);
+    published = true;
 
     await runCauseEffect(service.delete(site.id));
     const left = await runCauseEffect(service.list());

@@ -2936,7 +2936,7 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   requests of `/v1/sites`. The desktop app adds the host ID and the machine token of that server itself and
   drops the ones in the request, so a server reaches only its own sites and never the unlinked ones. It
   sends the files and the activation of an upload only for an upload that the same child process started. A
-  file crosses the pipe as base64 in one line, one file at a time, up to 10 MB. The answer keeps the kind of
+  file crosses the pipe as base64 in one line, up to 10 MB and at most two files at a time. The answer keeps the kind of
   a network error, so `HostedSiteDesktopService` repeats and explains an upload as on the desktop app's own
   server. While the desktop app is signed out, the tools and **Server settings → Sites** ask for a sign-in.
   Publishing of Dashboard pages and sharing of App Studio games are not available on an extra server.

@@ -22,6 +22,7 @@ const LOCAL_SERVER_MEMBERS_TIMEOUT_MS = 30_000;
 const LOCAL_SERVER_MARKETPLACE_REQUEST_PREFIX = "OPENBOT_LOCAL_SERVER_REQUEST marketplace ";
 const LOCAL_SERVER_MARKETPLACE_TIMEOUT_MS = 60_000;
 const LOCAL_SERVER_ANSWER_MARGIN_MS = 20_000;
+const LOCAL_SERVER_CONCURRENT_FILES = 2;
 const LOCAL_SERVER_REQUEST_HEADERS = ["Content-Type", "Idempotency-Key", HOSTED_SITE_RELEASE_ON_FAILURE_HEADER];
 
 export const LOCAL_SERVER_CONTROL_FD = 3;
@@ -88,8 +89,13 @@ type ParsedLocalServerCommand =
   | { type: "members"; members: RemoteMemberRecord[] };
 const decodeLocalServerCommand = Schema.decodeUnknownSync(localServerCommandSchema);
 
+function jsonLine(value: LocalServerCommand | LocalServerMarketplaceRequest): string {
+  const json = JSON.stringify(value).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+  return `${json}\n`;
+}
+
 export function formatLocalServerCommand(command: LocalServerCommand): string {
-  return `${JSON.stringify(command)}\n`;
+  return jsonLine(command);
 }
 
 export function formatLocalServerMembersRequest(): string {
@@ -207,7 +213,7 @@ export class LocalServerMarketplace {
   readonly #write: (line: string) => void;
   readonly #resolveApiUrl: (path: string) => string;
   readonly #pending = new Map<string, Deferred.Deferred<LocalServerMarketplaceAnswer, CentralAuthOperationError>>();
-  readonly #fileLines = Semaphore.makeUnsafe(1);
+  readonly #files = Semaphore.makeUnsafe(LOCAL_SERVER_CONCURRENT_FILES);
   #signedIn = false;
 
   constructor(write: (line: string) => void, resolveApiUrl: (path: string) => string) {
@@ -284,7 +290,7 @@ export class LocalServerMarketplace {
         ...(init.body instanceof ArrayBuffer ? { bytes: Buffer.from(init.body).toString("base64") } : {}),
         headers: requestHeaders(init),
       };
-      this.#write(`${LOCAL_SERVER_MARKETPLACE_REQUEST_PREFIX}${JSON.stringify(request)}\n`);
+      this.#write(`${LOCAL_SERVER_MARKETPLACE_REQUEST_PREFIX}${jsonLine(request)}`);
       return Deferred.await(pending).pipe(
         Effect.timeoutOrElse({
           duration: Math.max(LOCAL_SERVER_MARKETPLACE_TIMEOUT_MS, (timeoutMs ?? 0) + LOCAL_SERVER_ANSWER_MARGIN_MS),
@@ -293,7 +299,7 @@ export class LocalServerMarketplace {
         Effect.ensuring(Effect.sync(() => this.#pending.delete(id))),
       );
     });
-    return init.body instanceof ArrayBuffer ? this.#fileLines.withPermit(answer) : answer;
+    return init.body instanceof ArrayBuffer ? this.#files.withPermit(answer) : answer;
   }
 }
 
