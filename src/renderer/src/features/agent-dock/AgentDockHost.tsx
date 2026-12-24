@@ -23,6 +23,7 @@ import {
   type ChannelSummary,
   isAttachmentSummary,
   LOCAL_SERVER_ID,
+  ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
@@ -190,6 +191,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     conversations,
     markAgentMessagesRead,
     loadLatestAgentMessages,
+    loadOlderAgentMessages,
     clearRecentReply,
     presentPromptResolution,
     sendMessage,
@@ -418,19 +420,21 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     const provider = agentList().find((agent) => agent.id === agentId)?.provider;
     const asking = promptOf({ kind: "agent", id: agentId })?.turnId;
     const running = runningTurn(agentId);
+    const shown = thread ? isDockMessage : isMainChatMessage;
     if (responseStyle() === "natural") {
       const held =
         agentId === openAgentId()
           ? streamHeld
           : (message: AgentMessage) =>
               heldWhileWritten(message) && message.turnId !== undefined && message.turnId === running;
-      const rows = naturalDockRows(messages, provider, held, showAcpNotes(), asking);
+      const rows = naturalDockRows(messages, provider, held, showAcpNotes(), asking, shown);
       const { kept, notes } = keepNoteIdentity(rows, messages, shownNotes.get(agentId));
       shownNotes.set(agentId, notes);
       return kept;
     }
     return latestDockRows(
       withStepAnswers(messages, new Set(running && running !== asking ? [running] : []), () => provider),
+      shown,
     );
   };
   const openAgentRows = createMemo(() => {
@@ -439,6 +443,19 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   });
   const agentMessages = (agentId: string): AgentMessage[] =>
     agentId === openAgentId() ? openAgentRows() : agentRows(agentId);
+  createEffect(
+    () => {
+      const agentId = openAgentId();
+      if (!agentId || draftShown(agentId) || openThread(agentId) || runningTurn(agentId)) return;
+      const conversation = conversations[agentId];
+      if (!conversation?.page?.hasOlder || conversation.olderLoading || conversation.olderError) return;
+      if (openAgentRows().length > 0 || conversation.messages.length > EMPTY_CHAT_SEARCH_MESSAGES) return;
+      return { agentId, load: conversation.page.olderCursor ? loadOlderAgentMessages : loadLatestAgentMessages };
+    },
+    (search) => {
+      if (search) void search.load(search.agentId).catch(() => undefined);
+    },
+  );
 
   const [failedAnswers, setFailedAnswers] = createSignal<Record<string, number>>({});
   const attemptOf = (key: string) => Math.min(failedAnswers()[key] ?? 0, AGENT_DOCK_LIMITS.count);
@@ -1229,6 +1246,12 @@ function dockThreadChoice(thread: ThreadItem): AgentDockThreadChoice {
   };
 }
 
+const EMPTY_CHAT_SEARCH_MESSAGES = 100;
+
+function isMainChatMessage(message: AgentMessage): boolean {
+  return isDockMessage(message) && message.itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE;
+}
+
 function answeredTurns(messages: readonly AgentMessage[]): ReadonlySet<string> {
   const answered = new Set<string>();
   for (const message of messages)
@@ -1262,6 +1285,7 @@ function naturalDockRows(
   held: (message: AgentMessage) => boolean,
   showAcpNotes: boolean,
   askingTurnId: string | undefined,
+  shown: (message: AgentMessage) => boolean,
 ): AgentMessage[] {
   const rows = withQuestionContext(
     naturalThreadRows(messages, provider, held, showAcpNotes),
@@ -1276,14 +1300,15 @@ function naturalDockRows(
   const extra = new Set(
     notes.filter((note) => !note.turnId || answered.has(note.turnId) || lastNotes.get(note.turnId) !== note),
   );
-  return latestDockRows(rows, extra);
+  return latestDockRows(rows, shown, extra);
 }
 
 function latestDockRows(
   rows: readonly AgentMessage[],
+  isShown: (message: AgentMessage) => boolean = isDockMessage,
   extraNotes: ReadonlySet<AgentMessage> = new Set(),
 ): AgentMessage[] {
-  const shown = rows.filter(isDockMessage);
+  const shown = rows.filter(isShown);
   const allMessages = shown.filter((row) => !extraNotes.has(row));
   const messages = allMessages.slice(-AGENT_DOCK_LIMITS.messages);
   const cut = messages.length < allMessages.length ? messages[0] : undefined;
@@ -1328,7 +1353,12 @@ function unreadAnswers(messages: readonly AgentMessage[], count: number, firstUn
   const first = firstUnreadId === null ? -1 : messages.findIndex((message) => message.id === firstUnreadId);
   const unread = first >= 0 ? messages.slice(first) : messages.slice(-count);
   return unread.filter(
-    (message) => message.author === "agent" && isDockAnswer(message) && message.kind !== "error" && !message.streaming,
+    (message) =>
+      message.author === "agent" &&
+      isMainChatMessage(message) &&
+      isDockAnswer(message) &&
+      message.kind !== "error" &&
+      !message.streaming,
   );
 }
 
