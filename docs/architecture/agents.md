@@ -633,6 +633,9 @@ version to each host on connection and when the profile changes. A disconnected 
 latest version after it reconnects to a current client. An earlier version cannot reverse a later
 one. A disconnected server can continue to use its last settings until a client reconnects.
 A host cannot set another host's preferences. A user who signs out has a separate local identity.
+An [additional server](servers.md#additional-servers) has no account session and no window, so nobody
+can open that identity there. Such a server does not review messages that have no sender, for example
+from local scripts, and it runs no check for that identity.
 A server exclusion stays in effect after a personal pause and resume. The account service keeps
 only the control values described in [Session truth](session-truth.md#data-the-object-owns).
 The Servers list uses `POST /v1/follow-ups/server` on each connected host with the

@@ -124,6 +124,7 @@ import { DashboardRefresher, dashboardCommandEnvironment } from "../backend/dash
 import { DASHBOARD_FILE, DashboardStore } from "../backend/dashboard-store";
 import { diskRestoreEnded, diskRestoring } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
+import { followUpMemberActive } from "../backend/follow-ups/sources";
 import { LIBRARY_FOLDERS_FILE, LibraryFoldersStore } from "../backend/library-folders-store";
 import { MailboxStore } from "../backend/mailbox-store";
 import { MCP_OAUTH_REDIRECT_PORT, McpOAuth } from "../backend/mcp-oauth-provider";
@@ -3201,11 +3202,13 @@ export async function createApplicationServices({
         teamStore.configured ? memberId === teamStore.getOwnerMemberId() : memberId === host.channelActor().id,
       memberAccountId: (memberId) => teamStore.getMemberAccountId(memberId),
       memberFormerIds: (memberId) => teamStore.getMemberFormerIds(memberId),
-      active: (memberId) => {
-        if (memberId === host.channelActor().id) return true;
-        const member = teamStore.configured ? teamStore.getMember(memberId) : null;
-        return !!member && !member.disabled;
-      },
+      active: (memberId) =>
+        followUpMemberActive(
+          memberId,
+          host.channelActor().id,
+          teamStore.configured ? teamStore.getMember(memberId) : null,
+          localServerChild !== null,
+        ),
       canChat: (memberId, agentId) =>
         agentAccessRank(host.channelPersonAgentLevel(memberId, agentId)) >= agentAccessRank("chat"),
       canManage: (memberId, agentId) =>
