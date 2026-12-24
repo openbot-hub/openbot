@@ -2076,6 +2076,7 @@ button.chat-action-target:active,
   align-items: center;
   gap: var(--openbot-space-1);
   color: var(--openbot-danger-text);
+  overflow-wrap: normal;
 }
 
 .pending-send-label:not(:empty) {
