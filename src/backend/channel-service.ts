@@ -3860,7 +3860,7 @@ export class ChannelService {
       this.store
         .agentAssignments(channelId, agentId)
         .flatMap((assignment) => (assignment.turnId === null ? [] : [assignment.taskId])),
-    );
+    ).add(requestTaskId);
     const tasks = this.store.tasks(channelId).filter((task) => task.ownerAgentId === agentId && started.has(task.id));
     const request = tasks.find((task) => task.id === requestTaskId);
     if (request && STOPPED_TASK_STATES.includes(request.state) && request.retry?.at == null) return "stopped";

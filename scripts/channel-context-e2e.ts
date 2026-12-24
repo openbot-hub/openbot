@@ -160,10 +160,11 @@ const answer = (message) => {
         const text = assignment.slice("REMEMBER: ".length);
         steps.push(() => call("remember", { text, memoryId: "memory-1" }, () => call("remember", { text }, finish)));
       } else if (assignment.startsWith("FRESH") && !handedOff.has(assignment)) {
-        if (assignment.startsWith("FRESH ASSIGN")) handedOff.add(assignment);
+        if (/^FRESH (ASSIGN|EMPTY)/.test(assignment)) handedOff.add(assignment);
         const [, action, target] = assignment.split(" ");
         const next = {
           HOLD: () => {},
+          EMPTY: () => write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } }),
           ASSIGN: () => {
             const source = (text.match(/"requestMessageId":"([^"]+)"/) || [])[1];
             call("channel_assign", { recipientAgentId: target, task: "Check one part.", expectedResult: "One word.", sourceMessageIds: [source] }, finish);
@@ -1393,6 +1394,16 @@ try {
       JSON.stringify(waitingTurns),
     );
     await waitFor("the session to end after the waiting task", () => liveSession(lead.id) === null);
+
+    const turnsBeforeRetry = memberTurns().length;
+    await send(freshId, lead.id, "FRESH EMPTY");
+    const retriedTurns = memberTurns().slice(turnsBeforeRetry);
+    pass(
+      "A task that runs again after an empty answer keeps its session until it ends",
+      retriedTurns.length === 2 && retriedTurns[0] === retriedTurns[1],
+      JSON.stringify(retriedTurns),
+    );
+    await waitFor("the session to end after the second run", () => liveSession(lead.id) === null);
 
     const heldSession = sessionOf(await send(freshId, lead.id, "FRESH HOLD", null, true));
     await waitFor("the request of the held task", () =>
