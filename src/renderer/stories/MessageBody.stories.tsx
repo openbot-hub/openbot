@@ -285,6 +285,8 @@ export const ArabicLatinFirstLines: Story = {
         "",
         "مرحبا، هذا السطر يبدأ بالعربية مع API.",
         "",
+        "1.5 GB اتمسحت من الجهاز بعد التنظيف",
+        "",
         "🆕 جديد في هذا الإصدار",
         "",
         "🆕 New in this release",

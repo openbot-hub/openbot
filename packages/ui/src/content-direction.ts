@@ -66,3 +66,82 @@ export function hasRightToLeftLetter(text: string): boolean {
   for (const character of text) if (LETTER.test(character) && RTL_LETTER.test(character)) return true;
   return false;
 }
+
+const NUMBER = String.raw`\p{Nd}+(?:[.,٫٬]\p{Nd}+)*`;
+const UNIT = [
+  String.raw`(?:[KMGTPkmgt]i?[Bb]|bytes?|bits?)(?:ps|\/s)?`,
+  "[kMG]?Hz|fps|dpi|dB",
+  "[nµμm]s|secs?|mins?|hrs?",
+  String.raw`(?:[mck]m|[mk]g)(?:\/h)?|[ck]m²|m[lL]|lbs?|oz`,
+  "[kMG]Wh?|Wh|mAh|[mk]V",
+  "px|pt|r?em",
+  "°[CF]",
+].join("|");
+const MEMORY_KIND = String.raw`\p{Zs}(?:V?RAM|ROM|SSD|HDD|NVMe|(?:LP)?DDR\d\w*)`;
+const QUANTITY_START = String.raw`(?<![\p{Script=Latin}\p{Nd}_*\/\\.]|\p{Nd}[,:٫٬–—-])(?:(?<![\p{L}\p{M}])[-+−])?`;
+const QUANTITY_END = String.raw`(?![\p{L}\p{N}_\/\\]|[.-][\p{L}\p{N}])`;
+const QUANTITY = new RegExp(
+  String.raw`${QUANTITY_START}${NUMBER}(?:(?:[-–—\/]|\p{Zs}?×\p{Zs}?)${NUMBER}){0,3}\p{Zs}{1,2}(?:${UNIT})(?:${MEMORY_KIND})?${QUANTITY_END}`,
+  "gu",
+);
+
+export function hasQuantity(text: string): boolean {
+  return text.search(QUANTITY) >= 0;
+}
+
+interface TextRange {
+  start: number;
+  end: number;
+}
+
+export interface QuantityPart {
+  text: string;
+  quantity: boolean;
+}
+
+export function lineStartDirection(line: string): "ltr" | undefined {
+  let balance = 0;
+  for (const word of line.replace(QUANTITY, " ").split(/\s+/u)) {
+    const direction = textDirection(word);
+    if (direction) balance += direction === "ltr" ? 1 : -1;
+  }
+  return balance > 0 ? "ltr" : undefined;
+}
+
+const HIDDEN_CHARACTER = "\ufffc";
+
+function withoutRanges(text: string, ranges: readonly TextRange[]): string {
+  return ranges.reduce(
+    (shown, { start, end }) => shown.slice(0, start) + HIDDEN_CHARACTER.repeat(end - start) + shown.slice(end),
+    text,
+  );
+}
+
+function lastLetterDirection(text: string): "ltr" | "rtl" | undefined {
+  let direction: "ltr" | "rtl" | undefined;
+  for (const character of text) direction = textDirection(character) ?? direction;
+  return direction;
+}
+
+export function splitQuantities(
+  text: string,
+  directionBefore: "ltr" | "rtl" | undefined,
+  keepWhole: readonly TextRange[] = [],
+): { parts: QuantityPart[]; directionAfter: "ltr" | "rtl" | undefined } {
+  const prose = withoutRanges(text, keepWhole);
+  const parts: QuantityPart[] = [];
+  let direction = directionBefore;
+  let read = 0;
+  let written = 0;
+  for (const match of prose.matchAll(QUANTITY)) {
+    const end = match.index + match[0].length;
+    direction = lastLetterDirection(prose.slice(read, match.index)) ?? direction;
+    read = end;
+    if (direction === "ltr") continue;
+    if (match.index > written) parts.push({ text: text.slice(written, match.index), quantity: false });
+    parts.push({ text: match[0], quantity: true });
+    written = end;
+  }
+  if (written < text.length) parts.push({ text: text.slice(written), quantity: false });
+  return { parts, directionAfter: lastLetterDirection(prose.slice(read)) ?? direction };
+}
