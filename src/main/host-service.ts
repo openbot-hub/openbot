@@ -500,6 +500,7 @@ export class HostService extends EventEmitter<HostEvents> {
             const agentIds = options.agents.listAgents().map((agent) => agent.id);
             return notificationRulesQuietAgents(rules, agentIds, "phone", Date.now());
           },
+          notifiedReplies: (sessionId) => this.#pushNotifications?.notifiedReplies(sessionId) ?? null,
           logger,
         })
       : undefined;
@@ -550,6 +551,7 @@ export class HostService extends EventEmitter<HostEvents> {
             },
             liveActivityShows: (sessionId, subject, alert, startedAt) =>
               this.#liveActivityPush?.showsEvent(sessionId, subject, alert, startedAt) ?? false,
+            replyNotificationSettled: (sessionId) => this.#liveActivityPush?.replyNotificationSettled(sessionId),
             channelForThread: (threadId) => this.channelForThread(threadId),
             logger,
           })

@@ -338,6 +338,7 @@ import {
   type FinishCheckInput,
   FinishCheckResult,
   finishCheckPrompt,
+  stepSource,
 } from "./agent/finish-check";
 import { type GameBuildHost, gameProject } from "./agent/game-build";
 import type { GamePlaytestHost } from "./agent/game-playtest";
@@ -390,7 +391,6 @@ import {
 } from "./agent/model-choice";
 import type { ReturnCheck } from "./agent/model-recovery";
 import { providerCanRun } from "./agent/model-tools";
-import { newAgentRefusal } from "./agent/new-agent-refusal";
 import {
   type AgentFeedback,
   type AgentMessageSteer,
@@ -421,9 +421,11 @@ import {
   reportedRetryAfter,
   usageLimitCause,
 } from "./agent/provider-diagnostics";
+import { providerRefusal } from "./agent/provider-refusal";
 import {
   type AgentClientFactory,
   type ProviderIdleRelease,
+  ProviderOperationFailed,
   ProviderRuntime,
   toProviderOperationFailed,
 } from "./agent/provider-runtime";
@@ -4844,7 +4846,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const answer = yield* this.#backgroundJson(agentId, "finish-check", prompt, () => true);
       if (!answer) return null;
       const result = yield* Schema.decodeUnknownEffect(FinishCheckResult)(answer.json);
-      logger.info("A finish check answered.", { agentId, verdict: result.verdict, model: answer.modelId });
+      const source = stepSource(result);
+      logger.info("A finish check answered.", {
+        agentId,
+        verdict: result.verdict,
+        ...(source === null ? {} : { stepNeedsFrom: source }),
+        model: answer.modelId,
+      });
       return result;
     },
     Effect.catchCause((cause) =>
@@ -5511,7 +5519,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       result.failure.operation === ENSURE_MESSAGE_PROVIDER && this.#providers.signInRequired(provider)
         ? provider
         : null;
-    const failure = newAgentRefusal(result.failure.cause, signedOut) ?? result.failure.cause;
+    const failure = providerRefusal(result.failure.cause, signedOut) ?? result.failure.cause;
     const rollback = yield* Effect.result(this.#removal.deleteData(agent, "rollback-creation"));
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
     return yield* new AgentLifecycleFailed({
@@ -6250,7 +6258,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const wasHeld = !this.#usageLimits.mayDrain(input.agentId);
     const captures: Array<readonly [ProviderSession, string]> = [];
     if (providerChanged && nextChoice && previous) {
-      yield* this.#providers.ensureProvider(nextChoice.provider);
+      yield* this.#ensureSwitchProvider(nextChoice.provider);
       const sessions = yield* lifecycleStep("read provider sessions", () =>
         this.#handedOverThreads(previous).flatMap((threadId) => this.#store.database.listProviderSessions(threadId)),
       );
@@ -7097,12 +7105,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return true;
   });
 
+  #ensureSwitchProvider(provider: AgentProvider): Effect.Effect<void, ProviderOperationFailed> {
+    return this.#providers.ensureProvider(provider).pipe(
+      Effect.mapError((failure) => {
+        const refusal = providerRefusal(failure.cause, this.#providers.signInRequired(provider) ? provider : null);
+        return refusal ? new ProviderOperationFailed({ cause: refusal }) : failure;
+      }),
+    );
+  }
+
   readonly #prepareQueuedProvider = Effect.fn("AgentService.prepareQueuedProvider")(function* (
     this: AgentService,
     provider: AgentProvider,
     checkEnabled: boolean,
   ) {
-    yield* this.#providers.ensureProvider(provider);
+    yield* this.#ensureSwitchProvider(provider);
     if (checkEnabled) yield* lifecycleStep("check provider switch", () => this.#providers.requireProviderOn(provider));
   });
 

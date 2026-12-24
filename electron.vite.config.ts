@@ -166,6 +166,7 @@ function pdfCMapFiles(): Plugin {
     name: "openbot-pdf-cmap-files",
     apply: "build",
     generateBundle() {
+      if (this.meta.watchMode) return;
       for (const name of readdirSync(directory))
         this.emitFile({
           type: "asset",
