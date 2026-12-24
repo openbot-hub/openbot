@@ -719,6 +719,13 @@ the person asks for another member or for help, or when a part clearly needs ano
   recent message still streams does the summary wait.
 - The task facts in the packet have no instruction or expected result: the assignment block gives
   them.
+- A member can end only its own channel session (#14032). It calls `openbot.start_new_chat` in a
+  channel task, and its "Agent starts new chats" setting must be on. The session ends in the lane of
+  that channel (`AgentService.#startRequestedChannelContext`), when the task is complete and the
+  member has no other started task, turn or background work there. The request ends when the task
+  stops or fails without an automatic retry, and it is in memory only, so a restart drops it. The next
+  task gets a complete packet with the summary and the recent messages. The channel gets no
+  "New conversation" marker, because the other members keep their sessions.
 - The summary block is reference only. The request messages of the task are always in "Referenced
   messages", not only in the summary (#3557).
 - A delta has no replies of the member that gets it: its session already has them (#3905). It has no
