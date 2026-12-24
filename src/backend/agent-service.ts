@@ -1258,6 +1258,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       mailbox,
       mainThread: (agentId) => store.ensureThreadIdNow(agentId),
       registerTaskThread: (agentId, threadId) => this.#conversation.registerTaskThread(agentId, threadId),
+      threadModel: (threadId) => this.#threadModels.choice(threadId),
     });
     const laneModelHooks: Omit<LaneModelHooks, "changed"> = {
       agent: (agentId) => store.get(agentId),
@@ -12224,8 +12225,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     input: ImportHistoryThreadInput,
     readerId: string,
-  ): Effect.fn.Return<void, AgentHistoryTransferFailed> {
+  ): Effect.fn.Return<{ modelKept: boolean }, AgentHistoryTransferFailed> {
     const { threadId, lastMessageId } = yield* this.#history.importThread(input);
+    const modelKept = this.#keepImportedModel(input, threadId);
     if (lastMessageId) this.#reader.markThreadRead(readerId, threadId, lastMessageId);
     if (!input.thread.main) this.#tasks.changed(input.agentId);
     else if (input.thread.preview) {
@@ -12239,7 +12241,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agentId: input.agentId,
       revision: this.#store.database.readConversationRevision(input.agentId, threadId),
     });
+    return { modelKept };
   });
+
+  #keepImportedModel({ agentId, thread }: ImportHistoryThreadInput, threadId: string): boolean {
+    if (!thread.model || thread.main || thread.routineId) return true;
+    try {
+      this.#threadModels.choose(agentId, threadId, thread.model);
+      return true;
+    } catch (cause) {
+      if (cause instanceof AgentSettingsRefused) return false;
+      throw cause;
+    }
+  }
 
   #emit(event: AgentEvent, memberId?: string): void {
     if (event.type === "agents-changed") event = { ...event, agents: withoutWorkflowBuilder(event.agents) };

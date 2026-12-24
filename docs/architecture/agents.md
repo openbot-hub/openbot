@@ -400,8 +400,10 @@ refuses a choice, because the routine owns its model.
 
 Clients read the choice in `model` of the agent task and set it through `agent.setTaskModel`. A joined
 host uses the routes of `thread-models-v1`, which need the `manage` permission, and sends `model` only
-to a peer that has the capability. An instance transfer does not keep a thread's choice: the thread
-then follows its agent.
+to a peer that has the capability. The desktop and the web client show the choice in the chat header, or
+in the message box when the thread is open beside the chat. A new thread that continues another thread
+gets its choice. An instance transfer keeps the choice, without the account. When the new server does not
+offer the model, the import gives a warning and the thread follows its agent.
 
 ## Routine end times
 

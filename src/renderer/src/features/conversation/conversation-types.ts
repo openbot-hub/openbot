@@ -447,6 +447,7 @@ export interface SideThread {
   newerMessages: AgentThreadOlderMessages | undefined;
   focusMessage: { messageId: string; nonce: number } | undefined;
   approval: AgentApproval | undefined;
+  model?: ConversationThreadModel | undefined;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
   onSpeak?: ((text: string) => Promise<string | null>) | undefined;
   onStop: () => void;

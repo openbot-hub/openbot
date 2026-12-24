@@ -1,24 +1,22 @@
 import { foreignProvider, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
 import {
   type AgentModelId,
-  type AgentProviderId,
   type AgentProviderRef,
   type AgentReasoningEffort,
   agentNextProviderAccountId,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   providerDisplayName,
-  type RoutineModelChoice,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
-import { type ProviderModelScope, reasoningLabel } from "@openbot/ui/components/ProviderModelPicker";
+import { reasoningLabel } from "@openbot/ui/components/ProviderModelPicker";
 import { findModelOption, providerAccountName } from "@openbot/ui/components/provider-accounts";
 import { ConversationHeader as SharedConversationHeader } from "@openbot/ui/features/conversation/ConversationHeader";
-import { pickedModelChoice, withModelEffort } from "@openbot/ui/features/conversation/own-model-choice";
 import { ThreadHeader } from "@openbot/ui/features/conversation/threads/ThreadHeader";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { Show } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { useConversationViewScope } from "./conversation-scope";
+import { createThreadModelPicker } from "./thread-model-picker";
 
 const loadAgentSettingsPanel = () => import("./AgentSettingsPanel");
 
@@ -157,69 +155,26 @@ export function ConversationHeader() {
     return { ...labels, waitsForThreads: true, onKeepRunning: keepRunningRuntime() };
   };
   const threadModel = () => props.threads?.model;
-  const ownModel = () => threadModel()?.value ?? null;
-  const agentChoice = (): RoutineModelChoice & { reasoningEffort: AgentReasoningEffort } => {
-    const providerAccountId = pickerAccountId();
-    return {
-      provider: settingsProvider(),
-      model: settingsModel(),
-      reasoningEffort: settingsReasoning(),
-      ...(providerAccountId ? { providerAccountId } : {}),
-    };
-  };
-  const shownChoice = () => ownModel() ?? agentChoice();
-  const shownEffort = () => shownChoice().reasoningEffort ?? settingsReasoning();
-  const modelOptions = () => ({ modelOptions: props.modelOptions, agentStatus: props.agentStatus });
-  const chooseModel = (
-    model: AgentModelId,
-    provider: AgentProviderId,
-    accountId?: string | null,
-    effort?: AgentReasoningEffort,
-  ) => {
-    const thread = threadModel();
-    if (!thread) {
-      void selectAndConfirmModel(model, provider, accountId, effort);
-      return;
-    }
-    const picked = pickedModelChoice(shownChoice(), { model, provider, accountId });
-    thread.onChange?.(withModelEffort(modelOptions(), picked, effort ?? shownEffort()));
-  };
-  const chooseEffort = (effort: AgentReasoningEffort) => {
-    const thread = threadModel();
-    if (thread) thread.onChange?.(withModelEffort(modelOptions(), shownChoice(), effort));
-    else void selectAndConfirmReasoning(effort);
-  };
-  const threadScope = (): ProviderModelScope | undefined => {
-    const thread = threadModel();
-    if (!thread) return undefined;
-    const model = findModelOption(
-      props.modelOptions,
-      props.agentStatus?.providers,
-      settingsProvider(),
-      settingsModel(),
-    );
-    const change = thread.onChange;
-    return {
-      note: t("provider.picker.threadOnly"),
-      resetLabel: t("provider.picker.sameAsAgent"),
-      resetTitle: t("routine.settings.model.agent", {
-        model: model?.name ?? settingsModel(),
-        effort: reasoningLabel(settingsReasoning(), t),
-      }),
-      onReset: thread.value && change ? () => change(null) : undefined,
-    };
-  };
+  const threadPicker = createThreadModelPicker({
+    t,
+    threadModel,
+    agentModel: () => {
+      const providerAccountId = pickerAccountId();
+      return {
+        provider: settingsProvider(),
+        model: settingsModel(),
+        reasoningEffort: settingsReasoning(),
+        ...(providerAccountId ? { providerAccountId } : {}),
+      };
+    },
+    modelOptions: () => props.modelOptions,
+    agentStatus: () => props.agentStatus,
+  });
+  const { ownModel, shownChoice, shownEffort } = threadPicker;
   const shownPendingModel = () => (ownModel() || accountPick()?.saving ? undefined : pendingModel());
   const pickerLabel = () => (threadModel() ? t("provider.picker.threadModel") : undefined);
-  const pickerDisabled = () => threadModel() !== undefined && threadModel()?.onChange === undefined;
   const pickerFastModeChange = () => (threadModel() ? undefined : fastModeChange());
   const shownForeignProvider = () => (props.agent && !ownModel() ? foreignProvider(props.agent.provider) : undefined);
-  const shownAccountId = () => {
-    const own = ownModel();
-    if (!own) return pickerAccountId();
-    if (own.providerAccountId) return own.providerAccountId;
-    return own.provider === settingsProvider() ? pickerAccountId() : undefined;
-  };
   return (
     <SharedConversationHeader
       agent={props.agent}
@@ -244,8 +199,8 @@ export function ConversationHeader() {
         value: shownChoice().model,
         reasoningEffort: shownEffort(),
         ariaLabel: pickerLabel(),
-        scope: threadScope(),
-        disabled: pickerDisabled(),
+        scope: threadPicker.scope(),
+        disabled: threadPicker.readOnly(),
         modelOptions: props.modelOptions,
         agentStatus: props.agentStatus,
         runtimeStatuses: props.providerRuntimeStatuses,
@@ -256,14 +211,14 @@ export function ConversationHeader() {
         onConnectProvider: props.onConnectProvider,
         canConnectProvider: props.canConnectProvider,
         onManageProviders: props.onManageProviders,
-        disabledReason: pickerDisabled() ? undefined : t("conversation.header.modelsUnavailable"),
+        disabledReason: threadPicker.readOnly() ? undefined : t("conversation.header.modelsUnavailable"),
         accountChoice: true,
         confirmsSelection: accountPick() === undefined,
-        providerAccountId: shownAccountId(),
+        providerAccountId: threadPicker.shownAccountId(),
         workspaceOnly: props.agent ? workspaceAccessEnforced(props.agent) : false,
         accountUsage: props.accountUsage,
-        onChange: chooseModel,
-        onReasoningEffortChange: chooseEffort,
+        onChange: threadModel() ? threadPicker.chooseModel : selectAndConfirmModel,
+        onReasoningEffortChange: threadModel() ? threadPicker.chooseEffort : selectAndConfirmReasoning,
         fastMode: fastMode(),
         ultrafast: ultrafast(),
         onFastModeChange: pickerFastModeChange(),

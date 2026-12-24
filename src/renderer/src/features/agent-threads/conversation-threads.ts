@@ -78,15 +78,15 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     return newer ? { loading: newer.loading, onLoad: () => void tasks.loadLatest(agentId, taskId) } : undefined;
   };
   const focus = tabs.messageFocus();
-  const threadModel = (): ConversationThreadModel | undefined => {
-    if (open === undefined || open?.routineId) return undefined;
-    const value = open ? (open.model ?? null) : tabs.draftModel(agentId);
+  const threadModel = (task: AgentTask | null | undefined): ConversationThreadModel | undefined => {
+    if (task === undefined || task?.routineId) return undefined;
+    const value = task ? (task.model ?? null) : tabs.draftModel(agentId);
     const changeable = !readOnly && input.canManage && tasks.canChooseModel();
     if (!changeable) return value ? { value } : undefined;
     return {
       value,
       onChange: (model) => {
-        if (open) void tasks.setTaskModel(agentId, open.id, model);
+        if (task) void tasks.setTaskModel(agentId, task.id, model);
         else tabs.setDraftModel(agentId, model);
       },
     };
@@ -102,6 +102,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       newerMessages: newerMessages(task.id),
       focusMessage: focus?.taskId === task.id ? focus : undefined,
       approval: sideApproval,
+      model: threadModel(task),
       onSend: (text, attachmentDraftIds, replyToMessageId) =>
         tabs.send(agentId, task.id, text, attachmentDraftIds, replyToMessageId),
       onSpeak: (text) => tasks.deliverToTask(agentId, task.id, text),
@@ -189,7 +190,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     olderMessages: open ? olderMessages(open.id) : undefined,
     newerMessages: open ? newerMessages(open.id) : undefined,
     approval,
-    model: threadModel(),
+    model: threadModel(open),
     acceptsFiles: !readOnly && tasks.filesAccepted(),
     acceptsReplies: !readOnly && tasks.repliable(),
     onSend: (text, attachmentDraftIds, replyToMessageId) =>

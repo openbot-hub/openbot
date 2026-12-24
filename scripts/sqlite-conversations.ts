@@ -317,6 +317,7 @@ export async function conversations(root: string, database: OpenBotDatabase, sto
     mailbox: new MailboxStore(root, join(root, "shared"), database),
     mainThread: () => threadId,
     registerTaskThread: () => {},
+    threadModel: () => null,
   });
   assert(transfer.readThreads(agentId, threadId).length);
   database.connection
