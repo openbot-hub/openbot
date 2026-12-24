@@ -229,7 +229,7 @@ export class ProviderAccountStore {
     const home = this.home(account);
     yield* Effect.tryPromise({
       try: async () => {
-        await rm(home, { recursive: true, force: true });
+        await rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
         await mkdir(home, { recursive: true, mode: 0o700 });
       },
       catch: (cause) => new ProviderAccountStoreFailed({ cause }),

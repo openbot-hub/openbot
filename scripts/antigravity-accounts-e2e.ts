@@ -81,6 +81,15 @@ log({
   wsl: process.env.WSL_DISTRO_NAME ?? null,
   tokenAtStart: token !== null && fs.existsSync(token),
 });
+if (process.argv.includes("--login")) {
+  process.stdout.write("Open this page to sign in:" + NL + "${GOOGLE_PAGE}" + NL + "Paste the authorization code:" + NL);
+  process.stdin.once("data", () => {
+    fs.mkdirSync(path.dirname(token), { recursive: true });
+    fs.writeFileSync(token, JSON.stringify({ token: { access_token: "code", refresh_token: "code" }, auth_method: "consumer" }));
+    process.exit(0);
+  });
+  return;
+}
 let keyAuthenticated = false;
 const listsAllModels =
   !fs.existsSync(process.env.FAKE_AGY_FULL_HOMES) ||
@@ -280,6 +289,10 @@ interface RefusedNewAccount {
   geminiAfterSignOut: string | undefined;
   afterGoodSignIn: RefusedRow;
   storedAfterRemoval: number;
+  afterCanceledRetry: RefusedRow;
+  codeSignInError: string | null | undefined;
+  afterCodeSignIn: RefusedRow;
+  tokenLeftAfterCodeSignIn: boolean;
 }
 
 interface UpdateWithoutModels {
@@ -774,6 +787,10 @@ async function refusedNewAccount(): Promise<RefusedNewAccount> {
     const afterRetry = row();
     const tokenLeftAfterRetry = await exists(join(accounts.home(first), "antigravity-acp", TOKEN_FILE));
     const afterRetryAndLaterCheck = await laterCheck();
+    await rm(signInLog, { force: true });
+    await runCauseEffect(gemini.connectProviderAccount("antigravity", first.id, () => Promise.resolve()));
+    await runCauseEffect(gemini.cancelProviderAccountSignIn("antigravity", first.id));
+    const afterCanceledRetry = row();
     const networkError = await add("error_kind=net_error error_stage=load_code_assist");
     const afterNetworkFailure = row();
     await rm(signInLog, { force: true });
@@ -791,6 +808,14 @@ async function refusedNewAccount(): Promise<RefusedNewAccount> {
     assert.equal(await add(null, first.id), null);
     const afterGoodSignIn = row();
     await runCauseEffect(gemini.removeProviderAccount("antigravity", first.id));
+    const storedAfterRemoval = accounts.list("antigravity").length;
+    laterMs = 0;
+    const code = await runCauseEffect(gemini.startProviderAccountCodeLogin("antigravity", null));
+    const codeHome = accounts.home(refusedRow());
+    await writeFile(withoutModels, JSON.stringify({ home: codeHome, versions: ["1.6.2"], log: REFUSED_LOG }));
+    gemini.submitProviderAccountCodeLogin("antigravity", code.accountId, "4/fake-code");
+    const codeResult = () => gemini.providerAccountCodeLoginStatus("antigravity", code.accountId).result;
+    await until("the code sign-in to end", async () => codeResult() !== null);
     return {
       error,
       added,
@@ -807,10 +832,15 @@ async function refusedNewAccount(): Promise<RefusedNewAccount> {
       stored,
       geminiAfterSignOut,
       afterGoodSignIn,
-      storedAfterRemoval: accounts.list("antigravity").length,
+      storedAfterRemoval,
+      afterCanceledRetry,
+      codeSignInError: codeResult()?.error,
+      afterCodeSignIn: row(),
+      tokenLeftAfterCodeSignIn: await exists(join(codeHome, "antigravity-acp", TOKEN_FILE)),
     };
   } finally {
     Date.now = realNow;
+    await rm(withoutModels, { force: true });
     await rm(signInLog, { force: true });
     await rm(approve, { force: true });
     await stop(gemini);
@@ -1367,6 +1397,10 @@ try {
     state: "signed-out",
     message: sourceText("error.provider.geminiSignInAccountRefused"),
   } as const;
+  const refusedAfterCode = {
+    state: "signed-out",
+    message: sourceText("error.provider.geminiModelsAccountRefused"),
+  } as const;
   assert.deepEqual(
     report.refusedNewAccount,
     {
@@ -1386,6 +1420,10 @@ try {
       geminiAfterSignOut: "sign-in-required",
       afterGoodSignIn: { state: "connected", message: null },
       storedAfterRemoval: 0,
+      afterCanceledRetry: refusedSignIn,
+      codeSignInError: refusedAfterCode.message,
+      afterCodeSignIn: refusedAfterCode,
+      tokenLeftAfterCodeSignIn: false,
     },
     "a new account that Google refuses stays in the list with the reason",
   );

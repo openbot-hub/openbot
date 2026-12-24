@@ -189,7 +189,7 @@ export class ProviderAccounts {
   readonly #removing = new Set<string>();
   readonly #signIns = new Map<string, Fiber.Fiber<string | null>>();
   readonly #added = new Set<string>();
-  readonly #refusedAdds = new Set<string>();
+  readonly #refusedAdds = new Map<string, string>();
   readonly #codeResults = new Map<string, { error: string | null }>();
   readonly #codeSignIns = new Set<string>();
   readonly #pasteLogins = new Map<string, CliCodeLogin>();
@@ -698,7 +698,8 @@ export class ProviderAccounts {
     logger.info("A provider account sign-in was canceled.", { provider, accountId, added });
     yield* this.#interrupt(accountId);
     if (!added) {
-      this.#setState(accountId, { state: "signed-out", message: null });
+      const reason = this.#refusedAdds.get(accountId) ?? null;
+      this.#setState(accountId, { state: "signed-out", message: reason, refusedLogin: reason });
       return;
     }
     yield* this.#signOut(account).pipe(Effect.ignore);
@@ -917,7 +918,7 @@ export class ProviderAccounts {
   }
 
   #keepRefusedAdd(account: StoredProviderAccount, reason: string): void {
-    this.#refusedAdds.add(account.id);
+    this.#refusedAdds.set(account.id, reason);
     this.#setState(account.id, { state: "signed-out", message: reason, refusedLogin: reason });
   }
 
