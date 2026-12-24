@@ -2338,7 +2338,7 @@ function openRouterCreditError(message: string): string {
 
 function piFailureCause(message: string | null): CauseCode {
   if (!message) return "unknown";
-  const status = /^\[?([1-5]\d\d)\]?:? /u.exec(message)?.[1];
+  const status = /^([1-5]\d\d):? /u.exec(message)?.[1];
   const cause = structuredCause(
     status === undefined ? null : httpStatusCause(Number(status)),
     classifyFailure(message),
