@@ -59,7 +59,7 @@ async function lineCount(path: string): Promise<number> {
   return (await readFile(path, "utf8")).split("\n").length - 1;
 }
 
-async function scheduledRefreshCase(home: string): Promise<Report["cases"]["scheduledRefresh"]> {
+async function scheduledRefreshCase(home: string): Promise<NonNullable<Report["cases"]["scheduledRefresh"]>> {
   const shellReads = join(root, "shell-reads.txt");
   const runs = join(root, "card-runs.txt");
   const late = join(home, "late-tools");
