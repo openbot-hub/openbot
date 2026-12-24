@@ -3364,7 +3364,8 @@ function refusal(failure: MessagingAdapterError, discordPermissions = DISCORD_PO
 
 function answersQuestion(message: InboundMessage, question: MessagingQuestion): boolean {
   if (message.quotedMessageId === undefined) return true;
-  return question.messageIds ? question.messageIds.includes(message.quotedMessageId) : !message.replyTo;
+  if (question.messageIds) return question.messageIds.includes(message.quotedMessageId);
+  return !message.replyTo || message.replyTo.ownPost === true;
 }
 
 function isQuietAnswer(answer: string): boolean {

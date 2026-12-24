@@ -100,6 +100,7 @@ const LEAD = "48600100600";
 const OTHER_LEAD = "48600100700";
 const ASKED_LEAD = "48600100750";
 const LATE_LEAD = "48600100760";
+const UPDATED_LEAD = "48600100770";
 const NO_COUNTRY_CODE = "600100800";
 const LOCAL_NUMBER = "0501002003";
 const LOCAL_NUMBER_FIXED = "972501002003";
@@ -1069,7 +1070,7 @@ async function run() {
         const toLastPart = await promptFor(OWNER_JID, replyTo(OWNER_JID, "The first one.", parts.at(-1)));
         assert.ok(toLastPart.includes(teammatePost("The list of open offers")), "A reply to the last part lost Sales.");
 
-        for (const id of [ASKED_LEAD, LATE_LEAD])
+        for (const id of [ASKED_LEAD, LATE_LEAD, UPDATED_LEAD])
           await runCauseEffect(messaging.addWhatsAppSender(OWNER, { id, kind: "contact", name: "Lead" }));
         const jid = `${ASKED_LEAD}@s.whatsapp.net`;
         const handle = runtime.get(credentials.get(connectionId(agents))?.storeId ?? "");
@@ -1092,6 +1093,22 @@ async function run() {
           clockOffset = 0;
         }
         assert.ok(late.includes(teammatePost(oldQuestion)), "A reply after 8 days lost the teammate's question.");
+        const updatedJid = `${UPDATED_LEAD}@s.whatsapp.net`;
+        const askedBefore = "Is this number still yours?";
+        await postAs(agents, sales.id, `+${UPDATED_LEAD}`, askedBefore);
+        const saved = agents.messaging.store.question(connectionId(agents), updatedJid, "dm", UPDATED_LEAD, true);
+        assert.ok(saved, "The question was not saved.");
+        agents.messaging.store.deleteQuestion(connectionId(agents), updatedJid, "dm", saved);
+        agents.messaging.store.savePings({
+          connectionId: connectionId(agents),
+          platformChannelId: updatedJid,
+          threadKey: "dm",
+          userIds: [UPDATED_LEAD],
+          agentId: sales.id,
+          text: askedBefore,
+        });
+        const firstReply = await promptFor(updatedJid, replyTo(updatedJid, "Yes.", sentTexts(updatedJid).at(-1)));
+        assert.ok(firstReply.includes(teammatePost(askedBefore)), "A question from before the update lost Sales.");
         await promptFor(jid, message({ chat: jid, text: "Hello." }));
         agents.messaging.store.savePings({
           connectionId: connectionId(agents),
@@ -1131,7 +1148,8 @@ async function run() {
         );
         const quoted = await promptFor(jid, replyTo(jid, "Morning.", sentTexts(jid).at(-1)));
         assert.ok(quoted.includes(teammatePost(second)), "A quoted reply lost the teammate's question.");
-        for (const id of [ASKED_LEAD, LATE_LEAD]) await runCauseEffect(messaging.removeWhatsAppSender(OWNER, id));
+        for (const id of [ASKED_LEAD, LATE_LEAD, UPDATED_LEAD])
+          await runCauseEffect(messaging.removeWhatsAppSender(OWNER, id));
         await runCauseEffect(messaging.setWhatsAppWorkingMessage(OWNER, true));
         return {
           ownChat: "named",

@@ -588,6 +588,7 @@ function ownPostQuote(quotedMessage: proto.IMessage, quotedId: string, context: 
     mentionedUserIds: [],
     sentAt: new Date(context.now).toISOString(),
     messageId: quotedId,
+    ownPost: true,
   };
 }
 
