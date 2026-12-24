@@ -761,6 +761,12 @@ function keptCells(earlier: Tokens.TableCell[] | undefined, cells: Tokens.TableC
   return next.length === earlier.length && next.every((cell, index) => cell === earlier[index]) ? earlier : next;
 }
 
+function linkWebUrl(token: Tokens.Link, mailLinks: boolean): string | null {
+  const mailAddress =
+    mailLinks && /mailto:/iu.test(token.raw) && !isMaskedLinkTarget(token.href) ? mailLinkAddress(token.href) : null;
+  return mailAddress ?? safeBrowserUrl(token.href);
+}
+
 function MarkdownInline(props: {
   tokens: Token[];
   content: MarkdownContentProps;
@@ -773,6 +779,7 @@ function MarkdownInline(props: {
   );
   const tailAfter = createTailOffsets(tokens, () => props.streamingTailAfter);
   const streaming = createMemo(() => props.streaming === true);
+  const mailLinks = createMemo(() => props.content.mailLinks === true);
   const renderedTokens = createMemo(() => {
     const values = tokens();
     const markerTokenIndexes = streaming() ? incompleteEmphasisMarkerTokenIndexes(values) : new Set<number>();
@@ -781,6 +788,7 @@ function MarkdownInline(props: {
       streaming: markerTokenIndexes.has(index),
       semanticTag: index > 0 && textTokenEndsWithTagMarker(values[index - 1]) ? semanticChatTag(token) : null,
       precedesSemanticTag: textTokenEndsWithTagMarker(token) && semanticChatTag(values[index + 1]) !== null,
+      linkUrl: tokenIs(token, "link") ? linkWebUrl(token, mailLinks()) : null,
     }));
   });
   return (
@@ -890,10 +898,7 @@ function MarkdownInline(props: {
                 </Show>
               );
             }
-            const url =
-              (props.content.mailLinks === true && /mailto:/iu.test(token.raw) && !isMaskedLinkTarget(token.href)
-                ? mailLinkAddress(token.href)
-                : null) ?? safeBrowserUrl(token.href);
+            const url = item.linkUrl;
             const webLink = (address: string) => (
               <MessageLink
                 url={address}

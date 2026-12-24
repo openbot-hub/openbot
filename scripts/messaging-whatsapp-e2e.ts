@@ -17,7 +17,8 @@ import {
   WHATSAPP_CONNECTOR_CODECS,
   WHATSAPP_CONNECTOR_ROUTES,
 } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
-import { sourceText, sourceTranslateFor, type TranslatedLocale } from "@openbot/i18n/source";
+import { sourceText, type TranslatedLocale } from "@openbot/i18n/source";
+import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { registerSecretValue } from "@openbot/logging";
 import {
   newStoreKey,

@@ -48,7 +48,8 @@ import { TELEGRAM_LINK_CODE_TTL_SECONDS } from "@openbot/contracts/signal-protoc
 import { SLACK_ORCHESTRATOR_AVATAR } from "@openbot/contracts/slack-app";
 import { TELEGRAM_ORCHESTRATOR_AVATAR } from "@openbot/contracts/telegram-app";
 import { WHATSAPP_ORCHESTRATOR_AVATAR } from "@openbot/contracts/whatsapp-app";
-import { localizeSourceText, sourceText, sourceTranslateFor, type TranslatedLocale } from "@openbot/i18n/source";
+import { sourceText, type TranslatedLocale } from "@openbot/i18n/source";
+import { localizeSourceText, sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { createOpenBotLogger, redactPostText, redactText } from "@openbot/logging";
 import { Deferred, Effect, Exit, Result, Schedule, Schema, Scope, Semaphore } from "effect";
 import type { AgentLifecycleFailed } from "../agent-service";

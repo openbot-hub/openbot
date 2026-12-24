@@ -65,7 +65,8 @@ import { AGENT_THREAD_FILES_ROUTES } from "@openbot/contracts/team-protocol/agen
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CLIENT_COMPUTER_USE_CAPABILITY } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
-import { localizeSourceText, sourceText } from "@openbot/i18n/source";
+import { sourceText } from "@openbot/i18n/source";
+import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { createOpenBotLogger, redactSecrets, registerSecretValue, toLogValue } from "@openbot/logging";
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client";
 import { ACCOUNT_LIVE_CHECK_INTERVAL_MS } from "@openbot/team-client/account-live";
@@ -5650,16 +5651,24 @@ export async function createApplicationServices({
   performance.mark("openbot:services.remote-servers");
   criticalActionTargets = { agents: service, host, remoteServers };
   if (developmentRemoteRole && !defaultServerDeleted) {
-    await runCauseEffect(remoteServers.awaitHostDirectory());
-    await runCauseEffect(
-      startDevelopmentRemoteRole({
-        role: developmentRemoteRole,
-        testClientEnabled: developmentTestClientEnabled,
-        clientTransport: readDevelopmentClientTransport(process.env.OPENBOT_DEV_CLIENT_TRANSPORT),
-        host,
-        remoteServers,
-      }),
+    const developmentRoleStart = runCauseEffect(
+      remoteServers.awaitHostDirectory().pipe(
+        Effect.andThen(
+          startDevelopmentRemoteRole({
+            role: developmentRemoteRole,
+            testClientEnabled: developmentTestClientEnabled,
+            clientTransport: readDevelopmentClientTransport(process.env.OPENBOT_DEV_CLIENT_TRANSPORT),
+            host,
+            remoteServers,
+          }),
+        ),
+      ),
     );
+    if (developmentTestClientEnabled) await developmentRoleStart;
+    else
+      void developmentRoleStart.catch((error) =>
+        logger.error("The development host did not start:", toLogValue(error)),
+      );
   }
   if (localServers) {
     await Effect.runPromise(localServers.initialize());

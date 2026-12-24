@@ -1,5 +1,5 @@
 import type { MessagingConnectionState } from "@openbot/contracts/ipc";
-import { sourceTranslateFor } from "@openbot/i18n/source";
+import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { createOpenBotLogger } from "@openbot/logging";
 import { jidNormalizedUser, proto, type WAMessage } from "@openbot/whatsapp/baileys";
 import { Effect } from "effect";

@@ -875,11 +875,12 @@ that cannot be read blocks nothing.
 The `Provider CLI canary` workflow (`.github/workflows/provider-cli-canary.yml`) finds a broken
 release before many users install it. Every six hours it reads the newest release of each provider
 for each target, installs the newest OpenCode through `ProviderRuntimeManager`, and runs the
-conformance cases on it with the free `opencode/big-pickle` model and no account
+conformance cases on it with a fake model server on this computer and no account
 (`bun run test:provider-cli-canary`). The run fails when the install is not the version that an
-update installs now, so a failed release read cannot make it test the pinned CLI. Each turn fails
-after five minutes, so a hung CLI still writes the report. The second failed run in a row opens one
-issue, and a run that passes closes it. An issue that a person closes stays closed until the canary
+update installs now, so a failed release read cannot make it test the pinned CLI. A good run takes
+about 15 seconds, so the workflow stops the step after five minutes. The script prints each phase, and
+the last line in the log shows where a stopped run was. A stopped run counts as a failed run. The
+second failed run in a row opens one issue, and a run that passes closes it. An issue that a person closes stays closed until the canary
 passes and then fails two times again. The other
 providers need an account, so the canary only reads their releases; `test:provider-conformance` runs
 the same cases on each ACP driver over a fake agent.
