@@ -59,6 +59,7 @@ interface Report {
     answer: string;
   }[];
   masterDevices: string[];
+  hovers: { sent: DynamicRecord; refused: boolean; typed: string }[];
   scripts: ScriptReport | null;
   passed: boolean;
 }
@@ -214,6 +215,7 @@ async function main(): Promise<void> {
     deliveryModeTools: [],
     calls: [],
     masterDevices: [],
+    hovers: [],
     scripts: null,
     passed: false,
   };
@@ -311,6 +313,27 @@ async function main(): Promise<void> {
         call.expect,
         `${call.name} typed into the Electron window: ${JSON.stringify(answer).slice(0, 600)}`,
       );
+    }
+    const at = { x: 100, y: 100, target: { kind: "window", pid, window_id: windowId } };
+    const typeStep = { tool: "type_text", args: { text: "x" } };
+    const hoverSteps: DynamicRecord[] = [
+      { tool: "move_cursor", args: at },
+      { tool: "hover", ...at },
+      { hover: at },
+      { mouse_move: at },
+    ];
+    const hovers = [
+      { name: "move_cursor", args: at },
+      ...hoverSteps.map((step) => ({
+        name: "run_steps",
+        args: { pid, window_id: windowId, steps: [typeStep, step] },
+      })),
+    ];
+    await client.request({ method: "call", name: "get_window_state", args: { pid, window_id: windowId } });
+    for (const { name, args } of hovers) {
+      const answer = await client.request({ method: "call", name, args });
+      report.hovers.push({ sent: args, refused: answer.ok === false, typed });
+      assert.equal(answer.ok, false, `The tap refuses a window hover: ${JSON.stringify(args)}`);
     }
     process.env.DISPLAY = display;
     delete process.env.WAYLAND_DISPLAY;

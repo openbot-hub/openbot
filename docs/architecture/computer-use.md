@@ -706,13 +706,15 @@ tool list, because that tool has no foreground route on X11. The `run_script` to
 `delivery_mode`, so its actions go in the background and add the same pair (#38206). On that desktop
 the runtime sets `CUA_DRIVER_DISABLE_RUN_SCRIPT=1`, so the driver does not offer the tool, and agents
 use `run_steps`. The daemon and the `mcp` process of each agent both get the setting: the `mcp`
-process writes its own instructions, which name `run_script` without it. One route stays open: a
-`move_cursor` step in `run_steps` with a window target hovers through the same pair. The agent
-instructions on that desktop say that the app comes to the front for each action.
-`scripts/cua-driver-foreground-input-e2e.ts` runs the real driver behind the tap on Xvfb and checks
-that typed text reaches an Electron window, that no extra master device appears, and that the runtime
-does not offer `run_script`. When a driver release fixes trycua/cua#7930, the rewrite and the setting
-can go.
+process writes its own instructions, which name `run_script` without it. A hover ignores
+`delivery_mode`: `move_cursor` with a window target adds the pair also in the foreground, and needs no
+`/dev/uinput`. The tool is hidden, but `run_steps` also takes it as a step, with the names `hover` and
+`mouse_move`. So the tap refuses such a call before anything runs, and tells the agent to read the
+control with `get_window_state` instead. The agent instructions on that desktop say that the app comes
+to the front for each action. `scripts/cua-driver-foreground-input-e2e.ts` runs the real driver behind
+the tap on Xvfb and checks that typed text reaches an Electron window, that a window hover is refused,
+that no extra master device appears, and that the runtime does not offer `run_script`. When a driver
+release fixes trycua/cua#7930, the rewrite, the refusal and the setting can go.
 
 On a Linux desktop where the driver uses its Wayland routes (`cuaDriverDrivesWayland`), drivers
 0.41.3 to 0.82.1 start one libei worker for each process and hold its Remote Desktop portal session
