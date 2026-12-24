@@ -933,7 +933,12 @@ answer in the thread that ran the turn.
 `RoutineCards` stores a side thread source in the SQLite command receipt for `routine.source`.
 When it attaches a delivery, it records the destination, worker task ID and report setting in
 the receipt for `routine.card`. A status change updates the same message by run ID. A quiet
-success removes the card and keeps the run in History. When a user deletes a source thread,
+success removes the card and keeps the run in History. A quiet first turn can wait for a teammate, and
+a later turn of the same run can then write a real report. The host puts the card back with the same
+message ID and the start time of the run (`RoutineCards.restoreCard`, #37444). With `runIn: "chat"`, the
+card and the report are one database write. With `thread`, the card is the only entry to the hidden
+thread, so the host also records it as due and tries again when the database is busy, as it does for a
+report. A card that the user deleted does not come back. When a user deletes a source thread,
 the host keeps the result in the routine thread. It does not send the result to the main chat.
 
 The host reads the creation, visit and card receipts for a page of threads in one query.
