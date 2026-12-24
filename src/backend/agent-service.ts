@@ -316,7 +316,7 @@ import {
   FinishCheckResult,
   finishCheckPrompt,
 } from "./agent/finish-check";
-import { type GeminiLiveFetch, type GeminiLiveReply, GeminiLiveVoice } from "./agent/gemini-live-voice";
+import { type GeminiLiveFetch, GeminiLiveVoice } from "./agent/gemini-live-voice";
 import { type AgentHostedSites, HostedSiteCoordinator } from "./agent/hosted-site-coordinator";
 import { ImageGenRuntime } from "./agent/image-gen-runtime";
 import {
@@ -2843,7 +2843,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       apiKey: () => options.geminiLiveKey?.() ?? null,
       send: (agentId, relayed, sender, privileged) => this.#sendLiveVoiceRequest(agentId, relayed, sender, privileged),
-      reply: (agentId, deliveryId) => this.#geminiLiveReply(agentId, deliveryId),
+      reply: (agentId, deliveryId) =>
+        this.#mailbox.deliveryInFinishCheck(deliveryId) ? null : this.#liveVoiceReply(agentId, deliveryId),
+      earlierTurns: (deliveryId) => this.#mailbox.earlierTurnIds(deliveryId),
+      answer: (agentId, turnId) => this.#turnAnswer(agentId, turnId),
       turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
       emit: (event, memberId) => this.emit("geminiLive", event, memberId),
       redact: (text) => this.#mcp.redact(text),
@@ -9029,17 +9032,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         };
       }
     }
-  }
-
-  #geminiLiveReply(agentId: string, deliveryId: string): GeminiLiveReply | null {
-    if (this.#mailbox.deliveryInFinishCheck(deliveryId)) return null;
-    const reply = this.#liveVoiceReply(agentId, deliveryId);
-    if (!reply) return null;
-    const earlier = this.#mailbox.earlierTurnIds(deliveryId).flatMap((turnId) => {
-      const text = this.#turnAnswer(agentId, turnId);
-      return text === null ? [] : [{ turnId, text }];
-    });
-    return { ...reply, earlier };
   }
 
   #turnAnswer(agentId: string, turnId: string, threadId?: string): string | null {

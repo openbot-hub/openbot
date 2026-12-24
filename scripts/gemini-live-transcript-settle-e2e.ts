@@ -69,6 +69,8 @@ function geminiVoice(refuseTurnEnd: boolean): GeminiLiveVoice {
     apiKey: () => "gemini-test-key",
     send: () => Effect.succeed("delivery"),
     reply: () => null,
+    earlierTurns: () => [],
+    answer: () => null,
     turn: () => null,
     emit: () => undefined,
     redact: (text) => text,

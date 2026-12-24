@@ -971,7 +971,7 @@ import {
   runDashboardPageTool,
 } from "../src/backend/agent/dashboard-page-tools";
 import { CustomWidgetInputFailed, runCustomWidgetTool } from "../src/backend/agent/custom-widget-tools";
-import { type GeminiLiveReply, GeminiLiveVoice } from "../src/backend/agent/gemini-live-voice";
+import { GeminiLiveVoice } from "../src/backend/agent/gemini-live-voice";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "../src/backend/agent/inactive-attention-request";
 import type { LiveVoiceRelayed, LiveVoiceReply } from "../src/backend/agent/live-voice";
 import { SteerUnsupportedError } from "../src/backend/agent/queue-controls";
@@ -3965,8 +3965,10 @@ let geminiStopped: (() => void) | null = null;
 let geminiSendGate: Promise<void> | null = null;
 let geminiSendsStarted = 0;
 const geminiSends: { agentId: string; relayed: LiveVoiceRelayed; senderId: string | null; privileged: boolean }[] = [];
-const geminiReplies = new Map<string, GeminiLiveReply>();
+const geminiReplies = new Map<string, LiveVoiceReply>();
 const geminiTurns = new Map<string, string>();
+const geminiEarlierTurns = new Map<string, string[]>();
+const geminiTurnAnswers = new Map<string, string>();
 const geminiListeners = new Set<(event: GeminiLiveEvent, memberId: string | null) => void>();
 const geminiVoice = new GeminiLiveVoice({
   agent: (agentId) => {
@@ -3988,6 +3990,8 @@ const geminiVoice = new GeminiLiveVoice({
       ),
     ),
   reply: (_agentId, deliveryId) => geminiReplies.get(deliveryId) ?? null,
+  earlierTurns: (deliveryId) => geminiEarlierTurns.get(deliveryId) ?? [],
+  answer: (_agentId, turnId) => geminiTurnAnswers.get(turnId) ?? null,
   turn: (deliveryId) => geminiTurns.get(deliveryId) ?? null,
   emit: (event, memberId) => {
     for (const listener of geminiListeners) listener(event, memberId);
@@ -24727,7 +24731,7 @@ try {
     {
       const sharedStart = await call("POST", route.start, { token: bobToken, ...v10, json: start });
       const sharedSessionId = String(field(sharedStart.body, "sessionId"));
-      const askShared = async (callId: string, request: string, turnId: string, reply: GeminiLiveReply) => {
+      const askShared = async (callId: string, request: string, turnId: string, reply: LiveVoiceReply) => {
         await call("POST", route.ask, {
           token: bobToken,
           ...v10,
@@ -24777,31 +24781,68 @@ try {
         sharedAnswers(),
       );
       const answeredBefore = sharedAnswers().length;
-      const partOne = { turnId: "turn-5", text: "Page one has **three** files." };
-      const partTwo = "Page two has secret-in-answer.";
+      const askContinued = async (
+        callId: string,
+        request: string,
+        first: { turnId: string; text: string; status?: "interrupted" },
+        turnId: string,
+        reply: LiveVoiceReply,
+      ) => {
+        const answer = await askShared(callId, request, turnId, reply);
+        geminiEarlierTurns.set(`gemini-delivery-${geminiSends.length}`, [first.turnId]);
+        geminiTurnAnswers.set(first.turnId, first.text);
+        geminiVoice.observe({
+          type: "turn-completed",
+          agentId: "agent-ada",
+          threadId: "thread-ada",
+          turnId: first.turnId,
+          status: first.status ?? "completed",
+          origin: "user",
+          continues: true,
+        });
+        return answer;
+      };
+      const pageSix: LiveVoiceReply = { success: true, text: "Page six is empty." };
+      const longText = "word ".repeat(140).trim();
       const continued = [
-        await askShared("later-1", "Read both pages", "turn-6", { success: true, text: partTwo, earlier: [partOne] }),
-        await askShared("later-2", "Read three pages", "turn-8", {
-          ...stoppedReply,
-          earlier: [{ turnId: "turn-7", text: "Page three is empty." }],
-        }),
-        await askShared("later-3", "Read page four", "turn-10", {
+        await askContinued(
+          "later-1",
+          "Read both pages",
+          { turnId: "turn-5", text: "Page one has **three** files." },
+          "turn-6",
+          { success: true, text: "Page two has secret-in-answer." },
+        ),
+        await askContinued(
+          "later-2",
+          "Read three pages",
+          { turnId: "turn-7", text: "Page three is empty." },
+          "turn-8",
+          stoppedReply,
+        ),
+        await askContinued("later-3", "Read page four", { turnId: "turn-9", text: "Page four is empty." }, "turn-10", {
           success: true,
           note: true,
           text: "The agent finished and gave no answer.",
-          earlier: [{ turnId: "turn-9", text: "Page four is empty." }],
         }),
-        await askShared("later-4", "Read five and six", "turn-12", {
-          success: true,
-          text: "Page six is empty.",
-          earlier: [{ turnId: "turn-11", text: "Page five is empty." }],
-        }),
-        await askShared("later-5", "Be quick", "turn-12", { success: true, text: "Page six is empty." }),
-        await askShared("later-6", "Read the long page", "turn-14", {
+        await askContinued(
+          "later-4",
+          "Read five and six",
+          { turnId: "turn-11", text: "Page five is empty." },
+          "turn-12",
+          pageSix,
+        ),
+        await askShared("later-5", "Be quick", "turn-12", pageSix),
+        await askContinued("later-6", "Read the long page", { turnId: "turn-13", text: longText }, "turn-14", {
           success: true,
           text: "The end.",
-          earlier: [{ turnId: "turn-13", text: "word ".repeat(140).trim() }],
         }),
+        await askContinued(
+          "later-7",
+          "Read the page that broke",
+          { turnId: "turn-15", text: "Page seven has", status: "interrupted" },
+          "turn-16",
+          { success: true, text: "Page seven has one file." },
+        ),
       ];
       for (const answer of continued) answer();
       geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
@@ -24814,7 +24855,8 @@ try {
           ["later-3", "Page four is empty."],
           ["later-4", "Page five is empty."],
           ["later-5", "Page six is empty."],
-          ["later-6", `[long answer]\n${"word ".repeat(140).trim()}\n\nThe end.`],
+          ["later-6", `[long answer]\n${longText}\n\nThe end.`],
+          ["later-7", "Page seven has one file."],
         ]),
         sharedAnswers().slice(answeredBefore),
       );

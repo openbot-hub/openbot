@@ -16,6 +16,7 @@ import { Effect, Option, Result, Schema } from "effect";
 import { readLimitedBody } from "../limited-body";
 import type { LiveVoiceOwner, LiveVoiceRelayed, LiveVoiceReply } from "./live-voice";
 import { openBotVoicePersonality } from "./openbot-personality";
+import { onlyAnnouncesNextStep } from "./plan-continuation";
 
 const GEMINI_LIVE_MODEL = "gemini-4-live";
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com";
@@ -80,10 +81,6 @@ const decodeGoogleError = Schema.decodeUnknownOption(
 
 export type GeminiLiveFetch = (input: string, init: RequestInit) => Promise<Response>;
 
-export interface GeminiLiveReply extends LiveVoiceReply {
-  readonly earlier?: readonly { readonly turnId: string; readonly text: string }[];
-}
-
 export interface GeminiLiveVoiceHooks {
   agent(agentId: string): AgentSummary;
   apiKey(): string | null;
@@ -93,7 +90,9 @@ export interface GeminiLiveVoiceHooks {
     sender: LiveVoiceOwner["sender"],
     privileged: boolean,
   ): Effect.Effect<string, { readonly cause: unknown }>;
-  reply(agentId: string, deliveryId: string): GeminiLiveReply | null;
+  reply(agentId: string, deliveryId: string): LiveVoiceReply | null;
+  earlierTurns(deliveryId: string): readonly string[];
+  answer(agentId: string, turnId: string): string | null;
   turn(deliveryId: string): string | null;
   emit(event: GeminiLiveEvent, memberId: string | null): void;
   redact(text: string): string;
@@ -162,6 +161,7 @@ export class GeminiLiveVoice {
   readonly #sessions = new Map<string, GeminiSession>();
   readonly #asks = new Set<PendingAsk>();
   readonly #starts = new Map<string | null, number>();
+  readonly #continuedTurns = new Set<string>();
   #turnEndRefused = false;
 
   constructor(hooks: GeminiLiveVoiceHooks) {
@@ -275,7 +275,12 @@ export class GeminiLiveVoice {
   }
 
   observe(event: AgentEvent): void {
-    if (this.#asks.size === 0) return;
+    if (this.#asks.size === 0) {
+      this.#continuedTurns.clear();
+      return;
+    }
+    if (event.type === "turn-completed" && event.status === "completed" && event.continues)
+      this.#continuedTurns.add(event.turnId);
     if (event.type === "queue-changed" || event.type === "turn-completed") this.#settle();
   }
 
@@ -285,10 +290,15 @@ export class GeminiLiveVoice {
 
   #settle(): void {
     const settled = [...this.#asks].flatMap((ask) => {
-      const reply = ask.deliveryId === null ? null : this.#hooks.reply(ask.session.agentId, ask.deliveryId);
+      const { agentId } = ask.session;
+      const reply = ask.deliveryId === null ? null : this.#hooks.reply(agentId, ask.deliveryId);
       if (!reply || ask.deliveryId === null) return [];
       this.#asks.delete(ask);
-      return [{ ...ask, answers: requestAnswers(reply, this.#hooks.turn(ask.deliveryId)) }];
+      const earlier = this.#hooks.earlierTurns(ask.deliveryId).flatMap((turnId) => {
+        const text = this.#continuedTurns.has(turnId) ? this.#hooks.answer(agentId, turnId) : null;
+        return text === null || onlyAnnouncesNextStep(text) ? [] : [{ key: `${turnId}\n${text}`, success: true, text }];
+      });
+      return [{ ...ask, answers: requestAnswers(earlier, reply, this.#hooks.turn(ask.deliveryId)) }];
     });
     for (const [index, { session, callId, answers }] of settled.entries()) {
       const later = settled.slice(index + 1).filter((other) => other.session === session);
@@ -418,13 +428,12 @@ function heardLines(lines: readonly GeminiLiveLine[]): GeminiLiveLine[] {
     .slice(-HEARD_LINE_LIMIT);
 }
 
-function requestAnswers(reply: GeminiLiveReply, turnId: string | null): RequestAnswer[] {
-  const earlier = (reply.earlier ?? []).map((answer) => ({
-    key: `${answer.turnId}\n${answer.text}`,
-    success: true,
-    text: answer.text,
-  }));
-  if (reply.note && earlier.length > 0) return earlier;
+function requestAnswers(
+  earlier: readonly RequestAnswer[],
+  reply: LiveVoiceReply,
+  turnId: string | null,
+): RequestAnswer[] {
+  if (reply.note && earlier.length > 0) return [...earlier];
   const last = { key: turnId === null ? null : `${turnId}\n${reply.text}`, success: reply.success, text: reply.text };
   const answers = [...earlier, last];
   return answers.filter((answer, index) => !answers.slice(index + 1).some((later) => later.text === answer.text));

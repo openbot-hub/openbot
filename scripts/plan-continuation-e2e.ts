@@ -5564,6 +5564,56 @@ try {
       );
       await joined.hangUp();
 
+      const says = async (name: string, turns: FakeTurn[], expected: string, ...checks: Verdict[]) => {
+        const voice = await call(name);
+        await voice.ask(name, `Explain it. ${checks.length > 0 ? `${verdicts(...checks)} ` : ""}${plan(...turns)}`);
+        await voice.said(1);
+        assert.deepEqual(voice.answers, [[name, expected]], `${name}: the voice says each part once.`);
+        await voice.hangUp();
+      };
+      const whole = { steps: [], answer: "First part and the rest." } satisfies FakeTurn;
+      await says("Voicedropped", [{ steps: [], cutOff: STREAM_DROPPED }, whole], "First part and the rest.");
+      await says("Voicecut", [{ steps: [], cutOff: CUT_OFF }, whole], "First part and the rest.");
+      await says(
+        "Voicecheckedcut",
+        [partOne, { ...partTwo, delayMs: 5, cutOff: STREAM_DROPPED }, whole],
+        "I fixed a.ts. First part and the rest.",
+        { verdict: "continue", missing: "Fix f.ts." },
+        { verdict: "done" },
+      );
+      await says(
+        "Voiceplanstep",
+        [
+          {
+            ...partOne,
+            steps: [
+              ["Fix a.ts", "completed"],
+              ["Fix b.ts", "inProgress"],
+            ],
+          },
+          {
+            ...partTwo,
+            delayMs: 5,
+            steps: [
+              ["Fix a.ts", "completed"],
+              ["Fix b.ts", "completed"],
+            ],
+          },
+        ],
+        "I fixed a.ts. I fixed b.ts.",
+        { verdict: "continue", missing: "Fix b.ts." },
+        { verdict: "done" },
+      );
+      await says(
+        "Voiceannounced",
+        [
+          { ...partOne, answer: "I will open the second page now." },
+          { ...partTwo, delayMs: 5 },
+        ],
+        "I fixed b.ts.",
+        { verdict: "done" },
+      );
+
       const ended = await call("Voiceended");
       await ended.ask("ended", `Fix the last file. ${verdicts({ verdict: "done", delayMs: 20_000 })} ${plan(partOne)}`);
       await ended.checkRuns();
