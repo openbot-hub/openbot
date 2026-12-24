@@ -3115,8 +3115,12 @@ A client connects to a live host with as few serial round trips as it can.
   15 s for the first synced agent list, publishes that list as the roster, and marks the `sync`
   connect phase. A host without sync, or a sync that does not settle, uses the HTTP read as before.
 - A wake from sleep probes each WebRTC host with a 3 s compatibility read
-  (`REMOTE_WAKE_PROBE_TIMEOUT_MS`), not 15 s. With no answer, the client closes the path and
-  connects again at once. The event reconnect backoff starts at 0.5 s with 20% jitter.
+  (`REMOTE_WAKE_PROBE_TIMEOUT_MS`), not 15 s. With no answer and no new bytes on the link, the client
+  closes the path and connects again at once. New bytes show that the link works and only the host's
+  main process is busy: the client then keeps the link and looks again every 3 s, for up to 60 s
+  (`BUSY_HOST_WAIT_MS`, the same limit as the web and phone clients). It sends an `event-ack` in each
+  round, so a live WebRTC link always has new bytes. The encrypted WebSocket relay answers a PING.
+  The event reconnect backoff starts at 0.5 s with 20% jitter.
 - The web app loads the workspace code at the same time as the session request.
 - The web client stores the negotiated host protocol in `localStorage`
   (`openbot.web.host-protocol:<account>:<host>`). It holds the protocol number only. When it has one,

@@ -51,6 +51,7 @@ import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { ClientBrowserHub } from "../src/main/client-browser-hub";
 import { ClientComputerHub } from "../src/main/client-computer-hub";
 import type { TeamApiBrowser } from "../src/main/team-api/dependencies";
+import type { TeamWebRtcLinkReading } from "../src/main/team-webrtc-bridge";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/remote-server-sync-webrtc-e2e");
 const APP_VERSION = "0.0.0-e2e";
@@ -330,6 +331,8 @@ class ClientLoopbackBridge extends TeamWebRtcBridge {
 
   override readonly send = (hostId: string, channel: Channel, data: string | ArrayBuffer, deflate = false) =>
     this.link.fromClient(hostId, channel, data, deflate);
+
+  override readonly readLink = () => Effect.sync(() => this.link.linkReading());
 }
 
 function stripInlineAuthComplete(data: string | ArrayBuffer): string | ArrayBuffer {
@@ -370,6 +373,8 @@ class LoopbackLink {
   readonly hostEvents: TeamProtocolV2EventFrame[] = [];
   recordHostEvents = false;
   eventGate: Promise<void> | null = null;
+  answerGate: Promise<void> | null = null;
+  linkReading: () => TeamWebRtcLinkReading | null = () => null;
   resetReceipt: Promise<void> | null = null;
   readonly tickets = new Map<string, TicketClaims>();
   readonly peers = new Map<string, HostPeer>();
@@ -433,7 +438,7 @@ class LoopbackLink {
     const deliver = Effect.sync(() => queueMicrotask(() => this.client.emit("data", this.hostId, channel, data)));
     const receipt = this.resetReceipt;
     if (frame?.type === "event-reset" && receipt) return deliver.pipe(Effect.andThen(Effect.promise(() => receipt)));
-    const gate = channel === "events" ? this.eventGate : null;
+    const gate = channel === "events" ? this.eventGate : channel === "rpc" ? this.answerGate : null;
     return gate ? Effect.promise(() => gate).pipe(Effect.andThen(deliver)) : deliver;
   }
 
@@ -1144,6 +1149,63 @@ try {
     assert.deepEqual(rows, [offline.id], "The agent log did not send only the new message.");
     await syncedEqualsHost();
     return { messages: page.messages.length, logChanges: changes.length, rows };
+  });
+
+  const wakeWithBusyHost = async (linkReading: () => TeamWebRtcLinkReading | null, holdMs: number | null) => {
+    const transport = clientTransport;
+    assert.ok(transport);
+    const answers = Promise.withResolvers<void>();
+    const dialsBefore = loopback.counts.dials;
+    loopback.answerGate = answers.promise;
+    loopback.linkReading = linkReading;
+    const release = () => {
+      loopback.answerGate = null;
+      answers.resolve();
+    };
+    const startedAt = performance.now();
+    const dropped = new Promise<number>((resolve) => {
+      transport.once("disconnected", () => resolve(Math.round(performance.now() - startedAt)));
+    });
+    try {
+      await runCauseEffect(client.wake());
+      const droppedAfterMs = await (holdMs === null
+        ? dropped
+        : Promise.race([dropped, new Promise<null>((resolve) => setTimeout(() => resolve(null), holdMs))]));
+      release();
+      await until(client, () => (client.sync.channels.values(serverId) ? true : null));
+      return { droppedAfterMs, dials: loopback.counts.dials - dialsBefore };
+    } finally {
+      release();
+      loopback.linkReading = () => null;
+    }
+  };
+
+  await step("A wake keeps a link that still receives packets while the host does not answer", async () => {
+    let received = 100;
+    const outcome = await wakeWithBusyHost(() => {
+      received += 40;
+      return { pairId: "pair", received };
+    }, 7_500);
+    assert.deepEqual(outcome, { droppedAfterMs: null, dials: 0 });
+    return outcome;
+  });
+
+  await step("A wake replaces a link after 3 s when no packet arrives, or when the link cannot be read", async () => {
+    const silent = await wakeWithBusyHost(() => ({ pairId: "pair", received: 100 }), null);
+    const unreadable = await wakeWithBusyHost(() => null, null);
+    for (const outcome of [silent, unreadable]) {
+      assert.equal(outcome.dials, 1);
+      assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs < 5_500);
+    }
+    return { silent, unreadable };
+  });
+
+  await step("A link that goes silent during the longer wait is replaced in the next round", async () => {
+    let reads = 0;
+    const outcome = await wakeWithBusyHost(() => ({ pairId: "pair", received: ++reads === 1 ? 100 : 140 }), null);
+    assert.equal(outcome.dials, 1);
+    assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs >= 5_900 && outcome.droppedAfterMs < 8_500);
+    return outcome;
   });
 
   await step("Above 100 agents, an updated client keeps its events after it connects again", async () => {
