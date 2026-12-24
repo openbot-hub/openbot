@@ -643,6 +643,9 @@ The local host also records how the agents are used:
   and column), the number of long tasks, whether it was the main window, and whether this computer
   is a server. It holds no URL, directory, argument, value or text of the user. At most one profile
   starts in 30 minutes, and at most one is sent in 6 hours.
+- **Window crash.** When the process of an OpenBot window stops without a clean exit, the host sends
+  one event, at most once per app start: the kind of stop from a fixed list (such as `crashed` or
+  `oom`) and whether this computer is a server. It holds no address, path, text or crash dump.
 - **Startup time.** Once per start, the host sends how long the start took, rounded: until the
   window could show, until the services were ready, and until the workspace loaded; the name of the
   slowest startup step from a fixed list, and how long each step of that list took; and whether it was the first start since the computer
@@ -1138,8 +1141,9 @@ update server.
 
 Mobile chat, like desktop and web chat, shows the icon of the linked site beside a web link. To get
 it, the phone requests `/favicon.ico` from the site of the link when it shows the message. The request
-contains no conversation text. When the site has no icon, a local symbol shows. Mobile chat does not
-fetch Markdown images when displaying a conversation.
+contains no conversation text. When the site has no icon, a local symbol shows. For a link to
+`github.com`, `www.github.com` or `gist.github.com`, the phone shows a GitHub icon from the app and
+makes no such request. Mobile chat does not fetch Markdown images when displaying a conversation.
 
 Mobile chat can send selected files to the conversation's desktop host through the existing encrypted
 team connection. Text pasted into the input is processed only after the user pastes it. A text paste
