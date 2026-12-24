@@ -83,7 +83,7 @@ const BILLING_REPLY =
 export function hermesReplyFailure(answer: string): { cause: CauseCode; detail: string } | null {
   const text = answer.trim();
   const billing = BILLING_REPLY.exec(text)?.[1];
-  if (billing) return { cause: "billing", detail: billing };
+  if (billing) return { cause: isPlanLimitDiagnostic(billing) ? "usage_limit" : "billing", detail: billing };
   if (!/^[^\n]+\n\nProvider said: HTTP [45]\d\d: [^\n]+$/u.test(text)) return null;
   const report = providerReport(text);
   if (!report?.cause) return null;
@@ -123,7 +123,7 @@ export function hermesFailureReport(data: DynamicRecord, answer: string) {
   const report =
     (typeof data.message === "string" ? providerReport(data.message) : null) ??
     providerReport(answer) ??
-    (isHermesPlanLimit(lastLine) ? null : billingReport(answer));
+    (isHermesPlanLimit(lastLine) || terminalCause(answer) ? null : billingReport(answer));
   const line = report?.detail ?? lastLine;
   const planLimit = isHermesPlanLimit(line);
   const cause =

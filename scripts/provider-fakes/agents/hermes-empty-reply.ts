@@ -32,6 +32,10 @@ const LEGACY_REPLIES = new Map([
     "BILLING_404",
     `${CREDITS_404}\n\nLocal reported that billing, credits, or account entitlement is exhausted for scripted.\nAdd credits or update billing with that provider, then retry.\nYou can switch providers temporarily with /model <model> --provider <provider>.`,
   ],
+  [
+    "BILLING_LIMIT",
+    "Billing or credits exhausted: HTTP 429: You've hit your daily limit · resets in 20h\n\nLocal reported that billing, credits, or account entitlement is exhausted for scripted.\nAdd credits or update billing with that provider, then retry.\nYou can switch providers temporarily with /model <model> --provider <provider>.",
+  ],
   ["QUOTED", `This is an example.\n\n${REFUSAL}`],
   ["FOLLOWUP", `${REFUSAL}\n\nIt works now.`],
   ["WITH_USAGE", REFUSAL],
@@ -53,6 +57,10 @@ const REPORTS = new Map([
   [
     "CREDITS_THEN_LIMIT",
     "Billing or credits exhausted: HTTP 429: Quota used.\n\nYou've reached your monthly Google AI Ultra allowance in third-party apps.",
+  ],
+  [
+    "CREDITS_THEN_LARGE",
+    `The old log has this entry.\n\n${CREDITS_404}\n\nThis conversation (including attachments) has grown too large to send to Local, and Hermes couldn't shrink it enough automatically.`,
   ],
   ["CREDITS_MENTIONED", `The old log says Billing or credits exhausted: HTTP 404: no credits.\n\n${NOT_PROCESSED}`],
   ["THROTTLED", "Local rate-limited every one of 3 attempts — retry later.\n\nProvider said: Capacity reached."],
