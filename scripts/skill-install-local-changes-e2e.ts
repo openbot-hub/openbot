@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -224,6 +225,39 @@ await scenario("A stalled account service does not hold up a new agent", async (
   const lock = await readFile(join(workspace, ".openbot/skills-lock.json"), "utf8");
   assert.ok(lock.includes(detail.id), "The skill is installed.");
   return { waited: "under 12 seconds" };
+});
+
+await scenario("A late install does not bring back the folder of a deleted agent", async (context) => {
+  await context.addAgent("agent-deleted");
+  const list = context.agents();
+  const index = list.findIndex((agent) => agent.id === "agent-deleted");
+  const workspace = list[index]?.workspacePath ?? "";
+  const detail = { ...(await Effect.runPromise(context.library.get(context.skillId))), id: "skill-catalog" };
+  const bundle = await Effect.runPromise(context.library.bundle(context.skillId, 1));
+  await Effect.runPromise(context.newAgentSkills.set({ skillIds: [detail.id] }));
+  const service = new SkillMarketplaceService(
+    {
+      requestAuthorized: (_path, _init, decode) => Effect.sync(() => decode(detail)),
+      downloadAuthorized: () =>
+        Effect.promise(async () => {
+          list.splice(index, 1);
+          await rm(workspace, { recursive: true });
+          return bundle;
+        }),
+      resolveApiUrl: (value) => value,
+    },
+    context.agents,
+    () => Effect.void,
+    context.library,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    context.newAgentSkills,
+  );
+  await Effect.runPromise(service.installForNewAgent("agent-deleted"));
+  assert.equal(existsSync(workspace), false, "The folder stays deleted.");
+  return { folder: "deleted" };
 });
 
 await scenario("B A save from the installed copy that quotes the frontmatter installs", async (context) => {

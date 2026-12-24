@@ -9,7 +9,7 @@ import { createSignal, createStore, createUniqueId, For, onCleanup, onSettled, S
 import { createDragScrollStep } from "../../components/createDragScroll";
 import { SkillMark } from "./MarketplaceParts";
 import type { MarketplaceAgent, MarketplaceModel, MarketplaceSkillRef } from "./marketplace-model";
-import { agentsWith, choosesNewAgents, matches, onNewAgents, useSkillWords } from "./marketplace-skill-state";
+import { agentsWith, choosesNewAgents, matches, useSkillWords } from "./marketplace-skill-state";
 
 export type DialogSkill = MarketplaceSkillRef & { iconUrl?: string | null | undefined };
 
@@ -274,7 +274,7 @@ export function AgentsDialog(props: { model: MarketplaceModel; skill: DialogSkil
     on: {},
     newAgents: null,
   });
-  const newAgentsOn = () => onNewAgents(props.model, skillId);
+  const newAgentsOn = () => props.model.newAgentSkills?.()?.includes(skillId) === true;
   const newAgentsChecked = () => draft.newAgents ?? newAgentsOn();
   const newAgentsChanged = () => newAgentsChecked() !== newAgentsOn();
   const agents = () => props.model.agents();
