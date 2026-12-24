@@ -3717,12 +3717,14 @@ try {
       const value = mailbox.getDelivery(deliveryId)?.delivery.status;
       return value === "completed" || value === "failed" || (value === "queued" && held()) ? value : null;
     });
-    return {
+    const outcome = {
       status,
       held: held(),
       provider: agentOf(agent.id).provider,
       errors: errorsFor(agent.id, since).length,
     };
+    if (status === "queued") await runCauseEffect(service.cancelQueuedMessage(agent.id, deliveryId));
+    return outcome;
   };
 
   await check("a Grok usage limit holds the message, and a spent Grok balance does not", async () => {
@@ -3732,6 +3734,12 @@ try {
     const waits = { status: "queued", held: true, provider: "grok", errors: 0 };
     assert.deepEqual(outcomes, [waits, waits, { status: "failed", held: false, provider: "grok", errors: 1 }]);
     return outcomes;
+  });
+
+  await check("a Grok usage limit moves the message to the automatic backup", async () => {
+    const outcome = await refusedByGrok("case:grok-limit-429", automaticBackups);
+    assert.deepEqual(outcome, { status: "completed", held: false, provider: "claude", errors: 0 });
+    return outcome;
   });
 
   await check("a backup that does not answer before the turn passes the message to the next backup", async () => {
