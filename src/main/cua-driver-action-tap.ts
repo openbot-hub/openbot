@@ -74,6 +74,7 @@ export interface ComputerUseAgentSession {
   lastCallAt: number;
   action: ObservedAction | null;
   pointer: ObservedPointer | null;
+  keptWindowId?: number | null | undefined;
 }
 
 interface ObservedRequest {
@@ -86,6 +87,7 @@ interface ObservedRequest {
   connection: "begins" | "ends" | null;
   typesText: boolean;
   input: boolean;
+  controls: boolean;
   element: ElementTarget | null;
   readScope: WindowReadScope | null;
 }
@@ -97,6 +99,7 @@ interface DriverSession {
 
 interface UsedSession extends DriverSession {
   lastCallAt: number | null;
+  lastControlAt: number | null;
   action: ObservedAction | null;
   pointer: ObservedPointer | null;
 }
@@ -112,6 +115,7 @@ interface AgentTap {
   action: ObservedAction | null;
   pointer: ObservedPointer | null;
   lastCallAt: number | null;
+  keptWindowId: number | null | undefined;
   stoppedThreadIds: Set<string>;
 }
 
@@ -133,18 +137,27 @@ function revivalKey({ connectionId, label }: DriverSession): string {
   return label === null ? driverSessionKey({ connectionId, label }) : JSON.stringify([label]);
 }
 
+const UNUSED = { lastCallAt: null, lastControlAt: null, action: null, pointer: null };
+
 function useSession(agent: AgentTap, session: DriverSession): UsedSession {
   const key = driverSessionKey(session);
-  const used = agent.sessions.get(key) ?? { ...session, lastCallAt: null, action: null, pointer: null };
+  const used = agent.sessions.get(key) ?? { ...session, ...UNUSED };
   agent.sessions.set(key, used);
   return used;
 }
 
-function lastUsedSession(agent: AgentTap, now: number): UsedSession | null {
+function stillUsesDesktop(session: UsedSession, ended: DriverSession, now: number): boolean {
+  const recent = (at: number | null) => at !== null && now - at <= COMPUTER_USE_SESSION_IDLE_MS;
+  if (recent(session.lastControlAt)) return true;
+  if (session.label === null && session.connectionId === ended.connectionId) return false;
+  return recent(session.lastCallAt) && (session.action !== null || session.pointer !== null);
+}
+
+function lastUsedSession(agent: AgentTap, ended: DriverSession, now: number): UsedSession | null {
   let last: UsedSession | null = null;
   for (const session of agent.sessions.values()) {
-    if (session.lastCallAt === null || now - session.lastCallAt > COMPUTER_USE_SESSION_IDLE_MS) continue;
-    if (last === null || session.lastCallAt >= (last.lastCallAt ?? 0)) last = session;
+    if (!stillUsesDesktop(session, ended, now)) continue;
+    if (last === null || (session.lastCallAt ?? 0) >= (last.lastCallAt ?? 0)) last = session;
   }
   return last;
 }
@@ -181,6 +194,7 @@ const NOTHING: ObservedRequest = {
   connection: null,
   typesText: false,
   input: false,
+  controls: false,
   element: null,
   readScope: null,
 };
@@ -218,6 +232,22 @@ const INPUT_TOOLS = new Set([
   "type_text",
   "press_key",
   "hotkey",
+]);
+
+const CONTROL_TOOLS = new Set([
+  ...INPUT_TOOLS,
+  "set_value",
+  "invoke_menu",
+  "page",
+  "run_script",
+  "browser_navigate",
+  "browser_click",
+  "browser_type",
+  "browser_select",
+  "browser_dialog",
+  "browser_set_input_files",
+  "browser_download",
+  "browser_pointer",
 ]);
 
 function readRequest(line: string, at: number, screenshotWidth: (windowId: number) => number | null): ObservedRequest {
@@ -258,6 +288,7 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
     pointer: readPointer(tool, args, at, screenshotWidth),
     typesText: tool === TYPE_TEXT_TOOL,
     input: INPUT_TOOLS.has(tool),
+    controls: CONTROL_TOOLS.has(tool),
     element: elementOf(tool, args, sessionId, at),
     readScope,
   };
@@ -265,7 +296,12 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
 
 const START_SESSION_TOOL = "start_session";
 const END_SESSION_TOOL = "end_session";
-const SESSION_TOOLS: ReadonlySet<string> = new Set([START_SESSION_TOOL, END_SESSION_TOOL, "list_sessions"]);
+const SESSION_TOOLS: ReadonlySet<string> = new Set([
+  START_SESSION_TOOL,
+  END_SESSION_TOOL,
+  "get_session",
+  "list_sessions",
+]);
 const GET_CONFIG_TOOL = "get_config";
 const RUN_STEPS_TOOL = "run_steps";
 const TYPE_TEXT_TOOL = "type_text";
@@ -277,13 +313,14 @@ function readSteps(
   at: number,
   screenshotWidth: (windowId: number) => number | null,
   sessionId: string | null,
-): Pick<ObservedRequest, "action" | "pointer" | "typesText" | "input" | "element"> {
+): Pick<ObservedRequest, "action" | "pointer" | "typesText" | "input" | "controls" | "element"> {
   let context = windowOf(args);
   let action: ObservedAction | null = null;
   let pointer: ObservedPointer | "unplaced" | null = null;
   let element: ElementTarget | null = null;
   let typesText = false;
   let input = false;
+  let controls = false;
   for (const raw of Array.isArray(args.steps) ? args.steps : []) {
     const step = readStep(raw);
     if (!step) continue;
@@ -302,8 +339,9 @@ function readSteps(
     }
     typesText ||= step.tool === TYPE_TEXT_TOOL;
     input ||= INPUT_TOOLS.has(step.tool);
+    controls ||= CONTROL_TOOLS.has(step.tool);
   }
-  return { action, pointer, typesText, input, element };
+  return { action, pointer, typesText, input, controls, element };
 }
 
 function readStep(raw: unknown): { tool: string; args: DynamicRecord } | null {
@@ -898,6 +936,7 @@ export class CuaDriverActionTap {
         lastCallAt: agent.lastCallAt,
         action: agent.action,
         pointer: agent.pointer,
+        keptWindowId: agent.keptWindowId,
       });
     }
     return sessions.sort((left, right) => right.lastCallAt - left.lastCallAt);
@@ -966,11 +1005,8 @@ export class CuaDriverActionTap {
   }
 
   #forgetActivity(agent: AgentTap): void {
-    for (const session of agent.sessions.values()) {
-      session.lastCallAt = null;
-      session.action = null;
-      session.pointer = null;
-    }
+    for (const session of agent.sessions.values()) Object.assign(session, UNUSED);
+    agent.keptWindowId = undefined;
     agent.lastCallAt = null;
     agent.action = null;
     agent.pointer = null;
@@ -1078,6 +1114,7 @@ export class CuaDriverActionTap {
       action: null,
       pointer: null,
       lastCallAt: null,
+      keptWindowId: undefined,
       stoppedThreadIds,
     };
     server.on("error", (error) =>
@@ -1097,9 +1134,11 @@ export class CuaDriverActionTap {
     if (request.session) {
       const used = useSession(agent, request.session);
       used.lastCallAt = at;
+      if (request.controls) used.lastControlAt = at;
       used.action = request.action ?? used.action;
       if (request.pointer) used.pointer = request.pointer === "unplaced" ? null : request.pointer;
     }
+    if (request.action || request.pointer) agent.keptWindowId = undefined;
     if (request.action) {
       agent.action = request.action;
       this.#actionAgent = agent;
@@ -1111,9 +1150,11 @@ export class CuaDriverActionTap {
     if (!wasActive) this.#announceSessions();
   }
 
-  #endedAgentSession(agent: AgentTap): void {
-    const other = lastUsedSession(agent, this.#now());
+  #endedAgentSession(agent: AgentTap, ended: DriverSession): void {
+    const other = lastUsedSession(agent, ended, this.#now());
     if (other) {
+      if (agent.action !== other.action || agent.pointer !== other.pointer)
+        agent.keptWindowId = other.action?.windowId ?? null;
       agent.lastCallAt = other.lastCallAt;
       agent.action = other.action;
       agent.pointer = other.pointer;
@@ -1230,8 +1271,14 @@ export class CuaDriverActionTap {
         ? (answer: DynamicRecord) => this.#keepSnapshot(sessionId, readScope, answer)
         : undefined;
       const sessionRefused =
-        agent && session ? (heldByOther: boolean) => forgetRefusedSession(agent, session, heldByOther) : undefined;
-      const sessionEnded = agent && tool === END_SESSION_TOOL ? () => this.#endedAgentSession(agent) : undefined;
+        agent && session
+          ? (heldByOther: boolean) => {
+              forgetRefusedSession(agent, session, heldByOther);
+              if (!heldByOther && tool !== START_SESSION_TOOL) this.#endedAgentSession(agent, session);
+            }
+          : undefined;
+      const sessionEnded =
+        agent && session && tool === END_SESSION_TOOL ? () => this.#endedAgentSession(agent, session) : undefined;
       const screenLocked = tool !== null && takesWindowPicture(tool) && this.#screenLocked();
       const call: PendingCall | null =
         tool === null

@@ -358,11 +358,14 @@ Each agent gets its own MCP configuration (`mcpServerConfig(agentId)`) and its o
 (`tap-<first 12 hex of sha256(agentId)>.sock`), so the tap knows which agent sends each call.
 `computerUseSessions()` lists the agents with a call in the past 60 s. `onComputerUseSessionsChanged`
 tells the listeners when an agent starts or ends a session. The session tools (`start_session`,
-`end_session` and `list_sessions`) do not count as calls: an agent that checks whether its session
+`end_session`, `get_session` and `list_sessions`) do not count as calls: an agent that checks whether its session
 ended must not keep its rim and its tray item for 60 s more (#35572). When the driver answers an
 agent's `end_session` with success, the tap clears that agent's activity at once, as the tray's stop
-does. When the agent made a call in another of its driver sessions in the past 60 s, the rim goes to the
-window of that session instead. A call after the `end_session` shows the rim again.
+does. The agent stays active only when another of its driver sessions, in the
+past 60 s, controlled the desktop or a browser tab, or named a window. A read in the session with no name
+of the same connection does not count: agents mix such reads with calls that have a name. The rim then
+goes to the window of the other session, and never stays on the window of the ended one. A call that the
+driver refuses because its session ended has the same effect as `end_session`. A call after the `end_session` shows the rim again.
 
 `chooseTargets` gives one rim and one cursor to each active session, newest first, up to
 `COMPUTER_USE_HIGHLIGHT_LIMIT` (8). It reads `list_windows` once for all sessions, so 100 agents

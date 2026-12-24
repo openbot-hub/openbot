@@ -452,6 +452,15 @@ async function sessionToolsCase(runtime: CuaDriverRuntime) {
     await call(client, "end_session", { session: "two" });
     const pidAfterFirstEnd = lastPid();
     await call(client, "end_session", { session: "one" });
+    const activeAfterBothEnd = lastCallAt() !== null;
+    await call(client, "start_session");
+    await call(client, PROBE_TOOL);
+    await call(client, PROBE_TOOL, { session: "three", pid: 43_003 });
+    await call(client, "end_session", { session: "three" });
+    const activeAfterUnnamedRead = lastCallAt() !== null;
+    await call(client, "get_session", { session: "three" });
+    const activeAfterGetSession = lastCallAt() !== null;
+    const refused = await call(client, PROBE_TOOL, { session: "three", pid: 43_003 });
     return {
       callsWorked: [listed, ended, started, probedAgain].every((answer) => answer.ok),
       activeAfterProbe: afterProbe !== null,
@@ -460,7 +469,11 @@ async function sessionToolsCase(runtime: CuaDriverRuntime) {
       activeAfterStart: afterStart !== null,
       activeAfterNextProbe,
       otherSessionKeepsItsApp: pidAfterFirstEnd === 43_001,
-      activeAfterBothEnd: lastCallAt() !== null,
+      activeAfterBothEnd,
+      activeAfterUnnamedRead,
+      activeAfterGetSession,
+      endedSessionRefusesCalls: !refused.ok,
+      activeAfterRefusedCall: lastCallAt() !== null,
     };
   } finally {
     await client.close().catch(() => undefined);
@@ -477,6 +490,10 @@ function sessionToolsFailures(result: Awaited<ReturnType<typeof sessionToolsCase
     !result.activeAfterNextProbe && "a call after end_session did not show the agent as active",
     !result.otherSessionKeepsItsApp && "the end of one session cleared another live session of the agent",
     result.activeAfterBothEnd && "the agent stayed active after the end of both sessions",
+    result.activeAfterUnnamedRead && "a read with no session name kept the agent active after its end_session",
+    result.activeAfterGetSession && "get_session counted as Computer Use activity",
+    !result.endedSessionRefusesCalls && "the driver accepted a call in an ended session",
+    result.activeAfterRefusedCall && "a call that the driver refused kept the agent active",
   ].filter((failure): failure is string => typeof failure === "string");
 }
 

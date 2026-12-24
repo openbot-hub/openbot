@@ -149,7 +149,7 @@ export function chooseTargets({
     const action = session.action && recent(session.action.at, COMPUTER_USE_ACTION_MAX_AGE_MS) ? session.action : null;
     const pointer =
       session.pointer && recent(session.pointer.at, COMPUTER_USE_ACTION_MAX_AGE_MS) ? session.pointer : null;
-    const target = targetIn(view, action, previous.get(session.agentId) ?? null, pointer);
+    const target = targetIn(view, action, keptWindow(session, previous.get(session.agentId)), pointer);
     if (!target) continue;
     const cursor = pointer && recent(pointer.at, COMPUTER_USE_CURSOR_MAX_AGE_MS) ? pointerIn(pointer, view.all) : null;
     highlights.push({ agentId: session.agentId, target, pointer: cursor });
@@ -157,10 +157,20 @@ export function chooseTargets({
   return highlights;
 }
 
+type KeptWindow = Pick<ComputerUseHighlightTarget, "windowId">;
+
+function keptWindow(
+  { keptWindowId }: ComputerUseAgentSession,
+  previous: ComputerUseHighlightTarget | undefined,
+): KeptWindow | null {
+  if (keptWindowId === undefined) return previous ?? null;
+  return keptWindowId === null ? null : { windowId: keptWindowId };
+}
+
 function targetIn(
   view: WindowView,
   action: ObservedAction | null,
-  previous: ComputerUseHighlightTarget | null,
+  previous: KeptWindow | null,
   pointer: ObservedPointer | null | undefined,
 ): ComputerUseHighlightTarget | null {
   const named = desktopPointAction(view.plain, pointer, action) ?? action;
@@ -188,7 +198,7 @@ function contains(bounds: Rectangle, x: number, y: number): boolean {
 function actedWindow(
   candidates: readonly DriverWindow[],
   action: ObservedAction | null,
-  previous: ComputerUseHighlightTarget | null,
+  previous: KeptWindow | null,
 ): DriverWindow | null {
   if (!action) return null;
   const exact = candidates.find((window) => window.windowId === action.windowId);
