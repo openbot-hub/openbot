@@ -41,6 +41,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Effect, Result, Schema } from "effect";
 import { onlyAcknowledgesRequest } from "./agent/plan-continuation";
+import { answerTurnIds, earlierRunTurnIds } from "./agent/routine-run-answer";
 import { isRoutineRunOutcome, type RoutineRunOutcome } from "./agent/routine-run-outcome";
 import {
   AttachmentFiles,
@@ -380,11 +381,18 @@ interface StoredReaction {
   updatedAt: string;
 }
 
+export interface UnsavedMessageThread {
+  makeRoom(): void;
+  save(): void;
+  saved(): void;
+}
+
 interface EnqueueInput {
   channelId?: string;
   messaging?: MessagingOrigin;
   messagingReturn?: MessagingOrigin;
   taskId?: string;
+  unsavedThread?: UnsavedMessageThread;
   senderTaskId?: string;
   senderChannelId?: string;
   heldRequestIds?: readonly string[];
@@ -1076,6 +1084,7 @@ export class MailboxStore {
       try {
         validateRecipients();
         if (input.reminder && !input.reminder.current()) throw new Error(sourceText("error.agent.followUpsStale"));
+        input.unsavedThread?.makeRoom();
       } catch (error) {
         yield* removeTransfers;
         throw error;
@@ -1134,7 +1143,14 @@ export class MailboxStore {
       for (const delivery of deliveries) this.#changes.deliveryIds.add(delivery.id);
       for (const draft of usedDrafts) this.#changes.draftIds.add(draft.id);
       try {
-        this.#persist();
+        const thread = input.unsavedThread;
+        if (thread) {
+          withTransaction(this.#database.connection, () => {
+            thread.save();
+            this.#persist();
+          });
+          this.#clearChanges();
+        } else this.#persist();
       } catch (error) {
         const deliveryIds = new Set(deliveries.map((delivery) => delivery.id));
         this.#state.messages = this.#state.messages.filter((candidate) => candidate.id !== messageId);
@@ -1150,6 +1166,7 @@ export class MailboxStore {
         yield* removeTransfers;
         throw error;
       }
+      input.unsavedThread?.saved();
       yield* this.#files.removeAttachmentDirectories(usedDrafts.map((draft) => draft.path)).pipe(Effect.ignore);
       return this.#receipt(messageId);
     } catch (cause) {
@@ -3982,9 +3999,13 @@ export class MailboxStore {
     return root ? this.#context(root) : null;
   }
 
-  routineRunTurns(deliveryId: string): { turnIds: string[]; waiting: boolean } | null {
+  routineRunTurns(deliveryId: string): { turnIds: string[]; earlierTurnIds: string[]; waiting: boolean } | null {
     const start = this.#deliveryById(deliveryId);
-    if (!start?.turnId) return null;
+    if (!start) return null;
+    const run = { delivery: start, planContinuation: start.planContinuation };
+    const earlierTurnIds = earlierRunTurnIds(run);
+    const ownTurnIds = answerTurnIds(run).filter((turnId) => !earlierTurnIds.includes(turnId));
+    if (!start.turnId && earlierTurnIds.length === 0) return null;
     const agentId = start.recipientAgentId;
     const sourceTurnIds = this.#sourceTurnIds();
     const add = <T>(map: Map<string, T[]>, key: string, value: T) => {
@@ -4005,7 +4026,11 @@ export class MailboxStore {
         add(updatesFrom, `${message.sender.agentId}:${turnId}`, message);
     }
     const read: { turnId: string; createdAt: string }[] = [];
-    const turns = new Set([start.turnId, ...(start.resumeAfterUsageLimit?.previousTurnIds ?? [])]);
+    const turns = new Set([
+      ...(start.turnId ? [start.turnId] : []),
+      ...earlierTurnIds,
+      ...(start.resumeAfterUsageLimit?.previousTurnIds ?? []),
+    ]);
     const checked = new Set<string>();
     let waiting = false;
     let found = true;
@@ -4045,7 +4070,7 @@ export class MailboxStore {
       }
     }
     read.sort((first, second) => second.createdAt.localeCompare(first.createdAt));
-    return { turnIds: [...read.map((entry) => entry.turnId), start.turnId], waiting };
+    return { turnIds: [...read.map((entry) => entry.turnId), ...ownTurnIds], earlierTurnIds, waiting };
   }
 
   markStarting = Effect.fn("MailboxStore.markStarting")(function* (

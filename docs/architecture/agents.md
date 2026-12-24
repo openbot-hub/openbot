@@ -2087,6 +2087,24 @@ recovery after a dropped stream do not look at waits of other messages (#35323).
 `start_task` task also counts for the main chat (`AgentTasks.reportsToMainChat`), because each such task
 reports there when its turn ends on the wait, also when a routine started the task.
 
+A run of an agent routine in its background thread also continues, but only on proof (#15210). When the run ends
+with an answer and its own plan has open steps, OpenBot asks the finish check. Only a "continue" verdict with a gap
+starts one more turn (`considerRoutineRun`), at most 3 times (`ROUTINE_RUN_LIMIT`). Each other verdict, no verdict, or
+an agent with no finish check ends the run as before, because nobody watches the cost of a run. A plan of an
+earlier run does not count. A run with no open plan step gets no check. The note
+(`routineRunContinuationPrompt`) tells the agent to check what it already sent and to end with the complete report,
+because only the last answer goes to the source chat. After a limit, or a continuation with no tool step and the
+same open steps, the thread and the source chat show "The agent stopped with open steps in its plan".
+The answer of a run is the answer of its last turn. When that turn is quiet, has only a filler, fails, or does not
+start, it is the last real answer of an earlier turn of the same run (`routine-run-answer.ts`). Each reader uses this
+rule: the source chat, the chat-app destination, the next agent of a flow, the OpenBot MCP server, and a wait that a
+run ends. When a continued run ends outside a turn, `continuedRunEnded` returns the missing report. A failed run still
+stops its flow. A run that the user stopped gives no answer. The report also has the files of all turns of the run.
+A stop between two turns (during the check, or while the next turn waits) cancels the run, from the run card and from
+the thread. A cancelled or deleted run does not continue: `#mayContinueNow` and the queue (`routineRunOpen`) check it.
+Channel routines, workflow steps, a run that works in the main chat for an older client, and a run that continues a
+wait do not continue in this way.
+
 A direct request from another agent gets no next-step continuation and no finish check, with one exception (#24804).
 When the turn did no work and the agent only acknowledged the request ("Understood. I will do it now."), the
 acknowledgement went back as the result. The agent that asked then waited for nothing and stopped with

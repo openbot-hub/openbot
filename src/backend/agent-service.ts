@@ -437,6 +437,7 @@ import { runRoutineCheckScript } from "./agent/routine-check-script";
 import { RoutineModels } from "./agent/routine-models";
 import {
   type FollowsUpOwnAnswer,
+  isEmptyRunAnswer,
   isNoUpdateAnswer,
   quietRoutineRun,
   quietTeammateDelivery,
@@ -449,6 +450,7 @@ import {
   routineReportCheckPrompt,
 } from "./agent/routine-report-check";
 import { type RoutineReport, RoutineReportRetries } from "./agent/routine-report-retries";
+import { answerTurnIds, earlierRunTurnIds } from "./agent/routine-run-answer";
 import {
   type RoutineMutationOptions,
   RoutineOperationFailed,
@@ -886,6 +888,8 @@ interface WorkflowModelInput {
   effort: AgentReasoningEffort | null;
   light?: boolean;
 }
+
+const TURN_CLOSED_POLL = "50 millis";
 
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
@@ -1555,6 +1559,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         listAgents: () => this.listAgents(),
         excludedAgents: () => new Set([...this.#duplication.pendingAgents(), ...this.#removal.deleting()]),
         isRunning: () => this.#initialized && !this.#stopping,
+        continuedRunEnded: (deliveryId) => {
+          const turnId = this.#mailbox.getDelivery(deliveryId)?.delivery.turnId;
+          const turnClosed = Effect.sync(() => !turnId || !this.#turn.isCompleting(turnId)).pipe(
+            Effect.repeat({ until: (closed) => closed, schedule: Schedule.spaced(TURN_CLOSED_POLL) }),
+          );
+          Effect.runFork(
+            turnClosed.pipe(Effect.andThen(this.#recoverRoutineReport(deliveryId)), Effect.forkIn(this.#scope)),
+          );
+        },
         usageLimited: (agentId, routineId) =>
           this.#routineAtLimit(agentId, routineId) ??
           (!this.#usageLimits.mayDrain(agentId) &&
@@ -2893,6 +2906,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 ),
             { discard: true },
           ),
+        routineRunOpen: (deliveryId) => {
+          const run = this.#routines.runForDelivery(deliveryId);
+          return run !== null && run.status !== "cancelled";
+        },
         turnRestarting: (turnId) => this.#turn.forgetEnded(turnId),
         stopNote: (threadId) => this.#turn.stopNote(threadId),
         runsAgainAfterEmptyAnswer: (deliveryId) => this.#turn.runsAgainAfterEmptyAnswer(deliveryId),
@@ -10104,19 +10121,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     timezone: string | undefined,
     fromChrome: boolean,
   ): Effect.fn.Return<AgentTask, AgentLifecycleFailed> {
-    const task = yield* lifecycleStep("start task", () => {
+    const taskId = yield* lifecycleStep("start task", () => {
       if (!this.listAgents().some((agent) => agent.id === input.agentId))
         throw new Error(sourceText("error.agent.unknown", { id: input.agentId }));
       const firstDraft = input.attachmentDraftIds?.[0];
       const titleText = input.text.trim() || (firstDraft ? (this.#mailbox.draftName(firstDraft) ?? "") : "");
-      return this.#tasks.create(input.agentId, titleText, "user");
+      return this.#tasks.prepareThread(input.agentId, titleText, input.text);
     });
-    const titleRequest = this.#tasks.startNaming(task, input.text);
-    this.#tasks.changed(task.agentId);
     yield* this.sendMessage(
       {
-        agentId: task.agentId,
-        taskId: task.taskId,
+        agentId: input.agentId,
+        taskId,
         text: input.text,
         ...(input.attachmentDraftIds ? { attachmentDraftIds: input.attachmentDraftIds } : {}),
         ...(input.clientMessageId ? { clientMessageId: input.clientMessageId } : {}),
@@ -10127,12 +10142,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     ).pipe(
       Effect.tapError(() =>
         Effect.sync(() => {
-          this.#tasks.discard(task);
-          this.#tasks.changed(task.agentId);
+          if (!this.#tasks.has(input.agentId, taskId)) return;
+          this.#tasks.discard(this.#tasks.require(input.agentId, taskId));
+          this.#tasks.changed(input.agentId);
         }),
       ),
+      Effect.ensuring(Effect.sync(() => this.#tasks.forgetUnsavedThread(taskId))),
     );
-    this.#nameThread(task, titleRequest);
+    const task = yield* lifecycleStep("start task", () => this.#tasks.require(input.agentId, taskId));
+    this.#nameThread(task, this.#tasks.startNaming(task, input.text));
     return this.#tasks.publicTask(task);
   }).bind(this);
 
@@ -10351,6 +10369,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#stopTask(input, true, true);
   }
 
+  #cancelRunBetweenTurns(agentId: string, taskId: string): void {
+    const deliveryId = this.#planContinuation.routineDeliveryOf(agentId, taskId);
+    const context = deliveryId === null ? null : this.#mailbox.getDelivery(deliveryId);
+    if (deliveryId === null || context?.delivery.status !== "running") return;
+    const { turnId } = context.delivery;
+    if (context.planContinuation?.queued || (turnId && this.#turn.isCompleting(turnId)))
+      this.#routines.cancelRunOfDelivery(deliveryId);
+  }
+
   readonly #stopTask = Effect.fn("AgentService.stopTask")(function* (
     this: AgentService,
     input: AgentTaskInput,
@@ -10360,6 +10387,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const task = yield* lifecycleStep("find task", () => this.#tasks.require(input.agentId, input.taskId));
     if (byUser) this.#tasks.stoppedByUser(task);
     if (this.#meet) yield* this.#meet.stopTask(task.taskId);
+    this.#cancelRunBetweenTurns(task.agentId, task.taskId);
     yield* this.#drain.endPlanContinuation(task.agentId, task.taskId);
     this.#turn.endReportChecks(task.taskId);
     const waiting = this.#mailbox.waitingUserMessages(task.agentId, task.taskId);
@@ -10882,13 +10910,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* lifecycleStep("validate message recipient", validateRecipient);
     const takeoverAnswer = lateAnswer === "takeover";
     const taskId = input.taskId;
-    const task = taskId
-      ? yield* lifecycleStep("find message task", () => this.#tasks.requireOpen(agent.id, taskId))
-      : null;
+    const unsavedThread = taskId ? this.#tasks.unsavedThread(agent.id, taskId) : null;
+    const openTask =
+      taskId && !unsavedThread
+        ? yield* lifecycleStep("find message task", () => this.#tasks.requireOpen(agent.id, taskId))
+        : null;
     const receipt = yield* this.#mailbox
       .enqueue({
         ...enqueuedSender(sender),
-        ...(task ? { taskId: task.taskId } : {}),
+        ...(openTask ? { taskId: openTask.taskId } : {}),
+        ...(taskId && unsavedThread ? { taskId, unsavedThread } : {}),
         recipientAgentIds: [agent.id],
         text: input.text,
         draftIds: input.attachmentDraftIds ?? [],
@@ -10902,6 +10933,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .pipe(
         Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "enqueue message", cause: failure.cause })),
       );
+    const task =
+      unsavedThread && taskId
+        ? yield* lifecycleStep("find message task", () => this.#tasks.require(agent.id, taskId))
+        : openTask;
     const [queued] = receipt.deliveries;
     const delivery = queued ? this.#mailbox.getDelivery(queued.id) : null;
     if (!delivery)
@@ -11451,6 +11486,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#tasks.turnStoppedByUser(agentId, turnId);
       }
       const taskId = executionThreadId ? this.#tasks.taskForThread(executionThreadId) : null;
+      if (taskId !== null) this.#cancelRunBetweenTurns(agentId, taskId);
       const endContinuation =
         executionThreadId && taskId === null ? Effect.void : this.#drain.endPlanContinuation(agentId, taskId);
       const stop = this.#interruptTurn(
@@ -11562,14 +11598,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       )
         return true;
     }
-    const turnClient = this.#turn.turnClient(turnId);
-    if (
-      !mayStop &&
-      (this.#providers.ownProcessGone(agent) || this.#turnWaitsAfterProviderExit(agentId, turnId)) &&
-      !turnClient?.running &&
-      !this.#turn.isCompleting(turnId) &&
-      !this.#turn.hasEnded(turnId)
-    ) {
+    const turnClient = this.#runningTurnClient(turnId);
+    if (!turnClient && (this.#providers.ownProcessGone(agent) || this.#turnWaitsAfterProviderExit(agentId, turnId))) {
+      if (this.#turn.isCompleting(turnId) || this.#turn.hasEnded(turnId) || (mayStop && !mayStop())) return false;
+      this.#closeCardsOfTurn(agent, turnId, executionThreadId);
       const settled = yield* this.#settleTurnWithoutProvider(agentId, turnId, executionThreadId);
       if (settled)
         logger.warn("Stop found a turn whose provider process is gone. It ended as interrupted.", {
@@ -11578,9 +11610,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         });
       return settled;
     }
-    const client = yield* lifecycleStep("find interrupt provider", () =>
-      this.#providers.requireReadyClientForAgent(agent),
-    );
+    const client =
+      turnClient ??
+      (yield* lifecycleStep("find interrupt provider", () => this.#providers.requireReadyClientForAgent(agent)));
     let targetThreadId: string | null | undefined = executionThreadId;
     if (mayStop || !executionThreadId) {
       const owner = this.#conversation.snapshotWithTurn(agentId, turnId);
@@ -11635,6 +11667,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     return true;
   }, Effect.uninterruptible);
+
+  #runningTurnClient(turnId: string): AgentClient | null {
+    const client = this.#turn.turnClient(turnId);
+    return client?.running ? client : null;
+  }
+
+  #closeCardsOfTurn(agent: AgentSummary, turnId: string, executionThreadId: string | undefined): void {
+    const threadId = executionThreadId ?? this.#conversation.snapshotWithTurn(agent.id, turnId)?.threadId;
+    const session = this.#turn.turnSession(turnId) ?? this.#runningSession(agent, threadId, turnId);
+    if (session) this.#attention.clearForTurn(session, turnId, false);
+  }
 
   #turnWaitsAfterProviderExit(agentId: string, turnId: string): boolean {
     return this.#mailbox
@@ -11761,7 +11804,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       if (!snapshot.threadId || !turnId) continue;
       const savedAgent = this.#store.get(agentId);
       const agent = savedAgent && this.#threadAgent(savedAgent, snapshot.threadId);
-      const client = agent ? this.#providers.clientForAgent(agent) : null;
+      const client = this.#runningTurnClient(turnId) ?? (agent ? this.#providers.clientForAgent(agent) : null);
       const session = agent ? this.#runningSession(agent, snapshot.threadId, turnId) : undefined;
       if (!client || !session) continue;
       this.#images.interrupt(agentId, session, turnId);
@@ -11948,30 +11991,40 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const run = this.#routines.runForDelivery(deliveryId);
     if (!run || run.status === "cancelled") return;
     const route = this.#routines.cards.route(run);
-    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
-    if (!route || (!route.returnAnswer && !late) || delivery?.status !== "completed" || !delivery.turnId) return;
-    const turnId = late?.turnId ?? delivery.turnId;
+    const context = this.#mailbox.getDelivery(deliveryId);
+    if (!route || (!route.returnAnswer && !late) || !context) return;
+    if (!late && context.delivery.status !== "completed" && earlierRunTurnIds(context).length === 0) return;
+    const turnIds = late ? [late.turnId] : answerTurnIds(context);
+    if (turnIds.length === 0) return;
     const thread = this.#tasks.threadOfRoutine(run.agentId, run.routineId);
     if (thread?.taskId !== route.taskId || thread.taskId !== this.#mailbox.taskIdForDelivery(deliveryId)) return;
     this.#conversation.registerTaskThread(run.agentId, thread.threadId);
     if (!late) this.#boot.refreshBackfilledConversation(run.agentId, thread.threadId);
     let worker = this.#conversation.ensureSnapshot(run.agentId, thread.threadId);
-    const inWindow = worker.messages.some((message) => message.turnId === turnId && message.author === "assistant");
+    const inWindow = worker.messages.some(
+      (message) => message.turnId === late?.turnId && message.author === "assistant",
+    );
     const olderTurn = late !== undefined && !inWindow;
     if (olderTurn)
-      worker = { ...worker, messages: this.#store.database.readTurnAssistantMessages(run.agentId, turnId) };
-    const answers = worker.messages.filter(
-      (message) => message.turnId === turnId && message.author === "assistant" && message.status === "completed",
-    );
-    if (answers.some((message) => message.itemType === ROUTINE_REPORTED_ANSWER_ITEM_TYPE)) return;
-    const answer = answers.findLast(isAgentAnswer) ?? answers.findLast((message) => message.attachments?.length);
-    if (!answer || isNoUpdateAnswer(answer.text)) return;
+      worker = { ...worker, messages: this.#store.database.readTurnAssistantMessages(run.agentId, late.turnId) };
+    const isEmpty = turnIds.length > 1 ? isEmptyRunAnswer : isNoUpdateAnswer;
+    let answer: ConversationMessage | undefined;
+    for (const turnId of turnIds) {
+      const answers = worker.messages.filter(
+        (message) => message.turnId === turnId && message.author === "assistant" && message.status === "completed",
+      );
+      if (answers.some((message) => message.itemType === ROUTINE_REPORTED_ANSWER_ITEM_TYPE)) return;
+      answer = answers.findLast(isAgentAnswer) ?? answers.findLast((message) => message.attachments?.length);
+      if (answer && !isEmpty(answer.text)) break;
+      answer = undefined;
+    }
+    if (!answer) return;
     const posted = late
       ? yield* this.#postRoutineReport(run, route, answer, worker)
       : yield* this.#routineAnswered(run.agentId, deliveryId, answer, worker);
     if (!posted) return;
     const eventType = "routine.report-recovered";
-    const detail = { runId: run.id, turnId };
+    const detail = { runId: run.id, turnId: answer.turnId };
     if (olderTurn)
       this.#store.database.persistConversationChanges({
         agentId: run.agentId,
