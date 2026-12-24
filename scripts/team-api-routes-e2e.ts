@@ -26266,7 +26266,7 @@ try {
           ["later-3", "Page four is empty."],
           ["later-4", "Page five is empty."],
           ["later-5", "Page six is empty."],
-          ["later-6", `[long answer]\n${longText}\n\nThe end.`],
+          ["later-6", `[long answer]\nEnd with one sentence that says that the full answer is in the chat.\n${longText}\n\nThe end.`],
           ["later-7", "Page seven has one file."],
         ]),
         sharedAnswers().slice(answeredBefore),
