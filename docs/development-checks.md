@@ -264,9 +264,9 @@ renderer bundles it. Then it selects the lanes:
 
 A path every workspace reads (`package.json`, `bun.lock`, `bunfig.toml`, `.nvmrc`, `tsconfig*.json`, `biome.json`,
 `biome.full.json`, `.github/`, `packages/`, `tools/`, `patches/`, `vendor/`) runs every lane except `browser`,
-`provider`, `remote`, `schema`, `api_tests`, `storybook`, `mobile_charts` and `mobile_ota`. Those run only for the paths in the table, `bun.lock`, `patches/`, `.nvmrc`,
+`provider`, `remote`, `schema`, `api_tests`, `team_api`, `storybook`, `mobile_charts` and `mobile_ota`. Those run only for the paths in the table, `bun.lock`, `patches/`, `.nvmrc`,
 `bunfig.toml`, `ci.yml` and `setup-bun`. `bun run check:ci-lanes` (CI job Check) bundles the tests of `browser`,
-`provider`, `remote`, `api_tests`, `mobile_charts` and `mobile_ota`, and names each file that they load and the pattern of the lane does not have. Add these
+`provider`, `remote`, `api_tests`, `team_api`, `mobile_charts` and `mobile_ota`, and names each file that they load and the pattern of the lane does not have. Add these
 files to the pattern. The step has `continue-on-error`, because an import that merged before can make the
 check fail on a pull request that did not change it, and on `main` it would stop the Cloudflare deployment.
 Until the pattern has the file, a pull request that changes only that file skips the test, and the push to
