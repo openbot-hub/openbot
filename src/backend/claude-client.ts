@@ -186,6 +186,7 @@ import {
   mcpAgentParam,
   providerMcpServerName,
   usableMcpServers,
+  withSavedCommandNames,
 } from "./mcp-provider-shapes";
 import { type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
 import { MAX_RUNS, untakenRunId } from "./message-run-ids";
@@ -2649,7 +2650,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : null;
     const mcpRelays: StdioMcpRelay[] = [];
     const closeMcpRelays = closeClaudeMcpRelays(mcpRelays);
-    const claudeServers =
+    const relayedServers =
       handoff && !config.workspaceOnly
         ? yield* relayClaudeStdioMcpServers(
             handoff.servers,
@@ -2662,6 +2663,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             mcpRelays,
           ).pipe(Effect.onError(() => closeMcpRelays))
         : handoff?.servers;
+    const claudeServers = relayedServers && withSavedCommandNames(relayedServers, usable ?? []);
     const mcpConfigFile =
       claudeServers && stateDirectory && !sideloadFlagsRefused && Object.keys(claudeServers).length > 0
         ? yield* writeClaudeMcpConfig(stateDirectory, threadId, claudeServers).pipe(

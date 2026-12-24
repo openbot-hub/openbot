@@ -94,6 +94,7 @@ export type UsableMcpServer =
   | {
       config: McpServerConfig;
       command: string;
+      commandName?: string;
       args: string[];
       workingDirectory: string;
       path: string | null;
@@ -107,6 +108,7 @@ export type UsableMcpServer =
   | {
       config: McpServerConfig;
       command?: undefined;
+      commandName?: undefined;
       args?: undefined;
       workingDirectory?: undefined;
       path?: undefined;
@@ -178,19 +180,19 @@ export const usableMcpServer = Effect.fnUntraced(function* (
       authorization: null,
       proxied: false,
     };
-  const command =
-    (yield* resolveMcpCommand(config, path)) ??
-    tools.commandAliases[config.command.trim()] ??
-    currentManagedCommand(config.command, tools);
+  const found = yield* resolveMcpCommand(config, path);
+  const command = found ?? tools.commandAliases[config.command.trim()] ?? currentManagedCommand(config.command, tools);
   if (!command)
     return {
       config,
       error: sourceText("error.backend.mcpCommandNotFound", { command: config.command }),
       reason: "command_not_found",
     };
+  const commandName = commandNameOnPath(config, found, path);
   return {
     config,
     command,
+    ...(commandName ? { commandName } : {}),
     args: yield* withDockerInit(command, config.args, {
       ...process.env,
       ...mcpEnvironment(config),
@@ -203,6 +205,12 @@ export const usableMcpServer = Effect.fnUntraced(function* (
     proxied: false,
   };
 });
+
+function commandNameOnPath(config: McpServerConfig, found: string | null, path: string | null): string | null {
+  const name = expandHomePath(config.command);
+  if (process.platform === "win32" || !found || found === name) return null;
+  return path?.split(delimiter).every((folder) => isAbsolute(folder)) ? name : null;
+}
 
 function currentManagedCommand(command: string, tools: McpToolRuntimes): string | null {
   const expanded = expandHomePath(command);
@@ -391,6 +399,18 @@ export function claudeMcpServers(
         : { type: "http", url: server.url, headers: withUserAgent(mcpHandoffHeaders(server), userAgent) };
   }
   return { servers: record, dropped };
+}
+
+export function withSavedCommandNames(
+  handed: Record<string, ClaudeMcpServer>,
+  servers: readonly UsableMcpServer[],
+): Record<string, ClaudeMcpServer> {
+  const named = { ...handed };
+  for (const { config, commandName } of servers) {
+    const server = named[config.name];
+    if (commandName && server?.type === "stdio") named[config.name] = { ...server, command: commandName };
+  }
+  return named;
 }
 
 function withUserAgent(headers: Record<string, string>, userAgent: string | undefined): Record<string, string> {
