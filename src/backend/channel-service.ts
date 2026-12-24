@@ -3298,6 +3298,8 @@ export class ChannelService {
           Array.from({ length: revision }, (_, earlier) => `${original.id}-revision-${earlier}`),
         )
         .reduce((newest, copy) => (copy.sequence > newest.sequence ? copy : newest), original);
+    const lastAnswerId = (answerTurnId: string | undefined): string | undefined =>
+      snapshot.messages.findLast((item) => item.turnId === answerTurnId && isPlainAnswer(item) && item.text.trim())?.id;
     const messages: ChannelMessage[] = [];
     const resultUpdates = new Map<string, ChannelMessage>();
     let provisional: boolean | undefined;
@@ -3318,6 +3320,7 @@ export class ChannelService {
       const owner = turnOwner ?? assignments.find((item) => item.turnId === message.turnId) ?? late;
       if (!owner && message.turnId !== undefined && this.#providerTurns.has(message.turnId)) continue;
       const note = channelNote(message, author?.provider, this.hooks.channelNote);
+      const sourceId = message.id;
       const resultNoteId = `${message.id}${CHANNEL_RESULT_NOTE_SUFFIX}`;
       const entryId =
         note !== undefined && !existing(message.id) && (note === "result" || existing(resultNoteId))
@@ -3379,10 +3382,7 @@ export class ChannelService {
               .map((id) => taskOf(id))
               .flatMap((child) => (child && isReplyTask(child) ? [existing(child.requestMessageId)] : []))
               .find((reply) => reply?.message.turnId === message.turnId);
-      const answer =
-        message.author === "assistant" &&
-        !message.questionPrompt &&
-        (!message.itemType || message.itemType === "agentMessage" || message.itemType === "final_answer");
+      const answer = isPlainAnswer(message);
       const afterEnd =
         answer &&
         end !== undefined &&
@@ -3428,7 +3428,15 @@ export class ChannelService {
           : entryId;
       if (original && answer && messageId !== entryId && !existing(messageId)) {
         const newest = newestRevisionCopy(original, assignment.taskRevision);
-        if (newest.message.status !== "streaming" && !withResultFiles(newest, message.attachments ?? [])) continue;
+        const { text, status, turnId: answerTurnId } = message;
+        const grew = text.trim() !== newest.message.text.trim();
+        const lastAnswer = owner !== undefined && lastAnswerId(answerTurnId) === sourceId;
+        const answersRevision = lastAnswer && (grew || answerTurnId !== snapshot.activeTurnId);
+        if (!answersRevision && !withResultFiles(newest, message.attachments ?? [])) {
+          if (newest.message.status === "streaming" && (grew || status !== "streaming"))
+            messages.push({ ...newest, message: { ...newest.message, text, status } });
+          continue;
+        }
       }
       if (messageId !== entryId && JSON.stringify(original?.message) === JSON.stringify(message)) continue;
       const value: ChannelMessage = {
@@ -5212,6 +5220,14 @@ function channelCandidate(message: ConversationMessage): boolean {
     mcpSignInEvent(message) !== null ||
     settingLinkEvent(message) !== null ||
     marketplaceSuggestionEvent(message) !== null
+  );
+}
+
+function isPlainAnswer(message: ConversationMessage): boolean {
+  return (
+    message.author === "assistant" &&
+    !message.questionPrompt &&
+    (!message.itemType || message.itemType === "agentMessage" || message.itemType === "final_answer")
   );
 }
 
