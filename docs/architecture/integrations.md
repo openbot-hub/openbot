@@ -1244,9 +1244,11 @@ The extension is a remote client, so no new data channel is necessary:
   person, a routine run, a message from another agent, a channel message from the app, a chat-app message
   and a script message with no member reach no Chrome. When a person's message and another agent's message are in
   the same turn, the person's message decides, in each order, as in a side panel turn: a teammate's message that
-  joins the turn does not end the work in Chrome. But `mayAnswerOutsideChat` follows a teammate's message back
-  through the turns that caused it. When it finds a chat app, or loses the trace, Chrome is refused in that turn,
-  because page text could go back to the chat app; the agent asks the person to send the request again later. The
+  joins the turn does not end the work in Chrome. But `mayAnswerOutsideChat` follows the answer of a teammate's
+  request (also a request that a thread report still holds) back through the agents that asked. When it finds a chat
+  app, or loses the trace, Chrome is refused in that turn, because page text could go back to the chat app; the agent
+  asks the person to send the request again later. A result, a note, or a report of the agent's own thread sends
+  no answer back, so it does not count. The
   prompt note goes only on a person's message. Such a turn uses only the tabs that the agent
   opened there. `OpenedChromeTabs` keeps their ids in memory with the agent (the 200 that were used last on this host, also from
   side panel turns), until the tab closes or the host restarts, and the host checks each command against

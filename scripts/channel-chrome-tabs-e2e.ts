@@ -195,6 +195,7 @@ const agents = new AgentService({
     handleDynamicTool: () => Effect.succeed({ success: true, contentItems: [{ type: "inputText", text: "{}" }] }),
   },
   clientBrowser,
+  busyMessageMode: () => "queue",
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
 });
@@ -608,6 +609,28 @@ try {
   await finishTurn(laterTurn);
 
   annShares([ANN_TAB]);
+  const threadTurnStart = await startChat("direct-thread", ANN);
+  await command(threadTurnStart, {
+    namespace: "openbot",
+    tool: "start_task",
+    arguments: { title: "Check HOLD-direct-report", brief: "HOLD-direct-brief read the page" },
+  });
+  await finishTurn(threadTurnStart);
+  await finishTurn(await heldTurn("direct-brief"));
+  const reportTurn = await heldTurn("direct-report");
+  const [reportJoin] = (
+    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Use my own Chrome for that." }, ANN))
+  ).deliveries;
+  assert.ok(reportJoin, "Ann's message to the report turn has no delivery.");
+  await joinTurn(lead.id, reportJoin.id, reportTurn);
+  const reportOpened = await openInChrome(reportTurn);
+  check(
+    "a person's request that joins a report of the agent's own thread reaches their Chrome",
+    hasChromeNote(reportTurn, "steer") && chromeTabId(reportOpened).endsWith(":8"),
+    reportOpened,
+  );
+  await finishTurn(reportTurn);
+
   const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
   agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
   await runCauseEffect(
