@@ -1243,7 +1243,9 @@ export class DrainScheduler {
     let unreadReplies: DeliveryContext[] = [];
     yield* Effect.gen({ self: this }, function* () {
       for (const item of batch) {
-        yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
+        yield* this.#mailbox
+          .markStarting(item.delivery.id, new Date(pickedAt).toISOString())
+          .pipe(toDeliveryStartFailed);
         startSaved = true;
         this.#startAttempts.set(item.delivery.id, attempt);
         if (channelDelivery) this.#channels?.queueDeliveryStarted(item.delivery.id);
@@ -2447,7 +2449,7 @@ export class DrainScheduler {
         attachments: item.attachments,
         delivery: { id: item.id, status: "starting", position: null },
         text: item.text,
-        createdAt: item.createdAt,
+        createdAt: this.#mailbox.getDelivery(item.id)?.shownAt ?? item.createdAt,
         status: "completed",
         ...(item.sender.kind === "agent"
           ? {

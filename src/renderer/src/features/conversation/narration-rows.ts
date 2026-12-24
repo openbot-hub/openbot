@@ -248,7 +248,7 @@ export function placeUpdatesAfterSteers(rows: AgentMessage[], turns: readonly Ag
   if (moved.size === 0) return rows;
   const movedRows = new Set([...moved.values()].flat().map(({ row }) => row));
   const kept = rows.filter((row) => !movedRows.has(row));
-  const lastOfTurn = new Map(kept.flatMap((row, index) => (row.turnId ? [[row.turnId, index] as const] : [])));
+  const nextTimes = nextTurnRowTimes(kept);
   const placed: AgentMessage[] = [];
   for (const [index, row] of kept.entries()) {
     const waiting = row.turnId ? moved.get(row.turnId) : undefined;
@@ -258,19 +258,32 @@ export function placeUpdatesAfterSteers(rows: AgentMessage[], turns: readonly Ag
       placed.push(...waiting.splice(0, newer < 0 ? waiting.length : newer).map((update) => update.row));
     }
     placed.push(row);
-    if (waiting && lastOfTurn.get(row.turnId ?? "") === index) placed.push(...waiting.splice(0).map(({ row }) => row));
+    if (!waiting || kept[index + 1]?.turnId === row.turnId) continue;
+    const nextAt = nextTimes[index];
+    const newer = nextAt === undefined ? -1 : waiting.findIndex(({ at }) => at >= nextAt);
+    placed.push(...waiting.splice(0, newer < 0 ? waiting.length : newer).map((update) => update.row));
   }
   return placed;
 }
 
+function nextTurnRowTimes(rows: readonly AgentMessage[]): (string | undefined)[] {
+  const nextOfTurn = new Map<string, string>();
+  return rows
+    .map((_, index) => rows[rows.length - 1 - index])
+    .map((row) => {
+      if (!row?.turnId) return undefined;
+      const next = nextOfTurn.get(row.turnId);
+      if (row.createdAt) nextOfTurn.set(row.turnId, row.createdAt);
+      return next;
+    })
+    .reverse();
+}
+
 function turnSteerTimes(rows: readonly AgentMessage[]): Map<string, string> {
-  const firstTimes = new Map<string, string>();
   const inputs = new Map<string, AgentMessage[]>();
   const questions = new Map<string, string>();
   for (const row of rows) {
     if (!row.turnId || !row.createdAt) continue;
-    const first = firstTimes.get(row.turnId);
-    if (first === undefined || row.createdAt < first) firstTimes.set(row.turnId, row.createdAt);
     const asked = questions.get(row.turnId);
     if (row.questionPrompt && (asked === undefined || row.createdAt < asked)) questions.set(row.turnId, row.createdAt);
     if (row.author !== "you" && row.exchange?.direction !== "incoming") continue;
@@ -279,10 +292,7 @@ function turnSteerTimes(rows: readonly AgentMessage[]): Map<string, string> {
   const steerTimes = new Map(questions);
   for (const [turnId, turnInputs] of inputs) {
     const second = turnInputs.map((row) => row.createdAt ?? "").sort()[1];
-    const first = firstTimes.get(turnId) ?? "";
-    const steers = turnInputs.flatMap((row) =>
-      row.steered && row.createdAt && row.createdAt > first ? [row.createdAt] : [],
-    );
+    const steers = turnInputs.flatMap((row) => (row.steered && row.createdAt ? [row.createdAt] : []));
     const asked = questions.get(turnId);
     const steerAt = [
       ...(second === undefined ? [] : [second]),

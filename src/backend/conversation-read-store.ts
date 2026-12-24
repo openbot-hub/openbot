@@ -137,10 +137,11 @@ export class ConversationReadStore {
   markReadForThread(
     memberId: string,
     threadId: string | null,
-    throughMessageId: string | null,
+    requestedMessageId: string | null,
     options: ConversationMarkerExclusions = {},
   ): ConversationReadState {
     if (!threadId) return emptyReadState();
+    const throughMessageId = requestedMessageId && this.#lastStartedMessage(threadId, requestedMessageId);
     const requestedKey = throughMessageId ? this.#messageOrderKey(threadId, throughMessageId) : undefined;
     if (throughMessageId && !requestedKey) return this.readStateForThread(memberId, threadId, options);
     const stored = this.#storedCursor(threadId, memberId);
@@ -350,6 +351,25 @@ export class ConversationReadStore {
            SELECT 1 FROM ordered
            WHERE message_id = ? AND (${ORDER_KEY_COLUMNS}) > (?, ?, ?, ?, ?, ?, ?)`,
       ).get(threadId, candidateMessageId, ...boundary),
+    );
+  }
+
+  #lastStartedMessage(threadId: string, messageId: string): string | null {
+    let candidate: string | null = messageId;
+    while (candidate && this.#waitsInQueue(threadId, candidate)) {
+      const key = this.#messageOrderKey(threadId, candidate);
+      candidate = key ? this.#messageBefore(threadId, key) : null;
+    }
+    return candidate;
+  }
+
+  #waitsInQueue(threadId: string, messageId: string): boolean {
+    return Boolean(
+      cachedStatement(
+        this.database.connection,
+        `SELECT 1 FROM projection_thread_messages
+         WHERE thread_id = ? AND message_id = ? AND json_extract(message_json, '$.delivery.status') = 'queued'`,
+      ).get(threadId, messageId),
     );
   }
 

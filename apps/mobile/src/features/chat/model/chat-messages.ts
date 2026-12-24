@@ -826,6 +826,7 @@ function sameSortFields(before: ConversationMessage | undefined, after: Conversa
     before.createdAt === after.createdAt &&
     before.author === after.author &&
     before.itemType === after.itemType &&
+    before.steered === after.steered &&
     before.exchange?.direction === after.exchange?.direction
   );
 }
