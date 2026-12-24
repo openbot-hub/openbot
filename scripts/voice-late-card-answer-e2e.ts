@@ -10,7 +10,7 @@ const SERVER_ID = "local";
 const THREAD_ID = "voice-late-card-answer-e2e-thread";
 
 interface Step {
-  do: "speak" | "type" | "agent" | "answer" | "reopen" | "interrupt" | "end";
+  do: "speak" | "type" | "agent" | "answer" | "say-answer" | "reopen" | "interrupt" | "end";
   turn?: string;
   continues?: "completed" | "interrupted";
 }
@@ -114,6 +114,38 @@ const CASES: Case[] = [
     read: ["a"],
   },
   {
+    name: "late card answered by voice is read once",
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "say-answer", turn: "a" },
+      { do: "type", turn: "late" },
+      { do: "type", turn: "typed" },
+    ],
+    read: ["a", "late"],
+  },
+  {
+    name: "late voice answer that continues after an interrupted turn is read once",
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "say-answer", turn: "a" },
+      { do: "type", turn: "part", continues: "interrupted" },
+      { do: "type", turn: "late" },
+      { do: "type", turn: "typed" },
+    ],
+    read: ["a", "late"],
+  },
+  {
+    name: "late card after a late voice answer is read",
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "say-answer", turn: "a" },
+      { do: "type", turn: "late" },
+      { do: "answer", turn: "late" },
+      { do: "type", turn: "late2" },
+    ],
+    read: ["a", "late", "late2"],
+  },
+  {
     name: "agent-started turn is still read",
     steps: [
       { do: "speak", turn: "a" },
@@ -182,7 +214,11 @@ const results = await page.evaluate(
         } else if (step.do === "type") await turn(step.turn, "user", step.continues);
         else if (step.do === "agent") await turn(step.turn, "unknown");
         else if (step.do === "answer") speech.noteLateCardAnswer(agent, step.turn);
-        else if (step.do === "reopen")
+        else if (step.do === "say-answer") {
+          speech.noteDictatedMessage(agent, "The second one.", { always: true });
+          speech.noteLateCardAnswer(agent, step.turn);
+          if (speech.claimDictatedSend(agent)) speech.forgetDictatedMessage(agent);
+        } else if (step.do === "reopen")
           speech.readDictatedReplies(
             { type: "browser-takeover-requested", request: { agentId, threadId, turnId: step.turn } },
             serverId,

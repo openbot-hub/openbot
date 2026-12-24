@@ -23,6 +23,7 @@ import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, Show, snapshot, untrack } from "solid-js";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { serverSupportsCapability } from "../servers/server-capabilities";
+import { noteLateCardAnswer } from "../speech/speech-replies";
 import { browserElementNotesMessage } from "./browser-element-notes-message";
 import { answerBrowserSecret } from "./browser-secret-answer";
 import { browserSecretVault } from "./browser-secret-vault";
@@ -356,6 +357,14 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     },
   );
 
+  let forgetOverlaySecret = () => {};
+  function noteOverlaySecret(requestId: string | number) {
+    const request = takeover();
+    if (!request || String(request.requestId) !== String(requestId)) return;
+    const agent = { serverId: props.server?.id ?? LOCAL_SERVER_ID, agentId: request.agentId };
+    forgetOverlaySecret = noteLateCardAnswer(agent, request.turnId);
+  }
+
   function act(action: BrowserDockAction) {
     switch (action.type) {
       case "value-change":
@@ -405,6 +414,10 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
         return;
       case "respond-approval":
         void respondApproval(action.requestId, action.decision);
+        return;
+      case "secret-answer":
+        if (action.state === "sent") noteOverlaySecret(action.requestId);
+        else forgetOverlaySecret();
         return;
       case "open-chat":
         setActiveRightPanel("browser");

@@ -87,6 +87,7 @@ interface DictatedMessage {
   progressUpdate: ((message: ConversationMessage) => boolean) | undefined;
   channel: boolean;
   answersLateCard?: true;
+  spokenCardAnswer?: true;
 }
 
 interface VoiceTurns {
@@ -355,12 +356,15 @@ function waitsForTurn(message: DictatedMessage, turnId: string): boolean {
   const answeredElsewhere =
     delivery?.status === "completed" && delivery.turnId !== turnId && delivery.turnId !== message.continuedTurnId;
   if (answeredElsewhere) return false;
+  if (message.spokenCardAnswer && !message.continuedTurnId)
+    return Date.now() - message.dictatedAt <= LATE_CARD_ANSWER_START_MS;
   return message.always || Date.now() - message.dictatedAt <= DICTATION_LIFETIME_MS;
 }
 
 export function forgetDictatedMessage(agent: SpeechAgent): void {
   const key = agentKey(agent);
-  if (!dictated.get(key)?.turnId) dictated.delete(key);
+  const message = dictated.get(key);
+  if (!message?.turnId && !message?.spokenCardAnswer) dictated.delete(key);
 }
 
 export function dropDictatedReply(agent: SpeechAgent): void {
@@ -472,7 +476,7 @@ export function readDictatedReplies(
   if (readFollowedTurn(agent, event)) return;
   const message = dictated.get(key);
   if (!message || message.turnId !== event.turnId) return;
-  if (event.status === "completed" && event.continues) {
+  if (event.continues && (event.status === "completed" || message.spokenCardAnswer)) {
     message.continuedTurnId = event.turnId;
     message.turnId = undefined;
     message.startedTurnId = undefined;
@@ -520,11 +524,24 @@ function forgetReopenedCardAnswer(agent: SpeechAgent, cardTurnId: string): void 
 
 export function noteLateCardAnswer(agent: SpeechAgent, cardTurnId: string): () => void {
   const key = agentKey(agent);
-  if (!voiceTurns.get(key)?.ended.get(cardTurnId) || dictated.has(key) || followed.get(key)?.turnId) return () => {};
+  if (!voiceTurns.get(key)?.ended.get(cardTurnId) || followed.get(key)?.turnId) return () => {};
+  const message = dictated.get(key);
+  if (message) return waitForSpokenCardAnswer(agent, message);
   const answer = { answeredAt: Date.now(), cardTurnId };
   lateCardAnswers.set(key, answer);
   return () => {
     if (lateCardAnswers.get(key) === answer) lateCardAnswers.delete(key);
+  };
+}
+
+function waitForSpokenCardAnswer(agent: SpeechAgent, message: DictatedMessage): () => void {
+  if (!message.always || message.sending || message.turnId) return () => {};
+  const key = agentKey(agent);
+  message.spokenCardAnswer = true;
+  return () => {
+    if (dictated.get(key) !== message || message.turnId) return;
+    dictated.delete(key);
+    endAfterReadings(agent);
   };
 }
 
