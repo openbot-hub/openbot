@@ -1,5 +1,5 @@
 import type { ClientAgentModelOption, OpenBotDesktopApi } from "@openbot/contracts/ipc";
-import { createEffect, createMemo, createSignal, onSettled, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 export interface ProviderDefaultModelsSource {
   serverId: string;
@@ -29,12 +29,10 @@ export function createProviderDefaultModels(
   createEffect(serverId, (target) => {
     generation++;
     setModels(undefined);
-    if (target !== undefined) load(target);
-  });
-
-  onSettled(() => {
+    if (target === undefined) return;
+    load(target);
     const listener = (changed: string) => {
-      if (changed === untrack(serverId)) load(changed);
+      if (changed === target) load(target);
     };
     const subscribe = untrack(source)?.onModelsChanged;
     if (subscribe) return subscribe(listener);
