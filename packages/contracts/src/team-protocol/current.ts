@@ -76,6 +76,7 @@ import { AGENT_VOICES_CAPABILITY } from "./agent-voices-v1";
 import { AGENT_WAITS_EVENTS_CAPABILITY } from "./agent-waits-events-v1";
 import { AGENT_WAITS_CAPABILITY } from "./agent-waits-v1";
 import { AGENT_WELCOME_CAPABILITY } from "./agent-welcome-v1";
+import { AGENT_WORKING_LIST_CAPABILITY } from "./agent-working-list-v1";
 import { ANTIGRAVITY_ACCOUNT_CODE_SIGN_IN_CAPABILITY } from "./antigravity-account-code-sign-in-v1";
 import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "./antigravity-code-sign-in-v1";
 import { APP_STUDIO_SETTING_CAPABILITY } from "./app-studio-setting-v1";
@@ -533,6 +534,7 @@ export {
   AGENT_WAITS_CAPABILITY,
   AGENT_WAITS_EVENTS_CAPABILITY,
   AGENT_WELCOME_CAPABILITY,
+  AGENT_WORKING_LIST_CAPABILITY,
   ANDROID_PUSH_NOTIFICATIONS_CAPABILITY,
   APP_STUDIO_SETTING_CAPABILITY,
   ATTACHMENT_PREVIEW_CAPABILITY,
@@ -1289,6 +1291,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_POOL_ROOM_CAPABILITY, V10],
   [CUSTOM_PROVIDER_ALL_MODELS_CAPABILITY, V10],
   [AGENT_MODEL_FIXED_EFFORT_CAPABILITY, V10],
+  [AGENT_WORKING_LIST_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

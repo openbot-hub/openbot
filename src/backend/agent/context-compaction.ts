@@ -464,6 +464,10 @@ export class ContextCompaction {
     return this.heldThreads(agentId).length === 0;
   }
 
+  heldAgentIds(): Set<string> {
+    return new Set([...this.#compacting.values(), ...this.#refusals.values()].map(({ agentId }) => agentId));
+  }
+
   heldThreads(agentId: string): string[] {
     const held = new Set<string>();
     for (const [threadId, compaction] of this.#compacting) if (compaction.agentId === agentId) held.add(threadId);
