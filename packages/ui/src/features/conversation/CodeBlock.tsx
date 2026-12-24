@@ -409,7 +409,7 @@ function reusedCodeLines(code: string, highlightedLines: CodeLine[], current: Co
   });
 }
 
-function lineCount(code: string, end: number): number {
+function lineCount(code: string, end: number) {
   let count = 0;
   for (let start = 0; start < end; start = code.indexOf("\n", start) + 1) count += 1;
   return count;
