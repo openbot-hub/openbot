@@ -246,6 +246,13 @@ export function BackupModelsPage(props: BackupModelsPageProps) {
     percent === SWITCH_AT_LIMIT
       ? t("agentSettings.backupModels.switchAtLimit")
       : t("agentSettings.backupModels.switchAtPercent", { percent: format.percent(percent / 100) });
+  const introText = () => {
+    const names = { model: props.ownModel, name: props.agentName };
+    const percent = switchPercent();
+    if (percent !== undefined)
+      return t("agentSettings.backupModels.introLowUsage", { ...names, percent: format.percent(percent / 100) });
+    return t(automatic() ? "agentSettings.backupModels.introAutomatic" : "agentSettings.backupModels.intro", names);
+  };
   const entries = () =>
     order().map((choice) => {
       const option = backupModelOption(choice, props.source);
@@ -277,21 +284,7 @@ export function BackupModelsPage(props: BackupModelsPageProps) {
   return (
     <div class="backup-models-page">
       <Text as="p" variant="body-sm" tone="secondary" class="backup-models-intro">
-        <Show
-          when={switchPercent()}
-          fallback={t(automatic() ? "agentSettings.backupModels.introAutomatic" : "agentSettings.backupModels.intro", {
-            model: props.ownModel,
-            name: props.agentName,
-          })}
-        >
-          {(percent) =>
-            t("agentSettings.backupModels.introLowUsage", {
-              model: props.ownModel,
-              name: props.agentName,
-              percent: format.percent(percent() / 100),
-            })
-          }
-        </Show>
+        {introText()}
       </Text>
       <SettingsLinkGroup inset class="agent-settings-runtime-rows">
         <div class="agent-settings-switch-row">

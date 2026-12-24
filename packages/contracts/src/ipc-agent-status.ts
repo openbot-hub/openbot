@@ -314,10 +314,8 @@ export function isAccountUsage(value: unknown): value is AccountUsage {
         (limit.primary === null || isAccountUsageWindow(limit.primary)) &&
         (limit.secondary === null || isAccountUsageWindow(limit.secondary)) &&
         (limit.tertiary === undefined || isAccountUsageWindow(limit.tertiary)) &&
-        (limit.groups === undefined ||
-          (Array.isArray(limit.groups) &&
-            limit.groups.length <= MAX_USAGE_GROUPS &&
-            limit.groups.every(isAccountUsageGroup))) &&
+        (limit.groups === undefined || isAccountUsageGroupList(limit.groups)) &&
+        (limit.modelWindows === undefined || isAccountUsageGroupList(limit.modelWindows)) &&
         (limit.sharedQuotaWith === undefined || isAgentProvider(limit.sharedQuotaWith)) &&
         (limit.creditsAvailable === undefined || typeof limit.creditsAvailable === "boolean") &&
         (limit.money === undefined || isAccountUsageMoneyList(limit.money)) &&
@@ -367,6 +365,10 @@ export function withReadCredits(read: AccountUsageLimit | undefined, limit: Acco
 }
 
 export const MAX_USAGE_GROUPS = 16;
+
+function isAccountUsageGroupList(value: unknown): value is AccountUsageGroup[] {
+  return Array.isArray(value) && value.length <= MAX_USAGE_GROUPS && value.every(isAccountUsageGroup);
+}
 
 export function isAccountUsageGroup(value: unknown): value is AccountUsageGroup {
   return (
