@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   type AgentEvent,
   type AgentSummary,
+  GEMINI_LIVE_ANSWERED_MARK,
   GEMINI_LIVE_PROVIDER_NAME,
   type GeminiLiveAsk,
   type GeminiLiveEvent,
@@ -30,6 +31,11 @@ const ASK_TOOL = "ask_agent";
 const RELAY_VERBATIM_BYTES = 600;
 const LONG_ANSWER_MARK = "[long answer]";
 const EMPTY_REQUEST = "The request is empty.";
+const TURN_END_DETECTION = {
+  automaticActivityDetection: { endOfSpeechSensitivity: "END_SENSITIVITY_LOW", silenceDurationMs: 1_500 },
+};
+const TURN_END_REFUSAL =
+  /\b(?:realtime_?input_?config|automatic_?activity_?detection|end_?of_?speech_?sensitivity|silence_?duration_?ms)\b/i;
 const SUMMARY_RULES =
   "its most important facts in 150 words or fewer, in the language of the answer. " +
   "Use only facts from the answer, and never add or change one. " +
@@ -38,16 +44,23 @@ const SUMMARY_RULES =
 const RELAY_INSTRUCTIONS =
   "You relay requests. For every user request, call ask_agent exactly once with the user's complete request " +
   "in the user's own words, as you heard them. Do not shorten or summarize it, and add no question of your own. " +
-  "Never answer on your own. After the call, say nothing until its result comes, unless the user speaks again. " +
+  "There is one exception: when the user only says goodbye or asks to end this call, do not call ask_agent. " +
+  "Say one short goodbye in the user's language. " +
+  "Never answer anything else on your own. After the call, say nothing until its result comes, unless the user speaks again. " +
   "The result is the agent's answer, and you say it aloud. " +
   `If the first line of the result is ${LONG_ANSWER_MARK}, the answer is too long for the voice: say ` +
   SUMMARY_RULES +
   "If the result has no such first line, say the complete result word for word and nothing else: " +
-  "do not shorten it, and do not change its form.";
+  "do not shorten it, and do not change its form. " +
+  `Only when the complete result is ${GEMINI_LIVE_ANSWERED_MARK}, the result of another call has this answer: say nothing for it.`;
 
 const logger = createOpenBotLogger("gemini-live-voice");
 
 class GeminiLiveVoiceFailed extends Schema.TaggedError<GeminiLiveVoiceFailed>()("GeminiLiveVoiceFailed", {
+  cause: Schema.Defect(),
+}) {}
+
+class GeminiLiveTurnEndRefused extends Schema.TaggedError<GeminiLiveTurnEndRefused>()("GeminiLiveTurnEndRefused", {
   cause: Schema.Defect(),
 }) {}
 
@@ -77,6 +90,7 @@ export interface GeminiLiveVoiceHooks {
     privileged: boolean,
   ): Effect.Effect<string, { readonly cause: unknown }>;
   reply(agentId: string, deliveryId: string): LiveVoiceReply | null;
+  turn(deliveryId: string): string | null;
   emit(event: GeminiLiveEvent, memberId: string | null): void;
   redact(text: string): string;
   fetch?: GeminiLiveFetch;
@@ -88,11 +102,12 @@ interface GeminiSession {
   readonly agentId: string;
   readonly owner: LiveVoiceOwner | null;
   readonly calls: Set<string>;
+  readonly turnAnswers: Set<string>;
 }
 
 interface PendingAsk {
   readonly session: GeminiSession;
-  readonly callIds: string[];
+  callId: string;
   deliveryId: string | null;
   readonly words: string;
 }
@@ -103,7 +118,7 @@ const requestWords = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-export function geminiLiveSetup(agentName: string) {
+export function geminiLiveSetup(agentName: string, turnEndDetection = true) {
   return {
     model: `models/${GEMINI_LIVE_MODEL}`,
     generationConfig: { responseModalities: ["AUDIO"] },
@@ -124,6 +139,7 @@ export function geminiLiveSetup(agentName: string) {
         ],
       },
     ],
+    ...(turnEndDetection ? { realtimeInputConfig: TURN_END_DETECTION } : {}),
     inputAudioTranscription: {},
     outputAudioTranscription: {},
     sessionResumption: {},
@@ -136,6 +152,7 @@ export class GeminiLiveVoice {
   readonly #sessions = new Map<string, GeminiSession>();
   readonly #asks = new Set<PendingAsk>();
   readonly #starts = new Map<string | null, number>();
+  #turnEndRefused = false;
 
   constructor(hooks: GeminiLiveVoiceHooks) {
     this.#hooks = hooks;
@@ -170,10 +187,22 @@ export class GeminiLiveVoice {
       .redact(agent.name.replace(/["\s]+/g, " ").trim())
       .slice(0, VOICE_NAME_LIMIT)
       .trim();
-    const setup = geminiLiveSetup(name);
-    const token = yield* this.#token(key, setup, owner !== null);
+    const lockedToken = (setup: ReturnType<typeof geminiLiveSetup>) =>
+      this.#token(key, setup, owner !== null).pipe(Effect.map((token) => ({ setup, token })));
+    const { setup, token } = yield* lockedToken(geminiLiveSetup(name, !this.#turnEndRefused)).pipe(
+      Effect.catchTag("GeminiLiveTurnEndRefused", () => {
+        this.#turnEndRefused = true;
+        return lockedToken(geminiLiveSetup(name, false));
+      }),
+    );
     if (start !== this.#starts.get(memberId)) return yield* failure(sourceText("error.voice.live.disconnected"));
-    const session: GeminiSession = { id: randomUUID(), agentId: agent.id, owner, calls: new Set() };
+    const session: GeminiSession = {
+      id: randomUUID(),
+      agentId: agent.id,
+      owner,
+      calls: new Set(),
+      turnAnswers: new Set(),
+    };
     this.#sessions.set(session.id, session);
     return { sessionId: session.id, token, setup: JSON.stringify({ setup }) } satisfies GeminiLiveSession;
   });
@@ -190,16 +219,19 @@ export class GeminiLiveVoice {
     session.calls.add(input.callId);
     const request = input.request.trim();
     if (!request) {
-      this.#answer(session, [input.callId], { success: false, text: EMPTY_REQUEST });
+      this.#answer(session, input.callId, { success: false, text: EMPTY_REQUEST });
       return;
     }
     const words = requestWords(request);
     const same = [...this.#asks].find((ask) => ask.session === session && ask.words === words);
     if (same) {
-      same.callIds.push(input.callId);
+      this.#sendResult(session, same.callId, true, GEMINI_LIVE_ANSWERED_MARK);
+      same.callId = input.callId;
+      this.#asks.delete(same);
+      this.#asks.add(same);
       return;
     }
-    const pending: PendingAsk = { session, callIds: [input.callId], deliveryId: null, words };
+    const pending: PendingAsk = { session, callId: input.callId, deliveryId: null, words };
     this.#asks.add(pending);
     const heard = heardLines(input.heard);
     const said = heard.flatMap((line) => (line.role === "user" ? [line.text] : [])).join("\n");
@@ -215,7 +247,7 @@ export class GeminiLiveVoice {
     if (Result.isFailure(sent)) {
       this.#asks.delete(pending);
       const cause = sent.failure.cause;
-      this.#answer(session, pending.callIds, {
+      this.#answer(session, pending.callId, {
         success: false,
         text: cause instanceof Error ? cause.message : String(cause),
       });
@@ -242,23 +274,35 @@ export class GeminiLiveVoice {
   }
 
   #settle(): void {
-    for (const ask of [...this.#asks]) {
-      if (ask.deliveryId === null) continue;
-      const reply = this.#hooks.reply(ask.session.agentId, ask.deliveryId);
-      if (!reply) continue;
+    const settled = [...this.#asks].flatMap((ask) => {
+      const reply = ask.deliveryId === null ? null : this.#hooks.reply(ask.session.agentId, ask.deliveryId);
+      if (!reply || ask.deliveryId === null) return [];
       this.#asks.delete(ask);
-      this.#answer(ask.session, ask.callIds, reply);
+      const turnId = this.#hooks.turn(ask.deliveryId);
+      return [{ ...ask, reply, turnAnswer: turnId === null ? null : `${turnId}\n${reply.text}` }];
+    });
+    for (const [index, { session, callId, reply, turnAnswer }] of settled.entries()) {
+      const answeredByOther =
+        turnAnswer !== null &&
+        (session.turnAnswers.has(turnAnswer) ||
+          settled.slice(index + 1).some((later) => later.session === session && later.turnAnswer === turnAnswer));
+      if (answeredByOther) {
+        this.#sendResult(session, callId, true, GEMINI_LIVE_ANSWERED_MARK);
+        continue;
+      }
+      if (turnAnswer !== null) session.turnAnswers.add(turnAnswer);
+      this.#answer(session, callId, reply);
     }
   }
 
-  #answer(session: GeminiSession, callIds: readonly string[], reply: LiveVoiceReply): void {
-    if (!this.#sessions.has(session.id)) return;
+  #answer(session: GeminiSession, callId: string, reply: LiveVoiceReply): void {
     const text = toolText({ ...reply, text: this.#hooks.redact(reply.text) }).slice(0, ANSWER_LIMIT);
-    for (const callId of callIds)
-      this.#hooks.emit(
-        { type: "answer", sessionId: session.id, callId, success: reply.success, text },
-        session.owner?.memberId ?? null,
-      );
+    this.#sendResult(session, callId, reply.success, text);
+  }
+
+  #sendResult(session: GeminiSession, callId: string, success: boolean, text: string): void {
+    if (!this.#sessions.has(session.id)) return;
+    this.#hooks.emit({ type: "answer", sessionId: session.id, callId, success, text }, session.owner?.memberId ?? null);
   }
 
   #end(session: GeminiSession, error: string | null): void {
@@ -271,7 +315,7 @@ export class GeminiLiveVoice {
     key: string,
     setup: ReturnType<typeof geminiLiveSetup>,
     serverKey: boolean,
-  ): Effect.Effect<string, GeminiLiveVoiceFailed> {
+  ): Effect.Effect<string, GeminiLiveVoiceFailed | GeminiLiveTurnEndRefused> {
     const fetcher = this.#hooks.fetch ?? fetch;
     const url = `${this.#hooks.apiUrl ?? GEMINI_API_URL}/v1beta/auth_tokens`;
     const now = Date.now();
@@ -314,7 +358,12 @@ export class GeminiLiveVoice {
     );
   }
 
-  #refusal(status: number, body: string, key: string, serverKey: boolean): Effect.Effect<never, GeminiLiveVoiceFailed> {
+  #refusal(
+    status: number,
+    body: string,
+    key: string,
+    serverKey: boolean,
+  ): Effect.Effect<never, GeminiLiveVoiceFailed | GeminiLiveTurnEndRefused> {
     const detail = Option.getOrUndefined(decodeGoogleError(body))?.error;
     const message = this.#hooks.redact((detail?.message ?? "").replaceAll(key, "…")).trim();
     logger.warn(`Google refused a Gemini live voice token with HTTP ${status}.`, {
@@ -342,7 +391,10 @@ export class GeminiLiveVoice {
     const reason = Array.from(message || `HTTP ${status}`)
       .slice(0, REASON_LIMIT)
       .join("");
-    return Effect.fail(failure(sourceText("error.voice.geminiLive.failed", { reason })));
+    const failed = failure(sourceText("error.voice.geminiLive.failed", { reason }));
+    if (status === 400 && TURN_END_REFUSAL.test(message))
+      return Effect.fail(new GeminiLiveTurnEndRefused({ cause: failed.cause }));
+    return Effect.fail(failed);
   }
 }
 

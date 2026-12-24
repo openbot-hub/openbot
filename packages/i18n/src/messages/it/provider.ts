@@ -168,6 +168,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · Si azzera il {time}",
   "provider.picker.usageLimitLabel": "{name}, limite di utilizzo raggiunto",
   "provider.picker.usageLimitResetsLabel": "{name}, limite di utilizzo raggiunto, si azzera il {time}",
+  "provider.picker.thinking": "Ragionamento",
   "provider.picker.effort": "Livello di impegno",
   "provider.picker.effortLabel": "Impegno di ragionamento dell’agente",
   "provider.picker.effortFixed": "{effort}, fissato da {provider}",
@@ -209,7 +210,7 @@ export const messages = {
   "provider.geminiKey.label": "Chiave API Gemini",
   "provider.claudeKey.title": "Chiave API di Anthropic",
   "provider.claudeKey.description":
-    "Salva una chiave API di Anthropic sull'host. Anthropic addebita ogni richiesta al credito API della chiave, non al tuo piano Claude. Per usarla per un agente, seleziona l'account «Chiave API» nel menu dei modelli dell'agente. Se Claude non ha un accesso, tutti gli agenti usano la chiave.",
+    "Salva una chiave API di Anthropic sull'host. Anthropic addebita ogni richiesta al credito API della chiave, non al tuo piano Claude. Per usarla per un agente, seleziona l'account «Chiave API» nel menu dei modelli dell'agente. Se non hai mai eseguito l'accesso a Claude, o se lo disconnetti, tutti gli agenti usano la chiave. Se il tuo accesso a Claude scade, gli agenti di quell'account si fermano finché non accedi di nuovo.",
   "provider.claudeKey.label": "Chiave API di Anthropic",
   "provider.codexAccountKey.description":
     "Codex salva la chiave su questo computer solo per questo account. OpenAI addebita ogni richiesta alla chiave, non a un piano ChatGPT. Gli altri account non cambiano.",
@@ -229,6 +230,11 @@ export const messages = {
   "provider.cursorKey.descriptionHost":
     "Ogni account Cursor dopo il primo usa una chiave API. Crea una chiave nella dashboard di Cursor, in Integrations, e incollala qui. La chiave viene salvata sull'host.",
   "provider.cursorKey.label": "Chiave API di Cursor",
+  "provider.openCodeAccountKey.title": "Aggiungi un account OpenCode Go",
+  "provider.openCodeAccountKey.description":
+    "Ogni account OpenCode dopo il primo usa una chiave OpenCode Go. Crea una chiave nella console di OpenCode e incollala qui. La chiave viene salvata su questo computer.",
+  "provider.openCodeAccountKey.descriptionHost":
+    "Ogni account OpenCode dopo il primo usa una chiave OpenCode Go. Crea una chiave nella console di OpenCode e incollala qui. La chiave viene salvata sull’host.",
   "provider.inceptionKey.title": "Chiave API di Inception",
   "provider.inceptionKey.description":
     "Salva una chiave API di Inception su questo computer per usare i modelli Mercury. OpenBot li esegue nella CLI di Pi che scarica.",
@@ -309,6 +315,9 @@ export const messages = {
   "provider.account.poolChip": "Pool",
   "provider.account.poolCount": "Pool di {accounts}",
   "provider.account.poolInUse": "{pool} · {name} in uso",
+  "provider.settings.defaultModel": "Modello predefinito",
+  "provider.settings.defaultModelHint": "I nuovi agenti iniziano con questo modello.",
+  "provider.settings.useRecommended": "Usa consigliato",
   "provider.settings.accountsPooledDescription": "{count} di {max}. Gli agenti condividono questi account.",
   "provider.settings.disconnectTitle": "Disconnettere {name}?",
   "provider.settings.disconnectOthers": "Gli altri account {provider} attendono finché non ricolleghi {provider}.",
@@ -319,6 +328,9 @@ export const messages = {
   "provider.settings.disconnectHost": "OpenBot disconnette {provider} sul server.",
   "provider.settings.geminiKeyReplacesAccount":
     "Una chiave API Gemini salvata viene usata al posto di un accesso con Google. Per usare un piano Google e i suoi modelli, rimuovi la chiave.",
+  "provider.settings.claudeKeyAlternative":
+    "Oppure usa una chiave API di Anthropic. Funziona senza un piano Claude. Anthropic addebita ogni richiesta alla chiave.",
+  "provider.settings.claudePlanHint": "L’accesso a Claude richiede un piano Claude che includa Claude Code.",
   "provider.settings.museKeyInUse":
     "Muse usa questa chiave, non il tuo accesso. Per usare il tuo accesso, rimuovi la chiave.",
   "provider.settings.versionInstalledByUser": "{version} · installata da te",
