@@ -744,7 +744,12 @@ and no capability or client change is needed. `application-services.ts` gives th
   `http` and `https` links, so the agent gives the web link; the desktop and the web client open it
   in the app. A link that the host cannot make is left out.
 - `email_update` marks read or unread, stars, archives, moves to trash or a folder, and tags. After
-  a move, the id keeps working with the new message refs.
+  a move, the id keeps working with the new message refs. On Gmail, archive also takes the other
+  messages of the conversation out of the Inbox and out of the label where the id was found
+  (`email-gmail.ts`): Gmail finds them by its conversation ID, and `messagesGroupedWith` keeps those
+  that OpenBot groups with the listed messages. The answer gives their number (`alsoArchived`), the
+  other ids that hold them (`otherIds`), and the number of separate emails of the Gmail conversation
+  that stay in the Inbox (`leftInInbox`). Trash and move act only on the listed messages.
 - `email_organize` makes, renames, deletes and marks read folders, makes, renames, recolors and
   deletes tags, sets and removes folder icons, puts the folders of a mailbox and the tags in order
   (`folder-order`, `tag-order`; the folders and tags that it does not name follow), and sets and

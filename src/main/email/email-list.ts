@@ -315,6 +315,36 @@ export const locateThreadMessages = Effect.fn("EmailList.locate")(function* (
   );
 });
 
+const GROUPING_FIELDS = {
+  uid: true,
+  envelope: true,
+  internalDate: true,
+  headers: ["references", "in-reply-to"],
+  threadId: true,
+} satisfies FetchQueryObject;
+
+export interface GroupingRow {
+  message: ListedMessage;
+  emailId: string | null;
+  threadId: string | null;
+}
+
+export const fetchForGrouping = Effect.fn("EmailList.forGrouping")(function* (
+  session: ImapSession,
+  folderPath: string,
+  uids: readonly number[],
+) {
+  if (uids.length === 0) return [];
+  const rows = yield* session.call((client) => client.fetchAll([...uids], GROUPING_FIELDS, { uid: true }));
+  return requestedListingRows(uids, rows).map(
+    (row): GroupingRow => ({
+      message: withFlags(listing(folderPath, row, ""), undefined),
+      emailId: row.emailId ?? null,
+      threadId: row.threadId ?? null,
+    }),
+  );
+});
+
 export const messageIdOf = Effect.fn("EmailList.messageIdOf")(function* (
   session: ImapSession,
   folderPath: string,

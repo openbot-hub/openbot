@@ -54,7 +54,7 @@ function pathId(path: string): string | null {
   return path.length <= IDENTIFIER_LIMIT ? path : null;
 }
 
-function isGmailSession(session: ImapSession): boolean {
+export function isGmailSession(session: ImapSession): boolean {
   return session.client.capabilities.has(GMAIL_EXTENSION);
 }
 
@@ -166,11 +166,17 @@ function namedFolder(list: FolderList, name: string): EmailFolder | undefined {
   );
 }
 
+export function existingArchiveFolder(session: ImapSession, list: FolderList): EmailFolder | undefined {
+  return (
+    folderWithRole(list, "archive") ??
+    (isGmailSession(session) ? folderWithRole(list, "all") : undefined) ??
+    namedFolder(list, ARCHIVE_NAME)
+  );
+}
+
 export const archiveFolder = Effect.fn("EmailApply.archiveFolder")(function* (session: ImapSession, list: FolderList) {
-  const role = folderWithRole(list, "archive") ?? (isGmailSession(session) ? folderWithRole(list, "all") : undefined);
-  if (role) return { path: role.path, created: false };
-  const named = namedFolder(list, ARCHIVE_NAME);
-  if (named) return { path: named.path, created: false };
+  const existing = existingArchiveFolder(session, list);
+  if (existing) return { path: existing.path, created: false };
   const created = yield* session.call((client) => client.mailboxCreate(ARCHIVE_NAME));
   yield* session.call((client) => client.mailboxSubscribe(created.path)).pipe(Effect.ignore);
   return { path: created.path, created: true };
