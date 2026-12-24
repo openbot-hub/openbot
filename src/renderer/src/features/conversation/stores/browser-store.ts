@@ -449,6 +449,17 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       );
   }
 
+  function restartLocalSignIn(tabId: string) {
+    updateLocalSignIn(tabId, { error: undefined });
+    void conversationPort()
+      .browser.restartLocalSignIn(tabId)
+      .catch((error: unknown) =>
+        updateLocalSignIn(tabId, {
+          error: currentText().errorMessage(error, currentText().t("browser.signIn.failed")),
+        }),
+      );
+  }
+
   function startLocalSignIn(tabId: string) {
     const tab = allBrowserTabs().find((entry) => entry.id === tabId);
     const site = webHost(tab?.url);
@@ -984,6 +995,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       blockedTakeover: blockedTakeoverSignIn,
       needsDesktopForTakeover: takeoverNeedsDesktopSignIn,
       reopen: openLocalSignInWindow,
+      restart: restartLocalSignIn,
       finish: finishLocalSignIn,
       cancel: cancelLocalSignIn,
     },

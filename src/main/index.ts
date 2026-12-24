@@ -47,6 +47,7 @@ import { setDiskRestoreProbe } from "../backend/disk-restore";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { LATEST_SCHEMA_VERSION, NewerDatabaseError } from "../backend/openbot-database-schema";
 import { perfTime } from "../backend/perf-probe-hooks";
+import type { ClosedPeriod } from "../backend/routine-store";
 import { OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
 import { watchAppArchive } from "./app-archive-watch";
 import { readAppVariant, resolveAppIconPath, resolveLogoColorIconPath, resolveMenuBarIconPath } from "./app-icon";
@@ -254,6 +255,7 @@ const logger = createOpenBotLogger("main");
 let crashTrace: TraceFile | null = null;
 let runMarker: RunMarker | null = null;
 let previousUncleanExit: UncleanExitProperties | null = null;
+let closedPeriod: ClosedPeriod | undefined;
 let startAttempts: StartAttempts | null = null;
 let previousStartHalt: StartHaltRecord | null = null;
 let startHaltExitCode: number | null = null;
@@ -439,15 +441,17 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (hasSingleInstanceLock) {
   startMainLog(join(app.getPath("userData"), "logs"));
   crashReporter.start({ uploadToServer: false });
-  if (!localServerChild)
-    ({ marker: runMarker, previous: previousUncleanExit } = RunMarker.start({
-      userDataPath: app.getPath("userData"),
-      crashDumpsPath: app.getPath("crashDumps"),
-      appVersion: app.getVersion(),
-      server: hostedServer !== null || serverMode !== null,
-      now: Date.now(),
-      bootedAt: Date.now() - uptime() * 1_000,
-    }));
+  const run = RunMarker.start({
+    userDataPath: app.getPath("userData"),
+    crashDumpsPath: app.getPath("crashDumps"),
+    appVersion: app.getVersion(),
+    server: hostedServer !== null || serverMode !== null,
+    now: Date.now(),
+    bootedAt: Date.now() - uptime() * 1_000,
+  });
+  runMarker = run.marker;
+  closedPeriod = run.closedPeriod;
+  if (!localServerChild) previousUncleanExit = run.previous;
   if (previousUncleanExit)
     logger.warn(
       `The previous run did not quit cleanly (${previousUncleanExit.phase}, ${previousUncleanExit.uptime_class}, ${previousUncleanExit.crash_dump_count} crash dumps).`,
@@ -906,6 +910,7 @@ function registerIpcHandlers({
   busyMessageMode,
   agentDefaults,
   agentMemoryLimit,
+  agentSkillLimit,
   retention,
   memoryReview,
   skillLearning,
@@ -1272,6 +1277,7 @@ function registerIpcHandlers({
       serverPersonality,
       serverSharedInstructions,
       agentMemoryLimit,
+      agentSkillLimit,
       retention,
       memoryReview,
       skillLearning,
@@ -1818,6 +1824,7 @@ if (!hasSingleInstanceLock) {
         localServerControl,
         systemTimezone,
         previousUncleanExit,
+        closedPeriod,
         macHapticFeedback,
         teardown,
         forwardCentralAuth,

@@ -159,6 +159,7 @@ import {
   AGENT_MEMORY_LIMIT_CAPABILITY,
   AGENT_PUBLISH_CAPABILITY,
   AGENT_SETUP_GUIDE_CAPABILITY,
+  AGENT_SKILL_LIMIT_CAPABILITY,
   AGENT_TURN_RETRY_CAPABILITY,
   AGENT_UPDATE_CAPABILITY,
   ANDROID_PUSH_NOTIFICATIONS_CAPABILITY,
@@ -527,6 +528,7 @@ import {
 } from "@openbot/contracts/team-protocol/ui-block-vault-v1";
 import { USAGE_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import { USAGE_LIMIT_EVENT_CAPABILITY } from "@openbot/contracts/team-protocol/usage-limit-event-v1";
+import { TEAM_USAGE_MONEY_CAPABILITY, usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { usageEventWithoutReadFailed } from "@openbot/contracts/team-protocol/usage-read-failed-v1";
 import { USER_ANSWER_TURN_CAPABILITY } from "@openbot/contracts/team-protocol/user-answer-turn-v1";
 import {
@@ -664,6 +666,7 @@ import { routeAgentPublish } from "./team-api/route-agent-publish";
 import { routeAgentBackgroundWorkStop } from "./team-api/route-agent-queue";
 import { routeAgentQueueTask } from "./team-api/route-agent-queue-task";
 import { routeAgentSessionSettings } from "./team-api/route-agent-session-settings";
+import { routeAgentSkillLimit } from "./team-api/route-agent-skill-limit";
 import { agentTasksWireSnapshot, routeAgentTasks, routeRoutineCards } from "./team-api/route-agent-tasks";
 import { routeAgentThreadQueue } from "./team-api/route-agent-thread-queue";
 import { routeAgentThreadRequests } from "./team-api/route-agent-thread-requests";
@@ -2081,6 +2084,7 @@ export class TeamApiServer {
       if ((await routeHostKeyRotation(context, this.#options.admin)) === "handled") return;
       if ((await routeLocalServers(context, this.#options.admin)) === "handled") return;
       if ((await routeAgentMemoryLimit(context, this.#options.admin)) === "handled") return;
+      if ((await routeAgentSkillLimit(context, this.#options.admin)) === "handled") return;
       if ((await routeRetention(context, this.#options.admin)) === "handled") return;
       if ((await routeMemoryReview(context, this.#options.admin)) === "handled") return;
       if ((await routeSkillLearning(context, this.#options.admin)) === "handled") return;
@@ -2481,6 +2485,7 @@ export class TeamApiServer {
         usageGroups: capabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
         usageReadFailed: capabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
         usageReadFailedReason: capabilities.has(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY),
+        usageMoney: capabilities.has(TEAM_USAGE_MONEY_CAPABILITY),
         agentPendingRuntime: capabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
         agentSetupGuide: capabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
         queueHold: capabilities.has(QUEUE_HOLD_CAPABILITY),
@@ -3129,6 +3134,13 @@ export class TeamApiServer {
     );
   }
 
+  #seesUsageMoney(connection: EventClientState): boolean {
+    return (
+      connection.capabilities.has(TEAM_USAGE_MONEY_CAPABILITY) &&
+      canAdministerServer(this.#connectionMember(connection).role)
+    );
+  }
+
   #eventFor(connection: EventClientState, event: AgentEvent, access?: () => EventAccess): AgentEvent {
     if (
       event.type === "workflows-changed" &&
@@ -3138,11 +3150,13 @@ export class TeamApiServer {
       return { type: event.type, workflowId: event.workflowId };
     if (event.type === "email-sync-changed" && !seesEveryMailbox(connection.capabilities))
       return { ...event, accounts: singleMailboxSync(event.accounts, this.#options.email?.defaultAccountId() ?? null) };
-    if (event.type === "usage-changed" && event.usage.limits.some((limit) => limit.accountId !== undefined))
-      return {
-        ...event,
-        usage: { ...event.usage, limits: event.usage.limits.filter((limit) => limit.accountId === undefined) },
-      };
+    if (event.type === "usage-changed") {
+      const signIns = event.usage.limits.some((limit) => limit.accountId !== undefined)
+        ? { ...event.usage, limits: event.usage.limits.filter((limit) => limit.accountId === undefined) }
+        : event.usage;
+      const usage = this.#seesUsageMoney(connection) ? signIns : usageWithoutMoney(signIns);
+      return usage === event.usage ? event : { ...event, usage };
+    }
     if (event.type === "browser-user-control-changed") {
       const hidden = this.#hiddenTab(connection, event.tabIds, access);
       if (!hidden) return event;
@@ -3716,6 +3730,7 @@ export class TeamApiServer {
       usageGroups: route.capabilities.has(TEAM_USAGE_GROUPS_CAPABILITY),
       usageReadFailed: route.capabilities.has(TEAM_USAGE_READ_FAILED_CAPABILITY),
       usageReadFailedReason: route.capabilities.has(TEAM_USAGE_READ_FAILED_REASON_CAPABILITY),
+      usageMoney: route.capabilities.has(TEAM_USAGE_MONEY_CAPABILITY),
       agentPendingRuntime: route.capabilities.has(AGENT_PENDING_RUNTIME_CAPABILITY),
       agentSetupGuide: route.capabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
       queueHold: route.capabilities.has(QUEUE_HOLD_CAPABILITY),
@@ -4352,6 +4367,7 @@ export class TeamApiServer {
         if (capability === HOST_KEY_ROTATION_CAPABILITY) return this.#options.admin?.hostKey !== undefined;
         if (capability === LOCAL_SERVERS_CAPABILITY) return this.#options.admin?.localServers !== undefined;
         if (capability === AGENT_MEMORY_LIMIT_CAPABILITY) return this.#options.admin?.memoryLimit !== undefined;
+        if (capability === AGENT_SKILL_LIMIT_CAPABILITY) return this.#options.admin?.skillLimit !== undefined;
         if (capability === RETENTION_CAPABILITY) return this.#options.admin?.retention !== undefined;
         if (capability === MEMORY_REVIEW_CAPABILITY) return this.#options.admin?.memoryReview !== undefined;
         if (capability === SKILL_LEARNING_CAPABILITY) return this.#options.admin?.skillLearning !== undefined;
@@ -4767,6 +4783,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   TEAM_USAGE_GROUPS_CAPABILITY,
   TEAM_USAGE_READ_FAILED_CAPABILITY,
   TEAM_USAGE_READ_FAILED_REASON_CAPABILITY,
+  TEAM_USAGE_MONEY_CAPABILITY,
   TEAM_USAGE_TERTIARY_CAPABILITY,
   AGENT_PENDING_RUNTIME_CAPABILITY,
   AGENT_SETUP_GUIDE_CAPABILITY,

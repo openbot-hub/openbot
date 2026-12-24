@@ -3013,6 +3013,27 @@ Pi unchanged. The catalog drops the aliases that start with `~`, such as
 `provider-model-options.ts`) and marks the `:free` models as free. A 402 means the account has no
 credits. Peers see OpenRouter from v8, as Inception.
 
+### OpenRouter, DeepSeek and Mistral spend
+
+These three report usage but keep `reportsUsage: false`, because that flag also changes how a turn
+error and a queue hold work. `showsAccountUsage` adds them to the usage rail and the phone only, and a
+usage read for one agent, which the queue hold uses, gives no limits for them.
+
+`api-key-usage.ts` sends the saved key to its own provider, with no redirect. OpenRouter answers
+`GET /api/v1/key` with the budget that stops requests first and the spend of this month.
+`GET /api/v1/credits` gives the balance, but only for some keys, so a refusal leaves out the balance.
+DeepSeek answers `GET /user/balance` with one balance for each currency and no spend. OpenBot does not
+add currencies together. A refused key shows no usage, and a failed read shows "Could not read usage",
+never a zero amount.
+
+OpenBot does not read the Mistral key. `mistral-usage.ts` opens a Vibe session with no app servers,
+calls `_account/read` and closes the session. Vibe asks `/v1/billing/budget` itself. The answer has the
+used part of the monthly Vibe allowance, and the weekly part from newer Vibe versions. An account with
+no allowance, or with no permission to see it, shows no usage.
+
+Amounts are in `money` of an `AccountUsageLimit`. Only an owner or an admin with `usage-money-v1`
+gets them from a host. All other peers get the percentages, and no row that has only an amount.
+
 ### OpenRouter speed tiers
 
 Some OpenRouter models have faster endpoints that cost more per token. A request selects one with

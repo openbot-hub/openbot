@@ -684,6 +684,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "Kapalı",
   "mobile.server.settings.memoryReviewTurns": { one: "Her {count} turda", other: "Her {count} turda" },
   "mobile.server.settings.memoryReviewLoadFailed": "Bellek incelemesi ayarı yüklenemedi.",
+  "mobile.server.settings.skillLimit": "Ajan başına beceri",
+  "mobile.server.settings.skillLimitDescription": "Bu sunucudaki her ajanın sahip olabileceği beceri sayısı.",
+  "mobile.server.settings.skillLimitLoadFailed": "Bu sunucunun beceri sınırı yüklenemedi.",
+  "mobile.server.settings.skillLimitSaveFailed": "Beceri sınırı kaydedilemedi. Tekrar deneyin.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Beceri sınırını burada değiştirmek için bu sunucudaki OpenBot'u güncelleyin.",
   "mobile.server.settings.skillLearning": "Beceri öğrenme",
   "mobile.server.settings.skillLearningDescription":
     "Bu sunucudaki ajanların öğrendiklerini beceri olarak kaydedip kaydetmeyeceği.",
@@ -1662,6 +1668,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Toplam",
   "mobile.server.planLimits.window.cursorModels": "Cursor modelleri",
   "mobile.server.planLimits.window.otherModels": "Diğer modeller",
+  "mobile.server.planLimits.money.balance": "Bakiye",
+  "mobile.server.planLimits.money.spentThisMonth": "Bu ay harcanan",
   "mobile.server.settings.updates": "Güncellemeler",
   "mobile.server.settings.updateAvailable": "Güncelleme var",
   "mobile.server.route.updates": "Güncellemeler",

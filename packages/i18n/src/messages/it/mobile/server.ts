@@ -695,6 +695,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "Disattivata",
   "mobile.server.settings.memoryReviewTurns": { one: "Ogni {count} turno", other: "Ogni {count} turni" },
   "mobile.server.settings.memoryReviewLoadFailed": "Impossibile caricare l'impostazione della revisione delle memorie.",
+  "mobile.server.settings.skillLimit": "Skill per agente",
+  "mobile.server.settings.skillLimitDescription": "Quante skill può avere ogni agente su questo server.",
+  "mobile.server.settings.skillLimitLoadFailed": "Impossibile caricare il limite di skill di questo server.",
+  "mobile.server.settings.skillLimitSaveFailed": "Impossibile salvare il limite di skill. Riprova.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Aggiorna OpenBot su questo server per cambiarne qui il limite di skill.",
   "mobile.server.settings.skillLearning": "Apprendimento delle skill",
   "mobile.server.settings.skillLearningDescription":
     "Se gli agenti di questo server salvano ciò che imparano come skill.",
@@ -1689,6 +1695,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Totale",
   "mobile.server.planLimits.window.cursorModels": "Modelli Cursor",
   "mobile.server.planLimits.window.otherModels": "Altri modelli",
+  "mobile.server.planLimits.money.balance": "Saldo",
+  "mobile.server.planLimits.money.spentThisMonth": "Speso questo mese",
   "mobile.server.settings.updates": "Aggiornamenti",
   "mobile.server.settings.updateAvailable": "Aggiornamento disponibile",
   "mobile.server.route.updates": "Aggiornamenti",

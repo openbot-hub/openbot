@@ -693,6 +693,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "Désactivée",
   "mobile.server.settings.memoryReviewTurns": { one: "Tous les {count} tour", other: "Tous les {count} tours" },
   "mobile.server.settings.memoryReviewLoadFailed": "Impossible de charger le réglage de revue des souvenirs.",
+  "mobile.server.settings.skillLimit": "Compétences par agent",
+  "mobile.server.settings.skillLimitDescription": "Nombre de compétences que chaque agent de ce serveur peut avoir.",
+  "mobile.server.settings.skillLimitLoadFailed": "Impossible de charger la limite de compétences de ce serveur.",
+  "mobile.server.settings.skillLimitSaveFailed": "Impossible d’enregistrer la limite de compétences. Réessayez.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Mettez à jour OpenBot sur ce serveur pour changer sa limite de compétences ici.",
   "mobile.server.settings.skillLearning": "Apprentissage des compétences",
   "mobile.server.settings.skillLearningDescription":
     "Indique si les agents de ce serveur enregistrent ce qu’ils apprennent sous forme de compétences.",
@@ -1694,6 +1700,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Total",
   "mobile.server.planLimits.window.cursorModels": "Modèles Cursor",
   "mobile.server.planLimits.window.otherModels": "Autres modèles",
+  "mobile.server.planLimits.money.balance": "Solde",
+  "mobile.server.planLimits.money.spentThisMonth": "Dépensé ce mois-ci",
   "mobile.server.settings.updates": "Mises à jour",
   "mobile.server.settings.updateAvailable": "Mise à jour disponible",
   "mobile.server.route.updates": "Mises à jour",

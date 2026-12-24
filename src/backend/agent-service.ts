@@ -475,6 +475,7 @@ import {
 } from "./agent/usage-limit-gate";
 import type { VideoReaderHost } from "./agent/video-reader";
 import { WarmGenerations } from "./agent/warm-generations";
+import { webSearchError } from "./agent/web-search-error";
 import { WebSearchFailed, type WebSearchFailureReason } from "./agent/web-search-failed";
 import { removeWebhookSecretKey, type WebhookRoutineWriter } from "./agent/webhook-routine-tool";
 import {
@@ -574,6 +575,7 @@ import { type RetentionFailed, RetentionSweep } from "./retention/retention-swee
 import type { RoutineFlowTools } from "./routine-flows/routine-flow-tools";
 import { RoutineRecords } from "./routine-records";
 import {
+  type ClosedPeriod,
   type ImportedRoutineRun,
   type RoutineHoldWindow,
   readRoutineCalendarRows,
@@ -7684,6 +7686,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     options: {
       heldRoutines?: RoutineHoldWindow | undefined;
+      closedPeriod?: ClosedPeriod | undefined;
       rosterLoaded?: Effect.Effect<void> | undefined;
       beforeProviderStart?: Effect.Effect<void> | undefined;
     } = {},
@@ -7746,8 +7749,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         logger.info("Routines of agents hidden by an earlier version were turned off.", { count: paused });
       const startedAt = new Date();
       const heldRoutines = routineHoldUntilStart(options.heldRoutines, startedAt);
-      this.#routines.skipMissed(startedAt, heldRoutines);
-      this.#channelRoutines.skipMissed(startedAt, heldRoutines);
+      this.#routines.skipMissed(startedAt, heldRoutines, options.closedPeriod);
+      this.#channelRoutines.skipMissed(startedAt, heldRoutines, options.closedPeriod);
       this.#initialized = true;
       this.#memoryHold.start();
     });
@@ -9075,7 +9078,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.mapError((failure) =>
           failure instanceof GenerationUsageLimitError
             ? failed(sourceText("error.provider.usageLimitReached"), "usage-limit")
-            : failed(sourceText("error.agent.webSearchFailed")),
+            : failed(webSearchError(failure.cause)),
         ),
       );
   }).bind(this);
@@ -11097,7 +11100,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (route && !this.#routines.cards.hasSource(agentId, route)) return Effect.succeed(null);
     const due = { agentId, deliveryId, turnId: answer.turnId ?? "" };
     const report =
-      route?.returnAnswer && routineThread?.taskId === route.taskId
+      route && routineThread?.taskId === route.taskId
         ? this.#postRoutineReport(run, route, answer, worker).pipe(
             Effect.tap(() => Effect.sync(() => this.#routineReports.settled(due))),
             Effect.catchCause((cause) =>
@@ -11120,6 +11123,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     answer: ConversationMessage,
     worker: ConversationSnapshot,
   ) {
+    if (!route.returnAnswer)
+      return Effect.sync(() => {
+        this.#routines.cards.restoreCard(run, route);
+        return null;
+      });
     return this.#routines.cards
       .report(run, route, answer, worker)
       .pipe(
@@ -11134,8 +11142,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #expectRoutineReport(report: RoutineReport): void {
     const run = this.#routines.runForDelivery(report.deliveryId);
     const route = run && this.#routines.cards.route(run);
-    if (run && run.status !== "cancelled" && route?.returnAnswer && this.#routines.cards.hasSource(run.agentId, route))
-      this.#routineReports.expect(report);
+    if (!run || !route || run.status === "cancelled" || !this.#routines.cards.hasSource(run.agentId, route)) return;
+    if (route.returnAnswer || this.#routines.cards.lacksCard(run, route)) this.#routineReports.expect(report);
   }
 
   readonly #deliverLateRoutineReport = Effect.fn("AgentService.deliverLateRoutineReport")(function* (
@@ -11157,7 +11165,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!run || run.status === "cancelled") return;
     const route = this.#routines.cards.route(run);
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
-    if (!route?.returnAnswer || delivery?.status !== "completed" || !delivery.turnId) return;
+    if (!route || (!route.returnAnswer && !late) || delivery?.status !== "completed" || !delivery.turnId) return;
     const turnId = late?.turnId ?? delivery.turnId;
     const thread = this.#tasks.threadOfRoutine(run.agentId, run.routineId);
     if (thread?.taskId !== route.taskId || thread.taskId !== this.#mailbox.taskIdForDelivery(deliveryId)) return;

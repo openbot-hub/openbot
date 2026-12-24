@@ -167,6 +167,7 @@ export const messages = {
   "error.team.hostKeyRotationUnsupported": "Deze verbinding ondersteunt het wijzigen van de serversleutel niet.",
   "error.team.localServersUnsupported": "Deze verbinding ondersteunt geen servers op deze computer.",
   "error.team.routineResultsUnsupported": "Deze verbinding ondersteunt geen bestemmingen voor routines.",
+  "error.team.agentSkillLimitUnsupported": "Deze verbinding ondersteunt de vaardighedenlimiet van agents niet.",
   "error.team.agentMemoryLimitUnsupported": "Deze verbinding ondersteunt de geheugenlimiet van agents niet.",
   "error.team.retentionUnsupported": "Deze verbinding ondersteunt de instellingen voor het bewaren van gegevens niet.",
   "error.team.agentMemoryArchiveUnsupported": "Deze server kan geen herinneringen archiveren. Werk de server bij.",

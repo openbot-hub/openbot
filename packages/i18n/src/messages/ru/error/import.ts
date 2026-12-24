@@ -106,6 +106,8 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "Схема регулярной задачи не импортирована. {reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: собственные агенты не импортируются, потому что они запускают команду. Проверьте команду «{command}» и снова добавьте агента в настройках.",
+  "error.import.transferOlderSkillLimit":
+    "Более старая версия OpenBot импортирует только первые {limit} навыков каждого агента.",
   "error.import.transferSkillLimit":
     "{name}: в файле только первые {limit} из {total} навыков, потому что у агента может быть не больше {limit} навыков.",
   "error.import.transferFilesGone": "Файлы ({number}) были удалены во время экспорта, поэтому их нет в файле.",

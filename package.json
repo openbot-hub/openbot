@@ -418,6 +418,7 @@
     "test:cursor-key-accounts": "bun scripts/cursor-key-accounts-e2e.ts",
     "test:opencode-key-accounts": "bun scripts/opencode-key-accounts-e2e.ts",
     "test:opencode-go-usage": "bun scripts/opencode-go-usage-e2e.ts",
+    "test:api-key-usage": "bun scripts/api-key-usage-e2e.ts",
     "test:cursor-workspace-trust": "bun scripts/cursor-workspace-trust-e2e.ts",
     "test:discovery-folder": "bun scripts/discovery-folder-e2e.ts",
     "test:provider-update-busy": "bun scripts/provider-update-busy-e2e.ts && bun run test:provider-update-retry && bun run test:provider-update-only-copy && bun run test:provider-runtime-repair && bun run test:provider-runtime-tar-fallback",

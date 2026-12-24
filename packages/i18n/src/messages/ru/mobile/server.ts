@@ -756,6 +756,12 @@ export const messages = {
     other: "Каждые {count} хода",
   },
   "mobile.server.settings.memoryReviewLoadFailed": "Не удалось загрузить настройку проверки памяти.",
+  "mobile.server.settings.skillLimit": "Навыков на агента",
+  "mobile.server.settings.skillLimitDescription": "Сколько навыков может быть у каждого агента на этом сервере.",
+  "mobile.server.settings.skillLimitLoadFailed": "Не удалось загрузить лимит навыков этого сервера.",
+  "mobile.server.settings.skillLimitSaveFailed": "Не удалось сохранить лимит навыков. Повторите попытку.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Обновите OpenBot на этом сервере, чтобы изменить здесь его лимит навыков.",
   "mobile.server.settings.skillLearning": "Обучение навыкам",
   "mobile.server.settings.skillLearningDescription":
     "Сохраняют ли агенты на этом сервере то, чему научились, как навыки.",
@@ -1808,6 +1814,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Всего",
   "mobile.server.planLimits.window.cursorModels": "Модели Cursor",
   "mobile.server.planLimits.window.otherModels": "Другие модели",
+  "mobile.server.planLimits.money.balance": "Баланс",
+  "mobile.server.planLimits.money.spentThisMonth": "Потрачено за месяц",
   "mobile.server.settings.updates": "Обновления",
   "mobile.server.settings.updateAvailable": "Доступно обновление",
   "mobile.server.route.updates": "Обновления",

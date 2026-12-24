@@ -8,6 +8,7 @@ import type {
   AgentDockPresentation,
   AgentMemoryLimitPreference,
   AgentProviderId,
+  AgentSkillLimitPreference,
   AppBehaviorPreferenceChange,
   AppFontFamily,
   AvatarColor,
@@ -73,6 +74,7 @@ import {
   isAgentMemoryLimit,
   isAgentModel,
   isAgentProvider,
+  isAgentSkillLimit,
   isAppAppearance,
   isAppFontFamily,
   isAppInterfaceSize,
@@ -181,6 +183,11 @@ export function parseAgentDefaults(input: unknown): AgentDefaults {
 
 export function parseAgentMemoryLimitPreference(input: unknown): AgentMemoryLimitPreference {
   if (!isDynamicRecord(input) || !isAgentMemoryLimit(input.limit)) throw new Error("Agent memory limit is required.");
+  return { limit: input.limit };
+}
+
+export function parseAgentSkillLimitPreference(input: unknown): AgentSkillLimitPreference {
+  if (!isDynamicRecord(input) || !isAgentSkillLimit(input.limit)) throw new Error("Agent skill limit is required.");
   return { limit: input.limit };
 }
 

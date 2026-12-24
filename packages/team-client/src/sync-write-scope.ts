@@ -27,6 +27,7 @@ import { AGENT_PENDING_RUNTIME_ROUTES } from "@openbot/contracts/team-protocol/a
 import { AGENT_PLAN_CARD_ROUTES } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_PUBLISH_ROUTES } from "@openbot/contracts/team-protocol/agent-publish-v1";
 import { AGENT_SESSION_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/agent-session-settings-v1";
+import { AGENT_SKILL_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASK_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
@@ -215,6 +216,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   HOST_PERSONALITY_ROUTES.settings,
   HOST_SHARED_INSTRUCTIONS_ROUTES.settings,
   AGENT_MEMORY_LIMIT_ROUTES.settings,
+  AGENT_SKILL_LIMIT_ROUTES.settings,
   RETENTION_ROUTES.settings,
   RETENTION_ROUTES.preview,
   MEMORY_REVIEW_ROUTES.settings,

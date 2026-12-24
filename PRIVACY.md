@@ -996,7 +996,7 @@ until the move starts and ends.
 
 Cloudflare runs a maintenance task once each day. The task removes:
 
-- sign-in challenges after they expire or are consumed;
+- sign-in challenges one day after they expire. A challenge expires 60 minutes after the request;
 - account sessions after they are revoked (older already-expired sessions are also removed);
 - team authentication tickets after they expire or are consumed;
 - rate-limit records after their 15-minute window ends.
@@ -3226,6 +3226,8 @@ events, traces or experiment requests, unless your Mistral organization's manage
 telemetry on. OpenBot also turns on Vibe's model catalogue (`VIBE_EXPERIMENTAL_ENABLE_MODEL_CATALOG=true`):
 when a session opens, Vibe asks Mistral (`api.mistral.ai`) for the models of your account, with the
 same API key, and keeps the list in `model_catalog_cache.json` in `~/.vibe`, or in `$VIBE_HOME`.
+To show the used part of your Vibe allowance in Usage, OpenBot asks Vibe, and Vibe asks Mistral
+(`api.mistral.ai/v1/billing`) with its own key. OpenBot does not send that usage to its maintainer.
 Mistral's terms apply. Team members see the host's Mistral agents when their app supports Mistral.
 
 ### Hermes
@@ -3264,6 +3266,9 @@ the DeepSeek model list, Pi first refreshes its model catalog, as described in
 session files in its own folder, as for Pi agents. OpenBot does not copy or upload these files.
 DeepSeek's terms apply:
 <https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html>.
+To show the balance in Usage, OpenBot also sends the key to `api.deepseek.com/user/balance`. That request
+contains no conversation, file, or model data.
+On a server, only owners and admins see the balance. OpenBot does not send it to its maintainer.
 DeepSeek agents stay on this computer: OpenBot does not show them to team members.
 
 ### OpenRouter
@@ -3279,7 +3284,10 @@ OpenBot reads the OpenRouter model list, Pi first refreshes its model catalog, a
 with the key, for the models that the key can use. To show which models have a faster speed, it
 reads OpenRouter's public list of zero-data-retention endpoints at most once an hour, with no key
 and no user data. When you choose Fast or Ultrafast for an OpenRouter agent, its requests ask
-OpenRouter for that speed, which costs more per token. Pi keeps its session files in its own folder, as for Pi agents. OpenBot does not copy or upload these
+OpenRouter for that speed, which costs more per token. To show the key limit, the spend of this
+month and the balance in Usage, OpenBot also sends the key to `openrouter.ai/api/v1/key` and
+`openrouter.ai/api/v1/credits`. These requests contain no conversation, file, or model data. On a server,
+only owners and admins see the amounts. OpenBot does not send them to its maintainer. Pi keeps its session files in its own folder, as for Pi agents. OpenBot does not copy or upload these
 files. OpenRouter's terms apply: <https://openrouter.ai/terms>. OpenRouter agents stay on this
 computer: OpenBot does not show them to team members.
 

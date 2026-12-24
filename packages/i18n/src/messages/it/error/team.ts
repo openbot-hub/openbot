@@ -180,6 +180,7 @@ export const messages = {
   "error.team.hostKeyRotationUnsupported": "Questa connessione non supporta il cambio della chiave del server.",
   "error.team.localServersUnsupported": "Questa connessione non supporta i server su questo computer.",
   "error.team.routineResultsUnsupported": "Questa connessione non supporta le destinazioni delle routine.",
+  "error.team.agentSkillLimitUnsupported": "Questa connessione non supporta il limite di skill degli agenti.",
   "error.team.agentMemoryLimitUnsupported": "Questa connessione non supporta il limite di memorie degli agenti.",
   "error.team.retentionUnsupported": "Questa connessione non supporta le impostazioni di conservazione dei dati.",
   "error.team.agentMemoryArchiveUnsupported": "Questo server non può archiviare le memorie. Aggiorna il server.",

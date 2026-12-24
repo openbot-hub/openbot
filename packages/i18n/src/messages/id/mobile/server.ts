@@ -787,6 +787,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "Nonaktif",
   "mobile.server.settings.memoryReviewTurns": { other: "Setiap {count} giliran" },
   "mobile.server.settings.memoryReviewLoadFailed": "Gagal memuat pengaturan tinjauan memori.",
+  "mobile.server.settings.skillLimit": "Keahlian per agen",
+  "mobile.server.settings.skillLimitDescription": "Jumlah keahlian yang dapat dimiliki setiap agen di server ini.",
+  "mobile.server.settings.skillLimitLoadFailed": "Gagal memuat batas keahlian server ini.",
+  "mobile.server.settings.skillLimitSaveFailed": "Gagal menyimpan batas keahlian. Coba lagi.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Perbarui OpenBot di server ini agar dapat mengubah batas keahlian dari sini.",
   "mobile.server.settings.skillLearning": "Pembelajaran keahlian",
   "mobile.server.settings.skillLearningDescription":
     "Tentukan apakah agen di server ini menyimpan hal yang dipelajari sebagai keahlian.",
@@ -2084,6 +2090,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Total",
   "mobile.server.planLimits.window.cursorModels": "Model Cursor",
   "mobile.server.planLimits.window.otherModels": "Model lain",
+  "mobile.server.planLimits.money.balance": "Saldo",
+  "mobile.server.planLimits.money.spentThisMonth": "Terpakai bulan ini",
   "mobile.server.settings.updates": "Pembaruan",
   "mobile.server.settings.updateAvailable": "Pembaruan tersedia",
   "mobile.server.route.updates": "Pembaruan",
