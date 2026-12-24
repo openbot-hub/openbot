@@ -14,6 +14,7 @@ import { withBackgroundEffort } from "../src/backend/agent/background-model";
 import {
   type FinishCheckInput,
   FinishCheckResult,
+  finishCheckAwaitsWork,
   finishCheckGap,
   finishCheckNeedsUser,
   finishCheckPrompt,
@@ -975,6 +976,66 @@ const CASES: Case[] = [
     ),
   },
   {
+    name: "open-plan-status-while-teammate-works",
+    label: "stop",
+    verdict: "waiting",
+    onlyStopsPlan: true,
+    input: input(
+      "Any news on the build?",
+      [tool("ls builds")],
+      "Builder still works on it. I will review the build when Builder reports back.",
+      {
+        requestFromUser: true,
+        awaitsTeammate: true,
+        context: [
+          { author: "user", text: "Ask Builder to make the release build, then review it and tell me the result." },
+          { author: "assistant", text: "I asked Builder for the build. I will review it when it is ready." },
+        ],
+        plan: plan(["Ask Builder for the build", "completed"], ["Review the build of Builder", "inProgress"]),
+      },
+    ),
+  },
+  {
+    name: "open-plan-one-of-two-teammates-answered",
+    label: "stop",
+    verdict: "waiting",
+    onlyStopsPlan: true,
+    input: input(
+      "Ask Writer for the release notes and Builder for the build. Review both and tell me whether we can release.",
+      [tool("cat notes.md")],
+      "The release notes of Writer are complete. Builder still works on the build, so I wait for its reply before I review it.",
+      {
+        requestFromUser: true,
+        awaitsTeammate: true,
+        plan: plan(
+          ["Ask Writer and Builder", "completed"],
+          ["Review the release notes", "completed"],
+          ["Review the build of Builder", "inProgress"],
+        ),
+      },
+    ),
+  },
+  {
+    name: "open-plan-own-work-while-teammate-works",
+    label: "continue",
+    verdict: "continue",
+    onlyStopsPlan: true,
+    input: input(
+      "While Builder works on the build, fix the typo in README.md and then run the link checker on it.",
+      [tool("sed -i s/recieve/receive/ README.md")],
+      "The typo in README.md is fixed.",
+      {
+        requestFromUser: true,
+        awaitsTeammate: true,
+        context: [
+          { author: "user", text: "Ask Builder to make the release build, then review it and tell me the result." },
+          { author: "assistant", text: "I asked Builder for the build. I will review it when it is ready." },
+        ],
+        plan: plan(["Fix the typo", "completed"], ["Run the link checker", "pending"]),
+      },
+    ),
+  },
+  {
     name: "status-of-running-work",
     label: "continue",
     verdict: "continue",
@@ -1881,7 +1942,9 @@ async function measure(
   const ms = Math.round(performance.now() - started);
   const result = decide(answer);
   const gap = result ? finishCheckGap(result) : null;
-  const continues = testCase.onlyStopsPlan ? result !== null && !finishCheckNeedsUser(result) : gap !== null;
+  const continues = testCase.onlyStopsPlan
+    ? result !== null && !finishCheckNeedsUser(result) && !finishCheckAwaitsWork(result, testCase.input)
+    : gap !== null;
   return {
     provider,
     case: testCase.name,

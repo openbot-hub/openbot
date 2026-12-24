@@ -2015,6 +2015,135 @@ try {
     return { turns: turnsSince(mark).length, checks: check.length };
   });
 
+  await check("an open step that waits for a teammate's older request does not continue", async () => {
+    const review = (status: StepStatus): [string, StepStatus][] => [
+      ["Ask Builder for the build", "completed"],
+      ["Review the build", status],
+    ];
+    const stillWorks: FakeTurn = {
+      steps: review("inProgress"),
+      commands: ["ls builds"],
+      answer: "Builder still works on it. I review the build when Builder reports back.",
+    };
+    const idle = (...agentIds: string[]) =>
+      agentIds.every((agentId) =>
+        current.service.listQueue(agentId).deliveries.every((delivery) => ended(delivery.status)),
+      );
+    const cases = [];
+    for (const trigger of ["a status question", "the result of a second teammate"] as const) {
+      const lead = await createAgent("Planner");
+      const worker = await createAgent("Builder");
+      const writer = await createAgent("Writer");
+      const release = join(root, `builder-of-${lead.id}`);
+      const mark = loggedTurns().length;
+      const checks = loggedChecks().length;
+      const reviewed = plan(
+        { steps: review("inProgress"), commands: ["open build"], answer: "The build opens." },
+        { steps: review("completed"), commands: ["test build"], answer: "The build is good." },
+      );
+      const ask = (agentId: string, answer: string, holdUntil?: string) => ({
+        tool: "send_message",
+        arguments: {
+          recipientAgentIds: [agentId],
+          text: plan({ steps: [], answer, ...(holdUntil ? { holdUntil } : {}) }),
+        },
+      });
+      const second = trigger === "the result of a second teammate";
+      const waits: Verdict = { verdict: "waiting", missing: `Wait for the build after ${trigger}.` };
+      const goesOn: Verdict = { verdict: "continue", missing: `Test the build after ${trigger}.` };
+      const answers = second ? verdicts(waits, goesOn) : verdicts(goesOn);
+      const delegated = await send(
+        lead.id,
+        `Get the build and review it (${trigger}). ${answers} ${plan({
+          steps: review("pending"),
+          answer: "I asked Builder for the build.",
+          calls: [
+            ask(worker.id, `The build is done. ${reviewed}`, release),
+            ...(second ? [ask(writer.id, `The notes are done. ${plan(stillWorks, stillWorks)}`)] : []),
+          ],
+        })}`,
+      );
+      assert.equal(await settled(delegated), "completed");
+      if (!second)
+        assert.equal(
+          await settled(await send(lead.id, `Any news? ${verdicts(waits)} ${plan(stillWorks, stillWorks)}`)),
+          "completed",
+        );
+      const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Get the build and review it"))?.threadId;
+      const leadNotes = () =>
+        turnsSince(mark)
+          .filter((turn) => turn.threadId === leadThread)
+          .map((turn) => turn.note);
+      await waitFor(`${trigger}: the lead's waiting turn`, () => leadNotes().length >= 2 && idle(lead.id, writer.id));
+      assert.deepEqual(leadNotes(), [false, false], `${trigger}: the open step does not continue.`);
+      const asked = loggedChecks().slice(checks);
+      assert.equal(asked.length, 1, `${trigger}: one finish check runs.`);
+      assert.ok(asked[0]?.text.includes("they still work on them"), `${trigger}: the check knows about the request.`);
+      assert.equal(continuationLines(lead.id).length, 0, `${trigger}: no continuation line shows.`);
+      assert.equal(stopLines(lead.id).length, 0, `${trigger}: no stop line shows.`);
+      await writeFile(release, "");
+      await waitFor(`${trigger}: the review of the build`, () => leadNotes().length >= 4 && idle(lead.id, worker.id));
+      assert.deepEqual(leadNotes().slice(2), [false, true], `${trigger}: the review goes on after the build arrives.`);
+      cases.push({ trigger, turns: leadNotes().length, checks: loggedChecks().length - checks });
+      for (const { id } of [lead, worker, writer]) await runCauseEffect(current.service.deleteAgent(id));
+    }
+    return cases;
+  });
+
+  await check("an open step that needs no teammate continues while a teammate works", async () => {
+    const lead = await createAgent("Fixer");
+    const worker = await createAgent("Builder");
+    const release = join(root, "slow-builder-turn");
+    const delegated = await send(
+      lead.id,
+      `Delegate the build. ${plan({
+        steps: [],
+        answer: "I asked Builder for the build.",
+        calls: [
+          {
+            tool: "send_message",
+            arguments: {
+              recipientAgentIds: [worker.id],
+              text: plan({ steps: [], answer: "The build is done.", holdUntil: release }),
+            },
+          },
+        ],
+      })}`,
+    );
+    assert.equal(await settled(delegated), "completed");
+    const mark = loggedTurns().length;
+    const steps = (tests: StepStatus): [string, StepStatus][] => [
+      ["Fix the typo", "completed"],
+      ["Run the tests", tests],
+    ];
+    const fixed = await send(
+      lead.id,
+      `Fix the typo meanwhile. ${verdicts({ verdict: "continue", missing: "Run the tests while Builder works." })} ${plan(
+        { steps: steps("pending"), commands: ["fix typo"], answer: "The typo is fixed." },
+        { steps: steps("completed"), commands: ["run tests"], answer: "The tests pass." },
+      )}`,
+    );
+    assert.equal(await settled(fixed), "completed");
+    const leadThread = turnsSince(mark).find((turn) => turn.text.includes("Fix the typo meanwhile."))?.threadId;
+    assert.deepEqual(
+      turnsSince(mark)
+        .filter((turn) => turn.threadId === leadThread)
+        .map((turn) => turn.note),
+      [false, true],
+      "The step runs while the teammate works.",
+    );
+    assert.equal(continuationLines(lead.id).length, 1, "The chat shows the continuation.");
+    await writeFile(release, "");
+    await waitFor("the builder's answer and the lead's answer turn", () =>
+      [lead.id, worker.id].every((agentId) =>
+        current.service.listQueue(agentId).deliveries.every((delivery) => ended(delivery.status)),
+      ),
+    );
+    const turns = turnsSince(mark).length;
+    for (const { id } of [lead, worker]) await runCauseEffect(current.service.deleteAgent(id));
+    return { turns };
+  });
+
   await check("a later turn that waits for the agent's own working thread does not continue", async () => {
     const lead = await createAgent("Threader");
     const release = join(root, "own-thread-turn");

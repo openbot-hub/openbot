@@ -722,6 +722,13 @@ export function finishCheckNeedsUser(result: FinishCheckResult): boolean {
   );
 }
 
+export function finishCheckAwaitsWork(
+  result: FinishCheckResult,
+  input: Pick<FinishCheckInput, "awaitsTeammate">,
+): boolean {
+  return input.awaitsTeammate === true && result.verdict === "waiting";
+}
+
 export function describesSharedFile(result: FinishCheckResult): boolean {
   return result.onlyFeedback === true && result.workVerb?.trim() === "" && result.standingFileTask !== true;
 }
