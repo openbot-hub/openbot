@@ -264,7 +264,7 @@ export interface McpToolSessionOwner {
   readonly owner: string;
 }
 
-function toolSessionFingerprint(server: ResolvedMcpServer): string {
+export function mcpServerFingerprint(server: ResolvedMcpServer): string {
   return createHash("sha256")
     .update(JSON.stringify([server.config, server.url, server.authorization, server.proxied]))
     .digest("base64url");
@@ -350,7 +350,7 @@ export class McpToolSessions {
 
   #open(key: string, server: ResolvedMcpServer): Effect.Effect<KeptMcpToolSession, McpProbeFailure> {
     return Effect.gen({ self: this }, function* () {
-      const fingerprint = toolSessionFingerprint(server);
+      const fingerprint = mcpServerFingerprint(server);
       const current = this.#kept.get(key);
       if (current?.fingerprint === fingerprint) {
         current.active += 1;

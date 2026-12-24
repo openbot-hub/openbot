@@ -151,7 +151,7 @@ import { imageMimeTypeOfBytes } from "./image-size";
 import { InventedPromptFilter } from "./invented-prompt";
 import { LeadingThoughtSplitter, splitLeadingThought } from "./leading-thought";
 import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
-import { isSilentMcpServer, type McpToolArguments } from "./mcp-probe";
+import { isSilentMcpServer, type McpToolArguments, mcpServerFingerprint } from "./mcp-probe";
 import {
   type AcpMcpServer,
   type AcpStdioRelay,
@@ -622,7 +622,7 @@ interface AcpThread {
   wakesAfterCommands: boolean;
   showsCommandWait: boolean;
   leftOutMcpServers: Map<McpServer, string>;
-  silentMcpServers: readonly string[];
+  slowStartMcpServers: ReadonlyMap<string, ResolvedMcpServer>;
   stepOutlivedTurn: boolean;
   throwaway: boolean;
   keepsHistory: boolean;
@@ -742,6 +742,10 @@ function ownReplyStep(update: SessionUpdate): "reported" | "open" | null {
 
 function usageLimitFailure(turn: AcpTurn): string | null {
   return turn.failureCause === "usage_limit" ? turn.providerError : null;
+}
+
+function isHttpMcpServer(server: UsableMcpServer): server is ResolvedMcpServer {
+  return server.error === undefined && server.config.transport === "http";
 }
 
 function runsInBackground(item: ThreadItem): boolean {
@@ -929,6 +933,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #bridge = new LocalMcpBridge();
   readonly #sharedRelays = new Map<string, SharedStdioRelay>();
   readonly #directoryMcpServers = new Map<string, { names: Set<string>; agents: Set<string | null> }>();
+  readonly #silentMcpServers = new Set<string>();
+  readonly #mcpServersInTest = new Set<string>();
   #unclaimedMcpFailures: Array<AcpMcpServerFailure & { at: number }> = [];
   readonly #startedMcpSessions = new Map<string, number>();
   readonly #announcedMcpServers = new Map<string, Set<string>>();
@@ -2905,14 +2911,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         Effect.gen({ self: this }, function* () {
           try {
             const ownMcpServerNames = this.#ownMcpServerNames(cwd);
-            const usable = providerResult(
-              yield* Effect.result(
-                usableMcpServers(
-                  sessionMcpServers(this.options.mcpServers, mcpScope),
-                  this.options.mcpToolRuntimes?.(),
-                  this.options.mcpEndpoint,
-                  agentId,
-                ).pipe(toProviderClientOperationError),
+            const usable = yield* this.#withoutSilentMcpServers(
+              providerResult(
+                yield* Effect.result(
+                  usableMcpServers(
+                    sessionMcpServers(this.options.mcpServers, mcpScope),
+                    this.options.mcpToolRuntimes?.(),
+                    this.options.mcpEndpoint,
+                    agentId,
+                  ).pipe(toProviderClientOperationError),
+                ),
               ),
             );
             const offered = acpMcpServers(
@@ -3201,7 +3209,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               wakesAfterCommands: false,
               showsCommandWait: false,
               leftOutMcpServers: new Map(),
-              silentMcpServers: [],
+              slowStartMcpServers: new Map(),
               stepOutlivedTurn: false,
               throwaway: isRecord(params) && params.ephemeral === true,
               keepsHistory: !isRecord(params) || params.persistSession !== false,
@@ -3223,7 +3231,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             retained = true;
             const listLimit = this.#flavor.mcpListLimit;
             if (listLimit && sessionTransport && !thread.throwaway && openedAt - sentAt >= listLimit.ms)
-              yield* Effect.forkIn(this.#findSilentMcpServers(thread, usable, ownMcpServerNames), this.#scope);
+              yield* this.#testMcpServersAfterSlowStart(thread, usable, ownMcpServerNames);
             const early = this.#unclaimedMcpFailures.filter((failure) => failure.sessionId === id);
             this.#unclaimedMcpFailures = this.#unclaimedMcpFailures.filter((failure) => failure.sessionId !== id);
             for (const failure of early) this.#reportMcpServerFailure(thread, failure);
@@ -5009,31 +5017,80 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return true;
   });
 
-  readonly #findSilentMcpServers = Effect.fn("AcpAgentClient.findSilentMcpServers")(function* (
+  readonly #testMcpServersAfterSlowStart = Effect.fn("AcpAgentClient.testMcpServersAfterSlowStart")(function* (
     this: AcpAgentClient,
     thread: AcpThread,
     usable: readonly UsableMcpServer[],
     own: readonly string[],
   ) {
     const given = new Set(thread.restore.mcpServers.map((server) => server.name));
-    const sessionName = (config: McpServerConfig) => acpMcpServerName(config, own, this.#flavor.mcpServerName);
-    const servers = usable.filter(
-      (server): server is ResolvedMcpServer =>
-        server.error === undefined && server.config.transport === "http" && given.has(sessionName(server.config)),
-    );
-    const silent = yield* Effect.filter(servers, (server) => isSilentMcpServer(server, ACP_SILENT_MCP_CHECK_MS), {
-      concurrency: "unbounded",
-    });
-    thread.silentMcpServers = silent.map((server) => sessionName(server.config));
+    const servers = usable
+      .filter(isHttpMcpServer)
+      .map((server) => [acpMcpServerName(server.config, own, this.#flavor.mcpServerName), server] as const)
+      .filter(([name]) => given.has(name));
+    thread.slowStartMcpServers = new Map(servers);
+    for (const [, server] of servers) yield* this.#testMcpServer(server);
   });
+
+  readonly #testMcpServer = Effect.fn("AcpAgentClient.testMcpServer")(function* (
+    this: AcpAgentClient,
+    server: ResolvedMcpServer,
+  ) {
+    const key = mcpServerFingerprint(server);
+    if (this.#mcpServersInTest.has(key)) return;
+    this.#mcpServersInTest.add(key);
+    yield* isSilentMcpServer(server, ACP_SILENT_MCP_CHECK_MS).pipe(
+      Effect.tap((silent) =>
+        Effect.sync(() => {
+          if (silent) this.#silentMcpServers.add(key);
+          else this.#silentMcpServers.delete(key);
+        }),
+      ),
+      Effect.ensuring(Effect.sync(() => this.#mcpServersInTest.delete(key))),
+      Effect.forkIn(this.#scope),
+    );
+  });
+
+  readonly reloadMcpServers = Effect.fn("AcpAgentClient.reloadMcpServers")(function* (this: AcpAgentClient) {
+    yield* Effect.sync(() => this.#silentMcpServers.clear());
+  });
+
+  readonly #withoutSilentMcpServers = Effect.fn("AcpAgentClient.withoutSilentMcpServers")(function* (
+    this: AcpAgentClient,
+    usable: readonly UsableMcpServer[],
+  ) {
+    const silent = usable.filter(isHttpMcpServer).filter((server) => this.#isSilentMcpServer(server));
+    if (silent.length === 0) return usable;
+    for (const server of silent) yield* this.#testMcpServer(server);
+    this.#reportSilentMcpServers(silent);
+    const leftOut = new Set<UsableMcpServer>(silent);
+    return usable.filter((server) => !leftOut.has(server));
+  });
+
+  #isSilentMcpServer(server: ResolvedMcpServer): boolean {
+    return this.#silentMcpServers.has(mcpServerFingerprint(server));
+  }
+
+  #reportSilentMcpServers(servers: readonly ResolvedMcpServer[]): void {
+    const provider = agentProviderName(this.provider);
+    this.options.reportMcpDrops?.(
+      this.provider,
+      servers.map(({ config: { name } }) => ({
+        name,
+        reason: "failed_in_provider" as const,
+        detail: sourceText(MCP_PROVIDER_FAILURE_TEXT.timeout, { provider, name }),
+      })),
+    );
+  }
 
   readonly #leaveOutSilentMcpServers = Effect.fn("AcpAgentClient.leaveOutSilentMcpServers")(function* (
     this: AcpAgentClient,
     thread: AcpThread,
     params: unknown,
   ) {
+    const silent = new Map([...thread.slowStartMcpServers].filter(([, server]) => this.#isSilentMcpServer(server)));
     if (
-      thread.silentMcpServers.length === 0 ||
+      silent.size === 0 ||
       thread.activeTurn ||
       thread.needsResume ||
       thread.stepOutlivedTurn ||
@@ -5043,8 +5100,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       !this.#supportsSessionResume
     )
       return;
-    const silent = new Set(thread.silentMcpServers);
-    thread.silentMcpServers = [];
+    thread.slowStartMcpServers = new Map();
     const restore = {
       ...thread.restore,
       mcpServers: thread.restore.mcpServers.filter((server) => !silent.has(server.name)),
@@ -5058,17 +5114,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       });
       return;
     }
-    this.options.reportMcpDrops?.(
-      this.provider,
-      [...silent].map((server) => {
-        const name = this.#savedMcpServerName(thread.cwd, server);
-        return {
-          name,
-          reason: "failed_in_provider" as const,
-          detail: sourceText(MCP_PROVIDER_FAILURE_TEXT.timeout, { provider: agentProviderName(this.provider), name }),
-        };
-      }),
-    );
+    this.#reportSilentMcpServers([...silent.values()]);
   });
 
   readonly #reopenInOwnProcess = Effect.fn("AcpAgentClient.reopenInOwnProcess")(function* (
