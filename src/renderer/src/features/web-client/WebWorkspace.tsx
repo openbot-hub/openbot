@@ -708,7 +708,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   const noHost = () => !workspace.state.host && (workspace.state.hostsLoaded || Boolean(workspace.state.hostsError));
   const hostOffline = () => !noHost() && !workspace.state.workspaceLoaded;
-  const reconnectStopped = () => workspace.state.recovery?.phase === "suspended";
+  const reconnectStopped = () =>
+    workspace.state.recovery?.phase === "suspended" && workspace.state.hostedSleep !== "waking";
   const agentsPending = () => !noHost() && !workspace.state.agentsLoaded;
   const conversationConnecting = () =>
     !workspace.state.hostedSleep &&

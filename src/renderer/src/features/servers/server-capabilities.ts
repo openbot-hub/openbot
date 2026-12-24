@@ -31,7 +31,8 @@ export function serverConnectionBlocked(server: ServerSummary): boolean {
 }
 
 export function serverReconnectStopped(server: ServerSummary): boolean {
-  return serverConnectionBlocked(server) || server.hostedSleep === "sleeping" || server.hostedIssue === "plan_ended";
+  if (server.hostedSleep) return server.hostedSleep === "sleeping";
+  return serverConnectionBlocked(server) || server.hostedIssue === "plan_ended";
 }
 
 export function serverHasFollowUpControls(server: ServerSummary): boolean {
