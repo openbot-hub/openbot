@@ -146,7 +146,9 @@ const comparableWords = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-const includesWords = (request: string, said: string) => comparableWords(request).includes(comparableWords(said));
+const sameWords = (one: string, other: string) => comparableWords(one) === comparableWords(other);
+const includesWords = (request: string, said: string) =>
+  ` ${comparableWords(request)} `.includes(` ${comparableWords(said)} `);
 
 function withResumption(setup: string, handle: string | null): string {
   if (!handle) return setup;
@@ -408,20 +410,20 @@ export function createGeminiLiveConversation(
   function takeRetried(request: string): RefusedAsk[] {
     const carried = `${userLine} ${request}`;
     const retried = refusedAsks.filter(
-      (refused) =>
-        comparableWords(refused.request) === comparableWords(request) ||
-        includesWords(carried, refused.words.join(" ")),
+      (refused) => sameWords(refused.request, request) || includesWords(carried, refused.words.join(" ")),
     );
     refusedAsks = refusedAsks.filter((refused) => !retried.includes(refused));
     return retried;
   }
 
   function requestWords(request: string, retried: readonly RefusedAsk[]): string[] {
-    const words = [...retried.flatMap((refused) => refused.words), ...unsentWords];
+    const retriedWords = retried.flatMap((refused) => refused.words);
+    const words = [...retriedWords, ...unsentWords];
     const said = userLine.trim();
-    if (said && !includesWords(words.join(" "), said)) words.push(said);
+    if (said && !retriedWords.some((line) => sameWords(line, said))) words.push(said);
     const transcriptArrived = said !== "" && (hearing || !transcriptDue);
-    if (!transcriptArrived && !includesWords(words.join(" "), request)) words.push(request);
+    const requestKept = words.some((line) => sameWords(line, request)) || sameWords(words.join(" "), request);
+    if (!transcriptArrived && !requestKept) words.push(request);
     return words;
   }
 

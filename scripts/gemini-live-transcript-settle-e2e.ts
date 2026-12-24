@@ -862,6 +862,19 @@ check(
   { retriedWords, asks: asks.length },
 );
 
+const shortAnswers = await keptBy((call) => {
+  say(call, "Send it now.");
+  voiceSays(call, "Should I also send it to Tom?");
+  say(call, "No.");
+  call.receive(toolCall("call-30", "No."));
+  hostEvent({ type: "ended", sessionId: session.sessionId, error: null });
+});
+check(
+  "a short answer is kept, also when an earlier word has the same letters",
+  shortAnswers.join() === "Send it now. No.",
+  shortAnswers,
+);
+
 const requestWithoutTranscript = await keptBy(async (call) => {
   say(call, "First rename the report.");
   voiceSays(call, "Okay.");
