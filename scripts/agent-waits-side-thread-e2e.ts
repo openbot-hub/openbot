@@ -34,6 +34,7 @@ import { parseCreateRoutine } from "../src/main/ipc/agent-inputs";
 
 interface DesktopRow {
   body: string;
+  turnId?: string;
   actionMarker?: { kind: string; status?: string };
 }
 
@@ -620,6 +621,120 @@ try {
     return { chatPrompt: prompts[0], failedPrompt };
   });
 
+  await step("A run that ends or starts while an earlier wake is open still continues the wait", async () => {
+    const owner = await runCauseEffect(
+      store.createAgent({ name: "Overlap", description: "Overlaps runs", avatarSeed: "overlap-run", avatarHue: null }),
+    );
+    const make = (name: string) =>
+      scheduler.create(
+        parseCreateRoutine({
+          agentId: owner.id,
+          name,
+          instruction: `Do ${name}.`,
+          active: false,
+          timezone: "UTC",
+          schedule: { kind: "custom", expression: "0 9 * * *" },
+        }),
+        { recordConversationEvent: false },
+      );
+    const [build, lint] = [make("Build"), make("Lint")];
+    const begin = async (deliveryId: string) => {
+      await runCauseEffect(mailbox.markStarting(deliveryId));
+      await runCauseEffect(mailbox.markRunning(deliveryId, `overlap-turn-${++turn}`));
+    };
+    const start = async (routineId: string, source: "test" | "script" = "test", waitId?: string) => {
+      const run = await runCauseEffect(
+        scheduler.runWithPayload({
+          agentId: owner.id,
+          routineId,
+          payload: source,
+          source,
+          ...(waitId ? { waitId } : {}),
+        }),
+      );
+      assert.ok(run.deliveryId);
+      await begin(run.deliveryId);
+      return run.deliveryId;
+    };
+    const openWait = async (text: string) => {
+      const turnId = await requestInTurn(owner.id, text);
+      return String(awaitEvent(owner.id, owner.threadId ?? "", turnId, text).value.waitId);
+    };
+    const wakeOf = (waitId: string) =>
+      waits.list(owner.id).waits.find((wait) => wait.id === waitId)?.wakeDeliveryId ?? "";
+    const names = (deliveryId: string) => mailbox.getDelivery(deliveryId)?.delivery.sender;
+    const routineOf = (deliveryId: string) => {
+      const sender = names(deliveryId);
+      return sender?.kind === "routine" ? sender.routineId : null;
+    };
+
+    const buildRun = await start(build.id);
+    const lintRun = await start(lint.id);
+    const [both, second] = [await openWait("Release after both checks."), await openWait("Tell me the results.")];
+    await endRun(owner.id, buildRun, "completed");
+    const buildWake = wakeOf(both);
+    assert.equal(routineOf(buildWake), build.id);
+    assert.equal(wakeOf(second), buildWake, "Two waits of one chat share one message.");
+    await begin(buildWake);
+    await endRun(owner.id, lintRun, "failed", "Lint found 3 errors.");
+    assert.equal(wakeOf(both), buildWake, "A run does not replace a wake that is in progress.");
+    await endRun(owner.id, buildWake, "completed");
+    const lintWake = wakeOf(both);
+    assert.equal(routineOf(lintWake), lint.id, "The other run continues the wait after the first wake.");
+    assert.ok(promptText(owner.id, lintWake).includes("Lint found 3 errors."));
+    await begin(lintWake);
+    await endRun(owner.id, lintWake, "completed");
+    assert.equal(wakeOf(both), lintWake, "No run wakes the wait a second time.");
+    waits.cancel(owner.id, second);
+
+    for (const source of ["test", "script"] as const) {
+      const first = await start(build.id);
+      const wake = wakeOf(both);
+      assert.equal(routineOf(wake), build.id, "A new run wakes the wait at its start.");
+      await begin(wake);
+      const next = await start(build.id, source, source === "script" ? both : undefined);
+      assert.equal(wakeOf(both), wake);
+      await endRun(owner.id, wake, "completed");
+      await endRun(owner.id, first, "completed");
+      assert.equal(wakeOf(both), wake, "The run that already woke the wait does not wake it again.");
+      await endRun(owner.id, next, "completed");
+      const nextWake = wakeOf(both);
+      assert.notEqual(nextWake, wake, `A ${source} run that started during the wake continues the wait.`);
+      assert.ok(promptText(owner.id, nextWake).includes("The run completed."));
+      await begin(nextWake);
+      await endRun(owner.id, nextWake, "completed");
+      assert.equal(wakeOf(both), nextWake);
+    }
+    waits.cancel(owner.id, both);
+    assert.ok(!promptText(owner.id, lintWake).includes("Perform the task below now"), "A closed wait runs no task.");
+    return { waits: waits.list(owner.id).waits.length };
+  });
+
+  await step("The second step of a workflow run for one agent keeps its own state", async () => {
+    const step = (id: string, second: number, status: "completed" | "failed"): ConversationMessage => ({
+      id,
+      turnId: `${id}-turn`,
+      author: "user",
+      source: "routine",
+      text: "Do the step.",
+      status: status === "failed" ? "failed" : "completed",
+      createdAt: new Date(Date.UTC(2026, 0, 5, 9, 0, second)).toISOString(),
+      itemType: "routine",
+      delivery: { id, status, position: null },
+      routine: { routineId: "workflow-1", runId: "workflow-run-1", name: "Release", scheduledFor: "" },
+    });
+    const messages = [step("step-1", 1, "completed"), step("step-2", 5, "failed")];
+    const markers = projectChatMessages(messages).filter((row) => row.kind === "routine");
+    assert.deepEqual(
+      markers.map((marker) => [marker.id, marker.event]),
+      [["routine:step-2", "failed"]],
+    );
+    const desktop = messages.map((message) => toAgentMessage(message));
+    assert.equal(classicThreadRows(desktop, "codex").length, 2, "A thread shows each step.");
+    assert.equal(routineRunTurnMessages(desktop, [{ body: "Step 2 failed.", turnId: "step-2-turn" }]).size, 1);
+    return { markers: markers.length };
+  });
+
   await step("The message that continues a wait leaves the card of its run as it is", async () => {
     const at = (second: number) => new Date(Date.UTC(2026, 0, 5, 9, 0, second)).toISOString();
     const run = { id: "run-1", routineId: "routine-1", name: "Build check" };
@@ -632,6 +747,7 @@ try {
         status: "completed",
         createdAt: at(1),
         itemType: routineRunConversationEventItemType("failed", run.routineId, run.id),
+        routine: { routineId: run.routineId, runId: run.id, name: run.name, scheduledFor: at(0) },
       },
       {
         id: routineReportMessageId(run.id),

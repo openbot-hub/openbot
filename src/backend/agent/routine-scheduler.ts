@@ -33,7 +33,7 @@ import { translateFor } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactSecrets, redactText } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Semaphore } from "effect";
 import { AgentRoutineStore } from "../agent-routine-store";
 import type { AgentStore } from "../agent-store";
 import type { ShownTaskReport } from "../agent-tasks/agent-tasks";
@@ -145,7 +145,7 @@ const LONG_PROMPT_CACHE_MS = 60 * 60_000;
 const PROVIDER_FAILURE_WARNING_AT = 3;
 const ENDED_RUN_ANSWER_CHARACTERS = 4_000;
 const ENDED_RUN_ANSWER_MARKER = "\n[... omitted; find the full answer with openbot.history_search ...]\n";
-const ENDED_RUNS_READ = 5;
+const ENDED_RUNS_READ = 20;
 const ENDED_RUN_STATUSES: ReadonlySet<RoutineRun["status"]> = new Set([
   "succeeded",
   "failed",
@@ -210,8 +210,8 @@ function waitWakeKey(runDeliveryId: string, taskId: string | null): string {
   return `routine-wait:${runDeliveryId}:${taskId ?? "chat"}`;
 }
 
-function endedWaitWakeKey(runDeliveryId: string, taskId: string | null): string {
-  return `routine-wait-ended:${runDeliveryId}:${taskId ?? "chat"}`;
+function endedWaitWakeKey(runDeliveryId: string, waitId: string): string {
+  return `routine-wait-ended:${runDeliveryId}:${waitId}`;
 }
 
 function skippedRuns(scheduledFor: string, missed: RoutineMissedRuns) {
@@ -258,6 +258,8 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #checkScriptResults = new Map<string, boolean>();
   readonly #sentDeliveries = new Map<string, string>();
   readonly #busyPeriods = new BusyDatabasePeriods();
+  readonly #checkedWakes = new Set<string>();
+  readonly #endedWakeLock = Semaphore.makeUnsafe(1);
 
   constructor(options: RoutineSchedulerOptions) {
     this.#store = options.store;
@@ -431,8 +433,9 @@ export class RoutineScheduler implements RoutineDueSource {
     if (run?.agentId !== delivery.recipientAgentId || run.deliveryId === null || run.deliveryId === deliveryId)
       return false;
     if (this.#mailbox.taskIdForDelivery(deliveryId) !== null) return true;
-    return [waitWakeKey, endedWaitWakeKey].some(
-      (key) => this.#mailbox.deliveryForKey(key(run.deliveryId ?? "", null))?.delivery.id === deliveryId,
+    return (
+      this.#mailbox.deliveryForKey(waitWakeKey(run.deliveryId, null))?.delivery.id === deliveryId ||
+      this.#endedWakes(run).some((wake) => wake.id === deliveryId)
     );
   }
 
@@ -441,8 +444,7 @@ export class RoutineScheduler implements RoutineDueSource {
     if (delivery?.sender.kind !== "routine") return null;
     const run = this.#routines.run(delivery.sender.runId);
     if (!run?.deliveryId) return null;
-    const key = endedWaitWakeKey(run.deliveryId, this.#mailbox.taskIdForDelivery(deliveryId));
-    if (this.#mailbox.deliveryForKey(key)?.delivery.id !== deliveryId) return null;
+    if (!this.#endedWakes(run).some((wake) => wake.id === deliveryId)) return null;
     const turnId = this.#mailbox.getDelivery(run.deliveryId)?.delivery.turnId;
     const answer = turnId ? this.#routines.answerToHandOn(run.agentId, turnId)?.trim() : undefined;
     return {
@@ -455,34 +457,42 @@ export class RoutineScheduler implements RoutineDueSource {
     };
   }
 
+  #endedWakes(run: RoutineRun): QueueDelivery[] {
+    const { deliveryId } = run;
+    if (!deliveryId) return [];
+    return this.#routines
+      .runWaits(run.id)
+      .woken.flatMap((waitId) => this.#mailbox.deliveryForKey(endedWaitWakeKey(deliveryId, waitId))?.delivery ?? []);
+  }
+
   wakeWaitsOfRunsEndedSince(agentId: string, since: number): void {
     const ended = this.#routines
       .list(agentId)
       .flatMap((routine) => this.#routines.listRuns(agentId, routine.id, ENDED_RUNS_READ))
-      .filter((run) => ENDED_RUN_STATUSES.has(run.status) && Date.parse(run.updatedAt) >= since);
+      .filter((run) => ENDED_RUN_STATUSES.has(run.status) && Date.parse(run.updatedAt) >= since)
+      .sort((left, right) => Date.parse(left.updatedAt) - Date.parse(right.updatedAt));
     for (const run of ended) this.#wakeWaitsAfterRun(run);
+  }
+
+  #wakeLeftWaits(agentId: string): void {
+    for (const wait of this.#waits.leftOpenAfterWake(agentId)) {
+      const wake = waitReminderKey(wait);
+      if (this.#checkedWakes.has(wake)) continue;
+      this.#checkedWakes.add(wake);
+      const sender = this.#mailbox.getDelivery(wait.wakeDeliveryId ?? "")?.delivery.sender;
+      const run = sender?.kind === "routine" ? this.#routines.run(sender.runId) : null;
+      const wokenAtEnd = run !== null && this.#endedWakes(run).some((delivery) => delivery.id === wait.wakeDeliveryId);
+      const since = run ? (wokenAtEnd ? run.updatedAt : run.createdAt) : wait.wokenAt;
+      if (since) this.wakeWaitsOfRunsEndedSince(agentId, Date.parse(since));
+    }
   }
 
   #wakeWaitsAfterRun(run: RoutineRun): void {
     const { agentId, deliveryId } = run;
-    if (!deliveryId || run.source === "script") return;
+    if (!deliveryId) return;
     this.#hooks.forkRun(
       Effect.yieldNow.pipe(
-        Effect.andThen(
-          routineStep(() => ({
-            agent: this.#routines.getRecord(agentId, run.routineId) ? this.#store.get(agentId) : null,
-            chats: this.#waits.openedDuringRun(run, deliveryId),
-          })),
-        ),
-        Effect.andThen(({ agent, chats }) =>
-          agent
-            ? Effect.forEach(
-                chats,
-                ([taskId, waitIds]) => this.#wakeInRequestChat(run, agent, taskId, waitIds, deliveryId, "ended"),
-                { discard: true },
-              )
-            : Effect.void,
-        ),
+        Effect.andThen(this.#endedWakeLock.withPermit(this.#wakeEndedRunWaits(run, deliveryId))),
         Effect.catch((failure) =>
           Effect.sync(() =>
             logger.warn("Could not continue open waits after a routine run ended.", { agentId, error: failure.cause }),
@@ -491,6 +501,40 @@ export class RoutineScheduler implements RoutineDueSource {
       ),
     );
   }
+
+  readonly #wakeEndedRunWaits = Effect.fn("RoutineScheduler.wakeEndedRunWaits")(function* (
+    this: RoutineScheduler,
+    run: RoutineRun,
+    runDeliveryId: string,
+  ) {
+    const agent = yield* routineStep(() =>
+      this.#routines.getRecord(run.agentId, run.routineId) ? this.#store.get(run.agentId) : null,
+    );
+    if (!agent) return;
+    const chats = yield* routineStep(() =>
+      this.#waits.forEndedRun(run, runDeliveryId, this.#routines.runWaits(run.id)),
+    );
+    for (const [taskId, waitIds] of chats) {
+      const [first] = waitIds;
+      if (first === undefined) continue;
+      const { before, queued } = yield* routineStep(() => {
+        const before = this.#routines.runWaits(run.id);
+        const queued = this.#endedWakes(run).find(
+          (wake) => wake.status === "queued" && this.#mailbox.taskIdForDelivery(wake.id) === taskId,
+        );
+        this.#routines.saveRunWaits(run, { ...before, woken: [...before.woken, ...waitIds] });
+        return { before, queued };
+      });
+      const forget = routineStep(() => this.#routines.saveRunWaits(run, before));
+      const wokenIn =
+        queued?.id ??
+        (yield* this.#queueWaitWake(run, taskId, endedWaitWakeKey(runDeliveryId, first)).pipe(
+          Effect.tapError(() => forget),
+        ));
+      if (wokenIn === null) yield* forget;
+      else yield* routineStep(() => this.#showWaitWake(agent, taskId, waitIds, wokenIn));
+    }
+  });
 
   linkedRunForDelivery(deliveryId: string): RoutineRun | null {
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
@@ -1338,6 +1382,7 @@ export class RoutineScheduler implements RoutineDueSource {
   }
 
   reconcileDeliveries(agentId: string, deliveries: readonly QueueDelivery[]): boolean {
+    this.#wakeLeftWaits(agentId);
     const routineDeliveries = deliveries.filter((delivery) => delivery.sender.kind === "routine");
     if (routineDeliveries.length === 0) return false;
     const openRunDeliveryIds = this.#routines.openRunDeliveryIds(agentId);
@@ -1841,9 +1886,12 @@ export class RoutineScheduler implements RoutineDueSource {
         });
         return queued ?? { ...run, status: "cancelled" as const };
       }
-      const inRequestChats = yield* routineStep(() =>
-        this.#waits.wakeForRun(run, deliveryId, waitId, thread?.taskId ?? null),
-      );
+      const inRequestChats = yield* routineStep(() => {
+        const missed = this.#waits.stillWaking(run, waitId);
+        if (missed.length > 0)
+          this.#routines.saveRunWaits(run, { missed, woken: this.#routines.runWaits(run.id).woken });
+        return this.#waits.wakeForRun(run, deliveryId, waitId, thread?.taskId ?? null);
+      });
       for (const [taskId, waitIds] of inRequestChats)
         yield* this.#wakeInRequestChat(run, agent, taskId, waitIds, deliveryId);
       yield* routineStep(() => {
@@ -1879,26 +1927,16 @@ export class RoutineScheduler implements RoutineDueSource {
     );
   }, Effect.uninterruptible);
 
-  readonly #wakeInRequestChat = Effect.fn("RoutineScheduler.wakeInRequestChat")(function* (
+  readonly #queueWaitWake = Effect.fn("RoutineScheduler.queueWaitWake")(function* (
     this: RoutineScheduler,
     run: RoutineRun,
-    agent: { id: string; threadId: string | null },
     taskId: string | null,
-    waitIds: readonly string[],
-    runDeliveryId: string,
-    runState: "queued" | "ended" = "queued",
+    idempotencyKey: string,
   ) {
-    const agentId = agent.id;
-    const ended = runState === "ended";
-    const keepInRun = (failure: { cause: unknown }) =>
-      Effect.sync(() => {
-        logger.warn("Could not continue open waits in the chat of their request.", { agentId, error: failure.cause });
-        return runDeliveryId;
-      });
-    const wokenIn = yield* Effect.gen({ self: this }, function* () {
-      const sideThread = taskId === null ? null : yield* routineStep(() => this.#hooks.waitThread(agentId, taskId));
-      if (taskId !== null && !sideThread) return runDeliveryId;
-      const receipt = yield* this.#mailbox.enqueue({
+    const sideThread = taskId === null ? null : yield* routineStep(() => this.#hooks.waitThread(run.agentId, taskId));
+    if (taskId !== null && !sideThread) return null;
+    const receipt = yield* this.#mailbox
+      .enqueue({
         ...(taskId === null ? {} : { taskId }),
         sender: {
           kind: "routine",
@@ -1907,31 +1945,55 @@ export class RoutineScheduler implements RoutineDueSource {
           routineName: run.routineName,
           scheduledFor: run.scheduledFor,
         },
-        recipientAgentIds: [agentId],
+        recipientAgentIds: [run.agentId],
         text: run.instruction,
         draftIds: [],
         replyToMessageId: null,
-        idempotencyKey: (ended ? endedWaitWakeKey : waitWakeKey)(runDeliveryId, taskId),
+        idempotencyKey,
+      })
+      .pipe(toRoutineOperationFailed);
+    return receipt.deliveries[0]?.id ?? null;
+  });
+
+  #showWaitWake(
+    agent: { id: string; threadId: string | null },
+    taskId: string | null,
+    waitIds: readonly string[],
+    wokenIn: string,
+  ): void {
+    this.#waits.markWoken(agent.id, waitIds, wokenIn);
+    if (taskId === null) {
+      const snapshot = this.#conversation.ensureSnapshot(agent.id, agent.threadId);
+      this.#hooks.syncMailboxMessages(snapshot);
+      this.#conversation.emitConversation(snapshot);
+    }
+    this.#hooks.emitQueue(agent.id);
+    this.#hooks.scheduleDrain(agent.id);
+  }
+
+  readonly #wakeInRequestChat = Effect.fn("RoutineScheduler.wakeInRequestChat")(function* (
+    this: RoutineScheduler,
+    run: RoutineRun,
+    agent: { id: string; threadId: string | null },
+    taskId: string | null,
+    waitIds: readonly string[],
+    runDeliveryId: string,
+  ) {
+    const agentId = agent.id;
+    const keepInRun = (failure: { cause: unknown }) =>
+      Effect.sync(() => {
+        logger.warn("Could not continue open waits in the chat of their request.", { agentId, error: failure.cause });
+        return runDeliveryId;
       });
-      return receipt.deliveries[0]?.id ?? runDeliveryId;
-    }).pipe(Effect.catch(keepInRun));
-    if (ended && (wokenIn === runDeliveryId || this.#mailbox.getDelivery(wokenIn)?.delivery.status !== "queued"))
-      return;
+    const wokenIn =
+      (yield* this.#queueWaitWake(run, taskId, waitWakeKey(runDeliveryId, taskId)).pipe(Effect.catch(keepInRun))) ??
+      runDeliveryId;
     yield* routineStep(() => {
-      if (!ended && wokenIn !== runDeliveryId && this.#routines.run(run.id)?.status === "cancelled") {
-        this.#cancelIfQueued(agentId, wokenIn);
-        this.#hooks.emitQueue(agentId);
-        return;
-      }
-      this.#waits.markWoken(agentId, waitIds, wokenIn);
-      if (wokenIn === runDeliveryId) return;
-      if (taskId === null) {
-        const snapshot = this.#conversation.ensureSnapshot(agentId, agent.threadId);
-        this.#hooks.syncMailboxMessages(snapshot);
-        this.#conversation.emitConversation(snapshot);
-      }
+      if (wokenIn === runDeliveryId) return this.#waits.markWoken(agentId, waitIds, wokenIn);
+      if (this.#routines.run(run.id)?.status !== "cancelled")
+        return this.#showWaitWake(agent, taskId, waitIds, wokenIn);
+      this.#cancelIfQueued(agentId, wokenIn);
       this.#hooks.emitQueue(agentId);
-      this.#hooks.scheduleDrain(agentId);
     }).pipe(Effect.catch(keepInRun));
   });
 

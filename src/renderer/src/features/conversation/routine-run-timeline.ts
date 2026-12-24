@@ -19,10 +19,10 @@ function waitWakeIds(messages: readonly AgentMessage[]): ReadonlySet<string> {
   const shownRuns = new Set<string>();
   const wakes = new Set<string>();
   for (const message of messages) {
-    const runId = routineRunMarker(message)?.runId;
-    if (!runId) continue;
-    if (message.routine && shownRuns.has(runId)) wakes.add(message.id);
-    shownRuns.add(runId);
+    const marker = routineRunMarker(message);
+    if (!marker) continue;
+    if (marker.card || message.itemType !== "routine") shownRuns.add(marker.runId);
+    else if (shownRuns.has(marker.runId)) wakes.add(message.id);
   }
   return wakes;
 }

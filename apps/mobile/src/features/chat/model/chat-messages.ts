@@ -529,9 +529,13 @@ function routineMarker(message: ConversationMessage) {
 
 function latestRoutineRunMessages(messages: readonly ConversationMessage[]) {
   const latest = new Map<string, string>();
+  const shownRuns = new Set<string>();
   for (const message of messages) {
     const runId = routineMarker(message)?.runId;
-    if (runId && !(message.routine && latest.has(runId))) latest.set(runId, message.id);
+    if (!runId) continue;
+    if (message.id === routineCardMessageId(runId) || routineRunConversationEvent(message)) shownRuns.add(runId);
+    else if (shownRuns.has(runId)) continue;
+    latest.set(runId, message.id);
   }
   return new Set(latest.values());
 }
