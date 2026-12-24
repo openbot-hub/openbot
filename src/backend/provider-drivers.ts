@@ -648,7 +648,7 @@ function claudeAgentEnvironment(context: ProviderClientContext): ClaudeEnvironme
       ...((context.promptCacheTtl?.() ?? DEFAULT_PROMPT_CACHE_TTL.ttl) === "1h"
         ? { ENABLE_PROMPT_CACHING_1H: "1" }
         : {}),
-      ...environment?.(inherited, "count", agentId),
+      ...environment?.(inherited, process.platform === "win32" ? "parameters" : "count", agentId),
       ...claudeProviderVariables(context, Boolean(ownKey)),
       ...(compactWindow === null ? {} : { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow) }),
       ...(ownKey ? { ANTHROPIC_API_KEY: ownKey } : {}),
