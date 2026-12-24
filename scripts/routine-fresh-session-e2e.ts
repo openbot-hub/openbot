@@ -412,6 +412,7 @@ const browser: AgentBrowserHost = {
         agentScriptedOrigin: false,
         agentScriptTabs: [],
         vaultFillable: true,
+        newPassword: false,
         withCode,
         submit: (value, vault, code) =>
           Effect.sync(() => {
@@ -421,6 +422,7 @@ const browser: AgentBrowserHost = {
             fills.push(withCode ? "password+code" : method);
             return "submitted" as const;
           }),
+        pageAlert: () => undefined,
         cancel() {},
       };
     });

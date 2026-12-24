@@ -457,6 +457,13 @@ export const messages = {
   "mobile.server.threads.actions": "Tindakan utas",
   "mobile.server.threads.stop": "Hentikan utas",
   "mobile.server.threads.close": "Arsipkan",
+  "mobile.server.threads.archiveFinished.title": "Arsipkan utas selesai",
+  "mobile.server.threads.archiveFinished.day": "Lebih dari 1 hari",
+  "mobile.server.threads.archiveFinished.threeDays": "Lebih dari 3 hari",
+  "mobile.server.threads.archiveFinished.week": "Lebih dari 1 minggu",
+  "mobile.server.threads.archiveFinished.all": "Semua yang selesai",
+  "mobile.server.threads.archiveFinished.done": { other: "{count} utas diarsipkan" },
+  "mobile.server.threads.archiveFinished.undo": "Urungkan",
   "mobile.server.threads.reopen": "Pulihkan",
   "mobile.server.threads.queued": "Pesan yang menunggu di utas ini",
   "mobile.server.threads.failedTitle": "Utas gagal",
@@ -532,6 +539,14 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Cabut tautan undangan permanen sebelum membuat tautan baru.",
   "mobile.server.members.full":
     "Server ini telah mencapai batas {limit} anggota. Hapus satu anggota untuk mengundang orang baru.",
+  "mobile.server.members.planFull": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, ganti paket di OpenBot di komputer Anda.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, minta pemilik mengganti paket.",
+  },
   "mobile.server.members.inviteUsed": "Undangan diterima. Anggota telah bergabung ke server ini.",
   "mobile.server.members.inviteSent": "Undangan dikirim ke {email}.",
   "mobile.server.members.permanentCreated":
@@ -568,6 +583,7 @@ export const messages = {
   "mobile.server.route.storage": "Penyimpanan",
   "mobile.server.route.storageFiles": "Semua file",
   "mobile.server.storage.group.workspaces": "Ruang kerja agen",
+  "mobile.server.storage.group.shared": "Folder bersama",
   "mobile.server.storage.group.files": "File obrolan",
   "mobile.server.storage.group.chats": "Riwayat obrolan",
   "mobile.server.storage.group.downloads": "Unduhan",
@@ -713,6 +729,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agen di server ini menggunakan model ini untuk mentranskripsikan audio video yang tidak memiliki teks terjemahan.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Bahasa yang Anda gunakan saat berbicara. Model ini hanya mengenali bahasa berikut dan tidak mendeteksinya secara otomatis.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "Bahasa yang Anda gunakan saat berbicara. Opsi Otomatis mendeteksinya dari rekaman.",
   "mobile.server.settings.voiceModelLoading": "Memuat pengenalan ucapan…",
   "mobile.server.settings.voiceModelLoadFailed": "Gagal memuat model pengenalan ucapan server.",
   "mobile.server.settings.voiceModelSaveFailed": "Gagal mengubah model pengenalan ucapan. Coba lagi.",
@@ -787,6 +807,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "Nonaktif",
   "mobile.server.settings.memoryReviewTurns": { other: "Setiap {count} giliran" },
   "mobile.server.settings.memoryReviewLoadFailed": "Gagal memuat pengaturan tinjauan memori.",
+  "mobile.server.settings.skillLimit": "Keahlian per agen",
+  "mobile.server.settings.skillLimitDescription": "Jumlah keahlian yang dapat dimiliki setiap agen di server ini.",
+  "mobile.server.settings.skillLimitLoadFailed": "Gagal memuat batas keahlian server ini.",
+  "mobile.server.settings.skillLimitSaveFailed": "Gagal menyimpan batas keahlian. Coba lagi.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Perbarui OpenBot di server ini agar dapat mengubah batas keahlian dari sini.",
   "mobile.server.settings.skillLearning": "Pembelajaran keahlian",
   "mobile.server.settings.skillLearningDescription":
     "Tentukan apakah agen di server ini menyimpan hal yang dipelajari sebagai keahlian.",
@@ -1700,6 +1726,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Gagal memuat variabel {name}.",
   "mobile.server.environment.invalid": "Perbaiki nama terlebih dahulu.",
   "mobile.server.providers.disconnect": "Putuskan koneksi",
+  "mobile.server.providers.deleteTitle": "Hapus {name}",
+  "mobile.server.providers.deleteBody":
+    "Menghapus CLI yang diunduh OpenBot untuk {name} ({size}). Akun, data masuk, dan agen tetap ada.",
   "mobile.server.providers.disconnectTitle": "Putuskan koneksi {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot mengeluarkan Anda dari {provider} di server. Agen menunggu hingga Anda menghubungkan {provider} kembali.",
@@ -1739,7 +1768,7 @@ export const messages = {
     "Atau gunakan kunci API Anthropic. Kunci ini berfungsi tanpa paket Claude. Anthropic membebankan biaya setiap permintaan ke kunci tersebut.",
   "mobile.server.providers.claudePlanHint": "Masuk ke Claude memerlukan paket Claude yang mencakup Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "Muse menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
+    "Muse Code menggunakan kunci ini, bukan data masuk Anda. Untuk menggunakan data masuk Anda, hapus kunci.",
   "mobile.server.providers.sectionUse": "Gunakan",
   "mobile.server.providers.useProvider": "Gunakan {name}",
   "mobile.server.providers.turnOnToUse": "Aktifkan {name} untuk menggunakannya.",
@@ -1895,6 +1924,8 @@ export const messages = {
   "mobile.server.customProviders.modelNameLabel": "Nama tampilan model {position}",
   "mobile.server.customProviders.removeModel": "Hapus model {position}",
   "mobile.server.customProviders.addModel": "Tambah model",
+  "mobile.server.customProviders.tooManyModels":
+    "Satu endpoint dapat memiliki maksimal {max} model. Edit endpoint ini dan hapus model yang tidak Anda perlukan.",
   "mobile.server.customProviders.modelIdRequired": "Masukkan ID model.",
   "mobile.server.customProviders.modelIdDuplicate": "Penyedia ini sudah mencantumkan {id}.",
   "mobile.server.customProviders.modelIdInvalid":
@@ -1952,7 +1983,7 @@ export const messages = {
   "mobile.server.mcp.stdioDescription": "Server menjalankan perintah ini di komputer server.",
   "mobile.server.mcp.httpDescription": "Semua penyedia dapat menggunakan server MCP HTTP.",
   "mobile.server.mcp.providerLimit":
-    "Hanya Claude dan Codex. Penyedia lain tidak mendapat akses ke server yang menentukan direktori kerja.",
+    "Sebagian penyedia tidak mendapat server ini karena tidak dapat menjalankannya di direktori kerja.",
   "mobile.server.mcp.command": "Perintah",
   "mobile.server.mcp.commandHint": "Hanya nama program. Masukkan setiap kata setelahnya di bagian Argumen.",
   "mobile.server.mcp.arguments": "Argumen",
@@ -2084,6 +2115,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Total",
   "mobile.server.planLimits.window.cursorModels": "Model Cursor",
   "mobile.server.planLimits.window.otherModels": "Model lain",
+  "mobile.server.planLimits.money.balance": "Saldo",
+  "mobile.server.planLimits.money.spentThisMonth": "Terpakai bulan ini",
   "mobile.server.settings.updates": "Pembaruan",
   "mobile.server.settings.updateAvailable": "Pembaruan tersedia",
   "mobile.server.route.updates": "Pembaruan",

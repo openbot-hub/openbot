@@ -263,6 +263,111 @@ async function checkWrapperTags(page: Page) {
   report.checks.push("The mobile parser hides the same tags in agent replies, also while a reply arrives.");
 }
 
+async function checkLongStreams(page: Page) {
+  const wrapper = '<div dir="rtl">';
+  const prose = ["First **bold** text.", "Second `code` text.", "Third text.", "Fourth text."].join("\n\n");
+  const replies = {
+    "open wrapper": `${wrapper}\n\n${prose}`,
+    "closed wrapper": `Before.\n\n${wrapper}\n${prose}\n</div>\n\n${prose}`,
+    "two wrappers": `${wrapper}\n${prose}\n</div>\n\n${wrapper}\n${prose}\n</div>\n\nAfter.`,
+    "sample after a wrapper": `${wrapper}\n${prose}\n\n\`\`\`html\n${wrapper}\nx\n</div>\n\`\`\`\n\n${prose}`,
+    "comment cut by a wrapper": `<!-- note\n\nMore.\n\n${wrapper}\n\nThird text.\n\nUse <kbd>K</kbd>.`,
+    "math block": `Intro.\n\n$$\nE = mc^2\n$$\n\n${prose}`,
+    "link definition": `See [guide][g].\n\n[g]: ${GUIDE}\n\n${prose}\n\nRead the [guide][g].`,
+    "late link definition": `See [guide][g].\n\n${prose}\n\n[g]: ${GUIDE}\n\n${prose}`,
+    "closed tag": `Press <kbd>K</kbd> now.\n\n${prose}\n\nOpen ${GUIDE} next.`,
+    "nested sample": `${prose}\n\n\`\`\`markdown\n# Setup\n\n\`\`\`bash\nrun\n\`\`\`\n\n${prose}\n\`\`\`\n\n${prose}`,
+    "nested sample in a wrapper": `${wrapper}\n\n${prose}\n\n\`\`\`markdown\n\`\`\`bash\nrun\n\`\`\`\n\n${prose}\n\`\`\`\n\n${prose}`,
+    "open tag": `Press <kbd>K now.\n\n${prose}\n\nOpen ${GUIDE} next.`,
+  };
+  const parsedAlone = (body: string) => {
+    for (let index = 0; index < 8; index += 1) parseStreamingChatMarkdown(`\u0001${index}`, true, true);
+    return parseStreamingChatMarkdown(body, true, true);
+  };
+  for (const [form, body] of Object.entries(replies)) {
+    for (const text of [body, body.replaceAll("\n", "\r\n")]) {
+      const alone = Array.from(text, (_, index) => parsedAlone(text.slice(0, index + 1)));
+      for (const [index, expected] of alone.entries()) {
+        const streamed = parseStreamingChatMarkdown(text.slice(0, index + 1), true, true);
+        assert.deepEqual([...streamed], [...expected], `${form}: ${text.slice(0, index + 1)}`);
+        assert.deepEqual(streamed.links, expected.links, form);
+      }
+    }
+  }
+  report.checks.push(
+    "The mobile parser gives the same blocks and links for each step of a reply as for its full text.",
+  );
+
+  const text = page.locator(".message-markdown");
+  const shown = async () => {
+    await page.waitForFunction(() =>
+      document.querySelector(".message-markdown")?.textContent?.trimEnd().endsWith("End."),
+    );
+    return (await text.textContent())?.replaceAll(/\s/gu, "");
+  };
+  for (const [form, body] of Object.entries(replies)) {
+    if (form.includes("comment") || form.includes("open tag")) continue;
+    const whole = `${body}\n\nEnd.`;
+    await reply(page, "Next reply");
+    await text.getByText("Next reply").waitFor();
+    for (let end = 20; end < whole.length; end += 20) await reply(page, whole.slice(0, end), true);
+    await reply(page, whole, true);
+    const streamed = await shown();
+    await reply(page, "Next reply");
+    await text.getByText("Next reply").waitFor();
+    await reply(page, whole, true);
+    assert.equal(streamed, await shown(), form);
+    if (form.includes("link")) {
+      assert.equal(await text.getByRole("link", { name: "guide" }).first().getAttribute("href"), GUIDE, form);
+    }
+  }
+  report.checks.push("A reply that arrives in steps shows the same text and links as the full reply.");
+}
+
+async function checkNestedMarkdown(page: Page) {
+  const readme = "# Setup\n\n```bash\nnpm install\n```\n\nThen run it.\n\nOpen the app.\n\nSign in.";
+  const tagged = `${readme}\n\n<p align="center">\nLogo\n</p>`;
+  const block = (text: string) => ["```markdown", text, "```"].join("\n");
+  const replies = [
+    { body: `Here is the README:\n\n${block(readme)}\n\nDone.\n\nAsk me for more.`, codes: [readme], after: "Done." },
+    { body: `${block(tagged)}\n\nDone.`, codes: [tagged], after: "Done." },
+    { body: `${block(readme)}\n\nRun:\n\n\`\`\`bash\nnpm start\n\`\`\``, codes: [readme, "npm start"], after: "Run:" },
+    { body: "```md\n```bash\n```\n\nBetween.\n\n```js\nrun();\n```", codes: ["```bash", "run();"], after: "Between." },
+  ];
+  const blocks = page.getByRole("region", { name: /code block/iu });
+  for (const { body, codes, after } of replies) {
+    await reply(page, "Next reply");
+    await blocks.first().waitFor({ state: "detached" });
+    const lines = body.split("\n");
+    for (const end of lines.keys()) await reply(page, lines.slice(0, end + 1).join("\n"), true);
+    for (const streaming of [true, false]) {
+      await reply(page, body, streaming);
+      await page.getByRole("paragraph").filter({ hasText: after }).waitFor();
+      await blocks.filter({ hasText: codes.at(-1)?.split("\n").at(-1) ?? "" }).waitFor();
+      assert.equal(await blocks.count(), codes.length);
+    }
+    for (const [index, code] of codes.entries())
+      await checkCopy(blocks.nth(index).getByRole("button", { name: "Copy code" }), code);
+
+    const raws = (tokens: readonly { raw: string }[]) => tokens.map((token) => token.raw);
+    for (let end = 1; end < body.length; end += 1) {
+      const part = body.slice(0, end);
+      assert.deepEqual(raws(parseStreamingChatMarkdown(part, true)), raws(parseFinishedChatMarkdown(part, true)));
+    }
+    for (const parse of [parseStreamingChatMarkdown, parseFinishedChatMarkdown]) {
+      const tokens = parse(body, true, true);
+      assert.deepEqual(
+        tokens.flatMap((token) => (token.type === "code" ? [token.text] : [])),
+        codes,
+      );
+      assert.ok(tokens.some((token) => token.type === "paragraph" && token.raw.trim() === after));
+    }
+  }
+  report.checks.push(
+    "A Markdown sample with a code block in it stays one block and copies whole. Separate blocks stay separate.",
+  );
+}
+
 async function checkImageAfterTable(page: Page) {
   const story = "conversation-messagebody--named-image-file";
   await open(page, story);
@@ -411,6 +516,8 @@ try {
   await checkStreaming(page);
   await checkTableBoundaries(page);
   await checkWrapperTags(page);
+  await checkLongStreams(page);
+  await checkNestedMarkdown(page);
   await checkLongReply(page);
   await checkImageAfterTable(page);
   await page.setViewportSize({ width: 380, height: 820 });

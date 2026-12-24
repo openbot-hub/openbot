@@ -107,6 +107,8 @@ export const messages = {
   "error.agent.waitForTasksBeforeProviderChange":
     "Bu ajanın görevleri çalışıyor. Sağlayıcıyı değiştirmeden önce bitmelerini bekleyin veya onları durdurun.",
   "error.agent.waitBeforeClearContext": "Yeni sohbet başlatmadan önce etkin turun ve kuyruğun bitmesini bekleyin.",
+  "error.agent.stopBeforeClearContext":
+    "Ajan çalışıyor veya kuyruğunda bekleyen mesajlar var. Ajanı durdurup bekleyen mesajları kaldırın ya da bitmesini bekleyin. Ardından yeni bir sohbet başlatın.",
   "error.agent.waitBeforeCompactContext": "Bağlamı sıkıştırmadan önce etkin turun ve kuyruğun bitmesini bekleyin.",
   "error.agent.waitBeforeDeleteHistory": "Geçmişi silmeden önce etkin turun ve kuyruğun bitmesini bekleyin.",
   "error.agent.compactContextUnavailable": "Bu ajan bağlamını şu anda sıkıştıramaz.",
@@ -126,6 +128,8 @@ export const messages = {
   "error.agent.endpointRemoved": "Bu ajanın kullandığı uç nokta silindi. Ajan için başka bir model seçin.",
   "error.agent.turnStalled":
     "{provider} yanıt vermeyi bıraktı, bu yüzden OpenBot bu turu bitirdi. Mesajı yeniden gönderin veya başka bir model seçin.",
+  "error.agent.endpointUnreachable":
+    "Bu ajanı çalıştıran bilgisayar {provider} ile bağlantı kuramıyor, bu yüzden OpenBot bu turu bitirdi. {provider} çalıştığından ve bu bilgisayarın ona erişebildiğinden emin olun veya başka bir model seçin.",
   "error.agent.stepStalled":
     "“{detail}” adımı uzun süre ilerlemedi, bu yüzden OpenBot bu turu bitirdi. Mesajı yeniden gönderin.",
   "error.agent.promptCancelled": "{provider} bu mesajı başlamadan önce iptal etti. Mesajı yeniden gönderin.",
@@ -196,6 +200,14 @@ export const messages = {
   "error.agent.webSearchSignIn": "Web araması için bir ChatGPT hesabıyla Codex'te oturum açmanız gerekir.",
   "error.agent.webSearchBusy": "Çalışan çok fazla arama ve yan soru var. Biraz sonra yeniden deneyin.",
   "error.agent.webSearchFailed": "Web araması tamamlanmadı. Yeniden deneyin.",
+  "error.agent.webSearchAccount":
+    "Bu {provider} hesabı web aramasını kullanamıyor. Planını kontrol edin veya {provider} hesabına başka bir hesapla giriş yapın.",
+  "error.agent.webSearchRefused":
+    "{provider} web aramasını reddetti. Bu ağı engelliyor olabilir: bazı hizmetler VPN'leri, proxy'leri veya bazı ülkeleri engeller. Hesabın arama izni de olmayabilir. VPN'i kapatın veya başka bir ağ kullanın, sonra yeniden arayın. Yine başarısız olursa {provider} hesabını kontrol edin.",
+  "error.agent.webSearchProviderBusy": "{provider} meşgul. Birkaç dakika bekleyin, sonra yeniden arayın.",
+  "error.agent.webSearchOffline":
+    "OpenBot web araması için {provider} hizmetine bağlanamadı. İnternet bağlantısını kontrol edin, sonra yeniden arayın.",
+  "error.agent.webSearchUnavailable": "{provider} web aramasını yapamadı.",
   "error.agent.busyMessageModeLocalOnly":
     "Ajan çalışırken mesajların ne yapacağı yalnızca ajanı çalıştıran bilgisayarda ayarlanabilir.",
   "error.agent.backupModelsLocalOnly": "Yedek modeller yalnızca ajanı çalıştıran bilgisayarda ayarlanabilir.",
@@ -203,6 +215,8 @@ export const messages = {
     "Şu anda hiçbir yedek model devralamaz: her biri kullanım sınırına ulaştı ya da kısa süre önce başarısız oldu. Bir hesabın modelleri tek bir sınırı paylaşabilir. Şimdi devam etmek için başka bir sağlayıcıdan veya başka bir hesaptan yedek model ekleyin ya da sınırın sıfırlanmasını bekleyin.",
   "error.agent.backupModelsWorkspaceOnly":
     "Şu anda hiçbir yedek model devralamaz: Windows ve Linux'ta bu ajanın yedek modelleri Yalnızca çalışma alanı ile çalışmaz. Şimdi devam etmek için ajan ayarlarında İzinler'i Tam erişim olarak değiştirin, Claude veya ChatGPT'den bir yedek model ekleyin ya da sınırın sıfırlanmasını bekleyin.",
+  "error.agent.backupModelsProviderPaused":
+    "Şu anda hiçbir yedek model devralamaz: bir yedek modelin sağlayıcısı art arda birkaç kez başlamadı. OpenBot onu yeniden başlatmayı deniyor. Başladığında mesajınızı yeniden gönderin. Başlamazsa sağlayıcıları yenileyin veya sıfırlamayı bekleyin.",
   "error.agent.taskLimitLocalOnly": "Görev limiti yalnızca ajanı çalıştıran bilgisayarda ayarlanabilir.",
   "error.agent.localScriptsOff": "Bu ajan yerel betiklere izin vermiyor.",
   "error.agent.localScriptsRateLimited":
@@ -217,6 +231,8 @@ export const messages = {
     "Bu sunucunun belleği az. Mesajınız kuyrukta bekler ve bellek boşalınca başlar. Daha büyük bir plan sunucuya daha fazla bellek verir.",
   "error.agent.lowMemoryServer":
     "Bu sunucunun belleği azaldı. Mesajınız kuyrukta bekler ve bellek boşaldığında başlar.",
+  "error.agent.lowMemoryComputer":
+    "Bu bilgisayarın belleği azaldı. Mesajınız kuyrukta bekler ve bellek boşaldığında başlar. Bellek açmak için kullanmadığınız uygulamaları kapatın.",
   "error.agent.workspaceOnlyToolMissing":
     "Yalnızca çalışma alanı seçeneği için OpenBot'un bulamadığı {tool} gerekiyor. Onu yükleyin veya ajan ayarlarında Tam erişim'i seçin.",
   "error.agent.codexSandboxUnavailable":
@@ -233,6 +249,8 @@ export const messages = {
     "Claude bu bilgisayarda korumalı alan kullanamıyor, bu yüzden “Yalnızca çalışma alanı” onunla çalışmaz. Ajan ayarlarından Tam erişim'i veya başka bir sağlayıcıyı seçin.",
   "error.agent.claudeSandboxBlocked":
     "“Yalnızca çalışma alanı” Claude korumalı alanına ihtiyaç duyar, ancak Claude bu bilgisayarda onu başlatamıyor, bu yüzden ajanın komutları başarısız oluyor. Ajan ayarlarından Tam erişim'i veya başka bir sağlayıcıyı seçin.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Bir komut başka bir bilgisayara bağlanamadı. “Yalnızca çalışma alanı” modunda Claude korumalı alanı, komutların diğer bilgisayarlara doğrudan bağlanmasına izin vermez; örneğin ssh ile veya bir veritabanına. Bu bağlantılara izin vermek için ajan ayarlarından Tam erişim'i veya başka bir sağlayıcıyı seçin.",
   "error.agent.claudeModelRestricted":
     "Kuruluşunuz {requested} modeline izin vermiyor, bu yüzden Claude {effective} kullanıyor.",
   "error.agent.claudeSkillsBlocked":

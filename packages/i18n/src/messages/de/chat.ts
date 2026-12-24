@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "Link kopieren",
+  "chat.link.copyApp": "App-Link kopieren",
+  "chat.link.copied": "Link kopiert",
+  "chat.link.copyFailed": "Der Link konnte nicht kopiert werden.",
+  "chat.link.noServer": "Du bist kein Mitglied des OpenBot-Servers dieses Chats.",
+  "chat.link.noAgent": "OpenBot kann diesen Agenten nicht finden. Er wurde gelöscht oder du kannst ihn nicht sehen.",
+  "chat.link.openFailed": "Der Chat konnte nicht geöffnet werden.",
   "chat.activity.workingOnIt": "Wird bearbeitet…",
   "chat.activity.thinking": "Wird durchdacht…",
   "chat.activity.connectingDots": "Zusammenhänge werden erkannt…",
@@ -214,6 +221,7 @@ export const messages = {
     "Die Ersatzmodelle dieses Agenten funktionieren unter Windows und Linux nicht mit „Nur Arbeitsbereich“. Um sie zu nutzen, stelle in den Agenteneinstellungen „Zugriff“ auf „Voller Zugriff“, oder füge ein Ersatzmodell von Claude oder ChatGPT hinzu.",
   "chat.marker.marketplaceSuggestion": "Marketplace-App vorgeschlagen",
   "chat.marker.settingLink": "Einstellung gezeigt",
+  "chat.marker.usageReading": "Nutzung geprüft",
   "chat.marker.dashboardPage": "Dashboard-Seite gezeigt",
   "chat.marker.customWidgetCreated":
     "Home-Bildschirm-Widget {name} erstellt. Öffne OpenBot auf deinem Telefon, um es hinzuzufügen.",
@@ -522,6 +530,7 @@ export const messages = {
   "chat.selection.send": "Bearbeitungsanweisung senden",
   "chat.row.label": "Nachricht von {name}",
   "chat.row.pinned": "Angeheftet",
+  "chat.row.stillWorking": "Arbeitet noch daran",
   "chat.row.openChat": "Chat von {name} öffnen",
   "chat.row.reactions": "Reaktionen: {emoji}",
   "chat.row.agentReaction": "{name} hat mit {emoji} reagiert",
@@ -546,7 +555,7 @@ export const messages = {
   "chat.send.failed": "Nicht gesendet",
   "chat.send.unconfirmed": "Nicht bestätigt. Prüfe den Chat, bevor du erneut sendest.",
   "chat.send.edit": "Bearbeiten",
-  "chat.send.dismiss": "Ausblenden",
+  "chat.send.dismiss": "In das Nachrichtenfeld verschieben",
   "chat.send.waitingForFailed": "Wartet auf die nicht gesendete Nachricht",
   "chat.history.olderFailed": "Ältere Nachrichten konnten nicht geladen werden.",
   "chat.messageUnavailable": "Diese Nachricht ist nicht mehr verfügbar.",

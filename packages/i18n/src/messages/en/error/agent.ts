@@ -107,6 +107,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.waitForTasksBeforeProviderChange":
     "Tasks of this agent are running. Wait for them to finish, or stop them, before changing provider.",
   "error.agent.waitBeforeClearContext": "Wait for the active turn and queue to finish before starting a new chat.",
+  "error.agent.stopBeforeClearContext":
+    "The agent is working, or messages wait in its queue. Stop the agent and remove the waiting messages, or wait until it finishes. Then start a new chat.",
   "error.agent.waitBeforeCompactContext": "Wait for the active turn and queue to finish before compacting the context.",
   "error.agent.waitBeforeDeleteHistory": "Wait for the active turn and queue to finish before deleting the history.",
   "error.agent.compactContextUnavailable": "This agent cannot compact its context now.",
@@ -125,6 +127,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.endpointRemoved": "The endpoint this agent used was removed. Choose another model for it.",
   "error.agent.turnStalled":
     "{provider} stopped responding, so OpenBot ended this turn. Send the message again, or choose another model.",
+  "error.agent.endpointUnreachable":
+    "The computer that runs this agent cannot connect to {provider}, so OpenBot ended this turn. Make sure that {provider} runs and that this computer can reach it, or choose another model.",
   "error.agent.stepStalled":
     'The step "{detail}" showed no progress for a long time, so OpenBot ended this turn. Send the message again.',
   "error.agent.promptCancelled": "{provider} cancelled this message before it started. Send the message again.",
@@ -195,6 +199,14 @@ export const messages = defineMessages("error.agent", {
   "error.agent.webSearchSignIn": "Web search needs a Codex sign-in with a ChatGPT account.",
   "error.agent.webSearchBusy": "Too many searches and side questions are running. Try again shortly.",
   "error.agent.webSearchFailed": "The web search did not finish. Try again.",
+  "error.agent.webSearchAccount":
+    "This {provider} account cannot use web search. Check its plan, or sign in to {provider} with a different account.",
+  "error.agent.webSearchRefused":
+    "{provider} refused the web search. It may block this network: some services block VPNs, proxies or some countries. The account may also not be allowed to search. Turn off the VPN or use a different network, then search again. If it fails again, check the {provider} account.",
+  "error.agent.webSearchProviderBusy": "{provider} is busy. Wait a few minutes, then search again.",
+  "error.agent.webSearchOffline":
+    "OpenBot could not reach {provider} for the web search. Check the internet connection, then search again.",
+  "error.agent.webSearchUnavailable": "{provider} could not do the web search.",
   "error.agent.busyMessageModeLocalOnly":
     "What messages do while the agent works can only be set on the computer that runs the agent.",
   "error.agent.backupModelsLocalOnly": "Backup models can only be set on the computer that runs the agent.",
@@ -202,6 +214,8 @@ export const messages = defineMessages("error.agent", {
     "No backup model can take over now: each one reached its usage limit or failed a short time ago. Models of one account can share one limit. To continue now, add a backup model from another provider or another account, or wait for the reset.",
   "error.agent.backupModelsWorkspaceOnly":
     "No backup model can take over now: on Windows and Linux, the backup models of this agent do not work with Workspace only. To continue now, change Permissions to Full access in the agent settings, add a backup model from Claude or ChatGPT, or wait for the reset.",
+  "error.agent.backupModelsProviderPaused":
+    "No backup model can take over now: the provider of a backup model did not start several times in a row. OpenBot tries to start it again. When it starts, send your message again. If it does not start, refresh the providers or wait for the reset.",
   "error.agent.taskLimitLocalOnly": "The task limit can only be set on the computer that runs the agent.",
   "error.agent.localScriptsOff": "This agent does not allow local scripts.",
   "error.agent.localScriptsRateLimited":
@@ -216,6 +230,8 @@ export const messages = defineMessages("error.agent", {
     "This server is low on memory. Your message waits in the queue and starts when memory is free. A larger plan gives the server more memory.",
   "error.agent.lowMemoryServer":
     "This server is low on memory. Your message waits in the queue and starts when memory is free.",
+  "error.agent.lowMemoryComputer":
+    "This computer is low on memory. Your message waits in the queue and starts when memory is free. Close apps that you do not use to free memory.",
   "error.agent.workspaceOnlyToolMissing":
     "Workspace only needs {tool}, which OpenBot did not find. Install it, or choose Full access in the agent settings.",
   "error.agent.codexSandboxUnavailable":
@@ -232,6 +248,8 @@ export const messages = defineMessages("error.agent", {
     "Claude cannot use a sandbox on this computer, so Workspace only does not work for it. Choose Full access or another provider in the agent settings.",
   "error.agent.claudeSandboxBlocked":
     "Workspace only needs the Claude sandbox, which Claude cannot start on this computer, so the agent's commands fail. Choose Full access or another provider in the agent settings.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "A command could not connect to another computer. In Workspace only, the Claude sandbox does not let commands connect directly to other computers, for example with ssh or to a database. To allow these connections, choose Full access or another provider in the agent settings.",
   "error.agent.claudeModelRestricted": "Your organization does not allow {requested}, so Claude uses {effective}.",
   "error.agent.claudeSkillsBlocked":
     "Your organization's Claude settings do not let this agent use its skills on this computer. The agent can still chat and use its other tools.",

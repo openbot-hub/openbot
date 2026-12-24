@@ -111,6 +111,8 @@ export const messages = {
   "error.agent.waitForTasksBeforeProviderChange":
     "Tugas agen ini sedang berjalan. Tunggu hingga selesai atau hentikan tugas sebelum mengganti penyedia.",
   "error.agent.waitBeforeClearContext": "Tunggu hingga giliran aktif dan antrean selesai sebelum memulai obrolan baru.",
+  "error.agent.stopBeforeClearContext":
+    "Agen sedang bekerja, atau ada pesan yang menunggu di antreannya. Hentikan agen dan hapus pesan yang menunggu, atau tunggu hingga agen selesai. Lalu mulai obrolan baru.",
   "error.agent.waitBeforeCompactContext": "Tunggu hingga giliran aktif dan antrean selesai sebelum memadatkan konteks.",
   "error.agent.waitBeforeDeleteHistory": "Tunggu hingga giliran aktif dan antrean selesai sebelum menghapus riwayat.",
   "error.agent.compactContextUnavailable": "Agen ini tidak dapat memadatkan konteksnya saat ini.",
@@ -131,6 +133,8 @@ export const messages = {
   "error.agent.endpointRemoved": "Endpoint yang digunakan agen ini telah dihapus. Pilih model lain untuk agen ini.",
   "error.agent.turnStalled":
     "{provider} berhenti merespons sehingga OpenBot mengakhiri giliran ini. Kirim ulang pesan atau pilih model lain.",
+  "error.agent.endpointUnreachable":
+    "Komputer yang menjalankan agen ini tidak dapat terhubung ke {provider}, jadi OpenBot mengakhiri giliran ini. Pastikan {provider} berjalan dan komputer ini dapat menjangkaunya, atau pilih model lain.",
   "error.agent.stepStalled":
     "Langkah “{detail}” tidak menunjukkan kemajuan dalam waktu lama sehingga OpenBot mengakhiri giliran ini. Kirim ulang pesan.",
   "error.agent.promptCancelled": "{provider} membatalkan pesan ini sebelum mulai memprosesnya. Kirim ulang pesan.",
@@ -204,6 +208,14 @@ export const messages = {
   "error.agent.webSearchBusy":
     "Terlalu banyak pencarian dan pertanyaan sampingan sedang diproses. Coba lagi sebentar lagi.",
   "error.agent.webSearchFailed": "Pencarian web belum selesai. Coba lagi.",
+  "error.agent.webSearchAccount":
+    "Akun {provider} ini tidak dapat menggunakan pencarian web. Periksa paketnya, atau masuk ke {provider} dengan akun lain.",
+  "error.agent.webSearchRefused":
+    "{provider} menolak pencarian web. Layanan ini mungkin memblokir jaringan ini: beberapa layanan memblokir VPN, proksi, atau negara tertentu. Akun ini mungkin juga tidak diizinkan untuk mencari. Nonaktifkan VPN atau gunakan jaringan lain, lalu cari lagi. Jika gagal lagi, periksa akun {provider}.",
+  "error.agent.webSearchProviderBusy": "{provider} sedang sibuk. Tunggu beberapa menit, lalu cari lagi.",
+  "error.agent.webSearchOffline":
+    "OpenBot gagal terhubung ke {provider} untuk pencarian web. Periksa koneksi internet, lalu cari lagi.",
+  "error.agent.webSearchUnavailable": "{provider} gagal melakukan pencarian web.",
   "error.agent.busyMessageModeLocalOnly":
     "Cara menangani pesan saat agen bekerja hanya dapat diatur di komputer yang menjalankan agen.",
   "error.agent.backupModelsLocalOnly": "Model cadangan hanya dapat diatur di komputer yang menjalankan agen.",
@@ -211,6 +223,8 @@ export const messages = {
     "Belum ada model cadangan yang dapat mengambil alih. Semua model telah mencapai batas penggunaan atau baru saja gagal. Beberapa model dalam satu akun dapat berbagi batas yang sama. Untuk langsung melanjutkan, tambahkan model cadangan dari penyedia atau akun lain, atau tunggu hingga batas direset.",
   "error.agent.backupModelsWorkspaceOnly":
     "Belum ada model cadangan yang dapat mengambil alih. Di Windows dan Linux, model cadangan agen ini tidak berfungsi dengan izin Hanya ruang kerja. Untuk langsung melanjutkan, ubah Izin menjadi Akses penuh di pengaturan agen, tambahkan model cadangan dari Claude atau ChatGPT, atau tunggu hingga batas direset.",
+  "error.agent.backupModelsProviderPaused":
+    "Belum ada model cadangan yang dapat mengambil alih: penyedia model cadangan gagal dimulai beberapa kali berturut-turut. OpenBot mencoba memulainya lagi. Setelah dimulai, kirim ulang pesan Anda. Jika gagal, segarkan daftar penyedia atau tunggu hingga batas direset.",
   "error.agent.taskLimitLocalOnly": "Batas tugas hanya dapat diatur di komputer yang menjalankan agen.",
   "error.agent.localScriptsOff": "Agen ini tidak mengizinkan skrip lokal.",
   "error.agent.localScriptsRateLimited":
@@ -225,6 +239,8 @@ export const messages = {
     "Memori server ini hampir habis. Pesan Anda masuk antrean dan mulai diproses saat memori tersedia. Paket yang lebih besar menyediakan lebih banyak memori untuk server.",
   "error.agent.lowMemoryServer":
     "Memori server ini hampir habis. Pesan Anda masuk antrean dan mulai diproses saat memori tersedia.",
+  "error.agent.lowMemoryComputer":
+    "Memori komputer ini hampir habis. Pesan Anda masuk antrean dan mulai diproses saat memori tersedia. Tutup aplikasi yang tidak Anda gunakan untuk membebaskan memori.",
   "error.agent.workspaceOnlyToolMissing":
     "Izin Hanya ruang kerja memerlukan {tool}, tetapi OpenBot tidak menemukannya. Instal alat tersebut atau pilih Akses penuh di pengaturan agen.",
   "error.agent.codexSandboxUnavailable":
@@ -241,6 +257,8 @@ export const messages = {
     "Claude tidak dapat menggunakan sandbox di komputer ini sehingga izin Hanya ruang kerja tidak berfungsi untuk Claude. Pilih Akses penuh atau penyedia lain di pengaturan agen.",
   "error.agent.claudeSandboxBlocked":
     "Izin Hanya ruang kerja memerlukan sandbox Claude. Claude tidak dapat memulainya di komputer ini sehingga perintah agen gagal. Pilih Akses penuh atau penyedia lain di pengaturan agen.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Perintah tidak dapat terhubung ke komputer lain. Dengan izin Hanya ruang kerja, sandbox Claude tidak mengizinkan perintah terhubung langsung ke komputer lain, misalnya dengan ssh atau ke basis data. Untuk mengizinkan koneksi ini, pilih Akses penuh atau penyedia lain di pengaturan agen.",
   "error.agent.claudeModelRestricted":
     "Organisasi Anda tidak mengizinkan {requested}. Claude menggunakan {effective} sebagai gantinya.",
   "error.agent.claudeSkillsBlocked":

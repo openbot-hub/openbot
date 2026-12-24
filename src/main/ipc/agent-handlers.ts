@@ -34,6 +34,7 @@ import {
   parseAskSideQuestion,
   parseChannelCommand,
   parseChannelRead,
+  parseChannelThreadCommand,
   parseCreditsAskMutedInput,
   parseHostAnalyticsInput,
   parseLocalBrowserSecretResponse,
@@ -59,6 +60,7 @@ import {
   type SidebarLayoutSnapshot,
   withAudioModels,
   withFastServiceTiers,
+  withFixedEffortModels,
   withKeptModels,
   withModelInputs,
   withModelListings,
@@ -88,8 +90,13 @@ import {
   AGENT_FAST_MODE_CAPABILITY,
   AGENT_FAST_MODE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
+import { AGENT_FIRST_REQUEST_CAPABILITY } from "@openbot/contracts/team-protocol/agent-first-request-v1";
 import { AGENT_HIDDEN_CAPABILITY, AGENT_HIDDEN_ROUTES } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import { AGENT_MEET_MODEL_CAPABILITY, MEET_MODEL_ROUTE } from "@openbot/contracts/team-protocol/agent-meet-model-v1";
+import {
+  AGENT_MODEL_FIXED_EFFORT_CAPABILITY,
+  AGENT_MODEL_FIXED_EFFORT_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-model-fixed-effort-v1";
 import {
   AGENT_MODEL_INPUTS_CAPABILITY,
   AGENT_MODEL_INPUTS_ROUTES,
@@ -141,6 +148,10 @@ import {
   AGENT_THREAD_REQUESTS_ROUTES,
   withAgentThreadRequests,
 } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
+import {
+  AGENT_THREADS_ARCHIVE_CAPABILITY,
+  AGENT_THREADS_ARCHIVE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import { AGENT_TURN_RETRY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-turn-retry-v1";
 import {
@@ -162,6 +173,10 @@ import {
   CHANNEL_COMPACT_AVAILABILITY_ROUTE,
   decodeChannelCompactAvailability,
 } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
+import {
+  CHANNEL_THREADS_CAPABILITY,
+  CHANNEL_THREADS_ROUTES,
+} from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CHAT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/chat-colors-v1";
 import { CHAT_HISTORY_CAPABILITY, CHAT_HISTORY_ROUTES } from "@openbot/contracts/team-protocol/chat-history-v1";
@@ -205,6 +220,10 @@ import {
   MEDIA_APPROVAL_CHOICE_CAPABILITY,
   MEDIA_APPROVAL_CHOICE_ROUTES,
 } from "@openbot/contracts/team-protocol/media-approval-choice-v1";
+import {
+  MEMBER_ACCOUNT_USAGE_CAPABILITY,
+  MEMBER_ACCOUNT_USAGE_ROUTES,
+} from "@openbot/contracts/team-protocol/member-account-usage-v1";
 import {
   decodeMemberMessageStats,
   MEMBER_MESSAGE_STATS_CAPABILITY,
@@ -266,12 +285,18 @@ import { SKILL_LEARNING_CAPABILITY, SKILL_LEARNING_ROUTES } from "@openbot/contr
 import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
 import { USAGE_CREDITS_CAPABILITY, USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import {
+  decodeUsageRefreshResult,
+  USAGE_REFRESH_CAPABILITY,
+  USAGE_REFRESH_ROUTES,
+} from "@openbot/contracts/team-protocol/usage-refresh-v1";
+import {
   VOICE_MESSAGE_AUDIO_CAPABILITY,
   VOICE_MESSAGE_AUDIO_ROUTES,
 } from "@openbot/contracts/team-protocol/voice-message-audio-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-only-process-limit-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
+import { decodeChannelThreadPage, readChannelThreadPages } from "@openbot/team-client/channel-thread-pages";
 import { meetActionSupported, meetCommand } from "@openbot/team-client/meet-transcript";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { Effect } from "effect";
@@ -313,6 +338,7 @@ import {
   decodeRemoteAgentThreadBranches,
   decodeRemoteAgentThreadQueues,
   decodeRemoteAgentThreadRequests,
+  decodeRemoteArchivedAgentTaskIds,
   decodeRemoteArchivedAgentTasks,
   decodeRemoteTaskConversation,
   decodeRemoteTaskPage,
@@ -335,6 +361,7 @@ import {
   parseAgentIdList,
   parseAgentTask,
   parseApprovalResponse,
+  parseArchiveAgentTasks,
   parseBranchAgentTask,
   parseBrowserTakeoverResponse,
   parseCancelAgentWait,
@@ -377,9 +404,12 @@ import {
   parseUpdateQueuedMessage,
   parseWithdrawFeedback,
 } from "./agent-inputs";
+import { parseProviderId } from "./app-inputs";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { readRemoteAgentStatus } from "./remote-agent-status";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
+
+const REMOTE_USAGE_REFRESH_TIMEOUT_MS = 150_000;
 
 const USAGE_LIMIT_MOVE_FIELDS: ReadonlySet<string> = new Set([
   "agentId",
@@ -629,10 +659,25 @@ export function agentIpcHandlers({
         local: (agentId) => runCauseEffect(service.getUsage(agentId)),
         remote: (agentId, serverId) => {
           if (agentId && !remoteServers.supportsCapability(serverId, "model-scoped-usage")) return { limits: [] };
-          const usage = remoteServers.request(
+          const signIns = remoteServers.request(
             serverId,
             agentId ? TEAM_API_ROUTES.agent.usage(agentId) : TEAM_API_ROUTES.agents.usage,
             decodeAccountUsageFromHost,
+          );
+          const accounts =
+            !agentId && remoteServers.supportsCapability(serverId, MEMBER_ACCOUNT_USAGE_CAPABILITY)
+              ? remoteServers
+                  .request(serverId, MEMBER_ACCOUNT_USAGE_ROUTES.list, decodeAccountUsageFromHost, {
+                    method: "POST",
+                    body: {},
+                  })
+                  .pipe(
+                    Effect.map((reading) => reading.limits),
+                    Effect.orElseSucceed(() => []),
+                  )
+              : Effect.succeed([]);
+          const usage = Effect.all([signIns, accounts], { concurrency: "unbounded" }).pipe(
+            Effect.map(([reading, limits]) => ({ ...reading, limits: [...reading.limits, ...limits] })),
           );
           if (!remoteServers.supportsCapability(serverId, USAGE_CREDITS_CAPABILITY)) return runCauseEffect(usage);
           const credits = remoteServers
@@ -644,6 +689,22 @@ export function agentIpcHandlers({
             ),
           );
         },
+      }),
+      refreshUsage: scopedHandler(parseProviderId, {
+        local: async (provider) => {
+          const { failedAccountIds } = await runCauseEffect(service.refreshUsage(provider));
+          return { failed: failedAccountIds.length > 0 };
+        },
+        remote: (provider, serverId) =>
+          remoteServers.supportsCapability(serverId, USAGE_REFRESH_CAPABILITY)
+            ? runCauseEffect(
+                remoteServers.request(serverId, USAGE_REFRESH_ROUTES.refresh, decodeUsageRefreshResult, {
+                  method: "POST",
+                  body: { provider },
+                  timeoutMs: REMOTE_USAGE_REFRESH_TIMEOUT_MS,
+                }),
+              )
+            : { failed: false },
       }),
       listModels: scopedQueryHandler({
         local: async () =>
@@ -704,6 +765,14 @@ export function agentIpcHandlers({
                     })
                     .pipe(Effect.orElseSucceed(() => []))
                 : Effect.succeed([]);
+              const fixedEfforts = remoteServers.supportsCapability(serverId, AGENT_MODEL_FIXED_EFFORT_CAPABILITY)
+                ? remoteServers
+                    .request(serverId, AGENT_MODEL_FIXED_EFFORT_ROUTES.list, decodeAgentSteeringModels, {
+                      method: "POST",
+                      body: {},
+                    })
+                    .pipe(Effect.orElseSucceed(() => []))
+                : Effect.succeed([]);
               const hearing = remoteServers.supportsCapability(serverId, VOICE_MESSAGE_AUDIO_CAPABILITY)
                 ? remoteServers
                     .request(serverId, VOICE_MESSAGE_AUDIO_ROUTES.models, decodeAgentSteeringModels, {
@@ -712,15 +781,21 @@ export function agentIpcHandlers({
                     })
                     .pipe(Effect.orElseSucceed(() => []))
                 : Effect.succeed([]);
-              const [options, fastModels, listed, steered, keptModels, modelInputs, audioModels] = yield* Effect.all(
-                [models, fast, listings, steering, kept, inputs, hearing],
-                { concurrency: "unbounded" },
-              );
+              const [options, fastModels, listed, steered, keptModels, modelInputs, audioModels, fixedModels] =
+                yield* Effect.all([models, fast, listings, steering, kept, inputs, hearing, fixedEfforts], {
+                  concurrency: "unbounded",
+                });
               return withWorkspaceOnlyLimit(
                 withAudioModels(
                   withModelInputs(
                     withSteeringModels(
-                      withKeptModels(withModelListings(withFastServiceTiers(options, fastModels), listed), keptModels),
+                      withKeptModels(
+                        withModelListings(
+                          withFixedEffortModels(withFastServiceTiers(options, fastModels), fixedModels),
+                          listed,
+                        ),
+                        keptModels,
+                      ),
                       steered,
                     ),
                     modelInputs,
@@ -1085,6 +1160,38 @@ export function agentIpcHandlers({
           );
         },
       }),
+      listChannelThreads: scopedQueryHandler({
+        local: () => service.channels.store.sideThreads(host.channelActor().id, true),
+        remote: async (serverId) => {
+          if (!remoteServers.supportsCapability(serverId, CHANNEL_THREADS_CAPABILITY)) return [];
+          const threads = await readChannelThreadPages((body) =>
+            runCauseEffect(
+              remoteServers.request(serverId, CHANNEL_THREADS_ROUTES.list, decodeChannelThreadPage, {
+                method: "POST",
+                body,
+              }),
+            ),
+          );
+          remoteServers.sync.noteChannelThreads(
+            serverId,
+            threads.map(({ id }) => id),
+          );
+          return threads;
+        },
+      }),
+      channelThreadCommand: scopedHandler(parseChannelThreadCommand, {
+        local: (input) => runCauseEffect(service.channels.threadCommand(input, host.channelActor())),
+        remote: async (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, CHANNEL_THREADS_CAPABILITY))
+            throw new Error(sourceText("error.remote.channelsUnsupported"));
+          await runCauseEffect(
+            remoteServers.request(serverId, CHANNEL_THREADS_ROUTES.command, decodeVoid, {
+              method: "POST",
+              body: input,
+            }),
+          );
+        },
+      }),
       deleteChannelMessage: scopedHandler(parseDeleteChannelMessage, {
         local: (input) => runMessageDelete(service.channels.deleteMessage(input, { memberId: null, deleteAny: true })),
         remote: (input, serverId) =>
@@ -1249,9 +1356,11 @@ export function agentIpcHandlers({
           ),
       }),
       createAgent: scopedHandler(parseCreateAgent, {
-        local: (parsed) =>
-          runCauseEffect(service.createAgent(parsed, undefined, undefined, host.conversationSender(), true)),
+        local: ({ firstRequest, ...input }) =>
+          runCauseEffect(service.createAgent(input, undefined, undefined, host.conversationSender(), !firstRequest)),
         remote: async (parsed, serverId) => {
+          if (parsed.firstRequest && !remoteServers.supportsCapability(serverId, AGENT_FIRST_REQUEST_CAPABILITY))
+            throw new Error(sourceText("error.team.agentInstallUnsupported"));
           const { avatarColor, providerAccountId, quietStart, ...profile } = parsed;
           const quiet = quietStart && remoteServers.supportsCapability(serverId, AGENT_QUIET_START_CAPABILITY);
           const input = quiet ? { ...profile, quietStart } : profile;
@@ -1952,6 +2061,18 @@ export function agentIpcHandlers({
         local: (parsed) => runCauseEffect(service.closeTask(parsed)),
         remote: (parsed, serverId) =>
           remoteTaskRequest(serverId, AGENT_TASKS_ROUTES.close, acceptEmpty, agentTaskBody(parsed)),
+      }),
+      archiveTasks: scopedHandler(parseArchiveAgentTasks, {
+        local: (parsed) => service.archiveTasks(parsed),
+        remote: (parsed, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_THREADS_ARCHIVE_CAPABILITY)) taskRemoteUnsupported();
+          return runCauseEffect(
+            remoteServers.request(serverId, AGENT_THREADS_ARCHIVE_ROUTES.archive, decodeRemoteArchivedAgentTaskIds, {
+              method: "POST",
+              body: { agentId: parsed.agentId, taskIds: parsed.taskIds },
+            }),
+          );
+        },
       }),
       reopenTask: scopedHandler(parseAgentTask, {
         local: (parsed) => service.reopenTask(parsed),

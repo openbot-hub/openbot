@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "העתקת קישור",
+  "chat.link.copyApp": "העתקת קישור לאפליקציה",
+  "chat.link.copied": "הקישור הועתק",
+  "chat.link.copyFailed": "לא ניתן להעתיק את הקישור.",
+  "chat.link.noServer": "אינך חבר בשרת OpenBot של הצ׳אט הזה.",
+  "chat.link.noAgent": "OpenBot לא מוצא את הסוכן הזה. הוא נמחק, או שאין לך אפשרות לראות אותו.",
+  "chat.link.openFailed": "לא ניתן לפתוח את הצ׳אט.",
   "chat.activity.workingOnIt": "עובד על זה…",
   "chat.activity.thinking": "חושב על זה…",
   "chat.activity.connectingDots": "מחבר את הנקודות…",
@@ -209,6 +216,7 @@ export const messages = {
     "מודלי הגיבוי של הסוכן הזה לא עובדים עם „סביבת עבודה בלבד” ב-Windows וב-Linux. כדי להשתמש בהם, שנו את ההרשאות ל„גישה מלאה” בהגדרות הסוכן, או הוסיפו מודל גיבוי של Claude או ChatGPT.",
   "chat.marker.marketplaceSuggestion": "הציע אפליקציה מהחנות",
   "chat.marker.settingLink": "הציג הגדרה",
+  "chat.marker.usageReading": "בדק את השימוש",
   "chat.marker.dashboardPage": "הציג דף בלוח המחוונים",
   "chat.marker.customWidgetCreated": "נוצר הווידג׳ט {name} למסך הבית. פתחו את OpenBot בטלפון כדי להוסיף אותו.",
   "chat.marker.customWidgetUpdated": "הווידג׳ט {name} למסך הבית השתנה. הטלפון מציג את השינוי.",
@@ -511,6 +519,7 @@ export const messages = {
   "chat.selection.send": "שליחת הוראת עריכה",
   "chat.row.label": "הודעה מאת {name}",
   "chat.row.pinned": "מוצמדת",
+  "chat.row.stillWorking": "עדיין בעבודה",
   "chat.row.openChat": "פתיחת הצ'אט של {name}",
   "chat.row.reactions": "תגובות: {emoji}",
   "chat.row.agentReaction": "{name} הגיב עם {emoji}",
@@ -535,7 +544,7 @@ export const messages = {
   "chat.send.failed": "לא נשלחה",
   "chat.send.unconfirmed": "לא אושרה. יש לבדוק את הצ'אט לפני שליחה חוזרת.",
   "chat.send.edit": "עריכה",
-  "chat.send.dismiss": "סגירה",
+  "chat.send.dismiss": "העברה לתיבת ההודעה",
   "chat.send.waitingForFailed": "ממתין להודעה שלא נשלחה",
   "chat.history.olderFailed": "לא ניתן היה לטעון הודעות ישנות יותר.",
   "chat.messageUnavailable": "ההודעה הזו אינה זמינה עוד.",

@@ -39,7 +39,9 @@ import {
   threadWaitsOf,
 } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
-import { useChannels } from "../channels/channels-context";
+import { sidebarChannelThreads, waitingChannelThread, withThreadActivity } from "../channels/channel-threads";
+import { useChannels, useChannelThreadTabs } from "../channels/channels-context";
+import { useDesktopChatLinks } from "../chat-links/desktop-chat-links";
 import { useConversation } from "../conversation/conversation-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { useSetup } from "../onboarding/onboarding-context";
@@ -69,9 +71,11 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
   const layout = useLayout();
   const platform = usePlatform();
   const channels = useChannels();
+  const channelThreadTabs = useChannelThreadTabs();
   const windowPage = useWindowPage();
   const serverScope = useServerScope();
   const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+  const chatLinks = useDesktopChatLinks();
   const publishAgent = createPublishAgent(
     (url) => void appPort().openUrl(url),
     () => serverAgentTemplatePublishCalls(activeServer()),
@@ -96,6 +100,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
   const {
     agentList,
     agentListConnecting,
+    agentListDisconnected,
     agentListSettled,
     activeAgent,
     agentSetupDraft,
@@ -144,7 +149,8 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
     if (!entry) return null;
     if (entry.kind === "agent") return { name: agentList().find((agent) => agent.id === entry.id)?.name ?? "" };
     if (entry.kind === "channel") {
-      return { name: channels.state.channels.find((channel) => channel.id === entry.id)?.name ?? "" };
+      const channelId = channels.parentOf(entry.id) ?? entry.id;
+      return { name: channels.state.channels.find((channel) => channel.id === channelId)?.name ?? "" };
     }
     const member = directPeople().find((person) => person.id === entry.id);
     return { name: member ? teamMemberName(member) : "" };
@@ -263,7 +269,12 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
       : channelsListed()
         ? channels.state.channels
         : [];
-  const visibleChannels = createMemo(() => sidebarChannels().filter((channel) => !channel.archived));
+  const visibleChannels = createMemo(() =>
+    withThreadActivity(
+      sidebarChannels().filter((channel) => !channel.archived),
+      platform.secondaryWindow ? [] : channels.state.threads,
+    ),
+  );
 
   const { agentStates: sidebarAgentStates, agentMoods } = createAgentActivity();
 
@@ -285,6 +296,17 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
             sidebarAgentStates()[agentId],
           )?.id,
     );
+  const channelThreadsInput = { channels, tabs: channelThreadTabs, waits };
+  const channelThreads = createMemo(() =>
+    platform.secondaryWindow
+      ? undefined
+      : sidebarChannelThreads({ ...channelThreadsInput, activeChannelId: channels.openChannelId }),
+  );
+  const openChannel = (channelId: string) => {
+    const shown = channels.openChannelId() === channelId;
+    const waiting = shown || !channelThreads() ? undefined : waitingChannelThread(channelThreadsInput, channelId);
+    void channels.open(waiting ?? channelId);
+  };
   const agentJumpOrder = () =>
     sidebarAgentJumpOrder(orderedAgents(), {
       layout: sidebarLayout(),
@@ -323,8 +345,8 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
         providerHistoryDeleted={activeServerSupportsCapability(AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY)}
         channels={visibleChannels()}
         deletedChannels={sidebarChannels().filter((channel) => channel.archived)}
-        activeChannelId={channels.state.selectedId}
-        onSelectChannel={(id) => void channels.open(id)}
+        activeChannelId={channels.openChannelId()}
+        onSelectChannel={openChannel}
         onEditChannel={(id) => void channels.editChannel(id)}
         onDeleteChannel={channels.deletionSupported() ? channels.remove : undefined}
         onRestoreChannel={channels.deletionSupported() ? channels.restore : undefined}
@@ -439,6 +461,8 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
         onRestoreAgent={hideAllowed() ? (agentId) => void setAgentHiddenByUser(agentId, false) : undefined}
         onNewAgentThread={newAgentThread()}
         agentThreads={sideThreads()}
+        channelThreads={channelThreads()}
+        chatLinks={platform.landingPreview ? undefined : chatLinks()}
         onOpenAgentWindow={
           platform.landingPreview
             ? undefined
@@ -472,6 +496,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
         }
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
         agentsConnecting={agentListConnecting()}
+        agentsDisconnected={agentListDisconnected()}
         emptyAction={
           agentList().length === 0 && agentListSettled()
             ? {

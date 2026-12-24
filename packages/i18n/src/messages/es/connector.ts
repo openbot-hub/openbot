@@ -102,6 +102,10 @@ export const messages = {
     other: "{count} espacios de trabajo requieren atención",
   },
   "connector.slack.attentionDescription": "El estado que aparece abajo indica qué hacer.",
+  "connector.slack.noAgentTitle": {
+    one: "{count} espacio de trabajo sin agente",
+    other: "{count} espacios de trabajo sin agente",
+  },
   "connector.slack.connect": "Conectar Slack",
   "connector.slack.addAgent": "Añadir agente",
   "connector.slack.actionFailed": "Slack no aceptó el cambio",
@@ -138,6 +142,8 @@ export const messages = {
   "connector.slack.connectStepReturn": "Este cuadro de diálogo continúa cuando Slack termina",
   "connector.slack.connectInSlack": "Conectar en Slack",
   "connector.slack.connectWaiting": "Esperando a Slack. Termina la instalación en tu navegador.",
+  "connector.slack.connectFailed":
+    "La conexión con Slack no se completó. Selecciona el botón de abajo para intentarlo de nuevo.",
   "connector.slack.agentStepTitle": "Añadir el Orquestador de Slack",
   "connector.slack.agentStepDescription":
     "Este nuevo agente responde a todo lo que las personas envían a @OpenBot en {workspace}.",
@@ -182,6 +188,10 @@ export const messages = {
     other: "{count} servidores de Discord requieren atención",
   },
   "connector.discord.attentionDescription": "El estado que aparece abajo indica qué hacer.",
+  "connector.discord.noAgentTitle": {
+    one: "{count} servidor de Discord sin agente",
+    other: "{count} servidores de Discord sin agente",
+  },
   "connector.discord.connect": "Conectar Discord",
   "connector.discord.addAgent": "Añadir agente",
   "connector.discord.actionFailed": "Discord no aceptó el cambio",
@@ -215,6 +225,14 @@ export const messages = {
   "connector.discord.connectStepReturn": "Este cuadro de diálogo continúa cuando Discord termina",
   "connector.discord.connectInDiscord": "Conectar en Discord",
   "connector.discord.connectWaiting": "Esperando a Discord. Termina la autorización en tu navegador.",
+  "connector.discord.connectFailed":
+    "La conexión con Discord no se completó. Selecciona el botón de abajo para intentarlo de nuevo.",
+  "connector.messaging.pasteLinkLabel": "Enlace de la página del navegador",
+  "connector.messaging.pasteLinkHint":
+    "¿OpenBot no se abrió desde el navegador? En esa página, selecciona Abrir OpenBot, luego Copiar enlace, y pega el enlace aquí.",
+  "connector.messaging.pasteLinkFinish": "Terminar conexión",
+  "connector.messaging.pasteLinkFailed":
+    "Este enlace no funcionó. Copia el enlace otra vez desde la página del navegador, o cierra esta ventana y vuelve a conectar.",
   "connector.discord.agentStepTitle": "Añadir el Orquestador de Discord",
   "connector.discord.agentStepDescription":
     "Este nuevo agente responde a todo lo que las personas envían a @OpenBot en {workspace}.",
@@ -280,6 +298,10 @@ export const messages = {
     other: "{count} chats requieren atención",
   },
   "connector.telegram.attentionDescription": "El estado que aparece abajo indica qué hacer.",
+  "connector.telegram.noAgentTitle": {
+    one: "{count} chat sin agente",
+    other: "{count} chats sin agente",
+  },
   "connector.telegram.connect": "Conectar Telegram",
   "connector.telegram.addAgent": "Añadir agente",
   "connector.telegram.actionFailed": "Telegram no aceptó el cambio",
@@ -373,6 +395,10 @@ export const messages = {
     other: "{count} números requieren atención",
   },
   "connector.whatsapp.attentionDescription": "El estado que aparece abajo indica qué hacer.",
+  "connector.whatsapp.noAgentTitle": {
+    one: "{count} número sin agente",
+    other: "{count} números sin agente",
+  },
   "connector.whatsapp.connect": "Vincular WhatsApp",
   "connector.whatsapp.addAgent": "Añadir agente",
   "connector.whatsapp.actionFailed": "WhatsApp no aceptó el cambio",

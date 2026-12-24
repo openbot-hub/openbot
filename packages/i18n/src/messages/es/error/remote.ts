@@ -9,6 +9,9 @@ export const messages = {
   "error.remote.controlSessionNotFound": "No se encontró la sesión de control remoto.",
   "error.remote.controlNotAllowed": "El propietario de este equipo no permite que tu rol lo controle.",
   "error.remote.controlDeclined": "La persona en este equipo no permitió el control remoto.",
+  "error.remote.controlAskUnavailable":
+    "Este servidor no tiene una ventana para preguntar, así que no puede preguntar antes del control remoto.",
+  "error.remote.controlAskLocalOnly": "Solo la persona en este equipo puede desactivar esta pregunta.",
   "error.remote.testRuntimeUpdate":
     "Actualiza el entorno de ejecución del escritorio remoto de macOS para ejecutar esta prueba.",
   "error.remote.testOtherSessions": "Finaliza las otras sesiones de escritorio remoto antes de iniciar una prueba.",
@@ -75,6 +78,8 @@ export const messages = {
   "error.remote.inviteAcceptedOtherHost": "El servicio de cuentas aceptó otro host.",
   "error.remote.inviteIdentityChanged": "La identidad del host de la invitación cambió mientras se aceptaba.",
   "error.remote.localServerRemove": "No se puede eliminar el servidor local.",
+  "error.remote.localServerTrashFailed":
+    "OpenBot no puede mover los archivos de este servidor a la papelera. Cierra los programas que usan estos archivos o reinicia el equipo, y vuelve a intentarlo.",
   "error.remote.desktopSetupHostUpdate":
     "Actualiza OpenBot en el host para comprobar la configuración del escritorio remoto.",
   "error.remote.desktopTestHostUpdate":
@@ -179,6 +184,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Espera a que termine el archivo adjunto actual.",
   "error.remote.attachmentChanged": "El archivo cambió o no está disponible. Selecciónalo de nuevo.",
   "error.remote.uploadTimeout": "Se agotó el tiempo de carga del archivo adjunto.",
+  "error.remote.uploadStopped": "La subida se detuvo. Revisa la conexión e inténtalo de nuevo.",
   "error.remote.hostSessionActive": "El host ya tiene una sesión remota activa.",
   "error.remote.tooManyConnections": "Hay demasiadas conexiones remotas activas.",
   "error.remote.serverRequestFailed": "La solicitud al servidor falló.",
@@ -246,6 +252,8 @@ export const messages = {
   "error.remote.serverNotLoaded": "OpenBot no pudo cargar el servidor. Inténtalo de nuevo.",
   "error.remote.localServerNotStarted":
     "El servidor de este equipo no se inició. Inténtalo de nuevo. Si no se inicia, reinicia OpenBot en este equipo.",
+  "error.remote.localServerDatabaseDamaged":
+    "Los datos de este servidor están dañados, por lo que el servidor no puede iniciarse. OpenBot no cambió ni eliminó los datos. Tus otros servidores siguen funcionando. Elige Ayuda > Informar de un problema para obtener ayuda.",
   "error.remote.restoreConflict":
     "Faltan archivos del servidor o se han modificado. OpenBot no puede restaurar el servidor de forma segura.",
   "error.remote.localServerShared":

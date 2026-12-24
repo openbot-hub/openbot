@@ -11,6 +11,9 @@ Claude uses its native question tool instead of `ask_user`. The direct tools are
 `forget_memory`, `react_to_user_message`, `request_api_key`, `routine_no_update`, and
 `routine_report_failure`. `generate_image` and `generate_video` are direct tools too: as a
 deferred tool behind `tool_call`, Claude did not find `generate_video` and made a video with ffmpeg.
+`acknowledge_request`, the plan card of **Show the plan before long tasks**, is direct and always loaded for
+Claude: as a deferred tool, agents started long work without it (#37741). Every agent sees it, so its
+description says to call it only when the instructions say that the setting is on.
 `list_media_models` stays behind `tool_call`. The guidance tells an agent with its own image or video tool,
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
 OpenBot credits, or names a model that its own tool cannot make. External plugin registration stays with each provider adapter.
@@ -33,6 +36,17 @@ result tells the agent to end the turn with no text. Without it, the CLI asked a
 teammate's request the agent wrote its result once more in the user's chat (#7465). Each other result
 of the tool (`shown`, or a refusal) reaches Claude as a failed call, so the CLI still asks for the
 answer that someone waits for.
+
+Every Claude session also names `react_to_user_message` in `CLAUDE_CODE_TERMINAL_MCP_TOOLS`. OpenBot
+accepts a turn that has only a reaction (#12401), but the CLI asked for a visible answer, and the agent
+wrote a text that nobody wanted (#13870). The variable does not end the turn, so an answer after a
+reaction still shows. A refused reaction is a failed call, and the CLI still asks for an answer. The tool
+is always loaded, because a tool search before the reaction counts as another step.
+The CLI looks at all calls of the turn, so after a reaction, other steps and no text it does not ask
+again. There the client asks (`#askForAnswer`): when a step came after the last text, it sends one hidden
+message and keeps the turn open. Do not use a Stop hook for this: with one, newer CLIs end each turn with a
+`stop_hook_summary` row, and the history reader then lost the turns after a compaction.
+When the agent still writes nothing, OpenBot shows its no-answer notice.
 
 `tool_search` uses local keyword matching. Exact names come first, then word matches, with stable
 catalog order for ties. It returns five results by default and at most ten. It accepts `queries`, or
@@ -157,7 +171,9 @@ it directly. `tool_call` does not run the tool itself: a direct call uses the co
 local server keeps its state and the server can still ask the user to confirm. While the
 server connects, the extension waits for it for at most 5 seconds (Pi 1.10 and later). A tool with a parameter
 name that model providers refuse is not loaded, because it would make each later request fail.
-`scripts/pi-mcp-tool-call-e2e.ts` tests this. A prompt returned from
+Pi refuses an object or list argument that a model sends as JSON text before the MCP server gets the call.
+The extension changes such text to the object or list before Pi checks it (`message_end`), only when no
+choice of the parameter's schema accepts the text. `scripts/pi-mcp-tool-call-e2e.ts` tests this. A prompt returned from
 `before_agent_start` would also drop the `<mcp_servers>` section that names the user's deferred
 servers. The OpenBot bridge hides
 `request_api_key` and `suggest_marketplace_app` from Pi (`PI_SEARCH_ONLY_OPENBOT_TOOLS`). The agent
@@ -371,12 +387,20 @@ Two deferred tools recover omitted text without model calls for search or summar
   A query can also match a saved tool name, its status and its redacted error in the same step.
   `matchedTools` gives up to three matching steps, completed steps first. Message offsets still
   refer to the chat text. Search reads the trace on the message and does not open provider files.
+  A turn with no visible answer, such as a quiet routine run, saves its trace on a commentary message
+  that history hides. Search then matches that trace on the newest prompt of the turn
+  (`hiddenTraceForPrompt`) and never returns the hidden message. A continued turn has no prompt of its
+  own, so neither search nor `history_read` finds its hidden trace.
   Each excerpt is at most 400 characters. Its serialized tool result is at most 8,000 characters.
   A query can also match a progress note: text that the agent wrote to the user inside a turn, before
   its answer. The entry has a `progress` hint. Thinking, a streaming or empty note, and the notes of
   the turn that runs now stay out (`AgentHistoryQueries`, with the ID rules of
-  `conversation-narration.ts`). One call scans 200 messages and at most 1,000 progress notes between
-  them; `nextCursor` continues after either limit.
+  `conversation-narration.ts`). One call scans up to 2,000 messages, in slices of 200 messages and at
+  most 1,000 progress notes between them, and other work runs between two slices. It stops when it has
+  `limit` matches. A search of all chats shares the 2,000 messages, with at least 200 for each chat.
+  `searched` gives the number of messages read. `partlySearched` gives the `taskId` of each other listed
+  chat that has older messages or more matches, and `nextCursor` continues the current chat. A search with
+  no match that did not reach the start of each chat says that it is not finished.
 - `history_read` returns recent messages, a named message, or a page before a returned cursor or
   a returned `messageId` of the same conversation.
   A read of one visual reply by its `messageId` gives the page title and then the text of the page
@@ -496,8 +520,12 @@ The same review can ask the user to save a skill. Main passes `reviewSkills` to 
 the local read of the agent's skills (`listInstalledForChatTags`), with no Marketplace request.
 Without it, or when it fails, the review suggests nothing. The prompt adds the agent's skills, with
 `canUpdate` true only for a skill of the local library (`local-skill-<uuid>`), the texts of the
-latest earlier skill questions in the chat, and the tool steps of the reviewed turns from their
-traces, failed steps and the step after each first, at most 80. Step text passes through the secret
+last 20 skill questions of the agent, the last 5 saved skill changes in the chat, and the tool steps
+of the reviewed turns from their traces, failed steps and the step after each first, at most 80. The
+questions come from the agent's own chat and all its side threads (`readLatestSkillSuggestions`), because Skip stays on the
+device and the review must not ask a skipped question again. A branched thread copies its messages, so
+the copies of a question count as one. `openbot.db` is their only copy, so a
+deleted thread or history takes its questions with it. Step text passes through the secret
 redaction too. The skill rules follow the background skill review of Hermes Agent (MIT): a signal
 must fire (a correction of how the agent does a class of task, a technique that is not obvious and
 worked, or a listed skill that was wrong), an update of a covering skill comes before a new skill,
@@ -612,7 +640,9 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   that is not a daemon holds the session while it runs, also with no output, until Antigravity reports
   its end, a Stop, or 4 hours after it started (#23225). Its wake in the agent's own chat waits as long.
   When memory is low, `releaseQuietBackgroundThreads` closes a held session that did not change for
-  10 minutes.
+  10 minutes. On a Mac desktop only critical memory pressure does this (`src/main/desktop-memory.ts`), not a
+  macOS memory warning, which can last for hours. There, the next message of a Claude chat also tells the
+  agent which background work stopped (`lostBackgroundWorkNote`).
   When Antigravity loads a session again, it can tell the agent that a server restart stopped its
   subagents and background tasks, also when nothing ran (#15853). So when OpenBot stops a session
   with no turn and no held work, the next prompt to that session starts with a note
@@ -636,6 +666,12 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   until Codex does it: when Codex is not running or stops first, or another Codex app holds the session, the
   next Codex session start or resume tries again. It drops the archive if the session has a turn that started
   later. A restore also drops it, and the next turn sends `thread/unarchive`.
+- Claude keeps a background command after an interrupt, and starts a turn by itself when the command ends. So
+  Archive and `close_task` also stop the background work of that thread (`AgentService.closeTask`,
+  `TurnLifecycle.stopThreadBackgroundWork`), and interrupt a turn that still starts by itself in the closed
+  thread (#38304). A thread that is opened again runs as usual. An automatic archive does not stop background
+  work. Only the Claude client has a stop for background work: with another provider the background
+  work goes on, but a turn that starts by itself in the closed thread is interrupted. Codex keeps its background terminals, as above.
 - Codex keeps the commands of a turn after `turn/interrupt`. So the Stop of a chat turn (`AgentService.interrupt`:
   the Stop button, and a stop from a routine, channel or chat app) and "Stop all agents" also end the commands
   that the stopped turn started, and those of the subagent turns that this Stop interrupted
@@ -663,6 +699,16 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   (`tool_input_schema_max_bytes`) when Codex uses OpenAI models, because they load the tools only when
   they need them. A custom endpoint and Computer Use keep the Codex default: they can get each tool in
   each request. Codex before 0.158.0 ignores the setting (#36206).
+- For an MCP tool that the model calls directly, Codex gives the model only `structuredContent` when
+  the result has it, and drops the text and the pictures of `content`. The Computer Use driver sends
+  each screenshot beside `structuredContent`, so the model got no picture (#19889). OpenBot sends
+  `features.mcp_direct_call_mixed_output` when it starts or resumes a thread on Codex 0.180.0 or later:
+  the model then gets the JSON first, and then the text and the pictures. Codex leaves out text that
+  repeats the same JSON. The tap cannot remove `structuredContent`: the driver's own MCP process
+  refuses a result without it for a tool that has an output schema. An older Codex still gives no
+  picture. Codex marks the setting as under development, so run
+  `bun scripts/codex-code-mode-mcp-e2e.ts` with each new Codex pin: it fails when the model gets no
+  picture. When Codex turns the setting on by default, it can go.
 - Each provider that is on starts at launch, to read its sign-in state and models. `ProviderRuntime`
   stops a provider that no agent uses 60 s after its start, and does not wait for the next idle check.
   Its state and models stay in the app. While no agent has a provider, such as in the first setup, the
@@ -765,6 +811,9 @@ it, and the thread then compacts as before.
   after the cut to the copy with `forkedFrom`, and `ThreadLifecycle.adoptCompactedSession` binds the
   copy as the active provider session. The source transcript stays unchanged. The history reader maps
   `forkedFrom` entries back to their source ids, so items are not repeated.
+  Claude Code writes parallel tool calls and results as side branches. `tailWithParallelCalls` puts them
+  after the last entry of their message: first the calls, then the results, each in file order. OpenBot
+  keeps the source session when another side branch, such as a rewound one, follows the cut.
 
 Claude Code keeps the skills that an agent opened in the memory of its process, and adds their text
 again after a compaction. A new process, after an idle release or for the background copy, does not
@@ -783,6 +832,12 @@ driver in `src/backend/provider-drivers.ts`: Codex pages its list and reports a 
 Code names its models itself, OpenCode drops models that the stored key cannot use and keeps its
 free tier when discovery fails, and a custom agent gets the full request timeout. A new provider
 adds its rule there, not in the catalog.
+
+Claude sets `relistWhileRunning`, so a Claude Code that the user updates shows its new models within
+about 10 minutes, without a restart (#37968). Claude lists short names such as `sonnet`, and each
+version gives them its newest model. A session that started before the update still runs the old
+version, so `ClaudeAgentClient` keeps the names of the list that was current at the session's start
+(`modelSdkValues`) and sends the full ID of a model that this list does not have.
 
 ## Provider CLI updates
 
@@ -820,11 +875,12 @@ that cannot be read blocks nothing.
 The `Provider CLI canary` workflow (`.github/workflows/provider-cli-canary.yml`) finds a broken
 release before many users install it. Every six hours it reads the newest release of each provider
 for each target, installs the newest OpenCode through `ProviderRuntimeManager`, and runs the
-conformance cases on it with the free `opencode/big-pickle` model and no account
+conformance cases on it with a fake model server on this computer and no account
 (`bun run test:provider-cli-canary`). The run fails when the install is not the version that an
-update installs now, so a failed release read cannot make it test the pinned CLI. Each turn fails
-after five minutes, so a hung CLI still writes the report. The second failed run in a row opens one
-issue, and a run that passes closes it. An issue that a person closes stays closed until the canary
+update installs now, so a failed release read cannot make it test the pinned CLI. A good run takes
+about 15 seconds, so the workflow stops the step after five minutes. The script prints each phase, and
+the last line in the log shows where a stopped run was. A stopped run counts as a failed run. The
+second failed run in a row opens one issue, and a run that passes closes it. An issue that a person closes stays closed until the canary
 passes and then fails two times again. The other
 providers need an account, so the canary only reads their releases; `test:provider-conformance` runs
 the same cases on each ACP driver over a fake agent.
@@ -847,7 +903,9 @@ folders: `~/.local/bin`, `~/.npm-global/bin`, `~/.volta/bin`, `~/.bun/bin`, the 
 and the system folders. nvm folders are not searched, because only nvm's shell setup selects a
 version. The login shell is `$SHELL` when it is a known POSIX shell or fish; otherwise macOS uses
 `/bin/zsh`. A shell that does not answer in 5 s does not replace the `PATH` of the last shell that
-answered. When no shell answered yet, a provider whose CLI was not found keeps its "not downloaded"
+answered. A periodic refresh of a dashboard card or a custom widget keeps this `PATH` for up to 1 hour, while
+the shell profile files stay the same; the next start of a provider or an agent then waits for a new
+read. When no shell answered yet, a provider whose CLI was not found keeps its "not downloaded"
 row, and `ProviderRuntime` reads the shell again every 30 s, up to 10 times, and again after a wake
 (`recoverLoginPath`). Each of these reads can take 2 minutes. A read that is too slow gets SIGTERM 10 s
 before SIGKILL, because a hard stop can leave a lock file of a version manager. When one of these
@@ -988,7 +1046,8 @@ program holds open stays whole, and the removal then reports that it did not fin
 stamps the version it activates, so an install it made in the same session is its own. Because a
 provider that is off is not stamped, a sibling can collect its version; turning the provider on
 reads the store again when that version is gone. Turning the provider on later downloads the CLI as
-on first use.
+on first use. On a joined server the page uses the optional `provider-download-v1` routes, with the
+same rules on the host.
 
 Server settings > Storage shows the same downloads in its "Provider runtimes" cleanup row, for this
 computer only. `removableRuntimes` answers the old versions and the download of each provider that is
@@ -1111,6 +1170,18 @@ streamed messages, permissions, tool bridging, and cancellation. `grok-client.ts
 login and billing hooks. The OpenCode driver starts `opencode acp` on the runtime OpenBot pins and
 downloads, or on a CLI the user installed. Profile clients deny tool permissions.
 
+A Workspace only ACP agent on macOS runs in a `sandbox-exec` profile that is fixed when the process
+starts. `confineSpawnTarget` returns each path that the profile can let it write
+(`sandboxWritableRoots`), compared without letter case and Unicode form, as the macOS disk does.
+When the agent asks to change or delete files that are all outside of them, `AcpAgentClient` answers
+`allow_once` and shows no card: an approval cannot let the sandbox write there (#23367). The sandbox
+denies the write and the agent gets the error, as when the user pressed Allow before. OpenBot does
+not refuse the request itself, because the Gemini CLI (1.6.0 to 1.6.3) ends the turn with no answer
+after a refusal. The agent's instructions tell it to name the folder, which the user can add under
+Folders. A move, a request with no path, a request that also names a file inside, and a relative path
+with no chat folder still get the card. A path inside an allowed folder that the profile denies, such
+as an excluded folder or a project settings folder, also still gets the card.
+
 OpenCode 2.x keeps the MCP servers of a session for its directory after `session/close`, so the
 stdio servers that each chat and subagent started stayed until OpenCode stopped (#9254). OpenBot
 starts each stdio server itself (`mcp-stdio-relay.ts`) and gives OpenCode a Streamable HTTP URL on
@@ -1121,7 +1192,8 @@ OpenCode also has no way to remove a server from a directory: a new session with
 `mcpServers` list keeps the servers it got before. The ACP client records the server names it sent to
 the shared process for each directory and the agents that opened sessions there
 (`holdsRetiredMcpServers`). In the same step it leaves out a server that the agent lost while the
-session opened. A session with Computer Use has its own process, so it is not in the record. After an MCP
+session opened. A session with Computer Use, and a task from a linked server or an
+MCP client, has its own process, so it is not in the record. After an MCP
 change (access narrowed, a server turned off or removed), `AgentService` asks `ProviderRuntime` to
 restart each provider that still holds a server none of those agents may use, with
 `restartProviderWhenIdle`: running turns finish, new turns wait, and the new process gets only the
@@ -1133,10 +1205,39 @@ Added access does not restart. `scripts/opencode-mcp-access-narrow-e2e.ts`
 drives the real OpenCode CLI.
 
 OpenCode also keeps one `openbot` server for each directory, so the sessions of one directory share
-its token in the local MCP bridge. OpenCode gives a server 30 s to connect, then continues without it
-and does not connect again while the settings stay the same (#10749). When the bridge did not list
-its tools within that time after the session request, OpenBot gives the directory a new token and
-resumes the session once. The earlier tokens stay valid until the last session of the directory closes.
+its token in the local MCP bridge. OpenCode 2.x names the calling session in
+`_meta["ai.opencode/sessionID"]`. A subagent calls with its own child session, so the ACP client gives
+each child session of an `opencode/session/child_update` to its root chat (`linkChildSession`), and
+the bridge sends the call to that chat. With two or more busy chats in the directory, the bridge
+refuses a call from a session that it does not know. OpenCode 1.x names no session, so each call was
+refused then (#28861). `sessionProcessesBefore: "2.0.0"` gives each chat of OpenCode 1.x its own
+process and its own bridge token, as for Hermes. On Linux with 1.19.6, one more open chat then used
+about 275 MB instead of 20 MB, and opened, or opened again after an idle release, in about 3 s instead
+of 0.3 s. An idle chat closes with its process, so the cost follows the busy chats. These chats stay
+in the `holdsRetiredMcpServers` record, except a chat with Computer Use. When the process of such a
+chat stops in the middle of an answer, the turn error carries `answerCut`, and `TurnLifecycle`
+continues the answer one time, as after the exit of a shared process. OpenCode gives a server 30 s to
+connect, then continues without it and does not connect again while the settings stay the same
+(#10749). When the bridge did not list its tools within that time after the session request, OpenBot
+gives the directory a new token and resumes the session once. The earlier tokens stay valid until the
+last session of the directory closes.
+
+OpenCode opens the remote MCP connections of one URL one at a time, across all folders of its process.
+Its headers do not count, so 21 mailboxes at one URL in 5 agents make one line of 105 connections, and
+one server that does not answer holds each agent for 30 s in turn (#19831). A session opens only after
+all its servers connected or failed, so a long line reached the 5-minute limit of a session open.
+`acpMcpServers` adds a URL fragment to each remote app of an OpenCode session: a hash of the
+saved app and the agent folder. An HTTP client does not send a fragment, so the server sees no
+difference. From 2.5.0, OpenCode shares remote connections between folders by default and has the URL in
+the key of a shared connection, so the hash then has only the saved app. It shares only with a server
+that speaks MCP 2026-07-28: with an older server, agents still wait in line for the same app there, but
+not for other apps at that URL. The same agent folder always
+gets the same value, because OpenCode connects again when the URL of a server changes. OpenBot's own
+addresses (the stdio relay, the sign-in proxy and the local MCP bridge) get no fragment. A server
+that accepts only a few new connections at the same time can refuse some of them with HTTP 429; the
+agent then works without that app until its next connection. `scripts/opencode-mcp-reconnect-e2e.ts`
+drives the real OpenCode CLI; its side-by-side cases run only before 2.5.0, because the shared attempts of
+later versions do not wait in line.
 
 The relay does not cover the MCP servers in the user's own OpenCode config. OpenCode starts them one
 time for each directory, and keeps them until the directory has had no session activity for
@@ -1164,6 +1265,18 @@ keeps an app for each directory, so the same process still sends its schemas aft
 again without it. After an idle release the chat opens with
 the app again, and the same recovery runs. The check does not start the local apps of a confined agent.
 When it finds no app with a loop, or the session does not open, the turn fails with `error.provider.opencodeToolFormatRefused`.
+
+OpenCode has its own discovery for the provider IDs `ollama` and `lmstudio`. It asks the server for its
+models at start and every 30 seconds, and builds the models again when the answer changes. A model with
+no `variants` in the config has Low, Medium and High until the first answer, and no effort after it.
+OpenBot sets the model again before each turn, which makes OpenCode drop an effort that is gone. But when
+the change comes after that, the next model request of the turn fails with "Variant unavailable for
+<model>: <effort>" (`provider.no-route`; seen on 2.4.5 and 2.6.7, #19653). On that error,
+`#continueWithoutGoneEffort` in `acp-client.ts` sets the model again and sends `CONTINUED_REQUEST_NOTE`
+one time in the same turn.
+The session keeps the user's message and the tool results, so the note repeats neither. OpenBot cannot
+set the model of a session that OpenCode opened for a subagent: when the agent continues such a
+subagent, the agent gets the error as the subagent's result.
 
 On Windows, OpenCode picks PowerShell 7 first and accepts its Microsoft Store alias in `WindowsApps`.
 Its process service (`@opencode/pty` 0.6.0) starts that alias only some of the time: Windows refuses it
@@ -1210,6 +1323,18 @@ through a local proxy and a copy of the user's Grok login without its refresh to
 `bun run smoke:grok-agent` checks that an agent can still use a skill, the file and terminal tools,
 a subagent and git, and that the user's `config.toml` value wins.
 
+Grok must ask OpenBot before a tool that needs approval, so that the agent's access decides. The
+`--permission-mode default` argument is not sufficient: Grok also reads `permissions.defaultMode` from
+`~/.claude/settings.json`, and the value `auto` starts its Auto mode. Then Grok's own reviewer decides, and
+a refused call fails with "Auto mode blocked this action" before OpenBot sees it (#18789). After each
+session that Grok opens or restores, `openedSessionNotice` in `acp-flavor.ts` sends
+`_x.ai/yolo_mode_changed` with `yolo_mode` and `auto_mode` set to `false`. Grok's terminal app uses the same
+message for a mode change, but the Grok documentation does not describe it. The mode is lost when the Grok
+process ends, so OpenBot sends the message again after a restore. No `_meta` field or environment
+variable turned this Auto mode off on Grok CLI 1.0.116. `bun run test:grok-auto-mode` runs the real CLI
+against a local stand-in model, with no account, and reports in `.openbot-build/grok-auto-mode-e2e/`.
+Run it after a change of the Grok CLI: `GROK_CLI=<path>` selects a version.
+
 The pinned runtime is OpenCode 2 (`@opencode/cli`). Its platform tarballs carry no licence file, so
 the stage step copies `LICENSE` from the `opencode-ai` tarball that `licensePackage` in
 `native-runtime.lock.json` names. Every OpenCode install on the computer shares
@@ -1219,7 +1344,17 @@ table. OpenCode 1 then refuses to start with "Database is not empty and has no s
 (OpenCode issues #53221 and #61106); `ProviderRuntime` replaces that exit text with
 `error.provider.opencodeDatabaseNewer`. When OpenBot's copy fails three starts in a row, the
 installed CLI runs in its place only when it has the same major version: an installed OpenCode 1
-does not run after OpenBot's OpenCode 2, and the user can still select it in Settings. OpenBot does
+does not run after OpenBot's OpenCode 2, and the user can still select it in Settings. The reverse
+also holds: when OpenBot selected an installed OpenCode by itself because its version is the same or
+newer, and that CLI fails three `initialize` starts in a row, OpenBot's copy of the same major
+version runs in its place. A launcher that exits gets these starts through the start retry, with no
+user action, and so does OpenBot's copy after the switch or after a click on its button. The switch
+stays in memory and an update of OpenBot's copy keeps it. The Version row always offers the other
+OpenCode, also when both versions are the same: "Use installed version" is saved, and "Use OpenBot's
+version" runs until OpenBot restarts or the copy fails three starts in a row. When the other
+OpenCode does not start after such a click, the one that ran stays in use and the click is undone.
+When both fail after the automatic switch, a refresh or a restart of the provider tries the
+installed one again, and so does the next message after the copy failed three starts. OpenBot does
 not move OpenCode to a separate database, because the threads would lose their sessions. OpenCode 2
 differs from OpenCode 1 on the wire in three places that `acp-client.ts` handles: a missing session
 is `-32602` "session not found: <id>" instead of an `-32603` service failure; `session/resume` can
@@ -1475,6 +1610,28 @@ agent to the next account. The `openbot-go-key` plugin makes each account key wi
 before this change shows these accounts but offers the browser sign-in to add one, which the host
 refuses with `error.provider.accountNeedsKey`.
 
+#### NUL characters in the text of a request
+
+The output of `wsl.exe` and the files that PowerShell 5.1 writes with `>` are UTF-16, so they have NUL
+characters when a CLI reads them as UTF-8. The CLI keeps them in its session and sends them with each
+request, and a strict model provider refuses each of these requests with HTTP 400 (#37473,
+anomalyco/opencode#58354). OpenBot removes the NUL characters from each request and does not change
+the stored session, so a session that already has them works again:
+
+- OpenCode 2: the plugin folder `opencode/openbot-nul-text` of `provider-state`
+  (`opencode-nul-text-plugin.ts`) cleans the system prompt and the messages in the `context`,
+  `compaction` and `generate` hooks. A stored user message is a class instance: the plugin keeps its
+  prototype and replaces only `content`. OpenCode 1 has no such hooks and gets no plugin.
+- Pi: the extension of `pi-nul-text.ts` cleans the payload in `before_provider_request`, which also sees
+  compaction requests. The copy that prepares a compaction loads it too.
+- Requests with no tools, such as the finish check: `toollessTurn` (`profile-generation.ts`) cleans the
+  prompt for each provider, because the prompt can hold the results of tools.
+- On Windows, OpenBot sets `WSL_UTF8=1` for all agent processes (`wsl-output-environment.ts`), so
+  `wsl.exe` writes UTF-8. A value that the user set stays.
+
+`scripts/opencode-saved-go-key-e2e.ts` and `scripts/pi-mcp-tool-call-e2e.ts` test this with the real CLIs.
+OpenCode 2.0.0, 2.1.3, 2.4.5 and 2.6.7 were checked.
+
 #### Turns of a background subagent or shell command
 
 OpenCode 2.2.0 sends session updates only for the execution that a `session/prompt` starts. When a
@@ -1571,6 +1728,13 @@ showed only that it waited (#22155). The first output after it replaces the stat
 `provider.internal` error shows `error.provider.opencodeProviderFailed`, also when its text matches
 no OpenCode 1 pattern (#10129).
 
+At each rate-limit retry the ACP client also sends `openbot/rateLimitRetry`. When an Automatic backup
+model or a pooled account can take the turn, `TurnLifecycle` stops the OpenCode turn and moves its
+message to the backup with cause `rate_limit`, as it does for a Codex model at capacity (#21402).
+Before, the backup took over only after OpenCode's last attempt. With no backup that can take it,
+OpenCode keeps its retries, and the stall limit counts from the next try that OpenCode announces
+(`nextRetryAt`), so a long rate-limit wait does not end the turn as stalled.
+
 #### Text of two steps
 
 OpenCode 2.2.0 gives the message of each step its own ACP `messageId`. With `messagePerId`, text of a
@@ -1594,6 +1758,16 @@ version with `--version`. OpenBot never searches `PATH`, because the Antigravity
 `antigravity` command that is not this CLI. Up to 1.4.5 the provider ran the ACP server
 `agy_acp_server` from the ACP registry; an install of it is not used (`legacyExecutableNames`), and
 `antigravityTakesStateFolders` (1.5.3 and later) gates the accounts after the first.
+
+The CLI drops each `resource_link` item of an MCP tool result, so an app tool that answers only with a
+file link gives the model an empty output (checked with 1.5.19 and 1.6.4, #18884). For Antigravity
+agents, the sign-in proxy (`resourceLinksAsText`) and the stdio relay (`mcpResourceLinksAsText` in the
+flavor) send the item as text, with the JSON that `openbot.tool_call` gives
+(`src/backend/mcp-resource-links.ts`). The model still loses the links of an HTTP server with no
+sign-in or with its own `Authorization` header, of the GitHub connector, of a stdio server of a
+**Workspace only** agent, and of a JSON answer over 1 MB (`JSON_REWRITE_LIMIT`).
+`bun run test:mcp-resource-links --agy=<path>` checks this with a real CLI. Remove the change when the
+CLI passes these links on.
 
 The 1.5 CLI offers its Claude and GPT models to every client, so the flavor sends OpenBot's own
 `clientInfo`. (1.4 offered them only to a client named `zed`.)
@@ -1704,6 +1878,20 @@ the log of that process (`sessionSignInRefusal`, by its process ID) before it as
 An agent that just moved back up to Gemini does not wait in these two cases. It goes back down to the
 lower backup after the quick tries, or at once when Gemini needs a sign-in (`#leavesMoveUp`).
 
+On Windows, Smart App Control or an antivirus program can refuse the program that Pi or a custom ACP
+agent starts for one chat (`spawn UNKNOWN`, #17254). The provider itself runs, so this is not a failed
+provider start. `WindowsBlockedStartError` names the block and keeps the raw error for the log. A routine
+run waits 5, 15 and 30 minutes and tries again, but an agent that just moved back up from its backup model
+goes back to the backup at once. A chat message or a teammate's request fails with
+`error.provider.windowsBlockedStart`, and the note to the asking agent says that the failure can be
+temporary. `UNKNOWN` is a general Windows code, so the text names only a possible cause.
+
+A teammate's reply whose turn does not start fails, for any provider, but it keeps `unreadReply` in its
+saved delivery (#37724). OpenBot tries it again after 1, 5 and 15 minutes. It goes back to the queue
+only for the try, so a waiting reply does not block a new chat, a compaction, a provider change or a
+delete. The next turn in that chat gives an unread reply to the agent one time (`unread-replies.ts`),
+and then the tries stop. A new chat does not get it.
+
 CLI 1.5.30, 1.5.32 and 1.6.2 write these lines. `scripts/antigravity-expired-token-e2e.ts` and
 `scripts/antigravity-refused-sign-in-routine-e2e.ts` check the three cases, and
 `scripts/backup-model-failover-e2e.ts` checks the move back down.
@@ -1717,6 +1905,21 @@ failure in each such line. A 401, a 503, an unknown line or no line keeps `error
 No log text or link reaches the user. `authenticate` accepts a saved sign-in without a page, so Connect signs
 out first when Google refuses the account. The user can then choose a different one. An account that needs
 verification keeps its sign-in. Both texts stay after the start limit (`keepsStartReason`).
+
+All these texts except the network text mean that the account has no models
+(`geminiAccountWithoutModels`), not that the CLI is bad (#19964). When Gemini has an added account, the
+shared process then runs without the own sign-in, as after a Disconnect: the own account row is signed out
+with the text, and agents on the added account work. An agent on the own account reads the models again at
+each message, also while other agents use Gemini; their processes keep running. A sign-in of the own account
+that fails or that the user cancels keeps the added accounts running (`#endOwnSignIn`). A CLI update keeps
+the new version when the own account had no models before.
+
+Only the two texts that name a refusal are final (`geminiRefusedAccount`). `error.provider.geminiNoModels`
+can be a short failure at Google, such as a 503. So with that text a routine run tries again, a Restart keeps
+a process that works, and an update of an account that worked goes back to the earlier version. With a
+refusal, the update first starts the earlier version again and goes back to it, unless Google refuses the
+account there too.
+`scripts/antigravity-accounts-e2e.ts` checks these cases.
 
 The CLI gives the same `authRequired` answer when it cannot reach Google, and its log then says
 `token may still be valid` (seen with 1.5.19, #18655). So the driver sets `rechecksFirstSignInFailure`:
@@ -1735,6 +1938,10 @@ CLI 1.5.18 refuses the browser sign-in with "No browser is available here" when 
 has no `DISPLAY` and no `WAYLAND_DISPLAY`, also when a browser is installed (#17940). Thus the local
 desktop on Linux also offers "Log in with code" for Gemini (`localCodeSignIn: "paste"`), and the
 code sign-in for an added account. While a browser sign-in runs, "Paste the address" replaces it.
+On macOS, the "Paste the address" dialog of the own Gemini sign-in has the action "Log in with code"
+(`codeSignInFromAddressPaste`, #17477). It ends the browser sign-in and starts the code sign-in in the
+same dialog. The Gemini row on a Mac has no code sign-in. `pasteCodeSignInSupported` stays Linux only,
+because the code sign-in of Claude needs the Linux `script` command.
 
 After the Google login, the CLI checks and sets up the account. CLI 1.6.1 sends the Google tab back to
 its local page without `useWebSocket=false`, so that tab is black, and OpenBot cannot change that
@@ -1744,10 +1951,28 @@ the CLI holds the `authenticate` answer for 300 s, then says only "Sign-in timed
 during a sign-in OpenBot reads the log files that this sign-in creates (`antigravitySignInRefusal`)
 and acts on the last `[auth-login] attempt=N done` line with `outcome=error`. `failure_kind` gives a
 refused (`ineligible`, `tos_violation`) or unverified account. For another failure, `error_stage` must be a step after the Google
-login (`token_exchange`, `load_code_assist`, `onboard_user` or `validate`); `error_kind=net_error`
-gives the network text. The CLI does not try such a step again. Back in the browser writes
+login (`token_exchange`, `user_status`, `load_code_assist`, `onboard_user` or `validate`); `error_kind=net_error`
+or `deadline_exceeded` (Google does not answer, seen with 1.5.32, 1.6.1 and 1.6.4) gives the network text. The CLI does not try such a step again. Back in the browser writes
 `outcome=canceled`, and Cancel at Google writes `error_stage=callback`: both keep the sign-in open,
 as does a line that OpenBot does not know. No log text reaches the user.
+
+When Google refuses a new added account (`geminiRefusedSignIn`), its row stays, signed out, with the reason
+(#30377). OpenBot empties the account's folder, so no saved sign-in is left. A later account check keeps the
+reason, also after OpenBot starts again: the accounts file keeps it (`refusedSignIn`) until the account signs
+in. The next refused new account updates that row and is not kept, so refused tries do not add more rows, and
+an agent on that row keeps its account ID. The row does not count as an added account (`hasAddedAccounts`):
+if it did, a start with no sign-in of the first account would skip its rechecks. Each other failure, and
+Cancel, removes a new account. `scripts/antigravity-accounts-e2e.ts` checks these cases.
+
+CLI 1.5.4 writes no `[auth-login]` line. When Google does not answer its token request, it says only
+"Sign-in timed out", 30 to 60 s after the callback. It says the same after 300 s when the browser never
+comes back. So an answer more than 15 s before the end of the 300 s gives the network text, and a later
+one keeps the text of the CLI (#17477). A TLS timeout or a closed connection at
+`oauth2.googleapis.com/token` gives the network text too (`googleTokenRequestUnreachable`), also in the
+code sign-in, which sends the same request. When Google takes that request but never answers, the code
+sign-in of 1.5.4, 1.5.32 and 1.6.1 ends 120 s after the paste with only `couldn't log in: context deadline
+exceeded`; that line gives the network text too, but only after a paste. A wrong code keeps "The sign-in
+did not finish".
 
 The local Server settings > Providers screen offers Connect for both a managed runtime and an
 external runtime. Gemini has no device-code flow, so a remote host signs it in on a page in its
@@ -1904,13 +2129,13 @@ Antigravity 1.3.0 keeps `session/prompt` open until its harness reports
 `STATE_FULLY_IDLE`. A background task can thus keep a turn open after answer text
 arrives. The adapter streams that text at once. A later tool or thought changes
 the same message to commentary. It does not use a quiet period or a usage update
-as proof that the turn ended.
+as proof that the turn ended, with one exception: in the agent's own chat, a complete
+answer ends the turn when only shell commands hold the prompt (`docs/architecture/agents.md`).
 
 Stop sends `session/cancel`, ends the local turn, and saves unfinished tool calls
 as interrupted. Before the next message, `session/resume` rebuilds the harness
 with the same session ID and saved history. A failed restore keeps that session
-available for another attempt. This does not change Antigravity's task database
-or provide early turn completion while its background tasks continue to run.
+available for another attempt. This does not change Antigravity's task database.
 
 Team API v1–v4 do not know `antigravity`. The host hides Gemini agents, models, status, and
 sign-in state from peers on those versions, and the `providers-v1` routes omit it. Team API v5
@@ -1948,9 +2173,11 @@ it does not trust. `--trust` trusts only the folder that the process starts in, 
 process cannot write the marker that it saves. So before it opens a session, `AcpAgentClient` calls
 the flavor's `trustFolder` (`trustCursorFolder`), which writes the CLI's own
 `<data home>/projects/<slug of the real path>/.workspace-trusted` marker for the agent folder. The
-model list and private prompts use an empty temporary folder (`cursorDiscoveryFolder`) that gets
+model list and private prompts use an empty temporary folder (`discoveryFolder`) that gets
 the same marker, so OpenBot never trusts the folder that it runs in. The agent already works in its
-folder, and earlier CLIs trusted every folder.
+folder, and earlier CLIs trusted every folder. A custom agent that runs `cursor-agent`, such as Cursor
+from the ACP registry, has the same `trustFolder`. The data home comes from the environment of the
+agent process, because a custom agent can set its own `CURSOR_DATA_DIR` or home folder.
 
 The CLI holds one sign-in for each computer user: `auth.json` in a fixed folder, or the login
 Keychain on macOS, and `CURSOR_CONFIG_DIR` moves only its settings. So a Cursor account after the
@@ -2020,6 +2247,13 @@ peer cannot create an agent, or add one from a template, the marketplace or an i
 would start it on a hidden provider (`newAgentProvider`). A custom endpoint saved with the id
 `cursor` before the provider existed stays visible. Team API v6 carries Cursor, and `providers-v4`
 lets an owner or admin download the host's Cursor runtime and sign it in from another device.
+
+Cursor has a tool that waits for a background job or a subagent. Its ACP adapter does not report this
+tool (`summarizeToolCall` has no case for `awaitToolCall`; read in 2026.12.15 and 2026.12.23), so
+OpenBot sees a turn with no open step and no output. A wait and a hung turn look the same. With the
+plain 5-minute stall limit, OpenBot ended turns that waited for a job (#38537). `turnStallMs` of
+`CURSOR_ACP_FLAVOR` and of the custom `cursor-agent` agent is 30 minutes. A silent wait of more than
+30 minutes still ends the turn. A Cursor step that ACP reports has no limit while it is open.
 
 ### Cline
 
@@ -2161,13 +2395,26 @@ server runs OpenBot on Xvfb), its automatic choice gives a page that returns to
 `http://127.0.0.1:8766/callback` on the host, which the user's device cannot open (#28165). So this
 sign-in sets `VIBE_CLI_OIDC_FLOW=device`: the page is Mistral's device page with the code filled in.
 Vibe 3.2.1 and earlier use OIDC only when `VIBE_CLI_OIDC_ENABLED` is on, so by default they keep the
-console page and the variable changes nothing. The
+console page and the variable changes nothing. That
 sign-in saves an API key in the system keychain (`ai.mistral.vibe`, `MISTRAL_API_KEY`), or in
 `$VIBE_HOME/.env` when there is no keychain, and can write the provider and console address to
-`config.toml`. `MISTRAL_API_KEY` in OpenBot's environment also signs in. A signed-out process answers
+`config.toml`. Vibe 3.2.9 removed `VIBE_CLI_OIDC_ENABLED`.
+
+The OIDC sign-in saves short-lived tokens and a refresh token. Vibe renews them when the ID token
+expires (about 15 minutes in #37621) and only then saves the new ones. By default they are in the system
+keychain (`ai.mistral.vibe.oidc`), or in `$VIBE_HOME/oidc_tokens.json` (mode 0600) when there is no
+keychain. A confined process on macOS cannot write the Keychain, so the renewed tokens were lost and
+Mistral was signed out (#37621). So on macOS every Mistral process gets `VIBE_TOKEN_STORE=file`
+(`MISTRAL_ENV`), which keeps the tokens in that file. The sandbox does not get Keychain access: a
+confined agent could then delete or replace the login keychain, as for Gemini (#2988). File mode does
+not read a Keychain sign-in, so a macOS user of an older OpenBot signs in one more time, and `vibe` in
+a terminal keeps its own sign-in until Disconnect: in file mode, the sign-out of Vibe also deletes and
+revokes the Keychain sign-in (`_clear_leftover_keyring`, checked in the source of Vibe 3.2.9). The variable does not move an API key of the older sign-in.
+
+`MISTRAL_API_KEY` in OpenBot's environment also signs in. A signed-out process answers
 `session/new` with `-32000` and "Missing API key for mistral provider.". Sign out starts the ACP
 server and calls `_auth/signOut` (`acpLogout`). It cannot sign out a key from the environment:
-Vibe refuses with `-32602`. The keychain item is global, so Mistral has no added accounts.
+Vibe refuses with `-32602`. The keychain item of an API key is global, so Mistral has no added accounts.
 
 `mistralStatePaths` lets a confined process write `$VIBE_HOME` (`~/.vibe`) for its logs, locks,
 history and caches. Its settings stay read-only, because every other Vibe process loads them:
@@ -2189,11 +2436,15 @@ fails with `-32602` and "Layer 'user-toml': cannot write config file". `AcpFlavo
 reads that failure as a change that applied. A Full access Mistral agent saves the value, so it
 becomes the default of each new Vibe session, also in a terminal. Vibe answers a lost session with
 `-32602` and `{ session_id: <id> }`, which `MISTRAL_ACP_FLAVOR` reads as a missing session.
-An older Vibe cannot read a session that a newer Vibe saved: Vibe 3.1.0 refuses the plugin skill
-names of 3.1.1 and later (`vibe-security:<skill>`), and a block of the newest Vibe moves the copy back
-to the pinned version. Vibe answers that `session/load` with `-31002` and "Invalid Unified session
-store: …". `isUnloadableSession` in `acp-client.ts` reads it as a missing session, so the chat starts a
-new Vibe session with the history handoff, as for a damaged session database (#19447).
+An older Vibe cannot read a session that a newer Vibe saved, and a block of the newest Vibe moves the
+copy back to the pinned version. So keep the pin close to the newest Vibe. Vibe 3.1.0, the pin before
+3.2.9, refused the tool calls that 3.1.5 saved with `-31002` and "Invalid request parameters
+(effect.toolCallId: Extra inputs are not permitted)", and each message in that chat failed (#16320).
+Vibe 3.2.9 opens the sessions of 3.1.0, 3.1.5 and 3.2.0. Vibe 3.1.0 also refuses the plugin skill
+names of 3.1.1 and later (`vibe-security:<skill>`), with `-31002` and "Invalid Unified session
+store: …". `isUnloadableSession` in `acp-client.ts` reads only this second answer as a missing session,
+so the chat starts a new Vibe session with the history handoff, as for a damaged session database
+(#19447).
 
 No frozen Team API protocol knows `mistral`. The host hides Mistral agents, models, status, and
 sign-in state from peers below protocol 8, and `providers-v8` carries it.
@@ -2321,6 +2572,12 @@ and the user's own older Hermes then cannot read them. `resolveHermesCli` looks 
 `PATH` and in `~/.local/bin`, and on Windows also in `bin` of `HERMES_HOME` and of
 `%LOCALAPPDATA%\hermes`, where the Hermes Windows installer puts it. It reads the version from
 `hermes acp --version`, or from `Hermes Agent vX.Y.Z` in `hermes --version` before Hermes 0.14.
+On Windows, it refuses Hermes 0.22.6 to 0.23.5 as `outdated`: these versions run `git` on the ACP
+input pipe while they answer `session/new`, and can then hang (NousResearch/hermes-agent#156777). The
+Microsoft Store and `.appinstaller` package (an alias in `WindowsApps`) has no `git` checkout, so it does
+not hang and OpenBot starts it. It also has no `hermes update`: the Hermes app updates it. When
+another installed Hermes is not affected, OpenBot starts that one. OpenBot cannot update Hermes, so the
+first setup shows Retry in place of Update.
 On Windows, `where.exe` for each provider CLI also searches the User and Machine `PATH` that the registry
 holds now, after the `PATH` that OpenBot got at start, so a check finds a CLI that was installed or
 repaired while OpenBot was open.
@@ -2374,10 +2631,30 @@ each session runs in a Hermes process of its own, as for Mistral. Hermes keeps i
 `state.db`, so an idle session closes with its process and loads again in a new one. A version that
 `isVersion` does not read keeps the shared process.
 Hermes reads only one project context file: `.hermes.md` or `HERMES.md` before `AGENTS.md`. It
+reads that file only when a session starts and keeps the text for the whole session. So OpenBot
+keeps a fingerprint of the agent's instruction file for each Hermes session in `provider-toolsets`,
+and starts a new session with the chat handoff when the text changed, but not during a running turn
+or while the session holds background work, whose answer a new session would lose. Hermes
 reads project skills only in a git root that `skills.trusted_project_dirs` names. A Hermes turn can
 stop sending updates while the agent compresses a long chat. The built-in and custom Hermes
 clients wait up to 12 minutes without activity before they stop the turn. Sign-in, session setup
 and other providers keep their existing limits.
+
+Hermes runs each top-level `delegate_task`, and a `terminal` command with `notify_on_complete`, in the
+background. When the work ends, Hermes starts a turn by itself and sends the answer with no open
+`session/prompt` (#21170). For an agent that names itself `hermes-agent` in `initialize` (the built-in
+provider, `hermes acp` and a wrapper script), OpenBot does this:
+
+- The first new message, thought or tool call ID opens a turn with `unprompted: true`. It ends after
+  15 seconds with no update, as for OpenCode. The service notices of Hermes have no message ID and
+  open no turn.
+- The tool result that reports a background start keeps the session for 30 minutes.
+- Hermes does not stop its own turn on `session/cancel`, and also not on `session/close` with a
+  `session/resume` (checked on v1.0.3). After a stop of such a turn, OpenBot hides its output and
+  refuses its approvals until the next message of the user. A step that needs no approval can still
+  run in Hermes.
+- An answer that comes in the 30 seconds after the stop of a prompted turn is hidden, as for each
+  other agent.
 
 When Hermes reports `admitted_turn_failed`, OpenBot reads the structured `failure_reason` or a
 known error message from Hermes. It can identify account, model, input, network and service
@@ -2385,7 +2662,11 @@ errors even after partial output. Some older Hermes clients send an HTTP error a
 `end_turn`. OpenBot counts that reply as a failure only when Hermes sends no token usage and the
 whole reply matches a known Hermes error report with an HTTP status. A reply that quotes an
 error in other text stays in the chat. OpenBot redacts and limits the provider detail before
-display. An unknown failure keeps the general Hermes error. Team API protocols below 8 hide Hermes.
+display. A failed turn whose reply has a paragraph that starts with a credit notice of Hermes
+("Billing or credits exhausted: " or "Provider reported usage/credit exhaustion (unverified ...): ")
+is a billing failure, with any HTTP status. A plan limit in the notice stays a usage limit. When the
+reply starts with that notice, it does not count as work, so the backup model answers the message again.
+An unknown failure keeps the general Hermes error. Team API protocols below 8 hide Hermes.
 Protocol 8 and newer carry it as any other provider ID.
 
 OpenBot gives its Hermes agents two `agent` settings, `HERMES_AGENT_SETTINGS` in
@@ -2421,6 +2702,19 @@ does not read; in the tool description it moved results down. The tools that eve
 get it too, because OpenBot's `tool_describe` is not listed. The browser core guidance comes with the
 first browser result (`browserToolsPrimer`), as for the other providers. With the Hermes search off,
 the model gets all tools: about 230 KB of schemas with 142 catalog tools.
+
+Hermes saves each ACP session, and its `session/close` keeps the transcript. It has no
+`session/delete`. So OpenBot deletes the sessions that it opened for itself with
+`hermes sessions delete <id> --yes` (`sessionDeleteCommand` in `acp-flavor.ts`): the helper sessions
+(finish check, memory review, thread title and similar), the model list session and the usage prompt
+session. A helper client deletes its sessions after its process stops, and the main client deletes its
+model list session at once. The command gets the executable and the environment of the agent, and its
+`--profile` or `-p` argument, before or after `acp`: each Hermes profile has its own sessions. A custom
+agent that starts `hermes acp` gets the same cleanup. `hermes-acp` does not, because it has no `sessions` command. The deletes run one
+at a time in the background. Hermes refuses the delete of a session with a running turn; OpenBot tries
+that delete one more time after 10 seconds. A session can stay when OpenBot quits before its delete.
+When Hermes advertises `session/delete`, OpenBot uses that in place of the command.
+`scripts/acp-flavor-e2e.ts` checks these cases.
 
 ### Custom agents
 
@@ -2510,6 +2804,16 @@ OpenBot's own, so they replace a saved key or an inherited value of the same nam
 the provider when its turns end (`ProviderRuntime.spawnSettingsChanged`), and an agent's own process,
 such as one of an account after the first, before the agent's next turn.
 
+An agent's own process has two keys (`ProviderRuntime.#ownProcessKeys`). The settings key has the
+account, the folder access, the GitHub access and a count of changed variables, keys, endpoints and
+sign-ins. When it differs, new turns wait until the agent's other work ends (`agent-client-changing`).
+The process key has the CLI version and a count of new shared processes. When only that differs, such
+as after a CLI update or an exit of the shared process, new turns join the own process that runs. The
+first turn that starts with no other work of the agent replaces it (#38611). There is no time limit: an
+agent that always has work stays on the earlier version. A changed sign-in of the provider's first
+account holds only an own process that uses that sign-in. The version cleanup keeps
+the CLI folder that an own process runs from (`ProviderRuntimeManager.setRunningExecutables`).
+
 A proxy such as [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI), which signs in to many
 accounts and shares the requests between them, is one use:
 
@@ -2545,6 +2849,13 @@ in place of the pool and version line, so the user sees why the list is not Open
 `openbot_environment` provider above is not a source: the user set it on this page, and Codex keeps
 OpenAI's list with it. A joined server gives the source on `provider-model-source-v1`.
 
+When Codex lists a model with an empty effort list, the model has no effort setting. OpenBot then sends no
+effort, because Codex reports the default `none` also when the catalog gives no default. Codex keeps the last
+effort of a loaded thread, so OpenBot closes and resumes a thread that had one before the next turn. While the
+thread runs a background command or a subagent, a close would stop it. OpenBot then sends the listed default
+for that turn (`src/backend/codex-fixed-efforts.ts`). It does the same when the `thread/resume` answer shows
+that Codex kept the old settings, and tries again before the next turn.
+
 The commands that agents run can read the variables: Claude Code and the Antigravity CLI pass their
 environment on, and Codex leaves out the names with `KEY`, `SECRET` or `TOKEN`. With a proxy, the proxy
 picks the account for each request, so the account of an agent and the account pool no longer choose the
@@ -2570,6 +2881,38 @@ saved, the backup follows the effort of the agent's own model. The move uses the
 the `usageLimitReturn` effort, else the agent's effort, and then the effort that the model takes. The
 settings page shows each backup model in the model picker with its effort when the host advertises
 `agent-backup-model-effort-v1`, and the usage-limit card uses the same effort.
+
+An agent can also leave its own model before the limit. `AgentBackupModels.switchAtPercentLeft` (1 to 50,
+"Switch at" on the settings page) applies only when the list is automatic. `LowUsageSwitch`
+(`src/backend/agent/low-usage-switch.ts`) reads the kept usage reading (`ProviderRuntime.keptUsageWindows`).
+When one window of the agent's own model has that percentage or less left, the next message runs on
+the first ready backup:
+
+- The check runs between turns, so one long turn can still reach the limit. The reading is refreshed
+  at most every 4 minutes and by the usage that Claude and Codex push during a turn. The refresh uses
+  the gate of [Usage read pacing](#usage-read-pacing), so it adds no request while a view polls, and a
+  refused read waits from 5 minutes to an hour. Until then the check uses the last reading.
+- A usage endpoint can answer with an older value than the last push. Usage does not go down in one
+  window, so `LowUsageSwitch` keeps a window that was low as low until it resets (plus 30 seconds) or has
+  more than 10 points above the percentage left. Other windows use the exact percentage. This memory
+  does not survive a restart, so one early return is possible after it.
+- The percentage applies only to the agent's own model, not to its backups. A backup can use the
+  same quota.
+- The return has the cause `low-usage`. The agent goes back when a reading has more left or when the
+  low windows reset. When no backup is ready, it goes back early and uses what is left (`reserve-return`).
+- With an account pool, the agent leaves only when each ready account of the pool is low.
+  This is also true for an agent that is pinned to one account. That account counts too, also when
+  the pool leaves it out. The return counts the same accounts.
+- While its own model is low, the agent does not use that model as a backup, also when the saved order
+  has it or has it on another account of the pool, and also when the agent left at the limit
+  or after a provider error.
+- A model that a person or an agent selects while its usage is low or not known yet stays, until its
+  usage is above the percentage again, also when the account pool moves it to another account. This choice is in memory: a
+  restart forgets it.
+- One Claude reading keeps the own weekly window of each model in `AccountUsageLimit.modelWindows`, so
+  no model needs a second request. Codex models with their own limit use the general reading.
+- A joined server offers the setting with `agent-backup-switch-percent-v1`. The host keeps the saved
+  percentage when a client without the capability saves the list.
 
 Two holds move an agent:
 
@@ -2694,6 +3037,17 @@ at a time; a request that comes during it waits and takes its reading. A reading
 minutes, a little less than the poll, so one view still gets a new reading at each poll. After a failed
 read, the next one waits 5 minutes, then 10, 20 and 40, up to an hour. Between reads and during the wait,
 the last reading stays on the rail, also when one of its windows has reset.
+**Refresh usage** in the usage panel does not wait for the four minutes. `ProviderRuntime.readUsageNow`
+reads the provider of that panel section, with all its accounts, when the last reading is at least one minute
+old. The minute is on the host, so more clicks, windows and members do not add reads, and Claude Code
+answers from its own copy during that time. A refresh also reads an idle provider, but it does not end the wait
+after a failure: then the panel says that the usage could not be read and keeps the last reading. It names a failure
+only for an account that the panel can show: a member does not hear about an account that no agent visible to
+them uses. A joined
+server offers it with `usage-refresh-v1` (`POST /v1/usage/refresh`); without it, the button asks for the kept
+reading as before. When Claude answers HTTP 429, Claude Code can return its last answer, up to an hour old,
+without a sign of it, so OpenBot takes it as a new reading.
+
 A window that resets after the last read starts a read before the four minutes end, but not during the
 wait after a failure; a window that had already reset when the provider sent the reading does not.
 
@@ -2709,6 +3063,13 @@ check, also end the wait after a failed read, so the next poll reads again; the 
 read that started before does not set the wait again. Claude and Codex keep the wait, which protects their
 per-login usage endpoint. An account check or a usage reset of an
 account after the first also counts as a read.
+
+A usage-limit hold reads the usage of its own account and model. When no agent process of that account runs,
+`ProviderRuntime.usage` (first account) and `ProviderAccounts.usageFor` (each account after the first) start
+the provider for this one read and stop it; a key account with a plan reads over HTTP. `PacedUsageReads`
+shares one such read for four minutes for each account and model. A failed read gives no reading, so the
+hold stays; the kept reading of the rail is not proof that a limit started or ended (#37671). A Gemini
+account after the first (`usageLeavesSession`) still uses the kept reading.
 
 The values follow t3code (one refresh in five minutes for each host, one at a time) and openusage (5
 minutes, doubling up to an hour). CodexBar and openusage first wait for `Retry-After`; the Claude Agent
@@ -2756,6 +3117,21 @@ adds it. A limit from an event has no flag, so `keepUsageCredits` keeps the last
 a client's own quota changes, `ProviderRuntime.#noteCredits` sends `usage-credits-changed`, an event
 with no data that only `usage-credits-v1` peers get, and the client reads the usage again. A host
 without the capability gives no flag, and the client shows **Usage limit reached** as before.
+
+### Extra account usage for members
+
+The released usage route and `usage-changed` send a member only the usage of each provider's own
+sign-in. The account list and the usage of the other accounts stay on admin routes. The optional
+protocol 10 route `member-account-usage-v1` (`POST /v1/usage/accounts/list`,
+`src/main/team-api/route-member-account-usage.ts`) gives a member the usage of the other accounts
+that the agents visible to them can use: the account of each agent, its next account, and for a
+provider with a pool, each account that the pool does not leave out. It sends no account label or
+email. `provider-account-usage-v1` adds the usage groups, the third window and the read failure to it,
+as on the admin route. The desktop, the web client and the phone add these limits to the sign-in usage, and
+`usageLimitAccounts` names them "Account 1", "Account 2" in the order of the limits, the provider's own
+sign-in first. A client reads it each time it reads the sign-in usage: at start and at the usual
+interval. A member's agent list carries no account, so a moved agent shows its new account at the next
+read. A host without the capability gives the sign-in usage as before.
 
 ### How many accounts a provider keeps
 
@@ -2813,6 +3189,10 @@ from the pool. `ProviderAccountPool.strategy` selects how
   account with no usage reading gets the mean room of the read accounts, or 50 when no account has a
   reading. A new agent goes to the account with the largest share. An agent with an account stays on
   it until another account has a share 1.25 times larger, so agents do not move at each reading.
+
+The pool moves an agent only when a message waits, so an idle agent can stay on a spent account.
+`AgentService.#agentsWithPoolRoom` tells the clients that its next message still runs: a ready member that is
+below 100% has room. An agent that keeps its pinned account has room only when that account has room.
 
 When no account is open, both strategies use the least used account. `setPool` keeps the strategy
 when an update gives none, so a pool change from a client without the strategy keeps Spread. Turning
@@ -2876,6 +3256,18 @@ page and names the code action: `error.provider.geminiOtherDeviceAccount` ("Add 
 for a new account, `error.provider.geminiOtherDeviceUseCode` ("Log in with code") for an account
 that is already added.
 
+### One login in two accounts
+
+An added account cannot take the login of another account (`#loginHolder` in
+`src/backend/agent/provider-accounts.ts`). When a ChatGPT account signs in again with such a login,
+OpenBot stops its idle agent processes, signs its folder out and keeps the refusal text on the account
+until a new sign-in or a restart. A later check refuses the login again if the sign-out failed. A row
+that already had the login of the own sign-in can renew it. The own sign-in keeps such a login: the Codex CLI in the
+terminal uses it too, and its agents continue to work. While a connected added account has the same
+email and workspace, the row of the own sign-in shows `status.provider.codexAccountShared`
+(`#sharedLoginText`). OpenBot sees a `codex login` in a terminal when it reads the own account again.
+`scripts/provider-account-sign-in-again-e2e.ts` covers both.
+
 ### Disconnect the own sign-in
 
 Settings > Providers shows **Disconnect** in the ⋯ menu of the connected own sign-in of Claude,
@@ -2887,8 +3279,10 @@ Grok, Muse, Cursor, Devin, GitHub Copilot, Mistral and Gemini have a driver `sig
 `antigravity acp`, and the `_auth/signOut` extension method of `vibe-acp`)
 for the own sign-in only. Gemini's `logout` deletes the token file of the default Gemini home, as a
 Reconnect does; it does not revoke the token at Google. A Gemini account after the first has no
-sign-out: **Remove account** deletes its folder. Muse offers it only on this computer with no OpenBot key saved
-(`apiKeyInUse`): the key keeps Muse connected, and the key dialog removes it. Cline and Pi have no sign-out command.
+sign-out: **Remove account** deletes its folder. Muse offers it only with no OpenBot key saved: the key
+keeps Muse connected, and the key dialog removes it. This computer reads that from `apiKeyInUse`; a
+client of a joined server reads the key status of the host, and shows no Disconnect until it has it.
+Cline and Pi have no sign-out command.
 `ProviderRuntime.signOutProvider` refuses while the provider runs a turn, cancels a
 sign-in, and runs that command with no home variable, so it signs out the user's own home folder.
 On this computer a terminal CLI shares that folder and the macOS keychain item, so it signs out too;
@@ -2932,9 +3326,20 @@ characters, and `tool_search` cannot find a hashed name, so the server names are
 (`piMcpServerName`, `openbot_` and 8 hex characters). Secrets are supplied through process state,
 not copied into the extension source. A Workspace only Pi runs in a sandbox that its MCP servers
 would inherit, so OpenBot starts each stdio server itself (`mcp-stdio-relay.ts`) and registers it
-in Pi as a Streamable HTTP server on 127.0.0.1, with a bearer token. Each Pi session of the server
-starts its own process, and the process stops with that session or with the thread. The Access
+in Pi as a Streamable HTTP server on 127.0.0.1, with a bearer token. Each Pi session has its
+own process of the server, and the process stops with that session or with the thread. The Access
 setting does not limit MCP servers, as for Claude and Codex (#6191).
+
+The stdio relay remembers the answers to `initialize` and to the first page of each list
+(`mcp-stdio-lists.ts`), in memory only and for at most 60 minutes. A new session of an equal server gets
+these answers with no process. The server starts at the first request that the relay cannot answer,
+usually the first tool call. The relay then compares the lists and sends `list_changed` when one is
+different. Two servers are equal when the command, arguments, environment, folder, client capabilities, and
+the size and date of the program and of each file in the arguments are equal. A change in a file that
+the program imports is not visible to the relay: the old list stays until the first call, the time
+limit, or a check of the server in the settings (`inspectMcpServer`), which deletes all remembered answers.
+A server that sends a request or a notification before its first call, that has more than one page of
+tools, or that has no tools always starts with the session.
 
 Pi reads its input only after the `session_start` handlers of its extensions end
 ([earendil-works/pi#12147](https://github.com/earendil-works/pi/issues/12147)). A user extension that
@@ -2942,6 +3347,21 @@ waits for a dialog in that handler never gets an answer, and Pi exits with code 
 loads user extensions also loads `pi-startup-dialogs.ts` before them. While Pi does not read its input,
 this extension answers each dialog as cancelled. It stops after 100 dialogs, so an extension that asks
 again without end cannot keep Pi busy. Later dialogs go to the user as before.
+
+Pi's `abort` waits for the end of the turn, and a dialog of an extension that passes no signal keeps the
+turn open. So Stop sends `abort` first, then answers the open dialogs of the turn as cancelled. With the
+other order, the model could start one more step. OpenBot also cancels up to 100 dialogs that open after
+Stop and shows no card for them. Later ones go to the user, so an extension that asks again without end
+cannot keep Pi busy. `scripts/pi-steer-e2e.ts` tests this.
+
+Command Code refuses a request with no session ID (`session_id_required`). For a custom endpoint on a
+`commandcode.ai` host, `pi-custom-endpoints.ts` registers a `CommandCode-Session-Id` header with a
+placeholder, and the `before_provider_headers` hook of the extension replaces it with the ID of the Pi
+session. The placeholder limits the header to that endpoint, because the hook event does not name the
+endpoint. A header that the user saved stays. Pi's own `sendSessionAffinityHeaders` is not enough: Pi
+sends no session ID when it compacts
+([earendil-works/pi#10022](https://github.com/earendil-works/pi/issues/10022)).
+`scripts/custom-provider-pi-harness-e2e.ts` tests this.
 
 Managed Pi archives come from official GitHub releases and use the published SHA-256 digest.
 Sign-in opens Pi in a host terminal. Close Pi after sign-in to refresh models in OpenBot.
@@ -2993,6 +3413,27 @@ Pi unchanged. The catalog drops the aliases that start with `~`, such as
 `provider-model-options.ts`) and marks the `:free` models as free. A 402 means the account has no
 credits. Peers see OpenRouter from v8, as Inception.
 
+### OpenRouter, DeepSeek and Mistral spend
+
+These three report usage but keep `reportsUsage: false`, because that flag also changes how a turn
+error and a queue hold work. `showsAccountUsage` adds them to the usage rail and the phone only, and a
+usage read for one agent, which the queue hold uses, gives no limits for them.
+
+`api-key-usage.ts` sends the saved key to its own provider, with no redirect. OpenRouter answers
+`GET /api/v1/key` with the budget that stops requests first and the spend of this month.
+`GET /api/v1/credits` gives the balance, but only for some keys, so a refusal leaves out the balance.
+DeepSeek answers `GET /user/balance` with one balance for each currency and no spend. OpenBot does not
+add currencies together. A refused key shows no usage, and a failed read shows "Could not read usage",
+never a zero amount.
+
+OpenBot does not read the Mistral key. `mistral-usage.ts` opens a Vibe session with no app servers,
+calls `_account/read` and closes the session. Vibe asks `/v1/billing/budget` itself. The answer has the
+used part of the monthly Vibe allowance, and the weekly part from newer Vibe versions. An account with
+no allowance, or with no permission to see it, shows no usage.
+
+Amounts are in `money` of an `AccountUsageLimit`. Only an owner or an admin with `usage-money-v1`
+gets them from a host. All other peers get the percentages, and no row that has only an amount.
+
 ### OpenRouter speed tiers
 
 Some OpenRouter models have faster endpoints that cost more per token. A request selects one with
@@ -3030,7 +3471,10 @@ variants. A Muse CLI without `account/read` stays "not verified" and keeps runni
 Muse profile generation fails before the CLI starts. The pinned native host still starts inherited
 MCP servers with `--disable-shell`, `--disable-write`, empty hooks, and session `mcpServers: {}`.
 It cannot meet the tool-free profile requirement. Generate the profile with another provider,
-then select Muse for the agent. The local echo test and synthetic MCP marker record this limit in
+then select Muse for the agent. For the same reason, workflow model steps and AI conditions do not
+offer Muse models (`providerRunsToolless` in `packages/contracts/src/agent-providers.ts`), and a
+saved step that names Muse fails with `error.workflow.providerNoSteps` before a client starts. The
+local echo test and synthetic MCP marker record this limit in
 `.openbot-build/muse-check/profile-mcp.mjs` and `profile-mcp-report.json`; this is not a live model
 authentication test.
 
@@ -3068,7 +3512,14 @@ Optional `threadContextStates` carries the same state for the active provider se
 side thread, keyed by its `threadId`. The side thread's message box shows it. It is local only, as
 `contextStates` is, and `fitRuntimeSnapshot` drops it first. A `handoff` provider cannot replace the
 session of a side thread, so its `autoCompactAt` is null there.
-Codex uses `tokenUsage.last.totalTokens` and its reported `modelContextWindow`. Claude reads the
+Codex uses `tokenUsage.last.totalTokens` and its reported `modelContextWindow`. After each thread
+start or resume, the Codex client reads `model_auto_compact_token_limit` with `config/read` for the
+thread's `cwd`. When the limit counts the whole context (scope `total` or no scope), the
+`autoCompactAt` of that thread is the smaller of OpenBot's own compaction point ("Compact chats at",
+at most 0.8 of the window) and `limit / modelContextWindow`. Another scope, or a failed read, gives
+OpenBot's own point. Codex sends the saved token usage of a resumed thread before it answers the read,
+so the client sends `openbot/auto-compact-limit` when the read ends, and the meter keeps the last known
+limit until then. The limit changes only the meter, not when OpenBot compacts. Claude reads the
 SDK `getContextUsage({ detail: "summary" })` result after a turn. This uses the previous response
 and local estimates; it avoids full per-category token-count requests. The read runs outside the
 stream consumer, has a two-second deadline, and cannot block the next turn. Old or unsupported

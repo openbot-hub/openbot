@@ -368,6 +368,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "向所有者和管理員顯示 CRM 頁面，允許智慧體讀取 CRM，並同步 Stripe。關閉後資料仍會保留。",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "向此伺服器的所有成員顯示 App Studio。他們可以透過聊天製作應用。關閉後應用仍會保留。其他電腦上的成員在重新連線後會看到更改。",
+  "server.settings.appStudioLoadFailed": "無法載入此伺服器的 App Studio 設定。",
   "server.settings.backgroundCompaction": "背景壓縮",
   "server.settings.backgroundCompactionDescription":
     "Claude 和 Pi 助手會在工作時準備壓縮，這樣長對話無需等待壓縮。每次準備的壓縮都會多一次模型呼叫。",
@@ -474,6 +478,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "關閉",
   "server.settings.memoryReviewTurns": { other: "每 {count} 輪" },
   "server.settings.memoryReviewLoadFailed": "無法載入記憶整理設定。",
+  "server.settings.skillLimit": "每個助手的技能數",
+  "server.settings.skillLimitDescription": "此伺服器上每個助手最多可擁有的技能數量。",
+  "server.settings.skillLimitLoadFailed": "無法載入此伺服器的技能上限。",
   "server.settings.skillLearning": "技能學習",
   "server.settings.skillLearningDescription": "此伺服器上的智慧體是否將學到的內容儲存為技能。",
   "server.settings.skillLearningAutomatic": "自動",
@@ -654,6 +661,13 @@ export const messages = {
   "server.invite.full": {
     other: "該伺服器成員已達上限 {count} 人，請先移除成員再邀請新成員。",
   },
+  "server.invite.planFull": {
+    other: "此伺服器的方案最多允許 {count} 名成員（含擁有者）。如需邀請更多人，請在「帳單與付款」中更改方案。",
+  },
+  "server.invite.planFullAskOwner": {
+    other: "此伺服器的方案最多允許 {count} 名成員（含擁有者）。如需邀請更多人，請讓擁有者更改方案。",
+  },
+  "server.invite.planFullLicense": "你的許可證沒有空餘使用者，因此邀請新成員時還會為許可證增加 1 個使用者。",
   "server.invite.qrLabel": "邀請用的QR 碼",
   "server.invite.qrDescription": "在 OpenBot 手機版中掃描此QR 碼，即可加入此伺服器。",
   "server.invite.accepted": "邀請已接受",
@@ -784,6 +798,7 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "下載準備中…",
   "server.update.dialog.downloadRunning": "{progress} · 助手繼續工作。",
   "server.update.dialog.downloadDone": "下載完畢。",
+  "server.update.dialog.downloadFailed": "上次下載失敗。如果再次失敗，請聯絡主機管理員。",
   "server.update.dialog.restartStep": "重新啟動 {name}",
   "server.update.dialog.restartPending": "成員會斷開連線約一分鐘。",
   "server.update.dialog.restartWaiting": "正在等待{reasons}完成。",

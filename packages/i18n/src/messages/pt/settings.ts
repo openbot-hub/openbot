@@ -180,7 +180,7 @@ export const messages = {
     "Mostra Reagir, Responder e Mais ao lado de uma mensagem, e a hora entre as mensagens. Desativado, todas as ações e a hora aparecem abaixo de cada mensagem.",
   "settings.busyMessage.title": "Orientar agentes enquanto trabalham",
   "settings.busyMessage.description":
-    "Novas mensagens entram no trabalho atual do agente, não na fila. Com agentes que não suportam isso, elas esperam na fila.",
+    "Novas mensagens entram no trabalho atual do agente, não na fila. Com agentes que não suportam isso, elas esperam na fila. Enquanto o agente trabalha na solicitação de outro agente, sua mensagem espera na fila.",
   "settings.agentDefaults.title": "Padrões",
   "settings.agentDefaults.description": "Os agentes seguem estes padrões, a menos que você os altere para um agente.",
   "settings.agentDefaults.value": "Padrão: {value}",
@@ -427,6 +427,8 @@ export const messages = {
   "settings.notch.xwayland.restart": "Reiniciar",
   "settings.notch.idle.title": "Mostrar a ilha ociosa",
   "settings.notch.idle.description": "Mostre o logotipo do OpenBot e a saudação quando nenhum status estiver ativo.",
+  "settings.notch.idle.descriptionNotch":
+    "Mostre o logotipo do OpenBot e a saudação quando nenhum status estiver ativo. Em uma tela com entalhe, leve o ponteiro até o entalhe para vê-los.",
   "settings.notch.displays.title": "Exibir em outras telas",
   "settings.notch.displays.description": "Mostrar a Dynamic Island em telas externas conectadas.",
   "settings.notch.haptics.title": "Resposta háptica",
@@ -991,6 +993,10 @@ export const messages = {
   "settings.voice.talkKey.recording": "Aperte as teclas",
   "settings.voice.talkKey.refused": "Inclua mais uma tecla",
   "settings.voice.talkKey.reset": "Redefinir",
+  "settings.voice.talkKey.typesNote":
+    "Esta tecla digita texto. Ela não começa a falar enquanto o cursor está em uma caixa de texto. Inclua mais uma tecla, como Ctrl, ou redefina-a.",
+  "settings.voice.talkKey.pressesNote":
+    "Esta tecla digita texto e pressiona botões. Ela não começa a falar enquanto o cursor está em uma caixa de texto ou em um botão. Inclua mais uma tecla, como Ctrl, ou redefina-a.",
   "settings.tab.keyboard.title": "Teclado",
   "settings.tab.keyboard.description": "Altere os atalhos de teclado neste dispositivo.",
   "settings.tab.readAloud.title": "Ler em voz alta",
@@ -1096,7 +1102,7 @@ export const messages = {
     "O Lomasub-open reconhece só tailandês. Para definir um idioma, use o Whisper, o Cohere ou o ElevenLabs.",
   "settings.voice.languages.title": "Idiomas preferidos",
   "settings.voice.languages.description":
-    "Os modelos que conhecem bem esses idiomas aparecem primeiro, como sugeridos.",
+    "Os modelos que conhecem bem esses idiomas aparecem primeiro, como sugeridos. A voz ao vivo do Codex também espera ouvir esses idiomas.",
   "settings.voice.languages.edit": "Editar idiomas preferidos",
   "settings.voice.languages.dialogDescription": "O OpenBot sugere os modelos de voz que melhor conhecem esses idiomas.",
   "settings.voice.languages.search": "Pesquisar idiomas",

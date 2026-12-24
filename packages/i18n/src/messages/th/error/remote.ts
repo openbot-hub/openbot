@@ -9,6 +9,8 @@ export const messages = {
   "error.remote.controlSessionNotFound": "ไม่พบเซสชันการควบคุมระยะไกล",
   "error.remote.controlNotAllowed": "เจ้าของคอมพิวเตอร์นี้ไม่อนุญาตให้บทบาทของคุณควบคุมคอมพิวเตอร์นี้",
   "error.remote.controlDeclined": "ผู้ใช้ที่คอมพิวเตอร์นี้ไม่อนุญาตการควบคุมระยะไกล",
+  "error.remote.controlAskUnavailable": "เซิร์ฟเวอร์นี้ไม่มีหน้าต่างสำหรับถาม จึงถามก่อนการควบคุมระยะไกลไม่ได้",
+  "error.remote.controlAskLocalOnly": "มีเพียงผู้ใช้ที่คอมพิวเตอร์นี้เท่านั้นที่ปิดคำถามนี้ได้",
   "error.remote.testRuntimeUpdate": "อัปเดตรันไทม์รีโมตเดสก์ท็อปของ macOS เพื่อเรียกใช้การทดสอบนี้",
   "error.remote.testOtherSessions": "สิ้นสุดเซสชันรีโมตเดสก์ท็อปอื่นก่อนเริ่มการทดสอบ",
   "error.remote.testPermissions": "ตรวจสอบสิทธิ์และเซสชัน GUI บนโฮสต์ก่อนเริ่มการทดสอบ",
@@ -65,6 +67,8 @@ export const messages = {
   "error.remote.inviteAcceptedOtherHost": "บริการบัญชียอมรับโฮสต์อื่น",
   "error.remote.inviteIdentityChanged": "ตัวตนของโฮสต์ในคำเชิญเปลี่ยนไประหว่างการยอมรับ",
   "error.remote.localServerRemove": "ไม่สามารถนำเซิร์ฟเวอร์ในเครื่องออกได้",
+  "error.remote.localServerTrashFailed":
+    "OpenBot ย้ายไฟล์ของเซิร์ฟเวอร์นี้ไปที่ถังขยะไม่ได้ ปิดโปรแกรมที่ใช้ไฟล์เหล่านี้ หรือรีสตาร์ตคอมพิวเตอร์ แล้วลองอีกครั้ง",
   "error.remote.desktopSetupHostUpdate": "อัปเดต OpenBot บนโฮสต์เพื่อตรวจสอบการตั้งค่ารีโมตเดสก์ท็อป",
   "error.remote.desktopTestHostUpdate": "อัปเดต OpenBot บนโฮสต์เพื่อทดสอบการตั้งค่ารีโมตเดสก์ท็อป",
   "error.remote.viewerProxyUnavailable": "พร็อกซีตัวดูระยะไกลในเครื่องไม่พร้อมใช้งาน",
@@ -161,6 +165,7 @@ export const messages = {
   "error.remote.attachmentBusy": "รอให้ไฟล์แนบปัจจุบันเสร็จก่อน",
   "error.remote.attachmentChanged": "ไฟล์เปลี่ยนไปหรือไม่พร้อมใช้งาน เลือกอีกครั้ง",
   "error.remote.uploadTimeout": "การอัปโหลดไฟล์แนบหมดเวลา",
+  "error.remote.uploadStopped": "การอัปโหลดหยุดลง ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
   "error.remote.hostSessionActive": "โฮสต์มีเซสชันระยะไกลที่ใช้งานอยู่แล้ว",
   "error.remote.tooManyConnections": "มีการเชื่อมต่อระยะไกลที่ใช้งานอยู่มากเกินไป",
   "error.remote.serverRequestFailed": "คำขอไปยังเซิร์ฟเวอร์ไม่สำเร็จ",
@@ -221,6 +226,8 @@ export const messages = {
   "error.remote.serverNotLoaded": "OpenBot โหลดเซิร์ฟเวอร์ไม่สำเร็จ ลองอีกครั้ง",
   "error.remote.localServerNotStarted":
     "เซิร์ฟเวอร์ในคอมพิวเตอร์นี้ไม่เริ่มทำงาน ลองอีกครั้ง หากยังไม่เริ่ม ให้รีสตาร์ต OpenBot ในคอมพิวเตอร์นี้",
+  "error.remote.localServerDatabaseDamaged":
+    "ข้อมูลของเซิร์ฟเวอร์นี้เสียหาย เซิร์ฟเวอร์จึงเริ่มทำงานไม่ได้ OpenBot ไม่ได้เปลี่ยนหรือลบข้อมูล เซิร์ฟเวอร์อื่นของคุณยังทำงานได้ เลือก ช่วยเหลือ > รายงานปัญหา เพื่อขอความช่วยเหลือ",
   "error.remote.restoreConflict": "ไฟล์เซิร์ฟเวอร์บางไฟล์หายไปหรือมีการเปลี่ยนแปลง OpenBot จึงกู้คืนเซิร์ฟเวอร์อย่างปลอดภัยไม่ได้",
   "error.remote.localServerShared": "บัญชีอื่นใช้พื้นที่ทำงานในเครื่องนี้อยู่ OpenBot จึงไม่สามารถลบพื้นที่ทำงานนี้จากบัญชีนี้ได้",
   "error.remote.localServerCleanupPending": "OpenBot ย้ายไฟล์เซิร์ฟเวอร์บางไฟล์ไม่ได้ จะลองอีกครั้งเมื่อเริ่มครั้งถัดไป",

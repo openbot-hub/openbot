@@ -10,6 +10,8 @@ export const PASSWORD_MANAGER_BRANDS = {
 
 export const PASSWORD_MANAGER_BRAND_NAMES: readonly string[] = Object.values(PASSWORD_MANAGER_BRANDS);
 
+export const OPENBOT_VAULT_LOGIN_PREFIX = "openbot:";
+
 export type VaultAutofill = "anywhere" | "exact" | "never";
 
 export interface VaultWebsite {
@@ -40,6 +42,7 @@ export type SkippedVaultLogin = typeof skippedVaultLoginSchema.Type;
 export interface VaultLoginReport {
   logins: VaultLogin[];
   skipped: SkippedVaultLogin[];
+  checked?: string[];
 }
 
 export class PasswordVaultError extends Schema.TaggedError<PasswordVaultError>()("PasswordVaultError", {

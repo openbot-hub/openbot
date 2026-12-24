@@ -87,6 +87,7 @@ import {
   parseBrowserWindowAction,
   parseBrowserWindowModel,
   parseHttpSignInAnswer,
+  parseLiveViewStart,
   parseLocalSignIn,
   parseLocalSignInFinish,
   parseVisibility,
@@ -461,6 +462,14 @@ export function browserIpcHandlers({
           },
         }),
       ),
+      restartLocalSignIn: payloadHandler(stringPayload("tabId"), (tabId) =>
+        routeToServer(remoteServers.activeServerId, {
+          local: () => {
+            throw new Error(sourceText("error.backend.browserSignInUnsupported"));
+          },
+          remote: (serverId) => runCauseEffect(localSignIn.restart({ serverId, tabId })),
+        }),
+      ),
       finishLocalSignIn: payloadHandler(parseLocalSignInFinish, async ({ send }) => {
         const target = localSignIn.target();
         if (!send || !target) {
@@ -566,9 +575,9 @@ export function browserIpcHandlers({
       setVisible: payloadHandler(parseVisibility, async (parsed) => {
         if (remoteServers.activeServerId === LOCAL_SERVER_ID) await runCauseEffect(browser.setVisible(parsed));
       }),
-      startLiveView: eventPayloadHandler(stringPayload("tabId"), (event, tabId) => {
+      startLiveView: eventPayloadHandler(parseLiveViewStart, (event, { tabId, viewport }) => {
         watchLiveViewOwner(event.sender);
-        return runCauseEffect(browserView.start(tabId, event.sender.id));
+        return runCauseEffect(browserView.start(tabId, event.sender.id, viewport));
       }),
       sendLiveViewFiles: eventPayloadHandler(parseBrowserLiveViewFiles, (event, input) =>
         runCauseEffect(browserView.sendFiles(event.sender.id, input)),

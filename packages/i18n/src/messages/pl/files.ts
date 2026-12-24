@@ -10,6 +10,7 @@ export const messages = {
   "files.category.caches": "Pliki serwera w pamięci podręcznej",
   "files.category.runtimes": "Środowiska dostawców",
   "files.category.logs": "Logi",
+  "files.category.shared": "Folder współdzielony",
   "files.group.workspaces": "Obszary robocze agentów",
   "files.group.files": "Pliki czatów",
   "files.group.chats": "Historia czatów",
@@ -138,7 +139,7 @@ export const messages = {
   "files.folder.changeFailed": "Nie udało się zmienić folderów",
   "files.drag.onlyAgent": "Można przenieść tylko w obrębie {name}",
   "files.drag.mixedAgents": "Plików kilku agentów nie można przenieść razem",
-  "files.action.reveal": "Pokaż w Finderze",
+  "files.action.reveal": "Pokaż w folderze",
   "files.action.showInChat": "Pokaż w czacie",
   "files.action.moreActions": "Więcej akcji: {name}",
   "files.status.missing": "Nie znaleziono",
@@ -180,6 +181,7 @@ export const messages = {
   "files.storage.emptyTitle": "Nic jeszcze nie zapisano",
   "files.storage.emptyDescription":
     "Obszary robocze agentów, pliki czatów i historia czatów pojawią się tu, gdy zaczniesz używać OpenBot.",
+  "files.games": "Aplikacje",
   "files.storage.agents": "Agenci",
   "files.storage.largestChats": "Największe czaty",
   "files.storage.files": "Pliki",
@@ -227,6 +229,9 @@ export const messages = {
   "files.cleanup.canBeCleared": "Można zwolnić: {size}",
   "files.cleanup.description.caches": "Kopie plików serwera. OpenBot pobierze je ponownie, gdy je otworzysz.",
   "files.cleanup.description.logs": "Logi diagnostyczne. Nowe logi są tworzone od razu.",
+  "files.cleanup.gameEngine": "Narzędzia App Studio",
+  "files.cleanup.description.gameEngine":
+    "App Studio pobierze narzędzia ponownie, gdy aplikacja będzie ich potrzebować.",
   "files.cleanup.description.runtimes":
     "Starsze wersje CLI dostawców, których nie używa żaden agent. OpenBot zachowuje używaną wersję.",
   "files.cleanup.description.runtimeDownloads":
@@ -235,6 +240,7 @@ export const messages = {
   "files.cleanup.clearCategory": "Wyczyść: {category}",
   "files.cleanup.confirm.caches": "Wyczyścić pliki serwera z pamięci podręcznej?",
   "files.cleanup.confirm.logs": "Wyczyścić logi?",
+  "files.cleanup.confirm.gameEngine": "Usunąć narzędzia App Studio?",
   "files.cleanup.confirm.runtimes": "Usunąć stare wersje CLI dostawców?",
   "files.cleanup.confirm.runtimeDownloads": "Usunąć pobrane CLI dostawców?",
   "files.cleanup.confirmDescription": "To zwolni {size}. {description}",

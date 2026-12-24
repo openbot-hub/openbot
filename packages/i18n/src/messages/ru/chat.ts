@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "Копировать ссылку",
+  "chat.link.copyApp": "Копировать ссылку для приложения",
+  "chat.link.copied": "Ссылка скопирована",
+  "chat.link.copyFailed": "Не удалось скопировать ссылку.",
+  "chat.link.noServer": "Вы не участник сервера OpenBot этого чата.",
+  "chat.link.noAgent": "OpenBot не может найти этого агента. Он удалён или вам не виден.",
+  "chat.link.openFailed": "Не удалось открыть чат.",
   "chat.activity.workingOnIt": "Занимаюсь этим…",
   "chat.activity.thinking": "Размышляю…",
   "chat.activity.connectingDots": "Связываю детали…",
@@ -273,6 +280,7 @@ export const messages = {
     "В Windows и Linux резервные модели этого агента не работают в режиме «Рабочее пространство». Чтобы использовать их, смените Доступ на «Полный доступ» в настройках агента или добавьте резервную модель Claude или ChatGPT.",
   "chat.marker.marketplaceSuggestion": "Предложено приложение из маркетплейса",
   "chat.marker.settingLink": "Показан параметр",
+  "chat.marker.usageReading": "Проверено использование",
   "chat.marker.dashboardPage": "Показана страница Панели",
   "chat.marker.customWidgetCreated":
     "Создан виджет экрана «Домой» {name}. Откройте OpenBot на телефоне, чтобы добавить его.",
@@ -606,6 +614,7 @@ export const messages = {
   "chat.selection.send": "Отправить инструкцию по правке",
   "chat.row.label": "Сообщение от {name}",
   "chat.row.pinned": "Закреплено",
+  "chat.row.stillWorking": "Ещё работает над этим",
   "chat.row.openChat": "Открыть чат агента {name}",
   "chat.row.reactions": "Реакции — {emoji}",
   "chat.row.agentReaction": "{name} отреагировал(а): {emoji}",
@@ -630,7 +639,7 @@ export const messages = {
   "chat.send.failed": "Отправка не удалась",
   "chat.send.unconfirmed": "Не подтверждено. Прежде чем отправлять снова, проверьте чат.",
   "chat.send.edit": "Изменить",
-  "chat.send.dismiss": "Убрать",
+  "chat.send.dismiss": "Вернуть в поле сообщения",
   "chat.send.waitingForFailed": "Ожидает неотправленное сообщение",
   "chat.history.olderFailed": "Не удалось загрузить более старые сообщения.",
   "chat.messageUnavailable": "Этого сообщения больше нет.",

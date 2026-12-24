@@ -6,7 +6,13 @@ import { basename, dirname, join } from "node:path";
 import type { AccountLivePresence } from "@openbot/contracts/account-live";
 import { isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import type { BillingPlanId } from "@openbot/contracts/billing";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import { FEEDBACK_CHECK_CAPABILITY, feedbackChatPath } from "@openbot/contracts/feedback";
+import {
+  isStudioHistoryResult,
+  type StudioHistoryInput,
+  type StudioHistoryResult,
+} from "@openbot/contracts/game-studio";
 import { type InviteLinkOptions, type InviteLinkPayload, parseInviteUrl } from "@openbot/contracts/invite-links";
 import type {
   AgentEvent,
@@ -93,6 +99,7 @@ import {
   AGENT_NOTIFICATION_LEVELS_CAPABILITY,
   AGENT_NOTIFICATION_LEVELS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
+import type { AgentTaskConversationChangeEvent } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
 import { AGENT_USAGE_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
 import {
   AGENT_VOICES_CAPABILITY,
@@ -140,6 +147,7 @@ import {
 } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { PROVIDER_MODEL_SOURCE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
+import { STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import type { SyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
 import {
   decodeThreadMessageSearchResponse,
@@ -206,6 +214,7 @@ import { decodeRemoteDesktopSession } from "./remote-device-decoding";
 import { acceptEmpty, decodeComputerActivityReply, decodeVoid, type ResponseDecoder } from "./remote-host-decoding";
 import { type RemotePicture, RemotePictureCache } from "./remote-picture-cache";
 import { type RemoteRequestInit, RemoteServerClient } from "./remote-server-client";
+import { DAMAGED_LOCAL_DATABASE_REFERENCE } from "./remote-server-connection-status";
 import { RemoteServerConnections } from "./remote-server-connections";
 import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
 import { RemoteEventRefresh } from "./remote-server-event-refresh";
@@ -239,6 +248,7 @@ import {
   TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS,
   type TeamWebRtcClientTransport,
 } from "./team-webrtc-client-transport";
+import { isUploadStall, TRANSFER_RESUME_MILLISECONDS } from "./team-webrtc-file-transfer";
 
 const STOPPED_LOCAL_SERVER_URL = "http://127.0.0.1:0";
 
@@ -591,7 +601,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       onOffline: (serverId) => this.#presence.markOffline(serverId),
       onChanged: () => this.#emitChanged(),
       onEventsOpen: (serverId) => this.#syncOnline(serverId),
-      onEventsClosed: (serverId) => this.sync.offline(serverId),
+      onEventsClosed: (serverId) => {
+        this.#refresh.forgetTaskConversations(serverId);
+        this.sync.offline(serverId);
+      },
       onSync: (serverId, message) => this.sync.receive(serverId, message),
     });
     this.#remoteViewerProxy = this.#webrtcTransport
@@ -648,6 +661,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       );
     });
     this.#webrtcTransport?.on("disconnected", (serverId) => {
+      this.#refresh.forgetTaskConversations(serverId);
       this.sync.offline(serverId);
       const wasOnline = this.#connections.statusFor(serverId).state === "online";
       if (wasOnline) this.#events.markSeenOnline(serverId);
@@ -673,7 +687,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     });
     this.#webrtcTransport?.on("event", (serverId, event) => this.#handleWebRtcEvent(serverId, event));
     this.#webrtcTransport?.on("sync", (serverId, message) => this.sync.receive(serverId, message));
-    this.#webrtcTransport?.on("eventReset", (serverId) => this.sync.reset(serverId));
+    this.#webrtcTransport?.on("eventReset", (serverId) => {
+      this.#refresh.resetTaskConversations(serverId);
+      this.sync.reset(serverId);
+    });
     this.#webrtcTransport?.on("error", (serverId, code, message) => {
       const hostedStarting = this.#awaitsHostedStart(serverId);
       const hostRestarting =
@@ -1702,6 +1719,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this: RemoteServerManager,
       serverId: string,
       forget: boolean,
+      damagedDatabase = false,
     ): Effect.fn.Return<void, RemoteWorkflowError> {
       const current = this.#store.find(serverId);
       if (!current) return;
@@ -1714,6 +1732,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         const encryptedToken = yield* remoteDecode(() => this.#store.sealToken(""));
         yield* this.#store.attachLocal({ ...current, apiUrl: STOPPED_LOCAL_SERVER_URL, encryptedToken });
         this.#connections.setState(serverId, "offline");
+        if (damagedDatabase)
+          this.#connections.reportUnreachable(
+            serverId,
+            DAMAGED_LOCAL_DATABASE_REFERENCE,
+            sourceText("error.remote.localServerDatabaseDamaged"),
+          );
         this.#events.suspendReconnect(serverId);
       }
       this.#emitChanged();
@@ -2568,6 +2592,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     ): Effect.fn.Return<DraftAttachment, RemoteWorkflowError, RemoteRequest> {
       const server = yield* remoteDecode(() => this.#store.require(serverId));
       const keep = this.#attachments.holdUpload(server.id);
+      const progress = requestId === undefined ? undefined : this.#importProgress(serverId, requestId);
+      if (server.transport === "webrtc-v2") progress?.(0, bytes.byteLength);
       const url = new URL(TEAM_API_ROUTES.attachments, server.apiUrl);
       url.searchParams.set("name", name);
       url.searchParams.set("mime", mimeType || "application/octet-stream");
@@ -2587,7 +2613,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         true,
         undefined,
         undefined,
-        requestId === undefined ? undefined : this.#importProgress(serverId, requestId),
+        progress,
+        TRANSFER_RESUME_MILLISECONDS,
       );
       const json = yield* remoteCall(() => response.json());
       const draft = yield* remoteDecode(() =>
@@ -2599,7 +2626,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       if (draft.size === bytes.byteLength) keep(draft.id, { bytes, name: draft.name, mimeType: draft.mimeType });
       return draft;
     },
-    (operation) => this.#owned(operation),
+    (operation) => this.#owned(operation).pipe(Effect.mapError(stoppedUploadError)),
   ).bind(this);
 
   finishAttachmentDraft(serverId: string, draftId: string, fileId?: string): void {
@@ -3215,6 +3242,32 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     (operation) => this.#owned(operation),
   ).bind(this);
 
+  readonly studioHistory = Effect.fn("RemoteManager.studioHistory")(
+    function* (
+      this: RemoteServerManager,
+      input: StudioHistoryInput,
+      serverId: string,
+    ): Effect.fn.Return<StudioHistoryResult, RemoteWorkflowError, RemoteRequest> {
+      const server = yield* remoteDecode(() => this.#store.require(serverId));
+      const url = new URL(STUDIO_HISTORY_ROUTE, server.apiUrl);
+      const response = yield* this.#client.fetch(server, url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      yield* this.#rejectHostError(response, url);
+      const bytes = yield* remoteCall(() => fileResponseBytes(response, PAGE_FILE_LIMIT));
+      const text = new TextDecoder().decode(bytes);
+      if (response.headers.get("content-type")?.startsWith("text/html")) return { kind: "web", html: text };
+      return yield* remoteDecode(() => {
+        const result = JSON.parse(text);
+        if (!isStudioHistoryResult(result)) throw new Error(sourceText("error.team.requestFailed"));
+        return result;
+      });
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
   readonly downloadWorkspaceFile = Effect.fn("RemoteManager.downloadWorkspaceFile")(
     function* (
       this: RemoteServerManager,
@@ -3358,7 +3411,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     yield* this.#store.replaceServers(servers);
   });
 
-  #handleWebRtcEvent(serverId: string, event: AgentEvent | TeamRealtimeEvent): void {
+  #handleWebRtcEvent(serverId: string, event: AgentEvent | TeamRealtimeEvent | AgentTaskConversationChangeEvent): void {
     if (event.type === "team-identity") {
       this.#applyServerIdentity(serverId, event);
     } else if (event.type === "team-presence") {
@@ -3445,6 +3498,13 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 function sameAppearance(left: ServerAppearance | null | undefined, right: ServerAppearance | null): boolean {
   if (!left || !right) return (left ?? null) === right;
   return left.shape === right.shape && left.color === right.color;
+}
+
+function stoppedUploadError(error: RemoteWorkflowError): RemoteWorkflowError {
+  if (!isUploadStall(error.cause)) return error;
+  return new RemoteWorkflowError({
+    cause: new Error(sourceText("error.remote.uploadStopped"), { cause: error.cause }),
+  });
 }
 
 function isOwnServerInvitation(error: RemoteWorkflowError): boolean {

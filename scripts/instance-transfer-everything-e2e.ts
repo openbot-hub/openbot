@@ -10,6 +10,7 @@ import {
   type AgentDefaults,
   type AgentEvent,
   type AgentMemoryLimit,
+  type AgentSkillLimit,
   type AgentSummary,
   type BusyMessageMode,
   type ContextCompactionSize,
@@ -236,6 +237,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     busyMessageMode: { mode: BusyMessageMode };
     agentDefaults: AgentDefaults;
     memoryLimit: { limit: AgentMemoryLimit };
+    skillLimit: { limit: AgentSkillLimit };
     memoryReview: { interval: MemoryReviewInterval };
     skillLearning: { mode: SkillLearningMode };
     promptCacheTtl: PromptCacheTtl;
@@ -244,6 +246,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     claudeUserSetup: boolean;
     cacheExpiryCompaction: boolean;
     backgroundCompaction: boolean;
+    appStudio: boolean;
     promptSuggestions: boolean;
     mediaApprovalCredits: MediaApprovalCreditsSetting;
     claudeCompactWindow: number | null;
@@ -259,6 +262,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     busyMessageMode: { mode: "queue" },
     agentDefaults: DEFAULT_AGENT_DEFAULTS,
     memoryLimit: { limit: 128 },
+    skillLimit: { limit: 128 },
     memoryReview: { interval: 0 },
     skillLearning: { mode: "automatic" },
     promptCacheTtl: "5m",
@@ -267,6 +271,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     claudeUserSetup: false,
     cacheExpiryCompaction: true,
     backgroundCompaction: false,
+    appStudio: true,
     promptSuggestions: true,
     mediaApprovalCredits: DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING,
     claudeCompactWindow: null,
@@ -343,6 +348,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
       busyMessageMode: preference("busyMessageMode"),
       agentDefaults: preference("agentDefaults"),
       memoryLimit: preference("memoryLimit"),
+      skillLimit: preference("skillLimit"),
       memoryReview: preference("memoryReview"),
       skillLearning: preference("skillLearning"),
       promptCacheTtl: preference("promptCacheTtl"),
@@ -351,6 +357,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
       claudeUserSetup: preference("claudeUserSetup"),
       cacheExpiryCompaction: preference("cacheExpiryCompaction"),
       backgroundCompaction: preference("backgroundCompaction"),
+      appStudio: preference("appStudio"),
       promptSuggestions: preference("promptSuggestions"),
       mediaApprovalCredits: preference("mediaApprovalCredits"),
       claudeCompactWindow: preference("claudeCompactWindow"),
@@ -583,6 +590,24 @@ async function checkRoutineThreads() {
   const waiting = await threadOf("Waiting report");
   source.agents.reopenTask({ agentId: agent.id, taskId: waiting.id });
   await threadOf("Archived report");
+  const stepDelivery = await runCauseEffect(
+    source.agents.enqueueRoutineHandoff({
+      run: {
+        id: "workflow-run",
+        routineId: "workflow-morning",
+        routineName: "Morning workflow",
+        scheduledFor: new Date().toISOString(),
+      },
+      agentId: agent.id,
+      text: "Write the notes.",
+      inThread: true,
+      idempotencyKey: "workflow-step:notes",
+    }),
+  );
+  await waitFor(
+    "the workflow step",
+    () => source.mailbox.getDelivery(stepDelivery)?.delivery.status === "completed" || undefined,
+  );
 
   const listed = (host: ReturnType<typeof profile>, agentId: string) =>
     host.agents
@@ -592,7 +617,10 @@ async function checkRoutineThreads() {
       .sort();
   const expectListed = (name: string, actual: string[], expected: string[]) =>
     pass(name, JSON.stringify(actual) === JSON.stringify(expected), JSON.stringify(actual));
-  expectListed("source lists only the opened routine thread", listed(source, agent.id), ["Opened report:idle"]);
+  expectListed("source lists only the opened routine thread and the workflow step thread", listed(source, agent.id), [
+    "Morning workflow:idle",
+    "Opened report:idle",
+  ]);
 
   const file = join(root, "routine-threads.zip");
   await runCauseEffect(
@@ -626,12 +654,25 @@ async function checkRoutineThreads() {
   expectListed(
     "an imported routine thread keeps its place in or out of the list",
     listed(target.host, target.agentId),
-    ["Opened report:idle"],
+    ["Morning workflow:closed", "Opened report:idle"],
+  );
+  const movedStep = target.host.agents
+    .listTasks(target.agentId)
+    .tasks.find((task) => task.title === "Morning workflow" && task.state === "closed");
+  pass(
+    "a workflow step thread moves to the archive with its messages, because the workflow gets a new ID",
+    movedStep !== undefined &&
+      !movedStep.routineId &&
+      target.host.agents
+        .readTransferHistory(target.agentId)
+        .some((thread) => thread.title === "Morning workflow" && thread.archived && thread.messages.length > 0),
+    JSON.stringify(movedStep),
   );
   await runCauseEffect(target.host.agents.stop());
   const restarted = profile("routine-target");
   await runCauseEffect(restarted.agents.initialize());
   expectListed("the opened routine thread stays in the list after a restart", listed(restarted, target.agentId), [
+    "Morning workflow:closed",
     "Opened report:idle",
   ]);
 
@@ -648,7 +689,7 @@ async function checkRoutineThreads() {
   expectListed(
     "a file from an older OpenBot lists each routine thread that is not archived",
     listed(older.host, older.agentId),
-    ["Opened report:idle", "Waiting report:idle"],
+    ["Morning workflow:closed", "Opened report:idle", "Waiting report:idle"],
   );
 }
 
@@ -680,6 +721,44 @@ try {
   source.agents.createMemory({ agentId: writer.id, text: "The user writes in British English." });
   const archivedMemory = source.agents.createMemory({ agentId: writer.id, text: "The 2025 style guide is retired." });
   source.agents.archiveMemory({ agentId: writer.id, memoryId: archivedMemory.id });
+  const inclusionTexts = Array.from({ length: 30 }, (_, index) => `Inclusion fact ${index + 1}.`);
+  const wantedInclusion = (index: number) => ({
+    inclusion: index % 10 === 0 ? ("essential" as const) : ("searchable" as const),
+    userControlled: index % 3 === 0,
+  });
+  const inclusionMemories = inclusionTexts.map((text, index) => ({
+    memoryId: source.agents.createMemory({ agentId: editor.id, text }).id,
+    ...wantedInclusion(index),
+  }));
+  source.agents.restoreMemorySelection(
+    editor.id,
+    inclusionMemories.filter((memory) => !memory.userControlled),
+  );
+  const sourceRevisions = new Map(
+    source.agents.getMemorySelection(editor.id).selections.map((selection) => [selection.memoryId, selection.revision]),
+  );
+  source.agents.setMemoryInclusion({
+    agentId: editor.id,
+    changes: inclusionMemories
+      .filter((memory) => memory.userControlled)
+      .map(({ memoryId, inclusion }) => ({
+        memoryId,
+        inclusion,
+        expectedRevision: sourceRevisions.get(memoryId) ?? 0,
+      })),
+  });
+  const sourceInclusions = new Map(
+    source.agents.getMemorySelection(editor.id).selections.map((selection) => [selection.memoryId, selection]),
+  );
+  pass(
+    "the source agent has the memory inclusions that the user and the agent chose",
+    inclusionMemories.every(
+      (memory) =>
+        sourceInclusions.get(memory.memoryId)?.inclusion === memory.inclusion &&
+        sourceInclusions.get(memory.memoryId)?.userControlled === memory.userControlled,
+    ),
+    JSON.stringify([...sourceInclusions.values()]),
+  );
   const routine = source.agents.createRoutine({
     agentId: writer.id,
     name: "Morning notes",
@@ -944,6 +1023,7 @@ try {
     busyMessageMode: { mode: "steer" },
     agentDefaults: { ...DEFAULT_AGENT_DEFAULTS, commitCoAuthor: !DEFAULT_AGENT_DEFAULTS.commitCoAuthor },
     memoryLimit: { limit: 256 },
+    skillLimit: { limit: 64 },
     memoryReview: { interval: 20 },
     skillLearning: { mode: "ask" },
     promptCacheTtl: "1h",
@@ -952,6 +1032,7 @@ try {
     claudeUserSetup: true,
     cacheExpiryCompaction: false,
     backgroundCompaction: true,
+    appStudio: false,
     promptSuggestions: false,
     mediaApprovalCredits: {
       agents: false,
@@ -1079,7 +1160,11 @@ try {
   const manifestBytes = archive[INSTANCE_TRANSFER_MANIFEST];
   assert.ok(manifestBytes, "The file has no manifest.");
   const manifest: {
-    agents: { name: string; preferences?: { hidden?: boolean; hiddenWorks?: boolean } }[];
+    agents: {
+      name: string;
+      preferences?: { hidden?: boolean; hiddenWorks?: boolean };
+      memories: { text: string; inclusion?: string; agentInclusion?: string }[];
+    }[];
     serverPreferences?: {
       timezone?: unknown;
       promptCacheTtl?: unknown;
@@ -1170,6 +1255,14 @@ try {
     JSON.stringify([filePreferences("Archivist"), filePreferences("Keeper")]),
   );
   delete filePreferences("Archivist")?.hiddenWorks;
+  const fileMemories = (name: string) => manifest.agents.find((agent) => agent.name === name)?.memories ?? [];
+  pass(
+    "the file keeps which memories the agent chose to use in every chat",
+    fileMemories("Editor").filter((memory) => memory.agentInclusion !== undefined).length === 20 &&
+      fileMemories("Editor").filter((memory) => memory.inclusion !== undefined).length === 10,
+    JSON.stringify(fileMemories("Editor")),
+  );
+  for (const memory of fileMemories("Writer")) delete memory.agentInclusion;
   archive[INSTANCE_TRANSFER_MANIFEST] = new TextEncoder().encode(JSON.stringify(manifest));
   await writeFile(file, zipSync(archive));
   pass(
@@ -1332,6 +1425,32 @@ try {
   pass(
     "memories move",
     target.agents.listMemories(newWriter.id).some((memory) => memory.text === "The user writes in British English."),
+  );
+  const movedInclusions = (agentId: string) => {
+    const selections = new Map(
+      target.agents.getMemorySelection(agentId).selections.map((selection) => [selection.memoryId, selection]),
+    );
+    return target.agents.listMemories(agentId).map((memory) => ({
+      text: memory.text,
+      inclusion: selections.get(memory.id)?.inclusion,
+      userControlled: selections.get(memory.id)?.userControlled,
+    }));
+  };
+  const editorInclusions = movedInclusions(newEditor.id);
+  pass(
+    "each memory keeps its inclusion and who chose it",
+    editorInclusions.length === inclusionTexts.length &&
+      editorInclusions.every((entry) => {
+        const wanted = wantedInclusion(inclusionTexts.indexOf(entry.text));
+        return entry.inclusion === wanted.inclusion && entry.userControlled === wanted.userControlled;
+      }),
+    JSON.stringify(editorInclusions),
+  );
+  pass(
+    "a memory from a file without inclusions gets a place in every chat while the budget allows",
+    JSON.stringify(movedInclusions(newWriter.id)) ===
+      JSON.stringify([{ text: "The user writes in British English.", inclusion: "essential", userControlled: false }]),
+    JSON.stringify(movedInclusions(newWriter.id)),
   );
   pass(
     "archived memories move and stay archived",

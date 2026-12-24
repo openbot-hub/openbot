@@ -13,6 +13,7 @@ import {
   nextStepContinuationPrompt,
   planContinuationPrompt,
   providerExitContinuationPrompt,
+  routineRunContinuationPrompt,
 } from "./delivery-content";
 
 export interface PlanContinuationOptions {
@@ -30,6 +31,7 @@ export interface FinishCheckPending {
   continuations: number;
   earlierGaps: readonly string[];
   replaces?: StepContinuationKind;
+  openStep?: string;
   elseStops?: true;
 }
 
@@ -38,6 +40,7 @@ const STOPPED = { kind: "stopped" } as const;
 const LIMIT_REACHED = { kind: "limitReached" } as const;
 
 const IDLE_TURN_LIMIT = 2;
+const ROUTINE_RUN_LIMIT = 3;
 
 const ORIGIN_COUNTS_KEPT = 200;
 const NEXT_STEP_ANSWER_MAX = 400;
@@ -226,6 +229,62 @@ function answerClauses(answer: string): string[] {
 const onlyRestatesRequest = (clause: string) =>
   RESTATES_REQUEST.test(clause) && !SECOND_FACT.test(clause.replace(RESTATES_REQUEST, ""));
 
+const STEP_LEAD = String.raw`(?:(?:now|next|then|so|and|finally)\s+)?`;
+const STEP_ADVERB = String.raw`(?:(?:now|just|also)\s+)?`;
+const STEP_DONE = "(?:done|complete|completed|finished|closed)";
+const STEP_QUALIFIERS = String.raw`(?:(?:the|my|this|that|all|every|each|of|first|last|final|remaining|open|current|\d+)\s+)*`;
+const STEP_LIST = String.raw`${STEP_QUALIFIERS}(?:steps?|tasks?|items?|plan|checklist|(?:(?:step|task)\s+)?list)(?:\s+\d+)?`;
+const WILL_MARK_DONE = [
+  new RegExp(
+    String.raw`^${STEP_LEAD}(?:let\s+me|i(?:['’]ll|\s+will|(?:['’]m|\s+am)\s+going\s+to))\s+${STEP_ADVERB}mark\s+.{1,80}?\s+(?:as\s+)?${STEP_DONE}(?:\s+now)?$`,
+    "iu",
+  ),
+  /^(?:agora\s+)?(?:vou|deixe-me|deixa\s+eu)\s+(?:agora\s+)?marcar\s+.{1,80}?\s+como\s+(?:conclu[ií]d|feit|complet)[ao]s?$/iu,
+];
+const markedDone = (marked: string) =>
+  new RegExp(
+    String.raw`^${STEP_LEAD}(?:i(?:['’]ve|\s+have)?\s+${STEP_ADVERB}marked|(?:i(?:['’]m|\s+am)\s+)?${STEP_ADVERB}marking)\s+${marked}\s+(?:as\s+)?${STEP_DONE}(?:\s+now)?$`,
+    "iu",
+  );
+const ptMarkedDone = (marked: string) =>
+  new RegExp(
+    String.raw`^(?:agora\s+)?(?:marquei|marcando)\s+${marked}\s+como\s+(?:conclu[ií]d|feit|complet)[ao]s?$`,
+    "iu",
+  );
+const MARKED_STEP_DONE = [
+  markedDone(String.raw`${STEP_QUALIFIERS}steps?(?:\s+\d+)?`),
+  ptMarkedDone(String.raw`(?:(?:[ao]s?|tod[ao]s?|últim[ao]s?|primeir[ao]|\d+)\s+)*(?:etapas?|passos?)(?:\s+\d+)?`),
+];
+const CLOSES_STEP_LIST = new RegExp(
+  String.raw`^${STEP_LEAD}(?:(?:let\s+me|i(?:['’](?:ll|ve)|\s+(?:will|have))?)\s+)?${STEP_ADVERB}(?:clos|updat|complet|finish)(?:e|ed|ing)?\s+${STEP_LIST}$`,
+  "iu",
+);
+const STEP_LIST_IS_DONE = new RegExp(
+  String.raw`^(?:${STEP_LIST}\s+(?:is|are|was|were|has\s+been|have\s+been)\s+(?:(?:now|all|already)\s+)*|(?:(?:it|that|this|everything|all)(?:['’]s|\s+is)?\s+)?(?:now\s+)?)${STEP_DONE}$`,
+  "iu",
+);
+
+const CLOSING_SENTENCES = [...WILL_MARK_DONE, ...MARKED_STEP_DONE];
+const STEP_LIST_SENTENCES = [
+  ...WILL_MARK_DONE,
+  markedDone(".{1,80}?"),
+  ptMarkedDone(".{1,80}?"),
+  CLOSES_STEP_LIST,
+  STEP_LIST_IS_DONE,
+];
+
+export function onlyClosesSteps(text: string, onlyUpdatedStepList: boolean): boolean {
+  const clauses = answerClauses(text).filter((clause) => !ACKNOWLEDGES.test(clause));
+  return (
+    clauses.length > 0 &&
+    clauses.every(
+      (clause) =>
+        announcesStep(clause) ||
+        (onlyUpdatedStepList ? STEP_LIST_SENTENCES : CLOSING_SENTENCES).some((pattern) => pattern.test(clause)),
+    )
+  );
+}
+
 export function onlyAnnouncesNextStep(answer: string): boolean {
   if (answer.trim().length > NEXT_STEP_ANSWER_MAX || asksToContinue(answer)) return false;
   const clauses = answerClauses(answer);
@@ -400,6 +459,7 @@ interface Chain {
   replaces?: StepContinuationKind;
   answerHidden?: true;
   request?: AcknowledgedRequest;
+  routineRun?: true;
 }
 
 function laneKey(agentId: string, taskId: string | null): string {
@@ -558,7 +618,14 @@ export class PlanContinuation {
         ...step,
         ...briefed,
       });
-      return { kind: "check", continuations: count, earlierGaps, ...step };
+      const openStep = open[0]?.text;
+      return {
+        kind: "check",
+        continuations: count,
+        earlierGaps,
+        ...step,
+        ...(openStep === undefined ? {} : { openStep }),
+      };
     };
     const stopUnlessUserMustAct = () => (input.checkPlan === true ? checkBefore("plan", true) : STOPPED);
     const timing = nextStepTiming(input.answer);
@@ -627,6 +694,50 @@ export class PlanContinuation {
     return { kind, ...shown };
   }
 
+  considerRoutineRun(input: {
+    agentId: string;
+    taskId: string | null;
+    deliveryIds: readonly string[];
+    plan: ConversationPlan | null;
+    answer: string;
+    worked: boolean;
+  }): FinishCheckPending | null {
+    const key = laneKey(input.agentId, input.taskId);
+    const kept = this.#chains.get(key);
+    this.#chains.delete(key);
+    const previous = input.deliveryIds.some((id) => kept?.deliveryIds.has(id)) ? kept : undefined;
+    const plan = input.plan ?? previous?.plan ?? null;
+    const open = plan ? openSteps(plan, new Set()) : [];
+    if (open.length === 0) return null;
+    const openSignature = JSON.stringify(open.map(stepKey));
+    const count = previous?.count ?? 0;
+    const idle = previous !== undefined && !input.worked && previous.openSteps === openSignature;
+    const earlierGaps = previous?.earlierGaps ?? [];
+    this.#keep(key, {
+      deliveryIds: new Set(input.deliveryIds),
+      count,
+      kind: "finishCheck",
+      shown: this.#shown(count, 0, ROUTINE_RUN_LIMIT),
+      idleTurns: 0,
+      answer: input.answer,
+      gap: null,
+      earlierGaps,
+      ...(idle || count >= ROUTINE_RUN_LIMIT ? { final: true as const } : {}),
+      failureContinued: false,
+      plan,
+      openSteps: openSignature,
+      earlierSteps: new Set(),
+      evidence: new Set(),
+      routineRun: true,
+    });
+    return { kind: "check", continuations: count, earlierGaps };
+  }
+
+  routineDeliveryOf(agentId: string, taskId: string): string | null {
+    const chain = this.#chains.get(laneKey(agentId, taskId));
+    return chain?.routineRun ? ([...chain.deliveryIds][0] ?? null) : null;
+  }
+
   #originCount(key: string, origin: string | undefined): number {
     return origin === undefined ? 0 : (this.#originCounts.get(`${key}\u0000${origin}`) ?? 0);
   }
@@ -645,14 +756,15 @@ export class PlanContinuation {
     agentId: string,
     taskId: string | null,
     gap: string,
-  ): ({ kind: ContinuationKind } & ContinuationCount) | typeof LIMIT_REACHED | null {
+  ): ({ kind: ContinuationKind } & ContinuationCount) | typeof LIMIT_REACHED | typeof STOPPED | null {
     const key = laneKey(agentId, taskId);
     const chain = this.#chains.get(key);
     if (chain?.kind !== "finishCheck" || chain.gap !== null || chain.final) {
       this.#chains.delete(key);
-      return chain?.final ? LIMIT_REACHED : null;
+      if (chain?.final) return chain.routineRun ? STOPPED : LIMIT_REACHED;
+      return null;
     }
-    const shown = this.#shown(chain.count, chain.idleTurns);
+    const shown = chain.routineRun ? chain.shown : this.#shown(chain.count, chain.idleTurns);
     this.#keep(key, {
       ...chain,
       count: chain.count + 1,
@@ -790,6 +902,8 @@ export class PlanContinuation {
     const answerShown = chain.answerHidden !== true;
     if (chain.kind === "compaction") return compactionContinuationPrompt(briefed);
     if (chain.kind === "providerExit") return providerExitContinuationPrompt();
+    if (chain.routineRun && chain.gap !== null && chain.plan)
+      return routineRunContinuationPrompt(chain.gap, openSteps(chain.plan, chain.earlierSteps), chain.shown);
     if (chain.kind === "finishCheck" && chain.gap !== null)
       return finishCheckContinuationPrompt(chain.gap, chain.shown, briefed, answerShown && chain.answer.length > 0);
     return chain.kind === "plan" && chain.plan
@@ -807,9 +921,9 @@ export class PlanContinuation {
     return kind === "plan" || kind === "nextStep";
   }
 
-  #shown(count: number, idleTurns: number): ContinuationCount {
+  #shown(count: number, idleTurns: number, limit = this.#limit): ContinuationCount {
     const current = count + 1;
-    return { current, limit: this.#limit, last: current >= this.#limit || idleTurns >= IDLE_TURN_LIMIT };
+    return { current, limit, last: current >= limit || idleTurns >= IDLE_TURN_LIMIT };
   }
 
   cancel(agentId: string, taskId?: string | null): void {

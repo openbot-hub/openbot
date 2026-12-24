@@ -42,9 +42,11 @@ import {
   type ChatMessage,
   type PendingChatMessage,
   presentChatMessages,
+  progressUpdateIds,
 } from "@/features/chat/model/chat-messages";
 import type { MentionSkill } from "@/features/chat/model/mention-skills";
 import { answerlessTurnSummaries, chatTurnSummaries, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
+import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { useChatBackgroundColor } from "@/features/settings/model/chat-background";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
@@ -164,6 +166,7 @@ export interface ChatViewProps {
   markUnreadMessageIds?: ReadonlySet<string>;
   togglePin?: (messageId: string, pinned: boolean) => Promise<void>;
   pinnedMessageIds?: ReadonlySet<string>;
+  stillWorkingMessageIds?: ReadonlySet<string>;
   unreadLineMessageIds?: ReadonlySet<string> | null;
   sendToChannel?: {
     channels: readonly { id: string; name: string }[];
@@ -239,15 +242,15 @@ function outboxRow(outbox: OutboxStore, message: OutboxMessage): ChatBubbleMessa
   return row;
 }
 
-const NO_TURN_IDS: readonly string[] = [];
+export const NO_TURN_IDS: readonly string[] = [];
 
-function turnIdsOf(messages: readonly ConversationMessage[]): string[] {
+export function turnIdsOf(messages: readonly ConversationMessage[]): string[] {
   const ids = new Set<string>();
   for (const message of messages) if (message.turnId) ids.add(message.turnId);
   return [...ids];
 }
 
-function keptTurnIds(next: readonly string[], previous: readonly string[]): readonly string[] {
+export function keptTurnIds(next: readonly string[], previous: readonly string[]): readonly string[] {
   if (next.length === 0) return NO_TURN_IDS;
   return next.length === previous.length && next.every((id, index) => id === previous[index]) ? previous : next;
 }
@@ -283,6 +286,7 @@ export function ChatView({
   markUnreadMessageIds,
   togglePin,
   pinnedMessageIds,
+  stillWorkingMessageIds,
   unreadLineMessageIds = null,
   sendToChannel,
   questionForm,
@@ -477,13 +481,18 @@ export function ChatView({
   }, [conversationMessages, target.kind]);
   const turnLines = useTurnStepLinesOf(target.serverId, turnIds);
   const lastTurnSummaries = useRef<ReadonlyMap<string, TurnStepsSummary> | undefined>(undefined);
+  const progressUpdates = useProgressUpdates(target.serverId, serverAgents, target.id);
+  const bubbleIds = useMemo(
+    () => progressUpdateIds(target.kind === "agent" ? (conversationMessages ?? []) : [], progressUpdates),
+    [conversationMessages, progressUpdates, target.kind],
+  );
   const agentTurnSummaries = useMemo(() => {
     lastTurnSummaries.current =
       conversationMessages && target.kind === "agent"
-        ? chatTurnSummaries(conversationMessages, conversationTurnId, turnLines, lastTurnSummaries.current)
+        ? chatTurnSummaries(conversationMessages, conversationTurnId, turnLines, bubbleIds, lastTurnSummaries.current)
         : undefined;
     return lastTurnSummaries.current;
-  }, [conversationMessages, conversationTurnId, turnLines, target.kind]);
+  }, [conversationMessages, conversationTurnId, turnLines, bubbleIds, target.kind]);
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
   const agentAnswerlessSummaries = useMemo(() => answerlessTurnSummaries(agentTurnSummaries), [agentTurnSummaries]);
   const turnSummaries = showThinking
@@ -1279,6 +1288,13 @@ export function ChatView({
     () => (pinnedMessageIds ? new Set([...pinnedMessageIds].map((id) => messageAliases.get(id) ?? id)) : undefined),
     [pinnedMessageIds, messageAliases],
   );
+  const stillWorkingRowIds = useMemo(
+    () =>
+      stillWorkingMessageIds
+        ? new Set([...stillWorkingMessageIds].map((id) => messageAliases.get(id) ?? id))
+        : undefined,
+    [stillWorkingMessageIds, messageAliases],
+  );
   const selectText = useCallback((message: ChatBubbleMessage) => {
     Keyboard.dismiss();
     setSelection((current) => (current?.message.id === message.id ? null : { message, selected: "" }));
@@ -1407,6 +1423,7 @@ export function ChatView({
                 markUnreadMessageIds={markUnreadMessageIds}
                 onTogglePin={togglePin ? togglePinListMessage : undefined}
                 pinnedMessageIds={pinnedRowIds}
+                stillWorkingMessageIds={stillWorkingRowIds}
                 unreadLineMessageIds={unreadLineMessageIds}
                 sendChannels={sendToChannel?.channels}
                 onSendToChannel={sendToChannel && !readOnly ? sendMessageToChannel : undefined}

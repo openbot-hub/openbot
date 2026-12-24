@@ -528,6 +528,7 @@ export const collectFocus = Effect.fn("Browser.collectFocus")(function* (send: S
           node = nested;
         }
         if (!node) return null;
+        if (typeof node.checkVisibility === 'function' && !node.checkVisibility({ visibilityProperty: true })) return null;
         const tag = node.localName || '';
         const label = node.getAttribute?.('aria-label') || node.getAttribute?.('placeholder') || node.id || '';
         return {
@@ -681,7 +682,7 @@ export const cssObjectMatch = Effect.fn("Browser.cssObjectMatch")(function* (
   return yield* collectionElements(send, stringValue(recordValue(collection.result)?.objectId), sessionId, limit);
 });
 
-const collectionElements = Effect.fn("Browser.collectionElements")(function* (
+export const collectionElements = Effect.fn("Browser.collectionElements")(function* (
   send: SendCommand,
   collectionId: string,
   sessionId: string | undefined,

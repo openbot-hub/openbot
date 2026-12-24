@@ -108,6 +108,8 @@ export const messages = {
     "Zadania tego agenta są uruchomione. Przed zmianą dostawcy poczekaj, aż się zakończą, albo je zatrzymaj.",
   "error.agent.waitBeforeClearContext":
     "Poczekaj, aż bieżąca tura i kolejka się zakończą, zanim rozpoczniesz nowy czat.",
+  "error.agent.stopBeforeClearContext":
+    "Agent pracuje albo w jego kolejce czekają wiadomości. Zatrzymaj agenta i usuń oczekujące wiadomości albo poczekaj, aż skończy. Potem rozpocznij nowy czat.",
   "error.agent.waitBeforeCompactContext": "Zanim skompaktujesz kontekst, poczekaj na koniec aktywnej tury i kolejki.",
   "error.agent.waitBeforeDeleteHistory": "Poczekaj, aż bieżąca tura i kolejka się zakończą, zanim usuniesz historię.",
   "error.agent.compactContextUnavailable": "Ten agent nie może teraz skompaktować kontekstu.",
@@ -127,6 +129,8 @@ export const messages = {
   "error.agent.endpointRemoved": "Endpoint używany przez tego agenta został usunięty. Wybierz dla niego inny model.",
   "error.agent.turnStalled":
     "{provider} przestał odpowiadać, więc OpenBot zakończył tę turę. Wyślij wiadomość ponownie albo wybierz inny model.",
+  "error.agent.endpointUnreachable":
+    "Komputer, na którym działa ten agent, nie może połączyć się z {provider}, więc OpenBot zakończył tę turę. Sprawdź, czy {provider} działa i czy ten komputer może się z nim połączyć, albo wybierz inny model.",
   "error.agent.stepStalled":
     "Krok „{detail}” długo nie robił postępów, więc OpenBot zakończył tę turę. Wyślij wiadomość ponownie.",
   "error.agent.promptCancelled": "{provider} anulował tę wiadomość, zanim się zaczęła. Wyślij wiadomość ponownie.",
@@ -198,6 +202,14 @@ export const messages = {
   "error.agent.webSearchSignIn": "Wyszukiwanie w sieci wymaga zalogowania się do Codex kontem ChatGPT.",
   "error.agent.webSearchBusy": "Działa zbyt wiele wyszukiwań i pytań pobocznych. Spróbuj ponownie za chwilę.",
   "error.agent.webSearchFailed": "Wyszukiwanie w sieci nie zostało ukończone. Spróbuj ponownie.",
+  "error.agent.webSearchAccount":
+    "To konto {provider} nie może korzystać z wyszukiwania w sieci. Sprawdź jego plan albo zaloguj się do {provider} innym kontem.",
+  "error.agent.webSearchRefused":
+    "{provider} odrzucił wyszukiwanie w sieci. Może blokować tę sieć: niektóre usługi blokują VPN, serwery proxy lub niektóre kraje. Konto może też nie mieć zgody na wyszukiwanie. Wyłącz VPN albo użyj innej sieci, a potem wyszukaj ponownie. Jeśli znów się nie uda, sprawdź konto {provider}.",
+  "error.agent.webSearchProviderBusy": "{provider} jest zajęty. Poczekaj kilka minut, a potem wyszukaj ponownie.",
+  "error.agent.webSearchOffline":
+    "OpenBot nie mógł połączyć się z {provider}, aby wyszukać w sieci. Sprawdź połączenie z internetem, a potem wyszukaj ponownie.",
+  "error.agent.webSearchUnavailable": "{provider} nie mógł wykonać wyszukiwania w sieci.",
   "error.agent.busyMessageModeLocalOnly":
     "Zachowanie wiadomości podczas pracy agenta można ustawić tylko na komputerze, na którym działa agent.",
   "error.agent.backupModelsLocalOnly": "Modele zapasowe można ustawić tylko na komputerze, na którym działa agent.",
@@ -205,6 +217,8 @@ export const messages = {
     "Żaden model zapasowy nie może teraz przejąć pracy: każdy osiągnął limit użycia lub niedawno zawiódł. Modele jednego konta mogą mieć wspólny limit. Aby kontynuować teraz, dodaj model zapasowy od innego dostawcy lub z innego konta albo poczekaj na odnowienie limitu.",
   "error.agent.backupModelsWorkspaceOnly":
     "Żaden model zapasowy nie może przejąć pracy: w Windows i Linux modele zapasowe tego agenta nie działają z ustawieniem Tylko obszar roboczy. Zmień Dostęp na Pełny dostęp w ustawieniach agenta, dodaj model zapasowy od Claude lub ChatGPT albo poczekaj na odnowienie limitu.",
+  "error.agent.backupModelsProviderPaused":
+    "Żaden model zapasowy nie może teraz przejąć pracy: dostawca modelu zapasowego kilka razy z rzędu się nie uruchomił. OpenBot próbuje uruchomić go ponownie. Gdy się uruchomi, wyślij wiadomość jeszcze raz. Jeśli się nie uruchomi, odśwież dostawców lub poczekaj na reset.",
   "error.agent.taskLimitLocalOnly": "Limit zadań można ustawić tylko na komputerze, na którym działa agent.",
   "error.agent.localScriptsOff": "Ten agent nie zezwala na lokalne skrypty.",
   "error.agent.localScriptsRateLimited":
@@ -219,6 +233,8 @@ export const messages = {
     "Na tym serwerze brakuje pamięci. Twoja wiadomość czeka w kolejce i ruszy, gdy pamięć się zwolni. Większy plan daje serwerowi więcej pamięci.",
   "error.agent.lowMemoryServer":
     "Na tym serwerze brakuje pamięci. Twoja wiadomość czeka w kolejce i ruszy, gdy pamięć się zwolni.",
+  "error.agent.lowMemoryComputer":
+    "Na tym komputerze brakuje pamięci. Twoja wiadomość czeka w kolejce i ruszy, gdy pamięć się zwolni. Zamknij nieużywane aplikacje, aby zwolnić pamięć.",
   "error.agent.workspaceOnlyToolMissing":
     "Tryb „Tylko obszar roboczy” wymaga narzędzia {tool}, którego OpenBot nie znalazł. Zainstaluj je lub wybierz pełny dostęp w ustawieniach agenta.",
   "error.agent.codexSandboxUnavailable":
@@ -235,6 +251,8 @@ export const messages = {
     "Claude nie może używać piaskownicy na tym komputerze, więc tryb „Tylko obszar roboczy” z nim nie działa. Wybierz pełny dostęp lub innego dostawcę w ustawieniach agenta.",
   "error.agent.claudeSandboxBlocked":
     "Tryb „Tylko obszar roboczy” wymaga piaskownicy Claude, której Claude nie może uruchomić na tym komputerze, więc polecenia agenta kończą się błędem. Wybierz pełny dostęp lub innego dostawcę w ustawieniach agenta.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Polecenie nie mogło połączyć się z innym komputerem. W trybie „Tylko obszar roboczy” piaskownica Claude nie pozwala poleceniom łączyć się bezpośrednio z innymi komputerami, na przykład przez ssh lub z bazą danych. Aby zezwolić na takie połączenia, wybierz pełny dostęp lub innego dostawcę w ustawieniach agenta.",
   "error.agent.claudeModelRestricted": "Twoja organizacja nie zezwala na {requested}, więc Claude używa {effective}.",
   "error.agent.claudeSkillsBlocked":
     "Ustawienia Claude Twojej organizacji nie pozwalają temu agentowi używać jego umiejętności na tym komputerze. Agent nadal może czatować i używać innych narzędzi.",

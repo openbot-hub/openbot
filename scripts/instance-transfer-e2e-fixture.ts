@@ -91,6 +91,8 @@ export function emptyInstanceTransferService(
     listAgents: () => [...exported],
     agentLimit: () => 100,
     listRoutines: forExported("listRoutines", []),
+    listRoutineModels: () => [],
+    setRoutineModel: ({ model }) => model,
     listRoutineRuns: (_input) => [],
     importRoutineRuns: (_agentId, _routineId, _runs) => {
       throw unexpected("importRoutineRuns");
@@ -105,8 +107,8 @@ export function emptyInstanceTransferService(
       throw unexpected("importArchivedMemories");
     },
     getMemorySelection: forExported("getMemorySelection", { selections: [] }),
-    setMemoryInclusion: (_input) => {
-      throw unexpected("setMemoryInclusion");
+    restoreMemorySelection: (_agentId, _selections) => {
+      throw unexpected("restoreMemorySelection");
     },
     resolveAvatar: forExported("resolveAvatar", null),
     listModels: forbidden("listModels"),
@@ -127,7 +129,8 @@ export function emptyInstanceTransferService(
     importTransferHistory: (_input, _readerId) => Effect.die(unexpected("importTransferHistory")),
     channels: {
       store: {
-        ids: () => [],
+        threadIds: () => [],
+        listedIds: () => [],
         get: (_channelId) => {
           throw unexpected("channels.get");
         },
@@ -182,6 +185,7 @@ export function emptyInstanceTransferService(
     busyMessageMode: preference("busyMessageMode", { mode: "queue" as const }),
     agentDefaults: preference("agentDefaults", DEFAULT_AGENT_DEFAULTS),
     memoryLimit: preference("memoryLimit", { limit: 128 as const }),
+    skillLimit: preference("skillLimit", { limit: 128 as const }),
     memoryReview: preference("memoryReview", { interval: 0 as const }),
     skillLearning: preference("skillLearning", { mode: "automatic" as const }),
     promptCacheTtl: preference("promptCacheTtl", "5m" as const),
@@ -190,6 +194,7 @@ export function emptyInstanceTransferService(
     claudeUserSetup: preference("claudeUserSetup", false),
     cacheExpiryCompaction: preference("cacheExpiryCompaction", true),
     backgroundCompaction: preference("backgroundCompaction", false),
+    appStudio: preference("appStudio", true),
     promptSuggestions: preference("promptSuggestions", true),
     mediaApprovalCredits: preference("mediaApprovalCredits", DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING),
     claudeCompactWindow: preference<number | null>("claudeCompactWindow", null),

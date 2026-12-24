@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "Copiar link",
+  "chat.link.copyApp": "Copiar link do app",
+  "chat.link.copied": "Link copiado",
+  "chat.link.copyFailed": "Não foi possível copiar o link.",
+  "chat.link.noServer": "Você não é membro do servidor OpenBot deste chat.",
+  "chat.link.noAgent": "O OpenBot não encontra este agente. Ele foi excluído ou você não pode vê-lo.",
+  "chat.link.openFailed": "Não foi possível abrir o chat.",
   "chat.activity.workingOnIt": "Cuidando disso…",
   "chat.activity.thinking": "Pensando com calma…",
   "chat.activity.connectingDots": "Conectando as ideias…",
@@ -212,6 +219,7 @@ export const messages = {
     "Os modelos reserva deste agente não funcionam com Espaço de trabalho no Windows e no Linux. Para usá-los, mude Permissões para Acesso completo nas configurações do agente, ou adicione um modelo reserva do Claude ou do ChatGPT.",
   "chat.marker.marketplaceSuggestion": "Sugeriu um app da loja",
   "chat.marker.settingLink": "Mostrou uma configuração",
+  "chat.marker.usageReading": "Verificou o consumo",
   "chat.marker.dashboardPage": "Mostrou uma página do Painel",
   "chat.marker.customWidgetCreated":
     "Widget da Tela de Início {name} criado. Abra o OpenBot no celular para adicioná-lo.",
@@ -515,6 +523,7 @@ export const messages = {
   "chat.selection.send": "Enviar a instrução de edição",
   "chat.row.label": "Mensagem enviada por {name}",
   "chat.row.pinned": "Fixada",
+  "chat.row.stillWorking": "Ainda trabalhando nisso",
   "chat.row.openChat": "Abrir o chat de {name}",
   "chat.row.reactions": "Reações com {emoji}",
   "chat.row.agentReaction": "{name} reagiu usando {emoji}",
@@ -539,7 +548,7 @@ export const messages = {
   "chat.send.failed": "Não enviada",
   "chat.send.unconfirmed": "Não confirmada. Verifique o chat antes de enviar de novo.",
   "chat.send.edit": "Editar",
-  "chat.send.dismiss": "Dispensar",
+  "chat.send.dismiss": "Mover para a caixa de mensagem",
   "chat.send.waitingForFailed": "Aguardando a mensagem não enviada",
   "chat.history.olderFailed": "Não foi possível carregar as mensagens mais antigas.",
   "chat.messageUnavailable": "Esta mensagem deixou de estar disponível.",

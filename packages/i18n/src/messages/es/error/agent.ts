@@ -112,6 +112,8 @@ export const messages = {
     "Hay tareas de este agente en ejecución. Espera a que terminen o detenlas antes de cambiar de proveedor.",
   "error.agent.waitBeforeClearContext":
     "Espera a que terminen el turno activo y la cola antes de iniciar un nuevo chat.",
+  "error.agent.stopBeforeClearContext":
+    "El agente está trabajando o hay mensajes esperando en su cola. Detén el agente y quita los mensajes en espera, o espera a que termine. Luego inicia un nuevo chat.",
   "error.agent.waitBeforeCompactContext":
     "Espera a que terminen el turno activo y la cola antes de compactar el contexto.",
   "error.agent.waitBeforeDeleteHistory":
@@ -135,6 +137,8 @@ export const messages = {
   "error.agent.endpointRemoved": "Se eliminó el endpoint que usaba este agente. Elige otro modelo para él.",
   "error.agent.turnStalled":
     "{provider} dejó de responder, así que OpenBot terminó este turno. Envía el mensaje de nuevo o elige otro modelo.",
+  "error.agent.endpointUnreachable":
+    "El equipo que ejecuta este agente no puede conectarse a {provider}, así que OpenBot terminó este turno. Asegúrate de que {provider} esté en marcha y de que este equipo pueda alcanzarlo, o elige otro modelo.",
   "error.agent.stepStalled":
     "El paso «{detail}» no avanzó durante mucho tiempo, así que OpenBot terminó este turno. Envía el mensaje de nuevo.",
   "error.agent.promptCancelled": "{provider} canceló este mensaje antes de que empezara. Envía el mensaje de nuevo.",
@@ -207,6 +211,14 @@ export const messages = {
   "error.agent.webSearchBusy":
     "Hay demasiadas búsquedas y preguntas secundarias en curso. Inténtalo de nuevo en breve.",
   "error.agent.webSearchFailed": "La búsqueda web no terminó. Inténtalo de nuevo.",
+  "error.agent.webSearchAccount":
+    "Esta cuenta de {provider} no puede usar la búsqueda web. Revisa su plan o inicia sesión en {provider} con otra cuenta.",
+  "error.agent.webSearchRefused":
+    "{provider} rechazó la búsqueda web. Puede que bloquee esta red: algunos servicios bloquean VPN, proxies o algunos países. También puede que la cuenta no tenga permiso para buscar. Desactiva la VPN o usa otra red y vuelve a buscar. Si falla de nuevo, revisa la cuenta de {provider}.",
+  "error.agent.webSearchProviderBusy": "{provider} está ocupado. Espera unos minutos y vuelve a buscar.",
+  "error.agent.webSearchOffline":
+    "OpenBot no pudo conectarse a {provider} para la búsqueda web. Revisa la conexión a internet y vuelve a buscar.",
+  "error.agent.webSearchUnavailable": "{provider} no pudo hacer la búsqueda web.",
   "error.agent.busyMessageModeLocalOnly":
     "El comportamiento de los mensajes mientras trabaja el agente solo se puede configurar en el equipo que lo ejecuta.",
   "error.agent.backupModelsLocalOnly":
@@ -215,6 +227,8 @@ export const messages = {
     "Ningún modelo de respaldo puede tomar el relevo ahora: cada uno llegó a su límite de uso o falló hace poco. Los modelos de una cuenta pueden compartir un límite. Para continuar ahora, añade un modelo de respaldo de otro proveedor o de otra cuenta, o espera al reinicio.",
   "error.agent.backupModelsWorkspaceOnly":
     "Ningún modelo de respaldo puede tomar el relevo: en Windows y Linux, los respaldos de este agente no funcionan con Solo espacio de trabajo. Cambia Acceso a Acceso completo en los ajustes del agente, añade un respaldo de Claude o ChatGPT, o espera al reinicio.",
+  "error.agent.backupModelsProviderPaused":
+    "Ningún modelo de respaldo puede tomar el relevo ahora: el proveedor de un modelo de respaldo no se inició varias veces seguidas. OpenBot intenta iniciarlo de nuevo. Cuando se inicie, envía tu mensaje otra vez. Si no se inicia, actualiza los proveedores o espera al reinicio.",
   "error.agent.taskLimitLocalOnly": "El límite de tareas solo se puede configurar en el equipo que ejecuta el agente.",
   "error.agent.localScriptsOff": "Este agente no permite scripts locales.",
   "error.agent.localScriptsRateLimited":
@@ -229,6 +243,8 @@ export const messages = {
     "Este servidor tiene poca memoria disponible. Tu mensaje espera en la cola y se iniciará cuando se libere memoria. Un plan superior proporciona más memoria al servidor.",
   "error.agent.lowMemoryServer":
     "Este servidor tiene poca memoria disponible. Tu mensaje espera en la cola y se iniciará cuando se libere memoria.",
+  "error.agent.lowMemoryComputer":
+    "Este ordenador tiene poca memoria disponible. Tu mensaje espera en la cola y se iniciará cuando se libere memoria. Cierra las apps que no uses para liberar memoria.",
   "error.agent.workspaceOnlyToolMissing":
     "Solo espacio de trabajo requiere {tool}, que OpenBot no encontró. Instálalo o elige Acceso completo en los ajustes del agente.",
   "error.agent.codexSandboxUnavailable":
@@ -245,6 +261,8 @@ export const messages = {
     "Claude no puede usar un sandbox en este ordenador, así que «Solo espacio de trabajo» no funciona con él. Elige Acceso completo u otro proveedor en los ajustes del agente.",
   "error.agent.claudeSandboxBlocked":
     "«Solo espacio de trabajo» necesita el sandbox de Claude, que Claude no puede iniciar en este ordenador, así que los comandos del agente fallan. Elige Acceso completo u otro proveedor en los ajustes del agente.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Un comando no pudo conectarse a otro ordenador. En «Solo espacio de trabajo», el sandbox de Claude no deja que los comandos se conecten directamente a otros ordenadores, por ejemplo con ssh o a una base de datos. Para permitir estas conexiones, elige Acceso completo u otro proveedor en los ajustes del agente.",
   "error.agent.claudeModelRestricted": "Tu organización no permite {requested}, así que Claude usa {effective}.",
   "error.agent.claudeSkillsBlocked":
     "La configuración de Claude de tu organización no permite que este agente use sus habilidades en este ordenador. El agente puede seguir chateando y usar sus otras herramientas.",

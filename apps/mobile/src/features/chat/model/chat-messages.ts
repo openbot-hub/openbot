@@ -38,6 +38,7 @@ import type {
   VideoGenerationInfo,
 } from "@openbot/contracts/ipc";
 import {
+  type AccountUsage,
   AGENT_INSTRUCTIONS_CHANGE_ITEM_TYPE,
   CONVERSATION_MEMORY_CHANGES_ITEM_TYPE,
   CONVERSATION_PLAN_ITEM_TYPE,
@@ -70,8 +71,15 @@ import {
   signInFailureProvider,
   skillConversationEvent,
   skillSuggestionEvent,
+  usageReadingEvent,
 } from "@openbot/contracts/ipc";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
+import {
+  AGENT_FILES_ITEM_TYPE,
+  answersAboveOlderFiles,
+  filesBelowAnswers,
+  type TurnFileRow,
+} from "@openbot/contracts/turn-file-rows";
 import type { ConversationUiBlock } from "@openbot/contracts/ui-blocks";
 import { readFeedbackCardText } from "@openbot/i18n/feedback-card";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
@@ -142,6 +150,7 @@ export type ChatMessage =
   | { id: string; kind: "plan-stopped"; text: string }
   | { id: string; kind: "app-suggestion"; appId: string }
   | { id: string; kind: "proactivity-setting" }
+  | { id: string; kind: "usage-reading"; usage: AccountUsage }
   | { id: string; kind: "mcp-sign-in"; mcpServerId: string }
   | { id: string; kind: "skill-suggestion"; suggestion: SkillSuggestionEvent; saved: boolean }
   | { id: string; kind: "dashboard-page"; action: DashboardPageEventAction; pageId: string; title: string }
@@ -205,6 +214,7 @@ export type ChatMessage =
       status?: ConversationMessage["status"];
       replyToMessageId?: string | null | undefined;
       attachments?: AttachmentSummary[] | undefined;
+      agentFiles?: true;
       visual?: { height?: number };
       imageGeneration?: ImageGenerationInfo | undefined;
       videoGeneration?: VideoGenerationInfo | undefined;
@@ -306,8 +316,34 @@ export function presentChatMessages(
   return result;
 }
 
+function turnRowRole(row: ChatRow): TurnFileRow["role"] {
+  if (row.kind === "question" || row.kind === "routine") return "boundary";
+  if (row.kind === "exchange") return row.exchange.direction === "incoming" ? "boundary" : "other";
+  if (row.kind !== "message") return "other";
+  if (row.author === "user") return "boundary";
+  if (row.progress || row.visual || row.imageGeneration || row.videoGeneration) return "other";
+  if (row.body.trim()) return "answer";
+  return row.agentFiles ? "files" : "other";
+}
+
+function readTurnRow(row: ChatRow): TurnFileRow {
+  return {
+    role: turnRowRole(row),
+    turnId: "turnId" in row ? row.turnId : undefined,
+    createdAt: "createdAt" in row ? row.createdAt : undefined,
+  };
+}
+
+export function answersAbovePlacedFiles<Row extends ChatRow>(rows: readonly Row[]): ReadonlyMap<string, Row> {
+  return answersAboveOlderFiles(rows, readTurnRow);
+}
+
 function afterBaseline(messages: readonly ChatMessage[], baseline: ReadonlySet<string>): number {
-  const last = messages.findLastIndex((message) => baseline.has(message.id));
+  const placedFiles = answersAbovePlacedFiles(messages);
+  const last = messages.findLastIndex((message) => {
+    const answerId = placedFiles.get(message.id)?.id;
+    return baseline.has(message.id) && (answerId === undefined || baseline.has(answerId));
+  });
   return last + 1 < messages.length ? last + 1 : -1;
 }
 
@@ -442,6 +478,7 @@ const projectedProactivity = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedSignIns = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedWidgets = new WeakMap<ConversationMessage, ChatMessage>();
 const projectedDashboardPages = new WeakMap<ConversationMessage, ChatMessage>();
+const projectedUsageReadings = new WeakMap<ConversationMessage, ChatMessage>();
 
 function suggestedApp(message: ConversationMessage): string | null {
   const appId = marketplaceSuggestionEvent(message)?.appId;
@@ -525,9 +562,13 @@ function routineMarker(message: ConversationMessage) {
 
 function latestRoutineRunMessages(messages: readonly ConversationMessage[]) {
   const latest = new Map<string, string>();
+  const shownRuns = new Set<string>();
   for (const message of messages) {
     const runId = routineMarker(message)?.runId;
-    if (runId) latest.set(runId, message.id);
+    if (!runId) continue;
+    if (message.id === routineCardMessageId(runId) || routineRunConversationEvent(message)) shownRuns.add(runId);
+    else if (shownRuns.has(runId)) continue;
+    latest.set(runId, message.id);
   }
   return new Set(latest.values());
 }
@@ -943,6 +984,13 @@ export function projectChatMessages(
       );
       continue;
     }
+    const usage = usageReadingEvent(message);
+    if (usage) {
+      result.push(
+        projectedMarker(projectedUsageReadings, message, () => ({ id: message.id, kind: "usage-reading", usage })),
+      );
+      continue;
+    }
     const dashboardPage = dashboardPageEvent(message);
     if (dashboardPage) {
       result.push(
@@ -1058,7 +1106,10 @@ export function projectChatMessages(
     const kept = row?.kind === "thinking" ? keptRows.get(row) : undefined;
     if (kept) result[index] = kept;
   }
-  const projected = progressUpdates ? withStepsAfterUpdates(result, thinkingByTurn) : result;
+  const projected = filesBelowAnswers(
+    progressUpdates ? withStepsAfterUpdates(result, thinkingByTurn) : result,
+    readTurnRow,
+  );
   rememberProjection({ messages, readerKey: reader.key, progressUpdates, replacedIds, result: projected });
   return projected;
 }
@@ -1102,6 +1153,7 @@ function projectBubble(message: MobileConversationMessage, reader: Reader, repla
       ...(message.shortened ? { shortened: true } : {}),
       status: message.status,
       attachments: message.attachments,
+      ...(message.itemType === AGENT_FILES_ITEM_TYPE ? { agentFiles: true as const } : {}),
       ...visualReply(message),
       imageGeneration: message.imageGeneration,
       videoGeneration: message.videoGeneration,
@@ -1226,10 +1278,11 @@ function streamedProjection(
     if (!before || !after || !sameBubbleContext(before, after)) return null;
     const replaced = entry.replacedIds.has(after.id);
     const previous = projectBubble(before, reader, replaced);
+    const next = projectBubble(after, reader, replaced);
     const position = entry.result.indexOf(previous);
-    if (position < 0) return null;
+    if (position < 0 || turnRowRole(previous) !== turnRowRole(next)) return null;
     const result = entry.result.slice();
-    result[position] = projectBubble(after, reader, replaced);
+    result[position] = next;
     rememberProjection({ ...entry, messages, result });
     return result;
   }
@@ -1275,6 +1328,38 @@ function notesForWaitingCard<Note extends { id: string; text: string; createdAt?
     ? written.filter((note) => answeredAt && note.createdAt && note.createdAt > answeredAt)
     : written;
   return afterAnswer.slice(-1);
+}
+
+export function progressUpdateIds(
+  messages: readonly ConversationMessage[],
+  progressUpdates: ProgressUpdates | undefined,
+  channelAuthor?: (message: ConversationMessage) => string | undefined,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  if (!progressUpdates) return ids;
+  const ordered = channelAuthor ? messages : sortedConversationMessages(messages);
+  const answered = answerTimes(ordered);
+  const shownNotes = turnShownNotes(ordered);
+  const asidesWithLaterNote = channelAuthor
+    ? NO_ASIDE_NOTES
+    : claudeAsideNotesWithLaterNote(ordered.map((message) => message.id));
+  for (const message of ordered)
+    if (
+      message.author === "assistant" &&
+      message.itemType === "commentary" &&
+      !message.routine &&
+      message.text.trim() &&
+      beforeAnswer(message, answered) &&
+      shownUpdate(
+        message,
+        progressUpdates,
+        progressUpdates.provider(channelAuthor?.(message)),
+        shownNotes(message.turnId ?? message.id),
+        asidesWithLaterNote,
+      )
+    )
+      ids.add(message.id);
+  return ids;
 }
 
 export function withQuestionContext(rows: ChatMessage[], activeTurnId: string | null | undefined): ChatMessage[] {

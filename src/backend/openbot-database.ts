@@ -261,6 +261,10 @@ export class OpenBotDatabase {
     return this.#conversations.readActiveTurnId(agentId, threadId);
   }
 
+  readLastSessionTurnId(providerSessionId: string): string | null {
+    return this.#conversations.readLastSessionTurnId(providerSessionId);
+  }
+
   readLatestMessageTimes(notAfter: string): Map<string, number> {
     return this.#conversations.readLatestMessageTimes(notAfter);
   }
@@ -306,6 +310,10 @@ export class OpenBotDatabase {
     return this.#agentHistory.turnTrace(threadId, turnId);
   }
 
+  readHiddenTraceForPrompt(threadId: string, turnId: string, promptId: string) {
+    return this.#agentHistory.hiddenTraceForPrompt(threadId, turnId, promptId);
+  }
+
   readTurnProgressNotes(threadId: string, turnId: string) {
     return this.#agentHistory.turnProgressNotes(threadId, turnId);
   }
@@ -332,6 +340,10 @@ export class OpenBotDatabase {
 
   readConversationMessagesOfItemType(agentId: string, threadId: string, itemType: string): ConversationMessage[] {
     return this.#conversations.readConversationMessagesOfItemType(agentId, threadId, itemType);
+  }
+
+  readLatestSkillSuggestions(agentId: string, limit: number): ConversationMessage[] {
+    return this.#conversations.readLatestSkillSuggestions(agentId, limit);
   }
 
   readConversationRecoveryMessages(agentId: string, threadId: string | null): ConversationMessage[] {

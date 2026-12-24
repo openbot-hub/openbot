@@ -43,7 +43,9 @@ import {
   type McpSignIn,
   namesAuthorizationServer,
   normalizeResource,
+  REDIRECT_STATUSES,
   secureOAuthFetch,
+  withoutHash,
 } from "./mcp-oauth-provider";
 import { insufficientScopeChallenge, notConnected } from "./mcp-oauth-proxy";
 import {
@@ -60,6 +62,7 @@ import {
   usableMcpServer,
 } from "./mcp-provider-shapes";
 import { redactMcpSecrets, redactMcpValues } from "./mcp-redaction";
+import { forgetLearnedServers } from "./mcp-stdio-lists";
 import { withMicrosoftGraphMcpFetch } from "./microsoft-graph-mcp";
 import { UNTRUSTED_CERTIFICATE_CODES } from "./tls-certificate-errors";
 
@@ -117,6 +120,7 @@ export const inspectMcpServer = Effect.fnUntraced(function* (
   onRefusedAccount?: (token: string) => void,
 ) {
   clearMcpCommandCache();
+  forgetLearnedServers();
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => (config.transport === "http" ? (oauth?.signIn(config.url) ?? null) : null)),
     (signIn) =>
@@ -458,6 +462,7 @@ interface McpChallenge {
   keyOnly?: boolean;
   insufficientScope?: boolean;
   scope?: string | null;
+  cookieCheck?: boolean;
   url: string;
 }
 
@@ -579,6 +584,8 @@ function describeProbeFailure(
   const otherAddress = signIn?.otherAddress();
   if (otherAddress) return sourceText("error.backend.mcpSignInOtherAddress", { url: otherAddress });
   if (signIn?.signInServerMissing()) return BEARER_KEY;
+  if (error instanceof McpInitializeUnreadable && signIn?.metadataInvalid() && !hasMcpCredentialHeader(config))
+    return sourceText("error.backend.mcpSignInMetadataInvalid");
   if (signIn && isRegistrationRefusal(error, signIn))
     return signIn.registrationUnsupported() ? REGISTRATION_UNAVAILABLE : REGISTRATION_REFUSED;
   if (accountRefused) return sourceText("error.backend.mcpSignInAccountRefused");
@@ -594,6 +601,7 @@ function describeProbeFailure(
     const described = describeSignInChallenge(config.url, challenge.url, signInPlace);
     if (described) return described;
   }
+  if (challenge?.cookieCheck && status === challenge.status) return sourceText("error.backend.mcpServerCookieCheck");
   const signInFailed = signIn?.exchangeFailed() || signIn?.registrationFailed();
   return describeMcpError(error, config, (signInFailed && signIn?.signInServerHost()) || mcpServerHost(config));
 }
@@ -1032,9 +1040,24 @@ function challengeRecordingFetch(
         resourceMetadata: /\bresource_metadata\s*=/iu.test(challenge),
         url: response.url || input.toString(),
       });
+    } else if (redirectsHereWithCookie(response, input)) {
+      onChallenge({
+        status: response.status,
+        bearer: false,
+        resourceMetadata: false,
+        cookieCheck: true,
+        url: input.toString(),
+      });
     }
     return response;
   };
+}
+
+function redirectsHereWithCookie(response: Response, requested: string | URL): boolean {
+  const location = response.headers.get("location");
+  if (!REDIRECT_STATUSES.has(response.status) || location === null) return false;
+  if (response.headers.getSetCookie().length === 0 || !URL.canParse(location, requested)) return false;
+  return withoutHash(new URL(location, requested)) === withoutHash(new URL(requested));
 }
 
 function botProtectionRefusingFetch(fetchFn: FetchLike): FetchLike {

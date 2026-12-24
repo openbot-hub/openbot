@@ -106,7 +106,9 @@ Browser email sign-in uses a persistent host-only `Secure`, `HttpOnly`, `SameSit
 Browser JavaScript cannot read the account credential. Trusted host public keys are stored in
 local storage separately for each account. The shared file preview can also store its panel width.
 The sidebar stores pinned agent and channel ids, collapsed section ids, and the selected channel id
-for each account and host. The server rail stores the order of host ids for each account. The
+for each account and host. On desktop and web, App Studio saves the project ID of the open app
+in local storage for each account and host, and whether the list of apps is hidden. It does not save
+unsent text or progress in an app there. The server rail stores the order of host ids for each account. The
 browser also stores the chosen interface language and whether the completion sound is on. It stores
 no message content.
 Signing out revokes that credential's remote sessions and tells other open tabs to clear private
@@ -180,7 +182,12 @@ and owns no server that has other members. The deletion happens 30 days later, a
 until then. Then the account service deletes your name, picture, chat color, sign-ins, server
 memberships and the servers that you own, and replaces your email with a placeholder. It keeps an
 empty account record with its ID, and your billing records and invoices, because the law requires
-them. Data on your computers and servers stays there.
+them. It also keeps your OpenBot credit records, so that payments and balances can be checked later.
+If your account got the welcome credits with a Gmail address, it also keeps that address, so that the
+same inbox does not get them again.
+Data on your computers and servers stays there.
+Encrypted copies of the account databases can keep the deleted data for up to 14 more days (see
+[Central data retention](#central-data-retention)).
 Once a day, the account service sends OpenPanel the number of accounts that were active on the
 day before, with no account ID. It counts each account once, on all its computers, phones and
 servers. It does not count an account whose analytics answer is off, an account whose computer has
@@ -532,7 +539,7 @@ for that Checkout page. It is not sent to analytics. When you open an invite lin
 address with `?ref=CODE`), the website saves the code and the time in its `localStorage` for 30 days.
 When you sign in on the web, the web client sends the code to the account service and removes it from
 `localStorage`. On the desktop, on the web and on the phone, you can also type an invite link or code
-on the sign-in screen; the app sends only the code. The account service uses a code only for a new account. It is not sent to analytics. An email link (an openbot.run address with `?email=…&emailAccount=…&emailMessage=…`, made by "Copy link" or by an agent) has the ID of the OpenBot server, the ID of the mailbox and the Message-ID of the email, which often has the domain of the sender. It has no subject, sender name or text. When you open the link in a browser, the browser sends the address to openbot.run, which only gives the web client page and does not store or log it. The web client removes the values from the address and sends the Message-ID only to the OpenBot server, which finds the email. The invite page shows the first name from the profile of the account that made the link to anyone who opens the link. It shows no other name, picture or email. When you choose a language on the website, it saves
+on the sign-in screen; the app sends only the code. The account service uses a code only for a new account. It is not sent to analytics. An email link (an openbot.run address with `?email=…&emailAccount=…&emailMessage=…`, made by "Copy link" or by an agent) has the ID of the OpenBot server, the ID of the mailbox and the Message-ID of the email, which often has the domain of the sender. It has no subject, sender name or text. When you open the link in a browser, the browser sends the address to openbot.run, which only gives the web client page and does not store or log it. The web client removes the values from the address and sends the Message-ID only to the OpenBot server, which finds the email. A chat link (an openbot.run address with `?chat=…&chatAgent=…` and sometimes `&chatThread=…`, made by "Copy link") has the ID of the OpenBot server, the ID of the agent and the ID of the thread. It has no name, title or text. When you open the link in a browser, the browser sends the address to openbot.run, which only gives the web client page and does not store or log it. The web client removes the values from the address. When you sign in through your company, the browser keeps them in the `sessionStorage` of the tab until you return, for at most 10 minutes. The invite page shows the first name from the profile of the account that made the link to anyone who opens the link. It shows no other name, picture or email. When you choose a language on the website, it saves
 the language code, and nothing else, in the `openbot_lang` cookie for one year, so that the next
 pages open in that language. The browser sends this cookie only to openbot.run. OpenPanel can also derive
 session, device, browser, operating-system, network, and approximate geographic metadata from a
@@ -636,6 +643,9 @@ The local host also records how the agents are used:
   and column), the number of long tasks, whether it was the main window, and whether this computer
   is a server. It holds no URL, directory, argument, value or text of the user. At most one profile
   starts in 30 minutes, and at most one is sent in 6 hours.
+- **Window crash.** When the process of an OpenBot window stops without a clean exit, the host sends
+  one event, at most once per app start: the kind of stop from a fixed list (such as `crashed` or
+  `oom`) and whether this computer is a server. It holds no address, path, text or crash dump.
 - **Startup time.** Once per start, the host sends how long the start took, rounded: until the
   window could show, until the services were ready, and until the workspace loaded; the name of the
   slowest startup step from a fixed list, and how long each step of that list took; and whether it was the first start since the computer
@@ -774,29 +784,31 @@ The service stores:
   that gets the credits (when one is selected), the number of credits, the currency, the amount, the
   Stripe payment ID, the status and the times. For each purchase, move, reversal, use, free monthly
   grant and expiry, the service keeps a ledger entry: the amount, the account or server whose balance changes, the account that
-  made the change, and the time. A balance is the sum of its entries. Deleting the account removes
-  its purchases and the entries of its own balance. The entries of a server stay with the server,
-  without the ID of the deleted account. For each image or video that OpenBot credits pay for, the
-  service keeps a hold record: the job ID, the account or server that pays, the account that started
+  made the change, and the time. A balance is the sum of its entries. These records stay
+  after you delete the account, with the ID of its empty account record. For each image or video that
+  OpenBot credits pay for, the service keeps a hold record: the job ID, the account or server that pays, the account that started
   it, the model, the credits held and charged, the result (completed, failed, canceled, refused or
   expired), whether welcome credits paid for it, the media generation processor and its job ID, and
-  the times. It keeps no prompt, picture or result file. Deleting the account removes the hold records of its own balance.
+  the times. It keeps no prompt, picture or result file. The hold records stay after you delete the account.
   When a server pays credits for Gmail, Google Calendar and Google Drive calls through the OpenBot
   Google sign-in app, the server sends only the month and a random request ID. The service keeps a
   hold record of the model `google-apps` with the server, the month, that ID, the credits and the
   times. The calls, the app of each call and the Google account stay on the server. For the free
   monthly credits of a paid license, it keeps a grant record: the license, the account or server that
-  has them, the credits given and left, and the start and end times. Deleting the account removes the
-  grant records of its own balance. The 10 welcome credits of each account have a grant record of the
-  same kind, without a license.
+  has them, the credits given and left, and the start and end times. The grant
+  records stay after you delete the account. The 10 welcome credits of each account have a grant
+  record of the same kind, without a license. For an account with a Gmail address, the service also
+  keeps that address without its dots and without the part after a plus sign, with the account ID, so
+  that one inbox gets the welcome credits only once. This record also stays after you delete the
+  account.
   For credit codes, it keeps the SHA-256 hash of each code, never the code itself, with the credits,
   the number of uses, the end date, and a campaign name and a note from OpenBot. For each redemption it
   keeps the code, the account, the server that got the credits (when one is selected), the grant and
   the time, and a grant record as for free monthly credits. To stop guessing and abuse, it counts the
   tries and the wrong codes of each account and of each network address (an IPv6 address to its /64
   network) in the current hour. With each count it keeps only a SHA-256 hash of the account ID or the
-  network address, never the address, and it deletes the counts when the hour ends. Deleting the
-  account removes its redemptions.
+  network address, never the address, and it deletes the counts when the hour ends. The
+  redemptions stay after you delete the account.
   Settings > Billing shows an account the ledger entries and holds of its own balance and of the
   servers where it is a member. The owner and the admins of a server see all of the server's entries,
   with the names of the accounts that acted. Other members see only the entries that they made. No
@@ -807,8 +819,7 @@ The service stores:
   error code, the account or server, the account that acted, the credits, the model, the job, Checkout
   Session or Stripe object ID, and for a generation that the processor refused, the HTTP status and error
   code of the processor. It keeps no prompt, picture, result file, credit code, card data or email address. The
-  service deletes a record after 400 days. Deleting the account removes the records of its own balance,
-  and removes the account from the records of a server.
+  service deletes a record after 400 days, also when you delete the account before that.
 - for the EU VAT limit: for each paid invoice of a consumer in an EU country other than Poland, the
   Stripe invoice ID, the year, the country and the net amount in euro, with no account ID. The service
   deletes them after the end of the next year.
@@ -822,7 +833,10 @@ The service stores:
   for a refund or a lost dispute, the credit that it took back. The account that invited sees the
   first name and the initial of the last name of each invited account, the day it joined, whether
   it pays now, has no plan or stopped paying, and the credit that the invited account gave it, which is
-  10% of what the invited account paid. It never sees an email or a plan of an invited account. Deleting either account removes these rows.
+  10% of what the invited account paid. It never sees an email or a plan of an invited account. Deleting an
+  account removes its invite code and its invite links to other accounts. The records of the
+  invoices and credits stay with the billing records after you delete the account, with the ID of its
+  empty account record.
 - hosted sites: the hostname, title, description, framework, state, owner account ID, lifecycle
   times, and for each deployment the file list, sizes and content types. The published site files
   are in R2. Anyone can read a published site. Deleting a site removes its files.
@@ -994,7 +1008,7 @@ until the move starts and ends.
 
 Cloudflare runs a maintenance task once each day. The task removes:
 
-- sign-in challenges after they expire or are consumed;
+- sign-in challenges one day after they expire. A challenge expires 60 minutes after the request;
 - account sessions after they are revoked (older already-expired sessions are also removed);
 - team authentication tickets after they expire or are consumed;
 - rate-limit records after their 15-minute window ends.
@@ -1006,6 +1020,15 @@ Cloudflare runs a maintenance task once each day. The task removes:
 These technical records are normally removed within 24 hours after they become inactive. A failed
 maintenance run can keep them until a later successful run. The task logs only aggregate deletion
 counts. It does not log account IDs, email addresses, IP addresses, tokens, or ticket values.
+
+Once a day, OpenBot makes an encrypted copy of the account service databases (accounts, memberships,
+servers, billing and credit records) and keeps it on an OpenBot server at
+[Hetzner](https://www.hetzner.com) in Germany, outside Cloudflare, to restore the service after a loss
+of data. The copy is encrypted before it leaves the computer that makes it, and that server does not
+have the key. The copy has no sign-in sessions, sign-in codes, chats or files. Each copy is deleted
+after 14 days at most. Data that you delete, and the data of a deleted account, stays in the older
+copies until then. If OpenBot must restore a copy, it deletes again the accounts that were deleted
+after that copy was made.
 
 Replacing or deleting an account avatar or host logo removes the previous R2 object on a best-effort
 basis. Account/device sessions and logical remote sessions deliberately have no time-based expiration.
@@ -1568,6 +1591,11 @@ Server settings > General > Memory review sets the number of turns (10, 20 or 40
 the server, or turns these reviews off; off, no review sends anything. An owner or admin of a joined
 server can change it.
 
+Unless Skill learning is Off, each review also sends the last 20 questions in which OpenBot asked to
+save or update a skill of that agent, with secrets redacted, so that it does not ask them again. They
+come from the agent's chat and its side threads, and go only to the agent's own provider. When you
+delete a thread, the agent's history or the agent, later reviews no longer send its questions.
+
 When the user sets the memory of an agent to Hindsight or Mem0, that agent saves and finds its
 memories in the user's account of that app, through an MCP sign-in that only this agent uses, or
 for Hindsight, on a local or self-hosted Hindsight server that the user configures with an optional
@@ -1587,6 +1615,20 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
 
 - `~/OpenBot/Agents` contains one workspace per agent. A profile written by a release before the
   bot-to-agent rename holds them under `~/OpenBot/Bots`; the application moves them on first launch.
+- App Studio keeps earlier versions of app files in `app-studio-history` in the OpenBot
+  data folder on the computer that hosts the project. This can include code, app settings,
+  images, sounds and files that you later remove from the app. Saving a version does not
+  send it to a Git service. A version can include the ID of the chat message that requested
+  the change. App Studio uses the messages already on screen to show the request in History.
+  On a joined server, a member who can view the project can see its version list and load a
+  saved web app on their device. A member with chat access can also restore a version.
+  Restore keeps the previous version and the chat. It does not send a request to a model.
+  When you ask the assistant about an earlier version, it can read a temporary copy in the
+  project. As with other project files, the model provider can receive the content it reads.
+  Permanent deletion of the project removes them.
+- App Studio keeps a list of the apps that you share by link in `openbot-shared-games-v1.json`
+  in the OpenBot data folder. It has the project ID, the site ID, the link, the end date and a
+  hash of the app files.
 - `~/OpenBot/Shared` contains managed transfers shared between agents, and
   `~/OpenBot/Shared/Data/agent-data.db` holds the records the agents keep for themselves between tasks.
   Every agent on this computer can read and write every table in that file, and the user can delete any
@@ -1672,10 +1714,11 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   with the key of the operating system's secret storage. So that a conversation opens at once, it also
   keeps the text of the conversations that you opened and of the 20 newest conversations of the inbox
   (sender, recipients, subject, date, flags, message text and the names and sizes of attachments, not
-  the attachment files) in `email-threads.bin`, encrypted the same way: at most 400 conversations
-  and 24 MB, the oldest removed first. Without secret storage it keeps neither file.
+  the attachment files) in the `email-threads` folder, one file for each conversation, encrypted the
+  same way: at most 400 conversations and 24 MB, the oldest removed first. The file names do not show
+  an address or a subject. Without secret storage it keeps none of these files.
   Remove mailbox deletes the account and its rules from these files and its mail from
-  `email-cache.bin` and `email-threads.bin`; turning Email off deletes both files. The password is
+  `email-cache.bin` and `email-threads`; turning Email off deletes both. The password is
   redacted from logs, exports and diagnostics.
 - The xAI API key for spoken replies is kept in
   `~/Library/Application Support/OpenBot/xai-api-key.json`, encrypted by the operating system's
@@ -2004,9 +2047,14 @@ of the list that it has. Except for shared tabs (below), the extension does not 
 pages you visit. The extension's product analytics, which "Product analytics" describes,
 go to OpenBot's self-hosted analytics and contain none of this content.
 
-Shared tabs are always on while you are signed in to the extension; to stop them, sign out. Your
-open tabs are shared only with your own agents, and an agent uses them only for a message that you
-send from the side panel; for a message in the OpenBot app, it uses its own browser. The extension tells
+Shared tabs are on while you are signed in to the extension; to stop them, turn off **Share browser
+tabs** in the side panel's Settings, or sign out. Your open tabs are shared only with your own agents.
+An agent sees and uses the tabs that you opened only for a message that you send from the side panel.
+For a message that you send in your chat with the agent in the OpenBot app, the web app or the phone
+app, an agent uses its own browser. When you ask for your own Chrome in such a message, the agent can
+open a new tab there, with your sign-ins, and use only the tabs that it opened; OpenBot does not show it
+the titles or addresses of your other tabs. A routine, a message from another agent, a message from a chat app
+such as WhatsApp, and a channel message from the app do not reach your Chrome. The extension tells
 your server the address, title and active state of your open web tabs (at most 50, the tab that you
 look at first), through the same encrypted connection, when they change and every 30 seconds. When an
 agent works in a tab, the tab joins a Chrome tab group named "OpenBot", unless it is in another group. When an agent acts on a site for the
@@ -2073,8 +2121,8 @@ Network traffic can also occur when:
   change. Nothing else about the user's agents, conversations or files is sent in those requests. The
   registration names OpenBot's logo at `openbot.run`; an authorization service that shows it on its
   sign-in page can make the browser load it from `openbot.run`. Meta Ads takes no loopback address,
-  so its sign-in page sends the browser to `https://openbot.run/oauth/mcp-callback` with the grant
-  and the sign-in's random state. The account service keeps nothing and sends the browser on at once
+  and the firewall of TradingView blocks a sign-in page that names one, so each of these pages sends
+  the browser to `https://openbot.run/oauth/mcp-callback` with the grant and the sign-in's random state. The account service keeps nothing and sends the browser on at once
   to `127.0.0.1` on the same computer. The grant cannot be used without a code that only OpenBot on
   that computer holds. For Google's MCP servers (Gmail,
   Google Drive, Google Docs, Google Sheets, Google Slides and Google Calendar), OpenBot uses its own Google sign-in
@@ -2132,7 +2180,8 @@ Network traffic can also occur when:
   a voice conversation. While the microphone records, OpenBot streams the audio and the chosen
   language to `api.elevenlabs.io` with the user's own API key. When a voice conversation turn ends,
   OpenBot sends the recorded audio of the turn and the chosen language to `api.elevenlabs.io` in one
-  request with the same key. In both cases it receives the text. Nothing else is sent: no
+  request with the same key. It sends the sound of a video that an agent reads in the same way, as
+  described for `openbot.read_video`. In each case it receives the text. Nothing else is sent: no
   conversation, file or agent instruction. ElevenLabs handles the audio and the text under its own
   policy and the user's ElevenLabs plan. The local models send nothing;
 - the user selects Groq Whisper large-v3 turbo or Groq Whisper large-v3 in **Settings → Voice** and
@@ -2177,22 +2226,24 @@ Network traffic can also occur when:
   text, as for a typed message, and no recording is kept. Recordings show in the Storage tab of
   **Server Settings**, where the user can delete them, and are part of a data export. A recording is
   deleted with the agent's or channel's data;
-- the user turns on Codex live voice in **Settings → Voice** and starts a voice conversation with an agent on
-  this computer, with any provider. OpenBot starts a separate Codex App Server process for the
-  session. The app window sends a WebRTC offer to it, and it opens a realtime voice session with
-  OpenAI through the user's own Codex sign-in: the agent's own Codex account for an agent on Codex,
-  else the default Codex sign-in. The microphone audio then goes from this computer to OpenAI, and the
-  spoken reply comes back, until the pane closes. OpenAI gets the voice instructions and the agent's
-  name. OpenBot does not send the chat history to the voice. The voice can answer simple questions
-  directly. These exchanges do not appear in the chat. For work or questions about the user's chat
-  or files, the voice sends the request to the agent. The request appears in the chat. The agent's
-  provider also gets recent lines from the call as context for the request. The agent's
-  text answer then goes to OpenAI to be spoken. OpenBot never reads the Codex credentials. The voice
-  transcript is not added to the chat; no recording is kept. OpenAI handles the audio and the text
-  under its own policy and the user's ChatGPT plan. The setting is saved in `speech-preference.json`
-  in the application data folder. It is off by default;
+- the user turns on Codex live voice in **Settings → Voice** and starts a voice conversation with an
+  agent on this computer, with any provider. OpenBot starts a separate Codex App Server process for the
+  session. The app window sends a WebRTC offer to it, and it opens a realtime voice session with OpenAI
+  through the user's own Codex sign-in: the agent's own Codex account for an agent on Codex, else the
+  default Codex sign-in. The microphone audio then goes from this computer to OpenAI, and the spoken
+  reply comes back, until the pane closes. OpenAI gets the voice instructions, the agent's name and the
+  names of the languages that the user speaks: the dictation language and the preferred languages in
+  **Settings → Voice**, or the languages of the app and the system if they are not only English. OpenBot does not send the chat
+  history to the voice. The voice can answer simple questions directly. These exchanges do not appear in
+  the chat. For work or questions about the user's chat or files, the voice sends the request to the
+  agent. The request appears in the chat. The agent's provider also gets recent lines from the call as
+  context for the request. The agent's text answer then goes to OpenAI to be spoken. OpenBot never reads
+  the Codex credentials. The voice transcript is not added to the chat; no recording is kept. OpenAI
+  handles the audio and the text under its own policy and the user's ChatGPT plan. The setting is saved
+  in `speech-preference.json` in the application data folder. It is off by default;
 - a member of a server that this computer hosts starts live voice in an agent's chat from their
-  desktop or phone. The member's device sends a WebRTC offer to this computer through the Team API,
+  desktop or phone, or in the web client. The member's device sends a WebRTC offer and the language codes of
+  the member (in the web client, the languages of the app and the browser) to this computer through the Team API,
   and OpenBot answers it as above, with the Codex sign-in of this computer: the call uses the ChatGPT
   account of the host owner. The microphone audio and the spoken reply then go directly between the
   member's device and OpenAI, not through this computer. Direct answers stay out of the chat.
@@ -2242,9 +2293,11 @@ Network traffic can also occur when:
   link, as a browser does, with no cookies or sign-in. The file goes to a temporary folder on this
   computer and is deleted after the read. A hidden OpenBot window takes still frames and the sound on
   this computer. Only a speech recognition model that the user set up in **Settings → Voice**
-  transcribes the sound: a local model keeps it on this computer, and Groq or a voice server gets the
-  sound in parts of 60 seconds as described for dictation. The agent gets the title, the author, the
-  counts, the description, the transcript and the frames;
+  transcribes the sound: a local model keeps it on this computer, and ElevenLabs, Groq or a voice
+  server gets the sound of the first 30 minutes at most, in parts of 60 seconds, with the user's own
+  API key when there is one. ElevenLabs or Groq can bill the user for it. A video with captions that
+  OpenBot can read sends no sound. The agent gets the title, the author, the counts, the description,
+  the transcript and the frames;
 - the user connects Bitwarden. OpenBot runs the installed `bw` CLI to sync with the server already
   configured in that CLI, including a self-hosted server. It syncs before listing or filling logins.
   These calls send no OpenBot conversations, files, or agent instructions to Bitwarden. For a
@@ -2351,7 +2404,8 @@ Network traffic can also occur when:
   versions and `native-runtime.lock.json` from `raw.githubusercontent.com/openbot-hub/openbot`. These requests contain no account, agent,
   conversation or file data;
 - an agent shows a visual reply or checks a page with `html_preview`, or a user previews an
-  HTML attachment, shared file or workspace file. The HTML comes from the agent or the file.
+  HTML attachment, shared file or workspace file. This includes web apps in App Studio.
+  The HTML comes from the agent or the file.
   A sandbox runs its scripts. The page can request scripts, styles, fonts and images from any
   address, including a CDN. The server receives the request and the network address of the
   computer. The request contains no OpenBot cookies. The page cannot read the app, the conversation or other
@@ -2362,6 +2416,26 @@ Network traffic can also occur when:
   page in a web view, so the server gets the network address of the phone. On iPhone and iPad the
   web view keeps cookies and storage in memory only; on Android it has no page storage and no
   cookies for the files that the page loads. The page cannot call the app or read its files;
+- a user makes a game in App Studio on a desktop computer. OpenBot downloads the Godot game engine
+  from `github.com/godotengine/godot`, which sends the files from
+  `release-assets.githubusercontent.com`. It does this once for each engine version. The first
+  **Save to my computer** downloads one more part. The requests contain no account, agent, app or
+  conversation data. The engine stays in `game-engine` in the OpenBot data folder until
+  you remove it in **Storage** > **Clean up**. OpenBot builds the
+  game on the computer and does not send it to Godot or GitHub;
+- a user selects **Share with friends** and **Make a link** or **Update** for an app in App Studio. OpenBot sends
+  the finished app page to the account service, which publishes it as a hosted site on
+  `openbot.site`. Anyone who has the link can open the app and read what is in it. The project
+  folder, the chat and earlier versions are not sent. OpenBot does not share an app when it finds
+  a known key format or a saved secret in it. The link stops after 30 days, or when the user selects
+  **Stop sharing**. A person who opens the app loads it, and for a Godot game also the
+  engine, from `openbot.site`;
+- a user plays a Godot game in the web client. The game page loads the engine from
+  `play.openbot.site`. The request does not contain the game or an account;
+- App Studio tests an app. OpenBot runs a separate copy of the app on the
+  computer that hosts the project. The test window blocks external requests. The model provider
+  receives images of the app, visible text, canvas labels and filtered errors and warnings.
+  The test does not capture your desktop or change the app that you are using;
 - a user opens an explicitly labeled external support or setup link;
 - a Slack workspace is connected. See [Slack connections](#slack-connections);
 - a Discord server is connected. See [Discord connections](#discord-connections);
@@ -2648,8 +2722,11 @@ short-lived signed addresses, in transit only.
   agent's attachments. The names of authors are also kept in memory for context, until OpenBot
   quits. The messages of the chat that OpenBot sees, also those that do not address it, are kept in
   the database for 90 days after they arrive, with the names of their files, so that an agent can
-  read them after a restart. Workspace memories are kept for each chat, as for Slack.
-  Disconnect makes the bot leave the chat, unlinks it, deletes the saved messages and keeps the
+  read them after a restart. When an agent asks for the files of one of these messages, they are
+  downloaded, up to 20 MB each, to `<userData>/telegram/files/`, readable only by the user, and are
+  deleted with their message. The copies of one chat use at most 2 GB: when they use more, the copies
+  of the oldest messages are deleted first. Workspace memories are kept for each chat, as for Slack.
+  Disconnect makes the bot leave the chat, unlinks it, deletes the saved messages and their files, and keeps the
   conversations and the workspace memories; deleting an agent removes its conversations.
 - **Read from Telegram.** Every message of a linked chat, the files in them, the names of their
   authors and the name of the chat. The OpenBot bot has privacy mode off, because with it on,
@@ -3182,14 +3259,17 @@ attachments, and tool results go to that process, and Vibe sends them to Mistral
 (`api.mistral.ai`). Vibe also asks Mistral for its model list, your account details, and the
 settings that your Mistral organization manages (`console.mistral.ai` and `chat.mistral.ai`). Sign in
 opens Mistral's sign-in page in your browser, and Vibe asks Mistral until the sign-in ends. Vibe
-keeps the API key of the sign-in in the system keychain, or in `~/.vibe/.env`, and its settings, logs
-and session files in `~/.vibe`, or in `$VIBE_HOME`. OpenBot does not read, copy, or upload them. Vibe
+keeps the sign-in in the system keychain, or in a file in `~/.vibe`. On macOS, OpenBot tells Vibe to
+keep the sign-in tokens in the file `oidc_tokens.json` there, not in the Keychain; only your user account can read this file. Vibe
+keeps its settings, logs and session files in `~/.vibe`, or in `$VIBE_HOME`. OpenBot does not read, copy, or upload them. Vibe
 uses `MISTRAL_API_KEY` when OpenBot's environment has it; OpenBot does not log or export this value.
 OpenBot starts Vibe with its telemetry off (`VIBE_ENABLE_TELEMETRY=false`), so it sends no usage
 events, traces or experiment requests, unless your Mistral organization's managed settings turn
 telemetry on. OpenBot also turns on Vibe's model catalogue (`VIBE_EXPERIMENTAL_ENABLE_MODEL_CATALOG=true`):
 when a session opens, Vibe asks Mistral (`api.mistral.ai`) for the models of your account, with the
 same API key, and keeps the list in `model_catalog_cache.json` in `~/.vibe`, or in `$VIBE_HOME`.
+To show the used part of your Vibe allowance in Usage, OpenBot asks Vibe, and Vibe asks Mistral
+(`api.mistral.ai/v1/billing`) with its own key. OpenBot does not send that usage to its maintainer.
 Mistral's terms apply. Team members see the host's Mistral agents when their app supports Mistral.
 
 ### Hermes
@@ -3202,8 +3282,10 @@ sign-ins, settings, memories, skills and session history in `~/.hermes`, or in `
 it can change them during a turn. OpenBot does not read, copy, or upload these files. It reads only
 the change time of `auth.json`, `.env` and `config.yaml` in that folder, or in the Hermes profile
 that you use, to see that you signed in. Hermes can also use the network
-for its own tools and plugins, as you set them up in Hermes. Nous Research's terms apply. Team
-members see the host's Hermes agents, as for the other providers, when their app supports Hermes.
+for its own tools and plugins, as you set them up in Hermes. OpenBot deletes the short sessions that it
+opened in Hermes for its own checks, with `hermes sessions delete`; it does not delete your chats there.
+Nous Research's terms apply. Team members see the host's Hermes agents, as for the other providers,
+when their app supports Hermes.
 
 ### Inception
 
@@ -3228,6 +3310,9 @@ the DeepSeek model list, Pi first refreshes its model catalog, as described in
 session files in its own folder, as for Pi agents. OpenBot does not copy or upload these files.
 DeepSeek's terms apply:
 <https://cdn.deepseek.com/policies/en-US/deepseek-open-platform-terms-of-service.html>.
+To show the balance in Usage, OpenBot also sends the key to `api.deepseek.com/user/balance`. That request
+contains no conversation, file, or model data.
+On a server, only owners and admins see the balance. OpenBot does not send it to its maintainer.
 DeepSeek agents stay on this computer: OpenBot does not show them to team members.
 
 ### OpenRouter
@@ -3243,7 +3328,10 @@ OpenBot reads the OpenRouter model list, Pi first refreshes its model catalog, a
 with the key, for the models that the key can use. To show which models have a faster speed, it
 reads OpenRouter's public list of zero-data-retention endpoints at most once an hour, with no key
 and no user data. When you choose Fast or Ultrafast for an OpenRouter agent, its requests ask
-OpenRouter for that speed, which costs more per token. Pi keeps its session files in its own folder, as for Pi agents. OpenBot does not copy or upload these
+OpenRouter for that speed, which costs more per token. To show the key limit, the spend of this
+month and the balance in Usage, OpenBot also sends the key to `openrouter.ai/api/v1/key` and
+`openrouter.ai/api/v1/credits`. These requests contain no conversation, file, or model data. On a server,
+only owners and admins see the amounts. OpenBot does not send them to its maintainer. Pi keeps its session files in its own folder, as for Pi agents. OpenBot does not copy or upload these
 files. OpenRouter's terms apply: <https://openrouter.ai/terms>. OpenRouter agents stay on this
 computer: OpenBot does not show them to team members.
 
@@ -3253,11 +3341,15 @@ When Server settings shows the Providers section of this computer, and once on t
 provider step, OpenBot looks
 for model servers on this computer. It sends `GET <address>/models` to
 `http://127.0.0.1:11434/v1` (Ollama), `http://127.0.0.1:1234/v1` (LM Studio), and each address you
-add under Local detection. These requests
+add under Local detection. When an address that ends in `/v1` lists a model and does not say which
+input the model accepts, OpenBot also sends `GET <origin>/api/version` to learn if the server is an
+Ollama server. When it is, OpenBot sends `POST <origin>/api/show` with the model ID for each such
+model, to learn if the model can read images. These requests
 contain no key, header, conversation or file data, and OpenBot does not follow a redirect. A found
 server is only listed; OpenBot saves nothing until you select Add.
 
-When you add or edit an endpoint, Load models sends the key and headers you typed to that address.
+When you add or edit an endpoint, Load models sends the key and headers you typed to that address,
+also with the same `/api/version` and `/api/show` requests.
 For a saved endpoint, OpenBot sends the stored key and headers only to the same origin as the saved
 address. For each saved endpoint that OpenCode runs and that has a model with no saved efforts,
 OpenBot asks which reasoning efforts these models accept, when OpenBot starts and when you save an
@@ -3632,7 +3724,8 @@ values are held in memory for the operation; cancellation and submission clear t
 
 OpenBot blocks agent browser access while consent is pending. Before entering a submitted value, it
 blocks image capture and live browser streams, and stops
-and discards the active browser recording before entry. After entry, protection stays until the
+the active browser recording before entry. The video of the steps before the entry stays in the
+Downloads folder of that computer. After entry, protection stays until the
 browser replaces the document. After a same-page submission, OpenBot clears the filled fields and,
 when the value no longer appears in the page title, address, text, field values, or attributes, keeps
 the page, so a later login step on the same page stays available. Page code can still hold the
