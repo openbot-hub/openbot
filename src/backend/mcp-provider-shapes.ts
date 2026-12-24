@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { access } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, delimiter, isAbsolute, join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 import {
   type AgentProviderId,
   COMPUTER_USE_MCP_SERVER_ID,
@@ -15,6 +15,7 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect, Option, Schema } from "effect";
 import { agentLaunchPath, isExecutable, isWindowsRunnable, windowsPathExtensions } from "./cli";
+import { withDockerInit } from "./docker-init";
 import { causeHelpers } from "./effect-boundary";
 import { isMissingFileError } from "./file-errors";
 import type { McpOperationError } from "./mcp-effects";
@@ -190,7 +191,11 @@ export const usableMcpServer = Effect.fnUntraced(function* (
   return {
     config,
     command,
-    args: withDockerInit(command, config.args),
+    args: yield* withDockerInit(command, config.args, {
+      ...process.env,
+      ...mcpEnvironment(config),
+      ...(path ? { PATH: path } : {}),
+    }),
     workingDirectory: expandHomePath(config.workingDirectory),
     path,
     url: "",
@@ -198,12 +203,6 @@ export const usableMcpServer = Effect.fnUntraced(function* (
     proxied: false,
   };
 });
-
-function withDockerInit(command: string, args: readonly string[]): string[] {
-  const run = args[0] === "container" ? 1 : 0;
-  if (!/^docker(?:\.exe)?$/iu.test(basename(command)) || args[run] !== "run") return [...args];
-  return [...args.slice(0, run + 1), "--init", ...args.slice(run + 1)];
-}
 
 function currentManagedCommand(command: string, tools: McpToolRuntimes): string | null {
   const expanded = expandHomePath(command);

@@ -85,10 +85,33 @@ function stdioConfig(path: string, mode: string): McpServerConfig {
   };
 }
 
-async function startedArguments(directory: string, server: string, command: string, args: string[]): Promise<string[]> {
+interface FakeDocker {
+  helper?: string;
+  imageStart?: string;
+}
+
+async function startedArguments(
+  directory: string,
+  server: string,
+  command: string,
+  args: string[],
+  { helper = "de40ad0", imageStart }: FakeDocker = {},
+): Promise<string[]> {
   const launcher = join(directory, command);
   const written = join(directory, `${command}-arguments`);
-  await writeFile(launcher, `#!/bin/sh\nprintf '%s\\n' "$@" > "${written}"\nexec "${process.execPath}" "${server}"\n`);
+  await writeFile(
+    launcher,
+    `#!/bin/sh
+if [ "$1" = info ]; then echo "${helper}"; exit 0; fi
+if [ "$1 $2" = "image inspect" ]; then
+  for image; do :; done
+  [ "$image" = image ] || exit 1
+  ${imageStart === undefined ? "exit 1" : `echo "${imageStart}"; exit 0`}
+fi
+printf '%s\\n' "$@" > "${written}"
+exec "${process.execPath}" "${server}"
+`,
+  );
   await chmod(launcher, 0o755);
   const result = await runCauseEffect(
     testMcpServer({ ...stdioConfig(server, "banner"), command: launcher, args }, 30_000),
@@ -170,23 +193,27 @@ try {
 
   const containers: Record<string, string[]> = {};
   if (process.platform !== "win32") {
-    const started = async (command: string, args: string[]) => {
-      const received = await startedArguments(directory, server, command, args);
-      containers[[command, ...args].join(" ")] = received;
-      return received;
+    const withInit = async (at: number, command: string, args: string[], docker?: FakeDocker) => {
+      const received = await startedArguments(directory, server, command, args, docker);
+      assert.deepEqual(received, at === 0 ? args : [...args.slice(0, at), "--init", ...args.slice(at)]);
+      containers[`${[command, ...args].join(" ")} ${JSON.stringify(docker ?? {})}`] = received;
     };
-    assert.deepEqual(await started("docker", ["run", "-i", "--rm", "image"]), ["run", "--init", "-i", "--rm", "image"]);
-    assert.deepEqual(await started("docker", ["container", "run", "-i", "image"]), [
-      "container",
-      "run",
-      "--init",
-      "-i",
-      "image",
-    ]);
-    const chosen = await started("docker", ["run", "--init=false", "-i", "image"]);
-    assert.ok(chosen.indexOf("--init=false") > chosen.indexOf("--init"), "the flag of the user comes last and wins");
-    assert.deepEqual(await started("docker", ["mcp", "gateway", "run"]), ["mcp", "gateway", "run"]);
-    assert.deepEqual(await started("podman", ["run", "-i", "image"]), ["run", "-i", "image"]);
+    const flags = ["-i", "--rm", "-e", "KEY", "-v/data:/data", "-it", "--network", "none", "--name=db"];
+    const script = { imageStart: "/app/docker-entrypoint.sh" };
+    await withInit(1, "docker", ["run", "-i", "--rm", "image"], script);
+    await withInit(1, "docker", ["run", ...flags, "image", "--entrypoint", "/init"], script);
+    await withInit(2, "docker", ["container", "run", "-i", "image"], script);
+    await withInit(1, "docker", ["run", "-i", "image"]);
+    await withInit(0, "docker", ["run", ...flags, "image"], { imageStart: "/init" });
+    await withInit(0, "docker", ["run", "-i", "image"], { imageStart: "/usr/bin/tini" });
+    await withInit(0, "docker", ["run", "-i", "--entrypoint", "/init", "image"], script);
+    await withInit(1, "docker", ["run", "-i", "--entrypoint=python3", "image"], { imageStart: "/init" });
+    await withInit(0, "docker", ["run", "-i", "image"], { ...script, helper: "N/A" });
+    await withInit(0, "docker", ["run", "-i", "image"], { ...script, helper: "" });
+    await withInit(0, "docker", ["run", "--init=false", "-i", "image"], script);
+    await withInit(0, "docker", ["run", "-i", "--init", "image"], script);
+    await withInit(0, "docker", ["mcp", "gateway", "run"], script);
+    await withInit(0, "podman", ["run", "-i", "image"], script);
   }
 
   const report = {
