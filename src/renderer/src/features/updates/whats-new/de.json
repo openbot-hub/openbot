@@ -1,11 +1,46 @@
 [
   {
-    "version": "0.96.1",
+    "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [
-      "Aktualisiere deinen verbundenen Server auf 0.96.1, um die neuen Serverfunktionen und Korrekturen zu nutzen.",
-      "Melde dich auf jedem Mac, auf dem Mistral-Agenten laufen, noch einmal bei Mistral an. Danach bleiben Agenten mit „Nur Arbeitsbereich“ angemeldet."
+      "Aktualisiere deinen verbundenen Server auf 0.96.2, um die neuen Serverfunktionen und Korrekturen zu nutzen.",
+      "Melde dich auf jedem Mac, auf dem Mistral-Agenten laufen, noch einmal bei Mistral an. Danach bleiben Agenten mit „Nur Arbeitsbereich“ angemeldet.",
+      "Die Ordner eines Kanals gelten jetzt nur in diesem Kanal. Wenn ein Agent einen solchen Ordner auch in seinen eigenen Chats braucht, füge ihn in den Einstellungen des Agenten › Ordner hinzu."
     ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Archiviere alte Threads eines Agenten in einem Schritt. Öffne die Liste der Threads und wähle „Fertige Threads archivieren“. „Rückgängig“ öffnet sie wieder.",
+          "Füge jedem neuen Agenten automatisch eine Fähigkeit hinzu. Öffne im Marketplace eine Fähigkeit, wähle „Zu Agenten hinzufügen“ und schalte „Auch zu neuen Agenten hinzufügen“ ein.",
+          "Lege die Sprache der Spracherkennung auf einem verbundenen Server fest. Öffne Servereinstellungen › Standardwerte für Agenten › Spracherkennung."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Lange Chats reagieren schneller, wenn du tippst und wenn eine Nachricht eintrifft. Der erste Start nach diesem Update kann einige Sekunden länger dauern.",
+          "Ein Agent kann Seiten in deinem eigenen Chrome öffnen, wenn du es in der App verlangst. Die OpenBot-Erweiterung muss verbunden sein und „Browser-Tabs teilen“ muss aktiv sein."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Eine Datei, die die Grenze für Anhänge überschreitet, erscheint jetzt als rote Karte im Nachrichtenfeld. Früher konnte OpenBot deine Nachricht ohne die Datei senden.",
+          "Die Schaltfläche „Stoppen“ erscheint sofort, wenn ein Agent wieder zu arbeiten beginnt. Früher konnte das bis zu 30 Sekunden dauern.",
+          "Wenn du einen API-Schlüssel oder ein Passwort für einen Agenten ersetzt, bleibt der neue Wert erhalten. Früher konnte der alte Wert zurückkommen.",
+          "Ein ChatGPT-Agent arbeitet weiter, nachdem das Modell ein Bild abgelehnt hat.",
+          "OpenBot behält deine letzten Worte, wenn du ein Sprachgespräch beendest.",
+          "„Nutzung aktualisieren“ holt neue Zahlen vom Anbieter. Früher konnten bis zu 4 Minuten lang dieselben Zahlen erscheinen.",
+          "Auf einem Mac kann ein Befehl eines Agenten um Zugriff auf die Kamera bitten. macOS fragt dich dafür nur einmal."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
     "groups": [
       {
         "type": "added",

@@ -1,11 +1,46 @@
 [
   {
-    "version": "0.96.1",
+    "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [
-      "Aggiorna alla versione 0.96.1 il server a cui ti sei unito per usare le nuove funzioni del server e le correzioni.",
-      "Accedi di nuovo a Mistral su ogni Mac che esegue agenti Mistral. Dopo, gli agenti con “Limitato al workspace” restano connessi."
+      "Aggiorna alla versione 0.96.2 il server a cui ti sei unito per usare le nuove funzioni del server e le correzioni.",
+      "Accedi di nuovo a Mistral su ogni Mac che esegue agenti Mistral. Dopo, gli agenti con “Limitato al workspace” restano connessi.",
+      "Le cartelle di un canale ora si applicano solo in quel canale. Se un agente ha bisogno di una di queste cartelle anche nelle sue chat, aggiungila in Impostazioni dell’agente › Cartelle."
     ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Archivia in un solo passaggio i thread vecchi di un agente. Apri l’elenco dei thread e seleziona “Archivia thread terminati”. “Annulla” li riapre.",
+          "Aggiungi una skill a ogni nuovo agente in automatico. Nel Marketplace, apri una skill, seleziona “Aggiungi agli agenti” e attiva “Aggiungi anche ai nuovi agenti”.",
+          "Imposta la lingua del riconoscimento vocale su un server a cui ti sei unito. Apri Impostazioni server › Predefiniti degli agenti › Riconoscimento vocale."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Le chat lunghe reagiscono più in fretta quando scrivi e quando arriva un messaggio. Il primo avvio dopo questo aggiornamento può richiedere alcuni secondi in più.",
+          "Un agente può aprire pagine nel tuo Chrome quando lo chiedi nell’app. L’estensione OpenBot deve essere collegata e avere attivo “Condividi le schede del browser”."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Un file che supera il limite per gli allegati ora appare come una scheda rossa nella casella dei messaggi. Prima, OpenBot poteva inviare il tuo messaggio senza il file.",
+          "Il pulsante Ferma appare subito quando un agente riprende a lavorare. Prima, potevano volerci fino a 30 secondi.",
+          "Quando sostituisci una chiave API o una password di un solo agente, il nuovo valore resta. Prima, quello vecchio poteva tornare.",
+          "Un agente ChatGPT continua a lavorare dopo che il modello rifiuta un’immagine.",
+          "OpenBot mantiene le tue ultime parole quando termini una conversazione vocale.",
+          "“Aggiorna utilizzo” ottiene nuovi numeri dal provider. Prima, gli stessi numeri potevano restare visibili fino a 4 minuti.",
+          "Su un Mac, un comando di un agente può chiedere l’accesso alla fotocamera. macOS te lo chiede una sola volta."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
     "groups": [
       {
         "type": "added",

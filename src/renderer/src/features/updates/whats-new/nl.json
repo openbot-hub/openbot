@@ -1,11 +1,46 @@
 [
   {
-    "version": "0.96.1",
+    "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [
-      "Werk je aangesloten server bij naar 0.96.1 om de nieuwe serverfuncties en oplossingen te gebruiken.",
-      "Meld je nog één keer aan bij Mistral op elke Mac waarop Mistral-agents draaien. Daarna blijven agents met “Alleen werkruimte” aangemeld."
+      "Werk je aangesloten server bij naar 0.96.2 om de nieuwe serverfuncties en oplossingen te gebruiken.",
+      "Meld je nog één keer aan bij Mistral op elke Mac waarop Mistral-agents draaien. Daarna blijven agents met “Alleen werkruimte” aangemeld.",
+      "De mappen van een kanaal gelden nu alleen in dat kanaal. Heeft een agent zo'n map ook nodig in zijn eigen chats, voeg de map dan toe in Instellingen van de agent › Mappen."
     ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Archiveer in één keer de oude threads van een agent. Open de threadlijst en selecteer “Voltooide threads archiveren”. Met “Ongedaan maken” open je ze weer.",
+          "Voeg automatisch een vaardigheid toe aan elke nieuwe agent. Open in de Marktplaats een vaardigheid, selecteer “Aan agents toevoegen” en zet “Ook aan nieuwe agents toevoegen” aan.",
+          "Stel de taal van de spraakherkenning in op een aangesloten server. Open Serverinstellingen › Standaarden voor agents › Spraakherkenning."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Lange chats reageren sneller wanneer je typt en wanneer een bericht binnenkomt. De eerste start na deze update kan enkele seconden langer duren.",
+          "Een agent kan pagina's openen in je eigen Chrome als je dat in de app vraagt. De OpenBot-extensie moet verbonden zijn en “Browsertabbladen delen” moet aan staan."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Een bestand dat de bijlagelimiet overschrijdt, verschijnt nu als rode kaart in het berichtveld. Eerder kon OpenBot je bericht zonder het bestand versturen.",
+          "De Stop-knop verschijnt meteen wanneer een agent weer aan het werk gaat. Eerder kon dit tot 30 seconden duren.",
+          "Wanneer je een API-sleutel of wachtwoord voor één agent vervangt, blijft de nieuwe waarde staan. Eerder kon de oude waarde terugkomen.",
+          "Een ChatGPT-agent blijft werken nadat het model een afbeelding heeft geweigerd.",
+          "OpenBot bewaart je laatste woorden wanneer je een spraakgesprek beëindigt.",
+          "“Gebruik vernieuwen” haalt nieuwe cijfers op bij de aanbieder. Eerder kon het tot 4 minuten dezelfde cijfers laten zien.",
+          "Op een Mac kan een opdracht van een agent om toegang tot de camera vragen. macOS vraagt er één keer naar."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
     "groups": [
       {
         "type": "added",

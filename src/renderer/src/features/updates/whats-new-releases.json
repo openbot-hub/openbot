@@ -1,11 +1,46 @@
 [
   {
-    "version": "0.96.1",
+    "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [
-      "Update your joined server to 0.96.1 to use the new server features and fixes.",
-      "Sign in to Mistral one more time on each Mac that runs Mistral agents. After that, agents with \"Workspace only\" stay signed in."
+      "Update your joined server to 0.96.2 to use the new server features and fixes.",
+      "Sign in to Mistral one more time on each Mac that runs Mistral agents. After that, agents with \"Workspace only\" stay signed in.",
+      "The folders of a channel now apply only in that channel. If an agent also needs such a folder in its own chats, add it in the agent's settings > Folders."
     ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Archive old threads of an agent in one step. Open the thread list and select \"Archive finished threads\". Undo opens them again.",
+          "Add a skill to each new agent automatically. In the Marketplace, open a skill, select \"Add to agents\" and turn on \"Add to new agents too\".",
+          "Set the language of the speech recognition on a joined server. Open Server settings > Agent defaults > Speech recognition."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Long chats react faster when you type and when a message arrives. The first start after this update can take some seconds longer.",
+          "An agent can open pages in your own Chrome when you ask for it in the app. The OpenBot extension must be connected and have \"Share browser tabs\" on."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "A file that is over an attachment limit now shows as a red card in the message box. Before, OpenBot could send your message without the file.",
+          "The Stop button shows at once when an agent starts to work again. Before, this could take up to 30 seconds.",
+          "When you replace an API key or password for one agent, the new value stays. Before, the old value could come back.",
+          "A ChatGPT agent continues to work after the model refuses a picture.",
+          "OpenBot keeps your last words when you end a voice conversation.",
+          "\"Refresh usage\" gets new numbers from the provider. Before, it could show the same numbers for up to 4 minutes.",
+          "On a Mac, a command of an agent can ask for access to the camera. macOS asks you once."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
     "groups": [
       {
         "type": "added",
