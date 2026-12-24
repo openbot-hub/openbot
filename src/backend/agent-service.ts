@@ -4266,13 +4266,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const found = this.#mailbox.routineRunTurns(deliveryId, (turnIds) => this.#turn.selfStartedAfter(turnIds));
     if (!found) return null;
     const openWork = this.#providers.turnsWithOpenWork();
+    const turnIds = new Set([...found.turnIds, ...found.earlierTurnIds, ...found.teammateTurnIds]);
+    for (const { turnId } of this.#turn.selfStartedAfter(turnIds)) turnIds.add(turnId);
     return {
       turnIds: found.laterTurnIds.toReversed(),
       waiting:
-        found.waiting ||
-        [...found.turnIds, ...found.earlierTurnIds].some(
-          (turnId) => openWork.has(turnId) || this.#turn.selfStartedTurnOpen(turnId),
-        ),
+        found.waiting || [...turnIds].some((turnId) => openWork.has(turnId) || this.#turn.selfStartedTurnOpen(turnId)),
     };
   }
 

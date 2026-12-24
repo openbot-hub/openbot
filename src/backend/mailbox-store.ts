@@ -4002,7 +4002,13 @@ export class MailboxStore {
   routineRunTurns(
     deliveryId: string,
     selfStartedAfter: (turnIds: ReadonlySet<string>) => { turnId: string; startedAt: string }[] = () => [],
-  ): { turnIds: string[]; laterTurnIds: string[]; earlierTurnIds: string[]; waiting: boolean } | null {
+  ): {
+    turnIds: string[];
+    laterTurnIds: string[];
+    earlierTurnIds: string[];
+    teammateTurnIds: string[];
+    waiting: boolean;
+  } | null {
     const start = this.#deliveryById(deliveryId);
     if (!start) return null;
     const run = { delivery: start, planContinuation: start.planContinuation };
@@ -4029,6 +4035,7 @@ export class MailboxStore {
         add(updatesFrom, `${message.sender.agentId}:${turnId}`, message);
     }
     const read: { turnId: string; createdAt: string }[] = [];
+    const teammateTurnIds: string[] = [];
     const turns = new Set([
       ...(start.turnId ? [start.turnId] : []),
       ...earlierTurnIds,
@@ -4056,6 +4063,7 @@ export class MailboxStore {
           const teammateTurns = sent.turnId
             ? [sent.turnId, ...(sent.resumeAfterUsageLimit?.previousTurnIds ?? [])]
             : [];
+          teammateTurnIds.push(...teammateTurns);
           const answers = new Set([
             ...(answersTo.get(request.id) ?? []).filter(
               (answer) => answer.sender.kind === "agent" && answer.sender.agentId === teammate,
@@ -4080,7 +4088,7 @@ export class MailboxStore {
     }
     read.sort((first, second) => second.createdAt.localeCompare(first.createdAt));
     const laterTurnIds = read.map((entry) => entry.turnId);
-    return { turnIds: [...laterTurnIds, ...ownTurnIds], laterTurnIds, earlierTurnIds, waiting };
+    return { turnIds: [...laterTurnIds, ...ownTurnIds], laterTurnIds, earlierTurnIds, teammateTurnIds, waiting };
   }
 
   markStarting = Effect.fn("MailboxStore.markStarting")(function* (

@@ -1125,8 +1125,8 @@ names the agent whose flows changed.
 - A link belongs to one routine and applies only to runs that started after it. An agent with several
   inputs waits for all of them and gets them in one message. An agent whose inputs all failed is
   skipped, so a failure never leaves a flow waiting.
-- A step can end its turn before its report: it asked a teammate, or its Claude background work still
-  runs. The report then comes in a later turn. An agent with a link to a next agent therefore waits for
+- A step can end its turn before its report: it asked a teammate, or its Claude background work, or that
+  of the teammate, still runs. The report then comes in a later turn. An agent with a link to a next agent therefore waits for
   these turns, for one hour at most (`AgentService.routineLaterTurns`), and hands on the answers of all
   its turns, oldest first. The wait stays in memory: after a restart, Claude background work has ended,
   so the flow hands on the answers that it has. A run with no next agent does not wait.

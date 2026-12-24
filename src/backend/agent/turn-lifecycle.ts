@@ -2933,9 +2933,12 @@ export class TurnLifecycle {
   }
 
   selfStartedAfter(turnIds: ReadonlySet<string>): { turnId: string; startedAt: string }[] {
-    return [...this.#selfStartedOrigins].flatMap(([turnId, { origins, startedAt, state }]) =>
-      state !== "stopped" && origins.every((origin) => turnIds.has(origin)) ? [{ turnId, startedAt }] : [],
-    );
+    const known = new Set(turnIds);
+    return [...this.#selfStartedOrigins].flatMap(([turnId, { origins, startedAt, state }]) => {
+      if (state === "stopped" || !origins.every((origin) => known.has(origin))) return [];
+      known.add(turnId);
+      return [{ turnId, startedAt }];
+    });
   }
 
   selfStartedTurnOpen(turnId: string): boolean {
