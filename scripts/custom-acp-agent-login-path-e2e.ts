@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
 import lockValue from "../native-runtime.lock.json";
@@ -168,6 +168,12 @@ async function verifyManagedPath() {
 
     const find = (command: string) => runCauseEffect(resolveCommand(command));
     assert.equal(await find(join(removedVersion, "bin", "agy_acp_server.par")), installed, "A legacy name also works.");
+    const fromHome = `~/${relative(sandbox, removed)}`;
+    assert.equal(
+      await runCauseEffect(resolveCommand(fromHome, { home: sandbox })),
+      installed,
+      "A path from the home folder also works.",
+    );
     assert.equal(await find(join(removedVersion, "bin", "other")), null, "Another program stays missing.");
     assert.equal(await find(join(sandbox, "0.0.1", "bin", basename(installed))), null, "Another folder stays missing.");
 
