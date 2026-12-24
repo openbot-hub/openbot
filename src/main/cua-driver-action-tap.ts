@@ -1185,6 +1185,9 @@ export class CuaDriverActionTap {
   }
 
   #endedAgentSession(agent: AgentTap, ended: DriverSession): void {
+    const endedKey = driverSessionKey(ended);
+    const usedAgain = (agent.sessions.get(endedKey)?.lastCallAt ?? null) !== null;
+    if (usedAgain) return;
     const other = lastUsedSession(agent, ended, this.#now());
     if (other) {
       agent.lastSession = other;
@@ -1193,7 +1196,7 @@ export class CuaDriverActionTap {
       agent.pointer = other.pointer;
       this.#forgetSharedActivity(agent);
     } else this.#forgetActivity(agent);
-    agent.endedSessionKeys.add(driverSessionKey(ended));
+    agent.endedSessionKeys.add(endedKey);
     this.#announceSessions();
   }
 
