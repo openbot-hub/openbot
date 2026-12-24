@@ -5676,7 +5676,7 @@ const CLAUDE_SANDBOX_BLOCKED =
 
 const CLAUDE_API_CREDIT_EMPTY = /\bcredit balance (?:is )?too low\b/iu;
 const CLAUDE_PAYMENT_REQUIRED = /\bAPI Error: 402\b/u;
-const CLAUDE_INDIVIDUAL_SPEND_LIMIT = /\bhit your individual spend limit\b/iu;
+const CLAUDE_MEMBER_SPEND_LIMIT = /\bhit your individual spend limit\b.*\bask your admin for a higher limit\b/iu;
 
 const CLAUDE_NOT_LOGGED_IN = /\bnot logged in\b\s*·\s*please run \/login\b/iu;
 const CLAUDE_ACCESS_DENIED = /\bAPI Error: 403\b/u;
@@ -5719,7 +5719,7 @@ function claudeTurnError(
     return sourceText("error.provider.claudeExternalApiKeyRefused");
   if (apiKey && CLAUDE_API_CREDIT_EMPTY.test(text)) return sourceText("error.provider.claudeApiKeyNoCredit");
   if (claudeAccount && CLAUDE_API_CREDIT_EMPTY.test(text)) return sourceText("error.provider.claudeAccountNoCredit");
-  if (billing && CLAUDE_INDIVIDUAL_SPEND_LIMIT.test(text)) return sourceText("error.provider.claudeSpendLimitReached");
+  if (billing && CLAUDE_MEMBER_SPEND_LIMIT.test(text)) return sourceText("error.provider.claudeSpendLimitReached");
   if (CLAUDE_CLOUDFLARE_BLOCK.test(text)) return sourceText("error.provider.claudeServiceBlocked");
   if (!apiKey && (CLAUDE_NOT_LOGGED_IN.test(text) || (claudeAccount && signInRefused)))
     return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
