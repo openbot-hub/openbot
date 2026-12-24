@@ -667,6 +667,16 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   (`tool_input_schema_max_bytes`) when Codex uses OpenAI models, because they load the tools only when
   they need them. A custom endpoint and Computer Use keep the Codex default: they can get each tool in
   each request. Codex before 0.158.0 ignores the setting (#36206).
+- For an MCP tool that the model calls directly, Codex gives the model only `structuredContent` when
+  the result has it, and drops the text and the pictures of `content`. The Computer Use driver sends
+  each screenshot beside `structuredContent`, so the model got no picture (#19889). OpenBot sends
+  `features.mcp_direct_call_mixed_output` when it starts or resumes a thread on Codex 0.180.0 or later:
+  the model then gets the JSON first, and then the text and the pictures. Codex leaves out text that
+  repeats the same JSON. The tap cannot remove `structuredContent`: the driver's own MCP process
+  refuses a result without it for a tool that has an output schema. An older Codex still gives no
+  picture. Codex marks the setting as under development, so run
+  `bun scripts/codex-code-mode-mcp-e2e.ts` with each new Codex pin: it fails when the model gets no
+  picture. When Codex turns the setting on by default, it can go.
 - Each provider that is on starts at launch, to read its sign-in state and models. `ProviderRuntime`
   stops a provider that no agent uses 60 s after its start, and does not wait for the next idle check.
   Its state and models stay in the app. While no agent has a provider, such as in the first setup, the
@@ -1487,6 +1497,28 @@ agent to the next account. The `openbot-go-key` plugin makes each account key wi
 `credential` row too. A client
 before this change shows these accounts but offers the browser sign-in to add one, which the host
 refuses with `error.provider.accountNeedsKey`.
+
+#### NUL characters in the text of a request
+
+The output of `wsl.exe` and the files that PowerShell 5.1 writes with `>` are UTF-16, so they have NUL
+characters when a CLI reads them as UTF-8. The CLI keeps them in its session and sends them with each
+request, and a strict model provider refuses each of these requests with HTTP 400 (#37473,
+anomalyco/opencode#58354). OpenBot removes the NUL characters from each request and does not change
+the stored session, so a session that already has them works again:
+
+- OpenCode 2: the plugin folder `opencode/openbot-nul-text` of `provider-state`
+  (`opencode-nul-text-plugin.ts`) cleans the system prompt and the messages in the `context`,
+  `compaction` and `generate` hooks. A stored user message is a class instance: the plugin keeps its
+  prototype and replaces only `content`. OpenCode 1 has no such hooks and gets no plugin.
+- Pi: the extension of `pi-nul-text.ts` cleans the payload in `before_provider_request`, which also sees
+  compaction requests. The copy that prepares a compaction loads it too.
+- Requests with no tools, such as the finish check: `toollessTurn` (`profile-generation.ts`) cleans the
+  prompt for each provider, because the prompt can hold the results of tools.
+- On Windows, OpenBot sets `WSL_UTF8=1` for all agent processes (`wsl-output-environment.ts`), so
+  `wsl.exe` writes UTF-8. A value that the user set stays.
+
+`scripts/opencode-saved-go-key-e2e.ts` and `scripts/pi-mcp-tool-call-e2e.ts` test this with the real CLIs.
+OpenCode 2.0.0, 2.1.3, 2.4.5 and 2.6.7 were checked.
 
 #### Turns of a background subagent or shell command
 
@@ -3001,6 +3033,12 @@ waits for a dialog in that handler never gets an answer, and Pi exits with code 
 loads user extensions also loads `pi-startup-dialogs.ts` before them. While Pi does not read its input,
 this extension answers each dialog as cancelled. It stops after 100 dialogs, so an extension that asks
 again without end cannot keep Pi busy. Later dialogs go to the user as before.
+
+Pi's `abort` waits for the end of the turn, and a dialog of an extension that passes no signal keeps the
+turn open. So Stop sends `abort` first, then answers the open dialogs of the turn as cancelled. With the
+other order, the model could start one more step. OpenBot also cancels up to 100 dialogs that open after
+Stop and shows no card for them. Later ones go to the user, so an extension that asks again without end
+cannot keep Pi busy. `scripts/pi-steer-e2e.ts` tests this.
 
 Managed Pi archives come from official GitHub releases and use the published SHA-256 digest.
 Sign-in opens Pi in a host terminal. Close Pi after sign-in to refresh models in OpenBot.

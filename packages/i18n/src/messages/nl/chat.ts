@@ -211,6 +211,7 @@ export const messages = {
     "De reservemodellen van deze agent werken op Windows en Linux niet met Alleen werkruimte. Zet Machtigingen op Volledige toegang in de agentinstellingen om ze te gebruiken, of voeg een reservemodel van Claude of ChatGPT toe.",
   "chat.marker.marketplaceSuggestion": "Stelde een app uit de marktplaats voor",
   "chat.marker.settingLink": "Toonde een instelling",
+  "chat.marker.usageReading": "Controleerde het gebruik",
   "chat.marker.dashboardPage": "Toonde een Dashboard-pagina",
   "chat.marker.customWidgetCreated":
     "Beginschermwidget {name} gemaakt. Open OpenBot op je telefoon om hem toe te voegen.",

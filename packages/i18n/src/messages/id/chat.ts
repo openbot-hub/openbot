@@ -236,6 +236,7 @@ export const messages = {
     "Model cadangan agen ini tidak mendukung izin Hanya ruang kerja di Windows dan Linux. Untuk menggunakannya, ubah Izin menjadi Akses penuh di pengaturan agen atau tambahkan model cadangan dari Claude atau ChatGPT.",
   "chat.marker.marketplaceSuggestion": "Menyarankan aplikasi Marketplace",
   "chat.marker.settingLink": "Menampilkan pengaturan",
+  "chat.marker.usageReading": "Memeriksa penggunaan",
   "chat.marker.dashboardPage": "Menampilkan halaman Dasbor",
   "chat.marker.customWidgetCreated": "Membuat widget Layar Utama {name}. Buka OpenBot di ponsel untuk menambahkannya.",
   "chat.marker.customWidgetUpdated": "Mengubah widget Layar Utama {name}. Perubahan terlihat di ponsel Anda.",

@@ -324,7 +324,10 @@ export const toollessTurn = Effect.fnUntraced(function* (
         "turn/start",
         {
           threadId,
-          input: [{ type: "text", text: prompt }, ...images.map((path) => ({ type: "localImage", path }))],
+          input: [
+            { type: "text", text: prompt.replaceAll("\0", "") },
+            ...images.map((path) => ({ type: "localImage", path })),
+          ],
           model: model.id,
           effort: model.defaultReasoningEffort,
         },

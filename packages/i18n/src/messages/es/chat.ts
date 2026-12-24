@@ -211,6 +211,7 @@ export const messages = {
     "Los modelos de respaldo de este agente no funcionan con Solo espacio de trabajo en Windows y Linux. Para usarlos, cambia Acceso a Acceso completo en los ajustes del agente, o añade un modelo de respaldo de Claude o ChatGPT.",
   "chat.marker.marketplaceSuggestion": "Aplicación de Marketplace sugerida",
   "chat.marker.settingLink": "Ajuste mostrado",
+  "chat.marker.usageReading": "Uso consultado",
   "chat.marker.dashboardPage": "Mostró una página del Panel",
   "chat.marker.customWidgetCreated":
     "Se creó el widget de pantalla de inicio {name}. Abre OpenBot en tu teléfono para añadirlo.",

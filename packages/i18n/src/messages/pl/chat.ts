@@ -278,6 +278,7 @@ export const messages = {
     "Modele zapasowe tego agenta nie działają z ustawieniem Tylko obszar roboczy w systemach Windows i Linux. Aby ich używać, zmień Dostęp na Pełny dostęp w ustawieniach agenta albo dodaj model zapasowy od Claude lub ChatGPT.",
   "chat.marker.marketplaceSuggestion": "Zaproponowano aplikację z Marketplace",
   "chat.marker.settingLink": "Pokazano ustawienie",
+  "chat.marker.usageReading": "Sprawdzono użycie",
   "chat.marker.dashboardPage": "Pokazano stronę Pulpitu",
   "chat.marker.customWidgetCreated":
     "Utworzono widżet ekranu głównego {name}. Otwórz OpenBot na telefonie, aby go dodać.",
