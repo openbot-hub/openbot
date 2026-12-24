@@ -1004,6 +1004,7 @@ export class ProviderAccounts {
           duration: ACCOUNT_USAGE_READ_TIMEOUT_MS,
           orElse: () => Effect.fail(new ProviderAccountFailed({ cause: new Error("Usage read timed out.") })),
         }),
+        this.#checkPermits.withPermit,
       ),
     );
   }

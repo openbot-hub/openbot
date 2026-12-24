@@ -121,6 +121,11 @@ export class PacedUsageReads {
               paced.usage = usage;
             }),
           ),
+          Effect.tapError(() =>
+            Effect.sync(() => {
+              paced.usage = { limits: [] };
+            }),
+          ),
         ),
         kept: () => structuredClone(paced.usage),
       });
