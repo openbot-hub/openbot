@@ -1984,7 +1984,9 @@ switch description says this. `developerInstructionParts` adds them after the ag
 The prompt names the author of About me as the owner or an admin of the server, so the agent does not
 take each member who writes to it for that person.
 The side question prompt adds them too. A change of the text that agents get unloads the agents'
-threads, so the next turn uses the new texts. Instance transfer copies
+threads, so the next turn uses the new texts. Codex keeps the instructions of a session, so there the
+next turn starts a new Codex session
+(see [Prompt-driven agent profiles](agents.md#prompt-driven-agent-profiles)). Instance transfer copies
 them. A host without the capability shows no switch, and its agents get no shared texts.
 
 `host-restart-v1` lets an owner or admin restart a self-hosted server from Restart server in the

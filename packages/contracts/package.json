@@ -54,6 +54,7 @@
     "./chat-tag-references": "./src/chat-tag-references.ts",
     "./conversation-narration": "./src/conversation-narration.ts",
     "./conversation-order": "./src/conversation-order.ts",
+    "./turn-file-rows": "./src/turn-file-rows.ts",
     "./conversation-read": "./src/conversation-read.ts",
     "./configured-server": "./src/configured-server.ts",
     "./custom-server-plans": "./src/custom-server-plans.ts",

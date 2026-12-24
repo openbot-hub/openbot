@@ -29,6 +29,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type DynamicToolResult, getString, TEXT_ONLY_MODEL_IMAGE_NOTE } from "../src/backend/protocol";
 import { hiddenCodeFieldPage, runHiddenCodeFieldScenario } from "./browser-hidden-code-field";
 import { answerLateDraw, runLateDrawScenario } from "./browser-late-draw";
+import { runPagePartProxyScenario } from "./browser-page-part-proxy";
 import { runPickerFieldScenario } from "./browser-picker-fields";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
 import { answerSiteData, runSiteDataRestartScenario, runSiteDataScenario } from "./browser-site-data";
@@ -793,6 +794,7 @@ const SCENARIOS = [
   "tab-sound",
   "styled-radio",
   "screenshot-format",
+  "page-part-proxy",
 ];
 
 void main().catch((error) => {
@@ -934,6 +936,8 @@ async function main(): Promise<void> {
           await runStyledRadioScenario(browser, origin);
         } else if (scenario === "screenshot-format") {
           await runScreenshotFormatScenario(browser, origin, temporaryRoot);
+        } else if (scenario === "page-part-proxy") {
+          await runPagePartProxyScenario(temporaryRoot);
         } else {
           const { tab, contents } = await openTabWithContents(browser, `${origin}/v2`, "smoke-thread", "smoke-bot");
           try {
@@ -971,6 +975,7 @@ async function main(): Promise<void> {
     await runUnlessTask("no-scripts", () => runNoScriptsScenario(browser, origin));
     await runUnlessTask("late-draw", () => runLateDrawScenario(browser, origin));
     await runScreenshotFormatScenario(browser, origin, temporaryRoot);
+    await runUnlessTask("page-part-proxy", () => runPagePartProxyScenario(temporaryRoot));
     await runUnlessTask("site-data", () => runSiteDataScenario(browser, origin));
     const documentChangedTabs: string[] = [];
     const retainedDocumentChanges: Array<{ tabId: string; documentIds: ReadonlySet<string> }> = [];

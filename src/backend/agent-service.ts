@@ -6125,6 +6125,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ) {
           throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyMacOnly"));
         }
+        const queuedProvider =
+          input.provider === undefined && input.model === undefined ? previous?.pendingRuntime?.provider : undefined;
+        if (input.access === "workspace" && queuedProvider !== undefined && workspaceOnlyUnavailable(queuedProvider)) {
+          throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyMacOnly"));
+        }
         if (requestedProvider && previous && requestedProvider !== providerForAgent(previous)) {
           if (!input.model || !input.provider) {
             throw new Error("Changing provider requires an atomic provider and model selection.");

@@ -1,11 +1,46 @@
 [
   {
-    "version": "0.96.1",
+    "version": "0.96.2",
     "date": "2026-12-24",
     "notices": [
-      "Zaktualizuj dołączony serwer do wersji 0.96.1, aby korzystać z nowych funkcji serwera i poprawek.",
-      "Zaloguj się do Mistral jeszcze raz na każdym Macu, na którym działają agenci Mistral. Potem agenci z opcją „Tylko obszar roboczy” pozostaną zalogowani."
+      "Zaktualizuj dołączony serwer do wersji 0.96.2, aby korzystać z nowych funkcji serwera i poprawek.",
+      "Zaloguj się do Mistral jeszcze raz na każdym Macu, na którym działają agenci Mistral. Potem agenci z opcją „Tylko obszar roboczy” pozostaną zalogowani.",
+      "Foldery kanału działają teraz tylko w tym kanale. Jeśli agent potrzebuje takiego folderu także w swoich czatach, dodaj go w Ustawienia agenta › Foldery."
     ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Zarchiwizuj naraz stare wątki agenta. Otwórz listę wątków i wybierz „Archiwizuj zakończone wątki”. Przycisk „Cofnij” otwiera je ponownie.",
+          "Dodaj umiejętność do każdego nowego agenta automatycznie. W Marketplace otwórz umiejętność, wybierz „Dodaj do agentów” i włącz „Dodaj też do nowych agentów”.",
+          "Ustaw język rozpoznawania mowy na dołączonym serwerze. Otwórz Ustawienia serwera › Ustawienia domyślne agentów › Rozpoznawanie mowy."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Długie czaty reagują szybciej, gdy piszesz i gdy przychodzi wiadomość. Pierwsze uruchomienie po tej aktualizacji może trwać kilka sekund dłużej.",
+          "Agent może otwierać strony w Twoim Chrome, gdy poprosisz o to w aplikacji. Rozszerzenie OpenBot musi być połączone, a „Udostępniaj karty przeglądarki” musi być włączone."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Plik, który przekracza limit załączników, pojawia się teraz jako czerwona karta w polu wiadomości. Wcześniej OpenBot mógł wysłać wiadomość bez tego pliku.",
+          "Przycisk Zatrzymaj pokazuje się od razu, gdy agent znowu zaczyna pracę. Wcześniej mogło to trwać nawet 30 sekund.",
+          "Gdy zastąpisz klucz API lub hasło dla jednego agenta, nowa wartość zostaje. Wcześniej stara wartość mogła wrócić.",
+          "Agent ChatGPT działa dalej, gdy model odmówi obsługi zdjęcia.",
+          "OpenBot zachowuje Twoje ostatnie słowa, gdy kończysz rozmowę głosową.",
+          "„Odśwież użycie” pobiera od dostawcy nowe liczby. Wcześniej te same liczby mogły się pokazywać nawet przez 4 minuty.",
+          "Na Macu polecenie agenta może poprosić o dostęp do kamery. System pyta o to tylko raz."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
     "groups": [
       {
         "type": "added",

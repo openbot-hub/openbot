@@ -10,6 +10,7 @@ import {
   chatHistoryBoundaryReached,
   createChatVirtualizer,
 } from "@openbot/ui/features/conversation/createChatVirtualizer";
+import { answersAbovePlacedFiles, placeFilesBelowAnswers } from "@openbot/ui/features/conversation/file-rows";
 import { scrollToLatestMessage } from "@openbot/ui/features/conversation/MessageNavigation";
 import {
   anchorNewMessages,
@@ -215,7 +216,12 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     },
     { equals: sameList },
   );
+  const placeFiles = (rows: AgentMessage[]): AgentMessage[] =>
+    deps.props.channel ? rows : placeFilesBelowAnswers(rows);
   const routineRunTurns = createMemo(() => routineRunTurnMessages(chatMessages(), shownMessages()));
+  const placedRoutineRunTurns = createMemo(
+    () => new Map([...routineRunTurns()].map(([runId, rows]) => [runId, placeFiles(rows)] as const)),
+  );
   const userRowSeenAt = new Map<string, number>();
   let waitingQuestion:
     | { key: string; owner: string; turnId: string; requestId: string; at: number; closedAt: number | undefined }
@@ -314,7 +320,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       ...placePendingByArrival(rows, placed, rowArrivals, deps.ownSendTimes()),
       ...pending.filter((message) => !placedIds.has(message.id)),
     ];
-    return held.size === 0 ? drawn : drawn.filter((message) => !held.has(message.id));
+    return placeFiles(held.size === 0 ? drawn : drawn.filter((message) => !held.has(message.id)));
   });
   const placedPages = createPlacedPages(
     drawnMessages,
@@ -358,7 +364,8 @@ export function createScrollStore(deps: ScrollStoreDeps) {
     const rows = listedMessages();
     const meeting = rows.find((row) => row.meetTranscript?.ids.includes(firstUnreadMessageId));
     if (meeting) return meeting.id;
-    const index = rows.findIndex((row) => row.id === firstUnreadMessageId);
+    const answerId = answersAbovePlacedFiles(rows).get(firstUnreadMessageId)?.id ?? firstUnreadMessageId;
+    const index = rows.findIndex((row) => row.id === answerId);
     const answer = rows[index];
     if (answer?.turnId && isTurnAnswer(answer)) {
       let boundary = answer;
@@ -393,7 +400,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
         : messages.findIndex((message) => message.createdAt && Date.parse(message.createdAt) > startedAt);
     const rows =
       boundary < 0 ? group(messages) : [...group(messages.slice(0, boundary)), ...group(messages.slice(boundary))];
-    return expandRoutineRunGroups(rows, messages, routineRunTurns(), openRoutineRuns());
+    return expandRoutineRunGroups(rows, messages, placedRoutineRunTurns(), openRoutineRuns());
   });
   const rowKey = (message: AgentMessage): string =>
     message.meetTranscript ? message.id : (deps.handedOverRowKeys().get(message.id) ?? message.id);
