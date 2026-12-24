@@ -49,6 +49,7 @@ import { CODEX_VARIABLE_PROVIDER, readCodexModelSource } from "./agent/codex-mod
 import type { ImageFitter } from "./agent/image-reader";
 import { readMuseAccount } from "./agent/muse-login";
 import { claudeModelName, modelsAfterOpenCodeDiscoveryFailure, serviceTierFields } from "./agent/provider-models";
+import type { SignInFailureText } from "./agent/provider-status";
 import type { TurnContext } from "./agent/turn-context";
 import type { AgentClient } from "./agent-client";
 import {
@@ -61,6 +62,7 @@ import { antigravitySignInFile, importAntigravityToken, readAntigravityEmail } f
 import { readAntigravityUsage } from "./antigravity-usage";
 import { CodexAppServerClient } from "./app-server-client";
 import { ClaudeAgentClient, type ClaudeEnvironmentSource, claudeHasOwnWeeklyLimit } from "./claude-client";
+import { claudeSignInFailure } from "./claude-sign-in-failure";
 import { claudeUserConfigDirectory } from "./claude-user-config";
 import {
   type AgentCliInfo,
@@ -200,7 +202,7 @@ interface ProviderCliCommand {
   readonly pageByOpenBotOn?: readonly NodeJS.Platform[];
   readonly pageFromAppServerOn?: readonly NodeJS.Platform[];
   readonly hostPageFromAppServerOn?: readonly NodeJS.Platform[];
-  readonly failureText?: (output: string) => string | null;
+  readonly failureText?: SignInFailureText;
 }
 
 interface ProviderSignInCommand extends Omit<ProviderCliCommand, "argv" | "env"> {
@@ -290,9 +292,6 @@ const GROK_CODE_SIGN_IN: ProviderCliCommand = {
   env: () => ({ GROK_OAUTH2_REFERRER: "openbot" }),
   timeoutMs: CLI_LOGIN_TIMEOUT_MS,
 };
-function claudeSignInFailure(output: string): string | null {
-  return /couldn.t save your login/iu.test(output) ? sourceText("error.provider.claudeLoginNotSaved") : null;
-}
 const CLAUDE_SIGN_IN: ProviderCliCommand = {
   argv: ["auth", "login", "--claudeai"],
   env: CLAUDE_COMMAND_ENV,
