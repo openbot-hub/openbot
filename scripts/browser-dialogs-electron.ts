@@ -768,6 +768,8 @@ async function main(): Promise<void> {
         call("type", { tabId, target: { kind: "css", selector: "#note" }, text: "draft", mode: "replace" });
       const allText = (result: DynamicToolResult) =>
         result.contentItems.map((item) => (item.type === "inputText" ? item.text : "")).join("\n");
+      const ownNote = (result: DynamicToolResult) =>
+        result.contentItems.some((item) => item.type === "inputText" && item.text.startsWith("The page warns"));
       const refusedAtOnce = async <A>(run: () => Promise<A>): Promise<A> => {
         const startedAt = Date.now();
         const result = await run();
@@ -794,11 +796,15 @@ async function main(): Promise<void> {
       const shown = await refusedAtOnce(() =>
         call("click", { tabId, target: { kind: "css", selector: "#leave" }, snapshot: true }),
       );
-      assert.match(allText(shown), note);
+      assert.equal(ownNote(shown), true, "The click with a snapshot got no note.");
       const script = await refusedAtOnce(() =>
         call("run_script", { tabId, script: 'await click(css("#leave")); await hover(css("#note"));' }),
       );
-      assert.match(allText(script), note);
+      assert.equal(ownNote(script), true, "The script got no note.");
+      assert.match(allText(await click(tabId, "#leave")), note);
+      const read = await call("run_script", { tabId, script: "return await evaluate(() => document.title);" });
+      assert.equal(read.success, true, text(read));
+      assert.equal(ownNote(read), false, "A script that only reads the page got the note of an earlier click.");
       recordCases("agent-click-refused-by-unsaved-page");
 
       assert.doesNotMatch(allText(await call("hover", { tabId, target: { kind: "css", selector: "#note" } })), note);

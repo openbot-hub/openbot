@@ -356,6 +356,7 @@ const ROOM_TAB_IDLE_MS = 2 * 60_000;
 const UNSENT_TEXT_CHECK_MS = 2_000;
 const IDLE_UNLOAD_NOTE =
   "Note: this tab was not used for some time, so its page was unloaded to free memory and loaded again from its address. Scripts that you injected, page variables, form input and the tab history from before are gone. Set them up again if you need them. An idle tab unloads sooner when several other tabs are open: close the tabs that you no longer need.";
+const READING_STEPS: ReadonlySet<BrowserStep["action"]> = new Set(["evaluate", "sleep", "snapshot", "wait_for"]);
 const EVALUATION_LOADING_NOTE =
   "Note: the page was still loading when an evaluation returned, so its value shows the page as it was then. If the content that you need is not there yet, wait for its text or element with wait_for, then evaluate again.";
 const PAGE_CLOSED_TAB_ERROR = (tabId: string) =>
@@ -3699,8 +3700,9 @@ export class BrowserHost {
             evaluatedWhileLoading = true;
         };
         let refusedToLeave: string | undefined;
-        const noteRefusedLeave = (outcome: BrowserStepOutcome) => {
-          if (outcome.status === "ok" && this.#tabRefusedToLeave(tabId)) refusedToLeave = this.#tabPageUrl(tabId);
+        const noteRefusedLeave = (step: BrowserStep, outcome: BrowserStepOutcome) => {
+          if (outcome.status === "ok" && !READING_STEPS.has(step.action) && this.#tabRefusedToLeave(tabId))
+            refusedToLeave = this.#tabPageUrl(tabId);
         };
         const run: BrowserScriptResult = yield* runBrowserScript({
           script: args.script,
@@ -3714,7 +3716,7 @@ export class BrowserHost {
                     Effect.tap((outcome) =>
                       Effect.sync(() => {
                         noteEvaluation(step, outcome);
-                        noteRefusedLeave(outcome);
+                        noteRefusedLeave(step, outcome);
                       }),
                     ),
                     Effect.map((outcome): BrowserStepOutcome => (crashed() ? { status: "page_crashed" } : outcome)),
