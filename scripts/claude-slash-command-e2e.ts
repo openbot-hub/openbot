@@ -473,6 +473,7 @@ try {
   ]);
   assert.equal(stepWithNoAnswer.askedForAnswer, 1, "A silent agent is asked only once.");
   assert.deepEqual(stepWithNoAnswer.notices, [NO_ANSWER_AFTER_STEPS], "A step with no answer shows the notice.");
+  for (const text of ["Say one.", "Say two."]) await reactionTurn(text, [{ text: "Said." }]);
   assert.ok(reactionToolLoaded, "The agent can react with no tool search first.");
 
   const shown = (await runCauseEffect(agents.readConversation(agent.id))).messages
@@ -483,9 +484,14 @@ try {
   assert.equal(shown.filter((text) => text === "/ship order-42").length, 1);
 
   report.imported = await importedUserTexts(agent.id);
+  for (const text of ["Second queued.", "React and do a step.", "Say two."])
+    assert.ok(
+      report.imported.some((imported) => imported.endsWith(text)),
+      `The import reads "${text}".`,
+    );
   assert.ok(
-    report.imported.some((text) => text.includes("Second queued.")),
-    "The import reads the chat.",
+    !report.imported.some((text) => text.includes(ANSWER_PROMPT)),
+    "The import hides the request for an answer.",
   );
   assert.ok(
     !report.imported.some((text) => text.includes("<command-name>/compact")),

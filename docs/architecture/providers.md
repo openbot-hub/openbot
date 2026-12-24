@@ -43,9 +43,10 @@ wrote a text that nobody wanted (#13870). The variable does not end the turn, so
 reaction still shows. A refused reaction is a failed call, and the CLI still asks for an answer. The tool
 is always loaded, because a tool search before the reaction counts as another step.
 The CLI looks at all calls of the turn, so after a reaction, other steps and no text it does not ask
-again. The Stop hook `answerAfterReactionAndSteps` asks there, once in a turn, when a step came after the
-last text. It uses the turn state of the client: before 2.1.339, `last_assistant_message` of the hook can
-hold the reply of an earlier turn. When the agent still writes nothing, OpenBot shows its no-answer notice.
+again. There the client asks (`#askForAnswer`): when a step came after the last text, it sends one hidden
+message and keeps the turn open. Do not use a Stop hook for this: with one, newer CLIs end each turn with a
+`stop_hook_summary` row, and the history reader then lost the turns after a compaction.
+When the agent still writes nothing, OpenBot shows its no-answer notice.
 
 `tool_search` uses local keyword matching. Exact names come first, then word matches, with stable
 catalog order for ties. It returns five results by default and at most ten. It accepts `queries`, or

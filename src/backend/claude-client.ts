@@ -854,28 +854,16 @@ function backgroundTaskLanguage(channel: boolean): HookCallbackMatcher {
 
 const MISSING_ANSWER_NOTE =
   "OpenBot note, not a message from the user. You reacted to the message and did other steps, but you wrote no answer after them. Write your answer to the user now. Do not mention this note.";
-const LAST_MODEL_MESSAGE_WAIT_MS = 1_000;
-const LAST_MODEL_MESSAGE_POLL_MS = 10;
 
-async function lastModelMessageRead(turn: ActiveTurn): Promise<void> {
-  const deadline = Date.now() + LAST_MODEL_MESSAGE_WAIT_MS;
-  while ((turn.modelStep !== "idle" || turn.toolCalls.size > 0) && Date.now() < deadline)
-    await new Promise((resolve) => setTimeout(resolve, LAST_MODEL_MESSAGE_POLL_MS));
-}
-
-function answerAfterReactionAndSteps(activeTurn: () => ActiveTurn | null | undefined): HookCallbackMatcher {
-  return {
-    hooks: [
-      async (input) => {
-        const turn = activeTurn();
-        if (input.hook_event_name !== "Stop" || !turn?.reacted || turn.endsQuiet || turn.askedForAnswer) return {};
-        await lastModelMessageRead(turn);
-        if (!turn.stepNeedsAnswer || turn.stopRequested) return {};
-        turn.askedForAnswer = true;
-        return { hookSpecificOutput: { hookEventName: "Stop", additionalContext: MISSING_ANSWER_NOTE } };
-      },
-    ],
-  };
+function missesAnswerAfterReaction(turn: ActiveTurn): boolean {
+  return (
+    turn.reacted &&
+    turn.stepNeedsAnswer &&
+    !turn.endsQuiet &&
+    !turn.askedForAnswer &&
+    !turn.stopRequested &&
+    turn.usageLimit === null
+  );
 }
 
 const RELOADED_SKILL_NOTE =
@@ -1354,7 +1342,6 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
             SessionStart: [this.#contextAfterCompaction(threadId), lostSkillsAfterCompaction()],
             UserPromptSubmit: [backgroundTaskLanguage(config.channelTools)],
             PostToolUse: [currentSkillAfterReload(), ...teammateSend],
-            Stop: [answerAfterReactionAndSteps(() => this.#threads.get(threadId)?.activeTurn)],
           }),
     };
     return Object.keys(hooks).length > 0 ? { hooks } : {};
@@ -4506,6 +4493,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       queryLogger.info("Claude stopped a model step to take a steered message.", { threadId: runtime.id });
       return;
     }
+    if (
+      turn &&
+      completed &&
+      runtime.unreadSteers.size === 0 &&
+      missesAnswerAfterReaction(turn) &&
+      this.#askForAnswer(runtime, turn)
+    )
+      return;
     if (turn?.stopRequested || (!turn?.unprompted && takenMessageIds(message).length === 0))
       runtime.unreadSteers.clear();
     if (turn) {
@@ -4882,6 +4877,27 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     turn.joinedReply = turn.text;
     turn.assistantMessages.set(randomUUID(), CLAUDE_JOINED_REPLY_SEPARATOR);
     this.#bufferText(runtime, CLAUDE_JOINED_REPLY_SEPARATOR);
+  }
+
+  #askForAnswer(runtime: ThreadRuntime, turn: ActiveTurn): boolean {
+    turn.askedForAnswer = true;
+    const uuid = randomUUID();
+    try {
+      runtime.input.push({
+        type: "user",
+        uuid,
+        isSynthetic: true,
+        message: { role: "user", content: MISSING_ANSWER_NOTE },
+        parent_tool_use_id: null,
+      });
+    } catch {
+      return false;
+    }
+    turn.messageIds.add(uuid);
+    queryLogger.info("A Claude turn ended with no answer after a reaction and other steps; OpenBot asks for it.", {
+      threadId: runtime.id,
+    });
+    return true;
   }
 
   #closeBlockedReply(runtime: ThreadRuntime): void {
