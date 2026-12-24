@@ -577,7 +577,7 @@ async function main(): Promise<void> {
         browser: host,
         attachments: { openSources: () => Effect.succeed([]) },
         isStopping: () => false,
-        hasTakeover: () => false,
+        takeoverBlockNote: () => null,
       });
       const discarded: string[] = [];
       const gateway = new BrowserViewGateway({

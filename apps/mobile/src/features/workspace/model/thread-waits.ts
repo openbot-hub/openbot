@@ -97,7 +97,7 @@ export function reduceThreadWaits(
     case "turn-completed":
       return without(
         current,
-        (wait) => wait.reason !== "question" && wait.agentId === event.agentId && wait.turnId === event.turnId,
+        (wait) => wait.reason === "approval" && wait.agentId === event.agentId && wait.turnId === event.turnId,
       );
     case "agent-tasks-changed": {
       const { agentId, tasks } = event.snapshot;
@@ -106,7 +106,7 @@ export function reduceThreadWaits(
         if (wait.agentId !== agentId) return [wait];
         const state = states.get(wait.threadId);
         if (state === undefined) return wait.task ? [] : [wait];
-        if (state !== "running" && (wait.reason !== "question" || state === "closed")) return [];
+        if (state !== "running" && (wait.reason === "approval" || state === "closed")) return [];
         return [wait.task ? wait : { ...wait, task: true }];
       });
       return next.length === current.length && next.every((wait, index) => wait === current[index]) ? current : next;

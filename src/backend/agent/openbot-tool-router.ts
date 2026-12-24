@@ -382,7 +382,6 @@ import {
 } from "./profile-tools";
 import {
   apiKeyFormSpec,
-  BROWSER_TAKEOVER_BLOCKS_TOOLS,
   browserUserControlResult,
   healthFormSpec,
   hiddenMcpToolWaitingResult,
@@ -1468,10 +1467,11 @@ export class OpenBotToolRouter {
               return;
             }
             const callTabId = isRecord(callArgs) && isString(callArgs.tabId) ? callArgs.tabId : undefined;
-            if (this.#attention.browserTakeoverBlocks(agentId, params.threadId, callTabId)) {
+            const takeoverNote = this.#attention.browserTakeoverBlockNote(agentId, params.threadId, callTabId);
+            if (takeoverNote) {
               client.respond(toolRequest.id, {
                 success: false,
-                contentItems: [{ type: "inputText", text: BROWSER_TAKEOVER_BLOCKS_TOOLS }],
+                contentItems: [{ type: "inputText", text: takeoverNote }],
               });
               return;
             }

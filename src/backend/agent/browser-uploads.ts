@@ -17,7 +17,6 @@ import { parseBrowserToolArguments } from "../browser-tools";
 import type { GeneratedAttachmentSource } from "../mailbox-store";
 import type { DynamicToolCallParams, DynamicToolResult } from "../protocol";
 import type { AttachmentSourceScope } from "./attachment-gateway";
-import { BROWSER_TAKEOVER_BLOCKS_TOOLS } from "./prompts";
 
 interface BrowserUploadRoot {
   path: string;
@@ -66,7 +65,7 @@ export interface BrowserUploadsOptions {
   browser: BrowserUploadTarget;
   attachments: BrowserUploadSources;
   isStopping(): boolean;
-  hasTakeover(agentId: string, threadId: string, tabId: string): boolean;
+  takeoverBlockNote(agentId: string, threadId: string, tabId: string): string | null;
 }
 
 const UPLOAD_SCOPE: AttachmentSourceScope = { allowAnyReadablePath: true };
@@ -118,7 +117,7 @@ export class BrowserUploads {
   readonly #browser: BrowserUploadTarget;
   readonly #attachments: BrowserUploadSources;
   readonly #isStopping: () => boolean;
-  readonly #hasTakeover: (agentId: string, threadId: string, tabId: string) => boolean;
+  readonly #takeoverBlockNote: (agentId: string, threadId: string, tabId: string) => string | null;
   #scope = Scope.makeUnsafe();
   readonly #roots = new Map<string, Map<string, BrowserUploadRoot[]>>();
   readonly #reservations = new Map<string, Map<symbol, BrowserUploadReservation>>();
@@ -128,7 +127,7 @@ export class BrowserUploads {
     this.#browser = options.browser;
     this.#attachments = options.attachments;
     this.#isStopping = options.isStopping;
-    this.#hasTakeover = options.hasTakeover;
+    this.#takeoverBlockNote = options.takeoverBlockNote;
   }
 
   readonly uploadFiles = Effect.fn("BrowserUploads.uploadFiles")(function* (
@@ -246,9 +245,10 @@ export class BrowserUploads {
                     if (!reservation || reservation.invalidated) {
                       throw new Error("The browser document changed while files were being staged.");
                     }
-                    if (this.#hasTakeover(agentId, params.threadId, tabId)) {
+                    const takeoverNote = this.#takeoverBlockNote(agentId, params.threadId, tabId);
+                    if (takeoverNote) {
                       reservation.invalidated = true;
-                      throw new Error(BROWSER_TAKEOVER_BLOCKS_TOOLS);
+                      throw new Error(takeoverNote);
                     }
                     if (inputId !== uploadTarget.inputId || documentId !== uploadTarget.documentId) {
                       reservation.invalidated = true;

@@ -123,7 +123,7 @@ function fitRuntimeSnapshot(snapshot: AgentRuntimeSnapshot): AgentRuntimeSnapsho
     snapshot.pendingPrompts.length + snapshot.pendingApprovals.length + snapshot.pendingBrowserTakeovers.length > 0
   ) {
     snapshot.attentionComplete = false;
-    if (snapshot.pendingBrowserTakeovers.length > 0) snapshot.pendingBrowserTakeovers.pop();
+    if (snapshot.pendingBrowserTakeovers.length > 0) snapshot.pendingBrowserTakeovers.shift();
     else if (snapshot.pendingApprovals.length > 0) snapshot.pendingApprovals.pop();
     else snapshot.pendingPrompts.pop();
   }

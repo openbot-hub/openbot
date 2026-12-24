@@ -56,9 +56,16 @@ export function withoutAttention(
 export function attentionByAgent(
   prompts: PendingAttentionPrompts,
   agents: readonly { id: string; threadId: string | null }[],
+  turnRuns: (agentId: string, turnId: string) => boolean,
 ): PendingAttentionPrompts {
   const byAgent: PendingAttentionPrompts = {};
-  for (const event of Object.values(prompts)) if (event) byAgent[attentionAgentId(event)] = event;
+  for (const event of Object.values(prompts)) {
+    if (!event) continue;
+    const agentId = attentionAgentId(event);
+    const waitsAfterItsTurn = event.type === "browser-takeover-requested" && !turnRuns(agentId, event.request.turnId);
+    if (waitsAfterItsTurn && byAgent[agentId]?.type === "prompt") continue;
+    byAgent[agentId] = event;
+  }
   for (const agent of agents) {
     const own = prompts[attentionKey(agent.id, agent.threadId)];
     if (own) byAgent[agent.id] = own;

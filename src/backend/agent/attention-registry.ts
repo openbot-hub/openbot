@@ -132,6 +132,7 @@ import {
   apiKeyPromptResult,
   apiKeyWaitingResult,
   approvalPermissions,
+  BROWSER_TAKEOVER_BLOCKS_TOOLS,
   browserTakeoverError,
   browserTakeoverExpiredResult,
   browserTakeoverLateNotes,
@@ -168,6 +169,7 @@ import {
   promptQuestionsProblem,
   promptResolution,
   questionPromptText,
+  ROUTINE_TAKEOVER_BLOCKS_TOOLS,
   type SavedLoginSkip,
   savedLoginWaitNote,
   secureSubmitAlertNote,
@@ -840,8 +842,13 @@ interface PendingBrowserTakeover {
   releaseAt: number;
   detached?: true;
   released?: LateAnswerTarget;
+  untilNextRun?: true;
   releasedExpiry?: ReturnType<typeof setTimeout>;
   subagent?: true;
+}
+
+function replaceableRoutineTakeover(pending: PendingBrowserTakeover, askingThreadId: string): boolean {
+  return pending.untilNextRun === true && !pending.submitting && pending.request.threadId !== askingThreadId;
 }
 
 function takeVaultWaitNote(pending: PendingBrowserTakeover): string | undefined {
@@ -944,6 +951,7 @@ export interface AttentionRegistryOptions {
   apiKeys?: AgentApiKeys | null | undefined;
   codexSubagentParent?(childThreadId: string): CodexSubagentParent | undefined;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
+  routineTakeoverTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
   userStoppedTurn?(agentId: string, publicThreadId: string, turnId: string): boolean;
   sendLateAnswer?(
     agentId: string,
@@ -1001,6 +1009,7 @@ export class AttentionRegistry {
   readonly #apiKeys: AgentApiKeys | null;
   readonly #codexSubagentParent: (childThreadId: string) => CodexSubagentParent | undefined;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
+  readonly #routineTakeoverTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
   readonly #userStoppedTurn: NonNullable<AttentionRegistryOptions["userStoppedTurn"]>;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
   readonly #takeoverAnswerDelivery: (deliveryId: string) => boolean;
@@ -1051,6 +1060,7 @@ export class AttentionRegistry {
     this.#promptDetached = options.promptDetached;
     this.#apiKeys = options.apiKeys ?? null;
     this.#lateAnswerTarget = options.lateAnswerTarget ?? (() => null);
+    this.#routineTakeoverTarget = options.routineTakeoverTarget ?? (() => null);
     this.#userStoppedTurn = options.userStoppedTurn ?? (() => false);
     this.#sendLateAnswer = options.sendLateAnswer ?? (() => undefined);
     this.#takeoverAnswerDelivery = options.takeoverAnswerDelivery ?? (() => false);
@@ -1213,11 +1223,15 @@ export class AttentionRegistry {
     }
   }
 
-  hasAttentionFor(agentId: string): boolean {
+  hasAttentionFor(agentId: string, laneTaskId: string | null = null): boolean {
     return (
       [...this.#prompts.values()].some((pending) => pending.agentId === agentId && !pending.keptAfterMessage) ||
       [...this.#approvals.values()].some((pending) => pending.approval.agentId === agentId) ||
-      [...this.#takeovers.values()].some((pending) => pending.request.agentId === agentId)
+      [...this.#takeovers.values()].some(
+        (pending) =>
+          pending.request.agentId === agentId &&
+          (!pending.untilNextRun || (laneTaskId !== null && pending.released?.taskId === laneTaskId)),
+      )
     );
   }
 
@@ -1392,11 +1406,16 @@ export class AttentionRegistry {
       .slice(0, remainingAttention)
       .map((pending) => compactRuntimeApproval(pending.approval));
     remainingAttention -= pendingApprovals.length;
-    const pendingBrowserTakeovers = [...this.#takeovers.values()]
-      .slice(0, remainingAttention)
-      .map((pending) => structuredClone(pending.request));
-    remainingAttention -= pendingBrowserTakeovers.length;
+    const takeovers = [...this.#takeovers.values()];
+    const chatTakeovers = takeovers.filter((pending) => !pending.untilNextRun).slice(0, remainingAttention);
+    remainingAttention -= chatTakeovers.length;
     const newestDetached = prompts.filter(leftTurn).reverse().slice(0, remainingAttention);
+    remainingAttention -= newestDetached.length;
+    const routineTakeovers = takeovers.filter((pending) => pending.untilNextRun);
+    const newestRoutineTakeovers = routineTakeovers.slice(Math.max(0, routineTakeovers.length - remainingAttention));
+    const pendingBrowserTakeovers = [...newestRoutineTakeovers, ...chatTakeovers].map((pending) =>
+      structuredClone(pending.request),
+    );
     const reported = new Set([...inTurn, ...newestDetached]);
     const pendingPrompts = prompts.filter((prompt) => reported.has(prompt));
     return { attentionComplete, pendingPrompts, pendingApprovals, pendingBrowserTakeovers };
@@ -1826,10 +1845,22 @@ export class AttentionRegistry {
     }
   }
 
-  browserTakeoverBlocks(agentId: string, threadId: string, tabId: string | undefined): boolean {
-    return [...this.#takeovers.values()].some(
+  browserTakeoverBlockNote(agentId: string, threadId: string, tabId: string | undefined): string | null {
+    const blocking = [...this.#takeovers.values()].filter(
       ({ request }) => request.agentId === agentId && (request.tabId === tabId || request.threadId === threadId),
     );
+    if (blocking.length === 0) return null;
+    return blocking.some((pending) => pending.untilNextRun)
+      ? ROUTINE_TAKEOVER_BLOCKS_TOOLS
+      : BROWSER_TAKEOVER_BLOCKS_TOOLS;
+  }
+
+  closeTakeoversOfEarlierRuns(agentId: string, publicThreadId: string): void {
+    for (const [requestId, pending] of this.#takeovers) {
+      if (!pending.untilNextRun || pending.submitting) continue;
+      if (pending.request.agentId !== agentId || pending.request.threadId !== publicThreadId) continue;
+      this.#resolveBrowserTakeover(requestId, pending, "cancel");
+    }
   }
 
   readonly respondToBrowserTakeover = Effect.fn("AttentionRegistry.respondToBrowserTakeover")(
@@ -2463,13 +2494,17 @@ export class AttentionRegistry {
       if (held.turnId === turnId) return held.result;
     }
     const waiting = [...this.#takeovers].find(([, pending]) => pending.request.tabId === tabId);
-    if (waiting) {
+    const movesRoutineCard =
+      waiting !== undefined &&
+      params.tool === "request_takeover" &&
+      replaceableRoutineTakeover(waiting[1], publicThreadId);
+    if (waiting && !movesRoutineCard) {
       const [waitingId, pending] = waiting;
       if (pending.released && pending.request.threadId === publicThreadId && pending.params.tool === params.tool) {
-        if (pending.params.turnId === turnId)
-          return browserTakeoverReleasedResult(params.tool, tabId, takeVaultWaitNote(pending));
+        if (pending.params.turnId === turnId) return this.#releasedResult(pending, takeVaultWaitNote(pending));
         const call = takeoverCall();
         delete pending.released;
+        delete pending.untilNextRun;
         clearTimeout(pending.releasedExpiry);
         pending.client = client;
         pending.providerRequestId = request.id;
@@ -2489,7 +2524,7 @@ export class AttentionRegistry {
         pending.params.turnId !== turnId ||
         pending.params.tool !== params.tool
       )
-        return browserTakeoverError(TAKEOVER_ALREADY_WAITING);
+        return browserTakeoverError(pending.untilNextRun ? ROUTINE_TAKEOVER_BLOCKS_TOOLS : TAKEOVER_ALREADY_WAITING);
       const call = takeoverCall();
       pending.client = client;
       pending.providerRequestId = request.id;
@@ -2505,7 +2540,7 @@ export class AttentionRegistry {
     if (params.tool === "submit_secret") {
       const url = websiteUrl(tab.url);
       if (url) this.#loginChecks.set(tabId, { threadId: publicThreadId, turnId, origin: url.origin });
-    } else if (tab.ownerAgentId === agentId && !isOneOf(BROWSER_TAKEOVER_REASONS, reason)) {
+    } else if (!movesRoutineCard && tab.ownerAgentId === agentId && !isOneOf(BROWSER_TAKEOVER_REASONS, reason)) {
       const started = Date.now();
       const next = yield* this.#checkLoginBeforeTakeover(
         tab,
@@ -2548,6 +2583,7 @@ export class AttentionRegistry {
       releaseAt: Date.now() + this.#userAnswerLimitMs,
       ...(request.subagent ? { subagent: true as const } : {}),
     };
+    if (waiting && movesRoutineCard) this.#resolveBrowserTakeover(waiting[0], waiting[1], "cancel");
     this.#takeovers.set(requestId, pending);
     const show = Effect.gen({ self: this }, function* () {
       const prepare = Effect.gen({ self: this }, function* () {
@@ -2661,18 +2697,36 @@ export class AttentionRegistry {
   #releaseBrowserTakeover(requestId: RequestId, pending: PendingBrowserTakeover): void {
     if (this.#takeovers.get(requestId) !== pending || pending.detached || pending.released) return;
     const answerCall = pending.resolve;
-    const target = this.#lateAnswerTarget(pending.request.agentId, pending.request.threadId);
-    if (!target) {
+    if (!this.#keepForLateAnswer(pending)) {
       pending.resolve = () => answerCall(browserTakeoverExpiredResult());
       this.#resolveBrowserTakeover(requestId, pending, "cancel");
       return;
     }
-    pending.released = target;
     pending.resolve = () => undefined;
-    this.#expireReleasedTakeoverLater(requestId, pending);
+    if (!pending.untilNextRun) this.#expireReleasedTakeoverLater(requestId, pending);
     this.#routines.markRunningForTurn(pending.request.turnId);
     this.#emitRuntimeSnapshot();
-    answerCall(browserTakeoverReleasedResult(pending.params.tool, pending.request.tabId, takeVaultWaitNote(pending)));
+    answerCall(this.#releasedResult(pending, takeVaultWaitNote(pending)));
+  }
+
+  #keepForLateAnswer(pending: PendingBrowserTakeover): boolean {
+    const { agentId, threadId } = pending.request;
+    const target = this.#lateAnswerTarget(agentId, threadId);
+    const routineTarget = target ? null : this.#routineTakeoverTarget(agentId, threadId);
+    if (routineTarget) pending.untilNextRun = true;
+    const kept = target ?? routineTarget;
+    if (!kept) return false;
+    pending.released = kept;
+    return true;
+  }
+
+  #releasedResult(pending: PendingBrowserTakeover, vaultSkipped?: string): DynamicToolResult {
+    return browserTakeoverReleasedResult(
+      pending.params.tool,
+      pending.request.tabId,
+      vaultSkipped,
+      pending.untilNextRun === true,
+    );
   }
 
   #expireReleasedTakeoverLater(
@@ -3819,12 +3873,10 @@ export class AttentionRegistry {
           pending.stopped
         )
           continue;
-        const target = this.#lateAnswerTarget(pending.request.agentId, pending.request.threadId);
-        if (!target) continue;
+        if (!this.#keepForLateAnswer(pending)) continue;
         const answerCall = pending.resolve;
-        pending.released = target;
         pending.resolve = () => undefined;
-        answerCall(browserTakeoverReleasedResult(pending.params.tool, pending.request.tabId));
+        answerCall(this.#releasedResult(pending));
       }
     if (changed) this.#emitRuntimeSnapshot();
   }

@@ -1351,6 +1351,9 @@ export function browserTakeoverResult(
 export const BROWSER_TAKEOVER_BLOCKS_TOOLS =
   "Browser tools are unavailable during user takeover. A browser card waits for the user in one of your chats. Tell the user in one short sentence to finish the browser step and select “I’m done” on that card, or “Cancel” to stop it. Do not call browser tools again until the user answers the card. When nobody answers, the card closes by itself within about one hour, and then the browser tools work again.";
 
+export const ROUTINE_TAKEOVER_BLOCKS_TOOLS =
+  "Browser tools are unavailable here. A routine run asked the user for a step in the browser, and its card still waits. Tell the user in one short sentence to finish that step and select “I’m done” on the card, or “Cancel” to stop it. The card stays open until the user answers it or the routine runs again. In a different chat, open the page in a new tab with open and continue there, or call request_takeover on this tab when the user must do the step: the card then moves to that chat.";
+
 export type SavedLoginSkip =
   | "unavailable"
   | "not-connected"
@@ -1400,11 +1403,19 @@ export function hiddenMcpToolWaitingResult(): DynamicToolResult {
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }
 
-export function browserTakeoverReleasedResult(tool: string, tabId: string, vaultSkipped?: string): DynamicToolResult {
+export function browserTakeoverReleasedResult(
+  tool: string,
+  tabId: string,
+  vaultSkipped?: string,
+  untilNextRun = false,
+): DynamicToolResult {
+  const closes = untilNextRun
+    ? "When nobody answers, the card closes when this routine runs again, with no message to you."
+    : "When nobody answers for one hour, the card closes by itself, with no message to you, and the browser tools work again.";
   const value = {
     status: "waiting",
     ...(vaultSkipped ? { vaultSkipped } : {}),
-    next: `The user has not finished yet. The card stays open for the user, and the browser tools of this chat stay unavailable until the user finishes. When nobody answers for one hour, the card closes by itself, with no message to you, and the browser tools work again. When the user finishes or cancels, the result arrives as the user's next message. Do not call ${tool} again for tab "${tabId}" in this turn. Tell the user in one short sentence that the browser waits for them, and end your turn unless other work does not need the browser.`,
+    next: `The user has not finished yet. The card stays open for the user, and the browser tools of this chat stay unavailable until the user finishes. ${closes} When the user finishes or cancels, the result arrives as the user's next message. Do not call ${tool} again for tab "${tabId}" in this turn. Tell the user in one short sentence that the browser waits for them, and end your turn unless other work does not need the browser.`,
   };
   return { success: true, contentItems: [{ type: "inputText", text: JSON.stringify(value) }] };
 }

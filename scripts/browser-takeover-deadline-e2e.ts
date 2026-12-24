@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { AgentEvent, BrowserTab, ConversationSnapshot } from "@openbot/contracts/ipc";
+import type { AgentEvent, AgentRuntimeSnapshot, BrowserTab, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { type UiBlockSpec, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
+import { translateFor } from "@openbot/i18n";
+import { DynamicIslandCoordinator } from "@openbot/team-client/dynamic-island-coordinator";
 import { Deferred, Effect, Schema } from "effect";
+import { type MobileThreadWait, reduceThreadWaits } from "../apps/mobile/src/features/workspace/model/thread-waits";
 import { NO_APPROVAL_AUTOMATION } from "../src/backend/agent/approval-automation";
 import { AttentionRegistry, type AttentionRegistryOptions } from "../src/backend/agent/attention-registry";
 import { ownerCardWaitingResult, vaultRequestFormSpec } from "../src/backend/agent/prompts";
@@ -23,6 +26,10 @@ import { EncryptedRecordStore } from "../src/main/password-managers/encrypted-re
 import { ProtonPassDriver, protonPassRecordSchema } from "../src/main/password-managers/proton-pass-driver";
 import { VaultService } from "../src/main/vault-service";
 import { VaultStore } from "../src/main/vault-store";
+import {
+  attentionByAgent,
+  reconcileAttentionPrompts,
+} from "../src/renderer/src/features/agents/agent-runtime-snapshot";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/browser-takeover-deadline-e2e");
 const AGENT = "agent-1";
@@ -905,7 +912,7 @@ try {
   const limitedEvents: AgentEvent[] = [];
   const limitedLog: string[] = [];
   const limitedRegistry = (
-    lateAnswerTarget: () => { taskId?: string } | null,
+    lateAnswerTarget: (agentId: string, threadId: string) => { taskId?: string } | null,
     extra: Partial<AttentionRegistryOptions> = {},
   ) =>
     new AttentionRegistry({
@@ -1098,7 +1105,11 @@ try {
     const answer = answerOf(await callOn(expiring, "request_takeover", "turn-expiry-1"));
     assert.equal(answer.status, "waiting");
     expiring.clearForTurn(THREAD, "turn-expiry-1", true);
-    assert.equal(expiring.browserTakeoverBlocks(AGENT, THREAD, "tab-new"), true, "the released card did not lock");
+    assert.notEqual(
+      expiring.browserTakeoverBlockNote(AGENT, THREAD, "tab-new"),
+      null,
+      "the released card did not lock",
+    );
     await withinFiveSeconds(inputChecked, "the released card was never checked for expiry");
     await Promise.resolve();
     assert.equal(expiring.runtimeAttention().pendingBrowserTakeovers.length, 1, "the card closed on a user at work");
@@ -1106,11 +1117,342 @@ try {
     assert(inputAt !== undefined);
     assert(Date.now() - inputAt >= USER_ANSWER_LIMIT_MS, "the card closed before the limit after the last input");
     assert.equal(expiring.runtimeAttention().pendingBrowserTakeovers.length, 0, "the card stayed open");
-    assert.equal(expiring.browserTakeoverBlocks(AGENT, THREAD, "tab-new"), false, "the chat stayed locked");
-    assert.equal(expiring.browserTakeoverBlocks(AGENT, THREAD, TAB), false, "the tab stayed locked");
+    assert.equal(expiring.browserTakeoverBlockNote(AGENT, THREAD, "tab-new"), null, "the chat stayed locked");
+    assert.equal(expiring.browserTakeoverBlockNote(AGENT, THREAD, TAB), null, "the tab stayed locked");
     assert.equal(releasedAnswers.length, late, "the expiry started a new turn for the agent");
     assert(limitedLog.includes(`expired-end:${TAB}`), "the takeover of the tab did not end");
     return { answer, resolved: expiryEvents.filter((event) => event.type === "browser-takeover-resolved").length };
+  });
+
+  await step("a card of a routine run waits past the hour, and the next run closes it", async () => {
+    const routineEvents: AgentEvent[] = [];
+    const routineCards = limitedRegistry(() => null, {
+      routineTakeoverTarget: () => ({ taskId: "routine-task" }),
+      releasedTakeoverLimitMs: 0,
+      emit: (event) => routineEvents.push(event),
+    });
+    const cards = () => routineCards.runtimeAttention().pendingBrowserTakeovers;
+    const closed = () => routineEvents.filter((event) => event.type === "browser-takeover-resolved").length;
+    const late = releasedAnswers.length;
+    const first = answerOf(await callOn(routineCards, "request_takeover", "routine-night-1"));
+    assert.equal(first.status, "waiting");
+    assert.match(first.next ?? "", /closes when this routine runs again/);
+    assert.doesNotMatch(first.next ?? "", /hour/);
+    routineCards.clearForTurn(THREAD, "routine-night-1", true);
+    await new Promise<void>((done) => setTimeout(done, 0));
+    assert.equal(cards().length, 1, "the hour of the chat closed the card of the routine");
+    assert.equal(closed(), 0, "the notification of the waiting card was withdrawn");
+    assert.equal(routineCards.hasAttentionFor(AGENT), false, "the waiting card holds the other chats of the agent");
+    assert.equal(routineCards.hasAttentionFor(AGENT, "other-task"), false, "the card holds a different thread");
+    assert.equal(routineCards.hasAttentionFor(AGENT, "routine-task"), true, "the routine goes on past its own card");
+    assert.match(routineCards.browserTakeoverBlockNote(AGENT, "other-chat", TAB) ?? "", /open the page in a new tab/);
+    assert.equal(routineCards.browserTakeoverBlockNote(AGENT, "other-chat", "other-tab"), null);
+    routineCards.closeTakeoversOfEarlierRuns(AGENT, "other-chat");
+    assert.equal(cards().length, 1, "a run in a different thread closed the card");
+    routineCards.closeTakeoversOfEarlierRuns(AGENT, THREAD);
+    assert.equal(cards().length, 0, "the next run left the old card");
+    assert.equal(closed(), 1, "the old notification stayed");
+    assert.equal(releasedAnswers.length, late, "the next run started a turn for the old card");
+
+    for (const decision of ["complete", "cancel"] as const) {
+      const turnId = `routine-night-${decision}`;
+      assert.equal(answerOf(await callOn(routineCards, "request_takeover", turnId)).status, "waiting");
+      routineCards.clearForTurn(THREAD, turnId, true);
+      const requestId = cards()[0]?.requestId;
+      assert(requestId !== undefined);
+      await runCauseEffect(routineCards.respondToBrowserTakeover({ requestId, decision }));
+      assert.equal(cards().length, 0);
+    }
+    assert.equal(releasedAnswers.length, late + 2, "a late answer did not reach the agent once");
+
+    await callOn(limited, "request_takeover", "turn-chat-card");
+    limited.clearForTurn(THREAD, "turn-chat-card", true);
+    limited.closeTakeoversOfEarlierRuns(AGENT, THREAD);
+    assert.equal(limitedCards().length, 1, "a routine run closed the card of a chat");
+    limited.cancelReleasedTakeovers(AGENT, THREAD);
+    return { first, lateAnswers: releasedAnswers.slice(late) };
+  });
+
+  await step("a chat that asks for the tab of a waiting routine card gets its own card", async () => {
+    const chatThread = "chat-thread";
+    const moveEvents: AgentEvent[] = [];
+    let loginReads = 0;
+    let checkReads = 0;
+    const shared = limitedRegistry((_agentId, threadId) => (threadId === chatThread ? {} : null), {
+      conversation: {
+        agentForThread: () => AGENT,
+        publicThreadId: (_agentId, threadId) => threadId,
+        ensureSnapshot: () => snapshot,
+        emitConversation: () => {},
+      },
+      browser: {
+        listTabs: () => tabs,
+        toolCanUseTab: () => true,
+        untriedCheckHost: () => {
+          checkReads += 1;
+          return undefined;
+        },
+        beginTakeover: () => Effect.succeed(false),
+        endTakeover: () => {},
+      },
+      passwordVault: {
+        connected: () => true,
+        loginsFor: () => {
+          loginReads += 1;
+          return Effect.succeed([]);
+        },
+        secretFor: () => Effect.succeed(VAULT_SECRET),
+      },
+      securityChecks: { needed: () => true, approve: () => {} },
+      routineTakeoverTarget: () => ({ taskId: "routine-task" }),
+      emit: (event) => moveEvents.push(event),
+    });
+    const ask = (tool: "request_takeover" | "submit_secret", threadId: string, turnId: string) => {
+      const id = nextRequest++;
+      return runCauseEffect(
+        shared.surfaceBrowserTakeover(client, {
+          id,
+          method: "item/tool/call",
+          params: {
+            threadId,
+            turnId,
+            callId: `call-${id}`,
+            namespace: "openbot_browser",
+            tool,
+            arguments: { tabId: TAB, method: "password" },
+          },
+        }),
+      );
+    };
+    const cards = () => shared.runtimeAttention().pendingBrowserTakeovers;
+    const cardThreads = () => cards().map((card) => card.threadId);
+    const late = releasedAnswers.length;
+    assert.equal(answerOf(await ask("request_takeover", THREAD, "routine-waits")).status, "waiting");
+    shared.clearForTurn(THREAD, "routine-waits", true);
+    moveEvents.length = 0;
+
+    const secret = answerOf(await ask("submit_secret", chatThread, "chat-secret"));
+    assert.equal(secret.success, false);
+    assert.match(secret.next ?? "", /call request_takeover on this tab/);
+    assert.deepEqual(cardThreads(), [THREAD], "a refused password request closed the card of the routine");
+    assert.equal(moveEvents.length, 0, "a refused password request withdrew the notification");
+
+    const readsBefore = [loginReads, checkReads];
+    const asked = ask("request_takeover", chatThread, "chat-asks");
+    await withinFiveSeconds(
+      (async () => {
+        while (!moveEvents.some((event) => event.type === "browser-takeover-requested"))
+          await new Promise<void>((done) => setTimeout(done, 1));
+      })(),
+      "the request of the chat showed no card",
+    );
+    assert.deepEqual(
+      moveEvents.map((event) => event.type),
+      ["browser-takeover-resolved", "browser-takeover-requested"],
+    );
+    assert.deepEqual(cardThreads(), [chatThread]);
+    assert.deepEqual([loginReads, checkReads], readsBefore, "a check ran before the card moved");
+
+    const refused = answerOf(await ask("request_takeover", THREAD, "routine-second"));
+    assert.equal(refused.success, false, "a routine run took the card of a chat");
+    const requestId = cards()[0]?.requestId;
+    assert(requestId !== undefined);
+    await runCauseEffect(shared.respondToBrowserTakeover({ requestId, decision: "complete" }));
+    assert.equal(answerOf(await asked).status, "completed");
+    assert.equal(cards().length, 0);
+    assert.equal(releasedAnswers.length, late, "the replaced card sent an answer to the routine");
+    return { secret: secret.next, refused: refused.next };
+  });
+
+  await step("waiting routine cards leave room for the requests of the chats", async () => {
+    const chatThread = "chat-thread";
+    const manyTabs = [1, 2, 3, 4, 5].map(
+      (index): BrowserTab => ({
+        id: `tab-many-${index}`,
+        title: "Check",
+        url: "https://example.test/check",
+        loading: false,
+        ownerThreadId: THREAD,
+        ownerAgentId: AGENT,
+      }),
+    );
+    const full = limitedRegistry((_agentId, threadId) => (threadId === chatThread ? {} : null), {
+      conversation: {
+        agentForThread: () => AGENT,
+        publicThreadId: (_agentId, threadId) => threadId,
+        ensureSnapshot: () => snapshot,
+        emitConversation: () => {},
+      },
+      browser: {
+        listTabs: () => manyTabs,
+        toolCanUseTab: () => true,
+        beginTakeover: () => Effect.succeed(false),
+        endTakeover: () => {},
+      },
+      routineTakeoverTarget: (_agentId, threadId) => ({ taskId: threadId }),
+    });
+    type ToolInput = { tabId: string } | { questions: { id: string; header: string; question: string }[] };
+    const request = (threadId: string, turnId: string, tool: string, input: ToolInput, namespace: string) => {
+      const id = nextRequest++;
+      return {
+        id,
+        method: "item/tool/call",
+        params: { threadId, turnId, callId: `call-${id}`, namespace, tool, arguments: input },
+      };
+    };
+    const takeOver = (threadId: string, turnId: string, tabId: string) =>
+      runCauseEffect(
+        full.surfaceBrowserTakeover(
+          client,
+          request(threadId, turnId, "request_takeover", { tabId }, "openbot_browser"),
+        ),
+      );
+    const question = request(
+      chatThread,
+      "chat-question",
+      "ask_user",
+      { questions: [{ id: "q1", header: "Plan", question: "Which plan?" }] },
+      "openbot",
+    );
+    full.surfaceDynamicPrompt(client, question);
+    await client.answered(question.id);
+    for (const index of [1, 2, 3, 4]) {
+      const turnId = `routine-many-${index}`;
+      assert.equal(answerOf(await takeOver(`routine-thread-${index}`, turnId, `tab-many-${index}`)).status, "waiting");
+      full.clearForTurn(`routine-thread-${index}`, turnId, true);
+    }
+    const asked = takeOver(chatThread, "chat-many", "tab-many-5");
+    await withinFiveSeconds(
+      (async () => {
+        while (!full.runtimeAttention().pendingBrowserTakeovers.some((card) => card.threadId === chatThread))
+          await new Promise<void>((done) => setTimeout(done, 1));
+      })(),
+      "the waiting routine cards hid the card of the chat",
+    );
+    const attention = full.runtimeAttention();
+    assert.deepEqual(
+      attention.pendingBrowserTakeovers.map((card) => card.threadId),
+      ["routine-thread-3", "routine-thread-4", chatThread],
+    );
+    assert.equal(attention.pendingPrompts.length, 1, "the waiting routine cards hid the question of the chat");
+    assert.equal(attention.attentionComplete, false);
+    const requestId = attention.pendingBrowserTakeovers.at(-1)?.requestId;
+    assert(requestId !== undefined);
+    await runCauseEffect(full.respondToBrowserTakeover({ requestId, decision: "complete" }));
+    await asked;
+    return attention.pendingBrowserTakeovers;
+  });
+
+  await step("the clients keep a waiting routine card behind a question and after its run", async () => {
+    const translate = translateFor("en");
+    const routineCard = { requestId: "routine-card", agentId: AGENT, threadId: "routine", turnId: "ended", tabId: TAB };
+    const chatCard = { requestId: "chat-card", agentId: AGENT, threadId: THREAD, turnId: "running", tabId: TAB };
+    const prompt = {
+      requestId: "chat-question",
+      agentId: AGENT,
+      threadId: THREAD,
+      turnId: "asked",
+      questions: [{ id: "q1", header: "Plan", question: "Which plan?", options: null, isSecret: false }],
+    };
+    const island = (extra: Partial<AgentRuntimeSnapshot>) => {
+      const coordinator = new DynamicIslandCoordinator(() => ({
+        taskWorking: "",
+        questionHeader: "",
+        questionText: "",
+        optionFallback: String,
+        takeoverTitle: "",
+        takeoverDetail: "",
+        failureTitle: "",
+        failureDetail: "",
+        approvalCommand: "",
+        approvalFileChange: "",
+        approvalPermissions: "",
+        errorMessage: () => translate("app.errorStatus.browserTakeover"),
+      }));
+      const runtime: AgentRuntimeSnapshot = {
+        agents: [
+          {
+            id: AGENT,
+            name: "Agent",
+            notifications: true,
+            preview: "",
+            updatedAt: null,
+            avatarSeed: "agent",
+            avatarHue: null,
+            avatarUrl: null,
+          },
+        ],
+        activeTurns: [],
+        work: [],
+        latestMessages: [],
+        attentionComplete: true,
+        pendingPrompts: [],
+        pendingApprovals: [],
+        pendingBrowserTakeovers: [],
+        failedTurns: [],
+        ...extra,
+      };
+      coordinator.applyEvent({ serverId: "local", event: { type: "runtime-snapshot", snapshot: runtime } }, "local");
+      const shown = coordinator.presentation(["local"]);
+      return shown.mode === "question" || shown.mode === "takeover"
+        ? `${shown.mode}:${shown.item.requestId}`
+        : shown.mode;
+    };
+    const activeTurns = [{ agentId: AGENT, threadId: THREAD, turnId: "running" }];
+    const shown = {
+      alone: island({ pendingBrowserTakeovers: [routineCard] }),
+      withQuestion: island({ pendingPrompts: [prompt], pendingBrowserTakeovers: [routineCard] }),
+      withChatCard: island({ activeTurns, pendingBrowserTakeovers: [routineCard, chatCard] }),
+      runningOverQuestion: island({ activeTurns, pendingPrompts: [prompt], pendingBrowserTakeovers: [chatCard] }),
+    };
+    assert.deepEqual(shown, {
+      alone: "takeover:routine-card",
+      withQuestion: "question:chat-question",
+      withChatCard: "takeover:chat-card",
+      runningOverQuestion: "takeover:chat-card",
+    });
+
+    const desktop = (takeovers: (typeof routineCard)[], questions: (typeof prompt)[] = []) => {
+      const prompts = reconcileAttentionPrompts(
+        {},
+        { attentionComplete: true, pendingPrompts: questions, pendingBrowserTakeovers: takeovers },
+        {},
+      );
+      const event = attentionByAgent(
+        prompts,
+        [{ id: AGENT, threadId: THREAD }],
+        (_agentId, turnId) => turnId === "running",
+      )[AGENT];
+      return event?.type === "prompt" ? event.requestId : event?.request.requestId;
+    };
+    const sideCard = { ...chatCard, requestId: "side-card", threadId: "side" };
+    const olderRoutineCard = { ...routineCard, requestId: "older-routine-card", threadId: "older-routine" };
+    const sideQuestion = { ...prompt, threadId: "side-question" };
+    assert.equal(desktop([olderRoutineCard, routineCard, sideCard]), "side-card");
+    assert.equal(desktop([olderRoutineCard, routineCard]), "routine-card");
+    assert.equal(desktop([routineCard], [sideQuestion]), "chat-question", "a routine card hid a question");
+    assert.equal(desktop([sideCard], [sideQuestion]), "side-card", "a card of a running turn lost its place");
+    assert.equal(desktop([chatCard, sideCard]), "chat-card", "the main chat lost its place");
+
+    let waits: readonly MobileThreadWait[] = [];
+    const phone = (event: AgentEvent) => {
+      waits = reduceThreadWaits(waits, event, () => true);
+      return waits.length;
+    };
+    assert.equal(phone({ type: "browser-takeover-requested", request: routineCard }), 1);
+    assert.equal(
+      phone({ type: "turn-completed", agentId: AGENT, threadId: "routine", turnId: "ended", status: "completed" }),
+      1,
+      "the end of the run removed the card from the phone",
+    );
+    const listed = { id: "task", agentId: AGENT, threadId: "routine", title: "Check", closedAt: null };
+    const finished = { ...listed, state: "finished" };
+    const tasksChanged: AgentEvent = JSON.parse(
+      JSON.stringify({ type: "agent-tasks-changed", snapshot: { agentId: AGENT, tasks: [finished] } }),
+    );
+    assert.equal(phone(tasksChanged), 1, "the finished thread removed the card from the phone");
+    assert.equal(phone({ type: "browser-takeover-resolved", agentId: AGENT, requestId: "routine-card" }), 0);
+    return shown;
   });
 
   await step("a message of a script closes a released card and leaves an open question", async () => {

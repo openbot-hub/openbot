@@ -66,6 +66,7 @@ const QUIET_MARK = "QUIET-CHECK";
 const SUBAGENT_MARK = "SUBAGENT-RUN";
 const TASK_START_MARK = "START-LOG-TASK";
 const TASK_BRIEF_MARK = "LOG-TASK-BRIEF";
+const TAKEOVER_MARK = "TAKEOVER-CHECK";
 const CHANNEL_REQUEST_MARK = "CHANNEL-REQUEST";
 const CHANNEL_ROUTINE_MARK = "CHANNEL-MAIL-CHECK";
 const vaultFixture = {
@@ -75,7 +76,10 @@ const vaultFixture = {
   authenticator: "739182",
   tabId: "routine-tab",
 };
-const browserStep = <T extends object>(tool: "open" | "list_logins" | "submit_secret", args: T) => ({
+const browserStep = <T extends object>(
+  tool: "open" | "list_logins" | "submit_secret" | "request_takeover",
+  args: T,
+) => ({
   tool: "tool_call",
   arguments: { name: `openbot_browser.${tool}`, arguments: args },
 });
@@ -98,6 +102,12 @@ const vaultSteps = [
   submitLogin("password", "#secret"),
   submitLogin("authenticator", "#secret"),
   submitLogin("password", "#secret", "#code"),
+];
+
+const takeoverSteps = [
+  browserStep("open", { url: vaultFixture.origin }),
+  browserStep("request_takeover", { tabId: vaultFixture.tabId }),
+  browserStep("request_takeover", { tabId: vaultFixture.tabId }),
 ];
 
 const FAKE_CODEX = `#!/usr/bin/env node
@@ -293,7 +303,7 @@ const answer = (message) => {
         { tool: "start_task", arguments: { title: "Check the logs", brief: ${JSON.stringify(TASK_BRIEF_MARK)} + ": check the logs after the alert and report." } },
       ] : briefed ? [
         { tool: "await_event", arguments: { note: "Log check runs." } },
-      ] : [];
+      ] : current.includes(${JSON.stringify(TAKEOVER_MARK)}) ? ${JSON.stringify(takeoverSteps)} : [];
       return callNext({ calls, finish, threadId: params.threadId, turnId });
     }
     case "turn/interrupt": {
@@ -389,6 +399,7 @@ const unused = () => Effect.die(new Error("Not used by this check."));
 const tabs = new Map<string, BrowserTab>();
 const fills: string[] = [];
 let takeoverRequests = 0;
+let browserChanged: Parameters<AgentBrowserHost["onChanged"]>[0] = () => {};
 const browser: AgentBrowserHost = {
   listTabs: () => Array.from(tabs.values()),
   toolCanUseTab(params, tabId) {
@@ -427,7 +438,7 @@ const browser: AgentBrowserHost = {
       };
     });
   },
-  beginTakeover: unused,
+  beginTakeover: () => Effect.succeed(false),
   endTakeover: () => {},
   resolveUploadTarget: unused,
   handleDynamicTool(params) {
@@ -448,7 +459,10 @@ const browser: AgentBrowserHost = {
   },
   userControlTabFor: () => null,
   awaitUserControlRelease: unused,
-  onChanged: () => () => {},
+  onChanged: (listener) => {
+    browserChanged = listener;
+    return () => {};
+  },
   onControlChanged: () => () => {},
   onDocumentChanged: () => () => {},
   clearControls: () => {},
@@ -487,8 +501,93 @@ function pass(name: string, condition: boolean, detail?: string) {
   assert.ok(condition, detail ? `${name}: ${detail}` : name);
 }
 
+async function checkLateBrowserSteps(): Promise<void> {
+  const profile = join(root, "late-browser-steps");
+  const host = openHost(profile, 200);
+  const cards: AgentEvent[] = [];
+  const errors: string[] = [];
+  host.agents.on("event", (event: AgentEvent) => {
+    if (event.type === "browser-takeover-requested" || event.type === "browser-takeover-resolved") cards.push(event);
+    if (event.type === "error") errors.push(event.code);
+  });
+  const waiting = () => host.agents.getRuntimeSnapshot().pendingBrowserTakeovers;
+  try {
+    await runCauseEffect(host.agents.initialize());
+    const agent = await runCauseEffect(
+      host.agents.createAgent({
+        name: "Night",
+        description: "Checks a site at night.",
+        avatarSeed: "night",
+        avatarHue: null,
+        initialMessage: "Hello.",
+      }),
+    );
+    const startRun = async (name: string) => {
+      const routine = host.agents.createRoutine({
+        agentId: agent.id,
+        name,
+        instruction: `${TAKEOVER_MARK} ${name}`,
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "00:00" },
+      });
+      const again = async () => {
+        const run = await runCauseEffect(host.agents.testRoutine({ agentId: agent.id, routineId: routine.id }));
+        await waitFor(
+          `the run of ${name}`,
+          () =>
+            host.agents
+              .listRoutineRuns({ agentId: agent.id, routineId: routine.id })
+              .find((entry) => entry.id === run.id)?.status === "succeeded",
+        );
+      };
+      await again();
+      const thread = () => host.agents.listTasks(agent.id).tasks.find((task) => task.routineId === routine.id);
+      return { again, thread };
+    };
+
+    const answered = await startRun("Answered in the morning");
+    pass(
+      "The browser card of a finished routine run stays open with its thread",
+      waiting().length === 1 && cards.length === 1 && answered.thread()?.state !== "closed",
+    );
+    await answered.again();
+    pass(
+      "The next run closes the old browser card and asks again",
+      waiting().length === 1 &&
+        cards.map((event) => event.type).join() ===
+          "browser-takeover-requested,browser-takeover-resolved,browser-takeover-requested",
+    );
+    const threadId = answered.thread()?.threadId;
+    const requestId = waiting()[0]?.requestId;
+    assert.ok(threadId && requestId !== undefined);
+    const turnsBefore = fakeEntries().filter((entry) => entry.method === "turn/start").length;
+    await runCauseEffect(host.agents.respondToBrowserTakeover({ requestId, decision: "complete" }));
+    const lateTurn = await waitFor(
+      "the turn of the late answer",
+      () => fakeEntries().filter((entry) => entry.method === "turn/start")[turnsBefore],
+    );
+    pass(
+      "A late I'm done continues the work in the routine thread",
+      host.agents.listTasks(agent.id).tasks.find((task) => task.threadId === threadId)?.state !== "closed" &&
+        Boolean(lateTurn.text?.includes(vaultFixture.tabId)) &&
+        !errors.includes("late_answer_failed"),
+    );
+
+    const ignored = await startRun("Never answered");
+    pass("An unopened routine thread waits for its browser card", ignored.thread()?.state !== "closed");
+    tabs.clear();
+    browserChanged([], null);
+    await waitFor("the archive after the card closed", () => ignored.thread()?.state === "closed");
+    pass("The unopened routine thread is archived after its card closes", waiting().length === 0);
+  } finally {
+    await runCauseEffect(host.agents.stop()).catch(() => {});
+    host.database.close();
+  }
+}
+
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
-function openHost(profile = userData) {
+function openHost(profile = userData, userAnswerLimitMs?: number) {
   const database = new OpenBotDatabase(profile);
   const store = new AgentStore(profile, home, database);
   const mailbox = new MailboxStore(profile, store.sharedRoot, store.database);
@@ -497,6 +596,7 @@ function openHost(profile = userData) {
     mailbox,
     browser,
     preferredProvider: "codex",
+    ...(userAnswerLimitMs === undefined ? {} : { userAnswerLimitMs }),
     passwordVault: {
       connected: () => true,
       loginsFor: (origin) => {
@@ -1918,6 +2018,8 @@ try {
       channelRoutineTurn.before?.method === "app/installed" &&
       requestTurn.before?.method !== "app/installed",
   );
+
+  await checkLateBrowserSteps();
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -201,6 +201,7 @@ export interface DrainHooks {
   stoppedTurnBlocks(agentId: string): boolean;
   waitsForStoppedTurn(agentId: string): boolean;
   waitsForPersonInTurn(agentId: string, turnId: string): boolean;
+  routineRunStarts(agentId: string, threadId: string): void;
 }
 
 export interface TaskLanes {
@@ -1414,6 +1415,7 @@ export class DrainScheduler {
         this.#mailboxSync.emitQueue(agent.id);
         return;
       }
+      if (routineRun) this.#hooks.routineRunStarts(agent.id, this.#conversation.publicThreadId(agent.id, threadId));
 
       const agentNames = agentNamesById(this.#store.list());
       const tags = this.#hooks.tagReferences(agent.id, this.#conversation.publicThreadId(agent.id, threadId));
