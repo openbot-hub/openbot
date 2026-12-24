@@ -566,20 +566,20 @@ export class HistoryTools {
     };
     const found: Array<{ conversation: SearchConversation; page: SearchPage }> = [];
     let currentCursor: string | null = null;
-    const unread: SearchConversation[] = [];
+    const pages = new Map<SearchConversation, SearchPage | null>();
     const waiting: WaitingEntry[] = [];
     for (const [index, conversation] of ordered.entries()) {
       if (found.length > limit) break;
       const reserved = SEARCH_SCAN_ROWS * (ordered.length - index - 1);
       const scanBudget = Math.max(SEARCH_SCAN_ROWS, SEARCH_SCAN_BUDGET - result.searched - reserved);
       const page = yield* read(conversation, 1, scanBudget);
+      pages.set(conversation, page);
       if (page === null) continue;
       result.searched += page.searched ?? 0;
       if (conversation.threadId === currentThreadId) currentCursor = page.nextCursor;
       if (conversation.taskId !== null)
         for (const entry of page.waiting ?? []) waiting.push({ taskId: conversation.taskId, ...entry });
       if (page.messages.length > 0) found.push({ conversation, page });
-      else if (page.nextCursor !== null) unread.push(conversation);
     }
     const shown = found.slice(0, limit);
     let spare = limit - shown.length;
@@ -592,17 +592,11 @@ export class HistoryTools {
       if (page === null || page.messages.length === 0) continue;
       result.searched += (page.searched ?? 0) - searched;
       item.page = page;
+      pages.set(item.conversation, page);
       spare -= page.messages.length - 1;
     }
-    const unfinished = [
-      ...found.filter((item) => item.page.nextCursor !== null).map((item) => item.conversation),
-      ...unread,
-    ];
-    result.more = capped || found.length > limit || unfinished.length > 0;
-    const partlySearched = unfinished.flatMap(({ taskId, threadId }) =>
-      taskId === null || threadId === currentThreadId ? [] : [taskId],
-    );
-    if (partlySearched.length > 0) result.partlySearched = partlySearched;
+    result.more =
+      capped || found.length > limit || [...pages.values()].some((page) => page !== null && page.nextCursor !== null);
     const entries = [
       ...shown.map((item) => ({ item, message: item.page.messages[0] })),
       ...shown.flatMap((item) => item.page.messages.slice(1).map((message) => ({ item, message }))),
@@ -615,10 +609,21 @@ export class HistoryTools {
       result.waiting = waiting.slice(0, WAITING_ENTRIES);
       result.waitingNote = WAITING_HINT;
     }
-    result.messages = entries.map(entry);
+    const showEntries = () => {
+      result.messages = entries.map(entry);
+      const shownMessages = new Set(entries.map(({ message }) => message));
+      const partlySearched = ordered.flatMap((conversation) => {
+        const page = pages.get(conversation);
+        if (page === null || conversation.taskId === null || conversation.threadId === currentThreadId) return [];
+        const whole = page?.nextCursor === null && page.messages.every((message) => shownMessages.has(message));
+        return whole ? [] : [conversation.taskId];
+      });
+      if (partlySearched.length > 0) result.partlySearched = partlySearched;
+    };
+    showEntries();
     while (JSON.stringify(openBotToolResult(result)).length > SEARCH_ALL_CHARACTERS && result.messages.length > 1) {
-      result.messages.pop();
       entries.pop();
+      showEntries();
       result.more = true;
     }
     const currentItem = shown.find((item) => item.conversation.threadId === currentThreadId);
