@@ -994,7 +994,7 @@ until the move starts and ends.
 
 Cloudflare runs a maintenance task once each day. The task removes:
 
-- sign-in challenges after they expire or are consumed;
+- sign-in challenges one day after they expire. A challenge expires 60 minutes after the request;
 - account sessions after they are revoked (older already-expired sessions are also removed);
 - team authentication tickets after they expire or are consumed;
 - rate-limit records after their 15-minute window ends.
