@@ -62,10 +62,10 @@ async function windowShowsControls(debugPort: number, rendererPort: number, owne
   }
 }
 
-async function within<T>(work: Promise<T>, milliseconds: number, late: T): Promise<T> {
+async function settlesTrueWithin(work: Promise<boolean>, milliseconds: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<T>((settle) => {
-    timer = setTimeout(() => settle(late), milliseconds);
+  const limit = new Promise<boolean>((settle) => {
+    timer = setTimeout(() => settle(false), milliseconds);
   });
   try {
     return await Promise.race([work, limit]);
@@ -82,7 +82,7 @@ async function readAppState(record: DevStackRecord, service: DevAppService): Pro
   const urls = await readPageUrls(debugPort);
   if (urls === null) return "no-reply";
   if (!urls.some((url) => isMainAppUrl(url, rendererPort))) return "no-window";
-  const usable = await within(windowShowsControls(debugPort, rendererPort, owner.pid), WINDOW_LIMIT_MS, false);
+  const usable = await settlesTrueWithin(windowShowsControls(debugPort, rendererPort, owner.pid), WINDOW_LIMIT_MS);
   return usable ? "ready" : "no-window";
 }
 

@@ -75,9 +75,12 @@ interface Row {
   readonly judged: boolean;
 }
 
+type BaselineRule = "days as newest" | "most computers";
+
 interface Report {
   readonly generatedAt: string;
   readonly previous: string;
+  readonly baselineRule: BaselineRule;
   readonly predecessor: string | null;
   readonly next: string;
   readonly nextFirstSeen: string;
@@ -508,7 +511,10 @@ function loopRows(all: readonly ErrorCounts[], versions: Compared, nextTurns: nu
         };
       }),
     )
-    .filter((row) => (row.next ?? 0) > LOOP_EVENT_SHARE && row.nextN >= nextTurns * LOOP_EVENTS_PER_TURN)
+    .filter(
+      (row) =>
+        (row.next ?? 0) > LOOP_EVENT_SHARE && row.nextN >= Math.max(MIN_ERRORS, nextTurns * LOOP_EVENTS_PER_TURN),
+    )
     .sort((a, b) => b.nextN - a.nextN)
     .slice(0, MAX_ERROR_ROWS);
 }
@@ -569,12 +575,18 @@ function verdict(report: Report): string {
   return `Regression: ${names.join(", ")}`;
 }
 
+const BASELINE_REASON: Record<BaselineRule, (next: string) => string> = {
+  "days as newest": (next) => `is the newest release before ${next} with ${BASELINE_DAYS} days as the newest release`,
+  "most computers": (next) =>
+    `has the most computers of the releases before ${next}, because none of them was the newest release for ${BASELINE_DAYS} days`,
+};
+
 function summary(report: Report): string {
   const early = report.early ? `, early sample: first seen ${report.nextFirstSeen.slice(0, 10)}` : "";
   const predecessor =
     report.predecessor === null
       ? ""
-      : `\n${report.previous} is the newest release before ${report.next} with ${BASELINE_DAYS} days as the newest release. (${report.predecessor}) is the release directly before, for information only.`;
+      : `\n${report.previous} ${BASELINE_REASON[report.baselineRule](report.next)}. (${report.predecessor}) is the release directly before, for information only.`;
   return `Release regression check: ${report.next} against ${report.previous} (last ${WINDOW_DAYS} days, production${early})${predecessor}
 ${verdict(report)}. "!" regression, "?" to watch, "~" not judged yet.`;
 }
@@ -807,17 +819,17 @@ function utcTime(dateTime: string): number {
   return Date.parse(`${dateTime.replace(" ", "T")}Z`);
 }
 
-function pickBaseline(newestFirst: readonly Release[]): Release | undefined {
+function pickBaseline(newestFirst: readonly Release[]): { release: Release; rule: BaselineRule } | null {
   const [, ...older] = newestFirst;
   const daysAsNewest = (index: number) => {
     const follower = newestFirst[index];
     const release = older[index];
     return follower && release ? (utcTime(follower.firstSeen) - utcTime(release.firstSeen)) / DAY_MS : 0;
   };
-  return (
-    older.find((_, index) => daysAsNewest(index) >= BASELINE_DAYS) ??
-    older.toSorted((a, b) => b.computers - a.computers)[0]
-  );
+  const established = older.find((_, index) => daysAsNewest(index) >= BASELINE_DAYS);
+  if (established) return { release: established, rule: "days as newest" };
+  const [mostUsed] = older.toSorted((a, b) => b.computers - a.computers);
+  return mostUsed ? { release: mostUsed, rule: "most computers" } : null;
 }
 
 async function buildReport(connection: Connection): Promise<Report | null> {
@@ -828,13 +840,13 @@ async function buildReport(connection: Connection): Promise<Report | null> {
   const baseline = pickBaseline(history);
   if (!newest || !before || !baseline) return null;
   const next = newest.version;
-  const previous = baseline.version;
+  const previous = baseline.release.version;
   const nextFirstSeen = newest.firstSeen;
   const predecessor = before.version === previous ? null : before.version;
   const pair: Compared = { previous, predecessor, next };
   const both: Releases = {
     versions: [previous, ...(predecessor === null ? [] : [predecessor]), next],
-    since: baseline.firstSeen.slice(0, 19),
+    since: baseline.release.firstSeen.slice(0, 19),
   };
   const turns = await query(turnSql(both));
   const startup = await query(startupSql(both));
@@ -866,6 +878,7 @@ async function buildReport(connection: Connection): Promise<Report | null> {
   return {
     generatedAt: new Date(Date.now()).toISOString(),
     previous,
+    baselineRule: baseline.rule,
     predecessor,
     next,
     nextFirstSeen,
