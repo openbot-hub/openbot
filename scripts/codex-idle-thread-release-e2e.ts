@@ -45,6 +45,10 @@ const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSO
 log({ start: true });
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
 const loaded = new Set();
+const efforts = new Map();
+const openEffort = (threadId, params) => {
+  if (!loaded.has(threadId)) efforts.set(threadId, params.config?.model_reasoning_effort ?? null);
+};
 const archivedPath = path.join(codexHome, "fake-archived.json");
 const archived = () => { try { return new Set(JSON.parse(fs.readFileSync(archivedPath, "utf8"))); } catch { return new Set(); } };
 const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify([...threads]));
@@ -62,12 +66,13 @@ const answer = (message) => {
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
     case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }] } });
+    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }, { model: "local-plain", defaultReasoningEffort: "none", supportedReasoningEfforts: [] }] } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
     case "thread/start": {
       const id = "thread-" + process.pid + "-" + (++threads);
+      openEffort(id, params);
       loaded.add(id);
       return write({ id: message.id, result: { thread: { id, turns: [] } } });
     }
@@ -85,6 +90,7 @@ const answer = (message) => {
         return write({ id: message.id, error: { code: -32600, message: "session " + params.threadId + " is archived. Run codex unarchive first." } });
       if (!loaded.has(params.threadId) && !hasRollout(params.threadId))
         return write({ id: message.id, error: { code: -32600, message: "no rollout found for thread id " + params.threadId } });
+      openEffort(params.threadId, params);
       loaded.add(params.threadId);
       return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe":
@@ -123,6 +129,8 @@ const answer = (message) => {
     case "turn/start": {
       if (!loaded.has(params.threadId))
         return write({ id: message.id, error: { code: -32600, message: "thread not found: " + params.threadId } });
+      if (params.effort) efforts.set(params.threadId, params.effort);
+      log({ served: params.model, effort: efforts.get(params.threadId) ?? null, threadId: params.threadId });
       const turnId = "turn-" + process.pid + "-" + (++turns);
       if (JSON.stringify(params.input).includes("earlier runs and messages in this routine thread")) log({ earlierRuns: true, threadId: params.threadId });
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
@@ -183,6 +191,8 @@ interface ProtocolLine {
   answered?: string;
   sent?: string;
   earlierRuns?: boolean;
+  served?: string;
+  effort?: string | null;
 }
 
 interface ResumedTurn {
@@ -192,8 +202,21 @@ interface ResumedTurn {
   newThreads: number;
 }
 
+interface ServedEffort {
+  model: string | undefined;
+  effort: string | null | undefined;
+  turn: ResumedTurn;
+}
+
 interface Report {
   passed: boolean;
+  fixedEffort?: {
+    before: ServedEffort;
+    withTerminal: ServedEffort;
+    moved: ServedEffort;
+    next: ServedEffort;
+    back: ServedEffort;
+  };
   timeout?: { thread: string; released: boolean; next: ResumedTurn };
   backgroundTerminal?: { thread: string; checksWhileHeld: number; releasedWhileHeld: boolean; releasedAfter: boolean };
   race?: { thread: string; turnResumed: boolean; releasedAfterTurnEnd: boolean };
@@ -366,6 +389,35 @@ async function nextTurn(app: App, agentId: string, thread: string): Promise<Resu
       .filter((line) => line.method === "thread/start").length,
   };
 }
+
+async function moveToFixedEffort(): Promise<NonNullable<Report["fixedEffort"]>> {
+  const { agentId, thread } = await createAgent(app, "Effort");
+  const turn = async (): Promise<ServedEffort> => {
+    const next = await nextTurn(app, agentId, thread);
+    const served = protocol().findLast((line) => line.served !== undefined && line.threadId === thread);
+    return { model: served?.served, effort: served?.effort, turn: next };
+  };
+  const use = (model: string, reasoningEffort?: "high") =>
+    runCauseEffect(app.agents.updateAgent({ agentId, model, ...(reasoningEffort ? { reasoningEffort } : {}) }));
+  await use("gpt-5.5", "high");
+  const before = await turn();
+  await use("local-plain");
+  control({ terminals: true });
+  const withTerminal = await turn();
+  control({});
+  const moved = await turn();
+  const next = await turn();
+  await use("gpt-5.5", "high");
+  return { before, withTerminal, moved, next, back: await turn() };
+}
+
+const servedAs = ({ model, effort, turn }: ServedEffort, expected: [string, string | null, boolean]) =>
+  model === expected[0] &&
+  effort === expected[1] &&
+  turn.resumedBeforeTurn === expected[2] &&
+  turn.sameSession &&
+  turn.turnStarts === 1 &&
+  turn.newThreads === 0;
 
 const resumedCleanly = (turn: ResumedTurn) =>
   turn.sameSession && turn.resumedBeforeTurn && turn.turnStarts === 1 && turn.newThreads === 0;
@@ -759,6 +811,8 @@ try {
   app.agents.responseStyleChanged();
   report.refreshedVoice = await prepareAndSpeak();
 
+  report.fixedEffort = await moveToFixedEffort();
+
   const deleted = await createAgent(app, "Delete");
   const workspace = app.store.list().find((agent) => agent.id === deleted.agentId)?.workspacePath ?? "";
   const deleteFrom = protocol().length;
@@ -792,6 +846,10 @@ try {
 
   report.passed =
     resumedCleanly(report.timeout.next) &&
+    servedAs(report.fixedEffort.withTerminal, ["local-plain", "none", false]) &&
+    servedAs(report.fixedEffort.moved, ["local-plain", null, true]) &&
+    servedAs(report.fixedEffort.next, ["local-plain", null, false]) &&
+    report.fixedEffort.back.model === "gpt-5.5" &&
     !report.backgroundTerminal.releasedWhileHeld &&
     report.backgroundTerminal.checksWhileHeld >= 2 &&
     !report.race.turnResumed &&

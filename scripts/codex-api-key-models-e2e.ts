@@ -95,6 +95,7 @@ const listedModels = () => {
   }
 };
 const answer = (message) => {
+  if (message.method === "thread/unsubscribe") return write({ id: message.id, result: { status: "unsubscribed" } });
   if (["thread/start", "thread/resume", "turn/start"].includes(message.method)) {
     fs.appendFileSync(path.join(process.env.CODEX_HOME, "sent.jsonl"), JSON.stringify(message) + "\\n");
     return write({ id: message.id, result: { thread: { id: "thread-1", turns: [] }, turn: { id: "turn-1" } } });
@@ -137,7 +138,7 @@ interface ListedModel {
 interface SentEffort {
   method: string;
   model: string;
-  effort: string;
+  effort: string | null;
   configEffort: string | null;
 }
 
@@ -222,11 +223,13 @@ const EXPECTED_NO_EFFORT: Report["noEffort"] = {
   ],
   toolModel: { id: "local-plain", name: "local-plain" },
   sent: [
-    { method: "thread/start", model: "local-plain", effort: "none", configEffort: "none" },
-    { method: "thread/resume", model: "local-plain", effort: "none", configEffort: null },
-    { method: "turn/start", model: "local-plain", effort: "none", configEffort: null },
-    { method: "turn/start", model: "local-plain", effort: "none", configEffort: null },
+    { method: "thread/start", model: "local-plain", effort: null, configEffort: null },
+    { method: "thread/resume", model: "local-plain", effort: null, configEffort: null },
+    { method: "turn/start", model: "local-plain", effort: null, configEffort: null },
+    { method: "turn/start", model: "local-plain", effort: null, configEffort: null },
     { method: "turn/start", model: "local-levels", effort: "high", configEffort: null },
+    { method: "turn/start", model: "local-plain", effort: "none", configEffort: null },
+    { method: "turn/start", model: "local-plain", effort: null, configEffort: null },
     { method: "turn/start", model: "local-omitted", effort: "high", configEffort: null },
   ],
   afterCatalogChange: {
@@ -243,7 +246,7 @@ function sentEfforts(): SentEffort[] {
     .map(({ method, params }) => ({
       method,
       model: params.model,
-      effort: params.effort,
+      effort: params.effort ?? null,
       configEffort: params.config?.model_reasoning_effort ?? null,
     }));
 }
@@ -284,6 +287,9 @@ async function noEffortReport(): Promise<NonNullable<Report["noEffort"]>> {
   await send(side, "turn/start", "local-plain");
   await runCauseEffect(side.stop());
   await send(main, "turn/start", "local-levels");
+  await send(main, "turn/start", "local-plain");
+  await runCauseEffect(main.request("thread/unsubscribe", { threadId: "thread-1" }, decodeRecordResponse));
+  await send(main, "turn/start", "local-plain");
   await send(main, "turn/start", "local-omitted");
   const sent = sentEfforts();
   const changed = await listModels([

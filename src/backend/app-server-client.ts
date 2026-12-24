@@ -21,7 +21,7 @@ import {
 } from "./agent-client";
 import { cliSpawnTarget, codexReportsThreadMcpTools } from "./cli";
 import { CodexCommandWaits } from "./codex-command-waits";
-import { noteListedEffort, withFixedEffort } from "./codex-fixed-efforts";
+import { carriesEffort, listedFixedEffort, noteListedEffort, withoutEffort } from "./codex-fixed-efforts";
 import { codexRefusedFolders, type SandboxFolders, sandboxFolderNames } from "./codex-sandbox-log";
 import { sessionWaitTargets } from "./codex-session-waits";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
@@ -256,6 +256,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #turnClocks = new Map<string, TurnClock>();
   readonly #continuations = new Map<string, CommandContinuation>();
   readonly #persistentThreads = new Set<string>();
+  readonly #effortThreads = new Set<string>();
   readonly #hostRequests = new Map<string, { threadId: string; turnKey: string }>();
   readonly #steers = new Map<string, SteerInFlight[]>();
   readonly #hearingModels = new Set<string>();
@@ -1011,7 +1012,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     timeoutMs: number,
     continuing = false,
   ) {
-    const params = withFixedEffort(() => this.homeDirectory(), method, input);
+    const params = isRecord(input) ? this.#withServedEffort(method, input) : input;
     const id = this.#nextId++;
     const child = this.#process;
     const sentAt = Date.now();
@@ -1021,6 +1022,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         return yield* Effect.fail(new ProviderClientOperationError({ cause: new ProviderSessionBusyError("Codex") }));
       if (method === "turn/start" && isString(params.effort))
         this.#notePersistentEffort(params.threadId, params.effort);
+      if (method === "turn/start" && carriesEffort(params)) this.#effortThreads.add(params.threadId);
     }
     let counted = false;
     const steer = this.#trackSteer(method, params);
@@ -1034,6 +1036,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
           answered = true;
           if (!continuing) this.#trackTurnContext(method, params, value, sentAt);
           this.#readAutoCompactLimit(method, params, value);
+          const opened = isRecord(params) && carriesEffort(params) ? startedThreadId(method, params, value) : null;
+          if (opened !== null) this.#effortThreads.add(opened);
           if (method === "account/read")
             this.#chatgptSignIn = getString(getRecord(value, "account"), "type") === "chatgpt";
           if (steer) {
@@ -1097,6 +1101,19 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       ),
     );
   });
+
+  keepsEffort(threadId: string, model: string): boolean {
+    return this.#effortThreads.has(threadId) && listedFixedEffort(this.homeDirectory(), model) !== undefined;
+  }
+
+  #withServedEffort(method: string, params: DynamicRecord): DynamicRecord {
+    if (!carriesEffort(params) || !isString(params.model)) return params;
+    const effort = listedFixedEffort(this.homeDirectory(), params.model);
+    if (effort === undefined) return params;
+    return method === "turn/start" && isString(params.threadId) && this.#effortThreads.has(params.threadId)
+      ? { ...params, effort }
+      : withoutEffort(params);
+  }
 
   #readModelList(response: DynamicRecord): DynamicRecord {
     const listed = withListedModelIds(response, this.#hearingModels);
@@ -1453,11 +1470,14 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       this.#turnContext.forget(params.threadId);
       this.#forgetThreadMcpFailures(params.threadId);
       this.#persistentThreads.delete(params.threadId);
+      this.#effortThreads.delete(params.threadId);
       this.#turnModels.delete(params.threadId);
       this.#sandboxFolders.delete(params.threadId);
       this.#autoCompactLimits.delete(params.threadId);
-    } else if (method === "thread/unsubscribe") this.#autoCompactLimits.delete(params.threadId);
-    else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
+    } else if (method === "thread/unsubscribe") {
+      this.#autoCompactLimits.delete(params.threadId);
+      this.#effortThreads.delete(params.threadId);
+    } else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
   }
 
   autoCompactTokenLimit(externalThreadId: string): number | null | undefined {
@@ -2063,6 +2083,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#stoppedSubagentTurns.clear();
     for (const key of this.#turnClocks.keys()) this.#forgetTurnClock(key);
     this.#persistentThreads.clear();
+    this.#effortThreads.clear();
     this.#hostRequests.clear();
     this.#steers.clear();
     this.#userInputs.clear();

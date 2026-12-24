@@ -1,7 +1,5 @@
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 
-const EFFORT_METHODS: ReadonlySet<string> = new Set(["thread/start", "thread/resume", "turn/start"]);
-
 const effortsByHome = new Map<string, Map<string, string>>();
 
 export function noteListedEffort(home: string, model: string, item: DynamicRecord): void {
@@ -13,15 +11,16 @@ export function noteListedEffort(home: string, model: string, item: DynamicRecor
   else efforts.delete(model);
 }
 
-export function withFixedEffort<Params>(home: () => string, method: string, params: Params): Params | DynamicRecord {
-  if (!EFFORT_METHODS.has(method) || !isDynamicRecord(params) || !isString(params.model)) return params;
-  const effort = effortsByHome.get(home())?.get(params.model);
-  if (effort === undefined) return params;
-  return {
-    ...params,
-    ...(isString(params.effort) ? { effort } : {}),
-    ...(isDynamicRecord(params.config) && isString(params.config.model_reasoning_effort)
-      ? { config: { ...params.config, model_reasoning_effort: effort } }
-      : {}),
-  };
+export function listedFixedEffort(home: string, model: string): string | undefined {
+  return effortsByHome.get(home)?.get(model);
+}
+
+export function carriesEffort(params: DynamicRecord): boolean {
+  return isString(params.effort) || (isDynamicRecord(params.config) && isString(params.config.model_reasoning_effort));
+}
+
+export function withoutEffort({ effort: _effort, ...params }: DynamicRecord): DynamicRecord {
+  if (!isDynamicRecord(params.config)) return params;
+  const { model_reasoning_effort: _configEffort, ...config } = params.config;
+  return { ...params, config };
 }
