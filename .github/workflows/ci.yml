@@ -325,6 +325,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - name: Set up Bun
         uses: ./.github/actions/setup-bun
@@ -332,7 +334,14 @@ jobs:
           install: ignore-scripts
 
       - name: Lint
-        run: bun run lint
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            bun scripts/lint-pull-request.ts
+          else
+            bun run lint
+          fi
 
       - name: Remember that this job passed
         if: success() && github.event_name == 'pull_request' && needs.detect.outputs.pass_keys != ''

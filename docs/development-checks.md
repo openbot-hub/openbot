@@ -159,7 +159,7 @@ Its main jobs are:
 | Job | Runner | Commands |
 | --- | --- | --- |
 | Check | `ubuntu-latest` | `bun run check:assets`, `bun run check:doc-links`, `bun run desktop:typecheck`, `bun run build` and `bun run verify:preload`, then `bun run check:ui`, `bun run knip:check`, `bun run check:migrations`, `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context` and `bun scripts/whats-new-translations.ts` in parallel |
-| Lint | `ubuntu-latest` | `bun run lint` |
+| Lint | `ubuntu-latest` | `bun run lint`. A pull request lints only the changed files and the files that import them ([Scanner rules](#scanner-rules)) |
 | Released database schemas | `ubuntu-latest` | `bun scripts/released-schema-fixtures.ts --check`, when the `schema` lane runs. It does not gate the Cloudflare deployment |
 | Browser smoke | `ubuntu-latest` | `bun run test:browser --jobs=4 --skip-slow-script-page`, when the `browser` lane runs. It makes one build and runs the core flow, the scenarios of `scripts/browser-smoke-tasks.ts` and the parts of the secret handoff as separate Electron processes, 4 at a time, each with its own virtual display. The release check runs it with the slow script page, which waits 40 seconds |
 | Tests (desktop) | `ubuntu-latest` | `bun run test:desktop`. A pull request runs only the test files that import a changed file ([Focused tests](#focused-tests)) |
@@ -531,7 +531,14 @@ it checks a file. With one of them on, `biome check` of one file took about 17 C
 3.3 GB; without them it took 0.13 CPU-seconds and 50 MB (2.5.13, 2026-12-15). `--skip` does not stop
 the scan, because the configuration decides it. Agents, editors and the pre-commit hook run Biome
 on a few files many times, so these rules are only in `biome.full.json`, which extends `biome.json`.
-`bun run lint` uses it, and CI runs `bun run lint`. To check changed files for these rules, run
+`bun run lint` uses it, and CI runs `bun run lint` on `main`. A pull request runs
+`scripts/lint-pull-request.ts`: the same configuration, but only for the changed files and the files
+that import them directly, because a change can break these rules in an importer (a function that
+becomes `async` makes the call in the importer a floating promise). In 800 commits before 2026-12-24,
+half of them selected 41 files or fewer. The scan stays, but the GritQL plugins and the other rules
+do not read all 11,000 files. A change to a Biome configuration, a GritQL rule, `bun.lock`,
+`patches/`, a `tsconfig*.json`, a `.gitignore`, `ci.yml` or the script itself lints all files. An
+indirect importer can still get a finding that only the push to `main` shows. To check changed files for these rules, run
 `biome lint --config-path=biome.full.json <paths>`. Put a new rule of the `types` or `project`
 domain in `biome.full.json`, not in `biome.json`.
 
