@@ -395,8 +395,7 @@ export function mobileConnectServer(servers: readonly ServerSummary[] | undefine
 }
 
 export function networkRouteSettingShown(servers: readonly ServerSummary[] | undefined): boolean {
-  const server = mobileConnectServer(servers);
-  return !server || server.kind === "local";
+  return !servers || mobileConnectServer(servers)?.kind === "local";
 }
 
 export function dynamicIslandSettingsShown(platform: AppInfo["platform"] | undefined, chatWindow: boolean): boolean {
