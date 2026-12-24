@@ -63,6 +63,7 @@ import { VOICE_TRANSCRIPTION_CAPABILITY } from "@openbot/contracts/team-protocol
 import { WEBHOOK_AGENT_SECRET_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_CAPABILITY } from "@openbot/contracts/team-protocol/webhook-domain-v1";
 import { runTeamEffect } from "@openbot/team-client";
+import type { RemoteDownloadWatch } from "@openbot/team-client/remote-peer";
 import {
   deleteSharedTable,
   installAgentSkill,
@@ -304,6 +305,15 @@ export function createWebConversationRuntime(
   const downloadListeners = new Set<(progress: AttachmentDownloadProgress) => void>();
   const attachmentMedia = createWebAttachmentMedia(remote, hostId, undefined, imageCopiesSupported);
   const files = createWebAttachmentFiles(remote, hostId, attachmentMedia);
+  const downloadWatch = (attachmentId: string, size: number): RemoteDownloadWatch => {
+    const serverId = hostId();
+    return {
+      size,
+      onProgress: (received, total) => {
+        for (const listener of downloadListeners) listener({ serverId, attachmentId, received, total });
+      },
+    };
+  };
   let importing: AttachmentImportJob | undefined;
   async function runImport<T>(serverId: string, run: (job: AttachmentImportJob) => Promise<T>): Promise<T> {
     importing = { serverId, cancelled: false };
@@ -504,20 +514,8 @@ export function createWebConversationRuntime(
       discardAttachmentImport(requestId) {
         failedImports.delete(requestId);
       },
-      openAttachment: ({ attachmentId, size }) => {
-        const serverId = hostId();
-        return files.download(
-          attachmentId,
-          size === undefined
-            ? undefined
-            : {
-                size,
-                onProgress: (received, total) => {
-                  for (const listener of downloadListeners) listener({ serverId, attachmentId, received, total });
-                },
-              },
-        );
-      },
+      openAttachment: ({ attachmentId, size }) =>
+        files.download(attachmentId, size === undefined ? undefined : downloadWatch(attachmentId, size)),
       onAttachmentDownload(listener) {
         downloadListeners.add(listener);
         return () => {
@@ -670,7 +668,7 @@ export function createWebConversationRuntime(
     get browserProfiles() {
       return browserProfilesEnabled?.() === true ? browserProfiles : undefined;
     },
-    previewAttachment: files.preview,
+    previewAttachment: (attachment) => files.preview(attachment, downloadWatch(attachment.id, attachment.size)),
     attachmentMedia,
     imageCopies: {
       mediaSource: attachmentMedia.withCopies,

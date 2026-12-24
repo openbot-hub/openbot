@@ -949,6 +949,7 @@ export function createWebWorkspaceRuntime(
   let connectingHostId: string | null = null;
   let disposed = false;
   let generation = 0;
+  const runningDownloads = new Map<string, { watched: boolean; file: Promise<WebFile> }>();
   let uploadGeneration = 0;
   let capabilities: string[] = [];
   let connectedHost: RemoteTeamHost | null = null;
@@ -2110,9 +2111,17 @@ export function createWebWorkspaceRuntime(
       revokeLocalDraftPreviews([id]);
     },
     async download(id, progress) {
-      return decodeWebFile(
-        await request("GET", TEAM_API_ROUTES.attachment(id), {}, undefined, WEB_FILE_DOWNLOAD, progress),
-      );
+      const key = `${generation}:${id}`;
+      const running = runningDownloads.get(key);
+      if (running && (running.watched || !progress)) return running.file;
+      progress?.onProgress(0, progress.size);
+      const file = request("GET", TEAM_API_ROUTES.attachment(id), {}, undefined, WEB_FILE_DOWNLOAD, progress)
+        .then(decodeWebFile)
+        .finally(() => {
+          if (runningDownloads.get(key)?.file === file) runningDownloads.delete(key);
+        });
+      runningDownloads.set(key, { watched: progress !== undefined, file });
+      return file;
     },
     async downloadPreview(id) {
       return decodeWebFile(

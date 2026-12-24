@@ -32,13 +32,13 @@ export function createWebAttachmentFiles(
           : await remote.download(id, progress),
       );
     },
-    async preview(attachment: AttachmentSummary): Promise<FilePreview> {
+    async preview(attachment: AttachmentSummary, progress?: RemoteDownloadWatch): Promise<FilePreview> {
       const held = await media.file(attachment.id);
       if (held) {
         const bytes = new Uint8Array(await held.blob.arrayBuffer());
         return previewOf(attachment.name, attachment.mimeType || held.blob.type, bytes);
       }
-      const file = await remote.download(attachment.id);
+      const file = await remote.download(attachment.id, progress);
       const bytes = base64ToBytes(file.base64);
       media.keep(attachment, bytes);
       return previewOf(file.name, file.mimeType, bytes);

@@ -18,6 +18,7 @@ export interface AttachmentDownloadCalls {
 interface TrackedDownload {
   state: AttachmentDownloadState;
   action: FileAction;
+  reopen?: (() => void) | undefined;
 }
 
 const LOCAL_SERVER_ID = "local";
@@ -36,15 +37,23 @@ export function createAttachmentDownloads<Target>(options: {
 }): {
   downloads: AttachmentDownloads;
   open(attachment: AttachmentSummary, action: FileAction, onError?: (error: unknown) => void): Promise<void>;
+  preview<Preview>(attachment: AttachmentSummary, read: () => Promise<Preview>, reopen: () => void): Promise<Preview>;
 } {
   const [tracked, setTracked] = createStore<Record<string, TrackedDownload>>({});
   const running = new Map<string, Promise<void>>();
+  const previews = new Map<string, () => void>();
   const initial = options.calls();
   const unsubscribe = initial.subscribe?.((progress) => {
     const key = downloadKey(progress.serverId, progress.attachmentId);
     setTracked((draft) => {
       const state = draft[key]?.state;
-      if (state?.phase !== "downloading") return;
+      if (state?.phase !== "downloading") {
+        const reopen = previews.get(key);
+        if (!reopen) return;
+        const { received, total } = progress;
+        draft[key] = { action: "open", reopen, state: { phase: "downloading", received, total } };
+        return;
+      }
       state.received = progress.received;
       state.total = progress.total;
     });
@@ -97,6 +106,33 @@ export function createAttachmentDownloads<Target>(options: {
     return request;
   }
 
+  async function preview<Preview>(
+    attachment: AttachmentSummary,
+    read: () => Promise<Preview>,
+    reopen: () => void,
+  ): Promise<Preview> {
+    const key = downloadKey(options.serverId(), attachment.id);
+    previews.set(key, reopen);
+    const settle = (failed: boolean) => {
+      if (previews.get(key) !== reopen) return;
+      previews.delete(key);
+      setTracked((draft) => {
+        const entry = draft[key];
+        if (!entry?.reopen) return;
+        if (failed) entry.state = { phase: "failed" };
+        else delete draft[key];
+      });
+    };
+    try {
+      const shown = await read();
+      settle(false);
+      return shown;
+    } catch (error) {
+      settle(true);
+      throw error;
+    }
+  }
+
   const downloads: AttachmentDownloads = {
     state: (attachmentId) => tracked[downloadKey(options.serverId(), attachmentId)]?.state,
     stop: initial.stop
@@ -107,9 +143,12 @@ export function createAttachmentDownloads<Target>(options: {
             .catch((error: unknown) => options.onError(error, options.target()));
         }
       : undefined,
-    retry: (attachment) =>
-      open(attachment, tracked[downloadKey(options.serverId(), attachment.id)]?.action ?? "download"),
+    retry: (attachment) => {
+      const failed = tracked[downloadKey(options.serverId(), attachment.id)];
+      if (failed?.reopen) failed.reopen();
+      else void open(attachment, failed?.action ?? "download");
+    },
   };
 
-  return { downloads, open };
+  return { downloads, open, preview };
 }

@@ -507,7 +507,14 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     const generation = deps.nextFilePreviewGeneration();
     clearFileError(target, threadId);
     try {
-      const preview = await (deps.props.runtime?.previewAttachment?.(attachment) ?? attachmentFilePreview(attachment));
+      const read = deps.props.runtime?.previewAttachment;
+      const preview = await (read
+        ? attachmentFiles.preview(
+            attachment,
+            () => read(attachment),
+            () => openFileFromThread(threadId, () => void previewAttachment(attachment)),
+          )
+        : attachmentFilePreview(attachment));
       if (generation !== deps.currentFilePreviewGeneration() || conversationOwnerId(deps.props) !== ownerAgentId)
         return;
       showSidebarFile({ ownerAgentId, threadId, source: { kind: "attachment", attachment }, preview }, place);
