@@ -3,6 +3,7 @@ import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentClient } from "../src/backend/agent-client";
+import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { installFakeAgent, readJsonl, runTurn, startThread, stopClients } from "./provider-fakes/host";
@@ -10,16 +11,18 @@ import { installFakeAgent, readJsonl, runTurn, startThread, stopClients } from "
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-idle-release-e2e");
 
 interface LogEntry {
-  event: "start" | "switch_session" | "prompt" | "background_end" | "exit";
+  event: "start" | "switch_session" | "prompt" | "background_end" | "exit" | "set_thinking_level" | "compact";
   pid: number;
   sessionFile?: string;
   reason?: string;
+  level?: string;
 }
 
 interface Report {
   passed: boolean;
   steps: { name: string; alive: Record<string, number | null> }[];
   resumed?: { pid: number; sessionFile: string };
+  compacted?: { pid: number; levels: string[] };
   wakeStatus?: string | null;
   failure?: string;
 }
@@ -44,6 +47,12 @@ async function released(session: string): Promise<true | null> {
   return access(session).then(
     () => true as const,
     () => null,
+  );
+}
+
+function levelsOf(entries: readonly LogEntry[], pid: number): string[] {
+  return entries.flatMap((entry) =>
+    entry.pid === pid && entry.event === "set_thinking_level" && entry.level ? [entry.level] : [],
   );
 }
 
@@ -90,8 +99,8 @@ try {
   clients.push(client);
   client.start();
 
-  const first = await startThread(client, { cwd: root });
-  const firstTurn = await runTurn(client, first, { timeoutMs: 20_000 });
+  const first = await startThread(client, { cwd: root, effort: "max" });
+  const firstTurn = await runTurn(client, first, { effort: "high", timeoutMs: 20_000 });
   assert.equal(firstTurn.status, "completed");
   const firstPid = await processOf(first);
   assert.ok(firstPid, "The first thread has a process after its turn.");
@@ -117,20 +126,45 @@ try {
   );
   const prompted = entries.find((entry) => entry.pid === resumedPid && entry.event === "prompt");
   assert.equal(prompted?.sessionFile, first, "The prompt goes to the resumed session.");
+  assert.deepEqual(
+    levelsOf(entries, resumedPid),
+    ["high"],
+    "The resumed process uses the effort of the last turn, not the effort the thread opened with.",
+  );
   report.resumed = { pid: resumedPid, sessionFile: first };
   await waitFor("the second thread's process to exit", async () => ((await processOf(second)) === null ? true : null));
   await step("first thread resumed", { first, second });
+
+  const third = await startThread(client, { cwd: root });
+  const thirdTurn = await runTurn(client, third, { timeoutMs: 20_000 });
+  assert.equal(thirdTurn.status, "completed");
+  await waitFor("the first thread's process to exit again", async () =>
+    (await processOf(first)) === null ? true : null,
+  );
+  await runCauseEffect(client.request("thread/compact/start", { threadId: first }, (value) => value));
+  const compactedPid = await processOf(first);
+  assert.ok(compactedPid && compactedPid !== resumedPid, "The compaction reopens the released thread.");
+  const afterCompaction = await readJsonl<LogEntry>(log);
+  assert.ok(
+    afterCompaction.some((entry) => entry.pid === compactedPid && entry.event === "compact"),
+    "The reopened process compacts the session.",
+  );
+  const compactedLevels = levelsOf(afterCompaction, compactedPid);
+  assert.deepEqual(compactedLevels, ["high"], "The compaction uses the effort of the last turn.");
+  report.compacted = { pid: compactedPid, levels: compactedLevels };
+  await step("first thread compacted after release", { first, third });
 
   const work = join(root, "background-work");
   await writeFile(work, "");
   const backgroundTurn = await runTurn(client, first, { text: "start background work", timeoutMs: 20_000 });
   assert.equal(backgroundTurn.status, "completed");
-  const third = await startThread(client, { cwd: root });
+  const heldPid = await processOf(first);
+  assert.ok(heldPid, "The first thread has a process after its background turn.");
   assert.equal((await runTurn(client, third, { timeoutMs: 20_000 })).status, "completed");
   await waitFor("the client to hold the first thread for its background work", async () =>
     client.canReleaseProcess?.() === false ? true : null,
   );
-  assert.equal(await processOf(first), resumedPid, "The first thread keeps its process while its work runs.");
+  assert.equal(await processOf(first), heldPid, "The first thread keeps its process while its work runs.");
   await step("background work holds the process", { first, third });
 
   const wake = nextTurnStatus(client, first);
@@ -138,7 +172,7 @@ try {
   report.wakeStatus = await wake;
   assert.equal(report.wakeStatus, "completed", "The end of the background work starts a turn of the agent.");
   await waitFor("the third thread's release", () => released(third));
-  assert.equal(await processOf(first), resumedPid, "The woken thread keeps its process.");
+  assert.equal(await processOf(first), heldPid, "The woken thread keeps its process.");
   await step("background work woke the agent", { first, third });
 
   assert.equal((await runTurn(client, third, { timeoutMs: 20_000 })).status, "completed");
