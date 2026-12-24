@@ -256,9 +256,10 @@ renderer bundles it. Then it selects the lanes:
 | `api_tests` | the tests of API, Cloudflare deployments | in `apps/auth-api`, `apps/landing`, `apps/web`, `apps/site-router`, a package or desktop file that the API tests load, `scripts/cloudflare-*` or `scripts/auth-api-*`, or a `CHANGELOG.md` |
 | `remote` | Signal E2E | in `remote`, a package that Signal or its test uses, `scripts/signal-security-e2e.ts` or `scripts/team-relay-desktop-e2e.ts` |
 | `storybook` | Storybook build | in `.storybook`, a `*.stories.ts` or `*.stories.tsx` file, or the root `package.json`. `typecheck:storybook` in Check covers a component change that breaks a story |
-| `surfaces` | Surfaces (with the share extension page E2E test), Mobile runtime version | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts` |
+| `surfaces` | Surfaces (with the share extension page E2E test) | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts` |
 | `mobile_charts` | the chart view test of Surfaces | in `packages/charts`, `packages/contracts/src`, the generated chart view document, or a script or mock that the test loads |
 | `mobile_ota` | the three mobile update tests of Surfaces | in `apps/mobile-updates`, the mobile `app.json`, `package.json`, `CHANGELOG.md`, `fingerprint.config.js` or `plugins/`, a `.gitignore`, or a script or package that the tests load |
+| `mobile_native` | Mobile runtime version | that the native build of `apps/mobile` reads: its configuration, `modules/`, `plugins/`, `certs/`, `assets/` and share extension, or `scripts/mobile-share-sender.ts`. Most pull requests change none, so the job does not start |
 
 A path every workspace reads (`package.json`, `bun.lock`, `bunfig.toml`, `.nvmrc`, `tsconfig*.json`, `biome.json`,
 `biome.full.json`, `.github/`, `packages/`, `tools/`, `patches/`, `vendor/`) runs every lane except `browser`,
