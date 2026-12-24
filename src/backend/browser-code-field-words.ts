@@ -55,7 +55,7 @@ const CODE_FIELD_WORDS: Record<Exclude<AppLanguage, "system" | "en">, CodeFieldW
   },
   ja: {
     code: /コード|認証番号|確認番号/,
-    authenticatorApp: /認証用?アプリ|google 認証システム/,
+    authenticatorApp: /認証用?アプリ|google ?認証システム/,
     message: /メール|(?:ショート|テキスト) ?メッセージ/,
     otherField:
       /回復|復旧|復元|リカバリ|バックアップ|予備|緊急|電話|携帯|クーポン|割引|ギフト|プロモ|招待|紹介|カード|郵便|国コード|国番号/,
@@ -89,7 +89,7 @@ const CODE_FIELD_WORDS: Record<Exclude<AppLanguage, "system" | "en">, CodeFieldW
   ru: {
     code: /код/,
     authenticatorApp: /аутентификатор|приложени\S* (?:для )?(?:аутентификации|проверки подлинности)/,
-    message: /почт|смс|[еи]меил|электронн\S* адрес|текстов\S* сообщени/,
+    message: /почт|смс|[еи]мейл|электронн\S* адрес|текстов\S* сообщени/,
     otherField:
       /резерв|восстанов|запасн|аварийн|телефон|промо|купон|скидк|подароч|приглаш|реферал|карт|индекс|(?:^| )стран/,
   },
@@ -119,9 +119,16 @@ const CODE_FIELD_WORDS: Record<Exclude<AppLanguage, "system" | "en">, CodeFieldW
   },
 };
 
+function withoutAccents(pattern: string): string {
+  return pattern
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC");
+}
+
 function anyLanguage(kind: keyof CodeFieldWords): string {
   return `/${Object.values(CODE_FIELD_WORDS)
-    .map((words) => words[kind].source)
+    .map((words) => withoutAccents(words[kind].source))
     .join("|")}/`;
 }
 
