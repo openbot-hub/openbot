@@ -29,6 +29,7 @@ export const messages = {
     "דולגה ריצה: הריצה הקודמת ממתינה למשאבים פנויים במחשב שמריץ את OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "דולגה ריצה: הריצה הקודמת ממתינה להפעלת הספק",
   "status.agent.routineSkippedUsageLimit": "דולגה ריצה: הגעת למכסת השימוש",
+  "status.agent.routineSkippedNotRunning": "דולגה ריצה: OpenBot לא פעל",
   "status.agent.modelSwitchedForError": "שגיאת ספק. עבר אל {model}.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} סיים את התור בלי תשובה. עבר אל {model}.",
   "status.agent.modelSwitchedForSpentBalance":

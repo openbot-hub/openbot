@@ -105,6 +105,8 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "L’import a laissé de côté un flux de routine. {reason}",
   "error.import.transferCustomAgentCommand":
     "{name} : les agents personnalisés ne sont pas importés, car ils exécutent une commande. Vérifiez la commande « {command} » et ajoutez de nouveau l’agent dans les réglages.",
+  "error.import.transferOlderSkillLimit":
+    "Une version plus ancienne d’OpenBot n’importe que les {limit} premières compétences de chaque agent.",
   "error.import.transferSkillLimit":
     "{name} : seules les {limit} premières de ses {total} compétences sont dans le fichier, car un agent peut avoir {limit} compétences.",
   "error.import.transferFilesGone":

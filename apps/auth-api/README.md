@@ -613,7 +613,7 @@ server in the shared pool, `account` when the account cap is full.
 The production Worker runs once each 5 minutes. Each run delivers pending remote
 authorization events and cleans up hosted sites. Both are retry paths: a request
 schedules its own first attempt, so a run only repeats what failed. The midnight UTC run also deletes
-expired or consumed email challenges, expired or revoked sessions, expired or
+email challenges one day after they expire, expired or revoked sessions, expired or
 consumed team authentication tickets, and expired rate-limit records. A successful
 retention run logs only aggregate deletion counts.
 

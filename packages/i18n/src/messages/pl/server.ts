@@ -507,6 +507,9 @@ export const messages = {
     other: "Co {count} tury",
   },
   "server.settings.memoryReviewLoadFailed": "Nie udało się wczytać ustawienia przeglądu wspomnień.",
+  "server.settings.skillLimit": "Umiejętności na agenta",
+  "server.settings.skillLimitDescription": "Ile umiejętności może mieć każdy agent na tym serwerze.",
+  "server.settings.skillLimitLoadFailed": "Nie udało się wczytać limitu umiejętności tego serwera.",
   "server.settings.skillLearning": "Uczenie się umiejętności",
   "server.settings.skillLearningDescription":
     "Czy agenci na tym serwerze zapisują to, czego się nauczą, jako umiejętności.",

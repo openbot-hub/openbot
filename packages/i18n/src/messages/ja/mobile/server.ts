@@ -680,6 +680,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "オフ",
   "mobile.server.settings.memoryReviewTurns": { other: "{count} ターンごと" },
   "mobile.server.settings.memoryReviewLoadFailed": "メモリーの見直しの設定を読み込めませんでした。",
+  "mobile.server.settings.skillLimit": "エージェントごとのスキル数",
+  "mobile.server.settings.skillLimitDescription": "このサーバーの各エージェントが持てるスキルの数です。",
+  "mobile.server.settings.skillLimitLoadFailed": "このサーバーのスキル数の上限を読み込めませんでした。",
+  "mobile.server.settings.skillLimitSaveFailed": "スキル数の上限を保存できませんでした。もう一度お試しください。",
+  "mobile.server.settings.skillLimitUnsupported":
+    "ここでスキル数の上限を変更するには、このサーバーの OpenBot を更新してください。",
   "mobile.server.settings.skillLearning": "スキル学習",
   "mobile.server.settings.skillLearningDescription":
     "このサーバーのエージェントが学んだことをスキルとして保存するかどうか。",

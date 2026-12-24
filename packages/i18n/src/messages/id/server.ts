@@ -596,6 +596,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "Nonaktif",
   "server.settings.memoryReviewTurns": { other: "Setiap {count} giliran" },
   "server.settings.memoryReviewLoadFailed": "Gagal memuat pengaturan tinjauan memori.",
+  "server.settings.skillLimit": "Keahlian per agen",
+  "server.settings.skillLimitDescription": "Jumlah keahlian yang dapat dimiliki setiap agen di server ini.",
+  "server.settings.skillLimitLoadFailed": "Gagal memuat batas keahlian server ini.",
   "server.settings.skillLearning": "Pembelajaran keahlian",
   "server.settings.skillLearningDescription":
     "Tentukan apakah agen di server ini menyimpan hal yang dipelajari sebagai keahlian.",

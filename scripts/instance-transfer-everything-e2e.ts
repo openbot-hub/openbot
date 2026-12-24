@@ -10,6 +10,7 @@ import {
   type AgentDefaults,
   type AgentEvent,
   type AgentMemoryLimit,
+  type AgentSkillLimit,
   type AgentSummary,
   type BusyMessageMode,
   type ContextCompactionSize,
@@ -236,6 +237,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     busyMessageMode: { mode: BusyMessageMode };
     agentDefaults: AgentDefaults;
     memoryLimit: { limit: AgentMemoryLimit };
+    skillLimit: { limit: AgentSkillLimit };
     memoryReview: { interval: MemoryReviewInterval };
     skillLearning: { mode: SkillLearningMode };
     promptCacheTtl: PromptCacheTtl;
@@ -259,6 +261,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     busyMessageMode: { mode: "queue" },
     agentDefaults: DEFAULT_AGENT_DEFAULTS,
     memoryLimit: { limit: 128 },
+    skillLimit: { limit: 128 },
     memoryReview: { interval: 0 },
     skillLearning: { mode: "automatic" },
     promptCacheTtl: "5m",
@@ -343,6 +346,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
       busyMessageMode: preference("busyMessageMode"),
       agentDefaults: preference("agentDefaults"),
       memoryLimit: preference("memoryLimit"),
+      skillLimit: preference("skillLimit"),
       memoryReview: preference("memoryReview"),
       skillLearning: preference("skillLearning"),
       promptCacheTtl: preference("promptCacheTtl"),
@@ -944,6 +948,7 @@ try {
     busyMessageMode: { mode: "steer" },
     agentDefaults: { ...DEFAULT_AGENT_DEFAULTS, commitCoAuthor: !DEFAULT_AGENT_DEFAULTS.commitCoAuthor },
     memoryLimit: { limit: 256 },
+    skillLimit: { limit: 64 },
     memoryReview: { interval: 20 },
     skillLearning: { mode: "ask" },
     promptCacheTtl: "1h",

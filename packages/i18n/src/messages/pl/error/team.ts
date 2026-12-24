@@ -166,6 +166,7 @@ export const messages = {
   "error.team.hostKeyRotationUnsupported": "To połączenie nie obsługuje zmiany klucza serwera.",
   "error.team.localServersUnsupported": "To połączenie nie obsługuje serwerów na tym komputerze.",
   "error.team.routineResultsUnsupported": "To połączenie nie obsługuje miejsc docelowych rutyn.",
+  "error.team.agentSkillLimitUnsupported": "To połączenie nie obsługuje limitu umiejętności agentów.",
   "error.team.agentMemoryLimitUnsupported": "To połączenie nie obsługuje limitu wspomnień agentów.",
   "error.team.retentionUnsupported": "To połączenie nie obsługuje ustawień przechowywania danych.",
   "error.team.agentMemoryArchiveUnsupported": "Ten serwer nie może archiwizować wspomnień. Zaktualizuj serwer.",

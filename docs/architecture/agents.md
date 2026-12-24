@@ -80,7 +80,14 @@ When OpenBot starts, it records each routine time that passed while it was close
 times that did not come yet, and it would keep the real run from starting. A missed run with a time after
 the current time is thus false. OpenBot removes it and sets the routine back to the first time that it
 covered, but not to a time before the last change of the routine. The rule for missed runs then applies
-as usual. Runs that started, and skips that have a reason, stay.
+as usual. Runs that started, and skips that have a reason other than "OpenBot was not running", stay.
+
+The record says "Skipped: OpenBot was not running" when the first missed time is after the last time that
+the run marker (`src/main/run-marker.ts`) saw OpenBot run and before this start. The marker must also show
+a quit or a computer shutdown, or the computer must have started again after that time. In all other cases,
+OpenBot does not know the reason and the record has none: for example, when the routine timer stopped while
+OpenBot was open, when the computer slept and OpenBot did not run again before this start, or when the
+process was killed. A killed process leaves the same marker as a process that was open but frozen.
 
 The clock can also be behind, for example in 2020 after a power cut. The missed runs are then real. When the
 current time is before the creation, the last change or an earlier run of the routine, OpenBot keeps them.
@@ -170,6 +177,11 @@ request always shows.
 
 A teammate's request that does not reply to a message of the agent can end quiet in the same way after
 the agent sent its result to that teammate with `send_message` (`quietTeammateTurnDelivery`, #7465).
+A request (`expectsReply` true) that replies to the agent's own answer is a follow-up request when its
+sender started the exchange (`followsUpOwnAnswer`, `chainOriginAgentId`). It is not a result for the
+agent and is handled as such a request (`teammateRequest`, #18340): its prompt asks for the work and a
+result to the sender, and the desktop chat folds its quiet answers under its marker. When the agent
+started the exchange and only answered a question of the teammate, the reply stays a result.
 It ends quiet when the agent wrote no answer text, or called `routine_no_update`. A written answer
 stays in the chat (`writesNoAnswer`, #14353). So the request prompt tells the agent that the user can
 read its written answer, to end with what the request asks it to tell the user, and else with at most
@@ -933,7 +945,12 @@ answer in the thread that ran the turn.
 `RoutineCards` stores a side thread source in the SQLite command receipt for `routine.source`.
 When it attaches a delivery, it records the destination, worker task ID and report setting in
 the receipt for `routine.card`. A status change updates the same message by run ID. A quiet
-success removes the card and keeps the run in History. When a user deletes a source thread,
+success removes the card and keeps the run in History. A quiet first turn can wait for a teammate, and
+a later turn of the same run can then write a real report. The host puts the card back with the same
+message ID and the start time of the run (`RoutineCards.restoreCard`, #37444). With `runIn: "chat"`, the
+card and the report are one database write. With `thread`, the card is the only entry to the hidden
+thread, so the host also records it as due and tries again when the database is busy, as it does for a
+report. A card that the user deleted does not come back. When a user deletes a source thread,
 the host keeps the result in the routine thread. It does not send the result to the main chat.
 
 The host reads the creation, visit and card receipts for a page of threads in one query.
@@ -977,6 +994,15 @@ reports. After the provider accepts the turn, the host keeps the source thread a
 message ID in memory for that session. Later runs get new messages only. The host reads
 recent messages again after a restart, a source change, a failed or interrupted run, or
 context compaction. If the user deleted the source thread, the host skips that context.
+
+Codex refuses a session that another Codex program has open. A run of the routine then starts a new
+session, and later runs use that session (#37465). The new session does not get what somebody added
+to the old session in the other program. `CodexArchiveRetries` archives the old session after the
+other program closed it, and keeps it when the last turn is not from a routine run or a message in
+OpenBot. That includes a session that ended with a compaction, because the database has no row for a
+compaction turn. A message that a person types, in a routine thread or in another chat, does not
+replace the session: it fails with the reason, so the chat does not split from the one in the other
+program.
 
 When a provider session is missing or must change, the new session gets recent messages
 and results from the routine thread. This also covers threads from before session reuse.

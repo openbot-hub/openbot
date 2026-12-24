@@ -24,6 +24,7 @@ import { FEEDBACK_CHECK_CAPABILITY, feedbackChatPath } from "@openbot/contracts/
 import { defaultFollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  AGENT_TEMPLATE_LIMITS,
   type AccountUsageLimit,
   AGENT_MEMORY_APP_URLS,
   AGENT_PROVIDERS,
@@ -629,6 +630,12 @@ import {
   MEMBER_ACCOUNT_USAGE_CAPABILITY,
   MEMBER_ACCOUNT_USAGE_ROUTES,
 } from "@openbot/contracts/team-protocol/member-account-usage-v1";
+import {
+  AGENT_PUBLISH_CAPABILITY,
+  AGENT_PUBLISH_CODECS,
+  AGENT_PUBLISH_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-publish-v1";
+import { AGENT_SKILL_LIMIT_CAPABILITY, AGENT_SKILL_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { MEMORY_REVIEW_CAPABILITY, MEMORY_REVIEW_ROUTES } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY, MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
@@ -1072,6 +1079,7 @@ import {
   createMediaApprovalCreditsPreferenceStore,
   mediaApprovalCreditsControl,
 } from "../src/main/media-approval-credits-preference-store";
+import { createAgentSkillLimitPreferenceStore } from "../src/main/agent-skill-limit-preference-store";
 import { MemoryReviewPreferenceStore } from "../src/main/memory-review-preference-store";
 import { ModelReleaseCatalog, ModelVisibility } from "../src/main/model-visibility";
 import { NearOperationError } from "../src/main/near-wallet-effects";
@@ -4028,6 +4036,8 @@ const ROTATED_HOST_KEY = "-----BEGIN PUBLIC KEY-----\nrotated-e2e\n-----END PUBL
 let refuseHostKeyRotation = false;
 const localServerList: { serverId: string; name: string; published: boolean }[] = [];
 const memoryReview = new MemoryReviewPreferenceStore(memoryReviewFile);
+const skillLimitFile = join(root, "agent-skill-limit.json");
+const skillLimit = createAgentSkillLimitPreferenceStore(skillLimitFile);
 const sharedInstructionsFile = join(root, "shared-instructions.json");
 const sharedInstructions = new ServerSharedInstructionsPreferenceStore(sharedInstructionsFile);
 const sharedInstructionsChanges: string[] = [];
@@ -4574,7 +4584,29 @@ try {
       },
       agentTemplates: {
         install: (input) => Effect.fail(new AgentTemplateFailure({ cause: installFailure(input.templateId) })),
-        preview: unused("agentTemplates.preview"),
+        preview: (agentId) =>
+          Effect.succeed({
+            agentId,
+            name: "Ada",
+            title: "",
+            description: "",
+            avatarSeed: "ada",
+            avatarHue: null,
+            avatarColor: null,
+            avatarUrl: null,
+            skills: Array.from({ length: 128 }, (_, index) => ({
+              kind: "marketplace" as const,
+              skillId: `skill-${index}`,
+              versionId: `version-${index}`,
+              slug: `skill-${index}`,
+              name: `Skill ${index}`,
+              version: 1,
+            })),
+            routines: [],
+            updatedAt: null,
+            publication: null,
+            skillsError: null,
+          }),
         publish: unused("agentTemplates.publish"),
         unpublish: unused("agentTemplates.unpublish"),
       },
@@ -4699,6 +4731,7 @@ try {
         busyMessageMode: busyMessageModePreferences,
       }),
       memoryReview,
+      skillLimit,
       sharedInstructions,
       skillLearning,
       browsingMemory,
@@ -11744,6 +11777,82 @@ try {
       "an admin turns the memory review on again at 40 turns",
       on.status === 200 && field(on.body, "interval") === 40 && memoryReview.get().interval === 40,
       summary(on),
+    );
+  }
+
+  {
+    const preview = await call("POST", AGENT_PUBLISH_ROUTES.preview, {
+      token: adaToken,
+      json: { agentId: "agent-ada" },
+      capabilities: [AGENT_PUBLISH_CAPABILITY],
+    });
+    const codec = AGENT_PUBLISH_CODECS.get(AGENT_PUBLISH_ROUTES.preview);
+    const skills = list(field(codec?.response(preview.status, preview.body), "skills"));
+    check(
+      "the publish preview of an agent with 128 skills passes the released codec and still shows more skills than a template can have",
+      preview.status === 200 && skills.length === 64 && skills.length > AGENT_TEMPLATE_LIMITS.skills,
+      summary(preview),
+    );
+  }
+
+  {
+    const v10 = { protocol: 10, capabilities: [AGENT_SKILL_LIMIT_CAPABILITY] };
+    const choices = [32, 64, 128, 256];
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: 10 });
+    const adminRead = await call("POST", AGENT_SKILL_LIMIT_ROUTES.settings, { token: adaToken, json: {}, ...v10 });
+    check(
+      "the host advertises agent-skill-limit-v1, and an admin reads the default limit of 128 skills",
+      JSON.stringify(compatibility.body).includes(AGENT_SKILL_LIMIT_CAPABILITY) &&
+        adminRead.status === 200 &&
+        isDeepStrictEqual(adminRead.body, { limit: 128, choices }),
+      [summary(compatibility), summary(adminRead)],
+    );
+    const unsupported = await call("POST", AGENT_SKILL_LIMIT_ROUTES.settings, {
+      token: adaToken,
+      json: {},
+      protocol: 10,
+    });
+    const memberRead = await call("POST", AGENT_SKILL_LIMIT_ROUTES.settings, { token: bobToken, json: {}, ...v10 });
+    const memberSet = await call("POST", AGENT_SKILL_LIMIT_ROUTES.update, {
+      token: bobToken,
+      json: { limit: 256 },
+      ...v10,
+    });
+    const invalid = await call("POST", AGENT_SKILL_LIMIT_ROUTES.update, {
+      token: adaToken,
+      json: { limit: 100 },
+      ...v10,
+    });
+    check(
+      "a member cannot read or set the skill limit, a client without the capability gets 400, and a value that is not permitted saves nothing",
+      errorIs(unsupported, 400, sourceText("error.team.agentSkillLimitUnsupported")) &&
+        errorIs(memberRead, 403, sourceText("error.team.adminRequired")) &&
+        errorIs(memberSet, 403, sourceText("error.team.adminRequired")) &&
+        invalid.status === 400 &&
+        skillLimit.get().limit === 128 &&
+        !existsSync(skillLimitFile),
+      [summary(unsupported), summary(memberRead), summary(memberSet), summary(invalid)],
+    );
+    const raised = await call("POST", AGENT_SKILL_LIMIT_ROUTES.update, {
+      token: adaToken,
+      json: { limit: 256 },
+      ...v10,
+    });
+    const reloaded = createAgentSkillLimitPreferenceStore(skillLimitFile);
+    await runCauseEffect(reloaded.load());
+    const lowered = await call("POST", AGENT_SKILL_LIMIT_ROUTES.update, {
+      token: adaToken,
+      json: { limit: 32 },
+      ...v10,
+    });
+    check(
+      "an admin raises the skill limit, a restart reads it, and the admin lowers it again",
+      raised.status === 200 &&
+        isDeepStrictEqual(raised.body, { limit: 256, choices }) &&
+        reloaded.get().limit === 256 &&
+        lowered.status === 200 &&
+        skillLimit.get().limit === 32,
+      [summary(raised), summary(lowered)],
     );
   }
 

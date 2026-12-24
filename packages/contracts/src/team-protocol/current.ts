@@ -49,6 +49,7 @@ import { AGENT_QUEUE_TASK_CAPABILITY } from "./agent-queue-task-v1";
 import { AGENT_QUIET_START_CAPABILITY } from "./agent-quiet-start-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "./agent-session-settings-v1";
 import { AGENT_SETUP_GUIDE_CAPABILITY } from "./agent-setup-guide-v1";
+import { AGENT_SKILL_LIMIT_CAPABILITY } from "./agent-skill-limit-v1";
 import { AGENT_SPEED_CAPABILITY } from "./agent-speed-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "./agent-task-limit-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "./agent-task-ui-blocks-v1";
@@ -502,6 +503,7 @@ export {
   AGENT_QUIET_START_CAPABILITY,
   AGENT_SESSION_SETTINGS_CAPABILITY,
   AGENT_SETUP_GUIDE_CAPABILITY,
+  AGENT_SKILL_LIMIT_CAPABILITY,
   AGENT_SPEED_CAPABILITY,
   AGENT_TASK_LIMIT_CAPABILITY,
   AGENT_TASK_UI_BLOCKS_CAPABILITY,
@@ -1260,6 +1262,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [GITHUB_AGENT_ACCESS_CAPABILITY, V10],
   [MEMBER_ACCOUNT_USAGE_CAPABILITY, V10],
   [TEAM_USAGE_MONEY_CAPABILITY, V10],
+  [AGENT_SKILL_LIMIT_CAPABILITY, V10],
   [TEAMMATE_THREADS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
