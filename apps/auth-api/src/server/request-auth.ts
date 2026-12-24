@@ -169,6 +169,7 @@ export function requestAccountDeletion(): AccountDeletion {
     repository: authRepository(bindings),
     remote: lazyRemoteControlPlane(bindings),
     avatars: bindings.AVATARS,
+    templates: requestAgentTemplates(),
     profileChanged: (userId) => notifyAccountProfileChanged(bindings, userId, schedule),
   });
 }
@@ -852,6 +853,8 @@ export function remoteControlPlaneErrorResponse(error: unknown): Response {
   const response = apiError(error.status, error.code, error.message);
   if (error.code === HOST_TRUTH_UNAVAILABLE) {
     response.headers.set("Retry-After", String(HOST_TRUTH_UNAVAILABLE_RETRY_AFTER_S));
+  } else if (error.retryAfterSeconds !== undefined) {
+    response.headers.set("Retry-After", String(error.retryAfterSeconds));
   }
   return response;
 }

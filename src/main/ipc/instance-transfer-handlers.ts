@@ -7,6 +7,7 @@ import {
   decodeRemoteInstanceTransferResult,
   decodeRemoteInstanceTransferSummary,
   type ExportInstanceInput,
+  FIXED_AGENT_SKILL_LIMIT,
   type InstanceExportResult,
   type InstanceTransferCopyStep,
   type InstanceTransferPreview,
@@ -19,6 +20,7 @@ import {
   resolveRemoteInstanceTransferResult,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
+import { AGENT_SKILL_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { INSTANCE_TRANSFER_CHUNKS_CAPABILITY } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
 import {
   INSTANCE_TRANSFER_FULL_COPY_CAPABILITY,
@@ -35,6 +37,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { app, type BrowserWindow, dialog, type OpenDialogOptions, type SaveDialogOptions, shell } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { downloadsSaveDialogPath } from "../downloads-folder";
 import type { InstanceTransferService } from "../instance-transfer-service";
 import { decodeAgentSummaries } from "../remote-agent-decoding";
 import {
@@ -82,7 +85,7 @@ export function instanceTransferIpcHandlers({
     const date = new Date().toISOString().slice(0, 10);
     const options: SaveDialogOptions = {
       title: translate("dialog.saveTransfer"),
-      defaultPath: join(app.getPath("downloads"), `openbot-transfer-${date}.zip`),
+      defaultPath: await downloadsSaveDialogPath(`openbot-transfer-${date}.zip`),
       filters,
       showsTagField: false,
     };
@@ -274,9 +277,12 @@ export function instanceTransferIpcHandlers({
     try {
       const path = join(directory, "agents.zip");
       const sharedSkills = sourceText("error.import.transferSharedSkillsSkipped");
+      const olderSkillLimit = sourceText("error.import.transferOlderSkillLimit", { limit: FIXED_AGENT_SKILL_LIMIT });
+      const takesAllSkills =
+        serverId === LOCAL_SERVER_ID || remoteServers.supportsCapability(serverId, AGENT_SKILL_LIMIT_CAPABILITY);
       const exportWarnings = (
         await exportTo(fromServerId, agentIds, includeFiles, path, reportStep("downloading"))
-      ).filter((text) => text !== sharedSkills);
+      ).filter((text) => text !== sharedSkills && !(takesAllSkills && text === olderSkillLimit));
       await runCauseEffect(instanceTransfer.keepCopiedSettings(path));
       reportStep(serverId === LOCAL_SERVER_ID ? "installing" : "uploading")(0, 0);
       const preview = await stageAt(serverId, path, reportStep("uploading"));

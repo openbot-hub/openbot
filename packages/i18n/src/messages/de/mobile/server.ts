@@ -354,6 +354,16 @@ export const messages = {
   "mobile.server.threads.actions": "Thread-Aktionen",
   "mobile.server.threads.stop": "Thread stoppen",
   "mobile.server.threads.close": "Archivieren",
+  "mobile.server.threads.archiveFinished.title": "Fertige Threads archivieren",
+  "mobile.server.threads.archiveFinished.day": "Älter als 1 Tag",
+  "mobile.server.threads.archiveFinished.threeDays": "Älter als 3 Tage",
+  "mobile.server.threads.archiveFinished.week": "Älter als 1 Woche",
+  "mobile.server.threads.archiveFinished.all": "Alle fertigen",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "{count} Thread archiviert",
+    other: "{count} Threads archiviert",
+  },
+  "mobile.server.threads.archiveFinished.undo": "Rückgängig",
   "mobile.server.threads.reopen": "Wiederherstellen",
   "mobile.server.threads.queued": "Nachrichten, die in diesem Thread warten",
   "mobile.server.threads.failedTitle": "Der Thread ist fehlgeschlagen",
@@ -433,6 +443,16 @@ export const messages = {
     "Widerrufe einen dauerhaften Einladungslink, bevor du einen weiteren erstellst.",
   "mobile.server.members.full":
     "Dieser Server hat die maximale Anzahl von {limit} Mitgliedern. Entferne ein Mitglied, um eine neue Person einzuladen.",
+  "mobile.server.members.planFull": {
+    one: "Der Tarif dieses Servers erlaubt {count} Mitglied, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, ändere den Tarif in OpenBot auf deinem Computer.",
+    other:
+      "Der Tarif dieses Servers erlaubt {count} Mitglieder, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, ändere den Tarif in OpenBot auf deinem Computer.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Der Tarif dieses Servers erlaubt {count} Mitglied, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, bitte den Eigentümer, den Tarif zu ändern.",
+    other:
+      "Der Tarif dieses Servers erlaubt {count} Mitglieder, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, bitte den Eigentümer, den Tarif zu ändern.",
+  },
   "mobile.server.members.inviteUsed": "Einladung angenommen. Das Mitglied ist diesem Server beigetreten.",
   "mobile.server.members.inviteSent": "Einladung an {email} gesendet.",
   "mobile.server.members.permanentCreated":
@@ -617,6 +637,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agenten auf diesem Server verwenden dieses Modell, um den Ton von Videos ohne Untertitel zu transkribieren.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Die Sprache, die du sprichst. Dieses Modell kennt nur diese Sprachen und erkennt die Sprache nicht selbst.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "Die Sprache, die du sprichst. Automatisch erkennt sie aus der Aufnahme.",
   "mobile.server.settings.voiceModelLoading": "Spracherkennung wird geladen …",
   "mobile.server.settings.voiceModelLoadFailed": "Das Spracherkennungsmodell des Servers konnte nicht geladen werden.",
   "mobile.server.settings.voiceModelSaveFailed":
@@ -704,6 +728,13 @@ export const messages = {
   "mobile.server.settings.memoryReviewTurns": { one: "Alle {count} Runde", other: "Alle {count} Runden" },
   "mobile.server.settings.memoryReviewLoadFailed":
     "Die Einstellung für die Erinnerungsprüfung konnte nicht geladen werden.",
+  "mobile.server.settings.skillLimit": "Fähigkeiten pro Agent",
+  "mobile.server.settings.skillLimitDescription": "Wie viele Fähigkeiten jeder Agent auf diesem Server haben kann.",
+  "mobile.server.settings.skillLimitLoadFailed": "Das Fähigkeitenlimit dieses Servers konnte nicht geladen werden.",
+  "mobile.server.settings.skillLimitSaveFailed":
+    "Das Fähigkeitenlimit konnte nicht gespeichert werden. Versuche es erneut.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Aktualisiere OpenBot auf diesem Server, um sein Fähigkeitenlimit hier zu ändern.",
   "mobile.server.settings.skillLearning": "Fähigkeiten lernen",
   "mobile.server.settings.skillLearningDescription":
     "Ob Agenten auf diesem Server das Gelernte als Fähigkeiten speichern.",
@@ -904,7 +935,7 @@ export const messages = {
     "{host} entfernt den API-Schlüssel und das Master-Passwort. Agenten auf {host} können keine Logins mehr aus Bitwarden ausfüllen.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Alle Agenten auf {host} können deine GitHub-Repositories, Issues und Pull Requests sowie gh und git verwenden.",
+    "Agenten auf {host} können deine GitHub-Repositories, Issues und Pull Requests sowie gh und git verwenden.",
   "mobile.server.connectors.github.unavailable": "OpenBot auf diesem Server kann GitHub nicht verbinden.",
   "mobile.server.connectors.github.connect": "GitHub verbinden",
   "mobile.server.connectors.github.codeTitle": "Gib diesen Code auf GitHub ein",
@@ -913,6 +944,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "Code kopieren und GitHub öffnen",
   "mobile.server.connectors.github.accountTitle": "Konto",
   "mobile.server.connectors.github.connectedAs": "Verbunden als @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Gilt für die GitHub-Werkzeuge, gh und git. Ein Agent kann trotzdem eine GitHub-Anmeldung finden, die auf seinem Computer gespeichert ist.",
   "mobile.server.connectors.github.chooseRepositories": "Repositories auswählen",
   "mobile.server.connectors.github.repositoriesFooter":
     "Agenten können nur Repositories verwenden, in denen die OpenBot GitHub App installiert ist.",
@@ -1493,6 +1526,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Die Variablen von {name} konnten nicht geladen werden.",
   "mobile.server.environment.invalid": "Korrigiere zuerst die Namen.",
   "mobile.server.providers.disconnect": "Trennen",
+  "mobile.server.providers.deleteTitle": "{name} löschen",
+  "mobile.server.providers.deleteBody":
+    "Löscht die CLI, die OpenBot für {name} heruntergeladen hat ({size}). Konten, Anmeldungen und Agenten bleiben.",
   "mobile.server.providers.disconnectTitle": "{name} trennen?",
   "mobile.server.providers.disconnectBody":
     "OpenBot meldet {provider} auf dem Server ab. Die Agenten warten, bis du {provider} wieder verbindest.",
@@ -1532,7 +1568,7 @@ export const messages = {
     "Oder nutzen Sie einen Anthropic-API-Schlüssel. Er funktioniert ohne Claude-Tarif. Anthropic rechnet jede Anfrage über den Schlüssel ab.",
   "mobile.server.providers.claudePlanHint": "Die Claude-Anmeldung braucht einen Claude-Tarif mit Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "Muse nutzt diesen Schlüssel, nicht deine Anmeldung. Entferne den Schlüssel, um deine Anmeldung zu nutzen.",
+    "Muse Code nutzt diesen Schlüssel, nicht deine Anmeldung. Entferne den Schlüssel, um deine Anmeldung zu nutzen.",
   "mobile.server.providers.sectionUse": "Verwendung",
   "mobile.server.providers.useProvider": "{name} verwenden",
   "mobile.server.providers.turnOnToUse": "Schalte {name} ein, um ihn zu verwenden.",
@@ -1546,12 +1582,21 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "Der Agent konnte nicht aktualisiert werden",
   "mobile.server.acpRegistry.removeFailedTitle": "Die Laufzeit konnte nicht entfernt werden",
   "mobile.server.acpRegistry.cancelFailedTitle": "Die Installation konnte nicht abgebrochen werden",
+  "mobile.server.customProviders.tooManyModels":
+    "Ein Endpunkt kann höchstens {max} Modelle haben. Bearbeite ihn und entferne die Modelle, die du nicht brauchst.",
   "mobile.server.customProviders.removeFailedTitle": "Der Endpunkt konnte nicht entfernt werden",
   "mobile.server.customProviders.unreadableUnnamed": "Endpunkt ohne Namen",
   "mobile.server.customProviders.unreadable":
     "OpenBot kann diesen gespeicherten Endpunkt nicht lesen, daher können Agenten seine Modelle nicht verwenden. Entferne ihn und füge ihn dann erneut hinzu.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "Dadurch werden die gespeicherte Adresse, die Modelle und der API-Schlüssel gelöscht. Du kannst das nicht rückgängig machen.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot kann die Datei mit deinen gespeicherten Endpunkten nicht lesen, daher können Agenten deren Modelle nicht verwenden. Beginne eine neue Liste und füge deine Endpunkte dann erneut hinzu. OpenBot behält die alte Datei.",
+  "mobile.server.customProviders.newList": "Neue Liste beginnen",
+  "mobile.server.customProviders.newListTitle": "Neue Liste beginnen?",
+  "mobile.server.customProviders.newListBody":
+    "Die neue Liste ist leer, daher musst du deine Endpunkte und ihre API-Schlüssel erneut hinzufügen. OpenBot behält die alte Datei.",
+  "mobile.server.customProviders.newListFailed": "Es konnte keine neue Liste begonnen werden.",
   "mobile.server.mcp.unsupported": "Aktualisiere OpenBot auf diesem Server, um seine MCP-Server hier zu verwalten.",
   "mobile.server.mcp.accessUnsupported":
     "Aktualisiere OpenBot auf diesem Server, um festzulegen, wer seine MCP-Server erhält.",
@@ -1571,7 +1616,7 @@ export const messages = {
   "mobile.server.mcp.stdioDescription": "Der Server startet diesen Befehl auf dem Computer des Servers.",
   "mobile.server.mcp.httpDescription": "Jeder Anbieter kann einen HTTP-MCP-Server verwenden.",
   "mobile.server.mcp.providerLimit":
-    "Nur Claude und Codex: Die anderen Anbieter erhalten keinen Server mit einem Arbeitsverzeichnis.",
+    "Manche Anbieter erhalten diesen Server nicht, weil sie ihn nicht in einem Arbeitsverzeichnis starten können.",
   "mobile.server.mcp.command": "Befehl",
   "mobile.server.mcp.commandHint": "Nur das Programm. Schreibe jedes Wort danach in Argumente.",
   "mobile.server.mcp.arguments": "Argumente",
@@ -1706,6 +1751,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Gesamt",
   "mobile.server.planLimits.window.cursorModels": "Cursor-Modelle",
   "mobile.server.planLimits.window.otherModels": "Andere Modelle",
+  "mobile.server.planLimits.money.balance": "Guthaben",
+  "mobile.server.planLimits.money.spentThisMonth": "Diesen Monat ausgegeben",
   "mobile.server.settings.updates": "Updates",
   "mobile.server.settings.updateAvailable": "Update verfügbar",
   "mobile.server.route.updates": "Updates",

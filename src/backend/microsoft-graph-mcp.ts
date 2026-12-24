@@ -4,6 +4,7 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { Effect, Schema } from "effect";
 import { z } from "zod";
 import { runCauseEffect } from "./effect-boundary";
+import { htmlToText } from "./html-text";
 import { readLimitedBody } from "./limited-body";
 import { type McpOperationError, mcpFailure } from "./mcp-effects";
 import { microsoftProtectedResourceMetadataUrl, withMicrosoftProtectedResourceMetadata } from "./microsoft-mcp-sign-in";
@@ -1488,6 +1489,7 @@ function formatEvent(raw: unknown, includeBody = false) {
     end: end ? { dateTime: stringField(end, "dateTime"), timeZone: stringField(end, "timeZone") } : null,
     isAllDay: booleanField(raw, "isAllDay"),
     isCancelled: booleanField(raw, "isCancelled"),
+    sensitivity: stringField(raw, "sensitivity"),
     location,
     organizer,
     attendees,
@@ -1541,21 +1543,6 @@ function booleanField(raw: unknown, key: string): boolean | null {
 
 function stringArrayField(raw: unknown, key: string): string[] {
   return arrayField(raw, key).filter((entry): entry is string => typeof entry === "string");
-}
-
-export function htmlToText(html: string): string {
-  return html
-    .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/giu, "")
-    .replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/giu, "\n")
-    .replace(/<[^>]+>/gu, "")
-    .replace(/&nbsp;/gu, " ")
-    .replace(/&lt;/gu, "<")
-    .replace(/&gt;/gu, ">")
-    .replace(/&quot;/gu, '"')
-    .replace(/&#39;/gu, "'")
-    .replace(/&amp;/gu, "&")
-    .replace(/\n{3,}/gu, "\n\n")
-    .trim();
 }
 
 interface GraphFetchOptions {

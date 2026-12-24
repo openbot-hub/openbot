@@ -180,7 +180,15 @@ export function channelWorkers(
   });
 }
 
-export function stoppedChannelTasks(page: ChannelPage): (ChannelTask & { runAgentIds: string[] })[] {
+export function withRootHandoffs(page: ChannelPage, tasks: readonly ChannelTask[]): ChannelTask[] {
+  const roots = new Map(page.tasks.map((task) => [task.id, task]));
+  return tasks.map((task) => ({
+    ...task,
+    assignmentCount: roots.get(task.rootTaskId)?.assignmentCount ?? task.assignmentCount,
+  }));
+}
+
+export function stoppedChannelTasks(page: ChannelPage): ChannelTask[] {
   if (page.channel.archived) return [];
   const roots = new Map<string, ChannelTask>();
   for (const task of page.tasks) {
@@ -188,16 +196,7 @@ export function stoppedChannelTasks(page: ChannelPage): (ChannelTask & { runAgen
     const known = roots.get(task.rootTaskId);
     if (!known || task.id === task.rootTaskId) roots.set(task.rootTaskId, task);
   }
-  return [...roots.values()].map((root) => ({
-    ...root,
-    runAgentIds: [
-      ...new Set(
-        page.tasks.flatMap((task) =>
-          task.rootTaskId === root.rootTaskId && task.ownerAgentId ? [task.ownerAgentId] : [],
-        ),
-      ),
-    ],
-  }));
+  return withRootHandoffs(page, [...roots.values()]);
 }
 
 export function channelWaitMessageId(page: ChannelPage, wait: ChannelTaskWait): string | null {

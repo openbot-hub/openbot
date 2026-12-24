@@ -72,6 +72,10 @@ export const messages = {
   "browser.liveView.dialog.page": "Halaman ini menyatakan",
   "browser.liveView.dialog.waiting": "Halaman menunggu jawaban Anda.",
   "browser.liveView.dialog.ok": "Oke",
+  "browser.liveView.files.site": "Unggah ke {site}",
+  "browser.liveView.files.page": "Unggah ke halaman ini",
+  "browser.liveView.files.choose": "Pilih dari komputer ini…",
+  "browser.liveView.files.failed": "File tidak dapat ditambahkan ke halaman ini. Coba lagi.",
   "browser.previews.label": "Pratinjau browser",
   "browser.previews.resize": "Ubah ukuran panel kanan",
   "browser.previews.empty": "Tidak ada tab browser",
@@ -165,6 +169,12 @@ export const messages = {
   "browser.dock.held.sending": "Tunggu hingga pesan terakhir terkirim. Lalu kirim lagi.",
   "browser.tab.newRight": "Tab baru di kanan",
   "browser.tab.duplicate": "Duplikat",
+  "browser.siteData.action": "Hapus data situs",
+  "browser.siteData.title": "Hapus data {site}?",
+  "browser.siteData.description":
+    "Tindakan ini mengeluarkan akun Anda dari {site} dan menghapus cookie serta data tersimpannya di profil browser ini. Situs lain tetap masuk. Halaman {site} yang terbuka akan dimuat ulang.",
+  "browser.siteData.confirm": "Hapus data",
+  "browser.siteData.failed": "OpenBot tidak dapat menghapus data situs.",
   "browser.tab.moveLeft": "Pindahkan tab ke kiri",
   "browser.tab.moveRight": "Pindahkan tab ke kanan",
   "browser.tab.close": "Tutup tab",
@@ -188,6 +198,7 @@ export const messages = {
   "browser.signIn.windowClosed":
     "Jendela masuk ditutup. Pilih Selesai untuk mengirim sesi masuk atau buka kembali jendela.",
   "browser.signIn.reopen": "Buka jendela masuk",
+  "browser.signIn.restart": "Mulai lagi",
   "browser.signIn.sending": "Mengirim ke {server}…",
   "browser.signIn.sent": "Sesi masuk {site} dikirim ke {server}",
   "browser.signIn.notFound":

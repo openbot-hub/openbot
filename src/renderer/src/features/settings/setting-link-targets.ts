@@ -1,7 +1,7 @@
 import type { AppInfo, SettingLinkId } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import type { AgentSettingLinkId } from "@openbot/ui/features/conversation/agent-setting-links";
-import { type SettingsTab, settingsTabShown } from "./settings-tabs";
+import { navItem, type SettingsTab, settingsRowShown, settingsTabShown } from "./settings-tabs";
 
 type CreditsSettingLinkId = "credits.explainer";
 
@@ -74,6 +74,8 @@ export function appSettingRowOpener(
     const current = surface();
     if (settingId === "computer-use.browser-profiles" && current.chatWindow) return undefined;
     const target = appSettingLinkTarget(settingId, current.platform);
-    return settingsTabShown(target.tab, current) ? () => openRow(target.tab, target.row) : undefined;
+    const row = navItem(target.tab).rows.find((candidate) => candidate.titleKey === target.row);
+    const rowShown = row === undefined || settingsRowShown(row, current.platform);
+    return settingsTabShown(target.tab, current) && rowShown ? () => openRow(target.tab, target.row) : undefined;
   };
 }

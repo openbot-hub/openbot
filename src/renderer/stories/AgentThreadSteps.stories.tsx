@@ -1,4 +1,4 @@
-import type { AgentTask } from "@openbot/contracts/ipc";
+import type { AgentApproval, AgentTask } from "@openbot/contracts/ipc";
 import type { AgentMessage } from "@openbot/ui/data";
 import type { AgentStep } from "@openbot/ui/features/conversation/AgentSteps";
 import { AgentThreadView } from "@openbot/ui/features/conversation/threads/AgentThreadView";
@@ -11,6 +11,7 @@ interface ThreadStepsArgs {
   steps: AgentStep[];
   answerId: string | null;
   running: boolean;
+  approval?: AgentApproval | undefined;
 }
 
 const task: AgentTask = {
@@ -47,7 +48,13 @@ function ThreadSteps(props: ThreadStepsArgs) {
         draft=""
         activeSteps={activeSteps()}
         stepsAbove={(messageId) => (messageId === props.answerId ? props.steps : undefined)}
+        factsAbove={(messageId) =>
+          messageId === props.answerId ? { durationMs: 26_000, failed: 1, closesTurn: true } : undefined
+        }
+        traceAbove={() => ({ spans: () => [], keyboard: "mac" })}
         stepsOpenByDefault
+        approval={props.approval}
+        onCopyMessage={noAction}
         onDraftChange={noAction}
         onSend={async () => true}
         onStop={noAction}

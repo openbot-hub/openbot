@@ -4,6 +4,7 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "Perbaiki pemeriksaan pada {pull}",
   "status.agent.followUpsFailedReason": "Salah satu pemeriksaan GitHub gagal pada commit terbaru.",
+  "status.agent.followUpsMeetingReason": "Bersama {people}",
   "status.agent.mcpSignInPage": "{name} meminta Anda masuk di `{address}`. [Masuk]({url}), lalu pilih Lanjutkan.",
   "status.agent.mcpSignInPageDoneDetail": "Agen mencoba lagi permintaan tersebut.",
   "status.agent.mcpSignInPageDecline": "Jangan masuk",
@@ -30,6 +31,8 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "Batas penggunaan tercapai. Beralih ke {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "Batas penggunaan tercapai setelah pekerjaan dimulai, jadi pekerjaan dilanjutkan di {model}, model pertama yang tersedia dalam urutan model cadangan.",
+  "status.agent.modelSwitchedForLowUsage": "Sisa penggunaan {previous} {percent}% atau kurang. Beralih ke {model}.",
+  "status.agent.modelReturnedWithoutBackup": "Tidak ada model cadangan yang siap. Beralih kembali ke {model}.",
   "status.agent.modelReturnedAfterLimit": "Batas penggunaan sudah direset. Beralih kembali ke {model}.",
   "status.agent.modelTriedAfterLimit":
     "Beralih kembali ke {model} untuk mencobanya lagi. Penyedia tidak menunjukkan apakah batas penggunaan sudah direset.",
@@ -44,6 +47,7 @@ export const messages = {
     "Dilewati karena pelaksanaan terakhir menunggu kapasitas kosong di komputer yang menjalankan OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Dilewati karena pelaksanaan terakhir menunggu penyedia dimulai",
   "status.agent.routineSkippedUsageLimit": "Dilewati karena batas penggunaan tercapai",
+  "status.agent.routineSkippedNotRunning": "Dilewati karena OpenBot tidak berjalan",
   "status.agent.modelSwitchedForError": "Kesalahan penyedia. Beralih ke {model}.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} mengakhiri giliran tanpa jawaban. Beralih ke {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -139,6 +143,8 @@ export const messages = {
   "status.agent.deleteAgents": "Hapus {agents} beserta obrolan dan filenya. Tindakan ini tidak dapat dibatalkan.",
   "status.agent.deleteAgentsWithProviderHistory":
     "Hapus {agents} beserta obrolan, file, dan riwayat penyedianya. Codex hanya mengarsipkan obrolannya, dan sebagian riwayat penyedia bisa tetap ada. Tindakan ini tidak dapat dibatalkan.",
+  "status.agent.skillReplaceEdits": "Ganti keahlian {skill} dengan v{version}? Editan Anda di {files} akan hilang.",
+  "status.agent.skillRemoveEdits": "Hapus keahlian {skill}? Editan Anda di {files} akan hilang.",
   "status.agent.vaultCardFillFrames": "Kolom kartu berada dalam bingkai dari {origins}.",
   "status.agent.linkCardFill":
     "Isi data kartu Link sekali pakai {card} di {site}. Anda menyetujui pembayaran ini di Link untuk {merchant}.",
@@ -233,6 +239,9 @@ export const messages = {
   "status.agent.meetDeclined":
     "Google Meet menolak akses tamu. Minta penyelenggara mengizinkan tamu sebelum mencoba lagi.",
   "status.agent.meetFailed": "Google Meet berhenti. Periksa tautan, akses tamu, dan model ucapan lokal.",
+  "status.agent.meetNotStarted": "Panggilan Google Meet tidak dimulai. Coba lagi dalam beberapa menit.",
+  "status.agent.meetStoppedAt": "Google Meet berhenti pada langkah ini: {detail}",
+  "status.agent.meetStoppedWaiting": "Google Meet berhenti saat {guest} menunggu untuk bergabung.",
   "status.agent.meetInterrupted": "OpenBot dimulai ulang selama panggilan ini. Hubungkan kembali untuk bergabung lagi.",
   "status.agent.meetMissing": "Panggilan ini tidak tersedia. Kirim ulang tautan Google Meet.",
   "status.agent.meetUsage":
@@ -262,6 +271,7 @@ export const messages = {
   "status.agent.skillUsing": "Menggunakan keahlian {name}…",
   "status.agent.backdropSetting": "Mengubah latar jendela…",
   "status.agent.dashboardUpdating": "Memperbarui Dasbor…",
+  "status.agent.followUpsUpdating": "Memeriksa Mode proaktif…",
   "status.agent.widgetUpdating": "Memperbarui widget Layar Utama…",
   "status.agent.skillReading": "Membaca keahlian…",
   "status.agent.toolStepFailed": "Salah satu langkah alat gagal. Meninjau hasil dan menentukan langkah berikutnya…",
@@ -305,6 +315,7 @@ export const messages = {
   "status.agent.mcpToolCall": "Jalankan alat {tool} dari server MCP {name}.",
   "status.agent.mcpSignInRequested":
     "Server MCP {name} meminta Anda masuk. Masuk dari Marketplace > Aplikasi > {name}.",
+  "status.agent.teammateAnswered": "{name} menjawab pertanyaan ini.",
   "status.agent.uiBlockClosedByMessage": "Ditutup oleh pesan baru",
   "status.agent.emailClosedByMessage": "Email tidak dikirim. Ditutup oleh pesan baru.",
   "status.agent.vaultAdded": "Disimpan ke Brankas: {name}",
@@ -356,6 +367,9 @@ export const messages = {
   "status.agent.compactionContinues": "Koneksi terputus saat agen memadatkan konteksnya. Agen melanjutkan pekerjaan.",
   "status.agent.providerExitContinues": "Agen berhenti sebelum menyelesaikan jawabannya. Agen melanjutkan pekerjaan.",
   "status.agent.branchTitle": "Cabang obrolan",
+  "status.agent.archiveThreads.title": { other: "Arsipkan {count} utas yang selesai?" },
+  "status.agent.archiveThreads.archive": "Arsipkan",
+  "status.agent.archiveThreads.stillOpen": "Masih terbuka karena sedang dipakai lagi: {threads}",
   "status.agent.gmailSend.title": "Kirim email ini?",
   "status.agent.gmailSend.from": "Dari",
   "status.agent.gmailSend.to": "Ke",

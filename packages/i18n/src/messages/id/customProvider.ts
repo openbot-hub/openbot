@@ -242,6 +242,8 @@ export const messages = {
   "customProvider.list.label": "Endpoint khusus",
   "customProvider.list.apiKeySaved": "Kunci API tersimpan",
   "customProvider.list.runsOn": "Berjalan di {name}",
+  "customProvider.list.tooManyModels":
+    "Satu endpoint dapat memiliki maksimal {max} model. Edit endpoint ini dan hapus model yang tidak Anda perlukan.",
   "customProvider.list.editLabel": "Edit {name}",
   "customProvider.list.deleteLabel": "Hapus {name}",
   "customProvider.list.confirmTitle": "Hapus {name}?",
@@ -253,4 +255,12 @@ export const messages = {
     "OpenBot tidak dapat membaca endpoint tersimpan ini, sehingga agen tidak dapat menggunakan modelnya. Hapus, lalu tambahkan lagi.",
   "customProvider.unreadable.confirmDescription":
     "Alamat, model, dan kunci API yang tersimpan akan dihapus. Tindakan ini tidak dapat dibatalkan.",
+  "customProvider.unreadableList.title": "Endpoint tersimpan tidak dapat dibaca",
+  "customProvider.unreadableList.description":
+    "OpenBot tidak dapat membaca file berisi endpoint tersimpan Anda, sehingga agen tidak dapat menggunakan modelnya. Mulai daftar baru, lalu tambahkan lagi endpoint Anda. OpenBot menyimpan file lama.",
+  "customProvider.unreadableList.start": "Mulai daftar baru",
+  "customProvider.unreadableList.confirmTitle": "Mulai daftar baru?",
+  "customProvider.unreadableList.confirmDescription":
+    "Daftar baru kosong, jadi Anda harus menambahkan lagi endpoint dan kunci API-nya. OpenBot menyimpan file lama.",
+  "customProvider.unreadableList.failed": "Tidak dapat memulai daftar baru.",
 } as const satisfies PartialTranslation<typeof source>;

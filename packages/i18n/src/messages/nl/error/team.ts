@@ -11,6 +11,8 @@ export const messages = {
   "error.team.notConfigured": "Deze OpenBot is niet geconfigureerd.",
   "error.team.keyRotationMissing": "Er wacht geen wijziging van de serversleutel.",
   "error.team.serverNotActive": "Deze server is niet meer de actieve server voor het ingelogde account.",
+  "error.team.newServerHasWallet":
+    "Alleen de oude server kan de cryptowallet gebruiken die hier verbonden is. Verplaats het tegoed dat je nodig hebt, kies Wallet ontkoppelen in de Kluis en probeer het opnieuw.",
   "error.team.logoInvalid": "Kies een geldige PNG-, JPEG- of WebP-afbeelding van maximaal 512 KB.",
   "error.team.ownerMembershipConflict": "Het eigenaarslidmaatschap in het control plane conflicteert met deze host.",
   "error.team.ownerIdentityMismatch":
@@ -20,6 +22,10 @@ export const messages = {
   "error.team.activeInviteLimit": "Een host kan maximaal {limit} actieve uitnodigingen hebben.",
   "error.team.inviteInvalid": "De uitnodiging is ongeldig of verlopen.",
   "error.team.inviteEmailMismatch": "Deze uitnodiging hoort bij een ander e-mailadres.",
+  "error.team.inviteEmailRateLimited": {
+    one: "OpenBot kan nu geen e-mail meer versturen. Wacht {count} minuut en verstuur de uitnodiging dan opnieuw.",
+    other: "OpenBot kan nu geen e-mail meer versturen. Wacht {count} minuten en verstuur de uitnodiging dan opnieuw.",
+  },
   "error.team.memberDisabled": "Dit teamlid is uitgeschakeld.",
   "error.team.memberLimit": "Een host kan maximaal {limit} leden hebben.",
   "error.team.accountNotMember": "Dit OpenBot-account is geen lid van het team.",
@@ -76,6 +82,7 @@ export const messages = {
   "error.team.channelDeleteUnsupported": "Deze verbinding ondersteunt het verwijderen van kanalen niet.",
   "error.team.routineCheckScriptsUnsupported": "Deze verbinding ondersteunt geen controlescripts voor routines.",
   "error.team.routineEndTimesUnsupported": "Deze verbinding ondersteunt geen eindtijd voor routines.",
+  "error.team.routineModelsUnsupported": "Deze verbinding ondersteunt geen modellen voor routines.",
   "error.team.historyDeleteUnsupported": "Deze verbinding ondersteunt het wissen van de geschiedenis niet.",
   "error.team.channelTaskCancelUnsupported": "Deze verbinding ondersteunt het annuleren van kanaaltaken niet.",
   "error.team.membersCannotDeleteChannels": "Leden kunnen geen kanalen verwijderen.",
@@ -161,6 +168,8 @@ export const messages = {
   "error.team.hostKeyRotationUnsupported": "Deze verbinding ondersteunt het wijzigen van de serversleutel niet.",
   "error.team.localServersUnsupported": "Deze verbinding ondersteunt geen servers op deze computer.",
   "error.team.routineResultsUnsupported": "Deze verbinding ondersteunt geen bestemmingen voor routines.",
+  "error.team.agentSkillLimitUnsupported": "Deze verbinding ondersteunt de vaardighedenlimiet van agents niet.",
+  "error.team.newAgentSkillsUnsupported": "Deze verbinding ondersteunt geen vaardigheden voor nieuwe agents.",
   "error.team.agentMemoryLimitUnsupported": "Deze verbinding ondersteunt de geheugenlimiet van agents niet.",
   "error.team.retentionUnsupported": "Deze verbinding ondersteunt de instellingen voor het bewaren van gegevens niet.",
   "error.team.agentMemoryArchiveUnsupported": "Deze server kan geen herinneringen archiveren. Werk de server bij.",
@@ -178,6 +187,7 @@ export const messages = {
     "Deze verbinding ondersteunt de compressiegrootte voor deze provider niet.",
   "error.team.cacheExpiryCompactionUnsupported":
     "Deze verbinding ondersteunt comprimeren voordat de cache verloopt niet.",
+  "error.team.appStudioUnsupported": "Deze verbinding ondersteunt de App Studio-instelling niet.",
   "error.team.backgroundCompactionUnsupported": "Deze verbinding ondersteunt comprimeren op de achtergrond niet.",
   "error.team.promptSuggestionsUnsupported": "Deze verbinding ondersteunt geen suggesties voor het volgende bericht.",
   "error.team.mediaApprovalCreditsUnsupported": "Deze verbinding ondersteunt de creditgoedkeuringsgrens niet.",

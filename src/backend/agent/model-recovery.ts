@@ -13,7 +13,7 @@ const READ_TRIES = 3;
 
 const RETURN_READ_TIMEOUT_MS = 35_000;
 
-const RESET_GRACE_MS = 30_000;
+export const RESET_GRACE_MS = 30_000;
 
 const USAGE_RECHECK_MS = 15 * 60_000;
 
@@ -259,9 +259,8 @@ export function refusedWindowReset(
   knownReset: number | null,
   creditsRefused = false,
 ): number | null {
-  const fullReset = spentWindowReset(
-    provider === "claude" && !creditsRefused ? withoutCreditCoveredLimits(usage) : usage,
-  );
+  const creditsContinue = !creditsRefused && (provider === "claude" || provider === "grok");
+  const fullReset = spentWindowReset(creditsContinue ? withoutCreditCoveredLimits(usage) : usage);
   if (fullReset !== null || provider !== "antigravity") return fullReset;
   const nearlyFullResets = futureResets(usage, ANTIGRAVITY_REFUSED_WINDOW_PERCENT);
   if (nearlyFullResets.length === 0) return null;

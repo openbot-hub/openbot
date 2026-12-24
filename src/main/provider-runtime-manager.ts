@@ -124,6 +124,7 @@ const TRANSIENT_NETWORK_CODES = new Set([
 const HELD_SOURCE_WAITS_MS: readonly number[] = [100, 200, 400, 800];
 const HELD_STAGE_WAIT_MS = 60_000;
 const STAGING_PREFIXES = [".staging-", ".installing-", ".replaced-"];
+const BUNX_PACKAGES = ".bunx-packages";
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 const AWAKE_RETENTION_CHECKS = 3;
 const RELEASE_CHECK_WAIT_MS = 10_000;
@@ -170,6 +171,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   readonly #isProviderOn: (provider: AgentProviderId) => boolean;
   readonly #prefersInstalledCli: (provider: ManagedProviderId) => boolean;
   readonly #providerFails: (runtime: ManagedRuntimeId) => boolean;
+  #runningExecutables: () => readonly string[] = () => [];
   readonly #root: string;
   readonly #downloads: string;
   readonly #target: RuntimeTarget | null;
@@ -271,6 +273,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         const stale = Date.now() - VERSION_RETENTION_MS;
         const paths = yield* this.#oldVersionPathsEffect(this.#target, stale, true);
         yield* Effect.forkIn(this.#removeOldVersionPathsEffect(paths, stale), this.#scope);
+        yield* Effect.forkIn(this.#prepareBunxPackagesEffect(this.#target), this.#scope);
       }
       return this.getStatus();
     });
@@ -423,6 +426,14 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     });
   }
 
+  setRunningExecutables(runningExecutables: () => readonly string[]): void {
+    this.#runningExecutables = runningExecutables;
+  }
+
+  #runsFrom(folder: string): boolean {
+    return this.#runningExecutables().some((executable) => executable.startsWith(folder + sep));
+  }
+
   #cliInUse(runtime: ManagedRuntimeId): boolean {
     if (isManagedToolRuntime(runtime)) return true;
     if (this.#isProviderOn(runtime) && !this.#systemVersions.has(runtime)) return true;
@@ -546,7 +557,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       const targetRoot = dirname(this.#installRoot(runtimeSpec(runtime, target, this.#lock)));
       const versions = yield* runtimeIO(async () => await readdir(targetRoot).catch(() => []));
       const blocked = versions.filter(
-        (version) => version !== this.#statuses[runtime].version && this.#isBlocked(runtime, version),
+        (version) =>
+          version !== this.#statuses[runtime].version &&
+          this.#isBlocked(runtime, version) &&
+          !this.#runsFrom(join(targetRoot, version)),
       );
       const unused = yield* Effect.forEach(blocked, (version) => {
         const path = join(targetRoot, version);
@@ -807,6 +821,26 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     );
   }
 
+  installedExecutableFor(command: string): Effect.Effect<string | null> {
+    return Effect.gen({ self: this }, function* () {
+      const target = this.#target;
+      if (!target || !isAbsolute(command)) return null;
+      for (const provider of PROVIDERS) {
+        const inside = relative(join(this.#runtimeRoot(provider), target), resolve(command));
+        const [version, folder, name, ...rest] = inside.split(sep);
+        if (isAbsolute(inside) || !version || version.startsWith(".") || folder !== "bin" || !name || rest.length > 0)
+          continue;
+        const spec = runtimeSpec(provider, target, this.#lock);
+        const status = this.#statuses[provider];
+        if (name !== spec.executableName || status.phase === "not-downloaded" || !status.version) return null;
+        if (this.#isBlocked(provider, status.version)) return null;
+        const executable = this.executablePath(provider);
+        return executable && (yield* pathExists(executable)) ? executable : null;
+      }
+      return null;
+    });
+  }
+
   ensureToolRuntimes(): Effect.Effect<void> {
     return Effect.forEach(MANAGED_TOOL_RUNTIMES, (tool) => this.download(tool).pipe(Effect.ignore), { discard: true });
   }
@@ -822,9 +856,13 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     const executable = this.#statuses.bun.phase === "ready" ? this.executablePath("bun") : null;
     const bunx = executable ? join(dirname(executable), bunxExecutableName(target)) : null;
     const isCatalogNpxApp = this.#isCatalogNpxApp;
+    const bunVersion = this.#statuses.bun.version ?? runtimeSpec("bun", target, this.#lock).version;
+    const packages = executable && target === "win32-x64" ? this.#bunxPackagesPath(bunVersion) : null;
+    const environment = packages ? { TEMP: packages, TMP: packages, TMPDIR: packages } : null;
     const catalogCommand: McpToolRuntimes["catalogCommand"] = (config) => {
       if (!isCatalogNpxApp(config)) return null;
-      return bunx ? { command: bunx, args: ["--bun"] } : "pending";
+      if (!bunx) return "pending";
+      return environment ? { command: bunx, args: ["--bun"], environment } : { command: bunx, args: ["--bun"] };
     };
     const managedCommand = managedBunCommand(join(this.#runtimeRoot("bun"), target), {
       [runtimeSpec("bun", target, this.#lock).executableName]: executable,
@@ -1302,6 +1340,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       }
       if (download) yield* this.#removeRuntimePartialsEffect(spec.runtime, spec.target);
       yield* this.#stampInUseEffect(spec.runtime, this.#installRoot(spec));
+      yield* this.#makeBunxPackagesEffect(spec);
       this.#setStatus(spec.runtime, readyStatus(spec.version));
       this.emit("ready", spec.runtime);
     });
@@ -1667,6 +1706,39 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     return join(this.#root, runtime);
   }
 
+  #bunxPackagesPath(bunVersion: string): string {
+    return join(this.#runtimeRoot("bun"), BUNX_PACKAGES, bunVersion);
+  }
+
+  #makeBunxPackagesEffect(spec: RuntimeSpec): Effect.Effect<void> {
+    if (spec.runtime !== "bun" || spec.target !== "win32-x64") return Effect.void;
+    return runtimeIO(() => mkdir(this.#bunxPackagesPath(spec.version), { recursive: true })).pipe(Effect.ignore);
+  }
+
+  #prepareBunxPackagesEffect(target: RuntimeTarget): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const current = this.#statuses.bun.version;
+      if (current) yield* this.#makeBunxPackagesEffect({ ...runtimeSpec("bun", target, this.#lock), version: current });
+      const versions = yield* runtimeIO(
+        async () => await readdir(join(this.#runtimeRoot("bun"), BUNX_PACKAGES)).catch(() => []),
+      );
+      yield* Effect.forEach(
+        versions,
+        (version) =>
+          pathExists(join(this.#runtimeRoot("bun"), target, version)).pipe(
+            Effect.flatMap((installed) =>
+              installed
+                ? Effect.void
+                : runtimeIO(() => rm(this.#bunxPackagesPath(version), { recursive: true, force: true })).pipe(
+                    Effect.ignore,
+                  ),
+            ),
+          ),
+        { discard: true },
+      );
+    }).pipe(Effect.catch(() => Effect.void));
+  }
+
   #installRoot(spec: RuntimeSpec): string {
     return join(this.#runtimeRoot(spec.runtime), spec.target, spec.version);
   }
@@ -1778,7 +1850,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           ? [active, backup, ...versions.filter((version) => !olderVersion(version, active))]
           : [spec.version, ...versions.sort((a, b) => compareReleases(b, a)).slice(0, 1)],
       );
-      const paths = versions.filter((version) => !keep.has(version)).map((version) => join(targetRoot, version));
+      const paths = versions
+        .filter((version) => !keep.has(version))
+        .map((version) => join(targetRoot, version))
+        .filter((path) => !this.#runsFrom(path));
       const modified = yield* Effect.forEach(
         paths,
         (path) =>
@@ -1798,7 +1873,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       const entries = yield* runtimeIO(async () => await readdir(targetRoot, { withFileTypes: true }).catch(() => []));
       const paths = entries
         .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
-        .map((entry) => join(targetRoot, entry.name));
+        .map((entry) => join(targetRoot, entry.name))
+        .filter((path) => !this.#runsFrom(path));
       const kept = yield* Effect.forEach(paths, (path) => this.#stampedBySiblingEffect(path), {
         concurrency: "unbounded",
       });

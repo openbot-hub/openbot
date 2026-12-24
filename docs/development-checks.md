@@ -62,9 +62,7 @@ plain check with four checkers, because a CI checkout has no cache.
   includes the error position. Then each edit checks all files that import it. If a file that many
   files import becomes slow, run tsrs with `--declaration`, and export or write the type that the
   error names.
-- All worktrees of a user share one check slot for each four CPU cores. Each slot is a lock on a
-  SQLite file in `~/.cache/openbot/typecheck-slots`. The operating system releases the lock when
-  the process stops, also after a crash.
+- All worktrees of a user share one check slot for each four CPU cores. See [Work slots](#work-slots).
 
 `tsconfig.base.json` sets `incremental: true`, so each project keeps a git-ignored `*.tsbuildinfo`.
 A typecheck that runs before `bun install` adds a new package keeps the missing-module types in that
@@ -93,6 +91,14 @@ The root `dependencies` are what electron-builder copies into `app.asar`, and wh
 preload builds load from `node_modules` at run time. A package that the renderer uses, or that the
 main build bundles (the `@openbot/*` workspaces), goes in `devDependencies`: Vite puts its code in
 `out/`, and a copy in `app.asar` only makes each download and hosted server wake larger.
+
+Electron stays at 45.8.0 until a release fixes
+[electron/electron#56405](https://github.com/electron/electron/issues/56405). Do not merge an update
+to 45.8.1 or 45.8.2, also not from Dependabot. Their Chromium patch `cherry-pick-0eaf4124b068` makes a
+debug check fatal, and the window stops when a style read finds a size container in content that
+`content-visibility` skips (#36334). Version 45.8.0 does not have the security fixes of 45.8.1 and
+45.8.2, so update as soon as a fixed release exists. Before the update, load the test page of that
+issue in the new version: the page must show "did not crash".
 
 The Signal Dockerfile installs from a pruned checkout with one manifest copy per workspace.
 CI does not build that image. When you change workspace dependencies, make sure that the copied
@@ -155,15 +161,15 @@ Its main jobs are:
 | Check | `ubuntu-latest` | `bun run check:assets`, `bun run check:doc-links`, `bun run desktop:typecheck`, `bun run build` and `bun run verify:preload`, then `bun run check:ui`, `bun run knip:check`, `bun run check:migrations`, `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context` and `bun scripts/whats-new-translations.ts` in parallel |
 | Lint | `ubuntu-latest` | `bun run lint` |
 | Released database schemas | `ubuntu-latest` | `bun scripts/released-schema-fixtures.ts --check`, when the `schema` lane runs. It does not gate the Cloudflare deployment |
-| Browser smoke | `ubuntu-latest` | `xvfb-run -a bun run test:browser --skip-slow-script-page --skip-secret-handoff` in shard 1 and `xvfb-run -a bun run test:browser --scenario=secret-handoff` in shard 2, when the `browser` lane runs. The release check runs it with the slow script page, which waits 40 seconds |
+| Browser smoke | `ubuntu-latest` | `bun run test:browser --jobs=4 --skip-slow-script-page`, when the `browser` lane runs. It makes one build and runs the core flow, the scenarios of `scripts/browser-smoke-tasks.ts` and the parts of the secret handoff as separate Electron processes, 4 at a time, each with its own virtual display. The release check runs it with the slow script page, which waits 40 seconds |
 | Tests (desktop) | `ubuntu-latest` | `bun run test:desktop`. A pull request runs only the test files that import a changed file ([Focused tests](#focused-tests)) |
 | Signal E2E | `ubuntu-latest` | `bun run test:signal`, when the `remote` lane runs |
-| Team API routes E2E | `ubuntu-latest` | `test:team-api-routes`, `test:remote-sync` and `test:remote-sync-webrtc`, each with `bun run` in its own step, when desktop code changes |
+| Team API routes E2E | `ubuntu-latest` | `test:team-api-routes`, `test:remote-sync` and `test:remote-sync-webrtc`, each with `bun run` in its own step, at the same time, when desktop code changes |
 | Team API and reverse actions E2E | `ubuntu-latest` | `test:team-legacy-clients`, `test:team-protocol-v10`, `test:team-protocol-decoders`, `test:team-webrtc-wire-parity` and `test:team-session-revoke`, each with `bun run` in its own step, when the `desktop` lane runs |
 | Provider fakes E2E | `ubuntu-latest` | `test:provider-conformance` and `test:provider-transcript-replay`, each with `bun run` in its own step, when the `provider` lane runs. The fake agents are in `scripts/provider-fakes/`; the replayed transcripts of released CLIs are in `scripts/provider-fakes/transcripts/`, and `bun scripts/record-provider-transcript.ts` records a new one |
 | Surfaces | `ubuntu-latest` | Parallel groups described below, then `bun run remote:check:compose`, `test:mobile-share-sender` and `test:mobile-stream-reconcile`. `test:mobile-chart-view` runs with the `mobile_charts` lane; `test:mobile-ota`, `test:mobile-ota-notes` and `test:mobile-release-announcement` run with the `mobile_ota` lane |
 | API | `ubuntu-latest` | With the `api_tests` lane: `typecheck:api`, `test:api`, `test:billing-snapshot`, `test:credits`, `test:account-deletion`, `test:access-token-revoke` and `test:session-ticket-replica`. Always: `api:build:check`, then, for a pull request from this repository, upload `apps/auth-api/dist`. `bun run check:api` runs all API tests locally |
-| Cloudflare deployments | `ubuntu-latest` | `build:account`, `build:landing` and `build:web` of `apps/auth-api`, the Worker size check, `scripts/cloudflare-objects-e2e.ts` and `cloudflare-frontends-e2e.ts`, when the `api_tests` lane runs |
+| Cloudflare deployments | `ubuntu-latest` | `build:account`, `build:landing` and `build:web` of `apps/auth-api`, the Worker size check, `scripts/cloudflare-objects-e2e.ts` (it also checks the deployment hold and the packages that the API Workers load) and `cloudflare-frontends-e2e.ts`, when the `api_tests` lane runs |
 | Storybook build | `ubuntu-latest` | `bun run build-storybook` |
 
 CI runs only the crucial paths: the static checks, the migration, trust boundary and secret
@@ -273,7 +279,9 @@ renderer preview and web client and imports `apps/site-router/src`, so `api` rea
 
 `All required checks pass` needs every other check job and fails when one of them failed or was
 cancelled; a skipped lane counts as a pass. Add a new lane to its `needs` list. Branch protection on
-`main` requires `Check` and this job. A skipped required check counts as passed, so `Check`
+`main` requires `Check` and this job. The ruleset of `main` also requires `Main history` and the
+`NorbiAI review` commit status, so a pull request with no completed review cannot merge.
+A skipped required check counts as passed, so `Check`
 runs when `detect` did not succeed, and skips only when `detect` found no code change and no Markdown
 change. A Markdown-only change runs only its link check. The list of
 changed paths uses `git diff --no-renames`: a moved file then lists its old path as well, so a move
@@ -322,34 +330,63 @@ two times at most, only when the download fails with HTTP 429 or 5xx or a lost c
 
 ## Focused tests
 
-`bun run test:changed` is `vitest run --changed origin/main --maxWorkers=1`. First it runs
-`git merge-base origin/main HEAD`, and stops with an error when `origin/main` or a common commit is
-missing. Without this guard, Vitest ignores the failed `git diff`, finds no test files and exits
-with code 0, so a broken test would pass. Vitest takes the files
-in `git diff origin/main...HEAD`, the staged files, and the unstaged and untracked files. Then it
-runs each test file whose import graph contains one of them. It uses the root `vitest.config.ts`,
-so each file goes to its usual project (`node` or `renderer`) and environment. When
-no test imports a changed file, it finds no test files and exits with code 0. Fetch `origin/main`
-first if it is old: an old base selects tests for changes that are already on `main`.
+`bun run test:changed` and `bun run test:related -- <source>...` run `scripts/run-focused-tests.ts`.
+The script finds the test files whose import graph contains a changed or named file, and then starts
+Vitest with only these files, on one worker. It uses the root `vitest.config.ts`, so each file goes to
+its usual project (`node` or `renderer`) and environment. When no test imports a changed file, the
+script does not start Vitest and exits with code 0.
 
-`bun run test:related -- <source>...` is `vitest related --run --maxWorkers=1`. It runs the test
-files that import the named source files, with no Git query.
+`vitest --changed` and `vitest related` give the same set, but they transform the import graph of every
+test file first: 30 to 45 seconds and more than 30 CPU-seconds, also when no test matches.
+`scripts/import-graph.ts` reads only the import statements. It keeps them in a cache with the Git blob
+hash of each file as the key, so the next run reads only the files that changed. A selection with no
+match takes about 1 second.
 
-On a pull request, CI job Tests (desktop) runs `vitest run --changed HEAD^1`, where `HEAD^1` is the base
-branch. Then it runs four test files that read the repository by path, because the import graph does not
-show what they read: add a new test of that type to the list in `ci.yml`. In CI, a change to a file of
-`FULL_RUN_INPUTS` in `vitest.config.ts` runs every test file. A push to `main` always runs every test file.
+- `test:changed` takes the files that differ between the merge base with `origin/main` and `HEAD`, and
+  the staged, unstaged, untracked and deleted files. It stops with an error when `origin/main` or a
+  common commit is missing. Fetch `origin/main` first if it is old: an old base selects tests for
+  changes that are already on `main`. A path argument keeps only the test files with that text in
+  their path.
+- `test:related` takes files or folders, with no Git comparison.
+- Vitest options go through, such as `-t <name>`. When an option has a separate value and is not in
+  `FLAGS_WITH_VALUE`, write it as `--option=value`.
+- Some tests and test helpers read the repository by path, which the import graph does not show.
+  `PATHS_READ_BY_FILE` in `run-focused-tests.ts` lists what they read. An entry for a helper applies to
+  each test that imports it. Add a new file of that type there.
 
-Locally, a change to `vitest.config.ts`, a setup file or `package.json` selects no test. The root config
-sets `forceRerunTriggers: []`. The Vitest default (`**/package.json/**`,
-`**/{vitest,vite}.config.*/**`) selects every test for such a change, but only when the checkout
-path has no dot directory: `**` does not match a dot directory such as `.t3` or `.claude`. A full
-run on one worker is not a focused check. A setup file is not in a test's import graph. After such
-a change, run the test files that it can affect with
-`bun run test:desktop -- <path>`.
+On a pull request, CI job Tests (desktop) runs `scripts/run-focused-tests.ts pull-request`. It selects
+the tests from the files that differ from `HEAD^1`, the base branch. It adds four test files that read
+the repository by path, because the import graph does not show what they read: add a new test of that type
+to `TESTS_OF_EVERY_PULL_REQUEST` in `run-focused-tests.ts`. In CI, a change to a file of
+`FULL_RUN_INPUTS` in `tools/vitest/test-files.ts` runs every test file. A push to `main` always runs every test file.
 
-A shared module can have many dependents. Do a list first to see the set without a run:
-`bun x vitest list --filesOnly --changed origin/main`.
+Locally, a change to a `package.json` or to a file of `INPUTS_OF_EVERY_TEST` in
+`tools/vitest/test-files.ts`, such as `bun.lock`, a `tsconfig*.json` or a patch, can change every test. A
+full run on one worker is not a focused check, so the script names these files and does not select every
+test. After such a change, run the test files that it can affect with
+`bun run test:desktop -- <path>`. The root config also sets `forceRerunTriggers: []`, so that Vitest
+does not select every test by itself.
+
+## Work slots
+
+Many worktrees on one computer can start heavy work at the same time. `scripts/work-slots.ts` limits how
+many runs of each kind use the computer. All worktrees of a user share the slots:
+
+| Kind | Slots | What takes a slot |
+| --- | --- | --- |
+| `typecheck` | One for each 4 CPU cores | Each `typecheck:*` project |
+| `test` | One for each 4 CPU cores | Each Vitest run |
+| `e2e` | One for each 3 CPU cores | Each `bun scripts/*-e2e.ts`, `*-smoke.ts` and `*-bench.ts` |
+| `build` | One for each 6 CPU cores | `build`, `build-storybook` and the build of `storybook:static` |
+
+- Each slot is a lock on a SQLite file in `~/.cache/openbot/<kind>-slots`. The operating system releases
+  the lock when the process stops, also after a crash.
+- A run that waits writes `[work-slots] Waiting for a free slot` to stderr. After 5 minutes it starts
+  without a slot, so a run that hangs cannot block the others.
+- The child processes of a run with a slot do not take a second one.
+- `OPENBOT_WORK_SLOT=none` starts a run without a slot. CI does not use slots.
+- `bunfig.toml` preloads `scripts/e2e-work-slot.ts`, so an E2E script needs no code for its slot. The
+  file name decides: end it in `-e2e.ts`, `-smoke.ts` or `-bench.ts`.
 
 Run a new test or E2E check once on the code before the fix, and see it fail. A check that passes
 on the broken code proves nothing. For example, Chrome's `--disable-smooth-scrolling` also makes
@@ -567,6 +604,17 @@ turns off the built-in rules and enables only that plugin, and subtract the time
   `Reflect.$method($args)` costs about half as much as two `Reflect.<method>($args)` snippets.
   `JsCallExpression(callee=...)` was faster still, but it also matched `Reflect.get?.()` and a call
   with type arguments, so it was rejected.
+- A snippet pattern runs its costly match on each node of its kind. Six global rules first check
+  the text of the file: `file(body=$body) where { $body <: includes "...", $body <: r"...",
+  $body <: contains bubble ... }`. On 2026-12-24 this change and the split of
+  `no-hardcoded-ui-text` cut the plugins from about 232 to 141 CPU-seconds on a busy server.
+  - Keep `bubble`. Without it, the rule reports only the first match in a file.
+  - The text check must accept each spelling that the pattern accepts, with comments, newlines and
+    U+FEFF between the tokens. `\s` does not match U+FEFF.
+  - The text check must reject most files. `contains bubble` in many files costs more than the
+    plain pattern. For this reason `no-unsafe-dictionary-type` does not use it.
+- `no-hardcoded-ui-message` holds the call patterns of `no-hardcoded-ui-text`. Register both files
+  together. Both report `[no-hardcoded-ui-text]`.
 - Do not merge rules into one `or { ... }` file. A merged file of the 8 global rules cost 71
   CPU-seconds, against 24 for the separate files.
 - Scope a plugin only to where its pattern can mean something. `no-collections-in-stores` and

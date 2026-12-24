@@ -1,4 +1,4 @@
-import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
+import { type AgentEvent, isConversationSnapshot, type TeamRealtimeEvent } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { decodeSignalServerMessage } from "@openbot/contracts/signal-protocol/decode";
 import {
@@ -28,6 +28,7 @@ import {
   FILE_REQUEST_ID_CAPABILITY,
   hasTeamProtocolV10Lists,
   TEAM_BOOTSTRAP_CAPABILITIES,
+  TEAM_COMPUTER_ONLY_CAPABILITIES,
   TEAM_PROTOCOL_V2_CHANNELS,
   TEAM_PROTOCOL_V2_MAX_FILE_BYTES,
   TEAM_PROTOCOL_V10,
@@ -42,12 +43,12 @@ import {
   teamProtocolV2AuthenticationTranscript,
   teamWebRtcClientProtocol,
 } from "@openbot/contracts/team-protocol";
+import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { addAttachmentDimensions } from "@openbot/contracts/team-protocol/attachment-dimensions-v1";
 import {
   CAPABILITY_SESSION_CAPABILITY,
   isCapabilityListRefusalCode,
   teamCapabilityListKey,
-  WIRE_SAVINGS_CAPABILITIES,
 } from "@openbot/contracts/team-protocol/capability-session-v1";
 import type { TeamClientKind } from "@openbot/contracts/team-protocol/client-kind-v1";
 import {
@@ -59,6 +60,7 @@ import { readInlineFileBody } from "@openbot/contracts/team-protocol/inline-file
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
+import { addPromptAnsweringAgents } from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
 import { addPromptCloseReasons } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
 import { addPromptQuestionDetails } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import { QUEUE_WELCOME_CAPABILITY, withQueueEventWelcome } from "@openbot/contracts/team-protocol/queue-welcome-v1";
@@ -70,7 +72,9 @@ import {
   type SyncClientMessage,
   type SyncServerMessage,
 } from "@openbot/contracts/team-protocol/sync-v1";
+import { addRecipientThreads } from "@openbot/contracts/team-protocol/teammate-threads-v1";
 import { addUiBlockAdminActions } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
+import { addUiBlockArchiveThreads } from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
 import { addUiBlockAutoAnswers } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
 import { addUiBlockHealthRequests } from "@openbot/contracts/team-protocol/ui-block-health-v1";
 import { addUiBlockLocationRequests } from "@openbot/contracts/team-protocol/ui-block-location-v1";
@@ -89,6 +93,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { errorReference, referenceFrom } from "@openbot/user-errors/reference";
 import { Context, Deferred, Effect, Exit, Layer, ManagedRuntime, Result, Schema, Scope, Semaphore } from "effect";
+import { type AgentTaskConversationRead, AgentTaskConversations } from "./agent-task-conversations";
 import { base64ToBytes, base64UrlToBytes, bytesToBase64Url } from "./base64";
 import { type ClientTimer, clientRuntime } from "./client-runtime";
 import {
@@ -499,6 +504,7 @@ interface PeerState {
   pathWatchTimer: ClientTimer | null;
   receivedOnPath: { pairId: string; bytes: number } | null;
   fullSnapshotRequested: boolean;
+  readonly taskConversations: AgentTaskConversations;
   lastAnswerAt: number;
   lastProgressAt: number;
   lastSignalClose: number | null;
@@ -613,12 +619,13 @@ export function createRemoteTeamPeer(
     signalHomes?: RemoteSignalHomes;
     clientProtocol?: TeamProtocolSupportV1["protocol"];
     clientKind?: TeamClientKind;
-    wireSavings?: boolean;
+    wireSavings?: boolean | "requests";
     conditionalReads?: boolean;
     syncOnlyReload?: boolean;
   } = {},
 ) {
-  const wireSavings = options.wireSavings === true;
+  const compressesFrames = options.wireSavings === true;
+  const keepsCapabilitySession = compressesFrames || options.wireSavings === "requests";
   const conditionalReads = new WeakMap<PeerState, ConditionalReadCache>();
   const runtime = ManagedRuntime.make(RemotePeerIO.layer(actions));
   const workScope = Scope.makeUnsafe();
@@ -1320,6 +1327,7 @@ export function createRemoteTeamPeer(
         pathWatchTimer: null,
         receivedOnPath: null,
         fullSnapshotRequested: false,
+        taskConversations: new AgentTaskConversations(),
         lastAnswerAt: 0,
         lastProgressAt: 0,
         lastSignalClose: null,
@@ -2249,6 +2257,7 @@ export function createRemoteTeamPeer(
                       channelBrowser: true,
                       channelTaskRetry: true,
                       channelParallelLimit: true,
+                      channelAssignmentLimit: true,
                       channelSeenSubtasks: true,
                       channelTaskWaits: true,
                       channelTaskWaitsV2: true,
@@ -2296,6 +2305,7 @@ export function createRemoteTeamPeer(
       if (frame.type === "event-reset") {
         diagnose(state, "event-reset", `after ${state.lastEventSequence}, next ${frame.nextSequence}`);
         state.lastEventSequence = frame.nextSequence - 1;
+        state.taskConversations.reset();
         yield* RemotePeerIO.use((io) =>
           io.connectionUpdate({
             hostId: state.hostId,
@@ -2345,21 +2355,45 @@ export function createRemoteTeamPeer(
           addUiBlockLocationRequests(decoded.event, frame.payload);
           addUiBlockHealthRequests(decoded.event, frame.payload);
           addUiBlockAdminActions(decoded.event, frame.payload);
+          addUiBlockArchiveThreads(decoded.event, frame.payload);
           addReplySteps(decoded.event, frame.payload);
           addNearPayments(decoded.event, frame.payload);
           addSkillSuggestionNames(decoded.event, frame.payload);
           addPromptQuestionDetails(decoded.event, frame.payload);
           addPromptCloseReasons(decoded.event, frame.payload);
+          addPromptAnsweringAgents(decoded.event, frame.payload);
+          addRecipientThreads(decoded.event, frame.payload);
         }
         addVoiceRecordings(decoded.event, frame.payload);
         addAttachmentDimensions(decoded.event, frame.payload);
         const event = state.hostCapabilities.includes(QUEUE_WELCOME_CAPABILITY)
           ? yield* peerDecode(() => withQueueEventWelcome(decoded.event, frame.payload))
           : decoded.event;
-        yield* RemotePeerIO.use((io) => io.teamEvent(state.hostId, event));
+        const received = state.taskConversations.receive<RemoteTeamEvent>(event);
+        if (received.read)
+          yield* Effect.forkIn(readTaskConversation(state, received.read), workScope, { startImmediately: true });
+        const current = received.event;
+        if (current) yield* RemotePeerIO.use((io) => io.teamEvent(state.hostId, current));
       }
       scheduleEventAck(state);
     })();
+  }
+
+  function readTaskConversation(state: PeerState, read: AgentTaskConversationRead) {
+    const { agentId, taskId } = read;
+    return state.taskConversations
+      .recover(
+        read,
+        Effect.gen(function* () {
+          const { status, body } = yield* requestEffect("POST", AGENT_TASKS_ROUTES.read, { agentId, taskId });
+          if (status < 200 || status >= 300 || !isConversationSnapshot(body))
+            return yield* new RemotePeerError({ message: sourceText("error.remote.malformedEvent") });
+          return body;
+        }),
+        (event) =>
+          state.closed || peer !== state ? Effect.void : RemotePeerIO.use((io) => io.teamEvent(state.hostId, event)),
+      )
+      .pipe(Effect.ignore);
   }
 
   function handleAuthenticationFrameEffect(state: PeerState, frame: TeamProtocolV2AuthFrame) {
@@ -2465,7 +2499,7 @@ export function createRemoteTeamPeer(
     return Effect.fn("RemotePeer.applyInlineCompatibility")(function* () {
       state.inlineCompatibility = yield* peerDecode(() => applyCompatibility(state, body));
       if (
-        wireSavings &&
+        keepsCapabilitySession &&
         state.hostCapabilities.includes(CAPABILITY_SESSION_CAPABILITY) &&
         state.inlineCompatibilityListKey
       )
@@ -2509,8 +2543,10 @@ export function createRemoteTeamPeer(
     return [
       ...baseCapabilities.filter(
         (capability) =>
+          (options.clientKind === "web" || !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability)) &&
           (options.conditionalReads || capability !== CONDITIONAL_READ_CAPABILITY) &&
-          (wireSavings || !WIRE_SAVINGS_CAPABILITIES.has(capability)) &&
+          (keepsCapabilitySession || capability !== CAPABILITY_SESSION_CAPABILITY) &&
+          (compressesFrames || capability !== FRAME_DEFLATE_CAPABILITY) &&
           (checksConnection ||
             state.hostCapabilities.includes(FILE_REQUEST_ID_CAPABILITY) ||
             capability !== FILE_REQUEST_ID_CAPABILITY),
@@ -2572,6 +2608,7 @@ export function createRemoteTeamPeer(
                   channelBrowser: true,
                   channelTaskRetry: true,
                   channelParallelLimit: true,
+                  channelAssignmentLimit: true,
                   providerManyAccounts: true,
                   providerManyAccountsV2: true,
                 }),
@@ -2599,7 +2636,8 @@ export function createRemoteTeamPeer(
             : null;
         const capabilityLists = teamCapabilityLists(capabilityProtocol, protocolCapabilities);
         const capabilityListKey = teamCapabilityListKey(capabilityLists.capabilities, capabilityLists.absent);
-        const sessionCapabilities = wireSavings && state.hostCapabilities.includes(CAPABILITY_SESSION_CAPABILITY);
+        const sessionCapabilities =
+          keepsCapabilitySession && state.hostCapabilities.includes(CAPABILITY_SESSION_CAPABILITY);
         const omitCapabilities =
           sessionCapabilities &&
           !checksConnection &&
@@ -2941,7 +2979,7 @@ export function createRemoteTeamPeer(
   ) {
     return Effect.fn("RemotePeer.sendPayload")(function* () {
       const deflate =
-        wireSavings &&
+        compressesFrames &&
         (kind === "rpc" || kind === "events") &&
         state.hostCapabilities.includes(FRAME_DEFLATE_CAPABILITY);
       const relay = state.relay;
@@ -3262,6 +3300,7 @@ export function createRemoteTeamPeer(
       closeOpeningSocket();
       if (!state) return;
       state.closed = true;
+      state.taskConversations.clear();
       lastTyping = null;
       typingInFlight = null;
       cancelRelay(state);
@@ -3453,11 +3492,14 @@ function withWireBlockExtensions<T>(state: PeerState, decoded: T, wire: unknown)
     addUiBlockLocationRequests(decoded, wire);
     addUiBlockHealthRequests(decoded, wire);
     addUiBlockAdminActions(decoded, wire);
+    addUiBlockArchiveThreads(decoded, wire);
     addReplySteps(decoded, wire);
     addNearPayments(decoded, wire);
     addSkillSuggestionNames(decoded, wire);
     addPromptQuestionDetails(decoded, wire);
     addPromptCloseReasons(decoded, wire);
+    addPromptAnsweringAgents(decoded, wire);
+    addRecipientThreads(decoded, wire);
   }
   return withWireAttachmentDimensions(decoded, wire);
 }
@@ -3466,7 +3508,10 @@ function withWireSideRouteExtensions<T>(state: PeerState, decoded: T, wire: unkn
   if (sendsBlockExtensions(state)) {
     addPromptQuestionDetails(decoded, wire);
     addPromptCloseReasons(decoded, wire);
+    addPromptAnsweringAgents(decoded, wire);
+    addRecipientThreads(decoded, wire);
     addUiBlockAdminActions(decoded, wire);
+    addUiBlockArchiveThreads(decoded, wire);
     addReplySteps(decoded, wire);
   }
   return withWireAttachmentDimensions(decoded, wire);

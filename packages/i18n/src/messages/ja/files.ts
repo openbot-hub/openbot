@@ -97,7 +97,7 @@ export const messages = {
   "files.folder.changeFailed": "フォルダを変更できませんでした",
   "files.drag.onlyAgent": "{name} の中でのみ移動できます",
   "files.drag.mixedAgents": "複数のエージェントのファイルはまとめて移動できません",
-  "files.action.reveal": "Finder で表示",
+  "files.action.reveal": "フォルダーで表示",
   "files.action.showInChat": "チャットで表示",
   "files.action.moreActions": "{name} のその他の操作",
   "files.status.missing": "見つかりません",
@@ -129,6 +129,7 @@ export const messages = {
   "files.storage.emptyTitle": "保存されているものはまだありません",
   "files.storage.emptyDescription":
     "OpenBot を使い始めると、エージェントのワークスペース、チャットのファイル、チャット履歴がここに表示されます。",
+  "files.games": "アプリ",
   "files.storage.agents": "エージェント",
   "files.storage.largestChats": "サイズの大きいチャット",
   "files.storage.files": "ファイル",
@@ -170,6 +171,8 @@ export const messages = {
   "files.cleanup.canBeCleared": "{size} を消去できます",
   "files.cleanup.description.caches": "サーバーのファイルのコピーです。開くと OpenBot がもう一度ダウンロードします。",
   "files.cleanup.description.logs": "診断ログです。新しいログがすぐに始まります。",
+  "files.cleanup.gameEngine": "App Studio の道具",
+  "files.cleanup.description.gameEngine": "アプリで必要になると、App Studio が道具をもう一度ダウンロードします。",
   "files.cleanup.description.runtimes":
     "どのエージェントも使っていない、古いプロバイダー CLI のバージョンです。OpenBot は使用中のバージョンを残します。",
   "files.cleanup.description.runtimeDownloads":
@@ -178,6 +181,7 @@ export const messages = {
   "files.cleanup.clearCategory": "{category}を消去",
   "files.cleanup.confirm.caches": "キャッシュされたサーバーのファイルを消去しますか？",
   "files.cleanup.confirm.logs": "ログを消去しますか？",
+  "files.cleanup.confirm.gameEngine": "App Studio の道具を削除しますか？",
   "files.cleanup.confirm.runtimes": "古いプロバイダー CLI のバージョンを削除しますか？",
   "files.cleanup.confirm.runtimeDownloads": "プロバイダー CLI のダウンロードを削除しますか？",
   "files.cleanup.confirmDescription": "{size} が空きます。{description}",

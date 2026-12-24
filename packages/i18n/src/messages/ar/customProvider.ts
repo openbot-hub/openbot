@@ -295,6 +295,8 @@ export const messages = {
   "customProvider.list.label": "نقاط النهاية المخصصة",
   "customProvider.list.apiKeySaved": "تم حفظ مفتاح API",
   "customProvider.list.runsOn": "يعمل على {name}",
+  "customProvider.list.tooManyModels":
+    "لا يمكن أن تحتوي نقطة النهاية على أكثر من {max} نموذج. عدّل هذه النقطة وأزل النماذج التي لا تحتاج إليها.",
   "customProvider.list.editLabel": "تعديل {name}",
   "customProvider.list.deleteLabel": "حذف {name}",
   "customProvider.list.confirmTitle": "إزالة {name}؟",
@@ -306,4 +308,12 @@ export const messages = {
     "لا يستطيع OpenBot قراءة نقطة النهاية المحفوظة هذه، لذلك لا يمكن للوكلاء استخدام نماذجها. أزلها، ثم أضفها مرة أخرى.",
   "customProvider.unreadable.confirmDescription":
     "يؤدي هذا إلى حذف عنوانها ونماذجها ومفتاح API المحفوظ. لا يمكنك التراجع عن ذلك.",
+  "customProvider.unreadableList.title": "تتعذّر قراءة نقاط النهاية المحفوظة",
+  "customProvider.unreadableList.description":
+    "لا يستطيع OpenBot قراءة ملف نقاط النهاية المحفوظة، لذلك لا يمكن للوكلاء استخدام نماذجها. ابدأ قائمة جديدة، ثم أضف نقاط النهاية مرة أخرى. يحتفظ OpenBot بالملف القديم.",
+  "customProvider.unreadableList.start": "بدء قائمة جديدة",
+  "customProvider.unreadableList.confirmTitle": "بدء قائمة جديدة؟",
+  "customProvider.unreadableList.confirmDescription":
+    "تكون القائمة الجديدة فارغة، لذلك يجب أن تضيف نقاط النهاية ومفاتيح API الخاصة بها مرة أخرى. يحتفظ OpenBot بالملف القديم.",
+  "customProvider.unreadableList.failed": "تعذّر بدء قائمة جديدة.",
 } as const satisfies PartialTranslation<typeof source>;

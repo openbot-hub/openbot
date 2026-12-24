@@ -61,6 +61,10 @@ export const messages = {
   "error.backend.browserSignInSitePrompt":
     "האתר הזה מבקש שם משתמש וסיסמה משלו. OpenBot לא יכול לשלוח סוג כזה של התחברות מהמחשב הזה.",
   "error.backend.browserStopUnsupported": "המארח המרוחק הזה אינו יכול לעצור טעינת דף.",
+  "error.backend.browserSiteDataUnsupported": "המארח המרוחק הזה אינו יכול לנקות נתוני אתר.",
+  "error.backend.browserSiteDataUnavailable": "הכרטיסייה הזו לא מציגה אתר, לכן אין בה נתוני אתר לניקוי.",
+  "error.backend.browserSiteDataMoved":
+    "הכרטיסייה הזו מציגה עכשיו אתר אחר, לכן שום דבר לא נוקה. פתחו שוב את התפריט של הכרטיסייה.",
   "error.backend.browserLocationFailed": "לא ניתן להגדיר את המיקום עבור הדף.",
   "error.backend.browserPermissionsUnsupported": "המארח המרוחק הזה לא יכול להשיב לבקשות מיקום.",
   "error.backend.browserLocationRequired": "שלח את מיקום המכשיר כדי לאשר את הבקשה.",
@@ -87,6 +91,9 @@ export const messages = {
     "דחיסת הצ'אט הזה נמשכה יותר מדי זמן, ולכן OpenBot עצר אותה. הצ'אט לא השתנה. הודעות ממתינות נשלחות עכשיו לסוכן.",
   "error.backend.providerModelAtCapacity":
     "המודל בעומס מלא. הספק ינסה שוב בעוד כמה דקות. כדי להמשיך עכשיו, עצור את התור ובחר מודל אחר.",
+  "error.backend.providerModelRerouted": "OpenAI ענה עם {toModel} במקום {fromModel}. הגדרות הסוכן לא השתנו.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI ענה עם {toModel} במקום {fromModel}, כי הוא סימן את החשבון הזה בשל פעילות סייבר אפשרית בסיכון גבוה. כדי להשתמש שוב במודל שנבחר, יש לאמת את החשבון ב-OpenAI.",
   "error.backend.providerRetrying":
     "הספק נכשל בבקשה הזו {attempts} פעמים ומנסה שוב. אם הסוכן אינו ממשיך, יש לעצור את התור.",
   "error.backend.providerRetryingNetwork":
@@ -102,6 +109,7 @@ export const messages = {
   "error.backend.providerRetryingLargeContext":
     "הספק נכשל בבקשה הזו {attempts} פעמים ומנסה שוב. הצ'אט הזה תופס {percent}% מחלון ההקשר של המודל. אם הסוכן אינו ממשיך, יש לעצור את התור: אז OpenBot ידחוס את הצ'אט לפני ההודעה הבאה.",
   "error.backend.sharedDataUnavailable": "הנתונים המשותפים אינם זמינים.",
+  "error.backend.sharedTableMissing": "הטבלה הזו כבר לא קיימת.",
   "error.backend.shuttingDown": "OpenBot נסגר.",
   "error.backend.channelUnconfirmedStart": "לערוץ יש התחלת הקצאה שלא אושרה. יש לבדוק את תוצאתה לפני המחיקה.",
   "error.backend.channelNotFound": "הערוץ לא נמצא.",
@@ -117,6 +125,12 @@ export const messages = {
     "אף חבר בערוץ הזה לא יכול לדחוס לפי בקשה. חברים שתומכים בזה דוחסים את ההקשר שלהם אוטומטית כשהוא כמעט מלא.",
   "error.backend.channelCompactProviderUnavailable":
     "הספק של חברי הערוץ לא עובד כרגע. יש לרענן את הספקים, ואז לדחוס שוב את הערוץ.",
+  "error.backend.channelCompactSessionUnavailable":
+    "החברים לא הצליחו לפתוח את שיחת הערוץ שלהם כדי לדחוס אותה. יש לשלוח הודעה בערוץ, ואז לדחוס אותו שוב.",
+  "error.backend.channelCompactStartFailed":
+    "הספק של חברי הערוץ לא התחיל את הדחיסה. יש לדחוס את הערוץ שוב מאוחר יותר, או להתחיל שיחה חדשה.",
+  "error.backend.channelMemberCompactNotStarted":
+    "הסוכן הזה לא הצליח לדחוס את שיחת הערוץ שלו. שאר חברי הערוץ דחסו את השיחות שלהם. יש לדחוס את הערוץ שוב מאוחר יותר.",
   "error.backend.channelArchived": "יש לשחזר את הערוץ הזה לפני שליחת הודעות או שינוי משימות.",
   "error.backend.channelArchiveRunning": "יש לעצור את העבודה הפעילה בערוץ הזה ואז למחוק אותו.",
   "error.backend.channelReferenceUnavailable": "הודעת הערוץ שאליה מפנים אינה זמינה.",
@@ -132,6 +146,7 @@ export const messages = {
   "error.backend.channelTaskStopped": "נעצרה. אפשר להמשיך או להקצות מחדש את המשימה הזו.",
   "error.backend.channelSteerUnconfirmed":
     "הסוכן לא אישר שקיבל את ההודעה החדשה שלך. בדקו את התשובה האחרונה שלו, ואז המשיכו או הקצו מחדש את המשימה הזו.",
+  "error.backend.channelTaskUnconfirmed": "להרצה הקודמת אין תוצאה מאושרת. יש לבדוק את העבודה שלה לפני שממשיכים.",
   "error.backend.channelRoutingUnreadable": "המוביל לא הצליח לנתב את ההודעה הזו. יש להקצות אותה מחדש לחבר.",
   "error.backend.channelRoutingFailed": "הניתוב נכשל. יש לבחור חבר או לנסות שוב.",
   "error.backend.channelLeadTimedOut": "מוביל הערוץ לא ענה בזמן. יש לבחור חבר או לנסות שוב.",
@@ -178,6 +193,7 @@ export const messages = {
     "הבקשות לספק נכשלו בשלוש ההפעלות המתוזמנות האחרונות של ״{name}״. התזמון עדיין פעיל. יש לבדוק את היסטוריית ההפעלות ואת המודל של הסוכן.",
   "error.backend.routineRunFailedNoReason":
     "ההרצה נעצרה עם שגיאה, אך לא התקבלה סיבה. פתחו את ההרצה כדי לראות מה הסוכן עשה.",
+  "error.backend.routineRunNotStarted": "OpenBot לא הצליח לפתוח את התיקייה של הסוכן, ולכן ההרצה הזו לא התחילה.",
   "error.backend.turnNotStarted": "הספק לא התחיל את התור הזה.",
   "error.backend.turnStartUnconfirmed":
     "{provider} לא אישר בזמן שהוא התחיל את ההודעה הזו. OpenBot לא שולח אותה שוב, כדי שהעבודה לא תרוץ פעמיים. OpenBot ממתין עד 5 דקות שהסוכן יתחיל.",
@@ -237,6 +253,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "יצירת הסרטון נכשלה.",
   "error.backend.videoGenerationNoVideo": "יצירת הסרטון לא החזירה סרטון.",
   "error.backend.videoGenerationInterrupted": "יצירת הסרטון הופסקה.",
+  "error.backend.imageGenerationNoReason": "הספק לא יצר את התמונה ולא ציין סיבה. יש לנסות שוב.",
+  "error.backend.imageGenerationNoImage": "יצירת התמונה לא החזירה תמונה.",
+  "error.backend.imageGenerationInterrupted": "יצירת התמונה הופסקה.",
   "error.backend.grokVideoNoQuota": "חשבון ה-Grok הזה לא יכול ליצור סרטונים. אפשר ליצור את הסרטון באמצעות קרדיטים.",
   "error.backend.attachmentNotRegularFile": "אפשר לצרף רק קבצים רגילים: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot לא הצליח להעתיק את {name}.",
@@ -300,6 +319,8 @@ export const messages = {
   "error.backend.messagePinNotFound": "ההודעה הזו אינה בצ׳אט.",
   "error.backend.messagePinLimit": "בצ׳אט הזה יש 50 הודעות מוצמדות. בטלו הצמדה של אחת לפני הצמדת הודעה נוספת.",
   "error.backend.routineFlowHandoffFailed": "השגרה לא הצליחה להעביר את העבודה לסוכן הזה.",
+  "error.backend.routineFlowNoReport": "הסוכן הקודם סיים בלי דוח, ולכן הסוכן הזה לא התחיל.",
+  "error.backend.routineFlowEarlierAgentEnded": "הסוכן הקודם לא סיים את העבודה שלו, ולכן הסוכן הזה לא התחיל.",
   "error.backend.mcpServerLimit": "OpenBot שומר עד {limit} שרתי MCP.",
   "error.backend.mcpServerNameTaken": "כבר קיים שרת MCP בשם {name}.",
   "error.backend.mcpServerInvalid": "OpenBot אינו יכול לשמור את תצורת שרת ה-MCP הזו.",
@@ -343,6 +364,8 @@ export const messages = {
     "OpenBot לא מצא את Paper. יש להתקין את Paper Desktop במחשב שבו פועל OpenBot. יש להפעיל את Paper Desktop, לפתוח קובץ ואז להתחבר שוב. אפשר גם לחבר את האפליקציה Paper Cloud, שפועלת בלי Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "הסוכן הזה יכול להשתמש רק במספר מוגבל של שרתי MCP. כדי להשתמש בשרת הזה, כבו שרת MCP שהסוכן לא צריך.",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "סוכן במצב סביבת עבודה בלבד לא יכול להפעיל שרת MCP בספריית עבודה. יש לנקות את ספריית העבודה של השרת, או לבחור גישה מלאה בהגדרות הסוכן.",
   "error.backend.mcpRegistrationRefused":
     "שרת ההתחברות עדיין אינו מקבל את OpenBot כאפליקציה. החשבון שלך אינו הסיבה. יש להשתמש בדרך חיבור אחרת, כמו שרת MCP מקומי.",
   "error.backend.mcpRegistrationUnavailable":
@@ -363,12 +386,16 @@ export const messages = {
   "error.backend.mcpSignInOtherAddress": "השרת הזה מתחבר רק בכתובת {url}. יש לשנות את הכתובת לכתובת הזו ולהתחבר שוב.",
   "error.backend.mcpSignInCancelled": "ההתחברות בוטלה.",
   "error.backend.mcpSignInTimedOut": "ההתחברות לא הושלמה בדפדפן.",
+  "error.backend.mcpSignInReturnTaken":
+    "תוכנה אחרת במחשב הזה חוסמת את החזרה מדף הכניסה. סגרו עותקים אחרים של OpenBot, הפעילו מחדש את OpenBot והיכנסו שוב. אפשר גם להיכנס מאפליקציית OpenBot בטלפון או מ-openbot.run/app.",
   "error.backend.mcpSignInRefused": "דף ההתחברות דחה את הגישה. התחבר שוב.",
   "error.backend.mcpSignInResponseTimedOut": "תשובת ההתחברות לא הגיעה בזמן.",
   "error.backend.mcpSignInMetadataUnreadable":
     "OpenBot לא הצליח לקרוא את פרטי ההתחברות של השרת הזה. יש לבדוק את כתובת השרת ולנסות שוב.",
   "error.backend.mcpSignInAnswerUnreadable":
     "שרת ההתחברות שלח תשובה ש-OpenBot לא יכול לקרוא. אם השירות נותן לך מפתח API או טוקן, יש להוסיף אותו להגדרות של השרת הזה ולבדוק שוב את החיבור.",
+  "error.backend.mcpSignInMetadataInvalid":
+    "השרת הזה שלח פרטי התחברות ש-OpenBot לא יכול להשתמש בהם. ייתכן שהשרת לא יודע את הכתובת שלו: באפליקציה שמפעילה את השרת, יש להגדיר את כתובת ה-URL שלו ולהתחבר שוב. לחלופין, אם השירות נותן לך מפתח API או טוקן, יש להוסיף אותו בכותרות ולבדוק שוב את החיבור.",
   "error.backend.mcpServerExited": "השרת נעצר לפני שענה. יש להריץ את הפקודה במסוף כדי לראות את השגיאה שלו.",
   "error.backend.mcpServerExitedWithOutput": "השרת נעצר לפני שענה. הוא כתב: {detail}",
   "error.backend.mcpServerExitedWithCode": "השרת נעצר עם קוד יציאה {code} לפני שענה. הוא כתב: {detail}",
@@ -399,6 +426,8 @@ export const messages = {
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}. יש לפתוח את {name} בחנות, אפליקציות, ולבחור Test connection כדי לראות את הסיבה.",
   "error.backend.mcpServerFailedInProvider":
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}. הכלים שלו אינם זמינים ל-{provider}. {provider} מפעיל את השרת בעצמו, ולכן בדיקת החיבור ב-OpenBot יכולה לעבור. יש להתחיל צ׳אט חדש כדי לנסות שוב.",
+  "error.backend.mcpServerRateLimitedInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי השרת קיבל יותר מדי בקשות. יש להמתין כמה דקות ואז להתחיל צ׳אט חדש כדי לנסות שוב.",
   "error.backend.mcpServerTimedOutInProvider":
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי השרת לא ענה בזמן. יש להתחיל צ׳אט חדש כדי לנסות שוב.",
   "error.backend.mcpServerUnavailableInProvider":
@@ -423,6 +452,8 @@ export const messages = {
     "אין שרת שעונה בכתובת {address} במחשב הזה. יש להפעיל את השרת, או להדליק אותו באפליקציה שמריצה אותו, ולנסות שוב.",
   "error.backend.mcpServerBlocked":
     "המחשב הזה חסם את החיבור אל השרת. יש לבדוק את חומת האש או את תוכנת האבטחה ולנסות שוב.",
+  "error.backend.mcpServerCookieCheck":
+    "השרת הזה דורש בדיקת דפדפן ששומרת קובץ Cookie. OpenBot לא יכול לשמור את הקובץ הזה, ולכן הוא לא יכול להתחבר. יש לבקש מבעל השרת להסיר את הבדיקה הזו עבור הכתובת הזו, או להשתמש בכתובת אחרת.",
   "error.backend.mcpServerIncompatible":
     "משהו ענה בכתובת הזו, אבל לא כשרת MCP דרך Streamable HTTP. יש לבדוק את ה-URL ולעדכן את האפליקציה שמריצה את השרת.",
   "error.backend.mcpServerKeyNotAccepted": "השרת לא קיבל את מפתח ה-API. יש לבדוק את המפתח ולנסות שוב.",
@@ -546,6 +577,8 @@ export const messages = {
   "error.backend.browserProxyComputerLocalAddress":
     "המחשב שהפרופיל הזה משתמש בו פותח רק אתרים ציבוריים. הוא לא פותח כתובות ברשת מקומית, ולכן הדף לא נפתח.",
   "error.backend.browserCertificateUntrusted": "תעודת האבטחה של האתר הזה אינה מהימנה, ולכן הדף לא נפתח.",
+  "error.backend.browserPageKeptOpen":
+    "הדף נשאר פתוח כי יש בו שינויים שלא נשמרו. אפשר לשמור אותם, או לסגור את הלשונית כדי לוותר עליהם.",
   "error.backend.browserLowMemory":
     "בשרת הזה נותר מעט זיכרון, ולכן הדפדפן אינו יכול לפתוח לשונית נוספת. יש לסגור לשונית או להמתין לסיום העבודה של סוכנים אחרים.",
   "error.backend.browserNoMemory":
@@ -574,6 +607,14 @@ export const messages = {
     "צילום המסך לא הצליח להציג את כל אזור התצוגה המדומה, כי גודל תצוגת הדפדפן השתנה במהלך הצילום. צלם את המסך שוב.",
   "error.backend.browserTypingSubmitSkipped":
     "הטקסט נמצא בשדה, אבל הדף העביר את המוקד, ולכן Enter לא נשלח. אין להקליד את הטקסט שוב. יש לצלם snapshot חדש.",
+  "error.backend.browserTypingTargetHidden":
+    "השדה מוסתר, ולכן לא הוקלד דבר. יש ללחוץ על הפקד שמציג אותו, למשל השורה או הכפתור סביבו, לצלם snapshot חדש ואז להקליד שוב.",
+  "error.backend.browserTypingTargetNotFocusable":
+    "השדה לא יכול לקבל מוקד כעת, ולכן לא הוקלד דבר. ייתכן שהוא מושבת או מאחורי חלון דו-שיח פתוח. יש לצלם snapshot חדש.",
+  "error.backend.browserTypingValueRefused": "השדה לא קיבל את הטקסט ושמר על ערכו. יש להשתמש בתבנית {format}.",
+  "error.backend.browserTypingReadOnly": "השדה הוא לקריאה בלבד ושמר על ערכו.",
+  "error.backend.browserTypingValueChanged": "הדף שינה את הערך לאחר שהוזן. יש לקרוא את ערך השדה לפני שממשיכים.",
+  "error.backend.browserTargetNoMatch": "אין רכיב שמתאים ל-{target}. אם הרכיב מוסתר, יש ללחוץ קודם על הפקד שמציג אותו.",
   "error.backend.mcpServerHttpCredentials": "השרת ענה {status}. יש לבדוק את מפתח ה-API או פרטי גישה אחרים.",
   "error.backend.mcpServerHttpUrl": "השרת ענה {status}. יש לבדוק את ה-URL. ייתכן שהקישור שגוי, פג תוקפו או נמחק.",
   "error.backend.mcpServerTemporaryFailure": "ל-{host} יש בעיה כרגע. יש לנסות שוב בעוד כמה דקות.",
@@ -588,6 +629,7 @@ export const messages = {
   "error.backend.mcpSignInAppNoServer": "יש לשמור את שרת ה-MCP הזה כשרת URL לפני הוספת אפליקציית התחברות.",
   "error.backend.mcpSignInAppUnavailable": "המחשב הזה אינו יכול לשמור אפליקציית התחברות.",
   "error.backend.taskMoveRefused": "רק הודעה ששלחת לסוכן הזה לבדו יכולה לרוץ כמשימה.",
+  "error.backend.archiveThreadsInUse": "השרשורים האלה שוב בשימוש, ולכן הם נשארים פתוחים.",
   "error.backend.taskNotFound": "המשימה הזו אינה זמינה.",
   "error.backend.taskClosed": "המשימה הזו סגורה. יש לפתוח אותה שוב כדי לשלוח הודעה.",
   "error.backend.taskStillRunning": "המשימה הזו עדיין רצה. יש להמתין עד שתיעצר ואז לסגור אותה.",

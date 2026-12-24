@@ -52,6 +52,7 @@ import {
   chatRowIndex,
   keptIdSet,
   latestReadBoundaryMessage,
+  progressUpdateIds,
   projectChatMessages,
   withCompactionMarker,
   withQuestionContext,
@@ -300,6 +301,7 @@ function AgentTaskChat({
   useEffect(() => {
     if (enabled && keptConversation && !conversation.isFetching) setOpeningRefreshDone(true);
   }, [enabled, keptConversation, conversation.isFetching]);
+  const openedConversation = list.isLoading ? undefined : conversation.data;
   const recentTask = list.data?.tasks.find((item) => item.id === taskId);
   const archived = useQuery({
     queryKey: queryKeys.archivedRoutineTask(queryScope, serverId, agentId, { taskId }),
@@ -317,7 +319,7 @@ function AgentTaskChat({
     serverId,
     agentId,
     taskId,
-    snapshot: conversation.data,
+    snapshot: openedConversation,
     enabled: enabled && !isDraft,
   });
   const threadMessages = older.messages;
@@ -386,8 +388,8 @@ function AgentTaskChat({
   const openingUnread = useThreadOpeningUnread(serverId, agentId, isDraft ? null : taskId);
   const [unreadLine, setUnreadLine] = useState<{ messageId: string | null } | null>(null);
   const connecting = Boolean(server?.initialConnectionPending) || (online && server?.state !== "online");
-  if (unreadLine === null && openingUnread.firstUnread !== undefined && !connecting && (isDraft || conversation.data))
-    setUnreadLine({ messageId: openingUnread.firstUnread });
+  if (unreadLine === null && openingUnread !== undefined && !connecting && (isDraft || openedConversation))
+    setUnreadLine({ messageId: openingUnread });
   const unreadLineMessageId = unreadLine?.messageId ?? null;
   const lastUnreadLineIds = useRef<ReadonlySet<string> | null>(null);
   const unreadLineMessageIds = useMemo(() => {
@@ -433,7 +435,7 @@ function AgentTaskChat({
     unreadOpening === "pending" &&
     online &&
     (unreadLine === null
-      ? !isDraft && !connecting && openingUnread.keptUnread
+      ? !isDraft && !connecting && openingUnread === undefined
       : unreadLineMessageIds !== null || seekingOpeningTarget);
   const clearFocus = useCallback(() => {
     setFocusing(false);
@@ -442,12 +444,16 @@ function AgentTaskChat({
   const turnLines = useTurnStepLines(serverId);
   const lastTurnSummaries = useRef<ReadonlyMap<string, TurnStepsSummary> | undefined>(undefined);
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
+  const bubbleIds = useMemo(
+    () => progressUpdateIds(threadMessages ?? [], progressUpdates),
+    [threadMessages, progressUpdates],
+  );
   const allTurnSummaries = useMemo(() => {
     lastTurnSummaries.current = threadMessages
-      ? finishedTurnSummaries(threadMessages, activeTurnId, turnLines, lastTurnSummaries.current)
+      ? finishedTurnSummaries(threadMessages, activeTurnId, turnLines, bubbleIds, lastTurnSummaries.current)
       : undefined;
     return lastTurnSummaries.current;
-  }, [threadMessages, activeTurnId, turnLines]);
+  }, [threadMessages, activeTurnId, turnLines, bubbleIds]);
   const answerlessSummaries = useMemo(() => answerlessTurnSummaries(allTurnSummaries), [allTurnSummaries]);
   const turnSummaries = showThinking ? allTurnSummaries : answerlessSummaries;
   const rowShown = useChatRowShown(turnSummaries);
@@ -546,7 +552,7 @@ function AgentTaskChat({
   const attachments = useChatAttachments([], undefined, () => readWorkspace().attachmentSupport(serverId));
   const menuProgress = useSharedValue(0);
   const [awaitingTurn, setAwaitingTurn] = useState(false);
-  const ready = isDraft || Boolean(conversation.data);
+  const ready = isDraft || Boolean(openedConversation);
   const lastUserId = messages.findLast((row) => row.kind === "message" && row.author === "user")?.id ?? null;
   const motion = useChatMotion(
     insets.top + 84,
@@ -555,7 +561,6 @@ function AgentTaskChat({
     messages.some(rowShown),
     lastUserId,
     questionForm.question ? (questionForm.messageId ?? null) : null,
-    focusing || opensAtUnread,
     catchingUp,
   );
   const seesLatest = motion.atLatest || (motion.historyVisible && !motion.userScrolled);
@@ -570,7 +575,7 @@ function AgentTaskChat({
   );
   const focusMissing =
     focusing &&
-    Boolean(conversation.data) &&
+    Boolean(openedConversation) &&
     !seekingOpeningTarget &&
     (focus === null || chatRowIndex(messages, focus) < 0);
   useEffect(() => {
@@ -944,6 +949,7 @@ function AgentTaskChat({
           messageAliases={NO_ALIASES}
           referenceMessages={NO_MESSAGES}
           hasOlder={older.hasOlder}
+          expectsOlder={older.expectsOlder}
           olderCursor={older.olderCursor}
           olderLoading={older.olderLoading}
           olderError={older.olderError}
@@ -970,6 +976,7 @@ function AgentTaskChat({
           onRetryHistory={retryHistory}
         />
         <Animated.View
+          ref={motion.composerRef}
           style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, motion.composerStyle]}
           pointerEvents="box-none"
           onLayout={motion.onComposerLayout}

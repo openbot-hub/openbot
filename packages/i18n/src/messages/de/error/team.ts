@@ -12,6 +12,8 @@ export const messages = {
   "error.team.notConfigured": "Dieser OpenBot wurde nicht eingerichtet.",
   "error.team.keyRotationMissing": "Es wartet keine Änderung des Serverschlüssels.",
   "error.team.serverNotActive": "Dieser Server ist für das angemeldete Konto nicht mehr aktiv.",
+  "error.team.newServerHasWallet":
+    "Nur der alte Server kann das hier verbundene Krypto-Wallet nutzen. Übertrage das benötigte Guthaben, wähle im Vault „Wallet trennen“ und versuche es erneut.",
   "error.team.logoInvalid": "Wähle ein gültiges PNG-, JPEG- oder WebP-Bild mit höchstens 512 KB.",
   "error.team.ownerMembershipConflict":
     "Die Eigentümermitgliedschaft der Steuerungsebene steht im Konflikt mit diesem Host.",
@@ -22,6 +24,11 @@ export const messages = {
   "error.team.activeInviteLimit": "Ein Host kann bis zu {limit} aktive Einladungen haben.",
   "error.team.inviteInvalid": "Die Einladung ist ungültig oder abgelaufen.",
   "error.team.inviteEmailMismatch": "Diese Einladung gehört zu einer anderen E-Mail-Adresse.",
+  "error.team.inviteEmailRateLimited": {
+    one: "OpenBot kann gerade keine weiteren E-Mails senden. Warte {count} Minute und sende die Einladung dann erneut.",
+    other:
+      "OpenBot kann gerade keine weiteren E-Mails senden. Warte {count} Minuten und sende die Einladung dann erneut.",
+  },
   "error.team.memberDisabled": "Dieses Teammitglied ist deaktiviert.",
   "error.team.memberLimit": "Ein Host kann bis zu {limit} Mitglieder haben.",
   "error.team.accountNotMember": "Dieses OpenBot-Konto ist kein Teammitglied.",
@@ -79,6 +86,7 @@ export const messages = {
   "error.team.routineCheckScriptsUnsupported":
     "Prüfskripte für Routinen werden von dieser Verbindung nicht unterstützt.",
   "error.team.routineEndTimesUnsupported": "Endzeiten für Routinen werden von dieser Verbindung nicht unterstützt.",
+  "error.team.routineModelsUnsupported": "Modelle für Routinen werden von dieser Verbindung nicht unterstützt.",
   "error.team.historyDeleteUnsupported": "Diese Verbindung unterstützt das Löschen des Verlaufs nicht.",
   "error.team.channelTaskCancelUnsupported": "Diese Verbindung unterstützt das Abbrechen von Kanalaufgaben nicht.",
   "error.team.membersCannotDeleteChannels": "Mitglieder können keine Kanäle löschen.",
@@ -170,6 +178,8 @@ export const messages = {
   "error.team.hostKeyRotationUnsupported": "Diese Verbindung unterstützt keine Änderung des Serverschlüssels.",
   "error.team.localServersUnsupported": "Diese Verbindung unterstützt keine Server auf diesem Computer.",
   "error.team.routineResultsUnsupported": "Diese Verbindung unterstützt keine Ziele für Routinen.",
+  "error.team.agentSkillLimitUnsupported": "Diese Verbindung unterstützt das Fähigkeitenlimit der Agenten nicht.",
+  "error.team.newAgentSkillsUnsupported": "Diese Verbindung unterstützt keine Fähigkeiten für neue Agenten.",
   "error.team.agentMemoryLimitUnsupported": "Diese Verbindung unterstützt das Erinnerungslimit der Agenten nicht.",
   "error.team.retentionUnsupported": "Diese Verbindung unterstützt die Einstellungen der Datenaufbewahrung nicht.",
   "error.team.agentMemoryArchiveUnsupported":
@@ -188,6 +198,7 @@ export const messages = {
     "Diese Verbindung unterstützt die Komprimierungsgröße für diesen Anbieter nicht.",
   "error.team.cacheExpiryCompactionUnsupported":
     "Diese Verbindung unterstützt das Komprimieren vor Ablauf des Caches nicht.",
+  "error.team.appStudioUnsupported": "Diese Verbindung unterstützt die App Studio-Einstellung nicht.",
   "error.team.backgroundCompactionUnsupported": "Diese Verbindung unterstützt die Komprimierung im Hintergrund nicht.",
   "error.team.promptSuggestionsUnsupported": "Diese Verbindung unterstützt keine Vorschläge für die nächste Nachricht.",
   "error.team.mediaApprovalCreditsUnsupported": "Diese Verbindung unterstützt die Credit-Freigabegrenze nicht.",

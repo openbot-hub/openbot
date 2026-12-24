@@ -31,6 +31,7 @@ interface Event {
     status: string | null;
   } | null;
   subagents: string[] | null;
+  subagentErrors: (string | null)[] | null;
 }
 
 interface Report {
@@ -71,6 +72,10 @@ function record(client: AgentClient, thread: string) {
       subagents:
         isRecord(params) && Array.isArray(params.subagents)
           ? params.subagents.map((subagent) => getString(subagent, "status") ?? "")
+          : null,
+      subagentErrors:
+        isRecord(params) && Array.isArray(params.subagents)
+          ? params.subagents.map((subagent) => getString(subagent, "error"))
           : null,
     });
     for (const waiter of waiters) waiter();
@@ -248,6 +253,43 @@ async function polledJob(workspace: string): Promise<void> {
   );
 }
 
+async function subagentAnswers(workspace: string): Promise<void> {
+  const executable = join(root, "subagent-answers", "bin", "opencode");
+  await installFakeAgent(executable, "opencode-background-turn", {
+    FAKE_LOG: join(root, "subagent-answers.jsonl"),
+    FAKE_RELEASE: release,
+  });
+  const cli: AgentCliInfo = { executable, version: "2.2.0", source: "managed" };
+  const client = requireProviderDriver("opencode").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
+  clients.push(client);
+  client.start();
+  const noAnswer = sourceText("error.provider.opencodeSubagentNoAnswer");
+  const ends = async (text: string, statuses: string[], errors: (string | null)[], message: string) => {
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const ended = await events.until(
+      `the subagents of "${text}" to end`,
+      (event) => event.subagents?.length === 2 && !event.subagents.includes("running"),
+    );
+    assert.deepEqual([ended.subagents, ended.subagentErrors], [statuses, errors], message);
+  };
+  await Promise.all([
+    ends(
+      "silent child",
+      ["failed", "failed"],
+      [noAnswer, noAnswer],
+      "A subagent with no text after its last tool call, or with no text at all, fails with a reason.",
+    ),
+    ends(
+      "structured child",
+      ["completed", "failed"],
+      [null, noAnswer],
+      "An accepted structured result is an answer, also before another tool call. A refused one is not.",
+    ),
+  ]);
+}
+
 async function ownCommandTurn(workspace: string, version: string, env: Readonly<Record<string, string>>) {
   const executable = join(root, `own-command-${version}`, "bin", "opencode");
   await installFakeAgent(executable, "opencode-background-turn", {
@@ -327,6 +369,7 @@ try {
     sentTurns(workspace, "2.4.0"),
     polledJob(workspace),
     ownCommands(workspace),
+    subagentAnswers(workspace),
   ]);
   versions.catch(() => undefined);
   const executable = join(root, "opencode", "bin", "opencode");

@@ -42,6 +42,9 @@ export const messages = {
   "account.usage.window.total": "Total",
   "account.usage.window.group": "{group} · {window}",
   "account.usage.window.remaining": "{percent} restante",
+  "account.usage.money.balance": "Saldo",
+  "account.usage.money.spentThisMonth": "Gasto neste mês",
+  "account.usage.row.money": "{label} {amount}",
   "account.usage.paceLines": "Linhas de ritmo: {name}",
   "account.usage.paceLines.show": "Mostrar linhas de ritmo",
   "account.usage.paceLines.hide": "Ocultar linhas de ritmo",
@@ -74,6 +77,7 @@ export const messages = {
   "account.login.unavailableDescription": "O OpenBot não consegue acessar o serviço de conta no momento.",
   "account.login.signInDescription":
     "Use seu e-mail para entrar ou criar uma conta. Enviaremos um código de uso único.",
+  "account.login.emailStepDescription": "Use seu e-mail para entrar ou criar uma conta.",
   "account.login.keyringChangedDescription":
     "O chaveiro do sistema perdeu seu último login. Agora o OpenBot guarda os logins em um arquivo próprio neste computador. Entre mais uma vez.",
   "account.login.codeAccepted": "O código foi aceito.",
@@ -104,7 +108,6 @@ export const messages = {
   "account.login.resendFailed": "Algo deu errado ao enviar um novo código. Tente novamente.",
   "account.login.stillUnreachable": "O OpenBot ainda não consegue acessar o serviço de conta.",
   "account.login.resetFailed": "O OpenBot não conseguiu reiniciar o login. Tente novamente.",
-  "account.login.codeHint": "Insira os 8 caracteres para continuar.",
   "account.login.verified": "Verificação concluída. Abrindo o OpenBot…",
   "account.login.developmentCode": "Código de desenvolvedor: {code}",
   "account.login.sendNewCode": "Enviar outro código",
