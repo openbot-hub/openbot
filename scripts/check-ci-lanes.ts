@@ -29,6 +29,7 @@ const LANES = {
     "scripts/team-webrtc-wire-parity-e2e.ts",
     "scripts/team-session-revoke-e2e.ts",
     "apps/browser-extension/src/client-browser-link.ts",
+    "src/renderer/src/features/conversation/stores/gemini-live-conversation-store.ts",
   ],
   remote: ["scripts/signal-security-e2e.ts", "remote/api/src/index.ts"],
   api_tests: [
