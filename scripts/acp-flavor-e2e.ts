@@ -828,7 +828,7 @@ try {
   report.antigravityStepList = await runRelayPlanContinuation(root, "antigravity", "relay");
   for (const { kind, desktop, phone, preview } of report.antigravityStepList.nextSteps) {
     const laterResult = new Map([
-      ["WORKEDSTEPS", "I updated the list."],
+      ["WORKEDSTEPS", "I marked OPS-12 as done."],
       ["RESULTSTEPS", "The plan was updated on 3 May."],
     ]).get(kind);
     const shown = laterResult ? ["Part 1 is ready.", laterResult] : ["The notes say hello."];
