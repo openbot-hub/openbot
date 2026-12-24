@@ -1,16 +1,28 @@
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { createEffect, createMemo, createSignal, createStore, untrack } from "solid-js";
+import { createHostSwitch } from "../../host-switch";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
-import { createCrmEnabled } from "../crm/crm-enabled";
+import { useAuth } from "../account/account-context";
 import { desktopCrmHost } from "../crm/crm-port";
 import { serverHasEmail } from "../email/email-access";
-import { createEmailEnabled } from "../email/email-enabled";
 import { desktopEmailHost } from "../email/email-port";
+import { createAppStudioSwitch } from "../game-studio/app-studio-switch";
+import { serverHasGameStudio } from "../game-studio/game-studio-access";
+import { createGameStudioDrafts } from "../game-studio/game-studio-draft";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 
-type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
+type HostPaneView =
+  | "usage"
+  | "schedule"
+  | "tasks"
+  | "workflows"
+  | "library"
+  | "game-studio"
+  | "crm"
+  | "email"
+  | "dashboard";
 
 const context = createSimpleContext({
   name: "UsageProvider",
@@ -34,11 +46,21 @@ const context = createSimpleContext({
     const [workflowRequest, setWorkflowRequest] = createSignal<{ serverId: string; workflowId: string }>();
     const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
     const { activeServer, activeServerId } = useServers();
+    const { signedInAccount } = useAuth();
+    const studioAccountId = createMemo(() => signedInAccount()?.id);
+    const gameStudioDraft = createGameStudioDrafts(activeServerId, studioAccountId);
+    const appStudio = createAppStudioSwitch({
+      server: () => {
+        const server = activeServer();
+        return server && { id: server.id, local: server.kind === "local", online: server.state === "online" };
+      },
+      calls: () => window.openbot.hostAdmin,
+    });
     const crmServerId = createMemo(() => {
       const server = activeServer();
       return serverCanAdminister(server, CRM_CAPABILITY) ? server.id : undefined;
     });
-    const crm = createCrmEnabled(
+    const crm = createHostSwitch(
       createMemo(() => {
         const serverId = crmServerId();
         return serverId === undefined ? undefined : desktopCrmHost(serverId);
@@ -48,7 +70,7 @@ const context = createSimpleContext({
       const server = activeServer();
       return serverHasEmail(server) ? server.id : undefined;
     });
-    const email = createEmailEnabled(
+    const email = createHostSwitch(
       createMemo(() => {
         const serverId = emailServerId();
         return serverId === undefined ? undefined : desktopEmailHost(serverId);
@@ -93,6 +115,10 @@ const context = createSimpleContext({
       open("crm", serverId, source);
     }
 
+    function openGameStudio(serverId: string, source: HTMLElement | null) {
+      open("game-studio", serverId, source);
+    }
+
     function openEmail(serverId: string, source: HTMLElement | null) {
       open("email", serverId, source);
     }
@@ -131,6 +157,10 @@ const context = createSimpleContext({
       workflowRequest,
       takeWorkflowRequest: () => setWorkflowRequest(undefined),
       openLibrary,
+      openGameStudio,
+      gameStudioDraft,
+      gameStudioAvailable: (server = activeServer()) => appStudio.on(server?.id) && serverHasGameStudio(server),
+      appStudioSetting: appStudio.setting,
       openCrm,
       openEmail,
       openDashboard,
