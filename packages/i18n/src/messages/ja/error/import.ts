@@ -19,6 +19,8 @@ export const messages = {
   "error.import.memoriesSkipped":
     "{name}: 空であるか {limit} 文字を超えるため、{skipped} 件のメモリーをスキップします。",
   "error.import.memoryLimit": "{name}: 最初の {limit} 件のメモリーのみをインポートします。",
+  "error.import.memoryInclusionReset":
+    "{name}: すべてのチャットで使うメモリーを復元できなかったため、OpenBot が選び直しました。",
   "error.import.manifestMissing": "エクスポートには {manifest} が必要です。",
   "error.import.skillFolderMissing": "{name}: スキルフォルダー {skill} に SKILL.md がありません。",
   "error.import.avatarSkipped": "{name}: 512 KB 未満の PNG、JPEG、WebP ではないため、アバターをスキップします。",
@@ -52,6 +54,9 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "エクスポート内のすべてのファイル名がコンピューターの完全なパスのため、何もインポートできません。OpenBot のエクスポートエージェントでもう一度エクスポートしてください。",
+  "error.import.transferChannelThreadsLeftOut": "{name} のスレッドは移行されません。メインチャットだけが移行されます。",
+  "error.import.transferFoldersLeftOut":
+    "node_modules、.venv、.git などのフォルダーはワークスペースのファイルから除外されます。",
   "error.import.empty": "エクスポートが空です。",
   "error.import.remoteZipTooLarge":
     "参加しているサーバーにインポートするには、エクスポートは 100 MB 未満の .zip である必要があります。",
@@ -95,6 +100,8 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "インポートでルーティンフローが 1 つ除外されました。{reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: カスタムエージェントはコマンドを実行するため、インポートされません。コマンド「{command}」を確認し、設定でエージェントを追加し直してください。",
+  "error.import.transferOlderSkillLimit":
+    "以前のバージョンの OpenBot は、各エージェントの最初の {limit} 個のスキルだけを取り込みます。",
   "error.import.transferSkillLimit":
     "{name}: エージェントが持てるスキルは {limit} 個までのため、{total} 個のスキルのうち最初の {limit} 個だけがファイルに含まれています。",
   "error.import.transferFilesGone":

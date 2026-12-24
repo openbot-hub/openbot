@@ -1,9 +1,11 @@
+import { isManagedRuntimeProvider } from "@openbot/contracts/agent-providers";
 import type {
   AgentProviderId,
   AgentStatus,
   CustomAgentSummary,
   CustomProviderSummary,
   ProviderRuntimeSnapshot,
+  UnreadableCustomProvider,
 } from "@openbot/contracts/ipc";
 import { type QueryKey, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -125,7 +127,7 @@ export function useServerCustomProviders(serverId: string, admin: ProviderAdmin 
 export function useUnreadableCustomProviders(
   serverId: string,
   admin: ProviderAdmin,
-  onRemoveFailed: (cause: unknown) => void,
+  onRemoveFailed: (cause: unknown, provider: UnreadableCustomProvider) => void,
 ) {
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
@@ -138,14 +140,14 @@ export function useUnreadableCustomProviders(
     queryFn: unreadable ? () => unreadable.list() : skipToken,
   });
   const removal = useMutation({
-    mutationFn: async (key: string) => {
+    mutationFn: async (provider: UnreadableCustomProvider) => {
       if (!unreadable) return;
-      const remaining = await unreadable.remove(key);
+      const remaining = await unreadable.remove(provider.key);
       await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData(queryKey, remaining);
     },
-    onError: (cause) => {
-      onRemoveFailed(cause);
+    onError: (cause, provider) => {
+      onRemoveFailed(cause, provider);
       void queryClient.invalidateQueries({ queryKey, exact: true });
     },
   });
@@ -235,6 +237,21 @@ export function useProviderKeyState(serverId: string, admin: ProviderAdmin | nul
     staleTime: 0,
     gcTime: 0,
     queryFn: admin && provider ? () => admin.keyState(provider) : skipToken,
+  });
+}
+
+export function useProviderDownload(
+  serverId: string,
+  download: ProviderAdmin["providerDownload"] | undefined,
+  provider: AgentProviderId | null,
+) {
+  const queryScope = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.providerDownload(queryScope, serverId, provider ?? ""),
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: download && provider && isManagedRuntimeProvider(provider) ? () => download.measure(provider) : skipToken,
   });
 }
 

@@ -7,6 +7,7 @@ import { AGENT_PROVIDERS, type AgentEvent } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol";
+import { AGENT_PENDING_RUNTIME_ROUTES } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
 import { teamCapabilitiesForProtocol, teamCapabilityHeaders } from "@openbot/contracts/team-protocol/current";
 import { PROVIDER_ACCOUNT_CODE_ROUTES } from "@openbot/contracts/team-protocol/provider-account-code-v1";
 import { PROVIDER_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/provider-accounts-v1";
@@ -207,6 +208,7 @@ const teamBrowser: TeamApiBrowser = {
   navigate: unused,
   reload: unused,
   stop: unused,
+  clearSiteData: unused,
   answerPermission: unused,
   takeUserControl: unused,
   startTeach: unused,
@@ -224,6 +226,7 @@ const teamBrowser: TeamApiBrowser = {
   dispatchViewInput: unused,
   copyViewSelection: unused,
   answerViewDialog: unused,
+  answerViewFileChooser: unused,
   importSignIn: unused,
   answerHttpSignIn: unused,
   changeElementNotes: unused,
@@ -357,7 +360,7 @@ async function checkAccountsLater(): Promise<void> {
 
 const needsSignIn = (account: string) =>
   sourceText("error.provider.accountNeedsSignIn", { provider: "ChatGPT", account });
-const alreadyConnected = sourceText("error.provider.accountAlreadyAdded", { provider: "ChatGPT" });
+const alreadyConnected = sourceText("error.provider.codexAccountAlreadyAdded", { provider: "ChatGPT" });
 
 try {
   await runCauseEffect(agents.initialize());
@@ -412,6 +415,14 @@ try {
   pass("A turn finds that the sign-in ended, and the row keeps its email", row(expired.id));
   assert.equal(row(expired.id)?.email, EXPIRED_LOGIN);
 
+  for (const reasoningEffort of ["low", "high"] as const) {
+    await call(AGENT_PENDING_RUNTIME_ROUTES.update, { agentId: agent.id, reasoningEffort });
+    assert.equal(store.get(agent.id)?.reasoningEffort, reasoningEffort);
+  }
+  assert.equal(row(expired.id)?.state, "signed-out");
+  await unchanged("effort");
+  pass("A client changes the effort of an agent whose account needs a sign-in", store.get(agent.id)?.reasoningEffort);
+
   for (const [surface, add] of [
     ["a page on the server (joined desktop, web client)", signInOnHostPage],
     ["a code (web client, phone)", signInWithCode],
@@ -447,6 +458,18 @@ try {
   assert.equal(await signInOnHostPage(EXPIRED_LOGIN, other.id), needsSignIn("Work"));
   assert.equal(row(other.id)?.email, OTHER_LOGIN);
   pass("Sign in again on one row does not take the login of another row", row(other.id));
+
+  const refused = { ...row(other.id) };
+  assert.equal(refused.state, "error");
+  await runCauseEffect(store.updateAgent({ agentId: agent.id, providerAccountId: other.id }));
+  const refusedDelivery = await send(agent.id, "Work after a refused sign-in.");
+  await waitFor(
+    "a turn after a refused sign-in",
+    () => mailbox.getDelivery(refusedDelivery)?.delivery.status === "completed",
+  );
+  assert.deepEqual(row(other.id), refused);
+  await runCauseEffect(store.updateAgent({ agentId: agent.id, providerAccountId: expired.id }));
+  pass("An agent that works on the row keeps the error of the refused sign-in", refused);
 
   await writeFile(join(accountStore.home(otherAccount), "auth.json"), JSON.stringify({ email: EXPIRED_LOGIN }));
   await checkAccountsLater();

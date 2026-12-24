@@ -308,6 +308,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "Duraklatıldı",
   "mobile.server.routines.status.failed": "Başarısız",
   "mobile.server.routines.status.completed": "Tamamlandı",
+  "mobile.server.routines.zoneTime": "{city} saatiyle",
   "mobile.server.threads.unsupported":
     "Bu ana bilgisayar mesaj dizilerini desteklemiyor. Ana bilgisayardaki OpenBot'u güncelleyin.",
   "mobile.server.threads.agentLabel": "Diziyi {name} ile başlat",
@@ -683,6 +684,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "Kapalı",
   "mobile.server.settings.memoryReviewTurns": { one: "Her {count} turda", other: "Her {count} turda" },
   "mobile.server.settings.memoryReviewLoadFailed": "Bellek incelemesi ayarı yüklenemedi.",
+  "mobile.server.settings.skillLimit": "Ajan başına beceri",
+  "mobile.server.settings.skillLimitDescription": "Bu sunucudaki her ajanın sahip olabileceği beceri sayısı.",
+  "mobile.server.settings.skillLimitLoadFailed": "Bu sunucunun beceri sınırı yüklenemedi.",
+  "mobile.server.settings.skillLimitSaveFailed": "Beceri sınırı kaydedilemedi. Tekrar deneyin.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Beceri sınırını burada değiştirmek için bu sunucudaki OpenBot'u güncelleyin.",
   "mobile.server.settings.skillLearning": "Beceri öğrenme",
   "mobile.server.settings.skillLearningDescription":
     "Bu sunucudaki ajanların öğrendiklerini beceri olarak kaydedip kaydetmeyeceği.",
@@ -874,7 +881,7 @@ export const messages = {
     "{host} API anahtarını ve ana parolayı kaldırır. {host} üzerindeki ajanlar artık Bitwarden'dan giriş bilgisi dolduramaz.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "{host} sunucusundaki her ajan GitHub depolarınızı, sorunlarınızı (issues), çekme isteklerinizi (pull requests), gh ve git araçlarını kullanabilir.",
+    "{host} sunucusundaki ajanlar GitHub depolarınızı, sorunlarınızı (issues), çekme isteklerinizi (pull requests), gh ve git araçlarını kullanabilir.",
   "mobile.server.connectors.github.unavailable": "Bu sunucudaki OpenBot GitHub'ı bağlayamıyor.",
   "mobile.server.connectors.github.connect": "GitHub'a bağlan",
   "mobile.server.connectors.github.codeTitle": "Bu kodu GitHub'a yazın",
@@ -883,6 +890,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "Kodu kopyala ve GitHub'ı aç",
   "mobile.server.connectors.github.accountTitle": "Hesap",
   "mobile.server.connectors.github.connectedAs": "@{login} olarak bağlandı",
+  "mobile.server.connectors.github.agentsFooter":
+    "GitHub araçlarını, gh ve git'i kapsar. Bir ajan, çalıştığı bilgisayarda kayıtlı bir GitHub oturumunu yine de bulabilir.",
   "mobile.server.connectors.github.chooseRepositories": "Depoları seç",
   "mobile.server.connectors.github.repositoriesFooter":
     "Ajanlar yalnızca OpenBot GitHub Uygulamasının yüklü olduğu depoları kullanabilir.",
@@ -1441,6 +1450,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "{name} değişkenleri yüklenemedi.",
   "mobile.server.environment.invalid": "Önce adları düzeltin.",
   "mobile.server.providers.disconnect": "Bağlantıyı kes",
+  "mobile.server.providers.deleteTitle": "{name} sil",
+  "mobile.server.providers.deleteBody":
+    "OpenBot'un {name} için indirdiği CLI silinir ({size}). Hesaplar, oturumlar ve ajanlar kalır.",
   "mobile.server.providers.disconnectTitle": "{name} bağlantısı kesilsin mi?",
   "mobile.server.providers.disconnectBody":
     "OpenBot sunucuda {provider} oturumunu kapatır. Ajanlar {provider} yeniden bağlanana kadar bekler.",
@@ -1479,7 +1491,7 @@ export const messages = {
     "Ya da bir Anthropic API anahtarı kullanın. Claude planı olmadan çalışır. Anthropic her isteği anahtara faturalandırır.",
   "mobile.server.providers.claudePlanHint": "Claude girişi için Claude Code içeren bir Claude planı gerekir.",
   "mobile.server.providers.museKeyInUse":
-    "Muse oturum açmanızı değil, bu anahtarı kullanır. Oturum açmanızı kullanmak için anahtarı kaldırın.",
+    "Muse Code oturum açmanızı değil, bu anahtarı kullanır. Oturum açmanızı kullanmak için anahtarı kaldırın.",
   "mobile.server.providers.sectionUse": "Kullanım",
   "mobile.server.providers.useProvider": "{name} kullan",
   "mobile.server.providers.turnOnToUse": "Kullanmak için {name} sağlayıcısını açın.",
@@ -1493,12 +1505,21 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "Ajan güncellenemedi",
   "mobile.server.acpRegistry.removeFailedTitle": "Çalışma zamanı kaldırılamadı",
   "mobile.server.acpRegistry.cancelFailedTitle": "Kurulum iptal edilemedi",
+  "mobile.server.customProviders.tooManyModels":
+    "Bir uç noktada en fazla {max} model olabilir. Bunu düzenleyin ve ihtiyacınız olmayan modelleri kaldırın.",
   "mobile.server.customProviders.removeFailedTitle": "Uç nokta kaldırılamadı",
   "mobile.server.customProviders.unreadableUnnamed": "Adsız uç nokta",
   "mobile.server.customProviders.unreadable":
     "OpenBot bu kayıtlı uç noktayı okuyamıyor, bu yüzden ajanlar onun modellerini kullanamıyor. Kaldırın, sonra yeniden ekleyin.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "Kayıtlı adresi, modelleri ve API anahtarı silinir. Bunu geri alamazsınız.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot kayıtlı uç noktalarınızın dosyasını okuyamıyor, bu yüzden ajanlar onların modellerini kullanamıyor. Yeni bir liste başlatın, sonra uç noktalarınızı yeniden ekleyin. OpenBot eski dosyayı saklar.",
+  "mobile.server.customProviders.newList": "Yeni liste başlat",
+  "mobile.server.customProviders.newListTitle": "Yeni liste başlatılsın mı?",
+  "mobile.server.customProviders.newListBody":
+    "Yeni liste boştur, bu yüzden uç noktalarınızı ve API anahtarlarını yeniden eklemeniz gerekir. OpenBot eski dosyayı saklar.",
+  "mobile.server.customProviders.newListFailed": "Yeni liste başlatılamadı.",
   "mobile.server.mcp.unsupported": "MCP sunucularını burada yönetmek için bu sunucudaki OpenBot'u güncelleyin.",
   "mobile.server.mcp.accessUnsupported":
     "MCP sunucularını kimin alacağını seçmek için bu sunucudaki OpenBot'u güncelleyin.",
@@ -1518,7 +1539,7 @@ export const messages = {
   "mobile.server.mcp.stdioDescription": "Sunucu bu komutu sunucunun bilgisayarında başlatır.",
   "mobile.server.mcp.httpDescription": "Her sağlayıcı bir HTTP MCP sunucusunu kullanabilir.",
   "mobile.server.mcp.providerLimit":
-    "Yalnızca Claude ve Codex: çalışma dizini olan bir sunucu diğer sağlayıcılara verilmez.",
+    "Bazı sağlayıcılar bu sunucuyu almaz, çünkü onu bir çalışma dizininde başlatamazlar.",
   "mobile.server.mcp.command": "Komut",
   "mobile.server.mcp.commandHint": "Yalnızca program. Sonraki her kelimeyi Argümanlar alanına yazın.",
   "mobile.server.mcp.arguments": "Argümanlar",
@@ -1652,6 +1673,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Toplam",
   "mobile.server.planLimits.window.cursorModels": "Cursor modelleri",
   "mobile.server.planLimits.window.otherModels": "Diğer modeller",
+  "mobile.server.planLimits.money.balance": "Bakiye",
+  "mobile.server.planLimits.money.spentThisMonth": "Bu ay harcanan",
   "mobile.server.settings.updates": "Güncellemeler",
   "mobile.server.settings.updateAvailable": "Güncelleme var",
   "mobile.server.route.updates": "Güncellemeler",
@@ -2106,6 +2129,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "Bakiye",
   "mobile.server.googleApps.addCredits": "Kredi ekle",
   "mobile.server.googleApps.addCreditsHint": "Hesabınızdaki kredileri bu sunucuya taşıyın.",
+  "mobile.server.googleApps.noBuyInApp": "Uygulamada kredi satın alamazsınız.",
   "mobile.server.googleApps.limitSection": "Aylık kredi sınırı",
   "mobile.server.googleApps.limit": "Aylık kredi sınırı",
   "mobile.server.googleApps.limitAmount": "Sınır",

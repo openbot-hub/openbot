@@ -66,6 +66,11 @@ export const messages = {
   "error.backend.browserSignInSitePrompt":
     "このサイトは独自のユーザー名とパスワードを求めています。OpenBot はこの種類のサインインをこのコンピューターから送信できません。",
   "error.backend.browserStopUnsupported": "このリモートホストはページの読み込みを停止できません。",
+  "error.backend.browserSiteDataUnsupported": "このリモートホストはサイトデータを消去できません。",
+  "error.backend.browserSiteDataUnavailable":
+    "このタブはウェブサイトを表示していないため、消去するサイトデータがありません。",
+  "error.backend.browserSiteDataMoved":
+    "このタブは別のサイトを表示しているため、何も消去されませんでした。タブのメニューをもう一度開いてください。",
   "error.backend.browserLocationFailed": "ページの位置情報を設定できませんでした。",
   "error.backend.browserPermissionsUnsupported": "このリモートホストは位置情報のリクエストに応答できません。",
   "error.backend.browserLocationRequired": "リクエストを許可するには、デバイスの位置情報を送信してください。",
@@ -86,6 +91,10 @@ export const messages = {
     "プロバイダーはこのチャットを圧縮できず、再試行しています。圧縮が終わるまで、このチャットの新しいメッセージは待機します。すぐに終わらない場合、OpenBot は圧縮を停止してメッセージを送信します。",
   "error.backend.contextCompactionFailed":
     "このチャットの圧縮に失敗しました。チャットは変更されていません。待機中のメッセージは今エージェントに送られます。",
+  "error.backend.contextCompactionRefused":
+    "{provider} がこのチャットの圧縮を拒否しました。チャットは変更されていません。待機中のメッセージは今エージェントに送られます。もう一度試すには「今すぐ圧縮」を選択するか、新しいチャットを開始してください。",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} がこのチャットの圧縮を拒否しました。このチャットの圧縮が2回続けて失敗したため、OpenBot は自動圧縮を停止します。もう一度試すには「今すぐ圧縮」を選択するか、新しいチャットを開始してください。",
   "error.backend.contextCompactionTimedOut":
     "このチャットの圧縮に時間がかかりすぎたため、OpenBot が停止しました。チャットは変更されていません。待機中のメッセージは今エージェントに送られます。",
   "error.backend.providerModelAtCapacity":
@@ -105,6 +114,7 @@ export const messages = {
   "error.backend.providerRetryingLargeContext":
     "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。このチャットはモデルのコンテキストウィンドウの{percent}%を使っています。エージェントが続かない場合は、ターンを停止してください。OpenBotは次のメッセージの前にチャットを圧縮します。",
   "error.backend.sharedDataUnavailable": "共有データを使用できません。",
+  "error.backend.sharedTableMissing": "このテーブルはもう存在しません。",
   "error.backend.shuttingDown": "OpenBot を終了しています。",
   "error.backend.channelUnconfirmedStart":
     "チャンネルに開始が未確認の割り当てがあります。削除する前に結果を確認してください。",
@@ -125,6 +135,12 @@ export const messages = {
     "このチャンネルのどのメンバーも、要求に応じて圧縮できません。対応しているメンバーは、コンテキストがほぼいっぱいになると自動で圧縮します。",
   "error.backend.channelCompactProviderUnavailable":
     "チャンネルメンバーのプロバイダーが現在動作していません。プロバイダーを更新してから、もう一度チャンネルを圧縮してください。",
+  "error.backend.channelCompactSessionUnavailable":
+    "メンバーは圧縮のためにチャンネルの会話を開けませんでした。チャンネルでメッセージを送ってから、もう一度圧縮してください。",
+  "error.backend.channelCompactStartFailed":
+    "チャンネルメンバーのプロバイダーが圧縮を開始しませんでした。後でもう一度チャンネルを圧縮するか、新しい会話を始めてください。",
+  "error.backend.channelMemberCompactNotStarted":
+    "このエージェントはチャンネルの会話を圧縮できませんでした。チャンネルの他のメンバーは圧縮しました。後でもう一度チャンネルを圧縮してください。",
   "error.backend.channelArchived":
     "メッセージを送信したりタスクを変更したりする前に、このチャンネルを復元してください。",
   "error.backend.channelArchiveRunning": "このチャンネルで実行中の作業を停止してから削除してください。",
@@ -203,6 +219,8 @@ export const messages = {
     "「{name}」の直近 3 回の定期実行でプロバイダーへのリクエストが失敗しました。スケジュールは有効なままです。実行履歴とエージェントのモデルを確認してください。",
   "error.backend.routineRunFailedNoReason":
     "実行はエラーで停止しましたが、理由は届いていません。実行を開いて、エージェントが何をしたかを確認してください。",
+  "error.backend.routineRunNotStarted":
+    "OpenBot はエージェントのフォルダーを開けなかったため、この実行は開始されませんでした。",
   "error.backend.turnNotStarted": "プロバイダーはこのターンを開始しませんでした。",
   "error.backend.turnStartUnconfirmed":
     "{provider} はこのメッセージを開始したことを時間内に確認しませんでした。作業が二重に実行されないように、OpenBot はメッセージを再送信しません。OpenBot はエージェントが開始するまで最大 5 分待ちます。",
@@ -263,6 +281,10 @@ export const messages = {
   "error.backend.videoGenerationFailed": "動画の生成に失敗しました。",
   "error.backend.videoGenerationNoVideo": "動画の生成で動画が返されませんでした。",
   "error.backend.videoGenerationInterrupted": "動画の生成が中断されました。",
+  "error.backend.imageGenerationNoReason":
+    "プロバイダーは画像を作成せず、理由も示しませんでした。もう一度お試しください。",
+  "error.backend.imageGenerationNoImage": "画像の生成で画像が返されませんでした。",
+  "error.backend.imageGenerationInterrupted": "画像の生成が中断されました。",
   "error.backend.grokVideoNoQuota":
     "この Grok アカウントでは動画を作成できません。代わりにクレジットで動画を生成してください。",
   "error.backend.attachmentNotRegularFile": "添付できるのは通常のファイルだけです: {name}",
@@ -336,6 +358,10 @@ export const messages = {
   "error.backend.messagePinLimit":
     "このチャットにはピン留めしたメッセージが50件あります。別のメッセージをピン留めする前に、1件解除してください。",
   "error.backend.routineFlowHandoffFailed": "ルーティンはこのエージェントに作業を渡せませんでした。",
+  "error.backend.routineFlowNoReport":
+    "前のエージェントが報告を書かずに終了したため、このエージェントは開始しませんでした。",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "前のエージェントが作業を終えなかったため、このエージェントは開始しませんでした。",
   "error.backend.mcpServerLimit": "OpenBot に保存できる MCP サーバーは {limit} 個までです。",
   "error.backend.mcpServerNameTaken": "{name} という名前の MCP サーバーはすでに存在します。",
   "error.backend.mcpServerInvalid": "OpenBot はこの MCP サーバーの設定を保存できません。",
@@ -362,7 +388,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} を停止しました: このサーバーは Google アプリの月間クレジット上限に達しました。オーナーまたは管理者が「サーバー設定 > Google アプリ」で上限を変更できます。",
   "error.backend.googleAppsNoCredits":
-    "{service} を停止しました: このサーバーは今月の Google アプリの無料呼び出しを使い切り、さらに呼び出すためのクレジットが足りません。新しい無料呼び出しは来月から使えます。オーナーまたは管理者が「サーバー設定 > Google アプリ」でクレジットを購入できます。",
+    "{service} を停止しました: このサーバーには Google アプリをさらに呼び出すためのクレジットが足りません。オーナーまたは管理者が「サーバー設定 > Google アプリ」でクレジットを購入できます。",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} を停止しました: このサーバーは今月の Google アプリの無料呼び出しを使い切り、さらに呼び出すためのクレジットが足りません。新しい無料呼び出しは来月から使えます。パソコンでは、オーナーまたは管理者が「サーバー設定 > Google アプリ」でクレジットを購入できます。",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot は現在 {service} の呼び出しに使うクレジットを取得できません。後でもう一度お試しください。",
   "error.backend.googleAppsMonthlyLimit":
@@ -378,6 +406,8 @@ export const messages = {
     "OpenBot が Paper を見つけられませんでした。OpenBot を実行しているコンピューターに Paper Desktop をインストールしてください。Paper Desktop を起動してファイルを開き、もう一度接続してください。または、Paper Desktop なしで使える Paper Cloud アプリを接続してください。",
   "error.backend.mcpProviderLimit":
     "このエージェントが使える MCP サーバーの数には上限があります。このサーバーを使うには、エージェントに不要な MCP サーバーをオフにしてください。",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "「ワークスペースのみ」のエージェントは、作業ディレクトリで MCP サーバーを起動できません。サーバーの作業ディレクトリを空にするか、エージェントの設定で「フルアクセス」を選んでください。",
   "error.backend.mcpRegistrationRefused":
     "サインインサーバーはまだ OpenBot をアプリとして受け付けていません。原因はお使いのアカウントではありません。ローカル MCP サーバーなど、別の方法で接続してください。",
   "error.backend.mcpRegistrationUnavailable":
@@ -407,6 +437,8 @@ export const messages = {
     "OpenBot はこのサーバーのサインイン情報を読み取れませんでした。サーバーのアドレスを確認して、もう一度お試しください。",
   "error.backend.mcpSignInAnswerUnreadable":
     "サインインサーバーから OpenBot が読み取れない応答が返されました。サービスから API キーまたはトークンが提供されている場合は、このサーバーの設定に追加してから、もう一度接続をテストしてください。",
+  "error.backend.mcpSignInMetadataInvalid":
+    "このサーバーから OpenBot が使用できないサインイン情報が返されました。サーバーが自身のアドレスを認識していない可能性があります。サーバーを実行しているアプリでその URL を設定してから、もう一度サインインしてください。または、サービスから API キーまたはトークンが提供されている場合は、ヘッダーに追加してから、もう一度接続をテストしてください。",
   "error.backend.mcpServerExited":
     "サーバーは応答する前に停止しました。ターミナルでコマンドを実行してエラーを確認してください。",
   "error.backend.mcpServerExitedWithOutput": "サーバーは応答する前に停止しました。出力: {detail}",
@@ -439,6 +471,8 @@ export const messages = {
     "{provider} は MCP サーバー {name} を起動できませんでした。マーケットプレイス、アプリで {name} を開いて「接続をテスト」を選択すると、原因を確認できます。",
   "error.backend.mcpServerFailedInProvider":
     "{provider} は MCP サーバー {name} を起動できませんでした。{provider} はこのサーバーのツールを使えません。{provider} はサーバーを自分で起動するため、OpenBot の接続テストは成功することがあります。新しいチャットを開始して、もう一度お試しください。",
+  "error.backend.mcpServerRateLimitedInProvider":
+    "サーバーへのリクエストが多すぎるため、{provider} は MCP サーバー {name} を起動できませんでした。数分待ってから新しいチャットを開始して、もう一度お試しください。",
   "error.backend.mcpServerTimedOutInProvider":
     "サーバーが時間内に応答しなかったため、{provider} は MCP サーバー {name} を起動できませんでした。新しいチャットを開始して、もう一度お試しください。",
   "error.backend.mcpServerUnavailableInProvider":
@@ -465,6 +499,8 @@ export const messages = {
     "このコンピューターの {address} で応答するサーバーがありません。サーバーを起動するか、サーバーを実行するアプリでオンにしてから、もう一度お試しください。",
   "error.backend.mcpServerBlocked":
     "このコンピューターがサーバーへの接続をブロックしました。ファイアウォールまたはセキュリティソフトを確認してから、もう一度お試しください。",
+  "error.backend.mcpServerCookieCheck":
+    "このサーバーは Cookie を設定するブラウザーチェックを求めています。OpenBot はこの Cookie を保持できないため、接続できません。サーバーの所有者にこのアドレスのチェックを外すよう依頼するか、別のアドレスを使ってください。",
   "error.backend.mcpServerIncompatible":
     "このアドレスで応答がありましたが、Streamable HTTP の MCP サーバーではありません。URL を確認し、サーバーを実行するアプリを更新してください。",
   "error.backend.mcpServerKeyNotAccepted":
@@ -595,6 +631,8 @@ export const messages = {
     "このプロファイルが使うコンピューターは公開サイトだけを開きます。ローカルネットワーク上のアドレスは開かないため、ページを開けませんでした。",
   "error.backend.browserCertificateUntrusted":
     "このサイトのセキュリティ証明書が信頼されていないため、ページを開けませんでした。",
+  "error.backend.browserPageKeptOpen":
+    "保存されていない変更があるため、このページは開いたままです。保存するか、タブを閉じて破棄してください。",
   "error.backend.browserLowMemory":
     "このサーバーはメモリーが不足しているため、ブラウザーで新しいタブを開けません。タブを閉じるか、ほかのエージェントの作業が終わるまでお待ちください。",
   "error.backend.browserNoMemory":
@@ -637,6 +675,7 @@ export const messages = {
     "サインインアプリを追加する前に、この MCP サーバーを URL サーバーとして保存してください。",
   "error.backend.mcpSignInAppUnavailable": "このコンピューターではサインインアプリを保存できません。",
   "error.backend.taskMoveRefused": "タスクとして実行できるのは、このエージェントだけに送信したメッセージのみです。",
+  "error.backend.archiveThreadsInUse": "これらのスレッドは再び使用中のため、開いたままにします。",
   "error.backend.taskNotFound": "このタスクは利用できません。",
   "error.backend.taskClosed": "このタスクは閉じています。メッセージを送信するには、もう一度開いてください。",
   "error.backend.taskStillRunning": "このタスクはまだ実行中です。停止するまで待ってから閉じてください。",

@@ -153,6 +153,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "استخدام",
   "settings.externalLinks.fallback.title": "تعذّر فتح {name}",
   "settings.externalLinks.fallback.description": "فُتح الرابط في المتصفح الافتراضي.",
+  "settings.linkSource.title": "إخبار المواقع بأنك أتيت من OpenBot",
+  "settings.linkSource.description": "يضيف utm_source=openbot إلى روابط الويب التي تفتحها من الدردشة.",
   "settings.sendShortcut.title": "اختصار الإرسال",
   "settings.sendShortcut.description": "اختر المفاتيح التي ترسل رسالة على هذا الجهاز والمتصفح.",
   "settings.chatOrder.description":
@@ -220,6 +222,15 @@ export const messages = {
     other: "تغيير {count} وكيل",
   },
   "settings.agentModels.newModel": "النموذج الجديد",
+  "settings.agentModels.keepEffort": "الإبقاء على الحالي",
+  "settings.agentModels.effortReplaced": {
+    zero: "{count} وكيل سينتقل إلى {effort}، لأن {model} لا يوفر مستوى جهده الحالي.",
+    one: "{count} وكيل سينتقل إلى {effort}، لأن {model} لا يوفر مستوى جهده الحالي.",
+    two: "{count} وكيلان سينتقلان إلى {effort}، لأن {model} لا يوفر مستوى جهدهما الحالي.",
+    few: "{count} وكلاء سينتقلون إلى {effort}، لأن {model} لا يوفر مستوى جهدهم الحالي.",
+    many: "{count} وكيلًا سينتقلون إلى {effort}، لأن {model} لا يوفر مستوى جهدهم الحالي.",
+    other: "{count} وكيل سينتقلون إلى {effort}، لأن {model} لا يوفر مستوى جهدهم الحالي.",
+  },
   "settings.agentModels.alreadyUse": {
     zero: "{count} وكيل يستخدمه بالفعل.",
     one: "{count} وكيل يستخدمه بالفعل.",
@@ -430,11 +441,14 @@ export const messages = {
   "settings.notch.xwayland.title": "يلزم إعادة التشغيل",
   "settings.notch.xwayland.description":
     "على Wayland، يجب أن يستخدم OpenBot ‏XWayland ليعرض Dynamic Island فوق التطبيقات الأخرى. حتى ذلك الحين، لا تظهر الجزيرة.",
+  "settings.notch.xwayland.unsupportedTitle": "غير معروض على سطح المكتب هذا",
   "settings.notch.xwayland.unsupported":
     "على سطح مكتب Wayland هذا، لا يمكن أن تظهر Dynamic Island فوق التطبيقات الأخرى.",
   "settings.notch.xwayland.restart": "إعادة التشغيل",
   "settings.notch.idle.title": "عرض الجزيرة في وضع الخمول",
   "settings.notch.idle.description": "عرض شعار OpenBot والتحية عند عدم وجود حالة نشطة.",
+  "settings.notch.idle.descriptionNotch":
+    "عرض شعار OpenBot والتحية عند عدم وجود حالة نشطة. على شاشة ذات نتوء، حرّك المؤشر إلى النتوء لرؤيتهما.",
   "settings.notch.displays.title": "العرض على شاشات إضافية",
   "settings.notch.displays.description": "عرض Dynamic Island على الشاشات الخارجية المتصلة.",
   "settings.notch.haptics.title": "الاستجابة اللمسية",
@@ -1028,8 +1042,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "اضغط المفاتيح",
   "settings.voice.talkKey.refused": "أضف مفتاحًا إضافيًا",
   "settings.voice.talkKey.reset": "إعادة الضبط",
+  "settings.voice.talkKey.typesNote":
+    "هذا المفتاح يكتب نصًا. لا يبدأ التحدث عندما يكون المؤشر في مربع نص. أضف مفتاحًا إضافيًا، مثل Ctrl، أو أعد ضبطه.",
+  "settings.voice.talkKey.pressesNote":
+    "هذا المفتاح يكتب نصًا ويضغط الأزرار. لا يبدأ التحدث عندما يكون المؤشر في مربع نص أو على زر. أضف مفتاحًا إضافيًا، مثل Ctrl، أو أعد ضبطه.",
   "settings.tab.keyboard.title": "لوحة المفاتيح",
   "settings.tab.keyboard.description": "غيّر اختصارات لوحة المفاتيح على هذا الجهاز.",
+  "settings.tab.readAloud.title": "القراءة بصوت عالٍ",
+  "settings.tab.readAloud.description": "استمع إلى النص الذي تحدده في أي تطبيق على هذا الحاسوب.",
+  "settings.readAloud.voice.title": "صوت القراءة",
+  "settings.readAloud.cloudNotice":
+    "يرسل OpenBot النص الذي تستمع إليه إلى {provider}، بعد أن يزيل كلمات المرور ومفاتيح API التي يتعرّف عليها.",
+  "settings.readAloud.checkKey": "تحقق من مفتاح API الخاص بـ {provider} في الإعدادات > القراءة بصوت عالٍ.",
+  "settings.readAloud.keepLoaded.title": "إبقاء النموذج محمّلًا",
+  "settings.readAloud.keepLoaded.description": "تبدأ القراءة أسرع، لكن OpenBot يستخدم ذاكرة أكبر.",
   "settings.shortcuts.section": "الاختصارات",
   "settings.shortcuts.fixed.section": "اختصارات ثابتة",
   "settings.shortcuts.command.readSelection": "قراءة النص المحدد بصوت عالٍ",

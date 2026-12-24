@@ -161,7 +161,7 @@ or Team API token is needed. This version uses the SDK's handshake protocol thro
 
 | Tool | Input | Result |
 | --- | --- | --- |
-| `list_agents` | Optional `query` | Agent IDs, names, descriptions, skills and availability |
+| `list_agents` | Optional `query` | Agent IDs, names, descriptions, skills and availability; `deleting: true` while OpenBot deletes the agent |
 | `list_tasks` | Optional `query`, `offset`, `limit` | Your task messages and references |
 | `get_usage` | `{}` | Estimated cost, quota and active work |
 | `wait_for_task` | `receipt`, optional `seconds` | Answer, request for help or state after up to 25 seconds |

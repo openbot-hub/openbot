@@ -36,6 +36,7 @@ export interface InboundFile {
   size: number;
   url: string;
   path?: string;
+  note?: string;
 }
 
 export const CANCEL_TEXT = /^(cancel|stop)$/i;
@@ -69,7 +70,9 @@ function poolSignInProvider(error: string): string | null {
 const UNSAFE_PROVIDER_NAME = /[/\\]|^~/;
 
 function stallReason(error: string): string | null {
-  const provider = sourceTextValues(error, "error.agent.turnStalled")?.provider;
+  const provider = (
+    sourceTextValues(error, "error.agent.turnStalled") ?? sourceTextValues(error, "error.agent.endpointUnreachable")
+  )?.provider;
   if (provider !== undefined) {
     const safe = !UNSAFE_PROVIDER_NAME.test(provider) && redactPostText(provider) === provider;
     return safe ? error : sourceText("status.messaging.stalled");
@@ -159,6 +162,7 @@ export interface ContextEntry {
   sentAt: string;
   files?: InboundFile[];
   direction?: "incoming" | "outgoing";
+  mentionsOpenBot?: boolean;
 }
 
 export interface HistoryFilter {
@@ -301,16 +305,30 @@ export interface TelegramGateway {
   upload(uploadToken: string, path: string): Effect.Effect<number, MessagingAdapterError>;
 }
 
+const TELEGRAM_CHAT_MOVED = "Bad Request: group chat was upgraded to a supergroup chat";
+const TELEGRAM_NO_TOPIC = "Bad Request: message thread not found";
+const SIGNAL_CHAT_NOT_LINKED = "forbidden";
+
+export type TelegramKnownRefusal = "chat_moved" | "no_topic" | "not_linked";
+
 export class TelegramCallError extends Error {
   readonly code: string;
   constructor(
     readonly errorCode: number,
     description: string,
     readonly retryAfter: number | null,
+    readonly migratedTo: string | null = null,
   ) {
     super(description);
     this.name = "TelegramCallError";
     this.code = `telegram_${errorCode}`;
+  }
+
+  get knownRefusal(): TelegramKnownRefusal | null {
+    if (this.errorCode === 403 && this.message === SIGNAL_CHAT_NOT_LINKED) return "not_linked";
+    if (this.errorCode !== 400) return null;
+    if (this.migratedTo !== null || this.message === TELEGRAM_CHAT_MOVED) return "chat_moved";
+    return this.message === TELEGRAM_NO_TOPIC ? "no_topic" : null;
   }
 }
 
@@ -340,6 +358,7 @@ export class WhatsAppNoDeviceList extends Error {
 
 export type MessagingUploadSkip =
   | { reason: "empty" | "unreadable" | "offline" | "no_answer" | "no_device_list" }
+  | { reason: TelegramKnownRefusal }
   | { reason: "too_large"; limitBytes: number }
   | { reason: "refused"; code: string };
 
@@ -401,6 +420,7 @@ export class DiscordApiError extends Error {
 export interface MessagingDriverOptions {
   connectionId: string;
   rateLimited(retryAt: string): void;
+  chatMoved?(migratedTo: string | null): void;
 }
 
 export interface MessagingDriver {

@@ -160,6 +160,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Usa",
   "settings.externalLinks.fallback.title": "Impossibile aprire {name}",
   "settings.externalLinks.fallback.description": "Il link si è aperto nel browser predefinito.",
+  "settings.linkSource.title": "Comunica ai siti che arrivi da OpenBot",
+  "settings.linkSource.description": "Aggiunge utm_source=openbot ai link web che apri da una chat.",
   "settings.sendShortcut.title": "Scorciatoia per inviare",
   "settings.sendShortcut.description":
     "Scegli i tasti per inviare un messaggio su questo dispositivo e in questo browser.",
@@ -220,6 +222,12 @@ export const messages = {
     other: "Cambia {count} agenti",
   },
   "settings.agentModels.newModel": "Nuovo modello",
+  "settings.agentModels.keepEffort": "Mantieni quello attuale",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agente passa a {effort}, perché {model} non ha il suo livello di impegno attuale.",
+    many: "{count} agenti passano a {effort}, perché {model} non ha il loro livello di impegno attuale.",
+    other: "{count} agenti passano a {effort}, perché {model} non ha il loro livello di impegno attuale.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agente lo usa già.",
     many: "{count} agenti lo usano già.",
@@ -417,11 +425,14 @@ export const messages = {
   "settings.notch.xwayland.title": "Riavvio necessario",
   "settings.notch.xwayland.description":
     "Su Wayland, OpenBot deve usare XWayland per mostrare la Dynamic Island sopra le altre app. Fino ad allora, l’isola non appare.",
+  "settings.notch.xwayland.unsupportedTitle": "Non visibile su questo desktop",
   "settings.notch.xwayland.unsupported":
     "Su questo desktop Wayland, la Dynamic Island non può apparire sopra le altre app.",
   "settings.notch.xwayland.restart": "Riavvia",
   "settings.notch.idle.title": "Mostra l’isola inattiva",
   "settings.notch.idle.description": "Mostra il logo e il saluto di OpenBot quando nessuno stato è attivo.",
+  "settings.notch.idle.descriptionNotch":
+    "Mostra il logo e il saluto di OpenBot quando nessuno stato è attivo. Su un display con notch, porta il puntatore sul notch per vederli.",
   "settings.notch.displays.title": "Mostra sui display aggiuntivi",
   "settings.notch.displays.description": "Mostra la Dynamic Island sui display esterni collegati.",
   "settings.notch.haptics.title": "Risposta tattile",
@@ -986,8 +997,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "Premi la combinazione di tasti",
   "settings.voice.talkKey.refused": "Aggiungi ancora un tasto",
   "settings.voice.talkKey.reset": "Reimposta",
+  "settings.voice.talkKey.typesNote":
+    "Questo tasto scrive testo. Non inizia a registrare la voce mentre il cursore è in una casella di testo. Aggiungi ancora un tasto, come Ctrl, o reimpostalo.",
+  "settings.voice.talkKey.pressesNote":
+    "Questo tasto scrive testo e preme i pulsanti. Non inizia a registrare la voce mentre il cursore è in una casella di testo o su un pulsante. Aggiungi ancora un tasto, come Ctrl, o reimpostalo.",
   "settings.tab.keyboard.title": "Tastiera",
   "settings.tab.keyboard.description": "Modifica le scorciatoie da tastiera su questo dispositivo.",
+  "settings.tab.readAloud.title": "Lettura ad alta voce",
+  "settings.tab.readAloud.description": "Ascolta il testo che selezioni in qualsiasi app su questo computer.",
+  "settings.readAloud.voice.title": "Voce di lettura",
+  "settings.readAloud.cloudNotice":
+    "OpenBot invia a {provider} il testo che ascolti. Prima rimuove le password e le chiavi API che riconosce.",
+  "settings.readAloud.checkKey": "Controlla la chiave API di {provider} in Impostazioni > Lettura ad alta voce.",
+  "settings.readAloud.keepLoaded.title": "Mantieni il modello caricato",
+  "settings.readAloud.keepLoaded.description": "La lettura inizia prima, ma OpenBot usa più memoria.",
   "settings.shortcuts.section": "Scorciatoie",
   "settings.shortcuts.fixed.section": "Scorciatoie fisse",
   "settings.shortcuts.command.readSelection": "Leggi ad alta voce il testo selezionato",

@@ -16,6 +16,8 @@ export const messages = defineMessages("error.import", {
   "error.import.memoriesSkipped":
     "{name}: {skipped} memories are skipped because they are empty or longer than {limit} characters.",
   "error.import.memoryLimit": "{name}: only the first {limit} memories are imported.",
+  "error.import.memoryInclusionReset":
+    "{name}: OpenBot could not restore which memories are used in every chat, so it chose them again.",
   "error.import.manifestMissing": "The export must contain {manifest}.",
   "error.import.skillFolderMissing": "{name}: the skill folder {skill} has no SKILL.md.",
   "error.import.avatarSkipped": "{name}: the avatar is skipped because it is not a PNG, JPEG, or WebP under 512 KB.",
@@ -50,6 +52,9 @@ export const messages = defineMessages("error.import", {
   },
   "error.import.onlyFullPaths":
     "All file names in the export are full computer paths, so nothing can be imported. Make the export again with the OpenBot export agent.",
+  "error.import.transferChannelThreadsLeftOut": "The threads of {name} are not moved. Its main chat is.",
+  "error.import.transferFoldersLeftOut":
+    "Folders such as node_modules, .venv and .git are left out of the workspace files.",
   "error.import.empty": "The export is empty.",
   "error.import.remoteZipTooLarge": "To import into a joined server, the export must be a .zip under 100 MB.",
   "error.import.hostBusy": "The server is reading other exports. Try again in a few minutes.",
@@ -106,6 +111,8 @@ export const messages = defineMessages("error.import", {
   "error.import.transferRoutineFlowSkipped": "The import left out a routine flow. {reason}",
   "error.import.transferCustomAgentCommand":
     '{name}: custom agents are not imported, because they run a command. Check the command "{command}" and add the agent again in Settings.',
+  "error.import.transferOlderSkillLimit":
+    "An older OpenBot version imports only the first {limit} skills of each agent.",
   "error.import.transferSkillLimit":
     "{name}: only the first {limit} of its {total} skills are in the file, because an agent can have {limit} skills.",
   "error.import.transferFilesGone": "{number} files were deleted while the export ran, so they are not in the file.",

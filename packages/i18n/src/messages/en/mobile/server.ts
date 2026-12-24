@@ -409,6 +409,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.routines.status.paused": "Paused",
   "mobile.server.routines.status.failed": "Failed",
   "mobile.server.routines.status.completed": "Completed",
+  "mobile.server.routines.zoneTime": "{city} time",
   "mobile.server.threads.unsupported": "This host does not support threads. Update OpenBot on the host.",
   "mobile.server.threads.agentLabel": "Start the thread with {name}",
   "mobile.server.threads.section.needsYou": "Needs you",
@@ -773,6 +774,11 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.memoryReviewOff": "Off",
   "mobile.server.settings.memoryReviewTurns": { one: "Every {count} turn", other: "Every {count} turns" },
   "mobile.server.settings.memoryReviewLoadFailed": "Could not load the memory review setting.",
+  "mobile.server.settings.skillLimit": "Skills per agent",
+  "mobile.server.settings.skillLimitDescription": "How many skills each agent on this server can have.",
+  "mobile.server.settings.skillLimitLoadFailed": "Could not load the skill limit of this server.",
+  "mobile.server.settings.skillLimitSaveFailed": "Could not save the skill limit. Try again.",
+  "mobile.server.settings.skillLimitUnsupported": "Update OpenBot on this server to change its skill limit here.",
   "mobile.server.settings.skillLearning": "Skill learning",
   "mobile.server.settings.skillLearningDescription": "Whether agents on this server save what they learn as skills.",
   "mobile.server.settings.skillLearningAutomatic": "Automatic",
@@ -1111,7 +1117,7 @@ export const messages = defineMessages("mobile.server", {
     "{host} removes the API key and the master password. Agents on {host} can no longer fill logins from Bitwarden.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Every agent on {host} can use your GitHub repositories, issues and pull requests, and gh and git.",
+    "Agents on {host} can use your GitHub repositories, issues and pull requests, and gh and git.",
   "mobile.server.connectors.github.unavailable": "OpenBot on this server cannot connect GitHub.",
   "mobile.server.connectors.github.connect": "Connect GitHub",
   "mobile.server.connectors.github.codeTitle": "Type this code on GitHub",
@@ -1120,6 +1126,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.github.copyAndOpen": "Copy code and open GitHub",
   "mobile.server.connectors.github.accountTitle": "Account",
   "mobile.server.connectors.github.connectedAs": "Connected as @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Covers the GitHub tools, gh and git. An agent can still find a GitHub sign-in that is saved on the computer it runs on.",
   "mobile.server.connectors.github.chooseRepositories": "Choose repositories",
   "mobile.server.connectors.github.repositoriesFooter":
     "Agents can use only the repositories where the OpenBot GitHub App is installed.",
@@ -1683,6 +1691,9 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.environment.loadFailed": "Could not load the variables of {name}.",
   "mobile.server.environment.invalid": "Correct the names first.",
   "mobile.server.providers.disconnect": "Disconnect",
+  "mobile.server.providers.deleteTitle": "Delete {name}",
+  "mobile.server.providers.deleteBody":
+    "Deletes the CLI that OpenBot downloaded for {name} ({size}). Accounts, sign-ins and agents stay.",
   "mobile.server.providers.disconnectTitle": "Disconnect {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot signs {provider} out on the server. Its agents wait until you connect {provider} again.",
@@ -1720,7 +1731,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.providers.claudeKeyAlternative":
     "Or use an Anthropic API key. It works without a Claude plan. Anthropic bills each request to the key.",
   "mobile.server.providers.claudePlanHint": "A Claude sign-in needs a Claude plan that includes Claude Code.",
-  "mobile.server.providers.museKeyInUse": "Muse uses this key, not your sign-in. To use your sign-in, remove the key.",
+  "mobile.server.providers.museKeyInUse":
+    "Muse Code uses this key, not your sign-in. To use your sign-in, remove the key.",
   "mobile.server.providers.sectionUse": "Use",
   "mobile.server.providers.useProvider": "Use {name}",
   "mobile.server.providers.turnOnToUse": "Turn {name} on to use it.",
@@ -1873,6 +1885,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.customProviders.modelNameLabel": "Model {position} display name",
   "mobile.server.customProviders.removeModel": "Remove model {position}",
   "mobile.server.customProviders.addModel": "Add model",
+  "mobile.server.customProviders.tooManyModels":
+    "An endpoint can have no more than {max} models. Edit this one and remove the models that you do not need.",
   "mobile.server.customProviders.modelIdRequired": "Enter a model ID.",
   "mobile.server.customProviders.modelIdDuplicate": "This provider already lists {id}.",
   "mobile.server.customProviders.modelIdInvalid": "This model ID cannot be used. Remove quotes and other punctuation.",
@@ -1903,6 +1917,13 @@ export const messages = defineMessages("mobile.server", {
     "OpenBot cannot read this saved endpoint, so agents cannot use its models. Remove it, then add it again.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "This deletes its saved address, models and API key. You cannot undo this.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot cannot read the file with your saved endpoints, so agents cannot use their models. Start a new list, then add your endpoints again. OpenBot keeps the old file.",
+  "mobile.server.customProviders.newList": "Start a new list",
+  "mobile.server.customProviders.newListTitle": "Start a new list?",
+  "mobile.server.customProviders.newListBody":
+    "The new list is empty, so you must add your endpoints and their API keys again. OpenBot keeps the old file.",
+  "mobile.server.customProviders.newListFailed": "Could not start a new list.",
   "mobile.server.mcp.unsupported": "Update OpenBot on this server to manage its MCP servers here.",
   "mobile.server.mcp.accessUnsupported": "Update OpenBot on this server to choose who gets its MCP servers.",
   "mobile.server.mcp.loading": "Loading MCP servers…",
@@ -1921,7 +1942,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.mcp.stdioDescription": "The server starts this command on the computer of the server.",
   "mobile.server.mcp.httpDescription": "Every provider can use an HTTP MCP server.",
   "mobile.server.mcp.providerLimit":
-    "Claude and Codex only: the other providers do not get a server that has a working directory.",
+    "Some providers do not get this server, because they cannot start it in a working directory.",
   "mobile.server.mcp.command": "Command",
   "mobile.server.mcp.commandHint": "The program only. Put each word after it in Arguments.",
   "mobile.server.mcp.arguments": "Arguments",
@@ -2051,6 +2072,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.planLimits.window.total": "Total",
   "mobile.server.planLimits.window.cursorModels": "Cursor models",
   "mobile.server.planLimits.window.otherModels": "Other models",
+  "mobile.server.planLimits.money.balance": "Balance",
+  "mobile.server.planLimits.money.spentThisMonth": "Spent this month",
   "mobile.server.settings.updates": "Updates",
   "mobile.server.settings.updateAvailable": "Update available",
   "mobile.server.route.updates": "Updates",
@@ -2498,6 +2521,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.googleApps.balance": "Balance",
   "mobile.server.googleApps.addCredits": "Add credits",
   "mobile.server.googleApps.addCreditsHint": "Move credits from your account to this server.",
+  "mobile.server.googleApps.noBuyInApp": "You can't buy credits in the app.",
   "mobile.server.googleApps.limitSection": "Monthly credit limit",
   "mobile.server.googleApps.limit": "Monthly credit limit",
   "mobile.server.googleApps.limitAmount": "Limit",

@@ -7,8 +7,8 @@ export const VOICE_AUDIO_LIMITS = {
   bitsPerSample: 16,
   maximumSeconds: 600,
   maximumWavBytes: 19_200_044,
-  maximumRecordingBytes: 1_048_576,
-  maximumVoiceMessageWavBytes: 3_840_044,
+  maximumRecordingBytes: 4_194_304,
+  maximumVoiceMessageWavBytes: 14_942_208,
 } as const;
 
 export interface VoiceAudioSetting {
@@ -608,6 +608,14 @@ export function cloudSpeechModel(id: SpeechModelId): CloudSpeechModelInfo | unde
   return CLOUD_SPEECH_MODELS.find((model) => model.id === id);
 }
 
+export function chosenSpeechVoice(
+  settings: Pick<SpeechSettings, "modelId" | "voice" | "elevenLabsVoice" | "xaiVoice">,
+): SpeechVoice | ElevenLabsSpeechVoice | XaiSpeechVoice {
+  const provider = cloudSpeechModel(settings.modelId)?.provider;
+  if (provider === "elevenlabs") return settings.elevenLabsVoice;
+  return provider === "xai" ? settings.xaiVoice : settings.voice;
+}
+
 export const ELEVENLABS_SPEECH_VOICES = ["alice", "chris", "eric", "george", "jessica", "sarah"] as const;
 export type ElevenLabsSpeechVoice = (typeof ELEVENLABS_SPEECH_VOICES)[number];
 
@@ -796,6 +804,8 @@ export interface GeminiLiveAsk {
 export interface GeminiLiveStop {
   sessionId: string;
 }
+
+export const GEMINI_LIVE_ANSWERED_MARK = "[answered in another call]";
 
 export type GeminiLiveEvent =
   | { type: "answer"; sessionId: string; callId: string; success: boolean; text: string }

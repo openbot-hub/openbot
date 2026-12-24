@@ -39,6 +39,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Je hebt de volledige planlimiet van {provider} gebruikt. Je agents gebruiken je tegoed tot de limiet {reset} wordt gereset.",
   "composer.usageLimit.creditsTitle": "Tegoed in gebruik",
+  "composer.usageLimit.groupResets":
+    "Je hebt je limiet voor {provider} voor {group} volledig gebruikt. De limiet wordt op {reset} gereset.",
+  "composer.usageLimit.groupSelectModel":
+    "Je hebt je limiet voor {provider} voor {group} volledig gebruikt. Kies een ander model om door te gaan.",
   "composer.usageLimit.resets":
     "Je hebt je limiet voor {provider} volledig gebruikt. De limiet wordt op {reset} gereset.",
   "composer.usageLimit.selectModel":
@@ -140,6 +144,7 @@ export const messages = {
   "composer.error.editEnded": "De bewerking in de wachtrij is beëindigd.",
   "composer.error.keepAttachments": "Kan deze bijlagen niet bij de bewerking houden.",
   "composer.error.attachmentLimit": "Je kunt maximaal {limit} bestanden bijvoegen.",
+  "composer.error.folderNotAttached": "Mappen kun je niet bijvoegen: {name}. Voeg de bestanden uit de map toe.",
   "composer.error.queuedUnavailable": "Dit bericht in de wachtrij is niet meer beschikbaar.",
   "composer.error.holdQueued": "Kan het bericht in de wachtrij niet vasthouden om te bewerken.",
   "composer.error.cancelEdit": "Kan de bewerking in de wachtrij niet annuleren. Probeer het opnieuw.",

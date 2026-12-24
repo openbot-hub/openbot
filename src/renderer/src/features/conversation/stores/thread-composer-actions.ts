@@ -15,7 +15,7 @@ import { DRAFT_THREAD_ID } from "@openbot/ui/features/conversation/threads/threa
 import { currentText } from "@openbot/ui/text";
 import { actionToast } from "../../../action-toast";
 import { EMPTY_DRAFT } from "../composer-draft";
-import { threadDraftKey } from "../conversation-keys";
+import { composerDraftKey, threadDraftKey } from "../conversation-keys";
 import { conversationRuntime, discardDraft } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget, ConversationThreads } from "../conversation-types";
 import { importPastedFiles, type PastePreview, pastePreviewTracker } from "./composer-actions";
@@ -33,6 +33,7 @@ export interface ThreadImport {
 
 export interface ThreadComposerActionsDeps {
   props: ConversationProps;
+  draftThreads: (key: string | undefined) => ConversationThreads | undefined;
   imports: Map<string, ThreadImport>;
   sendingDrafts: Set<string>;
   threadDrafts: () => Drafts;
@@ -90,7 +91,8 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
 
   function sideDraftKey(id: string): string | undefined {
     const target = currentConversationTarget(deps.props);
-    return target ? threadDraftKey(target, id) : undefined;
+    if (!target) return undefined;
+    return deps.props.channel ? composerDraftKey({ ...target, agentId: id }) : threadDraftKey(target, id);
   }
 
   function draft(key: string): ComposerDraft {
@@ -161,7 +163,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
 
   function claimImport(requestId: string, serverId: string, key = openDraftKey()): string | undefined {
     if (!key) return;
-    if (!deps.props.threads?.acceptsFiles) {
+    if (!deps.draftThreads(key)?.acceptsFiles) {
       refuseFiles();
       return;
     }
@@ -220,7 +222,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     if (!key || !target) return;
     const fallback = (before: string) =>
       text === undefined ? undefined : insertText(key, text, { before, selection });
-    if (!deps.props.threads?.acceptsFiles) {
+    if (!deps.draftThreads(key)?.acceptsFiles) {
       if (text !== undefined) return fallback(draft(key).text);
       refuseFiles();
       return;
@@ -261,7 +263,8 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     key = openDraftKey(),
   ): Promise<boolean> {
     const target = currentConversationTarget(deps.props);
-    return afterUploads(key, () => sendDraft(threads, typed, key, target));
+    const acceptsReplies = deps.draftThreads(key)?.acceptsReplies === true;
+    return afterUploads(key, () => sendDraft(threads, typed, key, target, acceptsReplies));
   }
 
   async function sendDraft(
@@ -269,6 +272,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     typed: string,
     key: string | undefined,
     target: ConversationTarget | undefined,
+    acceptsReplies: boolean,
   ): Promise<boolean> {
     const images = key ? rowImages(key) : [];
     const typedText = key ? draft(key).text.trim() : typed;
@@ -276,7 +280,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     if (!text) return false;
     const before = key ? draft(key).text : "";
     const attachments = key ? draft(key).attachments : [];
-    const replyToMessageId = key && deps.props.threads?.acceptsReplies ? draft(key).replyToMessageId : null;
+    const replyToMessageId = key && acceptsReplies ? draft(key).replyToMessageId : null;
     const referenced = attachmentReferenceIds(text);
     for (const image of images) referenced.add(image.id);
     const sent = await threads.onSend(

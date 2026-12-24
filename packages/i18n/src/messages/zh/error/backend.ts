@@ -56,6 +56,9 @@ export const messages = {
   "error.backend.browserSignInReadFailed": "OpenBot 没能从窗口中读取登录状态。",
   "error.backend.browserSignInSitePrompt": "此网站要求输入它自己的用户名和密码。OpenBot 无法从这台电脑发送这种登录。",
   "error.backend.browserStopUnsupported": "此远程主机无法停止页面加载。",
+  "error.backend.browserSiteDataUnsupported": "此远程主机无法清除网站数据。",
+  "error.backend.browserSiteDataUnavailable": "此标签页没有显示网站，因此没有可清除的网站数据。",
+  "error.backend.browserSiteDataMoved": "此标签页现在显示的是其他网站，因此没有清除任何内容。请重新打开标签页的菜单。",
   "error.backend.browserLocationFailed": "无法为页面设置位置。",
   "error.backend.browserPermissionsUnsupported": "此远程主机无法回应位置请求。",
   "error.backend.browserLocationRequired": "发送设备位置以允许此请求。",
@@ -74,6 +77,10 @@ export const messages = {
   "error.backend.contextCompactionRetrying":
     "提供方未能压缩此对话，正在重试。此对话中的新消息会等待压缩结束。如果压缩不能很快结束，OpenBot 会停止它并发送你的消息。",
   "error.backend.contextCompactionFailed": "压缩此对话失败。对话没有变化。等待中的消息现在会发送给智能体。",
+  "error.backend.contextCompactionRefused":
+    "{provider} 拒绝压缩此对话。对话没有变化。等待中的消息现在会发送给智能体。选择“马上压缩”重试，或开始新对话。",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} 拒绝压缩此对话。此对话的压缩连续失败了两次，因此 OpenBot 停止自动压缩它。选择“马上压缩”重试，或开始新对话。",
   "error.backend.contextCompactionTimedOut":
     "压缩此对话超时，因此 OpenBot 已停止它。对话没有变化。等待中的消息现在会发送给智能体。",
   "error.backend.providerModelAtCapacity":
@@ -93,6 +100,7 @@ export const messages = {
   "error.backend.providerRetryingLargeContext":
     "提供方已 {attempts} 次未能完成这个请求，正在重试。这个聊天占用模型上下文窗口的 {percent}%。如果智能体没有继续，请停止本轮：OpenBot 会在下一条消息前压缩聊天。",
   "error.backend.sharedDataUnavailable": "暂时无法使用共享数据。",
+  "error.backend.sharedTableMissing": "此表已不存在。",
   "error.backend.shuttingDown": "OpenBot 即将关闭。",
   "error.backend.channelUnconfirmedStart": "该频道有一项尚未确认启动的分配。请先确认其结果，再删除频道。",
   "error.backend.channelNotFound": "找不到该频道。",
@@ -106,6 +114,11 @@ export const messages = {
   "error.backend.channelCompactNoSession": "此频道的成员还没有可压缩的对话。请在成员于频道中回答后再压缩。",
   "error.backend.channelCompactNotSupported": "此频道没有成员可以按需压缩。支持的成员会在上下文快满时自动压缩。",
   "error.backend.channelCompactProviderUnavailable": "频道成员的提供方目前无法使用。请刷新服务商，然后再次压缩频道。",
+  "error.backend.channelCompactSessionUnavailable":
+    "成员无法打开频道对话来压缩它。请在频道中发送一条消息，然后再次压缩。",
+  "error.backend.channelCompactStartFailed": "频道成员的提供方没有开始压缩。请稍后再次压缩频道，或开始新的对话。",
+  "error.backend.channelMemberCompactNotStarted":
+    "此智能体无法压缩其频道对话。频道的其他成员已压缩各自的对话。请稍后再次压缩频道。",
   "error.backend.channelArchived": "请先恢复此频道，再发送消息或更改任务。",
   "error.backend.channelArchiveRunning": "请先停止该频道中正在运行的工作，再删除它。",
   "error.backend.channelReferenceUnavailable": "所引用的频道消息不可用。",
@@ -160,6 +173,7 @@ export const messages = {
   "error.backend.routineProviderFailures":
     "“{name}”最近三次定时运行时，向提供商发送的请求均失败。计划仍处于启用状态。请检查运行历史记录和智能体的模型。",
   "error.backend.routineRunFailedNoReason": "运行因错误而停止，但没有收到原因。打开这次运行，查看智能体做了什么。",
+  "error.backend.routineRunNotStarted": "OpenBot 无法打开智能体的文件夹，因此这次运行没有开始。",
   "error.backend.turnNotStarted": "服务商没有开始这一轮。",
   "error.backend.turnStartUnconfirmed":
     "{provider} 未及时确认已开始处理这条消息。为避免重复执行，OpenBot 不会再次发送。OpenBot 最多等待 5 分钟让智能体开始。",
@@ -214,6 +228,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "视频生成失败。",
   "error.backend.videoGenerationNoVideo": "视频生成没有返回视频。",
   "error.backend.videoGenerationInterrupted": "视频生成已中断。",
+  "error.backend.imageGenerationNoReason": "提供商没有生成图片，也没有说明原因。请重试。",
+  "error.backend.imageGenerationNoImage": "图片生成没有返回图片。",
+  "error.backend.imageGenerationInterrupted": "图片生成已中断。",
   "error.backend.grokVideoNoQuota": "你的 Grok 账号无法生成视频。请改用积分生成视频。",
   "error.backend.attachmentNotRegularFile": "仅支持附加常规文件：{name}",
   "error.backend.attachmentCopyFailed": "OpenBot 没能复制 {name}。",
@@ -275,6 +292,8 @@ export const messages = {
   "error.backend.messagePinNotFound": "此消息不在聊天中。",
   "error.backend.messagePinLimit": "此聊天已有 50 条置顶消息。请先取消置顶一条，再置顶其他消息。",
   "error.backend.routineFlowHandoffFailed": "该自动化任务无法把工作交给这个助手。",
+  "error.backend.routineFlowNoReport": "前一个助手结束时没有提交报告，因此这个助手没有开始工作。",
+  "error.backend.routineFlowEarlierAgentEnded": "前一个助手没有完成工作，因此这个助手没有开始工作。",
   "error.backend.mcpServerLimit": "OpenBot 最多可保存 {limit} 个 MCP 服务器。",
   "error.backend.mcpServerNameTaken": "已有名为 {name} 的 MCP 服务器。",
   "error.backend.mcpServerInvalid": "OpenBot 无法保存此 MCP 服务器配置。",
@@ -298,7 +317,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} 已停止：此服务器已用完本月 Google 应用的积分上限。所有者或管理员可以在“服务器设置 > Google 应用”中更改上限。",
   "error.backend.googleAppsNoCredits":
-    "{service} 已停止：此服务器已用完本月 Google 应用的免费调用，且积分不足，无法继续调用。新的免费调用将于下个月开始。所有者或管理员可以在“服务器设置 > Google 应用”中购买积分。",
+    "{service} 已停止：此服务器的积分不足，无法继续调用 Google 应用。所有者或管理员可以在“服务器设置 > Google 应用”中购买积分。",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} 已停止：此服务器已用完本月 Google 应用的免费调用，且积分不足，无法继续调用。新的免费调用将于下个月开始。所有者或管理员可以在电脑上的“服务器设置 > Google 应用”中购买积分。",
   "error.backend.googleAppsCreditsUnavailable": "OpenBot 现在无法获取 {service} 调用所需的积分。请稍后重试。",
   "error.backend.googleAppsMonthlyLimit": "此服务器本月已没有付费的 Google 应用调用。请添加积分，然后重试。",
   "error.backend.googleCalendarWithheld":
@@ -312,6 +333,8 @@ export const messages = {
     "OpenBot 找不到 Paper。请在运行 OpenBot 的计算机上安装 Paper Desktop。启动 Paper Desktop，打开一个文件，然后重新连接。也可以连接 Paper Cloud 应用，它无需 Paper Desktop 即可使用。",
   "error.backend.mcpProviderLimit":
     "此智能体只能使用有限数量的 MCP 服务器。要使用此服务器，请关闭智能体不需要的 MCP 服务器。",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "“仅工作区”智能体无法在工作目录中启动 MCP 服务器。请清空该服务器的工作目录，或在智能体设置中选择完全访问。",
   "error.backend.mcpRegistrationRefused":
     "该登录服务器暂不接受 OpenBot 作为应用。这不是你的账户的问题。请用其他方式连接，例如本地 MCP 服务器。",
   "error.backend.mcpRegistrationUnavailable":
@@ -336,6 +359,8 @@ export const messages = {
   "error.backend.mcpSignInMetadataUnreadable": "OpenBot 无法读取此服务器的登录信息。请检查服务器地址后重试。",
   "error.backend.mcpSignInAnswerUnreadable":
     "登录服务器发送了 OpenBot 无法读取的响应。如果该服务为你提供了 API 密钥或令牌，请将其添加到该服务器的设置中，然后重新测试连接。",
+  "error.backend.mcpSignInMetadataInvalid":
+    "该服务器发送了 OpenBot 无法使用的登录信息。服务器可能不知道自己的地址：请在运行该服务器的应用中设置它的 URL，然后重新登录。或者，如果该服务为你提供了 API 密钥或令牌，请将其添加到“请求头”中，然后重新测试连接。",
   "error.backend.mcpServerExited": "该服务器在响应之前就停止了。请在终端中运行该命令，查看它的错误。",
   "error.backend.mcpServerExitedWithOutput": "服务器在响应之前就停止了。它输出了：{detail}",
   "error.backend.mcpServerExitedWithCode": "服务器以退出代码 {code} 在响应之前就停止了。它输出了：{detail}",
@@ -365,6 +390,8 @@ export const messages = {
     "{provider} 无法启动 MCP 服务器 {name}。请在 市场、应用 中打开 {name} 并选择“测试连接”查看原因。",
   "error.backend.mcpServerFailedInProvider":
     "{provider} 无法启动 MCP 服务器 {name}，{provider} 无法使用它的工具。{provider} 会自行启动服务器，因此 OpenBot 中的连接测试可能会成功。请开始新的聊天后再试一次。",
+  "error.backend.mcpServerRateLimitedInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因为服务器收到的请求过多。请等几分钟，然后开始新的聊天再试一次。",
   "error.backend.mcpServerTimedOutInProvider":
     "{provider} 无法启动 MCP 服务器 {name}，因为服务器没有及时响应。请开始新的聊天后再试一次。",
   "error.backend.mcpServerUnavailableInProvider":
@@ -387,6 +414,8 @@ export const messages = {
   "error.backend.mcpLocalServerOff":
     "这台电脑上 {address} 没有服务器响应。请启动该服务器，或在运行它的应用中将其开启，然后重试。",
   "error.backend.mcpServerBlocked": "这台电脑阻止了与该服务器的连接。请检查你的防火墙或安全软件，然后重试。",
+  "error.backend.mcpServerCookieCheck":
+    "该服务器要求进行会设置 Cookie 的浏览器检查。OpenBot 无法保留此 Cookie，因此无法连接。请让服务器所有者为此地址移除该检查，或使用其他地址。",
   "error.backend.mcpServerIncompatible":
     "该地址上有响应，但不是通过 Streamable HTTP 的 MCP 服务器。请检查 URL，并更新运行该服务器的应用。",
   "error.backend.mcpServerKeyNotAccepted": "服务器没有接受该 API 密钥。请检查密钥，然后重试。",
@@ -509,6 +538,7 @@ export const messages = {
   "error.backend.browserProxyComputerLocalAddress":
     "此配置文件使用的计算机只打开公共网站。它不打开本地网络上的地址，因此页面没有打开。",
   "error.backend.browserCertificateUntrusted": "此网站的安全证书不受信任，因此页面没有打开。",
+  "error.backend.browserPageKeptOpen": "页面保持打开：有未保存的更改。请保存更改，或关闭标签页以放弃更改。",
   "error.backend.browserLowMemory":
     "该服务器内存不足，因此浏览器无法再打开标签页。请关闭一个标签页，或等其他助手完成。",
   "error.backend.browserNoMemory": "该服务器内存几乎耗尽，浏览器现在无法打开标签页。请等其他助手结束后再试。",
@@ -543,6 +573,7 @@ export const messages = {
   "error.backend.mcpSignInAppNoServer": "添加登录应用之前，请先把此 MCP 服务器保存为 URL 服务器。",
   "error.backend.mcpSignInAppUnavailable": "这台电脑无法保存登录应用。",
   "error.backend.taskMoveRefused": "只有你单独发给此智能体的消息才能作为任务运行。",
+  "error.backend.archiveThreadsInUse": "这些话题又在使用中，因此保持打开。",
   "error.backend.taskNotFound": "此任务不可用。",
   "error.backend.taskClosed": "该任务已关闭。请重新打开它，再发送消息。",
   "error.backend.taskStillRunning": "此任务仍在运行。请等它停止后再关闭。",

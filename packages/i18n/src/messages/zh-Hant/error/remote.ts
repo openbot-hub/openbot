@@ -66,6 +66,8 @@ export const messages = {
   "error.remote.inviteAcceptedOtherHost": "帳戶服務接受了另一台主機。",
   "error.remote.inviteIdentityChanged": "接受邀請期間，邀請中的主機身份發生了變化。",
   "error.remote.localServerRemove": "無法移除本機伺服器。",
+  "error.remote.localServerTrashFailed":
+    "OpenBot 無法將此伺服器的檔案移到回收站。請關閉使用這些檔案的程式，或重新啟動電腦，然後重試。",
   "error.remote.desktopSetupHostUpdate": "請在主機上更新 OpenBot，以檢查遠端桌面設定。",
   "error.remote.desktopTestHostUpdate": "請在主機上更新 OpenBot，以測試遠端桌面設定。",
   "error.remote.viewerProxyUnavailable": "本機的遠端檢視器代理無法使用。",
@@ -209,6 +211,8 @@ export const messages = {
   "error.remote.hostRefused": "該主機拒絕了請求（{status}）。",
   "error.remote.formUnavailable": "此表單已不可用。",
   "error.remote.hostedServerRemoval": "請在「帳單」中刪除託管伺服器。",
+  "error.remote.hostInUseElsewhere":
+    "另一個 OpenBot 正在使用該伺服器。請在另一台電腦上退出 OpenBot，或在 10 分鐘後重試。",
   "error.remote.hostRemoved": "所有者已將該伺服器從帳戶中移除。",
   "error.remote.ownerTransferSelf": "你已經是該伺服器的所有者。請輸入新所有者的電子郵件。",
   "error.remote.ownerTransferHosted": "由 OpenBot 託管的伺服器無法更換所有者。",

@@ -24,6 +24,7 @@ import {
   importProviderHistory,
   retiredSessionNeedsHistoryRead,
 } from "../provider-history-import";
+import { shortenDiagnostic } from "../stderr-diagnostics";
 import { compactThreadEvents } from "../thread-event-compaction-run";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { conversationContentSignature } from "./delivery-content";
@@ -39,6 +40,11 @@ import { isCodexMissingRollout, isCodexRolloutPending, isTextBeforeWake, provide
 import type { ThreadLifecycle } from "./thread-lifecycle";
 
 type UnresolvedDelivery = DeliveryContext["delivery"];
+
+export interface DeliveryLane {
+  agentId: string;
+  laneId: string | null;
+}
 
 const logger = createOpenBotLogger("provider-history");
 const eventLogger = createOpenBotLogger("thread-event-compaction");
@@ -74,6 +80,7 @@ export interface BootRecoveryHooks {
   taskOpen(taskId: string): boolean;
   startInProgress(deliveryId: string): boolean;
   quietRoutineDelivery(deliveryId: string): boolean;
+  redact(text: string): string;
   redactModelText(text: string): string;
   quietRunDelivery(deliveryId: string): boolean;
   isRoutineThread(threadId: string): boolean;
@@ -81,6 +88,7 @@ export interface BootRecoveryHooks {
   turnFailed?(agentId: string, turnId: string): void;
   continuesAfterProviderExit?(agentId: string, turnId: string, deliveryIds: readonly string[]): boolean;
   retriesAfterRestart?(deliveryId: string): boolean;
+  openRoutineRun?(deliveryId: string): boolean;
   questionsClosed?(agentId: string, threadId: string, titles: readonly string[]): void;
 }
 
@@ -230,13 +238,13 @@ export class BootRecovery {
     return this.#orphanedDeliveryIds.has(deliveryId) || this.#recoveringDeliveryIds.has(deliveryId);
   }
 
-  hasOrphanedOwnChatDelivery(agentId: string): boolean {
+  hasOrphanedLaneDelivery(lane: DeliveryLane): boolean {
     for (const id of this.#orphanedDeliveryIds) {
       const delivery = this.#mailbox.getDelivery(id)?.delivery;
       if (
         delivery &&
         (delivery.status === "starting" || delivery.status === "running") &&
-        this.#inOwnChatOf(delivery, agentId) &&
+        this.#inLane(delivery, lane) &&
         !this.#hooks.startInProgress(id)
       )
         return true;
@@ -245,7 +253,11 @@ export class BootRecovery {
   }
 
   #inOwnChatOf(delivery: UnresolvedDelivery, agentId: string): boolean {
-    return delivery.recipientAgentId === agentId && this.#mailbox.laneIdForDelivery(delivery.id) === null;
+    return this.#inLane(delivery, { agentId, laneId: null });
+  }
+
+  #inLane(delivery: UnresolvedDelivery, lane: DeliveryLane): boolean {
+    return delivery.recipientAgentId === lane.agentId && this.#mailbox.laneIdForDelivery(delivery.id) === lane.laneId;
   }
 
   #goneProviderOf(delivery: UnresolvedDelivery): AgentProvider | null {
@@ -310,7 +322,7 @@ export class BootRecovery {
 
   readonly reconcileUnresolvedDeliveries = Effect.fn("BootRecovery.reconcileUnresolvedDeliveries")(function* (
     this: BootRecovery,
-    { ownChatAgentId, lostProvider }: { ownChatAgentId?: string; lostProvider?: AgentProvider } = {},
+    { lane, lostProvider }: { lane?: DeliveryLane; lostProvider?: AgentProvider } = {},
   ) {
     const unresolved = yield* recoveryStep(() => this.#mailbox.unresolvedDeliveries());
     const unresolvedIds = new Set(unresolved.map(({ delivery }) => delivery.id));
@@ -329,7 +341,7 @@ export class BootRecovery {
       unconfirmedStarts.set(laneOf(delivery), ids.add(delivery.id));
     }
     for (const { delivery } of unresolved) {
-      if (ownChatAgentId !== undefined && !this.#inOwnChatOf(delivery, ownChatAgentId)) continue;
+      if (lane !== undefined && !this.#inLane(delivery, lane)) continue;
       const goneProvider = this.#goneProviderOf(delivery);
       if (lostProvider !== undefined && goneProvider !== lostProvider) continue;
       if (goneProvider !== null && this.#providers.restartPending(goneProvider)) continue;
@@ -485,7 +497,9 @@ export class BootRecovery {
         taskId: null,
         deliveryIds,
         plan: messages.find((message) => message.id === `${ownChat.turnId}:plan`)?.plan ?? null,
-        earlierPlan: earlierPlanOf(messages, ownChat.turnId),
+        earlierPlan: earlierPlanOf(messages, ownChat.turnId, (planTurnId) =>
+          this.#mailbox.planWaitedForUser(ownChat.agent.id, planTurnId),
+        ),
       });
     });
     const { terminal, reason } =
@@ -512,6 +526,18 @@ export class BootRecovery {
             : [],
         ),
     );
+    const routineIds = yield* recoveryStep(
+      () => new Set(deliveryIds.filter((id) => this.#hooks.openRoutineRun?.(id) === true)),
+    );
+    const routineStopReason =
+      terminal !== "interrupted" || target === null || routineIds.size === 0
+        ? null
+        : stoppedByProviderExit
+          ? (lowMemoryStop ??
+            sourceText("error.agent.routineProviderStopped", {
+              provider: agentProviderDescriptor(providerForAgent(target.agent)).displayName,
+            }))
+          : sourceText("error.agent.routineRestarted");
     const requeued = new Set<string>();
     for (const id of deliveryIds) {
       if (continuation && ownChat?.turnId)
@@ -524,7 +550,10 @@ export class BootRecovery {
           .pipe(toBootRecoveryFailed))
       )
         requeued.add(id);
-      else yield* this.#mailbox.markTerminal(id, terminal, reason).pipe(toBootRecoveryFailed);
+      else
+        yield* this.#mailbox
+          .markTerminal(id, terminal, routineIds.has(id) && routineStopReason !== null ? routineStopReason : reason)
+          .pipe(toBootRecoveryFailed);
       if (id !== delivery.id) this.#orphanedDeliveryIds.delete(id);
       this.#lostToProviderExit.delete(id);
     }
@@ -585,6 +614,26 @@ export class BootRecovery {
               )
             : null;
         if (restartLine) changedMessages.push(restartLine);
+        const stoppedLineId = `${target.turnId ?? delivery.id}:stopped`;
+        const stoppedLine: ConversationMessage | null =
+          !continuation &&
+          routineStopReason !== null &&
+          [...routineIds].some((id) => !requeued.has(id)) &&
+          !this.#conversation
+            .ensureSnapshot(agent.id, threadId)
+            .messages.some((message) => message.id === stoppedLineId)
+            ? {
+                id: stoppedLineId,
+                ...(target.turnId ? { turnId: target.turnId } : {}),
+                author: "system",
+                source: "system",
+                status: "completed",
+                createdAt: new Date().toISOString(),
+                itemType: NO_ANSWER_NOTICE_ITEM_TYPE,
+                text: routineStopReason,
+              }
+            : null;
+        if (stoppedLine) changedMessages.push(stoppedLine);
         const revision = this.#store.database.persistConversationChanges({
           agentId: agent.id,
           threadId,
@@ -599,6 +648,7 @@ export class BootRecovery {
         snapshot.messages = snapshot.messages.map((message) => changedById.get(message.id) ?? message);
         if (continuationLine) snapshot.messages.push(continuationLine);
         if (restartLine) snapshot.messages.push(restartLine);
+        if (stoppedLine) snapshot.messages.push(stoppedLine);
         snapshot.activeTurnId = null;
         snapshot.revision = revision;
         this.#conversation.setSnapshot(agent.id, snapshot);
@@ -715,8 +765,18 @@ export class BootRecovery {
                 logger.warn("A provider history read timed out.", { provider: session.provider, agentId: agent.id });
                 return;
               }
-              if (!containsCause(failure, (cause) => missingHistory(cause) || isCodexRolloutPending(cause)))
-                this.#hooks.emitError("provider_history_backfill_pending", failure.cause, agent.id);
+              if (containsCause(failure, (cause) => missingHistory(cause) || isCodexRolloutPending(cause))) return;
+              if (session.state === "inactive") {
+                logger.warn("A retired provider history read failed.", {
+                  provider: session.provider,
+                  agentId: agent.id,
+                  message: shortenDiagnostic(
+                    this.#hooks.redact(failure.cause instanceof Error ? failure.cause.message : String(failure.cause)),
+                  ),
+                });
+                return;
+              }
+              this.#hooks.emitError("provider_history_backfill_pending", failure.cause, agent.id);
             }),
           ),
         );

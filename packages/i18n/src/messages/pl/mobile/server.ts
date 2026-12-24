@@ -338,6 +338,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "Wstrzymana",
   "mobile.server.routines.status.failed": "Niepowodzenie",
   "mobile.server.routines.status.completed": "Ukończona",
+  "mobile.server.routines.zoneTime": "Czas: {city}",
   "mobile.server.threads.unsupported": "Ten host nie obsługuje wątków. Zaktualizuj OpenBot na hoście.",
   "mobile.server.threads.agentLabel": "Rozpocznij wątek z {name}",
   "mobile.server.threads.section.needsYou": "Czeka na ciebie",
@@ -760,6 +761,12 @@ export const messages = {
     other: "Co {count} tury",
   },
   "mobile.server.settings.memoryReviewLoadFailed": "Nie udało się wczytać ustawienia przeglądu wspomnień.",
+  "mobile.server.settings.skillLimit": "Umiejętności na agenta",
+  "mobile.server.settings.skillLimitDescription": "Ile umiejętności może mieć każdy agent na tym serwerze.",
+  "mobile.server.settings.skillLimitLoadFailed": "Nie udało się wczytać limitu umiejętności tego serwera.",
+  "mobile.server.settings.skillLimitSaveFailed": "Nie udało się zapisać limitu umiejętności. Spróbuj ponownie.",
+  "mobile.server.settings.skillLimitUnsupported":
+    "Zaktualizuj OpenBot na tym serwerze, aby zmienić tu jego limit umiejętności.",
   "mobile.server.settings.skillLearning": "Uczenie się umiejętności",
   "mobile.server.settings.skillLearningDescription":
     "Czy agenci na tym serwerze zapisują to, czego się nauczą, jako umiejętności.",
@@ -973,7 +980,7 @@ export const messages = {
     "{host} usuwa klucz API i hasło główne. Agenci na {host} nie mogą już wypełniać danych logowania z Bitwarden.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Każdy agent na serwerze {host} może używać twoich repozytoriów, zgłoszeń i pull requestów z GitHub oraz gh i git.",
+    "Agenci na serwerze {host} mogą używać twoich repozytoriów, zgłoszeń i pull requestów z GitHub oraz gh i git.",
   "mobile.server.connectors.github.unavailable": "OpenBot na tym serwerze nie może połączyć z GitHub.",
   "mobile.server.connectors.github.connect": "Połącz GitHub",
   "mobile.server.connectors.github.codeTitle": "Wpisz ten kod w GitHub",
@@ -982,6 +989,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "Kopiuj kod i otwórz GitHub",
   "mobile.server.connectors.github.accountTitle": "Konto",
   "mobile.server.connectors.github.connectedAs": "Połączono jako @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Dotyczy narzędzi GitHub, gh i git. Agent nadal może znaleźć dane logowania do GitHub zapisane na komputerze, na którym działa.",
   "mobile.server.connectors.github.chooseRepositories": "Wybierz repozytoria",
   "mobile.server.connectors.github.repositoriesFooter":
     "Agenci mogą używać tylko repozytoriów, w których zainstalowano OpenBot GitHub App.",
@@ -1576,6 +1585,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Nie udało się wczytać zmiennych {name}.",
   "mobile.server.environment.invalid": "Najpierw popraw nazwy.",
   "mobile.server.providers.disconnect": "Rozłącz",
+  "mobile.server.providers.deleteTitle": "Usuń {name}",
+  "mobile.server.providers.deleteBody":
+    "Usuwa CLI pobrane przez OpenBot dla {name} ({size}). Konta, logowania i agenci zostają.",
   "mobile.server.providers.disconnectTitle": "Rozłączyć {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot wylogowuje {provider} na serwerze. Agenci czekają, aż ponownie połączysz {provider}.",
@@ -1614,7 +1626,7 @@ export const messages = {
     "Albo użyj klucza API Anthropic. Działa bez planu Claude. Anthropic nalicza opłatę za każde żądanie na klucz.",
   "mobile.server.providers.claudePlanHint": "Logowanie do Claude wymaga planu Claude, który obejmuje Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "Muse używa tego klucza, a nie Twojego logowania. Aby używać logowania, usuń klucz.",
+    "Muse Code używa tego klucza, a nie Twojego logowania. Aby używać logowania, usuń klucz.",
   "mobile.server.providers.sectionUse": "Użycie",
   "mobile.server.providers.useProvider": "Używaj {name}",
   "mobile.server.providers.turnOnToUse": "Włącz {name}, aby go używać.",
@@ -1633,12 +1645,21 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "Nie udało się zaktualizować agenta",
   "mobile.server.acpRegistry.removeFailedTitle": "Nie udało się usunąć środowiska",
   "mobile.server.acpRegistry.cancelFailedTitle": "Nie udało się anulować instalacji",
+  "mobile.server.customProviders.tooManyModels":
+    "Maksymalna liczba modeli w endpoincie: {max}. Edytuj ten endpoint i usuń modele, których nie potrzebujesz.",
   "mobile.server.customProviders.removeFailedTitle": "Nie udało się usunąć endpointu",
   "mobile.server.customProviders.unreadableUnnamed": "Endpoint bez nazwy",
   "mobile.server.customProviders.unreadable":
     "OpenBot nie może odczytać tego zapisanego endpointu, więc agenci nie mogą używać jego modeli. Usuń go, a potem dodaj ponownie.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "Zapisany adres, modele i klucz API zostaną usunięte. Nie możesz tego cofnąć.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot nie może odczytać pliku z zapisanymi endpointami, więc agenci nie mogą używać ich modeli. Zacznij nową listę, a potem dodaj endpointy ponownie. OpenBot zachowa stary plik.",
+  "mobile.server.customProviders.newList": "Zacznij nową listę",
+  "mobile.server.customProviders.newListTitle": "Zacząć nową listę?",
+  "mobile.server.customProviders.newListBody":
+    "Nowa lista jest pusta, więc musisz ponownie dodać endpointy i ich klucze API. OpenBot zachowa stary plik.",
+  "mobile.server.customProviders.newListFailed": "Nie udało się zacząć nowej listy.",
   "mobile.server.mcp.unsupported": "Zaktualizuj OpenBot na tym serwerze, aby zarządzać tutaj jego serwerami MCP.",
   "mobile.server.mcp.accessUnsupported":
     "Zaktualizuj OpenBot na tym serwerze, aby wybrać, kto dostaje jego serwery MCP.",
@@ -1658,7 +1679,7 @@ export const messages = {
   "mobile.server.mcp.stdioDescription": "Serwer uruchamia to polecenie na komputerze serwera.",
   "mobile.server.mcp.httpDescription": "Każdy dostawca może używać serwera MCP HTTP.",
   "mobile.server.mcp.providerLimit":
-    "Tylko Claude i Codex: inni dostawcy nie dostają serwera, który ma katalog roboczy.",
+    "Niektórzy dostawcy nie dostają tego serwera, bo nie mogą go uruchomić w katalogu roboczym.",
   "mobile.server.mcp.command": "Polecenie",
   "mobile.server.mcp.commandHint": "Tylko program. Każde następne słowo wpisz w Argumentach.",
   "mobile.server.mcp.arguments": "Argumenty",
@@ -1807,6 +1828,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "Łącznie",
   "mobile.server.planLimits.window.cursorModels": "Modele Cursor",
   "mobile.server.planLimits.window.otherModels": "Inne modele",
+  "mobile.server.planLimits.money.balance": "Saldo",
+  "mobile.server.planLimits.money.spentThisMonth": "Wydano w tym miesiącu",
   "mobile.server.settings.updates": "Aktualizacje",
   "mobile.server.settings.updateAvailable": "Dostępna aktualizacja",
   "mobile.server.route.updates": "Aktualizacje",
@@ -2367,6 +2390,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "Saldo",
   "mobile.server.googleApps.addCredits": "Dodaj kredyty",
   "mobile.server.googleApps.addCreditsHint": "Przenieś kredyty ze swojego konta na ten serwer.",
+  "mobile.server.googleApps.noBuyInApp": "W aplikacji nie można kupić kredytów.",
   "mobile.server.googleApps.limitSection": "Miesięczny limit kredytów",
   "mobile.server.googleApps.limit": "Miesięczny limit kredytów",
   "mobile.server.googleApps.limitAmount": "Limit",

@@ -188,6 +188,8 @@ const oauth: McpOAuthAuthority = {
   needsSignIn: () => false,
   additionalScopes: () => undefined,
   hasSignIn: () => true,
+  asksForSignIn: () => false,
+  recordSignInAsked: () => Effect.void,
   signInOffer: () => Effect.succeed("none"),
   signOut: () => Effect.void,
   forget: () => Effect.void,
@@ -498,7 +500,7 @@ try {
     const messages: string[] = [];
     for (const [refusal, key] of [
       ["limit", "error.backend.googleAppsLimitReached"],
-      ["credits", "error.backend.googleAppsNoCredits"],
+      ["credits", "error.backend.googleAppsBuyOnComputer"],
       ["unavailable", "error.backend.googleAppsCreditsUnavailable"],
     ] as const) {
       appsRefusal = refusal;

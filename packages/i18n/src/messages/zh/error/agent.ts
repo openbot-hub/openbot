@@ -71,6 +71,12 @@ export const messages = {
     "所选的助手模型“{model}”不可用：{provider} 未列出该模型。请使用 {provider} 为该模型列出的以下值之一：{models}。",
   "error.agent.modelProviderMismatch": "所选模型不属于该提供商。",
   "error.agent.modelNotListed": "模型“{model}”不可用。可用的模型：{models}。",
+  "error.agent.modelEndpointLoading": "模型“{model}”暂时不可用。{reason}之后请重试。",
+  "error.agent.endpointLoading": "{runner} 会在当前任务结束后读取该端点的最新更改。",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} 在 {agents} 的对话中仍有后台任务（后台命令或子助手）。{runner} 会在这些任务结束时读取该端点的最新更改，最迟在任务停止后 30 分钟内。在 {settings} 中重启 {runner} 会立即读取更改并停止这些任务。",
+  "error.agent.endpointWaitsForWork":
+    "{runner} 在自己的对话中仍有后台任务（后台命令或子助手）。{runner} 会在这些任务结束时读取该端点的最新更改，最迟在任务停止后 30 分钟内。在 {settings} 中重启 {runner} 会立即读取更改并停止这些任务。",
   "error.agent.providerNotListed": "目前没有可用的 {provider} 模型。调用 list_models 查看可用的模型。",
   "error.agent.providerNotReady": "{provider} 现在无法运行：{reason} 用户可在 {settings} 中解决。",
   "error.agent.providerOff": "{provider} 已关闭。用户可在 {settings} 中开启。",
@@ -86,6 +92,8 @@ export const messages = {
   "error.agent.waitBeforeProviderChange": "请等当前轮次和队列完成后，再更改服务商。",
   "error.agent.waitForTasksBeforeProviderChange": "该助手的任务正在运行。请等它们完成或停止它们，再更改服务商。",
   "error.agent.waitBeforeClearContext": "请等当前轮次和队列完成后，再开始新对话。",
+  "error.agent.stopBeforeClearContext":
+    "助手正在工作，或队列中有等待的消息。请停止助手并移除等待的消息，或等待它完成。然后再开始新对话。",
   "error.agent.waitBeforeCompactContext": "请等当前轮次和队列完成后，再压缩上下文。",
   "error.agent.waitBeforeDeleteHistory": "请等当前轮次和队列结束后再删除历史记录。",
   "error.agent.compactContextUnavailable": "该助手目前无法压缩上下文。",
@@ -103,6 +111,8 @@ export const messages = {
   "error.agent.copyNameFailed": "OpenBot 无法为助手副本创建唯一的名称。",
   "error.agent.endpointRemoved": "该助手使用的端点已被移除。请为它选择其他模型。",
   "error.agent.turnStalled": "{provider} 停止了响应，因此 OpenBot 结束了这一轮。请重新发送消息，或选择其他模型。",
+  "error.agent.endpointUnreachable":
+    "运行此助手的计算机无法连接到 {provider}，因此 OpenBot 结束了该轮次。请确认 {provider} 正在运行且此计算机可以访问它，或选择其他模型。",
   "error.agent.stepStalled": "步骤“{detail}”长时间没有进展，因此 OpenBot 结束了该轮次。请重新发送消息。",
   "error.agent.promptCancelled": "{provider} 在开始处理前取消了这条消息。请重新发送消息。",
   "error.agent.toolLoopStopped":
@@ -112,6 +122,10 @@ export const messages = {
   "error.agent.repetitionStopped":
     "{provider} 反复写出相同的文本，因此 OpenBot 停止了该轮次。请重新发送消息，或选择其他模型。",
   "error.agent.answerCutOff": "智能体在完成回答之前停止了，因此回答不完整。请重新发送消息。",
+  "error.agent.routineProviderStopped":
+    "由于 {provider} 意外停止，此自动化任务已停止。它的工作可能没有完成。请让智能体完成它，或再次运行此自动化任务。",
+  "error.agent.routineRestarted":
+    "由于 OpenBot 已重新启动，此自动化任务已停止。它的工作可能没有完成。请让智能体完成它，或再次运行此自动化任务。",
   "error.agent.compactionConnectionLost":
     "助手压缩上下文时连接中断，因此任务已停止。请检查网络连接，然后发送消息以继续。",
   "error.agent.compactionConnectionLostAddress":
@@ -165,12 +179,20 @@ export const messages = {
   "error.agent.webSearchSignIn": "网页搜索需要使用 ChatGPT 账号登录 Codex。",
   "error.agent.webSearchBusy": "正在运行的搜索和旁支问题过多。请稍后重试。",
   "error.agent.webSearchFailed": "网页搜索未完成。请重试。",
+  "error.agent.webSearchAccount": "此 {provider} 账户无法使用网页搜索。请检查其套餐，或使用其他账户登录 {provider}。",
+  "error.agent.webSearchRefused":
+    "{provider} 拒绝了网页搜索。它可能屏蔽了此网络：某些服务会屏蔽 VPN、代理或某些国家/地区。该账户也可能不允许搜索。请关闭 VPN 或使用其他网络，然后再次搜索。如果仍然失败，请检查 {provider} 账户。",
+  "error.agent.webSearchProviderBusy": "{provider} 正忙。请等待几分钟，然后再次搜索。",
+  "error.agent.webSearchOffline": "OpenBot 无法连接到 {provider} 进行网页搜索。请检查网络连接，然后再次搜索。",
+  "error.agent.webSearchUnavailable": "{provider} 无法完成网页搜索。",
   "error.agent.busyMessageModeLocalOnly": "助手工作期间消息的处理方式只能在运行该助手的电脑上设置。",
   "error.agent.backupModelsLocalOnly": "备用模型只能在运行该智能体的电脑上设置。",
   "error.agent.backupModelsAtLimit":
     "现在没有备用模型可以接手：每个备用模型都已达到使用上限，或刚刚失败。同一账号的模型可能共用一个上限。要现在继续，请添加来自其他服务商或其他账号的备用模型，或等待上限重置。",
   "error.agent.backupModelsWorkspaceOnly":
     "现在没有备用模型可以接手：在 Windows 和 Linux 上，此智能体的备用模型不支持“仅工作区”。要现在继续，请在智能体设置中将权限改为“完全访问”，添加来自 Claude 或 ChatGPT 的备用模型，或等待上限重置。",
+  "error.agent.backupModelsProviderPaused":
+    "现在没有备用模型可以接手：一个备用模型的服务商连续多次启动失败。OpenBot 会再次尝试启动它。启动后，请重新发送你的消息。如果仍无法启动，请刷新服务商或等待重置。",
   "error.agent.taskLimitLocalOnly": "任务上限只能在运行该助手的电脑上设置。",
   "error.agent.localScriptsOff": "该助手不允许本地脚本。",
   "error.agent.localScriptsRateLimited":
@@ -181,6 +203,8 @@ export const messages = {
   "error.agent.workspaceOnlyMacOnly": "此服务商的“仅工作区”只在 macOS 上可用。请在助手设置中选择“完全访问”。",
   "error.agent.lowMemory": "该服务器内存不足。你的消息会在队列中等待，内存空闲后开始。更大的套餐会给服务器更多内存。",
   "error.agent.lowMemoryServer": "该服务器内存不足。你的消息会在队列中等待，内存空闲后开始。",
+  "error.agent.lowMemoryComputer":
+    "这台电脑内存不足。你的消息会在队列中等待，内存释放后自动开始。请关闭不用的应用以释放内存。",
   "error.agent.workspaceOnlyToolMissing":
     "“仅工作区”需要 {tool}，但 OpenBot 没有找到它。请安装它，或在助手设置中选择“完全访问”。",
   "error.agent.codexSandboxUnavailable":

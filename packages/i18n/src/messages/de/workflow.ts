@@ -80,6 +80,9 @@ export const messages = {
   "workflow.node.result.title": "Ergebnis",
   "workflow.node.result.copy": "Ergebnis kopieren",
   "workflow.node.result.empty": "Keine Ausgabe",
+  "workflow.node.startWait.retry": "{provider} ist nicht gestartet. OpenBot versucht es um {time} erneut.",
+  "workflow.node.startWait.notReady":
+    "{provider} ist nicht bereit. Dieser Schritt startet, sobald {provider} bereit ist. Öffne zum Prüfen Anbieter auf dem Computer, auf dem OpenBot läuft.",
   "workflow.node.result.inputShortened": "Die Eingabe war zu lang. Dieser Schritt hat nicht alles erhalten.",
   "workflow.node.result.yes": "Ja",
   "workflow.node.result.no": "Nein",
@@ -400,7 +403,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "Issue geschlossen",
   "workflow.github.event.issue.labeled": "Issue gelabelt",
   "workflow.github.event.pr.opened": "Pull Request geöffnet",
-  "workflow.github.event.pr.updated": "Neue Commits",
+  "workflow.github.event.pr.updated": "Pull-Request-Commits",
   "workflow.github.event.pr.reviewRequested": "Review angefordert",
   "workflow.github.event.pr.reviewSubmitted": "Review abgegeben",
   "workflow.github.event.pr.checksFailed": "Checks fehlgeschlagen",

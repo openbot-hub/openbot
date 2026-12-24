@@ -192,8 +192,10 @@ older version cannot connect to it until they update.
 The memory ceiling is the smaller of the machine memory and the limit of `openbot.service`
 (`MemoryMax=90%`). To give OpenBot less memory, lower the limit with
 `sudo systemctl edit openbot.service`, for example `MemoryMax=2G`, and restart the service. The
-turn limit and the low-memory levels then use the new ceiling. `openbot status` shows the ceiling,
-the free memory, the level (`ok`, `low` or `critical`) and the turn limit:
+turn limit and the low-memory levels then use the new ceiling.
+`sudo systemctl set-property openbot.service MemoryMax=2G` changes the limit without a restart: the
+memory limit of the agents follows it within one minute. `openbot status` shows the ceiling, the
+free memory, the level (`ok`, `low` or `critical`) and the turn limit:
 
 ```text
 Memory: 1228 MiB free of 3481 MiB (ok)
@@ -388,7 +390,7 @@ the script names it in `OPENBOT_AGENT_DISPLAY`. The inner one starts the display
 its windows on, at 1280x800. Main gives that display to Computer Use, to remote desktop and to the agent
 processes, so an agent's screenshot and remote desktop do not show the OpenBot window. The agent
 display has a window manager (Openbox) and a dark background with the OpenBot logo: windows have
-title bars, and a right-click on the empty screen opens a menu with a terminal and a file manager. See
+title bars, and a panel at the bottom has buttons for a terminal, a file manager and the open windows. See
 [Computer Use and remote desktop](architecture/computer-use.md#agent-display-on-a-server).
 
 Updates work as on a hosted server (see [Updates](hosted-servers.md#updates)): the timer stages a

@@ -77,6 +77,9 @@ export const messages = {
   "workflow.node.result.title": "結果",
   "workflow.node.result.copy": "結果をコピー",
   "workflow.node.result.empty": "出力なし",
+  "workflow.node.startWait.retry": "{provider} が起動しませんでした。OpenBot は {time} に再試行します。",
+  "workflow.node.startWait.notReady":
+    "{provider} の準備ができていません。このステップは {provider} の準備ができると始まります。確認するには、OpenBot を実行しているコンピューターでプロバイダーを開いてください。",
   "workflow.node.result.inputShortened": "入力が長すぎました。このステップは入力の一部しか受け取っていません。",
   "workflow.node.result.yes": "はい",
   "workflow.node.result.no": "いいえ",
@@ -397,7 +400,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "Issue のクローズ",
   "workflow.github.event.issue.labeled": "Issue へのラベル付け",
   "workflow.github.event.pr.opened": "プルリクエストの作成",
-  "workflow.github.event.pr.updated": "新しいコミット",
+  "workflow.github.event.pr.updated": "プルリクエストへの新しいコミット",
   "workflow.github.event.pr.reviewRequested": "レビューの依頼",
   "workflow.github.event.pr.reviewSubmitted": "レビューの送信",
   "workflow.github.event.pr.checksFailed": "チェックの失敗",

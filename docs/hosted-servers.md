@@ -103,7 +103,11 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    `~/.config/openbot-hosted/env` (mode 0600). `openbot.service` waits for this file.
 4. **First boot.** OpenBot starts with `OPENBOT_HOSTED_SERVER=1`. It redeems the claim at
    `POST /v2/hosting/claims/redeem`, signs in as the owner, keeps the host ID, and publishes the
-   host. `registerHost` refuses the host ID for any other account. This claim is not the operator's
+   host. `registerHost` refuses the host ID for any other account. A server name can use any script.
+   A host from before this rule refuses a name with fewer than 6 Latin letters or digits, and the
+   template can be older than the Worker. So a host sends `acceptsAnyServerName: true` with its
+   claim, and without it the Worker answers with a name that the older host accepts
+   (`serverNameForOlderHost`: "OpenBot" and the name). This claim is not the operator's
    [server claim](self-hosted-server.md#sign-in-with-a-server-claim) of a self-hosted server.
 5. **In use.** OpenBot checks each minute whether the server is in use: an agent works, a remote
    desktop view is open, a file moves, or a remote client is connected (an open Team API event
@@ -126,12 +130,11 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    `POST /v2/hosting/servers/:id/activity` with `{inUse, nextRunAt}` and the session from its claim:
    at once when the use starts, then at most each 5 minutes while the use continues, and each time
    the next routine run changes. The Worker accepts only that session, not the owner's own sessions.
-   It stores `last_active_at` for a report with use, and `next_run_at` (null for a time that is not
-   in the future). A report with no body is from an older server: it counts as use and keeps
-   `next_run_at`. When boat reports
-   `archived` for a server in use (for example, after maintenance), the webhook resumes the sandbox
-   at once. The Worker cron (each minute on `test`) resumes a server that stays `stopped` for 2
-   minutes.
+   It stores `last_active_at` for a report with use, and `next_run_at` (null for a time more than 3
+   minutes in the past). A report with no body is from an older server: it counts as use and keeps
+   `next_run_at`. When boat reports `archived` for a server in use (for example, after maintenance),
+   the webhook resumes the sandbox at once. The Worker cron (each minute on `test`) resumes a server
+   that stays `stopped` for 2 minutes.
 
    A live Slack, Discord or Telegram connection is not use when the last Signal said
    `ingress-queue` in `ready` and the host sent it a queue key: the server sleeps with its connectors.
@@ -139,10 +142,16 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
 
    **Idle.** The cron stops a running server with no activity and no state change for 15 minutes:
    `desired_state = 'idle'`, and boat saves the disk. It does not stop a server whose next routine
-   run is less than 10 minutes away. The webhook does not resume an idle server. The next wake
-   (step 6) sets it to `running` and resumes it. A start and a resume count as activity, so the first
-   client has 15 minutes to connect. A client that connects with focus keeps it on for 30 minutes
-   with no input.
+   run is less than 10 minutes away, or less than 3 minutes in the past. The host sends the run after
+   that one at its next sample, at most 1 minute later; until then, the stored time is in the past.
+   Without the 3 minutes, a cron tick in the minute of a run stopped a server with more routines due
+   1 or 2 minutes later (#19855). The final update checks the same times again, so a report that
+   arrives after the select keeps the server on. The stop keeps a `next_run_at` that is in the past:
+   the host did not send its next run, so the scheduled start starts the server one time to get it.
+   Without that start, a server whose reports failed for some minutes missed all later runs. The
+   webhook does not resume an idle server. The next wake (step 6) sets it to `running` and resumes
+   it. A start and a resume count as activity, so the first client has 15 minutes to connect. A
+   client that connects with focus keeps it on for 30 minutes with no input.
 
    **Scheduled start.** The cron starts an idle server when its `next_run_at` is less than 10 minutes
    away (one cron interval and the start time), with the wake reason `schedule`. It clears
@@ -633,8 +642,10 @@ On a server, root runs `openbot-hosted-update`:
    because `host-update-v1` has no reason for it. The automatic update switch of a hosted server
    is always on.
    "When idle" also waits while an agent has background work after its turn, such as a background
-   subagent or a background command (`background-work`, shown as an agent turn). Claude and ACP
-   agents report this work; Codex agents do not. Each background task holds the update for at most
+   subagent or a background command (`background-work`). The app on that computer shows it as
+   background agent work; Server Settings of a joined server and the phone app show it as an agent
+   turn, because `host-update-v1` has no reason for it. Claude and ACP agents report this work; Codex
+   agents do not. Each background task holds the update for at most
    4 hours, and after the maximum wait the update ignores it. While the restart waits only for
    background work, routines run. A process that an agent starts with `setsid` or `nohup` is not
    background work: the restart stops it with the unit (#18631).
@@ -830,7 +841,7 @@ To end that session, the owner deletes the server in Billing. A new `REMOTE_TICK
 each claim, so a VM that has no working session cannot sign in after the change; delete that server.
 
 A start that cannot reach the account server does not use the claim. The start retry signs in
-again with backoff (30 s to 10 min) and then publishes the host.
+again with backoff (10 s to 1 min, with ±25 % jitter) and then publishes the host.
 
 ## Watchdog
 
@@ -926,6 +937,11 @@ The unit (`openbot.service`):
   | --- | --- |
   | `main` | `cpu.weight` 100, `io.weight` 100, `memory.low` 15% of `MemoryMax` (at least 1 GiB) |
   | `agents` | `cpu.weight` 20, `io.weight` 20, `memory.max` `MemoryMax` minus the `memory.low` of `main` (at least half of `MemoryMax`), `memory.swap.max` the swap minus the `memory.low` of `main` (at least half of the swap) |
+
+  A background loop of the launcher (`follow_memory_limits`) reads the `memory.max` of the unit
+  every 60 s. When it changed, for example after `systemctl set-property openbot.service
+  MemoryMax=...`, the loop writes the three memory values again with the same formula, so the
+  agents do not keep the limit of the old `MemoryMax`. When a write fails, the next round tries again.
 
   The weights act only when the two children want more than the machine has. An idle server gives
   a build all of the CPU. At the `memory.max` of the agents, the kernel moves memory of the agents
@@ -1436,8 +1452,7 @@ the restart stops leaves its server offline until the lease of 6 hours ends. To 
 timer, delete `pool-operator-keys` and the `pool-operator` line of `authorized_keys2`, remove the key from
 each pool machine, delete its `openbot-operator-*` secret in the Contabo account, and replace each setting
 that it had.
-`bun run test:pool-operator` checks the runner and the settings, and `bun run test:hosted-late-move-alert`
-checks the alerts of the Worker.
+`bun run test:pool-operator` checks the runner and the settings.
 
 #### Discord messages of a plan move
 
@@ -2856,7 +2871,6 @@ minutes after the payment and one time. It needs `OPENPANEL_CLIENT_ID` and `OPEN
 too. A first purchase sends no payment message: the start of its subscription already sent the `New`
 message. An imported payment, a $0 paid invoice (a trial start or a $0 proration) and a checkout step
 send no message either. An account that is gone shows as `unknown account`.
-`bun run test:billing-sale-alert` checks the messages.
 
 The amount of a purchase message is the list amount of one period, before a discount. A license at the
 bundle price adds `bundle`. A claim in `billing_webhook_events` stops a second message for one change:

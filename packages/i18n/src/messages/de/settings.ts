@@ -161,6 +161,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Verwenden",
   "settings.externalLinks.fallback.title": "{name} konnte nicht geöffnet werden",
   "settings.externalLinks.fallback.description": "Der Link wurde im Standardbrowser geöffnet.",
+  "settings.linkSource.title": "Websites zeigen, dass du von OpenBot kommst",
+  "settings.linkSource.description": "Fügt utm_source=openbot zu Weblinks hinzu, die du aus einem Chat öffnest.",
   "settings.sendShortcut.title": "Tastenkürzel zum Senden",
   "settings.sendShortcut.description": "Wähle die Tasten zum Senden auf diesem Gerät und in diesem Browser.",
   "settings.chatOrder.description":
@@ -207,6 +209,11 @@ export const messages = {
   "settings.agentModels.changeOnModel": "Agenten mit {model} ändern",
   "settings.agentModels.change": { one: "{count} Agent ändern", other: "{count} Agenten ändern" },
   "settings.agentModels.newModel": "Neues Modell",
+  "settings.agentModels.keepEffort": "Aktuellen beibehalten",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} Agent erhält {effort}, weil {model} seinen aktuellen Aufwand nicht hat.",
+    other: "{count} Agenten erhalten {effort}, weil {model} ihren aktuellen Aufwand nicht hat.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} Agent verwendet es bereits.",
     other: "{count} Agenten verwenden es bereits.",
@@ -400,11 +407,14 @@ export const messages = {
   "settings.notch.xwayland.title": "Neustart nötig",
   "settings.notch.xwayland.description":
     "Unter Wayland muss OpenBot XWayland verwenden, um die Dynamic Island über anderen Apps zu zeigen. Bis dahin erscheint die Island nicht.",
+  "settings.notch.xwayland.unsupportedTitle": "Auf diesem Desktop nicht sichtbar",
   "settings.notch.xwayland.unsupported":
     "Auf diesem Wayland-Desktop kann die Dynamic Island nicht über anderen Apps erscheinen.",
   "settings.notch.xwayland.restart": "Neu starten",
   "settings.notch.idle.title": "Insel im Ruhezustand anzeigen",
   "settings.notch.idle.description": "OpenBot-Logo und Begrüßung anzeigen, wenn kein Status aktiv ist.",
+  "settings.notch.idle.descriptionNotch":
+    "OpenBot-Logo und Begrüßung anzeigen, wenn kein Status aktiv ist. Auf einem Display mit Aussparung beweg den Zeiger auf die Aussparung, um beides zu sehen.",
   "settings.notch.displays.title": "Auf weiteren Displays anzeigen",
   "settings.notch.displays.description": "Dynamic Island auf angeschlossenen externen Displays anzeigen.",
   "settings.notch.haptics.title": "Haptisches Feedback",
@@ -979,8 +989,21 @@ export const messages = {
   "settings.voice.talkKey.recording": "Tasten drücken",
   "settings.voice.talkKey.refused": "Eine weitere Taste hinzufügen",
   "settings.voice.talkKey.reset": "Zurücksetzen",
+  "settings.voice.talkKey.typesNote":
+    "Diese Taste schreibt Text. Sie startet das Sprechen nicht, während der Cursor in einem Textfeld ist. Füge eine weitere Taste wie Strg hinzu oder setze sie zurück.",
+  "settings.voice.talkKey.pressesNote":
+    "Diese Taste schreibt Text und drückt Schaltflächen. Sie startet das Sprechen nicht, während der Cursor in einem Textfeld oder auf einer Schaltfläche ist. Füge eine weitere Taste wie Strg hinzu oder setze sie zurück.",
   "settings.tab.keyboard.title": "Tastatur",
   "settings.tab.keyboard.description": "Ändere die Tastenkürzel auf diesem Gerät.",
+  "settings.tab.readAloud.title": "Vorlesen",
+  "settings.tab.readAloud.description": "Lass dir markierten Text aus jeder App auf diesem Computer vorlesen.",
+  "settings.readAloud.voice.title": "Vorlesestimme",
+  "settings.readAloud.cloudNotice":
+    "OpenBot sendet den vorgelesenen Text an {provider}. Erkannte Passwörter und API-Schlüssel werden vorher entfernt.",
+  "settings.readAloud.checkKey": "Prüfe den API-Schlüssel für {provider} unter Einstellungen > Vorlesen.",
+  "settings.readAloud.keepLoaded.title": "Modell geladen lassen",
+  "settings.readAloud.keepLoaded.description":
+    "Das Vorlesen beginnt schneller, aber OpenBot braucht mehr Arbeitsspeicher.",
   "settings.shortcuts.section": "Tastenkürzel",
   "settings.shortcuts.fixed.section": "Feste Tastenkürzel",
   "settings.shortcuts.command.readSelection": "Ausgewählten Text vorlesen",

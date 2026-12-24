@@ -1,17 +1,12 @@
 import solidPlugin from "@solidjs/vite-plugin";
 import { configDefaults, defineConfig } from "vitest/config";
 import { TEST_TIMEOUT_MS } from "./src/backend/test-deadlines";
+import { DOM_TESTS, EXCLUDED_TESTS, INPUTS_OF_EVERY_TEST, NODE_TESTS, RENDERER_TESTS } from "./tools/vitest/test-files";
 
 const FULL_RUN_INPUTS = [
-  "**/bun.lock",
-  "**/bunfig.toml",
-  "**/.nvmrc",
-  "**/patches/**",
-  "**/tsconfig*.json",
-  "**/vitest.config.ts",
+  ...INPUTS_OF_EVERY_TEST,
   "**/tools/**",
   "**/src/backend/released-schemas/**",
-  "**/src/renderer/src/setupTests.ts",
   "**/.github/workflows/ci.yml",
 ];
 
@@ -22,6 +17,7 @@ export default defineConfig({
     globals: true,
     restoreMocks: true,
     vmMemoryLimit: "1GiB",
+    globalSetup: ["./tools/vitest/work-slot-global-setup.ts"],
     forceRerunTriggers: process.env.CI ? FULL_RUN_INPUTS : [],
     onConsoleLog(log) {
       if (log.includes("[STRICT_READ_UNTRACKED]")) return false;
@@ -34,16 +30,8 @@ export default defineConfig({
           environment: "node",
           testTimeout: TEST_TIMEOUT_MS,
           setupFiles: ["./tools/vitest/hermetic-setup.ts"],
-          include: [
-            "src/backend/**/*.test.ts",
-            "src/main/**/*.test.ts",
-            "src/preload/**/*.test.ts",
-            "src/renderer/**/*.test.ts",
-            "scripts/**/*.test.ts",
-            "packages/logging/**/*.test.ts",
-            "apps/mobile/src/**/*.test.ts",
-          ],
-          exclude: [...configDefaults.exclude, "**/*.dom.test.ts"],
+          include: NODE_TESTS,
+          exclude: [...configDefaults.exclude, ...DOM_TESTS],
         },
       },
       {
@@ -53,20 +41,12 @@ export default defineConfig({
           pool: "vmThreads",
           environment: "jsdom",
           testTimeout: TEST_TIMEOUT_MS,
-          include: ["src/renderer/**/*.test.tsx", "**/*.dom.test.ts"],
+          include: [...RENDERER_TESTS, ...DOM_TESTS],
           globalSetup: ["./tools/vitest/hermetic-global-setup.ts"],
           setupFiles: ["./tools/vitest/hermetic-setup.ts", "./src/renderer/src/setupTests.ts"],
         },
       },
     ],
-    exclude: [
-      ...configDefaults.exclude,
-      "apps/auth-api/**",
-      "tests/visual/**",
-      ".openbot-build/**",
-      "**/.worktrees/**",
-      "**/.claude/worktrees/**",
-      "**/.codex/**",
-    ],
+    exclude: [...configDefaults.exclude, ...EXCLUDED_TESTS],
   },
 });

@@ -85,15 +85,13 @@ export function syncEventQueries(
   if (event.type === "agent-access-changed") {
     resetRoutineQueries(queryClient, scope, serverId);
     void queryClient.resetQueries({ queryKey: queryKeys.assistance(scope, serverId), exact: true });
+    void queryClient.resetQueries({ queryKey: queryKeys.followUpControls(scope, serverId), exact: true });
     void queryClient.resetQueries({ queryKey: queryKeys.followUps(scope, serverId), exact: true });
     void queryClient.resetQueries({ queryKey: queryKeys.followUpServer(scope, serverId), exact: true });
     void queryClient.resetQueries({ queryKey: queryKeys.followUpsReady(scope, serverId) });
   }
-  if (event.type === "agents-changed" || event.type === "follow-ups-changed") {
-    const assistance = { queryKey: queryKeys.assistance(scope, serverId), exact: true };
-    if (!queryClient.getQueryData(assistance.queryKey) && queryClient.isFetching(assistance))
-      void queryClient.resetQueries(assistance);
-    else void queryClient.invalidateQueries(assistance);
+  if (event.type === "follow-ups-changed" || event.type === "runtime-snapshot") {
+    refreshAssistance(queryClient, scope, serverId);
   }
   if (event.type === "follow-ups-changed") {
     const server = { queryKey: queryKeys.followUpServer(scope, serverId), exact: true };
@@ -323,6 +321,14 @@ function scheduleRoutineRefresh(client: QueryClient, scope: QueryScope, serverId
   setTimeout(flush, AGENTS_CHANGED_QUERIES_MS);
 }
 
+function refreshAssistance(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
+  for (const queryKey of [queryKeys.assistance(scope, serverId), queryKeys.followUpControls(scope, serverId)]) {
+    const query = { queryKey, exact: true };
+    if (!queryClient.getQueryData(queryKey) && queryClient.isFetching(query)) void queryClient.resetQueries(query);
+    else void queryClient.invalidateQueries(query);
+  }
+}
+
 function scheduleAgentsChangedQueries(queryClient: QueryClient, scope: QueryScope, serverId: string): void {
   const scheduled = scheduledAgentsChanged.get(queryClient) ?? new Set<string>();
   scheduledAgentsChanged.set(queryClient, scheduled);
@@ -331,6 +337,7 @@ function scheduleAgentsChangedQueries(queryClient: QueryClient, scope: QueryScop
   scheduled.add(id);
   setTimeout(() => {
     scheduled.delete(id);
+    refreshAssistance(queryClient, scope, serverId);
     invalidateAgentsChangedQueries(queryClient, scope, serverId);
   }, AGENTS_CHANGED_QUERIES_MS);
 }

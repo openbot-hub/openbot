@@ -18,6 +18,8 @@ export const messages = {
   "error.import.memoriesSkipped":
     "{name}: pominięto wspomnienia ({skipped}), ponieważ są puste lub dłuższe niż {limit} znaków.",
   "error.import.memoryLimit": "{name}: zaimportowano tylko pierwsze wspomnienia (limit: {limit}).",
+  "error.import.memoryInclusionReset":
+    "{name}: OpenBot nie mógł przywrócić wspomnień używanych w każdym czacie, więc wybrał je ponownie.",
   "error.import.manifestMissing": "Eksport musi zawierać {manifest}.",
   "error.import.skillFolderMissing": "{name}: folder umiejętności {skill} nie zawiera SKILL.md.",
   "error.import.avatarSkipped":
@@ -57,6 +59,9 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "Wszystkie nazwy plików w eksporcie to pełne ścieżki komputera, więc nie można nic zaimportować. Utwórz eksport ponownie za pomocą agenta eksportu OpenBot.",
+  "error.import.transferChannelThreadsLeftOut": "Wątki kanału {name} nie są przenoszone, tylko jego główny czat.",
+  "error.import.transferFoldersLeftOut":
+    "Foldery takie jak node_modules, .venv i .git są pomijane w plikach obszaru roboczego.",
   "error.import.empty": "Eksport jest pusty.",
   "error.import.remoteZipTooLarge":
     "Aby zaimportować na dołączony serwer, eksport musi być plikiem .zip poniżej 100 MB.",
@@ -106,6 +111,8 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "Import pominął przepływ rutyny. {reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: własni agenci nie są importowani, ponieważ uruchamiają polecenie. Sprawdź polecenie „{command}” i dodaj agenta ponownie w Ustawieniach.",
+  "error.import.transferOlderSkillLimit":
+    "Starsza wersja OpenBot importuje tylko początkowe umiejętności każdego agenta (maksymalnie {limit}).",
   "error.import.transferSkillLimit":
     "{name}: plik zawiera tylko początkowe umiejętności tego agenta ({limit} z {total}), ponieważ agent może mieć maksymalnie {limit} umiejętności.",
   "error.import.transferFilesGone": "Liczba plików usuniętych podczas eksportu: {number}. Nie ma ich w pliku.",

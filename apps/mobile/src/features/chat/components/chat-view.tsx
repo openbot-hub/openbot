@@ -1,4 +1,5 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
+import { providerDisplayName } from "@openbot/contracts/agent-providers";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { ConversationMessage } from "@openbot/contracts/ipc";
 import { markdownPlainText } from "@openbot/contracts/markdown-preview-text";
@@ -41,9 +42,11 @@ import {
   type ChatMessage,
   type PendingChatMessage,
   presentChatMessages,
+  progressUpdateIds,
 } from "@/features/chat/model/chat-messages";
 import type { MentionSkill } from "@/features/chat/model/mention-skills";
 import { answerlessTurnSummaries, chatTurnSummaries, type TurnStepsSummary } from "@/features/chat/model/turn-thinking";
+import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { useChatBackgroundColor } from "@/features/settings/model/chat-background";
 import { useChatRowShown, useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { liveVoiceWebRtc } from "@/features/voice/model/live-voice-webrtc";
@@ -192,7 +195,7 @@ export interface ChatViewProps {
   loadOlder: () => void;
   focusMessageId?: string | null;
   focusUnread?: boolean;
-  holdOpening?: boolean;
+  focusPending?: boolean;
   catchingUp?: boolean;
   onFocusPlaced?: () => void;
   detached?: boolean;
@@ -209,6 +212,7 @@ const SWIPE_FORWARD_DISTANCE = 72;
 const SWIPE_FORWARD_FLICK_DISTANCE = 32;
 const SWIPE_FORWARD_FLICK_VELOCITY = 650;
 const AWAIT_TURN_MS = 10_000;
+const SLOW_START_MS = 2_000;
 const noCallAction = () => undefined;
 const IDLE_CALL = {
   open: false,
@@ -237,15 +241,15 @@ function outboxRow(outbox: OutboxStore, message: OutboxMessage): ChatBubbleMessa
   return row;
 }
 
-const NO_TURN_IDS: readonly string[] = [];
+export const NO_TURN_IDS: readonly string[] = [];
 
-function turnIdsOf(messages: readonly ConversationMessage[]): string[] {
+export function turnIdsOf(messages: readonly ConversationMessage[]): string[] {
   const ids = new Set<string>();
   for (const message of messages) if (message.turnId) ids.add(message.turnId);
   return [...ids];
 }
 
-function keptTurnIds(next: readonly string[], previous: readonly string[]): readonly string[] {
+export function keptTurnIds(next: readonly string[], previous: readonly string[]): readonly string[] {
   if (next.length === 0) return NO_TURN_IDS;
   return next.length === previous.length && next.every((id, index) => id === previous[index]) ? previous : next;
 }
@@ -307,7 +311,7 @@ export function ChatView({
   loadOlder,
   focusMessageId = null,
   focusUnread = false,
-  holdOpening = false,
+  focusPending = false,
   catchingUp = false,
   onFocusPlaced,
   detached = false,
@@ -475,13 +479,18 @@ export function ChatView({
   }, [conversationMessages, target.kind]);
   const turnLines = useTurnStepLinesOf(target.serverId, turnIds);
   const lastTurnSummaries = useRef<ReadonlyMap<string, TurnStepsSummary> | undefined>(undefined);
+  const progressUpdates = useProgressUpdates(target.serverId, serverAgents, target.id);
+  const bubbleIds = useMemo(
+    () => progressUpdateIds(target.kind === "agent" ? (conversationMessages ?? []) : [], progressUpdates),
+    [conversationMessages, progressUpdates, target.kind],
+  );
   const agentTurnSummaries = useMemo(() => {
     lastTurnSummaries.current =
       conversationMessages && target.kind === "agent"
-        ? chatTurnSummaries(conversationMessages, conversationTurnId, turnLines, lastTurnSummaries.current)
+        ? chatTurnSummaries(conversationMessages, conversationTurnId, turnLines, bubbleIds, lastTurnSummaries.current)
         : undefined;
     return lastTurnSummaries.current;
-  }, [conversationMessages, conversationTurnId, turnLines, target.kind]);
+  }, [conversationMessages, conversationTurnId, turnLines, bubbleIds, target.kind]);
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
   const agentAnswerlessSummaries = useMemo(() => answerlessTurnSummaries(agentTurnSummaries), [agentTurnSummaries]);
   const turnSummaries = showThinking
@@ -676,6 +685,20 @@ export function ChatView({
   const lastUserId =
     messages.findLast((message) => message.kind === "message" && message.author === "user")?.id ?? null;
   const [awaitingTurn, setAwaitingTurn] = useState(false);
+  const startingDeliveryId =
+    target.kind === "agent" && activeTurnId === null
+      ? (queueDeliveries?.find((item) => item.status === "starting")?.id ?? null)
+      : null;
+  const [slowStartDeliveryId, setSlowStartDeliveryId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!startingDeliveryId) return;
+    const timer = setTimeout(() => setSlowStartDeliveryId(startingDeliveryId), SLOW_START_MS);
+    return () => clearTimeout(timer);
+  }, [startingDeliveryId]);
+  const startingProvider =
+    startingDeliveryId !== null && slowStartDeliveryId === startingDeliveryId && failureAgent?.provider
+      ? providerDisplayName(failureAgent.provider)
+      : undefined;
   const tailUserIndex = messages.findLastIndex((message) => message.kind === "message" && message.author === "user");
   const tailUser = messages[tailUserIndex];
   const turnShown =
@@ -710,7 +733,6 @@ export function ChatView({
     messages.some(rowShown),
     lastUserId,
     questionForm?.question ? (questionForm.messageId ?? null) : null,
-    holdOpening,
     catchingUp,
   );
   const atLatest = motion.atLatest;
@@ -720,6 +742,7 @@ export function ChatView({
       else motion.scrollToLatest();
       return;
     }
+    motion.expectLatest();
     void showLatestMessages().then(
       () => motion.returnToLatest(pin),
       () => undefined,
@@ -1334,6 +1357,7 @@ export function ChatView({
                 motion={motion}
                 sending={Boolean(sendingMessage)}
                 awaitingTurn={awaitingTurn}
+                startingProvider={startingProvider}
                 keyboardOffset={keyboardOffset}
                 canSend={serverOnline && canSend}
                 online={serverOnline}
@@ -1406,11 +1430,13 @@ export function ChatView({
                 onLoadPrompt={loadPrompt}
                 focusMessageId={focusMessageId}
                 focusUnread={focusUnread}
+                focusPending={focusPending}
                 onFocusPlaced={onFocusPlaced}
                 upload={listUpload}
                 outboxStatuses={outboxStatuses}
               />
               <Animated.View
+                ref={motion.composerRef}
                 style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, motion.composerStyle]}
                 pointerEvents="box-none"
                 onLayout={motion.onComposerLayout}

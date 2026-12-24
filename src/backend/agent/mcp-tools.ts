@@ -164,6 +164,7 @@ export interface AgentMcpServers {
     args: McpToolArguments,
     agentId?: string,
     owner?: string,
+    startedAt?: number,
   ): Effect.Effect<{ result: McpToolCallResult } | { error: string }, ToolOperationFailed>;
 }
 
@@ -259,8 +260,10 @@ export function mcpServersFromGateway(
     redact: (text) => gateway.redact(text),
     forAgent,
     allowsAgent,
-    callTool: (config, name, args, agentId, owner) =>
-      prepared(config).pipe(Effect.andThen(gateway.callTool(config, name, args, agentId, owner).pipe(toToolFailure))),
+    callTool: (config, name, args, agentId, owner, startedAt) =>
+      prepared(config).pipe(
+        Effect.andThen(gateway.callTool(config, name, args, agentId, owner, startedAt).pipe(toToolFailure)),
+      ),
   };
 }
 
@@ -358,7 +361,12 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
             ...describeServer(config, signIns),
             forYou: servers.allowsAgent(config.id, call.agentId),
           })),
-          ...servers.builtIn().map(describeBuiltInServer),
+          ...servers.builtIn().map((config) => ({
+            ...describeBuiltInServer(config),
+            ...(config.id === GITHUB_CONNECTOR_MCP_SERVER_ID
+              ? { forYou: servers.allowsAgent(config.id, call.agentId) }
+              : {}),
+          })),
         ],
         ...(next === null ? {} : { next }),
       });
@@ -389,6 +397,15 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
           tools: outcome.tools,
           error: sourceText("error.backend.mcpSignInAppNeeded"),
           next: SIGN_IN_APP_NEXT,
+        });
+      if (offer === "known-apps-only")
+        return openBotToolResult({
+          status: "ready",
+          server: describeServer(config, servers.signIns()),
+          toolCount: outcome.toolCount,
+          tools: outcome.tools,
+          error: sourceText("error.backend.mcpRegistrationRefused"),
+          next: KNOWN_APPS_ONLY_NEXT,
         });
       if (offer === "offered") {
         if (yield* awaitsSignIn(servers, config)) {
@@ -518,6 +535,9 @@ const NO_TOOLS_NEXT =
 
 const SIGN_IN_APP_NEXT =
   "The tools that need a sign-in fail until the user adds a sign-in app to this server. Tell the user what the error says, in plain words. Do not offer a Sign in card or ask the user to sign in before the sign-in app is there.";
+
+const KNOWN_APPS_ONLY_NEXT =
+  "The tools that need no account work: go on with them. The tools that need the user's account fail, because this service lets only some apps sign in, and OpenBot is not one of them yet. When the user's request needs such a tool, tell the user this in plain words, and that their account is not the cause. Then offer to open the service's website in your browser, where the user can sign in. Do not ask the user to sign in to this server in OpenBot, and do not suggest a sign-in app or a local MCP server for it.";
 
 const signInAppNeeded = Effect.fnUntraced(function* (
   servers: AgentMcpServers,

@@ -91,6 +91,14 @@ export const messages = {
     "Das gewählte Agentenmodell „{model}“ ist nicht verfügbar: {provider} führt es nicht auf. Nutze einen dieser Werte, die {provider} für dieses Modell aufführt: {models}.",
   "error.agent.modelProviderMismatch": "Das gewählte Modell gehört nicht zu diesem Anbieter.",
   "error.agent.modelNotListed": "Das Modell „{model}“ ist nicht verfügbar. Verfügbare Modelle: {models}.",
+  "error.agent.modelEndpointLoading":
+    "Das Modell „{model}“ ist noch nicht verfügbar. {reason} Versuche es dann noch einmal.",
+  "error.agent.endpointLoading":
+    "{runner} liest die letzte Änderung dieses Endpunkts, wenn die aktuelle Aufgabe endet.",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} hat noch Hintergrundarbeit (einen Hintergrundbefehl oder Subagenten) in den Chats von {agents}. {runner} liest die letzte Änderung dieses Endpunkts, wenn diese Arbeit endet, bis zu 30 Minuten nachdem sie ruhig wird. Ein Neustart von {runner} unter {settings} liest sie sofort und beendet diese Arbeit.",
+  "error.agent.endpointWaitsForWork":
+    "{runner} hat noch Hintergrundarbeit (einen Hintergrundbefehl oder Subagenten) in seinen Chats. {runner} liest die letzte Änderung dieses Endpunkts, wenn diese Arbeit endet, bis zu 30 Minuten nachdem sie ruhig wird. Ein Neustart von {runner} unter {settings} liest sie sofort und beendet diese Arbeit.",
   "error.agent.providerNotListed":
     "Derzeit ist kein Modell von {provider} verfügbar. Rufe list_models auf, um die verfügbaren Modelle zu sehen.",
   "error.agent.providerNotReady":
@@ -114,6 +122,8 @@ export const messages = {
     "Aufgaben dieses Agenten laufen. Warte, bis sie abgeschlossen sind, oder stoppe sie, bevor du den Anbieter wechselst.",
   "error.agent.waitBeforeClearContext":
     "Warte, bis der aktive Durchlauf und die Warteschlange abgeschlossen sind, bevor du einen neuen Chat beginnst.",
+  "error.agent.stopBeforeClearContext":
+    "Der Agent arbeitet gerade, oder Nachrichten warten in seiner Warteschlange. Stoppe den Agenten und entferne die wartenden Nachrichten, oder warte, bis er fertig ist. Starte dann einen neuen Chat.",
   "error.agent.waitBeforeCompactContext":
     "Warte, bis der aktive Durchlauf und die Warteschlange fertig sind, bevor du den Kontext komprimierst.",
   "error.agent.waitBeforeDeleteHistory":
@@ -137,6 +147,8 @@ export const messages = {
     "Der von diesem Agenten verwendete Endpunkt wurde entfernt. Wähle ein anderes Modell für ihn.",
   "error.agent.turnStalled":
     "{provider} reagiert nicht mehr, daher hat OpenBot diesen Durchlauf beendet. Sende die Nachricht erneut oder wähle ein anderes Modell.",
+  "error.agent.endpointUnreachable":
+    "Der Computer, auf dem dieser Agent läuft, kann keine Verbindung zu {provider} herstellen, daher hat OpenBot diesen Durchlauf beendet. Prüfe, ob {provider} läuft und dieser Computer es erreichen kann, oder wähle ein anderes Modell.",
   "error.agent.stepStalled":
     "Der Schritt „{detail}“ kam lange nicht weiter, daher hat OpenBot diesen Durchlauf beendet. Sende die Nachricht erneut.",
   "error.agent.promptCancelled":
@@ -149,6 +161,10 @@ export const messages = {
     "{provider} hat denselben Text immer wieder geschrieben, daher hat OpenBot diesen Durchgang beendet. Sende die Nachricht erneut oder wähle ein anderes Modell.",
   "error.agent.answerCutOff":
     "Der Agent hat angehalten, bevor er seine Antwort beendet hat, daher ist die Antwort nicht vollständig. Sende die Nachricht erneut.",
+  "error.agent.routineProviderStopped":
+    "Diese Routine wurde angehalten, weil {provider} unerwartet beendet wurde. Ihre Arbeit ist eventuell nicht vollständig. Bitte den Agenten, sie fertigzustellen, oder führe die Routine erneut aus.",
+  "error.agent.routineRestarted":
+    "Diese Routine wurde angehalten, weil OpenBot neu gestartet wurde. Ihre Arbeit ist eventuell nicht vollständig. Bitte den Agenten, sie fertigzustellen, oder führe die Routine erneut aus.",
   "error.agent.compactionConnectionLost":
     "Die Verbindung brach ab, während der Agent seinen Kontext komprimierte. Daher wurde die Aufgabe angehalten. Prüfe deine Internetverbindung und sende dann eine Nachricht, um fortzufahren.",
   "error.agent.compactionConnectionLostAddress":
@@ -214,6 +230,14 @@ export const messages = {
   "error.agent.webSearchSignIn": "Die Websuche braucht eine Codex-Anmeldung mit einem ChatGPT-Konto.",
   "error.agent.webSearchBusy": "Es laufen zu viele Suchen und Nebenfragen. Versuche es gleich noch einmal.",
   "error.agent.webSearchFailed": "Die Websuche wurde nicht abgeschlossen. Versuche es erneut.",
+  "error.agent.webSearchAccount":
+    "Dieses {provider}-Konto kann die Websuche nicht nutzen. Prüfe seinen Tarif oder melde dich mit einem anderen Konto bei {provider} an.",
+  "error.agent.webSearchRefused":
+    "{provider} hat die Websuche abgelehnt. Vielleicht blockiert der Dienst dieses Netzwerk: Manche Dienste blockieren VPNs, Proxys oder bestimmte Länder. Vielleicht darf das Konto auch nicht suchen. Schalte das VPN aus oder nutze ein anderes Netzwerk und suche dann erneut. Wenn es wieder fehlschlägt, prüfe das {provider}-Konto.",
+  "error.agent.webSearchProviderBusy": "{provider} ist ausgelastet. Warte einige Minuten und suche dann erneut.",
+  "error.agent.webSearchOffline":
+    "OpenBot konnte für die Websuche keine Verbindung zu {provider} herstellen. Prüfe die Internetverbindung und suche dann erneut.",
+  "error.agent.webSearchUnavailable": "{provider} konnte die Websuche nicht ausführen.",
   "error.agent.busyMessageModeLocalOnly":
     "Das Verhalten von Nachrichten während der Arbeit des Agenten kann nur auf dem Computer eingestellt werden, auf dem der Agent läuft.",
   "error.agent.backupModelsLocalOnly":
@@ -222,6 +246,8 @@ export const messages = {
     "Kein Ersatzmodell kann jetzt übernehmen: Jedes hat sein Nutzungslimit erreicht oder ist vor Kurzem fehlgeschlagen. Modelle eines Kontos können sich ein Limit teilen. Um jetzt weiterzumachen, füge ein Ersatzmodell eines anderen Anbieters oder Kontos hinzu, oder warte auf das Zurücksetzen.",
   "error.agent.backupModelsWorkspaceOnly":
     "Kein Ersatzmodell kann übernehmen: Unter Windows und Linux laufen die Ersatzmodelle dieses Agenten nicht mit „Nur Arbeitsbereich“. Stelle in den Agenteneinstellungen „Zugriff“ auf „Voller Zugriff“, füge ein Ersatzmodell von Claude oder ChatGPT hinzu, oder warte auf das Zurücksetzen.",
+  "error.agent.backupModelsProviderPaused":
+    "Kein Ersatzmodell kann jetzt übernehmen: Der Anbieter eines Ersatzmodells ist mehrmals hintereinander nicht gestartet. OpenBot startet ihn erneut. Sobald er läuft, sende deine Nachricht noch einmal. Startet er nicht, aktualisiere die Anbieter oder warte auf das Zurücksetzen.",
   "error.agent.taskLimitLocalOnly":
     "Das Aufgabenlimit lässt sich nur auf dem Computer festlegen, auf dem der Agent läuft.",
   "error.agent.localScriptsOff": "Dieser Agent erlaubt keine lokalen Skripte.",
@@ -237,6 +263,8 @@ export const messages = {
     "Dieser Server hat wenig freien Arbeitsspeicher. Deine Nachricht wartet in der Warteschlange und startet, wenn Speicher frei ist. Ein größerer Tarif gibt dem Server mehr Arbeitsspeicher.",
   "error.agent.lowMemoryServer":
     "Dieser Server hat wenig freien Arbeitsspeicher. Deine Nachricht wartet in der Warteschlange und startet, wenn Speicher frei ist.",
+  "error.agent.lowMemoryComputer":
+    "Dieser Computer hat wenig freien Arbeitsspeicher. Deine Nachricht wartet in der Warteschlange und startet, wenn Speicher frei ist. Schließe Apps, die du nicht nutzt, um Speicher freizugeben.",
   "error.agent.workspaceOnlyToolMissing":
     "„Nur Arbeitsbereich“ benötigt {tool}, das OpenBot nicht gefunden hat. Installiere es oder wähle „Voller Zugriff“ in den Agenteneinstellungen.",
   "error.agent.codexSandboxUnavailable":

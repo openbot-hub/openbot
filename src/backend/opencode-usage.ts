@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -14,6 +14,7 @@ import {
   getRecord,
   getString,
 } from "./protocol";
+import { type UsageFetch, withUsageFetch } from "./usage-fetch";
 
 const OPENCODE_GO_USAGE_URL = "https://opencode.ai/zen/go/v1/usage";
 
@@ -179,6 +180,60 @@ const readStoredCredentialProviders = Effect.fn("OpenCode.readStoredCredentialPr
   }).pipe(Effect.orElseSucceed((): string[] => []));
 });
 
+const CREDENTIAL_TABLE_QUERY = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credential'";
+const STORED_SIGN_INS_QUERY = "SELECT id, integration_id, active IS NOT 0 AS active FROM credential ORDER BY id";
+
+function fileVersion(path: string): string {
+  const stats = statSync(path, { throwIfNoEntry: false });
+  return stats ? `${stats.ino}:${stats.size}:${stats.mtimeMs}` : "missing";
+}
+
+function authFileSignIns(path: string): string[] {
+  if (!existsSync(path)) return [];
+  const entries = Schema.decodeUnknownSync(Schema.fromJsonString(AuthFileEntries))(readFileSync(path, "utf8"));
+  return Object.entries(entries)
+    .flatMap(([provider, entry]) =>
+      Option.match(Schema.decodeUnknownOption(AuthFileEntry)(entry), {
+        onNone: () => [],
+        onSome: ({ type }) => [`${provider}:${type}`],
+      }),
+    )
+    .sort();
+}
+
+function databaseSignIns(path: string | null): string[] {
+  if (!path || !existsSync(path)) return [];
+  return readOpenCodeDatabase(path, (database) =>
+    database.prepare(CREDENTIAL_TABLE_QUERY).get()
+      ? database
+          .prepare(STORED_SIGN_INS_QUERY)
+          .all()
+          .map((row) => `${row.id}:${row.integration_id}:${row.active}`)
+      : [],
+  );
+}
+
+export function openCodeSignInsReader(env: NodeJS.ProcessEnv): () => string {
+  if (env.OPENCODE_AUTH_CONTENT) return () => "";
+  const authFile = join(openCodeDataDirectory(env), "auth.json");
+  const database = openCodeDatabasePath(env);
+  const files = [authFile, ...(database ? [database, `${database}-wal`] : [])];
+  let known = { files: "", signIns: "" };
+  return () => {
+    try {
+      const version = files.map(fileVersion).join("|");
+      if (version !== known.files)
+        known = {
+          files: version,
+          signIns: JSON.stringify([authFileSignIns(authFile), databaseSignIns(database)]),
+        };
+    } catch {
+      return known.signIns;
+    }
+    return known.signIns;
+  };
+}
+
 export interface OpenCodeMediaProviders {
   readonly paysForMedia: (provider: string) => boolean;
   readonly paysForMediaKey: (variable: string) => boolean;
@@ -293,15 +348,13 @@ export const readOpenCodeRefusal = Effect.fn("OpenCode.readRefusal")(function* (
   } satisfies AcpProviderRefusal;
 });
 
-const TruncatedReply = Schema.Struct({
-  finish: Schema.Literal("length"),
-  tokens: Schema.Struct({
-    input: Schema.Finite,
-    output: Schema.Finite,
-    reasoning: Schema.Finite,
-    cache: Schema.Struct({ read: Schema.Finite, write: Schema.Finite }),
-  }),
+const StoredTokens = Schema.Struct({
+  input: Schema.Finite,
+  output: Schema.Finite,
+  reasoning: Schema.Finite,
+  cache: Schema.Struct({ read: Schema.Finite, write: Schema.Finite }),
 });
+const TruncatedReply = Schema.Struct({ finish: Schema.Literal("length"), tokens: StoredTokens });
 
 export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncatedReplyTokens")(function* (
   sessionId: string,
@@ -324,6 +377,46 @@ export const readOpenCodeTruncatedReplyTokens = Effect.fn("OpenCode.readTruncate
   if (Option.isNone(reply)) return null;
   const { input, output, reasoning, cache } = reply.value.tokens;
   return input + output + reasoning + cache.read + cache.write;
+});
+
+const SESSION_TREE_COST_QUERY = `WITH RECURSIVE tree(id) AS (
+  SELECT ? UNION SELECT child.id FROM session_v2 child JOIN tree ON child.parent_id = tree.id
+) SELECT sum(cost) AS cost FROM session_v2 WHERE id IN (SELECT id FROM tree)`;
+const decodeStepTokens = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({ tokens: StoredTokens })));
+
+export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(function* (
+  sessionId: string,
+  sinceMs: number,
+  env: NodeJS.ProcessEnv,
+) {
+  const databasePath = openCodeDatabasePath(env);
+  if (!databasePath) return null;
+  const stored = yield* Effect.try({
+    try: () =>
+      readOpenCodeDatabase(databasePath, (database) => ({
+        steps: database
+          .prepare("SELECT data FROM session_message WHERE session_id = ? AND time_created >= ? AND type = 'assistant'")
+          .all(sessionId, sinceMs),
+        session: database.prepare(SESSION_TREE_COST_QUERY).get(sessionId),
+      })),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  }).pipe(Effect.orElseSucceed(() => null));
+  if (!stored) return null;
+  const steps = stored.steps.flatMap((row) => Option.toArray(decodeStepTokens(row.data)));
+  if (steps.length === 0) return null;
+  const total = (count: (tokens: typeof StoredTokens.Type) => number) =>
+    steps.reduce((sum, step) => sum + count(step.tokens), 0);
+  const sessionCost = stored.session?.cost;
+  return {
+    usage: {
+      inputTokens: total((tokens) => tokens.input),
+      outputTokens: total((tokens) => tokens.output),
+      thoughtTokens: total((tokens) => tokens.reasoning),
+      cachedReadTokens: total((tokens) => tokens.cache.read),
+      cachedWriteTokens: total((tokens) => tokens.cache.write),
+    },
+    sessionCost: typeof sessionCost === "number" && Number.isFinite(sessionCost) ? sessionCost : null,
+  };
 });
 
 interface AuthFileApiKey {
@@ -410,14 +503,20 @@ function goUsageHeaders(credential: GoUsageCredential): Record<string, string> {
   return credential.workspace ? { ...authorization, "x-opencode-org-id": credential.workspace } : authorization;
 }
 
-const readGoUsage = Effect.fn("OpenCode.readGoUsageWithKey")(function* (credential: GoUsageCredential) {
+const readGoUsage = (credential: GoUsageCredential) =>
+  withUsageFetch(OPENCODE_GO_USAGE_URL, (fetch) => requestGoUsage(credential, fetch));
+
+const requestGoUsage = Effect.fn("OpenCode.readGoUsageWithKey")(function* (
+  credential: GoUsageCredential,
+  fetch: UsageFetch,
+) {
   return yield* Effect.acquireUseRelease(
     Effect.sync(() => new AbortController()),
     (controller) =>
       Effect.gen(function* () {
         const response = yield* Effect.tryPromise({
           try: () =>
-            fetch(OPENCODE_GO_USAGE_URL, {
+            fetch({
               headers: goUsageHeaders(credential),
               signal: AbortSignal.any([controller.signal, AbortSignal.timeout(OPENCODE_GO_USAGE_TIMEOUT_MS)]),
             }),

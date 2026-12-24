@@ -80,6 +80,12 @@ export const messages = {
     'Seçilen ajan modeli "{model}" kullanılamıyor: {provider} bu modeli listelemiyor. {provider} bu model için şu değerleri listeliyor: {models}.',
   "error.agent.modelProviderMismatch": "Seçilen model bu sağlayıcıya ait değil.",
   "error.agent.modelNotListed": "“{model}” modeli kullanılamıyor. Kullanılabilir modeller: {models}.",
+  "error.agent.modelEndpointLoading": "“{model}” modeli henüz kullanılamıyor. {reason} Sonra yeniden deneyin.",
+  "error.agent.endpointLoading": "{runner}, bu uç noktanın son değişikliğini geçerli görevi bitince okur.",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} hâlâ {agents} sohbetlerinde arka plan işi (bir arka plan komutu veya alt ajan) yürütüyor. {runner}, bu uç noktanın son değişikliğini bu iş bitince, iş sessizleştikten sonra en fazla 30 dakika içinde okur. {settings} içinde {runner} yeniden başlatılırsa değişikliği hemen okur ve bu işi durdurur.",
+  "error.agent.endpointWaitsForWork":
+    "{runner} hâlâ kendi sohbetlerinde arka plan işi (bir arka plan komutu veya alt ajan) yürütüyor. {runner}, bu uç noktanın son değişikliğini bu iş bitince, iş sessizleştikten sonra en fazla 30 dakika içinde okur. {settings} içinde {runner} yeniden başlatılırsa değişikliği hemen okur ve bu işi durdurur.",
   "error.agent.providerNotListed":
     "Şu anda kullanılabilir bir {provider} modeli yok. Kullanılabilir modelleri görmek için list_models çağırın.",
   "error.agent.providerNotReady":
@@ -101,6 +107,8 @@ export const messages = {
   "error.agent.waitForTasksBeforeProviderChange":
     "Bu ajanın görevleri çalışıyor. Sağlayıcıyı değiştirmeden önce bitmelerini bekleyin veya onları durdurun.",
   "error.agent.waitBeforeClearContext": "Yeni sohbet başlatmadan önce etkin turun ve kuyruğun bitmesini bekleyin.",
+  "error.agent.stopBeforeClearContext":
+    "Ajan çalışıyor veya kuyruğunda bekleyen mesajlar var. Ajanı durdurup bekleyen mesajları kaldırın ya da bitmesini bekleyin. Ardından yeni bir sohbet başlatın.",
   "error.agent.waitBeforeCompactContext": "Bağlamı sıkıştırmadan önce etkin turun ve kuyruğun bitmesini bekleyin.",
   "error.agent.waitBeforeDeleteHistory": "Geçmişi silmeden önce etkin turun ve kuyruğun bitmesini bekleyin.",
   "error.agent.compactContextUnavailable": "Bu ajan bağlamını şu anda sıkıştıramaz.",
@@ -120,6 +128,8 @@ export const messages = {
   "error.agent.endpointRemoved": "Bu ajanın kullandığı uç nokta silindi. Ajan için başka bir model seçin.",
   "error.agent.turnStalled":
     "{provider} yanıt vermeyi bıraktı, bu yüzden OpenBot bu turu bitirdi. Mesajı yeniden gönderin veya başka bir model seçin.",
+  "error.agent.endpointUnreachable":
+    "Bu ajanı çalıştıran bilgisayar {provider} ile bağlantı kuramıyor, bu yüzden OpenBot bu turu bitirdi. {provider} çalıştığından ve bu bilgisayarın ona erişebildiğinden emin olun veya başka bir model seçin.",
   "error.agent.stepStalled":
     "“{detail}” adımı uzun süre ilerlemedi, bu yüzden OpenBot bu turu bitirdi. Mesajı yeniden gönderin.",
   "error.agent.promptCancelled": "{provider} bu mesajı başlamadan önce iptal etti. Mesajı yeniden gönderin.",
@@ -130,6 +140,10 @@ export const messages = {
   "error.agent.repetitionStopped":
     "{provider} aynı metni tekrar tekrar yazdı, bu yüzden OpenBot bu turu durdurdu. Mesajı yeniden gönderin veya başka bir model seçin.",
   "error.agent.answerCutOff": "Ajan yanıtını bitirmeden durdu, bu yüzden yanıt eksik. Mesajı yeniden gönderin.",
+  "error.agent.routineProviderStopped":
+    "Bu rutin, {provider} beklenmedik şekilde durduğu için durdu. İşi tamamlanmamış olabilir. Ajandan işi bitirmesini isteyin veya rutini yeniden çalıştırın.",
+  "error.agent.routineRestarted":
+    "Bu rutin, OpenBot yeniden başladığı için durdu. İşi tamamlanmamış olabilir. Ajandan işi bitirmesini isteyin veya rutini yeniden çalıştırın.",
   "error.agent.compactionConnectionLost":
     "Ajan bağlamını sıkıştırırken bağlantı kesildi, bu yüzden görev durdu. İnternet bağlantınızı kontrol edin, ardından devam etmek için bir mesaj gönderin.",
   "error.agent.compactionConnectionLostAddress":
@@ -186,6 +200,14 @@ export const messages = {
   "error.agent.webSearchSignIn": "Web araması için bir ChatGPT hesabıyla Codex'te oturum açmanız gerekir.",
   "error.agent.webSearchBusy": "Çalışan çok fazla arama ve yan soru var. Biraz sonra yeniden deneyin.",
   "error.agent.webSearchFailed": "Web araması tamamlanmadı. Yeniden deneyin.",
+  "error.agent.webSearchAccount":
+    "Bu {provider} hesabı web aramasını kullanamıyor. Planını kontrol edin veya {provider} hesabına başka bir hesapla giriş yapın.",
+  "error.agent.webSearchRefused":
+    "{provider} web aramasını reddetti. Bu ağı engelliyor olabilir: bazı hizmetler VPN'leri, proxy'leri veya bazı ülkeleri engeller. Hesabın arama izni de olmayabilir. VPN'i kapatın veya başka bir ağ kullanın, sonra yeniden arayın. Yine başarısız olursa {provider} hesabını kontrol edin.",
+  "error.agent.webSearchProviderBusy": "{provider} meşgul. Birkaç dakika bekleyin, sonra yeniden arayın.",
+  "error.agent.webSearchOffline":
+    "OpenBot web araması için {provider} hizmetine bağlanamadı. İnternet bağlantısını kontrol edin, sonra yeniden arayın.",
+  "error.agent.webSearchUnavailable": "{provider} web aramasını yapamadı.",
   "error.agent.busyMessageModeLocalOnly":
     "Ajan çalışırken mesajların ne yapacağı yalnızca ajanı çalıştıran bilgisayarda ayarlanabilir.",
   "error.agent.backupModelsLocalOnly": "Yedek modeller yalnızca ajanı çalıştıran bilgisayarda ayarlanabilir.",
@@ -193,6 +215,8 @@ export const messages = {
     "Şu anda hiçbir yedek model devralamaz: her biri kullanım sınırına ulaştı ya da kısa süre önce başarısız oldu. Bir hesabın modelleri tek bir sınırı paylaşabilir. Şimdi devam etmek için başka bir sağlayıcıdan veya başka bir hesaptan yedek model ekleyin ya da sınırın sıfırlanmasını bekleyin.",
   "error.agent.backupModelsWorkspaceOnly":
     "Şu anda hiçbir yedek model devralamaz: Windows ve Linux'ta bu ajanın yedek modelleri Yalnızca çalışma alanı ile çalışmaz. Şimdi devam etmek için ajan ayarlarında İzinler'i Tam erişim olarak değiştirin, Claude veya ChatGPT'den bir yedek model ekleyin ya da sınırın sıfırlanmasını bekleyin.",
+  "error.agent.backupModelsProviderPaused":
+    "Şu anda hiçbir yedek model devralamaz: bir yedek modelin sağlayıcısı art arda birkaç kez başlamadı. OpenBot onu yeniden başlatmayı deniyor. Başladığında mesajınızı yeniden gönderin. Başlamazsa sağlayıcıları yenileyin veya sıfırlamayı bekleyin.",
   "error.agent.taskLimitLocalOnly": "Görev limiti yalnızca ajanı çalıştıran bilgisayarda ayarlanabilir.",
   "error.agent.localScriptsOff": "Bu ajan yerel betiklere izin vermiyor.",
   "error.agent.localScriptsRateLimited":
@@ -207,6 +231,8 @@ export const messages = {
     "Bu sunucunun belleği az. Mesajınız kuyrukta bekler ve bellek boşalınca başlar. Daha büyük bir plan sunucuya daha fazla bellek verir.",
   "error.agent.lowMemoryServer":
     "Bu sunucunun belleği azaldı. Mesajınız kuyrukta bekler ve bellek boşaldığında başlar.",
+  "error.agent.lowMemoryComputer":
+    "Bu bilgisayarın belleği azaldı. Mesajınız kuyrukta bekler ve bellek boşaldığında başlar. Bellek açmak için kullanmadığınız uygulamaları kapatın.",
   "error.agent.workspaceOnlyToolMissing":
     "Yalnızca çalışma alanı seçeneği için OpenBot'un bulamadığı {tool} gerekiyor. Onu yükleyin veya ajan ayarlarında Tam erişim'i seçin.",
   "error.agent.codexSandboxUnavailable":

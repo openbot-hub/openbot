@@ -67,6 +67,11 @@ export const messages = {
   "error.backend.browserSignInSitePrompt":
     "Diese Website fragt nach ihrem eigenen Benutzernamen und Passwort. OpenBot kann diese Art der Anmeldung nicht von diesem Computer senden.",
   "error.backend.browserStopUnsupported": "Dieser entfernte Host kann das Laden einer Seite nicht stoppen.",
+  "error.backend.browserSiteDataUnsupported": "Dieser entfernte Host kann keine Websitedaten löschen.",
+  "error.backend.browserSiteDataUnavailable":
+    "Dieser Tab zeigt keine Website, daher gibt es keine Websitedaten zum Löschen.",
+  "error.backend.browserSiteDataMoved":
+    "Dieser Tab zeigt jetzt eine andere Website, daher wurde nichts gelöscht. Öffne das Menü des Tabs erneut.",
   "error.backend.browserLocationFailed": "Der Standort für die Seite konnte nicht festgelegt werden.",
   "error.backend.browserPermissionsUnsupported": "Dieser entfernte Host kann Standortanfragen nicht beantworten.",
   "error.backend.browserLocationRequired": "Sende den Gerätestandort, um die Anfrage zu erlauben.",
@@ -90,6 +95,10 @@ export const messages = {
     "Der Anbieter konnte diesen Chat nicht komprimieren und versucht es erneut. Neue Nachrichten in diesem Chat warten, bis die Komprimierung endet. Wenn sie nicht bald endet, stoppt OpenBot sie und sendet deine Nachrichten.",
   "error.backend.contextCompactionFailed":
     "Die Komprimierung dieses Chats ist fehlgeschlagen. Der Chat wurde nicht geändert. Wartende Nachrichten gehen jetzt an den Agenten.",
+  "error.backend.contextCompactionRefused":
+    "{provider} hat die Komprimierung dieses Chats abgelehnt. Der Chat wurde nicht geändert. Wartende Nachrichten gehen jetzt an den Agenten. Wähle „Jetzt komprimieren“, um es erneut zu versuchen, oder starte einen neuen Chat.",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} hat die Komprimierung dieses Chats abgelehnt. Zwei Komprimierungen dieses Chats sind nacheinander fehlgeschlagen, daher komprimiert OpenBot ihn nicht mehr automatisch. Wähle „Jetzt komprimieren“, um es erneut zu versuchen, oder starte einen neuen Chat.",
   "error.backend.contextCompactionTimedOut":
     "Die Komprimierung dieses Chats hat zu lange gedauert, daher hat OpenBot sie gestoppt. Der Chat wurde nicht geändert. Wartende Nachrichten gehen jetzt an den Agenten.",
   "error.backend.providerModelAtCapacity":
@@ -109,6 +118,7 @@ export const messages = {
   "error.backend.providerRetryingLargeContext":
     "Der Anbieter hat diese Anfrage {attempts}-mal nicht ausgeführt und versucht es erneut. Dieser Chat nutzt {percent}% des Kontextfensters des Modells. Wenn der Agent nicht weitermacht, stoppe den Durchlauf: OpenBot komprimiert den Chat dann vor der nächsten Nachricht.",
   "error.backend.sharedDataUnavailable": "Geteilte Daten sind nicht verfügbar.",
+  "error.backend.sharedTableMissing": "Diese Tabelle existiert nicht mehr.",
   "error.backend.shuttingDown": "OpenBot wird beendet.",
   "error.backend.channelUnconfirmedStart":
     "Im Kanal gibt es einen unbestätigten Auftragsstart. Prüfe das Ergebnis, bevor du den Kanal löschst.",
@@ -129,6 +139,12 @@ export const messages = {
     "Kein Mitglied dieses Kanals kann auf Anfrage komprimieren. Mitglieder, die es unterstützen, komprimieren ihren Kontext automatisch, wenn er fast voll ist.",
   "error.backend.channelCompactProviderUnavailable":
     "Der Anbieter der Kanalmitglieder funktioniert gerade nicht. Aktualisiere die Anbieter und komprimiere den Kanal dann erneut.",
+  "error.backend.channelCompactSessionUnavailable":
+    "Die Mitglieder konnten ihre Kanalunterhaltung zum Komprimieren nicht öffnen. Sende eine Nachricht im Kanal und komprimiere ihn dann erneut.",
+  "error.backend.channelCompactStartFailed":
+    "Der Anbieter der Kanalmitglieder hat die Komprimierung nicht gestartet. Komprimiere den Kanal später erneut oder starte eine neue Unterhaltung.",
+  "error.backend.channelMemberCompactNotStarted":
+    "Dieser Agent konnte seine Kanalunterhaltung nicht komprimieren. Die anderen Mitglieder des Kanals haben ihre komprimiert. Komprimiere den Kanal später erneut.",
   "error.backend.channelArchived":
     "Stelle diesen Kanal wieder her, bevor du Nachrichten sendest oder Aufgaben änderst.",
   "error.backend.channelArchiveRunning": "Stoppe die laufende Arbeit in diesem Kanal und lösche ihn dann.",
@@ -205,6 +221,8 @@ export const messages = {
     "Bei den letzten drei geplanten Ausführungen von „{name}“ sind Anfragen an den Anbieter fehlgeschlagen. Der Zeitplan ist weiterhin aktiv. Prüfe den Verlauf und das Modell des Agenten.",
   "error.backend.routineRunFailedNoReason":
     "Der Lauf wurde mit einem Fehler beendet, aber ohne Grund. Öffne den Lauf, um zu sehen, was der Agent getan hat.",
+  "error.backend.routineRunNotStarted":
+    "OpenBot konnte den Ordner des Agenten nicht öffnen, daher ist dieser Lauf nicht gestartet.",
   "error.backend.turnNotStarted": "Der Anbieter hat diesen Durchlauf nicht gestartet.",
   "error.backend.turnStartUnconfirmed":
     "{provider} hat nicht rechtzeitig bestätigt, dass diese Nachricht gestartet wurde. OpenBot sendet sie nicht erneut, damit die Arbeit nicht doppelt läuft. OpenBot wartet bis zu 5 Minuten, bis der Agent startet.",
@@ -271,6 +289,10 @@ export const messages = {
   "error.backend.videoGenerationFailed": "Die Videoerstellung ist fehlgeschlagen.",
   "error.backend.videoGenerationNoVideo": "Die Videoerstellung hat kein Video zurückgegeben.",
   "error.backend.videoGenerationInterrupted": "Die Videoerstellung wurde unterbrochen.",
+  "error.backend.imageGenerationNoReason":
+    "Der Anbieter hat das Bild nicht erstellt und keinen Grund genannt. Versuche es noch einmal.",
+  "error.backend.imageGenerationNoImage": "Die Bilderstellung hat kein Bild zurückgegeben.",
+  "error.backend.imageGenerationInterrupted": "Die Bilderstellung wurde unterbrochen.",
   "error.backend.grokVideoNoQuota":
     "Dein Grok-Konto kann keine Videos erstellen. Erstelle das Video stattdessen mit Credits.",
   "error.backend.attachmentNotRegularFile": "Nur reguläre Dateien können angehängt werden: {name}",
@@ -349,6 +371,10 @@ export const messages = {
   "error.backend.messagePinLimit":
     "Dieser Chat hat 50 angeheftete Nachrichten. Löse eine, bevor du eine weitere anheftest.",
   "error.backend.routineFlowHandoffFailed": "Die Routine konnte die Arbeit nicht an diesen Agenten übergeben.",
+  "error.backend.routineFlowNoReport":
+    "Der vorherige Agent hat keinen Bericht geschrieben, daher ist dieser Agent nicht gestartet.",
+  "error.backend.routineFlowEarlierAgentEnded":
+    "Der vorherige Agent hat seine Arbeit nicht abgeschlossen, daher ist dieser Agent nicht gestartet.",
   "error.backend.mcpServerLimit": "OpenBot verwaltet bis zu {limit} MCP-Server.",
   "error.backend.mcpServerNameTaken": "Ein MCP-Server mit dem Namen {name} existiert bereits.",
   "error.backend.mcpServerInvalid": "OpenBot kann diese MCP-Server-Konfiguration nicht speichern.",
@@ -377,7 +403,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} wurde gestoppt: Dieser Server hat sein monatliches Credit-Limit für Google-Apps erreicht. Ein Owner oder Admin kann das Limit unter Servereinstellungen > Google-Apps ändern.",
   "error.backend.googleAppsNoCredits":
-    "{service} wurde gestoppt: Dieser Server hat seine kostenlosen Aufrufe von Google-Apps für diesen Monat verbraucht und hat nicht genug Credits für weitere. Neue kostenlose Aufrufe gibt es nächsten Monat. Ein Owner oder Admin kann unter Servereinstellungen > Google-Apps Credits kaufen.",
+    "{service} wurde gestoppt: Dieser Server hat nicht genug Credits für weitere Aufrufe von Google-Apps. Ein Owner oder Admin kann unter Servereinstellungen > Google-Apps Credits kaufen.",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} wurde gestoppt: Dieser Server hat seine kostenlosen Aufrufe von Google-Apps für diesen Monat verbraucht und hat nicht genug Credits für weitere. Neue kostenlose Aufrufe gibt es nächsten Monat. Auf einem Computer kann ein Owner oder Admin unter Servereinstellungen > Google-Apps Credits kaufen.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot kann gerade keine Credits für Aufrufe von {service} bekommen. Versuche es später erneut.",
   "error.backend.googleAppsMonthlyLimit":
@@ -393,6 +421,8 @@ export const messages = {
     "OpenBot hat Paper nicht gefunden. Installiere Paper Desktop auf dem Computer, auf dem OpenBot läuft. Starte Paper Desktop, öffne eine Datei und verbinde Paper erneut. Oder verbinde die App Paper Cloud, die ohne Paper Desktop funktioniert.",
   "error.backend.mcpProviderLimit":
     "Dieser Agent kann nur eine begrenzte Anzahl von MCP-Servern nutzen. Um diesen Server zu nutzen, schalte einen MCP-Server aus, den der Agent nicht braucht.",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "Ein Agent mit „Nur Arbeitsbereich“ kann keinen MCP-Server in einem Arbeitsverzeichnis starten. Leere das Arbeitsverzeichnis des Servers oder wähle „Voller Zugriff“ in den Agenteneinstellungen.",
   "error.backend.mcpRegistrationRefused":
     "Der Anmeldeserver akzeptiert OpenBot noch nicht als Anwendung. Dein Konto ist nicht die Ursache. Verwende eine andere Verbindungsmethode, etwa einen lokalen MCP-Server.",
   "error.backend.mcpRegistrationUnavailable":
@@ -422,6 +452,8 @@ export const messages = {
     "OpenBot konnte die Anmeldeinformationen dieses Servers nicht lesen. Prüfe die Serveradresse und versuche es noch einmal.",
   "error.backend.mcpSignInAnswerUnreadable":
     "Der Anmeldeserver hat eine Antwort gesendet, die OpenBot nicht lesen kann. Wenn der Dienst dir einen API-Schlüssel oder ein Token gibt, füge ihn in den Einstellungen dieses Servers hinzu und teste die Verbindung erneut.",
+  "error.backend.mcpSignInMetadataInvalid":
+    "Dieser Server hat Anmeldeinformationen gesendet, die OpenBot nicht verwenden kann. Möglicherweise kennt der Server seine eigene Adresse nicht: Lege in der App, die den Server ausführt, seine URL fest und melde dich erneut an. Oder, wenn der Dienst dir einen API-Schlüssel oder ein Token gibt, füge ihn unter Header hinzu und teste die Verbindung erneut.",
   "error.backend.mcpServerExited":
     "Der Server wurde beendet, bevor er geantwortet hat. Führe den Befehl in einem Terminal aus, um seinen Fehler zu sehen.",
   "error.backend.mcpServerExitedWithOutput": "Der Server wurde beendet, bevor er geantwortet hat. Er schrieb: {detail}",
@@ -456,6 +488,8 @@ export const messages = {
     "{provider} konnte den MCP-Server {name} nicht starten. Öffne {name} unter Marketplace, Apps und wähle Verbindung testen, um die Ursache zu sehen.",
   "error.backend.mcpServerFailedInProvider":
     "{provider} konnte den MCP-Server {name} nicht starten. Seine Werkzeuge stehen {provider} nicht zur Verfügung. {provider} startet den Server selbst, daher kann der Verbindungstest in OpenBot erfolgreich sein. Starte einen neuen Chat, um es erneut zu versuchen.",
+  "error.backend.mcpServerRateLimitedInProvider":
+    "{provider} konnte den MCP-Server {name} nicht starten, weil der Server zu viele Anfragen bekommen hat. Warte ein paar Minuten und starte dann einen neuen Chat, um es erneut zu versuchen.",
   "error.backend.mcpServerTimedOutInProvider":
     "{provider} konnte den MCP-Server {name} nicht starten, weil der Server nicht rechtzeitig geantwortet hat. Starte einen neuen Chat, um es erneut zu versuchen.",
   "error.backend.mcpServerUnavailableInProvider":
@@ -481,6 +515,8 @@ export const messages = {
     "Unter {address} antwortet auf diesem Computer kein Server. Starte den Server oder schalte ihn in der App ein, die ihn ausführt, und versuche es dann erneut.",
   "error.backend.mcpServerBlocked":
     "Dieser Computer hat die Verbindung zum Server blockiert. Prüfe deine Firewall oder Sicherheitssoftware und versuche es dann erneut.",
+  "error.backend.mcpServerCookieCheck":
+    "Dieser Server verlangt eine Browserprüfung, die ein Cookie setzt. OpenBot kann dieses Cookie nicht behalten und sich deshalb nicht verbinden. Bitte den Betreiber des Servers, diese Prüfung für diese Adresse zu entfernen, oder verwende eine andere Adresse.",
   "error.backend.mcpServerIncompatible":
     "Unter dieser Adresse hat etwas geantwortet, aber nicht als MCP-Server über Streamable HTTP. Prüfe die URL und aktualisiere die App, die den Server ausführt.",
   "error.backend.mcpServerKeyNotAccepted":
@@ -616,6 +652,8 @@ export const messages = {
     "Der Computer, den dieses Profil verwendet, öffnet nur öffentliche Websites. Adressen in einem lokalen Netzwerk öffnet er nicht, daher wurde die Seite nicht geöffnet.",
   "error.backend.browserCertificateUntrusted":
     "Das Sicherheitszertifikat dieser Website ist nicht vertrauenswürdig, daher wurde die Seite nicht geöffnet.",
+  "error.backend.browserPageKeptOpen":
+    "Seite bleibt offen: Änderungen sind nicht gespeichert. Speichere sie oder schließe den Tab, um sie zu verwerfen.",
   "error.backend.browserLowMemory":
     "Dieser Server hat wenig freien Arbeitsspeicher. Der Browser kann daher keinen weiteren Tab öffnen. Schließe einen Tab oder warte, bis andere Agenten fertig sind.",
   "error.backend.browserNoMemory":
@@ -661,6 +699,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Dieser Computer kann keine Anmelde-App speichern.",
   "error.backend.taskMoveRefused":
     "Nur eine Nachricht, die du allein an diesen Agenten gesendet hast, kann als Aufgabe laufen.",
+  "error.backend.archiveThreadsInUse": "Diese Threads werden wieder verwendet und bleiben daher offen.",
   "error.backend.taskNotFound": "Diese Aufgabe ist nicht verfügbar.",
   "error.backend.taskClosed": "Diese Aufgabe ist geschlossen. Öffne sie wieder, um eine Nachricht zu senden.",
   "error.backend.taskStillRunning": "Diese Aufgabe läuft noch. Warte, bis sie stoppt, und schließe sie dann.",

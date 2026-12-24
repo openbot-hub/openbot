@@ -30,6 +30,9 @@ const MINIMUM_CLAUDE_VERSION = [2, 1, 232] as const;
 const MINIMUM_GROK_VERSION = [1, 0, 5] as const;
 const MINIMUM_CLINE_VERSION = [3, 0, 68] as const;
 const MINIMUM_KIMI_VERSION = [1, 52, 0] as const;
+const HERMES_WINDOWS_HANG_SINCE = "0.22.6";
+const HERMES_WINDOWS_HANG_FIXED = "0.23.6";
+const WINDOWS_STORE_FOLDER = /[\\/]WindowsApps[\\/]/iu;
 const OLDEST_CURSOR_ACP_BUILD = "2026.09.28-64d2043";
 
 interface ResolvedCli {
@@ -526,6 +529,7 @@ export const resolveHermesCli: CliResolver<HermesCliInfo, HermesCliResolveInput>
   function* (input: HermesCliResolveInput = {}): Effect.fn.Return<HermesCliInfo, ProviderClientOperationError> {
     const candidates = yield* cliCandidates("hermes", input.systemCandidates, null, input.launchProcess);
     let found = false;
+    let hangingVersion: string | null = null;
     for (const candidate of candidates) {
       if (!(yield* isExecutable(candidate.executable))) continue;
       found = true;
@@ -544,10 +548,17 @@ export const resolveHermesCli: CliResolver<HermesCliInfo, HermesCliResolveInput>
         Result.isSuccess(quick) || isCliTimeout(quick.failure.cause)
           ? quick
           : yield* Effect.result(read(["--version"]));
-      if (Result.isSuccess(attempt)) return attempt.success;
+      if (Result.isSuccess(attempt)) {
+        if (!hermesHangsOnWindows(attempt.success)) return attempt.success;
+        hangingVersion ??= attempt.success.version;
+        continue;
+      }
       const error = attempt.failure.cause;
 
       if (isCliTimeout(error)) throw error;
+    }
+    if (hangingVersion !== null) {
+      throw new CodexCliError(sourceText("error.provider.hermesOutdated", { version: hangingVersion }), "outdated");
     }
     throw new CodexCliError(
       found ? sourceText("error.provider.hermesNotStarted") : sourceText("error.provider.hermesMissing"),
@@ -556,6 +567,15 @@ export const resolveHermesCli: CliResolver<HermesCliInfo, HermesCliResolveInput>
   },
   Effect.catchDefect((cause) => Effect.fail(providerFailure(cause))),
 );
+
+function hermesHangsOnWindows({ executable, version }: HermesCliInfo): boolean {
+  return (
+    process.platform === "win32" &&
+    !WINDOWS_STORE_FOLDER.test(executable) &&
+    !olderVersion(version, HERMES_WINDOWS_HANG_SINCE) &&
+    olderVersion(version, HERMES_WINDOWS_HANG_FIXED)
+  );
+}
 
 function parseHermesVersion(output: string): string {
   const version = output.match(/^(?:Hermes Agent v)?(\d+\.\d+\.\d+)\b/mu)?.[1];
@@ -819,6 +839,10 @@ export function codexCompactsInBackground(version: string): boolean {
   return isMinimumVersion(version, [0, 174, 0]);
 }
 
+export function codexTakesMcpMixedOutput(version: string): boolean {
+  return isMinimumVersion(version, [0, 180, 0]);
+}
+
 export function antigravityTakesStateFolders(version: string): boolean {
   return isMinimumVersion(version, [1, 5, 3]);
 }
@@ -927,7 +951,7 @@ function parsePiVersion(output: string): string {
 function parseMuseVersion(output: string): string {
   const match = output.match(/\b\d+\.\d+\.\d+-R\d+(?:\.\d+)?\b/u) ?? output.match(/\b\d+\.\d+\.\d+\b/u);
   if (!match)
-    throw new CodexCliError(sourceText("error.provider.nativeVersionUnreadable", { provider: "Muse" }), "invalid");
+    throw new CodexCliError(sourceText("error.provider.nativeVersionUnreadable", { provider: "Muse Code" }), "invalid");
   return match[0];
 }
 
@@ -996,6 +1020,7 @@ export interface InstalledFirstChoice<Cli> {
     readonly version: string;
     readonly incomplete?: boolean;
   } | null;
+  readonly unusedCopyVersion?: string;
 }
 
 const OPTIONAL_INSTALLED_CLI_WAIT_MS = 20_000;
@@ -1076,7 +1101,11 @@ export function chooseInstalledFirst<Cli extends AgentCliInfo, E>(
     const asNew = installed.version === resolved.version || olderVersion(resolved.version, installed.version);
     if (preferInstalled && (installedChosen || (asNew && !installed.incomplete))) {
       const copyOffered = installed.incomplete || olderVersion(installed.version, resolved.version);
-      return { cli: installed, passedOver: copyOffered ? { source: "managed", version: resolved.version } : null };
+      return {
+        cli: installed,
+        passedOver: copyOffered ? { source: "managed", version: resolved.version } : null,
+        unusedCopyVersion: resolved.version,
+      };
     }
     return {
       cli: resolved,
@@ -1494,12 +1523,56 @@ export function runInLoginShell(
 }
 
 const LOGIN_PATH_TTL_MS = 60_000;
+const SCHEDULED_LOGIN_PATH_TTL_MS = 60 * 60_000;
 const LOGIN_PATH_RECOVERY_DELAY_MS = 30_000;
 const LOGIN_PATH_RECOVERY_READS = 10;
 
-let loginPath: { value: Deferred.Deferred<readonly string[]>; readAt: number } | null = null;
+export type LoginPathCaller = "start" | "schedule";
+
+interface LoginPathRead {
+  readonly value: Deferred.Deferred<readonly string[]>;
+  readonly readAt: number;
+  profileFiles: string | null;
+  keptPastTtl: boolean;
+}
+
+function newLoginPathRead(): LoginPathRead {
+  return { value: Deferred.makeUnsafe(), readAt: Date.now(), profileFiles: null, keptPastTtl: false };
+}
+
+let loginPath: LoginPathRead | null = null;
 let loginPathRefreshing = false;
 let lastShellPath: string | null = null;
+
+function shellProfileFiles(): string[] {
+  const home = homedir();
+  const zsh = process.env.ZDOTDIR || home;
+  const fish = join(process.env.XDG_CONFIG_HOME || join(home, ".config"), "fish");
+  const zshNames = ["zshenv", "zprofile", "zshrc", "zlogin"];
+  return [
+    ...zshNames.flatMap((name) => [`/etc/${name}`, `/etc/zsh/${name}`, join(home, `.${name}`), join(zsh, `.${name}`)]),
+    ...["profile", "profile.d", "paths", "paths.d", "bashrc", "bash.bashrc", "environment"].map((name) =>
+      join("/etc", name),
+    ),
+    ...[".profile", ".bash_profile", ".bash_login", ".bashrc", ".kshrc"].map((name) => join(home, name)),
+    ...["config.fish", "conf.d", "fish_variables"].map((name) => join(fish, name)),
+  ];
+}
+
+const shellProfileState = Effect.fnUntraced(function* () {
+  const files = [...new Set(shellProfileFiles())];
+  const states = yield* Effect.promise(() =>
+    Promise.all(
+      files.map((file) =>
+        stat(file).then(
+          (info) => [info.size, info.mtimeMs, info.ctimeMs, info.ino, info.dev].join(":"),
+          () => "",
+        ),
+      ),
+    ),
+  );
+  return states.join("\n");
+});
 
 const readShellPath = Effect.fnUntraced(function* (limits: LoginShellLimits) {
   const stdout = yield* runInLoginShell('printf %s "$PATH"', loginShellCommand(), limits);
@@ -1509,8 +1582,14 @@ const readShellPath = Effect.fnUntraced(function* (limits: LoginShellLimits) {
   return shellPath;
 });
 
-const readLoginPath = (limits = LOOKUP_SHELL_LIMITS): Effect.Effect<readonly string[]> =>
-  readShellPath(limits).pipe(
+const readLoginPath = Effect.fnUntraced(function* (read: LoginPathRead, limits = LOOKUP_SHELL_LIMITS) {
+  const profileFiles = yield* shellProfileState();
+  const shellPath = yield* readShellPath(limits).pipe(
+    Effect.tap(() =>
+      Effect.sync(() => {
+        read.profileFiles = profileFiles;
+      }),
+    ),
     Effect.catch(({ cause }) =>
       Effect.sync(() => {
         logger.warn("The login shell did not give its PATH.", {
@@ -1520,16 +1599,14 @@ const readLoginPath = (limits = LOOKUP_SHELL_LIMITS): Effect.Effect<readonly str
         return lastShellPath ?? "";
       }),
     ),
-    Effect.map((shellPath) => [
-      ...new Set([...shellPath.split(delimiter), ...(process.env.PATH ?? "").split(delimiter)].filter(Boolean)),
-    ]),
   );
+  return [...new Set([...shellPath.split(delimiter), ...(process.env.PATH ?? "").split(delimiter)].filter(Boolean))];
+});
 
 const replaceLoginPath = Effect.fnUntraced(function* (limits = LOOKUP_SHELL_LIMITS) {
-  const folders = yield* readLoginPath(limits);
-  const value = Deferred.makeUnsafe<readonly string[]>();
-  yield* Deferred.succeed(value, folders);
-  loginPath = { value, readAt: Date.now() };
+  const read = newLoginPathRead();
+  yield* Deferred.succeed(read.value, yield* readLoginPath(read, limits));
+  loginPath = { ...read, readAt: Date.now() };
 });
 
 const refreshLoginPath = Effect.fn("Cli.refreshLoginPath")(function* () {
@@ -1547,19 +1624,33 @@ const refreshLoginPath = Effect.fn("Cli.refreshLoginPath")(function* () {
   );
 });
 
-export const loginSearchPath = Effect.fn("Cli.loginSearchPath")(function* () {
-  const current = loginPath;
-  if (current) {
-    if (Date.now() - current.readAt >= LOGIN_PATH_TTL_MS && Deferred.isDoneUnsafe(current.value))
-      yield* refreshLoginPath();
-    return yield* Deferred.await(current.value);
-  }
-  const value = Deferred.makeUnsafe<readonly string[]>();
-  loginPath = { value, readAt: Date.now() };
-  const exit = yield* Effect.exit(readLoginPath());
-  yield* Deferred.done(value, exit);
+const keepsLoginPath = Effect.fnUntraced(function* (read: LoginPathRead) {
+  if (read.profileFiles === null || Date.now() - read.readAt >= SCHEDULED_LOGIN_PATH_TTL_MS) return false;
+  return read.profileFiles === (yield* shellProfileState());
+});
+
+const readSharedLoginPath = Effect.fnUntraced(function* () {
+  const read = newLoginPathRead();
+  loginPath = read;
+  const exit = yield* Effect.exit(readLoginPath(read));
+  yield* Deferred.done(read.value, exit);
   return yield* exit;
-}, Effect.uninterruptible);
+});
+
+const searchLoginPath = Effect.fnUntraced(function* (caller: LoginPathCaller) {
+  const current = loginPath;
+  if (!current) return yield* readSharedLoginPath();
+  if (Date.now() - current.readAt >= LOGIN_PATH_TTL_MS && Deferred.isDoneUnsafe(current.value)) {
+    if (caller === "schedule" && (yield* keepsLoginPath(current))) current.keptPastTtl = true;
+    else if (caller === "start" && current.keptPastTtl) return yield* readSharedLoginPath();
+    else yield* refreshLoginPath();
+  }
+  return yield* Deferred.await(current.value);
+});
+
+export const loginSearchPath = Effect.fn("Cli.loginSearchPath")(function* (caller: LoginPathCaller = "start") {
+  return yield* Effect.uninterruptible(searchLoginPath(caller));
+});
 
 export function loginShellUnread(): boolean {
   return loginPath !== null && lastShellPath === null;
@@ -1579,9 +1670,10 @@ export const recoverLoginPath = Effect.fn("Cli.recoverLoginPath")(function* () {
 
 export const agentLaunchPath = Effect.fn("Cli.agentLaunchPath")(function* (
   platform: NodeJS.Platform = process.platform,
+  caller: LoginPathCaller = "start",
 ) {
   if (platform === "win32") return null;
-  const folders = (yield* loginSearchPath()).filter((folder) => isAbsolute(folder));
+  const folders = (yield* loginSearchPath(caller)).filter((folder) => isAbsolute(folder));
   return folders.length > 0 ? folders.join(delimiter) : null;
 });
 

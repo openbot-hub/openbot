@@ -17,12 +17,13 @@ import {
 import { isString } from "@openbot/contracts/runtime-values";
 import { displayMessageReferences, type TeammatePrompt, teammatePrompts } from "./agent/delivery-content";
 import {
+  generationFailedText,
   imageGenerationAspectRatio,
   imageGenerationFailure,
   isImageGenerationItem,
   isVideoGenerationItem,
 } from "./agent/image-generation";
-import { TOOL_VIEW_NOTE_TAG } from "./agent/prompts";
+import { isHostNote } from "./agent/prompts";
 import { turnStartedAt } from "./delivery-turn-start";
 import type { DeliveryContext } from "./mailbox-store";
 import { isQuietLine } from "./messaging/messaging-prompt";
@@ -59,8 +60,7 @@ export function messagesFromThreadItems(
       if (!text) continue;
       const row = { id: item.id, turnId: turn.id, text, createdAt };
       if (delivery) messages.push(promptMessage(delivery, row));
-      else if (text.trimStart().startsWith(REALTIME_DELEGATION) || text.trimStart().startsWith(TOOL_VIEW_NOTE_TAG))
-        continue;
+      else if (text.trimStart().startsWith(REALTIME_DELEGATION) || isHostNote(text)) continue;
       else {
         const teammates = teammatePrompts(text).map((teammate) => ({
           teammate,
@@ -116,7 +116,7 @@ export function messagesFromThreadItems(
                 : {}),
           resolution: isString(item.resolution) ? item.resolution : "",
           aspectRatio: imageGenerationAspectRatio(item) ?? "square",
-          ...(failure ? { error: failure } : {}),
+          ...(failure ? { error: failure } : item.status === "failed" ? { error: generationFailedText("image") } : {}),
         },
       });
     }
@@ -186,7 +186,7 @@ export function promptMessage(
     turnId: row.turnId,
     ...turnStartedAt(context?.turnStarts, row.turnId),
     author: delivery?.sender.kind === "agent" ? "agent" : "user",
-    source: delivery?.sender.kind === "agent" ? "agent" : "user",
+    source: delivery?.sender.kind === "agent" || delivery?.sender.kind === "routine" ? delivery.sender.kind : "user",
     senderAgentId: delivery?.sender.kind === "agent" ? delivery.sender.agentId : undefined,
     replyToMessageId: delivery?.replyToMessageId,
     attachments: delivery?.attachments,

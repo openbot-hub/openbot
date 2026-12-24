@@ -233,6 +233,9 @@ export const messages = {
   "mobile.workflow.run.hideOutput": "隱藏輸出",
   "mobile.workflow.run.answerYes": "回答：是",
   "mobile.workflow.run.answerNo": "回答：否",
+  "mobile.workflow.run.startWaitRetry": "{provider} 未能啟動。OpenBot 將在 {time} 重試。",
+  "mobile.workflow.run.startWaitNotReady":
+    "{provider} 尚未就緒。{provider} 就緒後，此步驟會開始。如需檢查，請在執行 OpenBot 的電腦上開啟供應商。",
   "mobile.workflow.run.inputShortened": "輸入過長。此步驟只收到了部分輸入。",
   "mobile.workflow.run.approve": "批准",
   "mobile.workflow.run.decline": "拒絕",
@@ -292,7 +295,7 @@ export const messages = {
   "mobile.workflow.github.event.issue.closed": "議題已關閉",
   "mobile.workflow.github.event.issue.labeled": "議題已新增標籤",
   "mobile.workflow.github.event.pr.opened": "拉取請求已建立",
-  "mobile.workflow.github.event.pr.updated": "新提交",
+  "mobile.workflow.github.event.pr.updated": "拉取請求中的新提交",
   "mobile.workflow.github.event.pr.reviewRequested": "已請求審查",
   "mobile.workflow.github.event.pr.reviewSubmitted": "已提交審查",
   "mobile.workflow.github.event.pr.checksFailed": "檢查失敗",

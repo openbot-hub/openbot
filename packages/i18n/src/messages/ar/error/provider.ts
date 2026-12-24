@@ -27,10 +27,15 @@ export const messages = {
     "شغّل {provider} هذه الرسالة بدون أدوات OpenBot، لذا لم يتمكن الوكيل من الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات. أعد المحاولة.",
   "error.provider.acpToolsMissingInChat":
     "لم يحمّل {provider} أدوات OpenBot في هذه المحادثة، لذا لا يستطيع الوكيل هنا الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات. ابدأ محادثة جديدة لتحميلها مرة أخرى.",
+  "error.provider.acpRefusesOpenBotTools":
+    "لا يقبل {provider} أدوات OpenBot، لذا يعمل هذا الوكيل بدونها. لا يمكنه الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات أو استخدام خوادم MCP الخاصة بك.",
   "error.provider.acpOwnMcpServerFailed":
     "تعذّر على {provider} تشغيل خادم MCP {name}، لذا توقّف الرد. هذا الخادم موجود في إعدادات {provider} الخاصة بك، وليس في OpenBot. أزِل الخادم من هناك أو أصلحه، ثم ابدأ محادثة جديدة.",
   "error.provider.endpointsReadOnly":
     "كُتبت نقاط النهاية المحفوظة بإصدار أحدث من OpenBot، أو تتعذّر قراءة الملف. حدّث OpenBot لتغييرها.",
+  "error.provider.endpointsNewer": "كُتبت نقاط النهاية المحفوظة بإصدار أحدث من OpenBot. حدّث OpenBot لتغييرها.",
+  "error.provider.endpointsUnreadable":
+    "لا يستطيع OpenBot قراءة نقاط النهاية المحفوظة، لذلك لم يحفظ التغيير. في إعدادات الخادم ← المزوّدون ← مزوّد مخصص، ابدأ قائمة جديدة. ثم حاول مرة أخرى.",
   "error.provider.endpointNoSecureStorage":
     "لا يحتوي هذا الحاسوب على تخزين آمن، لذا لا يمكن حفظ مفتاح API أو ترويسة. أزلها، أو استخدم نقطة نهاية لا تحتاج إلى بيانات اعتماد.",
   "error.provider.endpointDuplicate": "توجد نقطة نهاية محفوظة بمعرّف المزوّد هذا. أزلها أولًا، أو استخدم معرّفًا آخر.",
@@ -141,6 +146,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "اسم الترويسة طويل جدًا.",
   "error.provider.headerNameDuplicate": "توجد ترويستان بالاسم نفسه.",
   "error.provider.headerValueInvalid": "قيمة الترويسة مفقودة أو طويلة جدًا.",
+  "error.provider.headerValueCharacter": "تحتوي قيمة ترويسة على حرف لا يسمح به HTTP.",
   "error.provider.headerValueMissing": "تحتاج الترويسة {name} إلى قيمة.",
   "error.provider.apiKeyTooLong": "مفتاح API طويل جدًا.",
   "error.provider.localOnly": "لا يمكن تغيير المزوّدين إلا على الحاسوب الذي يشغّل الوكلاء.",
@@ -164,6 +170,8 @@ export const messages = {
     "عُثر على Claude CLI لكن تعذّر تشغيله. شغّل `claude --version` في نافذة طرفية جديدة.",
   "error.provider.claudeManagedNotStarted": "نُزّل Claude لكن تعذّر تشغيله. نزّله مرة أخرى في OpenBot.",
   "error.provider.claudeMissing": "لم يُنزَّل Claude. نزّله في OpenBot للمتابعة.",
+  "error.provider.claudeCannotReadOpenBotFiles":
+    "لا يستطيع Claude Code هذا فتح الملفات التي يعطيها له OpenBot. قد يحدث هذا عندما يعمل في WSL. إذا ظهر الزر «استخدم إصدار OpenBot» لـ Claude في «المزوّدون»، فاختره. وإلا، فأزل Claude Code هذا من PATH على الكمبيوتر الذي يشغّل OpenBot، ثم أعد تشغيل OpenBot.",
   "error.provider.grokOutdated": "إصدار Grok CLI {version} قديم جدًا. يتطلب OpenBot الإصدار 1.0.5 أو أحدث.",
   "error.provider.grokNotStarted": "عُثر على Grok CLI لكن تعذّر تشغيله.",
   "error.provider.grokNotStartedHint": "عُثر على Grok CLI لكن تعذّر تشغيله. شغّل `grok --version` في نافذة طرفية جديدة.",
@@ -181,6 +189,11 @@ export const messages = {
   "error.provider.cliTimedOutRefresh":
     "لم يستجب {provider} في الوقت المحدد. قد يكون الحاسوب مشغولًا. حدّث المزوّدين لإعادة المحاولة.",
   "error.provider.stoppedBeforeStart": "توقف {provider} قبل أن تبدأ هذه الرسالة. أرسل الرسالة مرة أخرى.",
+  "error.provider.acpNotReadyBeforeStart":
+    "لم يكن {provider} جاهزًا، لذلك لم تبدأ هذه الرسالة. انتظر قليلًا، ثم أرسل الرسالة مرة أخرى.",
+  "error.provider.taskStartFailed":
+    "تعذّر على {provider} بدء هذه المهمة. حاول مرة أخرى، أو أعد تشغيل {provider} في المزوّدون.",
+  "error.provider.taskTurnEnded": "توقف {provider} قبل أن ينهي هذه المهمة. حاول مرة أخرى.",
   "error.provider.sessionStartTimedOut":
     "لم يفتح {provider} محادثة جديدة في الوقت المحدد، لذلك لم تبدأ هذه الرسالة. على الكمبيوتر الذي يشغّل OpenBot، افتح المزوّدون، واختر {provider}، وانقر إعادة التشغيل. ثم حاول مرة أخرى.",
   "error.provider.sessionResumeTimedOut":
@@ -227,7 +240,10 @@ export const messages = {
   "error.provider.noMainlandChinaSignIn": "لا يوفر {provider} تسجيل دخول للصين القارية.",
   "error.provider.cliNewVersionNotStarted": "لم يبدأ تشغيل الإصدار الجديد.",
   "error.provider.cliBusyReconnect": "تعمل واجهة {provider} CLI على دور. انتظر حتى ينتهي، ثم أعد الاتصال.",
-  "error.provider.cliBusySignOut": "تعمل واجهة {provider} CLI على دور. انتظر حتى ينتهي، ثم افصل الاتصال.",
+  "error.provider.signOutBusyAgents":
+    "لا يزال هؤلاء الوكلاء يستخدمون {provider}: {agents}. أوقف عملهم أو انتظر حتى ينتهي، ثم افصل الاتصال. لا يمكن للوكيل فصل المزوّد الذي يستخدمه.",
+  "error.provider.signOutBusyBackground":
+    "لا يزال OpenBot يستخدم {provider} لعمل في الخلفية. انتظر قليلًا، ثم افصل الاتصال.",
   "error.provider.opencodeCredentialsRejected":
     "رفض مزوّد النموذج مفتاح API. أصلح مفتاح OpenCode في الإعدادات، أو مفتاح المزوّد باستخدام `opencode auth login`. ثم أعد المحاولة أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeAuthRequired":
@@ -256,6 +272,8 @@ export const messages = {
     "لم تقبل نقطة النهاية «{provider}» على {host} الاتصال، أو أغلقته. تأكد من أن خادمها يعمل وأن جدار الحماية أو الوكيل لا يحظرها. ثم أعد المحاولة.\n{detail}",
   "error.provider.customEndpointCertificate":
     "لا يثق الكمبيوتر الذي يشغّل OpenBot بشهادة الأمان لنقطة النهاية «{provider}» على {host}. في إعدادات الخادم ← المزوّدون، استخدم عنوانًا له شهادة موثوقة، أو أضف الشهادة إلى ذلك الكمبيوتر. ثم أعد المحاولة.\n{detail}",
+  "error.provider.customEndpointRequestNotFound":
+    "لم تجد نقطة النهاية «{provider}» على {host} هذا النموذج أو عنوان الطلب. في إعدادات الخادم ← المزوّدون، تحقق من URL الأساسي ومعرّف النموذج لـ«{provider}». أو اختر نموذجًا آخر. ثم أعد المحاولة.\n{detail}",
   "error.provider.customEndpointUnreachable":
     "تعذّر على OpenBot الاتصال بنقطة النهاية «{provider}» على {host}. تحقق من URL الأساسي في إعدادات الخادم ← المزوّدون، ومن اتصال الشبكة في الكمبيوتر الذي يشغّل OpenBot. ثم أعد المحاولة.\n{detail}",
   "error.provider.opencodeKeyExpired":
@@ -287,6 +305,8 @@ export const messages = {
     "نفدت ذاكرة خادم النموذج لهذه المحادثة. ابدأ محادثة جديدة، أو حمّل النموذج بطول سياق أصغر وأدخل النافذة نفسها في إعدادات مزوده في OpenBot.",
   "error.provider.opencodeContextTooSmall":
     "هذه المحادثة لا تتسع في نافذة سياق النموذج. في Ollama أو LM Studio، حمّل النموذج بطول سياق أكبر، وأدخل النافذة نفسها في إعدادات مزوده في OpenBot. أو اختر نموذجًا أكبر.",
+  "error.provider.customEndpointContextTooSmall":
+    "هذه المحادثة لا تتسع في نافذة سياق النموذج. أدخل نافذة السياق الحقيقية للنموذج في إعدادات مزوده في OpenBot، أو اختر نموذجًا بنافذة أكبر.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "تقبل خطة مزوّد النموذج {limit} رمزًا فقط في الدقيقة. تحتاج هذه الرسالة إلى {requested} رمزًا لأنها تتضمن أيضًا تعليمات الوكيل وأدواته. الانتظار أو رسالة أقصر لا يحل هذه المشكلة. اختر نموذجًا آخر، أو خطة أكبر في حساب المزوّد.",
   "error.provider.opencodeFreeLimit":
@@ -294,12 +314,18 @@ export const messages = {
   "error.provider.opencodeProviderFailed":
     "فشل مزوّد النموذج من جهته. اتصالك ليس السبب. أعد المحاولة لاحقًا أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeModelUnavailable": "هذا النموذج غير متاح لك. اختر نموذجًا آخر لهذا الوكيل.\n{detail}",
+  "error.provider.opencodeRequestNotFound":
+    "لم يجد مزوّد النموذج هذا النموذج أو عنوان الطلب. اختر نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.\n{detail}",
   "error.provider.opencodeIncompleteReply":
     "انقطع رد النموذج أو لم يكن صالحًا. أرسل رسالتك مرة أخرى أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "كان رد النموذج أطول من حد الإخراج ثلاث مرات، فتوقف الدور. اختر جهدًا أقل أو نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.opencodeOutputLimitEndpoint":
     "كان رد النموذج أطول من حد الإخراج ثلاث مرات، فتوقف الدور. في الإعدادات، افتح مزوّد مخصص، وانقر تعديل على نقطة النهاية هذه، واضبط أقصى إخراج أكبر لهذا النموذج. أو اختر جهدًا أقل أو نموذجًا آخر.",
+  "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
+    "كان رد النموذج أطول من حد الإخراج ثلاث مرات، فتوقف الدور. في الإعدادات، افتح مزوّد مخصص، وانقر تعديل على نقطة النهاية هذه، واضبط أقصى إخراج أكبر لهذا النموذج. أو اختر نموذجًا آخر.",
+  "error.provider.opencodeOutputLimitNoLowerEffort":
+    "كان رد النموذج أطول من حد الإخراج ثلاث مرات، فتوقف الدور. اختر نموذجًا آخر، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.opencodeContextFull":
     "ملأت هذه الدردشة نافذة سياق النموذج، فلم يبقَ للنموذج مكان للرد. اضغط السياق أو ابدأ دردشة جديدة، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.opencodeReasoningOverlap":
@@ -332,7 +358,10 @@ export const messages = {
     "تعذّر على OpenCode فتح قاعدة بياناته لأن إصدارًا أحدث من OpenCode غيّرها. حدّث OpenCode إلى الإصدار 2 أو أحدث، ثم أعد المحاولة.",
   "error.provider.grokDefaultModelNotAllowed":
     "لم يبدأ Grok لأن الإعداد allowed_models في ملف إعداداته لا يتضمن نموذجه الافتراضي. أضف النموذج الافتراضي إلى allowed_models، أو احذف allowed_models، ثم أعد المحاولة.",
+  "error.provider.hermesContextTooSmall":
+    "لم يبدأ Hermes لأن نافذة سياق نموذجه الافتراضي أصغر من 64,000 رمز يحتاجها Hermes. في Ollama أو LM Studio أو خادم محلي آخر، حمّل النموذج بطول سياق أكبر. أو اختر نموذجًا افتراضيًا آخر في Hermes. ثم حاول مرة أخرى.",
   "error.provider.opencodeNoAnswer": "أنهى نموذج OpenCode الدور بدون إجابة. أعد المحاولة، أو اختر نموذجًا آخر.",
+  "error.provider.opencodeSubagentNoAnswer": "انتهى الوكيل الفرعي بدون إجابة. اطلب من الوكيل تشغيله مرة أخرى.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "أنهى نموذج OpenCode الدور بعد الاستدلال، بدون إجابة. أعد المحاولة، أو اختر نموذجًا آخر.",
   "error.provider.opencodeToolCallsAsText":
@@ -357,6 +386,8 @@ export const messages = {
     "توقف {provider} بينما كانت ذاكرة هذا الخادم منخفضة. اجعل عددًا أقل من الوكلاء يعمل في الوقت نفسه، ثم أرسل الرسالة مرة أخرى.",
   "error.provider.lowMemoryStoppedHosted":
     "توقف {provider} بينما كانت ذاكرة هذا الخادم منخفضة. اجعل عددًا أقل من الوكلاء يعمل في الوقت نفسه، ثم أرسل الرسالة مرة أخرى. تمنح الخطة الأكبر الخادمَ ذاكرة أكثر.",
+  "error.provider.lowMemoryStoppedComputer":
+    "توقف {provider} بينما كانت ذاكرة هذا الحاسوب منخفضة. اجعل عددًا أقل من الوكلاء يعمل في الوقت نفسه، ثم أرسل الرسالة مرة أخرى.",
   "error.provider.chatgptPageFailed": "تعذّر على OpenBot فتح صفحة ربط ChatGPT.",
   "error.provider.noneReady": "لا يوجد مزوّد وكلاء جاهز.",
   "error.provider.claudeTurnActive": "انتظر انتهاء دور Claude النشط قبل تحديث سياقه.",
@@ -456,6 +487,8 @@ export const messages = {
   "error.provider.mistralSignIn": "سجّل الدخول باستخدام Mistral أو عيّن MISTRAL_API_KEY لاستخدام Mistral.",
   "error.provider.hermesMissing": "Hermes Agent غير مثبت. ثبّته، ثم أعد المحاولة.",
   "error.provider.hermesNotStarted": "تعذّر تشغيل Hermes Agent. شغّل `hermes --version` في نافذة طرفية.",
+  "error.provider.hermesOutdated":
+    "لا يمكن لإصدار Hermes Agent {version} الاتصال بـ OpenBot على Windows. شغّل `hermes update` في نافذة طرفية لتحديثه إلى الإصدار 0.23.6 أو أحدث، ثم أعد تشغيل OpenBot.",
   "error.provider.hermesVersionUnreadable": "تتعذّر قراءة إصدار Hermes Agent.",
   "error.provider.hermesSignIn":
     "سجّل الدخول باستخدام Nous Portal، أو شغّل `hermes setup` في نافذة طرفية، لاستخدام Hermes.",
@@ -485,6 +518,10 @@ export const messages = {
     "أصبحت هذه الدردشة طويلة جدًا بالنسبة إلى {provider}. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة الأخير. أرسل رسالتك مرة أخرى. إذا ظهرت هذه الرسالة مرة أخرى، فافتح إعدادات الوكيل وابدأ دردشة جديدة.",
   "error.provider.codexContextRestarted":
     "أصبحت هذه الدردشة طويلة جدًا بالنسبة إلى {provider}. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة الأخير وأرسل رسالتك مرة أخرى.",
+  "error.provider.codexCompactionRefused":
+    "رفض {provider} ضغط هذه الدردشة. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة الأخير. قد ينسى الوكيل التفاصيل الأقدم. أرسل رسالتك مرة أخرى. إذا ظهرت هذه الرسالة مرة أخرى، فابدأ دردشة جديدة.",
+  "error.provider.codexCompactionRestarted":
+    "رفض {provider} ضغط هذه الدردشة. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة الأخير وأرسل رسالتك مرة أخرى. قد ينسى الوكيل التفاصيل الأقدم.",
   "error.provider.claudeApiKeyNoCredit":
     "لا يوجد رصيد API في مفتاح Anthropic API. لا تدفع خطة Claude مقابل الطلبات التي تستخدم مفتاح API. أضف رصيدًا في Anthropic Console، أو سجّل الدخول إلى Claude في الإعدادات واختر حساب Claude في قائمة نموذج الوكيل.",
   "error.provider.claudeAccountNoCredit":
@@ -501,6 +538,8 @@ export const messages = {
     "حظرت خدمة Claude هذا الطلب. عادةً تكون هذه مشكلة قصيرة من جهة Claude، وليست مشكلة في حسابك. أرسل الرسالة مرة أخرى بعد بضع دقائق.",
   "error.provider.foreignReasoning":
     "لم يقبل {provider} الاستدلال السابق في هذه الدردشة، لأن حسابًا أو مفتاح API مختلفًا استلمه. بدأ OpenBot جلسة {provider} جديدة بسجل الدردشة. أعد المحاولة.",
+  "error.provider.pinnedReasoning":
+    "تعذّر على {provider} إرسال هذه الدردشة إلى مزوّد نماذج تسمح به إعدادات {provider}، لأن المزوّد الذي أنشأ الاستدلال السابق في هذه الدردشة هو وحده القادر على قراءته. أرسل رسالتك مرة أخرى لبدء جلسة {provider} جديدة بسجل الدردشة.",
   "error.provider.blankHistoryText":
     "لم يقبل النموذج هذه الدردشة، لأن سجلها المحفوظ يحتوي على رسالة فارغة. بدأ OpenBot جلسة {provider} جديدة بسجل الدردشة. أعد المحاولة.",
   "error.provider.duplicateToolResult":
@@ -555,6 +594,8 @@ export const messages = {
     "أصبحت هذه الدردشة كبيرة جدًا بحيث لا يمكن إرسالها إلى النموذج. غالبًا ما تسبب الصور في الدردشة ذلك. بدأ OpenBot جلسة {provider} جديدة مع سجل الدردشة. حاول مرة أخرى.",
   "error.provider.opencodeSessionRejected":
     "رفض OpenCode الطلب ولم يذكر السبب. قد يحدث هذا في دردشة طويلة أو بعد تغيير النموذج. بدأ OpenBot جلسة OpenCode جديدة بسجل الدردشة. أعد المحاولة. إذا استمر الخطأ، اختر نموذجًا مختلفًا أو مستوى جهد أقل.",
+  "error.provider.opencodeRequestRefused":
+    "رفض مزوّد النموذج هذه الدردشة. بدأ OpenBot جلسة OpenCode جديدة بسجل الدردشة. إذا ظهر هذا الخطأ مرة أخرى، فأرسل رسالتك في سلسلة جديدة، أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeInputRefused":
     "رفض النموذج محتوى هذه الدردشة ولم يذكر السبب. قد يسبب ذلك ملف في الدردشة، مثل ملف PDF أو صورة. بدأ OpenBot جلسة OpenCode جديدة بسجل الدردشة. أرسل رسالتك مرة أخرى بدون الملف، أو اختر نموذجًا مختلفًا.",
   "error.provider.opencodeImageRequestCancelled":
@@ -562,7 +603,7 @@ export const messages = {
   "error.provider.opencodeCompactionFailed":
     "لم يتمكن النموذج من تلخيص هذه الدردشة الطويلة لإفساح المجال في نافذة السياق. بدأ OpenBot جلسة OpenCode جديدة بسجل الدردشة. أعد المحاولة. إذا استمر الخطأ، اختر نموذجًا أقوى.",
   "error.provider.museMcpStartupFault":
-    "تعذّر على Muse تشغيل خادم MCP فحظر MCP في هذه الجلسة. بدأ OpenBot جلسة Muse جديدة بسجل الدردشة. أعد المحاولة. إذا استمر الخطأ، أوقف التحكم في الحاسوب أو خادم MCP الفاشل لهذا الوكيل.",
+    "تعذّر على Muse Code تشغيل خادم MCP فحظر MCP في هذه الجلسة. بدأ OpenBot جلسة Muse Code جديدة بسجل الدردشة. أعد المحاولة. إذا استمر الخطأ، أوقف التحكم في الحاسوب أو خادم MCP الفاشل لهذا الوكيل.",
   "error.provider.claudeSessionMissing":
     "لم يعثر Claude Code على الجلسة المحفوظة لهذه الدردشة. بدأ OpenBot جلسة Claude Code جديدة بسجل الدردشة. أعد المحاولة.",
   "error.provider.claudeMcpHistoryRefused":
@@ -682,6 +723,12 @@ export const messages = {
     "حساب {provider} هذا موجود بالفعل في القائمة ({account})، لكنه يحتاج إلى تسجيل دخول جديد. اختر «تسجيل الدخول مرة أخرى» لهذا الحساب في إعدادات الخادم ← المزوّدون.",
   "error.provider.accountNeedsSignInFromBrowser":
     "سجّل Google الدخول بحساب {provider} موجود بالفعل في القائمة ({account})، لكنه يحتاج إلى تسجيل دخول جديد. اختر «تسجيل الدخول مرة أخرى» لهذا الحساب. لإضافة حساب آخر، اختر «إضافة حساب برمز» ثم اختر الحساب في صفحة Google.",
+  "error.provider.claudeAccountAlreadyAdded":
+    "حساب Claude هذا مرتبط بالفعل. لإضافة حساب Claude آخر، سجّل الخروج من موقع Claude في متصفحك، ثم أضف الحساب مرة أخرى.",
+  "error.provider.codexWorkspaceAlreadyAdded":
+    'مساحة عمل {provider} "{workspace}" مرتبطة بالفعل. لإضافة مساحة عمل أخرى، انقر على إضافة حساب مرة أخرى واختر مساحة العمل الأخرى في صفحة تسجيل الدخول. إذا لم تطلب الصفحة مساحة عمل، فسجّل الخروج أولًا من chatgpt.com في متصفحك.',
+  "error.provider.codexAccountAlreadyAdded":
+    "حساب {provider} هذا مرتبط بالفعل. لإضافة مساحة عمل أخرى، انقر على إضافة حساب مرة أخرى واختر مساحة العمل الأخرى في صفحة تسجيل الدخول. إذا لم تطلب الصفحة مساحة عمل، فسجّل الخروج أولًا من chatgpt.com في متصفحك.",
   "error.provider.accountDefault": "لا يمكن إزالة حساب {provider} الأول.",
   "error.provider.accountUsesKey":
     "يستخدم حساب {provider} هذا مفتاح API المحفوظ وليس له تسجيل دخول. غيّر المفتاح في إعدادات الخادم ← المزوّدون.",
@@ -723,6 +770,10 @@ export const messages = {
   "error.provider.acpSessionStale": "تعذّر على {provider} تحميل أحدث نسخة من هذه المحادثة. أرسل رسالتك مرة أخرى.",
   "error.provider.acpModelNotOffered":
     "لا يوفّر {provider} النموذج {model} الآن. اختر نموذجًا آخر لهذا الوكيل، ثم حاول مرة أخرى.",
+  "error.provider.acpModelNotFound":
+    "لم يعثر {provider} على النموذج {model}. اختر نموذجًا آخر لهذا الوكيل، ثم أرسل رسالتك مرة أخرى.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "لم يعثر {provider} على نموذج هذا الوكيل. اختر نموذجًا آخر لهذا الوكيل، ثم أرسل رسالتك مرة أخرى.\n{detail}",
   "error.provider.piStopped": "Pi لا يعمل. اربط Pi وأعد المحاولة.",
   "error.provider.piStartTimeout": "استغرق {provider} وقتًا طويلًا جدًا للبدء. أعد تشغيل {provider} لإعادة المحاولة.",
   "error.provider.piSessionMissing": "ملف جلسة Pi غير متاح على هذا الحاسوب.",
@@ -733,45 +784,48 @@ export const messages = {
   "error.provider.piWorkspaceOnlyBlocked": "توقف Pi لأن وضع «مساحة العمل فقط» يحظر ملفًا يستخدمه. جرّب «الوصول الكامل».",
   "error.provider.piThreadStopped": "توقف Pi بشكل غير متوقع قبل أن ينهي هذا الدور. أرسل رسالة للمتابعة.",
   "error.provider.piModelInvalid": "اختر نموذج Pi يتضمن مزوّده.",
+  "error.provider.piNetwork":
+    "تعذّر على OpenBot الاتصال بمزوّد النموذج. تحقق من اتصال الشبكة للحاسوب الذي يشغّل OpenBot، ثم أعد المحاولة.\n{detail}",
   "error.provider.piToolInvalid": "أرجعت الأداة نتيجة غير صالحة.",
   "error.provider.piSignIn": "استخدم /login في Pi على الحاسوب المضيف. أغلق Pi عند اكتمال تسجيل الدخول.",
-  "error.provider.museBusy": "جلسة Muse مشغولة.",
-  "error.provider.museStopped": "عميل Muse لا يعمل.",
-  "error.provider.museUnexpectedProvider": "أرجع Muse مزوّد نموذج غير متوقع.",
-  "error.provider.museNoActiveTurn": "لا يوجد لدى Muse دور نشط لتوجيهه.",
-  "error.provider.museInvalidProtocol": "أرجع Muse استجابة بروتوكول غير صالحة.",
-  "error.provider.museNotStarted": "لم يبدأ Muse.",
-  "error.provider.museNativeWindows": "يتطلب Muse ملفًا تنفيذيًا أصليًا على Windows.",
-  "error.provider.museStartTimeout": "انتهت مهلة تهيئة Muse.",
-  "error.provider.museStartStopped": "توقف Muse أثناء التهيئة.",
-  "error.provider.museProtocolVersion": "إصدار بروتوكول Muse غير مدعوم.",
-  "error.provider.museHistoryRequired": "يجب أن يحتفظ Muse بسجل الجلسة.",
-  "error.provider.museRequestUnsupported": "طلب خادم Muse غير مدعوم.",
-  "error.provider.museConnectionFailed": "فشل اتصال Muse. استأنف المحادثة لاستعادة سجلها المحفوظ.",
-  "error.provider.museChatStopped": "توقف Muse أثناء هذا الرد. أرسل رسالتك مرة أخرى.",
-  "error.provider.museUnknownSession": "جلسة Muse غير معروفة.",
+  "error.provider.museBusy": "جلسة Muse Code مشغولة.",
+  "error.provider.museStopped": "عميل Muse Code لا يعمل.",
+  "error.provider.museUnexpectedProvider": "أرجع Muse Code مزوّد نموذج غير متوقع.",
+  "error.provider.museNoActiveTurn": "لا يوجد لدى Muse Code دور نشط لتوجيهه.",
+  "error.provider.museInvalidProtocol": "أرجع Muse Code استجابة بروتوكول غير صالحة.",
+  "error.provider.museNotStarted": "لم يبدأ Muse Code.",
+  "error.provider.museNativeWindows": "يتطلب Muse Code ملفًا تنفيذيًا أصليًا على Windows.",
+  "error.provider.museStartTimeout": "انتهت مهلة تهيئة Muse Code.",
+  "error.provider.museStartStopped": "توقف Muse Code أثناء التهيئة.",
+  "error.provider.museProtocolVersion": "إصدار بروتوكول Muse Code غير مدعوم.",
+  "error.provider.museHistoryRequired": "يجب أن يحتفظ Muse Code بسجل الجلسة.",
+  "error.provider.museRequestUnsupported": "طلب خادم Muse Code غير مدعوم.",
+  "error.provider.museConnectionFailed": "فشل اتصال Muse Code. استأنف المحادثة لاستعادة سجلها المحفوظ.",
+  "error.provider.museChatStopped": "توقف Muse Code أثناء هذا الرد. أرسل رسالتك مرة أخرى.",
+  "error.provider.museUnknownSession": "جلسة Muse Code غير معروفة.",
   "error.provider.museInvalidToolResult": "نتيجة أداة OpenBot غير صالحة.",
-  "error.provider.museMcpRequired": "يجب أن يدعم Muse خوادم MCP للجلسة.",
-  "error.provider.museSessionMismatch": "أرجع Muse جلسة مختلفة.",
-  "error.provider.museCompactRejected": "لم يقبل Muse الضغط.",
-  "error.provider.museTurnMismatch": "أرجع Muse دورًا مختلفًا.",
-  "error.provider.museHistoryMismatch": "تداخل سجل Muse بين الجلسات.",
-  "error.provider.museRecoveryFailed": "تعذّر على Muse استعادة الأحداث المفقودة.",
-  "error.provider.museHistoryStalled": "لم يتقدم مؤشر سجل Muse.",
-  "error.provider.museApprovalUnavailable": "لم يعرض Muse استجابة الموافقة هذه.",
-  "error.provider.museHistoryOwner": "ينتمي سجل Muse إلى جلسة أخرى.",
-  "error.provider.museHistoryMissing": "لم يُرجع Muse سجل الجلسة.",
-  "error.provider.museEmptyInput": "يحتاج Muse إلى نص أو صورة.",
-  "error.provider.museMethodUnsupported": "لا يدعم Muse {method}.",
-  "error.provider.museTurnFailed": "فشل دور Muse.",
+  "error.provider.museMcpRequired": "يجب أن يدعم Muse Code خوادم MCP للجلسة.",
+  "error.provider.museSessionMismatch": "أرجع Muse Code جلسة مختلفة.",
+  "error.provider.museCompactRejected": "لم يقبل Muse Code الضغط.",
+  "error.provider.museTurnMismatch": "أرجع Muse Code دورًا مختلفًا.",
+  "error.provider.museHistoryMismatch": "تداخل سجل Muse Code بين الجلسات.",
+  "error.provider.museRecoveryFailed": "تعذّر على Muse Code استعادة الأحداث المفقودة.",
+  "error.provider.museHistoryStalled": "لم يتقدم مؤشر سجل Muse Code.",
+  "error.provider.museApprovalUnavailable": "لم يعرض Muse Code استجابة الموافقة هذه.",
+  "error.provider.museHistoryOwner": "ينتمي سجل Muse Code إلى جلسة أخرى.",
+  "error.provider.museHistoryMissing": "لم يُرجع Muse Code سجل الجلسة.",
+  "error.provider.museEmptyInput": "يحتاج Muse Code إلى نص أو صورة.",
+  "error.provider.museMethodUnsupported": "لا يدعم Muse Code {method}.",
+  "error.provider.museTurnFailed": "فشل دور Muse Code.",
   "error.provider.museModelUnavailable":
-    "لا يمكن لـ Muse استخدام هذا النموذج. قد لا يكون Muse متاحًا في البلد الذي يعمل فيه هذا الوكيل، أو قد لا يملك هذا الحساب إذنًا بالوصول إلى النموذج. اختر نموذجًا آخر، ثم حاول مرة أخرى.\n{detail}",
+    "لا يمكن لـ Muse Code استخدام هذا النموذج. قد لا يكون Muse Code متاحًا في البلد الذي يعمل فيه هذا الوكيل، أو قد لا يملك هذا الحساب إذنًا بالوصول إلى النموذج. اختر نموذجًا آخر، ثم حاول مرة أخرى.\n{detail}",
   "error.provider.museSavedKeyFailed":
-    "تعذّر على Muse إكمال هذا الطلب. يستخدم Muse مفتاح Meta API المحفوظ، لا تسجيل دخولك. استبدل المفتاح، أو أزله في الإعدادات لاستخدام تسجيل الدخول.\n{detail}",
+    "تعذّر على Muse Code إكمال هذا الطلب. يستخدم Muse Code مفتاح Meta API المحفوظ، لا تسجيل دخولك. استبدل المفتاح، أو أزله في الإعدادات لاستخدام تسجيل الدخول.\n{detail}",
   "error.provider.museProfileUnsupported":
-    "لا يستطيع Muse إنشاء ملف تعريف بدون الوصول إلى أدوات خارجية. استخدم مزوّدًا آخر لإنشاء ملف التعريف، ثم اختر Muse للوكيل.",
-  "error.provider.museAuthUnverified": "لم يتم التحقق من مصادقة Muse. اتصل على الحاسوب المضيف، أو عيّن مفتاح Meta API.",
-  "error.provider.museSignIn": "سجّل الدخول إلى Muse على الحاسوب المضيف للمتابعة.",
+    "لا يستطيع Muse Code إنشاء ملف تعريف بدون الوصول إلى أدوات خارجية. استخدم مزوّدًا آخر لإنشاء ملف التعريف، ثم اختر Muse Code للوكيل.",
+  "error.provider.museAuthUnverified":
+    "لم يتم التحقق من مصادقة Muse Code. اتصل على الحاسوب المضيف، أو عيّن مفتاح Meta API.",
+  "error.provider.museSignIn": "سجّل الدخول إلى Muse Code على الحاسوب المضيف للمتابعة.",
   "error.provider.inceptionSignIn": "أضف مفتاح Inception API للمتابعة.",
   "error.provider.deepseekSignIn": "أضف مفتاح DeepSeek API للمتابعة.",
   "error.provider.openrouterKeyLimit":

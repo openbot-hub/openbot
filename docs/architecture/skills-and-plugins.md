@@ -17,6 +17,7 @@ A skill follows the [Agent Skills specification](https://agentskills.io/specific
 | `<workspace>/.gemini/skills/` | the user, the agent | Gemini |
 | `<workspace>/.cursor/skills/` | the user, the agent | Cursor |
 | `<workspace>/.cline/skills/`, `<workspace>/.clinerules/skills/` | the user, the agent | Cline |
+| `<workspace>/.omp/skills/`, `<workspace>/.agent/skills/` | the user, the agent | a custom agent that runs `omp` (Oh My Pi), which also reads `.agents/skills/`, `.claude/skills/`, `.codex/skills/` and `.opencode/skills/`. OpenBot lists these two folders only for such an agent |
 | `~/.agents/skills/` | the user | Codex, Grok, OpenCode, Cursor, Cline, Pi; Claude through OpenBot (see below) |
 | `~/.claude/skills/` | the user | Claude Code, OpenCode, Grok, Cursor |
 | `~/.codex/skills/`, `~/.config/opencode/skills/` | the user | Codex, OpenCode |
@@ -30,20 +31,44 @@ does not make links. `.openbot/skills-lock.json` in the workspace records the fi
 `.openbot/skills-disabled/` holds disabled skills. A bundled skill has an `.openbot-managed.json`
 marker.
 
-`src/main/skill-folder-discovery.ts` lists all other skills in the seven workspace folders as
+A skill has at most 1,000 files and 50 MB of expanded data (`src/main/skill-package.ts`). This
+applies to a skill from an agent, GitHub or a transfer. A skill that is published to the
+Marketplace keeps the limit of 200 files and 10 MB (`apps/auth-api/src/server/skill-marketplace.ts`):
+the account Worker expands it in 128 MB of memory, and older apps refuse a larger download. The
+GitHub preview lists the first 200 files, because the released Team API codec permits no more.
+
+`src/main/skill-folder-discovery.ts` lists all other skills in the workspace skill folders as
 `workspace` skills. The list is read-only: OpenBot never writes, moves or deletes these folders, and
-they do not count toward the agent's skill limit. A folder without `SKILL.md` is not a skill. A
+they do not count toward the agent's skill limit (`agent-skill-limit-v1` in [servers.md](servers.md)). A folder without `SKILL.md` is not a skill. A
 skill gets a `problem` when its `SKILL.md` does not follow the specification, or when it is in a
 folder that the agent's provider does not read. An agent keeps its workspace when its provider
 changes, so a skill in `.agents/skills` stops working after a change to Claude Code. A skill with a
 problem is not offered as a chat tag.
 
+A list holds at most 10,000 skills (`MAX_LISTED_SKILLS`). Only a folder with `SKILL.md` counts, and the
+folders that the agent's provider reads come first. These readers get less:
+
+- A joined server sends one WebRTC frame. A list that is too large loses descriptions first, then
+  rows (`src/backend/skill-list-limit.ts`). The Skills list (`skills-admin-v1`) also has a released
+  limit of 1,000 rows. Installed skills keep their place first, so a user can always turn them off or
+  remove them. Then come the skills of the workspace, the home folder, and the skills with a `problem`.
+  The app does not say that this list is cut.
+- A client without `skill-long-lists-v1` gets the first 200 skills of each folder, as before, because
+  older apps draw every row and stop responding with a longer list. The limit is for each folder, so
+  many home skills cannot push out the skills of the agent.
+- `read_agent` gives 500 skills, the first 200 with a description, and counts the rest in
+  `skillsNotShown`. The skill review reads the first 200 of each folder. Both go into a model prompt.
+
+The `$` menu and the Skills list draw 200 rows and add 200 when the user scrolls near the end. A search
+in the `$` menu looks in all skills.
+
 OpenBot does not show the home-directory folders in the Skills panel. They hold the host user's
 skills, which are the same for every agent, and each provider CLI changes its home-folder rules
 without notice. `~/.agents/skills` is the one exception, because it is the folder that the Agent
 Skills tools share, so every provider gets it. `src/backend/home-skills.ts` reads it and never writes
-to it; it lists each folder with a valid `SKILL.md`, at most 200. `homeSkills` in the provider
-descriptor says how each CLI gets these skills:
+to it; it lists each folder with a valid `SKILL.md`. A provider session gets at most 200 of them
+(`MAX_SESSION_HOME_SKILLS`); a chat tag names the path of the skill, so it also works for the others.
+`homeSkills` in the provider descriptor says how each CLI gets these skills:
 
 - `native`: the CLI reads the folder by itself. OpenBot gives it nothing.
 - `plugin` (Claude Code): `claudeHomeSkillPlugin` (`src/backend/claude-workspace-sandbox.ts`) makes a
@@ -182,7 +207,9 @@ has a key with that name for the agent, the agent then reads the Vault key, and 
 `bitwarden:` and Proton Pass ids with `proton:`. Existing 1Password ids stay unchanged. The
 router reads 1Password and Bitwarden from their services, and one source for each driver of the
 password-manager engine (see [integrations](integrations.md#password-managers-on-a-joined-server)). A failed list stops automatic account selection
-rather than hiding a source and selecting a different account. Main returns only connection state
+rather than hiding a source and selecting a different account. A password manager that is not
+connected gives no list. When no login fits, `list_logins` names the sources that OpenBot read in
+`checked`, so the agent can say that a manager outside this list is not connected. Main returns only connection state
 through the local Bitwarden IPC group. The shared panel is used in desktop Marketplace and server
 settings.
 
@@ -209,7 +236,10 @@ connected, `McpGateway.enabled()` adds the `openbot-github` server (`api.githubc
 and `mcpAuthorization()` gives it a fresh bearer at each hand-off. An enabled server that the user added
 with the name `github` wins. For `gh` and `git`, the service writes the token to
 `<userData>/provider-state/github` (mode 0600), and each provider gets `GH_CONFIG_DIR` and a
-`GIT_CONFIG_*` credential helper that reads that file. The environment holds only paths, never the
+`GIT_CONFIG_*` credential helper that reads that file. The helper settings are in
+`GIT_CONFIG_PARAMETERS`. Claude on macOS and Linux gets them in `GIT_CONFIG_COUNT`, because its sandbox
+replaces `GIT_CONFIG_PARAMETERS`. That form has an empty value, which Windows drops when a program
+restores its environment, so git then stops. The environment holds only paths, never the
 token. The helper gives the `openbotgit[bot]` token for a repository that has one. For other
 repositories, it first asks the git credential helpers that the computer had before (with the
 original `GH_CONFIG_DIR` and no prompts), and gives the connector's user token only when they have
@@ -265,6 +295,26 @@ agent can give to the user. With no key it answers 503, and the desktop keeps th
 A pull request that an agent opens with a bot token has `openbotgit[bot]` as its author, so the user
 who asked for it can approve it. A branch rule that needs one approval then passes with no second
 person.
+
+### GitHub for chosen agents
+
+An owner or admin can give the connector to chosen agents (Marketplace > Apps > GitHub > Agents). The
+list is in the [access entries](integrations.md#who-gets-each-mcp-server). An agent that is not on it
+gets no `openbot-github` server and no `GH_CONFIG_DIR` or `GIT_CONFIG_*`:
+
+- Codex gets them in the config of each thread, and Claude in the environment of each session, so
+  `agentEnvironment` takes the agent ID.
+- Each other provider runs many agents in one process. `ProviderRuntime` starts an own process for an
+  agent without GitHub (`withholdsGitHub`), as it does for a Workspace only agent. Each such agent that
+  works needs the memory of one more process, until the idle release.
+- A change during a turn applies from the next turn. Until then, the agent keeps its process, so Stop
+  and steer still reach the turn.
+- `suggest_marketplace_app` answers `not_for_you`. When the agent gets access during a turn, it answers
+  `connected_next_turn`. Proactive follow-ups pause the pull request checks of the agent and keep them.
+
+This is not a security boundary. An agent can read files on its computer, also with Workspace only,
+which limits only writes. So it can find the token file of the connector or another GitHub sign-in.
+The page says so. Run `bun run test:github-agent-access` to check the list with Codex, Claude and Gemini.
 
 ## Local skill library
 

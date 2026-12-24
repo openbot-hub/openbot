@@ -160,6 +160,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Usar",
   "settings.externalLinks.fallback.title": "Não foi possível abrir {name}",
   "settings.externalLinks.fallback.description": "O link abriu no navegador padrão.",
+  "settings.linkSource.title": "Informar aos sites que você veio do OpenBot",
+  "settings.linkSource.description": "Adiciona utm_source=openbot aos links da web que você abre em um chat.",
   "settings.sendShortcut.title": "Atalho de envio",
   "settings.sendShortcut.description": "Escolha as teclas que enviam uma mensagem neste dispositivo e navegador.",
   "settings.chatOrder.description":
@@ -218,6 +220,12 @@ export const messages = {
     other: "Alterar {count} agentes",
   },
   "settings.agentModels.newModel": "Novo modelo",
+  "settings.agentModels.keepEffort": "Manter o atual",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agente passa para {effort}, porque {model} não tem o esforço atual dele.",
+    many: "{count} agentes passam para {effort}, porque {model} não tem o esforço atual deles.",
+    other: "{count} agentes passam para {effort}, porque {model} não tem o esforço atual deles.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agente já o usa.",
     many: "{count} agentes já o usam.",
@@ -413,11 +421,14 @@ export const messages = {
   "settings.notch.xwayland.title": "Reinício necessário",
   "settings.notch.xwayland.description":
     "No Wayland, o OpenBot precisa usar o XWayland para mostrar a Dynamic Island acima de outros apps. Até lá, a ilha não aparece.",
+  "settings.notch.xwayland.unsupportedTitle": "Não aparece nesta área de trabalho",
   "settings.notch.xwayland.unsupported":
     "Nesta área de trabalho Wayland, a Dynamic Island não pode aparecer acima de outros apps.",
   "settings.notch.xwayland.restart": "Reiniciar",
   "settings.notch.idle.title": "Mostrar a ilha ociosa",
   "settings.notch.idle.description": "Mostre o logotipo do OpenBot e a saudação quando nenhum status estiver ativo.",
+  "settings.notch.idle.descriptionNotch":
+    "Mostre o logotipo do OpenBot e a saudação quando nenhum status estiver ativo. Em uma tela com entalhe, leve o ponteiro até o entalhe para vê-los.",
   "settings.notch.displays.title": "Exibir em outras telas",
   "settings.notch.displays.description": "Mostrar a Dynamic Island em telas externas conectadas.",
   "settings.notch.haptics.title": "Resposta háptica",
@@ -982,8 +993,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "Aperte as teclas",
   "settings.voice.talkKey.refused": "Inclua mais uma tecla",
   "settings.voice.talkKey.reset": "Redefinir",
+  "settings.voice.talkKey.typesNote":
+    "Esta tecla digita texto. Ela não começa a falar enquanto o cursor está em uma caixa de texto. Inclua mais uma tecla, como Ctrl, ou redefina-a.",
+  "settings.voice.talkKey.pressesNote":
+    "Esta tecla digita texto e pressiona botões. Ela não começa a falar enquanto o cursor está em uma caixa de texto ou em um botão. Inclua mais uma tecla, como Ctrl, ou redefina-a.",
   "settings.tab.keyboard.title": "Teclado",
   "settings.tab.keyboard.description": "Altere os atalhos de teclado neste dispositivo.",
+  "settings.tab.readAloud.title": "Ler em voz alta",
+  "settings.tab.readAloud.description": "Ouça o texto que você selecionar em qualquer aplicativo neste computador.",
+  "settings.readAloud.voice.title": "Voz de leitura",
+  "settings.readAloud.cloudNotice":
+    "O OpenBot envia ao {provider} o texto que você ouve. Antes, ele remove as senhas e chaves de API que reconhece.",
+  "settings.readAloud.checkKey": "Verifique a chave de API do {provider} em Configurações > Ler em voz alta.",
+  "settings.readAloud.keepLoaded.title": "Manter o modelo carregado",
+  "settings.readAloud.keepLoaded.description": "A leitura começa mais rápido, mas o OpenBot usa mais memória.",
   "settings.shortcuts.section": "Atalhos",
   "settings.shortcuts.fixed.section": "Atalhos fixos",
   "settings.shortcuts.command.readSelection": "Ler o texto selecionado em voz alta",

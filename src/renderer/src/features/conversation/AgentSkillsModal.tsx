@@ -4,7 +4,6 @@ import {
   isKnownAgentProvider,
   MANAGED_SKILL_FOLDERS,
 } from "@openbot/contracts/agent-providers";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { FilePreview, InstalledSkill, MarketplaceSkillDetail } from "@openbot/contracts/ipc";
 import { assignedSkillCount, isFolderSkill, isSkillEnabled, userAssignedSkills } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
@@ -17,7 +16,6 @@ import {
   Ellipsis,
   IconButton,
   SlidingTabs,
-  Store,
   Switch,
   Trash2,
   X,
@@ -29,7 +27,13 @@ import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { SkillPreview } from "../../components/SkillPreview";
-import { type AgentSkillCalls, agentSkillCalls, type SkillCatalogCalls, skillsPort } from "../../skills-port";
+import {
+  type AgentSkillCalls,
+  agentSkillCalls,
+  readSkillLimit,
+  type SkillCatalogCalls,
+  skillsPort,
+} from "../../skills-port";
 import { LocalSkillsLibrary } from "./LocalSkillsLibrary";
 
 export type AgentSkillsMode = "mutable" | "host" | "readonly" | "hidden";
@@ -64,9 +68,12 @@ interface ConfirmRequest {
   skill: InstalledSkill;
 }
 
+const SKILL_ROW_STEP = 200;
+
 export function AgentSkillsModal(props: AgentSkillsModalProps) {
   const { t, errorMessage, sourceText } = useText();
   const [skills, setSkills] = createSignal<InstalledSkill[]>([]);
+  const [skillLimit, setSkillLimit] = createSignal<number | null>(null);
   const [catalog, setCatalog] = createSignal<Record<string, { description: string; iconUrl: string | null }>>({});
   const [localSkillCount, setLocalSkillCount] = createSignal(0);
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
@@ -77,6 +84,8 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
   const [filter, setFilter] = createSignal("all");
   const libraryOpen = () => filter() === "local";
   const visibleSkills = createMemo(() => (filter() === "enabled" ? skills().filter(isSkillEnabled) : skills()));
+  const [shownRows, setShownRows] = createSignal(SKILL_ROW_STEP);
+  const shownSkills = createMemo(() => visibleSkills().slice(0, shownRows()));
   const [savingId, setSavingId] = createSignal<string | null>(null);
   const [confirm, setConfirm] = createSignal<ConfirmRequest | null>(null);
   const scrollFades = createScrollFades();
@@ -90,7 +99,11 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
   const calls = () => props.calls ?? agentSkillCalls(skillsMode() === "host" ? props.serverId : undefined);
   const catalogCalls = () => (props.catalog === undefined ? skillsPort().skills : props.catalog);
   const assignmentCount = createMemo(() => assignedSkillCount(skills()));
-  const atCap = createMemo(() => assignmentCount() >= INPUT_LIMITS.agentSkills);
+  const reachedLimit = createMemo(() => {
+    const limit = skillLimit();
+    return limit !== null && assignmentCount() >= limit ? limit : null;
+  });
+  const atCap = () => reachedLimit() !== null;
   const canAdd = createMemo(() => mutable() && !atCap() && props.onAddFromMarketplace !== undefined && !loading());
   const problemText = (skill: InstalledSkill) => (skill.problem === undefined ? undefined : sourceText(skill.problem));
   const selectedSkill = createMemo(() => {
@@ -104,19 +117,28 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
     () => scrollFades.remeasure(),
   );
 
+  function showMoreRows(list: HTMLElement): void {
+    if (list.scrollHeight - list.scrollTop >= 3 * list.clientHeight) return;
+    if (visibleSkills().length > shownRows()) setShownRows((rows) => rows + SKILL_ROW_STEP);
+  }
+
   async function loadSkills(showLoading = true): Promise<void> {
     const request = ++listRequest;
     const agentId = props.agentId;
-    if (showLoading) setLoading(true);
+    if (showLoading) {
+      setLoading(true);
+      setShownRows(SKILL_ROW_STEP);
+    }
     setError(null);
     try {
-      const next = userAssignedSkills(
+      const [installed, limit] =
         skillsMode() === "readonly"
-          ? await skillsPort().agent.listInstalledSkills(agentId)
-          : await calls().listInstalled(agentId),
-      );
+          ? [await skillsPort().agent.listInstalledSkills(agentId), null]
+          : await Promise.all([calls().listInstalled(agentId), readSkillLimit(calls())]);
+      const next = userAssignedSkills(installed);
       if (request !== listRequest || agentId !== props.agentId || !props.open) return;
       setSkills(next);
+      setSkillLimit(limit);
       props.onCountChange(next.length);
       const targetId = props.selectionRequest?.skillId;
       if (showLoading && targetId) {
@@ -410,16 +432,6 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                     </Show>
                   )}
                 </Show>
-                <Show when={!selectedSkill() && mutable()}>
-                  <IconButton
-                    label={t("skill.addFromMarketplace")}
-                    variant="ghost"
-                    disabled={!canAdd()}
-                    onClick={addFromMarketplace}
-                  >
-                    <Store />
-                  </IconButton>
-                </Show>
                 <IconButton label={t("skill.close")} variant="ghost" onClick={() => props.onOpenChange(false)}>
                   <X />
                 </IconButton>
@@ -434,6 +446,8 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
               <Show when={!selectedSkill() && mutable()}>
                 <SkillLibraryToolbar
                   localTab={localLibrary()}
+                  canAddFromMarketplace={canAdd()}
+                  onAddFromMarketplace={addFromMarketplace}
                   canCreate={Boolean(props.onCreateSkill) && !atCap()}
                   onCreate={() => {
                     props.onCreateSkill?.();
@@ -469,10 +483,12 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                           />
                         }
                       >
-                        <Show when={mutable() && atCap()}>
-                          <p class="agent-memory-limit" role="status">
-                            {t("skill.limitReached", { limit: INPUT_LIMITS.agentSkills })}
-                          </p>
+                        <Show when={mutable() ? reachedLimit() : null}>
+                          {(limit) => (
+                            <p class="agent-memory-limit" role="status">
+                              {t("skill.limitReached", { limit: limit() })}
+                            </p>
+                          )}
                         </Show>
                         <Show when={skillsMode() === "readonly"}>
                           <p class="agent-memory-limit" role="status">
@@ -499,11 +515,6 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                       <p class="agent-memory-state">
                                         {filter() === "enabled" ? t("skill.emptyEnabled") : t("skill.emptyAssigned")}
                                       </p>
-                                      <Show when={canAdd()}>
-                                        <Button size="sm" onClick={addFromMarketplace}>
-                                          {t("skill.addFromMarketplace")}
-                                        </Button>
-                                      </Show>
                                       <Show when={filter() === "all" && localLibrary() && localSkillCount() > 0}>
                                         <Button size="sm" variant="ghost" onClick={() => setFilter("local")}>
                                           {t("skill.showLocal")}
@@ -516,9 +527,12 @@ export function AgentSkillsModal(props: AgentSkillsModalProps) {
                                     ref={scrollFades.bind}
                                     class={["agent-memory-list", "agent-skill-rows", "t-page", scrollFades.classes()]}
                                     data-page-id="1"
-                                    onScroll={scrollFades.measure}
+                                    onScroll={(event) => {
+                                      scrollFades.measure();
+                                      showMoreRows(event.currentTarget);
+                                    }}
                                   >
-                                    <For each={visibleSkills()} keyed={(skill) => skill.skillId}>
+                                    <For each={shownSkills()} keyed={(skill) => skill.skillId}>
                                       {(skill) => (
                                         <div
                                           class={

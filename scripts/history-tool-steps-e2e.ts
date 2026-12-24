@@ -10,6 +10,7 @@ import { toolProgressText, toolTraceDetail } from "../src/backend/agent/thread-i
 import { claudeBridgedToolName } from "../src/backend/agent/tool-catalog";
 import { TurnTraces } from "../src/backend/agent/turn-traces";
 import { AgentStore } from "../src/backend/agent-store";
+import type { AgentThreadRecord } from "../src/backend/agent-threads/agent-thread-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 
@@ -98,12 +99,13 @@ try {
     { agentId: agent.id, threadId, activeTurnId: null, revision: 0, messages: [image, profile] },
     "conversation.seeded",
   );
+  let threads: AgentThreadRecord[] = [];
   const history = new HistoryTools({
     store: new AgentStore(root, root, database),
     redact: (text) => text.replaceAll("privateValue", "•••"),
     capturedSteps: () => Effect.succeed(null),
     pageText: () => Effect.succeed(null),
-    recentThreads: () => [],
+    recentThreads: (_agentId, _after, limit) => threads.slice(0, limit),
   });
   const page = async (
     tool: "history_search" | "history_read",
@@ -164,8 +166,62 @@ try {
   const read = await page("history_read", { messageId: image.id, includeWorkSteps: true });
   assert.match(String(read.messages[0]?.workSteps), /youart\.run_project_workflow .*\(completed\)/);
   assert.equal((await page("history_read", { messageId: image.id })).messages[0]?.matchedTools, undefined);
+  let skippedChats: unknown;
+  const nextOf = async (query: string, after?: string) => {
+    const response = await runCauseEffect(
+      history.searchAll(agent.id, threadId, { query, ...(after ? { after } : {}) }),
+    );
+    const item = response.contentItems[0];
+    assert.ok(item?.type === "inputText");
+    const result = JSON.parse(item.text);
+    assert.ok(isDynamicRecord(result) && result.more === false && typeof result.next === "string");
+    skippedChats = result.skippedChats;
+    return result.next;
+  };
+  const oneWord = await nextOf("mango");
+  assert.equal(skippedChats, undefined);
+  assert.match(oneWord, /^This search of your chats is complete\./);
+  assert.doesNotMatch(oneWord, /nextCursor|Search again/);
+  const suggestsAnother = /Search again with fewer or shorter words\..*nextCursor/;
+  assert.match(await nextOf("mango lassi"), suggestsAnother);
+  assert.match(await nextOf('"mango lassi"'), suggestsAnother, "A quoted phrase has several words.");
+  assert.match(await nextOf("mango", agent.updatedAt), suggestsAnother, "A time window is not the whole history.");
+  assert.doesNotMatch(await nextOf("youart"), /complete/);
+  const thread = (name: string): AgentThreadRecord => ({
+    agentId: agent.id,
+    taskId: name,
+    threadId: `openbot-thread-${name}`,
+    origin: "user",
+    title: name,
+    titleSource: "user",
+    outcome: null,
+    error: null,
+    createdAt: agent.updatedAt,
+    updatedAt: agent.updatedAt,
+    closedAt: null,
+    branch: null,
+    routineId: null,
+    workflowId: null,
+  });
+  threads = [thread("unreadable")];
+  const unread = await nextOf("mango");
+  assert.match(unread, suggestsAnother, "A chat that OpenBot could not read keeps the search open.");
+  assert.equal(skippedChats, 1);
+  const manyThreads = async (count: number) => {
+    threads = Array.from({ length: count }, (_, index) => thread(`empty-${index}`));
+    const response = await runCauseEffect(history.searchAll(agent.id, threadId, { query: "youart" }));
+    const item = response.contentItems[0];
+    assert.ok(item?.type === "inputText");
+    const { messages, more, searchedNewestChats } = JSON.parse(item.text);
+    return { found: messages.length, more, searchedNewestChats };
+  };
+  assert.deepEqual(await manyThreads(8), { found: 1, more: false, searchedNewestChats: undefined });
+  assert.deepEqual(await manyThreads(9), { found: 1, more: true, searchedNewestChats: 8 });
   await mkdir(out, { recursive: true });
-  await writeFile(join(out, "report.json"), JSON.stringify({ workflow, avatar, both, passed: true }, null, 2));
+  await writeFile(
+    join(out, "report.json"),
+    JSON.stringify({ workflow, avatar, both, oneWord, unread, passed: true }, null, 2),
+  );
 } finally {
   database.close();
   await rm(root, { recursive: true, force: true });

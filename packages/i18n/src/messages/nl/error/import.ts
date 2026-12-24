@@ -18,6 +18,8 @@ export const messages = {
   "error.import.memoriesSkipped":
     "{name}: {skipped} herinneringen zijn overgeslagen, omdat ze leeg zijn of langer dan {limit} tekens.",
   "error.import.memoryLimit": "{name}: alleen de eerste {limit} herinneringen zijn geïmporteerd.",
+  "error.import.memoryInclusionReset":
+    "{name}: OpenBot kon niet herstellen welke herinneringen in elke chat worden gebruikt en heeft ze opnieuw gekozen.",
   "error.import.manifestMissing": "De export moet {manifest} bevatten.",
   "error.import.skillFolderMissing": "{name}: de vaardigheidsmap {skill} heeft geen SKILL.md.",
   "error.import.avatarSkipped":
@@ -53,6 +55,9 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "Alle bestandsnamen in de export zijn volledige computerpaden, dus er kan niets worden geïmporteerd. Maak de export opnieuw met de OpenBot-exportagent.",
+  "error.import.transferChannelThreadsLeftOut": "De threads van {name} worden niet overgezet, alleen de hoofdchat.",
+  "error.import.transferFoldersLeftOut":
+    "Mappen zoals node_modules, .venv en .git worden weggelaten uit de werkruimtebestanden.",
   "error.import.empty": "De export is leeg.",
   "error.import.remoteZipTooLarge":
     "Om te importeren in een server waaraan je deelneemt, moet de export een .zip van minder dan 100 MB zijn.",
@@ -112,6 +117,8 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "De import heeft een routineflow weggelaten. {reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: aangepaste agents worden niet geïmporteerd, omdat ze een opdracht uitvoeren. Controleer de opdracht “{command}” en voeg de agent opnieuw toe in Instellingen.",
+  "error.import.transferOlderSkillLimit":
+    "Een oudere OpenBot-versie importeert alleen de eerste {limit} vaardigheden van elke agent.",
   "error.import.transferSkillLimit":
     "{name}: alleen de eerste {limit} van de {total} vaardigheden staan in het bestand, omdat een agent {limit} vaardigheden kan hebben.",
   "error.import.transferFilesGone":

@@ -1,6 +1,6 @@
 import type { AgentModelId } from "./ipc-agent-identity";
 import type { AgentInstructionFileName } from "./ipc-agent-instructions";
-import type { AccountUsageLimit, AgentAuthState } from "./ipc-agent-status";
+import type { AccountUsageGroup, AccountUsageLimit, AgentAuthState } from "./ipc-agent-status";
 import type { ExternalDestination } from "./ipc-app-auth";
 import { decodedModelId } from "./model-id-encoding";
 import { isOneOf, isString } from "./runtime-values";
@@ -382,9 +382,9 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
   },
   muse: {
     id: "muse",
-    displayName: "Muse",
-    cliName: "Muse CLI",
-    onboardingDescription: "Included with OpenBot",
+    displayName: "Muse Code",
+    cliName: "Muse Code CLI",
+    onboardingDescription: "Muse Code plan or Meta API key",
     signInMessage: "Sign in to Muse on the host computer to continue.",
     installGuideLink: null,
     defaultModel: "",
@@ -524,6 +524,12 @@ export const AGENT_PROVIDER_DESCRIPTORS: readonly AgentProviderDescriptor[] = AG
   (provider) => AGENT_PROVIDER_DESCRIPTOR_TABLE[provider],
 );
 
+const SPEND_REPORTING_PROVIDERS = ["mistral", "deepseek", "openrouter"] as const satisfies readonly AgentProviderId[];
+
+export function showsAccountUsage(provider: AgentProviderId): boolean {
+  return agentProviderDescriptor(provider).reportsUsage || isOneOf(SPEND_REPORTING_PROVIDERS, provider);
+}
+
 export function agentProviderDescriptor(provider: AgentProviderId): AgentProviderDescriptor {
   return AGENT_PROVIDER_DESCRIPTOR_TABLE[provider];
 }
@@ -654,6 +660,10 @@ export function browserAddressPasteSupported(provider: AgentProviderId, platform
   return provider === "antigravity" && platform !== "win32";
 }
 
+export function codeSignInFromAddressPaste(provider: AgentProviderId, platform: string): boolean {
+  return provider === "antigravity" && platform === "darwin";
+}
+
 export function browserSignInOnThisComputer(provider: AgentProviderId, platform: string): boolean {
   return provider !== "antigravity" || platform !== "win32";
 }
@@ -677,6 +687,34 @@ export function customAgentIdOfModel(model: string): string | null {
   if (slash <= 0) return null;
   const id = model.slice(0, slash);
   return isCustomAgentId(id) ? id : null;
+}
+
+const CUSTOM_AGENT_SKILL_FOLDERS: Readonly<Partial<Record<string, readonly [string, ...string[]]>>> = {
+  omp: [".agents/skills", ".agent/skills", ".claude/skills", ".codex/skills", ".opencode/skills", ".omp/skills"],
+};
+
+export function customAgentCommandName(command: string): string {
+  const base =
+    command
+      .split(/[\\/]/u)
+      .filter((part) => part.length > 0)
+      .at(-1) ?? "";
+  return base
+    .replace(/^[A-Za-z]:/u, "")
+    .toLowerCase()
+    .replace(/\.(?:exe|cmd|bat)$/u, "");
+}
+
+export function agentSkillFolders(
+  agent: { readonly provider: AgentProviderId; readonly model: string },
+  customAgents: readonly { readonly id: string; readonly command: string }[],
+): readonly [string, ...string[]] {
+  const agentId = agent.provider === "acp" ? customAgentIdOfModel(agent.model) : null;
+  const command = agentId === null ? undefined : customAgents.find((config) => config.id === agentId)?.command;
+  return (
+    (command === undefined ? undefined : CUSTOM_AGENT_SKILL_FOLDERS[customAgentCommandName(command)]) ??
+    agentProviderDescriptor(agent.provider).skillFolders
+  );
 }
 
 export const INSTALLER_PROVIDERS = ["hermes"] as const satisfies readonly AgentProviderId[];
@@ -725,14 +763,21 @@ export function accountUsageCoversModel(provider: AgentProviderId, model: string
   return true;
 }
 
-export function accountUsageHasReading(limit: Pick<AccountUsageLimit, "primary" | "secondary" | "groups">): boolean {
-  return Boolean(limit.primary || limit.secondary || limit.groups?.some((group) => group.primary || group.secondary));
+export function accountUsageHasReading(
+  limit: Pick<AccountUsageLimit, "primary" | "secondary" | "groups" | "money">,
+): boolean {
+  return Boolean(
+    limit.primary ||
+      limit.secondary ||
+      limit.money?.length ||
+      limit.groups?.some((group) => group.primary || group.secondary),
+  );
 }
 
 export function usageQuotaForModel(
   limit: AccountUsageLimit,
   model: string | null | undefined,
-): Pick<AccountUsageLimit, "primary" | "secondary"> | undefined {
+): AccountUsageLimit | AccountUsageGroup | undefined {
   return model && limit.groups?.some((group) => group.models.length > 0)
     ? usageGroupForModel(limit.groups, model)
     : limit;

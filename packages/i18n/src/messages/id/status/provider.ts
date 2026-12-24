@@ -14,6 +14,7 @@ export const messages = {
   "status.provider.retryUnreachableAgain": "{provider} tidak dapat terhubung ke servernya dan sedang mencoba lagi.",
   "status.provider.retryServerErrorAgain":
     "Server {provider} sedang sibuk atau mengalami kesalahan. {provider} mencoba lagi.",
+  "status.provider.retryNow": "Mencoba {provider} lagi…",
   "status.provider.retryEmptyAnswer":
     "Model mengirim balasan kosong ke {provider}. Percobaan ulang {attempt} dari {maxAttempts}.",
   "status.provider.retryEmptyAnswerAgain": "Model mengirim balasan kosong ke {provider}. {provider} mencoba lagi.",

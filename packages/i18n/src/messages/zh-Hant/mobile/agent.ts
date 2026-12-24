@@ -61,6 +61,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "伺服器無法完成此操作。請重試。",
   "mobile.agent.menu.deleteTitle": "要刪除 {name} 嗎？",
   "mobile.agent.menu.deleteBody": "這會把該智慧體從此伺服器中移除。",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "這會從應用中移除該智慧體及其 OpenBot 對話，並刪除其佇列、記憶、自動化任務和工作區。所連線的 CLI 供應商儲存的聊天記錄也會被刪除。Codex 只會歸檔其聊天，供應商的部分歷史記錄可能仍會保留。",
   "mobile.agent.menu.markRead": "標記為已讀",
   "mobile.agent.menu.markUnread": "標記為未讀",
   "mobile.agent.menu.mute": "靜音",
@@ -193,6 +195,7 @@ export const messages = {
   "mobile.agent.record.saveFailed": "無法儲存更改。請重試。",
   "mobile.agent.record.testFailed": "無法開始測試執行。",
   "mobile.agent.record.memory": "記憶",
+  "mobile.agent.record.memoryTooLong": "請將記憶縮短到 {limit} 個字元以內，或拆分為多條記憶。更長的記憶不會儲存。",
   "mobile.agent.record.deleteMemoryTitle": "要刪除這條記憶嗎？",
   "mobile.agent.record.deleteMemoryBody": "此記憶將被移除。",
   "mobile.agent.record.deleteMemory": "刪除這條記憶",
@@ -366,6 +369,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "最大",
   "mobile.agent.runtime.effort.ultra": "超高",
   "mobile.agent.runtime.effort.persistent": "持續",
+  "mobile.agent.runtime.effortFixed": "{effort}（由 {provider} 固定）",
   "mobile.agent.runtime.loadingModels": "模型載入中…",
   "mobile.agent.runtime.noModels": "此供應商沒有可用的模型。",
   "mobile.agent.runtime.searchModels": "搜尋模型",
@@ -411,7 +415,12 @@ export const messages = {
   "mobile.agent.backupModels.intro": "如果 {model} 在 {name} 開始輸出之前就用完了額度，{name} 會詢問你要用哪個模型。",
   "mobile.agent.backupModels.introAutomatic":
     "如果 {model} 用完了額度或達到支出上限，{name} 會按順序切換到第一個可用模型。如果 {model} 出現供應商錯誤，{name} 也可能會切換。",
+  "mobile.agent.backupModels.introLowUsage":
+    "當 {model} 的某個用量上限剩餘不超過 {percent} 時，{name} 會用順序中第一個可用的模型開始下一條訊息。重置後會切換回 {model}。如果 {model} 因供應商錯誤而失敗，{name} 也可能會切換。",
   "mobile.agent.backupModels.ask": "切換前詢問",
+  "mobile.agent.backupModels.switchAt": "切換時機",
+  "mobile.agent.backupModels.switchAtLimit": "達到上限時",
+  "mobile.agent.backupModels.switchAtPercent": "剩餘 {percent}",
   "mobile.agent.backupModels.order": "順序",
   "mobile.agent.backupModels.empty": "未設定順序。{name} 會列出每個可用模型供你選擇。",
   "mobile.agent.backupModels.add": "新增備用模型",

@@ -154,6 +154,7 @@ export interface MarketplaceMacAutomation {
 
 export interface MarketplaceMcpAccess {
   entry: (mcpServerId: string) => McpServerAccess;
+  covers: (mcpServerId: string) => boolean;
   roles: () => readonly { id: string; name: string }[];
   busy: () => boolean;
   set: (changes: readonly McpAccessChange[]) => Promise<boolean>;
@@ -187,6 +188,7 @@ export interface MarketplaceModel {
   skillRead: (agentId: string) => SkillRead;
   installedSkill: (agentId: string, skillId: string) => InstalledSkill | undefined;
   installedSkills?: ((agentId: string) => readonly InstalledSkill[]) | undefined;
+  skillLimit: () => number | null;
   skillBusy: (skillId: string) => boolean;
   changeSkill: (skill: MarketplaceSkillRef, change: MarketplaceSkillChange) => Promise<void>;
   setSkillEnabled: (agentId: string, skillId: string, on: boolean) => Promise<void>;

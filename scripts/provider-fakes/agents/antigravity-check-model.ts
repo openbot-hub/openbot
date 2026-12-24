@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { type AcpHandler, type AcpParams, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 if (process.argv.includes("--version")) {
@@ -5,7 +6,12 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 
-const models = (process.env.FAKE_MODELS ?? "").split(",");
+const addedAccount = process.argv.some((argument) => argument.includes("provider-accounts"));
+const accountModels = process.env.FAKE_ACCOUNT_MODELS_FILE;
+const listed = addedAccount && accountModels ? readFileSync(accountModels, "utf8") : process.env.FAKE_MODELS;
+const models = (listed ?? "").split(",");
+if (accountModels)
+  logEntry({ event: "start", kind: "process", model: null, pid: process.pid, addedAccount, at: Date.now() });
 const current = new Map<string, string>();
 let sessions = 0;
 
@@ -37,6 +43,8 @@ async function listOpenBotTools(servers: NonNullable<AcpParams["mcpServers"]>): 
 }
 
 function open(sessionId: string, request: AcpRequest, peer: Parameters<AcpHandler>[1]): void {
+  if (accountModels)
+    logEntry({ event: "open", kind: "process", model: null, pid: process.pid, addedAccount, at: Date.now() });
   const currentModelId = current.get(sessionId) ?? models[0] ?? "";
   current.set(sessionId, currentModelId);
   void listOpenBotTools(request.params.mcpServers ?? []).then(() =>
@@ -69,7 +77,7 @@ serveFakeAcpAgent({
     const sessionId = request.params.sessionId ?? "";
     const text = (request.params.prompt ?? []).map((block) => block.text ?? "").join("");
     const side = ANSWERS.find(({ marker }) => text.includes(marker));
-    logEntry({ event: "prompt", kind: side?.kind ?? "chat", model: current.get(sessionId) ?? null });
+    logEntry({ event: "prompt", kind: side?.kind ?? "chat", model: current.get(sessionId) ?? null, addedAccount });
     if (side) peer.say(sessionId, JSON.stringify(side.answer));
     else if (!text.includes("notes.txt")) peer.say(sessionId, "Hello.");
     else {

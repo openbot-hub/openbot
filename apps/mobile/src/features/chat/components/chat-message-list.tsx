@@ -1,5 +1,5 @@
 import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
-import type { AnchoredEndSpaceConfig } from "@legendapp/list/react-native";
+import type { AnchoredEndSpaceConfig, LegendListRef } from "@legendapp/list/react-native";
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
 import type { AgentProviderId } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
@@ -77,6 +77,8 @@ import {
   SkillEventRow,
 } from "@/features/chat/components/chat-event-rows";
 import { ChatExchangeGroup, ChatExchangeMarker } from "@/features/chat/components/chat-exchange-marker";
+import { FoldToggleContext } from "@/features/chat/components/chat-fold";
+import { ChatListStage } from "@/features/chat/components/chat-list-stage";
 import { ChatMarkdown, chatMarkdownHasTable, openMessageLink } from "@/features/chat/components/chat-markdown";
 import { ChatMemoryChanges } from "@/features/chat/components/chat-memory-changes";
 import { ChatPlan } from "@/features/chat/components/chat-plan";
@@ -97,8 +99,9 @@ import {
 import { ChatSubagents } from "@/features/chat/components/chat-subagents";
 import { ChatTurnStepsRow } from "@/features/chat/components/chat-turn-steps-row";
 import { useActivityPresence, useHeldActivitySpace } from "@/features/chat/components/use-activity-presence";
-import { CHAT_ROW_GAP, type ChatMotion } from "@/features/chat/components/use-chat-motion";
+import { CHAT_ROW_GAP, type ChatMotion, FOCUS_GAP } from "@/features/chat/components/use-chat-motion";
 import { useFoldScrollAnchor } from "@/features/chat/components/use-fold-scroll-anchor";
+import { useListPlacement } from "@/features/chat/components/use-list-placement";
 import {
   ArrivalEntrancesContext,
   useArrivalEntrance,
@@ -143,10 +146,11 @@ import { useColumnWidth } from "@/shared/components/adaptive-split";
 import { MenuView } from "@/shared/components/menu-view";
 import { LoadFailedView, RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
-import { useMotionPreference, useReducedMotion } from "@/shared/lib/motion";
+import { useLoopingMotionPreference, useReducedMotion } from "@/shared/lib/motion";
 import { useText } from "@/shared/lib/text";
 import { END_X, lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-direction";
 import { CirclePause, CircleX, CornerUpRight, GitFork, MessageCircleX, TriangleAlert } from "@/shared/ui/icons";
+import { attachmentGroups, isStackImage } from "../model/attachment-groups";
 import { type BubbleTone, bubbleTone } from "../model/bubble-tone";
 import { preloadChatMarkdown } from "../model/chat-markdown-parser";
 import { mentionDraft } from "../model/chat-mentions";
@@ -171,9 +175,10 @@ import { ChatSolidSurfaceProvider } from "./chat-bubble-fill";
 import { DashboardPageLinkContext, useDashboardPageOpener } from "./chat-dashboard-links";
 import { ChatDashboardPageCard } from "./chat-dashboard-page-card";
 import { ChatFileActionsContext, type OpenMessageFile, useMessageFileOpener } from "./chat-file-actions";
+import { ChatFileStack } from "./chat-file-stack";
 import { ChatImageGallery } from "./chat-image-gallery";
 import { ChatImageGeneration, imageGenerationStatus } from "./chat-image-generation";
-import { ChatImageViewerProvider, isStackImage, isViewableImage } from "./chat-image-viewer";
+import { ChatImageViewerProvider, isViewableImage } from "./chat-image-viewer";
 import { ChatMessageActionsButton, ChatMessageReactions, useMessageActions } from "./chat-message-actions";
 import { ChatMessageGesture } from "./chat-message-gesture";
 import { ChatOutboxStatus, OutboxMessageMenu, type OutboxRowStatus } from "./chat-outbox-status";
@@ -189,6 +194,7 @@ import {
 } from "./chat-swipe-gesture";
 import { ChatTagActionsContext, useTaggedTabOpener } from "./chat-tag-actions";
 import { CHAT_TEXT_STYLES } from "./chat-text-styles";
+import { ChatUsageReadingCard } from "./chat-usage-reading-card";
 import { ChatVideoGeneration } from "./chat-video-generation";
 import { HistoryShownContext } from "./use-history-shown";
 import { KeptOpenContext } from "./use-kept-open";
@@ -251,6 +257,7 @@ function estimatedRowSize(rows: VisibleMessage[], width: number, height: number)
 }
 
 const DRAW_SCREENS = 1;
+const NEWEST_REPLY_ROWS = 12;
 const PRELOAD_ROWS = 16;
 const PRELOAD_CHARACTERS = 6000;
 
@@ -366,6 +373,7 @@ interface ChatMessageListProps {
   motion: ChatMotion;
   sending: boolean;
   awaitingTurn: boolean;
+  startingProvider?: string | undefined;
   keyboardOffset: number;
   canSend: boolean;
   online: boolean;
@@ -396,6 +404,7 @@ interface ChatMessageListProps {
   messageAliases: ReadonlyMap<string, string>;
   referenceMessages: ChatMessage[];
   hasOlder: boolean;
+  expectsOlder?: boolean;
   olderCursor: string | number | null;
   olderLoading: boolean;
   olderError: boolean;
@@ -434,6 +443,7 @@ interface ChatMessageListProps {
   outboxStatuses?: ReadonlyMap<string, OutboxRowStatus>;
   focusMessageId?: string | null;
   focusUnread?: boolean;
+  focusPending?: boolean;
   onFocusPlaced?: () => void;
 }
 
@@ -914,7 +924,11 @@ const MessageRow = memo(function MessageRow({
           []
         ).filter((attachment) => !chipFiles?.has(attachment.name))
       : [];
-  const gallery = message.kind === "message" ? files.filter(isStackImage) : [];
+  const {
+    images: gallery,
+    documents: fileStack,
+    single: singleFiles,
+  } = attachmentGroups(files, message.kind === "message" && message.visual !== undefined);
   const fileUpload = (attachment: AttachmentSummary) =>
     upload ? uploadProgressAt(files.indexOf(attachment), upload.completed, upload.current) : undefined;
   const markdownProps = {
@@ -1012,6 +1026,8 @@ const MessageRow = memo(function MessageRow({
       <ChatAppSuggestion key={message.id} serverId={serverId} messageId={message.id} appId={message.appId} />
     ) : message.kind === "proactivity-setting" ? (
       <ProactivitySetting key={message.id} serverId={serverId} />
+    ) : message.kind === "usage-reading" ? (
+      <ChatUsageReadingCard key={message.id} serverId={serverId} usage={message.usage} />
     ) : message.kind === "mcp-sign-in" ? (
       <ChatMcpSignIn key={message.id} serverId={serverId} messageId={message.id} mcpServerId={message.mcpServerId} />
     ) : message.kind === "skill-suggestion" ? (
@@ -1132,7 +1148,15 @@ const MessageRow = memo(function MessageRow({
             alignment={message.author === "user" ? "right" : "left"}
           />
         ) : null}
-        {(gallery.length > 1 ? files.filter((attachment) => !isStackImage(attachment)) : files).map((attachment) => (
+        {fileStack.length > 1 ? (
+          <ChatFileStack
+            attachments={fileStack}
+            uploads={upload ? fileStack.map(fileUpload) : undefined}
+            serverId={serverId}
+            alignment={message.author === "user" ? "right" : "left"}
+          />
+        ) : null}
+        {singleFiles.map((attachment) => (
           <ChatAttachmentView
             key={attachment.id}
             attachment={attachment}
@@ -1676,12 +1700,25 @@ function ChatListHeader() {
 }
 
 function ChatListFooter() {
-  return useContext(ListFooterContext);
+  const content = useContext(ListFooterContext);
+  const listRef = useContext(PreviewListContext);
+  const view = useRef<ViewInstance>(null);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    if (mounted.current) view.current?.measure((_x, _y, _width, height) => listRef?.current?.reportFooterSize(height));
+    mounted.current = true;
+  });
+  return (
+    <View ref={view} collapsable={false}>
+      {content}
+    </View>
+  );
 }
 
 const LIST_HEADER = <ChatListHeader />;
 const LIST_FOOTER = <ChatListFooter />;
 const LIST_STYLE = { flex: 1 } as const;
+const CONCEALED = { opacity: 0 } as const;
 
 function messageCopyText(message: ChatBubbleMessage): string {
   const attachmentNames = new Map((message.attachments ?? []).map((attachment) => [attachment.id, attachment.name]));
@@ -2047,6 +2084,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   motion,
   sending,
   awaitingTurn,
+  startingProvider,
   keyboardOffset,
   canSend,
   online,
@@ -2077,6 +2115,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   messageAliases,
   referenceMessages,
   hasOlder,
+  expectsOlder = hasOlder,
   olderCursor,
   olderLoading,
   olderError,
@@ -2107,6 +2146,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   onDismissSelection,
   focusMessageId: requestedFocusId = null,
   focusUnread = false,
+  focusPending = false,
   onFocusPlaced,
   swipeGesture,
   pullShift,
@@ -2169,7 +2209,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const themeForeground = String(themeForegroundColor);
   const themeMuted = String(themeMutedColor);
   const reducedMotion = useReducedMotion();
-  const textReveal = useMotionPreference("textReveal");
+  const textReveal = useLoopingMotionPreference("textReveal");
   const animateActivity = isFocused && online;
   const animateMessages = animateActivity && appActive;
   const watchesArrivals = animateMessages && historyState === "ready" && !catchingUp;
@@ -2278,6 +2318,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       hasOlder,
     ],
   );
+  const columnWidth = useColumnWidth();
   const visibleMessages: VisibleMessage[] = listView.rows;
   const { dayLabels, images } = listView;
   const rows = visibleMessages;
@@ -2291,34 +2332,47 @@ export const ChatMessageList = memo(function ChatMessageList({
       : chatRowIndex(rows, focusMessageId);
   const canLoadOlder = online && hasOlder && !olderLoading;
   useFoldScrollAnchor(motion.listRef);
-  const [placedFocus, setPlacedFocus] = useState<string | null>(null);
   const focusId = historyState === "ready" && focusIndex >= 0 ? (rows[focusIndex]?.id ?? null) : null;
-  const focusHandlers = useLatest({ openAt: motion.openAt, onFocusPlaced });
+  const { placement, arrival } = useListPlacement({
+    conversationKey,
+    rows,
+    requested: motion.latestGeneration,
+    focusId,
+    focusUnread,
+    focusIndex,
+    readerMoved: motion.readerMoved,
+    showsArrivals: motion.historyVisible && (watchesArrivals || catchingUp),
+  });
+  const { startPlacement, settleFocus, endOpeningFollow } = motion;
+  const [placedKey, setPlacedKey] = useState<string | null>(null);
+  const listPlaced = placedKey === placement.key;
+  const focusHandlers = useLatest({ settleFocus, onFocusPlaced });
   const [highlightedRowId, setHighlightedRowId] = useState<string | null>(null);
   const [highlightShown] = useState(() => new Set<string>());
   const highlightColor = String(useCSSVariable("--openbot-accent"));
+  const opensAtFocus = placement.index !== null;
+  useLayoutEffect(() => startPlacement(placement.index === null), [placement, startPlacement]);
+  const handledFocus = useRef<string | null>(null);
   useEffect(() => {
-    if (focusUnread && motion.userScrolled && placedFocus === null) {
-      focusHandlers.current.onFocusPlaced?.();
-      return;
-    }
-    if (!focusId || !motion.listPlaced || placedFocus === focusId) return;
-    setPlacedFocus(focusId);
-    void focusHandlers.current.openAt(focusIndex, focusUnread).then(() => {
-      if (!focusUnread) setHighlightedRowId(focusId);
-      focusHandlers.current.onFocusPlaced?.();
-    });
-  }, [focusId, focusIndex, focusUnread, motion.listPlaced, motion.userScrolled, placedFocus, focusHandlers]);
-  const unreadRowMissing = focusUnread && Boolean(focusMessageId) && historyState === "ready" && focusIndex < 0;
-  const shownWithoutUnread = focusUnread && !online && !focusId && motion.historyVisible && placedFocus === null;
+    if (!focusId || !listPlaced || handledFocus.current === focusId) return;
+    handledFocus.current = focusId;
+    if (opensAtFocus) focusHandlers.current.settleFocus(focusUnread);
+    if (!focusUnread) setHighlightedRowId(focusId);
+    focusHandlers.current.onFocusPlaced?.();
+  }, [focusId, focusUnread, listPlaced, opensAtFocus, focusHandlers]);
+  const unreadRowMissing =
+    focusUnread && !focusPending && Boolean(focusMessageId) && historyState === "ready" && focusIndex < 0;
+  const shownWithoutUnread = focusUnread && !focusId && motion.historyVisible && (!online || motion.readerMoved);
   useEffect(() => {
     if (unreadRowMissing || shownWithoutUnread) focusHandlers.current.onFocusPlaced?.();
   }, [unreadRowMissing, shownWithoutUnread, focusHandlers]);
   const header = topInset + 84;
   const screen = useWindowDimensions();
   const tailRow = rows[tailIndex];
-  const tailHasImages = tailRow?.kind === "message" && Boolean(tailRow.attachments?.some(isStackImage));
-  const anchorMaxSize = tailHasImages ? undefined : Math.round(screen.height * ANCHOR_SHOWN_SHARE);
+  const tailAttachments = tailRow?.kind === "message" ? (tailRow.attachments ?? []) : [];
+  const tailHasStack =
+    tailAttachments.some(isStackImage) || attachmentGroups(tailAttachments, false).documents.length > 0;
+  const anchorMaxSize = tailHasStack ? undefined : Math.round(screen.height * ANCHOR_SHOWN_SHARE);
   const { onAnchorReady, onEndSpaceChange } = motion;
   const anchored = tailIndex >= 0;
   const anchoredEndSpace = useMemo<AnchoredEndSpaceConfig | undefined>(
@@ -2341,7 +2395,6 @@ export const ChatMessageList = memo(function ChatMessageList({
     () => ({ scrollOffset: motion.scrollOffset, isAtEnd: motion.atEnd }),
     [motion.scrollOffset, motion.atEnd],
   );
-  const columnWidth = useColumnWidth();
   const insets = useSafeAreaInsets();
   const estimatedListSize = useMemo(
     () => ({ width: columnWidth, height: screen.height }),
@@ -2349,7 +2402,21 @@ export const ChatMessageList = memo(function ChatMessageList({
   );
   const onListReady = motion.onListReady;
   const hasRows = rows.length > 0;
-  const onReady = useCallback(() => onListReady(hasRows), [onListReady, hasRows]);
+  const placedFrame = useRef<number | null>(null);
+  const onReady = useCallback(() => {
+    onListReady(hasRows);
+    if (placedFrame.current !== null) cancelAnimationFrame(placedFrame.current);
+    placedFrame.current = requestAnimationFrame(() => {
+      placedFrame.current = null;
+      setPlacedKey(placement.key);
+    });
+  }, [onListReady, hasRows, placement.key]);
+  useEffect(
+    () => () => {
+      if (placedFrame.current !== null) cancelAnimationFrame(placedFrame.current);
+    },
+    [],
+  );
   const selectionArea = useRef<ViewInstance | null>(null);
   const actionHandlers = useLatest({
     onReply,
@@ -2564,7 +2631,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   );
   const [routineGroupsState] = useState<RoutineGroupsState>(() => ({
     collapse: useRoutineCollapsePreference.getState().enabled,
-    groups: new Map(),
+    toggled: new Map(),
   }));
   const managesRoutines = useMobileWorkspaceSelector((current) => current.canManageEvents(target.serverId));
   const access = useAgentAccessLevels(target.serverId);
@@ -2630,7 +2697,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   const listRows = useListRows(rows, routineRowType);
   const emptyReplyKey = playbackActive
     ? rows
-        .slice(tailIndex + 1)
+        .slice(Math.max(0, Math.min(tailIndex + 1, rows.length - NEWEST_REPLY_ROWS)))
         .filter(
           (row) =>
             isBareReply(row) &&
@@ -2796,15 +2863,17 @@ export const ChatMessageList = memo(function ChatMessageList({
                 : t("mobile.chat.activity.waitingOnDesktop")
           : silentLabel
             ? silentLabel
-            : thinkingDetail
-              ? thinkingDetail
-              : activity?.phase === "responding"
-                ? t("mobile.chat.activity.responding")
-                : activity?.detail
-                  ? activityLine(sourceText(activity.detail))
-                  : replying
-                    ? t("mobile.chat.activity.responding")
-                    : t("mobile.chat.activity.thinking");
+            : startingProvider
+              ? t("mobile.chat.activity.starting", { provider: startingProvider })
+              : thinkingDetail
+                ? thinkingDetail
+                : activity?.phase === "responding"
+                  ? t("mobile.chat.activity.responding")
+                  : activity?.detail
+                    ? activityLine(sourceText(activity.detail))
+                    : replying
+                      ? t("mobile.chat.activity.responding")
+                      : t("mobile.chat.activity.thinking");
     const activityAgent = activity?.agentId
       ? agentsById.get(activity.agentId)
       : target.kind === "agent"
@@ -2813,7 +2882,17 @@ export const ChatMessageList = memo(function ChatMessageList({
     const turnId = activity?.turnId ?? activeTurnId;
     const replyExpected = activity ? activity.phase !== "waiting" : awaitingTurn && !sending;
     const openNextTurn = onOpenNextTurn && (() => onOpenNextTurn(activity?.agentId));
-    if (!(activity || sending || awaitingTurn || savedChatWorks(messages, activeTurnId) || pendingReveal)) return null;
+    if (
+      !(
+        activity ||
+        sending ||
+        awaitingTurn ||
+        startingProvider ||
+        savedChatWorks(messages, activeTurnId) ||
+        pendingReveal
+      )
+    )
+      return null;
     return {
       key: activity?.agentId ?? activityAgent?.id ?? target.id,
       label: activityLabel,
@@ -2834,7 +2913,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   };
   const openTaggedTab = useTaggedTabOpener(target.serverId);
   const openDashboardPage = useDashboardPageOpener(target.serverId);
-  const activityRows = useActivityPresence(
+  const { rows: activityRows, concealed: activityConcealed } = useActivityPresence(
     (activities?.length ? activities : [activity]).flatMap((entry) => activitySpec(entry) ?? []),
     motion.sendSettling,
   );
@@ -2878,16 +2957,14 @@ export const ChatMessageList = memo(function ChatMessageList({
     }),
     [insets.left, insets.right, header],
   );
-  const dataKey = `${conversationKey}:${motion.latestGeneration}`;
   const estimatedItemSize = useMemo(
     () => estimatedRowSize(listRows, columnWidth, screen.height),
     [listRows, columnWidth, screen.height],
   );
-  const drawDistance = Math.round(screen.height * (historyVisible ? DRAW_SCREENS : OPENING_DRAW_SCREENS));
+  const drawDistance = Math.round(screen.height * (listPlaced ? DRAW_SCREENS : OPENING_DRAW_SCREENS));
   const {
     listRef,
-    startsAtEnd: listStartsAtEnd,
-    followsEnd,
+    getOpeningEndInset,
     composerHeight,
     keyboardFreeze,
     keyboardLiftBehavior,
@@ -2895,6 +2972,7 @@ export const ChatMessageList = memo(function ChatMessageList({
     onViewportLayout,
     onScrollBeginDrag,
     onScrollEndDrag,
+    onMomentumScrollEnd,
   } = motion;
   const followArrival = motion.followArrival;
   const firstRowId = useLatest(listRows[0]?.id);
@@ -2910,21 +2988,33 @@ export const ChatMessageList = memo(function ChatMessageList({
     }),
     [firstRowId, listRef],
   );
-  const lastRowId = useRef<string | null>(null);
+  const { followsOpening } = motion;
+  const followsEnd = motion.followsEnd && !(arrival && followsOpening);
   useLayoutEffect(() => {
-    const previousId = lastRowId.current;
-    lastRowId.current = rows.at(-1)?.id ?? null;
-    if (!previousId || !watchesArrivals || !historyVisible || followsEnd) return;
-    const previousIndex = rows.findLastIndex((row) => row.id === previousId);
-    const firstNew = previousIndex >= 0 ? rows[previousIndex + 1] : undefined;
-    if (firstNew) followArrival(firstNew.id, previousIndex === tailIndex);
-  }, [rows, tailIndex, watchesArrivals, historyVisible, followsEnd, followArrival]);
+    if (!arrival || followsEnd) return;
+    if (followsOpening) endOpeningFollow();
+    followArrival(arrival.id, arrival.afterOwnMessage);
+  }, [arrival, followsEnd, followsOpening, endOpeningFollow, followArrival]);
+  const initialScrollIndex = useMemo(
+    () => (placement.index === null ? undefined : { index: placement.index, viewOffset: header + FOCUS_GAP }),
+    [placement.index, header],
+  );
+  const [attachedLists] = useState(() => new WeakMap<typeof placement, LegendListRef>());
+  const attachList = useCallback(
+    (attached: LegendListRef | null) => {
+      if (attached) {
+        attachedLists.set(placement, attached);
+        listRef.current = attached;
+      } else if (listRef.current === attachedLists.get(placement)) listRef.current = null;
+    },
+    [attachedLists, placement, listRef],
+  );
   const list = useMemo(
     () => (
       <KeyboardAwareLegendList
-        ref={listRef}
+        ref={attachList}
         data={listRows}
-        dataKey={dataKey}
+        dataKey={placement.key}
         keyExtractor={rowKey}
         getItemType={routineRowType}
         getFixedItemSize={emptyReplySize}
@@ -2935,7 +3025,9 @@ export const ChatMessageList = memo(function ChatMessageList({
         drawDistance={drawDistance}
         experimental_adaptiveRender={ADAPTIVE_RENDER}
         experimental_hideItemsUntilMeasured
-        initialScrollAtEnd={listStartsAtEnd}
+        initialScrollAtEnd={!listPlaced && !initialScrollIndex}
+        {...(listPlaced || !initialScrollIndex ? {} : { initialScrollIndex })}
+        getOpeningEndInset={getOpeningEndInset}
         anchoredEndSpace={anchoredEndSpace}
         maintainVisibleContentPosition={keepPosition}
         maintainScrollAtEnd={followsEnd ? FOLLOW_END : false}
@@ -2959,23 +3051,25 @@ export const ChatMessageList = memo(function ChatMessageList({
         onLayout={onViewportLayout}
         onScrollBeginDrag={onScrollBeginDrag}
         onScrollEndDrag={onScrollEndDrag}
-        onMomentumScrollEnd={onScrollEndDrag}
+        onMomentumScrollEnd={onMomentumScrollEnd}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={LIST_HEADER}
         ListFooterComponent={LIST_FOOTER}
       />
     ),
     [
-      listRef,
+      attachList,
       listRows,
       keepPosition,
-      dataKey,
+      placement.key,
       routineRowType,
       emptyReplySize,
       estimatedListSize,
       estimatedItemSize,
       drawDistance,
-      listStartsAtEnd,
+      listPlaced,
+      initialScrollIndex,
+      getOpeningEndInset,
       anchoredEndSpace,
       followsEnd,
       sharedValues,
@@ -2990,11 +3084,15 @@ export const ChatMessageList = memo(function ChatMessageList({
       onViewportLayout,
       onScrollBeginDrag,
       onScrollEndDrag,
+      onMomentumScrollEnd,
     ],
   );
+  const [olderSpaceIn, setOlderSpaceIn] = useState<string | null>(null);
+  if (expectsOlder && olderSpaceIn !== conversationKey) setOlderSpaceIn(conversationKey);
+  const keepsOlderSpace = hasRows && (expectsOlder || olderSpaceIn === conversationKey);
   const listHeader = (
     <>
-      {hasOlder ? (
+      {keepsOlderSpace ? (
         <View className="h-13 items-center justify-center">
           {olderLoading ? (
             <View
@@ -3037,15 +3135,17 @@ export const ChatMessageList = memo(function ChatMessageList({
         style={[motion.responseStyle, activitySpace.minHeight ? { minHeight: activitySpace.minHeight } : null]}
         onLayout={activitySpace.onLayout}
       >
-        {activityRows.map((spec) => (
-          <ChatActivityRow
-            key={spec.key}
-            spec={spec}
-            foreground={foreground ?? themeForeground}
-            muted={muted ?? themeMuted}
-            setTouchedPress={setTouchedPress}
-          />
-        ))}
+        <View style={activityConcealed ? CONCEALED : undefined}>
+          {activityRows.map((spec) => (
+            <ChatActivityRow
+              key={spec.key}
+              spec={spec}
+              foreground={foreground ?? themeForeground}
+              muted={muted ?? themeMuted}
+              setTouchedPress={setTouchedPress}
+            />
+          ))}
+        </View>
       </Animated.View>
       {silentProviderName && providerSilentMinutes !== null ? (
         <ProviderSilenceNotice provider={silentProviderName} minutes={providerSilentMinutes} />
@@ -3084,47 +3184,51 @@ export const ChatMessageList = memo(function ChatMessageList({
       onTouchStartCapture={setTouchedPress && (() => setTouchedPress(null))}
       onTouchStart={selectingMessageId ? onTouchStart : undefined}
       onTouchEnd={selectingMessageId ? onTouchEnd : undefined}
-      style={[{ flex: 1 }, historyState === "ready" ? motion.historyStyle : undefined, pullStyle]}
+      style={[{ flex: 1 }, pullStyle]}
       accessibilityElementsHidden={accessibilityHidden || (historyState === "ready" && !motion.historyVisible)}
       importantForAccessibility={
         !accessibilityHidden && (historyState !== "ready" || motion.historyVisible) ? "auto" : "no-hide-descendants"
       }
     >
-      <ChatSolidSurfaceProvider surface={solidBubbleSurface}>
-        <ChatImageViewerProvider serverId={target.serverId} images={images}>
-          <ChatTagActionsContext value={openTaggedTab}>
-            <DashboardPageLinkContext value={openDashboardPage}>
-              <HistoryShownContext value={historyState !== "ready" || motion.historyVisible}>
-                <RoutineGroupsContext value={routineGroupsState}>
-                  <KeptOpenContext value={replySession.keptOpen}>
-                    <ArrivalEntrancesContext value={entrances}>
-                      <RowContext value={rowContext}>
-                        <ChatSwipeGestureContext value={swipeGesture ?? null}>
-                          <ChatTimeRevealContext value={timeReveal}>
-                            <ChatTimesMountedContext value={timesMounted}>
-                              <ListHeaderContext value={listHeader}>
-                                <ListFooterContext value={listFooter}>
-                                  <RoutineOpenContext value={routineChat}>
-                                    <ChatEventActionsContext value={eventActions}>
-                                      <SkillSuggestionReplyContext value={skillSuggestionReply}>
-                                        <PreviewListContext value={listRef}>{list}</PreviewListContext>
-                                      </SkillSuggestionReplyContext>
-                                    </ChatEventActionsContext>
-                                  </RoutineOpenContext>
-                                </ListFooterContext>
-                              </ListHeaderContext>
-                            </ChatTimesMountedContext>
-                          </ChatTimeRevealContext>
-                        </ChatSwipeGestureContext>
-                      </RowContext>
-                    </ArrivalEntrancesContext>
-                  </KeptOpenContext>
-                </RoutineGroupsContext>
-              </HistoryShownContext>
-            </DashboardPageLinkContext>
-          </ChatTagActionsContext>
-        </ChatImageViewerProvider>
-      </ChatSolidSurfaceProvider>
+      <ChatListStage placementKey={placement.key} filled={hasRows} placed={listPlaced}>
+        <ChatSolidSurfaceProvider surface={solidBubbleSurface}>
+          <ChatImageViewerProvider serverId={target.serverId} images={images}>
+            <ChatTagActionsContext value={openTaggedTab}>
+              <DashboardPageLinkContext value={openDashboardPage}>
+                <HistoryShownContext value={historyState !== "ready" || motion.historyVisible}>
+                  <RoutineGroupsContext value={routineGroupsState}>
+                    <KeptOpenContext value={replySession.keptOpen}>
+                      <FoldToggleContext value={motion.holdPosition}>
+                        <ArrivalEntrancesContext value={entrances}>
+                          <RowContext value={rowContext}>
+                            <ChatSwipeGestureContext value={swipeGesture ?? null}>
+                              <ChatTimeRevealContext value={timeReveal}>
+                                <ChatTimesMountedContext value={timesMounted}>
+                                  <ListHeaderContext value={listHeader}>
+                                    <ListFooterContext value={listFooter}>
+                                      <RoutineOpenContext value={routineChat}>
+                                        <ChatEventActionsContext value={eventActions}>
+                                          <SkillSuggestionReplyContext value={skillSuggestionReply}>
+                                            <PreviewListContext value={listRef}>{list}</PreviewListContext>
+                                          </SkillSuggestionReplyContext>
+                                        </ChatEventActionsContext>
+                                      </RoutineOpenContext>
+                                    </ListFooterContext>
+                                  </ListHeaderContext>
+                                </ChatTimesMountedContext>
+                              </ChatTimeRevealContext>
+                            </ChatSwipeGestureContext>
+                          </RowContext>
+                        </ArrivalEntrancesContext>
+                      </FoldToggleContext>
+                    </KeptOpenContext>
+                  </RoutineGroupsContext>
+                </HistoryShownContext>
+              </DashboardPageLinkContext>
+            </ChatTagActionsContext>
+          </ChatImageViewerProvider>
+        </ChatSolidSurfaceProvider>
+      </ChatListStage>
       {messageFiles.sheet}
     </Animated.View>
   );

@@ -23,8 +23,6 @@ import {
   type ChannelSummary,
   isAttachmentSummary,
   LOCAL_SERVER_ID,
-  sameAgentModelChoice,
-  withOpenBotSource,
 } from "@openbot/contracts/ipc";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
@@ -54,6 +52,7 @@ import { createEffect, createMemo, createSignal, Match, onCleanup, onSettled, Sh
 import { useShowAcpNotes } from "../../acp-notes-preference";
 import { toAgentMessages } from "../../app-message-projection";
 import { appPort } from "../../app-port";
+import { chatLinkAddress } from "../../link-source-preference";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
@@ -73,13 +72,13 @@ import {
   laterSentChannelMessageId,
   sentChannelMessageId,
 } from "../channels/channel-conversation-rows";
+import { withThreadRequests } from "../channels/channel-threads";
 import { useChannels } from "../channels/channels-context";
 import { browserSecretVault } from "../conversation/browser-secret-vault";
 import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
 import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
-import { createAgentConversationAccess, desktopAgentMessageDeleteAccess } from "../conversation/message-delete-access";
 import {
   narrationRows,
   naturalThreadRows,
@@ -87,12 +86,11 @@ import {
   questionContextRows,
   sameRow,
 } from "../conversation/narration-rows";
+import { useServerUsageLimitAsk } from "../conversation/server-usage-limit-ask";
 import { importPastedFiles } from "../conversation/stores/composer-actions";
 import { withQuestionContext } from "../conversation/stores/scroll-store";
 import { createTurnStreamHold, heldWhileWritten } from "../conversation/turn-stream-hold";
-import { usageLimitAskFrom } from "../conversation/usage-limit-ask";
 import { openScreenAsk, screenAskAvailable } from "../screen-ask/screen-ask-preference";
-import { serverSupportsCapability } from "../servers/server-capabilities";
 import { createServerResponseStyle } from "../servers/server-personality";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
@@ -188,8 +186,7 @@ export function AgentDockHost() {
 }
 
 function createServerDock(serverId: string, options: { readWhenHidden: boolean }) {
-  const { activeAgentId, agentList, userHiddenAgentIds, agentStatus, modelOptions, updateAgent, appendUiError } =
-    useAgents();
+  const { activeAgentId, agentList, userHiddenAgentIds, appendUiError } = useAgents();
   const {
     conversations,
     markAgentMessagesRead,
@@ -225,10 +222,6 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     answerPromptRequest,
     respondToBrowserTakeoverRequest,
     queues,
-    usageLimits,
-    usageLimitedModels,
-    waitedUsageLimits,
-    setWaitedUsageLimits,
   } = useTurns();
   const { asOwn, isOwnSender } = useDockReader();
   const threadWaits = createMemo(() => threadWaitsOf(pendingPrompts(), approvals()));
@@ -273,7 +266,12 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
 
   const shownAgents = createMemo(() => agentList().filter((agent) => !userHiddenAgentIds().has(agent.id)));
   const shownChannels = createMemo(() =>
-    channels.supported() ? channels.state.channels.filter((channel) => !channel.archived) : [],
+    channels.supported()
+      ? withThreadRequests(
+          channels.state.channels.filter((channel) => !channel.archived),
+          channels.state.threads,
+        )
+      : [],
   );
   const channelWaits = createMemo(() => {
     const prompts = Object.values(pendingPrompts());
@@ -521,23 +519,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     return null;
   };
 
-  const { deletesAnyAgentMessage } = createAgentConversationAccess(desktopAgentMessageDeleteAccess(activeServer));
-  const remote = () => activeServer()?.kind === "remote";
-  const usageLimitAskFor = usageLimitAskFrom({
-    available: (agentId) =>
-      serverSupportsCapability(activeServer(), "agent-usage-limit-v1") &&
-      (!remote() || deletesAnyAgentMessage(agentId)),
-    rememberable: () => !remote(),
-    usageLimits,
-    waited: waitedUsageLimits,
-    wait: (agentId, resetsAt) => setWaitedUsageLimits((current) => ({ ...current, [agentId]: resetsAt })),
-    modelOptions,
-    providers: () => agentStatus().providers,
-    limited: (choice) => usageLimitedModels().some((held) => sameAgentModelChoice(held, choice)),
-    update: async (agentId, updates) => {
-      await updateAgent(agentId, updates);
-    },
-  });
+  const usageLimitAskFor = useServerUsageLimitAsk();
   const usageLimitAsk = (agentId: string): UsageLimitAskCardProps | undefined => {
     if (!queues()[agentId]?.deliveries.some((delivery) => delivery.status === "queued")) return undefined;
     return usageLimitAskFor(shownAgents().find((agent) => agent.id === agentId));
@@ -958,7 +940,7 @@ function WindowAgentDock(props: { serverId: string }) {
       voice={voice}
       agents={dock.agents()}
       onSelectAgent={(agentId) => selectAgent(agentId)}
-      onOpenLink={(url) => void appPort().openUrl(withOpenBotSource(url))}
+      onOpenLink={(url) => void appPort().openUrl(chatLinkAddress(url))}
       onOpenSettings={() => openAppSettings(null, "agent-dock")}
       onHide={() => setAgentDockPreference({ shown: false })}
       results={dock.results()}
@@ -1056,7 +1038,7 @@ function ScreenAgentDock(props: { serverId: string }) {
   onSettled(() => {
     const unsubscribe = agentDockPort().agentDock.onAction((action) => {
       if (action.type === "open-link") {
-        void appPort().openUrl(withOpenBotSource(action.url));
+        void appPort().openUrl(chatLinkAddress(action.url));
         return;
       }
       if (action.type === "open-settings") {

@@ -305,6 +305,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "一時停止中",
   "mobile.server.routines.status.failed": "失敗",
   "mobile.server.routines.status.completed": "完了",
+  "mobile.server.routines.zoneTime": "{city} 時間",
   "mobile.server.threads.unsupported": "このホストはスレッドに対応していません。ホストの OpenBot を更新してください。",
   "mobile.server.threads.agentLabel": "{name} とスレッドを始める",
   "mobile.server.threads.section.needsYou": "要対応",
@@ -679,6 +680,12 @@ export const messages = {
   "mobile.server.settings.memoryReviewOff": "オフ",
   "mobile.server.settings.memoryReviewTurns": { other: "{count} ターンごと" },
   "mobile.server.settings.memoryReviewLoadFailed": "メモリーの見直しの設定を読み込めませんでした。",
+  "mobile.server.settings.skillLimit": "エージェントごとのスキル数",
+  "mobile.server.settings.skillLimitDescription": "このサーバーの各エージェントが持てるスキルの数です。",
+  "mobile.server.settings.skillLimitLoadFailed": "このサーバーのスキル数の上限を読み込めませんでした。",
+  "mobile.server.settings.skillLimitSaveFailed": "スキル数の上限を保存できませんでした。もう一度お試しください。",
+  "mobile.server.settings.skillLimitUnsupported":
+    "ここでスキル数の上限を変更するには、このサーバーの OpenBot を更新してください。",
   "mobile.server.settings.skillLearning": "スキル学習",
   "mobile.server.settings.skillLearningDescription":
     "このサーバーのエージェントが学んだことをスキルとして保存するかどうか。",
@@ -872,7 +879,7 @@ export const messages = {
     "{host} は API キーとマスターパスワードを削除します。{host} のエージェントは Bitwarden からログインを入力できなくなります。",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "{host} のすべてのエージェントが、GitHub のリポジトリ、Issue、プルリクエスト、gh と git を使えます。",
+    "{host} のエージェントが、GitHub のリポジトリ、Issue、プルリクエスト、gh と git を使えます。",
   "mobile.server.connectors.github.unavailable": "このサーバーの OpenBot は GitHub を接続できません。",
   "mobile.server.connectors.github.connect": "GitHub を接続",
   "mobile.server.connectors.github.codeTitle": "このコードを GitHub に入力してください",
@@ -881,6 +888,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "コードをコピーして GitHub を開く",
   "mobile.server.connectors.github.accountTitle": "アカウント",
   "mobile.server.connectors.github.connectedAs": "@{login} として接続済み",
+  "mobile.server.connectors.github.agentsFooter":
+    "GitHub ツール、gh、git が対象です。エージェントは、実行中のコンピューターに保存された GitHub のサインイン情報を見つけられる場合があります。",
   "mobile.server.connectors.github.chooseRepositories": "リポジトリを選ぶ",
   "mobile.server.connectors.github.repositoriesFooter":
     "エージェントが使えるのは、OpenBot GitHub App がインストールされたリポジトリだけです。",
@@ -1426,6 +1435,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "{name} の変数を読み込めませんでした。",
   "mobile.server.environment.invalid": "先に名前を修正してください。",
   "mobile.server.providers.disconnect": "接続を解除",
+  "mobile.server.providers.deleteTitle": "{name} を削除",
+  "mobile.server.providers.deleteBody":
+    "OpenBot が {name} 用にダウンロードした CLI（{size}）を削除します。アカウント、サインイン、エージェントは残ります。",
   "mobile.server.providers.disconnectTitle": "{name} の接続を解除しますか？",
   "mobile.server.providers.disconnectBody":
     "OpenBot はサーバー上で {provider} からサインアウトします。エージェントは {provider} を再接続するまで待機します。",
@@ -1464,7 +1476,7 @@ export const messages = {
     "または Anthropic API キーを使います。Claude プランがなくても使えます。各リクエストはキーに請求されます。",
   "mobile.server.providers.claudePlanHint": "Claude へのサインインには、Claude Code を含む Claude プランが必要です。",
   "mobile.server.providers.museKeyInUse":
-    "Muse はサインインではなく、このキーを使います。サインインを使うには、キーを削除してください。",
+    "Muse Code はサインインではなく、このキーを使います。サインインを使うには、キーを削除してください。",
   "mobile.server.providers.sectionUse": "使用",
   "mobile.server.providers.useProvider": "{name} を使う",
   "mobile.server.providers.turnOnToUse": "{name} を使うにはオンにしてください。",
@@ -1478,12 +1490,21 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "エージェントを更新できませんでした",
   "mobile.server.acpRegistry.removeFailedTitle": "ランタイムを削除できませんでした",
   "mobile.server.acpRegistry.cancelFailedTitle": "インストールをキャンセルできませんでした",
+  "mobile.server.customProviders.tooManyModels":
+    "1 つのエンドポイントに登録できるモデルは {max} 個までです。このエンドポイントを編集して、不要なモデルを削除してください。",
   "mobile.server.customProviders.removeFailedTitle": "エンドポイントを削除できませんでした",
   "mobile.server.customProviders.unreadableUnnamed": "名前のないエンドポイント",
   "mobile.server.customProviders.unreadable":
     "OpenBot はこの保存済みエンドポイントを読み取れないため、エージェントはそのモデルを使用できません。削除してから、もう一度追加してください。",
   "mobile.server.customProviders.unreadableRemoveBody":
     "保存されたアドレス、モデル、API キーが削除されます。この操作は取り消せません。",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot は保存済みエンドポイントのファイルを読み取れないため、エージェントはそのモデルを使用できません。新しいリストを開始してから、エンドポイントをもう一度追加してください。古いファイルは OpenBot が保管します。",
+  "mobile.server.customProviders.newList": "新しいリストを開始",
+  "mobile.server.customProviders.newListTitle": "新しいリストを開始しますか？",
+  "mobile.server.customProviders.newListBody":
+    "新しいリストは空のため、エンドポイントと API キーをもう一度追加する必要があります。古いファイルは OpenBot が保管します。",
+  "mobile.server.customProviders.newListFailed": "新しいリストを開始できませんでした。",
   "mobile.server.mcp.unsupported": "ここで MCP サーバーを管理するには、このサーバーの OpenBot を更新してください。",
   "mobile.server.mcp.accessUnsupported":
     "MCP サーバーを受け取る相手を選ぶには、このサーバーの OpenBot を更新してください。",
@@ -1503,7 +1524,7 @@ export const messages = {
   "mobile.server.mcp.stdioDescription": "サーバーは、サーバーのコンピューターでこのコマンドを起動します。",
   "mobile.server.mcp.httpDescription": "すべてのプロバイダーが HTTP MCP サーバーを使えます。",
   "mobile.server.mcp.providerLimit":
-    "Claude と Codex のみ: 作業ディレクトリがあるサーバーは、ほかのプロバイダーには渡されません。",
+    "一部のプロバイダーは作業ディレクトリでサーバーを起動できないため、このサーバーは渡されません。",
   "mobile.server.mcp.command": "コマンド",
   "mobile.server.mcp.commandHint": "プログラムだけを入力します。続く語は引数に入力してください。",
   "mobile.server.mcp.arguments": "引数",
@@ -1637,6 +1658,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "合計",
   "mobile.server.planLimits.window.cursorModels": "Cursor モデル",
   "mobile.server.planLimits.window.otherModels": "その他のモデル",
+  "mobile.server.planLimits.money.balance": "残高",
+  "mobile.server.planLimits.money.spentThisMonth": "今月の利用額",
   "mobile.server.settings.updates": "アップデート",
   "mobile.server.settings.updateAvailable": "アップデートあり",
   "mobile.server.route.updates": "アップデート",
@@ -2095,6 +2118,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "残高",
   "mobile.server.googleApps.addCredits": "クレジットを追加",
   "mobile.server.googleApps.addCreditsHint": "アカウントのクレジットをこのサーバーに移します。",
+  "mobile.server.googleApps.noBuyInApp": "アプリ内ではクレジットを購入できません。",
   "mobile.server.googleApps.limitSection": "月間クレジット上限",
   "mobile.server.googleApps.limit": "月間クレジット上限",
   "mobile.server.googleApps.limitAmount": "上限",

@@ -153,6 +153,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "שימוש",
   "settings.externalLinks.fallback.title": "לא ניתן לפתוח את {name}",
   "settings.externalLinks.fallback.description": "הקישור נפתח בדפדפן ברירת המחדל.",
+  "settings.linkSource.title": "לספר לאתרים שהגעת מ-OpenBot",
+  "settings.linkSource.description": "מוסיף utm_source=openbot לקישורי אינטרנט שנפתחים מצ'אט.",
   "settings.sendShortcut.title": "קיצור שליחה",
   "settings.sendShortcut.description": "בחירת המקשים ששולחים הודעה במכשיר ובדפדפן הזה.",
   "settings.chatOrder.description":
@@ -211,6 +213,12 @@ export const messages = {
     other: "שינוי {count} סוכנים",
   },
   "settings.agentModels.newModel": "מודל חדש",
+  "settings.agentModels.keepEffort": "שמירה על הנוכחי",
+  "settings.agentModels.effortReplaced": {
+    one: "סוכן {count} יעבור ל־{effort}, כי ל־{model} אין את רמת המאמץ הנוכחית שלו.",
+    two: "{count} סוכנים יעברו ל־{effort}, כי ל־{model} אין את רמת המאמץ הנוכחית שלהם.",
+    other: "{count} סוכנים יעברו ל־{effort}, כי ל־{model} אין את רמת המאמץ הנוכחית שלהם.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "סוכן {count} כבר משתמש בו.",
     two: "{count} סוכנים כבר משתמשים בו.",
@@ -401,11 +409,14 @@ export const messages = {
   "settings.notch.xwayland.title": "נדרשת הפעלה מחדש",
   "settings.notch.xwayland.description":
     "ב-Wayland, ‏OpenBot צריך להשתמש ב-XWayland כדי להציג את ה-Dynamic Island מעל אפליקציות אחרות. עד אז, האי לא מוצג.",
+  "settings.notch.xwayland.unsupportedTitle": "לא מוצג בשולחן העבודה הזה",
   "settings.notch.xwayland.unsupported":
     "בשולחן העבודה הזה של Wayland, ה-Dynamic Island לא יכול להופיע מעל אפליקציות אחרות.",
   "settings.notch.xwayland.restart": "הפעלה מחדש",
   "settings.notch.idle.title": "הצגת האי במצב סרק",
   "settings.notch.idle.description": "הצגת הלוגו של OpenBot וברכה כשאין סטטוס פעיל.",
+  "settings.notch.idle.descriptionNotch":
+    "הצגת הלוגו של OpenBot וברכה כשאין סטטוס פעיל. בתצוגה עם חריץ, הזזת המצביע אל החריץ מציגה אותם.",
   "settings.notch.displays.title": "הצגה בתצוגות נוספות",
   "settings.notch.displays.description": "הצגת Dynamic Island בתצוגות חיצוניות מחוברות.",
   "settings.notch.haptics.title": "משוב haptic",
@@ -953,8 +964,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "לחץ על המקשים",
   "settings.voice.talkKey.refused": "הוסף עוד מקש",
   "settings.voice.talkKey.reset": "איפוס",
+  "settings.voice.talkKey.typesNote":
+    "המקש הזה מקליד טקסט. הוא לא מתחיל דיבור כשהסמן נמצא בתיבת טקסט. הוסף עוד מקש, כמו Ctrl, או אפס אותו.",
+  "settings.voice.talkKey.pressesNote":
+    "המקש הזה מקליד טקסט ולוחץ על כפתורים. הוא לא מתחיל דיבור כשהסמן נמצא בתיבת טקסט או על כפתור. הוסף עוד מקש, כמו Ctrl, או אפס אותו.",
   "settings.tab.keyboard.title": "מקלדת",
   "settings.tab.keyboard.description": "שנו את קיצורי המקלדת במכשיר הזה.",
+  "settings.tab.readAloud.title": "הקראה",
+  "settings.tab.readAloud.description": "האזנה לטקסט שבחרתם בכל יישום במחשב הזה.",
+  "settings.readAloud.voice.title": "קול ההקראה",
+  "settings.readAloud.cloudNotice":
+    "הטקסט המוקרא נשלח מ-OpenBot אל {provider}. לפני כן מוסרים ממנו סיסמאות ומפתחות API מזוהים.",
+  "settings.readAloud.checkKey": "יש לבדוק את מפתח ה-API של {provider} בהגדרות > הקראה.",
+  "settings.readAloud.keepLoaded.title": "השארת המודל טעון",
+  "settings.readAloud.keepLoaded.description": "ההקראה מתחילה מהר יותר, אבל OpenBot משתמש ביותר זיכרון.",
   "settings.shortcuts.section": "קיצורים",
   "settings.shortcuts.fixed.section": "קיצורים קבועים",
   "settings.shortcuts.command.readSelection": "הקראת הטקסט שנבחר",

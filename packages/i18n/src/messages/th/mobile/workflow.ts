@@ -230,6 +230,9 @@ export const messages = {
   "mobile.workflow.run.hideOutput": "ซ่อนเอาต์พุต",
   "mobile.workflow.run.answerYes": "คำตอบ: ใช่",
   "mobile.workflow.run.answerNo": "คำตอบ: ไม่ใช่",
+  "mobile.workflow.run.startWaitRetry": "{provider} ไม่เริ่มทำงาน OpenBot จะลองอีกครั้งเวลา {time}",
+  "mobile.workflow.run.startWaitNotReady":
+    "{provider} ยังไม่พร้อม ขั้นตอนนี้จะเริ่มเมื่อ {provider} พร้อม หากต้องการตรวจสอบ ให้เปิด “ผู้ให้บริการ” บนคอมพิวเตอร์ที่รัน OpenBot",
   "mobile.workflow.run.inputShortened": "ข้อมูลนำเข้ายาวเกินไป ขั้นตอนนี้ได้รับไม่ครบ",
   "mobile.workflow.run.approve": "อนุมัติ",
   "mobile.workflow.run.decline": "ปฏิเสธ",
@@ -290,7 +293,7 @@ export const messages = {
   "mobile.workflow.github.event.issue.closed": "ปิด issue",
   "mobile.workflow.github.event.issue.labeled": "ติดป้ายกำกับ issue",
   "mobile.workflow.github.event.pr.opened": "เปิด pull request",
-  "mobile.workflow.github.event.pr.updated": "คอมมิตใหม่",
+  "mobile.workflow.github.event.pr.updated": "คอมมิตใหม่ใน pull request",
   "mobile.workflow.github.event.pr.reviewRequested": "ขอรีวิว",
   "mobile.workflow.github.event.pr.reviewSubmitted": "ส่งรีวิวแล้ว",
   "mobile.workflow.github.event.pr.checksFailed": "การตรวจสอบล้มเหลว",

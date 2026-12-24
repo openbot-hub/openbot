@@ -7,11 +7,16 @@ import { join, resolve } from "node:path";
 import { Boom } from "@hapi/boom";
 import {
   DEFAULT_WHATSAPP_FAILURE_NOTICES,
+  decodeHostWhatsAppOverview,
   type MessagingConnection,
   NO_ANSWER_NOTICE_ITEM_TYPE,
   type WhatsAppLinkState,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import {
+  WHATSAPP_CONNECTOR_CODECS,
+  WHATSAPP_CONNECTOR_ROUTES,
+} from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
 import { sourceText, sourceTranslateFor, type TranslatedLocale } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
 import {
@@ -37,6 +42,7 @@ import {
 import { makeOpenBotSignalRepository } from "@openbot/whatsapp/signal-repository";
 import { gc } from "bun";
 import { Effect, Scope } from "effect";
+import { deliveryPromptInput } from "../src/backend/agent/delivery-content";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
@@ -65,6 +71,7 @@ import { RoutineResultStore } from "../src/backend/routine-results/routine-resul
 import { createRoutineResults, resultText } from "../src/backend/routine-results/routine-results";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { parseStartWhatsAppLinkInput, parseWhatsAppSenderInput } from "../src/main/ipc/messaging-inputs";
+import { decodeWhatsAppOverviewReply } from "../src/preload/messaging-decoding";
 
 const reactionsOnly = process.argv.includes("--reactions-only");
 const OUT = resolve(
@@ -101,6 +108,10 @@ const MEXICO_ACCOUNT = "5215512345678";
 const GROUP = "120363000000000001@g.us";
 const OTHER_GROUP = "120363000000000002@g.us";
 const HANDOFF_GROUP = "120363000000029430@g.us";
+const MEMBER = "48600100900";
+const MEMBER_LID = "888001";
+const FRIEND_LID = "888002";
+const HIDDEN_LID = "200123456789012";
 const PAIRING_CODE: string = "ABCD1234";
 const lidDirectId = "IN-LID-DIRECT";
 const NOTE_ONLY_RULE = "say only that you left a note";
@@ -287,11 +298,14 @@ class FakeSocket implements WhatsAppSocket {
   }
 
   async groupFetchAllParticipating() {
-    return { [GROUP]: group(GROUP, "Team"), [OTHER_GROUP]: group(OTHER_GROUP, "Family") };
+    return {
+      [GROUP]: group(GROUP, "Team", this.#phone.members),
+      [OTHER_GROUP]: group(OTHER_GROUP, "Family"),
+    };
   }
 
   async groupMetadata(jid: string): Promise<GroupMetadata> {
-    return group(jid, jid === GROUP ? "Team" : "Family");
+    return jid === GROUP ? group(GROUP, "Team", this.#phone.members) : group(jid, "Family");
   }
 
   async onWhatsApp(...phoneNumbers: string[]) {
@@ -314,6 +328,7 @@ class FakePhone {
   readonly refused = new Map<string, string>();
   readonly noAccount = new Set<string>();
   readonly lookups: string[] = [];
+  members: GroupMetadata["participants"] = [];
   lookupFails = false;
   dropNext: string | null = null;
   dropText: string | null = null;
@@ -360,8 +375,8 @@ class FakePhone {
   }
 }
 
-function group(id: string, subject: string): GroupMetadata {
-  return { id, owner: undefined, subject, participants: [] };
+function group(id: string, subject: string, participants: GroupMetadata["participants"] = []): GroupMetadata {
+  return { id, owner: undefined, subject, participants };
 }
 
 let counter = 0;
@@ -588,10 +603,17 @@ interface HistoryRead {
     author: string;
     sentAt: string;
     text: string;
-    files?: { name: string; path?: string }[];
+    files?: { name: string; path?: string; note?: string }[];
     direction?: "incoming" | "outgoing";
   }[];
   note: string;
+}
+
+const DOWNLOAD_FAILED_NOTE = "not saved: the download failed; the sender can send it again";
+
+function savedFileNote(agents: AgentService, chat: string, messageId: string): string | undefined {
+  return agents.messaging.history.recent(connectionId(agents), chat, null, 200).find((entry) => entry.id === messageId)
+    ?.files?.[0]?.note;
 }
 
 async function readHistory(
@@ -2170,6 +2192,100 @@ async function run() {
       },
     );
 
+    await reactionStep(
+      "blocked teammate result: only the owner's own chat gets the teammate's step (#24724)",
+      async () => {
+        const personal = messaging.whatsappOverview().accounts[0]?.ownNumber === true;
+        const helper = await runCauseEffect(
+          agents.createAgentProfile({
+            name: "Approval Helper",
+            description: "Helps the orchestrator.",
+            avatarSeed: "approval-helper",
+            avatarHue: null,
+          }),
+        );
+        const contact = `${MENU_CONTACT}@s.whatsapp.net`;
+        const agentId = agents.messaging.store.linkByKey(connectionId(agents), contact, "dm")?.agentId;
+        assert.ok(agentId, "The contact has no conversation.");
+        const resultPrompt = async (chat: string, authorId: string, isDirect: boolean) => {
+          const link = agents.messaging.store.ensureLink({
+            connectionId: connectionId(agents),
+            agentId,
+            platformChannelId: chat,
+            threadKey: isDirect ? "dm" : "approval-24724",
+            isDirect,
+            title: "Approval",
+          });
+          const asked = await runCauseEffect(
+            mailbox.enqueue({
+              sender: { kind: "agent", agentId },
+              recipientAgentIds: [helper.id],
+              text: "Post the video.",
+              messagingReturn: {
+                linkId: link.linkId,
+                authorId,
+                authorName: "Ana",
+                platformMessageId: "approval-24724",
+              },
+            }),
+          );
+          const answered = await runCauseEffect(
+            mailbox.enqueue({
+              sender: { kind: "agent", agentId: helper.id },
+              recipientAgentIds: [agentId],
+              text: 'Status: blocked\nUnblock: Open Approval Helper in OpenBot and send "Post the video draft".',
+              replyToMessageId: asked.messageId,
+              expectsReply: false,
+            }),
+          );
+          const answerId = answered.deliveries[0]?.id;
+          const delivery = mailbox
+            .unresolvedMessagingDeliveries(link.linkId)
+            .find((entry) => entry.delivery.id === answerId)?.delivery;
+          assert.ok(delivery, "The teammate's answer does not return to the chat.");
+          const input = deliveryPromptInput(
+            { delivery, managedAttachments: [] },
+            {
+              agentNames: new Map([[helper.id, "Approval Helper"]]),
+              snapshot: database.readConversation(agentId, link.threadId),
+              routineRun: null,
+              externalChat: agents.messaging.chatReader(delivery.id),
+            },
+          );
+          for (const { id } of [...asked.deliveries, ...answered.deliveries]) {
+            await runCauseEffect(mailbox.markStarting(id));
+            await runCauseEffect(mailbox.markTerminal(id, "completed", null));
+          }
+          return input.map((item) => (item.type === "text" ? item.text : "")).join("\n");
+        };
+        const givesStep = "give that step with the teammate's name and the exact message";
+        const saysApproval = "the OpenBot user can approve it in the OpenBot app";
+        const staysQuiet = "answer only NO_REPLY, unless your instructions say what to answer";
+        const rules = (prompt: string) => [givesStep, saysApproval, staysQuiet].filter((rule) => prompt.includes(rule));
+        try {
+          const results: Record<string, string[]> = {};
+          for (const ownNumber of [false, true]) {
+            await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, ownNumber));
+            const number = ownNumber ? "personal number" : "separate number";
+            results[`${number}, own chat`] = rules(await resultPrompt(OWNER_JID, OWNER, true));
+            results[`${number}, contact`] = rules(await resultPrompt(contact, MENU_CONTACT, true));
+            results[`${number}, group`] = rules(await resultPrompt(HANDOFF_GROUP, OWNER, false));
+          }
+          assert.deepEqual(results, {
+            "separate number, own chat": [givesStep],
+            "separate number, contact": [saysApproval],
+            "separate number, group": [saysApproval],
+            "personal number, own chat": [givesStep],
+            "personal number, contact": [staysQuiet],
+            "personal number, group": [saysApproval],
+          });
+          return results;
+        } finally {
+          await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, personal));
+        }
+      },
+    );
+
     await reactionStep("WhatsApp failure notices go to the selected chat of the linked number (#34326)", async () => {
       const personal = messaging.whatsappOverview().accounts[0]?.ownNumber === true;
       const settings = () => messaging.whatsappOverview().accounts[0]?.failureNotices;
@@ -2546,6 +2662,10 @@ async function run() {
           agents.messaging.history.recent(id, GROUP, null, 200).find((entry) => entry.id === messageId)?.text;
         phone.current().receive([fileMessage("IN-KEEP-1", "first.txt"), fileMessage("IN-KEEP-2", "second.txt")]);
         await until(() => savedText("IN-KEEP-2"), "the two saved file messages");
+        await until(
+          () => savedFileNote(agents, GROUP, "IN-KEEP-1") && savedFileNote(agents, GROUP, "IN-KEEP-2"),
+          "the notes of the two failed downloads",
+        );
         const folder = runtime.filesPath(id);
         mkdirSync(folder, { recursive: true });
         const first = join(folder, "copy-first.txt");
@@ -2598,7 +2718,7 @@ async function run() {
     );
 
     await step(
-      "saved history: a group message without a mention is saved with its file, and query and before find it",
+      "saved history: a group message without a mention is saved with its file, a file that was not saved has the reason, and query and before find it",
       async () => {
         const id = connectionId(agents);
         const fileMessage: WAMessage = {
@@ -2609,11 +2729,21 @@ async function run() {
           messageTimestamp: Math.floor(Date.now() / 1_000),
           pushName: "Ewa",
         };
-        phone.current().receive([fileMessage]);
-        await until(
-          () => agents.messaging.history.recent(id, GROUP, null, 50).some((entry) => entry.id === "IN-FILE"),
-          "the saved file message",
-        );
+        const largeMessage: WAMessage = {
+          key: { remoteJid: GROUP, fromMe: false, id: "IN-LARGE", participant: `${FRIEND}@s.whatsapp.net` },
+          message: {
+            documentMessage: { fileName: "IMG_0001.MOV", mimetype: "video/quicktime", fileLength: 600 * 1024 ** 2 },
+          },
+          messageTimestamp: Math.floor(Date.now() / 1_000),
+          pushName: "Ewa",
+        };
+        phone.current().receive([fileMessage, largeMessage]);
+        await until(() => savedFileNote(agents, GROUP, "IN-FILE"), "the note of the failed download");
+        assert.equal(received(agents, GROUP, "IN-LARGE"), false, "A group message without a mention started work.");
+        const large = await readHistory(agents, { place: GROUP, query: "IMG_0001" });
+        assert.deepEqual(large.messages[0]?.files, [
+          { name: "IMG_0001.MOV", note: "not saved: larger than the 100 MB limit" },
+        ]);
         assert.equal(received(agents, GROUP, "IN-FILE"), false, "A group message without a mention started work.");
         const all = await readHistory(agents, { place: GROUP });
         const texts = all.messages.map((entry) => entry.text);
@@ -2626,7 +2756,7 @@ async function run() {
         );
         const byAuthor = await readHistory(agents, { place: GROUP, query: "ewa plan" });
         assert.equal(byAuthor.messages.length, 1, "The query did not match the author and the text.");
-        assert.deepEqual(byAuthor.messages[0]?.files, [{ name: "plan.pdf" }]);
+        assert.deepEqual(byAuthor.messages[0]?.files, [{ name: "plan.pdf", note: DOWNLOAD_FAILED_NOTE }]);
         const early = await readHistory(agents, { place: GROUP, before: "2000-01-01T00:00:00Z" });
         assert.equal(early.messages.length, 0, "before did not limit the read.");
         const late = await readHistory(agents, { place: GROUP, before: "2999-01-01T00:00:00+02:00" });
@@ -2984,6 +3114,121 @@ async function run() {
         );
         assert.equal(otherMention, null, "A mention of another member started work.");
         return { ownMention: ownMention.message.text, otherMention: null };
+      },
+    );
+
+    await step(
+      "message kinds: wrapped text, stickers, places and polls read as text, control kinds are skipped, other kinds are labeled in the history only (#25818)",
+      async () => {
+        const chats = new WhatsAppChatState();
+        const context = {
+          me: { number: OWNER, lid: null },
+          openedAt: Date.now(),
+          now: Date.now(),
+          rules: {
+            ownNumber: true,
+            contacts: new Map([[FRIEND, "Friend"]]),
+            groups: new Set([GROUP]),
+            readOnly: new Set([GROUP]),
+            everyMessage: new Set<string>(),
+          },
+          chats,
+          isOwnPost: () => false,
+          threadOf: () => null,
+          numberForLid: async () => null,
+        };
+        const longQuestion = `Which day suits you ${"best ".repeat(30)}?`;
+        const longOptions = Array.from({ length: 12 }, (_, index) => `Option ${index + 1} on a normal weekday`);
+        const kinds: Record<string, proto.IMessage> = {
+          groupMention: {
+            groupMentionedMessage: { message: { extendedTextMessage: { text: "@everyone meeting at 5" } } },
+          },
+          botInvoke: { botInvokeMessage: { message: { conversation: "@Meta AI what is the weather?" } } },
+          sticker: { stickerMessage: { mimetype: "image/webp" } },
+          place: { locationMessage: { name: "Cafe", degreesLatitude: 52.2, degreesLongitude: 21 } },
+          poll: {
+            pollCreationMessageV3: { name: "Lunch?", options: [{ optionName: "Pizza" }, { optionName: "Sushi" }] },
+          },
+          longPoll: {
+            pollCreationMessageV3: { name: longQuestion, options: longOptions.map((optionName) => ({ optionName })) },
+          },
+          event: { eventMessage: { name: "Party" } },
+          phoneOnly: { placeholderMessage: { type: 0 } },
+          vote: { pollUpdateMessage: {} },
+          album: { albumMessage: { expectedImageCount: 2 } },
+          senderKey: { senderKeyDistributionMessage: { groupId: GROUP }, messageContextInfo: {} },
+          wrappedPhoto: {
+            groupMentionedMessage: { message: { imageMessage: { caption: "the menu", mimetype: "image/jpeg" } } },
+          },
+        };
+        const saved: Record<string, string | null> = {};
+        for (const [id, content] of Object.entries(kinds)) {
+          const event = await whatsAppInbound(
+            {
+              key: { remoteJid: GROUP, fromMe: false, id, participant: `${FRIEND}@s.whatsapp.net` },
+              message: content,
+              messageTimestamp: Math.floor(Date.now() / 1_000),
+              pushName: "Friend",
+            },
+            context,
+          );
+          assert.equal(event, null, `A read-only group message (${id}) started work.`);
+          saved[id] = chats.recent(GROUP, null, 50).find((entry) => entry.id === id)?.text ?? null;
+        }
+        assert.deepEqual(saved, {
+          groupMention: "@everyone meeting at 5",
+          botInvoke: "@Meta AI what is the weather?",
+          sticker: "[Sticker]",
+          place: "[Location: Cafe 52.2,21]",
+          poll: "[Poll: Lunch? Options: Pizza, Sushi]",
+          longPoll: `[Poll: ${longQuestion} Options: ${longOptions.join(", ")}]`,
+          event: "[A WhatsApp message that OpenBot cannot read]",
+          phoneOnly: "[A WhatsApp message that OpenBot cannot read]",
+          vote: null,
+          album: null,
+          senderKey: null,
+          wrappedPhoto: "the menu",
+        });
+        assert.ok(
+          chats.media(`${GROUP}|wrappedPhoto`)?.message?.imageMessage,
+          "A wrapped photo was kept without its opened content, so its download fails.",
+        );
+        const direct = (id: string, content: proto.IMessage) =>
+          whatsAppInbound(
+            {
+              key: { remoteJid: `${FRIEND}@s.whatsapp.net`, fromMe: false, id },
+              message: content,
+              messageTimestamp: Math.floor(Date.now() / 1_000),
+              pushName: "Friend",
+            },
+            context,
+          );
+        const sticker = await direct("DM-STICKER", { stickerMessage: { mimetype: "image/webp" } });
+        assert.ok(sticker?.type === "message", "A sticker from an allowed contact did not reach the agent.");
+        assert.equal(sticker.message.text, "[Sticker]");
+        const quote = await direct("DM-QUOTE", {
+          extendedTextMessage: {
+            text: "what is on this photo?",
+            contextInfo: {
+              stanzaId: "DM-WRAPPED-PHOTO",
+              participant: `${FRIEND}@s.whatsapp.net`,
+              quotedMessage: { groupMentionedMessage: { message: { imageMessage: { mimetype: "image/jpeg" } } } },
+            },
+          },
+        });
+        assert.ok(quote?.type === "message", "A reply from an allowed contact did not reach the agent.");
+        assert.equal(quote.message.replyTo?.files?.length, 1, "The quoted wrapped photo was not listed.");
+        assert.ok(
+          chats.media(`${FRIEND}@s.whatsapp.net|DM-WRAPPED-PHOTO`)?.message?.imageMessage,
+          "A quoted wrapped photo was kept without its opened content, so its download fails.",
+        );
+        const unknown = await direct("DM-EVENT", { eventMessage: { name: "Party" } });
+        assert.equal(unknown, null, "A message that OpenBot cannot read started an agent turn.");
+        assert.equal(
+          chats.recent(`${FRIEND}@s.whatsapp.net`, null, 10).find((entry) => entry.id === "DM-EVENT")?.text,
+          "[A WhatsApp message that OpenBot cannot read]",
+        );
+        return { saved, direct: { sticker: sticker.message.text, unknown: null } };
       },
     );
 
@@ -3515,6 +3760,63 @@ async function run() {
       assert.deepEqual(answer.content.mentions, [`${FRIEND}@s.whatsapp.net`], "The answer did not list the person.");
       return { mentions: answer.content.mentions };
     });
+
+    await step(
+      "adapter: a group mention by phone number or LID notifies the member with the group's id (#26278)",
+      async () => {
+        const values = credentials.get(connectionId(agents));
+        assert.ok(values);
+        const adapter = whatsAppDriver({ runtime }).createAdapter(values, {
+          connectionId: "whatsapp-e2e",
+          rateLimited: () => {},
+        });
+        await runCauseEffect(adapter.identify());
+        phone.members = [
+          { id: `${MEMBER_LID}@lid`, phoneNumber: `${MEMBER}@s.whatsapp.net` },
+          { id: `${HIDDEN_LID}@lid` },
+          { id: LID_FRIEND_CHAT },
+          { id: `${FRIEND}@s.whatsapp.net`, lid: `${FRIEND_LID}@lid` },
+        ];
+        await runCauseEffect(messaging.listWhatsAppGroups(OWNER));
+        try {
+          const target = { platformChannelId: GROUP, replyThreadId: null };
+          const sentFrom = phone.sent.length;
+          const text = `Hi @${MEMBER}, @${HIDDEN_LID}, @${LID_FRIEND}, @${FRIEND_LID} and @${STRANGER}. Run \`ping @${HIDDEN_LID}\`.`;
+          const postId = await runCauseEffect(adapter.post(target, { text }));
+          const answerId = await runCauseEffect(adapter.postAnswer(target, text, null));
+          const expectedText = `Hi @${MEMBER_LID}, @${HIDDEN_LID}, @999123, @${FRIEND} and @${STRANGER}. Run \`ping @${HIDDEN_LID}\`.`;
+          const expectedMentions = [
+            `${MEMBER_LID}@lid`,
+            `${HIDDEN_LID}@lid`,
+            LID_FRIEND_CHAT,
+            `${FRIEND}@s.whatsapp.net`,
+          ];
+          const sent = phone.sent.slice(sentFrom);
+          for (const id of [postId, answerId]) {
+            const entry = sent.find((candidate) => candidate.id === id);
+            assert.ok(entry && "text" in entry.content && "mentions" in entry.content, "The group post was not sent.");
+            assert.equal(entry.content.text, expectedText, "The tags do not show the ids that the group uses.");
+            assert.deepEqual(entry.content.mentions, expectedMentions, "The group post did not notify each member.");
+          }
+          const joined = { id: `${STRANGER}@s.whatsapp.net` };
+          phone.members = [...phone.members, joined];
+          phone.current().emit("group-participants.update", {
+            id: GROUP,
+            author: OWNER_JID,
+            participants: [joined],
+            action: "add",
+          });
+          const joinedId = await runCauseEffect(adapter.post(target, { text: `Welcome @${STRANGER}` }));
+          const welcome = phone.sent.find((entry) => entry.id === joinedId);
+          assert.ok(welcome && "mentions" in welcome.content, "A person who just joined got no notification.");
+          assert.deepEqual(welcome.content.mentions, [joined.id], "A person who just joined got no notification.");
+          return { text: expectedText, mentions: expectedMentions, joined: welcome.content.mentions };
+        } finally {
+          phone.members = [];
+          await runCauseEffect(messaging.listWhatsAppGroups(OWNER));
+        }
+      },
+    );
 
     await step(
       "unconfirmed post: messaging_post fails, its files still go, the chat history keeps it, a reply finds it (#17557)",
@@ -4136,6 +4438,61 @@ async function run() {
       assert.equal(phone.reactedTo(quiet.key.id), false, "A number with reactions off got a reaction.");
       return { quietReactions: 0 };
     });
+
+    await step(
+      "overview: a long profile name and a saved sender out of the limits keep the number and its Disconnect (#22774)",
+      async () => {
+        const id = connectionId(agents);
+        const store = agents.messaging.store;
+        const before = store.connection(id);
+        assert.ok(before, "No WhatsApp connection row.");
+        const longName = "Ł".repeat(400);
+        const lidSender = "999124@lid";
+        const longSender = "48600100999";
+        const emojiName = `${"a".repeat(255)}😀`;
+        store.updateConnection(id, {
+          workspaceName: `${longName} (+•••••••0200)`,
+          orchestratorAgentId: null,
+          lastErrorCode: "invalid_token",
+        });
+        store.addAllowedSender(id, { id: lidSender, kind: "contact", name: "LID contact" });
+        store.addAllowedSender(id, { id: longSender, kind: "contact", name: emojiName });
+        try {
+          const overview = messaging.whatsappOverview();
+          const codec = WHATSAPP_CONNECTOR_CODECS.get(WHATSAPP_CONNECTOR_ROUTES.overview);
+          assert.ok(codec, "No Team API codec for the WhatsApp overview.");
+          const views = {
+            desktop: decodeWhatsAppOverviewReply(overview),
+            teamApi: decodeHostWhatsAppOverview(codec.response(200, overview)),
+          };
+          for (const [surface, view] of Object.entries(views)) {
+            const row = view.connections.find((candidate) => candidate.workspaceId === OWNER);
+            assert.ok(row, `${surface}: the number is not in the overview, so Disconnect does not show.`);
+            assert.ok(row.workspaceName.length <= 256, `${surface}: the number name is not cut.`);
+            assert.ok(row.workspaceName.startsWith("ŁŁŁ"), `${surface}: the number name was lost.`);
+            const senders = view.accounts.find((account) => account.workspaceId === OWNER)?.allowedSenders ?? [];
+            assert.ok(!senders.some((sender) => sender.id === lidSender), `${surface}: a sender with a bad id shows.`);
+            assert.equal(
+              senders.find((sender) => sender.id === longSender)?.name,
+              "a".repeat(255),
+              `${surface}: a long name is not cut before its emoji.`,
+            );
+          }
+          return {
+            name: views.desktop.connections[0]?.workspaceName.length,
+            senders: views.teamApi.accounts[0]?.allowedSenders.length,
+          };
+        } finally {
+          store.removeAllowedSender(id, lidSender);
+          store.removeAllowedSender(id, longSender);
+          store.updateConnection(id, {
+            workspaceName: before.workspaceName,
+            orchestratorAgentId: before.orchestratorAgentId,
+            lastErrorCode: before.lastErrorCode,
+          });
+        }
+      },
+    );
 
     await step(
       "saved history: the messages stay after a restart, and one older than 90 days goes with its file",

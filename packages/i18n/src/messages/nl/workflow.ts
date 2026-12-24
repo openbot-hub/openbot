@@ -78,6 +78,9 @@ export const messages = {
   "workflow.node.result.title": "Resultaat",
   "workflow.node.result.copy": "Resultaat kopiëren",
   "workflow.node.result.empty": "Geen uitvoer",
+  "workflow.node.startWait.retry": "{provider} is niet gestart. OpenBot probeert het om {time} opnieuw.",
+  "workflow.node.startWait.notReady":
+    "{provider} is niet klaar voor gebruik. Deze stap start zodra {provider} klaar is. Open Aanbieders op de computer waarop OpenBot draait om dit te controleren.",
   "workflow.node.result.inputShortened": "De invoer was te lang. Deze stap kreeg niet alles.",
   "workflow.node.result.yes": "Ja",
   "workflow.node.result.no": "Nee",
@@ -389,7 +392,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "Issue gesloten",
   "workflow.github.event.issue.labeled": "Issue gelabeld",
   "workflow.github.event.pr.opened": "Pull request geopend",
-  "workflow.github.event.pr.updated": "Nieuwe commits",
+  "workflow.github.event.pr.updated": "Pull request-commits",
   "workflow.github.event.pr.reviewRequested": "Review gevraagd",
   "workflow.github.event.pr.reviewSubmitted": "Review ingediend",
   "workflow.github.event.pr.checksFailed": "Checks mislukt",

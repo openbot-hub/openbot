@@ -1244,6 +1244,23 @@ textarea {
   white-space: nowrap;
 }
 
+.server-menu-text {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.server-menu-location {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  white-space: normal;
+}
+
+.server-menu.ui-action-menu .server-menu-row:has(.server-menu-location) {
+  height: auto;
+}
+
 .server-menu-muted {
   flex: 0 0 auto;
   color: var(--openbot-text-secondary);
@@ -1674,12 +1691,10 @@ textarea {
   flex-direction: column;
   overflow-x: hidden;
   overflow-y: auto;
+  margin-inline-end: 8px;
   padding: 4px 4px 0;
-  scrollbar-width: none;
-}
-
-.agent-list::-webkit-scrollbar {
-  display: none;
+  scrollbar-color: color-mix(in srgb, var(--openbot-text-primary) 24%, transparent) transparent;
+  scrollbar-width: thin;
 }
 
 .agent-list-content {
@@ -3217,7 +3232,9 @@ textarea {
 .sidebar-compact .agent-list {
   --agent-list-fade-size: 32px;
 
+  margin-inline-end: 0;
   padding-inline: 12px;
+  scrollbar-width: none;
 }
 
 .sidebar-compact .sidebar-chat-group {

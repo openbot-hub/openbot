@@ -74,7 +74,9 @@ function tool(toolCallId: string, status: "in_progress" | "completed", rawOutput
   ];
 }
 
-function childStatus(session: Session, childSessionId: string, status: "created" | "completed"): void {
+type ChildFields = { type: "status"; status: "created" | "completed" } | { type: "update"; update: SessionUpdate };
+
+function childUpdate(session: Session, childSessionId: string, fields: ChildFields): void {
   if (!session.followsChildren) return;
   const params = {
     rootSessionId: session.id,
@@ -82,10 +84,27 @@ function childStatus(session: Session, childSessionId: string, status: "created"
     parentSessionId: session.id,
     depth: 1,
     title: "Index the repository",
-    type: "status",
-    status,
+    ...fields,
   };
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", method: CHILD_METHOD, params })}${NL}`);
+}
+
+function childStatus(session: Session, childSessionId: string, status: "created" | "completed"): void {
+  childUpdate(session, childSessionId, { type: "status", status });
+}
+
+function childAnswer(session: Session, childSessionId: string, answer: string): void {
+  childUpdate(session, childSessionId, { type: "update", update: text("child_answer", answer) });
+}
+
+function childResult(session: Session, childSessionId: string, status: "completed" | "failed"): void {
+  const toolCallId = `${childSessionId}:result_${status}`;
+  const call = { sessionUpdate: "tool_call", toolCallId, title: "structured_output", status: "pending" } as const;
+  childUpdate(session, childSessionId, { type: "update", update: { ...call, name: "structured_output" } });
+  childUpdate(session, childSessionId, {
+    type: "update",
+    update: { sessionUpdate: "tool_call_update", toolCallId, status },
+  });
 }
 
 function send(peer: AcpPeer, session: Session, updates: SessionUpdate[]): void {
@@ -317,8 +336,10 @@ serveFakeAcpAgent({
         text(`${turn}_c`, "Nothing to change."),
       ]);
     } else if (prompt.includes("child")) {
-      const childId = `ses_child_${turn}`;
-      const earlyId = `ses_early_${turn}`;
+      const silent = prompt.includes("silent");
+      const structured = prompt.includes("structured");
+      const childId = `${session.id}_child_${turn}`;
+      const earlyId = `${session.id}_early_${turn}`;
       send(peer, session, [text(`${turn}_a`, "Starting two subagents.")]);
       for (const id of [childId, earlyId]) {
         const toolCallId = `${id}_subagent`;
@@ -347,7 +368,14 @@ serveFakeAcpAgent({
       childStatus(session, earlyId, "created");
       send(peer, session, [text(`${turn}_b`, "I started them.")]);
       setTimeout(() => {
+        if (structured) for (const status of ["failed", "completed"] as const) childResult(session, childId, status);
+        else childAnswer(session, childId, "Indexed every file.");
+        if (silent || structured)
+          for (const update of tool("child_plan", "completed"))
+            childUpdate(session, childId, { type: "update", update });
         childStatus(session, childId, "completed");
+        if (structured) childResult(session, earlyId, "failed");
+        else if (!silent) childAnswer(session, earlyId, "Indexed every file.");
         childStatus(session, earlyId, "completed");
         logEntry({ event: "child-ended", session: session.id, sent: session.followsChildren });
         session.pending = 1;
@@ -375,7 +403,7 @@ serveFakeAcpAgent({
     } else if (prompt.includes("background")) {
       const metadata = prompt.includes("shell")
         ? { status: "running", truncated: false, shellID: `shl_${turn}` }
-        : { sessionID: `ses_child_${turn}`, status: "running" };
+        : { sessionID: `${session.id}_child_${turn}`, status: "running" };
       send(peer, session, [
         text(`${turn}_a`, "Starting a background task."),
         ...tool(`${turn}_task`, "completed", { metadata }),

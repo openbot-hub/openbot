@@ -158,6 +158,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "使用",
   "settings.externalLinks.fallback.title": "{name} を開けませんでした",
   "settings.externalLinks.fallback.description": "リンクは既定のブラウザーで開きました。",
+  "settings.linkSource.title": "OpenBot からのアクセスであることをサイトに伝える",
+  "settings.linkSource.description": "チャットから開くウェブリンクに utm_source=openbot を追加します。",
   "settings.sendShortcut.title": "送信ショートカット",
   "settings.sendShortcut.description": "このデバイスとこのブラウザーでメッセージを送信するキーを選びます。",
   "settings.chatOrder.description":
@@ -205,6 +207,10 @@ export const messages = {
   "settings.agentModels.changeOnModel": "{model} のエージェントを変更",
   "settings.agentModels.change": { other: "{count} 個のエージェントを変更" },
   "settings.agentModels.newModel": "新しいモデル",
+  "settings.agentModels.keepEffort": "現在の設定を維持",
+  "settings.agentModels.effortReplaced": {
+    other: "{model} には現在の推論の強さがないため、{count} 個のエージェントは{effort}になります。",
+  },
   "settings.agentModels.alreadyUse": { other: "{count} 個のエージェントはすでに使用しています。" },
   "settings.agentModels.cannotUse": {
     other: "{count} 個のエージェントは自分のフォルダー内でのみ動作するため、使用できません。",
@@ -384,11 +390,14 @@ export const messages = {
   "settings.notch.xwayland.title": "再起動が必要です",
   "settings.notch.xwayland.description":
     "Wayland では、ほかのアプリの上に Dynamic Island を表示するために OpenBot が XWayland を使う必要があります。それまでは、アイランドは表示されません。",
+  "settings.notch.xwayland.unsupportedTitle": "このデスクトップでは表示されません",
   "settings.notch.xwayland.unsupported":
     "この Wayland デスクトップでは、Dynamic Island をほかのアプリの上に表示できません。",
   "settings.notch.xwayland.restart": "再起動",
   "settings.notch.idle.title": "待機中のアイランドを表示する",
   "settings.notch.idle.description": "表示する状況がないときに OpenBot のロゴとあいさつを表示します。",
+  "settings.notch.idle.descriptionNotch":
+    "表示する状況がないときに OpenBot のロゴとあいさつを表示します。ノッチのあるディスプレイでは、ポインタをノッチに移動すると表示されます。",
   "settings.notch.displays.title": "追加のディスプレイにも表示する",
   "settings.notch.displays.description": "接続された外部ディスプレイにも Dynamic Island を表示します。",
   "settings.notch.haptics.title": "触覚フィードバック",
@@ -941,8 +950,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "割り当てるキーを押してください",
   "settings.voice.talkKey.refused": "キーをもう 1 つ追加してください",
   "settings.voice.talkKey.reset": "元に戻す",
+  "settings.voice.talkKey.typesNote":
+    "このキーは文字を入力します。カーソルがテキストボックスにあるときは、話し始めません。Ctrl などのキーをもう 1 つ追加するか、元に戻してください。",
+  "settings.voice.talkKey.pressesNote":
+    "このキーは文字を入力し、ボタンを押します。カーソルがテキストボックスやボタンにあるときは、話し始めません。Ctrl などのキーをもう 1 つ追加するか、元に戻してください。",
   "settings.tab.keyboard.title": "キーボード",
   "settings.tab.keyboard.description": "このデバイスのキーボードショートカットを変更します。",
+  "settings.tab.readAloud.title": "読み上げ",
+  "settings.tab.readAloud.description": "このコンピューターのアプリで選択したテキストを音声で聞けます。",
+  "settings.readAloud.voice.title": "読み上げの声",
+  "settings.readAloud.cloudNotice":
+    "OpenBot は読み上げるテキストを {provider} に送信します。認識したパスワードと API キーは送信前に取り除きます。",
+  "settings.readAloud.checkKey": "「設定」>「読み上げ」で {provider} の API キーを確認してください。",
+  "settings.readAloud.keepLoaded.title": "モデルを読み込んだままにする",
+  "settings.readAloud.keepLoaded.description": "読み上げが早く始まりますが、OpenBot のメモリ使用量が増えます。",
   "settings.shortcuts.section": "ショートカット",
   "settings.shortcuts.fixed.section": "固定ショートカット",
   "settings.shortcuts.command.readSelection": "選択したテキストを読み上げる",

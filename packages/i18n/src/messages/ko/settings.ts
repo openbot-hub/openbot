@@ -155,6 +155,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "사용",
   "settings.externalLinks.fallback.title": "{name}을(를) 열 수 없어요",
   "settings.externalLinks.fallback.description": "링크를 기본 브라우저에서 열었어요.",
+  "settings.linkSource.title": "OpenBot에서 방문했음을 사이트에 알리기",
+  "settings.linkSource.description": "채팅에서 여는 웹 링크에 utm_source=openbot을 추가해요.",
   "settings.sendShortcut.title": "전송 단축키",
   "settings.sendShortcut.description": "이 기기와 브라우저에서 메시지를 보낼 키를 선택해요.",
   "settings.chatOrder.description":
@@ -201,6 +203,10 @@ export const messages = {
   "settings.agentModels.changeOnModel": "{model} 사용 에이전트 변경",
   "settings.agentModels.change": { other: "에이전트 {count}개 변경" },
   "settings.agentModels.newModel": "새 모델",
+  "settings.agentModels.keepEffort": "현재 강도 유지",
+  "settings.agentModels.effortReplaced": {
+    other: "{model}에 현재 강도가 없어서 에이전트 {count}개는 {effort}(으)로 바뀌어요.",
+  },
   "settings.agentModels.alreadyUse": { other: "에이전트 {count}개는 이미 사용 중이에요." },
   "settings.agentModels.cannotUse": { other: "에이전트 {count}개는 자기 폴더에서만 작업하므로 사용할 수 없어요." },
   "settings.agentModels.changed": { other: "에이전트 {count}개를 {model}(으)로 변경했어요" },
@@ -377,10 +383,13 @@ export const messages = {
   "settings.notch.xwayland.title": "다시 시작 필요",
   "settings.notch.xwayland.description":
     "Wayland에서는 다른 앱 위에 Dynamic Island를 표시하려면 OpenBot이 XWayland를 사용해야 합니다. 그 전까지 아일랜드는 표시되지 않습니다.",
+  "settings.notch.xwayland.unsupportedTitle": "이 데스크톱에서는 표시되지 않음",
   "settings.notch.xwayland.unsupported": "이 Wayland 데스크톱에서는 Dynamic Island를 다른 앱 위에 표시할 수 없습니다.",
   "settings.notch.xwayland.restart": "다시 시작",
   "settings.notch.idle.title": "대기 상태 아일랜드 표시",
   "settings.notch.idle.description": "활성 상태가 없을 때 OpenBot 로고와 인사말을 표시해요.",
+  "settings.notch.idle.descriptionNotch":
+    "활성 상태가 없을 때 OpenBot 로고와 인사말을 표시해요. 노치가 있는 디스플레이에서는 포인터를 노치로 옮기면 나타나요.",
   "settings.notch.displays.title": "추가 디스플레이에 표시",
   "settings.notch.displays.description": "연결된 외부 디스플레이에 Dynamic Island를 표시해요.",
   "settings.notch.haptics.title": "햅틱 피드백",
@@ -922,8 +931,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "키를 눌러 주세요",
   "settings.voice.talkKey.refused": "키를 하나 더 추가해 주세요",
   "settings.voice.talkKey.reset": "초기화",
+  "settings.voice.talkKey.typesNote":
+    "이 키는 텍스트를 입력해요. 커서가 텍스트 상자에 있으면 말하기를 시작하지 않아요. Ctrl 같은 키를 하나 더 추가하거나 초기화해 주세요.",
+  "settings.voice.talkKey.pressesNote":
+    "이 키는 텍스트를 입력하고 버튼을 눌러요. 커서가 텍스트 상자나 버튼에 있으면 말하기를 시작하지 않아요. Ctrl 같은 키를 하나 더 추가하거나 초기화해 주세요.",
   "settings.tab.keyboard.title": "키보드",
   "settings.tab.keyboard.description": "이 기기의 키보드 단축키를 변경합니다.",
+  "settings.tab.readAloud.title": "소리 내어 읽기",
+  "settings.tab.readAloud.description": "이 컴퓨터의 모든 앱에서 선택한 텍스트를 들어 보세요.",
+  "settings.readAloud.voice.title": "읽기 음성",
+  "settings.readAloud.cloudNotice":
+    "OpenBot은 읽을 텍스트를 {provider}에 보냅니다. 인식한 비밀번호와 API 키는 보내기 전에 제거합니다.",
+  "settings.readAloud.checkKey": "설정 > 소리 내어 읽기에서 {provider} API 키를 확인하세요.",
+  "settings.readAloud.keepLoaded.title": "모델을 로드된 상태로 유지",
+  "settings.readAloud.keepLoaded.description": "읽기가 더 빨리 시작되지만 OpenBot이 메모리를 더 많이 사용합니다.",
   "settings.shortcuts.section": "단축키",
   "settings.shortcuts.fixed.section": "고정 단축키",
   "settings.shortcuts.command.readSelection": "선택한 텍스트 읽어 주기",

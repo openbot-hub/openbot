@@ -61,6 +61,8 @@ export const messages = {
   "extension.chat.empty": "Tanyakan apa saja kepada {name}.",
   "extension.chat.loadFailed": "Gagal memuat obrolan ini.",
   "extension.chat.sendFailed": "Pesan tidak terkirim.",
+  "extension.chat.queued": "Dalam antrean",
+  "extension.chat.sendNowFailed": "Pesan tidak dapat dikirim sekarang. Agen akan menerimanya setelah selesai.",
   "extension.chat.dictation.start": "Diktekan pesan",
   "extension.chat.dictation.stop": "Hentikan dikte",
   "extension.chat.dictation.transcribing": "Server sedang menulis teks…",
@@ -156,6 +158,8 @@ export const messages = {
   "extension.signIn.expiredTitle": "Permintaan kedaluwarsa",
   "extension.signIn.expiredBody": "Tidak ada jawaban dalam 5 menit. Tidak ada yang masuk.",
   "extension.signIn.rateLimited": "Terlalu banyak permintaan masuk. Coba lagi dalam {minutes} menit.",
+  "extension.signIn.appHint":
+    "Hanya aplikasi OpenBot dengan email yang Anda ketik yang menerima permintaan ini. Di OpenBot, periksa email di Pengaturan → Profil. Jika permintaan masuk ditunda di sana, klik Aktifkan kembali.",
   "extension.obsidian.open": "Buka obrolan",
   "extension.obsidian.ask": "Tanyakan tentang teks yang dipilih",
   "extension.obsidian.service": "URL layanan akun",

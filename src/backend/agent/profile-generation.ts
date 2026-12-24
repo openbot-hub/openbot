@@ -23,7 +23,7 @@ import {
   isRecord,
 } from "../protocol";
 import { extractJsonObject, StructuredOutputError } from "../structured-output";
-import { isBalanceDiagnostic, isPlanLimitDiagnostic } from "./provider-diagnostics";
+import { isBalanceDiagnostic, isPlanLimitDiagnostic, reportedRetryAfter } from "./provider-diagnostics";
 import { USAGE_LIMIT_METHOD } from "./usage-limit-gate";
 
 const logger = createOpenBotLogger("profile-generation");
@@ -44,6 +44,15 @@ export class ProfileGenerationFailed extends Schema.TaggedError<ProfileGeneratio
 
 const { io: profileIo, rewrap: toProfileGenerationFailed } = causeHelpers(ProfileGenerationFailed);
 
+export const parseGeneratedObject = (answer: string) =>
+  Effect.try({
+    try: () => extractJsonObject(answer),
+    catch: (cause) =>
+      new ProfileGenerationFailed({
+        cause: cause instanceof StructuredOutputError ? new Error(sourceText("error.agent.profileInvalid")) : cause,
+      }),
+  });
+
 export const generateProfile = Effect.fn("Agent.generateProfile")(function* (
   client: AgentClient,
   model: AgentModelOption,
@@ -52,13 +61,7 @@ export const generateProfile = Effect.fn("Agent.generateProfile")(function* (
   cancelled?: () => boolean,
 ) {
   const result = yield* generateTextWithoutTools(client, model, profilePrompt(input, sections), cancelled);
-  const parsed = yield* Effect.try({
-    try: () => extractJsonObject(result),
-    catch: (cause) =>
-      new ProfileGenerationFailed({
-        cause: cause instanceof StructuredOutputError ? new Error(sourceText("error.agent.profileInvalid")) : cause,
-      }),
-  });
+  const parsed = yield* parseGeneratedObject(result);
   const draft = yield* Effect.try({
     try: () => decodeAgentProfileDraft(parsed),
     catch: (cause) => new ProfileGenerationFailed({ cause }),
@@ -83,6 +86,7 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
   mode: ToollessMode = "text",
   images: readonly string[] = [],
   outputSchema: DynamicRecord | null = null,
+  claudeSettingsFolder: string | null = null,
 ) {
   let cleanupFailure: ProfileGenerationFailed | null = null;
   const result = yield* Effect.acquireUseRelease(
@@ -102,6 +106,8 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
         mode,
         images,
         outputSchema,
+        undefined,
+        claudeSettingsFolder,
       ).pipe(Effect.result),
     (cwd) =>
       Effect.gen(function* () {
@@ -264,6 +270,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
   images: readonly string[] = [],
   outputSchema: DynamicRecord | null = null,
   existingThread?: string,
+  claudeSettingsFolder: string | null = null,
 ) {
   const provider: ProviderErrorText = { last: null };
   const structured = outputSchema !== null && client.structuredOutput === true;
@@ -297,6 +304,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
             developerInstructions: instructions.developer,
             config: mode === "text" ? { ...config, ...TEXT_PROMPT_CONFIG } : config,
             ...(structured ? { outputSchema } : {}),
+            ...(claudeSettingsFolder ? { claudeSettingsFolder } : {}),
           },
           decodeRecordResponse,
         )
@@ -316,7 +324,10 @@ export const toollessTurn = Effect.fnUntraced(function* (
         "turn/start",
         {
           threadId,
-          input: [{ type: "text", text: prompt }, ...images.map((path) => ({ type: "localImage", path }))],
+          input: [
+            { type: "text", text: prompt.replaceAll("\0", "") },
+            ...images.map((path) => ({ type: "localImage", path })),
+          ],
           model: model.id,
           effort: model.defaultReasoningEffort,
         },
@@ -380,11 +391,15 @@ const profileCompletion = Effect.fnUntraced(function* (
       if (notification.method === "error" && !(isRecord(params) && params.willRetry === true)) {
         const error = getRecord(params, "error");
         const message = getString(params, "message") ?? getString(error, "message") ?? "";
+        const { retryAfterMs } = reportedRetryAfter(params);
         if (
           isPlanLimitDiagnostic(message) ||
           (error?.codexErrorInfo === "usageLimitExceeded" && !isBalanceDiagnostic(message))
         )
-          limit ??= { resetsAt: null, creditsRefused: false };
+          limit ??= {
+            resetsAt: retryAfterMs === undefined ? null : Math.ceil((Date.now() + retryAfterMs) / 1_000),
+            creditsRefused: false,
+          };
       }
       if (notification.method === "item/started") {
         const item = getRecord(params, "item");

@@ -16,6 +16,7 @@ export const messages = {
   "error.import.routineInvalid": "{name}：已跳過自動化任務「{routine}」，因為它的名稱、文字或計劃無效。",
   "error.import.memoriesSkipped": "{name}：已跳過 {skipped} 條記憶，因為它們為空或超過 {limit} 個字元。",
   "error.import.memoryLimit": "{name}：僅匯入前 {limit} 條記憶。",
+  "error.import.memoryInclusionReset": "{name}：OpenBot 無法恢復每次聊天都使用的記憶，因此重新進行了選擇。",
   "error.import.manifestMissing": "匯出內容中必須有 {manifest}。",
   "error.import.skillFolderMissing": "{name}：技能資料夾 {skill} 裡缺少 SKILL.md。",
   "error.import.avatarSkipped": "{name}：已跳過頭像，因為它不是 512 KB 以內的 PNG、JPEG 或 WebP。",
@@ -48,6 +49,8 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "匯出中的所有檔名都是完整的電腦路徑，因此無法匯入任何內容。請使用 OpenBot 匯出助手重新匯出。",
+  "error.import.transferChannelThreadsLeftOut": "{name} 的討論串不會轉移，只轉移其主聊天。",
+  "error.import.transferFoldersLeftOut": "node_modules、.venv 和 .git 等資料夾不會包含在工作區檔案中。",
   "error.import.empty": "該匯出檔案是空的。",
   "error.import.remoteZipTooLarge": "要匯入到已加入的伺服器，匯出檔案必須是 100 MB 以內的 .zip。",
   "error.import.hostBusy": "該伺服器正在讀取其他匯出檔案。請幾分鐘後再試。",
@@ -96,6 +99,7 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "匯入時略去了一個自動化任務流程。{reason}",
   "error.import.transferCustomAgentCommand":
     "{name}：不會匯入自定義助手，因為它們會執行命令。請檢查命令「{command}」，然後在「設定」中重新新增該助手。",
+  "error.import.transferOlderSkillLimit": "舊版 OpenBot 只會匯入每個助手的前 {limit} 項技能。",
   "error.import.transferSkillLimit":
     "{name}：檔案中只包含它 {total} 項技能中的前 {limit} 項，因為一個助手最多可以有 {limit} 項技能。",
   "error.import.transferFilesGone": "匯出期間有 {number} 個檔案被刪除，因此它們不在檔案中。",

@@ -88,6 +88,13 @@ export const messages = {
     "Il modello dell'agente selezionato «{model}» non è disponibile: {provider} non lo elenca. Usa uno di questi valori che {provider} elenca per questo modello: {models}.",
   "error.agent.modelProviderMismatch": "Il modello scelto non è di quel provider.",
   "error.agent.modelNotListed": "Il modello “{model}” non è disponibile. Modelli disponibili: {models}.",
+  "error.agent.modelEndpointLoading": "Il modello “{model}” non è ancora disponibile. {reason} Poi riprova.",
+  "error.agent.endpointLoading":
+    "{runner} legge l’ultima modifica di questo endpoint quando finisce l’attività in corso.",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} ha ancora lavoro in background (un comando in background o un subagente) nelle chat di {agents}. {runner} legge l’ultima modifica di questo endpoint quando quel lavoro finisce, fino a 30 minuti dopo che diventa inattivo. Un riavvio di {runner} in {settings} la legge subito e ferma quel lavoro.",
+  "error.agent.endpointWaitsForWork":
+    "{runner} ha ancora lavoro in background (un comando in background o un subagente) nelle sue chat. {runner} legge l’ultima modifica di questo endpoint quando quel lavoro finisce, fino a 30 minuti dopo che diventa inattivo. Un riavvio di {runner} in {settings} la legge subito e ferma quel lavoro.",
   "error.agent.providerNotListed":
     "Al momento non è disponibile alcun modello di {provider}. Chiama list_models per vedere i modelli disponibili.",
   "error.agent.providerNotReady": "{provider} non può funzionare ora: {reason} L’utente lo risolve in {settings}.",
@@ -108,6 +115,8 @@ export const messages = {
     "Alcune attività di questo agente sono in corso. Attendi che finiscano, o interrompile, prima di cambiare provider.",
   "error.agent.waitBeforeClearContext":
     "Attendi che il turno attivo e la coda finiscano prima di iniziare una nuova chat.",
+  "error.agent.stopBeforeClearContext":
+    "L'agente sta lavorando o ci sono messaggi in attesa nella sua coda. Ferma l'agente e rimuovi i messaggi in attesa, oppure attendi che finisca. Poi inizia una nuova chat.",
   "error.agent.waitBeforeCompactContext":
     "Attendi la fine del turno attivo e della coda prima di compattare il contesto.",
   "error.agent.waitBeforeDeleteHistory":
@@ -131,6 +140,8 @@ export const messages = {
     "L’endpoint usato da questo agente è stato rimosso. Scegli un altro modello per l’agente.",
   "error.agent.turnStalled":
     "{provider} ha smesso di rispondere, quindi OpenBot ha terminato questo turno. Invia di nuovo il messaggio o scegli un altro modello.",
+  "error.agent.endpointUnreachable":
+    "Il computer che esegue questo agente non riesce a connettersi a {provider}, quindi OpenBot ha terminato questo turno. Verifica che {provider} sia in esecuzione e che questo computer possa raggiungerlo, o scegli un altro modello.",
   "error.agent.stepStalled":
     "Il passaggio «{detail}» non è andato avanti per molto tempo, quindi OpenBot ha terminato questo turno. Invia di nuovo il messaggio.",
   "error.agent.promptCancelled":
@@ -143,6 +154,10 @@ export const messages = {
     "{provider} ha scritto lo stesso testo più e più volte, quindi OpenBot ha interrotto questo turno. Invia di nuovo il messaggio o scegli un altro modello.",
   "error.agent.answerCutOff":
     "L’agente si è fermato prima di finire la risposta, quindi la risposta non è completa. Invia di nuovo il messaggio.",
+  "error.agent.routineProviderStopped":
+    "Questa routine si è fermata perché {provider} si è fermato in modo imprevisto. Il suo lavoro potrebbe non essere completo. Chiedi all’agente di finirlo o esegui di nuovo la routine.",
+  "error.agent.routineRestarted":
+    "Questa routine si è fermata perché OpenBot è stato riavviato. Il suo lavoro potrebbe non essere completo. Chiedi all’agente di finirlo o esegui di nuovo la routine.",
   "error.agent.compactionConnectionLost":
     "La connessione si è interrotta mentre l'agente compattava il contesto, quindi l’attività si è fermata. Controlla la connessione a internet, poi invia un messaggio per continuare.",
   "error.agent.compactionConnectionLostAddress":
@@ -203,6 +218,14 @@ export const messages = {
   "error.agent.webSearchSignIn": "La ricerca web richiede l’accesso a Codex con un account ChatGPT.",
   "error.agent.webSearchBusy": "Sono in corso troppe ricerche e domande laterali. Riprova tra poco.",
   "error.agent.webSearchFailed": "La ricerca web non è terminata. Riprova.",
+  "error.agent.webSearchAccount":
+    "Questo account {provider} non può usare la ricerca web. Controlla il suo piano, oppure accedi a {provider} con un altro account.",
+  "error.agent.webSearchRefused":
+    "{provider} ha rifiutato la ricerca web. Potrebbe bloccare questa rete: alcuni servizi bloccano VPN, proxy o alcuni paesi. Anche l’account potrebbe non essere autorizzato a cercare. Disattiva la VPN o usa un’altra rete, poi cerca di nuovo. Se non riesce ancora, controlla l’account {provider}.",
+  "error.agent.webSearchProviderBusy": "{provider} è occupato. Attendi qualche minuto, poi cerca di nuovo.",
+  "error.agent.webSearchOffline":
+    "OpenBot non è riuscito a connettersi a {provider} per la ricerca web. Controlla la connessione a internet, poi cerca di nuovo.",
+  "error.agent.webSearchUnavailable": "{provider} non è riuscito a fare la ricerca web.",
   "error.agent.busyMessageModeLocalOnly":
     "Cosa fanno i messaggi mentre l’agente lavora può essere impostato solo sul computer su cui è in esecuzione l’agente.",
   "error.agent.backupModelsLocalOnly":
@@ -211,6 +234,8 @@ export const messages = {
     "Nessun modello di riserva può subentrare ora: ognuno ha raggiunto il limite di utilizzo o ha avuto un errore poco fa. I modelli di un account possono condividere un limite. Per continuare, aggiungi un modello di riserva di un altro provider o di un altro account, oppure attendi il ripristino.",
   "error.agent.backupModelsWorkspaceOnly":
     "Nessun modello di riserva può subentrare: su Windows e Linux, quelli di questo agente non funzionano con Solo workspace. Imposta Permessi su Accesso completo nelle impostazioni dell'agente, aggiungi un modello di riserva di Claude o ChatGPT, oppure attendi il ripristino.",
+  "error.agent.backupModelsProviderPaused":
+    "Nessun modello di riserva può subentrare ora: il provider di un modello di riserva non si è avviato più volte di seguito. OpenBot prova ad avviarlo di nuovo. Quando si avvia, invia di nuovo il messaggio. Se non si avvia, aggiorna i provider o attendi il ripristino.",
   "error.agent.taskLimitLocalOnly": "Il limite di attività si può impostare solo sul computer che esegue l'agente.",
   "error.agent.localScriptsOff": "Questo agente non consente script locali.",
   "error.agent.localScriptsRateLimited":
@@ -225,6 +250,8 @@ export const messages = {
     "Questo server ha poca memoria. Il tuo messaggio attende in coda e parte quando c’è memoria libera. Un piano più grande dà più memoria al server.",
   "error.agent.lowMemoryServer":
     "Questo server ha poca memoria. Il tuo messaggio resta in coda e parte quando si libera memoria.",
+  "error.agent.lowMemoryComputer":
+    "Questo computer ha poca memoria. Il tuo messaggio resta in coda e parte quando si libera memoria. Chiudi le app che non usi per liberare memoria.",
   "error.agent.workspaceOnlyToolMissing":
     "Solo workspace richiede {tool}, che OpenBot non ha trovato. Installalo, oppure scegli Accesso completo nelle impostazioni dell’agente.",
   "error.agent.codexSandboxUnavailable":

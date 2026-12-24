@@ -247,6 +247,9 @@ export const messages = {
   "mobile.workflow.run.hideOutput": "Nascondi output",
   "mobile.workflow.run.answerYes": "Risposta: sì",
   "mobile.workflow.run.answerNo": "Risposta: no",
+  "mobile.workflow.run.startWaitRetry": "{provider} non si è avviato. OpenBot riproverà alle {time}.",
+  "mobile.workflow.run.startWaitNotReady":
+    "{provider} non è pronto. Questo passaggio inizia quando {provider} è pronto. Per controllare, apri Provider sul computer che esegue OpenBot.",
   "mobile.workflow.run.inputShortened": "L’input era troppo lungo. Questo passaggio non l’ha ricevuto per intero.",
   "mobile.workflow.run.approve": "Approva",
   "mobile.workflow.run.decline": "Rifiuta",
@@ -310,7 +313,7 @@ export const messages = {
   "mobile.workflow.github.event.issue.closed": "Issue chiusa",
   "mobile.workflow.github.event.issue.labeled": "Issue etichettata",
   "mobile.workflow.github.event.pr.opened": "Pull request aperta",
-  "mobile.workflow.github.event.pr.updated": "Nuovi commit",
+  "mobile.workflow.github.event.pr.updated": "Commit in pull request",
   "mobile.workflow.github.event.pr.reviewRequested": "Revisione richiesta",
   "mobile.workflow.github.event.pr.reviewSubmitted": "Revisione inviata",
   "mobile.workflow.github.event.pr.checksFailed": "Check falliti",

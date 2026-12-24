@@ -242,6 +242,9 @@ export const messages = {
   "mobile.workflow.run.hideOutput": "הסתרת הפלט",
   "mobile.workflow.run.answerYes": "תשובה: כן",
   "mobile.workflow.run.answerNo": "תשובה: לא",
+  "mobile.workflow.run.startWaitRetry": "{provider} לא התחיל לפעול. OpenBot ינסה שוב בשעה {time}.",
+  "mobile.workflow.run.startWaitNotReady":
+    "{provider} לא מוכן. השלב הזה יתחיל כאשר {provider} יהיה מוכן. כדי לבדוק, יש לפתוח את ספקים במחשב שמריץ את OpenBot.",
   "mobile.workflow.run.inputShortened": "הקלט היה ארוך מדי. השלב הזה לא קיבל את כולו.",
   "mobile.workflow.run.approve": "אישור",
   "mobile.workflow.run.decline": "דחייה",
@@ -302,7 +305,7 @@ export const messages = {
   "mobile.workflow.github.event.issue.closed": "בעיה נסגרה",
   "mobile.workflow.github.event.issue.labeled": "בעיה סומנה בתווית",
   "mobile.workflow.github.event.pr.opened": "Pull request נפתח",
-  "mobile.workflow.github.event.pr.updated": "commits חדשים",
+  "mobile.workflow.github.event.pr.updated": "commits ב-Pull request",
   "mobile.workflow.github.event.pr.reviewRequested": "התבקשה סקירה",
   "mobile.workflow.github.event.pr.reviewSubmitted": "סקירה נשלחה",
   "mobile.workflow.github.event.pr.checksFailed": "הבדיקות נכשלו",

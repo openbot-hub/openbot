@@ -8,6 +8,7 @@ import { useProviderDetection } from "./features/custom-providers/provider-detec
 import { createLanguageStep } from "./features/onboarding/language-step";
 import { useSetup } from "./features/onboarding/onboarding-context";
 import { SetupReadError } from "./features/onboarding/SetupReadError";
+import { SignInScene } from "./features/onboarding/SignInScene";
 import { useSetupProviderProps } from "./features/onboarding/setup-provider-props";
 import { useServerScope } from "./features/servers/server-scope";
 import { useServerSelection } from "./features/servers/server-selection";
@@ -68,7 +69,7 @@ export function AppAccessGate() {
   const updateRequired = () => updates.status().requiredVersion !== undefined && !requiredUpdateDismissed();
   const languageLoaded = createMemo<boolean>((was) => was === true || i18n.ready());
   const started = () => setup.setupLoaded() && platform.appInfo() !== null && languageLoaded();
-  const splashShownAtMount = !platform.landingPreview && !startsAfterRestart();
+  const splashShownAtMount = !startupSplashPlayed && !platform.landingPreview && !startsAfterRestart();
   if (!splashShownAtMount) startupSplashPlayed = true;
   const [splashShown, setSplashShown] = createSignal(splashShownAtMount);
   createEffect(
@@ -79,7 +80,6 @@ export function AppAccessGate() {
   );
   const splashExit = () => {
     if (platform.secondaryWindow) return undefined;
-    if (startupSplashPlayed) return "fade";
     return setup.setupState()?.completed === true ? "holdThenFade" : "playToEnd";
   };
   const [splashOpen, setSplashOpen] = createSignal(false);
@@ -118,6 +118,12 @@ export function AppAccessGate() {
       if (asked) setAskedBeforeWorkspace(true);
     },
   );
+  createEffect(
+    () => started() && !auth.visibleSignedInAccount(),
+    (signingIn) => {
+      if (signingIn) void WorkspaceFirstRun.preload();
+    },
+  );
   createEffect(workspaceReady, (ready) => {
     if (ready && !platform.secondaryWindow && !untrack(askedBeforeWorkspace)) reportWorkspaceReady();
   });
@@ -151,16 +157,13 @@ export function AppAccessGate() {
                     onReset={auth.logoutCentralAccount}
                     onOpenCompanySignIn={auth.openCompanySignIn}
                     onOpenHumanCheck={() => auth.openHumanCheck()}
+                    scene={() => <SignInScene />}
                     language={i18n.locale()}
                     onChangeLanguage={languageStep.reopen}
                   />
                 }
               >
-                <LanguageStep
-                  variant={platform.appInfo()?.variant ?? "production"}
-                  reopened={languageStep.reopened()}
-                  onDone={languageStep.complete}
-                />
+                <LanguageStep reopened={languageStep.reopened()} onDone={languageStep.complete} />
               </Show>
             </Loading>
           }

@@ -105,6 +105,9 @@ export const messages = {
   "workflow.node.result.title": "النتيجة",
   "workflow.node.result.copy": "نسخ النتيجة",
   "workflow.node.result.empty": "لا توجد مخرجات",
+  "workflow.node.startWait.retry": "لم يبدأ {provider}. سيعيد OpenBot المحاولة في {time}.",
+  "workflow.node.startWait.notReady":
+    "{provider} غير جاهز. تبدأ هذه الخطوة عندما يصبح {provider} جاهزًا. للتحقق منه، افتح المزوّدون على الكمبيوتر الذي يشغّل OpenBot.",
   "workflow.node.result.inputShortened": "كان الإدخال طويلاً جداً. لم تحصل هذه الخطوة عليه كاملاً.",
   "workflow.node.result.yes": "نعم",
   "workflow.node.result.no": "لا",
@@ -446,7 +449,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "أُغلقت مشكلة",
   "workflow.github.event.issue.labeled": "أُضيفت تسمية إلى مشكلة",
   "workflow.github.event.pr.opened": "فُتح طلب سحب",
-  "workflow.github.event.pr.updated": "إيداعات جديدة",
+  "workflow.github.event.pr.updated": "إيداعات جديدة في طلب سحب",
   "workflow.github.event.pr.reviewRequested": "طُلبت مراجعة",
   "workflow.github.event.pr.reviewSubmitted": "أُرسلت مراجعة",
   "workflow.github.event.pr.checksFailed": "فشلت الفحوصات",

@@ -374,6 +374,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Mostra a página do CRM a proprietários e administradores, permite que os agentes leiam o CRM e sincroniza o Stripe. Ao desativar, os dados ficam.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "Mostra o App Studio a todos os membros deste servidor. Eles podem criar apps pelo chat. Ao desativar, os apps ficam. Membros em outros computadores veem a mudança quando se conectam de novo.",
+  "server.settings.appStudioLoadFailed": "Não foi possível carregar a configuração do App Studio deste servidor.",
   "server.settings.backgroundCompaction": "Compactação em segundo plano",
   "server.settings.backgroundCompactionDescription":
     "Os agentes Claude e Pi preparam uma compactação enquanto trabalham, para que um chat longo não precise esperar por ela. Cada compactação preparada é uma chamada a mais ao modelo.",
@@ -491,6 +495,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "Desativada",
   "server.settings.memoryReviewTurns": { one: "A cada {count} turno", other: "A cada {count} turnos" },
   "server.settings.memoryReviewLoadFailed": "Não foi possível carregar a configuração de revisão de memórias.",
+  "server.settings.skillLimit": "Habilidades por agente",
+  "server.settings.skillLimitDescription": "Quantas habilidades cada agente neste servidor pode ter.",
+  "server.settings.skillLimitLoadFailed": "Não foi possível carregar o limite de habilidades deste servidor.",
   "server.settings.skillLearning": "Aprendizado de habilidades",
   "server.settings.skillLearningDescription": "Se os agentes deste servidor salvam o que aprendem como habilidades.",
   "server.settings.skillLearningAutomatic": "Automático",
@@ -522,6 +529,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "Última alteração",
   "server.settings.hostKeyChangedDescription": "{date}. A chave anterior e a chave nova assinaram esta alteração.",
   "server.settings.hostKeyOwnerOnly": "Só o proprietário pode alterar a chave do servidor.",
+  "server.settings.newServerTitle": "Transformar em um novo servidor",
+  "server.settings.newServerDescription":
+    "Use isto quando este computador foi copiado de outro computador, por exemplo com o Assistente de Migração, e os dois computadores não veem o servidor um do outro.",
+  "server.settings.newServerAction": "Novo servidor",
+  "server.settings.newServerConfirmTitle": "Transformar este computador em um novo servidor?",
+  "server.settings.newServerConfirmDescription":
+    "Este computador recebe uma nova identidade de servidor. Os agentes, chats e arquivos dele ficam aqui. O servidor antigo fica no outro computador com os membros, convites, créditos, sites no ar, links de webhook, vínculos com outros servidores e conexões com Slack, Discord e Telegram. No novo servidor, convide as pessoas, publique os sites e conecte os servidores e os apps de chat de novo.",
+  "server.settings.newServerDone": "Este computador agora é um novo servidor",
   "server.settings.removeTitle": "Remover servidor",
   "server.settings.removeDescription":
     "Remova este servidor do serviço de contas para todos os membros. Use quando o computador dele não estiver mais disponível.",
@@ -787,6 +802,8 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Preparando o download…",
   "server.update.dialog.downloadRunning": "{progress} · Os agentes continuam trabalhando.",
   "server.update.dialog.downloadDone": "Baixada.",
+  "server.update.dialog.downloadFailed":
+    "O último download falhou. Se falhar de novo, fale com o administrador do anfitrião.",
   "server.update.dialog.restartStep": "Reiniciar {name}",
   "server.update.dialog.restartPending": "Os membros perdem a conexão por cerca de um minuto.",
   "server.update.dialog.restartWaiting": "Aguardando a conclusão de {reasons}.",

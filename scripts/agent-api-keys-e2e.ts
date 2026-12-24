@@ -676,6 +676,49 @@ try {
     assert.deepEqual([other.logins.length, other.cards.length, other.contacts.length], [1, 0, 0]);
     const own = vault.items.listForAgent("agent-3");
     assert.deepEqual([own.logins.length, own.cards.length, own.contacts.length], [2, 1, 1]);
+    assert.equal(vault.items.hiddenFromAgent(AGENT), 3);
+    assert.equal(vault.items.hiddenFromAgent("agent-3"), 0);
+    const vaultList = async (items: VaultService["items"], agentId: string) => {
+      const listing = new AttentionRegistry({ ...registryHost, apiKeys, vaultItems: items });
+      const result = await runCauseEffect(
+        listing.listVaultItems({
+          threadId: THREAD,
+          turnId: "turn-vault-list",
+          callId: "call-vault-list",
+          ownerAgentId: agentId,
+          namespace: "openbot_browser",
+          tool: "list_vault_items",
+          arguments: {},
+        }),
+      );
+      const content = result.contentItems[0];
+      assert.ok(content?.type === "inputText");
+      return content.text;
+    };
+    assert.doesNotMatch(await vaultList(vault.items, AGENT), /"next"/u);
+    const limited = new VaultService({
+      store: new VaultStore(join(root, "openbot-vault-limited.json"), REVERSING_CIPHER),
+      canPersist: () => true,
+    });
+    await Effect.runPromise(limited.load());
+    await Effect.runPromise(
+      limited.save({
+        kind: "login",
+        id: null,
+        website: site,
+        username: "chosen@example.com",
+        password: "e2e-chosen-password",
+        notes: "",
+        agents: ["agent-3"],
+      }),
+    );
+    const hiddenList = await vaultList(limited.items, AGENT);
+    assert.match(
+      hiddenList,
+      /^\{"available":true,"logins":\[\],"cards":\[\],"contacts":\[\],"next":"The Vault is connected and has 1 item that is not shared with this agent\./u,
+    );
+    assert.doesNotMatch(hiddenList, /example\.com/u);
+    assert.doesNotMatch(await vaultList(limited.items, "agent-3"), /"next"/u);
     assert.equal(vault.items.hasCards(AGENT), false);
     assert.equal(vault.items.hasContacts(AGENT), false);
     assert.equal(vault.items.hasCards("agent-3"), true);
@@ -1242,6 +1285,38 @@ try {
     assert.equal(cardState(second.card.blockId)?.status, "expired");
     return { lateAnswers: lateAnswers.length };
   });
+
+  await step(
+    "when one copy of a Vault key cannot be written, the agent still gets each key it can use (#23544)",
+    async () => {
+      const { vault, keys } = await vaultRegistry("blocked");
+      const vaultFolder = join(root, "blocked-api-keys", ".vault");
+      const saveKey = (name: string, key: string, agents?: string[]) =>
+        Effect.runPromise(
+          vault.save({ kind: "apiKey", id: null, name, notes: "", key, ...(agents ? { agents } : {}) }),
+        );
+      await saveKey("ALPHA_TOKEN", "e2e-alpha-line-91d2\r\ne2e-alpha-line-7b1c");
+      await saveKey("ZULU_TOKEN", "e2e-zulu-shared-4c7e");
+      await saveKey("ALPHA_TOKEN", "e2e-alpha-chosen-0b3f", ["agent-5", "agent-6"]);
+      await mkdir(join(vaultFolder, AGENT, "ALPHA_TOKEN"), { recursive: true });
+      await mkdir(join(vaultFolder, "agent-5", "ALPHA_TOKEN"), { recursive: true });
+      const listed = await Effect.runPromise(keys.list(AGENT));
+      assert.deepEqual(listed, [
+        { name: "ALPHA_TOKEN", path: join(vaultFolder, "ALPHA_TOKEN"), source: "vault" },
+        { name: "ZULU_TOKEN", path: join(vaultFolder, AGENT, "ZULU_TOKEN"), source: "vault" },
+      ]);
+      assert.equal(
+        await readFile(join(vaultFolder, "ALPHA_TOKEN"), "utf8"),
+        "e2e-alpha-line-91d2\ne2e-alpha-line-7b1c\n",
+      );
+      assert.equal(await readFile(join(vaultFolder, AGENT, "ZULU_TOKEN"), "utf8"), "e2e-zulu-shared-4c7e");
+      const chosen = await Effect.runPromise(keys.list("agent-5"));
+      assert.deepEqual(chosen, [
+        { name: "ZULU_TOKEN", path: join(vaultFolder, "agent-5", "ZULU_TOKEN"), source: "vault" },
+      ]);
+      return { listed: listed.map((key) => key.name), chosen: chosen.map((key) => key.name) };
+    },
+  );
 
   await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed: true, steps }, null, 2)}\n`);
   process.stdout.write(`agent-api-keys-e2e: ${steps.length} steps passed\n`);

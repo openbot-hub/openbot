@@ -11,9 +11,10 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
-import { sourceText } from "@openbot/i18n/source";
+import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
+import { shownFailureDetail } from "../acp-flavor";
 import {
   type AgentProvider,
   MissingClaudeSessionError,
@@ -59,6 +60,7 @@ export function isNonActionableCodexWarning(message: string): boolean {
     message.startsWith("Configured service tier ") ||
     message.startsWith("Codex could not update marketplace") ||
     message.startsWith("This session was recorded with model ") ||
+    message.startsWith("Model metadata for ") ||
     message.startsWith("`[features].multi_agent` is deprecated.")
   );
 }
@@ -129,12 +131,34 @@ function isForeignReasoningError(message: string): boolean {
   );
 }
 
+function isPinnedReasoningError(message: string): boolean {
+  return (
+    /\bencrypted payloads can only be replayed to the endpoint that created them\b/i.test(message) ||
+    /\bpinned to endpoint that produced the request.s encrypted payloads\b/i.test(message)
+  );
+}
+
 function isBlankHistoryText(message: string): boolean {
   return /\btext content blocks must (?:contain non-whitespace text|be non-empty)\b/i.test(message);
 }
 
 function isDuplicateToolResult(message: string): boolean {
   return /\bDuplicate function_call_output\b/i.test(message);
+}
+
+export function isCodexCompactionError(provider: AgentProvider, message: string): boolean {
+  return provider === "codex" && message.startsWith("Error running remote compact task:");
+}
+
+export function isCodexRefusedCompaction(
+  provider: AgentProvider,
+  message: string,
+  codexErrorInfo: string | null,
+): boolean {
+  return (
+    isCodexCompactionError(provider, message) &&
+    (codexErrorInfo === "cyberPolicy" || /^[^:]+: unexpected status 403\b/u.test(message))
+  );
 }
 
 function isCodexUnstoredItem(provider: AgentProvider, message: string): boolean {
@@ -249,6 +273,10 @@ function isMissingOpenCodeSession(provider: AgentProvider, message: string): boo
   return provider === "opencode" && /\bInvalid params: session not found: \S/.test(message);
 }
 
+export function isLostSessionRefusal(provider: AgentProvider, message: string): boolean {
+  return isMissingClaudeSession(provider, message) || isMissingOpenCodeSession(provider, message);
+}
+
 function reachedSessionTurnLimit(message: string): boolean {
   return /\bsession_turn_limit_exceeded\b|\bhas reached \d+ model turns\b/iu.test(message);
 }
@@ -270,11 +298,12 @@ export function isCodexContextOverflow(provider: AgentProvider, message: string,
   );
 }
 
+function runsOnPiClient(provider: AgentProvider): boolean {
+  return provider === "pi" || isKeyOnlyProvider(provider);
+}
+
 function isPiContextOverflow(provider: AgentProvider, message: string): boolean {
-  return (
-    (provider === "pi" || isKeyOnlyProvider(provider)) &&
-    (classifyFailure(message) === "context_too_long" || isUnreadRequestBody(message))
-  );
+  return runsOnPiClient(provider) && (classifyFailure(message) === "context_too_long" || isUnreadRequestBody(message));
 }
 
 function isUnreadRequestBody(message: string): boolean {
@@ -308,6 +337,8 @@ export function refusedSessionFailure(
 ): string | null {
   if (isForeignReasoningError(message))
     return sourceText("error.provider.foreignReasoning", { provider: providerLabel(provider) });
+  if (isPinnedReasoningError(message))
+    return sourceText("error.provider.pinnedReasoning", { provider: providerLabel(provider) });
   if (isBlankHistoryText(message))
     return sourceText("error.provider.blankHistoryText", { provider: providerLabel(provider) });
   if (isDuplicateToolResult(message))
@@ -357,6 +388,35 @@ export function refusedSessionFailure(
   if (isPiContextOverflow(provider, message))
     return sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) });
   return null;
+}
+
+export function refusesUnreadableFile(provider: AgentProvider | undefined, refusedFailure: string | null): boolean {
+  if (provider !== "antigravity") return false;
+  const values = { provider: providerLabel(provider) };
+  return (
+    refusedFailure === sourceText("error.provider.mediaUnreadable", values) ||
+    refusedFailure === sourceText("error.provider.imageUnreadable", values)
+  );
+}
+
+export function continuesInNewSession(provider: AgentProvider, refusedFailure: string | null): boolean {
+  return (
+    refusesUnreadableFile(provider, refusedFailure) ||
+    refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
+    (runsOnPiClient(provider) &&
+      refusedFailure === sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) }))
+  );
+}
+
+const REFUSED_REQUEST_REASON_LIMIT = 150;
+
+export function refusedRequestFailure(message: string): string {
+  const reason = sourceTextValues(message, "error.provider.opencodeProviderFailed")?.detail ?? message;
+  const detail = shownFailureDetail(
+    reason.replace(/^RequestError:\s*Internal error:\s*/u, ""),
+    REFUSED_REQUEST_REASON_LIMIT,
+  );
+  return sourceText("error.provider.opencodeRequestRefused", { detail });
 }
 
 export function isMissingProviderSessionError(error: unknown, provider: AgentProvider): boolean {
@@ -551,16 +611,23 @@ function isAcpSearch(item: ThreadItem): boolean {
 
 const ACP_MCP_TITLE = /^Run mcp_(.+?)\??$/u;
 
-function acpBridgedTool(item: ThreadItem) {
-  if (item.type !== "toolCall" || getString(item, "toolKind") === null) return undefined;
+function acpCall(item: ThreadItem) {
+  if (item.type !== "toolCall" || getString(item, "toolKind") === null) return null;
   const args = getRecord(item, "arguments");
   const server = getString(args, "ServerName");
   const tool = getString(args, "ToolName");
-  const title = ACP_MCP_TITLE.exec(getString(item, "name") ?? "")?.[1];
-  const named = server && tool ? `${server}_${tool}` : title;
-  if (!named) return undefined;
-  if (named === "openbot_tool_call") {
-    const input = server && tool ? getRecord(args, "Arguments") : args;
+  if (server && tool) return { server, tool, named: `${server}_${tool}`, input: getRecord(args, "Arguments") };
+  const named = ACP_MCP_TITLE.exec(getString(item, "name") ?? "")?.[1];
+  return { server: null, tool: null, named, input: args };
+}
+
+const ACP_TOOL_CALL = "openbot_tool_call";
+
+function acpBridgedTool(item: ThreadItem) {
+  const call = acpCall(item);
+  if (!call?.named) return undefined;
+  const { server, tool, named, input } = call;
+  if (named === ACP_TOOL_CALL) {
     const called = getString(input, "name") ?? getString(input, "tool");
     return called ? BUILTIN_TOOL_CATALOG.find((entry) => entry.name === qualifiedToolName(called)) : undefined;
   }
@@ -813,6 +880,17 @@ export function toolResultText(
   return boundedResultText(item, summarized === null ? parts : [summarized], redact);
 }
 
+export function toolInputText(item: ThreadItem, redact: (text: string) => string): string | null {
+  if (isShellCommand(item)) return null;
+  const acp = acpCall(item);
+  const sent = acp?.input ?? item.arguments;
+  const input = bridgedToolName(item) || acp?.named === ACP_TOOL_CALL ? getRecord({ sent }, "sent")?.arguments : sent;
+  if (input === undefined || input === null) return null;
+  const raw = isString(input) ? input : JSON.stringify(input);
+  if (raw.length > FAILURE_WINDOW) return null;
+  return redact(raw).trim() || null;
+}
+
 export function toolCallName(item: ThreadItem): string | null {
   const bridged = bridgedToolName(item);
   if (bridged) return bridged;
@@ -875,6 +953,8 @@ export function toolProgressText(item: ThreadItem, completed: boolean): string |
   if (openBot === "dashboard" || openBot === "dashboard_page")
     return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.dashboardUpdating");
   if (openBot === "set_backdrop") return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.backdropSetting");
+  if (openBot === "proactivity_items")
+    return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.followUpsUpdating");
   if (openBot === "home_screen_widget")
     return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.widgetUpdating");
   if (openBot === "read_local_skill") return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.skillReading");

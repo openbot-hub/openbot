@@ -42,6 +42,9 @@ interface Prompt {
   event: string;
   kind: string;
   model: string | null;
+  pid?: number;
+  addedAccount?: boolean;
+  at?: number;
 }
 
 interface CaseReport {
@@ -50,7 +53,20 @@ interface CaseReport {
   sent: Record<string, string[]> | null;
 }
 
-const report: { passed: boolean; live: boolean; cases: CaseReport[]; error?: string } = {
+interface AccountCaseReport {
+  afterIdleStops?: string | undefined;
+  afterAppRestart?: string | undefined;
+  ranOn?: string | null;
+  afterRemoval?: string | undefined;
+}
+
+const report: {
+  passed: boolean;
+  live: boolean;
+  cases: CaseReport[];
+  addedAccount?: AccountCaseReport;
+  error?: string;
+} = {
   passed: false,
   live,
   cases: [],
@@ -71,6 +87,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 
 function byKind(entries: readonly { kind: string; model: string | null }[]): Record<string, string[]> {
   const models: Record<string, string[]> = {};
@@ -174,7 +191,167 @@ async function runCase(entry: Case): Promise<void> {
   }
 }
 
+async function runAccountCase(): Promise<void> {
+  const folder = join(root, "added-account");
+  const home = join(folder, "home");
+  const accountModels = join(folder, "account-models");
+  mkdirSync(home, { recursive: true });
+  const listShort = (...added: string[]) => writeFileSync(accountModels, [HELIUM, HYDROGEN, ...added].join(","));
+  const listAll = () => writeFileSync(accountModels, [NEON, HELIUM, HYDROGEN].join(","));
+  listShort();
+  await rm(logPath, { force: true });
+  await installFakeAgent(executable, "antigravity-check-model", {
+    FAKE_LOG: logPath,
+    FAKE_MODELS: [HELIUM, HYDROGEN].join(","),
+    FAKE_ACCOUNT_MODELS_FILE: accountModels,
+  });
+  const accounts = new ProviderAccountStore(join(folder, "accounts.json"), join(folder, "provider-accounts"));
+  await runCauseEffect(accounts.load());
+  const account = await runCauseEffect(accounts.create("antigravity"));
+  assert.ok(account);
+  const database = new OpenBotDatabase(join(folder, "user-data"));
+  const realNow = Date.now;
+  let skewMs = 0;
+  Date.now = () => realNow() + skewMs;
+  const startApp = async () => {
+    const store = new AgentStore(join(folder, "user-data"), home, database);
+    const service = new AgentService({
+      store,
+      mailbox: new MailboxStore(join(folder, "user-data"), store.sharedRoot, store.database),
+      browser: idleAgentBrowser,
+      providerAccounts: accounts,
+      preferredProvider: "antigravity",
+      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
+      providerIdleRelease: { afterMs: 10 * 60_000, checkMs: 100 },
+    });
+    await runCauseEffect(service.initialize());
+    return service;
+  };
+  let app = await startApp();
+  const log = () => readJsonl<Prompt>(logPath);
+  const alive = (entry: Prompt) => {
+    try {
+      process.kill(entry.pid ?? 0, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const idle = (agentId: string) =>
+    app.listQueue(agentId).deliveries.every(({ status }) => !["queued", "starting", "running"].includes(status));
+  const say = async (agentId: string) => {
+    await runCauseEffect(app.sendMessage({ agentId, text: "Hello again." }));
+    await waitForProvider("the turn to end", () => idle(agentId), 30_000);
+  };
+  const startCheckEnded = async (since: number) => {
+    await waitForProvider(
+      "the model checks after a start to end",
+      async () => {
+        const entries = (await log()).slice(since);
+        const starts = entries.filter((entry) => entry.event === "start");
+        const checks = starts.filter((entry) => entry.addedAccount);
+        const readAgain = starts.some(
+          (start) =>
+            !start.addedAccount &&
+            entries.some(
+              ({ event, pid, at }) => event === "open" && pid === start.pid && (at ?? 0) - (start.at ?? 0) > 4_000,
+            ),
+        );
+        return readAgain && checks.length > 0 && !checks.some(alive);
+      },
+      30_000,
+    );
+  };
+  const create = (name: string, providerAccountId?: string) =>
+    runCauseEffect(
+      app.createAgent({
+        name,
+        description: name,
+        avatarSeed: name.toLowerCase(),
+        avatarHue: null,
+        initialMessage: "Hello.",
+        provider: "antigravity",
+        model: HELIUM,
+        ...(providerAccountId ? { providerAccountId } : {}),
+      }),
+    );
+  const lists = (modelId: string) =>
+    app
+      .getStatus()
+      .providers?.find((row) => row.id === "antigravity")
+      ?.accounts?.find((row) => row.id === account.id)
+      ?.models?.some((model) => model.id === modelId) === true;
+  const listsNeon = () => lists(NEON);
+  const modelOf = (agentId: string) => app.listAgents().find((agent) => agent.id === agentId)?.model;
+  const stopIdle = async () => {
+    skewMs += 11 * 60_000;
+    await waitForProvider(
+      "the idle processes to stop",
+      async () => !(await log()).some((entry) => entry.event === "start" && alive(entry)),
+      30_000,
+    );
+  };
+  const wake = async (own: string, ...added: string[]) => {
+    const since = (await log()).length;
+    listShort(...added);
+    await say(own);
+    await startCheckEnded(since);
+    await say(own);
+  };
+  try {
+    const own = await create("Own");
+    await startCheckEnded(0);
+    listAll();
+    const team = await create("Team", account.id);
+    await waitForProvider("the account to list the model", listsNeon, 30_000);
+    await waitForProvider("the first turn to end", () => idle(team.id), 30_000);
+    await runCauseEffect(app.updateAgent({ agentId: team.id, model: NEON }));
+
+    for (let stop = 0; stop < 2; stop += 1) {
+      await stopIdle();
+      await wake(own.id, CARBON);
+      assert.ok(lists(CARBON), "the account lists a model that only the account check found");
+      report.addedAccount = { afterIdleStops: modelOf(team.id) };
+      assert.equal(modelOf(team.id), NEON, `the agent keeps its model after idle stop ${stop + 1}`);
+      listAll();
+      await say(team.id);
+    }
+
+    await runCauseEffect(app.stop());
+    listShort();
+    const since = (await log()).length;
+    app = await startApp();
+    await say(own.id);
+    await startCheckEnded(since);
+    await stopIdle();
+    await wake(own.id);
+    report.addedAccount = { ...report.addedAccount, afterAppRestart: modelOf(team.id) };
+    assert.equal(modelOf(team.id), NEON, "the agent keeps its model after an app restart");
+    listAll();
+    await say(team.id);
+    const ranOn = (await log()).findLast((entry) => entry.event === "prompt" && entry.addedAccount)?.model;
+    report.addedAccount = { ...report.addedAccount, ranOn: ranOn ?? null };
+    assert.equal(ranOn, NEON, "the agent runs on its model");
+    await waitForProvider("the account to list the model again", listsNeon, 30_000);
+
+    for (let stop = 0; stop < 3; stop += 1) {
+      await stopIdle();
+      await wake(own.id);
+      if (modelOf(team.id) !== NEON) break;
+      await say(team.id);
+      await waitForProvider("the account to drop the model", () => !listsNeon(), 30_000);
+    }
+    report.addedAccount = { ...report.addedAccount, afterRemoval: modelOf(team.id) };
+    assert.notEqual(modelOf(team.id), NEON, "the agent leaves a model that its account lost");
+  } finally {
+    await runCauseEffect(app.stop()).catch(() => {});
+    Date.now = realNow;
+    database.close();
+  }
+}
+
 try {
+  if (!live) await runAccountCase();
   for (const entry of live ? CASES.slice(0, 1) : CASES) await runCase(entry);
   report.passed = true;
 } catch (error) {

@@ -60,6 +60,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "Sunucu bu işlemi tamamlayamadı. Lütfen tekrar deneyin.",
   "mobile.agent.menu.deleteTitle": "{name} silmek istiyor musunuz?",
   "mobile.agent.menu.deleteBody": "Ajan bu sunucudan çıkarılır.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "Bu işlem ajanı ve OpenBot konuşmasını uygulamadan kaldırır. Kuyruğu, belleği, rutinleri ve çalışma alanı silinir. Bağlı CLI sağlayıcısının sakladığı sohbet geçmişi de silinir. Codex sohbetlerini yalnızca arşivler ve sağlayıcı geçmişinin bir kısmı kalabilir.",
   "mobile.agent.menu.markRead": "Okundu işaretle",
   "mobile.agent.menu.markUnread": "Okunmadı işaretle",
   "mobile.agent.menu.mute": "Sessize al",
@@ -198,6 +200,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "Değişiklikler kaydedilemedi. Yeniden deneyin.",
   "mobile.agent.record.testFailed": "Deneme çalıştırması başlatılamadı.",
   "mobile.agent.record.memory": "Bellek",
+  "mobile.agent.record.memoryTooLong":
+    "Anıyı {limit} karaktere kısaltın veya birkaç anıya bölün. Daha uzun bir anı kaydedilmez.",
   "mobile.agent.record.deleteMemoryTitle": "Bellek silinsin mi?",
   "mobile.agent.record.deleteMemoryBody": "Bu bellek kaldırılacaktır.",
   "mobile.agent.record.deleteMemory": "Belleği sil",
@@ -377,6 +381,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "En yüksek",
   "mobile.agent.runtime.effort.ultra": "Ultra",
   "mobile.agent.runtime.effort.persistent": "Kalıcı",
+  "mobile.agent.runtime.effortFixed": "{effort}, {provider} tarafından sabit",
   "mobile.agent.runtime.loadingModels": "Modeller getiriliyor…",
   "mobile.agent.runtime.noModels": "Bu sağlayıcıda kullanılabilecek model yok.",
   "mobile.agent.runtime.searchModels": "Modellerde ara",
@@ -426,7 +431,12 @@ export const messages = {
     "{model}, {name} yazmaya başlamadan önce kullanım sınırına ulaşırsa {name} hangi modelin kullanılacağını size sorar.",
   "mobile.agent.backupModels.introAutomatic":
     "{model} kullanım veya harcama sınırına ulaşırsa {name} sıradaki ilk uygun modele geçer. {model} bir sağlayıcı hatasıyla başarısız olursa da {name} geçiş yapabilir.",
+  "mobile.agent.backupModels.introLowUsage":
+    "{model} için bir kullanım sınırının en fazla {percent} kadarı kaldığında {name} sonraki mesaja sıradaki ilk uygun modelle başlar. Sıfırlamadan sonra {model} modeline döner. {model} bir sağlayıcı hatasıyla başarısız olursa da {name} geçiş yapabilir.",
   "mobile.agent.backupModels.ask": "Değiştirmeden önce sor",
+  "mobile.agent.backupModels.switchAt": "Geçiş zamanı",
+  "mobile.agent.backupModels.switchAtLimit": "Sınırda",
+  "mobile.agent.backupModels.switchAtPercent": "{percent} kaldı",
   "mobile.agent.backupModels.order": "Sıra",
   "mobile.agent.backupModels.empty": "Sıra ayarlanmadı. {name} uygun her modeli sunar.",
   "mobile.agent.backupModels.add": "Yedek model ekle",

@@ -27,6 +27,7 @@ const OUTCOME_TOOLS: ReadonlyMap<string, OutcomeTool> = new Map([
   ["replace_site", shown],
   ["delete_site", shown],
   ["pin_message", shown],
+  ["archive_threads", shown],
   ["crm_propose", shown],
   ["execute_data", saved],
   ["organize_library", saved],

@@ -25,15 +25,19 @@ import {
 } from "@openbot/ui/features/conversation/ComposerEditor";
 import { composerFilePreview } from "@openbot/ui/features/conversation/composer-file-preview";
 import { currentText } from "@openbot/ui/text";
+import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
+import { flush } from "solid-js";
 import { playActionSound } from "../../../action-sounds";
 import { claimDictatedSend, forgetDictatedMessage } from "../../speech/speech-replies";
 import { rememberAttachmentKinds } from "../attachment-analytics";
 import { type PastedComposerCopy, rememberComposerFile } from "../composer-clipboard";
 import {
+  appendRestoredDraft,
   copyComposerDraft,
   draftAfterEndedEdit,
   EMPTY_DRAFT,
   QUEUE_EDIT_STORAGE_KEY,
+  type QueueEditBackup,
   queueEditChanged,
   type StoredQueueEdit,
 } from "../composer-draft";
@@ -41,7 +45,7 @@ import { composerDraftKey } from "../conversation-keys";
 import { conversationRuntime, discardDraft } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget } from "../conversation-types";
 import { conversationOwnerId } from "./composer-store";
-import type { PendingSend, PendingSendStore } from "./pending-send-store";
+import { type PendingSend, type PendingSendStore, pendingSendRestorable } from "./pending-send-store";
 
 const { t, errorMessage } = currentText();
 
@@ -98,8 +102,8 @@ export interface ComposerActionsDeps {
   setEditingEditId: (id: string | null) => void;
   editingDeliveryId: () => string | null;
   setEditingDeliveryId: (id: string | null) => void;
-  editingDraftBackup: () => ComposerDraft | null;
-  setEditingDraftBackup: (draft: ComposerDraft | null) => void;
+  editingDraftBackup: () => QueueEditBackup | null;
+  setEditingDraftBackup: (draft: QueueEditBackup | null) => void;
   editingOriginalAttachmentIds: () => string[];
   setEditingOriginalAttachmentIds: (ids: string[]) => void;
   editingPendingSave: () => StoredQueueEdit["pendingSave"] | null;
@@ -404,10 +408,10 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.props.server?.kind !== "remote" ||
       Boolean(deps.props.server.compatibility?.capabilities.includes(TEAM_QUEUE_EDIT_CAPABILITY));
     const editId = supportsHold ? crypto.randomUUID() : null;
-    const setEditingDraft = (original: QueueDelivery) => {
+    const setEditingDraft = (original: QueueDelivery, keptBackup: QueueEditBackup) => {
       deps.setEditingAgentId(agentId);
       deps.setEditingServerId(serverId);
-      deps.setEditingDraftBackup(backup);
+      deps.setEditingDraftBackup(keptBackup);
       deps.setEditingOriginalAttachmentIds(original.attachments.map((attachment) => attachment.id));
       deps.setEditingDeliveryId(original.id);
       deps.setEditingEditId(editId);
@@ -437,7 +441,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
             replyToMessageId: delivery.replyToMessageId,
           },
         });
-      setEditingDraft(delivery);
+      setEditingDraft(delivery, backup);
       if (editId) {
         const held = await conversationRuntime(deps.props).agent.editQueuedMessage(
           { agentId, action: "begin", deliveryId: delivery.id, editId },
@@ -457,7 +461,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
             serverId,
           );
         }
-        setEditingDraft(original);
+        flush();
+        setEditingDraft(original, deps.editingDraftBackup() ?? backup);
       }
     } catch (error) {
       deps.setComposerError(
@@ -519,7 +524,10 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       }
     }
     if (target) {
-      deps.setDrafts((current) => ({ ...current, [composerDraftKey(target)]: backup ?? EMPTY_DRAFT }));
+      deps.setDrafts((current) => ({
+        ...current,
+        [composerDraftKey(target)]: copyComposerDraft(backup ?? EMPTY_DRAFT),
+      }));
       deps.setComposerError(null, target);
     }
     clearQueueEditState();
@@ -726,6 +734,16 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       for (const attachment of deps.editingDraftBackup()?.attachments ?? []) {
         discardDraft(conversationRuntime(deps.props).agent, attachment.id, serverId);
       }
+      flush();
+      const spokenWords = deps.editingDraftBackup()?.spokenWords;
+      if (spokenWords)
+        deps.setDrafts((current) => {
+          const next = current[composerDraftKey(savedTarget)] ?? EMPTY_DRAFT;
+          return {
+            ...current,
+            [composerDraftKey(savedTarget)]: { ...next, text: appendVoiceTranscript(next.text, spokenWords) },
+          };
+        });
       clearQueueEditState();
     }
     return true;
@@ -912,24 +930,28 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (target) deps.pendingSends.retry(target, clientMessageId);
   }
 
-  function editPendingSend(clientMessageId: string): void {
+  function restorePendingSend(clientMessageId: string): void {
     const target = deps.currentTarget();
     if (!target || deps.currentEditingDeliveryId()) return;
-    const current = deps.currentDraft();
-    if (current.text.trim() || current.attachments.length > 0) return;
+    const failed = deps.pendingSends.list(target).find((send) => send.clientMessageId === clientMessageId);
+    if (!failed || !pendingSendRestorable(failed)) return;
+    if (appendRestoredDraft(deps.currentDraft(), failed.draft).attachments.length > INPUT_LIMITS.attachments) {
+      deps.setComposerError(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }), target);
+      return;
+    }
     const removed = deps.pendingSends.remove(target, clientMessageId);
     if (!removed) return;
     discardVoiceRecording(removed, target.serverId);
-    deps.setDrafts((drafts) => ({ ...drafts, [composerDraftKey(target)]: removed.draft }));
+    deps.setComposerError(null, target);
+    const key = composerDraftKey(target);
+    deps.setDrafts((drafts) => ({ ...drafts, [key]: appendRestoredDraft(drafts[key] ?? EMPTY_DRAFT, removed.draft) }));
     deps.setComposerFocusRequest((value) => value + 1);
   }
 
-  function dismissPendingSend(clientMessageId: string): void {
+  function deletePendingSend(clientMessageId: string): void {
     const target = deps.currentTarget();
     if (!target) return;
     const removed = deps.pendingSends.remove(target, clientMessageId);
-    for (const attachment of removed?.draft.attachments ?? [])
-      discardDraft(conversationRuntime(deps.props).agent, attachment.id, target.serverId);
     if (removed) discardVoiceRecording(removed, target.serverId);
   }
 
@@ -1098,7 +1120,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     sendCardReplyNow,
     sendCardFile,
     retryPendingSend,
-    editPendingSend,
-    dismissPendingSend,
+    restorePendingSend,
+    deletePendingSend,
   };
 }

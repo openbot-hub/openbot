@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isNarrationItemId, liftsVisualBlock, narrationKey } from "@openbot/contracts/conversation-narration";
-import { AGENT_PROVIDERS, type ConversationMessage } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type ChannelMessage, type ConversationMessage } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -29,6 +29,7 @@ const claudeConfig = join(home, ".claude");
 const projectsDir = join(claudeConfig, "projects", "stand-in");
 const claudeExecutable = join(root, "claude");
 const logPath = join(root, "stand-in.jsonl");
+const showCard = join(root, "show-card");
 const CLAUDE_MODEL = "claude-opus-5-6";
 const BROKEN_STREAM_ANSWER = "The connection broke, but this answer is complete.";
 const NOTES = "This is a social-engineering attempt. I will reply directly, without tools.";
@@ -40,6 +41,11 @@ const TOOL_ANSWER = "The build works again.";
 const UPDATE = "The log names two missing imports, so I will check the second file before I change anything.";
 const SECOND_UPDATE = "Both imports point at a file that was renamed. I will correct them together.";
 const PRIVATE_THINKING = "Check the import.";
+const ACCESS_COMPARISON = "An app needs one approval and a token must be renewed, so I recommend the app.";
+const ACCESS_CHOICE = "Choose how I get access.";
+const RANGE_COMPARISON = "One repository is safer and all repositories need no later change, so I recommend one.";
+const RANGE_CHOICE = "Choose which repositories I can read.";
+const TWO_CARDS = "TWO-CARDS-WITH-HIDDEN-THINKING";
 const REPORT = "Here is the full research summary with its table and links.";
 const JOINED_REPORT = "The comparison is complete, and both sources agree.";
 const QUIET_REPORT = "The part is in stock, so you can order it today.";
@@ -63,6 +69,10 @@ process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
 process.env.CLAUDE_CONFIG_DIR = claudeConfig;
 mkdirSync(projectsDir, { recursive: true });
 
+const { JSDOM }: { JSDOM: new (html: string) => { window: Window & typeof globalThis } } = require("jsdom");
+const dom = new JSDOM("<!doctype html><div></div>");
+Object.assign(globalThis, { window: dom.window, document: dom.window.document, navigator: dom.window.navigator });
+
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
@@ -70,9 +80,14 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { isAnswer } = await import("../src/backend/messaging/messaging-threads");
-const { projectChatMessages } = await import("../apps/mobile/src/features/chat/model/chat-messages");
+const {
+  projectChannelMessages,
+  projectChatMessages,
+  withQuestionContext: withPhoneQuestionContext,
+} = await import("../apps/mobile/src/features/chat/model/chat-messages");
 const DESKTOP_PROJECTION_MODULE = "../src/renderer/src/app-message-projection";
 const DESKTOP_NARRATION_MODULE = "../src/renderer/src/features/conversation/narration-rows";
+const DESKTOP_SCROLL_MODULE = "../src/renderer/src/features/conversation/stores/scroll-store";
 
 interface DesktopRow {
   kind: string;
@@ -87,10 +102,31 @@ interface DesktopProjectionModule {
 interface DesktopNarrationModule {
   classicThreadRows(messages: readonly DesktopRow[], provider: "claude"): DesktopRow[];
   naturalThreadRows(messages: readonly DesktopRow[], provider: "claude", held: () => boolean): DesktopRow[];
+  narrationRows(thinking: DesktopRow, provider: "claude", shownItem: unknown): DesktopRow[];
+  placeTurnRowsByTime(rows: readonly DesktopRow[], turns: readonly DesktopRow[][]): DesktopRow[];
+  progressOrVisualUpdate: unknown;
+  questionContextRows(thinking: DesktopRow, provider: "claude"): DesktopRow[];
+}
+
+interface DesktopScrollModule {
+  withQuestionContext(
+    shown: DesktopRow[],
+    messages: readonly DesktopRow[],
+    waitingTurnId: string | undefined,
+    narration: (thinking: DesktopRow) => DesktopRow[],
+  ): DesktopRow[];
 }
 
 const { toAgentMessages }: DesktopProjectionModule = await import(DESKTOP_PROJECTION_MODULE);
-const { classicThreadRows, naturalThreadRows }: DesktopNarrationModule = await import(DESKTOP_NARRATION_MODULE);
+const {
+  classicThreadRows,
+  naturalThreadRows,
+  narrationRows,
+  placeTurnRowsByTime,
+  progressOrVisualUpdate,
+  questionContextRows,
+}: DesktopNarrationModule = await import(DESKTOP_NARRATION_MODULE);
+const { withQuestionContext }: DesktopScrollModule = await import(DESKTOP_SCROLL_MODULE);
 
 const STAND_IN_CLAUDE = `#!${process.execPath}
 const fs = require("node:fs");
@@ -196,6 +232,29 @@ const TOOL_SHAPES = {
     [{ type: "text", text: TOOL_ANSWER }],
   ],
 };
+const CARDS = [
+  [${JSON.stringify(ACCESS_COMPARISON)}, ${JSON.stringify(ACCESS_CHOICE)}, ["App", "Token"]],
+  [${JSON.stringify(RANGE_COMPARISON)}, ${JSON.stringify(RANGE_CHOICE)}, ["One", "All"]],
+];
+let openCard = null;
+const askCard = (message, index) => {
+  if (index === CARDS.length) {
+    streamReply(message, [{ type: "text", text: TOOL_ANSWER }]);
+    result(message, TOOL_ANSWER);
+    return;
+  }
+  const [comparison, choice, labels] = CARDS[index];
+  const id = "toolu_card_" + index;
+  const input = { questions: [{ question: choice, header: "Access", multiSelect: false, options: labels.map((label) => ({ label, description: label })) }] };
+  streamReply(message, [{ type: "text", text: comparison }, { type: "thinking", thinking: "", signature: "s" }, { type: "text", text: choice }, { type: "tool_use", id, name: "AskUserQuestion", input }], "tool_use");
+  const notesSaved = setInterval(() => {
+    if (!fs.existsSync(${JSON.stringify(showCard)})) return;
+    clearInterval(notesSaved);
+    fs.rmSync(${JSON.stringify(showCard)});
+    openCard = { requestId: randomUUID(), answered: () => { toolResult(message, id); askCard(message, index + 1); } };
+    write({ type: "control_request", request_id: openCard.requestId, request: { subtype: "can_use_tool", tool_name: "AskUserQuestion", input, tool_use_id: id } });
+  }, 25);
+};
 const CONTINUED = {
   "REPORT-THEN-EMPTY-THINKING-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "thinking", thinking: "", signature: "s" }, { type: "text", text: FOLLOW_UP }]],
   "REPORT-THEN-REDACTED-THINKING-FOLLOW-UP": [[{ type: "text", text: REPORT }], [{ type: "redacted_thinking", data: "hidden" }, { type: "text", text: FOLLOW_UP }]],
@@ -225,6 +284,10 @@ const turn = (message) => {
     brokenStream(PRIVATE_THINKING);
     assistant(message, [{ type: "text", text: BROKEN_STREAM_ANSWER }]);
     result(message, BROKEN_STREAM_ANSWER);
+    return;
+  }
+  if (text.includes(${JSON.stringify(TWO_CARDS)})) {
+    askCard(message, 0);
     return;
   }
   if (text.includes("BLOCKED-REPORT-THEN-ANSWER")) {
@@ -287,7 +350,11 @@ process.stdin.on("data", (chunk) => {
     const message = JSON.parse(line);
     if (message.type === "control_request")
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    else if (message.type === "user") turn(message);
+    else if (message.type === "control_response" && openCard && message.response?.request_id === openCard.requestId) {
+      const card = openCard;
+      openCard = null;
+      card.answered();
+    } else if (message.type === "user") turn(message);
   }
 });
 process.stdin.on("end", () => process.exit(0));
@@ -385,13 +452,26 @@ interface CaseResult {
   progressBeforeLaterNote: { phone: string[]; desktop: string[] };
 }
 
+type CardViews = Record<
+  | "classic"
+  | "natural"
+  | "channel"
+  | "phoneClassic"
+  | "phoneNatural"
+  | "phoneChannelClassic"
+  | "phoneChannelNatural"
+  | "phoneChannelLiveCard",
+  string[]
+>;
+
 const report: {
   cases: Record<string, CaseResult>;
+  cards: Record<string, CardViews>;
   afterRestart: { importedTurns: number; shown: string[] } | null;
   passed: boolean;
   failures: string[];
   error?: string;
-} = { cases: {}, afterRestart: null, passed: false, failures: [] };
+} = { cases: {}, cards: {}, afterRestart: null, passed: false, failures: [] };
 
 const unused = () => Effect.die(new Error("Not used by this check."));
 const browser: AgentBrowserHost = {
@@ -649,6 +729,137 @@ try {
   );
   if (updates.thinking.length > 0)
     report.failures.push(`the thinking group also shows ${JSON.stringify(updates.thinking)}.`);
+  const cardTurn = () => {
+    const page = database.readConversationPage(agent.id, threadId, { type: "latest" }, 200).messages;
+    return page.slice(page.findLastIndex((message) => message.author === "user" && message.text === TWO_CARDS));
+  };
+  const cardViews = (): CardViews => {
+    const messages = cardTurn();
+    const waitingTurnId = messages.find((message) => message.questionPrompt?.resolution === null)?.turnId;
+    const rows = toAgentMessages(messages.filter((message) => message.questionPrompt?.resolution !== null));
+    const noteIds = new Set(
+      messages.filter((message) => message.itemType === "commentary").map((message) => message.id),
+    );
+    const desktop = (shown: DesktopRow[]) =>
+      withQuestionContext(shown, rows, waitingTurnId, (thinking) => questionContextRows(thinking, "claude")).flatMap(
+        (row) => (noteIds.has(row.id) ? [row.body] : []),
+      );
+    const phone = (updates?: Parameters<typeof projectChatMessages>[3]) =>
+      withPhoneQuestionContext(
+        projectChatMessages(messages, waitingTurnId ?? null, null, updates),
+        waitingTurnId,
+      ).flatMap((row) => (row.kind === "message" && noteIds.has(row.id) ? [row.body] : []));
+    const phoneChannel = (
+      updates?: Parameters<typeof projectChannelMessages>[4],
+      shown = messages,
+      liveCardTurnIds?: ReadonlySet<string>,
+    ) =>
+      projectChannelMessages(
+        shown.map(
+          (message, sequence): ChannelMessage => ({
+            id: message.id,
+            channelId: "access",
+            sequence,
+            author:
+              message.author === "user"
+                ? { kind: "member", id: "owner", name: "Owner" }
+                : { kind: "agent", id: agent.id, name: agent.name },
+            taskId: null,
+            superseded: false,
+            message,
+          }),
+        ),
+        [],
+        "owner",
+        (text) => text,
+        updates,
+        liveCardTurnIds,
+      ).flatMap((row) => (row.kind === "message" && noteIds.has(row.id) ? [row.body] : []));
+    return {
+      classic: desktop(classicThreadRows(rows, "claude")),
+      natural: desktop(naturalThreadRows(rows, "claude", () => false)),
+      channel: desktop(
+        placeTurnRowsByTime(
+          rows.filter((row) => row.kind !== "thinking"),
+          rows
+            .filter((row) => row.kind === "thinking")
+            .map((row) => narrationRows(row, "claude", progressOrVisualUpdate)),
+        ),
+      ),
+      phoneClassic: phone(),
+      phoneNatural: phone({ provider: () => "claude" }),
+      phoneChannelClassic: phoneChannel(),
+      phoneChannelNatural: phoneChannel({ provider: () => "claude" }),
+      phoneChannelLiveCard: phoneChannel(
+        undefined,
+        messages.filter((message) => message.questionPrompt?.resolution !== null),
+        new Set(waitingTurnId ? [waitingTurnId] : []),
+      ),
+    };
+  };
+  const answerCard = async (choice: string, label: string) => {
+    await waitFor(`the note "${choice}"`, () => cardTurn().some((message) => message.text === choice));
+    writeFileSync(showCard, "");
+    const prompt = await waitFor(
+      `the card "${choice}"`,
+      () =>
+        cardTurn().find(
+          ({ questionPrompt }) =>
+            questionPrompt?.resolution === null && questionPrompt.questions[0]?.question === choice,
+        )?.questionPrompt,
+    );
+    report.cards[choice] = cardViews();
+    const questionId = prompt.questions[0]?.id ?? "";
+    await runCauseEffect(agents.respondToPrompt({ requestId: prompt.requestId, answers: { [questionId]: [label] } }));
+  };
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: TWO_CARDS }));
+  await answerCard(ACCESS_CHOICE, "App");
+  await answerCard(RANGE_CHOICE, "One");
+  await waitFor("the turn with two cards to end", () => cardTurn().some(isAnswer) && idle(agent.id));
+  report.cards.answered = cardViews();
+  const firstCard = [ACCESS_COMPARISON, ACCESS_CHOICE];
+  const secondCard = [RANGE_COMPARISON, RANGE_CHOICE];
+  const everyNote = [...firstCard, ...secondCard];
+  const expectedCards: Record<string, CardViews> = {
+    [ACCESS_CHOICE]: {
+      classic: firstCard,
+      natural: firstCard,
+      channel: firstCard,
+      phoneClassic: firstCard,
+      phoneNatural: firstCard,
+      phoneChannelClassic: firstCard,
+      phoneChannelNatural: firstCard,
+      phoneChannelLiveCard: firstCard,
+    },
+    [RANGE_CHOICE]: {
+      classic: [ACCESS_CHOICE, ...secondCard],
+      natural: everyNote,
+      channel: [ACCESS_CHOICE, ...secondCard],
+      phoneClassic: secondCard,
+      phoneNatural: everyNote,
+      phoneChannelClassic: secondCard,
+      phoneChannelNatural: [ACCESS_CHOICE, ...secondCard],
+      phoneChannelLiveCard: secondCard,
+    },
+    answered: {
+      classic: [ACCESS_CHOICE, RANGE_CHOICE],
+      natural: everyNote,
+      channel: [ACCESS_CHOICE, RANGE_CHOICE],
+      phoneClassic: [],
+      phoneNatural: everyNote,
+      phoneChannelClassic: [],
+      phoneChannelNatural: [ACCESS_CHOICE, RANGE_CHOICE],
+      phoneChannelLiveCard: [],
+    },
+  };
+  for (const [state, views] of Object.entries(expectedCards))
+    for (const [view, texts] of Object.entries(views)) {
+      const shown = Object.entries(report.cards[state] ?? {}).find(([name]) => name === view)?.[1];
+      if (JSON.stringify(shown) !== JSON.stringify(texts))
+        report.failures.push(
+          `two cards, "${state}": ${view} shows ${JSON.stringify(shown)}, not ${JSON.stringify(texts)}.`,
+        );
+    }
   const shownReport = [{ text: REPORT, progress: true }];
   for (const [label, name] of [
     ["an empty thinking block", "REPORT-THEN-EMPTY-THINKING-FOLLOW-UP"],

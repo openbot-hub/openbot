@@ -347,6 +347,7 @@ export const messages = {
   "mobile.server.routines.status.paused": "متوقفة مؤقتًا",
   "mobile.server.routines.status.failed": "فشلت",
   "mobile.server.routines.status.completed": "مكتملة",
+  "mobile.server.routines.zoneTime": "توقيت {city}",
   "mobile.server.threads.unsupported": "لا يدعم هذا المضيف السلاسل. حدّث OpenBot على المضيف.",
   "mobile.server.threads.agentLabel": "بدء السلسلة مع {name}",
   "mobile.server.threads.section.needsYou": "تحتاج إليك",
@@ -786,6 +787,11 @@ export const messages = {
     other: "كل {count} دور",
   },
   "mobile.server.settings.memoryReviewLoadFailed": "تعذّر تحميل إعداد مراجعة الذاكرة.",
+  "mobile.server.settings.skillLimit": "المهارات لكل وكيل",
+  "mobile.server.settings.skillLimitDescription": "عدد المهارات التي يمكن أن يمتلكها كل وكيل على هذا الخادم.",
+  "mobile.server.settings.skillLimitLoadFailed": "تعذّر تحميل حد المهارات لهذا الخادم.",
+  "mobile.server.settings.skillLimitSaveFailed": "تعذّر حفظ حد المهارات. أعد المحاولة.",
+  "mobile.server.settings.skillLimitUnsupported": "حدّث OpenBot على هذا الخادم لتغيير حد المهارات من هنا.",
   "mobile.server.settings.skillLearning": "تعلّم المهارات",
   "mobile.server.settings.skillLearningDescription": "هل يحفظ الوكلاء على هذا الخادم ما يتعلمونه كمهارات.",
   "mobile.server.settings.skillLearningAutomatic": "تلقائي",
@@ -1160,7 +1166,7 @@ export const messages = {
     "يزيل {host} مفتاح API وكلمة المرور الرئيسية. لن يتمكن الوكلاء على {host} من ملء بيانات تسجيل الدخول من Bitwarden بعد الآن.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "يمكن لكل وكيل على {host} استخدام مستودعات GitHub ومشكلاتك وطلبات السحب، وكذلك gh وgit.",
+    "يمكن للوكلاء على {host} استخدام مستودعات GitHub ومشكلاتك وطلبات السحب، وكذلك gh وgit.",
   "mobile.server.connectors.github.unavailable": "لا يستطيع OpenBot على هذا الخادم ربط GitHub.",
   "mobile.server.connectors.github.connect": "ربط GitHub",
   "mobile.server.connectors.github.codeTitle": "اكتب هذا الرمز على GitHub",
@@ -1169,6 +1175,8 @@ export const messages = {
   "mobile.server.connectors.github.copyAndOpen": "نسخ الرمز وفتح GitHub",
   "mobile.server.connectors.github.accountTitle": "الحساب",
   "mobile.server.connectors.github.connectedAs": "متصل باسم @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "يشمل ذلك أدوات GitHub وgh وgit. لا يزال بإمكان الوكيل العثور على تسجيل دخول إلى GitHub محفوظ على الحاسوب الذي يعمل عليه.",
   "mobile.server.connectors.github.chooseRepositories": "اختيار المستودعات",
   "mobile.server.connectors.github.repositoriesFooter":
     "يمكن للوكلاء استخدام المستودعات المثبّت عليها OpenBot GitHub App فقط.",
@@ -1772,6 +1780,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "تعذّر تحميل متغيرات {name}.",
   "mobile.server.environment.invalid": "صحّح الأسماء أولًا.",
   "mobile.server.providers.disconnect": "قطع الاتصال",
+  "mobile.server.providers.deleteTitle": "حذف {name}",
+  "mobile.server.providers.deleteBody":
+    "يحذف واجهة CLI التي نزّلها OpenBot لـ {name} ({size}). تبقى الحسابات وبيانات تسجيل الدخول والوكلاء.",
   "mobile.server.providers.disconnectTitle": "هل تريد قطع اتصال {name}؟",
   "mobile.server.providers.disconnectBody":
     "يسجّل OpenBot الخروج من {provider} على الخادم. ينتظر الوكلاء حتى تعيد الاتصال بـ {provider}.",
@@ -1808,7 +1819,7 @@ export const messages = {
     "أو استخدم مفتاح Anthropic API. يعمل بدون خطة Claude، وتحتسب Anthropic كل طلب على المفتاح.",
   "mobile.server.providers.claudePlanHint": "يحتاج تسجيل الدخول إلى Claude إلى خطة Claude تتضمن Claude Code.",
   "mobile.server.providers.museKeyInUse":
-    "يستخدم Muse هذا المفتاح، لا تسجيل دخولك. لاستخدام تسجيل الدخول، أزل المفتاح.",
+    "يستخدم Muse Code هذا المفتاح، لا تسجيل دخولك. لاستخدام تسجيل الدخول، أزل المفتاح.",
   "mobile.server.providers.sectionUse": "الاستخدام",
   "mobile.server.providers.useProvider": "استخدام {name}",
   "mobile.server.providers.turnOnToUse": "شغّل {name} لاستخدامه.",
@@ -1968,6 +1979,8 @@ export const messages = {
   "mobile.server.customProviders.modelNameLabel": "الاسم المعروض للنموذج {position}",
   "mobile.server.customProviders.removeModel": "إزالة النموذج {position}",
   "mobile.server.customProviders.addModel": "إضافة نموذج",
+  "mobile.server.customProviders.tooManyModels":
+    "لا يمكن أن تحتوي نقطة النهاية على أكثر من {max} نموذج. عدّل هذه النقطة وأزل النماذج التي لا تحتاج إليها.",
   "mobile.server.customProviders.modelIdRequired": "أدخل معرّف نموذج.",
   "mobile.server.customProviders.modelIdDuplicate": "يدرج هذا المزوّد {id} مسبقًا.",
   "mobile.server.customProviders.modelIdInvalid":
@@ -1999,6 +2012,13 @@ export const messages = {
     "لا يستطيع OpenBot قراءة نقطة النهاية المحفوظة هذه، لذلك لا يمكن للوكلاء استخدام نماذجها. أزلها، ثم أضفها مرة أخرى.",
   "mobile.server.customProviders.unreadableRemoveBody":
     "يؤدي هذا إلى حذف عنوانها ونماذجها ومفتاح API المحفوظ. لا يمكنك التراجع عن ذلك.",
+  "mobile.server.customProviders.unreadableList":
+    "لا يستطيع OpenBot قراءة ملف نقاط النهاية المحفوظة، لذلك لا يمكن للوكلاء استخدام نماذجها. ابدأ قائمة جديدة، ثم أضف نقاط النهاية مرة أخرى. يحتفظ OpenBot بالملف القديم.",
+  "mobile.server.customProviders.newList": "بدء قائمة جديدة",
+  "mobile.server.customProviders.newListTitle": "بدء قائمة جديدة؟",
+  "mobile.server.customProviders.newListBody":
+    "تكون القائمة الجديدة فارغة، لذلك يجب أن تضيف نقاط النهاية ومفاتيح API الخاصة بها مرة أخرى. يحتفظ OpenBot بالملف القديم.",
+  "mobile.server.customProviders.newListFailed": "تعذّر بدء قائمة جديدة.",
   "mobile.server.mcp.unsupported": "حدّث OpenBot على هذا الخادم لإدارة خوادم MCP من هنا.",
   "mobile.server.mcp.accessUnsupported": "حدّث OpenBot على هذا الخادم لاختيار من يحصل على خوادم MCP.",
   "mobile.server.mcp.loading": "جارٍ تحميل خوادم MCP…",
@@ -2015,7 +2035,7 @@ export const messages = {
   "mobile.server.mcp.http": "عنوان URL (HTTP)",
   "mobile.server.mcp.stdioDescription": "يشغّل الخادم هذا الأمر على حاسوب الخادم.",
   "mobile.server.mcp.httpDescription": "يمكن لكل مزوّد استخدام خادم HTTP MCP.",
-  "mobile.server.mcp.providerLimit": "Claude وCodex فقط: لا يحصل المزوّدون الآخرون على خادم له دليل عمل.",
+  "mobile.server.mcp.providerLimit": "لا يحصل بعض المزوّدين على هذا الخادم، لأنه لا يمكنهم تشغيله في دليل عمل.",
   "mobile.server.mcp.command": "الأمر",
   "mobile.server.mcp.commandHint": "البرنامج فقط. ضع كل كلمة بعده في الوسيطات.",
   "mobile.server.mcp.arguments": "الوسيطات",
@@ -2165,6 +2185,8 @@ export const messages = {
   "mobile.server.planLimits.window.total": "الإجمالي",
   "mobile.server.planLimits.window.cursorModels": "نماذج Cursor",
   "mobile.server.planLimits.window.otherModels": "نماذج أخرى",
+  "mobile.server.planLimits.money.balance": "الرصيد",
+  "mobile.server.planLimits.money.spentThisMonth": "المنفَق هذا الشهر",
   "mobile.server.settings.updates": "التحديثات",
   "mobile.server.settings.updateAvailable": "يتوفر تحديث",
   "mobile.server.route.updates": "التحديثات",
@@ -2761,6 +2783,7 @@ export const messages = {
   "mobile.server.googleApps.balance": "الرصيد",
   "mobile.server.googleApps.addCredits": "إضافة أرصدة",
   "mobile.server.googleApps.addCreditsHint": "انقل أرصدة من حسابك إلى هذا الخادم.",
+  "mobile.server.googleApps.noBuyInApp": "لا يمكنك شراء أرصدة في التطبيق.",
   "mobile.server.googleApps.limitSection": "الحد الشهري للأرصدة",
   "mobile.server.googleApps.limit": "الحد الشهري للأرصدة",
   "mobile.server.googleApps.limitAmount": "الحد",

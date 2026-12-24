@@ -65,6 +65,8 @@ export const messages = {
   "error.remote.inviteAcceptedOtherHost": "บริการบัญชียอมรับโฮสต์อื่น",
   "error.remote.inviteIdentityChanged": "ตัวตนของโฮสต์ในคำเชิญเปลี่ยนไประหว่างการยอมรับ",
   "error.remote.localServerRemove": "ไม่สามารถนำเซิร์ฟเวอร์ในเครื่องออกได้",
+  "error.remote.localServerTrashFailed":
+    "OpenBot ย้ายไฟล์ของเซิร์ฟเวอร์นี้ไปที่ถังขยะไม่ได้ ปิดโปรแกรมที่ใช้ไฟล์เหล่านี้ หรือรีสตาร์ตคอมพิวเตอร์ แล้วลองอีกครั้ง",
   "error.remote.desktopSetupHostUpdate": "อัปเดต OpenBot บนโฮสต์เพื่อตรวจสอบการตั้งค่ารีโมตเดสก์ท็อป",
   "error.remote.desktopTestHostUpdate": "อัปเดต OpenBot บนโฮสต์เพื่อทดสอบการตั้งค่ารีโมตเดสก์ท็อป",
   "error.remote.viewerProxyUnavailable": "พร็อกซีตัวดูระยะไกลในเครื่องไม่พร้อมใช้งาน",
@@ -208,6 +210,8 @@ export const messages = {
   "error.remote.hostRefused": "โฮสต์ปฏิเสธคำขอ ({status})",
   "error.remote.formUnavailable": "แบบฟอร์มนี้ไม่พร้อมใช้งานแล้ว",
   "error.remote.hostedServerRemoval": "ใช้หน้าการชำระเงินเพื่อลบเซิร์ฟเวอร์โฮสต์",
+  "error.remote.hostInUseElsewhere":
+    "OpenBot อีกชุดหนึ่งกำลังใช้เซิร์ฟเวอร์นี้อยู่ ปิด OpenBot บนคอมพิวเตอร์อีกเครื่อง หรือลองอีกครั้งใน 10 นาที",
   "error.remote.hostRemoved": "เจ้าของนำเซิร์ฟเวอร์นี้ออกจากบัญชีแล้ว",
   "error.remote.ownerTransferSelf": "คุณเป็นเจ้าของเซิร์ฟเวอร์นี้อยู่แล้ว ป้อนอีเมลของเจ้าของใหม่",
   "error.remote.ownerTransferHosted": "เซิร์ฟเวอร์ที่ OpenBot โฮสต์ไม่สามารถเปลี่ยนเจ้าของได้",

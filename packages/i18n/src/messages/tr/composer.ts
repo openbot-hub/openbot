@@ -39,6 +39,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "{provider} plan sınırınızın tamamını kullandınız. Ajanlarınız sınır sıfırlanana kadar ({reset}) kredilerinizi kullanır.",
   "composer.usageLimit.creditsTitle": "Krediler kullanılıyor",
+  "composer.usageLimit.groupResets":
+    "{group} için {provider} sınırınızın tamamını kullandınız. Sınır şu zamanda sıfırlanır: {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "{group} için {provider} sınırınızın tamamını kullandınız. Devam etmek için farklı bir model seçin.",
   "composer.usageLimit.resets": "{provider} sınırınızın tamamını kullandınız. Sınır şu zamanda sıfırlanır: {reset}.",
   "composer.usageLimit.selectModel":
     "{provider} sınırınızın tamamını kullandınız. Devam etmek için başka bir model seçin.",
@@ -141,6 +145,7 @@ export const messages = {
   "composer.error.editEnded": "Sıra düzenlemesi sona erdi.",
   "composer.error.keepAttachments": "Bu ekler düzenlemeyle birlikte saklanamadı.",
   "composer.error.attachmentLimit": "En fazla {limit} dosya ekleyebilirsiniz.",
+  "composer.error.folderNotAttached": "Klasörler eklenemez: {name}. Klasördeki dosyaları ekleyin.",
   "composer.error.queuedUnavailable": "Sıradaki bu mesaj artık kullanılamıyor.",
   "composer.error.holdQueued": "Sıradaki mesaj düzenleme için bekletilemedi.",
   "composer.error.cancelEdit": "Sıra düzenlemesi iptal edilemedi. Tekrar deneyin.",

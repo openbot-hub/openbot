@@ -153,6 +153,8 @@ export const messages = defineMessages("settings", {
   "settings.externalLinks.useCommand": "Use",
   "settings.externalLinks.fallback.title": "Could not open {name}",
   "settings.externalLinks.fallback.description": "The link opened in the default browser.",
+  "settings.linkSource.title": "Tell sites you came from OpenBot",
+  "settings.linkSource.description": "Adds utm_source=openbot to web links you open from a chat.",
   "settings.sendShortcut.title": "Send shortcut",
   "settings.sendShortcut.description": "Choose the keys that send a message on this device and browser.",
   "settings.chatOrder.description":
@@ -199,6 +201,11 @@ export const messages = defineMessages("settings", {
   "settings.agentModels.changeOnModel": "Change agents on {model}",
   "settings.agentModels.change": { one: "Change {count} agent", other: "Change {count} agents" },
   "settings.agentModels.newModel": "New model",
+  "settings.agentModels.keepEffort": "Keep current",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agent gets {effort}, because {model} does not have its current effort.",
+    other: "{count} agents get {effort}, because {model} does not have their current effort.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agent already uses it.",
     other: "{count} agents already use it.",
@@ -388,10 +395,13 @@ export const messages = defineMessages("settings", {
   "settings.notch.xwayland.title": "Restart needed",
   "settings.notch.xwayland.description":
     "On Wayland, OpenBot must use XWayland to show the Dynamic Island above other apps. Until then, the island does not show.",
+  "settings.notch.xwayland.unsupportedTitle": "Not shown on this desktop",
   "settings.notch.xwayland.unsupported": "On this Wayland desktop, the Dynamic Island cannot show above other apps.",
   "settings.notch.xwayland.restart": "Restart",
   "settings.notch.idle.title": "Show idle island",
   "settings.notch.idle.description": "Show the OpenBot logo and greeting when no status is active.",
+  "settings.notch.idle.descriptionNotch":
+    "Show the OpenBot logo and greeting when no status is active. On a display with a notch, move the pointer onto the notch to see them.",
   "settings.notch.displays.title": "Show on additional displays",
   "settings.notch.displays.description": "Show Dynamic Island on connected external displays.",
   "settings.notch.haptics.title": "Haptic feedback",
@@ -963,8 +973,20 @@ export const messages = defineMessages("settings", {
   "settings.voice.talkKey.recording": "Press the keys",
   "settings.voice.talkKey.refused": "Add one more key",
   "settings.voice.talkKey.reset": "Reset",
+  "settings.voice.talkKey.typesNote":
+    "This key types text. It does not start talking while the cursor is in a text box. Add one more key, such as Ctrl, or reset it.",
+  "settings.voice.talkKey.pressesNote":
+    "This key types text and presses buttons. It does not start talking while the cursor is in a text box or on a button. Add one more key, such as Ctrl, or reset it.",
   "settings.tab.keyboard.title": "Keyboard",
   "settings.tab.keyboard.description": "Change the keyboard shortcuts on this device.",
+  "settings.tab.readAloud.title": "Read aloud",
+  "settings.tab.readAloud.description": "Listen to text that you select in any app on this computer.",
+  "settings.readAloud.voice.title": "Reading voice",
+  "settings.readAloud.cloudNotice":
+    "OpenBot sends the text that it reads to {provider}. It first removes the passwords and API keys that it recognizes.",
+  "settings.readAloud.checkKey": "Check the {provider} API key in Settings > Read aloud.",
+  "settings.readAloud.keepLoaded.title": "Keep the model loaded",
+  "settings.readAloud.keepLoaded.description": "Reading starts faster, but OpenBot uses more memory.",
   "settings.shortcuts.section": "Shortcuts",
   "settings.shortcuts.fixed.section": "Fixed shortcuts",
   "settings.shortcuts.command.readSelection": "Read selected text aloud",

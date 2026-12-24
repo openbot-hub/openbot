@@ -3,13 +3,15 @@ import { SIDEBAR_FOLDER_LEVELS, workflowTriggerFields } from "@openbot/contracts
 import { browserRefusesPasskeys, OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import { ROUTINE_INSTRUCTION_RULE } from "../routine-tool-schema";
 import { CUSTOM_WIDGET_GUIDANCE } from "./custom-widget-tools";
+import { PROACTIVITY_GUIDANCE, PROACTIVITY_TOOL } from "./proactivity-tools";
+import { READ_USAGE_TOOL } from "./usage-tool";
 
 export interface ToolGuidanceOptions {
   passwordVault?: boolean;
 }
 
 const RECIPIENT_RULE =
-  "Choose recipients for new work from your own sidebar section first: a section_teammates block in your instructions, or the latest openbot_section_teammates block in a user message, lists them. Go outside it only when no section teammate fits, more expertise is needed, or the user names another agent. With no section list, choose by name, title, and description, and give ungrouped agents no priority. Recipients that the user names and replies to existing messages come first. Use openbot.list_agents to compare descriptions and status, and openbot.list_sections only to see other sections. Send only to the selected stable ids.";
+  "Choose recipients for new work from your own sidebar section first: a section_teammates block in your instructions, or the latest openbot_section_teammates block in a user message, lists them. Go outside it only when no section teammate fits or more expertise is needed. With no section list, choose by name, title, and description, and give ungrouped agents no priority. Recipients that the user names and replies to existing messages come first. Compare descriptions and status with openbot.list_agents; use openbot.list_sections only to see other sections.";
 
 const TRIGGER_FIELD_RULE = `A trigger with no answer gives fixed fields: ${(
   ["schedule", "github", "discord", "telegram", "slack"] as const
@@ -62,7 +64,7 @@ function browserGuidance(tool: string, options: ToolGuidanceOptions): string[] {
     "After a submit in the same document, OpenBot keeps the page and password and clears codes; evaluate and recording are off in that tab and its popup or opener until it navigates, but snapshots and ref actions work. A submit does not prove the sign-in: take a fresh snapshot and ask for the next step, such as a code, with submit_secret. If the tool gives a correction, check the page and correct the call. Never repeat a refused or uncertain submission. After takeover, take a fresh snapshot and resume the task.",
     ...(options.passwordVault
       ? [
-          `Before username, password or authenticator entry, call ${OPENBOT_BROWSER_NAMESPACE}.list_logins once per sign-in site and tab. Type the matching username and use its id as loginId in submit_secret for the password, code or both. Credit the saved login for the fill. If several match, use the named account or ask. If none match, omit loginId for user input. After evaluate, navigate direction=reload before typing.`,
+          `Before username, password or authenticator entry, call ${OPENBOT_BROWSER_NAMESPACE}.list_logins once per sign-in site and tab. Type the matching username and use its id as loginId in submit_secret for password, code or both. Credit the saved login for fills. If several, use the named account or ask. If none, or the user picks a new password, omit loginId. After evaluate, navigate direction=reload before typing.`,
         ]
       : []),
   ].join("\n");
@@ -117,12 +119,13 @@ function openbotGuidance(namespace: string, tool: string): string {
       ].join("\n");
     case "list_sections":
     case "create_section":
+    case "move_section":
     case "assign_agent_section":
     case "rename_section":
     case "delete_section":
       return [
         RECIPIENT_RULE,
-        `openbot.list_sections shows the sidebar sections (folders), their agents and channels, and the parentId of nested folders, up to ${SIDEBAR_FOLDER_LEVELS} levels. Only the user nests folders. To group them, reuse a matching one or call openbot.create_section, then call openbot.assign_agent_section for each id from openbot.list_agents or openbot.list_channels; sectionId null ungroups it. openbot.delete_section keeps them.`,
+        `openbot.list_sections shows the sidebar sections (folders), their agents and channels, and the parentId of nested folders, up to ${SIDEBAR_FOLDER_LEVELS} levels. To nest, pass parentId to openbot.create_section or openbot.move_section. To group agents and channels, reuse a matching section or call openbot.create_section, then call openbot.assign_agent_section for each id from openbot.list_agents or openbot.list_channels; sectionId null ungroups it. openbot.delete_section keeps them.`,
       ].join("\n");
     case "list_routines":
     case "create_routine":
@@ -181,6 +184,8 @@ function openbotGuidance(namespace: string, tool: string): string {
       return "Use dashboard for recurring numbers, dashboard_page for reports. List first and update a match. chart takes bare lines; a refresh replaces them all. Add change, trend (with sparkline labels and unit) or progress. Fewer errors is down and good. Follow openbot-charts.";
     case "set_backdrop":
       return "Check the page with openbot.html_preview first when you can. Give matching bubbles colors unless the user wants the page only.";
+    case PROACTIVITY_TOOL:
+      return PROACTIVITY_GUIDANCE;
     case "home_screen_widget":
       return CUSTOM_WIDGET_GUIDANCE;
     case "react_to_user_message":
@@ -227,12 +232,15 @@ function openbotGuidance(namespace: string, tool: string): string {
       return "Gmail search_threads costs 10 calls: use one precise search and reuse its results. Send email with openbot.send_gmail_draft after create_draft; it always shows a Send card, so do not ask to confirm in text. Read attachments after openbot.save_gmail_attachments.";
     case "send_outlook_draft":
       return "Send Outlook email with openbot.send_outlook_draft after Outlook Mail create_draft; it shows a Send card, so do not ask to confirm in text.";
+    case READ_USAGE_TOOL:
+      return "For a limit that the user set, read before each large step, not in a loop. To go on after a reset, create a one-time routine.";
     case "interrupt_agent":
       return "openbot.list_agents reports each agent's status, queuedMessages, turnStartedAt, and lastActivityAt. openbot.interrupt_agent takes the agent id and a short reason. It stops only a turn that works on your message, cancels your requests still queued for that agent, and sends the agent a notice. Do not interrupt work only because it is slow.";
     case "list_agents":
     case "send_message":
       return [
         RECIPIENT_RULE,
+        "For independent jobs or a busy agent, send one message per job with newThreadTitle: they run at the same time. Then combine the results.",
         "Replies are never forwarded automatically. In a channel task, use the channel tools; openbot.send_message there takes only your own id, for a note to your main chat.",
         "With expectsReply true, OpenBot sends the result back once, in a later turn. Provider tools such as wait_agent wait only for provider subagents. Never send a request only to thank, to confirm receipt, or to say that you are done.",
       ].join("\n");

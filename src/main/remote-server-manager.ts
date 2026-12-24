@@ -6,7 +6,13 @@ import { basename, dirname, join } from "node:path";
 import type { AccountLivePresence } from "@openbot/contracts/account-live";
 import { isValidAvatarImage } from "@openbot/contracts/avatar-images";
 import type { BillingPlanId } from "@openbot/contracts/billing";
+import { PAGE_FILE_LIMIT } from "@openbot/contracts/chat-visual";
 import { FEEDBACK_CHECK_CAPABILITY, feedbackChatPath } from "@openbot/contracts/feedback";
+import {
+  isStudioHistoryResult,
+  type StudioHistoryInput,
+  type StudioHistoryResult,
+} from "@openbot/contracts/game-studio";
 import { type InviteLinkOptions, type InviteLinkPayload, parseInviteUrl } from "@openbot/contracts/invite-links";
 import type {
   AgentEvent,
@@ -140,6 +146,7 @@ import {
 } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { PROVIDER_MODEL_SOURCE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
+import { STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import type { SyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
 import {
   decodeThreadMessageSearchResponse,
@@ -1577,6 +1584,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         remoteDesktopAvailable: false,
         logoVersion: verifiedIdentity.logoVersion,
         role: result.member.role,
+        memberId: result.member.id,
       };
       this.#connections.setCompatibility(stored.id, verifiedIdentity.compatibility);
       this.#connections.clearIssue(stored.id);
@@ -1682,6 +1690,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         remoteDesktopAvailable: false,
         logoVersion: verifiedIdentity.logoVersion,
         role: result.member.role,
+        memberId: result.member.id,
       };
       this.#connections.setCompatibility(stored.id, verifiedIdentity.compatibility);
       this.#connections.clearIssue(stored.id);
@@ -1804,6 +1813,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         const signedIn = yield* this.#store.update(server.id, {
           username: this.#centralAccount.getEmail().trim().toLowerCase(),
           role: result.member.role,
+          memberId: result.member.id,
           encryptedToken: yield* remoteDecode(() => this.#store.sealToken(result.sessionToken)),
           name: identity.serverName,
           logoVersion: identity.logoVersion,
@@ -2882,6 +2892,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           channelBrowser: true,
           channelTaskRetry: true,
           channelParallelLimit: true,
+          channelAssignmentLimit: true,
           providerManyAccounts: true,
           providerManyAccountsV2: true,
         }),
@@ -3207,6 +3218,32 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         bytes: yield* remoteCall(() => fileResponseBytes(response, EMAIL_LIMITS.fileBytes)),
         name: contentDispositionFileName(response.headers.get("content-disposition"), input.part),
       };
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
+  readonly studioHistory = Effect.fn("RemoteManager.studioHistory")(
+    function* (
+      this: RemoteServerManager,
+      input: StudioHistoryInput,
+      serverId: string,
+    ): Effect.fn.Return<StudioHistoryResult, RemoteWorkflowError, RemoteRequest> {
+      const server = yield* remoteDecode(() => this.#store.require(serverId));
+      const url = new URL(STUDIO_HISTORY_ROUTE, server.apiUrl);
+      const response = yield* this.#client.fetch(server, url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      yield* this.#rejectHostError(response, url);
+      const bytes = yield* remoteCall(() => fileResponseBytes(response, PAGE_FILE_LIMIT));
+      const text = new TextDecoder().decode(bytes);
+      if (response.headers.get("content-type")?.startsWith("text/html")) return { kind: "web", html: text };
+      return yield* remoteDecode(() => {
+        const result = JSON.parse(text);
+        if (!isStudioHistoryResult(result)) throw new Error(sourceText("error.team.requestFailed"));
+        return result;
+      });
     },
     (operation) => this.#owned(operation),
   ).bind(this);

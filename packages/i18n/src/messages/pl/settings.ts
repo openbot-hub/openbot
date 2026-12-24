@@ -157,6 +157,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Użyj",
   "settings.externalLinks.fallback.title": "Nie udało się otworzyć {name}",
   "settings.externalLinks.fallback.description": "Link otworzył się w domyślnej przeglądarce.",
+  "settings.linkSource.title": "Informuj strony, że wchodzisz z OpenBot",
+  "settings.linkSource.description": "Dodaje utm_source=openbot do linków internetowych otwieranych z czatu.",
   "settings.sendShortcut.title": "Skrót wysyłania",
   "settings.sendShortcut.description":
     "Wybierz klawisze, które wysyłają wiadomość na tym urządzeniu i w tej przeglądarce.",
@@ -219,6 +221,13 @@ export const messages = {
     other: "Zmień {count} agenta",
   },
   "settings.agentModels.newModel": "Nowy model",
+  "settings.agentModels.keepEffort": "Zachowaj obecny",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agent dostanie poziom {effort}, bo {model} nie ma jego obecnego poziomu wysiłku.",
+    few: "{count} agentów dostanie poziom {effort}, bo {model} nie ma ich obecnego poziomu wysiłku.",
+    many: "{count} agentów dostanie poziom {effort}, bo {model} nie ma ich obecnego poziomu wysiłku.",
+    other: "{count} agenta dostanie poziom {effort}, bo {model} nie ma ich obecnego poziomu wysiłku.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agent już go używa.",
     few: "{count} agentów już go używa.",
@@ -422,10 +431,13 @@ export const messages = {
   "settings.notch.xwayland.title": "Wymagane ponowne uruchomienie",
   "settings.notch.xwayland.description":
     "W Wayland OpenBot musi używać XWayland, aby pokazać Dynamic Island nad innymi aplikacjami. Do tego czasu wyspa się nie pokazuje.",
+  "settings.notch.xwayland.unsupportedTitle": "Niewidoczne na tym pulpicie",
   "settings.notch.xwayland.unsupported": "Na tym pulpicie Wayland Dynamic Island nie może być nad innymi aplikacjami.",
   "settings.notch.xwayland.restart": "Uruchom ponownie",
   "settings.notch.idle.title": "Pokazuj bezczynną wyspę",
   "settings.notch.idle.description": "Pokazuj logo OpenBot i powitanie, gdy żaden status nie jest aktywny.",
+  "settings.notch.idle.descriptionNotch":
+    "Pokazuj logo OpenBot i powitanie, gdy żaden status nie jest aktywny. Na ekranie z wycięciem przesuń wskaźnik na wycięcie, aby je zobaczyć.",
   "settings.notch.displays.title": "Pokazuj na dodatkowych ekranach",
   "settings.notch.displays.description": "Pokazuj Dynamic Island na podłączonych ekranach zewnętrznych.",
   "settings.notch.haptics.title": "Reakcja haptyczna",
@@ -1019,8 +1031,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "Wciśnij klawisze",
   "settings.voice.talkKey.refused": "Dodaj kolejny klawisz",
   "settings.voice.talkKey.reset": "Resetuj",
+  "settings.voice.talkKey.typesNote":
+    "Ten klawisz wpisuje tekst. Nie zaczyna mówienia, gdy kursor jest w polu tekstowym. Dodaj kolejny klawisz, na przykład Ctrl, albo go zresetuj.",
+  "settings.voice.talkKey.pressesNote":
+    "Ten klawisz wpisuje tekst i naciska przyciski. Nie zaczyna mówienia, gdy kursor jest w polu tekstowym lub na przycisku. Dodaj kolejny klawisz, na przykład Ctrl, albo go zresetuj.",
   "settings.tab.keyboard.title": "Klawiatura",
   "settings.tab.keyboard.description": "Zmień skróty klawiszowe na tym urządzeniu.",
+  "settings.tab.readAloud.title": "Czytanie na głos",
+  "settings.tab.readAloud.description": "Słuchaj tekstu, który zaznaczysz w dowolnej aplikacji na tym komputerze.",
+  "settings.readAloud.voice.title": "Głos czytania",
+  "settings.readAloud.cloudNotice":
+    "OpenBot wysyła czytany tekst do {provider}. Wcześniej usuwa rozpoznane hasła i klucze API.",
+  "settings.readAloud.checkKey": "Sprawdź klucz API {provider} w Ustawienia > Czytanie na głos.",
+  "settings.readAloud.keepLoaded.title": "Trzymaj model w pamięci",
+  "settings.readAloud.keepLoaded.description": "Czytanie zaczyna się szybciej, ale OpenBot używa więcej pamięci.",
   "settings.shortcuts.section": "Skróty",
   "settings.shortcuts.fixed.section": "Stałe skróty",
   "settings.shortcuts.command.readSelection": "Czytaj zaznaczony tekst na głos",

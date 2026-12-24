@@ -18,6 +18,8 @@ export const messages = {
   "error.import.memoriesSkipped":
     "{name}: {skipped} memórias foram ignoradas porque estão vazias ou têm mais de {limit} caracteres.",
   "error.import.memoryLimit": "{name}: somente as primeiras {limit} memórias foram importadas.",
+  "error.import.memoryInclusionReset":
+    "{name}: o OpenBot não conseguiu restaurar quais memórias são usadas em cada conversa, então as escolheu de novo.",
   "error.import.manifestMissing": "A exportação precisa incluir {manifest}.",
   "error.import.skillFolderMissing": "{name}: a pasta de habilidade {skill} não tem SKILL.md.",
   "error.import.avatarSkipped": "{name}: o avatar foi ignorado porque não é um PNG, JPEG ou WebP com menos de 512 KB.",
@@ -54,6 +56,9 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "Todos os nomes de arquivo da exportação são caminhos completos do computador, então nada pode ser importado. Faça a exportação de novo com o agente de exportação do OpenBot.",
+  "error.import.transferChannelThreadsLeftOut": "As threads de {name} não são transferidas, só o chat principal.",
+  "error.import.transferFoldersLeftOut":
+    "Pastas como node_modules, .venv e .git ficam de fora dos arquivos do espaço de trabalho.",
   "error.import.empty": "Não há nada na exportação.",
   "error.import.remoteZipTooLarge":
     "Para importar em um servidor em que você entrou, a exportação deve ser um .zip com menos de 100 MB.",
@@ -102,6 +107,8 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "A importação deixou de fora um fluxo de rotina. {reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: agentes personalizados não são importados, porque executam um comando. Verifique o comando “{command}” e adicione o agente de novo em Configurações.",
+  "error.import.transferOlderSkillLimit":
+    "Uma versão mais antiga do OpenBot importa só as primeiras {limit} habilidades de cada agente.",
   "error.import.transferSkillLimit":
     "{name}: só as primeiras {limit} de suas {total} habilidades estão no arquivo, porque um agente pode ter {limit} habilidades.",
   "error.import.transferFilesGone":

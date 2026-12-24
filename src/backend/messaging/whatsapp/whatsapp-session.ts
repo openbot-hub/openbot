@@ -1,3 +1,4 @@
+import { NodeCache } from "@cacheable/node-cache";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { WhatsAppAuthStore } from "@openbot/whatsapp/auth-store";
 import {
@@ -5,7 +6,9 @@ import {
   type BaileysEventMap,
   type BinaryNode,
   Browsers,
+  type CacheStore,
   type ConnectionState,
+  DEFAULT_CACHE_TTLS,
   DEFAULT_CONNECTION_CONFIG,
   DisconnectReason,
   fetchLatestWaWebVersion,
@@ -192,6 +195,7 @@ export class WhatsAppSession {
   readonly #handling = new Map<BinaryNode, number>();
   #stalls: number[] = [];
   #socket: WhatsAppSocket | null = null;
+  #signalKeys: CacheStore | null = null;
   #state: WhatsAppSessionState = "stopped";
   #started = false;
   #browserName = "OpenBot";
@@ -348,6 +352,13 @@ export class WhatsAppSession {
     return metadata;
   });
 
+  readonly lidOf = Effect.fn("WhatsAppSession.lidOf")(function* (this: WhatsAppSession, jid: string) {
+    const socket = this.socket();
+    if (!socket) return null;
+    const address = yield* Effect.promise(() => this.#address(socket, jid));
+    return isLidUser(address) ? address : null;
+  });
+
   readonly registered = Effect.fn("WhatsAppSession.registered")(function* (
     this: WhatsAppSession,
     numbers: readonly string[],
@@ -370,7 +381,8 @@ export class WhatsAppSession {
       catch: (cause) => new MessagingAdapterError({ cause }),
     });
     const at = this.#now();
-    for (const metadata of Object.values(all)) this.#groups.set(metadata.id, { metadata, at });
+    for (const metadata of Object.values(all))
+      if (metadata.participants.length) this.#groups.set(metadata.id, { metadata, at });
     return Object.values(all);
   });
 
@@ -388,8 +400,17 @@ export class WhatsAppSession {
     if (!this.#started) return;
     const version = await this.#waVersion();
     if (!this.#started || this.#socket) return;
+    const signalKeys: CacheStore = new NodeCache<never>({
+      stdTTL: DEFAULT_CACHE_TTLS.SIGNAL_STORE,
+      useClones: false,
+      deleteOnExpire: true,
+    });
+    this.#signalKeys = signalKeys;
     const socket = this.#createSocket({
-      auth: { creds: this.#store.creds, keys: makeCacheableSignalKeyStore(this.#store.state.keys, baileysLogger) },
+      auth: {
+        creds: this.#store.creds,
+        keys: makeCacheableSignalKeyStore(this.#store.state.keys, baileysLogger, signalKeys),
+      },
       makeSignalRepository: this.#makeSignalRepository,
       logger: baileysLogger,
       version,
@@ -418,6 +439,7 @@ export class WhatsAppSession {
       this.#store.saveCreds();
     });
     socket.ev.on("connection.update", (update) => this.#update(socket, update));
+    socket.ev.on("group-participants.update", (update) => this.#groups.delete(update.id));
     socket.ev.on("messages.upsert", (event) => {
       if (this.#socket !== socket || (this.#pairing && !this.#store.linked)) return;
       if (this.#upsertListeners.size === 0) {
@@ -549,6 +571,8 @@ export class WhatsAppSession {
     this.#watchdog = null;
     this.#handling.clear();
     this.#socketOpenedAt = 0;
+    this.#signalKeys?.close?.();
+    this.#signalKeys = null;
     const socket = this.#socket;
     this.#socket = null;
     if (!socket) return;

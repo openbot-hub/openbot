@@ -39,6 +39,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Batas paket {provider} Anda sudah tercapai. Agen Anda menggunakan kredit Anda hingga batas direset {reset}.",
   "composer.usageLimit.creditsTitle": "Menggunakan kredit",
+  "composer.usageLimit.groupResets":
+    "Batas penggunaan {provider} Anda untuk {group} sudah tercapai. Batas direset {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Batas penggunaan {provider} Anda untuk {group} sudah tercapai. Pilih model lain untuk melanjutkan.",
   "composer.usageLimit.resets": "Batas penggunaan {provider} Anda sudah tercapai. Batas direset {reset}.",
   "composer.usageLimit.selectModel":
     "Batas penggunaan {provider} Anda sudah tercapai. Pilih model lain untuk melanjutkan.",
@@ -139,6 +143,8 @@ export const messages = {
   "composer.error.editEnded": "Pengeditan antrean berakhir.",
   "composer.error.keepAttachments": "Gagal mempertahankan lampiran ini saat mengedit.",
   "composer.error.attachmentLimit": "Anda dapat melampirkan maksimal {limit} file.",
+  "composer.error.folderNotAttached":
+    "Folder tidak dapat dilampirkan: {name}. Lampirkan file yang ada di dalam folder.",
   "composer.error.queuedUnavailable": "Pesan dalam antrean ini tidak lagi tersedia.",
   "composer.error.holdQueued": "Gagal menahan pesan dalam antrean untuk diedit.",
   "composer.error.cancelEdit": "Gagal membatalkan pengeditan antrean. Coba lagi.",

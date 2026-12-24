@@ -75,6 +75,8 @@ export const messages = {
   "error.remote.inviteAcceptedOtherHost": "Служба учётных записей приняла другой хост.",
   "error.remote.inviteIdentityChanged": "Идентификатор хоста приглашения изменился, пока приглашение принималось.",
   "error.remote.localServerRemove": "Локальный сервер удалить нельзя.",
+  "error.remote.localServerTrashFailed":
+    "OpenBot не может переместить файлы этого сервера в корзину. Закройте программы, которые используют эти файлы, или перезапустите компьютер, а затем повторите попытку.",
   "error.remote.desktopSetupHostUpdate":
     "Чтобы проверить настройку удалённого рабочего стола, обновите OpenBot на хосте.",
   "error.remote.desktopTestHostUpdate":
@@ -232,6 +234,8 @@ export const messages = {
   "error.remote.hostRefused": "Хост отклонил запрос ({status}).",
   "error.remote.formUnavailable": "Эта форма больше недоступна.",
   "error.remote.hostedServerRemoval": "Чтобы удалить размещённый сервер, используйте раздел «Оплата».",
+  "error.remote.hostInUseElsewhere":
+    "Сейчас этот сервер использует другая копия OpenBot. Закройте OpenBot на другом компьютере или повторите попытку через 10 минут.",
   "error.remote.hostRemoved": "Владелец удалил этот сервер из аккаунта.",
   "error.remote.ownerTransferSelf": "Этот сервер уже принадлежит вам. Введите email нового владельца.",
   "error.remote.ownerTransferHosted": "Сервер, который размещает OpenBot, не может сменить владельца.",

@@ -1,4 +1,5 @@
 import { agentHearsAudio, isKnownAgentProvider, providerDisplayName } from "@openbot/contracts/agent-providers";
+import { parseWebAppChatUrl } from "@openbot/contracts/chat-links";
 import {
   type FileQuoteTarget,
   fileQuoteId,
@@ -61,14 +62,17 @@ import {
 } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { createShortcut, insideOverlay, popupOpenIn } from "../../keyboard-shortcut-preference";
+import { linkSourceShown } from "../../link-source-preference";
 import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
+import { openChatLink } from "../chat-links/chat-link-requests";
 import { openEmailLink } from "../email/email-link-requests";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { defaultPreferredLanguages } from "../settings/voice-model-catalog";
 import { codexLiveAccess } from "../speech/codex-live-access";
 import { followDictatedChannelReply } from "../speech/speech-replies";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
+import { dismissAwaitingReplyRows, dismissedAwaitingReplyIds } from "./awaiting-reply-dismissals";
 import { createChangeMarkerActions } from "./change-marker-actions";
 import type { ChatSearchMatch } from "./chat-search";
 import { appendDraftText, EMPTY_DRAFT } from "./composer-draft";
@@ -83,6 +87,7 @@ import type {
   ConversationTarget,
   RightPanelMode,
   SidePanelPane,
+  SideThread,
 } from "./conversation-types";
 import {
   clearQuotedTextHighlight,
@@ -97,7 +102,12 @@ import type { SkillSuggestionSaveResult } from "./SkillSuggestionChatCard";
 import { createActivityStore } from "./stores/activity-store";
 import { createBrowserStore } from "./stores/browser-store";
 import { createComposerActions } from "./stores/composer-actions";
-import { conversationOwnerId, createComposerStore, currentConversationTarget } from "./stores/composer-store";
+import {
+  conversationOwnerId,
+  createComposerStore,
+  currentConversationTarget,
+  panelOwnerId,
+} from "./stores/composer-store";
 import { createMcpServersStore } from "./stores/mcp-servers-store";
 import { createMessageActions, draftWithPageContext, draftWithPageText } from "./stores/message-actions";
 import { createMessagePinsStore } from "./stores/message-pins-store";
@@ -153,21 +163,23 @@ function onlySentCopy(rows: readonly AgentMessage[], send: PendingSend): AgentMe
   return copies.length === 1 ? copies[0] : undefined;
 }
 
-function newAnswerIdAtEnd(
+function newRowsAtEnd(
   rows: readonly AgentMessage[],
   drawnBefore: ReadonlyMap<VirtualItem["key"], number>,
   rowKeys: ReadonlyMap<string, string>,
-): string | undefined {
-  let answerId: string | undefined;
+): readonly AgentMessage[] {
   for (let index = rows.length - 1; index >= Math.max(0, rows.length - NEW_ROWS_LIMIT); index -= 1) {
     const row = rows[index];
-    if (!row) return undefined;
-    const id = row.id;
-    const previousKey = rowKeys.get(id);
-    if (drawnBefore.has(id) || (previousKey !== undefined && drawnBefore.has(previousKey))) return answerId;
-    if (row.author === "agent" && row.kind === "text" && row.itemType !== "commentary") answerId = id;
+    if (!row) return [];
+    const previousKey = rowKeys.get(row.id);
+    if (drawnBefore.has(row.id) || (previousKey !== undefined && drawnBefore.has(previousKey)))
+      return rows.slice(index + 1);
   }
-  return undefined;
+  return [];
+}
+
+function isAnswer(row: AgentMessage): boolean {
+  return row.author === "agent" && row.kind === "text" && row.itemType !== "commentary";
 }
 
 function answerStartOffset(element: HTMLDivElement, messageId: string): number | undefined {
@@ -191,9 +203,14 @@ const NEW_ROWS_LIMIT = 8;
 const ANSWER_START_GAP_PX = 16;
 const WAITING_QUESTION_CARD = '.question-prompt-bubble:not([data-state="done"])';
 
+interface BesideFocusRequest {
+  draftKey: string | null;
+  nonce: number;
+}
+
 interface PreviewThreadTarget {
   draftKey: string;
-  panelThreadId?: string;
+  panel?: { thread: () => SideThread | undefined; open: () => void };
 }
 
 export function createConversationViewScope(props: ConversationProps) {
@@ -303,8 +320,6 @@ export function createConversationViewScope(props: ConversationProps) {
     setChatSearchTotal,
     sidePanelWidth,
     setSidePanelWidth,
-    hiddenAwaitingReplyIds,
-    setHiddenAwaitingReplyIds,
     sideQuestions: sideQuestionStates,
     setSideQuestions,
     sidePanels,
@@ -351,6 +366,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setBrowserWindowBounds,
     sidebarFilePreview,
     setSidebarFilePreview,
+    composerErrorOf: (target) => untrack(composerErrors)[composerDraftKey(target)],
     setComposerError: setScopedComposerError,
     nextFilePreviewGeneration: () => {
       resources.filePreviewRequestGeneration += 1;
@@ -380,6 +396,8 @@ export function createConversationViewScope(props: ConversationProps) {
     removeSplitPane,
     moveSidePanelPane,
     panelSubagentId,
+    panelTeammateThread,
+    openTeammateThread,
     openMeetTranscript,
     openSubagentPanel,
     panelThreadId,
@@ -461,7 +479,15 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   const skills = createSkillsStore({ props, settingsOpen });
   const { installedSkills, installedSkillsLoadFailed } = skills;
-  const { mcpServers } = createMcpServersStore({ props });
+  const { mcpServers } = createMcpServersStore({
+    props,
+    teammateConversation: () => {
+      const teammate = paneShown("teammate") ? panelTeammateThread() : null;
+      return teammate
+        ? props.teammateThreads?.threads(teammate.agentId)?.side.thread(teammate.taskId)?.conversation
+        : undefined;
+    },
+  });
   const composer = createComposerStore({
     props,
     drafts,
@@ -474,6 +500,7 @@ export function createConversationViewScope(props: ConversationProps) {
     editingServerId,
     editingDeliveryId,
     editingPendingSave,
+    setEditingDraftBackup,
     pastePreviews,
     seenMessageIds: resources.seenMessageIds,
     keepsConversationError: (target) => voice.keepsErrorFor(target, conversationErrors()[composerDraftKey(target)]),
@@ -518,6 +545,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const currentChatErrorLink = () => currentChatErrorEntry()?.link ?? null;
   const currentChatErrorDetails = () => currentChatErrorEntry()?.details ?? null;
   const currentChatErrorNotice = () => currentChatErrorEntry()?.notice === true;
+  const currentChatErrorCompactionRefusal = () => currentChatErrorEntry()?.compactionRefusal === true;
   const retryTurnCall = (): ((input: RetryTurnInput) => Promise<void>) | undefined => {
     if (props.runtime) return props.runtime.retryTurn;
     const serverId = props.server?.id;
@@ -635,6 +663,8 @@ export function createConversationViewScope(props: ConversationProps) {
     }
     return ids;
   });
+  const awaitingReplyServerId = () => props.server?.id ?? "local";
+  const hiddenAwaitingReplyIds = createMemo(() => dismissedAwaitingReplyIds(awaitingReplyServerId()));
   const queue = createQueueStore({ props, hiddenAwaitingReplyIds, startingDeliveryIds });
   const {
     activeDeliveries,
@@ -651,18 +681,24 @@ export function createConversationViewScope(props: ConversationProps) {
       })
     : queue.awaitingReplies;
   const dismissAwaitingReplies = () => {
-    setHiddenAwaitingReplyIds((ids) => new Set([...ids, ...awaitingReplies().map((row) => row.id)]));
+    dismissAwaitingReplyRows(
+      awaitingReplyServerId(),
+      awaitingReplies().map((row) => row.id),
+    );
     setComposerFocusRequest((value) => value + 1);
   };
   const stopAwaitingReply = (rowId: string) => {
     const row = awaitingReplies().find((item) => item.id === rowId);
-    if (row?.agent && row.deliveryId) props.onCancelQueuedMessage(row.deliveryId, row.agent.id);
+    if (row?.agent && row.thread && row.state === "working")
+      props.teammateThreads?.stop(row.agent.id, row.thread.taskId);
+    else if (row?.agent && row.deliveryId) props.onCancelQueuedMessage(row.deliveryId, row.agent.id);
   };
   const activity = createActivityStore({
     props,
     activeDeliveries,
     agentActivityLabels: resources.agentActivityLabels,
     turnRuntimes: resources.turnRuntimes,
+    providerName: () => agentProviderName(),
   });
   const {
     renderedAgentActivity,
@@ -739,6 +775,7 @@ export function createConversationViewScope(props: ConversationProps) {
     browserTabOwner,
     reloadBrowserTab,
     stopBrowserTab,
+    clearBrowserSiteData,
     answerBrowserPermission,
     permissionAnswerPending,
     answerBrowserHttpSignIn,
@@ -803,7 +840,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const thread = shownPanelThreadId() ?? sideThreadIds()[0];
     if (file && files.some((item) => item.key === file)) {
       setActiveRightPanel("side-panel");
-      openSidePanelFile(file);
+      openSidePanelFile(file, true);
     } else if (pane) openSidePanelPane(pane);
     else if (thread && selected === null) openPanelThread(thread);
     else if (opens(panes[0])) openSidePanelPane(panes[0]);
@@ -823,7 +860,7 @@ export function createConversationViewScope(props: ConversationProps) {
     else if (pane) openSidePanelPane(pane);
     else if (file) {
       setActiveRightPanel("side-panel");
-      openSidePanelFile(file.key);
+      openSidePanelFile(file.key, true);
     } else setActiveRightPanel("side-panel");
   }
   function closePanelThread(id: string) {
@@ -852,11 +889,40 @@ export function createConversationViewScope(props: ConversationProps) {
       else if (next.pane) openSidePanelPane(next.pane);
       else if (next.file) {
         setActiveRightPanel("side-panel");
-        openSidePanelFile(next.file);
+        openSidePanelFile(next.file, true);
       }
     },
   );
   const shownSubagentId = () => (paneShown("subagent") ? panelSubagentId() : null);
+  const shownTeammateThread = () => (paneShown("teammate") ? panelTeammateThread() : null);
+  const teammateThreadMissing = (agentId: string, taskId: string) => {
+    const teammates = props.teammateThreads;
+    return teammates?.loaded(agentId) === true && !teammates.threads(agentId)?.side.thread(taskId);
+  };
+  function closeTeammateThread() {
+    const { panes, files } = sidePanel();
+    const onlyTab = panes.length === 1 && files.length === 0 && sideThreadIds().length === 0;
+    if (!onlyTab || sideSplits().length > 0) {
+      closeSidePanelPane("teammate");
+      return;
+    }
+    removeSidePanelPane("teammate");
+    closeSidePanel();
+  }
+  function toggleTeammateThread(agentId: string, taskId: string) {
+    if (shownTeammateThread()?.taskId === taskId) closeTeammateThread();
+    else if (teammateThreadMissing(agentId, taskId)) props.onSelectAgent(agentId, taskId);
+    else openTeammateThread({ agentId, taskId });
+  }
+  createEffect(
+    () => {
+      const shown = shownTeammateThread();
+      return shown !== null && teammateThreadMissing(shown.agentId, shown.taskId);
+    },
+    (missing) => {
+      if (missing) closeTeammateThread();
+    },
+  );
   function toggleSubagentPanel(subagentId: string) {
     if (shownSubagentId() === subagentId) closeSidePanelPane("subagent");
     else openSubagentPanel(subagentId);
@@ -886,7 +952,7 @@ export function createConversationViewScope(props: ConversationProps) {
     else if (thread) openPanelThread(thread);
     else if (file) {
       setActiveRightPanel("side-panel");
-      openSidePanelFile(file.key);
+      openSidePanelFile(file.key, true);
     } else setActiveRightPanel("side-panel");
   }
   function closeSidePanelFile(key: string) {
@@ -896,7 +962,7 @@ export function createConversationViewScope(props: ConversationProps) {
     clearSidebarFilePreview();
     if (next) {
       setActiveRightPanel("side-panel");
-      openSidePanelFile(next);
+      openSidePanelFile(next, true);
       return;
     }
     const pane = sidePanel().panes.at(-1);
@@ -1140,6 +1206,7 @@ export function createConversationViewScope(props: ConversationProps) {
     newMessageCount,
     clearNewMessages,
     messageVirtualizer,
+    shownMessages,
     timelineMessages,
     placedPages,
     toggleRoutineRun,
@@ -1310,18 +1377,24 @@ export function createConversationViewScope(props: ConversationProps) {
   const activeSearchOpen = () => (sideThreadOpen() ? threadSearchOpen() : chatSearchOpen());
   const threadQueue = createThreadQueue({
     props,
-    threadDrafts: controller.threadDrafts,
-    setThreadDrafts: controller.setThreadDrafts,
+    threadDrafts: channel ? channelDrafts : controller.threadDrafts,
+    setThreadDrafts: channel ? setChannelDrafts : controller.setThreadDrafts,
     edit: controller.threadQueueEdit,
     setEdit: controller.setThreadQueueEdit,
     persist: persistDrafts,
   });
+  const draftThreads = (key: string | undefined) => {
+    const teammate = panelTeammateThread();
+    if (teammate === null || !key || threadComposer.sideDraftKey(teammate.taskId) !== key) return props.threads;
+    return props.teammateThreads?.threads(teammate.agentId);
+  };
   const threadComposer = createThreadComposerActions({
     props,
+    draftThreads,
     imports: resources.threadImports,
     sendingDrafts: resources.sendingThreadDrafts,
-    threadDrafts: controller.threadDrafts,
-    setThreadDrafts: controller.setThreadDrafts,
+    threadDrafts: channel ? channelDrafts : controller.threadDrafts,
+    setThreadDrafts: channel ? setChannelDrafts : controller.setThreadDrafts,
     pastePreviews,
     setPastePreviews,
     draftLocked: threadQueue.draftLocked,
@@ -1330,7 +1403,7 @@ export function createConversationViewScope(props: ConversationProps) {
   });
   const messagePins = createMessagePinsStore({ props });
   const [threadFocusRequest, setThreadFocusRequest] = createSignal(0);
-  const [besideFocusRequest, setBesideFocusRequest] = createSignal(0);
+  const [besideFocusRequest, setBesideFocusRequest] = createSignal<BesideFocusRequest>({ draftKey: null, nonce: 0 });
   const requestThreadFocus = () => setThreadFocusRequest((current) => current + 1);
   const voice = createVoiceStore({
     props,
@@ -1371,7 +1444,7 @@ export function createConversationViewScope(props: ConversationProps) {
     },
     thread: {
       openDraftKey: () => threadComposer.openDraftKey(),
-      besideDraftKey,
+      besideDraftShown: (key) => besideThreadOf(key) !== undefined,
       appendTranscript: (key, text) => {
         threadComposer.setText(key, appendVoiceTranscript(threadComposer.draft(key).text, text));
         requestDraftFocus(key);
@@ -1380,10 +1453,8 @@ export function createConversationViewScope(props: ConversationProps) {
         flush();
         const threads = props.threads;
         if (!threads) return;
-        const besideId =
-          key !== threadComposer.openDraftKey() && key === besideDraftKey() ? shownPanelThreadId() : null;
-        const destination = besideId === null ? threads : threads.side.thread(besideId);
-        if (!destination || (besideId === null && threadComposer.openDraftKey() !== key)) return;
+        const destination = threadComposer.openDraftKey() === key ? threads : besideThreadOf(key);
+        if (!destination) return;
         if (threadQueue.editsDraft(key)) {
           await threadComposer.afterUploads(key, () => threadQueue.save(key));
         } else await threadComposer.send(destination, threadComposer.draft(key).text.trim(), key);
@@ -1432,12 +1503,13 @@ export function createConversationViewScope(props: ConversationProps) {
     if (sideThreadOpen()) requestThreadFocus();
     else setComposerFocusRequest((value) => value + 1);
   };
+  const dictationAvailable = () => !props.runtime || props.runtime.dictation === true;
   const canStartDictation = () => {
     if (voiceConversationOpen() || sidePanelMaximized() || narrowSidePanel() || browserExpandedOpen()) return false;
     if (!conversationOwnerId(props) || channel?.readOnly() || channel?.loading?.()) return false;
     if (props.threads?.readOnly) return false;
-    if (sideThreadOpen()) return !props.runtime;
-    return (!props.runtime || props.runtime.dictation === true) && agentReady() && !providerUpdateRequired();
+    if (!dictationAvailable()) return false;
+    return sideThreadOpen() || (agentReady() && !providerUpdateRequired());
   };
   const toggleDictation = (): void => {
     if (voicePhase() === "recording") {
@@ -1447,16 +1519,19 @@ export function createConversationViewScope(props: ConversationProps) {
     focusComposer();
     void startVoiceRecording(threadComposer.openDraftKey());
   };
-  function besideDraftKey(): string | undefined {
-    const id = activeRightPanel() === "thread" ? shownPanelThreadId() : null;
-    return id === null ? undefined : threadComposer.sideDraftKey(id);
+  function besideThreadOf(key: string): SideThread | undefined {
+    const threadId = activeRightPanel() === "thread" ? shownPanelThreadId() : null;
+    if (threadId !== null && threadComposer.sideDraftKey(threadId) === key) return props.threads?.side.thread(threadId);
+    const teammate = shownTeammateThread();
+    if (teammate === null || threadComposer.sideDraftKey(teammate.taskId) !== key) return undefined;
+    return props.teammateThreads?.threads(teammate.agentId)?.side.thread(teammate.taskId);
   }
   function requestDraftFocus(key: string): void {
     if (threadComposer.openDraftKey() === key) setThreadFocusRequest((current) => current + 1);
-    else if (besideDraftKey() === key) setBesideFocusRequest((current) => current + 1);
+    else if (besideThreadOf(key)) setBesideFocusRequest(({ nonce }) => ({ draftKey: key, nonce: nonce + 1 }));
   }
   const threadDraftShown = (key: string | undefined) =>
-    key === threadComposer.openDraftKey() || (key !== undefined && key === besideDraftKey());
+    key === threadComposer.openDraftKey() || (key !== undefined && besideThreadOf(key) !== undefined);
   const threadVoiceOwned = (key: string | undefined) =>
     key !== undefined && voicePhase() !== "idle" && voiceThreadKey() === key;
   createEffect(
@@ -1479,7 +1554,7 @@ export function createConversationViewScope(props: ConversationProps) {
     return live && key !== undefined && live.threadKey === key ? live.text : "";
   };
   const threadVoice = (key: string | undefined): AgentThreadVoice | undefined => {
-    if (props.runtime) return undefined;
+    if (!dictationAvailable()) return undefined;
     const owned = threadVoiceOwned(key);
     return {
       phase: owned ? voicePhase() : "idle",
@@ -1751,8 +1826,8 @@ export function createConversationViewScope(props: ConversationProps) {
     sendCardReplyNow,
     sendCardFile,
     retryPendingSend,
-    editPendingSend,
-    dismissPendingSend,
+    restorePendingSend,
+    deletePendingSend,
   } = actions;
   createEffect(
     () => {
@@ -1813,7 +1888,7 @@ export function createConversationViewScope(props: ConversationProps) {
     viewIsMounted,
     saveAgentPatch,
   });
-  const { updateRuntimeSettings, selectAndConfirmModel, selectAndConfirmReasoning } = settings;
+  const { pendingAccountPick, updateRuntimeSettings, selectAndConfirmModel, selectAndConfirmReasoning } = settings;
   let scrollElement: HTMLDivElement | undefined;
   let virtualRoot: HTMLDivElement | undefined;
   let agentActivitySlot: HTMLDivElement | undefined;
@@ -1870,6 +1945,7 @@ export function createConversationViewScope(props: ConversationProps) {
   let chatGlideAfter = Number.POSITIVE_INFINITY;
   let sentMessagePinUntil = 0;
   let answerStartFrame: number | undefined;
+  let answerStop: { answerId: string; waitingIds: ReadonlySet<string> } | undefined;
   function followSentMessage(): void {
     setStickToLatest(true);
     stopChatGlides();
@@ -2372,7 +2448,7 @@ export function createConversationViewScope(props: ConversationProps) {
           };
           unreadOpening = { ...unreadOpening, pending: false, holding: false };
           stickToLatest = false;
-          readingPlace.leaveAnswerStart();
+          leaveAnswerStart();
           if (latestScrollFrame !== undefined) cancelAnimationFrame(latestScrollFrame);
           if (latestScrollSettleFrame !== undefined) cancelAnimationFrame(latestScrollSettleFrame);
           latestScrollFrame = undefined;
@@ -2409,19 +2485,32 @@ export function createConversationViewScope(props: ConversationProps) {
     return target !== null && fileQuoteId({ ...target, lines: undefined }) === previewQuoteId();
   }
 
+  function previewPanel(id: string): PreviewThreadTarget["panel"] {
+    if (sideThreadIds().includes(id))
+      return { thread: () => props.threads?.side.thread(id), open: () => openPanelThread(id) };
+    const teammates = props.teammateThreads;
+    const owner = props.agents.find((agent) => agent.id !== props.agent?.id && teammates?.task(agent.id, id));
+    if (!teammates || !owner) return undefined;
+    return {
+      thread: () => teammates.threads(owner.id)?.side.thread(id),
+      open: () => openTeammateThread({ agentId: owner.id, taskId: id }),
+    };
+  }
+
   function previewSideThread(quoteId?: string): PreviewThreadTarget | undefined {
     if (quoteId !== undefined && !quotesShownPreview(quoteId)) return undefined;
     if (!filePreviewOpen()) return undefined;
     const id = sidebarFilePreview()?.threadId;
-    const draftKey = id && sideThreadIds().includes(id) ? threadComposer.sideDraftKey(id) : undefined;
-    if (id && draftKey) return { panelThreadId: id, draftKey };
+    const panel = id ? previewPanel(id) : undefined;
+    const draftKey = id && panel ? threadComposer.sideDraftKey(id) : undefined;
+    if (panel && draftKey) return { panel, draftKey };
     const openDraftKey = threadComposer.openDraftKey();
     return openDraftKey ? { draftKey: openDraftKey } : undefined;
   }
 
   function addToSideDraft(thread: PreviewThreadTarget, update: (draft: string) => string) {
     threadComposer.setText(thread.draftKey, update(threadComposer.draft(thread.draftKey).text));
-    if (thread.panelThreadId) openPanelThread(thread.panelThreadId);
+    thread.panel?.open();
     flush();
     requestDraftFocus(thread.draftKey);
   }
@@ -2443,11 +2532,9 @@ export function createConversationViewScope(props: ConversationProps) {
     const hasAttachment = (message: { attachments?: readonly { id: string }[] | undefined }) =>
       message.attachments?.some((file) => file.id === attachmentId) === true;
     const thread = previewSideThread();
-    const threadConversation = thread?.panelThreadId
-      ? props.threads?.side.thread(thread.panelThreadId)?.conversation
-      : props.threads?.conversation;
+    const threadConversation = thread?.panel ? thread.panel.thread()?.conversation : props.threads?.conversation;
     const message = thread && threadConversation?.messages.find(hasAttachment);
-    if (!thread || (!message && !thread.panelThreadId)) {
+    if (!thread || (!message && !thread.panel)) {
       const mainMessage = props.messages.find(hasAttachment);
       if (mainMessage) setPageContext(mainMessage, text);
       return;
@@ -2458,11 +2545,11 @@ export function createConversationViewScope(props: ConversationProps) {
 
   async function sendMessageSelection(messageId: string, body: string): Promise<boolean> {
     const thread = previewSideThread(messageId);
-    if (thread && !thread.panelThreadId && props.threads) return props.threads.onSend(body, [], null);
-    const side = thread?.panelThreadId ? props.threads?.side.thread(thread.panelThreadId) : undefined;
-    if (!thread?.panelThreadId || !side) return sendSelectionInstruction(messageId, body);
+    if (thread && !thread.panel && props.threads) return props.threads.onSend(body, [], null);
+    const side = thread?.panel?.thread();
+    if (!thread?.panel || !side) return sendSelectionInstruction(messageId, body);
     const sent = await side.onSend(body, [], null);
-    if (sent) openPanelThread(thread.panelThreadId);
+    if (sent) thread.panel.open();
     return sent;
   }
 
@@ -2542,7 +2629,7 @@ export function createConversationViewScope(props: ConversationProps) {
     const blocks = scrollElement ? messageTextBlocks(scrollElement, messageId) : [];
     const firstBlock = blocks[0];
     if (!firstBlock) return false;
-    readingPlace.leaveAnswerStart();
+    leaveAnswerStart();
     stickToLatest = false;
     unreadOpening.holding = false;
     const range = highlightQuotedText(blocks, text);
@@ -2619,17 +2706,50 @@ export function createConversationViewScope(props: ConversationProps) {
       const identity = `${props.server?.id ?? "local"}:${conversationOwnerId(props) ?? ""}`;
       const live = !props.discontinuous;
       const drawn = props.loaded ? { identity, live, drawn: timelineIndexById() } : undefined;
-      const answerId =
+      const newRows =
         drawn && live && drawnRows?.identity === identity && drawnRows.live
-          ? newAnswerIdAtEnd(timelineMessages(), drawnRows.drawn, handedOverRowKeys())
-          : undefined;
-      return { drawn, answerId };
+          ? newRowsAtEnd(timelineMessages(), drawnRows.drawn, handedOverRowKeys())
+          : [];
+      return {
+        drawn,
+        answerId: newRows.find(isAnswer)?.id,
+        spokenRequest: untrack(() => newRows.some(spokenInLiveCall)),
+      };
     },
-    ({ drawn, answerId }) => {
+    ({ drawn, answerId, spokenRequest }) => {
       drawnRows = drawn;
+      if (spokenRequest && answerStop) followAfterAnswerStart();
       if (answerId && stickToLatest && !readerLeftLatest && !unreadOpening.holding) showAnswerStart(answerId);
     },
   );
+  function spokenInLiveCall(row: AgentMessage): boolean {
+    const ownerId = conversationOwnerId(props);
+    const call = ownerId ? controller.voiceSessions.running(ownerId) : null;
+    if (call !== "codex-live" && call !== "gemini-live") return false;
+    const typed = row.id.startsWith(PENDING_SEND_ID_PREFIX) || handedOverRowKeys().has(row.id);
+    const spokenBeforeStop = answerStop?.waitingIds.has(row.id) === true;
+    return ownMessage(row) && !typed && !spokenBeforeStop && !row.routine && !row.exchange && !row.actionMarker;
+  }
+  function followAfterAnswerStart(): void {
+    setStickToLatest(true);
+    readingPlace.forget();
+    if (latestScrollFrame !== undefined) cancelAnimationFrame(latestScrollFrame);
+    latestScrollFrame = requestAnimationFrame(() => {
+      latestScrollFrame = undefined;
+      if (!scrollElement) return;
+      updateVirtualScrollMargin();
+      if (stickToLatest) glideConversationBottom(scrollElement);
+      updateScrollFade(scrollElement);
+      updateUnreadDividerVisibility();
+    });
+  }
+  function readerAboveAnswer(element: HTMLDivElement, answerId: string): boolean {
+    const start = answerStartOffset(element, answerId);
+    if (start !== undefined) return element.scrollTop < start - 1;
+    const answerIndex = untrack(timelineIndexById).get(answerId);
+    const firstDrawn = element.querySelector<HTMLElement>(".virtual-chat-row[data-index]");
+    return answerIndex === undefined || Number(firstDrawn?.dataset.index) < answerIndex;
+  }
   function showAnswerStart(messageId: string): void {
     const revealedAt = performance.now();
     const readerMoved = () =>
@@ -2647,6 +2767,8 @@ export function createConversationViewScope(props: ConversationProps) {
           if (!stickToLatest && start !== undefined) readingPlace.showAnswerStart(element, start);
         } else if (start !== undefined && !readerLeftLatest && start < contentHeight(element) - element.clientHeight) {
           leaveLatest();
+          const waiting = untrack(() => props.queue?.deliveries ?? []);
+          answerStop = { answerId: messageId, waitingIds: new Set(waiting.map((delivery) => delivery.id)) };
           readingPlace.showAnswerStart(element, start);
           place(true);
         } else if (stickToLatest) glideConversationBottom(element);
@@ -2788,7 +2910,7 @@ export function createConversationViewScope(props: ConversationProps) {
 
   createEffect(
     () => {
-      const agentId = conversationOwnerId(props);
+      const agentId = panelOwnerId(props);
       return { agentId, panel: agentId ? rightPanels()[agentId] : undefined, request: props.settingsRequest };
     },
     ({ agentId, panel, request }) => {
@@ -3046,6 +3168,8 @@ export function createConversationViewScope(props: ConversationProps) {
   async function openExternalMessageUrl(url: string, options: { ownBrowser?: boolean; fromThread?: boolean } = {}) {
     const emailLink = parseWebAppEmailUrl(url);
     if (emailLink && openEmailLink(emailLink)) return;
+    const chatLink = parseWebAppChatUrl(url);
+    if (chatLink && openChatLink(chatLink)) return;
     const target = currentTarget();
     const runtime = conversationRuntime(props);
     try {
@@ -3061,7 +3185,10 @@ export function createConversationViewScope(props: ConversationProps) {
         return;
       }
       if (target && runtime.agent.openMessageLink) {
-        const page = await runtime.agent.openMessageLink({ agentId: target.agentId, url }, target.serverId);
+        const page = await runtime.agent.openMessageLink(
+          { agentId: target.agentId, url, showSource: linkSourceShown() },
+          target.serverId,
+        );
         if (page) setMessageLinkRelay({ url, target, page });
       } else await runtime.openUrl(url);
     } catch (error) {
@@ -3127,8 +3254,12 @@ export function createConversationViewScope(props: ConversationProps) {
     scrollFades.adopt(element);
     updateVirtualScrollMargin();
   };
-  function setStickToLatest(value: boolean) {
+  function leaveAnswerStart() {
     readingPlace.leaveAnswerStart();
+    answerStop = undefined;
+  }
+  function setStickToLatest(value: boolean) {
+    leaveAnswerStart();
     if (!value) {
       leaveLatest();
       return;
@@ -3152,7 +3283,7 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   function readerFocusIn() {
     if (readerDragging || !scrollElement || scrollElement.scrollTop === lastScrollTop) return;
-    readingPlace.leaveAnswerStart();
+    leaveAnswerStart();
     if (scrollElement.scrollTop < lastScrollTop) {
       stopFollowingLatest();
       updateScrollFade(scrollElement);
@@ -3226,18 +3357,23 @@ export function createConversationViewScope(props: ConversationProps) {
     const atEnd = element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
     return readerLeftLatest && atEnd && frameHasReaderInput(element);
   }
-  const followReaderScroll = (element: HTMLElement) => {
+  const followReaderScroll = (element: HTMLDivElement) => {
     const moved = element.scrollTop - lastScrollTop;
     lastScrollTop = element.scrollTop;
     lastMaxScrollTop = element.scrollHeight - element.clientHeight;
     const intent = readerIntent && performance.now() - readerIntent.at < READER_INPUT_WINDOW_MS ? readerIntent : null;
-    if (moved < 0 && (readerDragging || intent?.up === true || readerScrolledUpInFrame(element))) leaveLatest();
-    else if (moved > 0 && (readerDragging || intent?.up === false || readerReachedEndInFrame(element))) {
+    if (moved < 0 && (readerDragging || intent?.up === true || readerScrolledUpInFrame(element))) {
+      leaveLatest();
+      if (answerStop && readerAboveAnswer(element, answerStop.answerId)) answerStop = undefined;
+    } else if (moved > 0 && (readerDragging || intent?.up === false || readerReachedEndInFrame(element))) {
       readerLeftLatest = false;
       unreadOpening.holding = false;
     }
     const nearBottom = lastMaxScrollTop - lastScrollTop <= READER_BOTTOM_MARGIN;
-    if (nearBottom && !readerLeftLatest) stickToLatest = true;
+    if (nearBottom && !readerLeftLatest) {
+      stickToLatest = true;
+      answerStop = undefined;
+    }
     lengthHold?.noteScroll(stickToLatest);
     readingPlace.remember(element);
   };
@@ -3353,9 +3489,10 @@ export function createConversationViewScope(props: ConversationProps) {
     },
   );
   onCleanup(() => controller.voiceSessions.release());
-  const startVoiceConversation = (agentId: string) =>
+  const startVoiceConversation = (agentId: string, startMuted: boolean) =>
     createVoiceConversation({
       agentId,
+      startMuted,
       serverId: props.server?.id ?? "local",
       voice: conversationRuntime(props).voice,
       agent: conversationRuntime(props).agent,
@@ -3370,6 +3507,8 @@ export function createConversationViewScope(props: ConversationProps) {
       progressUpdate: (message) => !channel && isProgressBubbleItemId(message.id, props.agent?.provider),
       keepsRecording: !channel,
       inChannel: Boolean(channel),
+      agentName: () => (channel ? channel.voiceAgent() : props.agent)?.name,
+      end: () => controller.voiceSessions.stop(agentId),
     });
 
   return {
@@ -3397,6 +3536,7 @@ export function createConversationViewScope(props: ConversationProps) {
     toggleVoiceConversation,
     endVoiceConversation,
     startVoiceConversation,
+    keepSpokenWords: composer.keepSpokenWords,
     sideQuestionAvailable,
     sideQuestion,
     setSideQuestionDraft,
@@ -3486,6 +3626,7 @@ export function createConversationViewScope(props: ConversationProps) {
     currentChatErrorLink,
     currentChatErrorDetails,
     currentChatErrorNotice,
+    currentChatErrorCompactionRefusal,
     currentChatErrorRetry,
     currentRetryModels,
     currentRetriedTurn,
@@ -3529,7 +3670,10 @@ export function createConversationViewScope(props: ConversationProps) {
     paneShown,
     moveSidePanelPane,
     panelSubagentId,
+    panelTeammateThread,
     shownSubagentId,
+    shownTeammateThread,
+    toggleTeammateThread,
     shownPanelThreadId,
     openPanelThread,
     closePanelThread,
@@ -3561,6 +3705,7 @@ export function createConversationViewScope(props: ConversationProps) {
     markUnreadMessages,
     markingRead,
     messageVirtualizer,
+    shownMessages,
     timelineMessages,
     placedPages,
     toggleRoutineRun,
@@ -3604,8 +3749,8 @@ export function createConversationViewScope(props: ConversationProps) {
     pendingSendsHeldByFailed,
     pendingSendWaits,
     retryPendingSend,
-    editPendingSend,
-    dismissPendingSend,
+    restorePendingSend,
+    deletePendingSend,
     presentedQueueDeliveries,
     openFileFromThread,
     previewAttachment,
@@ -3619,6 +3764,7 @@ export function createConversationViewScope(props: ConversationProps) {
     navigateBrowserTab,
     reloadBrowserTab,
     stopBrowserTab,
+    clearBrowserSiteData,
     answerBrowserPermission,
     permissionAnswerPending,
     answerBrowserHttpSignIn,
@@ -3650,6 +3796,7 @@ export function createConversationViewScope(props: ConversationProps) {
     updateRuntimeSettings,
     scheduleUnreadDividerVisibilityUpdate,
     screenOpen,
+    pendingAccountPick,
     selectAndConfirmModel,
     selectAndConfirmReasoning,
     sendMessageSelection,

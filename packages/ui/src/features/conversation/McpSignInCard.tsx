@@ -48,7 +48,7 @@ function SignInCard(props: McpSignInCardProps) {
   const status = () => (sent() ? "answered" : "pending");
   const outcome = () => {
     if (props.state === "not-needed-sent") return t("chat.mcpSignIn.notNeededOutcome");
-    return sent() ? t("chat.mcpSignIn.signedIn") : undefined;
+    return sent() || props.state === "signed-in" ? t("chat.mcpSignIn.signedIn") : undefined;
   };
 
   function actionButtons(): JSX.Element | undefined {
@@ -87,11 +87,9 @@ function SignInCard(props: McpSignInCardProps) {
       class="marketplace-suggestion"
       status={status()}
       outcome={outcome()}
-      outcomeBadge
-      inlineActions
       title={props.name}
       subtitle={props.address}
-      icon={<PluginIcon iconUrl={null} fallback="plugin" class="ui-block-icon marketplace-suggestion-icon" />}
+      icon={<PluginIcon iconUrl={null} fallback="plugin" class="ui-block-logo" />}
       actions={actionButtons()}
     >
       <Show when={props.state === "unavailable" && props.unavailableText}>

@@ -7,6 +7,7 @@ import {
   type BrowserBounds,
   type BrowserControlSession,
   type BrowserHttpSignInInput,
+  type BrowserLiveViewFilesInput,
   type BrowserLocalSignInFinish,
   type BrowserLocalSignInInput,
   type BrowserNavigateInput,
@@ -28,6 +29,7 @@ import {
 } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { decodeBrowserTabs } from "../remote-device-decoding";
+import { parseAttachmentData } from "./agent-inputs";
 import { isObject, requireString } from "./validation";
 
 export function parseBrowserOpen(value: unknown): BrowserOpenInput {
@@ -119,6 +121,11 @@ export function parseLocalSignIn(value: unknown): BrowserLocalSignInInput {
   const url = requireString(value.url, "url", INPUT_LIMITS.browserUrl);
   if (!/^https?:\/\//i.test(url)) throw new Error(sourceText("error.backend.browserUrlProtocol"));
   return { tabId: requireString(value.tabId, "tabId"), url };
+}
+
+export function parseBrowserLiveViewFiles(value: unknown): BrowserLiveViewFilesInput {
+  if (!isObject(value)) throw new Error("Invalid browser live view files.");
+  return { id: requireString(value.id, "file chooser id"), files: parseAttachmentData(value.files) };
 }
 
 export function parseLocalSignInFinish(value: unknown): BrowserLocalSignInFinish {

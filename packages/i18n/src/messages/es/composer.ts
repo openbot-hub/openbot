@@ -37,6 +37,9 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Has agotado el límite del plan de {provider}. Tus agentes usan tus créditos hasta que se restablezca {reset}.",
   "composer.usageLimit.creditsTitle": "Usando créditos",
+  "composer.usageLimit.groupResets": "Has agotado el límite de {provider} para {group}. Se restablece {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Has agotado el límite de {provider} para {group}. Elige otro modelo para continuar.",
   "composer.usageLimit.resets": "Has agotado el límite de {provider}. Se restablece {reset}.",
   "composer.usageLimit.selectModel": "Has agotado el límite de {provider}. Elige otro modelo para continuar.",
   "composer.usageLimit.title": "Límite de uso alcanzado",
@@ -138,6 +141,7 @@ export const messages = {
   "composer.error.editEnded": "La edición de la cola ha terminado.",
   "composer.error.keepAttachments": "No se pudieron conservar estos archivos adjuntos con la edición.",
   "composer.error.attachmentLimit": "Puedes adjuntar como máximo {limit} archivos.",
+  "composer.error.folderNotAttached": "No se pueden adjuntar carpetas: {name}. Adjunta los archivos de la carpeta.",
   "composer.error.queuedUnavailable": "Este mensaje en cola ya no está disponible.",
   "composer.error.holdQueued": "No se pudo retener el mensaje en cola para editarlo.",
   "composer.error.cancelEdit": "No se pudo cancelar la edición de la cola. Vuelve a intentarlo.",

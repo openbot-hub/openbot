@@ -72,6 +72,8 @@ export const MESSAGE_TASK_TOOL = "message_task";
 
 export const CLOSE_TASK_TOOL = "close_task";
 
+export const ARCHIVE_THREADS_TOOL = "archive_threads";
+
 const TASK_TOOLS: ReadonlySet<string> = new Set([START_TASK_TOOL, MESSAGE_TASK_TOOL, CLOSE_TASK_TOOL]);
 
 const TASK_REPORT_ANSWER_LIMIT = 6000;
@@ -116,6 +118,10 @@ export const closeTaskToolSchema = z.strictObject({
   taskId: taskIdSchema,
 });
 
+export const archiveThreadsToolSchema = z.strictObject({
+  taskIds: z.array(taskIdSchema).min(1).max(INPUT_LIMITS.agentTasks),
+});
+
 export interface ShownTaskReport {
   agentId: string;
   threadId: string;
@@ -142,6 +148,8 @@ export interface AgentTasksHooks {
   archived(agentId: string, tasks: readonly AgentThreadRecord[]): Effect.Effect<void>;
   turnAnswer(agentId: string, threadId: string, turnId: string): string | null;
   closeTask(agentId: string, taskId: string): Effect.Effect<void, unknown>;
+  closed?: (task: AgentThreadRecord) => void;
+  reopened?: (task: AgentThreadRecord) => void;
   fork(work: Effect.Effect<void>): void;
 }
 
@@ -151,6 +159,11 @@ export interface AgentTaskCaller {
   laneTaskId: string | null;
   requesterIds: readonly string[];
 }
+
+export type TeammateThreadStart<A> =
+  | { status: "started"; taskId: string; receipt: A }
+  | { status: "busy" }
+  | { status: "full" };
 
 interface TaskBrief {
   turnId: string;
@@ -187,6 +200,7 @@ export class AgentTasks implements TaskLanes {
   readonly #conversation: ConversationRuntime;
   readonly #hooks: AgentTasksHooks;
   readonly #progress = new Map<string, string>();
+  readonly #steps = new Map<string, { turnId: string; next: number }>();
   readonly #naming = new Set<string>();
   readonly #stoppedTurns = new Map<string, string>();
   readonly #userStops = new Map<string, string>();
@@ -209,6 +223,10 @@ export class AgentTasks implements TaskLanes {
     this.#mailbox = options.mailbox;
     this.#conversation = options.conversation;
     this.#hooks = options.hooks;
+    this.#mailbox.useThreads((taskId) => {
+      const task = this.#store.task(taskId);
+      return task ? { title: fitAgentTaskTitle(task.title), origin: task.origin } : null;
+    });
   }
 
   threadId(taskId: string): string | null {
@@ -419,12 +437,13 @@ export class AgentTasks implements TaskLanes {
 
   startedThread(agentId: string, taskId: string): boolean {
     const task = this.#store.task(taskId);
-    return task?.agentId === agentId && isStartedTask(task) && task.closedAt === null;
+    return task?.agentId === agentId && this.#startedItself(task) && task.closedAt === null;
   }
 
   isSideThread(agentId: string, taskId: string): boolean {
     const task = this.#store.task(taskId);
-    return task?.agentId === agentId && task.origin === "user" && task.routineId === null;
+    if (task?.agentId !== agentId) return false;
+    return isStartedTask(task) || (task.origin === "user" && task.routineId === null);
   }
 
   waitThread(agentId: string, taskId: string): AgentThreadRecord | null {
@@ -452,11 +471,11 @@ export class AgentTasks implements TaskLanes {
 
   taskReport(taskId: string, messageId: string): TaskReportState | null {
     const task = this.#store.task(taskId);
-    if (!task || !isStartedTask(task)) return null;
+    if (!task || !this.#startedItself(task)) return null;
     const unfinished = this.#store
       .openTaskIds(task.agentId)
       .flatMap((otherId) => this.#store.task(otherId) ?? [])
-      .filter((other) => isStartedTask(other) && !this.#finished(other))
+      .filter((other) => this.#startedItself(other) && !this.#finished(other))
       .slice(0, TASK_REPORT_RUNNING_LIMIT)
       .map((other) => ({ taskId: other.taskId, title: other.title, hold: this.publicTask(other).hold }));
     const stillRunning = unfinished.flatMap(({ taskId, title, hold }) => (hold === null ? [{ taskId, title }] : []));
@@ -477,7 +496,7 @@ export class AgentTasks implements TaskLanes {
     return this.#store
       .openTaskIds(agentId)
       .flatMap((taskId) => this.#store.task(taskId) ?? [])
-      .filter(isStartedTask)
+      .filter((task) => this.#startedItself(task))
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
       .slice(0, OPEN_THREADS_IN_TURN_NOTE)
       .map((task) => {
@@ -602,8 +621,22 @@ export class AgentTasks implements TaskLanes {
       : this.#store.openTaskIds(agentId, "routine").length >= INPUT_LIMITS.agentRoutines;
   }
 
-  archiveIdleThreads(agentIds: readonly string[], now: number = Date.now()): void {
-    const lastActivityBefore = now - IDLE_THREAD_ARCHIVE_MS;
+  countIdleThreads(agentIds: readonly string[], before: string): number {
+    const lastActivityBefore = Date.parse(before);
+    return agentIds.reduce(
+      (count, agentId) =>
+        count +
+        this.#idleOrdinaryThreads(agentId).filter((task) => Date.parse(task.updatedAt) < lastActivityBefore).length,
+      0,
+    );
+  }
+
+  archiveIdleThreads(
+    agentIds: readonly string[],
+    now: number = Date.now(),
+    idleMs: number = IDLE_THREAD_ARCHIVE_MS,
+  ): void {
+    const lastActivityBefore = now - idleMs;
     for (const agentId of agentIds)
       this.#archiveIdle(
         agentId,
@@ -622,16 +655,32 @@ export class AgentTasks implements TaskLanes {
     return this.#store
       .openTaskIds(agentId, "ordinary")
       .flatMap((taskId) => this.#store.task(taskId) ?? [])
-      .filter(
-        (task) =>
-          !this.#hooks.sideSessionActive?.(task.taskId) &&
-          this.#finished(task) &&
-          !this.#hooks.backgroundWork(task.agentId, task.threadId) &&
-          !this.#mailbox.taskAwaitsTeammate(task.agentId, task.taskId) &&
-          this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length === 0 &&
-          !this.#hooks.waitsForUser(task.agentId, task.threadId),
-      )
+      .filter((task) => this.#idle(task))
       .sort((left, right) => left.updatedAt.localeCompare(right.updatedAt));
+  }
+
+  #idle(task: AgentThreadRecord): boolean {
+    return (
+      !this.#hooks.sideSessionActive?.(task.taskId) &&
+      this.#finished(task) &&
+      !this.#hooks.backgroundWork(task.agentId, task.threadId) &&
+      !this.#mailbox.taskAwaitsTeammate(task.agentId, task.taskId) &&
+      this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length === 0 &&
+      !this.#hooks.waitsForUser(task.agentId, task.threadId)
+    );
+  }
+
+  idleThreads(agentId: string, taskIds: readonly string[]): AgentThreadRecord[] {
+    return [...new Set(taskIds)]
+      .flatMap((taskId) => this.#store.task(taskId) ?? [])
+      .filter((task) => task.agentId === agentId && task.closedAt === null && this.#idle(task))
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+  }
+
+  archiveIdle(agentId: string, taskIds: readonly string[]): AgentThreadRecord[] {
+    const idle = this.idleThreads(agentId, taskIds);
+    this.#archiveIdle(agentId, idle);
+    return idle;
   }
 
   #archiveIdle(agentId: string, tasks: readonly AgentThreadRecord[]): void {
@@ -686,6 +735,7 @@ export class AgentTasks implements TaskLanes {
     this.#pendingRoutineArchives.delete(task.taskId);
     this.#naming.delete(task.taskId);
     this.#progress.delete(task.taskId);
+    this.#steps.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#userStops.delete(task.taskId);
     this.#reportResults.delete(task.taskId);
@@ -734,6 +784,7 @@ export class AgentTasks implements TaskLanes {
     this.#progress.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#userStops.delete(task.taskId);
+    this.#hooks.closed?.(task);
   }
 
   restore(task: AgentThreadRecord): void {
@@ -744,6 +795,7 @@ export class AgentTasks implements TaskLanes {
   reopen(task: AgentThreadRecord): void {
     if (task.closedAt !== null) this.#requireRoom(task.agentId, task.routineId);
     this.#store.reopen(task.taskId);
+    this.#hooks.reopened?.(task);
     this.#conversation.registerTaskThread(task.agentId, task.threadId);
     this.changed(task.agentId);
   }
@@ -813,11 +865,16 @@ export class AgentTasks implements TaskLanes {
 
   isStartedTaskThread(agentId: string, threadId: string): boolean {
     const task = this.#store.taskForThread(threadId);
-    return Boolean(task && task.agentId === agentId && isStartedTask(task));
+    return Boolean(task && task.agentId === agentId && this.#startedItself(task));
   }
 
   isBranchThread(threadId: string): boolean {
     return Boolean(this.#store.taskForThread(threadId)?.branch);
+  }
+
+  isArchivedThread(threadId: string): boolean {
+    const task = this.#store.taskForThread(threadId);
+    return Boolean(task && task.closedAt !== null && this.#finished(task));
   }
 
   isRoutineThreadId(threadId: string): boolean {
@@ -838,6 +895,7 @@ export class AgentTasks implements TaskLanes {
       this.#archiveWhenIdle.delete(taskId);
       this.#pendingRoutineArchives.delete(taskId);
       this.#progress.delete(taskId);
+      this.#steps.delete(taskId);
       this.#stoppedTurns.delete(taskId);
       this.#userStops.delete(taskId);
       this.#reportResults.delete(taskId);
@@ -869,10 +927,90 @@ export class AgentTasks implements TaskLanes {
     return yield* this.#starts.withPermit(this.#start(params, caller, parsed.data));
   });
 
+  reportsToMainChat(agentId: string, taskId: string): boolean {
+    return this.#startedBy(agentId, taskId) !== null;
+  }
+
   #startedBy(agentId: string, taskId: string): AgentThreadRecord | null {
     const task = this.#store.task(taskId);
-    return task && isStartedTask(task) && task.agentId === agentId ? task : null;
+    return task && this.#startedItself(task) && task.agentId === agentId ? task : null;
   }
+
+  #startedItself(task: AgentThreadRecord): boolean {
+    return isStartedTask(task) && this.#mailbox.teammateStarter(task.agentId, task.taskId) === null;
+  }
+
+  startedByTeammate(taskId: string): boolean {
+    const task = this.#store.task(taskId);
+    return task !== null && this.#mailbox.teammateStarter(task.agentId, taskId) !== null;
+  }
+
+  readonly startForTeammate = Effect.fn("AgentTasks.startForTeammate")(function* <A, E>(
+    this: AgentTasks,
+    agentId: string,
+    title: string,
+    startedTaskId: () => string | null,
+    enqueue: (taskId: string) => Effect.Effect<A, E>,
+  ): Effect.fn.Return<TeammateThreadStart<A>, E> {
+    return yield* this.#starts.withPermit(this.#startForTeammate(agentId, title, startedTaskId, enqueue));
+  });
+
+  readonly #startForTeammate = Effect.fn("AgentTasks.startTeammateThread")(function* <A, E>(
+    this: AgentTasks,
+    agentId: string,
+    title: string,
+    startedTaskId: () => string | null,
+    enqueue: (taskId: string) => Effect.Effect<A, E>,
+  ): Effect.fn.Return<TeammateThreadStart<A>, E> {
+    const started = startedTaskId();
+    if (started !== null) return { status: "started", taskId: started, receipt: yield* enqueue(started) };
+    if (this.#unfinishedTasks(agentId) >= AGENT_STARTED_UNFINISHED_TASKS) return { status: "busy" };
+    const open = this.#store.openTaskIds(agentId, "ordinary").flatMap((taskId) => this.#store.task(taskId) ?? []);
+    const archived = this.#archivedToKeepAFreePlace(open);
+    if (open.length - archived.length >= INPUT_LIMITS.agentTasks) return { status: "full" };
+    for (const idle of archived) this.#closeQuietly(idle);
+    const task = this.create(agentId, title, "agent");
+    if (archived.length > 0) this.#hooks.fork(this.#hooks.archived(agentId, archived));
+    const receipt = yield* enqueue(task.taskId).pipe(
+      Effect.tapError(() =>
+        Effect.sync(() => {
+          this.discard(task);
+          if (archived.length > 0) this.changed(agentId);
+        }),
+      ),
+    );
+    this.changed(agentId);
+    return { status: "started", taskId: task.taskId, receipt };
+  });
+
+  readonly continueForTeammate = Effect.fn("AgentTasks.continueForTeammate")(function* <A, E>(
+    this: AgentTasks,
+    agentId: string,
+    taskId: string,
+    sentTaskId: () => string | null,
+    enqueue: (taskId: string) => Effect.Effect<A, E>,
+  ): Effect.fn.Return<TeammateThreadStart<A> | { status: "gone" }, E> {
+    return yield* this.#starts.withPermit(this.#continueForTeammate(agentId, taskId, sentTaskId, enqueue));
+  });
+
+  readonly #continueForTeammate = Effect.fn("AgentTasks.continueTeammateThread")(function* <A, E>(
+    this: AgentTasks,
+    agentId: string,
+    taskId: string,
+    sentTaskId: () => string | null,
+    enqueue: (taskId: string) => Effect.Effect<A, E>,
+  ): Effect.fn.Return<TeammateThreadStart<A> | { status: "gone" }, E> {
+    const task = this.#store.task(taskId);
+    if (task?.agentId !== agentId) return { status: "gone" };
+    if (sentTaskId() !== taskId) {
+      const running = task.closedAt === null && !this.#finished(task);
+      if (!running && this.#unfinishedTasks(agentId) >= AGENT_STARTED_UNFINISHED_TASKS) return { status: "busy" };
+      if (!this.#openWithRoom(agentId, task)) return { status: "full" };
+    }
+    const receipt = yield* enqueue(taskId);
+    this.changed(agentId);
+    return { status: "started", taskId, receipt };
+  });
 
   readonly #message = Effect.fn("AgentTasks.message")(function* (
     this: AgentTasks,
@@ -1139,6 +1277,26 @@ export class AgentTasks implements TaskLanes {
     );
   }
 
+  #stepShown(taskId: string, event: Extract<AgentEvent, { type: "turn-progress" }>): void {
+    const { agentId, threadId, turnId, running, error } = event;
+    const detail = event.detail.slice(0, INPUT_LIMITS.agentTaskProgress);
+    if (!detail.trim()) return;
+    const counted = this.#steps.get(taskId);
+    const step = counted?.turnId === turnId ? counted.next : 0;
+    this.#steps.set(taskId, { turnId, next: step + 1 });
+    this.#hooks.emit({
+      type: "agent-task-step",
+      taskId,
+      agentId,
+      threadId,
+      turnId,
+      step,
+      detail,
+      ...(running ? { running } : {}),
+      ...(error ? { error } : {}),
+    });
+  }
+
   #cancelProgressPublish(agentId: string): void {
     const timer = this.#progressPublish.get(agentId);
     if (!timer) return;
@@ -1171,6 +1329,7 @@ export class AgentTasks implements TaskLanes {
         if (!task) return false;
         this.#progress.set(task.taskId, event.detail.slice(0, INPUT_LIMITS.agentTaskProgress));
         this.#progressChanged(task.agentId);
+        this.#stepShown(task.taskId, event);
         return true;
       }
       case "turn-started": {
@@ -1227,7 +1386,7 @@ export class AgentTasks implements TaskLanes {
   }
 
   #reportsTurn(task: AgentThreadRecord, event: AgentTurnCompletedEvent): boolean {
-    if (!isStartedTask(task) || task.closedAt !== null) return false;
+    if (!this.#startedItself(task) || task.closedAt !== null) return false;
     const heldForTeammates = this.#mailbox.openRequestsHeldByTask(task.agentId, task.taskId).length > 0;
     if (event.origin === "user" && !heldForTeammates) return false;
     if (
@@ -1609,6 +1768,7 @@ export class AgentTasks implements TaskLanes {
     const queued = queuedMessages.length > 0 || taskWork?.queuedTakeoverAnswer === true;
     const state = task.closedAt !== null ? "closed" : running ? "running" : queued ? "queued" : "idle";
     const hold = state === "queued" ? publicHold(this.#hooks.hold(task.agentId, task.taskId)) : null;
+    const startedByAgentId = this.#mailbox.teammateStarter(task.agentId, task.taskId);
     return {
       id: task.taskId,
       agentId: task.agentId,
@@ -1633,6 +1793,7 @@ export class AgentTasks implements TaskLanes {
       routineId: task.routineId,
       ...(this.#naming.has(task.taskId) && task.closedAt === null ? { naming: true } : {}),
       ...(task.closedAt === null && this.#hooks.sideSessionActive?.(task.taskId) ? { liveMeeting: true } : {}),
+      ...(startedByAgentId === null ? {} : { startedByAgentId }),
     };
   }
 

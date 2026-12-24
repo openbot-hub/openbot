@@ -69,6 +69,10 @@ from hourly `auth_sessions` retention still cleans up old main rows and direct d
 fenced. `bun run test:host-d1-fence` verifies the fences, retention cascade, reverse triggers and a
 full `tickD1Split` cutover and rollback cycle.
 
+`apps/auth-api/migrations-hosts/0008_host_d1_change_list.sql` replaces the reverse-change triggers
+with triggers named `host_d1_<table>_changed_<insert|update|delete>`. They follow the rule in
+[Billing D1](billing-d1.md): a row that is already in the list adds no write.
+
 ## No foreign keys
 
 `openbot-hosts` has no foreign keys.
@@ -268,11 +272,7 @@ that writes a host table, so that it is correct with the capture on and off:
 Checks on statements that write only tables that stay on the main D1 did not change.
 
 The E2E tests use the test D1 adapter `apps/auth-api/scripts/sqlite-d1.ts`. With
-`HOST_D1_CAPTURE=on`, it turns the capture on in each database that it wraps. `bun run
-test:host-d1-capture-writes` (`apps/auth-api/scripts/host-d1-capture-writes-e2e.ts`) runs the E2E
-scripts that write host tables with this switch on, and writes
-`.openbot-build/host-d1-capture-writes/report.json`. It also runs `session-idle-expiry-e2e.ts` and
-`host-list-copy-e2e.ts` (Node) with the capture on in their local D1, and a company sign-in check.
+`HOST_D1_CAPTURE=on`, it turns the capture on in each database that it wraps.
 The changed checks that no E2E path reaches are in [Not confirmed](#not-confirmed).
 
 ## Dual write

@@ -170,6 +170,7 @@ const startOwnTurn = (threadId, mode) => {
   appendFileSync(LOG, JSON.stringify({ turnId, model: PRIMARY, kind: "self-started", mode, empty: true }) + "\\n");
   write({ method: "turn/started", params: { threadId, unprompted: true, turn: { id: turnId } } });
   if (mode === "narration") finish({ threadId, turnId, kind: "narration", after: true, calls: [], empty: false, reply: "" });
+  else if (mode === "placeholder") finish({ threadId, turnId, kind: "chat", calls: [], empty: false, reply: "No response requested." });
   else finish({ threadId, turnId, kind: "step-empty", calls: [], empty: true, step: true, reply: "" });
 };
 const toolItem = (turn, item) => {
@@ -271,6 +272,7 @@ const decide = (text, model) => {
   const narration = /NARRATION-(AFTER|BEFORE)-STEP/.exec(text);
   if (narration) return { kind: "narration", after: narration[1] === "AFTER", calls: [], empty: false, reply: "" };
   if (text.includes("ended its turn without a reply")) return { kind: "empty", calls: [], empty: true, reply: "" };
+  if (text.includes("SELF-START-PLACEHOLDER")) return { kind: "chat", calls: [], empty: false, reply: "Started.", selfStart: "placeholder" };
   if (text.includes("SELF-START-NARRATION")) return { kind: "chat", calls: [], empty: false, reply: "Started.", selfStart: "narration" };
   if (text.includes("SELF-START-THEN-EMPTY")) return { kind: "chat", calls: [], empty: false, reply: "Started.", selfStart: "empty" };
   const startTasks = /ASK-LEAD-TASKS mode:([a-z-]+)/.exec(text);
@@ -1559,6 +1561,41 @@ try {
     );
     assert.deepEqual(outcome.errors, []);
     return outcome;
+  });
+
+  await check("in a WhatsApp conversation, a wake that answers only the placeholder ends quiet", async () => {
+    const place = "placeholder-wake@s.whatsapp.net";
+    const ends: { followUp: boolean; quiet: boolean; answer: string | null }[] = [];
+    const stopListening = agents.messaging.onActivity((activity) => {
+      if (activity.type === "finished" && activity.link.platformChannelId === place)
+        ends.push({ followUp: activity.followUp, quiet: activity.quiet === true, answer: activity.answer });
+    });
+    try {
+      const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
+      const received = await runCauseEffect(
+        agents.messaging.receive({
+          connectionId: connection.connectionId,
+          agentId: lead.id,
+          platformChannelId: place,
+          threadKey: "placeholder-wake",
+          isDirect: true,
+          title: "Client",
+          text: "SELF-START-PLACEHOLDER",
+          sourcePaths: [],
+          origin: { authorId: "48200000000", authorName: "Client", platformMessageId: "placeholder-wake-message" },
+          idempotencyKey: "whatsapp:placeholder-wake",
+        }),
+      );
+      assert.equal(received.status, "queued");
+      await waitFor("the wake of the conversation to end", () => ends.length === 2);
+      assert.deepEqual(ends, [
+        { followUp: false, quiet: false, answer: "Started." },
+        { followUp: true, quiet: true, answer: null },
+      ]);
+      return ends;
+    } finally {
+      stopListening();
+    }
   });
 
   await check("in a WhatsApp conversation, a second empty run of the same result fails the request", async () => {

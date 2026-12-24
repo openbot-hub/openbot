@@ -20,7 +20,7 @@ computer of the user who signs in. A sign-in uses one of these kinds:
 
 | Kind | Example | On this computer | On a joined server |
 | --- | --- | --- | --- |
-| Loopback callback | URL MCP servers (`McpOAuth`), Codex browser sign-in, a page that an agent's CLI prints | The page sends the browser to `http://127.0.0.1:<port>/...`. The MCP listener uses port 28417 and takes the paths `/mcp-auth` and `/callback` ([`mcp-oauth-redirect-server.ts`](../../src/main/mcp-oauth-redirect-server.ts)). A sign-in on this computer registers `/callback` first: New Relic accepts a loopback page only on a common path such as `/callback` (#13216). A client that never finished a sign-in at `/mcp-auth` registers again. A sign-in that another computer opens (relay or live view) keeps `/mcp-auth`, because clients older than 0.70.0 take only that path. The exception is the servers in `CALLBACK_PATH_MCP_SERVERS` (New Relic, #17755), matched by resource and issuer: their sign-in page refuses `/mcp-auth`, so OpenBot registers `/callback` for them on every sign-in and does not use the hosted return address or the deep link, which that page also refuses. The web client, the phone app and a desktop client older than 0.70.0 then ask the user to paste the address. A server that refuses one path at registration gets the other. | The [callback relay](#remote-sign-in-the-callback-relay) (`sign-in-relay-v1`). MCP on an older host: the host's live view (`mcp-sign-in-v1`). |
+| Loopback callback | URL MCP servers (`McpOAuth`), Codex browser sign-in, a page that an agent's CLI prints | The page sends the browser to `http://127.0.0.1:<port>/...`. The MCP listener uses port 28417 and takes the paths `/mcp-auth` and `/callback` ([`mcp-oauth-redirect-server.ts`](../../src/main/mcp-oauth-redirect-server.ts)). A sign-in on this computer registers `/callback` first: New Relic accepts a loopback page only on a common path such as `/callback` (#13216). A client that never finished a sign-in at `/mcp-auth` registers again. A sign-in that another computer opens (relay or live view) keeps `/mcp-auth`, because clients older than 0.70.0 take only that path. The exception is the servers in `CALLBACK_PATH_MCP_SERVERS` (New Relic, #17755), matched by resource and issuer: their sign-in page refuses `/mcp-auth`, so OpenBot registers `/callback` for them on every sign-in and does not use the hosted return address or the deep link, which that page also refuses. The web client, the phone app and a desktop client older than 0.70.0 then ask the user to paste the address. The servers in `LOCALHOST_FIRST_MCP_SERVERS` (Typeform, eToro and Gojiberry, #36832), matched the same way, get `http://localhost:<port>` on every try, and `127.0.0.1` only when the registration refuses `localhost`: a firewall in front of their sign-in page answers 403 to an address with `127.0.0.1`, after the registration was accepted, so OpenBot does not see the refusal. Their path and the hosted return address do not change. They do not use the deep link, which the Gojiberry page refuses. A new sign-in replaces a client that lists only `127.0.0.1`; the saved tokens stay until it finishes. The listener takes `127.0.0.1` and, when the computer has it, `::1`, because a browser can try IPv6 first for `localhost`. A server that refuses one path at registration gets the other. | The [callback relay](#remote-sign-in-the-callback-relay) (`sign-in-relay-v1`). MCP on an older host: the host's live view (`mcp-sign-in-v1`). |
 | Device code | Codex (`codex-device`), Grok, Cline, Kimi, Muse, the GitHub connector | The user types a short code on the provider's page. Nothing comes back to OpenBot. | The host starts it and the client shows the code (`providers-v1` to `providers-v5`; Kimi `providers-v8` only). Muse: the relay opens its device page with no callback. GitHub: `connectors-v1`. |
 | Pasted code | Claude on Linux (`cli` / `paste`), Cursor (`cli` / `link`) | The page shows a code, and the user pastes it into OpenBot. | The host starts it and the client takes the code (`providers-v3` to `providers-v5`). |
 | CLI-owned browser login | Claude (`auth login`), Codex, Gemini (`acp-authenticate`) | The provider's CLI opens the browser and takes its own callback. | The relay (`provider/start`): the host captures the page, and the client sends the callback query to the CLI's listener on the host. Grok, Cursor and Cline: a code kind. Mistral: the host takes the page from Vibe (`acp-delegated`) and the client shows it as a link (`providers-v8` with `mistral-code-sign-in-v1`). |
@@ -125,8 +125,9 @@ A host with `mcp-access-v1` keeps one entry for each MCP server in
 | Revision | The snapshot has a `revision`, and a replace names the one that the client read. Each replace adds 1. When another admin saved first, the host answers 409 `error.team.mcpAccessStale` and changes nothing; the client reads again. |
 | Sessions | A replace that changes the agents of a server gives each agent a new provider session. A replace of the levels only does not. |
 | Client | The Marketplace page of a connected app or custom server shows the Agents and Roles sections when `serverCanAdminister(server, "mcp-access-v1")` is true. |
-| Damaged file | Each server is closed to agents and members until an owner or admin saves its access. |
-| Not covered | Access for each tool. The built-in entries (Computer Use, the GitHub connector) have no MCP row, so each agent gets them, also after a damaged file. The MCP management tools of an agent do not apply the agent list, and a server that an agent adds for a member keeps `agents: null`. |
+| GitHub | The built-in GitHub connector has no MCP row, but it has an entry under `openbot-github` (`GITHUB_CONNECTOR_MCP_SERVER_ID`). Only its `agents` apply. The host sends and takes the entry only for an owner or admin whose client has `github-agent-access-v1`. `McpAccessStore.set` always keeps it, also when a client that does not know it saves another server. [GitHub for chosen agents](skills-and-plugins.md#github-for-chosen-agents) says how the list reaches `gh` and `git`. |
+| Damaged file | Each server, and GitHub, is closed to agents and members until an owner or admin saves its access. |
+| Not covered | Access for each tool. Computer Use has no MCP row, so the list does not apply to it, also after a damaged file; each agent has its own Computer Use setting. The MCP management tools of an agent do not apply the agent list, and a server that an agent adds for a member keeps `agents: null`. |
 
 Run `bun run test:mcp-member-access` to check the routes and the levels through the Team API.
 
@@ -159,11 +160,14 @@ probe are not changed.
 | Identity | The `clientInfo` of each `initialize` becomes `{ name: "openbot", title: "<agent name> (OpenBot)", version, websiteUrl }`; the name is read at each `initialize`, so a rename shows in the next session. With no known agent the title is `OpenBot`. `User-Agent` is `OpenBot/<version>` unless the row sets one. A body that is not JSON, is a batch, or is larger than 64 KiB goes through unchanged. |
 | Approval forms | For an agent whose provider is OpenCode, the proxy removes `elicitation` from the `capabilities` of `initialize` and from the `io.modelcontextprotocol/clientCapabilities` of each request's `_meta`, also in a batch. OpenCode up to 2.5.1 and its dev builds of 2026-12-14 offer forms but keep a server's form away from OpenBot (the form gets the session `"global"`), so a call that needs approval (Google Calendar `delete_event`) waited until the turn stopped (#30817, anomalyco/opencode#66682). Without the offer the server refuses at once. A refusal for approval in the answer to a tool call (a JSON-RPC error whose `data.requiredCapabilities` has `elicitation`, or an error result with Google's "requires user confirmation" or `CONFIRMATION_REQUIRED` text) becomes `error.backend.mcpApprovalUnavailable`, in a JSON or an event-stream answer. The provider and the OpenCode version are read at each request. |
 | Approval forms: end of the filter | `OPENCODE_SENDS_MCP_FORMS_SINCE` in `src/backend/mcp-approval-filter.ts` is `null`: no tested OpenCode release sends these forms, so the filter applies to every version. When a release does, run `OPENCODE_CLI=<that binary> OPENCODE_REQUIRE_FORMS=1 bun run test:opencode-mcp-approval`; it checks that the approval request reaches OpenBot and that approve, decline and Stop end the call. When it passes, set the constant to that version. Then the filter applies only to an older version, and to a version that OpenBot cannot read (unknown, not `x.y.z`, or a dev build, which reads as `0.0.0`). |
+| Approval forms: withheld Google items | The proxy removes a provider's form offer to a Google server, so Gmail answers `search_threads` and `list_drafts` with a normal result whose `omittedContent` has the reason `DATA_PROTECTION_POLICY`. For a read tool (`search_`, `list_`, `get_`, `read_`), the proxy then sends the call again with a form offer and shows Google's approval card in the chat of the turn. A write tool is never sent again for this reason. When nobody approves, the second call fails, or the time is over, the card closes and the agent gets the first result with its visible items. The time depends on how long the provider waits for a tool (`mcpToolCallLimitMs`, else `heldCallLimitMs`), less a margin: 165 s for Claude, Codex, OpenCode 2 and Gemini, 50 s for a limit of 60 s (Kimi, Cursor) and 25 s for a provider with an unknown limit. OpenCode 1.x never gets an answer that comes after about 10 s (seen with 1.19.6, also for a server that is only slow), so it gets no card. Each result that still misses items gets `error.backend.googleItemsWithheld`, in the text and as `openbotNote` in `structuredContent`, because Codex and OpenCode give the model only `structuredContent`. |
+| Google calls of `openbot.tool_call` | The call goes directly to the server, not through the proxy's address. When the answer to a call with an agent and a thread asks for an approval or withholds items, `McpOAuthProxy.approveChatCall` runs the same approval step inside the app and shows the card in the thread of the call. The time limit counts from the start of `openbot.tool_call`, so it includes the wait for the agent's own tool approval. Stop or a timeout of the provider closes the card. Google gets no thread ID. |
 | Refused with 403 | A `Host` that is not `127.0.0.1:<port>` or `localhost:<port>`, an unknown path, a wrong bearer. |
 | Upstream | The row's URL and its headers, with the current token. The provider's `Authorization` and cookies are not sent. Only same-origin 307 and 308 redirects are followed, at most 3. |
 | Server answers 401 | One `McpOAuth.refreshAccessToken`, then one retry with the new token. |
 | Request size | A POST body is kept in memory, so the retry after a 401 and a redirect send it again. One body can be at most 64 MB. The proxy counts each body two times, because `fetch` makes its own copy while it sends, and all bodies at the same time can use at most 128 MB of memory. A body of 64 KB or less is not counted, so small requests go through also when the space is full. A larger `Content-Length` is refused before the body is kept. The proxy reads a refused body to its end, at most 256 MB, then answers JSON-RPC error `-32000` (`error.backend.mcpOAuthRequestTooLarge` or `error.backend.mcpOAuthProxyBusy`) with the request id, or 413 when it cannot find the id. The server's own size refusal comes back unchanged. The space of a body is free when the body went to the server, before the answer streams back. A Google tool call keeps its space until its answer is complete, because an approval sends the call again. The 5-minute wait for the answer headers grows by 1 second for each 128 KB of the body. |
 | No sign-in | Each request gets JSON-RPC error `-32001`, notifications get 202, GET and DELETE get 405. The proxy never answers 401, so the provider does not start its own sign-in. |
+| Never signed in | A server can count each request with no sign-in as a failed login and block the computer: Home Assistant does (#37102). The first time that an agent gets the direct address of a row with no sign-in and no credential header, `McpGateway.#checkUnsigned` also asks the server in the background. After a 401 that offers a sign-in, the sign-in record keeps `signInAskedAt`, and agents get the proxy address: it answers `error.backend.mcpSignInRequired` and sends nothing to the server. A sign-in, a connection test that works and a change to the headers clear it. A 403 does not set it, because it can be temporary. The row stays out of `proxiedServerIds`, so open chats do not start again. |
 | Server not reached | 502 with JSON-RPC error `-32603`. |
 
 Each request reads its target from the enabled rows and the stored sign-in. Removing, turning off,
@@ -186,8 +190,7 @@ An agent with an MCP server at `mcp.higgsfield.ai` gets one more rule in its ins
 (`HIGGSFIELD_PROJECT_RULE` in `src/backend/agent/developer-instructions.ts`). It says how to put files
 and generations into a Higgsfield project, because Higgsfield answers "Project not found" for a contest
 project that exists. Other agents do not get this text. The rule is an instruction to the model;
-OpenBot does not change the calls. `scripts/higgsfield-contest-project-e2e.ts` runs a real Claude agent
-with and without the rule against a fake Higgsfield that spends nothing.
+OpenBot does not change the calls.
 
 ## Remote sign-in: the callback relay
 
@@ -438,6 +441,7 @@ is one folder per plugin in [`marketplace/plugin-catalog/`](../../marketplace/pl
    ```
    The build writes `src/renderer/src/features/settings/marketplace-plugin-catalog.ts`,
    `apps/auth-api/src/lib/plugin-catalog.generated.ts`,
+   `apps/auth-api/src/lib/plugin-panel.generated.ts` (the header panel of the public site),
    `apps/mobile/src/features/marketplace/model/plugin-catalog.generated.ts` and
    `resources/plugin-catalog/`. Do not edit them by hand. The mobile copy states its own types and
    leaves out the vendor icon addresses: the phone loads icons from `/plugins/icon/<slug>?app=<id>`.
@@ -481,6 +485,13 @@ the document there, and replaces a client that an earlier try saved. A desktop s
 registers. If the document cannot be read or does not list the hosted address, the registration stays.
 Do not use the document first for all servers: Canva and others list support for it and refuse the
 hosted address. `scripts/mcp-sign-in-client-refused-e2e.ts` checks these cases.
+
+GoDaddy (#22921) lists its tools with no sign-in, but lets only the apps that it knows sign in. It
+answers OpenBot's registration with 401 and refuses the client document with `client_id`. For the
+servers in `KNOWN_APPS_ONLY_MCP_SERVERS`, OpenBot offers no Sign in card, a sign-in ends with
+`error.backend.mcpRegistrationRefused` before a page opens, and `test_mcp_server` tells the agent to
+offer the service's website. The public tools and a saved sign-in app still work. Remove the entry
+when the sign-in page of GoDaddy accepts `https://openbot.run/oauth/mcp-client.json`.
 
 A server that registers only the clients it approved, and that approved OpenBot's own app, gets a
 **built-in client** (`BUILT_IN_MCP_CLIENTS` in
@@ -713,6 +724,11 @@ and work or school Microsoft 365 accounts without requiring a Copilot license:
   one-click sign-in. In a locked-down tenant, an owner or admin can still save their own Entra
   Client ID in the server's "Sign-in app" section, and OpenBot supplies the required Microsoft
   Graph scopes automatically.
+- The MCP SDK adds `prompt=consent` when the scope has `offline_access`. Entra then ignores consent that
+  an admin gave and refuses users who may not consent (AADSTS90094). So each sign-in page on
+  `login.microsoftonline.com`, also of other MCP servers, gets `prompt=select_account` instead
+  (`withMicrosoftAccountChoice`). Entra still asks for consent that is missing. A `prompt` that the
+  server publishes stays. Google keeps `prompt=consent`, which it needs for a refresh token.
 - Joined servers use the existing `mcp-sign-in-v1`, `mcp-sign-in-app-v1`, `mcp-access-v1`,
   `sign-in-relay-v1` and hosted return routes without new Team API endpoints.
 - Outlook Mail exposes no direct send tool: agents write or edit drafts and call
@@ -1252,7 +1268,12 @@ window.
   stored. The worker
   answers the presence (the open web tabs, the active tab first, at most 50), and tells the page with
   the connection when a tab opens, closes or changes. A command groups its tab on attach, unless the tab
-  is in another group.
+  is in another group. The presence also has the tabs that a page of a site made with a script, such as
+  a report or a print view: a `blob:` tab of a web origin (sent as `blob:<origin>`), and an
+  `about:blank` tab that another tab opened. It does not attach to a tab to make the list. Chrome gives
+  `openerTabId` when a page makes a tab, but clears it when another tab opens or the opener closes. So the
+  worker keeps the IDs of opened tabs in `chrome.storage.session` until they close. A blank tab that
+  the person opens has no opener and is not in the list.
 - **Connection** (`src/client-browser-link.ts`). The page that holds the server connection (the side
   panel, else the offscreen page) sends the presence when it changes (at most once in 5 s, and an
   unchanged presence only every 30 s) and at once after a reconnection. It passes each `client-browser-command` event to the worker and posts the worker's
@@ -1262,6 +1283,13 @@ window.
   puts the tab into the OpenBot group of its window, and detaches after 30 s with no command. Page
   scripts run in one isolated world per tab, made again after a navigation. `snapshot` keeps a map from
   each `ref` to its element in that world, where page scripts cannot change it. A command gets `not-found` for a closed tab.
+  A command on a tab that a script made uses the origin of the page as its address for each approval.
+  For `about:blank`, the executor attaches with no group and no overlay and reads `window.origin` in
+  the isolated world: `securityOrigin` of the frame tree is empty until the page is written. A page
+  with no web origin (a sandboxed frame made it, or the person opened the blank tab) is refused. After
+  each approval, the executor reads the origin again, and stops when the tab went to another site.
+  `reload` is refused there, because it can erase the page. `scripts/browser-extension-frames-e2e.ts`
+  checks this in Chromium.
   `select` sets the option in the page and sends `input` and `change`. It does not click, because
   Chrome can show the list of a `<select>` outside the page. It finds an option by the text that the
   snapshot shows, then by its value, because the agent does not see the values. It fails on a missing,
@@ -1322,8 +1350,10 @@ window.
   parameter. `chrome.debugger` cannot stop downloads (`Page.setDownloadBehavior` is a browser-level
   command that an extension may not send), so the worker uses `chrome.downloads.onDeterminingFilename`:
   for 30 s after an agent acts on a site, Chrome holds each new download from that site (by referrer or
-  address) until the person answers. Allow once lets it go on; Deny or no answer cancels it. Chrome
-  waits only 15 s for a listener (`determine_filename_timeout_` in Chromium's `downloads_api.cc`), then
+  address; a `blob:` address counts as its origin) until the person answers. A `blob:` page sends
+  no referrer, so a `data:` file or a file of another origin does not name the site there. For a tab that
+  a script made, `Page.downloadWillBegin` of the attached debugger names the tab before
+  `onDeterminingFilename` runs, so the download counts for the site of that tab. A `data:` download of the person on another page does not ask. Allow once lets it go on; Deny or no answer cancels it. Chrome waits only 15 s for a listener (`determine_filename_timeout_` in Chromium's `downloads_api.cc`), then
   saves the file while the card still waits, and `chrome.downloads.cancel` has no effect on a complete
   download. So the worker reads the state of the download after the cancel. When the file is already
   saved, Deny deletes it (`chrome.downloads.removeFile`). No answer keeps it, because it can be a
