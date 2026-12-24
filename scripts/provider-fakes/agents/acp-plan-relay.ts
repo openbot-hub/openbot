@@ -55,6 +55,10 @@ function whenReleased(run: () => void): void {
 const FILE_PARTS = 4;
 const readers = new Map<string, { kind: string; part: number }>();
 
+const STEP_CLOSING_LINES: Readonly<Record<string, string>> = {
+  ANNOUNCEDSTEPS: "I will update the last step.",
+  MARKEDSTEPS: "I will mark the last step as done.",
+};
 let stepLists = 0;
 
 function updateSteps(peer: AcpPeer, sessionId: string, status: "in_progress" | "done"): void {
@@ -80,8 +84,9 @@ function readNotes(peer: AcpPeer, sessionId: string, text: string): string | nul
   if (reader.kind.endsWith("STEPS")) {
     updateSteps(peer, sessionId, "in_progress");
     if (reader.kind === "OPENSTEPS" && asked) return "The user wants the notes. Now I will check part 2 of the file.";
-    if (reader.kind === "ANSWEREDSTEPS" && asked) return "The notes say hello.";
-    peer.say(sessionId, reader.kind === "ANSWEREDSTEPS" ? "I will update the last step." : "The notes say hello.");
+    const closingLine = STEP_CLOSING_LINES[reader.kind];
+    if (closingLine && asked) return "The notes say hello.";
+    peer.say(sessionId, closingLine ?? "The notes say hello.");
     updateSteps(peer, sessionId, "done");
     return "";
   }

@@ -452,7 +452,8 @@ async function runRelayPlanContinuation(
       return { ...NOTHING_CONTINUED, nextSteps };
     }
     if (provider === "antigravity") {
-      for (const kind of ["STEPS", "OPENSTEPS", "ANSWEREDSTEPS"]) nextSteps.push(await readNotesTurns(kind));
+      for (const kind of ["STEPS", "OPENSTEPS", "ANNOUNCEDSTEPS", "MARKEDSTEPS"])
+        nextSteps.push(await readNotesTurns(kind));
       return { ...NOTHING_CONTINUED, nextSteps };
     }
     const agent = await createAgent("Relay");

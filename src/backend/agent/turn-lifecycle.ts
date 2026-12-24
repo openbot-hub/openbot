@@ -115,7 +115,7 @@ import { type InstructionsChanges, instructionsChangeMessage, writesInstructionF
 import type { MailboxSync } from "./mailbox-sync";
 import { memoryChangesMessage } from "./memory-changes-message";
 import {
-  announcesAfterAnswer,
+  closesStepsAfterAnswer,
   isAnnouncement,
   moveAnnouncementsToSteps,
   turnAnswerOrAnnouncement,
@@ -2179,7 +2179,7 @@ export class TurnLifecycle {
     if (mayEndEmpty && !repliesBeforeStepList) return false;
     const note = running.narration ?? noteBeforeLastSteps(source.provider, deliveries, running);
     const earlierTurnIds = deliveries.flatMap(({ planContinuation }) => planContinuation?.turnIds ?? []);
-    if (announcesAfterAnswer(messages, note, earlierTurnIds, source.provider)) return false;
+    if (closesStepsAfterAnswer(messages, note, earlierTurnIds, source.provider)) return false;
     if (
       this.#conversation.channelForThread(snapshot.threadId) === null &&
       deliveries.every(({ channelId }) => channelId === undefined) &&

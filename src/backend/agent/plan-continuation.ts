@@ -226,6 +226,23 @@ function answerClauses(answer: string): string[] {
 const onlyRestatesRequest = (clause: string) =>
   RESTATES_REQUEST.test(clause) && !SECOND_FACT.test(clause.replace(RESTATES_REQUEST, ""));
 
+const STEP_LIST_ITEM =
+  "(?:(?:the|my|this|that|all|every|each|of|last|final|remaining|open|\\d+)\\s+)*(?:steps?|tasks?|items?|plan|checklist|(?:step\\s+)?list)";
+const STEP_DONE = "(?:done|complete|completed|finished|closed)";
+const CLOSES_STEP = new RegExp(
+  String.raw`^(?:(?:ok(?:ay)?|now|next|then|so|and|finally)[,:]?\s+)*(?:(?:let\s+me|i(?:['’](?:ll|ve|m)|\s+(?:will|have|am))?)\s+)?(?:(?:now|just|also)\s+)?(?:mark|clos|updat|complet|finish)(?:e|ed|ing)?\s+${STEP_LIST_ITEM}(?:\s+(?:as|to)\s+${STEP_DONE})?(?:\s+now)?$`,
+  "iu",
+);
+const STEPS_ARE_DONE = new RegExp(String.raw`^${STEP_LIST_ITEM}\s+(?:is|are)\s+(?:(?:now|all)\s+)*${STEP_DONE}$`, "iu");
+
+export function onlyClosesSteps(answer: string): boolean {
+  const clauses = answerClauses(answer).filter((clause) => !ACKNOWLEDGES.test(clause));
+  return (
+    clauses.length > 0 &&
+    clauses.every((clause) => announcesStep(clause) || CLOSES_STEP.test(clause) || STEPS_ARE_DONE.test(clause))
+  );
+}
+
 export function onlyAnnouncesNextStep(answer: string): boolean {
   if (answer.trim().length > NEXT_STEP_ANSWER_MAX || asksToContinue(answer)) return false;
   const clauses = answerClauses(answer);
