@@ -199,7 +199,15 @@ and not encrypted. A failed save leaves the form open. The agent gets only the n
 reads the file in its own command. Only the server owner or an admin can answer. The
 value is registered for log redaction when it is saved and at startup, and the stored block keeps no
 secret field value. `list_api_keys` and `remove_api_key` are the reverse actions, and deleting the agent
-deletes its folder. The form is refused in Slack, Discord and Telegram chats.
+deletes its folder. The form is refused in Slack, Discord and Telegram chats. For a key
+that the Vault already has, the answer there is `already_saved` with the path, not `saved`: nobody
+entered a value (#38487).
+
+`AgentApiKeys.syncVault` moves a plain file at `<agentId>/<NAME>` into the Vault, and its value wins,
+because a key that is saved while the Vault is closed is newer than the Vault key. A value that a
+person enters is newer than that file. So "Only this agent" saves the value and deletes the file under
+the file lock, before a sync can read it. `VaultService.save` and `VaultService.delete`, which the
+Vault page uses on each client, do the same through `AgentApiKeys.guardVaultChange` (#38487).
 
 When the agent already has a secret, such as one that the user pasted in the chat, `openbot.save_api_key`
 saves it in the encrypted Vault as an `apiKey` item for every agent (`VaultItems.saveApiKey`), and

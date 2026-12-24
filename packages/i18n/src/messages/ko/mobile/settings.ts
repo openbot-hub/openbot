@@ -686,7 +686,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{agent}의 {setting}",
   "mobile.settings.agents.steer": "작업 중인 에이전트에 방향 지시",
   "mobile.settings.agents.steerFooter":
-    "새 메시지가 대기열이 아니라 에이전트의 현재 작업에 반영돼요. 지원하지 않는 에이전트에서는 대기열에서 기다려요.",
+    "새 메시지가 대기열이 아니라 에이전트의 현재 작업에 반영돼요. 지원하지 않는 에이전트에서는 대기열에서 기다려요. 에이전트가 다른 에이전트의 요청을 처리하는 동안에는 내 메시지가 대기열에서 기다려요.",
   "mobile.settings.agents.planCardFooter": "긴 작업 전에 에이전트가 계획을 보여줘요.",
   "mobile.settings.agents.commitSection": "Git 커밋",
   "mobile.settings.agents.commitCoAuthor": "커밋에 OpenBot 표시",

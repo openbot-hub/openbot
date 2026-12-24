@@ -714,7 +714,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} para {agent}",
   "mobile.settings.agents.steer": "Orientar agentes enquanto trabalham",
   "mobile.settings.agents.steerFooter":
-    "Novas mensagens entram no trabalho atual do agente, não na fila. Com agentes que não suportam isso, elas esperam na fila.",
+    "Novas mensagens entram no trabalho atual do agente, não na fila. Com agentes que não suportam isso, elas esperam na fila. Enquanto o agente trabalha na solicitação de outro agente, sua mensagem espera na fila.",
   "mobile.settings.agents.planCardFooter": "Antes de uma tarefa longa, o agente mostra o plano.",
   "mobile.settings.agents.commitSection": "Commits do Git",
   "mobile.settings.agents.commitCoAuthor": "Creditar o OpenBot nos commits",

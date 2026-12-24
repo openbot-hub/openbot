@@ -167,7 +167,7 @@ export const messages = {
     "在訊息旁顯示「回應」「回覆」和「更多」，並在訊息之間顯示時間。關閉後，所有操作和時間都顯示在每條訊息下方。",
   "settings.busyMessage.title": "在助手工作時引導它們",
   "settings.busyMessage.description":
-    "新訊息會併入助手目前的工作，而不是進入佇列。不支援此功能的助手會讓訊息在佇列中等待。",
+    "新訊息會併入助手目前的工作，而不是進入佇列。不支援此功能的助手會讓訊息在佇列中等待。助手處理另一個助手的請求時，你的訊息會在佇列中等待。",
   "settings.agentDefaults.title": "預設設定",
   "settings.agentDefaults.description": "除非你為某個助手單獨更改，助手都會遵循這些預設值。",
   "settings.agentDefaults.value": "預設為：{value}",

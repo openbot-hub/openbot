@@ -741,7 +741,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting}: {agent}",
   "mobile.settings.agents.steer": "Направлять агентов, пока они работают",
   "mobile.settings.agents.steerFooter":
-    "Новые сообщения присоединяются к текущей работе агента, а не встают в очередь. У агентов, которые этого не поддерживают, они ждут в очереди.",
+    "Новые сообщения присоединяются к текущей работе агента, а не встают в очередь. У агентов, которые этого не поддерживают, они ждут в очереди. Пока агент выполняет запрос другого агента, ваше сообщение ждёт в очереди.",
   "mobile.settings.agents.planCardFooter": "Перед долгой задачей агент показывает свой план.",
   "mobile.settings.agents.commitSection": "Коммиты Git",
   "mobile.settings.agents.commitCoAuthor": "Указывать OpenBot в коммитах",

@@ -606,7 +606,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} voor {agent}",
   "mobile.settings.agents.steer": "Stuur agents bij terwijl ze werken",
   "mobile.settings.agents.steerFooter":
-    "Nieuwe berichten gaan naar het huidige werk van de agent, niet naar de wachtrij. Bij agents die dit niet kunnen, wachten ze in de wachtrij.",
+    "Nieuwe berichten gaan naar het huidige werk van de agent, niet naar de wachtrij. Bij agents die dit niet kunnen, wachten ze in de wachtrij. Terwijl de agent aan een verzoek van een andere agent werkt, wacht je bericht in de wachtrij.",
   "mobile.settings.agents.planCardFooter": "Vóór een lange taak toont de agent zijn plan.",
   "mobile.settings.agents.commitSection": "Git-commits",
   "mobile.settings.agents.commitCoAuthor": "OpenBot vermelden in commits",

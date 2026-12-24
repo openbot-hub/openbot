@@ -732,7 +732,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting} لـ {agent}",
   "mobile.settings.agents.steer": "توجيه الوكلاء أثناء عملهم",
   "mobile.settings.agents.steerFooter":
-    "تنضم الرسائل الجديدة إلى العمل الحالي للوكيل، لا إلى قائمة الانتظار. مع الوكلاء الذين لا يدعمون ذلك، تنتظر الرسائل في قائمة الانتظار.",
+    "تنضم الرسائل الجديدة إلى العمل الحالي للوكيل، لا إلى قائمة الانتظار. مع الوكلاء الذين لا يدعمون ذلك، تنتظر الرسائل في قائمة الانتظار. أثناء عمل الوكيل على طلب من وكيل آخر، تنتظر رسالتك في قائمة الانتظار.",
   "mobile.settings.agents.planCardFooter": "قبل مهمة طويلة، يعرض الوكيل خطته.",
   "mobile.settings.agents.commitSection": "إيداعات Git",
   "mobile.settings.agents.commitCoAuthor": "ذكر OpenBot في الإيداعات",

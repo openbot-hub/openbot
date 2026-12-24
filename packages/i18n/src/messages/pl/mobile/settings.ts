@@ -741,7 +741,7 @@ export const messages = {
   "mobile.settings.agents.agentLabel": "{setting}: {agent}",
   "mobile.settings.agents.steer": "Kieruj agentami podczas pracy",
   "mobile.settings.agents.steerFooter":
-    "Nowe wiadomości dołączają do bieżącej pracy agenta, a nie do kolejki. W przypadku agentów, które tego nie obsługują, czekają w kolejce.",
+    "Nowe wiadomości dołączają do bieżącej pracy agenta, a nie do kolejki. W przypadku agentów, które tego nie obsługują, czekają w kolejce. Gdy agent pracuje nad prośbą innego agenta, twoja wiadomość czeka w kolejce.",
   "mobile.settings.agents.planCardFooter": "Przed długim zadaniem agent pokazuje swój plan.",
   "mobile.settings.agents.commitSection": "Commity Git",
   "mobile.settings.agents.commitCoAuthor": "Wymieniaj OpenBot w commitach",
