@@ -7,10 +7,29 @@ import { userErrorKeepsDetails } from "@openbot/user-errors";
 
 const RETRY_NOTICE_KEYS: ReadonlySet<string> = new Set([
   "error.backend.providerRetrying",
+  "error.backend.providerRetryingNetwork",
+  "error.backend.providerRetryingTimeout",
+  "error.backend.providerRetryingRateLimited",
+  "error.backend.providerRetryingServerError",
+  "error.backend.providerRetryingSignIn",
   "error.backend.providerRetryingLargeContext",
   "error.backend.providerModelAtCapacity",
   "error.backend.turnStartUnconfirmed",
 ]);
+
+const COMPACTION_REFUSAL_KEYS: ReadonlySet<string> = new Set([
+  "error.backend.contextCompactionRefused",
+  "error.backend.contextCompactionRefusedStopped",
+  "error.provider.codexCompactionRefused",
+  "error.provider.codexCompactionRestarted",
+  "error.provider.codexChatStopped",
+  "error.provider.codexConversationStopped",
+  "error.provider.codexLinkedChatStopped",
+]);
+
+export function isCompactionRefusal(message: string): boolean {
+  return matchingSourceKeys(message.trim()).some((sourceKey) => COMPACTION_REFUSAL_KEYS.has(sourceKey));
+}
 
 export function isRetryNotice(message: string): boolean {
   return matchingSourceKeys(message.trim()).some((sourceKey) => RETRY_NOTICE_KEYS.has(sourceKey));
@@ -79,9 +98,12 @@ const ERROR_TOAST_DEDUPE_MS = 30_000;
 const lastErrorToastAt = new Map<string, number>();
 
 export function remoteAgentError(message: string): string {
-  return matchingSourceKeys(message.trim()).includes("error.provider.opencodeOutputLimitEndpoint")
-    ? sourceText("error.provider.opencodeOutputLimit")
-    : message;
+  const keys = matchingSourceKeys(message.trim());
+  if (keys.includes("error.provider.opencodeOutputLimitEndpoint"))
+    return sourceText("error.provider.opencodeOutputLimit");
+  if (keys.includes("error.provider.opencodeOutputLimitEndpointNoLowerEffort"))
+    return sourceText("error.provider.opencodeOutputLimitNoLowerEffort");
+  return message;
 }
 
 export function readableAgentError(message: string): string {
