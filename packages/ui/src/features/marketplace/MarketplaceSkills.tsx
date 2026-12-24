@@ -114,7 +114,7 @@ function createSkillRows(scope: MarketplaceScope, items: () => readonly Marketpl
         skillId,
         slug: skillId,
         name: known?.name ?? skillIdName(skillId),
-        description: known?.description,
+        ...(known ? { description: known.description } : {}),
         installedVersion: 1,
         availableVersion: 1,
         state: "installed",
