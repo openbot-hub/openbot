@@ -1,9 +1,10 @@
 import {
   type AgentModelId,
   type AgentProviderId,
+  type AgentReasoningEffort,
   type AgentStatus,
-  type AppSetupState,
   agentProviderName,
+  type ClientAgentModelOption,
   CUSTOM_PROVIDER_HARNESSES,
   type CustomProviderRestart,
   type CustomProviderSummary,
@@ -16,12 +17,14 @@ import {
   type ProviderRuntimeStatus,
   type SaveCustomProviderInput,
   savedCustomModelId,
+  type UnreadableCustomProvider,
   type UpdateCustomProviderInput,
 } from "@openbot/contracts/ipc";
 import { Text } from "@openbot/ui";
 import type { ProviderAccountActions } from "@openbot/ui/components/provider-accounts";
 import { servesCustomProvider } from "@openbot/ui/components/provider-row";
 import type { AccountUsageProviderRow } from "@openbot/ui/features/account/account-usage-view";
+import { type CreationPreference, savedCreationDefault } from "@openbot/ui/features/agents/agent-creation-model";
 import {
   AcpRegistrySettings,
   type AcpRegistrySettingsApi,
@@ -45,6 +48,7 @@ import {
   ProviderDetectionSettings,
   type ProviderDetectionSettingsValue,
 } from "@openbot/ui/features/custom-providers/ProviderDetectionSettings";
+import type { DefaultModelControl } from "@openbot/ui/features/settings/DefaultModelRow";
 import {
   isKeyDialogProvider,
   type KeyDialogProvider,
@@ -74,6 +78,7 @@ import {
   createProviderContextCompactionSizes,
   type ProviderContextCompactionSizesSource,
 } from "./provider-context-compaction-sizes";
+import { createProviderDefaultModels, type ProviderDefaultModelsSource } from "./provider-default-models";
 import { createProviderEnvironment, type ProviderEnvironmentSource } from "./provider-environment";
 import { createHostDefaultProvider, type HostDefaultProviderSource } from "./provider-host-default";
 import { createProviderModelVisibility, type ProviderModelVisibilitySource } from "./provider-model-visibility";
@@ -82,12 +87,14 @@ import { createProviderPromptSuggestions, type ProviderPromptSuggestionsSource }
 import { createProviderVoiceAudio, type ProviderVoiceAudioSource } from "./provider-voice-audio";
 import { createSettingsGeneralStore, type SettingsGeneralStore } from "./stores/general-store";
 
-interface DefaultProviderSettings extends Pick<AppSetupState, "preferredProvider" | "preferredModel"> {
-  save: (provider: AgentProviderId, model?: AgentModelId | null) => Promise<void>;
+interface DefaultProviderSettings extends CreationPreference {
+  save: (provider: AgentProviderId, model?: AgentModelId | null, effort?: AgentReasoningEffort) => Promise<void>;
 }
 
 interface ProviderSettingsSectionProps {
   defaultProvider?: DefaultProviderSettings | undefined;
+  defaultModels?: ClientAgentModelOption[] | undefined;
+  agentStatus: AgentStatus;
   store: SettingsGeneralStore;
   selectMount: HTMLElement | undefined;
   onDownloadProvider?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
@@ -103,6 +110,8 @@ interface ProviderSettingsSectionProps {
   onCancelProviderSignIn?: ((provider: AgentProviderId) => void | Promise<void>) | undefined;
   onAddCustomProvider?: ((value: SaveCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
   customProviders?: readonly CustomProviderSummary[] | undefined;
+  unreadableCustomProviders?: readonly UnreadableCustomProvider[] | undefined;
+  onRemoveUnreadableCustomProvider?: ((key: string) => Promise<void>) | undefined;
   onDeleteCustomProvider?: ((id: string) => Promise<CustomProviderRestart>) | undefined;
   onUpdateCustomProvider?: ((input: UpdateCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
   refreshCustomProviders?: (() => void) | undefined;
@@ -184,6 +193,34 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
       });
     }
   }
+  const [modelChoice, setModelChoice] = createSignal<CreationPreference | null>(null);
+  let modelWrites: Promise<void> = Promise.resolve();
+  let lastModelWrite = 0;
+  function selectModel(provider: AgentProviderId, model: AgentModelId | null, effort?: AgentReasoningEffort): void {
+    const choice = props.defaultProvider;
+    if (saving.pending || !choice) return;
+    const write = ++lastModelWrite;
+    const input = savedCreationDefault(modelChoice() ?? choice, provider, model, effort);
+    setModelChoice(input);
+    setSaving((state) => {
+      state.error = "";
+    });
+    modelWrites = modelWrites
+      .then(() => choice.save(provider, input.preferredModel, input.preferredReasoningEffort))
+      .catch((error: unknown) => {
+        setSaving((state) => {
+          state.error = i18n.errorMessage(error, i18n.t("onboarding.setup.saveFailed"));
+        });
+      })
+      .then(() => {
+        if (write === lastModelWrite) setModelChoice(null);
+      });
+  }
+  const defaultModel = (): DefaultModelControl | undefined => {
+    const preference = modelChoice() ?? props.defaultProvider;
+    if (!preference || !props.defaultModels) return undefined;
+    return { preference, models: props.defaultModels, status: props.agentStatus, onChange: selectModel };
+  };
   async function downloadProvider(provider: AgentProviderId): Promise<void> {
     const download = props.onDownloadProvider;
     if (!download) return;
@@ -275,10 +312,13 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
               }
             : undefined
         }
+        defaultModel={defaultModel()}
         disabled={Boolean(saving.pending)}
         usage={props.usage}
         usagePace={{ shown: layout.usagePaceShown(), onChange: layout.setUsagePaceShown }}
         customProviders={customProviders()}
+        unreadableCustomProviders={props.unreadableCustomProviders}
+        onRemoveUnreadableCustomProvider={props.onRemoveUnreadableCustomProvider}
         customProviderHarnesses={Boolean(harnesses())}
         onDownloadProvider={props.onDownloadProvider ? downloadProvider : undefined}
         onCancelProviderDownload={props.onCancelProviderDownload}
@@ -529,6 +569,8 @@ export interface HostProviderSettings {
   onMeasureProviderDownload?: ((provider: AgentProviderId) => Promise<ProviderRuntimeDownload>) | undefined;
   onRemoveProviderDownload?: ((provider: AgentProviderId) => Promise<void>) | undefined;
   customProviders?: readonly CustomProviderSummary[] | undefined;
+  unreadableCustomProviders?: readonly UnreadableCustomProvider[] | undefined;
+  onRemoveUnreadableCustomProvider?: ((key: string) => Promise<void>) | undefined;
   onAddCustomProvider?: ((value: SaveCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
   onDeleteCustomProvider?: ((id: string) => Promise<CustomProviderRestart>) | undefined;
   onUpdateCustomProvider?: ((input: UpdateCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
@@ -564,9 +606,11 @@ export function HostProviderSettingsPanel(
     providerEnvironment?: ProviderEnvironmentSource | undefined;
     modelVisibility?: ProviderModelVisibilitySource | undefined;
     hostDefaultProvider?: HostDefaultProviderSource | undefined;
+    defaultModels?: ProviderDefaultModelsSource | undefined;
   },
 ) {
   const hostDefaultProvider = createHostDefaultProvider(() => props.hostDefaultProvider);
+  const defaultModels = createProviderDefaultModels(() => props.defaultModels);
   const promptCache = createProviderPromptCache(
     () => props.promptCache,
     () => props.agentStatus,
@@ -637,6 +681,8 @@ export function HostProviderSettingsPanel(
     <>
       <ProviderSettingsSection
         defaultProvider={props.defaultProvider ?? hostDefaultProvider()}
+        defaultModels={defaultModels()}
+        agentStatus={props.agentStatus}
         store={store}
         selectMount={props.selectMount}
         onDownloadProvider={props.onDownloadProvider}
@@ -653,6 +699,8 @@ export function HostProviderSettingsPanel(
         onInstallProvider={props.onInstallProvider}
         onAddCustomProvider={props.onAddCustomProvider}
         customProviders={props.customProviders}
+        unreadableCustomProviders={props.unreadableCustomProviders}
+        onRemoveUnreadableCustomProvider={props.onRemoveUnreadableCustomProvider}
         onDeleteCustomProvider={props.onDeleteCustomProvider}
         onUpdateCustomProvider={props.onUpdateCustomProvider}
         refreshCustomProviders={props.refreshCustomProviders}

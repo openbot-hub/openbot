@@ -5,6 +5,7 @@ import {
   type ChannelPage,
   type ChannelRetryRule,
   type ChannelSummary,
+  channelAssignmentLimit,
   channelParallelLimit,
   closedChannelTaskSequences,
   earlierChannelMessages,
@@ -56,12 +57,14 @@ export interface ChannelsEnvironment {
   taskCancelSupported: () => boolean;
   taskRetrySupported: () => boolean;
   parallelLimitSupported: () => boolean;
+  assignmentLimitSupported: () => boolean;
   isolationSupported: () => boolean;
   browserSupported: () => boolean;
   pictureSupported: () => boolean;
   contextActionsSupported: () => boolean;
   foldersMode: () => ChannelFoldersMode | null;
   beforeOpen: () => void;
+  onUserOpen?: () => void;
   canMarkRead: () => boolean;
   onList?: (channels: ChannelSummary[], scope: string) => void;
 }
@@ -356,6 +359,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
   }
   async function open(channelId: string) {
     if (!supported()) return;
+    env.onUserOpen?.();
     env.beforeOpen();
     env.writeSelection(channelId);
     keepPage(state.page);
@@ -714,6 +718,14 @@ export function createChannelsController(env: ChannelsEnvironment) {
             limit: channelParallelLimit(channel),
             onLimit: (limit: number) =>
               command({ type: "set-parallel-limit", channelId: channel.id, operationId: crypto.randomUUID(), limit }),
+          }
+        : undefined,
+    assignmentLimitSettings: (channel: Channel) =>
+      supported() && env.assignmentLimitSupported() && !channel.archived
+        ? {
+            limit: channelAssignmentLimit(channel),
+            onLimit: (limit: number) =>
+              command({ type: "set-assignment-limit", channelId: channel.id, operationId: crypto.randomUUID(), limit }),
           }
         : undefined,
     isolationSupported: () => supported() && env.isolationSupported(),

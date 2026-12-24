@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.relayHint": "リクエストと返信は OpenBot を経由します。OpenBot はそれらを保存しません。",
   "server.connection.planEnded": "{name} のプランが終了しました",
   "server.connection.wakeFailed": "{name} を起動できませんでした",
   "server.connection.startTimeout": "{name} が時間内に起動しませんでした",
@@ -31,6 +32,7 @@ export const messages = {
   "server.connection.panelsFailed": "一部のワークスペースパネルを読み込めませんでした。もう一度お試しください。",
   "server.connection.retry": "再試行",
   "server.connection.manage": "設定を開く",
+  "server.connection.switchAccount": "アカウントを切替",
   "server.connection.restored": "{name} への接続が回復しました",
   "server.connection.details": "詳細",
 
@@ -478,6 +480,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "オフ",
   "server.settings.memoryReviewTurns": { other: "{count} ターンごと" },
   "server.settings.memoryReviewLoadFailed": "メモリーの見直しの設定を読み込めませんでした。",
+  "server.settings.skillLimit": "エージェントごとのスキル数",
+  "server.settings.skillLimitDescription": "このサーバーの各エージェントが持てるスキルの数です。",
+  "server.settings.skillLimitLoadFailed": "このサーバーのスキル数の上限を読み込めませんでした。",
   "server.settings.skillLearning": "スキル学習",
   "server.settings.skillLearningDescription": "このサーバーのエージェントが学んだことをスキルとして保存するかどうか。",
   "server.settings.skillLearningAutomatic": "自動",
@@ -509,14 +514,24 @@ export const messages = {
   "server.settings.hostKeyChanged": "最終変更",
   "server.settings.hostKeyChangedDescription": "{date}。以前のキーと新しいキーの両方がこの変更に署名しました。",
   "server.settings.hostKeyOwnerOnly": "サーバーキーを変更できるのはオーナーだけです。",
+  "server.settings.newServerTitle": "新しいサーバーにする",
+  "server.settings.newServerDescription":
+    "このコンピューターが移行アシスタントなどで別のコンピューターからコピーされ、2 台のコンピューターが互いのサーバーを表示しない場合に使います。",
+  "server.settings.newServerAction": "新しいサーバーにする",
+  "server.settings.newServerConfirmTitle": "このコンピューターを新しいサーバーにしますか？",
+  "server.settings.newServerConfirmDescription":
+    "このコンピューターに新しいサーバー ID が作成されます。エージェント、チャット、ファイルはこのコンピューターに残ります。古いサーバーは、メンバー、招待、クレジット、公開済みのサイト、Webhook リンク、他のサーバーとのリンク、Slack・Discord・Telegram との接続とともにもう一方のコンピューターに残ります。新しいサーバーでは、メンバーの招待、サイトの公開、サーバーとチャットアプリの接続をもう一度行ってください。",
+  "server.settings.newServerDone": "このコンピューターは新しいサーバーになりました",
   "server.settings.removeTitle": "サーバーを削除",
   "server.settings.removeDescription":
     "すべてのメンバーについて、このサーバーをアカウントサービスから削除します。サーバーのコンピューターが使えなくなったときに使います。",
   "server.settings.removeConfirmTitle": "{name} を削除しますか？",
   "server.settings.removeConfirmDescription":
-    "すべてのメンバーについてサーバーをアカウントサービスから削除し、リモートアクセスを終了します。そのコンピューター上のファイルとチャットはそのまま残ります。再び使うには、そのコンピューターから登録してください。",
+    "サーバーがあなたのアカウントから削除され、すべてのデバイスとすべてのメンバーで使えなくなり、リモートアクセスも終了します。そのコンピューター上のファイルとチャットはそのまま残ります。再び使うには、そのコンピューターの OpenBot アプリの「サーバーの設定」>「メンバー」で「このサーバーを公開」をオンにしてください。そのコンピューターに OpenBot のウィンドウがない場合は、そこで openbot mobile-connect を実行してください。ほかのメンバーには新しい招待が必要です。",
   "server.settings.removing": "削除中…",
   "server.settings.removedTitle": "{name} を削除しました",
+  "server.settings.removedDescription":
+    "再び使うには、そのコンピューターの OpenBot アプリの「サーバーの設定」>「メンバー」で「このサーバーを公開」をオンにしてください。そのコンピューターに OpenBot のウィンドウがない場合は、そこで openbot mobile-connect を実行してください。",
   "server.settings.leaveTitle": "サーバーから退出",
   "server.settings.leaveDescription":
     "サーバーリストからこのサーバーを削除します。サーバーと他のメンバーはそのまま残ります。",

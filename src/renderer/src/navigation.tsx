@@ -12,6 +12,7 @@ import { useAgentTasks } from "./features/agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "./features/agent-threads/agent-threads-context";
 import { useAgents } from "./features/agents/agents-context";
 import { useChannels } from "./features/channels/channels-context";
+import { cancelChatLinkRequest } from "./features/chat-links/chat-link-requests";
 import { useConversation } from "./features/conversation/conversation-context";
 import { useDirectMessages } from "./features/conversation/direct-messages-context";
 import { useServers } from "./features/servers/servers-context";
@@ -74,6 +75,7 @@ const Navigation = createSimpleContext({
     }
 
     function openAgent(agentId: string, tabId?: string): boolean {
+      cancelChatLinkRequest();
       if (tabId !== undefined) agentThreads.open(agentId, tabId);
       const chatWindow = platform.chatWindow;
       if (chatWindow && agentId !== chatWindow.agentId) {
@@ -103,6 +105,7 @@ const Navigation = createSimpleContext({
     async function selectDirectMember(memberId: string): Promise<void> {
       if (agentSetupOpen() && creatingAgent()) return;
       if (!peopleEnabled || !currentTeamMember() || !directPeople().some((member) => member.id === memberId)) return;
+      cancelChatLinkRequest();
       windowPage.showAgents();
       channels.close();
       const previousAgentId = activeAgentId();
@@ -272,7 +275,15 @@ const Navigation = createSimpleContext({
         else if (event.button === 4) goForward();
       };
       window.addEventListener("mouseup", onMouseUp);
-      return () => window.removeEventListener("mouseup", onMouseUp);
+      const stopSwipes = appPort().onNavigationSwipe((direction) => {
+        if (insideOverlay(document.activeElement)) return;
+        if (direction === "back") goBack();
+        else goForward();
+      });
+      return () => {
+        window.removeEventListener("mouseup", onMouseUp);
+        stopSwipes();
+      };
     });
 
     return {

@@ -1,5 +1,8 @@
 import { INSTALL_SERVER_SCRIPT_URL } from "@openbot/contracts/hosted-servers";
 import {
+  type AgentModelId,
+  type AgentProviderId,
+  type AgentReasoningEffort,
   type CentralAuthUser,
   LOCAL_SERVER_ID,
   LOCAL_SERVER_LIMIT,
@@ -39,6 +42,7 @@ import { ProviderSignInDialogs } from "./components/ProviderSignInDialogs";
 import { useAuth } from "./features/account/account-context";
 import { ExtensionSignInPrompt, type ExtensionSignInPromptCalls } from "./features/account/ExtensionSignInPrompt";
 import { useAgents } from "./features/agents/agents-context";
+import { listAgentsWithAccounts } from "./features/agents/host-provider-accounts";
 import { desktopBrowserProfileCalls } from "./features/browser/browser-profiles-port";
 import { createBrowserProfilesStore } from "./features/browser/stores/browser-profiles-store";
 import { useConnectors } from "./features/connectors/connectors-context";
@@ -71,6 +75,7 @@ import type { ServerCopyOptions } from "./features/servers/ServerTransferPanel";
 import { useServerActions } from "./features/servers/server-actions";
 import {
   serverCanAdminister,
+  serverCanManageMcp,
   serverRotatesHostKey,
   serverSupportsCapability,
 } from "./features/servers/server-capabilities";
@@ -79,6 +84,7 @@ import { useServerSettings } from "./features/servers/server-settings";
 import { useServerSwitch } from "./features/servers/server-switch";
 import { useServers } from "./features/servers/servers-context";
 import { serversPort } from "./features/servers/servers-port";
+import { McpInstallLinkPrompt } from "./features/settings/McpInstallLinkPrompt";
 import type { HostProviderSettings } from "./features/settings/ProviderSettingsSection";
 import { useSettings } from "./features/settings/settings-context";
 import { settingsPort } from "./features/settings/settings-port";
@@ -139,6 +145,7 @@ export function WorkspaceOverlays(props: AccountProps) {
   return (
     <>
       <SharedAgentInstall />
+      <McpInstallLink />
       <JoinServer account={props.account} />
       <AddServer />
       <CreateLocalServer />
@@ -265,6 +272,8 @@ export function SkillsMarketplace() {
     setPendingPluginConnect,
     pendingMarketplaceListing,
     setPendingMarketplaceListing,
+    pendingMcpInstallServer,
+    setPendingMcpInstallServer,
     pendingMcpSignIn,
     setPendingMcpSignIn,
     setMcpSignIns,
@@ -309,6 +318,8 @@ export function SkillsMarketplace() {
       }}
       marketplaceListing={pendingMarketplaceListing()}
       onMarketplaceListingConsumed={() => setPendingMarketplaceListing(null)}
+      mcpInstall={pendingMcpInstallServer()}
+      onMcpInstallConsumed={() => setPendingMcpInstallServer(null)}
       connectors={connectors.active}
       macOS={platform.appInfo() ? platform.appInfo()?.platform === "darwin" : undefined}
       mcpToolRuntimeNote={mcpRuntimeNote()}
@@ -329,6 +340,51 @@ function PlanReminder() {
         planDeletesAt={callbacks.planDeletesAt}
         onRenew={callbacks.onRenewPlan}
       />
+    </Show>
+  );
+}
+
+function McpInstallLink() {
+  const {
+    pendingMcpInstallRequest,
+    setPendingMcpInstallRequest,
+    setPendingMcpInstallServer,
+    setSkillsMarketplaceOpen,
+  } = useSettings();
+  const { servers, serversLoaded, activeServer } = useServers();
+  const { selectServer } = useServerSelection();
+  const targetsKnown = () =>
+    serversLoaded() &&
+    !servers().some(
+      (server) =>
+        server.kind === "remote" && server.state === "connecting" && !server.compatibility?.capabilities.length,
+    );
+  const switchServer = (serverId: string) =>
+    selectServer(serverId).catch((error: unknown) => {
+      const text = currentText();
+      actionToast.error(text.t("server.select.failedTitle"), {
+        description: text.errorMessage(error, text.t("server.select.failedDescription")),
+        report: { operation: "other", source: "action", cause_code: classifyFailure(error) },
+      });
+      return false;
+    });
+  return (
+    <Show when={targetsKnown() ? pendingMcpInstallRequest() : null} keyed>
+      {(request) => (
+        <McpInstallLinkPrompt
+          request={request}
+          servers={servers()}
+          canAdd={serverCanManageMcp}
+          activeServerId={untrack(activeServer)?.id}
+          selectServer={switchServer}
+          onOpen={(server) => {
+            setPendingMcpInstallRequest(null);
+            setPendingMcpInstallServer(server);
+            setSkillsMarketplaceOpen(true);
+          }}
+          onClose={() => setPendingMcpInstallRequest(null)}
+        />
+      )}
     </Show>
   );
 }
@@ -616,6 +672,12 @@ function ServerSettings() {
     customAgentsServerId,
     hostCustomAgents,
   } = useProviders();
+  const listModelAgents = (serverId: string) =>
+    listAgentsWithAccounts(
+      servers().find((candidate) => candidate.id === serverId),
+      () => appPort().agent.listAgents(serverId),
+      appPort().providerAdmin.accounts,
+    );
   const localEndpoints = useCustomProviders();
   const localAgents = useCustomAgents();
   const detection = useProviderDetection();
@@ -693,6 +755,7 @@ function ServerSettings() {
     saveServerAppearance,
     recheckScreenRecording,
     rotateHostKey,
+    startNewServer,
     setServerPublished,
     createServerInvite,
     updateServerMember,
@@ -779,7 +842,12 @@ function ServerSettings() {
     return {
       get defaultProvider() {
         const state = setupState();
-        return local && state ? { ...state, save: saveSetup } : undefined;
+        if (!local || !state) return undefined;
+        return {
+          ...state,
+          save: (provider: AgentProviderId, model?: AgentModelId | null, effort?: AgentReasoningEffort) =>
+            saveSetup(provider, model, {}, undefined, effort),
+        };
       },
       get agentStatus() {
         return agentStatus();
@@ -802,6 +870,10 @@ function ServerSettings() {
       get customProviders() {
         return endpoints.customProviders();
       },
+      get unreadableCustomProviders() {
+        return endpoints.unreadableCustomProviders();
+      },
+      onRemoveUnreadableCustomProvider: endpoints.removeUnreadableCustomProvider,
       onAddCustomProvider: endpoints.saveCustomProvider,
       onDeleteCustomProvider: endpoints.deleteCustomProvider,
       get onUpdateCustomProvider() {
@@ -1003,6 +1075,7 @@ function ServerSettings() {
           onSaveAppearance={saveServerAppearance}
           onSetPublished={setServerPublished}
           onRotateHostKey={serverRotatesHostKey(server()) ? rotateHostKey : undefined}
+          onStartNewServer={server().kind === "local" ? startNewServer : undefined}
           onCreateInvite={createServerInvite}
           license={appPort().license}
           companySignIn={appPort().auth}
@@ -1059,6 +1132,7 @@ function ServerSettings() {
           hostSharedInstructions={{}}
           hostMemoryLimit={{}}
           memoryReview={{}}
+          hostSkillLimit={{}}
           skillLearning={{}}
           browsingMemory={{}}
           hostPromptCacheTtl={{}}
@@ -1077,7 +1151,18 @@ function ServerSettings() {
           openbotMcp={appPort().agent}
           linkServers={servers}
           serverAudit={{ listAgents: () => appPort().agent.listAgents(server().id) }}
-          agentDefaults={{ listAgents: () => appPort().agent.listAgents(server().id) }}
+          agentDefaults={{
+            listAgents: () => listModelAgents(server().id),
+            models: {
+              calls: { ...appPort().agent, listAgents: listModelAgents },
+              get agentStatus() {
+                return providerSettings(server())?.agentStatus;
+              },
+              get customProviders() {
+                return providerSettings(server())?.customProviders;
+              },
+            },
+          }}
           initialSection={serverSettingsSection()}
           initialSectionRequest={serverSettingsOpenRequest()}
           onSectionChange={setServerSettingsShownSection}

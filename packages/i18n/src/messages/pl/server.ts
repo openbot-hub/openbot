@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.relayHint": "Żądania i odpowiedzi przechodzą przez OpenBot. OpenBot ich nie przechowuje.",
   "server.connection.planEnded": "Plan serwera {name} wygasł",
   "server.connection.wakeFailed": "Nie udało się uruchomić: {name}",
   "server.connection.startTimeout": "{name} nie uruchomił się na czas",
@@ -31,6 +32,7 @@ export const messages = {
   "server.connection.panelsFailed": "Nie udało się wczytać niektórych paneli obszaru roboczego. Spróbuj ponownie.",
   "server.connection.retry": "Ponów",
   "server.connection.manage": "Otwórz ustawienia",
+  "server.connection.switchAccount": "Zmień konto",
   "server.connection.restored": "Przywrócono połączenie z: {name}",
   "server.connection.details": "Szczegóły",
 
@@ -505,6 +507,9 @@ export const messages = {
     other: "Co {count} tury",
   },
   "server.settings.memoryReviewLoadFailed": "Nie udało się wczytać ustawienia przeglądu wspomnień.",
+  "server.settings.skillLimit": "Umiejętności na agenta",
+  "server.settings.skillLimitDescription": "Ile umiejętności może mieć każdy agent na tym serwerze.",
+  "server.settings.skillLimitLoadFailed": "Nie udało się wczytać limitu umiejętności tego serwera.",
   "server.settings.skillLearning": "Uczenie się umiejętności",
   "server.settings.skillLearningDescription":
     "Czy agenci na tym serwerze zapisują to, czego się nauczą, jako umiejętności.",
@@ -537,14 +542,24 @@ export const messages = {
   "server.settings.hostKeyChanged": "Ostatnia zmiana",
   "server.settings.hostKeyChangedDescription": "{date}. Poprzedni i nowy klucz podpisały tę zmianę.",
   "server.settings.hostKeyOwnerOnly": "Tylko właściciel może zmienić klucz serwera.",
+  "server.settings.newServerTitle": "Utwórz z tego nowy serwer",
+  "server.settings.newServerDescription":
+    "Użyj tego, gdy ten komputer skopiowano z innego komputera, na przykład Asystentem migracji, i oba komputery nie widzą nawzajem swoich serwerów.",
+  "server.settings.newServerAction": "Nowy serwer",
+  "server.settings.newServerConfirmTitle": "Zrobić z tego komputera nowy serwer?",
+  "server.settings.newServerConfirmDescription":
+    "Ten komputer otrzyma nową tożsamość serwera. Jego agenci, czaty i pliki pozostaną tutaj. Stary serwer pozostanie na drugim komputerze wraz z członkami, zaproszeniami, kredytami, opublikowanymi witrynami, linkami webhooków, powiązaniami z innymi serwerami oraz połączeniami ze Slackiem, Discordem i Telegramem. Na nowym serwerze ponownie zaproś osoby, opublikuj witryny oraz połącz serwery i aplikacje czatu.",
+  "server.settings.newServerDone": "Ten komputer jest teraz nowym serwerem",
   "server.settings.removeTitle": "Usuń serwer",
   "server.settings.removeDescription":
     "Usuń ten serwer z usługi kont dla wszystkich członków. Użyj tej opcji, gdy jego komputer nie jest już dostępny.",
   "server.settings.removeConfirmTitle": "Usunąć: {name}?",
   "server.settings.removeConfirmDescription":
-    "Serwer zostanie usunięty z usługi kont dla wszystkich członków, a zdalny dostęp się zakończy. Pliki i czaty na jego komputerze pozostaną nienaruszone. Aby użyć go ponownie, zarejestruj go z tamtego komputera.",
+    "Serwer zostanie usunięty z twojego konta na wszystkich twoich urządzeniach i dla wszystkich członków, a zdalny dostęp się zakończy. Pliki i czaty na jego komputerze pozostaną nienaruszone. Aby użyć go ponownie, włącz Opublikuj ten serwer w Ustawienia serwera > Członkowie w aplikacji OpenBot na tamtym komputerze. Jeśli tamten komputer nie ma okna OpenBot, uruchom na nim openbot mobile-connect. Pozostali członkowie potrzebują nowego zaproszenia.",
   "server.settings.removing": "Usuwanie…",
   "server.settings.removedTitle": "Usunięto: {name}",
+  "server.settings.removedDescription":
+    "Aby użyć go ponownie, włącz Opublikuj ten serwer w Ustawienia serwera > Członkowie w aplikacji OpenBot na jego komputerze. Jeśli tamten komputer nie ma okna OpenBot, uruchom na nim openbot mobile-connect.",
   "server.settings.leaveTitle": "Opuść serwer",
   "server.settings.leaveDescription":
     "Usuń ten serwer ze swojej listy serwerów. Serwer i jego pozostali członkowie pozostaną.",
