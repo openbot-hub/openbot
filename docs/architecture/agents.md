@@ -2037,6 +2037,12 @@ The check gets each question and form that the user answered in the request, wit
 chose (`completedFormLine`). An option such as "I will provide the date" is not the date, so the check must
 see it (#36357). Typed and secret answers, and the values of API key, Vault, location and Apple Health
 forms, are not in this list.
+The check runs inside the event queue of the chat, so the events of the agent's next turn wait behind it. Thus the
+check ends the request as soon as another turn of the same provider session waits in that queue
+(`#nextTurnWaits`), as it also does when a new message waits. Without this, an agent that started to work again, for
+example on a message that Claude read too late for the last turn, showed no Stop button for up to 30 seconds. The
+first request then gets no continuation and no stop line, also with an open plan. Other waiting events do not end
+the check (#38364).
 OpenBot also asks the finish check before it continues an open plan step. When the agent needs the user
 (`finishCheckNeedsUser`: a "user" or "blocked" verdict, or a plan of the agent that the user did not approve),
 the agent stays stopped and the chat shows no extra line. Each other verdict, or no verdict, continues the plan

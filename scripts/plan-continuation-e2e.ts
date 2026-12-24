@@ -84,6 +84,8 @@ interface FakeTurn {
   holdUntil?: string;
   streams?: string[];
   takesSteer?: boolean;
+  startsNext?: { afterMs: number; workMs: number; answer: string };
+  reportsUsageAfterMs?: number;
   showsCalls?: boolean;
   background?: string;
   subagent?: string;
@@ -210,10 +212,21 @@ const finish = (turn) => {
   }
   if (!turn.script.noAnswer) write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item } });
   write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turn.turnId, status: "completed" } } });
+  if (turn.script.startsNext) setTimeout(() => startNext(turn), turn.script.startsNext.afterMs);
+  if (turn.script.reportsUsageAfterMs) setTimeout(() => write({ method: "thread/tokenUsage/updated", params: { threadId: turn.threadId, turnId: turn.turnId, tokenUsage: { total: { totalTokens: 10 }, last: { totalTokens: 10 }, modelContextWindow: 1000 } } }), turn.script.reportsUsageAfterMs);
   if (turn.script.wakes) wakeAfterJob(turn, 0);
   else if (turn.script.background) finishBackground(turn);
 };
 const steerable = new Set();
+const startNext = ({ threadId, turnId: previousTurnId, script }) => {
+  const turnId = "turn-" + process.pid + "-" + (++turns);
+  write({ method: "turn/started", params: { threadId, turn: { id: turnId }, unprompted: true, continues: [previousTurnId] } });
+  timers.set(turnId, setTimeout(() => {
+    timers.delete(turnId);
+    write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: script.startsNext.answer, phase: "final_answer" } } });
+    write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+  }, script.startsNext.workMs));
+};
 const wakeAfterJob = (turn, index) => {
   const { threadId, script } = turn;
   if (index === script.wakes.length) return;
@@ -5736,6 +5749,39 @@ try {
       return { continued: continued.answers, stopped: stoppedWork.answers, joined: joined.answers };
     },
   );
+
+  await check("a next turn that starts during a slow finish check shows at once and can stop", async () => {
+    const quick = 5_000;
+    const activeTurn = (agentId: string) =>
+      current.service.getRuntimeSnapshot().activeTurns.find((turn) => turn.agentId === agentId)?.turnId;
+    const answers = (agentId: string, text: string) =>
+      chatMessages(agentId).filter((message) => message.author !== "user" && message.text === text).length;
+    const selfStarted = await createAgent("Selfstarted");
+    let mark = loggedTurns().length;
+    const checks = loggedChecks().length;
+    const request = await send(
+      selfStarted.id,
+      `Fix the watched files. ${verdicts({ verdict: "continue", missing: "Fix the watched rest.", delayMs: 20_000 })} ${plan({ steps: [], commands: ["fix b.ts"], answer: "I fixed b.ts.", startsNext: { afterMs: 300, workMs: 60_000, answer: "The watched job is done." } })}`,
+    );
+    await waitFor("the slow check", () => loggedChecks().length > checks);
+    const nextTurnId = await waitFor("the turn that the agent starts", () => activeTurn(selfStarted.id), quick);
+    assert.equal(await settled(request, quick), "completed");
+    await runCauseEffect(current.service.interrupt(selfStarted.id, nextTurnId));
+    await waitFor("Stop to end the turn", () => activeTurn(selfStarted.id) === undefined, quick);
+    assert.equal(answers(selfStarted.id, "The watched job is done."), 0, "Stop ends the turn before its answer.");
+    assert.equal(turnsSince(mark).length, 1, "No continuation turn runs.");
+
+    const alone = await createAgent("Usageonly");
+    mark = loggedTurns().length;
+    const checkedRequest = await send(
+      alone.id,
+      `Fix the measured files. ${verdicts({ verdict: "continue", missing: "Fix the measured rest.", delayMs: 1_500 }, { verdict: "done" })} ${plan({ steps: [], commands: ["fix c.ts"], answer: "I fixed c.ts.", reportsUsageAfterMs: 200 }, { steps: [], commands: ["fix d.ts"], answer: "I fixed d.ts." })}`,
+    );
+    await waitFor("the continuation turn", () => turnsSince(mark).length === 2);
+    assert.equal(await settled(checkedRequest), "completed");
+    assert.equal(answers(alone.id, "I fixed d.ts."), 1, "Another waiting event does not end the check.");
+    return { stoppedTurn: nextTurnId };
+  });
 
   await check("a Stop or a new message during a slow finish check ends the check at once", async () => {
     const slow = (missing: string): Verdict => ({ verdict: "continue", missing, delayMs: 20_000 });

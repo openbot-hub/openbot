@@ -918,7 +918,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #failedDeltaTurns = new Map<string, string>();
   readonly #notificationQueues = new WeakMap<
     AgentClient,
-    Map<string, { tail: Deferred.Deferred<void>; pending: number; abandoned: boolean }>
+    Map<string, { tail: Deferred.Deferred<void>; pending: number; abandoned: boolean; waitingTurnIds: Set<string> }>
   >();
   readonly #pendingUserSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, AgentLifecycleFailed>>();
   readonly #pendingTaskStarts = new Map<string, Deferred.Deferred<AgentTask, AgentLifecycleFailed>>();
@@ -1649,13 +1649,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             const notificationDone = Deferred.makeUnsafe<void>();
             let queue = existingQueue;
             if (!queue) {
-              queue = { tail: Deferred.makeUnsafe<void>(), pending: 0, abandoned: false };
+              queue = { tail: Deferred.makeUnsafe<void>(), pending: 0, abandoned: false, waitingTurnIds: new Set() };
               Deferred.doneUnsafe(queue.tail, Effect.void);
               perThread.set(notificationThreadId, queue);
             }
             const previousDone = queue.tail;
             queue.tail = notificationDone;
             queue.pending += 1;
+            const startedTurnId =
+              notification.method === "turn/started"
+                ? getString(getRecord(notification.params, "turn"), "id")
+                : undefined;
+            if (startedTurnId) queue.waitingTurnIds.add(startedTurnId);
             const releaseQueue = Effect.sync(() => {
               queue.pending -= 1;
               if (queue.pending === 0 && perThread.get(notificationThreadId) === queue) {
@@ -1667,7 +1672,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               : this.#turn.handleNotification(notification, client);
             Effect.runFork(
               Deferred.await(previousDone).pipe(
-                Effect.andThen(Effect.suspend(() => (queue.abandoned ? Effect.void : work))),
+                Effect.andThen(
+                  Effect.suspend(() => {
+                    if (startedTurnId) queue.waitingTurnIds.delete(startedTurnId);
+                    return queue.abandoned ? Effect.void : work;
+                  }),
+                ),
                 Effect.catchCause((cause) =>
                   Cause.hasInterruptsOnly(cause)
                     ? Effect.failCause(cause)
@@ -3145,6 +3155,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (taskId === null && this.#requestedNewChats.get(agentId)?.by === "self"),
         userStoppedTask: (taskId, turnId) => this.#tasks.userStoppedTurn(taskId) === turnId,
         newChatRequested: (agentId) => this.#requestedNewChats.has(agentId),
+        nextTurnWaits: (client, externalThreadId, turnId) => this.#nextTurnWaits(client, externalThreadId, turnId),
         hasOpenWait: (agentId, deliveryIds) =>
           this.#waits
             .list(agentId)
@@ -11625,6 +11636,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#turn.settleOrphanedTurn(agentId, threadId, turnId, "interrupted");
     return true;
   });
+
+  #nextTurnWaits(client: AgentClient, externalThreadId: string, turnId: string): boolean {
+    const waiting = this.#notificationQueues.get(client)?.get(externalThreadId)?.waitingTurnIds;
+    if (!waiting || this.#compaction.requested(externalThreadId)) return false;
+    return [...waiting].some((waitingTurnId) => waitingTurnId !== turnId);
+  }
 
   #queuedNotificationsHandled(client: AgentClient, threadId: string): Effect.Effect<boolean> {
     const queue = this.#notificationQueues.get(client)?.get(threadId);
