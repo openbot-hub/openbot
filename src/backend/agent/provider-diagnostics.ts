@@ -25,6 +25,8 @@ const MCP_START_FAILURE = [
   /\b(?:handshake|initiali[sz]e)(?:[ _](?:request|response))?[ _](?:failed|error|timed out)\b/i,
   /\bconnection closed:\s*initiali[sz]e\b/i,
   /\berror connecting to (?:the )?(?:MCP )?server\b/i,
+  /\bMCP server (['"`]).+?\1 (?:connection failed|failed initial (?:connection|authentication))\b/i,
+  /\bMCP connect failed for\b/i,
   /\bserver (?:was )?(?:not|never) started\b|\bserver did not start\b/i,
   /\bsetup timed out\b/i,
 ];
