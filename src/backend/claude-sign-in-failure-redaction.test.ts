@@ -25,6 +25,16 @@ describe("claudeSignInFailure", () => {
     expect(shown("Login blocked: your organization's policy could not be loaded.\n")).toBe(
       framed("Login blocked: your organization's policy could not be loaded."),
     );
+    expect(shown("Couldn't log in: Request failed (see https://claude.example/help)\n")).toBe(framed("Request failed"));
+  });
+
+  it("keeps an error name and drops a runtime warning", () => {
+    for (const name of ["UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "oauth_org_not_allowed_for_this_account"])
+      expect(shown(`Couldn't log in: ${name}`)).toBe(framed(name));
+    const warning =
+      "(node:123) Warning: The punycode module is deprecated.\n(Use `node --trace-deprecation` to show)\n";
+    expect(shown(warning)).toBeNull();
+    expect(shown(`${warning}Login blocked: ask your admin.`)).toBe(framed("Login blocked: ask your admin."));
   });
 
   it("removes links, codes and state values", () => {
@@ -34,6 +44,9 @@ describe("claudeSignInFailure", () => {
       `Couldn't log in: callback had code=${CODE}&state=${STATE} and failed`,
       `Couldn't log in: {"code":"${CODE}","state":"${STATE}"} failed`,
       `Couldn't log in: refused ${CHALLENGE}#${STATE} and failed`,
+      `Couldn't log in: callback state: ${STATE} failed`,
+      `Couldn't log in: callback state%3D${STATE}%26code%3D${CODE} failed`,
+      `Couldn't log in: {\\"code\\":\\"${CODE}\\",\\"state\\":\\"${STATE}\\"} failed`,
     ]) {
       const message = shown(errors);
       expect(message).toContain("failed");
@@ -46,6 +59,9 @@ describe("claudeSignInFailure", () => {
     registerSecretValue("magpie-token-18072");
     const message = shown("Couldn't log in: key sk-ant-abcdefgh1234 and magpie-token-18072 refused");
     expect(message).toBe(framed("key [redacted] and [redacted] refused"));
+    const long = `Magpie7Secret/${"Ab3".repeat(14)}+tail99Zx`;
+    registerSecretValue(long);
+    expect(shown(`Couldn't log in: proxy refused ${long} now`)).toBe(framed("proxy refused [redacted] now"));
   });
 
   it("gives no reason after a timeout, a crash, or when only a link or a code is left", () => {
