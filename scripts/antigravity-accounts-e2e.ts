@@ -293,6 +293,19 @@ interface RefusedNewAccount {
   codeSignInError: string | null | undefined;
   afterCodeSignIn: RefusedRow;
   tokenLeftAfterCodeSignIn: boolean;
+  afterAppRestart: RefusedAfterAppRestart;
+}
+
+interface RefusedAfterAppRestart {
+  firstStart: string | undefined;
+  firstAccount: string | undefined;
+  row: RefusedRow;
+  afterRetry: RefusedRow;
+  tokenLeftAfterRetry: boolean;
+  sameRowAfterNextRefusal: boolean;
+  stored: number;
+  geminiAfterSignOut: string | undefined;
+  savedAfterGoodSignIn: string | undefined;
 }
 
 interface UpdateWithoutModels {
@@ -737,6 +750,70 @@ function signInLogLine(fields: string): string {
   return `I1213 17:00:00.000000 1 auth.go:1] [auth-login] attempt=1 done auth_method=consumer ${fields} outcome=error`;
 }
 
+async function refusedAfterAppRestart(name: string): Promise<RefusedAfterAppRestart> {
+  const accounts = new ProviderAccountStore(join(root, `${name}-accounts.json`), join(root, `${name}-accounts`));
+  await runCauseEffect(accounts.load());
+  const [account] = accounts.list("antigravity");
+  assert.ok(account, "the refused account is saved");
+  const gemini = createRuntime(await cli("1.6.2"), accounts, null);
+  const provider = () => gemini.status().providers?.find((candidate) => candidate.id === "antigravity")?.state;
+  const row = (): RefusedRow => {
+    const added = accountRows(gemini)?.[1];
+    return added ? { state: added.state, message: added.message } : null;
+  };
+  const refuse = async (accountId: string | null) => {
+    await writeFile(
+      signInLog,
+      signInLogLine("error_kind=ineligible error_stage=validate failure_kind=verification_required"),
+    );
+    await Effect.runPromiseExit(gemini.signInProviderAccountOnHost("antigravity", accountId, openPage));
+    await rm(approve, { force: true });
+    await rm(signInLog, { force: true });
+  };
+  const ownToken = join(root, `${name}-gemini`, "antigravity-acp", TOKEN_FILE);
+  const savedToken = await readFile(ownToken, "utf8");
+  try {
+    await rm(ownToken);
+    await runCauseEffect(gemini.ensureProvider("antigravity").pipe(Effect.ignore));
+    const firstStart = provider();
+    await writeFile(ownToken, savedToken, { mode: 0o600 });
+    await until("the first account after a short failure at the start", async () => {
+      const own = accountRows(gemini)?.[0]?.state;
+      return own === "connected" && row()?.state === "signed-out";
+    }).catch(() => undefined);
+    const firstAccount = accountRows(gemini)?.[0]?.state;
+    const afterStart = row();
+    await refuse(account.id);
+    const afterRetry = row();
+    const tokenLeftAfterRetry = await exists(join(accounts.home(account), "antigravity-acp", TOKEN_FILE));
+    await refuse(null);
+    const stored = accounts.list("antigravity");
+    await runCauseEffect(gemini.signOutProvider("antigravity"));
+    const geminiAfterSignOut = provider();
+    await runCauseEffect(gemini.connectProvider("antigravity", openPage));
+    await until("the first account to sign in again", async () => accountRows(gemini)?.[0]?.state === "connected");
+    await rm(approve, { force: true });
+    await rm(withoutModels, { force: true });
+    await runCauseEffect(gemini.signInProviderAccountOnHost("antigravity", account.id, openPage));
+    const file: { accounts: { refusedSignIn?: string }[] } = JSON.parse(
+      await readFile(join(root, `${name}-accounts.json`), "utf8"),
+    );
+    return {
+      firstStart,
+      firstAccount,
+      row: afterStart,
+      afterRetry,
+      tokenLeftAfterRetry,
+      sameRowAfterNextRefusal: stored[0]?.id === account.id,
+      stored: stored.length,
+      geminiAfterSignOut,
+      savedAfterGoodSignIn: file.accounts[0]?.refusedSignIn,
+    };
+  } finally {
+    await stop(gemini);
+  }
+}
+
 async function refusedNewAccount(): Promise<RefusedNewAccount> {
   const { accounts } = await geminiFolders("refused-add", { versions: [], log: "", addedAccount: false });
   const gemini = createRuntime(await cli("1.6.2"), accounts, null);
@@ -816,6 +893,10 @@ async function refusedNewAccount(): Promise<RefusedNewAccount> {
     gemini.submitProviderAccountCodeLogin("antigravity", code.accountId, "4/fake-code");
     const codeResult = () => gemini.providerAccountCodeLoginStatus("antigravity", code.accountId).result;
     await until("the code sign-in to end", async () => codeResult() !== null);
+    const codeSignInError = codeResult()?.error;
+    const afterCodeSignIn = row();
+    const tokenLeftAfterCodeSignIn = await exists(join(codeHome, "antigravity-acp", TOKEN_FILE));
+    await stop(gemini);
     return {
       error,
       added,
@@ -834,9 +915,10 @@ async function refusedNewAccount(): Promise<RefusedNewAccount> {
       afterGoodSignIn,
       storedAfterRemoval,
       afterCanceledRetry,
-      codeSignInError: codeResult()?.error,
-      afterCodeSignIn: row(),
-      tokenLeftAfterCodeSignIn: await exists(join(codeHome, "antigravity-acp", TOKEN_FILE)),
+      codeSignInError,
+      afterCodeSignIn,
+      tokenLeftAfterCodeSignIn,
+      afterAppRestart: await refusedAfterAppRestart("refused-add"),
     };
   } finally {
     Date.now = realNow;
@@ -1424,6 +1506,17 @@ try {
       codeSignInError: refusedAfterCode.message,
       afterCodeSignIn: refusedAfterCode,
       tokenLeftAfterCodeSignIn: false,
+      afterAppRestart: {
+        firstStart: "sign-in-required",
+        firstAccount: "connected",
+        row: refusedAfterCode,
+        afterRetry: { state: "signed-out", message: sourceText("error.provider.geminiSignInVerifyAccount") },
+        tokenLeftAfterRetry: false,
+        sameRowAfterNextRefusal: true,
+        stored: 1,
+        geminiAfterSignOut: "sign-in-required",
+        savedAfterGoodSignIn: undefined,
+      },
     },
     "a new account that Google refuses stays in the list with the reason",
   );

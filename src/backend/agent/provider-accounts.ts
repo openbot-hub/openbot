@@ -189,7 +189,6 @@ export class ProviderAccounts {
   readonly #removing = new Set<string>();
   readonly #signIns = new Map<string, Fiber.Fiber<string | null>>();
   readonly #added = new Set<string>();
-  readonly #refusedAdds = new Map<string, string>();
   readonly #codeResults = new Map<string, { error: string | null }>();
   readonly #codeSignIns = new Set<string>();
   readonly #pasteLogins = new Map<string, CliCodeLogin>();
@@ -276,7 +275,7 @@ export class ProviderAccounts {
   hasAddedAccounts(provider: AgentProviderId): boolean {
     return (
       ProviderAccounts.support(provider) !== undefined &&
-      this.#store.list(provider).some((account) => !this.#refusedAdds.has(account.id))
+      this.#store.list(provider).some((account) => account.refusedSignIn === undefined)
     );
   }
 
@@ -509,7 +508,7 @@ export class ProviderAccounts {
               const refusedRow = geminiRefusedSignIn(message) ? this.#refusedAddRow(account, added) : null;
               if (refusedRow) {
                 if (refusedRow.id === account.id) yield* this.#deleteSignIn(account);
-                this.#keepRefusedAdd(refusedRow, message);
+                yield* this.#keepRefusedAdd(refusedRow, message);
                 if (refusedRow.id === account.id) return;
               }
               if (added) {
@@ -698,8 +697,7 @@ export class ProviderAccounts {
     logger.info("A provider account sign-in was canceled.", { provider, accountId, added });
     yield* this.#interrupt(accountId);
     if (!added) {
-      const reason = this.#refusedAdds.get(accountId) ?? null;
-      this.#setState(accountId, { state: "signed-out", message: reason, refusedLogin: reason });
+      this.#setState(accountId, { state: "signed-out", message: this.#savedRefusal(account) });
       return;
     }
     yield* this.#signOut(account).pipe(Effect.ignore);
@@ -892,7 +890,7 @@ export class ProviderAccounts {
   #setSignedOut(account: StoredProviderAccount, message: string): void {
     this.#setState(account.id, {
       state: "signed-out",
-      message: this.#refusedLogin(account) ?? message,
+      message: this.#refusedLogin(account) ?? this.#savedRefusal(account) ?? message,
     });
   }
 
@@ -910,16 +908,42 @@ export class ProviderAccounts {
   }
 
   #refusedAddRow(account: StoredProviderAccount, added: boolean): StoredProviderAccount | null {
-    if (!added) return this.#refusedAdds.has(account.id) ? account : null;
+    if (!added) return this.#savedRefusal(account) ? account : null;
     const earlier = this.#store
       .list(account.provider)
-      .find((other) => this.#refusedAdds.has(other.id) && !this.#signIns.has(other.id));
+      .find((other) => other.refusedSignIn !== undefined && !this.#signIns.has(other.id));
     return earlier ?? account;
   }
 
-  #keepRefusedAdd(account: StoredProviderAccount, reason: string): void {
-    this.#refusedAdds.set(account.id, reason);
-    this.#setState(account.id, { state: "signed-out", message: reason, refusedLogin: reason });
+  #keepRefusedAdd(account: StoredProviderAccount, reason: string): Effect.Effect<void> {
+    return this.#saveRefusal(account, reason).pipe(
+      Effect.andThen(
+        Effect.sync(() => this.#setState(account.id, { state: "signed-out", message: reason, refusedLogin: reason })),
+      ),
+    );
+  }
+
+  #saveRefusal(account: StoredProviderAccount, reason: string | null): Effect.Effect<void> {
+    return this.#store.setRefusedSignIn(account, reason).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          logger.warn("Could not save whether a provider refused an account.", {
+            provider: account.provider,
+            message: this.#message(account.provider, error.cause),
+          }),
+        ),
+      ),
+    );
+  }
+
+  #clearRefusal(account: StoredProviderAccount): Effect.Effect<void> {
+    return this.#savedRefusal(account) ? this.#saveRefusal(account, null) : Effect.void;
+  }
+
+  #savedRefusal(account: StoredProviderAccount): string | null {
+    const saved = this.#store.get(account.provider, account.id)?.refusedSignIn;
+    if (saved === undefined) return null;
+    return geminiRefusedSignIn(saved) ? saved : sourceText("error.provider.geminiSignInAccountRefused");
   }
 
   #refusedLogin(account: StoredProviderAccount): string | null {
@@ -964,7 +988,6 @@ export class ProviderAccounts {
     usesApiKey: boolean,
     checkedAt = Date.now(),
   ): void {
-    this.#refusedAdds.delete(account.id);
     this.#setState(account.id, {
       state: "connected",
       email: signedIn.email ?? null,
@@ -983,7 +1006,12 @@ export class ProviderAccounts {
         Effect.catchCause((cause) =>
           Effect.sync(() => {
             const error = Cause.squash(cause);
-            if (this.#refusedLogin(account) || error instanceof ProviderSignInError || isSignInError(error)) {
+            if (
+              this.#refusedLogin(account) ||
+              this.#savedRefusal(account) ||
+              error instanceof ProviderSignInError ||
+              isSignInError(error)
+            ) {
               this.#setSignedOut(account, this.#signedOutMessage(account));
               return;
             }
@@ -1292,6 +1320,7 @@ export class ProviderAccounts {
                 )
               : null;
           if (usesApiKey) this.#forgetUsage(account.id);
+          yield* this.#clearRefusal(account);
           this.#setConnected(account, signedIn, usesApiKey);
           if (limit) this.#host.usageChanged(limit);
           yield* this.#storeModels(account, yield* this.#host.readModels(client));
@@ -1712,7 +1741,6 @@ export class ProviderAccounts {
   }
 
   #forget(accountId: string): void {
-    this.#refusedAdds.delete(accountId);
     this.#states.delete(accountId);
     this.#codeResults.delete(accountId);
     this.#forgetUsage(accountId);

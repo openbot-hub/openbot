@@ -1956,10 +1956,11 @@ as does a line that OpenBot does not know. No log text reaches the user.
 
 When Google refuses a new added account (`geminiRefusedSignIn`), its row stays, signed out, with the reason
 (#30377). OpenBot empties the account's folder, so no saved sign-in is left. A later account check keeps the
-reason (`refusedLogin`) until OpenBot starts again. The next refused new account updates that row and is not
-kept, so refused tries do not add more rows, and an agent on that row keeps its account ID. The row does not
-count as an added account (`hasAddedAccounts`) until it signs in. Each other failure, and Cancel, removes a
-new account. `scripts/antigravity-accounts-e2e.ts` checks these cases.
+reason, also after OpenBot starts again: the accounts file keeps it (`refusedSignIn`) until the account signs
+in. The next refused new account updates that row and is not kept, so refused tries do not add more rows, and
+an agent on that row keeps its account ID. The row does not count as an added account (`hasAddedAccounts`):
+if it did, a start with no sign-in of the first account would skip its rechecks. Each other failure, and
+Cancel, removes a new account. `scripts/antigravity-accounts-e2e.ts` checks these cases.
 
 CLI 1.5.4 writes no `[auth-login]` line. When Google does not answer its token request, it says only
 "Sign-in timed out", 30 to 60 s after the callback. It says the same after 300 s when the browser never
