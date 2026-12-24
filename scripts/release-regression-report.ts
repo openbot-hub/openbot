@@ -33,7 +33,7 @@ const RELATIVE_LIMIT = 0.2;
 const WATCH_LIMIT = 0.1;
 const RED_Z = 3.09;
 const YELLOW_Z = 1.645;
-const OUTSIDE_CAUSES = [
+export const OUTSIDE_CAUSES = [
   "rate_limit",
   "usage_limit",
   "billing",
@@ -947,7 +947,7 @@ async function main(): Promise<void> {
     try {
       report = await buildReport(connection);
     } finally {
-      connection.close();
+      await connection.close();
     }
     if (!report) {
       process.stdout.write(`${NO_PAIR}\n`);
