@@ -10,8 +10,10 @@ import { Effect } from "effect";
 import { chromium, type Page } from "playwright-core";
 import { z } from "zod";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { linuxHasNoActiveOutput } from "../src/main/linux-active-output";
 import type { RemoteDesktopRuntimePaths } from "../src/main/remote-desktop-runtime-artifact";
-import { RemoteScreenGateway } from "../src/main/remote-screen-gateway";
+import { RemoteScreenError, RemoteScreenGateway } from "../src/main/remote-screen-gateway";
+import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { SunshineMoonlightRuntime } from "../src/main/sunshine-moonlight-runtime";
 
 declare global {
@@ -32,6 +34,46 @@ const NO_PICTURE_TEXT = sourceText("error.remote.noPictureSwitchEncoder");
 const TOO_SLOW_TEXT = sourceText("error.remote.streamTooSlowLowerQuality");
 const NO_KEY_FRAME_TEXT = "ConnectionTerminated with code -101";
 const PEER_FAILED_TEXT = "Changing Peer State to failed";
+const CONTROL_DECLINED_TEXT = sourceText("error.remote.controlDeclined");
+const NO_ACTIVE_DISPLAY_TEXT = sourceText("error.remote.hostNoActiveDisplay");
+const XRANDR_SCREEN = "Screen 0: minimum 320 x 200, current 1920 x 1080, maximum 16384 x 16384";
+const XRANDR_QUERIES = {
+  allDisconnected: [
+    XRANDR_SCREEN,
+    "HDMI-1 disconnected (normal left inverted right x axis y axis)",
+    "DP-1 disconnected (normal left inverted right x axis y axis)",
+  ],
+  connectedButOff: [
+    XRANDR_SCREEN,
+    "HDMI-1 connected (normal left inverted right x axis y axis)",
+    "   1920x1080     60.00 +",
+  ],
+  monitorOn: [
+    XRANDR_SCREEN,
+    "HDMI-1 connected primary 1920x1080+0+0 (normal left inverted right x axis y axis) 527mm x 296mm",
+    "   1920x1080     60.00*+",
+    "DP-1 disconnected (normal left inverted right x axis y axis)",
+  ],
+  virtualDisplay: [
+    "Screen 0: minimum 1 x 1, current 1280 x 800, maximum 32768 x 32768",
+    "screen connected 1280x800+0+0 0mm x 0mm",
+    "   1280x800      60.00*",
+  ],
+  noOutputs: ["Screen 0: minimum 8 x 8, current 1280 x 800, maximum 32767 x 32767"],
+  unknownConnectionOn: [
+    XRANDR_SCREEN,
+    "VGA-0 unknown connection 1920x1080+0+0 (normal left inverted right x axis y axis) 0mm x 0mm",
+    "HDMI-1 disconnected (normal left inverted right x axis y axis)",
+  ],
+  unpluggedWithMode: [
+    XRANDR_SCREEN,
+    "HDMI-1 disconnected 1920x1080+0+0 (normal left inverted right x axis y axis) 0mm x 0mm",
+  ],
+};
+const FAKE_XRANDR = `#!/bin/sh
+printf '%s' "$DISPLAY" > "$OPENBOT_E2E_XRANDR_DISPLAY"
+exec /bin/cat "$OPENBOT_E2E_XRANDR_QUERY"
+`;
 const UNUSED_PATHS: RemoteDesktopRuntimePaths = {
   sunshine: "/nonexistent/sunshine",
   moonlightWebServer: "/nonexistent/web-server",
@@ -200,6 +242,123 @@ async function startHost(platform: "win32" | "linux", sessionCount: number, stre
     moonlight.close();
   };
   return { runtime, stateDirectory, viewerUrls, close };
+}
+
+async function readLinuxOutputs() {
+  const directory = await mkdtemp(join(tmpdir(), "openbot-xrandr-e2e-"));
+  try {
+    const bin = join(directory, "bin");
+    await mkdir(bin);
+    await writeFile(join(bin, "xrandr"), FAKE_XRANDR, { mode: 0o755 });
+    const environment = {
+      PATH: bin,
+      DISPLAY: ":0",
+      OPENBOT_AGENT_DISPLAY: ":97",
+      OPENBOT_E2E_XRANDR_QUERY: join(directory, "query"),
+      OPENBOT_E2E_XRANDR_DISPLAY: join(directory, "display"),
+    };
+    const noActiveOutput: Record<string, boolean> = {};
+    for (const [name, lines] of Object.entries(XRANDR_QUERIES)) {
+      await writeFile(environment.OPENBOT_E2E_XRANDR_QUERY, `${lines.join("\n")}\n`);
+      noActiveOutput[name] = await Effect.runPromise(linuxHasNoActiveOutput(environment));
+    }
+    const readDisplay = await readFile(environment.OPENBOT_E2E_XRANDR_DISPLAY, "utf8");
+    const withoutXrandr = await Effect.runPromise(linuxHasNoActiveOutput({ ...environment, PATH: directory }));
+    assert.deepEqual(noActiveOutput, {
+      allDisconnected: true,
+      connectedButOff: true,
+      monitorOn: false,
+      virtualDisplay: false,
+      noOutputs: false,
+      unknownConnectionOn: false,
+      unpluggedWithMode: false,
+    });
+    assert.equal(withoutXrandr, false, "A host with no xrandr starts the session as before.");
+    assert.equal(readDisplay, ":97", "The probe reads the display that Sunshine records.");
+    return { noActiveOutput, withoutXrandr, readDisplay };
+  } finally {
+    await rm(directory, { force: true, recursive: true });
+  }
+}
+
+const LINUX_SESSION = { memberId: "no-output-e2e-member", teamSessionId: "no-output-e2e-team-session" };
+const REVOCATIONS = {
+  member: (gateway: RemoteScreenGateway) => gateway.revokeMember(LINUX_SESSION.memberId),
+  teamSession: (gateway: RemoteScreenGateway) => gateway.revokeTeamSession(LINUX_SESSION.teamSessionId),
+  allSessions: (gateway: RemoteScreenGateway) => gateway.closeAllSessions(),
+};
+
+async function startLinuxSession(outputsOff: boolean, revoke?: (typeof REVOCATIONS)["member"]) {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "openbot-no-output-e2e-"));
+  const declined = new RemoteScreenError(403, "remote_control_declined", "declined by the E2E host");
+  const counts = { outputReads: 0, hostQuestions: 0, runtimeStarts: 0 };
+  const gateway = new RemoteScreenGateway({
+    platform: "linux",
+    sessionEnvironment: { DISPLAY: ":0" },
+    unattended: false,
+    runtimePaths: UNUSED_PATHS,
+    runtimeStateDirectory: stateDirectory,
+    getRuntimeCredentials: () => Effect.succeed({ username: "openbot-e2e", password: "openbot-local-e2e-only" }),
+    getDisplays: () => [DISPLAY],
+    getIceServers: () => Effect.succeed([]),
+    noActiveOutput: () =>
+      Effect.gen(function* () {
+        counts.outputReads += 1;
+        if (revoke) yield* revoke(gateway).pipe(Effect.orDie);
+        return outputsOff;
+      }),
+    confirmSession: () =>
+      Effect.suspend(() => {
+        counts.hostQuestions += 1;
+        return Effect.fail(new RemoteWorkflowError({ cause: declined }));
+      }),
+    createRuntime: () => {
+      counts.runtimeStarts += 1;
+      throw new Error("The E2E test does not start a runtime.");
+    },
+  });
+  try {
+    const failure = await Effect.runPromise(
+      Effect.flip(
+        gateway.createSession({
+          serverId: "no-output-e2e",
+          ...LINUX_SESSION,
+          teamSessionExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+          publicHttpBaseUrl: "http://127.0.0.1:9",
+        }),
+      ),
+    );
+    assert.ok(failure.cause instanceof Error);
+    const code = failure.cause instanceof RemoteScreenError ? failure.cause.code : null;
+    return { code, message: failure.cause.message, ...counts };
+  } finally {
+    await runCauseEffect(gateway.stop());
+    await rm(stateDirectory, { force: true, recursive: true });
+  }
+}
+
+async function refuseLinuxWithoutActiveOutput() {
+  const outputs = await readLinuxOutputs();
+  const outputsOff = await startLinuxSession(true);
+  assert.deepEqual(outputsOff, {
+    code: "host_unavailable",
+    message: NO_ACTIVE_DISPLAY_TEXT,
+    outputReads: 3,
+    hostQuestions: 0,
+    runtimeStarts: 0,
+  });
+  const outputOn = await startLinuxSession(false);
+  assert.equal(outputOn.code, "remote_control_declined", "With a monitor on, the host asks as before.");
+  assert.equal(outputOn.outputReads, 1);
+  assert.equal(outputOn.hostQuestions, 1);
+  const revoked = await Promise.all(Object.values(REVOCATIONS).map((revoke) => startLinuxSession(false, revoke)));
+  for (const refusal of revoked)
+    assert.deepEqual(
+      refusal,
+      { code: null, message: CONTROL_DECLINED_TEXT, outputReads: 1, hostQuestions: 0, runtimeStarts: 0 },
+      "A request whose member or session is revoked during the output read does not continue.",
+    );
+  return { outputs, outputsOff, outputOn, revoked };
 }
 
 async function markerUntil(stateDirectory: string): Promise<number | null> {
@@ -488,7 +647,10 @@ try {
   assert.equal(linuxNoKeyFrameReport.noPicture, undefined);
   assert.equal(await markerUntil(linuxNoKeyFrameHost.stateDirectory), null);
 
+  const linuxWithoutActiveOutput = await refuseLinuxWithoutActiveOutput();
+
   const report = {
+    linuxWithoutActiveOutput,
     relayRoutes: await checkRelayRoutes(),
     windows: { viewerReport: windowsReport, softwareEncoderUntil: windowsUntil, sunshineEncoder: windowsEncoder },
     windowsAfterExpiry: { sunshineEncoder: expiredEncoder },

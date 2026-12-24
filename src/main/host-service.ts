@@ -86,6 +86,7 @@ import {
   type RemoteHostTicketHome,
   type VerifiedRemoteSessionTicket,
 } from "./central-auth-manager";
+import { linuxHasNoActiveOutput } from "./linux-active-output";
 import { LiveActivityPushService, LiveActivitySendFailure } from "./live-activity-push";
 import { notificationRulesQuietAgents } from "./notification-rule-filters";
 import type { NotificationRulesStore } from "./notification-rules-store";
@@ -413,6 +414,7 @@ export class HostService extends EventEmitter<HostEvents> {
       sessionDisconnected: windowsSessionDisconnected,
       screenLocked: options.remoteDesktopScreenLocked,
       wakeScreen: options.wakeRemoteDesktopScreen,
+      noActiveOutput: () => linuxHasNoActiveOutput(),
       getIceServers:
         options.getRemoteDesktopIceServers ??
         (() => Effect.fail(new RemoteWorkflowError({ cause: new Error(sourceText("error.host.iceServersMissing")) }))),

@@ -15,6 +15,8 @@ export const messages = {
   "error.remote.controlSessionEnded": "Sesi kendali jarak jauh berakhir.",
   "error.remote.testPanelFailed": "Host gagal membuka panel uji.",
   "error.remote.sessionCapacity": "Host sudah memiliki empat sesi aktif.",
+  "error.remote.hostNoActiveDisplay":
+    "Tidak ada layar yang menyala di host sehingga tidak ada gambar yang dapat dibagikan. Nyalakan atau sambungkan monitor atau TV di host, lalu coba lagi.",
   "error.remote.linuxNeedsX11": "Desktop jarak jauh di Linux memerlukan sesi X11. Wayland tidak didukung.",
   "error.remote.macosUpdateRequired":
     "Desktop jarak jauh memerlukan macOS {version} atau yang lebih baru di host. Perbarui macOS di host, lalu coba lagi.",

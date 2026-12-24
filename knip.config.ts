@@ -47,6 +47,7 @@ const config: KnipConfig = {
     "swiftc",
     "Xvfb",
     "xdpyinfo",
+    "xrandr",
     "openbox",
     "wmctrl",
     "picom",

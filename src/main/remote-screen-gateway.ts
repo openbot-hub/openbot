@@ -47,6 +47,8 @@ import { rawDataSize, rawDataText } from "./ws-raw-data";
 const GRANT_TTL_MS = 60_000;
 const VIEWER_RECONNECT_GRACE_MS = 60_000;
 const REMOTE_DESKTOP_MAX_SESSIONS = 4;
+const LINUX_OUTPUT_CHECKS = 3;
+const LINUX_OUTPUT_CHECK_INTERVAL_MS = 1_000;
 const VIEWER_COOKIE = "openbotRemoteViewer";
 const MAX_PENDING_STREAM_FRAMES = 32;
 const MAX_PENDING_STREAM_BYTES = 1_048_576;
@@ -90,6 +92,7 @@ interface RemoteScreenGatewayOptions {
   sessionDisconnected?: (() => boolean) | undefined;
   screenLocked?: (() => boolean) | undefined;
   wakeScreen?: (() => void) | undefined;
+  noActiveOutput?: (() => Effect.Effect<boolean>) | undefined;
   getIceServers: () => Effect.Effect<RemoteDesktopIceServer[], RemoteWorkflowError>;
   createRuntime?: RemoteScreenGatewayCreateRuntime;
   audit?: (event: RemoteScreenAuditEvent) => void;
@@ -534,6 +537,18 @@ export class RemoteScreenGateway {
     return yield* macScreenStaysLocked({ locked: screenLocked, wake: wakeScreen });
   }).bind(this);
 
+  readonly #linuxOutputsStayOff = Effect.fn("RemoteScreenGateway.linuxOutputsStayOff")(function* (
+    this: RemoteScreenGateway,
+  ) {
+    const { platform, noActiveOutput } = this.#options;
+    if (platform !== "linux" || !noActiveOutput) return false;
+    for (let check = 1; ; check += 1) {
+      if (!(yield* noActiveOutput())) return false;
+      if (check >= LINUX_OUTPUT_CHECKS) return true;
+      yield* Effect.sleep(LINUX_OUTPUT_CHECK_INTERVAL_MS);
+    }
+  }).bind(this);
+
   readonly #createSession = Effect.fn("RemoteScreenGateway.createSession")(function* (
     this: RemoteScreenGateway,
     input: RemoteScreenSessionRequest,
@@ -572,7 +587,15 @@ export class RemoteScreenGateway {
       });
     const starting = { memberId: input.memberId, teamSessionId: input.teamSessionId, refused: false };
     this.#requestsAfterQuestion.add(starting);
-    yield* this.#confirm(input).pipe(
+    yield* Effect.gen({ self: this }, function* () {
+      if (yield* this.#linuxOutputsStayOff()) {
+        return yield* new RemoteWorkflowError({
+          cause: new RemoteScreenError(503, "host_unavailable", sourceText("error.remote.hostNoActiveDisplay")),
+        });
+      }
+      if (starting.refused) return yield* new RemoteWorkflowError({ cause: remoteControlDeclined() });
+      yield* this.#confirm(input);
+    }).pipe(
       Effect.andThen(
         this.#ensureRuntime().pipe(
           Effect.catchDefect((defect) => Effect.fail(new RemoteWorkflowError({ cause: defect }))),
