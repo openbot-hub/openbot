@@ -174,10 +174,13 @@ describe("agent thread migration", () => {
         thread_file_history: [],
         proactive_follow_ups: [],
         proactive_assistance: [],
+        agent_routine_models: [],
+        agent_thread_models: [],
         proactive_assistance_accounts: [],
       });
       expect(threads(db)).toEqual(THREADS);
       expect(agentTables(db)).toEqual([
+        { type: "table", name: "agent_thread_models" },
         { type: "index", name: "agent_threads_agent" },
         { type: "index", name: "agent_threads_open" },
         { type: "index", name: "agent_threads_routine" },
