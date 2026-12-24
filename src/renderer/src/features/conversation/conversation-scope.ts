@@ -479,7 +479,6 @@ export function createConversationViewScope(props: ConversationProps) {
     editingServerId,
     editingDeliveryId,
     editingPendingSave,
-    editingDraftBackup,
     setEditingDraftBackup,
     pastePreviews,
     seenMessageIds: resources.seenMessageIds,

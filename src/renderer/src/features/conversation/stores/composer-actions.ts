@@ -26,6 +26,7 @@ import {
 import { composerFilePreview } from "@openbot/ui/features/conversation/composer-file-preview";
 import { currentText } from "@openbot/ui/text";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
+import { flush } from "solid-js";
 import { playActionSound } from "../../../action-sounds";
 import { claimDictatedSend, forgetDictatedMessage } from "../../speech/speech-replies";
 import { rememberAttachmentKinds } from "../attachment-analytics";
@@ -459,6 +460,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
             serverId,
           );
         }
+        flush();
         setEditingDraft(original, deps.editingDraftBackup() ?? backup);
       }
     } catch (error) {
@@ -731,6 +733,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       for (const attachment of deps.editingDraftBackup()?.attachments ?? []) {
         discardDraft(conversationRuntime(deps.props).agent, attachment.id, serverId);
       }
+      flush();
       const spokenWords = deps.editingDraftBackup()?.spokenWords;
       if (spokenWords)
         deps.setDrafts((current) => {

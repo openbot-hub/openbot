@@ -19,8 +19,7 @@ export interface ComposerStoreDeps {
   editingServerId: () => string | null;
   editingDeliveryId: () => string | null;
   editingPendingSave: () => StoredQueueEdit["pendingSave"] | null;
-  editingDraftBackup: () => QueueEditBackup | null;
-  setEditingDraftBackup: (draft: QueueEditBackup | null) => void;
+  setEditingDraftBackup: (update: (current: QueueEditBackup | null) => QueueEditBackup) => void;
   pastePreviews: () => readonly PastePreview[];
   seenMessageIds: Set<string>;
 }
@@ -189,11 +188,13 @@ export function createComposerStore(deps: ComposerStoreDeps) {
       restoreVoiceTranscript(target, words);
       return;
     }
-    const backup: QueueEditBackup = deps.editingDraftBackup() ?? EMPTY_DRAFT;
-    deps.setEditingDraftBackup({
-      ...backup,
-      text: appendVoiceTranscript(backup.text, words),
-      spokenWords: appendVoiceTranscript(backup.spokenWords ?? "", words),
+    deps.setEditingDraftBackup((current) => {
+      const backup: QueueEditBackup = current ?? EMPTY_DRAFT;
+      return {
+        ...backup,
+        text: appendVoiceTranscript(backup.text, words),
+        spokenWords: appendVoiceTranscript(backup.spokenWords ?? "", words),
+      };
     });
   }
 
