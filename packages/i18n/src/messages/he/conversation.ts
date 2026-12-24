@@ -104,8 +104,8 @@ export const messages = {
   "conversation.threads.archive": "העברה לארכיון",
   "conversation.threads.archiveFinished.title": "העברת שרשורים שהסתיימו לארכיון",
   "conversation.threads.archiveFinished.day": "ישנים מיום אחד",
+  "conversation.threads.archiveFinished.threeDays": "ישנים מ-3 ימים",
   "conversation.threads.archiveFinished.week": "ישנים משבוע אחד",
-  "conversation.threads.archiveFinished.month": "ישנים מחודש אחד",
   "conversation.threads.archiveFinished.all": "כל אלה שהסתיימו",
   "conversation.threads.archiveCard.done": {
     one: "שרשור אחד הועבר לארכיון",

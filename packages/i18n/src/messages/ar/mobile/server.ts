@@ -439,8 +439,8 @@ export const messages = {
   "mobile.server.threads.close": "أرشفة",
   "mobile.server.threads.archiveFinished.title": "أرشفة السلاسل المنتهية",
   "mobile.server.threads.archiveFinished.day": "أقدم من يوم واحد",
+  "mobile.server.threads.archiveFinished.threeDays": "أقدم من 3 أيام",
   "mobile.server.threads.archiveFinished.week": "أقدم من أسبوع واحد",
-  "mobile.server.threads.archiveFinished.month": "أقدم من شهر واحد",
   "mobile.server.threads.archiveFinished.all": "كل المنتهية",
   "mobile.server.threads.archiveFinished.done": {
     zero: "لم تتم أرشفة أي سلسلة",

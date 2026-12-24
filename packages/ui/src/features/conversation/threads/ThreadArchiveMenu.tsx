@@ -7,8 +7,8 @@ import type { FinishedThreadArchive } from "./thread-types";
 
 const AGE_LABEL = {
   1: "conversation.threads.archiveFinished.day",
+  3: "conversation.threads.archiveFinished.threeDays",
   7: "conversation.threads.archiveFinished.week",
-  30: "conversation.threads.archiveFinished.month",
   0: "conversation.threads.archiveFinished.all",
 } as const satisfies Record<ThreadArchiveDays, AppTextKey>;
 

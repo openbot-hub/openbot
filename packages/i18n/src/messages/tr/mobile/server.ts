@@ -355,8 +355,8 @@ export const messages = {
   "mobile.server.threads.close": "Arşivle",
   "mobile.server.threads.archiveFinished.title": "Biten dizileri arşivle",
   "mobile.server.threads.archiveFinished.day": "1 günden eski",
+  "mobile.server.threads.archiveFinished.threeDays": "3 günden eski",
   "mobile.server.threads.archiveFinished.week": "1 haftadan eski",
-  "mobile.server.threads.archiveFinished.month": "1 aydan eski",
   "mobile.server.threads.archiveFinished.all": "Bitenlerin tümü",
   "mobile.server.threads.archiveFinished.done": {
     one: "{count} mesaj dizisi arşivlendi",

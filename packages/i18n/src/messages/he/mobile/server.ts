@@ -370,8 +370,8 @@ export const messages = {
   "mobile.server.threads.close": "העברה לארכיון",
   "mobile.server.threads.archiveFinished.title": "העברת שרשורים שהסתיימו לארכיון",
   "mobile.server.threads.archiveFinished.day": "ישנים מיום אחד",
+  "mobile.server.threads.archiveFinished.threeDays": "ישנים מ-3 ימים",
   "mobile.server.threads.archiveFinished.week": "ישנים משבוע אחד",
-  "mobile.server.threads.archiveFinished.month": "ישנים מחודש אחד",
   "mobile.server.threads.archiveFinished.all": "כל אלה שהסתיימו",
   "mobile.server.threads.archiveFinished.done": {
     one: "שרשור אחד הועבר לארכיון",

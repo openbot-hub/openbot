@@ -352,8 +352,8 @@ export const messages = {
   "mobile.server.threads.close": "Arquivar",
   "mobile.server.threads.archiveFinished.title": "Arquivar tópicos concluídos",
   "mobile.server.threads.archiveFinished.day": "Mais de 1 dia",
+  "mobile.server.threads.archiveFinished.threeDays": "Mais de 3 dias",
   "mobile.server.threads.archiveFinished.week": "Mais de 1 semana",
-  "mobile.server.threads.archiveFinished.month": "Mais de 1 mês",
   "mobile.server.threads.archiveFinished.all": "Todos os concluídos",
   "mobile.server.threads.archiveFinished.done": {
     one: "{count} tópico arquivado",

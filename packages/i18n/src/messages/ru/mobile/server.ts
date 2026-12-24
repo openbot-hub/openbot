@@ -404,8 +404,8 @@ export const messages = {
   "mobile.server.threads.close": "Архивировать",
   "mobile.server.threads.archiveFinished.title": "Архивировать завершённые ветки",
   "mobile.server.threads.archiveFinished.day": "Старше 1 дня",
+  "mobile.server.threads.archiveFinished.threeDays": "Старше 3 дней",
   "mobile.server.threads.archiveFinished.week": "Старше 1 недели",
-  "mobile.server.threads.archiveFinished.month": "Старше 1 месяца",
   "mobile.server.threads.archiveFinished.all": "Все завершённые",
   "mobile.server.threads.archiveFinished.done": {
     one: "{count} ветка в архиве",

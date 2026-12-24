@@ -19,7 +19,7 @@ export function useThreadArchive(
   serverId: string,
   agentId: string | undefined,
   tasks: readonly AgentTask[],
-  reads: { reads: ReadonlyMap<string, { unreadCount: number }> | null; ready: boolean },
+  reads: { reads: ReadonlyMap<string, { unreadCount: number }> | null; ready: boolean; failed: boolean },
 ): ThreadArchive | null {
   const { toast } = useToast();
   const { archiveAgentThreads, controlAgentTask } = useMobileWorkspaceActions();
@@ -33,16 +33,16 @@ export function useThreadArchive(
     [tasks, unread],
   );
   const busy = useRef(false);
-  if (!agentId || !supported || !canChat || !reads.ready || finished.length === 0) return null;
+  if (!agentId || !supported || !canChat || !reads.ready || reads.failed || finished.length === 0) return null;
 
   const restore = async (taskIds: readonly string[]) => {
-    try {
-      for (const taskId of taskIds) await controlAgentTask("reopen", { agentId, taskId }, serverId);
-    } catch (cause) {
-      const text = currentText();
-      const title = text.t("mobile.server.threads.error.reopen");
-      showFailureAlert(cause, "team", title, text.errorMessage(cause, title));
-    }
+    const failures: unknown[] = [];
+    for (const taskId of taskIds)
+      await controlAgentTask("reopen", { agentId, taskId }, serverId).catch((cause: unknown) => failures.push(cause));
+    if (failures.length === 0) return;
+    const text = currentText();
+    const title = text.t("mobile.server.threads.error.reopen");
+    showFailureAlert(failures[0], "team", title, text.errorMessage(failures[0], title));
   };
   const archive = async (taskIds: string[]) => {
     if (busy.current || taskIds.length === 0) return;

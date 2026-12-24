@@ -45,6 +45,7 @@ interface AgentTasksState {
   snapshots: Record<string, AgentTasksSnapshot>;
   conversations: Record<string, ConversationSnapshot>;
   unread: Record<string, Record<string, number>>;
+  unreadFailed: Record<string, boolean>;
   history: Record<string, TaskHistory>;
   archived: Record<string, ArchivedPages>;
 }
@@ -135,6 +136,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     snapshots: {},
     conversations: {},
     unread: {},
+    unreadFailed: {},
     history: {},
     archived: {},
   });
@@ -695,13 +697,23 @@ export function createAgentTasks(options: AgentTasksOptions) {
               marking.has(read.taskId) ? (previous[read.taskId] ?? 0) : read.unreadCount,
             ]),
           );
+          current.unreadFailed[agentId] = false;
         });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!scopeIsCurrent() || unreadRequests.get(agentId) !== request) return;
+        setState((current) => {
+          current.unreadFailed[agentId] = true;
+        });
+      });
   }
 
   function unreadCount(task: AgentTask): number {
     return task.state === "closed" || !isAgentTaskListed(task) ? 0 : (state.unread[task.agentId]?.[task.id] ?? 0);
+  }
+
+  function knownUnreadCount(task: AgentTask): number | undefined {
+    return state.unreadFailed[task.agentId] ? undefined : state.unread[task.agentId]?.[task.id];
   }
 
   const unreadTotals = createMemo(() => {
@@ -1137,6 +1149,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     taskHasMessage,
     loadMessage,
     unreadCount,
+    knownUnreadCount,
     unreadTotals,
     loadUnread,
   };

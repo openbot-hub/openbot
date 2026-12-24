@@ -409,8 +409,8 @@ export const messages = {
   "mobile.server.threads.close": "Archiwizuj",
   "mobile.server.threads.archiveFinished.title": "Archiwizuj zakończone wątki",
   "mobile.server.threads.archiveFinished.day": "Starsze niż 1 dzień",
+  "mobile.server.threads.archiveFinished.threeDays": "Starsze niż 3 dni",
   "mobile.server.threads.archiveFinished.week": "Starsze niż 1 tydzień",
-  "mobile.server.threads.archiveFinished.month": "Starsze niż 1 miesiąc",
   "mobile.server.threads.archiveFinished.all": "Wszystkie zakończone",
   "mobile.server.threads.archiveFinished.done": {
     one: "Zarchiwizowano {count} wątek",

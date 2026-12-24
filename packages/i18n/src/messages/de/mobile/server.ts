@@ -356,8 +356,8 @@ export const messages = {
   "mobile.server.threads.close": "Archivieren",
   "mobile.server.threads.archiveFinished.title": "Fertige Threads archivieren",
   "mobile.server.threads.archiveFinished.day": "Älter als 1 Tag",
+  "mobile.server.threads.archiveFinished.threeDays": "Älter als 3 Tage",
   "mobile.server.threads.archiveFinished.week": "Älter als 1 Woche",
-  "mobile.server.threads.archiveFinished.month": "Älter als 1 Monat",
   "mobile.server.threads.archiveFinished.all": "Alle fertigen",
   "mobile.server.threads.archiveFinished.done": {
     one: "{count} Thread archiviert",

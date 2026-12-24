@@ -140,7 +140,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       archiveFinished:
         !readOnly && tasks.canArchiveTasks()
           ? {
-              threads: finishedThreads(list, tasks.unreadCount).filter((task) => !tabs.hidden().has(task.id)),
+              threads: finishedThreads(list, tasks.knownUnreadCount).filter((task) => !tabs.hidden().has(task.id)),
               onArchive: (ids) => void tabs.archiveFinished(agentId, ids),
             }
           : undefined,

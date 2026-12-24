@@ -111,8 +111,8 @@ export const messages = {
   "conversation.threads.archive": "أرشفة",
   "conversation.threads.archiveFinished.title": "أرشفة السلاسل المنتهية",
   "conversation.threads.archiveFinished.day": "أقدم من يوم واحد",
+  "conversation.threads.archiveFinished.threeDays": "أقدم من 3 أيام",
   "conversation.threads.archiveFinished.week": "أقدم من أسبوع واحد",
-  "conversation.threads.archiveFinished.month": "أقدم من شهر واحد",
   "conversation.threads.archiveFinished.all": "كل المنتهية",
   "conversation.threads.archiveCard.done": {
     zero: "لم تتم أرشفة أي سلسلة",

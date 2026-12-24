@@ -1735,9 +1735,9 @@ also archive its finished threads with `archive_threads`, also the ones that the
 the ones that are still idle (`AgentTasks.archiveIdle`). The tool does not work in a channel or in an external
 chat, because other people read the titles there. A person can also archive finished threads by age: the thread
 list in the chat header on desktop and the web (`ThreadArchiveMenu`), and the thread list of one agent on the phone,
-offer the threads with no activity for 1, 7 or 30 days, or all of them (#21328). The client offers only threads that are idle and
+offer the threads with no activity for 1, 3 or 7 days, or all of them (#21328). The client offers only threads that are idle and
 read, did not fail, wait for no teammate and are not routine threads (`finishedThreads` in `@openbot/team-client/agent-tasks`), because
-the host does not know what each member read. `AgentService.archiveTasks` checks each thread again with the same idle check, so a
+the host does not know what each member read. When the read marks did not load, the client offers no thread. `AgentService.archiveTasks` checks each thread again with the same idle check, so a
 thread that started again is not stopped, and answers with the threads that it archived. Undo reopens these. On a joined server the
 optional `agent-threads-archive-v1` capability (protocol 10 only) adds `POST /v1/agent-threads/archive` with
 `{agentId, taskIds}` (at most 128) and the answer `{taskIds}`; it needs chat access to the agent. A client hides the action when the host does not

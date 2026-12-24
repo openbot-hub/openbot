@@ -16,8 +16,8 @@ import { Archive, Plus } from "@/shared/ui/icons";
 
 const AGE_LABEL = {
   1: "mobile.server.threads.archiveFinished.day",
+  3: "mobile.server.threads.archiveFinished.threeDays",
   7: "mobile.server.threads.archiveFinished.week",
-  30: "mobile.server.threads.archiveFinished.month",
   0: "mobile.server.threads.archiveFinished.all",
 } as const satisfies Record<ThreadArchiveDays, MobileTextKey>;
 

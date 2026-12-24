@@ -363,8 +363,8 @@ export const messages = {
   "mobile.server.threads.close": "Archivia",
   "mobile.server.threads.archiveFinished.title": "Archivia thread terminati",
   "mobile.server.threads.archiveFinished.day": "Più vecchi di 1 giorno",
+  "mobile.server.threads.archiveFinished.threeDays": "Più vecchi di 3 giorni",
   "mobile.server.threads.archiveFinished.week": "Più vecchi di 1 settimana",
-  "mobile.server.threads.archiveFinished.month": "Più vecchi di 1 mese",
   "mobile.server.threads.archiveFinished.all": "Tutti i terminati",
   "mobile.server.threads.archiveFinished.done": {
     one: "{count} thread archiviato",

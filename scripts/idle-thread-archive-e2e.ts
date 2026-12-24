@@ -258,13 +258,13 @@ try {
     lastActivity(twoDays, now - 2 * DAY_MS);
     for (const task of [tenDays, unread, running, routine]) lastActivity(task, now - 10 * DAY_MS);
     const shown = finishedThreads(tasks.snapshot(agent.id).tasks, (task) => (task.id === unread.taskId ? 1 : 0));
-    const ids = (days: 0 | 1 | 7 | 30) =>
+    const ids = (days: 0 | 1 | 3 | 7) =>
       threadsOlderThan(shown, days, now + 1_000)
         .map((task) => task.id)
         .sort();
     const sorted = (...expected: AgentThreadRecord[]) => expected.map((task) => task.taskId).sort();
-    assert.deepEqual(ids(30), []);
     assert.deepEqual(ids(7), sorted(tenDays, running), "Unread and routine threads are not offered.");
+    assert.deepEqual(ids(3), sorted(tenDays, running));
     assert.deepEqual(ids(1), sorted(twoDays, tenDays, running));
     assert.deepEqual(ids(0), sorted(today, twoDays, tenDays, running));
 

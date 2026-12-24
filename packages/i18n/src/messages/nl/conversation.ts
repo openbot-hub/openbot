@@ -104,8 +104,8 @@ export const messages = {
   "conversation.threads.archive": "Archiveren",
   "conversation.threads.archiveFinished.title": "Voltooide threads archiveren",
   "conversation.threads.archiveFinished.day": "Ouder dan 1 dag",
+  "conversation.threads.archiveFinished.threeDays": "Ouder dan 3 dagen",
   "conversation.threads.archiveFinished.week": "Ouder dan 1 week",
-  "conversation.threads.archiveFinished.month": "Ouder dan 1 maand",
   "conversation.threads.archiveFinished.all": "Alle voltooide",
   "conversation.threads.archiveCard.done": {
     one: "{count} thread gearchiveerd",

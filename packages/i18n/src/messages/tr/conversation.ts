@@ -104,8 +104,8 @@ export const messages = {
   "conversation.threads.archive": "Arşivle",
   "conversation.threads.archiveFinished.title": "Biten dizileri arşivle",
   "conversation.threads.archiveFinished.day": "1 günden eski",
+  "conversation.threads.archiveFinished.threeDays": "3 günden eski",
   "conversation.threads.archiveFinished.week": "1 haftadan eski",
-  "conversation.threads.archiveFinished.month": "1 aydan eski",
   "conversation.threads.archiveFinished.all": "Bitenlerin tümü",
   "conversation.threads.archiveCard.done": {
     one: "{count} mesaj dizisi arşivlendi",
