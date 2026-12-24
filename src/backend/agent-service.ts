@@ -86,6 +86,7 @@ import type {
   GeminiLiveAsk,
   GeminiLiveEvent,
   GeminiLiveSession,
+  GeminiLiveStart,
   GenerateAgentProfileInput,
   HiddenAgentsSnapshot,
   HostAnalytics,
@@ -2866,17 +2867,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (!agent) throw new Error(sourceText("error.agent.selectedGone"));
         return agent;
       },
+      requireThread: (agentId, taskId) => void this.#tasks.requireOpen(agentId, taskId),
       relay: (agent) => this.#liveVoiceRelay(agent),
       prepare: (agentId) => this.prepareVoiceAgent(agentId),
-      send: (agentId, relayed, sender, privileged) => this.#sendLiveVoiceRequest(agentId, relayed, sender, privileged),
+      send: (agentId, relayed, sender, privileged, taskId) =>
+        this.#sendLiveVoiceRequest(agentId, relayed, sender, privileged, taskId),
       reply: (agentId, deliveryId) => this.#liveVoiceReply(agentId, deliveryId),
       turn: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.turnId ?? null,
       questions: (agentId, turnId, requestId) => this.#attention.speakableQuestions(agentId, turnId, requestId),
       queued: (deliveryId) => this.#mailbox.getDelivery(deliveryId)?.delivery.status === "queued",
       queueNoticeDelay: Effect.sleep(2_000),
-      busy: (agentId) => this.#drain.busyWithOtherWork(agentId, null),
-      answer: (agentId, threadId, turnId) =>
-        this.#store.get(agentId)?.threadId === threadId ? this.#turnAnswer(agentId, turnId) : null,
+      busy: (agentId, taskId) => this.#drain.busyWithOtherWork(agentId, taskId),
+      answer: (agentId, threadId, turnId, taskId) => {
+        const calledThreadId = taskId === null ? this.#store.get(agentId)?.threadId : this.#tasks.threadId(taskId);
+        if (calledThreadId !== threadId) return null;
+        return this.#turnAnswer(agentId, turnId, taskId === null ? undefined : threadId);
+      },
       summarize: (agentId, prompt) => this.#liveVoiceSummary(agentId, prompt),
       emit: (event, memberId) => this.emit("liveVoice", event, memberId),
       redact: (text) => this.#mcp.redact(text),
@@ -2893,8 +2899,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (!agent) throw new Error(sourceText("error.agent.selectedGone"));
         return agent;
       },
+      requireThread: (agentId, taskId) => void this.#tasks.requireOpen(agentId, taskId),
       apiKey: () => options.geminiLiveKey?.() ?? null,
-      send: (agentId, relayed, sender, privileged) => this.#sendLiveVoiceRequest(agentId, relayed, sender, privileged),
+      send: (agentId, relayed, sender, privileged, taskId) =>
+        this.#sendLiveVoiceRequest(agentId, relayed, sender, privileged, taskId),
       reply: (agentId, deliveryId) =>
         this.#mailbox.deliveryInFinishCheck(deliveryId) ? null : this.#liveVoiceReply(agentId, deliveryId),
       earlierTurns: (deliveryId) => this.#mailbox.earlierTurnIds(deliveryId),
@@ -9202,11 +9210,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   startGeminiLive(
-    agentId: string,
+    input: GeminiLiveStart,
     owner: LiveVoiceOwner | null = null,
   ): Effect.Effect<GeminiLiveSession, AgentLifecycleFailed> {
     return this.#geminiLive
-      .start(agentId, owner)
+      .start(input, owner)
       .pipe(
         Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "startGeminiLive", cause: failure.cause })),
       );
@@ -9268,9 +9276,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     relayed: LiveVoiceRelayed,
     sender: ConversationMessageSender | undefined,
     privileged: boolean,
+    taskId: string | null,
   ): Effect.Effect<string, { readonly cause: unknown }> {
     return this.#sendUserMessage(
-      { agentId, text: relayed.shown },
+      { agentId, text: relayed.shown, ...(taskId === null ? {} : { taskId }) },
       sender,
       undefined,
       undefined,
@@ -9386,7 +9395,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return { success: false, text: delivery.error ?? "The agent could not finish the request." };
       case "completed": {
         const turnId = delivery.turnId;
-        const answer = turnId ? this.#turnAnswer(agentId, turnId) : null;
+        const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
+        const threadId = taskId === null ? undefined : (this.#tasks.threadId(taskId) ?? undefined);
+        const answer = turnId ? this.#turnAnswer(agentId, turnId, threadId) : null;
         return {
           success: true,
           text: answer ?? "The agent finished and gave no answer.",

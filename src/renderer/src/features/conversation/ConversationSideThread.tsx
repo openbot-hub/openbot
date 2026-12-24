@@ -80,6 +80,7 @@ export function ConversationSideThread(props: {
     retryUpload,
     threadQueue,
     threadVoice,
+    threadVoiceCall,
     besideFocusRequest,
     movePanelThreadToChat,
     copyMessage,
@@ -369,6 +370,7 @@ export function ConversationSideThread(props: {
             }
             onAttachFiles={threads()?.acceptsFiles ? openPicker : undefined}
             voice={threadVoice(draftKey())}
+            voiceCall={forOwnThread(() => threadVoiceCall(props.threadId))}
             focusRequest={focusRequest()}
             mediaSource={view.runtime?.attachmentMedia}
             imageCopies={imageCopies()}

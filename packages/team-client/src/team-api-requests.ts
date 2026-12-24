@@ -135,6 +135,7 @@ import {
   GEMINI_LIVE_VOICE_ROUTES,
   type GeminiLiveVoiceAskRequest,
   type GeminiLiveVoiceSessionResponse,
+  type GeminiLiveVoiceStartRequest,
   type GeminiLiveVoiceStatus,
 } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import {
@@ -350,10 +351,10 @@ export const setGeminiLiveVoiceKey = Effect.fn("TeamClient.setGeminiLiveVoiceKey
 
 export const startGeminiLiveVoice = Effect.fn("TeamClient.startGeminiLiveVoice")(function* (
   request: TeamApiRequest,
-  agentId: string,
+  input: GeminiLiveVoiceStartRequest,
 ): Effect.fn.Return<GeminiLiveVoiceSessionResponse, TeamRequestError> {
   return yield* teamCall(() =>
-    request("POST", GEMINI_LIVE_VOICE_ROUTES.start, decodeGeminiLiveVoiceSession, { agentId }),
+    request("POST", GEMINI_LIVE_VOICE_ROUTES.start, decodeGeminiLiveVoiceSession, { ...input }),
   );
 });
 
