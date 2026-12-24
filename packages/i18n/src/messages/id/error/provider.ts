@@ -572,6 +572,8 @@ export const messages = {
     "Saldo kredit kunci API Anthropic terlalu rendah. Paket Claude tidak menanggung biaya permintaan dengan kunci API. Tambahkan kredit di Anthropic Console atau masuk ke Claude di Pengaturan dan pilih akun Claude di menu model agen.",
   "error.provider.claudeAccountNoCredit":
     "Saldo kredit akun Claude Anda terlalu rendah. Beberapa permintaan, seperti mode cepat, menggunakan kredit pemakaian meskipun kuota paket Claude Anda masih tersisa. Tambahkan kredit pemakaian di akun Claude atau pilih model lain di menu model agen.",
+  "error.provider.claudeSpendLimitReached":
+    "Organisasi Claude Anda menetapkan batas pengeluaran untuk akun Claude Anda, dan batas itu sudah tercapai. Minta admin organisasi Claude Anda untuk menaikkannya. Untuk melanjutkan sekarang, Anda dapat memilih model dari penyedia atau akun Claude lain di menu model agen.",
   "error.provider.claudeEnvTokenRefused":
     "Claude menolak token masuk di CLAUDE_CODE_OAUTH_TOKEN. Masuk lagi tidak menggantikannya. Hapus atau ganti variabel itu di lingkungan atau pengaturan Claude Code pada komputer yang menjalankan OpenBot, lalu mulai ulang OpenBot.",
   "error.provider.claudeEnvTokenRefusedSetting":
