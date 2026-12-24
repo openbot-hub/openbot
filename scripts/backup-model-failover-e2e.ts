@@ -3167,17 +3167,21 @@ try {
         const back = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit-ended"]);
         assert.equal(back.at(-1), sourceText("status.agent.modelReturnedWhenListed", { model: ownModel() }));
 
-        const limited = await createCodex("Limit and low usage", {
+        const ownModelListed: AgentBackupModels = {
           automatic: true,
           order: [{ provider: "codex", model: CODEX_MODEL }, ...automaticBackups.order],
           switchAtPercentLeft: 10,
-        });
+        };
+        const limited = await createCodex("Limit and low usage", ownModelListed);
+        const lead = await createCodex("Low usage lead", ownModelListed);
+        const member = await createCodex("Low usage member", automaticBackups);
         startClockControl();
         const limitEnds = Date.now() + 30 * 60_000;
         writeFileSync(usageWindowFile, String(Math.floor(limitEnds / 1000)));
         writeFileSync(usageReadModeFile, "used:100+92");
         assert.equal(await work(limited.id, "early-at-limit usage-empty"), "claude", "The limit moves the agent.");
         assert.equal(agentOf(limited.id).usageLimitReturn?.cause, undefined, "The agent left at the limit.");
+        assert.equal(await work(lead.id, "early-lead usage-empty"), "claude", "The limit moves the lead.");
         await advanceClockUntil("the limit to end", () => Date.now() >= limitEnds, 60 * 60_000);
         writeFileSync(usageWindowFile, "");
         writeFileSync(usageReadModeFile, "used:0+92");
@@ -3194,9 +3198,26 @@ try {
           "The agent does not step up to its own low model after a limit.",
         );
         failing([PRIMARY, BACKUP]);
+        const channelId = randomUUID();
+        const author = { id: "local", name: "Alex" };
+        const members = [{ agentId: lead.id }, { agentId: member.id }];
+        const draft = { name: "Low", title: "", instructions: "Answer.", leadAgentId: lead.id, members };
+        const target = { recipientAgentId: null, replyToMessageId: null, attachmentDraftIds: [] };
+        const operation = () => ({ channelId, operationId: randomUUID() });
+        await runCauseEffect(service.channels.command({ ...operation(), type: "save", draft }, author));
+        await runCauseEffect(
+          service.channels.command({ ...operation(), type: "send", text: "early channel work", ...target }, author),
+        );
+        const channelTask = await waitFor("the channel work to end", () => {
+          const [task] = service.channels.store.tasks(channelId);
+          return task && !["queued", "running"].includes(task.state) ? task : null;
+        });
+        assert.equal(channelTask.state, "completed", `The channel work completes: ${JSON.stringify(channelTask)}`);
+        assert.equal(agentOf(lead.id).provider, "codex", "The lead uses what is left on its own model.");
         assert.equal(await work(limited.id, "early-limited-reserve"), "codex", "It uses what is left after the limit.");
         failing([]);
-        for (const { id } of [agent, unset, listed, confirmed, limited]) await runCauseEffect(service.deleteAgent(id));
+        for (const { id } of [agent, unset, listed, confirmed, limited, lead, member])
+          await runCauseEffect(service.deleteAgent(id));
         return { left, reserve, back };
       } finally {
         stopClockControl();

@@ -1849,7 +1849,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ),
         emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
         removedModelBackup: (agent) => {
-          const backup = this.#readyBackup(agent);
+          const backup = this.#readyBackupOrLowModel(agent);
           return backup ? this.#moveInput(agent.id, backup, backupEffort(agent, backup)) : null;
         },
         noteModelRemoved: (agent, removed) =>
@@ -2322,7 +2322,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                   selected === lead &&
                   failed &&
                   FAILOVER_CAUSES.has(failed.causeCode) &&
-                  (this.#usageLimitBackup(lead.id) !== undefined || this.#poolBackup(lead.id))
+                  this.#mayFailOver(lead.id)
                 ) {
                   logger.info("A provider error stopped a routing turn, so the lead moves to its backup model.", {
                     provider: lead.provider,
@@ -2448,14 +2448,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return this.#channelRoutines.skipAtLimit(task.channelId, task.requestMessageId);
       },
       quietRoutineRequest: (requestMessageId) => this.#channelRoutines.quietRun(requestMessageId),
-      usageLimitBackup: (agentId) => this.#usageLimitBackup(agentId) !== undefined || this.#poolBackup(agentId),
+      usageLimitBackup: (agentId) => this.#mayFailOver(agentId),
       failedOver: (agentId) => {
         const agent = this.#store.get(agentId);
-        return (
-          agent !== undefined &&
-          this.#usageLimits.passesOver(agentId) &&
-          (this.#usageLimitBackup(agentId) !== undefined || this.#poolBackup(agentId))
-        );
+        return agent !== undefined && this.#usageLimits.passesOver(agentId) && this.#mayFailOver(agentId);
       },
       steersWhenBusy: (agentId) => {
         const agent = this.#store.get(agentId);
@@ -6369,7 +6365,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #automaticBackupReady(agentId: string): boolean {
     const agent = this.#store.get(agentId);
-    const next = this.#usageLimitBackup(agentId);
+    const next =
+      this.#usageLimitBackup(agentId) ?? (this.#returnsToReserve(agentId) ? agent?.usageLimitReturn : undefined);
     if (!agent || !next) return false;
     const current = agentModelChoice(agent);
     return next.provider !== current.provider || next.model !== current.model;
@@ -6603,7 +6600,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #readyBackup(
     agent: AgentSummary,
     heldTrial = false,
-    lowModel: AgentModelChoice | undefined = this.#lowReturn(agent),
+    lowModel: AgentModelChoice | null = this.#lowReturn(agent) ?? null,
   ): AgentBackupModelChoice | undefined {
     const current = agentModelChoice(agent);
     return agent.backupModels?.order.find(
@@ -6613,6 +6610,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         (this.#usageLimitReady(choice, agent.id) || (heldTrial && this.#heldBackupTrial(choice, agent.id))) &&
         !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
     );
+  }
+
+  #readyBackupOrLowModel(agent: AgentSummary): AgentBackupModelChoice | undefined {
+    return this.#readyBackup(agent) ?? this.#readyBackup(agent, false, null);
   }
 
   #heldBackupTrial(choice: AgentModelChoice, agentId: string | null): boolean {
@@ -8279,7 +8280,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .list()
       .filter((agent) => providerForAgent(agent) === provider && agentProviderAccount(agent) === null);
     for (const agent of agents) {
-      const backup = target ? undefined : this.#readyBackup(agent);
+      const backup = target ? undefined : this.#readyBackupOrLowModel(agent);
       const move = target
         ? { agentId: agent.id, providerAccountId: target, ...this.#modelForAccount({ ...agent, provider }, target) }
         : backup
