@@ -384,6 +384,7 @@ import {
   BROWSER_TAKEOVER_BLOCKS_TOOLS,
   browserUserControlResult,
   healthFormSpec,
+  hiddenMcpToolWaitingResult,
   locationFormSpec,
   ownerCardWaitingResult,
 } from "./prompts";
@@ -1741,9 +1742,10 @@ export class OpenBotToolRouter {
           grantRoot: null,
           permissions: null,
         },
-        { appTool: [found.config.id, found.tool].join("\u0000") },
+        { appTool: [found.config.id, found.tool].join("\u0000"), callAgain: true, subject: found.config.id },
       )
       .pipe(Effect.catch(() => Effect.succeed("cancel" as const)));
+    if (this.#attention.takeOwnerCardHandOver(request.id)) return hiddenMcpToolWaitingResult();
     if (decision !== "accept") return openBotToolFailure(sourceText("error.agent.mcpToolDeclined"));
     const relayed =
       client.callRelayedMcpTool?.(params.threadId, found.config, found.tool, call.arguments) ?? Effect.succeed(null);

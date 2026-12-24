@@ -2165,10 +2165,7 @@ export class AttentionRegistry {
   ) {
     if (request.signal?.aborted) return { decision: "cancel" } as const;
     const alwaysAsk = options.alwaysAsk || options.ownerOnly;
-    if (!alwaysAsk && this.#answersForAgent(approval.agentId)) return { decision: "accept" } as const;
-    if (!alwaysAsk && !options.needsPhone && !options.media && this.#allowedForRequest(approval, options.appTool))
-      return { decision: "accept" } as const;
-    const call = alwaysAsk && options.callAgain ? ownerCardCall(approval, request, options.subject ?? null) : null;
+    const call = options.callAgain ? ownerCardCall(approval, request, options.subject ?? null) : null;
     if (call) {
       const held = this.#heldOwnerAnswers.get(call.key);
       if (held) {
@@ -2176,6 +2173,9 @@ export class AttentionRegistry {
         return held.answer;
       }
     }
+    if (!alwaysAsk && this.#answersForAgent(approval.agentId)) return { decision: "accept" } as const;
+    if (!alwaysAsk && !options.needsPhone && !options.media && this.#allowedForRequest(approval, options.appTool))
+      return { decision: "accept" } as const;
     const answer = Deferred.makeUnsafe<ToolAnswer>();
     const decide: PendingApproval["decide"] = (decision, responder, choice) =>
       Deferred.doneUnsafe(answer, Effect.succeed(toolAnswer(decision, responder, choice)));
@@ -2185,7 +2185,7 @@ export class AttentionRegistry {
           (pending) => pending.ownerCall?.waiting && pending.ownerCall.key === call.key,
         )
       : undefined;
-    if (call && !waiting) {
+    if (call && alwaysAsk && !waiting) {
       this.#closeReplacedOwnerCards(call.scope);
       this.#dropMessageAnswers(call.threadId, call.turnId);
     }
