@@ -9180,4 +9180,53 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
       },
     ],
   },
+  {
+    slug: "elia",
+    name: "Elia",
+    tagline: "Elia models and chat completions",
+    description:
+      "Elia gives agents your Elia model presets through the Elia API (OpenAI-compatible: models, chat completions and responses). Paste an Elia API key and the tools use the same presets as your Elia account.",
+    category: "coding",
+    creatorName: "Elia",
+    version: "0.1.0",
+    prompts: [
+      { id: "prompt-models", text: "Which Elia models can you use right now?" },
+      { id: "prompt-chat", text: "Ask an Elia model to summarize the open changes in this workspace." },
+    ],
+    websiteUrl: "https://elia.run",
+    privacyPolicyUrl: "https://elia.run/privacy",
+    termsUrl: "https://elia.run/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-elia-mcp",
+        name: "Elia",
+        description: "Elia model presets: list models, chat completions and responses. Uses an Elia API key.",
+        server: {
+          name: "elia",
+          transport: "stdio",
+          command: "npx",
+          args: ["-y", "elia-mcp@0.1.0"],
+          auth: [
+            {
+              id: "elia-key",
+              kind: "key",
+              label: "Elia API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  env: "ELIA_API_KEY",
+                  placeholder: "elia_sk_…",
+                  hint: "Create a key in your Elia account, in Settings > API keys, and paste it here. Keys start with elia_sk_.",
+                },
+              ],
+              docsUrl: "https://elia.run/docs/api",
+              docsLabel: "Elia API docs",
+            },
+          ],
+        },
+      },
+    ],
+  },
 ];

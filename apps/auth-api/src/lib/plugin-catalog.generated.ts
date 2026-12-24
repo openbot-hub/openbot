@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "aab92b3e8dba7ca9088540dc45cff83a1371753e675705de857a63208056c355",
+  catalogSha256: "53636e19d47657c055a2b1ba081dcdec157e58de86facc1a00f0decc1a4219f3",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1633,6 +1633,12 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       version: "1.0.0",
       featured: false,
       detailSha256: "165a596c50c0bfcdfb4e79ddbb7a85ae01ab1149e7397c2422384244927c5510",
+    },
+    {
+      slug: "elia",
+      version: "0.1.0",
+      featured: false,
+      detailSha256: "a12e14e5c017713c1647afb13d1b7ba8a88b08fdcf08a62ab2ea50678e4f13c2",
     },
   ],
 };
@@ -11399,6 +11405,57 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.zoominfo.com",
     privacyPolicyUrl: "https://www.zoominfo.com/legal/privacy-policy",
     termsUrl: "https://www.zoominfo.com/legal/terms-of-use",
+    skills: [],
+  },
+  elia: {
+    slug: "elia",
+    name: "Elia",
+    tagline: "Elia models and chat completions",
+    description:
+      "Elia gives agents your Elia model presets through the Elia API (OpenAI-compatible: models, chat completions and responses). Paste an Elia API key and the tools use the same presets as your Elia account.",
+    category: "coding",
+    creatorName: "Elia",
+    iconUrl: "https://elia.run/logos/elia-mark.png",
+    version: "0.1.0",
+    prompts: [
+      { id: "prompt-models", text: "Which Elia models can you use right now?" },
+      { id: "prompt-chat", text: "Ask an Elia model to summarize the open changes in this workspace." },
+    ],
+    apps: [
+      {
+        id: "app-elia-mcp",
+        name: "Elia",
+        description: "Elia model presets: list models, chat completions and responses. Uses an Elia API key.",
+        iconUrl: "https://elia.run/logos/elia-mark.png",
+        server: {
+          name: "elia",
+          transport: "stdio",
+          command: "npx",
+          args: ["-y", "elia-mcp@0.1.0"],
+          auth: [
+            {
+              id: "elia-key",
+              kind: "key",
+              label: "Elia API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  env: "ELIA_API_KEY",
+                  placeholder: "elia_sk_…",
+                  hint: "Create a key in your Elia account, in Settings > API keys, and paste it here. Keys start with elia_sk_.",
+                },
+              ],
+              docsUrl: "https://elia.run/docs/api",
+              docsLabel: "Elia API docs",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://elia.run",
+    privacyPolicyUrl: "https://elia.run/privacy",
+    termsUrl: "https://elia.run/terms",
     skills: [],
   },
 };
