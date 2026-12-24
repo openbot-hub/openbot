@@ -114,7 +114,12 @@ import { markIncompleteMediaGeneration } from "./image-generation";
 import { type InstructionsChanges, instructionsChangeMessage, writesInstructionFile } from "./instructions-changes";
 import type { MailboxSync } from "./mailbox-sync";
 import { memoryChangesMessage } from "./memory-changes-message";
-import { isAnnouncement, moveAnnouncementsToSteps, turnAnswerOrAnnouncement } from "./next-step-note";
+import {
+  closesStepsAfterAnswer,
+  isAnnouncement,
+  moveAnnouncementsToSteps,
+  turnAnswerOrAnnouncement,
+} from "./next-step-note";
 import {
   asksOnlyForAnswer,
   continuationPlan,
@@ -127,7 +132,7 @@ import {
   usedToolsInRecentRequests,
   waitsForUser,
 } from "./plan-continuation";
-import { PLAN_UPDATED_METHOD, planFromNotification } from "./plan-updates";
+import { isStepListTool, PLAN_UPDATED_METHOD, planFromNotification } from "./plan-updates";
 import { PromptSuggestions } from "./prompt-suggestions";
 import {
   codexAppNeedsAutoReview,
@@ -691,6 +696,7 @@ interface RunningTurn {
   promptBlock?: string;
   carriedHistory: boolean;
   workedBesidesReaction: boolean;
+  workedBesidesStepList: boolean;
   compacted: boolean;
   handoffCompactions: number;
   toolsSinceCompaction: Set<string>;
@@ -2163,9 +2169,11 @@ export class TurnLifecycle {
       if (!running.compacted) this.#noteSelfStartedNoAnswer(agentId, threadId, turnId, source, running);
       return false;
     }
+    const continuesPlan = deliveries.some(({ planContinuation }) => planContinuation !== undefined);
+    const repliesBeforeStepList = source.provider === "antigravity";
     if (
       (running.compacted && deliveries.every(({ delivery }) => isCompactCommand(delivery.text))) ||
-      deliveries.some(({ planContinuation }) => planContinuation !== undefined) ||
+      (continuesPlan && !repliesBeforeStepList) ||
       deliveries.every(({ delivery }) => this.#quietTeammateTurnDelivery(delivery)) ||
       (this.#noUpdateTurns.has(turnId) && this.#quietRoutineTurn(agentId, threadId, deliveries, true))
     )
@@ -2174,19 +2182,22 @@ export class TurnLifecycle {
     const { messages } = snapshot;
     if (messages.some((message) => message.turnId === turnId && isAgentAnswer(message))) return false;
     if (this.#failChannelTurnAfterSteps(agentId, turnId, source, deliveries, messages, running)) return true;
-    if (!routineRunTurn(deliveries) && messages.some((message) => message.id === `${turnId}:plan`)) return false;
+    const mayEndEmpty =
+      continuesPlan || (!routineRunTurn(deliveries) && messages.some((message) => message.id === `${turnId}:plan`));
+    if (mayEndEmpty && !repliesBeforeStepList) return false;
+    const note = running.narration ?? noteBeforeLastSteps(source.provider, deliveries, running);
+    const earlierTurnIds = deliveries.flatMap(({ planContinuation }) => planContinuation?.turnIds ?? []);
+    if (closesStepsAfterAnswer(messages, note, earlierTurnIds, source.provider, !running.workedBesidesStepList))
+      return false;
     if (
       this.#conversation.channelForThread(snapshot.threadId) === null &&
       deliveries.every(({ channelId }) => channelId === undefined) &&
-      this.#answerWithNarration(
-        messages,
-        turnId,
-        running.narration ?? noteBeforeLastSteps(source.provider, deliveries, running),
-      )
+      this.#answerWithNarration(messages, turnId, note)
     ) {
       logger.info("A turn's last narration became its answer.", { agentId, turnId, provider: source.provider });
       return false;
     }
+    if (mayEndEmpty) return false;
     if (this.#noUpdateTurns.has(turnId) && this.#quietResultTurn(snapshot, turnId, deliveries)) {
       logger.info("A turn for a result ended quietly after the agent asked for no update.", {
         agentId,
@@ -3070,6 +3081,7 @@ export class TurnLifecycle {
           acted: false,
           carriedHistory: false,
           workedBesidesReaction: false,
+          workedBesidesStepList: false,
           compacted: false,
           handoffCompactions: 0,
           toolsSinceCompaction: new Set(),
@@ -3182,6 +3194,7 @@ export class TurnLifecycle {
         if (item.type !== "userMessage" && (notification.method !== "item/completed" || !isEmptyAnswer(item))) {
           const acted = isRepeatedWork(item);
           if (running && acted && item.type !== "agentMessage") running.ranStep = true;
+          if (running && acted && !isStepListTool(item.name)) running.workedBesidesStepList = true;
           this.#markProduced(
             turnId,
             acted,
