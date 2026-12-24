@@ -77,6 +77,8 @@ export const messages = {
     "OpenBot kan je logins in 1Password niet lezen. Verbreek de verbinding met 1Password en maak daarna opnieuw verbinding.",
   "error.connector.onePasswordFileUnreadable": "Het verbindingsbestand van 1Password is onleesbaar.",
   "error.connector.onePasswordFileTooLarge": "Het verbindingsbestand van 1Password is te groot.",
+  "error.connector.onePasswordConnectionUnreadable":
+    "OpenBot kon de opgeslagen 1Password-verbinding niet lezen. Start OpenBot opnieuw. Blijft de fout, verbreek dan de verbinding met 1Password en maak daarna opnieuw verbinding.",
   "error.connector.bitwardenFailed":
     "Kan Bitwarden niet lezen. Installeer de bw-CLI, log in, ontgrendel deze en maak één map met de naam Shared with OpenBot. Verbind met een nieuwe sessiesleutel.",
   "error.connector.bitwardenCliMissing":

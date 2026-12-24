@@ -76,6 +76,8 @@ export const messages = {
     "OpenBot nie może odczytać Twoich danych logowania w 1Password. Odłącz 1Password, a potem połącz go ponownie.",
   "error.connector.onePasswordFileUnreadable": "Nie można odczytać pliku połączenia z 1Password.",
   "error.connector.onePasswordFileTooLarge": "Plik połączenia z 1Password jest za duży.",
+  "error.connector.onePasswordConnectionUnreadable":
+    "OpenBot nie mógł odczytać zapisanego połączenia z 1Password. Uruchom OpenBot ponownie. Jeśli błąd nie zniknie, odłącz 1Password, a potem połącz go ponownie.",
   "error.connector.bitwardenFailed":
     "Nie udało się odczytać danych Bitwarden. Zainstaluj bw CLI, zaloguj się, odblokuj je i utwórz jeden folder o nazwie Shared with OpenBot. Połącz ponownie z nowym kluczem sesji.",
   "error.connector.bitwardenCliMissing":

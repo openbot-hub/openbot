@@ -65,6 +65,8 @@ export const messages = {
     "OpenBot 无法读取你在 1Password 中的登录信息。请断开 1Password，然后重新连接。",
   "error.connector.onePasswordFileUnreadable": "无法读取 1Password 连接文件。",
   "error.connector.onePasswordFileTooLarge": "1Password 连接文件太大。",
+  "error.connector.onePasswordConnectionUnreadable":
+    "OpenBot 无法读取已保存的 1Password 连接。请重新启动 OpenBot。如果错误仍然存在，请断开 1Password，然后重新连接。",
   "error.connector.bitwardenFailed":
     "无法读取 Bitwarden。请安装 bw CLI，登录并解锁它，并创建一个名为 Shared with OpenBot 的文件夹。然后用新的会话密钥连接。",
   "error.connector.bitwardenCliMissing":

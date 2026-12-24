@@ -260,6 +260,7 @@ export class OnePasswordConnectorService implements PasswordVault {
   #index: LoginIndex | null = null;
   #indexing: Deferred.Deferred<LoginIndex, OnePasswordOperationError> | null = null;
   #generation = 0;
+  #unreadable = false;
 
   constructor(options: OnePasswordConnectorServiceOptions) {
     this.#store = options.store;
@@ -282,7 +283,11 @@ export class OnePasswordConnectorService implements PasswordVault {
     this: OnePasswordConnectorService,
   ): Effect.fn.Return<void> {
     const error = yield* this.#store.load();
-    if (error) logger.warn("The 1Password connection file could not be read.", { cause: toLogValue(error) });
+    this.#unreadable = error !== null;
+    if (error) {
+      logger.warn("The 1Password connection file could not be read.", { cause: toLogValue(error) });
+      this.#readError = sourceText("error.connector.onePasswordConnectionUnreadable");
+    }
     const record = this.#store.read();
     if (!record) return;
     registerSecretValue(record.token);
@@ -290,7 +295,7 @@ export class OnePasswordConnectorService implements PasswordVault {
   }).bind(this);
 
   status(): OnePasswordConnectorStatus {
-    const connected = this.#store.read() !== null && !this.#connecting;
+    const connected = this.connected() && !this.#connecting;
     return {
       ...DISCONNECTED_ONEPASSWORD_CONNECTOR,
       state: this.#connecting
@@ -417,18 +422,19 @@ export class OnePasswordConnectorService implements PasswordVault {
     this.#connecting = null;
     this.#accounts = [];
     this.#error = null;
-    this.#readError = null;
     this.#generation += 1;
     this.#client = null;
     this.#index = null;
     this.#indexing = null;
     yield* this.#store.clear();
+    this.#readError = null;
+    this.#unreadable = false;
     this.#emitStatus();
     return this.status();
   }).bind(this);
 
   connected(): boolean {
-    return this.#store.read() !== null;
+    return this.#store.read() !== null || this.#unreadable;
   }
 
   readonly loginsFor = Effect.fn("OnePasswordConnector.loginsFor")(
@@ -436,7 +442,7 @@ export class OnePasswordConnectorService implements PasswordVault {
       this: OnePasswordConnectorService,
       origin: string,
     ): Effect.fn.Return<VaultLogin[] | null, OnePasswordOperationError> {
-      if (!this.#store.read()) return null;
+      if (!this.connected()) return null;
       const generation = this.#generation;
       const index = yield* this.#readIndex();
       const client = yield* this.#clientForToken();
@@ -474,7 +480,7 @@ export class OnePasswordConnectorService implements PasswordVault {
       origin: string,
       kind: "password" | "totp",
     ): Effect.fn.Return<string | null, OnePasswordOperationError> {
-      if (!this.#store.read()) return null;
+      if (!this.connected()) return null;
       const generation = this.#generation;
       const login = (yield* this.#readIndex()).logins.find((candidate) => candidate.id === loginId);
       if (!login) return null;
@@ -671,6 +677,7 @@ export class OnePasswordConnectorService implements PasswordVault {
     yield* Deferred.succeed(ready, client);
     this.#generation += 1;
     this.#readError = null;
+    this.#unreadable = false;
     this.#client = { token: record.token, client: ready };
     this.#index = index;
     this.#indexing = null;
@@ -682,7 +689,11 @@ export class OnePasswordConnectorService implements PasswordVault {
     const record = this.#store.read();
     if (!record)
       return yield* new OnePasswordOperationError({
-        cause: new Error(sourceText("error.connector.onePasswordNoVault")),
+        cause: new Error(
+          sourceText(
+            this.#unreadable ? "error.connector.onePasswordFileUnreadable" : "error.connector.onePasswordNoVault",
+          ),
+        ),
       });
     const current = this.#client;
     if (current?.token === record.token) return yield* Deferred.await(current.client);
@@ -744,6 +755,7 @@ export class OnePasswordConnectorService implements PasswordVault {
       return read.pipe(
         Effect.tapError(({ cause }) =>
           Effect.sync(() => {
+            if (this.#unreadable) return;
             const text = readErrorText(cause);
             if (generation !== this.#generation || this.#readError === text) return;
             this.#readError = text;

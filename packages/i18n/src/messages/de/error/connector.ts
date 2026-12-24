@@ -78,6 +78,8 @@ export const messages = {
     "OpenBot kann deine Logins in 1Password nicht lesen. Trenne 1Password und verbinde es dann erneut.",
   "error.connector.onePasswordFileUnreadable": "Die 1Password-Verbindungsdatei ist nicht lesbar.",
   "error.connector.onePasswordFileTooLarge": "Die 1Password-Verbindungsdatei ist zu groß.",
+  "error.connector.onePasswordConnectionUnreadable":
+    "OpenBot konnte die gespeicherte 1Password-Verbindung nicht lesen. Starte OpenBot neu. Wenn der Fehler bleibt, trenne 1Password und verbinde es erneut.",
   "error.connector.bitwardenFailed":
     "Bitwarden konnte nicht gelesen werden. Installiere die bw CLI, melde dich an, entsperre sie und erstelle einen Ordner mit dem Namen „Shared with OpenBot“. Verbinde dich mit einem neuen Sitzungsschlüssel.",
   "error.connector.bitwardenCliMissing":

@@ -73,6 +73,8 @@ export const messages = {
     "OpenBot이 1Password의 로그인 정보를 읽을 수 없어요. 1Password 연결을 해제한 후 다시 연결해 주세요.",
   "error.connector.onePasswordFileUnreadable": "1Password 연결 파일을 읽을 수 없어요.",
   "error.connector.onePasswordFileTooLarge": "1Password 연결 파일이 너무 커요.",
+  "error.connector.onePasswordConnectionUnreadable":
+    "OpenBot이 저장된 1Password 연결을 읽지 못했어요. OpenBot을 다시 시작해 주세요. 오류가 계속되면 1Password 연결을 해제한 후 다시 연결해 주세요.",
   "error.connector.bitwardenFailed":
     "Bitwarden을 읽을 수 없어요. bw CLI를 설치하고, 로그인한 후 잠금을 해제하고, Shared with OpenBot이라는 폴더를 하나 만들어 주세요. 새 세션 키로 연결해 주세요.",
   "error.connector.bitwardenCliMissing":

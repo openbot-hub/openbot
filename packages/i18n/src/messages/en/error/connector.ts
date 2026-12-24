@@ -82,6 +82,8 @@ export const messages = defineMessages("error.connector", {
     "OpenBot cannot read your logins in 1Password. Disconnect 1Password, then connect it again.",
   "error.connector.onePasswordFileUnreadable": "The 1Password connection file is unreadable.",
   "error.connector.onePasswordFileTooLarge": "The 1Password connection file is too large.",
+  "error.connector.onePasswordConnectionUnreadable":
+    "OpenBot could not read the saved 1Password connection. Restart OpenBot. If this error stays, disconnect 1Password, then connect it again.",
   "error.connector.bitwardenFailed":
     "Could not read Bitwarden. Install the bw CLI, sign in, unlock it, and create one folder named Shared with OpenBot. Connect with a new session key.",
   "error.connector.bitwardenCliMissing":

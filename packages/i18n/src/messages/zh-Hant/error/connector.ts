@@ -66,6 +66,8 @@ export const messages = {
     "OpenBot 無法讀取你在 1Password 中的登入資訊。請斷開 1Password，然後重新連線。",
   "error.connector.onePasswordFileUnreadable": "無法讀取 1Password 連線檔案。",
   "error.connector.onePasswordFileTooLarge": "1Password 連線檔案太大。",
+  "error.connector.onePasswordConnectionUnreadable":
+    "OpenBot 無法讀取已儲存的 1Password 連線。請重新啟動 OpenBot。如果錯誤仍然存在，請斷開 1Password，然後重新連線。",
   "error.connector.bitwardenFailed":
     "無法讀取 Bitwarden。請安裝 bw CLI，登入並解鎖它，並建立一個名為 Shared with OpenBot 的資料夾。然後用新的會話金鑰連線。",
   "error.connector.bitwardenCliMissing":

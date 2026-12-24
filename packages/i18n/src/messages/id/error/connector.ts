@@ -85,6 +85,8 @@ export const messages = {
     "OpenBot tidak dapat membaca data masuk Anda di 1Password. Putuskan koneksi 1Password, lalu hubungkan kembali.",
   "error.connector.onePasswordFileUnreadable": "File koneksi 1Password tidak dapat dibaca.",
   "error.connector.onePasswordFileTooLarge": "File koneksi 1Password terlalu besar.",
+  "error.connector.onePasswordConnectionUnreadable":
+    "OpenBot tidak dapat membaca koneksi 1Password yang tersimpan. Mulai ulang OpenBot. Jika kesalahan ini tetap ada, putuskan koneksi 1Password, lalu hubungkan kembali.",
   "error.connector.bitwardenFailed":
     "Gagal membaca Bitwarden. Instal CLI bw, masuk, buka kuncinya, lalu buat satu folder bernama Shared with OpenBot. Hubungkan dengan kunci sesi baru.",
   "error.connector.bitwardenCliMissing":

@@ -76,6 +76,8 @@ export const messages = {
     "OpenBot не может прочитать ваши логины в 1Password. Отключите 1Password, затем подключите его снова.",
   "error.connector.onePasswordFileUnreadable": "Файл подключения к 1Password нельзя прочитать.",
   "error.connector.onePasswordFileTooLarge": "Файл подключения к 1Password слишком большой.",
+  "error.connector.onePasswordConnectionUnreadable":
+    "OpenBot не смог прочитать сохранённое подключение 1Password. Перезапустите OpenBot. Если ошибка останется, отключите 1Password, затем подключите его снова.",
   "error.connector.bitwardenFailed":
     "Не удалось прочитать данные Bitwarden. Установите bw CLI, войдите, разблокируйте его и создайте одну папку с именем Shared with OpenBot. Подключитесь с новым ключом сеанса.",
   "error.connector.bitwardenCliMissing":

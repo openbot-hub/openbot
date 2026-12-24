@@ -75,6 +75,8 @@ export const messages = {
     "OpenBot, 1Password'deki girişlerinizi okuyamıyor. 1Password bağlantısını kesin, ardından yeniden bağlayın.",
   "error.connector.onePasswordFileUnreadable": "1Password bağlantı dosyası okunamıyor.",
   "error.connector.onePasswordFileTooLarge": "1Password bağlantı dosyası çok büyük.",
+  "error.connector.onePasswordConnectionUnreadable":
+    "OpenBot kayıtlı 1Password bağlantısını okuyamadı. OpenBot'u yeniden başlatın. Hata sürerse 1Password bağlantısını kesin, sonra yeniden bağlayın.",
   "error.connector.bitwardenFailed":
     "Bitwarden okunamadı. bw CLI'yi yükleyin, oturum açın, kilidini açın ve Shared with OpenBot adlı bir klasör oluşturun. Yeni bir oturum anahtarıyla bağlanın.",
   "error.connector.bitwardenCliMissing":

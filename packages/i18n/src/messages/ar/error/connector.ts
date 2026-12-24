@@ -81,6 +81,8 @@ export const messages = {
     "لا يستطيع OpenBot قراءة بيانات تسجيل الدخول في 1Password. اقطع اتصال 1Password، ثم اتصل به مرة أخرى.",
   "error.connector.onePasswordFileUnreadable": "ملف اتصال 1Password غير قابل للقراءة.",
   "error.connector.onePasswordFileTooLarge": "ملف اتصال 1Password كبير جدًا.",
+  "error.connector.onePasswordConnectionUnreadable":
+    "لم يتمكن OpenBot من قراءة اتصال 1Password المحفوظ. أعد تشغيل OpenBot. إذا استمر هذا الخطأ، فاقطع اتصال 1Password، ثم اتصل به مرة أخرى.",
   "error.connector.bitwardenFailed":
     "تعذّرت قراءة Bitwarden. ثبّت bw CLI، وسجّل الدخول، وافتح قفله، وأنشئ مجلدًا واحدًا باسم Shared with OpenBot. اتصل بمفتاح جلسة جديد.",
   "error.connector.bitwardenCliMissing":

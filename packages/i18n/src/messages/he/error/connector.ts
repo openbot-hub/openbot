@@ -80,6 +80,8 @@ export const messages = {
     "OpenBot לא יכול לקרוא את פרטי ההתחברות שלך ב-1Password. יש לנתק את 1Password ולחבר אותו שוב.",
   "error.connector.onePasswordFileUnreadable": "קובץ החיבור ל-1Password אינו קריא.",
   "error.connector.onePasswordFileTooLarge": "קובץ החיבור ל-1Password גדול מדי.",
+  "error.connector.onePasswordConnectionUnreadable":
+    "OpenBot לא הצליח לקרוא את החיבור השמור של 1Password. יש להפעיל מחדש את OpenBot. אם השגיאה נשארת, יש לנתק את 1Password ולחבר אותו שוב.",
   "error.connector.bitwardenFailed":
     "לא ניתן לקרוא את Bitwarden. יש להתקין את ה-CLI bw, להתחבר, לבטל את הנעילה וליצור תיקייה אחת בשם Shared with OpenBot. יש להתחבר עם מפתח סשן חדש.",
   "error.connector.bitwardenCliMissing":

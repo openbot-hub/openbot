@@ -77,6 +77,7 @@ export function OnePasswordConnectorPanel(props: OnePasswordConnectorPanelProps)
   onSettled(() => props.onWatchSetup());
   const connectVariant = () =>
     steps().vault === "current" && props.status.state !== "choose-account" ? "default" : "outline";
+  const loginsUnread = () => props.status.error !== null && props.status.loginCount === null;
   const loginText = () =>
     props.status.loginCount === null
       ? t("connector.onePassword.loginsLoading")
@@ -293,7 +294,7 @@ export function OnePasswordConnectorPanel(props: OnePasswordConnectorPanelProps)
           </SettingsSection>
         </Show>
 
-        <Show when={props.status.state === "connected"}>
+        <Show when={props.status.state === "connected" && !loginsUnread()}>
           <SharedVaultSection
             title={t("connector.onePassword.vaultTitle")}
             description={t("connector.onePassword.vaultDescription")}

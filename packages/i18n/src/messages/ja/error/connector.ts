@@ -77,6 +77,8 @@ export const messages = {
     "OpenBot は 1Password のログイン情報を読み取れません。1Password を切断してから、もう一度接続してください。",
   "error.connector.onePasswordFileUnreadable": "1Password の接続ファイルを読み取れません。",
   "error.connector.onePasswordFileTooLarge": "1Password の接続ファイルが大きすぎます。",
+  "error.connector.onePasswordConnectionUnreadable":
+    "OpenBot は保存された 1Password の接続を読み取れませんでした。OpenBot を再起動してください。エラーが続く場合は、1Password を切断してから、もう一度接続してください。",
   "error.connector.bitwardenFailed":
     "Bitwarden を読み取れませんでした。bw CLI をインストールし、サインインしてロックを解除し、Shared with OpenBot という名前のフォルダーを 1 つ作成してください。新しいセッションキーで接続してください。",
   "error.connector.bitwardenCliMissing":
