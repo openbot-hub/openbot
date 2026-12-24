@@ -234,11 +234,7 @@ export class RemoteServerConnections {
 }
 
 function keepsDamagedDatabaseIssue(current: ServerConnectionIssue | null, next: ServerConnectionIssue): boolean {
-  return (
-    current?.reference === DAMAGED_LOCAL_DATABASE_REFERENCE &&
-    next.code === "network_unavailable" &&
-    next.reference !== DAMAGED_LOCAL_DATABASE_REFERENCE
-  );
+  return current?.reference === DAMAGED_LOCAL_DATABASE_REFERENCE && next.code === "network_unavailable";
 }
 
 function sameIssue(left: ServerConnectionIssue | null, right: ServerConnectionIssue): boolean {
