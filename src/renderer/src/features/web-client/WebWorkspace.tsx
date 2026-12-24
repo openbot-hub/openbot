@@ -4576,6 +4576,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 server={server()}
                                 levels={hostAgentLevels}
                                 agentName={dashboardAgentName}
+                                chatLinkAgent={(link) =>
+                                  link.serverId === serverId
+                                    ? workspace.profiles().find((agent) => agent.id === link.agentId)
+                                    : undefined
+                                }
                                 onAskUpdate={(card) => askDashboardUpdate(serverId, card)}
                                 onOpenLink={(url) => void openWebLink(url)}
                                 pagesEnabled={dashboardPagesAllowed()}

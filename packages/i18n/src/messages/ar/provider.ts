@@ -508,7 +508,7 @@ export const messages = {
   "provider.settings.deleteOn":
     "يوقف {name} ويحذف واجهة CLI التي نزّلها OpenBot. تبقى الحسابات وبيانات تسجيل الدخول والوكلاء.",
   "provider.settings.deleteOff":
-    "يحذف واجهة CLI التي نزّلها OpenBot لـ {name} ({size}). تبقى الحسابات وبيانات تسجيل الدخول والوكلاء.",
+    "يحذف واجهة CLI التي نزّلها OpenBot ({size}). تبقى الحسابات وبيانات تسجيل الدخول والوكلاء.",
   "provider.settings.removeDownloadFailed": "تعذّرت إزالة التنزيل.",
   "provider.settings.endpoints": "نقاط النهاية",
   "provider.settings.noEndpoints": "لا نقاط نهاية.",

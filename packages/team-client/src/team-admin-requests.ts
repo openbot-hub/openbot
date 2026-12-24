@@ -147,6 +147,7 @@ import {
   decodeProviderCodeLoginStart,
   decodeProviderHostSignInStatus,
   decodeProviderModelVisibility,
+  decodeProviderRuntimeDownload,
   decodeProviderRuntimeSnapshot,
   decodeProviderRuntimeSnapshotV8,
   decodeProviderUsageResetOutcome,
@@ -224,6 +225,7 @@ import {
   isWhatsAppWorkingMessageList,
   type LibrarySkill,
   type ListRoutineModelsInput,
+  type ManagedProviderId,
   type McpAccessSnapshot,
   type McpServerConfig,
   type McpSignInAppInput,
@@ -256,6 +258,7 @@ import {
   type ProviderHostSignInStatus,
   type ProviderModelVisibility,
   type ProviderModelVisibilityChange,
+  type ProviderRuntimeDownload,
   type ProviderRuntimeSnapshot,
   type ProviderUsageResetOutcome,
   type ProviderUsageResets,
@@ -513,6 +516,7 @@ import {
 } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import { PROVIDER_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDER_DEFAULT_ROUTES } from "@openbot/contracts/team-protocol/provider-default-v1";
+import { PROVIDER_DOWNLOAD_ROUTES } from "@openbot/contracts/team-protocol/provider-download-v1";
 import {
   decodeProviderEnvironmentResponse,
   PROVIDER_ENVIRONMENT_ROUTES,
@@ -2332,6 +2336,22 @@ export function setProviderUse(
   on: boolean,
 ): Effect.Effect<AgentProviderId[], TeamAdminRequestError> {
   return adminCall(() => request("POST", PROVIDER_USE_ROUTES.set, decodeProviderUseResponse, { provider, on }));
+}
+
+export function measureProviderDownload(
+  request: TeamApiRequest,
+  provider: ManagedProviderId,
+): Effect.Effect<ProviderRuntimeDownload, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", PROVIDER_DOWNLOAD_ROUTES.measure, decodeProviderRuntimeDownload, { provider }),
+  );
+}
+
+export function removeProviderDownload(
+  request: TeamApiRequest,
+  provider: ManagedProviderId,
+): Effect.Effect<void, TeamAdminRequestError> {
+  return adminCall(() => request("POST", PROVIDER_DOWNLOAD_ROUTES.remove, ignoreResponse, { provider }));
 }
 
 export function setAgentProviderAccount(

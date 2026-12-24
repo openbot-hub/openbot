@@ -1244,6 +1244,13 @@ function clearedCodeNote({ submission, password, saved }: ClearedSecretCode): st
   return `OpenBot ${entered}${sent}, but no new page loaded within 5 seconds, so OpenBot removed the code from its field. An empty code field does not mean that nothing was entered. OpenBot cannot tell whether the site accepted the code.${passwordNote}`;
 }
 
+const SECURE_SUBMIT_PAGE_ALERT =
+  "After the submit, the page showed an alert and OpenBot pressed OK. It can say that the sign-in failed: read it, take a fresh snapshot, and tell the user before you try again. Alert text: ";
+
+export function secureSubmitAlertNote(pageAlert: string): string {
+  return `${SECURE_SUBMIT_PAGE_ALERT}${pageAlert}`;
+}
+
 function browserTakeoverNotes(
   vault: string | undefined,
   vaultSkipped: string | undefined,
@@ -1251,6 +1258,7 @@ function browserTakeoverNotes(
   secureInputFailed: string | undefined,
   page: TakeoverPageChange,
   clearedCode: ClearedSecretCode | undefined,
+  pageAlert: string | undefined,
 ) {
   return {
     ...(page === "reloaded" ? { page: TAKEOVER_PAGE_RELOADED } : {}),
@@ -1265,6 +1273,7 @@ function browserTakeoverNotes(
       : {
           secureInput: `OpenBot could not finish entering the value.${secureInputFailed ? ` ${secureInputFailed}` : ""} The page went to the user.`,
         }),
+    ...(pageAlert === undefined ? {} : { pageAlert: secureSubmitAlertNote(pageAlert) }),
   };
 }
 
@@ -1276,8 +1285,17 @@ export function browserTakeoverLateNotes(
   page: TakeoverPageChange,
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
+  pageAlert?: string,
 ): string {
-  const notes = browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, page, clearedCode);
+  const notes = browserTakeoverNotes(
+    vault,
+    vaultSkipped,
+    signInMissing,
+    secureInputFailed,
+    page,
+    clearedCode,
+    pageAlert,
+  );
   const next =
     signInMissing || signInUnchecked || clearedCode || page === "cleared" || page === "loading"
       ? completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page)
@@ -1309,6 +1327,7 @@ export function browserTakeoverResult(
   page: TakeoverPageChange = undefined,
   signInUnchecked = false,
   clearedCode?: ClearedSecretCode,
+  pageAlert?: string,
 ): DynamicToolResult {
   return {
     success: true,
@@ -1317,7 +1336,7 @@ export function browserTakeoverResult(
         type: "inputText",
         text: JSON.stringify({
           status: decision === "complete" ? "completed" : "cancelled",
-          ...browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, page, clearedCode),
+          ...browserTakeoverNotes(vault, vaultSkipped, signInMissing, secureInputFailed, page, clearedCode, pageAlert),
           ...(decision === "complete"
             ? { next: completedTakeoverNext(signInMissing, signInUnchecked, clearedCode, page) }
             : userCancelled

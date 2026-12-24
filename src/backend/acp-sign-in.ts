@@ -43,6 +43,26 @@ const AGY_GOOGLE_SIGN_IN_METHOD = "oauth-personal";
 export const NETWORK_FAILURE_TEXT =
   /\blookup [\w-]+(?:\.[\w-]+)+\.? on \S+: |\bdial (?:tcp|udp)[46]?\b|\bconnect: (?:connection refused|connection timed out|network is unreachable|no route to host)\b|\bi\/o timeout\b|\bno such host\b|\bserver misbehaving\b|\berror sending request for url\b|\bdns error\b|\btcp connect error\b|\bgetaddrinfo\b|\bfetch failed\b|\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH)\b/iu;
 
+const GOOGLE_TOKEN_ADDRESS = /\boauth2\.googleapis\.com\/token\b/u;
+
+const CUT_CONNECTION_TEXT =
+  /\bTLS handshake timeout\b|\bEOF\b|\bcontext deadline exceeded\b|\bconnection reset by peer\b|\bforcibly closed by the remote host\b/u;
+
+export function googleTokenRequestUnreachable(text: string): boolean {
+  return GOOGLE_TOKEN_ADDRESS.test(text) && (NETWORK_FAILURE_TEXT.test(text) || CUT_CONNECTION_TEXT.test(text));
+}
+
+const AGY_SIGN_IN_TIMED_OUT = /^Sign-in timed out\b/u;
+
+const AGY_BROWSER_WAIT_MS = 300_000;
+
+const AGY_BROWSER_WAIT_MARGIN_MS = 15_000;
+
+function googleUnreachableAfterCallback(text: string, waitedMs: number): boolean {
+  if (googleTokenRequestUnreachable(text)) return true;
+  return AGY_SIGN_IN_TIMED_OUT.test(text) && waitedMs < AGY_BROWSER_WAIT_MS - AGY_BROWSER_WAIT_MARGIN_MS;
+}
+
 export type AcpArgv = readonly string[] | ((env: Readonly<Record<string, string | undefined>>) => readonly string[]);
 
 function acpArgv(argv: AcpArgv, env: Readonly<Record<string, string | undefined>>): readonly string[] {
@@ -198,12 +218,15 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
       );
       timer.unref?.();
       const send = (message: AcpMessage) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-      const authenticate = () =>
+      let authenticatedAt = 0;
+      const authenticate = () => {
+        authenticatedAt = performance.now();
         send({
           id: 2,
           method: "authenticate",
           params: { methodId: options.methodId, ...(options.onSignInUrl ? { _meta: { action: "start" } } : {}) },
         });
+      };
       child.once("error", fail);
       const exited = () => signInFailed(sourceText("error.provider.acpSignInStopped"));
       child.once("exit", exited);
@@ -238,6 +261,15 @@ export const startAcpAuthentication = Effect.fnUntraced(function* (options: {
           if (!options.logoutOnly && text && NETWORK_FAILURE_TEXT.test(text)) {
             logger.warn("An ACP sign-in could not reach the provider's service.", { reason });
             return signInFailed(sourceText("error.provider.acpSignInNetwork"));
+          }
+          if (
+            message.id === 2 &&
+            options.methodId === AGY_GOOGLE_SIGN_IN_METHOD &&
+            text &&
+            googleUnreachableAfterCallback(text, performance.now() - authenticatedAt)
+          ) {
+            logger.warn("A Gemini sign-in could not reach Google after the browser step.", { reason });
+            return signInFailed(sourceText("error.provider.geminiSignInGoogleUnreachable"));
           }
           signInFailed(
             reason

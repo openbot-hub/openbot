@@ -122,6 +122,7 @@ import { PROVIDER_ACCOUNT_POOL_STRATEGY_ROUTES } from "@openbot/contracts/team-p
 import { PROVIDER_ACCOUNT_POOL_ROUTES } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
 import { PROVIDER_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDER_DEFAULT_ROUTES } from "@openbot/contracts/team-protocol/provider-default-v1";
+import { PROVIDER_DOWNLOAD_ROUTES } from "@openbot/contracts/team-protocol/provider-download-v1";
 import { PROVIDER_ENVIRONMENT_ROUTES } from "@openbot/contracts/team-protocol/provider-environment-v1";
 import { PROVIDER_MODEL_SOURCE_ROUTES } from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import { PROVIDER_SIGN_OUT_ROUTES } from "@openbot/contracts/team-protocol/provider-sign-out-v1";
@@ -259,6 +260,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   PROVIDER_DEFAULT_ROUTES.settings,
   DEFAULT_MODEL_ROUTES.settings,
   PROVIDER_USE_ROUTES.list,
+  PROVIDER_DOWNLOAD_ROUTES.measure,
   LOCAL_SERVERS_ROUTES.list,
   DISCORD_ACCESS_ROUTES.access,
   WHATSAPP_CONNECTOR_ROUTES.overview,
@@ -514,6 +516,7 @@ const WORKSPACE_PATHS: ReadonlySet<string> = new Set([
   PROVIDER_ACCOUNTS_ROUTES.remove,
   PROVIDER_ACCOUNT_POOL_ROUTES.update,
   PROVIDER_SIGN_OUT_ROUTES.signOut,
+  PROVIDER_DOWNLOAD_ROUTES.remove,
   PROVIDERS_ADMIN_ROUTES.customDelete,
   CUSTOM_PROVIDER_EDIT_ROUTES.customDelete,
   CUSTOM_PROVIDER_HARNESS_ROUTES.customDelete,

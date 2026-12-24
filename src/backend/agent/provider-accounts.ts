@@ -392,7 +392,7 @@ export class ProviderAccounts {
     const signIn = Effect.scoped(
       Effect.gen({ self: this }, function* () {
         if (code && codeSignIn) {
-          const { argv, closeInput, pipedInput } = codeSignIn.command;
+          const { argv, closeInput, pipedInput, failureText } = codeSignIn.command;
           const env = {
             ...cliPathEnvironment(cli),
             ...codeSignIn.command.env(cli),
@@ -407,6 +407,7 @@ export class ProviderAccounts {
             timeoutMs: codeSignIn.command.timeoutMs,
             ...(closeInput ? { closeInput: true } : {}),
             ...(pipedInput ? { pipedInput: true } : {}),
+            failureText,
           }).pipe(Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })));
           const prompt = yield* login.prompt.pipe(
             Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })),

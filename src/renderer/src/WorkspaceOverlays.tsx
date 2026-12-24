@@ -664,6 +664,7 @@ function ServerSettings() {
     openProviderInstallGuide,
     setProviderOn,
     providerUseServerId,
+    providerDownloadServerId,
     hostOffProviders,
     refreshHostProviderUse,
     measureProviderDownload,
@@ -915,8 +916,12 @@ function ServerSettings() {
       get offProviders() {
         return local ? undefined : hostOffProviders();
       },
-      onMeasureProviderDownload: local ? measureProviderDownload : undefined,
-      onRemoveProviderDownload: local ? removeProviderDownload : undefined,
+      get onMeasureProviderDownload() {
+        return local || server.id === providerDownloadServerId() ? measureProviderDownload : undefined;
+      },
+      get onRemoveProviderDownload() {
+        return local || server.id === providerDownloadServerId() ? removeProviderDownload : undefined;
+      },
       get providerUsers() {
         return Object.fromEntries(
           (agentStatus().providers ?? []).map((provider) => [

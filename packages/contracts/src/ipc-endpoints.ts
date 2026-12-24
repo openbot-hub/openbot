@@ -1411,6 +1411,10 @@ export const IPC_ENDPOINTS = {
     setProviderUse: scopedRequest<{ provider: AgentProviderId; on: boolean }, AgentProviderId[], "required">()(
       "provider-admin:set-provider-use",
     ),
+    measureDownload: scopedRequest<ManagedProviderId, ProviderRuntimeDownload, "required">()(
+      "provider-admin:measure-download",
+    ),
+    removeDownload: scopedRequest<ManagedProviderId, void, "required">()("provider-admin:remove-download"),
   },
   messaging: {
     getSlackOverview: request<undefined, SlackOverview>()("messaging:get-slack-overview"),

@@ -448,7 +448,7 @@ export const messages = {
   "provider.settings.useTitle": "ใช้ {name}",
   "provider.settings.deleteTitle": "ลบ {name}",
   "provider.settings.deleteOn": "ปิด {name} และลบ CLI ที่ OpenBot ดาวน์โหลดมา บัญชี การลงชื่อเข้าใช้ และเอเจนต์ยังคงอยู่",
-  "provider.settings.deleteOff": "ลบ CLI ที่ OpenBot ดาวน์โหลดมาสำหรับ {name} ({size}) บัญชี การลงชื่อเข้าใช้ และเอเจนต์ยังคงอยู่",
+  "provider.settings.deleteOff": "ลบ CLI ที่ OpenBot ดาวน์โหลดมา ({size}) บัญชี การลงชื่อเข้าใช้ และเอเจนต์ยังคงอยู่",
   "provider.settings.removeDownloadFailed": "ลบไฟล์ที่ดาวน์โหลดไม่สำเร็จ",
   "provider.settings.endpoints": "ปลายทาง",
   "provider.settings.noEndpoints": "ไม่มีปลายทาง",

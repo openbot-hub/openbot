@@ -77,6 +77,7 @@ interface Turn {
 
 const turns: Turn[] = [];
 const limited = new Set<string>();
+const signedOut = new Set<AgentProvider>();
 let holdText: string | null = null;
 let limitTimers: Array<() => void> = [];
 let sequence = 0;
@@ -118,6 +119,7 @@ class StandIn extends EventEmitter<ClientEvents> implements AgentClient {
   #answer(method: string, params: DynamicRecord): unknown {
     switch (method) {
       case "account/read":
+        if (signedOut.has(this.provider)) return { account: null, requiresOpenaiAuth: true };
         return { account: { type: this.provider === "codex" ? "chatgpt" : "claude", email: "person@example.com" } };
       case "account/rateLimits/read":
         return { rateLimits: null, rateLimitsByLimitId: null };
@@ -431,6 +433,33 @@ try {
     setModel(pinned, { provider: "codex", model: MIDDLE, reasoningEffort: "low" });
     const notices = events.filter((event) => event.type === "usage-limit-reached");
     assert.deepEqual(notices, [], "The agent's chat shows no limit of a model that only a routine uses.");
+  });
+
+  await check("a sign-out moves only the runs on that provider to a backup model", async () => {
+    const waits = (provider: AgentProvider) =>
+      waitFor(`${provider} to need a sign-in`, () =>
+        service.getStatus().providers?.some((row) => row.id === provider && row.state === "sign-in-required"),
+      );
+    setModel(pinned, { provider: "claude", model: OPUS, reasoningEffort: "medium" });
+    await runCauseEffect(
+      service.updateAgent({
+        agentId,
+        backupModels: { automatic: true, order: [{ provider: "codex", model: MIDDLE, reasoningEffort: "medium" }] },
+      }),
+    );
+    signedOut.add("claude");
+    clients.get("claude")?.crash();
+    await waits("claude");
+    assert.deepEqual(await run(pinned, "PINNED"), [`codex ${MIDDLE} medium`]);
+    assert.equal(agent().model, BIG, "The agent stays on its own model.");
+    signedOut.delete("claude");
+    await runCauseEffect(service.refreshProvider("claude"));
+    await waitFor("Claude to be ready", () =>
+      service.getStatus().providers?.some((row) => row.id === "claude" && row.state === "available"),
+    );
+    assert.deepEqual(await run(pinned, "PINNED"), [`claude ${OPUS} medium`]);
+    await runCauseEffect(service.updateAgent({ agentId, backupModels: null }));
+    setModel(pinned, { provider: "codex", model: MIDDLE, reasoningEffort: "low" });
   });
 
   await check("a model that no provider offers, and another agent's routine, are refused", async () => {

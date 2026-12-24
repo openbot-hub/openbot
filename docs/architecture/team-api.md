@@ -770,6 +770,15 @@ status routes leave out `off`, so a client reads it from this list. The host ref
 provider (`acp`) with 400, and a provider that an agent uses or that is busy with 409 and the host's
 message. Without the capability a client hides the switch for that host.
 
+The optional `provider-download-v1` capability (protocol 10 only) adds
+`POST /v1/admin/provider-downloads/measure` and `POST /v1/admin/provider-downloads/remove` (`provider`).
+They are the Delete action of the host's provider CLIs in Server Settings > Providers. Only owners and
+admins can use them (else 403). Measure answers `bytes` and `versions` of the copies that Delete can
+remove now, which is 0 while the provider is on. Remove follows the rules of
+[the local Delete](providers.md): it keeps accounts, sign-ins and agents, and the host refuses it with
+409 and its own message while the provider is on or a download runs. A provider with no CLI that
+OpenBot downloads gets 400. Without the capability a client hides Delete for that host.
+
 The optional `routines-once-v1` capability (protocol 9 only) adds `POST /v1/routines-once/list`
 (`owner`), `POST /v1/routines-once/create` (`owner` and the routine, with a `once` schedule) and
 `POST /v1/routines-once/update` (`owner`, `id` and the changed fields). `owner` is

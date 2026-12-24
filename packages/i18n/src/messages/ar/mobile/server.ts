@@ -1780,6 +1780,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "تعذّر تحميل متغيرات {name}.",
   "mobile.server.environment.invalid": "صحّح الأسماء أولًا.",
   "mobile.server.providers.disconnect": "قطع الاتصال",
+  "mobile.server.providers.deleteTitle": "حذف {name}",
+  "mobile.server.providers.deleteBody":
+    "يحذف واجهة CLI التي نزّلها OpenBot لـ {name} ({size}). تبقى الحسابات وبيانات تسجيل الدخول والوكلاء.",
   "mobile.server.providers.disconnectTitle": "هل تريد قطع اتصال {name}؟",
   "mobile.server.providers.disconnectBody":
     "يسجّل OpenBot الخروج من {provider} على الخادم. ينتظر الوكلاء حتى تعيد الاتصال بـ {provider}.",
