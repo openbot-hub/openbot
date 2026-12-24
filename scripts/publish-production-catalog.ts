@@ -255,30 +255,34 @@ export async function unpublishedCatalogEntries(): Promise<string[]> {
         version: agent.version,
       })),
     ];
-    const [live, retired] = await Promise.all([
-      Promise.all(listings.map(async (listing) => ({ ...listing, liveVersion: await fetchLiveVersion(listing.path) }))),
+    const [published, retired] = await Promise.all([
+      Promise.all(listings.map(async (listing) => ({ ...listing, live: await fetchLiveListing(listing.path) }))),
       Promise.all(
         publication.retiredAgents.map(async (slug) => ({
           slug,
-          liveVersion: await fetchLiveVersion(`/v1/marketplace/agents/openbot-curated-agent-${slug}`),
+          live: await fetchLiveListing(`/v1/marketplace/agents/openbot-curated-agent-${slug}`),
         })),
       ),
     ]);
     return [
-      ...live.filter(({ liveVersion }) => liveVersion === null).map(({ label }) => `${label} (missing)`),
-      ...retired
-        .filter(({ liveVersion }) => liveVersion !== null)
-        .map(({ slug }) => `retired agent ${slug} (still listed)`),
-      ...live
-        .filter(({ liveVersion, version }) => liveVersion !== null && liveVersion < version)
-        .map(({ label }) => label),
+      ...published.filter(({ live }) => live === null).map(({ label }) => `${label} (missing)`),
+      ...retired.filter(({ live }) => live !== null).map(({ slug }) => `retired agent ${slug} (still listed)`),
+      ...published.filter(({ live, version }) => live !== null && live.version < version).map(({ label }) => label),
+      ...published
+        .filter(({ live, version }) => live !== null && live.version >= version && !live.verified)
+        .map(({ label }) => `${label} (not verified)`),
     ];
   } finally {
     await rm(temporaryRoot, { recursive: true, force: true });
   }
 }
 
-async function fetchLiveVersion(path: string): Promise<number | null> {
+interface LiveListing {
+  version: number;
+  verified: boolean;
+}
+
+async function fetchLiveListing(path: string): Promise<LiveListing | null> {
   const response = await fetch(new URL(path, productionApiUrl));
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`The live Marketplace answered ${path} with HTTP ${response.status}.`);
@@ -286,7 +290,7 @@ async function fetchLiveVersion(path: string): Promise<number | null> {
   if (!isDynamicRecord(value) || !isNumber(value.version)) {
     throw new Error(`The live Marketplace sent an invalid listing for ${path}.`);
   }
-  return value.version;
+  return { version: value.version, verified: value.verified === true };
 }
 
 async function verifyProductionAdmin(token: string): Promise<void> {
