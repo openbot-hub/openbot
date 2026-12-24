@@ -1149,8 +1149,8 @@ the token and does the platform work for the hosts:
   (`@openbot/contracts/discord-guild-grant`, on `host-grant.ts`) names the guild and holds no token.
   Another account gets `discord_guild_taken`.
 - **Install result.** For Slack and Discord, main sends `messaging:install-finished` (platform, server
-  and `accepted`) when the link of the newest connect of that server is used or refused
-  (`src/main/messaging-install-attempts.ts`). The return page opens the link itself and has a button
+  and `accepted`) when an install link is used, or when the link of the newest connect of that server is
+  refused (`src/main/messaging-install-attempts.ts`). The return page opens the link itself and has a button
   with the same link, so main reports only its first delivery. The web client reports the same result
   from its tab hand-off. The connect dialog shows an error for a refused link, and after 10 minutes
   with no result, which is the life of the account service's sign-in state.

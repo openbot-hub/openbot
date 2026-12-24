@@ -86,7 +86,7 @@ export function webHostMessaging(
     serverId: string,
     accepted: boolean,
   ) => {
-    if (newest.get(place(install.platform, serverId)) !== install.nonce) return;
+    if (!accepted && newest.get(place(install.platform, serverId)) !== install.nonce) return;
     for (const listener of [...listeners]) listener({ platform: install.platform, serverId, accepted });
   };
   const receive = (event: MessageEvent) => {
@@ -97,6 +97,7 @@ export function webHostMessaging(
     try {
       target = request(waiting.serverId);
     } catch {
+      reportFinished(install, waiting.serverId, false);
       return;
     }
     forget(install.nonce);

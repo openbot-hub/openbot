@@ -763,9 +763,12 @@ export function SlackConnectDialog(props: {
     limit = setTimeout(showFailed, CONNECT_LIMIT_MS);
     void props.onConnectWorkspace().then((result) => {
       if (current !== attempt) return;
+      if (result === "connected") {
+        showWaiting();
+        return;
+      }
       clearTimeout(limit);
-      if (result === "connected") showWaiting();
-      else if (result === "alreadyConnected") props.onClose();
+      if (result === "alreadyConnected") props.onClose();
       else if (result === "failed") showFailed();
       else setWaiting(false);
     });

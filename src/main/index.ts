@@ -1680,7 +1680,8 @@ function receiveMessagingInstall(link: Extract<DeepLink, { kind: "slack-workspac
   const platform = link.kind === "slack-workspace" ? "slack" : "discord";
   const attempt = current.messagingInstallAttempts.firstDelivery(platform, link.nonce);
   const reportFinished = (accepted: boolean) => {
-    if (!attempt || !current.messagingInstallAttempts.isNewest(attempt)) return;
+    if (!attempt) return;
+    if (!accepted && !current.messagingInstallAttempts.isNewest(attempt)) return;
     sendToRenderer(windowHolder.current, IPC_ENDPOINTS.messaging.installFinished, {
       platform,
       serverId: attempt.serverId,
