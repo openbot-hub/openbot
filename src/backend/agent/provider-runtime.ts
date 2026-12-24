@@ -931,6 +931,7 @@ export class ProviderRuntime implements ProviderPort {
       yield* this.refreshProvider(provider);
     } else {
       this.#resetRestarts(provider);
+      this.#tryInstalledCliAgain(provider);
       this.#startFailures.delete(provider);
       this.cancelProviderRestart(provider);
       this.#released.delete(provider);
@@ -2139,6 +2140,7 @@ export class ProviderRuntime implements ProviderPort {
     options: { automatic: boolean },
   ) {
     if (!options.automatic) {
+      for (const provider of this.#copyFallback) this.#tryInstalledCliAgain(provider);
       this.#startFailures.clear();
       forgetWindowsLookups();
     }
@@ -3688,6 +3690,7 @@ export class ProviderRuntime implements ProviderPort {
       }
       return this.status();
     }
+    this.#tryInstalledCliAgain(provider);
     this.#startFailures.delete(provider);
     if (!this.#clients.has(provider)) {
       if (this.#released.has(provider)) {
@@ -3985,7 +3988,6 @@ export class ProviderRuntime implements ProviderPort {
     const providers = BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter(
       (provider) => !this.#off.has(provider) && !(automatic && this.#startPaused(provider)),
     );
-    for (const provider of providers) this.#tryInstalledCliAgain(provider);
     yield* this.#connectTogether(providers);
     return this.status();
   }, Effect.uninterruptible);
