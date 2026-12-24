@@ -125,6 +125,17 @@ const listings: readonly ListingText[] = [
     ],
   },
   {
+    slug: "mnemoverse",
+    tagline: "marketplace.plugin.mnemoverse.tagline",
+    description: "marketplace.plugin.mnemoverse.description",
+    app: "marketplace.plugin.mnemoverse.app",
+    prompts: [
+      "marketplace.plugin.mnemoverse.prompt.recall",
+      "marketplace.plugin.mnemoverse.prompt.save",
+      "marketplace.plugin.mnemoverse.prompt.rate",
+    ],
+  },
+  {
     slug: "figma",
     tagline: "marketplace.plugin.figma.tagline",
     description: "marketplace.plugin.figma.description",
@@ -631,6 +642,7 @@ const AUTH_TEXT: Readonly<Record<string, AppTextKey>> = {
     "marketplace.plugin.obsidian.hint.apiKey",
   "Create a key at app.honcho.dev.": "marketplace.plugin.honcho.hint.apiKey",
   "Create a key on the Connect page of Hindsight Cloud.": "marketplace.plugin.hindsight.hint.apiKey",
+  "Create a key at console.mnemoverse.com.": "marketplace.plugin.mnemoverse.hint.apiKey",
   "In Omnisend, open Store settings > API keys and create a key.": "marketplace.plugin.omnisend.hint.apiKey",
 };
 
