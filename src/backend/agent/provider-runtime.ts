@@ -5288,7 +5288,7 @@ export class ProviderRuntime implements ProviderPort {
   #reportTurnCompleted(client: AgentClient, params: unknown): void {
     if (getRecord(params, "turn")?.handledCommand === true) return;
     const account = this.#clientAccount(client);
-    if (account) this.#providerAccounts?.foundConnected(account, client);
+    if (account && this.#providerAccounts) Effect.runFork(this.#providerAccounts.foundConnected(account, client));
   }
 
   #clientAccount(client: AgentClient): StoredProviderAccount | null {

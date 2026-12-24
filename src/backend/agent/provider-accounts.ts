@@ -859,26 +859,51 @@ export class ProviderAccounts {
     return message;
   }
 
-  foundConnected(account: StoredProviderAccount, client: AgentClient): void {
-    const signedIn = this.#clientSignIns.get(client);
-    if (
-      !signedIn ||
-      this.#clientGenerations.get(client) !== this.agentGeneration(account.id) ||
-      this.#signIns.has(account.id) ||
-      this.#removing.has(removalKey(account.provider, account.id)) ||
-      !this.#states.get(account.id)?.checkFailed
-    )
-      return;
-    this.#setConnected(account, signedIn, this.#usesKeyLogin(account));
+  foundConnected(account: StoredProviderAccount, client: AgentClient): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const signedIn = this.#clientSignIns.get(client);
+      const state = this.#states.get(account.id);
+      if (
+        !signedIn ||
+        !state?.checkFailed ||
+        !this.#isCurrentAgent(account.id, client) ||
+        this.#signIns.has(account.id) ||
+        this.#removing.has(removalKey(account.provider, account.id))
+      )
+        return Effect.void;
+      const listed = this.#models.has(account.id);
+      const checkedAt = listed ? Date.now() : state.checkedAt;
+      this.#setConnected(account, signedIn, this.#usesKeyLogin(account), checkedAt);
+      if (listed || relistsAfterStart(account.provider)) return Effect.void;
+      return this.#host.readModels(client).pipe(
+        Effect.flatMap((models) =>
+          this.#models.has(account.id) || !this.#isCurrentAgent(account.id, client)
+            ? Effect.void
+            : this.#storeModels(account, models),
+        ),
+        Effect.forkIn(this.#host.scope(), { startImmediately: true }),
+        Effect.asVoid,
+      );
+    });
   }
 
-  #setConnected(account: StoredProviderAccount, signedIn: SignedInAccount, usesApiKey: boolean): void {
+  #isCurrentAgent(accountId: string, client: AgentClient): boolean {
+    return this.#clientGenerations.get(client) === this.agentGeneration(accountId);
+  }
+
+  #setConnected(
+    account: StoredProviderAccount,
+    signedIn: SignedInAccount,
+    usesApiKey: boolean,
+    checkedAt = Date.now(),
+  ): void {
     this.#setState(account.id, {
       state: "connected",
       email: signedIn.email ?? null,
       organization: signedIn.organization ?? null,
       message: ownApiKeyNotice(signedIn),
       usesApiKey,
+      checkedAt,
     });
   }
 
@@ -1236,9 +1261,10 @@ export class ProviderAccounts {
   ): Effect.Effect<void> {
     this.#clientGenerations.set(client, generation);
     this.#clientSignIns.set(client, signedIn);
-    if (!this.#usesKey(account)) this.foundConnected(account, client);
-    if (!relistsAfterStart(account.provider)) return Effect.void;
-    return Effect.sleep(PARTIAL_LIST_RECHECK_MS).pipe(
+    const recovery = this.#usesKey(account) ? Effect.void : this.foundConnected(account, client);
+    if (!relistsAfterStart(account.provider)) return recovery;
+    return recovery.pipe(
+      Effect.andThen(Effect.sleep(PARTIAL_LIST_RECHECK_MS)),
       Effect.andThen(this.readAgentModels(account.provider, account.id, client)),
       Effect.forkIn(this.#host.scope(), { startImmediately: true }),
       Effect.asVoid,
@@ -1253,9 +1279,7 @@ export class ProviderAccounts {
     if (!relistsAfterStart(provider)) return Effect.void;
     return Effect.gen({ self: this }, function* () {
       const current = () =>
-        this.#host
-          .agentClients(provider, accountId)
-          .filter((client) => this.#clientGenerations.get(client) === this.agentGeneration(accountId));
+        this.#host.agentClients(provider, accountId).filter((client) => this.#isCurrentAgent(accountId, client));
       const client = started ?? current().at(-1);
       if (!client || !current().includes(client)) return;
       const models = yield* this.#host.readModels(client);
@@ -1580,7 +1604,7 @@ export class ProviderAccounts {
     return gate;
   }
 
-  #setState(accountId: string, patch: Partial<Omit<AccountState, "checkedAt">>): void {
+  #setState(accountId: string, patch: Partial<AccountState>): void {
     const current = this.#states.get(accountId);
     if (patch.state && patch.state !== current?.state)
       logger.info("A provider account changed state.", { accountId, from: current?.state ?? null, to: patch.state });
@@ -1591,7 +1615,7 @@ export class ProviderAccounts {
       message: patch.message !== undefined ? patch.message : (current?.message ?? null),
       usesApiKey: patch.usesApiKey ?? current?.usesApiKey ?? false,
       checkFailed: patch.checkFailed ?? false,
-      checkedAt: patch.state === "connected" || patch.state === "signed-out" ? Date.now() : (current?.checkedAt ?? 0),
+      checkedAt: patch.checkedAt ?? (patch.state === "signed-out" ? Date.now() : (current?.checkedAt ?? 0)),
     });
     this.#host.changed();
   }
