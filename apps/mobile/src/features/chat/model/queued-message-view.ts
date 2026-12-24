@@ -1,4 +1,4 @@
-import { type QueueDelivery, routineRunsTurn } from "@openbot/contracts/ipc";
+import { isRunningAgentRequest, type QueueDelivery, routineRunsTurn } from "@openbot/contracts/ipc";
 import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
 
 export function queuedMessagePreview(delivery: QueueDelivery, t: MobileTranslate): string {
@@ -20,15 +20,6 @@ export function queueWait(
   return deliveries.some((item) => item.turnId === activeTurnId && isRunningAgentRequest(item))
     ? QUEUE_WAITS.agent
     : null;
-}
-
-function isRunningAgentRequest({ sender, recipientAgentId, status, expectsReply }: QueueDelivery): boolean {
-  return (
-    sender.kind === "agent" &&
-    sender.agentId !== recipientAgentId &&
-    expectsReply !== false &&
-    (status === "starting" || status === "running")
-  );
 }
 
 interface QueueActionState {
