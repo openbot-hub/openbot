@@ -37,6 +37,7 @@ export function DashboardScreen(props: {
   pagesEnabled?: boolean | undefined;
   onOpenAgentChat?: ((agentId: string) => void) | undefined;
   modelPicker?: ((agentId: string) => DashboardModelPicker | undefined) | undefined;
+  macWindowControls?: boolean | undefined;
 }) {
   const levelsServerId = () => {
     const server = props.server;
@@ -113,6 +114,7 @@ export function DashboardScreen(props: {
         onUnpublishPage={pages.unpublish}
         onCopyPageLink={pages.copyLink}
         remoteContent={remoteChatContent.enabled(props.serverId)}
+        macWindowControls={props.macWindowControls}
         onOpenAgentChat={props.onOpenAgentChat}
         modelPicker={(agentId) => (access(agentId) === "manage" ? props.modelPicker?.(agentId) : undefined)}
         tabs={tabs}
@@ -187,6 +189,7 @@ function DesktopDashboard(props: { serverId: string; pagesEnabled: boolean }) {
       pagesEnabled={props.pagesEnabled}
       onOpenAgentChat={openAgentChat}
       modelPicker={modelPicker}
+      macWindowControls={platform.appInfo()?.platform === "darwin"}
     />
   );
 }

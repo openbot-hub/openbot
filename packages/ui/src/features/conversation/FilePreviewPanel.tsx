@@ -449,6 +449,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
         <Show when={!rawSource() && hasPage()}>
           <ChatVisual
             fill
+            fullScreenAction
             src={pageUrl() ?? undefined}
             html={pageHtml() ?? undefined}
             title={title()}

@@ -224,7 +224,7 @@ export type ChatVisualMessage =
   | { type: "size"; height: number }
   | { type: "open-link"; id: number | string; url: string }
   | { type: "open-file"; id: number | string; path: string }
-  | { type: "display-mode"; id: number | string; mode: ChatVisualDisplayMode }
+  | { type: "display-mode"; id: number | string; mode: ChatVisualDisplayMode; fill: boolean }
   | { type: "message"; id: number | string; text: string }
   | { type: "context"; id: number | string; text: string }
   | { type: "refused"; id: number | string }
@@ -296,7 +296,7 @@ export function parseChatVisualMessage(data: unknown): ChatVisualMessage | null 
     case CHAT_VISUAL_REQUEST_DISPLAY_MODE: {
       const id = requestId(data.id);
       return id !== null && isOneOf(DISPLAY_MODES, params.mode)
-        ? { type: "display-mode", id, mode: params.mode }
+        ? { type: "display-mode", id, mode: params.mode, fill: params.fill === true }
         : refused(id);
     }
     case CHAT_VISUAL_MESSAGE: {
@@ -380,6 +380,15 @@ function webUrl(value: string): string | null {
   }
 }
 
+const FULLSCREEN_STYLE = [
+  "[data-openbot-fullscreen]:not(:root){position:fixed!important;inset:0!important;margin:0!important;",
+  "box-sizing:border-box!important;width:100%!important;height:100%!important;min-width:0!important;",
+  "min-height:0!important;max-width:none!important;max-height:none!important;transform:none!important;",
+  "object-fit:contain;z-index:2147483647}",
+  "@layer openbot-fullscreen{[data-openbot-fullscreen][popover]{border:0;padding:0;color:inherit;background:transparent}",
+  "[data-openbot-fullscreen]::backdrop{background:#000}}",
+].join("");
+
 const BASE_STYLE = [
   ":root{color-scheme:dark;--background:transparent;--foreground:CanvasText;--muted-foreground:GrayText;",
   "--border:rgba(127,127,127,.3);--card:rgba(127,127,127,.12);--radius:12px;",
@@ -387,6 +396,7 @@ const BASE_STYLE = [
   "::-webkit-scrollbar{display:none}",
   "body{margin:0;color:var(--foreground);font:14px/1.5 var(--font-sans)}",
   "img:not(a img,button img,label img){cursor:zoom-in}",
+  FULLSCREEN_STYLE,
 ].join("");
 
 const STORAGE_STAND_IN_QUOTA = 5 * 1_024 * 1_024;
@@ -438,6 +448,48 @@ const send=(message)=>parentWindow.postMessage(Object.assign({jsonrpc:"2.0"},mes
 let nextId=1,displayMode="inline";
 const pending=new Map();
 const request=(method,params)=>new Promise((resolve,reject)=>{const id=nextId++;pending.set(id,{resolve,reject});send({id,method,params});});
+let fullscreenTarget=null;
+const fullscreenChanged=(target)=>{for(const type of ["fullscreenchange","webkitfullscreenchange"])(target.isConnected?target:document).dispatchEvent(new Event(type,{bubbles:true,composed:true}));};
+const markedSelector=(selector)=>String(selector).replace(/(\\\\?):(?:-webkit-full-screen|-moz-full-screen|fullscreen)(?![\\w-])/g,(match,escaped)=>escaped?match:"[data-openbot-fullscreen]");
+const adaptRules=(rules)=>{for(const rule of rules){try{
+if(rule.selectorText){const next=markedSelector(rule.selectorText);if(next!==rule.selectorText)rule.selectorText=next;}
+if(rule.styleSheet)adaptRules(rule.styleSheet.cssRules);else if(rule.cssRules)adaptRules(rule.cssRules);
+}catch{}}};
+const adaptScopes=(scopes)=>{for(const scope of scopes)for(const sheet of [...scope.styleSheets,...(scope.adoptedStyleSheets||[])]){try{adaptRules(sheet.cssRules);}catch{}}};
+const scopesOf=(target)=>{const scopes=target.shadowRoot?[target.shadowRoot]:[];for(let scope=target.getRootNode();scope;scope=scope.host&&scope.host.getRootNode())scopes.push(scope);return scopes;};
+const hasStyle=(node)=>node instanceof Element&&(node.matches("style")||node.querySelector("style")!==null);
+const adaptSelectorCalls=()=>{
+const restores=[];
+for(const [owner,names] of [[Element.prototype,["matches","closest","querySelector","querySelectorAll"]],[Document.prototype,["querySelector","querySelectorAll"]],[DocumentFragment.prototype,["querySelector","querySelectorAll"]]])for(const name of names){
+const native=owner[name],adapted=new Proxy(native,{apply:(target,self,args)=>Reflect.apply(target,self,args.map((selector)=>markedSelector(selector)))});
+owner[name]=adapted;
+restores.push(()=>{if(owner[name]===adapted)owner[name]=native;});
+}
+return()=>{for(const restore of restores)restore();};
+};
+let releaseScopes=null;
+const holdScopes=(target)=>{
+const scopes=scopesOf(target),own=target.getRootNode();
+adaptScopes(scopes);
+const restoreSelectorCalls=adaptSelectorCalls();
+const watcher=new MutationObserver((records)=>{if(records.some((record)=>record.target.nodeName==="STYLE"||[...record.addedNodes].some(hasStyle)))adaptScopes(scopes);});
+for(const scope of scopes)watcher.observe(scope,{childList:true,subtree:true});
+const loaded=(event)=>{if(event.target.nodeName==="LINK")adaptScopes(scopes);};
+document.addEventListener("load",loaded,true);
+let sheet;
+if(own!==document){sheet=new CSSStyleSheet();sheet.replaceSync(${JSON.stringify(FULLSCREEN_STYLE)});own.adoptedStyleSheets=[...own.adoptedStyleSheets,sheet];}
+releaseScopes=()=>{releaseScopes=null;restoreSelectorCalls();watcher.disconnect();document.removeEventListener("load",loaded,true);if(sheet)own.adoptedStyleSheets=own.adoptedStyleSheets.filter((other)=>other!==sheet);};
+};
+let lowerTarget=null;
+const raise=(target)=>{
+if(target===root||target===document.body||typeof target.showPopover!=="function"||target.matches(":popover-open,:modal"))return;
+const before=target.getAttribute("popover");
+const watcher=new MutationObserver(()=>{if(!target.matches(":popover-open"))void request("${CHAT_VISUAL_REQUEST_DISPLAY_MODE}",{mode:"inline"}).then(leaveFullscreen,leaveFullscreen);});
+lowerTarget=()=>{lowerTarget=null;watcher.disconnect();target.removeAttribute("popover");if(before!==null)target.setAttribute("popover",before);};
+try{target.setAttribute("popover","manual");target.showPopover();for(const scope of scopesOf(target))watcher.observe(scope,{childList:true,subtree:true});}catch{lowerTarget();}
+};
+const mark=(target,on)=>{try{if(on){target.setAttribute("data-openbot-fullscreen","");holdScopes(target);raise(target);}else{if(lowerTarget)lowerTarget();if(releaseScopes)releaseScopes();target.removeAttribute("data-openbot-fullscreen");}}catch{}};
+const leaveFullscreen=()=>{const target=fullscreenTarget;if(!target)return;fullscreenTarget=null;mark(target,false);fullscreenChanged(target);};
 addEventListener("message",(event)=>{
 const data=event.data;
 if(event.source!==parentWindow||!data||data.jsonrpc!=="2.0")return;
@@ -445,6 +497,7 @@ if(data.method==="${CHAT_VISUAL_HOST_CONTEXT_CHANGED}"){
 const params=data.params||{};
 apply(params.styles&&params.styles.variables);
 if(params.displayMode==="inline"||params.displayMode==="fullscreen")displayMode=params.displayMode;
+if(displayMode==="inline")leaveFullscreen();
 return;
 }
 const waiting=data.method===undefined&&pending.get(data.id);
@@ -460,6 +513,17 @@ requestFullscreen:()=>request("${CHAT_VISUAL_REQUEST_DISPLAY_MODE}",{mode:"fulls
 exitFullscreen:()=>request("${CHAT_VISUAL_REQUEST_DISPLAY_MODE}",{mode:"inline"}),
 get displayMode(){return displayMode;}
 });
+if(parentWindow!==window){
+const enterPageFullscreen=function(){const target=this;return !target.isConnected?Promise.reject(new TypeError("The element is not in the page.")):request("${CHAT_VISUAL_REQUEST_DISPLAY_MODE}",{mode:"fullscreen",fill:true}).then((result)=>{if(!result||result.mode!=="fullscreen")throw new TypeError("Full screen was refused.");displayMode="fullscreen";if(fullscreenTarget===target)return;const previous=fullscreenTarget;fullscreenTarget=target;if(previous){mark(previous,false);fullscreenChanged(previous);}mark(target,true);fullscreenChanged(target);});};
+const exitPageFullscreen=()=>fullscreenTarget?request("${CHAT_VISUAL_REQUEST_DISPLAY_MODE}",{mode:"inline"}).then(()=>{leaveFullscreen();}):Promise.reject(new TypeError("The page is not in full screen."));
+const define=(owner,name,descriptor)=>{try{Object.defineProperty(owner,name,Object.assign({configurable:true},descriptor));}catch{}};
+for(const name of ["requestFullscreen","webkitRequestFullscreen","webkitRequestFullScreen"])define(Element.prototype,name,{writable:true,value:enterPageFullscreen});
+for(const name of ["exitFullscreen","webkitExitFullscreen","webkitCancelFullScreen"])define(Document.prototype,name,{writable:true,value:exitPageFullscreen});
+const fullscreenElementIn=(scope)=>{let element=fullscreenTarget;while(element&&element.getRootNode()!==scope)element=element.getRootNode().host;return element||null;};
+for(const owner of [Document.prototype,ShadowRoot.prototype])for(const name of ["fullscreenElement","webkitFullscreenElement","webkitCurrentFullScreenElement"])define(owner,name,{get(){return fullscreenElementIn(this);}});
+for(const name of ["fullscreenEnabled","webkitFullscreenEnabled"])define(Document.prototype,name,{get:()=>true});
+for(const name of ["fullscreen","webkitIsFullScreen"])define(Document.prototype,name,{get:()=>fullscreenTarget!==null});
+}
 let lastHeight=-1;
 const report=()=>{const height=Math.ceil(root.getBoundingClientRect().height);if(height===lastHeight)return;lastHeight=height;send({method:"${CHAT_VISUAL_SIZE_CHANGED}",params:{height}});};
 new ResizeObserver(report).observe(root);
@@ -473,10 +537,11 @@ const escape=event.key==="Escape"&&displayMode==="fullscreen";
 if(!escape&&!event.metaKey&&!event.ctrlKey)return;
 const target=event.composedPath()[0];
 if(!escape&&target instanceof Element&&(fields.has(target.tagName)||target.isContentEditable))return;
+const forward=()=>send({method:"${CHAT_VISUAL_KEY_DOWN}",params:{key:event.key,code:event.code,metaKey:event.metaKey,ctrlKey:event.ctrlKey,shiftKey:event.shiftKey,altKey:event.altKey,modifierAltGraph:event.getModifierState("AltGraph")}});
+if(escape&&fullscreenTarget){event.preventDefault();event.stopImmediatePropagation();return forward();}
 const late=(next)=>{
 removeEventListener("keydown",late);
-if(next!==event||event.defaultPrevented)return;
-send({method:"${CHAT_VISUAL_KEY_DOWN}",params:{key:event.key,code:event.code,metaKey:event.metaKey,ctrlKey:event.ctrlKey,shiftKey:event.shiftKey,altKey:event.altKey,modifierAltGraph:event.getModifierState("AltGraph")}});
+if(next===event&&!event.defaultPrevented)forward();
 };
 addEventListener("keydown",late);
 setTimeout(()=>removeEventListener("keydown",late));

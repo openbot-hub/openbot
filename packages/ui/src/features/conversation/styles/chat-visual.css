@@ -50,7 +50,8 @@
   color: inherit;
 }
 
-.chat-visual-box-fill {
+.chat-visual-box-fill,
+.chat-visual-box-fill[popover]:not(:popover-open) {
   height: 100%;
 }
 
@@ -96,6 +97,24 @@
   min-height: 0;
   flex: 1;
   background: var(--openbot-bg-sidebar);
+}
+
+.chat-visual-box[data-whole-window]:popover-open {
+  padding: 0;
+}
+
+.chat-visual-box[data-whole-window]:popover-open > .chat-visual-surface {
+  width: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.chat-visual-box[data-whole-window]:popover-open .chat-visual-frame {
+  padding: 0;
+}
+
+.chat-visual-box[data-whole-window][data-mac-controls]:popover-open .message-preview-dialog-header {
+  padding-inline-start: calc(82px * var(--window-buttons-scale, 1));
 }
 
 .chat-visual-actions {

@@ -2738,9 +2738,23 @@ message that holds the page) at the start of the draft, so it shows as a quote c
 page's next context replaces it. The frame script reports the text that the user selects in the
 page, and the chat or the panel shows the Quote action of a chat selection over it. Quote, or the
 quote shortcut in the page, adds the text as a quote of the page file, so the chip opens the page in
-the side panel. In the chat, full screen puts the frame's
+the side panel. In the chat, in the side panel and on a dashboard page, full screen puts the frame's
 box in the top layer with the Popover API, so the frame does not load again; it exits before the app
-opens a dialog for the page. Only the renderer's allowlist of shortcuts (`chat-visual-shortcuts.ts`)
+opens a dialog for the page. The frame has no fullscreen permission, so the frame script replaces the
+standard Fullscreen API (`requestFullscreen`, `exitFullscreen`, `fullscreenElement`,
+`fullscreenEnabled`, `fullscreenchange` and the `webkit` forms) with `ui/request-display-mode`. A
+request from that API has `fill: true`, and the page then fills the whole window. The script marks
+the element with `data-openbot-fullscreen`, and the base styles make it fill the frame. An element
+inside the page also goes in the top layer of the frame as a manual popover, so an ancestor with a
+`transform` or a `backdrop-filter` does not hold it; the script restores its `popover` attribute on
+exit, and exits when the page removes the element. The browser does not match `:fullscreen` in this
+view, so the script changes `:fullscreen` and its prefixed forms to that attribute in the readable
+style sheets of the page and, only during full screen, in `matches`, `closest` and `querySelector`.
+These methods stay native at load, because jQuery 3.6 and older checks them. It cannot read a style
+sheet from another origin. The promise rejects when the app stays inline. Escape leaves this full screen,
+and the page does not get the key, as in a browser. A page without scripts gets no focus when full screen
+opens, so Escape reaches the app.
+Only the renderer's allowlist of shortcuts (`chat-visual-shortcuts.ts`)
 leaves the page, as a key event on the frame element. Mobile runs the
 page in its own react-native-webview `WebView` (`html-page-view.native.tsx`), in the chat at the agent's
 height with no touches, and on the preview screen. It gets the base styles and the app theme from

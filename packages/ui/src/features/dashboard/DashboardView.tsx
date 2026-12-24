@@ -100,6 +100,7 @@ export type DashboardViewProps = Readonly<{
   onUnpublishPage?: ((pageId: string) => void) | undefined;
   onCopyPageLink?: ((url: string) => void) | undefined;
   remoteContent?: boolean | undefined;
+  macWindowControls?: boolean | undefined;
   onOpenAgentChat?: ((agentId: string) => void) | undefined;
   modelPicker?: ((agentId: string) => DashboardModelPicker | undefined) | undefined;
   tabs?: DashboardPageTabs | undefined;
@@ -1079,6 +1080,7 @@ function DashboardPageArea(
           onOpenLink={props.onOpenLink}
           publishing={publishing()}
           remoteContent={props.remoteContent}
+          macWindowControls={props.macWindowControls}
           htmlSource={props.pageSource}
           actionsMount={props.actionsMount}
           modelPicker={props.modelPicker?.(props.page.agentId)}
