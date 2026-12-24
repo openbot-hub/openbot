@@ -209,6 +209,7 @@ export class ModelCatalog {
 
   readonly refresh = Effect.fn("ModelCatalog.refresh")(function* (this: ModelCatalog, scope?: ModelRefreshScope) {
     const timeouts = new Map<AgentProvider, unknown>();
+    const clients = new Map(BUILT_IN_PROVIDER_DRIVERS.map(({ id }) => [id, this.#options.client(id)]));
     const discovered = yield* Effect.forEach(
       BUILT_IN_PROVIDER_DRIVERS,
       ({ id: provider, catalog = {} }) =>
@@ -216,7 +217,7 @@ export class ModelCatalog {
           const previous = this.#models.filter((model) => model.provider === provider);
           if (scope && scope.provider !== provider)
             return { provider, models: previous, fresh: false, timedOut: false, failed: false };
-          const client = this.#options.client(provider);
+          const client = clients.get(provider);
           const signedOut = this.#options.isSignedOut(provider);
           if (catalog.hiddenWhenSignedOut && signedOut && !client)
             return { provider, models: [], fresh: false, timedOut: false, failed: false };
@@ -266,16 +267,22 @@ export class ModelCatalog {
         }),
       { concurrency: "unbounded" },
     );
+    const replaced = (provider: AgentProvider) => {
+      const client = this.#options.client(provider);
+      return client !== undefined && client !== clients.get(provider);
+    };
     const current = this.#models;
     this.#models = withPublicIds(
       discovered.flatMap((entry) =>
-        scope && entry.provider !== scope.provider
+        (scope && entry.provider !== scope.provider) || replaced(entry.provider)
           ? current.filter((model) => model.provider === entry.provider)
           : entry.models,
       ),
     );
     return {
-      fresh: new Set(discovered.filter((entry) => entry.fresh).map((entry) => entry.provider)),
+      fresh: new Set(
+        discovered.filter((entry) => entry.fresh && !replaced(entry.provider)).map((entry) => entry.provider),
+      ),
       timedOut: timeouts,
       failed: new Set(discovered.filter((entry) => entry.failed).map((entry) => entry.provider)),
       sourceChanged: discovered.some((entry) => "sourceChanged" in entry && entry.sourceChanged),
