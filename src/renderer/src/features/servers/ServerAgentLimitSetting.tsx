@@ -128,7 +128,7 @@ export function ServerAgentLimitSetting(
               <SelectTrigger size="sm" aria-labelledby="server-settings-agent-limit-label">
                 <SelectValue<AgentLimitChoice>>{() => label(agentLimitChoice(current().limit))}</SelectValue>
               </SelectTrigger>
-              <SelectContent class="server-settings-agent-limit-menu" mount={props.menuMount} />
+              <SelectContent mount={props.menuMount} />
             </Select>
           </ItemActions>
         )}

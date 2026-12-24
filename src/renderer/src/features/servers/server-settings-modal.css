@@ -622,10 +622,6 @@
   margin-top: var(--openbot-space-1);
 }
 
-.ui-select-content.server-settings-agent-limit-menu {
-  max-height: min(320px, calc(100dvh - 16px), var(--kb-popper-content-available-height, 320px));
-}
-
 .server-settings-credits-field {
   display: flex;
   align-items: center;
