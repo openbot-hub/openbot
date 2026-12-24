@@ -44,6 +44,7 @@ import { AGENT_THREAD_READS_CODECS } from "./agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CODECS } from "./agent-thread-replies-v1";
 import { AGENT_THREAD_REQUESTS_CODECS } from "./agent-thread-requests-v1";
 import { AGENT_THREAD_UNREAD_CODECS } from "./agent-thread-unread-v1";
+import { AGENT_THREADS_ARCHIVE_CODECS } from "./agent-threads-archive-v1";
 import { AGENT_THREADS_CODECS } from "./agent-threads-v1";
 import { AGENT_UPDATE_CODECS } from "./agent-update-v1";
 import { AGENT_USAGE_LIMIT_CODECS } from "./agent-usage-limit-v1";
@@ -116,6 +117,7 @@ import { HOST_KEY_ROTATION_CODECS } from "./host-key-rotation-v1";
 import { HOST_MEMBER_UPDATE_CODECS } from "./host-member-update-v1";
 import { HOST_PERSONALITY_CODECS } from "./host-personality-v1";
 import { HOST_RELEASE_CODECS } from "./host-release-v1";
+import { HOST_REMOTE_CONTROL_POLICY_CODECS } from "./host-remote-control-policy-v1";
 import { HOST_RESTART_CODECS } from "./host-restart-v1";
 import { HOST_SHARED_INSTRUCTIONS_CODECS } from "./host-shared-instructions-v1";
 import { HOST_SIGNAL_HOME_CODECS } from "./host-signal-home-v1";
@@ -151,6 +153,7 @@ import { MODEL_STEERING_CODECS } from "./model-steering-v1";
 import { MODEL_VISIBILITY_KEPT_CODECS } from "./model-visibility-kept-v1";
 import { MODEL_VISIBILITY_CODECS } from "./model-visibility-v1";
 import { NEAR_WALLET_CODECS } from "./near-wallet-v1";
+import { NEW_AGENT_SKILLS_CODECS } from "./new-agent-skills-v1";
 import { NOTIFICATION_RULES_CODECS } from "./notification-rules-v1";
 import { ONEPASSWORD_CONNECTOR_CODECS } from "./onepassword-connector-v1";
 import { OPENBOT_MCP_CODECS } from "./openbot-mcp-v1";
@@ -200,6 +203,7 @@ import { ROUTINE_CHECK_SCRIPTS_CODECS } from "./routine-check-scripts-v1";
 import { ROUTINE_END_TIMES_CODECS } from "./routine-end-times-v1";
 import { ROUTINE_FLOW_STOP_CODECS } from "./routine-flow-stop-v1";
 import { ROUTINE_FLOWS_CODECS } from "./routine-flows-v1";
+import { ROUTINE_MODELS_CODECS } from "./routine-models-v1";
 import { ROUTINE_PAUSE_REASONS_CODECS } from "./routine-pause-reasons-v1";
 import { ROUTINE_RECOVERY_CODECS } from "./routine-recovery-v1";
 import { ROUTINE_RESULTS_CODECS } from "./routine-results-v1";
@@ -313,10 +317,12 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...FOLLOW_UP_CONTROLS_CODECS,
   ...HOST_PERSONALITY_CODECS,
   ...HOST_SHARED_INSTRUCTIONS_CODECS,
+  ...HOST_REMOTE_CONTROL_POLICY_CODECS,
   ...HOST_KEY_ROTATION_CODECS,
   ...LOCAL_SERVERS_CODECS,
   ...AGENT_MEMORY_LIMIT_CODECS,
   ...AGENT_SKILL_LIMIT_CODECS,
+  ...NEW_AGENT_SKILLS_CODECS,
   ...RETENTION_CODECS,
   ...MEMORY_REVIEW_CODECS,
   ...SKILL_LEARNING_CODECS,
@@ -404,6 +410,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...PROVIDER_ACCOUNT_CODE_CODECS,
   ...GITHUB_SKILLS_CODECS,
   ...AGENT_ARCHIVED_THREADS_CODECS,
+  ...AGENT_THREADS_ARCHIVE_CODECS,
   ...AGENT_THREAD_QUEUE_CODECS,
   ...AGENT_THREAD_REQUESTS_CODECS,
   ...AGENT_ACTIVE_QUEUES_CODECS,
@@ -424,6 +431,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ROUTINE_RUN_PLACE_CODECS,
   ...ROUTINE_CHECK_SCRIPTS_CODECS,
   ...ROUTINE_END_TIMES_CODECS,
+  ...ROUTINE_MODELS_CODECS,
   ...ROUTINE_PAUSE_REASONS_CODECS,
   ...ROUTINE_RESULTS_CODECS,
   ...WEBHOOK_TESTS_CODECS,

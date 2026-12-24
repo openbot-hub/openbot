@@ -156,6 +156,7 @@ import {
   withWhatsAppWorkingMessages,
   DISCONNECTED_GITHUB_CONNECTOR,
   type GitHubConnectorStatus,
+  type RoutineModelChoice,
 } from "@openbot/contracts/ipc";
 import { mcpAccountUrl } from "@openbot/contracts/mcp-accounts";
 import { decodeMcpManagementState, MCP_LINK_CHECK_CAPABILITY } from "@openbot/contracts/openbot-mcp";
@@ -175,6 +176,11 @@ import {
   AGENT_ARCHIVED_THREADS_CAPABILITY,
   AGENT_ARCHIVED_THREADS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-archived-threads-v1";
+import {
+  AGENT_THREADS_ARCHIVE_CAPABILITY,
+  AGENT_THREADS_ARCHIVE_LIMIT,
+  AGENT_THREADS_ARCHIVE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import {
   AGENT_BACKUP_MODEL_EFFORT_CAPABILITY,
   AGENT_BACKUP_MODELS_CAPABILITY,
@@ -578,6 +584,10 @@ import {
   HOST_KEY_ROTATION_CAPABILITY,
   HOST_KEY_ROTATION_ROUTES,
 } from "@openbot/contracts/team-protocol/host-key-rotation-v1";
+import {
+  HOST_REMOTE_CONTROL_POLICY_CAPABILITY,
+  HOST_REMOTE_CONTROL_POLICY_ROUTES,
+} from "@openbot/contracts/team-protocol/host-remote-control-policy-v1";
 import { HOST_RESTART_CAPABILITY, HOST_RESTART_ROUTES } from "@openbot/contracts/team-protocol/host-restart-v1";
 import {
   HOST_SHARED_INSTRUCTIONS_CAPABILITY,
@@ -670,6 +680,7 @@ import {
   AGENT_PUBLISH_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-publish-v1";
 import { AGENT_SKILL_LIMIT_CAPABILITY, AGENT_SKILL_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
+import { NEW_AGENT_SKILLS_CAPABILITY, NEW_AGENT_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/new-agent-skills-v1";
 import { MEMORY_REVIEW_CAPABILITY, MEMORY_REVIEW_ROUTES } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY, MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
@@ -835,6 +846,7 @@ import {
   ROUTINE_END_TIMES_CAPABILITY,
   ROUTINE_END_TIMES_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
+import { ROUTINE_MODELS_CAPABILITY, ROUTINE_MODELS_ROUTES } from "@openbot/contracts/team-protocol/routine-models-v1";
 import { decodeEventRoutineRuns } from "@openbot/contracts/ipc-events";
 import { ROUTINE_QUIET_RUNS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-runs-v1";
 import {
@@ -1131,6 +1143,7 @@ import {
   mediaApprovalCreditsControl,
 } from "../src/main/media-approval-credits-preference-store";
 import { createAgentSkillLimitPreferenceStore } from "../src/main/agent-skill-limit-preference-store";
+import { createNewAgentSkillsStore } from "../src/main/new-agent-skills-store";
 import { MemoryReviewPreferenceStore } from "../src/main/memory-review-preference-store";
 import { ModelReleaseCatalog, ModelVisibility } from "../src/main/model-visibility";
 import { NearOperationError } from "../src/main/near-wallet-effects";
@@ -1150,6 +1163,7 @@ import {
   providerEnvironmentSecret,
 } from "../src/main/provider-environment-store";
 import { RemoteChatContentPreferenceStore } from "../src/main/remote-chat-content-preference-store";
+import { createRemoteControlPolicyStore } from "../src/main/remote-control-policy-store";
 import { downloadTransferInParts, uploadTransferInParts } from "../src/main/remote-instance-transfer-chunks";
 import { RemoteRequestError } from "../src/main/remote-server-errors";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
@@ -1998,6 +2012,7 @@ dashboardPages.bindRoutines(dashboardPageRoutines);
 
 const routineRecordTimes = { createdAt: "2026-11-01T08:00:00.000Z", updatedAt: "2026-11-01T08:00:00.000Z" };
 const mainChatRoutines = new Set(["routine-ada", "routine-hook", "routine-once"]);
+const routineModels = new Map<string, RoutineModelChoice>();
 let routineRecords: OwnedRoutineRecord[] = [
   {
     id: "routine-ada",
@@ -2569,6 +2584,12 @@ const fakeAgents: TeamApiAgents = {
     record("restoreMemory", input);
   },
   mainChatRoutineIds: () => mainChatRoutines,
+  listRoutineModels: () => [...routineModels].map(([routineId, model]) => ({ routineId, model })),
+  setRoutineModel: ({ routineId, model }) => {
+    if (model) routineModels.set(routineId, model);
+    else routineModels.delete(routineId);
+    return model;
+  },
   listRoutines: (agentId) =>
     routineRecords
       .filter((routine) => routine.ownerId === agentId && routine.trigger.kind === "schedule")
@@ -3186,6 +3207,12 @@ const fakeAgentTasks: TeamApiAgentTasks = {
       ],
       hasMore: input.before === null,
     };
+  },
+  archiveTasks: (input) => {
+    record("archiveTasks", input);
+    const taskIds = input.taskIds.filter((taskId) => taskId !== "task-running");
+    if (taskIds.length === 0) throw new Error(sourceText("error.backend.archiveThreadsInUse"));
+    return { taskIds };
   },
   readTaskPage: (input) => {
     record("readTaskPage", input);
@@ -4117,10 +4144,15 @@ const localServerList: { serverId: string; name: string; published: boolean }[] 
 const memoryReview = new MemoryReviewPreferenceStore(memoryReviewFile);
 const skillLimitFile = join(root, "agent-skill-limit.json");
 const skillLimit = createAgentSkillLimitPreferenceStore(skillLimitFile);
+const newAgentSkillsFile = join(root, "new-agent-skills.json");
+const newAgentSkills = createNewAgentSkillsStore(newAgentSkillsFile);
 const sharedInstructionsFile = join(root, "shared-instructions.json");
 const sharedInstructions = new ServerSharedInstructionsPreferenceStore(sharedInstructionsFile);
 const sharedInstructionsChanges: string[] = [];
 sharedInstructions.onChange((instructions) => sharedInstructionsChanges.push(instructions.rules));
+const remoteControlPolicyFile = join(root, "remote-control-policy.json");
+const remoteControlPolicy = createRemoteControlPolicyStore(remoteControlPolicyFile);
+let remoteControlAskAvailable = false;
 const GITHUB_COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const GITHUB_SKILL_FILES: Record<string, string> = {
   "skills/pdf/SKILL.md": "---\nname: pdf\ndescription: Read and fill PDF forms.\n---\n\n# PDF\n",
@@ -4166,7 +4198,26 @@ const githubSkillsAdmin: Pick<
   | "listLibrary"
   | "deleteLibrarySkills"
   | "localLibrary"
+  | "newAgentSkills"
+  | "setNewAgentSkill"
 > = {
+  newAgentSkills,
+  setNewAgentSkill: (input) =>
+    new SkillMarketplaceService(
+      {
+        requestAuthorized: unused("requestAuthorized"),
+        downloadAuthorized: unused("downloadAuthorized"),
+        resolveApiUrl: (value) => value,
+      },
+      () => agents,
+      () => Effect.void,
+      new LocalSkillLibrary(join(root, "skill-library"), () => agents),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      newAgentSkills,
+    ).setNewAgentSkill(input),
   localLibrary: new LocalSkillLibrary(join(root, "skill-library"), () => agents),
   listLibrary: () =>
     Effect.succeed([
@@ -4841,6 +4892,14 @@ try {
       memoryReview,
       skillLimit,
       sharedInstructions,
+      remoteControlPolicy: {
+        get: () => ({ ...remoteControlPolicy.get(), askAvailable: remoteControlAskAvailable }),
+        set: (policy) =>
+          remoteControlPolicy.set(policy).pipe(
+            Effect.map((saved) => ({ ...saved, askAvailable: remoteControlAskAvailable })),
+            Effect.mapError(({ cause }) => new RemoteWorkflowError({ cause })),
+          ),
+      },
       skillLearning,
       browsingMemory,
       remoteChatContent,
@@ -12077,6 +12136,69 @@ try {
   }
 
   {
+    const v10 = { protocol: TEAM_PROTOCOL_V10, capabilities: [NEW_AGENT_SKILLS_CAPABILITY] };
+    const { settings, update } = NEW_AGENT_SKILLS_ROUTES;
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    const start = await call("POST", settings, { ...v10, token: adaToken, json: {} });
+    check(
+      "the host advertises new-agent-skills-v1 to a protocol 10 peer only, and no skill is set at first",
+      list(field(compatibility.body, "capabilities")).includes(NEW_AGENT_SKILLS_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(NEW_AGENT_SKILLS_CAPABILITY) &&
+        start.status === 200 &&
+        isDeepStrictEqual(start.body, { skillIds: [] }),
+      summary(start),
+    );
+    const choice = { skillId: "skill-release-notes", enabled: true };
+    const oldClient = await call("POST", update, { ...v10, capabilities: [], token: adaToken, json: choice });
+    const memberRead = await call("POST", settings, { ...v10, token: bobToken, json: {} });
+    const memberSet = await call("POST", update, { ...v10, token: bobToken, json: choice });
+    const noFlag = await call("POST", update, { ...v10, token: adaToken, json: { skillId: choice.skillId } });
+    const goneSkill = await call("POST", update, {
+      ...v10,
+      token: adaToken,
+      json: { skillId: "local-skill-00000000-0000-4000-8000-000000000000", enabled: true },
+    });
+    check(
+      "an old client, a member, a request with no choice and a deleted library skill change nothing",
+      errorIs(oldClient, 400, sourceText("error.team.newAgentSkillsUnsupported")) &&
+        errorIs(memberRead, 403, sourceText("error.team.adminRequired")) &&
+        errorIs(memberSet, 403, sourceText("error.team.adminRequired")) &&
+        noFlag.status === 400 &&
+        errorIs(goneSkill, 409, sourceText("error.skill.localNotFound")) &&
+        !existsSync(newAgentSkillsFile),
+      [oldClient, memberRead, memberSet, noFlag, goneSkill].map(summary),
+    );
+    const on = await call("POST", update, { ...v10, token: adaToken, json: choice });
+    const again = await call("POST", update, { ...v10, token: adaToken, json: choice });
+    const reloaded = createNewAgentSkillsStore(newAgentSkillsFile);
+    await runCauseEffect(reloaded.load());
+    const off = await call("POST", update, { ...v10, token: adaToken, json: { ...choice, enabled: false } });
+    writeFileSync(newAgentSkillsFile, JSON.stringify({ version: 1, skillIds: "damaged" }));
+    const damaged = createNewAgentSkillsStore(newAgentSkillsFile);
+    await runCauseEffect(damaged.load());
+    rmSync(newAgentSkillsFile);
+    mkdirSync(join(newAgentSkillsFile, "in-the-way"), { recursive: true });
+    const unwritable = await call("POST", update, { ...v10, token: adaToken, json: choice });
+    rmSync(newAgentSkillsFile, { recursive: true });
+    check(
+      "a damaged file gives no skills and does not stop the start, and a file that cannot be written gives 500 with no host path",
+      isDeepStrictEqual(damaged.get(), { skillIds: [] }) &&
+        unwritable.status === 500 &&
+        !JSON.stringify(unwritable.body).includes(root),
+      summary(unwritable),
+    );
+    check(
+      "an admin adds a skill to new agents one time, a restart keeps it, and the admin takes it off",
+      on.status === 200 &&
+        isDeepStrictEqual(again.body, { skillIds: [choice.skillId] }) &&
+        isDeepStrictEqual(reloaded.get().skillIds, [choice.skillId]) &&
+        isDeepStrictEqual(off.body, { skillIds: [] }),
+      [summary(on), summary(again), summary(off)],
+    );
+  }
+
+  {
     const capabilities = [HOST_SHARED_INSTRUCTIONS_CAPABILITY];
     const shared = { enabled: true, aboutUser: "I am Ada, an editor in Warsaw.", rules: "Write in British English." };
     const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
@@ -12193,6 +12315,102 @@ try {
         withoutCardsExcluded === true,
       [summary(withCards), withCardsExcluded, summary(withoutCards), withoutCardsExcluded],
     );
+  }
+
+  {
+    const capabilities = [HOST_REMOTE_CONTROL_POLICY_CAPABILITY];
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    check(
+      "the host advertises host-remote-control-policy-v1 on protocol 10 only",
+      list(field(compatibility.body, "capabilities")).includes(HOST_REMOTE_CONTROL_POLICY_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(HOST_REMOTE_CONTROL_POLICY_CAPABILITY),
+      [summary(compatibility), summary(older)],
+    );
+    const unsupported = await call("POST", HOST_REMOTE_CONTROL_POLICY_ROUTES.settings, {
+      token: owner.sessionToken,
+      json: {},
+    });
+    check(
+      "the remote control policy routes without the capability get 400 controlUnavailable",
+      errorIs(unsupported, 400, sourceText("error.remote.controlUnavailable")),
+      summary(unsupported),
+    );
+    const adminRead = await call("POST", HOST_REMOTE_CONTROL_POLICY_ROUTES.settings, {
+      token: adaToken,
+      json: {},
+      capabilities,
+    });
+    const adminSet = await call("POST", HOST_REMOTE_CONTROL_POLICY_ROUTES.update, {
+      token: adaToken,
+      json: { access: "members", askOnHost: false },
+      capabilities,
+    });
+    const memberSet = await call("POST", HOST_REMOTE_CONTROL_POLICY_ROUTES.update, {
+      token: bobToken,
+      json: { access: "members", askOnHost: false },
+      capabilities,
+    });
+    check(
+      "an admin and a member cannot read or set the remote control policy, and nothing is saved",
+      errorIs(adminRead, 403, sourceText("error.team.ownerRequired")) &&
+        errorIs(adminSet, 403, sourceText("error.team.ownerRequired")) &&
+        errorIs(memberSet, 403, sourceText("error.team.ownerRequired")) &&
+        !existsSync(remoteControlPolicyFile),
+      [summary(adminRead), summary(adminSet), summary(memberSet)],
+    );
+    const ownerRead = await call("POST", HOST_REMOTE_CONTROL_POLICY_ROUTES.settings, {
+      token: owner.sessionToken,
+      json: {},
+      capabilities,
+    });
+    check(
+      "the owner reads the default policy and that this host cannot ask",
+      ownerRead.status === 200 &&
+        isDeepStrictEqual(ownerRead.body, { access: "members", askOnHost: false, askAvailable: false }),
+      summary(ownerRead),
+    );
+    const saved = await call("POST", HOST_REMOTE_CONTROL_POLICY_ROUTES.update, {
+      token: owner.sessionToken,
+      json: { access: "admins", askOnHost: false },
+      capabilities,
+    });
+    const askRefused = await call("POST", HOST_REMOTE_CONTROL_POLICY_ROUTES.update, {
+      token: owner.sessionToken,
+      json: { access: "owner", askOnHost: true },
+      capabilities,
+    });
+    const reloaded = createRemoteControlPolicyStore(remoteControlPolicyFile);
+    await runCauseEffect(reloaded.load());
+    check(
+      "the owner limits control to admins, a restart reads it, and the host refuses the question that it cannot ask",
+      saved.status === 200 &&
+        isDeepStrictEqual(saved.body, { access: "admins", askOnHost: false, askAvailable: false }) &&
+        errorIs(askRefused, 400, sourceText("error.remote.controlAskUnavailable")) &&
+        isDeepStrictEqual(reloaded.get(), { access: "admins", askOnHost: false }),
+      [summary(saved), summary(askRefused)],
+    );
+    remoteControlAskAvailable = true;
+    await runCauseEffect(remoteControlPolicy.set({ access: "admins", askOnHost: true }));
+    const turnOff = await call("POST", HOST_REMOTE_CONTROL_POLICY_ROUTES.update, {
+      token: owner.sessionToken,
+      json: { access: "admins", askOnHost: false },
+      capabilities,
+    });
+    const narrowed = await call("POST", HOST_REMOTE_CONTROL_POLICY_ROUTES.update, {
+      token: owner.sessionToken,
+      json: { access: "owner", askOnHost: true },
+      capabilities,
+    });
+    check(
+      "a host that asks keeps the question when the owner turns it off from another device, and still saves an access change",
+      errorIs(turnOff, 403, sourceText("error.remote.controlAskLocalOnly")) &&
+        narrowed.status === 200 &&
+        isDeepStrictEqual(narrowed.body, { access: "owner", askOnHost: true, askAvailable: true }) &&
+        isDeepStrictEqual(remoteControlPolicy.get(), { access: "owner", askOnHost: true }),
+      [summary(turnOff), summary(narrowed)],
+    );
+    remoteControlAskAvailable = false;
   }
 
   {
@@ -14647,6 +14865,55 @@ try {
       "an unknown agent gets 404 and reads nothing",
       errorIs(missing, 404, sourceText("error.team.agentNotFound")) && callsOf("listArchivedTasks").length === 2,
       summary(missing),
+    );
+  }
+
+  {
+    const path = AGENT_THREADS_ARCHIVE_ROUTES.archive;
+    const v10 = { capabilities: [AGENT_THREADS_ARCHIVE_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    check(
+      "the host advertises agent-threads-archive-v1 to a protocol 10 peer only",
+      list(field(compatibility.body, "capabilities")).includes(AGENT_THREADS_ARCHIVE_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(AGENT_THREADS_ARCHIVE_CAPABILITY),
+      [summary(compatibility), summary(older)],
+    );
+    const input = { agentId: "agent-ada", taskIds: ["task-one", "task-running"] };
+    const unsupported = await call("POST", path, { token: bobToken, json: input });
+    const missing = await call("POST", path, { token: bobToken, ...v10, json: { ...input, agentId: "agent-none" } });
+    const extra = await call("POST", path, { token: bobToken, ...v10, json: { ...input, force: true } });
+    const tooMany = await call("POST", path, {
+      token: bobToken,
+      ...v10,
+      json: { ...input, taskIds: Array.from({ length: AGENT_THREADS_ARCHIVE_LIMIT + 1 }, (_, index) => `task-${index}`) },
+    });
+    check(
+      "thread archive refuses a peer without the capability, an unknown agent, an unknown field and a long list",
+      errorIs(unsupported, 400, sourceText("error.backend.threadRemoteUnsupported")) &&
+        errorIs(missing, 404, sourceText("error.team.agentNotFound")) &&
+        extra.status === 400 &&
+        tooMany.status === 400 &&
+        callsOf("archiveTasks").length === 0,
+      [summary(unsupported), summary(missing), summary(extra), summary(tooMany)],
+    );
+    const done = await call("POST", path, { token: bobToken, ...v10, json: input });
+    check(
+      "a member archives threads in one request, and gets the threads that the host archived",
+      done.status === 200 &&
+        isDeepStrictEqual(field(done.body, "taskIds"), ["task-one"]) &&
+        isDeepStrictEqual(callsOf("archiveTasks"), [[input]]),
+      [summary(done), callsOf("archiveTasks")],
+    );
+    const inUse = await call("POST", path, {
+      token: bobToken,
+      ...v10,
+      json: { agentId: "agent-ada", taskIds: ["task-running"] },
+    });
+    check(
+      "thread archive says so when each thread is in use again",
+      errorIs(inUse, 409, sourceText("error.backend.archiveThreadsInUse")),
+      summary(inUse),
     );
   }
 
@@ -24156,6 +24423,91 @@ try {
       [summary(gone), summary(missing)],
     );
     routineRecords = unchanged;
+  }
+
+  {
+    const capabilities = [AGENT_HIDDEN_CAPABILITY, ROUTINE_MODELS_CAPABILITY];
+    const small = { provider: "codex", model: "gpt-6-luna", reasoningEffort: "low" } as const;
+    routineModels.set("routine-ada", small);
+    routineModels.set("routine-hook", { provider: "claude", model: "claude-opus-5-5" });
+    const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    check(
+      "the host advertises routine-models-v1 to a protocol 10 peer and not to a protocol 9 peer",
+      list(field(compatibility.body, "capabilities")).includes(ROUTINE_MODELS_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(ROUTINE_MODELS_CAPABILITY),
+      [summary(compatibility), summary(older)],
+    );
+    const send = (path: string, token: string, json: object) => call("POST", path, { token, json, capabilities });
+    const unsupported = await call("POST", ROUTINE_MODELS_ROUTES.list, {
+      token: bobToken,
+      json: { agentId: "agent-ada" },
+    });
+    check(
+      "the routine model routes without the capability get 400 routineModelsUnsupported",
+      errorIs(unsupported, 400, sourceText("error.team.routineModelsUnsupported")),
+      summary(unsupported),
+    );
+    const member = await send(ROUTINE_MODELS_ROUTES.list, bobToken, { agentId: "agent-ada" });
+    const admin = await send(ROUTINE_MODELS_ROUTES.list, adaToken, { agentId: "agent-ada" });
+    check(
+      "a member reads the models of the schedule routines, and an admin also reads the webhook routines",
+      isDeepStrictEqual(member.body, { routines: [{ routineId: "routine-ada", model: small }] }) &&
+        isDeepStrictEqual(admin.body, {
+          routines: [
+            { routineId: "routine-ada", model: small },
+            { routineId: "routine-hook", model: { provider: "claude", model: "claude-opus-5-5" } },
+          ],
+        }),
+      [summary(member), summary(admin)],
+    );
+    accessLevels = { revision: 311, everyone: { "agent-ada": "view" }, roles: [] };
+    const viewerSet = await send(ROUTINE_MODELS_ROUTES.set, bobToken, {
+      agentId: "agent-ada",
+      routineId: "routine-ada",
+      model: null,
+    });
+    accessLevels = { revision: 312, everyone: {}, roles: [] };
+    const cleared = await send(ROUTINE_MODELS_ROUTES.set, adaToken, {
+      agentId: "agent-ada",
+      routineId: "routine-ada",
+      model: null,
+    });
+    const kept = routineModels.has("routine-ada");
+    const saved = await send(ROUTINE_MODELS_ROUTES.set, adaToken, {
+      agentId: "agent-ada",
+      routineId: "routine-ada",
+      model: small,
+    });
+    check(
+      "a member who can only view the agent gets 403 on set, and an admin clears and sets a model",
+      viewerSet.status === 403 &&
+        isDeepStrictEqual(cleared.body, { model: null }) &&
+        !kept &&
+        isDeepStrictEqual(saved.body, { model: small }) &&
+        isDeepStrictEqual(routineModels.get("routine-ada"), small),
+      [summary(viewerSet), summary(cleared), summary(saved)],
+    );
+    const invalid = await send(ROUTINE_MODELS_ROUTES.set, adaToken, {
+      agentId: "agent-ada",
+      routineId: "routine-ada",
+      model: { provider: "codex", model: "not a model" },
+    });
+    const gone = await send(ROUTINE_MODELS_ROUTES.set, adaToken, {
+      agentId: "agent-ada",
+      routineId: "routine-none",
+      model: null,
+    });
+    const missing = await send(ROUTINE_MODELS_ROUTES.list, adaToken, { agentId: "agent-none" });
+    check(
+      "an invalid model gets 400, an unknown routine gets 404 routineGone, and an unknown agent gets 404",
+      invalid.status === 400 &&
+        errorIs(gone, 404, sourceText("error.backend.routineGone")) &&
+        errorIs(missing, 404, sourceText("error.team.agentNotFound")) &&
+        isDeepStrictEqual(routineModels.get("routine-ada"), small),
+      [summary(invalid), summary(gone), summary(missing)],
+    );
+    routineModels.clear();
   }
 
   {

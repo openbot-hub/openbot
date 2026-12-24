@@ -369,6 +369,8 @@ export const messages = {
     "Ten dostawca potrzebuje IPv6, a IPv6 jest wyłączone na tym komputerze. Włącz IPv6 i spróbuj ponownie. W WSL usuń ipv6.disable=1 z .wslconfig i uruchom wsl --shutdown.",
   "error.provider.windowsBlocked":
     "Ustawienia zabezpieczeń systemu Windows, takie jak Inteligentna kontrola aplikacji, nie pozwoliły uruchomić tego dostawcy. Użyj innego dostawcy.",
+  "error.provider.windowsBlockedStart":
+    "System Windows lub program zabezpieczający na komputerze, na którym działa OpenBot, mógł nie pozwolić uruchomić {provider}, na przykład Inteligentna kontrola aplikacji lub program antywirusowy. Spróbuj ponownie. Jeśli znów się nie uda, użyj innego dostawcy.",
   "error.provider.windowsBlockedUpdate":
     "System Windows lub program zabezpieczający na tym komputerze, taki jak Inteligentna kontrola aplikacji lub program antywirusowy, zablokował plik nowej wersji {provider}. OpenBot nadal używa obecnej wersji.",
   "error.provider.opencodeDatabaseNewer":
@@ -833,6 +835,8 @@ export const messages = {
     "OpenBot nie połączył się z dostawcą modelu. Sprawdź połączenie sieciowe komputera, na którym działa OpenBot, a potem spróbuj ponownie.\n{detail}",
   "error.provider.piToolInvalid": "Narzędzie zwróciło nieprawidłowy wynik.",
   "error.provider.piSignIn": "Użyj /login w Pi na komputerze hosta. Zamknij Pi po zakończeniu logowania.",
+  "error.provider.piSetup":
+    "Pi nie ma jeszcze modelu. Otwórz Dostawcy (na serwerze: Ustawienia serwera > Dostawcy), otwórz „Własny dostawca”, kliknij „Dodaj” i ustaw „Działa w” na Pi. Na serwerze robi to właściciel lub administrator w aplikacji desktopowej lub webowej. Możesz też użyć /login w Pi na komputerze hosta. Zamknij Pi po zakończeniu logowania.",
   "error.provider.museBusy": "Sesja Muse Code jest zajęta.",
   "error.provider.museStopped": "Klient Muse Code nie działa.",
   "error.provider.museUnexpectedProvider": "Muse Code zwrócił nieoczekiwanego dostawcę modelu.",

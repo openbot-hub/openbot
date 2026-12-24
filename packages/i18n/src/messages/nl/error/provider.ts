@@ -376,6 +376,8 @@ export const messages = {
     "Deze aanbieder heeft IPv6 nodig, en IPv6 staat uit op deze computer. Zet IPv6 aan en probeer het opnieuw. Verwijder in WSL ipv6.disable=1 uit .wslconfig en voer wsl --shutdown uit.",
   "error.provider.windowsBlocked":
     "Windows-beveiligingsinstellingen, zoals Slim app-beheer, hebben het starten van deze provider verhinderd. Gebruik een andere provider.",
+  "error.provider.windowsBlockedStart":
+    "Windows of een beveiligingsprogramma op de computer waarop OpenBot draait, heeft mogelijk het starten van {provider} verhinderd, bijvoorbeeld Slim app-beheer of een antivirusprogramma. Probeer het opnieuw. Gebruik een andere provider als het weer mislukt.",
   "error.provider.windowsBlockedUpdate":
     "Windows of een beveiligingsprogramma op deze computer, zoals Slim app-beheer of een antivirusprogramma, heeft een bestand van de nieuwe versie van {provider} geblokkeerd. OpenBot blijft de huidige versie gebruiken.",
   "error.provider.opencodeDatabaseNewer":
@@ -842,6 +844,8 @@ export const messages = {
     "OpenBot kon geen verbinding maken met de modelaanbieder. Controleer de netwerkverbinding van de computer waarop OpenBot draait en probeer het opnieuw.\n{detail}",
   "error.provider.piToolInvalid": "De tool gaf een ongeldig resultaat terug.",
   "error.provider.piSignIn": "Gebruik /login in Pi op de hostcomputer. Sluit Pi als het inloggen klaar is.",
+  "error.provider.piSetup":
+    "Pi heeft nog geen model. Open Aanbieders (Serverinstellingen > Aanbieders op een server), open ‘Eigen aanbieder’, klik op ‘Toevoegen’ en zet ‘Draait op’ op Pi. Op een server doet een eigenaar of beheerder dit in de desktop- of webapp. Je kunt ook /login in Pi op de hostcomputer gebruiken. Sluit Pi als het inloggen klaar is.",
   "error.provider.museBusy": "De Muse Code-sessie is bezet.",
   "error.provider.museStopped": "De Muse Code-client draait niet.",
   "error.provider.museUnexpectedProvider": "Muse Code gaf een onverwachte modelaanbieder terug.",

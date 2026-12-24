@@ -73,6 +73,7 @@ import { AGENT_THREAD_REPLIES_CAPABILITY } from "./agent-thread-replies-v1";
 import { AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY } from "./agent-thread-requests-events-v1";
 import { AGENT_THREAD_REQUESTS_CAPABILITY } from "./agent-thread-requests-v1";
 import { AGENT_THREAD_UNREAD_CAPABILITY } from "./agent-thread-unread-v1";
+import { AGENT_THREADS_ARCHIVE_CAPABILITY } from "./agent-threads-archive-v1";
 import { AGENT_THREADS_CAPABILITY } from "./agent-threads-v1";
 import { AGENT_TURN_RETRY_CAPABILITY } from "./agent-turn-retry-v1";
 import { AGENT_UPDATE_CAPABILITY } from "./agent-update-v1";
@@ -210,6 +211,7 @@ import { HOST_KEY_ROTATION_CAPABILITY } from "./host-key-rotation-v1";
 import { HOST_MEMBER_UPDATE_CAPABILITY } from "./host-member-update-v1";
 import { HOST_PERSONALITY_CAPABILITY } from "./host-personality-v1";
 import { HOST_RELEASE_CAPABILITY } from "./host-release-v1";
+import { HOST_REMOTE_CONTROL_POLICY_CAPABILITY } from "./host-remote-control-policy-v1";
 import { HOST_RESTART_CAPABILITY } from "./host-restart-v1";
 import { HOST_SHARED_INSTRUCTIONS_CAPABILITY } from "./host-shared-instructions-v1";
 import { HOST_SIGNAL_HOME_CAPABILITY } from "./host-signal-home-v1";
@@ -261,6 +263,7 @@ import { MODEL_VISIBILITY_KEPT_CAPABILITY } from "./model-visibility-kept-v1";
 import { MODEL_VISIBILITY_CAPABILITY } from "./model-visibility-v1";
 import { TEAM_NEAR_PAYMENT_CAPABILITY } from "./near-payment-v1";
 import { NEAR_WALLET_CAPABILITY } from "./near-wallet-v1";
+import { NEW_AGENT_SKILLS_CAPABILITY } from "./new-agent-skills-v1";
 import { NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY, NOTIFICATION_RULES_CAPABILITY } from "./notification-rules-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "./onepassword-connector-v1";
 import { OPENBOT_CREDITS_EVENTS_CAPABILITY } from "./openbot-credits-events-v1";
@@ -331,6 +334,7 @@ import { ROUTINE_CHECK_SCRIPTS_CAPABILITY } from "./routine-check-scripts-v1";
 import { ROUTINE_END_TIMES_CAPABILITY } from "./routine-end-times-v1";
 import { ROUTINE_FLOW_STOP_CAPABILITY } from "./routine-flow-stop-v1";
 import { ROUTINE_FLOWS_CAPABILITY } from "./routine-flows-v1";
+import { ROUTINE_MODELS_CAPABILITY } from "./routine-models-v1";
 import { ROUTINE_PAUSE_REASONS_CAPABILITY } from "./routine-pause-reasons-v1";
 import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "./routine-quiet-answers-v1";
 import { ROUTINE_QUIET_RUNS_CAPABILITY } from "./routine-quiet-runs-v1";
@@ -655,6 +659,7 @@ export {
   MODEL_SWITCH_ERROR_CAPABILITY,
   MODEL_VISIBILITY_CAPABILITY,
   NEAR_WALLET_CAPABILITY,
+  NEW_AGENT_SKILLS_CAPABILITY,
   ONEPASSWORD_CONNECTOR_CAPABILITY,
   OPENBOT_CREDITS_EVENTS_CAPABILITY,
   OPENBOT_MCP_CAPABILITY,
@@ -696,6 +701,7 @@ export {
   ROUTINE_END_TIMES_CAPABILITY,
   ROUTINE_FLOW_STOP_CAPABILITY,
   ROUTINE_FLOWS_CAPABILITY,
+  ROUTINE_MODELS_CAPABILITY,
   ROUTINE_PAUSE_REASONS_CAPABILITY,
   ROUTINE_QUIET_ANSWERS_CAPABILITY,
   ROUTINE_RECOVERY_CAPABILITY,
@@ -1206,6 +1212,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [HOST_SHARED_INSTRUCTIONS_CAPABILITY, V10],
   [CREDITS_HOLD_OWN_CAPABILITY, V10],
   [AGENT_THREAD_UNREAD_CAPABILITY, V10],
+  [AGENT_THREADS_ARCHIVE_CAPABILITY, V10],
   [USAGE_LIMIT_EVENT_CAPABILITY, V10],
   [GOOGLE_APPS_USAGE_CAPABILITY, V10],
   [GEMINI_LIVE_VOICE_CAPABILITY, V10],
@@ -1269,6 +1276,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [DASHBOARD_SPARKLINE_CAPABILITY, V10],
   [DASHBOARD_REFRESH_CAPABILITY, V10],
   [ROUTINE_END_TIMES_CAPABILITY, V10],
+  [ROUTINE_MODELS_CAPABILITY, V10],
   [AGENT_FIRST_REQUEST_CAPABILITY, V10],
   [STUDIO_HISTORY_CAPABILITY, V10],
   [STUDIO_SHARE_CAPABILITY, V10],
@@ -1317,6 +1325,8 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_WORKING_LIST_CAPABILITY, V10],
   [AGENT_TASK_STEPS_CAPABILITY, V10],
   [PROVIDER_DOWNLOAD_CAPABILITY, V10],
+  [HOST_REMOTE_CONTROL_POLICY_CAPABILITY, V10],
+  [NEW_AGENT_SKILLS_CAPABILITY, V10],
   [LIVE_VOICE_LANGUAGES_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 

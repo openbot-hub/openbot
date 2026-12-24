@@ -50,7 +50,9 @@ import type {
   AnswerWhatsAppRequestInput,
   ApplyAgentImportInput,
   ApplyInstanceTransferInput,
+  ArchiveAgentTasksInput,
   ArchivedAgentMemory,
+  ArchivedAgentTaskIds,
   AskSideQuestionInput,
   AvatarColor,
   AvatarHue,
@@ -102,6 +104,7 @@ import type {
   HostMemoryReview,
   HostMessagingConnectInput,
   HostMessagingWorkspaceInput,
+  HostNewAgentSkills,
   HostPersonality,
   HostProviderAccounts,
   HostReleaseStatus,
@@ -165,6 +168,8 @@ import type {
   RoutineCalendar,
   RoutineCalendarInput,
   RoutineCalendarOwner,
+  RoutineModelChoice,
+  RoutineModelEntry,
   RoutineResultConnectionOption,
   RoutineResultDestination,
   RoutineResultRoutineInput,
@@ -186,8 +191,10 @@ import type {
   SetMcpAccessInput,
   SetMessagePinnedInput,
   SetMessagingEnabledInput,
+  SetNewAgentSkillInput,
   SetNotificationDefaultsInput,
   SetNotificationExceptionInput,
+  SetRoutineModelInput,
   SetRoutineResultDestinationInput,
   SetWhatsAppFailureNoticesInput,
   SetWhatsAppGroupEveryMessageInput,
@@ -546,6 +553,9 @@ export interface MobileWorkspaceContextValue {
   canManageAgentSkillLimit: (serverId: string) => boolean;
   loadAgentSkillLimit: (serverId: string) => Promise<HostAgentSkillLimit>;
   setAgentSkillLimit: (limit: number, serverId: string) => Promise<HostAgentSkillLimit>;
+  canChooseNewAgentSkills: (serverId: string) => boolean;
+  loadNewAgentSkills: (serverId: string) => Promise<HostNewAgentSkills>;
+  setNewAgentSkill: (input: SetNewAgentSkillInput, serverId: string) => Promise<HostNewAgentSkills>;
   canManageMediaApprovalCredits: (serverId: string) => boolean;
   loadMediaApprovalCredits: (serverId: string) => Promise<MediaApprovalCreditsSetting>;
   setMediaApprovalCredits: (
@@ -759,6 +769,8 @@ export interface MobileWorkspaceContextValue {
   canManageRoutineCheckScripts: (serverId: string) => boolean;
   loadRoutineCheckScripts: (agentId: string, serverId: string) => Promise<RoutineCheckScriptEntry[]>;
   removeRoutineCheckScript: (agentId: string, routineId: string, serverId: string) => Promise<void>;
+  loadRoutineModels: (agentId: string, serverId: string) => Promise<RoutineModelEntry[]>;
+  setRoutineModel: (input: SetRoutineModelInput, serverId: string) => Promise<RoutineModelChoice | null>;
   loadRoutineEndTimes: (agentId: string, serverId: string) => Promise<RoutineEndTimeEntry[]>;
   setRoutineEndTime: (
     input: { agentId: string; routineId: string; endsAt: string | null },
@@ -950,12 +962,14 @@ export interface MobileWorkspaceContextValue {
   searchFiles: (query: string, serverId: string, cursor?: string) => Promise<ConversationFileSearchPage>;
   canUseRoutineCards: (serverId: string) => boolean;
   canUseRoutineEndTimes: (serverId: string) => boolean;
+  canUseRoutineModels: (serverId: string) => boolean;
   canUseTasks: (serverId: string) => boolean;
   canUseAssistance: (serverId: string) => boolean;
   canUseFollowUps: (serverId: string) => boolean;
   canUseFollowUpControls: (serverId: string) => boolean;
   canUseAttentionQueue: (serverId: string) => boolean;
   canRunQueuedMessageAsTask: (serverId: string) => boolean;
+  canArchiveThreads: (serverId: string) => boolean;
   canEditThreads: (serverId: string) => boolean;
   canReadThreads: (serverId: string) => boolean;
   canReadThreadUnread: (serverId: string) => boolean;
@@ -1035,6 +1049,7 @@ export interface MobileWorkspaceContextValue {
   ) => Promise<QueuedMessageReceipt>;
   stopRoutineRun: (input: StopRoutineRunInput, serverId: string) => Promise<void>;
   controlAgentTask: (action: "stop" | "close" | "reopen", input: AgentTaskInput, serverId: string) => Promise<void>;
+  archiveAgentThreads: (input: ArchiveAgentTasksInput, serverId: string) => Promise<ArchivedAgentTaskIds>;
   renameAgentThread: (input: AgentTaskInput & { title: string }, serverId: string) => Promise<void>;
   deleteAgentThread: (input: AgentTaskInput, serverId: string) => Promise<void>;
   branchAgentThread: (input: BranchAgentTaskInput, serverId: string) => Promise<AgentTask>;
@@ -1133,12 +1148,14 @@ export type MobileWorkspaceCapabilityCheck =
   | "canSearchFiles"
   | "canUseRoutineCards"
   | "canUseRoutineEndTimes"
+  | "canUseRoutineModels"
   | "canUseTasks"
   | "canUseAssistance"
   | "canUseFollowUps"
   | "canUseFollowUpControls"
   | "canUseAttentionQueue"
   | "canRunQueuedMessageAsTask"
+  | "canArchiveThreads"
   | "canEditThreads"
   | "canReadThreads"
   | "canReadThreadUnread"
@@ -1197,6 +1214,7 @@ type ServerCheckKey =
   | "canReadMachineMetrics"
   | "canManageAgentMemoryLimit"
   | "canManageAgentSkillLimit"
+  | "canChooseNewAgentSkills"
   | "canManageMediaApprovalCredits"
   | "canManageGoogleAppsUsage"
   | "canChooseCreditAsks"

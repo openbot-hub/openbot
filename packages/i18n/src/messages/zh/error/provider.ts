@@ -329,6 +329,8 @@ export const messages = {
   "error.provider.ipv6Missing":
     "此服务商需要 IPv6，但这台电脑上的 IPv6 已关闭。请开启 IPv6 后重试。在 WSL 中，请从 .wslconfig 中删除 ipv6.disable=1，然后运行 wsl --shutdown。",
   "error.provider.windowsBlocked": "Windows 安全设置（例如智能应用控制）阻止了此服务商启动。请使用其他服务商。",
+  "error.provider.windowsBlockedStart":
+    "运行 OpenBot 的电脑上的 Windows 或安全程序（例如智能应用控制或杀毒软件）可能阻止了 {provider} 启动。请重试。如果再次失败，请使用其他服务商。",
   "error.provider.windowsBlockedUpdate":
     "Windows 或此电脑上的安全程序（例如智能应用控制或杀毒软件）阻止了 {provider} 新版本的一个文件。OpenBot 会继续使用当前版本。",
   "error.provider.opencodeDatabaseNewer":
@@ -740,6 +742,8 @@ export const messages = {
   "error.provider.piNetwork": "OpenBot 无法连接模型服务商。请检查运行 OpenBot 的电脑的网络连接后重试。\n{detail}",
   "error.provider.piToolInvalid": "该工具返回了无效的结果。",
   "error.provider.piSignIn": "请在主机电脑上的 Pi 中使用 /login。登录完成后关闭 Pi。",
+  "error.provider.piSetup":
+    "Pi 还没有模型。打开“服务商”（在服务器上为“服务器选项 > 提供商”），打开“自建服务商”，点击“新增”，并将“运行于”设为 Pi。在服务器上，由所有者或管理员在桌面应用或网页应用中完成该操作。你也可以在主机电脑上的 Pi 中使用 /login。登录完成后关闭 Pi。",
   "error.provider.museBusy": "Muse Code 会话正忙，请稍候。",
   "error.provider.museStopped": "Muse Code 客户端没有运行。",
   "error.provider.museUnexpectedProvider": "Muse Code 返回了意外的模型服务商。",

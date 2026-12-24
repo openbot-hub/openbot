@@ -380,6 +380,8 @@ export const messages = {
     "Este provedor precisa de IPv6, e o IPv6 está desativado neste computador. Ative o IPv6 e tente de novo. No WSL, remova ipv6.disable=1 do .wslconfig e execute wsl --shutdown.",
   "error.provider.windowsBlocked":
     "As configurações de segurança do Windows, como o Controle Inteligente de Aplicativos, impediram que este provedor iniciasse. Use outro provedor.",
+  "error.provider.windowsBlockedStart":
+    "O Windows ou um programa de segurança do computador que executa o OpenBot pode ter impedido que {provider} iniciasse, por exemplo, o Controle Inteligente de Aplicativos ou um antivírus. Tente de novo. Se falhar outra vez, use outro provedor.",
   "error.provider.windowsBlockedUpdate":
     "O Windows ou um programa de segurança deste computador, como o Controle Inteligente de Aplicativos ou um antivírus, bloqueou um arquivo da nova versão do {provider}. O OpenBot continua usando a versão atual.",
   "error.provider.opencodeDatabaseNewer":
@@ -841,6 +843,8 @@ export const messages = {
     "O OpenBot não conseguiu se conectar ao provedor do modelo. Verifique a conexão de rede do computador que executa o OpenBot e tente novamente.\n{detail}",
   "error.provider.piToolInvalid": "A ferramenta retornou um resultado inválido.",
   "error.provider.piSignIn": "Use /login no Pi no computador anfitrião. Feche o Pi quando o login terminar.",
+  "error.provider.piSetup":
+    "O Pi ainda não tem nenhum modelo. Abra Provedores (Configurações de servidor > Provedores em um servidor), abra “Provedor customizado”, clique em “Adicionar” e defina “Executa em” como Pi. Em um servidor, um proprietário ou administrador faz isso no app para desktop ou web. Você também pode usar /login no Pi no computador anfitrião. Feche o Pi quando o login terminar.",
   "error.provider.museBusy": "A sessão do Muse Code está ocupada.",
   "error.provider.museStopped": "O cliente Muse Code não está rodando.",
   "error.provider.museUnexpectedProvider": "O Muse Code retornou um provedor de modelo inesperado.",

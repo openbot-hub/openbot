@@ -336,6 +336,8 @@ export const messages = {
     "ผู้ให้บริการนี้ต้องใช้ IPv6 และ IPv6 ปิดอยู่บนคอมพิวเตอร์เครื่องนี้ เปิด IPv6 แล้วลองอีกครั้ง บน WSL ให้นำ ipv6.disable=1 ออกจาก .wslconfig แล้วรัน wsl --shutdown",
   "error.provider.windowsBlocked":
     "การตั้งค่าความปลอดภัยของ Windows เช่น Smart App Control หยุดไม่ให้ผู้ให้บริการนี้เริ่มทำงาน ใช้ผู้ให้บริการอื่น",
+  "error.provider.windowsBlockedStart":
+    "Windows หรือโปรแกรมความปลอดภัยในคอมพิวเตอร์ที่เรียกใช้ OpenBot อาจหยุดไม่ให้ {provider} เริ่มทำงาน เช่น Smart App Control หรือโปรแกรมป้องกันไวรัส ลองอีกครั้ง หากล้มเหลวอีก ให้ใช้ผู้ให้บริการอื่น",
   "error.provider.windowsBlockedUpdate":
     "Windows หรือโปรแกรมความปลอดภัยในคอมพิวเตอร์นี้ เช่น Smart App Control หรือโปรแกรมป้องกันไวรัส บล็อกไฟล์ของ {provider} เวอร์ชันใหม่ OpenBot ยังคงใช้เวอร์ชันปัจจุบัน",
   "error.provider.opencodeDatabaseNewer":
@@ -748,6 +750,8 @@ export const messages = {
     "OpenBot ไม่สามารถเชื่อมต่อผู้ให้บริการโมเดลได้ ตรวจสอบการเชื่อมต่อเครือข่ายของคอมพิวเตอร์ที่รัน OpenBot แล้วลองอีกครั้ง\n{detail}",
   "error.provider.piToolInvalid": "เครื่องมือส่งผลลัพธ์ที่ไม่ถูกต้องกลับมา",
   "error.provider.piSignIn": "ใช้ /login ใน Pi บนคอมพิวเตอร์โฮสต์ ปิด Pi เมื่อลงชื่อเข้าใช้เสร็จ",
+  "error.provider.piSetup":
+    "Pi ยังไม่มีโมเดล เปิด ผู้ให้บริการ (บนเซิร์ฟเวอร์คือ การตั้งค่าเซิร์ฟเวอร์ > ผู้ให้บริการ) เปิด “ผู้ให้บริการแบบกำหนดเอง” คลิก “เพิ่ม” แล้วตั้ง “ทำงานบน” เป็น Pi บนเซิร์ฟเวอร์ เจ้าของหรือผู้ดูแลทำขั้นตอนนี้ในแอปเดสก์ท็อปหรือเว็บแอป หรือใช้ /login ใน Pi บนคอมพิวเตอร์โฮสต์ก็ได้ ปิด Pi เมื่อลงชื่อเข้าใช้เสร็จ",
   "error.provider.museBusy": "เซสชัน Muse Code ไม่ว่าง",
   "error.provider.museStopped": "ไคลเอนต์ Muse Code ไม่ได้ทำงานอยู่",
   "error.provider.museUnexpectedProvider": "Muse Code ส่งผู้ให้บริการโมเดลที่ไม่คาดคิดกลับมา",

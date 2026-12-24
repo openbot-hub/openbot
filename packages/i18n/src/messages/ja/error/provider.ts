@@ -386,6 +386,8 @@ export const messages = {
     "このプロバイダーには IPv6 が必要ですが、このコンピューターでは IPv6 がオフになっています。IPv6 をオンにしてから、もう一度お試しください。WSL では、.wslconfig から ipv6.disable=1 を削除し、wsl --shutdown を実行してください。",
   "error.provider.windowsBlocked":
     "スマート アプリ コントロールなどの Windows のセキュリティ設定により、このプロバイダーを起動できませんでした。別のプロバイダーを使ってください。",
+  "error.provider.windowsBlockedStart":
+    "OpenBot を実行しているコンピューターの Windows またはセキュリティ プログラム（スマート アプリ コントロールやウイルス対策ソフトなど）が、{provider} の起動を妨げた可能性があります。もう一度試してください。それでも失敗する場合は、別のプロバイダーを使ってください。",
   "error.provider.windowsBlockedUpdate":
     "Windows またはこのコンピューターのセキュリティ プログラム（スマート アプリ コントロールやウイルス対策ソフトなど）が、{provider} の新しいバージョンのファイルをブロックしました。OpenBot は現在のバージョンを引き続き使います。",
   "error.provider.opencodeDatabaseNewer":
@@ -865,6 +867,8 @@ export const messages = {
   "error.provider.piToolInvalid": "ツールが無効な結果を返しました。",
   "error.provider.piSignIn":
     "ホストコンピューターの Pi で /login を使用してください。サインインが完了したら Pi を閉じてください。",
+  "error.provider.piSetup":
+    "Pi にはまだモデルがありません。「プロバイダー」（サーバーでは「サーバーの設定 > プロバイダー」）で「カスタムプロバイダー」を開き、「追加」をクリックして、「実行環境」を Pi にしてください。サーバーでは、オーナーまたは管理者がデスクトップアプリか Web アプリでこれを行います。ホストコンピューターの Pi で /login を使うこともできます。サインインが完了したら Pi を閉じてください。",
   "error.provider.museBusy": "Muse Code のセッションはビジー状態です。",
   "error.provider.museStopped": "Muse Code クライアントが実行されていません。",
   "error.provider.museUnexpectedProvider": "Muse Code が予期しないモデルプロバイダーを返しました。",

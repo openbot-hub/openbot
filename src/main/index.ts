@@ -141,6 +141,7 @@ import { referralIpcHandlers } from "./ipc/referral-handlers";
 import { setLocalServerAvailable } from "./ipc/route-to-server";
 import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
+import { routineModelIpcHandlers } from "./ipc/routine-model-handlers";
 import { routineResultIpcHandlers } from "./ipc/routine-result-handlers";
 import { screenAskIpcHandlers } from "./ipc/screen-ask-handlers";
 import { selectionSpeechIpcHandlers } from "./ipc/selection-speech-handlers";
@@ -169,7 +170,11 @@ import {
   setAboveAppsXWayland,
   takeXWaylandRestartMarker,
 } from "./linux-wayland-output";
-import { openLocalServerControl, takeLocalServerChildEnvironment } from "./local-server-child";
+import {
+  LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE,
+  openLocalServerControl,
+  takeLocalServerChildEnvironment,
+} from "./local-server-child";
 import { LOGO_COLOR_PREFERENCE_FILE, readSavedLogoColor } from "./logo-color-service";
 import { hideMacDockWithoutWindow, setDockIcon } from "./mac-dock";
 import { configureMacGpu } from "./mac-gpu-recovery";
@@ -1283,6 +1288,7 @@ function registerIpcHandlers({
     }),
     ...crmIpcHandlers({ crm, remoteServers }),
     ...emailIpcHandlers({ email, remoteServers, getMainWindow: getDialogParent, translate: language.translate }),
+    ...routineModelIpcHandlers({ service, remoteServers }),
     ...routineResultIpcHandlers({ routineResults, remoteServers }),
     ...channelMemoryIpcHandlers({ service, remoteServers }),
     ...channelRoutineIpcHandlers({ service, remoteServers }),
@@ -1308,6 +1314,7 @@ function registerIpcHandlers({
       serverSharedInstructions,
       agentMemoryLimit,
       agentSkillLimit,
+      skills,
       retention,
       memoryReview,
       skillLearning,
@@ -2519,6 +2526,7 @@ if (!hasSingleInstanceLock) {
             : translate("startup.failedBody", { message: localizeSourceText(message, locale) }),
         );
       }
+      if (localServerChild && damagedDatabase) startHaltExitCode = LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE;
       app.quit();
     });
 }

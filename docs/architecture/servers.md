@@ -1793,6 +1793,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `local-servers-v1` | List the servers that the desktop app runs on the host computer, create one, and delete one. Owner only: an admin gets 403. Only the desktop app's own server advertises it | none: only the mobile app sends it |
 | `agent-memory-limit-v1` | Read and set how many memories each agent keeps | `hostAdmin` |
 | `agent-skill-limit-v1` | Read and set how many skills each agent can have (32, 64, 128 or 256). Owner or admin. Protocol 10 only | `hostAdmin` |
+| `new-agent-skills-v1` | Read and change the skills that each new agent gets. Owner or admin. Protocol 10 only | `hostAdmin` |
 | `usage-reading-markers-v1` | Show the usage card of `openbot.read_usage` in a chat. The host leaves the card out for a client without it. Protocol 10 only | None |
 | `retention-v1` | Read, preview and set the data retention policy of the host. Protocol 10 only | `hostAdmin` |
 | `memory-review-v1` | Read and set how often the host's agents review their memories in the background, or Off | `hostAdmin` |
@@ -2048,6 +2049,11 @@ older version refuses an agent with more than 32 in `skills`; it imports the fir
 preview sends at most 64 skills. A host without the capability has a fixed limit of 32, and
 clients show that value. Server settings → Memory → Skills per agent sets the limit for this computer
 (`hostAdmin.setAgentSkillLimit`, local handler) and for a joined server.
+
+`new-agent-skills-v1` reads and changes the skills that each new agent of the host gets
+(`openbot-new-agent-skills-v1.json`, a list of skill IDs). An update names one skill and turns it on or
+off, so two clients do not replace each other's choices. See
+[Skills for new agents](skills-and-plugins.md#skills-for-new-agents).
 
 `memory-review-v1` reads and sets how many completed turns of one conversation pass between two
 background memory reviews of the host's agents (`openbot-memory-review-v1.json`; 10, 20 or 40, default
@@ -2969,6 +2975,15 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   wait, so a limit or a "not yours" withdrawal keeps its meaning. The desktop app writes
   `{ "type": "account", "signedIn": … }` when the child is ready and at each account change, so the
   feedback tool shows its approval card only while the desktop app is signed in (#19151).
+- **Sites.** The site requests of an extra server take the same way (#38101). `allowedSiteRequest`
+  (`src/main/local-servers/local-server-sites.ts`) permits only the list, publish, replace and delete
+  requests of `/v1/sites`. The desktop app adds the host ID and the machine token of that server itself and
+  drops the ones in the request, so a server reaches only its own sites and never the unlinked ones. It
+  sends the files and the activation of an upload only for an upload that the same child process started. A
+  file crosses the pipe as base64 in one line, up to 10 MB and at most two files at a time. The answer keeps the kind of
+  a network error, so `HostedSiteDesktopService` repeats and explains an upload as on the desktop app's own
+  server. While the desktop app is signed out, the tools and **Server settings → Sites** ask for a sign-in.
+  Publishing of Dashboard pages and sharing of App Studio games are not available on an extra server.
 - **Directory.** The account then lists the server. `reconcileWebRtcHosts` leaves out every server
   that `setThisComputerServers` names, so the desktop app keeps its loopback entry. Other computers
   and phones of the account list it as a WebRTC server.
