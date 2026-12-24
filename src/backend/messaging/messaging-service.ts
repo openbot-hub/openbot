@@ -693,7 +693,7 @@ export class MessagingService {
       ...(offset !== undefined ? { whatsappAgentOffset: String(offset) } : {}),
       ...(earlier?.whatsappAgentOwnerId ? { whatsappAgentOwnerId: earlier.whatsappAgentOwnerId } : {}),
     });
-    yield* messagingStep(() => this.#threads.store.retireLinksOfOtherAgents(record.connectionId, agent.id));
+    this.#threads.store.retireLinksOfOtherAgents(record.connectionId, agent.id);
     this.#threads.store.updateConnection(record.connectionId, {
       workspaceName: name,
       enabled: true,
@@ -1798,7 +1798,7 @@ export class MessagingService {
           const result = yield* this.#threads
             .receive({
               connectionId: live.record.connectionId,
-              agentId,
+              agentId: this.#orchestrator(live.record) ?? agentId,
               platformChannelId: message.platformChannelId,
               threadKey: message.threadKey,
               isDirect: message.isDirect,

@@ -129,6 +129,7 @@ class FakeAgentPlatform {
   token = TOKEN;
   refuseUploads: number | null = null;
   refuseMedia = false;
+  mediaGate: Promise<void> | null = null;
   #nextOffset = 1_000;
   #waiters = new Set<() => void>();
   #pollId = 0;
@@ -173,6 +174,7 @@ class FakeAgentPlatform {
     if (url.pathname.startsWith("/content/")) {
       this.contentAuth.push(request.headers.get("authorization") ?? "");
       if (request.headers.get("authorization") !== `Bearer ${this.token}`) return error(401, 190);
+      await this.mediaGate;
       const media = this.media.get(url.pathname.slice("/content/".length));
       return media
         ? new Response(Buffer.from(media.bytes), { headers: { "content-type": media.mimeType } })
@@ -789,6 +791,41 @@ try {
       );
       clearQueue(agents, mailbox);
       return { earlier: before?.threadId, next: after?.threadId };
+    });
+  });
+
+  await step("other agent during a download: the message goes to the agent that was selected meanwhile", async () => {
+    await boot(async ({ agents, messaging, mailbox }) => {
+      await until(() => connected(messaging), "connected before the download");
+      clearQueue(agents, mailbox);
+      const id = connectionId(agents);
+      const before = agents.messaging.store.linkByKey(id, OWNER, "dm");
+      assert.ok(before && before.agentId !== muse, "The chat was not with the other agent.");
+      const gate = Promise.withResolvers<void>();
+      platform.mediaGate = gate.promise;
+      const downloads = platform.contentAuth.length;
+      platform.receive({
+        from: OWNER,
+        id: "wamid.voice-during-change",
+        timestamp: String(Math.floor(Date.now() / 1_000)),
+        type: "audio",
+        audio: {
+          id: platform.addMedia(Buffer.from("OggS-slow-voice"), "audio/ogg"),
+          mime_type: "audio/ogg; codecs=opus",
+          sha256: "x",
+          voice: true,
+        },
+      });
+      await until(() => platform.contentAuth.length > downloads, "the start of the download");
+      await runCauseEffect(messaging.connectWhatsAppAgent({ token: ROTATED, agentId: muse, replaceWorkspaceId: null }));
+      gate.resolve();
+      platform.mediaGate = null;
+      await until(() => received(agents, "wamid.voice-during-change"), "the voice note after the agent change");
+      const after = agents.messaging.store.linkByKey(id, OWNER, "dm");
+      assert.equal(after?.agentId, muse, "The download put the earlier agent back on the chat.");
+      assert.equal(agents.messaging.store.link(before.linkId)?.agentId, before.agentId);
+      clearQueue(agents, mailbox);
+      return { earlier: before.agentId, next: after?.agentId };
     });
   });
 
