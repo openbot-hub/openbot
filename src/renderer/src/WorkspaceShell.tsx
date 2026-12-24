@@ -513,7 +513,9 @@ export function WorkspaceShell(props: {
 
   return (
     <ConnectorsProvider>
-      <WindowBackdrop remoteContent={servers().every((server) => remoteChatContent.enabled(server.id))} />
+      <WindowBackdrop
+        remoteContent={serversLoaded() && servers().every((server) => remoteChatContent.enabled(server.id))}
+      />
       <div class="app-window">
         <WorkspacePageRail hidden={secondaryWindow || remoteDesktopWorkspaceVisible() || noServers()} />
         <WorkspaceFrame
