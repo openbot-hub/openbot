@@ -581,6 +581,9 @@ export class ProviderRuntime implements ProviderPort {
   readonly #idleRelease: ProviderIdleRelease | null;
   readonly #installedChosen: Set<AgentProvider>;
   readonly #installedFallback = new Set<AgentProvider>();
+  readonly #copyFallback = new Set<AgentProvider>();
+  readonly #copyChosen = new Set<AgentProvider>();
+  readonly #unusedCopyVersions = new Map<AgentProvider, string>();
   readonly #saveInstalledChoice: (
     provider: AgentProvider,
     installed: boolean,
@@ -934,6 +937,7 @@ export class ProviderRuntime implements ProviderPort {
       yield* this.refreshProvider(provider);
     } else {
       this.#resetRestarts(provider);
+      this.#tryInstalledCliAgain(provider);
       this.#startFailures.delete(provider);
       this.cancelProviderRestart(provider);
       this.#released.delete(provider);
@@ -983,15 +987,15 @@ export class ProviderRuntime implements ProviderPort {
       const choice = {
         bundledExecutable: this.#bundledExecutables[cliProvider],
         installedChosen: this.#installedChosen.has(cliProvider) || this.#installedFallback.has(cliProvider),
-        preferInstalled,
+        preferInstalled: preferInstalled && !this.#copyFallback.has(cliProvider) && !this.#copyChosen.has(cliProvider),
       };
       const unchanged = wake ? this.#unchangedWakeCli(provider, choice) : null;
       if (unchanged && (cliProvider !== "codex" || (yield* isCompleteCodex(unchanged)))) return unchanged;
       this.#wakeClis.delete(provider);
-      const { cli, passedOver } = yield* chooseInstalledFirst(
+      const { cli, passedOver, unusedCopyVersion } = yield* chooseInstalledFirst(
         (input) => driver.resolveCli({ ...input, launchProcess: this.#credentials.launchProcess }),
         choice.bundledExecutable,
-        preferInstalled,
+        choice.preferInstalled,
         choice.installedChosen,
         this.#scope,
       ).pipe(
@@ -1007,8 +1011,15 @@ export class ProviderRuntime implements ProviderPort {
         ),
       );
       this.#cliSources.set(provider, cli);
-      if (passedOver) this.#passedOverClis.set(provider, passedOver);
+      const offeredCopy =
+        passedOver ??
+        (cliProvider === "opencode" && unusedCopyVersion
+          ? { source: "managed" as const, version: unusedCopyVersion }
+          : null);
+      if (offeredCopy) this.#passedOverClis.set(provider, offeredCopy);
       else this.#passedOverClis.delete(provider);
+      if (unusedCopyVersion) this.#unusedCopyVersions.set(provider, unusedCopyVersion);
+      else this.#unusedCopyVersions.delete(provider);
       this.#wakeClis.set(provider, { cli, fileVersion: filesVersion([cli.executable]), ...choice });
       return cli;
     }).pipe(
@@ -1017,6 +1028,7 @@ export class ProviderRuntime implements ProviderPort {
           this.#cliSources.delete(provider);
           this.#passedOverClis.delete(provider);
           this.#wakeClis.delete(provider);
+          this.#unusedCopyVersions.delete(provider);
         }),
       ),
     );
@@ -2146,6 +2158,7 @@ export class ProviderRuntime implements ProviderPort {
     options: { automatic: boolean },
   ) {
     if (!options.automatic) {
+      this.#tryInstalledCliAgain("opencode");
       this.#startFailures.clear();
       forgetWindowsLookups();
     }
@@ -2173,6 +2186,7 @@ export class ProviderRuntime implements ProviderPort {
     forgetLoginPath();
     forgetWindowsLookups();
     this.#resetRestarts(provider);
+    this.#tryInstalledCliAgain(provider);
     this.#startFailures.delete(provider);
     yield* this.#startProvider(provider, { preserveCheckErrors: true, refreshRuntimeInBackground: true });
     this.#recoverLoginPath();
@@ -3694,6 +3708,7 @@ export class ProviderRuntime implements ProviderPort {
       }
       return this.status();
     }
+    this.#tryInstalledCliAgain(provider);
     this.#startFailures.delete(provider);
     if (!this.#clients.has(provider)) {
       if (this.#released.has(provider)) {
@@ -3736,7 +3751,12 @@ export class ProviderRuntime implements ProviderPort {
     installed: boolean,
   ) {
     yield* providerStep(() => this.requireProviderOn(provider));
+    if (provider === "opencode" && this.#released.has(provider))
+      yield* this.ensureProvider(provider).pipe(Effect.ignore);
     this.#installedFallback.delete(provider);
+    this.#copyFallback.delete(provider);
+    if (installed) this.#copyChosen.delete(provider);
+    else if (provider === "opencode") this.#copyChosen.add(provider);
     if (installed !== this.#installedChosen.has(provider)) {
       yield* this.#saveInstalledChoice(provider, installed);
       if (installed) this.#installedChosen.add(provider);
@@ -4574,6 +4594,7 @@ export class ProviderRuntime implements ProviderPort {
           Effect.tapError(() =>
             options.releaseOldClientOnFailure ? this.#releaseClientWithOldCredential(provider) : Effect.void,
           ),
+          Effect.tapError(() => this.#keepRunningOpenCode(provider, cli)),
           Effect.tapError((failure) =>
             Effect.sync(() =>
               this.#setProviderConnectionFailure(
@@ -4593,6 +4614,39 @@ export class ProviderRuntime implements ProviderPort {
         }),
     );
   }, Effect.uninterruptible);
+
+  readonly #keepRunningOpenCode = Effect.fn("ProviderRuntime.keepRunningOpenCode")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    failed: AgentCliInfo | null,
+  ) {
+    const running = this.#clients.has(provider) ? this.#cli.get(provider) : undefined;
+    if (provider !== "opencode" || !failed?.source || !running?.source || running.source === failed.source) return;
+    logger.warn("The other OpenCode did not start, so the OpenCode that runs stays in use.", {
+      running: running.source,
+      version: running.version,
+      failedVersion: failed.version,
+    });
+    if (running.source === "system") {
+      this.#copyChosen.delete(provider);
+      this.#installedFallback.add(provider);
+    } else {
+      this.#copyFallback.add(provider);
+      if (this.#installedChosen.delete(provider))
+        yield* this.#saveInstalledChoice(provider, false).pipe(
+          Effect.catch(() => Effect.sync(() => logger.warn("The provider CLI choice did not save.", { provider }))),
+        );
+    }
+    this.#cliSources.set(provider, running);
+    this.#passedOverClis.set(provider, { source: failed.source, version: failed.version });
+  });
+
+  #tryInstalledCliAgain(provider: AgentProvider): void {
+    const state = this.#status.providers?.find((row) => row.id === provider)?.state;
+    const failed = state === "error" || state === "sign-in-required";
+    if (!failed || this.#clients.has(provider) || this.#cliSources.get(provider)?.source !== "managed") return;
+    this.#copyFallback.delete(provider);
+  }
 
   readonly #endSignedOutClient = Effect.fn("ProviderRuntime.endSignedOutClient")(function* (
     this: ProviderRuntime,
@@ -4844,14 +4898,23 @@ export class ProviderRuntime implements ProviderPort {
               if (!(failed instanceof CodexCliError || failed instanceof ProviderSignInError)) {
                 const quiet = options.quietWindowsBlock && message === sourceText("error.provider.windowsBlocked");
                 if (!quiet) this.#emitProviderError(provider, "start_failed", failed);
-                if (
-                  !(failed instanceof ProviderTempDiskSpaceError) &&
-                  !unreachable &&
-                  this.#countStartFailure(provider, message)
-                )
-                  return stage === "initialize" && !disposed() && this.#fallBackToInstalledCli(provider, cli)
-                    ? message
-                    : this.#showStartStopped(provider);
+                if (!(failed instanceof ProviderTempDiskSpaceError) && !unreachable) {
+                  if (this.#countStartFailure(provider, message))
+                    return stage === "initialize" &&
+                      !disposed() &&
+                      (this.#fallBackToInstalledCli(provider, cli) || this.#fallBackToCopy(provider, cli))
+                      ? message
+                      : this.#showStartStopped(provider);
+                  if (
+                    stage === "initialize" &&
+                    !isOpenCodeInternalFailure(failed) &&
+                    (this.#copyCanReplace(provider, cli) ||
+                      this.#copyFallback.has(provider) ||
+                      this.#copyChosen.has(provider)) &&
+                    !disposed()
+                  )
+                    this.#scheduleRestart(provider, 5_000 * 2 ** ((this.#startFailures.get(provider) ?? 1) - 1), true);
+                }
               }
               if (provider === "opencode" && isOpenCodeInternalFailure(failed)) {
                 const retryMessage = this.#retryAfterTimeout(provider, !disposed());
@@ -5344,7 +5407,8 @@ export class ProviderRuntime implements ProviderPort {
       cli?.source !== "managed" ||
       installed?.source !== "system" ||
       installed.incomplete ||
-      this.#installedFallback.has(cliProvider)
+      this.#installedFallback.has(cliProvider) ||
+      this.#copyFallback.has(cliProvider)
     )
       return false;
     if (cliProvider === "opencode" && !sameMajorVersion(cli.version, installed.version)) {
@@ -5364,6 +5428,35 @@ export class ProviderRuntime implements ProviderPort {
       installedVersion: installed.version,
     });
     this.#installedFallback.add(cliProvider);
+    this.#copyChosen.delete(cliProvider);
+    this.#startFailures.delete(provider);
+    this.#resetRestarts(provider);
+    this.#scheduleRestart(provider, 0, true);
+    return true;
+  }
+
+  #copyCanReplace(provider: AgentProvider, cli: AgentCliInfo | null): boolean {
+    const cliProvider = requireProviderDriver(provider).cliProvider ?? provider;
+    const copyVersion = this.#unusedCopyVersions.get(provider);
+    return (
+      cliProvider === "opencode" &&
+      cli?.source === "system" &&
+      copyVersion !== undefined &&
+      sameMajorVersion(copyVersion, cli.version) &&
+      !this.#installedChosen.has(cliProvider) &&
+      !this.#installedFallback.has(cliProvider) &&
+      !this.#copyFallback.has(cliProvider)
+    );
+  }
+
+  #fallBackToCopy(provider: AgentProvider, cli: AgentCliInfo | null): boolean {
+    if (!cli || !this.#copyCanReplace(provider, cli)) return false;
+    logger.warn("The installed provider CLI did not start, so OpenBot's copy runs.", {
+      provider,
+      installedVersion: cli.version,
+      version: this.#unusedCopyVersions.get(provider),
+    });
+    this.#copyFallback.add(requireProviderDriver(provider).cliProvider ?? provider);
     this.#startFailures.delete(provider);
     this.#resetRestarts(provider);
     this.#scheduleRestart(provider, 0, true);
@@ -5371,6 +5464,7 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   #showStartStopped(provider: AgentProvider): string {
+    this.#copyFallback.delete(provider);
     const row = this.#status.providers?.find((candidate) => candidate.id === provider);
     const message = this.#startStoppedMessage(provider, row?.message);
     this.#setStatus({

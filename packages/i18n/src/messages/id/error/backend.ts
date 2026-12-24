@@ -493,6 +493,8 @@ export const messages = {
     "Tidak ada server yang merespons di {address} pada komputer ini. Mulai server atau aktifkan di aplikasi yang menjalankannya, lalu coba lagi.",
   "error.backend.mcpServerBlocked":
     "Komputer ini memblokir koneksi ke server. Periksa firewall atau perangkat lunak keamanan, lalu coba lagi.",
+  "error.backend.mcpServerCookieCheck":
+    "Server ini meminta pemeriksaan browser yang menyetel cookie. OpenBot tidak dapat menyimpan cookie ini, jadi tidak dapat terhubung. Minta pemilik server menghapus pemeriksaan ini untuk alamat ini, atau gunakan alamat lain.",
   "error.backend.mcpServerIncompatible":
     "Ada respons dari alamat ini, tetapi bukan dari server MCP melalui Streamable HTTP. Periksa URL dan perbarui aplikasi yang menjalankan server.",
   "error.backend.mcpServerKeyNotAccepted": "Server tidak menerima kunci API. Periksa kunci, lalu coba lagi.",

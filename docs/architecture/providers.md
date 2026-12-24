@@ -667,6 +667,16 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   (`tool_input_schema_max_bytes`) when Codex uses OpenAI models, because they load the tools only when
   they need them. A custom endpoint and Computer Use keep the Codex default: they can get each tool in
   each request. Codex before 0.158.0 ignores the setting (#36206).
+- For an MCP tool that the model calls directly, Codex gives the model only `structuredContent` when
+  the result has it, and drops the text and the pictures of `content`. The Computer Use driver sends
+  each screenshot beside `structuredContent`, so the model got no picture (#19889). OpenBot sends
+  `features.mcp_direct_call_mixed_output` when it starts or resumes a thread on Codex 0.180.0 or later:
+  the model then gets the JSON first, and then the text and the pictures. Codex leaves out text that
+  repeats the same JSON. The tap cannot remove `structuredContent`: the driver's own MCP process
+  refuses a result without it for a tool that has an output schema. An older Codex still gives no
+  picture. Codex marks the setting as under development, so run
+  `bun scripts/codex-code-mode-mcp-e2e.ts` with each new Codex pin: it fails when the model gets no
+  picture. When Codex turns the setting on by default, it can go.
 - Each provider that is on starts at launch, to read its sign-in state and models. `ProviderRuntime`
   stops a provider that no agent uses 60 s after its start, and does not wait for the next idle check.
   Its state and models stay in the app. While no agent has a provider, such as in the first setup, the
@@ -1151,6 +1161,23 @@ and does not connect again while the settings stay the same (#10749). When the b
 its tools within that time after the session request, OpenBot gives the directory a new token and
 resumes the session once. The earlier tokens stay valid until the last session of the directory closes.
 
+OpenCode opens the remote MCP connections of one URL one at a time, across all folders of its process.
+Its headers do not count, so 21 mailboxes at one URL in 5 agents make one line of 105 connections, and
+one server that does not answer holds each agent for 30 s in turn (#19831). A session opens only after
+all its servers connected or failed, so a long line reached the 5-minute limit of a session open.
+`acpMcpServers` adds a URL fragment to each remote app of an OpenCode session: a hash of the
+saved app and the agent folder. An HTTP client does not send a fragment, so the server sees no
+difference. From 2.5.0, OpenCode shares remote connections between folders by default and has the URL in
+the key of a shared connection, so the hash then has only the saved app. It shares only with a server
+that speaks MCP 2026-07-28: with an older server, agents still wait in line for the same app there, but
+not for other apps at that URL. The same agent folder always
+gets the same value, because OpenCode connects again when the URL of a server changes. OpenBot's own
+addresses (the stdio relay, the sign-in proxy and the local MCP bridge) get no fragment. A server
+that accepts only a few new connections at the same time can refuse some of them with HTTP 429; the
+agent then works without that app until its next connection. `scripts/opencode-mcp-reconnect-e2e.ts`
+drives the real OpenCode CLI; its side-by-side cases run only before 2.5.0, because the shared attempts of
+later versions do not wait in line.
+
 The relay does not cover the MCP servers in the user's own OpenCode config. OpenCode starts them one
 time for each directory, and keeps them until the directory has had no session activity for
 `experimental.location_idle_timeout` (60 minutes by default). OpenBot keeps one OpenCode process for
@@ -1177,6 +1204,18 @@ keeps an app for each directory, so the same process still sends its schemas aft
 again without it. After an idle release the chat opens with
 the app again, and the same recovery runs. The check does not start the local apps of a confined agent.
 When it finds no app with a loop, or the session does not open, the turn fails with `error.provider.opencodeToolFormatRefused`.
+
+OpenCode has its own discovery for the provider IDs `ollama` and `lmstudio`. It asks the server for its
+models at start and every 30 seconds, and builds the models again when the answer changes. A model with
+no `variants` in the config has Low, Medium and High until the first answer, and no effort after it.
+OpenBot sets the model again before each turn, which makes OpenCode drop an effort that is gone. But when
+the change comes after that, the next model request of the turn fails with "Variant unavailable for
+<model>: <effort>" (`provider.no-route`; seen on 2.4.5 and 2.6.7, #19653). On that error,
+`#continueWithoutGoneEffort` in `acp-client.ts` sets the model again and sends `CONTINUED_REQUEST_NOTE`
+one time in the same turn.
+The session keeps the user's message and the tool results, so the note repeats neither. OpenBot cannot
+set the model of a session that OpenCode opened for a subagent: when the agent continues such a
+subagent, the agent gets the error as the subagent's result.
 
 On Windows, OpenCode picks PowerShell 7 first and accepts its Microsoft Store alias in `WindowsApps`.
 Its process service (`@opencode/pty` 0.6.0) starts that alias only some of the time: Windows refuses it
@@ -1232,7 +1271,17 @@ table. OpenCode 1 then refuses to start with "Database is not empty and has no s
 (OpenCode issues #53221 and #61106); `ProviderRuntime` replaces that exit text with
 `error.provider.opencodeDatabaseNewer`. When OpenBot's copy fails three starts in a row, the
 installed CLI runs in its place only when it has the same major version: an installed OpenCode 1
-does not run after OpenBot's OpenCode 2, and the user can still select it in Settings. OpenBot does
+does not run after OpenBot's OpenCode 2, and the user can still select it in Settings. The reverse
+also holds: when OpenBot selected an installed OpenCode by itself because its version is the same or
+newer, and that CLI fails three `initialize` starts in a row, OpenBot's copy of the same major
+version runs in its place. A launcher that exits gets these starts through the start retry, with no
+user action, and so does OpenBot's copy after the switch or after a click on its button. The switch
+stays in memory and an update of OpenBot's copy keeps it. The Version row always offers the other
+OpenCode, also when both versions are the same: "Use installed version" is saved, and "Use OpenBot's
+version" runs until OpenBot restarts or the copy fails three starts in a row. When the other
+OpenCode does not start after such a click, the one that ran stays in use and the click is undone.
+When both fail after the automatic switch, a refresh or a restart of the provider tries the
+installed one again, and so does the next message after the copy failed three starts. OpenBot does
 not move OpenCode to a separate database, because the threads would lose their sessions. OpenCode 2
 differs from OpenCode 1 on the wire in three places that `acp-client.ts` handles: a missing session
 is `-32602` "session not found: <id>" instead of an `-32603` service failure; `session/resume` can
@@ -1487,6 +1536,28 @@ agent to the next account. The `openbot-go-key` plugin makes each account key wi
 `credential` row too. A client
 before this change shows these accounts but offers the browser sign-in to add one, which the host
 refuses with `error.provider.accountNeedsKey`.
+
+#### NUL characters in the text of a request
+
+The output of `wsl.exe` and the files that PowerShell 5.1 writes with `>` are UTF-16, so they have NUL
+characters when a CLI reads them as UTF-8. The CLI keeps them in its session and sends them with each
+request, and a strict model provider refuses each of these requests with HTTP 400 (#37473,
+anomalyco/opencode#58354). OpenBot removes the NUL characters from each request and does not change
+the stored session, so a session that already has them works again:
+
+- OpenCode 2: the plugin folder `opencode/openbot-nul-text` of `provider-state`
+  (`opencode-nul-text-plugin.ts`) cleans the system prompt and the messages in the `context`,
+  `compaction` and `generate` hooks. A stored user message is a class instance: the plugin keeps its
+  prototype and replaces only `content`. OpenCode 1 has no such hooks and gets no plugin.
+- Pi: the extension of `pi-nul-text.ts` cleans the payload in `before_provider_request`, which also sees
+  compaction requests. The copy that prepares a compaction loads it too.
+- Requests with no tools, such as the finish check: `toollessTurn` (`profile-generation.ts`) cleans the
+  prompt for each provider, because the prompt can hold the results of tools.
+- On Windows, OpenBot sets `WSL_UTF8=1` for all agent processes (`wsl-output-environment.ts`), so
+  `wsl.exe` writes UTF-8. A value that the user set stays.
+
+`scripts/opencode-saved-go-key-e2e.ts` and `scripts/pi-mcp-tool-call-e2e.ts` test this with the real CLIs.
+OpenCode 2.0.0, 2.1.3, 2.4.5 and 2.6.7 were checked.
 
 #### Turns of a background subagent or shell command
 
@@ -2970,6 +3041,12 @@ waits for a dialog in that handler never gets an answer, and Pi exits with code 
 loads user extensions also loads `pi-startup-dialogs.ts` before them. While Pi does not read its input,
 this extension answers each dialog as cancelled. It stops after 100 dialogs, so an extension that asks
 again without end cannot keep Pi busy. Later dialogs go to the user as before.
+
+Pi's `abort` waits for the end of the turn, and a dialog of an extension that passes no signal keeps the
+turn open. So Stop sends `abort` first, then answers the open dialogs of the turn as cancelled. With the
+other order, the model could start one more step. OpenBot also cancels up to 100 dialogs that open after
+Stop and shows no card for them. Later ones go to the user, so an extension that asks again without end
+cannot keep Pi busy. `scripts/pi-steer-e2e.ts` tests this.
 
 Managed Pi archives come from official GitHub releases and use the published SHA-256 digest.
 Sign-in opens Pi in a host terminal. Close Pi after sign-in to refresh models in OpenBot.

@@ -240,6 +240,7 @@ export interface AcpFlavor {
   attemptRetry?: (update: SessionUpdate) => boolean;
   finishedCompaction?: (update: SessionUpdate) => string | null;
   turnStallMs?: number;
+  stallMovesToBackup?: true;
   openToolStallMs?: number;
   runsCommand?: (step: ThreadItem) => boolean;
   startsSubagent?: (update: SessionUpdate) => boolean;
@@ -248,6 +249,7 @@ export interface AcpFlavor {
   mcpServersLoadWithSession?: true;
   opensWithoutRefusedMcp?: true;
   mcpConnectLimitMs?: number;
+  mcpConnectsOneByOnePerUrl?: { acrossFoldersBefore: string };
   mcpListedBeforeOpenReply?: true;
   openWaitEnded?(error: unknown): boolean;
   mcpListLimit?: { ms: number; since: string };
@@ -260,6 +262,7 @@ export interface AcpFlavor {
   mcpServerLimit?: number;
   mcpToolCheck?: "kimi" | "kimi-cli";
   toolLoopRefusal?: { refused(error: unknown): boolean; sentBefore: string };
+  sessionEffortGone?(error: unknown): boolean;
   enableMcpServers?(cwd: string, names: readonly string[]): void;
   trustFolder?(cwd: string): void;
   mcpToolCallLimitMs?: number;
@@ -657,7 +660,7 @@ function hermesSessionNotFound(error: RequestError): boolean | null {
 
 const HERMES_EMPTY_REPLY_NOTICE = /^\s*⚠[^\n]*`continue`[^\n]*\/model[^\n]*\s*$/u;
 
-const HERMES_INTERRUPTED_NOTICE = /^\s*⚠[^\n]*\/stop[^\n]*\s*$/u;
+const HERMES_INTERRUPTED_NOTICE = /^\s*(?:⚠[^\n]*\/stop|Operation interrupted(?:: | during retry ))[^\n]*\s*$/u;
 
 const HERMES_REPLY_REASONING_BLOCK =
   /^(?:💭 \*\*[^\n]*\*\*\n```\n[\s\S]*?\n```|> 💭 \*\*[^\n]*\*\*(?:\n>(?: [^\n]*)?)*|-# 💭 [^\n]*(?:\n-#(?: [^\n]*)?)*)\n\n(?=[ \t]*\S)/u;
@@ -698,6 +701,7 @@ export const HERMES_ACP_FLAVOR: AcpFlavor = {
   failureFromReply: hermesReportedFailure,
   emptyReplyChunk: HERMES_EMPTY_REPLY_NOTICE,
   stallCancelNotice: HERMES_INTERRUPTED_NOTICE,
+  stallMovesToBackup: true,
   replyReasoningBlock: HERMES_REPLY_REASONING_BLOCK,
   catalogAsMcpTools: true,
   quietAnswerMarker: true,
@@ -1011,6 +1015,7 @@ const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
     customReportedFailure(answer, response, redact) ?? hermesReportedFailure(answer, response, redact),
   emptyReplyChunk: HERMES_EMPTY_REPLY_NOTICE,
   stallCancelNotice: HERMES_INTERRUPTED_NOTICE,
+  stallMovesToBackup: true,
   replyReasoningBlock: HERMES_REPLY_REASONING_BLOCK,
   catalogAsMcpTools: true,
   quietAnswerMarker: true,

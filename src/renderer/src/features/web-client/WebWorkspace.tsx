@@ -711,6 +711,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   const noHost = () => !workspace.state.host && (workspace.state.hostsLoaded || Boolean(workspace.state.hostsError));
   const hostOffline = () => !noHost() && !workspace.state.workspaceLoaded;
+  const reconnectStopped = () =>
+    workspace.state.recovery?.phase === "suspended" && workspace.state.hostedSleep !== "waking";
+  const agentsPending = () => !noHost() && !workspace.state.agentsLoaded;
   const conversationConnecting = () =>
     !workspace.state.hostedSleep &&
     (workspace.state.status === "connecting" ||
@@ -966,7 +969,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     serverWorkspacePhase({
       hostedSleep: workspace.state.hostedSleep,
       updating: hostUpdating(),
-      blocked: workspace.state.recovery?.phase === "suspended",
+      blocked: reconnectStopped(),
       waiting: Boolean(workspace.state.host && workspace.state.connectionError) && !workspace.state.workspaceLoaded,
       // Signal holds the attempt of a host that is offline. As on desktop, that is not a load: the notice
       // shows the connect step, not "Loading" with Connect done.
@@ -4403,7 +4406,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       providerHistoryDeleted={workspace.state.capabilities.includes(
                         AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY,
                       )}
-                      agentsConnecting={!noHost() && !workspace.state.agentsLoaded}
+                      agentsConnecting={agentsPending() && !reconnectStopped()}
+                      agentsDisconnected={agentsPending() && reconnectStopped()}
                       channels={sidebarChannels().filter((channel) => !channel.archived)}
                       deletedChannels={sidebarChannels().filter((channel) => channel.archived)}
                       activeChannelId={tasksOpen() ? null : channels.state.selectedId}

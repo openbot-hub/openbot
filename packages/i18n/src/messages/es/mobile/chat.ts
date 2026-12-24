@@ -877,6 +877,7 @@ export const messages = {
   "mobile.chat.appSuggestion.undo": "Deshacer",
   "mobile.chat.appSuggestion.notAllowed": "Solo el propietario del servidor o un administrador puede conectar {name}.",
   "mobile.chat.appSuggestion.unavailable": "Este servidor no puede conectar {name}.",
+  "mobile.chat.appSuggestion.needsMac": "{name} solo funciona en un Mac que ejecuta OpenBot.",
   "mobile.chat.mcpSignIn.signInNamed": "Iniciar sesión en {name}",
   "mobile.chat.mcpSignIn.signedIn": "Sesión iniciada",
   "mobile.chat.skillSuggestion.saveNamed": "Guardar {name} como habilidad",

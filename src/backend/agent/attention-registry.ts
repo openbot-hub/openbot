@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { CreditMediaGenerationKind } from "@openbot/contracts/credit-media";
 import type { FeedbackPhone } from "@openbot/contracts/feedback";
 import type { UiBlockHealthRequest } from "@openbot/contracts/health";
@@ -137,6 +138,8 @@ import {
   browserTakeoverResult,
   browserTakeoverWaitingResult,
   type ClearedSecretCode,
+  CONFIRM_CARD_OPEN_NOTE,
+  CONFIRMED_ACTION_OPEN_NOTE,
   type ConfirmedActionOutput,
   closedQuestionTitle,
   commandText,
@@ -164,11 +167,12 @@ import {
   promptResolution,
   questionPromptText,
   type SavedLoginSkip,
-  SPOKEN_TURN_PROMPT_NOTE,
   savedLoginWaitNote,
   skippedLateAnswerText,
+  spokenTurnPromptNote,
   type TakeoverPageChange,
   teammateAnswerNote,
+  UNANSWERED_QUESTION_NOTE,
   uiBlockPromptResult,
   userMessagePromptResult,
   VAULT_FORM_OPEN_NOTE,
@@ -255,8 +259,32 @@ function staysOpenForMessage(pending: PendingPrompt): boolean {
   return pending.uiBlock?.vault !== undefined;
 }
 
+function staysOpenForNextCard(pending: PendingPrompt): boolean {
+  const block = pending.uiBlock;
+  return (
+    block?.spec.type === "confirm" &&
+    !block.confirmed &&
+    !block.vault &&
+    !block.apiKey &&
+    !block.location &&
+    !block.health
+  );
+}
+
 function leavesEmailUnsent(pending: PendingPrompt): boolean {
   return pending.uiBlock?.confirmed?.sendsEmail === true && !pending.sendTried;
+}
+
+function openCardNote(pending: PendingPrompt): string | undefined {
+  if (staysOpenForMessage(pending)) return VAULT_FORM_OPEN_NOTE;
+  if (pending.uiBlock?.confirmed) return CONFIRMED_ACTION_OPEN_NOTE;
+  return staysOpenForNextCard(pending) ? CONFIRM_CARD_OPEN_NOTE : undefined;
+}
+
+function unansweredNote(pending: PendingPrompt): string | undefined {
+  const asksForDecision =
+    pending.uiBlock?.spec.type === "confirm" || pending.uiBlock?.vault || isPlanApprovalRequest(pending.params);
+  return asksForDecision ? undefined : UNANSWERED_QUESTION_NOTE;
 }
 
 function waitsForPrivilegedAnswer(pending: PendingPrompt): boolean {
@@ -548,6 +576,7 @@ const TAKEOVER_TAB_OF_OTHER_CHAT =
   "This chat cannot use this tab. Open the page in this chat with open, then call this tool with the new tabId.";
 const TAKEOVER_LOGIN_CHECK_LIMIT_MS = 15_000;
 const USER_ANSWER_LIMIT_MS = 10 * 60_000;
+const SAVING_RECHECK_MS = 1_000;
 const RELEASED_TAKEOVER_LIMIT_MS = 60 * 60_000;
 const TAKEOVER_RECOVERY_LIMIT_MS = 30_000;
 const DETACHED_QUESTION_RESTART_HOLD_MS = 24 * 60 * 60_000;
@@ -1322,8 +1351,11 @@ export class AttentionRegistry {
     const attentionComplete =
       this.#prompts.size + this.#approvals.size + this.#takeovers.size <= AGENT_RUNTIME_ATTENTION_LIMIT;
     let remainingAttention = AGENT_RUNTIME_ATTENTION_LIMIT;
-    const pendingPrompts = this.pendingPrompts().slice(0, remainingAttention);
-    remainingAttention -= pendingPrompts.length;
+    const prompts = this.pendingPrompts();
+    const leftTurn = (prompt: RuntimeAttention["pendingPrompts"][number]) =>
+      this.#prompts.get(prompt.requestId)?.detached !== undefined;
+    const inTurn = prompts.filter((prompt) => !leftTurn(prompt)).slice(0, remainingAttention);
+    remainingAttention -= inTurn.length;
     const pendingApprovals = [...this.#approvals.values()]
       .slice(0, remainingAttention)
       .map((pending) => compactRuntimeApproval(pending.approval));
@@ -1331,6 +1363,10 @@ export class AttentionRegistry {
     const pendingBrowserTakeovers = [...this.#takeovers.values()]
       .slice(0, remainingAttention)
       .map((pending) => structuredClone(pending.request));
+    remainingAttention -= pendingBrowserTakeovers.length;
+    const newestDetached = prompts.filter(leftTurn).reverse().slice(0, remainingAttention);
+    const reported = new Set([...inTurn, ...newestDetached]);
+    const pendingPrompts = prompts.filter((prompt) => reported.has(prompt));
     return { attentionComplete, pendingPrompts, pendingApprovals, pendingBrowserTakeovers };
   }
 
@@ -3269,7 +3305,7 @@ export class AttentionRegistry {
     }
 
     const messageId = this.#persistQuestionPrompt(agentId, publicThreadId, turnId, id, questions, uiBlock);
-    this.#expireDetachedInChat(agentId, publicThreadId, turnId);
+    this.#expireDetachedInChat(agentId, publicThreadId, turnId, block.spec);
     let autoAnswerTimer: PendingPrompt["autoAnswer"];
     if (auto && autoAnswer) {
       const timer = setTimeout(() => this.#answerAutomatically(request.id), autoAnswer.afterMs);
@@ -3288,7 +3324,7 @@ export class AttentionRegistry {
       ...(autoAnswerTimer ? { autoAnswer: autoAnswerTimer } : {}),
       ...(request.subagent ? { subagent: true as const } : {}),
     };
-    if (block.vault || ((block.apiKey || plainBlock(block, auto, questions)) && providerStopsCall(request)))
+    if (block.vault || plainBlock(block, auto, questions) || (block.apiKey && providerStopsCall(request)))
       this.#scheduleDetach(request, pending);
     this.#publishPrompt(pending);
   }
@@ -3540,7 +3576,7 @@ export class AttentionRegistry {
         !keptForVault &&
         spoken &&
         staysOpenForSpeech(pending) &&
-        this.#detachForLateAnswer(requestId, pending, SPOKEN_TURN_PROMPT_NOTE);
+        this.#detachForLateAnswer(requestId, pending, spokenTurnPromptNote(staysOpenForNextCard(pending)));
       if (keptForOwner) pending.heldForOwner = true;
       else if (keptForVault) pending.keptAfterMessage = true;
       else if (!keptForSpeech) this.#closeForUserMessage(requestId, pending);
@@ -3606,12 +3642,13 @@ export class AttentionRegistry {
     return true;
   }
 
-  #expireDetachedInChat(agentId: string, publicThreadId: string, turnId: string): void {
+  #expireDetachedInChat(agentId: string, publicThreadId: string, turnId: string, next?: UiBlockSpec): void {
     const routineQuestion = this.#routines.runsTurn(turnId);
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
       if (!pending.detached || pending.saving || pending.heldForOwner) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
+      if (staysOpenForNextCard(pending) && !isDeepStrictEqual(pending.uiBlock?.spec, next)) continue;
       if (routineQuestion && !this.#routines.runsTurn(pending.turnId)) continue;
       this.#expirePrompt(requestId, pending);
       this.#noteClosedPrompt(pending);
@@ -3744,10 +3781,16 @@ export class AttentionRegistry {
     const target = this.#lateAnswerTarget(pending.agentId, pending.publicThreadId);
     if (!target) return;
     const deadlines = [request.detachAfterMs, request.answerBeforeMs].filter((ms) => ms !== undefined);
-    pending.detach = {
-      target,
-      timer: setTimeout(() => this.#detachPrompt(request.id, pending), Math.min(this.#userAnswerLimitMs, ...deadlines)),
+    const providerLimitMs = Math.min(...deadlines);
+    const note = providerLimitMs < this.#userAnswerLimitMs ? undefined : unansweredNote(pending);
+    const detach: NonNullable<PendingPrompt["detach"]> = { target };
+    const leaveTurn = () => {
+      if (pending.saving && providerLimitMs > this.#userAnswerLimitMs)
+        detach.timer = setTimeout(leaveTurn, SAVING_RECHECK_MS);
+      else this.#detachPrompt(request.id, pending, target, note);
     };
+    detach.timer = setTimeout(leaveTurn, Math.min(this.#userAnswerLimitMs, providerLimitMs));
+    pending.detach = detach;
   }
 
   #limitQuestion(request: AppServerRequest, pending: PendingPrompt): void {
@@ -3780,11 +3823,7 @@ export class AttentionRegistry {
           pending.id,
           pending.uiBlock?.apiKey
             ? apiKeyWaitingResult(pending.uiBlock.blockId)
-            : detachedPromptResult(
-                pending.responseKind,
-                note ?? (staysOpenForMessage(pending) ? VAULT_FORM_OPEN_NOTE : undefined),
-                pending.uiBlock?.note,
-              ),
+            : detachedPromptResult(pending.responseKind, note ?? openCardNote(pending), pending.uiBlock?.note),
         );
       } catch (error) {
         logger.warn("Unable to answer a detached prompt", { error: toLogValue(error) });

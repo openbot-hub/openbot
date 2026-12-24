@@ -882,6 +882,7 @@ export const messages = {
   "mobile.chat.appSuggestion.undo": "ביטול",
   "mobile.chat.appSuggestion.notAllowed": "רק הבעלים או מנהל של השרת יכולים לחבר את {name}.",
   "mobile.chat.appSuggestion.unavailable": "השרת הזה לא יכול לחבר את {name}.",
+  "mobile.chat.appSuggestion.needsMac": "{name} פועל רק ב-Mac שמריץ את OpenBot.",
   "mobile.chat.mcpSignIn.signInNamed": "התחברות אל {name}",
   "mobile.chat.mcpSignIn.signedIn": "מחובר",
   "mobile.chat.skillSuggestion.saveNamed": "שמירת {name} כמיומנות",

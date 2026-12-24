@@ -96,6 +96,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
   const {
     agentList,
     agentListConnecting,
+    agentListDisconnected,
     agentListSettled,
     activeAgent,
     agentSetupDraft,
@@ -472,6 +473,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
         }
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
         agentsConnecting={agentListConnecting()}
+        agentsDisconnected={agentListDisconnected()}
         emptyAction={
           agentList().length === 0 && agentListSettled()
             ? {

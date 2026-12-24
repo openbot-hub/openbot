@@ -41,6 +41,7 @@ const TURN_FAILURE_CAUSES: ReadonlySet<CauseCode> = new Set([
   "invalid_request",
   "empty_answer",
   "provider_exited",
+  "stalled",
 ]);
 
 const MAX_TIMER_MS = 2_147_483_647;

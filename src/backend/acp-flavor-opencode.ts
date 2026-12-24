@@ -524,7 +524,18 @@ function openCodeFailureCause(error: unknown, endpoint: AcpCustomEndpoint | null
     : null;
 }
 
+function isOpenCodeEffortGone(error: unknown): boolean {
+  return (
+    error instanceof RequestError &&
+    error.code === -32603 &&
+    isRecord(error.data) &&
+    error.data.errorName === "provider.no-route" &&
+    /^(?:Internal error: )?Variant unavailable for /u.test(error.message)
+  );
+}
+
 export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
+  sessionEffortGone: isOpenCodeEffortGone,
   toolPlan: (name, update) =>
     name === "todowrite" && update.status === "completed" ? acpToolPlanSteps(update.rawOutput) : null,
   sessionNotFound: (error, sessionId) =>
@@ -632,6 +643,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   messagePerId: true,
   mcpServersPerDirectory: true,
   mcpConnectLimitMs: 30_000,
+  mcpConnectsOneByOnePerUrl: { acrossFoldersBefore: "2.5.0" },
   openToolStallMs: 30 * 60_000,
   runsCommand: runsOpenCodeCommand,
   relayStdioMcpServers: true,

@@ -207,6 +207,7 @@ export const messages = {
     "Windows と Linux では、このエージェントの予備モデルは「ワークスペースのみ」では動作しません。使うには、エージェント設定で権限を「フルアクセス」に変更するか、Claude または ChatGPT の予備モデルを追加してください。",
   "chat.marker.marketplaceSuggestion": "マーケットプレイスのアプリを提案しました",
   "chat.marker.settingLink": "設定を表示しました",
+  "chat.marker.usageReading": "使用量を確認しました",
   "chat.marker.dashboardPage": "ダッシュボードのページを表示しました",
   "chat.marker.customWidgetCreated":
     "ホーム画面ウィジェット「{name}」を作成しました。スマートフォンで OpenBot を開いて追加してください。",

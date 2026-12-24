@@ -11,6 +11,7 @@ import { waitForPresentedFrame } from "./browser-smoke-frames";
 
 const FRAME_HOSTS = ["login.openbot.test", "login.other-site.test"];
 const FRAME_PASSWORD = "fixture-frame-password-201938";
+const HASH_PASSWORD = "fixture-hash-password-640283";
 const HIDDEN_PASSWORD = "fixture-hidden-password-480317";
 
 async function runFrameScenario(browser: BrowserHost): Promise<void> {
@@ -96,6 +97,130 @@ async function runFrameScenario(browser: BrowserHost): Promise<void> {
     JSON.stringify({ status: passed ? "passed" : "issues_found", ...report }, null, 2),
   );
   if (!passed) throw new Error(`Secure fill in a frame is wrong: ${JSON.stringify(report)}`);
+}
+
+function hashSignInPage(url: URL): string {
+  const target = url.searchParams.get("target") ?? "";
+  const separator = url.searchParams.get("part") === "query" ? "?" : "#";
+  const send =
+    target === "page"
+      ? "location.href = address"
+      : "const frame = document.createElement('iframe'); frame.style.display = 'none'; document.body.append(frame); frame.contentWindow.location.replace(address)";
+  return `<!doctype html><body>
+    <label>Password<input id="password" type="password"></label>
+    <button id="sign-in" type="button" onclick="signIn()">Sign in</button><p id="answers"></p>
+    <script>
+    function signIn() {
+      const message = encodeURIComponent(JSON.stringify({ password: document.querySelector('#password').value }));
+      const address = 'https://${target === "page" ? "authentication.openbot.test" : target}${url.searchParams.get("part") === "redirect" ? "/hash-redirect" : "/hash-frame"}${separator}' + message;
+      ${send};
+    }
+    addEventListener('message', (event) => { if (event.data === 'signed-in') document.querySelector('#answers').textContent += 'Signed in. '; });
+    </script></body>`;
+}
+
+async function frameSignInStopped(contents: WebContents, redirected: boolean): Promise<boolean> {
+  const stopped = new Promise<boolean>((resolve) => {
+    const settle = (event: { defaultPrevented: boolean }) => setImmediate(() => resolve(event.defaultPrevented));
+    if (redirected) contents.once("will-redirect", settle);
+    else contents.once("will-frame-navigate", settle);
+  });
+  await contents.mainFrame.executeJavaScript(
+    `document.querySelector('#password').value = ${JSON.stringify(HASH_PASSWORD)}; signIn()`,
+    true,
+  );
+  return stopped;
+}
+
+async function runHashSignInScenario(browser: BrowserHost): Promise<void> {
+  const cases: { name: string; outcome: string; laterStopped: boolean; signIns: number; passed: boolean }[] = [];
+  const call = { namespace: "openbot_browser", threadId: "secret-thread", ownerAgentId: "secret-agent" } as const;
+  const [sameSite, otherSite] = FRAME_HOSTS;
+  for (const { name, target, part, signsIn } of [
+    { name: "same-site-frame-hash", target: sameSite, part: "hash", signsIn: true },
+    { name: "same-site-frame-query", target: sameSite, part: "query", signsIn: false },
+    { name: "other-site-frame-hash", target: otherSite, part: "hash", signsIn: false },
+    { name: "same-site-frame-redirects-to-other-site", target: sameSite, part: "redirect", signsIn: false },
+    { name: "main-page-hash", target: "page", part: "hash", signsIn: false },
+    { name: "agent-scripted-frame-site", target: sameSite, part: "hash", signsIn: false },
+  ]) {
+    const scripted =
+      name === "agent-scripted-frame-site"
+        ? await runCauseEffect(browser.open(`https://${sameSite}/hash-frame`, "secret-thread", "secret-agent"))
+        : undefined;
+    if (scripted)
+      await runCauseEffect(
+        browser.handleDynamicTool({
+          ...call,
+          turnId: "secret-turn",
+          callId: `hash-script-${name}`,
+          tool: "evaluate",
+          arguments: { tabId: scripted.id, expression: "1" },
+        }),
+      );
+    const tab = await runCauseEffect(
+      browser.open(
+        `https://authentication.openbot.test/hash-sign-in?target=${target}&part=${part}`,
+        "secret-thread",
+        "secret-agent",
+      ),
+    );
+    try {
+      const contents = webContents.getAllWebContents().find((item) => item.getURL() === tab.url);
+      if (!contents) throw new Error(`Missing ${name} fixture.`);
+      await waitForPresentedFrame(contents);
+      const prepared = await runCauseEffect(
+        browser.prepareSecret({
+          ...call,
+          turnId: "secret-turn",
+          callId: `hash-${name}`,
+          tool: "submit_secret",
+          arguments: {
+            tabId: tab.id,
+            method: "password",
+            targets: [{ kind: "css", selector: "#password" }],
+            submission: "click",
+            submitTarget: { kind: "css", selector: "#sign-in" },
+          },
+        }),
+      );
+      const outcome = await runCauseEffect(prepared.submit(HASH_PASSWORD, true));
+      const laterStopped =
+        target === "page" ? contents.getURL() === tab.url : await frameSignInStopped(contents, part === "redirect");
+      const answers = z
+        .string()
+        .parse(
+          await contents.mainFrame.executeJavaScript(
+            `new Promise((resolve) => { const answers = document.querySelector('#answers'); const done = () => answers.textContent.split('Signed in.').length > 2; if (${!signsIn} || done()) resolve(answers.textContent); else { const seen = new MutationObserver(() => { if (done()) resolve(answers.textContent); }); seen.observe(answers, { childList: true }); setTimeout(() => resolve(answers.textContent), 10000); } })`,
+            true,
+          ),
+        );
+      const snapshot = JSON.stringify(await runCauseEffect(browser.snapshot(tab.id)));
+      const signIns = answers.split("Signed in.").length - 1;
+      const snapshotHasValue = snapshot.includes(HASH_PASSWORD);
+      cases.push({
+        name,
+        outcome,
+        laterStopped,
+        signIns,
+        passed:
+          (signsIn ? outcome === "submitted" : outcome === "address-blocked") &&
+          laterStopped === !signsIn &&
+          signIns === (signsIn ? 2 : 0) &&
+          !snapshotHasValue,
+      });
+    } finally {
+      await runCauseEffect(browser.close(tab.id));
+      if (scripted) await runCauseEffect(browser.close(scripted.id));
+    }
+  }
+  const passed = cases.every((item) => item.passed);
+  await mkdir(".openbot-build", { recursive: true });
+  await writeFile(
+    ".openbot-build/browser-secret-hash-sign-in.json",
+    JSON.stringify({ status: passed ? "passed" : "issues_found", cases }, null, 2),
+  );
+  if (!passed) throw new Error(`A sign-in with the password after # is wrong: ${JSON.stringify(cases)}`);
 }
 
 async function failedFillEndsView(browser: BrowserHost, liveViewContents: WebContents): Promise<string | null> {
@@ -772,7 +897,19 @@ export async function runSecretHandoffScenario(
         </body>`,
         { headers: { "Content-Type": "text/html" } },
       );
+    if (url.pathname === "/hash-redirect")
+      return new Response(null, { status: 302, headers: { Location: `https://${FRAME_HOSTS[1]}/hash-frame` } });
+    if (url.pathname === "/hash-frame")
+      return new Response(
+        `<!doctype html><body>Sign-in frame<script>
+        const sent = decodeURIComponent((location.hash || location.search).slice(1));
+        if (sent && JSON.parse(sent).password === '${HASH_PASSWORD}') parent.postMessage('signed-in', 'https://authentication.openbot.test');
+        </script></body>`,
+        { headers: { "Content-Type": "text/html" } },
+      );
     if (url.hostname !== "authentication.openbot.test") return new Response("Not found", { status: 404 });
+    if (url.pathname === "/hash-sign-in")
+      return new Response(hashSignInPage(url), { headers: { "Content-Type": "text/html" } });
     if (url.pathname === "/captcha-after-password")
       return new Response(captchaAfterPasswordPage(url.searchParams.get("variant") ?? "separate"), {
         headers: { "Content-Type": "text/html" },
@@ -1946,6 +2083,7 @@ export async function runSecretHandoffScenario(
     await runLiveViewScenario(browser);
     await runFrameScenario(browser);
     await runStuckSubmitScenario(browser);
+    await runHashSignInScenario(browser);
     process.stdout.write("BrowserHost: secure password, OTP and authenticator handoff passed.\n");
   } finally {
     protocol.unhandle("https");

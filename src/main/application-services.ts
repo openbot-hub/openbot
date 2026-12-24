@@ -683,6 +683,7 @@ import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
 import { createWorkflowFileExporter, type WorkflowFileExporter } from "./workflow-file-export";
 import { WorkflowFoldersService } from "./workflow-folders-service";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
+import { wslOutputEnvironment } from "./wsl-output-environment";
 
 const logger = createOpenBotLogger("application-services");
 const REVIEWED_SKILLS_PER_FOLDER = 200;
@@ -1921,6 +1922,7 @@ export async function createApplicationServices({
       ? agentProcessEnvironment(existsSync(cpuLimitModule) ? cpuLimitModule : null)
       : { [AGENT_PROCESS_VARIABLE]: "1" }),
     ...certificateEnvironment,
+    ...wslOutputEnvironment(process.platform, process.env),
   };
   if (hostMemory) {
     hostMemory.start();
@@ -2944,6 +2946,9 @@ export async function createApplicationServices({
     },
     listedMarketplaceApps: () => pluginCatalog.slugs(),
     loadMarketplaceApps: () => Effect.asVoid(pluginCatalog.load()),
+    marketplaceAppNeedsMac: (appId) =>
+      process.platform !== "darwin" &&
+      pluginCatalog.servers().some((server) => server.slug === appId && server.needsMac),
     passwordManagerConnected: (manager) => {
       if (manager === "onepassword") return onePasswordConnector.connected();
       if (manager === "bitwarden") return bitwardenConnector.connected();

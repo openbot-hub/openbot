@@ -29,7 +29,7 @@ import { createSimpleContext } from "../../simple-context";
 import { useUiErrors } from "../../ui-errors";
 import type { AgentSettingsRequest } from "../conversation/conversation-types";
 import { useDirectMessages } from "../conversation/direct-messages-context";
-import { remoteAdminServer } from "../servers/server-capabilities";
+import { remoteAdminServer, serverReconnectStopped } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { useWindowPage } from "../window/window-page-context";
 import { AGENT_SELECTION_STORAGE_KEY, readAgentSelection, writeAgentSelection } from "./agent-selection";
@@ -93,17 +93,9 @@ const Agents = createSimpleContext({
     const agentListConnecting = createMemo(() => {
       if (agentListSettled()) return false;
       const host = activeServer();
-      if (!host || host.kind === "local") return true;
-      if (host.issue != null || host.hostedSleep === "sleeping") return false;
-      switch (host.state) {
-        case "connecting":
-        case "offline":
-        case "online":
-          return true;
-        default:
-          return false;
-      }
+      return !host || host.kind === "local" || !serverReconnectStopped(host);
     });
+    const agentListDisconnected = createMemo(() => !agentListSettled() && !agentListConnecting());
     const [settingsRequest, setSettingsRequest] = createSignal<AgentSettingsRequest | null>(null);
     const [providerStatus, setAgentStatus] = createSignal<AgentStatus>(FALLBACK_STATUS);
     const hostAccounts = createHostAccounts({
@@ -353,6 +345,7 @@ const Agents = createSimpleContext({
       agentList,
       setAgentList,
       agentListConnecting,
+      agentListDisconnected,
       agentListSettled,
       setAgentListSettled,
       duplicatingAgentIds,

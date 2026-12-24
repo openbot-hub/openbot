@@ -367,6 +367,7 @@ import { USAGE_LIMIT_EVENT_CAPABILITY } from "./usage-limit-event-v1";
 import { TEAM_USAGE_MONEY_CAPABILITY } from "./usage-money-v1";
 import { TEAM_USAGE_READ_FAILED_REASON_CAPABILITY } from "./usage-read-failed-reason-v1";
 import { TEAM_USAGE_READ_FAILED_CAPABILITY } from "./usage-read-failed-v1";
+import { USAGE_READING_MARKERS_CAPABILITY } from "./usage-reading-markers-v1";
 import { TEAM_USAGE_TERTIARY_CAPABILITY } from "./usage-tertiary-v1";
 import { USER_ANSWER_TURN_CAPABILITY } from "./user-answer-turn-v1";
 import {
@@ -1266,6 +1267,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [TEAM_USAGE_MONEY_CAPABILITY, V10],
   [AGENT_SKILL_LIMIT_CAPABILITY, V10],
   [DEFAULT_MODEL_CAPABILITY, V10],
+  [USAGE_READING_MARKERS_CAPABILITY, V10],
   [TEAMMATE_THREADS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 

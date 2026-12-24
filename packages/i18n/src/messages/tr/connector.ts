@@ -100,6 +100,10 @@ export const messages = {
     other: "{count} çalışma alanı dikkat gerektiriyor",
   },
   "connector.slack.attentionDescription": "Aşağıdaki durum ne yapılacağını söyler.",
+  "connector.slack.noAgentTitle": {
+    one: "{count} çalışma alanının ajanı yok",
+    other: "{count} çalışma alanının ajanı yok",
+  },
   "connector.slack.connect": "Slack'e bağlan",
   "connector.slack.addAgent": "Ajanı ekle",
   "connector.slack.actionFailed": "Slack bu değişikliği onaylamadı",
@@ -180,6 +184,10 @@ export const messages = {
     other: "{count} Discord sunucusu için işlem gerekiyor",
   },
   "connector.discord.attentionDescription": "Aşağıdaki durum ne yapılması gerektiğini belirtir.",
+  "connector.discord.noAgentTitle": {
+    one: "{count} Discord sunucusunun ajanı yok",
+    other: "{count} Discord sunucusunun ajanı yok",
+  },
   "connector.discord.connect": "Discord'a bağlan",
   "connector.discord.addAgent": "Ajan ekle",
   "connector.discord.actionFailed": "Discord değişikliği kabul etmedi",
@@ -279,6 +287,10 @@ export const messages = {
     other: "{count} sohbet için işlem gerekiyor",
   },
   "connector.telegram.attentionDescription": "Aşağıdaki durum ne yapılması gerektiğini belirtir.",
+  "connector.telegram.noAgentTitle": {
+    one: "{count} sohbetin ajanı yok",
+    other: "{count} sohbetin ajanı yok",
+  },
   "connector.telegram.connect": "Telegram'a bağlan",
   "connector.telegram.addAgent": "Ajan ekle",
   "connector.telegram.actionFailed": "Telegram değişikliği kabul etmedi",
@@ -373,6 +385,10 @@ export const messages = {
     other: "{count} numara için işlem gerekiyor",
   },
   "connector.whatsapp.attentionDescription": "Aşağıdaki durum ne yapılması gerektiğini belirtir.",
+  "connector.whatsapp.noAgentTitle": {
+    one: "{count} numaranın ajanı yok",
+    other: "{count} numaranın ajanı yok",
+  },
   "connector.whatsapp.connect": "WhatsApp'ı bağla",
   "connector.whatsapp.addAgent": "Ajan ekle",
   "connector.whatsapp.actionFailed": "WhatsApp değişikliği kabul etmedi",

@@ -212,6 +212,7 @@ export const messages = {
     "Os modelos reserva deste agente não funcionam com Espaço de trabalho no Windows e no Linux. Para usá-los, mude Permissões para Acesso completo nas configurações do agente, ou adicione um modelo reserva do Claude ou do ChatGPT.",
   "chat.marker.marketplaceSuggestion": "Sugeriu um app da loja",
   "chat.marker.settingLink": "Mostrou uma configuração",
+  "chat.marker.usageReading": "Verificou o consumo",
   "chat.marker.dashboardPage": "Mostrou uma página do Painel",
   "chat.marker.customWidgetCreated":
     "Widget da Tela de Início {name} criado. Abra o OpenBot no celular para adicioná-lo.",

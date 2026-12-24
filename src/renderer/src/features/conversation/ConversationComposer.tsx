@@ -92,7 +92,7 @@ import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
 import { useConversationViewScope } from "./conversation-scope";
-import { appsToConnect } from "./marketplace-app-state";
+import { appsToConnect, conversationMacAppsUnavailable } from "./marketplace-app-state";
 import { suggestionForLatestTurn } from "./prompt-suggestions";
 import { isMissingAttachmentUpload } from "./restored-draft-attachments";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
@@ -215,6 +215,7 @@ export function ConversationComposer() {
           connectors: props.connectors,
           plugins: marketplacePluginsForServer(props.server),
           mcpServers: mcpServers(),
+          macAppsUnavailable: conversationMacAppsUnavailable(props),
           t,
         })
       : [],

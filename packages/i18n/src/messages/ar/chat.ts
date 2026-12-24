@@ -309,6 +309,7 @@ export const messages = {
     "لا تعمل النماذج الاحتياطية لهذا الوكيل مع «مساحة العمل فقط» على Windows وLinux. لاستخدامها، غيّر الأذونات إلى «وصول كامل» في إعدادات الوكيل، أو أضف نموذجًا احتياطيًا من Claude أو ChatGPT.",
   "chat.marker.marketplaceSuggestion": "اقترح تطبيقًا من المتجر",
   "chat.marker.settingLink": "عرض إعدادًا",
+  "chat.marker.usageReading": "تم التحقق من الاستخدام",
   "chat.marker.dashboardPage": "عرض صفحة في لوحة المعلومات",
   "chat.marker.customWidgetCreated": "تم إنشاء أداة الشاشة الرئيسية {name}. افتح OpenBot على هاتفك لإضافتها.",
   "chat.marker.customWidgetUpdated": "تم تغيير أداة الشاشة الرئيسية {name}. يعرض هاتفك التغيير.",

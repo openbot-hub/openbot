@@ -203,6 +203,7 @@ export const messages = {
     'บน Windows และ Linux โมเดลสำรองของเอเจนต์นี้ใช้กับ "เฉพาะเวิร์กสเปซ" ไม่ได้ หากต้องการใช้ ให้เปลี่ยนสิทธิ์เป็น "เข้าถึงเต็มรูปแบบ" ในการตั้งค่าเอเจนต์ หรือเพิ่มโมเดลสำรองจาก Claude หรือ ChatGPT',
   "chat.marker.marketplaceSuggestion": "แนะนำแอปในมาร์เก็ตเพลส",
   "chat.marker.settingLink": "แสดงการตั้งค่า",
+  "chat.marker.usageReading": "ตรวจสอบการใช้งานแล้ว",
   "chat.marker.dashboardPage": "แสดงหน้าแดชบอร์ด",
   "chat.marker.customWidgetCreated": "สร้างวิดเจ็ตหน้าจอโฮม {name} แล้ว เปิด OpenBot บนโทรศัพท์เพื่อเพิ่ม",
   "chat.marker.customWidgetUpdated": "เปลี่ยนวิดเจ็ตหน้าจอโฮม {name} แล้ว โทรศัพท์จะแสดงการเปลี่ยนแปลง",

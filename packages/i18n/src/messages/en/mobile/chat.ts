@@ -898,6 +898,7 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.appSuggestion.undo": "Undo",
   "mobile.chat.appSuggestion.notAllowed": "Only the server owner or an admin can connect {name}.",
   "mobile.chat.appSuggestion.unavailable": "This server cannot connect {name}.",
+  "mobile.chat.appSuggestion.needsMac": "{name} works only on a Mac that runs OpenBot.",
   "mobile.chat.mcpSignIn.signInNamed": "Sign in to {name}",
   "mobile.chat.mcpSignIn.signedIn": "Signed in",
   "mobile.chat.skillSuggestion.saveNamed": "Save {name} as a skill",

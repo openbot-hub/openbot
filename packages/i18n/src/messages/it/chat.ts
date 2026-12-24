@@ -223,6 +223,7 @@ export const messages = {
     "I modelli di riserva di questo agente non funzionano con Solo workspace su Windows e Linux. Per usarli, imposta Permessi su Accesso completo nelle impostazioni dell'agente, oppure aggiungi un modello di riserva di Claude o ChatGPT.",
   "chat.marker.marketplaceSuggestion": "Suggerita un’app del Marketplace",
   "chat.marker.settingLink": "Ha mostrato un'impostazione",
+  "chat.marker.usageReading": "Ha controllato l'utilizzo",
   "chat.marker.dashboardPage": "Ha mostrato una pagina della Dashboard",
   "chat.marker.customWidgetCreated":
     "Widget della schermata Home {name} creato. Apri OpenBot sul telefono per aggiungerlo.",
