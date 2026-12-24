@@ -2852,6 +2852,8 @@ try {
         "the advice to check the login came before the connection",
       );
       assert.match(next, /suggest_marketplace_app/u);
+      assert.match(next, /saved or shared, but not where[^.]*do not call request_vault_item or submit_secret/u);
+      assert.match(next, /did not say that a login is saved, continue as for a site with no saved login/u);
 
       const afterRestart = await list(restarted);
       assert.deepEqual(afterRestart, dropped, "a restart gave another answer than a dropped session");
@@ -2860,7 +2862,7 @@ try {
       assert.deepEqual(routine.checked, ["the OpenBot Vault"]);
       assert.match(routine.next ?? "", /say in your report/u);
       assert.doesNotMatch(routine.next ?? "", /suggest_marketplace_app/u);
-      assert.doesNotMatch(routine.next ?? "", /Until then, continue/u, "a routine run got the advice for a user");
+      assert.doesNotMatch(routine.next ?? "", /continue as for a site/u, "a routine run got the advice for a user");
       return { noMatch, found, dropped, routine };
     } finally {
       globalThis.setTimeout = realSetTimeout;
