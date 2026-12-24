@@ -93,7 +93,7 @@ export const messages = {
   "files.folder.changeFailed": "Gagal mengubah folder",
   "files.drag.onlyAgent": "Hanya dapat dipindahkan di dalam {name}",
   "files.drag.mixedAgents": "File dari beberapa agen tidak dapat dipindahkan bersamaan",
-  "files.action.reveal": "Tampilkan di Finder",
+  "files.action.reveal": "Tampilkan di folder",
   "files.action.showInChat": "Tampilkan di obrolan",
   "files.action.moreActions": "Tindakan lainnya untuk {name}",
   "files.status.missing": "Tidak ditemukan",
