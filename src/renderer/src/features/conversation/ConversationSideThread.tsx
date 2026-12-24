@@ -146,10 +146,11 @@ export function ConversationSideThread(props: {
   const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
   const streamHeld = createTurnStreamHold(() => thread()?.task.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
+  const threadProvider = () => thread()?.task.model?.provider ?? agent()?.provider;
   const shownMessages = createMemo(() =>
     view.responseStyle === "natural"
-      ? naturalThreadRows(messages, agent()?.provider, streamHeld, showAcpNotes(), thread()?.channel !== undefined)
-      : classicThreadRows(messages, agent()?.provider, thread()?.channel !== undefined),
+      ? naturalThreadRows(messages, threadProvider(), streamHeld, showAcpNotes(), thread()?.channel !== undefined)
+      : classicThreadRows(messages, threadProvider(), thread()?.channel !== undefined),
   );
   const placedPages = createPlacedPages(
     shownMessages,

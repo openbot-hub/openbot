@@ -1409,6 +1409,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   label={activityLabel()}
                   detail={task().progress}
                   steps={props.activeSteps}
+                  stepProvider={task().model?.provider}
                   latestStepInChat={props.latestStepInChat}
                   stepsOpenByDefault={props.stepsOpenByDefault}
                   plain={plainActivity()}

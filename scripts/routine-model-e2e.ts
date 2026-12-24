@@ -633,6 +633,38 @@ try {
     assert.equal(taskOf(plain)?.model, undefined);
   });
 
+  await check("a slash command in a thread on Claude starts alone, also when the agent runs on Codex", async () => {
+    const { busyMessageMode = null } = agent();
+    await runCauseEffect(service.updateAgent({ agentId, busyMessageMode: "queue" }));
+    service.setTaskModel({ agentId, taskId: plain, model: opusMedium });
+    holdText = "CHAT-CLAUDE-HOLD";
+    const from = turns.length;
+    const send = (text: string) =>
+      runCauseEffect(service.sendMessage({ agentId, taskId: plain, text, attachmentDraftIds: [] }));
+    await send("CHAT-CLAUDE-HOLD");
+    const held = await waitFor("the held turn", () => turnsSince(from, "CHAT-CLAUDE-HOLD")[0]);
+    await send("CHAT-CLAUDE-BEFORE");
+    await send("/review the change");
+    await send("CHAT-CLAUDE-AFTER");
+    holdText = null;
+    held.finish("completed");
+    await waitFor("the last queued turn", () => turnsSince(from, "CHAT-CLAUDE-AFTER")[0]?.ended);
+    const sent = turns.slice(from).filter(({ text }) => !text.includes(THREAD_TITLE_MARKER));
+    assert.deepEqual(
+      sent.map(({ text }) => [text.includes("/review the change"), currentMark(text)]),
+      [
+        [false, "CHAT-CLAUDE-HOLD"],
+        [false, "CHAT-CLAUDE-BEFORE"],
+        [true, undefined],
+        [false, "CHAT-CLAUDE-AFTER"],
+      ],
+    );
+    assert.deepEqual([...new Set(sent.map(ran))], [`claude ${OPUS} medium`]);
+    service.setTaskModel({ agentId, taskId: plain, model: null });
+    await waitFor("the idle thread", () => !taskOf(plain)?.activeTurnId);
+    await runCauseEffect(service.updateAgent({ agentId, busyMessageMode }));
+  });
+
   await check("a thread on another provider runs while the agent's own provider is signed out", async () => {
     const codexIs = (state: string) =>
       waitFor(`codex to be ${state}`, () =>
@@ -677,6 +709,15 @@ try {
       model: "gpt-none",
     });
     assert.match(refused, /"success":false/);
+    for (const invalid of [{ provider: "openai" }, { reasoningEffort: "extreme" }]) {
+      const answer = await callTool(main, "start_task", {
+        title: "Refused",
+        brief: "CHAT-THREAD-REFUSED",
+        model: SMALL,
+        ...invalid,
+      });
+      assert.match(answer, /"success":false.*from list_models/);
+    }
     const started = await callTool(main, "start_task", {
       title: "Small work",
       brief: "CHAT-THREAD-AGENT",

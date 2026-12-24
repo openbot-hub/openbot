@@ -82,8 +82,7 @@ const generateVideoToolSchema = z.strictObject({
   images: z.array(localPath).max(CREDIT_MEDIA_REFERENCE_LIMIT).describe("Local reference pictures.").optional(),
 });
 
-const PAID_RULE =
-  "It spends OpenBot credits. OpenBot asks the user above the price limit, so do not ask for approval yourself.";
+const PAID_RULE = "It spends OpenBot credits. OpenBot asks the user above the price limit, so do not ask yourself.";
 
 const OWN_TOOL_RULE =
   "only when you have no such tool of your own, when the user asks for OpenBot credits, or when the user names a model that your own tool cannot make.";

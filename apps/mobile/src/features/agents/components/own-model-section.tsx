@@ -1,8 +1,4 @@
-import {
-  type AgentBackupModelChoice,
-  type AgentModelOption,
-  DEFAULT_PROVIDER_ACCOUNT_ID,
-} from "@openbot/contracts/ipc";
+import type { AgentBackupModelChoice, AgentModelOption } from "@openbot/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
 import { Typography } from "heroui-native";
 import { View } from "react-native";
@@ -81,8 +77,8 @@ export function OwnModelSection({
     save({
       provider: option.provider,
       model: option.id,
-      ...(own?.provider === option.provider
-        ? { providerAccountId: own.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID }
+      ...(own?.provider === option.provider && own.providerAccountId !== undefined
+        ? { providerAccountId: own.providerAccountId }
         : {}),
       reasoningEffort: efforts.includes(ownEffort) ? ownEffort : defaultReasoningEffort,
     });
@@ -141,12 +137,7 @@ export function OwnModelSection({
               label={t("mobile.agent.runtime.reasoning")}
               onChange={(effort) => {
                 const next = ownOption.supportedReasoningEfforts.find((option) => option === effort);
-                if (next && next !== ownEffort)
-                  save({
-                    ...own,
-                    providerAccountId: own.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID,
-                    reasoningEffort: next,
-                  });
+                if (next && next !== ownEffort) save({ ...own, reasoningEffort: next });
               }}
             />
           }

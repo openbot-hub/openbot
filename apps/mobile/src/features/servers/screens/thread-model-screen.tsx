@@ -14,8 +14,6 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
-import { SheetCloseAction } from "@/shared/components/sheet-close-action";
-import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 
 function withThreadModel(task: AgentTask, model: ThreadModelChoice | null): AgentTask {
@@ -72,12 +70,6 @@ export function ThreadModelScreen() {
 
   return (
     <SettingsContent>
-      <SheetCloseAction
-        onPress={() => {
-          void haptics.impact("soft");
-          router.back();
-        }}
-      />
       {!online ? (
         <SettingsNote>{t("mobile.server.threads.offline")}</SettingsNote>
       ) : !supported ? (

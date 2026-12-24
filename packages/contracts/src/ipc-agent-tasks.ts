@@ -1,6 +1,6 @@
 import { type AgentProviderId, agentProviderDescriptor } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
-import { type AgentBackupModelChoice, isAgentBackupModelChoice } from "./ipc-agents";
+import { type AgentBackupModelChoice, isAgentBackupModelChoice } from "./ipc-agent-model-choice";
 import { integerInRange, isBoundedString, isIdentifier, isNullableBoundedString } from "./ipc-bounded-values";
 import {
   type ConversationReadState,

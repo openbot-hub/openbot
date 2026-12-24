@@ -1,15 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
-import { AGENT_PROVIDERS, agentProviderDescriptor } from "@openbot/contracts/agent-providers";
+import { type AgentProviderId, agentProviderDescriptor, isAgentProvider } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { withChatPageLinks } from "@openbot/contracts/chat-page-links";
 import { chatBackdropPage, chatVisualReply } from "@openbot/contracts/chat-visual";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
-  AGENT_REASONING_EFFORTS,
   AGENT_TASK_QUEUED_PREVIEW,
   type AgentBackupModelChoice,
   type AgentEvent,
+  type AgentReasoningEffort,
   type AgentSummary,
   type AgentTask,
   type AgentTaskBranch,
@@ -25,6 +25,7 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   fitAgentTaskTitle,
+  isReasoningEffort,
 } from "@openbot/contracts/ipc";
 import { agentThreadRequestsOf } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -114,12 +115,25 @@ const OPEN_THREAD_STATE: Record<AgentTaskOutcome, OpenThreadNote["state"]> = {
 export const startTaskToolSchema = z.strictObject({
   title: z.string().trim().min(1).max(INPUT_LIMITS.agentTaskTitle),
   brief: z.string().trim().min(1).max(INPUT_LIMITS.messageText),
-  provider: z.enum(AGENT_PROVIDERS).describe("Omit provider, model and reasoningEffort for yours.").optional(),
-  model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("Model id from list_models.").optional(),
-  reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).describe("Effort from list_models.").optional(),
+  provider: z
+    .custom<AgentProviderId>(isAgentProvider, "Use a provider from list_models.")
+    .meta({ type: "string" })
+    .optional(),
+  model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).optional(),
+  reasoningEffort: z
+    .custom<AgentReasoningEffort>(isReasoningEffort, "Use an effort from list_models.")
+    .meta({ type: "string" })
+    .optional(),
 });
 
 export type TaskModelRequest = Pick<z.infer<typeof startTaskToolSchema>, "provider" | "model" | "reasoningEffort">;
+
+const TASK_MODEL_FIELDS: ReadonlySet<PropertyKey | undefined> = new Set(["provider", "model", "reasoningEffort"]);
+
+function startTaskRefusal(error: z.ZodError): string {
+  const onlyModelFields = error.issues.every((issue) => TASK_MODEL_FIELDS.has(issue.path[0]));
+  return onlyModelFields ? profileToolErrorMessage(error) : sourceText("error.backend.taskToolInvalid");
+}
 
 const taskIdSchema = z.string().trim().min(1).max(INPUT_LIMITS.identifier);
 
@@ -1063,7 +1077,7 @@ export class AgentTasks implements TaskLanes {
       return yield* this.#close(caller, parsed.data.taskId);
     }
     const parsed = startTaskToolSchema.safeParse(params.arguments);
-    if (!parsed.success) return openBotToolFailure(sourceText("error.backend.taskToolInvalid"));
+    if (!parsed.success) return openBotToolFailure(startTaskRefusal(parsed.error));
     if (caller.inExecutionThread) return openBotToolFailure(sourceText("error.backend.taskOwnChatOnly"));
     return yield* this.#starts.withPermit(this.#start(params, caller, parsed.data));
   });

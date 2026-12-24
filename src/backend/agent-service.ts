@@ -11042,6 +11042,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       waitingTurnId !== null &&
       this.#attention.asksUserInTurn(agent.id, targetThreadId, waitingTurnId, fromOwner);
     const spoken = relayed !== undefined || input.spoken === true;
+    const runsOnClaude = providerForAgent(this.#threadAgent(agent, task?.threadId)) === "claude";
     if (targetThreadId) {
       if (fromScript) this.#attention.cancelReleasedTakeovers(agent.id, targetThreadId);
       else if (!welcome && !agentSetup && !lateAnswer)
@@ -11049,7 +11050,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#noteClosedQuestions(
         delivery.delivery.id,
         targetThreadId,
-        agent.provider === "claude" && isCompactCommand(delivery.delivery.text)
+        runsOnClaude && isCompactCommand(delivery.delivery.text)
           ? []
           : this.#attention.takeClosedQuestions(agent.id, targetThreadId),
       );
@@ -11064,8 +11065,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ? this.#mailbox.openWelcomeDelivery(agent.id)
         : undefined;
     if (openWelcome) yield* this.#skipWelcome(agent.id, openWelcome, snapshot.activeTurnId);
-    const steerFirst = providerForAgent(agent) === "claude";
-    if (!steerFirst) yield* releaseQuestions;
+    if (!runsOnClaude) yield* releaseQuestions;
     yield* this.#steerWhenBusy(
       fromScript || openWelcome ? { ...agent, busyMessageMode: "queue" } : agent,
       task,
@@ -11073,7 +11073,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       delivery.delivery.id,
       true,
       false,
-      steerFirst ? releaseQuestions : Effect.void,
+      runsOnClaude ? releaseQuestions : Effect.void,
       answersQuestion,
     );
     if (!task) {

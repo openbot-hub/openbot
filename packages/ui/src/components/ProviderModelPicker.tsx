@@ -91,7 +91,7 @@ interface ProviderModelPickerProps {
   variant?: "pill" | "field";
   compact?: boolean;
   portalClass?: string;
-  ariaLabel?: string;
+  ariaLabel?: string | undefined;
   label?: string;
   icon?: JSX.Element;
   reasoningEffort?: AgentReasoningEffort | undefined;

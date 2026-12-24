@@ -334,7 +334,7 @@ function AgentTaskChat({
   const threadMessages = older.messages;
   const memberId = server?.membershipId ?? null;
   const accountUserId = useMobileSession().session?.user.id ?? null;
-  const progressUpdates = useProgressUpdates(serverId, serverAgents, agentId);
+  const progressUpdates = useProgressUpdates(serverId, serverAgents, agentId, task?.model?.provider);
   const activeTurnId = task?.activeTurnId ?? null;
   const currentFailure =
     task?.state === "idle" && task.outcome === "failed" && threadMessages

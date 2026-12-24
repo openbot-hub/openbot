@@ -1228,7 +1228,7 @@ export class DrainScheduler {
           ? []
           : this.#mailbox.userMessagesToStartWith(
               delivery.id,
-              this.#store.get(delivery.recipientAgentId)?.provider === "claude",
+              this.#runAgent({ agentId: delivery.recipientAgentId, taskId: laneId })?.provider === "claude",
             );
     const retried =
       planNote !== undefined || reminder || channelDelivery || ownSession || messagingDelivery

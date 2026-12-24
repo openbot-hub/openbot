@@ -12,7 +12,7 @@ import { pickedModelChoice, withModelEffort } from "@openbot/ui/features/convers
 import type { TextValue } from "@openbot/ui/text";
 import type { ConversationThreadModel } from "./conversation-types";
 
-export type AgentModelInUse = RoutineModelChoice & { reasoningEffort: AgentReasoningEffort };
+type AgentModelInUse = RoutineModelChoice & { reasoningEffort: AgentReasoningEffort };
 
 export interface ThreadModelPickerInput {
   t: TextValue["t"];
