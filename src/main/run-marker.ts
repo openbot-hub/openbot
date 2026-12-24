@@ -88,7 +88,7 @@ export class RunMarker {
       }).pipe(Effect.orElseSucceed(() => Option.none<RunMarkerRecord>())),
     );
     const previous = Option.isSome(read) ? uncleanExit(read.value, options) : null;
-    const closedPeriod = Option.isSome(read) ? closedPeriodBefore(read.value, options.now) : undefined;
+    const closedPeriod = Option.isSome(read) ? closedPeriodBefore(read.value, options) : undefined;
     const marker = new RunMarker(path, {
       version: 1,
       appVersion: options.appVersion,
@@ -234,10 +234,11 @@ function recordContent(record: RunMarkerRecord): string {
   return `${JSON.stringify(record)}\n`;
 }
 
-function closedPeriodBefore(record: RunMarkerRecord, startedAt: number): ClosedPeriod | undefined {
-  const stoppedAsleep = record.state === "running" && record.sleeping;
-  if (stoppedAsleep || record.heartbeatAt >= startedAt) return undefined;
-  return { since: new Date(record.heartbeatAt), until: new Date(startedAt) };
+function closedPeriodBefore(record: RunMarkerRecord, { now, bootedAt }: RunMarkerOptions): ClosedPeriod | undefined {
+  const stopRecorded = record.state !== "running" || record.osShutdown;
+  const computerRestarted = bootedAt > record.heartbeatAt && !record.sleeping;
+  if (!(stopRecorded || computerRestarted) || record.heartbeatAt >= now) return undefined;
+  return { since: new Date(record.heartbeatAt), until: new Date(now) };
 }
 
 function uncleanExit(record: RunMarkerRecord, options: RunMarkerOptions): UncleanExitProperties | null {

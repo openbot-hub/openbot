@@ -83,9 +83,11 @@ covered, but not to a time before the last change of the routine. The rule for m
 as usual. Runs that started, and skips that have a reason other than "OpenBot was not running", stay.
 
 The record says "Skipped: OpenBot was not running" when the first missed time is after the last time that
-the run marker (`src/main/run-marker.ts`) saw OpenBot run and before this start. In all other cases, OpenBot
-does not know the reason and the record has none: for example, when the routine timer stopped while OpenBot
-was open, or when the computer slept and OpenBot did not run again before this start.
+the run marker (`src/main/run-marker.ts`) saw OpenBot run and before this start. The marker must also show
+a quit or a computer shutdown, or the computer must have started again after that time. In all other cases,
+OpenBot does not know the reason and the record has none: for example, when the routine timer stopped while
+OpenBot was open, when the computer slept and OpenBot did not run again before this start, or when the
+process was killed. A killed process leaves the same marker as a process that was open but frozen.
 
 The clock can also be behind, for example in 2020 after a power cut. The missed runs are then real. When the
 current time is before the creation, the last change or an earlier run of the routine, OpenBot keeps them.

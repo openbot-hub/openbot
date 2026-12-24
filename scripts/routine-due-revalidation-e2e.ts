@@ -298,18 +298,18 @@ async function startedByHandAtUsageLimit(): Promise<void> {
 
 const NOT_RUNNING = sourceText("status.agent.routineSkippedNotRunning");
 
-function startRun(root: string, at: Date) {
+function startRun(root: string, at: Date, bootedAt: Date) {
   return RunMarker.start({
     userDataPath: root,
     crashDumpsPath: join(root, "crash-dumps"),
     appVersion: "0.0.0",
     server: false,
     now: at.getTime(),
-    bootedAt: at.getTime(),
+    bootedAt: bootedAt.getTime(),
   });
 }
 
-type RunEnd = "quit" | "computer shutdown" | "quit after a lost wake" | "asleep";
+type RunEnd = "quit" | "computer shutdown" | "power cut" | "killed or frozen" | "quit after a lost wake" | "asleep";
 
 async function skippedOverStop(end: RunEnd, dueWhileOpen: boolean): Promise<Array<string | null>> {
   const reasons: Array<string | null> = [];
@@ -325,7 +325,7 @@ async function skippedOverStop(end: RunEnd, dueWhileOpen: boolean): Promise<Arra
         .prepare("INSERT INTO projection_channels (channel_id, channel_json) VALUES (?, '{}')")
         .run(channelId);
       setClock(opened);
-      const { marker } = startRun(root, opened);
+      const { marker } = startRun(root, opened, opened);
       const routine = runs.create({ ...weekly, agentId, missedPolicy: "skip" }, opened);
       const once = runs.create(
         {
@@ -348,7 +348,7 @@ async function skippedOverStop(end: RunEnd, dueWhileOpen: boolean): Promise<Arra
       }
       const reopened = new Date("2026-12-21T13:00:00Z");
       setClock(reopened);
-      const next = startRun(root, reopened);
+      const next = startRun(root, reopened, end === "power cut" ? reopened : opened);
       next.marker.clean();
       scheduler.skipMissed(reopened, undefined, next.closedPeriod);
       channelRuns.skipMissed(reopened, undefined, next.closedPeriod);
@@ -368,7 +368,7 @@ async function skippedOverStop(end: RunEnd, dueWhileOpen: boolean): Promise<Arra
 }
 
 async function reasonWhileClosed(): Promise<void> {
-  for (const end of ["quit", "computer shutdown", "quit after a lost wake"] as const)
+  for (const end of ["quit", "computer shutdown", "power cut", "quit after a lost wake"] as const)
     assert.deepEqual(await skippedOverStop(end, false), [NOT_RUNNING, NOT_RUNNING, NOT_RUNNING], end);
 }
 
@@ -376,6 +376,7 @@ async function noReasonWithoutProof(): Promise<void> {
   for (const [end, dueWhileOpen] of [
     ["quit", true],
     ["asleep", false],
+    ["killed or frozen", false],
   ] as const)
     assert.deepEqual(await skippedOverStop(end, dueWhileOpen), [null, null, null], end);
 }
@@ -1180,7 +1181,7 @@ async function verify() {
   try {
     await runCase("a run started by hand or a script at the usage limit keeps the reason", startedByHandAtUsageLimit);
     await runCase("closed at the scheduled time", reasonWhileClosed);
-    await runCase("open or asleep at the scheduled time", noReasonWithoutProof);
+    await runCase("no proof that OpenBot was closed at the scheduled time", noReasonWithoutProof);
     await runCase("clock correction after a restart", clockCorrection);
     for (const policy of ["skip", "run-once"] as const) {
       await runCase(`wrong clock, restart before the due time, ${policy}`, () => wrongClockBeforeDue(policy));
