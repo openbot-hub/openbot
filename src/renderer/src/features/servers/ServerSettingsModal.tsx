@@ -12,6 +12,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
+import { DEFAULT_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/default-model-v1";
 import { EMAIL_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
@@ -66,7 +67,7 @@ import {
 } from "@openbot/ui/features/settings/stores/hosted-sites-store";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, flush, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { type ServerBrowserProfilesOptions, ServerBrowserProfilesPanel } from "../browser/ServerBrowserProfilesPanel";
 import type { CrmHost } from "../crm/crm-port";
@@ -80,6 +81,7 @@ import type {
   HostContextCompactionSizesOptions,
   ProviderContextCompactionSizesSource,
 } from "../settings/provider-context-compaction-sizes";
+import type { ProviderDefaultModelsSource } from "../settings/provider-default-models";
 import type { HostProviderEnvironmentOptions, ProviderEnvironmentSource } from "../settings/provider-environment";
 import type { HostDefaultProviderOptions, HostDefaultProviderSource } from "../settings/provider-host-default";
 import type { HostModelVisibilityOptions, ProviderModelVisibilitySource } from "../settings/provider-model-visibility";
@@ -128,6 +130,7 @@ import {
 } from "./ServerSharedInstructionsSetting";
 import type { ServerSignalHomeOptions } from "./ServerSignalHomeSetting";
 import type { ServerSkillLearningOptions } from "./ServerSkillLearningSetting";
+import type { ServerSkillLimitOptions } from "./ServerSkillLimitSetting";
 import type { ServerTimezoneOptions } from "./ServerTimezoneSetting";
 import { type ServerTransferOptions, ServerTransferPanel } from "./ServerTransferPanel";
 import type { ServerTurnLimitsOptions } from "./ServerTurnLimitsSetting";
@@ -157,6 +160,7 @@ export interface ServerSettingsModalProps {
   onSaveAppearance?: ((appearance: ServerAppearance | null) => Promise<void>) | undefined;
   onSetPublished: (published: boolean) => Promise<void>;
   onRotateHostKey?: (() => Promise<void>) | undefined;
+  onStartNewServer?: (() => Promise<void>) | undefined;
   onCreateInvite: (input: { role: "admin" | "member"; email?: string; permanent?: boolean }) => Promise<InviteSummary>;
   license?: Pick<LicenseCalls, "getState" | "setUsers" | "changePlan"> | undefined;
   companySignIn?: CompanySignInCalls | undefined;
@@ -189,6 +193,7 @@ export interface ServerSettingsModalProps {
   hostSharedInstructions?: ServerSharedInstructionsOptions | undefined;
   hostMemoryLimit?: ServerMemoryLimitOptions | undefined;
   memoryReview?: ServerMemoryReviewOptions | undefined;
+  hostSkillLimit?: ServerSkillLimitOptions | undefined;
   skillLearning?: ServerSkillLearningOptions | undefined;
   browsingMemory?: ServerBrowsingMemoryOptions | undefined;
   hostPromptCacheTtl?: HostPromptCacheTtlOptions | undefined;
@@ -303,6 +308,7 @@ const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
   memory: [
     "server.settings.memoryLimit",
     "server.settings.memoryReview",
+    "server.settings.skillLimit",
     "server.settings.skillLearning",
     "server.settings.browsingMemory",
   ],
@@ -424,6 +430,11 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     if (!options || local() || !actionsAvailable() || !serverCanAdminister(props.server, "provider-default-v1"))
       return undefined;
     return { ...options, serverId: props.server.id };
+  }
+  function defaultModelsSource(): ProviderDefaultModelsSource | undefined {
+    const models = props.agentDefaults?.models;
+    if (!models || !(local() || serverCanAdminister(props.server, DEFAULT_MODEL_CAPABILITY))) return undefined;
+    return { serverId: props.server.id, calls: models.calls, onModelsChanged: models.onModelsChanged };
   }
   function personalityOptions(): ServerPersonalityOptions | undefined {
     const options = props.hostPersonality;
@@ -611,10 +622,17 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     const count = matchingSections().length + (marketplaceAppsMatches() ? 1 : 0);
     return count > 0 ? t("app.settingsPage.resultCount", { count }) : t("app.settingsPage.noResults");
   };
+  const openLinkedSection = (value: Section) => {
+    if (props.sectionQuery?.trim()) {
+      props.onFirstSectionOpened?.();
+      flush();
+    }
+    setSection(value);
+  };
   const members = createServerMembersSection(
     host,
     {
-      onSetUpDesktop: () => setSection("desktop"),
+      onSetUpDesktop: () => openLinkedSection("desktop"),
       saveIdentityDraft: general.saveIdentityDraft,
     },
     roles,
@@ -672,12 +690,13 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       name: props.server.kind === "local" && !props.hostStatus?.configured ? "" : props.server.name,
       logoUrl: props.server.logoUrl,
       editing: general.editing(),
+      initialSection: untrack(availableInitialSection),
     }),
-    ({ open, id, name, logoUrl, editing }) => {
+    ({ open, id, name, logoUrl, editing, initialSection }) => {
       if (!open) return;
       if (syncedServerId !== id) {
         syncedServerId = id;
-        setSection(untrack(availableInitialSection) ?? "general");
+        setSection(initialSection ?? "general");
         general.resetForServer();
         members.resetForServer();
         companySignIn.resetForServer();
@@ -1084,6 +1103,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                   providerEnvironment={providerEnvironmentSource()}
                   modelVisibility={modelVisibilitySource()}
                   hostDefaultProvider={hostDefaultProviderSource()}
+                  defaultModels={defaultModelsSource()}
                 />
               )}
             </Show>
@@ -1111,7 +1131,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                     {...agentImport()}
                     hermes={hermesFolderPlace()}
                     onServer={!local()}
-                    onOpenTransfer={props.instanceTransfer ? () => setSection("transfer") : undefined}
+                    onOpenTransfer={props.instanceTransfer ? () => openLinkedSection("transfer") : undefined}
                     onDetailChange={setImportDetail}
                   />
                 )}
@@ -1182,6 +1202,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       <ownerTransfer.Dialogs />
       <general.LeaveDialog />
       <general.RotateKeyDialog />
+      <general.NewServerDialog />
     </Tabs.Root>
   );
 }

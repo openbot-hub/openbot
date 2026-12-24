@@ -24,6 +24,7 @@ import {
   type AgentModelId,
   type AgentNotificationLevelsSnapshot,
   type AgentProviderId,
+  type AgentReasoningEffort,
   type AgentSessionSettings,
   type AgentStatus,
   type AgentTemplatePreview,
@@ -93,6 +94,7 @@ import {
   decodeHostAddedAgent,
   decodeHostAgentLimit,
   decodeHostAgentMemoryLimit,
+  decodeHostAgentSkillLimit,
   decodeHostAgentTemplatePreview,
   decodeHostAgentTemplatePublication,
   decodeHostBitwardenConnectorStatus,
@@ -147,12 +149,16 @@ import {
   decodeProviderRuntimeSnapshotV8,
   decodeProviderUsageResetOutcome,
   decodeProviderUsageResets,
+  decodeRetentionPolicy,
+  decodeRetentionPreview,
   decodeRoutineResultConnectionOptions,
   decodeRoutineResultDestinationAnswer,
+  decodeSaveSkillSuggestionResult,
   decodeServerAuditLog,
   decodeSignInRelayFlow,
   decodeSignInRelayStatus,
   decodeStorageUsage,
+  decodeUnreadableCustomProviders,
   decodeVoiceAudioSetting,
   type GetStorageUsageInput,
   type GitHubConnectorRepositories,
@@ -162,6 +168,7 @@ import {
   type HostAgentLimit,
   type HostAgentLimitInput,
   type HostAgentMemoryLimit,
+  type HostAgentSkillLimit,
   type HostBrowsingMemory,
   type HostDiscordAccessInput,
   type HostedSiteList,
@@ -204,6 +211,7 @@ import {
   isDiscordRoleList,
   isHiddenAgentsSnapshot,
   isNotificationRules,
+  isReasoningEffort,
   isSharedTable,
   isSidebarPinsSnapshot,
   isWhatsAppEveryMessageList,
@@ -251,10 +259,13 @@ import {
   type RemoveMcpServerInput,
   type RemoveNotificationExceptionInput,
   type RemoveProviderAccountInput,
+  type RemoveUnreadableCustomProviderInput,
   type RemoveWhatsAppSenderInput,
   type RenameProviderAccountInput,
   type ResetAgentSessionSettingInput,
   type ResetProviderUsageInput,
+  type RetentionPolicy,
+  type RetentionPreview,
   type RoutineResultConnectionOption,
   type RoutineResultDestination,
   type RoutineResultRoutineInput,
@@ -263,6 +274,9 @@ import {
   type SaveCustomProviderInput,
   type SaveMcpServerInput,
   type SaveMcpSignInAppInput,
+  type SaveSetupInput,
+  type SaveSkillSuggestionInput,
+  type SaveSkillSuggestionResult,
   type ServerAuditLog,
   type SetAgentChatColorInput,
   type SetAgentColorInput,
@@ -299,6 +313,7 @@ import {
   type SubmitProviderCodeLoginInput,
   type TestMcpServerInput,
   type UninstallSkillInput,
+  type UnreadableCustomProvider,
   type UpdateAgentAdminSettingsInput,
   type UpdateAgentBrowserProfileInput,
   type UpdateAgentMemorySourceInput,
@@ -375,6 +390,7 @@ import { AGENT_MEMORY_SOURCE_ROUTES } from "@openbot/contracts/team-protocol/age
 import { AGENT_NOTIFICATION_LEVELS_ROUTES } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { AGENT_PUBLISH_IMAGE_BYTES, AGENT_PUBLISH_ROUTES } from "@openbot/contracts/team-protocol/agent-publish-v1";
 import { AGENT_SESSION_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/agent-session-settings-v1";
+import { AGENT_SKILL_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
 import { AGENT_VOICES_ROUTES, decodeAgentVoicesSnapshot } from "@openbot/contracts/team-protocol/agent-voices-v1";
 import {
@@ -411,6 +427,8 @@ import {
   decodeCustomProviderModelSettingsResult,
   decodeCustomProviderModelSettingsSummaries,
 } from "@openbot/contracts/team-protocol/custom-provider-model-settings-v1";
+import { CUSTOM_PROVIDER_UNREADABLE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
+import { DEFAULT_MODEL_ROUTES } from "@openbot/contracts/team-protocol/default-model-v1";
 import { DISCORD_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/discord-access-v1";
 import { EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
 import { GITHUB_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/github-skills-v1";
@@ -499,6 +517,7 @@ import type { PROVIDERS_V4_ROUTES } from "@openbot/contracts/team-protocol/provi
 import type { PROVIDERS_V5_ROUTES } from "@openbot/contracts/team-protocol/providers-v5";
 import { PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
 import { REMOTE_CHAT_CONTENT_ROUTES } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
+import { RETENTION_ROUTES } from "@openbot/contracts/team-protocol/retention-v1";
 import { decodeRoutineEndTimes, ROUTINE_END_TIMES_ROUTES } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import { ROUTINE_RECOVERY_ROUTES } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_ROUTES } from "@openbot/contracts/team-protocol/routine-results-v1";
@@ -528,6 +547,7 @@ import { VAULT_ROUTES } from "@openbot/contracts/team-protocol/vault-v1";
 import { VAULT_V2_ROUTES } from "@openbot/contracts/team-protocol/vault-v2";
 import { VAULT_V3_ROUTES } from "@openbot/contracts/team-protocol/vault-v3";
 import { VAULT_V4_ROUTES } from "@openbot/contracts/team-protocol/vault-v4";
+import { VAULT_V5_ROUTES } from "@openbot/contracts/team-protocol/vault-v5";
 import { VOICE_MESSAGE_AUDIO_ROUTES } from "@openbot/contracts/team-protocol/voice-message-audio-v1";
 import { WEBHOOK_AGENT_SECRET_ROUTES } from "@openbot/contracts/team-protocol/webhook-agent-secret-v1";
 import { WEBHOOK_DOMAIN_ROUTES } from "@openbot/contracts/team-protocol/webhook-domain-v1";
@@ -1184,6 +1204,37 @@ export function setHostAgentMemoryLimit(
   return adminCall(() => request("POST", AGENT_MEMORY_LIMIT_ROUTES.update, decodeHostAgentMemoryLimit, { limit }));
 }
 
+export function getHostAgentSkillLimit(
+  request: TeamApiRequest,
+): Effect.Effect<HostAgentSkillLimit, TeamAdminRequestError> {
+  return adminCall(() => request("POST", AGENT_SKILL_LIMIT_ROUTES.settings, decodeHostAgentSkillLimit, {}));
+}
+
+export function setHostAgentSkillLimit(
+  request: TeamApiRequest,
+  limit: number,
+): Effect.Effect<HostAgentSkillLimit, TeamAdminRequestError> {
+  return adminCall(() => request("POST", AGENT_SKILL_LIMIT_ROUTES.update, decodeHostAgentSkillLimit, { limit }));
+}
+
+export function getHostRetention(request: TeamApiRequest): Effect.Effect<RetentionPolicy, TeamAdminRequestError> {
+  return adminCall(() => request("POST", RETENTION_ROUTES.settings, decodeRetentionPolicy, {}));
+}
+
+export function setHostRetention(
+  request: TeamApiRequest,
+  policy: RetentionPolicy,
+): Effect.Effect<RetentionPolicy, TeamAdminRequestError> {
+  return adminCall(() => request("POST", RETENTION_ROUTES.update, decodeRetentionPolicy, { ...policy }));
+}
+
+export function previewHostRetention(
+  request: TeamApiRequest,
+  policy: RetentionPolicy,
+): Effect.Effect<RetentionPreview, TeamAdminRequestError> {
+  return adminCall(() => request("POST", RETENTION_ROUTES.preview, decodeRetentionPreview, { ...policy }));
+}
+
 export function getHostMemoryReview(request: TeamApiRequest): Effect.Effect<HostMemoryReview, TeamAdminRequestError> {
   return adminCall(() => request("POST", MEMORY_REVIEW_ROUTES.settings, decodeHostMemoryReview, {}));
 }
@@ -1204,6 +1255,18 @@ export function setHostSkillLearning(
   mode: string,
 ): Effect.Effect<HostSkillLearning, TeamAdminRequestError> {
   return adminCall(() => request("POST", SKILL_LEARNING_ROUTES.update, decodeHostSkillLearning, { mode }));
+}
+
+export function saveSkillSuggestion(
+  request: TeamApiRequest,
+  input: SaveSkillSuggestionInput,
+): Effect.Effect<SaveSkillSuggestionResult, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", SKILL_LEARNING_ROUTES.save, decodeSaveSkillSuggestionResult, {
+      agentId: input.agentId,
+      messageId: input.messageId,
+    }),
+  );
 }
 
 export function getHostBrowsingMemory(
@@ -1481,6 +1544,30 @@ export function setHostProviderDefault(
 ): Effect.Effect<HostProviderDefault, TeamAdminRequestError> {
   return adminCall(() =>
     request("POST", PROVIDER_DEFAULT_ROUTES.update, decodeHostProviderDefault, { provider, model }),
+  );
+}
+
+export type HostDefaultModel = HostProviderDefault & { effort: AgentReasoningEffort | null };
+
+function decodeHostDefaultModel(value: unknown): HostDefaultModel {
+  const { effort } = decodeRecord(value, "default model");
+  return { ...decodeHostProviderDefault(value), effort: isReasoningEffort(effort) ? effort : null };
+}
+
+export function getHostDefaultModel(request: TeamApiRequest): Effect.Effect<HostDefaultModel, TeamAdminRequestError> {
+  return adminCall(() => request("POST", DEFAULT_MODEL_ROUTES.settings, decodeHostDefaultModel, {}));
+}
+
+export function setHostDefaultModel(
+  request: TeamApiRequest,
+  { preferredProvider, preferredModel, preferredReasoningEffort }: SaveSetupInput,
+): Effect.Effect<HostDefaultModel, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", DEFAULT_MODEL_ROUTES.update, decodeHostDefaultModel, {
+      provider: preferredProvider,
+      model: preferredModel,
+      effort: preferredReasoningEffort ?? null,
+    }),
   );
 }
 
@@ -2351,6 +2438,23 @@ export function deleteCustomProvider(
   return adminCall(() => request("POST", routes.customDelete, customResultDecoder(routes), { id: input.id }));
 }
 
+export function listUnreadableCustomProviders(
+  request: TeamApiRequest,
+): Effect.Effect<UnreadableCustomProvider[], TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableList, decodeUnreadableCustomProviders, {}),
+  );
+}
+
+export function removeUnreadableCustomProvider(
+  request: TeamApiRequest,
+  { key }: RemoveUnreadableCustomProviderInput,
+): Effect.Effect<UnreadableCustomProvider[], TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableRemove, decodeUnreadableCustomProviders, { key }),
+  );
+}
+
 export function listCustomAgents(request: TeamApiRequest): Effect.Effect<CustomAgentSummary[], TeamAdminRequestError> {
   return adminCall(() => request("POST", CUSTOM_AGENTS_ROUTES.list, decodeCustomAgentSummaries, {}));
 }
@@ -2740,20 +2844,22 @@ export function passwordManagerRequest(
   );
 }
 
-type HostVaultVersion = 1 | 2 | 3 | 4;
+export type HostVaultVersion = 1 | 2 | 3 | 4 | 5;
+
+const HOST_VAULT_ROUTES = {
+  1: VAULT_ROUTES,
+  2: VAULT_V2_ROUTES,
+  3: VAULT_V3_ROUTES,
+  4: VAULT_V4_ROUTES,
+  5: VAULT_V5_ROUTES,
+} as const;
 
 function vaultRoutes(version: HostVaultVersion) {
-  return version === 4
-    ? VAULT_V4_ROUTES
-    : version === 3
-      ? VAULT_V3_ROUTES
-      : version === 2
-        ? VAULT_V2_ROUTES
-        : VAULT_ROUTES;
+  return HOST_VAULT_ROUTES[version];
 }
 
 function hostVaultState(version: HostVaultVersion) {
-  return (value: unknown) => decodeHostVaultState(value, version === 4);
+  return (value: unknown) => decodeHostVaultState(value, version >= 4, version >= 5);
 }
 
 export function listHostVault(
@@ -2772,10 +2878,11 @@ export function saveHostVaultItem(
   input: VaultSaveInput,
   version: HostVaultVersion,
 ): Effect.Effect<VaultState, TeamAdminRequestError> {
-  const { fillSites, twoStepKey, agents, ...item } = {
+  const { fillSites, twoStepKey, agents, limit, ...item } = {
     fillSites: undefined,
     twoStepKey: undefined,
     agents: undefined,
+    limit: undefined,
     ...input,
   };
   return adminCall(() =>
@@ -2784,6 +2891,7 @@ export function saveHostVaultItem(
       ...(fillSites === undefined ? {} : { fillSites }),
       ...(twoStepKey === undefined ? {} : { twoStepKey }),
       ...(agents === undefined || version < 4 ? {} : { agents }),
+      ...(limit === undefined || version < 5 ? {} : { limit: limit && { ...limit } }),
     }),
   );
 }

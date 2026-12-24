@@ -38,8 +38,14 @@ export function sidebarChatOrderSortsSections(order: SidebarChatOrder | undefine
   return order === "recent" || order === "unread-first";
 }
 
+export interface SidebarPrimaryAgent {
+  agentId: string | null;
+  choose: (agentId: string, agentName: string) => void;
+}
+
 export interface SidebarProps {
   deleteSupported?: boolean | undefined;
+  providerHistoryDeleted?: boolean | undefined;
   marketplaceSupported?: boolean | undefined;
   channels?: ChannelSummary[] | undefined;
   deletedChannels?: ChannelSummary[] | undefined;
@@ -54,6 +60,7 @@ export interface SidebarProps {
   onDeleteChannel?: ((channelId: string) => Promise<void>) | undefined;
   onRestoreChannel?: ((channelId: string) => void) | undefined;
   serverName: string;
+  serverId?: string | undefined;
   onOpenServerSettings?: ((trigger: HTMLElement) => void) | undefined;
   serverMenu?: Omit<ServerMenuProps, "serverName" | "compact"> | undefined;
   chatHistory?: SidebarChatHistory | undefined;
@@ -109,6 +116,7 @@ export interface SidebarProps {
   onMarkAgentUnread?: ((agentId: string) => void) | undefined;
   mutedAgentIds?: ReadonlySet<string> | undefined;
   onSetAgentMuted?: ((agentId: string, muted: boolean) => void) | undefined;
+  primaryAgent?: SidebarPrimaryAgent | undefined;
   onHideAgent?: ((agentId: string) => void) | undefined;
   onRestoreAgent?: ((agentId: string) => void) | undefined;
   onNewAgentThread?: ((agentId: string) => void) | undefined;
@@ -122,6 +130,7 @@ export interface SidebarProps {
   onOpenSearch: (event: MouseEvent) => void;
   onOpenMarketplace: () => void;
   agentsConnecting?: boolean | undefined;
+  agentsDisconnected?: boolean | undefined;
   emptyAction?:
     | {
         label: string;

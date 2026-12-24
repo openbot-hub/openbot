@@ -43,6 +43,18 @@ export const messages = {
   "error.import.entryDamaged": "El archivo está dañado en la exportación.",
   "error.import.foldersSkipped":
     "Se omiten {number} archivos de las carpetas .git y node_modules. Una herramienta puede volver a crearlos.",
+  "error.import.fullPathsSkipped": {
+    one: "Se omite {count} archivo porque su nombre es una ruta completa del equipo.",
+    other: "Se omiten {count} archivos porque sus nombres son rutas completas del equipo.",
+  },
+  "error.import.fullPathSkillsSkipped": {
+    one: "{name}: se omite {count} habilidad porque el nombre de su carpeta es una ruta completa del equipo.",
+    other: "{name}: se omiten {count} habilidades porque los nombres de sus carpetas son rutas completas del equipo.",
+  },
+  "error.import.onlyFullPaths":
+    "Todos los nombres de archivo de la exportación son rutas completas del equipo, así que no se puede importar nada. Vuelve a hacer la exportación con el agente de exportación de OpenBot.",
+  "error.import.transferFoldersLeftOut":
+    "Se omiten carpetas como node_modules, .venv y .git de los archivos del espacio de trabajo.",
   "error.import.empty": "La exportación está vacía.",
   "error.import.remoteZipTooLarge":
     "Para importar a un servidor al que te has unido, la exportación debe ser un archivo .zip de menos de 100 MB.",
@@ -90,10 +102,20 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "La importación omitió un flujo de rutina. {reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: los agentes personalizados no se importan porque ejecutan un comando. Revisa el comando «{command}» y vuelve a añadir el agente en Ajustes.",
+  "error.import.transferOlderSkillLimit":
+    "Una versión anterior de OpenBot importa solo las primeras {limit} habilidades de cada agente.",
   "error.import.transferSkillLimit":
     "{name}: solo las primeras {limit} de sus {total} habilidades están en el archivo, porque un agente puede tener {limit} habilidades.",
   "error.import.transferFilesGone":
     "{number} archivos se eliminaron mientras se ejecutaba la exportación, así que no están en el archivo.",
+  "error.import.transferFileBusy":
+    "Otro programa está usando «{item}», así que la exportación no puede leerlo. Cierra ese programa y vuelve a intentarlo.",
+  "error.import.transferFileNoAccess":
+    "OpenBot no tiene permiso para leer «{item}». Cambia los permisos y vuelve a intentarlo.",
+  "error.import.transferFilePathLong":
+    "La ruta de «{item}» es demasiado larga, así que la exportación no puede leerlo. Muévelo o cámbiale el nombre para acortar la ruta y vuelve a intentarlo.",
+  "error.import.transferFileUnreadable":
+    "La exportación no puede leer «{item}». Cierra los programas que lo usan o sácalo de esta carpeta y vuelve a intentarlo.",
   "error.import.transferProviderKey": "{name}: vuelve a introducir su clave de API en Ajustes.",
   "error.import.transferAgentEnv": "{name}: vuelve a introducir los valores de {names} en Ajustes.",
   "error.import.transferMcpValues":
@@ -106,4 +128,6 @@ export const messages = {
     "{number} archivos de la carpeta compartida ya están aquí, así que se conservan tal como están.",
   "error.import.transferPartSkipped":
     "Algunas partes del archivo no se pudieron importar. Las demás partes están en este servidor, así que no vuelvas a importar el archivo.",
+  "error.import.transferStalled":
+    "La subida se detuvo porque el servidor no respondió. Revisa la conexión e inténtalo de nuevo.",
 } as const satisfies PartialTranslation<typeof source>;
