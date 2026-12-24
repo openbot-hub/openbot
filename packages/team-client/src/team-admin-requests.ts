@@ -24,6 +24,7 @@ import {
   type AgentModelId,
   type AgentNotificationLevelsSnapshot,
   type AgentProviderId,
+  type AgentReasoningEffort,
   type AgentSessionSettings,
   type AgentStatus,
   type AgentTemplatePreview,
@@ -210,6 +211,7 @@ import {
   isDiscordRoleList,
   isHiddenAgentsSnapshot,
   isNotificationRules,
+  isReasoningEffort,
   isSharedTable,
   isSidebarPinsSnapshot,
   isWhatsAppEveryMessageList,
@@ -272,6 +274,7 @@ import {
   type SaveCustomProviderInput,
   type SaveMcpServerInput,
   type SaveMcpSignInAppInput,
+  type SaveSetupInput,
   type SaveSkillSuggestionInput,
   type SaveSkillSuggestionResult,
   type ServerAuditLog,
@@ -425,6 +428,7 @@ import {
   decodeCustomProviderModelSettingsSummaries,
 } from "@openbot/contracts/team-protocol/custom-provider-model-settings-v1";
 import { CUSTOM_PROVIDER_UNREADABLE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
+import { DEFAULT_MODEL_ROUTES } from "@openbot/contracts/team-protocol/default-model-v1";
 import { DISCORD_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/discord-access-v1";
 import { EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
 import { GITHUB_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/github-skills-v1";
@@ -1540,6 +1544,30 @@ export function setHostProviderDefault(
 ): Effect.Effect<HostProviderDefault, TeamAdminRequestError> {
   return adminCall(() =>
     request("POST", PROVIDER_DEFAULT_ROUTES.update, decodeHostProviderDefault, { provider, model }),
+  );
+}
+
+export type HostDefaultModel = HostProviderDefault & { effort: AgentReasoningEffort | null };
+
+function decodeHostDefaultModel(value: unknown): HostDefaultModel {
+  const { effort } = decodeRecord(value, "default model");
+  return { ...decodeHostProviderDefault(value), effort: isReasoningEffort(effort) ? effort : null };
+}
+
+export function getHostDefaultModel(request: TeamApiRequest): Effect.Effect<HostDefaultModel, TeamAdminRequestError> {
+  return adminCall(() => request("POST", DEFAULT_MODEL_ROUTES.settings, decodeHostDefaultModel, {}));
+}
+
+export function setHostDefaultModel(
+  request: TeamApiRequest,
+  { preferredProvider, preferredModel, preferredReasoningEffort }: SaveSetupInput,
+): Effect.Effect<HostDefaultModel, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", DEFAULT_MODEL_ROUTES.update, decodeHostDefaultModel, {
+      provider: preferredProvider,
+      model: preferredModel,
+      effort: preferredReasoningEffort ?? null,
+    }),
   );
 }
 

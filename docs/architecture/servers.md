@@ -1732,6 +1732,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `model-visibility-kept-v1` | Every member reads the models that an admin turned off and that the model list keeps because an agent uses them. A client shows each one only in a model choice that holds it. Protocol 10 only | none: the model list reads it |
 | `model-steering-v1` | Every member reads which models of a provider that reports steering for each agent (a custom ACP agent) take a message into the running turn. A model that is not listed does not steer: the client shows "Send now" for it, and the host queues the message. Protocol 9 only | `hostAdmin` |
 | `provider-model-source-v1` | Every member reads, for each provider of the host whose own settings give its models from another source, which source that is: a model provider by its name, such as Ollama, or a model list file. No path, address or key. Today only Codex reports one. The model picker shows it on that provider's tab. Protocol 9 only | `agent` (merged into the status) |
+| `default-model-v1` | Read and set the provider, model and effort that a new agent of the host starts on. Each member can read it; an owner or admin sets it. Protocol 10 only | `providerAdmin` |
 | `provider-default-v1` | Read and set the provider that a new agent of the host starts on | none: only the mobile app sends it |
 | `agent-access-v1` | Read and set the roles that give members access to agents (see [Roles](#roles)) | `hostAdmin` |
 | `server-audit-v1` | Read the changes to the members, roles and agent access of the server (see [Audit log](#audit-log)). Protocol 9 only | `hostAdmin` |
@@ -2211,6 +2212,14 @@ provider that the client's protocol does not show reads as none (`provider: null
 refuses to set it. The phone's Server settings → Providers sets it. The desktop sets it only for this
 computer. A remote set also sends the new setup to each window of the host (`app.setupState`), so
 its Settings show the change at once.
+
+`default-model-v1` reads and sets the same setup choice with the reasoning effort beside the model
+(`preferredReasoningEffort`). An effort needs a model, and the host uses it only when the model supports
+it; else a new agent gets the default effort of the model. Each member can read the choice, because the
+desktop and web dialogs for a new agent start on it. Only an owner or admin can set it. Server
+settings → Providers → Default model sets it for this computer and for a joined server. With a host that
+does not have the capability, a joined client uses `provider-default-v1` and shows only the provider.
+A set through `provider-default-v1` removes the effort.
 
 `claude-api-key-v1` has no routes. It tells a client that the host reads the key that the released
 `providers-v1` key routes save for `claude`. The host keeps the key as a Claude account with the

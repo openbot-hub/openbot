@@ -312,6 +312,9 @@ export const messages = {
   "provider.settings.noMatch": '"{query}"와(과) 일치하는 제공자가 없어요.',
   "provider.settings.noConnectedMatch": '"{query}"와(과) 일치하는 연결된 제공자가 없어요.',
   "provider.settings.defaultHint": "새 에이전트는 이 제공자로 시작해요.",
+  "provider.settings.defaultModel": "기본 모델",
+  "provider.settings.defaultModelHint": "새 에이전트는 이 모델로 시작해요.",
+  "provider.settings.useRecommended": "추천 모델 사용",
   "provider.settings.accountsWaiting": {
     other: "{accounts} · {count}개 로그인 필요",
   },

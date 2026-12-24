@@ -1,5 +1,8 @@
 import { INSTALL_SERVER_SCRIPT_URL } from "@openbot/contracts/hosted-servers";
 import {
+  type AgentModelId,
+  type AgentProviderId,
+  type AgentReasoningEffort,
   type CentralAuthUser,
   LOCAL_SERVER_ID,
   LOCAL_SERVER_LIMIT,
@@ -839,7 +842,12 @@ function ServerSettings() {
     return {
       get defaultProvider() {
         const state = setupState();
-        return local && state ? { ...state, save: saveSetup } : undefined;
+        if (!local || !state) return undefined;
+        return {
+          ...state,
+          save: (provider: AgentProviderId, model?: AgentModelId | null, effort?: AgentReasoningEffort) =>
+            saveSetup(provider, model, {}, undefined, effort),
+        };
       },
       get agentStatus() {
         return agentStatus();

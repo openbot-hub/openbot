@@ -21,6 +21,7 @@ import {
   type McpTestResult,
   type PasteProviderRelaySignInInput,
   type ProviderRelaySignInStatus,
+  type SaveSetupInput,
   type SubmitProviderAccountCodeLoginInput,
   type SubmitProviderCodeLoginInput,
 } from "@openbot/contracts/ipc";
@@ -49,6 +50,7 @@ import {
   CUSTOM_PROVIDER_UNREADABLE_CAPABILITY,
   CUSTOM_PROVIDER_UNREADABLE_ROUTES,
 } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
+import { DEFAULT_MODEL_CAPABILITY, DEFAULT_MODEL_ROUTES } from "@openbot/contracts/team-protocol/default-model-v1";
 import {
   decodeLiveVoiceAccount,
   LIVE_VOICE_ACCOUNT_CAPABILITY,
@@ -330,11 +332,21 @@ export function providerAdminIpcHandlers({
     return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body }));
   }
 
-  function hostDefaultProvider(serverId: string, path: string, body: unknown) {
-    if (!remoteServers.supportsCapability(serverId, PROVIDER_DEFAULT_CAPABILITY))
+  function hostDefaultProvider(serverId: string, input?: SaveSetupInput) {
+    const choosesModel = remoteServers.supportsCapability(serverId, DEFAULT_MODEL_CAPABILITY);
+    if (!choosesModel && !remoteServers.supportsCapability(serverId, PROVIDER_DEFAULT_CAPABILITY))
       throw new Error(sourceText("error.team.providerDefaultUnsupported"));
+    const routes = choosesModel ? DEFAULT_MODEL_ROUTES : PROVIDER_DEFAULT_ROUTES;
+    const body = input && {
+      provider: input.preferredProvider,
+      model: input.preferredModel,
+      ...(choosesModel ? { effort: input.preferredReasoningEffort ?? null } : {}),
+    };
     return runCauseEffect(
-      remoteServers.request(serverId, path, decodeHostDefaultProviderFromHost, { method: "POST", body }),
+      remoteServers.request(serverId, body ? routes.update : routes.settings, decodeHostDefaultProviderFromHost, {
+        method: "POST",
+        body: body ?? {},
+      }),
     );
   }
 
@@ -558,15 +570,11 @@ export function providerAdminIpcHandlers({
       }),
       hostDefaultProvider: scopedQueryHandler({
         local: () => Promise.reject(new Error(sourceText("error.team.providerDefaultUnsupported"))),
-        remote: (serverId) => hostDefaultProvider(serverId, PROVIDER_DEFAULT_ROUTES.settings, {}),
+        remote: (serverId) => hostDefaultProvider(serverId),
       }),
       setHostDefaultProvider: scopedHandler(parseSetup, {
         local: () => Promise.reject(new Error(sourceText("error.team.providerDefaultUnsupported"))),
-        remote: (input, serverId) =>
-          hostDefaultProvider(serverId, PROVIDER_DEFAULT_ROUTES.update, {
-            provider: input.preferredProvider,
-            model: input.preferredModel,
-          }),
+        remote: (input, serverId) => hostDefaultProvider(serverId, input),
       }),
       providerUse: scopedQueryHandler({
         local: () => Promise.reject(new Error(sourceText("error.team.providerUseUnsupported"))),

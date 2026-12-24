@@ -308,6 +308,9 @@ export const messages = {
   "provider.account.poolChip": "Grupo",
   "provider.account.poolCount": "Grupo de {accounts}",
   "provider.account.poolInUse": "{pool} · {name} en uso",
+  "provider.settings.defaultModel": "Modelo predeterminado",
+  "provider.settings.defaultModelHint": "Los agentes nuevos empiezan con este modelo.",
+  "provider.settings.useRecommended": "Usar recomendado",
   "provider.settings.accountsPooledDescription": "{count} de {max}. Los agentes comparten estas cuentas.",
   "provider.settings.disconnectTitle": "¿Desconectar {name}?",
   "provider.settings.disconnectOthers":
