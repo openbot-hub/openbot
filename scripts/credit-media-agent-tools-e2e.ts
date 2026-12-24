@@ -889,7 +889,11 @@ function answerBeforeCall(
   turnId: string,
   answerBefore: CreditMediaAnswerBefore,
   shown: CreditMediaShown[],
-  { threadId = "thread-1", prompt = "Slow waves" }: { threadId?: string; prompt?: string } = {},
+  {
+    threadId = "thread-1",
+    prompt = "Slow waves",
+    approved = Effect.void,
+  }: { threadId?: string; prompt?: string; approved?: Effect.Effect<void> } = {},
 ) {
   return tools.handle({
     agentId: "agent-1",
@@ -898,7 +902,7 @@ function answerBeforeCall(
     tool: "generate_video",
     arguments: { prompt, duration: 4 },
     readInputs: (paths) => Effect.succeed(paths.map(() => PNG)),
-    approve: () => Effect.succeed({ accepted: true, choice: null, via: "local" as const }),
+    approve: () => approved.pipe(Effect.as({ accepted: true, choice: null, via: "local" as const })),
     hold: () => Effect.succeed({ action: "skip" as const }),
     requesters: ["member-1"],
     show: (media) =>
@@ -1001,6 +1005,43 @@ async function retryJoinsRunningJob() {
     "a joined job shows in the chat once and sends one late result",
     shown.length === 1 && lateResults.length === 1,
     { shown: shown.length, late: lateResults },
+  );
+}
+
+async function retryDuringApprovalJoinsJob() {
+  const approval = Deferred.makeUnsafe<void>();
+  const submitted = Deferred.makeUnsafe<string>();
+  const firstLate = Deferred.makeUnsafe<string>();
+  const lateResults: string[] = [];
+  const late = (text: string) => {
+    lateResults.push(text);
+    Deferred.doneUnsafe(firstLate, Effect.succeed(text));
+  };
+  const shown: CreditMediaShown[] = [];
+  const before = submits.length;
+  let waiting = 0;
+  const bothWait = Deferred.makeUnsafe<void>();
+  const approved = Effect.suspend(() => {
+    waiting += 1;
+    if (waiting === 2) Deferred.doneUnsafe(bothWait, Effect.void);
+    return Deferred.await(approval);
+  });
+  approvalCredits = 0;
+  heldJob = submitted;
+  const calls = ["turn-8", "turn-9"].map((turnId) =>
+    Effect.runPromise(answerBeforeCall(turnId, { at: Date.now(), late }, shown, { prompt: "Slow dunes", approved })),
+  );
+  await Effect.runPromise(Deferred.await(bothWait));
+  Deferred.doneUnsafe(approval, Effect.void);
+  await Promise.all(calls);
+  approvalCredits = DEFAULT_MEDIA_APPROVAL_CREDITS;
+  runningJobs.set(await Effect.runPromise(Deferred.await(submitted)), true);
+  await Effect.runPromise(Deferred.await(firstLate));
+  await Effect.runPromise(Effect.yieldNow);
+  check(
+    "a call and its retry that both wait at a card start one paid job when the user answers",
+    submits.length === before + 1 && shown.length === 1 && lateResults.length === 1,
+    { submits: submits.length - before, shown: shown.length, late: lateResults },
   );
 }
 
@@ -1141,6 +1182,7 @@ try {
   await stoppedCall();
   await answeredBeforeProviderLimit();
   await retryJoinsRunningJob();
+  await retryDuringApprovalJoinsJob();
   await claudeMediaDeadline();
   await freeFlow();
   passed = checks.every((item) => item.passed);

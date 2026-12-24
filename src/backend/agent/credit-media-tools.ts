@@ -842,7 +842,8 @@ export class CreditMediaTools {
     };
     const end: DeliveryEnd = { done: false };
     const key = runningKey(call, delivery.key);
-    return Effect.suspend(() => {
+    const digest = inputsDigest(files);
+    const start = Effect.suspend(() => {
       run.delivering = true;
       return this.#deliver(media, call, run, delivery, readInput);
     }).pipe(
@@ -850,11 +851,17 @@ export class CreditMediaTools {
       Effect.onExit((exit) => this.#report(run, exitOutcome(exit, run.facts.outcome))),
       Effect.forkIn(this.#options.scope(), { startImmediately: true }),
       Effect.flatMap((fiber) => {
-        const running = { digest: inputsDigest(files), fiber, end, lateNoted: false };
+        const running = { digest, fiber, end, lateNoted: false };
         if (!end.done) this.#running.set(key, running);
         return this.#answer(call, run, running);
       }),
     );
+    return Effect.suspend(() => {
+      const running = this.#running.get(key);
+      if (running?.digest !== digest) return start;
+      run.delivering = true;
+      return this.#answer(call, run, running);
+    });
   }
 
   #forgetRunning(key: string, end: DeliveryEnd) {
