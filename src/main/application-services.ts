@@ -1859,12 +1859,25 @@ export async function createApplicationServices({
   await runCauseEffect(libraryFolders.initialize());
   const dashboard = new DashboardStore(join(workspaceData, DASHBOARD_FILE));
   await runCauseEffect(dashboard.initialize());
+  const certificateEnvironment: { SSL_CERT_FILE?: string } = await Effect.runPromise(
+    agentCertificateEnvironment(join(app.getPath("userData"), AGENT_CERTIFICATES_FILE)).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          logger.warn("Could not give the system root certificates to agent processes:", toLogValue(error));
+          return {};
+        }),
+      ),
+    ),
+  );
   const dashboardRefresher = new DashboardRefresher({
     store: dashboard,
     context: (agentId) =>
       agentLaunchPath().pipe(
         Effect.orElseSucceed(() => null),
-        Effect.map((path) => ({ cwd: store.get(agentId)?.workspacePath, env: dashboardCommandEnvironment(path) })),
+        Effect.map((path) => ({
+          cwd: store.get(agentId)?.workspacePath,
+          env: { ...dashboardCommandEnvironment(path), ...certificateEnvironment },
+        })),
       ),
   });
   const dashboardService = new DashboardService({ store: dashboard, refresher: dashboardRefresher });
@@ -1876,7 +1889,10 @@ export async function createApplicationServices({
     context: (agentId) =>
       agentLaunchPath().pipe(
         Effect.orElseSucceed(() => null),
-        Effect.map((path) => ({ cwd: store.get(agentId)?.workspacePath, env: dashboardCommandEnvironment(path) })),
+        Effect.map((path) => ({
+          cwd: store.get(agentId)?.workspacePath,
+          env: { ...dashboardCommandEnvironment(path), ...certificateEnvironment },
+        })),
       ),
   });
   customWidgets.bindRefresher((widgetId) => customWidgetRefresher.runNow(widgetId));
@@ -1943,16 +1959,6 @@ export async function createApplicationServices({
     ? join(process.resourcesPath, "agent-runtime")
     : resolve(__dirname, "../../resources/agent-runtime");
   const cpuLimitModule = join(agentRuntimeDirectory, "cpu-limit.cjs");
-  const certificateEnvironment: { SSL_CERT_FILE?: string } = await Effect.runPromise(
-    agentCertificateEnvironment(join(app.getPath("userData"), AGENT_CERTIFICATES_FILE)).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          logger.warn("Could not give the system root certificates to agent processes:", toLogValue(error));
-          return {};
-        }),
-      ),
-    ),
-  );
   const serverEnvironment = {
     ...(hostMemory
       ? agentProcessEnvironment(existsSync(cpuLimitModule) ? cpuLimitModule : null)
