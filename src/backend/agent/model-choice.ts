@@ -1,4 +1,4 @@
-import { customAgentIdOfModel } from "@openbot/contracts/agent-providers";
+import { customAgentIdOfModel, isFreeModelId } from "@openbot/contracts/agent-providers";
 import { developmentStartingModel } from "@openbot/contracts/development-defaults";
 import type {
   AgentModelId,
@@ -33,9 +33,12 @@ export function startingModel(
 ): AgentModelOption | null {
   const listed = (id: AgentModelId) => models.find((model) => model.provider === provider && model.id === id);
   const chosen = preference.model !== null && provider === preference.provider ? listed(preference.model) : null;
-  return (
-    chosen ?? listed(defaultProviderModel(provider)) ?? models.find((model) => model.provider === provider) ?? null
-  );
+  if (chosen) return chosen;
+  const usual = listed(defaultProviderModel(provider));
+  if (usual) return usual;
+  if (provider === "openrouter" || provider === "aihubmix")
+    return models.find((model) => model.provider === provider && isFreeModelId(provider, model.id)) ?? null;
+  return models.find((model) => model.provider === provider) ?? null;
 }
 
 export function startingEffort({ provider, model }: ModelChoice, preference: ProviderPreference): AgentReasoningEffort {

@@ -196,6 +196,10 @@ const PI_CATALOG_KEY_VARIABLES: Record<KeyOnlyProviderId, string | null> = {
   inception: null,
   deepseek: "DEEPSEEK_API_KEY",
   openrouter: "OPENROUTER_API_KEY",
+  groq: "GROQ_API_KEY",
+  nvidia: "NVIDIA_API_KEY",
+  huggingface: "HF_TOKEN",
+  aihubmix: "AIHUBMIX_API_KEY",
 };
 
 const PI_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
@@ -917,7 +921,11 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const opened = yield* Effect.gen({ self: this }, function* () {
       const handoff = claudeMcpServers(
         yield* usableMcpServers(
-          agentMcpServers(this.options.mcpServers?.(mcpAgentParam(params)) ?? [], computerUseParam(params)),
+          // Groq's free tier caps requests at 7,000-8,000 tokens per minute, so it runs
+          // without MCP tool schemas to keep each request small.
+          this.provider === "groq"
+            ? []
+            : agentMcpServers(this.options.mcpServers?.(mcpAgentParam(params)) ?? [], computerUseParam(params)),
           this.options.mcpToolRuntimes?.(),
           this.options.mcpEndpoint,
           mcpAgentParam(params),
@@ -964,6 +972,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
               yield* writePiNulTextExtension(dirname(extension.path)),
             ]),
       );
+      // Groq's free tier caps requests at 7,000-8,000 tokens per minute, so keep the
+      // request small: no skills, no context files, no prompt templates, no built-in tools.
+      if (this.provider === "groq") args.push("--no-skills", "--no-context-files", "--no-prompt-templates", "--no-builtin-tools");
       if (!this.options.profileGeneration && process.platform === "win32")
         args.push(...(yield* piWindowsShellArguments(cwd, this.#environment())));
       args.push(...(yield* piInstructionArguments(extension.path, getString(params, "developerInstructions"))));
