@@ -81,15 +81,13 @@ export function planLimitName(row: PlanLimitRow, accounts: PlanLimits["accounts"
   const provider = agentProviderName(row.provider);
   const list = accounts?.find((entry) => entry.provider === row.provider)?.accounts ?? [];
   if (list.length < 2) return provider;
-  const index = Math.max(
-    0,
-    list.findIndex((account) => account.id === (row.accountId ?? list[0]?.id)),
-  );
+  const index = row.accountId === null ? 0 : list.findIndex((account) => account.id === row.accountId);
   const account = list[index];
+  if (!account) return provider;
   const name =
-    account?.label ||
-    account?.email ||
-    (account?.usesApiKey || account?.id === CLAUDE_API_KEY_ACCOUNT_ID
+    account.label ||
+    account.email ||
+    (account.usesApiKey || account.id === CLAUDE_API_KEY_ACCOUNT_ID
       ? t("mobile.agent.runtime.accountApiKey")
       : t("mobile.agent.runtime.accountNumbered", { number: index + 1 }));
   return `${provider} · ${name}`;
