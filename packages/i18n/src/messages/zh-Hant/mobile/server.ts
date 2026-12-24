@@ -426,6 +426,12 @@ export const messages = {
   "mobile.server.members.create": "生成邀請連結",
   "mobile.server.members.permanentLimit": "請先撤銷現有的永久邀請連結，再建立新的。",
   "mobile.server.members.full": "此伺服器的成員已達上限 {limit} 人。請移除一位成員後再邀請新人。",
+  "mobile.server.members.planFull": {
+    other: "此伺服器的方案最多允許 {count} 名成員（含擁有者）。如需邀請更多人，請在電腦上的 OpenBot 中更改方案。",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other: "此伺服器的方案最多允許 {count} 名成員（含擁有者）。如需邀請更多人，請讓擁有者更改方案。",
+  },
   "mobile.server.members.inviteUsed": "邀請已接受。該成員已加入此伺服器。",
   "mobile.server.members.inviteSent": "邀請已傳送到 {email}。",
   "mobile.server.members.permanentCreated": "此連結可多次使用，且不會過期。撤銷後，新的人就無法再透過它加入。",

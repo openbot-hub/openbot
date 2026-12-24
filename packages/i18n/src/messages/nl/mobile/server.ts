@@ -435,6 +435,16 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Trek een permanente uitnodigingslink in voordat je een nieuwe maakt.",
   "mobile.server.members.full":
     "Deze server heeft het maximum van {limit} leden. Verwijder een lid om een nieuw persoon uit te nodigen.",
+  "mobile.server.members.planFull": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Wijzig het abonnement in OpenBot op je computer om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Wijzig het abonnement in OpenBot op je computer om meer mensen uit te nodigen.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Het abonnement van deze server staat {count} lid toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+    other:
+      "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
+  },
   "mobile.server.members.inviteUsed": "Uitnodiging geaccepteerd. Het lid is lid geworden van deze server.",
   "mobile.server.members.inviteSent": "Uitnodiging verstuurd naar {email}.",
   "mobile.server.members.permanentCreated":

@@ -425,6 +425,12 @@ export const messages = {
   "mobile.server.members.create": "生成邀请链接",
   "mobile.server.members.permanentLimit": "请先撤销现有的永久邀请链接，再创建新的。",
   "mobile.server.members.full": "此服务器的成员已达上限 {limit} 人。请移除一位成员后再邀请新人。",
+  "mobile.server.members.planFull": {
+    other: "此服务器的套餐最多允许 {count} 名成员（含拥有者）。如需邀请更多人，请在电脑上的 OpenBot 中更改套餐。",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other: "此服务器的套餐最多允许 {count} 名成员（含拥有者）。如需邀请更多人，请让拥有者更改套餐。",
+  },
   "mobile.server.members.inviteUsed": "邀请已接受。该成员已加入此服务器。",
   "mobile.server.members.inviteSent": "邀请已发送到 {email}。",
   "mobile.server.members.permanentCreated": "此链接可多次使用，且不会过期。撤销后，新的人就无法再通过它加入。",

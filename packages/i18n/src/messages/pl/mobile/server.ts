@@ -493,6 +493,20 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Unieważnij stały link z zaproszeniem, zanim utworzysz kolejny.",
   "mobile.server.members.full":
     "Ten serwer ma maksymalną liczbę członków ({limit}). Usuń członka, aby zaprosić nową osobę.",
+  "mobile.server.members.planFull": {
+    one: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w OpenBot na komputerze.",
+    few: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w OpenBot na komputerze.",
+    many: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w OpenBot na komputerze.",
+    other:
+      "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, zmień plan w OpenBot na komputerze.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    few: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    many: "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+    other:
+      "Limit członków w planie tego serwera, razem z właścicielem: {count}. Aby zaprosić więcej osób, poproś właściciela o zmianę planu.",
+  },
   "mobile.server.members.inviteUsed": "Zaproszenie przyjęte. Członek dołączył do tego serwera.",
   "mobile.server.members.inviteSent": "Wysłano zaproszenie na adres {email}.",
   "mobile.server.members.permanentCreated":

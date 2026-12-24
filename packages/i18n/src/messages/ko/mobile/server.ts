@@ -423,6 +423,14 @@ export const messages = {
   "mobile.server.members.create": "초대 링크 만들기",
   "mobile.server.members.permanentLimit": "새 영구 초대 링크를 만들려면 기존 영구 링크를 먼저 취소해 주세요.",
   "mobile.server.members.full": "이 서버는 최대 멤버 {limit}명에 도달했어요. 새로 초대하려면 멤버를 삭제해 주세요.",
+  "mobile.server.members.planFull": {
+    other:
+      "이 서버의 요금제는 소유자를 포함해 멤버를 {count}명까지 허용해요. 더 초대하려면 컴퓨터의 OpenBot에서 요금제를 변경하세요.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other:
+      "이 서버의 요금제는 소유자를 포함해 멤버를 {count}명까지 허용해요. 더 초대하려면 소유자에게 요금제 변경을 요청하세요.",
+  },
   "mobile.server.members.inviteUsed": "초대가 수락되었어요. 멤버가 이 서버에 참여했어요.",
   "mobile.server.members.inviteSent": "{email}(으)로 초대를 보냈어요.",
   "mobile.server.members.permanentCreated":

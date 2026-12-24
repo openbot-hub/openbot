@@ -61,6 +61,7 @@ import { desktopAnalytics } from "../../analytics";
 import { ServerInvitesEmpty } from "./ServerInvitesEmpty";
 import type { ServerRolesSection } from "./ServerRolesSection";
 import { serverRoleCanAdminister } from "./server-capabilities";
+import { createServerPlanUpgrade } from "./server-plan-upgrade";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
 type InviteMode = "link" | "email" | "perma";
@@ -173,6 +174,24 @@ export function createServerMembersSection(
   };
   const inviteBlocked = () =>
     membersFull() && !(props.server.licenseRaisesMemberLimit === true && props.license !== undefined);
+  const planUpgrade = createServerPlanUpgrade({
+    calls: () => props.planUpgrade,
+    server: () => props.server,
+    memberLimit,
+    blocked: () =>
+      props.open &&
+      props.server.role === "owner" &&
+      props.server.planRaisesMemberLimit === true &&
+      canManage() &&
+      inviteBlocked(),
+  });
+  const fullText = () => {
+    const count = memberLimit() ?? DEFAULT_TEAM_MEMBER_LIMIT;
+    if (props.server.planRaisesMemberLimit !== true) return t("server.invite.full", { count });
+    return props.server.role === "owner"
+      ? t("server.invite.planFull", { count })
+      : t("server.invite.planFullAskOwner", { count });
+  };
   createEffect(
     () => inviteBlocked() && canManage(),
     (full) => {
@@ -654,9 +673,23 @@ export function createServerMembersSection(
               </Text>
             </Show>
             <Show when={inviteBlocked()}>
-              <Text variant="caption" tone="muted" class="server-settings-invite-hint">
-                {t("server.invite.full", { count: memberLimit() ?? DEFAULT_TEAM_MEMBER_LIMIT })}
-              </Text>
+              <div class="server-settings-invite-full">
+                <Text variant="caption" tone="muted">
+                  {fullText()}
+                </Text>
+                <Show when={planUpgrade.available()}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      desktopAnalytics.track("limit_reached", { kind: "members", action: "manage_clicked" });
+                      planUpgrade.open();
+                    }}
+                  >
+                    {t("billing.action.changePlan")}
+                  </Button>
+                </Show>
+              </div>
             </Show>
             <Show
               when={
@@ -852,6 +885,7 @@ export function createServerMembersSection(
         <RoleDialog />
         <RevokeInviteDialog />
         <LicenseUserDialog />
+        <planUpgrade.Dialog />
       </>
     );
   }

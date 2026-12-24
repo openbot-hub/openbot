@@ -788,6 +788,14 @@ export const messages = {
   "server.invite.full": {
     other: "Server ini telah mencapai batas {count} anggota. Hapus satu anggota untuk mengundang orang baru.",
   },
+  "server.invite.planFull": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, ganti paket di Tagihan.",
+  },
+  "server.invite.planFullAskOwner": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, minta pemilik mengganti paket.",
+  },
   "server.invite.qrLabel": "Kode QR undangan",
   "server.invite.qrDescription": "Pindai kode ini di OpenBot Mobile untuk bergabung ke server ini.",
   "server.invite.accepted": "Undangan diterima",

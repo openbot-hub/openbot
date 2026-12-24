@@ -122,6 +122,7 @@
     "./features/billing/OrderForm": "./src/features/billing/OrderForm.tsx",
     "./features/billing/PlanChangeDialog": "./src/features/billing/PlanChangeDialog.tsx",
     "./features/billing/plan-change-dialog.css": "./src/features/billing/plan-change-dialog.css",
+    "./features/billing/plan-move-progress": "./src/features/billing/plan-move-progress.ts",
     "./features/billing/license-store": "./src/features/billing/license-store.ts",
     "./features/billing/StorageTierDialog": "./src/features/billing/StorageTierDialog.tsx",
     "./features/billing/storage-tier-dialog.css": "./src/features/billing/storage-tier-dialog.css",

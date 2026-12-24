@@ -539,6 +539,14 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Cabut tautan undangan permanen sebelum membuat tautan baru.",
   "mobile.server.members.full":
     "Server ini telah mencapai batas {limit} anggota. Hapus satu anggota untuk mengundang orang baru.",
+  "mobile.server.members.planFull": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, ganti paket di OpenBot di komputer Anda.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, minta pemilik mengganti paket.",
+  },
   "mobile.server.members.inviteUsed": "Undangan diterima. Anggota telah bergabung ke server ini.",
   "mobile.server.members.inviteSent": "Undangan dikirim ke {email}.",
   "mobile.server.members.permanentCreated":

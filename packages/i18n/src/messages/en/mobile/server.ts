@@ -533,6 +533,16 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.members.permanentLimit": "Revoke a permanent invitation link before creating another one.",
   "mobile.server.members.full":
     "This server has the maximum of {limit} members. Remove a member to invite a new person.",
+  "mobile.server.members.planFull": {
+    one: "This server's plan allows {count} member, including the owner. To invite more people, change the plan in OpenBot on your computer.",
+    other:
+      "This server's plan allows {count} members, including the owner. To invite more people, change the plan in OpenBot on your computer.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "This server's plan allows {count} member, including the owner. To invite more people, ask the owner to change the plan.",
+    other:
+      "This server's plan allows {count} members, including the owner. To invite more people, ask the owner to change the plan.",
+  },
   "mobile.server.members.inviteUsed": "Invitation accepted. The member joined this server.",
   "mobile.server.members.inviteSent": "Invitation sent to {email}.",
   "mobile.server.members.permanentCreated":

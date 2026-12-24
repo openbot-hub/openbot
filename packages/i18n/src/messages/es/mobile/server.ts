@@ -434,6 +434,16 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Revoca un enlace de invitación permanente antes de crear otro.",
   "mobile.server.members.full":
     "Este servidor tiene el máximo de {limit} miembros. Elimina a un miembro para invitar a una persona nueva.",
+  "mobile.server.members.planFull": {
+    one: "El plan de este servidor permite {count} miembro, incluido el propietario. Para invitar a más personas, cambia el plan en OpenBot en tu computadora.",
+    other:
+      "El plan de este servidor permite {count} miembros, incluido el propietario. Para invitar a más personas, cambia el plan en OpenBot en tu computadora.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "El plan de este servidor permite {count} miembro, incluido el propietario. Para invitar a más personas, pide al propietario que cambie el plan.",
+    other:
+      "El plan de este servidor permite {count} miembros, incluido el propietario. Para invitar a más personas, pide al propietario que cambie el plan.",
+  },
   "mobile.server.members.inviteUsed": "Invitación aceptada. El miembro se unió a este servidor.",
   "mobile.server.members.inviteSent": "Invitación enviada a {email}.",
   "mobile.server.members.permanentCreated":

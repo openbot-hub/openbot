@@ -413,6 +413,12 @@ export const messages = {
   "mobile.server.members.create": "สร้างลิงก์คำเชิญ",
   "mobile.server.members.permanentLimit": "เพิกถอนลิงก์คำเชิญถาวรก่อนสร้างลิงก์ใหม่",
   "mobile.server.members.full": "เซิร์ฟเวอร์นี้มีสมาชิกครบจำนวนสูงสุด {limit} คนแล้ว นำสมาชิกออกเพื่อเชิญคนใหม่",
+  "mobile.server.members.planFull": {
+    other: "แพ็กเกจของเซิร์ฟเวอร์นี้รองรับสมาชิก {count} คน รวมเจ้าของ หากต้องการเชิญเพิ่ม ให้เปลี่ยนแพ็กเกจใน OpenBot บนคอมพิวเตอร์ของคุณ",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other: "แพ็กเกจของเซิร์ฟเวอร์นี้รองรับสมาชิก {count} คน รวมเจ้าของ หากต้องการเชิญเพิ่ม ให้ขอให้เจ้าของเปลี่ยนแพ็กเกจ",
+  },
   "mobile.server.members.inviteUsed": "ยอมรับคำเชิญแล้ว สมาชิกเข้าร่วมเซิร์ฟเวอร์นี้แล้ว",
   "mobile.server.members.inviteSent": "ส่งคำเชิญไปยัง {email} แล้ว",
   "mobile.server.members.permanentCreated": "ลิงก์นี้ใช้ได้มากกว่าหนึ่งครั้งและไม่มีวันหมดอายุ เพิกถอนลิงก์เพื่อหยุดการเข้าร่วมใหม่",

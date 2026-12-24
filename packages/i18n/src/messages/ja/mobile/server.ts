@@ -430,6 +430,14 @@ export const messages = {
   "mobile.server.members.permanentLimit": "別の永続招待リンクを作成する前に、既存のリンクを取り消してください。",
   "mobile.server.members.full":
     "このサーバーのメンバーは上限の {limit} 人です。新しい人を招待するには、メンバーを削除してください。",
+  "mobile.server.members.planFull": {
+    other:
+      "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、パソコンの OpenBot でプランを変更してください。",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other:
+      "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、オーナーにプランの変更を依頼してください。",
+  },
   "mobile.server.members.inviteUsed": "招待が承諾されました。メンバーがこのサーバーに参加しました。",
   "mobile.server.members.inviteSent": "{email} に招待を送信しました。",
   "mobile.server.members.permanentCreated":
