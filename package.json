@@ -482,6 +482,7 @@
     "bench:codex-web-search": "bun scripts/codex-web-search-bench.ts",
     "smoke:codex-agent": "bun scripts/codex-agent-smoke.ts",
     "test:backup-model-failover": "bun scripts/backup-model-failover-e2e.ts",
+    "test:new-thread-quit": "bun scripts/new-thread-quit-e2e.ts",
     "test:codex-empty-lead-turn": "bun scripts/codex-empty-lead-turn-e2e.ts",
     "test:zip-attachments": "bun scripts/zip-attachment-e2e.ts",
     "test:mp4-attachments": "bun scripts/mp4-attachment-e2e.ts",
