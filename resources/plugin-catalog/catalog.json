@@ -640,9 +640,15 @@
     },
     {
       "slug": "customerio",
+      "version": "1.0.1",
+      "featured": false,
+      "detailSha256": "493fb0c0c70db38a67f017e2efd2b66205e28fd404d01224f2c2ecb229207fbb"
+    },
+    {
+      "slug": "customerio-eu",
       "version": "1.0.0",
       "featured": false,
-      "detailSha256": "81225b1043b52c653925c06179ed3ef690bdcee93015d070a598747625c6f4b3"
+      "detailSha256": "c58adb70ed28117197397af103fd626cfba12b6b65e2c19ead4f8f94ab7b539d"
     },
     {
       "slug": "dart",

@@ -3786,10 +3786,10 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     name: "Customer.io",
     tagline: "Customer messaging data",
     description:
-      "Customer.io lets agents read people, segments, campaigns, broadcasts and message metrics in the workspaces the user chooses. Each user signs in to their own Customer.io account through the browser, and an admin must turn on MCP for the account first.",
+      "Customer.io lets agents read people, segments, campaigns, broadcasts and message metrics in the workspaces the user chooses. Each user signs in to their own Customer.io account through the browser, and an admin must turn on MCP for the account first. For an account in the EU region, use the Customer.io EU app.",
     category: "automation",
     creatorName: "Customer.io",
-    version: "1.0.0",
+    version: "1.0.1",
     prompts: [
       { id: "prompt-campaigns", text: "How did my active Customer.io campaigns perform last month?" },
       { id: "prompt-segment", text: "How many people are in the trial users segment?" },
@@ -3810,6 +3810,39 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
           transport: "http",
           url: "https://mcp.customer.io/mcp",
           auth: [{ id: "customerio-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
+    slug: "customerio-eu",
+    name: "Customer.io EU",
+    tagline: "Customer messaging data, EU region",
+    description:
+      "Customer.io EU lets agents read people, segments, campaigns, broadcasts and message metrics in the workspaces the user chooses. Each user signs in to their own Customer.io account in the EU region through the browser, and an admin must turn on MCP for the account first. For an account in the US region, use the Customer.io app.",
+    category: "automation",
+    creatorName: "Customer.io",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-campaigns", text: "How did my active Customer.io campaigns perform last month?" },
+      { id: "prompt-segment", text: "How many people are in the trial users segment?" },
+      { id: "prompt-person", text: "Show the profile and recent messages of this customer." },
+    ],
+    websiteUrl: "https://customer.io",
+    privacyPolicyUrl: "https://customer.io/legal/privacy-policy",
+    termsUrl: "https://customer.io/legal/terms-of-service",
+    featured: false,
+    apps: [
+      {
+        id: "app-customerio-eu-mcp",
+        name: "Customer.io EU",
+        description:
+          "People, segments, campaigns, and message metrics, over Customer.io's EU MCP server with browser sign-in.",
+        server: {
+          name: "customerio-eu",
+          transport: "http",
+          url: "https://mcp-eu.customer.io/mcp",
+          auth: [{ id: "customerio-eu-oauth", kind: "link", label: "Sign in" }],
         },
       },
     ],
