@@ -164,7 +164,7 @@ const probeChatRoute = Effect.fn("ModelServerProbe.chatRoute")(function* (
           duration: Math.max(0, timeoutMs),
           orElse: () => Effect.succeed<ChatRoute>("unknown"),
         }),
-        Effect.orElseSucceed((): ChatRoute => "unknown"),
+        Effect.orElseSucceed(() => "unknown" as const),
       ),
     (controller) => Effect.sync(() => controller.abort()),
   );
