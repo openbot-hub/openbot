@@ -2204,7 +2204,8 @@ sign-in (the `sign-in` hold) also moves to the first ready backup when the agent
 asking (`DrainScheduler.waitsForMissingSignIn`, #37945). The return check for the agent's own model
 runs first. While OpenBot still checks the sign-in again (`signInRecheckPending`), the message waits,
 because a short network loss can look like a missing sign-in. The switch is a provider error, so the
-agent goes back when the provider is available again. Channel work and external chats do not start
+agent goes back when the provider is available again. The phone notice for a sign-in wait
+(`ProviderSignInWaits`) goes out only when no ready backup takes the message. Channel work and external chats do not start
 this move. A wait for a provider restart starts no move: the restart ends by itself.
 
 A task report of the agent's own task (`senderTaskId`, sent by the agent to itself) can also end with

@@ -569,17 +569,22 @@ export class DrainScheduler {
     this.#taskTurnPasses.set(laneKey({ agentId, taskId }), new Set([...waiting, ...turnDeliveryIds]));
   }
 
-  #reportHold(lane: Lane, reason: string): void {
+  #reportHold(lane: Lane, reason: string, moveFailed = false): void {
     const key = laneKey(lane);
-    if (this.#reportedHolds.get(key) === reason || !this.#mailbox.nextQueued(lane.agentId, lane.taskId)) return;
+    const waits = this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null;
+    const provider = reason === "sign-in" ? this.#laneProvider(lane) : null;
+    if (
+      provider &&
+      (moveFailed ? this.waitsForMissingSignIn(lane.agentId) : waits && !this.#hooks.mayFailOver(lane.agentId))
+    )
+      this.#hooks.signInWait(lane.agentId, provider);
+    if (!waits || this.#reportedHolds.get(key) === reason) return;
     this.#reportedHolds.set(key, reason);
     if (reason === "endpoint-reload" || reason === "stopped-turn") this.#mailboxSync.emitQueue(lane.agentId);
     const working =
       reason === "active-turn" && lane.taskId === null ? this.#conversation.workingSnapshot(lane.agentId) : undefined;
     const channelId = laneChannelId(lane.taskId);
     if (channelId !== null) this.#channels?.queueHoldChanged(channelId);
-    const provider = reason === "sign-in" ? this.#laneProvider(lane) : null;
-    if (provider) this.#hooks.signInWait(lane.agentId, provider);
     if (reason === "usage-limit") this.#usageLimits.announceHeld(lane.agentId);
     logger.info("A queued message waits.", {
       agentId: lane.agentId,
@@ -870,19 +875,20 @@ export class DrainScheduler {
       (this.#heldByMachine(lane) && "machine");
     const onlyWaitsForSignIn =
       hold === "providers-not-ready" && this.#providers.isBlocked() && this.#heldBy(lane) === "sign-in";
-    if (hold) this.#reportHold(lane, onlyWaitsForSignIn ? "sign-in" : hold);
-    if (hold === "stopped-turn") this.#recheckStoppedTurn(lane.agentId);
-    if (hold === "active-turn") this.#settleStaleTurn(lane);
-    if (hold === "pending-runtime") this.#hooks.settleStaleTaskTurns(lane.agentId);
-    if (hold === "machine") this.#recoverIdleLane(lane);
-    if (hold === "channel-turn" || hold === "one-turn") this.#recoverOtherChannelLanes(lane);
-    if (hold === "pending-runtime") queueMicrotask(() => this.#recoverIdleLane(lane));
     if (
       followUsageLimit &&
       hold === "sign-in" &&
       this.#hooks.followUsageLimit(lane.agentId, !this.waitsForMissingSignIn(lane.agentId))
     )
       return true;
+    const moveFailed = lane.taskId === null && !followUsageLimit;
+    if (hold) this.#reportHold(lane, onlyWaitsForSignIn ? "sign-in" : hold, moveFailed);
+    if (hold === "stopped-turn") this.#recheckStoppedTurn(lane.agentId);
+    if (hold === "active-turn") this.#settleStaleTurn(lane);
+    if (hold === "pending-runtime") this.#hooks.settleStaleTaskTurns(lane.agentId);
+    if (hold === "machine") this.#recoverIdleLane(lane);
+    if (hold === "channel-turn" || hold === "one-turn") this.#recoverOtherChannelLanes(lane);
+    if (hold === "pending-runtime") queueMicrotask(() => this.#recoverIdleLane(lane));
     if (
       followUsageLimit &&
       (!hold || hold === "usage-limit" || hold === "provider-failover") &&

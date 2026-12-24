@@ -913,6 +913,7 @@ const events: AgentEvent[] = [];
 
 let codexRequestTimeoutMs = CODEX_REQUEST_TIMEOUT_MS;
 let claudeSignedOut = false;
+const signInNotices: string[] = [];
 
 const teammateToolResult = z.object({
   deliveries: z
@@ -982,6 +983,7 @@ function startService(providerAccounts?: InstanceType<typeof ProviderAccountStor
     },
   });
   service.on("event", (event) => events.push(event));
+  service.signInWaits.on("signInWait", ({ agentId }) => signInNotices.push(agentId));
   return { store, mailbox, service };
 }
 
@@ -4864,6 +4866,7 @@ try {
     await waitFor("the message to run on the backup", () => status() === "completed");
     const moved = agentOf(agent.id);
     assert.equal(moved.provider, "codex", "The agent is on its backup.");
+    assert.ok(!signInNotices.includes(agent.id), "No notice says that the message waits for a sign-in.");
     assert.equal(moved.usageLimitReturn?.model, PRIMARY, "The agent keeps its own model for the return.");
     assert.equal(moved.usageLimitReturn?.cause, "provider-error");
     const reasons = switchErrorsFor(agent.id, since).map((event) =>
@@ -4884,6 +4887,7 @@ try {
   await check("a message that waits for a sign-in tells the sender why when no backup may take over", async () => {
     const { agent, since, receipt, status, listed } = await signedOutAgent("SignedOutAsker", false);
     assert.equal(receipt.queuedBecause, "sign-in");
+    assert.equal(signInNotices.filter((id) => id === agent.id).length, 1, "One notice says that the message waits.");
     const row = await listed();
     assert.equal(row.status, "queued");
     assert.equal(row.queuedBecause, "sign-in");

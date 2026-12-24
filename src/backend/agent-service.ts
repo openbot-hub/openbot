@@ -6842,7 +6842,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     for (const agent of this.#store.list())
       if (
         (!this.#usageLimits.mayDrain(agent.id) && this.#hasWaitingWork(agent.id) && !this.#waitsAtLimit(agent.id)) ||
-        (this.#drain.waitsForMissingSignIn(agent.id) && this.#usageLimitBackup(agent.id) !== undefined)
+        this.#drain.waitsForMissingSignIn(agent.id)
       )
         this.#drain.scheduleDrain(agent.id);
     this.#refreshHeldAgents();
