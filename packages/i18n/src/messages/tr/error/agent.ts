@@ -264,6 +264,8 @@ export const messages = {
   "error.agent.creditMediaDeclined": "Kullanıcı bu oluşturmaya izin vermedi. Hiç kredi harcanmadı.",
   "error.agent.creditMediaNotSaved": "Dosya oluşturuldu, ancak OpenBot onu sohbete kaydedemedi.",
   "error.agent.mcpToolDeclined": "Kullanıcı bu MCP aracı çağrısına izin vermedi. Araç çalışmadı.",
+  "error.agent.mcpServerFoldersNeedPerson":
+    "{name} klasörlerini yalnızca kullanıcı seçebilir. Kullanıcıdan bunları Pazar yeri, Uygulama listesi, {name} bölümünde seçmesini isteyin. Hiçbir şey değişmedi.",
   "error.agent.screenCaptureWindowMissing":
     "Bu pencere şu anda açık değil. Geçerli pencere kimliklerini almak için list_capture_sources çağırın.",
   "error.agent.screenCaptureDisplayMissing":

@@ -252,6 +252,8 @@ export const messages = {
     "שרת ה-MCP {name} מחזיק מפתחות עבור השרת הנוכחי שלו. יש לבקש מהמשתמש לשנות את הכתובת, הפקודה, הארגומנטים או שיטת ההעברה שלו בחנות, אפליקציות, {name}.",
   "error.agent.mcpServerHeadersNeedHttp":
     "שרת ה-MCP {name} מריץ פקודה מקומית, ולכן אינו מקבל כותרות. בקש מהמשתמש להזין את המפתחות שלו בחנות, אפליקציות, {name}.",
+  "error.agent.mcpServerFoldersNeedPerson":
+    "רק המשתמש יכול לבחור את התיקיות של {name}. בקש מהמשתמש לבחור אותן בחנות, אפליקציות, {name}. שום דבר לא השתנה.",
   "error.agent.mcpServerHeadersNeedPerson":
     "רק המשתמש של OpenBot זה, בצ'אט איתך, יכול לתת את המפתחות של שרת ה-MCP {name}. בקש מהמשתמש להזין אותם בחנות, אפליקציות, {name}.",
   "error.agent.mcpServerBuiltIn":

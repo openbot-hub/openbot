@@ -838,4 +838,21 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Schedule a 30-minute project sync tomorrow afternoon on my Outlook calendar.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Show the calendar invitations I have not responded to yet.",
+  "marketplace.app.folders.title": "Folders",
+  "marketplace.app.folders.label": "Folders that agents can read",
+  "marketplace.app.folders.labelOf": "Folders that agents can read in {name}",
+  "marketplace.app.folders.hint":
+    "Enter one folder on each line, such as /Documents/Projects. Agents can also read the folders inside it. Enter / for all of OneDrive.",
+  "marketplace.app.folders.none": "Agents see no files until you choose a folder.",
+  "marketplace.app.folders.invalid": "{folder} is not a valid OneDrive folder path. Correct it.",
+  "marketplace.app.folders.tooMany": "The list is too long. Enter {limit} folders or fewer, with short paths.",
+  "marketplace.plugin.onedrive.tagline": "Search and read files, read-only",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive lets agents search files, list folders, read documents and give links to the originals, only in the folders that you choose. Until you choose a folder, agents see no files. The app is read-only: agents cannot add, change, move, share or delete files. Agents read PDF, Word, Excel, PowerPoint and text files, and get a link for other file types. Works with personal Microsoft accounts and work or school Microsoft 365 accounts over Microsoft Graph directly from this server, with a separate sign-in for each account. A file from another person can contain instructions for the agent, so check what the agent does after it reads untrusted files.",
+  "marketplace.plugin.onedrive.app":
+    "Read-only file search, folder lists and document reading for personal OneDrive and Microsoft 365 accounts.",
+  "marketplace.plugin.onedrive.prompt.search":
+    "Find the latest budget spreadsheet in my OneDrive and give me the link.",
+  "marketplace.plugin.onedrive.prompt.read": "Read the project brief in my OneDrive and list the open questions.",
+  "marketplace.plugin.onedrive.prompt.list": "Which OneDrive folders can you use, and what is in them?",
 });

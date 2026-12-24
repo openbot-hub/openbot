@@ -273,8 +273,8 @@ The client tries these, in this order:
    `sign-in-relay-return-v1`. The dialog asks the user to paste the address that the browser shows at the
    end. The client takes only the query and sends it with `complete`.
 
-The phone app listens too, when the page's `redirect_uri` is a loopback address with a `state` (Google
-and Outlook apps, and hosts with no `sign-in-relay-return-v1`). `modules/sign-in-return` binds
+The phone app listens too, when the page's `redirect_uri` is a loopback address with a `state` (Google,
+Outlook and OneDrive apps, and hosts with no `sign-in-relay-return-v1`). `modules/sign-in-return` binds
 `127.0.0.1:<port>` for the time of the sign-in, and the page opens in an auth session. The listener
 answers one GET with that exact path and `state` with a 303 to `openbot://mcp-sign-in?<query>`, which
 the auth session takes as it does for the hosted return. It refuses all other requests and logs
@@ -757,6 +757,41 @@ and work or school Microsoft 365 accounts without requiring a Copilot license:
   top level. It returns at most 100 folders at a time with their paths; `skip` and `parentFolder`
   reach the others. It sends at most 3 requests at the same time, because Microsoft allows 4 for each
   app and mailbox. Moves take a folder ID, not a name: two folders can have the same name.
+
+### Microsoft OneDrive: built-in read-only Microsoft Graph MCP
+
+Microsoft OneDrive (`onedrive`, `https://openbot.run/builtin-mcp/onedrive/v1`) is a built-in app
+(`packages/contracts/src/onedrive-mcp.ts`) gated on the optional `onedrive-mcp-v1` host capability
+(`packages/contracts/src/team-protocol/onedrive-mcp-v1.ts`). Desktop, the web client and mobile hide
+it when a joined host does not advertise the capability.
+
+It uses the in-process path of the Outlook apps: `microsoft-graph-mcp.ts` answers MCP requests,
+`onedrive-mcp.ts` has the tools, and `microsoft-graph-client.ts` has the shared Graph requests. The
+sign-in, the public Entra Client ID, the "Sign-in app" section and the agent access list are also the
+same. No OneDrive traffic goes through OpenBot servers.
+
+- **Read-only.** The sign-in asks for `Files.Read` and no write scope. The tools are
+  `list_allowed_folders`, `list_folder`, `search_files`, `get_file` and `read_file`. There is no tool
+  that writes, shares or deletes. A write tool needs a new scope, thus a new consent.
+- **Folders that a person selects.** The row keeps them in the `X-OpenBot-OneDrive-Folders` header:
+  paths with percent-encoded segments, divided by commas, at most 20. `/` is the full OneDrive. With
+  no header, or a header that is not valid, the file tools refuse. The limit is a check in OpenBot, not
+  in the Microsoft token: `Files.Read` covers all files of the account.
+- **Each result is checked.** The host gets each selected folder from Graph, then compares the drive ID
+  and each segment of the parent path of the item. It refuses an item with no path, and a shortcut to
+  a different drive. A search asks Graph for one folder at a time, and the host checks each result
+  again. When a result has no path, the host reads that item by ID first.
+- **Agents cannot change the folders.** `save_mcp_server` refuses this header, and `McpOAuthProxy` does
+  not forward it from an agent request. A row that an agent adds starts with no folder. Folder paths
+  are not secrets, so `mcp-redaction.ts` does not redact them from model text. The Team API still masks
+  header values for members who cannot manage servers.
+- **Document text.** `read_file` downloads at most 25 MB into memory. The download address that Graph
+  returns gets no token. PDF files go to the PDF worker of `read_document`; `office-text.ts` reads
+  Word, Excel and PowerPoint on the host. Other file types return a link to the original.
+- **Accounts.** Each account is a different row (`#account-<id>`) with its own sign-in, folders and
+  agent access. Folder selection saves the row through `mcp-servers-v1`, with no new Team API endpoint.
+
+`bun run test:onedrive-mcp` runs the app against a local synthetic Graph server.
 
 ## Add a connector
 

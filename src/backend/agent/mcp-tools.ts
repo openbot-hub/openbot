@@ -14,6 +14,7 @@ import {
   normalizeMcpConfig,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
+import { isOneDriveFoldersHeader } from "@openbot/contracts/onedrive-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import { isSecretName, registerSecretValues } from "@openbot/logging";
 import { Effect } from "effect";
@@ -440,6 +441,8 @@ const runMcpServerTool = Effect.fn("McpServerTools.handle")(function* (
       const headers = input.headers ?? [];
       if (headers.length > 0 && config.transport !== "http")
         return openBotToolFailure(sourceText("error.agent.mcpServerHeadersNeedHttp", { name: config.name }));
+      if (headers.some(({ name }) => isOneDriveFoldersHeader(name)))
+        return openBotToolFailure(sourceText("error.agent.mcpServerFoldersNeedPerson", { name: config.name }));
       const givenKeys = headers.flatMap(({ value }) => (value ? [value] : []));
       if (givenKeys.length > 0 && !(yield* call.keysFromPerson(givenKeys)))
         return openBotToolFailure(sourceText("error.agent.mcpServerHeadersNeedPerson", { name: config.name }));

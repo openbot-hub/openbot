@@ -2166,4 +2166,12 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "Ajanların okuyabileceği klasörler",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "Siz bir klasör ekleyene kadar ajanlar hiçbir dosyayı görmez. /Documents/Projects gibi bir yol veya OneDrive’ın tamamı için / girin.",
+  "mobile.server.mcp.addOneDriveFolder": "Klasör ekle",
+  "mobile.server.mcp.oneDriveFolder": "Klasör {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "Klasör {position} öğesini kaldır",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} geçerli bir OneDrive klasör yolu değil. Yolu düzeltin.",
+  "mobile.server.mcp.oneDriveFoldersTooMany": "Liste çok uzun. Kısa yollarla en fazla {limit} klasör girin.",
 } as const satisfies PartialTranslation<typeof source>;

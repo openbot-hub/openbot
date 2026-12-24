@@ -1,5 +1,6 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { McpServerConfig, McpTestResult, McpTransport } from "@openbot/contracts/ipc";
+import { ONEDRIVE_MAX_FOLDERS, ONEDRIVE_MAX_PATH_LENGTH } from "@openbot/contracts/onedrive-mcp";
 import { matchingSourceKeys } from "@openbot/i18n/source";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
@@ -18,6 +19,7 @@ import {
   mcpServerDraft,
   mcpServerDraftChanged,
   mcpServerDraftErrors,
+  mcpServerDraftFolders,
   mcpServerInstallDraft,
 } from "@/features/servers/model/mcp-server-draft";
 import { useMcpSignInApp } from "@/features/servers/model/use-mcp-sign-in-app";
@@ -183,7 +185,8 @@ function McpServerForm({
   const enabled = saved?.enabled ?? newEnabled;
   const config = mcpServerConfig(draft, saved?.id ?? "", enabled);
   const errors = mcpServerDraftErrors(config);
-  const valid = !errors.name && !errors.command && !errors.url && !errors.headers;
+  const folders = mcpServerDraftFolders(draft);
+  const valid = !errors.name && !errors.command && !errors.url && !errors.headers && !folders?.invalid;
   const dirty = mcpServerDraftChanged(draft, saved);
   const atSavedAddress = saved?.transport === "http" && config.transport === "http" && config.url === saved.url.trim();
   const showSignInApp =
@@ -220,6 +223,13 @@ function McpServerForm({
   }, [signInAppChanges, setSignInError]);
 
   useDiscardGuard((dirty || action.isPending) && !leaving, { busy: () => action.isPending });
+
+  function foldersFooter(): string {
+    if (folders?.invalid === "path") return t("mobile.server.mcp.oneDriveFolderInvalid", { folder: folders.path });
+    if (folders?.invalid === "count")
+      return t("mobile.server.mcp.oneDriveFoldersTooMany", { limit: ONEDRIVE_MAX_FOLDERS });
+    return t("mobile.server.mcp.oneDriveFoldersHint");
+  }
 
   function edit(change: Partial<McpServerDraft>) {
     setDraft((current) => ({ ...current, ...change }));
@@ -559,6 +569,20 @@ function McpServerForm({
             hint={draft.url.trim() && errors.url ? t("mobile.server.mcp.urlInvalid") : undefined}
             onChangeText={(url) => edit({ url })}
           />
+          {folders ? (
+            <ListField
+              title={t("mobile.server.mcp.oneDriveFolders")}
+              footer={foldersFooter()}
+              items={draft.oneDriveFolders ?? []}
+              maxItems={ONEDRIVE_MAX_FOLDERS}
+              maxLength={ONEDRIVE_MAX_PATH_LENGTH}
+              addLabel={t("mobile.server.mcp.addOneDriveFolder")}
+              itemLabel={(position) => t("mobile.server.mcp.oneDriveFolder", { position })}
+              removeLabel={(position) => t("mobile.server.mcp.removeOneDriveFolder", { position })}
+              disabled={locked}
+              onChange={(oneDriveFolders) => edit({ oneDriveFolders })}
+            />
+          ) : null}
           <PairField
             title={t("mobile.server.mcp.headers")}
             footer={errors.headers ? sourceText(errors.headers) : t("mobile.server.mcp.headersHint")}

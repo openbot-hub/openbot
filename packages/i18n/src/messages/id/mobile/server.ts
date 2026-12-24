@@ -2583,4 +2583,13 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Kalender",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "Folder yang dapat dibaca agen",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "Agen tidak melihat file apa pun sampai Anda menambahkan folder. Masukkan jalur seperti /Documents/Projects, atau / untuk seluruh OneDrive.",
+  "mobile.server.mcp.addOneDriveFolder": "Tambah folder",
+  "mobile.server.mcp.oneDriveFolder": "Folder {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "Hapus folder {position}",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} bukan jalur folder OneDrive yang valid. Perbaiki jalurnya.",
+  "mobile.server.mcp.oneDriveFoldersTooMany":
+    "Daftar terlalu panjang. Masukkan paling banyak {limit} folder dengan jalur pendek.",
 } as const satisfies PartialTranslation<typeof source>;

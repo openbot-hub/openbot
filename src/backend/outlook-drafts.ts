@@ -5,7 +5,7 @@ import { Effect, Schema } from "effect";
 import { z } from "zod";
 import { htmlToText } from "./html-text";
 import { readLimitedBody } from "./limited-body";
-import { MICROSOFT_GRAPH_API_URL } from "./microsoft-graph-mcp";
+import { MICROSOFT_GRAPH_API_URL } from "./microsoft-graph-client";
 
 const GRAPH_BODY_LIMIT = 4 * 1024 * 1024;
 const GRAPH_REQUEST_TIMEOUT_MS = 20_000;

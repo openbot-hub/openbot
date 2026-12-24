@@ -286,6 +286,8 @@ export const messages = {
     "De MCP-server {name} bewaart sleutels voor de huidige server. Vraag de gebruiker om het adres, de opdracht, de argumenten of het transport te wijzigen in Marktplaats, Apps, {name}.",
   "error.agent.mcpServerHeadersNeedHttp":
     "De MCP-server {name} voert een lokale opdracht uit en neemt dus geen headers aan. Vraag de gebruiker de sleutels in te voeren in Marktplaats, Apps, {name}.",
+  "error.agent.mcpServerFoldersNeedPerson":
+    "Alleen de gebruiker kan de mappen van {name} kiezen. Vraag de gebruiker ze te kiezen in Marktplaats, Apps, {name}. Er is niets gewijzigd.",
   "error.agent.mcpServerHeadersNeedPerson":
     "Alleen de gebruiker van deze OpenBot kan in een chat met jou de sleutels van de MCP-server {name} geven. Vraag de gebruiker ze in te voeren in Marktplaats, Apps, {name}.",
   "error.agent.mcpServerBuiltIn":

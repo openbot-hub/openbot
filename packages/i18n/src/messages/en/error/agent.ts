@@ -268,6 +268,8 @@ export const messages = defineMessages("error.agent", {
     "The MCP server {name} holds keys for its current server. Ask the user to change its address, command, arguments or transport in Marketplace, Apps, {name}.",
   "error.agent.mcpServerHeadersNeedHttp":
     "The MCP server {name} runs a local command, so it takes no headers. Ask the user to enter its keys in Marketplace, Apps, {name}.",
+  "error.agent.mcpServerFoldersNeedPerson":
+    "Only the user can choose the folders of {name}. Ask the user to choose them in Marketplace, Apps, {name}. Nothing changed.",
   "error.agent.mcpServerHeadersNeedPerson":
     "Only the user of this OpenBot, in a chat with you, can give the keys of the MCP server {name}. Ask the user to enter them in Marketplace, Apps, {name}.",
   "error.agent.mcpServerBuiltIn":

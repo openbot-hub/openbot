@@ -2126,7 +2126,15 @@ Network traffic can also occur when:
   computer ask the Gmail API to send it. When an agent asks to save the attachments of a Gmail thread
   or message, the computer reads that thread or message and its attachments from the Gmail API with
   the same token and saves the files in the agent's workspace. The token does not go to the agent or
-  its provider;
+  its provider. For the Microsoft OneDrive app, the user signs in at Microsoft
+  (`login.microsoftonline.com`), and the computer that runs OpenBot, or the joined server, asks
+  Microsoft Graph (`graph.microsoft.com`) for permission to read files, not to change them. When an
+  agent uses the app, that computer sends the search words, folder paths and file IDs to Microsoft
+  Graph, and downloads a file that the agent reads from the Microsoft address that Graph returns. It
+  gives the agent only files in the folders that the user selected for that account. File names, paths,
+  links and the text of a file that the agent reads go to the agent's model provider. OpenBot
+  servers do not receive them. OpenBot does not save the downloaded file, but the results of the app,
+  with the text that the agent read, can stay in the history of that conversation;
 - an owner or admin pastes a GitHub link into the Marketplace Skills search. The computer that runs
   OpenBot, or the joined server, reads that public repository from `api.github.com` and
   `raw.githubusercontent.com` without a GitHub account, with `User-Agent: OpenBot`. It reads the

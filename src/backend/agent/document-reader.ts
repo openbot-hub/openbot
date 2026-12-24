@@ -11,7 +11,7 @@ export const READ_DOCUMENT_MAX_FILE_BYTES = 50 * 1024 * 1024;
 const READ_DEADLINE = Duration.seconds(60);
 const RESULT_BYTES = 32_000;
 const PAGE_INFO_BYTES = 1_000;
-const TEXT_BYTES = RESULT_BYTES - PAGE_INFO_BYTES;
+export const TEXT_BYTES = RESULT_BYTES - PAGE_INFO_BYTES;
 const MOST_BYTES_PER_UTF16_UNIT = 3;
 const LITTLE_TEXT_LENGTH = 50;
 
@@ -61,7 +61,7 @@ interface PdfReading {
   text: string;
 }
 
-function startThatFits(text: string, bytes: number): string {
+export function startThatFits(text: string, bytes: number): string {
   let end = Math.min(text.length, bytes);
   for (;;) {
     const excess = Buffer.byteLength(text.slice(0, end)) - bytes;
@@ -71,20 +71,20 @@ function startThatFits(text: string, bytes: number): string {
   return text.slice(0, splitsSurrogatePair(text, end) ? end - 1 : end);
 }
 
-function readingNote(pagesWithLittleText: readonly number[], next: PdfPlace | null): string | null {
+function readingNote(tool: string, pagesWithLittleText: readonly number[], next: PdfPlace | null): string | null {
   const notes: string[] = [];
   if (pagesWithLittleText.length > 0)
     notes.push(
-      `These pages have little or no text, so they can be pictures, such as scans: ${pagesWithLittleText.join(", ")}. read_document cannot read text in pictures. If you need these pages, look at them with your own PDF or image tools. If you cannot, tell the user.`,
+      `These pages have little or no text, so they can be pictures, such as scans: ${pagesWithLittleText.join(", ")}. ${tool} cannot read text in pictures. If you need these pages, look at them with your own PDF or image tools. If you cannot, tell the user.`,
     );
   if (next)
     notes.push(
-      `Call read_document again with firstPage ${next.firstPage}${next.offset > 0 ? ` and offset ${next.offset}` : ""} for the next part.`,
+      `Call ${tool} again with firstPage ${next.firstPage}${next.offset > 0 ? ` and offset ${next.offset}` : ""} for the next part.`,
     );
   return notes.join(" ") || null;
 }
 
-function pdfReading({ pageCount, texts }: PdfPages, { firstPage, offset }: PdfPlace): PdfReading {
+function pdfReading(tool: string, { pageCount, texts }: PdfPages, { firstPage, offset }: PdfPlace): PdfReading {
   const blocks: string[] = [];
   const pagesWithLittleText: number[] = [];
   let bytes = 0;
@@ -118,7 +118,7 @@ function pdfReading({ pageCount, texts }: PdfPages, { firstPage, offset }: PdfPl
     lastPage,
     nextPage: next?.firstPage ?? null,
     nextOffset: next && next.offset > 0 ? next.offset : null,
-    note: readingNote(pagesWithLittleText, next),
+    note: readingNote(tool, pagesWithLittleText, next),
     text: blocks.join("\n\n"),
   };
 }
@@ -127,6 +127,7 @@ export const readPdfText = Effect.fn("DocumentReader.readPdfText")(function* (
   bytes: Uint8Array,
   place: PdfPlace,
   redact: (text: string) => string,
+  tool = "read_document",
 ) {
   const reply = yield* Effect.tryPromise({
     try: (signal) => runPdfTextWorker({ bytes, firstPage: place.firstPage, enoughBytes: TEXT_BYTES }, signal),
@@ -144,5 +145,5 @@ export const readPdfText = Effect.fn("DocumentReader.readPdfText")(function* (
     return yield* new DocumentReadFailed({
       reason: `Page ${place.firstPage} has only ${firstLength} characters. Send offset only with the nextPage of the same result.`,
     });
-  return pdfReading({ pageCount: reply.pages.pageCount, texts }, place);
+  return pdfReading(tool, { pageCount: reply.pages.pageCount, texts }, place);
 });

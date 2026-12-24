@@ -42,6 +42,7 @@ import type { ConnectorId } from "../connectors/connectors";
 import { DangerZone, IntegrationPage, StatusPill, WizardDialog } from "../settings/IntegrationLayout";
 import type { MarketplacePluginApp } from "../settings/marketplace-plugins";
 import { AppAccessSections, AppAgentsSection } from "./MarketplaceAppAccess";
+import { AppFoldersSection } from "./MarketplaceAppFolders";
 import { AppAction } from "./MarketplaceCards";
 import { AppMark, TryCard } from "./MarketplaceParts";
 import { MarketplaceXAppPage } from "./MarketplaceXAppPage";
@@ -240,6 +241,7 @@ function PluginAppPage(props: { scope: MarketplaceScope; app: PluginApp }) {
           </ItemGroup>
         </SettingsSection>
       </Show>
+      <AppFoldersSection model={model()} app={props.app} accounts={accessRows()} />
       <Show when={access()}>
         {(held) => (
           <AppAccessSections access={held()} agents={model().agents()} rows={accessRows()} name={props.app.name} />

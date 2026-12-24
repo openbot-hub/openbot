@@ -115,6 +115,7 @@ import { MEDIA_APPROVAL_CREDITS_CAPABILITY } from "@openbot/contracts/team-proto
 import { MEMORY_REVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { NEW_AGENT_SKILLS_CAPABILITY } from "@openbot/contracts/team-protocol/new-agent-skills-v1";
 import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
+import { ONEDRIVE_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/onedrive-mcp-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/onepassword-connector-v1";
 import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
 import { OUTLOOK_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/outlook-mcp-v1";
@@ -3709,6 +3710,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         macAppsUnavailable: (serverId) => hasCapability(capabilities, serverId, MAC_APPS_LIMIT_CAPABILITY),
         hostLoadsPluginCatalog: (serverId) => hasCapability(capabilities, serverId, PLUGIN_CATALOG_CAPABILITY),
         hostSupportsOutlookMcp: (serverId) => hasCapability(capabilities, serverId, OUTLOOK_MCP_CAPABILITY),
+        hostSupportsOneDriveMcp: (serverId) => hasCapability(capabilities, serverId, ONEDRIVE_MCP_CAPABILITY),
         canEditUiBlockPreview: (serverId) => hasCapability(capabilities, serverId, UI_BLOCK_PREVIEW_EDIT_CAPABILITY),
         canManageMcpAccess: (serverId) => administers(serverId, MCP_ACCESS_CAPABILITY),
         canAddMarketplaceAgents: (serverId) => administers(serverId, AGENT_INSTALL_CAPABILITY),

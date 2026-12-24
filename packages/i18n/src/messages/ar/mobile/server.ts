@@ -2829,4 +2829,12 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "المجلدات التي يمكن للوكلاء قراءتها",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "لا يرى الوكلاء أي ملفات حتى تضيف مجلدًا. أدخل مسارًا مثل /Documents/Projects، أو / لكل محتوى OneDrive.",
+  "mobile.server.mcp.addOneDriveFolder": "إضافة مجلد",
+  "mobile.server.mcp.oneDriveFolder": "المجلد {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "إزالة المجلد {position}",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} ليس مسار مجلد صالحًا في OneDrive. صحّحه.",
+  "mobile.server.mcp.oneDriveFoldersTooMany": "القائمة طويلة جدًا. أدخل {limit} من المجلدات أو أقل، بمسارات قصيرة.",
 } as const satisfies PartialTranslation<typeof source>;

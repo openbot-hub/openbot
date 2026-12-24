@@ -73,6 +73,7 @@ import {
   skillSuggestionEvent,
   usageReadingEvent,
 } from "@openbot/contracts/ipc";
+import { ONEDRIVE_MCP_PLUGINS } from "@openbot/contracts/onedrive-mcp";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
 import type { ConversationUiBlock } from "@openbot/contracts/ui-blocks";
 import { readFeedbackCardText } from "@openbot/i18n/feedback-card";
@@ -452,7 +453,7 @@ function suggestedApp(message: ConversationMessage): string | null {
   if (!appId) return null;
   return isMobileConnectorId(appId) ||
     MOBILE_PLUGINS.some((plugin) => plugin.slug === appId) ||
-    OUTLOOK_MCP_PLUGINS.some((plugin) => plugin.slug === appId)
+    [...OUTLOOK_MCP_PLUGINS, ...ONEDRIVE_MCP_PLUGINS].some((plugin) => plugin.slug === appId)
     ? appId
     : null;
 }

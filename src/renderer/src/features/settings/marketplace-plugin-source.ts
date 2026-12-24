@@ -1,4 +1,5 @@
 import type { ServerSummary } from "@openbot/contracts/ipc";
+import { ONEDRIVE_MCP_PLUGINS } from "@openbot/contracts/onedrive-mcp";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
 import {
   type CatalogPlugin,
@@ -11,6 +12,7 @@ import {
   OPENBOT_PLUGIN_ORIGIN,
   OPENBOT_PLUGIN_PATH_PREFIX,
 } from "@openbot/contracts/plugin-links";
+import { ONEDRIVE_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/onedrive-mcp-v1";
 import { OUTLOOK_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/outlook-mcp-v1";
 import type { MarketplacePluginDetail } from "@openbot/ui/features/settings/marketplace-plugins";
 import { createSignal } from "solid-js";
@@ -22,8 +24,10 @@ const CATALOG_LIFETIME_MS = 30 * 60 * 1000;
 const BUNDLED_SLUGS: ReadonlySet<string> = new Set(MARKETPLACE_PLUGINS.map((plugin) => plugin.slug));
 
 const BUNDLED_PLUGINS: readonly MarketplacePluginDetail[] = MARKETPLACE_PLUGINS.map(withAccountServiceIcons);
-const OUTLOOK_BUILT_IN_PLUGINS: readonly MarketplacePluginDetail[] = OUTLOOK_MCP_PLUGINS.map(marketplacePluginDetail);
-const OUTLOOK_SLUGS: ReadonlySet<string> = new Set(OUTLOOK_BUILT_IN_PLUGINS.map((plugin) => plugin.slug));
+const BUILT_IN_PLUGINS = [
+  { capability: OUTLOOK_MCP_CAPABILITY, plugins: OUTLOOK_MCP_PLUGINS.map(marketplacePluginDetail) },
+  { capability: ONEDRIVE_MCP_CAPABILITY, plugins: ONEDRIVE_MCP_PLUGINS.map(marketplacePluginDetail) },
+] as const;
 
 const [loadedPlugins, setLoadedPlugins] = createSignal<readonly MarketplacePluginDetail[] | null>(null);
 let loadedAt = Number.NEGATIVE_INFINITY;
@@ -31,17 +35,35 @@ let pending: Promise<void> | null = null;
 
 export function marketplacePlugins(): readonly MarketplacePluginDetail[] {
   const base = loadedPlugins() ?? BUNDLED_PLUGINS;
+  return withBuiltInPlugins(
+    base,
+    BUILT_IN_PLUGINS.flatMap((builtIn) => builtIn.plugins),
+  );
+}
+
+function withBuiltInPlugins(
+  base: readonly MarketplacePluginDetail[],
+  builtIn: readonly MarketplacePluginDetail[],
+): MarketplacePluginDetail[] {
   const listed = new Set(base.map((plugin) => plugin.slug));
-  return [...base, ...OUTLOOK_BUILT_IN_PLUGINS.filter((plugin) => !listed.has(plugin.slug))];
+  return [...base, ...builtIn.filter((plugin) => !listed.has(plugin.slug))];
 }
 
 export function marketplacePluginsForServer(server: ServerSummary | undefined): MarketplacePluginDetail[] {
   const hostLoadsCatalog = server?.kind !== "remote" || serverSupportsCapability(server, "plugin-catalog-v1");
-  const supportsOutlook = server?.kind !== "remote" || serverSupportsCapability(server, OUTLOOK_MCP_CAPABILITY);
   const base = pluginsForHost(loadedPlugins() ?? BUNDLED_PLUGINS, BUNDLED_SLUGS, hostLoadsCatalog);
-  if (!supportsOutlook) return base.filter((plugin) => !OUTLOOK_SLUGS.has(plugin.slug));
-  const listed = new Set(base.map((plugin) => plugin.slug));
-  return [...base, ...OUTLOOK_BUILT_IN_PLUGINS.filter((plugin) => !listed.has(plugin.slug))];
+  const supported = BUILT_IN_PLUGINS.filter(
+    (builtIn) => server?.kind !== "remote" || serverSupportsCapability(server, builtIn.capability),
+  ).flatMap((builtIn) => builtIn.plugins);
+  const unsupported = new Set(
+    BUILT_IN_PLUGINS.flatMap((builtIn) => builtIn.plugins.map((plugin) => plugin.slug)).filter(
+      (slug) => !supported.some((plugin) => plugin.slug === slug),
+    ),
+  );
+  return withBuiltInPlugins(
+    base.filter((plugin) => !unsupported.has(plugin.slug)),
+    supported,
+  );
 }
 
 export function loadMarketplacePlugins(read: () => Promise<PluginCatalog | null>): Promise<void> {
@@ -61,7 +83,7 @@ export function loadMarketplacePlugins(read: () => Promise<PluginCatalog | null>
   return pending;
 }
 
-function marketplacePluginDetail(plugin: CatalogPlugin): MarketplacePluginDetail {
+export function marketplacePluginDetail(plugin: CatalogPlugin): MarketplacePluginDetail {
   return {
     id: `plugin-${plugin.slug}`,
     slug: plugin.slug,

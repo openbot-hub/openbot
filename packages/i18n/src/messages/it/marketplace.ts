@@ -890,4 +890,23 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Pianifica un allineamento di progetto di 30 minuti domani pomeriggio nel mio calendario Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Mostra gli inviti del calendario a cui non ho ancora risposto.",
+  "marketplace.app.folders.title": "Cartelle",
+  "marketplace.app.folders.label": "Cartelle che gli agenti possono leggere",
+  "marketplace.app.folders.labelOf": "Cartelle che gli agenti possono leggere in {name}",
+  "marketplace.app.folders.hint":
+    "Inserisci una cartella per riga, ad esempio /Documents/Projects. Gli agenti possono leggere anche le cartelle al suo interno. Inserisci / per tutto OneDrive.",
+  "marketplace.app.folders.none": "Gli agenti non vedono alcun file finché non scegli una cartella.",
+  "marketplace.app.folders.invalid": "{folder} non è un percorso di cartella OneDrive valido. Correggilo.",
+  "marketplace.app.folders.tooMany":
+    "L’elenco è troppo lungo. Inserisci al massimo {limit} cartelle, con percorsi brevi.",
+  "marketplace.plugin.onedrive.tagline": "Cerca e leggi file, in sola lettura",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive consente agli agenti di cercare file, elencare cartelle, leggere documenti e fornire link agli originali, solo nelle cartelle che scegli. Finché non scegli una cartella, gli agenti non vedono alcun file. L’app è in sola lettura: gli agenti non possono aggiungere, modificare, spostare, condividere o eliminare file. Gli agenti leggono file PDF, Word, Excel, PowerPoint e di testo e ricevono un link per gli altri tipi di file. Funziona con account Microsoft personali e account aziendali o scolastici Microsoft 365 tramite Microsoft Graph direttamente da questo server, con un accesso separato per ogni account. Un file di un’altra persona può contenere istruzioni per l’agente, quindi controlla cosa fa dopo aver letto file non attendibili.",
+  "marketplace.plugin.onedrive.app":
+    "Ricerca di file, elenco delle cartelle e lettura di documenti in sola lettura per account personali OneDrive e Microsoft 365.",
+  "marketplace.plugin.onedrive.prompt.search":
+    "Trova l’ultimo foglio di calcolo del budget nel mio OneDrive e dammi il link.",
+  "marketplace.plugin.onedrive.prompt.read":
+    "Leggi il brief del progetto nel mio OneDrive ed elenca le domande aperte.",
+  "marketplace.plugin.onedrive.prompt.list": "Quali cartelle OneDrive puoi usare e cosa contengono?",
 } as const satisfies PartialTranslation<typeof source>;

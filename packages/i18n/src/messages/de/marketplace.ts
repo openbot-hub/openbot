@@ -893,4 +893,22 @@ export const messages = {
     "Plane morgen Nachmittag ein 30-minütiges Projekt-Sync in meinem Outlook-Kalender.",
   "marketplace.plugin.outlookCalendar.prompt.invites":
     "Zeige die Kalendereinladungen, auf die ich noch nicht geantwortet habe.",
+  "marketplace.app.folders.title": "Ordner",
+  "marketplace.app.folders.label": "Ordner, die Agenten lesen können",
+  "marketplace.app.folders.labelOf": "Ordner, die Agenten in {name} lesen können",
+  "marketplace.app.folders.hint":
+    "Gib pro Zeile einen Ordner ein, zum Beispiel /Documents/Projects. Agenten können auch die Ordner darin lesen. Gib / für das gesamte OneDrive ein.",
+  "marketplace.app.folders.none": "Agenten sehen keine Dateien, bis du einen Ordner auswählst.",
+  "marketplace.app.folders.invalid": "{folder} ist kein gültiger OneDrive-Ordnerpfad. Korrigiere ihn.",
+  "marketplace.app.folders.tooMany": "Die Liste ist zu lang. Gib höchstens {limit} Ordner mit kurzen Pfaden ein.",
+  "marketplace.plugin.onedrive.tagline": "Dateien suchen und lesen, schreibgeschützt",
+  "marketplace.plugin.onedrive.description":
+    "Mit Microsoft OneDrive können Agenten Dateien suchen, Ordner auflisten, Dokumente lesen und Links zu den Originalen angeben, und zwar nur in den Ordnern, die du auswählst. Bis du einen Ordner auswählst, sehen Agenten keine Dateien. Die App ist schreibgeschützt: Agenten können Dateien nicht hinzufügen, ändern, verschieben, teilen oder löschen. Agenten lesen PDF-, Word-, Excel-, PowerPoint- und Textdateien und erhalten für andere Dateitypen einen Link. Funktioniert mit privaten Microsoft-Konten und geschäftlichen oder schulischen Microsoft 365-Konten über Microsoft Graph direkt von diesem Server, mit einer eigenen Anmeldung für jedes Konto. Eine Datei einer anderen Person kann Anweisungen für den Agenten enthalten; prüfe daher, was der Agent nach dem Lesen nicht vertrauenswürdiger Dateien tut.",
+  "marketplace.plugin.onedrive.app":
+    "Dateisuche, Ordnerlisten und Lesen von Dokumenten ohne Schreibzugriff für private OneDrive- und Microsoft 365-Konten.",
+  "marketplace.plugin.onedrive.prompt.search":
+    "Finde die neueste Budgettabelle in meinem OneDrive und gib mir den Link.",
+  "marketplace.plugin.onedrive.prompt.read":
+    "Lies das Projektbriefing in meinem OneDrive und liste die offenen Fragen auf.",
+  "marketplace.plugin.onedrive.prompt.list": "Welche OneDrive-Ordner kannst du verwenden und was ist darin?",
 } as const satisfies PartialTranslation<typeof source>;

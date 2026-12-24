@@ -267,6 +267,8 @@ export const messages = {
   "error.agent.creditMediaDeclined": "Пользователь не разрешил эту генерацию. Кредиты не списаны.",
   "error.agent.creditMediaNotSaved": "Файл создан, но OpenBot не смог сохранить его в чате.",
   "error.agent.mcpToolDeclined": "Пользователь не разрешил этот вызов инструмента MCP. Инструмент не был запущен.",
+  "error.agent.mcpServerFoldersNeedPerson":
+    "Только пользователь может выбрать папки для «{name}». Попросите пользователя выбрать их в разделе Маркетплейс, Приложения, {name}. Ничего не изменилось.",
   "error.agent.screenCaptureWindowMissing":
     "Это окно сейчас не открыто. Вызовите list_capture_sources, чтобы получить текущие ID окон.",
   "error.agent.screenCaptureDisplayMissing":

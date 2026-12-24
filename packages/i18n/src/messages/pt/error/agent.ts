@@ -269,6 +269,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "O arquivo foi criado, mas o OpenBot não conseguiu salvá-lo no chat.",
   "error.agent.mcpToolDeclined":
     "O usuário não permitiu esta chamada da ferramenta MCP. A ferramenta não foi executada.",
+  "error.agent.mcpServerFoldersNeedPerson":
+    "Somente o usuário pode escolher as pastas de {name}. Peça ao usuário para escolhê-las em Marketplace, Apps, {name}. Nada foi alterado.",
   "error.agent.screenCaptureWindowMissing":
     "Essa janela não está aberta agora. Chame list_capture_sources para obter os ids atuais das janelas.",
   "error.agent.screenCaptureDisplayMissing":

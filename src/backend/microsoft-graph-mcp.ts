@@ -1,39 +1,45 @@
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { isOutlookMcpUrl, type OutlookMcpKind, outlookMcpKind } from "@openbot/contracts/outlook-mcp";
+import { isMicrosoftGraphMcpUrl, isOneDriveMcpUrl, ONEDRIVE_FOLDERS_HEADER } from "@openbot/contracts/onedrive-mcp";
+import { type OutlookMcpKind, outlookMcpKind } from "@openbot/contracts/outlook-mcp";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { z } from "zod";
 import { runCauseEffect } from "./effect-boundary";
 import { htmlToText } from "./html-text";
-import { readLimitedBody } from "./limited-body";
 import { type McpOperationError, mcpFailure } from "./mcp-effects";
+import {
+  arrayField,
+  booleanField,
+  escapeODataString,
+  GraphToolError,
+  GraphUnauthorizedError,
+  graphErrorMessage,
+  graphFetch,
+  graphHttpError,
+  graphJson,
+  graphSegmentSchema,
+  graphVoid,
+  type McpToolDefinition,
+  type MicrosoftGraphMcpOptions,
+  numberField,
+  parseArgs,
+  stringArrayField,
+  stringField,
+  type ToolOutcome,
+} from "./microsoft-graph-client";
 import { microsoftProtectedResourceMetadataUrl, withMicrosoftProtectedResourceMetadata } from "./microsoft-mcp-sign-in";
+import { executeOneDriveTool, ONEDRIVE_TOOLS } from "./onedrive-mcp";
 
-export const MICROSOFT_GRAPH_API_URL = "https://graph.microsoft.com/v1.0";
-
-const GRAPH_BODY_LIMIT = 4 * 1024 * 1024;
-const GRAPH_TIMEOUT_MS = 25_000;
 const MAX_BODY_CHARS = 24_000;
 const PROTOCOL_VERSION = "2025-06-18";
 const FOLDER_PAGE_SIZE = 100;
 const FOLDER_PARALLEL_REQUESTS = 3;
-
-export interface MicrosoftGraphMcpOptions {
-  apiUrl?: string;
-  fetch?: FetchLike;
-}
 
 interface GraphRequestInput {
   method: string;
   headers: Headers;
   body: Uint8Array | string | null;
   signal?: AbortSignal | undefined;
-}
-
-interface McpToolDefinition {
-  name: string;
-  description: string;
-  inputSchema: DynamicRecord;
 }
 
 interface GraphDraftPatch {
@@ -450,16 +456,38 @@ const OUTLOOK_CALENDAR_TOOLS: readonly McpToolDefinition[] = [
   },
 ];
 
+type GraphMcpKind = OutlookMcpKind | "onedrive";
+
+const GRAPH_MCP_APPS: Record<
+  GraphMcpKind,
+  { serverName: string; permissions: string; tools: readonly McpToolDefinition[] }
+> = {
+  mail: { serverName: "openbot-outlook-mail", permissions: "Outlook", tools: OUTLOOK_MAIL_TOOLS },
+  calendar: { serverName: "openbot-outlook-calendar", permissions: "Outlook", tools: OUTLOOK_CALENDAR_TOOLS },
+  onedrive: { serverName: "openbot-onedrive", permissions: "Files.Read", tools: ONEDRIVE_TOOLS },
+};
+
+function graphMcpKind(url: string): GraphMcpKind | null {
+  return isOneDriveMcpUrl(url) ? "onedrive" : outlookMcpKind(url);
+}
+
+interface GraphMcpCall {
+  token: string;
+  foldersHeader: string | null;
+  signal: AbortSignal | undefined;
+  options: MicrosoftGraphMcpOptions;
+}
+
 export function withMicrosoftGraphMcpFetch(
   fetchFn: FetchLike,
   resource: string,
   options: MicrosoftGraphMcpOptions = {},
 ): FetchLike {
-  if (!isOutlookMcpUrl(resource)) return fetchFn;
+  if (!isMicrosoftGraphMcpUrl(resource)) return fetchFn;
   const wrapped = withMicrosoftProtectedResourceMetadata(fetchFn, resource);
   return async (input, init) => {
     const target = input instanceof URL ? input.href : String(input);
-    if (!isOutlookMcpUrl(target)) return wrapped(input, init);
+    if (!isMicrosoftGraphMcpUrl(target)) return wrapped(input, init);
     const headers = new Headers(init?.headers);
     const body = await normalizeRequestBody(init?.body);
     return runCauseEffect(
@@ -486,7 +514,7 @@ export const handleMicrosoftGraphMcpRequest = Effect.fn("MicrosoftGraphMcp.handl
   request: GraphRequestInput,
   options: MicrosoftGraphMcpOptions = {},
 ): Effect.fn.Return<Response, McpOperationError> {
-  const kind = outlookMcpKind(resourceUrl);
+  const kind = graphMcpKind(resourceUrl);
   if (!kind) return new Response(null, { status: 404 });
   const method = request.method.toUpperCase();
   if (method === "DELETE") return new Response(null, { status: 204 });
@@ -503,6 +531,12 @@ export const handleMicrosoftGraphMcpRequest = Effect.fn("MicrosoftGraphMcp.handl
     });
   }
 
+  const call: GraphMcpCall = {
+    token,
+    foldersHeader: request.headers.get(ONEDRIVE_FOLDERS_HEADER),
+    signal: request.signal,
+    options,
+  };
   const rawText =
     request.body === null
       ? ""
@@ -519,7 +553,7 @@ export const handleMicrosoftGraphMcpRequest = Effect.fn("MicrosoftGraphMcp.handl
   if (Array.isArray(parsed)) {
     const replies: unknown[] = [];
     for (const item of parsed) {
-      const outcome = yield* handleJsonRpcMessage(kind, item, token, request.signal, options);
+      const outcome = yield* handleJsonRpcMessage(kind, item, call);
       if (outcome.unauthorized) return unauthorizedTokenResponse();
       if (outcome.reply !== null) replies.push(outcome.reply);
     }
@@ -527,7 +561,7 @@ export const handleMicrosoftGraphMcpRequest = Effect.fn("MicrosoftGraphMcp.handl
     return jsonRpcResponse(replies, 200);
   }
 
-  const outcome = yield* handleJsonRpcMessage(kind, parsed, token, request.signal, options);
+  const outcome = yield* handleJsonRpcMessage(kind, parsed, call);
   if (outcome.unauthorized) return unauthorizedTokenResponse();
   if (outcome.reply === null) return new Response(null, { status: 202 });
   return jsonRpcResponse(outcome.reply, 200);
@@ -564,11 +598,9 @@ const jsonRpcRequestSchema = z.object({
 });
 
 const handleJsonRpcMessage = Effect.fn("MicrosoftGraphMcp.handleJsonRpcMessage")(function* (
-  kind: OutlookMcpKind,
+  kind: GraphMcpKind,
   message: unknown,
-  token: string,
-  signal: AbortSignal | undefined,
-  options: MicrosoftGraphMcpOptions,
+  context: GraphMcpCall,
 ): Effect.fn.Return<{ unauthorized?: true; reply: unknown | null }, McpOperationError> {
   const parsed = jsonRpcRequestSchema.safeParse(message);
   if (!parsed.success) {
@@ -576,6 +608,8 @@ const handleJsonRpcMessage = Effect.fn("MicrosoftGraphMcp.handleJsonRpcMessage")
   }
   const { id, method, params } = parsed.data;
   const isNotification = id === undefined;
+  const { token, signal, options } = context;
+  const app = GRAPH_MCP_APPS[kind];
 
   if (method === "notifications/initialized" || method === "notifications/cancelled") {
     return { reply: null };
@@ -595,7 +629,7 @@ const handleJsonRpcMessage = Effect.fn("MicrosoftGraphMcp.handleJsonRpcMessage")
           id: id ?? null,
           error: {
             code: -32001,
-            message: "Microsoft Graph refused access. Approve User.Read and Outlook permissions for this account.",
+            message: `Microsoft Graph refused access. Approve User.Read and ${app.permissions} permissions for this account.`,
           },
         },
       };
@@ -615,7 +649,7 @@ const handleJsonRpcMessage = Effect.fn("MicrosoftGraphMcp.handleJsonRpcMessage")
               protocolVersion,
               capabilities: { tools: {} },
               serverInfo: {
-                name: kind === "mail" ? "openbot-outlook-mail" : "openbot-outlook-calendar",
+                name: app.serverName,
                 version: "1.0.0",
               },
             },
@@ -623,8 +657,7 @@ const handleJsonRpcMessage = Effect.fn("MicrosoftGraphMcp.handleJsonRpcMessage")
     };
   }
   if (method === "tools/list") {
-    const tools = kind === "mail" ? OUTLOOK_MAIL_TOOLS : OUTLOOK_CALENDAR_TOOLS;
-    return { reply: isNotification ? null : { jsonrpc: "2.0", id, result: { tools } } };
+    return { reply: isNotification ? null : { jsonrpc: "2.0", id, result: { tools: app.tools } } };
   }
   if (method === "tools/call") {
     const callSchema = z.object({ name: z.string(), arguments: z.record(z.string(), z.unknown()).optional() });
@@ -636,7 +669,7 @@ const handleJsonRpcMessage = Effect.fn("MicrosoftGraphMcp.handleJsonRpcMessage")
           : { jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid tool call arguments." } },
       };
     }
-    const executed = yield* executeTool(kind, call.data.name, call.data.arguments ?? {}, token, signal, options);
+    const executed = yield* executeTool(kind, call.data.name, call.data.arguments ?? {}, context);
     if (executed.unauthorized) return { unauthorized: true, reply: null };
     return {
       reply: isNotification
@@ -658,20 +691,19 @@ const handleJsonRpcMessage = Effect.fn("MicrosoftGraphMcp.handleJsonRpcMessage")
   };
 });
 
-type ToolOutcome = { unauthorized: true } | { unauthorized?: false; text: string; isError?: true };
-
 const executeTool = Effect.fn("MicrosoftGraphMcp.executeTool")(function* (
-  kind: OutlookMcpKind,
+  kind: GraphMcpKind,
   name: string,
   args: DynamicRecord,
-  token: string,
-  signal: AbortSignal | undefined,
-  options: MicrosoftGraphMcpOptions,
+  call: GraphMcpCall,
 ): Effect.fn.Return<ToolOutcome> {
+  const { token, signal, options } = call;
   const run =
-    kind === "mail"
-      ? executeMailTool(name, args, token, signal, options)
-      : executeCalendarTool(name, args, token, signal, options);
+    kind === "onedrive"
+      ? executeOneDriveTool(name, args, call)
+      : kind === "mail"
+        ? executeMailTool(name, args, token, signal, options)
+        : executeCalendarTool(name, args, token, signal, options);
   return yield* run.pipe(
     Effect.catchTags({
       GraphUnauthorizedError: () => Effect.succeed<ToolOutcome>({ unauthorized: true }),
@@ -679,20 +711,6 @@ const executeTool = Effect.fn("MicrosoftGraphMcp.executeTool")(function* (
     }),
   );
 });
-
-class GraphUnauthorizedError extends Schema.TaggedError<GraphUnauthorizedError>()("GraphUnauthorizedError", {}) {}
-
-class GraphToolError extends Schema.TaggedError<GraphToolError>()("GraphToolError", {
-  message: Schema.String,
-}) {}
-
-const graphSegmentSchema = (max = 512) =>
-  z
-    .string()
-    .trim()
-    .min(1)
-    .max(max)
-    .refine((value) => value !== "." && value !== "..", "Invalid Microsoft Graph identifier.");
 
 const listFoldersSchema = z.object({
   parentFolder: graphSegmentSchema(256).optional(),
@@ -816,14 +834,6 @@ const findFreeBusySchema = z.object({
   timeZone: z.string().trim().min(1).max(128).optional(),
   availabilityViewInterval: z.number().int().min(5).max(1440).optional(),
 });
-
-function parseArgs<T>(schema: z.ZodType<T>, raw: DynamicRecord): Effect.Effect<T, GraphToolError> {
-  const parsed = schema.safeParse(raw);
-  if (!parsed.success) {
-    return Effect.fail(new GraphToolError({ message: `Invalid arguments: ${z.prettifyError(parsed.error)}` }));
-  }
-  return Effect.succeed(parsed.data);
-}
 
 const MESSAGE_SUMMARY_SELECT =
   "id,conversationId,parentFolderId,subject,from,toRecipients,ccRecipients,receivedDateTime,lastModifiedDateTime,isRead,isDraft,hasAttachments,bodyPreview,importance,flag,categories";
@@ -1380,10 +1390,6 @@ function timeZoneHeader(timeZone: string | undefined): Record<string, string> | 
   return safe ? { Prefer: `outlook.timezone="${safe}"` } : undefined;
 }
 
-function escapeODataString(value: string): string {
-  return value.replace(/'/gu, "''");
-}
-
 const ISO_DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/u;
 const ISO_DATE_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2}(?:\.\d+)?))?(Z|[+-]\d{2}:\d{2})?$/u;
 
@@ -1523,137 +1529,4 @@ function emailAddressText(raw: unknown): string | null {
   const name = stringField(raw, "name")?.trim() ?? "";
   if (!address) return name || null;
   return name && name.toLowerCase() !== address.toLowerCase() ? `${name} <${address}>` : address;
-}
-
-function arrayField(raw: unknown, key: string): unknown[] {
-  return isDynamicRecord(raw) && Array.isArray(raw[key]) ? raw[key] : [];
-}
-
-function stringField(raw: unknown, key: string): string | null {
-  return isDynamicRecord(raw) && typeof raw[key] === "string" ? raw[key] : null;
-}
-
-function numberField(raw: unknown, key: string): number | null {
-  return isDynamicRecord(raw) && typeof raw[key] === "number" ? raw[key] : null;
-}
-
-function booleanField(raw: unknown, key: string): boolean | null {
-  return isDynamicRecord(raw) && typeof raw[key] === "boolean" ? raw[key] : null;
-}
-
-function stringArrayField(raw: unknown, key: string): string[] {
-  return arrayField(raw, key).filter((entry): entry is string => typeof entry === "string");
-}
-
-interface GraphFetchOptions {
-  method: "GET" | "POST" | "PATCH" | "DELETE";
-  body?: unknown;
-  headers?: Record<string, string> | undefined;
-  signal?: AbortSignal | undefined;
-}
-
-interface GraphFetchResult {
-  ok: boolean;
-  status: number;
-  body: unknown;
-}
-
-const graphJson = Effect.fn("MicrosoftGraphMcp.graphJson")(function* (
-  token: string,
-  path: string,
-  request: GraphFetchOptions,
-  options: MicrosoftGraphMcpOptions,
-): Effect.fn.Return<DynamicRecord, GraphUnauthorizedError | GraphToolError> {
-  const result = yield* graphFetch(token, path, request, options);
-  if (result.status === 401) return yield* new GraphUnauthorizedError();
-  if (!result.ok) return yield* graphHttpError(result.status, result.body);
-  return isDynamicRecord(result.body) ? result.body : {};
-});
-
-const graphVoid = Effect.fn("MicrosoftGraphMcp.graphVoid")(function* (
-  token: string,
-  path: string,
-  request: GraphFetchOptions,
-  options: MicrosoftGraphMcpOptions,
-): Effect.fn.Return<void, GraphUnauthorizedError | GraphToolError> {
-  const result = yield* graphFetch(token, path, request, options);
-  if (result.status === 401) return yield* new GraphUnauthorizedError();
-  if (!result.ok) return yield* graphHttpError(result.status, result.body);
-});
-
-const graphFetch = Effect.fn("MicrosoftGraphMcp.graphFetch")(function* (
-  token: string,
-  path: string,
-  request: GraphFetchOptions,
-  options: MicrosoftGraphMcpOptions,
-): Effect.fn.Return<GraphFetchResult, GraphToolError> {
-  const run = options.fetch ?? fetch;
-  const baseUrl = (options.apiUrl ?? MICROSOFT_GRAPH_API_URL).replace(/\/+$/u, "");
-  const timeout = AbortSignal.timeout(GRAPH_TIMEOUT_MS);
-  const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
-  const response = yield* Effect.tryPromise({
-    try: () => {
-      const headers = new Headers({
-        Authorization: `Bearer ${token}`,
-        Accept: "application/json",
-        ...(request.body !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...(request.headers ?? {}),
-      });
-      return run(`${baseUrl}${path}`, {
-        method: request.method,
-        headers,
-        ...(request.body !== undefined ? { body: JSON.stringify(request.body) } : {}),
-        redirect: "error",
-        signal,
-      });
-    },
-    catch: (error) =>
-      new GraphToolError({
-        message: `Microsoft Graph request failed: ${error instanceof Error ? error.message : String(error)}`,
-      }),
-  });
-  const bytes = yield* readLimitedBody(
-    response,
-    GRAPH_BODY_LIMIT,
-    (reason) =>
-      new GraphToolError({
-        message:
-          reason === "too-large"
-            ? "Microsoft Graph returned a response larger than 4 MB."
-            : "Could not read the Microsoft Graph response.",
-      }),
-  );
-  let body: unknown = null;
-  if (bytes.byteLength > 0) {
-    try {
-      body = JSON.parse(bytes.toString("utf8"));
-    } catch {
-      body = null;
-    }
-  }
-  return { ok: response.ok, status: response.status, body };
-});
-
-function graphErrorMessage(body: unknown): string | null {
-  if (!isDynamicRecord(body) || !isDynamicRecord(body.error)) return null;
-  const message = typeof body.error.message === "string" ? body.error.message.trim() : "";
-  return message ? message.slice(0, 300) : null;
-}
-
-function graphHttpError(status: number, body: unknown): GraphToolError {
-  const detail = graphErrorMessage(body);
-  if (status === 403) {
-    return new GraphToolError({
-      message: `Microsoft Graph denied this action${detail ? `: ${detail}` : ""}. Check that Outlook permissions are approved for this account.`,
-    });
-  }
-  if (status === 429) {
-    return new GraphToolError({ message: "Microsoft Graph rate limit reached. Try again in a moment." });
-  }
-  if (isDynamicRecord(body) && isDynamicRecord(body.error) && body.error.code === "ErrorInvalidIdMalformed") {
-    return new GraphToolError({
-      message: "Microsoft Graph refused an ID. Use the ID that another Outlook tool returned, not a name or a path.",
-    });
-  }
-  return new GraphToolError({ message: `Microsoft Graph returned HTTP ${status}${detail ? `: ${detail}` : ""}.` });
 }

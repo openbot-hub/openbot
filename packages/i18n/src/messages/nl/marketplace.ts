@@ -858,4 +858,22 @@ export const messages = {
     "Plan morgenmiddag een projectoverleg van 30 minuten in mijn Outlook-agenda.",
   "marketplace.plugin.outlookCalendar.prompt.invites":
     "Toon de agenda-uitnodigingen waarop ik nog niet heb gereageerd.",
+  "marketplace.app.folders.title": "Mappen",
+  "marketplace.app.folders.label": "Mappen die agents kunnen lezen",
+  "marketplace.app.folders.labelOf": "Mappen die agents kunnen lezen in {name}",
+  "marketplace.app.folders.hint":
+    "Voer één map per regel in, bijvoorbeeld /Documents/Projects. Agents kunnen ook de mappen daarin lezen. Voer / in voor heel OneDrive.",
+  "marketplace.app.folders.none": "Agents zien geen bestanden totdat je een map kiest.",
+  "marketplace.app.folders.invalid": "{folder} is geen geldig OneDrive-mappad. Corrigeer het.",
+  "marketplace.app.folders.tooMany": "De lijst is te lang. Voer maximaal {limit} mappen in, met korte paden.",
+  "marketplace.plugin.onedrive.tagline": "Bestanden zoeken en lezen, alleen-lezen",
+  "marketplace.plugin.onedrive.description":
+    "Met Microsoft OneDrive kunnen agents bestanden zoeken, mappen weergeven, documenten lezen en links naar de originelen geven, alleen in de mappen die je kiest. Totdat je een map kiest, zien agents geen bestanden. De app is alleen-lezen: agents kunnen geen bestanden toevoegen, wijzigen, verplaatsen, delen of verwijderen. Agents lezen PDF-, Word-, Excel-, PowerPoint- en tekstbestanden en krijgen een link voor andere bestandstypen. Werkt met persoonlijke Microsoft-accounts en werk- of school-accounts van Microsoft 365 via Microsoft Graph rechtstreeks vanaf deze server, met een aparte aanmelding voor elk account. Een bestand van iemand anders kan instructies voor de agent bevatten, dus controleer wat de agent doet na het lezen van niet-vertrouwde bestanden.",
+  "marketplace.plugin.onedrive.app":
+    "Alleen-lezen bestanden zoeken, mappen weergeven en documenten lezen voor persoonlijke OneDrive- en Microsoft 365-accounts.",
+  "marketplace.plugin.onedrive.prompt.search":
+    "Zoek de nieuwste begrotingsspreadsheet in mijn OneDrive en geef me de link.",
+  "marketplace.plugin.onedrive.prompt.read":
+    "Lees de projectbriefing in mijn OneDrive en maak een lijst van de open vragen.",
+  "marketplace.plugin.onedrive.prompt.list": "Welke OneDrive-mappen kun je gebruiken en wat staat erin?",
 } as const satisfies PartialTranslation<typeof source>;

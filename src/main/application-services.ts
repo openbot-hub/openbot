@@ -57,6 +57,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { decodeRecord, requiredString } from "@openbot/contracts/ipc-decoding";
 import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-relay";
+import { ONEDRIVE_MCP_PLUGINS } from "@openbot/contracts/onedrive-mcp";
 import { decodeMcpLinkResult } from "@openbot/contracts/openbot-mcp";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
 import { isValidSemver } from "@openbot/contracts/release-version";
@@ -2825,7 +2826,10 @@ export async function createApplicationServices({
   await Effect.runPromise(agentApiKeys.syncVault().pipe(Effect.ignore));
   let workflowTriggers: WorkflowTriggers | null = null;
   const pluginCatalog = new PluginCatalogService({
-    bundled: [...(await bundledPluginServers), ...catalogPluginServersOf(OUTLOOK_MCP_PLUGINS)],
+    bundled: [
+      ...(await bundledPluginServers),
+      ...catalogPluginServersOf([...OUTLOOK_MCP_PLUGINS, ...ONEDRIVE_MCP_PLUGINS]),
+    ],
     resolveApiUrl: (path) => centralAuth.resolveApiUrl(path),
   });
   const pluginCatalogRefresh = Effect.runFork(pluginCatalog.refreshLoop());

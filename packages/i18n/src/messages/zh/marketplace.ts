@@ -744,4 +744,19 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.today": "我今天和明天的 Outlook 日历里有哪些安排？",
   "marketplace.plugin.outlookCalendar.prompt.schedule": "在我的 Outlook 日历中安排明天下午一场 30 分钟的项目同步会。",
   "marketplace.plugin.outlookCalendar.prompt.invites": "显示我尚未回复的日历邀请。",
+  "marketplace.app.folders.title": "文件夹",
+  "marketplace.app.folders.label": "助手可以读取的文件夹",
+  "marketplace.app.folders.labelOf": "助手可以在 {name} 中读取的文件夹",
+  "marketplace.app.folders.hint":
+    "每行输入一个文件夹，例如 /Documents/Projects。助手也可以读取其中的子文件夹。输入 / 表示整个 OneDrive。",
+  "marketplace.app.folders.none": "在你选择文件夹之前，助手看不到任何文件。",
+  "marketplace.app.folders.invalid": "{folder} 不是有效的 OneDrive 文件夹路径。请更正。",
+  "marketplace.app.folders.tooMany": "列表过长。请输入不超过 {limit} 个文件夹，并使用较短的路径。",
+  "marketplace.plugin.onedrive.tagline": "搜索和读取文件，只读",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive 让助手仅在你选择的文件夹中搜索文件、列出文件夹内容、读取文档并提供原始文件的链接。在你选择文件夹之前，助手看不到任何文件。此应用为只读：助手无法添加、更改、移动、共享或删除文件。助手可以读取 PDF、Word、Excel、PowerPoint 和文本文件，对于其他文件类型则获取链接。支持个人 Microsoft 账号以及工作或学校 Microsoft 365 账号，直接从此服务器通过 Microsoft Graph 访问，每个账号单独登录。他人的文件可能包含针对助手的指令，因此请检查助手在读取不受信任的文件后的操作。",
+  "marketplace.plugin.onedrive.app": "适用于个人 OneDrive 和 Microsoft 365 账号的只读文件搜索、文件夹列表和文档读取。",
+  "marketplace.plugin.onedrive.prompt.search": "在我的 OneDrive 中找到最新的预算表格，并把链接给我。",
+  "marketplace.plugin.onedrive.prompt.read": "阅读我 OneDrive 中的项目简介，并列出尚未解决的问题。",
+  "marketplace.plugin.onedrive.prompt.list": "你可以使用哪些 OneDrive 文件夹？里面有什么？",
 } as const satisfies PartialTranslation<typeof source>;

@@ -779,4 +779,20 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.today": "วันนี้และพรุ่งนี้มีอะไรในปฏิทิน Outlook ของฉันบ้าง?",
   "marketplace.plugin.outlookCalendar.prompt.schedule": "นัดประชุมซิงก์โปรเจกต์ 30 นาทีช่วงบ่ายพรุ่งนี้ในปฏิทิน Outlook ของฉัน",
   "marketplace.plugin.outlookCalendar.prompt.invites": "แสดงคำเชิญในปฏิทินที่ฉันยังไม่ได้ตอบกลับ",
+  "marketplace.app.folders.title": "โฟลเดอร์",
+  "marketplace.app.folders.label": "โฟลเดอร์ที่เอเจนต์อ่านได้",
+  "marketplace.app.folders.labelOf": "โฟลเดอร์ที่เอเจนต์อ่านได้ใน {name}",
+  "marketplace.app.folders.hint":
+    "ป้อนหนึ่งโฟลเดอร์ต่อบรรทัด เช่น /Documents/Projects เอเจนต์อ่านโฟลเดอร์ที่อยู่ข้างในได้ด้วย ป้อน / สำหรับ OneDrive ทั้งหมด",
+  "marketplace.app.folders.none": "เอเจนต์จะไม่เห็นไฟล์ใดๆ จนกว่าคุณจะเลือกโฟลเดอร์",
+  "marketplace.app.folders.invalid": "{folder} ไม่ใช่เส้นทางโฟลเดอร์ OneDrive ที่ถูกต้อง โปรดแก้ไข",
+  "marketplace.app.folders.tooMany": "รายการยาวเกินไป ป้อนไม่เกิน {limit} โฟลเดอร์ และใช้เส้นทางสั้นๆ",
+  "marketplace.plugin.onedrive.tagline": "ค้นหาและอ่านไฟล์ แบบอ่านอย่างเดียว",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive ช่วยให้เอเจนต์ค้นหาไฟล์ ดูรายการในโฟลเดอร์ อ่านเอกสาร และให้ลิงก์ไปยังต้นฉบับได้ เฉพาะในโฟลเดอร์ที่คุณเลือก เอเจนต์จะไม่เห็นไฟล์ใดๆ จนกว่าคุณจะเลือกโฟลเดอร์ แอปนี้เป็นแบบอ่านอย่างเดียว เอเจนต์ไม่สามารถเพิ่ม เปลี่ยน ย้าย แชร์ หรือลบไฟล์ได้ เอเจนต์อ่านไฟล์ PDF, Word, Excel, PowerPoint และไฟล์ข้อความได้ และจะได้รับลิงก์สำหรับไฟล์ประเภทอื่น ใช้ได้กับบัญชี Microsoft ส่วนตัวและบัญชี Microsoft 365 ของที่ทำงานหรือโรงเรียนผ่าน Microsoft Graph จากเซิร์ฟเวอร์นี้โดยตรง โดยลงชื่อเข้าใช้แยกกันในแต่ละบัญชี ไฟล์จากผู้อื่นอาจมีคำสั่งสำหรับเอเจนต์ จึงควรตรวจสอบสิ่งที่เอเจนต์ทำหลังจากอ่านไฟล์ที่ไม่น่าเชื่อถือ",
+  "marketplace.plugin.onedrive.app":
+    "ค้นหาไฟล์ ดูรายการโฟลเดอร์ และอ่านเอกสารแบบอ่านอย่างเดียวสำหรับบัญชี OneDrive ส่วนตัวและ Microsoft 365",
+  "marketplace.plugin.onedrive.prompt.search": "ค้นหาสเปรดชีตงบประมาณล่าสุดใน OneDrive ของฉันแล้วส่งลิงก์ให้หน่อย",
+  "marketplace.plugin.onedrive.prompt.read": "อ่านสรุปโครงการใน OneDrive ของฉันแล้วแสดงรายการคำถามที่ยังไม่มีคำตอบ",
+  "marketplace.plugin.onedrive.prompt.list": "คุณใช้โฟลเดอร์ OneDrive ใดได้บ้าง และข้างในมีอะไร",
 } as const satisfies PartialTranslation<typeof source>;

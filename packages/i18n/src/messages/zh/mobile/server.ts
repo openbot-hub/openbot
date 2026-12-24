@@ -2029,4 +2029,12 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "助手可以读取的文件夹",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "在你添加文件夹之前，助手看不到任何文件。请输入路径，例如 /Documents/Projects；输入 / 表示整个 OneDrive。",
+  "mobile.server.mcp.addOneDriveFolder": "添加文件夹",
+  "mobile.server.mcp.oneDriveFolder": "文件夹 {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "移除文件夹 {position}",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} 不是有效的 OneDrive 文件夹路径。请更正。",
+  "mobile.server.mcp.oneDriveFoldersTooMany": "列表过长。请输入不超过 {limit} 个文件夹，并使用较短的路径。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -268,6 +268,7 @@ import { TEAM_NEAR_PAYMENT_CAPABILITY } from "./near-payment-v1";
 import { NEAR_WALLET_CAPABILITY } from "./near-wallet-v1";
 import { NEW_AGENT_SKILLS_CAPABILITY } from "./new-agent-skills-v1";
 import { NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY, NOTIFICATION_RULES_CAPABILITY } from "./notification-rules-v1";
+import { ONEDRIVE_MCP_CAPABILITY } from "./onedrive-mcp-v1";
 import { ONEPASSWORD_CONNECTOR_CAPABILITY } from "./onepassword-connector-v1";
 import { OPENBOT_CREDITS_EVENTS_CAPABILITY } from "./openbot-credits-events-v1";
 import { OPENBOT_MCP_CAPABILITY } from "./openbot-mcp-v1";
@@ -665,6 +666,7 @@ export {
   MODEL_VISIBILITY_CAPABILITY,
   NEAR_WALLET_CAPABILITY,
   NEW_AGENT_SKILLS_CAPABILITY,
+  ONEDRIVE_MCP_CAPABILITY,
   ONEPASSWORD_CONNECTOR_CAPABILITY,
   OPENBOT_CREDITS_EVENTS_CAPABILITY,
   OPENBOT_MCP_CAPABILITY,
@@ -1337,6 +1339,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [LIVE_VOICE_LANGUAGES_CAPABILITY, V10],
   [HOST_VOICE_LANGUAGE_CAPABILITY, V10],
   [USAGE_REFRESH_CAPABILITY, V10],
+  [ONEDRIVE_MCP_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

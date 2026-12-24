@@ -254,6 +254,8 @@ export const messages = {
     "يحتفظ خادم MCP {name} بمفاتيح لخادمه الحالي. اطلب من المستخدم تغيير عنوانه أو أمره أو وسائطه أو طريقة نقله في المتجر، التطبيقات، {name}.",
   "error.agent.mcpServerHeadersNeedHttp":
     "يشغّل خادم MCP {name} أمرًا محليًا، لذا لا يقبل ترويسات. اطلب من المستخدم إدخال مفاتيحه في المتجر، التطبيقات، {name}.",
+  "error.agent.mcpServerFoldersNeedPerson":
+    "يمكن للمستخدم فقط اختيار مجلدات {name}. اطلب من المستخدم اختيارها في المتجر، التطبيقات، {name}. لم يتغير شيء.",
   "error.agent.mcpServerHeadersNeedPerson":
     "يمكن لمستخدم OpenBot هذا فقط، في محادثة معك، أن يعطي مفاتيح خادم MCP {name}. اطلب من المستخدم إدخالها في المتجر، التطبيقات، {name}.",
   "error.agent.mcpServerBuiltIn":

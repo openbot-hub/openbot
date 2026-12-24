@@ -2498,4 +2498,12 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "תיקיות שסוכנים יכולים לקרוא",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "הסוכנים לא רואים קבצים עד שתוסיפו תיקייה. הזינו נתיב כמו /Documents/Projects, או / עבור כל ה-OneDrive.",
+  "mobile.server.mcp.addOneDriveFolder": "הוספת תיקייה",
+  "mobile.server.mcp.oneDriveFolder": "תיקייה {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "הסרת תיקייה {position}",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} אינו נתיב תיקייה תקין ב-OneDrive. תקנו אותו.",
+  "mobile.server.mcp.oneDriveFoldersTooMany": "הרשימה ארוכה מדי. הזינו עד {limit} תיקיות, עם נתיבים קצרים.",
 } as const satisfies PartialTranslation<typeof source>;

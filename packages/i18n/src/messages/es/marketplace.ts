@@ -873,4 +873,22 @@ export const messages = {
     "Programa una reunión de proyecto de 30 minutos mañana por la tarde en mi calendario de Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites":
     "Muestra las invitaciones de calendario a las que todavía no he respondido.",
+  "marketplace.app.folders.title": "Carpetas",
+  "marketplace.app.folders.label": "Carpetas que los agentes pueden leer",
+  "marketplace.app.folders.labelOf": "Carpetas que los agentes pueden leer en {name}",
+  "marketplace.app.folders.hint":
+    "Escribe una carpeta por línea, como /Documents/Projects. Los agentes también pueden leer las carpetas que contiene. Escribe / para todo OneDrive.",
+  "marketplace.app.folders.none": "Los agentes no ven ningún archivo hasta que elijas una carpeta.",
+  "marketplace.app.folders.invalid": "{folder} no es una ruta de carpeta de OneDrive válida. Corrígela.",
+  "marketplace.app.folders.tooMany": "La lista es demasiado larga. Escribe {limit} carpetas o menos, con rutas cortas.",
+  "marketplace.plugin.onedrive.tagline": "Busca y lee archivos, solo lectura",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive permite a los agentes buscar archivos, ver el contenido de carpetas, leer documentos y dar enlaces a los originales, solo en las carpetas que elijas. Hasta que elijas una carpeta, los agentes no ven ningún archivo. La app es de solo lectura: los agentes no pueden añadir, cambiar, mover, compartir ni eliminar archivos. Los agentes leen archivos PDF, Word, Excel, PowerPoint y de texto, y obtienen un enlace para los demás tipos de archivo. Funciona con cuentas personales de Microsoft y cuentas profesionales o educativas de Microsoft 365 a través de Microsoft Graph directamente desde este servidor, con un inicio de sesión independiente para cada cuenta. Un archivo de otra persona puede contener instrucciones para el agente, así que revisa lo que hace después de leer archivos que no sean de confianza.",
+  "marketplace.plugin.onedrive.app":
+    "Búsqueda de archivos, listas de carpetas y lectura de documentos en modo de solo lectura para cuentas personales de OneDrive y Microsoft 365.",
+  "marketplace.plugin.onedrive.prompt.search":
+    "Busca la hoja de cálculo de presupuesto más reciente en mi OneDrive y dame el enlace.",
+  "marketplace.plugin.onedrive.prompt.read":
+    "Lee el resumen del proyecto en mi OneDrive y enumera las preguntas pendientes.",
+  "marketplace.plugin.onedrive.prompt.list": "¿Qué carpetas de OneDrive puedes usar y qué contienen?",
 } as const satisfies PartialTranslation<typeof source>;

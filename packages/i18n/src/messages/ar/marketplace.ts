@@ -906,4 +906,20 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "حدّد اجتماع مزامنة للمشروع مدته 30 دقيقة بعد ظهر الغد في تقويم Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "اعرض دعوات التقويم التي لم أرد عليها بعد.",
+  "marketplace.app.folders.title": "المجلدات",
+  "marketplace.app.folders.label": "المجلدات التي يمكن للوكلاء قراءتها",
+  "marketplace.app.folders.labelOf": "المجلدات التي يمكن للوكلاء قراءتها في {name}",
+  "marketplace.app.folders.hint":
+    "أدخل مجلدًا واحدًا في كل سطر، مثل /Documents/Projects. يمكن للوكلاء أيضًا قراءة المجلدات الموجودة داخله. أدخل / لكل محتوى OneDrive.",
+  "marketplace.app.folders.none": "لا يرى الوكلاء أي ملفات حتى تختار مجلدًا.",
+  "marketplace.app.folders.invalid": "{folder} ليس مسار مجلد صالحًا في OneDrive. صحّحه.",
+  "marketplace.app.folders.tooMany": "القائمة طويلة جدًا. أدخل {limit} من المجلدات أو أقل، بمسارات قصيرة.",
+  "marketplace.plugin.onedrive.tagline": "البحث في الملفات وقراءتها، للقراءة فقط",
+  "marketplace.plugin.onedrive.description":
+    "يتيح Microsoft OneDrive للوكلاء البحث في الملفات وعرض محتوى المجلدات وقراءة المستندات وتقديم روابط إلى الملفات الأصلية، في المجلدات التي تختارها فقط. لا يرى الوكلاء أي ملفات حتى تختار مجلدًا. التطبيق للقراءة فقط: لا يمكن للوكلاء إضافة الملفات أو تغييرها أو نقلها أو مشاركتها أو حذفها. يقرأ الوكلاء ملفات PDF وWord وExcel وPowerPoint والملفات النصية، ويحصلون على رابط لأنواع الملفات الأخرى. يعمل مع حسابات Microsoft الشخصية وحسابات Microsoft 365 للعمل أو المدرسة عبر Microsoft Graph مباشرةً من هذا الخادم، مع تسجيل دخول منفصل لكل حساب. قد يحتوي ملف من شخص آخر على تعليمات للوكيل، لذا تحقق مما يفعله الوكيل بعد قراءة ملفات غير موثوقة.",
+  "marketplace.plugin.onedrive.app":
+    "البحث في الملفات وعرض المجلدات وقراءة المستندات للقراءة فقط، لحسابات OneDrive الشخصية وحسابات Microsoft 365.",
+  "marketplace.plugin.onedrive.prompt.search": "ابحث عن أحدث جدول بيانات للميزانية في OneDrive وأعطني الرابط.",
+  "marketplace.plugin.onedrive.prompt.read": "اقرأ ملخص المشروع في OneDrive واسرد الأسئلة المفتوحة.",
+  "marketplace.plugin.onedrive.prompt.list": "ما مجلدات OneDrive التي يمكنك استخدامها، وماذا يوجد فيها؟",
 } as const satisfies PartialTranslation<typeof source>;

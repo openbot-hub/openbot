@@ -35,7 +35,7 @@ import { MCP_SIGN_IN_TIMEOUT_MS, relayCallbackQuery } from "@openbot/contracts/i
 import { KNOWN_APPS_ONLY_MCP_SERVERS } from "@openbot/contracts/known-apps-only-mcp";
 import { mcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { isMcpSignInReturnUrl, META_ADS_MCP_URL } from "@openbot/contracts/mcp-sign-in-return";
-import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
+import { isMicrosoftGraphMcpUrl } from "@openbot/contracts/onedrive-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import type { Logger } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Result, Scope } from "effect";
@@ -1103,7 +1103,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
 
   constructor(options: ClientProviderOptions) {
     this.#options = options;
-    if (isOutlookMcpUrl(options.resource)) this.validateResourceURL = async () => undefined;
+    if (isMicrosoftGraphMcpUrl(options.resource)) this.validateResourceURL = async () => undefined;
     this.#localhostRedirectUrl = localhostRedirectUrl(options.redirectUrl);
     const { unansweredRedirectUrl: unanswered } = options;
     const localhostNames = [this.#localhostRedirectUrl, localhostRedirectUrl(options.firstRedirectUrl)];
@@ -1794,7 +1794,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   }
 
   #syncResourceValidation(issuer: string | undefined): void {
-    if (isOutlookMcpUrl(this.#options.resource) || isMicrosoftEntraIssuer(issuer)) {
+    if (isMicrosoftGraphMcpUrl(this.#options.resource) || isMicrosoftEntraIssuer(issuer)) {
       this.validateResourceURL = async () => undefined;
     } else {
       delete this.validateResourceURL;

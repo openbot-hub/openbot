@@ -903,4 +903,20 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Запланируй 30-минутную встречу по проекту на завтра после обеда в моем календаре Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Покажи приглашения в календаре, на которые я еще не ответил.",
+  "marketplace.app.folders.title": "Папки",
+  "marketplace.app.folders.label": "Папки, которые могут читать агенты",
+  "marketplace.app.folders.labelOf": "Папки, которые агенты могут читать в «{name}»",
+  "marketplace.app.folders.hint":
+    "Введите по одной папке в строке, например /Documents/Projects. Агенты также могут читать вложенные в неё папки. Введите /, чтобы указать весь OneDrive.",
+  "marketplace.app.folders.none": "Агенты не видят файлов, пока вы не выберете папку.",
+  "marketplace.app.folders.invalid": "{folder} не является допустимым путём к папке OneDrive. Исправьте его.",
+  "marketplace.app.folders.tooMany": "Список слишком длинный. Введите не более {limit} папок с короткими путями.",
+  "marketplace.plugin.onedrive.tagline": "Поиск и чтение файлов, только чтение",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive позволяет агентам искать файлы, просматривать содержимое папок, читать документы и давать ссылки на оригиналы, только в выбранных вами папках. Пока вы не выберете папку, агенты не видят файлов. Приложение работает только для чтения: агенты не могут добавлять, изменять, перемещать, удалять файлы и открывать к ним доступ. Агенты читают файлы PDF, Word, Excel, PowerPoint и текстовые файлы, а для файлов других типов получают ссылку. Работает с личными аккаунтами Microsoft и рабочими или учебными аккаунтами Microsoft 365 через Microsoft Graph напрямую с этого сервера, с отдельным входом для каждого аккаунта. Файл от другого человека может содержать инструкции для агента, поэтому проверяйте, что он делает после чтения ненадёжных файлов.",
+  "marketplace.plugin.onedrive.app":
+    "Поиск файлов, списки папок и чтение документов в режиме только для чтения для личных аккаунтов OneDrive и Microsoft 365.",
+  "marketplace.plugin.onedrive.prompt.search": "Найди последнюю таблицу бюджета в моём OneDrive и дай мне ссылку.",
+  "marketplace.plugin.onedrive.prompt.read": "Прочитай описание проекта в моём OneDrive и перечисли открытые вопросы.",
+  "marketplace.plugin.onedrive.prompt.list": "Какие папки OneDrive ты можешь использовать и что в них?",
 } as const satisfies PartialTranslation<typeof source>;

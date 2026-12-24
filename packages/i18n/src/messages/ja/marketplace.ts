@@ -847,4 +847,20 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "明日の午後に30分のプロジェクト同期会議を Outlook カレンダーに予定して。",
   "marketplace.plugin.outlookCalendar.prompt.invites": "まだ返信していないカレンダーの招待を表示して。",
+  "marketplace.app.folders.title": "フォルダー",
+  "marketplace.app.folders.label": "エージェントが読めるフォルダー",
+  "marketplace.app.folders.labelOf": "{name} でエージェントが読めるフォルダー",
+  "marketplace.app.folders.hint":
+    "1 行に 1 つずつフォルダーを入力してください（例: /Documents/Projects）。エージェントはその中のフォルダーも読めます。OneDrive 全体を指定するには / を入力します。",
+  "marketplace.app.folders.none": "フォルダーを選択するまで、エージェントにはファイルが表示されません。",
+  "marketplace.app.folders.invalid": "{folder} は有効な OneDrive フォルダーのパスではありません。修正してください。",
+  "marketplace.app.folders.tooMany": "リストが長すぎます。短いパスで {limit} 個以内のフォルダーを入力してください。",
+  "marketplace.plugin.onedrive.tagline": "ファイルの検索と閲覧、読み取り専用",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive を使うと、エージェントは選択したフォルダー内に限り、ファイルの検索、フォルダーの一覧表示、ドキュメントの閲覧、元のファイルへのリンクの提示ができます。フォルダーを選択するまで、エージェントにはファイルが表示されません。このアプリは読み取り専用です。エージェントはファイルの追加、変更、移動、共有、削除ができません。エージェントは PDF、Word、Excel、PowerPoint、テキストのファイルを読み、その他の種類のファイルについてはリンクを取得します。このサーバーから Microsoft Graph 経由で、個人の Microsoft アカウントと職場・学校の Microsoft 365 アカウントの両方で動作し、アカウントごとに個別にサインインします。他者のファイルにエージェントへの指示が含まれる場合があるため、信頼できないファイルを読んだ後の動作を確認してください。",
+  "marketplace.plugin.onedrive.app":
+    "個人用 OneDrive および Microsoft 365 アカウント向けの、読み取り専用のファイル検索・フォルダー一覧・ドキュメント閲覧。",
+  "marketplace.plugin.onedrive.prompt.search": "OneDrive から最新の予算スプレッドシートを探して、リンクを教えて。",
+  "marketplace.plugin.onedrive.prompt.read": "OneDrive にあるプロジェクト概要を読んで、未解決の質問を一覧にして。",
+  "marketplace.plugin.onedrive.prompt.list": "使える OneDrive フォルダーはどれ？中には何がある？",
 } as const satisfies PartialTranslation<typeof source>;

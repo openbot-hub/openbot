@@ -40,6 +40,7 @@ import {
   withOwnMcpAccount,
 } from "@openbot/contracts/mcp-accounts";
 import { type McpConnectFlow, mcpFlowFields, savedKeyFlow } from "@openbot/contracts/mcp-connect-flows";
+import { editableOneDriveFolders, withOneDriveFolders } from "@openbot/contracts/onedrive-mcp";
 import { createPluginShareUrl } from "@openbot/contracts/plugin-links";
 import { TOAST_DURATION, toast } from "@openbot/ui";
 import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
@@ -965,6 +966,7 @@ export function createMarketplaceController(
       signInNeeded: signIns()[row.id]?.needsSignIn === true,
       signedIn: signIns()[row.id]?.signedIn ?? true,
       renamable: accountRenamable(app, row),
+      folders: editableOneDriveFolders(row.url, row.headers) ?? undefined,
     }));
     return {
       held: accounts.length > 0,
@@ -1827,6 +1829,25 @@ export function createMarketplaceController(
     return Boolean(saved);
   }
 
+  async function setPluginAccountFolders(
+    plugin: MarketplacePluginDetail,
+    app: MarketplacePluginApp,
+    accountId: string,
+    folders: readonly string[],
+  ): Promise<boolean> {
+    const serverId = props.pluginServerId;
+    const row = heldApps(app).find((candidate) => candidate.id === accountId);
+    if (!serverId || !row || !editableOneDriveFolders(row.url, row.headers)) return false;
+    const key = `app:${plugin.slug}`;
+    if (busy[key]) return false;
+    mark(key, true);
+    const config = { ...row, headers: withOneDriveFolders(row.headers, folders) };
+    const saved = await run(() => calls().mcp.saveMcpServer({ config }, serverId));
+    if (saved) setServers(saved);
+    mark(key, false);
+    return Boolean(saved);
+  }
+
   async function removePluginAccount(
     plugin: MarketplacePluginDetail,
     app: MarketplacePluginApp,
@@ -2058,6 +2079,10 @@ export function createMarketplaceController(
     removeAccount: (app, accountId) => {
       const entry = app.plugin.apps.find((candidate) => heldApps(candidate).some((row) => row.id === accountId));
       return entry ? removePluginAccount(app.plugin, entry, accountId) : Promise.resolve(false);
+    },
+    setAccountFolders: (app, accountId, folders) => {
+      const entry = app.plugin.apps.find((candidate) => heldApps(candidate).some((row) => row.id === accountId));
+      return entry ? setPluginAccountFolders(app.plugin, entry, accountId, folders) : Promise.resolve(false);
     },
     get appHostName() {
       return props.pluginHostName;

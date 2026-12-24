@@ -62,6 +62,7 @@ export interface MarketplaceAppAccount {
   signInNeeded: boolean;
   signedIn: boolean;
   renamable: boolean;
+  folders?: readonly string[] | undefined;
 }
 
 export interface MarketplaceAppConnection {
@@ -218,6 +219,13 @@ export interface MarketplaceModel {
     name: string,
   ) => Promise<boolean>;
   removeAccount: (app: Extract<MarketplaceApp, { kind: "plugin" }>, accountId: string) => Promise<boolean>;
+  setAccountFolders?:
+    | ((
+        app: Extract<MarketplaceApp, { kind: "plugin" }>,
+        accountId: string,
+        folders: readonly string[],
+      ) => Promise<boolean>)
+    | undefined;
   appHostName?: string | undefined;
   macAutomation?: MarketplaceMacAutomation | undefined;
   macAppsUnavailable?: boolean | undefined;

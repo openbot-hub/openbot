@@ -2433,4 +2433,13 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "Foldery, które agenci mogą czytać",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "Agenci nie widzą żadnych plików, dopóki nie dodasz folderu. Wpisz ścieżkę, na przykład /Documents/Projects, albo /, aby wskazać cały OneDrive.",
+  "mobile.server.mcp.addOneDriveFolder": "Dodaj folder",
+  "mobile.server.mcp.oneDriveFolder": "Folder {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "Usuń folder {position}",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} nie jest prawidłową ścieżką folderu OneDrive. Popraw ją.",
+  "mobile.server.mcp.oneDriveFoldersTooMany":
+    "Lista jest za długa. Wpisz najwyżej {limit} folderów z krótkimi ścieżkami.",
 } as const satisfies PartialTranslation<typeof source>;

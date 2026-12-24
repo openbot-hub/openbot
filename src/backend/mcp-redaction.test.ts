@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
+import { ONEDRIVE_MCP_URL, withOneDriveFolders } from "@openbot/contracts/onedrive-mcp";
 import { redactText, registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -51,6 +52,27 @@ describe("redactMcpModelText", () => {
     expect(redactMcpRecord({ text: "https://mystore.sa" }, mcpSecretValues([config]))).toEqual({
       text: "https://•••.sa",
     });
+  });
+
+  it("shows the chosen OneDrive folders and masks the same header of another app", () => {
+    const oneDrive: McpServerConfig = {
+      id: "onedrive",
+      name: "onedrive",
+      transport: "http",
+      enabled: true,
+      command: "",
+      args: [],
+      env: [],
+      envPassthrough: [],
+      workingDirectory: "",
+      url: `${ONEDRIVE_MCP_URL}#account-2`,
+      headers: [...withOneDriveFolders([], ["/Documents"]), { key: "X-Key", value: "magpie-token-77" }],
+    };
+    expect(mcpSecretValues([oneDrive])).toEqual(["magpie-token-77"]);
+    expect(mcpSecretValues([{ ...oneDrive, url: "https://mcp.example/mcp" }])).toEqual([
+      "/Documents",
+      "magpie-token-77",
+    ]);
   });
 
   it("masks a whole app value when a longer app value starts at the same place", () => {

@@ -2296,4 +2296,12 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "โฟลเดอร์ที่เอเจนต์อ่านได้",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "เอเจนต์จะไม่เห็นไฟล์ใดๆ จนกว่าคุณจะเพิ่มโฟลเดอร์ ป้อนเส้นทาง เช่น /Documents/Projects หรือ / สำหรับ OneDrive ทั้งหมด",
+  "mobile.server.mcp.addOneDriveFolder": "เพิ่มโฟลเดอร์",
+  "mobile.server.mcp.oneDriveFolder": "โฟลเดอร์ {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "นำโฟลเดอร์ {position} ออก",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} ไม่ใช่เส้นทางโฟลเดอร์ OneDrive ที่ถูกต้อง โปรดแก้ไข",
+  "mobile.server.mcp.oneDriveFoldersTooMany": "รายการยาวเกินไป ป้อนไม่เกิน {limit} โฟลเดอร์ และใช้เส้นทางสั้นๆ",
 } as const satisfies PartialTranslation<typeof source>;

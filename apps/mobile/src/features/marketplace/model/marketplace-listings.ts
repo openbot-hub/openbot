@@ -7,6 +7,7 @@ import {
   SKILL_CATEGORIES,
   type SkillCategory,
 } from "@openbot/contracts/ipc";
+import { ONEDRIVE_SLUG } from "@openbot/contracts/onedrive-mcp";
 import { OUTLOOK_CALENDAR_SLUG, OUTLOOK_MAIL_SLUG } from "@openbot/contracts/outlook-mcp";
 import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
 import type { MobileConnectorId } from "@/features/servers/model/connectors";
@@ -14,6 +15,8 @@ import { mcpServerDetail } from "@/features/servers/model/mcp-server-draft";
 import type { ConnectorRow } from "@/features/servers/model/use-connector-rows";
 import { catalogImageUrl, pluginIconUrl } from "../api/marketplace-catalog";
 import type { MobilePlugin } from "./plugin-catalog.generated";
+
+const ICONLESS_SLUGS: ReadonlySet<string> = new Set([OUTLOOK_MAIL_SLUG, OUTLOOK_CALENDAR_SLUG, ONEDRIVE_SLUG]);
 
 export type MarketplaceKind = "agent" | "app" | "skill";
 
@@ -103,7 +106,7 @@ export function appListings(apiUrl: string, plugins: readonly MobilePlugin[]): M
       category: plugin.category,
       creatorName: plugin.creatorName,
       imageUrl:
-        plugin.apps[0] && plugin.slug !== OUTLOOK_MAIL_SLUG && plugin.slug !== OUTLOOK_CALENDAR_SLUG
+        plugin.apps[0] && !ICONLESS_SLUGS.has(plugin.slug)
           ? pluginIconUrl(apiUrl, plugin.slug, plugin.apps[0].id)
           : null,
       featured: plugin.featured,

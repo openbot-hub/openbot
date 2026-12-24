@@ -2149,4 +2149,14 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "エージェントが読めるフォルダー",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "フォルダーを追加するまで、エージェントにはファイルが表示されません。/Documents/Projects のようなパスを入力するか、OneDrive 全体を指定するには / を入力します。",
+  "mobile.server.mcp.addOneDriveFolder": "フォルダーを追加",
+  "mobile.server.mcp.oneDriveFolder": "フォルダー {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "フォルダー {position} を削除",
+  "mobile.server.mcp.oneDriveFolderInvalid":
+    "{folder} は有効な OneDrive フォルダーのパスではありません。修正してください。",
+  "mobile.server.mcp.oneDriveFoldersTooMany":
+    "リストが長すぎます。短いパスで {limit} 個以内のフォルダーを入力してください。",
 } as const satisfies PartialTranslation<typeof source>;

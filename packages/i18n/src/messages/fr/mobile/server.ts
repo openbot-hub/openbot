@@ -2209,4 +2209,13 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "Dossiers que les agents peuvent lire",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "Les agents ne voient aucun fichier tant que vous n’avez pas ajouté de dossier. Saisissez un chemin comme /Documents/Projects, ou / pour tout OneDrive.",
+  "mobile.server.mcp.addOneDriveFolder": "Ajouter un dossier",
+  "mobile.server.mcp.oneDriveFolder": "Dossier {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "Retirer le dossier {position}",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} n’est pas un chemin de dossier OneDrive valide. Corrigez-le.",
+  "mobile.server.mcp.oneDriveFoldersTooMany":
+    "La liste est trop longue. Saisissez au maximum {limit} dossiers, avec des chemins courts.",
 } as const satisfies PartialTranslation<typeof source>;

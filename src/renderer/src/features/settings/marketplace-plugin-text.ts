@@ -48,6 +48,17 @@ const listings: readonly ListingText[] = [
     ],
   },
   {
+    slug: "onedrive",
+    tagline: "marketplace.plugin.onedrive.tagline",
+    description: "marketplace.plugin.onedrive.description",
+    app: "marketplace.plugin.onedrive.app",
+    prompts: [
+      "marketplace.plugin.onedrive.prompt.search",
+      "marketplace.plugin.onedrive.prompt.read",
+      "marketplace.plugin.onedrive.prompt.list",
+    ],
+  },
+  {
     slug: "aave",
     tagline: "marketplace.plugin.aave.tagline",
     description: "marketplace.plugin.aave.description",

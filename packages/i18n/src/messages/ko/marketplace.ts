@@ -782,4 +782,19 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "내일 오후에 Outlook 캘린더에 30분짜리 프로젝트 동기화 회의를 잡아 줘.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "아직 응답하지 않은 캘린더 초대를 보여 줘.",
+  "marketplace.app.folders.title": "폴더",
+  "marketplace.app.folders.label": "에이전트가 읽을 수 있는 폴더",
+  "marketplace.app.folders.labelOf": "{name}에서 에이전트가 읽을 수 있는 폴더",
+  "marketplace.app.folders.hint":
+    "한 줄에 폴더를 하나씩 입력하세요(예: /Documents/Projects). 에이전트는 그 안의 폴더도 읽을 수 있어요. OneDrive 전체를 지정하려면 /를 입력하세요.",
+  "marketplace.app.folders.none": "폴더를 선택하기 전에는 에이전트가 파일을 볼 수 없어요.",
+  "marketplace.app.folders.invalid": "{folder}은(는) 올바른 OneDrive 폴더 경로가 아니에요. 경로를 수정하세요.",
+  "marketplace.app.folders.tooMany": "목록이 너무 길어요. 짧은 경로로 폴더를 {limit}개 이하로 입력하세요.",
+  "marketplace.plugin.onedrive.tagline": "파일 검색 및 읽기, 읽기 전용",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive를 사용하면 에이전트가 선택한 폴더 안에서만 파일을 검색하고, 폴더 목록을 보고, 문서를 읽고, 원본 링크를 제공할 수 있어요. 폴더를 선택하기 전에는 에이전트가 파일을 볼 수 없어요. 이 앱은 읽기 전용이라 에이전트가 파일을 추가, 변경, 이동, 공유, 삭제할 수 없어요. 에이전트는 PDF, Word, Excel, PowerPoint, 텍스트 파일을 읽고, 다른 파일 형식은 링크로 받아요. 이 서버에서 Microsoft Graph를 통해 개인 Microsoft 계정과 회사 또는 학교 Microsoft 365 계정 모두에서 작동하며, 계정마다 따로 로그인해요. 다른 사람의 파일에 에이전트에 대한 지시가 들어 있을 수 있으니, 신뢰할 수 없는 파일을 읽은 뒤 에이전트가 하는 작업을 확인하세요.",
+  "marketplace.plugin.onedrive.app": "개인 OneDrive 및 Microsoft 365 계정용 읽기 전용 파일 검색, 폴더 목록, 문서 읽기.",
+  "marketplace.plugin.onedrive.prompt.search": "내 OneDrive에서 최신 예산 스프레드시트를 찾아 링크를 알려 줘.",
+  "marketplace.plugin.onedrive.prompt.read": "내 OneDrive에 있는 프로젝트 개요를 읽고 미해결 질문을 정리해 줘.",
+  "marketplace.plugin.onedrive.prompt.list": "어떤 OneDrive 폴더를 사용할 수 있고, 그 안에는 뭐가 있어?",
 } as const satisfies PartialTranslation<typeof source>;

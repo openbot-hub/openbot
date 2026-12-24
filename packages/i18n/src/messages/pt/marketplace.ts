@@ -861,4 +861,21 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Agende uma reunião de projeto de 30 minutos amanhã à tarde no meu calendário do Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Mostre os convites de calendário aos quais ainda não respondi.",
+  "marketplace.app.folders.title": "Pastas",
+  "marketplace.app.folders.label": "Pastas que os agentes podem ler",
+  "marketplace.app.folders.labelOf": "Pastas que os agentes podem ler em {name}",
+  "marketplace.app.folders.hint":
+    "Digite uma pasta por linha, como /Documents/Projects. Os agentes também podem ler as pastas dentro dela. Digite / para todo o OneDrive.",
+  "marketplace.app.folders.none": "Os agentes não veem nenhum arquivo até você escolher uma pasta.",
+  "marketplace.app.folders.invalid": "{folder} não é um caminho de pasta válido do OneDrive. Corrija-o.",
+  "marketplace.app.folders.tooMany": "A lista é longa demais. Digite no máximo {limit} pastas, com caminhos curtos.",
+  "marketplace.plugin.onedrive.tagline": "Pesquise e leia arquivos, somente leitura",
+  "marketplace.plugin.onedrive.description":
+    "O Microsoft OneDrive permite que os agentes pesquisem arquivos, listem pastas, leiam documentos e forneçam links para os originais, somente nas pastas que você escolher. Até você escolher uma pasta, os agentes não veem nenhum arquivo. O app é somente leitura: os agentes não podem adicionar, alterar, mover, compartilhar nem excluir arquivos. Os agentes leem arquivos PDF, Word, Excel, PowerPoint e de texto, e recebem um link para os outros tipos de arquivo. Funciona com contas pessoais da Microsoft e contas corporativas ou escolares do Microsoft 365 pelo Microsoft Graph diretamente deste servidor, com um login separado para cada conta. Um arquivo de outra pessoa pode conter instruções para o agente, então confira o que ele faz depois de ler arquivos não confiáveis.",
+  "marketplace.plugin.onedrive.app":
+    "Pesquisa de arquivos, listas de pastas e leitura de documentos somente leitura para contas pessoais do OneDrive e Microsoft 365.",
+  "marketplace.plugin.onedrive.prompt.search":
+    "Encontre a planilha de orçamento mais recente no meu OneDrive e me dê o link.",
+  "marketplace.plugin.onedrive.prompt.read": "Leia o resumo do projeto no meu OneDrive e liste as perguntas em aberto.",
+  "marketplace.plugin.onedrive.prompt.list": "Quais pastas do OneDrive você pode usar e o que há nelas?",
 } as const satisfies PartialTranslation<typeof source>;

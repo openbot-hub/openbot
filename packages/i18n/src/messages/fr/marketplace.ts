@@ -893,4 +893,23 @@ export const messages = {
     "Planifie un point projet de 30 minutes demain après-midi dans mon calendrier Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites":
     "Affiche les invitations de calendrier auxquelles je n'ai pas encore répondu.",
+  "marketplace.app.folders.title": "Dossiers",
+  "marketplace.app.folders.label": "Dossiers que les agents peuvent lire",
+  "marketplace.app.folders.labelOf": "Dossiers que les agents peuvent lire dans {name}",
+  "marketplace.app.folders.hint":
+    "Saisissez un dossier par ligne, par exemple /Documents/Projects. Les agents peuvent aussi lire les dossiers qu’il contient. Saisissez / pour tout OneDrive.",
+  "marketplace.app.folders.none": "Les agents ne voient aucun fichier tant que vous n’avez pas choisi de dossier.",
+  "marketplace.app.folders.invalid": "{folder} n’est pas un chemin de dossier OneDrive valide. Corrigez-le.",
+  "marketplace.app.folders.tooMany":
+    "La liste est trop longue. Saisissez au maximum {limit} dossiers, avec des chemins courts.",
+  "marketplace.plugin.onedrive.tagline": "Recherche et lecture de fichiers, en lecture seule",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive permet aux agents de rechercher des fichiers, d’afficher le contenu des dossiers, de lire des documents et de donner des liens vers les originaux, uniquement dans les dossiers que vous choisissez. Tant que vous n’avez pas choisi de dossier, les agents ne voient aucun fichier. L’app est en lecture seule : les agents ne peuvent pas ajouter, modifier, déplacer, partager ni supprimer de fichiers. Les agents lisent les fichiers PDF, Word, Excel, PowerPoint et texte, et obtiennent un lien pour les autres types de fichiers. Fonctionne avec les comptes Microsoft personnels et les comptes Microsoft 365 professionnels ou scolaires via Microsoft Graph directement depuis ce serveur, avec une connexion distincte pour chaque compte. Un fichier provenant d’une autre personne peut contenir des instructions pour l’agent : vérifiez donc ce qu’il fait après avoir lu des fichiers non fiables.",
+  "marketplace.plugin.onedrive.app":
+    "Recherche de fichiers, listes de dossiers et lecture de documents en lecture seule pour les comptes OneDrive personnels et Microsoft 365.",
+  "marketplace.plugin.onedrive.prompt.search":
+    "Trouve la dernière feuille de calcul du budget dans mon OneDrive et donne-moi le lien.",
+  "marketplace.plugin.onedrive.prompt.read":
+    "Lis le brief du projet dans mon OneDrive et liste les questions en suspens.",
+  "marketplace.plugin.onedrive.prompt.list": "Quels dossiers OneDrive peux-tu utiliser, et que contiennent-ils ?",
 } as const satisfies PartialTranslation<typeof source>;

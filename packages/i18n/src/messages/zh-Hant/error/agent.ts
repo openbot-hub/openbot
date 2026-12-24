@@ -241,6 +241,8 @@ export const messages = {
     "MCP 伺服器 {name} 儲存著其目前伺服器的金鑰。請讓使用者在「市場 > 應用 > {name}」中更改它的地址、命令、引數或傳輸方式。",
   "error.agent.mcpServerHeadersNeedHttp":
     "MCP 伺服器 {name} 執行本機命令，因此不接受標頭。請讓使用者在「市場 → 應用 → {name}」中輸入它的金鑰。",
+  "error.agent.mcpServerFoldersNeedPerson":
+    "只有使用者可以選擇 {name} 的資料夾。請讓使用者在「市場 → 應用 → {name}」中選擇。未做任何更改。",
   "error.agent.mcpServerHeadersNeedPerson":
     "只有此 OpenBot 的使用者可以在與你的聊天中提供 MCP 伺服器 {name} 的金鑰。請讓使用者在「市場 → 應用 → {name}」中輸入金鑰。",
   "error.agent.mcpServerBuiltIn":

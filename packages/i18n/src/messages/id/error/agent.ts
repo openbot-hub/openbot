@@ -278,6 +278,8 @@ export const messages = {
     "Server MCP {name} menyimpan kunci untuk servernya saat ini. Minta pengguna mengubah alamat, perintah, argumen, atau metode koneksinya di Marketplace > Aplikasi > {name}.",
   "error.agent.mcpServerHeadersNeedHttp":
     "Server MCP {name} menjalankan perintah lokal sehingga tidak menerima header. Minta pengguna memasukkan kuncinya di Marketplace > Aplikasi > {name}.",
+  "error.agent.mcpServerFoldersNeedPerson":
+    "Hanya pengguna yang dapat memilih folder {name}. Minta pengguna memilihnya di Marketplace > Aplikasi > {name}. Tidak ada yang berubah.",
   "error.agent.mcpServerHeadersNeedPerson":
     "Hanya pengguna OpenBot ini yang sedang mengobrol dengan Anda yang dapat memberikan kunci server MCP {name}. Minta pengguna memasukkannya di Marketplace > Aplikasi > {name}.",
   "error.agent.mcpServerBuiltIn":

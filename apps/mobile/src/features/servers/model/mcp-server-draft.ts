@@ -1,9 +1,18 @@
 import { type McpServerConfig, mcpConfigErrors, normalizeMcpConfig } from "@openbot/contracts/ipc";
 import { isMcpInstallRequest } from "@openbot/contracts/mcp-install-links";
+import {
+  editableOneDriveFolders,
+  isOneDriveFoldersHeader,
+  isOneDriveMcpUrl,
+  type OneDriveFolderList,
+  oneDriveFolderList,
+  withOneDriveFolders,
+} from "@openbot/contracts/onedrive-mcp";
 
-export type McpServerDraft = Omit<McpServerConfig, "id" | "enabled">;
+export type McpServerDraft = Omit<McpServerConfig, "id" | "enabled"> & { oneDriveFolders: string[] | null };
 
 export function mcpServerDraft(config: McpServerConfig | undefined): McpServerDraft {
+  const oneDriveFolders = config ? editableOneDriveFolders(config.url, config.headers) : null;
   return {
     name: config?.name ?? "",
     transport: config?.transport ?? "stdio",
@@ -13,7 +22,11 @@ export function mcpServerDraft(config: McpServerConfig | undefined): McpServerDr
     envPassthrough: [...(config?.envPassthrough ?? [])],
     workingDirectory: config?.workingDirectory ?? "",
     url: config?.url ?? "",
-    headers: config?.headers.map((pair) => ({ ...pair })) ?? [],
+    headers:
+      config?.headers
+        .filter((pair) => !oneDriveFolders || !isOneDriveFoldersHeader(pair.key))
+        .map((pair) => ({ ...pair })) ?? [],
+    oneDriveFolders,
   };
 }
 
@@ -24,11 +37,21 @@ export function mcpServerInstallDraft(name: string | undefined, url: string | un
   return { ...mcpServerDraft(undefined), transport: "http", ...server };
 }
 
+export function mcpServerDraftFolders(draft: McpServerDraft): OneDriveFolderList | null {
+  return draft.oneDriveFolders && isOneDriveMcpUrl(draft.url)
+    ? oneDriveFolderList(draft.oneDriveFolders.join("\n"))
+    : null;
+}
+
 export function mcpServerConfig(draft: McpServerDraft, id: string, enabled: boolean): McpServerConfig {
-  return normalizeMcpConfig({ ...draft, id, enabled });
+  const { oneDriveFolders: _oneDriveFolders, ...server } = draft;
+  const folders = mcpServerDraftFolders(draft)?.folders;
+  const headers = folders ? withOneDriveFolders(server.headers, folders) : server.headers;
+  return normalizeMcpConfig({ ...server, headers, id, enabled });
 }
 
 export function mcpServerDraftChanged(draft: McpServerDraft, saved: McpServerConfig | undefined): boolean {
+  if (mcpServerDraftFolders(draft)?.invalid) return true;
   const config = mcpServerConfig(draft, saved?.id ?? "", saved?.enabled ?? true);
   if (!saved) return JSON.stringify(config) !== JSON.stringify(mcpServerConfig(mcpServerDraft(undefined), "", true));
   return JSON.stringify(config) !== JSON.stringify(mcpServerConfig(mcpServerDraft(saved), saved.id, saved.enabled));

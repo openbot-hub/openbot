@@ -1,6 +1,6 @@
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
-import { OUTLOOK_MCP_SCOPES } from "@openbot/contracts/outlook-mcp";
+import { MICROSOFT_GRAPH_MCP_SCOPES } from "@openbot/contracts/onedrive-mcp";
 
 export const MICROSOFT_AUTHORIZATION_SERVER = "https://login.microsoftonline.com/common/v2.0";
 
@@ -23,8 +23,8 @@ export function microsoftSignIn(env: NodeJS.ProcessEnv = process.env): Microsoft
 }
 
 export function microsoftScopeForResource(resource: string): string | undefined {
-  const key = normalizeOutlookBase(resource);
-  return Object.hasOwn(OUTLOOK_MCP_SCOPES, key) ? OUTLOOK_MCP_SCOPES[key] : undefined;
+  const key = normalizeMicrosoftBase(resource);
+  return Object.hasOwn(MICROSOFT_GRAPH_MCP_SCOPES, key) ? MICROSOFT_GRAPH_MCP_SCOPES[key] : undefined;
 }
 
 export function isMicrosoftSignInApp(
@@ -76,7 +76,7 @@ export function microsoftIssuersMatch(left: string, right: string): boolean {
 }
 
 export function microsoftProtectedResourceMetadataUrl(resource: string): string | null {
-  const base = normalizeOutlookBase(resource);
+  const base = normalizeMicrosoftBase(resource);
   if (microsoftScopeForResource(base) === undefined) return null;
   const parsed = new URL(base);
   return `${parsed.origin}${WELL_KNOWN_PROTECTED_RESOURCE_PREFIX}${parsed.pathname}`;
@@ -92,7 +92,7 @@ function microsoftProtectedResourceMetadataResponse(base: string, scope: string)
 }
 
 export function withMicrosoftProtectedResourceMetadata(fetchFn: FetchLike, resource: string): FetchLike {
-  const base = normalizeOutlookBase(resource);
+  const base = normalizeMicrosoftBase(resource);
   const scope = microsoftScopeForResource(base);
   if (scope === undefined) return fetchFn;
   const origin = new URL(base).origin;
@@ -112,6 +112,6 @@ export function withMicrosoftProtectedResourceMetadata(fetchFn: FetchLike, resou
   };
 }
 
-function normalizeOutlookBase(url: string): string {
+function normalizeMicrosoftBase(url: string): string {
   return withoutMcpAccountFragment(url.trim()).replace(/\/+$/u, "");
 }

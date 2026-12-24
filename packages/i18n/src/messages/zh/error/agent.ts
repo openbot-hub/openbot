@@ -239,6 +239,8 @@ export const messages = {
     "MCP 服务器 {name} 保存着其当前服务器的密钥。请让用户在“市场 > 应用 > {name}”中更改它的地址、命令、参数或传输方式。",
   "error.agent.mcpServerHeadersNeedHttp":
     "MCP 服务器 {name} 运行本地命令，因此不接受标头。请让用户在“市场 → 应用 → {name}”中输入它的密钥。",
+  "error.agent.mcpServerFoldersNeedPerson":
+    "只有用户可以选择 {name} 的文件夹。请让用户在“市场 → 应用 → {name}”中选择。未做任何更改。",
   "error.agent.mcpServerHeadersNeedPerson":
     "只有此 OpenBot 的用户可以在与你的聊天中提供 MCP 服务器 {name} 的密钥。请让用户在“市场 → 应用 → {name}”中输入密钥。",
   "error.agent.mcpServerBuiltIn":

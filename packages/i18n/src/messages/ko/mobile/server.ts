@@ -2093,4 +2093,12 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "에이전트가 읽을 수 있는 폴더",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "폴더를 추가하기 전에는 에이전트가 파일을 볼 수 없어요. /Documents/Projects 같은 경로를 입력하거나, OneDrive 전체를 지정하려면 /를 입력하세요.",
+  "mobile.server.mcp.addOneDriveFolder": "폴더 추가",
+  "mobile.server.mcp.oneDriveFolder": "폴더 {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "폴더 {position} 제거",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder}은(는) 올바른 OneDrive 폴더 경로가 아니에요. 경로를 수정하세요.",
+  "mobile.server.mcp.oneDriveFoldersTooMany": "목록이 너무 길어요. 짧은 경로로 폴더를 {limit}개 이하로 입력하세요.",
 } as const satisfies PartialTranslation<typeof source>;

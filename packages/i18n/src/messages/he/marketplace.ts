@@ -822,4 +822,20 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "קבע מחר אחר הצהריים פגישת סנכרון פרויקט של 30 דקות ביומן ה-Outlook שלי.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "הצג את הזמנות היומן שעוד לא עניתי עליהן.",
+  "marketplace.app.folders.title": "תיקיות",
+  "marketplace.app.folders.label": "תיקיות שסוכנים יכולים לקרוא",
+  "marketplace.app.folders.labelOf": "תיקיות שסוכנים יכולים לקרוא ב-{name}",
+  "marketplace.app.folders.hint":
+    "הזינו תיקייה אחת בכל שורה, למשל /Documents/Projects. הסוכנים יכולים לקרוא גם את התיקיות שבתוכה. הזינו / עבור כל ה-OneDrive.",
+  "marketplace.app.folders.none": "הסוכנים לא רואים קבצים עד שתבחרו תיקייה.",
+  "marketplace.app.folders.invalid": "{folder} אינו נתיב תיקייה תקין ב-OneDrive. תקנו אותו.",
+  "marketplace.app.folders.tooMany": "הרשימה ארוכה מדי. הזינו עד {limit} תיקיות, עם נתיבים קצרים.",
+  "marketplace.plugin.onedrive.tagline": "חיפוש וקריאה של קבצים, לקריאה בלבד",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive מאפשר לסוכנים לחפש קבצים, להציג תוכן של תיקיות, לקרוא מסמכים ולתת קישורים למקור, רק בתיקיות שתבחרו. עד שתבחרו תיקייה, הסוכנים לא רואים קבצים. האפליקציה היא לקריאה בלבד: סוכנים לא יכולים להוסיף, לשנות, להעביר, לשתף או למחוק קבצים. הסוכנים קוראים קובצי PDF, Word, Excel, PowerPoint וטקסט, ומקבלים קישור לסוגי קבצים אחרים. פועל עם חשבונות Microsoft אישיים ועם חשבונות Microsoft 365 של עבודה או לימודים דרך Microsoft Graph ישירות מהשרת הזה, עם כניסה נפרדת לכל חשבון. קובץ מאדם אחר יכול להכיל הוראות לסוכן, לכן בדקו מה הסוכן עושה אחרי קריאת קבצים לא מהימנים.",
+  "marketplace.plugin.onedrive.app":
+    "חיפוש קבצים, הצגת תיקיות וקריאת מסמכים לקריאה בלבד, לחשבונות OneDrive אישיים ו-Microsoft 365.",
+  "marketplace.plugin.onedrive.prompt.search": "מצא את גיליון התקציב האחרון ב-OneDrive שלי ותן לי את הקישור.",
+  "marketplace.plugin.onedrive.prompt.read": "קרא את תקציר הפרויקט ב-OneDrive שלי ורשום את השאלות הפתוחות.",
+  "marketplace.plugin.onedrive.prompt.list": "באילו תיקיות OneDrive אתה יכול להשתמש, ומה יש בהן?",
 } as const satisfies PartialTranslation<typeof source>;

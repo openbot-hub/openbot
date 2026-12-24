@@ -1,5 +1,6 @@
 import type { McpServerConfig } from "@openbot/contracts/ipc";
 import { MASKED_VALUE } from "@openbot/contracts/masked-text";
+import { isOneDriveFoldersHeader, isOneDriveMcpUrl } from "@openbot/contracts/onedrive-mcp";
 import {
   isSecretName,
   type LogValue,
@@ -92,7 +93,10 @@ export function mcpSecretValues(configs: readonly McpServerConfig[]): string[] {
     for (const [name, value] of Object.entries(mcpEnvironment(config))) {
       if (!isInheritedProfileValue(name, value)) values.add(value);
     }
-    for (const pair of config.headers) values.add(pair.value);
+    const folderHeaderShown = config.transport === "http" && isOneDriveMcpUrl(config.url);
+    for (const pair of config.headers) {
+      if (!folderHeaderShown || !isOneDriveFoldersHeader(pair.key)) values.add(pair.value);
+    }
     for (const value of urlQueryValues(config.url)) values.add(value);
   }
   return [...values].filter((value) => value.length >= 4);

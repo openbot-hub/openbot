@@ -65,6 +65,31 @@ export const PluginAccounts = at(plugin("notion"), {
   },
 });
 
+export const PluginOneDriveFolders = at(plugin("onedrive"), {
+  catalog: ["onedrive"],
+  held: {},
+  accounts: {
+    onedrive: [
+      {
+        id: "onedrive-personal",
+        name: "OneDrive Personal",
+        signInNeeded: false,
+        signedIn: true,
+        renamable: true,
+        folders: ["/Documents/Projects", "/Invoices"],
+      },
+      {
+        id: "onedrive-work",
+        name: "OneDrive Work",
+        signInNeeded: false,
+        signedIn: true,
+        renamable: true,
+        folders: [],
+      },
+    ],
+  },
+});
+
 export const PluginComposio = at(plugin("composio"), { catalog: ["composio"], held: {} });
 
 export const PluginDesktop = at(plugin("figma"), { held: { figma: "connected" } });

@@ -268,6 +268,8 @@ export const messages = {
     "MCP 서버 {name}에는 현재 서버용 키가 있어요. 사용자에게 마켓플레이스, 앱, {name}에서 주소, 명령, 인수 또는 전송 방식을 변경해 달라고 요청하세요.",
   "error.agent.mcpServerHeadersNeedHttp":
     "MCP 서버 {name}은(는) 로컬 명령을 실행하므로 헤더를 받지 않아요. 사용자에게 마켓플레이스, 앱, {name}에서 키를 입력해 달라고 요청하세요.",
+  "error.agent.mcpServerFoldersNeedPerson":
+    "사용자만 {name}의 폴더를 선택할 수 있어요. 사용자에게 마켓플레이스, 앱, {name}에서 선택해 달라고 요청하세요. 변경된 내용은 없어요.",
   "error.agent.mcpServerHeadersNeedPerson":
     "이 OpenBot의 사용자만 나와의 채팅에서 MCP 서버 {name}의 키를 줄 수 있어요. 사용자에게 마켓플레이스, 앱, {name}에서 키를 입력해 달라고 요청하세요.",
   "error.agent.mcpServerBuiltIn":

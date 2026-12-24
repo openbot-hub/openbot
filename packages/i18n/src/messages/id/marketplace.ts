@@ -858,4 +858,23 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Jadwalkan rapat koordinasi proyek selama 30 menit besok sore di kalender Outlook saya.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Tampilkan undangan kalender yang belum saya jawab.",
+  "marketplace.app.folders.title": "Folder",
+  "marketplace.app.folders.label": "Folder yang dapat dibaca agen",
+  "marketplace.app.folders.labelOf": "Folder yang dapat dibaca agen di {name}",
+  "marketplace.app.folders.hint":
+    "Masukkan satu folder per baris, misalnya /Documents/Projects. Agen juga dapat membaca folder di dalamnya. Masukkan / untuk seluruh OneDrive.",
+  "marketplace.app.folders.none": "Agen tidak melihat file apa pun sampai Anda memilih folder.",
+  "marketplace.app.folders.invalid": "{folder} bukan jalur folder OneDrive yang valid. Perbaiki jalurnya.",
+  "marketplace.app.folders.tooMany":
+    "Daftar terlalu panjang. Masukkan paling banyak {limit} folder dengan jalur pendek.",
+  "marketplace.plugin.onedrive.tagline": "Cari dan baca file, hanya baca",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive memungkinkan agen mencari file, melihat isi folder, membaca dokumen, dan memberikan tautan ke file asli, hanya di folder yang Anda pilih. Sampai Anda memilih folder, agen tidak melihat file apa pun. Aplikasi ini hanya baca: agen tidak dapat menambahkan, mengubah, memindahkan, membagikan, atau menghapus file. Agen membaca file PDF, Word, Excel, PowerPoint, dan teks, serta mendapat tautan untuk jenis file lain. Berfungsi dengan akun Microsoft pribadi dan akun Microsoft 365 kantor atau sekolah melalui Microsoft Graph langsung dari server ini, dengan proses masuk terpisah untuk setiap akun. File dari orang lain dapat berisi instruksi untuk agen, jadi periksa tindakan agen setelah membaca file yang tidak tepercaya.",
+  "marketplace.plugin.onedrive.app":
+    "Pencarian file, daftar folder, dan pembacaan dokumen hanya baca untuk akun OneDrive pribadi dan Microsoft 365.",
+  "marketplace.plugin.onedrive.prompt.search":
+    "Temukan spreadsheet anggaran terbaru di OneDrive saya dan berikan tautannya.",
+  "marketplace.plugin.onedrive.prompt.read":
+    "Baca ringkasan proyek di OneDrive saya dan buat daftar pertanyaan yang belum terjawab.",
+  "marketplace.plugin.onedrive.prompt.list": "Folder OneDrive mana yang dapat Anda gunakan, dan apa isinya?",
 } as const satisfies PartialTranslation<typeof source>;

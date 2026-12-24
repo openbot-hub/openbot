@@ -917,4 +917,20 @@ export const messages = {
     "Zaplanuj w moim kalendarzu Outlook 30-minutowe spotkanie projektowe na jutro po południu.",
   "marketplace.plugin.outlookCalendar.prompt.invites":
     "Pokaż zaproszenia w kalendarzu, na które jeszcze nie odpowiedziałem.",
+  "marketplace.app.folders.title": "Foldery",
+  "marketplace.app.folders.label": "Foldery, które agenci mogą czytać",
+  "marketplace.app.folders.labelOf": "Foldery, które agenci mogą czytać w {name}",
+  "marketplace.app.folders.hint":
+    "Wpisz jeden folder w każdym wierszu, na przykład /Documents/Projects. Agenci mogą też czytać foldery w jego wnętrzu. Wpisz /, aby wskazać cały OneDrive.",
+  "marketplace.app.folders.none": "Agenci nie widzą żadnych plików, dopóki nie wybierzesz folderu.",
+  "marketplace.app.folders.invalid": "{folder} nie jest prawidłową ścieżką folderu OneDrive. Popraw ją.",
+  "marketplace.app.folders.tooMany": "Lista jest za długa. Wpisz najwyżej {limit} folderów z krótkimi ścieżkami.",
+  "marketplace.plugin.onedrive.tagline": "Wyszukiwanie i czytanie plików, tylko do odczytu",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive pozwala agentom wyszukiwać pliki, wyświetlać zawartość folderów, czytać dokumenty i podawać linki do oryginałów, tylko w wybranych przez ciebie folderach. Dopóki nie wybierzesz folderu, agenci nie widzą żadnych plików. Aplikacja działa tylko do odczytu: agenci nie mogą dodawać, zmieniać, przenosić, udostępniać ani usuwać plików. Agenci czytają pliki PDF, Word, Excel, PowerPoint i tekstowe, a dla innych typów plików otrzymują link. Działa z osobistymi kontami Microsoft oraz służbowymi lub szkolnymi kontami Microsoft 365 przez Microsoft Graph bezpośrednio z tego serwera, z osobnym logowaniem dla każdego konta. Plik od innej osoby może zawierać instrukcje dla agenta, więc sprawdzaj, co robi po przeczytaniu niezaufanych plików.",
+  "marketplace.plugin.onedrive.app":
+    "Wyszukiwanie plików, listy folderów i czytanie dokumentów tylko do odczytu dla kont osobistych OneDrive oraz Microsoft 365.",
+  "marketplace.plugin.onedrive.prompt.search": "Znajdź najnowszy arkusz budżetu w moim OneDrive i podaj mi link.",
+  "marketplace.plugin.onedrive.prompt.read": "Przeczytaj opis projektu w moim OneDrive i wypisz otwarte pytania.",
+  "marketplace.plugin.onedrive.prompt.list": "Których folderów OneDrive możesz używać i co w nich jest?",
 } as const satisfies PartialTranslation<typeof source>;

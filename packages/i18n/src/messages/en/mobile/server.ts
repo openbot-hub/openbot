@@ -2554,4 +2554,12 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "Folders that agents can read",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "Agents see no files until you add a folder. Enter a path such as /Documents/Projects, or / for all of OneDrive.",
+  "mobile.server.mcp.addOneDriveFolder": "Add folder",
+  "mobile.server.mcp.oneDriveFolder": "Folder {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "Remove folder {position}",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} is not a valid OneDrive folder path. Correct it.",
+  "mobile.server.mcp.oneDriveFoldersTooMany": "The list is too long. Enter {limit} folders or fewer, with short paths.",
 });

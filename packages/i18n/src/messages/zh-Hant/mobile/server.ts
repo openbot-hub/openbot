@@ -2032,4 +2032,12 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "助手可以讀取的資料夾",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "在你新增資料夾之前，助手看不到任何檔案。請輸入路徑，例如 /Documents/Projects；輸入 / 表示整個 OneDrive。",
+  "mobile.server.mcp.addOneDriveFolder": "新增資料夾",
+  "mobile.server.mcp.oneDriveFolder": "資料夾 {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "移除資料夾 {position}",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} 不是有效的 OneDrive 資料夾路徑。請更正。",
+  "mobile.server.mcp.oneDriveFoldersTooMany": "清單過長。請輸入不超過 {limit} 個資料夾，並使用較短的路徑。",
 } as const satisfies PartialTranslation<typeof source>;

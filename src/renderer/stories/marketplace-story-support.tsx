@@ -17,6 +17,7 @@ import {
   type SkillCategory,
 } from "@openbot/contracts/ipc";
 import type { McpConnectFlow } from "@openbot/contracts/mcp-connect-flows";
+import { ONEDRIVE_MCP_PLUGINS } from "@openbot/contracts/onedrive-mcp";
 import { sourceText } from "@openbot/i18n";
 import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
 import { Marketplace } from "@openbot/ui/features/marketplace/Marketplace";
@@ -46,6 +47,7 @@ import { McpServerForm } from "../src/features/servers/McpServerForm";
 import type { McpPanelSignInApp } from "../src/features/servers/McpSignInAppSection";
 import type { McpServerTools } from "../src/features/servers/mcp-server-tools";
 import { MARKETPLACE_PLUGINS } from "../src/features/settings/marketplace-plugin-catalog";
+import { marketplacePluginDetail } from "../src/features/settings/marketplace-plugin-source";
 import {
   STORY_AGENT_SUMMARIES,
   STORY_MARKETPLACE_AGENT_DETAILS,
@@ -343,6 +345,7 @@ function storyXApp(agent: MarketplaceAgent | null): MarketplaceApp {
   };
 }
 
+const ONEDRIVE_PLUGINS = ONEDRIVE_MCP_PLUGINS.map(marketplacePluginDetail);
 const APPLE_APPS = MARKETPLACE_PLUGINS.filter((plugin) => plugin.slug === "apple-apps");
 
 const FIRST_HELD: Readonly<Record<string, HeldState>> = { [STORY_MARKETPLACE_PLUGINS[0]?.slug ?? ""]: "connected" };
@@ -429,7 +432,7 @@ export function MarketplaceStory(props: StoryProps) {
       ...[
         ...STORY_MARKETPLACE_PLUGINS,
         ...(macOS ? APPLE_APPS : []),
-        ...MARKETPLACE_PLUGINS.filter((plugin) => catalog.includes(plugin.slug)),
+        ...[...MARKETPLACE_PLUGINS, ...ONEDRIVE_PLUGINS].filter((plugin) => catalog.includes(plugin.slug)),
       ].map((plugin): MarketplaceApp => {
         const listed = accounts?.[plugin.slug];
         const state = held[plugin.slug] ?? (listed ? "connected" : undefined);
@@ -774,6 +777,12 @@ export function MarketplaceStory(props: StoryProps) {
     renameAccount: async (app, accountId, name) => {
       changeAccounts(app.id, holds(accountId), (list) =>
         list.map((account) => (account.id === accountId ? { ...account, name } : account)),
+      );
+      return true;
+    },
+    setAccountFolders: async (app, accountId, folders) => {
+      changeAccounts(app.id, holds(accountId), (list) =>
+        list.map((account) => (account.id === accountId ? { ...account, folders: [...folders] } : account)),
       );
       return true;
     },

@@ -2160,4 +2160,12 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "Mappen die agents kunnen lezen",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "Agents zien geen bestanden totdat je een map toevoegt. Voer een pad in zoals /Documents/Projects, of / voor heel OneDrive.",
+  "mobile.server.mcp.addOneDriveFolder": "Map toevoegen",
+  "mobile.server.mcp.oneDriveFolder": "Map {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "Map {position} verwijderen",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} is geen geldig OneDrive-mappad. Corrigeer het.",
+  "mobile.server.mcp.oneDriveFoldersTooMany": "De lijst is te lang. Voer maximaal {limit} mappen in, met korte paden.",
 } as const satisfies PartialTranslation<typeof source>;

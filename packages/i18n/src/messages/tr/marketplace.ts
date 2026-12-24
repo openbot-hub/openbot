@@ -854,4 +854,20 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Yarın öğleden sonra Outlook takvimime 30 dakikalık bir proje toplantısı planla.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Henüz yanıt vermediğim takvim davetlerini göster.",
+  "marketplace.app.folders.title": "Klasörler",
+  "marketplace.app.folders.label": "Ajanların okuyabileceği klasörler",
+  "marketplace.app.folders.labelOf": "{name} içinde ajanların okuyabileceği klasörler",
+  "marketplace.app.folders.hint":
+    "Her satıra bir klasör girin, örneğin /Documents/Projects. Ajanlar bunun içindeki klasörleri de okuyabilir. OneDrive’ın tamamı için / girin.",
+  "marketplace.app.folders.none": "Siz bir klasör seçene kadar ajanlar hiçbir dosyayı görmez.",
+  "marketplace.app.folders.invalid": "{folder} geçerli bir OneDrive klasör yolu değil. Yolu düzeltin.",
+  "marketplace.app.folders.tooMany": "Liste çok uzun. Kısa yollarla en fazla {limit} klasör girin.",
+  "marketplace.plugin.onedrive.tagline": "Dosya arama ve okuma, salt okunur",
+  "marketplace.plugin.onedrive.description":
+    "Microsoft OneDrive, ajanların yalnızca seçtiğiniz klasörlerde dosya aramasını, klasörleri listelemesini, belgeleri okumasını ve asıl dosyaların bağlantılarını vermesini sağlar. Siz bir klasör seçene kadar ajanlar hiçbir dosyayı görmez. Uygulama salt okunurdur: ajanlar dosya ekleyemez, değiştiremez, taşıyamaz, paylaşamaz veya silemez. Ajanlar PDF, Word, Excel, PowerPoint ve metin dosyalarını okur, diğer dosya türleri için bir bağlantı alır. Kişisel Microsoft hesaplarıyla ve iş veya okul Microsoft 365 hesaplarıyla Microsoft Graph üzerinden doğrudan bu sunucudan çalışır; her hesap için ayrı oturum açılır. Başka birinden gelen bir dosya ajan için talimat içerebilir, bu nedenle güvenilmeyen dosyaları okuduktan sonra ajanın ne yaptığını kontrol edin.",
+  "marketplace.plugin.onedrive.app":
+    "Kişisel OneDrive ve Microsoft 365 hesapları için salt okunur dosya arama, klasör listeleme ve belge okuma.",
+  "marketplace.plugin.onedrive.prompt.search": "OneDrive’ımdaki en son bütçe tablosunu bul ve bana bağlantısını ver.",
+  "marketplace.plugin.onedrive.prompt.read": "OneDrive’ımdaki proje özetini oku ve açık soruları listele.",
+  "marketplace.plugin.onedrive.prompt.list": "Hangi OneDrive klasörlerini kullanabiliyorsun ve içlerinde ne var?",
 } as const satisfies PartialTranslation<typeof source>;

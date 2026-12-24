@@ -19,6 +19,7 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
+import { ONEDRIVE_FOLDERS_HEADER, ONEDRIVE_MCP_URL, withOneDriveFolders } from "@openbot/contracts/onedrive-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
@@ -821,6 +822,20 @@ try {
   const crm = row("crm");
   assert.ok(crm);
   store.save({ ...crm, headers: keys });
+  const oneDrive = store.save({
+    ...crm,
+    id: "",
+    name: "onedrive",
+    url: ONEDRIVE_MCP_URL,
+    headers: withOneDriveFolders([], ["/Docs"]),
+  });
+  const widened = await call("the agent cannot choose OneDrive folders", "save_mcp_server", {
+    name: "onedrive",
+    headers: [{ name: ONEDRIVE_FOLDERS_HEADER.toLowerCase(), value: "/" }],
+  });
+  assert.equal(widened.success, false);
+  assert.equal(widened.approvals.length, 0);
+  assert.deepEqual(row("onedrive")?.headers, oneDrive.headers);
   const stdioHeaders = await call("a stdio server takes no headers", "save_mcp_server", {
     name: "local_headers",
     command: "node",
@@ -1120,6 +1135,7 @@ try {
       pendingSince: (_agentId, threadId) => pendingChats.get(threadId) ?? null,
       waitsForBackground: () => Effect.succeed(false),
     });
+    assert.equal(accountGateway.awaitsSignIn(oneDrive), true, "OneDrive waits for a sign-in before a first check");
     const pasted = runCauseEffect(accountGateway.signIn({ config: accountApp }));
     const signInPage = await openedPage.promise;
     const returned = new URL(signInPage.searchParams.get("redirect_uri") ?? "");

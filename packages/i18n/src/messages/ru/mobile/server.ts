@@ -2420,4 +2420,13 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "Папки, которые могут читать агенты",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "Агенты не видят файлов, пока вы не добавите папку. Введите путь, например /Documents/Projects, или /, чтобы указать весь OneDrive.",
+  "mobile.server.mcp.addOneDriveFolder": "Добавить папку",
+  "mobile.server.mcp.oneDriveFolder": "Папка {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "Удалить папку {position}",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} не является допустимым путём к папке OneDrive. Исправьте его.",
+  "mobile.server.mcp.oneDriveFoldersTooMany":
+    "Список слишком длинный. Введите не более {limit} папок с короткими путями.",
 } as const satisfies PartialTranslation<typeof source>;

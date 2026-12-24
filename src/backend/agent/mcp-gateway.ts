@@ -22,6 +22,7 @@ import {
   normalizeMcpConfig,
 } from "@openbot/contracts/ipc";
 import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
+import { isOneDriveMcpUrl } from "@openbot/contracts/onedrive-mcp";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { matchingSourceKeys, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { type Logger, redactSecrets, redactTextKeepingUnscanned, toLogValue } from "@openbot/logging";
@@ -321,7 +322,8 @@ export class McpGateway {
       config.transport === "http" &&
       config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID &&
       !hasMcpCredentialHeader(config) &&
-      this.#oauth?.asksForSignIn(config.url) === true
+      this.#oauth !== null &&
+      (this.#oauth.asksForSignIn(config.url) || (isOneDriveMcpUrl(config.url) && !this.#oauth.hasSignIn(config.url)))
     );
   }
 

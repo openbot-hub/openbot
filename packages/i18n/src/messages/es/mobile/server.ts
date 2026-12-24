@@ -2204,4 +2204,13 @@ export const messages = {
   "mobile.server.googleApps.app.gmail": "Gmail",
   "mobile.server.googleApps.app.calendar": "Google Calendar",
   "mobile.server.googleApps.app.drive": "Google Drive",
+  "mobile.server.mcp.oneDriveFolders": "Carpetas que los agentes pueden leer",
+  "mobile.server.mcp.oneDriveFoldersHint":
+    "Los agentes no ven ningún archivo hasta que añadas una carpeta. Escribe una ruta como /Documents/Projects, o / para todo OneDrive.",
+  "mobile.server.mcp.addOneDriveFolder": "Añadir carpeta",
+  "mobile.server.mcp.oneDriveFolder": "Carpeta {position}",
+  "mobile.server.mcp.removeOneDriveFolder": "Quitar la carpeta {position}",
+  "mobile.server.mcp.oneDriveFolderInvalid": "{folder} no es una ruta de carpeta de OneDrive válida. Corrígela.",
+  "mobile.server.mcp.oneDriveFoldersTooMany":
+    "La lista es demasiado larga. Escribe {limit} carpetas o menos, con rutas cortas.",
 } as const satisfies PartialTranslation<typeof source>;
