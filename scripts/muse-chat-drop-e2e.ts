@@ -278,8 +278,17 @@ try {
   await answers(client, first, "The chat answers after two resumes at the same time.");
 
   const replacement = startClient(30_000);
+  const abandoned = startClient(8_000);
+  const opensBeforeStop = await opens(first);
   const stopping = runCauseEffect(client.stop());
+  const abandonedResume = resume(abandoned, first).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  await runCauseEffect(abandoned.stop());
   await resume(replacement, first);
+  assert.ok((await abandonedResume) instanceof Error, "A resume that waits when its client stops fails.");
+  assert.equal(await opens(first), opensBeforeStop + 1, "A stopped client does not open the chat.");
   await answers(replacement, first, "A new client resumes a chat that a stopping client still holds.");
   await stopping;
 

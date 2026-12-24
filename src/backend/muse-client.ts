@@ -780,7 +780,15 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
       const opened = this.#children.get(id);
       return opened
         ? opened.#openThread(params, true)
-        : this.#awaitHolderExit(id).pipe(Effect.andThen(this.#openOwnedThread(params, true, waitMs)));
+        : this.#awaitHolderExit(id).pipe(
+            Effect.andThen(
+              Effect.suspend(() =>
+                this.#released()
+                  ? Effect.fail(providerFailure(new Error(sourceText("error.provider.museStopped"))))
+                  : this.#openOwnedThread(params, true, waitMs),
+              ),
+            ),
+          );
     });
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
