@@ -507,12 +507,14 @@ const toolResponses = (from: SocketStub): Json[] =>
     return Array.isArray(responses) ? responses : [];
   });
 answerCall("call-12", "You have two mails.");
+answerCall("call-12b", GEMINI_LIVE_ANSWERED_MARK);
 answerCall("call-13", GEMINI_LIVE_ANSWERED_MARK);
-const [spoken, silent] = toolResponses(answeredSocket);
+const [spoken, accepted, silent] = toolResponses(answeredSocket);
 check(
   "Google speaks the agent's answer, and starts no speech for a call that another call answers",
   field(spoken, "response", "result") === "You have two mails." &&
     field(spoken, "scheduling") === undefined &&
+    field(accepted, "scheduling") === "SILENT" &&
     field(silent, "id") === "call-13" &&
     field(silent, "response", "result") === GEMINI_LIVE_ANSWERED_MARK &&
     field(silent, "scheduling") === "SILENT",
@@ -532,7 +534,7 @@ resumedSocket.open();
 resumedSocket.receive({ setupComplete: {} });
 hostEvent({ type: "answer", sessionId: session.sessionId, callId: "call-13", success: true, text: "twice" });
 check(
-  "a Google refusal of the silent result resumes the call and sends only that result without scheduling",
+  "a Google refusal of a silent result resumes the call and sends only the refused result without scheduling",
   JSON.stringify(toolResponses(resumedSocket)) ===
     JSON.stringify([{ id: "call-13", name: "ask_agent", response: { result: GEMINI_LIVE_ANSWERED_MARK } }]) &&
     field(JSON.parse(resumedSocket.sent[0] ?? "null"), "setup", "sessionResumption", "handle") === "resume-1" &&

@@ -258,7 +258,8 @@ export function createGeminiLiveConversation(deps: LiveConversationDeps & { port
     const functionResponses = answers.map(({ silent, ...answer }) =>
       silent && !silentRefused ? { ...answer, scheduling: "SILENT" } : answer,
     );
-    silentAnswers.push(...answers.filter((answer) => answer.silent));
+    const silent = answers.filter((answer) => answer.silent);
+    if (silent.length > 0) silentAnswers = silent;
     send({ toolResponse: { functionResponses } });
   }
 
