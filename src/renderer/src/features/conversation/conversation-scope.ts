@@ -3606,7 +3606,6 @@ export function createConversationViewScope(props: ConversationProps) {
     moveSidePanelPane,
     panelSubagentId,
     panelTeammateThread,
-    openTeammateThread,
     shownSubagentId,
     shownTeammateThread,
     toggleTeammateThread,

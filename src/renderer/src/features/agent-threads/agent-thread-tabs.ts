@@ -545,7 +545,9 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   });
   const unread = createMemo(() => {
     const beside = held();
-    return beside && !tasks.conversation(beside.taskId) ? beside : null;
+    if (!beside || tasks.conversation(beside.taskId)) return null;
+    const deleted = tasks.snapshot(beside.agentId) !== undefined && !task(beside.agentId, beside.taskId);
+    return deleted ? null : beside;
   });
   createEffect(unlisted, (beside) => {
     if (beside) void tasks.loadTasks(beside.agentId);
