@@ -330,6 +330,8 @@ export const messages = {
   "error.provider.ipv6Missing":
     "此供應商需要 IPv6，但這台電腦上的 IPv6 已關閉。請開啟 IPv6 後重試。在 WSL 中，請從 .wslconfig 中刪除 ipv6.disable=1，然後執行 wsl --shutdown。",
   "error.provider.windowsBlocked": "Windows 安全設定（例如智慧應用控制）阻止了此供應商啟動。請使用其他供應商。",
+  "error.provider.windowsBlockedStart":
+    "執行 OpenBot 的電腦上的 Windows 或安全程式（例如智慧應用控制或防毒軟體）可能阻止了 {provider} 啟動。請重試。如果再次失敗，請使用其他供應商。",
   "error.provider.windowsBlockedUpdate":
     "Windows 或此電腦上的安全程式（例如智慧應用控制或防毒軟體）阻止了 {provider} 新版本的一個檔案。OpenBot 會繼續使用目前版本。",
   "error.provider.opencodeDatabaseNewer":
@@ -596,6 +598,10 @@ export const messages = {
   "error.provider.acpSignInFailedReason": "登入沒有完成：{reason}",
   "error.provider.acpSignInNetwork":
     "登入時無法連線到提供方的伺服器。請檢查執行 OpenBot 的電腦的網路連線和 DNS 設定，然後重試。",
+  "error.provider.cursorBrowserOpenFailed":
+    "Cursor 無法在你的瀏覽器中開啟登入頁面。請選擇「用程式碼登入」，從 OpenBot 開啟該頁面，或使用 Cursor API 金鑰連線。",
+  "error.provider.cursorSignInUnfinished":
+    "Cursor 登入未完成。請重試。如果再次失敗，請確認 VPN 或防毒軟體沒有在這台電腦上阻止 Cursor。",
   "error.provider.acpSignOutFailed": "登出未完成。",
   "error.provider.acpSignOutFailedReason": "登出未完成：{reason}",
   "error.provider.acpSignInMethodMissing": "該供應商在這台電腦上不提供此登入方式。請更新供應商，然後重試。",
@@ -738,6 +744,8 @@ export const messages = {
   "error.provider.piNetwork": "OpenBot 無法連線模型供應商。請檢查執行 OpenBot 的電腦的網路連線後重試。\n{detail}",
   "error.provider.piToolInvalid": "該工具返回了無效的結果。",
   "error.provider.piSignIn": "請在主機電腦上的 Pi 中使用 /login。登入完成後關閉 Pi。",
+  "error.provider.piSetup":
+    "Pi 還沒有模型。開啟「供應商」（在伺服器上為「伺服器選項 > 供應商」），開啟「自建供應商」，點選「新增」，並將「執行於」設為 Pi。在伺服器上，由所有者或管理員在桌面應用或網頁應用中完成該操作。你也可以在主機電腦上的 Pi 中使用 /login。登入完成後關閉 Pi。",
   "error.provider.museBusy": "Muse Code 會話正忙，請稍候。",
   "error.provider.museStopped": "Muse Code 用戶端沒有執行。",
   "error.provider.museUnexpectedProvider": "Muse Code 返回了意外的模型供應商。",

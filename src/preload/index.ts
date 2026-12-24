@@ -118,6 +118,7 @@ import {
   decodeRegistryInstallResult,
   decodeRegistryOperations,
   decodeRemoteChatContentChange,
+  decodeRemoteControlPolicySettings,
   decodeRemovableRuntimes,
   decodeRetentionPolicy,
   decodeRetentionPreview,
@@ -448,6 +449,7 @@ import {
   decodePasswordManagerResponses,
 } from "./password-manager-decoding";
 import { decodeProviderRuntimeSnapshot } from "./provider-runtime";
+import { decodeRoutineModelChoice, decodeRoutineModelEntries } from "./routine-model-decoding";
 import {
   decodeRoutineResultDeliveries,
   decodeRoutineResultDestination,
@@ -493,7 +495,6 @@ import {
   decodeInviteSummary,
   decodeInviteUrl,
   decodePendingInvite,
-  decodeRemoteControlPolicy,
   decodeRemoteDesktopConnectResult,
   decodeRemoteDesktopSessions,
   decodeScopedDirectMessage,
@@ -1240,6 +1241,10 @@ const openbotApi: OpenBotDesktopApi = {
     saveAttachment: decodeEmailAttachmentSaved,
     previewPdf: decodeOptionalFilePreviewPageUrl,
     inlinePicture: decodeEmailInlinePicture,
+  }),
+  routineModels: bridgeGroup(IPC_ENDPOINTS.routineModels, {
+    list: decodeRoutineModelEntries,
+    set: decodeRoutineModelChoice,
   }),
   routineResults: bridgeGroup(IPC_ENDPOINTS.routineResults, {
     options: decodeRoutineResultOptions,
@@ -2092,8 +2097,8 @@ const openbotApi: OpenBotDesktopApi = {
     removeMember: decodeVoid,
     listSessions: decodeTeamSessions,
     revokeSession: decodeVoid,
-    getRemoteControlPolicy: decodeRemoteControlPolicy,
-    setRemoteControlPolicy: decodeRemoteControlPolicy,
+    getRemoteControlPolicy: decodeRemoteControlPolicySettings,
+    setRemoteControlPolicy: decodeRemoteControlPolicySettings,
     stopRemoteControl: decodeHostStatus,
     listInvites: decodeTeamInvites,
     revokeInvite: decodeVoid,

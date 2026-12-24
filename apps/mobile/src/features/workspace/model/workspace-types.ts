@@ -167,6 +167,8 @@ import type {
   RoutineCalendar,
   RoutineCalendarInput,
   RoutineCalendarOwner,
+  RoutineModelChoice,
+  RoutineModelEntry,
   RoutineResultConnectionOption,
   RoutineResultDestination,
   RoutineResultRoutineInput,
@@ -190,6 +192,7 @@ import type {
   SetMessagingEnabledInput,
   SetNotificationDefaultsInput,
   SetNotificationExceptionInput,
+  SetRoutineModelInput,
   SetRoutineResultDestinationInput,
   SetWhatsAppFailureNoticesInput,
   SetWhatsAppGroupEveryMessageInput,
@@ -761,6 +764,8 @@ export interface MobileWorkspaceContextValue {
   canManageRoutineCheckScripts: (serverId: string) => boolean;
   loadRoutineCheckScripts: (agentId: string, serverId: string) => Promise<RoutineCheckScriptEntry[]>;
   removeRoutineCheckScript: (agentId: string, routineId: string, serverId: string) => Promise<void>;
+  loadRoutineModels: (agentId: string, serverId: string) => Promise<RoutineModelEntry[]>;
+  setRoutineModel: (input: SetRoutineModelInput, serverId: string) => Promise<RoutineModelChoice | null>;
   loadRoutineEndTimes: (agentId: string, serverId: string) => Promise<RoutineEndTimeEntry[]>;
   setRoutineEndTime: (
     input: { agentId: string; routineId: string; endsAt: string | null },
@@ -952,6 +957,7 @@ export interface MobileWorkspaceContextValue {
   searchFiles: (query: string, serverId: string, cursor?: string) => Promise<ConversationFileSearchPage>;
   canUseRoutineCards: (serverId: string) => boolean;
   canUseRoutineEndTimes: (serverId: string) => boolean;
+  canUseRoutineModels: (serverId: string) => boolean;
   canUseTasks: (serverId: string) => boolean;
   canUseAssistance: (serverId: string) => boolean;
   canUseFollowUps: (serverId: string) => boolean;
@@ -1137,6 +1143,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canSearchFiles"
   | "canUseRoutineCards"
   | "canUseRoutineEndTimes"
+  | "canUseRoutineModels"
   | "canUseTasks"
   | "canUseAssistance"
   | "canUseFollowUps"

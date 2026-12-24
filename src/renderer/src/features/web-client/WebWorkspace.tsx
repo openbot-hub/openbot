@@ -202,6 +202,7 @@ import {
   getHostProviderEnvironment,
   getHostReleaseStatus,
   getHostRemoteChatContent,
+  getHostRemoteControlPolicy,
   getHostRetention,
   getHostSharedInstructions,
   getHostSkillLearning,
@@ -233,6 +234,7 @@ import {
   setHostPromptSuggestions,
   setHostProviderEnvironment,
   setHostRemoteChatContent,
+  setHostRemoteControlPolicy,
   setHostRetention,
   setHostSharedInstructions,
   setHostSkillLearning,
@@ -460,6 +462,7 @@ import { createHostedUpsellOffline, HostedServerUpsell } from "../servers/hosted
 import { mcpSignInRecord } from "../servers/mcp-servers";
 import { type HostMediaApprovalCreditsCalls, saveMediaApprovalCredits } from "../servers/media-approval-credits-store";
 import { OwnerTransferPrompt } from "../servers/OwnerTransferPrompt";
+import type { RemoteControlPolicyCalls } from "../servers/RemoteControlPolicySection";
 import { createRemoteChatContent, RemoteChatContentProvider } from "../servers/remote-chat-content";
 import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
 import type { HostAgentLimitCalls } from "../servers/ServerAgentLimitSetting";
@@ -2450,6 +2453,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         setHostPersonality(hostRequest(serverId), personality).pipe(Effect.mapError((error) => error.cause)),
       ),
   };
+  const remoteControlPolicyCalls: RemoteControlPolicyCalls = {
+    getRemoteControlPolicy: async (serverId) =>
+      runTeamEffect(getHostRemoteControlPolicy(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
+    setRemoteControlPolicy: async (policy, serverId) =>
+      runTeamEffect(
+        setHostRemoteControlPolicy(hostRequest(serverId), policy).pipe(Effect.mapError((error) => error.cause)),
+      ),
+  };
   const hostSharedInstructionsCalls: HostSharedInstructionsCalls = {
     getSharedInstructions: async (serverId) =>
       runTeamEffect(getHostSharedInstructions(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
@@ -2976,6 +2987,16 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           controller.setConversationErrors,
           controller.setConversationErrorRuns,
         );
+        return;
+      }
+      if (event.type === "runtime-snapshot") {
+        if (serverId)
+          errorBanners.clearAfterCompaction(
+            event.snapshot,
+            (agentId) => composerDraftKey({ agentId, serverId }),
+            controller.setConversationErrors,
+            controller.setConversationErrorRuns,
+          );
         return;
       }
       if (event.type === "model-switch-error") {
@@ -4576,6 +4597,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 server={server()}
                                 levels={hostAgentLevels}
                                 agentName={dashboardAgentName}
+                                chatLinkAgent={(link) =>
+                                  link.serverId === serverId
+                                    ? workspace.profiles().find((agent) => agent.id === link.agentId)
+                                    : undefined
+                                }
                                 onAskUpdate={(card) => askDashboardUpdate(serverId, card)}
                                 onOpenLink={(url) => void openWebLink(url)}
                                 pagesEnabled={dashboardPagesAllowed()}
@@ -5078,6 +5104,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         onSectionChange={setServerSettingsShownSection}
                         platform="darwin"
                         remoteDesktopSupported={false}
+                        remoteControlPolicyCalls={remoteControlPolicyCalls}
                         server={target()}
                         hostStatus={null}
                         members={serverSettings.state.members}

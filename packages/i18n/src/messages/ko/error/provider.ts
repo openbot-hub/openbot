@@ -373,6 +373,8 @@ export const messages = {
     "이 제공자에는 IPv6가 필요한데, 이 컴퓨터에서 IPv6가 꺼져 있어요. IPv6를 켠 다음 다시 시도해 주세요. WSL에서는 .wslconfig에서 ipv6.disable=1을 지우고 wsl --shutdown을 실행해 주세요.",
   "error.provider.windowsBlocked":
     "스마트 앱 컨트롤 같은 Windows 보안 설정 때문에 이 공급자를 시작할 수 없습니다. 다른 공급자를 사용하세요.",
+  "error.provider.windowsBlockedStart":
+    "OpenBot을 실행하는 컴퓨터의 Windows 또는 보안 프로그램(스마트 앱 컨트롤이나 백신 프로그램 등)이 {provider} 시작을 막았을 수 있습니다. 다시 시도하세요. 또 실패하면 다른 공급자를 사용하세요.",
   "error.provider.windowsBlockedUpdate":
     "Windows 또는 이 컴퓨터의 보안 프로그램(스마트 앱 컨트롤이나 백신 프로그램 등)이 {provider} 새 버전의 파일을 차단했습니다. OpenBot은 현재 버전을 계속 사용합니다.",
   "error.provider.opencodeDatabaseNewer":
@@ -659,6 +661,10 @@ export const messages = {
   "error.provider.acpSignInFailedReason": "로그인이 완료되지 않았어요: {reason}",
   "error.provider.acpSignInNetwork":
     "로그인 중 제공업체 서버에 연결하지 못했어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결과 DNS 설정을 확인한 다음 다시 시도하세요.",
+  "error.provider.cursorBrowserOpenFailed":
+    "Cursor가 브라우저에서 로그인 페이지를 열 수 없었어요. ‘코드로 로그인’을 선택해 OpenBot에서 페이지를 열거나, Cursor API 키로 연결하세요.",
+  "error.provider.cursorSignInUnfinished":
+    "Cursor 로그인이 완료되지 않았어요. 다시 시도하세요. 다시 실패하면 VPN이나 백신 프로그램이 이 컴퓨터에서 Cursor를 차단하지 않는지 확인하세요.",
   "error.provider.acpSignOutFailed": "로그아웃이 완료되지 않았어요.",
   "error.provider.acpSignOutFailedReason": "로그아웃이 완료되지 않았어요: {reason}",
   "error.provider.acpSignInMethodMissing":
@@ -829,6 +835,8 @@ export const messages = {
     "OpenBot이 모델 제공자에 연결할 수 없었어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결을 확인한 후 다시 시도해 주세요.\n{detail}",
   "error.provider.piToolInvalid": "도구가 올바르지 않은 결과를 반환했어요.",
   "error.provider.piSignIn": "호스트 컴퓨터의 Pi에서 /login을 사용하세요. 로그인이 끝나면 Pi를 닫으세요.",
+  "error.provider.piSetup":
+    "Pi에 아직 모델이 없어요. 제공자(서버에서는 서버 설정 > 제공자)에서 ‘사용자 지정 제공자’를 열고 ‘추가’를 클릭한 다음 ‘실행 환경’을 Pi로 설정하세요. 서버에서는 소유자 또는 관리자가 데스크톱 앱이나 웹 앱에서 이 작업을 해요. 호스트 컴퓨터의 Pi에서 /login을 사용할 수도 있어요. 로그인이 끝나면 Pi를 닫으세요.",
   "error.provider.museBusy": "Muse Code 세션이 바빠요.",
   "error.provider.museStopped": "Muse Code 클라이언트가 실행 중이 아니에요.",
   "error.provider.museUnexpectedProvider": "Muse Code가 예상하지 못한 모델 제공자를 반환했어요.",

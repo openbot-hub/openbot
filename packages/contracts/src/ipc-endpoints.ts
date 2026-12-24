@@ -285,6 +285,7 @@ import type {
   BrowserHttpSignInInput,
   BrowserLiveViewEvent,
   BrowserLiveViewFilesInput,
+  BrowserLiveViewStart,
   BrowserLocalSignInFinish,
   BrowserLocalSignInInput,
   BrowserLocalSignInResult,
@@ -675,6 +676,12 @@ import type {
 } from "./ipc-remote-sessions";
 import type { RetentionPolicy, RetentionPreview } from "./ipc-retention";
 import type {
+  ListRoutineModelsInput,
+  RoutineModelChoice,
+  RoutineModelEntry,
+  SetRoutineModelInput,
+} from "./ipc-routine-models";
+import type {
   ResendRoutineResultInput,
   RoutineResultConnectionOption,
   RoutineResultDelivery,
@@ -764,6 +771,7 @@ import type {
   MarkDirectReadInput,
   ReadDirectConversationPageInput,
   RemoteControlPolicy,
+  RemoteControlPolicySettings,
   RemoteDesktopConnectInput,
   RemoteDesktopConnectResult,
   RemoteDesktopSelectDisplayInput,
@@ -2236,6 +2244,10 @@ export const IPC_ENDPOINTS = {
     messageLink: scopedRequest<EmailMessageLinkInput, EmailMessageLinkResult>()("email:message-link"),
     locate: scopedRequest<EmailLocateInput, EmailLocateResult>()("email:locate"),
   },
+  routineModels: {
+    list: scopedRequest<ListRoutineModelsInput, RoutineModelEntry[], "required">()("routine-models:list"),
+    set: scopedRequest<SetRoutineModelInput, RoutineModelChoice | null, "required">()("routine-models:set"),
+  },
   routineResults: {
     options: scopedQuery<RoutineResultConnectionOption[], "required">()("routine-results:options"),
     destination: scopedRequest<RoutineResultRoutineInput, RoutineResultDestination | null, "required">()(
@@ -2316,7 +2328,7 @@ export const IPC_ENDPOINTS = {
     getControlState: request<undefined, BrowserControlState>()("browser:get-control-state"),
     capturePreview: request<string, BrowserPreview>()("browser:capture-preview"),
     setVisible: request<BrowserVisibilityInput, void>()("browser:set-visible"),
-    startLiveView: request<string, void>()("browser:start-live-view"),
+    startLiveView: request<BrowserLiveViewStart, void>()("browser:start-live-view"),
     stopLiveView: request<undefined, void>()("browser:stop-live-view"),
     liveViewEvent: event<BrowserLiveViewEvent>()("browser:live-view-event"),
     displayState: event<BrowserDisplayState>()("browser:display-state-event"),
@@ -2597,8 +2609,10 @@ export const IPC_ENDPOINTS = {
     removeMember: request<string, void>()("host:remove-member"),
     listSessions: request<undefined, TeamSessionSummary[]>()("host:list-sessions"),
     revokeSession: request<string, void>()("host:revoke-session"),
-    getRemoteControlPolicy: request<undefined, RemoteControlPolicy>()("host:get-remote-control-policy"),
-    setRemoteControlPolicy: request<RemoteControlPolicy, RemoteControlPolicy>()("host:set-remote-control-policy"),
+    getRemoteControlPolicy: scopedQuery<RemoteControlPolicySettings, "required">()("host:get-remote-control-policy"),
+    setRemoteControlPolicy: scopedRequest<RemoteControlPolicy, RemoteControlPolicySettings, "required">()(
+      "host:set-remote-control-policy",
+    ),
     stopRemoteControl: request<undefined, HostStatus>()("host:stop-remote-control"),
     event: event<HostStatus>()("host:event"),
   },
@@ -2673,6 +2687,7 @@ export const IPC_GROUP_PATHS = {
   workflows: "workflows",
   crm: "crm",
   email: "email",
+  routineModels: "routineModels",
   routineResults: "routineResults",
   billing: "billing",
   referral: "referral",

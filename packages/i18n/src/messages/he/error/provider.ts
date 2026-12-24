@@ -354,6 +354,8 @@ export const messages = {
     "הספק הזה צריך IPv6, ו-IPv6 כבוי במחשב הזה. הפעל IPv6 ונסה שוב. ב-WSL, הסר את ipv6.disable=1 מ-.wslconfig והרץ wsl --shutdown.",
   "error.provider.windowsBlocked":
     "הגדרות האבטחה של Windows, כמו Smart App Control, מנעו מהספק הזה להתחיל. השתמש בספק אחר.",
+  "error.provider.windowsBlockedStart":
+    "ייתכן ש-Windows או תוכנת אבטחה במחשב שמריץ את OpenBot מנעו מ-{provider} להתחיל, למשל Smart App Control או אנטי-וירוס. יש לנסות שוב. אם זה נכשל שוב, יש להשתמש בספק אחר.",
   "error.provider.windowsBlockedUpdate":
     "Windows או תוכנת אבטחה במחשב הזה, כמו Smart App Control או אנטי-וירוס, חסמו קובץ של הגרסה החדשה של {provider}. OpenBot ממשיך להשתמש בגרסה הנוכחית.",
   "error.provider.opencodeDatabaseNewer":
@@ -632,6 +634,10 @@ export const messages = {
   "error.provider.acpSignInFailedReason": "ההתחברות לא הושלמה: {reason}",
   "error.provider.acpSignInNetwork":
     "ההתחברות לא הצליחה להגיע לשרת של הספק. בדקו את חיבור הרשת ואת הגדרות ה-DNS של המחשב שמריץ את OpenBot, ואז נסו שוב.",
+  "error.provider.cursorBrowserOpenFailed":
+    "Cursor לא הצליח לפתוח את דף ההתחברות בדפדפן שלך. בחרו „התחברות עם קוד” כדי לפתוח את הדף מ-OpenBot, או התחברו עם מפתח API של Cursor.",
+  "error.provider.cursorSignInUnfinished":
+    "ההתחברות ל-Cursor לא הסתיימה. נסו שוב. אם היא נכשלת שוב, ודאו ש-VPN או תוכנת אנטי-וירוס לא חוסמים את Cursor במחשב הזה.",
   "error.provider.acpSignOutFailed": "ההתנתקות לא הושלמה.",
   "error.provider.acpSignOutFailedReason": "ההתנתקות לא הושלמה: {reason}",
   "error.provider.acpSignInMethodMissing":
@@ -789,6 +795,8 @@ export const messages = {
     "OpenBot לא הצליח להתחבר לספק המודלים. יש לבדוק את חיבור הרשת של המחשב שמריץ את OpenBot ואז לנסות שוב.\n{detail}",
   "error.provider.piToolInvalid": "הכלי החזיר תוצאה לא תקינה.",
   "error.provider.piSignIn": "יש להשתמש ב-/login ב-Pi במחשב המארח. יש לסגור את Pi כשההתחברות הושלמה.",
+  "error.provider.piSetup":
+    "ל-Pi עדיין אין מודל. יש לפתוח את ספקים (הגדרות השרת > ספקים בשרת), לפתוח את „ספק מותאם אישית”, ללחוץ על „הוספה” ולהגדיר את „פועל על” ל-Pi. בשרת, בעלים או מנהל עושים זאת באפליקציית שולחן העבודה או באפליקציית הרשת. אפשר גם להשתמש ב-/login ב-Pi במחשב המארח. יש לסגור את Pi כשההתחברות הושלמה.",
   "error.provider.museBusy": "סשן Muse Code עסוק.",
   "error.provider.museStopped": "לקוח Muse Code אינו פועל.",
   "error.provider.museUnexpectedProvider": "Muse Code החזיר ספק מודלים לא צפוי.",
