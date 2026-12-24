@@ -82,6 +82,7 @@ const nextBatch = (threadId, turnId, step, batches, index = 0) => {
   const next = () => nextBatch(threadId, turnId, step, batches, index + 1);
   if (!batch) return finish(threadId, turnId);
   if (batch === "steer") return steerable.set(turnId, next);
+  if (batch === "release") return whenReleased(step, next);
   let open = batch.length;
   const done = () => {
     open -= 1;
@@ -572,6 +573,7 @@ interface TeammateMessage {
   newThreadTitle?: string;
   replyToMessageId?: string;
   expectsReply?: boolean;
+  paths?: string[];
 }
 
 async function checkTeammateThreads() {
@@ -835,7 +837,7 @@ async function checkTeammateThreads() {
   );
 }
 
-const sentMessage = z.object({ messageId: z.string(), thread: z.object({ taskId: z.string() }).optional() });
+const sentMessage = z.object({ messageId: z.string().optional(), thread: z.object({ taskId: z.string() }).optional() });
 
 async function checkRepeatedMessages() {
   const lead = await create("Repeater");
@@ -845,7 +847,8 @@ async function checkRepeatedMessages() {
     args: { recipientAgentIds: [worker.id], expectsReply: false, ...args },
   });
   const status = message({ text: "Status: ready." });
-  const run = async (step: string, batches: (ReturnType<typeof message>[] | "steer")[], beforeSteer = 0) => {
+  type Call = { tool: string; args: object };
+  const run = async (step: string, batches: (Call[] | "steer" | "release")[], pause?: () => Promise<unknown>) => {
     writeFileSync(planFile, JSON.stringify({ ...JSON.parse(readFileSync(planFile, "utf8")), [step]: batches }));
     const results = (count: number) =>
       waitFor(`${count} ${step} tool results`, () => {
@@ -853,11 +856,11 @@ async function checkRepeatedMessages() {
         return found.length >= count ? found : null;
       });
     await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: `STEP:${step}` }, PERSON));
-    if (beforeSteer > 0) {
-      await results(beforeSteer);
-      await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Ask once more." }, PERSON));
+    if (pause) {
+      await results(1);
+      await pause();
     }
-    const calls = batches.flatMap((batch) => (batch === "steer" ? [] : batch));
+    const calls = batches.flatMap((batch) => (typeof batch === "string" ? [] : batch));
     const entries = await results(calls.length);
     await idle(lead.id);
     await idle(worker.id);
@@ -866,7 +869,7 @@ async function checkRepeatedMessages() {
       return sentMessage.parse(JSON.parse(entry.result.contentItems[0]?.text ?? ""));
     });
   };
-  const ids = (sent: { messageId: string }[]) => sent.map(({ messageId }) => messageId);
+  const ids = (sent: { messageId?: string | undefined }[]) => sent.map(({ messageId }) => messageId);
   const received = (text: string) =>
     agents
       .listQueue(worker.id)
@@ -896,14 +899,52 @@ async function checkRepeatedMessages() {
     again.join(),
   );
   const proceed = message({ text: "Continue." });
-  const steered = ids(await run("repeat-steered", [[proceed], "steer", [proceed]], 1));
+  const steered = ids(
+    await run("repeat-steered", [[proceed], "steer", [proceed]], () =>
+      runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Ask once more." }, PERSON)),
+    ),
+  );
   pass(
     "The same message is sent again after a new message joins the turn",
     steered[0] !== steered[1] && received("Continue.") === 2,
     steered.join(),
   );
-  const start = (newThreadTitle: string) =>
-    message({ text: "Check the prices.", newThreadTitle, expectsReply: undefined });
+
+  const reportFile = join(root, "report.md");
+  await writeFile(reportFile, "Draft.");
+  const attachment = message({ text: "The report is attached.", paths: [reportFile] });
+  const attached = ids(
+    await run("repeat-file", [[attachment, attachment], "release", [attachment]], async () => {
+      await writeFile(reportFile, "Final report.");
+      await writeFile(`${releasePrefix}repeat-file`, "");
+    }),
+  );
+  pass(
+    "A message with a changed file is sent again, and one with the same file is not",
+    attached[0] === attached[1] && attached[1] !== attached[2] && received("The report is attached.") === 2,
+    attached.join(),
+  );
+
+  const held = message({ text: "STEP:held-stopped-work", expectsReply: true });
+  const stop = { tool: "interrupt_agent", args: { agentId: worker.id } };
+  const resent = ids(
+    await run("repeat-stopped", [[held], "release", [stop], [held]], async () => {
+      await waitFor("the teammate to start", () =>
+        agents
+          .listQueue(worker.id)
+          .deliveries.some((delivery) => delivery.text === held.args.text && delivery.status === "running"),
+      );
+      await writeFile(`${releasePrefix}repeat-stopped`, "");
+      await waitFor(
+        "the request to go out again",
+        () => toolLogs().filter((item) => item.step === "repeat-stopped").length === 3,
+      );
+      await writeFile(`${releasePrefix}held-stopped-work`, "");
+    }),
+  );
+  pass("A request that the agent stopped is sent again", resent[0] !== resent[2], resent.join());
+
+  const start = (newThreadTitle: string) => message({ text: "Check the prices.", newThreadTitle, expectsReply: true });
   const started = await run("repeat-thread", [[start("Prices"), start("Prices"), start("Prices")], [start("Costs")]]);
   const titles = agents
     .listTasks(worker.id)

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
@@ -75,6 +75,7 @@ import type {
   CreateAgentInput,
   McpServerConfig,
   PasswordManagerId,
+  QueueDeliveryStatus,
   QueuedMessageReceipt,
   SidebarLayoutSnapshot,
   UpdateAgentInput,
@@ -758,6 +759,7 @@ export interface OpenBotToolRouterHooks {
   interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
   storedActivity(): ReadonlyMap<string, number>;
+  turnStoppedByAgent(turnId: string): boolean;
   turnUnfinished(turnId: string): boolean;
   requestsBehindSelfStartedTurn(agentId: string, turnId: string): readonly DeliveryContext[];
   startedTask(turnId: string): void;
@@ -5867,25 +5869,20 @@ export class OpenBotToolRouter {
         .remoteRequesterIds(channelId, senderAgentId, params.turnId)
         .pipe(toToolOperationFailed);
       const text = args.text;
-      const { receipt, repeated } = yield* this.#enqueueMessageOnce(
-        messageSendIdempotencyKey(params, senderAgentId, {
-          channelId,
+      const fileVersions = yield* sentFileVersions(paths);
+      const messageKey = this.#messageSendKey(params, senderAgentId, { channelId, text, paths, fileVersions });
+      const { receipt, repeated } = yield* this.#enqueueMessageOnce(messageKey, (idempotencyKey) =>
+        this.#mailbox.enqueue({
+          sender: { kind: "agent", agentId: senderAgentId },
+          senderChannelId: this.#channels.store.parentId(channelId),
+          ...(requesterIds.length > 0 ? { requesterIds } : {}),
+          recipientAgentIds: [senderAgentId],
           text,
-          paths,
-          turnDeliveryIds: this.#turnDeliveryIds(senderAgentId, params.turnId),
+          sourcePaths: paths,
+          replyToMessageId: null,
+          expectsReply: false,
+          idempotencyKey,
         }),
-        (idempotencyKey) =>
-          this.#mailbox.enqueue({
-            sender: { kind: "agent", agentId: senderAgentId },
-            senderChannelId: this.#channels.store.parentId(channelId),
-            ...(requesterIds.length > 0 ? { requesterIds } : {}),
-            recipientAgentIds: [senderAgentId],
-            text,
-            sourcePaths: paths,
-            replyToMessageId: null,
-            expectsReply: false,
-            idempotencyKey,
-          }),
       );
       if (repeated) return openBotToolResult({ ...receipt, note: OWN_CHAT_NOTE_SENT });
       const deliveries = yield* this.#steerDeliveries(receipt.deliveries);
@@ -5895,11 +5892,22 @@ export class OpenBotToolRouter {
     Effect.uninterruptible,
   );
 
-  #turnDeliveryIds(agentId: string, turnId: string): string[] {
-    return this.#mailbox
-      .findDeliveriesByTurn(agentId, turnId)
+  #messageSendKey(params: DynamicToolCallParams, senderAgentId: string, content: SentMessageContent): string {
+    const turnDeliveryIds = this.#mailbox
+      .findDeliveriesByTurn(senderAgentId, params.turnId)
       .map(({ delivery }) => delivery.id)
       .sort();
+    for (let attempt = 0; ; attempt += 1) {
+      const key = messageSendIdempotencyKey(params, senderAgentId, { ...content, turnDeliveryIds, attempt });
+      const sent = this.#mailbox.receiptForKey(key);
+      if (!sent?.deliveries.every(({ id, status }) => this.#deliveryStopped(id, status))) return key;
+    }
+  }
+
+  #deliveryStopped(deliveryId: string, status: QueueDeliveryStatus): boolean {
+    if (STOPPED_DELIVERY_STATUSES.has(status)) return true;
+    const turnId = this.#mailbox.getDelivery(deliveryId)?.delivery.turnId;
+    return !!turnId && this.#hooks.turnStoppedByAgent(turnId);
   }
 
   #enqueueMessageOnce(
@@ -6068,14 +6076,15 @@ export class OpenBotToolRouter {
           : null;
       const messaging = this.#mailbox.answerReturn(answeredRequestIds, recipientValues, senderAgentId);
       const text = params.arguments.text;
-      const messageKey = messageSendIdempotencyKey(params, senderAgentId, {
+      const fileVersions = yield* sentFileVersions(paths);
+      const messageKey = this.#messageSendKey(params, senderAgentId, {
         recipientAgentIds: [...recipientValues].sort(),
         text,
         paths,
+        fileVersions,
         replyTo,
         expectsReply: expectsReply ?? null,
         newThreadTitle: newThreadTitle ?? null,
-        turnDeliveryIds: this.#turnDeliveryIds(senderAgentId, params.turnId),
       });
       const enqueue = (laneTaskId: string | undefined) =>
         this.#enqueueMessageOnce(messageKey, (idempotencyKey) =>
@@ -6149,6 +6158,30 @@ function sendsOnlyToSelf(args: unknown, senderAgentId: string): boolean {
 
 const OWN_CHAT_NOTE_SENT =
   "OpenBot sent the note to your main chat for the user to read. It starts no task and gets no reply. Do not wait. If the person asked for a new task thread there, tell them what to type in your main chat to start it. Otherwise continue the channel work here.";
+
+const STOPPED_DELIVERY_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["failed", "interrupted", "cancelled"]);
+
+const sentFileVersions = (paths: readonly string[]) =>
+  Effect.forEach(
+    paths,
+    (path) =>
+      attachmentCall(() => stat(path, { bigint: true })).pipe(
+        Effect.map(({ size, mtimeNs }) => `${size}:${mtimeNs}`),
+        Effect.orElseSucceed(() => null),
+      ),
+    { concurrency: "unbounded" },
+  );
+
+interface SentMessageContent {
+  text: string;
+  paths: string[];
+  fileVersions: (string | null)[];
+  channelId?: string;
+  recipientAgentIds?: string[];
+  replyTo?: string | null;
+  expectsReply?: boolean | null;
+  newThreadTitle?: string | null;
+}
 
 type EnqueuedMessage = { receipt: QueuedMessageReceipt; repeated: boolean };
 

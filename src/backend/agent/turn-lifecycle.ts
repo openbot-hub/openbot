@@ -945,6 +945,10 @@ export class TurnLifecycle {
     this.#openBotStops.set(turnId, "agent");
   }
 
+  isStoppedByAgent(turnId: string): boolean {
+    return this.#openBotStops.get(turnId) === "agent";
+  }
+
   forgetOpenBotStop(turnId: string): void {
     this.#openBotStops.delete(turnId);
   }
