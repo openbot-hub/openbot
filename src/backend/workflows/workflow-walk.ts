@@ -296,6 +296,20 @@ export function agentFileInputs(
   return [...new Set(files.map((file) => file.attachmentId))];
 }
 
+const GIVEN_TEXT_KINDS: ReadonlySet<WorkflowNode["kind"]> = new Set(["trigger", "prompt"]);
+
+export function outputWaitsForText(graph: WorkflowGraph, node: WorkflowNode): boolean {
+  if (fieldText(node, "message").trim()) return true;
+  const kinds = new Map(graph.nodes.map((other) => [other.id, other.kind]));
+  return textEdges(
+    kinds,
+    graph.edges.filter((edge) => edge.to === node.id),
+  ).some((edge) => {
+    const kind = kinds.get(edge.from);
+    return kind !== undefined && !GIVEN_TEXT_KINDS.has(kind);
+  });
+}
+
 export interface StepRecord {
   settings: WorkflowFields;
   sources: WorkflowStepSource[];

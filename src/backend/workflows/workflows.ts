@@ -215,6 +215,7 @@ import {
   mediaVoice,
   modelStepPrompt,
   nextActions,
+  outputWaitsForText,
   runScope,
   soloInputs,
   stepInputText,
@@ -932,18 +933,17 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const outputFiles = Effect.fn("Workflows.outputFiles")(function* (step: StoredWorkflowStep) {
           const found = stepGraph(step, step.runId ? runs.run(step.runId) : null);
           const attachmentIds = found ? agentFileInputs(found.graph, step.nodeId, found.latest) : [];
-          if (attachmentIds.length > INPUT_LIMITS.attachments)
-            return Result.fail(sourceText("error.backend.attachLimit", { limit: INPUT_LIMITS.attachments }));
           const files: MessagingAnswerFile[] = [];
-          const missing: string[] = [];
+          const unsent: string[] = [];
           for (const attachmentId of attachmentIds) {
             const file = dependencies.attachmentFile
               ? yield* dependencies.attachmentFile(attachmentId).pipe(Effect.orElseSucceed(() => null))
               : null;
-            if (file) files.push(file);
-            else if (found) missing.push(outputInputName(found.graph, found.latest, attachmentId));
+            if (file && files.length < INPUT_LIMITS.attachments) files.push(file);
+            else if (file) unsent.push(file.name);
+            else if (found) unsent.push(outputInputName(found.graph, found.latest, attachmentId));
           }
-          return Result.succeed({ files, missing });
+          return { files, unsent };
         });
 
         const postOutput = (output: WorkflowOutputDelivery, inputs: OutputFiles) =>
@@ -951,8 +951,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             .post(output.connectionId, output.placeId, output.text, inputs.files)
             .pipe(
               Effect.map((result) =>
-                "posted" in result && inputs.missing.length > 0
-                  ? { ...result, skippedFiles: [...(result.skippedFiles ?? []), ...inputs.missing] }
+                "posted" in result && inputs.unsent.length > 0
+                  ? { ...result, skippedFiles: [...(result.skippedFiles ?? []), ...inputs.unsent] }
                   : result,
               ),
             );
@@ -964,16 +964,17 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             settle(step, { status: "failed", error: sourceText("error.workflow.outputPlaceMissing") });
             return;
           }
-          const files = yield* outputFiles(step);
-          if (Result.isFailure(files)) {
-            settle(step, { status: "failed", error: files.failure });
+          const text = step.input.trim() ? resultText(titleOf(step.workflowId), step.input) : "";
+          const graph = stepGraph(step, step.runId ? runs.run(step.runId) : null)?.graph;
+          if (!text && graph && outputWaitsForText(graph, node)) {
+            settle(step, { status: "done", output: "" });
             return;
           }
-          const text = step.input.trim() ? resultText(titleOf(step.workflowId), step.input) : "";
-          if (!text && files.success.files.length === 0) {
+          const inputs = yield* outputFiles(step);
+          if (!text && inputs.files.length === 0) {
             settle(
               step,
-              files.success.missing.length > 0
+              inputs.unsent.length > 0
                 ? { status: "failed", error: sourceText("error.workflow.mediaInputMissing") }
                 : { status: "done", output: "" },
             );
@@ -985,7 +986,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           }
           runs.addOutput({ stepId: step.id, connectionId, placeId, text }, now());
           const output = runs.output(step.id);
-          if (output) yield* startPost(step, output, postOutput(output, files.success));
+          if (output) yield* startPost(step, output, postOutput(output, inputs));
         });
 
         const sendChannelNote = Effect.fn("Workflows.sendChannelNote")(function* (
@@ -1315,17 +1316,12 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           if (node && fieldText(node, "target") === "channel") {
             const output = runs.output(step.id);
             if (output?.status !== "pending") return yield* resumeOutput(step);
-            const files = yield* outputFiles(step);
-            const error = Result.isFailure(files)
-              ? files.failure
-              : !output.text && files.success.files.length === 0
-                ? sourceText("error.workflow.mediaInputMissing")
-                : null;
-            if (Result.isFailure(files) || error) {
+            const inputs = yield* outputFiles(step);
+            if (!output.text && inputs.files.length === 0) {
               runs.endOutput(step.id, "failed", null, now());
-              return settle(step, { status: "failed", error });
+              return settle(step, { status: "failed", error: sourceText("error.workflow.mediaInputMissing") });
             }
-            return yield* resumeOutput(step, postOutput(output, files.success));
+            return yield* resumeOutput(step, postOutput(output, inputs));
           }
           if (!node || fieldText(node, "target") !== "github") return yield* resumeOutput(step);
           yield* sendGitHub(step, node, run);
@@ -3059,7 +3055,7 @@ function emailOutputError(reason: WorkflowEmailFailure): string {
 
 interface OutputFiles {
   files: readonly MessagingAnswerFile[];
-  missing: readonly string[];
+  unsent: readonly string[];
 }
 
 function outputInputName(

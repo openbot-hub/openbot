@@ -3,9 +3,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { WorkflowGraph, WorkflowNode, WorkflowStep } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { ROUTINE_NO_UPDATE_MARKER } from "../src/backend/agent/routine-quiet-runs";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { MessagingPostFailure } from "../src/backend/messaging/messaging-threads";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -39,6 +41,10 @@ let answer: "posted" | MessagingPostFailure | "hang" = "posted";
 let postStarted = false;
 let skipped: string[] = [];
 const library = new Set(["picture-file", "late-file"]);
+const MANY_FILES = Array.from({ length: INPUT_LIMITS.attachments + 2 }, (_, index) => `file-${index + 1}`);
+for (const fileId of MANY_FILES) library.add(fileId);
+let agentAnswer = "";
+let deliveries = 0;
 
 const graphOf = (text: string, output: WorkflowNode["fields"]): WorkflowGraph => ({
   nodes: [
@@ -62,6 +68,38 @@ const pictureGraph = (text: string | null, fileId: string): WorkflowGraph => ({
   strokes: [],
 });
 
+const afterGraph = (source: WorkflowNode, branch?: "yes"): WorkflowGraph => ({
+  nodes: [
+    { id: "prompt", kind: "prompt", at: { x: -300, y: 0 }, fields: { text: "Look for news." } },
+    source,
+    { id: "picture", kind: "asset", at: { x: 0, y: 200 }, fields: { fileId: "picture-file" } },
+    { id: "output", kind: "output", at: { x: 300, y: 0 }, fields: { target: "channel", ...toPlace } },
+  ],
+  edges: [
+    { id: "ask", from: "prompt", to: source.id, type: "text" },
+    { id: "answer", from: source.id, to: "output", type: "text", ...(branch ? { branch } : {}) },
+    { id: "picture-edge", from: "picture", to: "output", type: "image" },
+  ],
+  strokes: [],
+});
+const manyFilesGraph: WorkflowGraph = {
+  nodes: [
+    { id: "prompt", kind: "prompt", at: { x: 0, y: 0 }, fields: { text: "All files." } },
+    ...MANY_FILES.map((fileId, index) => ({
+      id: fileId,
+      kind: "asset" as const,
+      at: { x: 0, y: 200 * (index + 1) },
+      fields: { fileId },
+    })),
+    { id: "output", kind: "output", at: { x: 300, y: 0 }, fields: { target: "channel", ...toPlace } },
+  ],
+  edges: [
+    { id: "edge", from: "prompt", to: "output", type: "text" },
+    ...MANY_FILES.map((fileId) => ({ id: `${fileId}-edge`, from: fileId, to: "output", type: "file" as const })),
+  ],
+  strokes: [],
+};
+
 const directory = await mkdtemp(join(tmpdir(), "openbot-workflow-output-"));
 let database = new OpenBotDatabase(directory);
 let service: WorkflowsHandle | null = null;
@@ -74,11 +112,12 @@ async function open() {
       runs: new WorkflowRunStore({ database }),
       github: new WorkflowGitHubStore({ database }),
       githubApp: () => null,
-      delivery: () => null,
-      turnAnswer: () => null,
-      sendHandoff: () => Effect.fail({ cause: new Error("No agent step runs in this test.") }),
+      delivery: () => ({ status: "completed", turnId: "turn", error: null }),
+      turnAnswer: () => agentAnswer,
+      sendHandoff: () => Effect.sync(() => `delivery-${++deliveries}`),
       stopDelivery: () => Effect.void,
-      generateText: () => Effect.fail({ message: "No model step runs in this test." }),
+      generateText: ({ prompt }) =>
+        prompt.includes("Is it urgent?") ? Effect.succeed("no") : Effect.fail({ message: "The model step fails." }),
       notify: () => {},
       connectionOn: (connectionId) =>
         database.connection
@@ -87,7 +126,11 @@ async function open() {
       attachmentFile: (attachmentId) =>
         Effect.succeed(
           library.has(attachmentId)
-            ? { name: "menu.png", path: join(directory, "menu.png"), mimeType: "image/png" }
+            ? {
+                name: attachmentId.startsWith("file-") ? `${attachmentId}.png` : "menu.png",
+                path: join(directory, "menu.png"),
+                mimeType: "image/png",
+              }
             : null,
         ),
       post: (connectionId, placeId, markdown, files) =>
@@ -292,6 +335,83 @@ try {
       step.error === sourceText("error.workflow.mediaInputMissing") &&
       report.posts.length === postsLost,
     step,
+  );
+
+  const news = afterGraph({
+    id: "agent",
+    kind: "agent",
+    at: { x: 0, y: 0 },
+    fields: { agentId: "agent-news", task: "Report the news." },
+  });
+  const agentNews = await workflowWith(workflows, "News", news);
+  agentAnswer = "Two new items.";
+  let newsRun = await runOnce(workflows, agentNews);
+  await runCauseEffect(workflows.sweep());
+  step = await outputStep(workflows, newsRun.id, ended);
+  check(
+    "an agent's answer goes to the place with the picture",
+    step.status === "done" &&
+      report.posts.at(-1)?.markdown === "**News**\n\nTwo new items." &&
+      report.posts.at(-1)?.files.join() === "menu.png",
+    { step, post: report.posts.at(-1) },
+  );
+
+  agentAnswer = ROUTINE_NO_UPDATE_MARKER;
+  let postsQuiet = report.posts.length;
+  newsRun = await runOnce(workflows, agentNews);
+  await runCauseEffect(workflows.sweep());
+  step = await outputStep(workflows, newsRun.id, ended);
+  check(
+    "an agent with nothing to report posts no picture",
+    step.status === "done" && step.output === "" && report.posts.length === postsQuiet,
+    { step, posts: report.posts.slice(postsQuiet) },
+  );
+
+  const checked = afterGraph(
+    {
+      id: "condition",
+      kind: "condition",
+      at: { x: 0, y: 0 },
+      fields: { rule: "Is it urgent?" },
+    },
+    "yes",
+  );
+  const model = afterGraph({ id: "llm", kind: "llm", at: { x: 0, y: 0 }, fields: { prompt: "Write the post." } });
+  for (const [title, graph] of [
+    ["Condition", checked],
+    ["Failed text", model],
+  ] as const) {
+    postsQuiet = report.posts.length;
+    step = await outputStep(
+      workflows,
+      (await runOnce(workflows, await workflowWith(workflows, title, graph))).id,
+      ended,
+    );
+    check(
+      `${title}: a picture does not go out when its text step gave no text`,
+      step.status === "done" && report.posts.length === postsQuiet,
+      { step, posts: report.posts.slice(postsQuiet) },
+    );
+  }
+
+  const blank = await workflowWith(workflows, "Blank prompt", pictureGraph("  ", "picture-file"));
+  step = await outputStep(workflows, (await runOnce(workflows, blank)).id, ended);
+  check(
+    "a picture next to a blank prompt is sent alone",
+    step.status === "done" && report.posts.at(-1)?.markdown === "" && report.posts.at(-1)?.files.join() === "menu.png",
+    { step, post: report.posts.at(-1) },
+  );
+
+  const many = await workflowWith(workflows, "Many files", manyFilesGraph);
+  step = await outputStep(workflows, (await runOnce(workflows, many)).id, ended);
+  check(
+    "more files than one post can hold leave the text sent and name the rest",
+    step.status === "done" &&
+      step.output ===
+        `All files.\n\n${sourceText("status.messaging.filesSkipped", { names: "file-11.png, file-12.png" })}` &&
+      report.posts.at(-1)?.markdown === "**Many files**\n\nAll files." &&
+      report.posts.at(-1)?.files.length === INPUT_LIMITS.attachments,
+    { step, post: report.posts.at(-1) },
   );
 
   answer = "not-running";
