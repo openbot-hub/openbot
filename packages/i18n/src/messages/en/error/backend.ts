@@ -669,6 +669,11 @@ export const messages = defineMessages("error.backend", {
     "The field is hidden, so nothing was typed. Click the control that shows it, such as the row or button around it, take a fresh snapshot, then type again.",
   "error.backend.browserTypingTargetNotFocusable":
     "The field cannot take focus now, so nothing was typed. It can be disabled or behind an open dialog. Take a fresh snapshot.",
+  "error.backend.browserTypingValueRefused":
+    "The field did not accept the text, so nothing was typed. Use the format {format}.",
+  "error.backend.browserTypingReadOnly": "The field is read-only, so nothing was typed.",
+  "error.backend.browserTypingValueChanged":
+    "The page changed the value after it was entered. Read the value of the field before you continue.",
   "error.backend.browserTargetNoMatch":
     "No element matches {target}. If the element is hidden, click the control that shows it first.",
   "error.backend.mcpServerHttpCredentials": "The server answered {status}. Check the API key or other credentials.",

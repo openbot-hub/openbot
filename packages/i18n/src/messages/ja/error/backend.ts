@@ -662,6 +662,11 @@ export const messages = {
   "error.backend.browserInputProtected": "認証中はブラウザーへの入力が保護されています。",
   "error.backend.browserScreenshotViewportCut":
     "キャプチャ中にブラウザービューのサイズが変わったため、スクリーンショットにエミュレートしたビューポート全体を表示できませんでした。もう一度スクリーンショットを撮ってください。",
+  "error.backend.browserTypingValueRefused":
+    "フィールドがテキストを受け付けなかったため、何も入力されませんでした。{format} の形式を使ってください。",
+  "error.backend.browserTypingReadOnly": "フィールドは読み取り専用のため、何も入力されませんでした。",
+  "error.backend.browserTypingValueChanged":
+    "入力後にページが値を変更しました。続ける前にフィールドの値を確認してください。",
   "error.backend.mcpServerHttpCredentials":
     "サーバーは {status} を返しました。API キーまたはその他の認証情報を確認してください。",
   "error.backend.mcpServerHttpUrl":

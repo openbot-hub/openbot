@@ -660,6 +660,11 @@ export const messages = {
   "error.backend.browserInputProtected": "L’input del browser è protetto durante l’autenticazione.",
   "error.backend.browserScreenshotViewportCut":
     "Lo screenshot non ha potuto mostrare tutta l’area di visualizzazione emulata, perché la vista del browser ha cambiato dimensione durante l’acquisizione. Fai di nuovo lo screenshot.",
+  "error.backend.browserTypingValueRefused":
+    "Il campo non ha accettato il testo, quindi non è stato digitato nulla. Usa il formato {format}.",
+  "error.backend.browserTypingReadOnly": "Il campo è di sola lettura, quindi non è stato digitato nulla.",
+  "error.backend.browserTypingValueChanged":
+    "La pagina ha modificato il valore dopo l’inserimento. Leggi il valore del campo prima di continuare.",
   "error.backend.mcpServerHttpCredentials":
     "Il server ha risposto con {status}. Verifica la chiave API o le altre credenziali.",
   "error.backend.mcpServerHttpUrl":

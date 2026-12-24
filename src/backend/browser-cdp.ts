@@ -128,6 +128,7 @@ import {
   waitForLoading,
 } from "./browser-navigation";
 import { BrowserPageRequests } from "./browser-page-requests";
+import { ENTER_PICKER_VALUE_FUNCTION, isDateText, pickerValueEntered } from "./browser-picker-fields";
 import { guardedPress } from "./browser-press-guard";
 import { createFramePacer } from "./browser-screencast-pacing";
 import {
@@ -1665,6 +1666,24 @@ export class BrowserCdpEngine {
             }),
           ),
         );
+        const submit = Effect.gen(function* () {
+          if (options.submit !== true) return;
+          yield* checkFocus("error.backend.browserTypingSubmitSkipped");
+          const total = [...text].length;
+          yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, total, total));
+          yield* dispatchShortcut(send, "Enter", resolved.sessionId);
+        });
+        if (mode === "replace" || text !== "") {
+          yield* browserSync(() => assertBeforeDeadline(deadline));
+          const outcome = yield* this.#callOnNode(
+            send,
+            targetNodeId,
+            ENTER_PICKER_VALUE_FUNCTION,
+            [text],
+            resolved.sessionId,
+          );
+          if (yield* pickerValueEntered(outcome)) return yield* submit;
+        }
         const useEndKey = yield* this.#callOnNode(
           send,
           resolved.backendNodeId,
@@ -1721,12 +1740,7 @@ export class BrowserCdpEngine {
                 Effect.andThen(checkFocus("error.backend.browserTypingFocusMovedWhileTyping")),
               ),
           });
-        if (options.submit === true) {
-          yield* checkFocus("error.backend.browserTypingSubmitSkipped");
-          const total = [...text].length;
-          yield* browserSync(() => assertTypingProgressBeforeDeadline(deadline, total, total));
-          yield* dispatchShortcut(send, "Enter", resolved.sessionId);
-        }
+        yield* submit;
       }),
     );
   });
@@ -1847,7 +1861,8 @@ export class BrowserCdpEngine {
         if (field) return yield* this.#insertAtFocus(send, field, typed, submit, deadline, onDispatch);
         onDispatch?.();
         let sent = 0;
-        const pieces = focusedTextPieces(typed);
+        const entered = isDateText(typed) && (yield* this.#enterPickerValueAtFocus(send, typed));
+        const pieces = entered ? [] : focusedTextPieces(typed);
         for (const [index, piece] of pieces.entries()) {
           const richText = piece.combining ? yield* this.#focusedRichText(send) : undefined;
           if (richText) {
@@ -1871,6 +1886,19 @@ export class BrowserCdpEngine {
         }
       }),
     );
+  });
+
+  readonly #enterPickerValueAtFocus = Effect.fn("BrowserCdp.enterPickerValueAtFocus")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    text: string,
+  ) {
+    const { contextId, sessionId } = yield* this.#focusedWorld(send);
+    const expression = `(() => {${FOCUSED_SELECTION}
+      return active ? (${ENTER_PICKER_VALUE_FUNCTION}).call(active, ${JSON.stringify(text)}) : null;
+    })()`;
+    const entry = yield* send("Runtime.evaluate", { expression, contextId, returnByValue: true }, sessionId);
+    return yield* pickerValueEntered(recordValue(entry.result)?.value);
   });
 
   readonly #focusedRichText = Effect.fn("BrowserCdp.focusedRichText")(function* (

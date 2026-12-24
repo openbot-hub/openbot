@@ -642,6 +642,10 @@ export const messages = {
   "error.backend.browserInputProtected": "Wprowadzanie w przeglądarce jest chronione podczas uwierzytelniania.",
   "error.backend.browserScreenshotViewportCut":
     "Zrzut ekranu nie mógł pokazać całego emulowanego obszaru widoku, ponieważ widok przeglądarki zmienił rozmiar podczas przechwytywania. Zrób zrzut ekranu ponownie.",
+  "error.backend.browserTypingValueRefused": "Pole nie przyjęło tekstu, więc nic nie wpisano. Użyj formatu {format}.",
+  "error.backend.browserTypingReadOnly": "Pole jest tylko do odczytu, więc nic nie wpisano.",
+  "error.backend.browserTypingValueChanged":
+    "Strona zmieniła wartość po jej wprowadzeniu. Odczytaj wartość pola, zanim przejdziesz dalej.",
   "error.backend.mcpServerHttpCredentials":
     "Serwer odpowiedział {status}. Sprawdź klucz API lub inne dane uwierzytelniające.",
   "error.backend.mcpServerHttpUrl":

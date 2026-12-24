@@ -621,6 +621,11 @@ export const messages = {
   "error.backend.browserInputProtected": "인증 중에는 브라우저 입력이 보호돼요.",
   "error.backend.browserScreenshotViewportCut":
     "캡처 중에 브라우저 보기 크기가 바뀌어서 스크린샷에 에뮬레이션된 뷰포트 전체를 표시하지 못했어요. 스크린샷을 다시 찍어 주세요.",
+  "error.backend.browserTypingValueRefused":
+    "필드가 텍스트를 받아들이지 않아 아무것도 입력되지 않았습니다. {format} 형식을 사용하세요.",
+  "error.backend.browserTypingReadOnly": "필드가 읽기 전용이라 아무것도 입력되지 않았습니다.",
+  "error.backend.browserTypingValueChanged":
+    "값을 입력한 후 페이지가 값을 변경했습니다. 계속하기 전에 필드 값을 확인하세요.",
   "error.backend.mcpServerHttpCredentials": "서버가 {status}(으)로 응답했어요. API 키나 다른 자격 증명을 확인하세요.",
   "error.backend.mcpServerHttpUrl":
     "서버가 {status}(으)로 응답했어요. URL을 확인하세요. 링크가 잘못되었거나 만료되었거나 삭제되었을 수 있어요.",

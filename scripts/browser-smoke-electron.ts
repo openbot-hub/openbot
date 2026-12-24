@@ -29,6 +29,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type DynamicToolResult, getString, TEXT_ONLY_MODEL_IMAGE_NOTE } from "../src/backend/protocol";
 import { hiddenCodeFieldPage, runHiddenCodeFieldScenario } from "./browser-hidden-code-field";
 import { answerLateDraw, runLateDrawScenario } from "./browser-late-draw";
+import { runPickerFieldScenario } from "./browser-picker-fields";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
 import { answerSiteData, runSiteDataRestartScenario, runSiteDataScenario } from "./browser-site-data";
 import { waitForPresentedFrame } from "./browser-smoke-frames";
@@ -783,6 +784,7 @@ const SCENARIOS = [
   "select-postback",
   "file-input-pages",
   "hidden-code-field",
+  "picker-fields",
   "no-scripts",
   "late-draw",
   "upload-quota",
@@ -905,6 +907,8 @@ async function main(): Promise<void> {
           await runFileInputPagesScenario(browser, origin, temporaryRoot);
         } else if (scenario === "hidden-code-field") {
           await runHiddenCodeFieldScenario(browser, origin);
+        } else if (scenario === "picker-fields") {
+          await runPickerFieldScenario(browser, origin);
         } else if (scenario === "late-draw") {
           await runLateDrawScenario(browser, origin);
         } else if (scenario === "site-data") {
@@ -1020,6 +1024,7 @@ async function main(): Promise<void> {
     await runSelectPostbackScenario(browser, origin);
     await runFileInputPagesScenario(browser, origin, temporaryRoot);
     await runHiddenCodeFieldScenario(browser, origin);
+    await runPickerFieldScenario(browser, origin);
     await runStalledOpenScenario(browser, origin);
     const v2Tab = await runCauseEffect(browser.open(`${origin}/v2`, "smoke-thread", "smoke-bot"));
     const v2Contents = webContents
