@@ -184,6 +184,7 @@ export class ContextCompaction {
   readonly #display = new Map<string, Omit<AgentContextState, "agentId" | "threadId">>();
   readonly #awaitingPostCompaction = new Set<string>();
   readonly #usageWhileCompacting = new Map<string, NonNullable<AgentContextState["usage"]>>();
+  readonly #providerLimits = new Map<string, number>();
   readonly #estimating = new Set<string>();
   readonly #durations = new Map<string, number>();
   readonly #changed: () => void;
@@ -246,7 +247,7 @@ export class ContextCompaction {
               agentId: agent.id,
               threadId: agent.threadId,
               ...display,
-              usage: this.#currentUsage(display.usage, agent.provider),
+              usage: this.#currentUsage(session.externalSessionId, display.usage, agent.provider),
             },
           ]
         : [];
@@ -257,9 +258,13 @@ export class ContextCompaction {
     if (this.#display.size > 0) this.#scheduleUsageChange();
   }
 
-  #currentUsage(usage: AgentContextState["usage"], provider: AgentClient["provider"]): AgentContextState["usage"] {
+  #currentUsage(
+    threadId: string,
+    usage: AgentContextState["usage"],
+    provider: AgentClient["provider"],
+  ): AgentContextState["usage"] {
     return usage && usage.autoCompactAt !== null
-      ? { ...usage, autoCompactAt: this.autoCompactAt(provider, usage.windowTokens) }
+      ? { ...usage, autoCompactAt: this.autoCompactAt(threadId, provider, usage.windowTokens) }
       : usage;
   }
 
@@ -278,7 +283,7 @@ export class ContextCompaction {
         const usage =
           display.usage && this.#providers.lastCompactionMode(agent) === "handoff"
             ? { ...display.usage, autoCompactAt: null }
-            : this.#currentUsage(display.usage, agent.provider);
+            : this.#currentUsage(session?.externalSessionId ?? threadId, display.usage, agent.provider);
         return [{ agentId, threadId, usage, compaction: display.compaction }];
       })
       .slice(0, Math.max(agents.size, AGENT_LIST_LIMIT_WITHOUT_LARGE_LISTS) * INPUT_LIMITS.agentTasks);
@@ -461,11 +466,18 @@ export class ContextCompaction {
     return [...held];
   }
 
-  autoCompactAt(provider: AgentClient["provider"], contextWindow: number): number {
-    const size = this.#compactionSize(provider);
-    return size === null || contextWindow <= 0
-      ? CONTEXT_COMPACTION_THRESHOLD
-      : Math.min(CONTEXT_COMPACTION_THRESHOLD, size / contextWindow);
+  noteProviderLimit(threadId: string, tokens: number | null | undefined): void {
+    if (tokens === undefined || tokens === (this.#providerLimits.get(threadId) ?? null)) return;
+    if (tokens === null) this.#providerLimits.delete(threadId);
+    else this.#providerLimits.set(threadId, tokens);
+    if (this.#display.has(threadId)) this.#scheduleUsageChange();
+  }
+
+  autoCompactAt(threadId: string, provider: AgentClient["provider"], contextWindow: number): number {
+    if (contextWindow <= 0) return CONTEXT_COMPACTION_THRESHOLD;
+    const size = this.#compactionSize(provider) ?? contextWindow;
+    const providerLimit = this.#providerLimits.get(threadId) ?? contextWindow;
+    return Math.min(CONTEXT_COMPACTION_THRESHOLD, size / contextWindow, providerLimit / contextWindow);
   }
 
   updateBudget(threadId: string, params: unknown, agentId?: string, client?: AgentClient): void {
@@ -909,6 +921,7 @@ export class ContextCompaction {
     this.#durations.delete(threadId);
     this.#awaitingPostCompaction.delete(threadId);
     this.#usageWhileCompacting.delete(threadId);
+    this.#providerLimits.delete(threadId);
     this.#estimating.delete(threadId);
     this.#retriedThreads.delete(threadId);
     this.#cacheExpiry.cancel(threadId);
@@ -974,6 +987,7 @@ export class ContextCompaction {
     this.#durations.clear();
     this.#awaitingPostCompaction.clear();
     this.#usageWhileCompacting.clear();
+    this.#providerLimits.clear();
     this.#estimating.clear();
   }
 
