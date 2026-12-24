@@ -201,6 +201,7 @@ export function createGeminiLiveConversation(
   let assistantLine = "";
   let heardAt = 0;
   let unsentWords: string[] = [];
+  let wordsSinceVoice: string[] = [];
   let lastRequest: string | null = null;
   let spokeSinceRequest = false;
   let reportsSpeech = false;
@@ -335,10 +336,20 @@ export function createGeminiLiveConversation(
     return true;
   }
 
+  function takeUnsentWords(): string[] {
+    const words = [...unsentWords, ...wordsSinceVoice];
+    unsentWords = [];
+    wordsSinceVoice = [];
+    return words;
+  }
+
   function flushLines(): void {
     const said = userLine.trim();
-    if (said && !wasSent(said)) unsentWords.push(said);
-    if (!ending && !relaying && answersTheUser(assistantLine)) unsentWords = [];
+    if (said && !wasSent(said)) wordsSinceVoice.push(said);
+    if (assistantLine.trim()) {
+      if (ending || relaying || !answersTheUser(assistantLine)) unsentWords.push(...wordsSinceVoice);
+      wordsSinceVoice = [];
+    }
     for (const [role, line] of [
       ["user", userLine],
       ["assistant", assistantLine],
@@ -417,10 +428,12 @@ export function createGeminiLiveConversation(
   function ask(callId: string, request: string): Promise<void> | undefined {
     if (!asking.has(callId)) return;
     const current = sessionId;
-    const said = userLine.trim() || (unsentWords.length > 0 ? "" : request);
-    const words = said ? [...unsentWords, said] : unsentWords;
+    const words = takeUnsentWords();
+    const said = userLine.trim() || (words.length > 0 ? "" : request);
+    if (said) words.push(said);
     flushLines();
     unsentWords = current ? [] : words;
+    wordsSinceVoice = [];
     if (!current) return;
     const lines = heard;
     heard = [];
@@ -638,6 +651,7 @@ export function createGeminiLiveConversation(
     assistantLine = "";
     heardAt = 0;
     unsentWords = [];
+    wordsSinceVoice = [];
     lastRequest = null;
     spokeSinceRequest = false;
     reportsSpeech = false;
@@ -736,7 +750,7 @@ export function createGeminiLiveConversation(
     meterTimer = undefined;
     const lastAsk = sendSettled();
     flushLines();
-    const keptEarlier = keepWords(unsentWords.splice(0));
+    const keptEarlier = keepWords(takeUnsentWords());
     const stopping = sessionId;
     sessionId = null;
     if (stopping) {

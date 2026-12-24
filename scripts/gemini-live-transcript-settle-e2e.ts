@@ -720,7 +720,18 @@ const sentWords = await keptBy(async (call) => {
   call.receive(turnComplete);
   disposeConversation();
 });
-check("a request that the agent got is not kept, also with a late transcript", sentWords.length === 0, sentWords);
+const rewordedWords = await keptBy(async (call) => {
+  call.receive(transcript("uh check the, the calendar please"));
+  call.receive(toolCall("call-26", "Check my calendar."));
+  advance(700);
+  await Bun.sleep(0);
+  disposeConversation();
+});
+check(
+  "a request that the agent got is not kept, also with a late transcript or other words",
+  sentWords.length === 0 && rewordedWords.length === 0 && asks.length === 1,
+  { sentWords, rewordedWords, asks: asks.length },
+);
 
 refuseAsk = true;
 const refusedWords = await keptBy(async (call) => {
@@ -741,6 +752,13 @@ const interjectedWords = await keptBy((call) => {
   say(call, "First rename the report.");
   voiceSays(call, "Okay, go on.");
   say(call, "Then send it.");
+  disposeConversation();
+});
+const mixedWords = await keptBy((call) => {
+  say(call, "First rename the report.");
+  voiceSays(call, "Okay.");
+  say(call, "What is the capital of Italy?");
+  voiceSays(call, "The capital of Italy is Rome.");
   disposeConversation();
 });
 const relayedWords = await keptBy(async (call) => {
@@ -797,15 +815,16 @@ const answeredAfterInterruption = await keptBy(async (call) => {
 check(
   "an interrupted answer of the agent drops no words, and the voice can answer the next question itself",
   wordsAfterInterruption.join() === "And book a table for two. Also call Ann." &&
-    answeredAfterInterruption.length === 0,
+    answeredAfterInterruption.join() === "And book a table for two.",
   { wordsAfterInterruption, answeredAfterInterruption },
 );
 check(
   "words that the voice answered itself are not kept, but an interjection or the agent's answer does not drop words",
   answeredWords.length === 0 &&
     interjectedWords.join() === "First rename the report. Then send it." &&
+    mixedWords.join() === "First rename the report." &&
     relayedWords.join() === "And book a table for two.",
-  { answeredWords, interjectedWords, relayedWords },
+  { answeredWords, interjectedWords, mixedWords, relayedWords },
 );
 
 const goodbyeWords = await keptBy((call) => {
