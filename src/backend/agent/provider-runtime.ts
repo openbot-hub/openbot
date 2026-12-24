@@ -1492,7 +1492,8 @@ export class ProviderRuntime implements ProviderPort {
       );
       return { limits: structuredClone([...collected.values()]) };
     }
-    if (!accountUsageCoversModel(scope.provider, scope.model)) return { limits: [] };
+    if (!agentProviderDescriptor(scope.provider).reportsUsage || !accountUsageCoversModel(scope.provider, scope.model))
+      return { limits: [] };
     const account = this.#providerAccounts?.account(scope.provider, scope.accountId);
     if (account && this.#providerAccounts)
       return yield* this.#providerAccounts

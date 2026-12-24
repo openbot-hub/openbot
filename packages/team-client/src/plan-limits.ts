@@ -224,7 +224,12 @@ export function withUsageEvent(current: AccountUsage | null | undefined, event: 
         kept,
         accountUsageHasReading(limit) || limit.readFailedReason || !kept
           ? limit
-          : { ...withoutReadFailed(limit), primary: kept.primary, secondary: kept.secondary },
+          : {
+              ...withoutReadFailed(limit),
+              primary: kept.primary,
+              secondary: kept.secondary,
+              ...(kept.money ? { money: kept.money } : {}),
+            },
       ),
     );
   }

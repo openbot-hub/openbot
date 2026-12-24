@@ -21,12 +21,19 @@ const VibeAccount = Schema.Struct({
   }),
 });
 
-export const readMistralUsage = (connection: ClientSideConnection, cwd: string) =>
-  Effect.acquireUseRelease(
-    providerCall(() => connection.newSession({ cwd, mcpServers: [] })),
-    ({ sessionId }) => providerCall(() => connection.extMethod("_account/read", { sessionId })),
-    ({ sessionId }) => providerCall(() => connection.closeSession({ sessionId })).pipe(Effect.ignore),
-  ).pipe(
+export type MistralConnection = Pick<ClientSideConnection, "newSession" | "extMethod" | "closeSession">;
+
+export const readMistralUsage = (connection: MistralConnection, cwd: string) =>
+  Effect.suspend(() => {
+    const opened = connection.newSession({ cwd, mcpServers: [] });
+    const closeWhenOpened = Effect.sync(() => {
+      void opened.then(({ sessionId }) => connection.closeSession({ sessionId })).catch(() => undefined);
+    });
+    return providerCall(() => opened).pipe(
+      Effect.flatMap(({ sessionId }) => providerCall(() => connection.extMethod("_account/read", { sessionId }))),
+      Effect.ensuring(closeWhenOpened),
+    );
+  }).pipe(
     Effect.map(mistralRateLimits),
     Effect.catch((failure) => (isMethodNotFound(failure.cause) ? Effect.succeed(NO_USAGE) : Effect.fail(failure))),
   );

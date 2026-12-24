@@ -3016,7 +3016,8 @@ credits. Peers see OpenRouter from v8, as Inception.
 ### OpenRouter, DeepSeek and Mistral spend
 
 These three report usage but keep `reportsUsage: false`, because that flag also changes how a turn
-error and a queue hold work. `showsAccountUsage` adds them to the usage rail and the phone only.
+error and a queue hold work. `showsAccountUsage` adds them to the usage rail and the phone only, and a
+usage read for one agent, which the queue hold uses, gives no limits for them.
 
 `api-key-usage.ts` sends the saved key to its own provider, with no redirect. OpenRouter answers
 `GET /api/v1/key` with the budget that stops requests first and the spend of this month.

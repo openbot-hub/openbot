@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { AccountUsageLimit } from "@openbot/contracts/ipc";
+import { withUsageEvent } from "@openbot/team-client/plan-limits";
+import { Effect } from "effect";
 import { normalizeAccountUsage } from "../src/backend/agent/account-usage";
 import { readDeepSeekUsage, readOpenRouterUsage } from "../src/backend/api-key-usage";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { type MistralConnection, readMistralUsage } from "../src/backend/mistral-usage";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/api-key-usage-e2e");
 const OPENROUTER_KEY = "https://openrouter.ai/api/v1/key";
@@ -108,6 +111,42 @@ try {
       readLimit("deepSeekFailed", readDeepSeekUsage, { [DEEPSEEK_BALANCE]: answer }),
       "a failed or malformed read is an error, not a zero balance",
     );
+
+  const closed: string[] = [];
+  let openLate: (session: { sessionId: string }) => void = () => undefined;
+  let markClosed: () => void = () => undefined;
+  const lateClosed = new Promise<void>((resolveClosed) => {
+    markClosed = resolveClosed;
+  });
+  const silentConnection: MistralConnection = {
+    newSession: () =>
+      new Promise((open) => {
+        openLate = open;
+      }),
+    extMethod: async () => ({}),
+    closeSession: async ({ sessionId }) => {
+      closed.push(sessionId);
+      markClosed();
+      return {};
+    },
+  };
+  const silent = await runCauseEffect(
+    readMistralUsage(silentConnection, "/").pipe(
+      Effect.timeoutOrElse({ duration: 100, orElse: () => Effect.succeed("timed out" as const) }),
+    ),
+  );
+  assert.equal(silent, "timed out", "a Vibe that does not answer cannot hold the usage read");
+  openLate({ sessionId: "late" });
+  await lateClosed;
+  assert.deepEqual(closed, ["late"], "a session that opens after the timeout closes");
+
+  const balance = { id: "deepseek", primary: null, secondary: null } as const;
+  const money = [{ kind: "balance" as const, amount: 5, currency: "USD" }];
+  assert.deepEqual(
+    withUsageEvent({ limits: [{ ...balance, money }] }, { limits: [{ ...balance, readFailed: true }] }).limits,
+    [{ ...balance, money }],
+    "a failed read keeps the last balance",
+  );
 
   passed = true;
 } finally {
