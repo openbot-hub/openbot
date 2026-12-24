@@ -77,7 +77,7 @@ export interface ComputerUseAgentSession {
   switched?: SessionSwitch | undefined;
 }
 
-export interface SessionSwitch {
+interface SessionSwitch {
   at: number;
   windowId: number | null;
 }
