@@ -280,6 +280,8 @@ export const messages = {
   "workflow.check.title": "Periksa",
   "workflow.check.placeholder": "priority = high and count > 2",
   "workflow.check.fields": "Kolom: {names}",
+  "workflow.check.noFields": "Tambahkan kolom jawaban ke langkah sebelumnya. Lalu periksa nilainya di sini.",
+  "workflow.check.offer": "Periksa nilai persis",
   "workflow.names.title": "Kolom dari langkah sebelumnya",
   "workflow.names.insert": "Sisipkan kolom",
   "workflow.names.source": "{step} · {detail}",
