@@ -583,6 +583,7 @@ export const messages = {
   "mobile.server.route.storage": "Penyimpanan",
   "mobile.server.route.storageFiles": "Semua file",
   "mobile.server.storage.group.workspaces": "Ruang kerja agen",
+  "mobile.server.storage.group.shared": "Folder bersama",
   "mobile.server.storage.group.files": "File obrolan",
   "mobile.server.storage.group.chats": "Riwayat obrolan",
   "mobile.server.storage.group.downloads": "Unduhan",
