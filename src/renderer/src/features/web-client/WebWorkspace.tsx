@@ -64,6 +64,7 @@ import { AGENT_IMPORT_V2_CAPABILITY } from "@openbot/contracts/team-protocol/age
 import { AGENT_NEW_CHAT_ROUTES } from "@openbot/contracts/team-protocol/agent-new-chat-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { AGENT_PLAN_CARD_ROUTES } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
+import { AGENT_SKILL_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
@@ -182,6 +183,7 @@ import {
   getAgentAdminSettings,
   getHostAgentAccess,
   getHostAgentMemoryLimit,
+  getHostAgentSkillLimit,
   getHostAuditLog,
   getHostBackgroundCompaction,
   getHostBrowsingMemory,
@@ -213,6 +215,7 @@ import {
   requestHostRestart,
   setHostAgentAccess,
   setHostAgentMemoryLimit,
+  setHostAgentSkillLimit,
   setHostBackgroundCompaction,
   setHostBrowsingMemory,
   setHostCacheExpiryCompaction,
@@ -452,6 +455,7 @@ import type { ServerHostedSitesOptions, ServerSettingsSection } from "../servers
 import type { HostSharedInstructionsCalls } from "../servers/ServerSharedInstructionsSetting";
 import type { HostSignalHomeCalls } from "../servers/ServerSignalHomeSetting";
 import type { HostSkillLearningCalls } from "../servers/ServerSkillLearningSetting";
+import type { HostSkillLimitCalls } from "../servers/ServerSkillLimitSetting";
 import type { HostTimezoneCalls } from "../servers/ServerTimezoneSetting";
 import type { HostTurnLimitsCalls } from "../servers/ServerTurnLimitsSetting";
 import type { HostUpdateCalls } from "../servers/ServerUpdatePanel";
@@ -1607,7 +1611,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (unsupported) setHostPage(null);
     },
   );
-  const marketplaceCalls = createWebMarketplaceCalls(props.accountFetch, hostRequest, {
+  const supportsSkillLimit = () => workspace.state.capabilities.includes(AGENT_SKILL_LIMIT_CAPABILITY);
+  const marketplaceCalls = createWebMarketplaceCalls(props.accountFetch, hostRequest, supportsSkillLimit, {
     canAdminister: () => serverRoleCanAdminister(server()),
     hostTab: () =>
       workspace.state.capabilities.includes(MCP_SIGN_IN_CAPABILITY) &&
@@ -2327,6 +2332,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       runTeamEffect(
         setHostAgentMemoryLimit(hostRequest(serverId), limit).pipe(Effect.mapError((error) => error.cause)),
       ),
+  };
+  const hostSkillLimitCalls: HostSkillLimitCalls = {
+    getAgentSkillLimit: async (serverId) =>
+      runTeamEffect(getHostAgentSkillLimit(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
+    setAgentSkillLimit: async (limit, serverId) =>
+      runTeamEffect(setHostAgentSkillLimit(hostRequest(serverId), limit).pipe(Effect.mapError((error) => error.cause))),
   };
   const hostMediaApprovalCreditsCalls: HostMediaApprovalCreditsCalls = {
     getMediaApprovalCredits: async (serverId) =>
@@ -4844,6 +4855,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         hostSharedInstructions={{ calls: hostSharedInstructionsCalls }}
                         hostMemoryLimit={{ calls: hostMemoryLimitCalls }}
                         memoryReview={{ calls: hostMemoryReviewCalls }}
+                        hostSkillLimit={{ calls: hostSkillLimitCalls }}
                         skillLearning={{ calls: hostSkillLearningCalls }}
                         browsingMemory={{ calls: hostBrowsingMemoryCalls }}
                         hostPromptCacheTtl={{ calls: hostPromptCacheTtlCalls }}

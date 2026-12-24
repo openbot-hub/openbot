@@ -33,6 +33,7 @@ export const messages = {
     "Saltata: l'ultima esecuzione attende capacità libera sul computer che esegue OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Saltata: l'ultima esecuzione attende l'avvio del provider",
   "status.agent.routineSkippedUsageLimit": "Saltata: limite di utilizzo raggiunto",
+  "status.agent.routineSkippedNotRunning": "Saltata: OpenBot non era in esecuzione",
   "status.agent.modelSwitchedForError": "Errore del provider. Passato a {model}.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} ha terminato il turno senza risposta. Passato a {model}.",
   "status.agent.modelSwitchedForSpentBalance":

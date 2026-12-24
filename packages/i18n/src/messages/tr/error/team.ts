@@ -165,6 +165,7 @@ export const messages = {
   "error.team.hostKeyRotationUnsupported": "Bu bağlantı sunucu anahtarı değişikliğini desteklemiyor.",
   "error.team.localServersUnsupported": "Bu bağlantı bu bilgisayardaki sunucuları desteklemiyor.",
   "error.team.routineResultsUnsupported": "Bu bağlantı rutin hedeflerini desteklemiyor.",
+  "error.team.agentSkillLimitUnsupported": "Bu bağlantı ajanların beceri sınırını desteklemiyor.",
   "error.team.agentMemoryLimitUnsupported": "Bu bağlantı ajanların bellek sınırını desteklemiyor.",
   "error.team.retentionUnsupported": "Bu bağlantı veri saklama ayarlarını desteklemiyor.",
   "error.team.agentMemoryArchiveUnsupported": "Bu sunucu bellekleri arşivleyemiyor. Sunucuyu güncelleyin.",

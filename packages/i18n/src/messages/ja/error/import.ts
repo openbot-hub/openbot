@@ -97,6 +97,8 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "インポートでルーティンフローが 1 つ除外されました。{reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: カスタムエージェントはコマンドを実行するため、インポートされません。コマンド「{command}」を確認し、設定でエージェントを追加し直してください。",
+  "error.import.transferOlderSkillLimit":
+    "以前のバージョンの OpenBot は、各エージェントの最初の {limit} 個のスキルだけを取り込みます。",
   "error.import.transferSkillLimit":
     "{name}: エージェントが持てるスキルは {limit} 個までのため、{total} 個のスキルのうち最初の {limit} 個だけがファイルに含まれています。",
   "error.import.transferFilesGone":

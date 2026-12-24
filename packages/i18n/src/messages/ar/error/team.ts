@@ -162,6 +162,7 @@ export const messages = {
   "error.team.hostKeyRotationUnsupported": "تغييرات مفتاح الخادم غير مدعومة في هذا الاتصال.",
   "error.team.localServersUnsupported": "الخوادم على هذا الحاسوب غير مدعومة في هذا الاتصال.",
   "error.team.routineResultsUnsupported": "وجهات المهام الدورية غير مدعومة في هذا الاتصال.",
+  "error.team.agentSkillLimitUnsupported": "حد مهارات الوكيل غير مدعوم في هذا الاتصال.",
   "error.team.agentMemoryLimitUnsupported": "حد ذاكرة الوكيل غير مدعوم في هذا الاتصال.",
   "error.team.retentionUnsupported": "إعدادات الاحتفاظ بالبيانات غير مدعومة في هذا الاتصال.",
   "error.team.agentMemoryArchiveUnsupported": "لا يمكن لهذا الخادم أرشفة الذكريات. حدّث الخادم.",

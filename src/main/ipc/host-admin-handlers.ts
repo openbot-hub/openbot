@@ -10,6 +10,7 @@ import {
   decodeContextCompactionSizeUpdate,
   decodeHostAgentLimit,
   decodeHostAgentMemoryLimit,
+  decodeHostAgentSkillLimit,
   decodeHostBrowsingMemory,
   decodeHostMemoryReview,
   decodeHostPersonality,
@@ -30,6 +31,7 @@ import {
   decodeServerAuditLog,
   decodeSetVoiceAudioInput,
   decodeVoiceAudioSetting,
+  FIXED_AGENT_SKILL_LIMIT,
   type HostAgentLimitInput,
   type HostPersonality,
   type HostSharedInstructions,
@@ -38,6 +40,7 @@ import {
   type HostUpdateStatus,
   type HostVoiceModelChange,
   hostAgentMemoryLimit,
+  hostAgentSkillLimit,
   hostBrowsingMemory,
   hostMemoryReview,
   hostRemoteChatContent,
@@ -78,6 +81,10 @@ import {
   AGENT_MEMORY_LIMIT_CAPABILITY,
   AGENT_MEMORY_LIMIT_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-memory-limit-v1";
+import {
+  AGENT_SKILL_LIMIT_CAPABILITY,
+  AGENT_SKILL_LIMIT_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import {
   BACKGROUND_COMPACTION_CAPABILITY,
   BACKGROUND_COMPACTION_ROUTES,
@@ -202,6 +209,7 @@ import { Effect, Result } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { type AgentAccessStore, agentAccessSnapshot } from "../agent-access-store";
 import type { AgentMemoryLimitSetting } from "../agent-memory-limit-preference-store";
+import type { AgentSkillLimitPreferenceStore } from "../agent-skill-limit-preference-store";
 import type { BackgroundCompactionControl } from "../background-compaction-preference-store";
 import type { BrowsingMemoryPreferenceStore } from "../browsing-memory-preference-store";
 import type { CacheExpiryCompactionControl } from "../cache-expiry-compaction-preference-store";
@@ -235,7 +243,12 @@ import {
 import { parseServerTimezone, type ServerTimezonePreferenceStore } from "../server-timezone-preference-store";
 import type { SkillLearningPreferenceStore } from "../skill-learning-preference-store";
 import type { VoiceAudioControl } from "../voice-audio-preference-store";
-import { parseAgentMemoryLimitPreference, parseHostUpdateSettings, parseMemoryReviewPreference } from "./app-inputs";
+import {
+  parseAgentMemoryLimitPreference,
+  parseAgentSkillLimitPreference,
+  parseHostUpdateSettings,
+  parseMemoryReviewPreference,
+} from "./app-inputs";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 import { parseHostIdentity } from "./server-inputs";
@@ -269,6 +282,7 @@ interface HostAdminIpcDependencies {
   serverPersonality: Pick<ServerPersonalityPreferenceStore, "get" | "set">;
   serverSharedInstructions: Pick<ServerSharedInstructionsPreferenceStore, "get" | "set">;
   agentMemoryLimit: AgentMemoryLimitSetting;
+  agentSkillLimit: AgentSkillLimitPreferenceStore;
   retention: RetentionSetting;
   memoryReview: MemoryReviewPreferenceStore;
   skillLearning: SkillLearningPreferenceStore;
@@ -308,6 +322,7 @@ export function hostAdminIpcHandlers({
   serverPersonality,
   serverSharedInstructions,
   agentMemoryLimit,
+  agentSkillLimit,
   retention,
   memoryReview,
   skillLearning,
@@ -395,6 +410,9 @@ export function hostAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, AGENT_MEMORY_LIMIT_CAPABILITY))
       throw new Error(sourceText("error.team.agentMemoryLimitUnsupported"));
     return runCauseEffect(remoteServers.request(serverId, route, decodeHostAgentMemoryLimit, { method: "POST", body }));
+  }
+  function remoteSkillLimit(serverId: string, route: string, body: { limit?: number }) {
+    return runCauseEffect(remoteServers.request(serverId, route, decodeHostAgentSkillLimit, { method: "POST", body }));
   }
   function remoteRetention<T>(
     serverId: string,
@@ -746,6 +764,22 @@ export function hostAdminIpcHandlers({
           hostAgentMemoryLimit(await runCauseEffect(agentMemoryLimit.set(parseAgentMemoryLimitPreference({ limit })))),
         remote: (limit, serverId) => remoteMemoryLimit(serverId, AGENT_MEMORY_LIMIT_ROUTES.update, { limit }),
       }),
+      getAgentSkillLimit: scopedQueryHandler({
+        local: () => hostAgentSkillLimit(agentSkillLimit.get()),
+        remote: async (serverId) =>
+          remoteServers.supportsCapability(serverId, AGENT_SKILL_LIMIT_CAPABILITY)
+            ? remoteSkillLimit(serverId, AGENT_SKILL_LIMIT_ROUTES.settings, {})
+            : { limit: FIXED_AGENT_SKILL_LIMIT, choices: [] },
+      }),
+      setAgentSkillLimit: scopedHandler(parseAgentSkillLimitCount, {
+        local: async (limit) =>
+          hostAgentSkillLimit(await runCauseEffect(agentSkillLimit.set(parseAgentSkillLimitPreference({ limit })))),
+        remote: (limit, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_SKILL_LIMIT_CAPABILITY))
+            throw new Error(sourceText("error.team.agentSkillLimitUnsupported"));
+          return remoteSkillLimit(serverId, AGENT_SKILL_LIMIT_ROUTES.update, { limit });
+        },
+      }),
       getRetention: scopedQueryHandler({
         local: () => retention.get(),
         remote: (serverId) => remoteRetention(serverId, RETENTION_ROUTES.settings, decodeRetentionPolicy, {}),
@@ -1019,6 +1053,12 @@ function parseProviderEnvironmentUpdate(value: unknown): ProviderEnvironmentUpda
 
 function parsePromptCacheTtl(value: unknown): PromptCacheTtl {
   if (!isPromptCacheTtl(value)) throw new Error("Prompt cache time is required.");
+  return value;
+}
+
+function parseAgentSkillLimitCount(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1)
+    throw new Error("Agent skill limit is required.");
   return value;
 }
 

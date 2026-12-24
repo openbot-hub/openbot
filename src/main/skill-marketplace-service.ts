@@ -3,7 +3,6 @@ import { lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "no
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentSummary,
   AgentTemplateSkill,
@@ -20,6 +19,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import {
   AGENT_TEMPLATE_LIMITS,
+  DEFAULT_AGENT_SKILL_LIMIT,
   decodeMarketplaceSkillDetail,
   decodeMarketplaceSkillPage,
   isGithubSkillId,
@@ -108,6 +108,7 @@ export class SkillMarketplaceService {
     ) => Effect.Effect<void, AgentLifecycleFailed> = () => Effect.void,
     readonly localLibrary?: LocalSkillLibrary,
     private readonly github?: GithubSkillSourceReader,
+    private readonly skillLimit: () => number = () => DEFAULT_AGENT_SKILL_LIMIT,
   ) {}
 
   readGithub(link: string): Effect.Effect<GithubSkillSource, SkillMarketplaceFailure> {
@@ -427,8 +428,12 @@ export class SkillMarketplaceService {
     bundle: Uint8Array,
     replaceModified = false,
     source: SkillInstallSource = "manual",
+    pastLimit = false,
   ) {
-    return this.serialize(agent.id, this.writeResolvedEffect(agent, detail, bundle, replaceModified, source));
+    return this.serialize(
+      agent.id,
+      this.writeResolvedEffect(agent, detail, bundle, replaceModified, source, pastLimit),
+    );
   }
 
   localEdits(input: {
@@ -500,6 +505,7 @@ export class SkillMarketplaceService {
     bundle: Uint8Array,
     replaceModified: boolean,
     source: SkillInstallSource,
+    pastLimit: boolean,
   ): Effect.Effect<InstalledSkill, SkillMarketplaceFailure> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<InstalledSkill, SkillMarketplaceFailure> {
       if (sha256(bundle) !== detail.bundleSha256)
@@ -531,9 +537,10 @@ export class SkillMarketplaceService {
         )
       )
         return yield* new SkillMarketplaceFailure({ cause: new Error(sourceText("error.skill.folderTaken")) });
-      if (!existing && Object.keys(lock.skills).length >= INPUT_LIMITS.agentSkills) {
+      const limit = this.skillLimit();
+      if (!existing && !pastLimit && Object.keys(lock.skills).length >= limit) {
         return yield* new SkillMarketplaceFailure({
-          cause: new Error(sourceText("error.skill.tooManySkills", { limit: INPUT_LIMITS.agentSkills })),
+          cause: new Error(sourceText("error.skill.tooManySkills", { limit })),
         });
       }
       if (existing) {
@@ -791,6 +798,7 @@ export class SkillMarketplaceService {
       skillId: string;
       revision: number;
       replaceModified?: boolean;
+      pastLimit?: boolean;
     },
     source: SkillInstallSource = "manual",
   ): Effect.Effect<InstalledSkill, SkillMarketplaceFailure> {
@@ -807,6 +815,7 @@ export class SkillMarketplaceService {
         bundle,
         input.replaceModified,
         source,
+        input.pastLimit,
       );
     });
   }

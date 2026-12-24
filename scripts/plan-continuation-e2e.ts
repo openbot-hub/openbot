@@ -1547,6 +1547,48 @@ try {
     },
   );
 
+  await check("a teammate that only acknowledges a follow-up request works once more (#18340)", async () => {
+    const { lead, worker, turnsOfWorker, toLead, idle } = await delegate("Followed", [
+      { steps: [], commands: ["fix parser"], answer: DELEGATED_RESULT },
+    ]);
+    await waitFor("the first result", () => toLead().length > 0);
+    await idle();
+    const first = current.service.listQueue(lead.id).deliveries.find((delivery) => delivery.text === DELEGATED_RESULT);
+    assert.ok(first, "The lead has the first result.");
+    const followUpResult = "Status: done\nResult: The lexer is fixed.\nEvidence: lexer.ts";
+    const followUp = plan(
+      { steps: [], answer: "Understood. I will do it now." },
+      { steps: [], commands: ["fix lexer"], answer: followUpResult },
+    );
+    const id = await send(
+      lead.id,
+      `Get the lexer fixed too. ${plan({
+        steps: [],
+        answer: "I asked the worker again.",
+        calls: [
+          {
+            tool: "send_message",
+            arguments: {
+              recipientAgentIds: [worker.id],
+              text: `${followUp} Now fix the lexer.`,
+              replyToMessageId: first.messageId,
+            },
+          },
+        ],
+      })}`,
+    );
+    assert.equal(await settled(id), "completed");
+    await waitFor("the follow-up result", () => toLead().length > 1);
+    await idle();
+    assert.deepEqual(toLead(), [DELEGATED_RESULT, followUpResult], "Only the results go back.");
+    assert.deepEqual(
+      turnsOfWorker().map((turn) => turn.text.includes(ACKNOWLEDGED_NOTE)),
+      [false, false, true],
+      "The follow-up gets one more turn, with the note.",
+    );
+    return { toLead: toLead() };
+  });
+
   await check(
     "a teammate that acknowledges two times does not continue again, and its reply goes back once",
     async () => {

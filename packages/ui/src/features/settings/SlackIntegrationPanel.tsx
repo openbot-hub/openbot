@@ -275,20 +275,27 @@ export function SlackIntegrationPanel(props: SlackIntegrationPanelProps) {
     kind: "new",
     before: new Set(props.connections.map((connection) => connection.workspaceId)),
   });
+  const needsAgent = () => props.connections.find((connection) => !slackOrchestrator(connection, props.agents)) ?? null;
+  const addAgentTarget = (): DialogTarget | null => {
+    const connection = needsAgent();
+    return connection ? { kind: "existing", workspaceId: connection.workspaceId } : null;
+  };
   const [target, setTarget] = createSignal<DialogTarget | null>(
-    untrack(() => (props.setup === true && state().status === "idle" ? newTarget() : null)),
+    untrack(() => {
+      if (props.setup !== true) return null;
+      return state().status === "idle" ? newTarget() : addAgentTarget();
+    }),
   );
   const [disconnecting, setDisconnecting] = createSignal<MessagingConnection | null>(null);
   const [choosingRoles, setChoosingRoles] = createSignal<MessagingConnection | null>(null);
   const text = () => messagingPlatformText(props.platform);
   const avatar = () => ORCHESTRATOR_AVATAR[props.platform ?? "slack"];
   const access = () => (props.platform === "discord" ? props.access : undefined);
-  const needsAgent = () => props.connections.find((connection) => !slackOrchestrator(connection, props.agents)) ?? null;
   const atLimit = () => props.connections.length >= MESSAGING_LIMITS.connections;
   const openNew = () => setTarget(newTarget());
   const openAddAgent = () => {
-    const connection = needsAgent();
-    if (connection) setTarget({ kind: "existing", workspaceId: connection.workspaceId });
+    const next = addAgentTarget();
+    if (next) setTarget(next);
   };
   const dialogConnection = () => {
     const current = target();

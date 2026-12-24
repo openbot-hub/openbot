@@ -108,6 +108,8 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "Import pominął przepływ rutyny. {reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: własni agenci nie są importowani, ponieważ uruchamiają polecenie. Sprawdź polecenie „{command}” i dodaj agenta ponownie w Ustawieniach.",
+  "error.import.transferOlderSkillLimit":
+    "Starsza wersja OpenBot importuje tylko początkowe umiejętności każdego agenta (maksymalnie {limit}).",
   "error.import.transferSkillLimit":
     "{name}: plik zawiera tylko początkowe umiejętności tego agenta ({limit} z {total}), ponieważ agent może mieć maksymalnie {limit} umiejętności.",
   "error.import.transferFilesGone": "Liczba plików usuniętych podczas eksportu: {number}. Nie ma ich w pliku.",

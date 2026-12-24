@@ -45,6 +45,7 @@ import {
   type AgentMemorySelectionState,
   type AgentProviderId,
   type AgentRuntimeSnapshot,
+  type AgentSkillLimitPreference,
   type AgentStatus,
   type AgentTask,
   type AgentTasksSnapshot,
@@ -114,6 +115,7 @@ import {
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_AGENT_MEMORY_LIMIT,
+  DEFAULT_AGENT_SKILL_LIMIT,
   DEFAULT_APP_APPEARANCE,
   DEFAULT_APP_INTERFACE_SIZE,
   DEFAULT_APP_LOGO_COLOR,
@@ -159,12 +161,14 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   type HostStatus,
   hostAgentMemoryLimit,
+  hostAgentSkillLimit,
   hostBrowsingMemory,
   hostMemoryReview,
   hostRemoteChatContent,
   hostSkillLearning,
   isAgentMemoryApp,
   isAgentMemoryLimit,
+  isAgentSkillLimit,
   isAgentSummary,
   isMemoryReviewInterval,
   isPromptCacheTtl,
@@ -619,6 +623,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   const hostTurnLimits = createMockHostTurnLimits(() => emitAgentEvent({ type: "host-turn-limits-changed" }));
   let retentionPolicy: RetentionPolicy = structuredClone(DEFAULT_RETENTION_POLICY);
   let agentMemoryLimit: AgentMemoryLimitPreference = { limit: DEFAULT_AGENT_MEMORY_LIMIT };
+  let agentSkillLimit: AgentSkillLimitPreference = { limit: DEFAULT_AGENT_SKILL_LIMIT };
   let memoryReview: MemoryReviewPreference = { interval: DEFAULT_MEMORY_REVIEW_INTERVAL };
   let skillLearning: SkillLearningPreference = { mode: DEFAULT_SKILL_LEARNING_MODE };
   let browsingMemory: BrowsingMemoryPreference = { ...DEFAULT_BROWSING_MEMORY_PREFERENCE };
@@ -4544,6 +4549,12 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         agentMemoryLimit = { limit };
         for (const listener of agentMemoryLimitListeners) listener(clone(agentMemoryLimit));
         return hostAgentMemoryLimit(agentMemoryLimit);
+      },
+      getAgentSkillLimit: async () => hostAgentSkillLimit(agentSkillLimit),
+      setAgentSkillLimit: async (limit) => {
+        if (!isAgentSkillLimit(limit)) throw new Error("Agent skill limit is required.");
+        agentSkillLimit = { limit };
+        return hostAgentSkillLimit(agentSkillLimit);
       },
       getRetention: async () => clone(retentionPolicy),
       setRetention: async (policy) => {
