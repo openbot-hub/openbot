@@ -302,12 +302,11 @@ export function VoicePill(props: VoicePillProps) {
       },
       options,
     );
-    const release = (lost?: () => void) => {
+    const blur = () => {
       if (!holding) return props.onTalkEnd();
       holding = false;
-      (lost ?? props.onTalkCancel)();
+      (props.onTalkLost ?? props.onTalkCancel)();
     };
-    const blur = () => release(props.onTalkLost);
     window.addEventListener("blur", blur, options);
     document.addEventListener(
       "visibilitychange",
@@ -320,7 +319,15 @@ export function VoicePill(props: VoicePillProps) {
       observer.disconnect();
       motion.stop();
       listeners.abort();
-      release();
+      if (!holding) {
+        props.onTalkEnd();
+        return;
+      }
+      holding = false;
+      const cancel = props.onTalkCancel;
+      const callCanKeepWords = props.onTalkLost !== undefined;
+      if (callCanKeepWords) queueMicrotask(cancel);
+      else cancel();
     };
   });
 
