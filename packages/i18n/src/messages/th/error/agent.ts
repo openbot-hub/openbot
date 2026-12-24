@@ -171,6 +171,13 @@ export const messages = {
   "error.agent.webSearchSignIn": "การค้นหาเว็บต้องลงชื่อเข้าใช้ Codex ด้วยบัญชี ChatGPT",
   "error.agent.webSearchBusy": "มีการค้นหาและคำถามข้างเคียงกำลังทำงานอยู่มากเกินไป ลองอีกครั้งในอีกสักครู่",
   "error.agent.webSearchFailed": "การค้นหาเว็บไม่เสร็จสิ้น ลองอีกครั้ง",
+  "error.agent.webSearchAccount":
+    "บัญชี {provider} นี้ใช้การค้นหาเว็บไม่ได้ ตรวจสอบแพ็กเกจของบัญชี หรือลงชื่อเข้าใช้ {provider} ด้วยบัญชีอื่น",
+  "error.agent.webSearchRefused":
+    "{provider} ปฏิเสธการค้นหาเว็บ บริการอาจบล็อกเครือข่ายนี้: บางบริการบล็อก VPN พร็อกซี หรือบางประเทศ บัญชีอาจไม่ได้รับอนุญาตให้ค้นหาด้วย ปิด VPN หรือใช้เครือข่ายอื่น แล้วค้นหาอีกครั้ง หากยังไม่สำเร็จ ให้ตรวจสอบบัญชี {provider}",
+  "error.agent.webSearchProviderBusy": "{provider} ไม่ว่างในขณะนี้ รอสักครู่ แล้วค้นหาอีกครั้ง",
+  "error.agent.webSearchOffline": "OpenBot เชื่อมต่อ {provider} เพื่อค้นหาเว็บไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วค้นหาอีกครั้ง",
+  "error.agent.webSearchUnavailable": "{provider} ค้นหาเว็บไม่สำเร็จ",
   "error.agent.busyMessageModeLocalOnly": "ตั้งค่าสิ่งที่ข้อความจะทำขณะเอเจนต์ทำงานได้เฉพาะบนคอมพิวเตอร์ที่เรียกใช้เอเจนต์เท่านั้น",
   "error.agent.backupModelsLocalOnly": "ตั้งค่าโมเดลสำรองได้เฉพาะบนคอมพิวเตอร์ที่เรียกใช้เอเจนต์เท่านั้น",
   "error.agent.backupModelsAtLimit":

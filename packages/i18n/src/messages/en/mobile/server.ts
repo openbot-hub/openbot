@@ -2061,6 +2061,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.planLimits.window.total": "Total",
   "mobile.server.planLimits.window.cursorModels": "Cursor models",
   "mobile.server.planLimits.window.otherModels": "Other models",
+  "mobile.server.planLimits.money.balance": "Balance",
+  "mobile.server.planLimits.money.spentThisMonth": "Spent this month",
   "mobile.server.settings.updates": "Updates",
   "mobile.server.settings.updateAvailable": "Update available",
   "mobile.server.route.updates": "Updates",

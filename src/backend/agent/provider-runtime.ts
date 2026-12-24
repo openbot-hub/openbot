@@ -42,6 +42,7 @@ import {
   isKeyOnlyProvider,
   isProviderEnvironmentProvider,
   MAX_ENDPOINT_WAIT_AGENTS,
+  showsAccountUsage,
   usageQuotaForModel,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
@@ -60,6 +61,7 @@ import {
   knownProcessExitText,
   type QuietBackgroundRelease,
 } from "./../agent-client";
+import { readDeepSeekUsage, readOpenRouterUsage } from "../api-key-usage";
 import { CodexAppServerClient } from "./../app-server-client";
 import {
   type AgentCliInfo,
@@ -1386,8 +1388,13 @@ export class ProviderRuntime implements ProviderPort {
             usage = normalizeAccountUsage(
               yield* readKimiUsage(isPythonKimiCli(cli), env).pipe(toProviderOperationFailed, deadline),
             );
+          } else if (provider === "openrouter" || provider === "deepseek") {
+            const key = this.#credentials.apiKey(provider);
+            if (!key) return null;
+            const read = provider === "openrouter" ? readOpenRouterUsage(key) : readDeepSeekUsage(key);
+            usage = normalizeAccountUsage(yield* read.pipe(toProviderOperationFailed, deadline));
           } else {
-            if (!agentProviderDescriptor(provider).reportsUsage) return null;
+            if (!showsAccountUsage(provider)) return null;
             const codexType = provider === "codex" ? this.#accounts.get(provider)?.type : undefined;
             if (codexType === "apiKey" || codexType === CODEX_MODEL_PROVIDER_ACCOUNT_TYPE) return null;
             const released = this.#released.has(provider) && !this.#clients.has(provider);
@@ -1485,7 +1492,8 @@ export class ProviderRuntime implements ProviderPort {
       );
       return { limits: structuredClone([...collected.values()]) };
     }
-    if (!accountUsageCoversModel(scope.provider, scope.model)) return { limits: [] };
+    if (!agentProviderDescriptor(scope.provider).reportsUsage || !accountUsageCoversModel(scope.provider, scope.model))
+      return { limits: [] };
     const account = this.#providerAccounts?.account(scope.provider, scope.accountId);
     if (account && this.#providerAccounts)
       return yield* this.#providerAccounts

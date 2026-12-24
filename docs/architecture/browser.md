@@ -899,6 +899,13 @@ it.
 | Takeover held | No agent tool touches that tab, `close_tab` included. |
 | Renderer crashed | Stays open. The next browser call loads the page again (see below). |
 
+A tab has sound only while a person can see it on the host computer: it is the selected tab, the browser
+panel, the browser window or the picture-in-picture window shows it, and that window is not hidden or
+minimized (`BrowserHost.#syncTabSound`). Another app in front of the window does not stop the sound.
+Each other tab is muted, so a page that an agent uses in the background, or a tab that a restart
+restores, makes no sound that the user cannot find. A live view on another device sends no sound.
+`bun run test:browser --scenario=tab-sound` covers it and writes `.openbot-build/browser-tab-sound.json`.
+
 On desktop, the idle check reads available memory only when a tab can sleep under the shorter
 timeout. Low memory on desktop does not prevent a new tab from opening. A server uses its existing
 memory monitor.
