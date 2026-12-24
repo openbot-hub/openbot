@@ -920,6 +920,14 @@ export class RoutineScheduler implements RoutineDueSource {
     return cancelled;
   }
 
+  cancelRunOfDelivery(deliveryId: string): void {
+    const run = this.#routines.runForDelivery(deliveryId);
+    if (!run) return;
+    this.#cancelRun(run);
+    this.#hooks.emitQueue(run.agentId);
+    this.stateChanged(run.agentId);
+  }
+
   #cancelRun(run: RoutineRun): void {
     const current = this.#routines.run(run.id);
     if (!current || current.status === "succeeded" || current.status === "failed" || current.status === "cancelled")

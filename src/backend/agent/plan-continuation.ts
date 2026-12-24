@@ -725,6 +725,11 @@ export class PlanContinuation {
     return { kind: "check", continuations: count, earlierGaps };
   }
 
+  routineDeliveryOf(agentId: string, taskId: string): string | null {
+    const chain = this.#chains.get(laneKey(agentId, taskId));
+    return chain?.routineRun ? ([...chain.deliveryIds][0] ?? null) : null;
+  }
+
   #originCount(key: string, origin: string | undefined): number {
     return origin === undefined ? 0 : (this.#originCounts.get(`${key}\u0000${origin}`) ?? 0);
   }

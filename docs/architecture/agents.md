@@ -2071,7 +2071,9 @@ The answer of a run is the answer of its last turn. When that turn is quiet, has
 start, it is the last real answer of an earlier turn of the same run (`routine-run-answer.ts`). Each reader uses this
 rule: the source chat, the chat-app destination, the next agent of a flow, the OpenBot MCP server, and a wait that a
 run ends. When a continued run ends outside a turn, `continuedRunEnded` returns the missing report. A failed run still
-stops its flow. A run that the user stopped gives no answer.
+stops its flow. A run that the user stopped gives no answer. The report also has the files of all turns of the run.
+A stop between two turns (during the check, or while the next turn waits) cancels the run, from the run card and from
+the thread. A cancelled or deleted run does not continue: `#mayContinueNow` and the queue (`routineRunOpen`) check it.
 Channel routines, workflow steps, a run that works in the main chat for an older client, and a run that continues a
 wait do not continue in this way.
 

@@ -1315,6 +1315,10 @@ export class TurnLifecycle {
     return this.#completingTurns.has(turnId);
   }
 
+  #routineRunStopped(deliveries: readonly DeliveryContext[]): boolean {
+    return deliveries.some(({ delivery }) => delivery.sender.kind === "routine" && !this.#openRoutineRun(delivery.id));
+  }
+
   #openRoutineRun(deliveryId: string): boolean {
     return this.#hooks.startedRoutineRun(deliveryId) && !this.#hooks.routineRunCancelled(deliveryId);
   }
@@ -1567,6 +1571,7 @@ export class TurnLifecycle {
   ): boolean {
     return (
       !this.#hooks.turnStopped(agentId, taskId, turnId) &&
+      !this.#routineRunStopped(deliveries) &&
       !this.#hooks.hasOpenWait(
         agentId,
         deliveries.map(({ delivery }) => delivery.id),
@@ -5513,6 +5518,7 @@ export class TurnLifecycle {
         (considered && considered.kind !== "stopped" && considered.kind !== "limitReached" ? considered : null) ??
         (acknowledged &&
           this.#planContinuation.continueAcknowledged(agentId, laneTaskId, acknowledged.deliveryId, acknowledged));
+      const stoppedInCheck = mayContinueRoutineRun && this.#routineRunStopped(deliveries);
       const planStopped = considered?.kind === "stopped";
       const limitReached = considered?.kind === "limitReached";
       if (!continuation) {
@@ -5834,7 +5840,9 @@ export class TurnLifecycle {
         turnId,
         status: outcome,
         origin: deliveries[0]?.delivery.sender.kind ?? "unknown",
-        ...((quiet && heldAnswer === undefined) || failedReminder || onlyHiddenAnswer ? { quiet: true as const } : {}),
+        ...((quiet && heldAnswer === undefined) || failedReminder || onlyHiddenAnswer || stoppedInCheck
+          ? { quiet: true as const }
+          : {}),
         ...(continuation ? { continues: true as const } : {}),
         ...(answersUser ? { answersUser: true as const } : {}),
         ...(reportedTo

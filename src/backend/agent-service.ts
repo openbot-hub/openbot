@@ -2897,6 +2897,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 ),
             { discard: true },
           ),
+        routineRunOpen: (deliveryId) => {
+          const run = this.#routines.runForDelivery(deliveryId);
+          return run !== null && run.status !== "cancelled";
+        },
         turnRestarting: (turnId) => this.#turn.forgetEnded(turnId),
         stopNote: (threadId) => this.#turn.stopNote(threadId),
         runsAgainAfterEmptyAnswer: (deliveryId) => this.#turn.runsAgainAfterEmptyAnswer(deliveryId),
@@ -10330,6 +10334,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#stopTask(input, true, true);
   }
 
+  #cancelRunBetweenTurns(agentId: string, taskId: string): void {
+    const deliveryId = this.#planContinuation.routineDeliveryOf(agentId, taskId);
+    const context = deliveryId === null ? null : this.#mailbox.getDelivery(deliveryId);
+    if (deliveryId === null || context?.delivery.status !== "running") return;
+    const { turnId } = context.delivery;
+    if (context.planContinuation?.queued || (turnId && this.#turn.isCompleting(turnId)))
+      this.#routines.cancelRunOfDelivery(deliveryId);
+  }
+
   readonly #stopTask = Effect.fn("AgentService.stopTask")(function* (
     this: AgentService,
     input: AgentTaskInput,
@@ -10339,6 +10352,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const task = yield* lifecycleStep("find task", () => this.#tasks.require(input.agentId, input.taskId));
     if (byUser) this.#tasks.stoppedByUser(task);
     if (this.#meet) yield* this.#meet.stopTask(task.taskId);
+    this.#cancelRunBetweenTurns(task.agentId, task.taskId);
     yield* this.#drain.endPlanContinuation(task.agentId, task.taskId);
     this.#turn.endReportChecks(task.taskId);
     const waiting = this.#mailbox.waitingUserMessages(task.agentId, task.taskId);
@@ -11430,6 +11444,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#tasks.turnStoppedByUser(agentId, turnId);
       }
       const taskId = executionThreadId ? this.#tasks.taskForThread(executionThreadId) : null;
+      if (taskId !== null) this.#cancelRunBetweenTurns(agentId, taskId);
       const endContinuation =
         executionThreadId && taskId === null ? Effect.void : this.#drain.endPlanContinuation(agentId, taskId);
       const stop = this.#interruptTurn(

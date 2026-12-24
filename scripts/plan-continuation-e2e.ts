@@ -91,6 +91,7 @@ interface FakeTurn {
   compacts?: boolean;
   exits?: boolean;
   refusesStart?: boolean;
+  attaches?: string[];
   delayMs?: number;
   holdUntil?: string;
   streams?: string[];
@@ -4519,8 +4520,15 @@ try {
 
   const nextAgent = await createAgent("Nextagent");
 
-  async function startRoutine(name: string, instruction: string) {
+  type RoutineAgent = Awaited<ReturnType<typeof createAgent>>;
+
+  async function startRoutine(
+    name: string,
+    instruction: string,
+    prepare: (agent: RoutineAgent) => Promise<void> = async () => {},
+  ) {
     const agent = await createAgent(name);
+    await prepare(agent);
     const routine = current.service.createRoutine(
       {
         agentId: agent.id,
@@ -4555,7 +4563,8 @@ try {
         checks: loggedChecks().filter((check) => check.text.includes(request)).length,
         thread,
         card: routineRunDetails(thread, id),
-        chat: chat().map((message) => message.text),
+        chat: chat().flatMap((message) => (message.text ? [message.text] : [])),
+        files: chat().flatMap((message) => message.attachments?.map(({ name }) => name) ?? []),
         cards: chatMessages(agent.id).filter((message) => message.id === routineCardMessageId(id)).length,
         ends: current.events.slice(since).filter((event) => event.type === "thread-turn-completed").length,
         status: current.service.listRoutineRuns({ agentId: agent.id, routineId: routine.id })[0]?.status,
@@ -4567,8 +4576,8 @@ try {
     return { agent, routine, id, deliveryId, mark, taskId, chat, read };
   }
 
-  async function runRoutine(name: string, instruction: string) {
-    const { deliveryId, chat, read } = await startRoutine(name, instruction);
+  async function runRoutine(name: string, instruction: string, prepare?: (agent: RoutineAgent) => Promise<void>) {
+    const { deliveryId, chat, read } = await startRoutine(name, instruction, prepare);
     await settled(deliveryId);
     await waitFor("the routine report", () => chat().length > 0);
     await waitFor("the report to be settled", () => dueReports(deliveryId) === 0);
@@ -4714,6 +4723,37 @@ try {
     return statuses;
   });
 
+  await check("a routine run that goes on reports the files of all its turns once", async () => {
+    const attach = (...paths: string[]) => [{ tool: "attach_files_to_response", arguments: { paths } }];
+    const done: FakeTurn["steps"] = [
+      ["Collect the prices", "completed"],
+      ["Send the report", "completed"],
+    ];
+    const cases: [string, FakeTurn, string[]][] = [
+      ["Firstfile", { steps: done, answer: "The chart is attached." }, ["chart.txt"]],
+      [
+        "Samefile",
+        { steps: done, answer: "Both are attached.", calls: attach("chart.txt", "table.txt") },
+        ["chart.txt", "table.txt"],
+      ],
+      ["Quietfile", { steps: done, answer: "[[no-update]]" }, ["chart.txt"]],
+      ["Failedfile", { ...collected, refusesStart: true }, ["chart.txt"]],
+    ];
+    for (const [name, last, files] of cases) {
+      const run = await runRoutine(
+        name,
+        `Report for ${name}. ${verdicts(sendsNext(name))} ${plan({ ...collected, calls: attach("chart.txt") }, last)}`,
+        async ({ workspacePath }) => {
+          await writeFile(join(workspacePath, "chart.txt"), "prices");
+          await writeFile(join(workspacePath, "table.txt"), "all prices");
+        },
+      );
+      assert.deepEqual(run.files.toSorted(), files, name);
+      assert.equal(run.chat.length, 1, `${name}: one text.`);
+    }
+    return { cases: cases.length };
+  });
+
   await check("a message in the thread while the first turn of a routine run closes keeps the report", async () => {
     const { mailbox, service } = current;
     const requeue = mailbox.requeueForPlan;
@@ -4771,6 +4811,76 @@ try {
     }
     return { stops: 2 };
   });
+
+  for (const stop of ["run", "thread", "delete"] as const)
+    await check(`a stop between two turns of a routine run ends it with no more work (${stop})`, async () => {
+      const outcomes: string[] = [];
+      for (const moment of ["check", "closing", "waiting"] as const) {
+        const { mailbox, service } = current;
+        const name = `Between${stop}${moment}`;
+        const { requeueForPlan, nextQueued } = mailbox;
+        let heldLane = false;
+        let requeued = false;
+        let stopped = false;
+        const started = startRoutine(
+          name,
+          `Report for ${name}. ${verdicts({ verdict: "continue", missing: `Send ${name}.`, ...(moment === "check" ? { delayMs: 3_000 } : {}) })} ${plan(collected, { ...collected, answer: "Second turn worked." })}`,
+        );
+        const { agent, routine, id, deliveryId, mark, taskId, chat, read } = await started;
+        if (moment === "waiting")
+          mailbox.nextQueued = (agentId, lane) => {
+            if (agentId !== agent.id || !requeued || stopped) return nextQueued.call(mailbox, agentId, lane);
+            heldLane = true;
+            return null;
+          };
+        mailbox.requeueForPlan = (delivery, turnId, from) =>
+          requeueForPlan(delivery, turnId, from).pipe(
+            Effect.tap(() => {
+              if (delivery !== deliveryId) return Effect.void;
+              requeued = true;
+              return moment === "closing" ? Effect.sleep("1500 millis") : Effect.void;
+            }),
+          );
+        try {
+          if (moment === "check")
+            await waitFor("the open check", () =>
+              loggedChecks().some((check) => check.text.includes(`Report for ${name}.`)),
+            );
+          else await waitFor("the continuation", () => requeued);
+          if (moment === "waiting") {
+            await waitFor("the closed turn", () => heldLane);
+            await new Promise((done) => setTimeout(done, 500));
+          }
+          const task = taskId();
+          assert.ok(task);
+          const input = { agentId: agent.id, routineId: routine.id };
+          if (stop === "run") await runCauseEffect(service.stopRoutineRun({ ...input, runId: id }));
+          else if (stop === "thread") await runCauseEffect(service.stopTask({ agentId: agent.id, taskId: task }));
+          else await runCauseEffect(service.deleteRoutine(input));
+        } finally {
+          stopped = true;
+          mailbox.nextQueued = nextQueued;
+        }
+        await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "Still there?", attachmentDraftIds: [] }));
+        await settled(deliveryId);
+        await waitFor("the queue to end", () =>
+          service.listQueue(agent.id).deliveries.every((delivery) => ended(delivery.status)),
+        );
+        await new Promise((done) => setTimeout(done, 1_500));
+        mailbox.requeueForPlan = requeueForPlan;
+        assert.equal(turnsSince(mark).filter((turn) => turn.text.includes(name) && turn.note).length, 0, name);
+        assert.ok(!turnsSince(mark).some((turn) => turn.note && turn.text.includes("[pending] Send the report")), name);
+        assert.deepEqual(chat(), [], `${name}: the chat gets nothing.`);
+        if (stop !== "delete") {
+          const run = await read();
+          assert.deepEqual([run.posts, run.handed], [[], []], name);
+          assert.equal(run.status, "cancelled", name);
+          assert.equal(run.ends, 0, `${name}: no notification.`);
+        }
+        outcomes.push(moment);
+      }
+      return { outcomes };
+    });
 
   await check("a second teammate request keeps the routine and its source chat", async () => {
     const agent = await createAgent("Release");

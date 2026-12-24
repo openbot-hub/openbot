@@ -352,9 +352,10 @@ export class RoutineCards {
       firstTurn && answer.turnId && answer.turnId !== firstTurn ? `${reportId}:reply:${answer.turnId}` : reportId;
     const files = new Map<string, AttachmentSummary>();
     const staged: string[] = [];
-    const originals = worker.messages.filter(
-      (message) => message.turnId === answer.turnId && message.author === "assistant",
-    );
+    const originals = [
+      ...this.#earlierFiles(run, answer, worker),
+      ...worker.messages.filter((message) => message.turnId === answer.turnId && message.author === "assistant"),
+    ];
     const markReported = () => {
       worker.messages = worker.messages.map((message) => {
         if (message.turnId !== answer.turnId || message.author !== "assistant") return message;
@@ -428,6 +429,31 @@ export class RoutineCards {
       return markReported();
     }).pipe(Effect.onError(discard));
   });
+
+  #earlierFiles(run: RoutineRun, answer: ConversationMessage, worker: ConversationSnapshot): ConversationMessage[] {
+    const context = run.deliveryId ? this.#mailbox.getDelivery(run.deliveryId) : null;
+    const otherTurnIds = (context?.planContinuation?.turnIds ?? []).filter((turnId) => turnId !== answer.turnId);
+    const messagesOf = (turnId: string) => {
+      const loaded = worker.messages.filter((message) => message.turnId === turnId && message.author === "assistant");
+      return loaded.length > 0 ? loaded : this.#store.database.readTurnAssistantMessages(run.agentId, turnId);
+    };
+    const fileKey = ({ name, size }: AttachmentSummary) => JSON.stringify([name, size]);
+    const taken = new Set(
+      messagesOf(answer.turnId ?? "").flatMap(({ attachments }) => attachments?.map(fileKey) ?? []),
+    );
+    return otherTurnIds
+      .toReversed()
+      .map((turnId) => {
+        const found = messagesOf(turnId).flatMap((message) => {
+          const attachments = message.attachments?.filter((file) => !taken.has(fileKey(file))) ?? [];
+          return attachments.length > 0 ? [{ ...message, attachments, text: "" }] : [];
+        });
+        for (const { attachments } of found) for (const file of attachments) taken.add(fileKey(file));
+        return found;
+      })
+      .toReversed()
+      .flat();
+  }
 
   #stoppedWithOpenSteps(run: RoutineRun, answer: ConversationMessage, worker: ConversationSnapshot): boolean {
     const lastTurn = run.deliveryId ? this.#mailbox.getDelivery(run.deliveryId)?.delivery.turnId : null;
