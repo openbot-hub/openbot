@@ -694,6 +694,15 @@ try {
   await asksForOthers("a routine", "direct-routine-asked", await heldTurn("direct-routine-asks"));
   await runCauseEffect(agents.sendMessage({ agentId: helper.id, text: "HOLD-direct-bob-asks read the page" }, BOB));
   await asksForOthers("another person", "direct-bob-asked", await heldTurn("direct-bob-asks"));
+  await runCauseEffect(agents.sendMessage({ agentId: helper.id, text: "HOLD-direct-bob-threads read the page" }, BOB));
+  const threadingTurn = await heldTurn("direct-bob-threads");
+  await command(threadingTurn, {
+    namespace: "openbot",
+    tool: "start_task",
+    arguments: { title: "Read for Bob", brief: "HOLD-direct-bob-brief read the page" },
+  });
+  await finishTurn(threadingTurn);
+  await asksForOthers("a thread of another person", "direct-thread-asked", await heldTurn("direct-bob-brief"));
 
   const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
   agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });

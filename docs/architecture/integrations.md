@@ -1249,7 +1249,8 @@ The extension is a remote client, so no new data channel is necessary:
   report still holds, and the request that a teammate's result answers, back through the agents that asked. When it ends
   at a routine, another person or a chat app, or loses the trace, Chrome is refused in that turn, and the agent asks the
   person to send the request again later. A note, a reminder, or a report of the agent's own thread that holds no request
-  sends no answer back, so it does not count. The
+  sends no answer back, so it does not count when it is in the turn itself. Farther back, each step must lead to the
+  person: a thread that an agent started for somebody else refuses Chrome. The
   prompt note goes only on a person's message. Such a turn uses only the tabs that the agent
   opened there. `OpenedChromeTabs` keeps their ids in memory with the agent (the 200 that were used last on this host, also from
   side panel turns), until the tab closes or the host restarts, and the host checks each command against

@@ -791,6 +791,7 @@ export class MailboxStore {
     const messages = this.#messagesById();
     const sourceTurnIds = this.#sourceTurnIds();
     const seen = new Set<string>();
+    const joined = this.#deliveryById(deliveryId);
     const onlyPerson = (message: StoredMessage | undefined, recipientAgentId: string): boolean => {
       if (!message || message.messaging || message.messagingReturn || message.sender.kind === "routine") return false;
       if (message.sender.kind === "user") return message.senderMember?.id === personId;
@@ -800,15 +801,17 @@ export class MailboxStore {
       if (!held.every((request) => onlyPerson(request, recipientAgentId))) return false;
       const waits = message.expectsReply !== false && message.sender.agentId !== recipientAgentId;
       const answered = messages.get(message.replyToMessageId ?? "");
-      return [...(waits ? [message] : []), ...(answered ? [answered] : [])].every(({ id, sender }) => {
-        if (sender.kind !== "agent") return true;
+      const requests = [...(waits ? [message] : []), ...(answered ? [answered] : [])];
+      if (!requests.length && !held.length) return message.id === joined?.messageId;
+      return requests.every((request) => {
+        const { id, sender } = request;
+        if (sender.kind !== "agent") return onlyPerson(request, recipientAgentId);
         const sourceTurn = sourceTurnIds.get(id);
         const causes = sourceTurn === undefined ? [] : this.#deliveriesOfTurn(sender.agentId, sourceTurn);
         return causes.length > 0 && causes.every((cause) => onlyPerson(messages.get(cause.messageId), sender.agentId));
       });
     };
-    const delivery = this.#deliveryById(deliveryId);
-    return delivery !== undefined && onlyPerson(messages.get(delivery.messageId), delivery.recipientAgentId);
+    return joined !== undefined && onlyPerson(messages.get(joined.messageId), joined.recipientAgentId);
   }
 
   #answerReturn(input: EnqueueInput, recipients: readonly string[]): MessagingOrigin | undefined {
