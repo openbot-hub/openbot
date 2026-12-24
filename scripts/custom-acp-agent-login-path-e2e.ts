@@ -14,6 +14,7 @@ import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { createCustomAgentChanges, resolveCustomAgentCommand } from "../src/main/custom-agent-changes";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
 import { ProviderRuntimeManager, runtimeTarget } from "../src/main/provider-runtime-manager";
+import { antigravityAssetName, antigravityReleaseUrl } from "../src/main/provider-runtime-releases";
 import { parseAgentRuntimeLock } from "./agent-runtime-lock";
 import { prepareLoginShell, stopClients, xorCipher } from "./provider-fakes/host";
 
@@ -130,12 +131,23 @@ async function verifyManagedPath() {
   const artifact = lock.antigravity.artifacts[target];
   const source = agentSource(process.execPath, lock.antigravity.version);
   artifact.files = { [`bin/${artifact.executable}`]: createHash("sha256").update(source).digest("hex") };
+  const updateStarted = Promise.withResolvers<void>();
   const manager = new ProviderRuntimeManager({
     root: join(sandbox, "provider-runtimes"),
     lock,
     isProviderOn: (provider) => provider === "antigravity",
-    fetchImpl: async () => {
-      throw new TypeError("fetch failed");
+    availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
+    fetchImpl: async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url === antigravityReleaseUrl("99.0.0", target)) {
+        updateStarted.resolve();
+        return await new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("Stopped.", "AbortError")));
+        });
+      }
+      if (!url.endsWith("/antigravity-cli/releases/latest")) throw new TypeError("fetch failed");
+      const asset = { name: antigravityAssetName(target), size: 1024, digest: `sha256:${"0".repeat(64)}` };
+      return Response.json({ tag_name: "99.0.0", assets: [asset] });
     },
   });
   try {
@@ -158,7 +170,15 @@ async function verifyManagedPath() {
     assert.equal(await find(join(removedVersion, "bin", "agy_acp_server.par")), installed, "A legacy name also works.");
     assert.equal(await find(join(removedVersion, "bin", "other")), null, "Another program stays missing.");
     assert.equal(await find(join(sandbox, "0.0.1", "bin", basename(installed))), null, "Another folder stays missing.");
-    result.managedPath = { version: check.version };
+
+    manager.startUpdateChecks();
+    await runCauseEffect(manager.checkForUpdates());
+    await runCauseEffect(manager.download("antigravity"));
+    await updateStarted.promise;
+    const updating = manager.getStatus().providers.antigravity.phase;
+    assert.equal(updating, "downloading", "Precondition: an update downloads.");
+    assert.equal(await find(removed), installed, "The installed version also runs while an update downloads.");
+    result.managedPath = { version: check.version, updating };
   } finally {
     await runCauseEffect(manager.stop());
   }
