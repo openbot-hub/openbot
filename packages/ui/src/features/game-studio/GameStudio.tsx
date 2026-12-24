@@ -85,6 +85,8 @@ export function StudioFrame(
     if (listOnly()) return t("app.gameStudio.projects");
     return selectedProject()?.name ?? newLabel();
   };
+  const hasGameActions = () => canOpenHistory() || (!!props.onShare && !canShareNow()) || !!props.onSaveApp;
+  const hasProjectActions = () => !!rename() || !!remove();
   const slot = (id: string | null) =>
     id !== null && props.selected === id && !props.historyOpen ? gameActions() : undefined;
   return (
@@ -132,66 +134,63 @@ export function StudioFrame(
                 </LabelTooltipTrigger>
               </LabelTooltip>
             </Show>
-            <DropdownMenu.Root placement="bottom-end" gutter={4} modal={false} onOpenChange={setMenuOpen}>
-              <LabelTooltip content={menuLabel()} disabled={menuOpen()}>
-                <DropdownMenu.Trigger
-                  as={LabelTooltipTrigger}
-                  class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "ui-icon-button" })}
-                  aria-label={menuLabel()}
-                >
-                  <Ellipsis aria-hidden="true" />
-                </DropdownMenu.Trigger>
-              </LabelTooltip>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content class="studio-game-menu" aria-label={menuLabel()}>
-                  <Show when={canOpenHistory()}>
-                    <DropdownMenu.Item onSelectAfterClose={() => props.onHistory?.()}>
-                      <History aria-hidden="true" />
-                      <span>{t("app.gameStudio.history")}</span>
-                    </DropdownMenu.Item>
-                  </Show>
-                  <Show when={props.onShare && !canShareNow()}>
-                    <DropdownMenu.Item onSelectAfterClose={() => setSharing(selectedProject())}>
-                      <Share2 aria-hidden="true" />
-                      <span>{t("app.gameStudio.share")}</span>
-                    </DropdownMenu.Item>
-                  </Show>
-                  <Show when={props.onSaveApp}>
-                    <DropdownMenu.Item
-                      onSelectAfterClose={() => {
-                        if (props.selected) props.onSaveApp?.(props.selected);
-                      }}
-                    >
-                      <Download aria-hidden="true" />
-                      <span>{t("app.gameStudio.saveApp")}</span>
-                    </DropdownMenu.Item>
-                  </Show>
-                  <Show
-                    when={
-                      (canOpenHistory() || (props.onShare && !canShareNow()) || props.onSaveApp) &&
-                      (rename() || remove())
-                    }
+            <Show when={hasGameActions() || hasProjectActions()}>
+              <DropdownMenu.Root placement="bottom-end" gutter={4} modal={false} onOpenChange={setMenuOpen}>
+                <LabelTooltip content={menuLabel()} disabled={menuOpen()}>
+                  <DropdownMenu.Trigger
+                    as={LabelTooltipTrigger}
+                    class={buttonVariants({ variant: "ghost", size: "icon-sm", class: "ui-icon-button" })}
+                    aria-label={menuLabel()}
                   >
-                    <DropdownMenu.Separator />
-                  </Show>
-                  <Show when={rename()}>
-                    <DropdownMenu.Item onSelectAfterClose={() => setRenaming(selectedProject())}>
-                      <Pencil aria-hidden="true" />
-                      <span>{t("common.rename")}</span>
-                    </DropdownMenu.Item>
-                  </Show>
-                  <Show when={remove()}>
-                    <DropdownMenu.Item
-                      class="ui-action-menu-danger"
-                      onSelectAfterClose={() => setDeleting(selectedProject())}
-                    >
-                      <Trash2 aria-hidden="true" />
-                      <span>{t("common.delete")}</span>
-                    </DropdownMenu.Item>
-                  </Show>
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
+                    <Ellipsis aria-hidden="true" />
+                  </DropdownMenu.Trigger>
+                </LabelTooltip>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content class="studio-game-menu" aria-label={menuLabel()}>
+                    <Show when={canOpenHistory()}>
+                      <DropdownMenu.Item onSelectAfterClose={() => props.onHistory?.()}>
+                        <History aria-hidden="true" />
+                        <span>{t("app.gameStudio.history")}</span>
+                      </DropdownMenu.Item>
+                    </Show>
+                    <Show when={props.onShare && !canShareNow()}>
+                      <DropdownMenu.Item onSelectAfterClose={() => setSharing(selectedProject())}>
+                        <Share2 aria-hidden="true" />
+                        <span>{t("app.gameStudio.share")}</span>
+                      </DropdownMenu.Item>
+                    </Show>
+                    <Show when={props.onSaveApp}>
+                      <DropdownMenu.Item
+                        onSelectAfterClose={() => {
+                          if (props.selected) props.onSaveApp?.(props.selected);
+                        }}
+                      >
+                        <Download aria-hidden="true" />
+                        <span>{t("app.gameStudio.saveApp")}</span>
+                      </DropdownMenu.Item>
+                    </Show>
+                    <Show when={hasGameActions() && hasProjectActions()}>
+                      <DropdownMenu.Separator />
+                    </Show>
+                    <Show when={rename()}>
+                      <DropdownMenu.Item onSelectAfterClose={() => setRenaming(selectedProject())}>
+                        <Pencil aria-hidden="true" />
+                        <span>{t("common.rename")}</span>
+                      </DropdownMenu.Item>
+                    </Show>
+                    <Show when={remove()}>
+                      <DropdownMenu.Item
+                        class="ui-action-menu-danger"
+                        onSelectAfterClose={() => setDeleting(selectedProject())}
+                      >
+                        <Trash2 aria-hidden="true" />
+                        <span>{t("common.delete")}</span>
+                      </DropdownMenu.Item>
+                    </Show>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            </Show>
             <Show when={!props.historyOpen}>
               <IconButton
                 type="button"

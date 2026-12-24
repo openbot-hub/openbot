@@ -5,7 +5,7 @@ import type { StudioFileControls } from "@openbot/ui/features/game-studio/Studio
 import { currentText } from "@openbot/ui/text";
 import { createSignal, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
-import type { ConversationRuntime } from "../conversation/conversation-runtime";
+import { type ConversationRuntime, discardDraft } from "../conversation/conversation-runtime";
 import { importPastedFiles } from "../conversation/stores/composer-actions";
 
 type FileHost = Pick<ConversationRuntime["agent"], "importAttachmentData" | "discardDraftAttachment">;
@@ -33,7 +33,7 @@ export function createStudioFiles(serverId: string | undefined) {
     setUploads((lists) => without(lists, key, (upload) => upload.uploadId !== uploadId));
 
   function discard(host: FileHost, dropped: readonly DraftAttachment[]) {
-    for (const file of dropped) void host.discardDraftAttachment(file.id, serverId).catch(() => undefined);
+    for (const file of dropped) discardDraft(host, file.id, serverId);
   }
 
   async function upload(host: FileHost, key: string, uploadId: string, chosen: readonly File[]) {

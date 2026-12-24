@@ -135,7 +135,7 @@ export function StudioProjectView(props: {
   let project: HTMLElement | undefined;
   const [space, setSpace] = createSignal({ width: 0, height: 0 });
   function measure() {
-    if (!project) return;
+    if (!project?.clientWidth) return;
     const { clientWidth: width, clientHeight: height } = project;
     setSpace((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
   }

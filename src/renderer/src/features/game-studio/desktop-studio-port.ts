@@ -47,11 +47,7 @@ export function desktopStudioConversation(
       await conversationPort().agent.markConversationRead({ agentId, throughMessageId }, serverId());
     },
     async send(agentId, text, attachmentDraftIds, clientMessageId) {
-      const receipt = await conversationPort().agent.sendMessage(
-        { agentId, text, attachmentDraftIds, clientMessageId },
-        serverId(),
-      );
-      return receipt.deliveries[0]?.id ?? receipt.messageId;
+      await conversationPort().agent.sendMessage({ agentId, text, attachmentDraftIds, clientMessageId }, serverId());
     },
     stop: (agentId, turnId) => turnsPort().agent.interrupt({ agentId, turnId }, serverId()),
     subscribe: (listener) =>

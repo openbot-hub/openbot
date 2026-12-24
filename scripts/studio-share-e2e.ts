@@ -278,6 +278,20 @@ try {
     await writeFile(join(godot.workspacePath, "extra.gd"), "var speed = 2\n");
     assert.deepEqual(await ask("share", godot), { kind: "refused", problem: "failed" });
     await rm(join(godot.workspacePath, "extra.gd"));
+    for (const name of ["extra.scn", "extra.res"]) {
+      const text = Buffer.from(`sk-ant-api03-${"a1B2c3D4e5".repeat(4)}\0`);
+      await writeFile(
+        join(godot.workspacePath, name),
+        Buffer.concat([
+          Buffer.from("RSRC"),
+          Buffer.from([0, 0xff, 0xfe, 0x80]),
+          Buffer.from([text.length, 0, 0, 0]),
+          text,
+        ]),
+      );
+      assert.deepEqual(await ask("share", godot), { kind: "refused", problem: "secret" });
+      await rm(join(godot.workspacePath, name));
+    }
     const builtPage = await readFile(join(godot.workspacePath, "index.html"), "utf8");
     const pageKey = `<script>const key = "sk-ant-api03-${"a1B2c3D4e5".repeat(4)}"</script></body>`;
     await writeFile(join(godot.workspacePath, "index.html"), builtPage.replace("</body>", pageKey));

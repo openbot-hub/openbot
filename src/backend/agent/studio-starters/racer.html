@@ -275,7 +275,7 @@ function resetWorld(startZ,speed) {
 	});
 	for (const pickup of pickups) pickup.taken=false;
 	Object.assign(game,{raceTime:0,timeScale:1,place:RIVALS.length+1,count:0,shake:0});
-	Object.assign(rig,{x:player.x,heading:trackAt(startZ).heading});
+	Object.assign(rig,{x:player.x,heading:trackAt(startZ).heading,turn:0});
 	view.windowAt=null;
 	particles=[];
 }

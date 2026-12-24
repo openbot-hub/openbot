@@ -29,7 +29,7 @@ import type { SharedGame, SharedGamesStore } from "./shared-games-store";
 export const SHARED_GAME_FOLDER = "shared-games";
 const TITLE_LIMIT = 120;
 const TEXT_FILE =
-  /^\.(?:cfg|csv|css|gd|gdshader|gdshaderinc|godot|gltf|html|js|json|jsx|mjs|svg|tres|ts|tscn|tsx|txt|xml)$/iu;
+  /^\.(?:cfg|csv|css|gd|gdshader|gdshaderinc|godot|gltf|html|js|json|jsx|mjs|res|scn|svg|tres|ts|tscn|tsx|txt|xml)$/iu;
 const EMBEDDED_FILE = /;base64,([A-Za-z0-9+/=]+)/gu;
 const GONE = new Set(["site_deleted", "site_expired"]);
 const TOO_LARGE = new Set(["site_too_large", "file_too_large"]);

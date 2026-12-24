@@ -65,7 +65,7 @@ export interface StudioProjectPort {
   history(input: StudioHistoryInput): Promise<StudioHistoryResult>;
   read(id: string, before?: string): Promise<ConversationPage>;
   markRead(id: string, through: string): Promise<void>;
-  send(id: string, text: string, fileIds: string[], operation: string): Promise<string>;
+  send(id: string, text: string, fileIds: string[], operation: string): Promise<unknown>;
   stop(id: string, turnId: string): Promise<void>;
   changeModel(id: string, choice: StudioModelChoice): Promise<void>;
   speed?: StudioSpeedPort | undefined;
