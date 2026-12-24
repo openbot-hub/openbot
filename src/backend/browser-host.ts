@@ -2066,7 +2066,7 @@ export class BrowserHost {
     tab.diagnostics.clearDiagnostics();
     this.#emitChanged();
     yield* Effect.gen({ self: this }, function* () {
-      yield* this.#enqueue(tabId, () => this.#recorder.discardRunning(tabId), true);
+      yield* this.#discardRecordingForPerson(tabId);
     }).pipe(
       Effect.catch((operationFailure) =>
         Effect.gen({ self: this }, function* () {
@@ -2106,7 +2106,7 @@ export class BrowserHost {
     stopCookieBanners(tab.contents);
     tab.diagnostics.clearDiagnostics();
     this.#emitChanged();
-    yield* this.#enqueue(tabId, () => this.#recorder.discardRunning(tabId), true).pipe(
+    yield* this.#discardRecordingForPerson(tabId).pipe(
       Effect.catch((operationFailure) =>
         Effect.gen({ self: this }, function* () {
           if (this.#userControlTabIds.get(tabId) === holder) this.#endUserControl(tabId);
@@ -2115,6 +2115,18 @@ export class BrowserHost {
       ),
     );
   });
+
+  #discardRecordingForPerson(tabId: string): Effect.Effect<void, BrowserOperationError> {
+    const recordedAtStart = this.#recorder.isRecording(tabId);
+    return this.#enqueue(
+      tabId,
+      () =>
+        recordedAtStart || this.#recorder.isRecording(tabId)
+          ? this.#recorder.discard(tabId, "tab-closed")
+          : Effect.void,
+      true,
+    );
+  }
 
   releaseUserControl(tabId: string): void {
     if (!this.#userControlTabIds.has(tabId)) return;

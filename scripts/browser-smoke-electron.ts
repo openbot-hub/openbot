@@ -2023,6 +2023,24 @@ async function main(): Promise<void> {
     if (browser.listTabs().find((candidate) => candidate.id === v2Tab.id)?.recording !== false) {
       throw new Error("V2 recording state was not cleaned up.");
     }
+    const heldRecording = await callBrowserTool(browser, "recording_start", { tabId: v2Tab.id });
+    if (!heldRecording.success) throw new Error(`V2 held recording did not start: ${toolError(heldRecording)}`);
+    const heldWait = callBrowserTool(browser, "wait_for", {
+      tabId: v2Tab.id,
+      text: "text that never shows",
+      timeoutMs: 2_000,
+    });
+    const heldTakeover = runCauseEffect(browser.beginTakeover(v2Tab.id));
+    await waitFor(
+      async () => browser.listTabs().find((candidate) => candidate.id === v2Tab.id)?.recording === false,
+      "the recording to end while the person has the tab",
+    );
+    await Promise.all([heldWait, heldTakeover]);
+    browser.endTakeover(v2Tab.id);
+    const heldStopped = await callBrowserTool(browser, "recording_stop", { tabId: v2Tab.id });
+    if (heldStopped.success || !toolError(heldStopped).includes("not being recorded")) {
+      throw new Error("V2 returned a recording that shows the page while the person had the tab.");
+    }
     const { tab: actionNavigationTab, contents: actionNavigationContents } = await openTabWithContents(
       browser,
       origin,

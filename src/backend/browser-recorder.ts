@@ -316,13 +316,6 @@ export class BrowserRecorder {
     );
   });
 
-  readonly discardRunning = Effect.fn("BrowserRecorder.discardRunning")(function* (
-    this: BrowserRecorder,
-    tabId: string,
-  ): Effect.fn.Return<void, BrowserOperationError> {
-    if (this.isRecording(tabId)) yield* this.discard(tabId);
-  });
-
   readonly discard = Effect.fn("BrowserRecorder.discard")(function* (
     this: BrowserRecorder,
     tabId: string,
@@ -387,7 +380,9 @@ export class BrowserRecorder {
     const artifactBytes = [...this.#artifacts.values()].reduce((total, artifact) => total + artifact.bytes, 0);
     const reservedBytes = activeRecordings * MAX_RECORDING_BYTES;
     if (artifactBytes + reservedBytes + MAX_RECORDING_BYTES > this.#maxAggregateBytes) {
-      throw new Error(`Browser recordings can use up to ${this.#maxAggregateBytes} bytes in total.`);
+      throw new Error(
+        `Browser recordings can use up to ${this.#maxAggregateBytes} bytes in total. Call recording_stop on each tab whose recording ended.`,
+      );
     }
     this.#starting.add(tabId);
   }
