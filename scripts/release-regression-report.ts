@@ -779,7 +779,7 @@ async function main(): Promise<void> {
     try {
       report = await buildReport(connection);
     } finally {
-      connection.close();
+      await connection.close();
     }
     if (!report) {
       process.stdout.write(`${NO_PAIR}\n`);

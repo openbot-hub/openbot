@@ -112,6 +112,9 @@ SQL query "SELECT properties['model'] AS model, count() AS n FROM events
   app window; its frames are `name app:<file>:<line>:<column>` of the minified window bundle. Platform and version are `properties['platform']` and `properties['app_version']`.
 - With a tunnel that is already open, set `OPENPANEL_CLICKHOUSE_URL=http://127.0.0.1:<port>/`.
   The script reads the container IP for each run, because Docker can change it.
+- The first query opens one SSH connection and keeps it for 10 minutes after the last query, in
+  `~/.ssh/openbot-op-*`. Later queries reuse it. To close it, run
+  `ssh -O exit -o ControlPath=<that file> sui-alexandria`.
 
 ## Erase a person's data
 

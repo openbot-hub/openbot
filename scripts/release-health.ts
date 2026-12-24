@@ -720,7 +720,7 @@ async function buildReport(releases: Pair, requestedHours: number | undefined, n
     const finished = await query(finishedSql(both));
     results = { starts, exits, arrivals, exposed, finished };
   } finally {
-    connection.close();
+    await connection.close();
   }
   const rows = compare({ previous: previous.version, next: next.version }, results);
   const worse = rows.filter((row) => row.status === "worse");
