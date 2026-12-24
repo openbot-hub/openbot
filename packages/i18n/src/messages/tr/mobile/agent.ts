@@ -381,6 +381,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "En yüksek",
   "mobile.agent.runtime.effort.ultra": "Ultra",
   "mobile.agent.runtime.effort.persistent": "Kalıcı",
+  "mobile.agent.runtime.effortFixed": "{effort}, {provider} tarafından sabit",
   "mobile.agent.runtime.loadingModels": "Modeller getiriliyor…",
   "mobile.agent.runtime.noModels": "Bu sağlayıcıda kullanılabilecek model yok.",
   "mobile.agent.runtime.searchModels": "Modellerde ara",
