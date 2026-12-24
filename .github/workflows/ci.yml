@@ -131,7 +131,7 @@ jobs:
           lane_only team_api '^(src/(backend|main|preload)/|src/renderer/src/(features/(conversation/(stores/|voice-)|speech/|web-client/web-host-compatibility\.ts$)|send-shortcut-preference\.ts$)|apps/browser-extension/src/|packages/ui/(package\.json$|src/([^/]+|features/conversation/send-shortcut\.ts)$)|packages/(brand|contracts|logging|team-client|telemetry|user-errors|whatsapp)/|packages/i18n/src/([^/]+$|messages/en/)|resources/plugin-catalog/|scripts/(provider-fakes/|team-|remote-server-sync-|(channel-chrome-tabs-e2e|complete-lines|file-change-approval-target-e2e|gemini-live-transcript-settle-e2e|instance-transfer-e2e-fixture)\.ts$)|tsconfig[^/]*\.json$|package\.json$)'
           lane_only remote '^(remote/|packages/(contracts|logging|team-client|user-errors)/|packages/i18n/src/[^/]+$|scripts/(signal-security-e2e|team-relay-desktop-e2e)\.ts$)'
           lane_only storybook '^(\.storybook/|package\.json$)|\.stories\.tsx?$'
-          lane_only schema '^(src/backend/(migrations/|released-schemas/|openbot-database-schema)|scripts/released-schema-fixtures\.ts$)'
+          lane_only schema '^(src/backend/(migrations/|released-schemas/|openbot-database-schema)|packages/i18n/(package\.json$|src/[^/]+$)|scripts/(released-schema-fixtures|release-module-files)\.ts$)'
           lane surfaces '^(apps/(browser-extension|obsidian-plugin|mobile|mobile-updates|site-router|status)|remote|scripts)/'
           lane_only mobile_charts '^(packages/charts/|packages/contracts/src/|apps/mobile/src/shared/components/chart-view|src/renderer/src/preview/mock-dashboard|scripts/(mobile-chart-view-e2e|build-mobile-chart-view)\.ts$)'
           lane_only mobile_ota '^(apps/mobile-updates/|apps/mobile/((app\.json|app\.config\.js|fingerprint\.config\.js|CHANGELOG\.md|package\.json)$|plugins/)|apps/auth-api/src/(lib/|server/mobile-features)|packages/contracts/src/(app-language|mobile-features|release-version|runtime-values)\.ts$|packages/logging/|packages/i18n/src/[^/]+$|packages/ui/src/features/mobile-app/|scripts/(mobile-(ota|release)|check-release-notes|discord-|prepare-release|publish-mobile-release|release-notes)|(.+/)?\.gitignore$)'
@@ -148,7 +148,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           BACKLOG_MIN: 4
           GITHUB_MAX: 18
-          OVERFLOW_JOBS: 5
+          OVERFLOW_JOBS: 4
         run: |
           if [ "$CI_RUNNER" != openbot-ci ]; then
             echo "runner=$CI_RUNNER" >> "$GITHUB_OUTPUT"
@@ -275,15 +275,11 @@ jobs:
         continue-on-error: true
         run: bun run check:ci-lanes
 
-      - name: Typecheck desktop application
-        if: env.CODE == 'true'
-        run: bun run desktop:typecheck
-
-      - name: Build desktop application
-        if: env.CODE == 'true'
-        run: bun run build && bun run verify:preload
-
       - parallel:
+          - name: Typecheck and build desktop application
+            if: env.CODE == 'true'
+            run: bun run desktop:typecheck && bun run build && bun run verify:preload
+
           - name: Check UI rules
             if: env.CODE == 'true'
             run: bun run check:ui
@@ -421,7 +417,7 @@ jobs:
     name: Tests (desktop)
     needs: detect
     if: ${{ (needs.detect.outputs.code == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'tests-desktop') }}
-    runs-on: ${{ fromJSON(needs.detect.outputs.overflow_runner == 'openbot-ci' && '["openbot-ci-big"]' || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Check out repository

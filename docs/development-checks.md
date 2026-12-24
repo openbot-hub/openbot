@@ -254,7 +254,7 @@ renderer bundles it. Then it selects the lanes:
 | `docs` | Check, with only `check:doc-links` when `code` is off | any Markdown file, before the removal above, or `scripts/check-doc-links.ts` |
 | `browser` | Browser smoke | browser code in `src/backend` or `src/main`, a helper that it uses, `packages/contracts`, `packages/logging`, the code of `packages/i18n`, or a browser smoke script |
 | `provider` | Provider fakes E2E | in `src/backend`, a package that it uses, the English messages, `resources/plugin-catalog` or `scripts/provider-*` |
-| `schema` | Released database schemas | in `src/backend/migrations` or `src/backend/released-schemas`, `openbot-database-schema*`, or `scripts/released-schema-fixtures.ts` |
+| `schema` | Released database schemas | in `src/backend/migrations` or `src/backend/released-schemas`, `openbot-database-schema*`, the code of `packages/i18n`, `scripts/released-schema-fixtures.ts`, or `scripts/release-module-files.ts` |
 | `team_api` | Team API routes E2E, Team API and reverse actions E2E | that these tests load: `src/backend`, `src/main`, `src/preload`, the packages that they use, the English messages, `resources/plugin-catalog`, `apps/browser-extension/src`, the voice and speech files of the renderer that the Gemini Live test loads by path, the top-level files of `packages/ui/src`, the test scripts, `package.json` or a root `tsconfig*.json`. `bun run check:ci-lanes` compares the lane with the imports of the tests |
 | `desktop` | the long thinking step test of Surfaces, which runs when this lane is off | outside `apps/auth-api`, `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` and `docker` |
 | `api` | API | in `apps/auth-api`, `apps/site-router`, `src/renderer` or `resources`, or a `CHANGELOG.md`. Alone, it runs only the preview build |
@@ -361,6 +361,12 @@ match takes about 1 second.
   common commit is missing. Fetch `origin/main` first if it is old: an old base selects tests for
   changes that are already on `main`. A path argument keeps only the test files with that text in
   their path.
+- `test:changed` does not select tests for a text catalog in `packages/i18n/src/messages` when the
+  difference only adds lines. The catalogs that `sourceText` reads are in the import graph of about 95
+  test files, but a new text does not change the texts that these tests read. One effect is possible:
+  a new template can also match an existing text in `source-matcher.ts`. CI finds this, because CI and
+  `test:related` select tests for each changed catalog. A changed or removed line selects these tests
+  again, and a changed source file selects its own tests.
 - `test:related` takes files or folders, with no Git comparison.
 - Vitest options go through, such as `-t <name>`. When an option has a separate value and is not in
   `FLAGS_WITH_VALUE`, write it as `--option=value`.

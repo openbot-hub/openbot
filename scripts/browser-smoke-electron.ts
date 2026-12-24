@@ -138,7 +138,9 @@ const server = createServer((request, response) => {
   }
   if (url.pathname === "/focus-navigation") {
     response.setHeader("content-type", "text/html; charset=utf-8");
-    response.end(`<input aria-label="Search" autofocus><a href="/focus-navigation?next">Next page</a>`);
+    response.end(
+      `<input aria-label="Search" autofocus><a href="/focus-navigation?next">Next page</a><a href="/focus-navigation?tab" target="_blank">New tab</a>`,
+    );
     return;
   }
   if (url.pathname === "/popup-parent") {
@@ -3448,6 +3450,47 @@ async function runTabSoundScenario(browser: BrowserHost, origin: string, window:
   }
 }
 
+async function readNewTabFocus(
+  browser: BrowserHost,
+  tabId: string,
+  contents: WebContents,
+  window: BrowserWindow,
+): Promise<{ agentClickKeptAppFocus: boolean; personClickFocusedNewTab: boolean }> {
+  const focusedWhenNewTabLoads = async (openTab: () => Promise<void>) => {
+    let focused: WebContents | null = null;
+    const loaded = new Promise<WebContents>((resolve) =>
+      app.once("web-contents-created", (_event, created) =>
+        created.once("did-navigate", () => {
+          focused = webContents.getFocusedWebContents();
+          resolve(created);
+        }),
+      ),
+    );
+    const earlierTabIds = new Set(browser.listTabs().map((tab) => tab.id));
+    await openTab();
+    const created = await loaded;
+    const newTab = await waitForValue(() => browser.listTabs().find((tab) => !earlierTabIds.has(tab.id)));
+    await runCauseEffect(browser.close(newTab.id));
+    return { focused, created };
+  };
+  const agentClick = await focusedWhenNewTabLoads(async () => {
+    const result = await callBrowserTool(browser, "click", {
+      tabId,
+      target: { kind: "role", role: "link", name: "New tab", exact: true },
+    });
+    if (!result.success) throw new Error(`The new tab click failed: ${toolError(result)}`);
+  });
+  contents.focus();
+  await waitFor(async () => webContents.getFocusedWebContents() === contents, "page focus for a new tab");
+  const personClick = await focusedWhenNewTabLoads(async () => {
+    await contents.executeJavaScript("document.querySelector('a[target]').click()", true);
+  });
+  return {
+    agentClickKeptAppFocus: agentClick.focused === window.webContents,
+    personClickFocusedNewTab: personClick.focused === personClick.created,
+  };
+}
+
 async function runFocusScenario(browser: BrowserHost, origin: string, window: BrowserWindow): Promise<void> {
   await focusAppWindow(window);
   const { tab: sameWindowTab, contents: sameWindowContents } = await openTabWithContents(
@@ -3506,6 +3549,7 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
   });
   if (!afterFragment.success) throw new Error(`The navigation after a fragment failed: ${toolError(afterFragment)}`);
   sameWindowFocus.afterFragment = webContents.getFocusedWebContents() === window.webContents;
+  const newTabFocus = await readNewTabFocus(browser, sameWindowTab.id, sameWindowContents, window);
   await runCauseEffect(browser.close(sameWindowTab.id));
   window.webContents.focus();
   await waitFor(async () => webContents.getFocusedWebContents() === window.webContents, "app window focus for open");
@@ -3523,7 +3567,7 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
   await writeFile(
     ".openbot-build/browser-focus-same-window.json",
     JSON.stringify(
-      { sameWindowFocus, appWindowBlurs, hiddenAddressKeptAppFocus, addressFocusedTab, openedFocusedTab },
+      { sameWindowFocus, appWindowBlurs, newTabFocus, hiddenAddressKeptAppFocus, addressFocusedTab, openedFocusedTab },
       null,
       2,
     ),
@@ -3533,6 +3577,10 @@ async function runFocusScenario(browser: BrowserHost, origin: string, window: Br
     throw new Error(`Agent navigation took focus from the app window: ${lost.map(([name]) => name).join(", ")}.`);
   if (appWindowBlurs > 0)
     throw new Error(`Agent navigation took focus from the app window ${appWindowBlurs} times before it came back.`);
+  if (!newTabFocus.agentClickKeptAppFocus)
+    throw new Error("A new tab from an agent click took the focus from the app window until its page loaded.");
+  if (!newTabFocus.personClickFocusedNewTab)
+    throw new Error("A new tab from a click of the person did not have focus when its page loaded.");
   if (!hiddenAddressKeptAppFocus)
     throw new Error("A page that loaded in a hidden view took focus from the app window.");
   if (!addressFocusedTab)
