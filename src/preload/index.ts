@@ -323,6 +323,8 @@ import {
   decodeVoiceTranscriptionResult,
   decodeVoid,
   decodeWorkflowNotificationOpenedEvent,
+  decodeWorkspaceRootChoice,
+  decodeWorkspaceRootPreference,
 } from "./app-decoding";
 import { decodeBackgroundProcesses } from "./background-process-decoding";
 import {
@@ -976,6 +978,9 @@ const openbotApi: OpenBotDesktopApi = {
     agentMemoryLimitPreference: decodeAgentMemoryLimitPreference,
     getAppBehaviorPreference: decodeAppBehaviorPreference,
     setAppBehaviorPreference: decodeAppBehaviorPreference,
+    getWorkspaceRootPreference: decodeWorkspaceRootPreference,
+    setWorkspaceRootPreference: decodeWorkspaceRootPreference,
+    chooseWorkspaceRoot: decodeWorkspaceRootChoice,
     getRemoteSessionReusePreference: decodeRemoteSessionReusePreference,
     setRemoteSessionReusePreference: decodeRemoteSessionReusePreference,
     getRemoteNetworkRoute: decodeRemoteNetworkRouteState,

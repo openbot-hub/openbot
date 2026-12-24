@@ -147,6 +147,12 @@ export const messages = {
   "settings.useGpu.restartDescription":
     "OpenBot menerapkan pilihan ini setelah dimulai ulang. Aplikasi akan dimulai ulang saat semua agen menganggur.",
   "settings.useGpu.restart": "Mulai ulang OpenBot",
+  "settings.workspaceRoot.title": "Folder ruang kerja",
+  "settings.workspaceRoot.description":
+    "Agen, Shared, Downloads, dan server baru menggunakan folder ini setelah dimulai ulang. Pindahkan sendiri file agen yang ada untuk menggunakannya dari folder baru.",
+  "settings.workspaceRoot.change": "Ubah…",
+  "settings.workspaceRoot.reset": "Gunakan bawaan",
+  "settings.workspaceRoot.inUse": "Sedang digunakan: {path}",
   "settings.externalLinks.title": "Buka tautan eksternal di",
   "settings.externalLinks.description":
     "Tautan di obrolan, halaman masuk, dan halaman tagihan dibuka di sini. Jika Anda memilih OpenBot, hanya tautan di jendela utama dalam obrolan dengan agen di komputer ini yang dibuka di OpenBot. Tautan lainnya dibuka di browser bawaan.",

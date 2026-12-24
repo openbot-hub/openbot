@@ -9,6 +9,7 @@ import {
   DEFAULT_REMOTE_SESSION_REUSE_PREFERENCE,
   type ExternalLinkTarget,
   type QuitGuard,
+  type WorkspaceRootPreference,
 } from "@openbot/contracts/ipc";
 import { SEND_SHORTCUT_MODES } from "../conversation/send-shortcut";
 
@@ -31,6 +32,7 @@ export interface GeneralSettingsValue {
   quitGuard: QuitGuard | null;
   useGpu: boolean | null;
   useGpuAtStart: boolean | null;
+  workspaceRoot: WorkspaceRootPreference | null;
   externalLinkTarget: ExternalLinkTarget;
   desktopNotifications: boolean;
   notificationPreview: boolean;
@@ -69,6 +71,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   quitGuard: null,
   useGpu: null,
   useGpuAtStart: null,
+  workspaceRoot: null,
   externalLinkTarget: DEFAULT_EXTERNAL_LINK_PREFERENCE.target,
   desktopNotifications: true,
   notificationPreview: true,

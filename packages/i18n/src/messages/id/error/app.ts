@@ -10,6 +10,8 @@ export const messages = {
   "error.app.secretStorageUnavailable": "Penyimpanan rahasia sistem tidak tersedia.",
   "error.app.remoteIdentityUnavailable": "Identitas host jarak jauh tidak tersedia.",
   "error.app.iceServersMissing": "Signal jarak jauh belum memberikan server ICE.",
+  "error.app.workspaceRootInvalid": "Pilih jalur folder absolut di bawah akar sistem file ini.",
+  "error.app.workspaceRootUnavailable": "Folder ruang kerja di server ini tidak dapat diubah di sini.",
   "error.app.finishLocalTest": "Selesaikan uji lokal sebelum beralih layar.",
   "error.app.windowBlockedBySecuritySoftware":
     "Perangkat lunak keamanan di komputer ini mungkin memblokir jendela OpenBot. Di perangkat lunak keamanan Anda, misalnya Kaspersky, tambahkan OpenBot.exe sebagai aplikasi tepercaya. Lalu mulai ulang OpenBot.",
