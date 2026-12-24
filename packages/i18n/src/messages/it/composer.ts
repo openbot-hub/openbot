@@ -115,6 +115,7 @@ export const messages = {
   "composer.upload.cancel": "Annulla il caricamento",
   "composer.upload.uploading": "Caricamento di {name}",
   "composer.upload.progress": "{sent} di {total}",
+  "composer.upload.stalled": "Nessun progresso. Verifica la rete.",
   "composer.upload.failed": "Caricamento non riuscito",
   "composer.upload.retry": "Riprova {name}",
   "composer.voice.progress": "Download del modello vocale: {progress}%",

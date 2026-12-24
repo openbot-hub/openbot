@@ -165,6 +165,7 @@ export const messages = {
   "error.remote.attachmentBusy": "รอให้ไฟล์แนบปัจจุบันเสร็จก่อน",
   "error.remote.attachmentChanged": "ไฟล์เปลี่ยนไปหรือไม่พร้อมใช้งาน เลือกอีกครั้ง",
   "error.remote.uploadTimeout": "การอัปโหลดไฟล์แนบหมดเวลา",
+  "error.remote.uploadStopped": "การอัปโหลดหยุดลง ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
   "error.remote.hostSessionActive": "โฮสต์มีเซสชันระยะไกลที่ใช้งานอยู่แล้ว",
   "error.remote.tooManyConnections": "มีการเชื่อมต่อระยะไกลที่ใช้งานอยู่มากเกินไป",
   "error.remote.serverRequestFailed": "คำขอไปยังเซิร์ฟเวอร์ไม่สำเร็จ",

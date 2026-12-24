@@ -114,6 +114,7 @@ export const messages = {
   "composer.upload.cancel": "Прервать загрузку",
   "composer.upload.uploading": "Загрузка {name}",
   "composer.upload.progress": "{sent} из {total}",
+  "composer.upload.stalled": "Нет прогресса. Проверьте сеть.",
   "composer.upload.failed": "Не удалось загрузить",
   "composer.upload.retry": "Повторить {name}",
   "composer.voice.progress": "Скачивание голосовой модели: {progress}%",

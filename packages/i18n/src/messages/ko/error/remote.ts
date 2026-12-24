@@ -177,6 +177,7 @@ export const messages = {
   "error.remote.attachmentBusy": "현재 첨부 파일이 끝날 때까지 기다려 주세요.",
   "error.remote.attachmentChanged": "파일이 변경되었거나 사용할 수 없어요. 다시 선택해 주세요.",
   "error.remote.uploadTimeout": "첨부 파일 업로드 시간이 초과되었어요.",
+  "error.remote.uploadStopped": "업로드가 멈췄어요. 연결을 확인한 다음 다시 시도하세요.",
   "error.remote.hostSessionActive": "호스트에 이미 활성 원격 세션이 있어요.",
   "error.remote.tooManyConnections": "활성 원격 연결이 너무 많아요.",
   "error.remote.serverRequestFailed": "서버 요청에 실패했어요.",

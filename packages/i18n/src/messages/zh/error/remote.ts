@@ -165,6 +165,7 @@ export const messages = {
   "error.remote.attachmentBusy": "请等当前附件处理完成。",
   "error.remote.attachmentChanged": "文件已更改或不可用。请重新选择。",
   "error.remote.uploadTimeout": "附件上传等待超时。",
+  "error.remote.uploadStopped": "上传已停止。检查网络连接，然后重试。",
   "error.remote.hostSessionActive": "该主机已有活动的远程会话。",
   "error.remote.tooManyConnections": "活动的远程连接太多。",
   "error.remote.serverRequestFailed": "向服务器发送的请求失败。",

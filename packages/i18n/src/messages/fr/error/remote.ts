@@ -185,6 +185,7 @@ export const messages = {
   "error.remote.attachmentBusy": "Attendez la fin de l’envoi de la pièce jointe en cours.",
   "error.remote.attachmentChanged": "Le fichier a changé ou n’est pas disponible. Sélectionnez-le à nouveau.",
   "error.remote.uploadTimeout": "L’envoi de la pièce jointe a expiré.",
+  "error.remote.uploadStopped": "L’envoi s’est arrêté. Vérifiez la connexion, puis réessayez.",
   "error.remote.hostSessionActive": "L’hôte a déjà une session distante active.",
   "error.remote.tooManyConnections": "Trop de connexions distantes actives.",
   "error.remote.serverRequestFailed": "La requête au serveur a échoué.",

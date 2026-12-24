@@ -108,6 +108,7 @@ export const messages = {
   "composer.upload.cancel": "ביטול ההעלאה",
   "composer.upload.uploading": "מעלה את {name}",
   "composer.upload.progress": "{sent} מתוך {total}",
+  "composer.upload.stalled": "אין התקדמות. בדוק את החיבור.",
   "composer.upload.failed": "ההעלאה נכשלה",
   "composer.upload.retry": "ניסיון חוזר עבור {name}",
   "composer.voice.progress": "מוריד מודל קול {progress}%",

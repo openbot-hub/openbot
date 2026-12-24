@@ -117,6 +117,7 @@ export const messages = {
   "composer.upload.cancel": "Yüklemeden vazgeç",
   "composer.upload.uploading": "{name} yükleniyor",
   "composer.upload.progress": "{sent} / {total}",
+  "composer.upload.stalled": "İlerleme yok. Bağlantıyı kontrol edin.",
   "composer.upload.failed": "Yükleme başarısız",
   "composer.upload.retry": "{name} için yeniden dene",
   "composer.voice.progress": "Ses modeli indiriliyor, %{progress}",

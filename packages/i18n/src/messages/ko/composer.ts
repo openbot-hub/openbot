@@ -110,6 +110,7 @@ export const messages = {
   "composer.upload.cancel": "업로드 취소",
   "composer.upload.uploading": "{name} 업로드 중",
   "composer.upload.progress": "{sent} / {total}",
+  "composer.upload.stalled": "진행이 없어요. 연결을 확인하세요.",
   "composer.upload.failed": "업로드 실패",
   "composer.upload.retry": "{name} 다시 시도",
   "composer.voice.progress": "음성 모델 다운로드 중 {progress}%",

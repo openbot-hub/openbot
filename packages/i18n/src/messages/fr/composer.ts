@@ -118,6 +118,7 @@ export const messages = {
   "composer.upload.cancel": "Annuler l’envoi",
   "composer.upload.uploading": "Envoi de {name}",
   "composer.upload.progress": "{sent} sur {total}",
+  "composer.upload.stalled": "Aucun progrès. Vérifiez la connexion.",
   "composer.upload.failed": "Échec de l’envoi",
   "composer.upload.retry": "Réessayer {name}",
   "composer.voice.progress": "Téléchargement du modèle vocal {progress} %",

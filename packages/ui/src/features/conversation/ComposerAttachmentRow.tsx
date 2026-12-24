@@ -20,6 +20,7 @@ export interface ComposerUploadFile {
   name: string;
   size: number;
   sent: number | null;
+  stalled?: boolean | undefined;
   error: string | null;
   reattach?: boolean | undefined;
 }
@@ -176,6 +177,7 @@ function ComposerUploadChip(props: {
 }) {
   const { t, format } = useText();
   const failed = () => props.upload.error !== null;
+  const stalled = () => !failed() && props.upload.stalled === true;
   const percent = () => {
     const { sent, size } = props.upload;
     return sent === null || size <= 0 ? null : Math.round((Math.min(sent, size) / size) * 100);
@@ -183,6 +185,7 @@ function ComposerUploadChip(props: {
   const detail = () => {
     const { error, sent, size } = props.upload;
     if (error !== null) return error || t("composer.upload.failed");
+    if (stalled()) return t("composer.upload.stalled");
     if (sent === null) return format.fileSize(size);
     return t("composer.upload.progress", { sent: format.fileSize(sent), total: format.fileSize(size) });
   };
@@ -207,6 +210,7 @@ function ComposerUploadChip(props: {
       class="composer-attachment ui-removable-image"
       data-kind="file"
       data-upload={failed() ? "failed" : "uploading"}
+      data-stalled={stalled() ? "" : undefined}
     >
       <span
         class="composer-attachment-preview"
@@ -249,7 +253,7 @@ function ComposerUploadChip(props: {
   );
   return (
     <ComposerLocalPreview
-      preview={failed() ? undefined : props.upload.preview}
+      preview={failed() || stalled() ? undefined : props.upload.preview}
       name={props.upload.name}
       remove={props.onRemove ? () => props.onRemove?.(props.upload.uploadId) : undefined}
       fallback={chip}

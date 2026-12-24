@@ -104,6 +104,7 @@ export const messages = {
   "composer.upload.cancel": "放弃上传",
   "composer.upload.uploading": "正在上传 {name}",
   "composer.upload.progress": "{sent} / {total}",
+  "composer.upload.stalled": "没有进展。请检查网络连接。",
   "composer.upload.failed": "上传失败",
   "composer.upload.retry": "重试 {name}",
   "composer.voice.progress": "语音模型下载中 {progress}%",

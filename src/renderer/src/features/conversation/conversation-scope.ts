@@ -2264,7 +2264,7 @@ export function createConversationViewScope(props: ConversationProps) {
     };
     const settleImport = (event: AttachmentImportEvent) => {
       if (event.type === "progress") {
-        attachmentUploads.progress(event.requestId, event.sent);
+        attachmentUploads.progress(event.requestId, event.sent, event.total);
         return;
       }
       const retried = event.type === "started" ? attachmentUploads.get(event.requestId) : undefined;

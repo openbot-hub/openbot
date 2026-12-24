@@ -1243,6 +1243,10 @@
   border-style: dashed;
 }
 
+.composer-attachment[data-stalled] {
+  width: 320px;
+}
+
 .composer-attachment[data-upload="failed"] {
   border-color: var(--openbot-danger);
 }
