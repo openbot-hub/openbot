@@ -1007,7 +1007,6 @@ export class TurnLifecycle {
 
   #keepStopNote(agentId: string, threadId: string, turnId: string, status: string): void {
     const stop = this.#openBotStops.get(turnId);
-    this.#openBotStops.delete(turnId);
     if (this.#hooks.turnStopped(agentId, this.#taskForThread(agentId, threadId), turnId)) {
       this.#stopNotes.delete(threadId);
       return;
@@ -5860,6 +5859,7 @@ export class TurnLifecycle {
             Effect.andThen(
               Effect.sync(() => {
                 this.#completingTurns.delete(turnId);
+                this.#openBotStops.delete(turnId);
                 this.#forgetItemTurns(turnId);
                 this.#quietChannelTurns.delete(turnId);
                 if (!this.#mailbox.releaseMainLaneAfterFinishCheck(turnId)) return;

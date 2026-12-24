@@ -82,7 +82,7 @@ const nextBatch = (threadId, turnId, step, batches, index = 0) => {
   const next = () => nextBatch(threadId, turnId, step, batches, index + 1);
   if (!batch) return finish(threadId, turnId);
   if (batch === "steer") return steerable.set(turnId, next);
-  if (batch === "release") return whenReleased(step, next);
+  if (batch === "release") return whenReleased(step + "-" + index, next);
   let open = batch.length;
   const done = () => {
     open -= 1;
@@ -916,7 +916,7 @@ async function checkRepeatedMessages() {
   const attached = ids(
     await run("repeat-file", [[attachment, attachment], "release", [attachment]], async () => {
       await writeFile(reportFile, "Final report.");
-      await writeFile(`${releasePrefix}repeat-file`, "");
+      await writeFile(`${releasePrefix}repeat-file-1`, "");
     }),
   );
   pass(
@@ -928,21 +928,36 @@ async function checkRepeatedMessages() {
   const held = message({ text: "STEP:held-stopped-work", expectsReply: true });
   const stop = { tool: "interrupt_agent", args: { agentId: worker.id } };
   const resent = ids(
-    await run("repeat-stopped", [[held], "release", [stop], [held]], async () => {
+    await run("repeat-stopped", [[held], "release", [stop], "release", [held]], async () => {
       await waitFor("the teammate to start", () =>
         agents
           .listQueue(worker.id)
           .deliveries.some((delivery) => delivery.text === held.args.text && delivery.status === "running"),
       );
-      await writeFile(`${releasePrefix}repeat-stopped`, "");
+      const { markTerminal } = mailbox;
+      const ending = Promise.withResolvers<void>();
+      const answered = Promise.withResolvers<void>();
+      mailbox.markTerminal = (deliveryId, status, error) => {
+        ending.resolve();
+        return Effect.promise(() => answered.promise).pipe(Effect.andThen(markTerminal(deliveryId, status, error)));
+      };
+      await writeFile(`${releasePrefix}repeat-stopped-1`, "");
+      await ending.promise;
+      mailbox.markTerminal = markTerminal;
+      await writeFile(`${releasePrefix}repeat-stopped-3`, "");
       await waitFor(
         "the request to go out again",
         () => toolLogs().filter((item) => item.step === "repeat-stopped").length === 3,
       );
+      answered.resolve();
       await writeFile(`${releasePrefix}held-stopped-work`, "");
     }),
   );
-  pass("A request that the agent stopped is sent again", resent[0] !== resent[2], resent.join());
+  pass(
+    "A request that the agent stopped is sent again, also while the stopped turn still ends",
+    resent[0] !== resent[2],
+    resent.join(),
+  );
 
   const start = (newThreadTitle: string) => message({ text: "Check the prices.", newThreadTitle, expectsReply: true });
   const started = await run("repeat-thread", [[start("Prices"), start("Prices"), start("Prices")], [start("Costs")]]);
