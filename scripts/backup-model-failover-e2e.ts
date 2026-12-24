@@ -1809,9 +1809,9 @@ try {
 
   const switchedForNoAnswer = () =>
     sourceText("status.agent.modelSwitchedForNoAnswer", { previous: modelName(PRIMARY), model: modelName(BACKUP) });
-  for (const [kind, name, text, note] of [
-    ["a provider error", "Overload", "work", switchedForError],
-    ["an empty answer", "Silence", "no-answer-at-all", switchedForNoAnswer],
+  for (const [kind, name, text, note, models] of [
+    ["a provider error", "Overload", "work", switchedForError, [PRIMARY, BACKUP]],
+    ["an empty answer", "Silence", "no-answer-at-all", switchedForNoAnswer, [PRIMARY, PRIMARY, BACKUP]],
   ] as const) {
     await check(`${kind} of one agent does not move another agent`, async () => {
       const failer = await withBackup(`${name}Alone`);
@@ -1826,7 +1826,7 @@ try {
           .map((turn) => turn.model);
       };
       failing(text === "work" ? [PRIMARY] : []);
-      assert.deepEqual(await runs(failer.id, text), [PRIMARY, BACKUP], "The message moves to the backup.");
+      assert.deepEqual(await runs(failer.id, text), models, "The message moves to the backup.");
       failing([]);
       const notes = await markers(failer.id, MODEL_SWITCH_ITEM_TYPES["provider-error"]);
       assert.deepEqual(notes, [note()], "The chat says why the agent switched.");

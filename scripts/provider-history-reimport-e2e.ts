@@ -116,6 +116,28 @@ const taskReportDelivery: DeliveryContext = {
   senderTaskId: "task-report-task",
 };
 
+const MARKER = "[[no-update]]";
+const MARKER_USER_DELIVERY_ID = "user-marker-delivery";
+const MARKER_TEST_RUN_DELIVERY_ID = "routine-test-run-marker-delivery";
+const markerUserDelivery: DeliveryContext = {
+  ...quietRoutineDelivery,
+  delivery: {
+    ...quietRoutineDelivery.delivery,
+    id: MARKER_USER_DELIVERY_ID,
+    messageId: "user-marker-message",
+    sender: { kind: "user" },
+    text: "Thanks, no reply needed.",
+  },
+};
+const markerTestRunDelivery: DeliveryContext = {
+  ...quietRoutineDelivery,
+  delivery: {
+    ...quietRoutineDelivery.delivery,
+    id: MARKER_TEST_RUN_DELIVERY_ID,
+    messageId: "routine-test-run-marker-message",
+  },
+};
+
 const PLACEHOLDER_RESULT_DELIVERY_ID = "teammate-placeholder-result-delivery";
 const PLACEHOLDER_USER_DELIVERY_ID = "user-placeholder-delivery";
 const PLACEHOLDER_UPDATE_DELIVERY_ID = "teammate-placeholder-update-delivery";
@@ -185,27 +207,31 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
           agentId,
           publicThreadId: threadId,
           findDelivery: (deliveryId) =>
-            deliveryId === QUIET_DELIVERY_ID
-              ? quietRoutineDelivery
-              : deliveryId === FAILED_DELIVERY_ID
-                ? failedRoutineDelivery
-                : deliveryId === REQUEST_DELIVERY_ID
-                  ? teammateRequestDelivery
-                  : deliveryId === QUESTION_DELIVERY_ID
-                    ? teammateQuestionDelivery
-                    : deliveryId === FILLER_REPLIED_DELIVERY_ID
-                      ? fillerRepliedDelivery
-                      : deliveryId === FILLER_RESULT_DELIVERY_ID
-                        ? fillerResultDelivery
-                        : deliveryId === TASK_REPORT_DELIVERY_ID
-                          ? taskReportDelivery
-                          : deliveryId === PLACEHOLDER_RESULT_DELIVERY_ID
-                            ? placeholderResultDelivery
-                            : deliveryId === PLACEHOLDER_USER_DELIVERY_ID
-                              ? placeholderUserDelivery
-                              : deliveryId === PLACEHOLDER_UPDATE_DELIVERY_ID
-                                ? placeholderUpdateDelivery
-                                : null,
+            deliveryId === MARKER_USER_DELIVERY_ID
+              ? markerUserDelivery
+              : deliveryId === MARKER_TEST_RUN_DELIVERY_ID
+                ? markerTestRunDelivery
+                : deliveryId === QUIET_DELIVERY_ID
+                  ? quietRoutineDelivery
+                  : deliveryId === FAILED_DELIVERY_ID
+                    ? failedRoutineDelivery
+                    : deliveryId === REQUEST_DELIVERY_ID
+                      ? teammateRequestDelivery
+                      : deliveryId === QUESTION_DELIVERY_ID
+                        ? teammateQuestionDelivery
+                        : deliveryId === FILLER_REPLIED_DELIVERY_ID
+                          ? fillerRepliedDelivery
+                          : deliveryId === FILLER_RESULT_DELIVERY_ID
+                            ? fillerResultDelivery
+                            : deliveryId === TASK_REPORT_DELIVERY_ID
+                              ? taskReportDelivery
+                              : deliveryId === PLACEHOLDER_RESULT_DELIVERY_ID
+                                ? placeholderResultDelivery
+                                : deliveryId === PLACEHOLDER_USER_DELIVERY_ID
+                                  ? placeholderUserDelivery
+                                  : deliveryId === PLACEHOLDER_UPDATE_DELIVERY_ID
+                                    ? placeholderUpdateDelivery
+                                    : null,
           findMessageDelivery: () => null,
           redactModelText: redactPostText,
           quietRoutineDelivery: (deliveryId) => deliveryId === QUIET_DELIVERY_ID || deliveryId === FAILED_DELIVERY_ID,
@@ -486,6 +512,72 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
     };
     const skippedReport = await importTaskReport("claude-task-report-turn", "[[no-update]]");
     const answeredReport = await importTaskReport("claude-task-report-text-turn", "One task found a problem.");
+
+    const importMarkerTurn = async (
+      provider: AgentProviderId,
+      name: string,
+      deliveryId: string,
+      replies: readonly { text: string; phase?: string; id?: string }[],
+    ) => {
+      const markerTurnId = `${provider}-${name}-marker-turn`;
+      const result = await runImport(`${markerTurnId}-session`, provider, [
+        {
+          turnId: markerTurnId,
+          status: "completed",
+          startedAt: 11,
+          itemOffset: 0,
+          complete: true,
+          items: [
+            {
+              type: "userMessage",
+              id: `${markerTurnId}-prompt`,
+              clientId: deliveryId,
+              content: [{ type: "text", text: "Thanks, no reply needed." }],
+            },
+            ...replies.map((reply, index) => ({
+              type: "agentMessage",
+              id: `${markerTurnId}-answer-${index}`,
+              status: "completed",
+              ...reply,
+            })),
+          ],
+        },
+      ]);
+      const answers = database
+        .readConversation(agentId, threadId)
+        .messages.filter((message) => message.turnId === markerTurnId && message.author === "assistant")
+        .map((message) => message.text);
+      return { turns: result.turns, answers };
+    };
+    const markerTurns: Record<string, { turns: number; answers: string[] }> = {};
+    for (const provider of ["codex", "claude"] as const) {
+      const run = (
+        name: string,
+        deliveryId: string,
+        replies: readonly { text: string; phase?: string; id?: string }[],
+      ) => importMarkerTurn(provider, name, deliveryId, replies);
+      markerTurns[`${provider}Person`] = await run("person", MARKER_USER_DELIVERY_ID, [{ text: MARKER }]);
+      markerTurns[`${provider}PersonNote`] = await run("person-note", MARKER_USER_DELIVERY_ID, [
+        { text: "Let me look.", phase: "commentary" },
+        { text: MARKER },
+      ]);
+      markerTurns[`${provider}PersonAnswer`] = await run("person-answer", MARKER_USER_DELIVERY_ID, [
+        { text: "The deploy is done." },
+        { text: MARKER },
+      ]);
+      markerTurns[`${provider}PersonQuote`] = await run("person-quote", MARKER_USER_DELIVERY_ID, [
+        { text: `The marker is ${MARKER}.` },
+      ]);
+      const thinking = { text: "Nothing to add.", phase: "commentary" };
+      markerTurns[`${provider}SilentRun`] = await run("silent-run", MARKER_USER_DELIVERY_ID, [
+        { ...thinking, id: `${provider}-silent:reasoning` },
+      ]);
+      markerTurns[`${provider}ThinkingAnswer`] = await run("thinking-answer", MARKER_USER_DELIVERY_ID, [
+        { ...thinking, id: `${provider}-answered:reasoning` },
+        { text: "The deploy is done." },
+      ]);
+      markerTurns[`${provider}TestRun`] = await run("test-run", MARKER_TEST_RUN_DELIVERY_ID, [{ text: MARKER }]);
+    }
 
     const requestTurnId = "claude-request-turn";
     const claudeRequest = await runImport("claude-request-session", "claude", [
@@ -783,6 +875,19 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
           failedAnswers[0]?.text === FAILED_ANSWER &&
           failedAnswers[0]?.itemType !== ROUTINE_QUIET_ANSWER_ITEM_TYPE,
         claudeSkippedTaskReportAddsNoAnswer: skippedReport.result.turns === 1 && skippedReport.answers.length === 0,
+        importedMarkerAnswersFollowTheLiveChat:
+          JSON.stringify(Object.entries(markerTurns).map(([name, { turns, answers }]) => [name, turns, answers])) ===
+          JSON.stringify(
+            ["codex", "claude"].flatMap((provider) => [
+              [`${provider}Person`, 1, []],
+              [`${provider}PersonNote`, 1, ["Let me look."]],
+              [`${provider}PersonAnswer`, 1, ["The deploy is done."]],
+              [`${provider}PersonQuote`, 1, [`The marker is ${MARKER}.`]],
+              [`${provider}SilentRun`, 1, []],
+              [`${provider}ThinkingAnswer`, 1, ["Nothing to add.", "The deploy is done."]],
+              [`${provider}TestRun`, 1, [MARKER]],
+            ]),
+          ),
         claudeTaskReportWithTextIsShown:
           answeredReport.result.turns === 1 &&
           answeredReport.answers.length === 1 &&

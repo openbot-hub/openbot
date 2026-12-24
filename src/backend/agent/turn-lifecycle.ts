@@ -76,7 +76,7 @@ import {
   isRecord,
   type ThreadItem,
 } from "../protocol";
-import { isCompactCommand } from "../slash-command";
+import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { shortenDiagnostic } from "../stderr-diagnostics";
 import { realRoots } from "../workspace-paths";
 import type { AgentMemories } from "./agent-memories";
@@ -665,6 +665,7 @@ interface HeldQuietAnswer {
   agentId: string;
   snapshotThreadId: string;
   message: ConversationMessage;
+  readonly previousId: string | undefined;
 }
 
 export interface McpToolTurn {
@@ -773,6 +774,7 @@ export class TurnLifecycle {
   readonly #compactionDeadlines = new Map<string, NodeJS.Timeout>();
   readonly #failoverRetries = new Map<string, Set<string>>();
   readonly #emptyAnswerRetries = new Set<string>();
+  readonly #askedAgain = new Set<string>();
   readonly #refusedRetries = new Set<string>();
   readonly #stoppedTaskDeliveries = new Map<string, { agentId: string; threadId: string }>();
   readonly #safetyBlockedTurns = new Map<string, SafetyBlock>();
@@ -1158,6 +1160,7 @@ export class TurnLifecycle {
     this.#failoverTurns.clear();
     this.#failoverRetries.clear();
     this.#emptyAnswerRetries.clear();
+    this.#askedAgain.clear();
     this.#runningTurns.clear();
     this.#noUpdateTurns.clear();
     this.#turnOutcomes.clear();
@@ -2992,15 +2995,17 @@ export class TurnLifecycle {
       this.#mayBecomeQuietAnswer(agentId, threadId, turnId, message.text);
     if (hold && !held) {
       const index = snapshot.messages.indexOf(message);
+      const previousId = snapshot.messages[index - 1]?.id;
       if (index >= 0) snapshot.messages.splice(index, 1);
       this.#heldQuietAnswers.set(
         turnId,
-        (answers ?? new Map()).set(message.id, { agentId, snapshotThreadId, message }),
+        (answers ?? new Map()).set(message.id, { agentId, snapshotThreadId, message, previousId }),
       );
     } else if (!hold && held) {
+      const previousId = answers?.get(message.id)?.previousId;
       answers?.delete(message.id);
       if (answers?.size === 0) this.#heldQuietAnswers.delete(turnId);
-      snapshot.messages.push(message);
+      putBack(snapshot.messages, message, previousId);
     }
     return hold;
   }
@@ -3011,9 +3016,25 @@ export class TurnLifecycle {
     if (!marker && !noResponse && !mayBecomeRoutineNoUpdateLookalike(text)) return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     if (noResponse && selfStartedTurn(this.#runningTurns.get(turnId), deliveries)) return true;
+    if (marker && answersPersonInChat(deliveries)) return true;
     return (
       (marker || routineRunTurn(deliveries)) &&
       this.#quietRoutineTurn(agentId, threadId, deliveries, this.#noUpdateTurns.has(turnId))
+    );
+  }
+
+  #mayAskAgain(deliveries: readonly DeliveryContext[]): boolean {
+    return (
+      deliveries.some(({ delivery }) => !this.#askedAgain.has(delivery.id)) &&
+      deliveries.every(
+        ({ delivery, planContinuation, resumeAfterUsageLimit, restartedResult }) =>
+          delivery.sender.kind === "user" &&
+          this.#mailbox.messagingOrigin(delivery.id) === null &&
+          !isSlashCommand(delivery.text) &&
+          planContinuation === undefined &&
+          resumeAfterUsageLimit === undefined &&
+          restartedResult === undefined,
+      )
     );
   }
 
@@ -3021,9 +3042,10 @@ export class TurnLifecycle {
     const answers = this.#heldQuietAnswers.get(turnId);
     if (!answers) return;
     this.#heldQuietAnswers.delete(turnId);
-    for (const { agentId, snapshotThreadId, message } of answers.values()) {
+    for (const { agentId, snapshotThreadId, message, previousId } of [...answers.values()].reverse()) {
       const snapshot = this.#conversation.ensureSnapshot(agentId, snapshotThreadId);
-      if (!snapshot.messages.some((candidate) => candidate.id === message.id)) snapshot.messages.push(message);
+      if (!snapshot.messages.some((candidate) => candidate.id === message.id))
+        putBack(snapshot.messages, message, previousId);
     }
   }
 
@@ -4930,7 +4952,14 @@ export class TurnLifecycle {
       const backupTakes = () =>
         ((mayRunAgain || failedAfterWork) && this.#hooks.mayFailOver(agentId)) ||
         (spentAfterWork && this.#hooks.mayContinueOnBackup(agentId));
+      const asksAgain =
+        mayRunAgain &&
+        failedKey !== null &&
+        !channelTask &&
+        failover.context.causeCode === "empty_answer" &&
+        this.#mayAskAgain(deliveries);
       const movesToBackup =
+        !asksAgain &&
         (mayRunAgain || mayContinue) &&
         failedKey !== null &&
         deliveries.length > 0 &&
@@ -4962,6 +4991,7 @@ export class TurnLifecycle {
         (yield* this.#hooks.keepChannelDelivery(onlyDelivery.delivery.id, trace?.costUsd ?? null));
       const channelRunsAgain = channelRetry === "requeue";
       const runsAgainHere =
+        asksAgain ||
         channelRunsAgain ||
         (mayRunHere &&
           this.#conversation.channelForThread(snapshot.threadId) === null &&
@@ -5073,7 +5103,16 @@ export class TurnLifecycle {
           this.#hooks.emitError("agent_error", failover.message, agentId, failover.context, failover.link);
         else this.#hooks.emitFailure?.({ code: "agent_error", agentId, ...failover.context });
         const runAgain = failedOver ? openDeliveries : deliveries;
+        if (failover.context.causeCode === "empty_answer") {
+          if (mayRunAgain) dropSilentRun(snapshot.messages, turnId);
+          else dropEmptyAttempts(snapshot.messages, turnId);
+        }
         for (const { delivery } of runAgain) {
+          if (asksAgain) {
+            this.#askedAgain.add(delivery.id);
+            this.#emptyAnswerRetries.add(delivery.id);
+            continue;
+          }
           const failed = this.#failoverRetries.get(delivery.id) ?? new Set<string>();
           this.#failoverRetries.set(delivery.id, failed.add(failedKey));
           if (failover.context.causeCode === "empty_answer" && !channelTask && teammateReply(delivery))
@@ -5441,6 +5480,7 @@ export class TurnLifecycle {
           this.#refusedRetries.delete(delivery.delivery.id);
           this.#failoverRetries.delete(delivery.delivery.id);
           this.#emptyAnswerRetries.delete(delivery.delivery.id);
+          this.#askedAgain.delete(delivery.delivery.id);
           if (continuation) {
             yield* this.#mailbox
               .requeueForPlan(delivery.delivery.id, turnId, doneBeforeCheck ? ["completed"] : undefined)
@@ -6164,6 +6204,7 @@ export class TurnLifecycle {
       this.#refusedRetries.delete(delivery.id);
       this.#failoverRetries.delete(delivery.id);
       this.#emptyAnswerRetries.delete(delivery.id);
+      this.#askedAgain.delete(delivery.id);
       yield* this.#mailbox.markTerminal(delivery.id, "completed", null).pipe(toTurnOperationFailed);
       this.#mailboxSync.syncDeliveryMessage(snapshot, delivery.id);
     }
@@ -7025,6 +7066,22 @@ function dropPlaceholderAnswers(
   }
 }
 
+function putBack(messages: ConversationMessage[], message: ConversationMessage, previousId: string | undefined): void {
+  const previous = previousId === undefined ? -1 : messages.findIndex((candidate) => candidate.id === previousId);
+  const index = previous < 0 ? messages.length : previous + 1;
+  const next = messages[index];
+  if (next && next.turnId === message.turnId && next.createdAt <= message.createdAt)
+    message.createdAt = new Date(Date.parse(next.createdAt) - 1).toISOString();
+  messages.splice(index, 0, message);
+}
+
+function answersPersonInChat(deliveries: readonly DeliveryContext[]): boolean {
+  return (
+    deliveries.length > 0 &&
+    deliveries.every(({ delivery, channelId }) => delivery.sender.kind === "user" && channelId === undefined)
+  );
+}
+
 function teammateReply(delivery: QueueDelivery): boolean {
   return delivery.sender.kind === "agent" && Boolean(delivery.replyToMessageId);
 }
@@ -7034,6 +7091,21 @@ function dropEmptyAttempts(messages: ConversationMessage[], turnId: string): voi
     const message = messages[index];
     const row = message?.itemType === "final_answer" ? { ...message, itemType: "agentMessage" } : message;
     if (isEmptyAttemptText(row, turnId)) messages.splice(index, 1);
+  }
+}
+
+const WRITTEN_ITEM_TYPES: ReadonlySet<string | undefined> = new Set(["agentMessage", "commentary", "final_answer"]);
+
+function dropSilentRun(messages: ConversationMessage[], turnId: string): void {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (
+      message?.author === "assistant" &&
+      message.turnId === turnId &&
+      WRITTEN_ITEM_TYPES.has(message.itemType) &&
+      !message.attachments?.length
+    )
+      messages.splice(index, 1);
   }
 }
 

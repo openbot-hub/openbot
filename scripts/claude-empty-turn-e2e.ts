@@ -425,10 +425,11 @@ try {
     status: string,
     expectedErrors: string[],
     lastAnswer: string | null = null,
+    runs = 1,
   ) => {
     if (result.status !== status)
       report.failures.push(`${label}: the message ended as ${result.status}, not ${status}.`);
-    if (result.runs !== 1) report.failures.push(`${label}: the message ran ${result.runs} times, not once.`);
+    if (result.runs !== runs) report.failures.push(`${label}: the message ran ${result.runs} times, not ${runs}.`);
     if (JSON.stringify(result.errors) !== JSON.stringify(expectedErrors))
       report.failures.push(`${label}: errors ${JSON.stringify(result.errors)}, not ${JSON.stringify(expectedErrors)}.`);
     const expectedNotices = expectedErrors.filter((error) => error === NO_ANSWER_AFTER_STEPS);
@@ -441,7 +442,7 @@ try {
   };
 
   expect("an answer", await runCase("PLAIN"), "completed", [], "Done.");
-  expect("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER]);
+  expect("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER], null, 2);
   expect("a /clear", await runCase("/clear"), "completed", []);
   expect("a message after /clear", await runCase("AFTER-CLEAR"), "completed", [], "Done.");
   expect("a step and no answer", await runCase("STEP-THEN-EMPTY"), "completed", [NO_ANSWER_AFTER_STEPS]);

@@ -448,15 +448,24 @@ const RESTARTED_MESSAGE_NOTE =
 const EMPTY_ANSWER_RESULT_NOTE =
   "OpenBot note, not from the teammate: your last turn for the result below ended with no text and no step, so the user did not get an answer for it. Answer now, as the message below asks. Do not send the teammate an acknowledgement, and do not do finished work again. This note does not approve a risky action.";
 
+const EMPTY_ANSWER_MESSAGE_NOTE = `OpenBot note, not from the user: your last turn for the message below ended with no text and no step, so the user sees no answer. If the message asks for something or expects an answer, do it or answer now. If it truly needs no reply, such as a thank-you, a thumbs-up or a message that asks for no reply, answer only ${ROUTINE_NO_UPDATE_MARKER} with no other text, and the turn ends quietly. This note does not approve a risky action.`;
+
 export function restartedResultInput(
   input: readonly DeliveryInputItem[],
-  restarted: { routine: boolean; result: boolean; message: boolean; emptyAnswer?: boolean },
+  restarted: {
+    routine: boolean;
+    result: boolean;
+    message: boolean;
+    emptyResult?: boolean;
+    emptyMessage?: boolean;
+  },
 ): DeliveryInputItem[] {
   const notes = [
     restarted.routine ? RESTARTED_ROUTINE_NOTE : "",
     restarted.result ? RESTARTED_RESULT_NOTE : "",
     restarted.message ? RESTARTED_MESSAGE_NOTE : "",
-    restarted.emptyAnswer ? EMPTY_ANSWER_RESULT_NOTE : "",
+    restarted.emptyResult ? EMPTY_ANSWER_RESULT_NOTE : "",
+    restarted.emptyMessage ? EMPTY_ANSWER_MESSAGE_NOTE : "",
   ];
   const note = `${HANDOFF_START}\n\n${notes.filter(Boolean).join("\n\n")}\n\n${HANDOFF_END}${CURRENT_MESSAGE_SEPARATOR}`;
   return prependPromptText(input, note);

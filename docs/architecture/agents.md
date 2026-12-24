@@ -2165,8 +2165,15 @@ in its session too, from any sender, also a person: the channel keeps the task's
 so a routine set to skip at a limit keeps its run. Only a turn of one request runs again this way.
 When a backup model would take the turn in the agent's own chat, the run again is on that backup.
 Before, the task stopped until the person clicked Continue (#11425). The turn did no step, so it
-repeats nothing. A second empty run, or an empty turn from the person outside a channel, shows the
-error. A Codex channel task shows `error.provider.channelNoAnswer`, which names Continue and Reassign
+repeats nothing. A second empty run shows the error.
+A person's message in an agent chat also runs once more after an empty turn, on the same model and
+before a backup model, because an empty turn can be an intentional silence (#17446). A note asks the
+agent to answer, or to answer only `[[no-update]]` when the message needs no reply. The marker stays
+out of the chat, also while it streams and when OpenBot reads the provider history at a start, and the
+turn ends quietly. A second empty run shows the error
+or moves to the backup model. This does not apply to external chats, slash commands, or a message that
+continues earlier work.
+A Codex channel task shows `error.provider.channelNoAnswer`, which names Continue and Reassign
 on its card.
 A channel turn that did steps and then ends with no answer does not run again, because its steps can
 repeat. The task fails with `error.provider.channelStepsWithoutAnswer`, and a lead that waits for it

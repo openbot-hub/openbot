@@ -267,10 +267,11 @@ try {
     status: string,
     expectedErrors: string[],
     lastAnswer: string | null = null,
+    runs = 1,
   ) => {
     if (result.status !== status)
       report.failures.push(`${label}: the message ended as ${result.status}, not ${status}.`);
-    if (result.runs !== 1) report.failures.push(`${label}: the message ran ${result.runs} times, not once.`);
+    if (result.runs !== runs) report.failures.push(`${label}: the message ran ${result.runs} times, not ${runs}.`);
     if (JSON.stringify(result.errors) !== JSON.stringify(expectedErrors))
       report.failures.push(`${label}: errors ${JSON.stringify(result.errors)}, not ${JSON.stringify(expectedErrors)}.`);
     if (result.lastAnswer !== lastAnswer)
@@ -305,8 +306,8 @@ try {
     report.storedNoUpdateCalls[tool] = stored;
     if (stored !== recognized) report.failures.push(`a stored ${tool} call: recognized is ${stored}.`);
   }
-  expect("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER]);
-  expect("reasoning and no answer", await runCase("REASONING-ONLY"), "failed", [NO_ANSWER]);
+  expect("an empty turn", await runCase("EMPTY-TURN"), "failed", [NO_ANSWER], null, 2);
+  expect("reasoning and no answer", await runCase("REASONING-ONLY"), "failed", [NO_ANSWER], null, 2);
   expect("a step and no answer", await runCase("STEP-THEN-EMPTY"), "completed", [NO_ANSWER_AFTER_STEPS]);
   expect("a command that Pi handles", await runCase("/reload"), "completed", []);
   const unreadBody = await runCase("UNREAD-BODY");

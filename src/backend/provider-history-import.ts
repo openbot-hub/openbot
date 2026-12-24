@@ -321,6 +321,7 @@ function importCompletedTurn(
     let afterIndex = -1;
     let complete = false;
     let baseTime: number | undefined;
+    let hidesMarker: boolean | undefined;
     while (!complete) {
       const page = yield* providerSync(() =>
         input.database.stagedProviderHistoryItems({
@@ -367,9 +368,15 @@ function importCompletedTurn(
           input.findMessageDelivery,
         ),
       };
-      const pageMessages = (keep === null ? partial.messages : partial.messages.flatMap(keep)).map((message) =>
-        maskedReply(toLiveTurn(message), input.redactModelText),
-      );
+      const silentRun =
+        routine === "none" &&
+        (fragment.status === undefined || fragment.status === "completed") &&
+        afterIndex < 0 &&
+        complete &&
+        page.every(({ item }) => item.type === "userMessage" || isThinkingOnly(item));
+      const pageMessages = (keep === null ? partial.messages : partial.messages.flatMap(keep))
+        .filter((message) => !silentRun || message.author !== "assistant")
+        .map((message) => maskedReply(toLiveTurn(message), input.redactModelText));
       const first = page[0];
       const prompt = pageMessages[0];
       if (
@@ -386,6 +393,13 @@ function importCompletedTurn(
       if (input.provider === "claude") {
         const previous = readStoredTurnMessages(input.database, input.publicThreadId, liveTurnId, pageMessages);
         reconciled = mergeProviderHistoryMessages(previous, pageMessages, input.provider);
+      }
+      const withoutMarker = reconciled.flatMap(withoutAnswer(isNoUpdateAnswer));
+      if (withoutMarker.length < reconciled.length) {
+        hidesMarker ??=
+          (fragment.status === undefined || fragment.status === "completed") &&
+          !(yield* includesRoutineMessage(input, fragment.turnId));
+        if (hidesMarker) reconciled = withoutMarker;
       }
       yield* providerSync(() =>
         input.database.importProviderHistoryMessages({
@@ -560,6 +574,35 @@ function routineTurnAnswers(
             : "quiet",
       );
     return turnAnswers(signaled && !reported && !filler && !imageGenerated ? "quiet" : "answered");
+  });
+}
+
+function isThinkingOnly(item: ThreadItem): boolean {
+  if (item.type === "reasoning") return true;
+  if (item.type !== "agentMessage") return false;
+  return !item.text || (typeof item.id === "string" && item.id.endsWith(":reasoning"));
+}
+
+function includesRoutineMessage(
+  input: ProviderHistoryImportInput,
+  turnId: string,
+): Effect.Effect<boolean, ProviderClientOperationError> {
+  return Effect.gen(function* () {
+    let afterIndex = -1;
+    for (;;) {
+      const query = { sessionId: input.sessionId, turnId, afterIndex, limit: TURN_PAGE_SIZE };
+      const rows = yield* providerSync(() => input.database.stagedProviderHistoryItems(query));
+      const fromRoutine = rows.some(
+        ({ item }) =>
+          item.type === "userMessage" &&
+          typeof item.clientId === "string" &&
+          input.findDelivery(item.clientId)?.delivery.sender.kind === "routine",
+      );
+      if (fromRoutine) return true;
+      const cursor = rows.at(-1)?.itemIndex;
+      if (rows.length < query.limit || cursor === undefined || cursor <= afterIndex) return false;
+      afterIndex = cursor;
+    }
   });
 }
 

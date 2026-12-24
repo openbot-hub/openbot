@@ -673,7 +673,16 @@ function createController({
     }
     if (!conversation) return;
     current.messageId = outboxMessage?.messageId ?? current.messageId;
-    current.turnId ??= current.messageId ? liveReplyTurn(conversation.messages, deliveries, current.messageId) : null;
+    const latestTurnId = current.messageId ? liveReplyTurn(conversation.messages, deliveries, current.messageId) : null;
+    const hasAnswer =
+      readIds.length > 0 ||
+      (current.turnId !== null && latestTurnAnswer(conversation.messages, current.turnId) !== undefined);
+    if (latestTurnId && latestTurnId !== current.turnId && !hasAnswer) {
+      current.turnId = latestTurnId;
+      current.endedAt = null;
+      if (graceTimer) clearTimeout(graceTimer);
+      graceTimer = null;
+    }
     const turnId = current.turnId;
     const active = turnId !== null && conversation.activeTurnId === turnId;
     const provider = input().provider;
