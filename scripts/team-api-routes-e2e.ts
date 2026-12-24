@@ -130,6 +130,7 @@ import {
   SERVER_RECAP_EDITION,
   type ServerRecap,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
+  decodeStorageUsage,
   STORAGE_CAPABILITY,
   type StorageUsage,
   type StoredFileRow,
@@ -919,7 +920,8 @@ import {
   STORAGE_USER_FILES_CAPABILITY,
   STORAGE_USER_FILES_ROUTES,
 } from "@openbot/contracts/team-protocol/storage-user-files-v1";
-import { STORAGE_ROUTES } from "@openbot/contracts/team-protocol/storage-v1";
+import { STORAGE_SHARED_CAPABILITY } from "@openbot/contracts/team-protocol/storage-shared-v1";
+import { STORAGE_ROUTES, storageResponse } from "@openbot/contracts/team-protocol/storage-v1";
 import {
   THREAD_MESSAGE_SEARCH_CAPABILITY,
   THREAD_MESSAGE_SEARCH_ROUTES,
@@ -1949,7 +1951,10 @@ function libraryScan(): StorageUsage {
     conversationId: null,
     scannedAt,
     freeBytes: null,
-    breakdown: [],
+    breakdown: [
+      { category: "workspaces", bytes: 4_096, removable: false },
+      { category: "shared", bytes: 54 * 1024 ** 3, removable: false },
+    ],
     agents: [],
     conversations: [],
     files: [...libraryScannedFiles].map(
@@ -2002,6 +2007,7 @@ const customWidgetStore = new CustomWidgetStore(join(root, CUSTOM_WIDGETS_FILE),
 });
 const customWidgetRefresher = new CustomWidgetRefresher({
   store: customWidgetStore,
+  startSpacingMs: 50,
   context: () => Effect.succeed({ cwd: root, env: dashboardCommandEnvironment(null) }),
 });
 customWidgetStore.bindRefresher((widgetId) => customWidgetRefresher.runNow(widgetId));
@@ -4004,9 +4010,13 @@ class ObservedClientBrowserHub extends ClientBrowserHub {
   }
 }
 
-const clientBrowser = new ObservedClientBrowserHub({ commandMs: 1_500, presenceMs: 60_000, reconnectMs: 3_000 });
+const RECONNECT_IN_TIME_MS = 3_000;
+const RECONNECT_TOO_LATE_MS = 300;
+const clientBrowserTiming = { commandMs: 1_500, presenceMs: 60_000, reconnectMs: RECONNECT_IN_TIME_MS };
+const clientBrowser = new ObservedClientBrowserHub(clientBrowserTiming);
+const clientComputerTiming = { presenceMs: 60_000, reconnectMs: RECONNECT_IN_TIME_MS, waitMs: () => 1_500 };
 const clientComputer = new ClientComputerHub(
-  { presenceMs: 60_000, reconnectMs: 3_000, waitMs: () => 1_500 },
+  clientComputerTiming,
   (agentId) => (agentId === "agent-ada" ? "#3B82F6" : null),
 );
 
@@ -5496,7 +5506,7 @@ try {
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(options.json);
     } else if (options.bytes) body = options.bytes;
-    const response = await fetch(`${options.base ?? base}${path}`, { method, headers, body });
+    const response = await fetch(`${options.base ?? base}${path}`, { method, headers, body, keepalive: false });
     const text = await response.text();
     let parsed: Json = null;
     if (response.headers.get("content-type")?.startsWith("application/json")) parsed = parseJson(text);
@@ -30298,6 +30308,7 @@ try {
         !adaSharedAfterLogout,
       [summary(adaShared), hostSawAdaDrop, adaKeptOverDrop, summary(adaLogout), adaSharedAfterLogout],
     );
+    clientBrowserTiming.reconnectMs = RECONNECT_TOO_LATE_MS;
     const bobLongLost = clientBrowser.nextConnectionLost(bobId);
     await socketClosed(bobBack.socket);
     const hostSawLongDrop = await bobLongLost;
@@ -30310,6 +30321,7 @@ try {
         resolveEnded(true);
       }, 20);
     });
+    clientBrowserTiming.reconnectMs = RECONNECT_IN_TIME_MS;
     const afterLongDrop = await runTool([bobId], "snapshot", { tabId: chromeTabId });
     const chromeMessagesBefore = callsOf("taskMessageFromChrome").length;
     const sentBeforeSharing = await call("POST", AGENT_THREAD_REPLIES_ROUTES.send, {
@@ -30395,6 +30407,7 @@ try {
       keptAfterLateList && offIsNoDrop && dropKeptPerChrome,
       { keptAfterLateList, offIsNoDrop, dropKeptPerChrome },
     );
+    clientBrowserTiming.reconnectMs = RECONNECT_TOO_LATE_MS;
     bobAgain.socket.close();
     adaSocket.socket.close();
     const closed = await new Promise<boolean>((resolveClosed) => {
@@ -30725,6 +30738,7 @@ try {
 
     await call("POST", CLIENT_COMPUTER_ROUTES.presence, { token: bobToken, ...v10, json: { sharing: true, computer } });
     const sharedAgain = sharedComputer(bobId) !== null;
+    clientComputerTiming.reconnectMs = RECONNECT_TOO_LATE_MS;
     bobSocket.socket.close();
     bobOld.socket.close();
     adaSocket.socket.close();
@@ -31360,6 +31374,45 @@ try {
     );
     libraryHostFiles.delete("file-gone-1");
     libraryHostFiles.delete("file-loose-1");
+
+    const categoriesOf = (reply: Reply) =>
+      list(field(reply.body, "breakdown")).map((row) => [field(row, "category"), field(row, "bytes")]);
+    const sharedUsage = await call("POST", STORAGE_ROUTES.usage, {
+      protocol: TEAM_PROTOCOL_V10,
+      capabilities: [STORAGE_CAPABILITY, STORAGE_SHARED_CAPABILITY],
+      token: adaToken,
+      json: { scope: "host" },
+    });
+    const noSharedUsage = await call("POST", STORAGE_ROUTES.usage, {
+      protocol: TEAM_PROTOCOL_V10,
+      capabilities: [STORAGE_CAPABILITY],
+      token: adaToken,
+      json: { scope: "host" },
+    });
+    const releasedDecoderAccepts = (reply: Reply) => {
+      try {
+        storageResponse(STORAGE_ROUTES.usage, reply.status, reply.body);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    check(
+      "a peer with storage-shared-v1 gets the Shared folder row; a peer without it and a protocol 9 peer get a breakdown that the released decoder reads",
+      sharedUsage.status === 200 &&
+        isDeepStrictEqual(categoriesOf(sharedUsage), [
+          ["workspaces", 4_096],
+          ["shared", 54 * 1024 ** 3],
+        ]) &&
+        decodeStorageUsage(sharedUsage.body).breakdown.length === 2 &&
+        noSharedUsage.status === 200 &&
+        isDeepStrictEqual(categoriesOf(noSharedUsage), [["workspaces", 4_096]]) &&
+        releasedDecoderAccepts(noSharedUsage) &&
+        isDeepStrictEqual(categoriesOf(adminUsage), [["workspaces", 4_096]]) &&
+        releasedDecoderAccepts(adminUsage) &&
+        !releasedDecoderAccepts(sharedUsage),
+      [summary(sharedUsage), summary(noSharedUsage), summary(adminUsage)],
+    );
 
     const onDisk: Json = JSON.parse(readFileSync(libraryStorePath, "utf8"));
     const reopened = new LibraryFoldersStore(libraryStorePath);

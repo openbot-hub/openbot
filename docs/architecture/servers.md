@@ -81,6 +81,12 @@ surface asks for an update; a change is refused before any request. The desktop 
 the phone Library (the server drawer) read the same `host` scope. The file types, the type filter
 and the order of both are in `@openbot/team-client/stored-files`.
 
+The `host` scope also measures the Shared folder (`~/OpenBot/Shared`) as the `shared` category. It
+leaves out `Shared/Transfers`, because the sent and generated files there already count as
+`attachments` and `generated`. The row cannot be cleared. A released client refuses an unknown
+category, so the host sends the row only to a peer with the optional `storage-shared-v1` capability
+(`team-protocol/storage-shared-v1.ts`, protocol 10). An older peer gets the breakdown without it.
+
 The optional `storage-channel-v1` capability adds `POST /v1/storage/channel-files`
 (`team-protocol/storage-channel-v1.ts`), with `channelId` and an optional `force`. It answers the file
 rows of the `channel` scope: the files of that channel's messages, with the message that carries each
@@ -650,6 +656,8 @@ answers `{ sessionId, token, setup }`. The client opens the Live API WebSocket
 microphone and plays the 24 kHz PCM answer. Audio goes between the client and Google, never through
 the host. The desktop CSP allows only `wss://generativelanguage.googleapis.com` for it. The client
 resumes the session with the resumption handle when Google closes the connection, up to 3 times.
+When Google refuses the resume, or the 3 tries end, the client starts one new session through the start
+route. The new session does not know the earlier spoken turns.
 
 When the model calls `ask_agent`, the client sends `POST /v1/gemini-live-voice/ask` with
 `{ sessionId, callId, request, heard }`, where `heard` holds the transcript lines since the last
@@ -2246,6 +2254,9 @@ browser island in the chat show the hold card; after Turn on, the Credits rail i
 `agents` value without a reload. The hold card checks the balance available for the active server.
 
 The Credits badge and menu show the same balance. Buy in the menu selects that account or server.
+When this is the balance of the open server, the menu names the server and shows the credits of the
+personal account in a second line, without the welcome credits that the server balance already has.
+The submenu of the open server shows the same server balance.
 The account service marks a server with `personalCredits` only if the original owner is its
 only active member and has no other active membership. A transfer ends this access because the
 previous computer can still have the host credential. For a personal server the menu shows the personal
