@@ -364,6 +364,7 @@ const database = new OpenBotDatabase(join(root, "profile"));
 const agents = new AgentStore(join(root, "profile"), join(root, "home"), database);
 
 const busyAgents = new Set<string>();
+let providerBusy = false;
 const accountKeys = new Map<string, string>();
 
 function createRuntime(
@@ -384,7 +385,7 @@ function createRuntime(
       onProviderLost: () => undefined,
       onClientStopped: () => Effect.void,
       isStopping: () => false,
-      isProviderBusy: () => false,
+      isProviderBusy: () => providerBusy,
       isAgentBusy: (agentId) => busyAgents.has(agentId),
       isProviderAssigned: () => true,
       onAgentClientLost: () => Effect.void,
@@ -440,7 +441,7 @@ async function updateWithoutModels(
     log: string;
     addedAccount: boolean;
     lostWhileRunning?: boolean;
-    removesAccount?: boolean;
+    removesAccount?: "idle" | "busy";
     failsSignIn?: boolean;
     restartsFirst?: boolean;
     logAfterIdleStop?: string;
@@ -525,7 +526,12 @@ async function updateWithoutModels(
       await until("the refused sign-in", async () => !updated.hasPendingOperation() && !row()?.connectionState);
       ownMessageAfterRefusedSignIn = row()?.accounts?.[0]?.message;
     }
-    if (added && options.removesAccount) await runCauseEffect(updated.removeProviderAccount("antigravity", added.id));
+    if (added && options.removesAccount) {
+      providerBusy = options.removesAccount === "busy";
+      await runCauseEffect(updated.removeProviderAccount("antigravity", added.id));
+      providerBusy = false;
+      await until("Gemini to stop without an account", async () => row()?.state === "sign-in-required");
+    }
     const messageAfterRemoval = options.removesAccount ? row()?.message : null;
     await rm(withoutModels, { force: true });
     return {
@@ -1090,7 +1096,7 @@ try {
   const addedAccountLost = await updateWithoutModels("added-lost", {
     ...lost,
     addedAccount: true,
-    removesAccount: true,
+    removesAccount: "idle",
   });
   const onlyAccountLost = await updateWithoutModels("only-lost", { ...lost, addedAccount: false });
   const failedSignIn = await updateWithoutModels("failed-sign-in", {
@@ -1154,6 +1160,12 @@ try {
     messageAfterRemoval: null,
     ownAgentAfterAccess: null,
   });
+  const removedWhileBusy = await updateWithoutModels("busy-removal", {
+    ...lost,
+    addedAccount: true,
+    removesAccount: "busy",
+  });
+  assert.deepEqual(removedWhileBusy, addedAccountLost, "the same result when Gemini is busy at the removal");
   assert.equal(onlyAccount.updateError, null, "the new CLI stays when the only account has no models");
   assert.equal(onlyAccount.version, "1.6.2");
   assert.equal(onlyAccount.message, refused, "the row shows the account problem, not a failed update");

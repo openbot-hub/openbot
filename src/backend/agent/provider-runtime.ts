@@ -4638,6 +4638,10 @@ export class ProviderRuntime implements ProviderPort {
                 Effect.andThen(providerStep(() => this.#clearProviderConnectionState(provider))),
                 Effect.map(() => this.status()),
               );
+            if (cause instanceof ProviderWithoutModelsError && this.#ownSignedOut.has(provider))
+              return this.#endSignedOutClient(provider, this.#disposals, cli?.version, cause.message).pipe(
+                Effect.map(() => this.status()),
+              );
             if (!(cause instanceof ProviderSignInError)) return Effect.fail(failure);
             return Effect.gen({ self: this }, function* () {
               yield* this.#stopProviderClient(provider);
