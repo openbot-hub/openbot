@@ -2076,7 +2076,6 @@ button.chat-action-target:active,
   align-items: center;
   gap: var(--openbot-space-1);
   color: var(--openbot-danger-text);
-  overflow-wrap: normal;
 }
 
 .pending-send-label:not(:empty) {
@@ -2097,6 +2096,10 @@ button.chat-action-target:active,
 .pending-send-error::before {
   content: "·";
   margin-inline-end: var(--openbot-space-1);
+}
+
+.pending-send-status[data-state="failed"] .pending-send-label {
+  overflow-wrap: normal;
 }
 
 .pending-send-status[data-state="waiting"] .pending-send-label {
