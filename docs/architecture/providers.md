@@ -1180,7 +1180,8 @@ OpenCode also has no way to remove a server from a directory: a new session with
 `mcpServers` list keeps the servers it got before. The ACP client records the server names it sent to
 the shared process for each directory and the agents that opened sessions there
 (`holdsRetiredMcpServers`). In the same step it leaves out a server that the agent lost while the
-session opened. A session with Computer Use has its own process, so it is not in the record. After an MCP
+session opened. A session with Computer Use, and a task from a linked server or an
+MCP client, has its own process, so it is not in the record. After an MCP
 change (access narrowed, a server turned off or removed), `AgentService` asks `ProviderRuntime` to
 restart each provider that still holds a server none of those agents may use, with
 `restartProviderWhenIdle`: running turns finish, new turns wait, and the new process gets only the

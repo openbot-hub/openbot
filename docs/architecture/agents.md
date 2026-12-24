@@ -1030,7 +1030,8 @@ Each side thread has the same Computer Use as the agent's chat when the agent ha
 screen at the same time, as two agents can. A task from a linked server or an MCP client is the
 exception: it gets no MCP servers. `ThreadLifecycle` sends `withoutMcpServers` with the start and the
 resume of its session, and `sessionMcpServers` in `src/backend/mcp-provider-shapes.ts` applies it for
-each provider client. OpenCode keeps MCP servers for each folder, so this task gets its own OpenCode
+each provider client. `OpenBotToolRouter` refuses the agent's MCP tools through `openbot.tool_call` in that
+thread, for each turn of it. OpenCode keeps MCP servers for each folder, so this task gets its own OpenCode
 process. The runs of a routine thread also keep the tools of
 the chat that side threads do not have: `OpenBotToolRouter` does not count a routine thread as an
 execution thread, so a run can call `await_event` and `start_task`. A side thread, also one that the
