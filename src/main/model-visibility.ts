@@ -381,6 +381,10 @@ export interface ModelVisibilityOptions {
 export class ModelVisibility {
   readonly #options: ModelVisibilityOptions;
   #hidden = new Map<string, ReadonlySet<string>>();
+  #ownHidden = new Map<
+    string,
+    { source: ReadonlySet<string>; endpoints: readonly CustomProviderSummary[]; hidden: ReadonlySet<string> }
+  >();
   #writes = Semaphore.makeUnsafe(1);
 
   constructor(options: ModelVisibilityOptions) {
@@ -406,7 +410,15 @@ export class ModelVisibility {
   }
 
   hiddenIn(provider: string): ReadonlySet<string> | undefined {
-    return this.#hidden.get(provider);
+    const source = this.#hidden.get(provider);
+    if (!source) return undefined;
+    const endpoints = this.#options.customEndpoints();
+    const cached = this.#ownHidden.get(provider);
+    if (cached?.source === source && cached.endpoints === endpoints) return cached.hidden;
+    const saved = savedEndpointModels(endpoints);
+    const hidden = new Set([...source].filter((id) => !saved.has(modelKey(provider, id))));
+    this.#ownHidden.set(provider, { source, endpoints, hidden });
+    return hidden;
   }
 
   hiddenModels(): { provider: string; hidden: string[] }[] {
@@ -469,8 +481,11 @@ export class ModelVisibility {
     this: ModelVisibility,
     provider: AgentProviderRef,
   ) {
-    const models = this.#options.listModels().filter((model) => model.provider === provider);
-    const hidden = this.#hidden.get(provider);
+    const saved = savedEndpointModels(this.#options.customEndpoints());
+    const models = this.#options
+      .listModels()
+      .filter((model) => model.provider === provider && !saved.has(modelKey(provider, model.id)));
+    const hidden = this.hiddenIn(provider);
     const visibility: ProviderModelVisibility = {
       provider,
       models: models.map((model) => ({ id: model.id, name: model.name })),
@@ -489,20 +504,25 @@ export class ModelVisibility {
         Effect.gen({ self: this }, function* () {
           const next = new Map(this.#hidden);
           const requested = change.shown;
-          if (requested === null) next.delete(change.provider);
-          else {
-            const listed = new Set(
-              this.#options
-                .listModels()
-                .filter((model) => model.provider === change.provider)
-                .map((model) => model.id),
-            );
+          const saved = savedEndpointModels(this.#options.customEndpoints());
+          const ofEndpoint = (id: string) => saved.has(modelKey(change.provider, id));
+          const listed = new Set(
+            this.#options
+              .listModels()
+              .filter((model) => model.provider === change.provider && !ofEndpoint(model.id))
+              .map((model) => model.id),
+          );
+          const hidden = new Set(
+            [...(this.#hidden.get(change.provider) ?? [])].filter((id) =>
+              requested === null ? ofEndpoint(id) : !listed.has(id),
+            ),
+          );
+          if (requested !== null) {
             const on = new Set(requested);
-            const hidden = new Set([...(this.#hidden.get(change.provider) ?? [])].filter((id) => !listed.has(id)));
             for (const id of listed) if (!on.has(id)) hidden.add(id);
-            if (hidden.size > 0) next.set(change.provider, hidden);
-            else next.delete(change.provider);
           }
+          if (hidden.size > 0) next.set(change.provider, hidden);
+          else next.delete(change.provider);
           yield* writePreferenceFile(this.#options.path, encodeHidden(next));
           this.#hidden = next;
         }),
@@ -558,7 +578,7 @@ export class ModelVisibility {
       const date = matchCatalog(model.id, lookup).release?.date;
       if (date) released.set(model.id, date);
     }
-    return { byDefault, hidden: this.#hidden.get(provider) ?? new Set(), released };
+    return { byDefault, hidden: this.hiddenIn(provider) ?? new Set(), released };
   }
 }
 
