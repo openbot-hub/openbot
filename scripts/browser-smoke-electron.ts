@@ -102,7 +102,18 @@ const server = createServer((request, response) => {
   if (url.pathname === "/stuck-click") {
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(
-      `<input aria-label="Draft" id="draft"><button onclick="window.clicks = (window.clicks || 0) + 1; const wait = new XMLHttpRequest(); wait.open('GET', '/stuck-click-wait', false); wait.send()">Start a post</button>`,
+      `<input aria-label="Draft" id="draft"><button id="post">Start a post</button><button id="hold">Hold</button><script>
+      window.clicks = 0;
+      window.releases = 0;
+      const stop = () => {
+        const wait = new XMLHttpRequest();
+        wait.open("GET", "/stuck-click-wait", false);
+        wait.send();
+      };
+      document.querySelector("#post").addEventListener("click", () => { window.clicks += 1; stop(); });
+      document.querySelector("#hold").addEventListener("mousedown", stop);
+      document.querySelector("#hold").addEventListener("mouseup", () => { window.releases += 1; });
+      </script>`,
     );
     return;
   }
@@ -2628,11 +2639,19 @@ async function runStuckPageTakeoverScenario(browser: BrowserHost, origin: string
 async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: string): Promise<void> {
   const { tab, contents } = await openTabWithContents(browser, `${origin}/stuck-click`, "smoke-thread", "smoke-bot");
   let frames = 0;
+  let viewEnded: string | null = null;
   await runCauseEffect(browser.beginTakeover(tab.id));
   const stopView = await runCauseEffect(
-    browser.startView(tab.id, () => {
-      frames += 1;
-    }),
+    browser.startView(
+      tab.id,
+      () => {
+        frames += 1;
+      },
+      (reason) => {
+        viewEnded = reason;
+      },
+      { onDialog: () => {} },
+    ),
   );
   const answerWithin = async (description: string, tool: string, args: DynamicRecord) => {
     const result = await Promise.race([
@@ -2642,10 +2661,10 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
     if (!result) throw new Error(`The tab stayed blocked after a stuck click: ${description}.`);
     return result;
   };
-  const clickAndGetStuck = async () => {
-    const click = await answerWithin("the click", "click", {
-      target: { kind: "role", role: "button", name: "Start a post", exact: true },
-      timeoutMs: 1_500,
+  const clickAndGetStuck = async (name: string) => {
+    const click = await answerWithin(`a click on ${name}`, "click", {
+      target: { kind: "role", role: "button", name, exact: true },
+      timeoutMs: 3_000,
     });
     assert(!click.success && toolError(click).includes("timed out after its input reached the page"));
     await waitFor(async () => stuckClickResponses.length === 1, "the click to stop the page");
@@ -2657,12 +2676,13 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
     await waitFor(async () => frames > 0, "the live view of the clicked page");
     browser.endTakeover(tab.id, true);
     await contents.executeJavaScript("document.querySelector('#draft').value = 'kept draft'", true);
-    await clickAndGetStuck();
+    await clickAndGetStuck("Start a post");
     const started = Date.now();
     const stuckRead = await answerWithin("a snapshot of the stuck page", "snapshot", { image: "never" });
     const stuckReadMs = Date.now() - started;
     assert(!stuckRead.success);
     const stuckReadNamesReload = toolError(stuckRead).includes("Reload the tab with navigate direction=reload");
+    await new Promise<void>((resolve) => contents.debugger.once("detach", () => resolve()));
     releasePage();
     const pageState = await contents.executeJavaScript(
       "document.querySelector('#draft').value + '|' + window.clicks",
@@ -2670,11 +2690,24 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
     );
     const framesBefore = frames;
     await contents.executeJavaScript("document.body.style.background = '#c33'", true);
-    await waitFor(async () => frames > framesBefore, "the live view of the recovered page");
+    await waitFor(async () => frames > framesBefore || viewEnded !== null, "the live view of the recovered page");
+    const viewEndedAfterRead = viewEnded;
     const recovered = await answerWithin("a snapshot of the recovered page", "snapshot", { image: "never" });
-    await clickAndGetStuck();
+    await clickAndGetStuck("Hold");
+    releasePage();
+    await waitFor(
+      async () => (await contents.executeJavaScript("window.releases", true)) === 1,
+      "the mouse release of the cancelled click",
+    );
+    await clickAndGetStuck("Start a post");
     const reloaded = await answerWithin("a reload of the stuck page", "navigate", { direction: "reload" });
-    const report = { stuckReadNamesReload, pageState, recovered: recovered.success, reloaded: reloaded.success };
+    const report = {
+      stuckReadNamesReload,
+      pageState,
+      viewEndedAfterRead,
+      recovered: recovered.success,
+      reloaded: reloaded.success,
+    };
     await mkdir(join(process.cwd(), ".openbot-build"), { recursive: true });
     await writeFile(
       join(process.cwd(), ".openbot-build", "browser-stuck-click-live-view.json"),
@@ -2683,6 +2716,7 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
     assert.deepEqual(report, {
       stuckReadNamesReload: true,
       pageState: "kept draft|1",
+      viewEndedAfterRead: null,
       recovered: true,
       reloaded: true,
     });
