@@ -113,7 +113,6 @@ export function createAttachmentUploadStore() {
   return {
     list: (key: string) => state.uploads.filter((upload) => upload.draftKey === key),
     get: find,
-    has: (requestId: string) => started.has(requestId),
     pauseStallWatches,
     restartStallWatches() {
       pauseStallWatches();
