@@ -12,6 +12,10 @@ import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values"
 import { AGENT_TASK_CONTINUED_ANSWER_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-continued-answer-v1";
 import { AGENT_TASKS_CAPABILITY, AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_NAMING_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-naming-v1";
+import {
+  AGENT_THREAD_TYPED_CAPABILITY,
+  AGENT_THREAD_TYPED_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-thread-typed-v1";
 import { AGENT_MEET_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
 import { ROUTINE_CARDS_CAPABILITY, ROUTINE_CARDS_ROUTES } from "@openbot/contracts/team-protocol/routine-cards-v1";
@@ -109,8 +113,10 @@ export async function routeAgentTasks(
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, json, member } = context;
-  if (method !== "POST" || !Object.values(AGENT_TASKS_ROUTES).some((path) => path === url.pathname)) return "unmatched";
-  if (!tasks || !capabilities.has(AGENT_TASKS_CAPABILITY))
+  const typed = url.pathname === AGENT_THREAD_TYPED_ROUTES.send;
+  const matches = typed || Object.values(AGENT_TASKS_ROUTES).some((path) => path === url.pathname);
+  if (method !== "POST" || !matches) return "unmatched";
+  if (!tasks || !capabilities.has(typed ? AGENT_THREAD_TYPED_CAPABILITY : AGENT_TASKS_CAPABILITY))
     throw new HttpError(400, sourceText("error.backend.threadRemoteUnsupported"));
   const body = await readJson(request);
   const agentId = stringField(body, "agentId");
@@ -149,6 +155,7 @@ export async function routeAgentTasks(
         ),
       );
     case AGENT_TASKS_ROUTES.send:
+    case AGENT_THREAD_TYPED_ROUTES.send:
       return json(
         202,
         countSentMessage(
@@ -161,6 +168,7 @@ export async function routeAgentTasks(
                 taskId,
                 text: stringField(body, "text", false, INPUT_LIMITS.messageText),
                 ...clientMessageId(body),
+                ...(typed ? { typed } : {}),
               },
               memberSender(member),
               undefined,

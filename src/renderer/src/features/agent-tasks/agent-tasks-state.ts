@@ -841,6 +841,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     text: string,
     attachmentDraftIds: string[] = [],
     replyToMessageId: string | null = null,
+    typed = false,
   ): Promise<string | null> {
     void loadLatest(agentId, taskId);
     const message = sendIds([agentId, taskId, text, attachmentDraftIds, replyToMessageId]);
@@ -853,6 +854,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
           ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
           ...(replyToMessageId ? { replyToMessageId } : {}),
           clientMessageId: message.id,
+          ...(typed ? { typed } : {}),
         }),
       "conversation.threads.error.send",
     );

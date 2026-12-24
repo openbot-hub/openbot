@@ -43,6 +43,7 @@ import { AGENT_THREAD_QUEUE_CODECS } from "./agent-thread-queue-v1";
 import { AGENT_THREAD_READS_CODECS } from "./agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_CODECS } from "./agent-thread-replies-v1";
 import { AGENT_THREAD_REQUESTS_CODECS } from "./agent-thread-requests-v1";
+import { AGENT_THREAD_TYPED_CODECS } from "./agent-thread-typed-v1";
 import { AGENT_THREAD_UNREAD_CODECS } from "./agent-thread-unread-v1";
 import { AGENT_THREADS_ARCHIVE_CODECS } from "./agent-threads-archive-v1";
 import { AGENT_THREADS_CODECS } from "./agent-threads-v1";
@@ -499,6 +500,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_THREAD_READS_CODECS,
   ...AGENT_THREAD_FILES_CODECS,
   ...AGENT_THREAD_REPLIES_CODECS,
+  ...AGENT_THREAD_TYPED_CODECS,
   ...AGENT_THREAD_BRANCHES_CODECS,
   ...AGENT_THREAD_PAGES_CODECS,
   ...SIDE_QUESTION_CODECS,

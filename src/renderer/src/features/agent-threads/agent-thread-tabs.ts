@@ -488,9 +488,10 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     text: string,
     attachmentDraftIds: string[],
     replyToMessageId: string | null = null,
+    typed = false,
   ): Promise<boolean> {
     if (task(agentId, id)?.state === "closed" && !(await tasks.reopenTask(agentId, id))) return false;
-    return tasks.sendToTask(agentId, id, text, attachmentDraftIds, replyToMessageId);
+    return tasks.sendToTask(agentId, id, text, attachmentDraftIds, replyToMessageId, typed);
   }
 
   async function sendDraft(agentId: string, text: string, attachmentDraftIds: string[]): Promise<boolean> {

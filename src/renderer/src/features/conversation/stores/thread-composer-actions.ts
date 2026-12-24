@@ -295,6 +295,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
       text,
       attachments.filter((attachment) => referenced.has(attachment.id)).map((attachment) => attachment.id),
       replyToMessageId,
+      true,
     );
     if (!sent || !key) return sent;
     const known = new Set(attachments.map((attachment) => attachment.id));

@@ -172,6 +172,7 @@ export interface SendMessageInput {
   taskId?: string;
   voiceRecordingDraftId?: string;
   spoken?: boolean;
+  typed?: boolean;
 }
 
 export interface DeleteConversationMessageInput {

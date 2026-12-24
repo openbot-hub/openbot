@@ -149,6 +149,10 @@ import {
   withAgentThreadRequests,
 } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
 import {
+  AGENT_THREAD_TYPED_CAPABILITY,
+  AGENT_THREAD_TYPED_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-thread-typed-v1";
+import {
   AGENT_THREADS_ARCHIVE_CAPABILITY,
   AGENT_THREADS_ARCHIVE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
@@ -1746,9 +1750,13 @@ export function agentIpcHandlers({
                 ...(input.clientMessageId === undefined ? {} : { clientMessageId: input.clientMessageId }),
               });
             const files = input.attachmentDraftIds?.length ? { attachmentDraftIds: input.attachmentDraftIds } : null;
+            const sendRoute =
+              input.typed && remoteServers.supportsCapability(serverId, AGENT_THREAD_TYPED_CAPABILITY)
+                ? AGENT_THREAD_TYPED_ROUTES.send
+                : AGENT_TASKS_ROUTES.send;
             return remoteTaskRequest(
               serverId,
-              files ? AGENT_THREAD_FILES_ROUTES.send : AGENT_TASKS_ROUTES.send,
+              files ? AGENT_THREAD_FILES_ROUTES.send : sendRoute,
               decodeQueuedMessageReceipt,
               {
                 agentId: input.agentId,

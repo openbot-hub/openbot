@@ -122,6 +122,7 @@ import { AGENT_THREAD_FILES_ROUTES } from "@openbot/contracts/team-protocol/agen
 import { AGENT_THREAD_PAGES_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-pages-v1";
 import { AGENT_THREAD_READS_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-replies-v1";
+import { AGENT_THREAD_TYPED_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-typed-v1";
 import { AGENT_THREAD_UNREAD_ROUTE } from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
 import { AGENT_THREADS_ARCHIVE_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import { AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
@@ -524,11 +525,13 @@ export const sendAgentTaskMessage = Effect.fn("TeamClient.sendAgentTaskMessage")
     attachmentDraftIds,
     replyToMessageId,
     clientMessageId,
+    typed,
   }: AgentTaskInput & {
     text: string;
     attachmentDraftIds?: string[];
     replyToMessageId?: string;
     clientMessageId?: string;
+    typed?: boolean;
   },
 ): Effect.fn.Return<QueuedMessageReceipt, TeamRequestError> {
   return yield* teamCall(() =>
@@ -549,7 +552,7 @@ export const sendAgentTaskMessage = Effect.fn("TeamClient.sendAgentTaskMessage")
             attachmentDraftIds,
             ...(clientMessageId === undefined ? {} : { clientMessageId }),
           })
-        : request("POST", AGENT_TASKS_ROUTES.send, decodeTaskReceipt, {
+        : request("POST", typed ? AGENT_THREAD_TYPED_ROUTES.send : AGENT_TASKS_ROUTES.send, decodeTaskReceipt, {
             agentId,
             taskId,
             text,

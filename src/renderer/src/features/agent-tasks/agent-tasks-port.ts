@@ -22,6 +22,7 @@ export interface AgentTasksPort
       attachmentDraftIds?: string[];
       replyToMessageId?: string;
       clientMessageId: string;
+      typed?: boolean;
     },
   ): Promise<QueuedMessageReceipt>;
   runQueuedMessageAsTask?: OpenBotDesktopApi["agent"]["runQueuedMessageAsTask"];

@@ -87,8 +87,8 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       newerMessages: newerMessages(task.id),
       focusMessage: focus?.taskId === task.id ? focus : undefined,
       approval: sideApproval,
-      onSend: (text, attachmentDraftIds, replyToMessageId) =>
-        tabs.send(agentId, task.id, text, attachmentDraftIds, replyToMessageId),
+      onSend: (text, attachmentDraftIds, replyToMessageId, typed) =>
+        tabs.send(agentId, task.id, text, attachmentDraftIds, replyToMessageId, typed),
       onSpeak: (text) => tasks.deliverToTask(agentId, task.id, text),
       onStop: () => tasks.stopTask(agentId, task.id),
       onRead: tasks.taskReadHandler(agentId, task.id),
@@ -176,9 +176,9 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     approval,
     acceptsFiles: !readOnly && tasks.filesAccepted(),
     acceptsReplies: !readOnly && tasks.repliable(),
-    onSend: (text, attachmentDraftIds, replyToMessageId) =>
+    onSend: (text, attachmentDraftIds, replyToMessageId, typed) =>
       open
-        ? tabs.send(agentId, open.id, text, attachmentDraftIds, replyToMessageId)
+        ? tabs.send(agentId, open.id, text, attachmentDraftIds, replyToMessageId, typed)
         : tabs.sendDraft(agentId, text, attachmentDraftIds),
     onStop: () => {
       if (open) tasks.stopTask(agentId, open.id);

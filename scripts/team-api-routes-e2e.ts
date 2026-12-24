@@ -283,6 +283,10 @@ import {
   AGENT_THREAD_REPLIES_CAPABILITY,
   AGENT_THREAD_REPLIES_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-thread-replies-v1";
+import {
+  AGENT_THREAD_TYPED_CAPABILITY,
+  AGENT_THREAD_TYPED_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-thread-typed-v1";
 import { AGENT_TASK_CONVERSATION_CHANGES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
 import { AGENT_TASK_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-steps-v1";
 import { AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-requests-events-v1";
@@ -14786,6 +14790,46 @@ try {
         callsOf("sendTaskMessage").length === 1,
       [summary(hidden), summary(missing)],
     );
+  }
+
+  {
+    const typedV10 = {
+      capabilities: [AGENT_HIDDEN_CAPABILITY, AGENT_TASKS_CAPABILITY, AGENT_THREAD_TYPED_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    };
+    const typed = { agentId: "agent-ada", taskId: "task-1", text: "The short one", clientMessageId: "client-1" };
+    const earlier = callsOf("sendTaskMessage").length;
+    const unsupported = await call("POST", AGENT_THREAD_TYPED_ROUTES.send, {
+      token: bobToken,
+      json: typed,
+      capabilities: [AGENT_HIDDEN_CAPABILITY, AGENT_TASKS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    check(
+      "the typed route without agent-thread-typed-v1 gets 400 threadRemoteUnsupported, and sends nothing",
+      errorIs(unsupported, 400, sourceText("error.backend.threadRemoteUnsupported")) &&
+        callsOf("sendTaskMessage").length === earlier,
+      summary(unsupported),
+    );
+    const marked = await call("POST", AGENT_THREAD_TYPED_ROUTES.send, { token: bobToken, json: typed, ...typedV10 });
+    const plain = await call("POST", AGENT_TASKS_ROUTES.send, { token: bobToken, json: typed, ...typedV10 });
+    const [markedInput, plainInput] = callsOf("sendTaskMessage")
+      .slice(earlier)
+      .map((entry) => (Array.isArray(entry) ? entry[0] : undefined));
+    check(
+      "text from the message box of a thread has the typed mark, and the released route sends the same text with no mark",
+      marked.status === 202 &&
+        plain.status === 202 &&
+        isDeepStrictEqual(markedInput, { ...typed, typed: true }) &&
+        isDeepStrictEqual(plainInput, typed),
+      [summary(marked), summary(plain), markedInput, plainInput],
+    );
+    const forged = await call("POST", AGENT_TASKS_ROUTES.send, {
+      token: bobToken,
+      json: { ...typed, typed: true },
+      ...typedV10,
+    });
+    check("the released thread route refuses the typed field", forged.status === 400, summary(forged));
   }
 
   {

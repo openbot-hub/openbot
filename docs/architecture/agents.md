@@ -899,6 +899,23 @@ in chat returns to that conversation. Later scheduled runs keep their original d
 A test from settings stays in the current view. An agent routine that continues a specific wait in a side thread still uses
 that thread. Channel routines have a separate delivery path.
 
+When a run waits for the answer to one question, text from the message box of its thread is the answer.
+The client marks this text with `typed` (`SendMessageInput`). A joined client uses the route of
+`agent-thread-typed-v1` (`packages/contracts/src/team-protocol/agent-thread-typed-v1.ts`). The host
+gives the text to the running turn and cancels the queued copy, so no new turn starts and the low-memory
+hold does not apply. The question card shows the answer.
+
+Text with no mark keeps the usual path: it closes the question and waits as a new turn. This is the text
+of a voice call, a card button, the agent dock, a script, an MCP client, an older client and the phone.
+A voice call finds its spoken reply by the ID of its message, so the host must not cancel that message.
+A message with a file, a tag, a reply or a slash command, and a run in the main chat, also keep the
+usual path.
+
+The answer goes only to a question that takes free text (`takesFreeText`): the OpenBot question tool and
+the question of Claude. A dialog of a Pi extension, an ACP form and the own question of another provider
+keep the usual path, because some of them read each unknown text as "no". The host does not know if a
+person started the text before the question came.
+
 The host marks a new routine thread as hidden in its creation receipt. Older threads keep
 their visibility. The host records the first chat visit for each member and thread. A preview,
 a read receipt or a new run does not count as a visit. Closing the tab keeps the thread in

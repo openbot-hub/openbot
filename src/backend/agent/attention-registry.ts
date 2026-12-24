@@ -317,7 +317,7 @@ function answeredByTeammate(resolution: AgentPromptResolution, teammate: string 
   return resolution.status === "answered" && teammate ? { ...resolution, answeredBy: teammate } : resolution;
 }
 
-function teammateMayAnswer(pending: PendingPrompt): boolean {
+function takesFreeText(pending: PendingPrompt): boolean {
   const asksForText =
     pending.responseKind === "dynamic-tool" ||
     (pending.responseKind === "user-input" &&
@@ -373,6 +373,11 @@ export interface TeammateQuestion {
   publicThreadId: string;
   turnId: string;
   questions: readonly AgentPromptQuestion[];
+}
+
+export interface TypedAnswerTarget {
+  requestId: RequestId;
+  questionId: string;
 }
 
 export interface PromptResponder {
@@ -1404,7 +1409,7 @@ export class AttentionRegistry {
 
   teammateQuestion(requestId: RequestId): TeammateQuestion | null {
     const pending = this.#prompts.get(requestId);
-    if (!pending || !teammateMayAnswer(pending)) return null;
+    if (!pending || !takesFreeText(pending)) return null;
     const { agentId, publicThreadId, turnId, questions } = pending;
     return { agentId, publicThreadId, turnId, questions };
   }
@@ -3583,6 +3588,30 @@ export class AttentionRegistry {
     for (const [key, held] of this.#heldOwnerAnswers) {
       if (held.threadId === threadId && held.turnId === turnId) this.#heldOwnerAnswers.delete(key);
     }
+  }
+
+  typedAnswerTarget(agentId: string, publicThreadId: string, turnId: string): TypedAnswerTarget | null {
+    const waitingApproval = [...this.#approvals.values()].some(
+      ({ approval, executionThreadId }) =>
+        approval.agentId === agentId && executionThreadId === publicThreadId && approval.turnId === turnId,
+    );
+    const waitingTakeover = [...this.#takeovers.values()].some(
+      ({ request, released }) =>
+        !released && request.agentId === agentId && request.threadId === publicThreadId && request.turnId === turnId,
+    );
+    const waiting = [...this.#prompts].filter(
+      ([, pending]) =>
+        pending.agentId === agentId &&
+        pending.publicThreadId === publicThreadId &&
+        pending.turnId === turnId &&
+        !pending.detached,
+    );
+    const [only] = waiting;
+    if (waitingApproval || waitingTakeover || !only || waiting.length > 1) return null;
+    const [requestId, pending] = only;
+    const [question] = pending.questions;
+    if (!question || pending.questions.length > 1 || !takesFreeText(pending)) return null;
+    return { requestId, questionId: question.id };
   }
 
   asksUserInTurn(agentId: string, publicThreadId: string, turnId: string, fromOwner = false): boolean {
