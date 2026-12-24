@@ -2264,13 +2264,26 @@ server runs OpenBot on Xvfb), its automatic choice gives a page that returns to
 `http://127.0.0.1:8766/callback` on the host, which the user's device cannot open (#28165). So this
 sign-in sets `VIBE_CLI_OIDC_FLOW=device`: the page is Mistral's device page with the code filled in.
 Vibe 3.2.1 and earlier use OIDC only when `VIBE_CLI_OIDC_ENABLED` is on, so by default they keep the
-console page and the variable changes nothing. The
+console page and the variable changes nothing. That
 sign-in saves an API key in the system keychain (`ai.mistral.vibe`, `MISTRAL_API_KEY`), or in
 `$VIBE_HOME/.env` when there is no keychain, and can write the provider and console address to
-`config.toml`. `MISTRAL_API_KEY` in OpenBot's environment also signs in. A signed-out process answers
+`config.toml`. Vibe 3.2.9 removed `VIBE_CLI_OIDC_ENABLED`.
+
+The OIDC sign-in saves short-lived tokens and a refresh token. Vibe renews them when the ID token
+expires (about 15 minutes in #37621) and only then saves the new ones. By default they are in the system
+keychain (`ai.mistral.vibe.oidc`), or in `$VIBE_HOME/oidc_tokens.json` (mode 0600) when there is no
+keychain. A confined process on macOS cannot write the Keychain, so the renewed tokens were lost and
+Mistral was signed out (#37621). So on macOS every Mistral process gets `VIBE_TOKEN_STORE=file`
+(`MISTRAL_ENV`), which keeps the tokens in that file. The sandbox does not get Keychain access: a
+confined agent could then delete or replace the login keychain, as for Gemini (#2988). File mode does
+not read a Keychain sign-in, so a macOS user of an older OpenBot signs in one more time, and `vibe` in
+a terminal keeps its own sign-in until Disconnect: in file mode, the sign-out of Vibe also deletes and
+revokes the Keychain sign-in (`_clear_leftover_keyring`, checked in the source of Vibe 3.2.9). The variable does not move an API key of the older sign-in.
+
+`MISTRAL_API_KEY` in OpenBot's environment also signs in. A signed-out process answers
 `session/new` with `-32000` and "Missing API key for mistral provider.". Sign out starts the ACP
 server and calls `_auth/signOut` (`acpLogout`). It cannot sign out a key from the environment:
-Vibe refuses with `-32602`. The keychain item is global, so Mistral has no added accounts.
+Vibe refuses with `-32602`. The keychain item of an API key is global, so Mistral has no added accounts.
 
 `mistralStatePaths` lets a confined process write `$VIBE_HOME` (`~/.vibe`) for its logs, locks,
 history and caches. Its settings stay read-only, because every other Vibe process loads them:
