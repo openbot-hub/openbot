@@ -16,7 +16,6 @@ import {
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type ProviderRuntimeStatus,
   sameAgentModelChoice,
-  withAgentBackupSwitchPercent,
 } from "@openbot/contracts/ipc";
 import {
   ArrowLeftRight,
@@ -265,8 +264,7 @@ export function BackupModelsPage(props: BackupModelsPageProps) {
     );
   };
   const saveSwitchPercent = (percent: number) =>
-    props.value &&
-    props.onChange(withAgentBackupSwitchPercent(props.value, percent === SWITCH_AT_LIMIT ? undefined : percent));
+    save({ switchAtPercentLeft: percent === SWITCH_AT_LIMIT ? undefined : percent });
   const replace = (index: number, next: AgentBackupModelChoice) => {
     if (sameAgentModelChoice(next, props.own)) return;
     const order = props.value?.order ?? [];
