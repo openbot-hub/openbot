@@ -16,7 +16,6 @@ import {
 } from "./acp-flavor";
 import { acpToolPlanSteps } from "./agent/plan-updates";
 import {
-  isBalanceDiagnostic,
   isContextTooSmallFailure,
   isImageCountDiagnostic,
   isImageTooLargeDiagnostic,
@@ -173,7 +172,9 @@ function openCodeRetryUpdate(update: SessionUpdate, redact: (text: string) => st
     return {
       attempt,
       cause,
-      rateLimitFailure: providerRefusal("error.provider.opencodeRateLimited", redact(message)),
+      rateLimitFailure: sourceText("error.provider.opencodeRateLimited", {
+        detail: shownFailureDetail(redact(message)),
+      }),
       ...nextRetryTime(retry.nextRetryAt),
       ...limitRetryAfter(type, retry.error.retryAfterMs),
     };
@@ -257,25 +258,23 @@ function readableRefusalReason(text: string): string | null {
 
 const CHAT_ERROR_LIMIT = 300;
 
-const REFUSAL_REASON_ROOM: Partial<Record<keyof SourceMessages, number>> = {
-  "error.provider.opencodeRateLimited": 139,
-  "error.provider.opencodeBilling": 71,
-  "error.provider.opencodeModelUnavailable": 200,
-  "error.provider.opencodeProviderFailed": 155,
-};
+const REFUSAL_REASON_ROOM = [
+  ["error.provider.opencodeRateLimited", 139],
+  ["error.provider.opencodeBilling", 71],
+  ["error.provider.opencodeModelUnavailable", 200],
+  ["error.provider.opencodeProviderFailed", 155],
+] as const satisfies readonly (readonly [keyof SourceMessages, number])[];
 
-function providerRefusal(key: OpenCodeRequestFailureKey, reason: string): string {
-  const withAdvice = sourceText(key, { detail: shownFailureDetail(reason) });
-  const room = REFUSAL_REASON_ROOM[key];
-  if (room === undefined || Array.from(reason).length <= room) return withAdvice;
+function openCodeShownFailure(error: unknown, message: string, redact: (text: string) => string): string | null {
+  if (!(error instanceof RequestError)) return null;
+  const advice = REFUSAL_REASON_ROOM.find(([key]) => sourceTextValues(message, key) !== null);
+  const reason = redact(error.message.replace(/^Internal error:\s*/u, ""));
+  if (!advice || Array.from(reason).length <= advice[1]) return null;
   const readable = readableRefusalReason(reason);
-  if (readable === null) return withAdvice;
-  if (Array.from(readable).length <= room) return sourceText(key, { detail: readable });
+  if (readable === null) return null;
+  if (Array.from(readable).length <= advice[1]) return sourceText(advice[0], { detail: readable });
   const reasonAlone = shownFailureDetail(readable, CHAT_ERROR_LIMIT);
-  const keepsMeaning =
-    userErrorMessage(reasonAlone, withAdvice) === reasonAlone &&
-    isBalanceDiagnostic(reasonAlone) === isBalanceDiagnostic(withAdvice);
-  return keepsMeaning ? reasonAlone : withAdvice;
+  return userErrorMessage(reasonAlone, message) === reasonAlone ? reasonAlone : null;
 }
 
 function endpointRefusal(provider: string, savedReason: string): string {
@@ -368,8 +367,6 @@ const OPENCODE_REQUEST_FAILURES = [
     /\b(?:cannot|unable to|could not) connect\b|\bfetch failed\b|\bfailed to fetch\b|\bgetaddrinfo\b|\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b|\bsocket hang up\b/iu,
   ],
 ] as const satisfies readonly (readonly [keyof SourceMessages, RegExp])[];
-
-type OpenCodeRequestFailureKey = (typeof OPENCODE_REQUEST_FAILURES)[number][0];
 
 const FREE_LIMIT_LONGEST_RESET_MS = 7 * 86_400_000;
 const FREE_LIMIT_MINUTES_SHOWN_BELOW = 120;
@@ -555,9 +552,7 @@ function openCodeRequestFailure(
         ? "error.provider.opencodeModelUnavailable"
         : undefined);
   if (!key) return errorName === "provider.quota" ? redact(reason) : detail;
-  if (key === "error.provider.opencodeProviderFailed" && isOpenCodeInvalidRequest(error))
-    return sourceText(key, { detail: shownFailureDetail(redact(reason)) });
-  return providerRefusal(key, redact(reason));
+  return sourceText(key, { detail: shownFailureDetail(redact(reason)) });
 }
 
 function isGenericOpenCodeRefusal(error: unknown, message: string, detail: string): boolean {
@@ -688,6 +683,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
     }
     return openCodeRequestFailure(error, detail, redact, log, endpoint, contextUse, refusal, offersLowerEffort);
   },
+  shownFailure: openCodeShownFailure,
   failureCause: (error, _answer, endpoint) => openCodeFailureCause(error, endpoint),
   planLimit: isOpenCodePlanLimit,
   limitRetryAfter: (error) =>

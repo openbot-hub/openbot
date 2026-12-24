@@ -136,6 +136,7 @@ export interface AcpFlavor {
     contextUse: () => AcpContextUse | null,
     offersLowerEffort: boolean,
   ): string;
+  shownFailure?: (error: unknown, message: string, redact: (text: string) => string) => string | null;
   failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
   planLimit?(error: unknown): boolean;
   limitRetryAfter?(error: unknown): { retryAfterMs?: number };

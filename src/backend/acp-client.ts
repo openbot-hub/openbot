@@ -7267,6 +7267,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         causeCode === "model_not_found" &&
         !refusedRequest &&
         MISSING_MODEL.test(detail);
+      const shownMessage = this.#flavor.shownFailure?.(error, message, (text) => this.#redact(text)) ?? null;
       this.emit("notification", {
         method: "error",
         params: {
@@ -7283,6 +7284,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               : missingModel
                 ? this.#modelNotFoundText(thread, detail)
                 : message,
+          ...(shownMessage === null ? {} : { shownMessage }),
           causeCode,
           ...this.#flavor.limitRetryAfter?.(error),
           ...(turn.stoppedByOpenBot ? { stoppedBy: "openbot" } : {}),
