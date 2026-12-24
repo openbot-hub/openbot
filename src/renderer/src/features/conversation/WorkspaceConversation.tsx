@@ -430,9 +430,9 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     });
   };
   const messageDeleteSupported = () => activeServerSupportsCapability(MESSAGE_DELETE_CAPABILITY);
-  const canDeleteAgentMessage = (message: AgentMessage) =>
+  const canDeleteAgentMessage = (message: AgentMessage, agentId = activeAgent()?.id) =>
     readerCanDeleteMessage(message, {
-      deleteAny: deletesAnyAgentMessage(activeAgent()?.id),
+      deleteAny: deletesAnyAgentMessage(agentId),
       isOwnSender,
     });
   const deleteActiveAgentMessage = (messageId: string) => {

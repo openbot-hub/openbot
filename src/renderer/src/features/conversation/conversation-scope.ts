@@ -200,7 +200,7 @@ interface BesideFocusRequest {
 
 interface PreviewThreadTarget {
   draftKey: string;
-  panelThreadId?: string;
+  panel?: { thread: () => SideThread | undefined; open: () => void };
 }
 
 export function createConversationViewScope(props: ConversationProps) {
@@ -2459,19 +2459,32 @@ export function createConversationViewScope(props: ConversationProps) {
     return target !== null && fileQuoteId({ ...target, lines: undefined }) === previewQuoteId();
   }
 
+  function previewPanel(id: string): PreviewThreadTarget["panel"] {
+    if (sideThreadIds().includes(id))
+      return { thread: () => props.threads?.side.thread(id), open: () => openPanelThread(id) };
+    const teammates = props.teammateThreads;
+    const owner = props.agents.find((agent) => agent.id !== props.agent?.id && teammates?.task(agent.id, id));
+    if (!teammates || !owner) return undefined;
+    return {
+      thread: () => teammates.threads(owner.id)?.side.thread(id),
+      open: () => openTeammateThread({ agentId: owner.id, taskId: id }),
+    };
+  }
+
   function previewSideThread(quoteId?: string): PreviewThreadTarget | undefined {
     if (quoteId !== undefined && !quotesShownPreview(quoteId)) return undefined;
     if (!filePreviewOpen()) return undefined;
     const id = sidebarFilePreview()?.threadId;
-    const draftKey = id && sideThreadIds().includes(id) ? threadComposer.sideDraftKey(id) : undefined;
-    if (id && draftKey) return { panelThreadId: id, draftKey };
+    const panel = id ? previewPanel(id) : undefined;
+    const draftKey = id && panel ? threadComposer.sideDraftKey(id) : undefined;
+    if (panel && draftKey) return { panel, draftKey };
     const openDraftKey = threadComposer.openDraftKey();
     return openDraftKey ? { draftKey: openDraftKey } : undefined;
   }
 
   function addToSideDraft(thread: PreviewThreadTarget, update: (draft: string) => string) {
     threadComposer.setText(thread.draftKey, update(threadComposer.draft(thread.draftKey).text));
-    if (thread.panelThreadId) openPanelThread(thread.panelThreadId);
+    thread.panel?.open();
     flush();
     requestDraftFocus(thread.draftKey);
   }
@@ -2493,11 +2506,9 @@ export function createConversationViewScope(props: ConversationProps) {
     const hasAttachment = (message: { attachments?: readonly { id: string }[] | undefined }) =>
       message.attachments?.some((file) => file.id === attachmentId) === true;
     const thread = previewSideThread();
-    const threadConversation = thread?.panelThreadId
-      ? props.threads?.side.thread(thread.panelThreadId)?.conversation
-      : props.threads?.conversation;
+    const threadConversation = thread?.panel ? thread.panel.thread()?.conversation : props.threads?.conversation;
     const message = thread && threadConversation?.messages.find(hasAttachment);
-    if (!thread || (!message && !thread.panelThreadId)) {
+    if (!thread || (!message && !thread.panel)) {
       const mainMessage = props.messages.find(hasAttachment);
       if (mainMessage) setPageContext(mainMessage, text);
       return;
@@ -2508,11 +2519,11 @@ export function createConversationViewScope(props: ConversationProps) {
 
   async function sendMessageSelection(messageId: string, body: string): Promise<boolean> {
     const thread = previewSideThread(messageId);
-    if (thread && !thread.panelThreadId && props.threads) return props.threads.onSend(body, [], null);
-    const side = thread?.panelThreadId ? props.threads?.side.thread(thread.panelThreadId) : undefined;
-    if (!thread?.panelThreadId || !side) return sendSelectionInstruction(messageId, body);
+    if (thread && !thread.panel && props.threads) return props.threads.onSend(body, [], null);
+    const side = thread?.panel?.thread();
+    if (!thread?.panel || !side) return sendSelectionInstruction(messageId, body);
     const sent = await side.onSend(body, [], null);
-    if (sent) openPanelThread(thread.panelThreadId);
+    if (sent) thread.panel.open();
     return sent;
   }
 

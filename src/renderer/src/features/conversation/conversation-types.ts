@@ -250,7 +250,7 @@ export interface ConversationProps {
   onMarkRead: () => Promise<void>;
   onMarkUnread?: ((messageId: string) => Promise<void>) | undefined;
   onDeleteMessage?: ((messageId: string) => Promise<void>) | undefined;
-  canDeleteMessage?: ((message: AgentMessage) => boolean) | undefined;
+  canDeleteMessage?: ((message: AgentMessage, agentId?: string) => boolean) | undefined;
   retriesOnOtherModel?: boolean | undefined;
   messagePins?: ConversationMessagePins | undefined;
   sendToChannel?:

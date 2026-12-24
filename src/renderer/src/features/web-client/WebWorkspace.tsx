@@ -2493,9 +2493,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
     ...hostAgentLevels,
   });
-  const canDeleteAgentMessage = (message: AgentMessage) =>
+  const canDeleteAgentMessage = (message: AgentMessage, agentId = workspace.state.selectedId ?? undefined) =>
     readerCanDeleteMessage(message, {
-      deleteAny: deletesAnyAgentMessage(workspace.state.selectedId ?? undefined),
+      deleteAny: deletesAnyAgentMessage(agentId),
       isOwnSender: isOwnAgentChatSender,
     });
   const deleteOpenAgentMessage = (messageId: string) => {

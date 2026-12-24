@@ -69,7 +69,7 @@ The teammate pane shows one thread of another agent beside the chat of the agent
 row in the list above the message field opens it, and the tab has the title of the thread. It shows the
 side thread view (`ConversationSideThread.tsx`) with the threads of the teammate
 (`TeammateThreads.threads`). The parts that belong to the agent of the chat stay off there: pins,
-branches, subagents, tags and queue edits. When the thread is deleted, the pane closes.
+branches, subagents, tags, settings links and queue edits. When the thread is deleted, the pane closes.
 
 The panel keeps its tabs while it is collapsed. Each agent and each channel has its own tabs.
 The panel stays open or closed when the user opens another agent or channel on the same server

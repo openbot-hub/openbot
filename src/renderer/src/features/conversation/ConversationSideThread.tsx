@@ -273,6 +273,10 @@ export function ConversationSideThread(props: {
     if (!remove || !taskId) return undefined;
     return (messageId: string) => remove(taskId, messageId);
   };
+  const canDeleteMessage = () => {
+    const allowed = view.canDeleteMessage;
+    return allowed && ((message: AgentMessage) => allowed(message, agent()?.id));
+  };
   const reply = () => {
     if (!threads()?.acceptsReplies) return undefined;
     return (message: AgentMessage) => threadComposer.setReply(draftKey(), message.id);
@@ -368,7 +372,7 @@ export function ConversationSideThread(props: {
             onSelectAgent={view.onSelectAgent}
             onOpenWaitingAgent={openWaitingAgent}
             onOpenWaitingChannel={view.onOpenChannel}
-            changeMarkerActions={changeMarkerActions}
+            changeMarkerActions={forOwnThread(() => changeMarkerActions)}
             onPreview={(attachment) => fromThread(() => void previewAttachment(attachment))}
             onAttachmentAction={(attachment, action) => fromThread(() => attachmentAction(attachment, action))}
             remoteContent={remoteChatContent.enabled(view.server?.id ?? LOCAL_SERVER_ID)}
@@ -417,7 +421,7 @@ export function ConversationSideThread(props: {
             onBranch={branch()}
             onDeleteMessage={deleteMessage()}
             messagePins={threadPins(current().thread.task.id)}
-            canDeleteMessage={view.canDeleteMessage}
+            canDeleteMessage={canDeleteMessage()}
             branchSource={branchSource(current().thread, current().agent.name)}
             onReply={reply()}
             replyTo={replyTo()}
