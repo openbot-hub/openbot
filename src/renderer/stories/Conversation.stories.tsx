@@ -1,5 +1,11 @@
 import { serializeAttachmentReference } from "@openbot/contracts/attachment-references";
-import type { AgentEvent, AttachmentSummary, DraftAttachment, QueueSnapshot } from "@openbot/contracts/ipc";
+import {
+  type AgentEvent,
+  type AttachmentSummary,
+  DEFAULT_SPEECH_SETTINGS,
+  type DraftAttachment,
+  type QueueSnapshot,
+} from "@openbot/contracts/ipc";
 import {
   type UiBlockResponse,
   type UiBlockSpec,
@@ -1069,9 +1075,21 @@ function MockedConversation(props: {
   takeoverStateGallery?: boolean;
   conversationError?: string;
   replyToMessageId?: string;
+  liveVoice?: LiveVoiceProvider;
 }) {
   const previousApi = window.openbot;
-  const mock = createMockOpenBot();
+  const mock = createMockOpenBot(
+    props.liveVoice
+      ? {
+          speechSettings: {
+            ...DEFAULT_SPEECH_SETTINGS,
+            codexLive: props.liveVoice === "gpt",
+            geminiLive: props.liveVoice === "gemini",
+          },
+        }
+      : {},
+  );
+  if (props.liveVoice === "gemini") void mock.api.voice.setGeminiLiveKey({ key: "story-key" });
   const controller = createConversationController({ onTypingChange: props.args.onTypingChange });
   const previewUrls = new Set<string>();
   let storyFrameElement: HTMLDivElement | undefined;
@@ -1679,6 +1697,82 @@ export const ReplyBurstWhileReadingLongHistory: Story = {
     firstUnreadMessageId: null,
   },
   render: (storyArgs) => <ReplyBurstConversation args={storyArgs} history={longReadingHistory} />,
+};
+
+type LiveVoiceProvider = "gpt" | "gemini";
+type LiveCallRow = "long-reply" | "short-reply" | "request" | "member-message" | "routine";
+
+declare global {
+  interface DocumentEventMap {
+    "story:live-call-rows": CustomEvent<LiveCallRow[]>;
+  }
+}
+
+function liveCallMessage(row: LiveCallRow, index: number): RendererAgentMessage {
+  const id = `live-call-${index}-${row}`;
+  const base = { id, time: "10:02", kind: "text" as const };
+  switch (row) {
+    case "long-reply":
+      return {
+        ...base,
+        author: "agent",
+        body: Array.from(
+          { length: 48 },
+          (_, step) => `Step ${step + 1}: the owner checks the release plan, notes each open risk and sets a date.`,
+        ).join("\n\n"),
+      };
+    case "short-reply":
+      return { ...base, author: "agent", body: "The note is ready for you to check." };
+    case "request":
+      return { ...base, author: "you", body: "Please send the note to the team." };
+    case "member-message":
+      return {
+        ...base,
+        author: "you",
+        body: "I also need the plan.",
+        senderMember: { id: "live-call-member", name: "Noor" },
+      };
+    case "routine":
+      return {
+        ...base,
+        author: "you",
+        body: "Check the release plan.",
+        routine: { routineId: "routine-1", runId: id, name: "Plan check", scheduledFor: "2026-12-24T10:00:00.000Z" },
+      };
+  }
+}
+
+function LiveVoiceCallConversation(props: { args: Parameters<typeof Conversation>[0]; provider: LiveVoiceProvider }) {
+  const [rows, setRows] = createSignal<RendererAgentMessage[]>([]);
+  const addRows = (event: CustomEvent<LiveCallRow[]>) =>
+    setRows((current) => [
+      ...current,
+      ...event.detail.map((row, offset) => liveCallMessage(row, current.length + offset)),
+    ]);
+  document.addEventListener("story:live-call-rows", addRows);
+  onCleanup(() => document.removeEventListener("story:live-call-rows", addRows));
+  return (
+    <MockedConversation args={props.args} messages={[...longReadingHistory, ...rows()]} liveVoice={props.provider} />
+  );
+}
+
+const liveVoiceCallArgs: Partial<Parameters<typeof Conversation>[0]> = {
+  presence: { ...STORY_PRESENCE, serverId: null },
+  isOwnSender: (senderId) => senderId === STORY_PRESENCE.members[0]?.id,
+  messages: longReadingHistory,
+  activeTurnId: null,
+  unreadCount: 0,
+  firstUnreadMessageId: null,
+};
+
+export const GptLiveVoiceCall: Story = {
+  args: liveVoiceCallArgs,
+  render: (storyArgs) => <LiveVoiceCallConversation args={storyArgs} provider="gpt" />,
+};
+
+export const GeminiLiveVoiceCall: Story = {
+  args: liveVoiceCallArgs,
+  render: (storyArgs) => <LiveVoiceCallConversation args={storyArgs} provider="gemini" />,
 };
 
 const progressReplyTurn = "progress-reply-turn";
