@@ -65,6 +65,7 @@ import {
   piMcpStartFailures,
 } from "./pi-mcp";
 import { piMessageItems, piPrompt, piShellCommand, piText } from "./pi-messages";
+import { writePiNulTextExtension } from "./pi-nul-text";
 import { PI_REQUEST_TIMEOUT_MS, PiProcessClosedError, PiRpc } from "./pi-rpc";
 import { scopedPiStartupDialogGuard, writePiStartupDialogGuard } from "./pi-startup-dialogs";
 import { piWindowsShellArguments } from "./pi-windows-shell";
@@ -950,7 +951,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       args.push(
         ...(this.options.profileGeneration
           ? ["--no-tools", ...(withExtensions ? dialogGuard : ["--no-extensions"]), "--no-mcp"]
-          : [...dialogGuard, "--extension", extension.path]),
+          : [
+              ...dialogGuard,
+              "--extension",
+              extension.path,
+              "--extension",
+              yield* writePiNulTextExtension(dirname(extension.path)),
+            ]),
       );
       if (!this.options.profileGeneration && process.platform === "win32")
         args.push(...(yield* piWindowsShellArguments(cwd, this.#environment())));
@@ -1909,6 +1916,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const keyExtension = yield* Effect.acquireRelease(this.#keyExtension(), (extension) =>
       extension ? extension.close().pipe(Effect.ignore) : Effect.void,
     );
+    const nulText = yield* writePiNulTextExtension(folder);
     const rpc = new PiRpc(this.#redact, this.provider);
     let stopping = false;
     rpc.on("diagnostic", (text) => this.emit("diagnostic", text, { duringStop: stopping }));
@@ -1924,6 +1932,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
             "--no-tools",
             "--no-mcp",
             ...(keyExtension ? ["--extension", keyExtension.path] : []),
+            "--extension",
+            nulText,
             "--session-dir",
             folder,
             "--fork",

@@ -1480,6 +1480,26 @@ agent to the next account. The `openbot-go-key` plugin makes each account key wi
 before this change shows these accounts but offers the browser sign-in to add one, which the host
 refuses with `error.provider.accountNeedsKey`.
 
+#### NUL characters in the text of a request
+
+The output of `wsl.exe` and the files that PowerShell 5.1 writes with `>` are UTF-16, so they have NUL
+characters when a CLI reads them as UTF-8. The CLI keeps them in its session and sends them with each
+request, and a strict model provider refuses each of these requests with HTTP 400 (#37473,
+anomalyco/opencode#58354). OpenBot removes the NUL characters from each request and does not change
+the stored session, so a session that already has them works again:
+
+- OpenCode 2: the plugin folder `opencode/openbot-nul-text` of `provider-state`
+  (`opencode-nul-text-plugin.ts`) cleans the system prompt and the messages in the `context`,
+  `compaction` and `generate` hooks. A stored user message is a class instance: the plugin keeps its
+  prototype and replaces only `content`. OpenCode 1 has no such hooks and gets no plugin.
+- Pi: the extension of `pi-nul-text.ts` cleans the payload in `before_provider_request`, which also sees
+  compaction requests. The copy that prepares a compaction loads it too.
+- On Windows, OpenBot sets `WSL_UTF8=1` for all agent processes (`wsl-output-environment.ts`), so
+  `wsl.exe` writes UTF-8. A value that the user set stays.
+
+`scripts/opencode-saved-go-key-e2e.ts` and `scripts/pi-mcp-tool-call-e2e.ts` test this with the real CLIs.
+OpenCode 2.0.0, 2.1.3, 2.4.5 and 2.6.7 were checked.
+
 #### Turns of a background subagent or shell command
 
 OpenCode 2.2.0 sends session updates only for the execution that a `session/prompt` starts. When a

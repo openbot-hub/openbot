@@ -96,8 +96,17 @@ interface CaseReport {
   answer: string | null;
 }
 
-const report: { piVersion?: string; cases: Record<string, CaseReport>; passed: boolean; error?: string } = {
+const NUL_CASE = "nul-output";
+
+const report: {
+  piVersion?: string;
+  cases: Record<string, CaseReport>;
+  nulText: { body: "clean" | "has NUL"; output: string | null }[];
+  passed: boolean;
+  error?: string;
+} = {
   cases: {},
+  nulText: [],
   passed: false,
 };
 
@@ -184,7 +193,8 @@ const messageText = ({ content }: ChatMessage): string =>
 
 const modelServer = createServer((request, response) => {
   void (async () => {
-    const parsed: ChatRequest = JSON.parse((await readBody(request)) || "{}");
+    const body = await readBody(request);
+    const parsed: ChatRequest = JSON.parse(body || "{}");
     const names = (parsed.tools ?? []).flatMap((entry) => entry.function?.name ?? []);
     const messages = parsed.messages ?? [];
     const caseName = messages.map((message) => /\[case ([a-z-]+)\]/u.exec(messageText(message))?.[1]).find(Boolean);
@@ -211,6 +221,12 @@ const modelServer = createServer((request, response) => {
         },
         "tool_calls",
       );
+    if (caseName === NUL_CASE && names.length > 0) {
+      report.nulText.push({ body: body.includes("\\u0000") ? "has NUL" : "clean", output: results[0] ?? null });
+      if (results.length === 0) call("bash", { command: "printf 'N\\000A\\000M\\000E\\000'" });
+      else send({ role: "assistant", content: "done" }, "stop");
+      return;
+    }
     if (!planned || !caseName || names.length === 0) {
       send({ role: "assistant", content: "done" }, "stop");
       return;
@@ -314,6 +330,16 @@ async function settled(agentId: string, caseName: string): Promise<void> {
   }
 }
 
+async function answered(agentId: string, requests: number): Promise<void> {
+  const deadline = Date.now() + 60_000;
+  const working = () =>
+    agents.listQueue(agentId).deliveries.some(({ status }) => ["queued", "starting", "running"].includes(status));
+  while (report.nulText.length < requests || working()) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${requests} requests of "${NUL_CASE}".`);
+    await new Promise((ready) => setTimeout(ready, 50));
+  }
+}
+
 try {
   await runCauseEffect(agents.initialize());
   const servers = new McpServerStore(store.database);
@@ -338,6 +364,30 @@ try {
       );
       await settled(agent.id, caseName);
     }),
+  );
+
+  const nulAgent = await runCauseEffect(
+    agents.createAgent({
+      name: NUL_CASE,
+      description: "Checks that command output with NUL characters does not reach the model.",
+      avatarSeed: NUL_CASE,
+      avatarHue: null,
+      initialMessage: `Run the command. [case ${NUL_CASE}]`,
+      provider: PROVIDER,
+      model: "probe/fake",
+    }),
+  );
+  await answered(nulAgent.id, 2);
+  await runCauseEffect(agents.sendMessage({ agentId: nulAgent.id, text: "Go on." }));
+  await answered(nulAgent.id, 3);
+  assert.deepEqual(
+    report.nulText,
+    [
+      { body: "clean", output: null },
+      { body: "clean", output: "NAME" },
+      { body: "clean", output: "NAME" },
+    ],
+    "The model gets the command output without its NUL characters (#37473).",
   );
 
   for (const [caseName, { tool: openBotTool, loads }] of Object.entries(CASES)) {
