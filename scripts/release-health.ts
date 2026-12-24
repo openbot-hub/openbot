@@ -10,7 +10,8 @@ import { readScriptArguments } from "./script-arguments";
 const USAGE = `Usage:
   bun scripts/release-health.ts <version | latest> [options]
 Options:
-  --previous <version>  compare with this release (default: the release before <version>)
+  --previous <version>  compare with this release (default: the newest older release that was the
+                        newest one for 3 days, else the one that was it for the longest time)
   --hours <n>           compare the first n hours after each release (default: all hours, at most 72)
   --quiet               print one line with no data (for public CI logs)
   --discord             when a row is worse or the check fails, post to RELEASE_REGRESSION_WEBHOOK_URL
@@ -33,6 +34,8 @@ const VERSION = /^v?(\d+\.\d+\.\d+)$/u;
 const DISCORD_WEBHOOK = /^https:\/\/(?:discord\.com|discordapp\.com)\/api\/webhooks\/\d+\/[\w-]+$/u;
 const NETWORK_TIMEOUT_MS = 30_000;
 const LOOKBACK_DAYS = 60;
+const BASELINE_HOURS = MAX_WINDOW_HOURS;
+const BASELINE_CANDIDATES = 8;
 const MIN_EXPOSURE_HOURS = 1;
 const MAX_EXPOSURE_HOURS = 12;
 
@@ -216,15 +219,19 @@ function pickReleases(releases: readonly Release[], wanted: string, wantedPrevio
   const sorted = [...releases].sort((a, b) => compareVersions(b.version, a.version));
   const next = wanted === "latest" ? sorted[0] : sorted.find((release) => release.version === wanted);
   if (!next) throw new Error(`No published GitHub Release has the version ${wanted}.`);
+  const followedAt = (release: Release) =>
+    sorted.findLast((other) => compareVersions(other.version, release.version) > 0)?.publishedAt;
+  const hoursAsNewest = (release: Release) =>
+    (Date.parse(followedAt(release) ?? next.publishedAt) - Date.parse(release.publishedAt)) / 3_600_000;
+  const older = sorted.filter((release) => compareVersions(release.version, next.version) < 0);
   const previous = wantedPrevious
     ? sorted.find((release) => release.version === wantedPrevious)
-    : sorted.find((release) => compareVersions(release.version, next.version) < 0);
+    : (older.find((release) => hoursAsNewest(release) >= BASELINE_HOURS) ??
+      older.slice(0, BASELINE_CANDIDATES).toSorted((a, b) => hoursAsNewest(b) - hoursAsNewest(a))[0]);
   if (!previous) throw new Error(`No published GitHub Release comes before ${next.version}.`);
   if (compareVersions(previous.version, next.version) >= 0) {
     throw new Error(`--previous must be older than ${next.version}.`);
   }
-  const followedAt = (release: Release) =>
-    sorted.findLast((other) => compareVersions(other.version, release.version) > 0)?.publishedAt;
   return { next, previous, nextFollowedAt: followedAt(next), previousFollowedAt: followedAt(previous) };
 }
 

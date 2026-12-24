@@ -72,8 +72,17 @@ import { SettingsDynamicIslandTab } from "./SettingsDynamicIslandTab";
 import { SettingsGeneralTab, type TelemetrySwitchValue } from "./SettingsGeneralTab";
 import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
 import { SettingsNotificationsTab } from "./SettingsNotificationsTab";
+import { SettingsReadAloudTab } from "./SettingsReadAloudTab";
 import { SettingsVoiceTab } from "./SettingsVoiceTab";
-import { dynamicIslandSettingsShown, navItem, navItems, type SettingsTab, settingsTabShown } from "./settings-tabs";
+import {
+  dynamicIslandSettingsShown,
+  mobileConnectServer,
+  navItem,
+  navItems,
+  networkRouteSettingShown,
+  type SettingsTab,
+  settingsTabShown,
+} from "./settings-tabs";
 import { createSettingsVoiceStore } from "./settings-voice-store";
 
 export interface SettingsModalProps {
@@ -157,9 +166,7 @@ export function SettingsModal(props: SettingsModalProps) {
     () => props.activeServer,
     (stats) => renderProfileShareImage(props.account, stats),
   );
-  const pairingServer = () =>
-    props.servers?.find((server) => server.mobileConnectAvailable) ??
-    props.servers?.find((server) => server.kind === "local");
+  const pairingServer = () => mobileConnectServer(props.servers);
   const canPairPhone = () => !props.servers || !!pairingServer();
   const pairingKey = () => JSON.stringify([props.account.id, props.activeServer?.id, pairingServer()?.id]);
   const pairingDescription = () => {
@@ -194,7 +201,7 @@ export function SettingsModal(props: SettingsModalProps) {
     },
   );
   const hostedServers = createSettingsHostedServersStore(props, () => activeTab() === "billing");
-  const voice = createSettingsVoiceStore(() => props.open && activeTab() === "voice");
+  const voice = createSettingsVoiceStore(() => props.open && (activeTab() === "voice" || activeTab() === "read-aloud"));
   const notificationLevels = createNotificationLevelsStore({
     visible: () => props.open && activeTab() === "notifications",
     servers: () => (props.servers ?? []).filter((server) => !serverKeepsNotificationRules(server)),
@@ -414,7 +421,7 @@ export function SettingsModal(props: SettingsModalProps) {
         </Tabs.Content>
 
         <Tabs.Content value="keyboard" class="settings-modal-tab-panel" data-tab="keyboard">
-          <SettingsKeyboardTab selectMount={modalElement} />
+          <SettingsKeyboardTab />
         </Tabs.Content>
 
         <Show when={dynamicIslandShown()}>
@@ -440,8 +447,16 @@ export function SettingsModal(props: SettingsModalProps) {
           )}
         </Show>
 
+        <Tabs.Content value="read-aloud" class="settings-modal-tab-panel" data-tab="read-aloud">
+          <SettingsReadAloudTab store={voice} selectMount={modalElement} />
+        </Tabs.Content>
+
         <Tabs.Content value="computer-use" class="settings-modal-tab-panel" data-tab="computer-use">
-          <ComputerUseSetup variant="settings" canChangeBrowserProfileAccess={!props.chatWindow} />
+          <ComputerUseSetup
+            variant="settings"
+            canChangeBrowserProfileAccess={!props.chatWindow}
+            onRestartWhenIdle={props.onRestartWhenIdle}
+          />
         </Tabs.Content>
 
         <Tabs.Content value="profile" class="settings-modal-tab-panel profile-panel" data-tab="profile">
@@ -505,6 +520,7 @@ export function SettingsModal(props: SettingsModalProps) {
                   }
                   canRevokeDevice={Boolean(props.onRevokeMobileConnectedDevice)}
                   canSetRoute={Boolean(props.onSetRemoteNetworkRoute)}
+                  routeShown={networkRouteSettingShown(props.servers)}
                   installRequest={props.open ? props.mobileInstallRequest : null}
                   onInstallRequestHandled={props.onMobileInstallRequestHandled}
                 />

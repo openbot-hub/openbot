@@ -5,9 +5,10 @@ For iOS builds uploaded to TestFlight through GitHub Actions, see
 builds uploaded to Google Play, see
 [the Google Play release guide](../apps/mobile/README.md#github-actions-google-play-release).
 The mobile workflows are separate from the desktop tag release described below. A request to release
-OpenBot is a desktop release only. An agent does not start `release-ios.yml` or `release-android.yml`
-and does not run `mobile:ios:release:testflight` or `mobile:android:release:play`: a maintainer
-releases mobile by hand. A mobile version bump and mobile notes in the preparation PR are permitted.
+OpenBot is a desktop release only. An agent starts `release-mobile.yml`, `release-ios.yml` or
+`release-android.yml`, or a command that starts them, only when the developer asks for a mobile
+release, such as with the `mobile-release-version` skill. A mobile version bump and mobile notes in the
+preparation PR are permitted.
 
 OpenBot updates are published through GitHub Releases and installed with `electron-updater`.
 macOS requires every auto-updatable build to be signed with a Developer ID Application certificate.
@@ -765,11 +766,12 @@ The publish jobs wait for every platform job, so a failed attempt publishes noth
 - The `nix-sources` job opens a `build(nix)` PR and turns on auto-merge. Only some maintainers can
   push to `main`, and GitHub cannot add GitHub Actions to that list, so a maintainer merges the PR
   when its checks pass. First compare its hashes with the `SHA256SUMS*.txt` files of the release.
-- When the release changed the database schema, run `bun scripts/released-schema-fixtures.ts` with
-  the tags fetched, and open a PR with `src/backend/released-schemas/releases.json` and the
-  `no-changelog` label. Do it before a Worker change that must deploy. Until it merges,
-  `Check released database schemas` fails on each push to `main`, so `Deploy Cloudflare production`
-  does not run, also for a PR that was green.
+- When the release changed the database schema, the `released-schemas` job opens a PR with
+  `src/backend/released-schemas/releases.json` and turns on auto-merge. When the job fails, run
+  `bun scripts/released-schema-fixtures.ts` with the tags fetched, and open the PR with the
+  `no-changelog` label yourself. Until the PR merges, the `Released database schemas` job fails on each push to
+  `main` and on each PR that changes the database schema. It does not stop `Deploy Cloudflare
+  production`.
 
 Before a tag, run the release path without publishing:
 
@@ -886,7 +888,8 @@ such as the SHA-512 or the size of a file.
 2. Wait about one day. Then examine the release:
    - Run the [release regression report](../.agents/skills/openpanel/SKILL.md#release-regression-report):
      `gh workflow run release-regression.yml`. It posts to the private Discord channel. It compares
-     the two newest releases that each have 30 computers in the last 14 days. For some hours, a
+     the newest release that has 30 computers in the last 14 days with the newest older release that
+     was the newest one for 3 days. For some hours, a
      10% stage can have fewer. When the report says that there is nothing to compare, or it does not
      name the new release, wait and run it again.
    - With the `openpanel` skill, compare `system_unclean_exit` (by `previous_app_version`) and
@@ -1039,8 +1042,11 @@ service routes. Use it on a pull request that changes the extension.
 ## Release health after publishing
 
 Before a staged rollout goes to 100%, run the release health check. It compares how the new release
-starts and keeps running with the release before it, over the same hours after each GitHub Release was
-published, from production analytics. Run it with the read-only ClickHouse access of the `openpanel`
+starts and keeps running with an older release, over the same hours after each GitHub Release was
+published, from production analytics. The older release is the newest one that was the newest release
+for 3 days, so a release that was replaced sooner is not the baseline. When no older release was, it is
+the one of the last 8 that was the newest release for the longest time. `--previous <version>` selects
+another one. Run it with the read-only ClickHouse access of the `openpanel`
 skill (`.agents/skills/openpanel/SKILL.md`):
 
 ```sh
