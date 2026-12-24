@@ -160,7 +160,7 @@ Its main jobs are:
 | Job | Runner | Commands |
 | --- | --- | --- |
 | Check | `ubuntu-latest` | `bun run check:assets`, `bun run check:doc-links`, `bun run desktop:typecheck`, `bun run build` and `bun run verify:preload`, then `bun run check:ui`, `bun run knip:check`, `bun run check:migrations`, `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context` and `bun scripts/whats-new-translations.ts` in parallel |
-| Lint | `ubuntu-latest` | `bun run lint` |
+| Lint | `ubuntu-latest` | `bun run lint`. A pull request lints only the changed files and the files that import them ([Scanner rules](#scanner-rules)) |
 | Released database schemas | `ubuntu-latest` | `bun scripts/released-schema-fixtures.ts --check`, when the `schema` lane runs. A push to `main` skips it when it [already passed](ci-runners.md#speed) on `main` with the same inputs. It does not gate the Cloudflare deployment |
 | Browser smoke | `ubuntu-latest` | `bun run test:browser --jobs=4 --skip-slow-script-page`, when the `browser` lane runs. It makes one build and runs the core flow, the scenarios of `scripts/browser-smoke-tasks.ts` and the parts of the secret handoff as separate Electron processes, 4 at a time, each with its own virtual display. The release check runs it with the slow script page, which waits 40 seconds |
 | Tests (desktop) | `ubuntu-latest` | `bun run test:desktop`. A pull request runs only the test files that import a changed file ([Focused tests](#focused-tests)) |
@@ -258,13 +258,14 @@ renderer bundles it. Then it selects the lanes:
 | `api_tests` | the tests of API, Cloudflare deployments | in `apps/auth-api`, `apps/landing`, `apps/web`, `apps/site-router`, a package or desktop file that the API tests load, `scripts/cloudflare-*` or `scripts/auth-api-*`, or a `CHANGELOG.md` |
 | `remote` | Signal E2E | in `remote`, a package that Signal or its test uses, `scripts/signal-security-e2e.ts` or `scripts/team-relay-desktop-e2e.ts` |
 | `storybook` | Storybook build | in `.storybook`, a `*.stories.ts` or `*.stories.tsx` file, or the root `package.json`. `typecheck:storybook` in Check covers a component change that breaks a story |
-| `surfaces` | Surfaces (with the share extension page E2E test), Mobile runtime version | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts` |
+| `surfaces` | Surfaces (with the share extension page E2E test) | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts` |
 | `mobile_charts` | the chart view test of Surfaces | in `packages/charts`, `packages/contracts/src`, the generated chart view document, or a script or mock that the test loads |
 | `mobile_ota` | the three mobile update tests of Surfaces | in `apps/mobile-updates`, the mobile `app.json`, `package.json`, `CHANGELOG.md`, `fingerprint.config.js` or `plugins/`, a `.gitignore`, or a script or package that the tests load |
+| `mobile_native` | Mobile runtime version | that the native build of `apps/mobile` reads: its configuration, `modules/`, `plugins/`, `targets/`, `certs/`, `assets/` and share extension, `packages/contracts/src/app-logo-color.ts` or `scripts/mobile-share-sender.ts`. Most pull requests change none, so the job does not start. After a push with other code, the job runs again, so the newest commit shows a runtime change |
 
 A path every workspace reads (`package.json`, `bun.lock`, `bunfig.toml`, `.nvmrc`, `tsconfig*.json`, `biome.json`,
 `biome.full.json`, `.github/`, `packages/`, `tools/`, `patches/`, `vendor/`) runs every lane except `browser`,
-`provider`, `remote`, `schema`, `api_tests`, `team_api`, `storybook`, `mobile_charts` and `mobile_ota`. Those run only for the paths in the table, `bun.lock`, `patches/`, `.nvmrc`,
+`provider`, `remote`, `schema`, `api_tests`, `team_api`, `storybook`, `mobile_charts`, `mobile_ota` and `mobile_native`. Those run only for the paths in the table, `bun.lock`, `patches/`, `.nvmrc`,
 `bunfig.toml`, `ci.yml` and `setup-bun`. `bun run check:ci-lanes` (CI job Check) bundles the tests of `browser`,
 `provider`, `remote`, `api_tests`, `team_api`, `mobile_charts` and `mobile_ota`, and names each file that they load and the pattern of the lane does not have. Add these
 files to the pattern. The step has `continue-on-error`, because an import that merged before can make the
@@ -541,7 +542,15 @@ it checks a file. With one of them on, `biome check` of one file took about 17 C
 3.3 GB; without them it took 0.13 CPU-seconds and 50 MB (2.5.13, 2026-12-15). `--skip` does not stop
 the scan, because the configuration decides it. Agents, editors and the pre-commit hook run Biome
 on a few files many times, so these rules are only in `biome.full.json`, which extends `biome.json`.
-`bun run lint` uses it, and CI runs `bun run lint`. To check changed files for these rules, run
+`bun run lint` uses it, and CI runs `bun run lint` on `main`. A pull request runs
+`scripts/lint-pull-request.ts`: the same configuration, but only for the changed files and the files
+that import them directly, because a change can break these rules in an importer (a function that
+becomes `async` makes the call in the importer a floating promise). In 800 commits before 2026-12-24,
+half of them selected 53 files or fewer. An importer with only `import type` counts too. The test
+selection leaves it out, because a type cannot change a test run. The scan stays, but the GritQL plugins and the other rules
+do not read all 11,000 files. A change to a Biome configuration, a GritQL rule, `bun.lock`,
+`patches/`, a `tsconfig*.json`, a `.gitignore`, `ci.yml` or the script itself lints all files. An
+indirect importer can still get a finding that only the push to `main` shows. To check changed files for these rules, run
 `biome lint --config-path=biome.full.json <paths>`. Put a new rule of the `types` or `project`
 domain in `biome.full.json`, not in `biome.json`.
 
@@ -558,8 +567,8 @@ the errors of each file to the baseline. An error that two projects report count
 so an option stops new debt before the old debt is fixed. A lower count also fails until `--write`
 lowers the baseline: this keeps the baseline tight. The script never raises a count; a higher count
 is a hand edit that a reviewer sees. `--add=<option>` starts an option at its current counts.
-`scripts/debt-ratchet.ts` holds these rules. The run takes about 2 seconds with tsrs and 4 with
-`tsc`. When an option has no errors left, turn it on in `tsconfig.base.json` and remove it from the
+`scripts/debt-ratchet.ts` holds these rules. On a computer, the run uses one checker thread: it takes
+17 CPU-seconds, not 39, and about 5 seconds longer. CI uses all threads. When an option has no errors left, turn it on in `tsconfig.base.json` and remove it from the
 baseline. Do not name the script `typecheck:*`:
 `bun run typecheck` runs every script that matches that pattern.
 
