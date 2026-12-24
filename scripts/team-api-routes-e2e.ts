@@ -24784,22 +24784,14 @@ try {
       const askContinued = async (
         callId: string,
         request: string,
-        first: { turnId: string; text: string; status?: "interrupted" },
+        first: { turnId: string; text: string; startsAgain?: true },
         turnId: string,
         reply: LiveVoiceReply,
       ) => {
         const answer = await askShared(callId, request, turnId, reply);
         geminiEarlierTurns.set(`gemini-delivery-${geminiSends.length}`, [first.turnId]);
         geminiTurnAnswers.set(first.turnId, first.text);
-        geminiVoice.observe({
-          type: "turn-completed",
-          agentId: "agent-ada",
-          threadId: "thread-ada",
-          turnId: first.turnId,
-          status: first.status ?? "completed",
-          origin: "user",
-          continues: true,
-        });
+        if (!first.startsAgain) geminiVoice.keepAnswerOf(first.turnId);
         return answer;
       };
       const pageSix: LiveVoiceReply = { success: true, text: "Page six is empty." };
@@ -24839,7 +24831,7 @@ try {
         await askContinued(
           "later-7",
           "Read the page that broke",
-          { turnId: "turn-15", text: "Page seven has", status: "interrupted" },
+          { turnId: "turn-15", text: "Page seven has", startsAgain: true },
           "turn-16",
           { success: true, text: "Page seven has one file." },
         ),

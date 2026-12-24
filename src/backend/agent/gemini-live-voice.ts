@@ -161,7 +161,7 @@ export class GeminiLiveVoice {
   readonly #sessions = new Map<string, GeminiSession>();
   readonly #asks = new Set<PendingAsk>();
   readonly #starts = new Map<string | null, number>();
-  readonly #continuedTurns = new Set<string>();
+  readonly #keptTurns = new Set<string>();
   #turnEndRefused = false;
 
   constructor(hooks: GeminiLiveVoiceHooks) {
@@ -275,13 +275,13 @@ export class GeminiLiveVoice {
   }
 
   observe(event: AgentEvent): void {
-    if (this.#asks.size === 0) {
-      this.#continuedTurns.clear();
-      return;
-    }
-    if (event.type === "turn-completed" && event.status === "completed" && event.continues)
-      this.#continuedTurns.add(event.turnId);
+    if (this.#asks.size === 0) return;
     if (event.type === "queue-changed" || event.type === "turn-completed") this.#settle();
+  }
+
+  keepAnswerOf(turnId: string): void {
+    if (this.#asks.size === 0) this.#keptTurns.clear();
+    else this.#keptTurns.add(turnId);
   }
 
   dispose(): void {
@@ -295,7 +295,7 @@ export class GeminiLiveVoice {
       if (!reply || ask.deliveryId === null) return [];
       this.#asks.delete(ask);
       const earlier = this.#hooks.earlierTurns(ask.deliveryId).flatMap((turnId) => {
-        const text = this.#continuedTurns.has(turnId) ? this.#hooks.answer(agentId, turnId) : null;
+        const text = this.#keptTurns.has(turnId) ? this.#hooks.answer(agentId, turnId) : null;
         return text === null || onlyAnnouncesNextStep(text) ? [] : [{ key: `${turnId}\n${text}`, success: true, text }];
       });
       return [{ ...ask, answers: requestAnswers(earlier, reply, this.#hooks.turn(ask.deliveryId)) }];

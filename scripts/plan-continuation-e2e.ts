@@ -78,6 +78,8 @@ interface FakeTurn {
   noAnswer?: boolean;
   cutOff?: string;
   dropsBeforeOutput?: boolean;
+  compacts?: boolean;
+  exits?: boolean;
   delayMs?: number;
   holdUntil?: string;
   takesSteer?: boolean;
@@ -172,8 +174,15 @@ const finish = (turn) => {
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
   });
   const item = { type: "agentMessage", id: "message-" + turn.turnId, text: turn.script.answer || "Done.", phase: "final_answer" };
+  if (turn.script.exits) {
+    write({ method: "item/agentMessage/delta", params: { threadId: turn.threadId, turnId: turn.turnId, itemId: item.id, delta: "First part" } });
+    return setTimeout(() => process.exit(1), 300);
+  }
   if (turn.script.cutOff) {
-    if (!turn.script.dropsBeforeOutput) write({ method: "item/agentMessage/delta", params: { threadId: turn.threadId, turnId: turn.turnId, itemId: item.id, delta: "First part" } });
+    if (turn.script.compacts) {
+      write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item } });
+      write({ method: "item/started", params: { threadId: turn.threadId, turnId: turn.turnId, item: { type: "contextCompaction", id: "compaction-" + turn.turnId } } });
+    } else if (!turn.script.dropsBeforeOutput) write({ method: "item/agentMessage/delta", params: { threadId: turn.threadId, turnId: turn.turnId, itemId: item.id, delta: "First part" } });
     write({ method: "error", params: { threadId: turn.threadId, turnId: turn.turnId, willRetry: false, error: { message: turn.script.cutOff, codexErrorInfo: "other" } } });
     return write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turn.turnId, status: "failed", error: { message: turn.script.cutOff } } } });
   }
@@ -5580,6 +5589,15 @@ try {
         "I fixed a.ts. First part and the rest.",
         { verdict: "continue", missing: "Fix f.ts." },
         { verdict: "done" },
+      );
+      await says("Voiceexited", [{ steps: [], commands: ["read it"], exits: true }], "Done.");
+      await says(
+        "Voicecompacted",
+        [
+          { ...partOne, compacts: true, cutOff: STREAM_DROPPED },
+          { ...partTwo, delayMs: 5 },
+        ],
+        "I fixed a.ts. I fixed b.ts.",
       );
       await says(
         "Voiceplanstep",
