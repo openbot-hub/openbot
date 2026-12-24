@@ -6813,13 +6813,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const choice = [pending.provider, pending.model, pending.providerAccountId ?? ""].join("\n");
     const wait = this.#queuedModelDeadlines.get(agentId);
     if (wait?.choice === choice) return !wait.expired;
-    this.#queuedModelDeadlines.set(agentId, { choice, expired: false });
+    const started = { choice, expired: false };
+    this.#queuedModelDeadlines.set(agentId, started);
     Effect.runFork(
       Effect.sleep(ACP_SESSION_PROCESS_START_TIMEOUT_MS).pipe(
         Effect.andThen(
           Effect.sync(() => {
-            if (this.#queuedModelDeadlines.get(agentId)?.choice === choice)
-              this.#queuedModelDeadlines.set(agentId, { choice, expired: true });
+            if (this.#queuedModelDeadlines.get(agentId) !== started) return;
+            started.expired = true;
             this.#drain.scheduleDrain(agentId);
           }),
         ),
