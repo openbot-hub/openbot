@@ -585,10 +585,10 @@ try {
     return { line: entry.line, resume: starts().find(({ pid }) => pid === entry.pid)?.resume };
   };
   const LOST_WORK = "openbot_lost_background_work";
-  const checkStop = async (name: string, cause: string, close: () => Promise<unknown>) => {
+  const checkStop = async (name: string, cause: string, close: (pid: number) => Promise<unknown> | boolean) => {
     const lostWorker = await startWorker(name);
     const before = starts().length;
-    await close();
+    await close(lostWorker.pid);
     await waitFor(`${name}'s process to close`, () => !live().includes(lostWorker.pid));
     const started = starts().length - before;
     const told = await nextPrompt(lostWorker.agentId);
@@ -608,6 +608,8 @@ try {
   await checkStop("Provider restart", "OpenBot stopped or restarted Claude Code", () =>
     runCauseEffect(agents.restartProvider("claude")),
   );
+
+  await checkStop("Clean exit", "exited unexpectedly", (pid) => process.kill(pid, "SIGTERM"));
 
   const threadOwner = await startWorker("Thread owner");
   const thread = await runCauseEffect(

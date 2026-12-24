@@ -165,8 +165,8 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
     return this.#real.stopBackgroundWork(threadId);
   }
 
-  releaseThread(externalThreadId: string) {
-    return this.#real.releaseThread(externalThreadId);
+  releaseThread(externalThreadId: string, resumes?: boolean) {
+    return this.#real.releaseThread(externalThreadId, resumes);
   }
 
   releaseIdleThreads() {
@@ -309,6 +309,20 @@ try {
   step("Stop asks Claude Code to stop the listed job and keeps the process", () => {
     assert.deepEqual(stopRequests(stopping.process.pid), [`bg-${stopping.process.pid}`]);
     assert.equal(exited(stopping.process.pid), false, "A job that stopped needs no process restart.");
+  });
+
+  await runCauseEffect(agents.refreshAllAgentRuntimes("now"));
+  await waitFor("the process to close after a tools change", () => exited(stopping.process.pid));
+  const afterChange = await runCauseEffect(
+    agents.sendMessage({ agentId: stopping.agent.id, text: "After the change." }),
+  );
+  const afterChangeId = afterChange.deliveries[0]?.id;
+  assert.ok(afterChangeId, "No delivery for the message after the change.");
+  await waitFor("the turn after the change", () => mailbox.getDelivery(afterChangeId)?.delivery.status === "completed");
+  step("a tools change after Stop does not report the stopped job", () => {
+    const line = entries().find((entry) => entry.event === "user" && entry.line?.includes("After the change."))?.line;
+    assert.ok(line, "The stand-in got no message after the change.");
+    assert.ok(!line.includes("openbot_lost_background_work"), line);
   });
 
   const stuck = await startAgent("Stuck", "Start a stuck background task.");
