@@ -2022,6 +2022,7 @@ try {
   await check("a silent turn that did no work moves to the backup model", async () => {
     await restart();
     const agent = await createCodex("Silent stall", automaticBackups);
+    const other = await createCodex("Healthy on the same model", automaticBackups);
     const since = events.length;
     const beforeClaude = turns().length;
     const outcome = await send(agent.id, "silent-stall: answer the question.");
@@ -2039,6 +2040,10 @@ try {
     const backup = `Claude · ${modelName(moved.model)}`;
     assert.deepEqual(notes, [sourceText("status.agent.modelSwitchedForError", { model: backup })]);
     assert.deepEqual(errorsFor(agent.id, since), [], "The stall error does not show.");
+    const healthy = await send(other.id, "Answer the question.");
+    assert.equal(healthy.status, "completed", `The other agent answers: ${healthy.error}`);
+    assert.equal(agentOf(other.id).provider, "codex", "Another agent on the same model does not move.");
+    assert.equal(turns().length, beforeClaude + 1, "The other agent does not run on a backup model.");
     return { outcome, notes };
   });
 
