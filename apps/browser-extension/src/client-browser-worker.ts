@@ -22,6 +22,7 @@ import {
   type AskChoice,
   type AskKind,
   type AskLabels,
+  BLANK_PAGE,
   BROWSER_ANSWER_MESSAGE,
   BROWSER_CHANGED_MESSAGE,
   BROWSER_HOLD_MESSAGE,
@@ -38,6 +39,7 @@ import {
   SHARING_KEY,
   SITES_KEY,
   sanitizePresenceUrl,
+  siteOf,
 } from "./client-browser-messages";
 import { readSession, readSharingEnabled, SESSION_KEY } from "./extension-storage";
 import { openPanel } from "./panel-window";
@@ -60,15 +62,12 @@ const DOWNLOAD_LINK_START_MS = 3_000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 interface DownloadGuard {
+  site: string;
   event: ClientBrowserCommandEvent;
   labels: AskLabels;
   until: number;
   allowed: number;
   outcomes: Promise<string>[] | null;
-}
-
-function siteOf(url: string): string | null {
-  return isWebUrl(url) && URL.canParse(url) ? new URL(url).origin : null;
 }
 
 function downloadName(item: chrome.downloads.DownloadItem): string {
@@ -139,12 +138,20 @@ function presenceTab(tab: chrome.tabs.Tab): ClientTab | null {
   };
 }
 
+function pagesOfSites(tabs: readonly chrome.tabs.Tab[]): chrome.tabs.Tab[] {
+  const siteTabs = new Set(tabs.filter((tab) => siteOf(tab.url)).map((tab) => tab.id));
+  return tabs.filter(
+    (tab) =>
+      siteTabs.has(tab.id) ||
+      (tab.url === BLANK_PAGE && tab.openerTabId !== undefined && siteTabs.has(tab.openerTabId)),
+  );
+}
+
 function buildBrowserPresence(tabs: readonly chrome.tabs.Tab[], currentTabId?: number): ClientBrowserPresence {
   const rank = (tab: chrome.tabs.Tab) => (tab.id === currentTabId ? Number.MAX_SAFE_INTEGER : (tab.lastAccessed ?? 0));
   return {
     sharing: true,
-    tabs: tabs
-      .filter((tab) => isWebUrl(tab.url))
+    tabs: pagesOfSites(tabs)
       .sort((left, right) => rank(right) - rank(left))
       .flatMap((tab) => presenceTab(tab) ?? [])
       .slice(0, CLIENT_BROWSER_LIMITS.tabs),
@@ -197,7 +204,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
   let downloadListenerTimer: ReturnType<typeof setTimeout> | undefined;
 
   function guardSite(site: string, event: ClientBrowserCommandEvent, labels: AskLabels): DownloadGuard {
-    const guard = downloadGuards.get(site) ?? { event, labels, until: 0, allowed: 0, outcomes: null };
+    const guard = downloadGuards.get(site) ?? { site, event, labels, until: 0, allowed: 0, outcomes: null };
     guard.event = event;
     guard.labels = labels;
     guard.until = Date.now() + DOWNLOAD_GUARD_MS;
@@ -382,13 +389,18 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
     }
   }
 
+  function latestGuard(): DownloadGuard | null {
+    const open = [...downloadGuards.values()].filter((guard) => guard.until > Date.now());
+    return open.sort((left, right) => right.until - left.until)[0] ?? null;
+  }
+
   function guardOf(item: chrome.downloads.DownloadItem): DownloadGuard | null {
     for (const url of [item.referrer, item.finalUrl, item.url]) {
       const site = siteOf(url);
       const guard = site ? downloadGuards.get(site) : undefined;
       if (guard && guard.until > Date.now()) return guard;
     }
-    return null;
+    return !item.referrer && item.url.startsWith("data:") ? latestGuard() : null;
   }
 
   async function execute(event: ClientBrowserCommandEvent, labels: AskLabels): Promise<ClientBrowserAnswer> {
@@ -468,6 +480,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
   chrome.tabs.onUpdated.addListener((_tabId, change) => {
     if (change.groupId !== undefined || change.url || change.title) changed();
   });
+  chrome.tabs.onCreated.addListener(() => changed());
   chrome.tabs.onRemoved.addListener(() => changed());
   function holdDownload(item: chrome.downloads.DownloadItem, suggest: () => void): true | undefined {
     const guard = guardOf(item);
@@ -476,7 +489,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       return undefined;
     }
     const name = downloadName(item);
-    const page = isWebUrl(item.referrer) ? item.referrer : item.finalUrl || item.url;
+    const page = siteOf(item.referrer) ?? siteOf(item.finalUrl) ?? siteOf(item.url) ?? guard.site;
     let decision: Promise<void>;
     if (guard.allowed > 0) {
       guard.allowed -= 1;

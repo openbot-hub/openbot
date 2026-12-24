@@ -24,7 +24,8 @@ const DIST = builtExtension ? resolve(builtExtension) : resolve(EXTENSION, "dist
 
 interface Scenario {
   name: string;
-  link: "fast" | "slow";
+  link: "fast" | "slow" | "blob" | "data";
+  madePage?: "blank" | "blob";
   choice: "once" | "deny" | null;
   answerAfterMs: number;
   lockFolder?: boolean;
@@ -93,6 +94,19 @@ const SCENARIOS: Scenario[] = [
     files: [],
     text: /The download of slow\.mp4 did not start: the person denied it\./u,
   },
+  ...(["blank", "blob"] as const).flatMap((madePage) =>
+    (["blob", "data"] as const).map(
+      (link): Scenario => ({
+        name: `deny a ${link}: file of a page that a script made in a ${madePage} tab`,
+        link,
+        madePage,
+        choice: "deny",
+        answerAfterMs: 0,
+        files: [],
+        text: /The download of report\.csv did not start: the person denied it\./u,
+      }),
+    ),
+  ),
   {
     name: "no answer",
     link: "fast",
@@ -120,6 +134,23 @@ function slowBody(): ReadableStream<Uint8Array> {
   });
 }
 
+const SAVE_LINKS = {
+  blob: "window.URL.createObjectURL(new Blob(['a,b']))",
+  data: "'data:text/csv,a,b'",
+};
+const madePage = `<title>Report</title>${Object.entries(SAVE_LINKS)
+  .map(
+    ([id, href]) =>
+      `<button id="${id}" onclick="const link = document.createElement('a'); link.download = 'report.csv'; link.href = ${href}; link.click()">Save ${id}</button>`,
+  )
+  .join("")}`;
+const MADE_PAGE_BUTTONS = `<script>
+const page = ${JSON.stringify(madePage)};
+const button = (id, open) => { const made = document.createElement("button"); made.id = id; made.textContent = id; made.onclick = open; document.body.append(made); };
+button("open-blank", () => { const made = window.open(""); made.document.write(page); made.document.close(); });
+button("open-blob", () => { window.open(URL.createObjectURL(new Blob([page], { type: "text/html" }))); });
+</script>`;
+
 const mock = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -134,7 +165,7 @@ const mock = Bun.serve({
     if (path === "/slow") return new Response(slowBody(), { headers: attachment("slow.mp4") });
     if (path === "/page")
       return new Response(
-        `<title>Video</title>${["fast", "slow"].map((id) => `<button id="${id}" onclick="location.href='/${id}'">Download ${id}</button>`).join("")}`,
+        `<title>Video</title>${["fast", "slow"].map((id) => `<button id="${id}" onclick="location.href='/${id}'">Download ${id}</button>`).join("")}${MADE_PAGE_BUTTONS}`,
         { headers: { "content-type": "text/html" } },
       );
     if (path === "/v2/remote/hosts/") return Response.json({ hosts: [] });
@@ -184,8 +215,19 @@ async function runScenario(scenario: Scenario) {
         `Promise.all([chrome.storage.local.get(${JSON.stringify(ASKS_KEY)}), chrome.downloads.search({})]).then(([items, found]) => ({ asks: (items[${JSON.stringify(ASKS_KEY)}] ?? []).map((ask) => ask.id), states: found.map((item) => item.state) }))`,
       );
     const opened = await command("open", { kind: "open", url: `${apiUrl}/page` });
-    const tabId = opened.result?.tab?.id;
-    assert.ok(tabId, `The agent must open the page: ${opened.error ?? ""}`);
+    const openedId = opened.result?.tab?.id;
+    assert.ok(openedId, `The agent must open the page: ${opened.error ?? ""}`);
+    let tabId = openedId;
+    if (scenario.madePage) {
+      await command("open-made", { kind: "click", tabId, target: { css: `#open-${scenario.madePage}` } });
+      const presence = await page.evaluate<{ tabs: { id: string; url: string; active: boolean }[] }>(
+        `chrome.runtime.sendMessage({ kind: "openbot-browser-presence" })`,
+      );
+      const made = presence.tabs.find((tab) => tab.active && tab.id !== openedId);
+      assert.equal(made?.url, scenario.madePage === "blob" ? `blob:${apiUrl}` : "about:blank", "The list has the tab.");
+      tabId = made?.id ?? "";
+      assert.equal(presence.tabs.length, 2, "The list has no blank tab that no page opened.");
+    }
 
     const startedAt = Date.now();
     const answers: CommandAnswer[] = [];

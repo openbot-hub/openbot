@@ -122,6 +122,7 @@ declare namespace chrome {
   export namespace tabs {
     interface Tab {
       id?: number;
+      openerTabId?: number;
       url?: string;
       title?: string;
       active: boolean;
