@@ -74,7 +74,12 @@ export interface ComputerUseAgentSession {
   lastCallAt: number;
   action: ObservedAction | null;
   pointer: ObservedPointer | null;
-  keptWindowId?: number | null | undefined;
+  switched?: SessionSwitch | undefined;
+}
+
+export interface SessionSwitch {
+  at: number;
+  windowId: number | null;
 }
 
 interface ObservedRequest {
@@ -100,6 +105,7 @@ interface DriverSession {
 interface UsedSession extends DriverSession {
   lastCallAt: number | null;
   lastControlAt: number | null;
+  windowId: number | null;
   action: ObservedAction | null;
   pointer: ObservedPointer | null;
 }
@@ -115,7 +121,7 @@ interface AgentTap {
   action: ObservedAction | null;
   pointer: ObservedPointer | null;
   lastCallAt: number | null;
-  keptWindowId: number | null | undefined;
+  switched: SessionSwitch | undefined;
   stoppedThreadIds: Set<string>;
 }
 
@@ -137,13 +143,20 @@ function revivalKey({ connectionId, label }: DriverSession): string {
   return label === null ? driverSessionKey({ connectionId, label }) : JSON.stringify([label]);
 }
 
-const UNUSED = { lastCallAt: null, lastControlAt: null, action: null, pointer: null };
+const UNUSED = { lastCallAt: null, lastControlAt: null, windowId: null, action: null, pointer: null };
 
 function useSession(agent: AgentTap, session: DriverSession): UsedSession {
   const key = driverSessionKey(session);
   const used = agent.sessions.get(key) ?? { ...session, ...UNUSED };
   agent.sessions.set(key, used);
   return used;
+}
+
+function lastWindowOf(used: UsedSession, { action, pointer }: ObservedRequest): number | null {
+  if (action?.windowId != null) return action.windowId;
+  if (action) return action.pid !== null && action.pid === used.action?.pid ? used.windowId : null;
+  const desktopPoint = pointer !== null && pointer !== "unplaced" && pointer.windowId === null;
+  return desktopPoint ? null : used.windowId;
 }
 
 function stillUsesDesktop(session: UsedSession, ended: DriverSession, now: number): boolean {
@@ -936,7 +949,7 @@ export class CuaDriverActionTap {
         lastCallAt: agent.lastCallAt,
         action: agent.action,
         pointer: agent.pointer,
-        keptWindowId: agent.keptWindowId,
+        switched: agent.switched,
       });
     }
     return sessions.sort((left, right) => right.lastCallAt - left.lastCallAt);
@@ -1006,7 +1019,7 @@ export class CuaDriverActionTap {
 
   #forgetActivity(agent: AgentTap): void {
     for (const session of agent.sessions.values()) Object.assign(session, UNUSED);
-    agent.keptWindowId = undefined;
+    agent.switched = undefined;
     agent.lastCallAt = null;
     agent.action = null;
     agent.pointer = null;
@@ -1114,7 +1127,7 @@ export class CuaDriverActionTap {
       action: null,
       pointer: null,
       lastCallAt: null,
-      keptWindowId: undefined,
+      switched: undefined,
       stoppedThreadIds,
     };
     server.on("error", (error) =>
@@ -1135,10 +1148,11 @@ export class CuaDriverActionTap {
       const used = useSession(agent, request.session);
       used.lastCallAt = at;
       if (request.controls) used.lastControlAt = at;
+      used.windowId = lastWindowOf(used, request);
+      if (agent.switched) agent.switched = { ...agent.switched, windowId: used.windowId };
       used.action = request.action ?? used.action;
       if (request.pointer) used.pointer = request.pointer === "unplaced" ? null : request.pointer;
     }
-    if (request.action || request.pointer) agent.keptWindowId = undefined;
     if (request.action) {
       agent.action = request.action;
       this.#actionAgent = agent;
@@ -1154,7 +1168,7 @@ export class CuaDriverActionTap {
     const other = lastUsedSession(agent, ended, this.#now());
     if (other) {
       if (agent.action !== other.action || agent.pointer !== other.pointer)
-        agent.keptWindowId = other.action?.windowId ?? null;
+        agent.switched = { at: this.#now(), windowId: other.windowId };
       agent.lastCallAt = other.lastCallAt;
       agent.action = other.action;
       agent.pointer = other.pointer;

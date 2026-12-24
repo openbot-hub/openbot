@@ -23,6 +23,7 @@ export interface ComputerUseHighlightTarget {
   title: string;
   bounds: Rectangle;
   covered: Rectangle[];
+  chosenAt?: number;
 }
 
 const LIVE_SESSION_IDLE_SECONDS = 60;
@@ -152,7 +153,7 @@ export function chooseTargets({
     const target = targetIn(view, action, keptWindow(session, previous.get(session.agentId)), pointer);
     if (!target) continue;
     const cursor = pointer && recent(pointer.at, COMPUTER_USE_CURSOR_MAX_AGE_MS) ? pointerIn(pointer, view.all) : null;
-    highlights.push({ agentId: session.agentId, target, pointer: cursor });
+    highlights.push({ agentId: session.agentId, target: { ...target, chosenAt: now }, pointer: cursor });
   }
   return highlights;
 }
@@ -160,11 +161,11 @@ export function chooseTargets({
 type KeptWindow = Pick<ComputerUseHighlightTarget, "windowId">;
 
 function keptWindow(
-  { keptWindowId }: ComputerUseAgentSession,
+  { switched }: ComputerUseAgentSession,
   previous: ComputerUseHighlightTarget | undefined,
 ): KeptWindow | null {
-  if (keptWindowId === undefined) return previous ?? null;
-  return keptWindowId === null ? null : { windowId: keptWindowId };
+  if (!switched || (previous?.chosenAt ?? 0) > switched.at) return previous ?? null;
+  return switched.windowId === null ? null : { windowId: switched.windowId };
 }
 
 function targetIn(
