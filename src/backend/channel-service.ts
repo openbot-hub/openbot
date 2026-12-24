@@ -3430,7 +3430,7 @@ export class ChannelService {
         const newest = newestRevisionCopy(original, assignment.taskRevision);
         const { text, status, turnId: answerTurnId } = message;
         const grew = text.trim() !== newest.message.text.trim();
-        const lastAnswer = owner !== undefined && lastAnswerId(answerTurnId) === sourceId;
+        const lastAnswer = owner !== undefined && end === undefined && lastAnswerId(answerTurnId) === sourceId;
         const answersRevision = lastAnswer && (grew || answerTurnId !== snapshot.activeTurnId);
         if (!answersRevision && !withResultFiles(newest, message.attachments ?? [])) {
           if (newest.message.status === "streaming" && (grew || status !== "streaming"))

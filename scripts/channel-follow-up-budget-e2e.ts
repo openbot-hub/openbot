@@ -932,7 +932,12 @@ try {
   });
   settle(late.channelId);
 
-  const steerAnswers = async (name: string, heldUntilTurnEnd: boolean, newAnswers: readonly string[]) => {
+  const steerAnswers = async (
+    name: string,
+    heldUntilTurnEnd: boolean,
+    newAnswers: readonly string[],
+    newResult?: string,
+  ) => {
     const { channelId, root } = await startTask(name);
     const turnId = await startLead(channelId, root.id);
     const snapshot: ConversationSnapshot = {
@@ -963,7 +968,9 @@ try {
           (message) =>
             `${message.superseded ? "earlier" : "current"} ${message.message.status}: ${message.message.text}`,
         );
-    await runCauseEffect(service.tool(channelId, lead.id, turnId, randomUUID(), "channel_result", { text: "RESULT" }));
+    const postResult = (text: string) =>
+      runCauseEffect(service.tool(channelId, lead.id, turnId, randomUUID(), "channel_result", { text }));
+    await postResult("RESULT");
     answer("ONE");
     const result = service.store.messages(channelId).find((message) => message.message.text === "RESULT");
     assert.ok(result);
@@ -972,6 +979,7 @@ try {
       await startLead(channelId, root.id, turnId);
       capture();
       if (followUp) answer(followUp);
+      if (newResult) await postResult(newResult);
     }
     const whileRunning = shown();
     for (const message of snapshot.messages) message.status = "completed";
@@ -985,6 +993,8 @@ try {
     completed: await steerAnswers("Follow-ups after a complete answer", false, ["TWO", "THREE"]),
     heldUntilTurnEnd: await steerAnswers("Follow-ups after an answer that stays open", true, ["TWO", "THREE"]),
     noNewAnswer: await steerAnswers("A follow-up with no new answer", false, []),
+    newResult: await steerAnswers("A follow-up with a new result", false, [], "NEW RESULT"),
+    newResultWhileHeld: await steerAnswers("A new result while the answer stays open", true, [], "NEW RESULT"),
   };
   assert.deepEqual(report.steeredAnswers, {
     completed: {
@@ -998,6 +1008,14 @@ try {
     noNewAnswer: {
       whileRunning: ["earlier completed: RESULT"],
       atTurnEnd: ["earlier completed: RESULT", "current completed: ONE"],
+    },
+    newResult: {
+      whileRunning: ["earlier completed: RESULT", "current completed: NEW RESULT"],
+      atTurnEnd: ["earlier completed: RESULT", "current completed: NEW RESULT"],
+    },
+    newResultWhileHeld: {
+      whileRunning: ["earlier completed: RESULT", "current completed: NEW RESULT"],
+      atTurnEnd: ["earlier completed: RESULT", "current completed: NEW RESULT"],
     },
   });
 
