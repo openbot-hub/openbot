@@ -458,6 +458,10 @@ try {
     assert.equal((await chat("CHAT-WHILE-WAITING")).model, BIG);
     assert.equal(runOf(pinned, runId)?.status, "queued");
     assert.deepEqual(turnsSince(from, "PINNED"), []);
+    await waitFor("no work that holds a restart", () => {
+      const work = service.workBeforeRestart();
+      return !work.includes("queued-delivery") && !work.includes("routine-run");
+    });
     setModel(pinned, { provider: "codex", model: MIDDLE, reasoningEffort: "low" });
     await waitFor("the run on the new model", () => runOf(pinned, runId)?.status === "succeeded");
     assert.deepEqual(
@@ -518,6 +522,15 @@ try {
     );
     assert.throws(() => service.setRoutineModel({ agentId, routineId: "routine-of-nobody", model: null }));
     assert.equal(service.listRoutineModels({ agentId })[0]?.model.model, MIDDLE);
+  });
+
+  await check("a duplicate agent gets the models of its routines", async () => {
+    const copy = await runCauseEffect(service.duplicateAgent(agentId));
+    assert.deepEqual(
+      service.listRoutineModels({ agentId: copy.id }).map(({ model }) => model),
+      [{ provider: "codex", model: MIDDLE, reasoningEffort: "low" }],
+    );
+    await runCauseEffect(service.deleteAgent(copy.id));
   });
 
   await check("the model stays after a restart and goes with its routine", async () => {

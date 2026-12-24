@@ -116,6 +116,13 @@ export class RoutineModels {
     );
   }
 
+  duplicate(copies: ReadonlyMap<string, { id: string }>, now = new Date().toISOString()): void {
+    for (const [sourceId, copy] of copies) {
+      const model = this.choice(sourceId);
+      if (model) this.#write(copy.id, model, now);
+    }
+  }
+
   leaveAccount(provider: AgentProviderId, accountId: string): void {
     cachedStatement(
       this.#database.connection,

@@ -127,6 +127,7 @@ export interface RoutineHooks {
   isRunning(): boolean;
   usageLimited(agentId: string, routineId: string): boolean;
   awaitsRecovery?(deliveryId: string): boolean;
+  hasOwnModel?(agentId: string, routineId: string): boolean;
   waitsForBackup?(agentId: string, routineId: string): boolean;
   routineThread(
     agentId: string,
@@ -1840,6 +1841,7 @@ export class RoutineScheduler implements RoutineDueSource {
       const mainChat =
         !waitThread &&
         record?.runIn === "chat" &&
+        this.#hooks.hasOwnModel?.(run.agentId, run.routineId) !== true &&
         (yield* routineStep(() => this.#routines.mainChatRoutineIds(agent.id, run.routineId).has(run.routineId)));
       const thread = mainChat
         ? null

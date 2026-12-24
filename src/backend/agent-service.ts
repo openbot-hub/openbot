@@ -1546,6 +1546,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (!this.#usageLimits.mayDrain(agentId) &&
             !this.#usageLimits.waitsForBackup(agentId) &&
             this.#waitsForLimit(agentId)),
+        hasOwnModel: (agentId, routineId) => {
+          const agent = this.#store.get(agentId);
+          return agent !== undefined && this.#routineModels.runsOwnModel(agent, routineId);
+        },
         waitsForBackup: (agentId, routineId) =>
           this.#routineAtLimit(agentId, routineId) === null && this.#usageLimits.waitsForBackup(agentId),
         awaitsRecovery: (deliveryId) => this.#boot.awaitsRecovery(deliveryId),
@@ -2074,6 +2078,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         deleteAgentData: (agent) => this.#removal.deleteData(agent).pipe(toAgentDuplicationFailed),
         hasAttentionFor: (agentId) => this.#attention.hasAttentionFor(agentId),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
+        routinesDuplicated: (copies) => this.#routineModels.duplicate(copies),
       },
     });
     let userControlTabIds = "";
@@ -3821,11 +3826,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   workBeforeRestart(): string[] {
-    const work = this.#activeWork(
-      (agentId) => this.#queueWaitsForLimitReset(agentId) || this.#queueWaitsForSignIn(agentId),
-    );
+    const work = this.#activeWork((agentId) => this.#queueWaits(agentId));
     if (this.#turn.holdsRestartForBackgroundWork(Date.now())) work.push("background-work");
     return this.#attention.hasDetachedQuestionHoldingRestart() ? [...work, "open-question"] : work;
+  }
+
+  #queueWaits(agentId: string): boolean {
+    const agentWaits = this.#queueWaitsForLimitReset(agentId) || this.#queueWaitsForSignIn(agentId);
+    const ownLanes = this.#mailbox.queuedTaskIds(agentId).filter((taskId) => this.#drain.runsOwnModel(agentId, taskId));
+    if (ownLanes.length === 0) return agentWaits;
+    const otherWork = [null, ...this.#mailbox.queuedTaskIds(agentId), ...this.#mailbox.sideLanes(agentId, true)].some(
+      (taskId) => (taskId === null || !ownLanes.includes(taskId)) && this.#mailbox.nextQueued(agentId, taskId) !== null,
+    );
+    return (
+      (agentWaits || !otherWork) &&
+      ownLanes.every((taskId) => {
+        const hold = this.#drain.laneHold(agentId, taskId);
+        return hold === "usage-limit" || hold === "sign-in";
+      })
+    );
   }
 
   #queueWaitsForLimitReset(agentId: string): boolean {
@@ -4111,36 +4130,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   setRoutineModel(input: SetRoutineModelInput): RoutineModelChoice | null {
-    const saved = this.#routineModels.set(input);
-    if (saved) this.#leaveMainChat(input.agentId, input.routineId);
-    return saved;
-  }
-
-  #leaveMainChat(agentId: string, routineId: string): void {
-    if (!this.mainChatRoutineIds(agentId).has(routineId)) return;
-    const owner = { kind: "agent", id: agentId } as const;
-    const routine = this.routineRecords.get(owner, routineId);
-    if (!routine) return;
-    const runIn = routine.runIn ?? "chat";
-    if (routine.trigger.kind === "schedule") {
-      this.updateRoutine({ agentId, routineId, runIn }, { recordConversationEvent: false });
-      return;
-    }
-    this.routineRecords.save(owner, routineId, {
-      name: routine.name,
-      instruction: routine.instruction,
-      active: routine.active,
-      timezone: routine.timezone,
-      ...(routine.limitPolicy === undefined ? {} : { limitPolicy: routine.limitPolicy }),
-      ...(routine.missedPolicy === undefined ? {} : { missedPolicy: routine.missedPolicy }),
-      runIn,
-      trigger: {
-        kind: "webhook",
-        eventType: routine.trigger.eventType,
-        filters: routine.trigger.filters,
-        secretCiphertext: null,
-      },
-    });
+    return this.#routineModels.set(input);
   }
 
   mainChatRoutineIds(agentId: string): ReadonlySet<string> {

@@ -109,6 +109,7 @@ export function RoutineModelSection({
       model: own?.model,
       accountModels: [],
       shows: () => true,
+      anyProvider: true,
       choose,
     });
     router.push({ pathname: "/agent-info/[agentId]/model-picker", params: { agentId, serverId } });

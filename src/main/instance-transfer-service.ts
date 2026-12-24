@@ -38,6 +38,7 @@ import {
   type InstanceTransferPreview,
   type InstanceTransferResult,
   type InstanceTransferSummary,
+  isAgentBackupModelChoice,
   isAgentImportKey,
   isAgentMarketplaceSource,
   isAvatarColor,
@@ -320,6 +321,7 @@ interface TransferWebhookRoutine {
   missedPolicy?: string;
   runIn?: string;
   endsAt?: string;
+  model?: RoutineModelChoice;
 }
 
 export interface InstanceTransferOptions extends TransferStorage {
@@ -541,14 +543,10 @@ export class InstanceTransferService {
         }
       }
 
-      const routineModels = new Map(
-        this.options.agents
-          .listRoutineModels({ agentId: agent.id })
-          .map(({ routineId, model: { providerAccountId: _account, ...model } }) => [routineId, model] as const),
-      );
+      const routineModels = this.#routineModels(agent.id);
       const routines = this.options.agents.listRoutines(agent.id).map((routine) => ({
         ...transferRoutine(routine),
-        ...(routineModels.has(routine.id) ? { model: routineModels.get(routine.id) } : {}),
+        ...modelOf(routineModels, routine.id),
         ...(input.includeHistory
           ? runsOf(() =>
               this.options.agents.listRoutineRuns(
@@ -1649,6 +1647,7 @@ export class InstanceTransferService {
     const port = this.options.webhookRoutines;
     if (!port) return [];
     const routines = yield* port.list(owner).pipe(Effect.orElseSucceed((): EventRoutine[] => []));
+    const models = owner.kind === "agent" ? this.#routineModels(owner.id) : new Map<string, RoutineModelChoice>();
     return routines.flatMap((routine): TransferWebhookRoutine[] =>
       routine.trigger.kind === "webhook"
         ? [
@@ -1664,11 +1663,45 @@ export class InstanceTransferService {
               ...(routine.missedPolicy ? { missedPolicy: routine.missedPolicy } : {}),
               ...(routine.runIn ? { runIn: routine.runIn } : {}),
               ...(owner.kind === "agent" && routine.endsAt ? { endsAt: routine.endsAt } : {}),
+              ...modelOf(models, routine.id),
             },
           ]
         : [],
     );
   });
+
+  readonly #importRoutineModel = Effect.fn("InstanceTransfer.importRoutineModel")(function* (
+    this: InstanceTransferService,
+    agentId: string,
+    routineId: string,
+    model: RoutineModelChoice,
+    ownerName: string,
+    routineName: string,
+    warnings: string[],
+  ) {
+    const offered = this.options.agents
+      .listModels()
+      .some((option) => option.provider === model.provider && option.id === model.model);
+    const saved = offered
+      ? yield* archiveSync(() => this.options.agents.setRoutineModel({ agentId, routineId, model })).pipe(Effect.result)
+      : null;
+    if (saved && Result.isSuccess(saved)) return;
+    warnings.push(
+      sourceText("error.import.transferRoutineModelMissing", {
+        name: ownerName,
+        routine: routineName,
+        model: model.model,
+      }),
+    );
+  });
+
+  #routineModels(agentId: string): Map<string, RoutineModelChoice> {
+    return new Map(
+      this.options.agents
+        .listRoutineModels({ agentId })
+        .map(({ routineId, model: { providerAccountId: _account, ...model } }) => [routineId, model] as const),
+    );
+  }
 
   readonly #importWebhookRoutines = Effect.fn("InstanceTransfer.importWebhookRoutines")(function* (
     this: InstanceTransferService,
@@ -1712,6 +1745,15 @@ export class InstanceTransferService {
         continue;
       }
       routineIds.set(routine.key, saved.success.routine.id);
+      if (owner.kind === "agent" && routine.model)
+        yield* this.#importRoutineModel(
+          owner.id,
+          saved.success.routine.id,
+          routine.model,
+          ownerName,
+          routine.name,
+          warnings,
+        );
       warnings.push(sourceText("error.import.transferRoutineWebhook", { name: ownerName, routine: routine.name }));
     }
   });
@@ -2025,24 +2067,8 @@ export class InstanceTransferService {
               routineIds.set(routine.key, created.success.id);
               const routineId = created.success.id;
               const { model } = routine;
-              if (model) {
-                const offered = this.options.agents
-                  .listModels()
-                  .some((option) => option.provider === model.provider && option.id === model.model);
-                const saved = offered
-                  ? yield* archiveSync(() =>
-                      this.options.agents.setRoutineModel({ agentId: agent.id, routineId, model }),
-                    ).pipe(Effect.result)
-                  : null;
-                if (!saved || Result.isFailure(saved))
-                  warnings.push(
-                    sourceText("error.import.transferRoutineModelMissing", {
-                      name: source.name,
-                      routine: routine.name,
-                      model: model.model,
-                    }),
-                  );
-              }
+              if (model)
+                yield* this.#importRoutineModel(agent.id, routineId, model, source.name, routine.name, warnings);
               const runs = decodeRuns(routine.runs, false);
               importRuns(
                 () => this.options.agents.importRoutineRuns(agent.id, routineId, runs),
@@ -2334,10 +2360,27 @@ function named(name: string): (reason: string) => string {
   return (reason) => sourceText("error.import.transferSettingSkipped", { name, reason });
 }
 
+function modelOf(models: ReadonlyMap<string, RoutineModelChoice>, routineId: string): { model?: RoutineModelChoice } {
+  const model = models.get(routineId);
+  return model ? { model } : {};
+}
+
 function decodeWebhookRoutine(value: unknown) {
   if (!isDynamicRecord(value)) return null;
-  const { key, name, instruction, active, timezone, eventType, filters, limitPolicy, missedPolicy, runIn, endsAt } =
-    value;
+  const {
+    key,
+    name,
+    instruction,
+    active,
+    timezone,
+    eventType,
+    filters,
+    limitPolicy,
+    missedPolicy,
+    runIn,
+    endsAt,
+    model,
+  } = value;
   const trigger = { kind: "webhook" as const, eventType, filters };
   if (
     typeof key !== "string" ||
@@ -2360,6 +2403,7 @@ function decodeWebhookRoutine(value: unknown) {
     missedPolicy: ROUTINE_MISSED_POLICIES.find((known) => known === missedPolicy),
     runIn: ROUTINE_RUN_PLACES.find((known) => known === runIn),
     endsAt: isRoutineEndTime(endsAt) ? endsAt : undefined,
+    model: isAgentBackupModelChoice(model) ? model : undefined,
   };
 }
 

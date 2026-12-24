@@ -540,6 +540,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   function createDraft(preset?: RoutinePreset): void {
     const schedule = preset?.schedule ?? NEW_ROUTINE_SCHEDULE;
     draftBase = null;
+    setSavedModel(null);
     setConfirmDelete(false);
     setRuns([]);
     setError(null);
@@ -707,7 +708,12 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     if (!models || model === undefined) return true;
     try {
       const saved = await models.set(routineId, model);
-      if (draft()?.id === routineId) setSavedModel(saved);
+      if (draft()?.id !== routineId) return true;
+      setSavedModel(saved);
+      setDraft((latest) => {
+        if (!latest || latest.id !== routineId || latest.model !== model) return latest;
+        return { ...latest, model: undefined };
+      });
       return true;
     } catch (caught) {
       setError(errorMessage(caught, t("routine.settings.model.saveFailed")));

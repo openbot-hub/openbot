@@ -2612,6 +2612,10 @@ export class DrainScheduler {
     );
   }
 
+  runsOwnModel(agentId: string, taskId: string): boolean {
+    return this.#ownRun({ agentId, taskId }) !== null;
+  }
+
   runsTurnOnAccount(provider: AgentProvider, accountId: string): boolean {
     return [...this.#turnModels.values()].some(
       ({ run, turnId }) => run.provider === provider && run.accountId === accountId && this.#hooks.turnRunning(turnId),
