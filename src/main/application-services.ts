@@ -5357,6 +5357,7 @@ export async function createApplicationServices({
     () => analytics.checkResources(),
     (profile) => analytics.handleMainLoopProfile(profile),
     (profile) => analytics.handleRendererProfile(profile),
+    (gone) => analytics.handleWindowGone(gone),
   );
   const startup = localServerChild
     ? null
