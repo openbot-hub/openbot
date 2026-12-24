@@ -667,6 +667,7 @@ export function developerInstructionParts(
   const instructions = [
     openBotOpeningPersonality(
       style,
+      instructionsFileName,
       agentContextInTurns ? undefined : agent.name,
       agentContextInTurns ? undefined : agent.title,
     ),
