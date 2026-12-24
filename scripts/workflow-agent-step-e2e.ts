@@ -108,7 +108,7 @@ const assetsGraph = (agentId: string, fileIds: readonly string[]): WorkflowGraph
 const directory = await mkdtemp(join(tmpdir(), "openbot-workflow-agent-step-"));
 let database = new OpenBotDatabase(directory);
 let service: WorkflowsHandle | null = null;
-let providerWait: WorkflowStep["startWait"] | null = null;
+let providerWait: NonNullable<WorkflowStep["startWait"]> | null = null;
 let waitsInQueue = false;
 const published: string[] = [];
 

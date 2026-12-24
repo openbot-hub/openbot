@@ -14,7 +14,13 @@ import {
   type WorkflowStepStartWait,
 } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
-import { isFixedSourceText, isPoolSignInText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
+import {
+  isFixedSourceText,
+  isPlainSourceText,
+  isPoolSignInText,
+  matchingSourceKeys,
+  sourceText,
+} from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
@@ -109,21 +115,6 @@ import { checkAgentFolders, codexSandboxPolicy, providerWorkspace } from "./work
 export const REMOVED_ENDPOINT_MESSAGE = sourceText("error.agent.endpointRemoved");
 
 const logger = createOpenBotLogger("drain-scheduler");
-const PLAIN_START_FAILURE_KEYS: ReadonlySet<string> = new Set([
-  "error.provider.codexOutdated",
-  "error.provider.claudeOutdated",
-  "error.provider.grokOutdated",
-  "error.provider.clineOutdated",
-  "error.provider.kimiOutdated",
-  "error.provider.hermesOutdated",
-  "error.provider.piOutdated",
-  "error.provider.off",
-  "error.provider.nativeMissing",
-  "error.provider.tempDiskSpace",
-  "error.provider.serviceUnreachable",
-  "error.provider.serviceUnreachableRefresh",
-  "error.provider.serviceUnreachableTryAgain",
-]);
 const TURN_START_GRACE_MS = 5 * 60_000;
 export const OTHER_WORK_HOLDS: ReadonlySet<string> = new Set([
   "active-turn",
@@ -2000,9 +1991,7 @@ export class DrainScheduler {
             }
           }
           const startReason = this.#startReason(recipient, error);
-          const plainReason =
-            startReason ??
-            (isPlainStartFailure(detail) ? detail : this.#taskStartFailedText(delivery.recipientAgentId));
+          const plainReason = startReason ?? this.#plainStartFailure(delivery.recipientAgentId, detail);
           const shownReason = providerStartFailed && delivery.sender.kind === "routine" ? plainReason : reason;
           yield* this.#mailbox.markTerminal(delivery.id, "failed", shownReason).pipe(toDeliveryStartFailed);
           for (const { delivery: companion } of batch) {
@@ -2520,6 +2509,16 @@ export class DrainScheduler {
       : sourceText("error.backend.turnNotStarted");
   }
 
+  #plainStartFailure(agentId: string, text: string): string {
+    const keys = matchingSourceKeys(text);
+    const provider = this.#store.providerOf(agentId);
+    if (provider && keys.includes("error.provider.serviceUnreachable"))
+      return sourceText("error.provider.serviceUnreachableTryAgain", { provider: providerLabel(provider) });
+    return isPlainSourceText(text) && !keys.includes("error.provider.cliTimedOut")
+      ? text
+      : this.#taskStartFailedText(agentId);
+  }
+
   #taskTurnEndedText(agentId: string): string {
     const agent = this.#store.get(agentId);
     return agent
@@ -2572,10 +2571,6 @@ export class DeliveryStartFailed extends Schema.TaggedError<DeliveryStartFailed>
 const { sync: drainStep, rewrap: toDeliveryStartFailed } = causeHelpers(DeliveryStartFailed);
 
 type ServiceTierProvider = "codex" | "claude" | "openrouter";
-
-function isPlainStartFailure(text: string): boolean {
-  return isFixedSourceText(text) || matchingSourceKeys(text).some((key) => PLAIN_START_FAILURE_KEYS.has(key));
-}
 
 function serviceTier(
   agent: Pick<AgentSummary, "fastMode" | "ultrafast" | "model">,

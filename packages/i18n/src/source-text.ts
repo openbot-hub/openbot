@@ -50,6 +50,26 @@ export function isFixedSourceText(text: string): boolean {
   return matchingSourceKeys(text).some((key) => templates[key] === text);
 }
 
+const PLAIN_PLACEHOLDERS: ReadonlySet<string> = new Set([
+  "agent",
+  "limit",
+  "model",
+  "path",
+  "provider",
+  "seconds",
+  "version",
+]);
+
+export function isPlainSourceText(text: string): boolean {
+  return matchingSourceKeys(text).some((key) => {
+    const template = templates[key];
+    if (typeof template !== "string") return false;
+    return [...template.matchAll(/\{(\w+)\}/gu)].every(
+      ([, name]) => name !== undefined && PLAIN_PLACEHOLDERS.has(name),
+    );
+  });
+}
+
 export function isPoolSignInText(text: string): boolean {
   return matchingSourceKeys(text).some((key) => POOL_SIGN_IN_KEYS.has(key));
 }
