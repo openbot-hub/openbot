@@ -2,7 +2,7 @@ import { type AgentProviderId, isAgentProvider } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
 import { type AgentColorEntry, isAgentColors } from "./ipc-agent-colors";
 import { type AgentNotificationLevelEntry, isAgentNotificationLevelsSnapshot } from "./ipc-agent-notification-levels";
-import { type AgentRuntimeSnapshot, isAgentRuntimeSnapshot } from "./ipc-agent-runtime";
+import { AGENT_RUNTIME_TEXT_LIMIT, type AgentRuntimeSnapshot, isAgentRuntimeSnapshot } from "./ipc-agent-runtime";
 import type { AccountUsage, AgentStatus } from "./ipc-agent-status";
 import { type AgentTasksSnapshot, isAgentTasksSnapshot } from "./ipc-agent-tasks";
 import { type AgentVoiceEntry, isAgentVoices } from "./ipc-agent-voices";
@@ -194,6 +194,7 @@ export type AgentEvent =
       threadId: string;
       turnId: string;
       questions: AgentPromptQuestion[];
+      formTitle?: string;
       detached?: true;
     }
   | {
@@ -431,6 +432,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         Array.isArray(value.questions) &&
         value.questions.length <= INPUT_LIMITS.promptQuestions &&
         value.questions.every(isAgentPromptQuestion) &&
+        (value.formTitle === undefined || isBoundedString(value.formTitle, AGENT_RUNTIME_TEXT_LIMIT)) &&
         (value.detached === undefined || value.detached === true)
       );
     case "agent-input-resolved":

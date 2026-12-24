@@ -98,6 +98,7 @@ function fitRuntimeSnapshot(snapshot: AgentRuntimeSnapshot): AgentRuntimeSnapsho
 
   snapshot.pendingPrompts = snapshot.pendingPrompts.map((prompt) => ({
     ...prompt,
+    ...(prompt.formTitle ? { formTitle: prompt.formTitle.slice(0, 80) } : {}),
     questions: prompt.questions.map((question) => ({
       ...question,
       header: question.header.slice(0, 40),

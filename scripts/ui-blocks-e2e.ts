@@ -11,11 +11,13 @@ import {
 } from "@openbot/contracts/health";
 import {
   type AgentEvent,
+  type ClientAgentSummary,
   type ConversationMessage,
   type ConversationNearPayment,
   type ConversationPage,
   type ConversationSnapshot,
   isConversationMessage,
+  isDynamicIslandPresentation,
 } from "@openbot/contracts/ipc";
 import {
   TEAM_BOOTSTRAP_CAPABILITIES,
@@ -89,10 +91,14 @@ import {
   uiBlockAnswersFromResponse,
   uiConfirmAnswersWithPreview,
 } from "@openbot/contracts/ui-blocks";
+import { translateFor } from "@openbot/i18n";
+import { redactText } from "@openbot/logging";
+import { notificationForAgentEvent } from "@openbot/team-client/agent-notifications";
+import { createDynamicIslandPresentation } from "@openbot/team-client/dynamic-island-presentation";
 import { Effect } from "effect";
 import { AttentionRegistry, type PromptResponder, type SurfacedUiBlock } from "../src/backend/agent/attention-registry";
 import { ForbiddenAttentionAnswer } from "../src/backend/agent/inactive-attention-request";
-import { healthFormSpec, locationFormSpec } from "../src/backend/agent/prompts";
+import { healthFormSpec, locationFormSpec, vaultRequestFormSpec } from "../src/backend/agent/prompts";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { RequestId } from "../src/backend/protocol";
@@ -1603,6 +1609,113 @@ try {
   await step("near-payment-v1: a body without a payment record keeps its bytes", () => {
     const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, current, { uiBlocks: true });
     assert.equal(withNearPayments(encoded, current), encoded);
+  });
+
+  const agent = {
+    id: "agent-1",
+    name: "Ada",
+    threadId: THREAD,
+    notifications: true,
+    title: "",
+    description: "",
+    provider: "codex",
+    model: "gpt-test",
+    reasoningEffort: "medium",
+    preview: "",
+    updatedAt: null,
+    workspacePath: "/workspace/ada",
+    avatarSeed: "ada",
+    avatarHue: null,
+    avatarUrl: null,
+  } satisfies ClientAgentSummary;
+  const translate = translateFor("en");
+  const promptOf = (requestId: number) => {
+    const event = events.find((candidate) => candidate.type === "prompt" && candidate.requestId === requestId);
+    assert(event?.type === "prompt", "the prompt event was not sent");
+    return event;
+  };
+  const noticeOf = (event: AgentEvent, preview: boolean) =>
+    notificationForAgentEvent(event, [agent], translate, "all", preview ? { reply: null, redact: redactText } : null)
+      ?.body;
+  const islandOf = (event: ReturnType<typeof promptOf>) => {
+    const presentation = createDynamicIslandPresentation(
+      {
+        serverId: "local",
+        agents: [agent],
+        activeTurns: {},
+        queues: {},
+        unreadReplies: {},
+        liveMessages: {},
+        pendingPrompts: { "agent-1": event },
+        pendingApprovals: {},
+        failedTurns: {},
+      },
+      {
+        taskWorking: "Working",
+        questionHeader: "Question",
+        questionText: "Question",
+        optionFallback: (number) => `Option ${number}`,
+        takeoverTitle: "",
+        takeoverDetail: "",
+        failureTitle: "",
+        failureDetail: "",
+        approvalCommand: "",
+        approvalFileChange: "",
+        approvalPermissions: "",
+        errorMessage: (_error, fallback) => fallback,
+      },
+    );
+    assert(presentation.mode === "question" && isDynamicIslandPresentation(presentation));
+    return presentation.item;
+  };
+
+  await step("a Vault form names its card title, not its first field, and no value (#14793)", () => {
+    const shown = [];
+    for (const kind of ["card", "contact", "login"] as const) {
+      const title = `Add your travel ${kind}`;
+      const value = kind === "login" ? { website: "https://filled.example" } : { label: "Filled label" };
+      const spec = vaultRequestFormSpec({ kind, title, ...value });
+      assert(typeof spec !== "string", "the Vault form spec is invalid");
+      const { id } = ask(spec, `turn-title-${kind}`);
+      const event = promptOf(id);
+      const listed = registry.pendingPrompts().find((prompt) => prompt.requestId === id);
+      const island = islandOf(event);
+      assert.equal(event.formTitle, title);
+      assert.equal(listed?.formTitle, title);
+      assert.equal(noticeOf(event, true), title);
+      assert.equal(noticeOf(event, false), translate("notification.needsInput"));
+      assert.deepEqual([island.title, island.formTitle, island.detail], [title, title, null]);
+      assert.ok(!/filled/iu.test(JSON.stringify([event, listed, island])), "a filled value left the card");
+      shown.push(noticeOf(event, true));
+    }
+    return { shown };
+  });
+
+  await step("a notification masks a key in a form title, and other cards keep their text (#14793)", () => {
+    const key = `sk-ant-api03-${"A1b2C3d4".repeat(8)}`;
+    const secretForm = ask(
+      { type: "form", title: `Replace ${key}`, fields: [{ id: "note", kind: "text", label: "Note" }], submit: "Save" },
+      "turn-title-secret",
+    );
+    const masked = noticeOf(promptOf(secretForm.id), true);
+    assert.ok(masked?.startsWith("Replace") && !masked.includes(key), masked);
+    const choice = ask(
+      {
+        type: "choice",
+        title: "Which plan?",
+        options: [
+          { id: "a", label: "A" },
+          { id: "b", label: "B" },
+        ],
+        submit: "Pick",
+      },
+      "turn-title-choice",
+    );
+    const event = promptOf(choice.id);
+    assert.equal(event.formTitle, undefined);
+    assert.equal(noticeOf(event, true), "Which plan?");
+    assert.deepEqual([islandOf(event).title, islandOf(event).detail], ["Which plan?", "Which plan?"]);
+    return { masked };
   });
 
   await writeFile(resolve(OUT, "report.json"), `${JSON.stringify({ ok: true, steps }, null, 2)}\n`);

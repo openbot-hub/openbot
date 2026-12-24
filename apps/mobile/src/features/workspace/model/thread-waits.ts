@@ -9,6 +9,7 @@ export interface MobileThreadWait {
   reason: MobileAgentWaitReason;
   task: boolean;
   questions?: AgentPromptQuestion[];
+  formTitle?: string;
 }
 
 export type IsTaskThread = (agentId: string, threadId: string) => boolean;
@@ -20,11 +21,12 @@ function threadWait(
     threadId: string;
     turnId: string;
     questions?: AgentPromptQuestion[];
+    formTitle?: string;
   },
   reason: MobileAgentWaitReason,
   isTaskThread: IsTaskThread,
 ): MobileThreadWait {
-  const { requestId, agentId, threadId, turnId, questions } = request;
+  const { requestId, agentId, threadId, turnId, questions, formTitle } = request;
   return {
     requestId,
     agentId,
@@ -33,6 +35,7 @@ function threadWait(
     reason,
     task: isTaskThread(agentId, threadId),
     ...(questions ? { questions } : {}),
+    ...(formTitle ? { formTitle } : {}),
   };
 }
 

@@ -431,6 +431,10 @@ import {
   TEAM_PROMPT_DETAIL_CAPABILITY,
   withPromptQuestionDetails,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
+import {
+  TEAM_PROMPT_FORM_TITLE_CAPABILITY,
+  withPromptFormTitles,
+} from "@openbot/contracts/team-protocol/prompt-form-title-v1";
 import { PROMPT_SUGGESTION_CAPABILITY } from "@openbot/contracts/team-protocol/prompt-suggestion-v1";
 import { PROVIDER_ACCOUNT_CODE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-code-v1";
 import {
@@ -2589,9 +2593,12 @@ export class TeamApiServer {
     const withDetails = capabilities.has(TEAM_PROMPT_DETAIL_CAPABILITY)
       ? withPromptQuestionDetails(withSkills, source)
       : withSkills;
-    const withCloseReasons = capabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)
-      ? withPromptCloseReasons(withDetails, source)
+    const withFormTitles = capabilities.has(TEAM_PROMPT_FORM_TITLE_CAPABILITY)
+      ? withPromptFormTitles(withDetails, source)
       : withDetails;
+    const withCloseReasons = capabilities.has(TEAM_PROMPT_CLOSE_REASON_CAPABILITY)
+      ? withPromptCloseReasons(withFormTitles, source)
+      : withFormTitles;
     const withAnsweringAgents = capabilities.has(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)
       ? withPromptAnsweringAgents(withCloseReasons, source)
       : withCloseReasons;
@@ -4908,6 +4915,7 @@ const EVENT_ENCODING_CAPABILITIES = [
   TEAM_NEAR_PAYMENT_CAPABILITY,
   SKILL_LEARNING_CAPABILITY,
   TEAM_PROMPT_DETAIL_CAPABILITY,
+  TEAM_PROMPT_FORM_TITLE_CAPABILITY,
   TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
   TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
   TEAMMATE_THREADS_CAPABILITY,

@@ -1,8 +1,13 @@
 import { type AgentApproval, type ChannelSummary, type QueueSnapshot, queueHoldWorker } from "@openbot/contracts/ipc";
 import type { SidebarAgentState, SidebarChannelWait, SidebarRoutinePhase } from "./sidebar-types";
 
+interface SidebarQuestion {
+  questions?: readonly { question: string }[];
+  formTitle?: string;
+}
+
 export type SidebarAttention =
-  | { type: "prompt"; turnId: string; questions?: readonly { question: string }[] }
+  | ({ type: "prompt"; turnId: string } & SidebarQuestion)
   | { type: "browser-takeover-requested"; request: { turnId: string } };
 
 export interface SidebarApproval {
@@ -116,7 +121,7 @@ function waitingState(
   prompt: SidebarAttention | undefined,
   approval: SidebarApproval | undefined,
 ): SidebarAgentWait | undefined {
-  if (prompt?.type === "prompt") return questionWait(prompt.questions);
+  if (prompt?.type === "prompt") return questionWait(prompt);
   if (prompt?.type === "browser-takeover-requested") return TAKEOVER_WAIT;
   if (approval) return approvalWait(approval);
   return undefined;
@@ -124,8 +129,8 @@ function waitingState(
 
 const TAKEOVER_WAIT: SidebarChannelWait = { kind: "waiting", reason: "takeover", detail: null };
 
-function questionWait(questions: readonly { question: string }[] | undefined): SidebarChannelWait {
-  return { kind: "waiting", reason: "question", detail: questions?.[0]?.question.trim() || null };
+function questionWait({ formTitle, questions }: SidebarQuestion): SidebarChannelWait {
+  return { kind: "waiting", reason: "question", detail: (formTitle || questions?.[0]?.question)?.trim() || null };
 }
 
 function approvalWait(approval: Pick<SidebarApproval, "command" | "reason" | "permissions">): SidebarChannelWait {
@@ -141,7 +146,7 @@ interface SidebarThreadRequest {
 
 interface SidebarChannelWaitsInput {
   channels: readonly Pick<ChannelSummary, "id" | "archived" | "threads">[];
-  prompts: readonly (SidebarThreadRequest & { questions?: readonly { question: string }[] })[];
+  prompts: readonly (SidebarThreadRequest & SidebarQuestion)[];
   takeovers: readonly SidebarThreadRequest[];
   approvals: readonly (SidebarThreadRequest & Pick<SidebarApproval, "command" | "reason">)[];
 }
@@ -159,7 +164,7 @@ export function sidebarChannelWaits(input: SidebarChannelWaitsInput): Record<str
     const channelId = channelByThread.get(threadKey(request.agentId, request.threadId));
     if (channelId && !waits[channelId]) waits[channelId] = wait();
   };
-  for (const prompt of input.prompts) mark(prompt, () => questionWait(prompt.questions));
+  for (const prompt of input.prompts) mark(prompt, () => questionWait(prompt));
   for (const takeover of input.takeovers) mark(takeover, () => TAKEOVER_WAIT);
   for (const approval of input.approvals) mark(approval, () => approvalWait(approval));
   return waits;

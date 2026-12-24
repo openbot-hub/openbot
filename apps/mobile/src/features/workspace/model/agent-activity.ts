@@ -117,7 +117,7 @@ export function reduceAgentActivity(
       ...event.snapshot.pendingPrompts.map((request) => ({
         request,
         reason: "question" as const,
-        detail: questionDetail(request.questions),
+        detail: questionDetail(request),
       })),
     ];
     for (const { request, reason, detail } of waits) {
@@ -203,7 +203,7 @@ export function reduceAgentActivity(
       event.type === "approval"
         ? approvalDetail(event.approval)
         : event.type === "prompt"
-          ? questionDetail(event.questions)
+          ? questionDetail(event)
           : null;
     const previous = current[request.agentId];
     const kept: MobileAgentWait =
@@ -238,8 +238,8 @@ export function reduceAgentActivity(
   return current;
 }
 
-function questionDetail(questions: readonly { question: string }[]): string | null {
-  return questions[0]?.question.trim() || null;
+function questionDetail(prompt: { formTitle?: string; questions: readonly { question: string }[] }): string | null {
+  return (prompt.formTitle || prompt.questions[0]?.question)?.trim() || null;
 }
 
 function approvalDetail(approval: {

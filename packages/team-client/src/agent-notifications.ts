@@ -237,7 +237,7 @@ function notificationSubject(
   preview: AgentNotificationPreview | null,
 ): Omit<AgentNotificationContent, "title"> | null {
   if (event.type === "prompt") {
-    const question = preview && event.questions[0]?.question;
+    const question = preview && (event.formTitle || event.questions[0]?.question);
     const body = (question && plainPreview(preview.redact(question))) || translate("notification.needsInput");
     return { body, agentId: event.agentId, threadId: event.threadId };
   }

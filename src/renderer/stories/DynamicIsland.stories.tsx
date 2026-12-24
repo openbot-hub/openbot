@@ -14,7 +14,7 @@ import { DynamicIslandDisplayComparison } from "./DynamicIslandDisplayComparison
 import { STORY_AGENTS } from "./fixtures";
 
 type Scenario = "idle" | "working" | "chat" | "question" | "approval" | "takeover" | "failed";
-type QuestionVariant = "standard" | "short" | "long" | "multiple" | "typed";
+type QuestionVariant = "standard" | "short" | "long" | "multiple" | "typed" | "form" | "secretForm";
 type WorkingVariant = "single" | "multiple";
 
 interface DynamicIslandDemoProps {
@@ -150,6 +150,25 @@ function questionFixture(variant: QuestionVariant): DynamicIslandPromptItem {
           options: null,
         },
       ],
+    };
+  }
+
+  if (variant === "form" || variant === "secretForm") {
+    const title = variant === "form" ? "Add your home address for the delivery" : "Add your travel card";
+    const labels = variant === "form" ? ["Label", "Full name", "Address"] : ["Label", "Name on card", "Card number"];
+    return {
+      requestId: `vault-${variant}`,
+      agent: AGENT_IDENTITIES[1],
+      title,
+      detail: null,
+      formTitle: title,
+      questions: labels.map((label) => ({
+        id: label,
+        header: label,
+        question: label,
+        isSecret: label === "Card number",
+        options: null,
+      })),
     };
   }
 
@@ -294,7 +313,10 @@ const meta = {
   args: { scenario: "working", defaultState: "compact", onAction: fn() },
   argTypes: {
     scenario: { control: "select", options: SCENARIOS },
-    questionVariant: { control: "select", options: ["standard", "short", "long", "multiple", "typed"] },
+    questionVariant: {
+      control: "select",
+      options: ["standard", "short", "long", "multiple", "typed", "form", "secretForm"],
+    },
     workingVariant: { control: "select", options: ["single", "multiple"] },
     defaultState: { control: "select", options: ["compact", "expanded"] },
   },
@@ -348,6 +370,14 @@ export const InlineReplyQuestion: Story = {
 
 export const InlineReplyTypedQuestion: Story = {
   args: { scenario: "question", questionVariant: "typed", defaultState: "expanded", inlineReply: true },
+};
+
+export const InlineReplyForm: Story = {
+  args: { scenario: "question", questionVariant: "form", defaultState: "expanded", inlineReply: true },
+};
+
+export const SecretForm: Story = {
+  args: { scenario: "question", questionVariant: "secretForm", defaultState: "expanded", inlineReply: true },
 };
 
 export const InlineReplyWorking: Story = {

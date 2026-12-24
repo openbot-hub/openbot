@@ -245,13 +245,15 @@ function collectAttention(
     if (event.type === "prompt") {
       const questions = normalizeQuestions(event.questions, text);
       const question = questions[0];
+      const formTitle = event.formTitle && truncate(event.formTitle, 180);
       items.push({
         mode: "question",
         item: {
           requestId: event.requestId,
           agent: agentIdentity(agent),
-          title: truncate(question?.header || text.questionHeader, 180),
-          detail: truncateNullable(question?.question),
+          title: formTitle || truncate(question?.header || text.questionHeader, 180),
+          detail: formTitle && questions.length > 1 ? null : truncateNullable(question?.question),
+          ...(formTitle ? { formTitle } : {}),
           questions,
         },
       });

@@ -223,6 +223,10 @@ interface PendingPrompt {
   subagent?: true;
 }
 
+function pendingFormTitle({ uiBlock }: PendingPrompt): { formTitle?: string } {
+  return uiBlock?.spec.type === "form" ? { formTitle: uiBlock.spec.title } : {};
+}
+
 function closesForUserMessage(
   pending: PendingPrompt,
   agentId: string,
@@ -1342,6 +1346,7 @@ export class AttentionRegistry {
       threadId: pending.publicThreadId,
       turnId: pending.turnId,
       questions: pending.questions.map(compactRuntimeQuestion),
+      ...pendingFormTitle(pending),
       ...(outlivesTurn(pending) ? { detached: true as const } : {}),
     }));
   }
@@ -3249,6 +3254,7 @@ export class AttentionRegistry {
       agentId,
       turnId,
       questions,
+      ...pendingFormTitle(pending),
       ...(subagent ? { detached: true as const } : {}),
     });
   }

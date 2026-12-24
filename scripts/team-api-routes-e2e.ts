@@ -755,6 +755,11 @@ import {
   withPromptQuestionDetails,
 } from "@openbot/contracts/team-protocol/prompt-detail-v1";
 import {
+  addPromptFormTitles,
+  TEAM_PROMPT_FORM_TITLE_CAPABILITY,
+  withPromptFormTitles,
+} from "@openbot/contracts/team-protocol/prompt-form-title-v1";
+import {
   PROMPT_SUGGESTION_CAPABILITY,
   PROMPT_SUGGESTION_CODECS,
   PROMPT_SUGGESTION_ROUTES,
@@ -2941,6 +2946,7 @@ const fakeAgents: TeamApiAgents = {
         threadId: `thread-ada-${index}`,
         turnId: `turn-ada-${index}`,
         questions: [{ id: "color", header: "Color", question: "Pick a color", isSecret: false, options: null }],
+        ...(index === 4 ? { formTitle: "Choose the brand colors" } : {}),
       })),
       {
         requestId: "prompt-gone",
@@ -12812,6 +12818,66 @@ try {
         restoredEvent?.questions[0]?.options?.length === 2 &&
         !JSON.stringify(otherAgentEvent).includes("echo hello"),
       { plainEvent, restored: restoredEvent?.questions[0] ?? null },
+    );
+  }
+
+  {
+    check(
+      "prompt-form-title-v1 is a protocol 10 capability only",
+      !teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9).includes(TEAM_PROMPT_FORM_TITLE_CAPABILITY) &&
+        teamCapabilitiesForProtocol(TEAM_PROTOCOL_V10).includes(TEAM_PROMPT_FORM_TITLE_CAPABILITY),
+    );
+    const formTitle = "Add your travel card";
+    const question = {
+      requestId: "question-1",
+      agentId: "agent-ada",
+      threadId: "thread-agent-ada",
+      turnId: "turn-1",
+      questions: [{ id: "label", header: "Label", question: "Label", isSecret: false, options: null }],
+    };
+    const form = { ...question, requestId: "form-1", formTitle };
+    const snapshot = {
+      agents: [],
+      activeTurns: [],
+      work: [],
+      latestMessages: [],
+      attentionComplete: true,
+      pendingPrompts: [question, form],
+      pendingApprovals: [],
+      pendingBrowserTakeovers: [],
+      failedTurns: [],
+    };
+    const overWire = (event: AgentEvent) => {
+      const plain = encodeTeamProtocolV8BaseCurrentEvent(event, {}) ?? "";
+      const read = (encoded: string) => {
+        const wire = JSON.parse(encoded);
+        const decoded = decodeTeamProtocolV8BaseCurrentEvent(wire);
+        if (decoded.kind !== "known") return null;
+        addPromptFormTitles(decoded.event, wire);
+        if (decoded.event.type === "prompt") return [decoded.event.formTitle ?? null];
+        return decoded.event.type === "runtime-snapshot"
+          ? decoded.event.snapshot.pendingPrompts.map((prompt) => prompt.formTitle ?? null)
+          : null;
+      };
+      return { plain, older: read(plain), current: read(withPromptFormTitles(plain, event)) };
+    };
+    const formEvent = overWire({ type: "prompt", ...form });
+    const snapshotEvent = overWire({ type: "runtime-snapshot", snapshot });
+    check(
+      "a prompt event and a runtime snapshot carry the title of a form with prompt-form-title-v1, and only for that prompt",
+      isDeepStrictEqual(formEvent.current, [formTitle]) && isDeepStrictEqual(snapshotEvent.current, [null, formTitle]),
+      { formEvent, snapshotEvent },
+    );
+    const questionEvent: AgentEvent = { type: "prompt", ...question };
+    const plainQuestion = encodeTeamProtocolV8BaseCurrentEvent(questionEvent, {}) ?? "";
+    check(
+      "a peer without prompt-form-title-v1 reads the prompt as before, and a question without a form title keeps its bytes",
+      !formEvent.plain.includes(formTitle) &&
+        isDeepStrictEqual(formEvent.older, [null]) &&
+        !snapshotEvent.plain.includes(formTitle) &&
+        isDeepStrictEqual(snapshotEvent.older, [null, null]) &&
+        withPromptFormTitles(plainQuestion, questionEvent) === plainQuestion,
+      { formEvent, snapshotEvent },
     );
   }
 
@@ -27083,6 +27149,20 @@ try {
         prompts.every((prompt) => field(prompt, "agentId") === "agent-ada") &&
         field(prompts[4], "requestId") === "prompt-ada-4",
       { status: listed.status, prompts: prompts.length },
+    );
+    const titled = await call("POST", PENDING_PROMPTS_ROUTES.list, {
+      token: bobToken,
+      protocol: TEAM_PROTOCOL_V10,
+      capabilities: [PENDING_PROMPTS_CAPABILITY, TEAM_PROMPT_FORM_TITLE_CAPABILITY],
+      json: {},
+    });
+    const formTitles = (body: Json | undefined) =>
+      list(field(body, "prompts")).map((prompt) => field(prompt, "formTitle") ?? null);
+    check(
+      "the list of open questions carries the title of a form only with prompt-form-title-v1",
+      isDeepStrictEqual(formTitles(titled.body), [null, null, null, null, "Choose the brand colors"]) &&
+        isDeepStrictEqual(formTitles(listed.body), [null, null, null, null, null]),
+      [summary(titled), summary(listed)],
     );
     largePendingPrompts = true;
     const large = await call("POST", PENDING_PROMPTS_ROUTES.list, { token: bobToken, ...v10, json: {} });

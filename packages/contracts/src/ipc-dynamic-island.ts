@@ -89,6 +89,7 @@ export interface DynamicIslandPromptItem {
   agent: DynamicIslandAgentIdentity;
   title: string;
   detail: string | null;
+  formTitle?: string;
   questions: DynamicIslandQuestionItem[];
 }
 
@@ -364,6 +365,7 @@ function isPromptItem(value: unknown): value is DynamicIslandPromptItem {
     isAgentIdentity(value.agent) &&
     isShortString(value.title, 180) &&
     isNullableShortString(value.detail, 600) &&
+    (value.formTitle === undefined || isShortString(value.formTitle, 180)) &&
     Array.isArray(value.questions) &&
     value.questions.length <= INPUT_LIMITS.promptQuestions &&
     value.questions.every(isQuestionItem)

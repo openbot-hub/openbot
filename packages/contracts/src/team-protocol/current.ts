@@ -283,6 +283,7 @@ import { TEAM_PROMPT_ANSWERED_BY_CAPABILITY } from "./prompt-answered-by-v1";
 import { PROMPT_CACHE_TTL_CAPABILITY, PROMPT_CACHE_TTL_PI_CAPABILITY } from "./prompt-cache-ttl-v1";
 import { TEAM_PROMPT_CLOSE_REASON_CAPABILITY } from "./prompt-close-reason-v1";
 import { TEAM_PROMPT_DETAIL_CAPABILITY } from "./prompt-detail-v1";
+import { TEAM_PROMPT_FORM_TITLE_CAPABILITY } from "./prompt-form-title-v1";
 import { TEAM_PROMPT_MULTI_SELECT_CAPABILITY } from "./prompt-multi-select-v1";
 import { PROMPT_SUGGESTION_CAPABILITY } from "./prompt-suggestion-v1";
 import { PROVIDER_ACCOUNT_CODE_CAPABILITY } from "./provider-account-code-v1";
@@ -763,6 +764,7 @@ export {
   TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
   TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
   TEAM_PROMPT_DETAIL_CAPABILITY,
+  TEAM_PROMPT_FORM_TITLE_CAPABILITY,
   TEAM_PROMPT_MULTI_SELECT_CAPABILITY,
   TEAM_REASONING_EFFORTS_CAPABILITY,
   TEAM_SUBAGENTS_CAPABILITY,
@@ -1337,6 +1339,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [LIVE_VOICE_LANGUAGES_CAPABILITY, V10],
   [HOST_VOICE_LANGUAGE_CAPABILITY, V10],
   [USAGE_REFRESH_CAPABILITY, V10],
+  [TEAM_PROMPT_FORM_TITLE_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

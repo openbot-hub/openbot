@@ -233,7 +233,7 @@ function RoutineRunRow({
       setOpening(false);
     }
   };
-  const question = prompt?.question && !prompt.isSecret ? prompt.question : null;
+  const question = pending?.formTitle ?? (prompt?.question && !prompt.isSecret ? prompt.question : null);
   const progress = running && !needsAttention ? task?.progress : null;
   const answer = message.event === "succeeded" || message.event === "failed" ? details?.answer : undefined;
   const canOpen = available && !!taskId;

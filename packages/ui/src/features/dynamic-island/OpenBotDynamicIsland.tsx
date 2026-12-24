@@ -1353,11 +1353,15 @@ function QuestionContent(props: {
       ? `${props.serverId}:${props.item.agent.id}:${String(props.item.requestId)}:${question.id}`
       : undefined;
   };
-  const questionText = () => currentQuestion()?.question ?? props.item.detail ?? props.item.title;
+  const answersHere = () => directAnswerAvailable() || typedAnswerAvailable();
+  const questionText = () =>
+    props.item.formTitle ?? currentQuestion()?.question ?? props.item.detail ?? props.item.title;
+  const questionDetail = () =>
+    props.item.formTitle && answersHere() ? currentQuestion()?.question : currentQuestion()?.detail;
   const hasRoomForLongQuestion = () => {
     const question = currentQuestion();
     const optionRows = directAnswerAvailable() ? (question?.options?.length ?? 0) : 0;
-    return optionRows + (question?.detail ? 1 : 0) < ROWS_THAT_FILL_THE_QUESTION_CARD;
+    return optionRows + (questionDetail() ? 1 : 0) < ROWS_THAT_FILL_THE_QUESTION_CARD;
   };
   const choosingSeveral = () => directAnswerAvailable() && currentQuestion()?.multiSelect === true;
   const pickedLabels = (question: DynamicIslandQuestionItem): string[] => {
@@ -1404,7 +1408,7 @@ function QuestionContent(props: {
   }
 
   async function submitAnswer(question: DynamicIslandQuestionItem, answer: string[]): Promise<boolean> {
-    if (!(directAnswerAvailable() || typedAnswerAvailable()) || pendingAnswer) return false;
+    if (!answersHere() || pendingAnswer) return false;
     const submission = Symbol();
     pendingAnswer = submission;
     const nextAnswers = { ...answers(), [question.id]: answer };
@@ -1500,14 +1504,14 @@ function QuestionContent(props: {
       />
       <div class="dynamic-island-surface-question-body" data-island-motion-content>
         <div ref={questionStep} class="dynamic-island-surface-question-step">
-          <Show when={currentQuestion()?.detail}>
+          <Show when={questionDetail()}>
             {(detail) => (
               <ScrollEdges axis="y" class="dynamic-island-surface-question-detail">
                 <p>{detail()}</p>
               </ScrollEdges>
             )}
           </Show>
-          <Show keyed when={directAnswerAvailable() || typedAnswerAvailable() ? answerFieldKey() : undefined}>
+          <Show keyed when={answersHere() ? answerFieldKey() : undefined}>
             {(_questionId) => (
               <ScrollEdges axis="y" class="dynamic-island-surface-question-choices">
                 <div>

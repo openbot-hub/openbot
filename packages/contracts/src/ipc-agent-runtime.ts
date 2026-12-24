@@ -233,6 +233,7 @@ export interface AgentRuntimeSnapshot {
     threadId: string;
     turnId: string;
     questions: AgentRuntimePromptQuestion[];
+    formTitle?: string;
     detached?: true;
   }>;
   pendingApprovals: AgentRuntimeApproval[];
@@ -392,6 +393,7 @@ export function isRuntimePrompt(value: unknown): value is AgentRuntimePrompt {
     Array.isArray(value.questions) &&
     value.questions.length <= INPUT_LIMITS.promptQuestions &&
     value.questions.every(isRuntimePromptQuestion) &&
+    (value.formTitle === undefined || isBoundedString(value.formTitle, AGENT_RUNTIME_TEXT_LIMIT)) &&
     (value.detached === undefined || value.detached === true)
   );
 }

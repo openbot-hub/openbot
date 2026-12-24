@@ -1393,6 +1393,18 @@ and phone) and, on desktop, `remote-server-http.ts`, `remote-server-event-stream
 `INPUT_LIMITS.promptQuestion` characters. A client or a host without the capability sends and shows the
 question as before. The iPhone app shows the detail under the question in the question card.
 
+### Prompt form title
+
+`prompt-form-title-v1` (protocol 10) carries `formTitle`, the title of a `form` card, on the open prompt
+(see `team-protocol/prompt-form-title-v1.ts`). The fallback questions of a form are its fields, so without
+the title a notification shows the first field, such as "Label". The host sets it only for a `form` card:
+the questions of the other cards already hold the title. The frozen codecs leave it out. The host adds it
+back, and each client copies it, for the same agent, thread, turn and `requestId`, in a `prompt` event, a
+`pendingPrompts` item of a `runtime-snapshot` event and an item of the `pending-prompts-v1` list. Desktop
+notifications, phone notifications, the Dynamic Island, the Live Activity and the agent lists show it. A
+notification redacts it as it redacts a question. It holds no field value. Without the capability a client
+shows the first field as before.
+
 ### Prompt close reason
 
 `prompt-close-reason-v1` (protocol 10) carries `closedBy: "message"` on the `cancelled` resolution of an

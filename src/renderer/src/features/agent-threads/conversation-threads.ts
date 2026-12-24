@@ -245,11 +245,12 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
           }
           const details = () => routineRunDetails(tasks.conversation(task.id)?.messages ?? [], run.runId);
           const request = active && input.canChat ? taskWaitsFor(task, { approvals, prompts, takeovers }) : undefined;
-          const prompt = request === "question" ? ofTaskThread(task, prompts)?.questions[0] : undefined;
+          const prompt = request === "question" ? ofTaskThread(task, prompts) : undefined;
+          const question = prompt?.questions[0];
           return {
             progress: active ? task.progress?.trim() : undefined,
             request,
-            question: prompt?.isSecret ? undefined : prompt?.question,
+            question: prompt?.formTitle ?? (question?.isSecret ? undefined : question?.question),
             details,
             onExpand: () => {
               if (!tasks.conversation(task.id)) tasks.openTask(agentId, task.id, false);
