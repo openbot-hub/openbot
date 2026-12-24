@@ -468,7 +468,11 @@ export function providerAccountIdForEmail(rows: readonly ProviderAccountStatus[]
   const wanted = email.trim().toLowerCase();
   const matches = (rows ?? []).filter((account) => account.email?.trim().toLowerCase() === wanted);
   const [match, ...others] = matches;
-  if (!match) throw new Error("No account of this provider has this email. Ask the user which account to use.");
+  if (!match) {
+    throw new Error(
+      "No account of this provider has this email. Pass provider for an account of another provider, or ask the user which account to use.",
+    );
+  }
   if (others.length > 0) {
     throw new Error("More than one account of this provider has this email. Ask the user which one to use.");
   }

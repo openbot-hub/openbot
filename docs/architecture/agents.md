@@ -2656,9 +2656,10 @@ chat, the card has only each provider's own sign-in and the accounts that this a
 when it saves the card, not again when a member gets access later.
 `update_profile` takes the
 agent's `providerAccountId`, or `providerAccountEmail` when the user names the account by its email:
-OpenBot finds the account of the agent's provider with that email on this computer, so the saved
-emails do not go to the model. No match, more than one match, or both fields is an error that
-changes nothing. It also takes the agent's `backupModels` (`automatic` and an `order` of provider, model,
+OpenBot finds the account with that email on this computer, so the saved emails do not go to the
+model. It looks in the accounts of `provider`, or of the agent's provider when the call has no
+`provider`. No match, more than one match, both fields, or a model of a different provider is an
+error that changes nothing. It also takes the agent's `backupModels` (`automatic` and an `order` of provider, model,
 account and an optional reasoning effort), the same choices that the settings page offers. OpenBot checks each backup model and
 account against the lists before it writes, and the agent service checks the primary account; an
 account change, like a provider change, waits until the agent is idle. These changes apply at once,

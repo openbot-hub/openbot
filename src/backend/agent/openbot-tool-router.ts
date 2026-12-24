@@ -5531,10 +5531,11 @@ export class OpenBotToolRouter {
       if (isStudioProject(target) && fields.description !== undefined && !isGameStudioProfile(fields.description)) {
         return openBotToolFailure("Keep the description of an App Studio project. You can change its name.");
       }
+      const emailProvider = provider ?? target.provider;
       const providerAccountId =
         providerAccountEmail === undefined
           ? requestedAccountId
-          : providerAccountIdForEmail(this.#hooks.providerAccounts(provider ?? target.provider), providerAccountEmail);
+          : providerAccountIdForEmail(this.#hooks.providerAccounts(emailProvider), providerAccountEmail);
       const accountFor = (ownProvider: AgentProvider) => requestedAccount(target, ownProvider, providerAccountId);
       const statuses = this.#hooks.providerStatuses();
       const endpoints = () => this.#hooks.customEndpoints();
@@ -5548,6 +5549,9 @@ export class OpenBotToolRouter {
       );
       requireRunnableChange(target, runtime, statuses);
       const ownProvider = runtime.provider ?? target.provider;
+      if (providerAccountEmail !== undefined && ownProvider !== emailProvider) {
+        throw new Error("This model is of another provider. Pass provider with providerAccountEmail.");
+      }
       const queued =
         runtime.provider === undefined &&
         runtime.model === undefined &&
