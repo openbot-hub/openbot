@@ -160,6 +160,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Usa",
   "settings.externalLinks.fallback.title": "Impossibile aprire {name}",
   "settings.externalLinks.fallback.description": "Il link si è aperto nel browser predefinito.",
+  "settings.linkSource.title": "Comunica ai siti che arrivi da OpenBot",
+  "settings.linkSource.description": "Aggiunge utm_source=openbot ai link web che apri da una chat.",
   "settings.sendShortcut.title": "Scorciatoia per inviare",
   "settings.sendShortcut.description":
     "Scegli i tasti per inviare un messaggio su questo dispositivo e in questo browser.",
@@ -179,7 +181,7 @@ export const messages = {
     "Mostra Reagisci, Rispondi e Altro accanto a un messaggio e l’ora tra i messaggi. Se disattivato, tutte le azioni e l’ora compaiono sotto ogni messaggio.",
   "settings.busyMessage.title": "Indirizza un agente mentre lavora",
   "settings.busyMessage.description":
-    "I nuovi messaggi entrano nel lavoro in corso dell’agente, senza passare dalla coda. Gli agenti che non ne sono capaci tengono i nuovi messaggi in coda.",
+    "I nuovi messaggi entrano nel lavoro in corso dell’agente, senza passare dalla coda. Gli agenti che non ne sono capaci tengono i nuovi messaggi in coda. Mentre l’agente lavora alla richiesta di un altro agente, il tuo messaggio resta in coda.",
   "settings.agentDefaults.title": "Predefiniti",
   "settings.agentDefaults.description":
     "Gli agenti seguono queste impostazioni, a meno che tu non le cambi per un agente.",
@@ -423,11 +425,14 @@ export const messages = {
   "settings.notch.xwayland.title": "Riavvio necessario",
   "settings.notch.xwayland.description":
     "Su Wayland, OpenBot deve usare XWayland per mostrare la Dynamic Island sopra le altre app. Fino ad allora, l’isola non appare.",
+  "settings.notch.xwayland.unsupportedTitle": "Non visibile su questo desktop",
   "settings.notch.xwayland.unsupported":
     "Su questo desktop Wayland, la Dynamic Island non può apparire sopra le altre app.",
   "settings.notch.xwayland.restart": "Riavvia",
   "settings.notch.idle.title": "Mostra l’isola inattiva",
   "settings.notch.idle.description": "Mostra il logo e il saluto di OpenBot quando nessuno stato è attivo.",
+  "settings.notch.idle.descriptionNotch":
+    "Mostra il logo e il saluto di OpenBot quando nessuno stato è attivo. Su un display con notch, porta il puntatore sul notch per vederli.",
   "settings.notch.displays.title": "Mostra sui display aggiuntivi",
   "settings.notch.displays.description": "Mostra la Dynamic Island sui display esterni collegati.",
   "settings.notch.haptics.title": "Risposta tattile",
@@ -992,6 +997,10 @@ export const messages = {
   "settings.voice.talkKey.recording": "Premi la combinazione di tasti",
   "settings.voice.talkKey.refused": "Aggiungi ancora un tasto",
   "settings.voice.talkKey.reset": "Reimposta",
+  "settings.voice.talkKey.typesNote":
+    "Questo tasto scrive testo. Non inizia a registrare la voce mentre il cursore è in una casella di testo. Aggiungi ancora un tasto, come Ctrl, o reimpostalo.",
+  "settings.voice.talkKey.pressesNote":
+    "Questo tasto scrive testo e preme i pulsanti. Non inizia a registrare la voce mentre il cursore è in una casella di testo o su un pulsante. Aggiungi ancora un tasto, come Ctrl, o reimpostalo.",
   "settings.tab.keyboard.title": "Tastiera",
   "settings.tab.keyboard.description": "Modifica le scorciatoie da tastiera su questo dispositivo.",
   "settings.tab.readAloud.title": "Lettura ad alta voce",
@@ -1097,7 +1106,7 @@ export const messages = {
     "Lomasub-open riconosce solo il tailandese. Per impostare una lingua, usa Whisper, Cohere o ElevenLabs.",
   "settings.voice.languages.title": "Lingue preferite",
   "settings.voice.languages.description":
-    "I modelli che conoscono bene queste lingue compaiono per primi, come suggeriti.",
+    "I modelli che conoscono bene queste lingue compaiono per primi, come suggeriti. Anche la voce dal vivo di Codex si aspetta di sentire queste lingue.",
   "settings.voice.languages.edit": "Modifica lingue preferite",
   "settings.voice.languages.dialogDescription":
     "OpenBot suggerisce i modelli vocali che conoscono meglio queste lingue.",

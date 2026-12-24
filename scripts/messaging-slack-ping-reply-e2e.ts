@@ -14,6 +14,7 @@ import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { type MessagingCredentials, MessagingService } from "../src/backend/messaging/messaging-service";
+import type { MessagingLink } from "../src/backend/messaging/messaging-store";
 import type {
   MessagingAdapter,
   MessagingDriver,
@@ -288,6 +289,7 @@ try {
   );
   let thread = "";
   let dropped = "";
+  let statusLink: MessagingLink | null = null;
 
   await step("Slack translates the status and keeps a matching answer unchanged", async () => {
     const input = event("app_mention", MENTIONER, undefined, `<@${BOT}> status test`);
@@ -296,6 +298,7 @@ try {
     const request = await waitFor("a Slack request", () => delivery(key));
     const link = agents.messaging.store.linkByKey(record.connectionId, CHANNEL, input.threadKey);
     assert.ok(link);
+    statusLink = link;
     const turn = { agentId: link.agentId, threadId: link.threadId, turnId: "status-test" };
     const scope = Effect.runSync(Scope.make());
     await runCauseEffect(mailbox.markStarting(request.delivery.id));
@@ -319,6 +322,37 @@ try {
       calls.find((call) => call.method === "postAnswer" && call.text === answer),
     );
     return { working, answer };
+  });
+
+  await step("a quiet wake after background work posts nothing in the linked thread (#37414)", async () => {
+    assert.ok(statusLink);
+    const { agentId, threadId } = statusLink;
+    const scope = Effect.runSync(Scope.make());
+    const noAnswer = sourceTranslateFor("pt")("status.messaging.noAnswer");
+    const wake = async (turnId: string, quiet: boolean) => {
+      const turn = { agentId, threadId, turnId };
+      const before = calls.length;
+      const since = () => calls.slice(before);
+      agents.messaging.event({ type: "turn-started", ...turn, origin: "unknown" }, scope);
+      const working = sourceTranslateFor("pt")("status.messaging.working");
+      await waitFor("the wake's status", () => since().find((call) => call.text === working));
+      agents.messaging.event(
+        { type: "turn-completed", ...turn, status: "completed", origin: "unknown", ...(quiet ? { quiet } : {}) },
+        scope,
+      );
+      await waitFor("the end of the wake", () =>
+        since().find((call) => call.method === "remove" || call.text === noAnswer),
+      );
+      return since().map(({ method, text }) => (text === undefined ? method : `${method}: ${text}`));
+    };
+    const quiet = await wake("quiet-wake", true);
+    assert.ok(quiet.includes("remove") && !quiet.some((call) => call.includes(noAnswer)), JSON.stringify(quiet));
+    const shown = await wake("wake-with-no-answer", false);
+    assert.ok(
+      shown.some((call) => call.includes(noAnswer)),
+      JSON.stringify(shown),
+    );
+    return { quiet, shown };
   });
 
   await step("an approval answered on the host while its Slack post is on the way shows as answered", async () => {

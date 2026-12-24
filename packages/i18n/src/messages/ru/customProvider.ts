@@ -290,6 +290,8 @@ export const messages = {
   "customProvider.list.apiKeySaved": "Ключ API сохранён",
 
   "customProvider.list.runsOn": "Работает через {name}",
+  "customProvider.list.tooManyModels":
+    "Максимальное число моделей в эндпоинте: {max}. Измените этот эндпоинт и удалите ненужные модели.",
   "customProvider.list.editLabel": "Изменить: {name}",
   "customProvider.list.deleteLabel": "Удалить {name}",
   "customProvider.list.confirmTitle": "Удалить {name}?",
@@ -301,4 +303,12 @@ export const messages = {
     "OpenBot не может прочитать этот сохранённый эндпоинт, поэтому агенты не могут использовать его модели. Удалите его и добавьте снова.",
   "customProvider.unreadable.confirmDescription":
     "Сохранённые адрес, модели и ключ API будут удалены. Это действие нельзя отменить.",
+  "customProvider.unreadableList.title": "Не удаётся прочитать сохранённые эндпоинты",
+  "customProvider.unreadableList.description":
+    "OpenBot не может прочитать файл с сохранёнными эндпоинтами, поэтому агенты не могут использовать их модели. Начните новый список, затем добавьте эндпоинты снова. OpenBot сохранит старый файл.",
+  "customProvider.unreadableList.start": "Начать новый список",
+  "customProvider.unreadableList.confirmTitle": "Начать новый список?",
+  "customProvider.unreadableList.confirmDescription":
+    "Новый список пуст, поэтому эндпоинты и их ключи API нужно добавить снова. OpenBot сохранит старый файл.",
+  "customProvider.unreadableList.failed": "Не удалось начать новый список.",
 } as const satisfies PartialTranslation<typeof source>;

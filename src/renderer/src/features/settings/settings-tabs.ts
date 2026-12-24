@@ -47,6 +47,7 @@ type SettingsRow = {
   searchKeys?: readonly AppTextKey[];
   macOS?: boolean;
   windows?: boolean;
+  linux?: false;
 };
 
 export function settingsRowShown(
@@ -56,6 +57,7 @@ export function settingsRowShown(
 ): boolean {
   if (row.titleKey === "chat.meet.modelSection" && !meetEnabled) return false;
   if (row.titleKey === SHORTCUT_TITLES.askScreen && !screenShortcut.available()) return false;
+  if (row.linux === false && platform === "linux") return false;
   if (row.windows !== undefined && row.windows !== (platform === "win32")) return false;
   return row.macOS === undefined || row.macOS === (platform === "darwin");
 }
@@ -86,6 +88,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         descriptionKey: "settings.compactMessageActions.description",
       },
       { titleKey: "settings.externalLinks.title", descriptionKey: "settings.externalLinks.description" },
+      { titleKey: "settings.linkSource.title", descriptionKey: "settings.linkSource.description" },
       { titleKey: "settings.analytics.title", descriptionKey: "settings.analytics.description" },
     ],
   },
@@ -153,11 +156,11 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "followUps.list", searchKeys: ["followUps.reminders"] },
       {
         titleKey: "followUps.alerts",
-        searchKeys: ["followUps.alertsTab", "followUps.contactFrom", "followUps.contactTo"],
+        searchKeys: ["followUps.alertsTab", "followUps.contactFrom", "followUps.contactTo", "followUps.attention"],
       },
       {
         titleKey: "followUps.sources",
-        searchKeys: ["followUps.email", "followUps.github", "followUps.data", "followUps.forget"],
+        searchKeys: ["followUps.email", "followUps.calendar", "followUps.github", "followUps.data", "followUps.forget"],
       },
     ],
   },
@@ -272,8 +275,12 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.keepRunning.title", descriptionKey: "settings.keepRunning.description", macOS: false },
       { titleKey: "settings.menuBar.title", descriptionKey: "settings.menuBar.description", macOS: true },
       { titleKey: "settings.showInDock.title", descriptionKey: "settings.showInDock.description", macOS: true },
-      { titleKey: "settings.keepAwake.title", descriptionKey: "settings.keepAwake.description" },
-      { titleKey: "settings.keepAwakeOnBattery.title", descriptionKey: "settings.keepAwakeOnBattery.description" },
+      { titleKey: "settings.keepAwake.title", descriptionKey: "settings.keepAwake.description", linux: false },
+      {
+        titleKey: "settings.keepAwakeOnBattery.title",
+        descriptionKey: "settings.keepAwakeOnBattery.description",
+        linux: false,
+      },
       { titleKey: "settings.useGpu.title", descriptionKey: "settings.useGpu.description", windows: true },
     ],
   },
@@ -290,7 +297,8 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         descriptionKey: "settings.notch.show.description",
         macOS: false,
       },
-      { titleKey: "settings.notch.idle.title", descriptionKey: "settings.notch.idle.description" },
+      { titleKey: "settings.notch.idle.title", descriptionKey: "settings.notch.idle.descriptionNotch", macOS: true },
+      { titleKey: "settings.notch.idle.title", descriptionKey: "settings.notch.idle.description", macOS: false },
       { titleKey: "settings.notch.displays.title", descriptionKey: "settings.notch.displays.description" },
       { titleKey: "settings.notch.haptics.title", descriptionKey: "settings.notch.haptics.description", macOS: true },
       { titleKey: "settings.notch.servers.title", descriptionKey: "settings.notch.servers.description" },

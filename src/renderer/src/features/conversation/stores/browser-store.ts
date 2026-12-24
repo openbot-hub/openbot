@@ -8,6 +8,7 @@ import type { AgentProfile } from "@openbot/ui/data";
 import { BROWSER_NEW_TAB_URL, browserAddressUrl } from "@openbot/ui/features/browser/browser-suggestions";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
+import { isBrowserPageKeptOpen } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { actionToast } from "../../../action-toast";
 import { desktopAnalytics } from "../../../analytics";
@@ -29,6 +30,8 @@ export interface BrowserTakeoverPreviewState {
 }
 
 export interface BrowserTakeoverResolutionState {
+  agentId: string;
+  turnId: string;
   decision: "complete" | "cancel";
   tab: BrowserTab | undefined;
   preview: BrowserPreview | null;
@@ -104,6 +107,10 @@ export interface BrowserStoreDeps {
   setTakeoverPageRequest: (request: null) => void;
   setComposerError: (error: string | null, targetOverride?: ConversationTarget, cause?: unknown) => void;
   panels: BrowserPanels;
+}
+
+function browserPageError(error: unknown, title: string): string {
+  return isBrowserPageKeptOpen(error) ? currentText().errorMessage(error, title) : title;
 }
 
 export function createBrowserStore(deps: BrowserStoreDeps) {
@@ -287,6 +294,8 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     const request = deps.props.browserTakeover;
     if (!request) return false;
     const resolution = {
+      agentId: request.agentId,
+      turnId: request.turnId,
       decision,
       tab: browserTakeoverTab(),
       preview: browserTakeoverPreview().preview,
@@ -442,6 +451,17 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
             windowOpen: false,
             error: currentText().errorMessage(error, currentText().t("browser.signIn.failed")),
           }),
+      );
+  }
+
+  function restartLocalSignIn(tabId: string) {
+    updateLocalSignIn(tabId, { error: undefined });
+    void conversationPort()
+      .browser.restartLocalSignIn(tabId)
+      .catch((error: unknown) =>
+        updateLocalSignIn(tabId, {
+          error: currentText().errorMessage(error, currentText().t("browser.signIn.failed")),
+        }),
       );
   }
 
@@ -648,7 +668,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       await conversationRuntime(deps.props).browser.reload(tabId);
       analytics.track("browser_action", { action: "reload", result: "succeeded" });
     } catch (error) {
-      deps.setComposerError(currentText().t("browser.error.reloadTab"), target, error);
+      deps.setComposerError(browserPageError(error, currentText().t("browser.error.reloadTab")), target, error);
       analytics.track("browser_action", {
         action: "reload",
         result: "failed",
@@ -701,6 +721,10 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     }
   }
 
+  async function clearBrowserSiteData(tabId: string, origin: string) {
+    await conversationRuntime(deps.props).browser.clearSiteData({ tabId, origin });
+  }
+
   async function answerBrowserHttpSignIn(tabId: string, answer: { username: string; password: string } | null) {
     await conversationRuntime(deps.props).browser.answerHttpSignIn(
       answer ? { tabId, username: answer.username, password: answer.password } : { tabId, cancel: true },
@@ -721,7 +745,10 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       await conversationRuntime(deps.props).browser.navigate({ tabId, direction });
     } catch (error) {
       deps.setComposerError(
-        currentText().t(direction === "back" ? "browser.error.navigateBack" : "browser.error.navigateForward"),
+        browserPageError(
+          error,
+          currentText().t(direction === "back" ? "browser.error.navigateBack" : "browser.error.navigateForward"),
+        ),
         target,
         error,
       );
@@ -976,6 +1003,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       blockedTakeover: blockedTakeoverSignIn,
       needsDesktopForTakeover: takeoverNeedsDesktopSignIn,
       reopen: openLocalSignInWindow,
+      restart: restartLocalSignIn,
       finish: finishLocalSignIn,
       cancel: cancelLocalSignIn,
     },
@@ -991,6 +1019,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     browserTabOwner,
     reloadBrowserTab,
     stopBrowserTab,
+    clearBrowserSiteData,
     answerBrowserPermission,
     permissionAnswerPending,
     answerBrowserHttpSignIn,

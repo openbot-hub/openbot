@@ -36,7 +36,7 @@ const SIGNAL_HOME = {
   ],
 };
 const MAX_CACHE_JSON = 6 * 1024 * 1024;
-const FORMAT_ONE_COMMIT = "36f908b57e~1";
+const FORMAT_ONE_COMMIT = "9808f168b7e470c1025cda2d2b765f27f6bd5e83";
 const require = createRequire(import.meta.url);
 const logger = createOpenBotLogger("mobile-workspace-cache-e2e");
 

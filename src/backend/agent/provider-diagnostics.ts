@@ -1,6 +1,6 @@
 import { sourceText } from "@openbot/i18n/source";
 import type { CauseCode } from "@openbot/telemetry";
-import { getString } from "../protocol";
+import { getString, isRecord } from "../protocol";
 
 export function isMcpSubsystemDiagnostic(message: string): boolean {
   if (/openbot/i.test(message)) return false;
@@ -8,19 +8,45 @@ export function isMcpSubsystemDiagnostic(message: string): boolean {
 }
 
 export function isMcpSignInDiagnostic(message: string): boolean {
-  return /\bAuth ?Required\b|\bunauthori[sz]ed\b|\bnot (?:authenticated|logged in)\b|\b(?:HTTP|status(?:\s+code)?)\W{0,3}401\b/i.test(
-    message,
+  return (
+    message.includes(sourceText("error.backend.mcpSignInRequired")) ||
+    /\bAuth ?Required\b|\bunauthori[sz]ed\b|\bnot (?:authenticated|logged in)\b|\b(?:HTTP|status(?:\s+code)?)\W{0,3}401\b/i.test(
+      message,
+    )
   );
+}
+
+const MCP_START_STEP = String.raw`(?:start|spawn|launch|initiali[sz]e|list (?:MCP )?tools|connect to (?:the )?(?:MCP )?server)`;
+
+const MCP_START_FAILURE = [
+  /\bworker quit with (?:fatal|join error|reason):/i,
+  new RegExp(String.raw`\b(?:(?:failed|unable) to|could not|cannot|can't) ${MCP_START_STEP}\b`, "i"),
+  /\bspawn \S+ ENOENT\b/,
+  /\b(?:handshake|initiali[sz]e)(?:[ _](?:request|response))?[ _](?:failed|error|timed out)\b/i,
+  /\bconnection closed:\s*initiali[sz]e\b/i,
+  /\berror connecting to (?:the )?(?:MCP )?server\b/i,
+  /\bMCP server (['"`]).+?\1 (?:connection failed|failed initial (?:connection|authentication))\b/i,
+  /\bMCP connect failed for\b/i,
+  /\bserver (?:was )?(?:not|never) started\b|\bserver did not start\b/i,
+  /\bsetup timed out\b/i,
+];
+
+const TOOL_RESULT_MARKER = /\breturned an error\b/i;
+
+export function isMcpStartFailureDiagnostic(message: string): boolean {
+  const beforeToolResult = message.split(TOOL_RESULT_MARKER, 1)[0] ?? message;
+  return isMcpSignInDiagnostic(message) || MCP_START_FAILURE.some((pattern) => pattern.test(beforeToolResult));
 }
 
 export function isMcpSessionClosingDiagnostic(message: string): boolean {
   return /\bsession is closing \(process scope already reclaimed\)/u.test(message);
 }
 
-export type McpProviderFailureKind = "sign_in" | "timeout" | "unavailable" | "unreachable" | "failed";
+export type McpProviderFailureKind = "sign_in" | "rate_limit" | "timeout" | "unavailable" | "unreachable" | "failed";
 
 export function mcpProviderFailureKind(message: string): McpProviderFailureKind {
   if (isMcpSignInDiagnostic(message)) return "sign_in";
+  if (isMcpRateLimitDiagnostic(message)) return "rate_limit";
   if (isMcpTimeoutDiagnostic(message)) return "timeout";
   if (isMcpUnavailableDiagnostic(message)) return "unavailable";
   return isMcpUnreachableDiagnostic(message) ? "unreachable" : "failed";
@@ -28,11 +54,18 @@ export function mcpProviderFailureKind(message: string): McpProviderFailureKind 
 
 export const MCP_PROVIDER_FAILURE_TEXT = {
   sign_in: "error.backend.mcpServerSignInForProvider",
+  rate_limit: "error.backend.mcpServerRateLimitedInProvider",
   timeout: "error.backend.mcpServerTimedOutInProvider",
   unavailable: "error.backend.mcpServerUnavailableInProvider",
   unreachable: "error.backend.mcpServerUnreachableInProvider",
   failed: "error.backend.mcpServerFailedInProvider",
 } as const;
+
+function isMcpRateLimitDiagnostic(message: string): boolean {
+  return /\b(?:HTTP|status(?:\s+code)?)\W{0,3}429\b|\btoo many requests\b|\brate[- ]?limits? (?:exceeded|reached)\b|\brate[- ]?limited\b/i.test(
+    message,
+  );
+}
 
 function isMcpTimeoutDiagnostic(message: string): boolean {
   return /\btimed out\b|\bdeadline has elapsed\b/i.test(message);
@@ -273,10 +306,14 @@ function googleResetDelayMs(message: string): number {
   return retry ? durationMs(retry) : 0;
 }
 
-export function providerResetDelayMs(message: string): number | null {
+export function providerResetDelayMs(message: string, retryAfterMs = 0): number | null {
   const named = RESET_DELAY.exec(message)?.[1];
-  const delay = named ? durationMs(named) : googleResetDelayMs(message);
+  const delay = Math.max(retryAfterMs, named ? durationMs(named) : googleResetDelayMs(message));
   return delay > 0 ? delay : null;
+}
+
+export function reportedRetryAfter(params: unknown): { retryAfterMs?: number } {
+  return isRecord(params) && typeof params.retryAfterMs === "number" ? { retryAfterMs: params.retryAfterMs } : {};
 }
 
 export function isBalanceDiagnostic(message: string): boolean {

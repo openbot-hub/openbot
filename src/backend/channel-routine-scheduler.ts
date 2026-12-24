@@ -22,6 +22,7 @@ import { BusyDatabasePeriods, isDatabaseBusy } from "./database/busy-database";
 import { causeHelpers } from "./effect-boundary";
 import { recordRestartActivity } from "./restart-activity";
 import type {
+  ClosedPeriod,
   ImportedRoutineRun,
   OwnedRoutineRecord,
   ReceivedWebhookEvent,
@@ -181,8 +182,8 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
     return run !== null && quietRoutineRun(run);
   }
 
-  skipMissed(now: Date, held?: RoutineHoldWindow): void {
-    this.#routines.skipMissed(now, held);
+  skipMissed(now: Date, held?: RoutineHoldWindow, closedPeriod?: ClosedPeriod): void {
+    this.#routines.skipMissed(now, held, closedPeriod);
   }
 
   clockMovedBack(now: Date): void {
@@ -424,7 +425,8 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
   }
 
   #requireChannel(channelId: string): string {
-    if (!this.#channels.store.exists(channelId)) throw new Error(sourceText("error.backend.channelNotFound"));
+    if (!this.#channels.store.exists(channelId) || this.#channels.store.parentId(channelId) !== channelId)
+      throw new Error(sourceText("error.backend.channelNotFound"));
     return channelId;
   }
 

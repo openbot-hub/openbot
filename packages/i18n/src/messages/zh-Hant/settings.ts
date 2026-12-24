@@ -149,6 +149,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "使用",
   "settings.externalLinks.fallback.title": "無法開啟 {name}",
   "settings.externalLinks.fallback.description": "連結已在預設瀏覽器中開啟。",
+  "settings.linkSource.title": "告訴網站你來自 OpenBot",
+  "settings.linkSource.description": "在你從聊天中開啟的網頁連結中新增 utm_source=openbot。",
   "settings.sendShortcut.title": "傳送訊息的快速鍵",
   "settings.sendShortcut.description": "選擇在此裝置和瀏覽器上傳送訊息的按鍵。",
   "settings.chatOrder.description": "選擇此裝置的側欄如何排列聊天。選擇手動或最近活動會關閉未讀分組。",
@@ -165,7 +167,7 @@ export const messages = {
     "在訊息旁顯示「回應」「回覆」和「更多」，並在訊息之間顯示時間。關閉後，所有操作和時間都顯示在每條訊息下方。",
   "settings.busyMessage.title": "在助手工作時引導它們",
   "settings.busyMessage.description":
-    "新訊息會併入助手目前的工作，而不是進入佇列。不支援此功能的助手會讓訊息在佇列中等待。",
+    "新訊息會併入助手目前的工作，而不是進入佇列。不支援此功能的助手會讓訊息在佇列中等待。助手處理另一個助手的請求時，你的訊息會在佇列中等待。",
   "settings.agentDefaults.title": "預設設定",
   "settings.agentDefaults.description": "除非你為某個助手單獨更改，助手都會遵循這些預設值。",
   "settings.agentDefaults.value": "預設為：{value}",
@@ -368,10 +370,13 @@ export const messages = {
   "settings.notch.xwayland.title": "需要重新啟動",
   "settings.notch.xwayland.description":
     "在 Wayland 上，OpenBot 必須使用 XWayland 才能在其他應用上方顯示靈動島。在此之前，靈動島不會顯示。",
+  "settings.notch.xwayland.unsupportedTitle": "在此桌面上不顯示",
   "settings.notch.xwayland.unsupported": "在此 Wayland 桌面上，靈動島無法顯示在其他應用上方。",
   "settings.notch.xwayland.restart": "重新啟動",
   "settings.notch.idle.title": "顯示空閒狀態的靈動島",
   "settings.notch.idle.description": "沒有活動狀態時，顯示 OpenBot 徽標和問候語。",
+  "settings.notch.idle.descriptionNotch":
+    "沒有活動狀態時，顯示 OpenBot 徽標和問候語。在有劉海的顯示器上，將指標移到劉海即可看到。",
   "settings.notch.displays.title": "在其他螢幕上也顯示",
   "settings.notch.displays.description": "在連線的外部顯示器上也顯示靈動島。",
   "settings.notch.haptics.title": "觸感回饋",
@@ -894,6 +899,10 @@ export const messages = {
   "settings.voice.talkKey.recording": "請按下想設定的按鍵",
   "settings.voice.talkKey.refused": "再加一個按鍵",
   "settings.voice.talkKey.reset": "還原",
+  "settings.voice.talkKey.typesNote":
+    "該按鍵會輸入文字。游標在文字框中時，它不會開始說話。再加一個按鍵（例如 Ctrl），或將其還原。",
+  "settings.voice.talkKey.pressesNote":
+    "該按鍵會輸入文字並按下按鈕。游標在文字框中或按鈕上時，它不會開始說話。再加一個按鍵（例如 Ctrl），或將其還原。",
   "settings.tab.keyboard.title": "鍵盤",
   "settings.tab.keyboard.description": "更改此裝置上的鍵盤快速鍵。",
   "settings.tab.readAloud.title": "語音朗讀",
@@ -991,7 +1000,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open 只能識別泰語。要指定語言，請使用 Whisper、Cohere 或 ElevenLabs。",
   "settings.voice.languages.title": "首選語言",
-  "settings.voice.languages.description": "最擅長這些語言的模型會作為推薦，顯示在最前面。",
+  "settings.voice.languages.description":
+    "最擅長這些語言的模型會作為推薦，顯示在最前面。Codex 即時語音也會按這些語言來聽。",
   "settings.voice.languages.edit": "編輯首選語言",
   "settings.voice.languages.dialogDescription": "OpenBot 會推薦最擅長這些語言的語音模型。",
   "settings.voice.languages.search": "搜尋語言",

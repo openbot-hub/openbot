@@ -39,7 +39,7 @@ Macs.
 ## Speed
 
 - **Shards.** CI runs only the crucial paths (see
-  [Development checks](development-checks.md#check-coverage)), so each sharded job runs in 1 shard, except Browser smoke, which runs in 2. Before
+  [Development checks](development-checks.md#check-coverage)), so each sharded job runs in 1 shard. Browser smoke mostly waits, so it runs 4 Electron processes at the same time in one job. Before
   2026-12-16 CI ran about 380 test steps in 23 jobs; the API job alone needed 7 shards. Each test
   step of a sharded job has `matrix.shard == 1 || matrix.shard == 0` in its `if:`. The API step runs a fixed list of
   scripts on a big slot, because `api:build:check` needs 6 GB. `bun run check:api` still runs all
@@ -253,7 +253,7 @@ finish. `ci-host.sh check` fails on a host with `needrestart` and without this f
   each slot. A VM can open connections to the internet only. It cannot reach the host, private
   address ranges, Docker networks, or another VM. IPv6 is off on the bridge. When Docker is
   installed, `DOCKER-USER` also sends VM traffic to the same rules.
-- `openbot-ci-image.timer` builds a new base image each Sunday with the newest GitHub Actions
+- `openbot-ci-image.timer` builds a new base image each day with the newest GitHub Actions
   runner. `provision-image.sh` runs in the build VM, and the build keeps the image only when the
   script completes. The build VM uses the isolated port `ocitap0` (address `.250`), so the same
   firewall applies to the dependency scripts that run in it. A running VM keeps its old base image. The build keeps the two newest images and each

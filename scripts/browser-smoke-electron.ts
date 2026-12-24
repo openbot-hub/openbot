@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { constants } from "node:fs";
-import { mkdir, mkdtemp, open, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, open, readdir, readFile, rm, truncate, utimes, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -14,21 +14,27 @@ import {
   clipboard,
   type DownloadItem,
   type Event as ElectronEvent,
+  nativeImage,
   type WebContents,
   type WebContentsConsoleMessageEventParams,
   webContents,
 } from "electron";
 import { z } from "zod";
+import { saveBrowserScreenshot } from "../src/backend/agent/browser-screenshot-file";
 import { BrowserUploads } from "../src/backend/agent/browser-uploads";
 import { attachmentCall } from "../src/backend/attachment-effects";
 import { CONSENT_WORLD } from "../src/backend/browser-consent";
 import { BrowserHost } from "../src/backend/browser-host";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { type DynamicToolResult, getString } from "../src/backend/protocol";
+import { type DynamicToolResult, getString, TEXT_ONLY_MODEL_IMAGE_NOTE } from "../src/backend/protocol";
 import { hiddenCodeFieldPage, runHiddenCodeFieldScenario } from "./browser-hidden-code-field";
 import { answerLateDraw, runLateDrawScenario } from "./browser-late-draw";
+import { runPagePartProxyScenario } from "./browser-page-part-proxy";
+import { runPickerFieldScenario } from "./browser-picker-fields";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
+import { answerSiteData, runSiteDataRestartScenario, runSiteDataScenario } from "./browser-site-data";
 import { waitForPresentedFrame } from "./browser-smoke-frames";
+import { SECRET_PARTS, SKIP_TASK_SCENARIOS_FLAG, type TaskScenario } from "./browser-smoke-tasks";
 import { parseBrowserToolText } from "./browser-snapshot-text";
 
 let cachedPageVersion = 1;
@@ -40,6 +46,7 @@ const actionNavigationReleased = new Promise<void>((resolve) => {
 });
 let browserToolCall = 0;
 let stuckTakeoverLoads = 0;
+const stuckClickResponses: ServerResponse[] = [];
 let slowScriptDelayMs = 0;
 let slowScriptsSent = 0;
 let onSlowScriptSent = (): void => {};
@@ -54,9 +61,30 @@ interface PersistenceSnapshot {
 
 const stalledResponses: ServerResponse[] = [];
 
+const LARGE_UPLOAD_END = "large upload end";
+
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? "/", "http://127.0.0.1");
   if (answerLateDraw(url.pathname, response)) return;
+  if (answerSiteData(url.pathname, response)) return;
+  if (url.pathname === "/photo-page" || url.pathname === "/clear-photo-page") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(photoPage(url.pathname === "/clear-photo-page" ? "rgb(255 255 255 / 0.5)" : "white"));
+    return;
+  }
+  if (url.pathname === "/receive-upload") {
+    let bytes = 0;
+    let tail = Buffer.alloc(0);
+    request.on("data", (chunk: Buffer) => {
+      bytes += chunk.length;
+      tail = Buffer.concat([tail, chunk]).subarray(-LARGE_UPLOAD_END.length);
+    });
+    request.on("end", () => {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ bytes, end: tail.toString() }));
+    });
+    return;
+  }
   if (url.pathname === "/slow-script-page") {
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(`<main></main><script src="/slow-script.js${url.search}"></script>`);
@@ -79,6 +107,28 @@ const server = createServer((request, response) => {
         stuckTakeoverLoads === 1 ? "setTimeout(() => { for (;;) {} }, 300);" : ""
       }</script>`,
     );
+    return;
+  }
+  if (url.pathname === "/stuck-click") {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(
+      `<input aria-label="Draft" id="draft"><button id="post">Start a post</button><button id="hold">Hold</button><script>
+      window.clicks = 0;
+      window.releases = 0;
+      const stop = () => {
+        const wait = new XMLHttpRequest();
+        wait.open("GET", "/stuck-click-wait", false);
+        wait.send();
+      };
+      document.querySelector("#post").addEventListener("click", () => { window.clicks += 1; stop(); });
+      document.querySelector("#hold").addEventListener("mousedown", stop);
+      document.querySelector("#hold").addEventListener("mouseup", () => { window.releases += 1; });
+      </script>`,
+    );
+    return;
+  }
+  if (url.pathname === "/stuck-click-wait") {
+    stuckClickResponses.push(response);
     return;
   }
   if (url.pathname === "/takeover-healthy") {
@@ -173,9 +223,10 @@ const server = createServer((request, response) => {
   if (url.pathname === "/select-options-change") {
     const labels = (url.searchParams.get("labels") ?? "").split(",");
     const multiple = url.searchParams.has("multiple");
+    const listBox = url.searchParams.has("list-box");
     response.setHeader("content-type", "text/html; charset=utf-8");
-    response.end(`<label>Color <select id="color"${multiple ? ' multiple size="6"' : ""}>${labels
-      .map((label, index) => `<option value="${index === 0 ? "" : label.toLowerCase()}">${label}</option>`)
+    response.end(`<label>Color <select id="color"${multiple ? " multiple" : ""}${multiple || listBox ? ' size="6"' : ""}>${labels
+      .map((label, index) => `<option value="${index === 0 ? "" : label.toLowerCase() || "none"}">${label}</option>`)
       .join("")}</select></label>
       <script>
         const select = document.querySelector('#color');
@@ -383,6 +434,26 @@ const server = createServer((request, response) => {
       <script>document.querySelector('textarea').addEventListener('paste', event => {
         window.__pasteEvent = event.clipboardData.getData('text/plain');
       });</script>`);
+    return;
+  }
+  if (url.pathname === "/styled-radio") {
+    const hidden =
+      "border:0;clip:rect(0 0 0 0);clip-path:inset(50%);height:1px;margin:0 -1px -1px 0;overflow:hidden;padding:0;position:absolute;width:1px;white-space:nowrap";
+    const group = (name: string, options: string[]) =>
+      `<div role="radiogroup" aria-label="${name}" style="display:inline-grid;grid-template-columns:repeat(${options.length},minmax(0,1fr));padding:3px;margin:24px;border:1px solid #888;border-radius:9999px">${options
+        .map(
+          (option, index) =>
+            `<div role="group" style="position:relative;z-index:1;display:grid"><input type="radio" name="${name}" id="${option}" value="${option}"${index === 0 ? " checked" : ""} onclick="document.querySelector('output').textContent='${option}:' + event.isTrusted" style="${hidden}"><label for="${option}" style="display:inline-flex;min-height:32px;align-items:center;justify-content:center;padding:0 14px;border-radius:9999px;cursor:pointer">${option}</label></div>`,
+        )
+        .join("")}</div>`;
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(`${group("Currency", ["EUR", "BRL"])}${group("Billing", ["Yearly", "Monthly"])}
+      <div style="position:relative">${group("Plan", ["Starter", "Pro"])}<div style="position:absolute;inset:0;z-index:2;background:rgba(0,0,0,0.3)"></div></div>
+      <div style="position:relative;display:grid;margin:24px;width:max-content"><input type="radio" name="Seats" id="Five" value="Five" disabled style="${hidden}"><label for="Five" style="display:inline-flex;padding:8px 14px;border-radius:9999px">Five</label></div>
+      <div style="position:relative;display:grid;margin:24px;width:max-content"><input type="checkbox" id="Terms" style="${hidden}"><label for="Terms" style="display:inline-flex;padding:12px 48px;border-radius:9999px">I accept the&nbsp;<span role="link" tabindex="0" onclick="document.querySelector('output').textContent='terms opened'">terms</span></label></div>
+      <div style="margin:24px"><input type="checkbox" id="Offscreen" style="position:absolute;left:-9999px"><label for="Offscreen" style="padding:8px 14px">Offscreen</label></div>
+      <div style="margin:24px"><input type="radio" name="Size" id="Large" value="Large" style="display:none"><label for="Large" style="padding:8px 14px">Large</label></div>
+      <output></output>`);
     return;
   }
   if (url.pathname === "/cookie-banner") {
@@ -710,12 +781,20 @@ const SCENARIOS = [
   "stalled-open",
   "cookie-banner",
   "takeover-stuck-page",
+  "stuck-click-live-view",
   "slow-script-page",
   "select-postback",
   "file-input-pages",
   "hidden-code-field",
+  "picker-fields",
   "no-scripts",
   "late-draw",
+  "upload-quota",
+  "site-data",
+  "tab-sound",
+  "styled-radio",
+  "screenshot-format",
+  "page-part-proxy",
 ];
 
 void main().catch((error) => {
@@ -728,6 +807,15 @@ async function main(): Promise<void> {
   if (scenario !== undefined && !SCENARIOS.includes(scenario)) {
     throw new Error(`Unknown browser smoke scenario: ${scenario}. Use ${SCENARIOS.join(", ")}.`);
   }
+  const secretPartName = argumentValue("--secret-part=");
+  const secretPart = SECRET_PARTS.find((part) => part === secretPartName);
+  if (secretPartName !== null && (!secretPart || scenario !== "secret-handoff")) {
+    throw new Error(`Use --secret-part with --scenario=secret-handoff and one of ${SECRET_PARTS.join(", ")}.`);
+  }
+  const skipTaskScenarios = process.argv.includes(SKIP_TASK_SCENARIOS_FLAG);
+  const runUnlessTask = async (_name: TaskScenario, run: () => Promise<void>): Promise<void> => {
+    if (!skipTaskScenarios) await run();
+  };
   const googleLive = process.argv.includes("--google-live");
   const xLive = process.argv.includes("--x-live");
   const whatsappLive = process.argv.includes("--whatsapp-live");
@@ -781,7 +869,7 @@ async function main(): Promise<void> {
     const downloadsRoot = join(temporaryRoot, "downloads");
     const statePath = join(temporaryRoot, "browser-tabs.json");
     const browser = new BrowserHost(window, downloadsRoot, statePath, {
-      recordingDurationMs: 500,
+      recordingDurationMs: scenario === "secret-handoff" ? 60_000 : 500,
       recordingMaxConcurrent: 1,
       recordingMaxAggregateBytes: 100 * 1024 * 1024,
       downloadStallMs: STALLED_DOWNLOAD_MS,
@@ -806,7 +894,7 @@ async function main(): Promise<void> {
         } else if (scenario === "agent-tab-background") {
           await runAgentTabBackgroundScenario(browser, origin);
         } else if (scenario === "secret-handoff") {
-          await runSecretHandoffScenario(browser, origin);
+          await runSecretHandoffScenario(browser, origin, downloadsRoot, secretPart);
         } else if (scenario === "tool-boundary") {
           await runToolBoundaryScenario(browser, origin);
         } else if (scenario === "redirect-navigation") {
@@ -819,6 +907,8 @@ async function main(): Promise<void> {
           await runTypingAtFocusScenario(browser, origin);
         } else if (scenario === "takeover-stuck-page") {
           await runStuckPageTakeoverScenario(browser, origin);
+        } else if (scenario === "stuck-click-live-view") {
+          await runStuckClickWithLiveViewScenario(browser, origin);
         } else if (scenario === "slow-script-page") {
           await runSlowScriptPageScenario(origin, temporaryRoot);
         } else if (scenario === "cookie-banner") {
@@ -829,10 +919,25 @@ async function main(): Promise<void> {
           await runFileInputPagesScenario(browser, origin, temporaryRoot);
         } else if (scenario === "hidden-code-field") {
           await runHiddenCodeFieldScenario(browser, origin);
+        } else if (scenario === "picker-fields") {
+          await runPickerFieldScenario(browser, origin);
         } else if (scenario === "late-draw") {
           await runLateDrawScenario(browser, origin);
+        } else if (scenario === "site-data") {
+          await runSiteDataScenario(browser, origin);
+          await runSiteDataRestartScenario(origin, temporaryRoot);
+        } else if (scenario === "tab-sound") {
+          await runTabSoundScenario(browser, origin, window);
         } else if (scenario === "no-scripts") {
           await runNoScriptsScenario(browser, origin);
+        } else if (scenario === "upload-quota") {
+          await runChatUploadQuotaScenario(browser, origin, temporaryRoot);
+        } else if (scenario === "styled-radio") {
+          await runStyledRadioScenario(browser, origin);
+        } else if (scenario === "screenshot-format") {
+          await runScreenshotFormatScenario(browser, origin, temporaryRoot);
+        } else if (scenario === "page-part-proxy") {
+          await runPagePartProxyScenario(temporaryRoot);
         } else {
           const { tab, contents } = await openTabWithContents(browser, `${origin}/v2`, "smoke-thread", "smoke-bot");
           try {
@@ -853,19 +958,25 @@ async function main(): Promise<void> {
             await runCauseEffect(browser.close(tab.id));
           }
         }
-        process.stdout.write(`BrowserHost: ${scenario} scenario passed.\n`);
+        process.stdout.write(`BrowserHost: ${[scenario, secretPart].filter(Boolean).join(" ")} scenario passed.\n`);
       } finally {
         await runCauseEffect(browser.destroy());
         window.destroy();
       }
       return;
     }
-    await trackStep("the cookie banner scenario", () => runCookieBannerScenario(browser, origin));
-    await runTypingFocusScenario(browser, origin);
-    await runTypingAtFocusScenario(browser, origin);
-    await runStuckPageTakeoverScenario(browser, origin);
-    await runNoScriptsScenario(browser, origin);
-    await runLateDrawScenario(browser, origin);
+    await runUnlessTask("cookie-banner", () =>
+      trackStep("the cookie banner scenario", () => runCookieBannerScenario(browser, origin)),
+    );
+    await runUnlessTask("typing-focus", () => runTypingFocusScenario(browser, origin));
+    await runUnlessTask("typing-at-focus", () => runTypingAtFocusScenario(browser, origin));
+    await runUnlessTask("takeover-stuck-page", () => runStuckPageTakeoverScenario(browser, origin));
+    await runUnlessTask("stuck-click-live-view", () => runStuckClickWithLiveViewScenario(browser, origin));
+    await runUnlessTask("no-scripts", () => runNoScriptsScenario(browser, origin));
+    await runUnlessTask("late-draw", () => runLateDrawScenario(browser, origin));
+    await runScreenshotFormatScenario(browser, origin, temporaryRoot);
+    await runUnlessTask("page-part-proxy", () => runPagePartProxyScenario(temporaryRoot));
+    await runUnlessTask("site-data", () => runSiteDataScenario(browser, origin));
     const documentChangedTabs: string[] = [];
     const retainedDocumentChanges: Array<{ tabId: string; documentIds: ReadonlySet<string> }> = [];
     browser.onDocumentChanged((tabId, documentIds) => {
@@ -925,19 +1036,23 @@ async function main(): Promise<void> {
     await waitForMouseInput(browser, tab.id, pageContents);
     process.stdout.write("BrowserHost: snapshot and actions passed.\n");
 
-    await runDoubleClickScenario(browser, origin);
+    await runUnlessTask("controls", () => runDoubleClickScenario(browser, origin));
     await runRedirectNavigationScenario(browser, origin);
-    await runSelectPostbackScenario(browser, origin);
+    await runUnlessTask("select-postback", () => runSelectPostbackScenario(browser, origin));
     await runFileInputPagesScenario(browser, origin, temporaryRoot);
-    await runHiddenCodeFieldScenario(browser, origin);
+    await runUnlessTask("hidden-code-field", () => runHiddenCodeFieldScenario(browser, origin));
+    await runPickerFieldScenario(browser, origin);
     await runStalledOpenScenario(browser, origin);
     const v2Tab = await runCauseEffect(browser.open(`${origin}/v2`, "smoke-thread", "smoke-bot"));
     const v2Contents = webContents
       .getAllWebContents()
       .find((contents) => !contents.isDestroyed() && contents.getURL().startsWith(`${origin}/v2`));
     if (!v2Contents) throw new Error("V2 web contents were not available.");
-    const unmutedTabs: string[] = [];
-    if (!v2Contents.isAudioMuted()) unmutedTabs.push("new tab");
+    const wrongSoundTabs: string[] = [];
+    const checkTabSound = (name: string, tabId: string, contents: WebContents) => {
+      if (contents.isAudioMuted() === (browser.activeTabId === tabId)) wrongSoundTabs.push(name);
+    };
+    checkTabSound("new tab", v2Tab.id, v2Contents);
     const v2SnapshotResult = await callBrowserTool(browser, "snapshot", { tabId: v2Tab.id, image: "auto" });
     const v2Snapshot = toolTextPayload(v2SnapshotResult);
     if (!v2SnapshotResult.success || !isDynamicRecord(v2Snapshot) || !Array.isArray(v2Snapshot.elements)) {
@@ -975,6 +1090,27 @@ async function main(): Promise<void> {
     if (!requestedImage.contentItems.some((item) => item.type === "inputImage")) {
       throw new Error("A requested snapshot image was skipped.");
     }
+    for (const image of ["always", "auto"]) {
+      const result = await callBrowserTool(
+        browser,
+        "snapshot",
+        { tabId: v2Tab.id, image, full: true },
+        { readsOnlyText: true },
+      );
+      const payload = toolTextPayload(result);
+      const note = payload?.image;
+      if (
+        !result.success ||
+        result.contentItems.some((item) => item.type === "inputImage") ||
+        !Array.isArray(payload?.elements) ||
+        !isDynamicRecord(note) ||
+        note.included !== false ||
+        note.reason !== TEXT_ONLY_MODEL_IMAGE_NOTE
+      ) {
+        throw new Error(`A snapshot with image ${image} for a text-only model is wrong: ${JSON.stringify(note)}`);
+      }
+    }
+    process.stdout.write("BrowserHost: snapshots for a text-only model passed.\n");
     const v2Elements = v2Snapshot.elements.filter(isDynamicRecord);
     if (!v2Elements.some((element) => element.name === "Shadow action")) {
       throw new Error("V2 snapshot did not pierce shadow DOM.");
@@ -1322,8 +1458,8 @@ async function main(): Promise<void> {
     const noDomRefs = await v2Contents.executeJavaScript("document.querySelector('[data-openbot-ref]') === null", true);
     if (noDomRefs !== true) throw new Error("V2 snapshot mutated the page DOM.");
     await runControlActions(browser, v2Tab.id, v2Contents);
-    await runKeyboardScenario(browser, origin, temporaryRoot);
-    await runCanvasGridScenario(browser, origin);
+    await runUnlessTask("controls", () => runKeyboardScenario(browser, origin, temporaryRoot));
+    await runUnlessTask("controls", () => runCanvasGridScenario(browser, origin));
     const blockedTab = await runCauseEffect(browser.open(`${origin}/blocking-frame`, "smoke-thread", "smoke-bot"));
     const blockedContents = webContents
       .getAllWebContents()
@@ -1465,6 +1601,19 @@ async function main(): Promise<void> {
     );
     if (outputAfterInvalidShortcut === "shortcut:true") {
       throw new Error("V2 invalid shortcut left Control pressed.");
+    }
+    await v2Contents.executeJavaScript(
+      "(() => { const field = Object.assign(document.createElement('input'), { ariaLabel: 'Shortcut field', value: 'abc123' }); document.body.appendChild(field); field.focus(); field.setSelectionRange(6, 6); return true; })()",
+      true,
+    );
+    const selectAllKey = process.platform === "darwin" ? "Meta+a" : "Control+a";
+    const selectAll = await callBrowserTool(browser, "press", { tabId: v2Tab.id, key: selectAllKey });
+    const selectAllRange = await v2Contents.executeJavaScript(
+      "(() => { const field = document.querySelector('[aria-label=\"Shortcut field\"]'); const range = field.selectionStart + ':' + field.selectionEnd; field.remove(); return range; })()",
+      true,
+    );
+    if (!selectAll.success || selectAllRange !== "0:6") {
+      throw new Error(`V2 ${selectAllKey} did not select the field text: ${toolError(selectAll)} (${selectAllRange})`);
     }
     await v2Contents.executeJavaScript(
       "document.body.appendChild(Object.assign(document.createElement('button'), { ariaLabel: 'Expired click', onclick: () => { document.querySelector('output').textContent = 'expired-click-ran'; } })); document.querySelector('output').textContent = 'expired-click-idle'; true",
@@ -1750,6 +1899,7 @@ async function main(): Promise<void> {
       throw new Error("V2 frame upload input identity changed between CDP sessions.");
     }
     await runStagedUploadScenario(browser, v2Tab.id, v2Contents, uploadPath, join(temporaryRoot, "missing-upload.txt"));
+    await runUnlessTask("upload-quota", () => runChatUploadQuotaScenario(browser, origin, temporaryRoot));
     await runCauseEffect(browser.setVisible({ visible: true, bounds: { x: 0, y: 0, width: 220, height: 560 } }));
     const narrowFillEnvironment = await callBrowserTool(browser, "set_environment", {
       tabId: v2Tab.id,
@@ -1976,6 +2126,29 @@ async function main(): Promise<void> {
     if (browser.listTabs().find((candidate) => candidate.id === v2Tab.id)?.recording !== false) {
       throw new Error("V2 recording state was not cleaned up.");
     }
+    const savedVideos = async () => (await readdir(downloadsRoot)).filter((name) => name.endsWith(".webm"));
+    const videosBefore = await savedVideos();
+    const heldRecording = await callBrowserTool(browser, "recording_start", { tabId: v2Tab.id });
+    if (!heldRecording.success) throw new Error(`V2 held recording did not start: ${toolError(heldRecording)}`);
+    const heldWait = callBrowserTool(browser, "wait_for", {
+      tabId: v2Tab.id,
+      text: "text that never shows",
+      timeoutMs: 2_000,
+    });
+    const heldTakeover = runCauseEffect(browser.beginTakeover(v2Tab.id));
+    await waitFor(
+      async () => browser.listTabs().find((candidate) => candidate.id === v2Tab.id)?.recording === false,
+      "the recording to end while the person has the tab",
+    );
+    await Promise.all([heldWait, heldTakeover]);
+    browser.endTakeover(v2Tab.id);
+    if ((await savedVideos()).length !== videosBefore.length) {
+      throw new Error("V2 kept the video file of a page that a person had.");
+    }
+    const heldStopped = await callBrowserTool(browser, "recording_stop", { tabId: v2Tab.id });
+    if (heldStopped.success || !toolError(heldStopped).includes("not being recorded")) {
+      throw new Error("V2 returned a recording that shows the page while the person had the tab.");
+    }
     const { tab: actionNavigationTab, contents: actionNavigationContents } = await openTabWithContents(
       browser,
       origin,
@@ -2103,7 +2276,7 @@ async function main(): Promise<void> {
     if (!reloaded.success || reloadedText === beforeReloadText || Date.now() - reloadStartedAt < 150) {
       throw new Error(`V2 reload snapshot did not wait for the new document: ${toolError(reloaded)}`);
     }
-    if (!waitContents.isAudioMuted()) unmutedTabs.push("tab after navigation and reload");
+    checkTabSound("tab after navigation and reload", waitTab.id, waitContents);
     await waitContents.executeJavaScript(
       `document.body.append(Object.assign(document.createElement('a'), { href: ${JSON.stringify(`${origin}/?status-navigation`)}, textContent: 'Status navigation' })); true`,
       true,
@@ -2213,7 +2386,7 @@ async function main(): Promise<void> {
     const childContents = await waitForValue(() =>
       webContents.getAllWebContents().find((contents) => !contents.isDestroyed() && contents.getURL() === childTab.url),
     );
-    if (!childContents.isAudioMuted()) unmutedTabs.push("child tab");
+    checkTabSound("child tab", childTab.id, childContents);
 
     const screenshot = await runCauseEffect(browser.screenshot(tab.id));
     if (!screenshot.startsWith("data:image/png;base64,")) throw new Error("Screenshot failed.");
@@ -2323,9 +2496,10 @@ async function main(): Promise<void> {
     }
     process.stdout.write("BrowserHost: stalled download release passed.\n");
     await runToolBoundaryScenario(browser, origin);
-    await runPopupScenario(browser, origin);
+    await runUnlessTask("popups", () => runPopupScenario(browser, origin));
     await runAgentTabBackgroundScenario(browser, origin);
     if (!process.argv.includes("--skip-secret-handoff")) await runSecretHandoffScenario(browser, origin);
+    await runStyledRadioScenario(browser, origin);
     if (!controlPhases.includes("open:acting") || !controlPhases.includes("open:waiting")) {
       throw new Error(`Browser control lifecycle was not reported: ${controlPhases.join(", ")}`);
     }
@@ -2373,7 +2547,7 @@ async function main(): Promise<void> {
       .getAllWebContents()
       .filter((contents) => !existingContentsIds.has(contents.id));
     for (const contents of restoredContents) {
-      if (!contents.isAudioMuted()) unmutedTabs.push(`restored tab ${contents.id}`);
+      if (!contents.isAudioMuted()) wrongSoundTabs.push(`restored tab ${contents.id}`);
     }
     const restoredTabs = restoredBrowser.listTabs();
     const restoredTab = restoredTabs.find((candidate) => candidate.id === persistedTab.id);
@@ -2389,10 +2563,10 @@ async function main(): Promise<void> {
       throw new Error("Restored browser environment was not applied before navigation.");
     }
     process.stdout.write("BrowserHost: persisted tabs passed.\n");
-    if (unmutedTabs.length > 0) {
-      throw new Error(`Browser tabs were not muted: ${unmutedTabs.join(", ")}`);
+    if (wrongSoundTabs.length > 0) {
+      throw new Error(`Browser tabs had the wrong sound state: ${wrongSoundTabs.join(", ")}`);
     }
-    process.stdout.write("BrowserHost: new, navigated, child, and restored tabs stayed muted.\n");
+    process.stdout.write("BrowserHost: only the shown tab had sound, and restored tabs in a hidden window had none.\n");
     await runCauseEffect(restoredBrowser.destroy());
     const persistedState = JSON.parse(await readFile(statePath, "utf8"));
     if (!isDynamicRecord(persistedState)) throw new Error("Persisted browser state is invalid.");
@@ -2431,6 +2605,7 @@ async function main(): Promise<void> {
     }
     await runCauseEffect(legacyBrowser.destroy());
     legacyWindow.destroy();
+    await runUnlessTask("site-data", () => runSiteDataRestartScenario(origin, temporaryRoot));
     restoredWindow.destroy();
     process.stdout.write("BrowserHost smoke test passed.\n");
   } finally {
@@ -2505,6 +2680,98 @@ async function runStuckPageTakeoverScenario(browser: BrowserHost, origin: string
   } finally {
     await runCauseEffect(browser.close(stuck.tab.id));
     await runCauseEffect(browser.close(healthy.tab.id));
+  }
+}
+
+async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: string): Promise<void> {
+  const { tab, contents } = await openTabWithContents(browser, `${origin}/stuck-click`, "smoke-thread", "smoke-bot");
+  let frames = 0;
+  let viewEnded: string | null = null;
+  await runCauseEffect(browser.beginTakeover(tab.id));
+  const stopView = await runCauseEffect(
+    browser.startView(
+      tab.id,
+      () => {
+        frames += 1;
+      },
+      (reason) => {
+        viewEnded = reason;
+      },
+      { onDialog: () => {} },
+    ),
+  );
+  const answerWithin = async (description: string, tool: string, args: DynamicRecord) => {
+    const result = await Promise.race([
+      callBrowserTool(browser, tool, { tabId: tab.id, ...args }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 20_000)),
+    ]);
+    if (!result) throw new Error(`The tab stayed blocked after a stuck click: ${description}.`);
+    return result;
+  };
+  const clickAndGetStuck = async (name: string) => {
+    const click = await answerWithin(`a click on ${name}`, "click", {
+      target: { kind: "role", role: "button", name, exact: true },
+      timeoutMs: 3_000,
+    });
+    assert(!click.success && toolError(click).includes("timed out after its input reached the page"));
+    await waitFor(async () => stuckClickResponses.length === 1, "the click to stop the page");
+  };
+  const releasePage = () => {
+    for (const response of stuckClickResponses.splice(0)) response.end();
+  };
+  try {
+    await waitFor(async () => frames > 0, "the live view of the clicked page");
+    browser.endTakeover(tab.id, true);
+    await contents.executeJavaScript("document.querySelector('#draft').value = 'kept draft'", true);
+    await clickAndGetStuck("Start a post");
+    const started = Date.now();
+    const stuckRead = await answerWithin("a snapshot of the stuck page", "snapshot", { image: "never" });
+    const stuckReadMs = Date.now() - started;
+    assert(!stuckRead.success);
+    const stuckReadNamesReload = toolError(stuckRead).includes("Reload the tab with navigate direction=reload");
+    await new Promise<void>((resolve) => contents.debugger.once("detach", () => resolve()));
+    releasePage();
+    const pageState = await contents.executeJavaScript(
+      "document.querySelector('#draft').value + '|' + window.clicks",
+      true,
+    );
+    const framesBefore = frames;
+    await contents.executeJavaScript("document.body.style.background = '#c33'", true);
+    await waitFor(async () => frames > framesBefore || viewEnded !== null, "the live view of the recovered page");
+    const viewEndedAfterRead = viewEnded;
+    const recovered = await answerWithin("a snapshot of the recovered page", "snapshot", { image: "never" });
+    await clickAndGetStuck("Hold");
+    releasePage();
+    await waitFor(
+      async () => (await contents.executeJavaScript("window.releases", true)) === 1,
+      "the mouse release of the cancelled click",
+    );
+    await clickAndGetStuck("Start a post");
+    const reloaded = await answerWithin("a reload of the stuck page", "navigate", { direction: "reload" });
+    const report = {
+      stuckReadNamesReload,
+      pageState,
+      viewEndedAfterRead,
+      recovered: recovered.success,
+      reloaded: reloaded.success,
+    };
+    await mkdir(join(process.cwd(), ".openbot-build"), { recursive: true });
+    await writeFile(
+      join(process.cwd(), ".openbot-build", "browser-stuck-click-live-view.json"),
+      `${JSON.stringify({ ...report, stuckReadMs }, null, 2)}\n`,
+    );
+    assert.deepEqual(report, {
+      stuckReadNamesReload: true,
+      pageState: "kept draft|1",
+      viewEndedAfterRead: null,
+      recovered: true,
+      reloaded: true,
+    });
+    process.stdout.write("BrowserHost: a stuck click with an open live view leaves the tab usable.\n");
+  } finally {
+    releasePage();
+    await runCauseEffect(stopView());
+    await runCauseEffect(browser.close(tab.id));
   }
 }
 
@@ -3067,6 +3334,97 @@ async function focusAppWindow(window: BrowserWindow): Promise<void> {
   await waitFor(async () => webContents.getFocusedWebContents() === window.webContents, "app window focus");
 }
 
+async function runTabSoundScenario(browser: BrowserHost, origin: string, window: BrowserWindow): Promise<void> {
+  const bounds = { x: 0, y: 0, width: 800, height: 600 };
+  const first = await openTabWithContents(browser, origin, "smoke-thread", "smoke-bot");
+  const second = await openTabWithContents(browser, `${origin}/child`, "smoke-thread", "smoke-bot");
+  const pages = { first: first.contents, second: second.contents };
+  const cases: Array<{ name: string; expected: string[]; heard: string[]; playing: string[] }> = [];
+  const heard = () =>
+    Object.entries(pages)
+      .filter(([, contents]) => !contents.isAudioMuted())
+      .map(([name]) => name);
+  const playing = () =>
+    Object.entries(pages)
+      .filter(([, contents]) => contents.isCurrentlyAudible())
+      .map(([name]) => name);
+  const check = async (name: string, expected: string[]) => {
+    await waitFor(async () => heard().join() === expected.join(), `sound with ${name}`).catch(() => undefined);
+    cases.push({ name, expected, heard: heard(), playing: playing() });
+  };
+  const show = (visible: boolean) => runCauseEffect(browser.setVisible({ visible, target: "main", bounds }));
+  const pictureInPicture = new BrowserWindow({ show: false, opacity: 0, width: 400, height: 300 });
+  const cover = new BrowserWindow({ show: false });
+  try {
+    for (const contents of Object.values(pages)) {
+      await contents.executeJavaScript(
+        "(() => { const audio = new AudioContext(); const tone = audio.createOscillator(); const gain = audio.createGain(); gain.gain.value = 0.002; tone.connect(gain).connect(audio.destination); tone.start(); return audio.resume(); })()",
+        true,
+      );
+    }
+    await waitFor(async () => playing().length === 2, "both pages to play a tone");
+    await runCauseEffect(browser.activate(first.tab.id));
+    await check("the first tab shown", ["first"]);
+    await runCauseEffect(browser.activate(second.tab.id));
+    await check("the second tab shown", ["second"]);
+    await show(false);
+    await check("the panel closed", []);
+    await show(true);
+    await check("the panel open again", ["second"]);
+    window.hide();
+    await check("the window hidden", []);
+    window.show();
+    await check("the window shown again", ["second"]);
+    cover.setBounds(window.getBounds());
+    cover.show();
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await check("another window in front", ["second"]);
+    cover.hide();
+    if (process.platform !== "linux") {
+      window.minimize();
+      await check("the window minimized", []);
+      window.restore();
+      await check("the window restored", ["second"]);
+    }
+    if (process.platform === "darwin") {
+      app.hide();
+      await check("the app hidden", []);
+      app.focus({ steal: true });
+      await check("the app shown again", ["second"]);
+    }
+    await pictureInPicture.loadURL("about:blank");
+    pictureInPicture.showInactive();
+    browser.setPictureInPictureWindow(pictureInPicture);
+    await runCauseEffect(browser.setVisible({ visible: true, target: "picture-in-picture", bounds }));
+    await check("the tab in picture in picture", ["second"]);
+    window.hide();
+    await check("picture in picture with the main window hidden", ["second"]);
+    window.show();
+    pictureInPicture.hide();
+    await check("the picture in picture window hidden", []);
+    pictureInPicture.showInactive();
+    await check("the picture in picture window shown again", ["second"]);
+    if (process.platform !== "linux") {
+      pictureInPicture.minimize();
+      await check("the picture in picture window minimized", []);
+      pictureInPicture.restore();
+      await check("the picture in picture window restored", ["second"]);
+    }
+    browser.setPictureInPictureWindow(null);
+    await check("picture in picture closed", []);
+    const failures = cases.filter(({ expected, heard }) => expected.join() !== heard.join());
+    const report = { status: failures.length ? "issues_found" : "passed", versions: process.versions, cases };
+    await mkdir(".openbot-build", { recursive: true });
+    await writeFile(join(".openbot-build", "browser-tab-sound.json"), JSON.stringify(report, null, 2));
+    assert.deepEqual(failures, []);
+  } finally {
+    cover.destroy();
+    pictureInPicture.destroy();
+    await runCauseEffect(browser.close(first.tab.id));
+    await runCauseEffect(browser.close(second.tab.id));
+  }
+}
+
 async function runFocusScenario(browser: BrowserHost, origin: string, window: BrowserWindow): Promise<void> {
   await focusAppWindow(window);
   const { tab: sameWindowTab, contents: sameWindowContents } = await openTabWithContents(
@@ -3369,12 +3727,18 @@ async function runSelectOptionChanges(browser: BrowserHost, origin: string): Pro
     { reaction: "mark-value", labels: shared, values: ["red"], selected: "Red", error: null },
     { reaction: "reset", labels: distinct, values: ["red"], selected: "Blue", error: "expected 0, got 2" },
     { reaction: "remove", labels: distinct, values: ["red", "blue"], selected: "Red,Blue", error: null },
+    { reaction: "keep", labels: "Choose,Red,,Blue", values: ["none"], selected: "", error: null, listBox: true },
   ];
   const outcomes: DynamicRecord[] = [];
   let failed = false;
   try {
-    for (const { reaction, labels, values, selected, error } of cases) {
-      const query = new URLSearchParams({ reaction, labels, ...(values.length > 1 ? { multiple: "" } : {}) });
+    for (const { reaction, labels, values, selected, error, listBox } of cases) {
+      const query = new URLSearchParams({
+        reaction,
+        labels,
+        ...(values.length > 1 ? { multiple: "" } : {}),
+        ...(listBox ? { "list-box": "" } : {}),
+      });
       const { tab, contents } = await openTabWithContents(
         browser,
         `${origin}/select-options-change?${query}`,
@@ -4288,8 +4652,7 @@ async function runDragAction(browser: BrowserHost, tabId: string, v2Contents: We
 function imageSize(result: DynamicToolResult): { width: number; height: number } | null {
   const image = result.contentItems.find((item) => item.type === "inputImage");
   if (!result.success || !image || image.type !== "inputImage") return null;
-  const png = Buffer.from(image.imageUrl.replace(/^data:image\/png;base64,/u, ""), "base64");
-  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+  return nativeImage.createFromDataURL(image.imageUrl).getSize();
 }
 
 async function runControlActions(browser: BrowserHost, tabId: string, v2Contents: WebContents): Promise<void> {
@@ -4703,6 +5066,165 @@ async function runStagedUploadScenario(
   }
 }
 
+async function checkLargeUploads(
+  root: string,
+  contents: WebContents,
+  makeFile: (name: string, bytes: number) => Promise<string>,
+  upload: (paths: string[]) => Promise<DynamicToolResult>,
+  closeTab: () => Promise<void>,
+): Promise<void> {
+  const mebibyte = 1024 * 1024;
+  const video = await makeFile("large.mp4", 300 * mebibyte);
+  await appendFile(video, LARGE_UPLOAD_END);
+  const bytes = 300 * mebibyte + LARGE_UPLOAD_END.length;
+  const stagedRoots = async () =>
+    (await readdir(tmpdir())).filter((name) => name.startsWith("openbot-browser-upload-"));
+  const before = new Set(await stagedRoots());
+  for (const attempt of ["first", "second"]) {
+    const result = await upload([video]);
+    if (!result.success) throw new Error(`The ${attempt} large upload failed: ${toolError(result)}`);
+    if (!result.contentItems.some((item) => item.type === "inputText" && item.text.includes("original files"))) {
+      throw new Error("A large upload did not tell the agent to keep the original file.");
+    }
+  }
+  const received = await contents.executeJavaScript(
+    `fetch("/receive-upload", { method: "POST", body: document.querySelector('input[aria-label="Files"]').files[0] })
+      .then((response) => response.text())`,
+    true,
+  );
+  if (received !== JSON.stringify({ bytes, end: LARGE_UPLOAD_END })) {
+    throw new Error(`The site did not receive the whole large file: ${String(received)}`);
+  }
+  const parts = await Promise.all([1, 2, 3].map((index) => makeFile(`part-${index}.mp4`, 90 * mebibyte)));
+  await contents.executeJavaScript("document.querySelector('input[aria-label=\"Files\"]').multiple = true", true);
+  const batch = await upload(parts);
+  if (!batch.success) throw new Error(`An upload of files over 250 MB in total failed: ${toolError(batch)}`);
+  const copies = (await stagedRoots()).filter((name) => !before.has(name));
+  if (copies.length > 0) throw new Error(`Large uploads left ${copies.length} copies on the disk.`);
+  await closeTab();
+  const remaining = new Set(await readdir(root));
+  if (![video, ...parts].every((path) => remaining.has(basename(path)))) {
+    throw new Error("Closing the tab removed an original file of a large upload.");
+  }
+}
+
+async function runChatUploadQuotaScenario(browser: BrowserHost, origin: string, temporaryRoot: string): Promise<void> {
+  const mebibyte = 1024 * 1024;
+  const root = await mkdtemp(join(temporaryRoot, "chat-upload-quota-"));
+  const previousActiveTabId = browser.activeTabId;
+  const uploads = new BrowserUploads({
+    browser,
+    attachments: {
+      openSources: (_agentId, paths) =>
+        attachmentCall(() =>
+          Promise.all(paths.map(async (path) => ({ path, handle: await open(path, constants.O_RDONLY) }))),
+        ),
+    },
+    isStopping: () => false,
+    hasTakeover: () => false,
+  });
+  const retained: Promise<void>[] = [];
+  const stopRetaining = browser.onChanged((tabs) => {
+    retained.push(runCauseEffect(uploads.retainTabs(tabs)));
+  });
+  const makeFile = async (name: string, bytes: number) => {
+    const path = join(root, name);
+    await writeFile(path, "");
+    await truncate(path, bytes);
+    return path;
+  };
+  const chats = {
+    a: { threadId: "quota-chat-a", agentId: "quota-agent-a" },
+    b: { threadId: "quota-chat-b", agentId: "quota-agent-b" },
+  };
+  const opened: string[] = [];
+  const openChatTab = async (chat: { threadId: string; agentId: string }) => {
+    const tab = await runCauseEffect(browser.open(`${origin}/v2`, chat.threadId, chat.agentId));
+    opened.push(tab.id);
+    return tab.id;
+  };
+  const upload = (chat: { threadId: string; agentId: string }, tabId: string, ...paths: string[]) => {
+    browserToolCall += 1;
+    return runCauseEffect(
+      uploads.uploadFiles(chat.agentId, {
+        threadId: chat.threadId,
+        turnId: `chat-upload-quota-${browserToolCall}`,
+        callId: `chat-upload-quota-call-${browserToolCall}`,
+        ownerAgentId: chat.agentId,
+        namespace: "openbot_browser",
+        tool: "upload_files",
+        arguments: { tabId, target: { kind: "css", selector: 'input[aria-label="Files"]' }, paths },
+      }),
+    );
+  };
+  try {
+    const otherTabs = [await openChatTab(chats.b), await openChatTab(chats.b), await openChatTab(chats.b)];
+    const otherFiles = await Promise.all(
+      [1, 2, 3, 4, 5, 6].map((index) => makeFile(`other-${index}.mp4`, 98 * mebibyte)),
+    );
+    const otherPlan = [0, 0, 1, 1, 2];
+    for (const [index, tabIndex] of otherPlan.entries()) {
+      const result = await upload(chats.b, otherTabs[tabIndex] ?? "", otherFiles[index] ?? "");
+      if (!result.success)
+        throw new Error(`Another chat could not stage its upload ${index + 1}: ${toolError(result)}`);
+    }
+    const ownTab = await openChatTab(chats.a);
+    const ownFile = await makeFile("own.mp4", 31 * mebibyte);
+    const ownUpload = await upload(chats.a, ownTab, ownFile);
+    if (!ownUpload.success) {
+      throw new Error(`The uploads of another chat blocked this chat's upload: ${toolError(ownUpload)}`);
+    }
+    const fullChat = await upload(chats.b, otherTabs[2] ?? "", otherFiles[5] ?? "");
+    if (fullChat.success || !toolError(fullChat).includes("close the tabs of this chat")) {
+      throw new Error(`A chat over its upload limit did not get the chat limit error: ${toolError(fullChat)}`);
+    }
+    let personPaths: string[] = [];
+    await runCauseEffect(
+      uploads.assignPersonFiles(
+        otherTabs[2] ?? "",
+        [{ path: ownFile, name: "person.mp4", size: 31 * mebibyte }],
+        (paths) =>
+          Effect.sync(() => {
+            personPaths = paths;
+          }),
+      ),
+    );
+    if (personPaths.length !== 1) throw new Error("A full chat stopped the upload of a person.");
+    await runCauseEffect(browser.close(otherTabs[0] ?? ""));
+    await Promise.all(retained);
+    const afterClose = await upload(chats.b, otherTabs[2] ?? "", otherFiles[5] ?? "");
+    if (!afterClose.success) {
+      throw new Error(`Closing a chat tab did not free its upload space: ${toolError(afterClose)}`);
+    }
+    const { tab: largeTab, contents: largeContents } = await openTabWithContents(
+      browser,
+      `${origin}/v2`,
+      chats.b.threadId,
+      chats.b.agentId,
+    );
+    opened.push(largeTab.id);
+    await checkLargeUploads(
+      root,
+      largeContents,
+      makeFile,
+      (paths) => upload(chats.b, largeTab.id, ...paths),
+      async () => {
+        await runCauseEffect(browser.close(largeTab.id));
+        await Promise.all(retained);
+      },
+    );
+    process.stdout.write("BrowserHost: chat upload quota scenario passed.\n");
+  } finally {
+    stopRetaining();
+    for (const tabId of opened) await runCauseEffect(browser.close(tabId));
+    if (previousActiveTabId && browser.listTabs().some((tab) => tab.id === previousActiveTabId)) {
+      await runCauseEffect(browser.activate(previousActiveTabId));
+    }
+    await runCauseEffect(uploads.dispose());
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
 async function runEvaluationScenario(browser: BrowserHost, tabId: string, v2Contents: WebContents): Promise<void> {
   const evaluated = await callBrowserTool(browser, "evaluate", {
     tabId: tabId,
@@ -4757,6 +5279,9 @@ async function runEvaluationScenario(browser: BrowserHost, tabId: string, v2Cont
   });
   if (neverSettlingEvaluation.success || !toolError(neverSettlingEvaluation).includes("timed out")) {
     throw new Error("V2 page evaluation did not bound a promise the page never settles.");
+  }
+  if (!toolError(neverSettlingEvaluation).includes("can still be running: check the page before you run it again")) {
+    throw new Error(`V2 page evaluation timeout gave no next step: ${toolError(neverSettlingEvaluation)}`);
   }
   const evaluationAfterFailure = await callBrowserTool(browser, "evaluate", {
     tabId: tabId,
@@ -5057,7 +5582,80 @@ async function runAgentTabBackgroundScenario(browser: BrowserHost, origin: strin
   process.stdout.write(`BrowserHost: ${cases.length} agent tab background cases passed.\n`);
 }
 
+async function runStalledPopupScenario(browser: BrowserHost, origin: string): Promise<void> {
+  const { tab: parent, contents } = await openTabWithContents(
+    browser,
+    `${origin}/popup-parent`,
+    "smoke-thread",
+    "smoke-bot",
+  );
+  let stalled = false;
+  let detached = false;
+  const stallSetup = (_event: ElectronEvent, popup: WebContents) => {
+    const send = popup.debugger.sendCommand.bind(popup.debugger);
+    popup.debugger.sendCommand = (method, params, sessionId) => {
+      if (method !== "Emulation.setEmulatedMedia") return send(method, params, sessionId);
+      popup.debugger.sendCommand = send;
+      stalled = true;
+      return new Promise((_resolve, reject) => {
+        popup.debugger.once("detach", () => {
+          detached = true;
+          reject(new Error("Popup debugger detached."));
+        });
+      });
+    };
+  };
+  try {
+    const configured = await callBrowserTool(browser, "set_environment", { tabId: parent.id, preset: "tablet" });
+    assert(configured.success, "Could not set the opener size.");
+    await runCauseEffect(browser.beginTakeover(parent.id));
+    app.once("web-contents-created", stallSetup);
+    await contents.executeJavaScript("document.querySelector('button').click()", true);
+    const popup = await waitForValue(() =>
+      browser
+        .listTabs()
+        .find((tab) => tab.openerTabId === parent.id && tab.url.endsWith("/popup-login") && !tab.loading),
+    );
+    browser.endTakeover(parent.id, true);
+    await waitFor(async () => stalled, "popup display setup to stall");
+    const listed = await callBrowserTool(browser, "list_tabs", {});
+    assert(JSON.stringify(toolTextPayload(listed)).includes(popup.id), "Missing popup after takeover.");
+    const started = Date.now();
+    const snapshot = await Promise.race([
+      callBrowserTool(browser, "snapshot", { tabId: popup.id, image: "never" }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 20_000)),
+    ]);
+    const waitMs = Date.now() - started;
+    assert(snapshot?.success, "Popup snapshot stayed blocked after setup stalled.");
+    assert(detached, "The snapshot bypassed the stalled setup.");
+    const page = toolTextPayload(snapshot);
+    assert(JSON.stringify(page).includes("Use test account"), "The sign-in page was lost.");
+    assert(isDynamicRecord(page?.viewport) && page.viewport.mode === "fill", "Popup reported the opener size.");
+    const clicked = await callBrowserTool(browser, "click", {
+      tabId: popup.id,
+      target: { kind: "role", role: "button", name: "Use test account", exact: true },
+    });
+    assert(clicked.success, "Could not finish sign-in after popup setup timed out.");
+    await waitFor(
+      async () =>
+        browser.activeTabId === parent.id &&
+        !browser.listTabs().some((tab) => tab.id === popup.id) &&
+        (await contents.executeJavaScript("document.querySelector('#result').textContent")) === "Signed in",
+      "sign-in callback after popup setup timed out",
+    );
+    await mkdir(".openbot-build", { recursive: true });
+    await writeFile(
+      ".openbot-build/browser-stalled-popup.json",
+      JSON.stringify({ stalled, detached, waitMs, viewport: page.viewport, signedIn: true }, null, 2),
+    );
+  } finally {
+    app.off("web-contents-created", stallSetup);
+    await runCauseEffect(browser.close(parent.id));
+  }
+}
+
 async function runPopupScenario(browser: BrowserHost, origin: string): Promise<void> {
+  await runStalledPopupScenario(browser, origin);
   const { tab: parent, contents } = await openTabWithContents(
     browser,
     `${origin}/popup-parent`,
@@ -5143,6 +5741,159 @@ async function runPopupScenario(browser: BrowserHost, origin: string): Promise<v
     await runCauseEffect(browser.close(post.id));
   } finally {
     await runCauseEffect(browser.close(parent.id));
+  }
+}
+
+function photoPage(background: string): string {
+  return `<!doctype html><title>Photo</title><style>body{margin:0;background:${background}}canvas{display:block}</style>
+    <h1>Photo</h1><canvas width="800" height="480"></canvas><script>
+      const context = document.querySelector("canvas").getContext("2d");
+      const picture = context.createImageData(800, 480);
+      for (let index = 0; index < picture.data.length; index += 4) {
+        const x = (index / 4) % 800;
+        const y = Math.floor(index / 3200);
+        const grain = ((index * 2654435761) >>> 28) - 8;
+        picture.data[index] = 128 + 90 * Math.sin(x / 90) + grain;
+        picture.data[index + 1] = 128 + 90 * Math.cos(y / 70) + grain;
+        picture.data[index + 2] = 128 + 90 * Math.sin((x + y) / 120) + grain;
+        picture.data[index + 3] = 255;
+      }
+      context.putImageData(picture, 0, 0);
+    </script>`;
+}
+
+async function runScreenshotFormatScenario(browser: BrowserHost, origin: string, temporaryRoot: string): Promise<void> {
+  const imageOf = (result: DynamicToolResult) => {
+    const image = result.contentItems.find((item) => item.type === "inputImage");
+    if (!result.success || !image) throw new Error(`No browser image: ${toolError(result)}`);
+    const [, type, data = ""] = /^data:image\/(png|jpeg);base64,(.+)$/su.exec(image.imageUrl) ?? [];
+    return { type, bytes: Buffer.from(data, "base64"), size: nativeImage.createFromDataURL(image.imageUrl).getSize() };
+  };
+  const capture = async (path: string, tool: "screenshot" | "snapshot", args: DynamicRecord) => {
+    const { tab, contents } = await openTabWithContents(browser, `${origin}${path}`, "smoke-thread", "smoke-bot");
+    try {
+      await waitForPresentedFrame(contents);
+      return await callBrowserTool(browser, tool, { tabId: tab.id, ...args });
+    } finally {
+      await runCauseEffect(browser.close(tab.id));
+    }
+  };
+  const photo = imageOf(await capture("/photo-page", "screenshot", {}));
+  const photoSnapshot = imageOf(await capture("/photo-page", "snapshot", { image: "always" }));
+  const text = imageOf(await capture("/v2", "screenshot", {}));
+  const clear = imageOf(await capture("/clear-photo-page", "screenshot", {}));
+  const savedResult = await capture("/photo-page", "screenshot", { save: true });
+  const saved = imageOf(savedResult);
+  const noted = await runCauseEffect(
+    saveBrowserScreenshot(() => temporaryRoot, { tabId: "saved", save: true }, savedResult),
+  );
+  const note = noted.contentItems.find((item) => item.type === "inputText")?.text ?? "";
+  const savedPath = /^Saved as (.+\.png)\. /u.exec(note)?.[1];
+  if (!savedPath) throw new Error(`The saved screenshot is not a PNG file: ${note}`);
+  assert.deepEqual(await readFile(savedPath), saved.bytes);
+  const formats = {
+    photo: photo.type,
+    photoSnapshot: photoSnapshot.type,
+    text: text.type,
+    clear: clear.type,
+    saved: saved.type,
+  };
+  assert.deepEqual(formats, { photo: "jpeg", photoSnapshot: "jpeg", text: "png", clear: "png", saved: "png" });
+  assert.deepEqual(photo.size, saved.size);
+  assert.ok(photo.bytes.length * 3 <= saved.bytes.length);
+  await mkdir(".openbot-build", { recursive: true });
+  await writeFile(
+    ".openbot-build/browser-screenshot-format.json",
+    JSON.stringify({ formats, size: photo.size, jpegBytes: photo.bytes.length, pngBytes: saved.bytes.length }, null, 2),
+  );
+  process.stdout.write("BrowserHost: photo pages gave JPEG images; text and saved screenshots stayed PNG.\n");
+}
+
+async function runStyledRadioScenario(browser: BrowserHost, origin: string): Promise<void> {
+  const { tab, contents } = await openTabWithContents(browser, `${origin}/styled-radio`, "smoke-thread", "smoke-bot");
+  try {
+    const checkedRadio = (name: string) =>
+      contents.executeJavaScript(`document.querySelector('input[name="${name}"]:checked')?.value ?? null`, true);
+    const clicked = await callBrowserTool(browser, "click", {
+      tabId: tab.id,
+      target: { kind: "role", role: "radio", name: "BRL", exact: true },
+    });
+    const clickedOutput = await contents.executeJavaScript("document.querySelector('output').textContent", true);
+    const textClicked = await callBrowserTool(browser, "click", {
+      tabId: tab.id,
+      target: { kind: "text", text: "EUR", exact: true },
+    });
+    const checked = await callBrowserTool(browser, "set_checked", {
+      tabId: tab.id,
+      target: { kind: "role", role: "radio", name: "Monthly", exact: true },
+      checked: true,
+    });
+    const covered = await callBrowserTool(browser, "click", {
+      tabId: tab.id,
+      target: { kind: "role", role: "radio", name: "Pro", exact: true },
+    });
+    const disabled = await callBrowserTool(browser, "click", {
+      tabId: tab.id,
+      target: { kind: "css", selector: "#Five" },
+    });
+    const terms = await callBrowserTool(browser, "set_checked", {
+      tabId: tab.id,
+      target: { kind: "css", selector: "#Terms" },
+      checked: true,
+    });
+    const offscreen = await callBrowserTool(browser, "set_checked", {
+      tabId: tab.id,
+      target: { kind: "css", selector: "#Offscreen" },
+      checked: true,
+    });
+    const unrendered = await callBrowserTool(browser, "click", {
+      tabId: tab.id,
+      target: { kind: "css", selector: "#Large" },
+    });
+    const report = {
+      click: { success: clicked.success, output: clickedOutput },
+      textClick: { success: textClicked.success, currency: await checkedRadio("Currency") },
+      setChecked: { success: checked.success, billing: await checkedRadio("Billing") },
+      covered: {
+        success: covered.success,
+        coveredError: !covered.success && toolError(covered).includes("Target is covered by"),
+        plan: await checkedRadio("Plan"),
+      },
+      offscreen: {
+        success: offscreen.success,
+        checked: await contents.executeJavaScript("document.querySelector('#Offscreen').checked", true),
+      },
+      unrendered: {
+        success: unrendered.success,
+        checked: await contents.executeJavaScript("document.querySelector('#Large').checked", true),
+      },
+      disabled: {
+        success: disabled.success,
+        checked: await contents.executeJavaScript("document.querySelector('#Five').checked", true),
+      },
+      terms: {
+        success: terms.success,
+        checked: await contents.executeJavaScript("document.querySelector('#Terms').checked", true),
+        output: await contents.executeJavaScript("document.querySelector('output').textContent", true),
+      },
+    };
+    await mkdir(join(process.cwd(), ".openbot-build"), { recursive: true });
+    await writeFile(
+      join(process.cwd(), ".openbot-build", "browser-styled-radio.json"),
+      `${JSON.stringify(report, null, 2)}\n`,
+    );
+    assert.deepEqual(report, {
+      click: { success: true, output: "BRL:true" },
+      textClick: { success: true, currency: "EUR" },
+      setChecked: { success: true, billing: "Monthly" },
+      covered: { success: false, coveredError: true, plan: "Starter" },
+      offscreen: { success: true, checked: true },
+      unrendered: { success: true, checked: true },
+      disabled: { success: false, checked: false },
+      terms: { success: true, checked: true, output: "Monthly:true" },
+    });
+  } finally {
+    await runCauseEffect(browser.close(tab.id));
   }
 }
 

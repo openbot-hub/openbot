@@ -156,6 +156,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Применить",
   "settings.externalLinks.fallback.title": "Не удалось открыть {name}",
   "settings.externalLinks.fallback.description": "Ссылка открылась в основном браузере.",
+  "settings.linkSource.title": "Сообщать сайтам, что вы перешли из OpenBot",
+  "settings.linkSource.description": "Добавляет utm_source=openbot к веб-ссылкам, которые вы открываете из чата.",
   "settings.sendShortcut.title": "Клавиши отправки",
   "settings.sendShortcut.description": "Выберите клавиши для отправки сообщения на этом устройстве и в этом браузере.",
   "settings.chatOrder.description":
@@ -174,7 +176,7 @@ export const messages = {
     "Показывает «Реакция», «Ответить» и «Ещё» рядом с сообщением, а время — между сообщениями. Если выключено, все действия и время показываются под каждым сообщением.",
   "settings.busyMessage.title": "Направлять агентов во время работы",
   "settings.busyMessage.description":
-    "Новые сообщения попадают в текущую работу агента, а не в очередь. Если агент так не умеет, новые сообщения остаются в очереди.",
+    "Новые сообщения попадают в текущую работу агента, а не в очередь. Если агент так не умеет, новые сообщения остаются в очереди. Пока агент выполняет запрос другого агента, ваше сообщение ждёт в очереди.",
   "settings.agentDefaults.title": "По умолчанию",
   "settings.agentDefaults.description": "Агенты следуют этим настройкам, если вы не измените их для агента.",
   "settings.agentDefaults.value": "По умолчанию: {value}",
@@ -427,11 +429,14 @@ export const messages = {
   "settings.notch.xwayland.title": "Нужен перезапуск",
   "settings.notch.xwayland.description":
     "В Wayland OpenBot должен использовать XWayland, чтобы показать Dynamic Island поверх других приложений. До этого остров не показан.",
+  "settings.notch.xwayland.unsupportedTitle": "Не показывается на этом рабочем столе",
   "settings.notch.xwayland.unsupported":
     "На этом рабочем столе Wayland Dynamic Island не может быть поверх других приложений.",
   "settings.notch.xwayland.restart": "Перезапустить",
   "settings.notch.idle.title": "Показывать остров в покое",
   "settings.notch.idle.description": "Когда нет активного статуса, показывать логотип OpenBot и приветствие.",
+  "settings.notch.idle.descriptionNotch":
+    "Когда нет активного статуса, показывать логотип OpenBot и приветствие. На экране с вырезом подведите указатель к вырезу, чтобы увидеть их.",
   "settings.notch.displays.title": "Показывать на других экранах",
   "settings.notch.displays.description": "Показывать Dynamic Island на подключённых внешних экранах.",
   "settings.notch.haptics.title": "Вибрация",
@@ -1022,6 +1027,10 @@ export const messages = {
   "settings.voice.talkKey.recording": "Зажмите клавиши",
   "settings.voice.talkKey.refused": "Нужна ещё одна клавиша",
   "settings.voice.talkKey.reset": "Сброс",
+  "settings.voice.talkKey.typesNote":
+    "Эта клавиша вводит текст. Она не начинает разговор, пока курсор в текстовом поле. Добавьте ещё одну клавишу, например Ctrl, или сбросьте её.",
+  "settings.voice.talkKey.pressesNote":
+    "Эта клавиша вводит текст и нажимает кнопки. Она не начинает разговор, пока курсор в текстовом поле или на кнопке. Добавьте ещё одну клавишу, например Ctrl, или сбросьте её.",
   "settings.tab.keyboard.title": "Клавиатура",
   "settings.tab.keyboard.description": "Измените сочетания клавиш на этом устройстве.",
   "settings.tab.readAloud.title": "Чтение вслух",
@@ -1127,7 +1136,7 @@ export const messages = {
     "Lomasub-open распознаёт только тайский. Чтобы задать язык, используйте Whisper, Cohere или ElevenLabs.",
   "settings.voice.languages.title": "Предпочтительные языки",
   "settings.voice.languages.description":
-    "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые.",
+    "Модели, которые хорошо знают эти языки, показываются первыми как рекомендуемые. Живой голос Codex тоже ожидает услышать эти языки.",
   "settings.voice.languages.edit": "Изменить предпочтительные языки",
   "settings.voice.languages.dialogDescription":
     "OpenBot предлагает речевые модели, которые лучше всего знают эти языки.",

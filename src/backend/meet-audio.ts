@@ -6,7 +6,8 @@ export function installMeetListener(
   avatar: MeetAvatar | null,
   createStream: typeof createAvatarStream,
 ) {
-  if (location.origin !== origin || location.pathname !== path || window !== window.top) return;
+  if (location.origin !== origin || ![path, `/meet${path}`].includes(location.pathname) || window !== window.top)
+    return;
   const audio = new AudioContext({ sampleRate: 48000 });
   const camera = { deviceId: "openbot-avatar", groupId: "openbot-call", kind: "videoinput", label: "OpenBot" };
   if (avatar) {
