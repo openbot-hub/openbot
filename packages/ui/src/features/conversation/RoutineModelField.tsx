@@ -51,6 +51,7 @@ export function RoutineModelField(props: {
     const model = option(choice);
     props.onChange({
       ...choice,
+      providerAccountId: choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID,
       reasoningEffort:
         !model || model.supportedReasoningEfforts.includes(effort) ? effort : model.defaultReasoningEffort,
     });

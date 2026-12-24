@@ -458,6 +458,7 @@ export interface ProviderHooks {
 export interface ProviderPort {
   isReady(): boolean;
   clientFor(provider: AgentProvider): AgentClient | null;
+  startsOwnProcess(agent: AgentSummary): boolean;
   clientForAgent(agent: AgentSummary): AgentClient | null;
   lastCompactionMode(agent: AgentSummary): AgentClient["contextCompaction"] | undefined;
   listModels(): AgentModelOption[];
@@ -3478,6 +3479,10 @@ export class ProviderRuntime implements ProviderPort {
     const client = this.clientForAgent(agent);
     if (!client) throw new Error(sourceText("error.provider.noAgentProcess", { provider: providerLabel(provider) }));
     return client;
+  }
+
+  startsOwnProcess(agent: AgentSummary): boolean {
+    return this.#ownProcessFor(agent) !== null && !this.#confined.has(agent.id);
   }
 
   agentClientCurrent(agent: AgentSummary): boolean {

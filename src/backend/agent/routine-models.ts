@@ -4,6 +4,7 @@ import {
   type AgentReasoningEffort,
   type AgentSummary,
   copyRoutineModel,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
   isNullableRoutineModel,
   type ListRoutineModelsInput,
   type RoutineModelChoice,
@@ -37,7 +38,7 @@ export interface RoutineModelsOptions {
 export class RoutineModels {
   readonly #database: OpenBotDatabase;
   readonly #hooks: RoutineModelHooks;
-  readonly #lastRuns = new Map<string, RoutineModelChoice>();
+  readonly #lastRuns = new Map<string, { model: RoutineModelChoice; own: boolean }>();
 
   constructor(options: RoutineModelsOptions) {
     this.#database = options.database;
@@ -58,21 +59,25 @@ export class RoutineModels {
     });
   }
 
-  set({ agentId, routineId, model }: SetRoutineModelInput, now = new Date().toISOString()): RoutineModelChoice | null {
+  set(
+    { agentId, routineId, model: requested }: SetRoutineModelInput,
+    now = new Date().toISOString(),
+  ): RoutineModelChoice | null {
     const agent = this.#hooks.agent(agentId);
     if (!agent || !this.#owns(agentId, routineId)) throw new RoutineInputError(sourceText("error.backend.routineGone"));
     const saved = this.choice(routineId);
+    const model = requested && withAccount(requested, agent);
     if (model && !isSame(saved, model)) {
       if (!this.#hooks.allowed(agent, model))
         throw new RoutineInputError(sourceText("error.agent.workspaceOnlyMacOnly"));
       if (!this.#hooks.offered(model)) throw new RoutineInputError(sourceText("error.agent.modelUnavailable"));
     }
-    this.restore(routineId, model, now);
+    this.#write(routineId, model, now);
     this.#hooks.changed(agentId);
     return this.choice(routineId);
   }
 
-  restore(routineId: string, model: RoutineModelChoice | null, now = new Date().toISOString()): void {
+  #write(routineId: string, model: RoutineModelChoice | null, now: string): void {
     const db = this.#database.connection;
     if (!model) {
       cachedStatement(db, "DELETE FROM agent_routine_models WHERE routine_id = ?").run(routineId);
@@ -111,6 +116,17 @@ export class RoutineModels {
     );
   }
 
+  leaveAccount(provider: AgentProviderId, accountId: string): void {
+    cachedStatement(
+      this.#database.connection,
+      "UPDATE agent_routine_models SET provider_account_id = NULL WHERE provider = ? AND provider_account_id = ?",
+    ).run(provider, accountId);
+  }
+
+  runsOwnModel(agent: AgentSummary, routineId: string): boolean {
+    return this.#ownChoice(agent, routineId) !== null;
+  }
+
   runAgent(agent: AgentSummary, routineId: string | null): AgentSummary {
     const own = this.#ownChoice(agent, routineId);
     if (!own) return agent;
@@ -123,13 +139,28 @@ export class RoutineModels {
   }
 
   runStarted(agent: AgentSummary, routineId: string, run: AgentSummary): void {
-    if (run === agent) this.#lastRuns.delete(routineId);
-    else this.#lastRuns.set(routineId, copyRoutineModel(run));
+    this.#lastRuns.set(routineId, { model: copyRoutineModel(run), own: run !== agent });
   }
 
-  lastRunAgent(agent: AgentSummary, routineId: string | null): AgentSummary {
-    const last = routineId === null ? undefined : this.#lastRuns.get(routineId);
+  lastRunAgent(agent: AgentSummary, routineId: string, threadId: string | null): AgentSummary {
+    const last =
+      this.#lastRuns.get(routineId)?.model ?? (threadId ? this.#sessionModel(agent, routineId, threadId) : null);
     return last ? onModel(agent, last, last.reasoningEffort ?? agent.reasoningEffort) : this.runAgent(agent, routineId);
+  }
+
+  turnFailsOver(agent: AgentSummary, routineId: string): boolean | null {
+    const last = this.#lastRuns.get(routineId);
+    return last?.own ? this.failsOver(agent, routineId, last.model) : null;
+  }
+
+  #sessionModel(agent: AgentSummary, routineId: string, threadId: string): RoutineModelChoice | null {
+    const session = this.#database.listProviderSessions(threadId).findLast((candidate) => candidate.state === "active");
+    if (!session || session.provider === this.runAgent(agent, routineId).provider) return null;
+    const { provider, model } = session;
+    const known = [this.choice(routineId), ...(agent.backupModels?.order ?? [])].find(
+      (choice) => choice?.provider === provider && choice.model === model,
+    );
+    return known ?? { provider, model };
   }
 
   failsOver(agent: AgentSummary, routineId: string, failed: AgentModelChoice): boolean {
@@ -180,6 +211,13 @@ function onModel(agent: AgentSummary, choice: AgentModelChoice, reasoningEffort:
     reasoningEffort,
     ...(choice.providerAccountId === undefined ? {} : { providerAccountId: choice.providerAccountId }),
   };
+}
+
+function withAccount({ providerAccountId, ...choice }: RoutineModelChoice, agent: AgentSummary): RoutineModelChoice {
+  const accountId = providerAccountId ?? (choice.provider === agent.provider ? agent.providerAccountId : undefined);
+  return accountId === undefined || accountId === DEFAULT_PROVIDER_ACCOUNT_ID
+    ? choice
+    : { ...choice, providerAccountId: accountId };
 }
 
 function isSame(saved: RoutineModelChoice | null, next: RoutineModelChoice): boolean {

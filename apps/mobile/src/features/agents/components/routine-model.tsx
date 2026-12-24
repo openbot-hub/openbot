@@ -1,4 +1,4 @@
-import type { AgentModelOption, RoutineModelChoice } from "@openbot/contracts/ipc";
+import { type AgentModelOption, DEFAULT_PROVIDER_ACCOUNT_ID, type RoutineModelChoice } from "@openbot/contracts/ipc";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
@@ -95,6 +95,9 @@ export function RoutineModelSection({
     save({
       provider: option.provider,
       model: option.id,
+      ...(own?.provider === option.provider
+        ? { providerAccountId: own.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID }
+        : {}),
       reasoningEffort: efforts.includes(ownEffort) ? ownEffort : defaultReasoningEffort,
     });
   }
@@ -151,7 +154,12 @@ export function RoutineModelSection({
               label={t("mobile.agent.runtime.reasoning")}
               onChange={(effort) => {
                 const next = ownOption.supportedReasoningEfforts.find((option) => option === effort);
-                if (next && next !== ownEffort) save({ ...own, reasoningEffort: next });
+                if (next && next !== ownEffort)
+                  save({
+                    ...own,
+                    providerAccountId: own.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID,
+                    reasoningEffort: next,
+                  });
               }}
             />
           }

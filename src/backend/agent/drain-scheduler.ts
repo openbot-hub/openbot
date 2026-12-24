@@ -509,6 +509,16 @@ export class DrainScheduler {
     return run && run !== agent ? run : null;
   }
 
+  #startsProcessBesideOwnRun(lane: Lane, agent: AgentSummary, ownRun: AgentSummary | null): boolean {
+    return (
+      this.#providers.startsOwnProcess(agent) &&
+      (ownRun !== null ||
+        this.#lanesOf(lane.agentId).some(
+          (other) => other.taskId !== lane.taskId && this.#laneRunning(other) && this.#ownRun(other) !== null,
+        ))
+    );
+  }
+
   #mayFailOver(lane: Lane, run: AgentSummary | null): boolean {
     const agent = this.#store.get(lane.agentId);
     const taskId = laneTaskId(lane);
@@ -545,7 +555,7 @@ export class DrainScheduler {
     const agent = ownRun ?? this.#store.get(agentId);
     if (
       agent &&
-      !this.#providers.agentClientCurrent(agent) &&
+      (!this.#providers.agentClientCurrent(agent) || this.#startsProcessBesideOwnRun(lane, agent, ownRun)) &&
       this.#lanesOf(agentId).some((other) => other.taskId !== taskId && this.#laneRunning(other))
     )
       return "agent-client-changing";
@@ -2599,6 +2609,12 @@ export class DrainScheduler {
     return [...this.#turnModels].some(
       ([key, running]) =>
         laneOf(key).agentId === agentId && running.run.provider === provider && this.#hooks.turnRunning(running.turnId),
+    );
+  }
+
+  runsTurnOnAccount(provider: AgentProvider, accountId: string): boolean {
+    return [...this.#turnModels.values()].some(
+      ({ run, turnId }) => run.provider === provider && run.accountId === accountId && this.#hooks.turnRunning(turnId),
     );
   }
 

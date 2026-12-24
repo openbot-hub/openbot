@@ -663,7 +663,7 @@ export function createWebConversationRuntime(
       return administers(ROUTINE_RESULTS_CAPABILITY) ? routineResults : undefined;
     },
     get routineModelCalls() {
-      return administers(ROUTINE_MODELS_CAPABILITY) ? routineModels : undefined;
+      return hasCapability?.(ROUTINE_MODELS_CAPABILITY) === true ? routineModels : undefined;
     },
     get routineRunCommand() {
       if (!adminRequest || !administers(ROUTINE_RUN_COMMAND_CAPABILITY)) return undefined;

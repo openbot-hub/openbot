@@ -429,12 +429,30 @@ export class AgentUsage {
   }
 }
 
+interface ThreadRun {
+  provider: string;
+  model: string;
+}
+
+const threadRuns = new WeakMap<DatabaseSync, Map<string, ThreadRun>>();
+
+export function noteThreadRun(db: DatabaseSync, threadId: string, { provider, model }: ThreadRun): void {
+  const runs = threadRuns.get(db) ?? new Map<string, ThreadRun>();
+  runs.set(threadId, { provider, model });
+  threadRuns.set(db, runs);
+}
+
 export function recordThreadUsageMessage(
   db: DatabaseSync,
   agent: { id: string; provider: string; model: string },
   threadId: string | null,
   message: ConversationMessage,
 ): void {
+  const run = message.author === "assistant" && threadId !== null ? threadRuns.get(db)?.get(threadId) : undefined;
+  if (run) {
+    recordUsageMessage(db, agent.id, message, run.provider, run.model);
+    return;
+  }
   const own = databaseRow(
     cachedStatement(
       db,

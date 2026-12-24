@@ -279,7 +279,7 @@ const runOf = (routineId: string, runId: string) =>
 const turnsSince = (from: number, name: string) => turns.slice(from).filter((turn) => currentMark(turn.text) === name);
 
 function currentMark(text: string): string | undefined {
-  return text.match(/FOLLOW|PINNED|CHAT-[A-Z-]+/g)?.at(-1);
+  return text.match(/FOLLOW|PINNED|OLDCHAT|CHAT-[A-Z-]+/g)?.at(-1);
 }
 
 async function start(routineId: string) {
@@ -361,6 +361,55 @@ try {
     await waitFor("the stop of the run", () => held.ended === "interrupted");
     holdText = null;
     assert.equal(agent().provider, "codex");
+  });
+
+  await check("a run stops on the model it started with, also when a person changes the model during it", async () => {
+    for (const [before, after, provider] of [
+      [null, { provider: "claude", model: OPUS, reasoningEffort: "medium" }, "codex"],
+      [{ provider: "claude", model: OPUS, reasoningEffort: "medium" }, null, "claude"],
+    ] as const) {
+      setModel(pinned, before);
+      holdText = "PINNED";
+      const from = turns.length;
+      const runId = await start(pinned);
+      const held = await waitFor("the held run", () => turnsSince(from, "PINNED")[0]);
+      await waitFor("the running run", () => runOf(pinned, runId)?.status === "running");
+      setModel(pinned, after);
+      await runCauseEffect(service.stopRoutineRun({ agentId, routineId: pinned, runId }));
+      await waitFor("the stop of the run", () => held.ended === "interrupted");
+      assert.equal(held.provider, provider);
+      holdText = null;
+    }
+    setModel(pinned, { provider: "claude", model: OPUS, reasoningEffort: "medium" });
+  });
+
+  await check("a change of the agent's provider keeps the session of a routine with its own model", async () => {
+    const sessionOf = () => turns.filter((turn) => currentMark(turn.text) === "PINNED").at(-1)?.threadId;
+    await run(pinned, "PINNED");
+    const before = sessionOf();
+    await runCauseEffect(service.updateAgent({ agentId, provider: "claude", model: OPUS, reasoningEffort: "high" }));
+    await runCauseEffect(service.updateAgent({ agentId, provider: "codex", model: BIG, reasoningEffort: "high" }));
+    await run(pinned, "PINNED");
+    assert.equal(sessionOf(), before);
+  });
+
+  await check("a routine that an older client keeps in the main chat runs on its own model", async () => {
+    const old = service.createRoutine(
+      {
+        agentId,
+        name: "OLDCHAT",
+        instruction: "OLDCHAT: check for changes.",
+        active: true,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "04:00" },
+        runIn: "chat",
+      },
+      { legacyChat: true },
+    ).id;
+    assert.ok(service.mainChatRoutineIds(agentId).has(old));
+    setModel(old, { provider: "codex", model: SMALL, reasoningEffort: "low" });
+    assert.deepEqual(await run(old, "OLDCHAT"), [`codex ${SMALL} low`]);
+    await runCauseEffect(service.deleteRoutine({ agentId, routineId: old }));
   });
 
   await check("a provider exit ends only the runs of that provider", async () => {

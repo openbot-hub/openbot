@@ -542,6 +542,7 @@ import {
 import type { CrmHandle } from "./crm/crm";
 import { crmChangedEvent } from "./crm/crm-changed-event";
 import type { CustomAgentSource } from "./custom-acp-agents-client";
+import { noteThreadRun } from "./database/agent-usage";
 import type { ConversationPageOptions } from "./database/conversation-queries";
 import type { ProviderSession } from "./database/provider-sessions";
 import type { ServerRecapPerson } from "./database/server-recap";
@@ -2811,7 +2812,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         runAgent: (agent, taskId) => this.#routineModels.runAgent(agent, this.#routineOfTask(taskId)),
         runStarted: (agent, taskId, run) => {
           const routineId = this.#routineOfTask(taskId);
-          if (routineId !== null) this.#routineModels.runStarted(agent, routineId, run);
+          if (routineId === null) return;
+          this.#routineModels.runStarted(agent, routineId, run);
+          const threadId = this.#tasks.threadId(taskId);
+          if (threadId) noteThreadRun(this.#store.database.connection, threadId, run);
         },
         runFailsOver: (agent, taskId, run) => {
           const routineId = this.#routineOfTask(taskId);
@@ -4107,7 +4111,36 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   setRoutineModel(input: SetRoutineModelInput): RoutineModelChoice | null {
-    return this.#routineModels.set(input);
+    const saved = this.#routineModels.set(input);
+    if (saved) this.#leaveMainChat(input.agentId, input.routineId);
+    return saved;
+  }
+
+  #leaveMainChat(agentId: string, routineId: string): void {
+    if (!this.mainChatRoutineIds(agentId).has(routineId)) return;
+    const owner = { kind: "agent", id: agentId } as const;
+    const routine = this.routineRecords.get(owner, routineId);
+    if (!routine) return;
+    const runIn = routine.runIn ?? "chat";
+    if (routine.trigger.kind === "schedule") {
+      this.updateRoutine({ agentId, routineId, runIn }, { recordConversationEvent: false });
+      return;
+    }
+    this.routineRecords.save(owner, routineId, {
+      name: routine.name,
+      instruction: routine.instruction,
+      active: routine.active,
+      timezone: routine.timezone,
+      ...(routine.limitPolicy === undefined ? {} : { limitPolicy: routine.limitPolicy }),
+      ...(routine.missedPolicy === undefined ? {} : { missedPolicy: routine.missedPolicy }),
+      runIn,
+      trigger: {
+        kind: "webhook",
+        eventType: routine.trigger.eventType,
+        filters: routine.trigger.filters,
+        secretCiphertext: null,
+      },
+    });
   }
 
   mainChatRoutineIds(agentId: string): ReadonlySet<string> {
@@ -6555,7 +6588,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #handedOverThreads(agent: AgentSummary): string[] {
     return [
       ...(agent.threadId ? [agent.threadId] : []),
-      ...this.#tasks.threadIdsForAgent(agent.id),
+      ...this.#tasks.threadIdsForAgent(agent.id).filter((threadId) => {
+        const routineId = this.#tasks.routineOfThread(threadId);
+        return routineId === null || !this.#routineModels.runsOwnModel(agent, routineId);
+      }),
       ...this.channels.store.contextThreadsForAgent(agent.id),
     ];
   }
@@ -6575,7 +6611,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const routineId =
       this.#tasks.routineOfThread(threadId) ??
       this.#tasks.routineOfThread(this.#conversation.publicThreadId(agent.id, threadId));
-    return this.#routineModels.lastRunAgent(agent, routineId);
+    return routineId === null ? agent : this.#routineModels.lastRunAgent(agent, routineId, threadId);
   }
 
   #routineRunAccount(agent: AgentSummary, choice: AgentModelChoice): AgentModelChoice {
@@ -6596,9 +6632,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #turnFailsOver(agentId: string, turnId: string | null): boolean | null {
     const agent = this.#store.get(agentId);
     const routineId = turnId === null ? null : this.#routineOfTask(this.#drain.taskForTurn(agentId, turnId));
-    if (!agent || routineId === null) return null;
-    const run = this.#routineModels.lastRunAgent(agent, routineId);
-    return run === agent ? null : this.#routineModels.failsOver(agent, routineId, agentModelChoice(run));
+    return agent && routineId !== null ? this.#routineModels.turnFailsOver(agent, routineId) : null;
   }
 
   #usesProvider(agent: AgentSummary, provider: AgentProvider): boolean {
@@ -8595,8 +8629,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #providerAccountBusy(provider: AgentProvider, accountId: string): boolean {
-    return this.#agentsOnProviderAccount(provider, accountId).some(
-      ({ id }) => this.#runsTurn(id) || this.#deliveryBlocksProviderChange(id, null),
+    return (
+      this.#drain.runsTurnOnAccount(provider, accountId) ||
+      this.#agentsOnProviderAccount(provider, accountId).some(
+        ({ id }) => this.#runsTurn(id) || this.#deliveryBlocksProviderChange(id, null),
+      )
     );
   }
 
@@ -8684,6 +8721,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
     const removed = yield* this.#providers.removeProviderAccount(provider, accountId);
     yield* this.#writeAccountReferenceUpdates(referenceUpdates);
+    yield* lifecycleStep("move routines off a provider account", () =>
+      this.#routineModels.leaveAccount(provider, accountId),
+    );
     return removed;
   });
 

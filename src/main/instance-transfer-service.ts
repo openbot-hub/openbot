@@ -2025,15 +2025,24 @@ export class InstanceTransferService {
               routineIds.set(routine.key, created.success.id);
               const routineId = created.success.id;
               const { model } = routine;
-              if (
-                model &&
-                this.options.agents
+              if (model) {
+                const offered = this.options.agents
                   .listModels()
-                  .some((option) => option.provider === model.provider && option.id === model.model)
-              )
-                yield* archiveSync(() =>
-                  this.options.agents.setRoutineModel({ agentId: agent.id, routineId, model }),
-                ).pipe(Effect.ignore);
+                  .some((option) => option.provider === model.provider && option.id === model.model);
+                const saved = offered
+                  ? yield* archiveSync(() =>
+                      this.options.agents.setRoutineModel({ agentId: agent.id, routineId, model }),
+                    ).pipe(Effect.result)
+                  : null;
+                if (!saved || Result.isFailure(saved))
+                  warnings.push(
+                    sourceText("error.import.transferRoutineModelMissing", {
+                      name: source.name,
+                      routine: routine.name,
+                      model: model.model,
+                    }),
+                  );
+              }
               const runs = decodeRuns(routine.runs, false);
               importRuns(
                 () => this.options.agents.importRoutineRuns(agent.id, routineId, runs),

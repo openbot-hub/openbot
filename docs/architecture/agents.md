@@ -359,7 +359,8 @@ routine with no row follows its agent: a change of the agent's model, provider o
 next run. A routine with a row keeps its choice until a person clears it. Channel routines have no
 choice of their own. `RoutineModels` (`src/backend/agent/routine-models.ts`) owns the table.
 
-A run resolves its model when it starts, not when it is queued. `RoutineModels.runAgent` returns a copy
+A run resolves its model when it starts, not when it is queued. A change thus applies to a queued
+run, so a person can start a run that waits at a limit on another model. #3409 asked for the opposite. `RoutineModels.runAgent` returns a copy
 of the agent with the model of the run. `DrainScheduler` uses that copy for the holds, the provider
 process and the turn of the routine's lane, so a run on another provider can work beside the main chat.
 An agent with its own provider process (Workspace only, an added account or withheld GitHub access) has
@@ -367,6 +368,12 @@ one process. A run on another provider then waits until the other turns end, and
 
 `RoutineModels.lastRunAgent` gives the model that the last run started on. Use it, and not the agent,
 to find the session, the provider process or a running turn of a routine thread.
+A person can change the choice during a run, and the run then still ends on the model that it started on.
+
+A choice with no account uses the agent's account when the provider is the same. The value `default` names the
+own sign-in. When an account is removed, its routines use the own sign-in, as its agents do. A routine that an
+older client keeps in the main chat moves to its own thread when it gets a model. A run that continues a wait
+in another thread uses the agent's model, because that thread is not the routine's.
 
 A usage limit or a provider failure on the routine's own model does not move the agent. With automatic
 backup models, the run uses the first ready backup, and later runs return to the routine's model when its
