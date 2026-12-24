@@ -16,6 +16,8 @@ interface Trial {
   submit?: true;
   submits?: number;
   atFocus?: true;
+  next?: string;
+  focused?: string;
 }
 
 const both = (value: string) => [`input:${value}`, `change:${value}`];
@@ -42,6 +44,14 @@ const TRIALS: Trial[] = [
   { name: "black", field: field("color", 'value="#ffffff"'), text: "#000000", value: "#000000" },
   { name: "unknown color", field: field("color", 'value="#ffffff"'), text: "nope", value: "#ffffff", error: "#RRGGBB" },
   { name: "range", field: field("range"), text: "42", value: "42" },
+  { name: "range step from its value", field: field("range", 'value="25" step="10"'), text: "35", value: "35" },
+  {
+    name: "range off its step",
+    field: field("range", 'value="25" step="10"'),
+    text: "40",
+    value: "25",
+    error: "step 10",
+  },
   { name: "range limit", field: field("range", 'max="10"'), text: "11", value: "5", error: "from 0 to 10, step 1" },
   {
     name: "read-only date",
@@ -98,6 +108,31 @@ const TRIALS: Trial[] = [
     submit: true,
     submits: 1,
   },
+  {
+    name: "date and Enter at focus",
+    field: field("date"),
+    text: "2025-05-01\n",
+    value: "2025-05-01",
+    atFocus: true,
+    submits: 1,
+  },
+  {
+    name: "date, Tab and text at focus",
+    field: `${field("date")}<input id="next">`,
+    text: "2025-05-01\tAda",
+    value: "2025-05-01",
+    next: "Ada",
+    atFocus: true,
+  },
+  {
+    name: "two times with Tab at focus",
+    field: `${field("datetime-local", 'step="1"')}<input id="next" type="datetime-local">`,
+    text: "2025-05-01T14:30:05\t",
+    value: "2025-05-01T14:30:05",
+    next: "",
+    atFocus: true,
+    focused: "next",
+  },
   { name: "date text at focus", field: field("text"), text: "2025-05-01", value: "2025-05-01", atFocus: true },
   { name: "date text", field: field("text"), text: "2025-05-01", value: "2025-05-01" },
   { name: "number", field: field("number"), text: "42", value: "42" },
@@ -132,6 +167,8 @@ interface Outcome {
   value: string;
   events: string[];
   submits: number;
+  next?: string;
+  focused: string;
 }
 
 function passes(trial: Trial, outcome: Outcome): boolean {
@@ -140,7 +177,9 @@ function passes(trial: Trial, outcome: Outcome): boolean {
     outcome.text.includes(trial.error ?? "") &&
     outcome.value === trial.value &&
     (!trial.events || JSON.stringify(outcome.events) === JSON.stringify(trial.events)) &&
-    outcome.submits === (trial.submits ?? 0)
+    outcome.submits === (trial.submits ?? 0) &&
+    outcome.next === trial.next &&
+    (trial.focused === undefined || outcome.focused === trial.focused)
   );
 }
 
@@ -176,7 +215,7 @@ async function runTrial(browser: BrowserHost, tabId: string, contents: WebConten
   };
   const result = await runCauseEffect(browser.handleDynamicTool(params));
   const page = await contents.executeJavaScript(
-    "({ value: document.querySelector('#field').value, events: window.pickerEvents, submits: window.pickerSubmits })",
+    "({ value: document.querySelector('#field').value, events: window.pickerEvents, submits: window.pickerSubmits, next: document.querySelector('#next')?.value, focused: document.activeElement.id })",
     true,
   );
   const text = result.success

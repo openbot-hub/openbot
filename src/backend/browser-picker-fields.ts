@@ -15,7 +15,7 @@ export const ENTER_PICKER_VALUE_FUNCTION = `function(text) {
   const wanted = text.trim();
   const spare = this.ownerDocument.createElement('input');
   spare.type = type;
-  for (const name of ['min', 'max', 'step']) if (this.hasAttribute(name)) spare.setAttribute(name, this.getAttribute(name));
+  for (const name of ['min', 'max', 'step', 'value']) if (this.hasAttribute(name)) spare.setAttribute(name, this.getAttribute(name));
   set.call(spare, wanted);
   const accepted = spare.value;
   const limit = (name, usual) => {
@@ -40,9 +40,11 @@ export const ENTER_PICKER_VALUE_FUNCTION = `function(text) {
   return { status: this.isConnected && this.value !== accepted ? 'changed' : 'entered' };
 }`;
 
-const DATE_TEXT = /^\s*\d{4,6}-(?:W\d{2}|\d{2}(?:-\d{2}(?:[T ]\d{2}:\d{2}[\d:.]*)?)?)\s*$/;
+const DATE_BEFORE_KEYS = /^ *\d{4,6}-(?:W\d{2}|\d{2}(?:-\d{2}(?:[T ]\d{2}:\d{2}[\d:.]*)?)?) *(?=[\t\n]|$)/;
 
-export const isDateText = (text: string) => DATE_TEXT.test(text);
+export const dateBeforeKeys = (text: string) => DATE_BEFORE_KEYS.exec(text)?.[0];
+
+export const MAX_PICKER_TABS = 12;
 
 export const pickerValueEntered = Effect.fn("Browser.pickerValueEntered")(function* (outcome: unknown) {
   if (!isDynamicRecord(outcome)) return false;

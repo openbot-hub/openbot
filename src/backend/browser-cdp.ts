@@ -128,7 +128,12 @@ import {
   waitForLoading,
 } from "./browser-navigation";
 import { BrowserPageRequests } from "./browser-page-requests";
-import { ENTER_PICKER_VALUE_FUNCTION, isDateText, pickerValueEntered } from "./browser-picker-fields";
+import {
+  dateBeforeKeys,
+  ENTER_PICKER_VALUE_FUNCTION,
+  MAX_PICKER_TABS,
+  pickerValueEntered,
+} from "./browser-picker-fields";
 import { guardedPress } from "./browser-press-guard";
 import { createFramePacer } from "./browser-screencast-pacing";
 import {
@@ -1860,9 +1865,10 @@ export class BrowserCdpEngine {
           typed.includes("\n") && !typed.includes("\t") ? yield* this.#visibleFocusedField(send) : undefined;
         if (field) return yield* this.#insertAtFocus(send, field, typed, submit, deadline, onDispatch);
         onDispatch?.();
-        let sent = 0;
-        const entered = isDateText(typed) && (yield* this.#enterPickerValueAtFocus(send, typed));
-        const pieces = entered ? [] : focusedTextPieces(typed);
+        const date = dateBeforeKeys(typed);
+        const entered = date === undefined ? 0 : yield* this.#enterPickerValueAtFocus(send, date, typed);
+        let sent = [...typed.slice(0, entered)].length;
+        const pieces = focusedTextPieces(typed.slice(entered));
         for (const [index, piece] of pieces.entries()) {
           const richText = piece.combining ? yield* this.#focusedRichText(send) : undefined;
           if (richText) {
@@ -1891,14 +1897,26 @@ export class BrowserCdpEngine {
   readonly #enterPickerValueAtFocus = Effect.fn("BrowserCdp.enterPickerValueAtFocus")(function* (
     this: BrowserCdpEngine,
     send: SendCommand,
-    text: string,
+    date: string,
+    typed: string,
   ) {
     const { contextId, sessionId } = yield* this.#focusedWorld(send);
-    const expression = `(() => {${FOCUSED_SELECTION}
-      return active ? (${ENTER_PICKER_VALUE_FUNCTION}).call(active, ${JSON.stringify(text)}) : null;
-    })()`;
-    const entry = yield* send("Runtime.evaluate", { expression, contextId, returnByValue: true }, sessionId);
-    return yield* pickerValueEntered(recordValue(entry.result)?.value);
+    const atFocus = (body: string) =>
+      send(
+        "Runtime.evaluate",
+        { expression: `(() => {${FOCUSED_SELECTION}${body}})()`, contextId, returnByValue: true },
+        sessionId,
+      ).pipe(Effect.map((answer) => recordValue(answer.result)?.value));
+    const outcome = yield* atFocus(`
+      globalThis.openbotPicker = active;
+      return active ? (${ENTER_PICKER_VALUE_FUNCTION}).call(active, ${JSON.stringify(date)}) : null;`);
+    if (!(yield* pickerValueEntered(outcome))) return 0;
+    if (typed[date.length] !== "\t") return date.length;
+    for (let presses = 0; presses < MAX_PICKER_TABS; presses += 1) {
+      yield* dispatchShortcut(send, "Tab");
+      if ((yield* atFocus("return active === globalThis.openbotPicker;")) !== true) break;
+    }
+    return date.length + 1;
   });
 
   readonly #focusedRichText = Effect.fn("BrowserCdp.focusedRichText")(function* (
