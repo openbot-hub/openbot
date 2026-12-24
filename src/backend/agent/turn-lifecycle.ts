@@ -3536,6 +3536,8 @@ export class TurnLifecycle {
         const message = getString(params, "message");
         if (!threadId || !agentId || !turnId || !message || !this.#runningTurns.has(turnId)) return;
         if (this.#conversation.loadedClientFor(threadId) !== source) return;
+        const association = this.#turnAssociations.get(turnId);
+        if (association) yield* Deferred.await(association).pipe(Effect.catch(() => Effect.void));
         this.#movesToBackupOnRetry(agentId, threadId, turnId, source.provider, message, "rate_limit");
         return;
       }
