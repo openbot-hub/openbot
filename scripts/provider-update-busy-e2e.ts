@@ -78,6 +78,7 @@ interface Report {
     restartHoldsNewTurns: boolean;
     restartedAfterWork: boolean;
   };
+  otherProvider?: { ownProcessCurrent: boolean; joinsOtherProvider: boolean; currentForOtherProvider: boolean };
   stuckOldStop?: { updateEnded: boolean; newVersionRuns: boolean; holdsNewTurns: boolean };
 }
 
@@ -104,6 +105,7 @@ async function installVersion(version: string): Promise<string> {
 }
 
 let busy = false;
+let agentWithoutGitHub: string | null = null;
 let resumed = 0;
 let installs = 0;
 let running = 0;
@@ -140,6 +142,7 @@ const providers = new ProviderRuntime({
     isStopping: () => false,
     isProviderBusy: () => busy,
     isAgentBusy: () => false,
+    withholdsGitHub: (agentId) => agentId === agentWithoutGitHub,
     isProviderAssigned: () => true,
     onAgentClientLost: () => Effect.void,
     sharedRoot: () => join(root, "shared"),
@@ -164,6 +167,34 @@ try {
   await runCauseEffect(providers.ensureProvider("antigravity"));
   assert.equal(row()?.state, "available");
   assert.equal(row()?.version, INSTALLED);
+
+  await runCauseEffect(store.initialize());
+  const created = await runCauseEffect(
+    store.createAgent({ name: "Writer", description: "", avatarSeed: "writer", avatarHue: null }),
+  );
+  agentWithoutGitHub = created.id;
+  const ownProcessAgent = { ...created, provider: "antigravity" as const };
+  const otherWorkRuns = () => true;
+  const ownClient = await runCauseEffect(providers.ensureAgentClient(ownProcessAgent, otherWorkRuns));
+  const otherProvider = { ...ownProcessAgent, provider: "kimi" as const };
+  let currentForOtherProvider = false;
+  for (let change = 0; change < 20; change += 1) {
+    await runCauseEffect(providers.startSettingsChanged("kimi").pipe(Effect.ignore));
+    currentForOtherProvider ||= providers.agentClientCurrent(otherProvider);
+  }
+  const otherClient = await runCauseEffect(
+    providers.ensureAgentClient(otherProvider, otherWorkRuns).pipe(Effect.result),
+  );
+  const joinsOtherProvider = Result.isSuccess(otherClient) && otherClient.success === ownClient;
+  report.otherProvider = {
+    ownProcessCurrent: ownClient !== providers.currentClient("antigravity"),
+    joinsOtherProvider,
+    currentForOtherProvider,
+  };
+  assert.ok(report.otherProvider.ownProcessCurrent, "an agent without GitHub access runs its own process");
+  assert.equal(report.otherProvider.joinsOtherProvider, false, "a turn never joins the process of another provider");
+  assert.equal(report.otherProvider.currentForOtherProvider, false, "work on another provider waits for the agent");
+  await runCauseEffect(providers.stopAgentProcess(created.id));
 
   busy = true;
   let waited = false;
@@ -398,6 +429,7 @@ try {
       process.kill(pid);
     } catch {}
   }
+  store.database.close();
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });

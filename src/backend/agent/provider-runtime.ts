@@ -3678,6 +3678,7 @@ export class ProviderRuntime implements ProviderPort {
     return {
       process: JSON.stringify([cli?.executable ?? null, cli?.version ?? null, this.#activations.get(provider) ?? 0]),
       settings: JSON.stringify([
+        provider,
         this.#settingsChanges.get(provider) ?? 0,
         own.account ? null : (this.#signInChanges.get(provider) ?? 0),
         own.confinement?.writableRoots ?? null,
