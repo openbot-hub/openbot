@@ -30,6 +30,10 @@ const ASK_TOOL = "ask_agent";
 const HEARD_LIMIT = 40;
 const HEARD_LINE_LIMIT = 4_000;
 const SENT_LINE_LIMIT = 20;
+const SPOKEN_LINE_LIMIT = 980;
+const PROMPT_LINE_LIMIT = 1_000;
+const PROMPT_CALL_LIMIT = 4_000;
+const PROMPT_SPEAKERS = { user: "User: ", assistant: "Voice assistant: " } as const;
 const REQUEST_LIMIT = 20_000;
 const RECONNECT_LIMIT = 3;
 const TRANSCRIPT_QUIET_MS = 700;
@@ -152,17 +156,34 @@ const comparableWords = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
+function speechPartLength(text: string): number {
+  const part = text.slice(0, SPOKEN_LINE_LIMIT);
+  const sentences = /^.*(?:[.!?](?=\s)|[。！？])/su.exec(part)?.[0].length;
+  const words = part.lastIndexOf(" ");
+  return sentences ?? (words > 0 ? words : SPOKEN_LINE_LIMIT);
+}
+
 function heardLines(role: GeminiLiveLine["role"], text: string): GeminiLiveLine[] {
   const lines: GeminiLiveLine[] = [];
   let rest = text.trim();
-  while (role === "user" && rest.length > HEARD_LINE_LIMIT) {
-    const space = rest.lastIndexOf(" ", HEARD_LINE_LIMIT);
-    const end = space > 0 ? space : HEARD_LINE_LIMIT;
+  while (role === "user" && rest.length > SPOKEN_LINE_LIMIT) {
+    const end = speechPartLength(rest);
     lines.push({ role, text: rest.slice(0, end) });
     rest = rest.slice(end).trim();
   }
   if (rest) lines.push({ role, text: rest.slice(0, HEARD_LINE_LIMIT) });
   return lines;
+}
+
+function wordsInPrompt(lines: readonly GeminiLiveLine[]): string[] {
+  const said: string[] = [];
+  let length = 0;
+  for (const [index, line] of lines.toReversed().entries()) {
+    length += Math.min(PROMPT_SPEAKERS[line.role].length + line.text.length, PROMPT_LINE_LIMIT) + 1;
+    if (length > PROMPT_CALL_LIMIT && index > 0) break;
+    if (line.role === "user") said.unshift(line.text);
+  }
+  return said;
 }
 
 const sameWords = (one: string, other: string) => comparableWords(one) === comparableWords(other);
@@ -446,7 +467,7 @@ export function createGeminiLiveConversation(
   function carriedBy(callId: string, request: string, lines: readonly GeminiLiveLine[]): string {
     if (!request.trim()) return "";
     const joinsWaitingRequest = [...asking].some(([id, waiting]) => id !== callId && sameWords(waiting, request));
-    const said = joinsWaitingRequest ? [] : lines.flatMap((line) => (line.role === "user" ? [line.text] : []));
+    const said = joinsWaitingRequest ? [] : wordsInPrompt(lines);
     return [request.slice(0, REQUEST_LIMIT), ...said].join(" ");
   }
 

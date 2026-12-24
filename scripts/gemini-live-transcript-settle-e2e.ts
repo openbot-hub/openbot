@@ -7,12 +7,15 @@ import {
   GEMINI_LIVE_ANSWERED_MARK,
   type GeminiLiveAsk,
   type GeminiLiveEvent,
+  type GeminiLiveLine,
   type GeminiLiveSession,
+  type QueueDelivery,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { voiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { plugin } from "bun";
 import { Effect } from "effect";
+import { deliveryPromptInput } from "../src/backend/agent/delivery-content";
 import { GeminiLiveVoice, type GeminiLiveVoiceHooks } from "../src/backend/agent/gemini-live-voice";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/gemini-live-transcript-settle-e2e");
@@ -992,17 +995,64 @@ const failedTurnWords = await keptBy(async (call) => {
 });
 check("a request in the chat whose turn failed is not kept", failedTurnWords.length === 0, failedTurnWords);
 
-const longLine = Array.from({ length: 900 }, (_, word) => `step${word}`).join(" ");
-const longLineWords = await keptBy(async (call) => {
-  say(call, longLine);
-  voiceSays(call, "Okay.");
-  say(call, "Start now.");
-  call.receive(toolCall("call-33", "Start now."));
-  advance(700);
-  await Bun.sleep(0);
-  disposeConversation();
-});
-const sentLongLine = asks[0]?.heard.flatMap((line) => (line.role === "user" ? [line.text] : [])).join(" ");
+const speech = (sentences: number) =>
+  Array.from({ length: sentences }, (_, at) => `Step ${at} moves file number ${at} to the archive.`).join(" ");
+async function longSpeech(text: string): Promise<{ kept: string; prompt: string; lines: readonly GeminiLiveLine[] }> {
+  const words = await keptBy(async (call) => {
+    say(call, text);
+    voiceSays(call, "Okay.");
+    say(call, "Start now.");
+    call.receive(toolCall("call-33", "Start now."));
+    advance(700);
+    await Bun.sleep(0);
+    disposeConversation();
+  });
+  const [ask] = asks;
+  assert.ok(ask, "The request reaches the host.");
+  const delivery: QueueDelivery = {
+    id: "delivery",
+    messageId: "message",
+    recipientAgentId: agent.id,
+    sender: { kind: "user" },
+    text: ask.heard.flatMap((line) => (line.role === "user" ? [line.text] : [])).join("\n"),
+    attachments: [],
+    replyToMessageId: null,
+    status: "queued",
+    position: null,
+    turnId: null,
+    error: null,
+    createdAt: "2026-12-24T00:00:00.000Z",
+  };
+  const prompt = deliveryPromptInput(
+    { delivery, managedAttachments: [] },
+    {
+      agentNames: new Map(),
+      snapshot: { agentId: agent.id, threadId: null, activeTurnId: null, revision: 0, messages: [] },
+      routineRun: null,
+      liveVoice: { shown: delivery.text, request: ask.request, heard: ask.heard },
+    },
+  ).flatMap((item) => (item.type === "text" ? [item.text] : []));
+  return { kept: words.join("|"), prompt: prompt.join("\n"), lines: ask.heard };
+}
+const minutes = speech(75);
+const longCall = await longSpeech(minutes);
+const tooLong = speech(150);
+const tooLongCall = await longSpeech(tooLong);
+check(
+  "the agent reads each sentence of a long speech, and a speech over the limit of its prompt is kept",
+  minutes.length > 3_000 &&
+    longCall.kept === "" &&
+    minutes.split(/(?<=\.) /u).every((sentence) => longCall.prompt.includes(sentence)) &&
+    longCall.lines.every((line) => /[.]$/u.test(line.text)) &&
+    tooLong.length > 6_000 &&
+    tooLongCall.kept === tooLong,
+  {
+    kept: longCall.kept.length,
+    lines: longCall.lines.map((line) => line.text.length),
+    tooLong: tooLongCall.kept.length,
+  },
+);
+
 const manyLines = Array.from({ length: 30 }, (_, line) => `Task number ${line} here.`);
 const manyLineWords = await keptBy(async (call) => {
   for (const line of manyLines) {
@@ -1017,13 +1067,10 @@ const manyLineWords = await keptBy(async (call) => {
 });
 const sentLines = asks[0]?.heard ?? [];
 check(
-  "a long line goes to the agent complete, and lines over the limit of the host are kept",
-  longLine.length > 6_000 &&
-    longLineWords.length === 0 &&
-    sentLongLine === `${longLine} Start now.` &&
-    sentLines.length === 20 &&
+  "lines over the limit of the host are kept",
+  sentLines.length === 20 &&
     manyLines.every((line) => manyLineWords.join().includes(line) !== sentLines.some((sent) => sent.text === line)),
-  { longLineWords: longLineWords.join().length, sentLines: sentLines.length, manyLineWords },
+  { sentLines: sentLines.length, manyLineWords },
 );
 
 const repeatedWords: string[] = [];
