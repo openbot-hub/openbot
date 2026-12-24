@@ -4586,9 +4586,13 @@ export class OpenBotToolRouter {
     if (!agentId || !tools) return openBotToolFailure(sourceText("error.billing.mediaSignInRequired"));
     const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
     const answerBefore =
-      request.answerBeforeMs === undefined
+      request.answerBeforeMs === undefined && request.timedOut === undefined
         ? undefined
-        : { at: calledAt + request.answerBeforeMs, late: this.#attention.lateNoteSender(agentId, threadId) };
+        : {
+            at: request.answerBeforeMs === undefined ? null : calledAt + request.answerBeforeMs,
+            timedOut: request.timedOut,
+            late: this.#attention.lateNoteSender(agentId, threadId),
+          };
     const messageId = responseAttachmentMessageId(params.threadId, params.turnId, params.callId);
     if (
       params.tool !== LIST_MEDIA_MODELS_TOOL &&

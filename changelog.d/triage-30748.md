@@ -1,6 +1,6 @@
 ### Fixed
 
-- A Claude Code agent that makes a slow video or picture with OpenBot credits no longer gets "Request
-  timed out". The agent learns that the video is being made, and the video shows in the chat when it is
-  ready. When an agent asks again for the same video while it is being made, OpenBot does not start and
+- When Claude Code has a time limit for tools, a slow video or picture that an agent makes with OpenBot
+  credits no longer ends in "Request timed out" with no result. The agent learns that it is being made
+  and gets it when it is ready. When the agent tries again after a timeout, OpenBot does not start and
   charge a second one.

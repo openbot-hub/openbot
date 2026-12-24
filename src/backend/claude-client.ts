@@ -704,7 +704,9 @@ const CLAUDE_STOPPED_HOST_CALL_GRACE_MS = 2 * 60_000;
 
 const STALLED_HOST_CALL = "stalled-host-call";
 
-const CLAUDE_MEDIA_ANSWER_BEFORE_MS = 45_000;
+const CLAUDE_MCP_CALL_LIMIT_MS = { min: 1_000, max: 2_147_483_647 } as const;
+
+const CLAUDE_MCP_CALL_MARGIN_MS = 15_000;
 
 const STALLED_HOST_CALL_RESULT: CallToolResult = {
   content: [
@@ -5249,17 +5251,17 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   });
 
   #createOpenBotServers(threadId: string, channelTools: boolean) {
-    const call = (namespace: string, name: string, args: unknown) => {
+    const call = (namespace: string, name: string, args: unknown, signal?: AbortSignal) => {
       const direct = channelTools && name === "tool_call" ? claudeBridgedToolName(`mcp__openbot__${name}`, args) : "";
       return CLAUDE_TERMINAL_CHANNEL_TOOLS.includes(direct)
         ? Promise.resolve(bridgedTerminalChannelTool(direct))
-        : runCauseEffect(this.#callDynamicTool(threadId, namespace, name, args));
+        : runCauseEffect(this.#callDynamicTool(threadId, namespace, name, args, signal));
     };
     return {
       openbot: createSdkMcpServer({
         name: "openbot",
         version: "0.1.0",
-        tools: claudeOpenBotTools((name, args) => call("openbot", name, args), channelTools),
+        tools: claudeOpenBotTools((name, args, signal) => call("openbot", name, args, signal), channelTools),
       }),
       [OPENBOT_BROWSER_NAMESPACE]: createSdkMcpServer({
         name: OPENBOT_BROWSER_NAMESPACE,
@@ -5270,12 +5272,22 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     };
   }
 
+  readonly #mediaAnswerBeforeMs = Effect.fn("ClaudeAgentClient.mediaAnswerBeforeMs")(function* (
+    this: ClaudeAgentClient,
+  ) {
+    const settings = yield* readClaudeSettingsFile(join(this.#configDirectory(), "settings.json"));
+    const file = isDynamicRecord(settings.env) ? settings.env : {};
+    const environment = { ...claudeEnvironment(this.#cli), ...this.#environment(false) };
+    return claudeAnswerBeforeMs(file.MCP_TOOL_TIMEOUT ?? environment.MCP_TOOL_TIMEOUT);
+  });
+
   readonly #callDynamicTool = Effect.fn("ClaudeAgentClient.callDynamicTool")(function* (
     this: ClaudeAgentClient,
     threadId: string,
     namespace: string,
     name: string,
     args: unknown,
+    signal?: AbortSignal,
   ): Effect.fn.Return<CallToolResult, ProviderClientOperationError> {
     const runtime = yield* providerSync(() => this.#requireThread(threadId));
     const turn = runtime.activeTurn;
@@ -5289,12 +5301,17 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       tool: name,
       arguments: args,
     };
+    const media = isClaudeMediaCall(params);
+    const timedOut = media && signal ? claudeTimeoutSignal(signal) : undefined;
+    const answerBeforeMs = media ? yield* this.#mediaAnswerBeforeMs() : undefined;
     const call = this.#serverRequests.call(
       "item/tool/call",
       params,
       hostToolCall.signal,
       undefined,
-      claudeToolAnswerBeforeMs(params),
+      answerBeforeMs,
+      false,
+      timedOut,
     );
     const result = yield* (
       waitsForBrowserPerson(namespace, name, args) ? this.#awaitPerson(threadId, call) : this.#awaitHost(threadId, call)
@@ -5617,15 +5634,34 @@ const CLAUDE_ALWAYS_LOADED_OPENBOT_TOOLS: ReadonlySet<string> = new Set([
   "message_task",
 ]);
 
-export function claudeToolAnswerBeforeMs(params: DynamicToolCallParams): number | undefined {
+export function isClaudeMediaCall(params: DynamicToolCallParams): boolean {
   const called = params.tool === "tool_call" ? resolveDeferredTool(params, "claude") : params;
-  return called?.namespace === "openbot" && CREDIT_MEDIA_TOOL_NAMES.has(called.tool)
-    ? CLAUDE_MEDIA_ANSWER_BEFORE_MS
-    : undefined;
+  return called?.namespace === "openbot" && CREDIT_MEDIA_TOOL_NAMES.has(called.tool);
+}
+
+export function claudeAnswerBeforeMs(mcpToolTimeout: unknown): number | undefined {
+  const setting = isString(mcpToolTimeout) && mcpToolTimeout.trim() ? Number(mcpToolTimeout) : mcpToolTimeout;
+  if (typeof setting !== "number" || !Number.isInteger(setting) || setting <= 0) return undefined;
+  const limit = Math.min(Math.max(setting, CLAUDE_MCP_CALL_LIMIT_MS.min), CLAUDE_MCP_CALL_LIMIT_MS.max);
+  return Math.max(limit - CLAUDE_MCP_CALL_MARGIN_MS, limit / 2);
+}
+
+export function claudeTimeoutSignal(signal: AbortSignal): AbortSignal {
+  const timedOut = new AbortController();
+  const abort = () => {
+    if (/timed out/iu.test(String(signal.reason))) timedOut.abort();
+  };
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  return timedOut.signal;
+}
+
+function toolCallSignal(extra: unknown): AbortSignal | undefined {
+  return isRecord(extra) && extra.signal instanceof AbortSignal ? extra.signal : undefined;
 }
 
 export function claudeOpenBotTools(
-  call: (name: string, args: unknown) => Promise<CallToolResult>,
+  call: (name: string, args: unknown, signal?: AbortSignal) => Promise<CallToolResult>,
   channelTools = false,
 ) {
   const channel = channelTools
@@ -5639,7 +5675,7 @@ export function claudeOpenBotTools(
       definition.name,
       definition.description,
       shape,
-      (args) => call(definition.name, args),
+      (args, extra) => call(definition.name, args, toolCallSignal(extra)),
       extras,
     );
     return definition.name === "tool_call" ? { ...registered, inputSchema: z.looseObject(shape) } : registered;

@@ -134,7 +134,8 @@ export interface CreditMediaToolCall {
 }
 
 export interface CreditMediaAnswerBefore {
-  at: number;
+  at: number | null;
+  timedOut?: AbortSignal | undefined;
   late: ((text: string) => void) | null;
 }
 
@@ -184,9 +185,14 @@ export interface CreditMediaReport {
   durationMs: number;
 }
 
+interface CallWindow {
+  startedAt: number;
+  limitAt: number | null;
+}
+
 interface CreditMediaRun {
   facts: Omit<CreditMediaReport, "durationMs">;
-  startedAt: number;
+  window: CallWindow;
   delivering: boolean;
 }
 
@@ -232,7 +238,7 @@ interface PlannedJob {
 const failure = (message: string) => openBotToolFailure(message);
 
 const STILL_MAKING_NOTE =
-  "It is still being made. It shows in the chat when it is ready, and its result arrives as the user's next message. Do not call the tool again for it. End your turn unless other work does not need it.";
+  "It is still being made. It shows in the chat when it is ready, and its result arrives as the user's next message. Do not call the tool again for it. End your turn unless other work does not need it. When another agent asked you for it, send that agent the file with send_message after it is ready.";
 
 const lateResultSchema = z.object({ file: z.string().optional(), error: z.string().optional() });
 
@@ -548,12 +554,8 @@ interface UnfinishedJob {
 
 type Delivery = Pick<UnfinishedJob, "jobId" | "planned" | "roles"> & { files: readonly Uint8Array[]; key: string };
 
-interface CallWindow {
-  startedAt: number;
-  limitAt: number | null;
-}
-
-interface RunningJob extends CallWindow {
+interface RunningJob {
+  window: CallWindow;
   key: string;
   digest: string;
   planned: PlannedJob;
@@ -570,8 +572,27 @@ function runningKey(call: CreditMediaToolCall, key: string): string {
   return JSON.stringify([call.threadId, key]);
 }
 
-function callWindow(call: CreditMediaToolCall, run: CreditMediaRun): CallWindow {
-  return { startedAt: run.startedAt, limitAt: call.answerBefore?.at ?? null };
+function callWindow({ answerBefore }: CreditMediaToolCall): CallWindow {
+  const window: CallWindow = { startedAt: Date.now(), limitAt: answerBefore?.at ?? null };
+  const end = () => {
+    window.limitAt = Math.min(window.limitAt ?? Number.POSITIVE_INFINITY, Date.now());
+  };
+  if (answerBefore?.timedOut?.aborted) end();
+  else answerBefore?.timedOut?.addEventListener("abort", end, { once: true });
+  return window;
+}
+
+function limitReached({ at, timedOut }: CreditMediaAnswerBefore): Effect.Effect<void> {
+  return Effect.callback((resume) => {
+    const end = () => resume(Effect.void);
+    if (timedOut?.aborted) return end();
+    const timer = at === null ? undefined : setTimeout(end, Math.max(0, at - Date.now()));
+    timedOut?.addEventListener("abort", end, { once: true });
+    return Effect.sync(() => {
+      clearTimeout(timer);
+      timedOut?.removeEventListener("abort", end);
+    });
+  });
 }
 
 function startedAfterLimit(later: CallWindow, earlier: CallWindow): boolean {
@@ -617,7 +638,7 @@ function startRun(call: CreditMediaToolCall, kind: CreditMediaGenerationKind): C
       hold: null,
       approval: null,
     },
-    startedAt: Date.now(),
+    window: callWindow(call),
     delivering: false,
   };
 }
@@ -707,7 +728,7 @@ export class CreditMediaTools {
   #report(run: CreditMediaRun, outcome: CreditMediaOutcome) {
     const report = this.#options.report;
     if (!report) return Effect.void;
-    return Effect.sync(() => report({ ...run.facts, outcome, durationMs: Date.now() - run.startedAt })).pipe(
+    return Effect.sync(() => report({ ...run.facts, outcome, durationMs: Date.now() - run.window.startedAt })).pipe(
       Effect.catchDefect(() => Effect.void),
     );
   }
@@ -848,13 +869,12 @@ export class CreditMediaTools {
     key: string,
     roles: readonly InputRole[],
   ) {
-    const window = callWindow(call, run);
     const jobKey = runningKey(call, key);
-    const retried = [...this.#running].some((job) => job.key === jobKey && isRetryPair(window, job));
+    const retried = [...this.#running].some((job) => job.key === jobKey && isRetryPair(run.window, job.window));
     if (!retried) return null;
     const read = yield* Effect.result(call.readInputs(roles.map(({ path }) => path)));
     if (read._tag === "Failure") return null;
-    const running = this.#retriedJob(jobKey, inputsDigest(read.success), window, null);
+    const running = this.#retriedJob(jobKey, inputsDigest(read.success), run.window, null);
     return running ? yield* this.#joinJob(call, run, running) : null;
   });
 
@@ -863,7 +883,7 @@ export class CreditMediaTools {
       (job) =>
         job.key === key &&
         job.digest === digest &&
-        isRetryPair(window, job) &&
+        isRetryPair(window, job.window) &&
         (planned === null || isSameJob(planned, job.planned)),
     );
     return jobs.sort((one, other) => one.retries - other.retries)[0] ?? null;
@@ -885,7 +905,7 @@ export class CreditMediaTools {
     };
     const key = runningKey(call, delivery.key);
     const digest = inputsDigest(files);
-    const window = callWindow(call, run);
+    const { window } = run;
     const { planned } = delivery;
     const start = Effect.suspend(() => {
       run.delivering = true;
@@ -894,7 +914,7 @@ export class CreditMediaTools {
       Effect.onExit((exit) => this.#report(run, exitOutcome(exit, run.facts.outcome))),
       Effect.forkIn(this.#options.scope(), { startImmediately: true }),
       Effect.flatMap((fiber) => {
-        const running: RunningJob = { ...window, key, digest, planned, fiber, retries: 0, lateNoted: false };
+        const running: RunningJob = { window, key, digest, planned, fiber, retries: 0, lateNoted: false };
         this.#running.add(running);
         fiber.addObserver(() => this.#running.delete(running));
         return this.#answer(call, run, running);
@@ -915,8 +935,9 @@ export class CreditMediaTools {
     const delivery = running.fiber;
     const late = call.answerBefore?.late;
     if (!call.answerBefore || !late) return yield* Fiber.join(delivery);
-    const early = yield* Fiber.join(delivery).pipe(
-      Effect.timeoutOption(Math.max(0, call.answerBefore.at - Date.now())),
+    const early = yield* Effect.raceFirst(
+      Fiber.join(delivery).pipe(Effect.map(Option.some)),
+      limitReached(call.answerBefore).pipe(Effect.as(Option.none<DynamicToolResult>())),
     );
     if (Option.isSome(early)) return early.value;
     if (!running.lateNoted) {
