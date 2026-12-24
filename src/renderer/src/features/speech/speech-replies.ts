@@ -86,9 +86,17 @@ interface DictatedMessage {
   always: boolean;
   progressUpdate: ((message: ConversationMessage) => boolean) | undefined;
   channel: boolean;
-  endedTurnId?: string;
-  lateCardAnswerAt?: number;
-  lateCardAnswerTurnId?: string;
+  answersLateCard?: true;
+}
+
+interface VoiceTurns {
+  message: DictatedMessage;
+  ended: Map<string, boolean>;
+}
+
+interface LateCardAnswer {
+  answeredAt: number;
+  cardTurnId: string;
 }
 
 type SpeechTrigger = "voice_conversation" | "progress_update" | "dictation" | "read_aloud";
@@ -101,6 +109,8 @@ function agentKey(agent: SpeechAgent): string {
 
 const dictated = new Map<string, DictatedMessage>();
 const followed = new Map<string, DictatedMessage>();
+const voiceTurns = new Map<string, VoiceTurns>();
+const lateCardAnswers = new Map<string, LateCardAnswer>();
 let spoken: SpeechAgent | undefined;
 const loading = new Set<SpeechAgent>();
 const replyStartListeners = new Set<(agent: SpeechAgent) => void>();
@@ -208,6 +218,7 @@ export function noteDictatedMessage(
 ): void {
   const key = agentKey(agent);
   followed.delete(key);
+  lateCardAnswers.delete(key);
   dictated.set(key, {
     dictatedAt: Date.now(),
     language: speechLanguageOf(transcript, "en") ?? "en",
@@ -358,8 +369,21 @@ export function dropDictatedReply(agent: SpeechAgent): void {
   releaseSpeech(agent, false);
   dictated.delete(key);
   followed.delete(key);
+  lateCardAnswers.delete(key);
   for (const item of loading) if (agentKey(item) === key) loading.delete(item);
   stopRepliesOf(agent);
+}
+
+export function forgetVoiceTurns(agent: SpeechAgent): void {
+  voiceTurns.delete(agentKey(agent));
+}
+
+function noteVoiceTurn(key: string, message: DictatedMessage, turnId: string): void {
+  if (!message.always || message.channel) return;
+  const turns = voiceTurns.get(key) ?? { message, ended: new Map<string, boolean>() };
+  turns.message = message;
+  turns.ended.set(turnId, false);
+  voiceTurns.set(key, turns);
 }
 
 function skipWaitingReadings(): void {
@@ -436,12 +460,15 @@ export function readDictatedReplies(
     if (waitsForTurn(message, event.turnId)) {
       message.startedTurnId = event.turnId;
       message.turnId = event.turnId;
+      noteVoiceTurn(key, message, event.turnId);
     } else {
       dictated.delete(key);
       replyEnded(agent);
     }
     return;
   }
+  const turns = voiceTurns.get(key);
+  if (turns?.ended.has(event.turnId)) turns.ended.set(event.turnId, true);
   if (readFollowedTurn(agent, event)) return;
   const message = dictated.get(key);
   if (!message || message.turnId !== event.turnId) return;
@@ -454,7 +481,7 @@ export function readDictatedReplies(
   }
   dictated.delete(key);
   if (event.status === "completed" && message.always && !message.channel)
-    followed.set(key, { ...message, turnId: undefined, prepared: undefined, endedTurnId: event.turnId });
+    followed.set(key, { ...message, turnId: undefined, prepared: undefined });
   if (event.status === "completed" && !event.quiet) void readReply(agent, event.turnId, message);
   else endAfterReadings(agent, turnReplyEnd(event.status));
 }
@@ -463,35 +490,41 @@ function followTurn(key: string, turnId: string): void {
   const message = followed.get(key);
   if (!message || message.turnId) return;
   if (Date.now() - message.dictatedAt > DICTATION_LIFETIME_MS) followed.delete(key);
-  else message.turnId = turnId;
+  else {
+    message.turnId = turnId;
+    noteVoiceTurn(key, message, turnId);
+  }
 }
 
 function followLateCardAnswer(key: string, turnId: string): void {
-  const message = followed.get(key);
-  const answeredAt = message?.lateCardAnswerAt;
-  if (!message || message.turnId || answeredAt === undefined || Date.now() - answeredAt > LATE_CARD_ANSWER_START_MS) {
-    followed.delete(key);
-    return;
-  }
-  delete message.lateCardAnswerAt;
-  message.lateCardAnswerTurnId = turnId;
-  message.turnId = turnId;
+  const answer = lateCardAnswers.get(key);
+  const turns = voiceTurns.get(key);
+  followed.delete(key);
+  lateCardAnswers.delete(key);
+  if (!answer || !turns || Date.now() - answer.answeredAt > LATE_CARD_ANSWER_START_MS) return;
+  const message: DictatedMessage = {
+    ...turns.message,
+    dictatedAt: Date.now(),
+    prepared: undefined,
+    turnId,
+    answersLateCard: true,
+  };
+  followed.set(key, message);
+  noteVoiceTurn(key, message, turnId);
 }
 
 function forgetReopenedCardAnswer(agent: SpeechAgent, cardTurnId: string): void {
-  const message = followed.get(agentKey(agent));
-  if (message?.endedTurnId === cardTurnId) delete message.lateCardAnswerAt;
+  const key = agentKey(agent);
+  if (lateCardAnswers.get(key)?.cardTurnId === cardTurnId) lateCardAnswers.delete(key);
 }
 
 export function noteLateCardAnswer(agent: SpeechAgent, cardTurnId: string): () => void {
   const key = agentKey(agent);
-  const message = followed.get(key);
-  if (!message || message.turnId || message.endedTurnId !== cardTurnId) return () => {};
-  const now = Date.now();
-  const armed = { ...message, dictatedAt: now, lateCardAnswerAt: now };
-  followed.set(key, armed);
+  if (!voiceTurns.get(key)?.ended.get(cardTurnId) || dictated.has(key) || followed.get(key)?.turnId) return () => {};
+  const answer = { answeredAt: Date.now(), cardTurnId };
+  lateCardAnswers.set(key, answer);
   return () => {
-    if (followed.get(key) === armed) followed.set(key, message);
+    if (lateCardAnswers.get(key) === answer) lateCardAnswers.delete(key);
   };
 }
 
@@ -510,8 +543,8 @@ function readFollowedTurn(agent: SpeechAgent, event: AgentTurnCompletedEvent): b
   const message = followed.get(key);
   if (!message?.turnId || message.turnId !== event.turnId) return false;
   message.turnId = undefined;
-  if (event.continues && message.lateCardAnswerTurnId === event.turnId) {
-    message.lateCardAnswerAt = Date.now();
+  if (event.continues && message.answersLateCard) {
+    lateCardAnswers.set(key, { answeredAt: Date.now(), cardTurnId: event.turnId });
     return true;
   }
   if (event.status === "failed") {

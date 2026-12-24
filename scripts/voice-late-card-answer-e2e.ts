@@ -9,41 +9,118 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/voice-late-card-answ
 const SERVER_ID = "local";
 const THREAD_ID = "voice-late-card-answer-e2e-thread";
 
+interface Step {
+  do: "speak" | "type" | "agent" | "answer" | "reopen" | "interrupt" | "end";
+  turn?: string;
+  continues?: "completed" | "interrupted";
+}
+
 interface Case {
   name: string;
-  cardTurnId: string | null;
-  cardReopens?: boolean;
-  laterOrigin: "user" | "unknown";
-  firstPartStatus?: "completed" | "interrupted";
-  expectRead: boolean;
+  steps: Step[];
+  read: string[];
 }
 
 const CASES: Case[] = [
-  { name: "late card answer is read once", cardTurnId: "voice-turn", laterOrigin: "user", expectRead: true },
-  { name: "typed message stays silent", cardTurnId: null, laterOrigin: "user", expectRead: false },
-  { name: "card of another turn stays silent", cardTurnId: "other-turn", laterOrigin: "user", expectRead: false },
   {
-    name: "late card answer that continues in a second turn is read once",
-    cardTurnId: "voice-turn",
-    laterOrigin: "user",
-    firstPartStatus: "completed",
-    expectRead: true,
+    name: "late card answer is read once",
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "answer", turn: "a" },
+      { do: "type", turn: "late" },
+      { do: "type", turn: "typed" },
+    ],
+    read: ["a", "late"],
   },
   {
-    name: "late card answer that continues after an interrupted turn is read once",
-    cardTurnId: "voice-turn",
-    laterOrigin: "user",
-    firstPartStatus: "interrupted",
-    expectRead: true,
+    name: "typed message stays silent",
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "type", turn: "typed" },
+    ],
+    read: ["a"],
+  },
+  {
+    name: "card of a typed turn stays silent",
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "type", turn: "typed" },
+      { do: "answer", turn: "typed" },
+      { do: "type", turn: "late" },
+    ],
+    read: ["a"],
+  },
+  {
+    name: "card answered after a later spoken turn is read",
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "speak", turn: "b" },
+      { do: "answer", turn: "a" },
+      { do: "type", turn: "late" },
+    ],
+    read: ["a", "b", "late"],
+  },
+  {
+    name: "card answered after an interrupted reading is read",
+    steps: [{ do: "speak", turn: "a" }, { do: "interrupt" }, { do: "answer", turn: "a" }, { do: "type", turn: "late" }],
+    read: ["a", "late"],
+  },
+  {
+    name: "second late card of the late answer turn is read",
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "answer", turn: "a" },
+      { do: "type", turn: "late" },
+      { do: "answer", turn: "late" },
+      { do: "type", turn: "late2" },
+    ],
+    read: ["a", "late", "late2"],
+  },
+  {
+    name: "late answer that continues in a second turn is read once",
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "answer", turn: "a" },
+      { do: "type", turn: "part", continues: "completed" },
+      { do: "type", turn: "late" },
+      { do: "type", turn: "typed" },
+    ],
+    read: ["a", "late"],
+  },
+  {
+    name: "late answer that continues after an interrupted turn is read once",
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "answer", turn: "a" },
+      { do: "type", turn: "part", continues: "interrupted" },
+      { do: "type", turn: "late" },
+      { do: "type", turn: "typed" },
+    ],
+    read: ["a", "late"],
   },
   {
     name: "typed message after a card that opened again stays silent",
-    cardTurnId: "voice-turn",
-    cardReopens: true,
-    laterOrigin: "user",
-    expectRead: false,
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "answer", turn: "a" },
+      { do: "reopen", turn: "a" },
+      { do: "type", turn: "typed" },
+    ],
+    read: ["a"],
   },
-  { name: "agent-started turn is still read", cardTurnId: null, laterOrigin: "unknown", expectRead: true },
+  {
+    name: "card answered after the conversation ended stays silent",
+    steps: [{ do: "speak", turn: "a" }, { do: "end" }, { do: "answer", turn: "a" }, { do: "type", turn: "late" }],
+    read: ["a"],
+  },
+  {
+    name: "agent-started turn is still read",
+    steps: [
+      { do: "speak", turn: "a" },
+      { do: "agent", turn: "own" },
+    ],
+    read: ["a", "own"],
+  },
 ];
 
 const record = readDevInstanceRecords().find(
@@ -66,61 +143,73 @@ const page = session.page;
 
 const results = await page.evaluate(
   async ({ cases, serverId, threadId }) => {
-    const moduleUrl = new URL("/src/features/speech/speech-replies.ts", location.origin).href;
-    const speech = await import(moduleUrl);
+    const moduleOf = (path: string) => import(new URL(path, location.origin).href);
+    const speech = await moduleOf("/src/features/speech/speech-replies.ts");
     const outcomes = [];
     for (const [index, test] of cases.entries()) {
       const agentId = `voice-late-card-answer-e2e-${index}`;
       const agent = { serverId, agentId };
-      const isMainThread = () => true;
-      const started: string[] = [];
-      const stop = speech.onDictatedReplyStart((who: { agentId: string }) => {
-        if (who.agentId === agentId) started.push(agentId);
+      const read: string[] = [];
+      let ending = "";
+      const stop = speech.onDictatedReplyEnd((who: { agentId: string }) => {
+        if (who.agentId === agentId && ending) read.push(ending);
       });
-      const event = (value: {
-        type: "turn-started" | "turn-completed";
-        turnId: string;
-        origin?: "user" | "unknown";
-        status?: "completed" | "interrupted";
-        quiet?: boolean;
-        continues?: true;
-      }) => speech.readDictatedReplies({ agentId, threadId, ...value }, serverId, isMainThread);
-      speech.noteDictatedMessage(agent, "Sign in to the site for me.", { always: true });
-      event({ type: "turn-started", turnId: "voice-turn", origin: "user" });
-      event({ type: "turn-completed", turnId: "voice-turn", status: "completed", quiet: true });
-      if (test.cardTurnId) speech.noteLateCardAnswer(agent, test.cardTurnId);
-      if (test.cardReopens)
+      const isMainThread = () => true;
+      const turn = async (turnId = "", origin: "user" | "unknown", continues?: string) => {
+        speech.readDictatedReplies({ type: "turn-started", agentId, threadId, turnId, origin }, serverId, isMainThread);
+        ending = turnId;
         speech.readDictatedReplies(
-          { type: "browser-takeover-requested", request: { agentId, threadId, turnId: test.cardTurnId } },
+          {
+            type: "turn-completed",
+            agentId,
+            threadId,
+            turnId,
+            status: continues ?? "completed",
+            ...(continues ? { continues: true } : {}),
+          },
           serverId,
           isMainThread,
         );
-      if (test.firstPartStatus) {
-        event({ type: "turn-started", turnId: "first-part", origin: test.laterOrigin });
-        event({ type: "turn-completed", turnId: "first-part", status: test.firstPartStatus, continues: true });
+        const deadline = performance.now() + (test.read.includes(turnId) ? 10_000 : 200);
+        while (!read.includes(turnId) && performance.now() < deadline)
+          await new Promise((done) => setTimeout(done, 20));
+        ending = "";
+      };
+      for (const step of test.steps) {
+        if (step.do === "speak") {
+          speech.noteDictatedMessage(agent, "Sign in to the site for me.", { always: true });
+          await turn(step.turn, "user");
+        } else if (step.do === "type") await turn(step.turn, "user", step.continues);
+        else if (step.do === "agent") await turn(step.turn, "unknown");
+        else if (step.do === "answer") speech.noteLateCardAnswer(agent, step.turn);
+        else if (step.do === "reopen")
+          speech.readDictatedReplies(
+            { type: "browser-takeover-requested", request: { agentId, threadId, turnId: step.turn } },
+            serverId,
+            isMainThread,
+          );
+        else {
+          speech.dropDictatedReply(agent);
+          if (step.do === "end") speech.forgetVoiceTurns(agent);
+        }
       }
-      const readEarly = started.length > 0;
-      event({ type: "turn-started", turnId: "later-turn", origin: test.laterOrigin });
-      event({ type: "turn-completed", turnId: "later-turn", status: "completed" });
-      const readLater = !readEarly && started.length > 0;
-      event({ type: "turn-started", turnId: "third-turn", origin: test.laterOrigin });
-      event({ type: "turn-completed", turnId: "third-turn", status: "completed" });
       speech.dropDictatedReply(agent);
+      speech.forgetVoiceTurns?.(agent);
       stop();
-      outcomes.push({ name: test.name, readLater, readCount: started.length, expectRead: test.expectRead });
+      outcomes.push({ name: test.name, read, expected: test.read });
     }
-    return { moduleUrl, outcomes };
+    return { outcomes };
   },
   { cases: CASES, serverId: SERVER_ID, threadId: THREAD_ID },
 );
 
 const checks = results.outcomes.map((outcome) => ({
   ...outcome,
-  passed: outcome.readLater === outcome.expectRead && outcome.readCount === (outcome.expectRead ? 1 : 0),
+  passed: JSON.stringify(outcome.read) === JSON.stringify(outcome.expected),
 }));
 mkdirSync(OUT, { recursive: true });
 const reportPath = resolve(OUT, "report.json");
-writeFileSync(reportPath, `${JSON.stringify({ moduleUrl: results.moduleUrl, checks }, null, 2)}\n`);
+writeFileSync(reportPath, `${JSON.stringify({ checks }, null, 2)}\n`);
 await session.close();
 for (const check of checks) logger.info(`${check.passed ? "PASS" : "FAIL"} ${check.name}`, { ...check });
 logger.info("Report written.", { reportPath });

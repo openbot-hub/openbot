@@ -265,7 +265,7 @@ const Turns = createSimpleContext({
       const prompt = agent ? pendingPrompts()[attentionKey(agent.id, threadId ?? agent.threadId)] : undefined;
       if (!agent || prompt?.type !== "prompt") return false;
       const mark = threadId === undefined ? agent.id : attentionKey(agent.id, threadId);
-      return submitPromptAnswers(agent.id, mark, prompt, answers, options?.onError);
+      return submitPromptAnswers(agent.id, mark, prompt, answers, options);
     }
 
     async function answerPromptRequest(
@@ -285,7 +285,7 @@ const Turns = createSimpleContext({
       mark: string,
       prompt: PromptEvent,
       answers: Record<string, string[]>,
-      onError?: PromptAnswerOptions["onError"],
+      options?: PromptAnswerOptions,
     ): Promise<boolean> {
       const serverId = activeServerId();
       const analytics = desktopAnalytics.scope();
@@ -293,7 +293,7 @@ const Turns = createSimpleContext({
         ...current,
         [mark]: promptRequestKey(prompt.turnId, prompt.requestId) ?? undefined,
       }));
-      const forgetLateAnswer = noteLateCardAnswer({ serverId, agentId }, prompt.turnId);
+      const forgetLateAnswer = options?.skipped ? () => {} : noteLateCardAnswer({ serverId, agentId }, prompt.turnId);
       try {
         await turnsPort().agent.respondToPrompt({
           requestId: prompt.requestId,
@@ -314,8 +314,8 @@ const Turns = createSimpleContext({
           result: "failed",
           failure_code: "response_failed",
         });
-        if (!onError) appendUiError(agentId, error, currentText().t("app.errorStatus.answer"), serverId);
-        else onError(error);
+        if (options?.onError) options.onError(error);
+        else appendUiError(agentId, error, currentText().t("app.errorStatus.answer"), serverId);
         return false;
       }
     }
