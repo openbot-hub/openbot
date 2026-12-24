@@ -23,7 +23,7 @@ const afterFetch = (ms: number, script: string) => page("", `fetch("${ROOT}data-
 const START = page("<button type='button'>Start</button>", "");
 const PAGES: Record<string, string> = {
   start: START,
-  fetch: afterFetch(1_200, DRAW_ORDERS),
+  fetch: afterFetch(750, DRAW_ORDERS),
   "same-address-twice": afterFetch(700, `fetch("${ROOT}data-700").then(() => { ${DRAW_ORDERS}; })`),
   "style-first": page(
     "",
@@ -44,7 +44,7 @@ const PAGES: Record<string, string> = {
   "redirect-twice": afterFetch(1_000, `location.replace("${ROOT}redirect-next")`),
   "redirect-next": afterFetch(1_000, `location.replace("${ROOT}start")`),
   "late-check": afterFetch(
-    1_000,
+    750,
     `document.querySelector("main").innerHTML = "<iframe src='${ROOT}hcaptcha.com/checkbox' style='width:300px;height:80px'></iframe>"`,
   ),
   "hcaptcha.com/checkbox": `<!doctype html><meta charset="utf-8"><label><input type="checkbox">I am human</label>`,
