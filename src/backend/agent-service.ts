@@ -1033,7 +1033,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #queuedModelDeadlines = new Map<string, { choice: string; expired: boolean }>();
   readonly #savedCustomAgents: CustomAgentSource;
   readonly #settlingStaleTaskTurns = new Set<string>();
-  readonly signInWaits = new ProviderSignInWaits((agentId) => this.#store.get(agentId) !== undefined);
+  readonly signInWaits = new ProviderSignInWaits(
+    (agentId) => this.#store.get(agentId) !== undefined,
+    (provider) => this.#usageLimits.signInRefusalOpen(provider),
+  );
   #signInProviders: ReadonlySet<AgentProvider> = new Set();
   readonly #planContinuation = new PlanContinuation({ limit: 30 });
   readonly #poolReads = new Map<AgentProvider, number>();
@@ -2729,6 +2732,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#usageLimits = new UsageLimitGate({
       store,
       hooks: {
+        queuedRuns: (agentId) => this.#drain.queuedRuns(agentId),
         emit: (event) => this.#emit(event),
         emitRuntimeSnapshot: () => this.#emitRuntimeSnapshot(),
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
@@ -3164,6 +3168,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ),
             ),
         taskForThread: (threadId) => this.#tasks.taskForThread(threadId),
+        waitsForSignIn: (delivery) => this.#drain.waitsForSignIn(delivery),
         inMessagingLane: (agentId, threadId) => this.messaging.inMessagingLane(agentId, threadId),
         promptSuggestions: () => options.promptSuggestions?.() ?? false,
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
@@ -3883,7 +3888,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #queueWaitsForSignIn(agentId: string): boolean {
     const agent = this.#store.get(agentId);
-    return agent ? this.#providers.signInRequired(providerForAgent(agent)) : false;
+    return (
+      agent !== undefined &&
+      (this.#providers.signInRequired(providerForAgent(agent)) || this.#usageLimits.holdsForSignIn(runAccountOf(agent)))
+    );
   }
 
   #activeWork(queuedWorkWaits: (agentId: string) => boolean): string[] {
@@ -7118,7 +7126,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #usageLimitHolds(choice: AgentModelChoice, agentId: string | null): boolean {
     const limit = usageLimitOf(choice);
-    return this.#usageLimits.isLimited(limit) || this.#usageLimits.isFailed(limit, agentId);
+    return (
+      this.#usageLimits.isLimited(limit) ||
+      this.#usageLimits.isFailed(limit, agentId) ||
+      this.#usageLimits.holdsForSignIn(limit)
+    );
   }
 
   #modelChoiceReady(choice: AgentModelChoice): boolean {

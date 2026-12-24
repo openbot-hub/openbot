@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentEvent, AgentRuntimeSnapshot } from "@openbot/contracts/ipc";
+import type { AgentEvent, AgentRuntimeSnapshot, AgentSummary } from "@openbot/contracts/ipc";
 import type { CauseCode } from "@openbot/telemetry";
 import { Effect, Exit, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
@@ -7,6 +7,7 @@ import type { AgentStore } from "../agent-store";
 import { causeHelpers } from "../effect-boundary";
 import type { ModelAccountUsage } from "./account-usage";
 import { ModelRecovery, type ReturnCheck, refusedWindowReset, spentWindowReset } from "./model-recovery";
+import { SignInRefusals } from "./sign-in-refusals";
 import { agentProviderAccount as accountOf, providerForAgent } from "./thread-items";
 
 export const USAGE_LIMIT_METHOD = "openbot/usageLimit";
@@ -65,6 +66,7 @@ export interface UsageLimitHooks {
   signInCoversAccount(provider: AgentProvider): boolean;
   readsUsage(provider: AgentProvider): boolean;
   offeredNoMore(limit: UsageLimitKey): void;
+  queuedRuns?(agentId: string): readonly RunAccount[];
 }
 
 export interface UsageLimitGateOptions {
@@ -82,6 +84,10 @@ export type RunAccount = Pick<UsageLimitKey, "provider" | "accountId">;
 
 export function runAccountOf(agent: { provider: AgentProvider; providerAccountId?: string | undefined }): RunAccount {
   return { provider: providerForAgent(agent), accountId: accountOf(agent) };
+}
+
+function accountKey({ provider, accountId }: RunAccount): string {
+  return limitKey(provider, accountId, "");
 }
 
 interface ProviderFailure extends UsageLimitKey {
@@ -152,6 +158,11 @@ export class UsageLimitGate {
   readonly #moveUpHolds = new Map<string, MoveUpHold>();
   readonly #turnFailedAt = new Map<string, number>();
   readonly #recovery: ModelRecovery;
+  readonly #signInRefusals = new SignInRefusals((account) => {
+    for (const agent of this.#store.list())
+      if (this.#reachableProviders(agent).some((provider) => account.startsWith(`${provider}\u0000`)))
+        this.#hooks.scheduleDrain(agent.id);
+  });
 
   constructor(options: UsageLimitGateOptions) {
     this.#store = options.store;
@@ -185,8 +196,48 @@ export class UsageLimitGate {
   retry(agentId: string): void {
     const agent = this.#agent(agentId);
     if (!agent) return;
+    for (const account of this.#queuedAccounts(agent)) this.#signInRefusals.allowTry(account);
     const key = limitKey(providerForAgent(agent), accountOf(agent), agent.model);
     if (this.#limits.has(key)) this.#tries.set(agentId, key);
+  }
+
+  signInRefused(agentId: string, run: RunAccount | undefined, turnStartedAt: number): void {
+    const account = this.#signInAccount(agentId, run);
+    if (account !== null) this.#signInRefusals.refused(account, turnStartedAt);
+  }
+
+  signInServed(agentId: string, run: RunAccount | undefined, turnStartedAt: number): void {
+    const account = this.#signInAccount(agentId, run);
+    if (account !== null) this.#signInRefusals.served(account, turnStartedAt);
+  }
+
+  holdsForSignIn(run: RunAccount): boolean {
+    return this.#signInRefusals.holds(accountKey(run));
+  }
+
+  signInRefusalOpen(provider: AgentProvider): boolean {
+    return this.#signInRefusals.isOpen(`${provider}\u0000`);
+  }
+
+  leavesRefusedSignIn(agentId: string): boolean {
+    const agent = this.#agent(agentId);
+    if (!agent) return false;
+    const run = runAccountOf(agent);
+    return this.holdsForSignIn(run) && this.signInRefusedAgain(agentId, run);
+  }
+
+  signInRefusedAgain(agentId: string, run: RunAccount | undefined): boolean {
+    const account = this.#signInAccount(agentId, run);
+    return account !== null && this.#signInRefusals.refusedAgain(account);
+  }
+
+  signInTryStarted(run: RunAccount): void {
+    this.#signInRefusals.tryStarted(accountKey(run));
+  }
+
+  takeSignInNotice(agentId: string, run: RunAccount | undefined, threadId: string): boolean {
+    const account = this.#signInAccount(agentId, run);
+    return account !== null && this.#signInRefusals.takeNotice(account, threadId);
   }
 
   chosen(agentId: string, limit: UsageLimitKey): void {
@@ -771,6 +822,7 @@ export class UsageLimitGate {
     accountId: string | null,
   ) {
     const account = limitKey(provider, accountId, "");
+    this.#signInRefusals.end(account);
     this.#forgetMoveUps(account);
     for (const limit of this.#recovery.forgetAccount(account)) yield* this.#hooks.released(limit);
     for (const key of [...this.#refusals.keys()]) if (key.startsWith(account)) this.#refusals.delete(key);
@@ -810,6 +862,7 @@ export class UsageLimitGate {
     this.#movesUp.clear();
     this.#moveUpHolds.clear();
     this.#turnFailedAt.clear();
+    this.#signInRefusals.dispose();
     yield* this.#recovery.dispose();
     this.#announced.clear();
     yield* Scope.close(this.#scope, Exit.void);
@@ -825,6 +878,25 @@ export class UsageLimitGate {
 
   #agent(agentId: string) {
     return this.#store.list().find((candidate) => candidate.id === agentId);
+  }
+
+  #queuedAccounts(agent: { id: string } & Parameters<typeof runAccountOf>[0]): string[] {
+    return [runAccountOf(agent), ...(this.#hooks.queuedRuns?.(agent.id) ?? [])].map(accountKey);
+  }
+
+  #reachableProviders(agent: AgentSummary): AgentProvider[] {
+    return [
+      providerForAgent(agent),
+      ...(this.#hooks.queuedRuns?.(agent.id) ?? []).map(({ provider }) => provider),
+      ...(agent.usageLimitReturn ? [providerForAgent(agent.usageLimitReturn)] : []),
+      ...(agent.backupModels?.order ?? []).map(providerForAgent),
+    ];
+  }
+
+  #signInAccount(agentId: string, run?: RunAccount): string | null {
+    const account = run ?? this.#agent(agentId);
+    if (!account) return null;
+    return accountKey("accountId" in account ? account : runAccountOf(account));
   }
 
   #refusedAccount(limit: UsageLimitKey): ProviderFailure | undefined {

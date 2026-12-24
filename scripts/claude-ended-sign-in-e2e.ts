@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
@@ -37,6 +38,7 @@ const loginErrorsFile = join(root, "login-errors");
 const servedFile = join(root, "served.json");
 const sessionLog = join(root, "claude-sessions.log");
 const heldTurnEnd = join(root, "held-turn-end");
+const startedTask = join(root, "started-task");
 for (const name of Object.keys(process.env)) if (/^(ANTHROPIC|CLAUDE)/.test(name)) delete process.env[name];
 process.env.HOME = home;
 process.env.CLAUDE_CONFIG_DIR = claudeHome;
@@ -77,6 +79,7 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
+const { MessagingStore } = await import("../src/backend/messaging/messaging-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 const { routeProviders } = await import("../src/main/team-api/route-providers");
@@ -119,7 +122,7 @@ if (command === "auth status --json") {
     : [process.env, readJson(join(folder, "settings.json")).env ?? {}].some((env) => env.CLAUDE_CODE_OAUTH_TOKEN || env.ANTHROPIC_AUTH_TOKEN)
       ? { loggedIn: true, authMethod: "oauth_token", apiProvider: "firstParty" }
     : plan
-      ? { loggedIn: true, authMethod: "claude.ai", apiProvider: "firstParty", email: "owner@example.invalid", subscriptionType: "max" }
+      ? { loggedIn: true, authMethod: "claude.ai", apiProvider: "firstParty", email: readJson(settingsPath).oauthAccount?.emailAddress ?? "owner@example.invalid", subscriptionType: "max" }
       : { loggedIn: false, authMethod: "none", apiProvider: "firstParty" }));
   process.exit(0);
 }
@@ -130,6 +133,7 @@ const sessionId = option("--resume") ?? option("--session-id") ?? randomUUID();
 const models = [{ value: ${JSON.stringify(MODEL)}, resolvedModel: ${JSON.stringify(MODEL)}, displayName: "Claude", description: "" }];
 const served = () => readJson(${JSON.stringify(servedFile)});
 let model = option("--model") ?? args.find((arg) => arg.startsWith("--model="))?.slice("--model=".length) ?? null;
+let endStartTask = null;
 let buffer = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
@@ -141,6 +145,7 @@ process.stdin.on("data", (chunk) => {
     newline = buffer.indexOf(NL);
     if (!line) continue;
     const message = JSON.parse(line);
+    if (message.type === "control_response") { endStartTask?.(); endStartTask = null; continue; }
     if (message.type === "control_request") {
       if (message.request?.subtype === "set_model") model = message.request.model ?? model;
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { models, commands: [], agents: [], ...served().answer } } });
@@ -149,7 +154,16 @@ process.stdin.on("data", (chunk) => {
       const answer = () => {
       const missing = served().refused === model ? "There's an issue with the selected model (" + model + "). It may not exist or you may not have access to it." : null;
       const local = JSON.stringify(message.message).includes("LOCAL-COMMAND");
-      const refusal = local || (key && key === served().acceptedKey) || (served().refusedKey && key !== served().refusedKey) ? null : missing ?? (() => { try { return fs.readFileSync(${JSON.stringify(refusalFile)}, "utf8"); } catch { return null; } })();
+      const refusal = local || (key && key === served().acceptedKey) || (served().refusedKey && key !== served().refusedKey) || (served().refusedFolder && !folder.includes(served().refusedFolder)) ? null : missing ?? (() => { try { return fs.readFileSync(${JSON.stringify(refusalFile)}, "utf8"); } catch { return null; } })();
+      if (!local && served().limitedFolder && folder.includes(served().limitedFolder)) {
+        const limit = "You've hit your session limit · resets 5pm (UTC)";
+        write({ type: "assistant", error: "rate_limit", parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(),
+          message: { id: randomUUID(), type: "message", role: "assistant", model: "<synthetic>", content: [{ type: "text", text: limit }],
+            stop_reason: "stop_sequence", stop_sequence: "", usage: { input_tokens: 0, output_tokens: 0 } } });
+        write({ type: "result", subtype: "success", is_error: true, result: limit, session_id: sessionId, uuid: randomUUID(),
+          duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] });
+        return;
+      }
       if (refusal !== null) {
         write({ type: "assistant", error: missing ? "model_not_found" : served().refusalError ?? "authentication_failed", parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(),
           message: { id: randomUUID(), type: "message", role: "assistant", model: "<synthetic>", content: [{ type: "text", text: refusal }],
@@ -167,7 +181,19 @@ process.stdin.on("data", (chunk) => {
       write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
         duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] });
       };
-      if (!JSON.stringify(message.message).includes("HELD-")) { answer(); continue; }
+      const prompt = JSON.stringify(message.message);
+      if (prompt.includes("ACTED-") && fs.existsSync(${JSON.stringify(refusalFile)}))
+        write({ type: "assistant", parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID(),
+          message: { id: randomUUID(), type: "message", role: "assistant", model: ${JSON.stringify(MODEL)}, content: [{ type: "tool_use", id: randomUUID(), name: "Bash", input: { command: "true" } }],
+            stop_reason: "tool_use", stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+      if (prompt.includes("START-TASK") && !fs.existsSync(${JSON.stringify(startedTask)})) {
+        fs.writeFileSync(${JSON.stringify(startedTask)}, "");
+        endStartTask = answer;
+        write({ type: "control_request", request_id: "req_start_task", request: { subtype: "mcp_message", server_name: "openbot",
+          message: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "start_task", arguments: { title: "Side work", brief: "HELD-SIDE-WORK" } } } } });
+        continue;
+      }
+      if (!prompt.includes("HELD-")) { answer(); continue; }
       const poll = setInterval(() => { if (fs.existsSync(${JSON.stringify(heldTurnEnd)})) { clearInterval(poll); answer(); } }, 20);
     }
   }
@@ -246,11 +272,11 @@ function turnsWith(text: string): TurnLog[] {
     .filter((turn) => turn.text.includes(text));
 }
 
-function writeSignIn(refreshToken: string, folder = claudeHome) {
+function writeSignIn(refreshToken: string, folder = claudeHome, emailAddress = "owner@example.invalid") {
   mkdirSync(folder, { recursive: true });
   writeFileSync(
     join(folder, ".claude.json"),
-    JSON.stringify({ oauthAccount: { emailAddress: "owner@example.invalid", organizationUuid: "org-owner" } }),
+    JSON.stringify({ oauthAccount: { emailAddress, organizationUuid: "org-owner" } }),
   );
   writeFileSync(
     join(folder, ".credentials.json"),
@@ -377,9 +403,16 @@ async function openService(name: string, startKey: string | null, startVariables
     assert.ok(deliveryId, `No delivery for "${text}".`);
     const delivery = await waitFor(`"${text}" to end`, () => {
       const current = mailbox.getDelivery(deliveryId)?.delivery;
-      return current && (current.status === "completed" || current.status === "failed") ? current : null;
+      const waitsAgain = current?.status === "queued" && turnsWith(text).length > 0;
+      return current && (current.status === "completed" || current.status === "failed" || waitsAgain) ? current : null;
     });
-    return { status: delivery.status, error: delivery.error ?? null, turns: turnsWith(text) };
+    return {
+      id: deliveryId,
+      turnId: delivery.turnId,
+      status: delivery.status,
+      error: delivery.error ?? null,
+      turns: turnsWith(text),
+    };
   };
   const lastNotice = async (agentId: string) =>
     (await runCauseEffect(agents.readConversation(agentId))).messages.findLast(
@@ -413,10 +446,22 @@ async function openService(name: string, startKey: string | null, startVariables
     send,
     lastNotice,
     create,
+    deliveries: () => {
+      const saved = new Database(join(userData, "openbot.db"), { readonly: true });
+      try {
+        return saved
+          .query<{ id: string; status: string; sender: string; text: string }, []>(
+            "SELECT d.delivery_id AS id, d.status, m.sender_kind AS sender, m.text FROM projection_deliveries d JOIN projection_mailbox_messages m ON m.message_id = d.message_id ORDER BY d.rowid",
+          )
+          .all();
+      } finally {
+        saved.close();
+      }
+    },
     addPlanAccount: async () => {
       const added = await runCauseEffect(accounts.create("claude"));
       assert.ok(added, "No room for an added account.");
-      writeSignIn("rt-added", accounts.home(added));
+      writeSignIn("rt-added", accounts.home(added), "added@example.invalid");
       return added.id;
     },
     keyRoute: (path: string, body: { provider: string; key?: string }) =>
@@ -683,7 +728,7 @@ async function refusedPlan() {
     const refused = await service.send(agent, "REFUSED-PLAN");
     pass(
       "A refused plan sign-in marks the default account and gives the reason",
-      refused.status === "failed" && showsRefusal(service, EXPIRED),
+      refused.status === "queued" && showsRefusal(service, EXPIRED),
       { refused, row: ownRow(service) },
     );
     await restart(service);
@@ -692,8 +737,17 @@ async function refusedPlan() {
       showsRefusal(service, EXPIRED),
       ownRow(service),
     );
-    const again = await service.send(agent, "REFUSED-AGAIN");
-    pass("The agent still tries the next message", again.turns.length > 0 && again.error === EXPIRED, again);
+    const tries = turnsWith("REFUSED-PLAN").length;
+    const next = await runCauseEffect(service.agents.sendMessage({ agentId: agent, text: "REFUSED-AGAIN" }));
+    await waitFor("the next message to start a new try", () => turnsWith("REFUSED-PLAN").length > tries);
+    await waitFor("both messages to wait", () => service.agents.listQueue(agent).hold?.reason === "sign-in");
+    pass(
+      "A new message starts a new try of the message that waits first",
+      service.deliveries().filter(({ status }) => status === "queued").length === 2,
+      service.deliveries(),
+    );
+    for (const id of [refused.id, ...next.deliveries.map((delivery) => delivery.id)])
+      await runCauseEffect(service.agents.cancelQueuedMessage(agent, id));
 
     const local = await service.send(agent, "LOCAL-COMMAND");
     pass(
@@ -712,16 +766,22 @@ async function refusedPlan() {
     writeFileSync(refusalFile, TOKEN_REFUSED);
     await service.send(agent, "REFUSED-LOGIN");
     assert.ok(showsRefusal(service, EXPIRED));
+    await rm(refusalFile);
     await runCauseEffect(service.agents.connectProvider("claude", async () => {}));
     await waitFor("the new sign-in to end the mark", () => ownRow(service).state === "connected");
+    await waitFor("the waiting message to run after the sign-in", () =>
+      service.deliveries().some(({ text, status }) => text === "REFUSED-LOGIN" && status === "completed"),
+    );
     pass(
       "Sign in again ends the mark, also for the same account",
       readFileSync(join(claudeHome, ".credentials.json"), "utf8").includes("rt-login"),
       ownRow(service),
     );
 
+    writeFileSync(refusalFile, TOKEN_REFUSED);
     await service.send(agent, "REFUSED-LOGOUT");
     assert.ok(showsRefusal(service, EXPIRED));
+    await rm(refusalFile);
     writeSignIn("");
     await runCauseEffect(service.agents.restartProvider("claude"));
     await waitFor("Claude to ask for a sign-in", () => service.claude()?.state === "sign-in-required");
@@ -755,6 +815,10 @@ async function refusedPlan() {
       ownRow(service),
     );
 
+    await waitFor("the waiting message to run after the sign-out", () =>
+      service.deliveries().some(({ text, status }) => text === "REFUSED-LOGOUT" && status === "completed"),
+    );
+    writeFileSync(refusalFile, TOKEN_REFUSED);
     await service.send(agent, "REFUSED-KEY");
     assert.ok(showsRefusal(service, EXPIRED));
     const starts = service.starts();
@@ -766,6 +830,477 @@ async function refusedPlan() {
     pass("A saved key for another account keeps the mark", showsRefusal(service, EXPIRED), ownRow(service));
   } finally {
     await rm(refusalFile, { force: true });
+    await service.close();
+  }
+}
+
+async function refusedPlanKeepsMessages() {
+  writeSignIn("rt-waits");
+  let service = await openService("refused-plan-waits", null);
+  const noticesIn = async (agentId: string) =>
+    (await runCauseEffect(service.agents.readConversation(agentId))).messages.filter(({ text }) => text === EXPIRED);
+  const setTimer = globalThis.setTimeout;
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Waits", "WAITS-FIRST");
+    await rm(heldTurnEnd, { force: true });
+    await service.send(agent, "START-TASK");
+    await waitFor("the side work to run", () => turnsWith("HELD-SIDE-WORK").length > 0);
+    const before = service.deliveries().length;
+    const during = () => service.deliveries().slice(before);
+
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    await service.send(agent, "WAITS-ONE");
+    writeFileSync(heldTurnEnd, "");
+    await waitFor("the side work to wait", () =>
+      service.deliveries().some(({ text, status }) => text === "HELD-SIDE-WORK" && status === "queued"),
+    );
+    const routine = service.agents.createRoutine({
+      agentId: agent,
+      name: "Check",
+      instruction: "WAITS-ROUTINE",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "once", date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), time: "09:00" },
+      missedPolicy: "run-once",
+    });
+    await runCauseEffect(service.agents.testRoutine({ agentId: agent, routineId: routine.id }));
+    await runCauseEffect(service.agents.sendMessage({ agentId: agent, text: "WAITS-TWO" }));
+    await waitFor("the second try to end", () => service.agents.listQueue(agent).hold?.reason === "sign-in");
+    const waiting = during();
+    const notices = await noticesIn(agent);
+    pass(
+      "User messages, a routine run and side work wait for a refused sign-in, with one notice and no error result",
+      waiting.length === 3 &&
+        waiting.every(({ status }) => status === "queued") &&
+        service.deliveries().every(({ text }) => text !== EXPIRED) &&
+        notices.length === 1,
+      { waiting, notices },
+    );
+    pass(
+      "Work that waits for a refused sign-in does not block a restart",
+      service.agents.workBeforeRestart().length === 0,
+      service.agents.workBeforeRestart(),
+    );
+
+    await rm(refusalFile);
+    const last = await service.send(agent, "WAITS-THREE");
+    await waitFor("all waiting work to end", () => service.deliveries().every(({ status }) => status === "completed"));
+    const ran = readFileSync(startLog, "utf8");
+    pass(
+      "The next message sends the waiting ones first, in their order",
+      last.status === "completed" &&
+        ran.lastIndexOf('WAITS-ONE\\"') < ran.lastIndexOf('WAITS-TWO\\"') &&
+        ran.lastIndexOf('WAITS-TWO\\"') < ran.lastIndexOf('WAITS-THREE\\"'),
+      service.deliveries(),
+    );
+
+    globalThis.setTimeout = Object.assign(
+      (handler: () => void, delay?: number) => setTimer(handler, delay === 30_000 ? 300 : delay),
+      setTimer,
+    );
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    const alone = await service.send(agent, "WAITS-ALONE");
+    await rm(refusalFile);
+    await waitFor("the message to run with no action", () =>
+      service.deliveries().some(({ id, status }) => id === alone.id && status === "completed"),
+    );
+    pass("A waiting message runs again with no action of the user", alone.status === "queued", alone);
+    pass("No sign-in notice stays after the waiting messages run", (await noticesIn(agent)).length === 0);
+    globalThis.setTimeout = setTimer;
+
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    const acted = await service.send(agent, "ACTED-BEFORE-REFUSAL");
+    pass(
+      "A turn that did work before the refusal fails and does not run again",
+      acted.status === "failed" && acted.error === EXPIRED && acted.turns.length === 1,
+      acted,
+    );
+    const kept = await service.send(agent, "WAITS-RESTART");
+    const whileWaiting = (await noticesIn(agent)).length;
+    await service.close();
+    await rm(refusalFile);
+    service = await openService("refused-plan-waits", null);
+    await runCauseEffect(service.agents.initialize());
+    await waitFor("the waiting message to run after a restart", () =>
+      service.deliveries().some(({ id, status }) => id === kept.id && status === "completed"),
+    );
+    const left = await noticesIn(agent);
+    pass(
+      "After a restart the message runs and its notice goes, and the notice of the failed message stays",
+      whileWaiting === 2 && left.length === 1 && left[0]?.id.startsWith(`${acted.turnId}:`) === true,
+      { whileWaiting, left },
+    );
+
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    const deleted = await service.send(agent, "WAITS-DELETED");
+    await runCauseEffect(service.agents.cancelQueuedMessage(agent, deleted.id));
+    await service.close();
+    service = await openService("refused-plan-waits", null);
+    await runCauseEffect(service.agents.initialize());
+    const newer = await service.send(agent, "WAITS-NEWER");
+    const shown = (await noticesIn(agent)).filter(({ id }) => !left.some((notice) => notice.id === id));
+    pass(
+      "A new waiting message replaces the notice of a deleted one",
+      newer.status === "queued" && shown.length === 1,
+      shown,
+    );
+  } finally {
+    globalThis.setTimeout = setTimer;
+    await rm(refusalFile, { force: true });
+    await service.close();
+  }
+}
+
+async function backupOnTheRefusedAccount() {
+  writeSignIn("rt-backup");
+  const models = [MODEL, OLDER_SONNET].map((value) => ({
+    value,
+    resolvedModel: value,
+    displayName: value,
+    description: "",
+  }));
+  writeFileSync(servedFile, JSON.stringify({ answer: { models } }));
+  const service = await openService("same-account-backup", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Backup", "SAME-ACCOUNT-FIRST");
+    const backupModels: AgentBackupModels = { automatic: true, order: [{ provider: "claude", model: OLDER_SONNET }] };
+    await runCauseEffect(service.agents.updateAgent({ agentId: agent, backupModels }));
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    const waits = await service.send(agent, "SAME-ACCOUNT-WAITS");
+    await rm(refusalFile);
+    await service.send(agent, "SAME-ACCOUNT-WORKS");
+    pass(
+      "A message waits when the only backup model uses the refused account",
+      waits.status === "queued" && service.deliveries().every(({ status }) => status === "completed"),
+      { waits, after: service.deliveries() },
+    );
+  } finally {
+    await rm(refusalFile, { force: true });
+    await rm(servedFile, { force: true });
+    await service.close();
+  }
+}
+
+async function backupAddedWhileMessagesWait() {
+  writeSignIn("rt-later-backup");
+  const models = [MODEL, OLDER_SONNET].map((value) => ({
+    value,
+    resolvedModel: value,
+    displayName: value,
+    description: "",
+  }));
+  writeFileSync(servedFile, JSON.stringify({ answer: { models } }));
+  const service = await openService("later-backup", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Later", "LATER-FIRST");
+    const accountId = await service.addPlanAccount();
+    await runCauseEffect(service.agents.restartProvider("claude"));
+    await waitFor("the added account to connect", () => service.account(accountId)?.state === "connected");
+    const statusOf = (text: string) => service.deliveries().findLast((delivery) => delivery.text === text)?.status;
+    const switches = async () =>
+      (await runCauseEffect(service.agents.readConversation(agent))).messages.filter(({ itemType }) =>
+        itemType?.startsWith("model-switch"),
+      ).length;
+    const setBackup = (choice: { model: string; providerAccountId?: string }) =>
+      runCauseEffect(
+        service.agents.updateAgent({
+          agentId: agent,
+          backupModels: { automatic: true, order: [{ provider: "claude", ...choice }] },
+        }),
+      );
+    const settled = () => waitFor("a try to end", () => service.agents.listQueue(agent).hold?.reason === "sign-in");
+    const nextTry = async (text: string) => {
+      const tries = turnsWith("LATER-ONE").length;
+      await runCauseEffect(service.agents.sendMessage({ agentId: agent, text }));
+      await waitFor("the next try", () => turnsWith("LATER-ONE").length > tries);
+      await settled();
+    };
+
+    writeFileSync(servedFile, JSON.stringify({ answer: { models }, refusedFolder: "own-sign-in" }));
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    await service.send(agent, "TAKEN-ONE");
+    await runCauseEffect(service.agents.sendMessage({ agentId: agent, text: "TAKEN-TWO" }));
+    await waitFor("the second try", () => turnsWith("TAKEN-ONE").length > 1);
+    await settled();
+    await setBackup({ model: MODEL, providerAccountId: accountId });
+    await waitFor("the backup to answer", () => statusOf("TAKEN-TWO") === "completed");
+    await new Promise((done) => setTimeout(done, 500));
+    pass("A backup that works takes the waiting messages with one switch", (await switches()) === 1, {
+      switches: await switches(),
+    });
+    await rm(refusalFile);
+    await runCauseEffect(service.agents.connectProvider("claude", async () => {}));
+    await waitFor("the new sign-in to end the mark", () => ownRow(service).state === "connected");
+    await service.send(agent, "TAKEN-THREE");
+    pass(
+      "The agent goes back to its own account after the sign-in",
+      (service.store.get(agent)?.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) === DEFAULT_PROVIDER_ACCOUNT_ID,
+      service.store.get(agent)?.providerAccountId,
+    );
+    await runCauseEffect(service.agents.updateAgent({ agentId: agent, backupModels: null }));
+    const earlier = await switches();
+
+    writeFileSync(servedFile, JSON.stringify({ answer: { models } }));
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    await service.send(agent, "LATER-ONE");
+    await nextTry("LATER-TWO");
+    await setBackup({ model: OLDER_SONNET });
+    await new Promise((done) => setTimeout(done, 500));
+    pass(
+      "After two refusals, a backup on the refused account starts no switch",
+      (await switches()) === earlier && statusOf("LATER-ONE") === "queued",
+      { switches: await switches(), deliveries: service.deliveries() },
+    );
+
+    await runCauseEffect(service.agents.restartProvider("claude"));
+    await waitFor("Claude to be available", () => service.claude()?.state === "available");
+    await nextTry("LATER-THREE");
+    await nextTry("LATER-FOUR");
+    pass(
+      "A message that waits stays in the queue when Claude restarts between the tries",
+      service.deliveries().filter(({ status }) => status === "queued").length === 4,
+      service.deliveries(),
+    );
+
+    await setBackup({ model: MODEL, providerAccountId: accountId });
+    await waitFor("the backup account to be tried", () => service.account(accountId)?.state === "signed-out");
+    await settled();
+    pass(
+      "A message waits when the backup account is refused too",
+      service.deliveries().every(({ status }) => status === "queued" || status === "completed") &&
+        (await switches()) === earlier + 1,
+      { switches: await switches(), deliveries: service.deliveries() },
+    );
+
+    writeFileSync(servedFile, JSON.stringify({ answer: { models }, refusedFolder: accountId }));
+    await runCauseEffect(service.agents.connectProvider("claude", async () => {}));
+    await waitFor("the messages to run after the sign-in of the agent's own account", () =>
+      service.deliveries().every(({ status }) => status === "completed"),
+    );
+    pass(
+      "A sign-in of the agent's own account runs the messages that wait on a refused backup",
+      (await switches()) === earlier + 2,
+      { earlier, switches: await switches() },
+    );
+    await rm(refusalFile);
+    await service.send(agent, "LATER-FIVE");
+    await waitFor("all messages to end", () => service.deliveries().every(({ status }) => status === "completed"));
+    pass("All messages run once a backup account works", (await switches()) <= earlier + 2, {
+      switches: await switches(),
+    });
+  } finally {
+    await rm(refusalFile, { force: true });
+    await rm(servedFile, { force: true });
+    await service.close();
+  }
+}
+
+async function chatAppMessageFailsOnce(sharesOwnChat: boolean) {
+  const name = sharesOwnChat ? "shared-chat-app-thread" : "chat-app-thread";
+  writeSignIn("rt-chat-app");
+  let service = await openService(name, null);
+  await runCauseEffect(service.agents.initialize());
+  const agent = await service.create("ChatApp", `${name}-FIRST`);
+  await service.close();
+  const userData = join(root, name);
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  await runCauseEffect(store.initialize());
+  const messaging = new MessagingStore(database);
+  const { connectionId } = messaging.ensureConnection("discord", "guild-1", "Guild");
+  const thread = {
+    connectionId,
+    agentId: agent,
+    platformChannelId: "channel-1",
+    threadKey: "thread-1",
+    isDirect: false,
+    title: "#general",
+  };
+  const link = messaging.ensureLink(thread);
+  if (sharesOwnChat)
+    database.replaceAgents(
+      "e2e:shared-thread",
+      store.list().map((saved) => (saved.id === agent ? { ...saved, threadId: link.threadId } : saved)),
+      "thread.reclaimed",
+    );
+  database.close();
+  service = await openService(name, null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    const text = `${name}-MESSAGE`;
+    await runCauseEffect(
+      service.agents.messaging.receive({
+        ...thread,
+        text,
+        sourcePaths: [],
+        idempotencyKey: name,
+        origin: {
+          platformMessageId: "m-1",
+          authorId: "u-1",
+          authorName: "Ann",
+          mentioned: true,
+        },
+      }),
+    );
+    await waitFor("the chat-app message to fail", () => service.deliveries().at(-1)?.status === "failed");
+    await new Promise((done) => setTimeout(done, 1_000));
+    pass(
+      `A refused message from a chat app fails once${sharesOwnChat ? ", also in a thread that is the agent's own chat" : ""}`,
+      turnsWith(text).length === 1,
+      { turns: turnsWith(text).length, deliveries: service.deliveries() },
+    );
+  } finally {
+    await rm(refusalFile, { force: true });
+    await service.close();
+  }
+}
+
+async function refusedBackupIsPassedOver() {
+  writeSignIn("rt-marked-backup");
+  const models = [MODEL, OLDER_SONNET].map((value) => ({
+    value,
+    resolvedModel: value,
+    displayName: value,
+    description: "",
+  }));
+  writeFileSync(servedFile, JSON.stringify({ answer: { models } }));
+  const service = await openService("marked-backup", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Marked", "MARKED-FIRST");
+    const accountId = await service.addPlanAccount();
+    await runCauseEffect(service.agents.restartProvider("claude"));
+    await waitFor("the added account to connect", () => service.account(accountId)?.state === "connected");
+    await runCauseEffect(
+      service.agents.updateAgent({
+        agentId: agent,
+        provider: "claude",
+        model: MODEL,
+        providerAccountId: accountId,
+        backupModels: {
+          automatic: true,
+          order: [{ provider: "claude", model: MODEL, providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID }],
+        },
+      }),
+    );
+    writeFileSync(servedFile, JSON.stringify({ answer: { models }, limitedFolder: accountId }));
+    const moved = await service.send(agent, "MARKED-MOVES");
+    await waitFor("the backup to answer", () => service.deliveries().every(({ status }) => status === "completed"));
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    const acted = await service.send(agent, "ACTED-ON-BACKUP");
+    const marked = service.agents.getRuntimeSnapshot().failedModels ?? [];
+    pass(
+      "A backup that refuses the sign-in after work is marked, so that no other agent moves to it",
+      acted.status === "failed" && marked.some(({ model, providerAccountId }) => model === MODEL && !providerAccountId),
+      { moved, acted, marked },
+    );
+  } finally {
+    await rm(refusalFile, { force: true });
+    await rm(servedFile, { force: true });
+    await service.close();
+  }
+}
+
+async function accountPoolWaitsForSignIn() {
+  writeSignIn("rt-pool");
+  const service = await openService("pool-sign-in", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const first = await service.create("PoolOne", "POOL-FIRST");
+    const second = await service.create("PoolTwo", "POOL-SECOND");
+    const accountId = await service.addPlanAccount();
+    await runCauseEffect(service.agents.restartProvider("claude"));
+    await waitFor("the added account to connect", () => service.account(accountId)?.state === "connected");
+    await runCauseEffect(service.agents.setProviderAccountPool("claude", true, []));
+    writeFileSync(servedFile, JSON.stringify({ limitedFolder: "own-sign-in" }));
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    await runCauseEffect(service.agents.sendMessage({ agentId: first, text: "POOL-ONE" }));
+    await waitFor("both accounts to refuse the message", () => service.account(accountId)?.state === "signed-out");
+    await runCauseEffect(service.agents.sendMessage({ agentId: second, text: "POOL-TWO" }));
+    await new Promise((done) => setTimeout(done, 1_000));
+    const waiting = service.deliveries().filter(({ status }) => status === "queued").length;
+    const accountOfSecond = service.store.get(second)?.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+    await rm(refusalFile);
+    await runCauseEffect(service.agents.connectProviderAccount("claude", accountId, async () => {}));
+    await waitFor("both messages to run on the pool account", () =>
+      service.deliveries().every(({ status }) => status === "completed"),
+    );
+    pass(
+      "A new sign-in of a pool account runs the messages that wait on it and on an account at its limit",
+      waiting === 2,
+      {
+        waiting,
+        accountOfSecond,
+      },
+    );
+  } finally {
+    await rm(refusalFile, { force: true });
+    await rm(servedFile, { force: true });
+    await service.close();
+  }
+}
+
+async function routineAccountKeepsItsOwnWait() {
+  writeSignIn("rt-routine");
+  const service = await openService("routine-account", null);
+  try {
+    await runCauseEffect(service.agents.initialize());
+    const agent = await service.create("Routine", "ROUTINE-ACCOUNT-FIRST");
+    const accountId = await service.addPlanAccount();
+    await runCauseEffect(service.agents.restartProvider("claude"));
+    await waitFor("the added account to connect", () => service.account(accountId)?.state === "connected");
+    const routine = service.agents.createRoutine({
+      agentId: agent,
+      name: "Own account",
+      instruction: "OWN-ACCOUNT-ROUTINE",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "once", date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10), time: "09:00" },
+      missedPolicy: "run-once",
+    });
+    service.agents.setRoutineModel({
+      agentId: agent,
+      routineId: routine.id,
+      model: { provider: "claude", model: MODEL, providerAccountId: accountId },
+    });
+    const runRoutine = () => runCauseEffect(service.agents.testRoutine({ agentId: agent, routineId: routine.id }));
+    const lastRun = () => service.deliveries().findLast(({ sender }) => sender === "routine")?.status;
+
+    writeFileSync(servedFile, JSON.stringify({ refusedFolder: accountId }));
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    await runRoutine();
+    await waitFor(
+      "the routine run to wait",
+      () => turnsWith("OWN-ACCOUNT-ROUTINE").length > 0 && lastRun() === "queued",
+    );
+    const works = await service.send(agent, "OTHER-ACCOUNT-WORKS");
+    const tries = turnsWith("OWN-ACCOUNT-ROUTINE").length;
+    pass(
+      "A routine on a refused account waits with no repeated starts, and the agent works on its own account",
+      works.status === "completed" && lastRun() === "queued" && tries <= 2,
+      { works, tries, run: lastRun() },
+    );
+    await rm(refusalFile);
+    await service.send(agent, "ROUTINE-TRY");
+    await waitFor("the routine run to end", () => lastRun() === "completed");
+
+    writeFileSync(servedFile, JSON.stringify({ refusedFolder: "own-sign-in" }));
+    writeFileSync(refusalFile, TOKEN_REFUSED);
+    const waits = await service.send(agent, "OWN-ACCOUNT-REFUSED");
+    const runs = turnsWith("OWN-ACCOUNT-ROUTINE").length;
+    await runRoutine();
+    await waitFor(
+      "the routine to run on its own account",
+      () => turnsWith("OWN-ACCOUNT-ROUTINE").length > runs && lastRun() === "completed",
+    );
+    pass("A routine on an account that works runs while the agent waits", waits.status === "queued", waits);
+  } finally {
+    await rm(refusalFile, { force: true });
+    await rm(servedFile, { force: true });
     await service.close();
   }
 }
@@ -825,7 +1360,7 @@ async function brokenClaudeFolder() {
     const refused = await service.send(agent, "FOLDER-WORKS-REFUSED");
     pass(
       "With a folder that works, a refused sign-in gives the sign-in reason again",
-      refused.error === EXPIRED && showsRefusal(service, EXPIRED),
+      refused.status === "queued" && showsRefusal(service, EXPIRED),
       { refused, row: ownRow(service) },
     );
     await rm(refusalFile);
@@ -1468,6 +2003,14 @@ try {
   await firstKeyAfterEndedPlan();
   await firstKeyAfterTerminalSignIn();
   await refusedPlan();
+  await refusedPlanKeepsMessages();
+  await routineAccountKeepsItsOwnWait();
+  await backupOnTheRefusedAccount();
+  await backupAddedWhileMessagesWait();
+  await accountPoolWaitsForSignIn();
+  await refusedBackupIsPassedOver();
+  await chatAppMessageFailsOnce(false);
+  await chatAppMessageFailsOnce(true);
   claudeFolderPathsInTheChat();
   await brokenClaudeFolder();
   await refusedSavedKey();

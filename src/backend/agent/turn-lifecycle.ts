@@ -63,6 +63,7 @@ import {
 } from "../mailbox-store";
 import type { McpCallOrigin } from "../mcp-approval-relay";
 import type { ModelTextMask } from "../mcp-redaction";
+import { runIdOrigins } from "../message-run-ids";
 import { perfCount } from "../perf-probe-hooks";
 import {
   type AppServerNotification,
@@ -411,6 +412,33 @@ function safetyBlockText(block: SafetyBlock, reason: string, dropped: boolean, p
     : sourceText("error.provider.codexSafetyBlockedKept", { provider, reason: shortReason });
 }
 
+function isSignInRefusal(params: unknown, message: string, provider: AgentClient["provider"]): boolean {
+  return (
+    getString(getRecord(params, "credentialRefusal"), "kind") === "sign-in" &&
+    message === sourceText("error.provider.signInExpired", { provider: agentProviderName(provider) })
+  );
+}
+
+const SIGN_IN_WAIT_ID_SUFFIX = ":sign-in-wait";
+
+function dropSignInWaitNotices(snapshot: ConversationSnapshot): void {
+  snapshot.messages = snapshot.messages.filter(
+    ({ author, id }) => author !== "system" || !id.endsWith(SIGN_IN_WAIT_ID_SUFFIX),
+  );
+}
+
+function signInFailureNotice(id: string, provider: AgentProviderId, text: string): ConversationMessage {
+  return {
+    id,
+    author: "system",
+    source: "system",
+    status: "completed",
+    createdAt: new Date().toISOString(),
+    itemType: `${SIGN_IN_FAILURE_ITEM_TYPE_PREFIX}${provider}`,
+    text,
+  };
+}
+
 function isRefusedGeminiToken(provider: string | undefined, message: string): boolean {
   return provider === "antigravity" && GEMINI_INVALID_CREDENTIALS.test(message);
 }
@@ -450,6 +478,7 @@ interface HeldProviderError {
   link?: string;
   movesToBackup?: true;
   continuesAfterWork?: true;
+  signInRefused?: true;
   retryAfterMs?: number;
 }
 
@@ -543,6 +572,7 @@ export interface TurnHooks {
   quietRoutineDelivery(deliveryId: string): boolean;
   routineRunCancelled(deliveryId: string): boolean;
   taskForThread(threadId: string): string | null;
+  waitsForSignIn(delivery: QueueDelivery): boolean;
   inMessagingLane(agentId: string, threadId: string): boolean;
   promptSuggestions?(): boolean;
   isRoutineThread(threadId: string): boolean;
@@ -1290,7 +1320,7 @@ export class TurnLifecycle {
   }
 
   forgetEnded(turnId: string): void {
-    this.#endedTurns.delete(turnId);
+    for (const run of runIdOrigins(turnId)) this.#endedTurns.delete(run);
   }
 
   isCompleting(turnId: string): boolean {
@@ -4032,7 +4062,11 @@ export class TurnLifecycle {
           !isRefusedGeminiToken(source.provider, message) &&
           ((context.causeCode === "authentication" && this.#hooks.mayFailOver(agentId, errorTurnId)) ||
             this.#hooks.poolHasOtherAccount(agentId));
-        if (passedOver)
+        const signInRefused =
+          runningFailure &&
+          isSignInRefusal(params, message, source.provider) &&
+          !(threadId && this.#compaction.isCompactionTurn(threadId, errorTurnId));
+        if (passedOver || (signInRefused && this.#hooks.runsOnBackup(agentId, context.model)))
           yield* this.#markFailed(
             agentId,
             context.model,
@@ -4053,6 +4087,7 @@ export class TurnLifecycle {
           ((context.causeCode === "empty_answer" &&
             !(threadId && this.#compaction.isCompactionTurn(threadId, errorTurnId))) ||
             isRefusedGeminiToken(source.provider, message) ||
+            signInRefused ||
             this.#mayHoldError(agentId, errorTurnId, context.causeCode))
         ) {
           this.#failoverTurns.set(errorTurnId, {
@@ -4061,6 +4096,7 @@ export class TurnLifecycle {
             ...retryAfter,
             ...(link ? { link } : {}),
             ...(isRecord(params) && params.continuesAfterWork === true ? { continuesAfterWork: true as const } : {}),
+            ...(signInRefused ? { signInRefused: true as const } : {}),
           });
           return;
         }
@@ -5018,6 +5054,14 @@ export class TurnLifecycle {
           (tokenRefused ||
             (failover.context.causeCode === "empty_answer" &&
               deliveries.every(({ delivery }) => teammateReply(delivery)))));
+      const waitsForSignIn =
+        mayRunAgain &&
+        failover.signInRefused === true &&
+        !movesToBackup &&
+        sentMessages.length === 0 &&
+        deliveries.length > 0 &&
+        this.#conversation.channelForThread(snapshot.threadId) === null &&
+        deliveries.every(({ delivery }) => this.#hooks.waitsForSignIn(delivery));
       const continuedWork = Effect.gen({ self: this }, function* () {
         let workSteps: string | undefined;
         if (running) {
@@ -5065,7 +5109,13 @@ export class TurnLifecycle {
         if (message.status !== "streaming") continue;
         if (message.turnId !== turnId && this.#itemTurns.get(message.id) !== turnId) continue;
         message.status = normalizeCompletionStatus(
-          repeatable || resumed || failedOver || runsAgainHere || compactionContinuation || continuesAfterRefusal
+          repeatable ||
+            resumed ||
+            failedOver ||
+            runsAgainHere ||
+            waitsForSignIn ||
+            compactionContinuation ||
+            continuesAfterRefusal
             ? "interrupted"
             : status,
         );
@@ -5151,6 +5201,21 @@ export class TurnLifecycle {
         this.#hooks.scheduleDrain(agentId);
         return;
       }
+      if (waitsForSignIn) {
+        this.#hooks.emitFailure?.({ code: "agent_error", agentId, ...failover.context });
+        this.#usageLimits.signInRefused(agentId, run, running.startedAt);
+        if (this.#usageLimits.signInRefusedAgain(agentId, run))
+          yield* this.#markFailed(agentId, model, run, failover, null, running);
+        if (!taskTurn && this.#usageLimits.takeSignInNotice(agentId, run, publicThreadId)) {
+          dropSignInWaitNotices(snapshot);
+          snapshot.messages.push(
+            signInFailureNotice(`${turnId}${SIGN_IN_WAIT_ID_SUFFIX}`, running.client.provider, failover.message),
+          );
+        }
+        yield* this.#requeueTurn(agentId, threadId, turnId, snapshot, deliveries, undefined, running.failureReports);
+        this.#hooks.scheduleDrain(agentId);
+        return;
+      }
       if (
         failover &&
         failedKey !== null &&
@@ -5177,13 +5242,18 @@ export class TurnLifecycle {
       if (limited) {
         if (!running?.credentialReplaced)
           yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait, creditsRefused, heldText);
-      } else if (status === "completed")
+      } else if (status === "completed") {
+        if (running?.produced) {
+          this.#usageLimits.signInServed(agentId, run, running.startedAt);
+          dropSignInWaitNotices(snapshot);
+        }
         yield* this.#usageLimits.completed(
           agentId,
           model,
           run,
           running ? (running.ownFailureAt ?? running.startedAt) : null,
         );
+      }
       let requeued = repeatable && channelTurn;
       for (const { delivery } of requeued ? deliveries : []) {
         if (yield* this.#hooks.requeueChannelDelivery(delivery.id)) continue;
@@ -5710,15 +5780,7 @@ export class TurnLifecycle {
         snapshot.messages.push(turnFailureNotice(turnId, reason, failedProvider));
       }
       if (ownLane && outcome === "failed" && !this.#hooks.inMessagingLane(agentId, publicThreadId) && signInExpired)
-        snapshot.messages.push({
-          id: `${turnId}:sign-in-failure`,
-          author: "system",
-          source: "system",
-          status: "completed",
-          createdAt: new Date().toISOString(),
-          itemType: `${SIGN_IN_FAILURE_ITEM_TYPE_PREFIX}${provider}`,
-          text: failure,
-        });
+        snapshot.messages.push(signInFailureNotice(`${turnId}:sign-in-failure`, provider, failure));
       this.#dropSkippedWelcomeReply(snapshot.messages, turnId);
       this.#skippedWelcomes.delete(turnId);
       let reportedTo: string | null = null;
