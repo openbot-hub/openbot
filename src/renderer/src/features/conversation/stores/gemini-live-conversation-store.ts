@@ -4,7 +4,7 @@ import {
   type GeminiLiveLine,
   type OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
-import { type GoodbyeWait, onlyCourtesy, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
+import { type GoodbyeWait, voiceCallEnding, waitForGoodbye } from "@openbot/contracts/voice-call-ending";
 import { toast } from "@openbot/ui";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoicePill";
 import { currentText } from "@openbot/ui/text";
@@ -51,6 +51,12 @@ interface SettlingAsk {
   readonly request: string;
   readonly calledAt: number;
   timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+interface RefusedAsk {
+  readonly request: string;
+  readonly words: readonly string[];
+  readonly lines: readonly GeminiLiveLine[];
 }
 
 interface ToolAnswer {
@@ -193,7 +199,7 @@ export function createGeminiLiveConversation(
   let assistantLine = "";
   let heardAt = 0;
   let unsentWords: string[] = [];
-  let refusedWords: string[] = [];
+  let refusedAsks: RefusedAsk[] = [];
   let lastRequest: string | null = null;
   let spokeSinceRequest = false;
   let reportsSpeech = false;
@@ -229,7 +235,7 @@ export function createGeminiLiveConversation(
   }
 
   function keepWords(lines: readonly string[]): boolean {
-    const words = lines.filter((line) => /[\p{L}\p{N}]/u.test(line) && !isGoodbye(line) && !isCourtesy(line)).join(" ");
+    const words = lines.filter((line) => /[\p{L}\p{N}]/u.test(line) && !isGoodbye(line)).join(" ");
     if (!words) return false;
     deps.keepWords(words);
     if (disposed || !failed) {
@@ -360,10 +366,6 @@ export function createGeminiLiveConversation(
     return voiceCallEnding(said, deps.agentName()) !== null;
   }
 
-  function isCourtesy(said: string): boolean {
-    return onlyCourtesy(said, deps.agentName());
-  }
-
   function endWhenAsked(said: string): void {
     if (disposed || failed || ending || !isGoodbye(said)) return;
     ending = waitForGoodbye(deps.end, step === "speaking");
@@ -403,15 +405,35 @@ export function createGeminiLiveConversation(
     settleTranscript(settling);
   }
 
+  function takeRetried(request: string): RefusedAsk[] {
+    const carried = `${userLine} ${request}`;
+    const retried = refusedAsks.filter(
+      (refused) =>
+        comparableWords(refused.request) === comparableWords(request) ||
+        includesWords(carried, refused.words.join(" ")),
+    );
+    refusedAsks = refusedAsks.filter((refused) => !retried.includes(refused));
+    return retried;
+  }
+
+  function requestWords(request: string, retried: readonly RefusedAsk[]): string[] {
+    const words = [...retried.flatMap((refused) => refused.words), ...unsentWords];
+    const said = userLine.trim();
+    if (said && !includesWords(words.join(" "), said)) words.push(said);
+    const transcriptArrived = said !== "" && (hearing || !transcriptDue);
+    if (!transcriptArrived && !includesWords(words.join(" "), request)) words.push(request);
+    return words;
+  }
+
   function ask(callId: string, request: string): Promise<void> | undefined {
     if (!asking.has(callId)) return;
     const current = sessionId;
-    const said = userLine.trim() || (unsentWords.length > 0 ? "" : request);
-    const words = said ? [...unsentWords, said] : unsentWords;
+    const retried = takeRetried(request);
+    const words = requestWords(request, retried);
     flushLines();
     unsentWords = current ? [] : words;
     if (!current) return;
-    const lines = heard;
+    const lines = [...retried.flatMap((refused) => refused.lines), ...heard].slice(-HEARD_LIMIT);
     heard = [];
     return port
       .askGeminiLive({ sessionId: current, callId, request: request.slice(0, REQUEST_LIMIT), heard: lines })
@@ -421,7 +443,7 @@ export function createGeminiLiveConversation(
           return;
         }
         if (!asking.delete(callId)) return;
-        refusedWords.push(...words);
+        refusedAsks.push({ request, words, lines });
         if (lastRequest === request) lastRequest = null;
         const { t, errorMessage } = currentText();
         respond({
@@ -623,7 +645,7 @@ export function createGeminiLiveConversation(
     assistantLine = "";
     heardAt = 0;
     unsentWords = [];
-    refusedWords = [];
+    refusedAsks = [];
     lastRequest = null;
     spokeSinceRequest = false;
     reportsSpeech = false;
@@ -719,7 +741,7 @@ export function createGeminiLiveConversation(
     meterTimer = undefined;
     const lastAsk = sendSettled();
     flushLines();
-    const keptEarlier = keepWords([...refusedWords.splice(0), ...unsentWords.splice(0)]);
+    const keptEarlier = keepWords([...refusedAsks.splice(0).flatMap(({ words }) => words), ...unsentWords.splice(0)]);
     const stopping = sessionId;
     sessionId = null;
     if (stopping) {

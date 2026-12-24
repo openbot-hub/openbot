@@ -842,23 +842,38 @@ check(
   { refusedEarlierWords, asks: asks.length },
 );
 
-const courtesyWords = await keptBy((call) => {
-  for (const courtesy of ["Thank you.", "Thanks for the help.", "Danke schön!", "谢谢。"]) {
-    say(call, courtesy);
-    voiceSays(call, "You're welcome, have a nice day!");
+const retriedWords = await keptBy(async (call) => {
+  for (const [callId, refused] of [
+    ["call-26", true],
+    ["call-27", true],
+    ["call-28", false],
+  ] as const) {
+    refuseAsk = refused;
+    if (refused) say(call, "Call the bank.");
+    call.receive(toolCall(callId, "Please call the bank now."));
+    advance(700);
+    await Bun.sleep(0);
   }
   disposeConversation();
 });
-const requestWithCourtesy = await keptBy((call) => {
-  say(call, "Yes, please.");
+check(
+  "a refused request that reaches the agent on a retry is not kept",
+  retriedWords.length === 0 && asks.length === 3,
+  { retriedWords, asks: asks.length },
+);
+
+const requestWithoutTranscript = await keptBy(async (call) => {
+  say(call, "First rename the report.");
   voiceSays(call, "Okay.");
-  say(call, "Thanks, and book a table for two.");
-  disposeConversation();
+  call.receive(speechStarts);
+  call.receive(speechEnds);
+  call.receive(toolCall("call-29", "Then send it to Tom."));
+  hostEvent({ type: "ended", sessionId: session.sessionId, error: null });
 });
 check(
-  "thanks alone is not kept, but an answer or a request with thanks is",
-  courtesyWords.length === 0 && requestWithCourtesy.join() === "Yes, please. Thanks, and book a table for two.",
-  { courtesyWords, requestWithCourtesy },
+  "a request with no transcript yet is kept when the host ends the session",
+  requestWithoutTranscript.join() === "First rename the report. Then send it to Tom.",
+  requestWithoutTranscript,
 );
 
 const endingsBeforeButton = endings;

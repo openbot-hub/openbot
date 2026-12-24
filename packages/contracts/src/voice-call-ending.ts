@@ -882,17 +882,10 @@ function unspacedForm(text: string): string {
 }
 
 type PhraseKind = "ending" | "unclearEnding" | "answer" | "approval" | "filler";
-type Progress = "open" | "courteous" | "answered" | "unclearlyEnded" | "ended";
+type Progress = "open" | "answered" | "unclearlyEnded" | "ended";
 
 const NEXT_PROGRESS: Readonly<Record<Progress, Readonly<Record<PhraseKind, Progress>>>> = {
-  open: { ending: "ended", unclearEnding: "unclearlyEnded", answer: "answered", approval: "open", filler: "courteous" },
-  courteous: {
-    ending: "ended",
-    unclearEnding: "unclearlyEnded",
-    answer: "answered",
-    approval: "courteous",
-    filler: "courteous",
-  },
+  open: { ending: "ended", unclearEnding: "unclearlyEnded", answer: "answered", approval: "open", filler: "open" },
   answered: {
     ending: "ended",
     unclearEnding: "answered",
@@ -930,7 +923,7 @@ function spokenPhrasesOf(phrases: EndingPhrases, form: (text: string) => string)
   return spoken;
 }
 
-function progressAfter(heard: string, phrases: EndingPhrases, agentName: string): ReadonlySet<Progress> {
+function onlyEndsCall(heard: string, phrases: EndingPhrases, agentName: string): boolean {
   const spaced = phrases.spaced !== false;
   const form = spaced ? spokenForm : unspacedForm;
   const said = form(heard);
@@ -953,17 +946,8 @@ function progressAfter(heard: string, phrases: EndingPhrases, agentName: string)
       reached.set(next, there);
     }
   }
-  return reached.get(said.length) ?? new Set();
-}
-
-function onlyEndsCall(heard: string, phrases: EndingPhrases, agentName: string): boolean {
-  const finished = progressAfter(heard, phrases, agentName);
-  return finished.has("ended") || finished.has("unclearlyEnded");
-}
-
-export function onlyCourtesy(heard: string, agentName = ""): boolean {
-  if (heard.length > ENDING_LENGTH_LIMIT) return false;
-  return Object.values(PHRASES).some((phrases) => progressAfter(heard, phrases, agentName).has("courteous"));
+  const finished = reached.get(said.length);
+  return finished?.has("ended") === true || finished?.has("unclearlyEnded") === true;
 }
 
 export function voiceCallEnding(heard: string, agentName = ""): VoiceCallEnding | null {
