@@ -712,6 +712,7 @@ const ARCHIVE_SEGMENT_BYTES = 200;
 const FLAG_TAG_SEQUENCE_OR_INVISIBLE_FORMAT_CHARACTER =
   /(\u{1F3F4}[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]+\u{E007F})|(?![\u200C\u200D])\p{Cf}/gu;
 const UNSAFE_NAME_CHARACTERS = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}<>:"/\\|?*$`'%[\]]+/gu;
+const SPACES_THAT_MODELS_RETYPE = /(?!\u3000)\p{Zs}/gu;
 const EDGE_DOTS_AND_SPACES = /^[.\s]+|[.\s]+$/gu;
 const WINDOWS_DEVICE_NAME = /^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])\s*(?:\.|$)/iu;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -728,6 +729,7 @@ function safeName(path: string, units: number, bytes: number, fallback: string):
   const cleaned = basename(path)
     .replace(FLAG_TAG_SEQUENCE_OR_INVISIBLE_FORMAT_CHARACTER, (_character, flag?: string) => flag ?? "")
     .replace(UNSAFE_NAME_CHARACTERS, "-")
+    .replace(SPACES_THAT_MODELS_RETYPE, " ")
     .replace(EDGE_DOTS_AND_SPACES, "");
   const value = limitName(cleaned, units, bytes, fallback).replace(EDGE_DOTS_AND_SPACES, "") || fallback;
   return process.platform === "win32" && WINDOWS_DEVICE_NAME.test(value) ? `_${value}` : value;
