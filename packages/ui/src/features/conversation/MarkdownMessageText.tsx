@@ -1,6 +1,6 @@
 import { fileReferenceName, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
-import { nestedMarkdownFence } from "@openbot/contracts/chat-code-fence";
+import { nestedMarkdownFence, settledBeforeNestedMarkdown } from "@openbot/contracts/chat-code-fence";
 import {
   blockChatMath,
   chatMathBlockInterrupts,
@@ -251,7 +251,7 @@ function lexStreamingTokens(body: string, previous: StreamedTokens | undefined, 
       chatMathBlockStart(token.raw) !== undefined,
   );
   if (openMath !== -1) kept = openMath;
-  const settled = previous.tokens.slice(0, kept);
+  const settled = previous.tokens.slice(0, settledBeforeNestedMarkdown(previous.tokens, kept));
   const settledLength = settled.reduce((length, token) => length + token.raw.length, 0);
   const previousLength = previous.tokens.reduce((length, token) => length + token.raw.length, 0);
   if (settled.length === 0 || previousLength !== previous.body.length) return parser.lexer(body);

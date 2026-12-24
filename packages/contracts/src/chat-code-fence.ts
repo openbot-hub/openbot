@@ -91,3 +91,19 @@ export function nestedMarkdownFence(source: string): NestedMarkdownFence | null 
       .join("\n"),
   };
 }
+
+function holdsInnerFence(raw: string): boolean {
+  if (!MARKDOWN_FENCE_START.test(raw)) return false;
+  return raw
+    .split("\n")
+    .slice(1)
+    .some((line) => {
+      const fence = fenceLine(line);
+      return fence !== null && fence.info !== "";
+    });
+}
+
+export function settledBeforeNestedMarkdown(tokens: readonly { type: string; raw: string }[], settled: number): number {
+  const nested = tokens.slice(0, settled).findIndex((token) => token.type === "code" && holdsInnerFence(token.raw));
+  return nested === -1 ? settled : nested;
+}
