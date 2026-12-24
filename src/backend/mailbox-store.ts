@@ -795,16 +795,16 @@ export class MailboxStore {
       if (!message || message.messaging || message.messagingReturn) return true;
       if (message.sender.kind !== "agent" || seen.has(message.id)) return false;
       seen.add(message.id);
-      const { agentId } = message.sender;
       const held = (message.heldRequestIds ?? []).flatMap((id) => messages.get(id) ?? []);
       if (held.some((request) => answersOutside(request, recipientAgentId))) return true;
-      if (message.expectsReply === false || agentId === recipientAgentId) return false;
-      const sourceTurn = sourceTurnIds.get(message.id);
-      const causes = this.#state.deliveries.filter(
-        (delivery) =>
-          delivery.recipientAgentId === agentId && sourceTurn !== undefined && ranInTurn(delivery, sourceTurn),
-      );
-      return !causes.length || causes.some((delivery) => answersOutside(messages.get(delivery.messageId), agentId));
+      const waits = message.expectsReply !== false && message.sender.agentId !== recipientAgentId;
+      const answered = messages.get(message.replyToMessageId ?? "");
+      return [...(waits ? [message] : []), ...(answered ? [answered] : [])].some(({ id, sender }) => {
+        if (sender.kind !== "agent") return false;
+        const sourceTurn = sourceTurnIds.get(id);
+        const causes = sourceTurn === undefined ? [] : this.#deliveriesOfTurn(sender.agentId, sourceTurn);
+        return !causes.length || causes.some((cause) => answersOutside(messages.get(cause.messageId), sender.agentId));
+      });
     };
     const delivery = this.#deliveryById(deliveryId);
     return !delivery || answersOutside(messages.get(delivery.messageId), delivery.recipientAgentId);
@@ -3127,7 +3127,12 @@ export class MailboxStore {
         if (delivery.recipientAgentId !== agent) continue;
         if (activeOnly) {
           if (delivery.turnId !== turn || (delivery.status !== "starting" && delivery.status !== "running")) continue;
-        } else if (!ranInTurn(delivery, turn)) continue;
+        } else if (
+          delivery.turnId !== turn &&
+          delivery.resumeAfterUsageLimit?.previousTurnIds.includes(turn) !== true &&
+          delivery.planContinuation?.turnIds.includes(turn) !== true
+        )
+          continue;
         found = true;
         const message = messages.get(delivery.messageId);
         if (!message) {
@@ -6125,14 +6130,6 @@ function conversationTimeOf(entry: ConversationIndexEntry): string {
 
 function sameIdempotencyMark(left: IdempotencyMark, right: IdempotencyMark): boolean {
   return left.source === right.source && left.revision === right.revision;
-}
-
-function ranInTurn(delivery: StoredDelivery, turnId: string): boolean {
-  return (
-    delivery.turnId === turnId ||
-    delivery.resumeAfterUsageLimit?.previousTurnIds.includes(turnId) === true ||
-    delivery.planContinuation?.turnIds.includes(turnId) === true
-  );
 }
 
 function sourceTurnIdOfKey(key: string): string | undefined {

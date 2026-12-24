@@ -41,14 +41,15 @@ let buffer = "";
 let threads = 0;
 let turns = 0;
 const running = new Map();
+const wasHeld = (name) => fs.existsSync(LOG) && fs.readFileSync(LOG, "utf8").includes('"hold":"' + name + '"');
 process.stdout.on("error", (error) => { if (error.code === "EPIPE") process.exit(0); throw error; });
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const finish = (turnId, status) => {
+const finish = (turnId, status, answer) => {
   const turn = running.get(turnId);
   if (!turn) return;
   running.delete(turnId);
   if (status === "completed") {
-    const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
+    const item = { type: "agentMessage", id: "message-" + turnId, text: answer || "Done.", phase: "final_answer" };
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId, item } });
   }
   write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turnId, status } } });
@@ -61,7 +62,7 @@ setInterval(() => {
   for (const line of lines.slice(read)) {
     const command = JSON.parse(line);
     if (!running.has(command.turnId)) continue;
-    if (command.finish) { finish(command.turnId, "completed"); continue; }
+    if (command.finish) { finish(command.turnId, "completed", command.answer); continue; }
     const id = "call-" + command.id;
     answers.set(id, command.id);
     write({ id, method: "item/tool/call", params: { threadId: running.get(command.turnId).threadId, turnId: command.turnId, callId: id, namespace: command.namespace, tool: command.tool, arguments: command.arguments } });
@@ -87,7 +88,8 @@ const answer = (message) => {
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      const hold = text.includes("Select the channel members") ? null : [...text.matchAll(/HOLD-([a-z-]+)/g)].at(-1);
+      const named = text.includes("Select the channel members") ? null : [...text.matchAll(/HOLD-([a-z-]+)/g)].at(-1);
+      const hold = named && named[1].startsWith("direct-") && wasHeld(named[1]) ? null : named;
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       running.set(turnId, { threadId: params.threadId });
@@ -401,8 +403,8 @@ try {
     appendFileSync(commandFile, `${JSON.stringify({ turnId: helperTurn, finish: true })}\n`);
   }
 
-  const finishTurn = async (turnId: string) => {
-    appendFileSync(commandFile, `${JSON.stringify({ turnId, finish: true })}\n`);
+  const finishTurn = async (turnId: string, answer?: string) => {
+    appendFileSync(commandFile, `${JSON.stringify({ turnId, finish: true, answer })}\n`);
     await waitFor("the direct turn to end", () =>
       [lead.id, helper.id, scout.id].every((id) => mailbox.findDeliveriesByTurn(id, turnId).length === 0),
     );
@@ -440,8 +442,15 @@ try {
     };
   };
 
-  const joinTurn = (agentId: string, deliveryId: string, expectedTurnId: string) =>
-    runCauseEffect(agents.steerQueuedMessage({ agentId, deliveryId, expectedTurnId }));
+  const joinTurn = async (agentId: string, deliveryId: string, expectedTurnId: string) => {
+    for (;;) {
+      const { activeTurnId } = await runCauseEffect(agents.readConversation(agentId));
+      if (activeTurnId === expectedTurnId) break;
+      await waitFor("the app to run the turn", () => mailbox.findDeliveriesByTurn(agentId, expectedTurnId).length > 0);
+      await new Promise((done) => setTimeout(done, 25));
+    }
+    await runCauseEffect(agents.steerQueuedMessage({ agentId, deliveryId, expectedTurnId }));
+  };
   const panelTurn = await startChat("direct-panel", ANN, true);
   const personTabId = chromeTabId(await listTabs(panelTurn));
   assert.ok(personTabId.endsWith(":7"), "The side panel turn did not list the person's tab.");
@@ -631,6 +640,28 @@ try {
   );
   await finishTurn(reportTurn);
 
+  const delegatingTurn = await startChat("direct-delegating", ANN);
+  await command(delegatingTurn, {
+    namespace: "openbot",
+    tool: "send_message",
+    arguments: { recipientAgentIds: [helper.id], text: "HOLD-direct-delegated read the page", expectsReply: true },
+  });
+  await finishTurn(delegatingTurn);
+  await finishTurn(await heldTurn("direct-delegated"), "HOLD-direct-answered");
+  const answeredTurn = await heldTurn("direct-answered");
+  const [answeredJoin] = (
+    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Use my own Chrome for that." }, ANN))
+  ).deliveries;
+  assert.ok(answeredJoin, "Ann's message to the answered turn has no delivery.");
+  await joinTurn(lead.id, answeredJoin.id, answeredTurn);
+  const answeredOpened = await openInChrome(answeredTurn);
+  check(
+    "a person's request that joins another agent's result for their own request reaches their Chrome",
+    hasChromeNote(answeredTurn, "steer") && chromeTabId(answeredOpened).endsWith(":8"),
+    answeredOpened,
+  );
+  await finishTurn(answeredTurn);
+
   const connection = agents.messaging.store.ensureConnection("whatsapp", "48100000000", "Phone");
   agents.messaging.store.updateConnection(connection.connectionId, { enabled: true });
   await runCauseEffect(
@@ -671,15 +702,28 @@ try {
     ).deliveries;
     assert.ok(request, "Ann's message has no delivery.");
     await joinTurn(agent.id, request.id, turnId);
-    const outside = await reachesNoChrome(turnId, "steer", "whose answer can go to a chat app");
+    const outside = await reachesNoChrome(turnId, "steer", "its answer can go to a chat app");
     check(
       `a person's request that joins work for a chat-app request, ${steps} away, reaches no Chrome`,
       outside.passed && mailbox.findDeliveriesByTurn(agent.id, turnId).length === 2,
       outside.answers,
     );
   }
-  await finishTurn(chainTurn);
   await finishTurn(outsideTurn);
+  await finishTurn(chainTurn, "HOLD-direct-result");
+  const resultTurn = await heldTurn("direct-result");
+  const [resultJoin] = (
+    await runCauseEffect(agents.sendMessage({ agentId: helper.id, text: "Use my own Chrome for that." }, ANN))
+  ).deliveries;
+  assert.ok(resultJoin, "Ann's message to the result turn has no delivery.");
+  await joinTurn(helper.id, resultJoin.id, resultTurn);
+  const result = await reachesNoChrome(resultTurn, "steer", "its answer can go to a chat app");
+  check(
+    "a person's request that joins the result of a chat-app chain reaches no Chrome",
+    result.passed,
+    result.answers,
+  );
+  await finishTurn(resultTurn);
   await finishTurn(messagingTurn);
 
   report.passed = report.checks.every((entry) => entry.passed);
