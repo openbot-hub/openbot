@@ -1736,6 +1736,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `codex-api-key-v1` | No routes. The host logs Codex in with an OpenAI API key sent through the `apiKeySet` route of `providers-v1`, `-v5` or `-v8` | `providerAdmin` |
 | `provider-usage-reset-v1` | Read the usage reset credits of each provider account on the host, and spend one. Only Codex gives credits | `providerAdmin` |
 | `provider-sign-out-v1` | Sign the host's own Claude or Codex sign-in out. The host's other accounts stay | `providerAdmin` |
+| `provider-download-v1` | Measure and delete the CLI that the host downloaded for a provider that is off. Protocol 10 only | `providerAdmin` |
 | `usage-credits-v1` | Whether each provider account of the host keeps working on credits when a plan window is spent (`/v1/usage-credits/list`). A member gets the provider's own sign-ins; an owner or admin also gets the accounts after them. Only the flag travels, no balance. The event `usage-credits-changed`, with no data, says that a flag changed. Protocol 9 only | `agent` |
 | `member-account-usage-v1` | The plan usage of the host's other provider accounts that the member's visible agents use: each agent's account, its next account, and each account of a provider pool that the pool does not leave out (`/v1/usage/accounts/list`). No label or email travels. Protocol 10 only | `agent` |
 | `usage-money-v1` | The balance and the spend of this month of an OpenRouter or DeepSeek key, in the usage route and the `usage-changed` event. Only owners and admins get the amounts. |

@@ -1552,6 +1552,8 @@ const openbotApi: OpenBotDesktopApi = {
     setLiveVoiceAccount: decodeVoid,
     hostDefaultProvider: decodeHostDefaultProviderFromMain,
     setHostDefaultProvider: decodeHostDefaultProviderFromMain,
+    measureDownload: decodeProviderRuntimeDownload,
+    removeDownload: decodeVoid,
     usageResets: decodeProviderUsageResetsFromMain,
     resetUsage: decodeProviderUsageResetOutcomeFromMain,
     signOut: decodeVoid,

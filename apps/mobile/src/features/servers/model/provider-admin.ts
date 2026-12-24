@@ -31,6 +31,7 @@ import {
   isLocalOnlyProvider,
   loopbackCallback,
   MANAGED_RUNTIME_PROVIDERS,
+  type ManagedProviderId,
   type PromptCacheTtl,
   type PromptCacheTtlSetting,
   type PromptSuggestionsSetting,
@@ -43,6 +44,7 @@ import {
   type ProviderEnvironmentProvider,
   type ProviderEnvironmentUpdate,
   type ProviderModelVisibility,
+  type ProviderRuntimeDownload,
   type ProviderRuntimeSnapshot,
   type ProviderRuntimeStatus,
   type ProviderUsageResetOutcome,
@@ -99,6 +101,7 @@ import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "@openbot/contracts/team-protoc
 import { providerAccountRelay } from "@openbot/contracts/team-protocol/provider-account-relays";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDER_DEFAULT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-default-v1";
+import { PROVIDER_DOWNLOAD_CAPABILITY } from "@openbot/contracts/team-protocol/provider-download-v1";
 import { PROVIDER_ENVIRONMENT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-environment-v1";
 import { providerSignInRelay } from "@openbot/contracts/team-protocol/provider-sign-in-relays";
 import { PROVIDER_SIGN_OUT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-sign-out-v1";
@@ -158,9 +161,11 @@ import {
   listCustomProviders,
   listProviderAccountsWithModels,
   listUnreadableCustomProviders,
+  measureProviderDownload,
   providerAccountCodeLoginStatus,
   providerUsageResets,
   removeProviderAccount,
+  removeProviderDownload,
   removeUnreadableCustomProvider,
   renameProviderAccount,
   resetProviderUsage,
@@ -255,6 +260,7 @@ const SIGN_OUT_PROVIDERS: readonly AgentProviderId[] = [
   "copilot",
   "mistral",
   "antigravity",
+  "muse",
 ];
 
 export function providerSignOutOffered(row: ProviderRow): boolean {
@@ -670,6 +676,14 @@ export function createProviderAdmin(request: TeamApiRequest, capabilities: reado
       ? {
           set: (provider: AgentProviderId, on: boolean): Promise<AgentProviderId[]> =>
             runTeamRequest(setProviderUse(request, provider, on)),
+        }
+      : null,
+    providerDownload: has(PROVIDER_DOWNLOAD_CAPABILITY)
+      ? {
+          measure: (provider: ManagedProviderId): Promise<ProviderRuntimeDownload> =>
+            runTeamRequest(measureProviderDownload(request, provider)),
+          remove: (provider: ManagedProviderId): Promise<void> =>
+            runTeamRequest(removeProviderDownload(request, provider)),
         }
       : null,
     defaultProvider: has(PROVIDER_DEFAULT_CAPABILITY)
