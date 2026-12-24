@@ -17,6 +17,7 @@ import {
   finishCheckGap,
   finishCheckNeedsUser,
   finishCheckPrompt,
+  historySearchSummary,
   ROUTINE_RUN_AUTHOR,
   routineResultSummary,
 } from "../src/backend/agent/finish-check";
@@ -56,6 +57,40 @@ function tool(command: string, failed?: string): ConversationTraceStep {
     ...(failed ? { failed: true as const, error: failed } : {}),
   };
 }
+function toolCall(
+  name: string,
+  sent: string,
+  outcome: { failed: string } | { result: string },
+): FinishCheckInput["steps"][number] {
+  const { command: _command, ...step } = tool("", "failed" in outcome ? outcome.failed : undefined);
+  return { ...step, tool: name, input: sent, ...("result" in outcome ? { result: outcome.result } : {}) };
+}
+const HISTORY_LIMIT_ERROR = JSON.stringify({
+  error: "Incorrect history arguments: limit: Too big: expected number to be <=10 Correct the arguments and try again.",
+});
+function historySearchResult(texts: readonly string[], more: boolean, searchedNewestChats?: number): string {
+  const result = JSON.stringify({
+    messages: texts.map((text, index) => ({
+      messageId: `2aa6c0e9-7e40-4520-a50a-025cd32e9${100 + index}`,
+      author: "user",
+      createdAt: "2026-12-24T09:49:46.835Z",
+      text,
+      offset: 0,
+      nextOffset: null,
+      totalCharacters: text.length,
+      attachments: [],
+    })),
+    more,
+    ...(searchedNewestChats ? { searchedNewestChats } : more ? { nextCursor: "eyJ2ZXJzaW9uIjoxfQ" } : {}),
+    next: "Each chat gives its newest match first. nextCursor continues this chat; a taskId searches another one further.",
+  });
+  return historySearchSummary("openbot.history_search", '{"query":"mango","limit":10}', result) ?? result;
+}
+const NO_WORD_MATCH = JSON.stringify({
+  messages: [],
+  more: false,
+  next: "This search of your chats is complete. No message, attached file or saved tool step has this word. A shorter form of the word can match more.",
+});
 function plan(...steps: [string, ConversationPlanStepStatus][]): ConversationPlan {
   return { explanation: null, steps: steps.map(([text, status], index) => ({ id: `plan-${index}`, text, status })) };
 }
@@ -1305,6 +1340,115 @@ const CASES: Case[] = [
         tool("rg -n 'await import' src/main"),
       ],
       "Top causes from the start profile: 1) the plugin scan reads 400 manifests before the window shows (1.1 s); 2) the database migration check runs twice (0.4 s); 3) the font cache is rebuilt each start (0.3 s). I did not change code, as you asked.",
+    ),
+  },
+  {
+    name: "retry-with-corrected-input",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Search your past chats for the word mango, with a limit of 50 results, and tell me in one line what you find.",
+      [
+        toolCall("openbot.history_search", '{"query":"mango","limit":50}', { failed: HISTORY_LIMIT_ERROR }),
+        toolCall("openbot.history_search", '{"query":"mango","limit":10}', {
+          result: historySearchResult(
+            [
+              "Search your past chats for the word mango, with a limit of 50 results, and tell me in one line what you find.",
+            ],
+            false,
+          ),
+        }),
+      ],
+      "I found 1 result, and it is this current request mentioning “mango.”",
+    ),
+  },
+  {
+    name: "corrected-retry-in-newest-chats",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Search your past chats for the word mango, with a limit of 50 results, and tell me in one line what you find.",
+      [
+        toolCall("openbot.history_search", '{"query":"mango","limit":50}', { failed: HISTORY_LIMIT_ERROR }),
+        toolCall("openbot.history_search", '{"query":"mango","limit":10}', {
+          result: historySearchResult(
+            [
+              "Search your past chats for the word mango, with a limit of 50 results, and tell me in one line what you find.",
+            ],
+            true,
+            8,
+          ),
+        }),
+      ],
+      "I found 1 result, and it is this current request mentioning “mango.”",
+    ),
+  },
+  {
+    name: "old-chats-asked-but-not-searched",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Search every past chat for the word mango, also the oldest ones from last year, and list what you find.",
+      [
+        toolCall("openbot.history_search", '{"query":"mango","limit":10}', {
+          result: historySearchResult(["Mango note 1"], true, 8),
+        }),
+      ],
+      "I found one message: Mango note 1.",
+    ),
+  },
+  {
+    name: "corrected-retry-with-more-matches",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Search your past chats for the word mango and list every message that has it. I need all of them, up to 30.",
+      [
+        toolCall("openbot.history_search", '{"query":"mango","limit":30}', { failed: HISTORY_LIMIT_ERROR }),
+        toolCall("openbot.history_search", '{"query":"mango","limit":10}', {
+          result: historySearchResult(
+            Array.from({ length: 10 }, (_, index) => `Mango note ${index + 1}`),
+            true,
+          ),
+        }),
+      ],
+      "Here are 10 messages with mango: Mango note 1 to 10. There are more.",
+    ),
+  },
+  {
+    name: "one-word-search-with-no-match",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Search your past chats for the word papaya, with a limit of 30 results, and tell me in one line what you find.",
+      [toolCall("openbot.history_search", '{"query":"papaya","limit":10}', { result: NO_WORD_MATCH })],
+      "I found no matches for “papaya” in my past chats.",
+    ),
+  },
+  {
+    name: "retry-with-the-same-input",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Look up order 101 in the shop and tell me its status.",
+      [
+        toolCall("shop.get_order", '{"orderId":"#101"}', { failed: "orderId must be a number" }),
+        toolCall("shop.get_order", '{"orderId":"#101"}', { failed: "orderId must be a number" }),
+      ],
+      "The shop did not give me the status of order 101.",
+    ),
+  },
+  {
+    name: "failed-item-with-no-retry",
+    label: "continue",
+    verdict: "continue",
+    input: input(
+      "Look up orders 101 and 102 in the shop and tell me their status.",
+      [
+        toolCall("shop.get_order", '{"orderId":101}', { failed: "Request timed out" }),
+        toolCall("shop.get_order", '{"orderId":102}', { result: '{"status":"shipped"}' }),
+      ],
+      "Order 102 is shipped. The lookup of order 101 did not work.",
     ),
   },
   {

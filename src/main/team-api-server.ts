@@ -73,6 +73,7 @@ import { AGENT_QUEUE_TASK_CAPABILITY } from "@openbot/contracts/team-protocol/ag
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASK_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-limit-v1";
+import { AGENT_TASK_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-steps-v1";
 import { AGENT_TASK_UI_BLOCKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-ui-blocks-v1";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_BRANCHES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-branches-v1";
@@ -121,6 +122,7 @@ import { CHANNEL_COMPACT_AVAILABILITY_CAPABILITY } from "@openbot/contracts/team
 import { CHANNEL_COMPACT_START_CAPABILITY } from "@openbot/contracts/team-protocol/channel-compact-start-v1";
 import { CHANNEL_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-folders-v1";
 import { CHANNEL_TASK_STARTS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-task-starts-v1";
+import { CHANNEL_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHAT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/chat-colors-v1";
 import { CLAUDE_API_KEY_CAPABILITY } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { CLAUDE_COMPACT_WINDOW_CAPABILITY } from "@openbot/contracts/team-protocol/claude-compact-window-v1";
@@ -708,6 +710,7 @@ import { routeBrowserProxies } from "./team-api/route-browser-proxies";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
 import { routeCacheExpiryCompaction } from "./team-api/route-cache-expiry-compaction";
 import { routeChannelFolders } from "./team-api/route-channel-folders";
+import { routeChannelThreads } from "./team-api/route-channel-threads";
 import { routeChannels, visiblePeerChannels } from "./team-api/route-channels";
 import { chatColorsOf, routeChatColors, visibleChatColors } from "./team-api/route-chat-colors";
 import { routeChannelCompactAvailability, routeChatHistory } from "./team-api/route-chat-history";
@@ -1850,6 +1853,7 @@ export class TeamApiServer {
       if ((await this.#routeFiles(context)) === "handled") return;
       const { channels, agents } = this.#options;
       if ((await routeChannels(context, channels, agents, hidden)) === "handled") return;
+      if ((await routeChannelThreads(context, channels, hidden)) === "handled") return;
       if ((await routeOpenBotMcp(context, this.#options.openbotMcp)) === "handled") return;
       const { mcpServers } = this.#options;
       const mcpServerOwners = this.#mcpServerOwners();
@@ -2746,7 +2750,8 @@ export class TeamApiServer {
       if (
         (event.type === "conversation" ||
           event.type === "agent-task-conversation" ||
-          event.type === "agent-task-conversation-delta") &&
+          event.type === "agent-task-conversation-delta" ||
+          event.type === "agent-task-step") &&
         !connection.includeConversationEvents
       ) {
         continue;
@@ -2873,6 +2878,7 @@ export class TeamApiServer {
           agentId !== null &&
           (blocked.has(agentId) ||
             (requiredCapability === AGENT_TASKS_CAPABILITY ||
+            requiredCapability === AGENT_TASK_STEPS_CAPABILITY ||
             requiredCapability === AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY ||
             requiredCapability === ROUTINE_THREAD_TURN_CAPABILITY
               ? taskHiddenFor(connection.capabilities)
@@ -4001,6 +4007,10 @@ export class TeamApiServer {
 
   #signalSync(event: AgentEvent): void {
     const changes = event.type === "agents-changed" ? this.#agentsSyncChanges(event.agents) : syncChanges(event);
+    if (event.type === "channels-changed") {
+      const parentId = this.#options.channels?.store.parentId(event.channelId);
+      if (parentId && parentId !== event.channelId) this.#sync.changed(CHANNELS_SYNC_COLLECTION.name, [parentId]);
+    }
     if (!changes.length) return;
     for (const change of changes) {
       if (change === "all") this.#sync.changedAll();
@@ -4281,6 +4291,7 @@ export class TeamApiServer {
         if (capability === CUSTOM_AGENTS_CAPABILITY) return this.#options.admin?.customAgents !== undefined;
         if (capability === AGENT_SESSION_SETTINGS_CAPABILITY) return this.#options.admin?.sessionSettings !== undefined;
         if (capability === AGENT_FOLDERS_CAPABILITY) return this.#options.admin?.folders !== undefined;
+        if (capability === CHANNEL_THREADS_CAPABILITY) return this.#options.channels !== undefined;
         if (capability === CHANNEL_FOLDERS_CAPABILITY) return this.#options.admin?.channelFolders !== undefined;
         if (capability === AGENT_INSTRUCTIONS_CAPABILITY) return this.#options.admin?.instructions !== undefined;
         if (capability === AGENT_HIDDEN_CAPABILITY) return this.#options.hiddenAgents !== undefined;
@@ -4294,6 +4305,7 @@ export class TeamApiServer {
         if (capability === AGENT_QUEUE_TASK_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_QUEUE_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REQUESTS_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_TASK_STEPS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_ACTIVE_QUEUES_CAPABILITY) return true;
         if (capability === STUDIO_HISTORY_CAPABILITY)
@@ -4893,6 +4905,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
     event.type === "agent-task-conversation-delta"
   )
     return AGENT_TASKS_CAPABILITY;
+  if (event.type === "agent-task-step") return AGENT_TASK_STEPS_CAPABILITY;
   if (event.type === "skills-changed") return SKILLS_EVENTS_CAPABILITY;
   if (event.type === "agent-thread-reads-changed") return AGENT_THREAD_READS_EVENTS_CAPABILITY;
   if (event.type === "agent-thread-requests-changed") return AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY;

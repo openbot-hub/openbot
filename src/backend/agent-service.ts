@@ -951,6 +951,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #gameBuild: AgentServiceOptions["gameBuild"];
   readonly #clearPictureBackground: AgentServiceOptions["clearPictureBackground"];
   readonly #providers: ProviderRuntime;
+  readonly #startingPausedBackups = new Set<AgentProvider>();
+  readonly #pausedBackupRequests = new Map<string, ReadonlySet<string>>();
   readonly #providerUseChanges = Semaphore.makeUnsafe(1);
   readonly #endpoints: CustomEndpoints;
   readonly #prepareAgentWorkspace: (agent: AgentSummary) => Effect.Effect<void, AgentLifecycleFailed>;
@@ -2337,6 +2339,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               causeCode,
               message,
               failsOver: failsOver(causeCode, params, message),
+              refusedRequest: causeCode === "invalid_request" && params.refusedRequest === true,
               ...reportedRetryAfter(params),
             };
             certificateFailure = routingCertificateFailure(error, message);
@@ -2432,7 +2435,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 const connectionFailed =
                   certificateFailure && (cause === "provider_unavailable" || cause === "unknown");
                 const shown =
-                  background || selected !== lead
+                  background || selected !== lead || failed?.refusedRequest
                     ? null
                     : (channelLeadFailureText(connectionFailed ? "network" : cause) ??
                       (exited ? channelLeadFailureText("provider_exited") : null));
@@ -2499,6 +2502,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       quietRoutineRequest: (requestMessageId) => this.#channelRoutines.quietRun(requestMessageId),
       usageLimitBackup: (agentId) => this.#mayFailOver(agentId),
+      waitsAtLimit: (agentId, taskId) => this.#startPausedBackupsForNewWork(agentId, [taskId]),
       failedOver: (agentId) => {
         const agent = this.#store.get(agentId);
         return agent !== undefined && this.#usageLimits.passesOver(agentId) && this.#mayFailOver(agentId);
@@ -2615,7 +2619,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agentRoutines: this.#routines,
       channelRoutines: this.#channelRoutines,
       agentExists: (agentId) => this.listAgents().some((agent) => agent.id === agentId),
-      channelExists: (channelId) => this.channels.store.exists(channelId),
+      channelExists: (channelId) =>
+        this.channels.store.exists(channelId) && this.channels.store.parentId(channelId) === channelId,
       channelRoutinesChanged: (channelId) => this.#emit({ type: "channel-routines-changed", channelId }),
       routinesHeld: () => this.#routineTimer.held,
     });
@@ -2674,15 +2679,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
         readUsage: (provider, model, accountId) =>
           this.#providers.usage({ provider, model, ...(accountId ? { accountId } : {}) }).pipe(toUsageReadFailed),
-        held: (agentIds) =>
-          Effect.sync(() => {
+        held: (agentIds) => {
+          const waiting = agentIds.filter((agentId) => this.#waitsAtLimit(agentId));
+          return Effect.sync(() => {
             for (const agentId of agentIds) this.#drain.scheduleDrain(agentId);
+            this.#startPausedBackups(waiting);
           }).pipe(
-            Effect.andThen(this.#settleHeldQueues(agentIds.filter((agentId) => this.#waitsAtLimit(agentId)))),
+            Effect.andThen(this.#settleHeldQueues(waiting)),
             Effect.catch((failure) => Effect.sync(() => this.#emitError("usage_limit_hold_failed", failure.cause))),
             Effect.forkIn(this.#scope, { startImmediately: true }),
             Effect.asVoid,
-          ),
+          );
+        },
         waits: (agentId) => this.#waitsAtLimit(agentId),
         released: (limit) =>
           this.channels.wake().pipe(
@@ -2765,7 +2773,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         servesModel: (model, provider, configRevision) => this.#endpoints.servesClient(model, provider, configRevision),
         requeueChannelDelivery: (deliveryId, continueWork, backupWait) =>
           this.channels.requeueForLimit(deliveryId, continueWork, backupWait),
-        blockedBackups: (agentId) => this.#blockedBackups(agentId),
+        blockedBackups: (agentId) => this.#retryBlockedBackups(agentId),
         mayFailOver: (agentId) => this.#mayFailOver(agentId),
         turnEndState: (turnId) =>
           this.#turn.isCompleting(turnId) ? "completing" : this.#turn.hasEnded(turnId) ? "ended" : null,
@@ -2825,7 +2833,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         waitsForStoppedTurn: (agentId) => this.#waitsForStoppedTurn(agentId),
         followUsageLimit: (agentId, returnOnly = false) => {
           if (this.#startPendingRuntime(agentId)) return true;
-          if (!this.#usageLimitMove(agentId, returnOnly)) return false;
+          if (!this.#usageLimitMove(agentId, returnOnly)) {
+            if (!returnOnly) this.#startPausedBackupsForNewWork(agentId, this.#mailbox.queuedDeliveryIds(agentId));
+            return false;
+          }
           Effect.runFork(
             this.#followUsageLimit(agentId, returnOnly).pipe(
               Effect.tap((moved) =>
@@ -3016,7 +3027,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         runsOnBackup: (agentId, model) => this.#runsOnBackup(agentId, model),
         automaticBackupReady: (agentId) => this.#automaticBackupReady(agentId),
         backupReadyAt: (agentId) => this.#backupReadyAt(agentId),
-        blockedBackups: (agentId) => this.#blockedBackups(agentId),
+        blockedBackups: (agentId) => this.#retryBlockedBackups(agentId),
         poolHasOtherAccount: (agentId) => this.#poolHasOtherAccount(agentId),
         poolMovesOffAccount: (agentId) => this.#poolMovesOffAccount(agentId),
         mayContinueOnBackup: (agentId) => this.#mayContinueStoppedWork(agentId),
@@ -3617,7 +3628,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   sidebarChatIds(): Set<string> {
-    const ids = new Set(this.channels.store.ids());
+    const ids = new Set(this.channels.store.listedIds());
     for (const agent of withoutWorkflowBuilder(this.listAgents())) ids.add(agent.id);
     return ids;
   }
@@ -3923,7 +3934,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.channels.expireMessages(channelId, before, after, allowed),
         runsExpired: () => {
           for (const agentId of agentIds()) this.#emit({ type: "routines-changed", agentId });
-          for (const id of this.channels.store.ids()) this.#emit({ type: "channel-routines-changed", channelId: id });
+          for (const id of this.channels.store.listedIds())
+            this.#emit({ type: "channel-routines-changed", channelId: id });
         },
         savedFiles: () => this.#retentionOptions?.savedFiles() ?? new Set(),
         filesDeleted: () => this.#retentionOptions?.filesDeleted(),
@@ -6527,8 +6539,63 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const limit = usageLimitOf(choice);
       return this.#usageLimits.isLimited(limit) || this.#usageLimits.isFailed(limit, agentId);
     };
+    const paused = (choice: AgentModelChoice) => this.#providers.startPausedAfterFailures(choice.provider);
+    if (backups.some((choice) => paused(choice) && !workspaceOnly(choice) && !spent(choice))) return "provider-paused";
     if (backups.length === 0 || !backups.every((choice) => workspaceOnly(choice) || spent(choice))) return null;
     return backups.some(workspaceOnly) ? "workspace-only" : "at-limit";
+  }
+
+  #retryBlockedBackups(agentId: string): BlockedBackups | null {
+    const blocked = this.#blockedBackups(agentId);
+    if (blocked === "provider-paused") this.#startPausedBackups([agentId]);
+    return blocked;
+  }
+
+  #startPausedBackupsForNewWork(agentId: string, workIds: readonly string[]): void {
+    if (this.#usageLimits.mayDrain(agentId) || !this.#waitsAtLimit(agentId)) {
+      this.#pausedBackupRequests.delete(agentId);
+      return;
+    }
+    const known = this.#pausedBackupRequests.get(agentId) ?? new Set();
+    if (workIds.every((id) => known.has(id))) return;
+    this.#pausedBackupRequests.set(agentId, new Set([...known, ...workIds]));
+    this.#startPausedBackups([agentId]);
+  }
+
+  #startPausedBackups(agentIds: readonly string[]): void {
+    for (const agentId of agentIds) {
+      const agent = this.#store.get(agentId);
+      if (!agent?.backupModels || (!agent.backupModels.automatic && !this.#queuedContinuation(agentId))) continue;
+      const current = agentModelChoice(agent);
+      for (const choice of agent.backupModels.order) {
+        const provider = choice.provider;
+        if (
+          sameAgentModelChoice(choice, current) ||
+          this.#startingPausedBackups.has(provider) ||
+          !this.#providers.startPausedAfterFailures(provider) ||
+          this.#usageLimitHolds(choice, agentId) ||
+          (workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(provider))
+        )
+          continue;
+        this.#startingPausedBackups.add(provider);
+        logger.info("No backup model of an agent is ready, so OpenBot starts its paused backup provider again.", {
+          agentId,
+          provider,
+        });
+        Effect.runFork(
+          this.#providers.ensureProvider(provider).pipe(
+            Effect.ignore,
+            Effect.ensuring(
+              Effect.sync(() => {
+                this.#startingPausedBackups.delete(provider);
+                this.#retryHeldMoves();
+              }),
+            ),
+            Effect.forkIn(this.#scope, { startImmediately: true }),
+          ),
+        );
+      }
+    }
   }
 
   #waitsForLimit(agentId: string): boolean {
@@ -7764,7 +7831,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   resolveChannelImage(channelId: string): ChannelImageFile | null {
     if (!this.channels.store.exists(channelId)) return null;
-    return this.channels.images.resolve(this.channels.store.get(channelId));
+    return this.channels.images.resolve(this.channels.store.get(this.channels.store.parentId(channelId)));
   }
 
   resolveAvatar(agentId: string): { path: string; mimeType: AvatarImageInput["mimeType"]; version: string } | null {
@@ -11906,6 +11973,7 @@ interface RoutingFailure {
   causeCode: CauseCode;
   message: string;
   failsOver: boolean;
+  refusedRequest?: boolean;
   retryAfterMs?: number;
 }
 

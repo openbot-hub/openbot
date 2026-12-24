@@ -97,6 +97,11 @@ function searchTerms(query: string): string[] {
   });
 }
 
+function isOneWord(query: string): boolean {
+  const terms = searchTerms(query);
+  return terms.length === 1 && terms.every((term) => !/\s/u.test(term));
+}
+
 function searchMatch(text: string, terms: readonly string[]): number {
   const lower = text.toLowerCase();
   let first = terms.length ? lower.length : 0;
@@ -143,6 +148,8 @@ function matchingTools(
 
 const NO_MATCH_HINT =
   "No message, attached file or saved tool step matched all the words. Search again with fewer or shorter words.";
+const NO_WORD_MATCH =
+  "This search of your chats is complete. No message, attached file or saved tool step has this word. A shorter form of the word can match more.";
 const taskId = id.optional();
 const searchShape = {
   taskId,
@@ -517,20 +524,23 @@ export class HistoryTools {
       throw new Error(sourceText("error.agent.historyUnavailable"));
     const after = input.after === undefined ? null : windowBound(input.after, Date.now());
     const limit = input.limit ?? 5;
-    const conversations = yield* toolStep(() => this.#conversations(agentId, after, SEARCH_ALL_THREADS));
+    const listed = yield* toolStep(() => this.#conversations(agentId, after, SEARCH_ALL_THREADS + 1));
+    const capped = listed.filter((conversation) => conversation.record !== null).length > SEARCH_ALL_THREADS;
+    const conversations = capped ? listed.slice(0, -1) : listed;
     const ordered = [
       ...conversations.filter((conversation) => conversation.threadId === currentThreadId),
       ...conversations.filter((conversation) => conversation.threadId !== currentThreadId),
     ];
     if (!ordered.some((conversation) => conversation.threadId === currentThreadId))
       ordered.unshift({ taskId: null, threadId: currentThreadId, record: null });
-    const capped = conversations.filter((conversation) => conversation.record !== null).length >= SEARCH_ALL_THREADS;
     const result: {
       messages: HistoryEntry[];
       waiting?: WaitingEntry[];
       waitingNote?: string;
       nextCursor?: string;
       more: boolean;
+      searchedNewestChats?: number;
+      skippedChats?: number;
       next: string;
     } = {
       messages: [],
@@ -556,17 +566,22 @@ export class HistoryTools {
     const found: Array<{ conversation: SearchConversation; page: SearchPage }> = [];
     let currentCursor: string | null = null;
     let unread = false;
+    let skippedChats = 0;
     const waiting: WaitingEntry[] = [];
     for (const conversation of ordered) {
       if (found.length > limit) break;
       const page = yield* read(conversation, 1);
-      if (page === null) continue;
+      if (page === null) {
+        skippedChats += 1;
+        continue;
+      }
       if (conversation.threadId === currentThreadId) currentCursor = page.nextCursor;
       if (conversation.taskId !== null)
         for (const entry of page.waiting ?? []) waiting.push({ taskId: conversation.taskId, ...entry });
       if (page.messages.length > 0) found.push({ conversation, page });
       else if (page.nextCursor !== null) unread = true;
     }
+    if (skippedChats > 0) result.skippedChats = skippedChats;
     const shown = found.slice(0, limit);
     let spare = limit - shown.length;
     for (const item of shown) {
@@ -577,7 +592,7 @@ export class HistoryTools {
       item.page = page;
       spare -= page.messages.length - 1;
     }
-    result.more = capped || unread || found.length > limit || shown.some((item) => item.page.nextCursor !== null);
+    result.more = unread || found.length > limit || shown.some((item) => item.page.nextCursor !== null);
     const entries = [
       ...shown.map((item) => ({ item, message: item.page.messages[0] })),
       ...shown.flatMap((item) => item.page.messages.slice(1).map((message) => ({ item, message }))),
@@ -596,6 +611,10 @@ export class HistoryTools {
       entries.pop();
       result.more = true;
     }
+    if (capped && !result.more) {
+      result.more = true;
+      result.searchedNewestChats = SEARCH_ALL_THREADS;
+    }
     const currentItem = shown.find((item) => item.conversation.threadId === currentThreadId);
     if (currentItem) {
       const kept = entries.filter(({ item }) => item === currentItem).map(({ message }) => message.messageId);
@@ -606,7 +625,10 @@ export class HistoryTools {
       if (cursor !== null) result.nextCursor = cursor;
     } else if (currentCursor !== null) result.nextCursor = currentCursor;
     if (result.messages.length === 0 && !result.waiting && !result.more)
-      result.next = `${NO_MATCH_HINT} ${result.next}`;
+      result.next =
+        skippedChats === 0 && after === null && isOneWord(input.query)
+          ? NO_WORD_MATCH
+          : `${NO_MATCH_HINT} ${result.next}`;
     return openBotToolResult(result);
   }).bind(this);
 
