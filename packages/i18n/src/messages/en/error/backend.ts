@@ -644,6 +644,8 @@ export const messages = defineMessages("error.backend", {
     "The page moved focus away before all the text was typed. Only the first part of the text is in the field. Take a fresh snapshot and check the field before you type again.",
   "error.backend.browserScreenshotViewportCut":
     "The screenshot could not show the whole emulated viewport, because the browser view changed size during the capture. Take the screenshot again.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot stopped drawing its windows, so the browser cannot take a screenshot. OpenBot tries to repair this when the computer is unlocked and in use. Try again in a minute. If the OpenBot window is still frozen then, quit OpenBot and open it again.",
   "error.backend.browserTypingSubmitSkipped":
     "The text is in the field, but the page moved focus away, so Enter was not sent. Do not type the text again. Take a fresh snapshot.",
   "error.backend.mcpServerHttpCredentials": "The server answered {status}. Check the API key or other credentials.",

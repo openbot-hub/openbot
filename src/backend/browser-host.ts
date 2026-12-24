@@ -444,6 +444,8 @@ const USES_BACKGROUND_WINDOW =
   process.platform === "darwin" || process.platform === "win32" || process.platform === "linux";
 
 const SHOWS_VIEWS_IN_BACKGROUND = process.platform === "linux";
+const SCREENSHOT_TIMED_OUT = "Browser screenshot timed out.";
+const APP_DRAWING_CHECK_AFTER_MS = 5_000;
 const PAGE_ALERT_ACCEPTED = "The page showed an alert. OpenBot pressed OK so the app stays usable. Alert text: ";
 const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
 const ELECTRON_PROMPT_ERROR = "prompt() is not supported.";
@@ -679,6 +681,7 @@ export class BrowserHost {
   readonly #proxyFailures = new Map<string, { failure: BrowserProxyFailure; memberId: string | null }>();
   readonly #proxySignInRefused = new WeakSet<BrowserHostTab>();
   readonly #quitShortcut: (input: Input) => boolean;
+  readonly #appStoppedDrawing: Effect.Effect<boolean>;
   readonly #siteMemories: (agentId: string, hostname: string) => BrowserSiteMemory[];
   readonly #userBrowsing: BrowserUserBrowsing | null;
   readonly #hideFromWindowSwitchers: (window: BaseWindow) => void;
@@ -784,6 +787,7 @@ export class BrowserHost {
       computerOnline?: (memberId: string) => boolean;
       computerName?: (memberId: string) => string | null;
       quitShortcut?: (input: Input) => boolean;
+      appStoppedDrawing?: Effect.Effect<boolean>;
       pagePreload?: string;
       serviceWorkerPreload?: string;
       tabSleep?: {
@@ -838,6 +842,7 @@ export class BrowserHost {
     this.#computerOnline = options.computerOnline ?? (() => true);
     this.#computerName = options.computerName ?? (() => null);
     this.#quitShortcut = options.quitShortcut ?? (() => false);
+    this.#appStoppedDrawing = options.appStoppedDrawing ?? Effect.succeed(false);
     this.#siteMemories = options.siteMemories ?? (() => []);
     this.#userBrowsing = options.userBrowsing ?? null;
     this.#hideFromWindowSwitchers = options.hideFromWindowSwitchers ?? (() => {});
@@ -3037,6 +3042,27 @@ export class BrowserHost {
     );
   }).bind(this);
 
+  readonly #boundScreenshot = Effect.fn("BrowserHost.boundScreenshot")(function* <A>(
+    this: BrowserHost,
+    tab: BrowserHostTab,
+    capture: Effect.Effect<A, BrowserOperationError>,
+    keepQueueBlocked: KeepQueueBlocked,
+  ): Effect.fn.Return<A, BrowserOperationError> {
+    const appStopped = yield* Effect.forkChild(
+      Effect.sleep(APP_DRAWING_CHECK_AFTER_MS).pipe(Effect.andThen(this.#appStoppedDrawing)),
+    );
+    return yield* boundEngineOperation(tab, capture, 10_000, SCREENSHOT_TIMED_OUT, keepQueueBlocked).pipe(
+      Effect.catch((failure) =>
+        Effect.gen(function* () {
+          const timedOut = failure.cause instanceof Error && failure.cause.message.startsWith(SCREENSHOT_TIMED_OUT);
+          if (!timedOut || !(yield* Fiber.join(appStopped))) return yield* failure;
+          return yield* browserFailure(new Error(sourceText("error.backend.browserAppNotDrawing")));
+        }),
+      ),
+      Effect.ensuring(Fiber.interrupt(appStopped)),
+    );
+  });
+
   readonly screenshot = Effect.fn("BrowserHost.screenshot")(function* (
     this: BrowserHost,
     tabId: string,
@@ -3046,11 +3072,9 @@ export class BrowserHost {
       Effect.gen({ self: this }, function* () {
         yield* browserSync(() => this.#requireNoFilledCard(tab, "Browser screenshot"));
         yield* browserSync(() => this.#requireNoKeptPassword(tab, "Browser screenshot"));
-        const image = yield* boundEngineOperation(
+        const image = yield* this.#boundScreenshot(
           tab,
           this.#elementNotes.withoutPassivePins(tab, tab.engine.screenshot(target, Date.now() + 10_000, true)),
-          10_000,
-          "Browser screenshot timed out.",
           keepQueueBlocked,
         );
         const imageUrl = yield* browserSync(() => boundedCaptureDataUrl(image));
@@ -3067,11 +3091,9 @@ export class BrowserHost {
     return yield* this.#enqueue(tabId, (tab, keepQueueBlocked) =>
       Effect.gen({ self: this }, function* () {
         yield* browserSync(() => this.#requireNoFilledCard(tab, "Browser screenshot"));
-        const captured = yield* boundEngineOperation(
+        const captured = yield* this.#boundScreenshot(
           tab,
           this.#elementNotes.withoutPassivePins(tab, tab.engine.captchaScreenshot(tab.keptSecrets ?? [])),
-          10_000,
-          "Browser screenshot timed out.",
           keepQueueBlocked,
         );
         if (!captured) {
@@ -3506,11 +3528,9 @@ export class BrowserHost {
                     }
                     return;
                   }
-                  const image = yield* boundEngineOperation(
+                  const image = yield* this.#boundScreenshot(
                     tab,
                     this.#elementNotes.withoutPassivePins(tab, tab.engine.screenshot(undefined, undefined, true)),
-                    10_000,
-                    "Browser screenshot timed out.",
                     keepQueueBlocked,
                   );
                   imageUrl = yield* browserSync(() => boundedCaptureDataUrl(image));

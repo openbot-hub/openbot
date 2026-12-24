@@ -548,6 +548,8 @@ export const messages = {
   "error.backend.browserInputProtected": "認證期間，瀏覽器輸入受到保護。",
   "error.backend.browserScreenshotViewportCut":
     "截圖無法顯示完整的模擬視口，因為瀏覽器檢視在擷取時改變了大小。重新截圖。",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot 停止繪製視窗，因此瀏覽器無法截圖。電腦解鎖並正在使用時，OpenBot 會嘗試修復此問題。請一分鐘後重試。如果 OpenBot 視窗仍然卡住，請退出 OpenBot，然後重新開啟。",
   "error.backend.mcpServerHttpCredentials": "該伺服器返回了 {status}。請檢查 API 金鑰或其他憑據。",
   "error.backend.mcpServerHttpUrl": "該伺服器返回了 {status}。請檢查 URL。連結可能有誤、已過期或已被刪除。",
   "error.backend.mcpServerTemporaryFailure": "{host} 目前出現問題。請幾分鐘後再試。",

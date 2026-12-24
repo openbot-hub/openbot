@@ -649,6 +649,8 @@ export const messages = {
   "error.backend.browserInputProtected": "La saisie du navigateur est protégée pendant l’authentification.",
   "error.backend.browserScreenshotViewportCut":
     "La capture d’écran n’a pas pu afficher toute la zone d’affichage émulée, car la vue du navigateur a changé de taille pendant la capture. Refaites la capture d’écran.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot n'affiche plus le contenu de ses fenêtres, le navigateur ne peut donc pas faire de capture d'écran. OpenBot essaie de réparer cela lorsque l'ordinateur est déverrouillé et utilisé. Réessayez dans une minute. Si la fenêtre d'OpenBot est toujours figée, quittez OpenBot et rouvrez-le.",
   "error.backend.mcpServerHttpCredentials":
     "Le serveur a répondu {status}. Vérifiez la clé d’API ou les autres identifiants.",
   "error.backend.mcpServerHttpUrl":

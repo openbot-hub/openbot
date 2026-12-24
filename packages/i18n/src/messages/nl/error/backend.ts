@@ -648,6 +648,8 @@ export const messages = {
   "error.backend.browserInputProtected": "Browserinvoer is beveiligd tijdens de verificatie.",
   "error.backend.browserScreenshotViewportCut":
     "De schermafbeelding kon niet de hele geëmuleerde viewport tonen, omdat de browserweergave tijdens het vastleggen van grootte veranderde. Maak de schermafbeelding opnieuw.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot tekent zijn vensters niet meer, dus de browser kan geen schermafbeelding maken. OpenBot probeert dit te herstellen wanneer de computer ontgrendeld en in gebruik is. Probeer het over een minuut opnieuw. Is het venster van OpenBot nog steeds bevroren, stop OpenBot dan en open het opnieuw.",
   "error.backend.mcpServerHttpCredentials":
     "De server antwoordde met {status}. Controleer de API-sleutel of andere inloggegevens.",
   "error.backend.mcpServerHttpUrl":

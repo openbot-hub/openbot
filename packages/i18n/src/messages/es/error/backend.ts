@@ -641,6 +641,8 @@ export const messages = {
   "error.backend.browserInputProtected": "La entrada del navegador está protegida durante la autenticación.",
   "error.backend.browserScreenshotViewportCut":
     "La captura de pantalla no pudo mostrar toda la ventana gráfica emulada, porque la vista del navegador cambió de tamaño durante la captura. Vuelve a hacer la captura de pantalla.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot dejó de dibujar sus ventanas, así que el navegador no puede hacer una captura de pantalla. OpenBot intenta repararlo cuando el ordenador está desbloqueado y en uso. Inténtalo de nuevo en un minuto. Si la ventana de OpenBot sigue congelada, sal de OpenBot y vuelve a abrirlo.",
   "error.backend.mcpServerHttpCredentials":
     "El servidor respondió {status}. Comprueba la clave de API u otras credenciales.",
   "error.backend.mcpServerHttpUrl":

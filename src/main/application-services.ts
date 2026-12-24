@@ -436,6 +436,7 @@ import { localSkillTools } from "./local-skill-tools";
 import { createLoginItem } from "./login-item";
 import { LogoColorService } from "./logo-color-service";
 import { captureMacDisplay } from "./mac-display-capture";
+import { MacGpuRecovery } from "./mac-gpu-recovery";
 import type { MacHapticFeedback } from "./mac-haptic-feedback";
 import { macHotkeyHeldByAnotherApp } from "./mac-hotkey-probe";
 import { restartFromInstalledCopy } from "./mac-installed-copy";
@@ -762,6 +763,7 @@ const PACKAGED_BUNDLE_IDENTIFIER = "app.openbot.desktop";
 const DEVELOPMENT_BUNDLE_IDENTIFIER = "com.github.Electron";
 
 const TEARDOWN_ORDER = {
+  macGpuRecovery: 8.4,
   mainStallStack: 8.5,
   resourceMonitor: 9,
   startupTiming: 9.5,
@@ -1965,6 +1967,9 @@ export async function createApplicationServices({
     const agent = store.get(agentId);
     return agent === undefined || agentOpenBotMemoryActive(agent);
   };
+  const macGpuRecovery = new MacGpuRecovery({ window: () => windows.getMainWindow() });
+  macGpuRecovery.start();
+  teardown.push(TEARDOWN_ORDER.macGpuRecovery, "the GPU recovery", () => macGpuRecovery.dispose());
   const browser = new BrowserHost(mainWindow, store.downloadsRoot, join(app.getPath("userData"), BROWSER_STATE_FILE), {
     memoryLow: () => (hostMemory?.level() ?? "ok") !== "ok",
     memoryCritical: () => hostMemory?.level() === "critical",
@@ -1982,6 +1987,7 @@ export async function createApplicationServices({
     computerOnline: (memberId) => browserEgress.online(memberId),
     computerName: (memberId) => browserMemberName(memberId),
     quitShortcut: (input) => windows.handleQuitShortcut(mainWindow, input),
+    appStoppedDrawing: macGpuRecovery.stoppedDrawing,
     pagePreload: join(__dirname, "../preload/browserPage.cjs"),
     serviceWorkerPreload: join(__dirname, "../preload/browserServiceWorker.cjs"),
     siteMemories: (agentId, hostname) =>

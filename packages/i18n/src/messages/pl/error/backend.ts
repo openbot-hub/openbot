@@ -623,6 +623,8 @@ export const messages = {
   "error.backend.browserInputProtected": "Wprowadzanie w przeglądarce jest chronione podczas uwierzytelniania.",
   "error.backend.browserScreenshotViewportCut":
     "Zrzut ekranu nie mógł pokazać całego emulowanego obszaru widoku, ponieważ widok przeglądarki zmienił rozmiar podczas przechwytywania. Zrób zrzut ekranu ponownie.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot przestał rysować swoje okna, więc przeglądarka nie może zrobić zrzutu ekranu. OpenBot spróbuje to naprawić, gdy komputer będzie odblokowany i używany. Spróbuj ponownie za minutę. Jeśli okno OpenBot będzie nadal zamrożone, zamknij OpenBot i otwórz go ponownie.",
   "error.backend.mcpServerHttpCredentials":
     "Serwer odpowiedział {status}. Sprawdź klucz API lub inne dane uwierzytelniające.",
   "error.backend.mcpServerHttpUrl":

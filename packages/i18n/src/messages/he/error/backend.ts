@@ -584,6 +584,8 @@ export const messages = {
     "הדף העביר את המוקד לפני שכל הטקסט הוקלד. רק החלק הראשון של הטקסט נמצא בשדה. יש לצלם snapshot חדש ולבדוק את השדה לפני הקלדה נוספת.",
   "error.backend.browserScreenshotViewportCut":
     "צילום המסך לא הצליח להציג את כל אזור התצוגה המדומה, כי גודל תצוגת הדפדפן השתנה במהלך הצילום. צלם את המסך שוב.",
+  "error.backend.browserAppNotDrawing":
+    "OpenBot הפסיק לצייר את החלונות שלו, ולכן הדפדפן לא יכול לצלם את המסך. OpenBot מנסה לתקן זאת כשהמחשב לא נעול ונמצא בשימוש. נסה שוב בעוד דקה. אם החלון של OpenBot עדיין קפוא, צא מ-OpenBot ופתח אותו מחדש.",
   "error.backend.browserTypingSubmitSkipped":
     "הטקסט נמצא בשדה, אבל הדף העביר את המוקד, ולכן Enter לא נשלח. אין להקליד את הטקסט שוב. יש לצלם snapshot חדש.",
   "error.backend.mcpServerHttpCredentials": "השרת ענה {status}. יש לבדוק את מפתח ה-API או פרטי גישה אחרים.",
