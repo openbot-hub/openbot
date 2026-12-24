@@ -7,6 +7,7 @@ declare namespace chrome {
       remove(keys: string | string[]): Promise<void>;
     }
     const local: StorageArea;
+    const session: StorageArea;
     interface StorageChange {
       oldValue?: StoredValue;
       newValue?: StoredValue;
@@ -123,6 +124,7 @@ declare namespace chrome {
   export namespace tabs {
     interface Tab {
       id?: number;
+      openerTabId?: number;
       url?: string;
       title?: string;
       active: boolean;
@@ -221,8 +223,11 @@ declare namespace chrome {
       finalUrl: string;
       referrer: string;
       filename: string;
+      state: "in_progress" | "interrupted" | "complete";
     }
     function cancel(downloadId: number): Promise<void>;
+    function removeFile(downloadId: number): Promise<void>;
+    function search(query: { id: number }): Promise<DownloadItem[]>;
     const onDeterminingFilename: {
       addListener(listener: (item: DownloadItem, suggest: () => void) => boolean | undefined): void;
       removeListener(listener: (item: DownloadItem, suggest: () => void) => boolean | undefined): void;
