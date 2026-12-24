@@ -1,4 +1,10 @@
-import type { ReadSharedTableInput, SharedTable, SharedTableCell, SharedTablePage } from "@openbot/contracts/ipc";
+import {
+  type ReadSharedTableInput,
+  SHARED_TABLE_READ_LIMITS,
+  type SharedTable,
+  type SharedTableCell,
+  type SharedTablePage,
+} from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
 import type { SheetState } from "../crm/crm-model";
 
@@ -15,6 +21,7 @@ export interface TableRecord {
 export type ColumnKind = "number" | "date" | "link" | "long" | "text";
 
 const LONG_TEXT = 48;
+const UNLISTED_RECORD_ID = "";
 
 export function tableOwnerLine(
   t: AppTranslate,
@@ -41,15 +48,25 @@ export function columnKind(records: readonly TableRecord[], index: number): Colu
   return texts.some((text) => text.length > LONG_TEXT) ? "long" : "text";
 }
 
-export function tableQuery(name: string, sheet: SheetState, search: string): Omit<ReadSharedTableInput, "offset"> {
+export type TableQuery = Omit<ReadSharedTableInput, "offset">;
+
+function searchText(text: string | undefined): string {
+  return (text ?? "").trim().slice(0, SHARED_TABLE_READ_LIMITS.search);
+}
+
+export function isFiltered(query: TableQuery): boolean {
+  return query.search !== "" || query.filters.length > 0;
+}
+
+export function tableQuery(name: string, sheet: SheetState, search: string): TableQuery {
   const columns = new Set([...Object.keys(sheet.find), ...Object.keys(sheet.range)]);
   return {
     name,
-    search: search.trim(),
+    search: searchText(search),
     sort: sheet.sort && { ...sheet.sort },
     filters: [...columns].map((column) => ({
       column,
-      text: sheet.find[column]?.trim() || null,
+      text: searchText(sheet.find[column]) || null,
       min: sheet.range[column]?.min ?? null,
       max: sheet.range[column]?.max ?? null,
     })),
@@ -68,10 +85,20 @@ export function keepSameRecords(before: readonly TableRecord[], after: readonly 
   return next.length === before.length && next.every((record, index) => record === before[index]) ? before : next;
 }
 
-export function followRecord(records: readonly TableRecord[], selected: TableRecord): TableRecord {
-  return (
-    records.find((record) => sameCells(selected, record)) ??
-    records.find((record) => record.cells[0] !== null && record.cells[0] === selected.cells[0]) ??
-    selected
-  );
+function onlyRecordStartingWith(records: readonly TableRecord[], cell: SharedTableCell): TableRecord | undefined {
+  const found = records.filter((record) => record.cells[0] === cell);
+  return found.length === 1 ? found[0] : undefined;
+}
+
+export function followRecord(
+  before: readonly TableRecord[],
+  after: readonly TableRecord[],
+  selected: TableRecord,
+): TableRecord {
+  const same = after.filter((record) => sameCells(selected, record));
+  const unchanged = same.find((record) => record.id === selected.id) ?? same[0];
+  if (unchanged) return unchanged;
+  const key = selected.cells[0] ?? null;
+  const edited = key !== null && onlyRecordStartingWith(before, key) ? onlyRecordStartingWith(after, key) : undefined;
+  return edited ?? { ...selected, id: UNLISTED_RECORD_ID };
 }

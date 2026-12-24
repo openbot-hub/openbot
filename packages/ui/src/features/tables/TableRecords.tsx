@@ -42,6 +42,7 @@ import {
   columnKind,
   columnLabel,
   followRecord,
+  isFiltered,
   keepSameRecords,
   type TableRecord,
   type TablesCalls,
@@ -113,6 +114,8 @@ export function TableRecords(props: {
   const [selected, setSelected] = createSignal<TableRecord | null>(null);
   const [data, setData] = createStore<{
     columns: readonly string[];
+    kinds: string;
+    filtered: boolean;
     total: number;
     more: boolean;
     loaded: boolean;
@@ -120,6 +123,8 @@ export function TableRecords(props: {
     exporting: boolean;
   }>({
     columns: [],
+    kinds: "",
+    filtered: false,
     total: 0,
     more: false,
     loaded: false,
@@ -127,37 +132,51 @@ export function TableRecords(props: {
     exporting: false,
   });
   const query = createMemo(() => JSON.stringify(tableQuery(name, sheet, sheet.search)));
-  const unfiltered = () => sheet.search.trim() === "" && !tableQuery(name, sheet, "").filters.length;
+  const currentQuery = () => untrack(() => tableQuery(name, sheet, sheet.search));
+  let loadedQuery = currentQuery();
   let frame: HTMLDivElement | undefined;
   let run = 0;
   let busy = false;
   let failed: "replace" | "more" = "replace";
+  let aheadFrame = 0;
   onCleanup(() => {
     run += 1;
+    cancelAnimationFrame(aheadFrame);
   });
 
-  const readFrom = (offset: number) => props.calls.readTable({ ...tableQuery(name, sheet, sheet.search), offset });
   const scroller = () => frame?.querySelector(".crm-sheet-scroll");
+  const loadAhead = () => {
+    const box = scroller();
+    if (!box || !untrack(() => data.more && data.error === null)) return;
+    if (box.scrollHeight - box.scrollTop - box.clientHeight < LOAD_AHEAD_PX) void load("more");
+  };
 
   async function load(mode: "replace" | "more" | "refresh"): Promise<void> {
     if (mode !== "replace" && busy) return;
     const token = ++run;
     const before = untrack(records);
     const wanted = mode === "refresh" ? before.length : 0;
+    const tableRead = mode === "replace" ? currentQuery() : loadedQuery;
     let read: readonly TableRecord[] = mode === "more" ? before : [];
     busy = true;
     try {
-      let page = await untrack(() => readFrom(read.length));
+      let page = await props.calls.readTable({ ...tableRead, offset: read.length });
       for (;;) {
         if (token !== run) return;
         const start = read.length;
         read = [...read, ...page.rows.map((cells, index) => ({ id: String(start + index), cells }))];
         if (page.next === null || read.length >= wanted) break;
-        page = await untrack(() => readFrom(read.length));
+        page = await props.calls.readTable({ ...tableRead, offset: read.length });
       }
       const { columns, total, next } = page;
+      const filtered = isFiltered(tableRead);
+      loadedQuery = tableRead;
       setData((draft) => {
-        if (JSON.stringify(draft.columns) !== JSON.stringify(columns)) draft.columns = columns;
+        const columnsChanged = JSON.stringify(draft.columns) !== JSON.stringify(columns);
+        if (columnsChanged) draft.columns = columns;
+        if (columnsChanged || (!filtered && (mode === "replace" || before.length === 0)))
+          draft.kinds = columns.map((_, index) => columnKind(read, index)).join();
+        draft.filtered = filtered;
         draft.total = total;
         draft.more = next !== null;
         draft.loaded = true;
@@ -165,7 +184,7 @@ export function TableRecords(props: {
       });
       setRecords(keepSameRecords(before, read));
       const current = untrack(selected);
-      if (current) setSelected(followRecord(read, current));
+      if (current) setSelected(followRecord(before, read, current));
       if (mode === "replace") scroller()?.scrollTo({ top: 0 });
     } catch (caught) {
       if (token !== run || mode === "refresh") return;
@@ -174,15 +193,14 @@ export function TableRecords(props: {
         draft.error = errorMessage(caught, t("sharedTable.readFailed"));
       });
     } finally {
-      if (token === run) busy = false;
+      if (token === run) {
+        busy = false;
+        cancelAnimationFrame(aheadFrame);
+        aheadFrame = requestAnimationFrame(loadAhead);
+      }
     }
   }
 
-  const loadAhead = () => {
-    const box = scroller();
-    if (!box || !untrack(() => data.more && data.error === null)) return;
-    if (box.scrollHeight - box.scrollTop - box.clientHeight < LOAD_AHEAD_PX) void load("more");
-  };
   createEffect(query, (_next, previous) => {
     if (previous === undefined) {
       void load("replace");
@@ -194,25 +212,16 @@ export function TableRecords(props: {
   createEffect(
     () => props.refresh,
     () => {
-      void load("refresh");
+      void load(untrack(() => data.error) === null ? "refresh" : failed);
     },
     { defer: true },
   );
-  createEffect(records, () => {
-    const request = requestAnimationFrame(loadAhead);
-    return () => cancelAnimationFrame(request);
-  });
   onSettled(() => {
     frame?.addEventListener("scroll", loadAhead, { capture: true, passive: true });
   });
 
-  const kinds = createMemo<string>((previous) =>
-    unfiltered() || previous === undefined
-      ? data.columns.map((_, index) => columnKind(records(), index)).join()
-      : previous,
-  );
   const columns = createMemo((): SheetColumn<TableRecord>[] => {
-    const kindOf = kinds().split(",");
+    const kindOf = data.kinds.split(",");
     return data.columns.map((column, index) => {
       const found = kindOf[index];
       const kind = isKind(found) ? found : "text";
@@ -257,7 +266,7 @@ export function TableRecords(props: {
     if (next) select(next);
   };
   const drawerRecord = createMemo<TableRecord | null>((previous) => selected() ?? previous ?? null);
-  const emptyText = () => t(unfiltered() ? "sharedTable.noRecords" : "sharedTable.noMatch");
+  const emptyText = () => t(data.filtered ? "sharedTable.noMatch" : "sharedTable.noRecords");
   const empty = () => (
     <div class="crm-empty">
       <h2>{emptyText()}</h2>
@@ -265,6 +274,8 @@ export function TableRecords(props: {
   );
 
   async function exportAll(): Promise<void> {
+    const tableRead = currentQuery();
+    const exported = untrack(shown);
     setData((draft) => {
       draft.exporting = true;
     });
@@ -273,11 +284,11 @@ export function TableRecords(props: {
       let next: number | null = 0;
       while (next !== null) {
         const offset: number = next;
-        const page: SharedTablePage = await untrack(() => readFrom(offset));
+        const page: SharedTablePage = await props.calls.readTable({ ...tableRead, offset });
         all.push(...page.rows.map((cells, index) => ({ id: String(offset + index), cells })));
         next = page.next;
       }
-      exportCsv(`${name}.csv`, untrack(shown), all);
+      exportCsv(`${name}.csv`, exported, all);
     } catch (caught) {
       toast.error(errorMessage(caught, t("sharedTable.readFailed")));
     } finally {
@@ -357,7 +368,7 @@ export function TableRecords(props: {
             </Show>
           }
         >
-          <Show when={records().length > 0 || !unfiltered()} fallback={empty()}>
+          <Show when={records().length > 0 || data.filtered} fallback={empty()}>
             <Sheet
               label={name}
               columns={shown()}
