@@ -631,7 +631,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     ).pipe(Effect.result);
     const answer = yield* timeoutMs === undefined
       ? answered
-      : Effect.raceFirst(answered, this.#untilLinkIsSilent(hostId, timeoutMs, firstReading));
+      : Effect.raceFirst(answered, this.#untilLinkIsSilent(hostId, checked, timeoutMs, firstReading));
     if (answer !== "silent" && Result.isSuccess(answer)) return true;
     const timedOut =
       answer === "silent" ||
@@ -653,20 +653,24 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   readonly #untilLinkIsSilent = Effect.fn("TeamWebRtcClient.untilLinkIsSilent")(function* (
     this: TeamWebRtcClientTransport,
     hostId: string,
+    checked: ActiveHost,
     silenceMs: number,
     firstReading: TeamWebRtcLinkReading | null,
   ) {
     const startedAt = performance.now();
+    const linkReplaced = () => !checked.connected || this.#active.get(hostId) !== checked;
     let before = firstReading;
     while (true) {
+      if (linkReplaced()) return yield* Effect.never;
       const roundAt = performance.now();
       this.#sendEventAck(hostId);
       yield* Effect.sleep(silenceMs);
       const now = yield* this.#readLink(hostId);
+      if (linkReplaced()) return yield* Effect.never;
       const answeredAt = this.#lastAnswerAt.get(hostId) ?? 0;
       const heard =
         answeredAt > roundAt ||
-        (before !== null && now !== null && now.pairId === before.pairId && now.received > before.received);
+        (before !== null && now !== null && (now.pairId !== before.pairId || now.received > before.received));
       if (!heard || performance.now() - Math.max(startedAt, answeredAt) >= BUSY_HOST_WAIT_MS) return "silent" as const;
       before = now;
     }

@@ -708,6 +708,7 @@ const computerHub = new ClientComputerHub({ presenceMs: 60_000, reconnectMs: 1_5
 let manager: Manager | undefined;
 let link: LoopbackLink | undefined;
 let clientTransport: InstanceType<typeof TeamWebRtcClientTransport> | undefined;
+let onSessionStart = () => {};
 let agents: AgentService | undefined;
 let server: InstanceType<typeof TeamApiServer> | undefined;
 let hostAgentCount = 1;
@@ -821,7 +822,10 @@ try {
             },
           ]),
         startSession: (hostId) =>
-          Effect.succeed({ sessionId: randomUUID(), hostId, expiresAt: Date.now() + 3_600_000 }),
+          Effect.sync(() => {
+            onSessionStart();
+            return { sessionId: randomUUID(), hostId, expiresAt: Date.now() + 3_600_000 };
+          }),
         issueTicket: (sessionId, clientPublicKey) =>
           Effect.sync(() => {
             const ticket = `ticket-${randomUUID()}`;
@@ -1207,6 +1211,55 @@ try {
     assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs >= 5_900 && outcome.droppedAfterMs < 8_500);
     return outcome;
   });
+
+  await step("A link that moves to a new candidate pair after a wake stays for one more round", async () => {
+    let reads = 0;
+    const outcome = await wakeWithBusyHost(() => ({ pairId: ++reads === 1 ? "old" : "new", received: 100 }), null);
+    assert.equal(outcome.dials, 1);
+    assert.ok(outcome.droppedAfterMs !== null && outcome.droppedAfterMs >= 5_900 && outcome.droppedAfterMs < 8_500);
+    return outcome;
+  });
+
+  await step(
+    "A session that ended during the sleep connects again, however long the new connection takes",
+    async () => {
+      const transport = clientTransport;
+      assert.ok(transport);
+      const realNow = Date.now;
+      const dialsBefore = loopback.counts.dials;
+      let failures = 0;
+      const countFailure = () => {
+        failures += 1;
+      };
+      const started = Promise.withResolvers<void>();
+      let sessions = 0;
+      onSessionStart = () => {
+        Date.now = realNow;
+        sessions += 1;
+        started.resolve();
+      };
+      transport.on("connectFailed", countFailure);
+      loopback.down = true;
+      try {
+        Date.now = () => realNow() + 3_600_000;
+        await runCauseEffect(client.wake());
+        await started.promise;
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
+        const waiting = { sessions, failures, connected: transport.isConnected(serverId) };
+        loopback.restore();
+        await until(client, () => (client.sync.channels.values(serverId) ? true : null));
+        assert.deepEqual(waiting, { sessions: 1, failures: 0, connected: false });
+        assert.deepEqual({ sessions, failures }, { sessions: 1, failures: 0 });
+        assert.equal(loopback.counts.dials - dialsBefore, 1);
+        return { sessions, failures, dials: 1 };
+      } finally {
+        Date.now = realNow;
+        onSessionStart = () => {};
+        transport.off("connectFailed", countFailure);
+        loopback.restore();
+      }
+    },
+  );
 
   await step("Above 100 agents, an updated client keeps its events after it connects again", async () => {
     hostAgentCount = 101;
