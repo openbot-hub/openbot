@@ -230,6 +230,8 @@ export const messages = {
     "Geen reservemodel kan het nu overnemen: elk model heeft zijn gebruikslimiet bereikt of is kort geleden mislukt. Modellen van één account kunnen een limiet delen. Voeg een reservemodel van een andere provider of een ander account toe om nu verder te gaan, of wacht tot de limiet wordt hersteld.",
   "error.agent.backupModelsWorkspaceOnly":
     "Geen reservemodel kan het nu overnemen: op Windows en Linux werken de reservemodellen van deze agent niet met Alleen werkruimte. Zet Machtigingen op Volledige toegang in de agentinstellingen, voeg een reservemodel van Claude of ChatGPT toe om nu verder te gaan, of wacht tot de limiet wordt hersteld.",
+  "error.agent.backupModelsProviderPaused":
+    "Geen reservemodel kan het nu overnemen: de provider van een reservemodel is meerdere keren achter elkaar niet gestart. OpenBot probeert hem opnieuw te starten. Zodra hij start, stuur je bericht opnieuw. Start hij niet, vernieuw dan de providers of wacht op de reset.",
   "error.agent.taskLimitLocalOnly": "De takenlimiet kun je alleen instellen op de computer waarop de agent draait.",
   "error.agent.localScriptsOff": "Deze agent staat geen lokale scripts toe.",
   "error.agent.localScriptsRateLimited":
@@ -262,6 +264,8 @@ export const messages = {
     "Claude kan op deze computer geen sandbox gebruiken, dus Alleen werkruimte werkt er niet mee. Kies Volledige toegang of een andere aanbieder in de instellingen van de agent.",
   "error.agent.claudeSandboxBlocked":
     "Alleen werkruimte heeft de Claude-sandbox nodig, maar Claude kan die op deze computer niet starten, dus de opdrachten van de agent mislukken. Kies Volledige toegang of een andere aanbieder in de instellingen van de agent.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Een opdracht kon geen verbinding maken met een andere computer. Bij Alleen werkruimte laat de Claude-sandbox opdrachten niet direct verbinden met andere computers, bijvoorbeeld met ssh of met een database. Kies Volledige toegang of een andere aanbieder in de instellingen van de agent om deze verbindingen toe te staan.",
   "error.agent.claudeModelRestricted": "Je organisatie staat {requested} niet toe, dus Claude gebruikt {effective}.",
   "error.agent.claudeSkillsBlocked":
     "De Claude-instellingen van je organisatie staan deze agent niet toe zijn vaardigheden op deze computer te gebruiken. De agent kan nog steeds chatten en zijn andere tools gebruiken.",

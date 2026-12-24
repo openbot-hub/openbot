@@ -218,6 +218,8 @@ export const messages = {
     "{provider} non ha risposto entro il tempo previsto. Forse il computer è sotto carico. Per ritentare, aggiorna i provider.",
   "error.provider.stoppedBeforeStart":
     "{provider} si è fermato prima che questo messaggio iniziasse. Invia di nuovo il messaggio.",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider} non era pronto, quindi questo messaggio non è iniziato. Attendi un momento, poi invia di nuovo il messaggio.",
   "error.provider.taskStartFailed":
     "{provider} non è riuscito ad avviare questa attività. Riprova o riavvia {provider} in Provider.",
   "error.provider.taskTurnEnded": "{provider} si è fermato prima di finire questa attività. Riprova.",
@@ -342,6 +344,16 @@ export const messages = {
     "Il piano del provider del modello accetta solo {limit} token al minuto. Questo messaggio richiede {requested} token, perché contiene anche le istruzioni e gli strumenti dell'agente. Aspettare o scrivere un messaggio più breve non risolve. Scegli un altro modello oppure un piano più grande nell'account del provider.",
   "error.provider.opencodeFreeLimit":
     "I modelli gratuiti di OpenCode hanno raggiunto il limite di utilizzo. Tutti i modelli gratuiti condividono questo limite. Per continuare, incolla una chiave OpenCode Go nelle impostazioni di OpenCode, oppure scegli un modello di un altro provider.",
+  "error.provider.opencodeFreeLimitResetMinutes": {
+    one: "I modelli gratuiti di OpenCode hanno raggiunto il limite di utilizzo comune. Non è legato a nessun account e si azzera tra circa {count} minuto. Per continuare subito, incolla una chiave OpenCode Go nelle impostazioni di OpenCode, oppure scegli un modello di un altro provider.",
+    other:
+      "I modelli gratuiti di OpenCode hanno raggiunto il limite di utilizzo comune. Non è legato a nessun account e si azzera tra circa {count} minuti. Per continuare subito, incolla una chiave OpenCode Go nelle impostazioni di OpenCode, oppure scegli un modello di un altro provider.",
+  },
+  "error.provider.opencodeFreeLimitResetHours": {
+    one: "I modelli gratuiti di OpenCode hanno raggiunto il limite di utilizzo comune. Non è legato a nessun account e si azzera tra circa {count} ora. Per continuare subito, incolla una chiave OpenCode Go nelle impostazioni di OpenCode, oppure scegli un modello di un altro provider.",
+    other:
+      "I modelli gratuiti di OpenCode hanno raggiunto il limite di utilizzo comune. Non è legato a nessun account e si azzera tra circa {count} ore. Per continuare subito, incolla una chiave OpenCode Go nelle impostazioni di OpenCode, oppure scegli un modello di un altro provider.",
+  },
   "error.provider.opencodeProviderFailed":
     "Il provider del modello ha avuto un errore dal suo lato. La causa non è la tua connessione. Riprova più tardi o scegli un altro modello.\n{detail}",
   "error.provider.opencodeModelUnavailable":
@@ -376,6 +388,8 @@ export const messages = {
     "{provider} non ha accettato lo spazio di lavoro selezionato. Accedi di nuovo e scegli il tuo account personale o un altro spazio di lavoro.",
   "error.provider.codexThreadInUse":
     "Un'altra app Codex ha aperto questa chat, ad esempio l'app desktop di Codex, Codex CLI o un'estensione IDE. Solo un'app alla volta può scrivere in una chat di Codex. Chiudi la chat in quell'app, poi invia di nuovo il messaggio.",
+  "error.provider.codexManagedPolicyRefused":
+    "La policy Codex della tua organizzazione non consente l'accesso usato da questo agente. Chiedi all'amministratore di cambiare la policy oppure scegli un altro provider per questo agente.",
   "error.provider.realtimeLimitZero":
     "Linux ha fermato il provider perché OpenBot ha un limite di CPU in tempo reale pari a 0. Il limite viene dal tuo sistema. Installa e avvia rtkit (`rtkit-daemon`), esegui `systemctl --user restart xdg-desktop-portal`, poi riavvia OpenBot. Riavviare solo xdg-desktop-portal non basta finché manca rtkit.",
   "error.provider.cpuUnsupported":
@@ -386,6 +400,8 @@ export const messages = {
     "Questo provider ha bisogno di IPv6, e IPv6 è disattivato su questo computer. Attiva IPv6, poi riprova. Su WSL, rimuovi ipv6.disable=1 da .wslconfig ed esegui wsl --shutdown.",
   "error.provider.windowsBlocked":
     "Le impostazioni di sicurezza di Windows, come Smart App Control, hanno impedito l'avvio di questo provider. Usa un altro provider.",
+  "error.provider.windowsBlockedStart":
+    "Windows o un programma di sicurezza del computer che esegue OpenBot potrebbe aver impedito l'avvio di {provider}, ad esempio Smart App Control o un antivirus. Riprova. Se non riesce di nuovo, usa un altro provider.",
   "error.provider.windowsBlockedUpdate":
     "Windows o un programma di sicurezza di questo computer, come Smart App Control o un antivirus, ha bloccato un file della nuova versione di {provider}. OpenBot continua a usare la versione attuale.",
   "error.provider.opencodeDatabaseNewer":
@@ -675,6 +691,10 @@ export const messages = {
   "error.provider.acpSignInFailedReason": "L'accesso non è stato completato: {reason}",
   "error.provider.acpSignInNetwork":
     "L'accesso non è riuscito a raggiungere il server del provider. Controlla la connessione di rete e le impostazioni DNS del computer che esegue OpenBot, poi riprova.",
+  "error.provider.cursorBrowserOpenFailed":
+    "Cursor non è riuscito ad aprire la pagina di accesso nel browser. Scegli «Entra con un codice» per aprire la pagina da OpenBot, oppure connettiti con una chiave API di Cursor.",
+  "error.provider.cursorSignInUnfinished":
+    "L’accesso a Cursor non è stato completato. Riprova. Se non riesce di nuovo, controlla che una VPN o un antivirus non blocchi Cursor su questo computer.",
   "error.provider.acpSignOutFailed": "La disconnessione non è stata completata.",
   "error.provider.acpSignOutFailedReason": "La disconnessione non è stata completata: {reason}",
   "error.provider.acpSignInMethodMissing":
@@ -738,6 +758,8 @@ export const messages = {
   "error.provider.customAgentCheckStopped": "L’agente si è fermato prima di rispondere.",
   "error.provider.customAgentProtocolVersion": "L’agente usa la versione {version} di ACP. OpenBot usa la versione 1.",
   "error.provider.customAgentCheckFailed": "L’agente non ha risposto come un agente ACP.",
+  "error.provider.customAgentRequestRefused":
+    "{agent} non ha accettato la richiesta di sessione di OpenBot. Aggiorna {agent} o cambia il suo comando in «I tuoi agenti personalizzati».",
   "error.provider.customAgentRemoveBusy":
     "Aspetta che il turno attivo e la coda finiscano prima di rimuovere questo agente personalizzato.",
   "error.provider.customAgentNone": "Nessun agente personalizzato è salvato.",
@@ -829,6 +851,10 @@ export const messages = {
     "{provider} non è riuscito a caricare la versione più recente di questa chat. Invia di nuovo il messaggio.",
   "error.provider.acpModelNotOffered":
     "{provider} non offre {model} al momento. Scegli un altro modello per questo agente, poi riprova.",
+  "error.provider.acpModelNotFound":
+    "{provider} non ha trovato il modello {model}. Scegli un altro modello per questo agente, poi invia di nuovo il messaggio.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} non ha trovato il modello di questo agente. Scegli un altro modello per questo agente, poi invia di nuovo il messaggio.\n{detail}",
   "error.provider.piStopped": "Pi non è in esecuzione. Connetti Pi e riprova.",
   "error.provider.piStartTimeout":
     "{provider} ha impiegato troppo tempo ad avviarsi. Riavvia {provider} per riprovare.",
@@ -846,6 +872,8 @@ export const messages = {
     "OpenBot non è riuscito a connettersi al provider del modello. Controlla la connessione di rete del computer che esegue OpenBot, poi riprova.\n{detail}",
   "error.provider.piToolInvalid": "Lo strumento ha restituito un risultato non valido.",
   "error.provider.piSignIn": "Usa /login in Pi sul computer host. Chiudi Pi quando l’accesso è completato.",
+  "error.provider.piSetup":
+    "Pi non ha ancora un modello. Apri Provider (Impostazioni server > Provider su un server), apri «Provider a scelta», fai clic su «Aggiungi» e imposta «Usa» su Pi. Su un server, lo fa un proprietario o un amministratore nell’app desktop o web. Puoi anche usare /login in Pi sul computer host. Chiudi Pi quando l’accesso è completato.",
   "error.provider.museBusy": "La sessione Muse Code è impegnata.",
   "error.provider.museStopped": "Il client Muse Code non è attivo.",
   "error.provider.museUnexpectedProvider": "Il provider di modelli restituito da Muse Code non è quello previsto.",
@@ -861,6 +889,8 @@ export const messages = {
   "error.provider.museConnectionFailed":
     "Connessione a Muse Code non riuscita. Riprendi la conversazione per recuperare la cronologia salvata.",
   "error.provider.museChatStopped": "Muse Code si è fermato durante questa risposta. Invia di nuovo il messaggio.",
+  "error.provider.museSessionInUse":
+    "Muse Code tiene ancora aperta questa chat da un avvio precedente, quindi ora non può continuarla. Aspetta un minuto e invia di nuovo il messaggio. Se non basta, riavvia OpenBot sul computer che esegue questo agente.",
   "error.provider.museUnknownSession": "Sessione Muse Code non riconosciuta.",
   "error.provider.museInvalidToolResult": "Risultato del tool OpenBot non valido.",
   "error.provider.museMcpRequired": "Muse Code è tenuto a supportare i server MCP delle sessioni.",

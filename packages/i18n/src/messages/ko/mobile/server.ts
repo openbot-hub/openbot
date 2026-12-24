@@ -343,6 +343,13 @@ export const messages = {
   "mobile.server.threads.actions": "스레드 작업",
   "mobile.server.threads.stop": "스레드 중지",
   "mobile.server.threads.close": "보관",
+  "mobile.server.threads.archiveFinished.title": "완료된 스레드 보관",
+  "mobile.server.threads.archiveFinished.day": "1일 이상 지남",
+  "mobile.server.threads.archiveFinished.threeDays": "3일 이상 지남",
+  "mobile.server.threads.archiveFinished.week": "1주 이상 지남",
+  "mobile.server.threads.archiveFinished.all": "완료된 항목 모두",
+  "mobile.server.threads.archiveFinished.done": { other: "스레드 {count}개를 보관했습니다" },
+  "mobile.server.threads.archiveFinished.undo": "실행 취소",
   "mobile.server.threads.reopen": "복원",
   "mobile.server.threads.queued": "이 스레드에서 대기 중인 메시지",
   "mobile.server.threads.failedTitle": "스레드가 실패했어요",
@@ -416,6 +423,14 @@ export const messages = {
   "mobile.server.members.create": "초대 링크 만들기",
   "mobile.server.members.permanentLimit": "새 영구 초대 링크를 만들려면 기존 영구 링크를 먼저 취소해 주세요.",
   "mobile.server.members.full": "이 서버는 최대 멤버 {limit}명에 도달했어요. 새로 초대하려면 멤버를 삭제해 주세요.",
+  "mobile.server.members.planFull": {
+    other:
+      "이 서버의 요금제는 소유자를 포함해 멤버를 {count}명까지 허용해요. 더 초대하려면 컴퓨터의 OpenBot에서 요금제를 변경하세요.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other:
+      "이 서버의 요금제는 소유자를 포함해 멤버를 {count}명까지 허용해요. 더 초대하려면 소유자에게 요금제 변경을 요청하세요.",
+  },
   "mobile.server.members.inviteUsed": "초대가 수락되었어요. 멤버가 이 서버에 참여했어요.",
   "mobile.server.members.inviteSent": "{email}(으)로 초대를 보냈어요.",
   "mobile.server.members.permanentCreated":
@@ -451,6 +466,7 @@ export const messages = {
   "mobile.server.route.storage": "저장 공간",
   "mobile.server.route.storageFiles": "모든 파일",
   "mobile.server.storage.group.workspaces": "에이전트 워크스페이스",
+  "mobile.server.storage.group.shared": "공유 폴더",
   "mobile.server.storage.group.files": "채팅 파일",
   "mobile.server.storage.group.chats": "채팅 기록",
   "mobile.server.storage.group.downloads": "다운로드",
@@ -590,6 +606,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "상파울루",
   "mobile.server.settings.voiceModelDescription":
     "이 서버의 에이전트는 자막이 없는 동영상의 소리를 이 모델로 받아 적어요.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "말하는 언어예요. 이 모델은 이 언어들만 알고, 언어를 스스로 찾지 않아요.",
+  "mobile.server.settings.voiceLanguageAutomatic": "말하는 언어예요. 자동을 선택하면 녹음에서 언어를 찾아내요.",
   "mobile.server.settings.voiceModelLoading": "음성 인식을 불러오는 중…",
   "mobile.server.settings.voiceModelLoadFailed": "서버의 음성 인식 모델을 불러오지 못했어요.",
   "mobile.server.settings.voiceModelSaveFailed": "음성 인식 모델을 변경하지 못했어요. 다시 시도해 주세요.",
@@ -1405,6 +1424,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "{name}의 변수를 불러올 수 없었어요.",
   "mobile.server.environment.invalid": "먼저 이름을 고치세요.",
   "mobile.server.providers.disconnect": "연결 해제",
+  "mobile.server.providers.deleteTitle": "{name} 삭제",
+  "mobile.server.providers.deleteBody":
+    "OpenBot이 {name}용으로 다운로드한 CLI({size})를 삭제해요. 계정, 로그인, 에이전트는 유지돼요.",
   "mobile.server.providers.disconnectTitle": "{name} 연결을 해제할까요?",
   "mobile.server.providers.disconnectBody":
     "OpenBot이 서버에서 {provider} 로그아웃을 합니다. 에이전트는 {provider}에 다시 연결할 때까지 기다립니다.",

@@ -702,11 +702,19 @@ OpenBot included, get no keys from the user's keyboard (#15359, upstream trycua/
 reads which tools take `delivery_mode` from the tool list, sets `delivery_mode: "foreground"` on
 calls to those tools and on each `run_steps` step that names a mode, and leaves a request line that
 it cannot parse, or that is too long, unchanged. It also removes `parallel_mouse_drag` from the
-tool list, because that tool has no foreground route on X11. The agent instructions on that desktop
-say that the app comes to the front for each action. `scripts/cua-driver-foreground-input-e2e.ts`
-runs the real driver behind the tap on Xvfb and checks that typed text reaches an Electron window
-and that no extra master device appears. When a driver release fixes trycua/cua#7930, the rewrite
-can go.
+tool list, because that tool has no foreground route on X11. The `run_script` tool takes no
+`delivery_mode`, so its actions go in the background and add the same pair (#38206). On that desktop
+the runtime sets `CUA_DRIVER_DISABLE_RUN_SCRIPT=1`, so the driver does not offer the tool, and agents
+use `run_steps`. The daemon and the `mcp` process of each agent both get the setting: the `mcp`
+process writes its own instructions, which name `run_script` without it. A hover ignores
+`delivery_mode`: `move_cursor` with a window target adds the pair also in the foreground, and needs no
+`/dev/uinput`. The tool is hidden, but `run_steps` also takes it as a step, with the names `hover` and
+`mouse_move`. So the tap refuses such a call before anything runs, and tells the agent to read the
+control with `get_window_state` instead. The agent instructions on that desktop say that the app comes
+to the front for each action. `scripts/cua-driver-foreground-input-e2e.ts` runs the real driver behind
+the tap on Xvfb and checks that typed text reaches an Electron window, that a window hover is refused,
+that no extra master device appears, and that the runtime does not offer `run_script`. When a driver
+release fixes trycua/cua#7930, the rewrite, the refusal and the setting can go.
 
 On a Linux desktop where the driver uses its Wayland routes (`cuaDriverDrivesWayland`), drivers
 0.41.3 to 0.82.1 start one libei worker for each process and hold its Remote Desktop portal session
@@ -933,6 +941,14 @@ Local tests use a temporary HTTP listener bound to `127.0.0.1`, without publishi
 
 A local video-only test can run without native diagnostics. Its viewer iframe is inert and excluded from keyboard focus; it does not start a native input test or report input success. Local loopback test cookies use HttpOnly, Secure and SameSite=None so the embedded viewer works across the app origin.
 
+A server on the same computer (`thisComputer`) has no remote control button, no **Remote control** row
+and no live test in the app, the same as the first server: its stream would show the app inside itself.
+Its permission checks and its role policy stay, because other members can control the computer.
+
+When the host or the viewer proxy refuses the viewer page or `stream.html`, `remote-viewer-refusal.ts`
+answers with an empty page that posts the `error` viewer state to the app after its load event. The app then
+shows the error at once and does not wait for the 60 s limit. Other refused viewer files stay plain text.
+
 A paste in the viewer puts the member's text on the host's clipboard, and then presses the host's
 paste keys. Moonlight sends Cmd+V or Ctrl+V as keys and cancels them, so the browser fires no paste
 event and the host pastes its own clipboard. The gateway adds `openbot-paste.js` to Moonlight's
@@ -1026,7 +1042,14 @@ The host owner chooses in Server settings › Remote desktop which roles may sta
 (`owner`, `admins` or `members`; `members` by default) and whether the person at the computer must
 allow each session. The section shows for the local server on every platform; the client setup
 steps in it stay macOS only. `remote-control-policy-store.ts` keeps both settings in a JSON file in
-userData, as the Private network setting does. The route checks the role on `sessions`, `setup`,
+userData, as the Private network setting does.
+
+Each server keeps its own policy. The owner of a joined server, an extra server on the same computer
+included, sets it through the optional capability `host-remote-control-policy-v1`
+(`route-host-remote-control-policy.ts`, owner only). The desktop and the web client show the
+selector only when the host has the capability. The host also sends `askAvailable`: a host with no
+question (an extra server, a headless or hosted server) hides the question switch and refuses to
+turn it on. The route checks the role on `sessions`, `setup`,
 `test` and `display`: a new display restarts every open stream.
 
 `remote-control-question.ts` asks with a sheet on the main window. A request is refused when
@@ -1045,7 +1068,7 @@ or a short reconnect keeps the session. A local test session does not count.
 
 An extra server on the same computer (`local-server-child.ts`) runs its own gateway with its own
 policy file and no question, tray or notification. Its members are not covered by the desktop's
-settings.
+settings; its owner sets its policy as on any joined server.
 
 ### Remote desktop on the phone
 

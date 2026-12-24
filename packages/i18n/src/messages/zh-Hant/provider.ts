@@ -449,7 +449,7 @@ export const messages = {
   "provider.settings.useTitle": "啟用 {name}",
   "provider.settings.deleteTitle": "刪除 {name}",
   "provider.settings.deleteOn": "關閉 {name}，並刪除 OpenBot 下載的 CLI。帳戶、登入和智慧體會保留。",
-  "provider.settings.deleteOff": "刪除 OpenBot 為 {name} 下載的 CLI（{size}）。帳戶、登入和智慧體會保留。",
+  "provider.settings.deleteOff": "刪除 OpenBot 下載的 CLI（{size}）。帳戶、登入和智慧體會保留。",
   "provider.settings.removeDownloadFailed": "無法移除下載。",
   "provider.settings.endpoints": "端點",
   "provider.settings.noEndpoints": "暫無端點。",

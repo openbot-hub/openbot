@@ -6,7 +6,7 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
 import { strFromU8, type UnzipFileFilter, unzipSync, type Zippable, zipSync } from "fflate";
-import { parse as parseYaml } from "yaml";
+import { parseDocument, parse as parseYaml } from "yaml";
 import { causeHelpers } from "../backend/effect-boundary";
 
 export const SKILL_FRONTMATTER = /^---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u;
@@ -110,6 +110,34 @@ export function inspectSkillFile(skillFile: Uint8Array | undefined, names: reado
   return { name, description, slug: slugify(name), files: [...names].sort() };
 }
 
+export function renameSkill(
+  files: ReadonlyArray<readonly [string, Uint8Array]>,
+  taken: (slug: string, name: string) => boolean,
+  attempts: number,
+) {
+  const index = files.findIndex(([name]) => name === "SKILL.md");
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(files[index]?.[1]);
+  const match = text.match(SKILL_FRONTMATTER);
+  const frontmatter = parseDocument(match?.[1] ?? "");
+  const from = String(frontmatter.get("name")).trim();
+  const base = from.slice(0, 56).trimEnd();
+  for (let number = 2; number <= attempts; number++) {
+    const name = `${base} ${number}`;
+    frontmatter.set("name", name);
+    const head = `---\n${frontmatter.toString({ lineWidth: 0 })}---\n`;
+    const skillFile = new TextEncoder().encode(head + text.slice(match?.[0].length ?? 0));
+    const { slug } = inspectArchive(zipSync({ "SKILL.md": skillFile }));
+    if (!taken(slug, name))
+      return {
+        files: files.map((file, at) => (at === index ? (["SKILL.md", skillFile] as const) : file)),
+        slug,
+        from,
+        name,
+      };
+  }
+  throw new Error(sourceText("error.skill.localNameTaken"));
+}
+
 export function normalizedFiles(bytes: Uint8Array): Record<string, Uint8Array> {
   return readSkillArchive(bytes).files;
 }
@@ -166,6 +194,55 @@ function unzipSkill(bytes: Uint8Array, filter: UnzipFileFilter): Record<string, 
   } catch {
     throw new Error(sourceText("error.skill.zipInvalid"));
   }
+}
+
+const TOP_LEVEL_VALUE = /^([A-Za-z][\w-]*):[ \t]+(\S.*)$/u;
+const NOT_PLAIN = /^["'|>[{&*!%@`#]/u;
+
+function parsesAsYaml(text: string): boolean {
+  try {
+    parseYaml(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function withQuotedFrontmatter(bytes: Uint8Array): Uint8Array {
+  const skillFile = readSkillArchive(bytes, (name) => name === "SKILL.md").files["SKILL.md"];
+  const quoted = skillFile && quotedSkillMarkdown(skillFile);
+  if (!quoted) return bytes;
+  const { files, executable } = readSkillArchive(bytes);
+  return zipSync(skillZippable({ ...files, "SKILL.md": quoted }, executable), { level: 6 });
+}
+
+function strictUtf8(bytes: Uint8Array): string | null {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+export function quotedSkillMarkdown(skillFile: Uint8Array): Uint8Array | null {
+  const text = strictUtf8(skillFile);
+  if (text === null) return null;
+  const match = SKILL_FRONTMATTER.exec(text);
+  const frontmatter = match?.[1];
+  if (!match || frontmatter === undefined || parsesAsYaml(frontmatter)) return null;
+  const quoted = frontmatter
+    .split("\n")
+    .map((line) => {
+      const value = TOP_LEVEL_VALUE.exec(line.trimEnd());
+      const key = value?.[1];
+      const plain = value?.[2];
+      if (key === undefined || plain === undefined || NOT_PLAIN.test(plain) || !/:(?:\s|$)/u.test(plain)) return line;
+      return `${key}: ${JSON.stringify(plain)}`;
+    })
+    .join("\n");
+  if (!parsesAsYaml(quoted)) return null;
+  const head = match[0].replace(frontmatter, () => quoted);
+  return new TextEncoder().encode(`${head}${text.slice(match[0].length)}`);
 }
 
 function executableArchiveEntries(bytes: Uint8Array): Set<string> {

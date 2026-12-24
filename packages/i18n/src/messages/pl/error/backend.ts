@@ -100,6 +100,10 @@ export const messages = {
     "Kompaktowanie tego czatu trwało zbyt długo, więc OpenBot je zatrzymał. Czat się nie zmienił. Oczekujące wiadomości trafiają teraz do agenta.",
   "error.backend.providerModelAtCapacity":
     "Model jest przeciążony. Dostawca spróbuje ponownie za kilka minut. Aby kontynuować od razu, zatrzymaj turę i wybierz inny model.",
+  "error.backend.providerModelRerouted":
+    "OpenAI odpowiedziało modelem {toModel} zamiast {fromModel}. Ustawienia agenta się nie zmieniły.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI odpowiedziało modelem {toModel} zamiast {fromModel}, ponieważ oznaczyło to konto z powodu możliwej aktywności cybernetycznej wysokiego ryzyka. Aby znów używać wybranego modelu, zweryfikuj konto w OpenAI.",
   "error.backend.providerRetrying":
     "Dostawca nie wykonał tego żądania {attempts} razy i próbuje ponownie. Jeśli agent nie będzie kontynuować, zatrzymaj turę.",
   "error.backend.providerRetryingNetwork":
@@ -158,6 +162,8 @@ export const messages = {
   "error.backend.channelTaskStopped": "Zatrzymano. Kontynuuj lub przydziel ponownie to zadanie.",
   "error.backend.channelSteerUnconfirmed":
     "Agent nie potwierdził, że otrzymał Twoją nową wiadomość. Sprawdź jego ostatnią odpowiedź, a potem kontynuuj lub przydziel to zadanie ponownie.",
+  "error.backend.channelTaskUnconfirmed":
+    "Poprzednie wykonanie nie ma potwierdzonego wyniku. Sprawdź jego pracę, zanim wznowisz.",
   "error.backend.channelRoutingUnreadable": "Lider nie mógł przydzielić tej wiadomości. Przydziel ją członkowi.",
   "error.backend.channelRoutingFailed": "Kierowanie nie powiodło się. Wybierz członka lub spróbuj ponownie.",
   "error.backend.channelLeadTimedOut": "Lider kanału nie odpowiedział na czas. Wybierz członka lub spróbuj ponownie.",
@@ -413,6 +419,8 @@ export const messages = {
     "Ten serwer pozwala zalogować się tylko pod adresem {url}. Zmień URL na ten adres, a potem zaloguj się ponownie.",
   "error.backend.mcpSignInCancelled": "Logowanie zostało anulowane.",
   "error.backend.mcpSignInTimedOut": "Logowanie nie zostało ukończone w przeglądarce.",
+  "error.backend.mcpSignInReturnTaken":
+    "Inny program na tym komputerze blokuje powrót ze strony logowania. Zamknij inne kopie OpenBot, uruchom OpenBot ponownie, a potem zaloguj się jeszcze raz. Możesz też zalogować się w aplikacji OpenBot na telefonie lub na openbot.run/app.",
   "error.backend.mcpSignInRefused": "Strona logowania odmówiła dostępu. Zaloguj się ponownie.",
   "error.backend.mcpSignInResponseTimedOut": "Odpowiedź logowania nie dotarła na czas.",
   "error.backend.mcpSignInMetadataUnreadable":
@@ -638,6 +646,11 @@ export const messages = {
   "error.backend.browserInputProtected": "Wprowadzanie w przeglądarce jest chronione podczas uwierzytelniania.",
   "error.backend.browserScreenshotViewportCut":
     "Zrzut ekranu nie mógł pokazać całego emulowanego obszaru widoku, ponieważ widok przeglądarki zmienił rozmiar podczas przechwytywania. Zrób zrzut ekranu ponownie.",
+  "error.backend.browserTypingValueRefused":
+    "Pole nie przyjęło tekstu i zachowało swoją wartość. Użyj formatu {format}.",
+  "error.backend.browserTypingReadOnly": "Pole jest tylko do odczytu i zachowało swoją wartość.",
+  "error.backend.browserTypingValueChanged":
+    "Strona zmieniła wartość po jej wprowadzeniu. Odczytaj wartość pola, zanim przejdziesz dalej.",
   "error.backend.mcpServerHttpCredentials":
     "Serwer odpowiedział {status}. Sprawdź klucz API lub inne dane uwierzytelniające.",
   "error.backend.mcpServerHttpUrl":

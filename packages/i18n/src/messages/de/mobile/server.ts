@@ -354,6 +354,16 @@ export const messages = {
   "mobile.server.threads.actions": "Thread-Aktionen",
   "mobile.server.threads.stop": "Thread stoppen",
   "mobile.server.threads.close": "Archivieren",
+  "mobile.server.threads.archiveFinished.title": "Fertige Threads archivieren",
+  "mobile.server.threads.archiveFinished.day": "Älter als 1 Tag",
+  "mobile.server.threads.archiveFinished.threeDays": "Älter als 3 Tage",
+  "mobile.server.threads.archiveFinished.week": "Älter als 1 Woche",
+  "mobile.server.threads.archiveFinished.all": "Alle fertigen",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "{count} Thread archiviert",
+    other: "{count} Threads archiviert",
+  },
+  "mobile.server.threads.archiveFinished.undo": "Rückgängig",
   "mobile.server.threads.reopen": "Wiederherstellen",
   "mobile.server.threads.queued": "Nachrichten, die in diesem Thread warten",
   "mobile.server.threads.failedTitle": "Der Thread ist fehlgeschlagen",
@@ -433,6 +443,16 @@ export const messages = {
     "Widerrufe einen dauerhaften Einladungslink, bevor du einen weiteren erstellst.",
   "mobile.server.members.full":
     "Dieser Server hat die maximale Anzahl von {limit} Mitgliedern. Entferne ein Mitglied, um eine neue Person einzuladen.",
+  "mobile.server.members.planFull": {
+    one: "Der Tarif dieses Servers erlaubt {count} Mitglied, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, ändere den Tarif in OpenBot auf deinem Computer.",
+    other:
+      "Der Tarif dieses Servers erlaubt {count} Mitglieder, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, ändere den Tarif in OpenBot auf deinem Computer.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Der Tarif dieses Servers erlaubt {count} Mitglied, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, bitte den Eigentümer, den Tarif zu ändern.",
+    other:
+      "Der Tarif dieses Servers erlaubt {count} Mitglieder, den Eigentümer eingeschlossen. Um mehr Personen einzuladen, bitte den Eigentümer, den Tarif zu ändern.",
+  },
   "mobile.server.members.inviteUsed": "Einladung angenommen. Das Mitglied ist diesem Server beigetreten.",
   "mobile.server.members.inviteSent": "Einladung an {email} gesendet.",
   "mobile.server.members.permanentCreated":
@@ -469,6 +489,7 @@ export const messages = {
   "mobile.server.route.storage": "Speicher",
   "mobile.server.route.storageFiles": "Alle Dateien",
   "mobile.server.storage.group.workspaces": "Arbeitsbereiche der Agenten",
+  "mobile.server.storage.group.shared": "Gemeinsamer Ordner",
   "mobile.server.storage.group.files": "Chatdateien",
   "mobile.server.storage.group.chats": "Chatverlauf",
   "mobile.server.storage.group.downloads": "Downloads",
@@ -617,6 +638,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agenten auf diesem Server verwenden dieses Modell, um den Ton von Videos ohne Untertitel zu transkribieren.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Die Sprache, die du sprichst. Dieses Modell kennt nur diese Sprachen und erkennt die Sprache nicht selbst.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "Die Sprache, die du sprichst. Automatisch erkennt sie aus der Aufnahme.",
   "mobile.server.settings.voiceModelLoading": "Spracherkennung wird geladen …",
   "mobile.server.settings.voiceModelLoadFailed": "Das Spracherkennungsmodell des Servers konnte nicht geladen werden.",
   "mobile.server.settings.voiceModelSaveFailed":
@@ -1502,6 +1527,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Die Variablen von {name} konnten nicht geladen werden.",
   "mobile.server.environment.invalid": "Korrigiere zuerst die Namen.",
   "mobile.server.providers.disconnect": "Trennen",
+  "mobile.server.providers.deleteTitle": "{name} löschen",
+  "mobile.server.providers.deleteBody":
+    "Löscht die CLI, die OpenBot für {name} heruntergeladen hat ({size}). Konten, Anmeldungen und Agenten bleiben.",
   "mobile.server.providers.disconnectTitle": "{name} trennen?",
   "mobile.server.providers.disconnectBody":
     "OpenBot meldet {provider} auf dem Server ab. Die Agenten warten, bis du {provider} wieder verbindest.",

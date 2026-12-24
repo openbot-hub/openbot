@@ -849,7 +849,9 @@ function AccountsSection(props: SectionProps) {
         ? API_KEY_ACCOUNT_TEXT[props.option.id]
         : undefined;
   const keyOffered = () => Boolean(hasKeyAccounts(props.option.id) && keyText() && props.accountActions?.connectKey);
-  const addMenuOffered = () => !keyOffered() && (props.row.accountCodeOffered() || apiKeyAccountOffered());
+  const addMenuOffered = () => !keyOffered() && props.row.accountCodeOffered();
+  const addKeyButtonOffered = () => !keyOffered() && apiKeyAccountOffered();
+  const addOtherWayDisabled = () => props.disabled || accounts().length >= maxAccounts() || adding();
   const [keyTarget, setKeyTarget] = createSignal<string | null | undefined>(undefined);
   const keyApi = (accountId: string | null): ProviderKeyApi => ({
     onHost: !props.accountActions?.local,
@@ -972,26 +974,30 @@ function AccountsSection(props: SectionProps) {
             <UserRoundPlus aria-hidden="true" />
             {t("provider.account.add")}
           </Button>
+          <Show when={addKeyButtonOffered()}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={addOtherWayDisabled()}
+              onClick={() => setKeyTarget(null)}
+            >
+              <KeyRound aria-hidden="true" />
+              {t("provider.account.addWithKey")}
+            </Button>
+          </Show>
           <Show when={addMenuOffered()}>
             <DropdownMenu.Root placement="bottom-end" gutter={4} modal={false}>
               <MenuTrigger
                 label={t("provider.account.moreActions", { name: t("provider.account.add") })}
-                disabled={props.disabled || accounts().length >= maxAccounts() || adding()}
+                disabled={addOtherWayDisabled()}
               />
               <DropdownMenu.Portal mount={props.menuMount ?? document.body}>
                 <DropdownMenu.Content>
-                  <Show when={props.row.accountCodeOffered()}>
-                    <DropdownMenu.Item onSelect={props.row.addAccountWithCode}>
-                      <Smartphone aria-hidden="true" />
-                      {t("provider.account.addWithCode")}
-                    </DropdownMenu.Item>
-                  </Show>
-                  <Show when={apiKeyAccountOffered()}>
-                    <DropdownMenu.Item onSelect={() => setKeyTarget(null)}>
-                      <KeyRound aria-hidden="true" />
-                      {t("provider.account.addWithKey")}
-                    </DropdownMenu.Item>
-                  </Show>
+                  <DropdownMenu.Item onSelect={props.row.addAccountWithCode}>
+                    <Smartphone aria-hidden="true" />
+                    {t("provider.account.addWithCode")}
+                  </DropdownMenu.Item>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
@@ -2784,7 +2790,7 @@ function DeleteSection(props: SectionProps) {
   );
   const description = () =>
     props.row.off() && state.bytes > 0
-      ? t("provider.settings.deleteOff", { name: props.option.name, size: format.fileSize(state.bytes) })
+      ? t("provider.settings.deleteOff", { size: format.fileSize(state.bytes) })
       : t("provider.settings.deleteOn", { name: props.option.name });
   async function remove() {
     const provider = props.option.id;

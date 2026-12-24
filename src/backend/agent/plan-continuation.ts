@@ -30,6 +30,7 @@ export interface FinishCheckPending {
   continuations: number;
   earlierGaps: readonly string[];
   replaces?: StepContinuationKind;
+  openStep?: string;
   elseStops?: true;
 }
 
@@ -614,7 +615,14 @@ export class PlanContinuation {
         ...step,
         ...briefed,
       });
-      return { kind: "check", continuations: count, earlierGaps, ...step };
+      const openStep = open[0]?.text;
+      return {
+        kind: "check",
+        continuations: count,
+        earlierGaps,
+        ...step,
+        ...(openStep === undefined ? {} : { openStep }),
+      };
     };
     const stopUnlessUserMustAct = () => (input.checkPlan === true ? checkBefore("plan", true) : STOPPED);
     const timing = nextStepTiming(input.answer);

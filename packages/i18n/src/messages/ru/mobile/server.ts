@@ -402,6 +402,18 @@ export const messages = {
   "mobile.server.threads.actions": "Действия с веткой",
   "mobile.server.threads.stop": "Остановить ветку",
   "mobile.server.threads.close": "Архивировать",
+  "mobile.server.threads.archiveFinished.title": "Архивировать завершённые ветки",
+  "mobile.server.threads.archiveFinished.day": "Старше 1 дня",
+  "mobile.server.threads.archiveFinished.threeDays": "Старше 3 дней",
+  "mobile.server.threads.archiveFinished.week": "Старше 1 недели",
+  "mobile.server.threads.archiveFinished.all": "Все завершённые",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "{count} ветка в архиве",
+    few: "{count} ветки в архиве",
+    many: "{count} веток в архиве",
+    other: "Веток в архиве: {count}",
+  },
+  "mobile.server.threads.archiveFinished.undo": "Отменить",
   "mobile.server.threads.reopen": "Восстановить",
   "mobile.server.threads.queued": "Сообщения, ожидающие в этой ветке",
   "mobile.server.threads.failedTitle": "Ветка завершилась с ошибкой",
@@ -477,6 +489,20 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Чтобы создать новую постоянную ссылку, сначала отзовите прежнюю.",
   "mobile.server.members.full":
     "На этом сервере уже максимум участников: {limit}. Удалите участника, чтобы пригласить нового человека.",
+  "mobile.server.members.planFull": {
+    one: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в OpenBot на компьютере.",
+    few: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в OpenBot на компьютере.",
+    many: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в OpenBot на компьютере.",
+    other:
+      "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, смените тариф в OpenBot на компьютере.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
+    few: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
+    many: "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
+    other:
+      "Лимит участников по тарифу этого сервера, включая владельца: {count}. Чтобы пригласить больше людей, попросите владельца сменить тариф.",
+  },
   "mobile.server.members.inviteUsed": "Приглашение принято. Участник присоединился к этому серверу.",
   "mobile.server.members.inviteSent": "Приглашение выслано на адрес {email}.",
   "mobile.server.members.permanentCreated":
@@ -518,6 +544,7 @@ export const messages = {
   "mobile.server.route.storage": "Хранилище",
   "mobile.server.route.storageFiles": "Все файлы",
   "mobile.server.storage.group.workspaces": "Рабочие пространства агентов",
+  "mobile.server.storage.group.shared": "Общая папка",
   "mobile.server.storage.group.files": "Файлы чатов",
   "mobile.server.storage.group.chats": "История чатов",
   "mobile.server.storage.group.downloads": "Загрузки",
@@ -671,6 +698,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "Сан-Паулу",
   "mobile.server.settings.voiceModelDescription":
     "Агенты на этом сервере используют эту модель, чтобы расшифровывать звук видео без субтитров.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Язык, на котором вы говорите. Эта модель знает только эти языки и не определяет язык сама.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "Язык, на котором вы говорите. «Автоматически» определяет его по записи.",
   "mobile.server.settings.voiceModelLoading": "Загрузка распознавания речи…",
   "mobile.server.settings.voiceModelLoadFailed": "Не удалось загрузить модель распознавания речи сервера.",
   "mobile.server.settings.voiceModelSaveFailed": "Не удалось изменить модель распознавания речи. Попробуйте ещё раз.",
@@ -1577,6 +1608,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Не удалось загрузить переменные {name}.",
   "mobile.server.environment.invalid": "Сначала исправьте имена.",
   "mobile.server.providers.disconnect": "Отключить",
+  "mobile.server.providers.deleteTitle": "Удалить {name}",
+  "mobile.server.providers.deleteBody":
+    "Удаляет CLI, который OpenBot загрузил для {name} ({size}). Аккаунты, входы и агенты останутся.",
   "mobile.server.providers.disconnectTitle": "Отключить {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot выходит из {provider} на сервере. Агенты ждут, пока вы снова не подключите {provider}.",

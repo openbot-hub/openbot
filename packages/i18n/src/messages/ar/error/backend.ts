@@ -95,6 +95,9 @@ export const messages = {
     "استغرق ضغط هذه الدردشة وقتًا طويلًا، لذلك أوقفه OpenBot. لم تتغير الدردشة. تُرسل الرسائل المنتظرة إلى الوكيل الآن.",
   "error.backend.providerModelAtCapacity":
     "النموذج بلغ أقصى سعته. سيحاول المزوّد مرة أخرى خلال بضع دقائق. للمتابعة الآن، أوقف الدور واختر نموذجًا آخر.",
+  "error.backend.providerModelRerouted": "أجاب OpenAI باستخدام {toModel} بدلًا من {fromModel}. لم تتغير إعدادات الوكيل.",
+  "error.backend.providerModelReroutedCyber":
+    "أجاب OpenAI باستخدام {toModel} بدلًا من {fromModel}، لأنه وضع علامة على هذا الحساب بسبب نشاط سيبراني محتمل عالي الخطورة. لاستخدام النموذج المحدد مرة أخرى، تحقّق من الحساب لدى OpenAI.",
   "error.backend.providerRetrying":
     "فشل المزوّد في هذا الطلب {attempts} مرات ويحاول مرة أخرى. إذا لم يتابع الوكيل، فأوقف الدور.",
   "error.backend.providerRetryingNetwork":
@@ -147,6 +150,7 @@ export const messages = {
   "error.backend.channelTaskStopped": "متوقفة. تابع هذه المهمة أو أعد تعيينها.",
   "error.backend.channelSteerUnconfirmed":
     "لم يؤكد الوكيل أنه استلم رسالتك الجديدة. تحقق من آخر رد له، ثم تابع هذه المهمة أو أعد تعيينها.",
+  "error.backend.channelTaskUnconfirmed": "لا توجد نتيجة مؤكدة للتشغيل السابق. راجع عمله قبل أن تتابع.",
   "error.backend.channelRoutingUnreadable": "تعذّر على الوكيل الرئيسي توجيه هذه الرسالة. أعد تعيينها لعضو.",
   "error.backend.channelRoutingFailed": "فشل التوجيه. اختر عضوًا أو حاول مرة أخرى.",
   "error.backend.channelLeadTimedOut": "لم يُجب الوكيل الرئيسي للقناة في الوقت المحدد. اختر عضوًا أو حاول مرة أخرى.",
@@ -386,6 +390,8 @@ export const messages = {
     "يسجّل هذا الخادم الدخول فقط على {url}. غيّر عنوان URL إلى هذا العنوان، ثم سجّل الدخول مرة أخرى.",
   "error.backend.mcpSignInCancelled": "تم إلغاء تسجيل الدخول.",
   "error.backend.mcpSignInTimedOut": "لم يكتمل تسجيل الدخول في المتصفح.",
+  "error.backend.mcpSignInReturnTaken":
+    "يمنع برنامج آخر على هذا الكمبيوتر العودة من صفحة تسجيل الدخول. أغلق نسخ OpenBot الأخرى، وأعد تشغيل OpenBot، ثم سجّل الدخول مرة أخرى. يمكنك أيضًا تسجيل الدخول من تطبيق OpenBot على الهاتف أو من openbot.run/app.",
   "error.backend.mcpSignInRefused": "رفضت صفحة تسجيل الدخول الوصول. سجّل الدخول مرة أخرى.",
   "error.backend.mcpSignInResponseTimedOut": "لم تصل استجابة تسجيل الدخول في الوقت المحدد.",
   "error.backend.mcpSignInMetadataUnreadable":
@@ -610,6 +616,15 @@ export const messages = {
     "تعذّر أن تعرض لقطة الشاشة منفذ العرض المحاكى بالكامل، لأن حجم عرض المتصفح تغيّر أثناء الالتقاط. التقط لقطة الشاشة مرة أخرى.",
   "error.backend.browserTypingSubmitSkipped":
     "النص موجود في الحقل، لكن الصفحة نقلت التركيز بعيدًا، لذا لم يتم إرسال Enter. لا تكتب النص مرة أخرى. التقط لقطة جديدة.",
+  "error.backend.browserTypingTargetHidden":
+    "الحقل مخفي، لذا لم تتم كتابة أي شيء. انقر على عنصر التحكم الذي يُظهره، مثل الصف أو الزر المحيط به، ثم التقط لقطة جديدة واكتب مرة أخرى.",
+  "error.backend.browserTypingTargetNotFocusable":
+    "لا يمكن للحقل أن يستقبل التركيز الآن، لذا لم تتم كتابة أي شيء. قد يكون معطلًا أو خلف مربع حوار مفتوح. التقط لقطة جديدة.",
+  "error.backend.browserTypingValueRefused": "لم يقبل الحقل النص واحتفظ بقيمته. استخدم التنسيق {format}.",
+  "error.backend.browserTypingReadOnly": "الحقل للقراءة فقط واحتفظ بقيمته.",
+  "error.backend.browserTypingValueChanged": "غيّرت الصفحة القيمة بعد إدخالها. اقرأ قيمة الحقل قبل المتابعة.",
+  "error.backend.browserTargetNoMatch":
+    "لا يوجد عنصر يطابق {target}. إذا كان العنصر مخفيًا، فانقر أولًا على عنصر التحكم الذي يُظهره.",
   "error.backend.mcpServerHttpCredentials": "أجاب الخادم بـ {status}. تحقق من مفتاح API أو بيانات الاعتماد الأخرى.",
   "error.backend.mcpServerHttpUrl":
     "أجاب الخادم بـ {status}. تحقق من URL. قد يكون الرابط خاطئًا أو منتهي الصلاحية أو محذوفًا.",

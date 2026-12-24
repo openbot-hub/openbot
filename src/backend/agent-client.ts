@@ -115,6 +115,7 @@ export interface AgentClient {
   stop(): Effect.Effect<void, ProviderClientOperationError>;
   markTurnsStoppedForShutdown?(): void;
   releaseThread?(externalThreadId: string, resumes?: boolean): Effect.Effect<void, ProviderClientOperationError>;
+  forgetBackgroundStop?(externalThreadId: string): void;
   refreshAppTools?(externalThreadId: string): Effect.Effect<void>;
   callRelayedMcpTool?(
     externalThreadId: string,
@@ -199,6 +200,13 @@ export class ProviderSessionBusyError extends ProviderTurnActiveError {
   constructor(providerName: string) {
     super(providerName);
     this.message = sourceText("error.provider.acpSessionBusy", { provider: providerName });
+  }
+}
+
+export class MuseSessionInUseError extends Error {
+  readonly providerName = "Muse Code";
+  constructor() {
+    super(sourceText("error.provider.museSessionInUse"));
   }
 }
 

@@ -453,6 +453,13 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.threads.actions": "Thread actions",
   "mobile.server.threads.stop": "Stop thread",
   "mobile.server.threads.close": "Archive",
+  "mobile.server.threads.archiveFinished.title": "Archive finished threads",
+  "mobile.server.threads.archiveFinished.day": "Older than 1 day",
+  "mobile.server.threads.archiveFinished.threeDays": "Older than 3 days",
+  "mobile.server.threads.archiveFinished.week": "Older than 1 week",
+  "mobile.server.threads.archiveFinished.all": "All finished",
+  "mobile.server.threads.archiveFinished.done": { one: "{count} thread archived", other: "{count} threads archived" },
+  "mobile.server.threads.archiveFinished.undo": "Undo",
   "mobile.server.threads.reopen": "Restore",
   "mobile.server.threads.queued": "Messages that wait in this thread",
   "mobile.server.threads.failedTitle": "The thread failed",
@@ -526,6 +533,16 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.members.permanentLimit": "Revoke a permanent invitation link before creating another one.",
   "mobile.server.members.full":
     "This server has the maximum of {limit} members. Remove a member to invite a new person.",
+  "mobile.server.members.planFull": {
+    one: "This server's plan allows {count} member, including the owner. To invite more people, change the plan in OpenBot on your computer.",
+    other:
+      "This server's plan allows {count} members, including the owner. To invite more people, change the plan in OpenBot on your computer.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "This server's plan allows {count} member, including the owner. To invite more people, ask the owner to change the plan.",
+    other:
+      "This server's plan allows {count} members, including the owner. To invite more people, ask the owner to change the plan.",
+  },
   "mobile.server.members.inviteUsed": "Invitation accepted. The member joined this server.",
   "mobile.server.members.inviteSent": "Invitation sent to {email}.",
   "mobile.server.members.permanentCreated":
@@ -562,6 +579,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.route.storage": "Storage",
   "mobile.server.route.storageFiles": "All files",
   "mobile.server.storage.group.workspaces": "Agent workspaces",
+  "mobile.server.storage.group.shared": "Shared folder",
   "mobile.server.storage.group.files": "Chat files",
   "mobile.server.storage.group.chats": "Chat history",
   "mobile.server.storage.group.downloads": "Downloads",
@@ -702,6 +720,10 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agents on this server use this model to transcribe the sound of videos that have no captions.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "The language that you speak. This model knows only these languages and does not find the language itself.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "The language that you speak. Automatic finds it from the recording.",
   "mobile.server.settings.voiceModelLoading": "Loading speech recognition…",
   "mobile.server.settings.voiceModelLoadFailed": "Could not load the speech recognition model of the server.",
   "mobile.server.settings.voiceModelSaveFailed": "Could not change the speech recognition model. Try again.",
@@ -1691,6 +1713,9 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.environment.loadFailed": "Could not load the variables of {name}.",
   "mobile.server.environment.invalid": "Correct the names first.",
   "mobile.server.providers.disconnect": "Disconnect",
+  "mobile.server.providers.deleteTitle": "Delete {name}",
+  "mobile.server.providers.deleteBody":
+    "Deletes the CLI that OpenBot downloaded for {name} ({size}). Accounts, sign-ins and agents stay.",
   "mobile.server.providers.disconnectTitle": "Disconnect {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot signs {provider} out on the server. Its agents wait until you connect {provider} again.",

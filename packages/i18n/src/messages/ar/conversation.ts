@@ -109,6 +109,11 @@ export const messages = {
   "conversation.threads.toSide": "فتح بجانب الدردشة",
   "conversation.threads.toChat": "فتح في الدردشة",
   "conversation.threads.archive": "أرشفة",
+  "conversation.threads.archiveFinished.title": "أرشفة السلاسل المنتهية",
+  "conversation.threads.archiveFinished.day": "أقدم من يوم واحد",
+  "conversation.threads.archiveFinished.threeDays": "أقدم من 3 أيام",
+  "conversation.threads.archiveFinished.week": "أقدم من أسبوع واحد",
+  "conversation.threads.archiveFinished.all": "كل المنتهية",
   "conversation.threads.archiveCard.done": {
     zero: "لم تتم أرشفة أي سلسلة",
     one: "تمت أرشفة سلسلة واحدة",
@@ -166,6 +171,7 @@ export const messages = {
   "conversation.sidePanel.pane.settings": "إعدادات الوكيل",
   "conversation.sidePanel.pane.question": "سؤال جانبي",
   "conversation.sidePanel.pane.subagent": "وكيل فرعي",
+  "conversation.sidePanel.pane.teammate": "سلسلة الزميل",
   "conversation.sideQuestion.emptyTitle": "اسأل عن هذه الدردشة",
   "conversation.sideQuestion.emptyBody":
     "يقرأ {name} هذه الدردشة للإجابة. لا يعود أي شيء هنا إليها. هذه الأسئلة والإجابات مؤقتة، ولا يحفظها OpenBot. للاحتفاظ بإجابة، اطرح السؤال في سلسلة.",

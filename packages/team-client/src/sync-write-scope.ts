@@ -56,6 +56,7 @@ import { BROWSING_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/browsin
 import { CACHE_EXPIRY_COMPACTION_ROUTES } from "@openbot/contracts/team-protocol/cache-expiry-compaction-v1";
 import { CHANNEL_COMPACT_AVAILABILITY_ROUTE } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
 import { CHANNEL_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/channel-folders-v1";
+import { CHANNEL_THREADS_ROUTES } from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CHAT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/chat-colors-v1";
 import { CLAUDE_COMPACT_WINDOW_ROUTES } from "@openbot/contracts/team-protocol/claude-compact-window-v1";
@@ -87,6 +88,7 @@ import { HOST_AGENT_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/host-a
 import { HOST_MEMBER_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/host-member-update-v1";
 import { HOST_PERSONALITY_ROUTES } from "@openbot/contracts/team-protocol/host-personality-v1";
 import { HOST_RELEASE_ROUTES } from "@openbot/contracts/team-protocol/host-release-v1";
+import { HOST_REMOTE_CONTROL_POLICY_ROUTES } from "@openbot/contracts/team-protocol/host-remote-control-policy-v1";
 import { HOST_SHARED_INSTRUCTIONS_ROUTES } from "@openbot/contracts/team-protocol/host-shared-instructions-v1";
 import { HOST_SIGNAL_HOME_ROUTES } from "@openbot/contracts/team-protocol/host-signal-home-v1";
 import { HOST_TIMEZONE_ROUTES } from "@openbot/contracts/team-protocol/host-timezone-v1";
@@ -109,6 +111,7 @@ import { MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pi
 import { MODEL_STEERING_ROUTES } from "@openbot/contracts/team-protocol/model-steering-v1";
 import { MODEL_VISIBILITY_KEPT_ROUTES } from "@openbot/contracts/team-protocol/model-visibility-kept-v1";
 import { MODEL_VISIBILITY_ROUTES } from "@openbot/contracts/team-protocol/model-visibility-v1";
+import { NEW_AGENT_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/new-agent-skills-v1";
 import { NOTIFICATION_RULES_ROUTES } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { ONEPASSWORD_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/onepassword-connector-v1";
 import { PASSWORD_MANAGERS_ROUTES } from "@openbot/contracts/team-protocol/password-managers-v1";
@@ -121,6 +124,7 @@ import { PROVIDER_ACCOUNT_POOL_STRATEGY_ROUTES } from "@openbot/contracts/team-p
 import { PROVIDER_ACCOUNT_POOL_ROUTES } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
 import { PROVIDER_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDER_DEFAULT_ROUTES } from "@openbot/contracts/team-protocol/provider-default-v1";
+import { PROVIDER_DOWNLOAD_ROUTES } from "@openbot/contracts/team-protocol/provider-download-v1";
 import { PROVIDER_ENVIRONMENT_ROUTES } from "@openbot/contracts/team-protocol/provider-environment-v1";
 import { PROVIDER_MODEL_SOURCE_ROUTES } from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import { PROVIDER_SIGN_OUT_ROUTES } from "@openbot/contracts/team-protocol/provider-sign-out-v1";
@@ -139,6 +143,7 @@ import { ROUTINE_CHECK_SCRIPTS_ROUTES } from "@openbot/contracts/team-protocol/r
 import { ROUTINE_END_TIMES_ROUTES } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import { ROUTINE_FLOW_STOP_ROUTES } from "@openbot/contracts/team-protocol/routine-flow-stop-v1";
 import { ROUTINE_FLOWS_ROUTES } from "@openbot/contracts/team-protocol/routine-flows-v1";
+import { ROUTINE_MODELS_ROUTES } from "@openbot/contracts/team-protocol/routine-models-v1";
 import { ROUTINE_PAUSE_REASONS_ROUTES } from "@openbot/contracts/team-protocol/routine-pause-reasons-v1";
 import { ROUTINE_RECOVERY_ROUTES } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_ROUTES } from "@openbot/contracts/team-protocol/routine-results-v1";
@@ -195,6 +200,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   TEAM_API_ROUTES.browser.preview,
   TEAM_API_ROUTES.browser.visible,
   CHANNEL_ROUTES.read,
+  CHANNEL_THREADS_ROUTES.list,
   CHANNEL_ROUTES.memories,
   CHANNEL_ROUTES.routines,
   CHANNEL_ROUTES.routineRuns,
@@ -206,6 +212,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   ROUTINE_PAUSE_REASONS_ROUTES.list,
   ROUTINE_CHECK_SCRIPTS_ROUTES.list,
   ROUTINE_END_TIMES_ROUTES.list,
+  ROUTINE_MODELS_ROUTES.list,
   AGENT_ACTIVE_QUEUES_ROUTES.list,
   ROUTINES_ONCE_ROUTES.list,
   HOST_UPDATE_ROUTES.status,
@@ -219,8 +226,10 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   HOST_AGENT_LIMIT_ROUTES.settings,
   HOST_PERSONALITY_ROUTES.settings,
   HOST_SHARED_INSTRUCTIONS_ROUTES.settings,
+  HOST_REMOTE_CONTROL_POLICY_ROUTES.settings,
   AGENT_MEMORY_LIMIT_ROUTES.settings,
   AGENT_SKILL_LIMIT_ROUTES.settings,
+  NEW_AGENT_SKILLS_ROUTES.settings,
   RETENTION_ROUTES.settings,
   RETENTION_ROUTES.preview,
   MEMORY_REVIEW_ROUTES.settings,
@@ -255,6 +264,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   PROVIDER_DEFAULT_ROUTES.settings,
   DEFAULT_MODEL_ROUTES.settings,
   PROVIDER_USE_ROUTES.list,
+  PROVIDER_DOWNLOAD_ROUTES.measure,
   LOCAL_SERVERS_ROUTES.list,
   DISCORD_ACCESS_ROUTES.access,
   WHATSAPP_CONNECTOR_ROUTES.overview,
@@ -453,7 +463,7 @@ const WORKFLOW_PATHS: ReadonlySet<string> = new Set(Object.values(WORKFLOWS_ROUT
 const WORKFLOW_PREFIXES = ["/v1/workflows/", "/v1/workflow-folders/", "/v1/workflow-builder/"] as const;
 const CRM_PATHS: ReadonlySet<string> = new Set(Object.values(CRM_ROUTES));
 const CRM_PREFIXES = ["/v1/crm/"] as const;
-const CHANNEL_PREFIXES = [`${CHANNEL_ROUTES.list}/`, "/v1/admin/channels/"] as const;
+const CHANNEL_PREFIXES = [`${CHANNEL_ROUTES.list}/`, "/v1/channel-threads/", "/v1/admin/channels/"] as const;
 const MESSAGE_PATHS: ReadonlySet<string> = new Set([
   ...Object.values(TEAM_API_ROUTES.respond),
   GEMINI_LIVE_VOICE_ROUTES.ask,
@@ -510,6 +520,7 @@ const WORKSPACE_PATHS: ReadonlySet<string> = new Set([
   PROVIDER_ACCOUNTS_ROUTES.remove,
   PROVIDER_ACCOUNT_POOL_ROUTES.update,
   PROVIDER_SIGN_OUT_ROUTES.signOut,
+  PROVIDER_DOWNLOAD_ROUTES.remove,
   PROVIDERS_ADMIN_ROUTES.customDelete,
   CUSTOM_PROVIDER_EDIT_ROUTES.customDelete,
   CUSTOM_PROVIDER_HARNESS_ROUTES.customDelete,

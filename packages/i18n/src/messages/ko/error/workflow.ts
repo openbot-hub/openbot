@@ -34,6 +34,9 @@ export const messages = {
     "이전 단계가 마지막 실행에서 실패했거나 중지되었습니다. 먼저 그 단계를 다시 실행하세요.",
   "error.workflow.checkInvalid": "이 단계의 확인 조건이 올바르지 않아요. 고친 뒤 단계를 다시 실행해 주세요.",
   "error.workflow.modelFailed": "모델이 답할 수 없었어요. 단계를 다시 실행해 주세요.",
+  "error.workflow.modelNoAnswer":
+    "모델이 쓸 수 있는 답을 주지 않았어요. 다른 모델을 고르거나 단계를 다시 실행해 주세요.",
+  "error.workflow.modelStopped": "모델이 답하기 전에 멈췄어요. 단계를 다시 실행하거나 다른 모델을 골라 주세요.",
   "error.workflow.modelTimedOut":
     "모델이 제때 답하지 않았어요. 이 단계의 강도를 낮추거나 더 빠른 모델을 고른 다음 다시 실행해 주세요.",
   "error.workflow.modelToolUse":
@@ -43,6 +46,8 @@ export const messages = {
   "error.workflow.modelImageType":
     "모델 단계는 PNG, JPEG, GIF, WebP 이미지만 읽을 수 있습니다. 이 형식 중 하나의 이미지를 연결하세요.",
   "error.workflow.modelUnavailable": "이 단계의 모델을 사용할 수 없어요. 이 단계에 다른 모델을 골라 주세요.",
+  "error.workflow.providerNoSteps":
+    "{provider}은(는) 워크플로 단계를 실행할 수 없습니다. 이 단계에 다른 제공업체의 모델을 선택하세요.",
   "error.workflow.providerBusy": "제공자가 바빠요. 몇 분 기다린 다음 단계를 다시 실행해 주세요.",
   "error.workflow.providerOffline":
     "OpenBot이 제공자에 연결할 수 없었어요. 인터넷 연결을 확인한 다음 단계를 다시 실행해 주세요.",

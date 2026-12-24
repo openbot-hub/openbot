@@ -222,6 +222,12 @@ export const messages = {
   "connector.discord.connectWaiting": "In attesa di Discord. Completa l’autorizzazione nel tuo browser.",
   "connector.discord.connectFailed":
     "Il collegamento con Discord non è stato completato. Seleziona il pulsante qui sotto per riprovare.",
+  "connector.messaging.pasteLinkLabel": "Link dalla pagina del browser",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot non si è aperto dal browser? In quella pagina, seleziona Apri OpenBot, poi Copia link, e incolla il link qui.",
+  "connector.messaging.pasteLinkFinish": "Completa connessione",
+  "connector.messaging.pasteLinkFailed":
+    "Questo link non ha funzionato. Copia di nuovo il link dalla pagina del browser, oppure chiudi questa finestra e connetti di nuovo.",
   "connector.discord.agentStepTitle": "Inserisci il Discord Orchestrator",
   "connector.discord.agentStepDescription":
     "Questo nuovo agente risponde a tutto ciò che le persone inviano a @OpenBot in {workspace}.",

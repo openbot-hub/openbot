@@ -33,7 +33,9 @@ const config: KnipConfig = {
     "taskkill.exe",
     "cloudflared",
     "sqlite3",
+    "bzip2",
     "ditto",
+    "du",
     "say",
     "pgrep",
     "osascript",
@@ -136,6 +138,7 @@ const config: KnipConfig = {
       entry: [
         "src/disk-catalogs.ts",
         "src/lazy-catalogs.ts",
+        "src/lazy-format-catalogs.ts",
         "src/mobile-catalogs.native.ts",
         "src/source-catalogs.native.ts",
       ],

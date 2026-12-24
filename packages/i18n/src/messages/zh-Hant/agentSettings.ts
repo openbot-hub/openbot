@@ -186,8 +186,7 @@ export const messages = {
 
   "agentSettings.notificationLevel.title": "通知我",
   "agentSettings.notificationLevel.server": "伺服器預設（{level}）",
-  "agentSettings.notificationLevel.note":
-    "此選項僅對你生效，並適用於你的所有裝置。當伺服器已靜音或設為「無」時，此助手也保持靜默。",
+  "agentSettings.notificationLevel.note": "此選項僅對你生效，並適用於你的所有裝置。",
   "agentSettings.newChat.title": "新聊天",
 
   "agentSettings.newChat.description":
@@ -220,7 +219,7 @@ export const messages = {
   "agentSettings.links.usage": "使用量",
 
   "agentSettings.links.apps": "應用",
-  "agentSettings.links.appsScope": "所有助手",
+  "agentSettings.links.appsCount": { one: "{count} 個應用中的 {used} 個", other: "{count} 個應用中的 {used} 個" },
   "agentSettings.links.memories": "記憶",
   "agentSettings.links.memoriesCount": {
     other: "已存 {count} 條",
@@ -243,6 +242,8 @@ export const messages = {
   "agentSettings.checkIn.failed": "無法更改主動檢視。請重試。",
   "agentSettings.runtime.workspaceNote":
     "「僅限工作區」會將寫入限制在此助手的工作區、共享資料夾和臨時資料夾內。讀取和網路存取仍可使用。",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "「僅工作區」只限制寫入該助手的工作區、共享資料夾和臨時資料夾，讀取仍可用，但命令無法直接連線其他電腦，例如透過 ssh 或連線資料庫。如需這些連線，請選擇完全訪問。",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "必須在外部寫入，或在 Mac 上需要使用 GPU 的命令會先詢問你。如果你同意，只有該命令會在沙盒外執行。",
   "agentSettings.runtime.workspaceEnforcedClaude": "在外部編輯檔案會先詢問你。命令無法在外部寫入。",

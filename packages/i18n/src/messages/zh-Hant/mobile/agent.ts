@@ -358,6 +358,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKeyNumbered": "API 金鑰 {number}",
   "mobile.agent.runtime.accountApiKey": "API 金鑰",
   "mobile.agent.runtime.accountUnsupported": "此主機無法透過遠端裝置更改智慧體帳號。",
+  "mobile.agent.record.model.agent": "與智慧體相同（{model}，{effort}）",
+  "mobile.agent.record.model.own": "其他模型",
   "mobile.agent.runtime.model": "模型",
   "mobile.agent.runtime.reasoning": "推理強度",
   "mobile.agent.runtime.effort.none": "無",
@@ -438,7 +440,7 @@ export const messages = {
     "{name} 開始工作後若因用量上限停止，會用順序中第一個可用的模型繼續同一項工作。額度重置後會回到 {model}；出現供應商錯誤時，則在 10 分鐘後回到 {model}。",
   "mobile.agent.busyMessage.label": "工作時",
   "mobile.agent.busyMessage.footer":
-    "智慧體工作時，你或其他智慧體發來的訊息會如何處理。「排隊」會保留到這一輪結束。「引導」會在這一輪中交給智慧體。",
+    "智慧體工作時，你或其他智慧體發來的訊息會如何處理。「排隊」會保留到這一輪結束。「引導」會在這一輪中交給智慧體。智慧體處理另一個智慧體的請求時，你的訊息會在佇列中等待。",
   "mobile.agent.busyMessage.queue": "排隊",
   "mobile.agent.busyMessage.steer": "引導",
   "mobile.agent.busyMessage.hostDefaultQueue": "主機預設值（排隊）",

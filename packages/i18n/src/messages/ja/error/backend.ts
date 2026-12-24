@@ -99,6 +99,10 @@ export const messages = {
     "このチャットの圧縮に時間がかかりすぎたため、OpenBot が停止しました。チャットは変更されていません。待機中のメッセージは今エージェントに送られます。",
   "error.backend.providerModelAtCapacity":
     "モデルが混雑しています。プロバイダーは数分後に再試行します。今すぐ続けるには、ターンを停止して別のモデルを選んでください。",
+  "error.backend.providerModelRerouted":
+    "OpenAI は {fromModel} ではなく {toModel} で応答しました。エージェントの設定は変わっていません。",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI はこのアカウントに高リスクのサイバー活動の可能性があると判定したため、{fromModel} ではなく {toModel} で応答しました。選択したモデルをもう一度使うには、OpenAI でアカウントを確認してください。",
   "error.backend.providerRetrying":
     "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。エージェントが続かない場合は、ターンを停止してください。",
   "error.backend.providerRetryingNetwork":
@@ -159,6 +163,8 @@ export const messages = {
   "error.backend.channelTaskStopped": "停止しました。このタスクを続行するか、再割り当てしてください。",
   "error.backend.channelSteerUnconfirmed":
     "エージェントは新しいメッセージを受け取ったことを確認していません。最後の返信を確認してから、このタスクを続行するか再割り当てしてください。",
+  "error.backend.channelTaskUnconfirmed":
+    "前回の実行に確認済みの結果がありません。再開する前に、その作業を確認してください。",
   "error.backend.channelRoutingUnreadable":
     "リーダーがこのメッセージを振り分けられませんでした。メンバーに再割り当てしてください。",
   "error.backend.channelRoutingFailed": "ルーティングに失敗しました。メンバーを選択するか、もう一度お試しください。",
@@ -431,6 +437,8 @@ export const messages = {
     "このサーバーは {url} でのみサインインできます。URL をこのアドレスに変更してから、もう一度サインインしてください。",
   "error.backend.mcpSignInCancelled": "サインインはキャンセルされました。",
   "error.backend.mcpSignInTimedOut": "ブラウザーでサインインが完了しませんでした。",
+  "error.backend.mcpSignInReturnTaken":
+    "このコンピューターの別のプログラムが、サインインページからの戻りをブロックしています。ほかの OpenBot を閉じ、OpenBot を再起動してから、もう一度サインインしてください。OpenBot のスマートフォンアプリまたは openbot.run/app からもサインインできます。",
   "error.backend.mcpSignInRefused": "サインインページでアクセスが拒否されました。もう一度サインインしてください。",
   "error.backend.mcpSignInResponseTimedOut": "サインインの応答が時間内に届きませんでした。",
   "error.backend.mcpSignInMetadataUnreadable":
@@ -658,6 +666,11 @@ export const messages = {
   "error.backend.browserInputProtected": "認証中はブラウザーへの入力が保護されています。",
   "error.backend.browserScreenshotViewportCut":
     "キャプチャ中にブラウザービューのサイズが変わったため、スクリーンショットにエミュレートしたビューポート全体を表示できませんでした。もう一度スクリーンショットを撮ってください。",
+  "error.backend.browserTypingValueRefused":
+    "フィールドはテキストを受け付けず、値は変わっていません。{format} の形式を使ってください。",
+  "error.backend.browserTypingReadOnly": "フィールドは読み取り専用で、値は変わっていません。",
+  "error.backend.browserTypingValueChanged":
+    "入力後にページが値を変更しました。続ける前にフィールドの値を確認してください。",
   "error.backend.mcpServerHttpCredentials":
     "サーバーは {status} を返しました。API キーまたはその他の認証情報を確認してください。",
   "error.backend.mcpServerHttpUrl":

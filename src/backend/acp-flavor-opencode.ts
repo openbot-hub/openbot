@@ -28,6 +28,7 @@ import {
 } from "./agent/provider-diagnostics";
 import { refusedSessionFailure } from "./agent/thread-items";
 import { isRecord, type ThreadItem } from "./protocol";
+import { endsWithToolCall, mayStartToolText, withoutLeftoverToolTags, withoutToolCallEnding } from "./text-tool-call";
 
 const logger = createOpenBotLogger("acp-client");
 
@@ -80,12 +81,6 @@ const OPENCODE_RETRY_CAUSES: ReadonlyMap<string, AcpRetryCause> = new Map([
   ["provider.transport", "unreachable"],
   ["provider.rate-limit", "rateLimited"],
 ]);
-
-const TEXT_TOOL_CALL_TAG = String.raw`(?:[\w.-]+:|[|｜]DSML[|｜])?(?:function_calls?|tool_calls?|invoke|execute)`;
-const TEXT_TOOL_CALL_ENDING = new RegExp(
-  String.raw`(?:^|\n)[ \t]*(?:<${TEXT_TOOL_CALL_TAG}\b[^>]*>[\s\S]*</${TEXT_TOOL_CALL_TAG}>|<｜tool▁calls▁begin｜>[\s\S]*<｜tool▁calls▁end｜>|\[Assistant tool call\]:[ \t]*[\w.-]+\([\s\S]*\))\s*$`,
-  "u",
-);
 
 const JSON_TOOL_CALL_OPENINGS = ["", "```", "```json"].flatMap((fence) =>
   ['{"function":', '{"name":', '{"arguments":'].map((key) => `${fence}${key}`),
@@ -347,6 +342,23 @@ const OPENCODE_REQUEST_FAILURES = [
   ],
 ] as const satisfies readonly (readonly [keyof SourceMessages, RegExp])[];
 
+const FREE_LIMIT_LONGEST_RESET_MS = 7 * 86_400_000;
+const FREE_LIMIT_MINUTES_SHOWN_BELOW = 120;
+
+function openCodeFreeLimitText(retryAfterMs: unknown): string {
+  if (
+    typeof retryAfterMs !== "number" ||
+    !Number.isFinite(retryAfterMs) ||
+    retryAfterMs <= 0 ||
+    retryAfterMs > FREE_LIMIT_LONGEST_RESET_MS
+  )
+    return sourceText("error.provider.opencodeFreeLimit");
+  const minutes = Math.ceil(retryAfterMs / 60_000);
+  return minutes < FREE_LIMIT_MINUTES_SHOWN_BELOW
+    ? sourceText("error.provider.opencodeFreeLimitResetMinutes", { count: minutes })
+    : sourceText("error.provider.opencodeFreeLimitResetHours", { count: Math.ceil(minutes / 60) });
+}
+
 const FULL_CONTEXT_MIN_ROOM = 512;
 
 const FULL_CONTEXT_ROOM_SHARE = 0.02;
@@ -447,7 +459,7 @@ function openCodeRequestFailure(
     return sourceText("error.provider.opencodeToolFormatRefused");
   }
   if (isRecord(error.data) && error.data.errorName === "provider.free-limit")
-    return sourceText("error.provider.opencodeFreeLimit");
+    return openCodeFreeLimitText(error.data.retryAfterMs);
   if (/\bapi key has expired\b[\s\S]*\bopencode console\b/iu.test(detail))
     return sourceText("error.provider.opencodeKeyExpired");
   if (isUsageLimitDiagnostic(reason)) return redact(reason);
@@ -587,6 +599,8 @@ function isOpenCodeEffortGone(error: unknown): boolean {
   );
 }
 
+const OPENCODE_CALL_NAMES_SESSION_SINCE = "2.0.0";
+
 export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   sessionEffortGone: isOpenCodeEffortGone,
   toolPlan: (name, update) =>
@@ -658,11 +672,17 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
     isOpenCodeServerLost(error) ? sourceText("error.provider.opencodeLocalServiceBlocked") : null,
   emptyAnswerFailure: ({ reasoned }) =>
     sourceText(reasoned ? "error.provider.opencodeReasoningWithoutAnswer" : "error.provider.opencodeNoAnswer"),
-  textToolCallFailure: (answer) =>
-    TEXT_TOOL_CALL_ENDING.test(answer) || isJsonToolCall(answer)
-      ? sourceText("error.provider.opencodeToolCallsAsText")
-      : null,
-  answerToolCall: { mayStart: mayStartJsonToolCall, whole: isJsonToolCall },
+  textToolCallFailure: (answer, ranTool) => {
+    const reply = withoutLeftoverToolTags(answer);
+    const failed = reply.trim() ? endsWithToolCall(reply) || isJsonToolCall(reply) : answer.trim() !== "" && !ranTool;
+    return failed ? sourceText("error.provider.opencodeToolCallsAsText") : null;
+  },
+  withoutLeftoverToolTags,
+  withoutToolCallEnding,
+  answerToolCall: {
+    mayStart: (prefix) => mayStartJsonToolCall(prefix) || mayStartToolText(prefix),
+    whole: isJsonToolCall,
+  },
   stillStarting: isOpenCodeStarting,
   retryableSessionSetupFailure: (error, detail) => {
     if (OPENCODE_CREDENTIALS_REJECTED.test(detail)) return null;
@@ -700,6 +720,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   finishedCompaction: openCodeFinishedCompaction,
   messagePerId: true,
   mcpServersPerDirectory: true,
+  sessionProcessesBefore: OPENCODE_CALL_NAMES_SESSION_SINCE,
   mcpConnectLimitMs: 30_000,
   mcpConnectsOneByOnePerUrl: { acrossFoldersBefore: "2.5.0" },
   openToolStallMs: 30 * 60_000,

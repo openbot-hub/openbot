@@ -541,8 +541,11 @@ WebRTC, the host reads the protocol of an `http.request` from the capability mar
 with no marker comes from a release before v0.7.0, and the host refuses it with status 426 and
 `client_update_required`, as the HTTP gate refuses a request with no protocol header.
 
-Two optional capabilities make the WebRTC traffic smaller. The client sends each of them only when
-the host declares it, and mobile sends neither.
+Two optional capabilities make the WebRTC traffic smaller. The client uses each of them only when
+the host declares it. The phone app declares `capability-session-v1` on its native transport
+(`wireSavings: "requests"`), and both on its web view transport. The native transport does not declare
+`frame-deflate-v1`, because the Hermes engine inflates on the JavaScript thread: about 7 ms for a 50 KB
+answer on an Apple silicon Mac, and more on a phone. The share extension of the phone declares neither.
 
 - `capability-session-v1` (`capability-session-v1.ts`): the client sends its full `capabilities`
   and `absent` lists in one request, then omits them on the next requests of the same connection.
@@ -769,6 +772,15 @@ routes answer `off`, the ids of the providers that are off after the call, at mo
 status routes leave out `off`, so a client reads it from this list. The host refuses the custom agent
 provider (`acp`) with 400, and a provider that an agent uses or that is busy with 409 and the host's
 message. Without the capability a client hides the switch for that host.
+
+The optional `provider-download-v1` capability (protocol 10 only) adds
+`POST /v1/admin/provider-downloads/measure` and `POST /v1/admin/provider-downloads/remove` (`provider`).
+They are the Delete action of the host's provider CLIs in Server Settings > Providers. Only owners and
+admins can use them (else 403). Measure answers `bytes` and `versions` of the copies that Delete can
+remove now, which is 0 while the provider is on. Remove follows the rules of
+[the local Delete](providers.md): it keeps accounts, sign-ins and agents, and the host refuses it with
+409 and its own message while the provider is on or a download runs. A provider with no CLI that
+OpenBot downloads gets 400. Without the capability a client hides Delete for that host.
 
 The optional `routines-once-v1` capability (protocol 9 only) adds `POST /v1/routines-once/list`
 (`owner`), `POST /v1/routines-once/create` (`owner` and the routine, with a `once` schedule) and
@@ -997,6 +1009,33 @@ once and stops the reads of the list on each event. When a read of the list star
 event, the client keeps the requests of the event. The event goes only to a socket that declares the
 capability, and only for an agent on which the member has `chat` (as the list route). `AgentTasks.requestsChanged` sends it. A host
 without the capability does not send it, and the client uses the reads above.
+
+The optional `agent-task-steps-v1` capability (protocol 10 only) adds the `agent-task-step` event
+(`taskId`, `agentId`, `threadId`, `turnId`, `step`, `detail`, optional `running` and `error`). The host
+sends it for each step of a running thread, so the thread lists its steps as the main chat does. `step`
+counts the steps of the turn from 0, and a client ignores a number that it already has. `error` is the
+error of a failed step. `AgentTasks.event` sends it in place of `turn-progress`, which a released client
+keeps for each agent and would show in the main chat. The event goes only to a socket that declares the
+capability and includes conversations, and only for an agent that the member can see. A client keeps the
+steps in memory: after a reconnect it lists the new steps, and the desktop and web clients show the full
+saved trace when the turn ends. A host without the capability does not send it, and the thread shows only
+the `progress` text of `agent-tasks-changed` while it runs.
+
+The optional `agent-task-conversation-changes-v1` capability (protocol 10 only) adds the
+`agent-task-conversation-change` event: an `agent-task-conversation` event whose `snapshot.messages` holds only the
+new and changed messages, with `change` (`baseRevision`, `length`, `removedIds`, `indexes`). `indexes` gives the
+place of each sent message in the new list, and `length` is the size of that list. The host
+(`src/main/team-api/thread-conversation-changes.ts`) keeps, for each event socket, the message digests of the last
+threads that it sent. It sends the full `agent-task-conversation` when it has no base, when messages moved, when all
+messages changed, and when the revision went back. A new `agent-event-scope` clears the bases: the WebRTC host peer
+sends it again after an `event-reset`. The client (`packages/team-client/src/agent-task-conversations.ts`) builds the
+full event again before the app sees it. When the base does not match, it reads the thread with
+`POST /v1/agent-tasks/read` and shows nothing partial. A peer without the capability gets the full event each time.
+
+The optional `agent-task-continued-answer-v1` capability (protocol 10 only) adds `continuedAnswerId` to a
+task: the ID of the main chat message with its newest answer, while the task works in a turn that it started
+itself. The client shows on that message that the task still works. The host leaves the field out for a client
+without the capability, and a client that gets no field shows no mark.
 
 The optional `agent-usage-limit-v1` capability (protocol 9 only) adds `POST /v1/agent-usage-limit/list`
 (empty body) and `POST /v1/agent-usage-limit/switch` (`agentId`, `provider`, `model`,

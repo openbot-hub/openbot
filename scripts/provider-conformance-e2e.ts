@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { AGENT_PROVIDERS } from "@openbot/contracts/agent-providers";
-import type { AgentProviderId, McpServerConfig } from "@openbot/contracts/ipc";
+import {
+  type AgentProviderId,
+  COMPUTER_USE_MCP_SERVER_ID,
+  COMPUTER_USE_MCP_SERVER_NAME,
+  type McpServerConfig,
+} from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
 import type { AgentClient } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
@@ -224,6 +230,194 @@ const INVENTED_PROMPT_TURNS: readonly ReplyTurn[] = [
   })),
 ];
 
+const TOOL_NOTE = "The teammate finished the update.";
+const WHOLE_CALL = "<tool_call>execute\n<arg_key>code</arg_key>\n<arg_value>x</arg_value>\n</tool_call>";
+const NAMED_TAGS = [
+  "The parser now strips these tags:\n\n- </arg_value>\n- </tool_call>",
+  "Remove these:\n1. </arg_value>\n2. </tool_call>",
+  "**Last part:**\n</tool_call>",
+  "**Last part**\n</arg_value></tool_call>",
+  "## Last part\n</arg_value></tool_call>",
+  "The last part → </tool_call>",
+  "The last part = </tool_call>",
+  "You wrote:\n> </tool_call>",
+  "| Part |\n| --- |\n| </tool_call>",
+  "The last part (it closes) </tool_call>",
+  "The last part is\n</tool_call>",
+  "These are the closing tags.\n</arg_value></tool_call>",
+  "The reply ends with </tool_call>",
+  "The closing tag is:\n</tool_call>",
+  "Use `<tool_call></tool_call>`",
+  "```xml\n<tool_call>x</tool_call>\n```",
+  "```xml\n</arg_value></tool_call>",
+  "<tool_call>x</tool_call> is the format.",
+  "<parameter>x</parameter>",
+  "The config is ready.\n</parameter></function>",
+];
+const COMPACTED_CALL = '[Assistant tool call]: read({"path": "a (1).ts"})';
+const DEEPSEEK_CALL = "<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>read<｜tool▁call▁end｜><｜tool▁calls▁end｜>";
+const CALLS_AROUND_TEXT = [
+  `${TOOL_NOTE}\n${COMPACTED_CALL}\n\nThe bug is in parser.ts (line 40)`,
+  `${COMPACTED_CALL}\nThe bug is in parser.ts (line 40)`,
+  `${TOOL_NOTE}\n<tool_call>\nThe answer is 42.\n</tool_call>`,
+  `${TOOL_NOTE}\n<tool_call>read\n<arg_value>x</arg_value>\nThe answer is 42.\n</tool_call>`,
+  `${TOOL_NOTE}\n<｜tool▁calls▁begin｜>\nThe answer is 42.\n<｜tool▁calls▁end｜>`,
+];
+const UNCLEAR_CALLS = [
+  `${TOOL_NOTE}${WHOLE_CALL}`,
+  `${TOOL_NOTE}\n<tool_call>execute\n<arg_key>code</arg_key>\n<arg_value>x</arg_value>`,
+  `${TOOL_NOTE}\n<tool_call>`,
+  `${TOOL_NOTE}\n{"name": "read", "arguments": {}}</tool_call>`,
+  `${TOOL_NOTE}\nopenbot.send_message</arg_value></tool_call>`,
+];
+
+const TEXT_TOOL_CALL_TURNS: readonly ReplyTurn[] = [
+  ...[
+    "</arg_value></tool_call>",
+    "\n</arg_value>\n</tool_call>\n",
+    "\n<tool_call></tool_call>",
+    "\n<tool_call><arg_value></arg_value></tool_call>",
+    "</arg_value:x></tool_call:x></tool_calls:x>",
+    "\n</｜DSML｜parameter>\n</｜DSML｜ invoke>",
+  ].flatMap((tags) =>
+    [1, 7, 1_000].map((size) => ({
+      steps: inChunks(`${TOOL_NOTE}${tags}`, size),
+      streamed: `${TOOL_NOTE}${tags}`,
+      shown: [`final_answer: ${TOOL_NOTE}`],
+    })),
+  ),
+  ...["All good! ✅", "**Done.**", "- item one\n- item two", "| a | b |", "Fertig", "完了。"].map((reply) => ({
+    steps: inChunks(`${reply}\n</arg_value></tool_call>`, 7),
+    streamed: `${reply}\n</arg_value></tool_call>`,
+    shown: [`final_answer: ${reply}`],
+  })),
+  {
+    steps: [`${"_".repeat(80)}\n${TOOL_NOTE}\n</arg_value></tool_call>`],
+    streamed: `${"_".repeat(80)}\n${TOOL_NOTE}\n</arg_value></tool_call>`,
+    shown: [`final_answer: ${"_".repeat(80)}\n${TOOL_NOTE}`],
+  },
+  ...CALLS_AROUND_TEXT.map((text) => ({
+    steps: inChunks(text, 7),
+    streamed: text.startsWith("[") ? "" : text,
+    shown: [`final_answer: ${text}`],
+    status: "failed" as const,
+  })),
+  ...[
+    WHOLE_CALL,
+    `${WHOLE_CALL}\n${WHOLE_CALL}`,
+    `${WHOLE_CALL}\n<tool_call></tool_call>`,
+    COMPACTED_CALL,
+    `${COMPACTED_CALL}\n${COMPACTED_CALL}`,
+    DEEPSEEK_CALL,
+    '<tool_call>\n{"name": "read", "arguments": {}}\n</tool_call>',
+    "<tool_call>\n<function=read>\n<parameter=path>\na.ts\n</parameter>\n</function>\n</tool_call>",
+    '<function_calls>\n<invoke name="read">\n<parameter name="path">a.ts</parameter>\n</invoke>\n</function_calls>',
+    "<execute>\nawait read();\n</execute>",
+  ].map((call) => ({
+    steps: inChunks(`${TOOL_NOTE}\n${call}`, 7),
+    streamed: `${TOOL_NOTE}\n${call}`,
+    shown: [`final_answer: ${TOOL_NOTE}`],
+    status: "failed" as const,
+  })),
+  {
+    steps: ["Example:\n<tool_call>x</tool_call>\nThat is the format. It ends with </tool_call>"],
+    streamed: "Example:\n<tool_call>x</tool_call>\nThat is the format. It ends with </tool_call>",
+    shown: ["final_answer: Example:\n<tool_call>x</tool_call>\nThat is the format. It ends with </tool_call>"],
+    status: "failed",
+  },
+  ...["Fix:\n```sh\nls\n```", "```sh\nls\n```", "Run `ls`", "- ```sh\n  ls\n  ```"].flatMap((reply) => [
+    {
+      steps: inChunks(`${reply}\n${WHOLE_CALL}`, 7),
+      streamed: `${reply}\n${WHOLE_CALL}`,
+      shown: [`final_answer: ${reply}`],
+      status: "failed" as const,
+    },
+    {
+      steps: inChunks(`${reply}\n</arg_value></tool_call>`, 7),
+      streamed: `${reply}\n</arg_value></tool_call>`,
+      shown: [`final_answer: ${reply}`],
+    },
+  ]),
+  {
+    steps: [
+      { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Check." } },
+      "</arg_value></tool_call>",
+    ],
+    streamed: "Check.",
+    shown: ["commentary: Check."],
+    status: "failed",
+  },
+  {
+    steps: [
+      "The report is",
+      { sessionUpdate: "session_info_update", _meta: { "opencode/retry": { attempt: 1 } } },
+      "</arg_value></tool_call>",
+    ],
+    streamed: "The report is",
+    shown: [
+      "commentary: The report is",
+      `commentary: ${sourceText("status.provider.modelAttemptRetried", { provider: "OpenCode" })}`,
+    ],
+    status: "failed",
+  },
+  {
+    steps: [
+      "The report is",
+      { sessionUpdate: "tool_call", toolCallId: "cut", title: "write", kind: "edit", status: "pending", rawInput: {} },
+      { sessionUpdate: "session_info_update", _meta: { "opencode/retry": { attempt: 1 } } },
+      "</arg_value></tool_call>",
+    ],
+    streamed: "The report is",
+    shown: [
+      "commentary: The report is",
+      `commentary: ${sourceText("status.provider.modelAttemptRetried", { provider: "OpenCode" })}`,
+    ],
+    status: "failed",
+  },
+  {
+    steps: [
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "never",
+        title: "write",
+        kind: "edit",
+        status: "pending",
+        rawInput: {},
+      },
+      "</arg_value></tool_call>",
+    ],
+    streamed: "",
+    shown: [],
+    status: "failed",
+  },
+  {
+    steps: [
+      "The report is ready.",
+      { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Check." } },
+      "</tool_call>",
+    ],
+    streamed: "The report is ready.Check.</tool_call>",
+    shown: ["commentary: Check.", "final_answer: The report is ready."],
+  },
+  { steps: inChunks(WHOLE_CALL, 3), streamed: "", shown: [], status: "failed" },
+  { steps: inChunks("</arg_value></tool_call>", 3), streamed: "", shown: [], status: "failed" },
+  {
+    steps: [`${TOOL_NOTE}</tool_call>`, ...FINISHED_COMMAND, "</tool_call>"],
+    streamed: `${TOOL_NOTE}</tool_call>`,
+    shown: [`commentary: ${TOOL_NOTE}`],
+  },
+  {
+    steps: ["</tool_call>", ...FINISHED_COMMAND, "Done."],
+    streamed: "Done.",
+    shown: ["final_answer: Done."],
+  },
+  ...[...NAMED_TAGS, ...UNCLEAR_CALLS].map((text) => ({
+    steps: inChunks(text, 7),
+    streamed: text.startsWith("<") ? "" : text,
+    shown: [`final_answer: ${text}`],
+  })),
+];
+
 const FOLDER_SERVER = `
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params } = JSON.parse(line);
@@ -255,7 +449,16 @@ interface DriverResult {
   signInRequired: boolean | string;
   goalMarkers?: ShownReply[];
   inventedPrompts?: ShownReply[];
+  textToolCalls?: ShownReply[];
   mcpServers?: Record<string, McpServersResult>;
+  busyFolder?: Record<string, BusyFolderResult>;
+}
+
+interface BusyFolderResult {
+  ownCall: string;
+  subagentCall: string;
+  processes: number;
+  restartsFor: { nothing: boolean; stoppedComputerUse: boolean; removedApp: boolean };
 }
 
 interface McpServersResult {
@@ -350,9 +553,14 @@ async function shownReplies(
     client.on("notification", onNotification);
     const turn = await runTurn(client, thread, { model, text: `send steps: ${JSON.stringify(steps)}` });
     client.off("notification", onNotification);
-    assert.equal(turn.status, status, "antigravity: removed reply text does not change how the turn ends.");
+    assert.equal(turn.status, status, `Unexpected end of the turn for ${JSON.stringify(steps)}`);
     assert.deepEqual(seen, expected);
-    assert.equal(unfinished.size, 0, "antigravity: each reply that starts also completes.");
+    if (steps.includes(MODEL_NOT_FOUND))
+      assert.ok(
+        turn.error?.startsWith(sourceText("error.provider.antigravityModelUnavailable", { detail: "" })),
+        `antigravity: a missing model shows one Gemini message: ${turn.error}`,
+      );
+    assert.equal(unfinished.size, 0, "Each reply that starts also completes.");
     turns.push(seen);
   }
   return turns;
@@ -401,6 +609,84 @@ async function customAgentMcpServers(driver: DriverCase, command: string): Promi
     result,
     { given: { folder: "http", plain: "stdio" }, drops: [], startedInFolder: true, relayed: ["folder"] },
     `${command}: a server with a working directory starts there, and one without it stays with the agent.`,
+  );
+  return result;
+}
+
+async function busyFolderCalls(version: string, processes: number): Promise<BusyFolderResult> {
+  const name = `opencode-busy-folder-${version}`;
+  const log = join(root, `${name}.jsonl`);
+  const executable = join(root, name, "bin", "opencode");
+  await installFakeAgent(executable, "opencode-session-calls", { FAKE_LOG: log, FAKE_VERSION: version });
+  const app: McpServerConfig = {
+    id: "app",
+    name: "app",
+    transport: "http",
+    enabled: true,
+    command: "",
+    args: [],
+    env: [],
+    envPassthrough: [],
+    workingDirectory: "",
+    url: "https://app.example/mcp",
+    headers: [],
+  };
+  const computerUse: McpServerConfig = {
+    ...app,
+    id: COMPUTER_USE_MCP_SERVER_ID,
+    name: COMPUTER_USE_MCP_SERVER_NAME,
+    url: "https://computer.example/mcp",
+  };
+  let apps = [app, computerUse];
+  const client = requireProviderDriver("opencode").createClient({ executable, version, source: "managed" }, 20_000, {
+    ...NO_PROVIDER_CREDENTIALS,
+    mcpServers: () => apps,
+  });
+  clients.push(client);
+  client.on("request", (request) => {
+    if (request.method !== "item/tool/call") return;
+    const text = `caller=${getString(request.params, "threadId")};`;
+    client.respond(request.id, { success: true, contentItems: [{ type: "inputText", text }] });
+  });
+  client.start();
+  const whoami = { type: "function", name: "whoami", inputSchema: { type: "object", properties: {} } };
+  const dynamicTools = [{ type: "namespace", name: "openbot", tools: [whoami] }];
+  const params = { cwd: join(root, "workspace"), model: "opencode/fake-model", dynamicTools, computerUse: false };
+  const calling = await startThread(client, params);
+  const busy = await startThread(client, params);
+  const held = runTurn(client, busy, { text: "hold" });
+  await waitForEntry(log, (entry) => entry.event === "held");
+  const caller = async (text: string) => {
+    const { reply } = await runTurn(client, calling, { text });
+    return reply.includes(`caller=${calling};`) ? "calling chat" : reply;
+  };
+  await startThread(client, { ...params, computerUse: true });
+  const restartsWith = (left: McpServerConfig[]) => {
+    apps = left;
+    return client.holdsRetiredMcpServers?.() === true;
+  };
+  const restartsFor = {
+    nothing: restartsWith([app, computerUse]),
+    stoppedComputerUse: restartsWith([app]),
+    removedApp: restartsWith([]),
+  };
+  const result = {
+    ownCall: await caller("call"),
+    subagentCall: await caller("call from a subagent"),
+    processes: new Set([calling, busy].map((id) => id.split("_")[1])).size,
+    restartsFor,
+  };
+  await runCauseEffect(client.request("turn/interrupt", { threadId: busy }, (value) => value));
+  await held;
+  assert.deepEqual(
+    result,
+    {
+      ownCall: "calling chat",
+      subagentCall: "calling chat",
+      processes,
+      restartsFor: { nothing: false, stoppedComputerUse: false, removedApp: true },
+    },
+    `opencode ${version}: a call goes to the chat that made it, and only a removed app restarts the provider.`,
   );
   return result;
 }
@@ -455,9 +741,22 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
   assert.equal(switched.status, "completed", `${label}: the turn on the other model completes.`);
   assert.equal(switched.agentModel, "fake-beta", `${label}: the agent runs the selected model.`);
 
+  if (driver.provider === "acp") {
+    const missingModel = await runTurn(client, thread, { model: beta, text: "missing model" });
+    assert.equal(missingModel.status, "failed", `${label}: a missing model fails the turn.`);
+    assert.match(
+      missingModel.error ?? "",
+      /^.+ could not find the model Fake Beta\. Choose another model for this agent, .+\nmodel 'fake-beta' not found$/u,
+      `${label}: a missing model shows a plain message with the reason.`,
+    );
+  }
+
   const antigravity = driver.provider === "antigravity";
   const goalMarkers = antigravity ? await shownReplies(client, thread, beta, GOAL_MARKER_TURNS) : undefined;
   const inventedPrompts = antigravity ? await shownReplies(client, thread, beta, INVENTED_PROMPT_TURNS) : undefined;
+
+  const textToolCalls =
+    driver.provider === "opencode" ? await shownReplies(client, thread, beta, TEXT_TOOL_CALL_TURNS) : undefined;
 
   const toolsInAutoMode = driver.autoMode ? [await toolAnswers(client, thread, beta)] : undefined;
 
@@ -518,6 +817,11 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
       ? { acp: await customAgentMcpServers(driver, "acp"), omp: await customAgentMcpServers(driver, "omp") }
       : undefined;
 
+  const busyFolder =
+    driver.provider === "opencode"
+      ? { "1.19.6": await busyFolderCalls("1.19.6", 2), "2.4.5": await busyFolderCalls("2.4.5", 1) }
+      : undefined;
+
   return {
     provider: driver.provider,
     models,
@@ -530,7 +834,9 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     signInRequired,
     ...(goalMarkers ? { goalMarkers } : {}),
     ...(inventedPrompts ? { inventedPrompts } : {}),
+    ...(textToolCalls ? { textToolCalls } : {}),
     ...(mcpServers ? { mcpServers } : {}),
+    ...(busyFolder ? { busyFolder } : {}),
   };
 }
 

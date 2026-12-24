@@ -37,6 +37,10 @@ export const messages = {
     "Uma etapa anterior falhou ou foi parada na última vez que foi executada. Execute essa etapa novamente primeiro.",
   "error.workflow.checkInvalid": "A verificação desta etapa não é válida. Corrija-a e execute a etapa novamente.",
   "error.workflow.modelFailed": "O modelo não conseguiu responder. Execute a etapa novamente.",
+  "error.workflow.modelNoAnswer":
+    "O modelo não deu uma resposta utilizável. Escolha outro modelo ou execute a etapa novamente.",
+  "error.workflow.modelStopped":
+    "O modelo parou antes de responder. Execute a etapa novamente ou escolha outro modelo.",
   "error.workflow.modelTimedOut":
     "O modelo não respondeu a tempo. Escolha um esforço menor ou um modelo mais rápido para esta etapa e execute-a novamente.",
   "error.workflow.modelToolUse":
@@ -46,6 +50,8 @@ export const messages = {
   "error.workflow.modelImageType":
     "Uma etapa de modelo só lê imagens PNG, JPEG, GIF e WebP. Conecte uma imagem de um desses tipos.",
   "error.workflow.modelUnavailable": "O modelo desta etapa não está disponível. Escolha outro modelo para esta etapa.",
+  "error.workflow.providerNoSteps":
+    "{provider} não consegue executar etapas de fluxos de trabalho. Escolha um modelo de outro provedor para esta etapa.",
   "error.workflow.providerBusy": "O provedor está ocupado. Aguarde alguns minutos e execute a etapa novamente.",
   "error.workflow.providerOffline":
     "O OpenBot não conseguiu acessar o provedor. Verifique a conexão com a internet e execute a etapa novamente.",

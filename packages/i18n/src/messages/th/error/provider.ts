@@ -181,6 +181,7 @@ export const messages = {
   "error.provider.cliTimedOutRefresh":
     "{provider} ไม่ตอบกลับภายในเวลาที่กำหนด คอมพิวเตอร์อาจทำงานหนักอยู่ รีเฟรชผู้ให้บริการเพื่อลองอีกครั้ง",
   "error.provider.stoppedBeforeStart": "{provider} หยุดก่อนข้อความนี้จะเริ่ม ส่งข้อความอีกครั้ง",
+  "error.provider.acpNotReadyBeforeStart": "{provider} ยังไม่พร้อม ข้อความนี้จึงไม่ได้เริ่ม รอสักครู่ แล้วส่งข้อความอีกครั้ง",
   "error.provider.taskStartFailed": "{provider} เริ่มงานนี้ไม่ได้ ลองอีกครั้ง หรือรีสตาร์ต {provider} ใน “ผู้ให้บริการ”",
   "error.provider.taskTurnEnded": "{provider} หยุดก่อนทำงานนี้เสร็จ ลองอีกครั้ง",
   "error.provider.sessionStartTimedOut":
@@ -296,6 +297,14 @@ export const messages = {
     "แพ็กเกจของผู้ให้บริการโมเดลรับได้เพียง {limit} โทเค็นต่อนาที ข้อความนี้ต้องใช้ {requested} โทเค็น เพราะมีคำสั่งและเครื่องมือของเอเจนต์รวมอยู่ด้วย การรอหรือส่งข้อความที่สั้นลงไม่ช่วยแก้ปัญหานี้ เลือกโมเดลอื่น หรือเลือกแพ็กเกจที่ใหญ่ขึ้นในบัญชีผู้ให้บริการ",
   "error.provider.opencodeFreeLimit":
     "โมเดล OpenCode ฟรีถึงขีดจำกัดการใช้งานแล้ว โมเดลฟรีทั้งหมดใช้ขีดจำกัดนี้ร่วมกัน หากต้องการทำต่อ ให้วางคีย์ OpenCode Go ในการตั้งค่า OpenCode หรือเลือกโมเดลจากผู้ให้บริการอื่น",
+  "error.provider.opencodeFreeLimitResetMinutes": {
+    other:
+      "โมเดล OpenCode ฟรีถึงขีดจำกัดการใช้งานแล้ว โมเดลฟรีทั้งหมดใช้ขีดจำกัดนี้ร่วมกัน และขีดจำกัดนี้ไม่ได้ผูกกับบัญชีใด ขีดจำกัดจะรีเซ็ตในอีกประมาณ {count} นาที หากต้องการทำต่อตอนนี้ ให้วางคีย์ OpenCode Go ในการตั้งค่า OpenCode หรือเลือกโมเดลจากผู้ให้บริการอื่น",
+  },
+  "error.provider.opencodeFreeLimitResetHours": {
+    other:
+      "โมเดล OpenCode ฟรีถึงขีดจำกัดการใช้งานแล้ว โมเดลฟรีทั้งหมดใช้ขีดจำกัดนี้ร่วมกัน และขีดจำกัดนี้ไม่ได้ผูกกับบัญชีใด ขีดจำกัดจะรีเซ็ตในอีกประมาณ {count} ชั่วโมง หากต้องการทำต่อตอนนี้ ให้วางคีย์ OpenCode Go ในการตั้งค่า OpenCode หรือเลือกโมเดลจากผู้ให้บริการอื่น",
+  },
   "error.provider.opencodeProviderFailed":
     "ผู้ให้บริการโมเดลเกิดข้อผิดพลาดฝั่งของตน การเชื่อมต่อของคุณไม่ใช่สาเหตุ ลองอีกครั้งภายหลังหรือเลือกโมเดลอื่น\n{detail}",
   "error.provider.opencodeModelUnavailable": "คุณใช้โมเดลนี้ไม่ได้ เลือกโมเดลอื่นให้เอเจนต์นี้\n{detail}",
@@ -326,6 +335,8 @@ export const messages = {
     "{provider} ไม่ยอมรับเวิร์กสเปซที่คุณเลือก ลงชื่อเข้าใช้อีกครั้งและเลือกบัญชีส่วนตัวหรือเวิร์กสเปซอื่น",
   "error.provider.codexThreadInUse":
     "แอป Codex อื่นเปิดแชทนี้อยู่ เช่น แอปเดสก์ท็อป Codex, Codex CLI หรือส่วนขยาย IDE มีเพียงแอปเดียวเท่านั้นที่เขียนแชท Codex ได้ในแต่ละครั้ง ปิดแชทในแอปนั้น แล้วส่งข้อความอีกครั้ง",
+  "error.provider.codexManagedPolicyRefused":
+    "นโยบาย Codex ขององค์กรคุณไม่อนุญาตสิทธิ์การเข้าถึงที่เอเจนต์นี้ใช้ ขอให้ผู้ดูแลระบบเปลี่ยนนโยบาย หรือเลือกผู้ให้บริการอื่นสำหรับเอเจนต์นี้",
   "error.provider.realtimeLimitZero":
     "Linux หยุดผู้ให้บริการเพราะ OpenBot มีขีดจำกัด CPU แบบเรียลไทม์เป็น 0 ขีดจำกัดนี้มาจากระบบของคุณ ติดตั้งและเริ่ม rtkit (`rtkit-daemon`) รัน `systemctl --user restart xdg-desktop-portal` แล้วรีสตาร์ต OpenBot การรีสตาร์ต xdg-desktop-portal อย่างเดียวไม่ช่วยหากไม่มี rtkit",
   "error.provider.cpuUnsupported": "โปรเซสเซอร์ของคอมพิวเตอร์เครื่องนี้รันผู้ให้บริการนี้ไม่ได้ ใช้ผู้ให้บริการอื่น",
@@ -335,6 +346,8 @@ export const messages = {
     "ผู้ให้บริการนี้ต้องใช้ IPv6 และ IPv6 ปิดอยู่บนคอมพิวเตอร์เครื่องนี้ เปิด IPv6 แล้วลองอีกครั้ง บน WSL ให้นำ ipv6.disable=1 ออกจาก .wslconfig แล้วรัน wsl --shutdown",
   "error.provider.windowsBlocked":
     "การตั้งค่าความปลอดภัยของ Windows เช่น Smart App Control หยุดไม่ให้ผู้ให้บริการนี้เริ่มทำงาน ใช้ผู้ให้บริการอื่น",
+  "error.provider.windowsBlockedStart":
+    "Windows หรือโปรแกรมความปลอดภัยในคอมพิวเตอร์ที่เรียกใช้ OpenBot อาจหยุดไม่ให้ {provider} เริ่มทำงาน เช่น Smart App Control หรือโปรแกรมป้องกันไวรัส ลองอีกครั้ง หากล้มเหลวอีก ให้ใช้ผู้ให้บริการอื่น",
   "error.provider.windowsBlockedUpdate":
     "Windows หรือโปรแกรมความปลอดภัยในคอมพิวเตอร์นี้ เช่น Smart App Control หรือโปรแกรมป้องกันไวรัส บล็อกไฟล์ของ {provider} เวอร์ชันใหม่ OpenBot ยังคงใช้เวอร์ชันปัจจุบัน",
   "error.provider.opencodeDatabaseNewer":
@@ -598,6 +611,10 @@ export const messages = {
   "error.provider.acpSignInFailedReason": "ลงชื่อเข้าใช้ไม่สำเร็จ: {reason}",
   "error.provider.acpSignInNetwork":
     "การลงชื่อเข้าใช้เชื่อมต่อเซิร์ฟเวอร์ของผู้ให้บริการไม่ได้ ตรวจสอบการเชื่อมต่อเครือข่ายและการตั้งค่า DNS ของคอมพิวเตอร์ที่รัน OpenBot แล้วลองอีกครั้ง",
+  "error.provider.cursorBrowserOpenFailed":
+    "Cursor เปิดหน้าลงชื่อเข้าใช้ในเบราว์เซอร์ของคุณไม่ได้ เลือก “เข้าสู่ระบบด้วยรหัส” เพื่อเปิดหน้าจาก OpenBot หรือเชื่อมต่อด้วยคีย์ API ของ Cursor",
+  "error.provider.cursorSignInUnfinished":
+    "การลงชื่อเข้าใช้ Cursor ไม่เสร็จสมบูรณ์ ลองอีกครั้ง หากยังไม่สำเร็จ ให้ตรวจสอบว่า VPN หรือโปรแกรมป้องกันไวรัสไม่ได้บล็อก Cursor บนคอมพิวเตอร์เครื่องนี้",
   "error.provider.acpSignOutFailed": "ออกจากระบบไม่สำเร็จ",
   "error.provider.acpSignOutFailedReason": "ออกจากระบบไม่สำเร็จ: {reason}",
   "error.provider.acpSignInMethodMissing": "ผู้ให้บริการนี้ไม่มีวิธีลงชื่อเข้าใช้นี้บนคอมพิวเตอร์เครื่องนี้ อัปเดตผู้ให้บริการ แล้วลองอีกครั้ง",
@@ -650,6 +667,8 @@ export const messages = {
   "error.provider.customAgentCheckStopped": "เอเจนต์หยุดก่อนที่จะตอบ",
   "error.provider.customAgentProtocolVersion": "เอเจนต์ใช้ ACP เวอร์ชัน {version} OpenBot ใช้เวอร์ชัน 1",
   "error.provider.customAgentCheckFailed": "เอเจนต์ไม่ได้ตอบในฐานะเอเจนต์ ACP",
+  "error.provider.customAgentRequestRefused":
+    "{agent} ไม่ยอมรับคำขอเซสชันจาก OpenBot อัปเดต {agent} หรือเปลี่ยนคำสั่งของเอเจนต์ในเอเจนต์ที่กำหนดเอง",
   "error.provider.customAgentRemoveBusy": "รอให้รอบที่ทำงานอยู่และคิวเสร็จก่อนนำเอเจนต์แบบกำหนดเองนี้ออก",
   "error.provider.customAgentNone": "ยังไม่ได้บันทึกเอเจนต์แบบกำหนดเอง",
   "error.provider.customAgentsUnavailable": "เซิร์ฟเวอร์นี้เปลี่ยนเอเจนต์แบบกำหนดเองไม่ได้ อัปเดต OpenBot บนเซิร์ฟเวอร์นั้น",
@@ -727,6 +746,9 @@ export const messages = {
   "error.provider.acpSettingsConflict": "{provider} เปลี่ยนแชทนี้ขณะที่ OpenBot ใช้การตั้งค่า ลองอีกครั้ง",
   "error.provider.acpSessionStale": "{provider} โหลดแชทนี้เวอร์ชันล่าสุดไม่ได้ ส่งข้อความอีกครั้ง",
   "error.provider.acpModelNotOffered": "ตอนนี้ {provider} ไม่มี {model} ให้ใช้ เลือกโมเดลอื่นให้เอเจนต์นี้ แล้วลองอีกครั้ง",
+  "error.provider.acpModelNotFound": "{provider} ไม่พบโมเดล {model} เลือกโมเดลอื่นให้เอเจนต์นี้ แล้วส่งข้อความอีกครั้ง\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} ไม่พบโมเดลของเอเจนต์นี้ เลือกโมเดลอื่นให้เอเจนต์นี้ แล้วส่งข้อความอีกครั้ง\n{detail}",
   "error.provider.piStopped": "Pi ไม่ได้ทำงานอยู่ เชื่อมต่อ Pi แล้วลองอีกครั้ง",
   "error.provider.piStartTimeout": "{provider} ใช้เวลาเริ่มทำงานนานเกินไป รีสตาร์ต {provider} เพื่อลองอีกครั้ง",
   "error.provider.piSessionMissing": "ไม่มีไฟล์เซสชัน Pi บนคอมพิวเตอร์เครื่องนี้",
@@ -740,6 +762,8 @@ export const messages = {
     "OpenBot ไม่สามารถเชื่อมต่อผู้ให้บริการโมเดลได้ ตรวจสอบการเชื่อมต่อเครือข่ายของคอมพิวเตอร์ที่รัน OpenBot แล้วลองอีกครั้ง\n{detail}",
   "error.provider.piToolInvalid": "เครื่องมือส่งผลลัพธ์ที่ไม่ถูกต้องกลับมา",
   "error.provider.piSignIn": "ใช้ /login ใน Pi บนคอมพิวเตอร์โฮสต์ ปิด Pi เมื่อลงชื่อเข้าใช้เสร็จ",
+  "error.provider.piSetup":
+    "Pi ยังไม่มีโมเดล เปิด ผู้ให้บริการ (บนเซิร์ฟเวอร์คือ การตั้งค่าเซิร์ฟเวอร์ > ผู้ให้บริการ) เปิด “ผู้ให้บริการแบบกำหนดเอง” คลิก “เพิ่ม” แล้วตั้ง “ทำงานบน” เป็น Pi บนเซิร์ฟเวอร์ เจ้าของหรือผู้ดูแลทำขั้นตอนนี้ในแอปเดสก์ท็อปหรือเว็บแอป หรือใช้ /login ใน Pi บนคอมพิวเตอร์โฮสต์ก็ได้ ปิด Pi เมื่อลงชื่อเข้าใช้เสร็จ",
   "error.provider.museBusy": "เซสชัน Muse Code ไม่ว่าง",
   "error.provider.museStopped": "ไคลเอนต์ Muse Code ไม่ได้ทำงานอยู่",
   "error.provider.museUnexpectedProvider": "Muse Code ส่งผู้ให้บริการโมเดลที่ไม่คาดคิดกลับมา",
@@ -754,6 +778,8 @@ export const messages = {
   "error.provider.museRequestUnsupported": "ไม่รองรับคำขอจากเซิร์ฟเวอร์ Muse Code นี้",
   "error.provider.museConnectionFailed": "เชื่อมต่อ Muse Code ไม่สำเร็จ กลับไปทำบทสนทนาต่อเพื่อกู้คืนประวัติที่บันทึกไว้",
   "error.provider.museChatStopped": "Muse Code หยุดทำงานระหว่างตอบกลับนี้ ส่งข้อความของคุณอีกครั้ง",
+  "error.provider.museSessionInUse":
+    "Muse Code ยังเปิดแชตนี้ค้างไว้จากการเริ่มครั้งก่อน จึงยังทำต่อไม่ได้ในตอนนี้ รอหนึ่งนาทีแล้วส่งข้อความอีกครั้ง หากยังไม่ได้ผล ให้รีสตาร์ต OpenBot บนคอมพิวเตอร์ที่เรียกใช้เอเจนต์นี้",
   "error.provider.museUnknownSession": "ไม่รู้จักเซสชัน Muse Code",
   "error.provider.museInvalidToolResult": "ผลลัพธ์เครื่องมือ OpenBot ไม่ถูกต้อง",
   "error.provider.museMcpRequired": "Muse Code ต้องรองรับเซิร์ฟเวอร์ MCP ของเซสชัน",

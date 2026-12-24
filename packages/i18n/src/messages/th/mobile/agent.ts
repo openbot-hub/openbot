@@ -349,6 +349,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKeyNumbered": "คีย์ API {number}",
   "mobile.agent.runtime.accountApiKey": "คีย์ API",
   "mobile.agent.runtime.accountUnsupported": "โฮสต์นี้เปลี่ยนบัญชีของเอเจนต์จากอุปกรณ์ระยะไกลไม่ได้",
+  "mobile.agent.record.model.agent": "เหมือนเอเจนต์ ({model}, {effort})",
+  "mobile.agent.record.model.own": "โมเดลอื่น",
   "mobile.agent.runtime.model": "โมเดล",
   "mobile.agent.runtime.reasoning": "การใช้เหตุผล",
   "mobile.agent.runtime.effort.none": "ไม่มี",
@@ -428,7 +430,7 @@ export const messages = {
     "เมื่อขีดจำกัดการใช้งานหยุด {name} หลังจากเริ่มทำงานแล้ว {name} จะทำงานเดิมต่อบนโมเดลแรกที่พร้อมใช้งานตามลำดับ และกลับไปใช้ {model} เมื่อขีดจำกัดสิ้นสุด หรือ 10 นาทีหลังจากข้อผิดพลาดของผู้ให้บริการ",
   "mobile.agent.busyMessage.label": "ระหว่างทำงาน",
   "mobile.agent.busyMessage.footer":
-    "สิ่งที่ข้อความจากคุณหรือเอเจนต์อื่นจะทำเมื่อมาถึงระหว่างที่เอเจนต์ทำงาน “เข้าคิว” จะเก็บข้อความไว้จนรอบจบ “ปรับทิศทาง” จะส่งข้อความให้เอเจนต์ระหว่างรอบ",
+    "สิ่งที่ข้อความจากคุณหรือเอเจนต์อื่นจะทำเมื่อมาถึงระหว่างที่เอเจนต์ทำงาน “เข้าคิว” จะเก็บข้อความไว้จนรอบจบ “ปรับทิศทาง” จะส่งข้อความให้เอเจนต์ระหว่างรอบ ระหว่างที่เอเจนต์ทำคำขอของเอเจนต์อื่น ข้อความของคุณจะรออยู่ในคิว",
   "mobile.agent.busyMessage.queue": "เข้าคิว",
   "mobile.agent.busyMessage.steer": "ปรับทิศทาง",
   "mobile.agent.busyMessage.hostDefaultQueue": "ค่าเริ่มต้นของโฮสต์ (เข้าคิว)",

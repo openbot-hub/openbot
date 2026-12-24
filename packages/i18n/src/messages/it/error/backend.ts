@@ -99,6 +99,10 @@ export const messages = {
     "La compattazione di questa chat ha richiesto troppo tempo, quindi OpenBot l’ha interrotta. La chat non è cambiata. I messaggi in attesa vanno ora all’agente.",
   "error.backend.providerModelAtCapacity":
     "Il modello è al limite della capacità. Il provider riproverà tra qualche minuto. Per continuare ora, interrompi il turno e scegli un altro modello.",
+  "error.backend.providerModelRerouted":
+    "OpenAI ha risposto con {toModel} invece di {fromModel}. Le impostazioni del tuo agente non sono cambiate.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI ha risposto con {toModel} invece di {fromModel} perché ha segnalato questo account per una possibile attività informatica ad alto rischio. Per usare di nuovo il modello selezionato, verifica l’account con OpenAI.",
   "error.backend.providerRetrying":
     "Il provider non è riuscito a completare questa richiesta {attempts} volte e riprova. Se l'agente non continua, interrompi il turno.",
   "error.backend.providerRetryingNetwork":
@@ -158,6 +162,8 @@ export const messages = {
   "error.backend.channelTaskStopped": "Interrotta. Continua o riassegna questa attività.",
   "error.backend.channelSteerUnconfirmed":
     "L’agente non ha confermato di aver ricevuto il tuo nuovo messaggio. Controlla la sua ultima risposta, poi continua o riassegna questa attività.",
+  "error.backend.channelTaskUnconfirmed":
+    "L'esecuzione precedente non ha un risultato confermato. Controlla il suo lavoro prima di riprendere.",
   "error.backend.channelRoutingUnreadable":
     "Il responsabile non ha potuto instradare questo messaggio. Riassegnalo a un membro.",
   "error.backend.channelRoutingFailed": "L'instradamento non è riuscito. Scegli un membro o riprova.",
@@ -426,6 +432,8 @@ export const messages = {
     "Questo server accetta l’accesso solo su {url}. Cambia l’URL con questo indirizzo, poi accedi di nuovo.",
   "error.backend.mcpSignInCancelled": "L’accesso è stato annullato.",
   "error.backend.mcpSignInTimedOut": "L’accesso non è stato completato nel browser.",
+  "error.backend.mcpSignInReturnTaken":
+    "Un altro programma su questo computer blocca il ritorno dalla pagina di accesso. Chiudi le altre copie di OpenBot, riavvia OpenBot, poi accedi di nuovo. Puoi anche accedere dall’app OpenBot per telefono o da openbot.run/app.",
   "error.backend.mcpSignInRefused": "La pagina di accesso ha rifiutato l'accesso. Accedi di nuovo.",
   "error.backend.mcpSignInResponseTimedOut": "La risposta dell’accesso non è arrivata in tempo.",
   "error.backend.mcpSignInMetadataUnreadable":
@@ -656,6 +664,11 @@ export const messages = {
   "error.backend.browserInputProtected": "L’input del browser è protetto durante l’autenticazione.",
   "error.backend.browserScreenshotViewportCut":
     "Lo screenshot non ha potuto mostrare tutta l’area di visualizzazione emulata, perché la vista del browser ha cambiato dimensione durante l’acquisizione. Fai di nuovo lo screenshot.",
+  "error.backend.browserTypingValueRefused":
+    "Il campo non ha accettato il testo e ha mantenuto il suo valore. Usa il formato {format}.",
+  "error.backend.browserTypingReadOnly": "Il campo è di sola lettura e ha mantenuto il suo valore.",
+  "error.backend.browserTypingValueChanged":
+    "La pagina ha modificato il valore dopo l’inserimento. Leggi il valore del campo prima di continuare.",
   "error.backend.mcpServerHttpCredentials":
     "Il server ha risposto con {status}. Verifica la chiave API o le altre credenziali.",
   "error.backend.mcpServerHttpUrl":

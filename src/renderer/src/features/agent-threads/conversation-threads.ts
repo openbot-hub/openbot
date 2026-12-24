@@ -1,5 +1,5 @@
 import type { AgentApproval, AgentContextState, AgentEvent, AgentTask } from "@openbot/contracts/ipc";
-import { isAgentTaskActive, routineRunDetails, taskApproval } from "@openbot/team-client/agent-tasks";
+import { finishedThreads, isAgentTaskActive, routineRunDetails, taskApproval } from "@openbot/team-client/agent-tasks";
 import type { ChatLinkCopy } from "@openbot/ui/features/chat-links/chat-link-copy";
 import type { AgentThreadOlderMessages } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import {
@@ -89,6 +89,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       approval: sideApproval,
       onSend: (text, attachmentDraftIds, replyToMessageId) =>
         tabs.send(agentId, task.id, text, attachmentDraftIds, replyToMessageId),
+      onSpeak: (text) => tasks.deliverToTask(agentId, task.id, text),
       onStop: () => tasks.stopTask(agentId, task.id),
       onRead: tasks.taskReadHandler(agentId, task.id),
       onRespondApproval: (decision, options) =>
@@ -137,6 +138,13 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       onCloseToTheRight: (id) => tabs.closeToTheRight(agentId, id),
       onMove: (id, index) => tabs.move(agentId, id, index),
       onArchive: readOnly ? undefined : (id) => void tabs.archive(agentId, id),
+      archiveFinished:
+        !readOnly && tasks.canArchiveTasks()
+          ? {
+              threads: finishedThreads(list, tasks.knownUnreadCount).filter((task) => !tabs.hidden().has(task.id)),
+              onArchive: (ids) => void tabs.archiveFinished(agentId, ids),
+            }
+          : undefined,
       onRestore: (id) => {
         const task = list.find((entry) => entry.id === id);
         if (task?.routineId) void openRoutine(task);
@@ -303,8 +311,8 @@ export interface ThreadWaits {
   takeovers: readonly BrowserTakeoverRequest[];
 }
 
-export function taskWaitsFor(task: AgentTask, waits: ThreadWaits): SidebarWaitReason | undefined {
-  if (taskApproval(task, waits.approvals) !== undefined) return "approval";
+export function taskWaitsFor(task: TaskThread, waits: ThreadWaits): SidebarWaitReason | undefined {
+  if (ofTaskThread(task, waits.approvals) !== undefined) return "approval";
   if (ofTaskThread(task, waits.prompts) !== undefined) return "question";
   if (ofTaskThread(task, waits.takeovers) !== undefined) return "takeover";
   return undefined;

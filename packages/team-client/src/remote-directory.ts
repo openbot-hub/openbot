@@ -63,6 +63,7 @@ export interface RemoteTeamHost {
   role: "owner" | "admin" | "member";
   memberLimit?: number;
   licenseRaisesMemberLimit?: boolean;
+  planRaisesMemberLimit?: boolean;
   hosted?: boolean;
   hidden?: true;
   restartAvailable?: boolean;
@@ -263,6 +264,7 @@ export class RemoteTeamDirectoryClient {
               return [];
             const memberLimit = candidate.memberLimit;
             const licenseRaisesMemberLimit = candidate.licenseRaisesMemberLimit;
+            const planRaisesMemberLimit = candidate.planRaisesMemberLimit;
             const hosted = candidate.hosted;
             const restartAvailable = candidate.restartAvailable;
             const storageGb = candidate.storageGb;
@@ -300,6 +302,7 @@ export class RemoteTeamDirectoryClient {
                 role: candidate.role,
                 ...(memberLimit === undefined ? {} : { memberLimit }),
                 ...(isBoolean(licenseRaisesMemberLimit) ? { licenseRaisesMemberLimit } : {}),
+                ...(isBoolean(planRaisesMemberLimit) ? { planRaisesMemberLimit } : {}),
                 ...(isBoolean(hosted) ? { hosted } : {}),
                 ...(candidate.hidden === true ? { hidden: true as const } : {}),
                 ...(isBoolean(restartAvailable) ? { restartAvailable } : {}),

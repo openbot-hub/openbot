@@ -223,6 +223,8 @@ export const messages = {
     "Belum ada model cadangan yang dapat mengambil alih. Semua model telah mencapai batas penggunaan atau baru saja gagal. Beberapa model dalam satu akun dapat berbagi batas yang sama. Untuk langsung melanjutkan, tambahkan model cadangan dari penyedia atau akun lain, atau tunggu hingga batas direset.",
   "error.agent.backupModelsWorkspaceOnly":
     "Belum ada model cadangan yang dapat mengambil alih. Di Windows dan Linux, model cadangan agen ini tidak berfungsi dengan izin Hanya ruang kerja. Untuk langsung melanjutkan, ubah Izin menjadi Akses penuh di pengaturan agen, tambahkan model cadangan dari Claude atau ChatGPT, atau tunggu hingga batas direset.",
+  "error.agent.backupModelsProviderPaused":
+    "Belum ada model cadangan yang dapat mengambil alih: penyedia model cadangan gagal dimulai beberapa kali berturut-turut. OpenBot mencoba memulainya lagi. Setelah dimulai, kirim ulang pesan Anda. Jika gagal, segarkan daftar penyedia atau tunggu hingga batas direset.",
   "error.agent.taskLimitLocalOnly": "Batas tugas hanya dapat diatur di komputer yang menjalankan agen.",
   "error.agent.localScriptsOff": "Agen ini tidak mengizinkan skrip lokal.",
   "error.agent.localScriptsRateLimited":
@@ -255,6 +257,8 @@ export const messages = {
     "Claude tidak dapat menggunakan sandbox di komputer ini sehingga izin Hanya ruang kerja tidak berfungsi untuk Claude. Pilih Akses penuh atau penyedia lain di pengaturan agen.",
   "error.agent.claudeSandboxBlocked":
     "Izin Hanya ruang kerja memerlukan sandbox Claude. Claude tidak dapat memulainya di komputer ini sehingga perintah agen gagal. Pilih Akses penuh atau penyedia lain di pengaturan agen.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Perintah tidak dapat terhubung ke komputer lain. Dengan izin Hanya ruang kerja, sandbox Claude tidak mengizinkan perintah terhubung langsung ke komputer lain, misalnya dengan ssh atau ke basis data. Untuk mengizinkan koneksi ini, pilih Akses penuh atau penyedia lain di pengaturan agen.",
   "error.agent.claudeModelRestricted":
     "Organisasi Anda tidak mengizinkan {requested}. Claude menggunakan {effective} sebagai gantinya.",
   "error.agent.claudeSkillsBlocked":

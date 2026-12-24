@@ -191,6 +191,8 @@ export const messages = {
     "现在没有备用模型可以接手：每个备用模型都已达到使用上限，或刚刚失败。同一账号的模型可能共用一个上限。要现在继续，请添加来自其他服务商或其他账号的备用模型，或等待上限重置。",
   "error.agent.backupModelsWorkspaceOnly":
     "现在没有备用模型可以接手：在 Windows 和 Linux 上，此智能体的备用模型不支持“仅工作区”。要现在继续，请在智能体设置中将权限改为“完全访问”，添加来自 Claude 或 ChatGPT 的备用模型，或等待上限重置。",
+  "error.agent.backupModelsProviderPaused":
+    "现在没有备用模型可以接手：一个备用模型的服务商连续多次启动失败。OpenBot 会再次尝试启动它。启动后，请重新发送你的消息。如果仍无法启动，请刷新服务商或等待重置。",
   "error.agent.taskLimitLocalOnly": "任务上限只能在运行该助手的电脑上设置。",
   "error.agent.localScriptsOff": "该助手不允许本地脚本。",
   "error.agent.localScriptsRateLimited":
@@ -219,6 +221,8 @@ export const messages = {
     "Claude 无法在这台电脑上使用沙盒，因此“仅工作区”对它不可用。请在助手设置中选择完全访问或其他服务商。",
   "error.agent.claudeSandboxBlocked":
     "“仅工作区”需要 Claude 沙盒，但 Claude 无法在这台电脑上启动它，所以助手的命令会失败。请在助手设置中选择完全访问或其他服务商。",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "有命令无法连接到另一台电脑。在“仅工作区”下，Claude 沙盒不允许命令直接连接其他电脑，例如通过 ssh 或连接数据库。要允许这些连接，请在助手设置中选择完全访问或其他服务商。",
   "error.agent.claudeModelRestricted": "你的组织不允许使用 {requested}，因此 Claude 使用 {effective}。",
   "error.agent.claudeSkillsBlocked":
     "你所在组织的 Claude 设置不允许此智能体在这台电脑上使用其技能。智能体仍可聊天并使用其他工具。",
