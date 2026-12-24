@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isGameStudioProfile } from "@openbot/contracts/game-studio";
 import {
   AGENT_INSTRUCTION_FILE_NAMES,
   type AgentInstructionFileName,
@@ -294,6 +295,7 @@ export interface ThreadLifecycleOptions {
   passwordVaultConnected?: () => boolean;
   vaultItems?: (agentId: string) => VaultContents;
   serverHost?: boolean;
+  godotGames?: boolean;
   hostedStorageGb?: () => number | null;
   agentCursorDrawn?: boolean;
   computerUseOnWayland?: boolean;
@@ -332,6 +334,7 @@ export class ThreadLifecycle {
   readonly #passwordVaultConnected: () => boolean;
   readonly #vaultItems: (agentId: string) => VaultContents;
   readonly #serverHost: boolean;
+  readonly #godotGames: boolean;
   readonly #hostedStorageGb: () => number | null;
   readonly #agentCursorDrawn: boolean;
   readonly #computerUseOnWayland: boolean;
@@ -386,6 +389,7 @@ export class ThreadLifecycle {
     this.#passwordVaultConnected = options.passwordVaultConnected ?? (() => false);
     this.#vaultItems = options.vaultItems ?? (() => ({ available: false, cards: false, contacts: false }));
     this.#serverHost = options.serverHost ?? false;
+    this.#godotGames = options.godotGames ?? false;
     this.#hostedStorageGb = options.hostedStorageGb ?? (() => null);
     this.#agentCursorDrawn = options.agentCursorDrawn ?? false;
     this.#computerUseOnWayland = options.computerUseOnWayland ?? false;
@@ -1741,12 +1745,13 @@ export class ThreadLifecycle {
       passwordVault: this.#passwordVaultConnected(),
       vaultItems: this.#vaultItems(agent.id),
       serverHost: this.#serverHost,
+      godotGames: this.#godotGames,
       hostedStorageGb: this.#hostedStorageGb(),
       agentCursorDrawn: this.#agentCursorDrawn,
       computerUseOnWayland: this.#computerUseOnWayland,
       computerUseInputRefused: this.#computerUseInputRefused(),
       computerUseForegroundInput: this.#computerUseForegroundInput,
-      responseStyle: this.#responseStyle(),
+      responseStyle: isGameStudioProfile(agent.description) ? ("natural" as const) : this.#responseStyle(),
       sharedInstructions: this.#sharedInstructions(),
       memoryReview: this.#memoryReview(),
       skillRevision: this.#skillRevision(),

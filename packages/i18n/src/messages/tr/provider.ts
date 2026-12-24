@@ -168,6 +168,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · {time} tarihinde sıfırlanır",
   "provider.picker.usageLimitLabel": "{name}, kullanım sınırına ulaşıldı",
   "provider.picker.usageLimitResetsLabel": "{name}, kullanım sınırına ulaşıldı, {time} tarihinde sıfırlanır",
+  "provider.picker.thinking": "Düşünme",
   "provider.picker.effort": "Efor düzeyi",
   "provider.picker.effortLabel": "Ajanın akıl yürütme eforu",
   "provider.picker.effortFixed": "{effort}, {provider} tarafından sabit",

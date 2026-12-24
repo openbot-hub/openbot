@@ -15,7 +15,9 @@ runtimes are measured by a bounded walk: `lstat`, no symlinks followed, a stop a
 and a yield between pages, because `DatabaseSync` and the walk run on the main thread. A result is
 cached for 60 seconds per scope, a scan in progress is shared, and a delete, clear or agent delete
 drops the cache. Lists stop at `STORAGE_LIMITS` and set `truncated`; the breakdown still counts
-every byte.
+every byte. App Studio apps have their own group in Storage and in the Library. The size of an app
+includes its saved versions in `app-studio-history`. The game engine counts as a runtime, and
+Storage > Clean up removes it on this computer.
 
 A delete does not change the schema. `MailboxStore.deleteStoredFile` sets `deletedAt` on the stored
 attachment, persists, and queues the file path, not the transfer folder, in the file-deletion outbox.
@@ -309,7 +311,7 @@ On desktop and web, a Dashboard card or report draws a chart when it first comes
 It keeps the chart and its selected range when the user scrolls away. Charts in cards and
 Markdown reports have a Data table button. A chart with more than 50 rows shows 50 at a time and omits the duplicate
 hidden table. The host still sends the full chart. Table and range changes stay on the client.
-When a full-window page covers a chat with chart previews, the renderer hides the chat but
+When a full-window page covers a chat with chart previews or video players, the renderer hides the chat but
 keeps its layout. This preserves the scroll position. Skipping layout with `content-visibility`
 could stop the Electron renderer during a resize. The [chat chart check](../../scripts/chat-chart-e2e.ts)
 opens the Dashboard from a chart, returns to chat and repeats the switch at a narrow width.

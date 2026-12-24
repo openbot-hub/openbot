@@ -64,6 +64,7 @@ const config: KnipConfig = {
         ".storybook/static-server.config.ts",
         "scripts/**/*.ts",
         "tools/**/*.ts",
+        "tools/app-studio/three-library.js",
         "src/renderer/stories/agent-template-card-e2e-page.ts",
         "src/renderer/stories/prototype-support.tsx",
       ],

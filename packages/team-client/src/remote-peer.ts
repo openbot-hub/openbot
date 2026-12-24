@@ -28,6 +28,7 @@ import {
   FILE_REQUEST_ID_CAPABILITY,
   hasTeamProtocolV10Lists,
   TEAM_BOOTSTRAP_CAPABILITIES,
+  TEAM_COMPUTER_ONLY_CAPABILITIES,
   TEAM_PROTOCOL_V2_CHANNELS,
   TEAM_PROTOCOL_V2_MAX_FILE_BYTES,
   TEAM_PROTOCOL_V10,
@@ -2514,6 +2515,7 @@ export function createRemoteTeamPeer(
     return [
       ...baseCapabilities.filter(
         (capability) =>
+          (options.clientKind === "web" || !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability)) &&
           (options.conditionalReads || capability !== CONDITIONAL_READ_CAPABILITY) &&
           (wireSavings || !WIRE_SAVINGS_CAPABILITIES.has(capability)) &&
           (checksConnection ||

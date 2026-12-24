@@ -159,6 +159,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · {time} 重置",
   "provider.picker.usageLimitLabel": "{name}，已達用量上限",
   "provider.picker.usageLimitResetsLabel": "{name}，已達用量上限，{time} 重置",
+  "provider.picker.thinking": "思考",
   "provider.picker.effort": "推理強度",
   "provider.picker.effortLabel": "助手的推理強度",
   "provider.picker.effortFixed": "{effort}（由 {provider} 固定）",

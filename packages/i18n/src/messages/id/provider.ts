@@ -153,6 +153,7 @@ export const messages = {
   "provider.picker.usageLimitResets": "{limit} · Direset {time}",
   "provider.picker.usageLimitLabel": "{name}, batas penggunaan tercapai",
   "provider.picker.usageLimitResetsLabel": "{name}, batas penggunaan tercapai, direset {time}",
+  "provider.picker.thinking": "Berpikir",
   "provider.picker.effort": "Upaya",
   "provider.picker.effortLabel": "Tingkat upaya penalaran agen",
   "provider.picker.effortFixed": "{effort}, ditetapkan oleh {provider}",

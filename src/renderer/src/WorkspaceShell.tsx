@@ -189,7 +189,10 @@ export function WorkspaceShell(props: {
   createEffect(
     () => {
       const server = activeServer();
-      if (usage.state.serverId === null || usage.state.view !== "library") return false;
+      if (usage.state.serverId === null) return false;
+      if (usage.state.view === "game-studio")
+        return (server?.kind === "local" || !!server?.compatibility?.hostAppVersion) && !usage.gameStudioAvailable();
+      if (usage.state.view !== "library") return false;
       return !!server?.compatibility?.hostAppVersion && !serverHasStorage(server);
     },
     (unsupported) => {

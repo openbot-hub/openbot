@@ -33,6 +33,14 @@ import type {
   ExtensionSignInRequests,
 } from "./extension-sign-in";
 import type { FollowUpPreferences } from "./follow-up-preferences";
+import type {
+  GameEngineStatus,
+  SaveGameAppResult,
+  StudioHistoryInput,
+  StudioHistoryResult,
+  StudioShareInput,
+  StudioShareResult,
+} from "./game-studio";
 import type { GoogleAppsLimitUpdate, GoogleAppsUsage } from "./google-apps-usage";
 import type {
   CreateHostedServerInput,
@@ -231,6 +239,7 @@ import type {
   VerifyEmailCodeInput,
 } from "./ipc-app-auth";
 import type { AppBehaviorPreference, AppBehaviorPreferenceChange } from "./ipc-app-behavior";
+import type { AppStudioSetting } from "./ipc-app-studio";
 import type {
   AgentApproval,
   ApprovalAutomationPreference,
@@ -1128,6 +1137,20 @@ export const IPC_ENDPOINTS = {
     stopGeminiLive: request<GeminiLiveStop, void>()("voice:stop-gemini-live"),
     geminiLiveEvent: event<GeminiLiveEvent>()("voice:gemini-live-event"),
   },
+  gameStudio: {
+    history: scopedRequest<StudioHistoryInput, StudioHistoryResult>()("game-studio:history"),
+    share: scopedRequest<StudioShareInput, StudioShareResult>()("game-studio:share"),
+    engine: request<undefined, GameEngineStatus>()("game-studio:engine"),
+    build: request<{ agentId: string }, void>()("game-studio:build"),
+    saveApp: request<{ agentId: string }, SaveGameAppResult>()("game-studio:save-app"),
+    engineStatus: event<GameEngineStatus>()("game-studio:engine-status"),
+    openWindow: request<ChatWindowTarget, void>()("game-studio:open-window"),
+    closeWindow: request<ChatWindowTarget, void>()("game-studio:close-window"),
+    listWindows: request<undefined, ChatWindowTarget[]>()("game-studio:list-windows"),
+    windowTargets: event<ChatWindowTarget[]>()("game-studio:window-targets"),
+    toggleFullScreen: request<undefined, void>()("game-studio:toggle-full-screen"),
+    fullScreen: event<boolean>()("game-studio:full-screen"),
+  },
   dynamicIsland: {
     getPreference: request<undefined, DynamicIslandPreference>()("dynamic-island:get-preference"),
     setPreference: request<SetDynamicIslandPreferenceInput, DynamicIslandPreference>()("dynamic-island:set-preference"),
@@ -1593,6 +1616,8 @@ export const IPC_ENDPOINTS = {
     setBackgroundCompaction: scopedRequest<boolean, BackgroundCompactionSetting, "required">()(
       "host-admin:set-background-compaction",
     ),
+    getAppStudio: scopedQuery<AppStudioSetting, "required">()("host-admin:get-app-studio"),
+    setAppStudio: scopedRequest<boolean, AppStudioSetting, "required">()("host-admin:set-app-studio"),
     getPromptSuggestions: scopedQuery<PromptSuggestionsSetting, "required">()("host-admin:get-prompt-suggestions"),
     setPromptSuggestions: scopedRequest<boolean, PromptSuggestionsSetting, "required">()(
       "host-admin:set-prompt-suggestions",
@@ -2492,6 +2517,8 @@ export const IPC_ENDPOINTS = {
     ),
     getRemovableRuntimes: request<undefined, RemovableRuntimes>()("storage:get-removable-runtimes"),
     removeRemovableRuntimes: request<undefined, RemovableRuntimes>()("storage:remove-removable-runtimes"),
+    getGameEngineBytes: request<undefined, number>()("storage:get-game-engine-bytes"),
+    removeGameEngine: request<undefined, number>()("storage:remove-game-engine"),
   },
   agentImport: {
     choose: scopedQuery<AgentImportPreview | null, "required">()("agent-import:choose"),
@@ -2602,6 +2629,7 @@ export const IPC_GROUP_PATHS = {
   providers: "",
   providerRuntimes: "providerRuntimes",
   voice: "voice",
+  gameStudio: "gameStudio",
   dynamicIsland: "dynamicIsland",
   browserDock: "browserDock",
   selectionSpeech: "selectionSpeech",

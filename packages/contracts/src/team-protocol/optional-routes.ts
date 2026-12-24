@@ -48,6 +48,7 @@ import { AGENT_UPDATE_CODECS } from "./agent-update-v1";
 import { AGENT_USAGE_LIMIT_CODECS } from "./agent-usage-limit-v1";
 import { AGENT_VOICES_CODECS } from "./agent-voices-v1";
 import { AGENT_WAITS_CODECS } from "./agent-waits-v1";
+import { APP_STUDIO_SETTING_CODECS } from "./app-studio-setting-v1";
 import { ATTENTION_QUEUE_CODECS } from "./attention-queue-v1";
 import { BACKGROUND_COMPACTION_CODECS } from "./background-compaction-v1";
 import { BACKGROUND_PROCESSES_CODECS } from "./background-processes-v1";
@@ -219,6 +220,8 @@ import { SPREADSHEET_CELLS_CODECS } from "./spreadsheet-cells-v1";
 import { STORAGE_CHANNEL_CODECS } from "./storage-channel-v1";
 import { STORAGE_DISK_CODECS } from "./storage-disk-v1";
 import { STORAGE_USER_FILES_CODECS } from "./storage-user-files-v1";
+import { STUDIO_HISTORY_CODEC, STUDIO_HISTORY_ROUTE } from "./studio-history-v1";
+import { STUDIO_SHARE_CODEC, STUDIO_SHARE_ROUTE } from "./studio-share-v1";
 import { T3_CODE_CODECS } from "./t3-code-v1";
 import { THREAD_MESSAGE_SEARCH_CODECS } from "./thread-message-search-v1";
 import { USAGE_CREDITS_CODECS } from "./usage-credits-v1";
@@ -343,6 +346,8 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...PUSH_NOTIFICATION_VOICE_CALL_CODECS,
   ...HOSTED_SITES_CODECS,
   ...WORKSPACE_DIRECTORY_CODECS,
+  [STUDIO_HISTORY_ROUTE, STUDIO_HISTORY_CODEC],
+  [STUDIO_SHARE_ROUTE, STUDIO_SHARE_CODEC],
   ...WORKSPACE_PATH_FIND_CODECS,
   ...SPREADSHEET_CELLS_CODECS,
   ...AGENT_HOST_SETTINGS_CODECS,
@@ -376,6 +381,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CONTEXT_COMPACTION_SIZES_CODECS,
   ...CACHE_EXPIRY_COMPACTION_CODECS,
   ...BACKGROUND_COMPACTION_CODECS,
+  ...APP_STUDIO_SETTING_CODECS,
   ...PROMPT_SUGGESTION_CODECS,
   ...MEDIA_APPROVAL_CREDITS_CODECS,
   ...GOOGLE_APPS_USAGE_CODECS,

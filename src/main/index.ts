@@ -78,6 +78,7 @@ import { tintDevelopmentIcon } from "./development-worktree-icon";
 import { removeDevinDesktopShellEnvironment } from "./devin-desktop-environment";
 import { stopStuckExitAfterLimit } from "./exit-watchdog";
 import { filePreviewPages } from "./file-preview-pages";
+import { GAME_ENGINE_SCHEME } from "./game-engine-protocol";
 import { watchGpuInfo } from "./gpu-compositing";
 import { hostAllowsTenantLaunch } from "./host-update-coordinator";
 import { hostedDiskRestoreProbe, takeHostedServerEnvironment } from "./hosted-server-bootstrap";
@@ -112,6 +113,7 @@ import { dynamicIslandIpcHandlers } from "./ipc/dynamic-island-handlers";
 import { emailIpcHandlers } from "./ipc/email-handlers";
 import { emailLinkIpcHandlers } from "./ipc/email-link-handlers";
 import { eventsIpcHandlers } from "./ipc/events-handlers";
+import { gameStudioIpcHandlers } from "./ipc/game-studio-handlers";
 import { githubConnectorIpcHandlers } from "./ipc/github-connector-handlers";
 import { hostAdminIpcHandlers } from "./ipc/host-admin-handlers";
 import { hostedServerIpcHandlers } from "./ipc/hosted-server-handlers";
@@ -168,6 +170,7 @@ import {
 } from "./linux-wayland-output";
 import { openLocalServerControl, takeLocalServerChildEnvironment } from "./local-server-child";
 import { hideMacDockWithoutWindow, setDockIcon } from "./mac-dock";
+import { configureMacGpu } from "./mac-gpu-recovery";
 import { MacHapticFeedback } from "./mac-haptic-feedback";
 import {
   BlockedWindowError,
@@ -492,6 +495,7 @@ const linuxGpuMode = configureLinuxGpu({
   server: hostedServer !== null || serverMode !== null,
   movedForSoftwareRendering,
 });
+configureMacGpu({ ownsInstance: hasSingleInstanceLock });
 if (hasSingleInstanceLock && movedForSoftwareRendering)
   logger.info(
     linuxGpuMode.hardwareAcceleration
@@ -531,6 +535,10 @@ protocol.registerSchemesAsPrivileged([
   {
     scheme: "openbot-remote-visual",
     privileges: { standard: true, secure: true },
+  },
+  {
+    scheme: GAME_ENGINE_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
   },
   {
     scheme: "openbot-video",
@@ -619,6 +627,7 @@ const {
   forwardVoiceLiveEvent,
   forwardGeminiLiveEvent,
   forwardSpeechModelStatus,
+  forwardGameEngineStatus,
   forwardVoiceServerSettings,
   forwardProviderRuntimeStatus,
   forwardGitHubConnectorStatus,
@@ -922,6 +931,7 @@ function registerIpcHandlers({
   claudeUserSetup,
   cacheExpiryCompaction,
   backgroundCompaction,
+  appStudio,
   promptSuggestions,
   voiceAudio,
   mediaApprovalCredits,
@@ -975,6 +985,7 @@ function registerIpcHandlers({
   voice,
   hostVoiceModel,
   hostSignalHome,
+  gameStudio,
   speech,
   voiceServer,
   geminiLive,
@@ -1046,6 +1057,19 @@ function registerIpcHandlers({
       trace,
       resources: resourceMonitor,
       startup,
+    }),
+    ...gameStudioIpcHandlers({
+      service,
+      engineStatus: gameStudio.engineStatus,
+      saveApp: gameStudio.saveApp,
+      remoteServers,
+      isGameWindow: (contents) => windowHolder.current?.webContents === contents || windows.isGameWindow(contents),
+      windows: {
+        targets: windows.gameWindowTargets,
+        open: windows.openGameWindow,
+        close: windows.closeGameWindow,
+        toggleFullScreen: windows.toggleGameFullScreen,
+      },
     }),
     ...dynamicIslandIpcHandlers({
       dynamicIsland,
@@ -1269,6 +1293,7 @@ function registerIpcHandlers({
       claudeUserSetup,
       cacheExpiryCompaction,
       backgroundCompaction,
+      appStudio,
       promptSuggestions,
       voiceAudio,
       mediaApprovalCredits,
@@ -1329,6 +1354,7 @@ function registerIpcHandlers({
       dashboardPages: dashboardPagesService,
       machine: machineAlerts,
       providerRuntimes,
+      gameEngine: gameStudio.engine,
       mailbox,
       remoteServers,
       getMainWindow: getDialogParent,
@@ -1814,6 +1840,7 @@ if (!hasSingleInstanceLock) {
         forwardVoiceModelStatus,
         forwardVoiceStreamTranscript,
         forwardSpeechModelStatus,
+        forwardGameEngineStatus,
         forwardVoiceServerSettings,
         forwardWorkflowNotice,
         forwardAccountCreditsChanged: () => forwardAgentEvent(LOCAL_SERVER_ID, { type: "openbot-credits-changed" }),

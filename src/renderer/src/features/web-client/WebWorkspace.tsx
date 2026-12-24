@@ -15,7 +15,6 @@ import {
   type AgentWaitsSnapshot,
   type AppInfo,
   type AvatarColor,
-  agentFastModeSettings,
   CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY,
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_PARALLEL_LIMIT_CAPABILITY,
@@ -28,11 +27,9 @@ import {
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
   decodeAgentDefaultsOverview,
-  decodeAgentFastModeSettings,
   decodeAgentHostSettings,
   decodeAgentNewChatSettings,
   decodeAgentPlanCardSettings,
-  decodeAgentSpeedSettings,
   decodeHostAgentLimit,
   decodeHostSignalHomeSettings,
   decodeHostTurnLimits,
@@ -58,7 +55,7 @@ import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/age
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
-import { AGENT_FAST_MODE_ROUTES } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
+import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
 import { AGENT_HOST_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
 import { AGENT_IMPORT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-import-v1";
 import { AGENT_IMPORT_V2_CAPABILITY } from "@openbot/contracts/team-protocol/agent-import-v2";
@@ -66,7 +63,7 @@ import { AGENT_NEW_CHAT_ROUTES } from "@openbot/contracts/team-protocol/agent-ne
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { AGENT_PLAN_CARD_ROUTES } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_SKILL_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
-import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
+import { AGENT_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { AGENT_THREAD_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_USAGE_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
@@ -186,6 +183,7 @@ import {
   getHostAgentAccess,
   getHostAgentMemoryLimit,
   getHostAgentSkillLimit,
+  getHostAppStudio,
   getHostAuditLog,
   getHostBackgroundCompaction,
   getHostBrowsingMemory,
@@ -218,6 +216,7 @@ import {
   setHostAgentAccess,
   setHostAgentMemoryLimit,
   setHostAgentSkillLimit,
+  setHostAppStudio,
   setHostBackgroundCompaction,
   setHostBrowsingMemory,
   setHostCacheExpiryCompaction,
@@ -329,6 +328,12 @@ import { createHostCreationDefault } from "../agents/host-creation-default";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
 import { createFollowUps } from "../follow-ups/FollowUps";
+import { createAppStudioSwitch } from "../game-studio/app-studio-switch";
+import { supportsGameStudio } from "../game-studio/game-studio-access";
+import { createGameStudioDrafts } from "../game-studio/game-studio-draft";
+import { type StudioSpeedPort, studioLimit } from "../game-studio/studio-project-port";
+import { readWebAgentSpeed, updateWebAgentSpeed } from "./web-agent-speed";
+import { webStudioProjectPort } from "./web-studio-project";
 import "katex/contrib/copy-tex";
 import "../../selection-copy";
 import type { CreationPreference } from "@openbot/ui/features/agents/agent-creation-model";
@@ -342,6 +347,7 @@ import {
   CrmScreen,
   DashboardScreen,
   EmailScreen,
+  GameStudioScreen,
   ScheduleView,
   ServerLibrary,
   ServerOnboarding,
@@ -450,6 +456,7 @@ import { createRemoteChatContent, RemoteChatContentProvider } from "../servers/r
 import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
 import type { HostAgentLimitCalls } from "../servers/ServerAgentLimitSetting";
 import type { AgentModelCalls, HostAgentDefaultsCalls } from "../servers/ServerAgentsSection";
+import type { HostAppStudioCalls } from "../servers/ServerAppStudioSetting";
 import type { HostServerAuditCalls } from "../servers/ServerAuditSection";
 import type { HostBackgroundCompactionCalls } from "../servers/ServerBackgroundCompactionSetting";
 import type { HostBrowsingMemoryCalls } from "../servers/ServerBrowsingMemorySetting";
@@ -605,7 +612,16 @@ async function reportedFailure(send: () => Promise<unknown>, options: PromptAnsw
   }
 }
 
-type HostPageView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
+type HostPageView =
+  | "usage"
+  | "schedule"
+  | "tasks"
+  | "workflows"
+  | "library"
+  | "game-studio"
+  | "crm"
+  | "email"
+  | "dashboard";
 
 type WebWorkspaceProps = {
   accountId: string;
@@ -1088,7 +1104,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       chatHistory.userOpens({ hostId, kind: "agent", id: agentId });
       await workspace.connect(host);
     }
-    if (workspace.state.host?.hostId === hostId && workspace.state.agents.some((agent) => agent.id === agentId)) {
+    if (workspace.state.host?.hostId !== hostId || openStudioProject(agentId)) return;
+    if (workspace.state.agents.some((agent) => agent.id === agentId)) {
       if (taskId !== undefined) agentThreads()?.tabs.open(agentId, taskId ?? MAIN_THREAD_ID);
       await select(agentId);
     }
@@ -1424,6 +1441,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     void select(agentId);
     setSettingsRequest({ agentId, nonce: Date.now(), routine: { routineId: routine.id, name: routine.name } });
   }
+  function studioSpeed(serverId: string): StudioSpeedPort | undefined {
+    const { capabilities } = workspace.state;
+    if (!capabilities.includes(AGENT_SPEED_CAPABILITY) && !capabilities.includes(AGENT_FAST_MODE_CAPABILITY)) return;
+    return {
+      read: (agentId) => readWebAgentSpeed(hostRequest(serverId), capabilities, agentId),
+      change: (agentId, fastMode, ultrafast) =>
+        updateWebAgentSpeed(hostRequest(serverId), capabilities, { agentId, fastMode, ultrafast }),
+    };
+  }
   const remoteAgentAdmin = createRemoteAgentAdmin(
     () => {
       const current = server();
@@ -1475,27 +1501,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           agentId,
           memory,
         }),
-      getAgentFastMode: workspace.state.capabilities.includes(AGENT_SPEED_CAPABILITY)
-        ? async (agentId, serverId) =>
-            agentFastModeSettings(
-              await hostRequest(serverId)("POST", AGENT_SPEED_ROUTES.settings, decodeAgentSpeedSettings, { agentId }),
-            )
-        : (agentId, serverId) =>
-            hostRequest(serverId)("POST", AGENT_FAST_MODE_ROUTES.settings, decodeAgentFastModeSettings, { agentId }),
-      updateAgentFastMode: async ({ agentId, fastMode, ultrafast }, serverId) => {
-        if (workspace.state.capabilities.includes(AGENT_SPEED_CAPABILITY))
-          return agentFastModeSettings(
-            await hostRequest(serverId)("POST", AGENT_SPEED_ROUTES.update, decodeAgentSpeedSettings, {
-              agentId,
-              speed: fastMode ? (ultrafast ? "ultrafast" : "fast") : "standard",
-            }),
-          );
-        if (ultrafast) throw new Error(t("error.agent.settingsLocalOnly"));
-        return hostRequest(serverId)("POST", AGENT_FAST_MODE_ROUTES.update, decodeAgentFastModeSettings, {
-          agentId,
-          fastMode,
-        });
-      },
+      getAgentFastMode: (agentId, serverId) =>
+        readWebAgentSpeed(hostRequest(serverId), workspace.state.capabilities, agentId),
+      updateAgentFastMode: (input, serverId) =>
+        updateWebAgentSpeed(hostRequest(serverId), workspace.state.capabilities, input),
       getAgentAdminSettings: (agentId, serverId) =>
         runTeamEffect(
           getAgentAdminSettings(hostRequest(serverId), agentId).pipe(Effect.mapError((error) => error.cause)),
@@ -1777,6 +1786,48 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return (button) => {
       const id = server()?.id;
       if (id) void openHostPage(id, "email", button);
+    };
+  }
+  const gameStudioHost = createMemo(() => workspace.state.host?.hostId);
+  const gameStudioDraft = createGameStudioDrafts(gameStudioHost, () => props.accountId);
+  const appStudio = createAppStudioSwitch({
+    server: () => {
+      const id = gameStudioHost();
+      return id === undefined ? undefined : { id, local: false, online: workspace.state.status === "online" };
+    },
+    calls: () => hostAppStudioCalls,
+  });
+  const gameStudioAllowed = () => appStudio.on() && supportsGameStudio(workspace.state.capabilities);
+  const gameStudioReady = (serverId: string) => createSupported() && gameStudioAllowed() && server()?.id === serverId;
+  const connectGameStudioProvider = () => (providerSettings() ? () => openProviderSettings(null) : undefined);
+  createEffect(
+    () => page() === "game-studio" && workspace.state.status === "online" && !gameStudioAllowed(),
+    (unsupported) => {
+      if (unsupported) setHostPage(null);
+    },
+  );
+  function openStudioProject(id: string): boolean {
+    if (!workspace.state.studioProjects.some((project) => project.id === id)) return false;
+    const hostId = gameStudioHost();
+    if (hostId && gameStudioAllowed()) {
+      gameStudioDraft().selectProject(id);
+      void openHostPage(hostId, "game-studio", null);
+    }
+    return true;
+  }
+  function playGameAction(): ((agentId: string) => void) | undefined {
+    const hostId = gameStudioHost();
+    if (!hostId || !gameStudioAllowed()) return undefined;
+    return (agentId) => {
+      gameStudioDraft().playProject(agentId);
+      void openHostPage(hostId, "game-studio", null);
+    };
+  }
+  function gameStudioRailAction(): ((button: HTMLElement) => void) | undefined {
+    if (!gameStudioAllowed()) return undefined;
+    return (button) => {
+      const id = server()?.id;
+      if (id) void openHostPage(id, "game-studio", button);
     };
   }
   const dashboardAllowed = () => workspace.state.capabilities.includes(DASHBOARD_CAPABILITY);
@@ -2169,7 +2220,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     onOpenStorage: (serverId) => void openServerSettings(serverId, null, "storage"),
   });
   const storageCalls: FilesPort = {
-    agent: { listAgents: () => workspace.listShownAgents() },
+    agent: { listAgents: () => workspace.listAgentsAndGames() },
     hostAdmin: machineCalls.hostAdmin,
     onFileTransfer: runtime.agent.onAttachmentDownload,
     onLibraryFoldersChanged: (_serverId, listener) =>
@@ -2485,6 +2536,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       runTeamEffect(
         setHostCacheExpiryCompaction(hostRequest(serverId), enabled).pipe(Effect.mapError((error) => error.cause)),
       ),
+  };
+  const hostAppStudioCalls: HostAppStudioCalls = {
+    getAppStudio: async (serverId) =>
+      runTeamEffect(getHostAppStudio(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
+    setAppStudio: async (enabled, serverId) =>
+      runTeamEffect(setHostAppStudio(hostRequest(serverId), enabled).pipe(Effect.mapError((error) => error.cause))),
   };
   const hostBackgroundCompactionCalls: HostBackgroundCompactionCalls = {
     getBackgroundCompaction: async (serverId) =>
@@ -2847,11 +2904,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const errorBanners = createTurnErrorBanners();
   const isMainThread = (agentId: string, threadId: string) =>
     workspace.state.agents.some((agent) => agent.id === agentId && agent.threadId === threadId);
+  const ownsSuggestion = (agentId: string, threadId: string) =>
+    isMainThread(agentId, threadId) ||
+    workspace.state.studioProjects.some((project) => project.id === agentId && project.threadId === threadId);
   const trackPromptSuggestion = createPromptSuggestionTracker(controller);
   onCleanup(
     workspace.onHostEvent((event) => {
       const serverId = server()?.id;
-      if (serverId) trackPromptSuggestion(event, serverId, isMainThread);
+      if (serverId) trackPromptSuggestion(event, serverId, ownsSuggestion);
       if (event.type === "turn-started") {
         if (serverId && isMainThread(event.agentId, event.threadId))
           errorBanners.noteTurnStarted(composerDraftKey({ agentId: event.agentId, serverId }));
@@ -3001,7 +3061,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       },
     ];
   });
-  const openProviderSettings = (trigger: HTMLElement) => {
+  const openProviderSettings = (trigger: HTMLElement | null) => {
     const current = server();
     if (current) void openServerSettings(current.id, trigger, "providers");
   };
@@ -3089,7 +3149,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
   );
   const sidebarActivity = createMemo(() => {
-    const agentThreads = new Map(workspace.state.agents.map((agent) => [agent.id, agent.threadId]));
+    const agentThreads = new Map(
+      [...workspace.state.agents, ...workspace.state.studioProjects].map((agent) => [agent.id, agent.threadId]),
+    );
     const inAgentThread = (item: { agentId: string; threadId?: string }) =>
       item.threadId !== undefined && agentThreads.get(item.agentId) === item.threadId;
     return {
@@ -3436,6 +3498,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       mutedAgentIds: muteSupported() ? mutedAgentIds(workspace.state.host?.hostId) : undefined,
     });
   });
+  const studioProjectStates = createMemo(() =>
+    computeSidebarAgentStates({
+      ...sidebarActivity(),
+      agentIds: workspace.state.studioProjects.map((project) => project.id),
+    }),
+  );
   createSideThreadWaitLoading({
     tasks: () => agentThreads()?.tasks,
     agents: () => workspace.state.agents,
@@ -3610,6 +3678,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     },
   );
   function select(id: string) {
+    if (openStudioProject(id)) return Promise.resolve();
     userOpensChat("agent", id);
     return openAgentChat(id);
   }
@@ -4036,6 +4105,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               onProviders={providersRailAction()}
               onCrm={crmRailAction()}
               onCrmConnectors={crmConnectorsAction()}
+              onGameStudio={gameStudioRailAction()}
               onEmail={emailRailAction()}
               emailNotice={emailNotice()}
               onDashboard={dashboardRailAction()}
@@ -4154,6 +4224,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     page() === "schedule" ||
                     page() === "workflows" ||
                     page() === "library" ||
+                    page() === "game-studio" ||
                     page() === "crm" ||
                     page() === "email" ||
                     page() === "dashboard"
@@ -4338,6 +4409,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 onOpenUrl={(url) => void openWebLink(url)}
                                 mediaSource={runtime.attachmentMedia}
                                 opensFiles={false}
+                                onPlayGame={playGameAction()}
                               />
                             </Loading>
                           )}
@@ -4375,6 +4447,40 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 pagesEnabled={dashboardPagesAllowed()}
                                 onOpenAgentChat={openDashboardAgentChat}
                                 modelPicker={dashboardModelChoice}
+                              />
+                            </Loading>
+                          )}
+                        </Show>
+                      </Match>
+                      <Match when={page() === "game-studio"}>
+                        <Show when={target().id} keyed>
+                          {(serverId) => (
+                            <Loading>
+                              <GameStudioScreen
+                                draft={gameStudioDraft()}
+                                ready={gameStudioReady(serverId)}
+                                models={models()}
+                                status={providerAdmin.status()}
+                                preference={creationPreference()}
+                                customProviders={providerSettings()?.customProviders}
+                                agentNames={workspace.profiles().map((agent) => agent.name)}
+                                runtime={runtime}
+                                create={(input) => workspace.runtime.createAgent(input)}
+                                projects={workspace.state.studioProjects}
+                                states={studioProjectStates()}
+                                port={webStudioProjectPort(
+                                  workspace,
+                                  mediaApproval,
+                                  (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
+                                  (id) =>
+                                    studioLimit(hostUsageLimits()?.usageLimits() ?? {}, id, () =>
+                                      usageLimitAskFor(workspace.state.studioProjects.find((agent) => agent.id === id)),
+                                    ),
+                                  () => studioSpeed(serverId),
+                                )}
+                                onConnect={connectGameStudioProvider()}
+                                server={server()}
+                                onCreated={workspace.rememberStudioProject}
                               />
                             </Loading>
                           )}
@@ -4862,6 +4968,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         storage={{
                           hostName: target().name,
                           calls: storageCalls,
+                          opensApps: gameStudioAllowed(),
                           onOpenAgent: (agentId) => {
                             serverSettings.setOpen(false);
                             setMobilePane("conversation");
@@ -4916,6 +5023,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         hostPromptCacheTtl={{ calls: hostPromptCacheTtlCalls }}
                         claudeUserSetup={{ calls: hostClaudeUserSetupCalls }}
                         promptSuggestions={{ calls: hostPromptSuggestionsCalls }}
+                        appStudio={{ calls: appStudio.setting }}
                         backgroundCompaction={{ calls: hostBackgroundCompactionCalls }}
                         voiceAudio={{ calls: hostVoiceAudioCalls }}
                         compactionSizes={{ calls: hostContextCompactionSizesCalls }}
@@ -4937,7 +5045,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                               ),
                             ),
                         }}
-                        serverAudit={{ calls: hostServerAuditCalls, listAgents: () => workspace.listShownAgents() }}
+                        serverAudit={{ calls: hostServerAuditCalls, listAgents: () => workspace.listAgentsAndGames() }}
                         agentDefaults={{
                           calls: hostAgentDefaultsCalls,
                           listAgents: listWebVoicedAgents,

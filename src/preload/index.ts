@@ -27,6 +27,7 @@ import {
   decodeAgentMemorySourceSettings,
   decodeAgentNewChatSettings,
   decodeAgentPlanCardSettings,
+  decodeAppStudioSetting,
   decodeBackgroundCompactionSetting,
   decodeBrowserProfileList,
   decodeBrowserProfileSummary,
@@ -54,6 +55,7 @@ import {
   decodeDashboardRefreshResult,
   decodeDashboardSnapshot,
   decodeFoundWorkspacePath,
+  decodeGameEngineBytes,
   decodeHermesImportPreview,
   decodeHermesImportResult,
   decodeHostAgentLimit,
@@ -413,6 +415,13 @@ import {
   decodeEmailTemplateResult,
   decodeEmailThread,
 } from "./email-decoding";
+import {
+  decodeGameEngineStatus,
+  decodeGameFullScreen,
+  decodeSaveGameApp,
+  decodeStudioHistory,
+  decodeStudioShare,
+} from "./game-studio-decoding";
 import { decodeHostReleaseStatusFromMain } from "./host-release-decoding";
 import { decodeMacAutomationResults } from "./mac-automation-decoding";
 import {
@@ -1067,6 +1076,20 @@ const openbotApi: OpenBotDesktopApi = {
     drag: decodeVoid,
     moved: decodeAgentDockOffset,
   }),
+  gameStudio: bridgeGroup(IPC_ENDPOINTS.gameStudio, {
+    history: decodeStudioHistory,
+    share: decodeStudioShare,
+    engine: decodeGameEngineStatus,
+    build: decodeVoid,
+    saveApp: decodeSaveGameApp,
+    engineStatus: decodeGameEngineStatus,
+    openWindow: decodeVoid,
+    closeWindow: decodeVoid,
+    listWindows: decodeChatWindowTargets,
+    windowTargets: decodeChatWindowTargets,
+    toggleFullScreen: decodeVoid,
+    fullScreen: decodeGameFullScreen,
+  }),
   dynamicIsland: bridgeGroup(IPC_ENDPOINTS.dynamicIsland, {
     getPreference: decodeDynamicIslandPreference,
     setPreference: decodeDynamicIslandPreference,
@@ -1678,7 +1701,9 @@ const openbotApi: OpenBotDesktopApi = {
     getCacheExpiryCompaction: decodeCacheExpiryCompactionSetting,
     setCacheExpiryCompaction: decodeCacheExpiryCompactionSetting,
     getBackgroundCompaction: decodeBackgroundCompactionSetting,
+    getAppStudio: decodeAppStudioSetting,
     setBackgroundCompaction: decodeBackgroundCompactionSetting,
+    setAppStudio: decodeAppStudioSetting,
     getPromptSuggestions: decodePromptSuggestionsSetting,
     setPromptSuggestions: decodePromptSuggestionsSetting,
     getVoiceAudio: decodeVoiceAudioSetting,
@@ -2098,6 +2123,8 @@ const openbotApi: OpenBotDesktopApi = {
     changeDashboardPages: decodeDashboardPageList,
     getRemovableRuntimes: decodeRemovableRuntimes,
     removeRemovableRuntimes: decodeRemovableRuntimes,
+    getGameEngineBytes: decodeGameEngineBytes,
+    removeGameEngine: decodeGameEngineBytes,
   }),
   remoteDesktop: bridgeGroup(IPC_ENDPOINTS.remoteDesktop, {
     checkSetup: decodeRemoteDesktopSetupFromMain,

@@ -13,6 +13,12 @@ import { sortConversationMessages } from "@openbot/contracts/conversation-order"
 import { CREDIT_MEDIA_PREFERRED_MODELS } from "@openbot/contracts/credit-media";
 import { developmentStartingModel } from "@openbot/contracts/development-defaults";
 import { type FeedbackFacts, feedbackSentIssue } from "@openbot/contracts/feedback";
+import {
+  isStudioProject,
+  type StudioHistoryInput,
+  type StudioShareInput,
+  type StudioShareResult,
+} from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentAccessLevel,
@@ -317,6 +323,8 @@ import {
   FinishCheckResult,
   finishCheckPrompt,
 } from "./agent/finish-check";
+import { type GameBuildHost, gameProject } from "./agent/game-build";
+import type { GamePlaytestHost } from "./agent/game-playtest";
 import { type GeminiLiveFetch, GeminiLiveVoice } from "./agent/gemini-live-voice";
 import { type AgentHostedSites, HostedSiteCoordinator } from "./agent/hosted-site-coordinator";
 import { ImageGenRuntime } from "./agent/image-gen-runtime";
@@ -435,6 +443,8 @@ import type { AgentSidebar, AgentSidebarUnpin } from "./agent/sidebar-tools";
 import type { SkillInstallSource, SkillLearner } from "./agent/skill-learning";
 import type { LocalSkillTools } from "./agent/skill-tools";
 import type { NewChatStart } from "./agent/start-new-chat-tool";
+import type { StudioShareHost } from "./agent/studio-share";
+import { openStudioStarter } from "./agent/studio-starter";
 import { TeammateQuestionRelay } from "./agent/teammate-question-relay";
 import {
   agentProviderAccount,
@@ -679,6 +689,8 @@ export interface AgentServiceOptions {
   prepareAgentWorkspace?: (agent: AgentSummary) => Effect.Effect<void, AgentLifecycleFailed>;
   hostedSites?: AgentHostedSites | null;
   visualPreview?: ChatVisualPreviewHost | null;
+  gamePlaytest?: GamePlaytestHost;
+  gameBuild?: GameBuildHost | undefined;
   remoteChatContent?: (() => boolean) | undefined;
   setCommitCoAuthor?: SetCommitCoAuthor | undefined;
   clearPictureBackground?: ((bytes: Uint8Array) => Uint8Array | null) | undefined;
@@ -718,6 +730,7 @@ export interface AgentServiceOptions {
   dashboard?: AgentDashboard | null;
   dashboardPages?: AgentDashboardPages | null;
   customWidgets?: AgentCustomWidgets | null;
+  studioShare?: StudioShareHost | null;
   credentials?: ProviderClientContext;
   offProviders?: readonly AgentProvider[];
   providerAccounts?: ProviderAccountStore;
@@ -776,6 +789,7 @@ export interface AgentServiceOptions {
   creditMedia?: CreditMediaGateway | null;
 }
 
+const GAME_BUILD_LIMIT = "4 minutes";
 const USER_SEND_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LIVE_VOICE_RELAYED_LIMIT = 50;
 const DELIVERY_MARK_LIMIT = 200;
@@ -922,6 +936,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #conversationSearch: ConversationSearchHandle;
   readonly #hiddenModels: AgentServiceOptions["hiddenModels"];
   readonly #sendsVoiceAudio: AgentServiceOptions["sendsVoiceAudio"];
+  readonly #gameBuild: AgentServiceOptions["gameBuild"];
   readonly #clearPictureBackground: AgentServiceOptions["clearPictureBackground"];
   readonly #providers: ProviderRuntime;
   readonly #providerUseChanges = Semaphore.makeUnsafe(1);
@@ -966,6 +981,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #dashboard: AgentDashboard | null;
   readonly #dashboardPages: AgentDashboardPages | null;
   readonly #customWidgets: AgentCustomWidgets | null;
+  readonly #studioShare: StudioShareHost | null;
   readonly #localSkillTools: (() => LocalSkillTools) | undefined;
   readonly #routineFlowTools: (() => RoutineFlowTools) | undefined;
   readonly #workflowTools: (() => WorkflowTools) | undefined;
@@ -1062,6 +1078,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#conversationSearch = options.conversationSearch ?? mainThreadConversationSearch(options.store.database);
     this.#hiddenModels = options.hiddenModels;
     this.#sendsVoiceAudio = options.sendsVoiceAudio;
+    this.#gameBuild = options.gameBuild;
     this.#clearPictureBackground = options.clearPictureBackground;
     const {
       store,
@@ -1081,6 +1098,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       dashboard = null,
       dashboardPages = null,
       customWidgets = null,
+      studioShare = null,
       credentials = NO_PROVIDER_CREDENTIALS,
       localSkillTools,
       routineFlowTools,
@@ -1152,6 +1170,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#dashboard = dashboard;
     this.#dashboardPages = dashboardPages;
     this.#customWidgets = customWidgets;
+    this.#studioShare = studioShare;
     this.#profileSave = new ProfileSave(store, {
       create: (input, configure, sender) =>
         this.createAgent(
@@ -2133,6 +2152,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         near: options.nearWallet?.ready() ?? false,
       }),
       serverHost: hostMemory !== null && hostMemory.host !== "computer",
+      godotGames: !!options.gameBuild?.godot,
       ...(options.hostedStorageGb ? { hostedStorageGb: options.hostedStorageGb } : {}),
       ...(options.agentCursorDrawn ? { agentCursorDrawn: true } : {}),
       ...(options.computerUseOnWayland ? { computerUseOnWayland: true } : {}),
@@ -2696,6 +2716,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         apiReference: options.apiReference ?? automaticApiReference,
         emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
+        prepareGame: (agent) => {
+          if (options.gameBuild)
+            Effect.runFork(options.gameBuild.prepare(gameProject(agent)).pipe(Effect.forkIn(this.#scope)));
+        },
+        runsSubagents: (agentId) => this.#turn.runsSubagents(agentId),
         redactMcp: (text) => this.#mcp.redact(text),
         tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
         hasMeetingTranscript: (threadId) => this.#meet?.hasTranscript(threadId) ?? false,
@@ -2924,6 +2949,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#threads.dropRefusedProviderSession(agentId, externalThreadId, failedTurnImages, refusedFiles),
         forgetRefusedFiles: (agentId, externalThreadId) => this.#threads.forgetRefusedFiles(agentId, externalThreadId),
         listAgents: () => this.listAgents(),
+        finishGame: (agent, messageId) => this.#finishGame(agent, messageId),
         redactMcp: (text) => this.#mcp.redact(text),
         redactMcpKeepingUnscanned: (text) => this.#mcp.redactKeepingUnscanned(text),
         modelTextMask: () => this.#mcp.modelTextMask(),
@@ -3156,6 +3182,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.chosenTimezone === undefined ? {} : { chosenTimezone: options.chosenTimezone }),
       ...(approvalAutomation === undefined ? {} : { approvalAutomation }),
       ...(options.visualPreview === undefined ? {} : { visualPreview: options.visualPreview }),
+      gamePlaytest: options.gamePlaytest,
+      gameBuild: options.gameBuild,
       ...(options.remoteChatContent === undefined ? {} : { remoteChatContent: options.remoteChatContent }),
       ...(options.setCommitCoAuthor === undefined ? {} : { setCommitCoAuthor: options.setCommitCoAuthor }),
       ...(options.screenCapture === undefined ? {} : { screenCapture: options.screenCapture }),
@@ -3317,6 +3345,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         }),
         storedActivity: () => this.#store.database.readLatestMessageTimes(new Date().toISOString()),
         turnUnfinished: (turnId) => this.#turn.turnStartedAt(turnId) !== null || this.#turn.isCompleting(turnId),
+        requestsBehindSelfStartedTurn: (agentId, turnId) => this.#turn.requestsBehindSelfStartedTurn(agentId, turnId),
         startedTask: (turnId) => this.#turn.startedTask(turnId),
         toolSucceeded: (turnId, tool, args) => this.#turn.toolSucceeded(turnId, tool, args),
         requestNoUpdate: (agentId, threadId, turnId, channelRun) =>
@@ -5211,20 +5240,30 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const result = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
         yield* this.#prepareAgentWorkspace(agent);
-        agent = yield* this.#assignNewAgentModel(agent, input, true);
+        agent = yield* this.#assignNewAgentModel(agent, input, !input.starter);
         if (configure) agent = yield* configure(agent);
         yield* this.#store
           .ensureThreadId(agent.id)
           .pipe(
             Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "create agent", cause: failure.cause })),
           );
-        if (input.quietStart) {
+        if (input.starter) {
+          yield* openStudioStarter(agent.workspacePath, input.starter).pipe(
+            Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "create agent", cause: failure.cause })),
+          );
+          if (this.#gameBuild)
+            yield* this.#gameBuild
+              .build(gameProject(agent))
+              .pipe(Effect.mapError((cause) => new AgentLifecycleFailed({ operation: "create agent", cause })));
+          yield* this.#store.studioHistory.save(agent.id, "after");
+        }
+        if (input.quietStart || input.starter) {
           if (idempotencyKey) this.#quietAgentCreates.set(idempotencyKey, { agentId: agent.id, createdAt: Date.now() });
           this.#emit({ type: "agents-changed", agents: this.listAgents() });
           return this.#store.get(agent.id) ?? agent;
         }
         yield* this.#sendUserMessage(
-          { agentId: agent.id, text: initialMessage, attachmentDraftIds: [] },
+          { agentId: agent.id, text: initialMessage, attachmentDraftIds: input.attachmentDraftIds ?? [] },
           sender,
           undefined,
           idempotencyKey,
@@ -5304,6 +5343,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 input.reasoningEffort && requested.model.supportedReasoningEfforts.includes(input.reasoningEffort)
                   ? input.reasoningEffort
                   : (development?.model ?? requested.model).defaultReasoningEffort,
+              ...(input.fastMode && requested.model.fastServiceTier
+                ? { fastMode: true, ultrafast: !!input.ultrafast && !!requested.model.ultrafastServiceTier }
+                : {}),
               ...(account ? { providerAccountId: account } : {}),
             });
           }
@@ -6631,6 +6673,58 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
+  studioHistory(input: StudioHistoryInput, access = { canRestore: true }) {
+    const { agentId } = input;
+    return this.#store.studioHistory.history(input, {
+      ...access,
+      busy: () => this.#studioBusy(agentId),
+    });
+  }
+
+  studioShare(input: StudioShareInput): Effect.Effect<StudioShareResult, { readonly cause: unknown }> {
+    const agent = this.#store.get(input.agentId);
+    if (!agent || !isStudioProject(agent) || !this.#studioShare) return Effect.succeed({ kind: "unavailable" });
+    if (input.kind === "share" && this.#studioBusy(agent.id))
+      return Effect.succeed({ kind: "refused", problem: "busy" });
+    return this.#studioShare.request(input, agent);
+  }
+
+  readonly finishStudioGame = Effect.fn("AgentService.finishStudioGame")(function* (
+    this: AgentService,
+    agentId: string,
+  ) {
+    const agent = this.#store.get(agentId);
+    if (agent && isStudioProject(agent) && !this.#studioBusy(agentId)) yield* this.#finishGame(agent);
+  }).bind(this);
+
+  readonly #finishGame = Effect.fn("AgentService.finishGame")(function* (
+    this: AgentService,
+    agent: AgentSummary,
+    messageId?: string,
+  ) {
+    if (this.#turn.runsSubagents(agent.id)) return;
+    const host = this.#gameBuild;
+    const project = gameProject(agent);
+    if (host && !host.ready(project)) {
+      yield* host.prepare(project);
+      if (this.#studioBusy(agent.id)) return;
+    }
+    const build = host?.ready(project)
+      ? host.build(project).pipe(Effect.timeout(GAME_BUILD_LIMIT), Effect.ignore)
+      : Effect.void;
+    yield* this.#store.studioHistory.save(agent.id, "after", messageId, build);
+  });
+
+  #studioBusy(agentId: string): boolean {
+    return (
+      this.#stopping ||
+      this.#removal.deleting().has(agentId) ||
+      this.#runtimeHandoverBusy(agentId) ||
+      this.#turn.runsSubagents(agentId) ||
+      this.#attention.hasAttentionFor(agentId)
+    );
+  }
+
   #runtimeHandoverBusy(agentId: string): boolean {
     const threadId = this.#store.get(agentId)?.threadId;
     if (this.#runsTurn(agentId) || this.#mailbox.hasStartedDelivery(agentId)) return true;
@@ -7540,6 +7634,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       Effect.tap(() => Effect.sync(() => this.followUps.reconcile())),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })),
       Effect.andThen(this.#removeAgentMemoryApps(agentId)),
+      Effect.andThen(this.#removeSharedStudioApp(agentId)),
+    );
+  }
+
+  #removeSharedStudioApp(agentId: string): Effect.Effect<void> {
+    return Effect.suspend(() => this.#studioShare?.removeAgent(agentId) ?? Effect.void).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("Could not remove the shared app of a deleted agent.", { agentId, error: failure.cause }),
+        ),
+      ),
     );
   }
 
@@ -10705,6 +10810,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#stopTurnCommands(agentId, { client: child.client, externalThreadId: child.threadId }, child.turnId),
           { discard: true },
         );
+      return true;
+    }
+    if (
+      !executionThreadId &&
+      !mayStop &&
+      agent.provider === "claude" &&
+      this.#turn.turnStartedAt(turnId) === null &&
+      this.#turn.runsSubagents(agentId, turnId)
+    ) {
+      yield* this.stopBackgroundWork(agentId);
       return true;
     }
     if (!mayStop && this.#turn.turnStartedAt(turnId) === null && !this.#turn.isCompleting(turnId)) {

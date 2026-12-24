@@ -158,6 +158,7 @@ export const messages = defineMessages("provider", {
   "provider.picker.usageLimitResets": "{limit} · Resets {time}",
   "provider.picker.usageLimitLabel": "{name}, usage limit reached",
   "provider.picker.usageLimitResetsLabel": "{name}, usage limit reached, resets {time}",
+  "provider.picker.thinking": "Thinking",
   "provider.picker.effort": "Effort",
   "provider.picker.effortLabel": "Agent reasoning effort",
   "provider.picker.effortFixed": "{effort}, set by {provider}",
