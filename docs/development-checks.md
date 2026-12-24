@@ -548,8 +548,8 @@ the errors of each file to the baseline. An error that two projects report count
 so an option stops new debt before the old debt is fixed. A lower count also fails until `--write`
 lowers the baseline: this keeps the baseline tight. The script never raises a count; a higher count
 is a hand edit that a reviewer sees. `--add=<option>` starts an option at its current counts.
-`scripts/debt-ratchet.ts` holds these rules. The run takes about 2 seconds with tsrs and 4 with
-`tsc`. When an option has no errors left, turn it on in `tsconfig.base.json` and remove it from the
+`scripts/debt-ratchet.ts` holds these rules. On a computer, the run uses one checker thread: it takes
+17 CPU-seconds, not 39, and about 5 seconds longer. CI uses all threads. When an option has no errors left, turn it on in `tsconfig.base.json` and remove it from the
 baseline. Do not name the script `typecheck:*`:
 `bun run typecheck` runs every script that matches that pattern.
 

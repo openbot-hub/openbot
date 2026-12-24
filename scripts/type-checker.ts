@@ -22,6 +22,10 @@ export function typeCheckerScript(): string {
   return join(packageFolder, tsrsPackage.bin.tsrs);
 }
 
+export function localTypeCheckerOptions(): string[] {
+  return process.env.CI || !hasTsrsBinary() ? [] : LOW_CPU_OPTIONS;
+}
+
 function runTypeChecker(args: string[]): number {
   const result = spawnSync(process.execPath, [typeCheckerScript(), ...args], { stdio: "inherit" });
   if (result.error) throw result.error;
