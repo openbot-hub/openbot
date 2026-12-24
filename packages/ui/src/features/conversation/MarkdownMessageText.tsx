@@ -518,6 +518,7 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
     },
     { equals: (previous, next) => previous?.kind === next?.kind && previous?.source === next?.source },
   );
+  const streamedIn = createMemo((earlier: boolean | undefined) => earlier === true || props.streaming);
   return (
     <Switch fallback={<CodeBlock block={block()} streaming={props.streaming} document={props.content.document} />}>
       <Match when={props.content.excerpt}>
@@ -535,6 +536,7 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
             kind={kind}
             document={props.content.document}
             streaming={props.streaming}
+            arriving={streamedIn()}
             onOpenLink={props.content.onOpenLink}
             remoteContent={props.content.remoteContent}
           />
