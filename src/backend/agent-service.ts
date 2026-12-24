@@ -6540,36 +6540,36 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #agentsWithPoolRoom(): string[] {
     const nowSeconds = Date.now() / 1000;
-    const known = new Map<string, string[]>();
-    const accountsWithRoom = (provider: AgentProvider, model: string) => {
+    const known = new Map<string, AgentModelChoice[]>();
+    const choicesWithRoom = (provider: AgentProvider, model: string) => {
       const key = `${provider}\n${model}`;
-      const accounts =
+      const choices =
         known.get(key) ??
         this.#providers
           .poolMembers(provider, model)
           .filter((member) => hasRoom(member, nowSeconds))
-          .map((member) => member.accountId);
-      known.set(key, accounts);
-      return accounts;
+          .map(
+            ({ accountId }): AgentModelChoice => ({
+              provider,
+              model,
+              ...(accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId }),
+            }),
+          )
+          .filter((choice) => this.#modelChoiceReady(choice));
+      known.set(key, choices);
+      return choices;
     };
-    return this.#store
-      .list()
+    return this.listAgents()
       .filter((agent) => {
-        const { provider, model } = agentModelChoice(agent);
-        return this.#pooled(agentModelChoice(agent)) && this.#canRunOn(agent, accountsWithRoom(provider, model));
+        const current = agentModelChoice(agent);
+        if (!this.#pooled(current)) return false;
+        const choices = choicesWithRoom(current.provider, current.model);
+        if (choices.length === 0) return false;
+        return this.#keepsPinnedAccount(agent)
+          ? choices.some((choice) => sameAgentModelChoice(choice, current))
+          : choices.some((choice) => !this.#usageLimitHolds(choice, agent.id));
       })
       .map((agent) => agent.id);
-  }
-
-  #canRunOn(agent: AgentSummary, accountIds: readonly string[]): boolean {
-    const { provider, model, providerAccountId = DEFAULT_PROVIDER_ACCOUNT_ID } = agentModelChoice(agent);
-    if (this.#keepsPinnedAccount(agent)) return accountIds.includes(providerAccountId);
-    return accountIds.some((accountId) =>
-      this.#usageLimitReady(
-        { provider, model, ...(accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId }) },
-        agent.id,
-      ),
-    );
   }
 
   #announcePoolRoom(): void {
@@ -6708,12 +6708,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #usageLimitReady(choice: AgentModelChoice, agentId: string | null): boolean {
+    return this.#modelChoiceReady(choice) && !this.#usageLimitHolds(choice, agentId);
+  }
+
+  #usageLimitHolds(choice: AgentModelChoice, agentId: string | null): boolean {
     const limit = usageLimitOf(choice);
-    return (
-      this.#modelChoiceReady(choice) &&
-      !this.#usageLimits.isLimited(limit) &&
-      !this.#usageLimits.isFailed(limit, agentId)
-    );
+    return this.#usageLimits.isLimited(limit) || this.#usageLimits.isFailed(limit, agentId);
   }
 
   #modelChoiceReady(choice: AgentModelChoice): boolean {
