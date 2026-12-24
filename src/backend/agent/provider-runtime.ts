@@ -52,7 +52,7 @@ import { classifyFailure } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope, Semaphore } from "effect";
 import { PARTIAL_LIST_RECHECK_MS } from "./../acp-flavor";
-import { geminiAccountWithoutModels } from "../acp-flavor-antigravity";
+import { geminiAccountWithoutModels, geminiRefusedAccount } from "../acp-flavor-antigravity";
 import { isOpenCodeInternalFailure, isOpenCodeStarting, OPENCODE_INTERNAL_FAILURE } from "./../acp-flavor-opencode";
 import { devinSignInPageRelayed, googleSignInByOpenBot, startAcpAuthentication } from "./../acp-sign-in";
 import {
@@ -310,11 +310,7 @@ function userMustFixStart(reason: string | null | undefined): reason is string {
 }
 
 function keepsStartReason(reason: string | null | undefined): reason is string {
-  return (
-    reason === sourceText("error.provider.opencodeLocalServiceBlocked") ||
-    reason === sourceText("error.provider.geminiModelsVerifyAccount") ||
-    reason === sourceText("error.provider.geminiModelsAccountRefused")
-  );
+  return reason === sourceText("error.provider.opencodeLocalServiceBlocked") || geminiRefusedAccount(reason);
 }
 function codexServiceUnreachableFailure(failure: ProviderOperationFailed): ProviderOperationFailed {
   logger.warn("A provider could not read its account.", {
@@ -1173,8 +1169,11 @@ export class ProviderRuntime implements ProviderPort {
       apartFrom === undefined
         ? this.#hooks.isProviderBusy(provider)
         : (this.#hooks.isProviderBusyApartFrom?.(provider, apartFrom) ?? this.#hooks.isProviderBusy(provider));
+    return busy || this.#providerChanging(provider);
+  }
+
+  #providerChanging(provider: AgentProvider): boolean {
     return (
-      busy ||
       this.#providerStarts.has(provider) ||
       this.#providerConnectionCommands.has(provider) ||
       this.isReplacingCli(provider) ||
@@ -2582,13 +2581,7 @@ export class ProviderRuntime implements ProviderPort {
     yield* accounts.remove(provider, accountId).pipe(toProviderOperationFailed);
     if (this.#ownSignedOut.has(provider) && !this.#runsWithoutOwnSignIn(provider)) {
       if (this.#hooks.isProviderBusy(provider)) yield* this.#restartWhenIdle(provider, false);
-      else
-        yield* this.#endSignedOutClient(
-          provider,
-          this.#disposals,
-          undefined,
-          this.#ownWithoutModels(provider) ?? undefined,
-        );
+      else yield* this.#endWithoutAccounts(provider, this.#cli.get(provider)?.version);
     }
     return this.status();
   }, Effect.uninterruptible).bind(this);
@@ -3484,8 +3477,10 @@ export class ProviderRuntime implements ProviderPort {
       yield* this.#releaseClient(provider, shared);
     }
     yield* this.ensureProvider(provider);
-    if (this.#ownWithoutModels(provider) && this.#usesOwnSignIn(agent))
-      yield* this.#readOwnModelsAgain(provider, agent.id);
+    if (this.#ownWithoutModels(provider) && this.#usesOwnSignIn(agent)) yield* this.#readOwnModelsAgain(provider);
+    const withoutModels = this.#ownWithoutModels(provider);
+    if (withoutModels && !geminiRefusedAccount(withoutModels) && this.#usesOwnSignIn(agent))
+      return yield* new ProviderOperationFailed({ cause: new Error(withoutModels) });
     if (this.#ownSignedOut.has(provider) && this.#usesOwnSignIn(agent))
       return yield* new ProviderOperationFailed({
         cause: new ProviderSignInError({
@@ -3584,11 +3579,10 @@ export class ProviderRuntime implements ProviderPort {
   readonly #readOwnModelsAgain = Effect.fn("ProviderRuntime.readOwnModelsAgain")(function* (
     this: ProviderRuntime,
     provider: AgentProvider,
-    agentId: string,
   ) {
     const shared = this.#clients.get(provider);
     const cli = this.#cli.get(provider);
-    if (cli && !this.#providerInUse(provider, agentId)) {
+    if (cli && !this.#providerChanging(provider)) {
       const candidate = yield* this.#authenticateClient(provider, cli, {
         startTimeoutMs: this.#longStartWaitMs(provider),
       }).pipe(
@@ -3604,9 +3598,10 @@ export class ProviderRuntime implements ProviderPort {
       if (candidate)
         yield* this.#activateProviderClient(provider, candidate.client, cli, candidate.account, {
           notifyReady: false,
+          keepsAgentProcesses: true,
           isCurrent: () => {
             const current = this.#clients.get(provider);
-            return (current === shared || current === candidate.client) && !this.#providerInUse(provider, agentId);
+            return (current === shared || current === candidate.client) && !this.#providerChanging(provider);
           },
         }).pipe(toProviderOperationFailed);
     }
@@ -4268,7 +4263,12 @@ export class ProviderRuntime implements ProviderPort {
     client: AgentClient,
     cli: AgentCliInfo,
     account: NonNullable<AccountReadResult["account"]>,
-    options: { isCurrent?: () => boolean; notifyReady?: boolean; disposals?: number } = {},
+    options: {
+      isCurrent?: () => boolean;
+      notifyReady?: boolean;
+      disposals?: number;
+      keepsAgentProcesses?: boolean;
+    } = {},
   ) {
     const disposals = options.disposals ?? this.#disposals;
     const disposed = () => this.#hooks.isStopping() || disposals !== this.#disposals;
@@ -4285,7 +4285,7 @@ export class ProviderRuntime implements ProviderPort {
         const previousAccount = this.#accounts.get(provider);
         const previousActivatedAt = this.#activatedAt.get(provider);
         const wasReleased = this.#released.delete(provider);
-        if (!wasReleased && previousClient !== client) this.#countActivation(provider);
+        if (!wasReleased && previousClient !== client && !options.keepsAgentProcesses) this.#countActivation(provider);
         this.#clients.set(provider, client);
         this.#compactionModes.set(provider, client.contextCompaction ?? "unsupported");
         if (previousClient !== client) this.#activatedAt.set(provider, Date.now());
@@ -4562,7 +4562,12 @@ export class ProviderRuntime implements ProviderPort {
     const result = yield* Effect.result(
       this.#authenticateClient(provider, earlier, { startTimeoutMs: this.#longStartWaitMs(provider) }),
     );
-    if (Result.isFailure(result) && result.failure.cause instanceof ProviderWithoutModelsError) return;
+    if (
+      Result.isFailure(result) &&
+      result.failure.cause instanceof ProviderWithoutModelsError &&
+      geminiRefusedAccount(result.failure.cause.message)
+    )
+      return;
     if (Result.isSuccess(result)) yield* result.success.client.stop().pipe(Effect.ignore);
     return yield* new ProviderOperationFailed({ cause: new Error(withoutModels) });
   }, Effect.uninterruptible);
@@ -4630,7 +4635,8 @@ export class ProviderRuntime implements ProviderPort {
           Effect.catch((failure) => {
             const cause = failure.cause;
             const ownAccountMissing =
-              cause instanceof ProviderWithoutModelsError ||
+              (cause instanceof ProviderWithoutModelsError &&
+                (this.#ownSignedOut.has(provider) || geminiRefusedAccount(cause.message))) ||
               (cause instanceof ProviderSignInError && cause.message === this.#noAccountMessage(provider));
             if (ownAccountMissing && this.#runsWithoutOwnSignIn(provider))
               return this.#restartWithoutOwnSignIn(provider, this.#disposals).pipe(
@@ -4638,7 +4644,7 @@ export class ProviderRuntime implements ProviderPort {
                 Effect.map(() => this.status()),
               );
             if (cause instanceof ProviderWithoutModelsError && this.#ownSignedOut.has(provider))
-              return this.#endSignedOutClient(provider, this.#disposals, cli?.version, cause.message).pipe(
+              return this.#endWithoutAccounts(provider, cli?.version, cause.message).pipe(
                 Effect.map(() => this.status()),
               );
             if (!(cause instanceof ProviderSignInError)) return Effect.fail(failure);
@@ -4694,6 +4700,20 @@ export class ProviderRuntime implements ProviderPort {
     this.#ownSignedOut.set(provider, reason);
     this.#setStatus({});
   }
+
+  readonly #endWithoutAccounts = Effect.fn("ProviderRuntime.endWithoutAccounts")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+    version: string | undefined,
+    withoutModels = this.#ownWithoutModels(provider),
+  ) {
+    const disposals = this.#disposals;
+    if (!withoutModels || geminiRefusedAccount(withoutModels))
+      return yield* this.#endSignedOutClient(provider, disposals, version, withoutModels ?? undefined);
+    yield* this.#stopProviderClient(provider).pipe(Effect.ignore);
+    if (disposals !== this.#disposals || this.#hooks.isStopping()) return;
+    yield* this.#startProvider(provider, { notifyReady: false, preserveCheckErrors: true }).pipe(Effect.ignore);
+  });
 
   readonly #endOwnSignIn = Effect.fn("ProviderRuntime.endOwnSignIn")(function* (
     this: ProviderRuntime,

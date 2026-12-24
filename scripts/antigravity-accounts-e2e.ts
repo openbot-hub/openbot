@@ -11,6 +11,7 @@ import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { ProviderSignInError } from "../src/backend/provider-client-effects";
 import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import { completeLines } from "./complete-lines";
 
@@ -246,6 +247,7 @@ interface Report {
     removed: { key: string | null; rows: number };
   };
   updateWithoutModels?: Record<string, UpdateWithoutModels>;
+  shortGoogleFailure?: ShortFailure;
 }
 
 interface UpdateWithoutModels {
@@ -263,6 +265,7 @@ interface UpdateWithoutModels {
   accountsAfterFailedSignIn: (string | undefined)[] | null;
   ownAgentAfterFailedSignIn: string | null;
   ownMessageAfterRefusedSignIn: string | null | undefined;
+  stateAfterRemoval: string | null | undefined;
   messageAfterRemoval: string | null | undefined;
   ownAgentAfterAccess: string | null;
 }
@@ -426,6 +429,7 @@ async function stop(runtime: ProviderRuntime): Promise<void> {
 }
 
 const REFUSED_LOG = "failed to get model config: rpc error: PERMISSION_DENIED (code 403): not eligible";
+const BUSY_LOG = "failed to get model config: rpc error: UNAVAILABLE (code 503): The service is currently unavailable.";
 const NETWORK_LOG = "failed to get model config: Post https://example.com: net/http: TLS handshake timeout";
 
 function failureText(exit: Exit.Exit<unknown, unknown>): string | null {
@@ -434,19 +438,7 @@ function failureText(exit: Exit.Exit<unknown, unknown>): string | null {
   return error instanceof Error && error.cause instanceof Error ? error.cause.message : String(error);
 }
 
-async function updateWithoutModels(
-  name: string,
-  options: {
-    versions: string[];
-    log: string;
-    addedAccount: boolean;
-    lostWhileRunning?: boolean;
-    removesAccount?: "idle" | "busy";
-    failsSignIn?: boolean;
-    restartsFirst?: boolean;
-    logAfterIdleStop?: string;
-  },
-): Promise<UpdateWithoutModels> {
+async function geminiFolders(name: string, options: { versions: string[]; log: string; addedAccount: boolean }) {
   const home = join(root, `${name}-gemini`);
   const token = JSON.stringify({
     token: { access_token: "a", token_type: "Bearer", refresh_token: "r", expiry: FAR_RESET },
@@ -465,6 +457,23 @@ async function updateWithoutModels(
   if (added) await signIn(accounts.home(added));
   const loseModels = (log = options.log) =>
     writeFile(withoutModels, JSON.stringify({ home, versions: options.versions, log }));
+  return { accounts, added, loseModels };
+}
+
+async function updateWithoutModels(
+  name: string,
+  options: {
+    versions: string[];
+    log: string;
+    addedAccount: boolean;
+    lostWhileRunning?: boolean;
+    removesAccount?: "idle" | "busy";
+    failsSignIn?: boolean;
+    restartsFirst?: boolean;
+    logAfterIdleStop?: string;
+  },
+): Promise<UpdateWithoutModels> {
+  const { accounts, added, loseModels } = await geminiFolders(name, options);
   if (!options.lostWhileRunning) await loseModels();
   const updated = createRuntime(await cli("1.6.1"), accounts, null);
   try {
@@ -530,8 +539,12 @@ async function updateWithoutModels(
       providerBusy = options.removesAccount === "busy";
       await runCauseEffect(updated.removeProviderAccount("antigravity", added.id));
       providerBusy = false;
-      await until("Gemini to stop without an account", async () => row()?.state === "sign-in-required");
+      await until("Gemini to stop without an account", async () => {
+        const state = row()?.state;
+        return state === "sign-in-required" || state === "error";
+      });
     }
+    const stateAfterRemoval = options.removesAccount ? row()?.state : null;
     const messageAfterRemoval = options.removesAccount ? row()?.message : null;
     await rm(withoutModels, { force: true });
     return {
@@ -549,12 +562,83 @@ async function updateWithoutModels(
       accountsAfterFailedSignIn,
       ownAgentAfterFailedSignIn,
       ownMessageAfterRefusedSignIn,
+      stateAfterRemoval,
       messageAfterRemoval,
       ownAgentAfterAccess: await start(),
     };
   } finally {
     await rm(withoutModels, { force: true });
     await stop(updated);
+  }
+}
+
+interface ShortFailure {
+  ownAfterRestart: string | null;
+  updateError: string | null;
+  version: string | null | undefined;
+  ownAfterUpdate: string | null;
+  duringFailure: string | null;
+  mayRetry: boolean;
+  afterFailure: string | null;
+  addedProcessKept: boolean;
+}
+
+async function shortGoogleFailure(): Promise<ShortFailure> {
+  const versions = ["1.6.1", "1.6.2"];
+  const { accounts, added, loseModels } = await geminiFolders("short", { versions, log: BUSY_LOG, addedAccount: true });
+  assert.ok(added);
+  const gemini = createRuntime(await cli("1.6.1"), accounts, null);
+  try {
+    const [own, team] = await Promise.all(
+      ["Own short", "Team short"].map((name) =>
+        runCauseEffect(agents.createAgent({ name, description: "", avatarSeed: "short", avatarHue: null })),
+      ),
+    );
+    assert.ok(own && team);
+    const start = () => Effect.runPromiseExit(gemini.ensureAgentClient({ ...own, provider: "antigravity" as const }));
+    const startTeam = () =>
+      runCauseEffect(
+        gemini.ensureAgentClient({ ...team, provider: "antigravity" as const, providerAccountId: added.id }),
+      );
+    assert.equal(failureText(await start()), null);
+    await loseModels();
+    await runCauseEffect(gemini.restartProviderWhenIdle("antigravity"));
+    await until("the failed restart", async () => !gemini.hasPendingOperation());
+    const ownAfterRestart = failureText(await start());
+    const newer = await cli("1.6.2");
+    const updateError = failureText(
+      await Effect.runPromiseExit(
+        gemini.updateProviderCli(
+          "antigravity",
+          () => Effect.succeed(newer),
+          new AbortController().signal,
+          () => undefined,
+        ),
+      ),
+    );
+    const version = gemini.status().providers?.find((row) => row.id === "antigravity")?.version;
+    const ownAfterUpdate = failureText(await start());
+    await runCauseEffect(gemini.releaseSharedProcess("antigravity"));
+    const teamProcess = await startTeam();
+    providerBusy = true;
+    const failed = await start();
+    const error = Exit.isFailure(failed) ? Cause.squash(failed.cause) : null;
+    await rm(withoutModels, { force: true });
+    const afterFailure = failureText(await start());
+    return {
+      ownAfterRestart,
+      updateError,
+      version,
+      ownAfterUpdate,
+      duringFailure: failureText(failed),
+      mayRetry: error instanceof Error && !(error.cause instanceof ProviderSignInError),
+      afterFailure,
+      addedProcessKept: (await startTeam()) === teamProcess && teamProcess.running,
+    };
+  } finally {
+    providerBusy = false;
+    await rm(withoutModels, { force: true });
+    await stop(gemini);
   }
 }
 
@@ -1125,7 +1209,7 @@ try {
   };
   assert.deepEqual(
     addedAccountLost,
-    { ...addedAccount, messageAfterRemoval: refused },
+    { ...addedAccount, stateAfterRemoval: "sign-in-required", messageAfterRemoval: refused },
     "the same result when the account loses its models while it runs",
   );
   assert.equal(failedSignIn.accountsAfterRestart?.[0], "signed-out", "a restart ends the first account only");
@@ -1157,9 +1241,38 @@ try {
     accountsAfterFailedSignIn: null,
     ownAgentAfterFailedSignIn: null,
     ownMessageAfterRefusedSignIn: null,
+    stateAfterRemoval: null,
     messageAfterRemoval: null,
     ownAgentAfterAccess: null,
   });
+  const noModels = sourceText("error.provider.geminiNoModels");
+  report.shortGoogleFailure = await shortGoogleFailure();
+  assert.deepEqual(
+    report.shortGoogleFailure,
+    {
+      ownAfterRestart: null,
+      updateError: sourceText("error.provider.cliUpdateFailed", { provider: "Gemini", reason: noModels }),
+      version: "1.6.1",
+      ownAfterUpdate: null,
+      duringFailure: noModels,
+      mayRetry: true,
+      afterFailure: null,
+      addedProcessKept: true,
+    },
+    "a short failure at Google does not sign out the first account",
+  );
+  for (const removesAccount of ["idle", "busy"] as const) {
+    const removed = await updateWithoutModels(`short-removal-${removesAccount}`, {
+      versions: both,
+      log: BUSY_LOG,
+      addedAccount: true,
+      removesAccount,
+    });
+    assert.equal(removed.updateError, null);
+    assert.equal(removed.stateAfterRemoval, "error", "routines do not wait for a sign-in that is not needed");
+    assert.equal(removed.messageAfterRemoval, noModels);
+    assert.equal(removed.ownAgentAfterAccess, null);
+  }
   const removedWhileBusy = await updateWithoutModels("busy-removal", {
     ...lost,
     addedAccount: true,

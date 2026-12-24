@@ -377,12 +377,15 @@ function antigravityNoModels(argv: readonly string[], process: { pid: number | n
   return sourceText("error.provider.geminiNoModels");
 }
 
-export function geminiAccountWithoutModels(reason: string | null | undefined): reason is string {
+export function geminiRefusedAccount(reason: string | null | undefined): boolean {
   return (
-    reason === sourceText("error.provider.geminiNoModels") ||
     reason === sourceText("error.provider.geminiModelsVerifyAccount") ||
     reason === sourceText("error.provider.geminiModelsAccountRefused")
   );
+}
+
+export function geminiAccountWithoutModels(reason: string | null | undefined): reason is string {
+  return reason === sourceText("error.provider.geminiNoModels") || geminiRefusedAccount(reason);
 }
 
 function antigravityLastPromptLog(
