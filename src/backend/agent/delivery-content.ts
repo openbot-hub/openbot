@@ -160,6 +160,7 @@ export interface DeliveryPromptSources {
   answeredRoutine?: AnsweredRoutine | null;
   liveVoice?: LiveVoiceRelayed | null;
   fromChrome?: boolean;
+  appChrome?: boolean;
   sendsVoiceAudio?: boolean;
   provider?: AgentProviderId;
   sharedComputers?: readonly ClientComputerInfo[];
@@ -740,6 +741,9 @@ function endedRunLines({ status, error, answer }: EndedRoutineRun): string[] {
   ];
 }
 
+const APP_CHROME_NOTE =
+  'The person\'s own Chrome is connected through the OpenBot extension. Use it only when this message asks for their own Chrome, or continues work in a Chrome tab that you opened: openbot_browser open with browser "chrome" opens a page there with their sign-ins, and they approve each new site in Chrome. For all other web work, use the OpenBot browser: call open without browser.';
+
 export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryPromptSources): DeliveryInputItem[] {
   const { delivery, managedAttachments } = context;
   const { agentNames, snapshot, referencedMessage } = sources;
@@ -1078,6 +1082,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   }
   if (notes.length) text = `${notes.join("\n\n")}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.fromChrome) text = `${FROM_CHROME_NOTE}\n\n${text}`;
+  if (sources.appChrome) text = `${APP_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && /https:\/\/meet\.google\.com\//iu.test(delivery.text))
     text = `${MEET_LINK_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.sharedComputers?.length)

@@ -4990,8 +4990,15 @@ export class OpenBotToolRouter {
     turnId: string,
     channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined = () => undefined,
   ): string[] {
+    return this.#requestersOf(this.#mailbox.findDeliveriesByTurn(agentId, turnId), channelPeople);
+  }
+
+  #requestersOf(
+    deliveries: readonly DeliveryContext[],
+    channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined = () => undefined,
+  ): string[] {
     const ids = new Set<string>();
-    for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
+    for (const { delivery } of deliveries) {
       if (delivery.sender.kind !== "user") continue;
       const sender = this.#mailbox.senderMember(delivery.messageId)?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
       for (const id of channelPeople(delivery.id) ?? [sender]) ids.add(id);
@@ -5013,14 +5020,23 @@ export class OpenBotToolRouter {
     return deliveries.length > 0 && deliveries.every(({ delivery }) => this.#sentHere(delivery.id));
   }
 
+  appChrome(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean {
+    const { requesters, fromApp } = this.#chromeTurnOf(agentId, threadId ?? agentId, deliveries);
+    return fromApp && requesters.some((requester) => Boolean(this.#clientBrowser?.tabs(requester)));
+  }
+
   #chromeTurn(agentId: string, turnId: string, threadId: string): ChromeTurn {
-    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    return this.#chromeTurnOf(agentId, threadId, this.#mailbox.findDeliveriesByTurn(agentId, turnId));
+  }
+
+  #chromeTurnOf(agentId: string, threadId: string, deliveries: readonly DeliveryContext[]): ChromeTurn {
     if (deliveries.some(({ delivery }) => this.#fromChrome(delivery.id)))
-      return { requesters: this.#turnRequesters(agentId, turnId, this.#channelPeople), fromApp: false };
-    const requesters =
-      this.#requestedInPersonChat(agentId, turnId, threadId) && !this.#mailbox.turnServesExternalChat(agentId, turnId)
-        ? this.#turnRequesters(agentId, turnId)
-        : [];
+      return { requesters: this.#requestersOf(deliveries, this.#channelPeople), fromApp: false };
+    const inPersonChat =
+      deliveries.every(
+        ({ delivery }) => delivery.sender.kind === "user" && this.#mailbox.messagingOrigin(delivery.id) === null,
+      ) && this.#isPersonChat(agentId, threadId);
+    const requesters = inPersonChat ? this.#requestersOf(deliveries) : [];
     return { requesters: requesters.length === 1 ? requesters : [], fromApp: true };
   }
 

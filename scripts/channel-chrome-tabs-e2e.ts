@@ -91,12 +91,12 @@ const answer = (message) => {
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       running.set(turnId, { threadId: params.threadId });
-      log({ event: "turn-start", turnId, hold: hold ? hold[1] : null });
+      log({ event: "turn-start", turnId, hold: hold ? hold[1] : null, text });
       if (!hold) setTimeout(() => finish(turnId, "completed"), 50);
       return;
     }
     case "turn/steer":
-      log({ event: "steer", turnId: params.expectedTurnId });
+      log({ event: "steer", turnId: params.expectedTurnId, text: (params.input || []).map((item) => item.text || "").join("\\n") });
       return write({ id: message.id, result: { turnId: params.expectedTurnId } });
     case "turn/interrupt":
       log({ event: "interrupt", turnId: params.turnId });
@@ -411,7 +411,11 @@ try {
     );
     return heldTurn(name);
   };
-  const reachesNoChrome = async (turnId: string) => {
+  const hasChromeNote = (turnId: string, event: "turn-start" | "steer" = "turn-start") =>
+    fakeEvents()
+      .findLast((entry) => entry.event === event && entry.turnId === turnId)
+      ?.text?.includes("only when this message asks for their own Chrome") === true;
+  const reachesNoChrome = async (turnId: string, event: "turn-start" | "steer" = "turn-start") => {
     const before = chromeCommands.length;
     const answers = [
       await listTabs(turnId),
@@ -421,6 +425,7 @@ try {
     const [listed = "", opened = "", read = ""] = answers;
     return {
       passed:
+        !hasChromeNote(turnId, event) &&
         saysNothing(listed) &&
         opened.includes("No Chrome tabs are shared in this turn") &&
         read.includes("No Chrome tabs are shared in this turn") &&
@@ -432,9 +437,15 @@ try {
   const panelTurn = await startChat("direct-panel", ANN, true);
   const personTabId = chromeTabId(await listTabs(panelTurn));
   assert.ok(personTabId.endsWith(":7"), "The side panel turn did not list the person's tab.");
+  assert.ok(!hasChromeNote(panelTurn), "The side panel turn got the note for the app.");
   await finishTurn(panelTurn);
 
   const appTurn = await startChat("direct-app", ANN);
+  check(
+    "each message from the app tells the agent before its first tool call when to use the person's Chrome",
+    hasChromeNote(appTurn),
+    fakeEvents().find((event) => event.event === "turn-start" && event.turnId === appTurn)?.text,
+  );
   const connected = await listTabs(appTurn);
   check(
     "a message from the app tells the agent that the person's Chrome is connected, with no title or address of their tabs",
@@ -527,13 +538,24 @@ try {
   const asked = await reachesNoChrome(askedTurn);
   check("a message from another agent reaches no Chrome", asked.passed, asked.answers);
   await finishTurn(askedTurn);
-  const queued = await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Also read the footer." }, BOB));
-  const [queuedDelivery] = queued.deliveries;
-  assert.ok(queuedDelivery, "Bob's message has no delivery.");
-  await runCauseEffect(
-    agents.steerQueuedMessage({ agentId: lead.id, deliveryId: queuedDelivery.id, expectedTurnId: askingTurn }),
+  const steerChat = async (person: Person) => {
+    const queued = await runCauseEffect(
+      agents.sendMessage({ agentId: lead.id, text: "Also read the footer." }, person),
+    );
+    const [delivery] = queued.deliveries;
+    assert.ok(delivery, `The message of ${person.name} has no delivery.`);
+    await runCauseEffect(
+      agents.steerQueuedMessage({ agentId: lead.id, deliveryId: delivery.id, expectedTurnId: askingTurn }),
+    );
+  };
+  await steerChat(ANN);
+  check(
+    "a message that the same person adds to the running turn carries the rule too",
+    hasChromeNote(askingTurn, "steer"),
+    fakeEvents().filter((event) => event.event === "steer"),
   );
-  const shared = await reachesNoChrome(askingTurn);
+  await steerChat(BOB);
+  const shared = await reachesNoChrome(askingTurn, "steer");
   check("an app turn that answers two people reaches no Chrome", shared.passed, shared.answers);
   await finishTurn(askingTurn);
 

@@ -1247,8 +1247,11 @@ The extension is a remote client, so no new data channel is necessary:
   side panel turns), until the tab closes or the host restarts, and the host checks each command against
   it. `list_tabs` says that the Chrome is connected and lists only those tabs: the titles and addresses of the
   person's other tabs do not go to the agent. For a tab that the person opened, the agent asks the
-  person to send the request from the side panel. The note tells the agent to use Chrome only when the
-  person asks for it; the OpenBot browser stays the default. The approvals in the extension are the same
+  person to send the request from the side panel. The prompt of each such message gets a note
+  (`APP_CHROME_NOTE`) while the extension shares tabs: Chrome is connected, and the agent uses it only when the
+  person asks for it. The OpenBot browser stays the default. Without the note, a Codex agent repeated its last
+  `open` with `browser: "chrome"` for unrelated sites, because only `list_tabs` gave the rule. The note and the
+  tools use the same check (`#chromeTurnOf`). The approvals in the extension are the same
   for each kind of turn. There is no protocol change, so a released extension works with it. A person
   with no connected extension gets the text of #16239, which does not name an extension.
 - **Channels and commands.** In a channel, the route passes `fromChrome` with the command, and only the first agent that gets the
