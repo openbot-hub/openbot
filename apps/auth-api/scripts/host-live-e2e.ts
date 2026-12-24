@@ -44,6 +44,7 @@ const READ_CASES = [
   { id: "expired-cache", kinds: ["account"], expected: 401 },
   { id: "idle-session", kinds: ["account"], expected: 503 },
 ] as const;
+const EXPIRY_SET_BY_PROBE: ReadonlySet<string> = new Set(["expired-session", "expired-cache", "idle-session"]);
 const OUTAGE_HOST = "outage-rotation";
 const DELETED_HOST = "outage-deletion";
 const UNREAD_HOST = "outage-unread";
@@ -124,7 +125,7 @@ function seedSql(): string {
   return [
     ...USERS.flatMap((userId) => [
       `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (${quote(userId)}, ${quote(`email:${userId}@example.test`)}, ${quote(`${userId}@example.test`)}, ${quote(userId)}, 1, 1);`,
-      `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at, revoked_at) VALUES (${quote(`auth-${userId}`)}, ${quote(userId)}, ${quote(tokenHash(sessionToken(userId)))}, ${FAR_FUTURE}, 1, ${Date.now()}, NULL);`,
+      `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at, revoked_at) VALUES (${quote(`auth-${userId}`)}, ${quote(userId)}, ${quote(tokenHash(sessionToken(userId)))}, ${EXPIRY_SET_BY_PROBE.has(userId) ? 0 : FAR_FUTURE}, 1, ${Date.now()}, NULL);`,
     ]),
     `INSERT INTO remote_hosts(host_id, owner_user_id, name, machine_token_hash, device_public_key, auth_epoch, created_at, updated_at) VALUES (${quote(HOST_ID)}, 'alice', ${quote(HOST_ID)}, ${quote(tokenHash(MACHINE_TOKEN))}, 'host-presence-device-key', 1, 1, 1);`,
     ...[...PUSH_HOSTS, ...PROBE_IDS.map((id) => [id, readToken(id)] as const)].map(
