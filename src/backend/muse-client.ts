@@ -36,7 +36,9 @@ import {
   isInheritedProfileValue,
   mcpModelTextValues,
   mcpSecretValues,
+  mcpShownInPaths,
   mcpShownServerOrigins,
+  mcpValueNames,
   redactMcpModelText,
   redactMcpValues,
 } from "./mcp-redaction";
@@ -502,6 +504,12 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
     return withJsonForms([...this.#ownSecrets(), ...mcpValues, ...mcpModelTextValues(configs)]);
   }
 
+  #shownInPaths(): Set<string> {
+    const configs = this.#options.mcpServers?.() ?? [];
+    const ownNames = { plain: new Set<string>(), secret: this.#ownSecrets() };
+    return new Set(withJsonForms([...mcpShownInPaths(mcpValueNames(configs), ownNames)]));
+  }
+
   #ownSecrets(): Set<string> {
     const key = this.#options.apiKey();
     if (key) this.#secrets.add(key);
@@ -833,7 +841,8 @@ export class MuseAgentClient extends EventEmitter<ClientEvents> implements Agent
         return { values, text: (value) => this.#redact(value, values) };
       }
       const values = this.#modelTextValues();
-      return { values, text: (value) => redactMcpModelText(value, values) };
+      const shownInPaths = this.#shownInPaths();
+      return { values, text: (value) => redactMcpModelText(value, values, shownInPaths) };
     };
   }
 

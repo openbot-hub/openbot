@@ -5,6 +5,7 @@ import {
   type ConversationMessage,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
+import { MASKED_VALUE } from "@openbot/contracts/masked-text";
 import { Duration, Effect } from "effect";
 import { generatedMediaKind } from "./agent/image-generation";
 import { isHostNoteId } from "./agent/prompts";
@@ -91,6 +92,7 @@ export interface ProviderHistoryImportInput {
   findDelivery(deliveryId: string): DeliveryContext | null;
   findMessageDelivery(messageId: string): DeliveryContext | null;
   redactModelText(text: string): string;
+  redactModelTextInPaths?(text: string): string;
   quietRoutineDelivery(deliveryId: string): boolean;
   quietTeammateThread?: boolean;
   continuesQuietRun?(delivery: DeliveryContext["delivery"]): boolean;
@@ -366,9 +368,8 @@ function importCompletedTurn(
           input.findMessageDelivery,
         ),
       };
-      const pageMessages = (keep === null ? partial.messages : partial.messages.flatMap(keep)).map((message) =>
-        maskedReply(toLiveTurn(message), input.redactModelText),
-      );
+      const providerMessages = (keep === null ? partial.messages : partial.messages.flatMap(keep)).map(toLiveTurn);
+      const pageMessages = providerMessages.map((message) => maskedReply(message, input.redactModelText));
       const first = page[0];
       const prompt = pageMessages[0];
       if (
@@ -384,7 +385,10 @@ function importCompletedTurn(
       let reconciled = pageMessages;
       if (input.provider === "claude") {
         const previous = readStoredTurnMessages(input.database, input.publicThreadId, liveTurnId, pageMessages);
-        reconciled = mergeProviderHistoryMessages(previous, pageMessages, input.provider);
+        const pathMasked = input.redactModelTextInPaths
+          ? repliesStoredWithMaskedPaths(previous, pageMessages, providerMessages, input.redactModelTextInPaths)
+          : pageMessages;
+        reconciled = mergeProviderHistoryMessages(previous, pathMasked, input.provider);
       }
       yield* providerSync(() =>
         input.database.importProviderHistoryMessages({
@@ -431,6 +435,25 @@ function compactTurn(
 
 function maskedReply(message: ConversationMessage, redact: (text: string) => string): ConversationMessage {
   return message.author === "assistant" && message.text ? { ...message, text: redact(message.text) } : message;
+}
+
+function repliesStoredWithMaskedPaths(
+  stored: readonly ConversationMessage[],
+  imported: readonly ConversationMessage[],
+  original: readonly ConversationMessage[],
+  redactInPaths: (text: string) => string,
+): readonly ConversationMessage[] {
+  const maskedTexts = stored
+    .filter((message) => message.author === "assistant" && message.text.includes(MASKED_VALUE))
+    .map((message) => message.text);
+  if (maskedTexts.length === 0) return imported;
+  const pathMasked = new Map(original.map((message) => [message.id, maskedReply(message, redactInPaths)]));
+  const isStored = imported.some((message) => {
+    const text = pathMasked.get(message.id)?.text;
+    if (!text || text === message.text) return false;
+    return maskedTexts.some((storedText) => storedText.includes(text) || text.startsWith(storedText));
+  });
+  return isStored ? imported.map((message) => pathMasked.get(message.id) ?? message) : imported;
 }
 
 type RoutineTurnAnswers = "none" | "answered" | "image" | "quiet" | "replied";

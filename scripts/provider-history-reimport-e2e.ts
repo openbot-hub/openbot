@@ -8,6 +8,7 @@ import {
   type QueueDelivery,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
+import { MASKED_VALUE } from "@openbot/contracts/masked-text";
 import { redactPostText } from "@openbot/logging";
 import { Duration, Effect } from "effect";
 import { AgentStore } from "../src/backend/agent-store";
@@ -25,6 +26,7 @@ import {
   retiredSessionNeedsHistoryRead,
 } from "../src/backend/provider-history-import";
 
+const APP_FOLDER = "Contoso2026";
 const REPORT_NAME = "provider-history-reimport-report.json";
 const SENTINEL_TIME = "1970-01-01T00:00:00.000Z";
 const QUIET_DELIVERY_ID = "quiet-routine-delivery";
@@ -208,6 +210,7 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
                                 : null,
           findMessageDelivery: () => null,
           redactModelText: redactPostText,
+          redactModelTextInPaths: (text) => redactPostText(text).replaceAll(APP_FOLDER, MASKED_VALUE),
           quietRoutineDelivery: (deliveryId) => deliveryId === QUIET_DELIVERY_ID || deliveryId === FAILED_DELIVERY_ID,
           quietTeammateThread: true,
           skippableTaskReport: (deliveryId) => deliveryId === TASK_REPORT_DELIVERY_ID,
@@ -700,6 +703,40 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
     const afterWelcome = database.readConversation(agentId, threadId).messages;
     const welcomeMessages = afterWelcome.filter((message) => message.turnId === welcomeTurn);
 
+    const pathReply = `Open [the plan](/home/dev/${APP_FOLDER}/plan.md).`;
+    const maskedPathReply = pathReply.replace(APP_FOLDER, MASKED_VALUE);
+    const importPathReply = async (turnId: string, startedAt: number, storedText: string) => {
+      database.persistConversationChanges({
+        agentId,
+        threadId,
+        activeTurnId: null,
+        changedMessages: [
+          {
+            id: `${turnId}:assistant`,
+            turnId,
+            author: "assistant",
+            text: storedText,
+            createdAt: new Date(startedAt * 1_000).toISOString(),
+            status: "completed",
+            itemType: "agentMessage",
+          },
+        ],
+        eventType: "turn.completed",
+      });
+      await runImport(`${turnId}-session`, "claude", [
+        {
+          ...turn(turnId, startedAt),
+          items: [{ type: "agentMessage", id: `${turnId}-answer`, text: pathReply, status: "completed" }],
+        },
+      ]);
+      return database
+        .readConversation(agentId, threadId)
+        .messages.filter((message) => message.turnId === turnId)
+        .map((message) => message.text);
+    };
+    const maskedPathReplies = await importPathReply("claude-masked-path-turn", 17, maskedPathReply);
+    const shownPathReplies = await importPathReply("claude-shown-path-turn", 18, pathReply);
+
     const report: Report = {
       schemaVersion: 1,
       generatedAt: new Date().toISOString(),
@@ -747,6 +784,8 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
               message.id === id && message.text === welcomeText && message.itemType !== AGENT_WELCOME_ITEM_TYPE,
           ),
         ),
+        replyWithMaskedPathStaysOnce: maskedPathReplies.length === 1 && maskedPathReplies[0] === maskedPathReply,
+        replyWithShownPathStaysOnce: shownPathReplies.length === 1 && shownPathReplies[0] === pathReply,
         firstImportsEveryTurn: first.turns === codexHistory.length && messagesAfterFirst.length === 6,
         repeatImportsNoTurn: repeat.turns === 0 && repeat.messages === 0,
         repeatWritesNoStagedRow: repeatWroteNoRow,

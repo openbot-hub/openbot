@@ -75,6 +75,7 @@ export interface BootRecoveryHooks {
   startInProgress(deliveryId: string): boolean;
   quietRoutineDelivery(deliveryId: string): boolean;
   redactModelText(text: string): string;
+  redactModelTextInPaths(text: string): string;
   quietRunDelivery(deliveryId: string): boolean;
   isRoutineThread(threadId: string): boolean;
   emitError(code: string, error: unknown, agentId?: string): void;
@@ -915,6 +916,7 @@ export class BootRecovery {
       findDelivery: (deliveryId) => this.#mailbox.deliveryForProviderMessage(agentId, deliveryId),
       findMessageDelivery: (messageId) => this.#mailbox.deliveryForMessage(messageId, agentId),
       redactModelText: (text) => this.#hooks.redactModelText(text),
+      redactModelTextInPaths: (text) => this.#hooks.redactModelTextInPaths(text),
       quietRoutineDelivery: (deliveryId) => this.#hooks.quietRoutineDelivery(deliveryId),
       quietTeammateThread:
         !this.#conversation.isExecutionThread(publicThreadId) || this.#hooks.isRoutineThread(publicThreadId),

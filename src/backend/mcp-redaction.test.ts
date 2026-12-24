@@ -6,7 +6,15 @@ import { redactText, registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { McpHandoffLog } from "./mcp-handoff-log";
-import { mcpModelTextValues, mcpSecretValues, redactMcpModelText, redactMcpRecord } from "./mcp-redaction";
+import {
+  mcpModelTextValues,
+  mcpSecretValues,
+  mcpShownInPaths,
+  mcpValueNames,
+  redactMcpModelText,
+  redactMcpRecord,
+  redactMcpValues,
+} from "./mcp-redaction";
 import { piCustomEndpointSecrets } from "./pi-custom-endpoints";
 import { createPiMcpExtension } from "./pi-mcp";
 
@@ -59,6 +67,131 @@ describe("redactMcpModelText", () => {
 
   it("ends the reply mask when an app value that starts with an emoji is inside a word", () => {
     expect(redactMcpModelText("x🔑abcd and 🔑abcd", ["🔑abcd"])).toBe("x🔑abcd and •••");
+  });
+});
+
+describe("app values in local file paths (#26939)", () => {
+  const app = (env: McpServerConfig["env"], url = ""): McpServerConfig => ({
+    id: "notes",
+    name: "Notes",
+    transport: url ? "http" : "stdio",
+    enabled: true,
+    command: "npx",
+    args: [],
+    env,
+    envPassthrough: [],
+    workingDirectory: "",
+    url,
+    headers: [],
+  });
+  const plain = (...values: string[]) => app(values.map((value, index) => ({ key: `SETTING_${index}`, value })));
+  const reply = (text: string, ...configs: McpServerConfig[]) =>
+    redactMcpModelText(text, mcpModelTextValues(configs), mcpShownInPaths(mcpValueNames(configs)));
+
+  it("keeps a full folder or file name in each form of a local path", () => {
+    for (const text of [
+      "[note](D:\\Projects\\Contoso2026\\plan.md)",
+      "[note](<D:/Projects/Contoso2026/My plan.md>)",
+      "[D:\\Contoso2026\\plan.md](D:\\Contoso2026\\plan.md)",
+      "[note](D:\\My files\\Projects (2025)\\Contoso2026\\plan.md)",
+      "Open `D:\\My files\\Contoso2026\\plan.md` now",
+      "Saved in D:\\Projects\\Contoso2026.",
+      "[note](/Users/Contoso2026/AGENTS.md) and ~/Contoso2026/a.md",
+      "[note](file:///D:/Projects/Contoso2026/plan.md)",
+      "\\\\server\\share\\Contoso2026\\plan.md",
+      "| D:\\Contoso2026 |\n**/home/dev/Contoso2026**",
+      "`D:\\My - files\\Contoso2026\\a.md` and `/home/dev/My docs v1.2 final/Contoso2026/a.md:12`",
+      "保存到：/home/dev/Contoso2026/a.md，已完成。D:\\Contoso2026\\a.md",
+    ])
+      expect(reply(text, plain("Contoso2026"))).toBe(text);
+  });
+
+  it("keeps an app value that is the start of the path", () => {
+    expect(reply("[a](D:\\Notes\\a.md) in D:\\Notes", plain("D:\\Notes"))).toBe("[a](D:\\Notes\\a.md) in D:\\Notes");
+    expect(reply("[a](/Users/anna/vault/n.md)", plain("/Users/anna/vault", "anna"))).toBe(
+      "[a](/Users/anna/vault/n.md)",
+    );
+  });
+
+  it("keeps a file name before a line number", () => {
+    for (const text of ["[a](/home/dev/plan.md:12)", "[a](/home/dev/plan.md#L12-L20)", "`/home/dev/plan.md:12:4`"])
+      expect(reply(text, plain("plan.md"))).toBe(text);
+  });
+
+  it("masks the same value alone, in a web address, in a relative path and in a command", () => {
+    const pin = plain("1234567");
+    for (const [text, masked] of [
+      ["The PIN is 1234567.", "The PIN is •••."],
+      ["See D:\\Notes and 1234567", "See D:\\Notes and •••"],
+      ["https://example.com/home/1234567/a", "https://example.com/home/•••/a"],
+      ["[a](https://example.com/home/1234567)", "[a](https://example.com/home/•••)"],
+      ["example.com/home/1234567", "example.com/home/•••"],
+      ["host:/home/1234567 and ?dir=/home/1234567", "host:/home/••• and ?dir=/home/•••"],
+      ["POST /hooks/1234567 or files/1234567/a.md", "POST /hooks/••• or files/•••/a.md"],
+      ["`/usr/bin/unlock 1234567`", "`/usr/bin/unlock •••`"],
+      ["`/home/dev/run.sh x/1234567/y`", "`/home/dev/run.sh x/•••/y`"],
+      ["`/home/dev/run --pin x/1234567/y`", "`/home/dev/run --pin x/•••/y`"],
+      ["`/home/dev/run x/1234567/y`", "`/home/dev/run x/•••/y`"],
+      ["`/home/dev/run curl /1234567/a.md`", "`/home/dev/run curl /•••/a.md`"],
+      ["`/home/dev/run https://e.com/1234567/a.md`", "`/home/dev/run https://e.com/•••/a.md`"],
+      ["[a](/home/dev/run https://e.com/1234567)", "[a](/home/dev/run https://e.com/•••)"],
+      ["[a](<D:\\x https://e.com/1234567>)", "[a](<D:\\x https://e.com/•••>)"],
+      ["[a](D:\\Notes 1234567", "[a](D:\\Notes •••"],
+      ["`D:\\Notes x\\1234567\\y", "`D:\\Notes x\\•••\\y"],
+      ["D:\\code 1234567\\a.md", "D:\\code •••\\a.md"],
+      ["`D:\\code 1234567\\a.md`", "`D:\\code •••\\a.md`"],
+    ] as const)
+      expect(reply(text, pin)).toBe(masked);
+  });
+
+  it("masks a secret value, a saved secret and a known key format in a path", () => {
+    registerSecretValue("Harbor-7731");
+    const text = "[a](D:\\Contoso2026\\a.md)";
+    const secret = app([{ key: "NOTES_TOKEN", value: "Contoso2026" }]);
+    expect(reply(text, secret)).toBe("[a](D:\\•••\\a.md)");
+    expect(reply(text, plain("Contoso2026"), secret)).toBe("[a](D:\\•••\\a.md)");
+    expect(reply(text, plain("Contoso2026"), app([], "https://mcp.example/mcp?Contoso2026"))).toBe(
+      "[a](D:\\•••\\a.md)",
+    );
+    expect(reply("[a](D:\\Harbor-7731\\a.md)", plain("Harbor-7731"))).toBe("[a](D:\\[redacted]\\a.md)");
+    expect(reply("D:\\sk-ant-api03-abcdefghijkl\\a.md", plain("sk-ant-api03-abcdefghijkl"))).toBe(
+      "D:\\[redacted]\\a.md",
+    );
+  });
+
+  it("masks a value that an app address has as a query parameter", () => {
+    const reads = (folder: string, query: string) =>
+      reply(`[a](D:\\${folder}\\a.md)`, plain(folder), app([], `https://mcp.example/mcp?${query}`));
+    expect(reads("Contoso2026", "token=Contoso2026&mode=read")).toBe("[a](D:\\•••\\a.md)");
+    expect(reads("Contoso 2026", "mode=read&token=Contoso%202026")).toBe("[a](D:\\•••\\a.md)");
+    expect(reads("Contoso2026", "mode=read")).toBe("[a](D:\\Contoso2026\\a.md)");
+  });
+
+  it("masks a secret folder inside a longer plain value", () => {
+    const secret = app([{ key: "NOTES_TOKEN", value: "anna" }]);
+    expect(reply("/Users/anna/vault/n.md", plain("/Users/anna/vault"), secret)).toBe("/Users/•••/vault/n.md");
+  });
+
+  it("masks a value that the handoff log has as a secret, also after the app changes", () => {
+    const handoff = new McpHandoffLog();
+    const shown = () => mcpShownInPaths(mcpValueNames([plain("Contoso2026")]), handoff.valueNames());
+    handoff.record([plain("Contoso2026", "OldFolder")]);
+    expect([...shown()]).toEqual(["Contoso2026", "OldFolder"]);
+    handoff.recordSecret("OldFolder");
+    handoff.record([app([{ key: "NOTES_TOKEN", value: "Contoso2026" }])]);
+    expect([...shown()]).toEqual([]);
+  });
+
+  it("still masks the path in logs and tool output", () => {
+    const text = "[a](D:\\Contoso2026\\a.md)";
+    const values = mcpSecretValues([plain("Contoso2026")]);
+    expect(redactMcpRecord({ text }, values)).toEqual({ text: "[a](D:\\•••\\a.md)" });
+    expect(redactMcpValues(text, values)).toBe("[a](D:\\•••\\a.md)");
+  });
+
+  it("reads a long reply with many unclosed links in a short time", () => {
+    const text = `${"[a](D:\\x `D:\\y ".repeat(20_000)}D:\\Contoso2026\\a.md`;
+    expect(reply(text, plain("Contoso2026"))).toBe(text);
   });
 });
 
@@ -304,6 +437,12 @@ describe("mcpModelTextValues", () => {
     ]) {
       expect(mcpModelTextValues([n8n([{ key: "N8N_API_URL", value }])])).toEqual([value]);
     }
+  });
+
+  it("keeps a saved server address that is also a query parameter", () => {
+    const value = "https://n8n.example.org";
+    const server: McpServerConfig = { ...n8n([]), transport: "http", url: `https://mcp.example/mcp?server=${value}` };
+    expect(mcpModelTextValues([n8n([{ key: "N8N_API_URL", value }]), server])).toEqual([`server=${value}`]);
   });
 
   it("masks a server address under a secret name, also when another app saves it under a plain name", () => {

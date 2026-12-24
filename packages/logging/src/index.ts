@@ -217,10 +217,18 @@ function maskWholeRegisteredSecrets(value: string): string {
   return maskWholeMatches(value, registeredSecretPattern, registeredSecretValues, "[redacted]");
 }
 
-export function wholeTokenMask(values: Iterable<string>, replacement: string): (text: string) => string {
+export type KeptMatch = (start: number, end: number) => boolean;
+
+const MASK_EACH_MATCH: KeptMatch = () => false;
+
+export function wholeTokenMask(
+  values: Iterable<string>,
+  replacement: string,
+  keptMatches: (text: string) => KeptMatch = () => MASK_EACH_MATCH,
+): (text: string) => string {
   const longestFirstValues = longestFirst(new Set(values));
   const pattern = valuePattern(longestFirstValues);
-  return (text) => maskWholeMatches(text, pattern, longestFirstValues, replacement);
+  return (text) => maskWholeMatches(text, pattern, longestFirstValues, replacement, keptMatches(text));
 }
 
 function maskWholeMatches(
@@ -228,6 +236,7 @@ function maskWholeMatches(
   pattern: RegExp | null,
   longestFirstValues: readonly string[],
   replacement: string,
+  isKept: KeptMatch = MASK_EACH_MATCH,
 ): string {
   if (!pattern) return value;
   let masked = "";
@@ -235,7 +244,7 @@ function maskWholeMatches(
   pattern.lastIndex = 0;
   for (let match = pattern.exec(value); match; match = pattern.exec(value)) {
     const start = match.index;
-    const length = wholeValueLengthAt(value, start, longestFirstValues);
+    const length = wholeValueLengthAt(value, start, longestFirstValues, isKept);
     if (length === 0) {
       pattern.lastIndex = nextCodePointIndex(value, start);
       continue;
@@ -251,9 +260,15 @@ function nextCodePointIndex(value: string, index: number): number {
   return index + ((value.codePointAt(index) ?? 0) > 0xffff ? 2 : 1);
 }
 
-function wholeValueLengthAt(value: string, start: number, longestFirstValues: readonly string[]): number {
+function wholeValueLengthAt(
+  value: string,
+  start: number,
+  longestFirstValues: readonly string[],
+  isKept: KeptMatch,
+): number {
   for (const candidate of longestFirstValues) {
-    if (value.startsWith(candidate, start) && isWholeToken(value, start, start + candidate.length)) {
+    const end = start + candidate.length;
+    if (value.startsWith(candidate, start) && isWholeToken(value, start, end) && !isKept(start, end)) {
       return candidate.length;
     }
   }

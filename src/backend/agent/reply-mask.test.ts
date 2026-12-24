@@ -64,6 +64,19 @@ describe("ReplyMask", () => {
     expect(stream(mask(), chunks(`env has ${appKey} `, 5)).shown).toBe("env has ••• ");
   });
 
+  it("keeps a file link that streams in small parts and masks the same value alone (#26939)", () => {
+    const filler = "word ".repeat(600);
+    const reply = `The code is Contoso2026. [note](D:\\My files\\Contoso2026\\plan.md) ${filler}`;
+    const expected = `The code is •••. [note](D:\\My files\\Contoso2026\\plan.md) ${filler}`;
+    for (const size of [1, 3, 7]) {
+      const replies = new ReplyMask(() => modelTextMask(["Contoso2026"], new Set(["Contoso2026"])));
+      const { shown, steps } = stream(replies, chunks(reply, size));
+      expect(shown).toBe(expected);
+      expect(steps.some((step) => step.includes("code is Contoso2026"))).toBe(false);
+      expect(replies.finish("message-1")?.text).toBe(expected);
+    }
+  });
+
   it("keeps a normal word that contains a short Vault password", () => {
     const { shown, steps } = stream(mask(), chunks("The mint tea and peppermint are ready. ", 2));
     expect(shown).toBe("The [redacted] tea and peppermint are ready. ");

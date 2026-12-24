@@ -76,6 +76,8 @@ import {
   type ModelTextMask,
   mcpModelTextValues,
   mcpSecretValues,
+  mcpShownInPaths,
+  mcpValueNames,
   modelTextMask,
   redactMcpModelText,
   redactMcpValues,
@@ -1012,7 +1014,10 @@ export class McpGateway {
     const handoffRevision = this.#handoff.modelTextRevision();
     const kept = this.#keptModelTextMask;
     if (kept?.servers === servers && kept.handoffRevision === handoffRevision) return kept.mask;
-    const mask = modelTextMask([...mcpModelTextValues(servers), ...this.#handoff.modelTextValues()]);
+    const mask = modelTextMask(
+      [...mcpModelTextValues(servers), ...this.#handoff.modelTextValues()],
+      mcpShownInPaths(mcpValueNames(servers), this.#handoff.valueNames()),
+    );
     this.#keptModelTextMask = { servers, handoffRevision, mask };
     return mask;
   }

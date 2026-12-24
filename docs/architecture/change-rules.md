@@ -82,7 +82,9 @@ safe to replay. Keep domain retry and recovery rules at their existing owners.
     change replaces its set of values, so a deleted item is no longer masked. The reply and thinking
     text of every agent in the chat use `redactPostText` and the values of the agent's apps, each value
     only as a whole token, so a value inside a word or a domain stays (`wholeTokenMask`,
-    `ReplyMask`, `src/backend/agent/reply-mask.ts`), also while the text streams and when OpenBot imports
+    `ReplyMask`, `src/backend/agent/reply-mask.ts`). A value that no app saves as a secret also stays
+    when it is a full folder or file name in an absolute local path, so file links open
+    (`src/backend/local-path-ranges.ts`). The masks run also while the text streams and when OpenBot imports
     the provider history at start (`src/backend/provider-history-import.ts`). `info` and above is written by default; `OPENBOT_LOG_LEVEL` changes the
     threshold. Machine-readable stdout (piped JSON, tags, harness URLs) uses
     `process.stdout.write` instead. Dev automation
