@@ -208,6 +208,7 @@ export function AgentEventBridge() {
     if (
       event.type !== "conversation-delta" &&
       event.type !== "turn-progress" &&
+      event.type !== "agent-task-step" &&
       event.type !== "agent-task-conversation-delta"
     ) {
       flushConversationDeltas();
@@ -341,6 +342,12 @@ export function AgentEventBridge() {
             : { ...current, [event.snapshot.agentId]: event.snapshot },
         );
         return;
+      case "agent-task-step": {
+        const { turnId, step, error } = event;
+        const detail = cleanAgentMessageText(event.detail);
+        setTurnStepLines((current) => appendTurnStepLine(current, turnId, detail, error, Date.now(), step));
+        return;
+      }
       case "agent-tasks-changed":
       case "agent-task-conversation":
       case "agent-task-conversation-delta":

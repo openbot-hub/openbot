@@ -5316,6 +5316,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       source={tasksSource}
                       failureText={remoteAgentError}
                       responseStyle={responseStyle()}
+                      turnStepLines={workspace.stepLines()}
                       mediaSource={runtime.attachmentMedia}
                       files={{
                         accepted: () => workspace.state.capabilities.includes(AGENT_THREAD_FILES_CAPABILITY),
