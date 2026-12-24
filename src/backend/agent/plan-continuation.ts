@@ -226,22 +226,35 @@ function answerClauses(answer: string): string[] {
 const onlyRestatesRequest = (clause: string) =>
   RESTATES_REQUEST.test(clause) && !SECOND_FACT.test(clause.replace(RESTATES_REQUEST, ""));
 
-const MARKS_STEP = /\b(?:mark(?:s|ed|ing)?|marc(?:o|ar|ando)|marquei)\b/iu;
-const STEP_LIST_NOUN = /\b(?:steps?|tasks?|items?|checklist|list|plan|etapas?|passos?|tarefas?|lista|plano)\b/iu;
-const CLOSING_WORD = /\b(?:done|clos|complet|finish|updat|conclu|atualiz)/iu;
-const ONLY_DONE =
-  /^(?:(?:it|that|this|everything|all)(?:['’]s|\s+is)?\s+)?(?:now\s+)?(?:done|complete|completed|finished)$/iu;
+const STEP_LEAD = String.raw`(?:(?:now|next|then|so|and|finally)\s+)?`;
+const STEP_ADVERB = String.raw`(?:(?:now|just|also)\s+)?`;
+const STEP_DONE = "(?:done|complete|completed|finished|closed)";
+const STEP_LIST = String.raw`(?:(?:the|my|this|that|all|every|each|of|first|last|final|remaining|open|current|\d+)\s+)*(?:steps?|tasks?|items?|plan|checklist|(?:(?:step|task)\s+)?list)(?:\s+\d+)?`;
+const MARKS_STEP_DONE = new RegExp(
+  String.raw`^${STEP_LEAD}(?:(?:let\s+me|i(?:['’]ll|\s+will|(?:['’]m|\s+am)\s+going\s+to)?)\s+${STEP_ADVERB}mark|i(?:['’]ve|\s+have)?\s+${STEP_ADVERB}marked|(?:i(?:['’]m|\s+am)\s+)?${STEP_ADVERB}marking)\s+.{1,80}?\s+(?:as\s+)?${STEP_DONE}(?:\s+now)?$`,
+  "iu",
+);
+const PT_MARKS_STEP_DONE =
+  /^(?:agora\s+)?(?:(?:vou|deixe-me|deixa\s+eu)\s+(?:agora\s+)?marcar|marquei|marcando)\s+.{1,80}?\s+como\s+(?:conclu[ií]d|feit|complet)[ao]s?$/iu;
+const CLOSES_STEP_LIST = new RegExp(
+  String.raw`^${STEP_LEAD}(?:(?:let\s+me|i(?:['’](?:ll|ve)|\s+(?:will|have))?)\s+)?${STEP_ADVERB}(?:clos|updat|complet|finish)(?:e|ed|ing)?\s+${STEP_LIST}$`,
+  "iu",
+);
+const STEP_LIST_IS_DONE = new RegExp(
+  String.raw`^(?:${STEP_LIST}\s+(?:is|are|was|were|has\s+been|have\s+been)\s+(?:(?:now|all|already)\s+)*|(?:(?:it|that|this|everything|all)(?:['’]s|\s+is)?\s+)?(?:now\s+)?)${STEP_DONE}$`,
+  "iu",
+);
 
-export function onlyClosesSteps(text: string): boolean {
+export function onlyClosesSteps(text: string, onlyUpdatedStepList: boolean): boolean {
   const clauses = answerClauses(text).filter((clause) => !ACKNOWLEDGES.test(clause));
   return (
     clauses.length > 0 &&
     clauses.every(
       (clause) =>
         announcesStep(clause) ||
-        MARKS_STEP.test(clause) ||
-        ONLY_DONE.test(clause) ||
-        (STEP_LIST_NOUN.test(clause) && CLOSING_WORD.test(clause)),
+        MARKS_STEP_DONE.test(clause) ||
+        PT_MARKS_STEP_DONE.test(clause) ||
+        (onlyUpdatedStepList && (CLOSES_STEP_LIST.test(clause) || STEP_LIST_IS_DONE.test(clause))),
     )
   );
 }

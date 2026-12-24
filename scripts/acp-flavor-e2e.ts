@@ -452,7 +452,7 @@ async function runRelayPlanContinuation(
       return { ...NOTHING_CONTINUED, nextSteps };
     }
     if (provider === "antigravity") {
-      for (const kind of ["STEPS", "OPENSTEPS", "CLOSEDSTEPS", "WORKEDSTEPS", "RESULTSTEPS"])
+      for (const kind of ["STEPS", "OPENSTEPS", "CLOSEDSTEPS", "CLOSEDWORKEDSTEPS", "WORKEDSTEPS", "RESULTSTEPS"])
         nextSteps.push(await readNotesTurns(kind));
       return { ...NOTHING_CONTINUED, nextSteps };
     }
@@ -829,7 +829,7 @@ try {
   for (const { kind, desktop, phone, preview } of report.antigravityStepList.nextSteps) {
     const laterResult = new Map([
       ["WORKEDSTEPS", "I updated the list."],
-      ["RESULTSTEPS", "The total is 42."],
+      ["RESULTSTEPS", "The plan was updated on 3 May."],
     ]).get(kind);
     const shown = laterResult ? ["Part 1 is ready.", laterResult] : ["The notes say hello."];
     assert.deepEqual(desktop, shown, `${kind}: the desktop chat shows the reply before the last step list.`);

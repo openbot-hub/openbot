@@ -56,9 +56,10 @@ const FILE_PARTS = 4;
 const readers = new Map<string, { kind: string; part: number }>();
 
 const STEP_LIST_TEXTS: Readonly<Record<string, string>> = {
-  CLOSEDSTEPS: "I will mark it done.",
+  CLOSEDSTEPS: "All steps are done.",
+  CLOSEDWORKEDSTEPS: "I will mark the last step as done.",
   WORKEDSTEPS: "I updated the list.",
-  RESULTSTEPS: "The total is 42.",
+  RESULTSTEPS: "The plan was updated on 3 May.",
 };
 let stepLists = 0;
 
@@ -85,9 +86,9 @@ function readNotes(peer: AcpPeer, sessionId: string, text: string): string | nul
   if (reader.kind.endsWith("STEPS")) {
     updateSteps(peer, sessionId, "in_progress");
     if (reader.kind === "OPENSTEPS" && asked) return "The user wants the notes. Now I will check part 2 of the file.";
-    if (reader.kind === "CLOSEDSTEPS" && asked) return "The notes say hello.";
+    if (reader.kind.startsWith("CLOSED") && asked) return "The notes say hello.";
     if ((reader.kind === "WORKEDSTEPS" || reader.kind === "RESULTSTEPS") && asked) return "Part 1 is ready.";
-    if (reader.kind === "WORKEDSTEPS")
+    if (reader.kind.includes("WORKED"))
       peer.update(sessionId, {
         sessionUpdate: "tool_call",
         toolCallId: `edit-${text.length}`,

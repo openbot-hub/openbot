@@ -35,8 +35,7 @@ export function closesStepsAfterAnswer(
 ): boolean {
   const note = messages.find((message) => message.id === noteId);
   if (!note || answerFilePaths(note.text).length > 0) return false;
-  const closesSteps = onlyUpdatedStepList && onlyClosesSteps(note.text);
-  if (!closesSteps && !isAnnouncement(note, provider)) return false;
+  if (!isAnnouncement(note, provider) && !onlyClosesSteps(note.text, onlyUpdatedStepList)) return false;
   return earlierTurnIds.some((turnId) => {
     const answer = latestTurnAnswer(messages, turnId);
     return answer !== undefined && !isAnnouncement(answer, provider);
