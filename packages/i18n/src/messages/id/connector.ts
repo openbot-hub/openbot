@@ -192,6 +192,12 @@ export const messages = {
   "connector.discord.connectInDiscord": "Hubungkan di Discord",
   "connector.discord.connectWaiting": "Menunggu Discord. Selesaikan otorisasi di browser Anda.",
   "connector.discord.connectFailed": "Koneksi ke Discord tidak selesai. Pilih tombol di bawah untuk mencoba lagi.",
+  "connector.messaging.pasteLinkLabel": "Tautan dari halaman browser",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot tidak terbuka dari browser? Di halaman itu, pilih Buka OpenBot, lalu Salin tautan, dan tempel tautannya di sini.",
+  "connector.messaging.pasteLinkFinish": "Selesaikan koneksi",
+  "connector.messaging.pasteLinkFailed":
+    "Tautan ini tidak berfungsi. Salin lagi tautan dari halaman browser, atau tutup jendela ini dan hubungkan lagi.",
   "connector.discord.agentStepTitle": "Tambah Discord Orchestrator",
   "connector.discord.agentStepDescription":
     "Agen baru ini menjawab semua pesan yang dikirim pengguna ke @OpenBot di {workspace}.",

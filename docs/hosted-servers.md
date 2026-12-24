@@ -618,6 +618,22 @@ host-managed update path. A container has no request units. A container of `dock
 the same `HostedUpdateAdapter` with folders that the host mounts in `/var/lib/openbot-update`; see
 [Updates from the app](docker.md#updates-from-the-app).
 
+`trigger` also installs again each package of the installed release's `packages.txt` that is missing
+when apt has a candidate for it (#28344). Without this, a server whose root user removed `xvfb`
+stopped with status 127 at each start, and only a newer release installed it again. When no package
+is missing, or apt has no candidate for a missing one, `trigger` does no apt work. It does not
+install `optional-packages.txt`. A failed install logs a line and the start continues. `trigger`
+writes `/run/openbot-package-repair.failed` before the install and removes it only after a success.
+While that file is less than 60 minutes old, `trigger` does not try again, so a package that apt
+cannot install, or an apt that systemd stopped at the time limit, does not block each restart. A
+reboot tries again. While boat restores the disk, `trigger` does not check the packages, so a resume
+stays fast; a server that cannot start without the package gets it at its first start after the
+restore. `trigger` also does no apt work while another package install holds a dpkg or apt lock, and
+writes no file for it: `needrestart` restarts `openbot.service` from an apt hook, and that apt keeps
+its lock until the restart ends. `trigger` sets `HOME=/root`, because systemd gives a root step of a
+unit with `User=` the home of the service user, and dpkg runs commands from `~/.dpkg.cfg`. Because
+`apt-get update` and the install can take minutes, `openbot.service` has `TimeoutStartSec=15min`.
+
 The Linux build contains `scripts/hosting/` (without the TypeScript files) in `resources/hosting`.
 On a server, root runs `openbot-hosted-update`:
 
@@ -795,7 +811,7 @@ daemon). `openbot-hosted-keyring` (root) prevents this:
   current files pass, the guard changes nothing. It never stops the start of OpenBot
   (`ExecStartPre=-+`).
 - `start` waits 15 s at most for an hourly check that runs. Then it changes nothing, so the start
-  stays in the 90 s start time-out of `openbot.service`.
+  stays in the start time-out of `openbot.service`.
 - `move-from-boat.sh export` runs `start` after it stops OpenBot, so the archive has the restored
   keyring, not a damaged one. When a keyring file is missing, `export` continues only when the copy
   exists, and it archives only when the guard restored the file.

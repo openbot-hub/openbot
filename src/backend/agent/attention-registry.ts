@@ -67,6 +67,7 @@ import type { AgentClient, AgentProvider } from "../agent-client";
 import {
   type BrowserOperationError,
   browserFailure,
+  isKeptValueFailure,
   SECURE_INPUT_ADDRESS_BLOCKED,
   SECURE_INPUT_CAUSE_UNKNOWN,
   secureInputFailure,
@@ -81,6 +82,7 @@ import type { McpFormAnswer } from "../mcp-approval-relay";
 import type { NearPaymentResult, NearWallet } from "../near-wallet";
 import {
   isWebProtocol,
+  OPENBOT_VAULT_LOGIN_PREFIX,
   type PasswordVault,
   type PasswordVaultError,
   type SkippedVaultLogin,
@@ -161,6 +163,8 @@ import {
   mcpElicitationResult,
   mcpToolCallConsent,
   OWNER_DECISION_PROMPT_NOTE,
+  otherSiteLoginNote,
+  otherSiteLoginWaitNote,
   ownerCardWaitingResult,
   promptOptionsProblem,
   promptQuestions,
@@ -176,6 +180,8 @@ import {
   teammateAnswerNote,
   UNANSWERED_QUESTION_NOTE,
   uiBlockPromptResult,
+  unknownLoginNote,
+  unknownLoginWaitNote,
   userMessagePromptResult,
   VAULT_FORM_OPEN_NOTE,
   VAULT_WEBSITE_INVALID,
@@ -592,6 +598,15 @@ const TAKEOVER_ALREADY_WAITING = "A takeover of this tab already waits for the u
 const VAULT_UNAVAILABLE = "No Vault is available on this computer. Ask the user.";
 const ROUTINE_SAVED_LOGIN_NOT_FILLED =
   "This is a routine run, so nobody can answer a password card. When this text says how to correct the call, correct it and call submit_secret again with the loginId. Else stop the sign-in and say in your report that the user must sign in, and why OpenBot did not fill the saved login. Do not call submit_secret without loginId or request_takeover.";
+const SAVED_LOGIN_NOT_KEPT_NEXT =
+  "If this text gives the field limit and you made this password yourself for a new account or a password change on this page, make a new password within that limit, save it with save_vault_item kind=login with the same website and username, and call submit_secret with its loginId one more time. Do not change a password that the user already uses. Else, or if the fill fails again, call request_takeover or ask the user.";
+function savedLoginNotKeptPage(page: TakeoverPageChange) {
+  if (page === "loading")
+    return "The page did not go to the user. OpenBot is still loading the page again, and the values on it are gone. Wait a few seconds, then take a fresh snapshot. While the page loads, a snapshot can say that the page is protected; then wait and try again, and do not call request_takeover for that.";
+  if (page === "cleared")
+    return "The page did not go to the user. OpenBot could not load the page again, so it opened a blank page in this tab, and the values are gone. Open the site again in this tab.";
+  return "The page did not go to the user. OpenBot loaded the page again, so the values on it are gone. Take a fresh snapshot.";
+}
 const NO_LOGIN_FOR_SITE =
   "No saved login is for the site of this page. A login fits only the site of a website saved in it, with its subdomains, and a sign-in page can be on a different site than the service. When the user says that a login for this account is saved in a source in checked, tell them what to check. In a password manager: add the address of this sign-in page as a website of the login, and keep the login where they share logins with OpenBot; the page of each password manager in Marketplace shows where. In the OpenBot Vault, a login has one website: save a second login for the address of this sign-in page in Server settings > Vault, and let this agent use the login under Agents. When the user did not say that a login is saved, continue as for a site with no saved login.";
 const CONNECT_PASSWORD_MANAGER =
@@ -818,6 +833,7 @@ interface PendingBrowserTakeover {
   personCancelled?: true;
   vaultNotSaved?: true;
   secureInputFailed?: string;
+  savedLoginNotKept?: string;
   pageReloaded?: true;
   clearedCode?: ClearedSecretCode;
   recovering?: true;
@@ -1914,15 +1930,20 @@ export class AttentionRegistry {
         this.#resolveBrowserTakeover(input.requestId, pending, "complete", vault);
         return;
       }
+      const alert = pageAlert === undefined ? "" : ` ${secureSubmitAlertNote(pageAlert)}`;
       if (pending.vaultLoginId !== undefined && this.#routines.runsTurn(pending.request.turnId)) {
         const cause = pending.secureInputFailed || SECURE_INPUT_CAUSE_UNKNOWN;
         const reason = retryStep ? `${cause} ${retryStep}` : cause;
-        const alert = pageAlert === undefined ? "" : ` ${secureSubmitAlertNote(pageAlert)}`;
         pending.resolve(
           browserTakeoverError(
             `OpenBot could not finish filling saved login ${pending.vaultLoginId}. ${reason}${alert} ${ROUTINE_SAVED_LOGIN_NOT_FILLED}`,
           ),
         );
+        this.#resolveBrowserTakeover(input.requestId, pending, "cancel");
+        return;
+      }
+      if (pending.vaultLoginId !== undefined && isKeptValueFailure(pending.secureInputFailed)) {
+        pending.savedLoginNotKept = `OpenBot could not finish filling saved login ${pending.vaultLoginId}. ${pending.secureInputFailed}${alert}`;
         this.#resolveBrowserTakeover(input.requestId, pending, "cancel");
         return;
       }
@@ -4002,6 +4023,12 @@ export class AttentionRegistry {
     );
   }
 
+  #vaultLoginWebsite(loginId: string, agentId: string): string | undefined {
+    if (!loginId.startsWith(OPENBOT_VAULT_LOGIN_PREFIX)) return undefined;
+    const id = loginId.slice(OPENBOT_VAULT_LOGIN_PREFIX.length);
+    return this.#vaultItems?.listForAgent(agentId).logins.find((login) => login.id === id)?.website;
+  }
+
   readonly #fillFromVault = Effect.fn("AttentionRegistry.fillFromVault")(function* (
     this: AttentionRegistry,
     requestId: RequestId,
@@ -4119,12 +4146,21 @@ export class AttentionRegistry {
         login.several ? { card: "login-choice" } : {},
       );
     if (login.unknown) {
-      waitNote("unavailable");
-      return skip(
-        "unknown-login",
-        `no saved login for this site has the id ${login.loginId}. Call list_logins and give the id of a login exactly as list_logins shows it, with its prefix, for example openbot:.`,
-        { loginId: login.loginId, ...(login.otherLogins ? { card: "login-choice" } : {}) },
-      );
+      const card: { card?: BrowserVaultSkipReason } = login.otherLogins ? { card: "login-choice" } : {};
+      const website = this.#vaultLoginWebsite(login.loginId, agentId);
+      if (website !== undefined) {
+        const otherSite = { website, fieldSite: request.origin };
+        pending.vaultWaitNote = otherSiteLoginWaitNote(login.loginId, otherSite);
+        return skip("other-site-login", otherSiteLoginNote(login.loginId, otherSite), {
+          loginId: login.loginId,
+          ...card,
+        });
+      }
+      pending.vaultWaitNote = unknownLoginWaitNote(login.loginId, request.origin);
+      return skip("unknown-login", unknownLoginNote(login.loginId, request.origin), {
+        loginId: login.loginId,
+        ...card,
+      });
     }
     if (!login.secret) {
       waitNote(login.listUnread ? "unreadable" : kind === "password" ? "no-password" : "no-authenticator-key");
@@ -4182,7 +4218,8 @@ export class AttentionRegistry {
     let recovery: Effect.Effect<boolean> | undefined;
     if (![...this.#takeovers.values()].some((candidate) => candidate.request.tabId === pending.request.tabId)) {
       this.#browser.endTakeover(pending.request.tabId, pending.personCompleted === true);
-      if (decision === "complete") recovery = this.#browser.takeoverRecovery?.(pending.request.tabId);
+      if (decision === "complete" || pending.savedLoginNotKept !== undefined)
+        recovery = this.#browser.takeoverRecovery?.(pending.request.tabId);
     }
     this.#emit({
       type: "browser-takeover-resolved",
@@ -4230,6 +4267,19 @@ export class AttentionRegistry {
     signInUnchecked: boolean,
     recoveredPage: TakeoverPageChange,
   ): void {
+    if (pending.savedLoginNotKept !== undefined) {
+      const text = `${pending.savedLoginNotKept} ${savedLoginNotKeptPage(recoveredPage)} ${SAVED_LOGIN_NOT_KEPT_NEXT}`;
+      if (pending.released && !pending.stopped)
+        this.#sendLateAnswer(
+          pending.request.agentId,
+          pending.released,
+          `Browser tab ${pending.request.tabId}: ${text}`,
+          undefined,
+          "takeover",
+        );
+      pending.resolve(browserTakeoverError(text));
+      return;
+    }
     const page = recoveredPage ?? (pending.pageReloaded === true ? "reloaded" : undefined);
     const vaultNote = vault ?? (pending.vaultNotSaved ? TYPED_PASSWORD_NOT_SAVED : undefined);
     if (pending.released && !pending.stopped && (decision === "complete" || pending.personCancelled)) {

@@ -10,7 +10,7 @@ import type {
   TelegramCallParams,
   TelegramCallResult,
 } from "@openbot/contracts/signal-protocol/telegram-route";
-import { sourceTranslateFor } from "@openbot/i18n/source";
+import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { AgentService } from "../src/backend/agent-service";

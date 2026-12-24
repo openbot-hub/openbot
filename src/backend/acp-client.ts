@@ -157,7 +157,6 @@ import {
   type AcpStdioRelay,
   acpMcpServerName,
   acpMcpServers,
-  agentMcpServers,
   computerUseParam,
   MCP_RECONNECT_HEADER,
   type McpDropReporter,
@@ -167,8 +166,12 @@ import {
   type McpToolRuntimeSource,
   mcpAgentParam,
   relaysAcpStdioServer,
+  type SessionMcpScope,
+  sessionMcpScope,
+  sessionMcpServers,
   type UsableMcpServer,
   usableMcpServers,
+  withoutMcpServersParam,
 } from "./mcp-provider-shapes";
 import { mcpSecretValues, redactMcpValues } from "./mcp-redaction";
 import { type RelayedMcpToolOutcome, type StdioMcpRelay, startStdioMcpRelay } from "./mcp-stdio-relay";
@@ -469,6 +472,7 @@ interface AcpTurn {
   answerOptional: boolean;
   continuesWhenCut: boolean;
   handedOver: boolean;
+  answerCut: boolean;
   messages: ThreadItem[];
   toolNames: Map<string, string>;
   toolKinds: Map<string, string>;
@@ -596,6 +600,7 @@ interface AcpThread {
   dynamicTools: DynamicToolNamespace[];
   workspaceRoots: string[];
   computerUse: boolean;
+  withoutMcpServers: boolean;
   agentId: string | null;
   idleRelease: ReturnType<typeof setTimeout> | null;
   idleSince: number;
@@ -626,6 +631,7 @@ type ReleasedAcpThread = Pick<
   | "dynamicTools"
   | "workspaceRoots"
   | "computerUse"
+  | "withoutMcpServers"
   | "agentId"
   | "instructionsSent"
   | "contextUsed"
@@ -939,6 +945,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       dynamicTools,
       workspaceRoots,
       computerUse,
+      withoutMcpServers,
       agentId,
       instructionsSent,
       contextUsed,
@@ -951,6 +958,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       dynamicTools,
       workspaceRoots,
       computerUse,
+      withoutMcpServers,
       agentId,
       instructionsSent,
       contextUsed,
@@ -968,6 +976,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           dynamicTools: released.dynamicTools,
           runtimeWorkspaceRoots: released.workspaceRoots,
           computerUse: released.computerUse,
+          withoutMcpServers: released.withoutMcpServers,
           openbotAgentId: released.agentId ?? undefined,
         },
         true,
@@ -2438,6 +2447,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const transport: AcpConnection = this.#newTransport(() => {
       const thread = owner();
       if (thread?.transport !== transport) return;
+      const turn = thread.activeTurn;
+      if (turn) turn.answerCut = this.#cutAnswer(thread, turn);
       thread.needsResume = true;
       thread.workHold?.commands.clear();
     });
@@ -2518,6 +2529,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         dynamicTools: thread.dynamicTools,
         runtimeWorkspaceRoots: thread.workspaceRoots,
         computerUse: thread.computerUse,
+        withoutMcpServers: thread.withoutMcpServers,
         openbotAgentId: thread.agentId ?? undefined,
         model: thread.currentModelId,
       },
@@ -2657,11 +2669,27 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return mcp.listedWithin(sentAt, Math.max(limit.ms + ACP_MCP_LIST_MARGIN_MS, waitedMs));
   }
 
+  get #separatesFolderChats(): boolean {
+    return this.#flavor.mcpServersPerDirectory === true && this.#sessionProcesses;
+  }
+
   get #sessionProcesses(): boolean {
     if (this.#flavor.sessionProcesses) return true;
     const before = this.#flavor.sessionProcessesBefore;
     const version = this.#initialization?.agentInfo?.version;
     return before !== undefined && typeof version === "string" && olderVersion(version, before);
+  }
+
+  #needsOwnProcess(
+    { withoutMcpServers }: SessionMcpScope,
+    usable: readonly UsableMcpServer[],
+    given: readonly AcpMcpServer[],
+  ): boolean {
+    return (
+      this.#sessionProcesses ||
+      (withoutMcpServers && this.#flavor.mcpServersPerDirectory === true) ||
+      this.#handsOffComputerUse(usable, given)
+    );
   }
 
   #handsOffComputerUse(usable: readonly UsableMcpServer[], given: readonly AcpMcpServer[]): boolean {
@@ -2707,7 +2735,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       held &&
       !recovering &&
       !held.activeTurn &&
-      (held.computerUse !== computerUseParam(params) || this.#workspaceRootsChanged(held, params))
+      (this.#mcpScopeChanged(held, params) || this.#workspaceRootsChanged(held, params))
     ) {
       yield* this.#threads.close(held).pipe(toProviderClientOperationError);
     } else if (held && !recovering) {
@@ -2754,12 +2782,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return yield* exit;
   }, Effect.uninterruptible);
 
+  #mcpScopeChanged(held: AcpThread, params: unknown): boolean {
+    return held.computerUse !== computerUseParam(params) || held.withoutMcpServers !== withoutMcpServersParam(params);
+  }
+
   #refusedAsActive(held: AcpThread | undefined, params: unknown, failure: ProviderClientOperationError): boolean {
     return (
       held !== undefined &&
       held.transport === null &&
       held.abandonedTurn &&
-      held.computerUse === computerUseParam(params) &&
+      !this.#mcpScopeChanged(held, params) &&
       !this.#workspaceRootsChanged(held, params) &&
       this.#flavor.sessionStillActive?.(failure.cause) === true
     );
@@ -2843,8 +2875,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       : this.#flavor.toolCallRunsHiddenMcpTools
         ? withCompactDiscoveryTools(given)
         : given;
-    const computerUse = computerUseParam(params);
-    const agentId = mcpAgentParam(params);
+    const mcpScope = sessionMcpScope(params);
+    const { agentId } = mcpScope;
     let threadRef: AcpThread | null = null;
     let transport: AcpConnection | null = null;
     let closeRelays: Effect.Effect<void> | null = null;
@@ -2859,7 +2891,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           dynamicTools,
           () => threadRef?.activeTurn?.id ?? null,
           (call, signal, detachAfterMs, subagent) => this.#callDynamicTool(call, signal, detachAfterMs, subagent),
-          this.#flavor.mcpServersPerDirectory ? cwd : undefined,
+          this.#flavor.mcpServersPerDirectory && !this.#separatesFolderChats ? cwd : undefined,
           !this.#flavor.ignoresMcpProgress,
           listsEachOpen,
         )
@@ -2871,7 +2903,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const usable = providerResult(
               yield* Effect.result(
                 usableMcpServers(
-                  agentMcpServers(this.options.mcpServers?.(agentId) ?? [], computerUse),
+                  sessionMcpServers(this.options.mcpServers, mcpScope),
                   this.options.mcpToolRuntimes?.(),
                   this.options.mcpEndpoint,
                   agentId,
@@ -2889,7 +2921,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const handoff = this.#mcpToolCheck
               ? yield* this.#mcpToolCheck.handoff(usable, offered, ownMcpServerNames, this.#flavor.mcpServerName)
               : offered;
-            if (this.#sessionProcesses || this.#handsOffComputerUse(usable, handoff.servers))
+            if (this.#needsOwnProcess(mcpScope, usable, handoff.servers))
               transport = providerResult(yield* Effect.result(this.#startSessionProcess(() => threadRef)));
             const sessionTransport = transport;
             const connection = () =>
@@ -2923,7 +2955,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               relayedServers = { own: ownMcpServerNames, byName: relayed.byName };
             }
             given = this.#withMcpReconnects(given, usable, ownMcpServerNames);
-            if (!sessionTransport) given = this.#holdDirectoryMcpServers(cwd, agentId, given);
+            if (!this.#handsOffComputerUse(usable, handoff.servers))
+              given = this.#holdDirectoryMcpServers(cwd, agentId, given);
             let mcpServers = refusedBefore ? [] : [...given, ...mcp.servers];
             const trustFolder = this.#flavor.trustFolder;
             if (trustFolder) {
@@ -3145,8 +3178,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               transport: sessionTransport,
               dynamicTools,
               workspaceRoots: additionalDirectories,
-              computerUse,
-              agentId,
+              ...mcpScope,
               idleRelease: null,
               idleSince: 0,
               restore: { cwd, ...directories, mcpServers, ...meta },
@@ -3894,6 +3926,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       answerOptional,
       continuesWhenCut: false,
       handedOver: false,
+      answerCut: false,
       messages: [],
       toolNames: new Map(),
       toolKinds: new Map(),
@@ -4315,7 +4348,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         return;
       }
       const transport = thread.transport;
-      if (!turn.handedOver && this.#cutAnswer(thread, turn)) yield* this.#transport.awaitExitAfterClose(error);
+      if (!turn.handedOver && this.#cutAnswer(thread, turn))
+        yield* (transport ?? this.#transport).awaitExitAfterClose(error);
       if (turn.handedOver && !turn.stopped) return;
       const lost = !turn.stopped && this.#flavor.serverLost?.(error) === true;
       const serverLost = lost && !transport;
@@ -4326,7 +4360,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               .explainEnd(error, this.#transport.ended, "serverLost")
               .pipe(Effect.catch(() => Effect.succeed(error)))
           : transport
-            ? (yield* this.#explainSessionEnd(transport, error, lost ? "serverLost" : "request")).cause
+            ? transport.explainClose(
+                (yield* this.#explainSessionEnd(transport, error, lost ? "serverLost" : "request")).cause,
+                this.#providerLost,
+              )
             : this.#transport.explainClose(error, this.#providerLost);
       if (lost && failure instanceof AgentProcessExitError) {
         if (!transport) return;
@@ -4381,7 +4418,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #cutAnswer(thread: AcpThread, turn: AcpTurn): boolean {
     return (
       turn.continuesWhenCut &&
-      !thread.transport &&
+      (!thread.transport || this.#separatesFolderChats) &&
       !turn.stopped &&
       turn.textToolCallAt === null &&
       turn.sdkFailureAt === null &&
@@ -4914,7 +4951,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const own = this.#ownMcpServerNames(thread.cwd);
     const given = new Set(thread.restore.mcpServers.map((server) => server.name));
     const usable = yield* usableMcpServers(
-      agentMcpServers(this.options.mcpServers?.(thread.agentId) ?? [], thread.computerUse),
+      sessionMcpServers(this.options.mcpServers, thread),
       this.options.mcpToolRuntimes?.(),
       this.options.mcpEndpoint,
       thread.agentId,
@@ -7002,6 +7039,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (method.replace(/^_/, "") !== OPENCODE_CHILD_UPDATE_METHOD || !this.#flavor.childSessionUpdates) return;
     const thread = isString(params.rootSessionId) ? this.#threads.get(params.rootSessionId) : undefined;
     const turn = thread?.activeTurn ?? null;
+    if (isString(params.childSessionId)) thread?.mcp.linkChildSession(params.childSessionId);
     if (thread && turn) {
       turn.lastActivityAt = Date.now();
       this.#subagentThreads.set(turn.id, thread.id);
@@ -7233,6 +7271,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           causeCode,
           ...this.#flavor.limitRetryAfter?.(error),
           ...(turn.stoppedByOpenBot ? { stoppedBy: "openbot" } : {}),
+          ...(turn.answerCut ? { answerCut: true } : {}),
           ...(this.#stalledWithoutWork(turn) ? { silentWithoutWork: true } : {}),
           ...(turn.accountLink ? { link: turn.accountLink } : {}),
           ...(turn.needsFreshSession ? { freshSession: true } : {}),

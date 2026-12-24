@@ -874,6 +874,8 @@ export const messages = {
   "error.provider.museConnectionFailed":
     "A conexão com o Muse Code falhou. Retome a conversa para recuperar o histórico salvo.",
   "error.provider.museChatStopped": "O Muse Code parou durante esta resposta. Envie sua mensagem novamente.",
+  "error.provider.museSessionInUse":
+    "O Muse Code ainda mantém este chat aberto de um início anterior, por isso não pode continuá-lo agora. Aguarde um minuto e envie sua mensagem de novo. Se não resolver, reinicie o OpenBot no computador que executa este agente.",
   "error.provider.museUnknownSession": "Sessão Muse Code desconhecida.",
   "error.provider.museInvalidToolResult": "Resultado de ferramenta do OpenBot inválido.",
   "error.provider.museMcpRequired": "O Muse Code precisa suportar servidores MCP de sessão.",

@@ -941,6 +941,14 @@ Local tests use a temporary HTTP listener bound to `127.0.0.1`, without publishi
 
 A local video-only test can run without native diagnostics. Its viewer iframe is inert and excluded from keyboard focus; it does not start a native input test or report input success. Local loopback test cookies use HttpOnly, Secure and SameSite=None so the embedded viewer works across the app origin.
 
+A server on the same computer (`thisComputer`) has no remote control button, no **Remote control** row
+and no live test in the app, the same as the first server: its stream would show the app inside itself.
+Its permission checks and its role policy stay, because other members can control the computer.
+
+When the host or the viewer proxy refuses the viewer page or `stream.html`, `remote-viewer-refusal.ts`
+answers with an empty page that posts the `error` viewer state to the app after its load event. The app then
+shows the error at once and does not wait for the 60 s limit. Other refused viewer files stay plain text.
+
 A paste in the viewer puts the member's text on the host's clipboard, and then presses the host's
 paste keys. Moonlight sends Cmd+V or Ctrl+V as keys and cancels them, so the browser fires no paste
 event and the host pastes its own clipboard. The gateway adds `openbot-paste.js` to Moonlight's

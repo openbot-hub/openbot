@@ -778,6 +778,8 @@ export const messages = {
   "error.provider.museRequestUnsupported": "ไม่รองรับคำขอจากเซิร์ฟเวอร์ Muse Code นี้",
   "error.provider.museConnectionFailed": "เชื่อมต่อ Muse Code ไม่สำเร็จ กลับไปทำบทสนทนาต่อเพื่อกู้คืนประวัติที่บันทึกไว้",
   "error.provider.museChatStopped": "Muse Code หยุดทำงานระหว่างตอบกลับนี้ ส่งข้อความของคุณอีกครั้ง",
+  "error.provider.museSessionInUse":
+    "Muse Code ยังเปิดแชตนี้ค้างไว้จากการเริ่มครั้งก่อน จึงยังทำต่อไม่ได้ในตอนนี้ รอหนึ่งนาทีแล้วส่งข้อความอีกครั้ง หากยังไม่ได้ผล ให้รีสตาร์ต OpenBot บนคอมพิวเตอร์ที่เรียกใช้เอเจนต์นี้",
   "error.provider.museUnknownSession": "ไม่รู้จักเซสชัน Muse Code",
   "error.provider.museInvalidToolResult": "ผลลัพธ์เครื่องมือ OpenBot ไม่ถูกต้อง",
   "error.provider.museMcpRequired": "Muse Code ต้องรองรับเซิร์ฟเวอร์ MCP ของเซสชัน",
