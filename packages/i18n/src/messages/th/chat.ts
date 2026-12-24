@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "คัดลอกลิงก์",
+  "chat.link.copyApp": "คัดลอกลิงก์แอป",
+  "chat.link.copied": "คัดลอกลิงก์แล้ว",
+  "chat.link.copyFailed": "คัดลอกลิงก์ไม่ได้",
+  "chat.link.noServer": "คุณไม่ได้เป็นสมาชิกของเซิร์ฟเวอร์ OpenBot ของแชทนี้",
+  "chat.link.noAgent": "OpenBot หาเอเจนต์นี้ไม่พบ เอเจนต์ถูกลบ หรือคุณมองไม่เห็น",
+  "chat.link.openFailed": "เปิดแชทไม่ได้",
   "chat.activity.workingOnIt": "กำลังดำเนินการ…",
   "chat.activity.thinking": "กำลังคิดให้รอบคอบ…",
   "chat.activity.connectingDots": "กำลังเชื่อมโยงข้อมูล…",

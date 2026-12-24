@@ -1,4 +1,5 @@
 import { agentHearsAudio, isKnownAgentProvider, providerDisplayName } from "@openbot/contracts/agent-providers";
+import { parseWebAppChatUrl } from "@openbot/contracts/chat-links";
 import {
   type FileQuoteTarget,
   fileQuoteId,
@@ -64,6 +65,7 @@ import { createShortcut, insideOverlay, popupOpenIn } from "../../keyboard-short
 import { linkSourceShown } from "../../link-source-preference";
 import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../native-browser-page";
 import { createScopeGuard } from "../../scope-lifetime";
+import { openChatLink } from "../chat-links/chat-link-requests";
 import { openEmailLink } from "../email/email-link-requests";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { defaultPreferredLanguages } from "../settings/voice-model-catalog";
@@ -3115,6 +3117,8 @@ export function createConversationViewScope(props: ConversationProps) {
   async function openExternalMessageUrl(url: string, options: { ownBrowser?: boolean; fromThread?: boolean } = {}) {
     const emailLink = parseWebAppEmailUrl(url);
     if (emailLink && openEmailLink(emailLink)) return;
+    const chatLink = parseWebAppChatUrl(url);
+    if (chatLink && openChatLink(chatLink)) return;
     const target = currentTarget();
     const runtime = conversationRuntime(props);
     try {

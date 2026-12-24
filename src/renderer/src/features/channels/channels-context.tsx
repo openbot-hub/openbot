@@ -21,6 +21,7 @@ import { createContext, onSettled, type ParentProps, untrack, useContext } from 
 import { noteAgentRequest } from "../../agent-requests";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
+import { cancelChatLinkRequest } from "../chat-links/chat-link-requests";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
 import { serverRoleCanAdminister } from "../servers/server-capabilities";
@@ -122,6 +123,7 @@ export function ChannelsProvider(props: ParentProps) {
       clearDirectSelection();
       windowPage.showAgents();
     },
+    onUserOpen: cancelChatLinkRequest,
     canMarkRead: () => document.hasFocus() && !windowPage.conversationCovered(),
     onList: (channels) => {
       const server = remoteServer();

@@ -1,6 +1,13 @@
 import { defineMessages } from "../../message";
 
 export const messages = defineMessages("chat", {
+  "chat.link.copy": "Copy link",
+  "chat.link.copyApp": "Copy app link",
+  "chat.link.copied": "Link copied",
+  "chat.link.copyFailed": "The link could not be copied.",
+  "chat.link.noServer": "You are not a member of the OpenBot server of this chat.",
+  "chat.link.noAgent": "OpenBot cannot find this agent. It was deleted, or you cannot see it.",
+  "chat.link.openFailed": "The chat could not be opened.",
   "chat.meet.modelSection": "Google Meet",
   "chat.meet.model": "Speech-to-text model",
   "chat.meet.modelDetails": "New calls on this host use this model. You can change it during a call.",

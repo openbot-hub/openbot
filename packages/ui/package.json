@@ -137,6 +137,7 @@
     "./features/channels/ChannelMessageWaitList": "./src/features/channels/ChannelMessageWaitList.tsx",
     "./features/channels/ChannelPictureEditor": "./src/features/channels/ChannelPictureEditor.tsx",
     "./features/channels/ChannelStoppedTasks": "./src/features/channels/ChannelStoppedTasks.tsx",
+    "./features/chat-links/chat-link-copy": "./src/features/chat-links/chat-link-copy.ts",
     "./features/connectors/ConnectorDetailPanel": "./src/features/connectors/ConnectorDetailPanel.tsx",
     "./features/connectors/connector-catalog": "./src/features/connectors/connector-catalog.tsx",
     "./features/connectors/connectors": "./src/features/connectors/connectors.ts",

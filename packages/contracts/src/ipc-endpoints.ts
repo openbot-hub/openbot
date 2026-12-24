@@ -13,6 +13,7 @@ import type {
   BillingStorageRequest,
 } from "./billing";
 import type { BillingDetails, BillingDetailsRequest } from "./billing-details";
+import type { ChatLink } from "./chat-links";
 import type { CreditMediaCatalog } from "./credit-media";
 import type {
   CreditActivity,
@@ -2532,6 +2533,11 @@ export const IPC_ENDPOINTS = {
     openInMainWindow: request<EmailLink, void>()("email-links:open-in-main-window"),
     open: event<EmailLink>()("email-links:open"),
   },
+  chatLinks: {
+    takePending: request<undefined, ChatLink | null>()("chat-links:take-pending"),
+    openInMainWindow: request<ChatLink, void>()("chat-links:open-in-main-window"),
+    open: event<ChatLink>()("chat-links:open"),
+  },
   host: {
     getStatus: request<undefined, HostStatus>()("host:get-status"),
     configure: request<ConfigureHostInput, HostStatus>()("host:configure"),
@@ -2660,6 +2666,7 @@ export const IPC_GROUP_PATHS = {
   plugins: "plugins",
   marketplace: "marketplace",
   emailLinks: "emailLinks",
+  chatLinks: "chatLinks",
   host: "host",
   events: "events",
   remoteDesktop: "remoteDesktop",

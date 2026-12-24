@@ -3,7 +3,7 @@ import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { TOAST_DURATION, toast } from "@openbot/ui";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onCleanup, untrack } from "solid-js";
 import { createScopeGuard } from "../../scope-lifetime";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import {
@@ -154,6 +154,17 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     if (entry.closedAt) viewedArchives.set(entry.id, entry.closedAt);
     open(agentId, id);
     return true;
+  }
+
+  async function openLinked(agentId: string, id: string): Promise<void> {
+    await Promise.resolve();
+    if (!scopeIsCurrent()) return;
+    if (!tasks.available()) {
+      toast.error(currentText().t("conversation.threads.error.read"));
+      return;
+    }
+    flush();
+    await openArchived(agentId, id, () => activeAgentId() === agentId);
   }
 
   function startNew(agentId: string): void {
@@ -647,6 +658,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     hidden,
     open,
     openArchived,
+    openLinked,
     startNew,
     close,
     closeOthers,
