@@ -46,6 +46,7 @@ import type {
   VaultAgentResult,
   VaultCardCharge,
   VaultCardSecret,
+  VaultEnteredAgentKey,
   VaultEnteredItem,
   VaultItems,
   VaultTypedLogin,
@@ -371,7 +372,14 @@ export interface VaultServiceOptions {
   canPersist: () => boolean;
 }
 
-export type VaultChangeGuard = <A, E>(change: Effect.Effect<A, E>) => Effect.Effect<A, E>;
+export type VaultChangeGuard = <E>(change: Effect.Effect<VaultEnteredAgentKey | null, E>) => Effect.Effect<void, E>;
+
+function enteredAgentKey(record: VaultRecord, id: string, input: VaultSaveInput): VaultEnteredAgentKey | null {
+  if (input.kind !== "apiKey" || input.key === null) return null;
+  const saved = record.apiKeys.find((item) => item.id === id);
+  const [agentId, ...others] = saved?.agents ?? [];
+  return saved && agentId !== undefined && others.length === 0 ? { agentId, name: saved.name } : null;
+}
 
 export class VaultService {
   readonly #store: VaultStore;
@@ -380,7 +388,7 @@ export class VaultService {
   readonly #loading = Semaphore.makeUnsafe(1);
   readonly #listeners = new Set<(state: VaultState) => void>();
   readonly #cardPayments = new Map<string, VaultCardPayment>();
-  #guardPersonChange: VaultChangeGuard = (change) => change;
+  #guardPersonChange: VaultChangeGuard = Effect.asVoid;
 
   constructor(options: VaultServiceOptions) {
     this.#store = options.store;
@@ -431,13 +439,22 @@ export class VaultService {
   }
 
   readonly save = Effect.fn("VaultService.save")(function* (this: VaultService, input: VaultSaveInput) {
-    yield* this.#guardPersonChange(this.#change((record) => this.#putNew(record, input, () => true, undefined).record));
+    const outcome: { entered: VaultEnteredAgentKey | null } = { entered: null };
+    yield* this.#guardPersonChange(
+      this.#change((record) => {
+        const next = this.#putNew(record, input, () => true, undefined);
+        outcome.entered = enteredAgentKey(next.record, next.id, input);
+        return next.record;
+      }).pipe(Effect.map(() => outcome.entered)),
+    );
     return this.state();
   });
 
   readonly delete = Effect.fn("VaultService.delete")(function* (this: VaultService, id: string) {
     yield* this.#guardPersonChange(
-      this.#change((record) => (itemName(record, id) ? this.#without(record, id) : refuse("error.vault.itemMissing"))),
+      this.#change((record) =>
+        itemName(record, id) ? this.#without(record, id) : refuse("error.vault.itemMissing"),
+      ).pipe(Effect.as(null)),
     );
     return this.state();
   });

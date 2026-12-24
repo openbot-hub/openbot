@@ -1377,6 +1377,10 @@ try {
     assert.equal(await readFile(vaultPath, "utf8"), "e2e-replace-page");
     assert.equal(await readFile(oldPath, "utf8"), "e2e-replace-page");
 
+    await putOldFile("e2e-replace-first");
+    await pageSave(own()?.id ?? null, "e2e-replace-page", [AGENT]);
+    assert.equal(await readFile(vaultPath, "utf8"), "e2e-replace-page", "the same value again");
+
     const otherOldPath = join(keyRoot, "agent-4", name);
     await putOldFile("e2e-replace-other", otherOldPath);
     await pageSave(own()?.id ?? null, "e2e-replace-page-2", [AGENT]);
@@ -1393,7 +1397,7 @@ try {
     await synced;
     assert.equal(own(), undefined);
     await assert.rejects(lstat(oldPath));
-    return { saves: 7 };
+    return { saves: 8 };
   });
 
   await step(
