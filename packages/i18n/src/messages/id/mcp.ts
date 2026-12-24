@@ -49,7 +49,7 @@ export const messages = {
   "mcp.status.didNotStart": "Gagal dijalankan",
   "mcp.status.unreachable": "Tidak dapat dijangkau",
   "mcp.server.providerLimitNote":
-    "Hanya Claude dan Codex. Server yang menentukan direktori kerja tidak tersedia untuk penyedia lain.",
+    "Sebagian penyedia tidak mendapat server ini karena tidak dapat menjalankannya di direktori kerja.",
   "mcp.server.runtimeDownloading":
     "Mengunduh runtime untuk menjalankan server STDIO. Server mungkin belum dapat dijalankan hingga unduhan selesai.",
   "mcp.server.runtimeDownloadingProgress":
@@ -87,7 +87,7 @@ export const messages = {
   "mcp.panel.removePassthroughVariable": "Hapus variabel yang diteruskan {position}",
   "mcp.panel.workingDirectory": "Direktori kerja",
   "mcp.panel.workingDirectoryDescription":
-    "Agen Claude dan Codex serta uji koneksi menjalankan server di sini. Kosongkan agar semua penyedia dapat menggunakan server ini. Penyedia lain tidak dapat mengatur direktori sehingga melewati server yang menentukan direktori.",
+    "Agen dan uji koneksi menjalankan server di sini. Kosongkan agar semua penyedia dapat menggunakan server ini. Sebagian penyedia tidak dapat mengatur direktori sehingga melewati server yang menentukan direktori.",
   "mcp.panel.endpointTitle": "Endpoint",
   "mcp.panel.endpointDescription": "Semua penyedia dapat menggunakan server MCP HTTP.",
   "mcp.panel.serverUrl": "URL server",

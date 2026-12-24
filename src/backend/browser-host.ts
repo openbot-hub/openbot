@@ -474,6 +474,11 @@ function createBackgroundWindow(): BaseWindow {
   return window;
 }
 
+function keepNewPagesDrawing(contents: WebContents): void {
+  if (process.platform !== "win32") return;
+  contents.on("did-navigate", () => contents.setBackgroundThrottling(false));
+}
+
 const MIN_HIDDEN_VIEWPORT = { width: 800, height: 600 };
 const CHROME_TOOLBAR_HEIGHT = 85;
 
@@ -1507,6 +1512,7 @@ export class BrowserHost {
     if (!tab?.privateSession) return yield* browserFailure(new Error(sourceText("error.backend.browserTabNotFound")));
     yield* this.takeUserControl(tabId, { kind: "local" });
     yield* browserSync(() => {
+      keepNewPagesDrawing(tab.contents);
       if (this.#viewShown(tab.view) || this.#callWindows.has(tab.view)) return;
       this.#unmountView(tab.view);
       const window = createBackgroundWindow();

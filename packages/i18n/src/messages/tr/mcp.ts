@@ -51,8 +51,7 @@ export const messages = {
   "mcp.status.noAnswer": "Yanıt yok",
   "mcp.status.didNotStart": "Başlamadı",
   "mcp.status.unreachable": "Ulaşılamıyor",
-  "mcp.server.providerLimitNote":
-    "Yalnızca Claude ve Codex: Çalışma dizini olan bir sunucu diğer sağlayıcılara verilmez.",
+  "mcp.server.providerLimitNote": "Bazı sağlayıcılar bu sunucuyu almaz, çünkü onu bir çalışma dizininde başlatamazlar.",
   "mcp.server.runtimeDownloading":
     "STDIO sunucusunu başlatan çalışma ortamı indiriliyor. İndirme bitene kadar bir sunucu başlamayabilir.",
   "mcp.server.runtimeDownloadingProgress":
@@ -90,7 +89,7 @@ export const messages = {
   "mcp.panel.removePassthroughVariable": "{position}. aktarılan değişkeni sil",
   "mcp.panel.workingDirectory": "Çalışma klasörü",
   "mcp.panel.workingDirectoryDescription":
-    "Claude ve Codex ajanları ile bağlantı testi sunucuyu burada başlatır. Bu sunucuyu her sağlayıcıya vermek için boş bırakın: diğer sağlayıcılar dizin belirleyemez, bu yüzden dizin belirten bir sunucuyu atlarlar.",
+    "Ajanlar ve bağlantı testi sunucuyu burada başlatır. Bu sunucuyu her sağlayıcıya vermek için boş bırakın: bazı sağlayıcılar dizin belirleyemez, bu yüzden dizin belirten bir sunucuyu atlarlar.",
   "mcp.panel.endpointTitle": "Uç nokta",
   "mcp.panel.endpointDescription": "Her sağlayıcı bir HTTP MCP sunucusunu kullanabilir.",
   "mcp.panel.serverUrl": "Sunucu adresi (URL)",

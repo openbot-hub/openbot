@@ -1690,6 +1690,16 @@ version with `--version`. OpenBot never searches `PATH`, because the Antigravity
 `agy_acp_server` from the ACP registry; an install of it is not used (`legacyExecutableNames`), and
 `antigravityTakesStateFolders` (1.5.3 and later) gates the accounts after the first.
 
+The CLI drops each `resource_link` item of an MCP tool result, so an app tool that answers only with a
+file link gives the model an empty output (checked with 1.5.19 and 1.6.4, #18884). For Antigravity
+agents, the sign-in proxy (`resourceLinksAsText`) and the stdio relay (`mcpResourceLinksAsText` in the
+flavor) send the item as text, with the JSON that `openbot.tool_call` gives
+(`src/backend/mcp-resource-links.ts`). The model still loses the links of an HTTP server with no
+sign-in or with its own `Authorization` header, of the GitHub connector, of a stdio server of a
+**Workspace only** agent, and of a JSON answer over 1 MB (`JSON_REWRITE_LIMIT`).
+`bun run test:mcp-resource-links --agy=<path>` checks this with a real CLI. Remove the change when the
+CLI passes these links on.
+
 The 1.5 CLI offers its Claude and GPT models to every client, so the flavor sends OpenBot's own
 `clientInfo`. (1.4 offered them only to a client named `zed`.)
 
@@ -3132,6 +3142,15 @@ turn open. So Stop sends `abort` first, then answers the open dialogs of the tur
 other order, the model could start one more step. OpenBot also cancels up to 100 dialogs that open after
 Stop and shows no card for them. Later ones go to the user, so an extension that asks again without end
 cannot keep Pi busy. `scripts/pi-steer-e2e.ts` tests this.
+
+Command Code refuses a request with no session ID (`session_id_required`). For a custom endpoint on a
+`commandcode.ai` host, `pi-custom-endpoints.ts` registers a `CommandCode-Session-Id` header with a
+placeholder, and the `before_provider_headers` hook of the extension replaces it with the ID of the Pi
+session. The placeholder limits the header to that endpoint, because the hook event does not name the
+endpoint. A header that the user saved stays. Pi's own `sendSessionAffinityHeaders` is not enough: Pi
+sends no session ID when it compacts
+([earendil-works/pi#10022](https://github.com/earendil-works/pi/issues/10022)).
+`scripts/custom-provider-pi-harness-e2e.ts` tests this.
 
 Managed Pi archives come from official GitHub releases and use the published SHA-256 digest.
 Sign-in opens Pi in a host terminal. Close Pi after sign-in to refresh models in OpenBot.

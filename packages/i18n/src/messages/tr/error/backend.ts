@@ -379,6 +379,8 @@ export const messages = {
     "OpenBot, Paper uygulamasını bulamadı. OpenBot’un çalıştığı bilgisayara Paper Desktop’ı yükleyin. Paper Desktop’ı başlatın, bir dosya açın ve yeniden bağlanın. Ya da Paper Desktop olmadan çalışan Paper Cloud uygulamasını bağlayın.",
   "error.backend.mcpProviderLimit":
     "Bu ajan yalnızca sınırlı sayıda MCP sunucusu kullanabilir. Bu sunucuyu kullanmak için ajanın ihtiyaç duymadığı bir MCP sunucusunu kapatın.",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "“Yalnızca çalışma alanı” ajanı bir çalışma dizininde MCP sunucusu başlatamaz. Sunucunun çalışma dizinini temizleyin veya ajan ayarlarından Tam erişim'i seçin.",
   "error.backend.mcpRegistrationRefused":
     "Oturum açma sunucusu OpenBot'u henüz bir uygulama olarak kabul etmiyor. Sebep hesabınız değil. Yerel bir MCP sunucusu gibi başka bir bağlanma yolu kullanın.",
   "error.backend.mcpRegistrationUnavailable":

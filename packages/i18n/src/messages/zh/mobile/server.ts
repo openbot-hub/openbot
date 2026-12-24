@@ -1434,7 +1434,7 @@ export const messages = {
   "mobile.server.mcp.http": "网址（HTTP）",
   "mobile.server.mcp.stdioDescription": "服务器会在其所在的电脑上启动此命令。",
   "mobile.server.mcp.httpDescription": "所有服务商都能使用 HTTP 类型的 MCP 服务器。",
-  "mobile.server.mcp.providerLimit": "仅限 Claude 和 Codex：带工作目录的服务器不会提供给其他服务商。",
+  "mobile.server.mcp.providerLimit": "部分服务商无法在工作目录中启动此服务器，因此不会获得它。",
   "mobile.server.mcp.command": "命令行",
   "mobile.server.mcp.commandHint": "只填程序本身。其后的每个词放到“参数”中。",
   "mobile.server.mcp.arguments": "参数",

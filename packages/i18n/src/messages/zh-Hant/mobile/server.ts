@@ -1436,7 +1436,7 @@ export const messages = {
   "mobile.server.mcp.http": "網址（HTTP）",
   "mobile.server.mcp.stdioDescription": "伺服器會在其所在的電腦上啟動此命令。",
   "mobile.server.mcp.httpDescription": "所有供應商都能使用 HTTP 型別的 MCP 伺服器。",
-  "mobile.server.mcp.providerLimit": "僅限 Claude 和 Codex：帶工作目錄的伺服器不會提供給其他供應商。",
+  "mobile.server.mcp.providerLimit": "部分供應商無法在工作目錄中啟動此伺服器，因此不會獲得它。",
   "mobile.server.mcp.command": "命令列",
   "mobile.server.mcp.commandHint": "只填程式本身。其後的每個詞放到「引數」中。",
   "mobile.server.mcp.arguments": "引數",

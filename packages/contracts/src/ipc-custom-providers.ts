@@ -1,6 +1,6 @@
 import { AGENT_PROVIDERS, type AgentProviderId } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
-import { type AgentReasoningEffort, isAgentModel } from "./ipc-agent-identity";
+import { type AgentReasoningEffort, firstChatModel, isAgentModel } from "./ipc-agent-identity";
 import { integerInRange, isBoundedString } from "./ipc-bounded-values";
 import { ENCODED_MODEL_PREFIX } from "./model-id-encoding";
 import { isDynamicRecord, isOneOf, isString } from "./runtime-values";
@@ -272,6 +272,14 @@ export function savedCustomModelId(
   return (harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS) === "pi"
     ? encodedModelId(`${endpointId}/`, modelId)
     : composedCustomModelId(endpointId, modelId);
+}
+
+export function firstSavedChatModel(
+  endpoints: readonly Pick<SaveCustomProviderInput, "id" | "harness" | "models">[],
+): string | null {
+  const listed = endpoints.flatMap((endpoint) => endpoint.models.map((model) => ({ id: model.id, endpoint })));
+  const first = firstChatModel(listed);
+  return first ? savedCustomModelId(first.endpoint.id, first.endpoint.harness, first.id) : null;
 }
 
 export function isCustomProviderModelId(modelId: string, providerIds: ReadonlySet<string>): boolean {
