@@ -1024,6 +1024,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #initialized = false;
   #stopping = false;
   #announcedPoolRoom = "";
+  #announcedWorkingAgentIds: ReadonlySet<string> = new Set();
+  readonly #readWorkingAgentIds = new Set<string>();
 
   constructor(options: AgentServiceOptions) {
     super();
@@ -1913,7 +1915,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       store,
       providers: this.#providers,
       emitError: (code, error, agentId, context) => this.#emitError(code, error, agentId, context),
-      scheduleDrain: (agentId) => this.#drain.scheduleDrain(agentId),
+      scheduleDrain: (agentId) => {
+        this.#drain.scheduleDrain(agentId);
+        this.#announceWorkingAgents(false);
+      },
       rotateSession: (agentId, client, threadId) => this.#threads.rotateProviderSession(agentId, client, threadId),
       loadSession: (agentId, client, threadId) =>
         this.#conversation.openClientFor(threadId) === client
@@ -3365,7 +3370,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         redactMcp: (text) => this.#mcp.redact(text),
         redactMcpForAgent: (text) => this.#mcp.redactForAgent(text),
         redactModelText: (text) => this.#mcp.redactModelText(text),
-        runsTurn: (agentId) => this.#runsTurn(agentId),
+        workingAgentIds: () => this.#workingAgentIds(),
         isDeleting: (agentId) => this.isDeletingAgent(agentId),
         interrupt: (agentId, turnId, mayStop) => {
           this.#turn.markAgentStop(turnId);
@@ -3618,7 +3623,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   getRuntimeSnapshot(): AgentRuntimeSnapshot {
-    return buildRuntimeSnapshot({
+    const snapshot = buildRuntimeSnapshot({
       contextStates: this.#compaction.snapshot(),
       threadContextStates: this.#compaction.threadSnapshot(this.#tasks.openExecutionThreads()),
       agents: this.listAgents(),
@@ -3630,7 +3635,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       usageLimits: this.#usageLimits,
       waitsForLimit: (agentId) => this.#waitsForLimit(agentId),
       agentsWithPoolRoom: this.#agentsWithPoolRoom(),
+      workingAgentIds: this.#workingAgentIds(),
     });
+    for (const { agentId } of snapshot.workingAgents ?? []) this.#readWorkingAgentIds.add(agentId);
+    return snapshot;
   }
 
   agentIdForRequest(requestId: string | number): string | undefined {
@@ -8869,6 +8877,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .map((agent) => agent.name);
   }
 
+  #workingAgentIds(): Set<string> {
+    const working = this.#mailbox.unresolvedAgentIds();
+    for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
+      if (snapshot.activeTurnId) working.add(agentId);
+    }
+    for (const agentId of this.#compaction.heldAgentIds()) working.add(agentId);
+    return new Set(this.listAgents().flatMap(({ id }) => (working.has(id) ? [id] : [])));
+  }
+
+  #announceWorkingAgents(clientsMissedStart: boolean): void {
+    if (this.#stopping) return;
+    const working = this.#workingAgentIds();
+    const stopped = [...this.#announcedWorkingAgentIds, ...this.#readWorkingAgentIds].some(
+      (agentId) => !working.has(agentId),
+    );
+    const started = clientsMissedStart && [...working].some((agentId) => !this.#announcedWorkingAgentIds.has(agentId));
+    if (stopped || started) this.#emitRuntimeSnapshot();
+  }
+
   #runsTurn(agentId: string): boolean {
     return this.#conversation.anyWorkingSnapshot(agentId) != null || !this.#compaction.mayDrain(agentId);
   }
@@ -11721,6 +11748,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #emitRuntimeSnapshot(): void {
     const snapshot = this.getRuntimeSnapshot();
     this.#announcedPoolRoom = (snapshot.agentsWithPoolRoom ?? []).join();
+    this.#announcedWorkingAgentIds = new Set((snapshot.workingAgents ?? []).map(({ agentId }) => agentId));
+    this.#readWorkingAgentIds.clear();
     this.#emit({ type: "runtime-snapshot", snapshot });
   }
 
@@ -11771,8 +11800,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#steerAfterTurnStart(event.agentId, event.threadId);
     }
     if (event.type === "turn-completed") this.#sessionSettings?.turnCompleted(event.agentId);
-    if (this.channels?.event(event) || this.messaging?.event(event, this.#scope) || this.#tasks?.event(event)) return;
-    this.emit("event", event, memberId);
+    const keptFromClients =
+      this.channels?.event(event) || this.messaging?.event(event, this.#scope) || this.#tasks?.event(event);
+    if (!keptFromClients) this.emit("event", event, memberId);
+    if (event.type === "turn-started" || event.type === "turn-completed" || event.type === "queue-changed")
+      this.#announceWorkingAgents(keptFromClients === true && event.type === "turn-started");
+    if (keptFromClients) return;
     if (event.type === "status") this.#providerStatusChanged(event.status);
     if (event.type === "status" || event.type === "agents-changed") this.#announcePoolRoom();
   }
@@ -11802,6 +11835,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     this.#conversation.forgetExecutionThread(threadId);
     this.#turn.fileHistory.forgetThread(threadId);
+    this.#announceWorkingAgents(false);
   }, Effect.uninterruptible);
 }
 

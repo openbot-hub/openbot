@@ -736,7 +736,7 @@ export interface OpenBotToolRouterHooks {
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
   redactModelText(text: string): string;
-  runsTurn(agentId: string): boolean;
+  workingAgentIds(): ReadonlySet<string>;
   isDeleting(agentId: string): boolean;
   interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
@@ -3408,7 +3408,7 @@ export class OpenBotToolRouter {
     }
 
     if (params.tool === "list_agents") {
-      const unresolved = this.#mailbox.unresolvedAgentIds();
+      const workingAgentIds = this.#hooks.workingAgentIds();
       const openWaits = this.#waits.countByAgent();
       const awaitedTeammates = this.#mailbox.awaitedTeammates();
       const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
@@ -3420,7 +3420,7 @@ export class OpenBotToolRouter {
         const waitingForAgents = [...(awaited ?? [])].filter((id) => reachableIds.has(id));
         const deliveries = this.#mailbox.listQueue(agent.id).deliveries;
         const queuedMessages = deliveries.filter((delivery) => delivery.status === "queued").length;
-        const working = this.#hooks.runsTurn(agent.id) || unresolved.has(agent.id);
+        const working = workingAgentIds.has(agent.id);
         const activeTurnId =
           this.#conversation.workingSnapshot(agent.id)?.activeTurnId ??
           this.#conversation.workingChannelSnapshots(agent.id).find((snapshot) => snapshot.activeTurnId)

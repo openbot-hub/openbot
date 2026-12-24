@@ -242,6 +242,7 @@ const HERMES_REPLY_CASES = [
   ["BILLING_404", "billing"],
   ["BILLING_LIMIT", "usage_limit"],
   ["BUSY", "provider_unavailable"],
+  ["MODEL", "model_not_found"],
   ["QUOTED", null],
   ["FOLLOWUP", null],
   ["WITH_USAGE", null],
@@ -1019,6 +1020,11 @@ try {
         assert.match(result.error ?? "", /HTTP [45]\d\d/u);
         assert.doesNotMatch(result.error ?? "", /test-secret-value/u);
         if (reason === "BUSY") assert.match(result.error ?? "", /\[redacted\]/u);
+        if (reason === "MODEL")
+          assert.equal(
+            result.error,
+            sourceText("error.provider.hermesProviderFailed", { detail: "HTTP 404: model 'scripted' not found" }),
+          );
       }
     }
     for (const [prompt, answer, thoughts] of HERMES_REASONING_BLOCK_CASES) {

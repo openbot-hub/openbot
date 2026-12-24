@@ -3193,6 +3193,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         ]),
       ),
       queues: workspace.state.queues,
+      workingAgentIds: new Set(workspace.state.status === "online" ? workspace.state.workingAgentIds : []),
       unreadReplies: Object.fromEntries(
         Object.entries(workspace.state.reads).map(([id, read]) => [id, read.unreadCount]),
       ),
