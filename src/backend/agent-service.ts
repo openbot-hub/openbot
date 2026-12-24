@@ -6024,11 +6024,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const previousChoice = previous ? agentModelChoice(previous) : undefined;
     const moved = previousChoice && nextChoice && !sameAgentModelChoice(previousChoice, nextChoice);
     const leaving = Boolean(moved && input.leaveUsageLimit && (wasHeld || failingOver));
-    const spentBalance =
-      failingOver && previousChoice !== undefined && this.#usageLimits.isSpent(usageLimitOf(previousChoice));
     const unlicensed =
       failingOver && previousChoice !== undefined && this.#usageLimits.isUnlicensed(usageLimitOf(previousChoice));
     const leavesBackupWait = !failingOver && this.#usageLimits.waitsForBackup(input.agentId);
+    const spentBalance =
+      previousChoice !== undefined &&
+      ((failingOver && this.#usageLimits.isSpent(usageLimitOf(previousChoice))) ||
+        (leavesBackupWait && this.#usageLimits.isSavedKeySpent(usageLimitOf(previousChoice))));
     const noAnswer =
       failingOver &&
       previousChoice !== undefined &&
@@ -6975,7 +6977,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const note = (email: boolean) => {
       const model = name(joined, email);
       if (held === "spent" && left)
-        return sourceText("status.agent.modelSwitchedForSpentBalance", { previous: name(left, email), model });
+        return sourceText(
+          this.#usageLimits.isSavedKeySpent(usageLimitOf(left))
+            ? "status.agent.modelSwitchedForSpentKey"
+            : "status.agent.modelSwitchedForSpentBalance",
+          { previous: name(left, email), model },
+        );
       if (held === "unlicensed" && left)
         return sourceText("status.agent.modelSwitchedForNoLicense", { previous: name(left, email), model });
       if (held === "no-answer" && left)

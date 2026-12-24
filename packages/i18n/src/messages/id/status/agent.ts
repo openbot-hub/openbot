@@ -50,6 +50,8 @@ export const messages = {
   "status.agent.modelSwitchedForNoAnswer": "{previous} mengakhiri giliran tanpa jawaban. Beralih ke {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "Kredit {previous} habis. Beralih ke {model}. Untuk menggunakannya lagi, tambahkan kredit lalu pilih kembali.",
+  "status.agent.modelSwitchedForSpentKey":
+    "Kredit kunci API Gemini yang tersimpan habis. Beralih ke {model}. Kunci tersebut digunakan sebagai pengganti paket Google Anda. Tambahkan kredit ke kunci, atau hapus kunci di Pengaturan untuk menggunakan paket Google Anda. Lalu pilih kembali {previous}.",
   "status.agent.modelSwitchedForNoLicense":
     "Menurut Google, akun Anda tidak dapat menggunakan {previous}. Beralih ke {model}. Untuk mencobanya lagi, pilih kembali.",
   "status.agent.modelReturnedAfterError": "Beralih kembali ke {model} setelah kesalahan penyedia.",

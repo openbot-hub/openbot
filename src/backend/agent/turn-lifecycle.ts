@@ -145,9 +145,11 @@ import {
   toolViewNote,
 } from "./prompts";
 import {
+  GEMINI_CREDITS_DEPLETED,
   GEMINI_INVALID_CREDENTIALS,
   isBalanceDiagnostic,
   isCodexAccountSettingsFailure,
+  isGeminiKeyCreditsDepleted,
   isGeminiLicenseRefusal,
   isImageCountDiagnostic,
   isPlanLimitDiagnostic,
@@ -2791,7 +2793,9 @@ export class TurnLifecycle {
     const { causeCode, provider } = failover.context;
     return {
       resetDelayMs,
-      spent: failover.quiet === true && resetDelayMs === null && isBalanceDiagnostic(failover.message),
+      spent:
+        (failover.quiet === true && resetDelayMs === null && isBalanceDiagnostic(failover.message)) ||
+        isGeminiKeyCreditsDepleted(provider, failover.message),
       refused: causeCode === "authentication",
       notOffered: causeCode === "model_not_found" && provider === "claude",
       unlicensed: isGeminiLicenseRefusal(provider, failover.message),
@@ -3718,7 +3722,7 @@ export class TurnLifecycle {
         }
         if (
           notification.method === "error" &&
-          causeCode === "rate_limit" &&
+          (causeCode === "rate_limit" || GEMINI_CREDITS_DEPLETED.test(message)) &&
           agentId &&
           errorTurnId !== null &&
           this.#runningTurns.has(errorTurnId) &&
