@@ -199,7 +199,8 @@ the `InstallLocation` registry value: the template declares `$installationDir` a
 copy shows "Install failed" with Restart, from the install record `update-install.json` (macOS and
 Windows). An automatic install does not try that version again, also when it is a required update:
 the restored copy would otherwise close and open again at each failed attempt. Restart in the app,
-or a newer version, installs it.
+or a newer version, installs it. After the second failed install of the same version, the copy shows
+Download in place of Restart, and Download opens the download page.
 
 The signature removes the Unknown publisher warning. SmartScreen can still warn until the new
 certificate builds download reputation.

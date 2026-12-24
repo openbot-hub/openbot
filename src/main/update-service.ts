@@ -635,7 +635,8 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       if (!bundle || this.#managedByHost || (yield* isOnReadOnlyVolume(bundle))) return;
       if (!(yield* needsAdministratorToReplace(bundle))) return;
       logger.warn("OpenBot update install refused: replacing the application needs an administrator password.");
-      if (this.#status.phase === "ready") this.#setStatus({ message: NEEDS_ADMINISTRATOR_MESSAGE });
+      if (this.#status.phase === "ready" && this.#status.message !== NOT_INSTALLED_AGAIN_MESSAGE)
+        this.#setStatus({ message: NEEDS_ADMINISTRATOR_MESSAGE });
       return yield* new UpdateOperationFailure({ cause: new Error(NEEDS_ADMINISTRATOR_MESSAGE) });
     });
   }

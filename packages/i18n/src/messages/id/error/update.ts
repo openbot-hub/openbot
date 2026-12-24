@@ -11,7 +11,7 @@ export const messages = {
   "error.update.notInstalled":
     "Pembaruan tidak terinstal saat terakhir kali dimulai ulang. Mulai ulang untuk mencoba lagi.",
   "error.update.notInstalledAgain":
-    "Pembaruan kembali gagal diinstal. Mulai ulang untuk membuka halaman unduhan dan instal OpenBot dari sana.",
+    "Pembaruan kembali gagal diinstal. Unduh OpenBot dari openbot.run/download dan instal secara manual.",
   "error.update.needsAdministrator":
     "OpenBot gagal menginstal pembaruan secara otomatis karena macOS meminta kata sandi administrator untuk mengganti OpenBot. Klik Mulai ulang di komputer ini, lalu masukkan kata sandi.",
   "error.update.downloadFailed": "Gagal mengunduh pembaruan. Coba lagi.",
