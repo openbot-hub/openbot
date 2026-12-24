@@ -1801,6 +1801,8 @@ export const messages = {
   "mobile.server.customProviders.modelNameLabel": "שם לתצוגה של מודל {position}",
   "mobile.server.customProviders.removeModel": "הסרת מודל {position}",
   "mobile.server.customProviders.addModel": "הוספת מודל",
+  "mobile.server.customProviders.tooManyModels":
+    "בנקודת קצה יכולים להיות עד {max} מודלים. יש לערוך את נקודת הקצה הזו ולהסיר את המודלים שאינם נחוצים.",
   "mobile.server.customProviders.modelIdRequired": "יש להזין מזהה מודל.",
   "mobile.server.customProviders.modelIdDuplicate": "הספק הזה כבר מפרט את {id}.",
   "mobile.server.customProviders.modelIdInvalid": "אי אפשר להשתמש במזהה המודל הזה. יש להסיר מרכאות וסימני פיסוק אחרים.",

@@ -1502,6 +1502,8 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "Ajan güncellenemedi",
   "mobile.server.acpRegistry.removeFailedTitle": "Çalışma zamanı kaldırılamadı",
   "mobile.server.acpRegistry.cancelFailedTitle": "Kurulum iptal edilemedi",
+  "mobile.server.customProviders.tooManyModels":
+    "Bir uç noktada en fazla {max} model olabilir. Bunu düzenleyin ve ihtiyacınız olmayan modelleri kaldırın.",
   "mobile.server.customProviders.removeFailedTitle": "Uç nokta kaldırılamadı",
   "mobile.server.customProviders.unreadableUnnamed": "Adsız uç nokta",
   "mobile.server.customProviders.unreadable":

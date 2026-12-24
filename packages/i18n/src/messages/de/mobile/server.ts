@@ -1555,6 +1555,8 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "Der Agent konnte nicht aktualisiert werden",
   "mobile.server.acpRegistry.removeFailedTitle": "Die Laufzeit konnte nicht entfernt werden",
   "mobile.server.acpRegistry.cancelFailedTitle": "Die Installation konnte nicht abgebrochen werden",
+  "mobile.server.customProviders.tooManyModels":
+    "Ein Endpunkt kann höchstens {max} Modelle haben. Bearbeite ihn und entferne die Modelle, die du nicht brauchst.",
   "mobile.server.customProviders.removeFailedTitle": "Der Endpunkt konnte nicht entfernt werden",
   "mobile.server.customProviders.unreadableUnnamed": "Endpunkt ohne Namen",
   "mobile.server.customProviders.unreadable":

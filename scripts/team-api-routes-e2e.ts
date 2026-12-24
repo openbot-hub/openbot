@@ -57,6 +57,7 @@ import {
   type CustomAgentResult,
   type CustomAgentSummary,
   type CustomProviderResult,
+  CUSTOM_PROVIDER_LIMITS,
   type CustomProviderSummary,
   type UnreadableCustomProvider,
   DEFAULT_AGENT_DEFAULTS,
@@ -66,6 +67,7 @@ import {
   dashboardPageEvent,
   dashboardPageEventItemType,
   dashboardPageLinkId,
+  decodeCustomProviderResult,
   decodeHostPasswordManagerList,
   decodeHostPasswordManagerStatus,
   decodeHostProviderAccountModels,
@@ -453,6 +455,11 @@ import {
   CUSTOM_AGENTS_CODECS,
   CUSTOM_AGENTS_ROUTES,
 } from "@openbot/contracts/team-protocol/custom-agents-v1";
+import {
+  CUSTOM_PROVIDER_ALL_MODELS_CAPABILITY,
+  CUSTOM_PROVIDER_ALL_MODELS_CODECS,
+  CUSTOM_PROVIDER_ALL_MODELS_ROUTES,
+} from "@openbot/contracts/team-protocol/custom-provider-all-models-v1";
 import {
   CUSTOM_PROVIDER_EDIT_CAPABILITY,
   CUSTOM_PROVIDER_EDIT_CODECS,
@@ -1067,6 +1074,7 @@ import {
 } from "../src/main/context-compaction-sizes-preference-store";
 import { createCustomProviderChanges } from "../src/main/custom-provider-changes";
 import { type CustomProviderFailure, CustomProviderStore } from "../src/main/custom-provider-store";
+import { decodeCustomProviders } from "../src/preload/app-decoding";
 import { DashboardPagePublisher, type DashboardPageSites } from "../src/main/dashboard-page-publisher";
 import { withPageTheme } from "../src/main/dashboard-page-static";
 import { DashboardPagesService } from "../src/main/dashboard-pages-service";
@@ -4999,9 +5007,10 @@ try {
               );
               return customEndpointResult();
             }),
-          peerModelSettingsUpdate: (input, kept) =>
+          peerModelSettingsUpdate: (input, kept, listedModels) =>
             Effect.sync(() => {
               record("peerModelSettingsUpdateCustomProvider", input, [...kept.entries()]);
+              record("listedModelsOfCustomProviderUpdate", listedModels);
               customEndpoints = customEndpoints.map((endpoint) =>
                 endpoint.id === input.id ? { ...endpoint, name: input.name, models: input.models } : endpoint,
               );
@@ -19843,6 +19852,213 @@ try {
       summary(settingsDeleted),
     );
 
+    {
+      const allModels = {
+        token: adaToken,
+        capabilities: [CUSTOM_PROVIDER_ALL_MODELS_CAPABILITY],
+        protocol: TEAM_PROTOCOL_V10,
+      };
+      const manyModels = (count: number) =>
+        Array.from({ length: count }, (_, index) => ({ id: `model-${index}`, name: `Model ${index}` }));
+      const before = customEndpoints;
+      customEndpoints = [
+        ...before,
+        {
+          id: "large",
+          name: "Large",
+          baseUrl: "http://large.local:8080/v1",
+          hasApiKey: false,
+          headerNames: [],
+          models: manyModels(112),
+          harness: "opencode",
+        },
+        {
+          id: "huge",
+          name: "Huge",
+          baseUrl: "http://huge.local:8080/v1",
+          hasApiKey: false,
+          headerNames: [],
+          models: manyModels(1_100),
+          harness: "opencode",
+        },
+      ];
+      const counts = (providers: unknown) =>
+        list(JSON.parse(JSON.stringify(providers ?? []))).map((provider) => [
+          field(provider, "id"),
+          list(field(provider, "models")).length,
+        ]);
+      const releasedLists = [
+        [PROVIDERS_ADMIN_ROUTES.customList, PROVIDERS_ADMIN_CAPABILITY],
+        [CUSTOM_PROVIDER_HARNESS_ROUTES.customList, CUSTOM_PROVIDER_HARNESS_CAPABILITY],
+        [CUSTOM_PROVIDER_EDIT_ROUTES.customList, CUSTOM_PROVIDER_EDIT_CAPABILITY],
+        [CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES.customList, CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY],
+        [CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customList, CUSTOM_PROVIDER_MODEL_SETTINGS_CAPABILITY],
+      ] as const;
+      const releasedCounts: unknown[] = [];
+      for (const [route, capability] of releasedLists) {
+        const reply = await call("POST", route, { ...allModels, capabilities: [capability], json: {} });
+        releasedCounts.push(counts(optionalRouteCodec(route)?.response(200, reply.body)));
+      }
+      check(
+        "each released list route sends the first 64 models of an endpoint that has more, and all endpoints",
+        releasedCounts.length === 5 &&
+          releasedCounts.every((sent) =>
+            isDeepStrictEqual(sent, [
+              ["spark", 1],
+              ["large", 64],
+              ["huge", 64],
+            ]),
+          ),
+        releasedCounts,
+      );
+      const allListed = await call("POST", CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customList, { ...allModels, json: {} });
+      const allDecoded = decodeCustomProviderModelSettingsSummaries(
+        CUSTOM_PROVIDER_ALL_MODELS_CODECS.get(CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customList)?.response(200, allListed.body),
+      );
+      check(
+        "the all models list sends up to 1,024 models of each endpoint, and a client reads them",
+        isDeepStrictEqual(counts(allDecoded), [
+          ["spark", 1],
+          ["large", 112],
+          ["huge", 1_024],
+        ]),
+        counts(allDecoded),
+      );
+      const oldPeer = await call("POST", CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customList, { ...settings, json: {} });
+      const member = await call("POST", CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customList, {
+        ...allModels,
+        token: bobToken,
+        json: {},
+      });
+      check(
+        "custom-provider-all-models-v1 is for a protocol 10 peer only, without it the route gets 400, and a member gets 403",
+        list(field(settingsCompatibility.body, "capabilities")).includes(CUSTOM_PROVIDER_ALL_MODELS_CAPABILITY) &&
+          !list(field(compatibility.body, "capabilities")).includes(CUSTOM_PROVIDER_ALL_MODELS_CAPABILITY) &&
+          errorIs(oldPeer, 400, sourceText("error.team.providersUnsupported")) &&
+          errorIs(member, 403, sourceText("error.team.adminRequired")),
+        [summary(oldPeer), summary(member)],
+      );
+      const edit = (id: string) => ({
+        id,
+        name: "Edited",
+        baseUrl: `http://${id}.local:8080/v1`,
+        models: manyModels(2),
+      });
+      const releasedDelete = await call("POST", CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customDelete, {
+        ...settings,
+        json: { id: "huge" },
+      });
+      const settingsEdit = await call("POST", CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customUpdate, {
+        ...settings,
+        json: edit("spark"),
+      });
+      const allEdit = await call("POST", CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customUpdate, {
+        ...allModels,
+        json: edit("spark"),
+      });
+      const resultCounts = (route: string, reply: Reply) =>
+        counts(field(optionalRouteCodec(route)?.response(200, reply.body), "providers"));
+      check(
+        "the result of a removal or an edit has the same limit as the list of its route, and the host knows the limit",
+        isDeepStrictEqual(resultCounts(CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customDelete, releasedDelete), [
+          ["spark", 1],
+          ["large", 64],
+        ]) &&
+          isDeepStrictEqual(resultCounts(CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customUpdate, settingsEdit), [
+            ["spark", 2],
+            ["large", 64],
+          ]) &&
+          isDeepStrictEqual(resultCounts(CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customUpdate, allEdit), [
+            ["spark", 2],
+            ["large", 112],
+          ]) &&
+          isDeepStrictEqual(callsOf("listedModelsOfCustomProviderUpdate").slice(-2), [[64], [1_024]]),
+        [summary(releasedDelete), callsOf("listedModelsOfCustomProviderUpdate")],
+      );
+      const tooMany = await call("POST", CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customUpdate, {
+        ...allModels,
+        json: { ...edit("large"), models: manyModels(65) },
+      });
+      check("a save of more than 64 models is still refused", tooMany.status === 400, summary(tooMany));
+      customEndpoints = before;
+
+      const largePath = join(root, "large-custom-providers.json");
+      const saved = (id: string, count: number) => ({
+        id,
+        name: id,
+        baseUrl: `http://${id}.local:8080/v1`,
+        models: manyModels(count),
+        secret: null,
+      });
+      writeFileSync(largePath, JSON.stringify({ version: 1, providers: [saved("good", 1), saved("large", 112)] }));
+      const largeStore = new CustomProviderStore({
+        path: largePath,
+        cipher: { ...fakeCipher, canPersist: () => true },
+      });
+      await Effect.runPromise(largeStore.load());
+      const removedModels: (readonly string[])[] = [];
+      const largeChanges = createCustomProviderChanges({
+        service: {
+          saveCustomProvider: (_id, _harness, persist) => persist(),
+          updateCustomProvider: (_id, _harness, removed, persist) => {
+            removedModels.push(removed);
+            return persist();
+          },
+          removeCustomProvider: (_id, persist) => persist(),
+          reloadCustomProviderConfig: () => Effect.succeed("not-running"),
+          startHarnessForMovedAgents: () => Effect.void,
+        },
+        customProviders: largeStore,
+        providerRuntimes: { startCustomProviderHarness: () => Effect.void },
+      });
+      const fileCounts = () => counts(field(JSON.parse(readFileSync(largePath, "utf8")), "providers"));
+      const localList = decodeCustomProviders(largeChanges.list());
+      const { secret: _secret, ...goodEdit } = saved("good", 1);
+      const localResult = decodeCustomProviderResult(
+        await Effect.runPromise(largeChanges.update({ ...goodEdit, name: "Good" })),
+      );
+      check(
+        "this computer lists an endpoint with 112 models with the others, and an edit of another endpoint keeps them",
+        isDeepStrictEqual(
+          [counts(localList), counts(localResult.providers), fileCounts(), counts(largeStore.configs())],
+          Array.from({ length: 4 }, () => [
+            ["good", 1],
+            ["large", 112],
+          ]),
+        ),
+        [counts(localList), fileCounts()],
+      );
+      const { secret: _largeSecret, ...largeEdit } = saved("large", 112);
+      const listedEdit = { ...largeEdit, models: largeEdit.models.slice(1, 64) };
+      const afterEdit = async (run: ReturnType<typeof largeChanges.update>) => {
+        await Effect.runPromise(run);
+        return [largeStore.configs()[1]?.models.length, removedModels.at(-1)];
+      };
+      const byReleased = await afterEdit(largeChanges.peerUpdate(listedEdit));
+      const bySettings = await afterEdit(
+        largeChanges.peerModelSettingsUpdate(
+          { ...largeEdit, models: largeEdit.models.slice(2, 65) },
+          new Map(),
+          CUSTOM_PROVIDER_LIMITS.models,
+        ),
+      );
+      const byAll = await afterEdit(
+        largeChanges.peerModelSettingsUpdate(
+          { ...largeEdit, models: largeEdit.models.slice(2, 12) },
+          new Map(),
+          CUSTOM_PROVIDER_LIMITS.listedModels,
+        ),
+      );
+      check(
+        "an edit from a client that got 64 models removes only the models that it got, and a client with all models removes any",
+        isDeepStrictEqual(byReleased, [111, ["model-0"]]) &&
+          isDeepStrictEqual(bySettings, [110, ["model-1"]]) &&
+          byAll[0] === 10 &&
+          removedModels.at(-1)?.length === 100,
+        [byReleased, bySettings, byAll[0]],
+      );
+    }
+
     const unreadableAdmin = {
       token: adaToken,
       capabilities: [CUSTOM_PROVIDER_UNREADABLE_CAPABILITY],
@@ -20306,6 +20522,7 @@ try {
           ["qwen3-coder", ["contextWindow", "inputs"] as const],
           ["gpt-oss", ["contextWindow", "maxOutput", "reasoningEfforts"] as const],
         ]),
+        CUSTOM_PROVIDER_LIMITS.models,
       ),
     );
     check(
@@ -20335,6 +20552,7 @@ try {
           models: [{ id: "qwen3-coder", name: "Qwen3" }],
         },
         new Map([["qwen3-coder", []]]),
+        CUSTOM_PROVIDER_LIMITS.models,
       ),
     );
     check(

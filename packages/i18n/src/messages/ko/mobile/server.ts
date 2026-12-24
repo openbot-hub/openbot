@@ -1457,6 +1457,8 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "에이전트를 업데이트할 수 없어요",
   "mobile.server.acpRegistry.removeFailedTitle": "런타임을 제거할 수 없어요",
   "mobile.server.acpRegistry.cancelFailedTitle": "설치를 취소할 수 없어요",
+  "mobile.server.customProviders.tooManyModels":
+    "엔드포인트 하나에는 모델을 {max}개까지만 둘 수 있어요. 이 엔드포인트를 편집해서 필요 없는 모델을 제거하세요.",
   "mobile.server.customProviders.removeFailedTitle": "엔드포인트를 제거할 수 없어요",
   "mobile.server.customProviders.unreadableUnnamed": "이름 없는 엔드포인트",
   "mobile.server.customProviders.unreadable":

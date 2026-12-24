@@ -1634,6 +1634,8 @@ export const messages = {
   "mobile.server.acpRegistry.updateFailedTitle": "Не удалось обновить агента",
   "mobile.server.acpRegistry.removeFailedTitle": "Не удалось удалить среду выполнения",
   "mobile.server.acpRegistry.cancelFailedTitle": "Не удалось отменить установку",
+  "mobile.server.customProviders.tooManyModels":
+    "Максимальное число моделей в эндпоинте: {max}. Измените этот эндпоинт и удалите ненужные модели.",
   "mobile.server.customProviders.removeFailedTitle": "Не удалось удалить эндпоинт",
   "mobile.server.customProviders.unreadableUnnamed": "Эндпоинт без имени",
   "mobile.server.customProviders.unreadable":
