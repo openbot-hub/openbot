@@ -16,6 +16,7 @@ import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { replyTables } from "@openbot/contracts/markdown-tables";
 import { lexWrappedReply } from "@openbot/contracts/markdown-wrapper-tags";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
+import { writtenLinkTarget } from "@openbot/contracts/written-link-target";
 import { Button, Check, Checkbox, Image as ImageIcon, InlineFileNameText, LayoutDashboard } from "@openbot/ui";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
 import { Dynamic, type JSX } from "@solidjs/web";
@@ -902,9 +903,10 @@ function MarkdownInline(props: {
                   )}
                 </MessageLink>
               );
-            const written = writtenLinkTarget(token);
-            const linked = withoutLinkFragment(written);
-            const linkedAsWritten = linked === written ? undefined : written;
+            const { target, alternative } = writtenLinkTarget(token);
+            const linked = withoutLinkFragment(target);
+            const restored = alternative === null ? null : linkFileTargets(withoutLinkFragment(alternative));
+            const linkedAsWritten = restored?.shared ?? restored?.workspace ?? (linked === target ? undefined : target);
             const { shared, workspace } = linkFileTargets(linked);
             const label = markdownInlinePlainText(token.tokens) || token.text;
             const link = () => {
@@ -1623,35 +1625,13 @@ export function messageImageFiles(body: string): MessageImageFile[] {
       const file = tokenIs(token, "codespan")
         ? mentionedFileTarget(token.text, directory)
         : tokenIs(token, "link")
-          ? linkFileTarget(writtenLinkTarget(token))
+          ? linkFileTarget(writtenLinkTarget(token).target)
           : null;
       if (file && IMAGE_FILE_PATTERN.test(fileReferenceName(file.path)))
         files.set(`${file.kind}:${file.path}`, { path: file.path, kind: file.kind });
     });
   }
   return [...files.values()].slice(0, IMAGE_FILE_LIMIT);
-}
-
-const MARKDOWN_ESCAPABLE = /[!-/:-@[-`{-~]/u;
-const WINDOWS_ABSOLUTE_PATH = /^(?:[A-Za-z]:[/\\]|\\\\)/u;
-
-function writtenLinkTarget(token: { raw: string; href: string }): string {
-  const { raw, href } = token;
-  for (const match of raw.matchAll(/\]\(\s*<?/gu)) {
-    const start = match.index + match[0].length;
-    let index = start;
-    let parsed = 0;
-    while (parsed < href.length && index < raw.length) {
-      const escaped = raw[index] === "\\" && MARKDOWN_ESCAPABLE.test(raw[index + 1] ?? "");
-      if ((escaped ? raw[index + 1] : raw[index]) !== href[parsed]) break;
-      index += escaped ? 2 : 1;
-      parsed += 1;
-    }
-    const written = raw.slice(start, index);
-    if (parsed !== href.length || !WINDOWS_ABSOLUTE_PATH.test(written)) continue;
-    return written.slice(2).includes("\\\\") ? href : written;
-  }
-  return href;
 }
 
 function withoutLinkFragment(href: string): string {

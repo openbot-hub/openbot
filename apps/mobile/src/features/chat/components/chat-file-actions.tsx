@@ -1,5 +1,6 @@
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import type { AttachmentSummary } from "@openbot/contracts/ipc";
+import type { MarkdownLinkSource } from "@openbot/contracts/written-link-target";
 import { matchingSourceKeys } from "@openbot/i18n/source";
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { showWarningAlert } from "@/features/analytics/failure-reports";
@@ -19,8 +20,8 @@ import { mediaFile, messageFileCopy, writeMediaFile } from "./use-media-file";
 
 export interface OpenMessageFile {
   code: (text: string) => (() => void) | null;
-  link: (href: string) => (() => void) | null;
-  image: (href: string) => (() => void) | null;
+  link: (link: MarkdownLinkSource) => (() => void) | null;
+  image: (link: MarkdownLinkSource) => (() => void) | null;
 }
 
 export const ChatFileActionsContext = createContext<OpenMessageFile | undefined>(undefined);

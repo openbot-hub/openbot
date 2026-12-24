@@ -1,5 +1,6 @@
 import { fileReferenceName, isFileReference } from "@openbot/brand/file-reference";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
+import { type MarkdownLinkSource, writtenLinkTarget } from "@openbot/contracts/written-link-target";
 import { parseFinishedChatMarkdown, walkChatMarkdown } from "./chat-markdown-parser";
 
 export type MessageFileTarget = { kind: "shared"; path: string } | { kind: "workspace"; agentId: string; path: string };
@@ -92,13 +93,15 @@ function withoutLinkFragment(href: string): string {
 }
 
 export function messageLinkFileTargets(
-  href: string,
+  link: MarkdownLinkSource,
   agentId: string | undefined,
 ): { file: MessageFileTarget; written: MessageFileTarget | null } | null {
-  const linked = withoutLinkFragment(href);
+  const { target, alternative } = writtenLinkTarget(link);
+  const linked = withoutLinkFragment(target);
   const file = messageLinkFileTarget(linked, agentId);
   if (!file) return null;
-  return { file, written: linked === href ? null : messageLinkFileTarget(href, agentId) };
+  if (alternative !== null) return { file, written: messageLinkFileTarget(withoutLinkFragment(alternative), agentId) };
+  return { file, written: linked === target ? null : messageLinkFileTarget(target, agentId) };
 }
 
 function messageLinkFileTarget(href: string, agentId: string | undefined): MessageFileTarget | null {
@@ -114,8 +117,9 @@ export function isMessageFileLink(href: string): boolean {
   return !webLink(href) && !isMaskedLinkTarget(href) && workspaceLinkPath(fileUrlPath(href) ?? href) !== null;
 }
 
-export function messageLinkFilePath(href: string): string {
-  return decodedFileUrlPath(fileUrlPath(href) ?? href);
+export function messageLinkFilePath(link: MarkdownLinkSource): string {
+  const { target } = writtenLinkTarget(link);
+  return decodedFileUrlPath(fileUrlPath(target) ?? target);
 }
 
 export function messageTargetFileName(file: MessageFileTarget): string {
@@ -128,7 +132,9 @@ export function messageChipFileNames(body: string, agentId: string | undefined):
   const directory = messageFileDirectory(body);
   walkChatMarkdown(parseFinishedChatMarkdown(body, true, true), (token) => {
     const link =
-      token.type === "link" && typeof token.href === "string" ? messageLinkFileTargets(token.href, agentId) : null;
+      token.type === "link" && typeof token.href === "string"
+        ? messageLinkFileTargets({ raw: token.raw, href: token.href }, agentId)
+        : null;
     const files = link
       ? [link.file, link.written]
       : token.type === "codespan" && typeof token.text === "string"

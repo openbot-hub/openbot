@@ -711,8 +711,8 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
               showError();
               return;
             }
-            void agent.findWorkspacePath({ agentId, path }).then(
-              ({ path: found }) => {
+            void findInSubfolders(agentId, [lookup.triedPath, path]).then(
+              (found) => {
                 if (!request.active()) return;
                 if (found === null) showError();
                 else if (request.belongsToView())
@@ -729,6 +729,15 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     );
   }
 
+  async function findInSubfolders(agentId: string, paths: readonly (string | undefined)[]): Promise<string | null> {
+    for (const path of paths) {
+      if (path === undefined) continue;
+      const { path: found } = await conversationRuntime(deps.props).agent.findWorkspacePath({ agentId, path });
+      if (found !== null) return found;
+    }
+    return null;
+  }
+
   function openThreadFile(
     kind: "shared" | "workspace",
     agentId: string | undefined,
@@ -736,7 +745,10 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     asWritten?: string,
     cutPath?: string,
   ) {
-    const written = asWritten && agentId ? () => openWorkspaceFile(asWritten, undefined, agentId) : undefined;
+    const written =
+      asWritten && agentId
+        ? () => openWorkspaceFile(asWritten, undefined, agentId, "tab", undefined, undefined, { triedPath: path })
+        : undefined;
     if (kind === "shared") openSharedFile(path, "tab", written, cutPath);
     else if (agentId) openWorkspaceFile(path, undefined, agentId, "tab", undefined, written);
   }
@@ -1115,6 +1127,7 @@ function sharedFileMayBeMissing(error: unknown): boolean {
 }
 
 export interface WorkspaceLinkLookup {
+  triedPath?: string | undefined;
   exactPath?: boolean;
   missingText?: string | undefined;
   copyWhenMissing?: AttachmentSummary | undefined;

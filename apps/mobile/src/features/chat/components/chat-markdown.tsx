@@ -262,19 +262,17 @@ function CodeFileReference({
 }
 
 function LinkFileReference({
-  href,
   token,
   presentation,
   inRow = false,
 }: {
-  href: string;
   token: Tokens.Link | Tokens.Image;
   presentation: TextPresentation;
   inRow?: boolean;
 }) {
   const actions = useOpenMessageFile();
   const image = tokenIs(token, "image");
-  const open = (image ? actions?.image(href) : actions?.link(href)) ?? null;
+  const open = (image ? actions?.image(token) : actions?.link(token)) ?? null;
   if (!open) {
     const text = image
       ? decodeHtmlEntities(token.text) || presentation.t("mobile.chat.markdown.image")
@@ -290,7 +288,7 @@ function LinkFileReference({
       text
     );
   }
-  const name = fileReferenceName(messageLinkFilePath(href));
+  const name = fileReferenceName(messageLinkFilePath(token));
   const label = decodeHtmlEntities(markdownInlinePlainText(token.text)) || (image ? name : token.href);
   return <FileReference name={name} label={label} open={open} presentation={presentation} inRow={inRow} />;
 }
@@ -736,7 +734,7 @@ function inline(tokens: Token[], presentation: TextPresentation): ReactNode {
         : inline(token.tokens, { ...presentation, agents: [], linkLabel: true });
       if (!url) {
         if (isFileLink(token) && !(presentation.linkLabel && tokenIs(token, "image")))
-          return <LinkFileReference key={offset} href={token.href} token={token} presentation={presentation} />;
+          return <LinkFileReference key={offset} token={token} presentation={presentation} />;
         return <Fragment key={offset}>{label}</Fragment>;
       }
       const open = () => openMessageLink(url);
@@ -807,9 +805,7 @@ function ListParagraph({ tokens, presentation }: { tokens: Token[]; presentation
               return <CodeSpan key={offset} text={token.text} presentation={presentation} row={direction} />;
             }
             if (isFileLink(token)) {
-              return (
-                <LinkFileReference key={offset} href={token.href} token={token} presentation={presentation} inRow />
-              );
+              return <LinkFileReference key={offset} token={token} presentation={presentation} inRow />;
             }
             return (
               <Text

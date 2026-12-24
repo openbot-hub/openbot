@@ -5,8 +5,12 @@ import { chromium, type Locator, type Page } from "playwright-core";
 import {
   parseFinishedChatMarkdown,
   parseStreamingChatMarkdown,
+  walkChatMarkdown,
 } from "../apps/mobile/src/features/chat/model/chat-markdown-parser";
-import { messageChipFileNames } from "../apps/mobile/src/features/chat/model/message-file-target";
+import {
+  messageChipFileNames,
+  messageLinkFileTargets,
+} from "../apps/mobile/src/features/chat/model/message-file-target";
 import { dockStoryOptions } from "./browser-fixture";
 import { updateStoryArgs } from "./storybook-args";
 
@@ -433,6 +437,48 @@ async function checkFile(page: Page) {
   report.checks.push("The last code sample is available before scrolling and after a round trip to source.");
 }
 
+interface LinkedPaths {
+  opens: string;
+  otherwise?: string;
+}
+
+const WINDOWS_LINKS: Record<string, LinkedPaths> = {
+  "C:\\me\\client\\.env.local": { opens: "C:\\me\\client\\.env.local" },
+  "/C:\\me\\client\\.env.local": { opens: "/C:\\me\\client\\.env.local" },
+  "file:///C:\\me\\client\\.env.local": { opens: "/C:\\me\\client\\.env.local" },
+  "~\\client\\.env.local": { opens: "~\\client\\.env.local" },
+  "\\\\server\\share\\.env.local": { opens: "\\\\server\\share\\.env.local" },
+  "C:\\me\\（new）\\🎉\\.env.local": { opens: "C:\\me\\（new）\\🎉\\.env.local" },
+  "C:\\\\me\\\\client\\\\.env.local": { opens: "C:\\me\\client\\.env.local" },
+  "C:\\\\me\\\\client\\.env.local": { opens: "C:\\me\\client.env.local", otherwise: "C:\\me\\client\\.env.local" },
+  "/C:/me/client\\.env.local": { opens: "/C:/me/client.env.local", otherwise: "/C:/me/client\\.env.local" },
+  "C:/me/client\\.env.local": { opens: "C:/me/client\\.env.local", otherwise: "C:/me/client.env.local" },
+  "C:/me/my\\_notes.md": { opens: "C:/me/my\\_notes.md", otherwise: "C:/me/my_notes.md" },
+  "client\\.env.local": { opens: "client.env.local", otherwise: "client\\.env.local" },
+  "my\\_notes.md": { opens: "my_notes.md" },
+  "/home/me/\\.agents/my\\_notes.md": { opens: "/home/me/.agents/my_notes.md" },
+};
+
+async function checkWindowsLinks(page: Page) {
+  const story = "conversation-messagebody--workspace-file-links";
+  await open(page, story);
+  await page.getByRole("button", { name: "Open workspace file globals.css" }).waitFor();
+  for (const [written, { opens, otherwise }] of Object.entries(WINDOWS_LINKS)) {
+    const body = `[settings](<${written}>)`;
+    await updateStoryArgs(page, story, {
+      message: { id: "windows-links", author: "agent", time: "10:00", body, attachments: [] },
+    });
+    await page.getByTitle(opens, { exact: true }).getByText("settings").waitFor();
+    walkChatMarkdown(parseFinishedChatMarkdown(body, true, true), (token) => {
+      if (token.type !== "link") return;
+      const files = messageLinkFileTargets({ raw: token.raw, href: token.href }, "agent");
+      assert.equal(files?.file.path, opens, written);
+      assert.equal(files?.written?.path, otherwise, written);
+    });
+  }
+  report.checks.push("Links to Windows files keep the separator before a dot, on desktop and in the mobile parser.");
+}
+
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch(
   browserExecutable ? { executablePath: resolve(browserExecutable) } : { channel: "chrome" },
@@ -458,6 +504,7 @@ try {
   await checkNestedMarkdown(page);
   await checkLongReply(page);
   await checkImageAfterTable(page);
+  await checkWindowsLinks(page);
   await page.setViewportSize({ width: 380, height: 820 });
   await checkOpenFence(page);
   await open(page, "conversation-messagebody--comparison-table");

@@ -1292,7 +1292,7 @@ export function ConversationTimeline() {
                       "tab",
                       linkedAttachment(asWritten) ?? linkedAttachment(path),
                       undefined,
-                      { copyWhenMissing: chatAttachmentNamed(asWritten) ?? chatAttachmentNamed(path) },
+                      { copyWhenMissing: chatAttachmentNamed(asWritten) ?? chatAttachmentNamed(path), triedPath: path },
                     );
                 };
                 const hostless = createMemo(() => message()?.id.startsWith(PENDING_SEND_ID_PREFIX) === true);

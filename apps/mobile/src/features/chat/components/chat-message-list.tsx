@@ -13,6 +13,7 @@ import {
   type TurnRetryOffer,
 } from "@openbot/contracts/ipc";
 import { markdownInlinePlainText, markdownPlainText } from "@openbot/contracts/markdown-preview-text";
+import type { MarkdownLinkSource } from "@openbot/contracts/written-link-target";
 import { type MeetAction, meetLine } from "@openbot/team-client/meet-transcript";
 import * as Crypto from "expo-crypto";
 import { router, useIsFocused } from "expo-router";
@@ -867,8 +868,8 @@ const MessageRow = memo(function MessageRow({
       onlyAttachmentNamed(chatAttachments(), messageTargetFileName(file));
     const shownInMessage = (file: MessageFileTarget | null) =>
       file !== null && fileAttachments?.some((attachment) => attachment.name === messageTargetFileName(file)) === true;
-    const link = (href: string) => {
-      const target = messageLinkFileTargets(href, fileAgentId);
+    const link = (source: MarkdownLinkSource) => {
+      const target = messageLinkFileTargets(source, fileAgentId);
       if (!target) return null;
       return () =>
         void openFile(
@@ -886,10 +887,10 @@ const MessageRow = memo(function MessageRow({
           : null;
       },
       link,
-      image: (href) => {
-        const target = messageLinkFileTargets(href, fileAgentId);
+      image: (source) => {
+        const target = messageLinkFileTargets(source, fileAgentId);
         if (!target || shownInMessage(target.file) || shownInMessage(target.written)) return null;
-        return link(href);
+        return link(source);
       },
     };
   }, [
