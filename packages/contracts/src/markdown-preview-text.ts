@@ -1,6 +1,5 @@
-import { Marked, type MarkedExtension, type Token, type TokenizerExtension, type Tokens } from "marked";
+import { Marked, type Token, type TokenizerExtension, type Tokens } from "marked";
 import { attachmentReferenceAt } from "./attachment-references";
-import { nestedMarkdownFence } from "./chat-code-fence";
 import { blockChatMath, chatMathBlockStart, chatMathStart, inlineChatMath } from "./chat-math";
 import { chatTagReferenceAt, expandChatTagReferences } from "./chat-tag-references";
 
@@ -30,7 +29,7 @@ function readTag(input: string): Tokens.Generic | undefined {
   return { type, raw, text: tag.kind === "quote" ? `“${tag.name}”` : expandChatTagReferences(raw) };
 }
 
-const markdownOptions: MarkedExtension = {
+const markdown = new Marked({
   breaks: true,
   gfm: true,
   extensions: [
@@ -38,15 +37,6 @@ const markdownOptions: MarkedExtension = {
     mathExtension("inline"),
     { name: "chatTag", level: "inline", start: (input) => input.indexOf("@["), tokenizer: readTag },
   ],
-};
-const markdown = new Marked(markdownOptions);
-const copyMarkdown = new Marked(markdownOptions, {
-  tokenizer: {
-    fences(source) {
-      const fence = nestedMarkdownFence(source);
-      return fence ? { type: "code", ...fence } : false;
-    },
-  },
 });
 
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
@@ -186,64 +176,81 @@ export function markdownPlainText(body: string): string {
     .trim();
 }
 
-const COPY_SOURCE_TOKENS = new Set([
-  "code",
-  "codespan",
-  "def",
-  "escape",
-  "html",
-  "link",
-  "image",
-  "blockMath",
-  "inlineMath",
-]);
-const NUMERIC_CHARACTER_REFERENCE = /&#(?:(\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));/gu;
+const CHARACTER_REFERENCE = /&(?:#\d{1,7}|#[Xx][\dA-Fa-f]{1,6}|[A-Za-z]+);/gu;
 const LAST_CODE_POINT = 0x10ffff;
 const AMPERSAND_CODE_POINT = 38;
 const REPLACEMENT_CHARACTER = "�";
 
-function numericCharacterReferenceText(_reference: string, decimal?: string, hex?: string): string {
-  const codePoint = decimal === undefined ? Number.parseInt(hex ?? "", 16) : Number.parseInt(decimal, 10);
+type ShownReference = (reference: string, literal: boolean) => string;
+
+interface CopyPart {
+  raw: string;
+  copied?: (reference: string) => string;
+}
+
+function numericReferenceText(reference: string, literal: boolean): string {
+  if (literal || reference[1] !== "#") return reference;
+  const hexadecimal = /^x/iu.test(reference.slice(2));
+  const codePoint = Number.parseInt(reference.slice(hexadecimal ? 3 : 2, -1), hexadecimal ? 16 : 10);
   if (codePoint === 0 || codePoint > LAST_CODE_POINT || (codePoint >= 0xd800 && codePoint <= 0xdfff))
     return REPLACEMENT_CHARACTER;
   return codePoint === AMPERSAND_CODE_POINT ? "&amp;" : String.fromCodePoint(codePoint);
 }
 
-function decodedNumericCharacterReferences(text: string): string {
-  return text.replace(NUMERIC_CHARACTER_REFERENCE, numericCharacterReferenceText);
+function tableCellText(shown: string, reference: string): string {
+  return /[\n\r]/u.test(shown) ? reference : shown.replace(/[\\|]/gu, "\\$&");
 }
 
-function copySourceSpans(tokens: Token[], spans: string[]): string[] {
-  for (const token of tokens) {
-    if (COPY_SOURCE_TOKENS.has(token.type)) spans.push(token.raw);
-    else copySourceSpans(childTokens(token), spans);
+function copyParts(token: Token, shown: ShownReference, inTable = false): CopyPart[] {
+  const children = token.type === "link" || token.type === "image" ? [] : childTokens(token);
+  if (children.length > 0) {
+    const childInTable = inTable || token.type === "table";
+    return [{ raw: "\n" }, ...children.flatMap((child) => copyParts(child, shown, childInTable)), { raw: "\n" }];
   }
-  return spans;
+  if (token.type !== "text") return [{ raw: token.raw }];
+  const literal = "escaped" in token && token.escaped === true;
+  return [
+    {
+      raw: token.raw,
+      copied: (reference) => {
+        const text = shown(reference, literal);
+        return inTable ? tableCellText(text, reference) : text;
+      },
+    },
+  ];
 }
 
-function decodedOutsideCopySourceSpans(
-  source: string,
-  tokens: Token[],
-  decodeReferences: (text: string) => string,
-): string {
-  let copy = "";
-  let cursor = 0;
-  for (const span of copySourceSpans(tokens, [])) {
-    const start = source.indexOf(span, cursor);
-    if (start < 0) return copy + source.slice(cursor);
-    copy += decodeReferences(source.slice(cursor, start)) + span;
-    cursor = start + span.length;
-  }
-  return copy + decodeReferences(source.slice(cursor));
+function copiedReferences(block: Token, shown: ShownReference): string[] {
+  const source = block.raw.match(CHARACTER_REFERENCE) ?? [];
+  if (source.length === 0) return [];
+  const parts = copyParts(block, shown);
+  const found = [
+    ...parts
+      .map((part) => part.raw)
+      .join("")
+      .matchAll(CHARACTER_REFERENCE),
+  ];
+  if (found.length !== source.length || found.some((match, index) => match[0] !== source[index])) return source;
+  let index = 0;
+  let end = parts[0]?.raw.length ?? 0;
+  return found.map((match) => {
+    while (end <= match.index && index < parts.length - 1) {
+      index += 1;
+      end += parts[index]?.raw.length ?? 0;
+    }
+    return parts[index]?.copied?.(match[0]) ?? match[0];
+  });
 }
 
 export function markdownCopyText(
   body: string,
-  decodeReferences: (text: string) => string = decodedNumericCharacterReferences,
+  chatTokens: (body: string) => Token[],
+  shown: ShownReference = numericReferenceText,
 ): string {
-  if (!body.includes("&")) return body;
-  const blocks = copyMarkdown.lexer(body);
-  if (blocks.map((block) => block.raw).join("") !== body)
-    return decodedOutsideCopySourceSpans(body, blocks, decodeReferences);
-  return blocks.map((block) => decodedOutsideCopySourceSpans(block.raw, [block], decodeReferences)).join("");
+  const source = body.match(CHARACTER_REFERENCE);
+  if (!source) return body;
+  const copied = chatTokens(body).flatMap((block) => copiedReferences(block, shown));
+  if (copied.length !== source.length) return body;
+  let index = 0;
+  return body.replace(CHARACTER_REFERENCE, (reference) => copied[index++] ?? reference);
 }

@@ -261,6 +261,10 @@ export function replyTokens(body: string): Token[] {
   return lexBlockTokens(body, replyMarkdown, true);
 }
 
+export function sentMessageTokens(body: string): Token[] {
+  return lexBlockTokens(body);
+}
+
 export function markdownBlocks(body: string): DashboardPageBlocks {
   return dashboardPageBlocks(lexBlockTokens(body));
 }

@@ -154,7 +154,7 @@ import { END_X, lineDirectionStyle, MIRROR_IN_RTL } from "@/shared/lib/text-dire
 import { CirclePause, CircleX, Clock, CornerUpRight, GitFork, MessageCircleX, TriangleAlert } from "@/shared/ui/icons";
 import { attachmentGroups, isStackImage } from "../model/attachment-groups";
 import { type BubbleTone, bubbleTone } from "../model/bubble-tone";
-import { preloadChatMarkdown } from "../model/chat-markdown-parser";
+import { parseFinishedChatMarkdown, preloadChatMarkdown } from "../model/chat-markdown-parser";
 import { mentionDraft } from "../model/chat-mentions";
 import type { ChatTarget } from "../model/chat-target";
 import {
@@ -1737,6 +1737,7 @@ function messageCopyText(message: ChatBubbleMessage): string {
     expandAttachmentReferences(expandChatTagReferences(withChatPageTitles(message.body)), (reference) =>
       attachmentNames.get(reference.attachmentId),
     ),
+    (body) => parseFinishedChatMarkdown(body, true, message.author === "agent"),
     decodeHtmlEntities,
   ).trim();
 }
