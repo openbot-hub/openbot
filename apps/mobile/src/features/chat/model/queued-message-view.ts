@@ -1,23 +1,34 @@
-import type { QueueDelivery } from "@openbot/contracts/ipc";
-import type { MobileTranslate } from "@openbot/i18n/mobile";
+import { type QueueDelivery, routineRunsTurn } from "@openbot/contracts/ipc";
+import type { MobileTextKey, MobileTranslate } from "@openbot/i18n/mobile";
 
 export function queuedMessagePreview(delivery: QueueDelivery, t: MobileTranslate): string {
   if (delivery.sender.kind === "routine") return t("mobile.chat.queue.routine", { name: delivery.sender.routineName });
   return delivery.text.trim() || delivery.attachments.map((file) => file.name).join(", ");
 }
 
-export function isNotSteered(delivery: QueueDelivery): boolean {
-  return delivery.status === "queued" && delivery.steerFallback === "steer-failed";
+const QUEUE_WAITS = {
+  agent: { label: "mobile.chat.queue.waitsForAgent", reason: "mobile.chat.queue.waitsForAgentReason" },
+  routine: { label: "mobile.chat.queue.waitsForRoutine", reason: "mobile.chat.queue.waitsForRoutineReason" },
+} as const satisfies Record<string, Record<"label" | "reason", MobileTextKey>>;
+
+export function queueWait(
+  delivery: QueueDelivery,
+  { deliveries, activeTurnId }: { deliveries: readonly QueueDelivery[]; activeTurnId: string | null },
+) {
+  if (delivery.status !== "queued" || delivery.sender.kind !== "user" || !activeTurnId) return null;
+  if (routineRunsTurn(deliveries, activeTurnId)) return QUEUE_WAITS.routine;
+  return deliveries.some((item) => item.turnId === activeTurnId && isRunningAgentRequest(item))
+    ? QUEUE_WAITS.agent
+    : null;
 }
 
-export function notSteeredReason(deliveries: readonly QueueDelivery[]) {
-  const active = deliveries.filter(({ status }) => status === "starting" || status === "running");
-  if (active.some(({ sender }) => sender.kind === "routine")) return "mobile.chat.queue.steerFallback.routineRun";
-  const servesAgent = active.some(
-    ({ sender, recipientAgentId, expectsReply }) =>
-      sender.kind === "agent" && sender.agentId !== recipientAgentId && expectsReply !== false,
+function isRunningAgentRequest({ sender, recipientAgentId, status, expectsReply }: QueueDelivery): boolean {
+  return (
+    sender.kind === "agent" &&
+    sender.agentId !== recipientAgentId &&
+    expectsReply !== false &&
+    (status === "starting" || status === "running")
   );
-  return servesAgent ? "mobile.chat.queue.steerFallback.agentRequest" : "mobile.chat.queue.steerFallback.steerFailed";
 }
 
 interface QueueActionState {

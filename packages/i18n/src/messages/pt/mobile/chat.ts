@@ -712,10 +712,10 @@ export const messages = {
   "mobile.chat.queue.deleteMessage": "O agente nunca a recebe.",
   "mobile.chat.queue.keep": "Não apagar",
   "mobile.chat.queue.editedElsewhere": "A mensagem está sendo editada em outro dispositivo.",
-  "mobile.chat.queue.notSteered": "Não orientada",
-  "mobile.chat.queue.steerFallback.steerFailed": "A orientação falhou, então a mensagem espera na fila.",
-  "mobile.chat.queue.steerFallback.routineRun": "Uma rotina está em execução, então a mensagem espera na fila.",
-  "mobile.chat.queue.steerFallback.agentRequest":
+  "mobile.chat.queue.waitsForAgent": "Esperando outro agente",
+  "mobile.chat.queue.waitsForRoutine": "Esperando uma rotina",
+  "mobile.chat.queue.waitsForRoutineReason": "Uma rotina está em execução, então a mensagem espera na fila.",
+  "mobile.chat.queue.waitsForAgentReason":
     "Uma solicitação de outro agente está em execução, então a mensagem espera na fila.",
   "mobile.chat.queue.steerNeedsTurn": "Orientar exige um turno em andamento.",
   "mobile.chat.queue.sendNowNeedsTurn": "Enviar agora precisa de um turno em execução.",

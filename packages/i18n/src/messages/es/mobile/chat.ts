@@ -719,10 +719,10 @@ export const messages = {
   "mobile.chat.queue.deleteMessage": "El agente nunca lo recibirá.",
   "mobile.chat.queue.keep": "Conservar",
   "mobile.chat.queue.editedElsewhere": "Otro dispositivo está editando este mensaje.",
-  "mobile.chat.queue.notSteered": "No orientado",
-  "mobile.chat.queue.steerFallback.steerFailed": "No se pudo orientar, así que el mensaje espera en la cola.",
-  "mobile.chat.queue.steerFallback.routineRun": "Ahora se ejecuta una rutina, así que el mensaje espera en la cola.",
-  "mobile.chat.queue.steerFallback.agentRequest":
+  "mobile.chat.queue.waitsForAgent": "Esperando a otro agente",
+  "mobile.chat.queue.waitsForRoutine": "Esperando una rutina",
+  "mobile.chat.queue.waitsForRoutineReason": "Ahora se ejecuta una rutina, así que el mensaje espera en la cola.",
+  "mobile.chat.queue.waitsForAgentReason":
     "Ahora se ejecuta la solicitud de otro agente, así que el mensaje espera en la cola.",
   "mobile.chat.queue.steerNeedsTurn": "Orientar necesita un turno en curso.",
   "mobile.chat.queue.sendNowNeedsTurn": "Enviar ahora necesita un turno en curso.",
