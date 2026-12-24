@@ -168,6 +168,7 @@ const removeStaleSuggestionFolders = Effect.fn("PiAgentClient.removeStaleSuggest
 });
 
 const PI_DIALOG_METHODS = ["confirm", "select", "input", "editor"];
+const PI_CANCELLED_AFTER_STOP_LIMIT = 100;
 
 const PI_CATALOG_REFRESH_TIMEOUT_MS = 4_000;
 const PI_CATALOG_REFRESH_REUSE_MS = 10 * 60_000;
@@ -284,6 +285,8 @@ interface PiTurn {
   lastActivityAt: number;
   openTools: Set<string>;
   waitingOnUser: number;
+  stop: AbortController;
+  dialogsAfterStop: number;
   compacting: boolean;
   stalled: string | null;
   repeating: boolean;
@@ -636,13 +639,15 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       case "turn/interrupt": {
         const id = yield* providerSync(() => requiredString(params, "threadId"));
         const thread = this.#threads.get(id);
-        if (thread?.turn) {
-          thread.turn.stopped = true;
+        const turn = thread?.turn;
+        if (thread && turn) {
+          turn.stopped = true;
           yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.ignore);
           const stopRestoreWait = thread.deferredMcp
             ? thread.rpc.request({ type: "prompt", message: `/${PI_STOP_RESTORE_WAIT_COMMAND}` }).pipe(Effect.ignore)
             : Effect.void;
-          yield* Effect.all([thread.rpc.request({ type: "abort" }), stopRestoreWait], {
+          const cancelDialogs = Effect.sync(() => turn.stop.abort());
+          yield* Effect.all([thread.rpc.request({ type: "abort" }), cancelDialogs, stopRestoreWait], {
             concurrency: "unbounded",
             discard: true,
           });
@@ -1256,6 +1261,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       lastActivityAt: Date.now(),
       openTools: new Set(),
       waitingOnUser: 0,
+      stop: new AbortController(),
+      dialogsAfterStop: 0,
       compacting: false,
       stalled: null,
       repeating: false,
@@ -1690,19 +1697,23 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const turn = thread.turn;
     if (turn) turn.waitingOnUser += 1;
     const result = yield* this.#requests
-      .call("item/tool/requestUserInput", {
-        threadId: thread.id,
-        turnId: thread.turn?.id ?? randomUUID(),
-        questions: [
-          {
-            id,
-            header: "Pi",
-            question: this.#redact(question),
-            isSecret: secretElicitationField(question, undefined),
-            options: options.length ? options.map((label) => ({ label, description: label })) : null,
-          },
-        ],
-      })
+      .call(
+        "item/tool/requestUserInput",
+        {
+          threadId: thread.id,
+          turnId: thread.turn?.id ?? randomUUID(),
+          questions: [
+            {
+              id,
+              header: "Pi",
+              question: this.#redact(question),
+              isSecret: secretElicitationField(question, undefined),
+              options: options.length ? options.map((label) => ({ label, description: label })) : null,
+            },
+          ],
+        },
+        turn ? dialogStopSignal(turn) : undefined,
+      )
       .pipe(
         Effect.catch(() => Effect.succeed(null)),
         Effect.ensuring(
@@ -2008,6 +2019,11 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       return isRecord(value) && isString(value.type) ? [{ ...value, type: value.type }] : [];
     });
   }
+}
+
+function dialogStopSignal(turn: PiTurn): AbortSignal | undefined {
+  if (turn.stop.signal.aborted) turn.dialogsAfterStop += 1;
+  return turn.dialogsAfterStop > PI_CANCELLED_AFTER_STOP_LIMIT ? undefined : turn.stop.signal;
 }
 
 function cancelPiDialog(rpc: PiRpc, record: DynamicRecord): void {

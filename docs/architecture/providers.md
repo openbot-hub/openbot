@@ -2971,6 +2971,12 @@ loads user extensions also loads `pi-startup-dialogs.ts` before them. While Pi d
 this extension answers each dialog as cancelled. It stops after 100 dialogs, so an extension that asks
 again without end cannot keep Pi busy. Later dialogs go to the user as before.
 
+Pi's `abort` waits for the end of the turn, and a dialog of an extension that passes no signal keeps the
+turn open. So Stop sends `abort` first, then answers the open dialogs of the turn as cancelled. With the
+other order, the model could start one more step. OpenBot also cancels up to 100 dialogs that open after
+Stop and shows no card for them. Later ones go to the user, so an extension that asks again without end
+cannot keep Pi busy. `scripts/pi-steer-e2e.ts` tests this.
+
 Managed Pi archives come from official GitHub releases and use the published SHA-256 digest.
 Sign-in opens Pi in a host terminal. Close Pi after sign-in to refresh models in OpenBot.
 Remote clients must complete sign-in on the host. There is no separate Pi account screen.
