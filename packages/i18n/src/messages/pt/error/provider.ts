@@ -378,7 +378,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "O Grok não iniciou porque a configuração allowed_models dele não inclui o modelo padrão. Adicione o modelo padrão a allowed_models, ou remova allowed_models, e tente de novo.",
   "error.provider.hermesContextTooSmall":
-    "O Hermes não iniciou porque a janela de contexto do modelo padrão dele é menor que os 64.000 tokens de que o Hermes precisa. No Hermes, escolha um modelo padrão com uma janela de contexto maior e tente novamente.",
+    "O Hermes não iniciou porque a janela de contexto do modelo padrão dele é menor que os 64.000 tokens necessários. No Ollama, no LM Studio ou em outro servidor local, carregue o modelo com um contexto maior. Ou escolha outro modelo padrão no Hermes. Depois, tente novamente.",
   "error.provider.opencodeNoAnswer":
     "O modelo do OpenCode encerrou o turno sem resposta. Tente novamente ou escolha outro modelo.",
   "error.provider.opencodeSubagentNoAnswer":

@@ -330,7 +330,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok 未能啟動，因為其配置中的 allowed_models 設定不包含它的預設模型。請將預設模型新增到 allowed_models，或刪除 allowed_models，然後重試。",
   "error.provider.hermesContextTooSmall":
-    "Hermes 未能啟動，因為其預設模型的上下文視窗小於 Hermes 所需的 64,000 個 token。請在 Hermes 中選擇上下文視窗更大的預設模型，然後重試。",
+    "Hermes 未能啟動，因為其預設模型的上下文視窗小於 Hermes 所需的 64,000 個 token。請在 Ollama、LM Studio 或其他本機伺服器中以更大的上下文長度載入模型。或者在 Hermes 中選擇其他預設模型。然後重試。",
   "error.provider.opencodeNoAnswer": "OpenCode 模型結束了這一輪，但沒有給出回答。請重試，或選擇其他模型。",
   "error.provider.opencodeSubagentNoAnswer": "子助手結束時沒有給出回答。請讓智慧體重新執行它。",
   "error.provider.opencodeReasoningWithoutAnswer":

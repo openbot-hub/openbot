@@ -374,7 +374,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok gagal dimulai karena pengaturan allowed_models dalam konfigurasinya tidak mencakup model bawaan. Tambahkan model bawaan ke allowed_models atau hapus allowed_models, lalu coba lagi.",
   "error.provider.hermesContextTooSmall":
-    "Hermes tidak dapat dimulai karena jendela konteks model default-nya lebih kecil dari 64.000 token yang dibutuhkan Hermes. Di Hermes, pilih model default dengan jendela konteks yang lebih besar, lalu coba lagi.",
+    "Hermes tidak dapat dimulai karena jendela konteks model default-nya lebih kecil dari 64.000 token yang dibutuhkan. Di Ollama, LM Studio, atau server lokal lain, muat model dengan konteks lebih panjang. Atau pilih model default lain di Hermes. Lalu coba lagi.",
   "error.provider.opencodeNoAnswer":
     "Model OpenCode mengakhiri giliran tanpa jawaban. Coba lagi atau pilih model lain.",
   "error.provider.opencodeSubagentNoAnswer": "Subagen berakhir tanpa jawaban. Minta agen untuk menjalankannya lagi.",

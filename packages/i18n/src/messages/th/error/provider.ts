@@ -336,7 +336,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok ไม่เริ่มทำงานเพราะการตั้งค่า allowed_models ในการกำหนดค่าไม่มีโมเดลเริ่มต้น เพิ่มโมเดลเริ่มต้นใน allowed_models หรือนำ allowed_models ออก แล้วลองอีกครั้ง",
   "error.provider.hermesContextTooSmall":
-    "Hermes ไม่เริ่มทำงาน เพราะหน้าต่างบริบทของโมเดลเริ่มต้นเล็กกว่า 64,000 โทเค็นที่ Hermes ต้องใช้ ใน Hermes ให้เลือกโมเดลเริ่มต้นที่มีหน้าต่างบริบทใหญ่กว่า แล้วลองอีกครั้ง",
+    "Hermes ไม่เริ่มทำงาน เพราะหน้าต่างบริบทของโมเดลเริ่มต้นเล็กกว่า 64,000 โทเค็นที่ Hermes ต้องใช้ ใน Ollama, LM Studio หรือเซิร์ฟเวอร์ในเครื่องอื่น ให้โหลดโมเดลด้วยความยาวบริบทที่มากขึ้น หรือเลือกโมเดลเริ่มต้นอื่นใน Hermes แล้วลองอีกครั้ง",
   "error.provider.opencodeNoAnswer": "โมเดล OpenCode จบรอบโดยไม่มีคำตอบ ลองอีกครั้ง หรือเลือกโมเดลอื่น",
   "error.provider.opencodeSubagentNoAnswer": "เอเจนต์ย่อยจบการทำงานโดยไม่มีคำตอบ ขอให้เอเจนต์เรียกใช้อีกครั้ง",
   "error.provider.opencodeReasoningWithoutAnswer":

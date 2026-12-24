@@ -2270,7 +2270,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         return;
       }
       const setupRequired = error instanceof RequestError ? (this.#flavor.setupRequired?.(error) ?? null) : null;
-      if (setupRequired) return yield* providerFailure(new Error(setupRequired, { cause: error }));
+      if (setupRequired) {
+        logger.warn("An ACP agent needs a change in its own setup.", {
+          provider: this.provider,
+          message: this.#redact(failureText(error)),
+        });
+        return yield* providerFailure(new Error(setupRequired, { cause: error }));
+      }
       const unusable = this.#signInUnusable(error);
       if (unusable) {
         logger.warn("An ACP agent could not use its sign-in.", {

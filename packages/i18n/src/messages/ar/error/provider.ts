@@ -349,7 +349,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "لم يبدأ Grok لأن الإعداد allowed_models في ملف إعداداته لا يتضمن نموذجه الافتراضي. أضف النموذج الافتراضي إلى allowed_models، أو احذف allowed_models، ثم أعد المحاولة.",
   "error.provider.hermesContextTooSmall":
-    "لم يبدأ Hermes لأن نافذة السياق لنموذجه الافتراضي أصغر من 64,000 رمز يحتاجها Hermes. في Hermes، اختر نموذجًا افتراضيًا بنافذة سياق أكبر، ثم حاول مرة أخرى.",
+    "لم يبدأ Hermes لأن نافذة سياق نموذجه الافتراضي أصغر من 64,000 رمز يحتاجها Hermes. في Ollama أو LM Studio أو خادم محلي آخر، حمّل النموذج بطول سياق أكبر. أو اختر نموذجًا افتراضيًا آخر في Hermes. ثم حاول مرة أخرى.",
   "error.provider.opencodeNoAnswer": "أنهى نموذج OpenCode الدور بدون إجابة. أعد المحاولة، أو اختر نموذجًا آخر.",
   "error.provider.opencodeSubagentNoAnswer": "انتهى الوكيل الفرعي بدون إجابة. اطلب من الوكيل تشغيله مرة أخرى.",
   "error.provider.opencodeReasoningWithoutAnswer":

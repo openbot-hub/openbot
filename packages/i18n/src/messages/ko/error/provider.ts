@@ -371,7 +371,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok 설정의 allowed_models에 기본 모델이 없어서 Grok이 시작되지 않았습니다. 기본 모델을 allowed_models에 추가하거나 allowed_models를 삭제한 다음 다시 시도하세요.",
   "error.provider.hermesContextTooSmall":
-    "Hermes의 기본 모델 컨텍스트 창이 Hermes에 필요한 64,000 토큰보다 작아서 Hermes가 시작되지 않았습니다. Hermes에서 더 큰 컨텍스트 창을 가진 기본 모델을 선택한 다음 다시 시도하세요.",
+    "Hermes 기본 모델의 컨텍스트 창이 Hermes에 필요한 64,000 토큰보다 작아서 Hermes가 시작되지 않았습니다. Ollama, LM Studio 또는 다른 로컬 서버에서 더 큰 컨텍스트 길이로 모델을 불러오세요. 또는 Hermes에서 다른 기본 모델을 선택하세요. 그런 다음 다시 시도하세요.",
   "error.provider.opencodeNoAnswer": "OpenCode 모델이 답변 없이 턴을 끝냈어요. 다시 시도하거나 다른 모델을 선택하세요.",
   "error.provider.opencodeSubagentNoAnswer":
     "하위 에이전트가 답변 없이 끝났어요. 에이전트에게 다시 실행해 달라고 요청하세요.",

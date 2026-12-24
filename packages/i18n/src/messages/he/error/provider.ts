@@ -352,7 +352,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok לא הופעל כי ההגדרה allowed_models בקובץ התצורה שלו לא כוללת את מודל ברירת המחדל שלו. הוסיפו את מודל ברירת המחדל ל-allowed_models, או הסירו את allowed_models, ואז נסו שוב.",
   "error.provider.hermesContextTooSmall":
-    "Hermes לא התחיל כי חלון ההקשר של מודל ברירת המחדל שלו קטן מ-64,000 הטוקנים ש-Hermes צריך. ב-Hermes, בחרו מודל ברירת מחדל עם חלון הקשר גדול יותר ונסו שוב.",
+    "Hermes לא התחיל כי חלון ההקשר של מודל ברירת המחדל שלו קטן מ-64,000 הטוקנים ש-Hermes צריך. ב-Ollama, ב-LM Studio או בשרת מקומי אחר, טען את המודל עם אורך הקשר גדול יותר. או בחר מודל ברירת מחדל אחר ב-Hermes. לאחר מכן נסה שוב.",
   "error.provider.opencodeNoAnswer": "מודל OpenCode סיים את הפעולה בלי תשובה. יש לנסות שוב, או לבחור מודל אחר.",
   "error.provider.opencodeSubagentNoAnswer": "תת-הסוכן הסתיים בלי תשובה. יש לבקש מהסוכן להריץ אותו שוב.",
   "error.provider.opencodeReasoningWithoutAnswer":

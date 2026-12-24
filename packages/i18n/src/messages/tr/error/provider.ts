@@ -372,7 +372,7 @@ export const messages = {
   "error.provider.grokDefaultModelNotAllowed":
     "Grok başlamadı, çünkü yapılandırmasındaki allowed_models ayarı varsayılan modelini içermiyor. Varsayılan modeli allowed_models listesine ekleyin veya allowed_models ayarını kaldırın, sonra yeniden deneyin.",
   "error.provider.hermesContextTooSmall":
-    "Hermes başlamadı, çünkü varsayılan modelinin bağlam penceresi Hermes'in ihtiyaç duyduğu 64.000 tokenden küçük. Hermes'te daha büyük bağlam penceresi olan bir varsayılan model seçin, sonra tekrar deneyin.",
+    "Hermes başlamadı, çünkü varsayılan modelinin bağlam penceresi gereken 64.000 tokenden küçük. Ollama, LM Studio veya başka bir yerel sunucuda modeli daha büyük bir bağlam uzunluğuyla yükleyin. Ya da Hermes'te başka bir varsayılan model seçin. Sonra tekrar deneyin.",
   "error.provider.opencodeNoAnswer":
     "OpenCode modeli turu yanıt vermeden bitirdi. Tekrar deneyin veya başka bir model seçin.",
   "error.provider.opencodeSubagentNoAnswer":
