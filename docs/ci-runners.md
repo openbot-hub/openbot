@@ -11,7 +11,7 @@ self-hosted runners with the label `openbot-ci`. The files are in
 | Runners | Jobs |
 | --- | --- |
 | `openbot-ci` (self-hosted, Linux VMs) | All CI jobs except `detect`, `all-checks-pass`, `mobile-runtime`, `lint`, `tests-desktop` and `deploy-production`, and except the overflow lanes when the self-hosted queue is long (see below). Also Changelog, and Vulnerability scan except its daily run and its `track` job |
-| `ubuntu-latest` (GitHub) | `detect` and `all-checks-pass` (each takes less than 20 s, and a self-hosted queue before the first and after the last job adds to each run), `mobile-runtime` (it starts only for a change to a native build input, and then does two installs), `lint` (one of the longest jobs of most runs: on 2026-12-23 it waited 193 s for a big slot and then ran for 130 s), `tests-desktop` (on 2026-12-25 all its cases took 72 to 104 s there, and 169 to 189 s on a big slot, after a wait of up to 214 s), `deploy-production` (production secrets), CLA and Contribution policy (`pull_request_target`), the NorbiAI `authorize` job, scheduled runs, all other workflows |
+| `ubuntu-latest` (GitHub) | `detect` and `all-checks-pass` (each takes less than 20 s, and a self-hosted queue before the first and after the last job adds to each run), `mobile-runtime` (it starts only for a change to a native build input, and then does two installs), `lint` (one of the longest jobs of most runs: on 2026-12-23 it waited 193 s for a big slot and then ran for 130 s), `tests-desktop` (on 2026-12-25 all its cases took 68, 107 and 108 s there, and 97, 98 and 135 s on a big slot, after a wait of up to 214 s), `deploy-production` (production secrets), CLA and Contribution policy (`pull_request_target`), the NorbiAI `authorize` job, scheduled runs, all other workflows |
 | `self-hosted` Macs | NorbiAI review, Provider live E2E |
 
 The `detect` job in `.github/workflows/ci.yml` runs on `ubuntu-latest`. It sets the output
@@ -56,17 +56,21 @@ Macs.
 - **Overflow to GitHub.** The repository is public, so `ubuntu-latest` costs nothing, and the
   organization can run 20 such jobs at the same time. `detect` counts the self-hosted jobs that
   wait and the GitHub-hosted jobs (every job without an `openbot-ci`, `openbot-ci-big` or `self-hosted` label, such as release builds on macOS or Windows) that run or wait in the other runs of all workflows (step "Choose the runner of the
-  overflow lanes", output `overflow_runner`). When 4 or more self-hosted jobs wait and the 4 jobs of
+  overflow lanes", output `overflow_runner`). When a self-hosted job waits and the 6 jobs of
   the overflow lanes still fit under 18 GitHub-hosted jobs, the overflow lanes of this run use
   `ubuntu-latest`: Signal E2E and Team API and reverse actions E2E (the largest small lanes before
-  2026-12-16), and Cloudflare deployments and Storybook build (big slots, which wait the longest). They keep
+  2026-12-16), and Check, API, Cloudflare deployments and Storybook build (big slots, which wait the longest). They keep
   their shards. The step summary gives the counts. When the step fails, the lanes stay on
   `ci_runner`. Change `BACKLOG_MIN`, `GITHUB_MAX` or `OVERFLOW_JOBS` in the step to tune it.
   These lanes take the same time on GitHub as on the self-hosted slots, or less (6 hours on
   2026-12-04, p50: Signal E2E 4.2 and 4.2 minutes, Team API and reverse actions E2E 3.9 and 4.4,
   Tests (desktop) 2.4 and 2.4, Storybook build 1.2 and 1.4). `BACKLOG_MIN` went from 8 to 4 that
   day: at 42 runs an hour all hosts were 79 to 87 % busy, small jobs waited 3.0 minutes and big jobs
-  4.8 minutes (p90), and GitHub ran about 5 jobs at a time. `GITHUB_MAX` stays at 18, so `detect`
+  4.8 minutes (p90), and GitHub ran about 5 jobs at a time. It went to 1 on
+  2026-12-25, when Check and API became overflow lanes: in 19 runs with a big job that waited more than 20 s,
+  4 found 11 and 1 found 13, and GitHub ran at most 9 jobs at a time.
+  Check runs its typecheck and build before its other checks: all of them at the same time stopped
+  a 7 GB VM in 3 of 3 runs, and saved 2 to 6 s on `ubuntu-latest`. `GITHUB_MAX` stays at 18, so `detect`
   and the other GitHub-hosted jobs of each run still start at once.
 - **Pre-boot (`PREBOOT=1`).** A host with this config value runs `preboot-slot.sh` for each slot (`slot.sh`
   starts it). It keeps two VMs, in two lanes (ports `ocitap<n>` and `ocitap<n + 128>`, addresses
