@@ -458,8 +458,7 @@ export const messages = {
   "provider.settings.deleteTitle": "Hapus {name}",
   "provider.settings.deleteOn":
     "Menonaktifkan {name} dan menghapus CLI yang diunduh OpenBot. Akun, data masuk, dan agen tetap ada.",
-  "provider.settings.deleteOff":
-    "Menghapus CLI yang diunduh OpenBot untuk {name} ({size}). Akun, data masuk, dan agen tetap ada.",
+  "provider.settings.deleteOff": "Menghapus CLI yang diunduh OpenBot ({size}). Akun, data masuk, dan agen tetap ada.",
   "provider.settings.removeDownloadFailed": "Gagal menghapus unduhan.",
   "provider.settings.endpoints": "Endpoint",
   "provider.settings.noEndpoints": "Tidak ada endpoint.",

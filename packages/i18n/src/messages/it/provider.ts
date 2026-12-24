@@ -419,8 +419,7 @@ export const messages = {
   "provider.settings.deleteTitle": "Elimina {name}",
   "provider.settings.deleteOn":
     "Disattiva {name} ed elimina la CLI scaricata da OpenBot. Account, accessi e agenti restano.",
-  "provider.settings.deleteOff":
-    "Elimina la CLI che OpenBot ha scaricato per {name} ({size}). Account, accessi e agenti restano.",
+  "provider.settings.deleteOff": "Elimina la CLI che OpenBot ha scaricato ({size}). Account, accessi e agenti restano.",
   "provider.settings.removeDownloadFailed": "Impossibile rimuovere il download.",
   "provider.settings.disconnectLocalOnly":
     "OpenBot disconnette {provider} su questo computer. La CLI di {provider} nel tuo terminale mantiene il proprio accesso.",
