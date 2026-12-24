@@ -655,6 +655,12 @@ deadline stays in place. Changing the deadline ends this 24-hour return for an i
 user opened again or stopped snoozing. A pin keeps the item in Today. The host refreshes the
 date labels at local midnight without adding an alert.
 
+A saved entry that the host cannot read does not block the record. The host removes only that entry, or
+only its Undo copy when the entry is readable without it, and writes one log line with its list and
+position, not its content. The chat message or email behind it
+stays where it is. When the host cannot read the settings, it does not change the record and tries the
+check again after one hour.
+
 Turning a topic off hides its saved items and keeps them out of alerts and review prompts.
 The usual expiry dates still apply. The host checks topic selection again before delivery.
 Pausing Replies also stops mailbox reviews and GitHub checks. It discards pending mail reviews

@@ -1448,6 +1448,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       redact: (text) => this.#mcp.redact(text),
       arm: () => this.#routineTimer.arm(),
       failed: () => logger.warn("Could not check follow-ups."),
+      removedUnreadable: (entries) =>
+        logger.warn("Some saved follow-ups had unreadable parts, so these parts were removed.", {
+          entries: entries.map(({ list, position }) => `${list}[${position}]`).join(", "),
+        }),
     });
     this.#routineTimer = new RoutineTimer(
       () => [
