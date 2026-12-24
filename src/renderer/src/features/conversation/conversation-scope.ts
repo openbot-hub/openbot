@@ -2480,17 +2480,16 @@ export function createConversationViewScope(props: ConversationProps) {
   function quoteSelection(messageId: string, text: string) {
     const quoted = limitedQuoteText(text);
     const thread = previewSideThread(messageId);
+    if (!thread?.panel) revealMessageBox();
     if (thread) {
       const quote = serializeChatTagReference("quote", quoted, messageId);
       addToSideDraft(thread, (draft) => `${draft}${draft && !/\s$/u.test(draft) ? " " : ""}${quote} `);
       return;
     }
-    revealMainComposer();
     setQuoteRequest((current) => ({ id: (current?.id ?? 0) + 1, messageId, text: quoted }));
   }
 
-  function revealMainComposer() {
-    if (sideThreadOpen()) return;
+  function revealMessageBox() {
     if (narrowSidePanel()) hideBrowserPanel();
     else if (sidePanelMaximized()) setSidePanelMaximized(false);
     flush();
