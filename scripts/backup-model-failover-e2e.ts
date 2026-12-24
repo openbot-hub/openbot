@@ -4911,8 +4911,14 @@ try {
     return { whileDown, recovered: recovered.state };
   });
 
+  const deleteAgentsWithWaitingWork = async () => {
+    for (const { id } of service.listAgents())
+      if (service.listQueue(id).deliveries.some(({ status }) => status === "queued"))
+        await runCauseEffect(service.deleteAgent(id));
+  };
   const signedOutAgent = async (name: string, automatic: boolean) => {
     failing([]);
+    await deleteAgentsWithWaitingWork();
     await restart();
     await createCodex(`${name} Lead`);
     const callTool = codexTools;
