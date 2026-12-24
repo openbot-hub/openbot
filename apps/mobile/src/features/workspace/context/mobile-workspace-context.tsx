@@ -325,7 +325,7 @@ import { useConversationReads } from "@/features/workspace/context/use-conversat
 import { useServerOrder } from "@/features/workspace/context/use-server-order";
 import { createWorkflowActions } from "@/features/workspace/context/workflow-actions";
 import { WorkspaceContexts } from "@/features/workspace/context/workspace-store";
-import { reduceAgentActivity } from "@/features/workspace/model/agent-activity";
+import { reduceAgentActivity, reduceWorkingAgentIds } from "@/features/workspace/model/agent-activity";
 import {
   agentAvatarDataUrl,
   deleteServerAvatars,
@@ -932,6 +932,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       liveState.update("unreadCounts", (current) => withoutKeys(current, removedAgentIds));
       liveState.update("firstUnreadMessageIds", (current) => withoutKeys(current, removedAgentIds));
       liveState.update("activityByServer", (current) => withoutKeys(current, serverIds));
+      liveState.update("workingAgentIdsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("contextByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("threadWaitsByServer", (current) => withoutKeys(current, serverIds));
       liveState.update("turnLinesByServer", (current) => withoutKeys(current, serverIds));
@@ -2451,6 +2452,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const next = reducePromptSuggestions(previous, event);
         return next === previous ? current : { ...current, [serverId]: next };
       });
+      liveState.update("workingAgentIdsByServer", (current) => {
+        const previous = current[serverId] ?? [];
+        const next = reduceWorkingAgentIds(previous, event);
+        return next === previous ? current : { ...current, [serverId]: next };
+      });
       liveState.update("contextByServer", (current) => {
         const previous = current[serverId] ?? NO_CONTEXT_STATES;
         const next = reduceContextStates(previous, event);
@@ -2461,7 +2467,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const next = reduceThreadWaits(previous, event, taskThreadCheck(queryClient, queryScope, serverId));
         return next === previous ? current : { ...current, [serverId]: next };
       });
-      if (event.type === "turn-progress") {
+      if (event.type === "turn-progress" || event.type === "agent-task-step") {
+        const step = event.type === "agent-task-step" ? event.step : undefined;
         const { agentId, threadId, turnId, detail, error } = event;
         const messages =
           taskThreadMessages(queryClient, queryScope, serverId, agentId, threadId) ??
@@ -2470,7 +2477,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         const after = latestThoughtId(messages, turnId);
         liveState.update("turnLinesByServer", (current) => {
           const previous = current[serverId] ?? {};
-          const next = appendTurnStepLine(previous, turnId, detail, after, error);
+          const next = appendTurnStepLine(previous, turnId, detail, after, error, step);
           return next === previous ? current : { ...current, [serverId]: next };
         });
       }

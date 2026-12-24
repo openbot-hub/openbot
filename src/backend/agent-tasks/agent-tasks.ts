@@ -200,6 +200,7 @@ export class AgentTasks implements TaskLanes {
   readonly #conversation: ConversationRuntime;
   readonly #hooks: AgentTasksHooks;
   readonly #progress = new Map<string, string>();
+  readonly #steps = new Map<string, { turnId: string; next: number }>();
   readonly #naming = new Set<string>();
   readonly #stoppedTurns = new Map<string, string>();
   readonly #userStops = new Map<string, string>();
@@ -734,6 +735,7 @@ export class AgentTasks implements TaskLanes {
     this.#pendingRoutineArchives.delete(task.taskId);
     this.#naming.delete(task.taskId);
     this.#progress.delete(task.taskId);
+    this.#steps.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#userStops.delete(task.taskId);
     this.#reportResults.delete(task.taskId);
@@ -893,6 +895,7 @@ export class AgentTasks implements TaskLanes {
       this.#archiveWhenIdle.delete(taskId);
       this.#pendingRoutineArchives.delete(taskId);
       this.#progress.delete(taskId);
+      this.#steps.delete(taskId);
       this.#stoppedTurns.delete(taskId);
       this.#userStops.delete(taskId);
       this.#reportResults.delete(taskId);
@@ -1274,6 +1277,26 @@ export class AgentTasks implements TaskLanes {
     );
   }
 
+  #stepShown(taskId: string, event: Extract<AgentEvent, { type: "turn-progress" }>): void {
+    const { agentId, threadId, turnId, running, error } = event;
+    const detail = event.detail.slice(0, INPUT_LIMITS.agentTaskProgress);
+    if (!detail.trim()) return;
+    const counted = this.#steps.get(taskId);
+    const step = counted?.turnId === turnId ? counted.next : 0;
+    this.#steps.set(taskId, { turnId, next: step + 1 });
+    this.#hooks.emit({
+      type: "agent-task-step",
+      taskId,
+      agentId,
+      threadId,
+      turnId,
+      step,
+      detail,
+      ...(running ? { running } : {}),
+      ...(error ? { error } : {}),
+    });
+  }
+
   #cancelProgressPublish(agentId: string): void {
     const timer = this.#progressPublish.get(agentId);
     if (!timer) return;
@@ -1306,6 +1329,7 @@ export class AgentTasks implements TaskLanes {
         if (!task) return false;
         this.#progress.set(task.taskId, event.detail.slice(0, INPUT_LIMITS.agentTaskProgress));
         this.#progressChanged(task.agentId);
+        this.#stepShown(task.taskId, event);
         return true;
       }
       case "turn-started": {
