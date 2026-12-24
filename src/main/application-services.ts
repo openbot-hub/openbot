@@ -603,6 +603,7 @@ import { OWNER_PIN_KEY, SidebarPinStore, sidebarPinKeyForPerson } from "./sideba
 import { SignInRelayClient } from "./sign-in-relay-client";
 import { agentPrintedLink, SignInRelayHost } from "./sign-in-relay-host";
 import { type GitHubRouteIssue, SignalIngress } from "./signal-ingress";
+import { fitSkillIcon } from "./skill-icon-fit";
 import { SkillLearningPreferenceStore } from "./skill-learning-preference-store";
 import { SkillMarketplaceService } from "./skill-marketplace-service";
 import { SLACK_DEV_CALLBACK_PATH, startSlackDevCallbackServer } from "./slack-dev-callback-server";
@@ -3942,6 +3943,7 @@ export async function createApplicationServices({
     new LocalSkillLibrary(join(app.getPath("userData"), "local-skills"), () => service.listAgents()),
     githubSkillSource((url, init) => fetch(url, init)),
     () => agentSkillLimit.get().limit,
+    fitSkillIcon,
   );
   const marketplaceAgents = new AgentMarketplaceService(marketplaceAuth, service, skills);
   const agentTemplates = new AgentTemplateService(
