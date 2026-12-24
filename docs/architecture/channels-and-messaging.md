@@ -725,7 +725,9 @@ the person asks for another member or for help, or when a part clearly needs ano
   member has no other started task, turn or background work there. The request ends when the task
   stops or fails without an automatic retry, and it is in memory only, so a restart drops it. The next
   task gets a complete packet with the summary and the recent messages. The channel gets no
-  "New conversation" marker, because the other members keep their sessions.
+  "New conversation" marker, because the other members keep their sessions. The rules in the first packet
+  tell the member to call the tool before `channel_result`: that result ends the turn, and without
+  the rule Claude Haiku and Sonnet did not follow "Start a new chat after each task."
 - The summary block is reference only. The request messages of the task are always in "Referenced
   messages", not only in the summary (#3557).
 - A delta has no replies of the member that gets it: its session already has them (#3905). It has no
