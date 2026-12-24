@@ -2384,11 +2384,15 @@ fails with `-32602` and "Layer 'user-toml': cannot write config file". `AcpFlavo
 reads that failure as a change that applied. A Full access Mistral agent saves the value, so it
 becomes the default of each new Vibe session, also in a terminal. Vibe answers a lost session with
 `-32602` and `{ session_id: <id> }`, which `MISTRAL_ACP_FLAVOR` reads as a missing session.
-An older Vibe cannot read a session that a newer Vibe saved: Vibe 3.1.0 refuses the plugin skill
-names of 3.1.1 and later (`vibe-security:<skill>`), and a block of the newest Vibe moves the copy back
-to the pinned version. Vibe answers that `session/load` with `-31002` and "Invalid Unified session
-store: …". `isUnloadableSession` in `acp-client.ts` reads it as a missing session, so the chat starts a
-new Vibe session with the history handoff, as for a damaged session database (#19447).
+An older Vibe cannot read a session that a newer Vibe saved, and a block of the newest Vibe moves the
+copy back to the pinned version. So keep the pin close to the newest Vibe. Vibe 3.1.0, the pin before
+3.2.9, refused the tool calls that 3.1.5 saved with `-31002` and "Invalid request parameters
+(effect.toolCallId: Extra inputs are not permitted)", and each message in that chat failed (#16320).
+Vibe 3.2.9 opens the sessions of 3.1.0, 3.1.5 and 3.2.0. Vibe 3.1.0 also refuses the plugin skill
+names of 3.1.1 and later (`vibe-security:<skill>`), with `-31002` and "Invalid Unified session
+store: …". `isUnloadableSession` in `acp-client.ts` reads only this second answer as a missing session,
+so the chat starts a new Vibe session with the history handoff, as for a damaged session database
+(#19447).
 
 No frozen Team API protocol knows `mistral`. The host hides Mistral agents, models, status, and
 sign-in state from peers below protocol 8, and `providers-v8` carries it.
