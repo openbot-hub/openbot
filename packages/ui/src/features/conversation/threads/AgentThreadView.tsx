@@ -586,8 +586,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     };
     const threadHold = createChatLengthHold(element, list);
     lengthHold = threadHold;
-    const onClick = () => {
-      threadHold.noteReaderAction();
+    const onClick = (event: MouseEvent) => {
+      threadHold.noteReaderAction(event.target);
     };
     const onScroll = () => {
       const { scrollTop } = element;

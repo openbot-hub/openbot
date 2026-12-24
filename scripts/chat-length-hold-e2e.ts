@@ -12,6 +12,7 @@ const CHAT = "conversation-conversation--thinking";
 const THREAD = "conversation-agent-thread-steps--steps-become-answer";
 const ROOM_LIMIT = 240;
 const FRAME_WAIT_MS = 700;
+const CARD_WAIT_MS = 1_200;
 
 const paragraph =
   "The release plan names an owner for each step, and the owner writes the date and the open risks in the shared list before the review starts.";
@@ -268,6 +269,113 @@ async function checkChat(page: Page, style: "classic" | "natural"): Promise<void
   );
 }
 
+const question = {
+  id: "scope",
+  header: "Scope",
+  question: "What should the next update focus on?",
+  isSecret: false,
+  options: ["Launch", "Research"].map((label) => ({ label, description: `Focus on ${label.toLowerCase()}.` })),
+};
+const confirm = {
+  type: "confirm",
+  title: "Approve the epic before I open it?",
+  preview: [
+    "| Issue | Delivery |",
+    "| --- | --- |",
+    ...Array.from({ length: 12 }, (_, i) => `| #${i} | Step ${i} |`),
+  ].join("\n"),
+  actions: [{ id: "open", label: "Open the epic", style: "primary" }],
+};
+const holdConfirm = {
+  ...confirm,
+  actions: [{ id: "open", label: "Open the epic", style: "danger" }],
+  confirmHold: 800,
+};
+
+async function checkCards(page: Page): Promise<void> {
+  await openStory(page, CHAT);
+  const turn = "cards";
+  const set = <Args>(args: Args) => updateStoryArgs(page, CHAT, { activeTurnId: turn, unreadCount: 0, ...args });
+  const reply = answerMessages(turn, answered(0, paragraph));
+  const open = async <Block>(requestId: string, spec?: Block) => {
+    do {
+      await set({ activeTurnId: null, messages: history, prompt: undefined, promptUiBlock: undefined });
+      await page.waitForTimeout(CARD_WAIT_MS);
+    } while ((await page.locator('[data-chat-search-message="ask"]').count()) === 0);
+    await scrollToLatest(page);
+    const prompt = {
+      type: "prompt",
+      requestId,
+      agentId: "chief",
+      threadId: "thread-chief",
+      turnId: turn,
+      questions: [question],
+    };
+    const promptUiBlock = spec && { version: 1, blockId: requestId, spec, state: { status: "pending" } };
+    await set({ messages: [...history, ...reply], prompt, promptUiBlock });
+    await page.waitForTimeout(CARD_WAIT_MS);
+    await scrollToLatest(page);
+  };
+  const cardHeight = () =>
+    page
+      .locator(".conversation-live :is(.ui-block-card, .question-prompt-bubble)")
+      .evaluate((card) => card.clientHeight);
+  const statusVisible = async () => {
+    const status = await page.locator(".agent-activity-label").last().boundingBox();
+    return status !== null && status.y > 0 && status.y < 820;
+  };
+
+  await open("question");
+  await record(page, "ask");
+  await page.locator('input[type="radio"][value="Launch"]').click();
+  await page.waitForTimeout(CARD_WAIT_MS);
+  let samples = await recorded(page);
+  check("An answered question card keeps the text in place", movedDown(samples) <= 1 && last(samples).room > 0, {
+    movedDown: movedDown(samples),
+    after: last(samples),
+  });
+  await record(page, "ask");
+  await set({ activeTurnId: null, messages: [...history, ...reply], prompt: undefined });
+  await page.waitForTimeout(2_000);
+  samples = await recorded(page);
+  check("The room of an answered card closes after the turn", last(samples).room === 0 && last(samples).below <= 1, {
+    after: last(samples),
+  });
+
+  for (const [name, spec, press] of [
+    ["clicked", confirm, 0],
+    ["held", holdConfirm, 3_000],
+  ] as const) {
+    await open(name, spec);
+    const before = await cardHeight();
+    await record(page, "ask");
+    const button = page.getByRole("button", { name: "Open the epic", exact: true });
+    await button.click({ delay: press });
+    await page.waitForTimeout(CARD_WAIT_MS);
+    const lost = before - (await cardHeight());
+    samples = await recorded(page);
+    const expected = Math.max(0, lost - ROOM_LIMIT);
+    check(
+      `A large confirm card (${name}) moves the text only by the height over the limit`,
+      lost > ROOM_LIMIT &&
+        Math.abs(movedDown(samples) - expected) <= 16 &&
+        last(samples).room === ROOM_LIMIT &&
+        (await statusVisible()),
+      { lost, movedDown: movedDown(samples), after: last(samples) },
+    );
+  }
+
+  await open("preview", confirm);
+  await page.getByRole("button", { name: "Show all", exact: true }).click();
+  await page.waitForTimeout(CARD_WAIT_MS);
+  await scrollToLatest(page);
+  await record(page, "ask");
+  await page.getByRole("button", { name: "Show less", exact: true }).click();
+  await page.waitForTimeout(CARD_WAIT_MS);
+  samples = await recorded(page);
+  check("A smaller preview in an open card leaves no empty room", last(samples).room === 0, last(samples));
+}
+
 async function checkPages(page: Page): Promise<void> {
   await openStory(page, CHAT);
   const slot = page.locator(".agent-activity-slot");
@@ -348,6 +456,36 @@ async function checkThread(page: Page): Promise<void> {
     frames: samples.length,
     seen: samples.some(({ top }) => top !== null),
   });
+
+  const approval = {
+    requestId: "thread-approval",
+    agentId: "chief",
+    threadId: "thread-steps",
+    turnId: "thread-steps-turn",
+    kind: "command",
+    command: "bun run release:notes",
+    cwd: null,
+    reason: null,
+    grantRoot: null,
+    permissions: null,
+  };
+  await updateStoryArgs(page, THREAD, { running: false, steps: [], answerId: "thread:assistant" });
+  await page.waitForTimeout(2_000);
+  await updateStoryArgs(page, THREAD, { approval, running: true });
+  await page.waitForTimeout(CARD_WAIT_MS);
+  await scrollToLatest(page);
+  await record(page, "ask");
+  await page
+    .locator('.ui-block-card[data-status="pending"]')
+    .getByRole("button", { name: "Allow", exact: true })
+    .click();
+  await updateStoryArgs(page, THREAD, { approval: undefined });
+  await page.waitForTimeout(CARD_WAIT_MS);
+  const answeredSamples = await recorded(page);
+  check("Side thread: an answered approval card keeps the text in place", movedDown(answeredSamples) <= 1, {
+    movedDown: movedDown(answeredSamples),
+    after: last(answeredSamples),
+  });
 }
 
 const browser = await chromium.launch({ channel: "chrome", args: ["--disable-smooth-scrolling"] });
@@ -358,16 +496,18 @@ try {
     browser.newPage(size),
     browser.newPage(size),
     browser.newPage(size),
+    browser.newPage(size),
   ]);
   for (const page of pages) page.setDefaultTimeout(120_000);
-  const [classic, natural, thread, loaded] = pages;
+  const [classic, natural, thread, loaded, cards] = pages;
   await Promise.all([
     checkChat(classic, "classic"),
     checkChat(natural, "natural"),
     checkThread(thread),
     checkPages(loaded),
+    checkCards(cards),
   ]);
-  report.passed = report.checks.length === 11 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 17 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });

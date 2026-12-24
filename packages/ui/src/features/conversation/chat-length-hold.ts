@@ -2,13 +2,14 @@ import { rendererDuration } from "./activity-timing";
 
 const MAX_ROOM_PX = 240;
 const LAYOUT_CHANGE_WINDOW_MS = 600;
+const WAITING_CARD = '.ui-block-card[data-status="pending"], .question-prompt-bubble:not([data-state="done"])';
 export const CHAT_ROOM_RELEASE_DELAY_MS = 800;
 
 export interface ChatLengthHold {
   readonly tail: HTMLElement;
   keep(following: boolean): void;
   noteScroll(following: boolean): void;
-  noteReaderAction(): void;
+  noteReaderAction(target: EventTarget | null): void;
   notePageChange(): void;
   heldRoom(): number;
   release(): void;
@@ -21,11 +22,21 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
   let width = scroller.clientWidth;
   let steadyTop = scroller.scrollTop;
   let layoutChangedAt = Number.NEGATIVE_INFINITY;
+  let pressedCard: Element | undefined;
 
   function setRoom(next: number): void {
     if (next === room) return;
     room = next;
     tail.style.marginBottom = next > 0 ? `${next}px` : "";
+  }
+
+  function noteLayoutChange(): void {
+    layoutChangedAt = performance.now();
+    pressedCard = undefined;
+  }
+
+  function pressedCardClosed(): boolean {
+    return pressedCard !== undefined && !(pressedCard.isConnected && pressedCard.matches(WAITING_CARD));
   }
 
   return {
@@ -36,9 +47,10 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
       );
       if (scroller.clientWidth !== width) {
         width = scroller.clientWidth;
-        layoutChangedAt = performance.now();
+        noteLayoutChange();
       }
-      const mayGrow = following && performance.now() - layoutChangedAt > LAYOUT_CHANGE_WINDOW_MS;
+      const layoutSettled = performance.now() - layoutChangedAt > LAYOUT_CHANGE_WINDOW_MS;
+      const mayGrow = following && (layoutSettled || pressedCardClosed());
       const lost = Math.max(0, (heldEnd ?? end + room) - end);
       const next = Math.min(lost, mayGrow ? MAX_ROOM_PX : room);
       setRoom(next);
@@ -49,13 +61,14 @@ export function createChatLengthHold(scroller: HTMLElement, tail: HTMLElement): 
     noteScroll(following) {
       steadyTop = following ? Math.max(steadyTop, scroller.scrollTop) : scroller.scrollTop;
     },
-    noteReaderAction() {
-      layoutChangedAt = performance.now();
+    noteReaderAction(target) {
+      noteLayoutChange();
+      if (target instanceof Element) pressedCard = target.closest(WAITING_CARD) ?? undefined;
     },
     notePageChange() {
       heldEnd = undefined;
       steadyTop = 0;
-      layoutChangedAt = performance.now();
+      noteLayoutChange();
     },
     heldRoom: () => room,
     release() {

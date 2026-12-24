@@ -203,6 +203,7 @@ const CHAT_PUSH_DURATION_MS = 280;
 const CHAT_PUSH_EASING = "cubic-bezier(0.2, 0.9, 0.3, 1)";
 const CHAT_GLIDE_OPEN_DELAY_MS = 600;
 const MEDIA_SETTLE_MS = 150;
+const HOLD_BUTTON = ".ui-block-hold";
 const MEDIA_LAYOUT_EVENTS = ["load", "error", "loadedmetadata"] as const;
 const SENT_MESSAGE_PIN_MS = 400;
 const SENT_MESSAGE_CHECK_DELAYS_MS = [3_000, 10_000] as const;
@@ -3339,8 +3340,8 @@ export function createConversationViewScope(props: ConversationProps) {
       keepChatLength();
     },
   );
-  function readerClick() {
-    lengthHold?.noteReaderAction();
+  function readerClick(event: MouseEvent) {
+    lengthHold?.noteReaderAction(event.target);
   }
   createEffect(
     () => Boolean(props.activeTurnId) || (channel?.workers().length ?? 0) > 0,
@@ -3432,7 +3433,7 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   function readerPointerDown(event: PointerEvent) {
     if (event.button === 0) {
-      readerDragging = true;
+      readerDragging = !(event.target instanceof Element && event.target.closest(HOLD_BUTTON));
       stopChatGlides();
     }
   }
