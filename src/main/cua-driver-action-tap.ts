@@ -58,6 +58,7 @@ export interface ObservedAction {
   pid: number | null;
   windowId: number | null;
   at: number;
+  sessionKey?: string | undefined;
 }
 
 export interface ObservedPointer {
@@ -67,6 +68,7 @@ export interface ObservedPointer {
   x: number;
   y: number;
   at: number;
+  sessionKey?: string | undefined;
 }
 
 export interface ComputerUseAgentSession {
@@ -74,12 +76,8 @@ export interface ComputerUseAgentSession {
   lastCallAt: number;
   action: ObservedAction | null;
   pointer: ObservedPointer | null;
-  switched?: SessionSwitch | undefined;
-}
-
-interface SessionSwitch {
-  at: number;
-  windowId: number | null;
+  ownWindow?: ObservedAction | null;
+  endedSessionKeys?: ReadonlySet<string>;
 }
 
 interface ObservedRequest {
@@ -105,7 +103,7 @@ interface DriverSession {
 interface UsedSession extends DriverSession {
   lastCallAt: number | null;
   lastControlAt: number | null;
-  windowId: number | null;
+  window: ObservedAction | null;
   action: ObservedAction | null;
   pointer: ObservedPointer | null;
 }
@@ -121,7 +119,8 @@ interface AgentTap {
   action: ObservedAction | null;
   pointer: ObservedPointer | null;
   lastCallAt: number | null;
-  switched: SessionSwitch | undefined;
+  lastSession: UsedSession | null;
+  endedSessionKeys: Set<string>;
   stoppedThreadIds: Set<string>;
 }
 
@@ -143,7 +142,7 @@ function revivalKey({ connectionId, label }: DriverSession): string {
   return label === null ? driverSessionKey({ connectionId, label }) : JSON.stringify([label]);
 }
 
-const UNUSED = { lastCallAt: null, lastControlAt: null, windowId: null, action: null, pointer: null };
+const UNUSED = { lastCallAt: null, lastControlAt: null, window: null, action: null, pointer: null };
 
 function useSession(agent: AgentTap, session: DriverSession): UsedSession {
   const key = driverSessionKey(session);
@@ -152,11 +151,24 @@ function useSession(agent: AgentTap, session: DriverSession): UsedSession {
   return used;
 }
 
-function lastWindowOf(used: UsedSession, { action, pointer }: ObservedRequest): number | null {
-  if (action?.windowId != null) return action.windowId;
-  if (action) return action.pid !== null && action.pid === used.action?.pid ? used.windowId : null;
+function lastWindowOf({ window }: UsedSession, { action, pointer }: ObservedRequest): ObservedAction | null {
+  if (action) {
+    const sameApp = action.windowId === null && action.pid !== null && action.pid === window?.pid;
+    return sameApp ? { ...action, windowId: window.windowId } : action;
+  }
   const desktopPoint = pointer !== null && pointer !== "unplaced" && pointer.windowId === null;
-  return desktopPoint ? null : used.windowId;
+  return desktopPoint ? null : window;
+}
+
+function withSessionKey(request: ObservedRequest): ObservedRequest {
+  if (!request.session) return request;
+  const sessionKey = driverSessionKey(request.session);
+  const { action, pointer } = request;
+  return {
+    ...request,
+    action: action && { ...action, sessionKey },
+    pointer: pointer && pointer !== "unplaced" ? { ...pointer, sessionKey } : pointer,
+  };
 }
 
 function stillUsesDesktop(session: UsedSession, ended: DriverSession, now: number): boolean {
@@ -949,7 +961,8 @@ export class CuaDriverActionTap {
         lastCallAt: agent.lastCallAt,
         action: agent.action,
         pointer: agent.pointer,
-        switched: agent.switched,
+        ownWindow: agent.lastSession?.window ?? null,
+        endedSessionKeys: new Set(agent.endedSessionKeys),
       });
     }
     return sessions.sort((left, right) => right.lastCallAt - left.lastCallAt);
@@ -1019,7 +1032,8 @@ export class CuaDriverActionTap {
 
   #forgetActivity(agent: AgentTap): void {
     for (const session of agent.sessions.values()) Object.assign(session, UNUSED);
-    agent.switched = undefined;
+    agent.lastSession = null;
+    agent.endedSessionKeys.clear();
     agent.lastCallAt = null;
     agent.action = null;
     agent.pointer = null;
@@ -1127,7 +1141,8 @@ export class CuaDriverActionTap {
       action: null,
       pointer: null,
       lastCallAt: null,
-      switched: undefined,
+      lastSession: null,
+      endedSessionKeys: new Set(),
       stoppedThreadIds,
     };
     server.on("error", (error) =>
@@ -1148,8 +1163,9 @@ export class CuaDriverActionTap {
       const used = useSession(agent, request.session);
       used.lastCallAt = at;
       if (request.controls) used.lastControlAt = at;
-      used.windowId = lastWindowOf(used, request);
-      if (agent.switched) agent.switched = { ...agent.switched, windowId: used.windowId };
+      used.window = lastWindowOf(used, request);
+      agent.lastSession = used;
+      agent.endedSessionKeys.delete(driverSessionKey(request.session));
       used.action = request.action ?? used.action;
       if (request.pointer) used.pointer = request.pointer === "unplaced" ? null : request.pointer;
     }
@@ -1167,12 +1183,12 @@ export class CuaDriverActionTap {
   #endedAgentSession(agent: AgentTap, ended: DriverSession): void {
     const other = lastUsedSession(agent, ended, this.#now());
     if (other) {
-      if (agent.action !== other.action || agent.pointer !== other.pointer)
-        agent.switched = { at: this.#now(), windowId: other.windowId };
+      agent.lastSession = other;
       agent.lastCallAt = other.lastCallAt;
       agent.action = other.action;
       agent.pointer = other.pointer;
     } else this.#forgetActivity(agent);
+    agent.endedSessionKeys.add(driverSessionKey(ended));
     this.#announceSessions();
   }
 
@@ -1320,7 +1336,7 @@ export class CuaDriverActionTap {
       if (pointer) this.#pointer = pointer === "unplaced" ? null : pointer;
       if (element) this.#placeOnElement(agent, session, element);
       if (tool !== null && agent) {
-        if (!SESSION_TOOLS.has(tool)) this.#noteAgentCall(agent, { ...request, action }, at);
+        if (!SESSION_TOOLS.has(tool)) this.#noteAgentCall(agent, withSessionKey({ ...request, action }), at);
       } else if (action || pointer) {
         if (action) this.#actionAgent = null;
         if (pointer) this.#pointerAgent = null;

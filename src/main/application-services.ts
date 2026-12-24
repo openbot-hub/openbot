@@ -2679,7 +2679,6 @@ export async function createApplicationServices({
         if (!cuaDriver.mcpServerForProviders()) return [];
         const turnStartedAt = service.earliestRunningTurnStartedAt();
         if (turnStartedAt === null && !remoteComputerUse.active()) return [];
-        const now = Date.now();
         const sessions = cuaDriver.computerUseSessions();
         if (sessions.length > 0) {
           const windows = yield* computerUseReads.listWindows();
@@ -2690,7 +2689,7 @@ export async function createApplicationServices({
             ownCoveringWindowIds: computerUseCoveringWindowIds(),
             previous,
             toDesktop: computerUseDesktopRect,
-            now,
+            now: Date.now(),
           }).map(({ agentId, target, pointer }) => ({
             id: agentId,
             target,

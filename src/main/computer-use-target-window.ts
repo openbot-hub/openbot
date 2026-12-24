@@ -23,7 +23,7 @@ export interface ComputerUseHighlightTarget {
   title: string;
   bounds: Rectangle;
   covered: Rectangle[];
-  chosenAt?: number;
+  sessionKey?: string | undefined;
 }
 
 const LIVE_SESSION_IDLE_SECONDS = 60;
@@ -150,36 +150,38 @@ export function chooseTargets({
     const action = session.action && recent(session.action.at, COMPUTER_USE_ACTION_MAX_AGE_MS) ? session.action : null;
     const pointer =
       session.pointer && recent(session.pointer.at, COMPUTER_USE_ACTION_MAX_AGE_MS) ? session.pointer : null;
-    const target = targetIn(view, action, keptWindow(session, previous.get(session.agentId)), pointer);
+    const target = targetIn(view, action, heldTarget(view, session, previous.get(session.agentId)), pointer);
     if (!target) continue;
     const cursor = pointer && recent(pointer.at, COMPUTER_USE_CURSOR_MAX_AGE_MS) ? pointerIn(pointer, view.all) : null;
-    highlights.push({ agentId: session.agentId, target: { ...target, chosenAt: now }, pointer: cursor });
+    highlights.push({ agentId: session.agentId, target, pointer: cursor });
   }
   return highlights;
 }
 
-type KeptWindow = Pick<ComputerUseHighlightTarget, "windowId">;
-
-function keptWindow(
-  { switched }: ComputerUseAgentSession,
+function heldTarget(
+  { candidates, visible }: WindowView,
+  { ownWindow, endedSessionKeys }: ComputerUseAgentSession,
   previous: ComputerUseHighlightTarget | undefined,
-): KeptWindow | null {
-  if (!switched || (previous?.chosenAt ?? 0) > switched.at) return previous ?? null;
-  return switched.windowId === null ? null : { windowId: switched.windowId };
+): ComputerUseHighlightTarget | null {
+  if (!previous?.sessionKey || !endedSessionKeys?.has(previous.sessionKey)) return previous ?? null;
+  const own = actedWindow(candidates, ownWindow ?? null, null);
+  return own ? asTarget(own, visible, ownWindow?.sessionKey) : null;
 }
 
 function targetIn(
   view: WindowView,
   action: ObservedAction | null,
-  previous: KeptWindow | null,
+  previous: ComputerUseHighlightTarget | null,
   pointer: ObservedPointer | null | undefined,
 ): ComputerUseHighlightTarget | null {
   const named = desktopPointAction(view.plain, pointer, action) ?? action;
+  const own = actedWindow(view.candidates, named, null);
+  if (own) return asTarget(own, view.visible, named?.sessionKey);
   const acted = actedWindow(view.candidates, named, previous);
-  if (acted) return asTarget(acted, view.visible);
+  if (acted) return asTarget(acted, view.visible, previous?.sessionKey);
   if (named) return null;
   const held = previous ? view.candidates.find((window) => window.windowId === previous.windowId) : undefined;
-  return held ? asTarget(held, view.visible) : null;
+  return held ? asTarget(held, view.visible, previous?.sessionKey) : null;
 }
 
 function desktopPointAction(
@@ -189,7 +191,13 @@ function desktopPointAction(
 ): ObservedAction | null {
   if (!pointer || pointer.windowId !== null || (action && action.at > pointer.at)) return null;
   const under = frontWindow(plain.filter((window) => contains(window.bounds, pointer.x, pointer.y)));
-  return { tool: pointer.tool, pid: under?.pid ?? null, windowId: under?.windowId ?? null, at: pointer.at };
+  return {
+    tool: pointer.tool,
+    pid: under?.pid ?? null,
+    windowId: under?.windowId ?? null,
+    at: pointer.at,
+    sessionKey: pointer.sessionKey,
+  };
 }
 
 function contains(bounds: Rectangle, x: number, y: number): boolean {
@@ -199,7 +207,7 @@ function contains(bounds: Rectangle, x: number, y: number): boolean {
 function actedWindow(
   candidates: readonly DriverWindow[],
   action: ObservedAction | null,
-  previous: KeptWindow | null,
+  previous: ComputerUseHighlightTarget | null,
 ): DriverWindow | null {
   if (!action) return null;
   const exact = candidates.find((window) => window.windowId === action.windowId);
@@ -210,12 +218,17 @@ function actedWindow(
   return owned.find((window) => window.windowId === previous?.windowId) ?? null;
 }
 
-function asTarget(window: DriverWindow, visible: readonly DriverWindow[]): ComputerUseHighlightTarget {
+function asTarget(
+  window: DriverWindow,
+  visible: readonly DriverWindow[],
+  sessionKey: string | undefined,
+): ComputerUseHighlightTarget {
   return {
     windowId: window.windowId,
     title: window.title || window.appName,
     bounds: window.bounds,
     covered: coveredAreas(window, visible),
+    sessionKey,
   };
 }
 
