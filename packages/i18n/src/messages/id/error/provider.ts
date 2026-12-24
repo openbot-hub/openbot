@@ -707,6 +707,8 @@ export const messages = {
   "error.provider.customAgentCheckStopped": "Agen berhenti sebelum menjawab.",
   "error.provider.customAgentProtocolVersion": "Agen menggunakan ACP versi {version}. OpenBot menggunakan versi 1.",
   "error.provider.customAgentCheckFailed": "Agen tidak menjawab sebagai agen ACP.",
+  "error.provider.customAgentCheckDiskSpace":
+    "OpenBot memerlukan setidaknya 1 GB ruang disk kosong untuk memulai agen ini. Kosongkan ruang, lalu coba lagi.",
   "error.provider.customAgentRemoveBusy":
     "Tunggu hingga giliran aktif dan antrean selesai sebelum menghapus agen khusus ini.",
   "error.provider.customAgentNone": "Tidak ada agen khusus yang tersimpan.",

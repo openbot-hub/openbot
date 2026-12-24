@@ -1,9 +1,20 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type LogValue, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const title = process.env.FAKE_TITLE;
 const log = (entry: Readonly<Record<string, LogValue>>) =>
   logEntry({ pid: process.pid, token: process.env.FAKE_TOKEN ?? null, ...entry });
 log({ event: "start", argv: process.argv.slice(2) });
+
+if (process.env.FAKE_UNPACK) {
+  const unpacked = join(tmpdir(), `_MEI${process.pid.toString(16)}`);
+  mkdirSync(unpacked, { recursive: true });
+  writeFileSync(join(unpacked, "python310.dll"), "unpacked");
+  const { TMP = null, TEMP = null, TMPDIR = null } = process.env;
+  log({ event: "unpack", unpacked, TMP, TEMP, TMPDIR });
+}
 
 if (process.env.FAKE_CRASH) {
   process.stdin.once("data", () => {

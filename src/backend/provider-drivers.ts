@@ -188,6 +188,7 @@ import {
 } from "./protocol";
 import { checkAnthropicApiKey, checkGeminiApiKey } from "./provider-api-key-checks";
 import { type ProviderClientOperationError, providerCall, providerFailure } from "./provider-client-effects";
+import { setsOwnTemp } from "./provider-temp";
 import { windowsPowerShellPathEnv } from "./windows-powershell-path";
 
 interface ProviderCliCommand {
@@ -440,13 +441,19 @@ function antigravityAccountStatePaths(context: ProviderClientContext) {
 
 const GEMINI_API_KEY_METHOD = "gemini-api-key";
 
-export function antigravityTemp(context: Pick<ProviderClientContext, "providerTempDirectory" | "availableDiskBytes">) {
+type ProviderTempContext = Pick<ProviderClientContext, "providerTempDirectory" | "availableDiskBytes">;
+
+function providerTemp(context: ProviderTempContext, folder: string) {
   return context.providerTempDirectory
     ? {
-        root: join(context.providerTempDirectory, "antigravity"),
+        root: join(context.providerTempDirectory, folder),
         availableDiskBytes: context.availableDiskBytes,
       }
     : undefined;
+}
+
+export function antigravityTemp(context: ProviderTempContext) {
+  return providerTemp(context, "antigravity");
 }
 
 const ANTIGRAVITY_SIGN_IN: AcpAuthenticateSignIn = {
@@ -1879,6 +1886,7 @@ function customAgentChild(
     redactValues: () => values,
     argv: config.args,
     env,
+    privateTemp: setsOwnTemp(config.env.map((entry) => entry.name)) ? undefined : providerTemp(context, "acp"),
     ...(profileGeneration ? { profileGeneration: true } : {}),
     history: profileGeneration ? undefined : history,
     ...(confinement

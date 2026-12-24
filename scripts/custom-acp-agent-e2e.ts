@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { CUSTOM_AGENT_DEFAULT_MODEL, isAgentModel } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { checkAcpAgent } from "../src/backend/acp-agent-check";
 import { mcpToolCallFallback } from "../src/backend/agent/mcp-tools";
@@ -12,7 +14,15 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeModelListResponse } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
-import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, xorCipher } from "./provider-fakes/host";
+import {
+  installFakeAgent,
+  readJsonl,
+  runTurn,
+  startThread,
+  stopClients,
+  waitForProvider,
+  xorCipher,
+} from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/custom-acp-agent-e2e");
 const SECRET = "sk-e2e-agent-secret";
@@ -25,6 +35,14 @@ interface LogEntry {
   method?: string;
   sessionId?: string | null;
   modelId?: string | null;
+}
+
+interface UnpackEntry {
+  event: string;
+  unpacked: string;
+  TMP: string | null;
+  TEMP: string | null;
+  TMPDIR: string | null;
 }
 
 interface Report {
@@ -41,6 +59,7 @@ interface Report {
   switch?: { missingSession: boolean };
   delete?: { refused: string };
   hiddenMcpTools?: { agy: boolean; other: boolean };
+  privateTemp?: { run: string; check: string; ownRun: string; ownCheck: string; lowDisk: string };
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-custom-agent-e2e-"));
@@ -58,6 +77,16 @@ function isRunning(pid: number): boolean {
 
 function sessionOf(thread: string): string | undefined {
   return thread.split(":").at(-1);
+}
+
+async function unpackOf(log: string): Promise<UnpackEntry> {
+  const entry = (await readJsonl<UnpackEntry>(log)).find(({ event }) => event === "unpack");
+  assert.ok(entry, "The agent unpacked its files.");
+  return entry;
+}
+
+async function waitUntilEmpty(folder: string): Promise<void> {
+  await waitForProvider(`${folder} to be empty`, async () => (await readdir(folder)).length === 0);
 }
 
 async function reply(client: AgentClient, thread: string, model: string, text: string): Promise<string> {
@@ -317,6 +346,74 @@ try {
   assert.equal(agy, true, "A custom agent that runs agy runs hidden MCP tools through openbot.tool_call.");
   assert.equal(other, false, "Another custom agent keeps its MCP tool guidance.");
   report.hiddenMcpTools = { agy, other };
+
+  const providerTempDirectory = join(root, "provider-temp");
+  const tempRoot = join(providerTempDirectory, "acp");
+  const ownTemp = join(root, "own-temp");
+  await mkdir(ownTemp);
+  const unpackDuringRun = async (id: string, env: Readonly<Record<string, string>>) => {
+    const log = join(root, `${id}.jsonl`);
+    const agent = {
+      id,
+      name: id,
+      command: executable,
+      args: [],
+      env: Object.entries({ FAKE_LOG: log, FAKE_UNPACK: "1", ...env }).map(([name, value]) => ({ name, value })),
+      usagePrompt: null,
+    };
+    const unpacking = driver.createClient(cli, 20_000, {
+      ...context,
+      customAgents: () => [agent],
+      providerTempDirectory,
+    });
+    clients.push(unpacking);
+    unpacking.start();
+    await runCauseEffect(unpacking.request("model/list", {}, decodeModelListResponse));
+    const entry = await unpackOf(log);
+    assert.ok(existsSync(entry.unpacked), "The unpacked files stay while the agent runs.");
+    await runCauseEffect(unpacking.stop());
+    return entry;
+  };
+  const unpackDuringCheck = async (id: string, env: Readonly<Record<string, string>>, freeBytes?: number) => {
+    const log = join(root, `${id}.jsonl`);
+    await runCauseEffect(
+      checkAcpAgent({
+        executable,
+        args: [],
+        env: { FAKE_LOG: log, FAKE_UNPACK: "1", ...env },
+        privateTemp: { root: tempRoot, ...(freeBytes === undefined ? {} : { availableDiskBytes: () => freeBytes }) },
+      }),
+    );
+    return await unpackOf(log);
+  };
+
+  const run = await unpackDuringRun("unpack-run", {});
+  const checked = await unpackDuringCheck("unpack-check", {});
+  for (const entry of [run, checked]) {
+    for (const path of [entry.TMP, entry.TEMP, entry.TMPDIR, entry.unpacked])
+      assert.ok(path?.startsWith(`${tempRoot}${sep}`), `${path} is in the private temporary folder.`);
+  }
+  await waitUntilEmpty(tempRoot);
+
+  const ownRun = await unpackDuringRun("own-temp-run", { TMPDIR: ownTemp });
+  const ownCheck = await unpackDuringCheck("own-temp-check", { TMPDIR: ownTemp }, 0);
+  for (const entry of [ownRun, ownCheck]) {
+    assert.equal(entry.TMPDIR, ownTemp, "An agent keeps the temporary folder that the user set.");
+    assert.ok(entry.unpacked.startsWith(`${ownTemp}${sep}`), entry.unpacked);
+  }
+  assert.deepEqual(await readdir(tempRoot), [], "An agent with its own temporary folder gets no private one.");
+
+  const lowDisk = await unpackDuringCheck("low-disk-check", {}, 0).catch((error: unknown) => error);
+  assert.ok(lowDisk instanceof Error);
+  assert.equal(lowDisk.message, sourceText("error.provider.customAgentCheckDiskSpace"));
+  assert.equal(existsSync(join(root, "low-disk-check.jsonl")), false, "The agent does not start on a full disk.");
+  report.privateTemp = {
+    run: "removed",
+    check: "removed",
+    ownRun: "kept",
+    ownCheck: "kept",
+    lowDisk: lowDisk.message,
+  };
 
   report.passed = true;
 } finally {
