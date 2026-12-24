@@ -2027,6 +2027,17 @@ back in the queue. It keeps the caller's answers, because the target can hold
 them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
 starts one short turn on an idle target, so the provider thread records why the work stopped.
 
+A question or a card leaves its turn after 10 minutes (`USER_ANSWER_LIMIT_MS`), or just before the
+provider stops the call, and stays open in the chat. A later answer reaches the agent as a new message.
+The call result tells the agent what to do (`unansweredNote`). After the full 10 minutes, a question,
+a choice or a form tells it to choose an option that is easy to undo, to say what it assumed, and to
+continue. A confirm card and a plan approval never do, and no text lets the agent assume an approval,
+a payment, a deletion, a message to a person, access or a secret. When the provider stops the call
+sooner, the user can still be reading, so the agent gets no permission to assume. An open confirm card
+also stays open when the agent shows another card; the user's next message closes it. These hold
+their turn until the answer: permission approvals, secret questions, app forms, location and health
+cards, and a question in a chat with no route for a late answer.
+
 A question that stops a teammate also goes to the agent that asked for the work
 (`src/backend/agent/teammate-question-relay.ts`). When a turn that handles a teammate request opens
 a text question, the relay queues a message from the asker for the requester, or for the side thread

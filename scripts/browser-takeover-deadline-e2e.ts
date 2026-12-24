@@ -881,7 +881,7 @@ try {
     assert.equal(waiting.status, "waiting");
     assert.equal(waiting.success, true, "the agent got a failed call");
     assert(!client.answers.has(secretId), "a form with a secret field answered its call");
-    assert(!client.answers.has(noDeadlineId), "a card with no provider deadline answered its call");
+    assert(!client.answers.has(noDeadlineId), "a card with no provider deadline answered its call too early");
     const card = () => cardRegistry.runtimeAttention().pendingPrompts.find((prompt) => prompt.requestId === id);
     assert.equal(card()?.detached, true);
     cardRegistry.clearForTurn(THREAD, "turn-card-3", true);
@@ -1189,8 +1189,31 @@ try {
     });
     const answer = answerOf(await client.answered(id));
     assert.equal(answer.status, "waiting");
+    assert.match(answer.next ?? "", /do the work in this turn. Your final reply must say that you had no answer/);
     assert.equal(limited.runtimeAttention().pendingPrompts[0]?.detached, true);
     limited.clearForTurn(THREAD, "turn-limit-7", false);
+    return answer;
+  });
+
+  await step("a question that the provider stops before the limit does not tell the agent to assume", async () => {
+    const id = nextRequest++;
+    limited.surfaceDynamicPrompt(client, {
+      id,
+      method: "item/tool/call",
+      detachAfterMs: 1,
+      params: {
+        threadId: THREAD,
+        turnId: "turn-limit-early",
+        callId: `call-${id}`,
+        namespace: "openbot",
+        tool: "ask_user",
+        arguments: { questions: [{ id: "q1", header: "Plan", question: "Which plan?" }] },
+      },
+    });
+    const answer = answerOf(await client.answered(id));
+    assert.equal(answer.status, "waiting");
+    assert.doesNotMatch(answer.next ?? "", /assumed/);
+    limited.clearForTurn(THREAD, "turn-limit-early", false);
     return answer;
   });
 
@@ -1251,6 +1274,7 @@ try {
     );
     assert.deepEqual(result.answers, {});
     assert.match(result.note ?? "", /answer arrives as the user's next message/);
+    assert.match(result.note ?? "", /do the work in this turn. Your final reply must say that you had no answer/);
     assert.equal(limited.runtimeAttention().pendingPrompts[0]?.detached, true, "the card closed at the limit");
     assert.equal(limited.hasAttentionForTurn(THREAD, "turn-limit-10"), false, "the turn still waits");
     limited.clearForTurn(THREAD, "turn-limit-10", true);
@@ -1313,6 +1337,79 @@ try {
     assert.match(releasedAnswers.at(-1) ?? "", /Use the new plan\?[\s\S]*Yes/);
     limited.expireDetached(AGENT, THREAD);
     return { lateAnswer: releasedAnswers.at(-1) };
+  });
+
+  const confirmSpec = (title: string): UiBlockSpec => ({
+    type: "confirm",
+    title,
+    actions: [
+      { id: "send", label: "Send", style: "primary" },
+      { id: "skip", label: "Not now" },
+    ],
+  });
+  const showConfirm = async (turnId: string, title: string) => {
+    const id = nextRequest++;
+    limited.surfaceUiBlock(
+      client,
+      {
+        id,
+        method: "item/tool/call",
+        params: { threadId: THREAD, turnId, callId: `call-${id}`, namespace: "openbot", tool: "ask_ui" },
+      },
+      { blockId: `block-${id}`, spec: confirmSpec(title) },
+    );
+    const waiting = answerOf(await client.answered(id));
+    assert.equal(waiting.status, "waiting");
+    assert.equal(limited.hasAttentionForTurn(THREAD, turnId), false, "the turn still waits for the card");
+    limited.clearForTurn(THREAD, turnId, true);
+    return { id, waiting };
+  };
+  const openPrompts = () => limited.pendingPrompts().map((prompt) => Number(prompt.requestId));
+  const pressSend = (id: number, title: string) =>
+    runCauseEffect(
+      limited.respondToPrompt(
+        { requestId: id, answers: uiBlockAnswersFromResponse(confirmSpec(title), { actionId: "send" }) },
+        { sender: { id: "owner", name: "Ada" }, privileged: true },
+      ),
+    );
+
+  await step("a confirm card leaves its turn at the limit and stays open when newer cards show", async () => {
+    const first = await showConfirm("turn-card-limit-1", "Send the reply to Ana?");
+    assert.match(first.waiting.next ?? "", /stays open when you show another card/);
+    assert.match(first.waiting.next ?? "", /No answer is not an approval/);
+    assert.doesNotMatch(first.waiting.next ?? "", /assumed/);
+    const second = await showConfirm("turn-card-limit-2", "Send the reply to Ben?");
+    assert.deepEqual(openPrompts(), [first.id, second.id], "the newer card closed the older card");
+    await askQuestion(limited, "turn-card-limit-3", false);
+    limited.clearForTurn(THREAD, "turn-card-limit-3", true);
+    assert.equal(openPrompts().length, 3, "a question closed a confirm card");
+    const before = releasedAnswers.length;
+    await pressSend(first.id, "Send the reply to Ana?");
+    assert.deepEqual(releasedAnswers.slice(before), ["> Send the reply to Ana?\n\nSend"]);
+    const third = await showConfirm("turn-card-limit-4", "Send the reply to Ben?");
+    assert.deepEqual(openPrompts(), [third.id], "the same card stayed open two times, or the old question stayed open");
+    limited.closeDetachedForUserMessage(AGENT, THREAD);
+    assert.deepEqual(openPrompts(), [], "a message of the user left the card open");
+    return { waiting: first.waiting, lateAnswer: releasedAnswers.at(-1) };
+  });
+
+  await step("open cards leave room for a request that holds a turn", async () => {
+    const cards: number[] = [];
+    for (const name of ["Ana", "Ben", "Cleo", "Dan", "Eva"])
+      cards.push((await showConfirm(`turn-room-${name}`, `Send the reply to ${name}?`)).id);
+    const secretId = nextRequest;
+    const secret = askQuestion(limited, "turn-room-live", true);
+    const report = limited.runtimeAttention();
+    assert.equal(report.attentionComplete, false);
+    assert.deepEqual(
+      report.pendingPrompts.map((prompt) => Number(prompt.requestId)),
+      [...cards.slice(-3), secretId],
+      "the report left out the request that holds a turn",
+    );
+    limited.clearForTurn(THREAD, "turn-room-live", false);
+    await secret;
+    limited.expireDetached(AGENT, THREAD);
+    return { cards: cards.length, reported: report.pendingPrompts.length };
   });
 
   await step("a secret question stays open past the limit", async () => {

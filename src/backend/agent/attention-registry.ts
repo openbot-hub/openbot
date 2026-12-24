@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { CreditMediaGenerationKind } from "@openbot/contracts/credit-media";
 import type { FeedbackPhone } from "@openbot/contracts/feedback";
 import type { UiBlockHealthRequest } from "@openbot/contracts/health";
@@ -137,6 +138,7 @@ import {
   browserTakeoverResult,
   browserTakeoverWaitingResult,
   type ClearedSecretCode,
+  CONFIRM_CARD_OPEN_NOTE,
   type ConfirmedActionOutput,
   closedQuestionTitle,
   commandText,
@@ -169,6 +171,7 @@ import {
   skippedLateAnswerText,
   type TakeoverPageChange,
   teammateAnswerNote,
+  UNANSWERED_QUESTION_NOTE,
   uiBlockPromptResult,
   userMessagePromptResult,
   VAULT_FORM_OPEN_NOTE,
@@ -255,8 +258,24 @@ function staysOpenForMessage(pending: PendingPrompt): boolean {
   return pending.uiBlock?.vault !== undefined;
 }
 
+function staysOpenForNextCard(pending: PendingPrompt): boolean {
+  const block = pending.uiBlock;
+  return block?.spec.type === "confirm" && !block.vault && !block.apiKey && !block.location && !block.health;
+}
+
 function leavesEmailUnsent(pending: PendingPrompt): boolean {
   return pending.uiBlock?.confirmed?.sendsEmail === true && !pending.sendTried;
+}
+
+function openCardNote(pending: PendingPrompt): string | undefined {
+  if (staysOpenForMessage(pending)) return VAULT_FORM_OPEN_NOTE;
+  return staysOpenForNextCard(pending) ? CONFIRM_CARD_OPEN_NOTE : undefined;
+}
+
+function unansweredNote(pending: PendingPrompt): string | undefined {
+  const asksForDecision =
+    pending.uiBlock?.spec.type === "confirm" || pending.uiBlock?.vault || isPlanApprovalRequest(pending.params);
+  return asksForDecision ? undefined : UNANSWERED_QUESTION_NOTE;
 }
 
 function waitsForPrivilegedAnswer(pending: PendingPrompt): boolean {
@@ -1322,8 +1341,9 @@ export class AttentionRegistry {
     const attentionComplete =
       this.#prompts.size + this.#approvals.size + this.#takeovers.size <= AGENT_RUNTIME_ATTENTION_LIMIT;
     let remainingAttention = AGENT_RUNTIME_ATTENTION_LIMIT;
-    const pendingPrompts = this.pendingPrompts().slice(0, remainingAttention);
-    remainingAttention -= pendingPrompts.length;
+    const prompts = this.pendingPrompts();
+    const inTurn = prompts.filter((prompt) => !prompt.detached).slice(0, remainingAttention);
+    remainingAttention -= inTurn.length;
     const pendingApprovals = [...this.#approvals.values()]
       .slice(0, remainingAttention)
       .map((pending) => compactRuntimeApproval(pending.approval));
@@ -1331,6 +1351,13 @@ export class AttentionRegistry {
     const pendingBrowserTakeovers = [...this.#takeovers.values()]
       .slice(0, remainingAttention)
       .map((pending) => structuredClone(pending.request));
+    remainingAttention -= pendingBrowserTakeovers.length;
+    const newestDetached = prompts
+      .filter((prompt) => prompt.detached)
+      .reverse()
+      .slice(0, remainingAttention);
+    const reported = new Set([...inTurn, ...newestDetached]);
+    const pendingPrompts = prompts.filter((prompt) => reported.has(prompt));
     return { attentionComplete, pendingPrompts, pendingApprovals, pendingBrowserTakeovers };
   }
 
@@ -3269,7 +3296,7 @@ export class AttentionRegistry {
     }
 
     const messageId = this.#persistQuestionPrompt(agentId, publicThreadId, turnId, id, questions, uiBlock);
-    this.#expireDetachedInChat(agentId, publicThreadId, turnId);
+    this.#expireDetachedInChat(agentId, publicThreadId, turnId, block.spec);
     let autoAnswerTimer: PendingPrompt["autoAnswer"];
     if (auto && autoAnswer) {
       const timer = setTimeout(() => this.#answerAutomatically(request.id), autoAnswer.afterMs);
@@ -3288,7 +3315,7 @@ export class AttentionRegistry {
       ...(autoAnswerTimer ? { autoAnswer: autoAnswerTimer } : {}),
       ...(request.subagent ? { subagent: true as const } : {}),
     };
-    if (block.vault || ((block.apiKey || plainBlock(block, auto, questions)) && providerStopsCall(request)))
+    if (block.vault || plainBlock(block, auto, questions) || (block.apiKey && providerStopsCall(request)))
       this.#scheduleDetach(request, pending);
     this.#publishPrompt(pending);
   }
@@ -3606,12 +3633,13 @@ export class AttentionRegistry {
     return true;
   }
 
-  #expireDetachedInChat(agentId: string, publicThreadId: string, turnId: string): void {
+  #expireDetachedInChat(agentId: string, publicThreadId: string, turnId: string, next?: UiBlockSpec): void {
     const routineQuestion = this.#routines.runsTurn(turnId);
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
       if (!pending.detached || pending.saving || pending.heldForOwner) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
+      if (staysOpenForNextCard(pending) && !isDeepStrictEqual(pending.uiBlock?.spec, next)) continue;
       if (routineQuestion && !this.#routines.runsTurn(pending.turnId)) continue;
       this.#expirePrompt(requestId, pending);
       this.#noteClosedPrompt(pending);
@@ -3744,9 +3772,14 @@ export class AttentionRegistry {
     const target = this.#lateAnswerTarget(pending.agentId, pending.publicThreadId);
     if (!target) return;
     const deadlines = [request.detachAfterMs, request.answerBeforeMs].filter((ms) => ms !== undefined);
+    const providerLimitMs = Math.min(...deadlines);
+    const note = providerLimitMs < this.#userAnswerLimitMs ? undefined : unansweredNote(pending);
     pending.detach = {
       target,
-      timer: setTimeout(() => this.#detachPrompt(request.id, pending), Math.min(this.#userAnswerLimitMs, ...deadlines)),
+      timer: setTimeout(
+        () => this.#detachPrompt(request.id, pending, target, note),
+        Math.min(this.#userAnswerLimitMs, providerLimitMs),
+      ),
     };
   }
 
@@ -3780,11 +3813,7 @@ export class AttentionRegistry {
           pending.id,
           pending.uiBlock?.apiKey
             ? apiKeyWaitingResult(pending.uiBlock.blockId)
-            : detachedPromptResult(
-                pending.responseKind,
-                note ?? (staysOpenForMessage(pending) ? VAULT_FORM_OPEN_NOTE : undefined),
-                pending.uiBlock?.note,
-              ),
+            : detachedPromptResult(pending.responseKind, note ?? openCardNote(pending), pending.uiBlock?.note),
         );
       } catch (error) {
         logger.warn("Unable to answer a detached prompt", { error: toLogValue(error) });
