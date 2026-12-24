@@ -202,7 +202,8 @@ try {
       () => null,
       (error: unknown) => String(error),
     );
-    return { startError: failed ?? undefined };
+    assert.ok(failed, "A session that the agent lost does not open again.");
+    return { startError: failed };
   });
   report.phases.lost = lost;
   assert.match(

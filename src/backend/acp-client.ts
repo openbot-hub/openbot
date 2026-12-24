@@ -2438,7 +2438,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #openBotToolsDropped(thread: AcpThread): boolean {
     const limit = this.#flavor.mcpConnectLimitMs;
     if (limit === undefined || !this.#supportsSessionResume || Date.now() - thread.mcpSentAt < limit) return false;
-    if (this.#openedWithoutMcp(thread)) return false;
     if (thread.mcp.servers.length === 0 || thread.mcp.listedWithin(0, Number.POSITIVE_INFINITY)) return false;
     if (thread.mcp.dropped(thread.mcpSentAt, limit)) thread.mcpDropped = true;
     return thread.mcpDropped;
@@ -2717,7 +2716,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const refusedBefore =
               this.#sessionMcpRefusedBy !== null && this.#sessionMcpRefusedBy === this.#initialization;
             let given = handoff.servers;
-            if (relaysStdio && !refusedBefore) {
+            if (relaysStdio) {
               const relayed = providerResult(yield* Effect.result(this.#relayStdioMcpServers(given, cwd)));
               given = relayed.servers;
               closeRelays = relayed.close;
@@ -2837,9 +2836,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const currentModelId = currentModelFromSessionSetup(response);
             const listsModels = modelsFromSessionSetup(response).length > 0;
             if (openedWithoutMcp) {
-              if (closeRelays) yield* closeRelays;
-              closeRelays = null;
-              relayedServers = { own: [], byName: new Map() };
               this.options.reportMcpDrops?.(this.provider, [
                 {
                   name: "OpenBot",
@@ -2869,12 +2865,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               );
               return Effect.result(this.#boundSessionOpen(reopen, `session/${method}`, sessionTransport));
             };
-            if (
-              connectLimit !== undefined &&
-              !openedWithoutMcp &&
-              this.#supportsSessionResume &&
-              mcp.dropped(sentAt, connectLimit)
-            ) {
+            if (connectLimit !== undefined && this.#supportsSessionResume && mcp.dropped(sentAt, connectLimit)) {
               this.emit("diagnostic", `${this.#label} did not load OpenBot's tools in time. The session opens again.`);
               const retried = yield* reopenWithNewTokens("resume");
               mcpDropped = mcp.dropped(mcpSentAt, connectLimit);
@@ -2896,7 +2887,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 bridge: mcp.trace(sentAt),
               });
             }
-            if (this.#flavor.mcpServersLoadWithSession && !openedWithoutMcp && !mcp.reached())
+            if (this.#flavor.mcpServersLoadWithSession && !mcp.reached())
               throw new Error(sourceText("error.provider.acpMcpNotLoaded", { provider: this.#label }));
             mcp.setThreadId(id);
             const held = this.#flavor.keepsFailedPrompts ? this.#threads.get(id) : undefined;
@@ -2917,7 +2908,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               configOptions,
               currentModelId,
               mcp,
-              mcpListed: openedWithoutMcp || this.#listedInTime(mcp, sentAt, openedAt - sentAt),
+              mcpListed: this.#listedInTime(mcp, sentAt, openedAt - sentAt),
               mcpSentAt,
               mcpDropped,
               toolsMissingWarning,
