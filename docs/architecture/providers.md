@@ -1141,6 +1141,18 @@ streamed messages, permissions, tool bridging, and cancellation. `grok-client.ts
 login and billing hooks. The OpenCode driver starts `opencode acp` on the runtime OpenBot pins and
 downloads, or on a CLI the user installed. Profile clients deny tool permissions.
 
+A Workspace only ACP agent on macOS runs in a `sandbox-exec` profile that is fixed when the process
+starts. `confineSpawnTarget` returns each path that the profile can let it write
+(`sandboxWritableRoots`), compared without letter case and Unicode form, as the macOS disk does.
+When the agent asks to change or delete files that are all outside of them, `AcpAgentClient` answers
+`allow_once` and shows no card: an approval cannot let the sandbox write there (#23367). The sandbox
+denies the write and the agent gets the error, as when the user pressed Allow before. OpenBot does
+not refuse the request itself, because the Gemini CLI (1.6.0 to 1.6.3) ends the turn with no answer
+after a refusal. The agent's instructions tell it to name the folder, which the user can add under
+Folders. A move, a request with no path, a request that also names a file inside, and a relative path
+with no chat folder still get the card. A path inside an allowed folder that the profile denies, such
+as an excluded folder or a project settings folder, also still gets the card.
+
 OpenCode 2.x keeps the MCP servers of a session for its directory after `session/close`, so the
 stdio servers that each chat and subagent started stayed until OpenCode stopped (#9254). OpenBot
 starts each stdio server itself (`mcp-stdio-relay.ts`) and gives OpenCode a Streamable HTTP URL on

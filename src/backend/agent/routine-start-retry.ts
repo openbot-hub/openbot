@@ -13,6 +13,7 @@ interface Wait {
   readonly agentId: string;
   readonly provider: AgentProvider;
   readonly attempts: number;
+  readonly retryAt: number;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -42,7 +43,7 @@ export class RoutineStartRetry {
       this.#retry(deliveryId, agentId, provider);
     }, delayMs);
     timer.unref?.();
-    this.#waits.set(deliveryId, { agentId, provider, attempts: attempts + 1, timer });
+    this.#waits.set(deliveryId, { agentId, provider, attempts: attempts + 1, retryAt: Date.now() + delayMs, timer });
     return true;
   }
 
@@ -53,6 +54,11 @@ export class RoutineStartRetry {
 
   tried(deliveryId: string): boolean {
     return this.#waits.has(deliveryId);
+  }
+
+  retryAt(deliveryId: string): string | null {
+    const wait = this.#waits.get(deliveryId);
+    return wait?.timer ? new Date(wait.retryAt).toISOString() : null;
   }
 
   agentWaits(agentId: string): boolean {

@@ -229,6 +229,7 @@ import {
   type WorkflowMediaProvider,
   type WorkflowMediaProviders,
   type WorkflowMediaSpecs,
+  type WorkflowStepStartWait,
   withDashboardPageLinkTitles,
   withoutWorkflowBuilder,
   workflowBuilderText,
@@ -2219,6 +2220,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       planContinuation: this.#planContinuation,
       hooks: {
         emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
+        redact: (text) => this.#mcp.redact(text),
         redactModelText: (text) => this.#mcp.redactModelText(text),
         turnFailed: (agentId, turnId) => this.#turn.markFailedTurn(agentId, turnId),
         continuesAfterProviderExit: (agentId, turnId, deliveryIds) =>
@@ -9332,6 +9334,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#mailbox
       .listActiveQueues(agentIds, this.#turn.failedTurns())
       .map((queue) => this.#mailboxSync.withHold(queue));
+  }
+
+  deliveryStartWait(deliveryId: string): WorkflowStepStartWait | null {
+    return this.#drain.startWait(deliveryId);
   }
 
   #emitProviderQueues(provider: AgentProvider): void {
