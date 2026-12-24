@@ -29660,6 +29660,98 @@ try {
       [refClick, refType, refScript, partialRef],
     );
 
+    const exactText = { kind: "text", text: "More", exact: true };
+    const exactCalls: [string, Record<string, unknown>][] = [
+      ["click", { target: exactText }],
+      ["type", { target: exactText, text: "eggs" }],
+      ["select_option", { target: exactText, values: ["Eggs"] }],
+      ["run_script", { script: "await click(text('More', { exact: true }));", finalSnapshot: false }],
+    ];
+    const picture = { ok: true as const, result: { text: "Screenshot of the page.", image: "/9j/4AAQ", tab } };
+    const olderFrom = bobSocket.events.length;
+    const olderRefusal = async (index: number, tool: string, args: Record<string, unknown>) => {
+      const refusing = runTool([bobId], tool, { tabId: chromeTabId, ...args });
+      const sent = [
+        await answerCommand(index, page('[e1] button "More options"')),
+        await answerCommand(index + 1, picture),
+      ];
+      return { sent, result: await refusing };
+    };
+    const [clickCall, typeCall, selectCall, scriptCall] = exactCalls;
+    assert.ok(clickCall && typeCall && selectCall && scriptCall);
+    const olderClick = await olderRefusal(olderFrom, ...clickCall);
+    const olderType = await olderRefusal(olderFrom + 2, ...typeCall);
+    const olderSelect = await olderRefusal(olderFrom + 4, ...selectCall);
+    const olderScript = await runTool([bobId], scriptCall[0], { tabId: chromeTabId, ...scriptCall[1] });
+    const olderDeniedCall = runTool([bobId], clickCall[0], { tabId: chromeTabId, ...clickCall[1] });
+    await answerCommand(olderFrom + 6, { ok: false, error: "", code: "denied" });
+    const olderDenied = await olderDeniedCall;
+    const unpaintedCall = runTool([bobId], clickCall[0], { tabId: chromeTabId, ...clickCall[1] });
+    await answerCommand(olderFrom + 7, page('[e1] button "More options"'));
+    await answerCommand(olderFrom + 8, { ok: false, error: "The tab did not paint.", code: "failed" });
+    const olderUnpainted = await unpaintedCall;
+    const refusesExact = (result: Awaited<ReturnType<typeof runTool>>) =>
+      !result.success &&
+      ["cannot match exact text", "Use a ref only when", "openbot_browser.screenshot", "point target"].every((part) =>
+        text(result).includes(part),
+      );
+    check(
+      "a Chrome whose extension did not announce exact text gets no click, typing or choice for an exact text target; the agent gets the page and a picture with the refusal, or the reason when Chrome refuses them, and a script step gets the refusal only",
+      [olderClick, olderType, olderSelect].every(
+        ({ sent, result }) =>
+          isDeepStrictEqual(
+            sent.map((command) => command.kind),
+            ["snapshot", "screenshot"],
+          ) &&
+          refusesExact(result) &&
+          text(result).includes('[e1] button "More options"') &&
+          result.contentItems.some((item) => item.type === "inputImage"),
+      ) &&
+        refusesExact(olderScript) &&
+        refusesExact(olderDenied) &&
+        text(olderDenied).includes("The person denied this action") &&
+        refusesExact(olderUnpainted) &&
+        text(olderUnpainted).includes('[e1] button "More options"') &&
+        text(olderUnpainted).includes("The tab did not paint.") &&
+        bobSocket.events.length === olderFrom + 9,
+      [olderClick, olderType, olderSelect, olderScript, olderDenied, olderUnpainted],
+    );
+
+    const exactFrom = bobSocket.events.length;
+    const badExactCommands = await shareWith("exact_text");
+    const exactAnnounced = await shareWith(["select", "exact_text", "from_a_newer_extension"]);
+    const exactChromeCommands = clientBrowser.tabs(bobId)?.map((shared) => shared.commands);
+    const exactCommands = [];
+    for (const [index, [tool, args]] of exactCalls.entries())
+      exactCommands.push(await answersRef(exactFrom + index, runTool([bobId], tool, { tabId: chromeTabId, ...args })));
+    const notExact = await answersRef(
+      exactFrom + exactCalls.length,
+      runTool([bobId], "click", { tabId: chromeTabId, target: { ...exactText, exact: false } }),
+    );
+    const olderAgain = await shareWith();
+    const refusedAgain = await olderRefusal(exactFrom + exactCalls.length + 1, "click", { target: exactText });
+    check(
+      "a Chrome that announced exact text gets exact for click, type, select_option and run_script, a target without exact keeps its released form, and an older presence ends it",
+      badExactCommands.status === 400 &&
+        exactAnnounced.status === 200 &&
+        isDeepStrictEqual(exactChromeCommands, [["select", "exact_text"]]) &&
+        exactCommands.every((sent) => sent?.result.success === true) &&
+        isDeepStrictEqual(
+          exactCommands.map((sent) => sent?.command),
+          [
+            { kind: "click", tabId: "41", target: { text: "More", exact: true } },
+            { kind: "type", tabId: "41", target: { text: "More", exact: true }, text: "eggs", submit: false },
+            { kind: "select", tabId: "41", target: { text: "More", exact: true }, values: ["Eggs"] },
+            { kind: "click", tabId: "41", target: { text: "More", exact: true } },
+          ],
+        ) &&
+        isDeepStrictEqual(notExact?.command, { kind: "click", tabId: "41", target: { text: "More" } }) &&
+        olderAgain.status === 200 &&
+        refusesExact(refusedAgain.result) &&
+        bobSocket.events.length === exactFrom + exactCalls.length + 3,
+      [summary(badExactCommands), summary(exactAnnounced), exactChromeCommands, exactCommands, notExact, refusedAgain],
+    );
+
     const sleepFrom = bobSocket.events.length;
     const sleptScript = runTool([bobId], "run_script", {
       tabId: chromeTabId,

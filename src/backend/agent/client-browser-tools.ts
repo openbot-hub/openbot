@@ -83,6 +83,8 @@ const PERSON_CHOOSES_OPTION =
   "The OpenBot extension in this Chrome is an older version that cannot choose an option of a dropdown. Do not type into the dropdown. Ask the person to choose the option in that tab, then go on.";
 const PERSON_TYPES_SECRETS =
   "On a Chrome tab, the person types passwords and other secrets. Ask the person to type it in that tab, then go on.";
+const NO_EXACT_TEXT =
+  "The OpenBot extension in this Chrome is an older version that cannot match exact text, so this action did not run. Use a ref only when the whole name of the element is this text. An element without a ref is still on the page: find it in a picture of the page (openbot_browser.screenshot) and use a point target with its x and y there. Do not use the same text without exact, or an element whose name only contains it: that is a different element.";
 const NOT_SHARED =
   "No Chrome tabs are shared in this turn. Use the OpenBot browser: call open without browser. Do not ask the person to install or set up anything for Chrome.";
 const SHARING_STOPPED =
@@ -132,20 +134,19 @@ function failure(text: string): DynamicToolResult {
 
 type Target = BrowserToolArguments<"click">["target"];
 
-function clientTarget(target: Target): ClientBrowserTarget | string {
+type Runs = (command: ClientBrowserAddedCommand) => boolean;
+
+function clientTarget(target: Target, runs: Runs): ClientBrowserTarget | string {
   if (target.kind === "ref") return { ref: target.ref };
   if (target.kind === "point") return { x: target.x, y: target.y };
   if (target.kind === "role") return "On a Chrome tab, use a ref, text, css or point target.";
   if (target.nth !== undefined) return "On a Chrome tab, a target has no nth: use a ref or a more exact selector.";
-  return target.kind === "css" ? { css: target.selector } : { text: target.text };
+  if (target.kind === "css") return { css: target.selector };
+  if (!target.exact) return { text: target.text };
+  return runs("exact_text") ? { text: target.text, exact: true } : NO_EXACT_TEXT;
 }
 
-function clientCommand(
-  tool: string,
-  args: unknown,
-  tabId: string,
-  runsSelect: () => boolean,
-): ClientBrowserCommand | string {
+function clientCommand(tool: string, args: unknown, tabId: string, runs: Runs): ClientBrowserCommand | string {
   if (tool === "submit_secret" || tool === "request_takeover") return PERSON_TYPES_SECRETS;
   let call: ReturnType<typeof parseBrowserToolCall>;
   try {
@@ -169,19 +170,19 @@ function clientCommand(
       const { button, clickCount, modifiers } = call.args;
       if ((button ?? "left") !== "left" || (clickCount ?? 1) !== 1 || modifiers)
         return "On a Chrome tab, click is one left click.";
-      const target = clientTarget(call.args.target);
+      const target = clientTarget(call.args.target, runs);
       return isString(target) ? target : { kind: "click", tabId, target };
     }
     case "type": {
       if (!call.args.target) return "On a Chrome tab, type needs a target.";
       if ((call.args.mode ?? "replace") !== "replace") return "On a Chrome tab, type replaces the text.";
-      const target = clientTarget(call.args.target);
+      const target = clientTarget(call.args.target, runs);
       if (isString(target)) return target;
       return { kind: "type", tabId, target, text: call.args.text, submit: call.args.submit ?? false };
     }
     case "select_option": {
-      if (!runsSelect()) return PERSON_CHOOSES_OPTION;
-      const target = clientTarget(call.args.target);
+      if (!runs("select")) return PERSON_CHOOSES_OPTION;
+      const target = clientTarget(call.args.target, runs);
       return isString(target) ? target : { kind: "select", tabId, target, values: call.args.values };
     }
     case "press":
@@ -231,6 +232,28 @@ function readAfter(call: ChromeCall, tabId: string, memberId: string, chrome: st
   );
 }
 
+const refuseExactText = Effect.fn("refuseExactText")(function* (
+  call: ChromeCall,
+  tabId: string,
+  memberId: string,
+  chrome: string,
+  explain: ExplainFailure,
+) {
+  const reason = (error: ClientBrowserFailed) =>
+    Effect.succeed([{ type: "inputText" as const, text: JSON.stringify({ snapshotError: explain(error) }) }]);
+  const shown = yield* call({ kind: "snapshot", tabId }).pipe(
+    Effect.flatMap((page) =>
+      call({ kind: "screenshot", tabId }).pipe(
+        Effect.map((picture) => toolResult(memberId, chrome, picture)),
+        Effect.catchTag("ClientBrowserFailed", reason),
+        Effect.map((picture) => [...toolResult(memberId, chrome, { ...page, tab: null }), ...picture]),
+      ),
+    ),
+    Effect.catchTag("ClientBrowserFailed", reason),
+  );
+  return { success: false, contentItems: [...failure(NO_EXACT_TEXT).contentItems, ...shown] };
+});
+
 function stepOutcome(error: ClientBrowserFailed, explain: ExplainFailure): BrowserStepOutcome {
   return error.code === "not-found" ? { status: "tab_closed" } : { status: "error", error: explain(error) };
 }
@@ -238,7 +261,7 @@ function stepOutcome(error: ClientBrowserFailed, explain: ExplainFailure): Brows
 const runChromeScript = Effect.fn("runChromeScript")(function* (
   call: ChromeCall,
   explain: ExplainFailure,
-  runsSelect: () => boolean,
+  runs: Runs,
   args: BrowserToolArguments<"run_script">,
   tabId: string,
   memberId: string,
@@ -258,7 +281,7 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
     },
     runStep: (step) => {
       const { action, ...fields } = step;
-      const command = clientCommand(action, { ...fields, tabId: args.tabId }, tabId, runsSelect);
+      const command = clientCommand(action, { ...fields, tabId: args.tabId }, tabId, runs);
       if (isString(command))
         return Effect.succeed<BrowserStepOutcome>({
           status: "error",
@@ -321,9 +344,9 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
   const member = memberId;
   const call: ChromeCall = (next) => browser.call(member, chrome, agent, next);
   const explain: ExplainFailure = (error) => chromeFailureText(browser, member, chrome, error);
-  const runsSelect = () => {
+  const runs: Runs = (added) => {
     const shared = browser.tabs(member)?.find((entry) => entry.chrome === chrome);
-    return !shared || shared.commands.includes("select");
+    return !shared || shared.commands.includes(added);
   };
   if (tool === "run_script") {
     let parsed: ReturnType<typeof parseBrowserToolCall>;
@@ -338,9 +361,10 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
       .tabs(member)
       ?.find((shared) => shared.chrome === chrome)
       ?.tabs.find((tab) => tab.id === tabId)?.url;
-    return yield* runChromeScript(call, explain, runsSelect, script, tabId, member, chrome, firstUrl);
+    return yield* runChromeScript(call, explain, runs, script, tabId, member, chrome, firstUrl);
   }
-  const command = clientCommand(tool, args, tabId, runsSelect);
+  const command = clientCommand(tool, args, tabId, runs);
+  if (command === NO_EXACT_TEXT) return yield* refuseExactText(call, tabId, member, chrome, explain);
   if (isString(command)) return failure(command);
   const reads =
     (READS_PAGE.has(tool) && !(command.kind === "wait_for" && "ms" in command)) ||

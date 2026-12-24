@@ -1252,6 +1252,21 @@ The extension is a remote client, so no new data channel is necessary:
   to a Chrome that announced it. For another Chrome, `select_option` tells the agent to ask the person
   to choose the option in that tab. It does not use `type`: the older extension reports that it typed
   the text, but the dropdown does not change.
+- **Exact text.** The first release of `client-browser-v1` had no `exact` for a text target, and its
+  extension refuses a target with a key that it does not know. So the host sends `exact` only to a Chrome
+  that announced `exact_text` in `commands`. For another Chrome, `click`, `type` and `select_option` with
+  an exact text do not act. The host sends `snapshot` and `screenshot` instead and returns the page and
+  the picture with the refusal, because a plain element has no ref and the agent needs its place for a
+  point target. When Chrome refuses the read, the answer has the reason. A script step gets the refusal
+  only. The refusal tells the agent not to use the same text without `exact`. For a click, the extension
+  first looks for a control or an element with the pointer cursor whose whole name or text is equal; a
+  number badge in a child element does not count. When there is none, it looks for a text field with that
+  name, for the text on a row of its own inside a longer control, such as the title of a linked card, and
+  for plain text without the pointer cursor. It clicks one such element. When there are several, or when
+  a control shows the text only next to other words, numbers or symbols, it refuses and names them.
+  `type` and `select_option` use the first exact match that has a field of their kind. A text field or an
+  editor matches by its name, not by the text in it. A text target without `exact` works as before.
+  `scripts/browser-extension-select-e2e.ts` checks this in Chromium.
 - **Fewer turns.** Each model turn costs more time than the command in Chrome, so the host saves
   turns with the released commands only. `open`, `navigate`
   and `wait_for` send a `snapshot` command after the action and return the page in the same call, as

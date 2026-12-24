@@ -36,7 +36,7 @@ export const CLIENT_BROWSER_LIMITS = {
 
 export type ClientTab = { id: string; url: string; title: string; active: boolean };
 
-export const CLIENT_BROWSER_ADDED_COMMANDS = ["select"] as const;
+export const CLIENT_BROWSER_ADDED_COMMANDS = ["select", "exact_text"] as const;
 export type ClientBrowserAddedCommand = (typeof CLIENT_BROWSER_ADDED_COMMANDS)[number];
 
 export type ClientBrowserPresence = {
@@ -45,7 +45,11 @@ export type ClientBrowserPresence = {
   commands?: ClientBrowserAddedCommand[];
 };
 
-export type ClientBrowserTarget = { ref: string } | { css: string } | { text: string } | { x: number; y: number };
+export type ClientBrowserTarget =
+  | { ref: string }
+  | { css: string }
+  | { text: string; exact?: true }
+  | { x: number; y: number };
 
 export type ClientBrowserCommand =
   | { kind: "open"; url: string }
@@ -116,6 +120,8 @@ function target(value: unknown): ClientBrowserTarget {
   if (keys === "ref") return { ref: text(value.ref, 128, 1) };
   if (keys === "css") return { css: text(value.css, CLIENT_BROWSER_LIMITS.css, 1) };
   if (keys === "text") return { text: text(value.text, CLIENT_BROWSER_LIMITS.targetText, 1) };
+  if (keys === "exact,text" && value.exact === true)
+    return { text: text(value.text, CLIENT_BROWSER_LIMITS.targetText, 1), exact: true };
   if (keys === "x,y")
     return {
       x: finite(value.x, CLIENT_BROWSER_LIMITS.coordinate, 0),

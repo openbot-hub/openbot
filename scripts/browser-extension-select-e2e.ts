@@ -7,6 +7,8 @@ import {
   CLIENT_BROWSER_CAPABILITY,
   CLIENT_BROWSER_ROUTES,
   type ClientBrowserCommand,
+  type ClientBrowserTarget,
+  decodeClientBrowserPresence,
 } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { chromium, type Worker } from "playwright-core";
 import { decodeAsks } from "../apps/browser-extension/src/client-browser-messages";
@@ -100,13 +102,226 @@ const framed = Bun.serve({
     ),
 });
 const framedOrigin = `http://localhost:${framed.port}`;
+const EXACT_LABELS = `<h1>Email</h1><h3>Contact</h3><div contenteditable="true" aria-label="Notes"><p>Agenda</p><p>Budget</p></div><h2>Country</h2><label for="work">Email at work</label><input id="work"><label for="mail">Email</label><input id="mail"><input aria-label="Search all"><input aria-label="Search"><input type="submit" value="Find"><label for="find">Find</label><input id="find">
+<label>Country code <select><option>+1</option><option>+55</option></select></label><label for="land">Country</label><select id="land"><option>Canada</option><option>Brazil</option></select>`;
+const LONG_BUTTON = `<button onclick="hit('long')">帮我分析监控数据</button>`;
+const exact = { text: "监控", exact: true } as const;
+interface ExactCase {
+  body: string;
+  target: ClientBrowserTarget;
+  hits: string[];
+  refusal?: RegExp;
+}
+const exactCases: Record<string, ExactCase> = {
+  roleTab: { body: `${LONG_BUTTON}<div role="tab" onclick="hit('tab')">监控</div>`, target: exact, hits: ["tab"] },
+  plainTab: { body: `${LONG_BUTTON}<div onclick="hit('tab')">监控</div>`, target: exact, hits: ["tab"] },
+  plainTabAfterTitle: {
+    body: `<h1 onclick="hit('title')">监控</h1>${LONG_BUTTON}<div style="cursor:pointer" onclick="hit('tab')">监控</div>`,
+    target: exact,
+    hits: ["tab"],
+  },
+  inlineBadge: {
+    body: `${LONG_BUTTON}<div role="tab" onclick="hit('tab')">监控 <b>3</b></div>`,
+    target: exact,
+    hits: ["tab"],
+  },
+  separateBadge: {
+    body: `${LONG_BUTTON}<div role="tab" style="display:flex" onclick="hit('tab')"><span>监控</span><b>3</b></div>`,
+    target: exact,
+    hits: ["tab"],
+  },
+  highlightedWord: {
+    body: `<button onclick="hit('long')">帮我分析<b>监控</b>数据</button>`,
+    target: exact,
+    hits: [],
+  },
+  noExact: { body: LONG_BUTTON, target: exact, hits: [] },
+  hiddenExact: { body: `${LONG_BUTTON}<div role="tab" style="display:none">监控</div>`, target: exact, hits: [] },
+  cardTitle: {
+    body: `<a href="#card" onclick="hit('card')"><h3>Weekly Report</h3><p>All numbers of the week</p></a>`,
+    target: { text: "weekly  report", exact: true },
+    hits: ["card"],
+  },
+  labelledIcon: {
+    body: `<button onclick="hit('all')">Close all</button><button aria-label="Close" onclick="hit('close')">×</button>`,
+    target: { text: "Close", exact: true },
+    hits: ["close"],
+  },
+  shownTextOfLabelled: {
+    body: `<button aria-label="Save this draft now" onclick="hit('save')">Save</button>`,
+    target: { text: "Save", exact: true },
+    hits: ["save"],
+  },
+  wordInFlexButton: {
+    body: `<button style="display:flex;cursor:pointer" onclick="hit('long')"><span>帮我分析</span><span>监控</span></button><div style="cursor:pointer" onclick="hit('tab')">监控</div>`,
+    target: exact,
+    hits: ["tab"],
+  },
+  wordInFlexButtonOrPlainText: {
+    body: `<button style="display:flex;cursor:pointer" onclick="hit('long')"><span>帮我分析</span><span>监控</span></button><div onclick="hit('tab')">监控</div>`,
+    target: exact,
+    hits: [],
+    refusal: /The page shows it in: div "监控", button "帮我分析 监控"/u,
+  },
+  wordInClickableRow: {
+    body: `<ul><li style="cursor:pointer" onclick="hit('airport')"><b>Berlin</b> Airport</li><li style="cursor:pointer" onclick="hit('city')"><b>Berlin</b></li></ul>`,
+    target: { text: "Berlin", exact: true },
+    hits: ["city"],
+  },
+  wordInTreeItem: {
+    body: `<div role="treeitem" onclick="hit('long')">帮我分析<b>监控</b></div><div role="treeitem" onclick="hit('tab')">监控</div>`,
+    target: exact,
+    hits: ["tab"],
+  },
+  wordInClickableDiv: {
+    body: `<div style="cursor:pointer" onclick="hit('long')">帮我分析<b>监控</b>数据</div>`,
+    target: exact,
+    hits: [],
+  },
+  headingAndBadgeLink: {
+    body: `<h2 onclick="hit('heading')">Orders</h2><a href="#orders" style="display:flex;cursor:pointer" onclick="hit('link')"><span>Orders</span><span>12</span></a>`,
+    target: { text: "Orders", exact: true },
+    hits: ["link"],
+  },
+  flexButtonAndBadgeTab: {
+    body: `<button style="display:flex;cursor:pointer" onclick="hit('long')"><span>Analyze</span><span>Monitoring</span></button><div role="tab" style="display:flex;cursor:pointer" onclick="hit('tab')"><span>Monitoring</span><span>3</span></div>`,
+    target: { text: "Monitoring", exact: true },
+    hits: ["tab"],
+  },
+  textAndShortcutItem: {
+    body: `<p onclick="hit('text')">Copy</p><div role="menuitem" style="display:flex;cursor:pointer" onclick="hit('item')"><span>Copy</span><span>Ctrl C</span></div>`,
+    target: { text: "Copy", exact: true },
+    hits: [],
+    refusal: /The page shows it in: p "Copy", menuitem "Copy Ctrl C"/u,
+  },
+  headingAndInlineBadgeTab: {
+    body: `<h1 onclick="hit('heading')">Reviews</h1><div role="tab" onclick="hit('tab')">Reviews <b>48</b></div>`,
+    target: { text: "Reviews", exact: true },
+    hits: ["tab"],
+  },
+  wordInFlexButtonOnly: {
+    body: `<button style="display:flex" onclick="hit('long')"><span>Analyze</span><span>Monitoring</span></button>`,
+    target: { text: "Monitoring", exact: true },
+    hits: [],
+    refusal: /The page shows it in: button "Analyze Monitoring"/u,
+  },
+  firstWordOfButton: {
+    body: `<h1 onclick="hit('heading')">Delete</h1><button onclick="hit('all')">Delete <b>all</b></button>`,
+    target: { text: "Delete", exact: true },
+    hits: [],
+    refusal: /The page shows it in: h1 "Delete", button "Delete all"/u,
+  },
+  numberedStep: {
+    body: `<button onclick="hit('step')">Step 2</button>`,
+    target: { text: "Step", exact: true },
+    hits: [],
+    refusal: /The page shows it in: button "Step 2"/u,
+  },
+  numberInBadge: {
+    body: `<div style="cursor:pointer" onclick="hit('third')"><span>3</span><span>12</span></div><div style="cursor:pointer" onclick="hit('twelfth')">12</div>`,
+    target: { text: "12", exact: true },
+    hits: ["twelfth"],
+  },
+  numberInBadgeOnly: {
+    body: `<button style="display:flex" onclick="hit('third')"><span>3</span><span>12</span></button>`,
+    target: { text: "12", exact: true },
+    hits: [],
+    refusal: /The page shows it in: button "3 12"/u,
+  },
+  headingAndTabInClickableCard: {
+    body: `<div style="cursor:pointer"><h3 onclick="hit('heading')">Monitoring</h3><div onclick="hit('tab')">Monitoring</div><p>All systems</p></div>`,
+    target: { text: "Monitoring", exact: true },
+    hits: [],
+    refusal: /The page shows it in: h3 "Monitoring", div "Monitoring"\./u,
+  },
+  editorWithParagraph: {
+    body: `<div contenteditable="true" onclick="hit('editor')"><p>Ana</p></div>`,
+    target: { text: "Ana", exact: true },
+    hits: ["editor"],
+  },
+  filledFieldAndButton: {
+    body: `<input placeholder="Search" value="eggs" onclick="hit('field')"><button onclick="hit('button')">Search</button>`,
+    target: { text: "Search", exact: true },
+    hits: ["button"],
+  },
+  commentBoxAndButton: {
+    body: `<textarea placeholder="Comment" onclick="hit('field')"></textarea><button onclick="hit('button')">Comment</button>`,
+    target: { text: "Comment", exact: true },
+    hits: ["button"],
+  },
+  fieldOnly: {
+    body: `<input placeholder="Search" value="eggs" onclick="hit('field')"><button onclick="hit('button')">Go</button>`,
+    target: { text: "Search", exact: true },
+    hits: ["field"],
+  },
+  fieldAndPlainText: {
+    body: `<input placeholder="Orders" onclick="hit('field')"><div onclick="hit('tab')">Orders</div>`,
+    target: { text: "Orders", exact: true },
+    hits: [],
+    refusal: /The page shows it in: input "Orders", div "Orders"/u,
+  },
+  headingAndLinkWithCount: {
+    body: `<h1 onclick="hit('heading')">Inbox</h1><a href="#inbox" onclick="hit('link')">Inbox (3)</a>`,
+    target: { text: "Inbox", exact: true },
+    hits: [],
+    refusal: /The page shows it in: h1 "Inbox", a "Inbox \(3\)"/u,
+  },
+  cardWithItsCount: {
+    body: `<a href="#orders" onclick="hit('card')"><h3>Orders</h3><p>12 orders</p></a>`,
+    target: { text: "Orders", exact: true },
+    hits: ["card"],
+  },
+  rowInClickableCard: {
+    body: `<div style="cursor:pointer"><h3 onclick="hit('heading')">Monitoring</h3><div style="display:flex" onclick="hit('row')"><span>Monitoring</span><span>All systems</span></div></div>`,
+    target: { text: "Monitoring", exact: true },
+    hits: [],
+    refusal: /The page shows it in: h3 "Monitoring", span "Monitoring"/u,
+  },
+  checkboxAndCaption: {
+    body: `<span onclick="hit('caption')">Dark mode</span><input type="checkbox" aria-label="Dark mode" onclick="hit('checkbox')">`,
+    target: { text: "Dark mode", exact: true },
+    hits: ["checkbox"],
+  },
+  inlineTabs: {
+    body: `<div><span style="cursor:pointer" onclick="hit('first')">概览</span> <span style="cursor:pointer" onclick="hit('tab')">监控</span></div>`,
+    target: exact,
+    hits: ["tab"],
+  },
+  suggestionOfTypedText: {
+    body: `<input value="Berlin" placeholder="City" onclick="hit('field')"><ul><li onclick="hit('suggestion')">Berlin</li></ul>`,
+    target: { text: "Berlin", exact: true },
+    hits: ["suggestion"],
+  },
+  suggestionOfEditorText: {
+    body: `<div contenteditable="true" onclick="hit('editor')">Ana</div><div role="option" onclick="hit('suggestion')">Ana</div>`,
+    target: { text: "Ana", exact: true },
+    hits: ["suggestion"],
+  },
+  chartLabel: {
+    body: `<button onclick="hit('long')">Revenue report</button><svg width="200" height="40"><text x="10" y="25" onclick="hit('chart')">Revenue</text></svg>`,
+    target: { text: "Revenue", exact: true },
+    hits: ["chart"],
+  },
+  splitText: {
+    body: `<button onclick="hit('long')">Sign in with a key</button><div onclick="hit('split')"><span>Sign</span> <span>in</span></div>`,
+    target: { text: "Sign in", exact: true },
+    hits: ["split"],
+  },
+  partialWithoutExact: { body: LONG_BUTTON, target: { text: "监控" }, hits: ["long"] },
+};
+const exactPage = (name: string) =>
+  html(
+    `<script>window.hits = []; window.hit = (name) => hits.push(name);</script>${exactCases[name]?.body ?? EXACT_LABELS}`,
+  );
 const top = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
   fetch: (request) =>
-    new URL(request.url).pathname === "/next"
-      ? html(`<title>Next ${run}</title><p>Next page</p>`)
-      : html(`<title>Form ${run}</title>
+    new URL(request.url).pathname.startsWith("/exact/")
+      ? exactPage(new URL(request.url).pathname.slice("/exact/".length))
+      : new URL(request.url).pathname === "/next"
+        ? html(`<title>Next ${run}</title><p>Next page</p>`)
+        : html(`<title>Form ${run}</title>
 <script>
   window.seen = [];
   addEventListener("input", (event) => seen.push("input:" + event.target.id + ":" + event.target.value));
@@ -197,7 +412,12 @@ try {
   const posted = await linkPage.evaluate<unknown>('JSON.parse(document.querySelector("pre").textContent)');
   report.posted = posted;
   assert.ok(isDynamicRecord(posted) && posted.route === CLIENT_BROWSER_ROUTES.presence && isDynamicRecord(posted.body));
-  assert.deepEqual(posted.body.commands, ["select"], "The extension announces the select command to the server.");
+  assert.ok(
+    ["select", "exact_text"].every((name) =>
+      decodeClientBrowserPresence(posted.body).commands?.some((command) => command === name),
+    ),
+    "The extension announces the select command and exact text to the server.",
+  );
   await linkPage.close();
 
   const snapshot = await command("snapshot", { kind: "snapshot", tabId });
@@ -435,6 +655,98 @@ try {
 
   assert.match(await select("navigates", "#go", "Next page"), /Selected "Next page"\..*The tab is now at .*\/next\./);
   assert.equal(await page.title(), `Next ${run}`);
+
+  for (const [name, { target, hits, refusal }] of Object.entries(exactCases)) {
+    await page.goto(`${topUrl}exact/${name}`);
+    const answer = await command(`exact text: ${name}`, { kind: "click", tabId, target });
+    assert.deepEqual(await page.evaluate<unknown>("window.hits"), hits, `${name}: ${answer}`);
+    if (hits.length) assert.match(answer, /^Clicked /u, name);
+    else assert.match(answer, refusal ?? /^Error: No element has exactly the text/u, name);
+  }
+  await page.evaluate(() => {
+    document.body.innerHTML = "<span>m</span>".repeat(10_000);
+  });
+  const searchStart = performance.now();
+  assert.match(
+    await command("exact text: many text pieces", {
+      kind: "click",
+      tabId,
+      target: { text: "Monitoring", exact: true },
+    }),
+    /^Error: No element has exactly the text/u,
+  );
+  assert.ok(performance.now() - searchStart < 10_000, "The search stays fast on a page with many text pieces.");
+  await page.goto(`${topUrl}exact/labels`);
+  const exactly = (text: string): ClientBrowserTarget => ({ text, exact: true });
+  await command("exact text: type by label", {
+    kind: "type",
+    tabId,
+    target: exactly("Email"),
+    text: "ana@example.com",
+    submit: false,
+  });
+  await command("exact text: type by name", {
+    kind: "type",
+    tabId,
+    target: exactly("Search"),
+    text: "eggs",
+    submit: false,
+  });
+  await command("exact text: choose by label", {
+    kind: "select",
+    tabId,
+    target: exactly("Country"),
+    values: ["Brazil"],
+  });
+  assert.match(
+    await command("exact text: part of a label", {
+      kind: "select",
+      tabId,
+      target: exactly("Count"),
+      values: ["Brazil"],
+    }),
+    /^Error: No element has exactly the text "Count"/u,
+  );
+  await page.locator("#work").focus();
+  assert.match(
+    await command("exact text: type at a heading", {
+      kind: "type",
+      tabId,
+      target: exactly("Contact"),
+      text: "wrong field",
+      submit: false,
+    }),
+    /^Error: No text field has exactly the name "Contact"/u,
+  );
+  assert.match(
+    await command("exact text: type at a line of an editor", {
+      kind: "type",
+      tabId,
+      target: exactly("Agenda"),
+      text: "wrong field",
+      submit: false,
+    }),
+    /^Error: No (element|text field) has exactly the/u,
+  );
+  assert.equal(await page.locator("[contenteditable]").innerText(), "Agenda\n\nBudget", "The editor keeps its text.");
+  await command("exact text: type next to a button", {
+    kind: "type",
+    tabId,
+    target: exactly("Find"),
+    text: "milk",
+    submit: false,
+  });
+  assert.deepEqual(
+    await page
+      .locator("input, select")
+      .evaluateAll((fields) =>
+        fields.map((field) =>
+          field instanceof HTMLInputElement || field instanceof HTMLSelectElement ? field.value : null,
+        ),
+      ),
+    ["", "ana@example.com", "", "eggs", "Find", "milk", "+1", "Brazil"],
+    "An exact text finds only the field with that whole label or name.",
+  );
   report.passed = true;
 } finally {
   writeFileSync(resolve(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
