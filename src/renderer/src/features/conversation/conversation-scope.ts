@@ -871,8 +871,18 @@ export function createConversationViewScope(props: ConversationProps) {
     const threads = props.teammateThreads?.threads(agentId);
     return threads !== undefined && threads.tasks.length > 0 && !threads.side.thread(taskId);
   };
+  function closeTeammateThread() {
+    const { panes, files } = sidePanel();
+    const onlyTab = panes.length === 1 && files.length === 0 && sideThreadIds().length === 0;
+    if (!onlyTab || sideSplits().length > 0) {
+      closeSidePanelPane("teammate");
+      return;
+    }
+    removeSidePanelPane("teammate");
+    closeSidePanel();
+  }
   function toggleTeammateThread(agentId: string, taskId: string) {
-    if (shownTeammateThread()?.taskId === taskId) closeSidePanelPane("teammate");
+    if (shownTeammateThread()?.taskId === taskId) closeTeammateThread();
     else if (teammateThreadMissing(agentId, taskId)) props.onSelectAgent(agentId, taskId);
     else openTeammateThread({ agentId, taskId });
   }
@@ -882,7 +892,7 @@ export function createConversationViewScope(props: ConversationProps) {
       return shown !== null && teammateThreadMissing(shown.agentId, shown.taskId);
     },
     (missing) => {
-      if (missing) closeSidePanelPane("teammate");
+      if (missing) closeTeammateThread();
     },
   );
   function toggleSubagentPanel(subagentId: string) {
