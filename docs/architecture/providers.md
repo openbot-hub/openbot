@@ -1565,8 +1565,10 @@ language, the chat shows only the reason, up to 300 characters, because the reme
 end (`providerRefusal` in `acp-flavor-opencode.ts`, #38671). `REFUSAL_REASON_ROOM` holds the room
 that the longest translation of each advice leaves: change it when a translation gets longer. The
 advice stays, with the reason cut at 200 characters, for a web page, raw JSON or a reason that
-`@openbot/user-errors` replaces with its own text. It also stays for a refused chat
-(`provider.invalid-request`), because OpenBot reads that text to start a new session.
+`@openbot/user-errors` replaces with its own text. It stays too when the reason alone would change
+what `isBalanceDiagnostic` reads from the text, because the hold of an empty account depends on it,
+and for a refused chat (`provider.invalid-request`), because OpenBot reads that text to start a new
+session.
 
 OpenCode 2.4.5 fails a turn with `errorName: "output-limit"` after three replies end with
 `finish: "length"` (#35035). A local server such as vLLM also ends a reply with `length` when the

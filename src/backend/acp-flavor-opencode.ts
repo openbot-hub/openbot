@@ -16,6 +16,7 @@ import {
 } from "./acp-flavor";
 import { acpToolPlanSteps } from "./agent/plan-updates";
 import {
+  isBalanceDiagnostic,
   isContextTooSmallFailure,
   isImageCountDiagnostic,
   isImageTooLargeDiagnostic,
@@ -269,8 +270,12 @@ function providerRefusal(key: OpenCodeRequestFailureKey, reason: string): string
   if (room === undefined || Array.from(reason).length <= room) return withAdvice;
   const readable = readableRefusalReason(reason);
   if (readable === null) return withAdvice;
+  if (Array.from(readable).length <= room) return sourceText(key, { detail: readable });
   const reasonAlone = shownFailureDetail(readable, CHAT_ERROR_LIMIT);
-  return userErrorMessage(reasonAlone, withAdvice) === reasonAlone ? reasonAlone : withAdvice;
+  const keepsMeaning =
+    userErrorMessage(reasonAlone, withAdvice) === reasonAlone &&
+    isBalanceDiagnostic(reasonAlone) === isBalanceDiagnostic(withAdvice);
+  return keepsMeaning ? reasonAlone : withAdvice;
 }
 
 function endpointRefusal(provider: string, savedReason: string): string {

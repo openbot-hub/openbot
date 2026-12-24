@@ -11,6 +11,7 @@ import { TRANSLATED_LOCALES } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
+import { isBalanceDiagnostic } from "../src/backend/agent/provider-diagnostics";
 import type { AgentClient } from "../src/backend/agent-client";
 import { resolveOpencodeCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -101,6 +102,7 @@ const limitRefusals: readonly {
     | "error.provider.opencodeBilling"
     | "error.provider.opencodeModelUnavailable";
   alone: string | null;
+  plainText?: true;
 }[] = [
   { id: "remedy", message: QUOTA_REMEDY, key: "error.provider.opencodeRateLimited", alone: QUOTA_REMEDY },
   {
@@ -114,6 +116,25 @@ const limitRefusals: readonly {
     message: filled("Rate limit reached.", 140),
     key: "error.provider.opencodeRateLimited",
     alone: filled("Rate limit reached.", 140),
+  },
+  {
+    id: "billing-balance",
+    message: filled("Insufficient balance.", 140),
+    key: "error.provider.opencodeBilling",
+    alone: filled("Insufficient balance.", 140),
+  },
+  {
+    id: "billing-no-balance",
+    message: filled("Payment required: insufficient funds.", 220),
+    key: "error.provider.opencodeBilling",
+    alone: null,
+  },
+  {
+    id: "billing-plain-text",
+    message: filled("Payment required.", 60),
+    key: "error.provider.opencodeBilling",
+    alone: null,
+    plainText: true,
   },
   { id: "billing-fits", message: filled("Payment required.", 71), key: "error.provider.opencodeBilling", alone: null },
   {
@@ -322,8 +343,10 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
     }
     const limited = limitRefusals.find(({ id }) => path.startsWith(`${LIMITED_PATH}${id}/`));
     if (limited) {
-      response.writeHead(413, { "content-type": "application/json" });
-      response.end(JSON.stringify({ error: { message: limited.message } }));
+      response.writeHead(limited.plainText ? 402 : 413, {
+        "content-type": limited.plainText ? "text/plain" : "application/json",
+      });
+      response.end(limited.plainText ? limited.message : JSON.stringify({ error: { message: limited.message } }));
       return;
     }
     if (!path.startsWith(KEYED_PATH)) report.requests.push({ path, ...read });
@@ -855,7 +878,12 @@ try {
     const error: string | null | undefined = report.limitRefusals[index]?.error;
     const detail = message.length > 200 ? `${message.slice(0, 199)}…` : message;
     assert.equal(error, alone ?? sourceText(key, { detail }), `Check the chat error for: ${id}.`);
-    if (id === "technical") continue;
+    if (alone === null && message.length > 200) continue;
+    assert.equal(
+      isBalanceDiagnostic(error ?? ""),
+      key === "error.provider.opencodeBilling",
+      `OpenBot must read a spent balance only from a billing refusal: ${id}.`,
+    );
     for (const locale of TRANSLATED_LOCALES) {
       const { length } = userErrorMessage(error, "", locale);
       assert.ok(length > 0 && length <= CHAT_ERROR_LIMIT, `The chat cuts ${id} in ${locale}: ${length}.`);
