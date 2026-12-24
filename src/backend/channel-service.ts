@@ -243,6 +243,7 @@ export class ChannelService {
   readonly #resourceQueue = new Set<string>();
   readonly #heldBehind = new Map<string, Set<string>>();
   readonly #waitingForAgents = new Set<string>();
+  readonly #openTurns = new Set<string>();
   readonly #providerTurns = new Set<string>();
   readonly #steeringAssignments = new Set<string>();
   readonly #lateTurns = new Map<string, string>();
@@ -2999,6 +3000,7 @@ export class ChannelService {
       return true;
     }
     if (event.type === "turn-completed") {
+      this.#openTurns.delete(event.turnId);
       this.#providerTurns.delete(event.turnId);
       this.#lateTurns.delete(event.turnId);
       const channelId = this.store.channelForThread(event.threadId);
@@ -3013,6 +3015,7 @@ export class ChannelService {
     if (event.type === "turn-started") {
       const channelId = this.store.channelForThread(event.threadId);
       if (!channelId) return false;
+      this.#openTurns.add(event.turnId);
       if (event.origin === "unknown") {
         this.#providerTurns.add(event.turnId);
         const late = this.#lateAssignment(channelId, event.agentId);
@@ -3243,8 +3246,8 @@ export class ChannelService {
       const turnOver =
         message.turnId !== undefined &&
         message.turnId !== snapshot.activeTurnId &&
-        late === undefined &&
-        (owner ? !activeAssignment(owner) : assignment.turnId !== null);
+        !this.#openTurns.has(message.turnId) &&
+        !(owner && activeAssignment(owner));
       const endedStep = answer && end === undefined && turnOver && original?.message.itemType === "commentary";
       const { attachments: lateFiles, ...withoutFiles } = message;
       const filesToResult = afterEnd && end === result && lateFiles?.length ? lateFiles : undefined;
