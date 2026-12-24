@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -47,12 +48,14 @@ const SHOWN_MEMBER_CREDITS_TEXT = sourceText("error.provider.codexWorkspaceMembe
 const BACKED_MODEL = "gpt-6-sol";
 const MEMBER_MODEL = "gpt-6-terra";
 const HELD_MODEL = "gpt-6-nova";
+const ROUTED_MODEL = "gpt-6-vega";
 const BACKUP_MODEL = "gpt-6-astra";
 const CATALOG = [
   { model: "gpt-6-luna", displayName: "GPT-6 Luna" },
   { model: BACKED_MODEL, displayName: "GPT-6 Sol" },
   { model: MEMBER_MODEL, displayName: "GPT-6 Terra" },
   { model: HELD_MODEL, displayName: "GPT-6 Nova" },
+  { model: ROUTED_MODEL, displayName: "GPT-6 Vega" },
   { model: BACKUP_MODEL, displayName: "GPT-6 Astra" },
 ];
 
@@ -442,6 +445,34 @@ try {
       heldResult.chatNotes.length === 1 &&
       heldResult.chatNotes.every((text) => text === SHOWN_CREDITS_TEXT),
     heldResult,
+  );
+
+  const lead = await create("Lead", ROUTED_MODEL);
+  await runCauseEffect(agents.updateAgent({ agentId: lead, backupModels }));
+  const channelId = randomUUID();
+  const author = { id: "local", name: "Alex" };
+  const operation = () => ({ channelId, operationId: randomUUID() });
+  const draft = {
+    name: "Build",
+    title: "",
+    instructions: "Answer.",
+    leadAgentId: lead,
+    members: [{ agentId: lead }, { agentId: alone }],
+  };
+  await runCauseEffect(agents.channels.command({ ...operation(), type: "save", draft }, author));
+  const target = { recipientAgentId: null, replyToMessageId: null, attachmentDraftIds: [] };
+  const text = `${MARK} Who checks the build?`;
+  await runCauseEffect(agents.channels.command({ ...operation(), type: "send", text, ...target }, author));
+  const routingSwitches = () =>
+    events.flatMap((event) => (event.type === "model-switch-error" && event.agentId === lead ? [event.reason] : []));
+  await waitFor("the refused routing to move the lead", () => routingSwitches().length > 0);
+  await waitFor("the channel work to end", () =>
+    agents.channels.store.tasks(channelId).every((task) => !["queued", "running"].includes(task.state)),
+  );
+  pass(
+    "A channel lead whose routing meets an empty workspace names the ChatGPT workspace in the switch",
+    store.get(lead)?.model === BACKUP_MODEL && routingSwitches().every((reason) => reason === SHOWN_CREDITS_TEXT),
+    { model: store.get(lead)?.model, reasons: routingSwitches() },
   );
 
   await runCauseEffect(accounts.setPool("codex", { leftOut: [] }));

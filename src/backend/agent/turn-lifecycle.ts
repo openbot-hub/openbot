@@ -2943,7 +2943,7 @@ export class TurnLifecycle {
         spent,
         refused,
         notOffered,
-        shownFailoverMessage(failover),
+        failover.message,
         unlicensed,
         usageLimit,
         run,
