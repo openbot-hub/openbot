@@ -577,6 +577,7 @@ interface ThreadRuntime {
   taskTurns: Map<string, string | typeof SUBAGENT_OWNED_TASK>;
   endedTaskTurns: (string | null)[];
   endedTaskReports: { origin: string; text: string }[];
+  tasksEndedInTurn: (string | null)[];
   subagentLimit: { resetsAt: number | null; text: string; creditsRefused?: true } | null;
   lastOutputAt: number;
   answered: boolean;
@@ -2713,6 +2714,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       taskTurns: new Map(),
       endedTaskTurns: [],
       endedTaskReports: [],
+      tasksEndedInTurn: [],
       subagentLimit: null,
       lastOutputAt: Date.now(),
       answered: false,
@@ -3564,8 +3566,10 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const continues =
       unprompted && !runtime.endedTaskTurns.includes(null) ? runtime.endedTaskTurns.filter(isString) : [];
     const taskReports = continues.length > 0 ? runtime.endedTaskReports : [];
+    const sources = [...runtime.tasksEndedInTurn, ...runtime.endedTaskTurns];
     runtime.endedTaskTurns = [];
     runtime.endedTaskReports = [];
+    runtime.tasksEndedInTurn = [];
     if (!unprompted) runtime.subagentLimit = null;
     runtime.activeTurn = turn;
     runtime.nextTurnId = null;
@@ -3581,6 +3585,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         ...(unprompted ? { unprompted } : {}),
         ...(continues.length > 0 ? { continues } : {}),
         ...(taskReports.length > 0 ? { taskReports } : {}),
+        ...(unprompted && !sources.includes(null) ? { backgroundSources: sources } : {}),
       },
     });
     return turn;
@@ -3589,6 +3594,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #noteEndedTask(runtime: ThreadRuntime, message: ClaudeStreamMessage, taskId: string, origin: string | null): void {
     const turn = runtime.activeTurn;
     const report = endedBackgroundTaskReport(runtime.subagents, message, taskId);
+    if (turn) runtime.tasksEndedInTurn.push(origin);
     if (!turn) {
       runtime.endedTaskTurns.push(origin);
       if (origin !== null && report !== null) runtime.endedTaskReports.push({ origin, text: report });

@@ -274,6 +274,7 @@ export interface MessagingThreadsHooks {
   appendSystemMessage(agentId: string, sideThreadId: string | null, message: ConversationMessage): void;
   contextSession(agentId: string, threadId: string): string | null;
   progressUpdates(agentId: string): AgentProviderRef | null;
+  sourceOrigins(agentId: string, turnId: string): readonly MessagingOrigin[] | null;
 }
 
 const logger = createOpenBotLogger("messaging-threads");
@@ -307,6 +308,7 @@ function historyResult(history: MessagingHistory, scope: "channel" | "conversati
   });
 }
 const FINISHED_TURN_LIMIT = 256;
+const STOPPED_ORIGIN_LIMIT = 256;
 export const MESSAGING_NOT_RUNNING = "This connection does not run now.";
 export const TELEGRAM_LINKED_CHATS =
   "Each Telegram connection is one chat that the user linked in OpenBot. A group where somebody added the bot in Telegram is not linked, and a mention or /start there does not link it. For a Telegram chat that is not here, tell the user to open Marketplace > Apps > Telegram, select Link a chat, then Add to a group or Open a direct chat, and select the chat in Telegram. It then shows as a new connection.";
@@ -343,6 +345,8 @@ export class MessagingThreads {
   readonly #admissions = new Map<string, Deferred.Deferred<void>>();
   readonly #turnOrigins = new Map<string, MessagingTurn>();
   readonly #lastOrigins = new Map<string, MessagingOrigin>();
+  readonly #earlierOrigins = new Map<string, MessagingOrigin>();
+  readonly #stoppedOrigins = new Set<string>();
   readonly #stopsBeforeStart = new Set<string>();
   readonly #finishedTurns = new Set<string>();
   readonly #progress = new Map<string, { id: string; texts: Set<string> }>();
@@ -987,9 +991,9 @@ export class MessagingThreads {
         const running = active[0];
         let origin = running ? this.#mailbox.messagingOrigin(running.delivery.id) : null;
         let followUp = running?.delivery.sender.kind === "agent";
-        if (origin) this.#lastOrigins.set(link.linkId, origin);
+        if (origin) this.#noteRequest(link.linkId, origin);
         else if (!running && event.origin === "unknown" && !this.#hooks.ownChat(event.threadId)) {
-          origin = this.#lastOrigins.get(link.linkId) ?? null;
+          origin = this.#selfStartedOrigin(link, event.turnId);
           followUp = origin !== null;
         }
         const deliveryIds = active.map((context) => context.delivery.id);
@@ -997,13 +1001,13 @@ export class MessagingThreads {
           active.length > 0 && active.every(({ delivery }) => isTeammateMessage(delivery, this.#mailbox));
         this.#turnOrigins.set(event.turnId, { deliveryIds, origin, followUp, teammateRequest, posts: [] });
         this.#publish({ type: "started", link, turnId: event.turnId, origin, followUp, teammateRequest });
-        let stopped = false;
-        for (const deliveryId of deliveryIds) if (this.#stopsBeforeStart.delete(deliveryId)) stopped = true;
-        if (stopped)
+        const stoppedIds = deliveryIds.filter((deliveryId) => this.#stopsBeforeStart.delete(deliveryId));
+        if (stoppedIds.length > 0)
           Effect.runFork(
-            this.#hooks
-              .interrupt(link.agentId, event.turnId, link.threadId)
-              .pipe(Effect.uninterruptible, Effect.forkIn(scope, { startImmediately: true })),
+            this.#stopping(
+              stoppedIds.map((deliveryId) => this.#mailbox.messagingOrigin(deliveryId)),
+              this.#hooks.interrupt(link.agentId, event.turnId, link.threadId),
+            ).pipe(Effect.uninterruptible, Effect.forkIn(scope, { startImmediately: true })),
           );
         return !this.#hooks.ownChat(event.threadId);
       }
@@ -1177,30 +1181,81 @@ export class MessagingThreads {
       const origin = this.#mailbox.messagingOrigin(context.delivery.id);
       if (!origin || origin.authorId !== authorId) continue;
       if (context.delivery.status === "queued") {
-        yield* this.#mailbox.cancel(link.agentId, context.delivery.id).pipe(toMessagingThreadFailed);
+        yield* this.#stopping([origin], this.#mailbox.cancel(link.agentId, context.delivery.id)).pipe(
+          toMessagingThreadFailed,
+        );
         this.#hooks.queueChanged(link.agentId);
         this.#publish({ type: "cancelled", link, origin });
         stopped = true;
       } else if (context.delivery.status === "running" && context.delivery.turnId) {
         const turnId = context.delivery.turnId;
-        yield* this.#hooks.interrupt(link.agentId, turnId, link.threadId).pipe(toMessagingThreadFailed);
+        yield* this.#stopping([origin], this.#hooks.interrupt(link.agentId, turnId, link.threadId)).pipe(
+          toMessagingThreadFailed,
+        );
         stopped = true;
       } else if (context.delivery.status === "starting") {
         const deliveryId = context.delivery.id;
         const started = [...this.#turnOrigins].find(([, turn]) => turn.deliveryIds.includes(deliveryId))?.[0];
-        if (started) yield* this.#hooks.interrupt(link.agentId, started, link.threadId).pipe(toMessagingThreadFailed);
-        else this.#stopsBeforeStart.add(deliveryId);
+        yield* this.#stopping(
+          [origin],
+          started
+            ? this.#hooks.interrupt(link.agentId, started, link.threadId)
+            : Effect.sync(() => void this.#stopsBeforeStart.add(deliveryId)),
+        ).pipe(toMessagingThreadFailed);
         stopped = true;
       }
     }
     for (const [turnId, turn] of this.#turnOrigins)
       if (turn.deliveryIds.length === 0 && turn.origin?.linkId === linkId && turn.origin.authorId === authorId) {
-        yield* this.#hooks.interrupt(link.agentId, turnId, link.threadId).pipe(toMessagingThreadFailed);
+        yield* this.#stopping([turn.origin], this.#hooks.interrupt(link.agentId, turnId, link.threadId)).pipe(
+          toMessagingThreadFailed,
+        );
         stopped = true;
       }
     if (stopped) this.#hooks.schedule(link.agentId);
     return stopped;
   });
+
+  #stopping<E>(origins: readonly (MessagingOrigin | null)[], stop: Effect.Effect<void, E>): Effect.Effect<void, E> {
+    const requests = origins.filter((origin) => origin !== null);
+    return Effect.suspend(() => {
+      for (const request of requests) {
+        this.#stoppedOrigins.add(originKey(request));
+        const [oldest] = this.#stoppedOrigins;
+        if (oldest !== undefined && this.#stoppedOrigins.size > STOPPED_ORIGIN_LIMIT)
+          this.#stoppedOrigins.delete(oldest);
+      }
+      return stop;
+    }).pipe(
+      Effect.onError(() =>
+        Effect.sync(() => {
+          for (const request of requests) this.#stoppedOrigins.delete(originKey(request));
+        }),
+      ),
+    );
+  }
+
+  #goesOn(origin: MessagingOrigin): boolean {
+    return !this.#stoppedOrigins.has(originKey(origin));
+  }
+
+  #noteRequest(linkId: string, origin: MessagingOrigin): void {
+    const last = this.#lastOrigins.get(linkId);
+    if (last && last.platformMessageId !== origin.platformMessageId && this.#goesOn(last))
+      this.#earlierOrigins.set(linkId, last);
+    this.#lastOrigins.set(linkId, origin);
+  }
+
+  #selfStartedOrigin(link: MessagingLink, turnId: string): MessagingOrigin | null {
+    const last = this.#lastOrigins.get(link.linkId);
+    if (!last) return null;
+    const sources = this.#hooks.sourceOrigins(link.agentId, turnId);
+    const owners = sources?.length ? sources : [last, ...(sources ? [] : [this.#earlierOrigins.get(link.linkId)])];
+    const owner = owners.find((origin) => origin?.linkId === link.linkId && this.#goesOn(origin));
+    if (owner) return this.#goesOn(last) ? last : owner;
+    logger.info("Output of a stopped chat-app request was not posted.", { threadId: link.threadId, turnId });
+    return null;
+  }
 
   handedToTeammate(linkId: string, platformMessageId: string): boolean {
     return this.#mailbox.handedToTeammate(linkId, platformMessageId);
@@ -1221,7 +1276,10 @@ export class MessagingThreads {
   ): Effect.fn.Return<string[], MessagingThreadFailed> {
     for (const threadId of this.store.threadIdsForAgent(agentId))
       yield* this.#hooks.forgetThread(threadId).pipe(toMessagingThreadFailed);
-    for (const link of this.store.links(agentId)) this.#lastOrigins.delete(link.linkId);
+    for (const link of this.store.links(agentId)) {
+      this.#lastOrigins.delete(link.linkId);
+      this.#earlierOrigins.delete(link.linkId);
+    }
     return yield* threadsStep(() => this.store.deleteForAgent(agentId));
   });
 
@@ -1269,6 +1327,10 @@ export class MessagingThreads {
   #publish(activity: MessagingActivity): void {
     for (const listener of this.#listeners) listener(activity);
   }
+}
+
+function originKey({ linkId, platformMessageId }: MessagingOrigin): string {
+  return `${linkId}:${platformMessageId}`;
 }
 
 function isTeammateMessage(delivery: DeliveryContext["delivery"], mailbox: MailboxStore): boolean {

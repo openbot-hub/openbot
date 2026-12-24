@@ -3057,6 +3057,18 @@ export class MailboxStore {
     );
   }
 
+  messagingOriginsOfTurn(agentId: string, turnId: string): MessagingOrigin[] {
+    return this.#state.deliveries.flatMap((delivery) => {
+      const ranInTurn =
+        delivery.recipientAgentId === agentId &&
+        (delivery.turnId === turnId ||
+          delivery.planContinuation?.turnIds.includes(turnId) === true ||
+          delivery.resumeAfterUsageLimit?.previousTurnIds.includes(turnId) === true);
+      const origin = ranInTurn ? this.messagingOrigin(delivery.id) : null;
+      return origin ? [origin] : [];
+    });
+  }
+
   startingDeliveryForAgent(agentId: string, taskId?: string | null): DeliveryContext | null {
     const delivery = this.#state.deliveries.find((candidate) => this.#startingIn(candidate, agentId, taskId));
     return delivery ? this.#context(delivery) : null;

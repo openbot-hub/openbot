@@ -1021,6 +1021,11 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   it, so each one is its own conversation. `MessagingThreads.event` takes that thread's conversation
   and turn events, so the public chat, the renderer and Team peers never see them. Approvals still
   reach the host.
+- **Stop.** `MessagingThreads.stop` marks each request that it stops. A provider can still start a turn
+  with no request after that. `MessagingThreads` asks for the requests whose turns started that work
+  (`TurnLifecycle.messagingSources`). Claude and OpenCode name these turns in `backgroundSources` of
+  `turn/started`. Output of only stopped requests posts nothing, and OpenBot writes a log line. When
+  the provider names no turn, the output goes to the last request that nobody stopped.
 - **Workflows.** `MessagingService` checks channel mentions with `Workflows.receiveSlack`.
   In a linked thread, only a trigger with a matching, nonempty text filter can take an explicit
   mention. If no workflow starts or queues a run, the linked agent gets the mention.

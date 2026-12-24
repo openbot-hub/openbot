@@ -558,6 +558,7 @@ interface AcpThread {
   backgroundUntil: number;
   backgroundSince: number;
   backgroundUpdatedAt: string | null;
+  backgroundSources: Set<string>;
   backgroundSkipUntil: number;
   backgroundTurnsLive: boolean;
   stoppedToolCalls: Set<string>;
@@ -2933,6 +2934,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               backgroundUntil: 0,
               backgroundSince: 0,
               backgroundUpdatedAt: null,
+              backgroundSources: new Set(),
               backgroundSkipUntil: 0,
               backgroundTurnsLive: false,
               stoppedToolCalls: new Set(),
@@ -3718,6 +3720,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         threadId: thread.id,
         turn: { id: turn.id, status: "inProgress" },
         ...(unprompted || wake ? { unprompted: true } : {}),
+        ...(unprompted && thread.backgroundSources.size > 0
+          ? { backgroundSources: [...thread.backgroundSources] }
+          : {}),
       },
     });
     if (thread.toolsMissingWarning) {
@@ -5356,6 +5361,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const pollsAlready = thread.backgroundUntil > 0 && !thread.backgroundTurnsLive;
         thread.backgroundTurnsLive =
           !pollsAlready && this.#sendsBackgroundTurns(startsBackgroundJob(update.rawOutput) ? "jobs" : "tasks");
+        if (!turn.unprompted) thread.backgroundSources.add(turn.id);
         this.#watchBackground(thread);
       }
       return;
@@ -6251,6 +6257,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     thread.backgroundUntil = 0;
     thread.backgroundSince = 0;
     thread.backgroundUpdatedAt = null;
+    thread.backgroundSources.clear();
     if (this.#threads.get(thread.id) === thread && !thread.activeTurn) yield* this.#threads.markIdle(thread);
   });
 
