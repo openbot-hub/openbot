@@ -5622,8 +5622,7 @@ export class ProviderRuntime implements ProviderPort {
   #resetRestarts(provider: AgentProvider): void {
     this.#restartAttempts.delete(provider);
     this.#endSignInRecheck(provider);
-    clearTimeout(this.#restartTimers.get(provider));
-    this.#restartTimers.delete(provider);
+    this.#cancelRestart(provider);
   }
 
   readonly #restart = Effect.fn("ProviderRuntime.restart")(function* (
