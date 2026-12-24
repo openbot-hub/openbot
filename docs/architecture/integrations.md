@@ -1344,6 +1344,11 @@ window.
   such a field, the exact name of a dropdown refuses the text. `snapshot` lists at most 30 options of
   each dropdown, except for a payment field. `scripts/browser-extension-select-e2e.ts` checks this in
   Chromium.
+  When Chrome detaches the debugger before an action is complete, the command fails and does not retry. Its text says
+  that the action may have happened. A wait for a page load goes on without the debugger, so an `open` or a `navigate`
+  that worked does not fail. For `canceled_by_user` the text tells the agent to ask the person; otherwise it names
+  the usual cause, another extension that adds its own frame to the page (a password manager menu), and the steps to
+  turn that extension off for the site.
   A page dialog (`alert`, `confirm`, `prompt`, `beforeunload`, also from a frame) stops the tab. The
   executor never answers it: each command on that tab except `close_tab` then fails at once, also a
   `navigate`, which would close the dialog for the person. The text first tells the
