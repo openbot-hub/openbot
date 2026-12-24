@@ -1,4 +1,6 @@
 import {
+  GITHUB_CONNECTOR_MCP_SERVER_ID,
+  githubConnectorAccountsState,
   isAgentMemoryAppServerId,
   LOCAL_SERVER_ID,
   type McpServerAccess,
@@ -508,7 +510,17 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   const [appAccess, setAppAccess] = createSignal<{
     serverId: string;
     servers: Readonly<Record<string, McpServerAccess>>;
+    githubAdded: boolean;
   } | null>(null);
+  const readAppAccess = async (serverId: string) => {
+    const { agent, githubConnector } = conversationRuntime(props);
+    const servers = (await agent.getMcpAccess?.(serverId))?.servers;
+    if (!servers) return null;
+    if (!servers[GITHUB_CONNECTOR_MCP_SERVER_ID]) return { serverId, servers, githubAdded: false };
+    if (!githubConnector) return null;
+    const state = githubConnectorAccountsState(await githubConnector.hostStatus(serverId));
+    return { serverId, servers, githubAdded: state === "connected" || state === "expired" };
+  };
   createEffect(
     () => {
       const serverId = appAccessServerId();
@@ -519,15 +531,10 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         setAppAccess(null);
         return;
       }
-      const getMcpAccess = untrack(() => conversationRuntime(props).agent.getMcpAccess);
-      if (!getMcpAccess) {
-        setAppAccess(null);
-        return;
-      }
       let current = true;
-      getMcpAccess(read.serverId).then(
-        (snapshot) => {
-          if (current) setAppAccess(snapshot.servers ? { serverId: read.serverId, servers: snapshot.servers } : null);
+      untrack(() => readAppAccess(read.serverId)).then(
+        (access) => {
+          if (current) setAppAccess(access);
         },
         () => {
           if (current) setAppAccess(null);
@@ -542,12 +549,13 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     const access = appAccess();
     const agentId = props.agent?.id;
     if (!access || !agentId || access.serverId !== appAccessServerId()) return undefined;
-    const apps = mcpServers().filter(
-      (config) => config.enabled && access.servers[config.id] !== undefined && !isAgentMemoryAppServerId(config.id),
-    );
+    const apps = mcpServers()
+      .filter((config) => config.enabled && access.servers[config.id] && !isAgentMemoryAppServerId(config.id))
+      .map((config) => config.id);
+    if (access.githubAdded) apps.push(GITHUB_CONNECTOR_MCP_SERVER_ID);
     if (apps.length === 0) return undefined;
-    const used = apps.filter((config) => {
-      const agents = access.servers[config.id]?.agents;
+    const used = apps.filter((id) => {
+      const agents = access.servers[id]?.agents;
       return agents === null || agents?.includes(agentId) === true;
     }).length;
     return t("agentSettings.links.appsCount", { count: apps.length, used });
