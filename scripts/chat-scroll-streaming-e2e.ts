@@ -377,20 +377,34 @@ async function checkStory(page: Page, story: StoryCase, result: StoryResult): Pr
 }
 
 async function addLiveCallRows(page: Page, ...rows: string[]): Promise<void> {
-  const from = await page.locator(SCROLL).evaluate((scroll) => scroll.scrollHeight);
+  const from = await page
+    .locator(SCROLL)
+    .first()
+    .evaluate((scroll) => scroll.scrollHeight);
   await page.evaluate((detail) => document.dispatchEvent(new CustomEvent("story:live-call-rows", { detail })), rows);
   await page.waitForFunction(({ selector, height }) => (document.querySelector(selector)?.scrollHeight ?? 0) > height, {
     selector: SCROLL,
     height: from,
   });
-  await page.locator(SCROLL).evaluate(async (scroll) => {
-    let still = 0;
-    for (let previous = Number.NaN; still < 12; ) {
-      await new Promise<number>((done) => requestAnimationFrame(done));
-      still = previous === scroll.scrollTop ? still + 1 : 0;
-      previous = scroll.scrollTop;
-    }
-  });
+  await page
+    .locator(SCROLL)
+    .first()
+    .evaluate(async (scroll) => {
+      let still = 0;
+      for (let previous = Number.NaN; still < 12; ) {
+        await new Promise<number>((done) => requestAnimationFrame(done));
+        still = previous === scroll.scrollTop ? still + 1 : 0;
+        previous = scroll.scrollTop;
+      }
+    });
+}
+
+async function showLiveCallThread(page: Page, open: boolean): Promise<void> {
+  await page.evaluate((detail) => document.dispatchEvent(new CustomEvent("story:live-call-thread", { detail })), open);
+  await page.waitForFunction(
+    ({ selector, covered }) => document.querySelector(selector)?.classList.contains("conversation-covered") === covered,
+    { selector: SCROLL, covered: open },
+  );
 }
 
 async function checkLiveCall(page: Page, id: string, result: StoryResult): Promise<void> {
@@ -443,6 +457,24 @@ async function checkLiveCall(page: Page, id: string, result: StoryResult): Promi
   await step("a third long reply", "reply start", "long-reply");
   await step("a spoken request with a long reply in one update", "reply start", "request", "long-reply");
   await step("a spoken request after that reply", "end", "request");
+
+  await step("a long reply before a thread opens", "reply start", "long-reply");
+  await showLiveCallThread(page, true);
+  await addLiveCallRows(page, "request");
+  await showLiveCallThread(page, false);
+  await step("a short reply after a request with a thread open", "end", "short-reply");
+  await step("the next spoken request", "end", "request");
+
+  await step("a long reply before a visit to a thread", "reply start", "long-reply");
+  await showLiveCallThread(page, true);
+  await showLiveCallThread(page, false);
+  await step("a short reply after the visit", "stays", "short-reply");
+  await step("a spoken request after the visit", "end", "request");
+
+  await showLiveCallThread(page, true);
+  await addLiveCallRows(page, "request", "long-reply");
+  await showLiveCallThread(page, false);
+  await step("a spoken request after a long reply with a thread open", "end", "request");
 
   await step("a fourth long reply", "reply start", "long-reply");
   await longScrollUp(page);

@@ -1,6 +1,7 @@
 import { serializeAttachmentReference } from "@openbot/contracts/attachment-references";
 import {
   type AgentEvent,
+  type AgentTask,
   type AttachmentSummary,
   DEFAULT_SPEECH_SETTINGS,
   type DraftAttachment,
@@ -15,10 +16,12 @@ import {
 } from "@openbot/contracts/ui-blocks";
 import type { AgentMessage as RendererAgentMessage } from "@openbot/ui/data";
 import { BrowserTakeoverCard } from "@openbot/ui/features/conversation/ConversationPrompts";
+import { threadLists } from "@openbot/ui/features/conversation/threads/thread-items";
+import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { currentText } from "@openbot/ui/text";
 import { Portal } from "@solidjs/web";
-import { createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { clipboardFiles } from "../../preload/clipboard-files";
@@ -26,6 +29,7 @@ import { Conversation, createConversationController } from "../src/features/conv
 import { ConversationView } from "../src/features/conversation/ConversationView";
 import { ConversationControllerProvider } from "../src/features/conversation/conversation-controller-context";
 import { composerDraftKey } from "../src/features/conversation/conversation-keys";
+import type { ConversationThreads } from "../src/features/conversation/conversation-types";
 import browserTakeoverPreviewUrl from "./assets/browser-takeover-preview.svg";
 import {
   CONVERSATION_STORY_ARGS,
@@ -1705,6 +1709,7 @@ type LiveCallRow = "long-reply" | "short-reply" | "request" | "member-message" |
 declare global {
   interface DocumentEventMap {
     "story:live-call-rows": CustomEvent<LiveCallRow[]>;
+    "story:live-call-thread": CustomEvent<boolean>;
   }
 }
 
@@ -1742,6 +1747,76 @@ function liveCallMessage(row: LiveCallRow, index: number): RendererAgentMessage 
   }
 }
 
+const liveCallThread: AgentTask = {
+  id: "live-call-thread",
+  threadId: "live-call-thread",
+  agentId: "chief",
+  title: "Release notes",
+  origin: "user",
+  state: "idle",
+  outcome: null,
+  hold: null,
+  activeTurnId: null,
+  progress: null,
+  error: null,
+  queuedMessages: [],
+  createdAt: "2026-12-24T10:00:00.000Z",
+  updatedAt: "2026-12-24T10:00:00.000Z",
+  closedAt: null,
+};
+
+function liveCallThreads(open: boolean, onOpen: (open: boolean) => void): ConversationThreads {
+  const back = () => onOpen(false);
+  const none = () => undefined;
+  return {
+    header: {
+      ...threadLists({
+        tasks: [liveCallThread],
+        open: open ? [liveCallThread.id] : [],
+        mainUpdatedAt: liveCallThread.updatedAt,
+        draft: false,
+        draftTitle: "",
+        hidden: new Set(),
+        waitsFor: none,
+      }),
+      activeId: open ? liveCallThread.id : MAIN_THREAD_ID,
+      canStartNew: false,
+      onOpen: (id) => onOpen(id === liveCallThread.id),
+      onNew: none,
+      onClose: back,
+      onCloseOthers: none,
+      onCloseToTheLeft: none,
+      onCloseToTheRight: none,
+      onMove: none,
+      onRestore: none,
+    },
+    side: { tabs: [], thread: none, onToSide: none, onToChat: back, onClose: back, onMove: none },
+    open: open ? liveCallThread : undefined,
+    tasks: [liveCallThread],
+    limit: 4,
+    running: 0,
+    conversation: open
+      ? { agentId: "chief", threadId: liveCallThread.threadId, activeTurnId: null, revision: 1, messages: [] }
+      : undefined,
+    olderMessages: undefined,
+    newerMessages: undefined,
+    approval: undefined,
+    acceptsFiles: false,
+    acceptsReplies: false,
+    onSend: async () => true,
+    onStop: none,
+    onRead: undefined,
+    onRespondApproval: async () => true,
+    contextState: undefined,
+    branchSource: none,
+    routineThread: none,
+    onOpenRoutineThread: async () => false,
+    onOpenRoutineRun: async () => false,
+    focusMessage: null,
+    onOpenMessage: async () => false,
+  };
+}
+
 function LiveVoiceCallConversation(props: { args: Parameters<typeof Conversation>[0]; provider: LiveVoiceProvider }) {
   const [rows, setRows] = createSignal<RendererAgentMessage[]>([]);
   const addRows = (event: CustomEvent<LiveCallRow[]>) =>
@@ -1749,10 +1824,21 @@ function LiveVoiceCallConversation(props: { args: Parameters<typeof Conversation
       ...current,
       ...event.detail.map((row, offset) => liveCallMessage(row, current.length + offset)),
     ]);
+  const [threadOpen, setThreadOpen] = createSignal(false);
+  const threads = createMemo(() => liveCallThreads(threadOpen(), setThreadOpen));
+  const showThread = (event: CustomEvent<boolean>) => setThreadOpen(event.detail);
   document.addEventListener("story:live-call-rows", addRows);
-  onCleanup(() => document.removeEventListener("story:live-call-rows", addRows));
+  document.addEventListener("story:live-call-thread", showThread);
+  onCleanup(() => {
+    document.removeEventListener("story:live-call-rows", addRows);
+    document.removeEventListener("story:live-call-thread", showThread);
+  });
   return (
-    <MockedConversation args={props.args} messages={[...longReadingHistory, ...rows()]} liveVoice={props.provider} />
+    <MockedConversation
+      args={{ ...props.args, threads: threads() }}
+      messages={[...longReadingHistory, ...rows()]}
+      liveVoice={props.provider}
+    />
   );
 }
 

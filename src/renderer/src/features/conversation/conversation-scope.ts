@@ -2652,6 +2652,7 @@ export function createConversationViewScope(props: ConversationProps) {
   }
   function followAfterAnswerStart(): void {
     setStickToLatest(true);
+    readingPlace.forget();
     if (latestScrollFrame !== undefined) cancelAnimationFrame(latestScrollFrame);
     latestScrollFrame = requestAnimationFrame(() => {
       latestScrollFrame = undefined;
