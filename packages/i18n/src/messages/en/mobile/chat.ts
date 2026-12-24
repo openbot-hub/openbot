@@ -371,7 +371,8 @@ export const messages = defineMessages("mobile.chat", {
   "mobile.chat.sideQuestion.placeholder": "Ask a side question",
   "mobile.chat.sideQuestion.send": "Ask side question",
   "mobile.chat.sideQuestion.emptyTitle": "Ask about this chat",
-  "mobile.chat.sideQuestion.emptyBody": "{name} reads this chat to answer. Nothing here goes back into it.",
+  "mobile.chat.sideQuestion.emptyBody":
+    "{name} reads this chat to answer. Nothing here goes back into it. These questions and answers are temporary, and OpenBot does not save them.",
   "mobile.chat.sideQuestion.error": "The agent did not reply. Your question is back in the box below.",
   "mobile.chat.sideQuestion.delete": "Delete side question",
   "mobile.chat.sideQuestion.deleteTitle": "Delete this side question?",

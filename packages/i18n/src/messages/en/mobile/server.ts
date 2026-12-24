@@ -1882,6 +1882,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.customProviders.modelNameLabel": "Model {position} display name",
   "mobile.server.customProviders.removeModel": "Remove model {position}",
   "mobile.server.customProviders.addModel": "Add model",
+  "mobile.server.customProviders.tooManyModels":
+    "An endpoint can have no more than {max} models. Edit this one and remove the models that you do not need.",
   "mobile.server.customProviders.modelIdRequired": "Enter a model ID.",
   "mobile.server.customProviders.modelIdDuplicate": "This provider already lists {id}.",
   "mobile.server.customProviders.modelIdInvalid": "This model ID cannot be used. Remove quotes and other punctuation.",

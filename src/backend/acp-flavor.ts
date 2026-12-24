@@ -688,6 +688,12 @@ function hermesUnlistedModelRefused(error: RequestError): boolean {
   return error.code === -32603 && isRecord(error.data) && HERMES_UNLISTED_MODEL_REFUSALS.has(error.data.details);
 }
 
+const ANTIGRAVITY_UNKNOWN_MODEL_ID = /^Unknown model ID: \S+$/u;
+
+export function antigravityModelRefused(error: RequestError): boolean {
+  return error.code === -32602 && ANTIGRAVITY_UNKNOWN_MODEL_ID.test(error.message.trim());
+}
+
 function hermesSessionNotFound(error: RequestError): boolean | null {
   return error.code === -32603 && isRecord(error.data) && error.data.details === "not_found" ? true : null;
 }
@@ -1018,6 +1024,8 @@ const CUSTOM_ANTIGRAVITY_FLAVOR: AcpFlavor = {
   elicitationQuestionInTitle: true,
   trailingAnswerMarkers: ANTIGRAVITY_GOAL_MARKERS,
   inventedPrompt: matchAntigravityPrompt,
+  modelsLoadWithSession: true,
+  listedModelRefused: antigravityModelRefused,
 };
 
 function startsKiroSubagent(update: SessionUpdate): boolean {

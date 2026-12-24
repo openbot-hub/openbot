@@ -755,6 +755,22 @@ mirroir-mcp 50 ms for the same reason. A longer hold also suits an `NSButton` tr
 the driver's own note says can miss a shorter one. When a driver release fixes the window routes,
 the rule can go.
 
+### Windows clicks with no window picture
+
+A pixel step of `run_steps` needs a picture of its window. When the session has none, the driver
+refuses the step and then reads that window by itself, with the full accessibility tree
+(`Recovery::after` in the driver's `batch_tools.rs`, 0.73.7 to 0.85.0). On Windows, one call asks the
+app for the whole tree, and an old app can stop responding to it (#37749, upstream trycua/cua#10233).
+
+So on Windows the tap keeps, for each driver session, the windows whose last read returned a picture.
+It adds `observe: { include_accessibility_tree: false, include_screenshot: true }` to a `run_steps`
+call that points at another window by `window_id`. The driver then returns only the picture that the
+step needs. The tap does not change a call that has its own `observe`, or a step that is not input or
+that finds or checks an element. When the tap is wrong, as after a `run_script` that took the
+picture, the agent gets one more picture. A read that the agent asks for does not change. When a
+pinned driver takes only a picture here, the rewrite can go. Check it with
+`bun scripts/computer-use-locked-screen-e2e.ts`.
+
 ### Pictures while Windows is locked
 
 On Windows, the driver copies the area of a window from the screen when it cannot capture the window

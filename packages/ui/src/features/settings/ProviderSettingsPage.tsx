@@ -12,6 +12,7 @@ import {
   type AgentProviderStatus,
   agentProviderName,
   type ClaudeCompactWindowSetting,
+  CUSTOM_PROVIDER_LIMITS,
   type CustomProviderSummary,
   claudeCompactWindowSizes,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
@@ -2974,6 +2975,11 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
                       {endpoint().hasApiKey ? ` · ${t("customProvider.list.apiKeySaved")}` : ""}
                       {props.customProviderHarnesses ? ` · ${runsOn(endpoint())}` : ""}
                     </ItemDescription>
+                    <Show when={endpoint().models.length > CUSTOM_PROVIDER_LIMITS.models}>
+                      <ItemDescription>
+                        {t("customProvider.list.tooManyModels", { max: CUSTOM_PROVIDER_LIMITS.models })}
+                      </ItemDescription>
+                    </Show>
                   </ItemContent>
                   <Show when={props.onEditCustomProvider || props.onRemoveCustomProvider}>
                     <ItemActions>

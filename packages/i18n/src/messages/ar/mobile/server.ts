@@ -1976,6 +1976,8 @@ export const messages = {
   "mobile.server.customProviders.modelNameLabel": "الاسم المعروض للنموذج {position}",
   "mobile.server.customProviders.removeModel": "إزالة النموذج {position}",
   "mobile.server.customProviders.addModel": "إضافة نموذج",
+  "mobile.server.customProviders.tooManyModels":
+    "لا يمكن أن تحتوي نقطة النهاية على أكثر من {max} نموذج. عدّل هذه النقطة وأزل النماذج التي لا تحتاج إليها.",
   "mobile.server.customProviders.modelIdRequired": "أدخل معرّف نموذج.",
   "mobile.server.customProviders.modelIdDuplicate": "يدرج هذا المزوّد {id} مسبقًا.",
   "mobile.server.customProviders.modelIdInvalid":

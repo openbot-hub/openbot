@@ -1901,6 +1901,8 @@ export const messages = {
   "mobile.server.customProviders.modelNameLabel": "Nama tampilan model {position}",
   "mobile.server.customProviders.removeModel": "Hapus model {position}",
   "mobile.server.customProviders.addModel": "Tambah model",
+  "mobile.server.customProviders.tooManyModels":
+    "Satu endpoint dapat memiliki maksimal {max} model. Edit endpoint ini dan hapus model yang tidak Anda perlukan.",
   "mobile.server.customProviders.modelIdRequired": "Masukkan ID model.",
   "mobile.server.customProviders.modelIdDuplicate": "Penyedia ini sudah mencantumkan {id}.",
   "mobile.server.customProviders.modelIdInvalid":
