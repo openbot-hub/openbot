@@ -35,6 +35,8 @@ export function GamePlayPanel(props: {
   runtime?: ConversationRuntime | undefined;
   messages: readonly AgentMessage[];
   loaded: boolean;
+  unreachable?: boolean | undefined;
+  onReconnect?: (() => void) | undefined;
   working: boolean;
   started: boolean;
   gameWindow?: GameWindowPort | undefined;
@@ -176,6 +178,7 @@ export function GamePlayPanel(props: {
 
   async function play(current = source()): Promise<"broken" | "offline" | undefined> {
     if (!current) {
+      if (props.unreachable) props.onReconnect?.();
       refresh();
       return;
     }
@@ -279,7 +282,7 @@ export function GamePlayPanel(props: {
     if (failed) return failed;
     if (playing) return current && current.revision !== playing.revision ? "updated" : "playing";
     if (current) return "ready";
-    if (readFailed()) return "offline";
+    if (readFailed() || props.unreachable) return "offline";
     if (problem()) return problem() === "broken" ? "failed" : "blocked";
     return entries() ? "empty" : "loading";
   });

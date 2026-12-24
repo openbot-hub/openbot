@@ -34,6 +34,11 @@ const POLICY = [
 const ENGINE_POLICY = POLICY.replace("data: blob:", `data: blob: 'wasm-unsafe-eval' ${GAME_ENGINE_SCHEME}:`).concat(
   `; connect-src data: blob: ${GAME_ENGINE_SCHEME}:`,
 );
+const NO_NETWORK = {
+  mode: "fixed_servers",
+  proxyRules: "http://127.0.0.1:9",
+  proxyBypassRules: "<-loopback>",
+} as const;
 const ENGINE_BANNER = /^(?:Godot Engine v|OpenGL API |WebGL |Build configuration: |IndexedDB not available)/u;
 const BROWSER_NOTICE =
   /^(?:%cElectron Security Warning|The ScriptProcessorNode is deprecated|Failed to assign PWA callback)/u;
@@ -214,8 +219,10 @@ const testWindow = Effect.fn("GameStudio.testWindow")(function* (
     const entry = `${event.level} at ${action}${source}: ${message}`;
     if (!issues.includes(entry)) issues.push(entry);
   });
+  contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
   yield* Effect.tryPromise({
     try: async () => {
+      await contents.session.setProxy(NO_NETWORK);
       await contents.loadURL(url);
       contents.debugger.attach("1.3");
     },

@@ -247,6 +247,29 @@ try {
   ({ store, sharing } = await openSharing());
   pass("a deleted project removes its shared game, also after a sign-out and a restart");
 
+  const copied = await createGame("Copied computer");
+  await page(copied, "<!doctype html><title>Copied</title><p>Old server game</p>");
+  const oldServer = sharedLink(await ask("share", copied));
+  const waiting = await createGame("Waiting delete");
+  await page(waiting, "<!doctype html><title>Waiting</title><p>Waiting game</p>");
+  sharedLink(await ask("share", waiting));
+  signedIn = false;
+  await runCauseEffect(sharing.removeAgent(waiting.id));
+  assert.equal(store.pendingDeletes().length, 1);
+  signedIn = true;
+  await runCauseEffect(sharing.forgetShares());
+  assert.deepEqual(await ask("status", copied), { kind: "private" });
+  assert.deepEqual(store.pendingDeletes(), []);
+  await runCauseEffect(sharing.stop());
+  ({ store, sharing } = await openSharing());
+  assert.deepEqual(await ask("status", copied), { kind: "private" });
+  assert.equal((await openLink(oldServer.url)).status, 200);
+  const newServer = sharedLink(await ask("share", copied));
+  assert.notEqual(newServer.url, oldServer.url);
+  assert.deepEqual(await ask("stop", copied), { kind: "private" });
+  assert.equal((await openLink(oldServer.url)).status, 200);
+  pass("a new server forgets the links of the old server and does not delete them");
+
   if (godotGame) {
     const godot = await createGame("Duck <Hop>");
     await cp(resolve(godotGame), godot.workspacePath, { recursive: true });

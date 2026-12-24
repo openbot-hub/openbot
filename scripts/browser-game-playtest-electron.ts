@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { createSocket } from "node:dgram";
+import { once } from "node:events";
 import { mkdir, rename, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { createServer as createTcpServer } from "node:net";
 import { join } from "node:path";
 import { GAME_STUDIO_PROFILE, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
 import { redactText, registerSecretValue } from "@openbot/logging";
@@ -197,6 +200,41 @@ void launchFixture(fixtureRoot, async () => {
     assert.ok(!JSON.stringify(isolated.data).includes(secret));
     assert.ok(!JSON.stringify(isolated.data).includes("mcp-fixture-token"));
     recordCases("Saved secrets and MCP values are masked in error reports.");
+    phase("calls");
+    let packets = 0;
+    const udp = createSocket("udp4").on("message", () => packets++);
+    udp.bind(0, "127.0.0.1");
+    await once(udp, "listening");
+    const tcp = createTcpServer((socket) => {
+      packets++;
+      socket.destroy();
+    });
+    const tcpPort = await listenOnLoopback(tcp);
+    const callPage = `<!doctype html><body>Calling<script>
+      const call=new RTCPeerConnection({iceServers:[
+        {urls:"stun:127.0.0.1:${udp.address().port}"},
+        {urls:"turn:127.0.0.1:${udp.address().port}?transport=udp",username:"a",credential:"b"},
+        {urls:"turn:127.0.0.1:${tcpPort}?transport=tcp",username:"a",credential:"b"}
+      ]});
+      call.createDataChannel("game");
+      call.onicegatheringstatechange=()=>{if(call.iceGatheringState==="gathering")document.body.textContent="Gathering"};
+      call.createOffer().then(offer=>call.setLocalDescription(offer));
+    </script>`;
+    try {
+      await writeFile(index, callPage);
+      const called = decode(await run({ steps: [{ action: "wait", ms: 1500 }] }));
+      assert.equal(called.data.states.at(-1)?.text, "Gathering");
+      assert.equal(packets, 0);
+      const open = new BrowserWindow({ show: false, webPreferences: { sandbox: true, partition: "open-call" } });
+      const received = Promise.race([once(udp, "message"), once(tcp, "connection")]);
+      await open.loadURL(`data:text/html,${encodeURIComponent(callPage)}`);
+      await received;
+      open.destroy();
+    } finally {
+      udp.close();
+      tcp.close();
+    }
+    recordCases("The test cannot send data with a peer connection. The same page in an open window can.");
     phase("cancel");
     await writeFile(index, game(false));
     const loaded = new Promise<BrowserWindow>((resolve) => {

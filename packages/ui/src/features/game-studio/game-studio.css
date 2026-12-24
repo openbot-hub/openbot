@@ -190,7 +190,7 @@
 }
 
 .studio-row:is(:hover, :has(:focus-visible), :has([data-expanded])) .studio-row-mark {
-  visibility: hidden;
+  opacity: 0;
 }
 
 .studio-panel {
@@ -596,8 +596,6 @@
 
 .game-player .game-player-play svg {
   fill: currentColor;
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
 }
 
 .studio-page .studio-model .provider-model-trigger-fast svg {

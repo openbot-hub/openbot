@@ -92,6 +92,10 @@ export class SharedGamesStore {
     });
   }
 
+  forgetAll() {
+    return this.#change(() => ({ games: new Map(), deletes: new Map() }));
+  }
+
   #change(change: (state: SharedGames) => SharedGames): Effect.Effect<void, StoredStateFailure> {
     return this.#writes.withPermit(
       Effect.suspend(() => {

@@ -83,6 +83,8 @@ export function GameWindow(props: { target: ChatWindowTarget }) {
         name={title()}
         messages={messages.messages()}
         loaded={!!messages.page()}
+        unreachable={messages.failed() && !messages.page()}
+        onReconnect={() => void messages.refresh()}
         working={messages.working()}
         started={messages.started()}
         canSend={!messages.working() && !!messages.page()}

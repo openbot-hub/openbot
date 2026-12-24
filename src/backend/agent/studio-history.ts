@@ -24,6 +24,9 @@ import { openBotToolFailure, openBotToolResult } from "./routine-tools";
 const logger = createOpenBotLogger("studio-history");
 const workers = Semaphore.makeUnsafe(2);
 
+const REFERENCE_PREFIX = ".studio-reference-";
+const REFERENCE_COPY = /^\.studio-reference-[a-f0-9-]{36}\.[a-z0-9]{1,12}$/iu;
+
 const previousFileSchema = z.strictObject({
   file: z.string().min(1).max(1024).optional().describe("Project file, such as main.gd. Default index.html."),
   versionsBack: z.number().int().min(0).max(50).optional().describe("1: previous version. 0: latest save."),
@@ -151,7 +154,11 @@ export class StudioHistory {
   save(id: string, when: "before" | "after", messageId?: string, build: Effect.Effect<void> = Effect.void) {
     if (!isGeneratedAgentId(id)) return Effect.void;
     return this.#queue(id)
-      .withPermit(Effect.andThen(build, this.#save(id, when === "after" ? messageId : undefined)))
+      .withPermit(
+        when === "before"
+          ? Effect.andThen(this.#removeOldReferences(id), this.#save(id))
+          : Effect.andThen(build, this.#save(id, messageId)),
+      )
       .pipe(
         Effect.catch(() =>
           Effect.sync(() => {
@@ -159,6 +166,21 @@ export class StudioHistory {
           }),
         ),
       );
+  }
+
+  #removeOldReferences(id: string) {
+    const project = this.#project(id);
+    if (!project) return Effect.void;
+    return storedIO(async () => {
+      if (!(await lstat(project.workspace)).isDirectory()) return;
+      const inUse = new Set(
+        [...this.#references].flatMap(([key, copies]) => (key.startsWith(`${id}:`) ? [...copies] : [])),
+      );
+      for (const name of await readdir(project.workspace))
+        if (REFERENCE_COPY.test(name) && !inUse.has(name)) await rm(join(project.workspace, name), { force: true });
+    }).pipe(
+      Effect.catch(() => Effect.sync(() => logger.warn("Could not remove an old temporary App Studio reference."))),
+    );
   }
 
   #save = Effect.fn("StudioHistory.save")(function* (this: StudioHistory, id: string, messageId?: string) {
@@ -191,7 +213,7 @@ export class StudioHistory {
       project.excludedFolders.some((dir) => isPathInside(dir, join(project.workspace, file)))
     )
       return openBotToolFailure("Choose a file of the current project.");
-    const destination = `.studio-reference-${randomUUID()}${extension}`;
+    const destination = `${REFERENCE_PREFIX}${randomUUID()}${extension}`;
     const key = `${id}:${turnId}`;
     const copies = this.#references.get(key) ?? new Set<string>();
     copies.add(destination);

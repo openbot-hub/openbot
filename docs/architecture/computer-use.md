@@ -476,8 +476,10 @@ publishes the app again and starts a new period. **Stop sharing** deletes the si
 Only the finished page is published, never the project folder or the chat. Before that, the host
 checks the page and the text files of the project for a known key format or a saved secret, and
 refuses to share when it finds one. A plain password that is not saved in OpenBot is not found.
-The host keeps the site and the source hash of each shared app in `openbot-shared-games-v1.json`,
+The host keeps the site and a hash of the published page of each shared app in `openbot-shared-games-v1.json`,
 so the dialog can say that friends still see an older version. A server move does not copy this file.
+**Make this a new server** clears it: the old links belong to the old server, and they stop at their
+end date.
 
 A shared Godot game loads the engine from `/_openbot/game-engine/<version>/` on its own host name.
 The site router reads these files from the site bucket. `bun run sites:engine` uploads them; see

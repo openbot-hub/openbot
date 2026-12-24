@@ -15,6 +15,7 @@ import { createSignal, For, Show } from "solid-js";
 import { TypingDots } from "../../components/TypingDots";
 import { useText } from "../../text";
 import { SidebarWaitIcon } from "../sidebar/SidebarAgentIndicator";
+import { SIDEBAR_WAIT_TITLE } from "../sidebar/sidebar-filtering";
 import type { SidebarAgentState } from "../sidebar/sidebar-types";
 
 export interface StudioListProject {
@@ -31,18 +32,12 @@ export interface StudioListProps {
 
 export const STUDIO_LIST_ID = "studio-projects";
 
-const WAIT_TEXT = {
-  question: "sidebar.state.waitingQuestion",
-  approval: "sidebar.state.waitingApproval",
-  takeover: "sidebar.state.waitingTakeover",
-} as const;
-
 function StudioProjectMark(props: { state: SidebarAgentState | undefined }) {
   const { t } = useText();
   const label = () => {
     const state = props.state;
     if (state?.kind === "working") return t("app.gameStudio.working");
-    if (state?.kind === "waiting") return t(WAIT_TEXT[state.reason]);
+    if (state?.kind === "waiting") return t(SIDEBAR_WAIT_TITLE[state.reason]);
     if (state?.kind === "unread") return t("sidebar.state.unread", { count: state.count });
     return undefined;
   };

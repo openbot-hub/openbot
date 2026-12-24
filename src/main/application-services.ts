@@ -4886,6 +4886,15 @@ export async function createApplicationServices({
             ),
           ),
       );
+      Effect.runFork(
+        gameSharing
+          .forgetShares()
+          .pipe(
+            Effect.catch(({ cause }) =>
+              Effect.sync(() => logger.warn("The shared apps of the old server were not cleared.", toLogValue(cause))),
+            ),
+          ),
+      );
     },
     issueRemoteHostTicket: (hostId, home) =>
       centralAuth

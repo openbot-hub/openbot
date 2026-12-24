@@ -136,6 +136,10 @@ export class StudioGameSharing implements StudioShareHost {
     );
   }
 
+  forgetShares(): Effect.Effect<void, StudioShareFailure> {
+    return this.#queue.withPermit(Effect.suspend(() => this.#options.store.forgetAll().pipe(rewrap)));
+  }
+
   resumeDeletes = (): void => {
     const { store, signedIn } = this.#options;
     if (!this.#running || !signedIn() || !store.pendingDeletes().length) return;

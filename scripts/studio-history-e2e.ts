@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { link, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -204,6 +205,18 @@ try {
   assert.equal((await previous(web, { file: "art/star.png" })).success, false);
   await Effect.runPromise(store.studioHistory.finishTurn(ordinary.id, "test-turn"));
   assert.equal(existsSync(copy), true);
+  const oldCopy = `.studio-reference-${randomUUID()}.html`;
+  const ownFile = ".studio-reference-notes.html";
+  for (const name of [oldCopy, ownFile]) await put(web, name, "Left by a stopped app");
+  await save(web);
+  assert.equal(existsSync(join(web.workspacePath, oldCopy)), true);
+  await save(web, "before");
+  assert.equal(existsSync(join(web.workspacePath, oldCopy)), false);
+  assert.equal(existsSync(join(web.workspacePath, ownFile)), true);
+  assert.equal(existsSync(copy), true);
+  assert.equal(existsSync(oldArt), true);
+  await rm(join(web.workspacePath, ownFile));
+  checks.push("The next request removes a copy that a stopped app left. Copies in use and other files stay.");
   await Effect.runPromise(store.studioHistory.finishTurn(web.id, "test-turn"));
   assert.equal(existsSync(copy), false);
   assert.equal(existsSync(oldArt), false);
