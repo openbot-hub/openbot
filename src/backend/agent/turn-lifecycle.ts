@@ -130,6 +130,7 @@ import {
   continuationPlan,
   earlierPlanOf,
   type FinishCheckMode,
+  type FinishCheckPending,
   leavesWorkUndone,
   onlyAcknowledgesRequest,
   type PlanContinuation,
@@ -1678,14 +1679,13 @@ export class TurnLifecycle {
     workspaceRoots: readonly string[],
     plan: ConversationPlan | null,
     answer: string,
-    continuations: number,
-    earlierGaps: readonly string[],
+    pending: FinishCheckPending,
     awaitsTeammate: boolean,
     origin: DeliveryContext | null,
     onlyStopsPlan: boolean,
-    openStep: string | undefined,
     nextTurnWaits: () => boolean,
   ): Effect.Effect<FinishCheckOutcome> {
+    const { continuations, earlierGaps, openStep } = pending;
     const check = this.#hooks.checkFinish;
     if (!check) return Effect.succeed(NO_VERDICT);
     const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
@@ -1851,7 +1851,8 @@ export class TurnLifecycle {
             });
             return CHECK_ENDS;
           }
-          if (!awaitsTeammate || result.verdict !== "continue" || !stepMustWait(result)) return NO_VERDICT;
+          if (pending.elseStops || !awaitsTeammate || result.verdict !== "continue" || !stepMustWait(result))
+            return NO_VERDICT;
         }
         if (result.verdict === "continue" && result.otherSubject === true) {
           logger.info("A finish check asked for work on an earlier topic of the chat, so the request ends.", {
@@ -5489,7 +5490,9 @@ export class TurnLifecycle {
       }
       const checked: FinishCheckOutcome =
         proposed?.kind === "check" &&
-        (proposed.earlierGaps.length === 0 || !this.#briefedThread(agentId, laneTaskId, deliveries))
+        (proposed.earlierGaps.length === 0 ||
+          (awaitsEarlierRequest && proposed.replaces === "plan") ||
+          !this.#briefedThread(agentId, laneTaskId, deliveries))
           ? yield* this.#checkFinish(
               agentId,
               laneTaskId,
@@ -5501,12 +5504,10 @@ export class TurnLifecycle {
               yield* this.#workspaceRoots(agentId),
               turnPlan,
               checkedAnswer ?? "",
-              proposed.continuations,
-              proposed.earlierGaps,
+              proposed,
               awaitsEarlierRequest,
               origin,
               proposed.replaces === "plan" && (proposed.elseStops === true || !eventWaitOpen),
-              proposed.openStep,
               () => running !== undefined && this.#hooks.nextTurnWaits(running.client, threadId, turnId),
             )
           : NO_VERDICT;

@@ -2061,10 +2061,12 @@ wakes the agent. "agent" continues the step. Before, a status question or the re
 agent again and again on the step that waited (#38751).
 With a "continue" verdict, another part of the request is not done. When the step waits, the agent then gets that
 missing part, not the note about its open steps: with that note, the agent only looked at the work of the teammate
-again. The question names the first step that would continue, so a later step that needs no result waits with it. Ask
-who gives it, not yes or no: the check models named the correct source and then still answered "yes".
-This wait gets no `planWaits` mark: a mark would start the old step again on an unrelated message. After the result
-arrives, a step that did not change goes on through the finish check, as after a wait in the same request.
+again. A thread that the agent briefed gets this check also after its one missing part, so it does not start again on
+the step that waits. The question names the first step that would continue, so a later step that needs no result waits
+with it. Ask who gives it, not yes or no: the check models named the correct source and then still answered "yes".
+This wait gets no `planWaits` mark: a mark would start the old step again on an unrelated message. After a teammate's
+result arrives, a step that did not change goes on through the finish check, as after a wait in the same request. The
+report of a workflow run or a subagent that wakes the agent gets no finish check, so the agent decides there.
 The same check runs before the line "The agent stopped with open steps in its plan" shows, after a continuation
 with no progress and at the continuation limit. When the agent needs the user or that result, the chat shows no
 line. Each other verdict, or no verdict, shows the line and starts no turn.

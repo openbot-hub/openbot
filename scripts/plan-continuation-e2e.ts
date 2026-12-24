@@ -125,6 +125,7 @@ type Verdict =
       alreadyApproved?: boolean;
       waitsForUser?: boolean;
       stepNeedsFrom?: string;
+      otherSubject?: boolean;
       workVerb?: string;
       onlyFeedback?: boolean;
       delayMs?: number;
@@ -2191,7 +2192,7 @@ try {
       lead.id,
       `Get ready. ${verdicts(
         { verdict: "continue", stepNeedsFrom: "agent", missing: "Get ready for the release." },
-        { verdict: "continue", stepNeedsFrom: "running", missing: "Say more about the release." },
+        { verdict: "continue", stepNeedsFrom: "running", otherSubject: true, missing: "Say more about the release." },
       )} ${plan(
         { steps: [["Release the build", "pending"]], commands: ["open release"], answer: "The page is open." },
         { steps: [["Release the build", "pending"]], answer: "I cannot release it yet." },
@@ -2200,6 +2201,23 @@ try {
     assert.equal(await settled(release2), "completed");
     assert.equal(turnsSince(stuck).filter((turn) => turn.threadId === leadThread).length, 2, "No third turn starts.");
     assert.equal(stopLines(lead.id).length, 1, "A continuation with no progress still ends with the stop line.");
+    const own = loggedTurns().length;
+    const notes = (status: StepStatus): [string, StepStatus][] => [["Write the notes", status]];
+    const written = await send(
+      lead.id,
+      `Any news? ${verdicts({ verdict: "waiting", stepNeedsFrom: "agent", missing: "The notes need no build." })} ${plan(
+        { steps: notes("inProgress"), commands: ["open notes"], answer: "Builder still works." },
+        { steps: notes("completed"), commands: ["save notes"], answer: "The notes are ready." },
+      )}`,
+    );
+    assert.equal(await settled(written), "completed");
+    assert.deepEqual(
+      turnsSince(own)
+        .filter((turn) => turn.threadId === leadThread)
+        .map((turn) => turn.note),
+      [false, true],
+      "A step that the agent can do now continues, also when the verdict is waiting.",
+    );
     await writeFile(release, "");
     await waitFor("the builder's answer and the lead's answer turn", () =>
       [lead.id, worker.id].every((agentId) =>
@@ -2209,6 +2227,86 @@ try {
     const turns = turnsSince(mark).length;
     for (const { id } of [lead, worker]) await runCauseEffect(current.service.deleteAgent(id));
     return { turns };
+  });
+
+  await check("a thread that waits for a teammate does the missing part once and then waits", async () => {
+    const lead = await createAgent("Threadlead");
+    const worker = await createAgent("Builder");
+    const release = join(root, "thread-builder-turn");
+    const review: [string, StepStatus][] = [["Review the thread build", "inProgress"]];
+    const brief = plan({
+      steps: [["Review the thread build", "pending"]],
+      answer: "I asked Builder.",
+      calls: [
+        {
+          tool: "send_message",
+          arguments: {
+            recipientAgentIds: [worker.id],
+            text: plan({ steps: [], answer: "The build is done.", holdUntil: release }),
+          },
+        },
+      ],
+    });
+    const started = await send(
+      lead.id,
+      `Build it in a thread. ${plan({
+        steps: [],
+        answer: "A thread does it.",
+        calls: [{ tool: "start_task", arguments: { title: "Build", brief: `Get the build in the thread. ${brief}` } }],
+      })}`,
+    );
+    assert.equal(await settled(started), "completed");
+    const threadId = await waitFor(
+      "the thread's first turn",
+      () =>
+        loggedTurns().find(
+          (turn) => turn.text.includes("Get the build in the thread.") && !turn.text.includes("Build it in a thread."),
+        )?.threadId,
+    );
+    const task = current.service.listTasks(lead.id).tasks.find((entry) => entry.title === "Build");
+    assert.ok(task);
+    await waitFor("the teammate's turn", () =>
+      current.service.listQueue(worker.id).deliveries.some((delivery) => delivery.status === "running"),
+    );
+    const mark = loggedTurns().length;
+    const checks = loggedChecks().length;
+    const again = Array.from({ length: 4 }, (_, index) => ({
+      steps: review,
+      commands: [`write part ${index}`],
+      answer: `Part ${index} is written.`,
+    }));
+    const followUp = `Also write the notes in the thread. ${verdicts(
+      { verdict: "continue", stepNeedsFrom: "running", missing: "Write the second part in the thread." },
+      { verdict: "done", stepNeedsFrom: "running", missing: "" },
+    )} ${plan(...again)}`;
+    const sent = await send(
+      lead.id,
+      `Tell the thread. ${plan({
+        steps: [],
+        answer: "I told the thread.",
+        calls: [{ tool: "message_task", arguments: { taskId: task.id, text: followUp } }],
+      })}`,
+    );
+    assert.equal(await settled(sent), "completed");
+    const threadTurns = () => turnsSince(mark).filter((turn) => turn.threadId === threadId);
+    await waitFor(
+      "the check after the missing part",
+      () => loggedChecks().length >= checks + 2 || threadTurns().length > 2,
+    );
+    assert.deepEqual(
+      threadTurns().map((turn) => turn.note),
+      [false, true],
+      "The missing part runs once, then the thread waits for the teammate.",
+    );
+    await writeFile(release, "");
+    await waitFor("the build in the thread", () =>
+      threadTurns().some((turn) => turn.text.includes("The build is done.")),
+    );
+    await waitFor("the thread to end", () =>
+      current.service.listTasks(lead.id).tasks.every((entry) => entry.state === "idle"),
+    );
+    assert.equal(threadTurns().filter((turn) => turn.note).length, 1, "The waiting step starts no other turn.");
+    return { turns: threadTurns().length };
   });
 
   await check("a later turn that waits for the agent's own working thread does not continue", async () => {

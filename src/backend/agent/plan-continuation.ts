@@ -709,16 +709,12 @@ export class PlanContinuation {
     agentId: string,
     taskId: string | null,
     gap: string,
-  ): ({ kind: ContinuationKind } & ContinuationCount) | typeof STOPPED | typeof LIMIT_REACHED | null {
+  ): ({ kind: ContinuationKind } & ContinuationCount) | typeof LIMIT_REACHED | null {
     const key = laneKey(agentId, taskId);
     const chain = this.#chains.get(key);
     if (chain?.kind !== "finishCheck" || chain.gap !== null || chain.final) {
       this.#chains.delete(key);
       return chain?.final ? LIMIT_REACHED : null;
-    }
-    if (chain.elseStops) {
-      this.#chains.delete(key);
-      return STOPPED;
     }
     const shown = this.#shown(chain.count, chain.idleTurns);
     this.#keep(key, {

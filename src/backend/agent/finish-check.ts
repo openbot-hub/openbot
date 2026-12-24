@@ -734,8 +734,8 @@ export function finishCheckAwaitsWork(
   result: FinishCheckResult,
   input: Pick<FinishCheckInput, "awaitsTeammate">,
 ): boolean {
-  if (input.awaitsTeammate !== true) return false;
-  return result.verdict === "waiting" || (stepMustWait(result) && result.verdict !== "continue");
+  if (input.awaitsTeammate !== true || result.verdict === "continue" || stepSource(result) === "agent") return false;
+  return result.verdict === "waiting" || stepMustWait(result);
 }
 
 const STEP_SOURCES = ["running", "user", "agent"] as const;
