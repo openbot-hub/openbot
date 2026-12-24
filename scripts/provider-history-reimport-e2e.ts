@@ -463,6 +463,9 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
     const quietAnswers = database
       .readConversation(agentId, threadId)
       .messages.filter((message) => message.turnId === quietTurnId && message.author === "assistant");
+    const quietPrompt = database
+      .readConversation(agentId, threadId)
+      .messages.find((message) => message.id === QUIET_DELIVERY_ID);
 
     const failedTurnId = "claude-failed-turn";
     const claudeFailed = await runImport("claude-failed-session", "claude", [
@@ -762,6 +765,7 @@ async function runProviderHistoryReimportCheck(outputPath: string): Promise<Repo
           quietAnswers.length === 1 &&
           quietAnswers[0]?.id === `${quietTurnId}:assistant` &&
           quietAnswers[0]?.itemType === ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+        importedRoutineTextIsNotFromTheUser: quietPrompt?.author === "user" && quietPrompt.source === "routine",
         claudeFailedRunAnswerIsNotQuiet:
           claudeFailed.turns === 1 &&
           failedAnswers.length === 1 &&
@@ -863,7 +867,12 @@ function quietRoutineTurn(
     itemOffset: 0,
     complete: true,
     items: [
-      { type: "userMessage", id: `${turnId}-prompt`, clientId: deliveryId, content: [] },
+      {
+        type: "userMessage",
+        id: `${turnId}-prompt`,
+        clientId: deliveryId,
+        content: [{ type: "text", text: "Check for news." }],
+      },
       { type: "toolCall", id: `${turnId}-tool`, name: "mcp__openbot__routine_no_update", status: "completed" },
       { type: "agentMessage", id: `${turnId}-answer`, text: answer, status: "completed" },
     ],

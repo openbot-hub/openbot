@@ -21,6 +21,11 @@ export const messages = {
   "error.team.activeInviteLimit": "Bir ana makinede en fazla {limit} etkin davet olabilir.",
   "error.team.inviteInvalid": "Bu davet geçerli değil ya da süresi geçmiş.",
   "error.team.inviteEmailMismatch": "Bu davet başka bir e-posta adresine ait.",
+  "error.team.inviteEmailRateLimited": {
+    one: "OpenBot şu anda daha fazla e-posta gönderemiyor. {count} dakika bekleyin, ardından daveti yeniden gönderin.",
+    other:
+      "OpenBot şu anda daha fazla e-posta gönderemiyor. {count} dakika bekleyin, ardından daveti yeniden gönderin.",
+  },
   "error.team.memberDisabled": "Bu ekip üyesi devre dışı.",
   "error.team.memberLimit": "Bir ana makinede en fazla {limit} üye olabilir.",
   "error.team.accountNotMember": "Bu OpenBot hesabı ekibin üyesi değil.",

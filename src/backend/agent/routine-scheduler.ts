@@ -941,6 +941,7 @@ export class RoutineScheduler implements RoutineDueSource {
                   ...webhookRoutineSummary({ ...routine, trigger: routine.trigger }),
                   ...(onlyId === null ? {} : { instruction: routine.instruction }),
                   lastRun: this.#lastRun(agentId, routine.id),
+                  lastEvent: this.#lastWebhookEvent(routine.id),
                 },
               ]
             : [],
@@ -2010,6 +2011,17 @@ export class RoutineScheduler implements RoutineDueSource {
     };
     snapshot.messages.push(message);
     return { run: updated, message };
+  }
+
+  #lastWebhookEvent(routineId: string) {
+    const receipt = this.#routines.lastWebhookEvent(routineId);
+    if (!receipt) return null;
+    return {
+      at: receipt.occurredAt,
+      eventType: redactText(receipt.eventType),
+      status: receipt.status,
+      reason: receipt.reason,
+    };
   }
 
   #lastRun(agentId: string, routineId: string) {

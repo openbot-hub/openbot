@@ -29,6 +29,7 @@ import {
   type SkillReviewInput,
   SkillReviewResult,
   type SkillReviewSuggestion,
+  withCardAnswers,
 } from "./memory-review-prompt";
 import type { ProfileClients } from "./profile-clients";
 import { type GenerationObserver, GenerationUsageLimitError, generateTextWithoutTools } from "./profile-generation";
@@ -401,7 +402,7 @@ export class MemoryReview {
       const prompt = memoryReviewPrompt(
         agent,
         { ...base, memories: memoryEnabled ? redacted : [] },
-        excerpt.map((message) => redactedMessage(message, options.redact)),
+        excerpt.flatMap(withCardAnswers).map((message) => redactedMessage(message, options.redact)),
         skillInput ?? undefined,
         browsing.map((step) => redactedStep(step, options.redact)),
       );

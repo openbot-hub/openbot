@@ -21,6 +21,9 @@ export const messages = {
   "error.team.activeInviteLimit": "Satu host dapat memiliki hingga {limit} undangan aktif.",
   "error.team.inviteInvalid": "Undangan tidak valid atau kedaluwarsa.",
   "error.team.inviteEmailMismatch": "Undangan ini ditujukan ke alamat email lain.",
+  "error.team.inviteEmailRateLimited": {
+    other: "OpenBot tidak dapat mengirim email lagi saat ini. Tunggu {count} menit, lalu kirim undangan lagi.",
+  },
   "error.team.memberDisabled": "Anggota tim ini dinonaktifkan.",
   "error.team.memberLimit": "Satu host dapat memiliki hingga {limit} anggota.",
   "error.team.accountNotMember": "Akun OpenBot ini bukan anggota tim.",

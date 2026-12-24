@@ -207,6 +207,10 @@ import {
   MEDIA_APPROVAL_CHOICE_ROUTES,
 } from "@openbot/contracts/team-protocol/media-approval-choice-v1";
 import {
+  MEMBER_ACCOUNT_USAGE_CAPABILITY,
+  MEMBER_ACCOUNT_USAGE_ROUTES,
+} from "@openbot/contracts/team-protocol/member-account-usage-v1";
+import {
   decodeMemberMessageStats,
   MEMBER_MESSAGE_STATS_CAPABILITY,
   MEMBER_MESSAGE_STATS_ROUTE,
@@ -630,10 +634,25 @@ export function agentIpcHandlers({
         local: (agentId) => runCauseEffect(service.getUsage(agentId)),
         remote: (agentId, serverId) => {
           if (agentId && !remoteServers.supportsCapability(serverId, "model-scoped-usage")) return { limits: [] };
-          const usage = remoteServers.request(
+          const signIns = remoteServers.request(
             serverId,
             agentId ? TEAM_API_ROUTES.agent.usage(agentId) : TEAM_API_ROUTES.agents.usage,
             decodeAccountUsageFromHost,
+          );
+          const accounts =
+            !agentId && remoteServers.supportsCapability(serverId, MEMBER_ACCOUNT_USAGE_CAPABILITY)
+              ? remoteServers
+                  .request(serverId, MEMBER_ACCOUNT_USAGE_ROUTES.list, decodeAccountUsageFromHost, {
+                    method: "POST",
+                    body: {},
+                  })
+                  .pipe(
+                    Effect.map((reading) => reading.limits),
+                    Effect.orElseSucceed(() => []),
+                  )
+              : Effect.succeed([]);
+          const usage = Effect.all([signIns, accounts], { concurrency: "unbounded" }).pipe(
+            Effect.map(([reading, limits]) => ({ ...reading, limits: [...reading.limits, ...limits] })),
           );
           if (!remoteServers.supportsCapability(serverId, USAGE_CREDITS_CAPABILITY)) return runCauseEffect(usage);
           const credits = remoteServers
