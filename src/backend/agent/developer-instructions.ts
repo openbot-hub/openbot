@@ -194,12 +194,18 @@ const HIGGSFIELD_PROJECT_RULE =
 
 export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
 
+export function agentInstructionsBlock(text: string): string[] {
+  return [
+    "<agent_instructions>",
+    redactPostText(text).replace(/<(\/?(?:openbot_)?agent_instructions)/giu, "&lt;$1"),
+    "</agent_instructions>",
+  ];
+}
+
 function instructionsFileLines(file: InstructionsFileText, lead: string): string[] {
   return [
     lead,
-    "<agent_instructions>",
-    redactPostText(file.text).replace(/<(\/?(?:openbot_)?agent_instructions)/giu, "&lt;$1"),
-    "</agent_instructions>",
+    ...agentInstructionsBlock(file.text),
     ...(file.truncated ? [`This is the start of the file only; read the rest in ${file.fileName}.`] : []),
   ];
 }
