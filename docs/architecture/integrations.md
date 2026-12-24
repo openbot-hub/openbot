@@ -1240,16 +1240,16 @@ The extension is a remote client, so no new data channel is necessary:
 - **Turns from the app.** A message that the person sends in a direct chat or thread from the desktop
   app, the web app or the phone can open pages in that person's Chrome while the extension shares tabs
   with this host (#17281). `#chromeTurnOf` in `openbot-tool-router.ts` decides it: the turn has a
-  message of exactly one person in a person chat, and no answer of it can go to a chat app. A turn of more than one
+  message of exactly one person in a person chat, and its answer goes only to that person. A turn of more than one
   person, a routine run, a message from another agent, a channel message from the app, a chat-app message
   and a script message with no member reach no Chrome. When a person's message and another agent's message are in
   the same turn, the person's message decides, in each order, as in a side panel turn: a teammate's message that
-  joins the turn does not end the work in Chrome. But `mayAnswerOutsideChat` follows the answer of a teammate's
-  request (also a request that a thread report still holds) back through the agents that asked. When it finds a chat
-  app, or loses the trace, Chrome is refused in that turn, because page text could go back to the chat app; the agent
-  asks the person to send the request again later. For a teammate's result, it follows the request that the result
-  answers, because that turn can still owe an answer. A note, or a report of the agent's own thread that holds no
-  request, sends no answer back, so it does not count. The
+  joins the turn does not end the work in Chrome. But page text must go only to that person. So
+  `answersOnlyPerson` follows where the answer of each message goes: a teammate's request, a request that a thread
+  report still holds, and the request that a teammate's result answers, back through the agents that asked. When it ends
+  at a routine, another person or a chat app, or loses the trace, Chrome is refused in that turn, and the agent asks the
+  person to send the request again later. A note, a reminder, or a report of the agent's own thread that holds no request
+  sends no answer back, so it does not count. The
   prompt note goes only on a person's message. Such a turn uses only the tabs that the agent
   opened there. `OpenedChromeTabs` keeps their ids in memory with the agent (the 200 that were used last on this host, also from
   side panel turns), until the tab closes or the host restarts, and the host checks each command against

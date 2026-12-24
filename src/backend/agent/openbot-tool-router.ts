@@ -253,11 +253,11 @@ import {
 } from "./channel-agent-tools";
 import type { ChatVisualPreviewHost } from "./chat-visual-preview";
 import {
+  answersOthersRefusal,
   type ChromeTurn,
   type ClientBrowser,
   isClientBrowserCall,
   OpenedChromeTabs,
-  outsideAnswerRefusal,
   runClientBrowserTool,
   withClientTabs,
   withOpenedTabs,
@@ -1387,8 +1387,8 @@ export class OpenBotToolRouter {
               if (signal?.aborted) return;
               const agent = this.#conversation.requireKnownAgent(agentId);
               const turn = this.#chromeTurn(agentId, toolRequest.params.turnId, toolRequest.params.threadId);
-              if (turn.mayAnswerOutside) {
-                client.respond(toolRequest.id, outsideAnswerRefusal(this.#clientBrowser, turn.requesters));
+              if (turn.answersOthers) {
+                client.respond(toolRequest.id, answersOthersRefusal(this.#clientBrowser, turn.requesters));
                 return;
               }
               const result = yield* runClientBrowserTool(
@@ -5026,11 +5026,11 @@ export class OpenBotToolRouter {
   }
 
   appChrome(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean {
-    const { requesters, fromApp, mayAnswerOutside } = this.#chromeTurnOf(agentId, threadId ?? agentId, deliveries);
+    const { requesters, fromApp, answersOthers } = this.#chromeTurnOf(agentId, threadId ?? agentId, deliveries);
     const [requester, ...others] = requesters;
     return (
       fromApp &&
-      !mayAnswerOutside &&
+      !answersOthers &&
       requester !== undefined &&
       !others.length &&
       Boolean(this.#clientBrowser?.tabs(requester))
@@ -5046,19 +5046,23 @@ export class OpenBotToolRouter {
       return {
         requesters: this.#requestersOf(deliveries, this.#channelPeople),
         fromApp: false,
-        mayAnswerOutside: false,
+        answersOthers: false,
       };
-    const requesters = this.#isPersonChat(agentId, threadId) ? this.#requestersOf(deliveries) : [];
-    const mayAnswerOutside =
-      requesters.length > 0 && deliveries.some(({ delivery }) => this.#mailbox.mayAnswerOutsideChat(delivery.id));
-    return { requesters, fromApp: true, mayAnswerOutside };
+    const work = deliveries.filter(({ delivery }) => !this.#mailbox.isReminderDelivery(delivery.id));
+    const requesters = this.#isPersonChat(agentId, threadId) ? this.#requestersOf(work) : [];
+    const [requester, ...others] = requesters;
+    const answersOthers =
+      requester !== undefined &&
+      !others.length &&
+      !work.every(({ delivery }) => this.#mailbox.answersOnlyPerson(delivery.id, requester));
+    return { requesters, fromApp: true, answersOthers };
   }
 
   #withChromeTabs(result: DynamicToolResult, agentId: string, turnId: string, threadId: string): DynamicToolResult {
-    const { requesters, fromApp, mayAnswerOutside } = this.#chromeTurn(agentId, turnId, threadId);
+    const { requesters, fromApp, answersOthers } = this.#chromeTurn(agentId, turnId, threadId);
     if (!fromApp) return withClientTabs(result, this.#clientBrowser, requesters);
     const [requester, ...others] = requesters;
-    return requester === undefined || others.length || mayAnswerOutside
+    return requester === undefined || others.length || answersOthers
       ? result
       : withOpenedTabs(result, this.#clientBrowser, requester, agentId, this.#openedChromeTabs);
   }

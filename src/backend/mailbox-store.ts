@@ -787,27 +787,28 @@ export class MailboxStore {
     return message?.messaging ? structuredClone(message.messaging) : null;
   }
 
-  mayAnswerOutsideChat(deliveryId: string): boolean {
+  answersOnlyPerson(deliveryId: string, personId: string): boolean {
     const messages = this.#messagesById();
     const sourceTurnIds = this.#sourceTurnIds();
     const seen = new Set<string>();
-    const answersOutside = (message: StoredMessage | undefined, recipientAgentId: string): boolean => {
-      if (!message || message.messaging || message.messagingReturn) return true;
-      if (message.sender.kind !== "agent" || seen.has(message.id)) return false;
+    const onlyPerson = (message: StoredMessage | undefined, recipientAgentId: string): boolean => {
+      if (!message || message.messaging || message.messagingReturn || message.sender.kind === "routine") return false;
+      if (message.sender.kind === "user") return message.senderMember?.id === personId;
+      if (seen.has(message.id)) return true;
       seen.add(message.id);
       const held = (message.heldRequestIds ?? []).flatMap((id) => messages.get(id) ?? []);
-      if (held.some((request) => answersOutside(request, recipientAgentId))) return true;
+      if (!held.every((request) => onlyPerson(request, recipientAgentId))) return false;
       const waits = message.expectsReply !== false && message.sender.agentId !== recipientAgentId;
       const answered = messages.get(message.replyToMessageId ?? "");
-      return [...(waits ? [message] : []), ...(answered ? [answered] : [])].some(({ id, sender }) => {
-        if (sender.kind !== "agent") return false;
+      return [...(waits ? [message] : []), ...(answered ? [answered] : [])].every(({ id, sender }) => {
+        if (sender.kind !== "agent") return true;
         const sourceTurn = sourceTurnIds.get(id);
         const causes = sourceTurn === undefined ? [] : this.#deliveriesOfTurn(sender.agentId, sourceTurn);
-        return !causes.length || causes.some((cause) => answersOutside(messages.get(cause.messageId), sender.agentId));
+        return causes.length > 0 && causes.every((cause) => onlyPerson(messages.get(cause.messageId), sender.agentId));
       });
     };
     const delivery = this.#deliveryById(deliveryId);
-    return !delivery || answersOutside(messages.get(delivery.messageId), delivery.recipientAgentId);
+    return delivery !== undefined && onlyPerson(messages.get(delivery.messageId), delivery.recipientAgentId);
   }
 
   #answerReturn(input: EnqueueInput, recipients: readonly string[]): MessagingOrigin | undefined {
