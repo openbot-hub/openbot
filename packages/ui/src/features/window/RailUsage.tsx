@@ -89,15 +89,17 @@ function UsageRing(props: { group: ProviderUsage; pace: Pace; now: number }) {
         <Show
           when={rings().length}
           fallback={
-            <circle
-              class="window-rail-usage-track"
-              cx={RING.center}
-              cy={RING.center}
-              r={RING.radius}
-              stroke-width={RING.stroke}
-              pathLength="100"
-              stroke-dasharray={row().money.length ? undefined : "4 6"}
-            />
+            <Show when={!row().money.length}>
+              <circle
+                class="window-rail-usage-track"
+                cx={RING.center}
+                cy={RING.center}
+                r={RING.radius}
+                stroke-width={RING.stroke}
+                pathLength="100"
+                stroke-dasharray="4 6"
+              />
+            </Show>
           }
         >
           <For each={rings()} keyed={false}>
