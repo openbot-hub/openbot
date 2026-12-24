@@ -710,9 +710,7 @@ function ProviderPage(props: PageProps) {
           )}
         </Show>
       </Show>
-      <Show when={!runtimeMissing()}>
-        <UseSection {...props} row={row} />
-      </Show>
+      <UseSection {...props} row={row} />
       <DeleteSection {...props} row={row} />
     </>
   );
@@ -2662,6 +2660,14 @@ function UseSection(props: SectionProps) {
     const name = defaultName();
     return name ? t("provider.settings.startsWith", { name }) : null;
   };
+  const firstDownloadRuns = () => {
+    const runtime = props.option.runtimeStatus;
+    return (
+      !props.row.off() &&
+      runtime?.version === null &&
+      (runtime.phase === "downloading" || runtime.phase === "finishing")
+    );
+  };
   async function setOn(on: boolean) {
     if (!on && usedBy().length > 0) {
       showProviderInUse(t, usedBy(), props.option.name);
@@ -2726,7 +2732,7 @@ function UseSection(props: SectionProps) {
               <ItemActions>
                 <Switch
                   checked={!props.row.off()}
-                  disabled={Boolean(props.disabled || change.pending)}
+                  disabled={Boolean(props.disabled || change.pending || firstDownloadRuns())}
                   aria-busy={change.pending ? "true" : "false"}
                   aria-label={t("provider.aria.use", { name: props.option.name })}
                   onChange={(on: boolean) => void setOn(on)}
