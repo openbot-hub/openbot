@@ -767,6 +767,9 @@ it, and the thread then compacts as before.
   after the cut to the copy with `forkedFrom`, and `ThreadLifecycle.adoptCompactedSession` binds the
   copy as the active provider session. The source transcript stays unchanged. The history reader maps
   `forkedFrom` entries back to their source ids, so items are not repeated.
+  Claude Code writes parallel tool calls and results as side branches. `tailWithParallelCalls` puts them
+  after the last entry of their message: first the calls, then the results, each in file order. OpenBot
+  keeps the source session when another side branch, such as a rewound one, follows the cut.
 
 Claude Code keeps the skills that an agent opened in the memory of its process, and adds their text
 again after a compaction. A new process, after an idle release or for the background copy, does not

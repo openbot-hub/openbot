@@ -25,6 +25,8 @@ export const messages = {
     "{provider} 在没有 OpenBot 工具的情况下处理了这条消息，因此智能体无法联系队友、使用浏览器或附加文件。请重试。",
   "error.provider.acpToolsMissingInChat":
     "{provider} 未在此聊天中加载 OpenBot 工具，因此智能体在这里无法联系队友、使用浏览器或附加文件。开始新的聊天即可重新加载。",
+  "error.provider.acpRefusesOpenBotTools":
+    "{provider} 不接受 OpenBot 的工具，因此这个智能体在没有这些工具的情况下工作。它无法联系队友、使用浏览器、附加文件或使用你的 MCP 服务器。",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} 无法启动 MCP 服务器 {name}，因此回复已停止。此服务器位于你自己的 {provider} 设置中，而不在 OpenBot 中。请在那里移除或修复该服务器，然后开始新的聊天。",
   "error.provider.endpointsReadOnly":
