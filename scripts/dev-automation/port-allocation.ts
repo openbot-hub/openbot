@@ -24,6 +24,7 @@ const LOCK_SUFFIX = ".lock";
 const LOCK_WAIT_MS = 10_000;
 const LOCK_STALE_MS = 30_000;
 const LOCK_POLL_INTERVAL_MS = 25;
+const OLD_LOCK_KEPT_MS = 60 * 60_000;
 
 export interface DevPortAllocationOptions {
   directory?: string;
@@ -157,9 +158,20 @@ export async function withDevPortAllocation<T>(
   }
 
   try {
+    removeOldLocks(directory, generation, now());
     return await run(readRecords());
   } finally {
     releaseLock(held, holder);
+  }
+}
+
+function removeOldLocks(directory: string, heldGeneration: number, now: number): void {
+  for (const entry of readdirSync(directory)) {
+    const generation = lockGeneration(entry);
+    if (generation === null || generation >= heldGeneration) continue;
+    const path = join(directory, entry);
+    const age = lockFileAgeMs(path, now);
+    if (age !== null && age > OLD_LOCK_KEPT_MS) rmSync(path, { force: true });
   }
 }
 
