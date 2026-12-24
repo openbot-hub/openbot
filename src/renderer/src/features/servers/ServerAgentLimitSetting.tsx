@@ -27,6 +27,12 @@ type AgentLimitChoice = "default" | `${number}`;
 
 const AGENT_LIMIT_CHOICES: AgentLimitChoice[] = [
   "default",
+  "1",
+  "2",
+  "3",
+  "5",
+  "10",
+  "15",
   "25",
   "50",
   "150",
@@ -122,7 +128,7 @@ export function ServerAgentLimitSetting(
               <SelectTrigger size="sm" aria-labelledby="server-settings-agent-limit-label">
                 <SelectValue<AgentLimitChoice>>{() => label(agentLimitChoice(current().limit))}</SelectValue>
               </SelectTrigger>
-              <SelectContent mount={props.menuMount} />
+              <SelectContent class="server-settings-agent-limit-menu" mount={props.menuMount} />
             </Select>
           </ItemActions>
         )}
