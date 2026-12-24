@@ -127,6 +127,7 @@ import {
   decodeAttentionQueueResponse,
 } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import { BROWSER_SECRET_VAULT_ROUTES } from "@openbot/contracts/team-protocol/browser-secret-vault-v1";
+import { CHANNEL_THREADS_ROUTES } from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CONTEXT_RESET_ROUTES } from "@openbot/contracts/team-protocol/context-reset-v1";
 import {
@@ -190,6 +191,7 @@ import { WORKFLOW_BUILDER_ROUTES } from "@openbot/contracts/team-protocol/workfl
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Schema } from "effect";
 import { base64ToBytes, bytesToBase64 } from "./base64";
+import { decodeChannelThreadPage, readChannelThreadPages } from "./channel-thread-pages";
 import type { RemoteFileUpload, RemoteFileUploadSource } from "./file-upload";
 import { copyTransfer } from "./instance-transfer-copy";
 import {
@@ -1037,6 +1039,8 @@ export type TeamChannelsApi = Pick<
   | "listChannels"
   | "readChannel"
   | "channelCommand"
+  | "listChannelThreads"
+  | "channelThreadCommand"
   | "listChannelMemories"
   | "createChannelMemory"
   | "updateChannelMemory"
@@ -1071,6 +1075,9 @@ export function teamChannelsApi(
       return { ...page, channel: image(page.channel) };
     },
     channelCommand: async (command) => image(await post(CHANNEL_ROUTES.command, decodeChannel, command)),
+    listChannelThreads: () =>
+      readChannelThreadPages((input) => post(CHANNEL_THREADS_ROUTES.list, decodeChannelThreadPage, input)),
+    channelThreadCommand: (command) => post(CHANNEL_THREADS_ROUTES.command, ignoreResponse, command),
     listChannelMemories: (channelId) => post(CHANNEL_ROUTES.memories, decodeChannelMemories, { channelId }),
     createChannelMemory: (input) => post(CHANNEL_ROUTES.memoryCreate, decodeChannelMemory, input),
     updateChannelMemory: (input) => post(CHANNEL_ROUTES.memoryUpdate, decodeChannelMemory, input),
