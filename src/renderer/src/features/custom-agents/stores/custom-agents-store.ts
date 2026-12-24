@@ -1,7 +1,6 @@
 import type {
   CheckCustomAgentInput,
   CustomAgentCheckResult,
-  CustomAgentResult,
   CustomAgentSummary,
   CustomAgentUsage,
   CustomProviderRestart,
@@ -26,11 +25,12 @@ export interface CustomAgentUsageRow {
 export function createCustomAgentsStore(api: () => CustomAgentsEndpointApi | undefined) {
   const [state, setState] = createStore<CustomAgentsState>({ agents: [], loaded: false, usage: [] });
   let generation = 0;
-  let changesStarted = 0;
-  let changesRunning = 0;
+  let listVersion = 0;
+  let appliedVersion = 0;
 
-  function apply(agents: CustomAgentSummary[], from: number): void {
-    if (from !== generation) return;
+  function apply(agents: CustomAgentSummary[], from: number, version = ++listVersion): void {
+    if (from !== generation || version < appliedVersion) return;
+    appliedVersion = version;
     setState((current) => {
       current.agents = agents;
       current.loaded = true;
@@ -49,30 +49,13 @@ export function createCustomAgentsStore(api: () => CustomAgentsEndpointApi | und
     const group = api();
     if (!group) return;
     const from = generation;
-    const changesBefore = changesStarted;
-    const changeRunning = changesRunning > 0;
+    const readVersion = ++listVersion;
     const agents = await group.list();
-    if (changeRunning || changesBefore !== changesStarted) return;
-    apply(agents, from);
-  }
-
-  async function change(run: () => Promise<CustomAgentResult>): Promise<CustomProviderRestart> {
-    const from = generation;
-    changesStarted += 1;
-    changesRunning += 1;
-    try {
-      const result = await run();
-      apply(result.agents, from);
-      return result.restart;
-    } finally {
-      if (from === generation) changesRunning -= 1;
-    }
+    apply(agents, from, readVersion);
   }
 
   function resetCustomAgents(): void {
     generation += 1;
-    changesStarted = 0;
-    changesRunning = 0;
     setState((current) => {
       current.agents = [];
       current.loaded = false;
@@ -99,13 +82,19 @@ export function createCustomAgentsStore(api: () => CustomAgentsEndpointApi | und
   async function saveCustomAgent(input: SaveCustomAgentInput): Promise<CustomProviderRestart> {
     const group = api();
     if (!group) throw new Error(currentText().t("customProvider.saveUnavailable"));
-    return change(() => group.save(input));
+    const from = generation;
+    const result = await group.save(input);
+    apply(result.agents, from);
+    return result.restart;
   }
 
   async function deleteCustomAgent(id: string): Promise<CustomProviderRestart> {
     const group = api();
     if (!group) throw new Error(currentText().t("customProvider.removeUnavailable"));
-    return change(() => group.delete({ id }));
+    const from = generation;
+    const result = await group.delete({ id });
+    apply(result.agents, from);
+    return result.restart;
   }
 
   async function checkCustomAgent(input: CheckCustomAgentInput): Promise<CustomAgentCheckResult> {
