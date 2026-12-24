@@ -1319,6 +1319,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     this.#running = true;
   }
 
+  failedStartWasUnsent = (): boolean => true;
+
   readonly stop = Effect.fn("ClaudeAgentClient.stop")(function* (
     this: ClaudeAgentClient,
   ): Effect.fn.Return<void, ProviderClientOperationError> {

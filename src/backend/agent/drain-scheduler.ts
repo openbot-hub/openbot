@@ -19,6 +19,7 @@ import { classifyFailure } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
 import { Cause, Deferred, Effect, Exit, Result, Schema } from "effect";
 import {
+  type AgentClient,
   type AgentProvider,
   ProviderExitedBeforeStartError,
   ProviderModelLimitedError,
@@ -1127,6 +1128,8 @@ export class DrainScheduler {
     let startSaved = false;
     let providerStartFailed = false;
     let keepsStartRetry = false;
+    let startClient: Pick<AgentClient, "running" | "failedStartWasUnsent"> | null = null;
+    let requestedThreadId: string | null = null;
     let requestedModel: string | null = null;
     let requestedRun: RunAccount | undefined;
     const pickedAt = Date.now();
@@ -1190,6 +1193,7 @@ export class DrainScheduler {
         providerStartMs: providerRunning ? null : Date.now() - providerStartedAt,
         session: null,
       };
+      startClient = client;
       this.#hooks.deliveriesStarting(
         batch.map((item) => item.delivery.id),
         deliveryStart,
@@ -1570,6 +1574,7 @@ export class DrainScheduler {
               ? this.#serviceTier(agent, client.provider)
               : {}),
           };
+          requestedThreadId = providerThreadId;
           return yield* this.#threads
             .requestWithArchivedThreadRecovery(
               agent,
@@ -1601,6 +1606,7 @@ export class DrainScheduler {
         if (transientRoutineId || !isMissingProviderSessionError(firstStart.failure.cause, client.provider))
           return yield* firstStart.failure;
         const unavailableThreadId = threadId;
+        requestedThreadId = null;
         if (this.#conversation.loadedClientFor(unavailableThreadId) === client) {
           this.#conversation.unloadThread(unavailableThreadId);
         }
@@ -1714,8 +1720,21 @@ export class DrainScheduler {
             if (!ref) this.#reportHeldStart(delivery.recipientAgentId, error);
             return;
           }
-          const recipient = this.#store.get(delivery.recipientAgentId);
           const providerStopped = error instanceof ProviderStoppedError;
+          if (
+            this.#hooks.isStopping() &&
+            (providerStopped || providerStartFailed || startClient?.running === false) &&
+            (providerStopped || requestedThreadId === null || startClient?.failedStartWasUnsent?.(requestedThreadId))
+          ) {
+            for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+            this.#mailboxSync.emitQueue(delivery.recipientAgentId);
+            logger.warn("OpenBot stopped before the turn was sent. Its messages start after the next start.", {
+              agentId: delivery.recipientAgentId,
+              reason: this.#hooks.redactMcp(error instanceof Error ? error.message : String(error)),
+            });
+            return;
+          }
+          const recipient = this.#store.get(delivery.recipientAgentId);
           const signInUnreachable = error instanceof ProviderSignInUnreachableError;
           const leavesMoveUp = this.#leavesMoveUp(delivery.recipientAgentId, requestedModel, requestedRun);
           const signInRequired = recipient !== undefined && this.#providers.signInRequired(providerForAgent(recipient));

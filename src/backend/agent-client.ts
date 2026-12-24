@@ -95,6 +95,7 @@ export interface AgentClient {
   readonly backgroundWorkThreads?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;
   unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
+  failedStartWasUnsent?(externalThreadId: string): boolean;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
   blockedThreads?(): ReadonlySet<string>;
   readonly replaceForNextTurn?: (threadIds: readonly string[]) => Effect.Effect<boolean>;

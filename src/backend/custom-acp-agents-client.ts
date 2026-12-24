@@ -268,6 +268,8 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     this.#running = true;
   }
 
+  failedStartWasUnsent = (): boolean => true;
+
   markTurnsStoppedForShutdown(): void {
     for (const child of this.#sessionChildren()) child.markTurnsStoppedForShutdown?.();
   }

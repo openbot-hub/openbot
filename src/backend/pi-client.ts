@@ -367,6 +367,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     }
   }
   deferredMcpTools = (id: string): boolean => this.#threads.get(id)?.deferredMcp ?? false;
+  failedStartWasUnsent = (): boolean => true;
   canReleaseProcess = (): boolean => [...this.#threads.values()].every((thread) => thread.turn === null);
   notify(): void {}
   respond(id: RequestId, value: unknown): void {
@@ -1203,6 +1204,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const prompt = yield* piPrompt(params);
     if (this.options.profileGeneration && prompt.images && !(yield* this.#modelReadsImages(thread)))
       return yield* providerFailure(new Error(sourceText("error.workflow.modelImageUnsupported")));
+    if (!this.#running) return yield* providerFailure(new Error(sourceText("error.provider.piStopped")));
     if (thread.turn) return yield* providerFailure(this.#turnActiveError(thread.turn));
     const context = this.#turnContext.take(thread.id, params, prompt.message.startsWith("/"));
     const message = context.length > 0 ? [...context, prompt.message].join("\n\n") : prompt.message;
