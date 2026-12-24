@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { TEAM_USAGE_MONEY_CAPABILITY } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { createDecipheriv, createHash, pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
@@ -10,8 +11,8 @@ import {
   realpathSync,
   rmSync,
   statSync,
-  symlinkSync,
   writeFileSync,
+  symlinkSync,
 } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { connect } from "node:net";
@@ -25,12 +26,11 @@ import { defaultFollowUpPreferences } from "@openbot/contracts/follow-up-prefere
 import { GAME_STUDIO_PROFILE, type StudioShareInput } from "@openbot/contracts/game-studio";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  AGENT_TEMPLATE_LIMITS,
   type AccountUsageLimit,
   AGENT_MEMORY_APP_URLS,
   AGENT_PROVIDERS,
   AGENT_RUNTIME_SNAPSHOT_BYTES_LIMIT,
-  AGENT_TEMPLATE_LIMITS,
-  type AgentAccessLevel,
   type AgentEvent,
   type AgentModelOption,
   type AgentPromptResolution,
@@ -38,11 +38,13 @@ import {
   type AgentStatus,
   type AgentSummary,
   type AgentTask,
+  type AgentAccessLevel,
   type AgentTaskHold,
   type AttachmentDataInput,
   agentMemoryAppAccountId,
   agentMemoryAppConfig,
   agentMemoryAppServerId,
+  isValidMemoryAppUrl,
   type BitwardenConnectorStatus,
   type CentralAuthUser,
   CHANNEL_CHATS_CAPABILITY,
@@ -53,16 +55,16 @@ import {
   type ChannelRoutine,
   type ChannelTask,
   type ConversationMessage,
-  CUSTOM_PROVIDER_LIMITS,
   type CustomAgentResult,
   type CustomAgentSummary,
   type CustomProviderResult,
+  CUSTOM_PROVIDER_LIMITS,
   type CustomProviderSummary,
+  type UnreadableCustomProvider,
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_MCP_SERVER_ACCESS,
   DEFAULT_VOICE_SETTINGS,
   DEFAULT_WHATSAPP_FAILURE_NOTICES,
-  DISCONNECTED_GITHUB_CONNECTOR,
   dashboardPageEvent,
   dashboardPageEventItemType,
   dashboardPageLinkId,
@@ -79,7 +81,6 @@ import {
   decodeHostWhatsAppOverview,
   decodeInstalledSkills,
   decodeLibrarySkillList,
-  decodeMessagingStatusSettings,
   decodeProviderRuntimeSnapshot,
   decodeServerRecap,
   disconnectedPasswordManager,
@@ -87,21 +88,20 @@ import {
   EMAIL_TEMPLATE_LIMITS,
   GEMINI_LIVE_ANSWERED_MARK,
   type GeminiLiveEvent,
-  type GitHubConnectorStatus,
   type HermesImportPreview,
   type HiddenAgentsSnapshot,
   type HostedSiteSummary,
-  INSTANCE_TRANSFER_LIMITS,
   type InstalledSkill,
+  INSTANCE_TRANSFER_LIMITS,
   isAccountUsage,
   isConnectWhatsAppAgentResult,
   isConversationMessage,
   isLocalVoiceModelId,
   isQueueSnapshot,
-  isValidMemoryAppUrl,
   isWhatsAppEveryMessageList,
   isWhatsAppReadOnlyList,
   isWhatsAppStatusReactionsList,
+  decodeMessagingStatusSettings,
   isWhatsAppWorkingMessageList,
   type LibraryFolderAction,
   LOCAL_VOICE_MODEL_IDS,
@@ -123,7 +123,6 @@ import {
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   type Routine,
   type RoutineCalendarOwner,
-  type RoutineModelChoice,
   type RoutineResultConnectionOption,
   type RoutineResultDestination,
   SERVER_RECAP_EDITION,
@@ -134,7 +133,6 @@ import {
   type StoredFileRow,
   serverRecapDayCount,
   serverRecapWeekCount,
-  type UnreadableCustomProvider,
   type UpdateChannelRoutineInput,
   type UpdateRoutineInput,
   VOICE_AUDIO_LIMITS,
@@ -156,13 +154,19 @@ import {
   withWhatsAppSettings,
   withWhatsAppStatusReactions,
   withWhatsAppWorkingMessages,
+  DISCONNECTED_GITHUB_CONNECTOR,
+  type GitHubConnectorStatus,
+  type RoutineModelChoice,
 } from "@openbot/contracts/ipc";
-import { decodeEventRoutineRuns } from "@openbot/contracts/ipc-events";
 import { mcpAccountUrl } from "@openbot/contracts/mcp-accounts";
 import { decodeMcpManagementState, MCP_LINK_CHECK_CAPABILITY } from "@openbot/contracts/openbot-mcp";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
 import { TEAM_PROTOCOL_V1_WEBSOCKET } from "@openbot/contracts/team-protocol";
+import {
+  AGENT_BACKGROUND_WORK_STOP_CAPABILITY,
+  AGENT_BACKGROUND_WORK_STOP_ROUTE,
+} from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import {
   AGENT_ACTIVE_QUEUE_DELIVERY_LIMIT,
   AGENT_ACTIVE_QUEUES_CAPABILITY,
@@ -173,9 +177,10 @@ import {
   AGENT_ARCHIVED_THREADS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-archived-threads-v1";
 import {
-  AGENT_BACKGROUND_WORK_STOP_CAPABILITY,
-  AGENT_BACKGROUND_WORK_STOP_ROUTE,
-} from "@openbot/contracts/team-protocol/agent-background-work-v1";
+  AGENT_THREADS_ARCHIVE_CAPABILITY,
+  AGENT_THREADS_ARCHIVE_LIMIT,
+  AGENT_THREADS_ARCHIVE_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import {
   AGENT_BACKUP_MODEL_EFFORT_CAPABILITY,
   AGENT_BACKUP_MODELS_CAPABILITY,
@@ -190,10 +195,6 @@ import { AGENT_CHANNEL_REQUESTS_CAPABILITY } from "@openbot/contracts/team-proto
 import { AGENT_COLORS_CAPABILITY, AGENT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
-import {
-  AGENT_EMAIL_SEND_CAPABILITY,
-  AGENT_EMAIL_SEND_ROUTES,
-} from "@openbot/contracts/team-protocol/agent-email-send-v1";
 import {
   AGENT_FAST_MODE_CAPABILITY,
   AGENT_FAST_MODE_ROUTES,
@@ -213,16 +214,16 @@ import {
   AGENT_INSTRUCTIONS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-instructions-v1";
 import {
+  AGENT_MEMORY_SOURCE_CAPABILITY,
+  AGENT_MEMORY_SOURCE_ROUTES,
+  AGENT_MEMORY_SOURCE_SELF_HOSTED_CAPABILITY,
+} from "@openbot/contracts/team-protocol/agent-memory-source-v1";
+import {
   AGENT_MEMORY_ARCHIVE_CAPABILITY,
   AGENT_MEMORY_ARCHIVE_ROUTE,
   AGENT_MEMORY_ARCHIVED_PAGE_ROUTE,
   AGENT_MEMORY_RESTORE_ROUTE,
 } from "@openbot/contracts/team-protocol/agent-memory-archive-v1";
-import {
-  AGENT_MEMORY_SOURCE_CAPABILITY,
-  AGENT_MEMORY_SOURCE_ROUTES,
-  AGENT_MEMORY_SOURCE_SELF_HOSTED_CAPABILITY,
-} from "@openbot/contracts/team-protocol/agent-memory-source-v1";
 import {
   AGENT_MODEL_FIXED_EFFORT_CAPABILITY,
   AGENT_MODEL_FIXED_EFFORT_ROUTES,
@@ -231,6 +232,10 @@ import {
   AGENT_MODEL_INPUTS_CAPABILITY,
   AGENT_MODEL_INPUTS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-model-inputs-v1";
+import {
+  AGENT_EMAIL_SEND_CAPABILITY,
+  AGENT_EMAIL_SEND_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-email-send-v1";
 import { AGENT_NEW_CHAT_CAPABILITY, AGENT_NEW_CHAT_ROUTES } from "@openbot/contracts/team-protocol/agent-new-chat-v1";
 import {
   AGENT_NOTIFICATION_LEVELS_CAPABILITY,
@@ -244,31 +249,18 @@ import {
   AGENT_PLAN_CARD_CAPABILITY,
   AGENT_PLAN_CARD_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
-import { AGENT_POOL_ROOM_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pool-room-v1";
-import {
-  AGENT_PUBLISH_CAPABILITY,
-  AGENT_PUBLISH_CODECS,
-  AGENT_PUBLISH_ROUTES,
-} from "@openbot/contracts/team-protocol/agent-publish-v1";
 import {
   AGENT_QUEUE_TASK_CAPABILITY,
   AGENT_QUEUE_TASK_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-queue-task-v1";
-import {
-  AGENT_SKILL_LIMIT_CAPABILITY,
-  AGENT_SKILL_LIMIT_ROUTES,
-} from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
-import { AGENT_TASK_CONTINUED_ANSWER_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-continued-answer-v1";
 import {
   AGENT_TASK_LIMIT_CAPABILITY,
   AGENT_TASK_LIMIT_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-task-limit-v1";
-import { AGENT_TASK_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-steps-v1";
 import {
   AGENT_TASKS_CAPABILITY,
   AGENT_TASKS_ROUTES,
-  agentTaskCodec,
   agentTasksEvent,
 } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import {
@@ -289,6 +281,7 @@ import {
   AGENT_THREAD_REPLIES_CAPABILITY,
   AGENT_THREAD_REPLIES_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-thread-replies-v1";
+import { AGENT_TASK_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-steps-v1";
 import { AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-requests-events-v1";
 import {
   AGENT_THREAD_REQUESTS_CAPABILITY,
@@ -298,13 +291,9 @@ import {
   AGENT_THREAD_UNREAD_CAPABILITY,
   AGENT_THREAD_UNREAD_ROUTE,
 } from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
-import {
-  AGENT_THREADS_ARCHIVE_CAPABILITY,
-  AGENT_THREADS_ARCHIVE_LIMIT,
-  AGENT_THREADS_ARCHIVE_ROUTES,
-} from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import { AGENT_THREADS_CAPABILITY, AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import { AGENT_UPDATE_CAPABILITY, AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
+import { AGENT_POOL_ROOM_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pool-room-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
   AGENT_USAGE_LIMIT_CODECS,
@@ -320,11 +309,6 @@ import {
 } from "@openbot/contracts/team-protocol/agent-waits-v1";
 import { ANTIGRAVITY_ACCOUNT_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-account-code-sign-in-v1";
 import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-code-sign-in-v1";
-import {
-  APP_STUDIO_SETTING_CAPABILITY,
-  APP_STUDIO_SETTING_CODECS,
-  APP_STUDIO_SETTING_ROUTES,
-} from "@openbot/contracts/team-protocol/app-studio-setting-v1";
 import { APPROVAL_REQUEST_SCOPE_CAPABILITY } from "@openbot/contracts/team-protocol/approval-request-scope-v1";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import {
@@ -337,11 +321,6 @@ import {
   ATTENTION_QUEUE_ROUTES,
   decodeAttentionQueueResponse,
 } from "@openbot/contracts/team-protocol/attention-queue-v1";
-import {
-  BACKGROUND_COMPACTION_CAPABILITY,
-  BACKGROUND_COMPACTION_CODECS,
-  BACKGROUND_COMPACTION_ROUTES,
-} from "@openbot/contracts/team-protocol/background-compaction-v1";
 import {
   BACKGROUND_PROCESS_COMMAND_LIMIT,
   BACKGROUND_PROCESSES_CAPABILITY,
@@ -389,6 +368,19 @@ import {
   BROWSING_MEMORY_CAPABILITY,
   BROWSING_MEMORY_ROUTES,
 } from "@openbot/contracts/team-protocol/browsing-memory-v1";
+import {
+  APP_STUDIO_SETTING_CAPABILITY,
+  APP_STUDIO_SETTING_CODECS,
+  APP_STUDIO_SETTING_ROUTES,
+} from "@openbot/contracts/team-protocol/app-studio-setting-v1";
+import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
+import { STUDIO_SHARE_CAPABILITY, STUDIO_SHARE_CODEC, STUDIO_SHARE_ROUTE } from "@openbot/contracts/team-protocol/studio-share-v1";
+import { SYNC_CAPABILITY } from "@openbot/contracts/team-protocol/sync-v1";
+import {
+  BACKGROUND_COMPACTION_CAPABILITY,
+  BACKGROUND_COMPACTION_CODECS,
+  BACKGROUND_COMPACTION_ROUTES,
+} from "@openbot/contracts/team-protocol/background-compaction-v1";
 import {
   CACHE_EXPIRY_COMPACTION_CAPABILITY,
   CACHE_EXPIRY_COMPACTION_CODECS,
@@ -441,12 +433,6 @@ import {
 import { TEAM_CLIENT_KIND_HEADER, type TeamClientUseKind } from "@openbot/contracts/team-protocol/client-kind-v1";
 import { CODEX_API_KEY_CAPABILITY } from "@openbot/contracts/team-protocol/codex-api-key-v1";
 import {
-  CONNECTORS_CAPABILITY,
-  CONNECTORS_ROUTES,
-  GITHUB_ACCOUNTS_CAPABILITY,
-  GITHUB_ACCOUNTS_ROUTES,
-} from "@openbot/contracts/team-protocol/connectors-v1";
-import {
   CONTEXT_COMPACT_CAPABILITY,
   CONTEXT_COMPACT_ROUTES,
   ContextCompactRefusedError,
@@ -468,21 +454,21 @@ import {
 } from "@openbot/contracts/team-protocol/credits-hold-own-v1";
 import {
   AGENT_HIDDEN_WORK_CAPABILITY,
-  CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY,
   CHANNEL_PAGE_TASKS_CAPABILITY,
+  CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY,
   CHANNEL_PARALLEL_LIMIT_CAPABILITY,
   CHANNEL_TASK_RETRY_CAPABILITY,
   decodeTeamProtocolSupportExpanded,
-  TEAM_AGENT_ACTIVITY_CAPABILITY,
   TEAM_CURRENT_CAPABILITIES,
   TEAM_HISTORY_EXTENT_CAPABILITY,
   TEAM_PROMPT_MULTI_SELECT_CAPABILITY,
   TEAM_USAGE_GROUPS_CAPABILITY,
   TEAM_USAGE_READ_FAILED_CAPABILITY,
   TEAM_USAGE_READ_FAILED_REASON_CAPABILITY,
-  TEAM_WATCH_CAPABILITIES,
   teamCapabilitiesForProtocol,
+  TEAM_WATCH_CAPABILITIES,
   teamCapabilityHeaders,
+  TEAM_AGENT_ACTIVITY_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
 import {
   CUSTOM_AGENTS_CAPABILITY,
@@ -505,11 +491,6 @@ import {
   CUSTOM_PROVIDER_HARNESS_CHOICE_ROUTES,
 } from "@openbot/contracts/team-protocol/custom-provider-harness-choice-v1";
 import {
-  CUSTOM_PROVIDER_HARNESS_CAPABILITY,
-  CUSTOM_PROVIDER_HARNESS_CODECS,
-  CUSTOM_PROVIDER_HARNESS_ROUTES,
-} from "@openbot/contracts/team-protocol/custom-provider-harness-v1";
-import {
   CUSTOM_PROVIDER_MODEL_SETTINGS_CAPABILITY,
   CUSTOM_PROVIDER_MODEL_SETTINGS_CODECS,
   CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES,
@@ -520,7 +501,11 @@ import {
   CUSTOM_PROVIDER_UNREADABLE_CODECS,
   CUSTOM_PROVIDER_UNREADABLE_ROUTES,
 } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
-import { CUSTOM_WIDGETS_CAPABILITY, CUSTOM_WIDGETS_ROUTES } from "@openbot/contracts/team-protocol/custom-widgets-v1";
+import {
+  CUSTOM_PROVIDER_HARNESS_CAPABILITY,
+  CUSTOM_PROVIDER_HARNESS_CODECS,
+  CUSTOM_PROVIDER_HARNESS_ROUTES,
+} from "@openbot/contracts/team-protocol/custom-provider-harness-v1";
 import {
   DASHBOARD_PAGES_CAPABILITY,
   DASHBOARD_PAGES_ROUTES,
@@ -531,16 +516,20 @@ import {
   DASHBOARD_REFRESH_CAPABILITY,
   DASHBOARD_ROUTES,
 } from "@openbot/contracts/team-protocol/dashboard-v1";
-import { DEFAULT_MODEL_CAPABILITY, DEFAULT_MODEL_ROUTES } from "@openbot/contracts/team-protocol/default-model-v1";
+import { CUSTOM_WIDGETS_CAPABILITY, CUSTOM_WIDGETS_ROUTES } from "@openbot/contracts/team-protocol/custom-widgets-v1";
+import {
+  SPREADSHEET_CELLS_CAPABILITY,
+  SPREADSHEET_CELLS_ROUTES,
+} from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
 import { EMAIL_DRAFTS_CAPABILITY, EMAIL_DRAFTS_ROUTES } from "@openbot/contracts/team-protocol/email-drafts-v1";
 import {
   EMAIL_CAPABILITY,
   EMAIL_DOMAIN_RULES_CAPABILITY,
   EMAIL_FILES_CAPABILITY,
-  EMAIL_LINK_ROUTES,
-  EMAIL_LINKS_CAPABILITY,
   EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
+  EMAIL_LINK_ROUTES,
+  EMAIL_LINKS_CAPABILITY,
   EMAIL_ROUTES,
   EMAIL_SIGNATURE_CARD_ROUTES,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
@@ -579,11 +568,11 @@ import {
   GOOGLE_APPS_USAGE_ROUTES,
 } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HERMES_IMPORT_CAPABILITY, HERMES_IMPORT_ROUTES } from "@openbot/contracts/team-protocol/hermes-import-v1";
-import { HOST_ADMIN_CAPABILITY, HOST_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/host-admin-v1";
 import {
   HOST_AGENT_LIMIT_CAPABILITY,
   HOST_AGENT_LIMIT_ROUTES,
 } from "@openbot/contracts/team-protocol/host-agent-limit-v1";
+import { HOST_ADMIN_CAPABILITY, HOST_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/host-admin-v1";
 import {
   HOST_APPEARANCE_CAPABILITY,
   HOST_APPEARANCE_EVENT,
@@ -651,8 +640,8 @@ import {
   LIVE_VOICE_CAPABILITY,
   LIVE_VOICE_LANGUAGES_CAPABILITY,
   LIVE_VOICE_MODEL_CAPABILITY,
-  LIVE_VOICE_ROUTES,
   LIVE_VOICE_THREADS_CAPABILITY,
+  LIVE_VOICE_ROUTES,
   type LiveVoiceEvent,
   liveVoiceEvent,
 } from "@openbot/contracts/team-protocol/live-voice-v1";
@@ -677,22 +666,24 @@ import {
   MEDIA_APPROVAL_CREDITS_ROUTES,
 } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
 import {
-  MEMBER_ACCOUNT_USAGE_CAPABILITY,
-  MEMBER_ACCOUNT_USAGE_ROUTES,
-} from "@openbot/contracts/team-protocol/member-account-usage-v1";
-import {
   decodeMemberMessageStats,
   MEMBER_MESSAGE_STATS_CAPABILITY,
   MEMBER_MESSAGE_STATS_ROUTE,
 } from "@openbot/contracts/team-protocol/member-message-stats-v1";
+import {
+  MEMBER_ACCOUNT_USAGE_CAPABILITY,
+  MEMBER_ACCOUNT_USAGE_ROUTES,
+} from "@openbot/contracts/team-protocol/member-account-usage-v1";
+import {
+  AGENT_PUBLISH_CAPABILITY,
+  AGENT_PUBLISH_CODECS,
+  AGENT_PUBLISH_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-publish-v1";
+import { AGENT_SKILL_LIMIT_CAPABILITY, AGENT_SKILL_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
+import { NEW_AGENT_SKILLS_CAPABILITY, NEW_AGENT_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/new-agent-skills-v1";
 import { MEMORY_REVIEW_CAPABILITY, MEMORY_REVIEW_ROUTES } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import { MESSAGE_PINS_CAPABILITY, MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
-import {
-  MESSAGING_STATUS_CAPABILITY,
-  MESSAGING_STATUS_CODECS,
-  MESSAGING_STATUS_ROUTE,
-} from "@openbot/contracts/team-protocol/messaging-status-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mistral-code-sign-in-v1";
 import { MODEL_STEERING_CAPABILITY, MODEL_STEERING_ROUTES } from "@openbot/contracts/team-protocol/model-steering-v1";
 import {
@@ -708,10 +699,6 @@ import {
   MODEL_VISIBILITY_ROUTES,
 } from "@openbot/contracts/team-protocol/model-visibility-v1";
 import { NEAR_WALLET_CAPABILITY, NEAR_WALLET_ROUTES } from "@openbot/contracts/team-protocol/near-wallet-v1";
-import {
-  NEW_AGENT_SKILLS_CAPABILITY,
-  NEW_AGENT_SKILLS_ROUTES,
-} from "@openbot/contracts/team-protocol/new-agent-skills-v1";
 import {
   NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
   NOTIFICATION_RULES_CAPABILITY,
@@ -741,13 +728,16 @@ import {
   decodeAssistanceResponse,
 } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import {
-  addPromptAnsweringAgents,
-  TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
-} from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
-import {
   PROMPT_CACHE_TTL_CAPABILITY,
   PROMPT_CACHE_TTL_PI_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-cache-ttl-v1";
+import { AGENT_TASK_CONTINUED_ANSWER_CAPABILITY } from "@openbot/contracts/team-protocol/agent-task-continued-answer-v1";
+import { agentTaskCodec } from "@openbot/contracts/team-protocol/agent-tasks-v1";
+import { addRecipientThreads, TEAMMATE_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/teammate-threads-v1";
+import {
+  addPromptAnsweringAgents,
+  TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
+} from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
 import {
   addPromptCloseReasons,
   TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
@@ -790,19 +780,21 @@ import {
   PROVIDER_ACCOUNTS_CODECS,
   PROVIDER_ACCOUNTS_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-accounts-v1";
+import { DEFAULT_MODEL_CAPABILITY, DEFAULT_MODEL_ROUTES } from "@openbot/contracts/team-protocol/default-model-v1";
+import type { ProviderDefaultSetting } from "../src/main/team-api/dependencies";
 import {
   PROVIDER_DEFAULT_CAPABILITY,
   PROVIDER_DEFAULT_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-default-v1";
 import {
-  PROVIDER_DETECTION_CAPABILITY,
-  PROVIDER_DETECTION_ROUTES,
-} from "@openbot/contracts/team-protocol/provider-detection-v1";
-import {
   PROVIDER_DOWNLOAD_CAPABILITY,
   PROVIDER_DOWNLOAD_CODECS,
   PROVIDER_DOWNLOAD_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-download-v1";
+import {
+  PROVIDER_DETECTION_CAPABILITY,
+  PROVIDER_DETECTION_ROUTES,
+} from "@openbot/contracts/team-protocol/provider-detection-v1";
 import {
   PROVIDER_ENVIRONMENT_CAPABILITY,
   PROVIDER_ENVIRONMENT_CODECS,
@@ -813,14 +805,14 @@ import {
   PROVIDER_MODEL_SOURCE_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import {
+  PROVIDER_USAGE_RESET_CAPABILITY,
+  PROVIDER_USAGE_RESET_ROUTES,
+} from "@openbot/contracts/team-protocol/provider-usage-reset-v1";
+import {
   PROVIDER_SIGN_OUT_CAPABILITY,
   PROVIDER_SIGN_OUT_KEEPS_ACCOUNTS_CAPABILITY,
   PROVIDER_SIGN_OUT_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-sign-out-v1";
-import {
-  PROVIDER_USAGE_RESET_CAPABILITY,
-  PROVIDER_USAGE_RESET_ROUTES,
-} from "@openbot/contracts/team-protocol/provider-usage-reset-v1";
 import {
   PROVIDER_USE_CAPABILITY,
   PROVIDER_USE_CODECS,
@@ -856,16 +848,17 @@ import {
   ROUTINE_END_TIMES_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-end-times-v1";
 import { ROUTINE_MODELS_CAPABILITY, ROUTINE_MODELS_ROUTES } from "@openbot/contracts/team-protocol/routine-models-v1";
-import {
-  ROUTINE_PAUSE_REASONS_CAPABILITY,
-  ROUTINE_PAUSE_REASONS_ROUTES,
-} from "@openbot/contracts/team-protocol/routine-pause-reasons-v1";
-import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-answers-v1";
+import { decodeEventRoutineRuns } from "@openbot/contracts/ipc-events";
 import { ROUTINE_QUIET_RUNS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-runs-v1";
 import {
   ROUTINE_RECOVERY_CAPABILITY,
   ROUTINE_RECOVERY_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-recovery-v1";
+import {
+  ROUTINE_PAUSE_REASONS_CAPABILITY,
+  ROUTINE_PAUSE_REASONS_ROUTES,
+} from "@openbot/contracts/team-protocol/routine-pause-reasons-v1";
+import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-answers-v1";
 import {
   ROUTINE_RESULTS_CAPABILITY,
   ROUTINE_RESULTS_ROUTES,
@@ -884,12 +877,7 @@ import { ROUTINE_THREAD_TURN_CAPABILITY } from "@openbot/contracts/team-protocol
 import { ROUTINES_ONCE_CAPABILITY, ROUTINES_ONCE_ROUTES } from "@openbot/contracts/team-protocol/routines-once-v1";
 import { SERVER_RECAP_CAPABILITY, SERVER_RECAP_ROUTES } from "@openbot/contracts/team-protocol/server-recap-v1";
 import { SETTING_LINK_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/setting-link-markers-v1";
-import {
-  SHARED_TABLE_ROWS_CAPABILITY,
-  SHARED_TABLE_ROWS_CODECS,
-  SHARED_TABLE_ROWS_ROUTE,
-} from "@openbot/contracts/team-protocol/shared-table-rows-v1";
-import { SHARED_TABLES_CAPABILITY } from "@openbot/contracts/team-protocol/shared-tables-v1";
+import { USAGE_READING_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/usage-reading-markers-v1";
 import {
   SIDE_QUESTION_CAPABILITY,
   SIDE_QUESTION_ROUTES,
@@ -913,30 +901,17 @@ import {
   SKILLS_ADMIN_LIST_ROWS,
   SKILLS_ADMIN_ROUTES,
 } from "@openbot/contracts/team-protocol/skills-admin-v1";
-import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
-import {
-  SPREADSHEET_CELLS_CAPABILITY,
-  SPREADSHEET_CELLS_ROUTES,
-} from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
 import { STORAGE_DISK_CAPABILITY, STORAGE_DISK_ROUTES } from "@openbot/contracts/team-protocol/storage-disk-v1";
-import {
-  STORAGE_USER_FILES_CAPABILITY,
-  STORAGE_USER_FILES_ROUTES,
-} from "@openbot/contracts/team-protocol/storage-user-files-v1";
-import { STORAGE_ROUTES } from "@openbot/contracts/team-protocol/storage-v1";
-import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/studio-history-v1";
-import {
-  STUDIO_SHARE_CAPABILITY,
-  STUDIO_SHARE_CODEC,
-  STUDIO_SHARE_ROUTE,
-} from "@openbot/contracts/team-protocol/studio-share-v1";
-import { SYNC_CAPABILITY } from "@openbot/contracts/team-protocol/sync-v1";
 import {
   decodeT3CodeFindResponse,
   T3_CODE_CAPABILITY,
   T3_CODE_ROUTES,
 } from "@openbot/contracts/team-protocol/t3-code-v1";
-import { addRecipientThreads, TEAMMATE_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/teammate-threads-v1";
+import {
+  STORAGE_USER_FILES_CAPABILITY,
+  STORAGE_USER_FILES_ROUTES,
+} from "@openbot/contracts/team-protocol/storage-user-files-v1";
+import { STORAGE_ROUTES } from "@openbot/contracts/team-protocol/storage-v1";
 import {
   THREAD_MESSAGE_SEARCH_CAPABILITY,
   THREAD_MESSAGE_SEARCH_ROUTES,
@@ -944,8 +919,6 @@ import {
 import { UI_BLOCK_PREVIEW_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/ui-block-preview-edit-v1";
 import { USAGE_CREDITS_CAPABILITY, USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import { USAGE_LIMIT_EVENT_CAPABILITY } from "@openbot/contracts/team-protocol/usage-limit-event-v1";
-import { TEAM_USAGE_MONEY_CAPABILITY } from "@openbot/contracts/team-protocol/usage-money-v1";
-import { USAGE_READING_MARKERS_CAPABILITY } from "@openbot/contracts/team-protocol/usage-reading-markers-v1";
 import {
   TEAM_APP_VERSION_HEADER,
   TEAM_CAPABILITIES_HEADER,
@@ -960,10 +933,17 @@ import {
 import { TEAM_LONG_CAPABILITY_LISTS_CAPABILITY, TEAM_PROTOCOL_V9 } from "@openbot/contracts/team-protocol/v9";
 import { encodeTeamProtocolV9WebRtcHttpRequest } from "@openbot/contracts/team-protocol/v9-webrtc-adapter";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
+import {
+  CONNECTORS_CAPABILITY,
+  CONNECTORS_ROUTES,
+  GITHUB_ACCOUNTS_CAPABILITY,
+  GITHUB_ACCOUNTS_ROUTES,
+} from "@openbot/contracts/team-protocol/connectors-v1";
 import { decodeTeamProtocolV10WebRtcHttpResponse } from "@openbot/contracts/team-protocol/v10-webrtc-adapter";
 import { VAULT_IMPORT_CAPABILITY, VAULT_IMPORT_ROUTES } from "@openbot/contracts/team-protocol/vault-import-v1";
 import { VAULT_MEMBER_SAVE_CAPABILITY } from "@openbot/contracts/team-protocol/vault-member-save-v1";
 import { VAULT_CAPABILITY, VAULT_ROUTES } from "@openbot/contracts/team-protocol/vault-v1";
+import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
 import { VAULT_V2_CAPABILITY, VAULT_V2_ROUTES } from "@openbot/contracts/team-protocol/vault-v2";
 import { VAULT_V3_CAPABILITY, VAULT_V3_ROUTES } from "@openbot/contracts/team-protocol/vault-v3";
 import { VAULT_V4_CAPABILITY, VAULT_V4_ROUTES } from "@openbot/contracts/team-protocol/vault-v4";
@@ -1017,6 +997,11 @@ import {
   WHATSAPP_STATUS_REACTIONS_ROUTES,
 } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
 import {
+  MESSAGING_STATUS_CAPABILITY,
+  MESSAGING_STATUS_CODECS,
+  MESSAGING_STATUS_ROUTE,
+} from "@openbot/contracts/team-protocol/messaging-status-v1";
+import {
   WHATSAPP_WORKING_MESSAGE_CAPABILITY,
   WHATSAPP_WORKING_MESSAGE_CODECS,
   WHATSAPP_WORKING_MESSAGE_ROUTES,
@@ -1025,6 +1010,12 @@ import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@openbot/contracts/team
 import { parseTwoStepKey, twoStepCode } from "@openbot/contracts/two-step-code";
 import { UI_CONFIRM_PREVIEW_ANSWER_ID } from "@openbot/contracts/ui-blocks";
 import { translateFor } from "@openbot/i18n";
+import {
+  SHARED_TABLE_ROWS_CAPABILITY,
+  SHARED_TABLE_ROWS_CODECS,
+  SHARED_TABLE_ROWS_ROUTE,
+} from "@openbot/contracts/team-protocol/shared-table-rows-v1";
+import { SHARED_TABLES_CAPABILITY } from "@openbot/contracts/team-protocol/shared-tables-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, replaceSecretValueGroup, teeLogLines } from "@openbot/logging";
 import { planLimitRows } from "@openbot/team-client/plan-limits";
@@ -1033,21 +1024,15 @@ import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { updateCustomProvider } from "@openbot/team-client/team-admin-requests";
 import { Deferred, Effect } from "effect";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import {
-  OpenedChromeTabs,
-  runClientBrowserTool,
-  withClientTabs,
-  withOpenedTabs,
-} from "../src/backend/agent/client-browser-tools";
+import { OpenedChromeTabs, runClientBrowserTool, withClientTabs, withOpenedTabs } from "../src/backend/agent/client-browser-tools";
 import { runUserComputerTool } from "../src/backend/agent/client-computer-tools";
 import { compactsOnRequest } from "../src/backend/agent/context-compaction";
-import { CustomWidgetInputFailed, runCustomWidgetTool } from "../src/backend/agent/custom-widget-tools";
 import {
   type DashboardPageRoutine,
   type DashboardPageSaved,
   runDashboardPageTool,
 } from "../src/backend/agent/dashboard-page-tools";
-import { handleExternalMemoryTool } from "../src/backend/agent/external-memory";
+import { CustomWidgetInputFailed, runCustomWidgetTool } from "../src/backend/agent/custom-widget-tools";
 import { GeminiLiveVoice } from "../src/backend/agent/gemini-live-voice";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest } from "../src/backend/agent/inactive-attention-request";
 import type { LiveVoiceRelayed, LiveVoiceReply } from "../src/backend/agent/live-voice";
@@ -1090,18 +1075,13 @@ import { type AgentAccessState, otherMembersAgentIds } from "../src/main/agent-a
 import { createAgentDefaultsPreferenceStore } from "../src/main/agent-defaults-preference-store";
 import { createAgentDefaultsSettings } from "../src/main/agent-defaults-settings";
 import { createAgentFolders } from "../src/main/agent-folders";
+import { handleExternalMemoryTool } from "../src/backend/agent/external-memory";
 import { createAgentHostSettings } from "../src/main/agent-host-settings";
 import { AgentImportService } from "../src/main/agent-import-service";
 import { createAgentInstructionsFiles } from "../src/main/agent-instructions-files";
 import { AgentMarketplaceFailure } from "../src/main/agent-marketplace-service";
 import { AgentNotificationLevelStore } from "../src/main/agent-notification-level-store";
-import { createAgentSkillLimitPreferenceStore } from "../src/main/agent-skill-limit-preference-store";
 import { AgentTemplateFailure } from "../src/main/agent-template-service";
-import { appStudioControl, createAppStudioPreferenceStore } from "../src/main/app-studio-preference-store";
-import {
-  backgroundCompactionControl,
-  createBackgroundCompactionPreferenceStore,
-} from "../src/main/background-compaction-preference-store";
 import {
   type BitwardenCliRunner,
   BitwardenConnectorService,
@@ -1111,6 +1091,11 @@ import { BitwardenConnectorStore } from "../src/main/bitwarden-connector-store";
 import { createBrowserProfileService } from "../src/main/browser-profile-service";
 import { BrowsingMemoryPreferenceStore } from "../src/main/browsing-memory-preference-store";
 import { BusyMessageModePreferenceStore } from "../src/main/busy-message-mode-preference-store";
+import { appStudioControl, createAppStudioPreferenceStore } from "../src/main/app-studio-preference-store";
+import {
+  backgroundCompactionControl,
+  createBackgroundCompactionPreferenceStore,
+} from "../src/main/background-compaction-preference-store";
 import {
   cacheExpiryCompactionControl,
   createCacheExpiryCompactionPreferenceStore,
@@ -1132,6 +1117,7 @@ import {
 } from "../src/main/context-compaction-sizes-preference-store";
 import { createCustomProviderChanges } from "../src/main/custom-provider-changes";
 import { type CustomProviderFailure, CustomProviderStore } from "../src/main/custom-provider-store";
+import { decodeCustomProviders } from "../src/preload/app-decoding";
 import { DashboardPagePublisher, type DashboardPageSites } from "../src/main/dashboard-page-publisher";
 import { withPageTheme } from "../src/main/dashboard-page-static";
 import { DashboardPagesService } from "../src/main/dashboard-pages-service";
@@ -1157,11 +1143,12 @@ import {
   createMediaApprovalCreditsPreferenceStore,
   mediaApprovalCreditsControl,
 } from "../src/main/media-approval-credits-preference-store";
+import { createAgentSkillLimitPreferenceStore } from "../src/main/agent-skill-limit-preference-store";
+import { createNewAgentSkillsStore } from "../src/main/new-agent-skills-store";
 import { MemoryReviewPreferenceStore } from "../src/main/memory-review-preference-store";
 import { ModelReleaseCatalog, ModelVisibility } from "../src/main/model-visibility";
 import { NearOperationError } from "../src/main/near-wallet-effects";
 import { NearMemberSigning } from "../src/main/near-wallet-service";
-import { createNewAgentSkillsStore } from "../src/main/new-agent-skills-store";
 import { NotificationRulesStore } from "../src/main/notification-rules-store";
 import type { PasswordManagerDriver } from "../src/main/password-managers/driver";
 import { PasswordManagersService } from "../src/main/password-managers/password-managers-service";
@@ -1176,7 +1163,6 @@ import {
   providerEnvironmentControl,
   providerEnvironmentSecret,
 } from "../src/main/provider-environment-store";
-import { ProviderRuntimeFailure } from "../src/main/provider-runtime-effects";
 import { RemoteChatContentPreferenceStore } from "../src/main/remote-chat-content-preference-store";
 import { createRemoteControlPolicyStore } from "../src/main/remote-control-policy-store";
 import { downloadTransferInParts, uploadTransferInParts } from "../src/main/remote-instance-transfer-chunks";
@@ -1186,8 +1172,8 @@ import { ServerSharedInstructionsPreferenceStore } from "../src/main/server-shar
 import { SidebarPinStore } from "../src/main/sidebar-pin-store";
 import { SkillLearningPreferenceStore } from "../src/main/skill-learning-preference-store";
 import { SkillMarketplaceFailure, SkillMarketplaceService } from "../src/main/skill-marketplace-service";
+import { agentTaskWire } from "../src/main/team-api/route-agent-tasks";
 import type {
-  ProviderDefaultSetting,
   TeamApiAgentAccess,
   TeamApiAgents,
   TeamApiAgentTasks,
@@ -1202,9 +1188,9 @@ import type {
 } from "../src/main/team-api/dependencies";
 import { isPeerHiddenProvider } from "../src/main/team-api/provider-visibility";
 import { WEBRTC_FRAME_BODY_BUDGET } from "../src/main/team-api/request-helpers";
-import { agentTaskWire } from "../src/main/team-api/route-agent-tasks";
 import { visiblePeerChannelsByIds } from "../src/main/team-api/route-channels";
 import type { TeamApiGeminiLiveVoice } from "../src/main/team-api/route-gemini-live-voice";
+import { ProviderRuntimeFailure } from "../src/main/provider-runtime-effects";
 import { peerSidebarPins } from "../src/main/team-api/route-sidebar-pins";
 import { TeamApiServer } from "../src/main/team-api-server";
 import { TeamStore } from "../src/main/team-store";
@@ -1214,7 +1200,6 @@ import { VaultStore } from "../src/main/vault-store";
 import { createVoiceAudioPreferenceStore, voiceAudioControl } from "../src/main/voice-audio-preference-store";
 import { VoiceOperationError } from "../src/main/voice-model-service";
 import { visibleWatchChannels } from "../src/main/watch-relay-commands";
-import { decodeCustomProviders } from "../src/preload/app-decoding";
 import { CODEX_FILE_CHANGE_PATH, codexFileChangeApproval } from "./file-change-approval-target-e2e";
 import { emptyInstanceTransferService } from "./instance-transfer-e2e-fixture";
 
@@ -4311,9 +4296,9 @@ let customEndpoints: CustomProviderSummary[] = [
   },
 ];
 let unreadableEndpoints: UnreadableCustomProvider[] = [
-  { key: "unreadable-1", name: "LM Studio" },
-  { key: "unreadable-2", name: null },
-];
+    { key: "unreadable-1", name: "LM Studio" },
+    { key: "unreadable-2", name: null },
+  ];
 const customEndpointResult = (): CustomProviderResult => ({ providers: customEndpoints, restart: "not-running" });
 let customAgentList: CustomAgentSummary[] = [
   {
@@ -8741,8 +8726,7 @@ try {
         ...v9,
       });
     const loggedBefore = logged.length;
-    const replies: { route: string; known: Reply; templated: Reply; offline: Reply; folder: Reply; broken: Reply }[] =
-      [];
+    const replies: { route: string; known: Reply; templated: Reply; offline: Reply; folder: Reply; broken: Reply }[] = [];
     for (const [index, route] of routes.entries())
       replies.push({
         route,
@@ -11457,7 +11441,8 @@ try {
     });
     check(
       "an admin reads the archived memories of an agent in one page",
-      page.status === 200 && isDeepStrictEqual(page.body, { memories: [ARCHIVED_ADA_MEMORY], nextCursor: null }),
+      page.status === 200 &&
+        isDeepStrictEqual(page.body, { memories: [ARCHIVED_ADA_MEMORY], nextCursor: null }),
       summary(page),
     );
     const archive = await call("POST", AGENT_MEMORY_ARCHIVE_ROUTE, {
@@ -11874,10 +11859,7 @@ try {
   }
 
   {
-    const spokenV10 = {
-      capabilities: [AGENT_HIDDEN_CAPABILITY, SPOKEN_MESSAGE_CAPABILITY],
-      protocol: TEAM_PROTOCOL_V10,
-    };
+    const spokenV10 = { capabilities: [AGENT_HIDDEN_CAPABILITY, SPOKEN_MESSAGE_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
     const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
     const unsupported = await call("POST", SPOKEN_MESSAGE_ROUTES.send, {
       token: bobToken,
@@ -12802,9 +12784,7 @@ try {
       addPromptCloseReasons(decoded, wire);
       return { frozen, restored: closedResolution(parseJson(JSON.stringify(decoded))) };
     };
-    const unknownReason = parseJson(
-      JSON.stringify(byMessage.body).replace('"closedBy":"message"', '"closedBy":"later"'),
-    );
+    const unknownReason = parseJson(JSON.stringify(byMessage.body).replace('"closedBy":"message"', '"closedBy":"later"'));
     const restoredPage = readByClient(byMessage.body);
     const unknownPage = readByClient(unknownReason);
     const olderHostPage = readByClient(olderClient.body);
@@ -12894,7 +12874,8 @@ try {
       startedByAgentId: "agent-ada",
       continuedAnswerId: "task-report:task-pricing:turn-1",
     };
-    const wireTask = (capabilities: string[]) => agentTaskCodec(agentTaskWire(startedTask, new Set(capabilities)));
+    const wireTask = (capabilities: string[]) =>
+      agentTaskCodec(agentTaskWire(startedTask, new Set(capabilities)));
     const wireStarter = (capabilities: string[]) =>
       field(parseJson(JSON.stringify(wireTask(capabilities))), "startedByAgentId");
     const wireContinuedAnswer = (capabilities: string[]) =>
@@ -13878,9 +13859,7 @@ try {
       });
     const keyLimits = (body: unknown) =>
       isDynamicRecord(body) && Array.isArray(body.limits)
-        ? body.limits.filter(
-            (limit) => isDynamicRecord(limit) && (limit.id === "openrouter" || limit.id === "deepseek"),
-          )
+        ? body.limits.filter((limit) => isDynamicRecord(limit) && (limit.id === "openrouter" || limit.id === "deepseek"))
         : "no limits";
     const admin = await read(adaToken, TEAM_CURRENT_CAPABILITIES);
     const member = await read(bobToken, TEAM_CURRENT_CAPABILITIES);
@@ -13889,10 +13868,13 @@ try {
       TEAM_CURRENT_CAPABILITIES.filter((capability) => capability !== TEAM_USAGE_MONEY_CAPABILITY),
     );
     const v9Admin = await call("GET", path, { token: adaToken, protocol: TEAM_PROTOCOL_V9 });
-    const decoded = admin.status === 200 ? decodeTeamProtocolV8CurrentHttpResponse("GET", path, 200, admin.body) : null;
+    const decoded =
+      admin.status === 200 ? decodeTeamProtocolV8CurrentHttpResponse("GET", path, 200, admin.body) : null;
     check(
       "an admin with usage-money-v1 reads the spend and the balance, and the decoder keeps them",
-      admin.status === 200 && isAccountUsage(decoded) && isDeepStrictEqual(keyLimits(decoded), [openRouter, deepSeek]),
+      admin.status === 200 &&
+        isAccountUsage(decoded) &&
+        isDeepStrictEqual(keyLimits(decoded), [openRouter, deepSeek]),
       [summary(admin), decoded],
     );
     check(
@@ -14914,10 +14896,7 @@ try {
     const tooMany = await call("POST", path, {
       token: bobToken,
       ...v10,
-      json: {
-        ...input,
-        taskIds: Array.from({ length: AGENT_THREADS_ARCHIVE_LIMIT + 1 }, (_, index) => `task-${index}`),
-      },
+      json: { ...input, taskIds: Array.from({ length: AGENT_THREADS_ARCHIVE_LIMIT + 1 }, (_, index) => `task-${index}`) },
     });
     check(
       "thread archive refuses a peer without the capability, an unknown agent, an unknown field and a long list",
@@ -17495,10 +17474,7 @@ try {
   }
 
   {
-    const game = {
-      ...agent("agent-game", "Duck Hop", "claude", "claude-sonnet-4-5"),
-      description: GAME_STUDIO_PROFILE,
-    };
+    const game = { ...agent("agent-game", "Duck Hop", "claude", "claude-sonnet-4-5"), description: GAME_STUDIO_PROFILE };
     const ownList = fakeAgents.listAgents;
     const withGame = [...ownList(), game];
     fakeAgents.listAgents = () => withGame;
@@ -17569,13 +17545,7 @@ try {
         settled.every(Boolean) &&
         names(computer.events) &&
         !names(phone.events),
-      [
-        settled,
-        summary(computerList),
-        summary(phoneList),
-        summary(phoneGame),
-        JSON.stringify(phone.events).slice(0, 400),
-      ],
+      [settled, summary(computerList), summary(phoneList), summary(phoneGame), JSON.stringify(phone.events).slice(0, 400)],
     );
   }
 
@@ -19150,10 +19120,7 @@ try {
     });
     const channelIdsFor = async (options: typeof threaded) =>
       list((await call("GET", CHANNEL_ROUTES.list, options)).body).map((row) => field(row, "id"));
-    const [newList, oldList] = [
-      await channelIdsFor(threaded),
-      await channelIdsFor({ ...threaded, capabilities: pictured }),
-    ];
+    const [newList, oldList] = [await channelIdsFor(threaded), await channelIdsFor({ ...threaded, capabilities: pictured })];
     const threadBad = await threadCommand(bobToken, { type: "rename", threadId, title: "  " });
     const threadDelete = await threadCommand(bobToken, { type: "delete", threadId });
     accessLevels = { revision: 15, everyone: { "agent-ada": "none", "agent-oc": "none" }, roles: [] };
@@ -19766,14 +19733,8 @@ try {
       json: assignmentLimit(32),
     });
     accessLevels = { revision: 25, everyone: {}, roles: [] };
-    const handoffInvalid = await call("POST", CHANNEL_ROUTES.command, {
-      ...withAssignmentLimit,
-      json: assignmentLimit(65),
-    });
-    const handoffSet = await call("POST", CHANNEL_ROUTES.command, {
-      ...withAssignmentLimit,
-      json: assignmentLimit(32),
-    });
+    const handoffInvalid = await call("POST", CHANNEL_ROUTES.command, { ...withAssignmentLimit, json: assignmentLimit(65) });
+    const handoffSet = await call("POST", CHANNEL_ROUTES.command, { ...withAssignmentLimit, json: assignmentLimit(32) });
     const handoffList = await call("GET", CHANNEL_ROUTES.list, withAssignmentLimit);
     const handoffLegacyList = await call("GET", CHANNEL_ROUTES.list, use);
     const handoffPage = await call("POST", CHANNEL_ROUTES.read, { ...withAssignmentLimit, json: { channelId } });
@@ -20615,10 +20576,7 @@ try {
       );
       const allListed = await call("POST", CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customList, { ...allModels, json: {} });
       const allDecoded = decodeCustomProviderModelSettingsSummaries(
-        CUSTOM_PROVIDER_ALL_MODELS_CODECS.get(CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customList)?.response(
-          200,
-          allListed.body,
-        ),
+        CUSTOM_PROVIDER_ALL_MODELS_CODECS.get(CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customList)?.response(200, allListed.body),
       );
       check(
         "the all models list sends up to 1,024 models of each endpoint, and a client reads them",
@@ -20823,10 +20781,7 @@ try {
       isDeepStrictEqual(unreadableDecoded(CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableList, unreadableListed), [
         { key: "unreadable-1", name: "LM Studio" },
         { key: "unreadable-2", name: null },
-      ]) &&
-        isDeepStrictEqual(settingsDecoded(CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customList, readableOnly), [
-          labSettings,
-        ]),
+      ]) && isDeepStrictEqual(settingsDecoded(CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customList, readableOnly), [labSettings]),
       [summary(unreadableListed), summary(readableOnly)],
     );
     const unreadableOldPeer = await call("POST", CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableRemove, {
@@ -21008,8 +20963,7 @@ try {
         loadedIds,
       );
 
-      const setAside = () =>
-        readdirSync(root).filter((name) => name.startsWith("damaged-custom-providers.json.unreadable-"));
+      const setAside = () => readdirSync(root).filter((name) => name.startsWith("damaged-custom-providers.json.unreadable-"));
       const brokenFile = `${validFile.slice(0, -1)},${FAKE_SECRET}`;
       writeFileSync(damagedPath, brokenFile);
       const brokenLines: string[] = [];
@@ -24606,9 +24560,7 @@ try {
     check(
       "a member reads the end time of each released schedule routine, an admin also reads the webhook routines, and nobody reads a `once` routine",
       member.status === 200 &&
-        isDeepStrictEqual(member.body, {
-          routines: [{ routineId: "routine-ada", endsAt: "2026-12-31T23:00:00.000Z" }],
-        }) &&
+        isDeepStrictEqual(member.body, { routines: [{ routineId: "routine-ada", endsAt: "2026-12-31T23:00:00.000Z" }] }) &&
         isDeepStrictEqual(admin.body, {
           routines: [
             { routineId: "routine-ada", endsAt: "2026-12-31T23:00:00.000Z" },
@@ -26617,10 +26569,7 @@ try {
         /<v>2250<\/v>/u.test(workbookCell(sharedPathOnDisk, "B3")),
       [summary(memberShared), summary(ownerShared), workbookCell(sharedPathOnDisk, "B1")],
     );
-    const linkedCell = {
-      ...sharedCell(0, 1),
-      file: { kind: "shared", path: `${linkedFolderName}/${sharedWorkbookName}` },
-    };
+    const linkedCell = { ...sharedCell(0, 1), file: { kind: "shared", path: `${linkedFolderName}/${sharedWorkbookName}` } };
     const linkedRead = await call("POST", SPREADSHEET_CELLS_ROUTES.read, { ...use, token: adaToken, json: linkedCell });
     const linkedEdit = await call("POST", SPREADSHEET_CELLS_ROUTES.edit, {
       ...use,
@@ -28521,14 +28470,7 @@ try {
           }) &&
           isDeepStrictEqual(remoteOrigin.body, { runtime: null }) &&
           isDeepStrictEqual(stopped.body, { runtime: null }),
-        [
-          summary(missing),
-          summary(unsupported),
-          summary(member),
-          summary(running),
-          summary(remoteOrigin),
-          summary(stopped),
-        ],
+        [summary(missing), summary(unsupported), summary(member), summary(running), summary(remoteOrigin), summary(stopped)],
       );
     } finally {
       if (previousHome === undefined) delete process.env.T3CODE_HOME;
@@ -30396,9 +30338,7 @@ try {
       arguments: { x: 1, y: 2 },
     });
     const clickCommand = { kind: "computer_use" as const, tool: "click", arguments: { x: 1, y: 2 } };
-    const hubRefused = await Effect.runPromise(
-      Effect.flip(clientComputer.call(bobId, computer.id, agent, clickCommand)),
-    );
+    const hubRefused = await Effect.runPromise(Effect.flip(clientComputer.call(bobId, computer.id, agent, clickCommand)));
     check(
       "the host advertises client-computer-use-v1 to a protocol 10 peer, and sends no Computer Use command to a computer whose presence does not have computerUse",
       decodeTeamProtocolSupportExpanded(compatibility.body).capabilities.includes(CLIENT_COMPUTER_USE_CAPABILITY) &&
@@ -31606,30 +31546,9 @@ try {
       type: "hstack",
       spacing: 16,
       children: [
-        {
-          type: "vstack",
-          spacing: 2,
-          children: [
-            { type: "text", text: "High", style: "caption", color: soft },
-            { type: "text", text: "{high}", style: "headline", color: white },
-          ],
-        },
-        {
-          type: "vstack",
-          spacing: 2,
-          children: [
-            { type: "text", text: "Low", style: "caption", color: soft },
-            { type: "text", text: "{low}", style: "headline", color: white },
-          ],
-        },
-        {
-          type: "vstack",
-          spacing: 2,
-          children: [
-            { type: "text", text: "Rain", style: "caption", color: soft },
-            { type: "text", text: "{rain}", style: "headline", color: white },
-          ],
-        },
+        { type: "vstack", spacing: 2, children: [{ type: "text", text: "High", style: "caption", color: soft }, { type: "text", text: "{high}", style: "headline", color: white }] },
+        { type: "vstack", spacing: 2, children: [{ type: "text", text: "Low", style: "caption", color: soft }, { type: "text", text: "{low}", style: "headline", color: white }] },
+        { type: "vstack", spacing: 2, children: [{ type: "text", text: "Rain", style: "caption", color: soft }, { type: "text", text: "{rain}", style: "headline", color: white }] },
       ],
     };
     const hourly = (kind: string, height: number) => ({
@@ -31675,8 +31594,7 @@ try {
       },
     };
     const preview = await tool({ action: "preview", design: weatherDesign, pictures: { sky: skyPath } }, [bobId]);
-    for (const page of previewPages)
-      writeFileSync(join(OUT, `custom-widget-preview-${page.appearance}.html`), page.html);
+    for (const page of previewPages) writeFileSync(join(OUT, `custom-widget-preview-${page.appearance}.html`), page.html);
     const designCreate = await tool(
       { action: "create", name: "Weather", design: weatherDesign, pictures: { sky: skyPath } },
       [bobId],
@@ -31749,10 +31667,7 @@ try {
       ...weatherDesign,
       families: {
         ...weatherDesign.families,
-        small: {
-          type: "vstack",
-          children: [{ ...place, children: [...place.children, refreshIcon] }, { type: "spacer" }, ...now],
-        },
+        small: { type: "vstack", children: [{ ...place, children: [...place.children, refreshIcon] }, { type: "spacer" }, ...now] },
       },
     };
     const goodCommand = `printf '%s\\n' 'reading the forecast' '{"values":{"temp":"5°","summary":"Snow"}}'`;
@@ -31884,12 +31799,7 @@ try {
     await Effect.runPromise(customWidgetRefresher.dispose());
     const healthDesign = {
       ...weatherDesign,
-      values: {
-        ...weatherDesign.values,
-        steps: "0",
-        week: [0, 0, 0, 0, 0, 0, 0],
-        days: ["M", "T", "W", "T", "F", "S", "S"],
-      },
+      values: { ...weatherDesign.values, steps: "0", week: [0, 0, 0, 0, 0, 0, 0], days: ["M", "T", "W", "T", "F", "S", "S"] },
     };
     const healthMissing = await tool(
       {
@@ -32236,11 +32146,8 @@ try {
     const middleAt = longRow.length * 1_000;
     const htmlWithMarker = `${longHtml.slice(0, middleAt)}${rowInMiddle}${longHtml.slice(middleAt)}`;
     await tool("agent-ada", { action: "write", pageId: "page-1", html: htmlWithMarker });
-    const replaceIn = (
-      replace: string,
-      text: Partial<Parameters<typeof runDashboardPageTool>[2]>,
-      agent = "agent-ada",
-    ) => tool(agent, { action: "write", pageId: "page-1", replace, ...text });
+    const replaceIn = (replace: string, text: Partial<Parameters<typeof runDashboardPageTool>[2]>, agent = "agent-ada") =>
+      tool(agent, { action: "write", pageId: "page-1", replace, ...text });
     const storedHtml = () => dashboardPagesStore.getSnapshot().pages.find((page) => page.id === "page-1")?.html;
     const refusedReplacements = [
       await replaceIn("Only one row.", { html: "Gone" }),
