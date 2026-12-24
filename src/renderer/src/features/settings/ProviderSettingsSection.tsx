@@ -239,6 +239,7 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
     const choice = props.defaultProvider;
     if (!choice) return false;
     const engine = props.store.providerOptions().find((option) => option.id === choice.preferredProvider);
+    if (engine?.off) return false;
     return savedDefaultRuns(
       choice,
       props.defaultModels,
