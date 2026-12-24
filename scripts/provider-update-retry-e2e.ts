@@ -42,6 +42,11 @@ interface BlockedTries {
   blockedCopyKept: boolean;
 }
 
+interface BrokenConnection {
+  request: string | null;
+  duringDownload: string | null;
+}
+
 interface Report {
   passed: boolean;
   withOlderCopy?: { failedTry: FailedTry; retry: Retry };
@@ -52,6 +57,7 @@ interface Report {
     "older" | "olderStoppedOnce" | "damaged" | "none" | "installedCli" | "failingInstalledCli",
     BlockedTries
   >;
+  brokenConnection?: { tlsAlert: BrokenConnection; certificate: BrokenConnection };
   movedPin?: { fallback: string | null; afterDownloadFailure: string | null; afterChange: string | null };
   error?: string;
 }
@@ -231,6 +237,46 @@ async function runScenario(name: string, olderCopy: "usable" | "damaged" | null)
   }
 }
 
+async function failedDownloadMessage(name: string, download: () => Promise<Response>) {
+  const { store, downloads } = await writeStore(name, null);
+  const manager = new ProviderRuntimeManager({
+    root: store,
+    downloadRoot: downloads,
+    platform: "linux",
+    architecture: "x64",
+    lock,
+    fetchImpl: download,
+    availableDiskBytes: async () => Number.MAX_SAFE_INTEGER,
+  });
+  try {
+    await assert.rejects(runCauseEffect(manager.downloadAndWait("codex")));
+    return manager.getStatus().providers.codex.message;
+  } finally {
+    await runCauseEffect(manager.stop()).catch(() => undefined);
+  }
+}
+
+async function runBrokenConnection(name: string, code: string, reason: string): Promise<BrokenConnection> {
+  const failure = (message: string) => new TypeError(message, { cause: Object.assign(new Error(reason), { code }) });
+  return {
+    request: await failedDownloadMessage(`${name}-request`, async () => {
+      throw failure("fetch failed");
+    }),
+    duringDownload: await failedDownloadMessage(`${name}-during-download`, async () => {
+      let sent = false;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (sent) controller.error(failure("terminated"));
+            else controller.enqueue(archive.subarray(0, 64));
+            sent = true;
+          },
+        }),
+      );
+    }),
+  };
+}
+
 async function runCancelledWait() {
   const store = join(root, "cancelled-wait", "store");
   const downloads = join(root, "cancelled-wait", "downloads");
@@ -347,6 +393,21 @@ try {
   const cancelledWait = await runCancelledWait();
   report.cancelledWait = cancelledWait;
   report.movedPin = await runMovedPin();
+  const tlsAlert = await runBrokenConnection(
+    "tls-alert",
+    "ERR_SSL_SSLV3_ALERT_UNEXPECTED_MESSAGE",
+    "SSL routines:OPENSSL_internal:SSLV3_ALERT_UNEXPECTED_MESSAGE:tls_record.cc:592:SSL alert number 10",
+  );
+  const certificate = await runBrokenConnection(
+    "certificate",
+    "DEPTH_ZERO_SELF_SIGNED_CERT",
+    "self signed certificate",
+  );
+  report.brokenConnection = { tlsAlert, certificate };
+  const unreachable = sourceText("error.provider.downloadUnreachable");
+  assert.deepEqual(tlsAlert, { request: unreachable, duringDownload: unreachable });
+  assert.match(certificate.request ?? "", /self signed certificate/u);
+  assert.notEqual(certificate.duringDownload, unreachable);
   report.blockedByWindows = {
     older: await runBlockedByWindows("blocked-older-copy", "usable"),
     olderStoppedOnce: await runBlockedByWindows("blocked-older-copy-stopped-once", "usable", null, true),

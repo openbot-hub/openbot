@@ -121,6 +121,7 @@ const TRANSIENT_NETWORK_CODES = new Set([
   "UND_ERR_HEADERS_TIMEOUT",
   "UND_ERR_BODY_TIMEOUT",
 ]);
+const TLS_CONNECTION_CODE_PREFIX = "ERR_SSL_";
 const HELD_SOURCE_WAITS_MS: readonly number[] = [100, 200, 400, 800];
 const HELD_STAGE_WAIT_MS = 60_000;
 const STAGING_PREFIXES = [".staging-", ".installing-", ".replaced-"];
@@ -2479,8 +2480,12 @@ function isTransientRequestError(error: unknown): boolean {
   return (
     error.name === "TypeError" &&
     cause instanceof Error &&
-    (cause.name === "TimeoutError" || TRANSIENT_NETWORK_CODES.has(errorCode(cause) ?? ""))
+    (cause.name === "TimeoutError" || isLostConnectionCode(errorCode(cause) ?? ""))
   );
+}
+
+function isLostConnectionCode(code: string): boolean {
+  return TRANSIENT_NETWORK_CODES.has(code) || code.startsWith(TLS_CONNECTION_CODE_PREFIX);
 }
 
 function smallFileTimeout(): DOMException {
