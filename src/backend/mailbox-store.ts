@@ -3106,7 +3106,7 @@ export class MailboxStore {
       const changedQueues = new Set<string>();
       this.#state.deliveries = this.#state.deliveries.filter((delivery) => {
         if (delivery.recipientAgentId === agentId) return false;
-        if (delivery.status !== "queued" || !isDirectMessageFrom(messages.get(delivery.messageId), agentId))
+        if (!waitsForFirstTurn(delivery) || !isDirectMessageFrom(messages.get(delivery.messageId), agentId))
           return true;
         changedQueues.add(delivery.recipientAgentId);
         return false;
