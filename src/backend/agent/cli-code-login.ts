@@ -7,7 +7,7 @@ import { googleSignInPageWithChooser } from "../acp-sign-in";
 import { shellQuote } from "../automation-command";
 import { cliSpawnTarget } from "../cli";
 import { stopProcessTree } from "../windows-process-tree";
-import { orNewSavedSignIn, waitForSuccessfulProcess, watchSavedSignIn } from "./provider-status";
+import { orNewSavedSignIn, type SignInProcessCommand, waitForSignInProcess, watchSavedSignIn } from "./provider-status";
 
 export type CliCodePrompt =
   | { flow: "device"; userCode: string; verificationUrl: string; verificationUrlComplete: string | null }
@@ -25,17 +25,18 @@ export const PROMPT_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_CHARS = 64 * 1024;
 const MAX_CODE_LENGTH = 2048;
 
-export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
+interface CliCodeLoginOptions extends SignInProcessCommand {
   flow: CliCodePrompt["flow"];
   executable: string;
   argv: readonly string[];
   env: Record<string, string>;
-  timeoutMs: number;
   closeInput?: boolean;
   pipedInput?: boolean;
   savedSignIn?: Effect.Effect<string | null>;
   platform?: NodeJS.Platform;
-}) {
+}
+
+export const startCliCodeLogin = Effect.fnUntraced(function* (options: CliCodeLoginOptions) {
   const platform = options.platform ?? process.platform;
   const command = yield* Effect.try({
     try: () => (options.flow === "paste" && !options.pipedInput ? terminalCommand(platform, options.argv) : null),
@@ -66,7 +67,7 @@ export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
   let submitted = false;
   const prompt = Deferred.makeUnsafe<CliCodePrompt | null, CliCodeLoginFailed>();
   const done = yield* Effect.forkScoped(
-    orNewSavedSignIn(waitForSuccessfulProcess(child, options.timeoutMs), watch, undefined).pipe(
+    orNewSavedSignIn(waitForSignInProcess(child, options), watch, undefined).pipe(
       Effect.mapError(
         (failure) =>
           new CliCodeLoginFailed({
@@ -81,7 +82,7 @@ export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
     ),
     { startImmediately: true },
   );
-  const afterFailedExit = watch
+  const afterExit = watch
     ? Fiber.join(done).pipe(
         Effect.as(null),
         Effect.mapError(
@@ -89,7 +90,7 @@ export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
         ),
       )
     : undefined;
-  yield* Effect.forkScoped(Deferred.complete(prompt, readCodePrompt(child, options.flow, afterFailedExit)), {
+  yield* Effect.forkScoped(Deferred.complete(prompt, readCodePrompt(child, options.flow, afterExit)), {
     startImmediately: true,
   });
   return {
@@ -114,7 +115,7 @@ export class CliCodeLoginFailed extends Schema.TaggedError<CliCodeLoginFailed>()
 const readCodePrompt = Effect.fnUntraced(function* (
   child: ChildProcess,
   flow: CliCodePrompt["flow"],
-  afterFailedExit?: Effect.Effect<null, CliCodeLoginFailed>,
+  afterExit?: Effect.Effect<null, CliCodeLoginFailed>,
 ) {
   return yield* Effect.callback<CliCodePrompt | null, CliCodeLoginFailed>((resume) => {
     let output = "";
@@ -133,11 +134,11 @@ const readCodePrompt = Effect.fnUntraced(function* (
     };
     const unavailable = () => settle(new Error(sourceText("error.provider.codeLoginNoLink")));
     const exited = (code: number | null) => {
-      if (code === 0) return settle(null);
-      if (!afterFailedExit || settled) return unavailable();
+      if (settled) return;
+      if (!afterExit) return code === 0 ? settle(null) : unavailable();
       settled = true;
       cleanup();
-      resume(afterFailedExit);
+      resume(afterExit);
     };
     const read = (chunk: Buffer) => {
       if (output.length >= MAX_OUTPUT_CHARS) return;

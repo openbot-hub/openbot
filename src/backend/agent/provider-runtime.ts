@@ -2844,6 +2844,8 @@ export class ProviderRuntime implements ProviderPort {
               ...(command.closeInput ? { closeInput: true } : {}),
               ...(command.pipedInput ? { pipedInput: true } : {}),
               ...(command.savedSignIn ? { savedSignIn: command.savedSignIn(cli, { ...process.env, ...env }) } : {}),
+              failureText: command.failureText,
+              exitCodeHidesFailure: command.exitCodeHidesFailure,
             });
           }),
         command.timeoutMs,

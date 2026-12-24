@@ -101,10 +101,13 @@ export const waitForSuccessfulProcess = Effect.fnUntraced(function* (
 const SIGN_IN_OUTPUT_LIMIT = 8 * 1024;
 const SIGN_IN_OUTPUT_DRAIN_MS = 1_000;
 
-export const waitForSignInProcess = Effect.fnUntraced(function* (
-  child: ChildProcess,
-  command: { readonly timeoutMs: number; readonly failureText?: ((output: string) => string | null) | undefined },
-) {
+export interface SignInProcessCommand {
+  readonly timeoutMs: number;
+  readonly failureText?: ((output: string) => string | null) | undefined;
+  readonly exitCodeHidesFailure?: true | undefined;
+}
+
+export const waitForSignInProcess = Effect.fnUntraced(function* (child: ChildProcess, command: SignInProcessCommand) {
   const { failureText } = command;
   if (!failureText) return yield* waitForSuccessfulProcess(child, command.timeoutMs);
   let output = "";
@@ -124,16 +127,14 @@ export const waitForSignInProcess = Effect.fnUntraced(function* (
     child.once("close", ended);
     return Effect.sync(() => child.off("close", ended));
   }).pipe(Effect.timeoutOption(SIGN_IN_OUTPUT_DRAIN_MS));
+  const failOnFailureText = Effect.gen(function* () {
+    yield* outputEnded;
+    const message = failureText(output);
+    if (message) return yield* new ProviderProcessFailed({ cause: new ProviderSignInError({ message }) });
+  });
   return yield* waitForSuccessfulProcess(child, command.timeoutMs).pipe(
-    Effect.catch((failure) =>
-      Effect.gen(function* () {
-        yield* outputEnded;
-        const message = failureText(output);
-        return yield* new ProviderProcessFailed({
-          cause: message ? new ProviderSignInError({ message }) : failure.cause,
-        });
-      }),
-    ),
+    Effect.catch((failure) => failOnFailureText.pipe(Effect.andThen(Effect.fail(failure)))),
+    Effect.andThen(command.exitCodeHidesFailure ? failOnFailureText : Effect.void),
     Effect.ensuring(
       Effect.sync(() => {
         child.stdout?.off("data", read);

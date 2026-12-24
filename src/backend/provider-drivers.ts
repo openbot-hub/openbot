@@ -97,6 +97,7 @@ import { hermesSettingsEnvironment } from "./hermes-settings";
 import { carryKimiSignIn, kimiCodeCarriedSessionId } from "./kimi-code-carry-over";
 import { isPythonKimiCli, kimiPythonLoginEnv, kimiPythonSavedRegionEnv, type SignInRegion } from "./kimi-region";
 import { kimiSavedSignInCheck, kimiSavedSignInVersion } from "./kimi-sign-in-check";
+import { kimiSignInFailure } from "./kimi-sign-in-failure";
 import { kimiTurnFailure } from "./kimi-turn-failure";
 import { readKimiUsage } from "./kimi-usage";
 import type { McpOAuthAuthority } from "./mcp-oauth-provider";
@@ -201,6 +202,7 @@ interface ProviderCliCommand {
   readonly pageFromAppServerOn?: readonly NodeJS.Platform[];
   readonly hostPageFromAppServerOn?: readonly NodeJS.Platform[];
   readonly failureText?: (output: string) => string | null;
+  readonly exitCodeHidesFailure?: true;
 }
 
 interface ProviderSignInCommand extends Omit<ProviderCliCommand, "argv" | "env"> {
@@ -1471,6 +1473,8 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         argv: (cli, region) => kimiLoginArgs(cli, kimiLoginEnv(KIMI_ENV, cli, region), { code: false, region }),
         env: (cli, region) => kimiLoginEnv(KIMI_ENV, cli, region),
         savedSignIn: kimiSavedSignIn,
+        failureText: kimiSignInFailure,
+        exitCodeHidesFailure: true,
         timeoutMs: CLI_LOGIN_TIMEOUT_MS,
       },
     },
@@ -1482,6 +1486,8 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           kimiLoginArgs(cli, kimiLoginEnv(KIMI_CODE_LOGIN_ENV, cli, region), { code: true, region }),
         env: (cli, region) => kimiLoginEnv(KIMI_CODE_LOGIN_ENV, cli, region),
         savedSignIn: kimiSavedSignIn,
+        failureText: kimiSignInFailure,
+        exitCodeHidesFailure: true,
         timeoutMs: CLI_LOGIN_TIMEOUT_MS,
       },
     },

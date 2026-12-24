@@ -5,12 +5,14 @@ import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { zipSync } from "fflate";
 import lockValue from "../native-runtime.lock.json";
 import { startCliCodeLogin } from "../src/backend/agent/cli-code-login";
 import { kimiLoginArgs } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { tarExecutable } from "../src/main/provider-runtime-archive";
 import { providerRuntimeDescriptor, type RuntimeTarget } from "../src/main/provider-runtime-descriptors";
 import { ProviderRuntimeManager, runtimeTarget } from "../src/main/provider-runtime-manager";
@@ -25,12 +27,14 @@ const host = runtimeTarget(process.platform, process.arch);
 const registry = "https://registry.npmjs.org/@moonshot-ai/kimi-code/latest";
 const repository = "https://github.com/MoonshotAI/kimi-code";
 const targets: RuntimeTarget[] = [];
+const signInEndings: { name: string; shown: string }[] = [];
 const report = {
   passed: false,
   officialArchives: Boolean(packages),
   targets,
   automaticUpgrade: false,
   corruptCopiesRejected: 0,
+  signInEndings,
 };
 const hash = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
 
@@ -72,6 +76,61 @@ async function checkLogin(executable: string, folder: string) {
     assert.ok(prompt?.flow === "device");
     assert.equal(prompt.userCode, "TEST-CODE");
     assert.equal(prompt.verificationUrl, "https://kimi.example/device");
+  }
+}
+
+async function checkSignInEndings() {
+  const { codeSignIn } = requireProviderDriver("kimi");
+  assert.ok(codeSignIn?.kind === "cli");
+  const { failureText, exitCodeHidesFailure } = codeSignIn.command;
+  const network = sourceText("error.provider.acpSignInNetwork");
+  const refused = "Login failed: OAuth request to https://auth.kimi.ai failed: fetch failed: connect ECONNREFUSED";
+  const cases = [
+    { name: "no network, exit 0", output: refused, exit: 0, shown: network },
+    { name: "server refuses the connection, exit 1", output: refused, exit: 1, shown: network },
+    {
+      name: "Kimi CLI 1.x has no network",
+      output: JSON.stringify({ type: "error", message: "Login failed: Cannot connect to host auth.kimi.ai:443" }),
+      exit: 1,
+      shown: network,
+    },
+    {
+      name: "the user refuses the sign-in",
+      output: "Login cancelled: The request was denied.",
+      exit: 1,
+      shown: sourceText("error.provider.acpSignInFailedReason", { reason: "The request was denied." }),
+    },
+    { name: "no reason", output: "Login failed: ", exit: 1, shown: sourceText("error.provider.acpSignInFailed") },
+    { name: "a failure with a new saved sign-in", output: refused, exit: 1, saves: true, shown: "connected" },
+    { name: "a successful sign-in", output: "Logged in to Kimi Code.", exit: 0, shown: "connected" },
+    { name: "an unknown failure", output: "Killed", exit: 3, shown: "Provider login stopped with code 3." },
+  ];
+  for (const { name, output, exit, saves, shown } of cases) {
+    const executable = join(root, "failing-kimi");
+    await writeFile(executable, `#!/bin/sh\nprintf '%s\\n' "$KIMI_TEST_OUTPUT" >&2\nexit ${exit}\n`, { mode: 0o755 });
+    let reads = 0;
+    const seen = await runCauseEffect(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const login = yield* startCliCodeLogin({
+            flow: "device",
+            executable,
+            argv: ["login"],
+            env: { KIMI_TEST_OUTPUT: output },
+            timeoutMs: 5_000,
+            savedSignIn: Effect.sync(() => (saves ? `token ${reads++}` : null)),
+            failureText,
+            exitCodeHidesFailure,
+          });
+          return yield* login.prompt.pipe(
+            Effect.map((prompt) => (prompt === null ? "connected" : prompt.flow)),
+            Effect.catch(({ cause }) => Effect.succeed(cause instanceof Error ? cause.message : String(cause))),
+          );
+        }),
+      ),
+    );
+    assert.equal(seen, shown, name);
+    signInEndings.push({ name, shown: seen });
   }
 }
 
@@ -244,6 +303,7 @@ async function releaseChecks() {
 try {
   delete process.env.OPENBOT_KIMI_PATH;
   await releaseChecks();
+  if (process.platform !== "win32") await checkSignInEndings();
   for (const target of ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"] as const)
     await install(target);
   report.passed = true;

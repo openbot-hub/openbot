@@ -2338,6 +2338,11 @@ sign-in. To sign out, OpenBot sends the ACP `logout` request to Kimi Code 2.x. I
 `kimi logout` for Kimi CLI 1.x. Confinement protects the settings, plugins, skills and
 executables of the selected CLI in its own folder.
 
+When a Kimi sign-in fails, `kimiSignInFailure` reads the reason from the `Login failed:` or
+`Login cancelled:` line, or from the `error` event of `kimi login --json`. Kimi Code 2.10.1 and
+2.11.0 can print that line and exit with code 0 when the computer has no network, so
+`exitCodeHidesFailure` makes OpenBot read the output after exit code 0 too.
+
 On the first start of Kimi Code, `carryKimiSignIn` can copy the saved 1.x sign-in if there is no
 2.x sign-in. A marker prevents a second copy after sign-out. If Kimi Code confirms that the saved
 1.x session ID is missing, OpenBot runs `kimi migrate --run` once per client and tries the imported
