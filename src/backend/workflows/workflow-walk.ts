@@ -296,6 +296,45 @@ export function agentFileInputs(
   return [...new Set(files.map((file) => file.attachmentId))];
 }
 
+const TEXT_WRITER_KINDS: ReadonlySet<WorkflowNode["kind"]> = new Set<WorkflowNode["kind"]>(["agent", "llm"]);
+
+type BlankTextCause = "other-trigger" | "branch-not-taken" | "nothing-to-say" | "blank";
+
+export function blankTextMeansSilence(
+  graph: WorkflowGraph,
+  node: WorkflowNode,
+  latest: ReadonlyMap<string, StoredWorkflowStep>,
+): boolean {
+  if (fieldText(node, "message").trim()) return true;
+  const kinds = new Map(graph.nodes.map((other) => [other.id, other.kind]));
+  const before = incoming(graph.edges);
+  const known = new Map<string, BlankTextCause>();
+  const causeOf = (nodeId: string, edges: readonly WorkflowEdge[]): BlankTextCause => {
+    const seen = known.get(nodeId);
+    if (seen) return seen;
+    known.set(nodeId, "other-trigger");
+    const causes = new Set(edges.map(edgeCause));
+    const cause =
+      (["nothing-to-say", "blank", "branch-not-taken"] as const).find((candidate) => causes.has(candidate)) ??
+      "other-trigger";
+    known.set(nodeId, cause);
+    return cause;
+  };
+  const edgeCause = (edge: WorkflowEdge): BlankTextCause => {
+    const source = latest.get(edge.from);
+    if (!source) return kinds.get(edge.from) === "trigger" ? "other-trigger" : "branch-not-taken";
+    const inputs = before.get(source.nodeId) ?? [];
+    if (source.status === "skipped") return causeOf(source.nodeId, inputs);
+    if (source.status !== "done") return "nothing-to-say";
+    if (!edgeActive(edge, source)) return "branch-not-taken";
+    if (TEXT_WRITER_KINDS.has(source.kind)) return "nothing-to-say";
+    const passedOn = PASS_THROUGH_KINDS.has(source.kind) ? causeOf(source.nodeId, textEdges(kinds, inputs)) : "blank";
+    return passedOn === "nothing-to-say" ? passedOn : "blank";
+  };
+  const cause = causeOf(node.id, textEdges(kinds, before.get(node.id) ?? []));
+  return cause === "nothing-to-say" || cause === "branch-not-taken";
+}
+
 export interface StepRecord {
   settings: WorkflowFields;
   sources: WorkflowStepSource[];

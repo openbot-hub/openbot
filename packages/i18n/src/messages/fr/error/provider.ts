@@ -30,6 +30,8 @@ export const messages = {
     "{provider} a traité ce message sans les outils d’OpenBot : l’agent n’a donc pas pu joindre ses coéquipiers, utiliser le navigateur ni joindre de fichiers. Réessayez.",
   "error.provider.acpToolsMissingInChat":
     "{provider} n’a pas chargé les outils d’OpenBot dans cette discussion : l’agent ne peut donc pas y joindre ses coéquipiers, utiliser le navigateur ni joindre de fichiers. Commencez une nouvelle discussion pour les charger à nouveau.",
+  "error.provider.acpRefusesOpenBotTools":
+    "{provider} n’accepte pas les outils d’OpenBot : cet agent fonctionne donc sans eux. Il ne peut pas joindre ses coéquipiers, utiliser le navigateur, joindre des fichiers ni utiliser vos serveurs MCP.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} n’a pas pu démarrer le serveur MCP {name}, la réponse s’est donc arrêtée. Ce serveur est dans vos propres réglages de {provider}, pas dans OpenBot. Supprimez-le ou réparez-le à cet endroit, puis démarrez une nouvelle conversation.",
   "error.provider.endpointsReadOnly":

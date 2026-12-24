@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { AgentSummary, GeminiLiveAsk, GeminiLiveEvent, GeminiLiveSession } from "@openbot/contracts/ipc";
+import {
+  type AgentSummary,
+  GEMINI_LIVE_ANSWERED_MARK,
+  type GeminiLiveAsk,
+  type GeminiLiveEvent,
+  type GeminiLiveSession,
+} from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { voiceCallEnding } from "@openbot/contracts/voice-call-ending";
 import { plugin } from "bun";
@@ -63,6 +69,7 @@ function geminiVoice(refuseTurnEnd: boolean): GeminiLiveVoice {
     apiKey: () => "gemini-test-key",
     send: () => Effect.succeed("delivery"),
     reply: () => null,
+    turn: () => null,
     emit: () => undefined,
     redact: (text) => text,
     fetch: async (_input, init) => {
@@ -188,7 +195,7 @@ class SocketStub {
   close(): void {
     this.readyState = 3;
   }
-  emit(type: string, event: { data?: string } = {}): void {
+  emit(type: string, event: { data?: string; code?: number; reason?: string } = {}): void {
     for (const listener of this.#listeners.get(type) ?? []) listener(event);
   }
   open(): void {
@@ -205,6 +212,7 @@ const { createRoot } = await import("solid-js");
 
 const asks: GeminiLiveAsk[] = [];
 const stops: string[] = [];
+let hostEvent: (event: GeminiLiveEvent) => void = () => undefined;
 let lastAskArrived: () => void = () => undefined;
 let holdAsk: Promise<void> | undefined;
 const session: GeminiLiveSession = { sessionId: "gemini-session", token: tuned.token, setup: tuned.setup };
@@ -217,7 +225,10 @@ const port = {
   stopGeminiLive: async ({ sessionId }: { sessionId: string }) => {
     stops.push(sessionId);
   },
-  onGeminiLiveEvent: (_listener: (event: GeminiLiveEvent) => void) => () => undefined,
+  onGeminiLiveEvent: (listener: (event: GeminiLiveEvent) => void) => {
+    hostEvent = listener;
+    return () => undefined;
+  },
 };
 
 let disposeConversation: () => void = () => undefined;
@@ -482,6 +493,62 @@ check("the call ends after the request and the goodbye", endings === 3 && timers
   endings,
   timers: timers.size,
 });
+
+track.enabled = true;
+const answeredSocket = await startCall();
+const answerCall = (callId: string, text: string) => {
+  answeredSocket.receive(toolCall(callId, `request ${callId}`));
+  advance(700);
+  hostEvent({ type: "answer", sessionId: session.sessionId, callId, success: true, text });
+};
+const toolResponses = (from: SocketStub): Json[] =>
+  from.sent.flatMap((message) => {
+    const responses = field(JSON.parse(message), "toolResponse", "functionResponses");
+    return Array.isArray(responses) ? responses : [];
+  });
+answerCall("call-12", "You have two mails.");
+answeredSocket.receive({ sessionResumptionUpdate: { newHandle: "resume-1", resumable: true } });
+answerCall("call-13", GEMINI_LIVE_ANSWERED_MARK);
+answerCall("call-14", "Your table is booked.");
+const [spoken, silent] = toolResponses(answeredSocket);
+check(
+  "Google speaks the agent's answer, and starts no speech for a call that another call answers",
+  field(spoken, "response", "result") === "You have two mails." &&
+    field(spoken, "scheduling") === undefined &&
+    field(silent, "id") === "call-13" &&
+    field(silent, "response", "result") === GEMINI_LIVE_ANSWERED_MARK &&
+    field(silent, "scheduling") === "SILENT",
+  toolResponses(answeredSocket),
+);
+const endingsBeforeRefusal = endings;
+const resumed = new Promise<SocketStub>((resolveSocket) => {
+  socketOpened = resolveSocket;
+});
+answeredSocket.emit("close", {
+  code: 1007,
+  reason: "Function response scheduling is not supported for this model",
+});
+const resumedSocket = await resumed;
+resumedSocket.open();
+resumedSocket.receive({ setupComplete: {} });
+hostEvent({ type: "answer", sessionId: session.sessionId, callId: "call-13", success: true, text: "twice" });
+check(
+  "a Google refusal of a silent result resumes the call and sends the refused result and the answers after it again",
+  JSON.stringify(toolResponses(resumedSocket)) ===
+    JSON.stringify([
+      { id: "call-13", name: "ask_agent", response: { result: GEMINI_LIVE_ANSWERED_MARK } },
+      {
+        id: "call-14",
+        name: "ask_agent",
+        response: { result: "Your table is booked.", scheduling: "WHEN_IDLE" },
+      },
+    ]) &&
+    field(JSON.parse(resumedSocket.sent[0] ?? "null"), "setup", "sessionResumption", "handle") === "resume-1" &&
+    endings === endingsBeforeRefusal,
+  resumedSocket.sent,
+);
+disposeConversation();
+await Bun.sleep(0);
 
 await mkdir(OUT, { recursive: true });
 await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks, asks }, null, 2)}\n`);

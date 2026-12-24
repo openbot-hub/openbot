@@ -246,6 +246,7 @@ export interface AcpFlavor {
   subagentTools?: readonly string[];
   mcpServersPerDirectory?: true;
   mcpServersLoadWithSession?: true;
+  opensWithoutRefusedMcp?: true;
   mcpConnectLimitMs?: number;
   mcpListedBeforeOpenReply?: true;
   openWaitEnded?(error: unknown): boolean;
@@ -924,6 +925,7 @@ const customReportedFailure: NonNullable<AcpFlavor["failureFromReply"]> = (answe
 
 const OMP_ACP_FLAVOR: AcpFlavor = {
   reopenKeepsPrompts: true,
+  opensWithoutRefusedMcp: true,
   sessionNotFound: ompSessionNotFound,
   emptyAnswerFailure: customEmptyAnswerFailure,
   turnFailure: customTurnFailure,
@@ -934,6 +936,7 @@ const OMP_ACP_FLAVOR: AcpFlavor = {
 const CUSTOM_ACP_FLAVOR: AcpFlavor = {
   sessionNotFound: customSessionNotFound,
   unloadableOnBareRestoreError: true,
+  opensWithoutRefusedMcp: true,
   sessionStillActive: customSessionStillActive,
   sessionBusy: customSessionBusy,
   emptyAnswerFailure: customEmptyAnswerFailure,
