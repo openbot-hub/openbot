@@ -128,15 +128,21 @@ export function ServerPlanReminder(props: {
   planDeletesAt: (serverId: string) => number | null;
   onRenew: (serverId: string) => Promise<void>;
 }) {
-  const [state, setState] = createStore<{ open: boolean; end: ServerPlanEnd | null }>({ open: false, end: null });
+  const [state, setState] = createStore<{ open: boolean; renewing: boolean; end: ServerPlanEnd | null }>({
+    open: false,
+    renewing: false,
+    end: null,
+  });
 
   createEffect(
     () => ({
       ends: remindableEnds(props.servers, props.planDeletesAt),
       open: state.open,
       shownId: state.end?.server.id,
+      held: state.renewing || planCountryGate.request() !== null,
     }),
-    ({ ends, open, shownId }) => {
+    ({ ends, open, shownId, held }) => {
+      if (held) return;
       if (open) {
         if (!ends.some((end) => end.server.id === shownId))
           setState((draft) => {
@@ -162,15 +168,20 @@ export function ServerPlanReminder(props: {
     });
   }
 
-  return (
-    <ServerPlanEndedDialog
-      open={state.open}
-      end={state.end}
-      onLater={close}
-      onRenew={async (serverId) => {
-        await props.onRenew(serverId);
-        close();
-      }}
-    />
-  );
+  async function renew(serverId: string): Promise<void> {
+    setState((draft) => {
+      draft.renewing = true;
+    });
+    try {
+      await props.onRenew(serverId);
+      await planCountryGate.untilAnswered();
+    } finally {
+      setState((draft) => {
+        draft.open = false;
+        draft.renewing = false;
+      });
+    }
+  }
+
+  return <ServerPlanEndedDialog open={state.open} end={state.end} onLater={close} onRenew={renew} />;
 }

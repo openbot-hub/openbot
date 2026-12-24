@@ -23,6 +23,8 @@ export function createBillingCountryGate() {
   const [request, setRequest] = createSignal<BillingCountryRequest | null>(null);
   let checking = false;
   let generation = 0;
+  let settle: (() => void) | undefined;
+  let answered = Promise.resolve();
   async function beforePayment(
     calls: BillingDetailsCalls | undefined,
     continueToPayment: () => Promise<void>,
@@ -34,13 +36,17 @@ export function createBillingCountryGate() {
     checking = false;
     if (started !== generation) return;
     if (!calls || !saved || saved.country) return continueToPayment();
+    answered = new Promise((resolve) => {
+      settle = resolve;
+    });
     setRequest({ calls, saved, draft: billingDetailsDraft(saved), continueToPayment });
   }
   function clear(): void {
     generation += 1;
     setRequest(null);
+    settle?.();
   }
-  return { request, setRequest, beforePayment, clear };
+  return { request, setRequest, beforePayment, untilAnswered: () => answered, clear };
 }
 
 export type BillingCountryGate = ReturnType<typeof createBillingCountryGate>;
