@@ -1674,7 +1674,7 @@ export const messages = {
   "mobile.server.mcp.stdioDescription": "Serwer uruchamia to polecenie na komputerze serwera.",
   "mobile.server.mcp.httpDescription": "Każdy dostawca może używać serwera MCP HTTP.",
   "mobile.server.mcp.providerLimit":
-    "Tylko Claude i Codex: inni dostawcy nie dostają serwera, który ma katalog roboczy.",
+    "Niektórzy dostawcy nie dostają tego serwera, bo nie mogą go uruchomić w katalogu roboczym.",
   "mobile.server.mcp.command": "Polecenie",
   "mobile.server.mcp.commandHint": "Tylko program. Każde następne słowo wpisz w Argumentach.",
   "mobile.server.mcp.arguments": "Argumenty",

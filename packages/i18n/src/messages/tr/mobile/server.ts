@@ -1534,7 +1534,7 @@ export const messages = {
   "mobile.server.mcp.stdioDescription": "Sunucu bu komutu sunucunun bilgisayarında başlatır.",
   "mobile.server.mcp.httpDescription": "Her sağlayıcı bir HTTP MCP sunucusunu kullanabilir.",
   "mobile.server.mcp.providerLimit":
-    "Yalnızca Claude ve Codex: çalışma dizini olan bir sunucu diğer sağlayıcılara verilmez.",
+    "Bazı sağlayıcılar bu sunucuyu almaz, çünkü onu bir çalışma dizininde başlatamazlar.",
   "mobile.server.mcp.command": "Komut",
   "mobile.server.mcp.commandHint": "Yalnızca program. Sonraki her kelimeyi Argümanlar alanına yazın.",
   "mobile.server.mcp.arguments": "Argümanlar",

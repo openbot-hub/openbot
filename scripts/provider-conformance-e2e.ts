@@ -259,6 +259,7 @@ interface McpServersResult {
   given: Record<string, string>;
   drops: string[];
   startedInFolder: boolean;
+  relayed: string[];
 }
 
 interface ShownReply {
@@ -368,26 +369,29 @@ async function customAgentMcpServers(driver: DriverCase, command: string): Promi
   });
   const log = join(root, `${command}-mcp.jsonl`);
   const drops: McpServerDrop[] = [];
+  const servers = [server("folder", folder), server("plain", "")];
   const setup = await driverSetup(
     driver,
     `${command}-mcp`,
     { FAKE_LOG: log, FAKE_MISSING: driver.missing },
     {
-      mcpServers: () => [server("folder", folder), server("plain", "")],
+      mcpServers: () => servers,
       reportMcpDrops: (_provider, dropped) => drops.push(...dropped),
     },
     command,
   );
-  await startThread(setup.open(), { cwd: join(root, "workspace"), model: setup.agentModel("fake-alpha") });
+  const client = setup.open();
+  const thread = await startThread(client, { cwd: join(root, "workspace"), model: setup.agentModel("fake-alpha") });
   const entries = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "mcp");
   const result = {
     given: Object.fromEntries(entries.map((entry) => [entry.configId ?? "", entry.value ?? ""])),
     drops: drops.map((drop) => `${drop.name}: ${drop.reason}`),
     startedInFolder: entries.some((entry) => entry.configId === "folder" && entry.text?.includes(folder)),
+    relayed: servers.filter((config) => client.relaysMcpServer?.(thread, config)).map((config) => config.name),
   };
   assert.deepEqual(
     result,
-    { given: { folder: "http", plain: "stdio" }, drops: [], startedInFolder: true },
+    { given: { folder: "http", plain: "stdio" }, drops: [], startedInFolder: true, relayed: ["folder"] },
     `${command}: a server with a working directory starts there, and one without it stays with the agent.`,
   );
   return result;

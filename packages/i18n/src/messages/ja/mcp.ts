@@ -49,7 +49,7 @@ export const messages = {
   "mcp.status.didNotStart": "起動しませんでした",
   "mcp.status.unreachable": "接続できません",
   "mcp.server.providerLimitNote":
-    "Claude と Codex のみ: 作業ディレクトリを指定したサーバーは、ほかのプロバイダーには渡されません。",
+    "一部のプロバイダーは作業ディレクトリでサーバーを起動できないため、このサーバーは渡されません。",
   "mcp.server.runtimeDownloading":
     "STDIO サーバーの起動に使うランタイムをダウンロードしています。完了するまでサーバーが起動しないことがあります。",
   "mcp.server.runtimeDownloadingProgress":
@@ -87,7 +87,7 @@ export const messages = {
   "mcp.panel.removePassthroughVariable": "引き継ぐ変数 {position} を削除",
   "mcp.panel.workingDirectory": "作業ディレクトリ",
   "mcp.panel.workingDirectoryDescription":
-    "Claude と Codex のエージェントと接続テストは、ここでサーバーを起動します。空のままにすると、すべてのプロバイダーにこのサーバーを渡します。ほかのプロバイダーはディレクトリを設定できないため、ディレクトリを指定したサーバーは使われません。",
+    "エージェントと接続テストは、ここでサーバーを起動します。空のままにすると、すべてのプロバイダーにこのサーバーを渡します。一部のプロバイダーはディレクトリを設定できないため、ディレクトリを指定したサーバーは使われません。",
   "mcp.panel.endpointTitle": "エンドポイント",
   "mcp.panel.endpointDescription": "すべてのプロバイダーが HTTP MCP サーバーを使えます。",
   "mcp.panel.serverUrl": "サーバー URL",

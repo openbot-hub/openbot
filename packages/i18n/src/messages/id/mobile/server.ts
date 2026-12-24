@@ -1958,7 +1958,7 @@ export const messages = {
   "mobile.server.mcp.stdioDescription": "Server menjalankan perintah ini di komputer server.",
   "mobile.server.mcp.httpDescription": "Semua penyedia dapat menggunakan server MCP HTTP.",
   "mobile.server.mcp.providerLimit":
-    "Hanya Claude dan Codex. Penyedia lain tidak mendapat akses ke server yang menentukan direktori kerja.",
+    "Sebagian penyedia tidak mendapat server ini karena tidak dapat menjalankannya di direktori kerja.",
   "mobile.server.mcp.command": "Perintah",
   "mobile.server.mcp.commandHint": "Hanya nama program. Masukkan setiap kata setelahnya di bagian Argumen.",
   "mobile.server.mcp.arguments": "Argumen",

@@ -331,6 +331,21 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     return held?.child.imageInput?.(held.sessionId) === true;
   };
 
+  readonly callRelayedMcpTool: NonNullable<AgentClient["callRelayedMcpTool"]> = (
+    externalThreadId,
+    config,
+    tool,
+    args,
+  ) => {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.callRelayedMcpTool?.(held.sessionId, config, tool, args) ?? Effect.succeed(null);
+  };
+
+  readonly relaysMcpServer: NonNullable<AgentClient["relaysMcpServer"]> = (externalThreadId, config) => {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.relaysMcpServer?.(held.sessionId, config) === true;
+  };
+
   readonly catalogAsMcpTools = (model: string): boolean =>
     this.#flavorOf(customAgentIdOfModel(model))?.catalogAsMcpTools === true;
 

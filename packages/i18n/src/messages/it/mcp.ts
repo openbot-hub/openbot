@@ -52,7 +52,7 @@ export const messages = {
   "mcp.status.didNotStart": "Non partito",
   "mcp.status.unreachable": "Non raggiungibile",
   "mcp.server.providerLimitNote":
-    "Solo Claude e Codex: un server con una cartella di lavoro non viene fornito agli altri provider.",
+    "Alcuni provider non ricevono questo server, perché non possono avviarlo in una cartella di lavoro.",
   "mcp.server.runtimeDownloading":
     "Download del runtime con cui si avvia un server STDIO. Alcuni potrebbero non avviarsi finché non finisce.",
   "mcp.server.runtimeDownloadingProgress":
@@ -90,7 +90,7 @@ export const messages = {
   "mcp.panel.removePassthroughVariable": "Rimuovi variabile passata {position}",
   "mcp.panel.workingDirectory": "Directory di lavoro",
   "mcp.panel.workingDirectoryDescription":
-    "Gli agenti Claude e Codex e il test di connessione avviano il server qui. Lasciala vuota per dare questo server a ogni provider: gli altri provider non possono impostare una cartella, quindi saltano un server che ne indica una.",
+    "Gli agenti e il test di connessione avviano il server qui. Lasciala vuota per dare questo server a ogni provider: alcuni provider non possono impostare una cartella, quindi saltano un server che ne indica una.",
   "mcp.panel.endpointTitle": "Endpoint",
   "mcp.panel.endpointDescription": "Tutti i provider possono usare un server MCP HTTP.",
   "mcp.panel.serverUrl": "Indirizzo del server",
