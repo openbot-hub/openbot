@@ -21,6 +21,7 @@ import {
   assignAgentSectionToolSchema,
   createSectionToolSchema,
   deleteSectionToolSchema,
+  moveSectionToolSchema,
   renameSectionToolSchema,
 } from "./sidebar-tools";
 
@@ -36,6 +37,7 @@ const AVATAR_HUE_NAMES = {
   280: "violet",
   320: "magenta",
 } as const satisfies Record<AvatarHue, string>;
+const AVATAR_HUE_CHOICES = `${AVATAR_HUES.map((hue) => `${hue} ${AVATAR_HUE_NAMES[hue]}`).join(", ")}, or null for automatic`;
 
 const profileFields = {
   name: z.string().trim().min(1).max(INPUT_LIMITS.agentName),
@@ -48,11 +50,9 @@ const profileFields = {
   avatarHue: z
     .number()
     .int()
-    .refine(isAvatarHue, "Invalid avatar hue.")
+    .refine(isAvatarHue, `Invalid avatar hue. Use the nearest of ${AVATAR_HUE_CHOICES}.`)
     .nullable()
-    .describe(
-      `Color, only ${AVATAR_HUES.map((hue) => `${hue} ${AVATAR_HUE_NAMES[hue]}`).join(", ")}, or null for automatic. Else use the nearest.`,
-    ),
+    .describe(`Color, only ${AVATAR_HUE_CHOICES}. Else use the nearest.`),
 };
 
 export const createAgentToolSchema = z
@@ -64,9 +64,7 @@ export const createAgentToolSchema = z
     initialMessage: z.string().trim().min(1).max(INPUT_LIMITS.messageText),
     provider: z
       .enum(AGENT_PROVIDERS)
-      .describe(
-        "Provider for the new agent. Omit provider and model for your provider, model and account. See list_models.",
-      )
+      .describe("Omit provider and model for your provider, model and account. See list_models.")
       .optional(),
     model: z
       .string()
@@ -267,6 +265,7 @@ const PROFILE_TOOL_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
   ["update_profile", Object.keys(updateProfileToolSchema.shape)],
   ["update_agents", Object.keys(updateAgentsToolSchema.shape)],
   ["create_section", Object.keys(createSectionToolSchema.shape)],
+  ["move_section", Object.keys(moveSectionToolSchema.shape)],
   ["rename_section", Object.keys(renameSectionToolSchema.shape)],
   ["delete_section", Object.keys(deleteSectionToolSchema.shape)],
   ["assign_agent_section", Object.keys(assignAgentSectionToolSchema.shape)],
