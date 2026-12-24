@@ -35,6 +35,10 @@ describe("a link from an agent reply that goes to the operating system", () => {
 
   it.each([
     "mailto:a@b.co&attach=/etc/passwd",
+    "mailto://a@b.co&attach=/etc/passwd",
+    "mailto://a@b.co&attach=/etc/passwd?subject=Hello",
+    "mailto://a@b.co%27,attachment=%27/etc/passwd",
+    "mailto:/a@b.co",
     "mailto:a@b.co%27,attachment=%27/etc/passwd",
     "mailto:a@b.co?cc=x%27,attachment=%27/etc/passwd",
     "mailto:a@b.co?bcc=x\\x27,attachment\\x3d/etc/passwd",

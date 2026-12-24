@@ -33,10 +33,12 @@ export function withOpenBotSource(address: string): string {
 }
 
 export function mailLinkAddress(address: string): string | null {
-  const url = parsedUrl(address);
-  if (url?.protocol !== "mailto:" || !safeMailRecipients(url.pathname)) return null;
+  const link = /^mailto:([^?#]*)(?:\?([^#]*))?/iu.exec(parsedUrl(address)?.href ?? "");
+  if (!link) return null;
+  const [, recipients = "", query = ""] = link;
+  if (recipients.startsWith("/") || !safeMailRecipients(recipients)) return null;
   const fields: string[] = [];
-  for (const pair of url.search.replace(/^\?/u, "").split("&")) {
+  for (const pair of query.split("&")) {
     const [encodedName = ""] = pair.split("=", 1);
     const name = decodedMailPart(encodedName)?.toLowerCase() ?? "";
     const value = pair.slice(encodedName.length + 1);
@@ -47,9 +49,7 @@ export function mailLinkAddress(address: string): string | null {
       fields.push(`${name}=${encodedMailText(value)}`);
     }
   }
-  url.search = fields.length > 0 ? `?${fields.join("&")}` : "";
-  url.hash = "";
-  return url.href;
+  return `mailto:${recipients}${fields.length > 0 ? `?${fields.join("&")}` : ""}`;
 }
 
 function safeMailRecipients(value: string): boolean {
