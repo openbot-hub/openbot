@@ -3231,6 +3231,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         poolModel: (provider, model) => this.poolModel(provider, model),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
+        accountUsage: () =>
+          this.getUsage().pipe(
+            Effect.map((usage) => ({ usage, statuses: this.getStatus().providers ?? [] })),
+            toToolOperationFailed,
+          ),
         customEndpoints: () =>
           credentials.customProviders().map((endpoint) => {
             const provider = endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS;

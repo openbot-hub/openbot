@@ -423,6 +423,7 @@ import { ToolOperationFailed, toolStep, toToolOperationFailed } from "./tool-ope
 import type { AgentBrowserHost } from "./turn-lifecycle";
 import { unknownAgentMessage } from "./unknown-agent";
 import { handleUpdateAgentsTool } from "./update-agents-tool";
+import { READ_USAGE_TOOL, readUsageToolSchema, type UsageToolRequest, usageToolPayload } from "./usage-tool";
 import { READ_VIDEO_DEFAULT_FRAMES, readVideoToolSchema, type VideoReaderHost } from "./video-reader";
 import { visualPageText } from "./visual-page-text";
 import type { WebhookRoutineRequester } from "./webhook-routine-tool";
@@ -688,6 +689,7 @@ export interface OpenBotToolRouterHooks {
   poolModel?(provider: AgentProvider, model: string): AgentModelOption | undefined;
   providerAccounts: ProviderAccountRows;
   providerStatuses(): readonly ProviderStatusRow[];
+  accountUsage(): Effect.Effect<Pick<UsageToolRequest, "usage" | "statuses">, ToolOperationFailed>;
   customEndpoints(): readonly ListedCustomEndpoint[];
   preferredProvider(): AgentProvider;
   createAgent(
@@ -1534,6 +1536,7 @@ export class OpenBotToolRouter {
               isDataTool(tool) ||
               tool.startsWith("channel_") ||
               tool === "list_channels" ||
+              tool === READ_USAGE_TOOL ||
               tool === "attach_files_to_response" ||
               tool === "read_image" ||
               tool === "read_document" ||
@@ -3395,6 +3398,23 @@ export class OpenBotToolRouter {
       return { success: true, contentItems: [{ type: "inputText", text: redactText(JSON.stringify(payload)) }] };
     }
 
+    if (params.tool === READ_USAGE_TOOL) {
+      readUsageToolSchema.parse(params.arguments ?? {});
+      if (
+        this.#messaging.store.linkForThread(executionThreadId) ||
+        this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId)
+      )
+        return openBotToolFailure("read_usage does not work in an external chat. Ask the user in OpenBot.");
+      const reader = this.#store.get(senderAgentId);
+      if (!reader) throw new Error("The calling agent no longer exists.");
+      const payload = usageToolPayload({
+        ...(yield* this.#hooks.accountUsage()),
+        reader,
+        onlyAccountsOf: this.#usageReadersAgents(senderAgentId, params.turnId, executionThreadId),
+      });
+      return { success: true, contentItems: [{ type: "inputText", text: redactText(JSON.stringify(payload)) }] };
+    }
+
     if (params.tool === ANSWER_TEAMMATE_QUESTION_TOOL) {
       const requesterIds = this.#memberRequesters(senderAgentId, params.turnId);
       return yield* this.#teammateQuestions.answer(params, senderAgentId, (agentId) =>
@@ -4886,6 +4906,17 @@ export class OpenBotToolRouter {
             agentAccessRank("chat"),
         ),
     );
+  }
+
+  #usageReadersAgents(agentId: string, turnId: string, threadId: string): AgentSummary[] | null {
+    const channelId = this.#channels.store.channelForThread(threadId);
+    if (channelId) {
+      const members = new Set(this.#channels.store.get(channelId).members.map((member) => member.agentId));
+      return this.#hooks.listAgents().filter((agent) => agent.id === agentId || members.has(agent.id));
+    }
+    const memberIds = this.#memberRequesters(agentId, turnId);
+    if (memberIds.every((personId) => this.#personCanAdminister(personId))) return null;
+    return this.#reachableAgents(agentId, memberIds);
   }
 
   #turnMemberAccess(agentId: string, turnId: string): WorkflowMemberAccess | null {

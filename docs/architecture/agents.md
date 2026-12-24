@@ -2582,7 +2582,13 @@ most. `create_agent` and `update_profile` still accept each catalog model, and a
 error names the same short list. A provider
 that can hold more than one account also lists its accounts, with the provider's own sign-in
 (`default`) first: the id, the name the user gave it (or null), and the state. It never lists the
-account email, credentials or account folders. `update_profile` takes the
+account email, credentials or account folders. The read-only `openbot.read_usage` returns the plan usage
+that the usage rail shows, from the same paced reads (`AgentService.getUsage`): for each account, the
+percent left and the reset time of each window. An account with no reading is `unavailable`, and a
+connected provider with no reading is in `notReported`. A turn that a member who is not an admin asked for, and each
+channel turn, gets no money amounts and no account labels, and only the accounts that the agents in
+reach use (`agent-account-use.ts`, the rule of `member-account-usage-v1`). It is off in external chats.
+`update_profile` takes the
 agent's `providerAccountId` and its `backupModels` (`automatic` and an `order` of provider, model,
 account and an optional reasoning effort), the same choices that the settings page offers. OpenBot checks each backup model and
 account against the lists before it writes, and the agent service checks the primary account; an

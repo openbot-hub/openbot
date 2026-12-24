@@ -48,6 +48,14 @@ const HOLD_MARK = "PROFILE-HOLD";
 const MODEL = "gpt-6-luna";
 const OTHER_MODEL = "gpt-6-sol";
 const ACCOUNT_MODEL = "gpt-6.1-sol";
+const MEMBER = { id: "member-remote", name: "Sam" };
+const RESETS_AT = Math.floor(Date.now() / 1_000) + 7_200;
+const OWN_LIMITS = {
+  limitId: "codex",
+  primary: { usedPercent: 38, windowDurationMins: 300, resetsAt: RESETS_AT },
+  secondary: { usedPercent: 55, windowDurationMins: 10_080, resetsAt: RESETS_AT + 86_400 },
+};
+const TEAM_LIMITS = { ...OWN_LIMITS, primary: { ...OWN_LIMITS.primary, usedPercent: 91 } };
 const EXTRA_MODELS = Array.from({ length: 10 }, (_, index) => `gpt-6-extra-${index + 1}`);
 const CATALOG = [
   { model: MODEL, displayName: "GPT-6 Luna" },
@@ -93,7 +101,7 @@ const answer = (message) => {
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? "team-b@example.com" : "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
+    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(TEAM_LIMITS)} : ${JSON.stringify(OWN_LIMITS)}, rateLimitsByLimitId: null } });
     case "model/list": return write({ id: message.id, result: { data: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(ACCOUNT_CATALOG)} : ${JSON.stringify(CATALOG)} } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
@@ -177,7 +185,17 @@ interface ChoiceBody {
   providerAccountId: string;
 }
 
+interface UsageToolAccount {
+  provider: string;
+  providerAccountId: string;
+  label?: string;
+  yours?: boolean;
+  windows?: { window: string; percentLeft: number; resetsAt: string | null }[];
+}
+
 interface ProfileToolBody {
+  accounts?: UsageToolAccount[];
+  notReported?: string[];
   providers?: {
     provider: string;
     models?: { id: string }[];
@@ -286,6 +304,8 @@ const agents = new AgentService({
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   credentials: { ...NO_PROVIDER_CREDENTIALS, customProviders: () => [ENDPOINT] },
   hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
+  personCanAdminister: (personId) => personId !== MEMBER.id,
+  channelRemotePerson: (personId) => personId === MEMBER.id,
 });
 
 const idle = (agentId: string) =>
@@ -298,9 +318,13 @@ async function callTool(
   agentId: string,
   tool: string,
   args: Partial<ProfileToolArgs> | DynamicRecord = {},
+  sender?: typeof MEMBER,
 ) {
   const receipt = await runCauseEffect(
-    agents.sendMessage({ agentId, text: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>` }),
+    agents.sendMessage(
+      { agentId, text: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: tool, ...args })}ARGS>>` },
+      sender,
+    ),
   );
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, `${name}: no delivery`);
@@ -392,6 +416,44 @@ try {
     "A list_models call for another provider leaves the custom endpoints out",
     listed.body?.customProviders === undefined,
     listed.text,
+  );
+
+  const usage = await callTool("read usage", coordinator.id, "read_usage");
+  const [ownUsage, teamUsage] = usage.body?.accounts ?? [];
+  pass(
+    "read_usage gives the percent left and the reset time of each window of the agent's own account",
+    usage.success &&
+      usage.body?.accounts?.length === 2 &&
+      ownUsage?.providerAccountId === "default" &&
+      ownUsage.yours === true &&
+      JSON.stringify(ownUsage.windows) ===
+        JSON.stringify([
+          { window: "5 hours", percentLeft: 62, resetsAt: new Date(RESETS_AT * 1_000).toISOString() },
+          { window: "weekly", percentLeft: 45, resetsAt: new Date((RESETS_AT + 86_400) * 1_000).toISOString() },
+        ]),
+    usage.text,
+  );
+  pass(
+    "read_usage gives the second account with its label and its own reading",
+    teamUsage?.providerAccountId === second.id &&
+      teamUsage.label === "Team B" &&
+      teamUsage.yours === undefined &&
+      teamUsage.windows?.[0]?.percentLeft === 9,
+    usage.text,
+  );
+  pass(
+    "read_usage has no account email or folder",
+    !usage.text.includes("@") && !usage.text.includes(accountsRoot) && !usage.text.includes(home),
+    usage.text,
+  );
+  const memberUsage = await callTool("read usage for a member", coordinator.id, "read_usage", {}, MEMBER);
+  pass(
+    "read_usage for a member leaves out an account that no agent uses",
+    memberUsage.success &&
+      memberUsage.body?.accounts?.length === 1 &&
+      memberUsage.body.accounts[0]?.providerAccountId === "default" &&
+      !memberUsage.text.includes("Team B"),
+    memberUsage.text,
   );
 
   const turnedOffReason =
