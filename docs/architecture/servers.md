@@ -1634,7 +1634,8 @@ to choose a reason: a password manager sync would delay the card.
 The host adds the field only for a client with the capability. A client decodes a present value and
 refuses an unknown one. The secret card on the desktop, the web client and mobile shows one line that
 says why; an older host or client shows the card with no reason. The agent still gets its own
-`vaultSkipped` text in the tool result.
+`vaultSkipped` text in the tool result. When the named login is in the OpenBot Vault and this agent can use
+it, but it is for another site, that text names the site of the login and the site of the field (#38803).
 
 ### Skill events
 

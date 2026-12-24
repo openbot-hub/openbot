@@ -82,6 +82,7 @@ import type { McpFormAnswer } from "../mcp-approval-relay";
 import type { NearPaymentResult, NearWallet } from "../near-wallet";
 import {
   isWebProtocol,
+  OPENBOT_VAULT_LOGIN_PREFIX,
   type PasswordVault,
   type PasswordVaultError,
   type SkippedVaultLogin,
@@ -162,6 +163,8 @@ import {
   mcpElicitationResult,
   mcpToolCallConsent,
   OWNER_DECISION_PROMPT_NOTE,
+  otherSiteLoginNote,
+  otherSiteLoginWaitNote,
   ownerCardWaitingResult,
   promptOptionsProblem,
   promptQuestions,
@@ -177,6 +180,8 @@ import {
   teammateAnswerNote,
   UNANSWERED_QUESTION_NOTE,
   uiBlockPromptResult,
+  unknownLoginNote,
+  unknownLoginWaitNote,
   userMessagePromptResult,
   VAULT_FORM_OPEN_NOTE,
   VAULT_WEBSITE_INVALID,
@@ -4018,6 +4023,12 @@ export class AttentionRegistry {
     );
   }
 
+  #vaultLoginWebsite(loginId: string, agentId: string): string | undefined {
+    if (!loginId.startsWith(OPENBOT_VAULT_LOGIN_PREFIX)) return undefined;
+    const id = loginId.slice(OPENBOT_VAULT_LOGIN_PREFIX.length);
+    return this.#vaultItems?.listForAgent(agentId).logins.find((login) => login.id === id)?.website;
+  }
+
   readonly #fillFromVault = Effect.fn("AttentionRegistry.fillFromVault")(function* (
     this: AttentionRegistry,
     requestId: RequestId,
@@ -4135,12 +4146,21 @@ export class AttentionRegistry {
         login.several ? { card: "login-choice" } : {},
       );
     if (login.unknown) {
-      waitNote("unavailable");
-      return skip(
-        "unknown-login",
-        `no saved login for this site has the id ${login.loginId}. Call list_logins and give the id of a login exactly as list_logins shows it, with its prefix, for example openbot:.`,
-        { loginId: login.loginId, ...(login.otherLogins ? { card: "login-choice" } : {}) },
-      );
+      const card: { card?: BrowserVaultSkipReason } = login.otherLogins ? { card: "login-choice" } : {};
+      const website = this.#vaultLoginWebsite(login.loginId, agentId);
+      if (website !== undefined) {
+        const otherSite = { website, fieldSite: request.origin };
+        pending.vaultWaitNote = otherSiteLoginWaitNote(login.loginId, otherSite);
+        return skip("other-site-login", otherSiteLoginNote(login.loginId, otherSite), {
+          loginId: login.loginId,
+          ...card,
+        });
+      }
+      pending.vaultWaitNote = unknownLoginWaitNote(login.loginId, request.origin);
+      return skip("unknown-login", unknownLoginNote(login.loginId, request.origin), {
+        loginId: login.loginId,
+        ...card,
+      });
     }
     if (!login.secret) {
       waitNote(login.listUnread ? "unreadable" : kind === "password" ? "no-password" : "no-authenticator-key");
