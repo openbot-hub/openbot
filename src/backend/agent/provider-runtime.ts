@@ -1006,7 +1006,7 @@ export class ProviderRuntime implements ProviderPort {
       this.#cliSources.set(provider, cli);
       const offeredCopy =
         passedOver ??
-        (cliProvider === "opencode" && this.#installedChosen.has(cliProvider) && unusedCopyVersion
+        (cliProvider === "opencode" && unusedCopyVersion
           ? { source: "managed" as const, version: unusedCopyVersion }
           : null);
       if (offeredCopy) this.#passedOverClis.set(provider, offeredCopy);
