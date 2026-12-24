@@ -1218,17 +1218,17 @@ export class AgentTasks implements TaskLanes {
     taskId: string,
   ): Effect.fn.Return<void> {
     const task = this.#store.task(taskId);
-    if (
-      !task ||
-      task.closedAt !== null ||
-      this.#mailbox.taskAwaitsTeammate(task.agentId, taskId) ||
-      this.#requestsLeft(task).length === 0
-    )
-      return;
+    if (!task || !this.reportsLostWork(taskId)) return;
     this.#store.setOutcome(taskId, "interrupted");
     this.changed(task.agentId);
     yield* this.releaseHeldRequests(task);
   });
+
+  reportsLostWork(taskId: string): boolean {
+    const task = this.#store.task(taskId);
+    if (!task || task.closedAt !== null || this.#mailbox.taskAwaitsTeammate(task.agentId, taskId)) return false;
+    return this.#requestsLeft(task).length > 0;
+  }
 
   #requestsLeft(task: AgentThreadRecord): string[] {
     return this.#mailbox.requestsLeftByTask(task.agentId, task.taskId).filter((requestId) => {

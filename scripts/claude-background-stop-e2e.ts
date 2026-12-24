@@ -97,7 +97,10 @@ process.stdin.on("data", (chunk) => {
         }
       }
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
-    } else if (message.type === "user") turn(line);
+    } else if (message.type === "user") {
+      log({ event: "user", line });
+      turn(line);
+    }
   }
 });
 process.stdin.on("end", () => exit("stdin"));
@@ -228,7 +231,8 @@ async function waitFor<T>(
 
 interface ProcessEntry {
   pid: number;
-  event: "start" | "exit" | "stop-task";
+  event: "start" | "exit" | "stop-task" | "user";
+  line?: string;
   resume?: string | null;
   sessionId?: string;
   taskId?: string;
@@ -328,6 +332,11 @@ try {
   assert.equal(status, "completed", mailbox.getDelivery(deliveryId)?.delivery.error ?? status);
   step("the next message resumes the same session", () => {
     assert.equal(starts().at(-1)?.resume, stuck.process.sessionId);
+  });
+  step("the next message does not report work that the user stopped", () => {
+    const line = entries().find((entry) => entry.event === "user" && entry.line?.includes("Go on."))?.line;
+    assert.ok(line, "The stand-in got no next message.");
+    assert.ok(!line.includes("openbot_lost_background_work"), line);
   });
   report.passed = report.steps.every((entry) => entry.passed);
 } catch (error) {
