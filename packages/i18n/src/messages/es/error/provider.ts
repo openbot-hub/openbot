@@ -212,7 +212,7 @@ export const messages = {
   "error.provider.stoppedBeforeStart":
     "{provider} se detuvo antes de que empezara este mensaje. Envía el mensaje de nuevo.",
   "error.provider.taskStartFailed":
-    "{provider} no pudo empezar esta tarea. Vuelve a intentarlo. Si falla otra vez, abre Proveedores en el ordenador que ejecuta OpenBot, selecciona {provider} y haz clic en Reiniciar.",
+    "{provider} no pudo empezar esta tarea. Vuelve a intentarlo o reinicia {provider} en Proveedores.",
   "error.provider.taskTurnEnded": "{provider} se detuvo antes de terminar esta tarea. Vuelve a intentarlo.",
   "error.provider.sessionStartTimedOut":
     "{provider} no abrió un chat nuevo a tiempo, así que este mensaje no empezó. En el ordenador que ejecuta OpenBot, abre Proveedores, selecciona {provider} y haz clic en Reiniciar. Luego vuelve a intentarlo.",

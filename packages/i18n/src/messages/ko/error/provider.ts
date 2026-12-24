@@ -206,7 +206,7 @@ export const messages = {
   "error.provider.stoppedBeforeStart":
     "이 메시지가 시작되기 전에 {provider}이(가) 멈췄어요. 메시지를 다시 보내 주세요.",
   "error.provider.taskStartFailed":
-    "{provider}이(가) 이 작업을 시작하지 못했어요. 다시 시도해 주세요. 또 실패하면 OpenBot을 실행하는 컴퓨터에서 제공자를 열고 {provider}을(를) 선택한 다음 다시 시작을 클릭하세요.",
+    "{provider}이(가) 이 작업을 시작하지 못했어요. 다시 시도하거나 제공자에서 {provider}을(를) 다시 시작하세요.",
   "error.provider.taskTurnEnded": "{provider}이(가) 이 작업을 끝내기 전에 멈췄어요. 다시 시도해 주세요.",
   "error.provider.sessionStartTimedOut":
     "{provider}이(가) 제시간에 새 채팅을 열지 못해서 이 메시지가 시작되지 않았어요. OpenBot을 실행하는 컴퓨터에서 제공자를 열고 {provider}을(를) 선택한 다음 다시 시작을 클릭하세요. 그런 다음 다시 시도해 주세요.",

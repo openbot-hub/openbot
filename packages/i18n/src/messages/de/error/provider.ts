@@ -214,7 +214,7 @@ export const messages = {
   "error.provider.stoppedBeforeStart":
     "{provider} wurde beendet, bevor diese Nachricht gestartet ist. Sende die Nachricht erneut.",
   "error.provider.taskStartFailed":
-    "{provider} konnte diese Aufgabe nicht starten. Versuche es erneut. Wenn es wieder fehlschlägt, öffne auf dem Computer, auf dem OpenBot läuft, Anbieter, wähle {provider} und klicke auf Neu starten.",
+    "{provider} konnte diese Aufgabe nicht starten. Versuche es erneut oder starte {provider} unter Anbieter neu.",
   "error.provider.taskTurnEnded": "{provider} wurde beendet, bevor diese Aufgabe fertig war. Versuche es erneut.",
   "error.provider.sessionStartTimedOut":
     "{provider} hat nicht rechtzeitig einen neuen Chat geöffnet, daher ist diese Nachricht nicht gestartet. Öffne auf dem Computer, auf dem OpenBot läuft, Anbieter, wähle {provider} und klicke auf Neu starten. Versuche es dann erneut.",

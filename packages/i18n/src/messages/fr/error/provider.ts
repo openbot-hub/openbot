@@ -224,7 +224,7 @@ export const messages = {
   "error.provider.stoppedBeforeStart":
     "{provider} s’est arrêté avant le début de ce message. Envoyez de nouveau le message.",
   "error.provider.taskStartFailed":
-    "{provider} n’a pas pu commencer cette tâche. Réessayez. Si l’échec se répète, ouvrez Fournisseurs sur l’ordinateur qui exécute OpenBot, sélectionnez {provider} et cliquez sur Redémarrer.",
+    "{provider} n’a pas pu commencer cette tâche. Réessayez ou redémarrez {provider} dans Fournisseurs.",
   "error.provider.taskTurnEnded": "{provider} s’est arrêté avant de terminer cette tâche. Réessayez.",
   "error.provider.sessionStartTimedOut":
     "{provider} n’a pas ouvert de nouvelle conversation à temps, donc ce message n’a pas commencé. Sur l’ordinateur qui exécute OpenBot, ouvrez Fournisseurs, sélectionnez {provider} et cliquez sur Redémarrer. Puis réessayez.",

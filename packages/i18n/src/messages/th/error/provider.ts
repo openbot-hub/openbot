@@ -181,8 +181,7 @@ export const messages = {
   "error.provider.cliTimedOutRefresh":
     "{provider} ไม่ตอบกลับภายในเวลาที่กำหนด คอมพิวเตอร์อาจทำงานหนักอยู่ รีเฟรชผู้ให้บริการเพื่อลองอีกครั้ง",
   "error.provider.stoppedBeforeStart": "{provider} หยุดก่อนข้อความนี้จะเริ่ม ส่งข้อความอีกครั้ง",
-  "error.provider.taskStartFailed":
-    "{provider} เริ่มงานนี้ไม่ได้ ลองอีกครั้ง หากยังไม่สำเร็จ ให้เปิด “ผู้ให้บริการ” บนคอมพิวเตอร์ที่รัน OpenBot เลือก {provider} แล้วคลิก “รีสตาร์ต”",
+  "error.provider.taskStartFailed": "{provider} เริ่มงานนี้ไม่ได้ ลองอีกครั้ง หรือรีสตาร์ต {provider} ใน “ผู้ให้บริการ”",
   "error.provider.taskTurnEnded": "{provider} หยุดก่อนทำงานนี้เสร็จ ลองอีกครั้ง",
   "error.provider.sessionStartTimedOut":
     "{provider} ไม่ได้เปิดแชทใหม่ภายในเวลาที่กำหนด ข้อความนี้จึงไม่ได้เริ่ม บนคอมพิวเตอร์ที่รัน OpenBot ให้เปิด “ผู้ให้บริการ” เลือก {provider} แล้วคลิก “รีสตาร์ต” จากนั้นลองอีกครั้ง",

@@ -206,7 +206,7 @@ export const messages = {
     "{provider} reageerde niet op tijd. De computer is misschien bezet. Vernieuw de aanbieders om het opnieuw te proberen.",
   "error.provider.stoppedBeforeStart": "{provider} stopte voordat dit bericht begon. Stuur het bericht opnieuw.",
   "error.provider.taskStartFailed":
-    "{provider} kon deze taak niet starten. Probeer het opnieuw. Lukt het weer niet, open dan Aanbieders op de computer waarop OpenBot draait, kies {provider} en klik op Herstarten.",
+    "{provider} kon deze taak niet starten. Probeer het opnieuw of herstart {provider} bij Aanbieders.",
   "error.provider.taskTurnEnded": "{provider} stopte voordat deze taak klaar was. Probeer het opnieuw.",
   "error.provider.sessionStartTimedOut":
     "{provider} opende niet op tijd een nieuwe chat, dus dit bericht is niet begonnen. Open op de computer waarop OpenBot draait Aanbieders, kies {provider} en klik op Herstarten. Probeer het daarna opnieuw.",

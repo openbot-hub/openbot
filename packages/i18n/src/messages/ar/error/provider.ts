@@ -190,7 +190,7 @@ export const messages = {
     "لم يستجب {provider} في الوقت المحدد. قد يكون الحاسوب مشغولًا. حدّث المزوّدين لإعادة المحاولة.",
   "error.provider.stoppedBeforeStart": "توقف {provider} قبل أن تبدأ هذه الرسالة. أرسل الرسالة مرة أخرى.",
   "error.provider.taskStartFailed":
-    "تعذّر على {provider} بدء هذه المهمة. حاول مرة أخرى. إذا فشلت مجددًا، فافتح المزوّدون على الكمبيوتر الذي يشغّل OpenBot، واختر {provider}، وانقر إعادة التشغيل.",
+    "تعذّر على {provider} بدء هذه المهمة. حاول مرة أخرى، أو أعد تشغيل {provider} في المزوّدون.",
   "error.provider.taskTurnEnded": "توقف {provider} قبل أن ينهي هذه المهمة. حاول مرة أخرى.",
   "error.provider.sessionStartTimedOut":
     "لم يفتح {provider} محادثة جديدة في الوقت المحدد، لذلك لم تبدأ هذه الرسالة. على الكمبيوتر الذي يشغّل OpenBot، افتح المزوّدون، واختر {provider}، وانقر إعادة التشغيل. ثم حاول مرة أخرى.",

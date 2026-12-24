@@ -219,7 +219,7 @@ export const messages = {
   "error.provider.stoppedBeforeStart":
     "{provider} si è fermato prima che questo messaggio iniziasse. Invia di nuovo il messaggio.",
   "error.provider.taskStartFailed":
-    "{provider} non è riuscito ad avviare questa attività. Riprova. Se non riesce di nuovo, apri Provider sul computer che esegue OpenBot, seleziona {provider} e fai clic su Riavvia.",
+    "{provider} non è riuscito ad avviare questa attività. Riprova o riavvia {provider} in Provider.",
   "error.provider.taskTurnEnded": "{provider} si è fermato prima di finire questa attività. Riprova.",
   "error.provider.sessionStartTimedOut":
     "{provider} non ha aperto una nuova chat in tempo, quindi questo messaggio non è iniziato. Sul computer che esegue OpenBot, apri Provider, seleziona {provider} e fai clic su Riavvia. Poi riprova.",

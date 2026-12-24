@@ -209,7 +209,7 @@ export const messages = {
     "{provider} tidak merespons tepat waktu. Komputer mungkin sibuk. Segarkan daftar penyedia untuk mencoba lagi.",
   "error.provider.stoppedBeforeStart": "{provider} berhenti sebelum pesan ini mulai diproses. Kirim ulang pesan.",
   "error.provider.taskStartFailed":
-    "{provider} tidak dapat memulai tugas ini. Coba lagi. Jika gagal lagi, buka Penyedia di komputer yang menjalankan OpenBot, pilih {provider}, lalu klik Mulai ulang.",
+    "{provider} tidak dapat memulai tugas ini. Coba lagi, atau mulai ulang {provider} di Penyedia.",
   "error.provider.taskTurnEnded": "{provider} berhenti sebelum menyelesaikan tugas ini. Coba lagi.",
   "error.provider.sessionStartTimedOut":
     "{provider} tidak membuka obrolan baru tepat waktu sehingga pesan ini belum diproses. Di komputer yang menjalankan OpenBot, buka Penyedia, pilih {provider}, lalu klik Mulai ulang. Setelah itu, coba lagi.",

@@ -211,7 +211,7 @@ export const messages = {
     "{provider} não respondeu a tempo. O computador pode estar ocupado. Atualize os provedores para tentar de novo.",
   "error.provider.stoppedBeforeStart": "{provider} parou antes de esta mensagem começar. Envie a mensagem de novo.",
   "error.provider.taskStartFailed":
-    "{provider} não conseguiu iniciar esta tarefa. Tente de novo. Se falhar outra vez, abra Provedores no computador que executa o OpenBot, selecione {provider} e clique em Reiniciar.",
+    "{provider} não conseguiu iniciar esta tarefa. Tente de novo ou reinicie {provider} em Provedores.",
   "error.provider.taskTurnEnded": "{provider} parou antes de terminar esta tarefa. Tente de novo.",
   "error.provider.sessionStartTimedOut":
     "{provider} não abriu um novo chat a tempo, então esta mensagem não começou. No computador que executa o OpenBot, abra Provedores, selecione {provider} e clique em Reiniciar. Depois tente de novo.",
