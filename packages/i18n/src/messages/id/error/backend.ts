@@ -391,6 +391,8 @@ export const messages = {
     "OpenBot tidak dapat menemukan Paper. Instal Paper Desktop di komputer yang menjalankan OpenBot. Jalankan Paper Desktop, buka file, lalu hubungkan lagi. Atau hubungkan aplikasi Paper Cloud, yang berfungsi tanpa Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "Jumlah server MCP yang dapat digunakan agen ini terbatas. Untuk menggunakan server ini, nonaktifkan server MCP yang tidak dibutuhkan agen.",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "Agen dengan izin Hanya ruang kerja tidak dapat memulai server MCP di direktori kerja. Kosongkan direktori kerja server, atau pilih Akses penuh di pengaturan agen.",
   "error.backend.mcpRegistrationRefused":
     "Server masuk belum menerima OpenBot sebagai aplikasi. Penyebabnya bukan akun Anda. Gunakan cara lain untuk terhubung, misalnya server MCP lokal.",
   "error.backend.mcpRegistrationUnavailable":
