@@ -477,7 +477,6 @@ interface AcpTurn {
   heldToolFailures: Map<string, AcpToolCallUpdate>;
   attemptText: boolean;
   retriedAttemptItemId: string | null;
-  retriedAttemptItemIds: Set<string>;
   waitTextItemId: string | null;
   approvedEdits: { id: string; paths: readonly string[] }[];
   approvedEditRuns: Map<string, string>;
@@ -738,9 +737,8 @@ function ownReplyQuiet(turn: AcpTurn): boolean {
   return [...turn.toolItems.values()].every((item) => item.toolKind === "execute");
 }
 
-function didMoreThanThink(turn: AcpTurn): boolean {
-  const isWork = (id: string) => !id.startsWith(`${turn.id}:thought`) && !turn.retriedAttemptItemIds.has(id);
-  return turn.toolNames.size > 0 || turn.messages.some((item) => item.id !== undefined && isWork(item.id));
+function ranTool(turn: AcpTurn): boolean {
+  return [...turn.toolNames.keys()].some((id) => !turn.unshownTools.has(id));
 }
 
 function ignoreEmptyAnswer(turn: AcpTurn, pattern: RegExp | undefined, reply: string): boolean {
@@ -3844,7 +3842,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       heldToolFailures: new Map(),
       attemptText: false,
       retriedAttemptItemId: null,
-      retriedAttemptItemIds: new Set(),
       waitTextItemId: null,
       approvedEdits: [],
       approvedEditRuns: new Map(),
@@ -4220,7 +4217,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       }
       const textToolCallFailure =
         !turn.providerError && !turn.stopped && !turn.answerOptional && response.stopReason === "end_turn"
-          ? (this.#flavor.textToolCallFailure?.(turn.text, didMoreThanThink(turn)) ?? null)
+          ? (this.#flavor.textToolCallFailure?.(turn.text, ranTool(turn)) ?? null)
           : null;
       if (textToolCallFailure !== null) {
         turn.failureCause = "empty_answer";
@@ -5806,7 +5803,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.attemptText = false;
     this.#completeThought(thread, turn);
     const cutItemId = turn.itemId;
-    turn.retriedAttemptItemIds.add(cutItemId);
     this.#completeMessage(thread, turn, "commentary");
     if (turn.messages.some((item) => item.id === cutItemId)) turn.retriedAttemptItemId = cutItemId;
     else this.#showRetryNote(thread, turn);
@@ -5841,7 +5837,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #showRetryNote(thread: AcpThread, turn: AcpTurn): void {
-    turn.retriedAttemptItemIds.add(turn.itemId);
     turn.text = sourceText("status.provider.modelAttemptRetried", { provider: this.#label });
     this.#completeMessage(thread, turn, "commentary");
   }

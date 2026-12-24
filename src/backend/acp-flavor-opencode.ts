@@ -653,9 +653,9 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
     isOpenCodeServerLost(error) ? sourceText("error.provider.opencodeLocalServiceBlocked") : null,
   emptyAnswerFailure: ({ reasoned }) =>
     sourceText(reasoned ? "error.provider.opencodeReasoningWithoutAnswer" : "error.provider.opencodeNoAnswer"),
-  textToolCallFailure: (answer, worked) => {
+  textToolCallFailure: (answer, ranTool) => {
     const reply = withoutLeftoverToolTags(answer);
-    const failed = reply.trim() ? endsWithToolCall(reply) || isJsonToolCall(reply) : answer.trim() !== "" && !worked;
+    const failed = reply.trim() ? endsWithToolCall(reply) || isJsonToolCall(reply) : answer.trim() !== "" && !ranTool;
     return failed ? sourceText("error.provider.opencodeToolCallsAsText") : null;
   },
   withoutLeftoverToolTags,

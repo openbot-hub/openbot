@@ -357,6 +357,36 @@ const TEXT_TOOL_CALL_TURNS: readonly ReplyTurn[] = [
   },
   {
     steps: [
+      "The report is",
+      { sessionUpdate: "tool_call", toolCallId: "cut", title: "write", kind: "edit", status: "pending", rawInput: {} },
+      { sessionUpdate: "session_info_update", _meta: { "opencode/retry": { attempt: 1 } } },
+      "</arg_value></tool_call>",
+    ],
+    streamed: "The report is",
+    shown: [
+      "commentary: The report is",
+      `commentary: ${sourceText("status.provider.modelAttemptRetried", { provider: "OpenCode" })}`,
+    ],
+    status: "failed",
+  },
+  {
+    steps: [
+      {
+        sessionUpdate: "tool_call",
+        toolCallId: "never",
+        title: "write",
+        kind: "edit",
+        status: "pending",
+        rawInput: {},
+      },
+      "</arg_value></tool_call>",
+    ],
+    streamed: "",
+    shown: [],
+    status: "failed",
+  },
+  {
+    steps: [
       "The report is ready.",
       { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Check." } },
       "</tool_call>",
