@@ -231,21 +231,27 @@ const STEP_ADVERB = String.raw`(?:(?:now|just|also)\s+)?`;
 const STEP_DONE = "(?:done|complete|completed|finished|closed)";
 const STEP_QUALIFIERS = String.raw`(?:(?:the|my|this|that|all|every|each|of|first|last|final|remaining|open|current|\d+)\s+)*`;
 const STEP_LIST = String.raw`${STEP_QUALIFIERS}(?:steps?|tasks?|items?|plan|checklist|(?:(?:step|task)\s+)?list)(?:\s+\d+)?`;
-const marksDone = (marked: string) =>
+const WILL_MARK_DONE = [
   new RegExp(
-    String.raw`^${STEP_LEAD}(?:(?:let\s+me|i(?:['’]ll|\s+will|(?:['’]m|\s+am)\s+going\s+to)?)\s+${STEP_ADVERB}mark|i(?:['’]ve|\s+have)?\s+${STEP_ADVERB}marked|(?:i(?:['’]m|\s+am)\s+)?${STEP_ADVERB}marking)\s+${marked}\s+(?:as\s+)?${STEP_DONE}(?:\s+now)?$`,
+    String.raw`^${STEP_LEAD}(?:let\s+me|i(?:['’]ll|\s+will|(?:['’]m|\s+am)\s+going\s+to))\s+${STEP_ADVERB}mark\s+.{1,80}?\s+(?:as\s+)?${STEP_DONE}(?:\s+now)?$`,
     "iu",
-  );
-const ptMarksDone = (marked: string) =>
-  new RegExp(
-    String.raw`^(?:agora\s+)?(?:(?:vou|deixe-me|deixa\s+eu)\s+(?:agora\s+)?marcar|marquei|marcando)\s+${marked}\s+como\s+(?:conclu[ií]d|feit|complet)[ao]s?$`,
-    "iu",
-  );
-const MARKS_STEP_DONE = [
-  marksDone(String.raw`${STEP_QUALIFIERS}steps?(?:\s+\d+)?`),
-  ptMarksDone(String.raw`(?:(?:[ao]s?|tod[ao]s?|últim[ao]s?|primeir[ao]|\d+)\s+)*(?:etapas?|passos?)(?:\s+\d+)?`),
+  ),
+  /^(?:agora\s+)?(?:vou|deixe-me|deixa\s+eu)\s+(?:agora\s+)?marcar\s+.{1,80}?\s+como\s+(?:conclu[ií]d|feit|complet)[ao]s?$/iu,
 ];
-const MARKS_DONE = [marksDone(".{1,80}?"), ptMarksDone(".{1,80}?")];
+const markedDone = (marked: string) =>
+  new RegExp(
+    String.raw`^${STEP_LEAD}(?:i(?:['’]ve|\s+have)?\s+${STEP_ADVERB}marked|(?:i(?:['’]m|\s+am)\s+)?${STEP_ADVERB}marking)\s+${marked}\s+(?:as\s+)?${STEP_DONE}(?:\s+now)?$`,
+    "iu",
+  );
+const ptMarkedDone = (marked: string) =>
+  new RegExp(
+    String.raw`^(?:agora\s+)?(?:marquei|marcando)\s+${marked}\s+como\s+(?:conclu[ií]d|feit|complet)[ao]s?$`,
+    "iu",
+  );
+const MARKED_STEP_DONE = [
+  markedDone(String.raw`${STEP_QUALIFIERS}steps?(?:\s+\d+)?`),
+  ptMarkedDone(String.raw`(?:(?:[ao]s?|tod[ao]s?|últim[ao]s?|primeir[ao]|\d+)\s+)*(?:etapas?|passos?)(?:\s+\d+)?`),
+];
 const CLOSES_STEP_LIST = new RegExp(
   String.raw`^${STEP_LEAD}(?:(?:let\s+me|i(?:['’](?:ll|ve)|\s+(?:will|have))?)\s+)?${STEP_ADVERB}(?:clos|updat|complet|finish)(?:e|ed|ing)?\s+${STEP_LIST}$`,
   "iu",
@@ -255,7 +261,14 @@ const STEP_LIST_IS_DONE = new RegExp(
   "iu",
 );
 
-const CLOSING_SENTENCES = [...MARKS_DONE, CLOSES_STEP_LIST, STEP_LIST_IS_DONE];
+const CLOSING_SENTENCES = [...WILL_MARK_DONE, ...MARKED_STEP_DONE];
+const STEP_LIST_SENTENCES = [
+  ...WILL_MARK_DONE,
+  markedDone(".{1,80}?"),
+  ptMarkedDone(".{1,80}?"),
+  CLOSES_STEP_LIST,
+  STEP_LIST_IS_DONE,
+];
 
 export function onlyClosesSteps(text: string, onlyUpdatedStepList: boolean): boolean {
   const clauses = answerClauses(text).filter((clause) => !ACKNOWLEDGES.test(clause));
@@ -264,7 +277,7 @@ export function onlyClosesSteps(text: string, onlyUpdatedStepList: boolean): boo
     clauses.every(
       (clause) =>
         announcesStep(clause) ||
-        (onlyUpdatedStepList ? CLOSING_SENTENCES : MARKS_STEP_DONE).some((pattern) => pattern.test(clause)),
+        (onlyUpdatedStepList ? STEP_LIST_SENTENCES : CLOSING_SENTENCES).some((pattern) => pattern.test(clause)),
     )
   );
 }

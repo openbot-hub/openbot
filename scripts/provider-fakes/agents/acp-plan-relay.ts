@@ -57,7 +57,7 @@ const readers = new Map<string, { kind: string; part: number }>();
 
 const STEP_LIST_TEXTS: Readonly<Record<string, string>> = {
   CLOSEDSTEPS: "All steps are done.",
-  CLOSEDWORKEDSTEPS: "I will mark the last step as done.",
+  CLOSEDWORKEDSTEPS: "I will mark it as done.",
   WORKEDSTEPS: "I marked OPS-12 as done.",
   RESULTSTEPS: "The plan was updated on 3 May.",
 };
