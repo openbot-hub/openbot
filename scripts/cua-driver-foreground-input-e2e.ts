@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import { connect, type Socket } from "node:net";
+import { connect, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Readable } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { CuaDriverActionTap } from "../src/main/cua-driver-action-tap";
@@ -34,6 +35,13 @@ app.whenReady().then(async () => {
 });
 `;
 
+interface MacosCall {
+  name: string;
+  sent: DynamicRecord;
+  reaches: DynamicRecord | null;
+  locked?: boolean;
+}
+
 interface Report {
   display: string;
   driver: string;
@@ -45,12 +53,67 @@ interface Report {
     mode: unknown;
     path: unknown;
     ok: unknown;
-    typed: string;
+    typed: string | null;
     answer: string;
   }[];
   masterDevices: string[];
+  macos: (Pick<MacosCall, "name" | "sent" | "locked"> & { reached: unknown; code: unknown; picture: boolean })[];
   passed: boolean;
 }
+
+const BACKGROUND = { delivery_mode: "background" };
+const IN_FRONT = { delivery_mode: "foreground" };
+const MAC_WINDOW = { pid: 1, window_id: 2 };
+const MAC_POINT = { x: 3, y: 4 };
+const DESKTOP_POINT = { scope: "desktop", ...MAC_POINT };
+const DESKTOP_TARGET = { target: { kind: "desktop", display_id: "primary" }, ...MAC_POINT };
+const DESKTOP_FRAME = { coordinate_frame: "desktop", ...MAC_POINT };
+const WINDOW_TARGET = { target: { kind: "window", ...MAC_WINDOW }, ...MAC_POINT };
+const EXISTING_PROFILE = { ...MAC_WINDOW, strategy: { type: "existing_profile" } };
+const DESKTOP_STEPS = {
+  steps: [{ tool: "click", args: DESKTOP_POINT }, { scroll: DESKTOP_POINT }, { click: DESKTOP_TARGET }],
+};
+const MIXED_STEPS = { steps: [{ tool: "click", args: MAC_WINDOW }, { click: DESKTOP_POINT }] };
+const MAC_PICTURE = { type: "image", data: "", mimeType: "image/png" };
+const MACOS_CALLS: MacosCall[] = [
+  { name: "click", sent: { element_token: "s:1" }, reaches: { element_token: "s:1", ...IN_FRONT } },
+  { name: "click", sent: { ...MAC_WINDOW, ...BACKGROUND }, reaches: { ...MAC_WINDOW, ...IN_FRONT } },
+  { name: "press_key", sent: { ...MAC_WINDOW, key: "tab" }, reaches: { ...MAC_WINDOW, key: "tab", ...IN_FRONT } },
+  {
+    name: "click",
+    sent: { ...DESKTOP_POINT, ...MAC_WINDOW },
+    reaches: { ...DESKTOP_POINT, ...MAC_WINDOW, ...IN_FRONT },
+  },
+  { name: "click", sent: DESKTOP_POINT, reaches: DESKTOP_POINT },
+  { name: "click", sent: DESKTOP_TARGET, reaches: DESKTOP_TARGET },
+  { name: "click", sent: DESKTOP_FRAME, reaches: DESKTOP_FRAME },
+  {
+    name: "click",
+    sent: { ...DESKTOP_TARGET, element_token: "s:1" },
+    reaches: { ...DESKTOP_TARGET, element_token: "s:1", ...IN_FRONT },
+  },
+  {
+    name: "click",
+    sent: { ...DESKTOP_TARGET, ...MAC_WINDOW },
+    reaches: { ...DESKTOP_TARGET, ...MAC_WINDOW, ...IN_FRONT },
+  },
+  { name: "click", sent: WINDOW_TARGET, reaches: { ...WINDOW_TARGET, ...IN_FRONT } },
+  {
+    name: "click",
+    sent: { ...WINDOW_TARGET, scope: "desktop" },
+    reaches: { ...WINDOW_TARGET, scope: "desktop", ...IN_FRONT },
+  },
+  { name: "run_steps", sent: DESKTOP_STEPS, reaches: DESKTOP_STEPS },
+  { name: "run_steps", sent: MIXED_STEPS, reaches: { ...MIXED_STEPS, ...IN_FRONT } },
+  { name: "browser_prepare", sent: EXISTING_PROFILE, reaches: EXISTING_PROFILE },
+  {
+    name: "browser_prepare",
+    sent: { ...EXISTING_PROFILE, ...IN_FRONT },
+    reaches: { ...EXISTING_PROFILE, ...IN_FRONT },
+  },
+  { name: "browser_click", sent: { ref: "e1" }, reaches: { ref: "e1" } },
+  { name: "set_value", sent: { ...MAC_WINDOW, value: "a" }, reaches: { ...MAC_WINDOW, value: "a" } },
+];
 
 function waitFor<T>(read: () => T | null, what: string): Promise<T> {
   return new Promise((done, fail) => {
@@ -142,6 +205,84 @@ function deliveryOf(answer: DynamicRecord): { mode: unknown; path: unknown } {
   return { mode: delivery.mode ?? content.delivery_mode ?? null, path: delivery.path ?? content.path ?? null };
 }
 
+const LOCKED_KEY = { ...MAC_WINDOW, key: "tab", locked_input: true };
+const LOCKED_STEPS = {
+  steps: [{ press_key: LOCKED_KEY }, { tool: "type_text", args: { text: "a", locked_input: true } }],
+};
+const LOCKED_SHORTCUT = { ...LOCKED_KEY, key: "s", modifiers: ["cmd"] };
+const READ_STEP = { get_window_state: MAC_WINDOW };
+const LOCKED_STEP_AND_READ = { steps: [{ press_key: LOCKED_KEY }, READ_STEP] };
+const SOME_LOCKED_STEPS = { steps: [{ press_key: LOCKED_KEY }, { tool: "click", args: MAC_WINDOW }] };
+const LOCKED_MACOS_CALLS = [
+  { name: "click", sent: MAC_WINDOW, reaches: null },
+  { name: "type_text", sent: { ...MAC_WINDOW, text: "a" }, reaches: null },
+  { name: "press_key", sent: { ...MAC_WINDOW, key: "s", modifiers: ["cmd"] }, reaches: null },
+  { name: "run_steps", sent: SOME_LOCKED_STEPS, reaches: null },
+  { name: "press_key", sent: LOCKED_KEY, reaches: LOCKED_KEY },
+  { name: "press_key", sent: LOCKED_SHORTCUT, reaches: LOCKED_SHORTCUT },
+  { name: "run_steps", sent: LOCKED_STEPS, reaches: LOCKED_STEPS },
+  { name: "run_steps", sent: LOCKED_STEP_AND_READ, reaches: LOCKED_STEP_AND_READ },
+  { name: "run_steps", sent: { steps: [READ_STEP] }, reaches: { steps: [READ_STEP] } },
+  { name: "run_steps", sent: { steps: [{ press: MAC_WINDOW }, READ_STEP] }, reaches: null },
+  { name: "click", sent: DESKTOP_POINT, reaches: DESKTOP_POINT },
+  { name: "get_window_state", sent: MAC_WINDOW, reaches: MAC_WINDOW },
+].map((call): MacosCall => ({ ...call, locked: true }));
+
+async function macosCalls(work: string): Promise<Report["macos"]> {
+  const calls: Report["macos"] = [];
+  let reached: unknown = null;
+  let locked = false;
+  const tools = [...new Set(MACOS_CALLS.map((call) => call.name))].map((name) => ({
+    name,
+    input_schema: { properties: name === "set_value" ? { value: {} } : { delivery_mode: {} } },
+  }));
+  const driver = createServer((socket) => {
+    onLines(socket, (line) => {
+      const request = JSON.parse(line);
+      if (request.method === "call") reached = request.args;
+      const result = request.method === "list" ? { tools } : { content: [MAC_PICTURE] };
+      socket.write(`${JSON.stringify({ ok: true, result })}\n`);
+    });
+  });
+  const upstream = join(work, "mac-driver.sock");
+  const address = join(work, "mac-tap.sock");
+  const tap = new CuaDriverActionTap(Date.now, undefined, null, true, "darwin", () => locked);
+  let client: LineClient | null = null;
+  try {
+    await new Promise<void>((done) => driver.listen(upstream, done));
+    await Effect.runPromise(tap.listen({ upstream, tap: address }));
+    client = new LineClient(address);
+    await client.request({ method: "list" });
+    for (const { reaches: _, ...call } of [...MACOS_CALLS, ...LOCKED_MACOS_CALLS]) {
+      locked = call.locked === true;
+      reached = null;
+      const answer = await client.request({ method: "call", name: call.name, args: call.sent });
+      const content = isDynamicRecord(answer.result) ? answer.result.content : null;
+      const code = structured(answer).code ?? null;
+      const picture = Array.isArray(content) && content.some((item) => isDynamicRecord(item) && item.type === "image");
+      calls.push({ ...call, reached, code, picture });
+    }
+  } finally {
+    client?.close();
+    await Effect.runPromise(tap.close());
+    driver.close();
+  }
+  return calls;
+}
+
+async function probeWindow(client: LineClient): Promise<DynamicRecord> {
+  const deadline = Date.now() + DEADLINE_MS;
+  while (Date.now() < deadline) {
+    const { windows } = structured(await client.request({ method: "call", name: "list_windows", args: {} }));
+    const window = (Array.isArray(windows) ? windows : []).find(
+      (entry) => isDynamicRecord(entry) && entry.title === WINDOW_TITLE,
+    );
+    if (isDynamicRecord(window)) return window;
+    await sleep(100);
+  }
+  throw new Error("Timed out: the driver did not list the probe window.");
+}
+
 async function main(): Promise<void> {
   assert.equal(process.platform, "linux", "This check runs on Linux only.");
   assert.ok(existsSync(DRIVER), `Install the driver first with bun run prepare:cua-driver (${DRIVER}).`);
@@ -156,10 +297,23 @@ async function main(): Promise<void> {
     deliveryModeTools: [],
     calls: [],
     masterDevices: [],
+    macos: [],
     passed: false,
   };
+  const unlistedTap = new CuaDriverActionTap(Date.now, undefined, null, true);
   let client: LineClient | null = null;
+  let unlistedClient: LineClient | null = null;
   try {
+    report.macos = await macosCalls(work);
+    assert.deepEqual(
+      report.macos.map(({ reached, code, picture }) => ({ reached, code, picture })),
+      [...MACOS_CALLS, ...LOCKED_MACOS_CALLS].map(({ reaches }) => ({
+        reached: reaches,
+        code: reaches ? null : "screen_locked",
+        picture: reaches !== null,
+      })),
+      "On macOS, only window input goes to the foreground, and a locked Mac gets no window input.",
+    );
     const display = await startXvfb(children);
     report.display = display;
     const { WAYLAND_DISPLAY: _wayland, ELECTRON_RUN_AS_NODE: _electronAsNode, ...inherited } = process.env;
@@ -179,7 +333,7 @@ async function main(): Promise<void> {
       stdio: ["ignore", "pipe", "ignore"],
     });
     children.push(probe);
-    let typed = "";
+    let typed: string | null = null;
     onLines(probe.stdout, (line) => {
       if (line.startsWith("TEXT ")) typed = JSON.parse(line.slice(5));
     });
@@ -207,16 +361,12 @@ async function main(): Promise<void> {
     assert.ok(!names.includes("parallel_mouse_drag"), "parallel_mouse_drag stays hidden in foreground mode.");
     assert.ok(report.deliveryModeTools.includes("type_text"), "type_text advertises delivery_mode.");
 
-    const windows = await client.request({ method: "call", name: "list_windows", args: {} });
-    const listedWindows = structured(windows).windows;
-    const window = (Array.isArray(listedWindows) ? listedWindows : []).find(
-      (entry) => isDynamicRecord(entry) && entry.title === WINDOW_TITLE,
-    );
-    assert.ok(isDynamicRecord(window), `The probe window is listed: ${JSON.stringify(windows).slice(0, 400)}`);
+    const window = await probeWindow(client);
+    await waitFor(() => typed, "the page of the probe window");
     const pid = window.pid;
     const windowId = window.window_id ?? window.id;
 
-    const calls: { name: string; args: DynamicRecord; expect: string }[] = [
+    const calls: { name: string; args: DynamicRecord; expect: string; from?: LineClient }[] = [
       { name: "type_text", args: { pid, window_id: windowId, text: "abc" }, expect: "abc" },
       {
         name: "run_steps",
@@ -233,8 +383,21 @@ async function main(): Promise<void> {
         expect: "abcdef",
       },
     ];
-    for (const call of calls) {
-      const answer = await client.request({ method: "call", name: call.name, args: call.args });
+    const unlistedSocket = join(work, "unlisted.sock");
+    await Effect.runPromise(unlistedTap.listen({ upstream: driverSocket, tap: unlistedSocket }));
+    unlistedClient = new LineClient(unlistedSocket);
+    const beforeFirstList = {
+      name: "type_text",
+      args: { pid, window_id: windowId, text: "g" },
+      expect: "abcdefg",
+      from: unlistedClient,
+    };
+    for (const call of [...calls, beforeFirstList]) {
+      const answer: DynamicRecord = await (call.from ?? client).request({
+        method: "call",
+        name: call.name,
+        args: call.args,
+      });
       const delivery = deliveryOf(answer);
       const arrived = await waitFor(() => (typed === call.expect ? typed : null), `the text ${call.expect}`).catch(
         () => typed,
@@ -261,7 +424,9 @@ async function main(): Promise<void> {
   } finally {
     writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
     client?.close();
+    unlistedClient?.close();
     await Effect.runPromise(tap.close());
+    await Effect.runPromise(unlistedTap.close());
     for (const child of children.reverse()) child.kill();
     await rm(work, { recursive: true, force: true });
   }

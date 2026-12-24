@@ -32,7 +32,7 @@ import { browserRefusesPasskeys } from "../browser-tools";
 import type { HomeSkill } from "../home-skills";
 import { PASSWORD_MANAGER_BRAND_NAMES } from "../password-vault";
 import { COMPUTER_USE_GUIDE_URI, piComputerUseGuideStep } from "../pi-mcp-names";
-import { MACOS_UNRESOLVED_WINDOW_RULE } from "./client-computer-tools";
+import { MACOS_FOREGROUND_RULE, MACOS_UNRESOLVED_WINDOW_RULE } from "./client-computer-tools";
 import {
   OPENBOT_GROUP_CHAT_RULE,
   OPENBOT_HONESTY_AND_COMPLETION_RULE,
@@ -151,7 +151,7 @@ function browserTakeoverExample(platform: NodeJS.Platform) {
 
 function inputRefusalRules(platform: NodeJS.Platform, onWayland: boolean, foregroundInput: boolean): string {
   if (platform === "darwin")
-    return ` ${MACOS_UNRESOLVED_WINDOW_RULE}${MACOS_IPHONE_MIRRORING_RULE}${BACKGROUND_REFUSAL_RULE}`;
+    return ` ${MACOS_UNRESOLVED_WINDOW_RULE}${MACOS_IPHONE_MIRRORING_RULE}${foregroundInput ? ` ${MACOS_FOREGROUND_RULE}` : BACKGROUND_REFUSAL_RULE}`;
   if (foregroundInput) return X11_FOREGROUND_RULE;
   return onWayland ? BACKGROUND_REFUSAL_RULE + WAYLAND_FOREGROUND_REFUSAL_RULE : BACKGROUND_REFUSAL_RULE;
 }

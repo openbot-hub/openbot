@@ -31,6 +31,7 @@ const AGENT = { id: "agent-ada", name: "Ada" };
 const AGENT_COLOR = "#3B82F6";
 const TAP_ID = remoteComputerUseId(SERVER_ID, AGENT.id);
 const NAMED_SESSION = { session: "read" };
+const INPUT_RULE = "Input rule of this computer.";
 const TRAY_LABELS = {
   heading: "Computer Use",
   more: "More agents",
@@ -92,6 +93,7 @@ async function main() {
     turnEnded: (tapId, threadId) => runtime.agentTurnEnded(tapId, threadId),
     stopAgent: (tapId) => runtime.stopAgentComputerUse(tapId),
     encodeImage: (data) => ({ base64: data.toString("base64"), width: 1, height: 1, sourceWidth: 1, sourceHeight: 1 }),
+    inputRule: INPUT_RULE,
   });
   const hub = new ClientComputerHub(undefined, (agentId) => (agentId === AGENT.id ? AGENT_COLOR : null));
   const settings: { sharing: boolean; access: ClientComputerAccess; hostHasComputerUse: boolean } = {
@@ -207,8 +209,9 @@ async function main() {
     const listed = await tool({ action: "computer_tools" });
     const listedText = text(listed);
     check(
-      "computer_tools lists the driver tools with no question and hides the tools that change the driver or the session",
+      "computer_tools gives the input rule of this computer, lists the driver tools with no question and hides the tools that change the driver or the session",
       listed.success &&
+        listedText.startsWith(`${INPUT_RULE}\n`) &&
         listedText.includes("list_windows") &&
         listedText.includes("click") &&
         listedText.includes("browser_prepare") &&

@@ -96,6 +96,7 @@ import {
 } from "electron";
 import { toAgentRemovalFailed } from "../backend/agent/agent-removal";
 import { pasteCodeLoginSupported } from "../backend/agent/cli-code-login";
+import { MACOS_FOREGROUND_RULE } from "../backend/agent/client-computer-tools";
 import { toHostedSiteOperationFailed } from "../backend/agent/hosted-site-coordinator";
 import { toMcpGatewayFailed } from "../backend/agent/mcp-gateway";
 import { ProviderAccountStore } from "../backend/agent/provider-account-store";
@@ -308,6 +309,7 @@ import { CuaDriverActionTap } from "./cua-driver-action-tap";
 import { isSupportedCuaDriverTarget, resolveCuaDriver } from "./cua-driver-artifact";
 import { CuaDriverDaemonClient } from "./cua-driver-daemon-client";
 import {
+  backgroundInputStopsCuaDriver,
   CuaDriverRuntime,
   cuaDriverCommandAlias,
   cuaDriverDrivesWayland,
@@ -2650,10 +2652,12 @@ export async function createApplicationServices({
       applicationsDirectory: "/Applications",
     });
   };
+  const backgroundInputStopsDriver = backgroundInputStopsCuaDriver(process.platform, process.getSystemVersion());
   const computerUseForegroundInput =
-    process.platform === "linux" &&
-    !cuaDriverDrivesWayland(process.platform) &&
-    !hasSeparateAgentDisplay(process.platform);
+    backgroundInputStopsDriver ||
+    (process.platform === "linux" &&
+      !cuaDriverDrivesWayland(process.platform) &&
+      !hasSeparateAgentDisplay(process.platform));
   const agentsShareDisplay = !hasSeparateAgentDisplay(process.platform);
   const screenLocked = () => powerMonitor.getSystemIdleState(1) === "locked";
   const drawsComputerUseHighlight = agentsShareDisplay && (process.platform !== "linux" || x11OverlaysShow());
@@ -2671,7 +2675,7 @@ export async function createApplicationServices({
       compactScreenshot,
       computerUseForegroundInput,
       process.platform,
-      process.platform === "win32" ? screenLocked : undefined,
+      process.platform === "win32" || backgroundInputStopsDriver ? screenLocked : undefined,
     ),
     executable: await Effect.runPromise(resolveCuaDriverExecutable()),
     resolveExecutable: resolveCuaDriverExecutable,
@@ -2707,6 +2711,7 @@ export async function createApplicationServices({
     turnEnded: (tapId, threadId) => cuaDriver.agentTurnEnded(tapId, threadId),
     stopAgent: (tapId) => cuaDriver.stopAgentComputerUse(tapId),
     encodeImage: encodeComputerUseImage,
+    inputRule: backgroundInputStopsDriver ? MACOS_FOREGROUND_RULE : null,
   });
   const computerUseHighlightLabel = (agentId: string): { agent?: ComputerUseHighlightAgent } => {
     const local = computerUseHighlightAgent(store.get(agentId));

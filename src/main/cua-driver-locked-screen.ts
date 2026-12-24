@@ -24,6 +24,18 @@ const LOCKED_SCREEN_NOTE =
   "screenshot unavailable: Windows is locked, runs the screen saver, or shows a secure prompt (UAC), so the picture can show that screen and not the app. OpenBot removed the picture. Do not take it again now, and do not describe what the app shows from a picture. Tell the user in one plain sentence that the computer is locked, and that you can try again after they unlock it. The window text in this answer, if any, comes from the app.";
 const LOCKED_SCREEN_FILE_NOTE = " The image file that this call wrote has the same problem: do not use or send it.";
 
+const LOCKED_MAC_INPUT_NOTE =
+  "screen_locked: this Mac is locked or shows the screen saver, so OpenBot sent no input. Do not try again now. Tell the user in one plain sentence that the computer is locked, and that you can continue after they unlock it.";
+
+export function lockedMacInputAnswer(): Buffer {
+  const result = {
+    content: [textItem(LOCKED_MAC_INPUT_NOTE)],
+    structuredContent: { code: "screen_locked", effect: "refused", reason: LOCKED_MAC_INPUT_NOTE },
+    isError: true,
+  };
+  return Buffer.from(`${JSON.stringify({ ok: true, result })}\n`, "utf8");
+}
+
 export function takesWindowPicture(tool: string): boolean {
   return WINDOW_PICTURE_TOOLS.has(tool);
 }

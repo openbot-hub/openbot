@@ -740,6 +740,38 @@ the tool refresh, usually in its next turn. The driver does not resend the faile
 `scripts/computer-use-wayland-input-restart-e2e.ts` checks these rules with a fake driver. When a
 driver release opens a new portal session after a lost one, the restart can go.
 
+On macOS 14 (`backgroundInputStopsCuaDriver`), the tap also sends window input in the foreground
+(#19036, upstream trycua/cua#2688). Before a background click or key, drivers up to 0.85.1 post a focus
+record of 0xF8 bytes with `SLPSPostEventRecordTo`. SkyLight on macOS 14 also reads the 8 bytes after it,
+and archives them as an object when they are not zero. In a background call these bytes are old stack
+data (arm64) or the ID of the front app (x86_64), so the driver stops with SIGSEGV. A foreground call
+skips that record. It posts another record of the same size (`exact_window_key`), and in the pinned
+0.78.0 binary the compiler puts a value that is set to zero after it, on arm64 and on x86_64. This
+depends on the stack layout of that build: disassemble this function again when you pin another driver
+without the fix. `invoke_menu` and `set_value` have no `delivery_mode`, and they post the unsafe record
+only when their app or their window is not active. So `MACOS_FOREGROUND_RULE` tells the agent to call
+`bring_to_front` first. It also says so for a click that opens a menu, because the menu closes when the
+earlier app comes back. A shared Mac adds the rule to its own `computer_tools` answer, because the server
+does not know the macOS version of that Mac. The tap knows the input tools before the first tool list, so
+a shared Mac also gets foreground input when the agent did not call `computer_tools` in this app run.
+
+On macOS 14, the tap changes only `click`, `double_click`, `right_click`, `drag`, `scroll`, `press_key`,
+`hotkey`, `type_text` and `run_steps`. A foreground mode also tells the macOS driver that the user agreed
+to an effect, so the browser tools and desktop calls keep the mode that the agent sent. `browser_prepare`
+with an existing profile is refused in the background when the browser would come in front of the user's
+app. A desktop call (`scope: "desktop"` with no window, or `target.kind` `desktop`) is refused when it
+would move the user's pointer into an app that is not in front; it posts no record. A batch keeps its
+mode only when all its steps are such calls, because a step takes the window of an earlier step. The
+driver checks for a locked screen only before background input. So on a locked macOS 14 computer the tap
+sends no window input and answers `screen_locked` itself. It does not only keep the background mode,
+because a background menu shortcut posts the unsafe record before that check. A `press_key` or
+`type_text` with `locked_input` keeps the mode that the agent sent. The driver does not use the menu
+route for such a key (`should_route_background_menu_equivalent` in its `press_key.rs`) and makes no
+window active for it (`acquire_key_scope`), so it posts no record. `browser_prepare` can still post the
+unsafe record in one case: a background attach to a browser window on another Space that needs the remote
+debugging setup. So the rule tells the agent to ask the user first, and then to use the foreground. When
+a driver release with trycua/cua#9743 (or #9724) is pinned, the rewrite and the rule can go.
+
 iPhone Mirroring (`com.apple.ScreenContinuity`) drops the window routes of drivers 0.52.9 to 0.78.0 on macOS 26,
 and the driver answers `unverifiable` (#14837). A background click stamps the screen point, which
 the mirror does not map to the phone (upstream trycua/cua#4920; #5492 changes this only on macOS 27).

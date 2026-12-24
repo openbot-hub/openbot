@@ -59,6 +59,7 @@ export interface RemoteComputerUseDriver {
   turnEnded(tapId: string, threadId: string): void;
   stopAgent(tapId: string): Effect.Effect<void>;
   encodeImage(data: Buffer): ComputerUseImage | null;
+  inputRule: string | null;
 }
 
 interface RemoteSession {
@@ -210,9 +211,10 @@ export class RemoteComputerUse {
         );
         if (tool === null) {
           const lines = tools.map(toolLine).filter((line) => line !== null);
+          const rule = this.#driver.inputRule === null ? "" : `${this.#driver.inputRule}\n`;
           return Effect.succeed({
             text: cappedText(
-              `Computer Use tools (call computer_tools with tool for the full input schema of one):\n${lines.join("\n")}`,
+              `${rule}Computer Use tools (call computer_tools with tool for the full input schema of one):\n${lines.join("\n")}`,
             ),
             image: null,
           });

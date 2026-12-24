@@ -27,7 +27,12 @@ import {
   snapshotKey,
   type WindowReadScope,
 } from "./cua-driver-element-cursor";
-import { takesWindowPicture, withoutLockedScreenPicture, writesPictureInScript } from "./cua-driver-locked-screen";
+import {
+  lockedMacInputAnswer,
+  takesWindowPicture,
+  withoutLockedScreenPicture,
+  writesPictureInScript,
+} from "./cua-driver-locked-screen";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
 
 const MAX_REQUEST_LINE_BYTES = 1_048_576;
@@ -242,6 +247,18 @@ const FOREGROUND_HIDDEN_TOOLS = new Set([...HIDDEN_TOOLS, "parallel_mouse_drag"]
 
 const FOREGROUND = "foreground";
 
+const FOREGROUND_INPUT_TOOLS: ReadonlySet<string> = new Set([
+  "click",
+  "double_click",
+  "right_click",
+  "drag",
+  "scroll",
+  "press_key",
+  "hotkey",
+  "type_text",
+  "run_steps",
+]);
+
 const POINTER_TOOLS = new Set(["click", "move_cursor", "scroll"]);
 
 const INPUT_TOOLS = new Set([
@@ -330,8 +347,20 @@ const SESSION_TOOLS: ReadonlySet<string> = new Set([
 const GET_CONFIG_TOOL = "get_config";
 const RUN_STEPS_TOOL = "run_steps";
 const TYPE_TEXT_TOOL = "type_text";
+const LOCKED_INPUT_TOOLS = new Set([TYPE_TEXT_TOOL, "press_key"]);
+const BATCH_READ_TOOLS = new Set([
+  "get_window_state",
+  "get_desktop_state",
+  "get_accessibility_tree",
+  "get_browser_state",
+  "list_windows",
+  "verify_state",
+  "screenshot",
+  "zoom",
+]);
 const STEP_KEYS = new Set(["tool", "args", "wait_for", "expect", "timeout_ms"]);
 const WINDOW_KEYS = ["pid", "window_id", "app", "window"] as const;
+const TARGET_KEYS = [...WINDOW_KEYS, "element_token", "element_index"] as const;
 
 function readSteps(
   args: DynamicRecord,
@@ -397,17 +426,58 @@ function deliveryModeTools(tools: readonly unknown[]): Set<string> {
   return names;
 }
 
-function inForeground(line: string, tools: ReadonlySet<string>): string {
-  if (!line.includes('"call"')) return line;
-  const parsed = parseAnswerLine(line);
-  if (parsed?.method !== "call" || typeof parsed.name !== "string") return line;
-  if (!tools.has(parsed.name)) return line;
-  const args: DynamicRecord = isDynamicRecord(parsed.args) ? parsed.args : {};
+function targetOf(args: DynamicRecord): DynamicRecord {
+  return isDynamicRecord(args.target) ? args.target : {};
+}
+
+function namesDesktop(args: DynamicRecord): boolean {
+  return args.scope === "desktop" || args.coordinate_frame === "desktop" || targetOf(args).kind === "desktop";
+}
+
+function isDesktopCall(args: DynamicRecord): boolean {
+  return namesDesktop(args) && !TARGET_KEYS.some((key) => key in args || key in targetOf(args));
+}
+
+function usesOnlyDesktop(name: string, args: DynamicRecord): boolean {
+  if (name !== RUN_STEPS_TOOL) return isDesktopCall(args);
+  if (!Array.isArray(args.steps) || args.steps.length === 0 || WINDOW_KEYS.some((key) => key in args)) return false;
+  return args.steps.every((raw) => {
+    const step = readStep(raw);
+    return step !== null && isDesktopCall(step.args);
+  });
+}
+
+interface InputCall {
+  request: DynamicRecord;
+  name: string;
+  args: DynamicRecord;
+}
+
+function readInputCall(line: string, tools: ReadonlySet<string>, keepsDesktopCalls: boolean): InputCall | null {
+  if (!line.includes('"call"')) return null;
+  const request = parseAnswerLine(line);
+  if (request?.method !== "call" || typeof request.name !== "string" || !tools.has(request.name)) return null;
+  const args: DynamicRecord = isDynamicRecord(request.args) ? request.args : {};
+  if (keepsDesktopCalls && usesOnlyDesktop(request.name, args)) return null;
+  return { request, name: request.name, args };
+}
+
+function acceptsLockedScreen({ name, args }: Pick<InputCall, "name" | "args">): boolean {
+  if (name !== RUN_STEPS_TOOL) return LOCKED_INPUT_TOOLS.has(name) && args.locked_input === true;
+  if (!Array.isArray(args.steps)) return true;
+  return args.steps.every((raw) => {
+    const step = readStep(raw);
+    if (step === null || BATCH_READ_TOOLS.has(step.tool)) return true;
+    return acceptsLockedScreen({ name: step.tool, args: step.args });
+  });
+}
+
+function inForeground({ request, name, args }: InputCall): string {
   const steps =
-    parsed.name === RUN_STEPS_TOOL && Array.isArray(args.steps)
+    name === RUN_STEPS_TOOL && Array.isArray(args.steps)
       ? { steps: args.steps.map((step) => (isDynamicRecord(step) ? stepInForeground(step) : step)) }
       : {};
-  return JSON.stringify({ ...parsed, args: { ...args, ...steps, delivery_mode: FOREGROUND } });
+  return JSON.stringify({ ...request, args: { ...args, ...steps, delivery_mode: FOREGROUND } });
 }
 
 function stepInForeground(step: DynamicRecord): DynamicRecord {
@@ -455,7 +525,7 @@ function withoutEmptyScreenshotFile(args: DynamicRecord): DynamicRecord {
 }
 
 function readTarget(tool: string, args: DynamicRecord, at: number): ObservedAction | null {
-  const target: DynamicRecord = isDynamicRecord(args.target) ? args.target : {};
+  const target = targetOf(args);
   const pid = numberIn(args.pid) ?? numberIn(target.pid);
   const windowId = numberIn(args.window_id) ?? numberIn(target.window_id);
   if (pid === null && windowId === null) return namesWindowByText(args) ? { tool, pid, windowId, at } : null;
@@ -485,8 +555,8 @@ function readPointer(
 
 function pointerWindow(tool: string, args: DynamicRecord): number | null | undefined {
   if (tool === "move_cursor") return null;
-  const target: DynamicRecord = isDynamicRecord(args.target) ? args.target : {};
-  if (args.scope === "desktop" || args.coordinate_frame === "desktop" || target.kind === "desktop") return null;
+  const target = targetOf(args);
+  if (namesDesktop(args)) return null;
   const windowId = numberIn(args.window_id) ?? numberIn(target.window_id);
   if (windowId === null && namesWindowByText(args)) return undefined;
   if (windowId === null && numberIn(args.pid) === null && numberIn(target.pid) === null) return null;
@@ -870,7 +940,9 @@ export class CuaDriverActionTap {
   readonly #compact: CompactScreenshot | null;
   readonly #foregroundInput: boolean;
   readonly #screenLocked: () => boolean;
-  #deliveryModeTools: ReadonlySet<string> = new Set();
+  readonly #foregroundOnlyForWindowInput: boolean;
+  readonly #hidesLockedPictures: boolean;
+  #deliveryModeTools = FOREGROUND_INPUT_TOOLS;
   #typing = false;
   readonly #typingWaiters: TypingWaiter[] = [];
   readonly #snapshots = new Map<string, ElementSnapshot>();
@@ -897,6 +969,8 @@ export class CuaDriverActionTap {
     this.#logger = logger;
     this.#compact = compact;
     this.#foregroundInput = foregroundInput;
+    this.#foregroundOnlyForWindowInput = platform === "darwin";
+    this.#hidesLockedPictures = platform !== "darwin";
     this.#checksLaunches = platform === "win32";
     this.#screenLocked = screenLocked;
   }
@@ -1235,7 +1309,7 @@ export class CuaDriverActionTap {
       this.#now,
       this.#compact,
       (line) => this.#listed(line),
-      this.#screenLocked,
+      () => this.#picturesLocked(),
     );
     const queue: RequestPiece[] = [];
     let waitingToType: (() => void) | null = null;
@@ -1287,6 +1361,11 @@ export class CuaDriverActionTap {
         settle?.();
         return;
       }
+      if (request.tool !== null && this.#lockRefuses(line)) {
+        answers.reply(lockedMacInputAnswer());
+        settle?.();
+        return;
+      }
       if (request.connection === "begins") begunConnectionId = request.sessionId;
       else if (request.connection === "ends" && request.sessionId) this.#unnamedConnections.delete(request.sessionId);
       const settled = this.#keepConnectionSession(upstream, request, settle);
@@ -1317,7 +1396,7 @@ export class CuaDriverActionTap {
           : undefined;
       const sessionEnded =
         agent && session && tool === END_SESSION_TOOL ? () => this.#endedAgentSession(agent, session) : undefined;
-      const screenLocked = tool !== null && takesWindowPicture(tool) && this.#screenLocked();
+      const screenLocked = tool !== null && takesWindowPicture(tool) && this.#picturesLocked();
       const call: PendingCall | null =
         tool === null
           ? null
@@ -1606,13 +1685,33 @@ export class CuaDriverActionTap {
 
   #forwarded(line: string): string {
     const cleaned = withoutEmptyScreenshotFiles(line);
-    return this.#foregroundInput ? inForeground(cleaned, this.#deliveryModeTools) : cleaned;
+    const call = this.#foregroundCall(cleaned);
+    if (call === null || (this.#macLocked() && acceptsLockedScreen(call))) return cleaned;
+    return inForeground(call);
+  }
+
+  #foregroundCall(line: string): InputCall | null {
+    if (!this.#foregroundInput) return null;
+    return readInputCall(line, this.#deliveryModeTools, this.#foregroundOnlyForWindowInput);
+  }
+
+  #macLocked(): boolean {
+    return this.#foregroundOnlyForWindowInput && this.#screenLocked();
+  }
+
+  #lockRefuses(line: string): boolean {
+    const call = this.#foregroundCall(line);
+    return call !== null && this.#macLocked() && !acceptsLockedScreen(call);
+  }
+
+  #picturesLocked(): boolean {
+    return this.#hidesLockedPictures && this.#screenLocked();
   }
 
   #listed(line: Buffer): Buffer {
     if (!this.#foregroundInput) return withListedTools(line, HIDDEN_TOOLS, null);
     return withListedTools(line, FOREGROUND_HIDDEN_TOOLS, (tools) => {
-      this.#deliveryModeTools = deliveryModeTools(tools);
+      if (!this.#foregroundOnlyForWindowInput) this.#deliveryModeTools = deliveryModeTools(tools);
     });
   }
 

@@ -901,6 +901,12 @@ const portalInputGrantWrittenAt = Effect.fn("CuaDriver.portalInputGrant")(functi
   }).pipe(Effect.catch(() => Effect.succeed(null)));
 });
 
+const MACOS_WITH_BACKGROUND_INPUT_CRASH = 14;
+
+export function backgroundInputStopsCuaDriver(platform: NodeJS.Platform, systemVersion: string): boolean {
+  return platform === "darwin" && Number.parseInt(systemVersion, 10) === MACOS_WITH_BACKGROUND_INPUT_CRASH;
+}
+
 export function cuaDriverDrivesWayland(platform: NodeJS.Platform): boolean {
   if (platform !== "linux" || !process.env.WAYLAND_DISPLAY) return false;
   const flag = (process.env[WAYLAND_ENV] ?? waylandEnvironment(platform)[WAYLAND_ENV] ?? "").trim();
