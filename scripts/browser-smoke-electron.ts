@@ -3187,6 +3187,16 @@ async function runTabSoundScenario(browser: BrowserHost, origin: string, window:
     window.hide();
     await check("picture in picture with the main window hidden", ["second"]);
     window.show();
+    pictureInPicture.hide();
+    await check("the picture in picture window hidden", []);
+    pictureInPicture.showInactive();
+    await check("the picture in picture window shown again", ["second"]);
+    if (process.platform !== "linux") {
+      pictureInPicture.minimize();
+      await check("the picture in picture window minimized", []);
+      pictureInPicture.restore();
+      await check("the picture in picture window restored", ["second"]);
+    }
     browser.setPictureInPictureWindow(null);
     await check("picture in picture closed", []);
     const failures = cases.filter(({ expected, heard }) => expected.join() !== heard.join());

@@ -815,12 +815,7 @@ export class BrowserHost {
     window.on("show", wakeSeenTabs);
     window.on("restore", wakeSeenTabs);
     window.on("focus", wakeSeenTabs);
-    const syncTabSound = () => this.#syncTabSound();
-    window.on("hide", syncTabSound);
-    window.on("show", syncTabSound);
-    window.on("minimize", syncTabSound);
-    window.on("restore", syncTabSound);
-    window.on("focus", syncTabSound);
+    this.#followWindowSound(window);
     this.#memoryLow = options.memoryLow ?? (() => false);
     this.#idleMemoryLow = options.idleMemoryLow ?? Effect.sync(this.#memoryLow);
     this.#memoryCritical = options.memoryCritical ?? (() => false);
@@ -1433,6 +1428,7 @@ export class BrowserHost {
   }
 
   setPictureInPictureWindow(window: BrowserWindow | null, options: { shortcuts?: boolean } = {}): void {
+    if (window && window !== this.#pictureInPictureWindow) this.#followWindowSound(window);
     this.#pictureInPictureWindow = window;
     this.#pictureInPictureShortcuts = window !== null && options.shortcuts === true;
     if (!window && this.#target === "picture-in-picture") {
@@ -5410,10 +5406,20 @@ export class BrowserHost {
     }
   }
 
+  #followWindowSound(window: BrowserWindow): void {
+    const syncTabSound = () => this.#syncTabSound();
+    window.on("hide", syncTabSound);
+    window.on("show", syncTabSound);
+    window.on("minimize", syncTabSound);
+    window.on("restore", syncTabSound);
+    window.on("focus", syncTabSound);
+  }
+
   #syncTabSound(): void {
     for (const { contents, view } of this.#tabs.values()) {
       if (contents.isDestroyed()) continue;
-      const muted = !this.#viewSeen(view);
+      const window = this.#mountedViews.get(view);
+      const muted = !this.#viewShown(view) || !window || !this.#windowSeen(window);
       if (contents.isAudioMuted() !== muted) contents.setAudioMuted(muted);
     }
   }
@@ -5520,8 +5526,10 @@ export class BrowserHost {
 
   #viewSeen(view: WebContentsView): boolean {
     if (!this.#viewShown(view)) return false;
-    const window = this.#window;
-    if (this.#mountedViews.get(view) !== window) return true;
+    return this.#mountedViews.get(view) !== this.#window || this.#windowSeen(this.#window);
+  }
+
+  #windowSeen(window: BrowserWindow): boolean {
     if (process.platform === "darwin" && app.isHidden()) return false;
     return !window.isDestroyed() && window.isVisible() && !window.isMinimized();
   }
