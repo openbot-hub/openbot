@@ -295,6 +295,10 @@ export const messages = {
     "模型的回覆三次超出了輸出上限，因此本輪已停止。請選擇更低的強度或其他模型，然後重新發送訊息。",
   "error.provider.opencodeOutputLimitEndpoint":
     "模型的回覆三次超出了輸出上限，因此本輪已停止。請在設定中開啟自定義供應商，點選此端點的編輯，為該模型設定更大的最大輸出。也可以選擇更低的強度或其他模型。",
+  "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
+    "模型的回覆三次超出了輸出上限，因此本輪已停止。請在設定中開啟自定義供應商，點選此端點的編輯，為該模型設定更大的最大輸出。也可以選擇其他模型。",
+  "error.provider.opencodeOutputLimitNoLowerEffort":
+    "模型的回覆三次超出了輸出上限，因此本輪已停止。請選擇其他模型，然後重新發送訊息。",
   "error.provider.opencodeContextFull":
     "該對話已佔滿模型的上下文視窗，模型沒有空間回覆。請壓縮上下文或開始新的對話，然後重新發送訊息。",
   "error.provider.opencodeReasoningOverlap":

@@ -52,6 +52,7 @@ import {
   type PointerPoint,
   pressesMouse,
   printableKeyCode,
+  releasesInput,
   SHIFT_MODIFIER,
   startsInput,
 } from "./browser-cdp-input";
@@ -1238,6 +1239,7 @@ export class BrowserCdpEngine {
   });
   #retainDebugger = false;
   #ownsDebugger = false;
+  #cancellations = 0;
   #idleDetach: NodeJS.Immediate | undefined;
   #idleFocusOff = false;
   #frozen = false;
@@ -3072,6 +3074,7 @@ export class BrowserCdpEngine {
 
   cancelPendingCommands(): boolean {
     if (!this.#ownsDebugger || this.#dialog) return false;
+    this.#cancellations += 1;
     this.#detachOwnedDebugger();
     return true;
   }
@@ -3401,6 +3404,9 @@ export class BrowserCdpEngine {
             const onDetach = () => {
               Deferred.doneUnsafe(detached, Effect.void);
             };
+            const cancellationsAtStart = this.#cancellations;
+            const cancelledByAction = () =>
+              live && !stopRequested && !this.#tabClosed() && this.#cancellations !== cancellationsAtStart;
             yield* this.#leaseEffect(
               (send) =>
                 Effect.gen({ self: this }, function* () {
@@ -3439,7 +3445,7 @@ export class BrowserCdpEngine {
                   );
                 }),
               false,
-            );
+            ).pipe(Effect.catch((error) => (cancelledByAction() ? Effect.void : Effect.fail(error))));
           }
         }).pipe(
           Effect.ensuring(
@@ -4953,8 +4959,14 @@ export class BrowserCdpEngine {
     }
     this.#activeLeases += 1;
     const inputHold = yield* BrowserInputHold;
+    const cancellationsAtStart = this.#cancellations;
     const send: SendCommand = (method, params = {}, sessionId) =>
       Effect.gen({ self: this }, function* () {
+        if (this.#cancellations !== cancellationsAtStart) {
+          if (releasesInput(method, params) && this.#contents.debugger.isAttached())
+            void this.#contents.debugger.sendCommand(method, params, sessionId).catch(() => {});
+          return yield* browserFailure(new Error("Browser command was cancelled."));
+        }
         const held = startsInput(method, params) ? inputHold() : null;
         if (held) return yield* browserFailure(held);
         const press = pressesMouse(method, params) ? Symbol("press") : null;

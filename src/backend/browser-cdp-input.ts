@@ -120,6 +120,13 @@ export function startsInput(method: string, params: CommandParams): boolean {
   );
 }
 
+export function releasesInput(method: string, params: CommandParams): boolean {
+  return (
+    (method === "Input.dispatchMouseEvent" && params.type === "mouseReleased") ||
+    (method === "Input.dispatchKeyEvent" && params.type === "keyUp")
+  );
+}
+
 export const dispatchShortcut = Effect.fn("Browser.dispatchShortcut")(function* (
   send: SendCommand,
   shortcut: string,

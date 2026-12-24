@@ -397,7 +397,7 @@ import {
   ProfileGenerationFailed,
 } from "./agent/profile-generation";
 import { ProfileSave, standingProfileChanged, toProfileSaveFailed } from "./agent/profile-save";
-import { pickPoolAccount, pickSpreadPoolAccount } from "./agent/provider-account-pool";
+import { hasRoom, pickPoolAccount, pickSpreadPoolAccount } from "./agent/provider-account-pool";
 import type { ProviderAccountStore } from "./agent/provider-account-store";
 import { ProviderAccounts } from "./agent/provider-accounts";
 import {
@@ -1013,6 +1013,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #poolReading = new Set<AgentProvider>();
   #initialized = false;
   #stopping = false;
+  #announcedPoolRoom = "";
 
   constructor(options: AgentServiceOptions) {
     super();
@@ -3602,6 +3603,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       attention: this.#attention,
       usageLimits: this.#usageLimits,
       waitsForLimit: (agentId) => this.#waitsForLimit(agentId),
+      agentsWithPoolRoom: this.#agentsWithPoolRoom(),
     });
   }
 
@@ -6539,6 +6541,45 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return agent !== undefined && this.#movesInPool(agent) && this.#poolHasOtherAccount(agentId);
   }
 
+  #agentsWithPoolRoom(): string[] {
+    const nowSeconds = Date.now() / 1000;
+    const known = new Map<string, AgentModelChoice[]>();
+    const choicesWithRoom = (provider: AgentProvider, model: string) => {
+      const key = `${provider}\n${model}`;
+      const choices =
+        known.get(key) ??
+        this.#providers
+          .poolMembers(provider, model)
+          .filter((member) => hasRoom(member, nowSeconds))
+          .map(
+            ({ accountId }): AgentModelChoice => ({
+              provider,
+              model,
+              ...(accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId }),
+            }),
+          )
+          .filter((choice) => this.#modelChoiceReady(choice));
+      known.set(key, choices);
+      return choices;
+    };
+    return this.listAgents()
+      .filter((agent) => {
+        const current = agentModelChoice(agent);
+        if (!this.#pooled(current)) return false;
+        const choices = choicesWithRoom(current.provider, current.model);
+        if (choices.length === 0) return false;
+        return this.#keepsPinnedAccount(agent)
+          ? choices.some((choice) => sameAgentModelChoice(choice, current))
+          : choices.some((choice) => !this.#usageLimitHolds(choice, agent.id));
+      })
+      .map((agent) => agent.id);
+  }
+
+  #announcePoolRoom(): void {
+    if (this.#stopping || this.#agentsWithPoolRoom().join() === this.#announcedPoolRoom) return;
+    this.#emitRuntimeSnapshot();
+  }
+
   #refreshPoolInUse(provider: AgentProvider): void {
     const pool = this.#providers.accountPool(provider);
     if (!pool) return;
@@ -6558,6 +6599,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Effect.sync(() => {
             this.#poolReading.delete(provider);
             this.#refreshPoolInUse(provider);
+            this.#announcePoolRoom();
             for (const agent of this.#store.list())
               if (agentModelChoice(agent).provider === provider && this.#hasWaitingWork(agent.id))
                 this.#drain.scheduleDrain(agent.id);
@@ -6669,12 +6711,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #usageLimitReady(choice: AgentModelChoice, agentId: string | null): boolean {
+    return this.#modelChoiceReady(choice) && !this.#usageLimitHolds(choice, agentId);
+  }
+
+  #usageLimitHolds(choice: AgentModelChoice, agentId: string | null): boolean {
     const limit = usageLimitOf(choice);
-    return (
-      this.#modelChoiceReady(choice) &&
-      !this.#usageLimits.isLimited(limit) &&
-      !this.#usageLimits.isFailed(limit, agentId)
-    );
+    return this.#usageLimits.isLimited(limit) || this.#usageLimits.isFailed(limit, agentId);
   }
 
   #modelChoiceReady(choice: AgentModelChoice): boolean {
@@ -11446,7 +11488,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #emitRuntimeSnapshot(): void {
-    this.#emit({ type: "runtime-snapshot", snapshot: this.getRuntimeSnapshot() });
+    const snapshot = this.getRuntimeSnapshot();
+    this.#announcedPoolRoom = (snapshot.agentsWithPoolRoom ?? []).join();
+    this.#emit({ type: "runtime-snapshot", snapshot });
   }
 
   readTransferHistory(agentId: string): HistoryThread[] {
@@ -11485,7 +11529,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #emit(event: AgentEvent, memberId?: string): void {
     if (event.type === "agents-changed") event = { ...event, agents: withoutWorkflowBuilder(event.agents) };
     recordAgentRestartActivity(event);
-    if (event.type === "usage-changed") for (const provider of AGENT_PROVIDERS) this.#refreshPoolInUse(provider);
+    if (event.type === "usage-changed") {
+      for (const provider of AGENT_PROVIDERS) this.#refreshPoolInUse(provider);
+      this.#announcePoolRoom();
+    }
     this.#liveVoice?.observe(event);
     this.#geminiLive?.observe(event);
     if (event.type === "turn-started") {
@@ -11496,6 +11543,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (this.channels?.event(event) || this.messaging?.event(event, this.#scope) || this.#tasks?.event(event)) return;
     this.emit("event", event, memberId);
     if (event.type === "status") this.#providerStatusChanged(event.status);
+    if (event.type === "status" || event.type === "agents-changed") this.#announcePoolRoom();
   }
 
   readonly #forgetExecutionThread = Effect.fn("AgentService.forgetExecutionThread")(function* (

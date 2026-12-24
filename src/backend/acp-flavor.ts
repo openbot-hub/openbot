@@ -128,6 +128,7 @@ export interface AcpFlavor {
     savedKeyShadowed: () => boolean,
     answer: string,
     contextUse: () => AcpContextUse | null,
+    offersLowerEffort: boolean,
   ): string;
   failureCause?(error: unknown, answer: string, endpoint: AcpCustomEndpoint | null): CauseCode | null;
   planLimit?(error: unknown): boolean;
