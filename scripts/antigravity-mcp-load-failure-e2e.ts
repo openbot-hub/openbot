@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
@@ -24,6 +26,11 @@ interface LogEntry {
   failed?: string | null;
 }
 
+interface SilentEntry extends LogEntry {
+  pid: number;
+  waits?: boolean;
+}
+
 interface RefusedEntry {
   method: string;
   sessionId: string;
@@ -45,6 +52,7 @@ interface Report {
   blingDrops?: McpServerDrop[];
   aaveDrops?: McpServerDrop[];
   openmotionDrops?: McpServerDrop[];
+  silent?: Record<string, { requests: SilentEntry[]; drops: McpServerDrop[] }>;
   error?: string;
 }
 
@@ -667,6 +675,98 @@ try {
   const olderTurn = await runTurn(older.listClient, older.threadId, plain);
   report.turns.toolsOlderCli = olderTurn;
   assert.equal(olderTurn.status, "completed", "An older CLI's turn completes as before.");
+
+  const checkSilentServer = async (name: string, firstText: string) => {
+    const silentServer = createServer((request) => {
+      request.resume();
+      request.socket.once("close", () => silentServer.emit("tested"));
+    });
+    const tested = once(silentServer, "tested", { signal: AbortSignal.timeout(40_000) });
+    const signedOutServer = createServer((request, response) => {
+      request.resume();
+      response.writeHead(401).end();
+    });
+    const addressOf = async (server: ReturnType<typeof createServer>) => {
+      await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+      const address = server.address();
+      assert.ok(address && typeof address === "object");
+      return `http://127.0.0.1:${address.port}/mcp`;
+    };
+    try {
+      const executable = join(root, `agy-silent-${name}`, "bin", "antigravity");
+      const workspace = join(root, `silent-${name}`);
+      const log = join(root, `silent-${name}.jsonl`);
+      await mkdir(workspace, { recursive: true });
+      await installFakeAgent(executable, "antigravity-mcp-load-failure", { FAKE_LOG: log, FAKE_VERSION: "1.5.31" });
+      const servers = [
+        httpServer("silent", "silent", await addressOf(silentServer)),
+        httpServer("signed-out", "signed-out", await addressOf(signedOutServer)),
+      ];
+      const drops: McpServerDrop[] = [];
+      const client = requireProviderDriver("antigravity").createClient(
+        { executable, version: "1.5.31", source: "managed" },
+        20_000,
+        {
+          apiKey: () => null,
+          customProviders: () => [],
+          mcpServers: () => servers,
+          reportMcpDrops: (_provider, dropped) => drops.push(...dropped),
+        },
+      );
+      clients.push(client);
+      client.start();
+      const thread = await startThread(client, { cwd: workspace });
+      const turns = [await runTurn(client, thread, { text: firstText, timeoutMs: 30_000 })];
+      await tested;
+      for (const text of ["second", "third"]) turns.push(await runTurn(client, thread, { text, timeoutMs: 30_000 }));
+      for (const turn of turns) {
+        assert.equal(turn.error, null, "A turn with a server that never answers has no error.");
+        assert.equal(turn.reply, "OK", "Each turn answers.");
+      }
+      const requests = (await readJsonl<SilentEntry>(log)).filter((entry) => entry.sessionId === thread);
+      report.silent = { ...report.silent, [name]: { requests, drops } };
+      return { requests, drops, prompts: requests.filter((entry) => entry.method === "session/prompt") };
+    } finally {
+      for (const server of [silentServer, signedOutServer]) {
+        server.closeAllConnections();
+        server.close();
+      }
+    }
+  };
+  const [leftOut, working] = await Promise.all([
+    checkSilentServer("left-out", "Reply with OK only."),
+    checkSilentServer("working", "start the dev server"),
+  ]);
+  assert.deepEqual(
+    leftOut.prompts.map((entry) => entry.waits),
+    [true, false, false],
+    "Only the first message uses a process that waits for the server.",
+  );
+  const silentResumes = leftOut.requests.filter((entry) => entry.method === "session/resume");
+  assert.equal(silentResumes.length, 1, "The chat opens again once.");
+  assert.notEqual(silentResumes[0]?.pid, leftOut.prompts[0]?.pid, "The chat opens again in a new process.");
+  assert.deepEqual(
+    [leftOut.requests[0]?.names, silentResumes[0]?.names],
+    [["silent", "signed-out"], ["signed-out"]],
+    "Only the server that never answers is left out, not the signed-out server.",
+  );
+  assert.deepEqual(
+    leftOut.drops,
+    [
+      {
+        name: "silent",
+        reason: "failed_in_provider",
+        detail: sourceText("error.backend.mcpServerTimedOutInProvider", { provider: "Gemini", name: "silent" }),
+      },
+    ],
+    "The report names only the server that did not answer.",
+  );
+  assert.equal(
+    new Set(working.prompts.map((entry) => entry.pid)).size,
+    1,
+    "A process that still runs a command of the agent stays.",
+  );
+  assert.deepEqual(working.drops, [], "No server is left out while a command of the agent runs.");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
