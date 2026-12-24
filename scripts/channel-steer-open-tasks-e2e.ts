@@ -8,10 +8,12 @@ interface Report {
   pausedTask?: { id: string; state: string };
   runningTask?: { id: string; state: string };
   correction?: { messageTaskId: string | null; tasksBefore: number; tasksAfter: number; ownerlessTasks: number };
+  resume?: { messageTaskId: string | null; stoppedTaskState: string; runningTaskState: string; tasksAfter: number };
   passed: boolean;
 }
 
-const CORRECTION = "Stop the list after fact three and end with the word steered.";
+const CORRECTION = "Write each fact in ten words or less, and keep the full list.";
+const RESUME = "Continue the stopped list.";
 
 const report: Report = { passed: false };
 const session = await connectChannelE2e("channel-steer-open-tasks-e2e");
@@ -80,6 +82,26 @@ try {
     "paused",
     "The correction changed the paused task.",
   );
+
+  await client.send(channel.id, RESUME, null);
+  const resumed = await waitFor(
+    page,
+    "the resume message is in the channel",
+    () => client.read(channel.id),
+    (current) => current.messages.some((message) => message.message.text === RESUME),
+  );
+  const resume = resumed.messages.find((message) => message.message.text === RESUME);
+  const stateOf = (taskId: string) => resumed.tasks.find((task) => task.id === taskId)?.state ?? "missing";
+  report.resume = {
+    messageTaskId: resume?.taskId ?? null,
+    stoppedTaskState: stateOf(firstTask.id),
+    runningTaskState: stateOf(secondTask.id),
+    tasksAfter: resumed.tasks.length,
+  };
+  assert.equal(report.resume.runningTaskState, "running", "The lead ended before the resume; use a longer prompt.");
+  assert.equal(resume?.taskId, firstTask.id, "A typed continue did not resume the stopped task.");
+  assert.notEqual(report.resume.stoppedTaskState, "paused", "The stopped task stayed paused after a typed continue.");
+  assert.equal(resumed.tasks.length, second.tasks.length, "A typed continue made a new task.");
 
   report.passed = true;
 } finally {

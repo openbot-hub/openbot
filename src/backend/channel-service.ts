@@ -1023,12 +1023,12 @@ export class ChannelService {
               ? allTasks.filter((task) => task.id === referenced.taskId)
               : !continues
                 ? []
-                : steerTarget
-                  ? [steerTarget]
-                  : !referenced && newestStopped && /^(?:continue|resume|go on|keep going)\b/iu.test(text.trim())
-                    ? recipients[0]
-                      ? [recipientStopped ?? newestStopped]
-                      : stoppedRequest
+                : !referenced && newestStopped && /^(?:continue|resume|go on|keep going)\b/iu.test(text.trim())
+                  ? recipients[0]
+                    ? [recipientStopped ?? newestStopped]
+                    : stoppedRequest
+                  : steerTarget
+                    ? [steerTarget]
                     : open.length === 1
                       ? open
                       : !referenced &&
