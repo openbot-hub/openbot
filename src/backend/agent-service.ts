@@ -3082,6 +3082,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           );
         },
         turnAccount: (agentId, turnId) => this.#drain.accountForTurn(agentId, turnId),
+        threadAgent: (agent, threadId) => this.#threadAgent(agent, threadId),
         mayFailOver: (agentId, turnId) => this.#turnFailsOver(agentId, turnId) ?? this.#mayFailOver(agentId),
         runsOnBackup: (agentId, model) => this.#runsOnBackup(agentId, model),
         automaticBackupReady: (agentId) => this.#automaticBackupReady(agentId),

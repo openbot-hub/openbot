@@ -339,6 +339,12 @@ try {
       .prepare("SELECT DISTINCT model FROM agent_usage_activity WHERE model = ?")
       .all(SMALL);
     assert.equal(counted.length, 1, "The usage of the routine's messages names its own model.");
+    for (const { provider, model, turnId } of turns.filter((turn) => turn.ended === "completed")) {
+      const row = database.connection
+        .prepare("SELECT provider, model FROM agent_usage_activity WHERE kind = 'turn' AND turn_id = ?")
+        .get(turnId);
+      assert.deepEqual({ ...row }, { provider, model }, "The usage of a turn names the model that ran.");
+    }
   });
 
   await check("a routine without its own model again follows the agent", async () => {

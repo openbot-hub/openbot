@@ -524,6 +524,7 @@ export interface TurnHooks {
   followProviderModel(agentId: string, from: string, to: string): void;
   turnAccount(agentId: string, turnId: string): RunAccount | undefined;
   mayFailOver(agentId: string, turnId: string | null): boolean;
+  threadAgent(agent: AgentSummary, threadId: string): AgentSummary;
   runsOnBackup(agentId: string, model: string | null): boolean;
   automaticBackupReady(agentId: string): boolean;
   backupReadyAt(agentId: string): number | null;
@@ -6461,8 +6462,9 @@ export class TurnLifecycle {
   }, Effect.uninterruptible);
 
   #usageSession(agentId: string, threadId: string, source: AgentClient) {
-    const agent = this.#store.get(agentId);
-    if (!agent) return undefined;
+    const saved = this.#store.get(agentId);
+    if (!saved) return undefined;
+    const agent = this.#hooks.threadAgent(saved, threadId);
     const session =
       this.#store.database
         .listProviderSessions(this.#conversation.publicThreadId(agentId, threadId))

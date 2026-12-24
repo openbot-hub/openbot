@@ -475,12 +475,26 @@ export function recordThreadUsageMessage(
        WHERE thread.thread_id = ?`,
     ).get(threadId),
   );
+  const ran = own && message.turnId ? threadTurnRun(db, agent.id, threadId, message.turnId) : null;
+  const counted = ran ?? own;
   recordUsageMessage(
     db,
     agent.id,
     message,
-    own ? String(own.provider) : agent.provider,
-    own ? String(own.model) : agent.model,
+    counted ? String(counted.provider) : agent.provider,
+    counted ? String(counted.model) : agent.model,
+  );
+}
+
+function threadTurnRun(db: DatabaseSync, agentId: string, threadId: string | null, turnId: string) {
+  return databaseRow(
+    cachedStatement(
+      db,
+      `SELECT turn.provider, turn.model FROM projection_provider_sessions AS session
+       JOIN agent_usage_activity AS turn
+         ON turn.agent_id = ? AND turn.activity_id = 'turn:' || session.id || ':' || ?
+       WHERE session.thread_id = ?`,
+    ).get(agentId, turnId, threadId),
   );
 }
 
