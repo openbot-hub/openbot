@@ -87,6 +87,7 @@ import { type AgentNotificationLevelCalls, conversationRuntime } from "./convers
 import { useConversationViewScope } from "./conversation-scope";
 import { agentSkillsMode } from "./installed-skills-source";
 import { codexKnownMissing, rememberCodexMissing } from "./live-voice-fallback";
+import { ownChatColor } from "./own-chat-color";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
 import { pageTabsShown, showPageTabs } from "./side-panel-page-tabs";
@@ -930,6 +931,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         <SideQuestionPanel
           agent={agent()}
           bubbleStyle={bubbleStyle()}
+          ownChatColor={ownChatColor(props)}
           agents={props.agents}
           exchanges={sideQuestion().exchanges}
           skills={installedSkills()}

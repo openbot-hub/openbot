@@ -87,7 +87,8 @@ export const messages = defineMessages("settings", {
   "settings.chatBackdrop.saveFailed": "The backdrop was not saved.",
   "settings.chatBackdrop.removeFailed": "The backdrop was not removed.",
   "settings.chatColor.title": "Chat color",
-  "settings.chatColor.description": "Tints the bubbles of your messages. People on your servers see it too.",
+  "settings.chatColor.description":
+    "Colors the bubbles of your messages. People on your servers see it too. With None, your bubbles can take the agent's color.",
   "settings.chatColor.yours": "Your chat color",
   "settings.chatColor.agentLabel": "Chat color of {name}",
   "settings.chatColor.none": "None",
@@ -106,7 +107,8 @@ export const messages = defineMessages("settings", {
   "settings.chatColor.green": "Green",
   "settings.chatColor.blue": "Blue",
   "settings.bubbleStyle.title": "Your bubbles",
-  "settings.bubbleStyle.description": "In a chat with an agent, your bubbles take the agent's color. Only you see it.",
+  "settings.bubbleStyle.description":
+    "In a chat with an agent, Solid and Tint use your chat color. If it is None, they use the agent's color. Only you see this style.",
   "settings.bubbleStyle.solid": "Solid",
   "settings.bubbleStyle.tint": "Tint",
   "settings.bubbleStyle.classic": "Classic",

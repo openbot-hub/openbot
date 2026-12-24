@@ -87,7 +87,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "背景未儲存。",
   "settings.chatBackdrop.removeFailed": "背景未移除。",
   "settings.chatColor.title": "聊天顏色",
-  "settings.chatColor.description": "為你的訊息氣泡著色。你伺服器上的成員也能看到。",
+  "settings.chatColor.description":
+    "為你的訊息氣泡著色。你伺服器上的成員也能看到。選擇「無」時，你的氣泡可以使用助手的顏色。",
   "settings.chatColor.yours": "你的聊天顏色",
   "settings.chatColor.agentLabel": "{name} 的聊天顏色",
   "settings.chatColor.none": "無",
@@ -106,7 +107,8 @@ export const messages = {
   "settings.chatColor.green": "綠",
   "settings.chatColor.blue": "藍",
   "settings.bubbleStyle.title": "你的氣泡",
-  "settings.bubbleStyle.description": "在與助手的聊天中，你的氣泡使用助手的顏色。只有你能看到。",
+  "settings.bubbleStyle.description":
+    "在與助手的聊天中，「純色」和「淡色」使用你的聊天顏色。如果選擇「無」，則使用助手的顏色。只有你能看到此樣式。",
   "settings.bubbleStyle.solid": "純色",
   "settings.bubbleStyle.tint": "淡色",
   "settings.bubbleStyle.classic": "經典",

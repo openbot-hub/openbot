@@ -91,7 +91,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "De achtergrond is niet opgeslagen.",
   "settings.chatBackdrop.removeFailed": "De achtergrond is niet verwijderd.",
   "settings.chatColor.title": "Chatkleur",
-  "settings.chatColor.description": "Geeft de ballonnen van je berichten een tint. Mensen op je servers zien hem ook.",
+  "settings.chatColor.description":
+    "Geeft de ballonnen van je berichten een tint. Mensen op je servers zien hem ook. Met 'Geen' kunnen je ballonnen de kleur van de agent krijgen.",
   "settings.chatColor.yours": "Jouw chatkleur",
   "settings.chatColor.agentLabel": "Chatkleur van {name}",
   "settings.chatColor.none": "Geen",
@@ -111,7 +112,7 @@ export const messages = {
   "settings.chatColor.blue": "Blauw",
   "settings.bubbleStyle.title": "Jouw ballonnen",
   "settings.bubbleStyle.description":
-    "In een chat met een agent krijgen je ballonnen de kleur van de agent. Alleen jij ziet dit.",
+    "In een chat met een agent gebruiken 'Vol' en 'Tint' jouw chatkleur. Staat die op 'Geen', dan gebruiken ze de kleur van de agent. Alleen jij ziet deze stijl.",
   "settings.bubbleStyle.solid": "Vol",
   "settings.bubbleStyle.tint": "Tint",
   "settings.bubbleStyle.classic": "Klassiek",

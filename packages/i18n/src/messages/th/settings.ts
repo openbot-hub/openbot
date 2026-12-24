@@ -86,7 +86,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "บันทึกฉากหลังไม่สำเร็จ",
   "settings.chatBackdrop.removeFailed": "ลบฉากหลังไม่สำเร็จ",
   "settings.chatColor.title": "สีแชท",
-  "settings.chatColor.description": "แต่งสีบับเบิลข้อความของคุณ คนในเซิร์ฟเวอร์ของคุณก็เห็นสีนี้ด้วย",
+  "settings.chatColor.description":
+    'แต่งสีบับเบิลข้อความของคุณ คนในเซิร์ฟเวอร์ของคุณก็เห็นสีนี้ด้วย ถ้าเลือก "ไม่มี" บับเบิลของคุณอาจใช้สีของเอเจนต์',
   "settings.chatColor.yours": "สีแชทของคุณ",
   "settings.chatColor.agentLabel": "สีแชทของ {name}",
   "settings.chatColor.none": "ไม่มี",
@@ -105,7 +106,8 @@ export const messages = {
   "settings.chatColor.green": "เขียว",
   "settings.chatColor.blue": "น้ำเงิน",
   "settings.bubbleStyle.title": "บับเบิลของคุณ",
-  "settings.bubbleStyle.description": "ในแชทกับเอเจนต์ บับเบิลของคุณจะใช้สีของเอเจนต์ มีเพียงคุณที่เห็น",
+  "settings.bubbleStyle.description":
+    'ในแชทกับเอเจนต์ "ทึบ" และ "สีอ่อน" จะใช้สีแชทของคุณ ถ้าเลือก "ไม่มี" จะใช้สีของเอเจนต์ มีเพียงคุณที่เห็นสไตล์นี้',
   "settings.bubbleStyle.solid": "ทึบ",
   "settings.bubbleStyle.tint": "สีอ่อน",
   "settings.bubbleStyle.classic": "คลาสสิก",

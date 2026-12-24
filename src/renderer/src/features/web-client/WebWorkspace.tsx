@@ -5356,6 +5356,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       serverId={target().id}
                       hostName={target().name}
                       onBack={closeHostPage}
+                      ownChatColor={account().chatColor ?? undefined}
                       source={tasksSource}
                       failureText={remoteAgentError}
                       responseStyle={responseStyle()}
