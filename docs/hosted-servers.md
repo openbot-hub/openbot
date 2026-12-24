@@ -841,7 +841,7 @@ To end that session, the owner deletes the server in Billing. A new `REMOTE_TICK
 each claim, so a VM that has no working session cannot sign in after the change; delete that server.
 
 A start that cannot reach the account server does not use the claim. The start retry signs in
-again with backoff (30 s to 10 min) and then publishes the host.
+again with backoff (10 s to 1 min, with ±25 % jitter) and then publishes the host.
 
 ## Watchdog
 
