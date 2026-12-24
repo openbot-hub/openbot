@@ -35,7 +35,7 @@ try {
   ]);
   if (buildCode !== 0) throw new Error("Unable to build browser smoke test.");
 
-  const electron = join(projectRoot, "node_modules", ".bin", "electron");
+  const electron = join(projectRoot, "scripts", "electron-with-deadline.ts");
   const electronFlags = process.platform === "linux" ? ["--no-sandbox"] : [];
   const runApp: RunApp = (args) => run(electron, [...electronFlags, outputPath, ...args], "filter-stderr");
   if (jobs !== null) {

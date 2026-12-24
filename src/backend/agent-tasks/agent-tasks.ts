@@ -40,12 +40,14 @@ import {
   visualReplyMessageId,
 } from "../agent/delivery-content";
 import type { TaskLanes } from "../agent/drain-scheduler";
+import { isMcpTaskSender } from "../agent/mcp-task-access";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
 import {
   type AgentThreadOrigin,
   type AgentThreadRecord,
   type AgentThreadStore,
   copyBranchMessages,
+  newAgentThreadId,
   type ThreadListPosition,
 } from "../agent-threads/agent-thread-store";
 import {
@@ -54,6 +56,7 @@ import {
   SHOWN_TASK_REPORT_KEY_PREFIX,
   SKIPPABLE_TASK_REPORT_KEY_PREFIX,
   type TaskWork,
+  type UnsavedMessageThread,
 } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { storedSync } from "../stored-state-effects";
@@ -203,6 +206,7 @@ export class AgentTasks implements TaskLanes {
   readonly #progress = new Map<string, string>();
   readonly #steps = new Map<string, { turnId: string; next: number }>();
   readonly #naming = new Set<string>();
+  readonly #unsavedThreads = new Map<string, { agentId: string; title: string; text: string }>();
   readonly #stoppedTurns = new Map<string, string>();
   readonly #userStops = new Map<string, string>();
   readonly #reportResults = new Map<string, Map<string, boolean>>();
@@ -325,6 +329,40 @@ export class AgentTasks implements TaskLanes {
     const task = this.#store.create({ agentId, origin, title, titleSource: origin === "agent" ? "agent" : "auto" });
     this.#conversation.registerTaskThread(agentId, task.threadId);
     return task;
+  }
+
+  prepareThread(agentId: string, titleText: string, text: string): string {
+    const title = taskTitle(titleText);
+    if (!title) throw new Error(sourceText("error.backend.threadTitleRequired"));
+    if (this.#placesToFree(agentId) > this.#idleOrdinaryThreads(agentId).length)
+      throw new AgentThreadLimitError(INPUT_LIMITS.agentTasks);
+    const threadId = newAgentThreadId();
+    this.#unsavedThreads.set(threadId, { agentId, title, text });
+    return threadId;
+  }
+
+  unsavedThread(agentId: string, threadId: string): UnsavedMessageThread | null {
+    const thread = this.#unsavedThreads.get(threadId);
+    if (thread?.agentId !== agentId) return null;
+    return {
+      makeRoom: () => {
+        this.#archiveOldestToFreeAPlace(agentId);
+        this.#requireRoom(agentId);
+      },
+      save: () => {
+        this.#store.create({ threadId, agentId, origin: "user", title: thread.title, titleSource: "auto" });
+      },
+      saved: () => {
+        this.#unsavedThreads.delete(threadId);
+        this.#conversation.registerTaskThread(agentId, threadId);
+        this.startNaming(this.require(agentId, threadId), thread.text);
+        this.changed(agentId);
+      },
+    };
+  }
+
+  forgetUnsavedThread(threadId: string): void {
+    this.#unsavedThreads.delete(threadId);
   }
 
   createArchivedMeeting(agentId: string, title: string) {
@@ -658,8 +696,12 @@ export class AgentTasks implements TaskLanes {
       );
   }
 
+  #placesToFree(agentId: string): number {
+    return this.#store.openTaskIds(agentId, "ordinary").length + 1 - INPUT_LIMITS.agentTasks;
+  }
+
   #archiveOldestToFreeAPlace(agentId: string, keptThreadId: string | null = null): void {
-    const placesToFree = this.#store.openTaskIds(agentId, "ordinary").length + 1 - INPUT_LIMITS.agentTasks;
+    const placesToFree = this.#placesToFree(agentId);
     if (placesToFree <= 0) return;
     const idle = this.#idleOrdinaryThreads(agentId).filter((task) => task.threadId !== keptThreadId);
     this.#archiveIdle(agentId, idle.slice(0, placesToFree));
@@ -900,6 +942,11 @@ export class AgentTasks implements TaskLanes {
   isArchivedThread(threadId: string): boolean {
     const task = this.#store.taskForThread(threadId);
     return Boolean(task && task.closedAt !== null && this.#finished(task));
+  }
+
+  isMcpTaskThread(threadId: string): boolean {
+    const taskId = this.taskForThread(threadId);
+    return taskId !== null && this.#mailbox.taskHasSender(taskId, isMcpTaskSender);
   }
 
   isRoutineThreadId(threadId: string): boolean {
