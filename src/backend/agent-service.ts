@@ -3086,10 +3086,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       hooks: {
         emit: (event) => this.#emit(event),
         emitQueue: (agentId) => this.#mailboxSync.emitQueue(agentId),
-        taskAnswerLost: (taskId) =>
+        taskAnswerLost: (agentId, taskId) => {
+          if (this.#mailbox.taskStillWorks(agentId, taskId) || this.#tasks.reporting(taskId)) return;
           Effect.runFork(
             this.#tasks.releaseAfterLostWork(taskId).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
-          ),
+          );
+        },
         listAgents: () => this.listAgents(),
         cancelPlan: (agentId) => this.#planContinuation.cancel(agentId),
         deleteTasks: (agentId) =>

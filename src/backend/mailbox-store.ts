@@ -251,7 +251,7 @@ export interface MessagingReturnRequest {
 
 export interface RemovedAgentWork {
   queueAgentIds: string[];
-  taskIds: string[];
+  tasks: Array<{ agentId: string; taskId: string }>;
 }
 
 export interface TaskWork {
@@ -3109,13 +3109,13 @@ export class MailboxStore {
       const removedTransferRoots = new Set<string>();
       const messages = this.#messagesById();
       const queueAgentIds = new Set<string>();
-      const taskIds = new Set<string>();
+      const tasks = new Map<string, string>();
       this.#state.deliveries = this.#state.deliveries.filter((delivery) => {
         if (delivery.recipientAgentId === agentId) return false;
         const message = messages.get(delivery.messageId);
         if (!waitsForFirstTurn(delivery) || !isDirectMessageFrom(message, agentId)) return true;
         queueAgentIds.add(delivery.recipientAgentId);
-        if (message?.taskId) taskIds.add(message.taskId);
+        if (message?.taskId) tasks.set(message.taskId, delivery.recipientAgentId);
         return false;
       });
       const remainingMessageIds = new Set(this.#state.deliveries.map((delivery) => delivery.messageId));
@@ -3161,7 +3161,10 @@ export class MailboxStore {
         throw error;
       }
       yield* this.#drainFileDeletionOutboxEffect();
-      return { queueAgentIds: [...queueAgentIds], taskIds: [...taskIds] };
+      return {
+        queueAgentIds: [...queueAgentIds],
+        tasks: [...tasks].map(([taskId, agentId]) => ({ agentId, taskId })),
+      };
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
     }
