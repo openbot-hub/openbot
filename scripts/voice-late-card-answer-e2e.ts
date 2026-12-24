@@ -12,7 +12,9 @@ const THREAD_ID = "voice-late-card-answer-e2e-thread";
 interface Case {
   name: string;
   cardTurnId: string | null;
+  cardReopens?: boolean;
   laterOrigin: "user" | "unknown";
+  laterContinues?: boolean;
   expectRead: boolean;
 }
 
@@ -20,6 +22,20 @@ const CASES: Case[] = [
   { name: "late card answer is read once", cardTurnId: "voice-turn", laterOrigin: "user", expectRead: true },
   { name: "typed message stays silent", cardTurnId: null, laterOrigin: "user", expectRead: false },
   { name: "card of another turn stays silent", cardTurnId: "other-turn", laterOrigin: "user", expectRead: false },
+  {
+    name: "late card answer that continues in a second turn is read once",
+    cardTurnId: "voice-turn",
+    laterOrigin: "user",
+    laterContinues: true,
+    expectRead: true,
+  },
+  {
+    name: "typed message after a card that opened again stays silent",
+    cardTurnId: "voice-turn",
+    cardReopens: true,
+    laterOrigin: "user",
+    expectRead: false,
+  },
   { name: "agent-started turn is still read", cardTurnId: null, laterOrigin: "unknown", expectRead: true },
 ];
 
@@ -60,14 +76,26 @@ const results = await page.evaluate(
         origin?: "user" | "unknown";
         status?: "completed";
         quiet?: boolean;
+        continues?: true;
       }) => speech.readDictatedReplies({ agentId, threadId, ...value }, serverId, isMainThread);
       speech.noteDictatedMessage(agent, "Sign in to the site for me.", { always: true });
       event({ type: "turn-started", turnId: "voice-turn", origin: "user" });
       event({ type: "turn-completed", turnId: "voice-turn", status: "completed", quiet: true });
       if (test.cardTurnId) speech.noteLateCardAnswer(agent, test.cardTurnId);
+      if (test.cardReopens)
+        speech.readDictatedReplies(
+          { type: "browser-takeover-requested", request: { agentId, threadId, turnId: test.cardTurnId } },
+          serverId,
+          isMainThread,
+        );
+      if (test.laterContinues) {
+        event({ type: "turn-started", turnId: "first-part", origin: test.laterOrigin });
+        event({ type: "turn-completed", turnId: "first-part", status: "completed", continues: true });
+      }
+      const readEarly = started.length > 0;
       event({ type: "turn-started", turnId: "later-turn", origin: test.laterOrigin });
       event({ type: "turn-completed", turnId: "later-turn", status: "completed" });
-      const readLater = started.length > 0;
+      const readLater = !readEarly && started.length > 0;
       event({ type: "turn-started", turnId: "third-turn", origin: test.laterOrigin });
       event({ type: "turn-completed", turnId: "third-turn", status: "completed" });
       speech.dropDictatedReply(agent);
