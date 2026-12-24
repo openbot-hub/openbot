@@ -24,11 +24,6 @@ env:
 
 jobs:
   detect:
-    # A pull request runs each lane only when a path the lane reads changed. A path every
-    # workspace reads - the lockfile, a shared package, a workflow - runs all of them. A push to
-    # main and a manual run always run every lane: `deploy-production` needs them, and a skipped
-    # need would skip the deploy.
-    #
     # `code` runs for every change except Markdown that no build or test reads: lint and knip cover
     # every workspace. `docs` runs for any Markdown change, so that `Check` still checks its links. `desktop` lists what it skips, not what it reads: the other apps, which the
     # Electron build does not read. `api` also reads the renderer: the Worker bundles its preview
@@ -178,18 +173,25 @@ jobs:
 
       - name: Find jobs that already passed
         id: passed
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
         continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           REF: ${{ github.ref }}
+          EVENT_NAME: ${{ github.event_name }}
           LANES: ${{ toJSON(steps.lanes.outputs) }}
         run: |
-          flags="$(jq -r '[.code, .docs, .desktop, .browser, .provider, .api, .api_tests, .remote, .storybook, .schema, .surfaces, .mobile_charts, .mobile_ota] | join(",")' <<<"$LANES")"
-          tree="$(git rev-parse 'HEAD^2^{tree}')"
-          declare -A lane=([check]=tree [lint]=code [released-schemas]=schema [browser]=browser [tests-desktop]=code [signal-e2e]=remote [team-api-routes-e2e]=team_api [reverse-actions-e2e]=team_api [provider-fakes-e2e]=provider [surfaces]=code [mobile-runtime]=code [api]=code [api-deployments]=api_tests [storybook]=storybook)
+          if [ "$EVENT_NAME" = push ]; then
+            tags="$(git ls-remote --tags origin 'v*' | sha256sum | cut -c1-20)"
+            flags="main,$(date -u +%F),$tags"
+            declare -A lane=([released-schemas]=schema [browser]=browser [signal-e2e]=remote)
+          else
+            flags="$(jq -r '[.code, .docs, .desktop, .browser, .provider, .api, .api_tests, .remote, .storybook, .schema, .surfaces, .mobile_charts, .mobile_ota] | join(",")' <<<"$LANES")"
+            tree="$(git rev-parse 'HEAD^2^{tree}')"
+            declare -A lane=([check]=tree [lint]=code [released-schemas]=schema [browser]=browser [tests-desktop]=code [signal-e2e]=remote [team-api-routes-e2e]=team_api [reverse-actions-e2e]=team_api [provider-fakes-e2e]=provider [surfaces]=code [mobile-runtime]=code [api]=code [api-deployments]=api_tests [storybook]=storybook)
+          fi
           declare -A shards=([check]=1 [lint]=1 [released-schemas]=1 [browser]=1 [tests-desktop]=1 [signal-e2e]=1 [team-api-routes-e2e]=1 [reverse-actions-e2e]=1 [provider-fakes-e2e]=1 [surfaces]=1 [mobile-runtime]=1 [api]=1 [api-deployments]=1 [storybook]=1)
           keys='{}'
           passed='[]'
@@ -363,7 +365,7 @@ jobs:
           bun scripts/released-schema-fixtures.ts --check
 
       - name: Remember that this job passed
-        if: success() && github.event_name == 'pull_request' && needs.detect.outputs.pass_keys != ''
+        if: success() && needs.detect.outputs.pass_keys != ''
         uses: ./.github/actions/ci-pass
         with:
           key: ${{ fromJSON(needs.detect.outputs.pass_keys)['released-schemas'] }}-1
@@ -399,7 +401,7 @@ jobs:
         run: bun run test:browser --jobs=4 --skip-slow-script-page
 
       - name: Remember that this job passed
-        if: success() && github.event_name == 'pull_request' && needs.detect.outputs.pass_keys != ''
+        if: success() && needs.detect.outputs.pass_keys != ''
         uses: ./.github/actions/ci-pass
         with:
           key: ${{ fromJSON(needs.detect.outputs.pass_keys)['browser'] }}-${{ matrix.shard || 1 }}
@@ -473,7 +475,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Remember that this job passed
-        if: success() && github.event_name == 'pull_request' && needs.detect.outputs.pass_keys != ''
+        if: success() && needs.detect.outputs.pass_keys != ''
         uses: ./.github/actions/ci-pass
         with:
           key: ${{ fromJSON(needs.detect.outputs.pass_keys)['signal-e2e'] }}-${{ matrix.shard || 1 }}
@@ -996,12 +998,12 @@ jobs:
 
   deploy-production:
     name: Deploy Cloudflare production
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.detect.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     # `surfaces` gates the deploy even though the Worker it ships lives in
     # `apps/auth-api`, which `api` already covers: mobile, the site router, the
     # team client and the remote stack all consume the account API, so a red
     # Surfaces is the signal that this deploy is the thing about to break them.
-    needs: [check, lint, browser, tests-desktop, signal-e2e, team-api-routes-e2e, reverse-actions-e2e, provider-fakes-e2e, api, api-deployments, storybook, surfaces]
+    needs: [detect, check, lint, browser, tests-desktop, signal-e2e, team-api-routes-e2e, reverse-actions-e2e, provider-fakes-e2e, api, api-deployments, storybook, surfaces]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: cloudflare-production

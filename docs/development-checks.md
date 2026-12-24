@@ -161,7 +161,7 @@ Its main jobs are:
 | --- | --- | --- |
 | Check | `ubuntu-latest` | `bun run check:assets`, `bun run check:doc-links`, `bun run desktop:typecheck`, `bun run build` and `bun run verify:preload`, then `bun run check:ui`, `bun run knip:check`, `bun run check:migrations`, `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context` and `bun scripts/whats-new-translations.ts` in parallel |
 | Lint | `ubuntu-latest` | `bun run lint` |
-| Released database schemas | `ubuntu-latest` | `bun scripts/released-schema-fixtures.ts --check`, when the `schema` lane runs. It does not gate the Cloudflare deployment |
+| Released database schemas | `ubuntu-latest` | `bun scripts/released-schema-fixtures.ts --check`, when the `schema` lane runs. A push to `main` skips it when it [already passed](ci-runners.md#speed) on `main` with the same inputs. It does not gate the Cloudflare deployment |
 | Browser smoke | `ubuntu-latest` | `bun run test:browser --jobs=4 --skip-slow-script-page`, when the `browser` lane runs. It makes one build and runs the core flow, the scenarios of `scripts/browser-smoke-tasks.ts` and the parts of the secret handoff as separate Electron processes, 4 at a time, each with its own virtual display. The release check runs it with the slow script page, which waits 40 seconds |
 | Tests (desktop) | `ubuntu-latest` | `bun run test:desktop`. A pull request runs only the test files that import a changed file ([Focused tests](#focused-tests)) |
 | Signal E2E | `ubuntu-latest` | `bun run test:signal`, when the `remote` lane runs |
@@ -270,13 +270,15 @@ A path every workspace reads (`package.json`, `bun.lock`, `bunfig.toml`, `.nvmrc
 files to the pattern. The step has `continue-on-error`, because an import that merged before can make the
 check fail on a pull request that did not change it, and on `main` it would stop the Cloudflare deployment.
 Until the pattern has the file, a pull request that changes only that file skips the test, and the push to
-`main` runs it. The check does not see files that a test reads by path, so add those by hand. It ignores
+`main` runs it. For `browser`, `signal-e2e` and `released-schemas`, `main` can also skip the test until the next
+UTC day, so add a missing file to their patterns at once. The check does not see files that a test reads by path, so add those by hand. It ignores
 translation files. `code` runs for a
 mobile-only pull request: the desktop test run holds a mobile test, and lint and knip cover every
 workspace. The API Worker bundles the
 renderer preview and web client and imports `apps/site-router/src`, so `api` reads them. A push to
-`main` and a manual run always run every lane, because a skipped need would skip
-`deploy-production`. When a lane reads another directory, add it to that lane's pattern in the
+`main` and a manual run always select every lane. On `main`, a job that
+[already passed](ci-runners.md#speed) with the same inputs is skipped, and `deploy-production` runs
+when no need failed or was cancelled. When a lane reads another directory, add it to that lane's pattern in the
 `detect` job. When in doubt, let the lane run.
 
 `All required checks pass` needs every other check job and fails when one of them failed or was
