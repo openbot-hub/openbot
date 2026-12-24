@@ -1174,13 +1174,25 @@ async function resumeAfterDrop(call: SocketStub): Promise<SocketStub> {
   return resumed;
 }
 
-let freshCall: { handle: Json | undefined; phase?: string; error?: string | null; heard?: string } | undefined;
+let freshCall:
+  | {
+      handle: Json | undefined;
+      phase: string | undefined;
+      error: string | null | undefined;
+      heard: string | undefined;
+    }
+  | undefined;
 const errorsBeforeFresh = shownErrors.length;
 const wordsAfterFresh = await keptBy(async (call) => {
   say(call, "Rename the report.");
   const fresh = await closed(await resumeAfterDrop(call), 1008, SESSION_GONE);
   fresh.receive({ setupComplete: {} });
-  freshCall = { handle: setupHandle(fresh), phase: conversation?.phase(), error: conversation?.error() };
+  freshCall = {
+    handle: setupHandle(fresh),
+    phase: conversation?.phase(),
+    error: conversation?.error(),
+    heard: undefined,
+  };
   say(fresh, "Then send it to Tom.");
   fresh.receive(toolCall("call-40", "Then send it to Tom."));
   advance(2_000);
@@ -1257,13 +1269,18 @@ check(
 );
 
 const endingsBeforeGone = endings;
-await keptBy(async (call) => {
-  say(call, "Bye!");
-  call.receive(toolCall("call-42", "Bye!"));
-  (await resumeAfterDrop(call)).emit("close", { code: 1008, reason: SESSION_GONE });
-  await Bun.sleep(0);
-});
-check("a goodbye ends the call and starts no new session", endings === endingsBeforeGone + 1, endings);
+for (const handOff of [[toolCall("call-42", "Bye!")], []])
+  await keptBy(async (call) => {
+    say(call, "Bye!");
+    for (const message of handOff) call.receive(message);
+    (await resumeAfterDrop(call)).emit("close", { code: 1008, reason: SESSION_GONE });
+    await Bun.sleep(0);
+  });
+check(
+  "a goodbye, with or without a hand-off, ends the call and starts no new session",
+  endings === endingsBeforeGone + 2,
+  endings - endingsBeforeGone,
+);
 
 await mkdir(OUT, { recursive: true });
 await writeFile(join(OUT, "report.json"), `${JSON.stringify({ checks, asks }, null, 2)}\n`);

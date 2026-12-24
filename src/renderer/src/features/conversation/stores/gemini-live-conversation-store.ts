@@ -661,8 +661,7 @@ export function createGeminiLiveConversation(
   }
 
   async function startFreshSession(): Promise<void> {
-    const leaving = ending || (settling && isGoodbye(userLine.trim() || settling.request));
-    if (leaving) {
+    if (ending || isGoodbye(userLine.trim() || settling?.request || "")) {
       deps.end();
       return;
     }
