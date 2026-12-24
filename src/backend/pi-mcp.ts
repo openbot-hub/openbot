@@ -113,21 +113,39 @@ const LOAD_NAMED_MCP_TOOLS = String.raw`
   });
 `;
 
+const SCHEMA_CHOICES_LIMIT = 1_000;
 const REPAIR_JSON_TEXT_ARGUMENTS = String.raw`
   const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
   const refTarget = (ref, root) =>
     String(ref).startsWith("#/")
       ? ref.slice(2).split("/").reduce((node, key) => node?.[key.replace(/~1/g, "/").replace(/~0/g, "~")], root)
       : undefined;
-  const choicesOf = (schema, root, seen = new Set()) => {
+  const combined = (left, right) =>
+    isRecord(left.properties) && isRecord(right.properties)
+      ? { ...left, ...right, properties: { ...left.properties, ...right.properties } }
+      : { ...left, ...right };
+  const choicesOf = (schema, root, known = new Map()) => {
+    if (schema === false) return [];
     if (!isRecord(schema)) return [{}];
-    if (seen.has(schema)) return [];
-    seen.add(schema);
-    if (schema.$ref !== undefined) return choicesOf(refTarget(schema.$ref, root), root, seen);
-    const { anyOf, oneOf, ...shared } = schema;
-    const union = [anyOf, oneOf].filter(Array.isArray).flat();
-    if (union.length === 0) return [schema];
-    return union.flatMap((choice) => choicesOf(choice, root, seen)).map((choice) => ({ ...shared, ...choice }));
+    if (known.has(schema)) return known.get(schema);
+    known.set(schema, []);
+    const { $ref, allOf, anyOf, oneOf, ...own } = schema;
+    const read = (part) => choicesOf(part, root, known);
+    const groups = [
+      ...($ref === undefined ? [] : [read(refTarget($ref, root))]),
+      ...(Array.isArray(allOf) ? allOf.map(read) : []),
+      ...[anyOf, oneOf].filter(Array.isArray).map((union) => union.flatMap(read)),
+    ];
+    let choices = [own];
+    for (const group of groups) {
+      if (choices.length * group.length > ${SCHEMA_CHOICES_LIMIT}) {
+        choices = [{}];
+        break;
+      }
+      choices = choices.flatMap((left) => group.map((right) => combined(left, right)));
+    }
+    known.set(schema, choices);
+    return choices;
   };
   const typesOf = ({ type, properties }) => (type === undefined ? (isRecord(properties) ? ["object"] : []) : [type].flat());
   const takesText = (choice, text) => {
