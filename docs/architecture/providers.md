@@ -2248,6 +2248,13 @@ would start it on a hidden provider (`newAgentProvider`). A custom endpoint save
 `cursor` before the provider existed stays visible. Team API v6 carries Cursor, and `providers-v4`
 lets an owner or admin download the host's Cursor runtime and sign it in from another device.
 
+Cursor has a tool that waits for a background job or a subagent. Its ACP adapter does not report this
+tool (`summarizeToolCall` has no case for `awaitToolCall`; read in 2026.12.15 and 2026.12.23), so
+OpenBot sees a turn with no open step and no output. A wait and a hung turn look the same. With the
+plain 5-minute stall limit, OpenBot ended turns that waited for a job (#38537). `turnStallMs` of
+`CURSOR_ACP_FLAVOR` and of the custom `cursor-agent` agent is 30 minutes. A silent wait of more than
+30 minutes still ends the turn. A Cursor step that ACP reports has no limit while it is open.
+
 ### Cline
 
 The Cline provider (id `cline`) starts the Cline CLI with `cline --acp`. The runtime manager

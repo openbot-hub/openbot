@@ -138,7 +138,7 @@ an output is missing. File times do not decide: a checkout changes them, and Uni
 file whose content is the same.
 
 In CI, the parts of `check:desktop:static` run as separate steps: the desktop typecheck, build,
-preload check and UI check in `Check`, and the lint in `Lint` and `Lint (project rules)`. Each
+preload check and UI check in `Check`, and the lint, which takes about 100 seconds, in `Lint`. Each
 other typecheck takes a few seconds. When `openbot-database-schema.ts`, a file in `src/backend/migrations/`, the parity test or
 `openbot-database-schema-history.json` is staged, the hook also runs `src/backend/openbot-database-schema-parity.test.ts`.
 
@@ -160,8 +160,7 @@ Its main jobs are:
 | Job | Runner | Commands |
 | --- | --- | --- |
 | Check | `ubuntu-latest` | `bun run check:assets`, `bun run check:doc-links`, `bun run desktop:typecheck`, `bun run build` and `bun run verify:preload`, then `bun run check:ui`, `bun run knip:check`, `bun run check:migrations`, `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context` and `bun scripts/whats-new-translations.ts` in parallel |
-| Lint | `ubuntu-latest` | `bun run lint:files`: the format, the rules of `biome.json` and the GritQL rules |
-| Lint (project rules) | `ubuntu-latest` | `bun run lint:project`: only the rules that `biome.full.json` adds. They read the types and imports of the whole project |
+| Lint | `ubuntu-latest` | `bun run lint`. A pull request lints only the changed files and the files that import them ([Scanner rules](#scanner-rules)) |
 | Released database schemas | `ubuntu-latest` | `bun scripts/released-schema-fixtures.ts --check`, when the `schema` lane runs. A push to `main` skips it when it [already passed](ci-runners.md#speed) on `main` with the same inputs. It does not gate the Cloudflare deployment |
 | Browser smoke | `ubuntu-latest` | `bun run test:browser --jobs=6 --skip-slow-script-page`, when the `browser` lane runs. It makes one build and runs the core flow, the scenarios of `scripts/browser-smoke-tasks.ts` and the parts of the secret handoff as separate Electron processes, 6 at a time, each with its own virtual display. The release check runs it with the slow script page, which waits 40 seconds |
 | Tests (desktop) | `ubuntu-latest` | `bun run test:desktop`. A pull request runs only the test files that import a changed file ([Focused tests](#focused-tests)) |
@@ -186,8 +185,7 @@ if a step fails. The steps have separate logs. The groups run in this order:
 - `Check` completes `desktop:typecheck`, the desktop build and `verify:preload`, then starts the UI
   check, knip, the translation checks and the TypeScript ratchet together. All have the `CODE`
   condition, so Markdown-only changes run only the link check after setup. Lint is in its own job,
-  because it uses all the CPUs of the runner for longer than all the other checks together. It has two
-  jobs that each take about half of that time. `bun run lint` runs both parts in one command.
+  because it uses all the CPUs of the runner for longer than all the other checks together.
 - `Browser smoke` completes checkout, then runs `Set up Bun` and virtual-display installation
   together. The smoke test starts only after both succeed.
 - `API` runs its typecheck, its tests and the preview build of the Worker in one group. The tests mostly
@@ -252,7 +250,7 @@ renderer bundles it. Then it selects the lanes:
 
 | Lane | Jobs | Runs when a changed path is |
 | --- | --- | --- |
-| `code` | Check, Lint, Lint (project rules), Tests (desktop) | anything that is left |
+| `code` | Check, Lint, Tests (desktop) | anything that is left |
 | `docs` | Check, with only `check:doc-links` when `code` is off | any Markdown file, before the removal above, or `scripts/check-doc-links.ts` |
 | `browser` | Browser smoke | browser code in `src/backend` or `src/main`, a helper that it uses, `packages/contracts`, `packages/logging`, the code of `packages/i18n`, or a browser smoke script |
 | `provider` | Provider fakes E2E | in `src/backend`, a package that it uses, the English messages, `resources/plugin-catalog` or `scripts/provider-*` |
@@ -544,8 +542,15 @@ it checks a file. With one of them on, `biome check` of one file took about 17 C
 3.3 GB; without them it took 0.13 CPU-seconds and 50 MB (2.5.13, 2026-12-15). `--skip` does not stop
 the scan, because the configuration decides it. Agents, editors and the pre-commit hook run Biome
 on a few files many times, so these rules are only in `biome.full.json`, which extends `biome.json`.
-`bun run lint` uses it. CI divides that command into `lint:files` (`biome.json`) and `lint:project`
-(`scripts/lint-project-rules.ts`), which reads the rules from `biome.full.json`. To check changed files for these rules, run
+`bun run lint` uses it, and CI runs `bun run lint` on `main`. A pull request runs
+`scripts/lint-pull-request.ts`: the same configuration, but only for the changed files and the files
+that import them directly, because a change can break these rules in an importer (a function that
+becomes `async` makes the call in the importer a floating promise). In 800 commits before 2026-12-24,
+half of them selected 53 files or fewer. An importer with only `import type` counts too. The test
+selection leaves it out, because a type cannot change a test run. The scan stays, but the GritQL plugins and the other rules
+do not read all 11,000 files. A change to a Biome configuration, a GritQL rule, `bun.lock`,
+`patches/`, a `tsconfig*.json`, a `.gitignore`, `ci.yml` or the script itself lints all files. An
+indirect importer can still get a finding that only the push to `main` shows. To check changed files for these rules, run
 `biome lint --config-path=biome.full.json <paths>`. Put a new rule of the `types` or `project`
 domain in `biome.full.json`, not in `biome.json`.
 

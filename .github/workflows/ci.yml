@@ -195,9 +195,9 @@ jobs:
           else
             flags="$(jq -r '[.code, .docs, .desktop, .browser, .provider, .api, .api_tests, .remote, .storybook, .schema, .surfaces, .mobile_charts, .mobile_ota] | join(",")' <<<"$LANES")"
             tree="$(git rev-parse 'HEAD^2^{tree}')"
-            declare -A lane=([check]=tree [lint]=code [lint-project]=code [released-schemas]=schema [browser]=browser [tests-desktop]=code [signal-e2e]=remote [team-api-routes-e2e]=code [reverse-actions-e2e]=code [provider-fakes-e2e]=provider [surfaces]=code [mobile-runtime]=code [api]=code [api-deployments]=api_tests [storybook]=storybook)
+            declare -A lane=([check]=tree [lint]=code [released-schemas]=schema [browser]=browser [tests-desktop]=code [signal-e2e]=remote [team-api-routes-e2e]=code [reverse-actions-e2e]=code [provider-fakes-e2e]=provider [surfaces]=code [mobile-runtime]=code [api]=code [api-deployments]=api_tests [storybook]=storybook)
           fi
-          declare -A shards=([check]=1 [lint]=1 [lint-project]=1 [released-schemas]=1 [browser]=1 [tests-desktop]=1 [signal-e2e]=1 [team-api-routes-e2e]=1 [reverse-actions-e2e]=1 [provider-fakes-e2e]=1 [surfaces]=1 [mobile-runtime]=1 [api]=1 [api-deployments]=1 [storybook]=1)
+          declare -A shards=([check]=1 [lint]=1 [released-schemas]=1 [browser]=1 [tests-desktop]=1 [signal-e2e]=1 [team-api-routes-e2e]=1 [reverse-actions-e2e]=1 [provider-fakes-e2e]=1 [surfaces]=1 [mobile-runtime]=1 [api]=1 [api-deployments]=1 [storybook]=1)
           keys='{}'
           passed='[]'
           found="$(mktemp -d)"
@@ -334,6 +334,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - name: Set up Bun
         uses: ./.github/actions/setup-bun
@@ -341,37 +343,20 @@ jobs:
           install: ignore-scripts
 
       - name: Lint
-        run: bun run lint:files
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            bun scripts/lint-pull-request.ts
+          else
+            bun run lint
+          fi
 
       - name: Remember that this job passed
         if: success() && github.event_name == 'pull_request' && needs.detect.outputs.pass_keys != ''
         uses: ./.github/actions/ci-pass
         with:
           key: ${{ fromJSON(needs.detect.outputs.pass_keys)['lint'] }}-1
-
-  lint-project:
-    name: Lint (project rules)
-    needs: detect
-    if: ${{ (needs.detect.outputs.code == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'lint-project') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Bun
-        uses: ./.github/actions/setup-bun
-        with:
-          install: ignore-scripts
-
-      - name: Lint with the project rules
-        run: bun run lint:project
-
-      - name: Remember that this job passed
-        if: success() && github.event_name == 'pull_request' && needs.detect.outputs.pass_keys != ''
-        uses: ./.github/actions/ci-pass
-        with:
-          key: ${{ fromJSON(needs.detect.outputs.pass_keys)['lint-project'] }}-1
 
   released-schemas:
     name: Released database schemas
@@ -1014,7 +999,7 @@ jobs:
   all-checks-pass:
     name: All required checks pass
     if: always()
-    needs: [detect, check, lint, lint-project, released-schemas, browser, tests-desktop, signal-e2e, team-api-routes-e2e, reverse-actions-e2e, provider-fakes-e2e, surfaces, api, api-deployments, storybook]
+    needs: [detect, check, lint, released-schemas, browser, tests-desktop, signal-e2e, team-api-routes-e2e, reverse-actions-e2e, provider-fakes-e2e, surfaces, api, api-deployments, storybook]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -1040,7 +1025,7 @@ jobs:
     # `apps/auth-api`, which `api` already covers: mobile, the site router, the
     # team client and the remote stack all consume the account API, so a red
     # Surfaces is the signal that this deploy is the thing about to break them.
-    needs: [check, lint, lint-project, browser, tests-desktop, signal-e2e, team-api-routes-e2e, reverse-actions-e2e, provider-fakes-e2e, api, api-deployments, storybook, surfaces]
+    needs: [check, lint, browser, tests-desktop, signal-e2e, team-api-routes-e2e, reverse-actions-e2e, provider-fakes-e2e, api, api-deployments, storybook, surfaces]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: cloudflare-production
