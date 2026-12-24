@@ -133,6 +133,8 @@ export const messages = {
   "error.agent.endpointRemoved": "Endpoint yang digunakan agen ini telah dihapus. Pilih model lain untuk agen ini.",
   "error.agent.turnStalled":
     "{provider} berhenti merespons sehingga OpenBot mengakhiri giliran ini. Kirim ulang pesan atau pilih model lain.",
+  "error.agent.endpointUnreachable":
+    "Komputer yang menjalankan agen ini tidak dapat terhubung ke {provider}, jadi OpenBot mengakhiri giliran ini. Pastikan {provider} berjalan dan komputer ini dapat menjangkaunya, atau pilih model lain.",
   "error.agent.stepStalled":
     "Langkah “{detail}” tidak menunjukkan kemajuan dalam waktu lama sehingga OpenBot mengakhiri giliran ini. Kirim ulang pesan.",
   "error.agent.promptCancelled": "{provider} membatalkan pesan ini sebelum mulai memprosesnya. Kirim ulang pesan.",
