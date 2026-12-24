@@ -1224,6 +1224,7 @@ export function createConversationViewScope(props: ConversationProps) {
     jumpToUnreadMessages,
     takeUnreadJump,
     jumpToLatestMessage,
+    leaveOldMessages,
   } = scroll;
   const selectedMeet = createMemo(() => {
     const id = sidePanel().transcript?.id;
@@ -1802,6 +1803,7 @@ export function createConversationViewScope(props: ConversationProps) {
     },
     setConversationError,
     followSentMessage,
+    leaveOldMessages,
     pendingSends,
     attachmentPicker: () => attachmentPicker,
     promptComposerAnswer: composerPromptAnswer,
