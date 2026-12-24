@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { unstable_readConfig, unstable_splitSqlQuery } from "wrangler";
 import { z } from "zod";
-import { restoreMigratedDatabase } from "./local-d1-snapshot";
+import { restoreMigratedDatabase } from "./local-d1-snapshot.ts";
 
 const CREATE_MIGRATIONS_TABLE = `CREATE TABLE IF NOT EXISTS "d1_migrations"(
 		id         INTEGER PRIMARY KEY AUTOINCREMENT,
