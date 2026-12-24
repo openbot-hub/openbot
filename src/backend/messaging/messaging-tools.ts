@@ -248,7 +248,7 @@ export function parseMessagingOutboundTool(tool: string, args: unknown): Messagi
             place: parsed.data.place,
             limit: parsed.data.limit ?? HISTORY_DEFAULT,
             filter: historyFilter(parsed.data),
-            filesOf: parsed.data.filesOf ?? null,
+            filesOf: parsed.data.filesOf || null,
           }
         : invalid(
             parsed.error,
@@ -281,7 +281,7 @@ export function parseMessagingTool(tool: string, args: unknown): MessagingToolCa
             scope: parsed.data.scope ?? "channel",
             limit: parsed.data.limit ?? HISTORY_DEFAULT,
             filter: historyFilter(parsed.data),
-            filesOf: parsed.data.filesOf ?? null,
+            filesOf: parsed.data.filesOf || null,
           }
         : invalid(parsed.error);
     }
@@ -291,7 +291,7 @@ export function parseMessagingTool(tool: string, args: unknown): MessagingToolCa
 }
 
 function mixesFilesOf(data: { filesOf?: string | undefined; query?: string | undefined; before?: string | undefined }) {
-  return data.filesOf !== undefined && (data.query !== undefined || data.before !== undefined);
+  return Boolean(data.filesOf) && (data.query !== undefined || data.before !== undefined);
 }
 
 function historyFilter(data: { query?: string | undefined; before?: string | undefined }): HistoryFilter {

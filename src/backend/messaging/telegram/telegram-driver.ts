@@ -9,6 +9,7 @@ import {
   type TelegramInlineKeyboard,
 } from "@openbot/contracts/signal-protocol/telegram-route";
 import { sourceText } from "@openbot/i18n/source";
+import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import type { MessagingHistoryStore } from "../messaging-history-store";
 import type { MessagingAnswerFile } from "../messaging-threads";
@@ -44,6 +45,8 @@ import {
   telegramThreadKey,
 } from "./telegram-updates";
 
+const logger = createOpenBotLogger("telegram");
+
 const RATE_LIMIT_RETRIES = 3;
 const RATE_LIMIT_WAIT_LIMIT_S = 60;
 const RATE_LIMIT_NOTICE_S = 5;
@@ -51,6 +54,9 @@ const TOO_LARGE: MessagingUploadSkip = { reason: "too_large", limitBytes: TELEGR
 const COPY_TOO_LARGE = `not saved: larger than the ${TELEGRAM_FILE_BYTES_LIMIT / 1024 ** 2} MB limit for Telegram files`;
 const COPY_OFFLINE = "not saved: OpenBot cannot reach its Telegram service now; try again in a few minutes";
 const COPY_NOT_LINKED = "not saved: this Telegram chat is not linked to this OpenBot server now";
+const COPY_UNFINISHED = "not saved: the download did not finish; try again in a few minutes";
+const COPY_UNWRITABLE =
+  "not saved: OpenBot could not write the file on its computer; tell the user to check the free disk space there";
 const COPY_FAILED =
   "not saved: Telegram did not give the file; try again, and when it fails again, ask the sender to send it again";
 
@@ -284,8 +290,9 @@ class TelegramAdapter implements MessagingAdapter {
     filter?: HistoryFilter,
   ): Effect.Effect<RecentMessages, MessagingAdapterError> {
     return Effect.sync(() => {
+      const copies = this.#copies;
       const messages = this.#state.recent(threadKey, limit, filter);
-      return { messages: this.#copies ? messages.map(withDownloadNotes) : messages };
+      return { messages: copies ? messages.map((message) => withDownloadNotes(message, copies)) : messages };
     });
   }
 
@@ -309,7 +316,14 @@ class TelegramAdapter implements MessagingAdapter {
       .save(messageId, file, (destination) => this.download(file, destination, TELEGRAM_FILE_BYTES_LIMIT))
       .pipe(
         Effect.map((path) => ({ ...file, path })),
-        Effect.catch((failure) => Effect.succeed({ ...file, note: copyFailure(failure.cause) })),
+        Effect.catch((failure) =>
+          Effect.sync(() => {
+            logger.warn("A Telegram file could not be saved.", {
+              cause: failure.cause instanceof Error ? failure.cause.name : "unknown",
+            });
+            return { ...file, note: copyFailure(failure.cause) };
+          }),
+        ),
       );
   }
 
@@ -465,23 +479,36 @@ function uploadSkip(cause: unknown): MessagingUploadSkip {
   return { reason: "no_answer" };
 }
 
-function withDownloadNotes(message: ContextEntry): ContextEntry {
+function withDownloadNotes(message: ContextEntry, copies: TelegramFileCopies): ContextEntry {
   if (!message.files) return message;
   const note = `not downloaded: to get it, call openbot.messaging_history with filesOf "${message.id}"`;
   return {
     ...message,
-    files: message.files.map((file) =>
-      file.path ? file : { ...file, note: file.size > TELEGRAM_FILE_BYTES_LIMIT ? COPY_TOO_LARGE : note },
-    ),
+    files: message.files.map((file) => {
+      if (copies.has(file)) return file;
+      const { path: _path, ...missing } = file;
+      return { ...missing, note: file.size > TELEGRAM_FILE_BYTES_LIMIT ? COPY_TOO_LARGE : note };
+    }),
   };
 }
 
 function copyFailure(cause: unknown): string {
   if (cause instanceof Error && cause.message === "file_too_large") return COPY_TOO_LARGE;
-  const { reason } = uploadSkip(cause);
-  if (reason === "too_large") return COPY_TOO_LARGE;
-  if (reason === "offline") return COPY_OFFLINE;
-  return reason === "not_linked" ? COPY_NOT_LINKED : COPY_FAILED;
+  switch (uploadSkip(cause).reason) {
+    case "too_large":
+      return COPY_TOO_LARGE;
+    case "offline":
+      return COPY_OFFLINE;
+    case "not_linked":
+    case "chat_moved":
+      return COPY_NOT_LINKED;
+    case "unreadable":
+      return COPY_UNWRITABLE;
+    case "no_answer":
+      return COPY_UNFINISHED;
+    default:
+      return COPY_FAILED;
+  }
 }
 
 function notModified(failure: MessagingAdapterError): boolean {

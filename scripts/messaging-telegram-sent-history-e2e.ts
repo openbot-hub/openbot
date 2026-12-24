@@ -24,7 +24,7 @@ import {
   type MessagingIngress,
   TelegramCallError,
 } from "../src/backend/messaging/messaging-types";
-import { SavedMessagingFiles } from "../src/backend/messaging/saved-files";
+import { SavedMessagingFiles, savedFileName } from "../src/backend/messaging/saved-files";
 import { telegramDriver } from "../src/backend/messaging/telegram/telegram-driver";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
@@ -114,7 +114,7 @@ const FILES_CHAT = "-1003000000003";
 const FILES_ROOT = join(userData, "telegram", "files");
 const telegramFiles = new SavedMessagingFiles(FILES_ROOT);
 const downloads: string[] = [];
-let downloadFailure: TelegramCallError | null = null;
+let downloadFailure: Error | null = null;
 const placements: DynamicRecord[] = [];
 
 const refused = (description: string, migratedTo: string | null = null) =>
@@ -579,7 +579,13 @@ try {
       const offline = await read({ filesOf: "11" });
       downloadFailure = new TelegramCallError(404, "file_unavailable", null);
       const gone = await read({ filesOf: "11" });
+      downloadFailure = Object.assign(new Error("ENOSPC"), { code: "ENOSPC", syscall: "write" });
+      const full = await read({ filesOf: "11" });
+      downloadFailure = new DOMException("The operation timed out.", "TimeoutError");
+      const slow = await read({ filesOf: "11" });
       downloadFailure = null;
+      assert.match(String(filesOf(full.result, "11")[0]?.note), /free disk space/u);
+      assert.match(String(filesOf(slow.result, "11")[0]?.note), /did not finish/u);
       assert.match(String(filesOf(offline.result, "11")[0]?.note), /cannot reach its Telegram service/u);
       assert.match(String(filesOf(gone.result, "11")[0]?.note), /Telegram did not give the file/u);
       assert.deepEqual(readdirSync(telegramFiles.folder(filesConnection)), [], "A failed download left a file.");
@@ -611,6 +617,7 @@ try {
 
     await step("filesOf refuses a wrong message, a mixed read and another chat", async () => {
       const errors: string[] = [];
+      assert.equal(messagesOf((await read({ filesOf: "" })).result).length, 4, "An empty filesOf is not a file read.");
       for (const [args, expected] of [
         [{ filesOf: "999" }, /no message with the id in filesOf/u],
         [{ filesOf: "14" }, /has no files/u],
@@ -665,6 +672,9 @@ try {
     await step("a message saved before a restart still gives its file", async () => {
       rmSync(voicePath);
       downloads.length = 0;
+      const missing = filesOf((await call(threads, "messaging_history", place())).result, "11")[0];
+      assert.equal(missing?.path, undefined, "The history shows the path of a copy that is gone.");
+      assert.match(String(missing?.note), /filesOf "11"/u);
       const got = await call(threads, "messaging_history", { ...place(), filesOf: "11" });
       assert.equal(filesOf(got.result, "11")[0]?.path, voicePath);
       assert.deepEqual(downloads, ["VOICE-ID"]);
@@ -688,6 +698,7 @@ try {
       }
       const folder = telegramFiles.folder(filesConnection);
       assert.equal(readdirSync(folder).length, 1);
+      assert.ok(!savedFileName("id", "movie.part").endsWith(".part"), "A saved file counts as an unfinished download.");
       await runCauseEffect(messaging.disconnectTelegramChat(FILES_CHAT));
       assert.equal(existsSync(folder), false, "A disconnect kept the copies.");
       assert.deepEqual(threads.history.recent(filesConnection, FILES_CHAT, null, 10), []);
