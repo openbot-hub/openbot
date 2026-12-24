@@ -227,7 +227,7 @@ export const messages = {
   "connector.discord.connectFailed": "Discord bağlantısı tamamlanmadı. Yeniden denemek için aşağıdaki düğmeyi seçin.",
   "connector.messaging.pasteLinkLabel": "Tarayıcı sayfasındaki bağlantı",
   "connector.messaging.pasteLinkHint":
-    "OpenBot tarayıcıdan açılmadı mı? O sayfada Bağlantıyı kopyala'yı seçin ve bağlantıyı buraya yapıştırın.",
+    "OpenBot tarayıcıdan açılmadı mı? O sayfada önce OpenBot'u aç'ı, sonra Bağlantıyı kopyala'yı seçin ve bağlantıyı buraya yapıştırın.",
   "connector.messaging.pasteLinkFinish": "Bağlantıyı tamamla",
   "connector.messaging.pasteLinkFailed":
     "Bu bağlantı çalışmadı. Bağlantıyı tarayıcı sayfasından yeniden kopyalayın ya da bu pencereyi kapatıp yeniden bağlanın.",

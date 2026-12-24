@@ -4,3 +4,5 @@
   from the Snap store on Ubuntu, the connection could not finish. Now the "Nothing opened?" window
   on the browser page has a Copy link button, and the connect window in OpenBot has a field where
   you paste that link to finish the connection.
+- Reconnect for a Slack or Discord connection that is not linked now opens the connect window, so you
+  see if the connection finished. Before, it only opened the browser page.

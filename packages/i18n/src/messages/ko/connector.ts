@@ -200,7 +200,7 @@ export const messages = {
   "connector.discord.connectFailed": "Discord 연결을 마치지 못했어요. 아래 버튼을 선택해 다시 시도하세요.",
   "connector.messaging.pasteLinkLabel": "브라우저 페이지의 링크",
   "connector.messaging.pasteLinkHint":
-    "브라우저에서 OpenBot이 열리지 않았나요? 그 페이지에서 링크 복사를 선택한 다음 여기에 링크를 붙여넣으세요.",
+    "브라우저에서 OpenBot이 열리지 않았나요? 그 페이지에서 OpenBot 열기, 링크 복사를 차례로 선택한 다음 여기에 링크를 붙여넣으세요.",
   "connector.messaging.pasteLinkFinish": "연결 완료",
   "connector.messaging.pasteLinkFailed":
     "이 링크가 작동하지 않았습니다. 브라우저 페이지에서 링크를 다시 복사하거나, 이 창을 닫고 다시 연결하세요.",

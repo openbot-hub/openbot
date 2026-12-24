@@ -194,7 +194,7 @@ export const messages = {
   "connector.discord.connectFailed": "Koneksi ke Discord tidak selesai. Pilih tombol di bawah untuk mencoba lagi.",
   "connector.messaging.pasteLinkLabel": "Tautan dari halaman browser",
   "connector.messaging.pasteLinkHint":
-    "OpenBot tidak terbuka dari browser? Di halaman itu, pilih Salin tautan, lalu tempel tautannya di sini.",
+    "OpenBot tidak terbuka dari browser? Di halaman itu, pilih Buka OpenBot, lalu Salin tautan, dan tempel tautannya di sini.",
   "connector.messaging.pasteLinkFinish": "Selesaikan koneksi",
   "connector.messaging.pasteLinkFailed":
     "Tautan ini tidak berfungsi. Salin lagi tautan dari halaman browser, atau tutup jendela ini dan hubungkan lagi.",

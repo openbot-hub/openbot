@@ -224,7 +224,7 @@ export const messages = {
     "La connexion à Discord n’a pas abouti. Sélectionnez le bouton ci-dessous pour réessayer.",
   "connector.messaging.pasteLinkLabel": "Lien de la page du navigateur",
   "connector.messaging.pasteLinkHint":
-    "OpenBot ne s’est pas ouvert depuis le navigateur ? Sur cette page, choisissez Copier le lien, puis collez le lien ici.",
+    "OpenBot ne s’est pas ouvert depuis le navigateur ? Sur cette page, choisissez Ouvrir OpenBot, puis Copier le lien, et collez le lien ici.",
   "connector.messaging.pasteLinkFinish": "Terminer la connexion",
   "connector.messaging.pasteLinkFailed":
     "Ce lien n’a pas fonctionné. Copiez à nouveau le lien depuis la page du navigateur, ou fermez cette fenêtre et reconnectez-vous.",

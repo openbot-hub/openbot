@@ -219,7 +219,7 @@ export const messages = {
     "De verbinding met Discord is niet voltooid. Kies de knop hieronder om het opnieuw te proberen.",
   "connector.messaging.pasteLinkLabel": "Link van de browserpagina",
   "connector.messaging.pasteLinkHint":
-    "Ging OpenBot niet open vanuit de browser? Kies op die pagina Link kopiëren en plak de link hier.",
+    "Ging OpenBot niet open vanuit de browser? Kies op die pagina OpenBot openen, dan Link kopiëren, en plak de link hier.",
   "connector.messaging.pasteLinkFinish": "Verbinding voltooien",
   "connector.messaging.pasteLinkFailed":
     "Deze link werkte niet. Kopieer de link opnieuw van de browserpagina, of sluit dit venster en maak opnieuw verbinding.",

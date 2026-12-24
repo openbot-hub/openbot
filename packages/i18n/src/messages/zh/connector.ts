@@ -199,7 +199,8 @@ export const messages = {
   "connector.discord.connectWaiting": "正在等待 Discord。请在浏览器中完成授权。",
   "connector.discord.connectFailed": "Discord 连接未完成。请选择下方的按钮重试。",
   "connector.messaging.pasteLinkLabel": "浏览器页面中的链接",
-  "connector.messaging.pasteLinkHint": "OpenBot 没有从浏览器打开？在该页面选择“复制链接”，然后把链接粘贴到这里。",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot 没有从浏览器打开？在该页面依次选择“用 OpenBot 打开”和“复制链接”，然后把链接粘贴到这里。",
   "connector.messaging.pasteLinkFinish": "完成连接",
   "connector.messaging.pasteLinkFailed": "此链接无效。请从浏览器页面重新复制链接，或关闭此窗口后重新连接。",
   "connector.discord.agentStepTitle": "加入 Discord 调度助手",

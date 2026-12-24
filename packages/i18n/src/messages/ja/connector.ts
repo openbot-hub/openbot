@@ -219,7 +219,7 @@ export const messages = {
   "connector.discord.connectFailed": "Discord との接続が完了しませんでした。下のボタンを選んでもう一度お試しください。",
   "connector.messaging.pasteLinkLabel": "ブラウザーのページのリンク",
   "connector.messaging.pasteLinkHint":
-    "ブラウザーから OpenBot が開きませんでしたか？そのページで「リンクをコピー」を選び、ここにリンクを貼り付けてください。",
+    "ブラウザーから OpenBot が開きませんでしたか？そのページで「OpenBot を開く」、次に「リンクをコピー」を選び、ここにリンクを貼り付けてください。",
   "connector.messaging.pasteLinkFinish": "接続を完了",
   "connector.messaging.pasteLinkFailed":
     "このリンクは使えませんでした。ブラウザーのページからもう一度リンクをコピーするか、このウィンドウを閉じて接続し直してください。",

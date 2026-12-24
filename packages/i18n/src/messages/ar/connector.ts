@@ -251,7 +251,7 @@ export const messages = {
   "connector.discord.connectFailed": "لم يكتمل الاتصال مع Discord. اختر الزر أدناه للمحاولة مرة أخرى.",
   "connector.messaging.pasteLinkLabel": "الرابط من صفحة المتصفح",
   "connector.messaging.pasteLinkHint":
-    "لم يُفتح OpenBot من المتصفح؟ في تلك الصفحة، اختر نسخ الرابط، ثم الصق الرابط هنا.",
+    "لم يُفتح OpenBot من المتصفح؟ في تلك الصفحة، اختر فتح OpenBot، ثم نسخ الرابط، والصق الرابط هنا.",
   "connector.messaging.pasteLinkFinish": "إنهاء الاتصال",
   "connector.messaging.pasteLinkFailed":
     "لم يعمل هذا الرابط. انسخ الرابط مرة أخرى من صفحة المتصفح، أو أغلق هذه النافذة واتصل من جديد.",

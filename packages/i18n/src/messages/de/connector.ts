@@ -230,7 +230,7 @@ export const messages = {
     "Die Verbindung mit Discord wurde nicht abgeschlossen. Wähle unten die Schaltfläche, um es erneut zu versuchen.",
   "connector.messaging.pasteLinkLabel": "Link von der Browserseite",
   "connector.messaging.pasteLinkHint":
-    "Hat sich OpenBot nicht aus dem Browser geöffnet? Wähle auf dieser Seite „Link kopieren“ und füge den Link hier ein.",
+    "Hat sich OpenBot nicht aus dem Browser geöffnet? Wähle auf dieser Seite „OpenBot öffnen“, dann „Link kopieren“, und füge den Link hier ein.",
   "connector.messaging.pasteLinkFinish": "Verbindung abschließen",
   "connector.messaging.pasteLinkFailed":
     "Dieser Link hat nicht funktioniert. Kopiere den Link erneut von der Browserseite oder schließe dieses Fenster und verbinde neu.",

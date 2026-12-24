@@ -10,7 +10,6 @@ const OPEN_APP_HINT_DELAY_MS = 1200;
 
 export interface OpenAppFallback {
   arm: () => void;
-  armUntilBlur: () => void;
   open: Accessor<boolean>;
   close: () => void;
 }
@@ -24,7 +23,6 @@ export function createOpenAppFallback(): OpenAppFallback {
     clearTimeout(timer);
     timer = undefined;
     window.removeEventListener("pagehide", cancel);
-    window.removeEventListener("blur", cancel);
     document.removeEventListener("visibilitychange", cancelWhenHidden);
   };
   const cancelWhenHidden = () => {
@@ -32,10 +30,9 @@ export function createOpenAppFallback(): OpenAppFallback {
   };
   onCleanup(cancel);
 
-  const start = (stopOnBlur: boolean) => {
+  const arm = () => {
     cancel();
     window.addEventListener("pagehide", cancel);
-    if (stopOnBlur) window.addEventListener("blur", cancel);
     document.addEventListener("visibilitychange", cancelWhenHidden);
     timer = setTimeout(() => {
       cancel();
@@ -43,7 +40,7 @@ export function createOpenAppFallback(): OpenAppFallback {
     }, OPEN_APP_HINT_DELAY_MS);
   };
 
-  return { arm: () => start(false), armUntilBlur: () => start(true), open, close: () => setOpen(false) };
+  return { arm, open, close: () => setOpen(false) };
 }
 
 export interface OpenAppLinkCopy {

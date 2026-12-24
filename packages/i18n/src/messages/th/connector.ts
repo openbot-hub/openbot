@@ -185,7 +185,8 @@ export const messages = {
   "connector.discord.connectWaiting": "กำลังรอ Discord ให้สิทธิ์ให้เสร็จในเบราว์เซอร์ของคุณ",
   "connector.discord.connectFailed": "การเชื่อมต่อ Discord ไม่เสร็จสมบูรณ์ เลือกปุ่มด้านล่างเพื่อลองอีกครั้ง",
   "connector.messaging.pasteLinkLabel": "ลิงก์จากหน้าเบราว์เซอร์",
-  "connector.messaging.pasteLinkHint": "OpenBot ไม่เปิดจากเบราว์เซอร์ใช่ไหม ในหน้านั้น ให้เลือก คัดลอกลิงก์ แล้ววางลิงก์ที่นี่",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot ไม่เปิดจากเบราว์เซอร์ใช่ไหม ในหน้านั้น ให้เลือก เปิด OpenBot แล้วเลือก คัดลอกลิงก์ จากนั้นวางลิงก์ที่นี่",
   "connector.messaging.pasteLinkFinish": "เชื่อมต่อให้เสร็จ",
   "connector.messaging.pasteLinkFailed": "ลิงก์นี้ใช้ไม่ได้ คัดลอกลิงก์อีกครั้งจากหน้าเบราว์เซอร์ หรือปิดหน้าต่างนี้แล้วเชื่อมต่อใหม่",
   "connector.discord.agentStepTitle": "เพิ่มผู้ประสานงาน Discord",
