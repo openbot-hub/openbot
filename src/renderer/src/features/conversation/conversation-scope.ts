@@ -2264,7 +2264,7 @@ export function createConversationViewScope(props: ConversationProps) {
     };
     const settleImport = (event: AttachmentImportEvent) => {
       if (event.type === "progress") {
-        attachmentUploads.progress(event.requestId, event.sent, event.total);
+        attachmentUploads.progress(event.requestId, event.sent);
         return;
       }
       const retried = event.type === "started" ? attachmentUploads.get(event.requestId) : undefined;
@@ -2330,6 +2330,7 @@ export function createConversationViewScope(props: ConversationProps) {
       }
     };
     const unsubscribeImport = importAgent.onAttachmentImport(settleImport);
+    attachmentUploads.restartStallWatches();
     resources.stopThreadImports?.();
     resources.stopThreadImports = undefined;
     resources.threadImportView = importView;
@@ -2395,6 +2396,7 @@ export function createConversationViewScope(props: ConversationProps) {
       scrollResizeObserver?.disconnect();
       scrollResizeObserver = undefined;
       unsubscribeImport();
+      if (resources.threadImportView === importView) attachmentUploads.pauseStallWatches();
       if (resources.threadImportView === importView && resources.threadImports.size > 0)
         resources.stopThreadImports = importAgent.onAttachmentImport((event) => {
           if (event.type === "completed" || event.type === "error") settleThreadImport(event);

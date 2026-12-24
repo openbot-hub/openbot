@@ -19,7 +19,7 @@ const STALL_WARNING_MS = 60_000;
 
 interface StallWatch {
   sent: number;
-  timer: ReturnType<typeof setTimeout> | undefined;
+  timer: ReturnType<typeof setTimeout>;
 }
 
 export function composerUploadFiles(uploads: readonly AttachmentUpload[]): ComposerUploadFile[] {
@@ -48,11 +48,12 @@ export function createAttachmentUploadStore() {
       const upload = draft.uploads.find((candidate) => candidate.requestId === requestId);
       if (upload) upload.stalled = stalled;
     });
+  const startStallTimer = (requestId: string) => setTimeout(() => setStalled(requestId, true), STALL_WARNING_MS);
   const stopStallWatch = (requestId: string) => {
     clearTimeout(stallWatches.get(requestId)?.timer);
     stallWatches.delete(requestId);
   };
-  const watchStall = (requestId: string, sent: number, total: number) => {
+  const watchStall = (requestId: string, sent: number) => {
     const watch = stallWatches.get(requestId);
     if (watch && sent <= watch.sent) {
       watch.sent = sent;
@@ -60,17 +61,22 @@ export function createAttachmentUploadStore() {
     }
     stopStallWatch(requestId);
     setStalled(requestId, false);
-    const timer = sent < total ? setTimeout(() => setStalled(requestId, true), STALL_WARNING_MS) : undefined;
-    stallWatches.set(requestId, { sent, timer });
+    stallWatches.set(requestId, { sent, timer: startStallTimer(requestId) });
   };
-  onCleanup(() => {
-    for (const requestId of [...stallWatches.keys()]) stopStallWatch(requestId);
-  });
+  const pauseStallWatches = () => {
+    for (const { timer } of stallWatches.values()) clearTimeout(timer);
+  };
+  onCleanup(pauseStallWatches);
 
   return {
     list: (key: string) => state.uploads.filter((upload) => upload.draftKey === key),
     get: find,
     has: (requestId: string) => started.has(requestId),
+    pauseStallWatches,
+    restartStallWatches() {
+      pauseStallWatches();
+      for (const [requestId, watch] of stallWatches) watch.timer = startStallTimer(requestId);
+    },
     hasFailed: (key: string) => state.uploads.some((upload) => upload.error !== null && upload.draftKey === key),
     start(
       requestId: string,
@@ -90,9 +96,9 @@ export function createAttachmentUploadStore() {
         } else draft.uploads.push({ requestId, target, draftKey, files, sent: null, stalled: false, error: null });
       });
     },
-    progress(requestId: string, sent: number, total: number) {
+    progress(requestId: string, sent: number) {
       if (!started.has(requestId)) return;
-      watchStall(requestId, sent, total);
+      watchStall(requestId, sent);
       setState((draft) => {
         const upload = draft.uploads.find((candidate) => candidate.requestId === requestId);
         if (upload) upload.sent = sent;

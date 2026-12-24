@@ -2584,6 +2584,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     ): Effect.fn.Return<DraftAttachment, RemoteWorkflowError, RemoteRequest> {
       const server = yield* remoteDecode(() => this.#store.require(serverId));
       const keep = this.#attachments.holdUpload(server.id);
+      const progress = requestId === undefined ? undefined : this.#importProgress(serverId, requestId);
+      if (server.transport === "webrtc-v2") progress?.(0, bytes.byteLength);
       const url = new URL(TEAM_API_ROUTES.attachments, server.apiUrl);
       url.searchParams.set("name", name);
       url.searchParams.set("mime", mimeType || "application/octet-stream");
@@ -2603,7 +2605,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         true,
         undefined,
         undefined,
-        requestId === undefined ? undefined : this.#importProgress(serverId, requestId),
+        progress,
         TRANSFER_RESUME_MILLISECONDS,
       );
       const json = yield* remoteCall(() => response.json());
@@ -3491,10 +3493,11 @@ function sameAppearance(left: ServerAppearance | null | undefined, right: Server
 }
 
 function stoppedUploadError(error: RemoteWorkflowError): RemoteWorkflowError {
-  if (!(error.cause instanceof TeamFileStalledError)) return error;
-  return new RemoteWorkflowError({
-    cause: new Error(sourceText("error.remote.uploadStopped"), { cause: error.cause }),
-  });
+  const { cause } = error;
+  const stopped =
+    cause instanceof TeamFileStalledError || (cause instanceof RemoteRequestError && cause.code === "remote_timeout");
+  if (!stopped) return error;
+  return new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.uploadStopped"), { cause }) });
 }
 
 function isOwnServerInvitation(error: RemoteWorkflowError): boolean {
