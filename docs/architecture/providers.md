@@ -2488,6 +2488,22 @@ stop sending updates while the agent compresses a long chat. The built-in and cu
 clients wait up to 12 minutes without activity before they stop the turn. Sign-in, session setup
 and other providers keep their existing limits.
 
+Hermes runs each top-level `delegate_task`, and a `terminal` command with `notify_on_complete`, in the
+background. When the work ends, Hermes starts a turn by itself and sends the answer with no open
+`session/prompt` (#21170). For an agent that names itself `hermes-agent` in `initialize` (the built-in
+provider, `hermes acp` and a wrapper script), OpenBot does this:
+
+- The first new message, thought or tool call ID opens a turn with `unprompted: true`. It ends after
+  15 seconds with no update, as for OpenCode. The service notices of Hermes have no message ID and
+  open no turn.
+- The tool result that reports a background start keeps the session for 30 minutes.
+- Hermes does not stop its own turn on `session/cancel`, and also not on `session/close` with a
+  `session/resume` (checked on v1.0.3). After a stop of such a turn, OpenBot hides its output and
+  refuses its approvals until the next message of the user. A step that needs no approval can still
+  run in Hermes.
+- An answer that comes in the 30 seconds after the stop of a prompted turn is hidden, as for each
+  other agent.
+
 When Hermes reports `admitted_turn_failed`, OpenBot reads the structured `failure_reason` or a
 known error message from Hermes. It can identify account, model, input, network and service
 errors even after partial output. Some older Hermes clients send an HTTP error as a reply with

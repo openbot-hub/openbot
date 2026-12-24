@@ -666,6 +666,15 @@ const HERMES_INTERRUPTED_NOTICE = /^\s*(?:⚠[^\n]*\/stop|Operation interrupted(
 const HERMES_REPLY_REASONING_BLOCK =
   /^(?:💭 \*\*[^\n]*\*\*\n```\n[\s\S]*?\n```|> 💭 \*\*[^\n]*\*\*(?:\n>(?: [^\n]*)?)*|-# 💭 [^\n]*(?:\n-#(?: [^\n]*)?)*)\n\n(?=[ \t]*\S)/u;
 
+export const HERMES_AGENT_NAME = "hermes-agent";
+
+const HERMES_BACKGROUND_START =
+  /^\{"status": "dispatched", "mode": "background"|^- \*\*notify_on_complete:\*\* True$/mu;
+
+export function startsHermesBackgroundWork(resultText: string): boolean {
+  return HERMES_BACKGROUND_START.test(resultText);
+}
+
 const HERMES_MCP_SERVER_LIMIT = 16;
 
 const HERMES_EDITOR_MCP_CALL_LIMIT_MS = 30_000;

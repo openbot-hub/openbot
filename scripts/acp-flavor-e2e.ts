@@ -22,7 +22,7 @@ import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { type AppServerNotification, getRecord, getString } from "../src/backend/protocol";
+import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
 import {
@@ -221,6 +221,98 @@ interface HermesBlockCase {
   thoughts: string[];
 }
 
+const HERMES_LATE_REPLY = "The subagent finished. The project has 42 files.";
+const HERMES_LATE_AGENTS = [
+  { name: "built-in", provider: "hermes", flavor: HERMES_ACP_FLAVOR, agentName: "hermes-agent", shown: true },
+  { name: "custom", provider: "acp", flavor: customAgentFlavor("hermes"), agentName: "hermes-agent", shown: true },
+  { name: "wrapper", provider: "acp", flavor: customAgentFlavor("my-agent"), agentName: "hermes-agent", shown: true },
+  { name: "other", provider: "acp", flavor: customAgentFlavor("my-agent"), agentName: "my-agent", shown: false },
+] as const;
+
+interface HermesLateReply {
+  agent: string;
+  heldAfter: Record<string, boolean>;
+  lateTurns: { status: string | null; text: string }[];
+  afterStop: { lateTurns: number; permission: string | null; nextReply: string; laterTurns: number } | null;
+}
+
+function watchLateTurns(client: AgentClient, threadId: string) {
+  const turns: { id: string; status: string | null; text: string }[] = [];
+  client.on("notification", (notification: AppServerNotification) => {
+    if (getString(notification.params, "threadId") !== threadId) return;
+    const turn = getRecord(notification.params, "turn");
+    const id = getString(turn, "id") ?? getString(notification.params, "turnId");
+    if (notification.method === "turn/started" && isRecord(notification.params) && notification.params.unprompted)
+      turns.push({ id: id ?? "", status: null, text: "" });
+    const late = turns.find((candidate) => candidate.id === id);
+    if (!late) return;
+    if (notification.method === "item/completed")
+      late.text += getString(getRecord(notification.params, "item"), "text") ?? "";
+    if (notification.method === "turn/completed") late.status = getString(turn, "status");
+  });
+  return turns;
+}
+
+async function runHermesLateReply(
+  directory: string,
+  workspace: string,
+  agent: (typeof HERMES_LATE_AGENTS)[number],
+): Promise<HermesLateReply> {
+  const executable = join(directory, "bin", "hermes");
+  const log = join(directory, "log.jsonl");
+  await installFakeAgent(executable, "hermes-late-reply", { FAKE_LOG: log, FAKE_AGENT_NAME: agent.agentName });
+  const client = new AcpAgentClient({ executable, version: "1.0.3", source: "managed" }, 20_000, {
+    provider: agent.provider,
+    flavor: agent.flavor,
+    argv: ["acp"],
+    env: {},
+    label: HERMES_LABEL,
+    signInMessage: "Sign in to the fake Hermes.",
+  });
+  try {
+    client.start();
+    const heldAfter: Record<string, boolean> = {};
+    for (const work of ["INLINE", "COMMAND", "DELEGATE"]) {
+      const thread = await startThread(client, { cwd: workspace });
+      await runTurn(client, thread, { text: work, timeoutMs: 10_000 });
+      heldAfter[work] = client.backgroundWorkThreads().includes(thread);
+    }
+    const thread = await startThread(client, { cwd: workspace });
+    const lateTurns = watchLateTurns(client, thread);
+    await runTurn(client, thread, { text: "LATE", timeoutMs: 10_000 });
+    const result = { agent: agent.name, heldAfter, lateTurns, afterStop: null };
+    if (!agent.shown) {
+      await new Promise((next) => setTimeout(next, 3_000));
+      return result;
+    }
+    const stopThread = await startThread(client, { cwd: workspace });
+    const stopped = watchLateTurns(client, stopThread);
+    await runTurn(client, stopThread, { text: "STOP", timeoutMs: 10_000 });
+    await waitForProvider("the late turn to start", () => stopped.length === 1);
+    await runCauseEffect(
+      client.request("turn/interrupt", { threadId: stopThread, turnId: stopped[0]?.id }, (value) => value),
+    );
+    const permission = async () =>
+      (await readJsonl<{ event: string; answer?: string }>(log)).find((entry) => entry.event === "permission");
+    await waitForProvider("the answer of the late approval", async () => (await permission()) !== undefined);
+    const turnsAfterStop = stopped.length;
+    const next = await runTurn(client, stopThread, { text: "PING LATE", timeoutMs: 10_000 });
+    await waitForProvider("the late turn after the next message", () => stopped.length > turnsAfterStop);
+    await waitForProvider("the late turn to end", () => lateTurns[0]?.status === "completed");
+    return {
+      ...result,
+      afterStop: {
+        lateTurns: turnsAfterStop,
+        permission: (await permission())?.answer ?? null,
+        nextReply: next.reply,
+        laterTurns: stopped.length - turnsAfterStop,
+      },
+    };
+  } finally {
+    await stopClients([client]);
+  }
+}
+
 async function runItemsTurn(client: AgentClient, threadId: string, text: string): Promise<HermesBlockCase> {
   const items: { phase: string | null; text: string }[] = [];
   const listener = (notification: AppServerNotification) => {
@@ -308,6 +400,7 @@ interface Report {
   }[];
   hermesReasoningBlocks: HermesBlockCase[];
   hermesUnlistedModels: HermesUnlistedModel[];
+  hermesLateReplies: HermesLateReply[];
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
   checkedRelay: RelayPlanContinuation | null;
@@ -576,6 +669,7 @@ const report: Report = {
   cursorConnection: [],
   hermesReasoningBlocks: [],
   hermesUnlistedModels: [],
+  hermesLateReplies: [],
   noWorkNotices: [],
   relayPlanContinuation: null,
   cursorPlanContinuation: null,
@@ -773,6 +867,29 @@ try {
     const lost = await runTurn(hermesClient, threadId, { text: "FAIL:GATEWAY", timeoutMs: 10_000 });
     assert.equal(lost.error, sourceText("error.provider.hermesConnectionLost"));
     assert.equal(cause, "network");
+  }
+
+  report.hermesLateReplies = await Promise.all(
+    HERMES_LATE_AGENTS.map((agent) => runHermesLateReply(join(root, `hermes-late-${agent.name}`), workspace, agent)),
+  );
+  for (const [index, agent] of HERMES_LATE_AGENTS.entries()) {
+    const late = report.hermesLateReplies[index];
+    const name = `${agent.name} agent, a reply after the turn ended`;
+    assert.deepEqual(
+      late?.lateTurns.map(({ status, text }) => ({ status, text })),
+      agent.shown ? [{ status: "completed", text: HERMES_LATE_REPLY }] : [],
+      `${name}: only the new message opens a turn.`,
+    );
+    assert.deepEqual(
+      late?.heldAfter,
+      { INLINE: false, COMMAND: agent.shown, DELEGATE: agent.shown },
+      `${name}: only background work of Hermes holds the session.`,
+    );
+    if (!agent.shown) continue;
+    assert.equal(late?.afterStop?.lateTurns, 1, `${name}: a stopped late turn does not come back.`);
+    assert.match(late?.afterStop?.permission ?? "", /cancelled/u, `${name}: a stopped late turn gets no approval.`);
+    assert.equal(late?.afterStop?.nextReply, "PONG", `${name}: the next reply has no text of the stopped turn.`);
+    assert.equal(late?.afterStop?.laterTurns, 1, `${name}: a reply after the next message shows again.`);
   }
 
   for (const entry of HERMES_FLAVORS) {
