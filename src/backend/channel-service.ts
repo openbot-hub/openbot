@@ -3426,14 +3426,10 @@ export class ChannelService {
         original?.superseded && task?.revision === assignment.taskRevision
           ? `${entryId}-revision-${task.revision}`
           : entryId;
-      if (
-        original &&
-        messageId !== entryId &&
-        !message.questionPrompt &&
-        !existing(messageId) &&
-        newestRevisionCopy(original, assignment.taskRevision).message.status !== "streaming"
-      )
-        continue;
+      if (original && answer && messageId !== entryId && !existing(messageId)) {
+        const newest = newestRevisionCopy(original, assignment.taskRevision);
+        if (newest.message.status !== "streaming" && !withResultFiles(newest, message.attachments ?? [])) continue;
+      }
       if (messageId !== entryId && JSON.stringify(original?.message) === JSON.stringify(message)) continue;
       const value: ChannelMessage = {
         id: messageId,
