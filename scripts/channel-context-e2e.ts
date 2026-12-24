@@ -1494,6 +1494,21 @@ try {
     pass("A channel turn gets the folders of its channel and of the agent", gets(alphaTurn, [ownFolder, alphaFolder]));
     const betaTurn = await askChannel(betaRoom, "List the beta files.");
     pass("Another channel gets only its own folders", gets(betaTurn, [ownFolder, betaFolder]));
+    const alphaThread = randomUUID();
+    await runCauseEffect(
+      channels().threadCommand(
+        {
+          type: "create",
+          operationId: randomUUID(),
+          threadId: alphaThread,
+          channelId: alphaRoom,
+          title: "Alpha thread",
+        },
+        PERSON,
+      ),
+    );
+    const alphaThreadTurn = await askChannel(alphaThread, "List the alpha files in the thread.");
+    pass("A thread of a channel gets the folders of the channel", gets(alphaThreadTurn, [ownFolder, alphaFolder]));
     const ownTurn = await askOwnChat("Tell me about an unrelated topic.");
     pass("The own chat gets no channel folder", gets(ownTurn, [ownFolder]), JSON.stringify(ownTurn));
     await runCauseEffect(agents.startTask({ agentId: tester.id, text: "Look at another unrelated topic." }));

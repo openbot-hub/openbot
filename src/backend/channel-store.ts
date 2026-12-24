@@ -372,7 +372,7 @@ export class ChannelStore {
 
   memberFolders(agentId: string, channelId?: string): readonly string[] {
     const sources = this.#memberFolderSources();
-    const channel = channelId === undefined ? undefined : sources.get(channelId);
+    const channel = channelId === undefined ? undefined : sources.get(this.parentId(channelId));
     const read = channelId === undefined ? [...sources.values()] : channel ? [channel] : [];
     return [...new Set(read.filter((source) => source.agentIds.includes(agentId)).flatMap((source) => source.folders))];
   }

@@ -805,7 +805,8 @@ refused erases nothing, and no thread can be made while the channel is deleted.
 - The folders of a channel (`Channel.folders`, at most 8 host paths, in `channel_json`, so no
   migration) let each member agent change files and run commands there (#3711). `setChannelFolderSource`
   in `src/backend/agent/workspace-sandbox.ts` feeds `effectiveAgentFolders`, which adds channel folders
-  to the agent's own folders. A provider session gets only the folders of its own channel (#15280):
+  to the agent's own folders. A provider session gets only the folders of its own channel, and a thread
+  of a channel gets the folders of that channel (#15280):
   `ThreadLifecycle.withThreadFolders` finds the channel of the thread, and the session start, the
   resume, the tool fingerprint, the instructions, the turn sandbox and the automatic answer to a
   confined write use that list. The agent's own chats, side threads and routines get no channel folder.
