@@ -303,6 +303,68 @@ export const ArabicLatinFirstLines: Story = {
   render: (storyArgs) => <MessageBodySurface args={storyArgs} width="460px" />,
 };
 
+export const ArabicUnclearLines: Story = {
+  args: {
+    message: {
+      ...message,
+      id: "message-arabic-unclear-lines",
+      body: [
+        "- النص العربي العادي في أول السطر",
+        "- **Flutter:** ده إطار العمل اللي بنبني بيه التطبيق",
+        "- **Google Drive** اتفعّل خلاص",
+        "- GitHub نظيف",
+        "- PR #26667 اتدمج في master",
+        "- **Settings** ← **Computer Use** ← فعّل الخيار",
+        "- Run npm install first.",
+        "- OpenBot هو التطبيق اللي بنتكلم منه",
+        "",
+        "الأدوات اللي بنستخدمها:",
+        "",
+        "- TypeScript",
+        "- **Firebase:** قاعدة البيانات",
+        "- **GitHub:** مكان الكود",
+        "",
+        "**Google Drive** اتفعّل خلاص",
+        "",
+        "| الأداة | الحالة |",
+        "| --- | --- |",
+        "| Flutter: إطار العمل | GitHub نظيف |",
+        "",
+        "The company (شركة النور) is pleased to announce a new branch in Cairo.",
+        "",
+        "> Hi أحمد,",
+        ">",
+        "> The invoice is ready.",
+      ].join("\n"),
+      status: undefined,
+      attachments: [],
+    },
+  },
+  render: (storyArgs) => <MessageBodySurface args={storyArgs} width="460px" />,
+};
+
+export const EnglishWithArabicWords: Story = {
+  args: {
+    message: {
+      ...message,
+      id: "message-english-with-arabic-words",
+      body: [
+        "Here are two greetings:",
+        "",
+        "- Hello: مرحبا",
+        "- Good morning: صباح الخير",
+        "",
+        "Translation: مرحبا بكم في التطبيق",
+        "",
+        "Use them with friends.",
+      ].join("\n"),
+      status: undefined,
+      attachments: [],
+    },
+  },
+  render: (storyArgs) => <MessageBodySurface args={storyArgs} width="460px" />,
+};
+
 export const WorkspaceFileLinks: Story = {
   args: {
     message: {

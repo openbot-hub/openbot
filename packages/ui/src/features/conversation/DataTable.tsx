@@ -3,12 +3,19 @@ import type { JSX } from "@solidjs/web";
 import type { Tokens } from "marked";
 import { createSignal, For, onCleanup } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
-import { firstTextDirection, plainTextDirectionOverride } from "../../content-direction";
+import type { TextDirection } from "../../content-direction";
 import { useText } from "../../text";
 
 type DataTableFormat = "markdown" | "csv";
 
-export function DataTable(props: { table: Tokens.Table; renderCell: (cell: Tokens.TableCell) => JSX.Element }) {
+export interface MarkdownTableProps {
+  table: Tokens.Table;
+  renderCell: (cell: Tokens.TableCell) => JSX.Element;
+  direction: TextDirection | undefined;
+  cellDirection: (cell: Tokens.TableCell) => "rtl" | undefined;
+}
+
+export function DataTable(props: MarkdownTableProps) {
   const { t } = useText();
   const [copied, setCopied] = createSignal<DataTableFormat | null>(null);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -58,9 +65,9 @@ export function DataTable(props: { table: Tokens.Table; renderCell: (cell: Token
           ref={(element) => (table = element)}
           class="message-data-table"
           style={`--message-data-table-columns: ${props.table.header.length}`}
-          dir={firstTextDirection([...props.table.header, ...props.table.rows.flat()].map((cell) => cell.text))}
+          dir={props.direction}
         >
-          <TableRows table={props.table} renderCell={props.renderCell} />
+          <TableRows table={props.table} renderCell={props.renderCell} cellDirection={props.cellDirection} />
         </table>
       </ScrollEdges>
       <div class="message-data-table-actions">
@@ -74,17 +81,15 @@ export function DataTable(props: { table: Tokens.Table; renderCell: (cell: Token
 export function TableRows(props: {
   table: Tokens.Table;
   renderCell: (cell: Tokens.TableCell, column: number) => JSX.Element;
-  cellDirection?: (cell: Tokens.TableCell) => "rtl" | undefined;
+  cellDirection: (cell: Tokens.TableCell) => "rtl" | undefined;
 }) {
-  const direction = (cell: Tokens.TableCell) =>
-    props.cellDirection ? props.cellDirection(cell) : plainTextDirectionOverride(cell.text);
   return (
     <>
       <thead>
         <tr>
           <For each={props.table.header}>
             {(cell, index) => (
-              <th scope="col" data-align={cell.align} dir={direction(cell)}>
+              <th scope="col" data-align={cell.align} dir={props.cellDirection(cell)}>
                 {props.renderCell(cell, index())}
               </th>
             )}
@@ -97,7 +102,7 @@ export function TableRows(props: {
             <tr>
               <For each={row}>
                 {(cell, index) => (
-                  <td data-align={cell.align} dir={direction(cell)}>
+                  <td data-align={cell.align} dir={props.cellDirection(cell)}>
                     {props.renderCell(cell, index())}
                   </td>
                 )}
