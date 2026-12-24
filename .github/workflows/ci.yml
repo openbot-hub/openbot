@@ -57,6 +57,7 @@ jobs:
       surfaces: ${{ steps.lanes.outputs.surfaces }}
       mobile_charts: ${{ steps.lanes.outputs.mobile_charts }}
       mobile_ota: ${{ steps.lanes.outputs.mobile_ota }}
+      mobile_native: ${{ steps.lanes.outputs.mobile_native }}
       ci_runner: ${{ env.CI_RUNNER }}
       overflow_runner: ${{ steps.overflow.outputs.runner || env.CI_RUNNER }}
     steps:
@@ -137,6 +138,7 @@ jobs:
           lane surfaces '^(apps/(browser-extension|obsidian-plugin|mobile|mobile-updates|site-router|status)|remote|scripts)/'
           lane_only mobile_charts '^(packages/charts/|packages/contracts/src/|apps/mobile/src/shared/components/chart-view|src/renderer/src/preview/mock-dashboard|scripts/(mobile-chart-view-e2e|build-mobile-chart-view)\.ts$)'
           lane_only mobile_ota '^(apps/mobile-updates/|apps/mobile/((app\.json|app\.config\.js|fingerprint\.config\.js|CHANGELOG\.md|package\.json)$|plugins/)|apps/auth-api/src/(lib/|server/mobile-features)|packages/contracts/src/(app-language|mobile-features|release-version|runtime-values)\.ts$|packages/logging/|packages/i18n/src/[^/]+$|packages/ui/src/features/mobile-app/|scripts/(mobile-(ota|release)|check-release-notes|discord-|prepare-release|publish-mobile-release|release-notes)|(.+/)?\.gitignore$)'
+          lane_only mobile_native '^(apps/mobile/(app\.json|app\.config\.js|eas\.json|package\.json|fingerprint\.config\.js|\.gitignore|modules/|plugins/|targets/|certs/|assets/|src/features/share/extension/)|packages/contracts/src/app-logo-color\.ts$|scripts/mobile-share-sender\.ts$)'
           cat "$GITHUB_OUTPUT"
 
       - name: Choose the runner of the overflow lanes
@@ -803,7 +805,7 @@ jobs:
     # refuses such a commit in any case. See apps/mobile/README.md#over-the-air-updates.
     name: Mobile runtime version
     needs: detect
-    if: ${{ (github.event_name == 'pull_request' && needs.detect.outputs.surfaces == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'mobile-runtime') }}
+    if: ${{ (github.event_name == 'pull_request' && needs.detect.outputs.mobile_native == 'true') && !contains(fromJSON(needs.detect.outputs.passed || '[]'), 'mobile-runtime') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -813,26 +815,12 @@ jobs:
           # The merge commit and the base branch commit, its first parent.
           fetch-depth: 2
 
-      # Most pull requests change no file that the native build reads. They need no comparison.
-      - name: Find changes that can reach the native build
-        id: inputs
-        shell: bash
-        run: |
-          if git diff --name-only --no-renames HEAD^1 HEAD | grep -Eq '^(apps/mobile/(app\.json|app\.config\.js|eas\.json|package\.json|fingerprint\.config\.js|\.gitignore|modules/|plugins/|certs/|assets/|src/features/share/extension/)|patches/|bun\.lock$|scripts/mobile-share-sender\.ts$)'; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "Mobile runtime: no change. No file that the native build reads changed." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - name: Set up Bun
-        if: steps.inputs.outputs.changed == 'true'
         uses: ./.github/actions/setup-bun
         with:
           install: ignore-scripts
 
       - name: Install the base commit
-        if: steps.inputs.outputs.changed == 'true'
         shell: bash
         run: |
           git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
@@ -840,7 +828,6 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
 
       - name: Compare the runtime versions
-        if: steps.inputs.outputs.changed == 'true'
         run: bun scripts/mobile-ota.ts compare-runtime --base-dir "$RUNNER_TEMP/base"
 
       - name: Remember that this job passed

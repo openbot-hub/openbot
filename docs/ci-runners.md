@@ -11,7 +11,7 @@ self-hosted runners with the label `openbot-ci`. The files are in
 | Runners | Jobs |
 | --- | --- |
 | `openbot-ci` (self-hosted, Linux VMs) | All CI jobs except `detect`, `all-checks-pass`, `mobile-runtime`, `lint`, `lint-project` and `deploy-production`, and except the overflow lanes when the self-hosted queue is long (see below). Also Changelog, and Vulnerability scan except its daily run and its `track` job |
-| `ubuntu-latest` (GitHub) | `detect`, `all-checks-pass` and `mobile-runtime` (each takes less than 20 s, and a self-hosted queue before the first and after the last job adds to each run), `lint` and `lint-project` (one of the longest jobs of most runs, before it had two parts: on 2026-12-23 it waited 193 s for a big slot and then ran for 130 s), `deploy-production` (production secrets), CLA and Contribution policy (`pull_request_target`), the NorbiAI `authorize` job, scheduled runs, all other workflows |
+| `ubuntu-latest` (GitHub) | `detect` and `all-checks-pass` (each takes less than 20 s, and a self-hosted queue before the first and after the last job adds to each run), `mobile-runtime` (it starts only for a change to a native build input, and then does two installs), `lint` and `lint-project` (one of the longest jobs of most runs, before it had two parts: on 2026-12-23 it waited 193 s for a big slot and then ran for 130 s), `deploy-production` (production secrets), CLA and Contribution policy (`pull_request_target`), the NorbiAI `authorize` job, scheduled runs, all other workflows |
 | `self-hosted` Macs | NorbiAI review, Provider live E2E |
 
 The `detect` job in `.github/workflows/ci.yml` runs on `ubuntu-latest`. It sets the output

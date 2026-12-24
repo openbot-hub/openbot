@@ -262,13 +262,14 @@ renderer bundles it. Then it selects the lanes:
 | `api_tests` | the tests of API, Cloudflare deployments | in `apps/auth-api`, `apps/landing`, `apps/web`, `apps/site-router`, a package or desktop file that the API tests load, `scripts/cloudflare-*` or `scripts/auth-api-*`, or a `CHANGELOG.md` |
 | `remote` | Signal E2E | in `remote`, a package that Signal or its test uses, `scripts/signal-security-e2e.ts` or `scripts/team-relay-desktop-e2e.ts` |
 | `storybook` | Storybook build | in `.storybook`, a `*.stories.ts` or `*.stories.tsx` file, or the root `package.json`. `typecheck:storybook` in Check covers a component change that breaks a story |
-| `surfaces` | Surfaces (with the share extension page E2E test), Mobile runtime version | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts` |
+| `surfaces` | Surfaces (with the share extension page E2E test) | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts` |
 | `mobile_charts` | the chart view test of Surfaces | in `packages/charts`, `packages/contracts/src`, the generated chart view document, or a script or mock that the test loads |
 | `mobile_ota` | the three mobile update tests of Surfaces | in `apps/mobile-updates`, the mobile `app.json`, `package.json`, `CHANGELOG.md`, `fingerprint.config.js` or `plugins/`, a `.gitignore`, or a script or package that the tests load |
+| `mobile_native` | Mobile runtime version | that the native build of `apps/mobile` reads: its configuration, `modules/`, `plugins/`, `targets/`, `certs/`, `assets/` and share extension, `packages/contracts/src/app-logo-color.ts` or `scripts/mobile-share-sender.ts`. Most pull requests change none, so the job does not start. After a push with other code, the job runs again, so the newest commit shows a runtime change |
 
 A path every workspace reads (`package.json`, `bun.lock`, `bunfig.toml`, `.nvmrc`, `tsconfig*.json`, `biome.json`,
 `biome.full.json`, `.github/`, `packages/`, `tools/`, `patches/`, `vendor/`) runs every lane except `browser`,
-`provider`, `remote`, `schema`, `api_tests`, `storybook`, `mobile_charts` and `mobile_ota`. Those run only for the paths in the table, `bun.lock`, `patches/`, `.nvmrc`,
+`provider`, `remote`, `schema`, `api_tests`, `storybook`, `mobile_charts`, `mobile_ota` and `mobile_native`. Those run only for the paths in the table, `bun.lock`, `patches/`, `.nvmrc`,
 `bunfig.toml`, `ci.yml` and `setup-bun`. `bun run check:ci-lanes` (CI job Check) bundles the tests of `browser`,
 `provider`, `remote`, `api_tests`, `mobile_charts` and `mobile_ota`, and names each file that they load and the pattern of the lane does not have. Add these
 files to the pattern. The step has `continue-on-error`, because an import that merged before can make the
@@ -561,8 +562,8 @@ the errors of each file to the baseline. An error that two projects report count
 so an option stops new debt before the old debt is fixed. A lower count also fails until `--write`
 lowers the baseline: this keeps the baseline tight. The script never raises a count; a higher count
 is a hand edit that a reviewer sees. `--add=<option>` starts an option at its current counts.
-`scripts/debt-ratchet.ts` holds these rules. The run takes about 2 seconds with tsrs and 4 with
-`tsc`. When an option has no errors left, turn it on in `tsconfig.base.json` and remove it from the
+`scripts/debt-ratchet.ts` holds these rules. On a computer, the run uses one checker thread: it takes
+17 CPU-seconds, not 39, and about 5 seconds longer. CI uses all threads. When an option has no errors left, turn it on in `tsconfig.base.json` and remove it from the
 baseline. Do not name the script `typecheck:*`:
 `bun run typecheck` runs every script that matches that pattern.
 
