@@ -4897,6 +4897,43 @@ try {
       return { outcomes };
     });
 
+  await check("a routine run shows a stop with open steps once, with the report that stopped", async () => {
+    const stopped = sourceText("status.agent.planStopped");
+    const reviewer = await createAgent("Proofreader");
+    const half: FakeTurn["steps"] = [
+      ["Check the date", "completed"],
+      ["Publish the notes", "pending"],
+    ];
+    const reply = plan({ steps: half, answer: "The date is checked." }, { steps: half, answer: "Not published yet." });
+    const asked = await startRoutine(
+      "Replystops",
+      `Report for Replystops. ${plan({
+        steps: [],
+        answer: "I asked the proofreader.",
+        calls: [
+          {
+            tool: "send_message",
+            arguments: { recipientAgentIds: [reviewer.id], text: plan({ steps: [], answer: `Correct. ${reply}` }) },
+          },
+        ],
+      })}`,
+    );
+    await settled(asked.deliveryId);
+    await waitFor("the stopped reply", () => asked.chat().some((message) => message.text === stopped));
+    const replied = await asked.read();
+    assert.deepEqual(replied.chat, ["I asked the proofreader.", "Not published yet.", stopped]);
+
+    const { commands: _commands, ...talks } = collected;
+    const late = await startRoutine(
+      "Latestop",
+      `Report for Latestop. ${verdicts(sendsNext("Latestop"), sendsNext("Latestop"))} ${plan(collected, talks)}`,
+    );
+    await settled(late.deliveryId);
+    await waitFor("the stopped run", () => late.chat().some((message) => message.text === stopped));
+    assert.equal((await late.read()).chat.filter((text) => text === stopped).length, 1);
+    return { reports: replied.chat.length };
+  });
+
   await check("a second teammate request keeps the routine and its source chat", async () => {
     const agent = await createAgent("Release");
     const reviewer = await createAgent("Reviewer");

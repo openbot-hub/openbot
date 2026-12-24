@@ -457,9 +457,10 @@ export class RoutineCards {
   }
 
   #stoppedWithOpenSteps(run: RoutineRun, answer: ConversationMessage, worker: ConversationSnapshot): boolean {
+    if (!answer.turnId) return false;
     const ownTurnIds = this.#ownTurnIds(run);
-    if (!answer.turnId || !ownTurnIds.includes(answer.turnId)) return false;
-    const stopLineIds = new Set(ownTurnIds.map((turnId) => `${turnId}${PLAN_STOPPED_ID_SUFFIX}`));
+    const turnIds = ownTurnIds.includes(answer.turnId) ? ownTurnIds : [answer.turnId];
+    const stopLineIds = new Set(turnIds.map((turnId) => `${turnId}${PLAN_STOPPED_ID_SUFFIX}`));
     return worker.messages.some(({ id }) => stopLineIds.has(id));
   }
 
