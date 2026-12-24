@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isGameStudioProfile } from "@openbot/contracts/game-studio";
 import {
   AGENT_INSTRUCTION_FILE_NAMES,
   type AgentInstructionFileName,
@@ -83,7 +84,7 @@ import { type CodexModelRoute, readCodexModelRoute } from "./codex-model-source"
 import { type CodexPromptSettings, codexPromptSettings } from "./codex-prompt-settings";
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
-import { agentNamesById } from "./delivery-content";
+import { agentNamesById, stoppedBeforeStart } from "./delivery-content";
 import {
   developerInstructionParts,
   memoryContext,
@@ -294,6 +295,7 @@ export interface ThreadLifecycleOptions {
   passwordVaultConnected?: () => boolean;
   vaultItems?: (agentId: string) => VaultContents;
   serverHost?: boolean;
+  godotGames?: boolean;
   hostedStorageGb?: () => number | null;
   agentCursorDrawn?: boolean;
   computerUseOnWayland?: boolean;
@@ -332,6 +334,7 @@ export class ThreadLifecycle {
   readonly #passwordVaultConnected: () => boolean;
   readonly #vaultItems: (agentId: string) => VaultContents;
   readonly #serverHost: boolean;
+  readonly #godotGames: boolean;
   readonly #hostedStorageGb: () => number | null;
   readonly #agentCursorDrawn: boolean;
   readonly #computerUseOnWayland: boolean;
@@ -386,6 +389,7 @@ export class ThreadLifecycle {
     this.#passwordVaultConnected = options.passwordVaultConnected ?? (() => false);
     this.#vaultItems = options.vaultItems ?? (() => ({ available: false, cards: false, contacts: false }));
     this.#serverHost = options.serverHost ?? false;
+    this.#godotGames = options.godotGames ?? false;
     this.#hostedStorageGb = options.hostedStorageGb ?? (() => null);
     this.#agentCursorDrawn = options.agentCursorDrawn ?? false;
     this.#computerUseOnWayland = options.computerUseOnWayland ?? false;
@@ -735,6 +739,10 @@ export class ThreadLifecycle {
       if (!(yield* this.#hasCurrentSessionTools(currentAgent, client, session.externalSessionId)))
         return yield* replaceSession("configuration-change");
       const turnContext = yield* this.#turnContextKey(currentAgent, client);
+      if (yield* this.#canDropEffort(client, session.externalSessionId, currentAgent.model)) {
+        this.#conversation.unloadThread(session.externalSessionId);
+        yield* this.#releaseProviderSession(session.externalSessionId, client, true);
+      }
       if (
         this.#conversation.loadedClientFor(session.externalSessionId) !== client ||
         this.#turnContextChanged(client, session.externalSessionId, turnContext)
@@ -766,6 +774,14 @@ export class ThreadLifecycle {
     }
     return yield* this.startProviderThread(currentAgent, client, publicThreadId);
   }, Effect.uninterruptible).bind(this);
+
+  #canDropEffort(client: AgentClient, externalThreadId: string, model: string): Effect.Effect<boolean> {
+    if (!client.keepsEffort?.(externalThreadId, model) || !client.archiveEndsWork) return Effect.succeed(false);
+    return client.archiveEndsWork(externalThreadId).pipe(
+      Effect.map((endsWork) => !endsWork),
+      Effect.orElseSucceed(() => false),
+    );
+  }
 
   takeSessionStart(externalThreadId: string): SessionStart | null {
     const start = this.#turnSessionStarts.get(externalThreadId) ?? null;
@@ -1741,12 +1757,13 @@ export class ThreadLifecycle {
       passwordVault: this.#passwordVaultConnected(),
       vaultItems: this.#vaultItems(agent.id),
       serverHost: this.#serverHost,
+      godotGames: this.#godotGames,
       hostedStorageGb: this.#hostedStorageGb(),
       agentCursorDrawn: this.#agentCursorDrawn,
       computerUseOnWayland: this.#computerUseOnWayland,
       computerUseInputRefused: this.#computerUseInputRefused(),
       computerUseForegroundInput: this.#computerUseForegroundInput,
-      responseStyle: this.#responseStyle(),
+      responseStyle: isGameStudioProfile(agent.description) ? ("natural" as const) : this.#responseStyle(),
       sharedInstructions: this.#sharedInstructions(),
       memoryReview: this.#memoryReview(),
       skillRevision: this.#skillRevision(),
@@ -2342,6 +2359,15 @@ export class ThreadLifecycle {
     return decodeCapturedSteps(steps);
   });
 
+  #keepsStoppedMessage(agentId: string, threadId: string): boolean {
+    return (
+      this.#conversation.isTaskThread(threadId) &&
+      this.#store.database
+        .readAgentHistory(agentId, threadId, { author: "user", limit: 1 })
+        .messages.some(({ message }) => stoppedBeforeStart(message))
+    );
+  }
+
   readonly buildProviderHandoff = Effect.fn("ThreadLifecycle.buildProviderHandoff")(function* (
     this: ThreadLifecycle,
     agentId: string,
@@ -2352,7 +2378,14 @@ export class ThreadLifecycle {
     const sessions = this.#store.database.listProviderSessions(threadId);
     const branch = this.#conversation.isTaskThread(threadId) && this.#branchThread(threadId);
     const routine = this.#hooks.isRoutineThread(threadId);
-    if (sessions.length < 1 && !branch && !routine && !this.#importedHistory(threadId)) return null;
+    if (
+      sessions.length < 1 &&
+      !branch &&
+      !routine &&
+      !this.#importedHistory(threadId) &&
+      !this.#keepsStoppedMessage(agentId, threadId)
+    )
+      return null;
     const agentNames = agentNamesById(this.#store.list());
     const history = readHandoffHistory(this.#store.database, agentId, threadId, agentNames);
     if (routine) return renderRoutineHistory(history, agentNames);

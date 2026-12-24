@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "링크 복사",
+  "chat.link.copyApp": "앱 링크 복사",
+  "chat.link.copied": "링크를 복사했습니다",
+  "chat.link.copyFailed": "링크를 복사할 수 없습니다.",
+  "chat.link.noServer": "이 채팅의 OpenBot 서버 멤버가 아닙니다.",
+  "chat.link.noAgent": "OpenBot이 이 에이전트를 찾을 수 없습니다. 삭제되었거나 볼 수 없는 에이전트입니다.",
+  "chat.link.openFailed": "채팅을 열 수 없습니다.",
   "chat.activity.workingOnIt": "작업 중…",
   "chat.activity.thinking": "생각을 정리하는 중…",
   "chat.activity.connectingDots": "단서를 연결하는 중…",

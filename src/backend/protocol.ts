@@ -215,6 +215,7 @@ export interface ModelListResponse {
     displayName?: string;
     defaultReasoningEffort?: string;
     supportedReasoningEfforts?: Array<{ reasoningEffort?: string }>;
+    listsNoReasoningEffort?: true;
     reasoningEffortConfigurable?: boolean;
     hidden?: boolean;
     upgrade?: string;
@@ -264,6 +265,7 @@ export function decodeModelListResponse(value: unknown): ModelListResponse {
               .flatMap((effort) =>
                 isString(effort.reasoningEffort) ? [{ reasoningEffort: effort.reasoningEffort }] : [],
               ),
+            ...(item.supportedReasoningEfforts.length === 0 ? { listsNoReasoningEffort: true as const } : {}),
           }
         : {}),
     })),

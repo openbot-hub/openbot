@@ -1,4 +1,5 @@
 import { type AgentProviderRef, isAgentProviderRef } from "./agent-providers";
+import type { StudioStarter } from "./game-studio";
 import { INPUT_LIMITS } from "./input-limits";
 import { isAgentAdditionalFolders } from "./ipc-agent-folders";
 import {
@@ -373,6 +374,11 @@ export interface CreateAgentInput {
   avatarHue: AvatarHue | null;
   avatarColor?: AvatarColor | null;
   initialMessage: string;
+  firstRequest?: true;
+  attachmentDraftIds?: string[];
+  fastMode?: true;
+  ultrafast?: true;
+  starter?: StudioStarter;
   provider?: AgentProviderId;
   model?: AgentModelId;
   reasoningEffort?: AgentReasoningEffort;

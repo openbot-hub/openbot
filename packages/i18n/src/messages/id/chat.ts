@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "Salin tautan",
+  "chat.link.copyApp": "Salin tautan aplikasi",
+  "chat.link.copied": "Tautan disalin",
+  "chat.link.copyFailed": "Tautan tidak dapat disalin.",
+  "chat.link.noServer": "Anda bukan anggota server OpenBot tempat chat ini berada.",
+  "chat.link.noAgent": "OpenBot tidak dapat menemukan agen ini. Agen sudah dihapus atau tidak dapat Anda lihat.",
+  "chat.link.openFailed": "Chat tidak dapat dibuka.",
   "chat.meet.modelSection": "Google Meet",
   "chat.meet.model": "Model ucapan ke teks",
   "chat.meet.modelDetails":

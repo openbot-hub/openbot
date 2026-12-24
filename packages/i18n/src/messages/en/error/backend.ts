@@ -127,6 +127,12 @@ export const messages = defineMessages("error.backend", {
     "No member of this channel can compact on request. Members that support it compact their context automatically when it is almost full.",
   "error.backend.channelCompactProviderUnavailable":
     "The provider of the channel members does not work now. Refresh the providers, then compact the channel again.",
+  "error.backend.channelCompactSessionUnavailable":
+    "The members could not open their channel conversation to compact it. Send a message in the channel, then compact it again.",
+  "error.backend.channelCompactStartFailed":
+    "The provider of the channel members did not start the compaction. Compact the channel again later, or start a new conversation.",
+  "error.backend.channelMemberCompactNotStarted":
+    "This agent could not compact its channel conversation. The other members of the channel compacted theirs. Compact the channel again later.",
   "error.backend.channelArchived": "Restore this channel before sending messages or changing tasks.",
   "error.backend.channelArchiveRunning": "Stop the running work in this channel, then delete it.",
   "error.backend.channelReferenceUnavailable": "The referenced channel message is unavailable.",
@@ -369,6 +375,8 @@ export const messages = defineMessages("error.backend", {
     "OpenBot could not find Paper. Install Paper Desktop on the computer that runs OpenBot. Start Paper Desktop, open a file, then connect again. Or connect the Paper Cloud app, which works without Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "This agent can use only a limited number of MCP servers. To use this server, turn off an MCP server that the agent does not need.",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "A Workspace only agent cannot start an MCP server in a working directory. Clear the working directory of the server, or choose Full access in the agent settings.",
   "error.backend.mcpRegistrationRefused":
     "The sign-in server does not accept OpenBot as an app yet. Your account is not the cause. Use another way to connect, such as a local MCP server.",
   "error.backend.mcpRegistrationUnavailable":
@@ -396,6 +404,8 @@ export const messages = defineMessages("error.backend", {
     "OpenBot could not read the sign-in information of this server. Check the server address and try again.",
   "error.backend.mcpSignInAnswerUnreadable":
     "The sign-in server sent an answer that OpenBot cannot read. If the service gives you an API key or a token, add it to the settings of this server, then test the connection again.",
+  "error.backend.mcpSignInMetadataInvalid":
+    "This server sent sign-in information that OpenBot cannot use. Possibly the server does not know its own address: in the app that runs the server, set its URL, then sign in again. Or, if the service gives you an API key or a token, add it under Headers, then test the connection again.",
   "error.backend.mcpServerExited":
     "The server stopped before it answered. Run the command in a terminal to see its error.",
   "error.backend.mcpServerExitedWithOutput": "The server stopped before it answered. It wrote: {detail}",
@@ -429,6 +439,8 @@ export const messages = defineMessages("error.backend", {
     "{provider} could not start the MCP server {name}. Open {name} in Marketplace, Apps, and choose Test connection to see the cause.",
   "error.backend.mcpServerFailedInProvider":
     "{provider} could not start the MCP server {name}. Its tools are not available to {provider}. {provider} starts the server itself, so the connection test in OpenBot can pass. Start a new chat to try again.",
+  "error.backend.mcpServerRateLimitedInProvider":
+    "{provider} could not start the MCP server {name}, because the server got too many requests. Wait a few minutes, then start a new chat to try again.",
   "error.backend.mcpServerTimedOutInProvider":
     "{provider} could not start the MCP server {name}, because the server did not answer in time. Start a new chat to try again.",
   "error.backend.mcpServerUnavailableInProvider":
@@ -614,6 +626,8 @@ export const messages = defineMessages("error.backend", {
     "The computer that this profile uses opens only public sites. It does not open addresses on a local network, so the page did not open.",
   "error.backend.browserCertificateUntrusted":
     "The security certificate of this site is not trusted, so the page did not open.",
+  "error.backend.browserPageKeptOpen":
+    "This page stayed open: it has unsaved changes. Save them, or close the tab to discard them.",
   "error.backend.browserLowMemory":
     "This server is low on memory, so the browser cannot open another tab. Close a tab, or wait for other agents to finish.",
   "error.backend.browserNoMemory":

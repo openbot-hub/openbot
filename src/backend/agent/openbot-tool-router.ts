@@ -39,6 +39,7 @@ import {
   parseFeedback,
   withFeedbackPhone,
 } from "@openbot/contracts/feedback";
+import { isGameStudioProfile, isStudioProject } from "@openbot/contracts/game-studio";
 import {
   GOOGLE_APPS_STOP_ITEM_TYPE_PREFIX,
   type GoogleAppsStopEvent,
@@ -136,7 +137,7 @@ import type { AgentTables } from "../agent-data/agent-tables";
 import type { AgentStore } from "../agent-store";
 import { type AgentTasks, ARCHIVE_THREADS_TOOL, archiveThreadsToolSchema } from "../agent-tasks/agent-tasks";
 import { ARCHIVE_THREADS_ACTION_ID, archiveThreadsCardSpec } from "../agent-tasks/archive-threads-card";
-import type { AgentWaits } from "../agent-waits/agent-waits";
+import { type AgentWaits, AWAIT_EVENT_TOOL } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
@@ -155,7 +156,12 @@ import {
   gmailSentOutput,
   sendGmailDraft,
 } from "../gmail-drafts";
-import { cleanReplyReference, type MailboxStore, type TeammateRequestSender } from "../mailbox-store";
+import {
+  cleanReplyReference,
+  type DeliveryContext,
+  type MailboxStore,
+  type TeammateRequestSender,
+} from "../mailbox-store";
 import type { McpOperationError } from "../mcp-effects";
 import { agentMcpServers, codexDeferredMcpServers, openCodeMcpServers } from "../mcp-provider-shapes";
 import { type MessagingThreads, PLATFORM_NAMES } from "../messaging/messaging-threads";
@@ -298,6 +304,8 @@ import {
 import { handleExternalMemoryTool } from "./external-memory";
 import { deliveryObservations } from "./feedback-observations";
 import type { FeedbackWithdrawal } from "./feedback-withdrawal";
+import type { GameBuildHost } from "./game-build";
+import { type GamePlaytestHost, PLAYTEST_GAME_TOOL, playtestGame } from "./game-playtest";
 import { HistoryTools, historyCursorThread, isHistoryBrowse, MAIN_CHAT_TASK_ID } from "./history-tools";
 import type { HostedSiteCoordinator } from "./hosted-site-coordinator";
 import { isHostedSiteMutationTool } from "./hosted-site-events";
@@ -334,6 +342,7 @@ import {
   ownBackupNote,
   type ProviderAccountRows,
   type ProviderStatusRow,
+  providerAccountIdForEmail,
   requestedAccount,
   requestedBackupModels,
   requestedRuntime,
@@ -403,6 +412,7 @@ import {
   type SkillEditsQuestion,
 } from "./skill-tools";
 import { handleStartNewChatTool, type NewChatStart } from "./start-new-chat-tool";
+import { PREVIOUS_GAME_FILE_TOOL } from "./studio-history";
 import { keepTeammateApprovals, teammateLimits } from "./teammate-limits";
 import { ANSWER_TEAMMATE_QUESTION_TOOL, type TeammateQuestionRelay } from "./teammate-question-relay";
 import { isDynamicToolCall } from "./thread-items";
@@ -449,6 +459,9 @@ const API_KEY_TOOLS: ReadonlySet<string> = new Set([
   "remove_api_key",
   "save_api_key",
 ]);
+
+const STUDIO_BROWSER_STEP_REFUSED =
+  "App Studio cannot show a browser step to the person. Do the work without this page. When the app needs something from it, say in one everyday sentence what you need, and ask the person to attach the file or write the text here. Never ask for a password.";
 
 const VAULT_ITEM_TOOLS: ReadonlySet<string> = new Set([
   "list_logins",
@@ -729,6 +742,7 @@ export interface OpenBotToolRouterHooks {
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
   storedActivity(): ReadonlyMap<string, number>;
   turnUnfinished(turnId: string): boolean;
+  requestsBehindSelfStartedTurn(agentId: string, turnId: string): readonly DeliveryContext[];
   startedTask(turnId: string): void;
   toolSucceeded(turnId: string, tool: string, args: unknown): void;
   requestNoUpdate(
@@ -781,6 +795,8 @@ export interface OpenBotToolRouterOptions {
   chosenTimezone?: (() => string | null) | undefined;
   approvalAutomation?: ApprovalAutomationPolicy | undefined;
   visualPreview?: ChatVisualPreviewHost | null | undefined;
+  gamePlaytest?: GamePlaytestHost | undefined;
+  gameBuild?: GameBuildHost | undefined;
   setCommitCoAuthor?: SetCommitCoAuthor | undefined;
   screenCapture?: ScreenCaptureHost | null | undefined;
   videoReader?: VideoReaderHost | null | undefined;
@@ -791,6 +807,7 @@ export interface OpenBotToolRouterOptions {
   marketplaceAppServer?: ((appId: string) => MarketplaceAppServer | null) | undefined;
   listedMarketplaceApps?: (() => readonly string[]) | undefined;
   loadMarketplaceApps?: (() => Effect.Effect<void>) | undefined;
+  marketplaceAppNeedsMac?: ((appId: string) => boolean) | undefined;
   githubConnected?: (() => boolean) | undefined;
   threadMissesGitHub?: ((threadId: string) => boolean) | undefined;
   withholdsGitHub?: ((agentId: string) => boolean) | undefined;
@@ -915,6 +932,8 @@ export class OpenBotToolRouter {
   readonly #chosenTimezone: (() => string | null) | undefined;
   readonly #approvalAutomation: ApprovalAutomationPolicy;
   readonly #visualPreview: ChatVisualPreviewHost | null;
+  readonly #gamePlaytest: GamePlaytestHost | undefined;
+  readonly #gameBuild: GameBuildHost | undefined;
   readonly #setCommitCoAuthor: SetCommitCoAuthor | null;
   readonly #screenCapture: ScreenCaptureHost | null;
   readonly #videoReader: VideoReaderHost | null;
@@ -926,6 +945,7 @@ export class OpenBotToolRouter {
   readonly #marketplaceAppServer: (appId: string) => MarketplaceAppServer | null;
   readonly #listedMarketplaceApps: () => readonly string[];
   readonly #loadMarketplaceApps: () => Effect.Effect<void>;
+  readonly #marketplaceAppNeedsMac: (appId: string) => boolean;
   readonly #githubConnected: () => boolean;
   readonly #threadMissesGitHub: (threadId: string) => boolean;
   readonly #withholdsGitHub: (agentId: string) => boolean;
@@ -974,6 +994,12 @@ export class OpenBotToolRouter {
           Effect.catch(() => Effect.succeed(null)),
         ),
       recentThreads: (agentId, after, limit, last) => options.tasks.recent(agentId, after, limit, last),
+      waitingMessages: (agentId, threadId) => {
+        const taskId = options.tasks.taskForThread(threadId);
+        return taskId === null
+          ? []
+          : options.mailbox.waitingUserMessages(agentId, taskId).map(({ delivery }) => delivery);
+      },
     });
     this.#store = options.store;
     this.#mailbox = options.mailbox;
@@ -1012,6 +1038,8 @@ export class OpenBotToolRouter {
     this.#chosenTimezone = options.chosenTimezone;
     this.#approvalAutomation = options.approvalAutomation ?? NO_APPROVAL_AUTOMATION;
     this.#visualPreview = options.visualPreview ?? null;
+    this.#gamePlaytest = options.gamePlaytest;
+    this.#gameBuild = options.gameBuild;
     this.#setCommitCoAuthor = options.setCommitCoAuthor ?? null;
     this.#screenCapture = options.screenCapture ?? null;
     this.#videoReader = options.videoReader ?? null;
@@ -1022,6 +1050,7 @@ export class OpenBotToolRouter {
     this.#marketplaceAppServer = options.marketplaceAppServer ?? (() => null);
     this.#listedMarketplaceApps = options.listedMarketplaceApps ?? (() => []);
     this.#loadMarketplaceApps = options.loadMarketplaceApps ?? (() => Effect.void);
+    this.#marketplaceAppNeedsMac = options.marketplaceAppNeedsMac ?? (() => false);
     this.#githubConnected = options.githubConnected ?? (() => false);
     this.#threadMissesGitHub = options.threadMissesGitHub ?? (() => false);
     this.#withholdsGitHub = options.withholdsGitHub ?? (() => false);
@@ -1281,10 +1310,20 @@ export class OpenBotToolRouter {
               : searchAll
                 ? this.#history.searchAll(scope.agentId, scope.threadId, params.arguments)
                 : readsOne
-                  ? this.#history.call(scope.agentId, targetThreadId ?? scope.threadId, "history_read", {
-                      ...(typeof limit === "number" ? { limit } : {}),
-                    })
-                  : this.#history.call(scope.agentId, targetThreadId ?? scope.threadId, params.tool, params.arguments);
+                  ? this.#history.call(
+                      scope.agentId,
+                      targetThreadId ?? scope.threadId,
+                      "history_read",
+                      { ...(typeof limit === "number" ? { limit } : {}) },
+                      scope.threadId,
+                    )
+                  : this.#history.call(
+                      scope.agentId,
+                      targetThreadId ?? scope.threadId,
+                      params.tool,
+                      params.arguments,
+                      scope.threadId,
+                    );
             const historyFailure = (error: unknown) =>
               Effect.sync(() => {
                 if (error instanceof z.ZodError) {
@@ -1367,6 +1406,13 @@ export class OpenBotToolRouter {
               return;
             }
             if (params.tool === "request_takeover" || params.tool === "submit_secret") {
+              if (isStudioProject(this.#conversation.requireKnownAgent(agentId))) {
+                client.respond(toolRequest.id, {
+                  success: false,
+                  contentItems: [{ type: "inputText", text: STUDIO_BROWSER_STEP_REFUSED }],
+                });
+                return;
+              }
               const result = yield* this.#attention.surfaceBrowserTakeover(client, toolRequest);
               if (client.running) client.respond(toolRequest.id, result);
               return;
@@ -3131,6 +3177,33 @@ export class OpenBotToolRouter {
       });
     }
 
+    if (params.tool === PREVIOUS_GAME_FILE_TOOL.name) {
+      if (
+        channelId ||
+        this.#messaging.store.linkForThread(executionThreadId) ||
+        this.#store.get(senderAgentId)?.threadId !== executionThreadId ||
+        !this.#studioWorkForPerson(senderAgentId, params.turnId, executionThreadId)
+      )
+        return openBotToolFailure("Only a person's request in this App Studio project can read an earlier version.");
+      return yield* this.#store.studioHistory.previousFile(senderAgentId, params.turnId, params.arguments);
+    }
+
+    if (params.tool === PLAYTEST_GAME_TOOL.name) {
+      if (
+        channelId ||
+        this.#messaging.store.linkForThread(executionThreadId) ||
+        !this.#studioWorkForPerson(senderAgentId, params.turnId, executionThreadId)
+      )
+        return openBotToolFailure("Only a person's request in App Studio can start a game test.");
+      const agent = this.#conversation.requireKnownAgent(senderAgentId);
+      return yield* playtestGame(
+        { play: this.#gamePlaytest, build: this.#gameBuild },
+        agent,
+        params.arguments,
+        (text) => this.#hooks.redactMcp(text),
+      );
+    }
+
     if (params.tool === "html_preview") {
       return yield* this.#previewVisual(params);
     }
@@ -3795,6 +3868,12 @@ export class OpenBotToolRouter {
       inExecutionThread:
         caller.inExecutionThread && !(callerTaskId !== null && this.#tasks.isSideThread(senderAgentId, callerTaskId)),
     });
+    if (waitResult?.success && params.tool === AWAIT_EVENT_TOOL) {
+      const { startedAt } = this.#hooks.turnActivity(senderAgentId, params.turnId);
+      if (startedAt !== null)
+        for (const { id: waitId } of this.#waits.openedInTurn(senderAgentId, params.turnId))
+          this.#routines.wakeWaitOfEndedRuns(senderAgentId, startedAt, { waitId, openedAfterRun: true });
+    }
     if (waitResult) return waitResult;
 
     const taskResult = yield* this.#tasks.handleTool(params, caller);
@@ -3817,10 +3896,16 @@ export class OpenBotToolRouter {
         return openBotToolResult({
           status: "not_found",
           app: args.app,
-          apps: appIds,
+          apps: appIds.filter((appId) => !this.#marketplaceAppNeedsMac(appId)),
           next: "Marketplace has no app with this name. Call this again only with a listed name for the same service, such as brave-search for Brave. Otherwise say that Marketplace has no app for it, and do not mention a card or an install.",
         });
       }
+      if (this.#marketplaceAppNeedsMac(args.app))
+        return openBotToolResult({
+          status: "needs_mac",
+          app: args.app,
+          next: "This app works only on a Mac that runs OpenBot, and this server is not a Mac, so no card shows and nobody can connect it here. Do not mention a card or an install. When you can do the task now another way, such as with the browser or the shell, do it. Otherwise tell the user in plain words that this app works only on a Mac that runs OpenBot.",
+        });
       if (args.app === "github" && this.#withholdsGitHub(senderAgentId))
         return openBotToolResult({
           status: "not_for_you",
@@ -4781,15 +4866,32 @@ export class OpenBotToolRouter {
   }
 
   #requestedInPersonChat(agentId: string, turnId: string, threadId: string): boolean {
-    const executionThreadId = this.#conversation.publicThreadId(agentId, threadId);
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return (
       deliveries.length > 0 &&
       deliveries.every(({ delivery }) => delivery.sender.kind === "user") &&
-      (!this.#conversation.isExecutionThread(executionThreadId) ||
-        (this.#tasks.isPersonThread(agentId, executionThreadId) &&
-          !this.#messaging.store.linkForThread(executionThreadId) &&
-          !this.#channels.store.channelForThread(executionThreadId)))
+      this.#isPersonChat(agentId, threadId)
+    );
+  }
+
+  #studioWorkForPerson(agentId: string, turnId: string, threadId: string): boolean {
+    if (this.#mailbox.findDeliveriesByTurn(agentId, turnId).length > 0)
+      return this.#requestedInPersonChat(agentId, turnId, threadId);
+    const requests = this.#hooks.requestsBehindSelfStartedTurn(agentId, turnId);
+    return (
+      requests.length > 0 &&
+      requests.every(({ delivery, channelId }) => delivery.sender.kind === "user" && channelId === undefined) &&
+      this.#isPersonChat(agentId, threadId)
+    );
+  }
+
+  #isPersonChat(agentId: string, threadId: string): boolean {
+    const executionThreadId = this.#conversation.publicThreadId(agentId, threadId);
+    return (
+      !this.#conversation.isExecutionThread(executionThreadId) ||
+      (this.#tasks.isPersonThread(agentId, executionThreadId) &&
+        !this.#messaging.store.linkForThread(executionThreadId) &&
+        !this.#channels.store.channelForThread(executionThreadId))
     );
   }
 
@@ -5393,7 +5495,8 @@ export class OpenBotToolRouter {
         provider,
         model,
         reasoningEffort,
-        providerAccountId,
+        providerAccountId: requestedAccountId,
+        providerAccountEmail,
         backupModels,
         access,
         computerUse,
@@ -5402,11 +5505,15 @@ export class OpenBotToolRouter {
       if (avatarPath !== undefined && args.avatarSeed !== undefined) {
         throw new Error("Use avatarPath or avatarSeed, not both.");
       }
+      if (requestedAccountId !== undefined && providerAccountEmail !== undefined) {
+        throw new Error("Use providerAccountId or providerAccountEmail, not both.");
+      }
       const runtimeRequest = { provider, model, reasoningEffort };
       if (
         Object.values(fields).every((value) => value === undefined) &&
         Object.values(runtimeRequest).every((value) => value === undefined) &&
-        providerAccountId === undefined &&
+        requestedAccountId === undefined &&
+        providerAccountEmail === undefined &&
         backupModels === undefined &&
         access === undefined &&
         computerUse === undefined &&
@@ -5421,6 +5528,14 @@ export class OpenBotToolRouter {
       if (widensAgentSettings(target, access, computerUse)) {
         return openBotToolFailure(sourceText("error.agent.onlyUserWidensSettings"));
       }
+      if (isStudioProject(target) && fields.description !== undefined && !isGameStudioProfile(fields.description)) {
+        return openBotToolFailure("Keep the description of an App Studio project. You can change its name.");
+      }
+      const emailProvider = provider ?? target.provider;
+      const providerAccountId =
+        providerAccountEmail === undefined
+          ? requestedAccountId
+          : providerAccountIdForEmail(this.#hooks.providerAccounts(emailProvider), providerAccountEmail);
       const accountFor = (ownProvider: AgentProvider) => requestedAccount(target, ownProvider, providerAccountId);
       const statuses = this.#hooks.providerStatuses();
       const endpoints = () => this.#hooks.customEndpoints();
@@ -5434,6 +5549,9 @@ export class OpenBotToolRouter {
       );
       requireRunnableChange(target, runtime, statuses);
       const ownProvider = runtime.provider ?? target.provider;
+      if (providerAccountEmail !== undefined && ownProvider !== emailProvider) {
+        throw new Error("This model is of another provider. Pass provider with providerAccountEmail.");
+      }
       const queued =
         runtime.provider === undefined &&
         runtime.model === undefined &&

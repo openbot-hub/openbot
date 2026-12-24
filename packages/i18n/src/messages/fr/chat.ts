@@ -2,6 +2,13 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/chat";
 
 export const messages = {
+  "chat.link.copy": "Copier le lien",
+  "chat.link.copyApp": "Copier le lien de l’app",
+  "chat.link.copied": "Lien copié",
+  "chat.link.copyFailed": "Impossible de copier le lien.",
+  "chat.link.noServer": "Vous n’êtes pas membre du serveur OpenBot de ce chat.",
+  "chat.link.noAgent": "OpenBot ne trouve pas cet agent. Il a été supprimé ou vous ne pouvez pas le voir.",
+  "chat.link.openFailed": "Impossible d’ouvrir le chat.",
   "chat.activity.workingOnIt": "Travail en cours…",
   "chat.activity.thinking": "Réflexion en cours…",
   "chat.activity.connectingDots": "Rapprochement des éléments…",
