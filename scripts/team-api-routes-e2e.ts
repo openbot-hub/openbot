@@ -27402,17 +27402,15 @@ try {
         !list(field(olderCompatibility.body, "capabilities")).includes(AGENT_THREAD_REQUESTS_EVENTS_CAPABILITY),
       [withEvents.seen, withoutEvents.seen, summary(compatibility)],
     );
-    const threadStep = {
+    const stepTurn = {
       type: "agent-task-step" as const,
       taskId: "task-idle",
       agentId: "agent-ada",
       threadId: "thread-task-idle",
       turnId: "turn-step-ada",
-      step: 0,
-      detail: "Run the tests",
-      running: true,
     };
-    const failedStep = { ...threadStep, step: 1, detail: "Read the log", running: undefined, error: "No such file" };
+    const threadStep = { ...stepTurn, step: 0, detail: "Run the tests", running: true };
+    const failedStep = { ...stepTurn, step: 1, detail: "Read the log", error: "No such file" };
     const stepClient = [AGENT_TASKS_CAPABILITY, TEAM_AGENT_ACTIVITY_CAPABILITY];
     const withSteps = await openRequestsSocket([...stepClient, AGENT_TASK_STEPS_CAPABILITY], true);
     const withoutSteps = await openRequestsSocket(stepClient, true);
@@ -27439,11 +27437,10 @@ try {
     accessLevels = { revision: 100, everyone: {}, roles: [] };
     const hiddenSettled = await reachStepSockets(91_012);
     for (const opened of stepSockets) opened.socket.close();
-    const { running: _running, ...failedOnWire } = failedStep;
     check(
       "a socket that declares agent-task-steps-v1 and shows chats gets each step of a thread, and an older peer gets no step and no turn-progress",
       stepsSettled &&
-        isDeepStrictEqual(stepsBefore, [threadStep, failedOnWire]) &&
+        isDeepStrictEqual(stepsBefore, [threadStep, failedStep]) &&
         stepEvents(withoutSteps.seen).length === 0 &&
         stepEvents(withoutChats.seen).length === 0 &&
         list(field(compatibility.body, "capabilities")).includes(AGENT_TASK_STEPS_CAPABILITY) &&
