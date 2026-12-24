@@ -2605,6 +2605,11 @@ percent left and the reset time of each window. An account with no reading is `u
 connected provider with no reading is in `notReported`. A turn that a member who is not an admin asked for, and each
 channel turn, gets no money amounts and no account labels, and only the accounts that the agents in
 reach use (`agent-account-use.ts`, the rule of `member-account-usage-v1`). It is off in external chats.
+When a person asked for the turn in their own chat with the agent, the reading also shows as a card
+(`usage-reading` item, `usage-reading-events.ts`): one card for each turn, and a second read in the turn
+updates it. A routine, an agent message and a channel turn post no card. The card has no money amounts and
+no account labels: each client adds the names that it knows. When a member who is not an admin can open the
+chat, the card has only each provider's own sign-in and the accounts that this agent uses.
 `update_profile` takes the
 agent's `providerAccountId` and its `backupModels` (`automatic` and an `order` of provider, model,
 account and an optional reasoning effort), the same choices that the settings page offers. OpenBot checks each backup model and

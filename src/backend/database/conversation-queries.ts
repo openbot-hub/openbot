@@ -25,6 +25,7 @@ import {
   ROUTINE_RUN_EVENT_ITEM_TYPE_PREFIX,
   SETTING_LINK_ITEM_TYPE_PREFIX,
   SKILL_EVENT_ITEM_TYPE_PREFIX,
+  USAGE_READING_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import {
@@ -65,6 +66,7 @@ export interface ConversationMarkerExclusions {
   excludeSettingLinks?: boolean;
   excludeDashboardPageEvents?: boolean;
   excludeCustomWidgetEvents?: boolean;
+  excludeUsageReadings?: boolean;
 }
 
 export interface ConversationPageOptions extends ConversationMarkerExclusions {
@@ -1137,6 +1139,7 @@ export function conversationMarkerSqlFilter(exclusions: ConversationMarkerExclus
       ? `AND COALESCE(item_type, '') NOT LIKE '${HOSTED_SITE_EVENT_ITEM_TYPE_PREFIX}%'`
       : "",
     exclusions.excludeRoutineQuietAnswers ? `AND COALESCE(item_type, '') != '${ROUTINE_QUIET_ANSWER_ITEM_TYPE}'` : "",
+    exclusions.excludeUsageReadings ? `AND COALESCE(item_type, '') != '${USAGE_READING_ITEM_TYPE}'` : "",
     exclusions.excludeSettingLinks ? `AND COALESCE(item_type, '') NOT LIKE '${SETTING_LINK_ITEM_TYPE_PREFIX}%'` : "",
     exclusions.excludeDashboardPageEvents
       ? `AND COALESCE(item_type, '') NOT LIKE '${DASHBOARD_PAGE_EVENT_ITEM_TYPE_PREFIX}%'`

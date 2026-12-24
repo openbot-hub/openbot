@@ -47,6 +47,7 @@ import { createThreadQuestionCard } from "./ThreadQuestionCard";
 import { createTurnSteps } from "./turn-steps";
 import { createTurnStreamHold } from "./turn-stream-hold";
 import { useTurnTrace } from "./turn-trace";
+import { useThreadUsageReadingCard } from "./UsageReadingChatCard";
 
 export function ConversationThread() {
   const {
@@ -266,6 +267,7 @@ export function ConversationThread() {
   );
   const marketplaceCard = useThreadMarketplaceSuggestionCard();
   const settingLinkCard = useThreadSettingLinkCard();
+  const usageReadingCard = useThreadUsageReadingCard();
   const dashboardPageCard = useThreadDashboardPageCard();
   const paymentRecordCard = useThreadNearPaymentCard();
   const visualReplyCard = useThreadVisualReplyCard(
@@ -414,6 +416,7 @@ export function ConversationThread() {
               mcpSignInCard(message) ??
               marketplaceCard(message) ??
               settingLinkCard(message) ??
+              usageReadingCard(message) ??
               dashboardPageCard(message) ??
               paymentRecordCard(message) ??
               questionCard(message)

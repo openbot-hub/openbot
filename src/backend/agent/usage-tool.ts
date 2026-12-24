@@ -20,11 +20,22 @@ export interface UsageToolRequest {
   onlyAccountsOf: readonly AgentAccountChoice[] | null;
 }
 
+export function usageOfAccounts({
+  usage,
+  statuses,
+  onlyAccountsOf,
+}: Pick<UsageToolRequest, "usage" | "statuses" | "onlyAccountsOf">): AccountUsage {
+  if (!onlyAccountsOf) return usage;
+  const mayRead = agentAccountUse(onlyAccountsOf, [...statuses]);
+  return {
+    limits: usageWithoutMoney(usage).limits.filter(
+      (limit) => limit.accountId === undefined || mayRead(limit.id, limit.accountId),
+    ),
+  };
+}
+
 export function usageToolPayload({ usage, statuses, reader, onlyAccountsOf }: UsageToolRequest) {
-  const mayRead = onlyAccountsOf ? agentAccountUse(onlyAccountsOf, [...statuses]) : () => true;
-  const rows = planLimitRows(onlyAccountsOf ? usageWithoutMoney(usage) : usage).filter(
-    (row) => row.accountId === null || mayRead(row.provider, row.accountId),
-  );
+  const rows = planLimitRows(usageOfAccounts({ usage, statuses, onlyAccountsOf }));
   const read = new Set<string>(rows.map((row) => row.provider));
   return {
     accounts: rows.map((row) => {

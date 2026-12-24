@@ -237,6 +237,7 @@ export const messages = defineMessages("chat", {
     "The backup models of this agent do not work with Workspace only on Windows and Linux. To use them, change Permissions to Full access in the agent settings, or add a backup model from Claude or ChatGPT.",
   "chat.marker.marketplaceSuggestion": "Suggested a Marketplace app",
   "chat.marker.settingLink": "Showed a setting",
+  "chat.marker.usageReading": "Checked usage",
   "chat.marker.dashboardPage": "Showed a Dashboard page",
   "chat.marker.customWidgetCreated": "Made the Home Screen widget {name}. Open OpenBot on your phone to add it.",
   "chat.marker.customWidgetUpdated": "Changed the Home Screen widget {name}. Your phone shows the change.",

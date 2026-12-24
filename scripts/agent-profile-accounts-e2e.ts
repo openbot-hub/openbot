@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentSummary } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, type AgentSummary, usageReadingEvent } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import type { z } from "zod";
@@ -128,10 +128,11 @@ const answer = (message) => {
       }
       if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
       const id = "tool-" + turnId;
-      waiting.set(id, { threadId: params.threadId, turnId });
-      const { __tool, ...args } = JSON.parse(match[1]);
-      return write({
-        id,
+      const { __tool, __calls = 1, ...args } = JSON.parse(match[1]);
+      const call = (left) => {
+        waiting.set(id + "-" + left, { threadId: params.threadId, turnId, next: left > 1 ? () => call(left - 1) : null });
+        write({
+        id: id + "-" + left,
         method: "item/tool/call",
         params: {
           threadId: params.threadId,
@@ -141,7 +142,9 @@ const answer = (message) => {
           tool: "tool_call",
           arguments: { name: "openbot." + __tool, arguments: args },
         },
-      });
+        });
+      };
+      return call(__calls);
     }
     case "turn/interrupt": {
       write({ id: message.id, result: {} });
@@ -164,8 +167,11 @@ process.stdin.on("data", (chunk) => {
       else if (!message.method && waiting.has(message.id)) {
         const turn = waiting.get(message.id);
         waiting.delete(message.id);
-        log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
-        finish(turn.threadId, turn.turnId);
+        if (turn.next) turn.next();
+        else {
+          log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
+          finish(turn.threadId, turn.turnId);
+        }
       }
     }
     newline = buffer.indexOf("\\n");
@@ -292,6 +298,7 @@ const second = await runCauseEffect(accounts.create("codex"));
 assert.ok(second, "The second Codex account was not created.");
 await runCauseEffect(accounts.rename("codex", second.id, "Team B"));
 let turnedOff: ReadonlySet<string> = new Set();
+let visibleToMembers = true;
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -306,6 +313,7 @@ const agents = new AgentService({
   hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
   personCanAdminister: (personId) => personId !== MEMBER.id,
   channelRemotePerson: (personId) => personId === MEMBER.id,
+  crmAgentVisibleToMembers: () => visibleToMembers,
 });
 
 const idle = (agentId: string) =>
@@ -454,6 +462,41 @@ try {
       memberUsage.body.accounts[0]?.providerAccountId === "default" &&
       !memberUsage.text.includes("Team B"),
     memberUsage.text,
+  );
+
+  const usageCards = async () => {
+    const snapshot = await runCauseEffect(agents.readConversation(coordinator.id));
+    return snapshot.messages.flatMap((message) => {
+      const reading = usageReadingEvent(message);
+      return reading ? [{ turnId: message.turnId, reading, text: message.text }] : [];
+    });
+  };
+  const cardsBefore = await usageCards();
+  pass(
+    "each read for a person posts one card with the reading, and no label or money",
+    cardsBefore.length === 2 &&
+      cardsBefore.every(({ reading }) => reading.limits.some((limit) => limit.primary?.usedPercent === 38)) &&
+      cardsBefore.every(({ text }) => !text.includes("Team B") && !text.includes("money")),
+    JSON.stringify(cardsBefore),
+  );
+  pass(
+    "a card in a chat that members can see leaves out an account that its agent does not use",
+    cardsBefore.every(({ reading }) => reading.limits.every((limit) => limit.accountId !== second.id)),
+    JSON.stringify(cardsBefore),
+  );
+  await callTool("read usage twice in one turn", coordinator.id, "read_usage", { __calls: 2 });
+  const cardsAfterTwoReads = await usageCards();
+  pass("two reads in one turn keep one card", cardsAfterTwoReads.length === 3, JSON.stringify(cardsAfterTwoReads));
+  visibleToMembers = false;
+  const privateUsage = await callTool("read usage in a private chat", coordinator.id, "read_usage");
+  const privateCard = (await usageCards()).at(-1);
+  pass(
+    "a card in a chat that no member can see has every account, and the agent does not list them again",
+    privateCard?.reading.limits.some((limit) => limit.accountId === second.id && limit.primary?.usedPercent === 91) ===
+      true &&
+      privateUsage.text.includes("on a card") &&
+      !usage.text.includes("on a card"),
+    JSON.stringify(privateCard),
   );
 
   const turnedOffReason =
