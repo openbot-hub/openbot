@@ -473,6 +473,8 @@ export const messages = {
   "error.provider.mistralSignIn": "יש להתחבר עם Mistral או להגדיר MISTRAL_API_KEY כדי להשתמש ב-Mistral.",
   "error.provider.hermesMissing": "Hermes Agent אינו מותקן. יש להתקין אותו ואז לנסות שוב.",
   "error.provider.hermesNotStarted": "Hermes Agent לא הצליח לפעול. יש להריץ `hermes --version` בטרמינל.",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} לא יכול להתחבר ל-OpenBot ב-Windows. יש להריץ `hermes update` בטרמינל כדי לעדכן לגרסה 0.23.6 ומעלה, ואז להפעיל מחדש את OpenBot.",
   "error.provider.hermesVersionUnreadable": "לא ניתן לקרוא את הגרסה של Hermes Agent.",
   "error.provider.hermesSignIn": "יש להתחבר עם Nous Portal, או להריץ `hermes setup` בטרמינל, כדי להשתמש ב-Hermes.",
   "error.provider.hermesImageRejected":

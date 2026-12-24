@@ -469,6 +469,8 @@ export const messages = {
   "error.provider.mistralSignIn": "سجّل الدخول باستخدام Mistral أو عيّن MISTRAL_API_KEY لاستخدام Mistral.",
   "error.provider.hermesMissing": "Hermes Agent غير مثبت. ثبّته، ثم أعد المحاولة.",
   "error.provider.hermesNotStarted": "تعذّر تشغيل Hermes Agent. شغّل `hermes --version` في نافذة طرفية.",
+  "error.provider.hermesOutdated":
+    "لا يمكن لإصدار Hermes Agent {version} الاتصال بـ OpenBot على Windows. شغّل `hermes update` في نافذة طرفية لتحديثه إلى الإصدار 0.23.6 أو أحدث، ثم أعد تشغيل OpenBot.",
   "error.provider.hermesVersionUnreadable": "تتعذّر قراءة إصدار Hermes Agent.",
   "error.provider.hermesSignIn":
     "سجّل الدخول باستخدام Nous Portal، أو شغّل `hermes setup` في نافذة طرفية، لاستخدام Hermes.",

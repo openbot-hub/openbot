@@ -442,6 +442,8 @@ export const messages = {
   "error.provider.mistralSignIn": "請使用 Mistral 登入，或設定 MISTRAL_API_KEY 以使用 Mistral。",
   "error.provider.hermesMissing": "未安裝 Hermes Agent。請安裝後重試。",
   "error.provider.hermesNotStarted": "無法啟動 Hermes Agent。請在終端中執行 `hermes --version`。",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} 無法在 Windows 上連線到 OpenBot。請在終端中執行 `hermes update`，更新到 0.23.6 或更高版本，然後重新啟動 OpenBot。",
   "error.provider.hermesVersionUnreadable": "無法讀取 Hermes Agent 的版本。",
   "error.provider.hermesSignIn": "要使用 Hermes，請使用 Nous Portal 登入，或在終端中執行 `hermes setup`。",
   "error.provider.hermesImageRejected": "模型無法使用此聊天中的一張圖片。請傳送更小的圖片，或使用其他檔案。",

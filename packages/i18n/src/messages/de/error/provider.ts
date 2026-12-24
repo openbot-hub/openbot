@@ -517,6 +517,8 @@ export const messages = {
   "error.provider.hermesMissing": "Hermes Agent ist nicht installiert. Installiere ihn und versuche es erneut.",
   "error.provider.hermesNotStarted":
     "Hermes Agent konnte nicht starten. Führe `hermes --version` in einem Terminal aus.",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} kann sich unter Windows nicht mit OpenBot verbinden. Führe `hermes update` in einem Terminal aus, um auf 0.23.6 oder neuer zu aktualisieren, und starte dann OpenBot neu.",
   "error.provider.hermesVersionUnreadable": "Die Version von Hermes Agent kann nicht gelesen werden.",
   "error.provider.hermesSignIn":
     "Melde dich mit Nous Portal an oder führe `hermes setup` in einem Terminal aus, um Hermes zu verwenden.",

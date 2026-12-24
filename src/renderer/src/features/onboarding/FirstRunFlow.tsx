@@ -1,4 +1,5 @@
 import type { AppLogoVariant } from "@openbot/brand";
+import { isInstallerProvider } from "@openbot/contracts/agent-providers";
 import {
   type AgentModelId,
   type AgentProviderId,
@@ -508,6 +509,7 @@ export function FirstRunFlow(props: FirstRunFlowProps) {
     if (!picked) return undefined;
     if (setupProviderPhase(picked, providers.error()) !== "failed") return next.selectedAction();
     const update = props.onUpdateProvider;
+    if (picked.state === "outdated" && isInstallerProvider(picked.id)) return () => void providers.refreshProviders();
     if (picked.state === "outdated" && !providers.error() && update) return () => updatePicked(picked, update);
     return () => retryPicked(picked.id);
   };

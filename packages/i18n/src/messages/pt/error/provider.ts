@@ -506,6 +506,8 @@ export const messages = {
   "error.provider.hermesMissing": "O Hermes Agent não está instalado. Instale-o e tente novamente.",
   "error.provider.hermesNotStarted":
     "Não foi possível iniciar o Hermes Agent. Execute `hermes --version` em um terminal.",
+  "error.provider.hermesOutdated":
+    "O Hermes Agent {version} não consegue se conectar ao OpenBot no Windows. Execute `hermes update` em um terminal para atualizá-lo para 0.23.6 ou posterior e depois reinicie o OpenBot.",
   "error.provider.hermesVersionUnreadable": "Não é possível ler a versão do Hermes Agent.",
   "error.provider.hermesSignIn": "Entre com o Nous Portal ou execute `hermes setup` em um terminal para usar o Hermes.",
   "error.provider.hermesImageRejected":

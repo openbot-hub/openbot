@@ -497,6 +497,8 @@ export const messages = {
   "error.provider.mistralSignIn": "Mistral을 사용하려면 Mistral로 로그인하거나 MISTRAL_API_KEY를 설정하세요.",
   "error.provider.hermesMissing": "Hermes Agent가 설치되어 있지 않습니다. 설치한 후 다시 시도하세요.",
   "error.provider.hermesNotStarted": "Hermes Agent를 시작할 수 없습니다. 터미널에서 `hermes --version`을 실행하세요.",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version}은(는) Windows에서 OpenBot에 연결할 수 없습니다. 터미널에서 `hermes update`를 실행해 0.23.6 이상으로 업데이트한 다음 OpenBot을 다시 시작하세요.",
   "error.provider.hermesVersionUnreadable": "Hermes Agent 버전을 읽을 수 없습니다.",
   "error.provider.hermesSignIn":
     "Hermes를 사용하려면 Nous Portal로 로그인하거나 터미널에서 `hermes setup`을 실행하세요.",

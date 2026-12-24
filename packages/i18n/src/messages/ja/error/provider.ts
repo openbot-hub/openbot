@@ -516,6 +516,8 @@ export const messages = {
     "Hermes Agent がインストールされていません。インストールしてから、もう一度お試しください。",
   "error.provider.hermesNotStarted":
     "Hermes Agent を起動できませんでした。ターミナルで `hermes --version` を実行してください。",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} は Windows で OpenBot に接続できません。ターミナルで `hermes update` を実行して 0.23.6 以降に更新してから、OpenBot を再起動してください。",
   "error.provider.hermesVersionUnreadable": "Hermes Agent のバージョンを読み取れません。",
   "error.provider.hermesSignIn":
     "Hermes を使うには、Nous Portal でサインインするか、ターミナルで `hermes setup` を実行してください。",

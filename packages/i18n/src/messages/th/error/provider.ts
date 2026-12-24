@@ -445,6 +445,8 @@ export const messages = {
   "error.provider.mistralSignIn": "ลงชื่อเข้าใช้ด้วย Mistral หรือตั้งค่า MISTRAL_API_KEY เพื่อใช้ Mistral",
   "error.provider.hermesMissing": "ยังไม่ได้ติดตั้ง Hermes Agent ติดตั้งแล้วลองอีกครั้ง",
   "error.provider.hermesNotStarted": "Hermes Agent เริ่มทำงานไม่ได้ รัน `hermes --version` ในเทอร์มินัล",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} เชื่อมต่อกับ OpenBot บน Windows ไม่ได้ รัน `hermes update` ในเทอร์มินัลเพื่ออัปเดตเป็นเวอร์ชัน 0.23.6 ขึ้นไป แล้วรีสตาร์ท OpenBot",
   "error.provider.hermesVersionUnreadable": "อ่านเวอร์ชันของ Hermes Agent ไม่ได้",
   "error.provider.hermesSignIn": "ลงชื่อเข้าใช้ด้วย Nous Portal หรือรัน `hermes setup` ในเทอร์มินัล เพื่อใช้ Hermes",
   "error.provider.hermesImageRejected": "โมเดลใช้รูปภาพในแชตนี้ไม่ได้ ส่งรูปภาพที่เล็กลงหรือใช้ไฟล์อื่น",

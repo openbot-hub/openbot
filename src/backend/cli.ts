@@ -30,6 +30,8 @@ const MINIMUM_CLAUDE_VERSION = [2, 1, 232] as const;
 const MINIMUM_GROK_VERSION = [1, 0, 5] as const;
 const MINIMUM_CLINE_VERSION = [3, 0, 68] as const;
 const MINIMUM_KIMI_VERSION = [1, 52, 0] as const;
+const HERMES_WINDOWS_HANG_SINCE = "0.22.6";
+const HERMES_WINDOWS_HANG_FIXED = "0.23.6";
 const OLDEST_CURSOR_ACP_BUILD = "2026.09.28-64d2043";
 
 interface ResolvedCli {
@@ -526,6 +528,7 @@ export const resolveHermesCli: CliResolver<HermesCliInfo, HermesCliResolveInput>
   function* (input: HermesCliResolveInput = {}): Effect.fn.Return<HermesCliInfo, ProviderClientOperationError> {
     const candidates = yield* cliCandidates("hermes", input.systemCandidates, null, input.launchProcess);
     let found = false;
+    let hangingVersion: string | null = null;
     for (const candidate of candidates) {
       if (!(yield* isExecutable(candidate.executable))) continue;
       found = true;
@@ -544,10 +547,17 @@ export const resolveHermesCli: CliResolver<HermesCliInfo, HermesCliResolveInput>
         Result.isSuccess(quick) || isCliTimeout(quick.failure.cause)
           ? quick
           : yield* Effect.result(read(["--version"]));
-      if (Result.isSuccess(attempt)) return attempt.success;
+      if (Result.isSuccess(attempt)) {
+        if (!hermesHangsOnWindows(attempt.success.version)) return attempt.success;
+        hangingVersion ??= attempt.success.version;
+        continue;
+      }
       const error = attempt.failure.cause;
 
       if (isCliTimeout(error)) throw error;
+    }
+    if (hangingVersion !== null) {
+      throw new CodexCliError(sourceText("error.provider.hermesOutdated", { version: hangingVersion }), "outdated");
     }
     throw new CodexCliError(
       found ? sourceText("error.provider.hermesNotStarted") : sourceText("error.provider.hermesMissing"),
@@ -556,6 +566,14 @@ export const resolveHermesCli: CliResolver<HermesCliInfo, HermesCliResolveInput>
   },
   Effect.catchDefect((cause) => Effect.fail(providerFailure(cause))),
 );
+
+function hermesHangsOnWindows(version: string): boolean {
+  return (
+    process.platform === "win32" &&
+    !olderVersion(version, HERMES_WINDOWS_HANG_SINCE) &&
+    olderVersion(version, HERMES_WINDOWS_HANG_FIXED)
+  );
+}
 
 function parseHermesVersion(output: string): string {
   const version = output.match(/^(?:Hermes Agent v)?(\d+\.\d+\.\d+)\b/mu)?.[1];

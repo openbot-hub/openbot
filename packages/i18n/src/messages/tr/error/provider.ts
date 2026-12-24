@@ -503,6 +503,8 @@ export const messages = {
   "error.provider.hermesMissing": "Hermes Agent yüklü değil. Yükleyin ve yeniden deneyin.",
   "error.provider.hermesNotStarted":
     "Hermes Agent başlatılamadı. Bir terminalde `hermes --version` komutunu çalıştırın.",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version}, Windows'ta OpenBot'a bağlanamıyor. 0.23.6 veya daha yenisine güncellemek için bir terminalde `hermes update` komutunu çalıştırın, ardından OpenBot'u yeniden başlatın.",
   "error.provider.hermesVersionUnreadable": "Hermes Agent sürümü okunamıyor.",
   "error.provider.hermesSignIn":
     "Hermes'i kullanmak için Nous Portal ile oturum açın veya bir terminalde `hermes setup` komutunu çalıştırın.",

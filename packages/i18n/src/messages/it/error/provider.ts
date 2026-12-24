@@ -515,6 +515,8 @@ export const messages = {
   "error.provider.mistralSignIn": "Accedi con Mistral o imposta MISTRAL_API_KEY per usare Mistral.",
   "error.provider.hermesMissing": "Hermes Agent non è installato. Installalo e riprova.",
   "error.provider.hermesNotStarted": "Impossibile avviare Hermes Agent. Esegui `hermes --version` in un terminale.",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} non può connettersi a OpenBot su Windows. Esegui `hermes update` in un terminale per aggiornarlo alla versione 0.23.6 o successiva, poi riavvia OpenBot.",
   "error.provider.hermesVersionUnreadable": "Impossibile leggere la versione di Hermes Agent.",
   "error.provider.hermesSignIn": "Accedi con Nous Portal o esegui `hermes setup` in un terminale per usare Hermes.",
   "error.provider.hermesImageRejected":

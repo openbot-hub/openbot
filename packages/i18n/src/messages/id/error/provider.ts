@@ -503,6 +503,8 @@ export const messages = {
   "error.provider.mistralSignIn": "Masuk dengan Mistral atau atur MISTRAL_API_KEY untuk menggunakan Mistral.",
   "error.provider.hermesMissing": "Hermes Agent belum terinstal. Instal, lalu coba lagi.",
   "error.provider.hermesNotStarted": "Hermes Agent gagal dimulai. Jalankan `hermes --version` di terminal.",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} tidak dapat terhubung ke OpenBot di Windows. Jalankan `hermes update` di terminal untuk memperbaruinya ke versi 0.23.6 atau yang lebih baru, lalu mulai ulang OpenBot.",
   "error.provider.hermesVersionUnreadable": "Gagal membaca versi Hermes Agent.",
   "error.provider.hermesSignIn":
     "Masuk dengan Nous Portal atau jalankan `hermes setup` di terminal untuk menggunakan Hermes.",
