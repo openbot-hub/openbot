@@ -1232,7 +1232,8 @@ user action. The switch stays in memory and an update of OpenBot's copy keeps it
 offers the other OpenCode, also when both versions are the same: "Use installed version" is saved, and
 "Use OpenBot's version" runs until OpenBot restarts or the copy fails three starts in a row. When the
 other OpenCode does not start after such a click, the one that ran stays in use and the click is undone.
-When both fail, a refresh or a restart of the provider tries the installed one again. OpenBot does
+When both fail, a refresh or a restart of the provider tries the installed one again, and so does the next
+message after the copy failed three starts. OpenBot does
 not move OpenCode to a separate database, because the threads would lose their sessions. OpenCode 2
 differs from OpenCode 1 on the wire in three places that `acp-client.ts` handles: a missing session
 is `-32602` "session not found: <id>" instead of an `-32603` service failure; `session/resume` can

@@ -2140,7 +2140,7 @@ export class ProviderRuntime implements ProviderPort {
     options: { automatic: boolean },
   ) {
     if (!options.automatic) {
-      for (const provider of this.#copyFallback) this.#tryInstalledCliAgain(provider);
+      this.#tryInstalledCliAgain("opencode");
       this.#startFailures.clear();
       forgetWindowsLookups();
     }
@@ -4624,7 +4624,11 @@ export class ProviderRuntime implements ProviderPort {
   });
 
   #tryInstalledCliAgain(provider: AgentProvider): void {
-    if (this.#startPaused(provider)) this.#copyFallback.delete(provider);
+    const state = this.#status.providers?.find((row) => row.id === provider)?.state;
+    const failed = state === "error" || state === "sign-in-required";
+    if (!failed || this.#clients.has(provider) || this.#cliSources.get(provider)?.source !== "managed") return;
+    this.#copyFallback.delete(provider);
+    this.#copyChosen.delete(provider);
   }
 
   readonly #endSignedOutClient = Effect.fn("ProviderRuntime.endSignedOutClient")(function* (
@@ -5441,6 +5445,7 @@ export class ProviderRuntime implements ProviderPort {
   }
 
   #showStartStopped(provider: AgentProvider): string {
+    this.#copyFallback.delete(provider);
     const row = this.#status.providers?.find((candidate) => candidate.id === provider);
     const message = this.#startStoppedMessage(provider, row?.message);
     this.#setStatus({
