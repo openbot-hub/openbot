@@ -65,8 +65,10 @@ interface FakeCall {
     | "await_event"
     | "interrupt_agent"
     | "dashboard_page"
-    | "list_routine_flows";
+    | "list_routine_flows"
+    | "attach_files_to_response";
   arguments: {
+    paths?: string[];
     reason?: string;
     routineId?: string;
     active?: boolean;
@@ -109,6 +111,7 @@ let turns = 0;
 const limitsHit = new Set();
 let spent = false;
 let refusedThread = null;
+let repliesPastLimit = 0;
 const limitResetsAt = Math.floor(Date.now() / 1000) + 3600;
 const waiting = new Map();
 const looping = new Map();
@@ -118,6 +121,13 @@ process.stdout.on("error", (error) => {
 });
 const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
 const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const followUpAtLimit = ({ threadId, turnId }) => {
+  const followUpId = "turn-" + (++turns);
+  spent = true;
+  write({ method: "turn/started", params: { threadId, turn: { id: followUpId }, unprompted: true, continues: [turnId] } });
+  finish({ threadId, turnId: followUpId, limit: true });
+  write({ method: "openbot/background-work", params: { threadId, running: false } });
+};
 const finish = (turn) => {
   const { threadId, turnId } = turn;
   if (turn.holdReply && existsSync(${JSON.stringify(holdReply)})) return setTimeout(() => finish(turn), 10);
@@ -139,8 +149,10 @@ const finish = (turn) => {
     return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed" } } });
   }
   const item = { type: "agentMessage", id: "message-" + turnId, text: turn.reply, phase: "final_answer" };
+  if (turn.followUpAtLimit) write({ method: "openbot/background-work", params: { threadId, running: true } });
   write({ method: "item/completed", params: { threadId, turnId, item } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+  if (turn.followUpAtLimit) setTimeout(() => followUpAtLimit(turn), 500);
 };
 const callNext = (turn) => {
   if (turn.stopped) return;
@@ -219,13 +231,18 @@ const answer = (message) => {
       if (task.includes("WRITE-PLAN"))
         write({ method: "turn/plan/updated", params: { threadId: params.threadId, turnId, explanation: null, plan: [{ step: "Check the feed", status: "completed" }] } });
       const limitName = /LIMIT-ONCE-[A-Z]+/.exec(task)?.[0];
-      const limit = limitName !== undefined && !limitsHit.has(limitName) && !(named && limitName === "LIMIT-ONCE-HANDOFF");
-      if (limit) {
+      const replyPastLimit = answered && task.includes("REPLY-LIMIT-TWICE") ? ++repliesPastLimit : 0;
+      const limit = replyPastLimit === 1 || (limitName !== undefined && !limitsHit.has(limitName) && !(named && limitName === "LIMIT-ONCE-HANDOFF"));
+      if (replyPastLimit === 1) {
+        limitsHit.add("REPLY-LIMIT-TWICE");
+        spent = true;
+      } else if (replyPastLimit > 1) turnCalls.length = 0;
+      else if (limit) {
         limitsHit.add(limitName);
         if (limitName === "LIMIT-ONCE-HANDOFF") refusedThread = params.threadId;
         spent = true;
-        turnCalls.length = 0;
-      }
+        if (!limitName.startsWith("LIMIT-ONCE-FILES")) turnCalls.length = 0;
+      } else if (limitName === "LIMIT-ONCE-FILES") turnCalls.length = 0;
       if (limit && limitName === "LIMIT-ONCE-IMAGE") {
         const item = { type: "imageGeneration", id: "image-" + turnId, status: "completed", result: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" };
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
@@ -249,7 +266,7 @@ const answer = (message) => {
       }
       const answerOverride = answered ? null : /<<ANSWER([\\s\\S]*?)ANSWER>>/.exec(task);
       const reply = answerOverride ? answerOverride[1] : next ? "Relay report <<CALLS" + next[1] + "CALLS>>" : filler ? filler : textOnly ? "The result went to the teammate." : turnCalls.length ? ${JSON.stringify(FAILED_ANSWER)} : "All good.";
-      return callNext({ threadId: params.threadId, turnId, calls: turnCalls, reply, holdReply: start < 0 && task.includes("SHOWN-ASK"), limit, providerFail: task.includes("PROVIDER-FAIL") || (!named && task.includes("HANDOFF-TURN-FAIL")), silentFail: task.includes("SILENT-FAIL"), emptyAnswer: task.includes("EMPTY-ANSWER"), quietHang: task.includes("QUIET-HANG") || (!named && task.includes("HANDOFF-HANG")), quietEmptyRetry: task.includes("QUIET-EMPTY-RETRY"), quietLoop: task.includes("QUIET-LOOP"), noFinal: task.includes("NO-FINAL"), loops: 0 });
+      return callNext({ threadId: params.threadId, turnId, calls: turnCalls, reply, holdReply: start < 0 && task.includes("SHOWN-ASK"), limit, followUpAtLimit: replyPastLimit === 2, providerFail: task.includes("PROVIDER-FAIL") || (!named && task.includes("HANDOFF-TURN-FAIL")), silentFail: task.includes("SILENT-FAIL"), emptyAnswer: task.includes("EMPTY-ANSWER"), quietHang: task.includes("QUIET-HANG") || (!named && task.includes("HANDOFF-HANG")), quietEmptyRetry: task.includes("QUIET-EMPTY-RETRY"), quietLoop: task.includes("QUIET-LOOP"), noFinal: task.includes("NO-FINAL"), loops: 0 });
     }
     case "turn/interrupt": {
       log({ method: "turn/interrupt", threadId: params.threadId, turnId: params.turnId });
@@ -2396,6 +2413,93 @@ try {
     "A run that showed an image before a usage limit and then ends with routine_no_update is not marked as nothing new",
     imagePastLimit.continued && imagePastLimit.run.status === "succeeded" && imagePastLimit.run.quiet === undefined,
     imagePastLimit,
+  );
+  for (const [marker, name, sentAgain] of [
+    ["LIMIT-ONCE-FILES", "Files, then the limit, then the report", false],
+    ["LIMIT-ONCE-FILESAGAIN", "Files again after the limit", true],
+  ] as const) {
+    const paths = ["sales.jpg", "stock.jpg"].map((file) => join(checker.workspacePath, file));
+    for (const path of paths) await writeFile(path, marker);
+    const answer = `Daily report for ${marker}.`;
+    const filesAtLimit = createRoutine(
+      checker.id,
+      name,
+      `Attach the pictures and report. RUN-STEP ${marker} ${calls({ tool: "attach_files_to_response", arguments: { paths } })} ${finalAnswer(answer)}`,
+      "chat",
+    );
+    const filesPastLimit = await runPastLimit(name, filesAtLimit.id);
+    const reportId = routineReportMessageId(filesPastLimit.run.id);
+    const chatThreadId = store.list().find((agent) => agent.id === checker.id)?.threadId ?? null;
+    await waitFor(
+      `${name} report`,
+      () => database.readConversationMessages(checker.id, chatThreadId, [reportId]).length > 0,
+    );
+    const attachCalls = fakeEntries().filter(
+      (entry) =>
+        entry.method === "tool-result" && entry.tool === "attach_files_to_response" && entry.result?.success === true,
+    ).length;
+    const reported = (await runCauseEffect(agents.readConversation(checker.id))).messages
+      .filter((message) => message.id.startsWith(reportId))
+      .map((message) => ({ text: message.text, files: (message.attachments ?? []).map((file) => file.name) }));
+    pass(
+      `${name}: the chat shows each file once, above the report`,
+      filesPastLimit.continued &&
+        filesPastLimit.run.status === "succeeded" &&
+        attachCalls === (sentAgain ? 3 : 1) &&
+        JSON.stringify(reported) ===
+          JSON.stringify([
+            { text: "", files: ["sales.jpg", "stock.jpg"] },
+            { text: answer, files: [] },
+          ]),
+      { ...filesPastLimit, attachCalls, reported },
+    );
+  }
+  const replyFile = join(checker.workspacePath, "reply.jpg");
+  await writeFile(replyFile, "reply");
+  const replyAtLimit = createRoutine(
+    checker.id,
+    "Files of a reply, then two limits",
+    `Ask about the feed. RUN-STEP REPLY-LIMIT-TWICE ${calls(askResponder)} ${replyCalls({ tool: "attach_files_to_response", arguments: { paths: [replyFile] } })}`,
+    "chat",
+  );
+  const replyRun = await automationRun(replyAtLimit.name, replyAtLimit.id);
+  const replyReports = async () =>
+    (await runCauseEffect(agents.readConversation(checker.id))).messages
+      .filter((message) => message.id.startsWith(`${routineReportMessageId(replyRun.run.id)}:reply:`))
+      .map((message) => ({ text: message.text, files: (message.attachments ?? []).map((file) => file.name) }));
+  const checkerAtLimit = () => agents.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === checker.id);
+  for (const limit of ["first", "second"]) {
+    await waitFor(`the ${limit} limit of the reply`, checkerAtLimit);
+    await runCauseEffect(agents.resetProviderUsage("codex", DEFAULT_PROVIDER_ACCOUNT_ID));
+    await waitFor(`the end of the ${limit} limit`, () => !checkerAtLimit());
+  }
+  const lastReplyTurn = await waitFor("the turn after the second limit", () => {
+    const found = fakeEntries().filter(
+      (entry) =>
+        entry.method === "turn/start" &&
+        entry.text?.includes("This replies to message:") &&
+        entry.text.includes("REPLY-LIMIT-TWICE"),
+    );
+    return found.length >= 3 ? found.at(-1) : null;
+  });
+  const checkerChat = store.list().find((agent) => agent.id === checker.id)?.threadId ?? null;
+  await waitFor(
+    "the report after the second limit",
+    () =>
+      database.readConversationMessages(checker.id, checkerChat, [
+        `${routineReportMessageId(replyRun.run.id)}:reply:${lastReplyTurn.turnId}`,
+      ]).length > 0,
+  );
+  const reportedReplies = await replyReports();
+  pass(
+    "A reply that already reported its files does not show them again when its follow-up hits a second limit",
+    JSON.stringify(reportedReplies) ===
+      JSON.stringify([
+        { text: "", files: ["reply.jpg"] },
+        { text: "All good.", files: [] },
+        { text: "All good.", files: [] },
+      ]),
+    reportedReplies,
   );
   const limitSender = await createAgent("Limitsender");
   const limitReceiver = await createAgent("Limitreceiver");

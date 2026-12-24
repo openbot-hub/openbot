@@ -342,25 +342,37 @@ export class RoutineCards {
     const threadId = route.sideThreadId ?? this.#store.ensureThreadIdNow(agentId);
     const firstTurn = run.deliveryId && this.#mailbox.getDelivery(run.deliveryId)?.delivery.turnId;
     const reportId = routineReportMessageId(run.id);
-    const id =
-      firstTurn && answer.turnId && answer.turnId !== firstTurn ? `${reportId}:reply:${answer.turnId}` : reportId;
+    const replyId = (turnId: string) => `${reportId}:reply:${turnId}`;
+    const id = firstTurn && answer.turnId && answer.turnId !== firstTurn ? replyId(answer.turnId) : reportId;
+    const inChat = (messageId: string) =>
+      this.#store.database.readConversationMessages(agentId, threadId, [messageId]).length > 0;
     const files = new Map<string, AttachmentSummary>();
     const staged: string[] = [];
-    const originals = worker.messages.filter(
+    const answerTurn = worker.messages.filter(
       (message) => message.turnId === answer.turnId && message.author === "assistant",
     );
+    const answered = answer.turnId ? this.#mailbox.deliveryForProviderMessage(agentId, answer.turnId) : null;
+    const earlierTurnIds = (answered?.resumeAfterUsageLimit?.previousTurnIds ?? []).filter(
+      (turnId) => turnId !== answer.turnId,
+    );
+    const cutTurnIds = earlierTurnIds.slice(earlierTurnIds.findLastIndex((turnId) => inChat(replyId(turnId))) + 1);
+    const originals = [...this.#filesOfCutTurns(agentId, cutTurnIds, answerTurn), ...answerTurn];
     const markReported = () => {
       worker.messages = worker.messages.map((message) => {
-        if (message.turnId !== answer.turnId || message.author !== "assistant") return message;
+        if (message.author !== "assistant" || message.turnId === undefined) return message;
+        const inAnswerTurn = message.turnId === answer.turnId;
+        if (!inAnswerTurn && !cutTurnIds.includes(message.turnId)) return message;
         const media =
           (message.imageGeneration || message.videoGeneration) &&
           message.attachments?.length &&
           message.attachments.every((file) => files.has(file.id));
-        return isAgentAnswer(message) || media ? { ...message, itemType: ROUTINE_REPORTED_ANSWER_ITEM_TYPE } : message;
+        return (inAnswerTurn && isAgentAnswer(message)) || media
+          ? { ...message, itemType: ROUTINE_REPORTED_ANSWER_ITEM_TYPE }
+          : message;
       });
       return threadId;
     };
-    if (this.#store.database.readConversationMessages(agentId, threadId, [id]).length) return markReported();
+    if (inChat(id)) return markReported();
     const discard = () => this.#mailbox.discardStagedGeneratedAttachments(staged).pipe(Effect.ignore);
     return yield* Effect.gen({ self: this }, function* () {
       for (const original of originals) {
@@ -412,6 +424,26 @@ export class RoutineCards {
       return markReported();
     }).pipe(Effect.onError(discard));
   });
+
+  #filesOfCutTurns(
+    agentId: string,
+    turnIds: readonly string[],
+    answerTurn: readonly ConversationMessage[],
+  ): ConversationMessage[] {
+    const digestsOf = (messages: readonly ConversationMessage[]) =>
+      messages.flatMap((message) => message.attachments ?? []).map((file) => this.#mailbox.attachmentSha256(file.id));
+    const shown = new Set(digestsOf(answerTurn));
+    return turnIds.flatMap((turnId) => {
+      const added = this.#store.database.readTurnAssistantMessages(agentId, turnId).flatMap((message) => {
+        const attachments = (message.attachments ?? []).filter(
+          (file) => !shown.has(this.#mailbox.attachmentSha256(file.id)),
+        );
+        return attachments.length ? [{ ...message, attachments }] : [];
+      });
+      for (const digest of digestsOf(added)) shown.add(digest);
+      return added;
+    });
+  }
 
   #publish(
     snapshot: ConversationSnapshot,
