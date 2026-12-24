@@ -4751,6 +4751,21 @@ try {
       assert.deepEqual(run.files.toSorted(), files, name);
       assert.equal(run.chat.length, 1, `${name}: one text.`);
     }
+    const release = join(root, "late-files");
+    const late = await startRoutine(
+      "Latefile",
+      `Report for Latefile. ${verdicts(sendsNext("Latefile"))} ${plan(
+        { ...collected, calls: attach("chart.txt") },
+        { steps: done, answer: "The backup still runs.", background: release, later: "The backup passed." },
+      )}`,
+      ({ workspacePath }) => writeFile(join(workspacePath, "chart.txt"), "prices"),
+    );
+    await settled(late.deliveryId);
+    await waitFor("the first report", () => late.chat().some((message) => message.text === "The backup still runs."));
+    await writeFile(release, "");
+    await waitFor("the later report", () => late.chat().some((message) => message.text === "The backup passed."));
+    const later = await late.read();
+    assert.deepEqual(later.files, ["chart.txt"], "A later reply of the run does not send the files again.");
     return { cases: cases.length };
   });
 

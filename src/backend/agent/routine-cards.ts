@@ -431,8 +431,9 @@ export class RoutineCards {
   });
 
   #earlierFiles(run: RoutineRun, answer: ConversationMessage, worker: ConversationSnapshot): ConversationMessage[] {
-    const context = run.deliveryId ? this.#mailbox.getDelivery(run.deliveryId) : null;
-    const otherTurnIds = (context?.planContinuation?.turnIds ?? []).filter((turnId) => turnId !== answer.turnId);
+    const ownTurnIds = this.#ownTurnIds(run);
+    if (!answer.turnId || !ownTurnIds.includes(answer.turnId)) return [];
+    const otherTurnIds = ownTurnIds.filter((turnId) => turnId !== answer.turnId);
     const messagesOf = (turnId: string) => {
       const loaded = worker.messages.filter((message) => message.turnId === turnId && message.author === "assistant");
       return loaded.length > 0 ? loaded : this.#store.database.readTurnAssistantMessages(run.agentId, turnId);
@@ -456,12 +457,16 @@ export class RoutineCards {
   }
 
   #stoppedWithOpenSteps(run: RoutineRun, answer: ConversationMessage, worker: ConversationSnapshot): boolean {
-    const lastTurn = run.deliveryId ? this.#mailbox.getDelivery(run.deliveryId)?.delivery.turnId : null;
-    return worker.messages.some(
-      ({ id }) =>
-        id === `${answer.turnId}${PLAN_STOPPED_ID_SUFFIX}` ||
-        (lastTurn != null && id === `${lastTurn}${PLAN_STOPPED_ID_SUFFIX}`),
-    );
+    const ownTurnIds = this.#ownTurnIds(run);
+    if (!answer.turnId || !ownTurnIds.includes(answer.turnId)) return false;
+    const stopLineIds = new Set(ownTurnIds.map((turnId) => `${turnId}${PLAN_STOPPED_ID_SUFFIX}`));
+    return worker.messages.some(({ id }) => stopLineIds.has(id));
+  }
+
+  #ownTurnIds(run: RoutineRun): string[] {
+    const context = run.deliveryId ? this.#mailbox.getDelivery(run.deliveryId) : null;
+    const turnId = context?.delivery.turnId;
+    return [...new Set([...(context?.planContinuation?.turnIds ?? []), ...(turnId ? [turnId] : [])])];
   }
 
   #publish(
