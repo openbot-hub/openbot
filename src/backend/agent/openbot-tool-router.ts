@@ -1698,7 +1698,13 @@ export class OpenBotToolRouter {
     );
   }).bind(this);
 
+  #inMcpTask(threadId: string): boolean {
+    const agentId = this.#conversation.agentForThread(threadId);
+    return agentId !== undefined && this.#tasks.isMcpTaskThread(this.#conversation.publicThreadId(agentId, threadId));
+  }
+
   #deferredMcpNote(client: AgentClient, threadId: string): string | null {
+    if (this.#inMcpTask(threadId)) return null;
     if (client.deferredMcpTools?.(threadId)) return DEFERRED_MCP_NOTE;
     if (client.provider === "opencode")
       return openCodeMcpServers(this.#mcpServers?.list() ?? []).length > 0 ? OPENCODE_DEFERRED_MCP_NOTE : null;
@@ -1721,6 +1727,7 @@ export class OpenBotToolRouter {
     request: AppServerRequest,
     params: DynamicToolCallParams,
   ) {
+    if (this.#inMcpTask(params.threadId)) return null;
     const startedAt = Date.now();
     const servers = this.#mcpServers;
     const agentId = this.#conversation.agentForThread(params.threadId);
@@ -4578,11 +4585,14 @@ export class OpenBotToolRouter {
     const tools = this.#creditMediaTools;
     if (!agentId || !tools) return openBotToolFailure(sourceText("error.billing.mediaSignInRequired"));
     const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
-    const sendLate = request.answerBeforeMs === undefined ? null : this.#attention.lateNoteSender(agentId, threadId);
     const answerBefore =
-      sendLate && request.answerBeforeMs !== undefined
-        ? { at: calledAt + request.answerBeforeMs, late: sendLate }
-        : undefined;
+      request.answerBeforeMs === undefined && request.timedOut === undefined
+        ? undefined
+        : {
+            at: request.answerBeforeMs === undefined ? null : calledAt + request.answerBeforeMs,
+            timedOut: request.timedOut,
+            late: this.#attention.lateNoteSender(agentId, threadId),
+          };
     const messageId = responseAttachmentMessageId(params.threadId, params.turnId, params.callId);
     if (
       params.tool !== LIST_MEDIA_MODELS_TOOL &&
@@ -4606,6 +4616,7 @@ export class OpenBotToolRouter {
     });
     return yield* tools.handle({
       agentId,
+      threadId,
       turnId: params.turnId,
       tool: params.tool,
       arguments: params.arguments,
