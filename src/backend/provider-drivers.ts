@@ -17,6 +17,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import type { resolveAgentCommand } from "./acp-agent-command";
 import { AcpAgentClient, type AcpHistoryPersistence } from "./acp-client";
 import {
   CLINE_ACP_FLAVOR,
@@ -590,6 +591,7 @@ export interface ProviderClientContext {
   readonly serverEnvironment?: Readonly<Record<string, string>>;
   readonly accountEnvironment?: Readonly<Record<string, string>>;
   readonly customAgents?: CustomAgentSource;
+  readonly resolveCustomAgentCommand?: typeof resolveAgentCommand;
   readonly promptCacheTtl?: () => PromptCacheTtl;
   readonly claudeUserSetup?: () => boolean;
   readonly promptSuggestions?: () => boolean;
@@ -1858,7 +1860,7 @@ function customAgentClient(
       children.add(child);
       return child;
     },
-    undefined,
+    context.resolveCustomAgentCommand,
     context.history?.("acp"),
     confinement !== undefined,
   );

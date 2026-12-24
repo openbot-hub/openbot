@@ -1,20 +1,48 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
+import lockValue from "../native-runtime.lock.json";
+import type { resolveAgentCommand } from "../src/backend/acp-agent-command";
 import { runInLoginShell } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeModelListResponse } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
-import { createCustomAgentChanges } from "../src/main/custom-agent-changes";
+import { createCustomAgentChanges, resolveCustomAgentCommand } from "../src/main/custom-agent-changes";
 import { CustomAgentStore } from "../src/main/custom-agent-store";
+import { ProviderRuntimeManager, runtimeTarget } from "../src/main/provider-runtime-manager";
+import { parseAgentRuntimeLock } from "./agent-runtime-lock";
 import { prepareLoginShell, stopClients, xorCipher } from "./provider-fakes/host";
 
 const interpreter = "openbot-login-path-node";
 const sandbox = await mkdtemp(join(tmpdir(), "openbot-login-path-e2e-"));
-const result: { passed: boolean; check?: unknown; models?: unknown; error?: string } = { passed: false };
+const result: { passed: boolean; check?: unknown; models?: unknown; managedPath?: unknown; error?: string } = {
+  passed: false,
+};
+
+function agentSource(program: string, version = "1.0.0") {
+  const support = resolve(import.meta.dirname, "provider-fakes/acp-agent.ts");
+  return `#!${program}
+import { serveFakeAcpAgent } from ${JSON.stringify(support)};
+if (process.argv.includes("--version")) {
+  console.log(${JSON.stringify(version)});
+  process.exit(0);
+}
+serveFakeAcpAgent({
+  initialize(request, peer) {
+    const agentInfo = { name: "fake", version: ${JSON.stringify(version)} };
+    peer.reply(request, { agentInfo, protocolVersion: 1, agentCapabilities: {} });
+  },
+  "session/new"(request, peer) {
+    const availableModels = [{ name: "Fast", modelId: "fast" }];
+    peer.reply(request, { sessionId: "s-1", models: { currentModelId: "fast", availableModels } });
+  }
+});
+`;
+}
 
 async function installAgent() {
   const home = join(sandbox, "home");
@@ -28,30 +56,22 @@ async function installAgent() {
   const found = await runCauseEffect(runInLoginShell(`command -v ${interpreter}`));
   assert.ok(found.trim().endsWith(`/tools/${interpreter}`), "Precondition: the login shell finds the interpreter.");
   const command = join(sandbox, "fake-acp-agent");
-  const support = resolve(import.meta.dirname, "provider-fakes/acp-agent.ts");
-  await writeFile(
-    command,
-    `#!/usr/bin/env ${interpreter}
-import { serveFakeAcpAgent } from ${JSON.stringify(support)};
-serveFakeAcpAgent({
-  initialize(request, peer) {
-    const agentInfo = { name: "fake", version: "1.0.0" };
-    peer.reply(request, { agentInfo, protocolVersion: 1, agentCapabilities: {} });
-  },
-  "session/new"(request, peer) {
-    const availableModels = [{ name: "Fast", modelId: "fast" }];
-    peer.reply(request, { sessionId: "s-1", models: { currentModelId: "fast", availableModels } });
-  }
-});
-`,
-    { mode: 0o755 },
-  );
+  await writeFile(command, agentSource(`/usr/bin/env ${interpreter}`), { mode: 0o755 });
   return { command, args: [], env: [] };
 }
 
-async function verify() {
-  const settings = await installAgent();
-  const store = new CustomAgentStore({ cipher: xorCipher, path: join(sandbox, "custom-agents.json") });
+interface AgentSettings {
+  command: string;
+  args: string[];
+  env: { name: string; value: string }[];
+}
+
+async function startAgent(settings: AgentSettings, resolveCommand?: typeof resolveAgentCommand) {
+  const store = new CustomAgentStore({
+    cipher: xorCipher,
+    path: join(sandbox, "custom-agents.json"),
+    ...(resolveCommand ? { resolve: (command) => resolveCommand(command).pipe(Effect.orElseSucceed(() => null)) } : {}),
+  });
   await runCauseEffect(store.load());
   await runCauseEffect(store.save({ ...settings, id: "alpha", name: "Alpha", usagePrompt: null }));
   const unused = () => Effect.die(new Error("Check agent changes no agent."));
@@ -63,9 +83,9 @@ async function verify() {
       customAgentUsage: unused,
     },
     customAgents: store,
+    ...(resolveCommand ? { resolve: resolveCommand } : {}),
   });
   const check = await runCauseEffect(changes.check(settings));
-  result.check = check;
   assert.equal(check.agentName, "fake", "Check agent starts the agent.");
 
   const driver = requireProviderDriver("acp");
@@ -78,24 +98,75 @@ async function verify() {
       customProviders: () => [],
       apiKey: () => null,
       mcpServers: () => [],
+      ...(resolveCommand ? { resolveCustomAgentCommand: resolveCommand } : {}),
     },
     undefined,
   );
   try {
     client.start();
-    result.models = await runCauseEffect(client.request("model/list", {}, (response) => response));
-    const { data } = decodeModelListResponse(result.models);
+    const models = await runCauseEffect(client.request("model/list", {}, (response) => response));
+    const { data } = decodeModelListResponse(models);
     assert.ok(
       data.some(({ model }) => model === "alpha/fast"),
       "The agent lists its model.",
     );
+    const [listed] = await runCauseEffect(store.list());
+    return { check, models, listed };
   } finally {
     await stopClients([client]);
   }
 }
 
+async function verifyLoginPath() {
+  const { check, models } = await startAgent(await installAgent());
+  result.check = check;
+  result.models = models;
+}
+
+async function verifyManagedPath() {
+  const target = runtimeTarget(process.platform, process.arch);
+  assert.ok(target, "This platform has a managed Antigravity.");
+  const lock = parseAgentRuntimeLock(structuredClone(lockValue));
+  const artifact = lock.antigravity.artifacts[target];
+  const source = agentSource(process.execPath, lock.antigravity.version);
+  artifact.files = { [`bin/${artifact.executable}`]: createHash("sha256").update(source).digest("hex") };
+  const manager = new ProviderRuntimeManager({
+    root: join(sandbox, "provider-runtimes"),
+    lock,
+    isProviderOn: (provider) => provider === "antigravity",
+    fetchImpl: async () => {
+      throw new TypeError("fetch failed");
+    },
+  });
+  try {
+    const installed = manager.executablePath("antigravity");
+    assert.ok(installed);
+    await mkdir(dirname(installed), { recursive: true });
+    await writeFile(installed, source, { mode: 0o755 });
+    await runCauseEffect(manager.initialize());
+    assert.equal(manager.getStatus().providers.antigravity.phase, "ready", "Precondition: the new version is ready.");
+
+    const resolveCommand = resolveCustomAgentCommand((command) => manager.installedExecutableFor(command));
+    const removedVersion = join(dirname(dirname(dirname(installed))), "0.0.1");
+    const removed = join(removedVersion, "bin", basename(installed));
+    const { check, listed } = await startAgent({ command: removed, args: [], env: [] }, resolveCommand);
+    assert.equal(check.version, lock.antigravity.version, "Check agent starts the installed version.");
+    assert.equal(listed?.command, removed, "The saved command does not change.");
+    assert.equal(listed?.resolvedCommand, installed, "The list finds the installed version.");
+
+    const find = (command: string) => runCauseEffect(resolveCommand(command));
+    assert.equal(await find(join(removedVersion, "bin", "agy_acp_server.par")), installed, "A legacy name also works.");
+    assert.equal(await find(join(removedVersion, "bin", "other")), null, "Another program stays missing.");
+    assert.equal(await find(join(sandbox, "0.0.1", "bin", basename(installed))), null, "Another folder stays missing.");
+    result.managedPath = { version: check.version };
+  } finally {
+    await runCauseEffect(manager.stop());
+  }
+}
+
 try {
-  await verify();
+  await verifyLoginPath();
+  await verifyManagedPath();
   result.passed = true;
 } catch (failure) {
   result.error = redactText(failure instanceof Error ? failure.message : String(failure)).replaceAll(
