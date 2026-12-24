@@ -1522,8 +1522,8 @@ export class TurnLifecycle {
   ): (AcknowledgedRequest & { deliveryId: string }) | null {
     const [context] = deliveries;
     if (!context || deliveries.length !== 1 || context.channelId !== undefined || context.planContinuation) return null;
-    const { sender, id: deliveryId, messageId, replyToMessageId } = context.delivery;
-    if (sender.kind !== "agent" || sender.agentId === agentId || replyToMessageId !== null) return null;
+    const { sender, id: deliveryId, messageId } = context.delivery;
+    if (sender.kind !== "agent" || !teammateRequest(context.delivery, this.#followsUpOwnAnswer)) return null;
     if (asksOnlyForAnswer(context.delivery.text)) return null;
     const requesterId = sender.agentId;
     const requester = this.#store.get(requesterId);
