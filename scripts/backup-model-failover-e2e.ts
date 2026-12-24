@@ -4194,22 +4194,23 @@ try {
     pooled: boolean,
     run: (accountId: string) => Promise<unknown>,
     strategy?: "fillFirst",
+    provider: "claude" | "codex" = "claude",
   ) => {
     const accounts = new ProviderAccountStore(
       join(userData, "openbot-provider-accounts-v1.json"),
       join(root, "provider-accounts"),
     );
     await runCauseEffect(accounts.load());
-    const second = accounts.list("claude")[0] ?? (await runCauseEffect(accounts.create("claude")));
-    assert.ok(second, "The second Claude account exists.");
+    const second = accounts.list(provider)[0] ?? (await runCauseEffect(accounts.create(provider)));
+    assert.ok(second, "The second account exists.");
     await runCauseEffect(
-      accounts.setPool("claude", pooled ? { leftOut: [], ...(strategy ? { strategy } : {}) } : null),
+      accounts.setPool(provider, pooled ? { leftOut: [], ...(strategy ? { strategy } : {}) } : null),
     );
     await restart(accounts);
-    await waitFor("the second Claude account to connect", () =>
+    await waitFor("the second account to connect", () =>
       service
         .getStatus()
-        .providers?.find((row) => row.id === "claude")
+        .providers?.find((row) => row.id === provider)
         ?.accounts?.some((candidate) => candidate.id === second.id && candidate.state === "connected"),
     );
     failing([]);
@@ -4220,10 +4221,42 @@ try {
       stopClockControl();
       failing([]);
       writeFileSync(usageWindowFile, "");
-      await runCauseEffect(accounts.setPool("claude", null));
+      await runCauseEffect(accounts.setPool(provider, null));
       await restart();
     }
   };
+
+  await check("a limit on an added account ends only when a new usage reading shows room", () =>
+    withSecondAccount(
+      false,
+      async (accountId) => {
+        const agent = await createCodex("Added account", automaticBackups);
+        await runCauseEffect(service.updateAgent({ agentId: agent.id, providerAccountId: accountId }));
+        writeFileSync(usageWindowFile, "1");
+        const savedReading = async () =>
+          (await runCauseEffect(service.getUsage())).limits.find((limit) => limit.accountId === accountId)?.primary
+            ?.usedPercent;
+        await passTime(5);
+        assert.equal(await savedReading(), 0, "The saved reading from before the limit shows room.");
+        const limitedAt = Date.now();
+        await reachOwnLimit(agent);
+        await passTime(40);
+        assert.equal(agentOf(agent.id).provider, "claude", "The old reading does not end the limit.");
+        assert.equal(await savedReading(), 100, "The saved reading shows the limit.");
+        writeFileSync(usageWindowFile, "1");
+        const freeAt = Date.now();
+        const backAt = await advanceClockUntil(
+          "the agent to go back after the reset",
+          () => agentOf(agent.id).provider === "codex" && Date.now(),
+          20 * 60_000,
+        );
+        assert.equal(agentOf(agent.id).providerAccountId, accountId, "The agent is on its own account again.");
+        return { heldMinutes: minutes(freeAt - limitedAt), backAfterMinutes: minutes(backAt - freeAt) };
+      },
+      undefined,
+      "codex",
+    ),
+  );
 
   await check("a first backup with no credits is not tried again by itself", () =>
     withSecondAccount(false, async (accountId) => {

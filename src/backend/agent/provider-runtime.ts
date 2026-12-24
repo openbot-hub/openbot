@@ -126,6 +126,7 @@ import { shortenDiagnostic } from "./../stderr-diagnostics";
 import { reportsWindowsFileBlock } from "./../windows-file-block";
 import { stopProcessTree } from "../windows-process-tree";
 import {
+  ACCOUNT_USAGE_READ_TIMEOUT_MS,
   asksForAccountVerification,
   normalizeAccountUsage,
   readFailedUsageLimit,
@@ -184,13 +185,12 @@ import {
 } from "./provider-status";
 import { hasZeroRealtimeLimit } from "./realtime-limit";
 import { providerForAgent, providerLabel } from "./thread-items";
-import { UsageReadGate } from "./usage-read-gate";
+import { PacedUsageReads, UsageReadGate } from "./usage-read-gate";
 import { checkAgentFolders, workspaceExcludedFolders, workspaceWritableRoots } from "./workspace-sandbox";
 
 const logger = createOpenBotLogger("provider-runtime");
 const stderrLogger = createOpenBotLogger("provider-stderr");
 
-const ACCOUNT_USAGE_READ_TIMEOUT_MS = 30_000;
 const START_ACCOUNT_READ_TIMEOUT_MS = 5_000;
 const CODEX_START_ACCOUNT_READ_TIMEOUT_MS = 20_000;
 const CUSTOM_AGENT_USAGE_REUSE_MS = 60_000;
@@ -539,7 +539,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #usageForgets = new Map<AgentProvider, number>();
   readonly #checkedSignedInEmails = new WeakMap<AgentClient, string>();
   readonly #usageGates = new Map<AgentProvider, UsageReadGate>();
-  readonly #releasedUsage = new Map<string, { gate: UsageReadGate; usage: AccountUsage }>();
+  readonly #releasedUsage = new PacedUsageReads();
   readonly #customAgentUsage = new Map<string, { prompt: string; text: string | null; readAt: number }>();
   readonly #customAgentUsageLock = Semaphore.makeUnsafe(1);
   #idleCheck: NodeJS.Timeout | null = null;
@@ -1525,9 +1525,8 @@ export class ProviderRuntime implements ProviderPort {
     const read = client
       ? this.#refreshUsage(client, scope.model, false)
       : releasedCli
-        ? this.#pacedReleasedUsage(
-            scope.provider,
-            scope.model,
+        ? this.#releasedUsage.run(
+            releasedUsageKey(scope.provider, scope.model),
             this.#readReleasedUsage(scope.provider, releasedCli, scope.model).pipe(deadline),
           )
         : undefined;
@@ -1570,26 +1569,6 @@ export class ProviderRuntime implements ProviderPort {
       toProviderOperationFailed,
       Effect.map((rateLimits) => normalizeAccountUsage(rateLimits)),
     );
-  }
-
-  #pacedReleasedUsage<E, R>(
-    provider: AgentProvider,
-    model: string,
-    read: Effect.Effect<AccountUsage, E, R>,
-  ): Effect.Effect<AccountUsage, E, R> {
-    const key = releasedUsageKey(provider, model);
-    const paced = this.#releasedUsage.get(key) ?? { gate: new UsageReadGate(), usage: { limits: [] } };
-    this.#releasedUsage.set(key, paced);
-    return paced.gate.run({
-      read: read.pipe(
-        Effect.tap((usage) =>
-          Effect.sync(() => {
-            paced.usage = usage;
-          }),
-        ),
-      ),
-      kept: () => structuredClone(paced.usage),
-    });
   }
 
   readonly #readReleasedUsage = Effect.fn("ProviderRuntime.readReleasedUsage")(function* (
@@ -1802,8 +1781,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#usageReadFailed.delete(provider);
     this.#usageForgets.set(provider, (this.#usageForgets.get(provider) ?? 0) + 1);
     this.#ownResetCredits.delete(provider);
-    for (const key of [...this.#releasedUsage.keys()])
-      if (key.startsWith(releasedUsageKey(provider, ""))) this.#releasedUsage.delete(key);
+    this.#releasedUsage.forget(releasedUsageKey(provider, ""));
   }
 
   #retryUsageAfterRecovery(provider: AgentProvider): void {

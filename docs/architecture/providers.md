@@ -2855,6 +2855,13 @@ read that started before does not set the wait again. Claude and Codex keep the 
 per-login usage endpoint. An account check or a usage reset of an
 account after the first also counts as a read.
 
+A usage-limit hold reads the usage of its own account and model. When no agent process of that account runs,
+`ProviderRuntime.usage` (first account) and `ProviderAccounts.usageFor` (each account after the first) start
+the provider for this one read and stop it. `PacedUsageReads` shares one such read for four minutes for each
+account and model. A failed read gives no reading, so the hold stays; the kept reading of the rail is not
+proof that a limit started or ended (#37671). For Gemini the hold still uses the kept reading, because
+`usageLeavesSession` providers read their usage in another way.
+
 The values follow t3code (one refresh in five minutes for each host, one at a time) and openusage (5
 minutes, doubling up to an hour). CodexBar and openusage first wait for `Retry-After`; the Claude Agent
 SDK and the Codex app-server do not give OpenBot that header, so the gate uses only the doubling.
