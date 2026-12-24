@@ -167,14 +167,14 @@ async function verifyManagedPath() {
     assert.equal(listed?.resolvedCommand, installed, "The list finds the installed version.");
 
     const find = (command: string) => runCauseEffect(resolveCommand(command));
-    assert.equal(await find(join(removedVersion, "bin", "agy_acp_server.par")), installed, "A legacy name also works.");
     const fromHome = `~/${relative(sandbox, removed)}`;
     assert.equal(
       await runCauseEffect(resolveCommand(fromHome, { home: sandbox })),
       installed,
       "A path from the home folder also works.",
     );
-    assert.equal(await find(join(removedVersion, "bin", "other")), null, "Another program stays missing.");
+    for (const name of ["agy_acp_server.par", "agy_acp_server.exe", "other"])
+      assert.equal(await find(join(removedVersion, "bin", name)), null, `Another program (${name}) stays missing.`);
     assert.equal(await find(join(sandbox, "0.0.1", "bin", basename(installed))), null, "Another folder stays missing.");
 
     manager.startUpdateChecks();
