@@ -694,27 +694,56 @@ exactly `""`, from a direct `get_window_state` call, from each `get_window_state
 `run_steps` call, and from its `observe`. A line without that empty field goes to the driver as it
 is. When a driver release reads an empty path as no path, the rewrite can go.
 
-On a Linux desktop where the driver uses its X11 routes (an X11 session, or XWayland without
-`CUA_DRIVER_RS_ENABLE_WAYLAND`) and no separate agent display is set, the tap sends every input
+On Linux, when the driver uses its X11 routes (an X11 session, XWayland without
+`CUA_DRIVER_RS_ENABLE_WAYLAND`, or the Xvfb agent display of a server), the tap sends every input
 call in the foreground. Background input on X11 adds an XInput2 master pointer and keyboard that
 drivers 0.52.9 to 0.78.0 keep until the X server exits, and while it exists Chromium and Electron windows,
-OpenBot included, get no keys from the user's keyboard (#15359, upstream trycua/cua#7930). The tap
+OpenBot included, get no keys from the user's keyboard (#15359, upstream trycua/cua#7930). On the
+Xvfb agent display of a server, the driver refuses typing, keys and clicks at a point in the
+background: Xvfb cannot add an input device, and most apps drop synthetic events. The agent then read
+the window again and sent the action again in the foreground (#27850). A window hover adds the pair
+there too, and Electron windows then lose the typing of the agent and of a remote desktop user.
+Foreground input brings the target window to the front of the agent display, which only remote
+desktop shows. The tap
 reads which tools take `delivery_mode` from the tool list, sets `delivery_mode: "foreground"` on
 calls to those tools and on each `run_steps` step that names a mode, and leaves a request line that
 it cannot parse, or that is too long, unchanged. It also removes `parallel_mouse_drag` from the
 tool list, because that tool has no foreground route on X11. The `run_script` tool takes no
-`delivery_mode`, so its actions go in the background and add the same pair (#38206). On that desktop
+`delivery_mode`, so its actions go in the background and add the same pair (#38206). On these displays
 the runtime sets `CUA_DRIVER_DISABLE_RUN_SCRIPT=1`, so the driver does not offer the tool, and agents
 use `run_steps`. The daemon and the `mcp` process of each agent both get the setting: the `mcp`
 process writes its own instructions, which name `run_script` without it. A hover ignores
 `delivery_mode`: `move_cursor` with a window target adds the pair also in the foreground, and needs no
 `/dev/uinput`. The tool is hidden, but `run_steps` also takes it as a step, with the names `hover` and
 `mouse_move`. So the tap refuses such a call before anything runs, and tells the agent to read the
-control with `get_window_state` instead. The agent instructions on that desktop say that the app comes
-to the front for each action. `scripts/cua-driver-foreground-input-e2e.ts` runs the real driver behind
-the tap on Xvfb and checks that typed text reaches an Electron window, that a window hover is refused,
-that no extra master device appears, and that the runtime does not offer `run_script`. When a driver
-release fixes trycua/cua#7930, the rewrite, the refusal and the setting can go.
+control with `get_window_state` instead. The agent instructions on these displays say that the app comes
+to the front for each action.
+
+In the foreground, the driver refuses an `element_token` click on an item of an open native menu or
+dropdown, because its point is in the popup window (#32874). In the background, the driver clicks an
+element through accessibility, which works there, but not for text fields, combo boxes and web menu
+items. So on a separate agent display, the tap does not choose the mode of an element click:
+
+- `click` with no `x` and `y` goes to the driver as the agent sent it, also with an explicit
+  `delivery_mode`. When the driver answers `background_unavailable`, the agent instructions say to send
+  the click again in the foreground.
+- A click on a text field or combo box with no `click` action gets the foreground at once. The tap knows
+  these rows from the last full read of the window. An unknown row goes as the agent sent it.
+- In `run_steps`, a click step with no `x` and `y` stays as it is, and the call gets
+  `foreground_fallback`, so the driver sends a refused click again in the foreground by itself. Each
+  other step gets `delivery_mode: "foreground"`.
+
+A Linux desktop without a separate display does not get these routes: a background click there can add
+the second pointer when accessibility does not apply.
+
+`scripts/cua-driver-foreground-input-e2e.ts` runs the real driver behind the tap on a separate Xvfb
+agent display, as on a server. It checks that typed text reaches an Electron window, that the text of
+two agents that type at the same time in two apps reaches each agent's own window, that a window hover
+is refused, that no extra master device appears, and that the runtime does not offer `run_script`. With
+a recorded driver socket, it also checks the mode that the tap gives to each form of a click. The
+driver refuses a second input to the same app while one runs (`input_busy`), so two agents in one app
+do not mix their keys. When a driver release fixes trycua/cua#7930, the refusal and the setting can go.
+The rewrite can go when the driver also has a background route on Xvfb.
 
 On a Linux desktop where the driver uses its Wayland routes (`cuaDriverDrivesWayland`), drivers
 0.41.3 to 0.82.1 start one libei worker for each process and hold its Remote Desktop portal session

@@ -313,6 +313,7 @@ import {
   CuaDriverRuntime,
   cuaDriverCommandAlias,
   cuaDriverDrivesWayland,
+  cuaDriverSendsForegroundInput,
   resolveCuaDriverEndpoint,
 } from "./cua-driver-runtime";
 import { type CustomAgentChanges, createCustomAgentChanges, resolveCustomAgentCommand } from "./custom-agent-changes";
@@ -2661,10 +2662,7 @@ export async function createApplicationServices({
       applicationsDirectory: "/Applications",
     });
   };
-  const computerUseForegroundInput =
-    process.platform === "linux" &&
-    !cuaDriverDrivesWayland(process.platform) &&
-    !hasSeparateAgentDisplay(process.platform);
+  const computerUseForegroundInput = cuaDriverSendsForegroundInput(process.platform);
   const agentsShareDisplay = !hasSeparateAgentDisplay(process.platform);
   const screenLocked = () => powerMonitor.getSystemIdleState(1) === "locked";
   const drawsComputerUseHighlight = agentsShareDisplay && (process.platform !== "linux" || x11OverlaysShow());
@@ -2683,6 +2681,7 @@ export async function createApplicationServices({
       computerUseForegroundInput,
       process.platform,
       process.platform === "win32" ? screenLocked : undefined,
+      !agentsShareDisplay,
     ),
     executable: await Effect.runPromise(resolveCuaDriverExecutable()),
     resolveExecutable: resolveCuaDriverExecutable,

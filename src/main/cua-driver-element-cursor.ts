@@ -11,6 +11,7 @@ export interface ElementSnapshot {
   windowId: number;
   scope: WindowReadScope;
   roles: ReadonlyMap<number, string> | null;
+  pointerRows: ReadonlySet<number> | null;
 }
 
 export interface ElementTarget {
@@ -39,11 +40,13 @@ export interface ReadSnapshot {
   pid: number;
   windowId: number;
   roles: ReadonlyMap<number, string> | null;
+  pointerRows: ReadonlySet<number> | null;
   unchangedSince: string | null;
 }
 
 const ELEMENT_TOKEN = /^(s[0-9a-f]{8}):(\d+)$/u;
 const MARKDOWN_ROW = /^\s*- \[(\d+)\] (AX\w+)/gmu;
+const LINUX_POINTER_ROW = /^\s*- \[(\d+)\] (?:text|entry|combo box)(?= ["[])(?!.*\[actions=\[[^\]]*\bclick\b)/gmu;
 const NO_CHANGE = "no_change";
 const WINDOW_ROLE = "AXWindow";
 
@@ -92,6 +95,7 @@ export function snapshotIn(answer: DynamicRecord): ReadSnapshot | null {
     pid,
     windowId,
     roles: typeof state.tree_markdown === "string" ? rolesIn(state.tree_markdown) : null,
+    pointerRows: pointerRowsIn(state.tree_markdown),
     unchangedSince: unchanged && typeof state.since === "string" ? state.since : null,
   };
 }
@@ -102,6 +106,11 @@ function rolesIn(markdown: string): Map<number, string> {
     if (row !== undefined && role !== undefined) roles.set(Number(row), role);
   }
   return roles;
+}
+
+function pointerRowsIn(tree: unknown): Set<number> | null {
+  if (typeof tree !== "string") return null;
+  return new Set(Array.from(tree.matchAll(LINUX_POINTER_ROW), ([, row]) => Number(row)));
 }
 
 export function elementReadArgs(snapshot: ElementSnapshot): DynamicRecord {
