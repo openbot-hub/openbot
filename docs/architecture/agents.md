@@ -385,6 +385,24 @@ Clients read and set the choice through the `routineModels` IPC group. A joined 
 `routine-models-v1`. An instance transfer keeps the choice, without the account, when the new server
 offers the model.
 
+## Thread models
+
+A thread can have its own model (#20060): provider, model, account and reasoning effort. The table
+`agent_thread_models` (migration 90) holds one row for each thread with an explicit choice. A thread with
+no row follows its agent. A choice in a thread does not change the agent, its main chat or its other
+threads. `ThreadModels` (`src/backend/agent/thread-models.ts`) owns the table. It shares `LaneModels`
+(`src/backend/agent/lane-models.ts`) with `RoutineModels`, so [Routine models](#routine-models) also says
+how a thread's run resolves its model, waits at a limit, uses a backup and handles a removed account.
+
+A person makes the choice when the thread starts or later. An agent makes it with the optional
+model parameters of `openbot.start_task`. Follow-ups and restarts keep the choice. A routine's thread
+refuses a choice, because the routine owns its model.
+
+Clients read the choice in `model` of the agent task and set it through `agent.setTaskModel`. A joined
+host uses the routes of `thread-models-v1`, which need the `manage` permission, and sends `model` only
+to a peer that has the capability. An instance transfer does not keep a thread's choice: the thread
+then follows its agent.
+
 ## Routine end times
 
 A temporary routine, such as a follow-up that waits for a reply or an event, has an end time (#34476).

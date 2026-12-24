@@ -13,6 +13,7 @@ import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import type {
   BrowserTakeoverRequest,
   ConversationBranchSource,
+  ConversationThreadModel,
   ConversationThreads,
   PromptAnswerOptions,
   SideThread,
@@ -23,6 +24,7 @@ type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
 
 export interface ConversationThreadsInput {
   canChat: boolean;
+  canManage: boolean;
   agent: { id: string; updatedAt: string };
   tasks: AgentTasks;
   tabs: AgentThreadTabsState;
@@ -76,6 +78,19 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     return newer ? { loading: newer.loading, onLoad: () => void tasks.loadLatest(agentId, taskId) } : undefined;
   };
   const focus = tabs.messageFocus();
+  const threadModel = (): ConversationThreadModel | undefined => {
+    if (open === undefined || open?.routineId) return undefined;
+    const value = open ? (open.model ?? null) : tabs.draftModel(agentId);
+    const changeable = !readOnly && input.canManage && tasks.canChooseModel();
+    if (!changeable) return value ? { value } : undefined;
+    return {
+      value,
+      onChange: (model) => {
+        if (open) void tasks.setTaskModel(agentId, open.id, model);
+        else tabs.setDraftModel(agentId, model);
+      },
+    };
+  };
   const sideThread = (id: string): SideThread | undefined => {
     const task = list.find((entry) => entry.id === id);
     if (!task) return undefined;
@@ -174,6 +189,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     olderMessages: open ? olderMessages(open.id) : undefined,
     newerMessages: open ? newerMessages(open.id) : undefined,
     approval,
+    model: threadModel(),
     acceptsFiles: !readOnly && tasks.filesAccepted(),
     acceptsReplies: !readOnly && tasks.repliable(),
     onSend: (text, attachmentDraftIds, replyToMessageId) =>

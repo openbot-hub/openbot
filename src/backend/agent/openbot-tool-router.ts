@@ -82,6 +82,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import {
   type AccountUsage,
+  type AgentBackupModelChoice,
   type AgentMemorySource,
   type AgentPermissionLevel,
   agentAccessRank,
@@ -136,7 +137,12 @@ import { type AgentApiKeys, apiKeyFailureLog, type SavedApiKey } from "../agent-
 import type { AgentClient, AgentProvider, CommandWaitResult } from "../agent-client";
 import type { AgentTables } from "../agent-data/agent-tables";
 import type { AgentStore } from "../agent-store";
-import { type AgentTasks, ARCHIVE_THREADS_TOOL, archiveThreadsToolSchema } from "../agent-tasks/agent-tasks";
+import {
+  type AgentTasks,
+  ARCHIVE_THREADS_TOOL,
+  archiveThreadsToolSchema,
+  type TaskModelRequest,
+} from "../agent-tasks/agent-tasks";
 import { ARCHIVE_THREADS_ACTION_ID, archiveThreadsCardSpec } from "../agent-tasks/archive-threads-card";
 import { type AgentWaits, AWAIT_EVENT_TOOL } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
@@ -3921,6 +3927,7 @@ export class OpenBotToolRouter {
         !(callerTaskId !== null && this.#tasks.isRoutineThread(callerTaskId)),
       laneTaskId: callerTaskId,
       requesterIds: this.#memberRequesters(senderAgentId, params.turnId),
+      requestedModel: (request: TaskModelRequest) => this.#requestedTaskModel(senderAgentId, request),
     };
     const waitResult = this.#waits.handleTool(params, {
       agentId: senderAgentId,
@@ -5430,6 +5437,26 @@ export class OpenBotToolRouter {
     };
     return result;
   }, Effect.uninterruptible);
+
+  #requestedTaskModel(agentId: string, request: TaskModelRequest): AgentBackupModelChoice | null {
+    const agent = this.#requireAgent(agentId);
+    const statuses = this.#hooks.providerStatuses();
+    const runtime = requestedRuntime(
+      agent,
+      request,
+      requestModels(agent, request, this.#hooks),
+      statuses,
+      (provider) => this.#hooks.hiddenModels?.(provider),
+      () => this.#hooks.customEndpoints(),
+    );
+    if (Object.keys(runtime).length === 0) return null;
+    requireRunnableChange(agent, runtime, statuses);
+    return {
+      provider: runtime.provider ?? agent.provider,
+      model: runtime.model ?? agent.model,
+      ...(runtime.reasoningEffort ? { reasoningEffort: runtime.reasoningEffort } : {}),
+    };
+  }
 
   readonly #createAgent = Effect.fn("OpenBotToolRouter.createAgent")(
     function* (

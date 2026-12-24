@@ -15,6 +15,7 @@ import {
   oneOf,
   string,
 } from "./admin-wire";
+import { modelChoiceWire } from "./agent-backup-models-v1";
 import { withExchangeExpectsReply } from "./conversation-exchange-v7";
 import { withConversationPlans } from "./conversation-plan-v4";
 import { withConversationSenders } from "./conversation-sender-v5";
@@ -76,7 +77,13 @@ export const agentTaskCodec = fields(
     updatedAt: time,
     closedAt: nullable(time),
   },
-  { naming: boolean, liveMeeting: boolean, startedByAgentId: identifier, continuedAnswerId: identifier },
+  {
+    naming: boolean,
+    liveMeeting: boolean,
+    startedByAgentId: identifier,
+    continuedAnswerId: identifier,
+    model: modelChoiceWire,
+  },
 );
 const snapshot = fields({ agentId: identifier, tasks: list(agentTaskCodec, 50), limit: taskLimit });
 const conversation: AdminDecoder = (input) => {
