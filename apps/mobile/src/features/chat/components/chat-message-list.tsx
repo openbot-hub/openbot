@@ -736,6 +736,7 @@ const MessageRow = memo(function MessageRow({
         {
           messageId: bubble.id,
           copyText: () => messageCopyText(bubble),
+          sourceText: () => messageSourceText(bubble).trim(),
           createdAt: bubble.createdAt,
           onSelectText: selectable ? () => shared.actions.selectText(bubble) : undefined,
           readAloudId: bubble.id,
@@ -744,6 +745,7 @@ const MessageRow = memo(function MessageRow({
         ? {
             messageId: bubble.id,
             copyText: () => messageCopyText(bubble),
+            sourceText: () => messageSourceText(bubble).trim(),
             createdAt: bubble.createdAt,
             reactions: bubble.reactions,
             onReact: shared.canReact ? (emoji) => shared.actions.react(bubble, emoji) : undefined,
@@ -1731,12 +1733,16 @@ const LIST_FOOTER = <ChatListFooter />;
 const LIST_STYLE = { flex: 1 } as const;
 const CONCEALED = { opacity: 0 } as const;
 
-function messageCopyText(message: ChatBubbleMessage): string {
+function messageSourceText(message: ChatBubbleMessage): string {
   const attachmentNames = new Map((message.attachments ?? []).map((attachment) => [attachment.id, attachment.name]));
+  return expandAttachmentReferences(expandChatTagReferences(withChatPageTitles(message.body)), (reference) =>
+    attachmentNames.get(reference.attachmentId),
+  );
+}
+
+function messageCopyText(message: ChatBubbleMessage): string {
   return markdownCopyText(
-    expandAttachmentReferences(expandChatTagReferences(withChatPageTitles(message.body)), (reference) =>
-      attachmentNames.get(reference.attachmentId),
-    ),
+    messageSourceText(message),
     (body) => parseFinishedChatMarkdown(body, true, message.author === "agent"),
     decodeHtmlEntities,
   ).trim();
