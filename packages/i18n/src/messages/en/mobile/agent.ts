@@ -352,6 +352,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runtime.accountApiKeyNumbered": "API key {number}",
   "mobile.agent.runtime.accountApiKey": "API key",
   "mobile.agent.runtime.accountUnsupported": "This host cannot change the agent account from a remote device.",
+  "mobile.agent.record.model.agent": "Same as agent ({model}, {effort})",
+  "mobile.agent.record.model.own": "Another model",
   "mobile.agent.runtime.model": "Model",
   "mobile.agent.runtime.reasoning": "Reasoning",
   "mobile.agent.runtime.effort.none": "None",
@@ -436,7 +438,7 @@ export const messages = defineMessages("mobile.agent", {
     "When a usage limit stops {name} after it starts to work, {name} continues the same work on the first available model in the order. It goes back to {model} when the limit ends, or 10 minutes after a provider error.",
   "mobile.agent.busyMessage.label": "While working",
   "mobile.agent.busyMessage.footer":
-    "What a message from you or another agent does when it arrives while the agent works. Queue keeps it until the turn ends. Steer gives it to the agent during the turn.",
+    "What a message from you or another agent does when it arrives while the agent works. Queue keeps it until the turn ends. Steer gives it to the agent during the turn. While the agent works on another agent’s request, your message waits in the queue.",
   "mobile.agent.busyMessage.queue": "Queue",
   "mobile.agent.busyMessage.steer": "Steer",
   "mobile.agent.busyMessage.hostDefaultQueue": "Host default (Queue)",

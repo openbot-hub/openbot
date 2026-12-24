@@ -669,6 +669,16 @@ export const messages = {
   "server.invite.full": {
     other: "이 서버의 멤버는 최대 {count}명이에요. 새 사람을 초대하려면 멤버를 제거하세요.",
   },
+  "server.invite.planFull": {
+    other:
+      "이 서버의 요금제는 소유자를 포함해 멤버를 {count}명까지 허용해요. 더 초대하려면 결제에서 요금제를 변경하세요.",
+  },
+  "server.invite.planFullAskOwner": {
+    other:
+      "이 서버의 요금제는 소유자를 포함해 멤버를 {count}명까지 허용해요. 더 초대하려면 소유자에게 요금제 변경을 요청하세요.",
+  },
+  "server.invite.planFullLicense":
+    "라이선스에 남은 사용자가 없어서 새 사람을 초대하면 라이선스에도 사용자 1명이 추가돼요.",
   "server.invite.qrLabel": "초대 QR 코드",
   "server.invite.qrDescription": "OpenBot 모바일에서 이 코드를 스캔하면 이 서버에 참여할 수 있어요.",
   "server.invite.accepted": "초대를 수락했어요",

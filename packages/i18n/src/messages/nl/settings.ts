@@ -180,7 +180,7 @@ export const messages = {
     "Toont Reageren, Beantwoorden en Meer naast een bericht, en de tijd tussen berichten. Als dit uit staat, staan alle acties en de tijd onder elk bericht.",
   "settings.busyMessage.title": "Stuur agents bij terwijl ze werken",
   "settings.busyMessage.description":
-    "Nieuwe berichten gaan naar het huidige werk van de agent, niet naar de wachtrij. Bij agents die dit niet kunnen, wachten ze in de wachtrij.",
+    "Nieuwe berichten gaan naar het huidige werk van de agent, niet naar de wachtrij. Bij agents die dit niet kunnen, wachten ze in de wachtrij. Terwijl de agent aan een verzoek van een andere agent werkt, wacht je bericht in de wachtrij.",
   "settings.agentDefaults.title": "Standaarden",
   "settings.agentDefaults.description": "Agents volgen deze standaarden, tenzij je ze voor een agent wijzigt.",
   "settings.agentDefaults.value": "Standaard: {value}",
@@ -1076,7 +1076,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open herkent alleen Thai. Gebruik Whisper, Cohere of ElevenLabs om een taal in te stellen.",
   "settings.voice.languages.title": "Voorkeurstalen",
-  "settings.voice.languages.description": "Modellen die deze talen goed kennen, staan bovenaan, als voorgesteld.",
+  "settings.voice.languages.description":
+    "Modellen die deze talen goed kennen, staan bovenaan, als voorgesteld. Codex live spraak verwacht ook deze talen.",
   "settings.voice.languages.edit": "Voorkeurstalen bewerken",
   "settings.voice.languages.dialogDescription": "OpenBot stelt de spraakmodellen voor die deze talen het best kennen.",
   "settings.voice.languages.search": "Talen zoeken",

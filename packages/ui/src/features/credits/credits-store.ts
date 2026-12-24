@@ -286,6 +286,11 @@ export function singleServerCreditSummary(credits: CreditsState): CreditsRailMen
   return primaryCreditServer(credits) ?? { balance: credits.balance, serverId: null, name: null };
 }
 
+export function personalCreditsBeside(menu: CreditsRailMenu): { balance: number; movableOnly: boolean } {
+  const movableOnly = Boolean(menu.welcome);
+  return { balance: movableOnly ? movablePersonalCredits(menu.credits) : menu.credits.balance, movableOnly };
+}
+
 export function createRailCreditMove(wallet: () => CreditsRailMenu | null) {
   const [request, setRequest] = createSignal<Pick<CreditTransferRequest, "serverId" | "direction"> | null>(null);
   return {

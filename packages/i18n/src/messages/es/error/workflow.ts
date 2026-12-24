@@ -37,6 +37,9 @@ export const messages = {
     "Un paso anterior falló o se detuvo la última vez que se ejecutó. Primero vuelve a ejecutar ese paso.",
   "error.workflow.checkInvalid": "La comprobación de este paso no es válida. Corrígela y ejecuta el paso de nuevo.",
   "error.workflow.modelFailed": "El modelo no pudo responder. Ejecuta el paso de nuevo.",
+  "error.workflow.modelNoAnswer": "El modelo no dio una respuesta útil. Elige otro modelo o ejecuta el paso de nuevo.",
+  "error.workflow.modelStopped":
+    "El modelo se detuvo antes de responder. Ejecuta el paso de nuevo o elige otro modelo.",
   "error.workflow.modelTimedOut":
     "El modelo no respondió a tiempo. Elige un esfuerzo menor o un modelo más rápido para este paso y ejecútalo de nuevo.",
   "error.workflow.modelToolUse":
@@ -46,6 +49,8 @@ export const messages = {
   "error.workflow.modelImageType":
     "Un paso de modelo solo puede leer imágenes PNG, JPEG, GIF y WebP. Conecta una imagen de uno de estos tipos.",
   "error.workflow.modelUnavailable": "El modelo de este paso no está disponible. Elige otro modelo para este paso.",
+  "error.workflow.providerNoSteps":
+    "{provider} no puede ejecutar pasos de flujos de trabajo. Elige un modelo de otro proveedor para este paso.",
   "error.workflow.providerBusy": "El proveedor está ocupado. Espera unos minutos y ejecuta el paso de nuevo.",
   "error.workflow.providerOffline":
     "OpenBot no pudo conectar con el proveedor. Comprueba la conexión a internet y ejecuta el paso de nuevo.",

@@ -173,7 +173,7 @@ export const messages = {
     "הצגת תגובה, מענה ועוד לצד הודעה, ואת השעה בין הודעות. כשההגדרה כבויה, כל הפעולות והשעה מוצגות מתחת לכל הודעה.",
   "settings.busyMessage.title": "הכוונת סוכנים בזמן שהם עובדים",
   "settings.busyMessage.description":
-    "הודעות חדשות מצטרפות לעבודה הנוכחית של הסוכן ולא לתור. בסוכנים שלא תומכים בזה, ההודעות ממתינות בתור.",
+    "הודעות חדשות מצטרפות לעבודה הנוכחית של הסוכן ולא לתור. בסוכנים שלא תומכים בזה, ההודעות ממתינות בתור. כשהסוכן עובד על בקשה של סוכן אחר, ההודעה שלך ממתינה בתור.",
   "settings.agentDefaults.title": "ברירות מחדל",
   "settings.agentDefaults.description": "הסוכנים פועלים לפי ברירות המחדל האלה, אלא אם משנים אותן לסוכן.",
   "settings.agentDefaults.value": "ברירת מחדל: {value}",
@@ -1094,7 +1094,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open מזהה תאית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
   "settings.voice.languages.title": "שפות מועדפות",
-  "settings.voice.languages.description": "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים.",
+  "settings.voice.languages.description":
+    "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים. גם הקול החי של Codex מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.edit": "עריכת שפות מועדפות",
   "settings.voice.languages.dialogDescription": "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב.",
   "settings.voice.languages.search": "חיפוש שפות",

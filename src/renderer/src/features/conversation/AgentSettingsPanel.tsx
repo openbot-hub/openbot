@@ -44,6 +44,7 @@ import SharedAgentSettingsPanel, {
   type AgentSettingsPanelProps as SharedAgentSettingsPanelProps,
 } from "@openbot/ui/features/conversation/AgentSettingsPanel";
 import type { AgentSettingLinkId, AgentSettingReveal } from "@openbot/ui/features/conversation/agent-setting-links";
+import type { RoutineModelPicker } from "@openbot/ui/features/conversation/RoutineModelField";
 import { agentFilesLinkValue } from "@openbot/ui/features/files/AgentFilesView";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, createStore, Show, untrack } from "solid-js";
@@ -71,6 +72,7 @@ import {
   type AgentRoutinesApi,
   agentRoutinesPort,
   eventRoutinesPort,
+  type RoutineModelsCalls,
   type RoutineResultsCalls,
   type RoutinesPort,
 } from "./routines-port";
@@ -103,6 +105,7 @@ interface AgentSettingsPanelProps
   onPublish?: (() => void) | undefined;
   onOpenUsage?: ((trigger: HTMLButtonElement) => void) | undefined;
   onOpenApps?: (() => void) | undefined;
+  appsValue?: string | undefined;
   onWidthChange: (width: number) => void;
   skillSelectionRequest?: { skillId: string } | null | undefined;
   onSkillsClosed?: (() => void) | undefined;
@@ -130,6 +133,7 @@ interface AgentSettingsPanelProps
   routineEndTimes?: boolean | undefined;
   routineRunCommand?: ((input: TestRoutineInput) => Promise<string>) | undefined;
   routineResultsServerId?: string | RoutineResultsCalls | undefined;
+  routineModelsServer?: { id: string; calls?: RoutineModelsCalls | undefined } | undefined;
   memoriesApi?: AgentMemoriesApi | undefined;
   memoryArchive?: boolean | undefined;
   onCreateSkill?: (() => void) | undefined;
@@ -289,6 +293,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       api: props.routines,
       runPlace: props.routineRunPlace,
       resultsServerId: props.routineResultsServerId,
+      modelsServer: props.routineModelsServer,
       onceSchedule: props.routinesOnce,
       checkScripts: props.routineCheckScripts,
       endTimes: props.routineEndTimes,
@@ -300,6 +305,15 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
     return eventApi
       ? eventRoutinesPort({ kind: "agent", id: props.agent.id }, eventApi, legacyRoutinesPort())
       : legacyRoutinesPort();
+  });
+  const routineModelPicker = (): RoutineModelPicker => ({
+    agent: { ...props.runtimeSettings, providerAccountId: props.agent.providerAccountId },
+    agentStatus: props.agentStatus,
+    modelOptions: props.modelOptions,
+    runtimeStatuses: props.providerRuntimeStatuses,
+    customProviders: props.customProviders,
+    customAgents: props.customAgents,
+    workspaceOnly: props.agent.access === "workspace",
   });
   const skillsMode = () => props.skillsMode ?? "mutable";
   const skillCatalog = () => (props.remoteClient ? (props.skillCatalog ?? null) : undefined);
@@ -716,7 +730,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
                 <SettingsLinkRow
                   icon={<Blocks aria-hidden="true" />}
                   label={t("agentSettings.links.apps")}
-                  value={t("agentSettings.links.appsScope")}
+                  value={props.appsValue}
                   onClick={() => props.onOpenApps?.()}
                 />
               </Show>
@@ -767,6 +781,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
         <div class="agent-routines-overlay">
           <AgentRoutinesSettings
             port={routinesPort()}
+            modelPicker={routineModelPicker()}
             onCountChange={(count) =>
               setDraft((state) => {
                 state.routines.count = count;

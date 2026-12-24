@@ -101,6 +101,10 @@ export const messages = {
     "Le compactage de cette discussion a pris trop de temps, donc OpenBot l’a arrêté. La discussion n’a pas changé. Les messages en attente partent maintenant vers l’agent.",
   "error.backend.providerModelAtCapacity":
     "Le modèle est saturé. Le fournisseur réessaiera dans quelques minutes. Pour continuer maintenant, arrête le tour et choisis un autre modèle.",
+  "error.backend.providerModelRerouted":
+    "OpenAI a répondu avec {toModel} au lieu de {fromModel}. Les réglages de votre agent n’ont pas changé.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI a répondu avec {toModel} au lieu de {fromModel}, car il a signalé ce compte pour une possible activité cyber à haut risque. Pour utiliser à nouveau le modèle choisi, vérifiez le compte auprès d’OpenAI.",
   "error.backend.providerRetrying":
     "Le fournisseur a échoué {attempts} fois sur cette requête et réessaie. Si l'agent ne continue pas, arrête le tour.",
   "error.backend.providerRetryingNetwork":
@@ -160,6 +164,8 @@ export const messages = {
   "error.backend.channelTaskStopped": "Arrêtée. Continuez ou réassignez cette tâche.",
   "error.backend.channelSteerUnconfirmed":
     "L’agent n’a pas confirmé avoir reçu votre nouveau message. Vérifiez sa dernière réponse, puis continuez ou réassignez cette tâche.",
+  "error.backend.channelTaskUnconfirmed":
+    "L'exécution précédente n'a pas de résultat confirmé. Vérifiez son travail avant de reprendre.",
   "error.backend.channelRoutingUnreadable":
     "Le responsable n'a pas pu acheminer ce message. Réassignez-le à un membre.",
   "error.backend.channelRoutingFailed": "Le routage a échoué. Choisissez un membre ou réessayez.",
@@ -432,6 +438,8 @@ export const messages = {
     "Ce serveur ne permet la connexion qu’à {url}. Remplace l’URL par cette adresse, puis connecte-toi à nouveau.",
   "error.backend.mcpSignInCancelled": "La connexion a été annulée.",
   "error.backend.mcpSignInTimedOut": "La connexion n’a pas été terminée dans le navigateur.",
+  "error.backend.mcpSignInReturnTaken":
+    "Un autre programme sur cet ordinateur bloque le retour depuis la page de connexion. Fermez les autres copies d’OpenBot, redémarrez OpenBot, puis reconnectez-vous. Vous pouvez aussi vous connecter depuis l’app mobile OpenBot ou openbot.run/app.",
   "error.backend.mcpSignInRefused": "La page de connexion a refusé l’accès. Reconnectez-vous.",
   "error.backend.mcpSignInResponseTimedOut": "La réponse à la connexion n’est pas arrivée à temps.",
   "error.backend.mcpSignInMetadataUnreadable":
@@ -664,6 +672,11 @@ export const messages = {
   "error.backend.browserInputProtected": "La saisie du navigateur est protégée pendant l’authentification.",
   "error.backend.browserScreenshotViewportCut":
     "La capture d’écran n’a pas pu afficher toute la zone d’affichage émulée, car la vue du navigateur a changé de taille pendant la capture. Refaites la capture d’écran.",
+  "error.backend.browserTypingValueRefused":
+    "Le champ n’a pas accepté le texte et a conservé sa valeur. Utilisez le format {format}.",
+  "error.backend.browserTypingReadOnly": "Le champ est en lecture seule et a conservé sa valeur.",
+  "error.backend.browserTypingValueChanged":
+    "La page a modifié la valeur après la saisie. Lisez la valeur du champ avant de continuer.",
   "error.backend.mcpServerHttpCredentials":
     "Le serveur a répondu {status}. Vérifiez la clé d’API ou les autres identifiants.",
   "error.backend.mcpServerHttpUrl":

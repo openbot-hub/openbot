@@ -193,8 +193,7 @@ export const messages = {
     "{provider} kan een lopende beurt niet bijsturen. Berichten die je stuurt terwijl hij werkt, wachten in de wachtrij.",
   "agentSettings.notificationLevel.title": "Meld mij",
   "agentSettings.notificationLevel.server": "Serverstandaard ({level})",
-  "agentSettings.notificationLevel.note":
-    "Deze keuze geldt alleen voor jou, op al je apparaten. Is de server gedempt of op ‘Niets’ gezet, dan blijft ook deze agent stil.",
+  "agentSettings.notificationLevel.note": "Deze keuze geldt alleen voor jou, op al je apparaten.",
   "agentSettings.newChat.title": "Nieuwe chat",
   "agentSettings.newChat.description":
     "De agent begint opnieuw in de hoofdchat en kan de oude berichten nog doorzoeken als dat nodig is. Zijthreads en de instellingen blijven.",
@@ -228,7 +227,7 @@ export const messages = {
   "agentSettings.fullAccess.askConfirm": "Eerst vragen gebruiken",
   "agentSettings.links.usage": "Gebruik",
   "agentSettings.links.apps": "Apps",
-  "agentSettings.links.appsScope": "Alle agents",
+  "agentSettings.links.appsCount": { one: "{used} van {count} app", other: "{used} van {count} apps" },
   "agentSettings.links.memories": "Herinneringen",
   "agentSettings.links.memoriesCount": { one: "{count} opgeslagen", other: "{count} opgeslagen" },
   "agentSettings.links.skills": "Vaardigheden",
@@ -243,6 +242,8 @@ export const messages = {
   "agentSettings.checkIn.failed": "Kan de check-in niet wijzigen. Probeer het opnieuw.",
   "agentSettings.runtime.workspaceNote":
     "Alleen werkruimte beperkt schrijven tot de werkruimte van deze agent, de gedeelde map en de tijdelijke mappen. Lezen en netwerk blijven beschikbaar.",
+  "agentSettings.runtime.workspaceNoteClaude":
+    "Alleen werkruimte beperkt schrijven tot de werkruimte van deze agent, de gedeelde map en de tijdelijke mappen. Lezen blijft beschikbaar, maar opdrachten kunnen niet direct verbinden met andere computers, bijvoorbeeld met ssh of met een database. Kies voor deze verbindingen Volledige toegang.",
   "agentSettings.runtime.workspaceEnforcedCommand":
     "Een opdracht die buiten moet schrijven, of op een Mac de GPU nodig heeft, vraagt het je eerst. Als je akkoord gaat, draait alleen die opdracht buiten de sandbox.",
   "agentSettings.runtime.workspaceEnforcedClaude":

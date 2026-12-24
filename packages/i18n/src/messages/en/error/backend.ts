@@ -93,6 +93,10 @@ export const messages = defineMessages("error.backend", {
     "Compacting this chat timed out, so OpenBot stopped it. The chat did not change. Messages that wait go to the agent now.",
   "error.backend.providerModelAtCapacity":
     "The model is at capacity. The provider tries again in a few minutes. To continue now, stop the turn and choose a different model.",
+  "error.backend.providerModelRerouted":
+    "OpenAI answered with {toModel}, not {fromModel}. Your agent settings did not change.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI answered with {toModel}, not {fromModel}, because it flagged this account for possible high-risk cyber activity. To use the selected model again, verify the account with OpenAI.",
   "error.backend.providerRetrying":
     "The provider failed this request {attempts} times and tries again. If the agent does not continue, stop the turn.",
   "error.backend.providerRetryingNetwork":
@@ -150,6 +154,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.channelTaskStopped": "Stopped. Continue or reassign this task.",
   "error.backend.channelSteerUnconfirmed":
     "The agent did not confirm that it got your new message. Check its last reply, then continue or reassign this task.",
+  "error.backend.channelTaskUnconfirmed":
+    "The previous turn has no confirmed result. Check its work before you resume.",
   "error.backend.channelRoutingUnreadable": "The lead could not route this message. Reassign it to a member.",
   "error.backend.channelRoutingFailed": "Routing failed. Choose a member or try again.",
   "error.backend.channelLeadTimedOut": "The channel lead did not answer in time. Choose a member or try again.",
@@ -399,6 +405,8 @@ export const messages = defineMessages("error.backend", {
     "This server signs in only at {url}. Change the URL to this address, then sign in again.",
   "error.backend.mcpSignInCancelled": "The sign-in was cancelled.",
   "error.backend.mcpSignInTimedOut": "The sign-in was not finished in the browser.",
+  "error.backend.mcpSignInReturnTaken":
+    "Another program on this computer blocks the way back from the sign-in page. Close other copies of OpenBot, restart OpenBot, then sign in again. You can also sign in from the OpenBot phone app or openbot.run/app.",
   "error.backend.mcpSignInRefused": "The sign-in page refused access. Sign in again.",
   "error.backend.mcpSignInResponseTimedOut": "The sign-in response did not arrive in time.",
   "error.backend.mcpSignInMetadataUnreadable":
@@ -665,6 +673,11 @@ export const messages = defineMessages("error.backend", {
     "The field is hidden, so nothing was typed. Click the control that shows it, such as the row or button around it, take a fresh snapshot, then type again.",
   "error.backend.browserTypingTargetNotFocusable":
     "The field cannot take focus now, so nothing was typed. It can be disabled or behind an open dialog. Take a fresh snapshot.",
+  "error.backend.browserTypingValueRefused":
+    "The field did not accept the text and kept its value. Use the format {format}.",
+  "error.backend.browserTypingReadOnly": "The field is read-only and kept its value.",
+  "error.backend.browserTypingValueChanged":
+    "The page changed the value after it was entered. Read the value of the field before you continue.",
   "error.backend.browserTargetNoMatch":
     "No element matches {target}. If the element is hidden, click the control that shows it first.",
   "error.backend.mcpServerHttpCredentials": "The server answered {status}. Check the API key or other credentials.",

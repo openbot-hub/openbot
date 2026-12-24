@@ -81,6 +81,7 @@ export function ConversationSideThread(props: {
     retryUpload,
     threadQueue,
     threadVoice,
+    threadVoiceCall,
     besideFocusRequest,
     movePanelThreadToChat,
     copyMessage,
@@ -146,8 +147,8 @@ export function ConversationSideThread(props: {
   const showAcpNotes = useShowAcpNotes();
   const shownMessages = createMemo(() =>
     view.responseStyle === "natural"
-      ? naturalThreadRows(messages, agent()?.provider, streamHeld, showAcpNotes())
-      : classicThreadRows(messages, agent()?.provider),
+      ? naturalThreadRows(messages, agent()?.provider, streamHeld, showAcpNotes(), thread()?.channel !== undefined)
+      : classicThreadRows(messages, agent()?.provider, thread()?.channel !== undefined),
   );
   const placedPages = createPlacedPages(
     shownMessages,
@@ -383,6 +384,7 @@ export function ConversationSideThread(props: {
             }
             onAttachFiles={threads()?.acceptsFiles ? openPicker : undefined}
             voice={threadVoice(draftKey())}
+            voiceCall={forOwnThread(() => threadVoiceCall(props.threadId))}
             focusRequest={focusRequest()}
             mediaSource={view.runtime?.attachmentMedia}
             imageCopies={imageCopies()}

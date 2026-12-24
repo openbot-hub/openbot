@@ -16,7 +16,7 @@ import {
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import { createFormat, localeDirection, resolveLocale, translateFor, withHourCycle } from "@openbot/i18n";
-import { localizeSourceText } from "@openbot/i18n/source";
+import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { ACCOUNT_LIVE_CHECK_INTERVAL_MS } from "@openbot/team-client/account-live";
 import { createRemoteDirectoryRefresh, REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client/remote-directory";
@@ -141,6 +141,7 @@ import { referralIpcHandlers } from "./ipc/referral-handlers";
 import { setLocalServerAvailable } from "./ipc/route-to-server";
 import { routineFeedIpcHandlers } from "./ipc/routine-feed-handlers";
 import { routineIpcHandlers } from "./ipc/routine-handlers";
+import { routineModelIpcHandlers } from "./ipc/routine-model-handlers";
 import { routineResultIpcHandlers } from "./ipc/routine-result-handlers";
 import { screenAskIpcHandlers } from "./ipc/screen-ask-handlers";
 import { selectionSpeechIpcHandlers } from "./ipc/selection-speech-handlers";
@@ -158,7 +159,7 @@ import { KeepAwake } from "./keep-awake";
 import { leaveUnusableWorkingDirectory, pinUserDataDirectory } from "./launch-working-directory";
 import { stopAppImageCrashpadHandlerAtExit } from "./linux-appimage-crashpad";
 import { relaunchApp } from "./linux-appimage-relaunch";
-import { installLinuxDesktopEntry } from "./linux-desktop-entry";
+import { installLinuxDesktopEntry, updateLinuxLauncherIcon } from "./linux-desktop-entry";
 import { configureLinuxGpu, readLinuxGpuMode } from "./linux-gpu-mode";
 import { configureLinuxPasswordStore } from "./linux-password-store";
 import {
@@ -169,7 +170,12 @@ import {
   setAboveAppsXWayland,
   takeXWaylandRestartMarker,
 } from "./linux-wayland-output";
-import { openLocalServerControl, takeLocalServerChildEnvironment } from "./local-server-child";
+import {
+  LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE,
+  openLocalServerControl,
+  takeLocalServerChildEnvironment,
+} from "./local-server-child";
+import { LOGO_COLOR_PREFERENCE_FILE, readSavedLogoColor } from "./logo-color-service";
 import { hideMacDockWithoutWindow, setDockIcon } from "./mac-dock";
 import { configureMacGpu } from "./mac-gpu-recovery";
 import { MacHapticFeedback } from "./mac-haptic-feedback";
@@ -191,6 +197,7 @@ import { recoverFromBlockedWindow, recoverFromNewerDatabase } from "./newer-data
 import { removeOrcaPaneEnvironment } from "./orca-pane-environment";
 import { forwardOwnerTransferReloads } from "./owner-transfer-reloads";
 import { flushMainLog, startMainLog } from "./provider-log";
+import { completeMessagingInstall } from "./relayed-messaging-installs";
 import { notifyRemoteControlStarted } from "./remote-control-question";
 import { watchRemoteHostDirectory } from "./remote-server-host-directory";
 import { predatesRemoteChatContent } from "./remote-server-summaries";
@@ -218,6 +225,7 @@ import {
   configureContentSecurityPolicy,
   configureRendererPermissions,
   RENDERER_ROOT,
+  reserveServiceProtocols,
 } from "./session-configuration";
 import { OWNER_PIN_KEY } from "./sidebar-pin-store";
 import { singleInstanceExitMessage, singleInstanceOwnerPid } from "./single-instance-owner";
@@ -733,6 +741,24 @@ let appIconColorImage: NativeImage | undefined;
 const dockShowsBundleIcon = process.platform === "darwin" && app.isPackaged && appVariant === "production";
 let backgroundTray: BackgroundTray | null = null;
 
+let ownsLinuxDesktopEntry = false;
+
+function logoColorIconPath(color: AppLogoColor): string {
+  return resolveLogoColorIconPath({
+    color,
+    platform: process.platform,
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    sourceRoot: resolve(__dirname, "../.."),
+  });
+}
+
+async function linuxLauncherIconPath(): Promise<string> {
+  if (appVariant !== "production") return appIconPath;
+  const color = await Effect.runPromise(readSavedLogoColor(join(app.getPath("userData"), LOGO_COLOR_PREFERENCE_FILE)));
+  return logoColorIconPath(color);
+}
+
 function applyAppIconColor(color: AppLogoColor, chosen: boolean): void {
   const worktreeIcon = developmentWorktreeIcon();
   if (worktreeIcon) {
@@ -741,17 +767,11 @@ function applyAppIconColor(color: AppLogoColor, chosen: boolean): void {
   }
   if (appVariant !== "production") return;
   if (dockShowsBundleIcon && !chosen) return;
-  const icon = nativeImage.createFromPath(
-    resolveLogoColorIconPath({
-      color,
-      platform: process.platform,
-      isPackaged: app.isPackaged,
-      resourcesPath: process.resourcesPath,
-      sourceRoot: resolve(__dirname, "../.."),
-    }),
-  );
+  const iconPath = logoColorIconPath(color);
+  const icon = nativeImage.createFromPath(iconPath);
   if (icon.isEmpty()) return;
   showAppIcon(icon);
+  if (ownsLinuxDesktopEntry) Effect.runFork(updateLinuxLauncherIcon({ environment: process.env, iconPath }));
   if (process.platform === "win32" && app.isPackaged)
     updateWindowsTaskbarIcon(color === DEFAULT_APP_LOGO_COLOR ? null : icon);
 }
@@ -1270,6 +1290,7 @@ function registerIpcHandlers({
     }),
     ...crmIpcHandlers({ crm, remoteServers }),
     ...emailIpcHandlers({ email, remoteServers, getMainWindow: getDialogParent, translate: language.translate }),
+    ...routineModelIpcHandlers({ service, remoteServers }),
     ...routineResultIpcHandlers({ routineResults, remoteServers }),
     ...channelMemoryIpcHandlers({ service, remoteServers }),
     ...channelRoutineIpcHandlers({ service, remoteServers }),
@@ -1295,6 +1316,7 @@ function registerIpcHandlers({
       serverSharedInstructions,
       agentMemoryLimit,
       agentSkillLimit,
+      skills,
       retention,
       memoryReview,
       skillLearning,
@@ -1338,6 +1360,8 @@ function registerIpcHandlers({
       remoteServers,
       installAttempts: messagingInstallAttempts,
       relayedInstalls: relayedMessagingInstalls,
+      reportInstallFinished: (finished) =>
+        sendToRenderer(windowHolder.current, IPC_ENDPOINTS.messaging.installFinished, finished),
       openExternal: openLink,
     }),
     ...mcpServerIpcHandlers({
@@ -1495,15 +1519,18 @@ async function presentApplication(): Promise<void> {
     (policy) => app.setActivationPolicy(policy),
     () => (windowsOpenInBackground() ? Promise.resolve() : (app.dock?.show() ?? Promise.resolve())),
   );
-  await Effect.runPromise(
-    installLinuxDesktopEntry({
-      platform: process.platform,
-      environment: process.env,
-      iconPath: appIconPath,
-      isPackaged: app.isPackaged,
-      executablePath: process.execPath,
-    }),
-  );
+  if (process.platform === "linux") {
+    const entryPath = await Effect.runPromise(
+      installLinuxDesktopEntry({
+        platform: process.platform,
+        environment: process.env,
+        iconPath: await linuxLauncherIconPath(),
+        isPackaged: app.isPackaged,
+        executablePath: process.execPath,
+      }),
+    );
+    ownsLinuxDesktopEntry = entryPath !== null;
+  }
   if ((process.platform === "darwin" || process.platform === "win32") && app.isPackaged) {
     if (!app.setAsDefaultProtocolClient("openbot")) {
       logger.warn("Unable to register the openbot:// scheme. Invitation links will not open OpenBot.");
@@ -1699,16 +1726,8 @@ function receiveMessagingInstall(link: Extract<DeepLink, { kind: "slack-workspac
       accepted,
     });
   };
-  const completed =
-    platform === "slack"
-      ? current.messaging.completeSlackWorkspace(link.nonce, link.grant)
-      : current.messaging.completeDiscordGuild(link.nonce, link.grant);
   void Effect.runPromise(
-    completed.pipe(
-      Effect.flatMap((accepted) =>
-        accepted ? Effect.succeed(true) : current.relayedMessagingInstalls.forward(platform, link.nonce, link.grant),
-      ),
-    ),
+    completeMessagingInstall(current.messaging, current.relayedMessagingInstalls, platform, link.nonce, link.grant),
   )
     .then((accepted) => {
       reportFinished(accepted);
@@ -1839,6 +1858,7 @@ if (!hasSingleInstanceLock) {
         !localServerChild && !serverMode && !hostedServer && !process.env.ELECTRON_RENDERER_URL;
       const rendererEntryHold = loadsRendererEarly ? await Effect.runPromise(holdRendererEntry(RENDERER_ROOT)) : null;
       configureApplicationProtocol(rendererEntryHold);
+      if (rendererEntryHold) reserveServiceProtocols();
       const earlyRenderer = rendererEntryHold && windows.loadRendererEarly(mainWindow, rendererEntryHold);
 
       const built = await createApplicationServices({
@@ -2503,6 +2523,7 @@ if (!hasSingleInstanceLock) {
             : translate("startup.failedBody", { message: localizeSourceText(message, locale) }),
         );
       }
+      if (localServerChild && damagedDatabase) startHaltExitCode = LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE;
       app.quit();
     });
 }

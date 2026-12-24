@@ -352,6 +352,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKeyNumbered": "מפתח API {number}",
   "mobile.agent.runtime.accountApiKey": "מפתח API",
   "mobile.agent.runtime.accountUnsupported": "המארח הזה לא יכול לשנות את חשבון הסוכן מהתקן מרוחק.",
+  "mobile.agent.record.model.agent": "כמו הסוכן ({model}, {effort})",
+  "mobile.agent.record.model.own": "מודל אחר",
   "mobile.agent.runtime.model": "מודל",
   "mobile.agent.runtime.reasoning": "חשיבה",
   "mobile.agent.runtime.effort.none": "ללא",
@@ -439,7 +441,7 @@ export const messages = {
     "כשמגבלת שימוש עוצרת את {name} אחרי שהתחיל לעבוד, {name} ממשיך את אותה עבודה במודל הזמין הראשון לפי הסדר. הוא חוזר ל-{model} כשהמגבלה מסתיימת, או 10 דקות אחרי שגיאת ספק.",
   "mobile.agent.busyMessage.label": "בזמן עבודה",
   "mobile.agent.busyMessage.footer":
-    "מה קורה להודעה ממך או מסוכן אחר שמגיעה כשהסוכן עובד. תור שומר אותה עד סוף התור. הכוונה מוסרת אותה לסוכן במהלך התור.",
+    "מה קורה להודעה ממך או מסוכן אחר שמגיעה כשהסוכן עובד. תור שומר אותה עד סוף התור. הכוונה מוסרת אותה לסוכן במהלך התור. כשהסוכן עובד על בקשה של סוכן אחר, ההודעה שלך ממתינה בתור.",
   "mobile.agent.busyMessage.queue": "תור",
   "mobile.agent.busyMessage.steer": "הכוונה",
   "mobile.agent.busyMessage.hostDefaultQueue": "ברירת מחדל של המארח (תור)",

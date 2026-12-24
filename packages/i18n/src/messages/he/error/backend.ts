@@ -91,6 +91,9 @@ export const messages = {
     "דחיסת הצ'אט הזה נמשכה יותר מדי זמן, ולכן OpenBot עצר אותה. הצ'אט לא השתנה. הודעות ממתינות נשלחות עכשיו לסוכן.",
   "error.backend.providerModelAtCapacity":
     "המודל בעומס מלא. הספק ינסה שוב בעוד כמה דקות. כדי להמשיך עכשיו, עצור את התור ובחר מודל אחר.",
+  "error.backend.providerModelRerouted": "OpenAI ענה עם {toModel} במקום {fromModel}. הגדרות הסוכן לא השתנו.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI ענה עם {toModel} במקום {fromModel}, כי הוא סימן את החשבון הזה בשל פעילות סייבר אפשרית בסיכון גבוה. כדי להשתמש שוב במודל שנבחר, יש לאמת את החשבון ב-OpenAI.",
   "error.backend.providerRetrying":
     "הספק נכשל בבקשה הזו {attempts} פעמים ומנסה שוב. אם הסוכן אינו ממשיך, יש לעצור את התור.",
   "error.backend.providerRetryingNetwork":
@@ -143,6 +146,7 @@ export const messages = {
   "error.backend.channelTaskStopped": "נעצרה. אפשר להמשיך או להקצות מחדש את המשימה הזו.",
   "error.backend.channelSteerUnconfirmed":
     "הסוכן לא אישר שקיבל את ההודעה החדשה שלך. בדקו את התשובה האחרונה שלו, ואז המשיכו או הקצו מחדש את המשימה הזו.",
+  "error.backend.channelTaskUnconfirmed": "להרצה הקודמת אין תוצאה מאושרת. יש לבדוק את העבודה שלה לפני שממשיכים.",
   "error.backend.channelRoutingUnreadable": "המוביל לא הצליח לנתב את ההודעה הזו. יש להקצות אותה מחדש לחבר.",
   "error.backend.channelRoutingFailed": "הניתוב נכשל. יש לבחור חבר או לנסות שוב.",
   "error.backend.channelLeadTimedOut": "מוביל הערוץ לא ענה בזמן. יש לבחור חבר או לנסות שוב.",
@@ -382,6 +386,8 @@ export const messages = {
   "error.backend.mcpSignInOtherAddress": "השרת הזה מתחבר רק בכתובת {url}. יש לשנות את הכתובת לכתובת הזו ולהתחבר שוב.",
   "error.backend.mcpSignInCancelled": "ההתחברות בוטלה.",
   "error.backend.mcpSignInTimedOut": "ההתחברות לא הושלמה בדפדפן.",
+  "error.backend.mcpSignInReturnTaken":
+    "תוכנה אחרת במחשב הזה חוסמת את החזרה מדף הכניסה. סגרו עותקים אחרים של OpenBot, הפעילו מחדש את OpenBot והיכנסו שוב. אפשר גם להיכנס מאפליקציית OpenBot בטלפון או מ-openbot.run/app.",
   "error.backend.mcpSignInRefused": "דף ההתחברות דחה את הגישה. התחבר שוב.",
   "error.backend.mcpSignInResponseTimedOut": "תשובת ההתחברות לא הגיעה בזמן.",
   "error.backend.mcpSignInMetadataUnreadable":
@@ -605,6 +611,9 @@ export const messages = {
     "השדה מוסתר, ולכן לא הוקלד דבר. יש ללחוץ על הפקד שמציג אותו, למשל השורה או הכפתור סביבו, לצלם snapshot חדש ואז להקליד שוב.",
   "error.backend.browserTypingTargetNotFocusable":
     "השדה לא יכול לקבל מוקד כעת, ולכן לא הוקלד דבר. ייתכן שהוא מושבת או מאחורי חלון דו-שיח פתוח. יש לצלם snapshot חדש.",
+  "error.backend.browserTypingValueRefused": "השדה לא קיבל את הטקסט ושמר על ערכו. יש להשתמש בתבנית {format}.",
+  "error.backend.browserTypingReadOnly": "השדה הוא לקריאה בלבד ושמר על ערכו.",
+  "error.backend.browserTypingValueChanged": "הדף שינה את הערך לאחר שהוזן. יש לקרוא את ערך השדה לפני שממשיכים.",
   "error.backend.browserTargetNoMatch": "אין רכיב שמתאים ל-{target}. אם הרכיב מוסתר, יש ללחוץ קודם על הפקד שמציג אותו.",
   "error.backend.mcpServerHttpCredentials": "השרת ענה {status}. יש לבדוק את מפתח ה-API או פרטי גישה אחרים.",
   "error.backend.mcpServerHttpUrl": "השרת ענה {status}. יש לבדוק את ה-URL. ייתכן שהקישור שגוי, פג תוקפו או נמחק.",

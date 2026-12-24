@@ -329,6 +329,14 @@ export const messages = {
     "모델 제공자의 요금제는 분당 {limit}개 토큰만 받아요. 이 메시지에는 에이전트의 지침과 도구도 들어 있어서 {requested}개 토큰이 필요해요. 기다리거나 메시지를 줄여도 해결되지 않아요. 다른 모델을 선택하거나 제공자 계정에서 더 큰 요금제를 선택하세요.",
   "error.provider.opencodeFreeLimit":
     "OpenCode 무료 모델이 사용 한도에 도달했어요. 모든 무료 모델이 이 한도를 함께 사용해요. 계속하려면 OpenCode 설정에 OpenCode Go 키를 붙여넣거나 다른 제공자의 모델을 선택하세요.",
+  "error.provider.opencodeFreeLimitResetMinutes": {
+    other:
+      "OpenCode 무료 모델이 사용 한도에 도달했어요. 모든 무료 모델이 이 한도를 함께 사용하며, 이 한도는 계정과 연결되어 있지 않아요. 약 {count}분 후에 초기화돼요. 지금 계속하려면 OpenCode 설정에 OpenCode Go 키를 붙여넣거나 다른 제공자의 모델을 선택하세요.",
+  },
+  "error.provider.opencodeFreeLimitResetHours": {
+    other:
+      "OpenCode 무료 모델이 사용 한도에 도달했어요. 모든 무료 모델이 이 한도를 함께 사용하며, 이 한도는 계정과 연결되어 있지 않아요. 약 {count}시간 후에 초기화돼요. 지금 계속하려면 OpenCode 설정에 OpenCode Go 키를 붙여넣거나 다른 제공자의 모델을 선택하세요.",
+  },
   "error.provider.opencodeProviderFailed":
     "모델 제공자 쪽에서 오류가 났어요. 회원님의 연결 문제가 아니에요. 나중에 다시 시도하거나 다른 모델을 선택하세요.\n{detail}",
   "error.provider.opencodeModelUnavailable":
@@ -363,6 +371,8 @@ export const messages = {
     "{provider}에서 선택한 워크스페이스를 받아들이지 않았어요. 다시 로그인하고 개인 계정이나 다른 워크스페이스를 선택하세요.",
   "error.provider.codexThreadInUse":
     "다른 Codex 앱(Codex 데스크톱 앱, Codex CLI, IDE 확장 프로그램 등)이 이 채팅을 열어 두었어요. Codex 채팅에는 한 번에 하나의 앱만 쓸 수 있어요. 그 앱에서 채팅을 닫은 후 메시지를 다시 보내 주세요.",
+  "error.provider.codexManagedPolicyRefused":
+    "조직의 Codex 정책이 이 에이전트가 쓰는 접근 권한을 허용하지 않아요. 관리자에게 정책 변경을 요청하거나 이 에이전트에 다른 제공업체를 선택하세요.",
   "error.provider.realtimeLimitZero":
     "OpenBot의 실시간 CPU 제한이 0이어서 Linux가 공급자를 중지했습니다. 이 제한은 시스템에서 옵니다. rtkit을 설치하고 시작한 다음(`rtkit-daemon`), `systemctl --user restart xdg-desktop-portal`을 실행하고 OpenBot을 다시 시작하세요. rtkit이 없으면 xdg-desktop-portal만 다시 시작해서는 해결되지 않습니다.",
   "error.provider.cpuUnsupported":
@@ -373,6 +383,8 @@ export const messages = {
     "이 제공자에는 IPv6가 필요한데, 이 컴퓨터에서 IPv6가 꺼져 있어요. IPv6를 켠 다음 다시 시도해 주세요. WSL에서는 .wslconfig에서 ipv6.disable=1을 지우고 wsl --shutdown을 실행해 주세요.",
   "error.provider.windowsBlocked":
     "스마트 앱 컨트롤 같은 Windows 보안 설정 때문에 이 공급자를 시작할 수 없습니다. 다른 공급자를 사용하세요.",
+  "error.provider.windowsBlockedStart":
+    "OpenBot을 실행하는 컴퓨터의 Windows 또는 보안 프로그램(스마트 앱 컨트롤이나 백신 프로그램 등)이 {provider} 시작을 막았을 수 있습니다. 다시 시도하세요. 또 실패하면 다른 공급자를 사용하세요.",
   "error.provider.windowsBlockedUpdate":
     "Windows 또는 이 컴퓨터의 보안 프로그램(스마트 앱 컨트롤이나 백신 프로그램 등)이 {provider} 새 버전의 파일을 차단했습니다. OpenBot은 현재 버전을 계속 사용합니다.",
   "error.provider.opencodeDatabaseNewer":
@@ -659,6 +671,10 @@ export const messages = {
   "error.provider.acpSignInFailedReason": "로그인이 완료되지 않았어요: {reason}",
   "error.provider.acpSignInNetwork":
     "로그인 중 제공업체 서버에 연결하지 못했어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결과 DNS 설정을 확인한 다음 다시 시도하세요.",
+  "error.provider.cursorBrowserOpenFailed":
+    "Cursor가 브라우저에서 로그인 페이지를 열 수 없었어요. ‘코드로 로그인’을 선택해 OpenBot에서 페이지를 열거나, Cursor API 키로 연결하세요.",
+  "error.provider.cursorSignInUnfinished":
+    "Cursor 로그인이 완료되지 않았어요. 다시 시도하세요. 다시 실패하면 VPN이나 백신 프로그램이 이 컴퓨터에서 Cursor를 차단하지 않는지 확인하세요.",
   "error.provider.acpSignOutFailed": "로그아웃이 완료되지 않았어요.",
   "error.provider.acpSignOutFailedReason": "로그아웃이 완료되지 않았어요: {reason}",
   "error.provider.acpSignInMethodMissing":
@@ -719,6 +735,8 @@ export const messages = {
   "error.provider.customAgentProtocolVersion":
     "에이전트가 ACP 버전 {version}을(를) 사용해요. OpenBot은 버전 1을 사용해요.",
   "error.provider.customAgentCheckFailed": "에이전트가 ACP 에이전트로 응답하지 않았어요.",
+  "error.provider.customAgentRequestRefused":
+    "{agent}이(가) OpenBot의 세션 요청을 받아들이지 않았어요. {agent}을(를) 업데이트하거나 사용자 지정 에이전트에서 명령을 바꾸세요.",
   "error.provider.customAgentRemoveBusy":
     "이 사용자 지정 에이전트를 제거하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
   "error.provider.customAgentNone": "저장된 사용자 지정 에이전트가 없어요.",
@@ -829,6 +847,8 @@ export const messages = {
     "OpenBot이 모델 제공자에 연결할 수 없었어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결을 확인한 후 다시 시도해 주세요.\n{detail}",
   "error.provider.piToolInvalid": "도구가 올바르지 않은 결과를 반환했어요.",
   "error.provider.piSignIn": "호스트 컴퓨터의 Pi에서 /login을 사용하세요. 로그인이 끝나면 Pi를 닫으세요.",
+  "error.provider.piSetup":
+    "Pi에 아직 모델이 없어요. 제공자(서버에서는 서버 설정 > 제공자)에서 ‘사용자 지정 제공자’를 열고 ‘추가’를 클릭한 다음 ‘실행 환경’을 Pi로 설정하세요. 서버에서는 소유자 또는 관리자가 데스크톱 앱이나 웹 앱에서 이 작업을 해요. 호스트 컴퓨터의 Pi에서 /login을 사용할 수도 있어요. 로그인이 끝나면 Pi를 닫으세요.",
   "error.provider.museBusy": "Muse Code 세션이 바빠요.",
   "error.provider.museStopped": "Muse Code 클라이언트가 실행 중이 아니에요.",
   "error.provider.museUnexpectedProvider": "Muse Code가 예상하지 못한 모델 제공자를 반환했어요.",
@@ -843,6 +863,8 @@ export const messages = {
   "error.provider.museRequestUnsupported": "지원하지 않는 Muse Code 서버 요청이에요.",
   "error.provider.museConnectionFailed": "Muse Code 연결에 실패했어요. 대화를 재개해서 저장된 기록을 복구하세요.",
   "error.provider.museChatStopped": "이 답변 중에 Muse Code가 멈췄어요. 메시지를 다시 보내 주세요.",
+  "error.provider.museSessionInUse":
+    "Muse Code가 이전 시작에서 이 채팅을 아직 열어 두고 있어서 지금은 이어갈 수 없어요. 1분 기다린 뒤 메시지를 다시 보내 주세요. 그래도 안 되면 이 에이전트를 실행하는 컴퓨터에서 OpenBot을 다시 시작해 주세요.",
   "error.provider.museUnknownSession": "알 수 없는 Muse Code 세션이에요.",
   "error.provider.museInvalidToolResult": "올바르지 않은 OpenBot 도구 결과예요.",
   "error.provider.museMcpRequired": "Muse Code는 세션 MCP 서버를 지원해야 해요.",

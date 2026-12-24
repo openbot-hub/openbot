@@ -7,10 +7,12 @@ import { serializeChatTagReference } from "@openbot/contracts/chat-tag-reference
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_PROVIDERS,
+  AGENT_RUNTIME_TEXT_LIMIT,
   CONVERSATION_SNAPSHOT_MESSAGE_LIMIT,
   type ConversationMessage,
   latestTurnAnswer,
 } from "@openbot/contracts/ipc";
+import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -74,18 +76,36 @@ const whenReleased = (step, run) => {
   if (existsSync(RELEASE + step)) return run();
   setTimeout(() => whenReleased(step, run), 10);
 };
+const steerable = new Map();
+const nextBatch = (threadId, turnId, step, batches, index = 0) => {
+  const batch = batches[index];
+  const next = () => nextBatch(threadId, turnId, step, batches, index + 1);
+  if (!batch) return finish(threadId, turnId);
+  if (batch === "steer") return steerable.set(turnId, next);
+  if (batch === "release") return whenReleased(step + "-" + index, next);
+  let open = batch.length;
+  const done = () => {
+    open -= 1;
+    if (open === 0) next();
+  };
+  batch.forEach((call, position) => requestTool(threadId, turnId, step, call, "-" + index + "-" + position, done));
+};
 const callTool = (threadId, turnId, step) => {
   const call = step ? JSON.parse(readFileSync(PLAN, "utf8"))[step] : undefined;
   if (!call) return setTimeout(() => finish(threadId, turnId), 20);
-  const id = "tool-" + turnId;
-  waiting.set(id, { threadId, turnId, step });
+  if (Array.isArray(call)) return nextBatch(threadId, turnId, step, call);
+  return requestTool(threadId, turnId, step, call, "", () => finish(threadId, turnId));
+};
+const requestTool = (threadId, turnId, step, call, suffix, done) => {
+  const id = "tool-" + turnId + suffix;
+  waiting.set(id, { step, done });
   return write({
     id,
     method: "item/tool/call",
     params: {
       threadId,
       turnId,
-      callId: "call-" + turnId,
+      callId: "call-" + turnId + suffix,
       namespace: "openbot",
       tool: "tool_call",
       arguments: { name: "openbot." + call.tool, arguments: call.args },
@@ -154,6 +174,13 @@ const answer = (message) => {
       }
       return callTool(params.threadId, turnId, step);
     }
+    case "turn/steer": {
+      const next = steerable.get(params.expectedTurnId);
+      if (!next) return write({ id: message.id, error: { code: -32600, message: "no active turn to steer" } });
+      steerable.delete(params.expectedTurnId);
+      write({ id: message.id, result: { turnId: params.expectedTurnId } });
+      return next();
+    }
     case "turn/interrupt": {
       write({ id: message.id, result: {} });
       return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
@@ -176,7 +203,7 @@ process.stdin.on("data", (chunk) => {
         const turn = waiting.get(message.id);
         waiting.delete(message.id);
         appendFileSync(LOG, JSON.stringify({ step: turn.step, result: message.result ?? null, error: message.error ?? null }) + "\\n");
-        finish(turn.threadId, turn.turnId);
+        turn.done();
       }
     }
     newline = buffer.indexOf("\\n");
@@ -363,6 +390,87 @@ async function checkPreviewOutsideSnapshot() {
   );
 }
 
+async function checkLongReplyPreviews() {
+  const newAgent = (name: string) =>
+    runCauseEffect(
+      store.createAgent({ name, description: "Writes long replies.", avatarSeed: name.toLowerCase(), avatarHue: null }),
+    );
+  const { id: agentId } = await newAgent("Writer");
+  const editor = await newAgent("Editor");
+  const threadId = store.ensureThreadIdNow(agentId);
+  const saved = () => database.listAgents().find((agent) => agent.id === agentId)?.preview ?? "";
+  const shown = async (reply: string) => {
+    await runCauseEffect(store.updatePreview(agentId, reply));
+    assert.ok(saved().length <= AGENT_RUNTIME_TEXT_LIMIT);
+    return markdownPreviewText(saved());
+  };
+  const path = "C:\\Users\\someone\\OpenBot\\Agents\\writer\\workspace\\projects\\website\\docs\\AGENTS.md";
+  const intro =
+    "I updated the instructions so the agent runs the checks before each commit and says which check failed.";
+  const link = `[AGENTS.md](${path})`;
+  const arabic = "حدّثت تعليمات الوكيل حتى يشغّل كل الفحوصات قبل كل حفظ ويذكر الفحص الذي فشل. راجع الملف الجديد";
+  pass(
+    "A long reply shows its link, code and bold text without Markdown",
+    (await shown(`${intro} See ${link} for the rule, then run \`bun test\`.`)) ===
+      `${intro} See AGENTS.md for the rule, then run bun test.` &&
+      (await shown(`${arabic} ${link} من فضلك.`)) === `${arabic} AGENTS.md من فضلك.` &&
+      (await shown(`${intro} ${intro.slice(0, 60)} **${intro}**`)) ===
+        `${intro} ${intro.slice(0, 60)} ${intro}`.slice(0, 180) &&
+      (await shown(`See [the page](https://example.com/${"a".repeat(1_200)}) and approve it.`)) ===
+        "See the page and approve it.",
+  );
+  const literal = "Use `<Button>`, `__init__`, `**/*.ts`, `[a](b)` and `$a$ $b$` with https://example.com/a_b_c now.";
+  const literalText = literal.replaceAll("`", "");
+  pass(
+    "Code in a long reply keeps its characters",
+    (await shown(`${literal} ${link} is ready.`)) === `${literalText} AGENTS.md is ready.` &&
+      (await shown(
+        `Use \`https://example.com/users/<id>\`, \`https://*.example.com/*\` and \`www.<name>.com\`. ${intro} ${link}`,
+      )) ===
+        `Use https://example.com/users/<id>, https://*.example.com/* and www.<name>.com. ${intro} ${link}`.slice(
+          0,
+          180,
+        ) &&
+      (await shown(`\`1. one\` is the first line. ${intro} ${link}`)) ===
+        `1. one is the first line. ${intro} AGENTS.md`,
+  );
+  await shown(literal);
+  pass("A short reply is saved as written", saved() === literal);
+  await shown(`![The new page](https://example.com/${"a".repeat(200)}.png)`);
+  pass("A reply with only an image shows the image name", saved() === "The new page");
+
+  const tag = serializeChatTagReference("agent", editor.name, editor.id);
+  const message = (index: number, text: string): ConversationMessage => ({
+    id: `long-reply-${index}`,
+    author: "assistant",
+    text,
+    createdAt: new Date(index * 1000).toISOString(),
+    status: "completed",
+  });
+  const long = message(1, `${tag} ran all the checks. See ${link} for the rule.`);
+  const later = message(2, "The work is complete.");
+  database.persistConversationChanges({
+    agentId,
+    threadId,
+    activeTurnId: null,
+    changedMessages: [long, later],
+    eventType: "conversation.updated",
+  });
+  const saveAsOlderVersion = (text: string) => runCauseEffect(store.updatePreview(agentId, text.slice(0, 180)));
+  await saveAsOlderVersion(long.text);
+  assert.ok(saved().includes("[AGENTS.md]("));
+  await runCauseEffect(agents.updateAgent({ agentId: editor.id, name: "Checker" }));
+  pass(
+    "A rename updates a preview from an older version",
+    markdownPreviewText(saved()) === "@Checker ran all the checks. See AGENTS.md for the rule.",
+  );
+  await saveAsOlderVersion(long.text.replace(editor.name, "Checker"));
+  await Effect.runPromise(
+    agents.deleteConversationMessage({ agentId, messageId: long.id }, { memberId: null, deleteAny: true }),
+  );
+  pass("A deleted message removes its preview from an older version", saved() === later.text);
+}
+
 async function checkDeletedPreviews() {
   const { id: agentId } = await create("Preview");
   const mentioned = await create("Mentioned");
@@ -465,6 +573,7 @@ interface TeammateMessage {
   newThreadTitle?: string;
   replyToMessageId?: string;
   expectsReply?: boolean;
+  paths?: string[];
 }
 
 async function checkTeammateThreads() {
@@ -725,6 +834,143 @@ async function checkTeammateThreads() {
     "A new thread archives an idle one when the list of the teammate is full",
     roomy.success && threads().some((task) => task.title === "Roomy") && full.some((id) => !open().includes(id)),
     roomy.text,
+  );
+}
+
+const sentMessage = z.object({ messageId: z.string().optional(), thread: z.object({ taskId: z.string() }).optional() });
+
+async function checkRepeatedMessages() {
+  const lead = await create("Repeater");
+  const worker = await create("Receiver");
+  const message = (args: TeammateMessage) => ({
+    tool: "send_message",
+    args: { recipientAgentIds: [worker.id], expectsReply: false, ...args },
+  });
+  const status = message({ text: "Status: ready." });
+  type Call = { tool: string; args: object };
+  const run = async (step: string, batches: (Call[] | "steer" | "release")[], pause?: () => Promise<unknown>) => {
+    writeFileSync(planFile, JSON.stringify({ ...JSON.parse(readFileSync(planFile, "utf8")), [step]: batches }));
+    const results = (count: number) =>
+      waitFor(`${count} ${step} tool results`, () => {
+        const found = toolLogs().filter((item) => item.step === step);
+        return found.length >= count ? found : null;
+      });
+    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: `STEP:${step}` }, PERSON));
+    if (pause) {
+      await results(1);
+      await pause();
+    }
+    const calls = batches.flatMap((batch) => (typeof batch === "string" ? [] : batch));
+    const entries = await results(calls.length);
+    await idle(lead.id);
+    await idle(worker.id);
+    return entries.map((entry) => {
+      assert.ok(entry.result?.success, JSON.stringify(entry));
+      return sentMessage.parse(JSON.parse(entry.result.contentItems[0]?.text ?? ""));
+    });
+  };
+  const ids = (sent: { messageId?: string | undefined }[]) => sent.map(({ messageId }) => messageId);
+  const received = (text: string) =>
+    agents
+      .listQueue(worker.id)
+      .deliveries.filter((delivery) => delivery.sender.kind === "agent" && delivery.text === text).length;
+
+  const burst = ids(
+    await run("repeat-burst", [
+      [status, status, status, status, status],
+      [status],
+      [message({ text: "Status: changed." })],
+    ]),
+  );
+  pass(
+    "Identical messages in one turn reach the teammate once, also from parallel calls",
+    new Set(burst.slice(0, 6)).size === 1 && received("Status: ready.") === 1,
+    burst.join(),
+  );
+  pass(
+    "A message with new text in the same turn is sent",
+    burst[6] !== burst[0] && received("Status: changed.") === 1,
+    burst.join(),
+  );
+  const again = ids(await run("repeat-new-turn", [[status]]));
+  pass(
+    "The same message in a new turn is sent",
+    again[0] !== burst[0] && received("Status: ready.") === 2,
+    again.join(),
+  );
+  const proceed = message({ text: "Continue." });
+  const steered = ids(
+    await run("repeat-steered", [[proceed], "steer", [proceed]], () =>
+      runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Ask once more." }, PERSON)),
+    ),
+  );
+  pass(
+    "The same message is sent again after a new message joins the turn",
+    steered[0] !== steered[1] && received("Continue.") === 2,
+    steered.join(),
+  );
+
+  const reportFile = join(root, "report.md");
+  await writeFile(reportFile, "Draft.");
+  const attachment = message({ text: "The report is attached.", paths: [reportFile] });
+  const attached = ids(
+    await run("repeat-file", [[attachment, attachment], "release", [attachment]], async () => {
+      await writeFile(reportFile, "Final report.");
+      await writeFile(`${releasePrefix}repeat-file-1`, "");
+    }),
+  );
+  pass(
+    "A message with a changed file is sent again, and one with the same file is not",
+    attached[0] === attached[1] && attached[1] !== attached[2] && received("The report is attached.") === 2,
+    attached.join(),
+  );
+
+  const held = message({ text: "STEP:held-stopped-work", expectsReply: true });
+  const stop = { tool: "interrupt_agent", args: { agentId: worker.id } };
+  const resent = ids(
+    await run("repeat-stopped", [[held], "release", [stop], "release", [held]], async () => {
+      await waitFor("the teammate to start", () =>
+        agents
+          .listQueue(worker.id)
+          .deliveries.some((delivery) => delivery.text === held.args.text && delivery.status === "running"),
+      );
+      const { markTerminal } = mailbox;
+      const ending = Promise.withResolvers<void>();
+      const answered = Promise.withResolvers<void>();
+      mailbox.markTerminal = (deliveryId, status, error) => {
+        ending.resolve();
+        return Effect.promise(() => answered.promise).pipe(Effect.andThen(markTerminal(deliveryId, status, error)));
+      };
+      await writeFile(`${releasePrefix}repeat-stopped-1`, "");
+      await ending.promise;
+      mailbox.markTerminal = markTerminal;
+      await writeFile(`${releasePrefix}repeat-stopped-3`, "");
+      await waitFor(
+        "the request to go out again",
+        () => toolLogs().filter((item) => item.step === "repeat-stopped").length === 3,
+      );
+      answered.resolve();
+      await writeFile(`${releasePrefix}held-stopped-work`, "");
+    }),
+  );
+  pass(
+    "A request that the agent stopped is sent again, also while the stopped turn still ends",
+    resent[0] !== resent[2],
+    resent.join(),
+  );
+
+  const start = (newThreadTitle: string) => message({ text: "Check the prices.", newThreadTitle, expectsReply: true });
+  const started = await run("repeat-thread", [[start("Prices"), start("Prices"), start("Prices")], [start("Costs")]]);
+  const titles = agents
+    .listTasks(worker.id)
+    .tasks.map((task) => task.title)
+    .sort();
+  pass(
+    "Identical requests for a new thread start one thread, and another title starts its own",
+    new Set(started.slice(0, 3).map(({ thread }) => thread?.taskId)).size === 1 &&
+      new Set(ids(started)).size === 2 &&
+      titles.join() === "Costs,Prices",
+    `${titles.join()} ${JSON.stringify(started)}`,
   );
 }
 
@@ -1173,8 +1419,10 @@ try {
   await checkTeammateReads();
 
   await checkTeammateThreads();
+  await checkRepeatedMessages();
   await checkStudioToolsAfterHelpers();
   await checkDeletedPreviews();
+  await checkLongReplyPreviews();
   await checkPreviewOutsideSnapshot();
   await import("./openbot-mcp-remote-e2e");
   const { checkOpenBotMcp } = await import("./openbot-mcp-e2e");

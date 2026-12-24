@@ -19,6 +19,7 @@ import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { redactPostText } from "@openbot/logging";
 import { Effect, Result } from "effect";
+import { z } from "zod";
 import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
@@ -699,7 +700,9 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
     if (!this.#real.running) return this.#real.request(method, params, decoder, timeoutMs);
     switch (method) {
       case "account/read":
-        return providerSync(() => decoder({ account: { type: "claude", email: "claude@example.com" } }));
+        return providerSync(() =>
+          decoder({ account: claudeSignedOut ? null : { type: "claude", email: "claude@example.com" } }),
+        );
       case "account/rateLimits/read":
         return providerSync(() => decoder({ rateLimits: null, rateLimitsByLimitId: null }));
       case "model/list":
@@ -916,6 +919,53 @@ const clients: ClaudeStandIn[] = [];
 const events: AgentEvent[] = [];
 
 let codexRequestTimeoutMs = CODEX_REQUEST_TIMEOUT_MS;
+let claudeSignedOut = false;
+const signInNotices: string[] = [];
+
+const teammateToolResult = z.object({
+  deliveries: z
+    .array(z.object({ id: z.string(), queuedBecause: z.string().optional(), note: z.string().optional() }))
+    .default([]),
+  agents: z.array(z.object({ id: z.string(), status: z.string(), queuedBecause: z.string().optional() })).default([]),
+});
+let codexTools: ((tool: string, args: unknown) => Promise<z.infer<typeof teammateToolResult>>) | null = null;
+
+function answersCodexTools(client: InstanceType<typeof CodexAppServerClient>) {
+  const answers = new Map<string, unknown>();
+  const respond = client.respond.bind(client);
+  client.respond = (id, result) => {
+    if (typeof id === "string" && id.startsWith("e2e-codex-tool-")) answers.set(id, result);
+    else respond(id, result);
+  };
+  client.on("notification", ({ method, params }) => {
+    if (method !== "turn/started" || !isDynamicRecord(params) || typeof params.threadId !== "string") return;
+    const { threadId } = params;
+    codexTools = async (tool, args) => {
+      const id = `e2e-codex-tool-${randomUUID()}`;
+      client.emit("request", {
+        id,
+        method: "item/tool/call",
+        params: { threadId, turnId: "e2e-turn", callId: id, namespace: "openbot", tool, arguments: args },
+      });
+      const answer = await waitFor(`${tool} to answer`, () => answers.get(id));
+      assert.ok(isDynamicRecord(answer) && Array.isArray(answer.contentItems), `${tool} answers with content.`);
+      const item = answer.contentItems[0];
+      assert.ok(isDynamicRecord(item) && typeof item.text === "string", `${tool} answers with text.`);
+      assert.equal(answer.success, true, `${tool} succeeds: ${item.text}`);
+      return teammateToolResult.parse(JSON.parse(item.text));
+    };
+  });
+  return client;
+}
+
+async function setClaudeSignedOut(signedOut: boolean) {
+  claudeSignedOut = signedOut;
+  const wanted = signedOut ? "sign-in-required" : "available";
+  await runCauseEffect(service.refreshProviders({ automatic: false }));
+  await waitFor(`Claude to be ${wanted}`, () =>
+    service.getStatus().providers?.some((row) => row.id === "claude" && row.state === wanted),
+  );
+}
 
 function startService(providerAccounts?: InstanceType<typeof ProviderAccountStore>) {
   const store = new AgentStore(userData, home, database);
@@ -929,7 +979,7 @@ function startService(providerAccounts?: InstanceType<typeof ProviderAccountStor
     offProviders: AGENT_PROVIDERS.filter((provider) => !["claude", "codex", "grok", "antigravity"].includes(provider)),
     clientFactory: (provider, cli, _confinement, accountEnvironment) => {
       if (provider === "codex")
-        return new CodexAppServerClient(cli.executable, codexRequestTimeoutMs, accountEnvironment);
+        return answersCodexTools(new CodexAppServerClient(cli.executable, codexRequestTimeoutMs, accountEnvironment));
       if (provider === "grok")
         return requireProviderDriver("grok").createClient(cli, GROK_REQUEST_TIMEOUT_MS, NO_PROVIDER_CREDENTIALS);
       if (provider === "antigravity")
@@ -940,6 +990,7 @@ function startService(providerAccounts?: InstanceType<typeof ProviderAccountStor
     },
   });
   service.on("event", (event) => events.push(event));
+  service.signInWaits.on("signInWait", ({ agentId }) => signInNotices.push(agentId));
   return { store, mailbox, service };
 }
 
@@ -3653,6 +3704,44 @@ try {
     }
   });
 
+  const refusedByGrok = async (marker: string, backupModels: AgentBackupModels) => {
+    await restart();
+    const agent = await createCodex(marker);
+    await runCauseEffect(service.updateAgent({ agentId: agent.id, provider: "grok", model: GROK_MODEL, backupModels }));
+    const since = events.length;
+    const receipt = await runCauseEffect(service.sendMessage({ agentId: agent.id, text: marker }));
+    const deliveryId = receipt.deliveries[0]?.id;
+    assert.ok(deliveryId, "The message has a delivery.");
+    const held = () => service.getRuntimeSnapshot().usageLimits?.some((limit) => limit.agentId === agent.id) === true;
+    const status = await waitFor(`${marker} to end or wait`, () => {
+      const value = mailbox.getDelivery(deliveryId)?.delivery.status;
+      return value === "completed" || value === "failed" || (value === "queued" && held()) ? value : null;
+    });
+    const outcome = {
+      status,
+      held: held(),
+      provider: agentOf(agent.id).provider,
+      errors: errorsFor(agent.id, since).length,
+    };
+    if (status === "queued") await runCauseEffect(service.cancelQueuedMessage(agent.id, deliveryId));
+    return outcome;
+  };
+
+  await check("a Grok usage limit holds the message, and a spent Grok balance does not", async () => {
+    const outcomes = [];
+    for (const marker of ["case:grok-limit-429", "case:grok-limit-402", "case:grok-balance"])
+      outcomes.push(await refusedByGrok(marker, { automatic: false, order: [] }));
+    const waits = { status: "queued", held: true, provider: "grok", errors: 0 };
+    assert.deepEqual(outcomes, [waits, waits, { status: "failed", held: false, provider: "grok", errors: 1 }]);
+    return outcomes;
+  });
+
+  await check("a Grok usage limit moves the message to the automatic backup", async () => {
+    const outcome = await refusedByGrok("case:grok-limit-429", automaticBackups);
+    assert.deepEqual(outcome, { status: "completed", held: false, provider: "claude", errors: 0 });
+    return outcome;
+  });
+
   await check("a backup that does not answer before the turn passes the message to the next backup", async () => {
     await restart();
     writeFileSync(grokControl, "hang");
@@ -4858,6 +4947,98 @@ try {
     assert.equal(agentOf(lead.id).provider, "codex", "The agent is on its backup.");
     refuseModelSwitch([]);
     return { whileDown, recovered: recovered.state };
+  });
+
+  const deleteAgentsWithWaitingWork = async () => {
+    for (const { id } of service.listAgents())
+      if (service.listQueue(id).deliveries.some(({ status }) => status === "queued"))
+        await runCauseEffect(service.deleteAgent(id));
+  };
+  const signedOutAgent = async (name: string, automatic: boolean) => {
+    failing([]);
+    await deleteAgentsWithWaitingWork();
+    await restart();
+    await createCodex(`${name} Lead`);
+    const callTool = codexTools;
+    assert.ok(callTool, "The Codex agent ran a turn.");
+    const agent = await withBackup(name);
+    await runCauseEffect(
+      service.updateAgent({
+        agentId: agent.id,
+        backupModels: { automatic, order: [{ provider: "codex", model: CODEX_MODEL }] },
+      }),
+    );
+    await setClaudeSignedOut(true);
+    const since = events.length;
+    const sent = await callTool("send_message", {
+      recipientAgentIds: [agent.id],
+      text: `${name} work`,
+      expectsReply: false,
+    });
+    const receipt = sent.deliveries[0];
+    assert.ok(receipt, "The message has a delivery.");
+    const deliveryId = receipt.id;
+    const status = () => mailbox.getDelivery(deliveryId)?.delivery.status;
+    const listed = async () => {
+      const { agents } = await callTool("list_agents", {});
+      const row = agents.find(({ id }) => id === agent.id);
+      assert.ok(row, "list_agents shows the agent.");
+      return row;
+    };
+    return { agent, since, receipt, status, listed };
+  };
+
+  await check("a message that waits for a sign-in starts on the automatic backup", async () => {
+    const { agent, since, receipt, status } = await signedOutAgent("SignedOutMover", true);
+    assert.equal(receipt.queuedBecause, undefined, "The sender gets no wait reason, because the backup takes over.");
+    await waitFor("the message to run on the backup", () => status() === "completed");
+    const moved = agentOf(agent.id);
+    assert.equal(moved.provider, "codex", "The agent is on its backup.");
+    assert.ok(!signInNotices.includes(agent.id), "No notice says that the message waits for a sign-in.");
+    assert.equal(moved.usageLimitReturn?.model, PRIMARY, "The agent keeps its own model for the return.");
+    assert.equal(moved.usageLimitReturn?.cause, "provider-error");
+    const reasons = switchErrorsFor(agent.id, since).map((event) =>
+      event.type === "model-switch-error" ? event.reason : "",
+    );
+    assert.equal(reasons.length, 1, "The user sees one switch.");
+    assert.ok(reasons[0], "The switch names the missing sign-in.");
+    const notes = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["provider-error"]);
+    assert.equal(notes.length, 1, "The chat shows one switch note.");
+
+    await setClaudeSignedOut(false);
+    await waitFor("the agent to go back after the sign-in", () => agentOf(agent.id).provider === "claude");
+    assert.equal(agentOf(agent.id).model, PRIMARY, "The agent is on its own model again.");
+    assert.equal(agentOf(agent.id).usageLimitReturn ?? null, null);
+    return { reasons, notes };
+  });
+
+  await check("a message that waits for a sign-in tells the sender why when no backup may take over", async () => {
+    const { agent, since, receipt, status, listed } = await signedOutAgent("SignedOutAsker", false);
+    assert.equal(receipt.queuedBecause, "sign-in");
+    assert.equal(signInNotices.filter((id) => id === agent.id).length, 1, "One notice says that the message waits.");
+    const row = await listed();
+    assert.equal(row.status, "queued");
+    assert.equal(row.queuedBecause, "sign-in");
+    assert.equal(status(), "queued", "With Ask before switching, the message waits.");
+    assert.equal(agentOf(agent.id).provider, "claude", "The agent stays on its own model.");
+    assert.deepEqual(switchErrorsFor(agent.id, since), [], "No switch shows.");
+
+    await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels: { automatic: true, order: [] } }));
+    assert.equal(status(), "queued", "With no ready backup, the message waits.");
+    assert.equal((await listed()).queuedBecause, "sign-in");
+
+    await runCauseEffect(
+      service.updateAgent({
+        agentId: agent.id,
+        backupModels: { automatic: true, order: [{ provider: "codex", model: CODEX_MODEL }] },
+      }),
+    );
+    await waitFor("the new backup to run the waiting message", () => status() === "completed");
+    assert.equal(agentOf(agent.id).provider, "codex", "The new backup takes the waiting message.");
+    assert.equal((await listed()).queuedBecause, undefined);
+    await setClaudeSignedOut(false);
+    await restart();
+    return { note: receipt.note };
   });
 
   report.passed = true;

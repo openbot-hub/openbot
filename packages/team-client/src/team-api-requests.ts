@@ -15,7 +15,9 @@ import {
   type AgentTaskWindow,
   type ApplyAgentImportInput,
   type ApplyInstanceTransferInput,
+  type ArchiveAgentTasksInput,
   type ArchivedAgentMemory,
+  type ArchivedAgentTaskIds,
   type ArchivedAgentTasksPage,
   type AttachmentSummary,
   BROWSER_SECRET_RESPONSE_PATH,
@@ -51,6 +53,7 @@ import {
   isAgentTasksSnapshot,
   isAgentTaskWindow,
   isArchivedAgentMemory,
+  isArchivedAgentTaskIds,
   isArchivedAgentTasksPage,
   isAttachmentSummary,
   isConversationSnapshot,
@@ -120,6 +123,7 @@ import { AGENT_THREAD_PAGES_ROUTES } from "@openbot/contracts/team-protocol/agen
 import { AGENT_THREAD_READS_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-reads-v1";
 import { AGENT_THREAD_REPLIES_ROUTES } from "@openbot/contracts/team-protocol/agent-thread-replies-v1";
 import { AGENT_THREAD_UNREAD_ROUTE } from "@openbot/contracts/team-protocol/agent-thread-unread-v1";
+import { AGENT_THREADS_ARCHIVE_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import { AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import {
   ATTENTION_QUEUE_ROUTES,
@@ -136,6 +140,7 @@ import {
   GEMINI_LIVE_VOICE_ROUTES,
   type GeminiLiveVoiceAskRequest,
   type GeminiLiveVoiceSessionResponse,
+  type GeminiLiveVoiceStartRequest,
   type GeminiLiveVoiceStatus,
 } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import {
@@ -352,10 +357,10 @@ export const setGeminiLiveVoiceKey = Effect.fn("TeamClient.setGeminiLiveVoiceKey
 
 export const startGeminiLiveVoice = Effect.fn("TeamClient.startGeminiLiveVoice")(function* (
   request: TeamApiRequest,
-  agentId: string,
+  input: GeminiLiveVoiceStartRequest,
 ): Effect.fn.Return<GeminiLiveVoiceSessionResponse, TeamRequestError> {
   return yield* teamCall(() =>
-    request("POST", GEMINI_LIVE_VOICE_ROUTES.start, decodeGeminiLiveVoiceSession, { agentId }),
+    request("POST", GEMINI_LIVE_VOICE_ROUTES.start, decodeGeminiLiveVoiceSession, { ...input }),
   );
 });
 
@@ -386,6 +391,7 @@ const decodeTaskConversation = guardedDecoder(isConversationSnapshot, "task conv
 const decodeTaskPage = guardedDecoder(isAgentTaskPage, "thread page response");
 const decodeTaskWindow = guardedDecoder(isAgentTaskWindow, "thread part response");
 const decodeTaskReceipt = guardedDecoder(isQueuedMessageReceipt, "task message receipt");
+const decodeArchivedTaskIds = guardedDecoder(isArchivedAgentTaskIds, "thread archive response");
 const decodeArchivedTasks = guardedDecoder(isArchivedAgentTasksPage, "archived threads response");
 
 export const listAgentTasks = Effect.fn("TeamClient.listAgentTasks")(function* (
@@ -575,6 +581,15 @@ export const renameAgentThread = Effect.fn("TeamClient.renameAgentThread")(funct
 ): Effect.fn.Return<void, TeamRequestError> {
   return yield* teamCall(() =>
     request("POST", AGENT_THREADS_ROUTES.rename, ignoreResponse, { agentId, taskId, title }),
+  );
+});
+
+export const archiveAgentThreads = Effect.fn("TeamClient.archiveAgentThreads")(function* (
+  request: TeamApiRequest,
+  { agentId, taskIds }: ArchiveAgentTasksInput,
+): Effect.fn.Return<ArchivedAgentTaskIds, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", AGENT_THREADS_ARCHIVE_ROUTES.archive, decodeArchivedTaskIds, { agentId, taskIds }),
   );
 });
 

@@ -9,6 +9,7 @@ import {
   type QueueSnapshot,
 } from "@openbot/contracts/ipc";
 import { markdownPreviewSource, markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
+import type { ChannelLimitWait } from "@openbot/team-client/channel-limit-waits";
 import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import {
   type AwaitingReplyItem,
@@ -325,17 +326,19 @@ export interface ChannelAwaitingInput {
   tasks: readonly ChannelTask[];
   agents: readonly AgentProfile[];
   name: (agentId: string | null) => string;
+  limitWaits: readonly ChannelLimitWait[];
 }
 
 export function channelAwaitingReplies(input: ChannelAwaitingInput): AwaitingReplyItem[] {
   const { t } = currentText();
   const waiting = new Map(input.tasks.filter((task) => task.state === "waiting").map((task) => [task.id, task]));
-  return input.tasks.flatMap((task) => {
+  return input.tasks.flatMap((task): AwaitingReplyItem[] => {
     const parent = task.parentTaskId ? waiting.get(task.parentTaskId) : undefined;
     if (!parent) return [];
     const state = channelTaskState(task.state);
     const finished = state === "replied" || state === "failed";
     if (!state || (finished && parent.seenDependencies?.includes(task.id))) return [];
+    const limit = input.limitWaits.find((wait) => wait.taskId === task.id && wait.agentId === task.ownerAgentId);
     return [
       {
         id: task.id,
@@ -343,6 +346,7 @@ export function channelAwaitingReplies(input: ChannelAwaitingInput): AwaitingRep
         name: input.name(task.ownerAgentId),
         state,
         preview: previewText(task.instruction, input.agents),
+        ...(limit ? { wait: { kind: "limited", resetsAt: limit.resetsAt } } : {}),
         ...(state === "replied" && parent.ownerAgentId
           ? { detail: t("chat.awaiting.readsNext", { name: input.name(parent.ownerAgentId) }) }
           : {}),

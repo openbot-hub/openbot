@@ -97,6 +97,10 @@ export const messages = {
     "Сжатие этого чата заняло слишком много времени, поэтому OpenBot остановил его. Чат не изменился. Ожидающие сообщения теперь отправляются агенту.",
   "error.backend.providerModelAtCapacity":
     "Модель перегружена. Провайдер повторит попытку через несколько минут. Чтобы продолжить сейчас, остановите ход и выберите другую модель.",
+  "error.backend.providerModelRerouted":
+    "OpenAI ответил с помощью {toModel} вместо {fromModel}. Настройки агента не изменились.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI ответил с помощью {toModel} вместо {fromModel}, так как отметил этот аккаунт из-за возможной киберактивности высокого риска. Чтобы снова использовать выбранную модель, подтвердите аккаунт в OpenAI.",
   "error.backend.providerRetrying":
     "Провайдер не выполнил этот запрос {attempts} раза и пробует снова. Если агент не продолжит, остановите ход.",
   "error.backend.providerRetryingNetwork":
@@ -155,6 +159,8 @@ export const messages = {
   "error.backend.channelTaskStopped": "Остановлено. Продолжите или переназначьте эту задачу.",
   "error.backend.channelSteerUnconfirmed":
     "Агент не подтвердил, что получил ваше новое сообщение. Проверьте его последний ответ, затем продолжите или переназначьте эту задачу.",
+  "error.backend.channelTaskUnconfirmed":
+    "У предыдущего запуска нет подтверждённого результата. Проверьте его работу, прежде чем продолжить.",
   "error.backend.channelRoutingUnreadable": "Ведущий не смог распределить это сообщение. Назначьте его участнику.",
   "error.backend.channelRoutingFailed": "Не удалось выполнить маршрутизацию. Выберите участника или повторите попытку.",
   "error.backend.channelLeadTimedOut": "Ведущий канала не ответил вовремя. Выберите участника или повторите попытку.",
@@ -411,6 +417,8 @@ export const messages = {
     "Этот сервер выполняет вход только по адресу {url}. Измените URL на этот адрес, затем войдите снова.",
   "error.backend.mcpSignInCancelled": "Вход отменён.",
   "error.backend.mcpSignInTimedOut": "Вход в браузере не был завершён.",
+  "error.backend.mcpSignInReturnTaken":
+    "Другая программа на этом компьютере блокирует возврат со страницы входа. Закройте другие копии OpenBot, перезапустите OpenBot и войдите снова. Также можно войти через приложение OpenBot на телефоне или на openbot.run/app.",
   "error.backend.mcpSignInRefused": "Страница входа отказала в доступе. Войдите снова.",
   "error.backend.mcpSignInResponseTimedOut": "Ответ на вход не пришёл вовремя.",
   "error.backend.mcpSignInMetadataUnreadable":
@@ -639,6 +647,11 @@ export const messages = {
   "error.backend.browserInputProtected": "Ввод в браузере защищён во время аутентификации.",
   "error.backend.browserScreenshotViewportCut":
     "Снимок экрана не смог показать всю эмулированную область просмотра, потому что размер окна браузера изменился во время съёмки. Сделайте снимок экрана ещё раз.",
+  "error.backend.browserTypingValueRefused":
+    "Поле не приняло текст и сохранило своё значение. Используйте формат {format}.",
+  "error.backend.browserTypingReadOnly": "Поле доступно только для чтения и сохранило своё значение.",
+  "error.backend.browserTypingValueChanged":
+    "Страница изменила значение после ввода. Прочитайте значение поля, прежде чем продолжить.",
   "error.backend.mcpServerHttpCredentials": "Сервер ответил: {status}. Проверьте API-ключ или другие учётные данные.",
   "error.backend.mcpServerHttpUrl":
     "Сервер ответил {status}. Проверьте URL. Ссылка могла быть неверной, устаревшей или удалённой.",

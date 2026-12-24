@@ -87,6 +87,9 @@ export const messages = {
     "การบีบอัดแชทนี้หมดเวลา OpenBot จึงหยุดการบีบอัด แชทไม่มีการเปลี่ยนแปลง ข้อความที่รออยู่จะส่งถึงเอเจนต์ทันที",
   "error.backend.providerModelAtCapacity":
     "โมเดลใช้งานเต็มความจุ ผู้ให้บริการจะลองอีกครั้งในอีกไม่กี่นาที หากต้องการทำต่อทันที ให้หยุดรอบนี้แล้วเลือกโมเดลอื่น",
+  "error.backend.providerModelRerouted": "OpenAI ตอบด้วย {toModel} แทน {fromModel} การตั้งค่าของเอเจนต์ไม่ได้เปลี่ยน",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI ตอบด้วย {toModel} แทน {fromModel} เพราะระบุว่าบัญชีนี้อาจมีกิจกรรมไซเบอร์ที่มีความเสี่ยงสูง หากต้องการใช้โมเดลที่เลือกอีกครั้ง ให้ยืนยันบัญชีกับ OpenAI",
   "error.backend.providerRetrying": "ผู้ให้บริการทำคำขอนี้ไม่สำเร็จ {attempts} ครั้งและกำลังลองอีกครั้ง หากเอเจนต์ไม่ทำต่อ ให้หยุดรอบนี้",
   "error.backend.providerRetryingNetwork":
     "ผู้ให้บริการทำคำขอนี้ไม่สำเร็จ {attempts} ครั้งและกำลังลองอีกครั้ง ครั้งล่าสุด การเชื่อมต่อกับผู้ให้บริการล้มเหลว หากเอเจนต์ไม่ทำต่อ ให้หยุดรอบนี้",
@@ -133,6 +136,7 @@ export const messages = {
   "error.backend.channelTaskStopped": "หยุดแล้ว ทำต่อหรือมอบหมายงานนี้ใหม่",
   "error.backend.channelSteerUnconfirmed":
     "เอเจนต์ไม่ได้ยืนยันว่าได้รับข้อความใหม่ของคุณ ตรวจสอบคำตอบล่าสุดของเอเจนต์ แล้วดำเนินการต่อหรือมอบหมายงานนี้ใหม่",
+  "error.backend.channelTaskUnconfirmed": "การทำงานรอบก่อนไม่มีผลลัพธ์ที่ยืนยันแล้ว ตรวจสอบงานก่อนทำต่อ",
   "error.backend.channelRoutingUnreadable": "หัวหน้าช่องกำหนดเส้นทางข้อความนี้ไม่ได้ มอบหมายให้สมาชิกใหม่",
   "error.backend.channelRoutingFailed": "การกำหนดเส้นทางล้มเหลว เลือกสมาชิกหรือลองอีกครั้ง",
   "error.backend.channelLeadTimedOut": "หัวหน้าช่องไม่ตอบภายในเวลาที่กำหนด เลือกสมาชิกหรือลองอีกครั้ง",
@@ -358,6 +362,8 @@ export const messages = {
   "error.backend.mcpSignInOtherAddress": "เซิร์ฟเวอร์นี้ลงชื่อเข้าใช้ได้ที่ {url} เท่านั้น เปลี่ยน URL เป็นที่อยู่นี้ แล้วลงชื่อเข้าใช้อีกครั้ง",
   "error.backend.mcpSignInCancelled": "การลงชื่อเข้าใช้ถูกยกเลิก",
   "error.backend.mcpSignInTimedOut": "การลงชื่อเข้าใช้ในเบราว์เซอร์ยังไม่เสร็จ",
+  "error.backend.mcpSignInReturnTaken":
+    "โปรแกรมอื่นในคอมพิวเตอร์นี้บล็อกการกลับจากหน้าลงชื่อเข้าใช้ ปิด OpenBot อื่นที่เปิดอยู่ เริ่ม OpenBot ใหม่ แล้วลงชื่อเข้าใช้อีกครั้ง คุณยังลงชื่อเข้าใช้จากแอป OpenBot บนโทรศัพท์หรือ openbot.run/app ได้ด้วย",
   "error.backend.mcpSignInRefused": "หน้าลงชื่อเข้าใช้ปฏิเสธการเข้าถึง ลงชื่อเข้าใช้อีกครั้ง",
   "error.backend.mcpSignInResponseTimedOut": "การตอบกลับของการลงชื่อเข้าใช้มาไม่ทันเวลา",
   "error.backend.mcpSignInMetadataUnreadable":
@@ -590,6 +596,9 @@ export const messages = {
     "ช่องนี้ถูกซ่อนอยู่ จึงไม่ได้พิมพ์สิ่งใด คลิกตัวควบคุมที่แสดงช่องนี้ เช่น แถวหรือปุ่มรอบช่อง ถ่ายสแนปช็อตใหม่ แล้วพิมพ์อีกครั้ง",
   "error.backend.browserTypingTargetNotFocusable":
     "ช่องนี้รับโฟกัสไม่ได้ในขณะนี้ จึงไม่ได้พิมพ์สิ่งใด ช่องอาจถูกปิดใช้งานหรืออยู่หลังกล่องโต้ตอบที่เปิดอยู่ ถ่ายสแนปช็อตใหม่",
+  "error.backend.browserTypingValueRefused": "ช่องไม่รับข้อความนี้และยังคงค่าเดิม ใช้รูปแบบ {format}",
+  "error.backend.browserTypingReadOnly": "ช่องนี้อ่านได้อย่างเดียวและยังคงค่าเดิม",
+  "error.backend.browserTypingValueChanged": "หน้าเว็บเปลี่ยนค่าหลังจากป้อนแล้ว อ่านค่าของช่องก่อนดำเนินการต่อ",
   "error.backend.browserTargetNoMatch":
     "ไม่มีองค์ประกอบที่ตรงกับ {target} หากองค์ประกอบถูกซ่อนอยู่ ให้คลิกตัวควบคุมที่แสดงองค์ประกอบนั้นก่อน",
   "error.backend.mcpServerHttpCredentials": "เซิร์ฟเวอร์ตอบ {status} ตรวจสอบคีย์ API หรือข้อมูลรับรองอื่น",

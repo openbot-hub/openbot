@@ -362,7 +362,8 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     displayName: "Pi",
     cliName: "Pi CLI",
     onboardingDescription: "Included with OpenBot",
-    signInMessage: "Use /login in Pi on the host computer. Close Pi when sign-in is complete.",
+    signInMessage:
+      "Pi has no model yet. Open Providers (Server settings > Providers on a server), open “Custom provider”, click “Add” and set “Runs on” to Pi. On a server, an owner or admin does this in the desktop or web app. You can also use /login in Pi on the host computer. Close Pi when sign-in is complete.",
     installGuideLink: null,
     defaultModel: "",
     legacyModelPrefix: null,
@@ -634,6 +635,12 @@ export function poolsProviderAccounts(provider: AgentProviderRef): boolean {
   return !isOneOf(UNPOOLED_ACCOUNT_PROVIDERS, provider);
 }
 
+export const TOOLLESS_REFUSED_PROVIDERS = ["muse"] as const satisfies readonly AgentProviderId[];
+
+export function providerRunsToolless(provider: AgentProviderRef): boolean {
+  return !isOneOf(TOOLLESS_REFUSED_PROVIDERS, provider);
+}
+
 export const KEY_ONLY_PROVIDERS = ["inception", "deepseek", "openrouter"] as const satisfies readonly AgentProviderId[];
 export type KeyOnlyProviderId = (typeof KEY_ONLY_PROVIDERS)[number];
 
@@ -658,6 +665,10 @@ export function pasteCodeSignInSupported(platform: string): boolean {
 
 export function browserAddressPasteSupported(provider: AgentProviderId, platform: string): boolean {
   return provider === "antigravity" && platform !== "win32";
+}
+
+export function codeSignInFromAddressPaste(provider: AgentProviderId, platform: string): boolean {
+  return provider === "antigravity" && platform === "darwin";
 }
 
 export function browserSignInOnThisComputer(provider: AgentProviderId, platform: string): boolean {
@@ -741,12 +752,14 @@ export function isFreeOpencodeModelName(name: string): boolean {
 
 const FREE_TIER_MODEL_IDS = new Set(["opencode/big-pickle"]);
 
-export const OPENCODE_DEFAULT_FREE_MODEL: AgentModelId = "opencode/beam-free";
+export const OPENCODE_DEFAULT_FREE_MODEL: AgentModelId = "opencode/deepseek-v4.1-flash-free";
 
 export const OPENCODE_RECOMMENDED_FREE_MODELS: readonly AgentModelId[] = [
   OPENCODE_DEFAULT_FREE_MODEL,
+  "opencode/hy4-flash-free",
+  "opencode/muse-ember-1.1-free",
+  "opencode/mimo-v2.6-flash-free",
   "opencode/big-pickle",
-  "opencode/glm-5.3-flash-free",
 ];
 
 export function isFreeOpencodeModel(id: string, name: string): boolean {

@@ -96,6 +96,10 @@ export const messages = {
     "이 채팅의 압축 시간이 너무 오래 걸려 OpenBot이 중지했습니다. 채팅은 변경되지 않았습니다. 대기 중인 메시지가 이제 에이전트로 전송됩니다.",
   "error.backend.providerModelAtCapacity":
     "모델 용량이 가득 찼습니다. 제공업체가 몇 분 후에 다시 시도합니다. 지금 계속하려면 턴을 중지하고 다른 모델을 선택하세요.",
+  "error.backend.providerModelRerouted":
+    "OpenAI가 {fromModel} 대신 {toModel}(으)로 답했어요. 에이전트 설정은 바뀌지 않았어요.",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI가 이 계정에서 위험도가 높은 사이버 활동 가능성을 감지해서 {fromModel} 대신 {toModel}(으)로 답했어요. 선택한 모델을 다시 사용하려면 OpenAI에서 계정을 인증하세요.",
   "error.backend.providerRetrying":
     "제공자가 이 요청에 {attempts}번 실패해서 다시 시도하고 있어요. 에이전트가 계속하지 않으면 턴을 중지하세요.",
   "error.backend.providerRetryingNetwork":
@@ -151,6 +155,8 @@ export const messages = {
   "error.backend.channelTaskStopped": "중지됨. 이 작업을 계속하거나 다시 배정하세요.",
   "error.backend.channelSteerUnconfirmed":
     "에이전트가 새 메시지를 받았는지 확인하지 않았습니다. 마지막 답변을 확인한 다음 이 작업을 계속하거나 다시 배정하세요.",
+  "error.backend.channelTaskUnconfirmed":
+    "이전 실행의 결과가 확인되지 않았어요. 다시 시작하기 전에 작업 내용을 확인하세요.",
   "error.backend.channelRoutingUnreadable": "리더가 이 메시지를 배정하지 못했어요. 멤버에게 다시 배정하세요.",
   "error.backend.channelRoutingFailed": "라우팅에 실패했어요. 멤버를 선택하거나 다시 시도해 주세요.",
   "error.backend.channelLeadTimedOut": "채널 리더가 제시간에 답하지 않았어요. 멤버를 선택하거나 다시 시도해 주세요.",
@@ -398,6 +404,8 @@ export const messages = {
     "이 서버는 {url}에서만 로그인할 수 있습니다. URL을 이 주소로 바꾼 다음 다시 로그인하세요.",
   "error.backend.mcpSignInCancelled": "로그인이 취소되었어요.",
   "error.backend.mcpSignInTimedOut": "브라우저에서 로그인을 마치지 않았어요.",
+  "error.backend.mcpSignInReturnTaken":
+    "이 컴퓨터의 다른 프로그램이 로그인 페이지에서 돌아오는 것을 차단합니다. 다른 OpenBot을 닫고 OpenBot을 다시 시작한 다음 다시 로그인하세요. OpenBot 휴대폰 앱이나 openbot.run/app에서도 로그인할 수 있습니다.",
   "error.backend.mcpSignInRefused": "로그인 페이지에서 접근을 거부했어요. 다시 로그인하세요.",
   "error.backend.mcpSignInResponseTimedOut": "로그인 응답이 제시간에 도착하지 않았어요.",
   "error.backend.mcpSignInMetadataUnreadable":
@@ -617,6 +625,11 @@ export const messages = {
   "error.backend.browserInputProtected": "인증 중에는 브라우저 입력이 보호돼요.",
   "error.backend.browserScreenshotViewportCut":
     "캡처 중에 브라우저 보기 크기가 바뀌어서 스크린샷에 에뮬레이션된 뷰포트 전체를 표시하지 못했어요. 스크린샷을 다시 찍어 주세요.",
+  "error.backend.browserTypingValueRefused":
+    "필드가 텍스트를 받아들이지 않아 값이 그대로입니다. {format} 형식을 사용하세요.",
+  "error.backend.browserTypingReadOnly": "필드가 읽기 전용이라 값이 그대로입니다.",
+  "error.backend.browserTypingValueChanged":
+    "값을 입력한 후 페이지가 값을 변경했습니다. 계속하기 전에 필드 값을 확인하세요.",
   "error.backend.mcpServerHttpCredentials": "서버가 {status}(으)로 응답했어요. API 키나 다른 자격 증명을 확인하세요.",
   "error.backend.mcpServerHttpUrl":
     "서버가 {status}(으)로 응답했어요. URL을 확인하세요. 링크가 잘못되었거나 만료되었거나 삭제되었을 수 있어요.",

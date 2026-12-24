@@ -1710,6 +1710,7 @@ declare global {
   interface DocumentEventMap {
     "story:live-call-rows": CustomEvent<LiveCallRow[]>;
     "story:live-call-thread": CustomEvent<boolean>;
+    "story:thread-question": CustomEvent<ThreadQuestionStep>;
   }
 }
 
@@ -1841,6 +1842,38 @@ function LiveVoiceCallConversation(props: { args: Parameters<typeof Conversation
     />
   );
 }
+
+type ConversationArgs = Parameters<typeof Conversation>[0];
+
+interface ThreadQuestionStep extends Partial<Pick<ConversationArgs, "prompt" | "promptUiBlock">> {
+  messages: NonNullable<ConversationThreads["conversation"]>["messages"];
+}
+
+function ThreadQuestionConversation(props: { args: ConversationArgs }) {
+  const [step, setStep] = createSignal<ThreadQuestionStep>({ messages: [] });
+  const showStep = (event: CustomEvent<ThreadQuestionStep>) => setStep(event.detail);
+  document.addEventListener("story:thread-question", showStep);
+  onCleanup(() => document.removeEventListener("story:thread-question", showStep));
+  const threads = createMemo((): ConversationThreads => {
+    const open: AgentTask = { ...liveCallThread, state: "running", activeTurnId: "thread-turn" };
+    const { agentId, threadId, activeTurnId } = open;
+    return {
+      ...liveCallThreads(true, () => undefined),
+      open,
+      tasks: [open],
+      conversation: { agentId, threadId, activeTurnId, revision: 1, messages: step().messages },
+    };
+  });
+  return (
+    <MockedConversation
+      args={{ ...props.args, threads: threads(), prompt: step().prompt, promptUiBlock: step().promptUiBlock }}
+    />
+  );
+}
+
+export const QuestionInThread: Story = {
+  render: (storyArgs) => <ThreadQuestionConversation args={storyArgs} />,
+};
 
 const liveVoiceCallArgs: Partial<Parameters<typeof Conversation>[0]> = {
   presence: { ...STORY_PRESENCE, serverId: null },
