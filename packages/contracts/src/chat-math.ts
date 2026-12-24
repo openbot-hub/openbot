@@ -9,6 +9,8 @@ const DISPLAY_DELIMITERS = [
   ["\\[", "\\]"],
 ] as const;
 
+const SENTENCE_AFTER_AMOUNT = /^(?:[,.;:!?…)"'’”»*]+\s|[，。、；：！？）–—]|\/\p{L}|\][^[\]]+$)/u;
+
 export function chatMathStart(source: string): number | undefined {
   const index = source.search(/\$|\\[([]/u);
   return index === -1 ? undefined : index;
@@ -32,8 +34,10 @@ export function inlineChatMath(source: string): ChatMath | null {
     if (character !== "$") continue;
     const before = source[index - 1] ?? "";
     const after = source[index + 1] ?? "";
-    if (/\s/u.test(before) || /\w/u.test(after)) return null;
-    return { raw: source.slice(0, index + 1), tex: source.slice(1, index), display: false };
+    if (/\s/u.test(before) || /\d/u.test(after)) return null;
+    const tex = source.slice(1, index);
+    if (!tex.includes("\\") && (/\w/u.test(after) || SENTENCE_AFTER_AMOUNT.test(tex))) return null;
+    return { raw: source.slice(0, index + 1), tex, display: false };
   }
   return null;
 }
