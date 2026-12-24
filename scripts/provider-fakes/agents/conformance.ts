@@ -128,7 +128,7 @@ function promptText(params: AcpParams): string {
   return (params.prompt ?? []).map((block) => block.text ?? "").join("");
 }
 
-async function useTool(sessionId: string, peer: AcpPeer): Promise<string> {
+async function useTool(sessionId: string, peer: AcpPeer) {
   const toolCallId = `tool-${Date.now()}`;
   peer.update(sessionId, { sessionUpdate: "tool_call", toolCallId, title: "send_message", status: "pending" });
   if (autoMode && !asksClient.has(sessionId)) {
