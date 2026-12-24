@@ -3954,7 +3954,7 @@ async function run() {
     );
 
     await step(
-      "quotes: a reply to the owner's own message keeps its quote, a reply to an agent post does not (#31292)",
+      "quotes: a reply to the owner's own message keeps its quote, and only an agent post counts as OpenBot's (#31292)",
       async () => {
         const context = {
           me: { number: OWNER, lid: `${OWNER_LID}@lid` },
@@ -3963,7 +3963,7 @@ async function run() {
           rules: {
             ownNumber: true,
             contacts: new Map<string, string>([[FRIEND, "Friend"]]),
-            groups: new Set<string>(),
+            groups: new Set<string>([GROUP]),
             readOnly: new Set<string>(),
             everyMessage: new Set<string>(),
           },
@@ -3975,19 +3975,19 @@ async function run() {
         const quoteOf = async (input: Parameters<typeof message>[0]) => {
           const event = await whatsAppInbound(message(input), context);
           assert.equal(event?.type, "message", "A reply did not reach the agent.");
-          return event?.type === "message" ? (event.message.replyTo?.text ?? null) : null;
+          return event?.type === "message" ? (event.message.replyTo ?? null) : null;
         };
-        const lidEvent = await whatsAppInbound(
-          message({
-            chat: `${FRIEND}@s.whatsapp.net`,
-            text: "Is this still on?",
-            quotedId: "OWNER-LID",
-            quotedParticipant: `${OWNER_LID}@lid`,
-          }),
-          context,
+        const lidOwn = await quoteOf({
+          chat: `${FRIEND}@s.whatsapp.net`,
+          text: "Is this still on?",
+          quotedId: "OWNER-LID",
+          quotedParticipant: `${OWNER_LID}@lid`,
+        });
+        assert.equal(
+          lidOwn?.authorName,
+          OWNER,
+          "A quote of the owner's message under a LID did not name the owner's number.",
         );
-        const lidAuthor = lidEvent?.type === "message" ? (lidEvent.message.replyTo?.authorName ?? null) : null;
-        assert.equal(lidAuthor, OWNER, "A quote of the owner's message under a LID did not name the owner's number.");
         const selfChatOwn = await quoteOf({
           chat: OWNER_JID,
           fromMe: true,
@@ -3995,14 +3995,15 @@ async function run() {
           quotedId: "OWNER-FORWARD",
           quotedParticipant: OWNER_JID,
         });
-        assert.equal(selfChatOwn, "earlier", "A self-chat reply to the owner's message lost its quote.");
+        assert.equal(selfChatOwn?.text, "earlier", "A self-chat reply to the owner's message lost its quote.");
+        assert.equal(selfChatOwn?.ownPost, undefined, "The owner's own message counted as an OpenBot post.");
         const contactOwn = await quoteOf({
           chat: `${FRIEND}@s.whatsapp.net`,
           text: "Which call?",
           quotedId: "OWNER-TYPED",
           quotedParticipant: OWNER_JID,
         });
-        assert.equal(contactOwn, "earlier", "A contact's reply to the owner's message lost its quote.");
+        assert.equal(contactOwn?.text, "earlier", "A contact's reply to the owner's message lost its quote.");
         const agentPost = await quoteOf({
           chat: OWNER_JID,
           fromMe: true,
@@ -4010,8 +4011,21 @@ async function run() {
           quotedId: "AGENT-POST",
           quotedParticipant: OWNER_JID,
         });
-        assert.equal(agentPost, null, "A reply to an agent post repeated the post as a quote.");
-        return { selfChatOwn, contactOwn, agentPost, lidAuthor };
+        assert.equal(agentPost?.ownPost, true, "A quote of an agent post does not say that OpenBot posted it.");
+        const groupQuote = (quotedId: string) =>
+          quoteOf({
+            chat: GROUP,
+            participant: `${FRIEND}@s.whatsapp.net`,
+            text: `@${OWNER} what about this?`,
+            mentions: [OWNER_JID],
+            quotedId,
+            quotedParticipant: OWNER_JID,
+          });
+        const groupOwn = await groupQuote("OWNER-TYPED");
+        assert.equal(groupOwn?.text, "earlier", "A group reply to the owner's message lost its quote.");
+        const groupPost = await groupQuote("AGENT-POST");
+        assert.equal(groupPost, null, "A group reply to an agent post repeated the post as a quote.");
+        return { selfChatOwn, contactOwn, lidOwn, agentPost, groupOwn, groupPost };
       },
     );
 
