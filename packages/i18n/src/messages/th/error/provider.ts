@@ -336,6 +336,8 @@ export const messages = {
     "ผู้ให้บริการนี้ต้องใช้ IPv6 และ IPv6 ปิดอยู่บนคอมพิวเตอร์เครื่องนี้ เปิด IPv6 แล้วลองอีกครั้ง บน WSL ให้นำ ipv6.disable=1 ออกจาก .wslconfig แล้วรัน wsl --shutdown",
   "error.provider.windowsBlocked":
     "การตั้งค่าความปลอดภัยของ Windows เช่น Smart App Control หยุดไม่ให้ผู้ให้บริการนี้เริ่มทำงาน ใช้ผู้ให้บริการอื่น",
+  "error.provider.windowsBlockedStart":
+    "Windows หรือโปรแกรมความปลอดภัยในคอมพิวเตอร์ที่เรียกใช้ OpenBot อาจหยุดไม่ให้ {provider} เริ่มทำงาน เช่น Smart App Control หรือโปรแกรมป้องกันไวรัส ลองอีกครั้ง หากล้มเหลวอีก ให้ใช้ผู้ให้บริการอื่น",
   "error.provider.windowsBlockedUpdate":
     "Windows หรือโปรแกรมความปลอดภัยในคอมพิวเตอร์นี้ เช่น Smart App Control หรือโปรแกรมป้องกันไวรัส บล็อกไฟล์ของ {provider} เวอร์ชันใหม่ OpenBot ยังคงใช้เวอร์ชันปัจจุบัน",
   "error.provider.opencodeDatabaseNewer":

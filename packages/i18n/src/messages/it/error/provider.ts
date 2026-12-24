@@ -388,6 +388,8 @@ export const messages = {
     "Questo provider ha bisogno di IPv6, e IPv6 è disattivato su questo computer. Attiva IPv6, poi riprova. Su WSL, rimuovi ipv6.disable=1 da .wslconfig ed esegui wsl --shutdown.",
   "error.provider.windowsBlocked":
     "Le impostazioni di sicurezza di Windows, come Smart App Control, hanno impedito l'avvio di questo provider. Usa un altro provider.",
+  "error.provider.windowsBlockedStart":
+    "Windows o un programma di sicurezza del computer che esegue OpenBot potrebbe aver impedito l'avvio di {provider}, ad esempio Smart App Control o un antivirus. Riprova. Se non riesce di nuovo, usa un altro provider.",
   "error.provider.windowsBlockedUpdate":
     "Windows o un programma di sicurezza di questo computer, come Smart App Control o un antivirus, ha bloccato un file della nuova versione di {provider}. OpenBot continua a usare la versione attuale.",
   "error.provider.opencodeDatabaseNewer":

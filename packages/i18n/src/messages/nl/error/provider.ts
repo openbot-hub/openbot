@@ -376,6 +376,8 @@ export const messages = {
     "Deze aanbieder heeft IPv6 nodig, en IPv6 staat uit op deze computer. Zet IPv6 aan en probeer het opnieuw. Verwijder in WSL ipv6.disable=1 uit .wslconfig en voer wsl --shutdown uit.",
   "error.provider.windowsBlocked":
     "Windows-beveiligingsinstellingen, zoals Slim app-beheer, hebben het starten van deze provider verhinderd. Gebruik een andere provider.",
+  "error.provider.windowsBlockedStart":
+    "Windows of een beveiligingsprogramma op de computer waarop OpenBot draait, heeft mogelijk het starten van {provider} verhinderd, bijvoorbeeld Slim app-beheer of een antivirusprogramma. Probeer het opnieuw. Gebruik een andere provider als het weer mislukt.",
   "error.provider.windowsBlockedUpdate":
     "Windows of een beveiligingsprogramma op deze computer, zoals Slim app-beheer of een antivirusprogramma, heeft een bestand van de nieuwe versie van {provider} geblokkeerd. OpenBot blijft de huidige versie gebruiken.",
   "error.provider.opencodeDatabaseNewer":

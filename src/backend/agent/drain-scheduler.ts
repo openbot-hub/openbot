@@ -49,6 +49,7 @@ import { decodeTurnResponse } from "../protocol";
 import { ProviderSignInError } from "../provider-client-effects";
 import { isCompactCommand, isSlashCommand } from "../slash-command";
 import type { StoredStateFailure } from "../stored-state-effects";
+import { WindowsBlockedStartError } from "../windows-file-block";
 import { TimeoutError } from "../with-timeout";
 import { type automaticApiReference, referenceBlock } from "./api-reference";
 import type { ContextCompaction } from "./context-compaction";
@@ -1861,6 +1862,8 @@ export class DrainScheduler {
           }
           const sessionStartTimedOut = isRequestTimeout(error, "thread/start");
           const sessionOpenTimedOut = sessionStartTimedOut || error instanceof ProviderSessionOpenTimedOutError;
+          const windowsBlock = error instanceof WindowsBlockedStartError ? error : null;
+          const blockLog = windowsBlock ? { cause: this.#hooks.redactMcp(windowsBlock.startError.message) } : {};
           const sessionSetupFailed =
             delivery.sender.kind === "routine" &&
             error instanceof RetryableSessionSetupError &&
@@ -1869,6 +1872,7 @@ export class DrainScheduler {
             (providerStartFailed ||
               sessionOpenTimedOut ||
               sessionSetupFailed ||
+              (windowsBlock && !leavesMoveUp) ||
               (signInUnreachable && !leavesMoveUp)) &&
             !leavesSignedOutMoveUp &&
             recipient &&
@@ -1882,13 +1886,14 @@ export class DrainScheduler {
                 yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
               this.#mailboxSync.emitQueue(delivery.recipientAgentId);
               logger.warn(
-                sessionOpenTimedOut || sessionSetupFailed || signInUnreachable
+                sessionOpenTimedOut || sessionSetupFailed || signInUnreachable || windowsBlock
                   ? "A routine run waits for its provider to open a session."
                   : "A routine run waits for its provider to start.",
                 {
                   agentId: delivery.recipientAgentId,
                   provider,
                   reason: this.#hooks.redactMcp(error instanceof Error ? error.message : String(error)),
+                  ...blockLog,
                 },
               );
               return;
@@ -2025,7 +2030,7 @@ export class DrainScheduler {
               yield* this.#mailbox.restoreQueued(companion.id).pipe(toDeliveryStartFailed);
           }
           this.#mailboxSync.emitQueue(delivery.recipientAgentId);
-          yield* this.#answerFailedRequest(delivery.id, delivery.recipientAgentId);
+          yield* this.#answerFailedRequest(delivery.id, delivery.recipientAgentId, windowsBlock !== null);
           const blockedBackups =
             channelDelivery && (modelNotOffered || modelLimited || startTimedOut)
               ? this.#hooks.blockedBackups(delivery.recipientAgentId)
@@ -2042,6 +2047,7 @@ export class DrainScheduler {
             agentId: delivery.recipientAgentId,
             model: requestedModel,
             reason: detail,
+            ...blockLog,
           });
           const reported = this.#replyRetry.tried(delivery.id);
           this.#scheduleReplyRetry(delivery, error);
@@ -2105,12 +2111,14 @@ export class DrainScheduler {
     );
   }, Effect.uninterruptible);
 
-  #answerFailedRequest(deliveryId: string, agentId: string): Effect.Effect<void> {
+  #answerFailedRequest(deliveryId: string, agentId: string, temporary = false): Effect.Effect<void> {
     return this.#mailbox
       .answerFailedRequest(
         deliveryId,
         (taskId) => this.#tasks.threadId(taskId) !== null,
         (id) => this.#store.list().some((agent) => agent.id === id),
+        false,
+        temporary,
       )
       .pipe(
         Effect.match({
@@ -2592,7 +2600,8 @@ export class DrainScheduler {
   #startReason(recipient: AgentSummary | undefined, error: unknown): string | null {
     if (isCodexThreadInUse(error)) return sourceText("error.provider.codexThreadInUse");
     if (!recipient || !(error instanceof Error)) return null;
-    if (error instanceof ProviderSignInUnreachableError) return error.message;
+    if (error instanceof ProviderSignInUnreachableError || error instanceof WindowsBlockedStartError)
+      return error.message;
     const provider = providerForAgent(recipient);
     const statusText =
       this.#providers.status().providers?.find((status) => status.id === provider)?.message === error.message;
