@@ -4942,8 +4942,13 @@ export class OpenBotToolRouter {
       return this.#hooks.listAgents().filter((agent) => agent.id === agentId || members.has(agent.id));
     }
     const memberIds = this.#memberRequesters(agentId, turnId);
-    if (memberIds.every((personId) => this.#personCanAdminister(personId))) return null;
-    return this.#reachableAgents(agentId, memberIds);
+    if (!memberIds.every((personId) => this.#personCanAdminister(personId)))
+      return this.#reachableAgents(agentId, memberIds);
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    if (deliveries.length > 0 && deliveries.every(({ delivery }) => delivery.sender.kind === "user")) return null;
+    const agents = this.#hooks.listAgents();
+    const shared = new Set(agents.filter(({ id }) => this.#crmAgentVisibleToMembers(id)).map(({ id }) => id));
+    return shared.size === 0 ? null : agents.filter(({ id }) => id === agentId || shared.has(id));
   }
 
   #turnMemberAccess(agentId: string, turnId: string): WorkflowMemberAccess | null {

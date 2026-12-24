@@ -464,8 +464,8 @@ try {
     memberUsage.text,
   );
 
-  const usageCards = async () => {
-    const snapshot = await runCauseEffect(agents.readConversation(coordinator.id));
+  const usageCards = async (agentId = coordinator.id) => {
+    const snapshot = await runCauseEffect(agents.readConversation(agentId));
     return snapshot.messages.flatMap((message) => {
       const reading = usageReadingEvent(message);
       return reading ? [{ turnId: message.turnId, reading, text: message.text }] : [];
@@ -487,7 +487,34 @@ try {
   await callTool("read usage twice in one turn", coordinator.id, "read_usage", { __calls: 2 });
   const cardsAfterTwoReads = await usageCards();
   pass("two reads in one turn keep one card", cardsAfterTwoReads.length === 3, JSON.stringify(cardsAfterTwoReads));
+  const routineUsage = async () => {
+    const seen = toolLogs().length;
+    const routine = agents.createRoutine({
+      agentId: worker.id,
+      name: "Read usage",
+      instruction: `${CALL_MARK} <<ARGS${JSON.stringify({ __tool: "read_usage" })}ARGS>>`,
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "03:00" },
+    });
+    await runCauseEffect(agents.testRoutine({ agentId: worker.id, routineId: routine.id }));
+    const entry = await waitFor("the routine's read_usage result", () => toolLogs()[seen]);
+    await waitFor("the routine turn to end", () => idle(worker.id));
+    return entry.result?.contentItems.map((item) => item.text).join("\n") ?? "";
+  };
+  const sharedRoutine = await routineUsage();
+  pass(
+    "a routine of an agent that members can see gets no label and no account that those agents do not use",
+    sharedRoutine.includes('"percentLeft":62') &&
+      !sharedRoutine.includes("Team B") &&
+      !sharedRoutine.includes(second.id),
+    sharedRoutine,
+  );
   visibleToMembers = false;
+  const privateRoutine = await routineUsage();
+  pass("a routine on a host with no members reads every account", privateRoutine.includes("Team B"), privateRoutine);
+  const routineCards = await usageCards(worker.id);
+  pass("a routine posts no card", routineCards.length === 0, JSON.stringify(routineCards));
   const privateUsage = await callTool("read usage in a private chat", coordinator.id, "read_usage");
   const privateCard = (await usageCards()).at(-1);
   pass(

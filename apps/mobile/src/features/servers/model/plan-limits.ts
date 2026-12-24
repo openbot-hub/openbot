@@ -30,7 +30,7 @@ type Translate = MobileText["t"];
 
 const PLAN_LIMITS_REFRESH_MS = 5 * 60_000;
 
-export function usePlanLimits(serverId: string) {
+export function usePlanLimits(serverId: string, { poll = true }: { poll?: boolean } = {}) {
   const workspace = useMobileWorkspaceActions();
   const queryScope = useQueryScope();
   const { session } = useMobileSession();
@@ -45,10 +45,10 @@ export function usePlanLimits(serverId: string) {
     enabled: online,
     initialData: () => (account ? savedPlanLimits(account, serverId) : undefined),
     initialDataUpdatedAt: 0,
-    refetchInterval: PLAN_LIMITS_REFRESH_MS,
+    ...(poll ? { refetchInterval: PLAN_LIMITS_REFRESH_MS } : { staleTime: Number.POSITIVE_INFINITY }),
     retry: false,
   });
-  const reading = limits.dataUpdatedAt > 0 ? limits.data : undefined;
+  const reading = poll && limits.dataUpdatedAt > 0 ? limits.data : undefined;
   useEffect(() => {
     if (account && reading) savePlanLimits(account, serverId, reading);
   }, [account, serverId, reading]);

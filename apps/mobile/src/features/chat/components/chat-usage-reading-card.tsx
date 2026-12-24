@@ -11,7 +11,7 @@ import { useChatCardSurface } from "./chat-bubble-fill";
 export function ChatUsageReadingCard({ serverId, usage }: { serverId: string; usage: AccountUsage }) {
   const { t } = useText();
   const card = useChatCardSurface();
-  const { accounts } = usePlanLimits(serverId);
+  const { accounts } = usePlanLimits(serverId, { poll: false });
   const rows = useMemo(() => planLimitRows(usage), [usage]);
   return (
     <View className={`w-full max-w-[92%] gap-4 self-start rounded-[20px] ${card.fillClass} p-4`} style={card.style}>
