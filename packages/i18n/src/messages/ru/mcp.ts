@@ -10,7 +10,7 @@ export const messages = {
   "mcp.connect.useKey": "Использовать ключ API",
   "mcp.connect.useSignIn": "Войти через аккаунт",
   "mcp.connect.keyDescription":
-    "Вставьте учётные данные из своего аккаунта {name}. OpenBot подключится с ними и сохранит их на {host}.",
+    "Вставьте учётные данные для {name}. OpenBot подключится с ними и сохранит их на {host}.",
   "mcp.connect.thisComputer": "данном компьютере",
   "mcp.connect.noCredentialDescription":
     "{name} не запрашивает учётные данные. OpenBot один раз подключится, чтобы узнать, какие инструменты он предлагает.",

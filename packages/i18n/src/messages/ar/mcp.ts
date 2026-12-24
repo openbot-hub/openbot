@@ -9,7 +9,7 @@ export const messages = {
   "mcp.connect.getKey": "الحصول على مفتاح",
   "mcp.connect.useKey": "استخدام مفتاح API بدلًا من ذلك",
   "mcp.connect.useSignIn": "تسجيل الدخول بدلًا من ذلك",
-  "mcp.connect.keyDescription": "الصق بيانات اعتماد من حسابك في {name}. يتصل OpenBot بها ويحتفظ بها على {host}.",
+  "mcp.connect.keyDescription": "الصق بيانات اعتماد {name}. يتصل OpenBot بها ويحتفظ بها على {host}.",
   "mcp.connect.thisComputer": "هذا الحاسوب",
   "mcp.connect.noCredentialDescription":
     "لا يطلب {name} أي بيانات اعتماد. يتصل OpenBot مرة واحدة لمعرفة الأدوات التي يقدمها.",

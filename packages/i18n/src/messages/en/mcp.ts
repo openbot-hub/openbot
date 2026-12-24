@@ -8,8 +8,7 @@ export const messages = defineMessages("mcp", {
   "mcp.connect.getKey": "Get a key",
   "mcp.connect.useKey": "Use an API key instead",
   "mcp.connect.useSignIn": "Sign in instead",
-  "mcp.connect.keyDescription":
-    "Paste a credential from your {name} account. OpenBot connects with it and keeps it on {host}.",
+  "mcp.connect.keyDescription": "Paste the credential for {name}. OpenBot connects with it and keeps it on {host}.",
   "mcp.connect.thisComputer": "this computer",
   "mcp.connect.noCredentialDescription":
     "{name} asks for no credential. OpenBot connects once to see which tools it offers.",

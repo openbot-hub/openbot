@@ -10,7 +10,7 @@ export const messages = {
   "mcp.connect.useKey": "Użyj klucza API zamiast tego",
   "mcp.connect.useSignIn": "Zaloguj się zamiast tego",
   "mcp.connect.keyDescription":
-    "Wklej dane uwierzytelniające z konta {name}. OpenBot połączy się za ich pomocą i przechowa je na: {host}.",
+    "Wklej dane uwierzytelniające dla {name}. OpenBot połączy się za ich pomocą i przechowa je na: {host}.",
   "mcp.connect.thisComputer": "ten komputer",
   "mcp.connect.noCredentialDescription":
     "{name} nie wymaga danych uwierzytelniających. OpenBot połączy się raz, aby sprawdzić, jakie narzędzia oferuje.",
