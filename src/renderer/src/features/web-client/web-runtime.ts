@@ -19,6 +19,7 @@ import type {
   AgentColors,
   AgentEvent,
   AgentNotificationLevelsSnapshot,
+  AgentProviderId,
   AgentRuntimePrompt,
   AgentStatus,
   AgentVoiceChanges,
@@ -324,6 +325,12 @@ import {
   THREAD_MESSAGE_SEARCH_ROUTES,
 } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { USAGE_CREDITS_CAPABILITY, USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
+import {
+  decodeUsageRefreshResult,
+  USAGE_REFRESH_CAPABILITY,
+  USAGE_REFRESH_ROUTES,
+  type UsageRefreshResult,
+} from "@openbot/contracts/team-protocol/usage-refresh-v1";
 import type { TeamProtocolSupportV1 } from "@openbot/contracts/team-protocol/v1";
 import { TEAM_PROTOCOL_V2_MAX_FILE_BYTES, type TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 import {
@@ -619,6 +626,7 @@ export interface WebWorkspaceRuntime {
   status(): Promise<AgentStatus>;
   modelSources?: () => Promise<ProviderModelSourceEntry[]>;
   accountUsage?: () => Promise<AccountUsage>;
+  refreshUsage?: (provider: AgentProviderId) => Promise<UsageRefreshResult>;
   createAgent(input: CreateAgentInput): Promise<ClientAgentSummary>;
   duplicateAgent(agentId: string): Promise<DuplicateAgentResult>;
   updateAgent(input: UpdateAgentInput): Promise<void>;
@@ -2398,6 +2406,10 @@ export function createWebWorkspaceRuntime(
       ]);
       if (!isAccountUsage(value)) throw new Error(currentText().t("error.remote.invalidData"));
       return withUsageCredits({ limits: [...value.limits, ...accounts] }, credits);
+    },
+    async refreshUsage(provider) {
+      if (!capabilities.includes(USAGE_REFRESH_CAPABILITY)) return { failed: false };
+      return decodeUsageRefreshResult(await request("POST", USAGE_REFRESH_ROUTES.refresh, { provider }));
     },
     async createAgent(input) {
       if (input.firstRequest && !capabilities.includes(AGENT_FIRST_REQUEST_CAPABILITY))

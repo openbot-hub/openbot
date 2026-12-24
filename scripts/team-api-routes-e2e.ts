@@ -925,6 +925,7 @@ import {
 } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { UI_BLOCK_PREVIEW_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/ui-block-preview-edit-v1";
 import { USAGE_CREDITS_CAPABILITY, USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
+import { USAGE_REFRESH_CAPABILITY, USAGE_REFRESH_ROUTES } from "@openbot/contracts/team-protocol/usage-refresh-v1";
 import { USAGE_LIMIT_EVENT_CAPABILITY } from "@openbot/contracts/team-protocol/usage-limit-event-v1";
 import {
   TEAM_APP_VERSION_HEADER,
@@ -2494,6 +2495,10 @@ const fakeAgents: TeamApiAgents = {
         ...moneyUsageLimits,
       ],
     }),
+  refreshUsage: (provider) => {
+    record("refreshUsage", provider);
+    return Effect.succeed({ failed: provider === "claude" });
+  },
   getAnalytics: unused("getAnalytics"),
   getHostAnalytics: unused("getHostAnalytics"),
   getMemberMessageStats: (senderIds) => {
@@ -21425,6 +21430,40 @@ try {
           accounts: [{ provider: "codex", accountId: "default", available: true }],
         }),
       summary(memberList),
+    );
+  }
+
+  {
+    const newer = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    const refresh = (provider: string, capabilities?: string[]) =>
+      call("POST", USAGE_REFRESH_ROUTES.refresh, {
+        token: bobToken,
+        json: { provider },
+        ...(capabilities ? { capabilities } : {}),
+      });
+    const unsupported = await refresh("codex");
+    const callsWithout = callsOf("refreshUsage").length;
+    check(
+      "the usage refresh is offered to a protocol 10 peer only, and a peer without the capability gets 400 and reads nothing (#16257)",
+      list(field(newer.body, "capabilities")).includes(USAGE_REFRESH_CAPABILITY) &&
+        !list(field(older.body, "capabilities")).includes(USAGE_REFRESH_CAPABILITY) &&
+        errorIs(unsupported, 400, sourceText("error.team.providersUnsupported")) &&
+        callsWithout === 0,
+      summary(unsupported),
+    );
+    const read = await refresh("codex", [USAGE_REFRESH_CAPABILITY]);
+    const failed = await refresh("claude", [USAGE_REFRESH_CAPABILITY]);
+    const unknown = await refresh("no-such-provider", [USAGE_REFRESH_CAPABILITY]);
+    check(
+      "a member refreshes the usage of one provider and hears when its read failed, and an unknown provider reads nothing (#16257)",
+      read.status === 200 &&
+        isDeepStrictEqual(read.body, { failed: false }) &&
+        failed.status === 200 &&
+        isDeepStrictEqual(failed.body, { failed: true }) &&
+        unknown.status === 400 &&
+        isDeepStrictEqual(callsOf("refreshUsage"), [["codex"], ["claude"]]),
+      [summary(read), summary(failed), summary(unknown)],
     );
   }
 

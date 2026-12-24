@@ -3667,6 +3667,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return { limits: usage.limits };
   }).bind(this);
 
+  refreshUsage(provider: AgentProvider) {
+    return this.#providers
+      .readUsageNow(provider)
+      .pipe(
+        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "refresh usage", cause: failure.cause })),
+      );
+  }
+
   getProviderAccountUsage() {
     return this.#providers.accountUsage();
   }

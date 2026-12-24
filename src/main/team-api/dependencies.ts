@@ -145,6 +145,7 @@ type TeamApiAgentMethods = Pick<
   | "getStatus"
   | "getRuntimeSnapshot"
   | "getUsage"
+  | "refreshUsage"
   | "getAnalytics"
   | "getHostAnalytics"
   | "getMemberMessageStats"

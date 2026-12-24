@@ -922,6 +922,7 @@ import type {
 import type { AssistanceChange, AssistanceSnapshot } from "./team-protocol/proactive-assistance-v1";
 import type { ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
 import type { T3CodeRuntime } from "./team-protocol/t3-code-v1";
+import type { UsageRefreshResult } from "./team-protocol/usage-refresh-v1";
 import type { WorkflowSpotInput } from "./team-protocol/workflow-presence-v1";
 
 declare const payloadType: unique symbol;
@@ -1953,6 +1954,7 @@ export const IPC_ENDPOINTS = {
     getMemberMessageStats: scopedQuery<SentMessageStats | null, "required">()("agent:get-member-message-stats"),
     getServerRecap: scopedRequest<ServerRecapRequest, ServerRecap | null, "required">()("host:get-recap"),
     getUsage: scopedRequest<string | undefined, AccountUsage>()("agent:get-usage"),
+    refreshUsage: scopedRequest<AgentProviderId, UsageRefreshResult>()("agent:refresh-usage"),
     listModels: scopedQuery<ClientAgentModelOption[]>()("agent:list-models"),
     listAgents: scopedQuery<ClientAgentSummary[]>()("agent:list"),
     meetModelSettings: scopedRequest<MeetModelRequest, MeetModelSettings, "required">()("agent:meet-model-settings"),

@@ -2977,6 +2977,15 @@ at a time; a request that comes during it waits and takes its reading. A reading
 minutes, a little less than the poll, so one view still gets a new reading at each poll. After a failed
 read, the next one waits 5 minutes, then 10, 20 and 40, up to an hour. Between reads and during the wait,
 the last reading stays on the rail, also when one of its windows has reset.
+**Refresh usage** in the usage panel does not wait for the four minutes. `ProviderRuntime.readUsageNow`
+reads the provider of that panel section, with all its accounts, when the last reading is at least one minute
+old. The minute is on the host, so more clicks, windows and members do not add reads, and Claude Code
+answers from its own copy during that time. A refresh also reads an idle provider, but it does not end the wait
+after a failure: then the panel says that the usage could not be read and keeps the last reading. A joined
+server offers it with `usage-refresh-v1` (`POST /v1/usage/refresh`); without it, the button asks for the kept
+reading as before. When Claude answers HTTP 429, Claude Code can return its last answer, up to an hour old,
+without a sign of it, so OpenBot takes it as a new reading.
+
 A window that resets after the last read starts a read before the four minutes end, but not during the
 wait after a failure; a window that had already reset when the provider sent the reading does not.
 

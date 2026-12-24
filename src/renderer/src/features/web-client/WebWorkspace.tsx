@@ -1360,11 +1360,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return agentAccountChoice() ? accountUsage() : undefined;
   }
   const usageRows = createMemo(() => accountUsageProviderRows(accountUsage(), providerAdmin.status().providers, text));
-  async function refreshRailUsage() {
+  async function refreshRailUsage(provider: AgentProviderId) {
+    const refreshed = await workspace.runtime.refreshUsage?.(provider);
     await Promise.all([
       providerAdmin.hostAccounts.refreshUsage(),
       usageReading.usageTargetKey() && usageReading.refreshUsage(),
     ]);
+    if (refreshed?.failed) throw new Error(text.t("account.usage.readFailed"));
   }
   createUsageRefreshPoll({
     target: () => (usageReading.usageReady() ? usageReading.usageTargetKey() : null),

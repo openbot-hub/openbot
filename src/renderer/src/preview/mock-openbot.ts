@@ -2669,6 +2669,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           limits: agent ? usage.limits.filter((limit) => limit.id === agent.provider) : [],
         });
       },
+      refreshUsage: async () => ({ failed: false }),
       listModels: async (serverId) =>
         clone([
           ...allModels().filter((model) => {
