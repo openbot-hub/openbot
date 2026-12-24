@@ -739,8 +739,9 @@ When OpenBot is not running or runs its safe mode, `openbot` commands that need 
 say that the start loop stopped it, and name `openbot logs`, `sudo openbot update` and
 `sudo openbot restart`. The safe mode has no control socket. While systemd waits to start a
 stopped OpenBot again (`SubState=auto-restart`), these commands say that OpenBot stopped and that the
-service starts it again in a few seconds, and name `openbot logs` for when the message comes again. Before #30964 they said
-"OpenBot is not running. Start it with: sudo openbot start", which did not help.
+service starts it again in a few seconds, and name `openbot logs` for when the message comes again.
+Before #30964 they said "OpenBot is not running. Start it with: sudo openbot start", which did not
+help.
 
 A Docker container has no systemd and no `openbot-update.timer`. There the safe mode ends after one
 hour with exit 78, and the restart policy starts the container again, with the backoff of Docker.
