@@ -3132,7 +3132,15 @@ try {
         },
       }),
     });
-    const vault = passwordVaultRouter([{ prefix: "", name: "1Password", vault: connector }]);
+    const otherVault: PasswordVault = {
+      connected: () => true,
+      loginsFor: () => Effect.succeed([]),
+      secretFor: () => Effect.succeed(null),
+    };
+    const vault = passwordVaultRouter([
+      { prefix: "", name: "1Password", vault: connector },
+      { prefix: "bitwarden:", name: "Bitwarden", vault: otherVault },
+    ]);
     const shopTabs: BrowserTab[] = [];
     const shopRegistry = new AttentionRegistry({
       ...registryOptions,
@@ -3158,12 +3166,16 @@ try {
       const answer: {
         logins: Array<{ title: string }>;
         skipped?: Array<{ title: string; reason: string }>;
+        unreadable?: string[];
+        checked?: string[];
         next?: string;
       } = JSON.parse(text);
       return {
         text,
         logins: answer.logins.map(({ title }) => title),
         skipped: answer.skipped ?? [],
+        unreadable: answer.unreadable,
+        checked: answer.checked,
         next: answer.next ?? "",
         vaultReads,
       };
@@ -3171,6 +3183,8 @@ try {
     try {
       const miss = await list();
       assert.deepEqual(miss.logins, []);
+      assert.equal(miss.unreadable, undefined);
+      assert.deepEqual(miss.checked, ["1Password", "Bitwarden"]);
       assert.equal(miss.vaultReads, 1, "a fresh list was read again");
 
       items = [...items, item("Shop", "https://shop.example")];
@@ -3189,14 +3203,21 @@ try {
       assert.equal(added.next, "");
 
       refuseReads = true;
-      items = [item("Third site", "https://third.example")];
       clock += 31_000;
       const [refused, second] = await Promise.all([list("https://empty.example/"), list("https://empty.example/")]);
       assert.equal(vaultReads, 3, "two lookups at the same time read the vault twice");
       for (const answer of [refused, second]) {
         assert.deepEqual(answer.logins, []);
         assert.match(answer.next, /could not read 1Password again/u, "a failed new read looked like a sure miss");
-        assert.match(answer.next, /No saved login is for the site/u);
+        assert.match(answer.next, /changed a short time ago can be missing. Tell the user this first/u);
+        assert.match(answer.next, /Do not say that the login does not exist/u);
+        assert.doesNotMatch(
+          answer.next,
+          /No saved login is for the site|tell them what to check/u,
+          "a failed new read came with the advice for a sure miss",
+        );
+        assert.deepEqual(answer.unreadable, ["1Password"]);
+        assert.deepEqual(answer.checked, ["Bitwarden"], "1Password was reported as read after a failed new read");
       }
       clock += 5_000;
       const throttled = await list("https://empty.example/");
@@ -3222,6 +3243,7 @@ try {
       ];
       const skipped = await list();
       assert.deepEqual(skipped.logins, []);
+      assert.equal(skipped.unreadable, undefined);
       const reasons = new Map(skipped.skipped.map(({ title, reason }) => [title, reason]));
       assert.deepEqual(
         [...reasons.keys()],
@@ -3251,12 +3273,51 @@ try {
       assert.match(routine.next, /This is a routine run.*1Password logins in skipped/u);
       assert.match(routine.next, /Do not call submit_secret without loginId/u);
 
+      items = [item("Never fill", site, "Never")];
+      clock += 31_000;
+      const neverFill = await list();
+      assert.match(neverFill.next, /do not ask them to change it/u);
+      assert.doesNotMatch(
+        neverFill.next,
+        /https:\/\/|type Login/u,
+        "a Never fill entry got the advice for its address",
+      );
+
+      refuseReads = true;
+      clock += 31_000;
+      const refusedSkipped = await list();
+      assert.deepEqual(refusedSkipped.unreadable, ["1Password"]);
+      assert.deepEqual(refusedSkipped.checked, ["Bitwarden"], "a manager that OpenBot read is not in checked");
+      assert.deepEqual(
+        refusedSkipped.skipped.map(({ title }) => title),
+        ["Never fill"],
+      );
+      assert.match(refusedSkipped.next, /could not read 1Password again.*1Password logins in skipped/u);
+      const refusedRoutine = await list("https://empty.example/", "turn-shop-routine");
+      assert.deepEqual(refusedRoutine.unreadable, ["1Password"]);
+      assert.match(refusedRoutine.next, /routine run.*could not read 1Password again.*say this in your report/u);
+      assert.match(refusedRoutine.next, /Do not call submit_secret without loginId or request_takeover/u);
+      assert.doesNotMatch(refusedRoutine.next, /type the password now|No saved login is for the site/u);
+      refuseReads = false;
+
       clock += 31_000;
       items = [item("Usable", site), item("Never fill", site, "Never")];
       const mixed = await list();
       assert.deepEqual(mixed.logins, ["Usable"]);
       assert.equal(mixed.next, "", "a usable login came with the skipped-login text");
-      return { miss, early, added, refused, throttled, skipped, routine, mixed };
+      return {
+        miss,
+        early,
+        added,
+        refused,
+        throttled,
+        skipped,
+        routine,
+        neverFill,
+        refusedSkipped,
+        refusedRoutine,
+        mixed,
+      };
     } finally {
       await runCauseEffect(connector.dispose());
       await rm(folder, { recursive: true, force: true });
