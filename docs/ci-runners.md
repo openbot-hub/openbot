@@ -10,8 +10,8 @@ self-hosted runners with the label `openbot-ci`. The files are in
 
 | Runners | Jobs |
 | --- | --- |
-| `openbot-ci` (self-hosted, Linux VMs) | All CI jobs except `detect`, `all-checks-pass`, `mobile-runtime`, `lint` and `deploy-production`, and except the overflow lanes when the self-hosted queue is long (see below). Also Changelog, and Vulnerability scan except its daily run and its `track` job |
-| `ubuntu-latest` (GitHub) | `detect`, `all-checks-pass` and `mobile-runtime` (each takes less than 20 s, and a self-hosted queue before the first and after the last job adds to each run), `lint` (one of the longest jobs of most runs: on 2026-12-23 it waited 193 s for a big slot and then ran for 130 s), `deploy-production` (production secrets), CLA and Contribution policy (`pull_request_target`), the NorbiAI `authorize` job, scheduled runs, all other workflows |
+| `openbot-ci` (self-hosted, Linux VMs) | All CI jobs except `detect`, `all-checks-pass`, `mobile-runtime`, `lint`, `lint-project` and `deploy-production`, and except the overflow lanes when the self-hosted queue is long (see below). Also Changelog, and Vulnerability scan except its daily run and its `track` job |
+| `ubuntu-latest` (GitHub) | `detect`, `all-checks-pass` and `mobile-runtime` (each takes less than 20 s, and a self-hosted queue before the first and after the last job adds to each run), `lint` and `lint-project` (one of the longest jobs of most runs, before it had two parts: on 2026-12-23 it waited 193 s for a big slot and then ran for 130 s), `deploy-production` (production secrets), CLA and Contribution policy (`pull_request_target`), the NorbiAI `authorize` job, scheduled runs, all other workflows |
 | `self-hosted` Macs | NorbiAI review, Provider live E2E |
 
 The `detect` job in `.github/workflows/ci.yml` runs on `ubuntu-latest`. It sets the output
@@ -39,7 +39,7 @@ Macs.
 ## Speed
 
 - **Shards.** CI runs only the crucial paths (see
-  [Development checks](development-checks.md#check-coverage)), so each sharded job runs in 1 shard. Browser smoke mostly waits, so it runs 4 Electron processes at the same time in one job. Before
+  [Development checks](development-checks.md#check-coverage)), so each sharded job runs in 1 shard. Browser smoke mostly waits, so it runs 6 Electron processes at the same time in one job. Before
   2026-12-16 CI ran about 380 test steps in 23 jobs; the API job alone needed 7 shards. Each test
   step of a sharded job has `matrix.shard == 1 || matrix.shard == 0` in its `if:`. The API step runs a fixed list of
   scripts on a big slot, because `api:build:check` needs 6 GB. `bun run check:api` still runs all

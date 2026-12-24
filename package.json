@@ -245,6 +245,8 @@
     "typecheck:obsidian": "bun run --cwd apps/obsidian-plugin typecheck",
     "typecheck": "bun run --parallel 'typecheck:*'",
     "lint": "biome check --config-path=biome.full.json --max-diagnostics=none .",
+    "lint:files": "biome check --max-diagnostics=none .",
+    "lint:project": "bun scripts/lint-project-rules.ts",
     "i18n:check": "bun scripts/i18n-check.ts",
     "types:ratchet": "bun scripts/type-ratchet.ts",
     "format": "biome check --write --max-diagnostics=none .",
