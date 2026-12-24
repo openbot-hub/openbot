@@ -640,7 +640,7 @@ export function ResultField(props: { id: string; running: boolean; marksEmpty?: 
   const board = useBoard();
   const { t } = useText();
   const value = () => resultValue(board.shown(props.id)) ?? "";
-  const failure = () => resultFailure(board, props.id);
+  const failure = useResultFailure(() => props.id);
   const empty = () => props.marksEmpty === true && !props.running && resultValue(board.shown(props.id)) === "";
   const live = () => (props.running ? board.progress(props.id) : undefined);
   const answer = () => {
@@ -731,10 +731,19 @@ function resultFailure(board: WfnBoard, id: string): string | undefined {
   return shown === undefined && board.status(id) === "failed" ? board.error(id) : undefined;
 }
 
-export function FailureAlert(props: { id: string; running: boolean }) {
+function useResultFailure(id: () => string): () => string | undefined {
   const board = useBoard();
+  const { sourceText } = useText();
+  return () => {
+    const text = resultFailure(board, id());
+    return text === undefined ? undefined : sourceText(text);
+  };
+}
+
+export function FailureAlert(props: { id: string; running: boolean }) {
+  const failureText = useResultFailure(() => props.id);
   return (
-    <Show when={props.running ? undefined : resultFailure(board, props.id)} keyed>
+    <Show when={props.running ? undefined : failureText()} keyed>
       {(failure) => (
         <div class="wfn-alert" data-tone="danger">
           <CircleX class="wfn-alert-icon-first-line" aria-hidden="true" />

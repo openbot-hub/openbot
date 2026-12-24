@@ -281,4 +281,6 @@ export const messages = {
   "error.agent.retryUnavailable": "Tej tury nie można teraz ponowić.",
   "error.agent.retryModelUnavailable": "Ten model nie jest teraz dostępny dla tego agenta.",
   "error.agent.memorySourceAccount": "Najpierw zaloguj się do aplikacji pamięci dla tego agenta.",
+  "error.agent.deliveryProviderStopped": "{provider} zatrzymał się przed ukończeniem tej pracy. Uruchom ją ponownie.",
+  "error.agent.deliveryRestarted": "OpenBot uruchomił się ponownie przed ukończeniem tej pracy. Uruchom ją ponownie.",
 } as const satisfies PartialTranslation<typeof source>;

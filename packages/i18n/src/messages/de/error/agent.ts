@@ -312,4 +312,7 @@ export const messages = {
   "error.agent.retryUnavailable": "Dieser Durchgang kann jetzt nicht wiederholt werden.",
   "error.agent.retryModelUnavailable": "Dieses Modell ist für diesen Agenten gerade nicht verfügbar.",
   "error.agent.memorySourceAccount": "Melde dich zuerst für diesen Agenten bei der Gedächtnis-App an.",
+  "error.agent.deliveryProviderStopped":
+    "{provider} wurde beendet, bevor diese Arbeit fertig war. Führe sie erneut aus.",
+  "error.agent.deliveryRestarted": "OpenBot wurde neu gestartet, bevor diese Arbeit fertig war. Führe sie erneut aus.",
 } as const satisfies PartialTranslation<typeof source>;

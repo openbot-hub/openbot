@@ -298,4 +298,6 @@ export const messages = {
   "error.agent.retryUnavailable": "Giliran ini belum dapat dicoba lagi.",
   "error.agent.retryModelUnavailable": "Model ini belum tersedia untuk agen ini.",
   "error.agent.memorySourceAccount": "Masuk dahulu ke aplikasi memori untuk agen ini.",
+  "error.agent.deliveryProviderStopped": "{provider} berhenti sebelum menyelesaikan pekerjaan ini. Jalankan lagi.",
+  "error.agent.deliveryRestarted": "OpenBot dimulai ulang sebelum pekerjaan ini selesai. Jalankan lagi.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -298,4 +298,6 @@ export const messages = {
   "error.agent.retryUnavailable": "Ce tour ne peut pas être relancé maintenant.",
   "error.agent.retryModelUnavailable": "Ce modèle n’est pas disponible pour cet agent en ce moment.",
   "error.agent.memorySourceAccount": "Connectez-vous d’abord à l’app de mémoire pour cet agent.",
+  "error.agent.deliveryProviderStopped": "{provider} s’est arrêté avant de finir ce travail. Relancez-le.",
+  "error.agent.deliveryRestarted": "OpenBot a redémarré avant la fin de ce travail. Relancez-le.",
 } as const satisfies PartialTranslation<typeof source>;

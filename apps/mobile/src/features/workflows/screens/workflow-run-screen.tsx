@@ -36,7 +36,7 @@ import { typeScale } from "@/shared/lib/type-scale";
 import { Square } from "@/shared/ui/icons";
 
 export function WorkflowRunScreen() {
-  const { t, format, errorMessage } = useText();
+  const { t, format, errorMessage, sourceText } = useText();
   const { serverId, workflowId, runId } = useLocalSearchParams<{
     serverId: string;
     workflowId: string;
@@ -147,7 +147,7 @@ export function WorkflowRunScreen() {
               </Typography.Paragraph>
               {run.error ? (
                 <Typography.Paragraph className="text-danger-text" style={typeScale.caption}>
-                  {run.error}
+                  {sourceText(run.error)}
                 </Typography.Paragraph>
               ) : null}
             </View>

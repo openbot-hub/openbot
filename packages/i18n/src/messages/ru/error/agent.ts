@@ -281,4 +281,6 @@ export const messages = {
   "error.agent.retryUnavailable": "Этот ход сейчас нельзя повторить.",
   "error.agent.retryModelUnavailable": "Эта модель сейчас недоступна для этого агента.",
   "error.agent.memorySourceAccount": "Сначала войдите в приложение памяти для этого агента.",
+  "error.agent.deliveryProviderStopped": "{provider} остановился, не закончив эту работу. Запустите её снова.",
+  "error.agent.deliveryRestarted": "OpenBot перезапустился до того, как эта работа завершилась. Запустите её снова.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -9,7 +9,7 @@ import { useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 
 export function WorkflowRunRow({ detail, onPress }: { detail: WorkflowRunDetail; onPress: () => void }) {
-  const { t, format } = useText();
+  const { t, format, sourceText } = useText();
   const { run } = detail;
   const duration = formatRunDuration(run.startedAt, run.endedAt, t);
   return (
@@ -25,7 +25,7 @@ export function WorkflowRunRow({ detail, onPress }: { detail: WorkflowRunDetail;
       </Typography.Paragraph>
       {run.error ? (
         <Typography.Paragraph className="text-danger-text" numberOfLines={2} style={typeScale.caption}>
-          {run.error}
+          {sourceText(run.error)}
         </Typography.Paragraph>
       ) : null}
     </SettingsRow>

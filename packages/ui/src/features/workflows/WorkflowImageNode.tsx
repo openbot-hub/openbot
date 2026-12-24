@@ -72,12 +72,14 @@ function cardWidth(ratio: number) {
 
 function FailedTake(props: { id: string; result: WfnResult; step: MediaStep }) {
   const board = useBoard();
-  const { t, format } = useText();
+  const { t, format, sourceText } = useText();
   return (
     <div class="wfn-media-failed" role="alert">
       <TriangleAlert class="wfn-media-failed-icon" aria-hidden="true" />
       <span>{t(props.step.kind() === "video" ? "workflow.video.failed" : "workflow.image.failed")}</span>
-      <Show when={props.result.value}>{(reason) => <span class="wfn-media-failed-reason">{reason()}</span>}</Show>
+      <Show when={props.result.value}>
+        {(reason) => <span class="wfn-media-failed-reason">{sourceText(reason())}</span>}
+      </Show>
       <Show when={board.retryResult}>
         {(retry) => (
           <Button

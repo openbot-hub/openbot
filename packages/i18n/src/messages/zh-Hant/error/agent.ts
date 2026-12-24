@@ -256,4 +256,6 @@ export const messages = {
   "error.agent.retryUnavailable": "現在無法重試此輪。",
   "error.agent.retryModelUnavailable": "此代理現在無法使用該模型。",
   "error.agent.memorySourceAccount": "請先為此助手登入記憶應用。",
+  "error.agent.deliveryProviderStopped": "{provider} 在完成這項工作前停止了。請重新執行。",
+  "error.agent.deliveryRestarted": "OpenBot 在這項工作完成前重新啟動了。請重新執行。",
 } as const satisfies PartialTranslation<typeof source>;

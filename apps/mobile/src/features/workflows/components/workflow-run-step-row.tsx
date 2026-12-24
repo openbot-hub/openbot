@@ -38,7 +38,7 @@ export function WorkflowRunStepRow({
   onStop: (step: WorkflowStep) => void;
   depth?: number;
 }) {
-  const { t } = useText();
+  const { t, sourceText } = useText();
   const [open, setOpen] = useState(false);
   const status = step?.status;
   const output = node.kind !== "image" && step?.output?.trim() ? step.output : null;
@@ -84,7 +84,7 @@ export function WorkflowRunStepRow({
         ) : null}
         {step?.error ? (
           <Typography.Paragraph className="text-danger-text" style={typeScale.caption}>
-            {step.error}
+            {sourceText(step.error)}
           </Typography.Paragraph>
         ) : null}
         {output ? (

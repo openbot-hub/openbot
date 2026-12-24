@@ -287,4 +287,6 @@ export const messages = defineMessages("error.agent", {
   "error.agent.retryUnavailable": "This turn cannot be retried now.",
   "error.agent.retryModelUnavailable": "This model is not available for this agent now.",
   "error.agent.memorySourceAccount": "Sign in to the memory app for this agent first.",
+  "error.agent.deliveryProviderStopped": "{provider} stopped before it finished this work. Run it again.",
+  "error.agent.deliveryRestarted": "OpenBot restarted before this work finished. Run it again.",
 });

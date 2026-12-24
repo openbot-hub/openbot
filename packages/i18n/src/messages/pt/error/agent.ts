@@ -283,4 +283,6 @@ export const messages = {
   "error.agent.retryUnavailable": "Não é possível repetir este turno agora.",
   "error.agent.retryModelUnavailable": "Este modelo não está disponível para este agente agora.",
   "error.agent.memorySourceAccount": "Primeiro entre no app de memória para este agente.",
+  "error.agent.deliveryProviderStopped": "{provider} parou antes de terminar este trabalho. Execute de novo.",
+  "error.agent.deliveryRestarted": "O OpenBot reiniciou antes de este trabalho terminar. Execute de novo.",
 } as const satisfies PartialTranslation<typeof source>;
