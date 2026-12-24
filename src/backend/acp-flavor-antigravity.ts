@@ -5,7 +5,7 @@ import { RequestError } from "@agentclientprotocol/sdk";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { type CauseCode, isForbiddenReply } from "@openbot/telemetry";
-import { type AcpFlavor, ANTIGRAVITY_GOAL_MARKERS, shownFailureDetail } from "./acp-flavor";
+import { type AcpFlavor, ANTIGRAVITY_GOAL_MARKERS, antigravityModelRefused, shownFailureDetail } from "./acp-flavor";
 import { NETWORK_FAILURE_TEXT } from "./acp-sign-in";
 import { isStepListTool, stepListPlan } from "./agent/plan-updates";
 import {
@@ -181,12 +181,6 @@ function geminiTurnFailureCause(answer: string, reachedModel: boolean): CauseCod
   if (key && key !== "error.provider.antigravityServiceFailure") return GEMINI_FAILURE_CAUSES[key] ?? null;
   if (isForbiddenReply(answer)) return "permission";
   return reachedModel && GEMINI_NOT_FOUND.test(answer) ? "provider_unavailable" : null;
-}
-
-const GEMINI_UNKNOWN_MODEL_ID = /^Unknown model ID: \S+$/u;
-
-function antigravityModelRefused(error: RequestError): boolean {
-  return error.code === -32602 && GEMINI_UNKNOWN_MODEL_ID.test(error.message.trim());
 }
 
 const GEMINI_INTERNAL_ERROR_PREFIX = /^(?:RequestError:\s*)?Internal error:\s*/u;

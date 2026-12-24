@@ -758,6 +758,8 @@ export const messages = {
     "Esta cuenta de {provider} ya está en la lista ({account}), pero necesita un nuevo inicio de sesión. Elige Volver a iniciar sesión en esa cuenta, en Ajustes del servidor → Proveedores.",
   "error.provider.accountNeedsSignInFromBrowser":
     "Google inició sesión con una cuenta de {provider} que ya está en la lista ({account}), pero que necesita un nuevo inicio de sesión. Elige Volver a iniciar sesión en esa cuenta. Para añadir otra cuenta, elige Añadir cuenta con código y luego la cuenta en la página de Google.",
+  "error.provider.claudeAccountAlreadyAdded":
+    "Esta cuenta de Claude ya está conectada. Para añadir otra cuenta de Claude, cierra sesión en el sitio web de Claude en tu navegador y vuelve a añadir la cuenta.",
   "error.provider.accountDefault": "No se puede eliminar la primera cuenta de {provider}.",
   "error.provider.accountUsesKey":
     "Esta cuenta de {provider} usa la clave de API guardada y no tiene inicio de sesión. Cambia la clave en Ajustes del servidor → Proveedores.",

@@ -28,9 +28,9 @@
     },
     {
       "slug": "obsidian",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "featured": false,
-      "detailSha256": "3869f8c6df24d2ea40bdc12fe627eedc27c2fc6886b486c30dcb26a48ef1b079"
+      "detailSha256": "f45954bc8111dd8c0f26ada5649a03a1f3cfe6e26202b4bb70c9e418a5dc07ec"
     },
     {
       "slug": "atlassian",

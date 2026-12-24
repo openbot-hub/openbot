@@ -10,7 +10,7 @@ export const messages = {
   "mcp.connect.useKey": "代わりに API キーを使う",
   "mcp.connect.useSignIn": "代わりにサインインする",
   "mcp.connect.keyDescription":
-    "{name} アカウントの認証情報を貼り付けてください。OpenBot はそれを使って接続し、{host} に保存します。",
+    "{name} の認証情報を貼り付けてください。OpenBot はそれを使って接続し、{host} に保存します。",
   "mcp.connect.thisComputer": "このコンピューター",
   "mcp.connect.noCredentialDescription":
     "{name} は認証情報を必要としません。OpenBot は一度接続して、提供されるツールを確認します。",

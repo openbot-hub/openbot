@@ -9,8 +9,7 @@ export const messages = {
   "mcp.connect.getKey": "Sleutel ophalen",
   "mcp.connect.useKey": "Liever een API-sleutel",
   "mcp.connect.useSignIn": "Liever inloggen",
-  "mcp.connect.keyDescription":
-    "Plak een inloggegeven van je {name}-account. OpenBot verbindt ermee en bewaart het op {host}.",
+  "mcp.connect.keyDescription": "Plak het inloggegeven voor {name}. OpenBot verbindt ermee en bewaart het op {host}.",
   "mcp.connect.thisComputer": "deze computer",
   "mcp.connect.noCredentialDescription":
     "{name} vraagt geen inloggegevens. OpenBot verbindt één keer om te zien welke tools het biedt.",

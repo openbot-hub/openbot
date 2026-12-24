@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "aab92b3e8dba7ca9088540dc45cff83a1371753e675705de857a63208056c355",
+  catalogSha256: "03890a0750c506dbcd10a18c2ac78a89ead61f1defc929b10341ea36e6a16d9f",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -46,9 +46,9 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     },
     {
       slug: "obsidian",
-      version: "1.1.0",
+      version: "1.1.1",
       featured: false,
-      detailSha256: "3869f8c6df24d2ea40bdc12fe627eedc27c2fc6886b486c30dcb26a48ef1b079",
+      detailSha256: "f45954bc8111dd8c0f26ada5649a03a1f3cfe6e26202b4bb70c9e418a5dc07ec",
     },
     {
       slug: "atlassian",
@@ -1827,7 +1827,7 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     category: "productivity",
     creatorName: "Obsidian",
     iconUrl: "https://obsidian.md/apple-touch-icon.png",
-    version: "1.1.0",
+    version: "1.1.1",
     prompts: [
       { id: "prompt-recall", text: "What do my notes say about the decisions on this project?" },
       { id: "prompt-save", text: "Save this decision as a new note in my vault." },
@@ -1855,10 +1855,10 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
                   id: "token",
                   label: "API key",
                   env: "OBSIDIAN_API_KEY",
-                  hint: "In Obsidian, open Settings > Local REST API and copy the API key.",
+                  hint: 'In Obsidian, open Settings > Community plugins > Browse, then install and enable "Local REST API with MCP" by Adam Coddington. Copy the API key from the plugin\'s settings.',
                 },
               ],
-              docsUrl: "https://github.com/coddingtonbear/obsidian-local-rest-api",
+              docsUrl: "https://community.obsidian.md/plugins/obsidian-local-rest-api",
               docsLabel: "Get a key",
             },
           ],

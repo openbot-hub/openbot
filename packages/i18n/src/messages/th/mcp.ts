@@ -9,7 +9,7 @@ export const messages = {
   "mcp.connect.getKey": "รับคีย์",
   "mcp.connect.useKey": "ใช้ API key แทน",
   "mcp.connect.useSignIn": "ลงชื่อเข้าใช้แทน",
-  "mcp.connect.keyDescription": "วางข้อมูลรับรองจากบัญชี {name} ของคุณ OpenBot จะใช้เชื่อมต่อและเก็บไว้บน {host}",
+  "mcp.connect.keyDescription": "วางข้อมูลรับรองสำหรับ {name} OpenBot จะใช้เชื่อมต่อและเก็บไว้บน {host}",
   "mcp.connect.thisComputer": "คอมพิวเตอร์เครื่องนี้",
   "mcp.connect.noCredentialDescription": "{name} ไม่ต้องใช้ข้อมูลรับรอง OpenBot จะเชื่อมต่อหนึ่งครั้งเพื่อดูว่ามีเครื่องมือใดบ้าง",
   "mcp.connect.connect": "เชื่อมต่อ",

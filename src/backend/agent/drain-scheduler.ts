@@ -88,7 +88,7 @@ import {
 } from "./provider-diagnostics";
 import type { ProviderRuntime } from "./provider-runtime";
 import type { RoutineScheduler } from "./routine-scheduler";
-import { RoutineStartRetry } from "./routine-start-retry";
+import { REPLY_DELAYS_MS, RoutineStartRetry } from "./routine-start-retry";
 import { sessionSettingsOverrides } from "./session-settings";
 import {
   isCodexCompactionRefusal,
@@ -101,6 +101,7 @@ import {
 import type { ThreadLifecycle } from "./thread-lifecycle";
 import { BLOCKED_BACKUPS_TEXT, type BlockedBackups, type DeliveryStart } from "./turn-lifecycle";
 import { TurnSlots } from "./turn-slots";
+import { UNREAD_REPLIES_IN_TURN, unreadRepliesNote } from "./unread-replies";
 import { type RunAccount, runAccountOf, type UsageLimitGate } from "./usage-limit-gate";
 import { checkAgentFolders, codexSandboxPolicy, providerWorkspace } from "./workspace-sandbox";
 
@@ -124,6 +125,7 @@ const PROVIDER_SESSION_BUSY_RETRY_MAX_MS = 2 * 60_000;
 const STOPPED_TURN_RECHECK_MS = 5_000;
 const SESSION_RESUME_TIMEOUT_RETRIES = 3;
 const PROVIDER_RESTART_POLL_MS = 100;
+const REPLY_RETRY_AFTER_RESTART_MS = 60 * 60_000;
 
 interface SessionRetry {
   refusals: number;
@@ -294,6 +296,10 @@ export class DrainScheduler {
   readonly #startAttempts = new Map<string, StartAttempt>();
   readonly #startRetry = new RoutineStartRetry({
     retry: (deliveryId, agentId, provider) => Effect.runFork(this.#retryRoutineStart(deliveryId, agentId, provider)),
+  });
+  readonly #replyRetry = new RoutineStartRetry({
+    retry: (deliveryId, agentId, provider) => Effect.runFork(this.#retryReplyStart(deliveryId, agentId, provider)),
+    delays: REPLY_DELAYS_MS,
   });
 
   constructor(options: DrainSchedulerOptions) {
@@ -908,6 +914,7 @@ export class DrainScheduler {
     this.#requeuedAtLimit.delete(agentId);
     this.#drainCalls.delete(agentId);
     this.#startRetry.forgetAgent(agentId);
+    this.#replyRetry.forgetAgent(agentId);
     this.#busyRetries.delete(agentId);
     this.#stoppedTurnRechecks.delete(agentId);
     this.retrySlotWaiters();
@@ -915,6 +922,7 @@ export class DrainScheduler {
 
   dispose(): void {
     this.#startRetry.dispose();
+    this.#replyRetry.dispose();
     this.#busyRetries.clear();
     this.#taskTurnPasses.clear();
     this.#stoppedTurnRechecks.clear();
@@ -1124,6 +1132,7 @@ export class DrainScheduler {
     const pickedAt = Date.now();
     const attempt: StartAttempt = { startedAt: pickedAt, ended: false };
     let shownThread: ShownTaskMessages | null = null;
+    let unreadReplies: DeliveryContext[] = [];
     yield* Effect.gen({ self: this }, function* () {
       for (const item of batch) {
         yield* this.#mailbox.markStarting(item.delivery.id).pipe(toDeliveryStartFailed);
@@ -1420,6 +1429,18 @@ export class DrainScheduler {
       const sentHandoffs = new Map<string, string>();
       let acceptRoutineContext: (() => void) | undefined;
       const sentStopNotes = new Map<string, StopNote>();
+      if (
+        !reminder &&
+        planNote === undefined &&
+        !channelDelivery &&
+        !messagingDelivery &&
+        !ownSession &&
+        !batch.some((item) => isSlashCommand(item.delivery.text))
+      )
+        unreadReplies = this.#mailbox
+          .unreadReplies(agent.id, laneId)
+          .filter((reply) => this.#inCurrentChat(reply, this.#conversation.publicThreadId(agent.id, threadId)))
+          .slice(0, UNREAD_REPLIES_IN_TURN);
       const stopNoteFor = (providerThreadId: string) => {
         const stopNote = this.#hooks.stopNote(providerThreadId);
         if (!stopNote || reminder) return {};
@@ -1455,7 +1476,11 @@ export class DrainScheduler {
               ? restatedContinuationInput(promptInput(execution?.text), planNote)
               : completeInput;
         const note = this.#threads.refusedFilesNote(agent.id, providerThreadId);
-        const preface = [handoff, note]
+        const missed = unreadRepliesNote(
+          unreadReplies.filter(({ delivery: reply }) => !handoff?.includes(`[messageId: ${reply.id}]`)),
+          agentNames,
+        );
+        const preface = [handoff, note, missed]
           .flatMap((text) => (text ? [`${text}${CURRENT_MESSAGE_SEPARATOR}`] : []))
           .join("");
         if (!preface) return input;
@@ -1604,6 +1629,8 @@ export class DrainScheduler {
       const turnStartedAt = new Date().toISOString();
       for (const item of batch)
         yield* this.#mailbox.markRunning(item.delivery.id, response.turn.id, turnStartedAt).pipe(toDeliveryStartFailed);
+      yield* this.#saveRepliesUnread(unreadReplies, false);
+      for (const item of batch) this.#replyRetry.forget(item.delivery.id);
       if (shownReportsSent) this.#tasks.reportsNoted(shownReports);
       const reminded = batch[openThreadsItem]?.delivery.id;
       if (forgottenWaitsSent && reminded) yield* this.#routines.rememberForgottenWaits(reminded, forgottenWaits);
@@ -1828,6 +1855,7 @@ export class DrainScheduler {
               delivery.recipientAgentId,
             );
             const ids = batch.map(({ delivery: item }) => item.id);
+            yield* this.#saveRepliesUnread(unreadReplies, false);
             const settleNow = Deferred.makeUnsafe<void>();
             for (const id of ids) this.#unconfirmedStarts.set(id, settleNow);
             yield* Effect.forkDetach(
@@ -1841,6 +1869,19 @@ export class DrainScheduler {
                     releaseReservation,
                     transientRoutineId,
                     resumed,
+                  ),
+                ),
+                Effect.andThen(
+                  Effect.suspend(() =>
+                    this.#mailbox.getDelivery(delivery.id)?.delivery.turnId
+                      ? Effect.void
+                      : this.#saveRepliesUnread(unreadReplies, true).pipe(
+                          Effect.andThen(
+                            Effect.sync(() => {
+                              for (const reply of unreadReplies) this.#scheduleReplyRetry(reply.delivery);
+                            }),
+                          ),
+                        ),
                   ),
                 ),
                 Effect.ensuring(
@@ -1953,8 +1994,10 @@ export class DrainScheduler {
             model: requestedModel,
             reason: detail,
           });
+          const reported = this.#replyRetry.tried(delivery.id);
+          this.#scheduleReplyRetry(delivery, error);
           if (ref) this.#hooks.reminderFailed(ref);
-          else
+          else if (!reported)
             this.#hooks.emitError(
               "delivery_start_failed",
               threadInUse || stoppedReason ? reason : error,
@@ -2036,6 +2079,82 @@ export class DrainScheduler {
       classifyUserError(error) !== "auth" &&
       this.#onlyRoutineRunsQueued(delivery.recipientAgentId, laneId)
     );
+  }
+
+  #scheduleReplyRetry(delivery: DeliveryContext["delivery"], error?: unknown): void {
+    const agent = this.#store.get(delivery.recipientAgentId);
+    if (this.#hooks.isStopping() || !agent || !this.#mailbox.unreadReply(delivery.id)) return;
+    if (error instanceof ProviderSignInError || classifyUserError(error) === "auth") return;
+    this.#replyRetry.schedule(delivery.id, agent.id, providerForAgent(agent));
+  }
+
+  retryRecentReplies(): void {
+    const since = new Date(Date.now() - REPLY_RETRY_AFTER_RESTART_MS).toISOString();
+    for (const { delivery } of this.#mailbox.unreadRepliesSince(since)) this.#scheduleReplyRetry(delivery);
+  }
+
+  readonly #retryReplyStart = Effect.fn("DrainScheduler.retryReplyStart")(
+    function* (this: DrainScheduler, deliveryId: string, agentId: string, provider: AgentProvider) {
+      if (this.#mailbox.unreadReply(deliveryId) && this.#store.providerOf(agentId) === provider)
+        yield* this.#providers.refreshProvider(provider).pipe(Effect.ignore);
+      if (this.#hooks.isStopping()) return;
+      const reply = this.#mailbox.unreadReply(deliveryId);
+      const agent = this.#store.get(agentId);
+      const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
+      const threadId = taskId === null ? agent?.threadId : this.#tasks.threadId(taskId);
+      if (!reply || !agent || !threadId || !this.#inCurrentChat(reply, threadId)) {
+        this.#replyRetry.forget(deliveryId);
+        return;
+      }
+      const available = this.#providers
+        .status()
+        .providers?.some((row) => row.id === providerForAgent(agent) && row.state === "available");
+      const lane = this.#mailbox.laneIdForDelivery(deliveryId);
+      const chatBusy =
+        this.#mailbox.laneActive(agentId, lane) || this.#mailbox.laneQueuedIds(agentId, lane, true).length > 0;
+      if (chatBusy || !available) {
+        this.#replyRetry.schedule(deliveryId, agentId, provider, chatBusy || !this.#providers.isReady());
+        return;
+      }
+      yield* this.#mailbox.requeueUnreadReply(deliveryId);
+      this.#mailboxSync.emitQueue(agentId);
+      this.scheduleDrain(agentId);
+    },
+    Effect.catch((failure) =>
+      Effect.sync(() => logger.warn("Could not try a teammate's reply again.", { error: failure.cause })),
+    ),
+  );
+
+  #saveRepliesUnread(replies: readonly DeliveryContext[], unread: boolean): Effect.Effect<void> {
+    if (replies.length === 0) return Effect.void;
+    const ids = replies.map((reply) => reply.delivery.id);
+    if (!unread) for (const id of ids) this.#replyRetry.forget(id);
+    return this.#mailbox
+      .setRepliesUnread(ids, unread)
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("Could not save which replies the agent did not read.", { error: failure.cause }),
+          ),
+        ),
+      );
+  }
+
+  #inCurrentChat({ delivery }: DeliveryContext, threadId: string): boolean {
+    const database = this.#store.database;
+    const inHistory = (acrossResets: boolean) => {
+      try {
+        database.readAgentHistory(delivery.recipientAgentId, threadId, {
+          messageId: delivery.id,
+          limit: 1,
+          acrossResets,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    return inHistory(false) || !(inHistory(true) || database.deletedConversationMessageIds(threadId).has(delivery.id));
   }
 
   #onlyRoutineRunsQueued(agentId: string, laneId: string | null): boolean {

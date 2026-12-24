@@ -754,6 +754,8 @@ export const messages = {
     "Akun {provider} ini sudah ada di daftar ({account}), tetapi perlu masuk lagi. Pilih Masuk lagi pada akun itu di Pengaturan server → Penyedia.",
   "error.provider.accountNeedsSignInFromBrowser":
     "Google masuk dengan akun {provider} yang sudah ada di daftar ({account}), tetapi perlu masuk lagi. Pilih Masuk lagi pada akun itu. Untuk menambahkan akun lain, pilih Tambahkan akun dengan kode, lalu pilih akun di halaman Google.",
+  "error.provider.claudeAccountAlreadyAdded":
+    "Akun Claude ini sudah terhubung. Untuk menambahkan akun Claude lain, keluar dari situs web Claude di browser Anda, lalu tambahkan akun itu lagi.",
   "error.provider.accountDefault": "Akun {provider} pertama tidak dapat dihapus.",
   "error.provider.accountUsesKey":
     "Akun {provider} ini menggunakan kunci API yang tersimpan dan tidak memiliki sesi masuk. Ubah kunci di Pengaturan server → Penyedia.",

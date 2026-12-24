@@ -1502,6 +1502,7 @@ export class ProviderAccounts {
 
   #loginTakenText(provider: AgentProviderId, holder: LoginHolder, fromBrowser: boolean): string {
     const name = providerLabel(provider);
+    if (holder === "connected" && provider === "claude") return sourceText("error.provider.claudeAccountAlreadyAdded");
     if (holder === "connected")
       return sourceText(
         fromBrowser ? "error.provider.accountAlreadyAddedFromBrowser" : "error.provider.accountAlreadyAdded",

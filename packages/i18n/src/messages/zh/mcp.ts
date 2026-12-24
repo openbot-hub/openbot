@@ -9,7 +9,7 @@ export const messages = {
   "mcp.connect.getKey": "获取一个密钥",
   "mcp.connect.useKey": "改用 API 密钥",
   "mcp.connect.useSignIn": "改为登录",
-  "mcp.connect.keyDescription": "粘贴你的 {name} 账号中的凭据。OpenBot 会用它连接，并将其保存在{host}。",
+  "mcp.connect.keyDescription": "粘贴 {name} 的凭据。OpenBot 会用它连接，并将其保存在{host}。",
   "mcp.connect.thisComputer": "本机",
   "mcp.connect.noCredentialDescription": "{name} 不需要凭据。OpenBot 会连接一次，以查看它提供哪些工具。",
   "mcp.connect.connect": "接入",

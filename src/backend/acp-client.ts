@@ -2843,7 +2843,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
             const restoredId = resume ? requestedThreadId : undefined;
             const restoreMethod = this.#supportsSessionResume ? "resume" : "load";
             const create = (servers: typeof mcpServers) =>
-              providerCall(() => connection().newSession({ cwd, ...directories, mcpServers: servers, ...meta }));
+              providerSync(connection).pipe(
+                Effect.flatMap((current) =>
+                  providerCall(() => current.newSession({ cwd, ...directories, mcpServers: servers, ...meta })).pipe(
+                    Effect.tap(({ sessionId }) => this.#sendOpenedSessionNotice(current, sessionId)),
+                  ),
+                ),
+              );
             const createThenAttach = (servers: typeof mcpServers) =>
               Effect.gen({ self: this }, function* () {
                 logger.warn(
@@ -2933,12 +2939,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
                 },
               ]);
             }
-            if (sessionTransport && this.#flavor.modelsLoadWithSession && !listsModels && this.#models.length > 0)
+            if (
+              this.#flavor.modelsLoadWithSession &&
+              !listsModels &&
+              (sessionTransport ? this.#models.length > 0 : this.#requestedModel(params) !== null)
+            ) {
+              if (!sessionTransport && !resume && this.#closesSessions)
+                yield* providerCall(() => connection().closeSession({ sessionId: id })).pipe(
+                  this.#backgroundTimeout("session/close"),
+                  Effect.ignore,
+                );
               return yield* providerFailure(
                 new SessionModelsNotLoadedError(
                   sourceText("error.provider.acpModelsNotLoaded", { provider: this.#label }),
                 ),
               );
+            }
             this.#stoppedBusySessions.delete(id);
             const openedAt = Date.now();
             const connectLimit = this.#flavor.mcpConnectLimitMs;
@@ -3193,6 +3209,26 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return { servers: relayed, close, byName };
   });
 
+  readonly #sendOpenedSessionNotice = Effect.fn("AcpAgentClient.sendOpenedSessionNotice")(function* (
+    this: AcpAgentClient,
+    connection: ClientSideConnection,
+    sessionId: string,
+  ) {
+    const notice = this.#flavor.openedSessionNotice;
+    if (!notice) return;
+    yield* providerCall(() => connection.extNotification(notice.method, { sessionId, ...notice.params })).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("OpenBot could not send its settings to an open ACP session.", {
+            provider: this.provider,
+            method: notice.method,
+            reason: this.#redact(failureText(failure.cause)),
+          }),
+        ),
+      ),
+    );
+  });
+
   readonly #restoreSessionEffect = Effect.fn("AcpAgentClient.restoreSession")(function* (
     this: AcpAgentClient,
     connection: () => ClientSideConnection,
@@ -3204,7 +3240,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         method === "resume"
           ? current.resumeSession(request satisfies ResumeSessionRequest)
           : current.loadSession(request),
-      );
+      ).pipe(Effect.tap(() => this.#sendOpenedSessionNotice(current, request.sessionId)));
     let failure: unknown;
     let recovery: ReturnType<NonNullable<AcpFlavor["restoreFailure"]>> | "replace-if-refused-again" = null;
     let restored: LoadSessionResponse | ResumeSessionResponse | undefined;
@@ -6546,6 +6582,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       started = true;
       load.then(settle, settle);
       yield* providerCall(() => load).pipe(this.#backgroundTimeout("session/load"));
+      yield* this.#sendOpenedSessionNotice(connection, thread.id);
       if (this.#threads.get(thread.id) === thread) this.#applyBackgroundEntries(thread, updates);
     }).pipe(
       Effect.ensuring(

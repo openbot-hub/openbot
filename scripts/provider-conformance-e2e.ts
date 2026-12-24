@@ -12,6 +12,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
 import {
   type AppServerNotification,
+  type AppServerRequest,
   decodeAccountReadResult,
   decodeModelListResponse,
   getRecord,
@@ -33,6 +34,7 @@ interface DriverCase {
   provider: AgentProviderId;
   missing: "protocol" | "opencode" | "antigravity" | "cursor" | "cline" | "kimi" | "devin" | "hermes" | "mistral";
   modelSet?: "kimi" | "mistral";
+  autoMode?: true;
   noSignIn?: string;
 }
 
@@ -45,7 +47,7 @@ const DRIVERS: readonly DriverCase[] = [
   { provider: "devin", missing: "devin" },
   { provider: "copilot", missing: "protocol" },
   { provider: "mistral", missing: "mistral", modelSet: "mistral" },
-  { provider: "grok", missing: "protocol" },
+  { provider: "grok", missing: "protocol", autoMode: true },
   { provider: "hermes", missing: "hermes" },
   {
     provider: "acp",
@@ -248,6 +250,7 @@ interface DriverResult {
   switched: { model: string; agentModel: string | null; status: string | null };
   cancel: { status: string | null; cancelSent: boolean; next: string | null };
   resume: { restored: boolean; status: string | null };
+  toolsInAutoMode?: ToolAnswers[];
   missingSession: boolean;
   signInRequired: boolean | string;
   goalMarkers?: ShownReply[];
@@ -260,6 +263,11 @@ interface McpServersResult {
   drops: string[];
   startedInFolder: boolean;
   relayed: string[];
+}
+
+interface ToolAnswers {
+  accept: string;
+  decline: string;
 }
 
 interface ShownReply {
@@ -397,6 +405,20 @@ async function customAgentMcpServers(driver: DriverCase, command: string): Promi
   return result;
 }
 
+async function toolAnswers(client: AgentClient, thread: string, model: string): Promise<ToolAnswers> {
+  const answer = async (decision: "accept" | "decline") => {
+    const onRequest = (request: AppServerRequest) => client.respond(request.id, { decision });
+    client.on("request", onRequest);
+    const turn = await runTurn(client, thread, { model, text: "use tool" });
+    client.off("request", onRequest);
+    return turn.reply;
+  };
+  const answers = { accept: await answer("accept"), decline: await answer("decline") };
+  assert.match(answers.accept, /tool allowed/, "grok: Auto mode does not block a tool that OpenBot allows.");
+  assert.match(answers.decline, /tool declined/, "grok: Auto mode does not run a tool that OpenBot declines.");
+  return answers;
+}
+
 async function conform(driver: DriverCase): Promise<DriverResult> {
   const name = `${driver.provider}-agent`;
   const log = join(root, `${driver.provider}.jsonl`);
@@ -405,6 +427,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     FAKE_LOG: log,
     FAKE_MISSING: driver.missing,
     ...(driver.modelSet ? { FAKE_MODEL_SET: driver.modelSet } : {}),
+    ...(driver.autoMode ? { FAKE_AUTO_MODE: "1" } : {}),
   });
   const label = driver.provider;
 
@@ -436,6 +459,8 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
   const goalMarkers = antigravity ? await shownReplies(client, thread, beta, GOAL_MARKER_TURNS) : undefined;
   const inventedPrompts = antigravity ? await shownReplies(client, thread, beta, INVENTED_PROMPT_TURNS) : undefined;
 
+  const toolsInAutoMode = driver.autoMode ? [await toolAnswers(client, thread, beta)] : undefined;
+
   const waiting = runTurn(client, thread, { model: beta, text: "wait" });
   await waitForEntry(log, (entry) => entry.event === "prompt" && entry.text?.trim() === "wait");
   await runCauseEffect(client.request("turn/interrupt", { threadId: thread }, (value) => value));
@@ -463,6 +488,8 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
   };
   assert.equal(resume.restored, true, `${label}: the new process restores the session.`);
   assert.equal(resume.status, "completed", `${label}: a turn on the restored session completes.`);
+
+  toolsInAutoMode?.push(await toolAnswers(client, thread, beta));
 
   const gone = thread.replace(/[^:]+$/u, "gone-1");
   const missingSession = await runCauseEffect(
@@ -498,6 +525,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     switched,
     cancel,
     resume,
+    ...(toolsInAutoMode ? { toolsInAutoMode } : {}),
     missingSession,
     signInRequired,
     ...(goalMarkers ? { goalMarkers } : {}),

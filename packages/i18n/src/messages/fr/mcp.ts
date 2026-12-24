@@ -9,8 +9,7 @@ export const messages = {
   "mcp.connect.getKey": "Obtenir une clé",
   "mcp.connect.useKey": "Utiliser plutôt une clé API",
   "mcp.connect.useSignIn": "Se connecter plutôt",
-  "mcp.connect.keyDescription":
-    "Collez un identifiant de votre compte {name}. OpenBot se connecte avec et le conserve sur {host}.",
+  "mcp.connect.keyDescription": "Collez l’identifiant pour {name}. OpenBot se connecte avec et le conserve sur {host}.",
   "mcp.connect.thisComputer": "cet ordinateur",
   "mcp.connect.noCredentialDescription":
     "{name} ne demande aucun identifiant. OpenBot se connecte une fois pour voir les outils proposés.",

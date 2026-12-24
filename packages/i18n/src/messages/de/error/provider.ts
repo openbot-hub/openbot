@@ -772,6 +772,8 @@ export const messages = {
     "Dieses {provider}-Konto ist bereits in der Liste ({account}), braucht aber eine neue Anmeldung. Wähle dafür Erneut anmelden unter Servereinstellungen → Anbieter.",
   "error.provider.accountNeedsSignInFromBrowser":
     "Google hat ein {provider}-Konto angemeldet, das bereits in der Liste ist ({account}), aber eine neue Anmeldung braucht. Wähle dafür Erneut anmelden. Um ein anderes Konto hinzuzufügen, wähle Konto mit Code hinzufügen und dann das Konto auf der Google-Seite.",
+  "error.provider.claudeAccountAlreadyAdded":
+    "Dieses Claude-Konto ist bereits verbunden. Um ein anderes Claude-Konto hinzuzufügen, melde dich in deinem Browser von der Claude-Website ab und füge das Konto dann erneut hinzu.",
   "error.provider.accountDefault": "Das erste {provider}-Konto kann nicht entfernt werden.",
   "error.provider.accountUsesKey":
     "Dieses {provider}-Konto verwendet den gespeicherten API-Schlüssel und hat keine Anmeldung. Ändere den Schlüssel in Servereinstellungen → Anbieter.",
