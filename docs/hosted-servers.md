@@ -1121,6 +1121,11 @@ holds it:
    sleeps still starts for an event, but Signal does not keep that event: Slack sends it again, and a
    Telegram or Discord event is lost. This is accepted: it happens only to the events that arrive
    before the host connects again. Signal keeps the keys of at most 100,000 hosts.
+   For a linked Telegram chat, Signal also keeps the other messages, for each host that is not
+   connected and has no ended plan, also a computer that is not hosted. They use at most half of the
+   limits, a message that addresses OpenBot (a direct message, a mention, a command, a button press or a
+   reply to the bot) takes their place when the queue is full, and they never
+   start a server.
 4. Another Slack event of a hosted server gets 200 and is dropped: the host keeps only messages that
    address OpenBot, and joins the public channels again when its connection starts.
 5. When the host's socket connects again, Signal sends each kept event of the routes that the socket

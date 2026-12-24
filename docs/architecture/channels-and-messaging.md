@@ -1052,7 +1052,13 @@ must not reach any host. Only Signal has it (`TELEGRAM_BOT_TOKENS`), and the con
   `getFile` (`TelegramAdapter.messageWithFiles`) to `<userData>/telegram/files/<connection id>/`, and
   a later read shows the path. A failure is not saved, so the next call tries again. The call has its
   own limit of 2 minutes and keeps the place checks of `messaging_history`. `SavedMessagingFiles`
-  deletes the copies as it does for WhatsApp: over 2 GB for one chat, after 90 days, and at a disconnect. One Telegram Orchestrator (`telegram-orchestrator.ts`) answers every chat. A new
+  deletes the copies as it does for WhatsApp: over 2 GB for one chat, after 90 days, and at a disconnect.
+  Once a minute, and when it connects, `MessagingService` also extends
+  the current row of `projection_messaging_receiving_periods` (migration 89) while the chat can receive
+  (connected, linked and with a Telegram route). A pause of more than 2 minutes starts a new row, so
+  the time between two rows is a gap, whatever its cause: a quit, a crash, sleep, a pause or a lost
+  route. `messaging_history` names the gaps in the range of the read, also a short one: the host cannot
+  know if Signal kept each message of it. One Telegram Orchestrator (`telegram-orchestrator.ts`) answers every chat. A new
   conversation in a group, and a direct message, go first to the workflows' Telegram triggers (in a
   direct chat, only the triggers with a text filter); a message that starts a run does not go to the
   orchestrator ([events.md](events.md#workflow-telegram-triggers)).

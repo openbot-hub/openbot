@@ -11,7 +11,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Result } from "effect";
-import type { MessagingHistoryStore } from "../messaging-history-store";
+import type { MessagingHistoryStore, MissedPeriod } from "../messaging-history-store";
 import type { MessagingAnswerFile } from "../messaging-threads";
 import {
   type ConnectionIdentity,
@@ -66,6 +66,19 @@ const REACTIONS: Record<StatusReaction, string> = {
   failed: "💔",
   stopped: "🫡",
 };
+
+const MISSED_PERIODS_SHOWN = 5;
+const RECEIVED_ONLY_NOTE =
+  "Telegram sends no older messages to OpenBot. This history has only what OpenBot received while it was connected to this chat, for 90 days, so messages can be missing. Few or no messages here does not mean that nobody wrote.";
+
+function missedNote(missed: readonly MissedPeriod[]): string {
+  const minute = (time: string) => `${time.slice(0, 16)}Z`;
+  const shown = missed
+    .slice(-MISSED_PERIODS_SHOWN)
+    .map(({ from, to }) => (to ? `${minute(from)} to ${minute(to)}` : `${minute(from)} until now`));
+  const earlier = missed.length - shown.length;
+  return `OpenBot was not connected to this chat in these periods, so messages from them can be missing: ${shown.join("; ")}${earlier > 0 ? `; and ${earlier} earlier` : ""}. Do not say that nobody wrote then. Tell the user to look in Telegram for messages from these periods.`;
+}
 
 interface TelegramCredentials {
   botId: string;
@@ -248,6 +261,10 @@ class TelegramAdapter implements MessagingAdapter {
     return { skipped, firstId, skipReasons };
   });
 
+  markReceiving(at: Date): void {
+    if (this.#gateway.receivesUpdates()) this.#state.markReceiving(at);
+  }
+
   rememberPost(target: MessageTarget, postId: string, text: string): void {
     this.#state.rememberMessage({
       id: postId,
@@ -291,8 +308,18 @@ class TelegramAdapter implements MessagingAdapter {
   ): Effect.Effect<RecentMessages, MessagingAdapterError> {
     return Effect.sync(() => {
       const copies = this.#copies;
-      const messages = this.#state.recent(threadKey, limit, filter);
-      return { messages: copies ? messages.map((message) => withDownloadNotes(message, copies)) : messages };
+      const saved = this.#state.recent(threadKey, limit, filter);
+      const messages = copies ? saved.map((message) => withDownloadNotes(message, copies)) : saved;
+      const isShort = messages.length < limit;
+      const readsWholeChat = isShort && (threadKey === null || threadKey === TELEGRAM_DIRECT_THREAD);
+      const missed = this.#state.missedPeriods(
+        readsWholeChat ? null : (messages[0]?.sentAt ?? null),
+        filter?.before ? new Date(filter.before) : new Date(),
+      );
+      const note = [isShort ? RECEIVED_ONLY_NOTE : null, missed.length ? missedNote(missed) : null]
+        .filter(Boolean)
+        .join(" ");
+      return note ? { messages, note } : { messages };
     });
   }
 

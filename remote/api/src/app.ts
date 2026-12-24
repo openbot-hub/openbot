@@ -167,7 +167,10 @@ const telegramUpdateSchema = z.object({
       text: z.string().optional(),
       entities: telegramEntitiesSchema,
       caption_entities: telegramEntitiesSchema,
-      reply_to_message: z.unknown().optional(),
+      reply_to_message: z
+        .object({ from: z.object({ id: z.int() }).optional().catch(undefined) })
+        .optional()
+        .catch({}),
       message_thread_id: z.unknown().optional(),
       new_chat_title: z.unknown().optional(),
       left_chat_member: z.unknown().optional(),
@@ -791,6 +794,7 @@ export function createRemoteApiApp(
           linked,
           update.wakes,
           update.addresses,
+          update.repliesTo === botId,
         );
         return emptyResponse(200);
       },
@@ -1226,6 +1230,7 @@ function telegramUpdate(body: Uint8Array): {
   linkCode: string | null;
   wakes: boolean;
   addresses: boolean;
+  repliesTo: string | null;
 } | null {
   let value: unknown;
   try {
@@ -1251,6 +1256,7 @@ function telegramUpdate(body: Uint8Array): {
     wakes:
       update.callback_query !== undefined || (update.message !== undefined && telegramMessageWakes(update.message)),
     addresses: update.message !== undefined && telegramMessageAddresses(update.message),
+    repliesTo: update.message?.reply_to_message?.from ? String(update.message.reply_to_message.from.id) : null,
   };
 }
 

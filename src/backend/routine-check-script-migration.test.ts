@@ -73,6 +73,7 @@ function withNoCheckScript(before: Contents): Contents {
     proactive_assistance: [],
     agent_routine_models: [],
     proactive_assistance_accounts: [],
+    projection_messaging_receiving_periods: [],
     projection_agent_routines: (before.projection_agent_routines ?? []).map((row) => ({
       ...row,
       check_script: null,

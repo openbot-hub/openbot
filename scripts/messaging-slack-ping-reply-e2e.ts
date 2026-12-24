@@ -110,7 +110,14 @@ const ingress: MessagingIngress = {
   state: () => "online",
   onState: () => () => {},
   handle: () => {},
-  telegram: { available: () => false, call: unused, download: unused, upload: unused },
+  telegram: {
+    available: () => false,
+    receivesUpdates: () => false,
+
+    call: unused,
+    download: unused,
+    upload: unused,
+  },
   reconnect: () => {},
   discord: unused,
   onDiscordRoutes: () => () => {},

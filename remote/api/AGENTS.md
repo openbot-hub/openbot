@@ -15,7 +15,7 @@ know whether it addresses OpenBot, never the text), and passes the body to the `
 socket of the workspace's host in transit. For an `app_uninstalled` event it also reads `event_time`,
 to ask the account service to release the workspace only for links older than the removal. `POST /v1/telegram/updates/<bot ID>` checks the bot's secret header, reads only the chat ID,
 the callback query ID, a `/start <code>` link code, and the chat type, the entity types and whether the
-message replies, is in a thread, or renames or leaves the chat (to know whether it can address
+message replies (and if that is to the bot), is in a thread, or renames or leaves the chat (to know whether it can address
 OpenBot, never the text), and passes the body to the `ingress` socket of
 the chat's host in the same way. When the account service answers that no host has the chat, a
 direct message, a mention or a command gets one notice from Signal that the chat is not linked, at
@@ -27,10 +27,12 @@ expired code, or try again later) in a direct chat
 (`status.messaging.telegramLink*`). `POST /v1/github/events` checks the OpenBot GitHub App's signature,
 reads only the installation ID and the repository ID, and passes the body to the `ingress` socket of
 every host whose GitHub route names the repository. Do not log these bodies, and do not read more of them. The one store
-is `src/ingress-queue.ts`: for a hosted server that sleeps, and for the `/start` update of a Telegram
+is `src/ingress-queue.ts`: for a hosted server that sleeps, for each update of a linked Telegram chat
+whose host is not connected, and for the `/start` update of a Telegram
 chat that was just linked to a host, it keeps an event in memory only, sealed to the host's queue key
 before it is queued, for at most 10 minutes. Never keep a body that is not
-sealed, and never write the queue to disk. Hosts
+sealed, and never write the queue to disk. A Telegram message that does not address OpenBot (`plain`)
+uses at most half of the limits, gives its place to an event that does, and never starts a server. Hosts
 trust a delivery because Signal checked the signature or the secret; never remove those checks.
 
 A home that does not hold the route sends a webhook, Slack event or Telegram update once to the home

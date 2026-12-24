@@ -216,6 +216,7 @@ export interface MessagingAdapter {
     embeds: DiscordEmbed[],
   ): Effect.Effect<string, MessagingAdapterError>;
   rememberPost?(target: MessageTarget, postId: string, text: string): void;
+  markReceiving?(at: Date): void;
   fileBytesLimit?(file: MessagingAnswerFile): number;
   upload(
     target: MessageTarget,
@@ -297,6 +298,7 @@ export type IngressHandler = (
 
 export interface TelegramGateway {
   available(): boolean;
+  receivesUpdates(): boolean;
   call<M extends TelegramCallMethod>(
     botId: string,
     method: M,

@@ -19,6 +19,7 @@ const HISTORY_TABLES = {
   proactive_assistance: [],
   agent_routine_models: [],
   proactive_assistance_accounts: [],
+  projection_messaging_receiving_periods: [],
   sync_message_changes: [],
 
   projection_mailbox_idempotency: [],

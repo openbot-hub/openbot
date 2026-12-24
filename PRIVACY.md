@@ -2673,10 +2673,12 @@ hash of each code until it is used or expires. It keeps no chat name and no mess
 Telegram sends each update of a linked chat, which contains every message of a group or a direct chat
 and button presses, to Signal. Signal checks Telegram's secret
 header and reads only the chat ID, a link code and the ID of a button press, to find the computer, and
-the chat type, the entity types and whether a message replies or is in a thread, to know whether it
+the chat type, the entity types and whether a message replies (also if to the bot) or is in a thread, to know whether it
 can address OpenBot. It
-passes each update to that computer over its Signal connection, in transit only: it does not store or
-log it. The computer's answers, status posts, reactions and files go to Telegram through Signal,
+passes each update to that computer over its Signal connection and does not store or log it. When the
+computer is not connected, Signal keeps the updates of its linked chats, also the messages that do not
+address OpenBot, in memory for at most 10 minutes, encrypted to a key that only that computer has, so
+Signal cannot read them. A restart of Signal can delete them. The computer's answers, status posts, reactions and files go to Telegram through Signal,
 because only Signal has the token. Signal accepts only a fixed list of Bot API calls, only for the
 chats linked to that computer, and returns only message IDs to it. Files go through Signal with
 short-lived signed addresses, in transit only.
@@ -2692,8 +2694,10 @@ short-lived signed addresses, in transit only.
   read them after a restart. When an agent asks for the files of one of these messages, they are
   downloaded, up to 20 MB each, to `<userData>/telegram/files/`, readable only by the user, and are
   deleted with their message. The copies of one chat use at most 2 GB: when they use more, the copies
-  of the oldest messages are deleted first. Workspace memories are kept for each chat, as for Slack.
-  Disconnect makes the bot leave the chat, unlinks it, deletes the saved messages and their files, and keeps the
+  of the oldest messages are deleted first. The times in which OpenBot could receive the messages of the
+  chat are also kept for 90 days, so that an agent can say when messages can be missing. Workspace
+  memories are kept for each chat, as for Slack.
+  Disconnect makes the bot leave the chat, unlinks it, deletes the saved messages, their files and these times, and keeps the
   conversations and the workspace memories; deleting an agent removes its conversations.
 - **Read from Telegram.** Every message of a linked chat, the files in them, the names of their
   authors and the name of the chat. The OpenBot bot has privacy mode off, because with it on,
@@ -2712,9 +2716,7 @@ short-lived signed addresses, in transit only.
   linked chat. An answer or a post can ping a person that it mentions.
 
 Anyone who can post in a linked chat can give the agents work. The agents run on the host with the
-access the user gave them. A hosted server that sleeps starts for a message that addresses OpenBot. Until it connects,
-Signal keeps that message in memory for at most 10 minutes, encrypted to a key that only that server
-has, so Signal cannot read it; a restart of Signal deletes it.
+access the user gave them. A hosted server that sleeps starts for a message that addresses OpenBot.
 
 Plugin pages on openbot.run show each listing's own icon. The page asks `openbot.run` for that
 picture, and the website fetches it there from the address the plugin catalog holds, so reading a

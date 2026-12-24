@@ -1267,6 +1267,7 @@ export class SignalService {
     if (floor > through) return;
     this.#telegramRouteFloor.set(route, through + 1);
     this.#telegramChats.delete(route);
+    this.#queue.forget(queueRouteKey("telegram", route));
   }
 
   setDiscordMembership(membership: DiscordMembership | null): void {
@@ -1857,6 +1858,7 @@ export class SignalService {
     linked = false,
     wakes = false,
     addresses = false,
+    repliesToBot = false,
   ): boolean {
     const route = telegramRouteKey(botId, chatId);
     const socketId = this.#telegramChats.get(route);
@@ -1884,6 +1886,7 @@ export class SignalService {
           wakes && !linked,
           frame,
           callbackQueryId ? { botId, queryId: callbackQueryId } : null,
+          addresses || repliesToBot || callbackQueryId !== null,
         ).pipe(
           Effect.flatMap((outcome) =>
             noticeDue && outcome === "unlinked" ? this.#sendUnlinkedNotice(botId, chatId, route) : Effect.void,
@@ -2201,6 +2204,7 @@ export class SignalService {
     wakes: boolean,
     message: QueuedSignalMessage,
     telegramCallback: { botId: string; queryId: string } | null = null,
+    addresses = wakes,
   ) {
     const outcome = yield* this.#queue.offline(
       route,
@@ -2208,6 +2212,7 @@ export class SignalService {
       wakes,
       message,
       telegramCallback,
+      addresses,
     );
     if (outcome === "queued") this.#metrics.queuedDeliveries += 1;
     const socketId =
@@ -2774,6 +2779,7 @@ export class SignalService {
         });
         if (webhookRoute.routes.length > 0) this.#send(socket, { type: "webhook-ready", version: 1 });
         if (message.githubRoute) this.#send(socket, { type: "github-ready", version: 1 });
+        if (message.telegramRoute) this.#flushQueue(peer);
         yield* this.#sendIngressResume(peer);
       }),
   );

@@ -1,5 +1,10 @@
 import { createOpenBotLogger } from "@openbot/logging";
-import { type MessagingHistoryStore, matchesHistoryFilter, type ThreadedEntry } from "../messaging-history-store";
+import {
+  type MessagingHistoryStore,
+  type MissedPeriod,
+  matchesHistoryFilter,
+  type ThreadedEntry,
+} from "../messaging-history-store";
 import type { ContextEntry, HistoryFilter } from "../messaging-types";
 
 const logger = createOpenBotLogger("telegram");
@@ -8,6 +13,7 @@ const RECENT_MESSAGES = 200;
 const THREAD_ENTRIES = 2_000;
 const PRECEDING_MESSAGES = 10;
 const PRECEDING_WINDOW_MS = 15 * 60_000;
+const LONGEST_RECEIVING_PAUSE_MS = 2 * 60_000;
 
 export interface TelegramMessage extends ThreadedEntry {
   authorId: string;
@@ -118,6 +124,21 @@ export class TelegramChatState {
     return this.#archive !== null;
   }
 
+  markReceiving(at: Date): void {
+    const archive = this.#archive;
+    if (archive)
+      archived("contact", () => archive.store.markReceiving(archive.connectionId, at, LONGEST_RECEIVING_PAUSE_MS));
+  }
+
+  missedPeriods(from: string | null, to: Date): MissedPeriod[] {
+    const archive = this.#archive;
+    if (!archive) return [];
+    const missed = archived("restore", () =>
+      archive.store.missedPeriods(archive.connectionId, from, to, LONGEST_RECEIVING_PAUSE_MS),
+    );
+    return missed ?? [];
+  }
+
   recent(threadKey: string | null, limit: number, filter: HistoryFilter = {}): ContextEntry[] {
     const archive = this.#archive;
     const saved =
@@ -134,6 +155,7 @@ export class TelegramChatState {
 const ARCHIVE_FAILURES = {
   restore: "The saved Telegram messages could not be read.",
   save: "A Telegram message could not be saved.",
+  contact: "The time of the last Telegram contact could not be saved.",
 } as const;
 
 function archived<T>(action: keyof typeof ARCHIVE_FAILURES, operation: () => T): T | null {

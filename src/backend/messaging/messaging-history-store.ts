@@ -7,6 +7,11 @@ import type { ContextEntry, HistoryFilter, InboundFile } from "./messaging-types
 const CONTEXT_MESSAGES = 200;
 const QUERY_WORDS = 8;
 
+export interface MissedPeriod {
+  from: string;
+  to: string | null;
+}
+
 export interface ThreadedEntry extends ContextEntry {
   threadKey: string;
 }
@@ -190,7 +195,52 @@ export class MessagingHistoryStore {
     return this.#files(connectionId, platformChannelId, messageId)?.find((file) => file.id === fileId)?.path ?? null;
   }
 
+  markReceiving(connectionId: string, at: Date, longestPauseMs: number): void {
+    const now = at.toISOString();
+    this.#database.connection
+      .prepare("DELETE FROM projection_messaging_receiving_periods WHERE connection_id = ? AND started_at > ?")
+      .run(connectionId, now);
+    const extended = this.#database.connection
+      .prepare(
+        `UPDATE projection_messaging_receiving_periods SET ended_at = ?1
+         WHERE connection_id = ?2 AND ended_at >= ?3 AND started_at = (
+           SELECT MAX(started_at) FROM projection_messaging_receiving_periods WHERE connection_id = ?2)`,
+      )
+      .run(now, connectionId, new Date(at.getTime() - longestPauseMs).toISOString());
+    if (Number(extended.changes) > 0) return;
+    this.#database.connection
+      .prepare(
+        `INSERT INTO projection_messaging_receiving_periods (connection_id, started_at, ended_at)
+         VALUES (?1, ?2, ?2) ON CONFLICT(connection_id, started_at) DO NOTHING`,
+      )
+      .run(connectionId, now);
+  }
+
+  missedPeriods(connectionId: string, from: string | null, to: Date, longerThanMs: number): MissedPeriod[] {
+    const received = databaseRows(
+      this.#database.connection
+        .prepare(
+          `SELECT started_at, ended_at FROM projection_messaging_receiving_periods
+           WHERE connection_id = ? ORDER BY started_at`,
+        )
+        .all(connectionId),
+    ).map((row) => ({
+      startedAt: requiredStringColumn(row, "started_at"),
+      endedAt: requiredStringColumn(row, "ended_at"),
+    }));
+    const now = new Date();
+    return received.flatMap(({ endedAt }, index) => {
+      const next = received[index + 1]?.startedAt ?? null;
+      const missedMs = (next === null ? now.getTime() : Date.parse(next)) - Date.parse(endedAt);
+      const inRange = endedAt < to.toISOString() && (from === null || next === null || next > from);
+      return missedMs > longerThanMs && inRange ? [{ from: endedAt, to: next }] : [];
+    });
+  }
+
   prune(savedBefore: string): string[] {
+    this.#database.connection
+      .prepare("DELETE FROM projection_messaging_receiving_periods WHERE ended_at < ?")
+      .run(savedBefore);
     return filePaths(
       this.#database.connection
         .prepare("DELETE FROM projection_messaging_history WHERE saved_at < ? RETURNING files_json")
@@ -253,6 +303,9 @@ export class MessagingHistoryStore {
   }
 
   forget(connectionId: string): string[] {
+    this.#database.connection
+      .prepare("DELETE FROM projection_messaging_receiving_periods WHERE connection_id = ?")
+      .run(connectionId);
     return filePaths(
       this.#database.connection
         .prepare("DELETE FROM projection_messaging_history WHERE connection_id = ? RETURNING files_json")

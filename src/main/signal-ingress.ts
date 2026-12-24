@@ -563,6 +563,7 @@ export class SignalIngress implements MessagingIngress {
 
   readonly telegram: TelegramGateway = {
     available: () => this.#state === "online" && this.#capabilities.has(TELEGRAM_CAPABILITY),
+    receivesUpdates: () => this.telegram.available() && !this.#telegramMissing,
     call: <M extends TelegramCallMethod>(botId: string, method: M, params: TelegramCallParams[M]) =>
       this.#telegramCall(botId, method, params),
     download: (fileToken, destination, maxBytes) =>

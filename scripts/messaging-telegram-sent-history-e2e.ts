@@ -123,6 +123,8 @@ const refused = (description: string, migratedTo: string | null = null) =>
 const upgradedChat = (chatId: string) =>
   refused("Bad Request: group chat was upgraded to a supergroup chat", upgraded.get(chatId) ?? null);
 
+let receivesUpdates = true;
+
 const ingress: MessagingIngress = {
   acquire: () => () => {},
   state: () => "online",
@@ -134,6 +136,7 @@ const ingress: MessagingIngress = {
   onLinkedRoutes: () => () => {},
   telegram: {
     available: () => true,
+    receivesUpdates: () => receivesUpdates,
     call<M extends TelegramCallMethod>(
       botId: string,
       method: M,
@@ -393,6 +396,115 @@ try {
         [reportId, replyId, chainId],
       );
       return { messages, sent: sent.length };
+    });
+  });
+
+  await boot(async (threads) => {
+    const connection = connectionOf(threads);
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    const noteOf = async (args: DynamicRecord = {}) => {
+      const read = await call(threads, "messaging_history", { connection, place: CHAT, ...args });
+      assert.ok(read.success, JSON.stringify(read.result));
+      return { note: String(read.result.note), messages: messagesOf(read.result) };
+    };
+    const shown = (time: Date) => `${time.toISOString().slice(0, 16)}Z`;
+    const receive = (from: number, to: number) => {
+      for (let minutes = from; minutes >= to; minutes -= 1)
+        threads.history.markReceiving(connection, minutesAgo(minutes), 2 * 60_000);
+    };
+    const savePerson = (id: string, minutes: number) =>
+      threads.history.save(
+        connection,
+        CHAT,
+        id,
+        "501",
+        { id, authorName: "Ana", text: `Link ${id}`, sentAt: minutesAgo(minutes).toISOString() },
+        new Date().toISOString(),
+      );
+
+    await step(
+      "a short read says that messages can be missing, and a full read with no gap has no such note",
+      async () => {
+        const short = await noteOf();
+        assert.match(short.note, /only what OpenBot received while it was connected/u);
+        assert.doesNotMatch(short.note, /not connected to this chat in these periods/u);
+        const full = await noteOf({ limit: 1 });
+        assert.equal(full.messages.length, 1);
+        assert.doesNotMatch(full.note, /can be missing/u);
+        return { short: short.note, full: full.note };
+      },
+    );
+
+    await step("a read names the periods in which the chat could not receive", async () => {
+      threads.history.forget(connection);
+      receive(600, 500);
+      receive(440, 435);
+      receive(430, 420);
+      receive(0, 0);
+      savePerson("21", 510);
+      savePerson("26", 425);
+      const night = `${shown(minutesAgo(500))} to ${shown(minutesAgo(440))}`;
+      const fiveMinutes = `${shown(minutesAgo(435))} to ${shown(minutesAgo(430))}`;
+      const day = `${shown(minutesAgo(420))} to ${shown(minutesAgo(0))}`;
+      const all = await noteOf();
+      for (const period of [night, fiveMinutes, day]) assert.ok(all.note.includes(period), `${period}: ${all.note}`);
+      const newest = await noteOf({ limit: 1 });
+      assert.deepEqual(
+        newest.messages.map((message) => message.id),
+        ["26"],
+      );
+      assert.ok(newest.note.includes(day) && !newest.note.includes(night), newest.note);
+      const before = await noteOf({ before: minutesAgo(450).toISOString() });
+      assert.ok(before.note.includes(night) && !before.note.includes(day), before.note);
+      const empty = await noteOf({ query: "nothing has this text" });
+      assert.deepEqual(empty.messages, []);
+      assert.ok(empty.note.includes(night), empty.note);
+      return { all: all.note, newest: newest.note, before: before.note, empty: empty.note };
+    });
+
+    await step("an open period has no end, and only the newest periods show", async () => {
+      threads.history.forget(connection);
+      for (const minutes of [900, 800, 700, 600, 500, 400, 300]) receive(minutes, minutes);
+      const { note } = await noteOf();
+      assert.ok(note.includes(`${shown(minutesAgo(300))} until now`), note);
+      assert.match(note, /and 2 earlier/u);
+      threads.history.prune(minutesAgo(450).toISOString());
+      const pruned = (await noteOf()).note;
+      assert.ok(!pruned.includes(shown(minutesAgo(500))) && pruned.includes(shown(minutesAgo(400))), pruned);
+      threads.history.forget(connection);
+      assert.doesNotMatch((await noteOf()).note, /in these periods/u);
+      return { note, pruned };
+    });
+
+    await step("a clock that was ahead does not hide a later gap", async () => {
+      threads.history.forget(connection);
+      receive(-120, -120);
+      receive(90, 90);
+      receive(0, 0);
+      const { note } = await noteOf();
+      assert.ok(note.includes(`${shown(minutesAgo(90))} to ${shown(minutesAgo(0))}`), note);
+      threads.history.forget(connection);
+      return { note };
+    });
+  });
+
+  receivesUpdates = false;
+  await boot(async (threads) => {
+    await step("a connection with no Telegram route does not count as receiving", async () => {
+      const connection = connectionOf(threads);
+      threads.history.markReceiving(connection, new Date(Date.now() - 60 * 60_000), 2 * 60_000);
+      const read = await call(threads, "messaging_history", { connection, place: CHAT });
+      assert.match(String(read.result.note), /until now/u);
+      return { note: read.result.note };
+    });
+  });
+  receivesUpdates = true;
+  await boot(async (threads) => {
+    await step("a start that receives again ends the open period", async () => {
+      const read = await call(threads, "messaging_history", { connection: connectionOf(threads), place: CHAT });
+      assert.match(String(read.result.note), /in these periods/u);
+      assert.doesNotMatch(String(read.result.note), /until now/u);
+      return { note: read.result.note };
     });
   });
 

@@ -1,4 +1,5 @@
 import { Option, Schema } from "effect";
+import { QUEUED_EVENT_KINDS } from "./ingress-queue";
 import { TrustedResumeToken } from "./state-snapshot";
 
 const mutableArray = <S extends Schema.Top>(item: S) => Schema.mutable(Schema.Array(item));
@@ -27,6 +28,7 @@ const QueueHandoff = Schema.Struct({
       routeKey: Schema.String,
       sealed: Schema.String,
       telegramCallback: Schema.NullOr(Schema.Struct({ botId: Schema.String, queryId: Schema.String })),
+      kind: Schema.optional(Schema.Literals(QUEUED_EVENT_KINDS)),
       expiresAt: Schema.Number,
     }),
   ),

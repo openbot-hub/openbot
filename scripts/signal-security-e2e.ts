@@ -177,6 +177,10 @@ const REFUSED_LINKS = [
   },
 ] as const;
 const OFFLINE_LINKED_CHAT = "-700";
+const HELD_CHAT = "-710";
+const HELD_CHAT_HOST_ID = "host-telegram-held";
+const SLEEPING_HELD_CHAT = "-711";
+const SLEEPING_HELD_CHAT_HOST_ID = "host-telegram-held-sleeping";
 const FAILED_LOOKUP_CHAT = "-701";
 const TELEGRAM_WAKE_CHECK_HOST_ID = "host-telegram-wake-check";
 const TELEGRAM_WAKE_CHECK_CHATS = new Set(["-600", "-601", "-602", "-603", "-604", "-605", "606", "-607", "-608"]);
@@ -412,6 +416,9 @@ function startControlPlane(port: number): Promise<Server> {
       if (payload.route?.platform === "telegram") {
         routeWakes.push({ chatId: payload.route.chatId, wake: payload.wake });
         if (payload.route.chatId === OFFLINE_LINKED_CHAT) return answer(200, { hostId: HOST_ID, state: "not_hosted" });
+        if (payload.route.chatId === HELD_CHAT) return answer(200, { hostId: HELD_CHAT_HOST_ID, state: "not_hosted" });
+        if (payload.route.chatId === SLEEPING_HELD_CHAT)
+          return answer(200, { hostId: SLEEPING_HELD_CHAT_HOST_ID, state: payload.wake ? "starting" : "sleeping" });
         if (payload.route.chatId === FAILED_LOOKUP_CHAT) return answer(500);
         if (TELEGRAM_WAKE_CHECK_CHATS.has(payload.route.chatId))
           return answer(200, { hostId: TELEGRAM_WAKE_CHECK_HOST_ID, state: payload.wake ? "starting" : "sleeping" });
@@ -1704,6 +1711,115 @@ try {
     second.socket.close();
     return "the next socket got the kept link with linked=true, and the next update of the chat";
   });
+
+  await check(
+    "Signal holds the messages of a linked Telegram chat for a short time while its host is away",
+    async () => {
+      const queueKey = await createIngressQueueKeyPair();
+      const privateKey = await importIngressQueuePrivateKey(queueKey.privateKey);
+      const route = (hostId: string, chatId: string) =>
+        sign({ hid: hostId, chats: [{ id: chatId, botId: BOT_ID, linkedAt: 1 }] }, TELEGRAM_ROUTE_AUDIENCE);
+      const open = async (hostId: string, telegramRoute?: string) => {
+        const peer = await connect(signalUrl);
+        peer.socket.send(
+          JSON.stringify({
+            type: "hello",
+            version: 1,
+            peer: "ingress",
+            token: await remoteTicket({ hostId, membershipId: `${hostId}:host` }),
+            queueKey: queueKey.publicKey,
+            watchRelay: true,
+            ...(telegramRoute ? { telegramRoute } : {}),
+          }),
+        );
+        await peer.next((frame) => frame.includes('"type":"ready"'), `${hostId} ready`);
+        return peer;
+      };
+      const leave = async (peer: Peer) => {
+        peer.socket.close();
+        await withDeadline(peer.closed, "held chat host closed");
+      };
+      const waitUntil = async (done: () => boolean, label: string) => {
+        const deadline = Date.now() + 5_000;
+        while (!done()) {
+          expect(Date.now() < deadline, `No ${label}.`);
+          await new Promise((next) => setTimeout(next, 20));
+        }
+      };
+      const heldFrames = (peer: Peer) => peer.frames.filter((frame) => frame.includes('"type":"queued-delivery"'));
+      const heldTexts = (peer: Peer, hostId: string) =>
+        Promise.all(
+          heldFrames(peer).map(async (frame) => {
+            const opened = await openQueuedDelivery(privateKey, hostId, JSON.parse(frame).sealed);
+            expect(opened.type === "telegram-delivery", `held frame: ${opened.type}`);
+            const body =
+              opened.type === "telegram-delivery" ? Buffer.from(opened.bodyBase64, "base64").toString() : "{}";
+            return String(JSON.parse(body).message.text);
+          }),
+        );
+      const heldRoute = await route(HELD_CHAT_HOST_ID, HELD_CHAT);
+      await leave(await open(HELD_CHAT_HOST_ID, heldRoute));
+      const plain = Array.from({ length: 40 }, (_, index) => `plain ${index}`);
+      const topicMessage = { message_thread_id: 9, reply_to_message: { message_id: 9, from: { id: 5 } } };
+      const mentions = Array.from({ length: 40 }, (_, index) => `@bot ${index}`);
+      const mention = { entities: [{ type: "mention", offset: 0, length: 4 }] };
+      const replyToBot = { reply_to_message: { message_id: 8, from: { id: Number(BOT_ID) } } };
+      for (const [index, text] of plain.entries())
+        await postUpdate(
+          JSON.stringify({
+            update_id: 1,
+            message: { chat: { id: Number(HELD_CHAT) }, text, ...(index % 2 ? topicMessage : {}) },
+          }),
+        );
+      for (const [index, text] of mentions.entries())
+        await postUpdate(
+          JSON.stringify({
+            update_id: 1,
+            message: { chat: { id: Number(HELD_CHAT) }, text, ...(index % 2 ? replyToBot : mention) },
+          }),
+        );
+      const back = await open(HELD_CHAT_HOST_ID);
+      expect(heldFrames(back).length === 0, "A host with no route for the chat got its messages.");
+      back.socket.send(
+        JSON.stringify({ type: "ingress-routes", version: 1, requestId: "held-route", telegramRoute: heldRoute }),
+      );
+      await waitUntil(() => heldFrames(back).length === 64, "64 held messages");
+      const texts = await heldTexts(back, HELD_CHAT_HOST_ID);
+      expect(
+        JSON.stringify(texts) === JSON.stringify([...plain.slice(8, 32), ...mentions]),
+        `held messages: ${texts.join(", ")}`,
+      );
+      const lookups = routeWakes.filter((call) => call.chatId === HELD_CHAT).length;
+      expect(lookups === 1, `route lookups for a computer that is not hosted: ${lookups}`);
+      await leave(back);
+      const revoked = JSON.stringify({
+        type: "telegram-route-revoked",
+        botId: BOT_ID,
+        chatId: HELD_CHAT,
+        through: 2,
+      });
+      const revokedAt = nowSeconds();
+      const signature = hmac(AUTH_WEBHOOK_SECRET, `${revokedAt}.${revoked}`, "base64url");
+      expect((await postAuthEvent(revoked, revokedAt, signature)).status === 204, "The revoke was refused.");
+      await postUpdate(update(HELD_CHAT, "after the unlink"));
+      await waitUntil(
+        () => routeWakes.filter((call) => call.chatId === HELD_CHAT).length === 2,
+        "new route lookup after an unlink",
+      );
+
+      const sleepingRoute = await route(SLEEPING_HELD_CHAT_HOST_ID, SLEEPING_HELD_CHAT);
+      await leave(await open(SLEEPING_HELD_CHAT_HOST_ID, sleepingRoute));
+      await postUpdate(update(SLEEPING_HELD_CHAT, "plain for a sleeping server"));
+      const awake = await open(SLEEPING_HELD_CHAT_HOST_ID, sleepingRoute);
+      await waitUntil(() => heldFrames(awake).length === 1, "held message of a sleeping server");
+      expect(
+        !routeWakes.some((call) => call.chatId === SLEEPING_HELD_CHAT && call.wake),
+        "A plain message started a sleeping server.",
+      );
+      await leave(awake);
+      return "held 24 of 40 plain and topic messages and all 40 mentions and replies to the bot in order, 1 route lookup; a plain message waited for a sleeping server and did not start it";
+    },
+  );
 
   await check("Only a Telegram update that can address OpenBot asks to start a hosted server", async () => {
     const message = <Fields extends object>(fields: Fields) => ({ message_id: 1, from: { id: 5 }, ...fields });

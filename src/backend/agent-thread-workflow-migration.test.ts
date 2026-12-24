@@ -136,6 +136,7 @@ describe("agent thread workflow migration", () => {
       "proactive_assistance",
       "agent_routine_models",
       "proactive_assistance_accounts",
+      "projection_messaging_receiving_periods",
     ];
     expect(Object.keys(after).filter((table) => !addedTables.includes(table))).toEqual(Object.keys(before));
     for (const table of addedTables) expect(after[table], table).toEqual([]);

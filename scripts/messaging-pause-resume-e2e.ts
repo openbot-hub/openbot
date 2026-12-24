@@ -92,7 +92,14 @@ function fakeIngress(): { ingress: MessagingIngress; handler: () => IngressHandl
       handle: (handler) => {
         current = handler;
       },
-      telegram: { available: () => false, call: unused, download: unused, upload: unused },
+      telegram: {
+        available: () => false,
+        receivesUpdates: () => false,
+
+        call: unused,
+        download: unused,
+        upload: unused,
+      },
       reconnect: () => {},
       discord: unused,
       onDiscordRoutes: () => () => {},

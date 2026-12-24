@@ -232,7 +232,14 @@ const ingress: MessagingIngress = {
   handle: (handler) => {
     relayHandler = handler;
   },
-  telegram: { available: () => false, call: unused, download: unused, upload: unused },
+  telegram: {
+    available: () => false,
+    receivesUpdates: () => false,
+
+    call: unused,
+    download: unused,
+    upload: unused,
+  },
   reconnect: () => {},
   onDiscordRoutes: () => () => {},
   onLinkedRoutes: () => () => {},
