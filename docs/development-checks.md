@@ -159,7 +159,7 @@ Its main jobs are:
 
 | Job | Runner | Commands |
 | --- | --- | --- |
-| Check | `ubuntu-latest` | `bun run check:assets`, `bun run check:doc-links`, `bun run desktop:typecheck`, `bun run build` and `bun run verify:preload`, then `bun run check:ui`, `bun run knip:check`, `bun run check:migrations`, `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context` and `bun scripts/whats-new-translations.ts` in parallel |
+| Check | `ubuntu-latest` | `bun run check:assets` and `bun run check:doc-links`. Then, in parallel: `bun run desktop:typecheck` with `bun run build` and `bun run verify:preload` after it, `bun run check:ui`, `bun run knip:check`, `bun run check:migrations`, `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context` and `bun scripts/whats-new-translations.ts` |
 | Lint | `ubuntu-latest` | `bun run lint`. A pull request lints only the changed files and the files that import them ([Scanner rules](#scanner-rules)) |
 | Released database schemas | `ubuntu-latest` | `bun scripts/released-schema-fixtures.ts --check`, when the `schema` lane runs. A push to `main` skips it when it [already passed](ci-runners.md#speed) on `main` with the same inputs. It does not gate the Cloudflare deployment |
 | Browser smoke | `ubuntu-latest` | `bun run test:browser --jobs=6 --skip-slow-script-page`, when the `browser` lane runs. It makes one build and runs the core flow, the scenarios of `scripts/browser-smoke-tasks.ts` and the parts of the secret handoff as separate Electron processes, 6 at a time, each with its own virtual display. The release check runs it with the slow script page, which waits 40 seconds |
