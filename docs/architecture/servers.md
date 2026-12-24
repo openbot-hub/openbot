@@ -3139,7 +3139,9 @@ A client connects to a live host with as few serial round trips as it can.
 - The web client stores the negotiated host protocol in `localStorage`
   (`openbot.web.host-protocol:<account>:<host>`). It holds the protocol number only. When it has one,
   the gate reads start with that protocol at the same time as the compatibility read. When the new
-  compatibility gives a different protocol, the client drops the early results and reads again. A
+  compatibility gives a different protocol, the client drops the early results and reads again. The
+  early read of the plain model list starts at once, but its optional capability reads wait for that
+  compatibility, so they never use an empty list or the list of the previous host. A
   first connection, with no stored protocol, reads compatibility first: without it the request frames
   name the bootstrap capabilities only, and the host answers less or fails.
 - A web server switch does not wait for the old host's session end (`POST .../sessions/<id>/end`).

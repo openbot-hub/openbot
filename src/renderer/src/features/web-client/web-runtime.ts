@@ -956,6 +956,7 @@ export function createWebWorkspaceRuntime(
   let generation = 0;
   let uploadGeneration = 0;
   let capabilities: string[] = [];
+  let negotiating: Promise<string[]> | null = null;
   let connectedHost: RemoteTeamHost | null = null;
   let connectedCompatibility: WebHostCompatibility | null = null;
   const duplicateIds = retryOperationIds(() => crypto.randomUUID());
@@ -1050,10 +1051,14 @@ export function createWebWorkspaceRuntime(
     if (!isSidebarLayoutSnapshot(value)) throw new Error(currentText().t("error.remote.invalidData"));
     return value;
   }
-  function readModelSources(): Promise<ProviderModelSourceEntry[]> {
+  function negotiatedCapabilities(): Promise<string[]> {
+    return negotiating ?? Promise.resolve(capabilities);
+  }
+  async function readModelSources(): Promise<ProviderModelSourceEntry[]> {
+    const capabilities = await negotiatedCapabilities();
     return capabilities.includes(PROVIDER_MODEL_SOURCE_CAPABILITY)
       ? request("POST", PROVIDER_MODEL_SOURCE_ROUTES.list, {}).then(decodeProviderModelSources, () => [])
-      : Promise.resolve([]);
+      : [];
   }
   async function request(
     method: string,
@@ -1402,6 +1407,13 @@ export function createWebWorkspaceRuntime(
     if (lockedHostId === hostId) await closeOpenedHost();
   }
   async function connectHost(host: RemoteTeamHost, { takeOver = false, early }: WebConnectOptions): Promise<string[]> {
+    let publish: (capabilities: string[]) => void = () => undefined;
+    let abandon: (error: unknown) => void = () => undefined;
+    negotiating = new Promise((resolve, reject) => {
+      publish = resolve;
+      abandon = reject;
+    });
+    negotiating.catch(() => undefined);
     try {
       const switchingHost = lockedHostId !== host.hostId;
       if (switchingHost) parkSelectedAgents();
@@ -1483,6 +1495,8 @@ export function createWebWorkspaceRuntime(
           ),
         );
       capabilities = support.capabilities;
+      publish(capabilities);
+      negotiating = null;
       connectedCompatibility = { support, negotiated };
       const inherited = unpark(host.hostId);
       startSync(host, peer, capabilities, inherited ? { agents: inherited, live: kept } : null);
@@ -1492,6 +1506,8 @@ export function createWebWorkspaceRuntime(
       stopSync();
       dropParkedAgents();
       capabilities = [];
+      abandon(error);
+      negotiating = null;
       connectedHost = null;
       connectedCompatibility = null;
       try {
@@ -2307,10 +2323,11 @@ export function createWebWorkspaceRuntime(
       return runTeamEffect(removeNotificationException(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
     },
     async models() {
-      const models = guardedListDecoder(
-        isClientAgentModelOption,
-        "models",
-      )(await request("GET", TEAM_API_ROUTES.agents.models));
+      const [listed, capabilities] = await Promise.all([
+        request("GET", TEAM_API_ROUTES.agents.models),
+        negotiatedCapabilities(),
+      ]);
+      const models = guardedListDecoder(isClientAgentModelOption, "models")(listed);
       const [fast, listings, steering, kept, inputs, hearing, fixedEfforts] = await Promise.all([
         capabilities.includes(AGENT_SPEED_CAPABILITY)
           ? request("POST", AGENT_SPEED_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
