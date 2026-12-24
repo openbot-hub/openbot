@@ -686,6 +686,7 @@ export const messages = {
   "server.invite.planFullAskOwner": {
     other: "แพ็กเกจของเซิร์ฟเวอร์นี้รองรับสมาชิก {count} คน รวมเจ้าของ หากต้องการเชิญเพิ่ม ให้ขอให้เจ้าของเปลี่ยนแพ็กเกจ",
   },
+  "server.invite.planFullLicense": "ไลเซนส์ของคุณไม่มีผู้ใช้ว่าง คนใหม่จึงเพิ่มผู้ใช้ 1 คนในไลเซนส์ของคุณด้วย",
   "server.invite.qrLabel": "คิวอาร์โค้ดคำเชิญ",
   "server.invite.qrDescription": "สแกนโค้ดนี้ใน OpenBot Mobile เพื่อเข้าร่วมเซิร์ฟเวอร์นี้",
   "server.invite.accepted": "ยอมรับคำเชิญแล้ว",

@@ -704,6 +704,8 @@ export const messages = {
     other:
       "Het abonnement van deze server staat {count} leden toe, inclusief de eigenaar. Vraag de eigenaar het abonnement te wijzigen om meer mensen uit te nodigen.",
   },
+  "server.invite.planFullLicense":
+    "Je licentie heeft geen vrije gebruiker, dus een nieuwe persoon voegt ook 1 gebruiker toe aan je licentie.",
   "server.invite.qrLabel": "QR-code van uitnodiging",
   "server.invite.qrDescription": "Scan deze code in OpenBot Mobile om lid te worden van deze server.",
   "server.invite.accepted": "Uitnodiging geaccepteerd",

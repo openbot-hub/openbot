@@ -796,6 +796,8 @@ export const messages = {
     other:
       "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, minta pemilik mengganti paket.",
   },
+  "server.invite.planFullLicense":
+    "Lisensi Anda tidak punya pengguna kosong, jadi orang baru juga menambahkan 1 pengguna ke lisensi Anda.",
   "server.invite.qrLabel": "Kode QR undangan",
   "server.invite.qrDescription": "Pindai kode ini di OpenBot Mobile untuk bergabung ke server ini.",
   "server.invite.accepted": "Undangan diterima",

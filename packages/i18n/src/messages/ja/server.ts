@@ -647,6 +647,8 @@ export const messages = {
     other:
       "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、オーナーにプランの変更を依頼してください。",
   },
+  "server.invite.planFullLicense":
+    "ライセンスのユーザーに空きがないため、新しい人を招待するとライセンスにもユーザーが 1 人追加されます。",
   "server.invite.qrLabel": "招待の QR コード",
   "server.invite.qrDescription": "OpenBot Mobile でこのコードをスキャンすると、このサーバーに参加できます。",
   "server.invite.accepted": "招待が承諾されました",

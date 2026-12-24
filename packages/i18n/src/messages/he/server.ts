@@ -737,6 +737,7 @@ export const messages = {
     other:
       "התוכנית של השרת הזה מאפשרת {count} חברים, כולל הבעלים. כדי להזמין עוד אנשים, יש לבקש מהבעלים לשנות את התוכנית.",
   },
+  "server.invite.planFullLicense": "אין ברישיון שלך משתמש פנוי, ולכן אדם חדש גם מוסיף משתמש אחד לרישיון שלך.",
   "server.invite.qrLabel": "קוד QR של ההזמנה",
   "server.invite.qrDescription": "יש לסרוק את הקוד הזה ב-OpenBot Mobile כדי להצטרף לשרת הזה.",
   "server.invite.accepted": "ההזמנה התקבלה",

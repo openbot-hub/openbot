@@ -656,6 +656,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       saveIdentityDraft: general.saveIdentityDraft,
     },
     roles,
+    () => props.open && section() === "members",
   );
   const companySignIn = createServerCompanySignInSection(
     host,

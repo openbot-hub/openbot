@@ -4,7 +4,7 @@ import { type BillingCalls, createBillingStore } from "@openbot/ui/features/bill
 import { canChangePlan, PlanChangeDialog } from "@openbot/ui/features/billing/PlanChangeDialog";
 import { createPlanMoveProgress } from "@openbot/ui/features/billing/plan-move-progress";
 import { createSettingsHostedServersStore } from "@openbot/ui/features/settings/stores/hosted-servers-store";
-import { createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 
 export interface ServerPlanUpgradeCalls {
   billing: BillingCalls;
@@ -22,10 +22,14 @@ export function createServerPlanUpgrade(source: {
   calls: () => ServerPlanUpgradeCalls | undefined;
   server: () => ServerSummary;
   memberLimit: () => number | null;
+  shown: () => boolean;
   blocked: () => boolean;
 }) {
-  const [openServerId, setOpenServerId] = createSignal<string | null>(null);
-  const dialogOpen = () => openServerId() === source.server().id;
+  const [dialogOpen, setDialogOpen] = createSignal(false);
+  const shownServerId = createMemo(() => (source.shown() ? source.server().id : null));
+  createEffect(shownServerId, () => {
+    setDialogOpen(false);
+  });
   const billing = createBillingStore(
     () => source.calls()?.billing,
     () => source.blocked() || dialogOpen(),
@@ -64,12 +68,12 @@ export function createServerPlanUpgrade(source: {
             serverName={source.server().name}
             store={billing}
             moveProgress={moveProgress()}
-            onClose={() => setOpenServerId(null)}
+            onClose={() => setDialogOpen(false)}
           />
         )}
       </Show>
     );
   }
 
-  return { available, open: () => setOpenServerId(source.server().id), Dialog };
+  return { available, open: () => setDialogOpen(true), Dialog };
 }

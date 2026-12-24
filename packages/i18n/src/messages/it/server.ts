@@ -667,6 +667,8 @@ export const messages = {
     other:
       "Il piano di questo server consente {count} membri, proprietario incluso. Per invitare altre persone, chiedi al proprietario di cambiare il piano.",
   },
+  "server.invite.planFullLicense":
+    "La tua licenza non ha utenti liberi, quindi una nuova persona aggiunge anche 1 utente alla tua licenza.",
   "server.invite.qrLabel": "Codice QR dell’invito",
   "server.invite.qrDescription": "Scansiona questo codice in OpenBot Mobile per unirti a questo server.",
   "server.invite.accepted": "Invito accolto",

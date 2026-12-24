@@ -802,6 +802,7 @@ export const messages = defineMessages("server", {
     other:
       "This server's plan allows {count} members, including the owner. To invite more people, ask the owner to change the plan.",
   },
+  "server.invite.planFullLicense": "Your license has no free user, so a new person also adds 1 user to your license.",
   "server.invite.qrLabel": "Invitation QR code",
   "server.invite.qrDescription": "Scan this code in OpenBot Mobile to join this server.",
   "server.invite.accepted": "Invitation accepted",
