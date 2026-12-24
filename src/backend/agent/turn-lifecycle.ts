@@ -4014,6 +4014,7 @@ export class TurnLifecycle {
         }
         const userErrorKind = notification.method === "error" ? classifyUserError(message) : null;
         const answerCutOff = userErrorKind === "cut-off";
+        const processCutAnswer = isRecord(params) && params.answerCut === true;
         const streamDroppedAfterOutput =
           userErrorKind === "interrupted" &&
           source.provider === "codex" &&
@@ -4027,6 +4028,7 @@ export class TurnLifecycle {
           errorTurnId !== null &&
           this.#runningTurns.has(errorTurnId) &&
           ((source.provider === "claude" && context.causeCode === "provider_exited") ||
+            processCutAnswer ||
             answerCutOff ||
             streamDroppedAfterOutput)
         ) {
