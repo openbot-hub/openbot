@@ -2572,9 +2572,9 @@ Hermes saves each ACP session, and its `session/close` keeps the transcript. It 
 `hermes sessions delete <id> --yes` (`sessionDeleteCommand` in `acp-flavor.ts`): the helper sessions
 (finish check, memory review, thread title and similar), the model list session and the usage prompt
 session. A helper client deletes its sessions after its process stops, and the main client deletes its
-model list session at once. The command gets the executable, the environment and the arguments before
-`acp` of the agent, so it uses the same Hermes profile. A custom agent that starts `hermes ... acp`
-gets the same cleanup. `hermes-acp` does not, because it has no `sessions` command. The deletes run one
+model list session at once. The command gets the executable and the environment of the agent, and its
+`--profile` or `-p` argument, before or after `acp`: each Hermes profile has its own sessions. A custom
+agent that starts `hermes acp` gets the same cleanup. `hermes-acp` does not, because it has no `sessions` command. The deletes run one
 at a time in the background. Hermes refuses the delete of a session with a running turn; OpenBot tries
 that delete one more time after 10 seconds. A session can stay when OpenBot quits before its delete.
 When Hermes advertises `session/delete`, OpenBot uses that in place of the command.

@@ -329,6 +329,12 @@ async function runHermesLateReply(
   }
 }
 
+const HERMES_DELETE_PREFIXES: Readonly<Record<string, string>> = {
+  "built-in": "sessions delete local-",
+  custom: "--profile acp sessions delete local-",
+  "custom-profile-last": "--profile work sessions delete local-",
+};
+
 const HERMES_SESSION_AGENTS: readonly {
   name: string;
   provider: "hermes" | "acp";
@@ -342,6 +348,13 @@ const HERMES_SESSION_AGENTS: readonly {
     provider: "acp",
     flavor: customAgentFlavor("hermes"),
     argv: ["--profile", "acp", "acp", "--yolo"],
+    env: {},
+  },
+  {
+    name: "custom-profile-last",
+    provider: "acp",
+    flavor: customAgentFlavor("hermes"),
+    argv: ["acp", "--yolo", "--profile", "work"],
     env: {},
   },
   { name: "hermes-acp", provider: "acp", flavor: customAgentFlavor("hermes-acp"), argv: [], env: {} },
@@ -995,20 +1008,36 @@ try {
   );
   for (const [index, agent] of HERMES_SESSION_AGENTS.entries()) {
     const found = report.hermesHelperSessions[index];
-    const byCommand = agent.name === "built-in" || agent.name === "custom";
-    const prefix = agent.argv.slice(0, agent.argv.lastIndexOf("acp")).join(" ");
+    const prefix = HERMES_DELETE_PREFIXES[agent.name];
     assert.equal(found?.created, 8, `${agent.name}: one chat, three helpers and four model lists open a session.`);
     assert.ok(found.chatKept, `${agent.name}: the chat session stays.`);
     assert.equal(found.chatReply, "Done.", `${agent.name}: the chat goes on.`);
     assert.equal(found.helperReply, "Done.", `${agent.name}: the helper answers.`);
     assert.ok(found.failedHelper, `${agent.name}: the failed helper reports its failure.`);
     assert.equal(found.kept, agent.name === "hermes-acp" ? 8 : 1, `${agent.name}: the sessions that stay.`);
-    assert.equal(found.commands.length, byCommand ? 8 : 0, `${agent.name}: seven deletes and one repeat.`);
+    assert.equal(found.commands.length, prefix ? 8 : 0, `${agent.name}: seven deletes and one repeat.`);
     assert.ok(
-      found.commands.every((command) => command.startsWith(`${prefix} sessions delete local-`.trimStart())),
-      `${agent.name}: the delete uses the arguments before acp.`,
+      found.commands.every((command) => command.startsWith(prefix ?? "none")),
+      `${agent.name}: the delete uses the profile of the agent.`,
     );
   }
+
+  for (const [argv, profile] of [
+    [
+      ["acp", "-p", "work"],
+      ["-p", "work"],
+    ],
+    [["acp", "--profile=work"], ["--profile=work"]],
+    [
+      ["-p", "work", "-m", "scripted", "acp"],
+      ["-p", "work"],
+    ],
+  ] as const)
+    assert.deepEqual(
+      customAgentFlavor("hermes").sessionDeleteCommand?.argv(argv, "local-1"),
+      [...profile, "sessions", "delete", "local-1", "--yes"],
+      `hermes ${argv.join(" ")}: the delete uses the profile of the agent.`,
+    );
 
   report.hermesLateReplies = await Promise.all(
     HERMES_LATE_AGENTS.map((agent) => runHermesLateReply(join(root, `hermes-late-${agent.name}`), workspace, agent)),

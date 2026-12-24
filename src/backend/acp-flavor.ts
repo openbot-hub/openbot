@@ -542,11 +542,17 @@ const HERMES_LOST_TURNS: NonNullable<AcpFlavor["lostTurns"]> = {
   discard: (sessionId) => ["sessions", "discard", sessionId, "--yes"],
 };
 
+const HERMES_PROFILE_FLAG = /^(?:-p|--profile|--profile=.*)$/u;
+
+function hermesProfileArgs(agentArgv: readonly string[]): readonly string[] {
+  const index = agentArgv.findIndex((argument) => HERMES_PROFILE_FLAG.test(argument));
+  if (index < 0) return [];
+  return agentArgv.slice(index, index + (agentArgv[index]?.includes("=") ? 1 : 2));
+}
+
 const HERMES_SESSION_DELETE: NonNullable<AcpFlavor["sessionDeleteCommand"]> = {
-  argv: (agentArgv, sessionId) => {
-    const acp = agentArgv.lastIndexOf("acp");
-    return acp < 0 ? null : [...agentArgv.slice(0, acp), "sessions", "delete", sessionId, "--yes"];
-  },
+  argv: (agentArgv, sessionId) =>
+    agentArgv.includes("acp") ? [...hermesProfileArgs(agentArgv), "sessions", "delete", sessionId, "--yes"] : null,
   busy: /active turn lease|queued or running turn/u,
   missing: /^No session /mu,
 };
