@@ -2003,9 +2003,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const agent = store.get(agentId);
         return agent !== undefined && workspaceAccessEnforced(agent);
       },
-      confinedWritesAllowed: (agentId, paths) => {
-        const agent = store.get(agentId);
-        return agent !== undefined && confinedWritesAllowed(agent, store.sharedRoot, paths);
+      confinedWritesAllowed: (agentId, threadId, paths) => {
+        const saved = store.get(agentId);
+        if (!saved) return false;
+        const agent = threadId
+          ? this.#threads.withThreadFolders(saved, this.#conversation.publicThreadId(agentId, threadId))
+          : saved;
+        return confinedWritesAllowed(agent, store.sharedRoot, paths);
       },
       beforeFileChangeAccepted: (client, threadId, agentId, paths) => {
         const workspace = store.get(agentId)?.workspacePath;
@@ -2237,7 +2241,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       memoryReview: () => this.#memoryReview.running(),
       skillRevision: () => options.skillLearning?.() === "automatic",
       sectionTeammates: (agentId) => this.sectionTeammates(agentId),
-      channelThread: (threadId) => this.channels.store.channelForThread(threadId) !== null,
+      channelForThread: (threadId) => this.channels.store.channelForThread(threadId),
       mcpTaskThread: (threadId) => {
         const taskId = this.#tasks.taskForThread(threadId);
         return !!taskId && mailbox.taskHasSender(taskId, isMcpTaskSender);

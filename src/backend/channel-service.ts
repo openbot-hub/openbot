@@ -276,7 +276,7 @@ export class ChannelService {
       (agentIds) => hooks.memberFoldersChanged?.(agentIds),
       () => new Map(hooks.agents().map((agent) => [agent.id, agent.name] as const)),
     );
-    setChannelFolderSource((agentId) => this.store.memberFolders(agentId));
+    setChannelFolderSource((agentId, channelId) => this.store.memberFolders(agentId, channelId));
     this.memories = new ChannelMemoryStore(database);
     this.#history = new ChannelHistory(this.store, hooks.generate, this.memories);
   }

@@ -131,6 +131,7 @@ import {
   providerWorkspace,
   refusedAgentFolders,
   unwritableAgentFolders,
+  withFoldersOfChannel,
   workspaceExcludedFolders,
 } from "./workspace-sandbox";
 
@@ -307,7 +308,7 @@ export interface ThreadLifecycleOptions {
   memoryReview?: () => boolean;
   skillRevision?: () => boolean;
   sectionTeammates?: (agentId: string) => SectionTeammates | null;
-  channelThread?: (threadId: string) => boolean;
+  channelForThread?: (threadId: string) => string | null;
   mcpTaskThread?: (threadId: string) => boolean;
   branchThread?: (threadId: string) => boolean;
   importedHistory?: (threadId: string) => boolean;
@@ -346,7 +347,7 @@ export class ThreadLifecycle {
   readonly #memoryReview: () => boolean;
   readonly #skillRevision: () => boolean;
   readonly #sectionTeammates: (agentId: string) => SectionTeammates | null;
-  readonly #channelThread: (threadId: string) => boolean;
+  readonly #channelForThread: (threadId: string) => string | null;
   readonly #mcpTaskThread: (threadId: string) => boolean;
   readonly #branchThread: (threadId: string) => boolean;
   readonly #importedHistory: (threadId: string) => boolean;
@@ -401,7 +402,7 @@ export class ThreadLifecycle {
     this.#memoryReview = options.memoryReview ?? (() => false);
     this.#skillRevision = options.skillRevision ?? (() => false);
     this.#sectionTeammates = options.sectionTeammates ?? (() => null);
-    this.#channelThread = options.channelThread ?? (() => false);
+    this.#channelForThread = options.channelForThread ?? (() => null);
     this.#mcpTaskThread = options.mcpTaskThread ?? (() => false);
     this.#branchThread = options.branchThread ?? (() => false);
     this.#importedHistory = options.importedHistory ?? (() => false);
@@ -1101,12 +1102,17 @@ export class ThreadLifecycle {
     yield* this.#handoffWrites.withPermit(add);
   }).bind(this);
 
+  withThreadFolders(agent: AgentSummary, publicThreadId: string): AgentSummary {
+    return withFoldersOfChannel(agent, this.#channelForThread(publicThreadId));
+  }
+
   readonly #startParams = Effect.fn("ThreadLifecycle.startParams")(function* (
     this: ThreadLifecycle,
-    agent: AgentSummary,
+    owner: AgentSummary,
     client: AgentClient,
     publicThreadId: string,
   ) {
+    const agent = this.withThreadFolders(owner, publicThreadId);
     yield* checkAgentFolders(agent);
     const mcpServers = this.#agentMcpServers(agent, publicThreadId);
     const toolRuntimes = this.#toolRuntimes();
@@ -1701,7 +1707,7 @@ export class ThreadLifecycle {
 
   private readonly hasCurrentToolsEffect = Effect.fn("ThreadLifecycle.hasCurrentTools")(function* (
     this: ThreadLifecycle,
-    agent: AgentSummary,
+    owner: AgentSummary,
     client: AgentClient,
     sessionId: string,
   ) {
@@ -1710,8 +1716,10 @@ export class ThreadLifecycle {
       if (missingSessionFile(stored.failure.cause)) return false;
       return yield* stored.failure;
     }
+    const publicThreadId = this.#conversation.publicThreadId(owner.id, sessionId);
+    const agent = this.withThreadFolders(owner, publicThreadId);
     yield* checkAgentFolders(agent);
-    const configs = this.#agentMcpServers(agent, this.#conversation.publicThreadId(agent.id, sessionId));
+    const configs = this.#agentMcpServers(agent, publicThreadId);
     const toolRuntimes = this.#toolRuntimes();
     const own = yield* this.codexOwnServersEffect(client, configs, toolRuntimes);
     const proxy = yield* this.#proxyFingerprint(configs);
@@ -1908,11 +1916,12 @@ export class ThreadLifecycle {
 
   readonly #resumeParams = Effect.fn("ThreadLifecycle.resumeParams")(function* (
     this: ThreadLifecycle,
-    agent: AgentSummary,
+    owner: AgentSummary,
     client: AgentClient,
     externalThreadId: string,
   ): Effect.fn.Return<{ mcpServers: readonly McpServerConfig[]; params: DynamicRecord }, ThreadOperationFailed> {
-    const publicThreadId = this.#conversation.publicThreadId(agent.id, externalThreadId);
+    const publicThreadId = this.#conversation.publicThreadId(owner.id, externalThreadId);
+    const agent = this.withThreadFolders(owner, publicThreadId);
     yield* checkAgentFolders(agent);
     const configs = this.#agentMcpServers(agent, publicThreadId);
     const toolRuntimes = this.#toolRuntimes();
@@ -2025,7 +2034,7 @@ export class ThreadLifecycle {
   #canRotate(agent: AgentSummary, publicThreadId: string): boolean {
     return (
       publicThreadId === agent.threadId ||
-      this.#channelThread(publicThreadId) ||
+      this.#channelForThread(publicThreadId) !== null ||
       this.#hooks.isRoutineThread(publicThreadId)
     );
   }

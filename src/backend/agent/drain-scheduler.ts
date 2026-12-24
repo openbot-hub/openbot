@@ -1636,14 +1636,18 @@ export class DrainScheduler {
         Effect.gen({ self: this }, function* () {
           yield* drainStep(requireServedModel(this.#providers.configRevision(client)));
           const writeAreas = this.#threads.writeAreas();
-          const { cwd, runtimeWorkspaceRoots } = yield* providerWorkspace(
+          const threadAgent = this.#threads.withThreadFolders(
             agent,
+            this.#conversation.publicThreadId(agent.id, providerThreadId),
+          );
+          const { cwd, runtimeWorkspaceRoots } = yield* providerWorkspace(
+            threadAgent,
             client.provider,
             this.#store.sharedRoot,
             writeAreas,
           ).pipe(toDeliveryStartFailed);
           const sandboxPolicy = yield* codexSandboxPolicy(
-            agent,
+            threadAgent,
             client.provider,
             this.#store.sharedRoot,
             writeAreas,

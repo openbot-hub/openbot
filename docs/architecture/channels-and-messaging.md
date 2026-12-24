@@ -804,10 +804,19 @@ refused erases nothing, and no thread can be made while the channel is deleted.
   (`src/main/agent-import-manifest.ts`) has no field for it, so an imported channel starts with it off.
 - The folders of a channel (`Channel.folders`, at most 8 host paths, in `channel_json`, so no
   migration) let each member agent change files and run commands there (#3711). `setChannelFolderSource`
-  in `src/backend/agent/workspace-sandbox.ts` feeds `effectiveAgentFolders`, which adds the folders of
-  each channel that an agent is a member of to its own folders. The writable roots, the attachment
-  gateway and the workspace file access use it, so the folders also apply to the agent's own chats and
-  tasks. `ChannelStore` keeps the member folders in a cache. A projection or a delete clears it only
+  in `src/backend/agent/workspace-sandbox.ts` feeds `effectiveAgentFolders`, which adds channel folders
+  to the agent's own folders. A provider session gets only the folders of its own channel (#15280):
+  `ThreadLifecycle.withThreadFolders` finds the channel of the thread, and the session start, the
+  resume, the tool fingerprint, the instructions, the turn sandbox and the automatic answer to a
+  confined write use that list. The agent's own chats, side threads and routines get no channel folder.
+  A user who wants the folder there adds it to the agent's own folders. Code that knows only the agent
+  uses the folders of all its channels: the attachment gateway, the workspace file access, site
+  publishing, the excluded folders, `writeAreas`, the check script of a routine, and the confined
+  process of an agent. That process serves all threads of the agent, and its key has the writable
+  roots, so a list for each thread would stop the work of the other threads. Thus the process of a
+  "Workspace only" agent of such a provider can still write to a channel folder from another chat.
+  A channel turn cannot start a side thread, so a side thread never needs the folders of a channel.
+  `ChannelStore` keeps the member folders in a cache. A projection or a delete clears it only
   when the folders, the member list or the archived state of a channel change, and then the member
   agents unload their loaded threads, as for an agent folder change. A row that does not decode gives
   no folders. The packet gives the folders in the channel facts with a rule line, and a line when the
