@@ -17,13 +17,14 @@ import {
 } from "@openbot/contracts/ipc";
 import type { DiscordEmbed } from "@openbot/contracts/signal-protocol/discord-api";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger } from "@openbot/logging";
+import { createOpenBotLogger, redactPostText } from "@openbot/logging";
 import { Deferred, Effect, Result, Schema, type Scope } from "effect";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/routine-tools";
 import type { AttachmentOperationError } from "../attachment-effects";
 import { causeHelpers } from "../effect-boundary";
 import { cleanReplyReference, type DeliveryContext, type MailboxStore, type MessagingOrigin } from "../mailbox-store";
 import type { OpenBotDatabase } from "../openbot-database";
+import { redactionChangesEmbed } from "./discord/discord-embed-texts";
 import { MessagingHistoryStore } from "./messaging-history-store";
 import { MessagingMemoryStore } from "./messaging-memory-store";
 import {
@@ -298,6 +299,12 @@ const POST_CHANGE_ROUTINE =
   "A routine or a workflow cannot change a Discord post, so the post did not change. Tell the OpenBot user to ask for it in their own chat with an agent.";
 const POST_CHANGE_OTHER_PLACE =
   "Only a member of this Discord server who has Manage Threads in the post, or the OpenBot user, can ask for this change. The post did not change. Tell the person that.";
+const POST_HOLDS_SECRET =
+  "Nothing was sent: the post has a value that OpenBot keeps as a secret, or text that looks like a key or a password, and OpenBot does not post it to a chat app. Tell the user that you could not send it and that they can send it themselves. Do not post this value again in another form.";
+
+function postHoldsSecret(text: string, embeds: readonly DiscordEmbed[]): boolean {
+  return redactPostText(text) !== text || embeds.some(redactionChangesEmbed);
+}
 
 function historyResult(history: MessagingHistory, scope: "channel" | "conversation"): OpenBotToolResponse {
   const page = boundedHistory(history.messages);
@@ -565,6 +572,8 @@ export class MessagingThreads {
       if ("error" in read) return openBotToolFailure(read.error);
       return historyResult(read.history, "channel");
     }
+    if (call.tool === "messaging_post" && postHoldsSecret(call.text, call.embeds))
+      return openBotToolFailure(POST_HOLDS_SECRET);
     const answer =
       call.tool === "messaging_list_places"
         ? yield* outbound.places(record.connectionId).pipe(

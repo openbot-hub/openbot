@@ -56,6 +56,7 @@ import { causeHelpers } from "../effect-boundary";
 import type { MessagingOrigin } from "../mailbox-store";
 import type { SidebarLayoutStore } from "../sidebar-layout-store";
 import { type DiscordAppPort, DiscordConnect, type DiscordConnectFailed } from "./discord/discord-connect";
+import { redactEmbed } from "./discord/discord-embed-texts";
 import { discordOrchestratorMemories, discordOrchestratorProfile } from "./discord/discord-orchestrator";
 import { matchesHistoryFilter } from "./messaging-history-store";
 import { messagingIdempotencyKey } from "./messaging-idempotency";
@@ -3040,30 +3041,6 @@ function integrationsSection(layout: SidebarLayoutSnapshot): SidebarSection | un
 
 function linkTarget(link: MessagingLink): MessageTarget {
   return { platformChannelId: link.platformChannelId, replyThreadId: link.threadKey };
-}
-
-function redactEmbed(embed: DiscordEmbed): DiscordEmbed {
-  const mask = (value: string | undefined) => (value === undefined ? undefined : redactPostText(value));
-  return {
-    title: mask(embed.title),
-    description: mask(embed.description),
-    url: mask(embed.url),
-    color: embed.color,
-    timestamp: embed.timestamp,
-    author: embed.author && {
-      name: redactPostText(embed.author.name),
-      url: mask(embed.author.url),
-      icon_url: mask(embed.author.icon_url),
-    },
-    footer: embed.footer && { text: redactPostText(embed.footer.text), icon_url: mask(embed.footer.icon_url) },
-    thumbnail: embed.thumbnail && { url: redactPostText(embed.thumbnail.url) },
-    image: embed.image && { url: redactPostText(embed.image.url) },
-    fields: embed.fields?.map((field) => ({
-      name: redactPostText(field.name),
-      value: redactPostText(field.value),
-      inline: field.inline,
-    })),
-  };
 }
 
 const WHATSAPP_ALLOWED_PLACES =
