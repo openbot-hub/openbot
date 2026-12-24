@@ -140,7 +140,7 @@ function freeOpenCodeModel(
 
 export const OPENCODE_FREE_MODEL_FALLBACKS: AgentModelOption[] = [
   freeOpenCodeModel("deepseek-v4.1-flash-free", "DeepSeek V4.1 Flash 1214 Free", ["low", "high", "max"], "low"),
-  freeOpenCodeModel("hy4-flash-free", "Hy4.1 flash Free", ["none", "high"], "high"),
+  freeOpenCodeModel("hy4-flash-free", "Hy4.1 flash Free", ["none", "high"], "none"),
   freeOpenCodeModel("muse-ember-1.1-free", "Muse Ember 1.1 Free", ["minimal", "low", "medium", "high", "xhigh", "max"]),
   freeOpenCodeModel("mimo-v2.6-flash-free", "MiMo-V2.6-Flash Free"),
   freeOpenCodeModel("big-pickle", "Big Pickle"),
