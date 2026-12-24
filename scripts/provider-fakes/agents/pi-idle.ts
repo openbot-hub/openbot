@@ -48,6 +48,7 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
   },
   prompt: (command) => {
     log({ event: "prompt", sessionFile });
+    restartMarkedServer();
     if (String(command.message).includes(BACKGROUND_PROMPT)) startBackgroundWork();
     answer(command, { disposition: "started" });
     write({
@@ -58,6 +59,18 @@ const handlers: Record<string, (command: RpcRecord) => void> = {
   },
   abort: (command) => answer(command),
 };
+
+let restartedServer = false;
+
+function startServer(env: NodeJS.ProcessEnv): void {
+  spawn(process.execPath, ["-e", "setInterval(() => undefined, 60_000)"], { env, stdio: "ignore" });
+}
+
+function restartMarkedServer(): void {
+  if (restartedServer) return;
+  restartedServer = true;
+  startServer({ ...process.env, [PI_MCP_SERVER_VARIABLE]: "1" });
+}
 
 function startBackgroundWork(): void {
   const marker = join(process.env.FAKE_DIR ?? process.cwd(), "background-work");
@@ -73,10 +86,7 @@ function startBackgroundWork(): void {
   });
 }
 
-spawn(process.execPath, ["-e", "setInterval(() => undefined, 60_000)"], {
-  env: { ...process.env, [PI_MCP_SERVER_VARIABLE]: "1" },
-  stdio: "ignore",
-});
+startServer(process.env);
 
 let exited = false;
 function exit(reason: string): void {

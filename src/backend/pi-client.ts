@@ -68,7 +68,7 @@ import {
 } from "./pi-mcp";
 import { piMessageItems, piPrompt, piShellCommand, piText } from "./pi-messages";
 import { writePiNulTextExtension } from "./pi-nul-text";
-import { PI_REQUEST_TIMEOUT_MS, type PiMcpCommand, PiProcessClosedError, PiRpc } from "./pi-rpc";
+import { PI_REQUEST_TIMEOUT_MS, PiProcessClosedError, PiRpc } from "./pi-rpc";
 import { scopedPiStartupDialogGuard, writePiStartupDialogGuard } from "./pi-startup-dialogs";
 import { piWindowsShellArguments } from "./pi-windows-shell";
 import { piAgentDirectory, type SpawnTarget } from "./process-confinement";
@@ -330,7 +330,6 @@ interface PiThread {
   idleSince: number;
   workSince: number | null;
   workChecks: number;
-  mcpCommands: readonly PiMcpCommand[];
   heldRecords: DynamicRecord[] | null;
   compactions: number;
   compacting: boolean;
@@ -560,7 +559,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       });
       return false;
     }
-    const runs = yield* thread.rpc.runsBackgroundChild(thread.mcpCommands);
+    const runs = yield* thread.rpc.runsBackgroundChild();
     if (!runs) thread.workSince = null;
     if (!runs || thread.turn || this.#threads.get(thread.id) !== thread) return false;
     thread.workSince ??= now;
@@ -607,7 +606,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
 
   readonly #markIdle = Effect.fn("PiAgentClient.markIdle")(function* (this: PiAgentClient, thread: PiThread) {
     if (thread.turn || this.#threads.get(thread.id) !== thread) return;
-    const runs = yield* thread.rpc.runsBackgroundChild(thread.mcpCommands);
+    const runs = yield* thread.rpc.runsBackgroundChild();
     if (thread.turn || this.#threads.get(thread.id) !== thread) return;
     thread.idleSince = Date.now();
     thread.workSince = runs ? thread.idleSince : null;
@@ -1110,7 +1109,6 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         idleSince: 0,
         workSince: null,
         workChecks: 0,
-        mcpCommands: Object.values(handoff.servers).filter((server) => server.type === "stdio"),
         heldRecords: null,
         compactions: 0,
         compacting: false,
@@ -1119,6 +1117,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         handoff: Semaphore.makeUnsafe(1),
         launch: { args, environment, refusedMcpServers },
       };
+      yield* rpc.keepSessionChildren();
       yield* this.#configure(thread, params);
       this.#threads.set(id, thread);
       this.#released.delete(id);
