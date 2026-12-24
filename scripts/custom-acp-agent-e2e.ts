@@ -16,6 +16,8 @@ import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, xorCiph
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/custom-acp-agent-e2e");
 const SECRET = "sk-e2e-agent-secret";
+const SLOW_START_MS = 30_000;
+const STOP_LIMIT_MS = 10_000;
 const ROUTED_THREAD = (agent: string) => new RegExp(`^${agent}:[0-9a-f]{12}:s-\\d+$`);
 
 interface LogEntry {
@@ -41,6 +43,7 @@ interface Report {
   switch?: { missingSession: boolean };
   delete?: { refused: string };
   hiddenMcpTools?: { agy: boolean; other: boolean };
+  stopWhileStarting?: { stopMs: number; starts: number; stopped: boolean };
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-custom-agent-e2e-"));
@@ -317,6 +320,35 @@ try {
   assert.equal(agy, true, "A custom agent that runs agy runs hidden MCP tools through openbot.tool_call.");
   assert.equal(other, false, "Another custom agent keeps its MCP tool guidance.");
   report.hiddenMcpTools = { agy, other };
+
+  const slowLog = join(root, "slow.jsonl");
+  const slowAgent = {
+    id: "slow",
+    name: "Slow",
+    command: executable,
+    args: ["--acp"],
+    env: [
+      { name: "FAKE_LOG", value: slowLog },
+      { name: "FAKE_TITLE", value: "Slow" },
+      { name: "FAKE_MODELS", value: "1" },
+      { name: "FAKE_SESSION_DELAY_MS", value: String(SLOW_START_MS) },
+    ],
+    usagePrompt: null,
+  };
+  const slowClient = driver.createClient(cli, 20_000, { ...context, customAgents: () => [slowAgent] });
+  clients.push(slowClient);
+  slowClient.start();
+  await runCauseEffect(slowClient.request("model/list", {}, decodeModelListResponse, 3_000));
+  const opening = (await readJsonl<LogEntry>(slowLog)).find((entry) => entry.method === "session/new");
+  assert.ok(opening && isRunning(opening.pid), "The slow agent still starts when the model read ends.");
+  const stopStartedAt = performance.now();
+  await runCauseEffect(slowClient.stop());
+  const stopMs = Math.round(performance.now() - stopStartedAt);
+  assert.ok(stopMs < STOP_LIMIT_MS, `Stop does not wait for an agent that still starts (${stopMs} ms).`);
+  assert.equal(isRunning(opening.pid), false, "Stop ends the process of an agent that still starts.");
+  const starts = (await readJsonl<LogEntry>(slowLog)).filter((entry) => entry.event === "start").length;
+  assert.equal(starts, 1, "Stop starts no new agent process.");
+  report.stopWhileStarting = { stopMs, starts, stopped: true };
 
   report.passed = true;
 } finally {
