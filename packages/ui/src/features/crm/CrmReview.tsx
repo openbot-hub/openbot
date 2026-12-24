@@ -33,7 +33,6 @@ function useDecision(crm: CrmViewModel, proposal: () => CrmProposal) {
 
 function useApproveAll(crm: CrmViewModel, shown: () => CrmProposal[]) {
   const [batch, setBatch] = createSignal<{ open: boolean; proposals: CrmProposal[] }>({ open: false, proposals: [] });
-  const [running, setRunning] = createSignal(false);
   let unmounted = false;
   onSettled(() => () => {
     unmounted = true;
@@ -41,20 +40,18 @@ function useApproveAll(crm: CrmViewModel, shown: () => CrmProposal[]) {
   const close = () => setBatch((current) => ({ ...current, open: false }));
   const ask = () => setBatch({ open: true, proposals: [...shown()].reverse() });
   const run = async () => {
-    setRunning(true);
     try {
       for (const proposal of batch().proposals) {
         if (unmounted || !crm.view.agents || !(await crm.decide(proposal, true))) break;
       }
     } finally {
-      setRunning(false);
       close();
     }
   };
-  return { batch, running, ask, run, close };
+  return { batch, ask, run, close };
 }
 
-function ProposalCard(props: { crm: CrmViewModel; proposal: CrmProposal; locked: boolean }) {
+function ProposalCard(props: { crm: CrmViewModel; proposal: CrmProposal }) {
   const { t, locale } = useText();
   const crm = props.crm;
   const text = useCrmText(crm);
@@ -84,15 +81,10 @@ function ProposalCard(props: { crm: CrmViewModel; proposal: CrmProposal; locked:
       <div class="crm-card-actions">
         <Owner crm={crm} id={props.proposal.agentId} label />
         <span class="crm-spacer" />
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={decision.busy() || props.locked}
-          onClick={() => void decision.decide(false)}
-        >
+        <Button variant="ghost" size="sm" disabled={decision.busy()} onClick={() => void decision.decide(false)}>
           {t("crm.review.reject")}
         </Button>
-        <Button size="sm" disabled={decision.busy() || props.locked} onClick={() => void decision.decide(true)}>
+        <Button size="sm" disabled={decision.busy()} onClick={() => void decision.decide(true)}>
           {t("crm.review.approve")}
         </Button>
       </div>
@@ -151,7 +143,7 @@ export function ReviewPanel(props: { crm: CrmViewModel }) {
         </h2>
         <span class="crm-spacer" />
         <Show when={list().length > 1}>
-          <Button variant="outline" size="sm" disabled={approveAll.running()} onClick={approveAll.ask}>
+          <Button variant="outline" size="sm" onClick={approveAll.ask}>
             {t("crm.review.approveAll")}
           </Button>
         </Show>
@@ -171,9 +163,7 @@ export function ReviewPanel(props: { crm: CrmViewModel }) {
           }
         >
           <ol class="crm-cards">
-            <For each={list()}>
-              {(proposal) => <ProposalCard crm={crm} proposal={proposal} locked={approveAll.running()} />}
-            </For>
+            <For each={list()}>{(proposal) => <ProposalCard crm={crm} proposal={proposal} />}</For>
           </ol>
         </Show>
       </SideBody>
