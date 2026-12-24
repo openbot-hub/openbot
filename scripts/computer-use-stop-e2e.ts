@@ -26,7 +26,6 @@ const WATCH_AFTER_STOP_MS = 2_000;
 const MANY_SESSIONS = 100;
 const CALLS_AFTER_OTHER_TURN_ENDS = 5;
 const SHORT_IDLE_SECONDS = 5;
-const SHARED_ACTION_MAX_AGE_MS = 60_000;
 const WATCH_IDLE_MS = 40_000;
 const IDLE_LIMIT_ENV = "CUA_DRIVER_RS_SESSION_IDLE_TTL_SECS";
 const MAIN_THREAD = "thread-main";
@@ -458,7 +457,7 @@ async function sessionToolsCase(directory: string) {
     await call(client, PROBE_TOOL, { session: "two", pid: 43_002 });
     await call(client, "end_session", { session: "two" });
     const pidAfterFirstEnd = lastPid();
-    const sharedPidAfterFirstEnd = runtime.lastAction(SHARED_ACTION_MAX_AGE_MS)?.pid ?? null;
+    const sharedPidAfterFirstEnd = runtime.lastAction(targetWindow.COMPUTER_USE_ACTION_MAX_AGE_MS)?.pid ?? null;
     await call(client, "end_session", { session: "one" });
     const activeAfterBothEnd = lastCallAt() !== null;
     await call(client, "start_session");
