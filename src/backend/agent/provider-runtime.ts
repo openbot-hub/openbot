@@ -441,6 +441,7 @@ export interface ProviderHooks {
   sharedRoot(): string;
   onProviderResumed(provider: AgentProvider): void;
   onProviderHeld?(provider: AgentProvider): void;
+  onSignInRecheckEnded?(): void;
   releasePersonWaits?(provider: AgentProvider): void;
   endDroppedTurns?(provider: AgentProvider): Effect.Effect<void>;
   onProviderActivated(provider: AgentProvider, configRevision: number): Effect.Effect<void, ProviderOperationFailed>;
@@ -693,9 +694,9 @@ export class ProviderRuntime implements ProviderPort {
       setConnecting: (provider) => this.#setProviderConnectionState(provider, "connecting", true),
       clearConnectionState: (provider) => this.#clearProviderConnectionState(provider),
       setFailure: (provider, error, version) => {
-        this.#endSignInRecheck(provider);
         if (error instanceof ProviderWithoutModelsError) this.#setOwnWithoutModels(provider, error.message);
         this.#setProviderConnectionFailure(provider, error, version);
+        this.#giveUpSignInRecheck(provider);
       },
       signedIn: (provider) => this.#hooks.onAccountSignedIn?.(provider, DEFAULT_PROVIDER_ACCOUNT_ID) ?? Effect.void,
     });
@@ -2727,6 +2728,10 @@ export class ProviderRuntime implements ProviderPort {
     return connected ?? accountId === DEFAULT_PROVIDER_ACCOUNT_ID;
   }
 
+  startPausedAfterFailures(provider: AgentProvider): boolean {
+    return !this.#off.has(provider) && this.#startPaused(provider) && !this.#startWaitsForUser.has(provider);
+  }
+
   hasProviderAccount(provider: AgentProvider, accountId: string): boolean {
     return this.#providerAccounts?.account(provider, accountId) != null;
   }
@@ -2856,6 +2861,7 @@ export class ProviderRuntime implements ProviderPort {
               timeoutMs: command.timeoutMs,
               ...(command.closeInput ? { closeInput: true } : {}),
               ...(command.pipedInput ? { pipedInput: true } : {}),
+              failureText: command.failureText,
               ...(command.savedSignIn ? { savedSignIn: command.savedSignIn(cli, { ...process.env, ...env }) } : {}),
             });
           }),
@@ -5766,7 +5772,7 @@ export class ProviderRuntime implements ProviderPort {
       requireProviderDriver(provider).hasSavedSignIn?.() ? LONG_SIGN_IN_RECHECK_DELAYS_MS : SIGN_IN_RECHECK_DELAYS_MS
     )[attempts];
     if (delayMs === undefined) {
-      this.#signInRechecks.delete(provider);
+      this.#giveUpSignInRecheck(provider);
       return;
     }
     const timer = setTimeout(() => {
@@ -5780,7 +5786,7 @@ export class ProviderRuntime implements ProviderPort {
         this.#providerConnectionCommands.has(provider) ||
         (provider === "codex" && this.#codexLogin.pending)
       ) {
-        this.#signInRechecks.delete(provider);
+        this.#giveUpSignInRecheck(provider);
         return;
       }
       if (this.#providerStarts.has(provider) && requireProviderDriver(provider).rechecksFirstSignInFailure) {
@@ -5792,7 +5798,7 @@ export class ProviderRuntime implements ProviderPort {
         this.#startProvider(provider, { preserveCheckErrors: true }).pipe(
           Effect.ensuring(
             Effect.sync(() => {
-              if (this.#signInRechecks.get(provider)?.timer === null) this.#signInRechecks.delete(provider);
+              if (this.#signInRechecks.get(provider)?.timer === null) this.#giveUpSignInRecheck(provider);
             }),
           ),
           Effect.ignore,
@@ -5802,6 +5808,12 @@ export class ProviderRuntime implements ProviderPort {
     }, delayMs);
     timer.unref?.();
     this.#signInRechecks.set(provider, { attempts: attempts + 1, timer });
+  }
+
+  #giveUpSignInRecheck(provider: AgentProvider): void {
+    if (!this.#signInRechecks.has(provider)) return;
+    this.#endSignInRecheck(provider);
+    this.#hooks.onSignInRecheckEnded?.();
   }
 
   #endSignInRecheck(provider: AgentProvider): void {

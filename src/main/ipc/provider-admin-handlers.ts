@@ -14,10 +14,12 @@ import {
   decodeProviderApiKeyStatus,
   decodeProviderCodeLoginStart,
   decodeProviderHostSignInStatus,
+  decodeProviderRuntimeDownload,
   decodeProviderRuntimeSnapshot,
   decodeProviderRuntimeSnapshotV8,
   decodeSignInRelayFlow,
   decodeUnreadableCustomProviders,
+  type ManagedProviderId,
   type McpTestResult,
   type PasteProviderRelaySignInInput,
   type ProviderRelaySignInStatus,
@@ -95,6 +97,10 @@ import {
   PROVIDER_DEFAULT_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-default-v1";
 import {
+  PROVIDER_DOWNLOAD_CAPABILITY,
+  PROVIDER_DOWNLOAD_ROUTES,
+} from "@openbot/contracts/team-protocol/provider-download-v1";
+import {
   PROVIDER_HOST_SIGN_IN_CAPABILITY,
   PROVIDER_HOST_SIGN_IN_ERROR_LIMIT,
   PROVIDER_HOST_SIGN_IN_ROUTES,
@@ -159,6 +165,7 @@ import {
   parseConnectProviderAccountInput,
   parseConnectProviderAccountKeyInput,
   parseDownloadableProviderId,
+  parseManagedProviderId,
   parseProviderApiKeyInput,
   parseProviderUseInput,
   parseRemoveProviderAccountInput,
@@ -358,6 +365,17 @@ export function providerAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, PROVIDER_USE_CAPABILITY))
       throw new Error(sourceText("error.team.providerUseUnsupported"));
     return runCauseEffect(remoteServers.request(serverId, path, decodeProviderUseFromHost, { method: "POST", body }));
+  }
+
+  function providerDownload<T>(
+    serverId: string,
+    path: string,
+    provider: ManagedProviderId,
+    decoder: ResponseDecoder<T>,
+  ) {
+    if (!remoteServers.supportsCapability(serverId, PROVIDER_DOWNLOAD_CAPABILITY))
+      throw new Error(sourceText("error.team.providersUnsupported"));
+    return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body: { provider } }));
   }
 
   const usageResetRequest = <I, T>(
@@ -592,6 +610,16 @@ export function providerAdminIpcHandlers({
       setProviderUse: scopedHandler(parseProviderUseInput, {
         local: () => Promise.reject(new Error(sourceText("error.team.providerUseUnsupported"))),
         remote: (input, serverId) => providerUse(serverId, PROVIDER_USE_ROUTES.set, input),
+      }),
+      measureDownload: scopedHandler(parseManagedProviderId, {
+        local: () => Promise.reject(new Error(sourceText("error.team.providersUnsupported"))),
+        remote: (provider, serverId) =>
+          providerDownload(serverId, PROVIDER_DOWNLOAD_ROUTES.measure, provider, decodeProviderRuntimeDownload),
+      }),
+      removeDownload: scopedHandler(parseManagedProviderId, {
+        local: () => Promise.reject(new Error(sourceText("error.team.providersUnsupported"))),
+        remote: (provider, serverId) =>
+          providerDownload(serverId, PROVIDER_DOWNLOAD_ROUTES.remove, provider, acceptEmpty),
       }),
       usageResets: usageResetRequest(
         parseProviderId,

@@ -202,6 +202,8 @@ export const messages = {
     "{provider} nie odpowiedział na czas. Komputer może być zajęty. Odśwież dostawców, aby spróbować ponownie.",
   "error.provider.stoppedBeforeStart":
     "{provider} zatrzymał się, zanim ta wiadomość się rozpoczęła. Wyślij wiadomość ponownie.",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider} nie był gotowy, więc ta wiadomość się nie rozpoczęła. Poczekaj chwilę, a potem wyślij wiadomość ponownie.",
   "error.provider.taskStartFailed":
     "{provider} nie mógł rozpocząć tego zadania. Spróbuj ponownie lub uruchom ponownie {provider} w Dostawcach.",
   "error.provider.taskTurnEnded": "{provider} zatrzymał się przed ukończeniem tego zadania. Spróbuj ponownie.",
@@ -806,6 +808,10 @@ export const messages = {
     "{provider} nie może wczytać najnowszej wersji tego czatu. Wyślij wiadomość ponownie.",
   "error.provider.acpModelNotOffered":
     "{provider} nie oferuje teraz modelu {model}. Wybierz inny model dla tego agenta i spróbuj ponownie.",
+  "error.provider.acpModelNotFound":
+    "{provider} nie może znaleźć modelu {model}. Wybierz inny model dla tego agenta i wyślij wiadomość ponownie.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} nie może znaleźć modelu tego agenta. Wybierz inny model dla tego agenta i wyślij wiadomość ponownie.\n{detail}",
   "error.provider.piStopped": "Pi nie działa. Połącz Pi i spróbuj ponownie.",
   "error.provider.piStartTimeout":
     "Uruchamianie {provider} trwało zbyt długo. Uruchom ponownie {provider}, aby spróbować jeszcze raz.",

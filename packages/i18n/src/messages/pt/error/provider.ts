@@ -210,6 +210,8 @@ export const messages = {
   "error.provider.cliTimedOutRefresh":
     "{provider} não respondeu a tempo. O computador pode estar ocupado. Atualize os provedores para tentar de novo.",
   "error.provider.stoppedBeforeStart": "{provider} parou antes de esta mensagem começar. Envie a mensagem de novo.",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider} não estava pronto, então esta mensagem não começou. Aguarde um momento e envie a mensagem de novo.",
   "error.provider.taskStartFailed":
     "{provider} não conseguiu iniciar esta tarefa. Tente de novo ou reinicie {provider} em Provedores.",
   "error.provider.taskTurnEnded": "{provider} parou antes de terminar esta tarefa. Tente de novo.",
@@ -815,6 +817,10 @@ export const messages = {
     "{provider} não conseguiu carregar a versão mais recente desta conversa. Envie sua mensagem novamente.",
   "error.provider.acpModelNotOffered":
     "{provider} não oferece {model} agora. Escolha outro modelo para este agente e tente novamente.",
+  "error.provider.acpModelNotFound":
+    "{provider} não encontrou o modelo {model}. Escolha outro modelo para este agente e envie sua mensagem novamente.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} não encontrou o modelo deste agente. Escolha outro modelo para este agente e envie sua mensagem novamente.\n{detail}",
   "error.provider.piStopped": "O Pi não está rodando. Conecte o Pi e tente de novo.",
   "error.provider.piStartTimeout": "{provider} demorou demais para iniciar. Reinicie {provider} para tentar de novo.",
   "error.provider.piSessionMissing": "O arquivo de sessão do Pi não está disponível neste computador.",

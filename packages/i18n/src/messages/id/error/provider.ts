@@ -208,6 +208,8 @@ export const messages = {
   "error.provider.cliTimedOutRefresh":
     "{provider} tidak merespons tepat waktu. Komputer mungkin sibuk. Segarkan daftar penyedia untuk mencoba lagi.",
   "error.provider.stoppedBeforeStart": "{provider} berhenti sebelum pesan ini mulai diproses. Kirim ulang pesan.",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider} belum siap, jadi pesan ini tidak dimulai. Tunggu sebentar, lalu kirim pesan ini lagi.",
   "error.provider.taskStartFailed":
     "{provider} tidak dapat memulai tugas ini. Coba lagi, atau mulai ulang {provider} di Penyedia.",
   "error.provider.taskTurnEnded": "{provider} berhenti sebelum menyelesaikan tugas ini. Coba lagi.",
@@ -814,6 +816,10 @@ export const messages = {
   "error.provider.acpSessionStale": "{provider} gagal memuat versi terbaru obrolan ini. Kirim ulang pesan Anda.",
   "error.provider.acpModelNotOffered":
     "{provider} sedang tidak menawarkan {model}. Pilih model lain untuk agen ini, lalu coba lagi.",
+  "error.provider.acpModelNotFound":
+    "{provider} tidak dapat menemukan model {model}. Pilih model lain untuk agen ini, lalu kirim ulang pesan Anda.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} tidak dapat menemukan model agen ini. Pilih model lain untuk agen ini, lalu kirim ulang pesan Anda.\n{detail}",
   "error.provider.piStopped": "Pi tidak berjalan. Hubungkan Pi dan coba lagi.",
   "error.provider.piStartTimeout": "{provider} terlalu lama untuk dimulai. Mulai ulang {provider} untuk mencoba lagi.",
   "error.provider.piSessionMissing": "File sesi Pi tidak tersedia di komputer ini.",

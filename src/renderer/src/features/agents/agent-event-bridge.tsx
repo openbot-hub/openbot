@@ -18,7 +18,11 @@ import {
 import { parseSyncName } from "@openbot/contracts/team-protocol/sync-v1";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { agentNotificationLevel } from "@openbot/team-client/agent-notifications";
-import { reconcileQueuesWithRuntimeWork } from "@openbot/team-client/dynamic-island-coordinator";
+import {
+  mainChatWork,
+  reconcileQueuesWithRuntimeWork,
+  workOutsideMainChat,
+} from "@openbot/team-client/dynamic-island-coordinator";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { classifyFailure, type NotificationMetadata } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
@@ -153,6 +157,8 @@ export function AgentEventBridge() {
     setFailedModels,
     setAgentFailedModels,
     setAgentsWithPoolRoom,
+    setWorkingAgentIds,
+    setWorkElsewhere,
     setWaitedUsageLimits,
     setContextStates,
     setThreadContextStates,
@@ -202,6 +208,7 @@ export function AgentEventBridge() {
     if (
       event.type !== "conversation-delta" &&
       event.type !== "turn-progress" &&
+      event.type !== "agent-task-step" &&
       event.type !== "agent-task-conversation-delta"
     ) {
       flushConversationDeltas();
@@ -335,6 +342,12 @@ export function AgentEventBridge() {
             : { ...current, [event.snapshot.agentId]: event.snapshot },
         );
         return;
+      case "agent-task-step": {
+        const { turnId, step, error } = event;
+        const detail = cleanAgentMessageText(event.detail);
+        setTurnStepLines((current) => appendTurnStepLine(current, turnId, detail, error, Date.now(), step));
+        return;
+      }
       case "agent-tasks-changed":
       case "agent-task-conversation":
       case "agent-task-conversation-delta":
@@ -684,8 +697,18 @@ export function AgentEventBridge() {
         ),
       ),
     );
+    setWorkingAgentIds((current) =>
+      keepEqualList(
+        current,
+        (snapshot.workingAgents ?? []).map(({ agentId }) => agentId),
+      ),
+    );
+    setWorkElsewhere((current) => keepEqualList(current, workOutsideMainChat(snapshot, runtimeTurns)));
     setQueues((current) =>
-      keepEqualRecord(current, reconcileQueuesWithRuntimeWork(current, snapshot.work, runtimeTurns)),
+      keepEqualRecord(
+        current,
+        reconcileQueuesWithRuntimeWork(current, mainChatWork(snapshot, current, runtimeTurns), runtimeTurns),
+      ),
     );
     setPendingPrompts((current) => reconcileAttentionPrompts(current, snapshot, submittedPromptRequests()));
     if (!snapshot.attentionComplete) readListedPrompts();

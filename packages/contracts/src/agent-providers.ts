@@ -660,6 +660,10 @@ export function browserAddressPasteSupported(provider: AgentProviderId, platform
   return provider === "antigravity" && platform !== "win32";
 }
 
+export function codeSignInFromAddressPaste(provider: AgentProviderId, platform: string): boolean {
+  return provider === "antigravity" && platform === "darwin";
+}
+
 export function browserSignInOnThisComputer(provider: AgentProviderId, platform: string): boolean {
   return provider !== "antigravity" || platform !== "win32";
 }

@@ -1471,6 +1471,15 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       updatedAt: new Date().toISOString(),
     });
     emitAgentEvent({ type: "agent-task-conversation", taskId: task.id, snapshot: clone(conversation) });
+    emitAgentEvent({
+      type: "agent-task-step",
+      taskId: task.id,
+      agentId: task.agentId,
+      threadId: task.threadId,
+      turnId,
+      step: 0,
+      detail: "Reviewing the task…",
+    });
     emitTasks(task.agentId);
     schedule(() => {
       if (task.activeTurnId !== turnId) return;
@@ -2491,6 +2500,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       providerUse: async () => (agentStatus.providers ?? []).filter((row) => row.off).map((row) => row.id),
       setProviderUse: async (input) =>
         ((await api.setProviderOn(input)).providers ?? []).filter((row) => row.off).map((row) => row.id),
+      measureDownload: (provider) => api.providerRuntimes.measureDownload(provider),
+      removeDownload: async (provider) => {
+        await api.providerRuntimes.removeDownload(provider);
+      },
     },
     agentTemplates: {
       preview: async (agentId) => {

@@ -136,6 +136,7 @@ const config: KnipConfig = {
       entry: [
         "src/disk-catalogs.ts",
         "src/lazy-catalogs.ts",
+        "src/lazy-format-catalogs.ts",
         "src/mobile-catalogs.native.ts",
         "src/source-catalogs.native.ts",
       ],

@@ -108,9 +108,10 @@ and is read as a Test run. The agent calls the
 `routine_no_update` tool, which the run prompt names, or the user asks in the routine task
 for an answer of only `[[no-update]]`. An answer of only `[SILENT]`, the Hermes Agent cron token
 that the Hermes import copies, is also the marker. Models often write a short sentence instead of an exact
-token, so the tool is the main path. After the tool, an Antigravity or Hermes agent, also a custom agent
-with the `hermes` command, is asked to answer only `[[no-update]]` outside a channel routine run: both
-refuse an empty answer and make the model try again (#14939, #18813). An agent can also run without
+token, so the tool is the main path. After the tool, an Antigravity, Hermes or Devin agent, also a custom agent
+with the `hermes` or `devin` command, is asked to answer only `[[no-update]]` outside a channel routine run:
+Antigravity and Hermes refuse an empty answer and make the model try again (#14939, #18813), and a Devin
+model does not end with no text and repeats a no-op step until OpenBot stops the turn (#25664). An agent can also run without
 OpenBot's tools, for example a custom agent that refuses MCP servers. So the prompt of a run that can end
 quiet also tells the agent to answer only `[[no-update]]` when it does not have the tool (#37954). When a next
 agent continues the routine, such an agent writes its full result instead, so the next agent gets it. There is no setting. The tool and the marker do not
@@ -191,6 +192,8 @@ sender started the exchange (`followsUpOwnAnswer`, `chainOriginAgentId`). It is 
 agent and is handled as such a request (`teammateRequest`, #18340): its prompt asks for the work and a
 result to the sender, and the desktop chat folds its quiet answers under its marker. When the agent
 started the exchange and only answered a question of the teammate, the reply stays a result.
+A request that `send_message` sends with a `replyToMessageId` of a user's message is stored with no
+reply reference (`isUserMessage`, #38017), so it is a new request and its result goes to the sender.
 It ends quiet when the agent wrote no answer text, or called `routine_no_update`. A written answer
 stays in the chat (`writesNoAnswer`, #14353). So the request prompt tells the agent that the user can
 read its written answer, to end with what the request asks it to tell the user, and else with at most
@@ -2031,7 +2034,8 @@ An agent that delegates work can follow and stop it. `openbot.list_agents` repor
 description to 300 characters (`read_agent` returns all of it), its
 `status` (a starting delivery and a context compaction count as `working`; `deleting` while
 `AgentRemoval` deletes the agent, and `read_agent` shows it too), `queuedMessages`
-(channel work excluded), `turnStartedAt`, `waitingFor`, and `lastActivityAt`. A turn that waits for
+(channel work excluded), `queuedBecause`, `turnStartedAt`, `waitingFor`, and `lastActivityAt`.
+`queuedBecause` is `sign-in` or `provider-restart` when a queued message waits for the agent's provider. A turn that waits for
 a person's approval, answer or browser takeover stays open, so its agent stays `working`;
 `waitingFor` names what a turn of the agent waits for, from `AttentionRegistry.waitsFor`. Another
 turn of the agent, such as a channel turn, can still work. A detached question holds no turn, so it
@@ -2199,6 +2203,14 @@ while a refused hold of the account lasts. Pi, OpenCode and other providers that
 key for each model keep the hold on the one model. `TurnLifecycle` records the hold when the error comes, before the end of the turn picks a backup,
 so no backup model on the refused account runs, and a backup on another provider or account takes over.
 A completed turn on that account, or a new sign-in (`credentialChanged`), ends the hold (#19025).
+A message in the agent's own chat, in a task or from a routine that waits because the provider needs a
+sign-in (the `sign-in` hold) also moves to the first ready backup when the agent switches without
+asking (`DrainScheduler.waitsForMissingSignIn`, #37945). The return check for the agent's own model
+runs first. While OpenBot still checks the sign-in again (`signInRecheckPending`), the message waits,
+because a short network loss can look like a missing sign-in. The switch is a provider error, so the
+agent goes back when the provider is available again. The phone notice for a sign-in wait
+(`ProviderSignInWaits`) goes out only when no ready backup takes the message. Channel work and external chats do not start
+this move. A wait for a provider restart starts no move: the restart ends by itself.
 
 A task report of the agent's own task (`senderTaskId`, sent by the agent to itself) can also end with
 no text and no step (#19076). The task tab and the report row in the main chat already show the
@@ -2370,6 +2382,32 @@ not reply within `ACP_OWN_REPLY_QUIET_MS`. Before, it always sent the prompt, an
 again, so the chat showed the same answer twice in one message (#16149).
 `scripts/antigravity-steer-e2e.ts` checks a CLI that replies, a silent CLI, and a reply that starts a
 new command.
+
+A turn that the user started in the agent's own chat does not wait (`wakeAfterCommands`). It ends with the
+answer, the chat shows "Waiting for background work…", and the reply after the command is a new turn. A
+current CLI (seen in 1.5.30 and 1.6.3) keeps `session/prompt` open until the command ends, so its answer
+to the prompt cannot end this turn (#18018). OpenBot then takes the prompt as answered when all of these are
+true (`#onlyCommandsHoldPrompt`):
+
+- The agent wrote text, and a `usage_update` ended that response `ACP_OWN_REPLY_SETTLE_MS` (3 s) ago, with
+  no text, thought, plan, step or step result after it. The CLI can send the `usage_update` just before the
+  last text of the response. Text less than `ACP_LATE_REPLY_TEXT_MS` (1 s) after it is thus part of the ended
+  response, and the 3 s start again.
+- Only commands are open, and at least one is not a daemon. A command of an earlier turn also counts while
+  the chat waits for it. A later turn in the same session that started no command of its own, such as a
+  teammate request, also ends in this way: its result is complete.
+- No question, OpenBot tool call, subagent, compaction, earlier prompt or steer message without a reply is
+  open, and no error came.
+
+OpenBot sends no `session/cancel`, so the command runs on. The next message ends the old prompt in the CLI,
+also with a command that still runs. When the CLI answers the old prompt, OpenBot books its usage on the turn
+that sent it. If the CLI refuses the old prompt during the reply after the command, that reply fails with the
+error. OpenBot sends no background wake prompt while such an old prompt is open. A reply that comes while a
+command still runs, such as a timer report, keeps the wait. A later turn that fails also keeps it, unless the
+user stopped that turn or OpenBot cancelled the session. After a failed turn no prompt is open, and the CLI
+sends no `usage_update` for its report, so that report ends after `ACP_OWN_REPLY_QUIET_MS` with no update. Threads, teammate requests, channels, chat apps,
+routines and plan continuations keep the turn open, as their result must be complete.
+`scripts/antigravity-background-command-e2e.ts` checks a CLI that holds its prompt.
 
 A message that comes while a turn starts, before the provider gave the turn id, cannot steer yet and
 stays in the queue. When the mode is "steer" and a delivery of the same lane is starting,
@@ -2614,6 +2652,9 @@ in the person's turn would make them refuse the person's own request (#11165).
 For each of these waits in a chat or a thread, the `send_message` result gives `queuedBecause`
 (`OwnTurnReason`) and a `note` that says why the message waits and what the sender can do (#35995).
 A setting, a provider or a routine run that stops every steer to the recipient is named first.
+When no turn runs and the message waits for the recipient's provider, `queuedBecause` is `sign-in` or
+`provider-restart` (`ProviderWait`), with a `note` (#37945). There is no reason when a backup model takes
+the message at once.
 The person can steer any queued answer into the running turn from the waiting block on desktop, the
 web and mobile; it has no other queue action. That is the person's choice, so it can take one answer
 of a group before the others.
@@ -2963,7 +3004,9 @@ for teammates and the Team API; it keeps its meaning and its 2,000-character lim
 - Codex keeps the instructions of a loaded session: the developer instructions, and the
   `AGENTS.md` that it read when the session started. The Codex tool fingerprint therefore includes
   the file name when it is not `AGENTS.md`, and the file text. A change to the file starts a new
-  Codex session. Other providers read the file again when they start or resume a session.
+  Codex session. Hermes also keeps the file text of the session start, so a change to the file starts
+  a new Hermes session, but not during a turn or background work. Other providers read the file again
+  when they start or resume a session.
 
 ## Claude agent context in turns
 
@@ -3132,6 +3175,9 @@ agent.
   opens it after sign-in. A company sign-in leaves the page, so the link waits in `sessionStorage`
   for up to 10 minutes (`web-chat-link.ts`). A click on an `https://openbot.run/app?chat=...` link in a chat opens the
   chat in the app, on both.
+- On a Dashboard card or page, both forms open the chat in the app, on the desktop and in the web client
+  (`DashboardScreen`). A link to an agent of the shown server is a chip with the picture of that agent
+  (`chatLinkAgent` of `MarkdownMessageText`). Another web link stays a text link.
 - The client selects the server, waits until its agents are loaded, and then opens the chat
   (`chat-link-requests.ts`). A request ends when the user opens another chat or server, or after 10 minutes,
   so a hosted server has time to wake up. A link with no thread opens the main chat. A link to an archived thread

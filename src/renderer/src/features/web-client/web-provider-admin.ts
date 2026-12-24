@@ -1,4 +1,4 @@
-import { isKeyOnlyProvider, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
+import { isKeyOnlyProvider, isKnownAgentProvider, isManagedRuntimeProvider } from "@openbot/contracts/agent-providers";
 import { providerCliSource } from "@openbot/contracts/cli-version";
 import { bugReportFormUrl } from "@openbot/contracts/feedback";
 import type {
@@ -8,6 +8,7 @@ import type {
   HostDefaultProvider,
   ProviderAccountPoolStrategy,
   ProviderAdminDesktopApi,
+  ProviderRuntimeDownload,
   ServerSummary,
   UpdateCustomProviderInput,
 } from "@openbot/contracts/ipc";
@@ -62,6 +63,7 @@ import {
   PROVIDER_DETECTION_CAPABILITY,
   PROVIDER_DETECTION_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-detection-v1";
+import { PROVIDER_DOWNLOAD_CAPABILITY } from "@openbot/contracts/team-protocol/provider-download-v1";
 import { peerProviderAccountLimit } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
 import { providerSignInRelay } from "@openbot/contracts/team-protocol/provider-sign-in-relays";
 import {
@@ -107,6 +109,7 @@ import {
   listCustomProviders,
   listUnreadableCustomProviders,
   loadProviderAccountParts,
+  measureProviderDownload,
   type ProviderAccountPartsEntry,
   type ProviderAccountPartsStore,
   type ProviderCodeLoginRoutes,
@@ -118,6 +121,7 @@ import {
   providerHostSignInStatus,
   providerUsageResets,
   removeProviderAccount,
+  removeProviderDownload,
   removeUnreadableCustomProvider,
   renameProviderAccount,
   resetProviderUsage,
@@ -390,6 +394,10 @@ function webProviderAdmin(
       runTeamEffect(getProviderUse(request(serverId)).pipe(Effect.mapError((error) => error.cause))),
     setProviderUse: async ({ provider, on }, serverId) =>
       runTeamEffect(setProviderUse(request(serverId), provider, on).pipe(Effect.mapError((error) => error.cause))),
+    measureDownload: async (provider, serverId) =>
+      runTeamEffect(measureProviderDownload(request(serverId), provider).pipe(Effect.mapError((error) => error.cause))),
+    removeDownload: async (provider, serverId) =>
+      runTeamEffect(removeProviderDownload(request(serverId), provider).pipe(Effect.mapError((error) => error.cause))),
     ...webProviderRelay(request, accountRelay, providerRelay),
   };
 }
@@ -553,6 +561,20 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
       .catch(() => undefined);
   }
   createEffect(providerUseServerId, () => untrack(refreshProviderUse));
+  const providerDownloadServerId = createMemo(
+    () => remoteAdminServer(options.server(), PROVIDER_DOWNLOAD_CAPABILITY)?.id,
+  );
+  async function measureDownload(provider: AgentProviderId): Promise<ProviderRuntimeDownload> {
+    const id = providerDownloadServerId();
+    if (!id || !isManagedRuntimeProvider(provider)) return { bytes: 0, versions: 0 };
+    return await admin.measureDownload(provider, id);
+  }
+  async function removeDownload(provider: AgentProviderId): Promise<void> {
+    const id = providerDownloadServerId();
+    if (!id || !isManagedRuntimeProvider(provider)) return;
+    await admin.removeDownload(provider, id);
+    if (providerDownloadServerId() === id) runtimes.refreshProviderRuntimes();
+  }
   async function setProviderOn(provider: AgentProviderId, on: boolean): Promise<void> {
     const id = providerUseServerId();
     if (!id) return;
@@ -877,6 +899,12 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     },
     get onSetProviderOn() {
       return providerUseServerId() ? setProviderOn : undefined;
+    },
+    get onMeasureProviderDownload() {
+      return providerDownloadServerId() ? measureDownload : undefined;
+    },
+    get onRemoveProviderDownload() {
+      return providerDownloadServerId() ? removeDownload : undefined;
     },
     get providerRuntimeStatuses() {
       return runtimes.providerRuntimeStatuses();

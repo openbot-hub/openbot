@@ -96,6 +96,13 @@ interface FakeTurn {
   exitOn?: "note" | "approval";
   screenshots?: string[];
   snapshots?: string[];
+  toolSteps?: {
+    namespace: string;
+    tool: string;
+    arguments: Record<string, string | number | Record<string, string | number>>;
+    error?: string;
+    result?: string;
+  }[];
   calls?: {
     namespace?: string;
     tool: string;
@@ -167,6 +174,10 @@ const finish = (turn) => {
   });
   (turn.script.snapshots || []).forEach((text, index) => {
     const step = { type: "dynamicToolCall", id: "snapshot-" + turn.turnId + "-" + index, namespace: "openbot_browser", tool: "snapshot", arguments: { tabId: "receipt" }, status: "completed", success: true, contentItems: [{ type: "inputText", text }] };
+    write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
+  });
+  (turn.script.toolSteps || []).forEach(({ error, result, ...call }, index) => {
+    const step = { type: "dynamicToolCall", id: "tool-step-" + turn.turnId + "-" + index, ...call, status: error ? "failed" : "completed", success: !error, contentItems: [{ type: "inputText", text: error || result }] };
     write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: step } });
   });
   (turn.script.showsCalls ? turn.shownCalls : []).forEach((call, index) => {
@@ -5470,6 +5481,37 @@ try {
     },
   );
 
+  await check("a Gemini live voice call in a side thread keeps its request and answer in that thread", async () => {
+    const agent = await createAgent("Voicethread");
+    const task = await runCauseEffect(
+      current.service.startTask({ agentId: agent.id, text: `Start. ${plan({ steps: [], answer: "Started." })}` }),
+    );
+    const threadTexts = () => current.service.readTask(agent.id, task.id).messages.map((message) => message.text);
+    await waitFor("the called thread to start", () => threadTexts().includes("Started."));
+    await assert.rejects(
+      runCauseEffect(current.service.startGeminiLive({ agentId: agent.id, taskId: "openbot-thread-gone" })),
+    );
+    const { sessionId } = await runCauseEffect(current.service.startGeminiLive({ agentId: agent.id, taskId: task.id }));
+    const answers: string[] = [];
+    const onVoice = (event: GeminiLiveEvent) => {
+      if (event.type === "answer" && event.sessionId === sessionId) answers.push(event.text);
+    };
+    current.service.on("geminiLive", onVoice);
+    const request = `Update the media page. ${plan({ steps: [], answer: "The media page is new." })}`;
+    await runCauseEffect(current.service.askGeminiLive({ sessionId, callId: "thread-call", request, heard: [] }));
+    await waitFor("the spoken answer of the thread", () => answers.length > 0);
+    current.service.off("geminiLive", onVoice);
+    await runCauseEffect(current.service.stopGeminiLive(sessionId));
+    assert.deepEqual(answers, ["The media page is new."]);
+    assert.ok(threadTexts().includes(request) && threadTexts().includes("The media page is new."));
+    const main = await runCauseEffect(current.service.readConversation(agent.id));
+    assert.ok(
+      main.messages.every((message) => !message.text.includes("media page")),
+      "The main chat gets nothing.",
+    );
+    return { answers };
+  });
+
   await check(
     "a Gemini live voice request gets its answers once, after the finish check and the continuation",
     async () => {
@@ -5477,7 +5519,7 @@ try {
       const gap = (missing: string): Verdict => ({ verdict: "continue", missing, delayMs: 3_000 });
       const call = async (name: string) => {
         const agent = await createAgent(name);
-        const session = await runCauseEffect(current.service.startGeminiLive(agent.id));
+        const session = await runCauseEffect(current.service.startGeminiLive({ agentId: agent.id }));
         const answers: [string, string][] = [];
         const onVoice = (event: GeminiLiveEvent) => {
           if (event.type === "answer" && event.sessionId === session.sessionId)
@@ -6547,6 +6589,126 @@ try {
     const insideLinked = await stepsShown(join(linkFree, "smoke-temp"));
     assert.equal(insideLinked, "- [in folder smoke-temp] cat > README.md");
     return { inside, workspace, linked, insideLinked };
+  });
+
+  await check("the finish check shows the inputs of a tool only when that tool failed in the turn", async () => {
+    const agent = await createAgent("Finder");
+    const stepsShown = async (toolSteps: NonNullable<FakeTurn["toolSteps"]>) => {
+      const checks = loggedChecks().length;
+      const mark = loggedTurns().length;
+      const id = await send(
+        agent.id,
+        `Find mango in the past chats. ${verdicts({ verdict: "done", missing: "" })} ${plan({ steps: [], toolSteps, answer: "No past chat has mango." })}`,
+      );
+      assert.equal(await settled(id), "completed");
+      assert.equal(turnsSince(mark).length, 1, "The request ends with one answer.");
+      const text = loggedChecks()[checks]?.text ?? "";
+      const steps = /<tool-steps>\n([\s\S]*?)\n<\/tool-steps>/.exec(text)?.[1]?.split("\n") ?? [];
+      return { steps, explained: text.includes("Compare the inputs") };
+    };
+    const search = (
+      limit: number,
+      outcome: { error: string } | { result: string },
+      scope: Record<string, string> = {},
+    ) => ({
+      namespace: "openbot",
+      tool: "tool_call",
+      arguments: { name: "openbot.history_search", arguments: { query: "mango", limit, ...scope } },
+      ...outcome,
+    });
+    const listed = { namespace: "shop", tool: "list_orders", arguments: { page: 1 }, result: "No orders." };
+    const retried = await stepsShown([
+      search(50, { error: "The limit is too big." }),
+      listed,
+      search(10, { result: "No match." }),
+    ]);
+    assert.deepEqual(retried, {
+      steps: [
+        '- openbot.history_search with input {"query":"mango","limit":50} (failed: The limit is too big.)',
+        "- shop.list_orders → No orders.",
+        '- openbot.history_search with input {"query":"mango","limit":10} → No match.',
+      ],
+      explained: true,
+    });
+    const worked = await stepsShown([search(10, { result: "No match." }), listed]);
+    assert.deepEqual(worked, {
+      steps: ["- openbot.history_search → No match.", "- shop.list_orders → No orders."],
+      explained: false,
+    });
+    const messages = [{ messageId: "m1", author: "user", text: `Find mango in the past chats. ${"x".repeat(200)}` }];
+    interface SearchResult {
+      messages?: typeof messages;
+      threads?: string[];
+      more?: boolean;
+      nextCursor?: string | null;
+      skippedChats?: number;
+      searchedNewestChats?: number;
+    }
+    const summarized = async (result: SearchResult, scope?: Record<string, string>) =>
+      (await stepsShown([search(10, { result: JSON.stringify(result) }, scope)])).steps[0]?.split(/(?<=\{)"/)[0];
+    const summaries = {
+      allChats: await summarized({ messages, more: false }),
+      allChatsMore: await summarized({ messages, more: true }),
+      oneChat: await summarized({ messages, nextCursor: null }, { taskId: "main" }),
+      oneChatMore: await summarized({ messages, nextCursor: "older" }, { taskId: "main" }),
+      timeWindow: await summarized({ messages, more: false }, { after: "24h" }),
+      lastPage: await summarized({ messages, nextCursor: null }, { cursor: "older" }),
+      skippedChat: await summarized({ messages, more: false, skippedChats: 1 }),
+      newestChats: await summarized({ messages, more: true, searchedNewestChats: 8 }),
+      newestInWindow: await summarized({ messages, more: true, searchedNewestChats: 8 }, { after: "24h" }),
+      unknownCall: (
+        await stepsShown([
+          {
+            namespace: "openbot",
+            tool: "history_search",
+            arguments: { wrapped: { query: "mango" } },
+            result: JSON.stringify({ messages, more: false }),
+          },
+        ])
+      ).steps[0]?.split(/(?<=\{)"/)[0],
+      noMatch: await summarized({ messages: [], more: false }),
+      chatList: await summarized({ threads: [], nextCursor: null }),
+      unknown: await summarized({ messages }),
+    };
+    const shown = (fact: string) => `- openbot.history_search → ${fact}{`;
+    assert.deepEqual(summaries, {
+      allChats: shown("all matches, the tool reports no more: 1 message. "),
+      allChatsMore: shown("part of the matches, the tool reports more: 1 message. "),
+      oneChat: shown("only matches in one chat, the tool reports no more: 1 message. "),
+      oneChatMore: shown("part of the matches, the tool reports more: 1 message. "),
+      timeWindow: shown("only matches in a time window, the tool reports no more: 1 message. "),
+      lastPage: shown("only matches in the last page, the tool reports no more: 1 message. "),
+      skippedChat: shown("only matches in the chats that OpenBot could read, the tool reports no more: 1 message. "),
+      newestChats: shown(
+        "all matches in the main chat and the 8 newest chats, the tool reports no more there: 1 message. ",
+      ),
+      newestInWindow: shown(
+        "only matches in the main chat and the 8 newest chats, a time window, the tool reports no more there: 1 message. ",
+      ),
+      unknownCall: shown("only matches in what this step searched, the tool reports no more: 1 message. "),
+      noMatch: shown(""),
+      chatList: shown(""),
+      unknown: shown(""),
+    });
+    const order = (orderId: number, outcome: { error: string } | { result: string }) => ({
+      namespace: "shop",
+      tool: "update_order",
+      arguments: { orderId, note: "leave at the door ".repeat(60) },
+      ...outcome,
+    });
+    const longInputs = await stepsShown([order(101, { error: "Timed out." }), order(102, { result: "Saved." })]);
+    assert.match(
+      String(longInputs.steps[0]),
+      /^- shop\.update_order with input \{"orderId":101,"note":"leave .*Timed out/,
+    );
+    assert.match(String(longInputs.steps[1]), /^- shop\.update_order with input \{"orderId":102,"note":"leave .*Saved/);
+    const secret = await stepsShown([
+      { namespace: "shop", tool: "sign_in", arguments: { user: "ada", password: "plum-tree-42" }, error: "Refused." },
+    ]);
+    assert.deepEqual(secret.steps, [
+      '- shop.sign_in with input {"user":"ada","password":"[redacted]"} (failed: Refused.)',
+    ]);
+    return { retried, worked, summaries, longInputs, secret };
   });
 
   await check("a restart while a continuation waits completes the request with no new turn", async () => {

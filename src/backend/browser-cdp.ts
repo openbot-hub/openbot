@@ -101,6 +101,7 @@ import {
   stringValue,
 } from "./browser-cdp-values";
 import { type DetectedChallenge, detectChallenge } from "./browser-challenge";
+import { CODE_FIELD_WORDS_SCRIPT } from "./browser-code-field-words";
 import {
   BrowserInputHold,
   type BrowserOperationError,
@@ -191,7 +192,7 @@ const NEXT_FRAME_WAIT_MS = 500;
 const DROP_FRAME_SCRIPT = "new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))";
 const NEW_PAGE_MS = 1_500;
 const NEW_PAGE_FRAME_SCRIPT = `performance.now() - (performance.getEntriesByType("navigation")[0]?.responseStart ?? 0) < ${NEW_PAGE_MS} && ${DROP_FRAME_SCRIPT}`;
-const FIELD_NAME_SCRIPT = `const words = (text) => text.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+const FIELD_NAME_SCRIPT = `const words = (text) => text.replace(/([a-z])([A-Z0-9])/g, '$1 $2').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').normalize('NFC').replace(/[^\\p{L}\\p{M}\\p{N}]+/gu, ' ');
   const labelledBy = (this.getAttribute('aria-labelledby') ?? '').split(/\\s+/).map((id) => (id && this.getRootNode().getElementById?.(id)?.textContent) || '');
   const named = words([this.id, this.name, this.getAttribute('aria-label') ?? '', this.getAttribute('placeholder') ?? '', this.title, ...[...(this.labels ?? [])].map((label) => label.textContent ?? ''), ...labelledBy].join(' '));`;
 const NEW_PASSWORD_FIELD = `function() {
@@ -434,6 +435,16 @@ const IN_VIEW_OF_USER_FUNCTION = `function() {
   }
   return right > 0 && bottom > 0;
 }`;
+
+const TARGET_HIDDEN_FUNCTION = `function() {
+  return this.isConnected && typeof this.checkVisibility === 'function' && !this.checkVisibility({ visibilityProperty: true });
+}`;
+
+const isNotFocusable = (failure: BrowserOperationError) =>
+  failure.cause instanceof Error && failure.cause.message.includes("Element is not focusable");
+
+const noSemanticMatch = (target: BrowserTarget) =>
+  sourceText("error.backend.browserTargetNoMatch", { target: describeBrowserTarget(target) });
 
 const SELECTION_TEXT_SCRIPT = `(max) => {${FOCUSED_SELECTION}
   const text = selected();
@@ -750,12 +761,13 @@ export class BrowserCdpEngine {
             node.backendNodeId,
             `function() {
               ${FIELD_NAME_SCRIPT}
+              ${CODE_FIELD_WORDS_SCRIPT}
               const codeWord = /totp|\\b(?:otp|2fa|twofa|mfa)+(?:code|token|pin)?\\b|\\bauthenticator\\b|\\bauthentication ?(?:app|code)\\b|\\bone ?time ?(?:code|password|passcode|pin)\\b|\\bverification ?code\\b|\\btwo ?(?:factor|step)\\b|\\bmulti ?factor\\b/;
               const otherInput = (node) => [...node.querySelectorAll('input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="image"], [type="reset"])')].some((element) => element !== this && element.checkVisibility({ visibilityProperty: true }));
-              const authenticatorText = () => { for (let node = this.form ?? this.parentElement; node && node !== this.ownerDocument.body && node !== this.ownerDocument.documentElement; node = node.parentElement) { if (node !== this.form && otherInput(node)) return false; const text = words(node.innerText ?? ''); if (/\\be ?mail(?:ed)?\\b|\\bsms\\b|\\btext (?:message|messaged)\\b|\\btexted\\b/.test(text)) return false; if (/\\bauthenticator\\b|\\bauthentication ?app\\b|\\btotp\\b/.test(text)) return true; if (node.matches('dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]') || node.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')) return false; } return false; };
+              const authenticatorText = () => { for (let node = this.form ?? this.parentElement; node && node !== this.ownerDocument.body && node !== this.ownerDocument.documentElement; node = node.parentElement) { if (node !== this.form && otherInput(node)) return false; const text = words(node.innerText ?? ''); if (/\\be ?mail(?:ed)?\\b|\\bsms\\b|\\btext (?:message|messaged)\\b|\\btexted\\b/.test(text) || translated.message.test(text)) return false; if (/\\bauthenticator\\b|\\bauthentication ?app\\b|\\btotp\\b/.test(text) || translated.authenticatorApp.test(text)) return true; if (node.matches('dialog, [role="dialog"], [role="alertdialog"], [aria-modal="true"]') || node.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')) return false; } return false; };
               const autocomplete = (this.getAttribute('autocomplete') ?? '').toLowerCase().split(/\\s+/);
               const passwordNamed = /pass(?!code)|pwd/.test(named.replace(/\\bone ?time ?password\\b/g, ' ')) || autocomplete.some((token) => token === 'current-password' || token === 'new-password');
-              const codeNamed = this.type === 'password' ? codeWord.test(named) && !passwordNamed : ['text', 'tel', 'number'].includes(this.type) && (codeWord.test(named) || (/\\b(?:pass)?code\\b/.test(named) && authenticatorText()));
+              const codeNamed = this.type === 'password' ? codeWord.test(named) && !passwordNamed : ['text', 'tel', 'number'].includes(this.type) && (codeWord.test(named) || ((/\\b(?:pass)?code\\b/.test(named) || translated.code.test(named)) && !translated.message.test(named) && !translated.otherField.test(named) && (translated.authenticatorApp.test(named) || authenticatorText())));
               const oneTimeCode = autocomplete.includes('one-time-code') || (codeNamed && !/backup|recovery|mail|phone|sms|name|label|promo|coupon|voucher|discount|gift|invite|referral|zip|postal|country|card|cvc|cvv|csc/.test(named));
               const shown = (element) => element.checkVisibility({ visibilityProperty: true });
               const formInputs = [...(this.form?.elements ?? [])].filter((element) => element.localName === 'input' && element !== this);
@@ -1616,6 +1628,7 @@ export class BrowserCdpEngine {
       Effect.gen({ self: this }, function* () {
         const resolved = yield* this.#resolveTargetEffect(send, target, deadline);
         if (!resolved.backendNodeId) return yield* browserFailure(new Error("Typing requires an element target."));
+        const targetNodeId = resolved.backendNodeId;
         const chain = yield* this.#focusChain(send, resolved.backendNodeId, resolved.sessionId);
         const checkFocus = (
           key:
@@ -1625,7 +1638,26 @@ export class BrowserCdpEngine {
         ) => this.#requireFocus(send, chain, sourceText(key));
         yield* browserSync(() => assertBeforeDeadline(deadline));
         onDispatch?.();
-        yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId);
+        yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId).pipe(
+          Effect.catchIf(isNotFocusable, () =>
+            Effect.gen({ self: this }, function* () {
+              const hidden = yield* this.#callOnNode(
+                send,
+                targetNodeId,
+                TARGET_HIDDEN_FUNCTION,
+                [],
+                resolved.sessionId,
+              ).pipe(Effect.catch(() => Effect.succeed(false)));
+              return yield* browserFailure(
+                new Error(
+                  hidden === true
+                    ? sourceText("error.backend.browserTypingTargetHidden")
+                    : sourceText("error.backend.browserTypingTargetNotFocusable"),
+                ),
+              );
+            }),
+          ),
+        );
         const useEndKey = yield* this.#callOnNode(
           send,
           resolved.backendNodeId,
@@ -4407,17 +4439,13 @@ export class BrowserCdpEngine {
       const chosen = candidates[target.nth];
       if (!chosen) {
         return yield* browserFailure(
-          new Error(
-            candidates.length
-              ? nthMissing(target, candidates.length)
-              : `No element matches ${describeBrowserTarget(target)}.`,
-          ),
+          new Error(candidates.length ? nthMissing(target, candidates.length) : noSemanticMatch(target)),
         );
       }
       candidates.splice(0, candidates.length, chosen);
     }
     const [found] = candidates;
-    if (!found) return yield* browserFailure(new Error(`No element matches ${describeBrowserTarget(target)}.`));
+    if (!found) return yield* browserFailure(new Error(noSemanticMatch(target)));
     if (candidates.length > 1) {
       const summary = `Target is ambiguous (at least ${candidates.length} matches): ${describeBrowserTarget(target)}`;
       if (!describeAmbiguity) return yield* browserFailure(new Error(summary));

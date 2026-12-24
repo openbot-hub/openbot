@@ -1,3 +1,4 @@
+import { isManagedRuntimeProvider } from "@openbot/contracts/agent-providers";
 import type {
   AgentProviderId,
   AgentStatus,
@@ -236,6 +237,21 @@ export function useProviderKeyState(serverId: string, admin: ProviderAdmin | nul
     staleTime: 0,
     gcTime: 0,
     queryFn: admin && provider ? () => admin.keyState(provider) : skipToken,
+  });
+}
+
+export function useProviderDownload(
+  serverId: string,
+  download: ProviderAdmin["providerDownload"] | undefined,
+  provider: AgentProviderId | null,
+) {
+  const queryScope = useQueryScope();
+  return useQuery({
+    queryKey: queryKeys.providerDownload(queryScope, serverId, provider ?? ""),
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: download && provider && isManagedRuntimeProvider(provider) ? () => download.measure(provider) : skipToken,
   });
 }
 

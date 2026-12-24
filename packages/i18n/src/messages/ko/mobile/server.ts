@@ -1405,6 +1405,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "{name}의 변수를 불러올 수 없었어요.",
   "mobile.server.environment.invalid": "먼저 이름을 고치세요.",
   "mobile.server.providers.disconnect": "연결 해제",
+  "mobile.server.providers.deleteTitle": "{name} 삭제",
+  "mobile.server.providers.deleteBody":
+    "OpenBot이 {name}용으로 다운로드한 CLI({size})를 삭제해요. 계정, 로그인, 에이전트는 유지돼요.",
   "mobile.server.providers.disconnectTitle": "{name} 연결을 해제할까요?",
   "mobile.server.providers.disconnectBody":
     "OpenBot이 서버에서 {provider} 로그아웃을 합니다. 에이전트는 {provider}에 다시 연결할 때까지 기다립니다.",

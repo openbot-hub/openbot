@@ -239,6 +239,12 @@ export const queryKeys = {
     serverId,
     provider,
   ],
+  providerDownload: (scope: QueryScope, serverId: string, provider: string) => [
+    "provider-download",
+    ...scope,
+    serverId,
+    provider,
+  ],
   providerModels: (scope: QueryScope, serverId: string, ...provider: [] | [provider: string]) => [
     "provider-models",
     ...scope,

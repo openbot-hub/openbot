@@ -2784,7 +2784,7 @@ function DeleteSection(props: SectionProps) {
   );
   const description = () =>
     props.row.off() && state.bytes > 0
-      ? t("provider.settings.deleteOff", { name: props.option.name, size: format.fileSize(state.bytes) })
+      ? t("provider.settings.deleteOff", { size: format.fileSize(state.bytes) })
       : t("provider.settings.deleteOn", { name: props.option.name });
   async function remove() {
     const provider = props.option.id;

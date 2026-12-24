@@ -34,6 +34,7 @@ import {
   parseAskSideQuestion,
   parseChannelCommand,
   parseChannelRead,
+  parseChannelThreadCommand,
   parseCreditsAskMutedInput,
   parseHostAnalyticsInput,
   parseLocalBrowserSecretResponse,
@@ -168,6 +169,10 @@ import {
   CHANNEL_COMPACT_AVAILABILITY_ROUTE,
   decodeChannelCompactAvailability,
 } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
+import {
+  CHANNEL_THREADS_CAPABILITY,
+  CHANNEL_THREADS_ROUTES,
+} from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CHAT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/chat-colors-v1";
 import { CHAT_HISTORY_CAPABILITY, CHAT_HISTORY_ROUTES } from "@openbot/contracts/team-protocol/chat-history-v1";
@@ -282,6 +287,7 @@ import {
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-only-process-limit-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
+import { decodeChannelThreadPage, readChannelThreadPages } from "@openbot/team-client/channel-thread-pages";
 import { meetActionSupported, meetCommand } from "@openbot/team-client/meet-transcript";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { Effect } from "effect";
@@ -1120,6 +1126,38 @@ export function agentIpcHandlers({
             remoteServers.request(serverId, CHANNEL_ROUTES.delete, decodeVoid, {
               method: "POST",
               body: { channelId },
+            }),
+          );
+        },
+      }),
+      listChannelThreads: scopedQueryHandler({
+        local: () => service.channels.store.sideThreads(host.channelActor().id, true),
+        remote: async (serverId) => {
+          if (!remoteServers.supportsCapability(serverId, CHANNEL_THREADS_CAPABILITY)) return [];
+          const threads = await readChannelThreadPages((body) =>
+            runCauseEffect(
+              remoteServers.request(serverId, CHANNEL_THREADS_ROUTES.list, decodeChannelThreadPage, {
+                method: "POST",
+                body,
+              }),
+            ),
+          );
+          remoteServers.sync.noteChannelThreads(
+            serverId,
+            threads.map(({ id }) => id),
+          );
+          return threads;
+        },
+      }),
+      channelThreadCommand: scopedHandler(parseChannelThreadCommand, {
+        local: (input) => runCauseEffect(service.channels.threadCommand(input, host.channelActor())),
+        remote: async (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, CHANNEL_THREADS_CAPABILITY))
+            throw new Error(sourceText("error.remote.channelsUnsupported"));
+          await runCauseEffect(
+            remoteServers.request(serverId, CHANNEL_THREADS_ROUTES.command, decodeVoid, {
+              method: "POST",
+              body: input,
             }),
           );
         },

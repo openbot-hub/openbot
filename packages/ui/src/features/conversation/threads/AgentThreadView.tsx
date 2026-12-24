@@ -61,7 +61,11 @@ import {
 } from "@openbot/ui/features/conversation/ComposerEditor";
 import { ComposerNotice } from "@openbot/ui/features/conversation/ComposerNotice";
 import { ComposerReplyPreview } from "@openbot/ui/features/conversation/ComposerReplyPreview";
-import { ComposerSendControl } from "@openbot/ui/features/conversation/ComposerSendControl";
+import {
+  ComposerSendControl,
+  type ComposerSendVoice,
+  ComposerVoiceCallButton,
+} from "@openbot/ui/features/conversation/ComposerSendControl";
 import { ComposerStackCard } from "@openbot/ui/features/conversation/ComposerStackCard";
 import { ContextUsageMeter, type ContextUsageView } from "@openbot/ui/features/conversation/ContextUsage";
 import { ApprovalCard } from "@openbot/ui/features/conversation/ConversationPrompts";
@@ -153,6 +157,7 @@ const MARKER_ROW_KINDS: ReadonlySet<ChatActionMarkerModel["kind"]> = new Set([
   "no-answer",
   "model-switch",
   "channel-change",
+  "channel-routing",
   "vault-change",
   "context-reset",
   "sign-in-failure",
@@ -217,6 +222,12 @@ export interface AgentThreadVoice {
   onSend: () => void;
 }
 
+export interface AgentThreadVoiceCall {
+  voice: ComposerSendVoice;
+  disabled: boolean;
+  onVoice: () => void;
+}
+
 export interface AgentThreadOlderMessages {
   loading: boolean;
   onLoad: () => void;
@@ -233,6 +244,11 @@ export interface AgentThreadQueue {
   onReorder: (deliveryIds: string[]) => void;
 }
 
+export interface AgentThreadChannel {
+  name: string;
+  member: (message: AgentMessage) => { id: string; name: string } | undefined;
+}
+
 export interface AgentThreadViewProps {
   readOnly?: boolean | undefined;
   routineTasks?: readonly AgentTask[] | undefined;
@@ -240,6 +256,7 @@ export interface AgentThreadViewProps {
   task: AgentTask | null;
   limit: number;
   agent: AgentProfile;
+  channel?: AgentThreadChannel | undefined;
   agents: AgentProfile[];
   messages: readonly AgentMessage[];
   skills?: InstalledSkill[] | undefined;
@@ -273,10 +290,12 @@ export interface AgentThreadViewProps {
   onTeach?: (() => void) | undefined;
   onSideQuestion?: (() => void) | undefined;
   voice?: AgentThreadVoice | undefined;
+  voiceCall?: AgentThreadVoiceCall | undefined;
   focusRequest?: number | undefined;
   onSend: (text: string) => Promise<boolean>;
   onStop: () => void;
   onOpenLink: (url: string) => void;
+  mailLinks?: boolean | undefined;
   onOpenFile?:
     | ((
         kind: "shared" | "workspace",
@@ -704,7 +723,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const placeholder = () => {
     if (props.task?.state === "closed") return t("conversation.threads.view.restorePlaceholder");
     return props.task
-      ? t("conversation.threads.view.placeholder", { name: props.agent.name })
+      ? t("conversation.threads.view.placeholder", { name: props.channel?.name ?? props.agent.name })
       : t("conversation.threads.view.newPlaceholder", { name: props.agent.name });
   };
   const voicePhase = () => props.voice?.phase ?? "idle";
@@ -729,10 +748,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   const author = (message: AgentMessage): ChatMessageAuthor => {
     if (message.meetSpeaker) return { kind: "member", name: message.meetSpeaker, avatarSeed: message.meetSpeaker };
+    const member = props.channel?.member(message);
+    if (member) return { kind: "member", name: member.name, avatarSeed: member.id };
     if (message.author === "you")
       return ownMessageAuthor({
         name: t("chat.message.you"),
-        style: props.bubbleStyle ?? "classic",
+        style: props.channel ? "classic" : (props.bubbleStyle ?? "classic"),
         agent: props.agent,
         chatColor: undefined,
       });
@@ -802,6 +823,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             }
             onOpenTag={props.onOpenTag}
             onOpenLink={props.onOpenLink}
+            mailLinks={props.mailLinks}
             onPreview={props.onPreview}
             onAttachmentAction={props.onAttachmentAction}
             onOpenSharedFile={sharedFileOpener(current().exchange?.senderAgentId)}
@@ -944,7 +966,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       ? `meet:${message.meetSpeaker}`
       : message.author === "agent"
         ? `agent:${message.senderAgentId ?? props.agent.id}`
-        : message.author,
+        : (props.channel?.member(message)?.id ?? message.author),
     ...(message.createdAt === undefined ? {} : { createdAt: message.createdAt }),
     ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
   });
@@ -976,6 +998,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     }
     return ids;
   });
+  const showsAuthor = (message: AgentMessage) =>
+    message.meetSpeaker !== undefined ||
+    (props.channel !== undefined && author(message).kind !== "you" && !continuesRunIds().has(message.id));
   const [runOpeners, setRunOpeners] = createStore<Record<string, "agent" | "user">>({});
   const branchDividerId = createMemo(() => {
     const source = props.branchSource;
@@ -1314,13 +1339,14 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                         <ChatMessageRow
                           message={localizeTeammateAnswer(message(), teammateTurns(), t)}
                           author={author(message())}
-                          showAuthor={message().meetSpeaker ? true : undefined}
+                          showAuthor={showsAuthor(message()) ? true : undefined}
                           showFull={props.showFullMessage?.(message())}
                           agents={props.agents}
                           skills={props.skills}
                           onSelectAgent={() => undefined}
                           onOpenTag={props.onOpenTag}
                           onOpenLink={props.onOpenLink}
+                          mailLinks={props.mailLinks}
                           onPreview={props.onPreview}
                           onAttachmentAction={props.onAttachmentAction}
                           onOpenSharedFile={sharedFileOpener(props.agent.id)}
@@ -1600,6 +1626,16 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                   <Show when={props.context}>
                     {(usage) => <ContextUsageMeter usage={usage()} compact={props.onCompactContext} />}
                   </Show>
+                )}
+              </Show>
+              <Show when={props.voiceCall}>
+                {(call) => (
+                  <ComposerVoiceCallButton
+                    voice={call().voice}
+                    class={call().voice === "end" ? "voice-button voice-button-active" : "dictation-button"}
+                    disabled={call().disabled}
+                    onVoice={() => call().onVoice()}
+                  />
                 )}
               </Show>
               <Show when={props.voice} fallback={sendButton()}>

@@ -105,6 +105,7 @@ export interface ApprovalAnswerOptions extends PromptAnswerOptions {
 
 export interface ConversationChannelSource {
   id: string;
+  parentId?: string | undefined;
   loading?(): boolean;
   name: () => string;
   readOnly: () => boolean;
@@ -120,7 +121,11 @@ export interface ConversationChannelSource {
   stopAwaitingReply?: ((taskId: string) => void) | undefined;
   replyView: () => ChannelReplyView;
   voiceAgent: () => AgentProfile | undefined;
-  HeaderTitle: (props: { onOpenSettings: () => void }) => JSX.Element;
+  HeaderTitle: (props: {
+    onOpenSettings: () => void;
+    onOpenChat?: (() => void) | undefined;
+    selected?: boolean | undefined;
+  }) => JSX.Element;
   SettingsPane: (props: ConversationChannelSettingsPaneProps) => JSX.Element;
   AboveComposer: () => JSX.Element;
   MessageStatus?: ((props: { messageId: string }) => JSX.Element) | undefined;
@@ -417,14 +422,23 @@ interface SideThreads {
   onMove: (id: string, index: number) => void;
 }
 
+interface SideThreadChannel {
+  name: string;
+  rows: AgentMessage[];
+  ownMessage: (message: AgentMessage) => boolean;
+}
+
 export interface SideThread {
   task: AgentTask;
+  agent?: AgentProfile | undefined;
+  channel?: SideThreadChannel | undefined;
   conversation: ConversationSnapshot | undefined;
   olderMessages: AgentThreadOlderMessages | undefined;
   newerMessages: AgentThreadOlderMessages | undefined;
   focusMessage: { messageId: string; nonce: number } | undefined;
   approval: AgentApproval | undefined;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
+  onSpeak?: ((text: string) => Promise<string | null>) | undefined;
   onStop: () => void;
   onRead: ((messageId: string) => void) | undefined;
   onRespondApproval: (decision: "accept" | "decline", options?: PromptAnswerOptions) => Promise<boolean>;

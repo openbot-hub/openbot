@@ -770,6 +770,15 @@ status routes leave out `off`, so a client reads it from this list. The host ref
 provider (`acp`) with 400, and a provider that an agent uses or that is busy with 409 and the host's
 message. Without the capability a client hides the switch for that host.
 
+The optional `provider-download-v1` capability (protocol 10 only) adds
+`POST /v1/admin/provider-downloads/measure` and `POST /v1/admin/provider-downloads/remove` (`provider`).
+They are the Delete action of the host's provider CLIs in Server Settings > Providers. Only owners and
+admins can use them (else 403). Measure answers `bytes` and `versions` of the copies that Delete can
+remove now, which is 0 while the provider is on. Remove follows the rules of
+[the local Delete](providers.md): it keeps accounts, sign-ins and agents, and the host refuses it with
+409 and its own message while the provider is on or a download runs. A provider with no CLI that
+OpenBot downloads gets 400. Without the capability a client hides Delete for that host.
+
 The optional `routines-once-v1` capability (protocol 9 only) adds `POST /v1/routines-once/list`
 (`owner`), `POST /v1/routines-once/create` (`owner` and the routine, with a `once` schedule) and
 `POST /v1/routines-once/update` (`owner`, `id` and the changed fields). `owner` is
@@ -997,6 +1006,17 @@ once and stops the reads of the list on each event. When a read of the list star
 event, the client keeps the requests of the event. The event goes only to a socket that declares the
 capability, and only for an agent on which the member has `chat` (as the list route). `AgentTasks.requestsChanged` sends it. A host
 without the capability does not send it, and the client uses the reads above.
+
+The optional `agent-task-steps-v1` capability (protocol 10 only) adds the `agent-task-step` event
+(`taskId`, `agentId`, `threadId`, `turnId`, `step`, `detail`, optional `running` and `error`). The host
+sends it for each step of a running thread, so the thread lists its steps as the main chat does. `step`
+counts the steps of the turn from 0, and a client ignores a number that it already has. `error` is the
+error of a failed step. `AgentTasks.event` sends it in place of `turn-progress`, which a released client
+keeps for each agent and would show in the main chat. The event goes only to a socket that declares the
+capability and includes conversations, and only for an agent that the member can see. A client keeps the
+steps in memory: after a reconnect it lists the new steps, and the desktop and web clients show the full
+saved trace when the turn ends. A host without the capability does not send it, and the thread shows only
+the `progress` text of `agent-tasks-changed` while it runs.
 
 The optional `agent-usage-limit-v1` capability (protocol 9 only) adds `POST /v1/agent-usage-limit/list`
 (empty body) and `POST /v1/agent-usage-limit/switch` (`agentId`, `provider`, `model`,

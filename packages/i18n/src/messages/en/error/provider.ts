@@ -199,6 +199,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.cliTimedOutRefresh":
     "{provider} did not answer in time. The computer may be busy. Refresh the providers to try again.",
   "error.provider.stoppedBeforeStart": "{provider} stopped before this message started. Send the message again.",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider} was not ready, so this message did not start. Wait a moment, then send the message again.",
   "error.provider.taskStartFailed":
     "{provider} could not start this task. Try again, or restart {provider} in Providers.",
   "error.provider.taskTurnEnded": "{provider} stopped before it finished this task. Try again.",
@@ -793,6 +795,10 @@ export const messages = defineMessages("error.provider", {
     "{provider} could not load the latest version of this chat. Send your message again.",
   "error.provider.acpModelNotOffered":
     "{provider} does not offer {model} now. Choose another model for this agent, then try again.",
+  "error.provider.acpModelNotFound":
+    "{provider} could not find the model {model}. Choose another model for this agent, then send your message again.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} could not find this agent's model. Choose another model for this agent, then send your message again.\n{detail}",
   "error.provider.piStopped": "Pi is not running. Connect Pi and try again.",
   "error.provider.piStartTimeout": "{provider} took too long to start. Restart {provider} to try again.",
   "error.provider.piSessionMissing": "The Pi session file is not available on this computer.",
