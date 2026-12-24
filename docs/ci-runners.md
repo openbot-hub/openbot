@@ -96,10 +96,13 @@ Macs.
   their lane, so a change to other files does not run them again. Pull requests from forks cannot save or use these
   entries. The key does not use the merge
   commit: `main` changes many times each hour, so a merge-commit key almost never repeats. Thus a
-  skipped job does not test the newest `main` again; each push to `main` runs all jobs. A job that
+  skipped job does not test the newest `main` again; the push to `main` does. A job that
   passes saves an empty cache entry `ci-pass-<job>-<hash>-<shard>` (`.github/actions/ci-pass`).
   On the next push, `detect` lists these entries and skips each job that has an entry for each
-  shard. A push to `main` runs all jobs. When the lookup fails, no job is skipped.
+  shard. A push to `main` runs all jobs except `released-schemas` when it already passed on `main`
+  on the same UTC day with the same files of the `schema` lane and the same `v*` tags: 93% of the
+  runs on `main` from 2026-12-21 to 2026-12-24 repeated the inputs of an earlier run. The day in the
+  key gives at least one real run each day that has a push. When the lookup fails, no job is skipped.
 - **Warm image.** The image has Node from `.nvmrc` in `/opt/hostedtoolcache`, the Bun version of
   `setup-bun`, a Bun package cache and the Electron cache from a `bun install` of `main`, Google
   Chrome, the Docker CLI with the compose plugin, and a clone of the repository at
