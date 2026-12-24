@@ -224,6 +224,9 @@ export const messages = defineMessages("status.agent", {
   "status.agent.meetEnded": "The Google Meet transcript has ended.",
   "status.agent.meetDeclined": "Google Meet refused guest access. Ask the host to allow guests before you try again.",
   "status.agent.meetFailed": "Google Meet stopped. Check the link, guest access, and the local speech model.",
+  "status.agent.meetNotStarted": "The Google Meet call did not start. Try again in a few minutes.",
+  "status.agent.meetStoppedAt": "Google Meet stopped at this step: {detail}",
+  "status.agent.meetStoppedWaiting": "Google Meet stopped while {guest} waited to join.",
   "status.agent.meetInterrupted": "OpenBot restarted during this call. Reconnect to join again.",
   "status.agent.meetMissing": "This call is unavailable. Send the Google Meet link again.",
   "status.agent.meetUsage":
