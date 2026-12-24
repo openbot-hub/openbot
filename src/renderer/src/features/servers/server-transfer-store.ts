@@ -25,6 +25,7 @@ export type ServerTransferCalls = Omit<
 interface ServerTransferState {
   screen: InstanceTransferScreen;
   summary: InstanceTransferSummary | null;
+  restoredExportOptions: InstanceExportOptions | null;
   exportPhase: InstanceExportPhase;
   exportFileName: string | null;
   exportWarnings: string[];
@@ -40,6 +41,7 @@ interface ServerTransferState {
 const INITIAL: ServerTransferState = {
   screen: "home",
   summary: null,
+  restoredExportOptions: null,
   exportPhase: "options",
   exportFileName: null,
   exportWarnings: [],
@@ -65,6 +67,7 @@ type ExportOutcome = Pick<
 >;
 
 interface RunningExport {
+  options: InstanceExportOptions;
   summary: InstanceTransferSummary | null;
   progress: TransferUploadState | null;
   pending: Promise<ExportOutcome>;
@@ -86,6 +89,7 @@ function restoredExport(running: RunningExport | undefined): Partial<ServerTrans
   return {
     screen: "export",
     summary: running.summary,
+    restoredExportOptions: running.options,
     ...(running.outcome ?? { exportPhase: "exporting", exportProgress: running.progress }),
   };
 }
@@ -154,6 +158,7 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
   function setScreen(screen: InstanceTransferScreen): void {
     setState((draft) => {
       draft.screen = screen;
+      draft.restoredExportOptions = null;
       draft.exportError = null;
       draft.importError = null;
     });
@@ -210,7 +215,14 @@ export function createServerTransferStore(serverId: string, calls: ServerTransfe
           exportError: message(error, "settings.transfer.export.failed"),
         };
       });
-    const running: RunningExport = { summary: state.summary, progress: null, pending, outcome: null, settledAt: null };
+    const running: RunningExport = {
+      options,
+      summary: state.summary,
+      progress: null,
+      pending,
+      outcome: null,
+      settledAt: null,
+    };
     runningExports.set(serverId, running);
     followExport(running);
   }
