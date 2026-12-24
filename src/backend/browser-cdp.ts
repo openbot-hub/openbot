@@ -144,6 +144,10 @@ import type { VaultCardSecret } from "./vault-items";
 export const SNAPSHOT_NAVIGATED_MESSAGE = "Page navigated during the browser snapshot. Take a fresh snapshot.";
 
 const ACTION_TIMEOUT_MS = 10_000;
+const UNSAVED_CHANGES_ADVICE =
+  "Do not repeat it. Save the changes on the page, or open the address in a new tab. close_tab closes the page with no question and loses text that was not saved: if the user typed it, ask the user first.";
+export const LEAVE_REFUSED_NOTE = `The page warns about unsaved changes, so it stayed open: the link, download or form that this action started did not open. ${UNSAVED_CHANGES_ADVICE}`;
+export const NAVIGATION_REFUSED = `The page warns about unsaved changes, so it stayed open and the navigation did not start. ${UNSAVED_CHANGES_ADVICE}`;
 const SELECT_RELOAD_UNCONFIRMED = "The page reloaded after the select changed. Take a snapshot to check the selection.";
 const SELECT_RELOAD_UNKNOWN =
   "The page reloaded before select_option reached the requested option, so the page can now be for another option. Take a snapshot to check the page before you continue.";
@@ -619,6 +623,7 @@ export class BrowserCdpEngine {
   #committedDocument = 0;
   #frameDocumentGeneration = 0;
   #actionNote: string | undefined;
+  #leaveRefused = false;
   #settleTimedOutDocument = -1;
   #readyWaitTimedOutDocument = -1;
   #emptyWaitedDocument = -1;
@@ -4875,7 +4880,28 @@ export class BrowserCdpEngine {
   });
 
   get actionNote(): string | undefined {
-    return this.#actionNote;
+    if (!this.#leaveRefused) return this.#actionNote;
+    return this.#actionNote ? `${this.#actionNote} ${LEAVE_REFUSED_NOTE}` : LEAVE_REFUSED_NOTE;
+  }
+
+  get leaveRefused(): boolean {
+    return this.#leaveRefused;
+  }
+
+  watchLeaveRefusal(): () => void {
+    this.#leaveRefused = false;
+    const refused = () => {
+      this.#leaveRefused = true;
+    };
+    const left = () => {
+      this.#leaveRefused = false;
+    };
+    this.#contents.on("will-prevent-unload", refused);
+    this.#contents.on("did-navigate", left);
+    return () => {
+      this.#contents.off("will-prevent-unload", refused);
+      this.#contents.off("did-navigate", left);
+    };
   }
 
   clearActionNote(): void {

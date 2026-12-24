@@ -573,6 +573,8 @@ export const messages = {
   "error.backend.browserProxyComputerLocalAddress":
     "الكمبيوتر الذي يستخدمه هذا الملف الشخصي يفتح المواقع العامة فقط. ولا يفتح العناوين على شبكة محلية، لذلك لم تُفتح الصفحة.",
   "error.backend.browserCertificateUntrusted": "شهادة الأمان لهذا الموقع غير موثوقة، لذلك لم تُفتح الصفحة.",
+  "error.backend.browserPageKeptOpen":
+    "تقول هذه الصفحة إن فيها تغييرات غير محفوظة، لذلك بقيت مفتوحة. احفظها في الصفحة، أو أغلق علامة التبويب لتجاهلها.",
   "error.backend.browserLowMemory":
     "ذاكرة هذا الخادم منخفضة، لذا لا يمكن للمتصفح فتح علامة تبويب أخرى. أغلق علامة تبويب، أو انتظر حتى ينتهي الوكلاء الآخرون.",
   "error.backend.browserNoMemory":

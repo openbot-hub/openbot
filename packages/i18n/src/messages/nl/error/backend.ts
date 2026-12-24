@@ -629,6 +629,8 @@ export const messages = {
     "De computer die dit profiel gebruikt, opent alleen openbare sites. Hij opent geen adressen in een lokaal netwerk, dus de pagina is niet geopend.",
   "error.backend.browserCertificateUntrusted":
     "Het beveiligingscertificaat van deze site wordt niet vertrouwd, dus de pagina is niet geopend.",
+  "error.backend.browserPageKeptOpen":
+    "Deze pagina meldt niet-opgeslagen wijzigingen en bleef daarom open. Sla ze op de pagina op, of sluit het tabblad om ze te verwijderen.",
   "error.backend.browserLowMemory":
     "Deze server heeft weinig geheugen, dus de browser kan geen tabblad meer openen. Sluit een tabblad, of wacht tot andere agents klaar zijn.",
   "error.backend.browserNoMemory":

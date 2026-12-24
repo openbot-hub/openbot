@@ -631,6 +631,8 @@ export const messages = {
     "L’ordinateur utilisé par ce profil n’ouvre que des sites publics. Il n’ouvre pas les adresses d’un réseau local, donc la page ne s’est pas ouverte.",
   "error.backend.browserCertificateUntrusted":
     "Le certificat de sécurité de ce site n’est pas fiable, la page ne s’est donc pas ouverte.",
+  "error.backend.browserPageKeptOpen":
+    "Cette page signale des modifications non enregistrées, elle est donc restée ouverte. Enregistrez-les sur la page, ou fermez l’onglet pour les abandonner.",
   "error.backend.browserLowMemory":
     "Ce serveur manque de mémoire : le navigateur ne peut pas ouvrir un autre onglet. Fermez un onglet, ou attendez la fin du travail des autres agents.",
   "error.backend.browserNoMemory":
