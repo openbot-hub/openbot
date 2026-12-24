@@ -62,6 +62,22 @@ export function plainTextDirectionOverride(text: string): "rtl" | undefined {
   return blockDirectionOverride(lines.join("\n"));
 }
 
+const NUMBER = /\p{N}/u;
+
+export function mixesTextDirections(text: string): boolean {
+  let rightToLeft = false;
+  let leftToRight = false;
+  for (const character of text) {
+    if (NUMBER.test(character)) leftToRight = true;
+    else if (LETTER.test(character)) {
+      if (RTL_LETTER.test(character)) rightToLeft = true;
+      else leftToRight = true;
+    }
+    if (rightToLeft && leftToRight) return true;
+  }
+  return false;
+}
+
 export function hasRightToLeftLetter(text: string): boolean {
   for (const character of text) if (LETTER.test(character) && RTL_LETTER.test(character)) return true;
   return false;

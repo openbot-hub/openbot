@@ -94,7 +94,8 @@
   white-space: nowrap;
 }
 
-.ui-file-name {
+.ui-file-name,
+.ui-reading-order-text {
   display: block;
   min-width: 0;
   max-width: 100%;
@@ -102,7 +103,12 @@
   white-space: pre;
 }
 
-.ui-file-name::before {
+.ui-reading-order-text {
+  white-space: nowrap;
+}
+
+.ui-file-name::before,
+.ui-reading-order-text::before {
   content: attr(data-shown);
   display: block;
   overflow: hidden;
@@ -110,12 +116,14 @@
 }
 
 @supports (content: "" / "") {
-  .ui-file-name::before {
+  .ui-file-name::before,
+  .ui-reading-order-text::before {
     content: attr(data-shown) / "";
   }
 }
 
-.ui-file-name-full {
+.ui-file-name-full,
+.ui-reading-order-text-full {
   display: block;
   block-size: 1px;
   margin-block-start: -1px;

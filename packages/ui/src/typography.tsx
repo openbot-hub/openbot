@@ -1,5 +1,6 @@
 import { Dynamic, type JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, omit, onSettled, Show } from "solid-js";
+import { mixesTextDirections } from "./content-direction";
 import { cx } from "./utils";
 
 export type TextVariant = "caption" | "label-sm" | "label" | "body-sm" | "body";
@@ -95,24 +96,31 @@ function cutFileNameText(cut: FileNameCut): string {
   return `${cut.start}${FILE_NAME_ELLIPSIS}${cut.end}`;
 }
 
-function fitFileName(name: string, fits: (cut: FileNameCut) => boolean): FileNameCut {
-  const characters = fileNameCharacters(name);
-  const dot = characters.lastIndexOf(".");
-  const extensionLength =
-    dot > 0 && characters.length - dot <= FILE_NAME_LONGEST_EXTENSION ? characters.length - dot : 0;
-  let fitting = 1;
-  let low = 2;
-  let high = characters.length - 1;
+function mostCharactersKept(least: number, length: number, fits: (kept: number) => boolean): number {
+  let fitting = least;
+  let low = least + 1;
+  let high = length - 1;
   while (low <= high) {
     const kept = Math.floor((low + high) / 2);
-    if (fits(cutFileName(characters, extensionLength, kept))) {
+    if (fits(kept)) {
       fitting = kept;
       low = kept + 1;
     } else {
       high = kept - 1;
     }
   }
-  return cutFileName(characters, extensionLength, fitting);
+  return fitting;
+}
+
+function fitFileName(name: string, fits: (cut: FileNameCut) => boolean): FileNameCut {
+  const characters = fileNameCharacters(name);
+  const dot = characters.lastIndexOf(".");
+  const extensionLength =
+    dot > 0 && characters.length - dot <= FILE_NAME_LONGEST_EXTENSION ? characters.length - dot : 0;
+  const kept = mostCharactersKept(1, characters.length, (count) =>
+    fits(cutFileName(characters, extensionLength, count)),
+  );
+  return cutFileName(characters, extensionLength, kept);
 }
 
 function fitFileNameText(name: string, width: number, measure: (text: string) => number): string {
@@ -207,6 +215,52 @@ export function FileNameText(props: { name: string }): JSX.Element {
     <span ref={element} class="ui-file-name" data-shown={shown()}>
       <span class="ui-file-name-full">{props.name}</span>
     </span>
+  );
+}
+
+function longestTextStart(line: string, fits: (shown: string) => boolean): string {
+  const characters = fileNameCharacters(line);
+  const cutAfter = (kept: number) => `${characters.slice(0, kept).join("").trimEnd()}${FILE_NAME_ELLIPSIS}`;
+  return cutAfter(mostCharactersKept(0, characters.length, (kept) => fits(cutAfter(kept))));
+}
+
+function fitTextStart(element: Element, text: string): string {
+  const full = element.querySelector(".ui-reading-order-text-full");
+  if (!full || full.scrollWidth <= full.clientWidth) return text;
+  const measure = fileNameMeasurer(element);
+  if (!measure) return text;
+  const available = fileNameBox(element).width - FILE_NAME_CUT_SAFETY;
+  const line = text.replace(/[ \t\n\r\f]+/gu, " ").trim();
+  return longestTextStart(line, (shown) => measure(shown) <= available);
+}
+
+function MixedDirectionText(props: { text: string }): JSX.Element {
+  let element: HTMLSpanElement | undefined;
+  const [measured, setMeasured] = createSignal<{ text: string; shown: string }>();
+  const shown = () => {
+    const latest = measured();
+    return latest?.text === props.text ? latest.shown : props.text;
+  };
+  createEffect(
+    () => props.text,
+    (text) => {
+      const observed = element;
+      if (!observed) return;
+      return observeFileNameBox(observed, () => setMeasured({ text, shown: fitTextStart(observed, text) }));
+    },
+  );
+  return (
+    <span ref={element} class="ui-reading-order-text" data-shown={shown()}>
+      <span class="ui-reading-order-text-full">{props.text}</span>
+    </span>
+  );
+}
+
+export function ReadingOrderText(props: { text: string }): JSX.Element {
+  return (
+    <Show when={mixesTextDirections(props.text)} fallback={props.text}>
+      <MixedDirectionText text={props.text} />
+    </Show>
   );
 }
 

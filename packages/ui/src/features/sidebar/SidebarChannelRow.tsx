@@ -1,6 +1,6 @@
 import { coordinatorText } from "@openbot/contracts/coordinator-text";
 import type { ChannelSummary } from "@openbot/contracts/ipc";
-import { Badge, buttonVariants, ContextMenu } from "@openbot/ui";
+import { Badge, buttonVariants, ContextMenu, ReadingOrderText } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 import { useText } from "../../text";
@@ -109,7 +109,9 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
               <Show when={title()}>
                 {(label) => (
                   <Badge class="agent-role-badge" title={label()}>
-                    <span dir="auto">{label()}</span>
+                    <span dir="auto">
+                      <ReadingOrderText text={label()} />
+                    </span>
                   </Badge>
                 )}
               </Show>
@@ -119,7 +121,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
             </Show>
           </span>
           <span class="agent-row-preview" dir="auto">
-            {preview()}
+            <ReadingOrderText text={preview()} />
           </span>
         </span>
         <Show when={rowProps.channel.unreadCount > 0}>

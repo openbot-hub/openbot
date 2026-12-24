@@ -1,4 +1,4 @@
-import { AppWindow, Badge, buttonVariants, Clock3, ContextMenu, Lock, Sparkles } from "@openbot/ui";
+import { AppWindow, Badge, buttonVariants, Clock3, ContextMenu, Lock, ReadingOrderText, Sparkles } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Show } from "solid-js";
 import type { AgentProfile } from "../../data";
@@ -134,7 +134,9 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
               <Show when={title()}>
                 {(label) => (
                   <Badge class="agent-role-badge" title={label()}>
-                    <span dir="auto">{label()}</span>
+                    <span dir="auto">
+                      <ReadingOrderText text={label()} />
+                    </span>
                   </Badge>
                 )}
               </Show>
@@ -167,7 +169,7 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
             </Show>
           </span>
           <span class="agent-row-preview" dir="auto">
-            {detail()}
+            <ReadingOrderText text={detail()} />
           </span>
         </span>
         <Show when={state()}>
