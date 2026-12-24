@@ -2,7 +2,7 @@ import type { RespondToPromptInput } from "@openbot/contracts/ipc";
 import * as Crypto from "expo-crypto";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChatView } from "@/features/chat/components/chat-view";
+import { ChatView, keptTurnIds, NO_TURN_IDS, turnIdsOf } from "@/features/chat/components/chat-view";
 import { useLeaveChat } from "@/features/chat/components/use-leave-chat";
 import { useMessageDelete } from "@/features/chat/components/use-message-delete";
 import { useQuestionPrompt } from "@/features/chat/components/use-question-prompt";
@@ -12,7 +12,7 @@ import { channelTurnSummaries, type TurnStepsSummary } from "@/features/chat/mod
 import { useProgressUpdates } from "@/features/chat/model/use-progress-updates";
 import { useThinkingDisplayPreference } from "@/features/settings/model/chat-details";
 import { useChatPullPreference } from "@/features/settings/model/chat-swipe";
-import { useTurnStepLines } from "@/features/workspace/components/use-agent-activity";
+import { useTurnStepLinesOf } from "@/features/workspace/components/use-agent-activity";
 import {
   useApprovalRequests,
   useBrowserRequests,
@@ -254,7 +254,15 @@ function ChannelChat({
     [waitSummaryLabel, channelId, serverId],
   );
   const showThinking = useThinkingDisplayPreference((state) => state.enabled);
-  const turnLines = useTurnStepLines(serverId);
+  const lastTurnIds = useRef<readonly string[]>(NO_TURN_IDS);
+  const turnIds = useMemo(() => {
+    lastTurnIds.current = keptTurnIds(
+      turnIdsOf((page?.messages ?? []).map((entry) => entry.message)),
+      lastTurnIds.current,
+    );
+    return lastTurnIds.current;
+  }, [page?.messages]);
+  const turnLines = useTurnStepLinesOf(serverId, turnIds);
   const bubbleIds = useMemo(() => {
     const entries = (page?.messages ?? []).filter(
       (entry) => !(entry.superseded && entry.message.itemType === "commentary"),

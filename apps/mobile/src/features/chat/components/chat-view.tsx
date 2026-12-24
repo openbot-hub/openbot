@@ -241,15 +241,15 @@ function outboxRow(outbox: OutboxStore, message: OutboxMessage): ChatBubbleMessa
   return row;
 }
 
-const NO_TURN_IDS: readonly string[] = [];
+export const NO_TURN_IDS: readonly string[] = [];
 
-function turnIdsOf(messages: readonly ConversationMessage[]): string[] {
+export function turnIdsOf(messages: readonly ConversationMessage[]): string[] {
   const ids = new Set<string>();
   for (const message of messages) if (message.turnId) ids.add(message.turnId);
   return [...ids];
 }
 
-function keptTurnIds(next: readonly string[], previous: readonly string[]): readonly string[] {
+export function keptTurnIds(next: readonly string[], previous: readonly string[]): readonly string[] {
   if (next.length === 0) return NO_TURN_IDS;
   return next.length === previous.length && next.every((id, index) => id === previous[index]) ? previous : next;
 }
