@@ -70,6 +70,7 @@ import { BROWSING_MEMORY_CODECS } from "./browsing-memory-v1";
 import { CACHE_EXPIRY_COMPACTION_CODECS } from "./cache-expiry-compaction-v1";
 import { CHANNEL_COMPACT_AVAILABILITY_CODECS } from "./channel-compact-availability-v1";
 import { CHANNEL_FOLDERS_CODECS } from "./channel-folders-v1";
+import { CHANNEL_THREADS_CODECS } from "./channel-threads-v1";
 import { CHAT_COLORS_CODECS } from "./chat-colors-v1";
 import { CHAT_HISTORY_CODECS } from "./chat-history-v1";
 import { CLAUDE_COMPACT_WINDOW_CODECS } from "./claude-compact-window-v1";
@@ -170,6 +171,7 @@ import { PROVIDER_ACCOUNT_RELAY_V2_CODECS } from "./provider-account-relay-v2";
 import { PROVIDER_ACCOUNTS_CODECS } from "./provider-accounts-v1";
 import { PROVIDER_DEFAULT_CODECS } from "./provider-default-v1";
 import { PROVIDER_DETECTION_CODECS } from "./provider-detection-v1";
+import { PROVIDER_DOWNLOAD_CODECS } from "./provider-download-v1";
 import { PROVIDER_ENVIRONMENT_CODECS } from "./provider-environment-v1";
 import { PROVIDER_HOST_SIGN_IN_CODECS } from "./provider-host-sign-in-v1";
 import { PROVIDER_MODEL_SOURCE_CODECS } from "./provider-model-source-v1";
@@ -362,6 +364,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_NEW_CHAT_CODECS,
   ...AGENT_FOLDERS_CODECS,
   ...CHANNEL_FOLDERS_CODECS,
+  ...CHANNEL_THREADS_CODECS,
   ...AGENT_FAST_MODE_CODECS,
   ...AGENT_SPEED_CODECS,
   ...WATCH_RELAY_CODECS,
@@ -538,6 +541,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ROUTINE_CALENDAR_PAGE_CODECS,
   ...ROUTINE_CALENDAR_WORKFLOWS_CODECS,
   ...AGENT_BACKGROUND_WORK_STOP_CODECS,
+  ...PROVIDER_DOWNLOAD_CODECS,
 ]);
 
 export function optionalRouteCodec(path: string): OptionalRouteCodec | undefined {

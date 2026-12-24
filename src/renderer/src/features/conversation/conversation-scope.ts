@@ -102,7 +102,12 @@ import type { SkillSuggestionSaveResult } from "./SkillSuggestionChatCard";
 import { createActivityStore } from "./stores/activity-store";
 import { createBrowserStore } from "./stores/browser-store";
 import { createComposerActions } from "./stores/composer-actions";
-import { conversationOwnerId, createComposerStore, currentConversationTarget } from "./stores/composer-store";
+import {
+  conversationOwnerId,
+  createComposerStore,
+  currentConversationTarget,
+  panelOwnerId,
+} from "./stores/composer-store";
 import { createMcpServersStore } from "./stores/mcp-servers-store";
 import { createMessageActions, draftWithPageContext, draftWithPageText } from "./stores/message-actions";
 import { createMessagePinsStore } from "./stores/message-pins-store";
@@ -1372,8 +1377,8 @@ export function createConversationViewScope(props: ConversationProps) {
   const activeSearchOpen = () => (sideThreadOpen() ? threadSearchOpen() : chatSearchOpen());
   const threadQueue = createThreadQueue({
     props,
-    threadDrafts: controller.threadDrafts,
-    setThreadDrafts: controller.setThreadDrafts,
+    threadDrafts: channel ? channelDrafts : controller.threadDrafts,
+    setThreadDrafts: channel ? setChannelDrafts : controller.setThreadDrafts,
     edit: controller.threadQueueEdit,
     setEdit: controller.setThreadQueueEdit,
     persist: persistDrafts,
@@ -1388,8 +1393,8 @@ export function createConversationViewScope(props: ConversationProps) {
     draftThreads,
     imports: resources.threadImports,
     sendingDrafts: resources.sendingThreadDrafts,
-    threadDrafts: controller.threadDrafts,
-    setThreadDrafts: controller.setThreadDrafts,
+    threadDrafts: channel ? channelDrafts : controller.threadDrafts,
+    setThreadDrafts: channel ? setChannelDrafts : controller.setThreadDrafts,
     pastePreviews,
     setPastePreviews,
     draftLocked: threadQueue.draftLocked,
@@ -1821,8 +1826,8 @@ export function createConversationViewScope(props: ConversationProps) {
     sendCardReplyNow,
     sendCardFile,
     retryPendingSend,
-    editPendingSend,
-    dismissPendingSend,
+    restorePendingSend,
+    deletePendingSend,
   } = actions;
   createEffect(
     () => {
@@ -2905,7 +2910,7 @@ export function createConversationViewScope(props: ConversationProps) {
 
   createEffect(
     () => {
-      const agentId = conversationOwnerId(props);
+      const agentId = panelOwnerId(props);
       return { agentId, panel: agentId ? rightPanels()[agentId] : undefined, request: props.settingsRequest };
     },
     ({ agentId, panel, request }) => {
@@ -3744,8 +3749,8 @@ export function createConversationViewScope(props: ConversationProps) {
     pendingSendsHeldByFailed,
     pendingSendWaits,
     retryPendingSend,
-    editPendingSend,
-    dismissPendingSend,
+    restorePendingSend,
+    deletePendingSend,
     presentedQueueDeliveries,
     openFileFromThread,
     previewAttachment,

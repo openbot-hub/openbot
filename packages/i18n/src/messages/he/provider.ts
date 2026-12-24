@@ -469,8 +469,7 @@ export const messages = {
   "provider.settings.useTitle": "שימוש ב-{name}",
   "provider.settings.deleteTitle": "מחיקת {name}",
   "provider.settings.deleteOn": "מכבה את {name} ומוחק את ה-CLI ש-OpenBot הוריד. חשבונות, התחברויות וסוכנים נשארים.",
-  "provider.settings.deleteOff":
-    "מוחק את ה-CLI ש-OpenBot הוריד עבור {name} ({size}). חשבונות, התחברויות וסוכנים נשארים.",
+  "provider.settings.deleteOff": "מוחק את ה-CLI ש-OpenBot הוריד ({size}). חשבונות, התחברויות וסוכנים נשארים.",
   "provider.settings.removeDownloadFailed": "לא ניתן להסיר את ההורדה.",
   "provider.settings.endpoints": "נקודות קצה",
   "provider.settings.noEndpoints": "אין נקודות קצה.",

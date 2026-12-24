@@ -346,7 +346,9 @@ import type {
   ChannelCommand,
   ChannelPage,
   ChannelReadInput,
+  ChannelSideThread,
   ChannelSummary,
+  ChannelThreadCommand,
   DeleteChannelMessageInput,
   SetChannelImageInput,
 } from "./ipc-chat-channels";
@@ -1403,6 +1405,10 @@ export const IPC_ENDPOINTS = {
     setProviderUse: scopedRequest<{ provider: AgentProviderId; on: boolean }, AgentProviderId[], "required">()(
       "provider-admin:set-provider-use",
     ),
+    measureDownload: scopedRequest<ManagedProviderId, ProviderRuntimeDownload, "required">()(
+      "provider-admin:measure-download",
+    ),
+    removeDownload: scopedRequest<ManagedProviderId, void, "required">()("provider-admin:remove-download"),
   },
   messaging: {
     getSlackOverview: request<undefined, SlackOverview>()("messaging:get-slack-overview"),
@@ -1942,6 +1948,8 @@ export const IPC_ENDPOINTS = {
     readChannel: scopedRequest<ChannelReadInput, ChannelPage>()("agent:channels:read"),
     channelCommand: scopedRequest<ChannelCommand, Channel>()("agent:channels:command"),
     deleteChannel: scopedRequest<string, void>()("agent:channels:delete"),
+    listChannelThreads: scopedQuery<ChannelSideThread[]>()("agent:channel-threads:list"),
+    channelThreadCommand: scopedRequest<ChannelThreadCommand, void>()("agent:channel-threads:command"),
     deleteChannelMessage: scopedRequest<DeleteChannelMessageInput, void>()("agent:channels:delete-message"),
     setChannelImage: scopedRequest<SetChannelImageInput, Channel>()("agent:channels:set-image"),
     clearChannelContext: scopedRequest<string, void>()("agent:channels:clear-context"),

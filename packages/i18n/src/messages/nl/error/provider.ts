@@ -205,6 +205,8 @@ export const messages = {
   "error.provider.cliTimedOutRefresh":
     "{provider} reageerde niet op tijd. De computer is misschien bezet. Vernieuw de aanbieders om het opnieuw te proberen.",
   "error.provider.stoppedBeforeStart": "{provider} stopte voordat dit bericht begon. Stuur het bericht opnieuw.",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider} was niet klaar, dus dit bericht is niet begonnen. Wacht even en stuur het bericht dan opnieuw.",
   "error.provider.taskStartFailed":
     "{provider} kon deze taak niet starten. Probeer het opnieuw of herstart {provider} bij Aanbieders.",
   "error.provider.taskTurnEnded": "{provider} stopte voordat deze taak klaar was. Probeer het opnieuw.",
@@ -815,6 +817,10 @@ export const messages = {
     "{provider} kon de nieuwste versie van deze chat niet laden. Stuur je bericht opnieuw.",
   "error.provider.acpModelNotOffered":
     "{provider} biedt {model} nu niet aan. Kies een ander model voor deze agent en probeer het opnieuw.",
+  "error.provider.acpModelNotFound":
+    "{provider} kan het model {model} niet vinden. Kies een ander model voor deze agent en stuur je bericht opnieuw.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} kan het model van deze agent niet vinden. Kies een ander model voor deze agent en stuur je bericht opnieuw.\n{detail}",
   "error.provider.piStopped": "Pi draait niet. Verbind Pi en probeer het opnieuw.",
   "error.provider.piStartTimeout":
     "{provider} deed er te lang over om te starten. Start {provider} opnieuw om het nog eens te proberen.",

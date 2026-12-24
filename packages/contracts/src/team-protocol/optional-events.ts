@@ -4,6 +4,7 @@ import { type AgentColorsEvent, agentColorsEvent } from "./agent-colors-v1";
 import { type AgentHiddenEvent, agentHiddenEvent } from "./agent-hidden-v1";
 import { type AgentNotificationLevelsEvent, agentNotificationLevelsEvent } from "./agent-notification-levels-v1";
 import { type AgentSessionSettingsEvent, agentSessionSettingsEvent } from "./agent-session-settings-v1";
+import { type AgentTaskStepEvent, agentTaskStepEvent } from "./agent-task-steps-v1";
 import { withAgentTaskEventUiBlocks } from "./agent-task-ui-blocks-v1";
 import { type AgentTasksEvent, agentTasksEvent } from "./agent-tasks-v1";
 import { type AgentThreadReadsEvent, agentThreadReadsEvent } from "./agent-thread-reads-events-v1";
@@ -90,6 +91,7 @@ export type OptionalTeamEvent =
   | BrowserProfilesEvent
   | BrowserUserControlEvent
   | AgentTasksEvent
+  | AgentTaskStepEvent
   | AgentWaitsInvalidatedEvent
   | ChannelEvent
   | DashboardEvent
@@ -154,6 +156,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     browserProfilesEvent(value) ??
     browserUserControlEvent(value) ??
     (options?.routineCards ? routineCardTaskEvent(value) : agentTasksEvent(value)) ??
+    agentTaskStepEvent(value) ??
     agentWaitsInvalidatedEvent(value) ??
     channelEvent(value) ??
     dashboardEvent(value) ??

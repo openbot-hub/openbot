@@ -432,8 +432,7 @@ export const messages = {
   "provider.settings.modelsLoadFailed": "Nie udało się wczytać modeli tego serwera.",
   "provider.settings.deleteTitle": "Usuń {name}",
   "provider.settings.deleteOn": "Wyłącza {name} i usuwa CLI pobrane przez OpenBot. Konta, logowania i agenci zostają.",
-  "provider.settings.deleteOff":
-    "Usuwa CLI pobrane przez OpenBot dla {name} ({size}). Konta, logowania i agenci zostają.",
+  "provider.settings.deleteOff": "Usuwa CLI pobrane przez OpenBot ({size}). Konta, logowania i agenci zostają.",
   "provider.settings.removeDownloadFailed": "Nie udało się usunąć pobranych plików.",
   "provider.settings.disconnectLocalOnly":
     "OpenBot wylogowuje {provider} na tym komputerze. CLI {provider} w terminalu pozostaje zalogowane.",

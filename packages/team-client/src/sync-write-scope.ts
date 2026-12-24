@@ -56,6 +56,7 @@ import { BROWSING_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/browsin
 import { CACHE_EXPIRY_COMPACTION_ROUTES } from "@openbot/contracts/team-protocol/cache-expiry-compaction-v1";
 import { CHANNEL_COMPACT_AVAILABILITY_ROUTE } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
 import { CHANNEL_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/channel-folders-v1";
+import { CHANNEL_THREADS_ROUTES } from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CHAT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/chat-colors-v1";
 import { CLAUDE_COMPACT_WINDOW_ROUTES } from "@openbot/contracts/team-protocol/claude-compact-window-v1";
@@ -121,6 +122,7 @@ import { PROVIDER_ACCOUNT_POOL_STRATEGY_ROUTES } from "@openbot/contracts/team-p
 import { PROVIDER_ACCOUNT_POOL_ROUTES } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
 import { PROVIDER_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDER_DEFAULT_ROUTES } from "@openbot/contracts/team-protocol/provider-default-v1";
+import { PROVIDER_DOWNLOAD_ROUTES } from "@openbot/contracts/team-protocol/provider-download-v1";
 import { PROVIDER_ENVIRONMENT_ROUTES } from "@openbot/contracts/team-protocol/provider-environment-v1";
 import { PROVIDER_MODEL_SOURCE_ROUTES } from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import { PROVIDER_SIGN_OUT_ROUTES } from "@openbot/contracts/team-protocol/provider-sign-out-v1";
@@ -195,6 +197,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   TEAM_API_ROUTES.browser.preview,
   TEAM_API_ROUTES.browser.visible,
   CHANNEL_ROUTES.read,
+  CHANNEL_THREADS_ROUTES.list,
   CHANNEL_ROUTES.memories,
   CHANNEL_ROUTES.routines,
   CHANNEL_ROUTES.routineRuns,
@@ -255,6 +258,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   PROVIDER_DEFAULT_ROUTES.settings,
   DEFAULT_MODEL_ROUTES.settings,
   PROVIDER_USE_ROUTES.list,
+  PROVIDER_DOWNLOAD_ROUTES.measure,
   LOCAL_SERVERS_ROUTES.list,
   DISCORD_ACCESS_ROUTES.access,
   WHATSAPP_CONNECTOR_ROUTES.overview,
@@ -453,7 +457,7 @@ const WORKFLOW_PATHS: ReadonlySet<string> = new Set(Object.values(WORKFLOWS_ROUT
 const WORKFLOW_PREFIXES = ["/v1/workflows/", "/v1/workflow-folders/", "/v1/workflow-builder/"] as const;
 const CRM_PATHS: ReadonlySet<string> = new Set(Object.values(CRM_ROUTES));
 const CRM_PREFIXES = ["/v1/crm/"] as const;
-const CHANNEL_PREFIXES = [`${CHANNEL_ROUTES.list}/`, "/v1/admin/channels/"] as const;
+const CHANNEL_PREFIXES = [`${CHANNEL_ROUTES.list}/`, "/v1/channel-threads/", "/v1/admin/channels/"] as const;
 const MESSAGE_PATHS: ReadonlySet<string> = new Set([
   ...Object.values(TEAM_API_ROUTES.respond),
   GEMINI_LIVE_VOICE_ROUTES.ask,
@@ -510,6 +514,7 @@ const WORKSPACE_PATHS: ReadonlySet<string> = new Set([
   PROVIDER_ACCOUNTS_ROUTES.remove,
   PROVIDER_ACCOUNT_POOL_ROUTES.update,
   PROVIDER_SIGN_OUT_ROUTES.signOut,
+  PROVIDER_DOWNLOAD_ROUTES.remove,
   PROVIDERS_ADMIN_ROUTES.customDelete,
   CUSTOM_PROVIDER_EDIT_ROUTES.customDelete,
   CUSTOM_PROVIDER_HARNESS_ROUTES.customDelete,

@@ -690,7 +690,13 @@ interface TeamApiProviders {
   credentials: Pick<ProviderCredentialStore, "status" | "set" | "clear">;
   runtimes: Pick<
     ProviderRuntimeManager,
-    "getStatus" | "download" | "cancel" | "checkForUpdates" | "startKeyProviderCli"
+    | "getStatus"
+    | "download"
+    | "cancel"
+    | "checkForUpdates"
+    | "startKeyProviderCli"
+    | "measureDownload"
+    | "removeDownload"
   >;
   customProviders: PeerCustomProviderChanges;
   pasteSignIn: boolean;

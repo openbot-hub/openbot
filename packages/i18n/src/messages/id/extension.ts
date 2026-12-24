@@ -61,6 +61,8 @@ export const messages = {
   "extension.chat.empty": "Tanyakan apa saja kepada {name}.",
   "extension.chat.loadFailed": "Gagal memuat obrolan ini.",
   "extension.chat.sendFailed": "Pesan tidak terkirim.",
+  "extension.chat.queued": "Dalam antrean",
+  "extension.chat.sendNowFailed": "Pesan tidak dapat dikirim sekarang. Agen akan menerimanya setelah selesai.",
   "extension.chat.dictation.start": "Diktekan pesan",
   "extension.chat.dictation.stop": "Hentikan dikte",
   "extension.chat.dictation.transcribing": "Server sedang menulis teks…",

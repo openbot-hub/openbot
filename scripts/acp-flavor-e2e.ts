@@ -212,6 +212,17 @@ const HERMES_FAILURES = [
   ["unknown", "provider_internal_error"],
 ] as const;
 
+const HERMES_NOT_READY = sourceText("error.provider.acpNotReadyBeforeStart", { provider: HERMES_LABEL });
+const HERMES_LOST = sourceText("error.provider.hermesConnectionLost");
+const HERMES_REFUSALS = [
+  { name: "STARTING", start: HERMES_NOT_READY, turn: HERMES_NOT_READY },
+  { name: "DRAINING", start: HERMES_NOT_READY, turn: HERMES_NOT_READY },
+  { name: "TIMED_OUT", start: HERMES_NOT_READY, turn: HERMES_LOST },
+  { name: "NO_DATA", start: HERMES_NOT_READY, turn: HERMES_LOST },
+  { name: "INACCESSIBLE", start: "Gateway inaccessible: authorization", turn: "Gateway inaccessible: authorization" },
+  { name: "LOST_TURN", start: "Send `/discard lost-1` here", turn: "Send `/discard lost-1` here" },
+] as const;
+
 const HERMES_REPORTS_ONLY: ReadonlySet<string> = new Set([
   "THROTTLED",
   "TIMED",
@@ -231,6 +242,7 @@ const HERMES_REPLY_CASES = [
   ["BILLING_404", "billing"],
   ["BILLING_LIMIT", "usage_limit"],
   ["BUSY", "provider_unavailable"],
+  ["MODEL", "model_not_found"],
   ["QUOTED", null],
   ["FOLLOWUP", null],
   ["WITH_USAGE", null],
@@ -543,6 +555,7 @@ interface Report {
   cases: CaseResult[];
   hermesEmptyReply: HermesCase[];
   hermesFailures: { flavor: string; reason: string; cause: string | null }[];
+  hermesRefusals: { flavor: string; name: string; start: string; turn: string | null }[];
   noWorkNotices: { flavor: string; reply: string; status: string | null; cause: string | null; error: string | null }[];
   cursorConnection: {
     name: string;
@@ -820,6 +833,7 @@ const report: Report = {
   cases: [],
   hermesEmptyReply: [],
   hermesFailures: [],
+  hermesRefusals: [],
   cursorConnection: [],
   hermesReasoningBlocks: [],
   hermesUnlistedModels: [],
@@ -1006,6 +1020,11 @@ try {
         assert.match(result.error ?? "", /HTTP [45]\d\d/u);
         assert.doesNotMatch(result.error ?? "", /test-secret-value/u);
         if (reason === "BUSY") assert.match(result.error ?? "", /\[redacted\]/u);
+        if (reason === "MODEL")
+          assert.equal(
+            result.error,
+            sourceText("error.provider.hermesProviderFailed", { detail: "HTTP 404: model 'scripted' not found" }),
+          );
       }
     }
     for (const [prompt, answer, thoughts] of HERMES_REASONING_BLOCK_CASES) {
@@ -1023,9 +1042,20 @@ try {
     assert.deepEqual(notice.answers, [], `${entry.name} Hermes, the notice is not the agent's reply.`);
     const recovery = await runTurn(hermesClient, threadId, { text: "ANSWER", timeoutMs: 10_000 });
     assert.deepEqual(recovery, { status: "completed", reply: "Done.", error: null });
+    for (const refusal of HERMES_REFUSALS) {
+      const start = await startThread(hermesClient, { cwd: join(workspace, `REFUSE-${refusal.name}`) }).then(
+        () => "started",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      );
+      const turn = await runTurn(hermesClient, threadId, { text: `REFUSE-${refusal.name}`, timeoutMs: 10_000 });
+      report.hermesRefusals.push({ flavor: entry.name, name: refusal.name, start, turn: turn.error });
+      const name = `${entry.name} Hermes, ${refusal.name}`;
+      assert.ok(start.includes(refusal.start), `${name} before the message: ${start}`);
+      assert.ok(turn.error?.includes(refusal.turn), `${name} during the message: ${turn.error}`);
+    }
     cause = null;
     const lost = await runTurn(hermesClient, threadId, { text: "FAIL:GATEWAY", timeoutMs: 10_000 });
-    assert.equal(lost.error, sourceText("error.provider.hermesConnectionLost"));
+    assert.equal(lost.error, HERMES_LOST);
     assert.equal(cause, "network");
   }
 

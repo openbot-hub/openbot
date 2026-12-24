@@ -61,9 +61,13 @@ function TalkModePicker(props: TalkModeControl) {
       <SlidingTabs.List aria-label={t("conversation.voice.talkMode")} class="voice-pill-modes">
         <For each={TALK_OPTIONS}>
           {(entry) => (
-            <SlidingTabs.Trigger aria-label={t(entry.label)} class="voice-pill-mode" value={entry.value}>
-              <entry.Icon aria-hidden="true" />
-            </SlidingTabs.Trigger>
+            <LabelTooltip content={t(entry.label)} class="voice-pill-tooltip">
+              <LabelTooltipTrigger as="div" class="voice-pill-mode-hint">
+                <SlidingTabs.Trigger aria-label={t(entry.label)} class="voice-pill-mode" value={entry.value}>
+                  <entry.Icon aria-hidden="true" />
+                </SlidingTabs.Trigger>
+              </LabelTooltipTrigger>
+            </LabelTooltip>
           )}
         </For>
       </SlidingTabs.List>
@@ -127,7 +131,8 @@ export function VoicePill(props: VoicePillProps) {
   }
   function waveform(mode: VoiceTalkMode) {
     if (props.talkMode !== mode) return null;
-    const hearing = !props.muted && props.phase === "listening";
+    const micOpen = props.phase === "listening" || (mode === "open" && props.phase === "thinking");
+    const hearing = !props.muted && micOpen;
     if (!hearing && props.phase !== "speaking") return null;
     return props.levels.slice(-PILL_LEVELS);
   }
