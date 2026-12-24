@@ -2104,7 +2104,7 @@ async function replacesRedirectAddress(response: Response, sent: RequestInit): P
 
 async function refusesRedirectAddress(response: Response): Promise<boolean> {
   const error = await registrationErrorCode(response);
-  return error === "invalid_redirect_uri" || error === "invalid_client_metadata";
+  return error === "invalid_redirect_uri" || error === "invalid_client_metadata" || error === "invalid_request";
 }
 
 const registrationReplySchema = z.record(z.string(), z.unknown());
