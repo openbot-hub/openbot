@@ -175,7 +175,7 @@ const DEEPSEEK_PEAK_UTC_HOURS = [
 ];
 const DEEPSEEK_OFF_PEAK_SHARE = 0.5;
 
-export function billedShareOfReportedCost(provider: string, occurredAt: string): number {
+export function billedShareOfReportedCost(provider: string, occurredAt: string) {
   if (provider !== "deepseek") return 1;
   const at = new Date(occurredAt);
   if (Number.isNaN(at.getTime())) return 1;
