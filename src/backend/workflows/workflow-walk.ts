@@ -298,6 +298,8 @@ export function agentFileInputs(
 
 const TEXT_WRITER_KINDS: ReadonlySet<WorkflowNode["kind"]> = new Set<WorkflowNode["kind"]>(["agent", "llm"]);
 
+type BlankTextCause = "other-trigger" | "branch-not-taken" | "nothing-to-say" | "blank";
+
 export function blankTextMeansSilence(
   graph: WorkflowGraph,
   node: WorkflowNode,
@@ -306,23 +308,31 @@ export function blankTextMeansSilence(
   if (fieldText(node, "message").trim()) return true;
   const kinds = new Map(graph.nodes.map((other) => [other.id, other.kind]));
   const before = incoming(graph.edges);
-  const seen = new Set<string>();
-  const silent = (nodeId: string): boolean => {
-    if (seen.has(nodeId)) return false;
-    seen.add(nodeId);
-    const inputs = textEdges(kinds, before.get(nodeId) ?? []).map((edge) => ({ edge, source: latest.get(edge.from) }));
-    if (inputs.length === 0) return false;
-    if (inputs.some(({ source }) => source?.status === "failed" || source?.status === "stopped")) return true;
-    const given = inputs.flatMap(({ edge, source }) => (source && edgeActive(edge, source) ? [source] : []));
-    return (
-      given.length === 0 ||
-      given.some(
-        (source) =>
-          TEXT_WRITER_KINDS.has(source.kind) || (PASS_THROUGH_KINDS.has(source.kind) && silent(source.nodeId)),
-      )
-    );
+  const known = new Map<string, BlankTextCause>();
+  const causeOf = (nodeId: string, edges: readonly WorkflowEdge[]): BlankTextCause => {
+    const seen = known.get(nodeId);
+    if (seen) return seen;
+    known.set(nodeId, "other-trigger");
+    const causes = new Set(edges.map(edgeCause));
+    const cause =
+      (["nothing-to-say", "blank", "branch-not-taken"] as const).find((candidate) => causes.has(candidate)) ??
+      "other-trigger";
+    known.set(nodeId, cause);
+    return cause;
   };
-  return silent(node.id);
+  const edgeCause = (edge: WorkflowEdge): BlankTextCause => {
+    const source = latest.get(edge.from);
+    if (!source) return kinds.get(edge.from) === "trigger" ? "other-trigger" : "nothing-to-say";
+    const inputs = before.get(source.nodeId) ?? [];
+    if (source.status === "skipped") return causeOf(source.nodeId, inputs);
+    if (source.status !== "done") return "nothing-to-say";
+    if (!edgeActive(edge, source)) return "branch-not-taken";
+    if (TEXT_WRITER_KINDS.has(source.kind)) return "nothing-to-say";
+    const passedOn = PASS_THROUGH_KINDS.has(source.kind) ? causeOf(source.nodeId, textEdges(kinds, inputs)) : "blank";
+    return passedOn === "nothing-to-say" ? passedOn : "blank";
+  };
+  const cause = causeOf(node.id, textEdges(kinds, before.get(node.id) ?? []));
+  return cause === "nothing-to-say" || cause === "branch-not-taken";
 }
 
 export interface StepRecord {

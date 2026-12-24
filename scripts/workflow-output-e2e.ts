@@ -192,8 +192,9 @@ async function runEnd(workflows: WorkflowsHandle, runId: string): Promise<string
 const deliveryOf = (stepId: string) => new WorkflowRunStore({ database }).output(stepId);
 
 let requests = 0;
-async function runOnce(workflows: WorkflowsHandle, workflowId: string) {
-  return (await runCauseEffect(workflows.startRun({ workflowId, requestId: `request-${++requests}` }))).run;
+async function runOnce(workflows: WorkflowsHandle, workflowId: string, fromNodeId?: string) {
+  const start = { workflowId, requestId: `request-${++requests}`, ...(fromNodeId ? { fromNodeId } : {}) };
+  return (await runCauseEffect(workflows.startRun(start))).run;
 }
 async function workflowWith(workflows: WorkflowsHandle, title: string, graph: WorkflowGraph) {
   const created = await runCauseEffect(workflows.create({ title }));
@@ -423,7 +424,46 @@ try {
     [prompt, gate, approval],
     [text("prompt", "gate"), text("gate", "approval", "yes"), text("approval", "output"), text("gate", "output", "no")],
   );
-  const cases: { title: string; graph: WorkflowGraph; reply: "yes" | "no"; sends: boolean }[] = [
+  const trigger = (id: string): WorkflowNode => ({ id, kind: "trigger", at, fields: { trigger: "manual" } });
+  const cases: { title: string; graph: WorkflowGraph; reply: "yes" | "no"; sends: boolean; from?: string }[] = [
+    {
+      title: "Failed text behind an approval",
+      graph: withPicture(
+        [prompt, failing, approval],
+        [text("prompt", "llm"), text("llm", "approval"), text("approval", "output"), text("prompt", "output")],
+      ),
+      reply: "yes",
+      sends: false,
+    },
+    {
+      title: "Text step on a closed branch",
+      graph: withPicture(
+        [prompt, gate, failing],
+        [text("prompt", "gate"), text("gate", "llm", "yes"), text("llm", "output")],
+      ),
+      reply: "no",
+      sends: false,
+    },
+    {
+      title: "Text of another trigger",
+      graph: withPicture(
+        [trigger("first"), trigger("second"), prompt, approval],
+        [text("first", "approval"), text("approval", "output"), text("second", "output")],
+      ),
+      reply: "yes",
+      sends: true,
+      from: "first",
+    },
+    {
+      title: "Agent of another trigger",
+      graph: withPicture(
+        [trigger("first"), trigger("second"), quietAgent],
+        [text("first", "output"), text("second", "agent"), text("agent", "output")],
+      ),
+      reply: "yes",
+      sends: true,
+      from: "first",
+    },
     {
       title: "Passed check",
       graph: withPicture([prompt, gate], [text("prompt", "gate"), text("gate", "output", "yes")]),
@@ -454,10 +494,10 @@ try {
       sends: false,
     },
   ];
-  for (const { title, graph, reply, sends } of cases) {
+  for (const { title, graph, reply, sends, from } of cases) {
     conditionReply = reply;
     const before = report.posts.length;
-    const started = await runOnce(workflows, await workflowWith(workflows, title, graph));
+    const started = await runOnce(workflows, await workflowWith(workflows, title, graph), from);
     const deadline = Date.now() + WAIT_MS;
     for (;;) {
       await runCauseEffect(workflows.sweep());
