@@ -92,6 +92,10 @@ interface Report {
     elapsedMs: number;
   };
   antigravityLogged?: { status: string | null; error: string | null; elapsedMs: number };
+  antigravityLoggedForbidden?: {
+    status: string | null;
+    errors: { causeCode: unknown; httpStatus: unknown }[];
+  };
   lostPrompt?: { status: string | null; reply: string; prompts: number; cancels: number; resumes: number };
   lostTwice?: {
     status: string | null;
@@ -828,6 +832,34 @@ try {
     loggedEnd.value.error,
     sourceText("error.provider.antigravityServiceFailure", { detail: "Bad Gateway" }),
     "The turn shows its own error from the agy log, not a generic stall or the error of another session.",
+  );
+
+  const antigravityHarness = ANTIGRAVITY_ACP_FLAVOR.sdkHarness;
+  assert.ok(antigravityHarness, "Antigravity has an SDK harness.");
+  const forbiddenFlavor: AcpFlavor = {
+    ...silentFlavor,
+    sdkHarness: {
+      ...antigravityHarness,
+      silentFailure: () =>
+        "agent executor error: HTTP 403 Forbidden: Your client does not have permission to get URL /v1beta/models/e2e from this server.",
+    },
+  };
+  const forbidden = await open("antigravity", forbiddenFlavor, join(root, "antigravity-forbidden.jsonl"));
+  const forbiddenThread = await startThread(forbidden, { cwd: workspace });
+  const forbiddenErrors: { causeCode: unknown; httpStatus: unknown }[] = [];
+  forbidden.on("notification", (notification: AppServerNotification) => {
+    if (notification.method === "error" && isRecord(notification.params))
+      forbiddenErrors.push({ causeCode: notification.params.causeCode, httpStatus: notification.params.httpStatus });
+  });
+  const forbiddenTurn = await runTurn(forbidden, forbiddenThread, { text: "hang", timeoutMs: STALL_MS * 20 });
+  report.antigravityLoggedForbidden = {
+    status: forbiddenTurn.status,
+    errors: forbiddenErrors,
+  };
+  assert.deepEqual(
+    report.antigravityLoggedForbidden,
+    { status: "failed", errors: [{ causeCode: "permission", httpStatus: 403 }] },
+    "A silent prompt with a logged 403 tells the failover check that the provider refused the request.",
   );
 
   const firstLog = join(root, "antigravity-first.jsonl");

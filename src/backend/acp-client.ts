@@ -6048,6 +6048,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.emit("diagnostic", `${this.#label} sent nothing for ${silentFor} ms; ending turn ${turn.id}.`);
     if (logged) this.emit("diagnostic", this.#redact(logged));
     const cause = logged ? classifyFailure(logged) : "stalled";
+    turn.providerForbidden = logged !== null && isForbiddenReply(logged);
     turn.failureCause =
       cause === "unknown"
         ? (sdkHarness?.fallbackCause?.(

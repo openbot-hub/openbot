@@ -281,6 +281,7 @@ interface PiTurn {
   stopped: boolean;
   failure: string | null;
   failureCause: CauseCode | null;
+  providerForbidden: boolean;
   finishing: boolean;
   writesFileChange: boolean;
   lastActivityAt: number;
@@ -386,7 +387,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
           : sourceText("error.provider.keyProviderNoBalance", { provider });
       }
     }
-    const refused = message === null ? null : /^403\b:?\s*([\s\S]*)$/u.exec(message);
+    const refused = message === null ? null : PI_FORBIDDEN_REPLY.exec(message);
     if (refused) {
       const body = this.#redact(refused[1] ?? "");
       const guardrail = openRouterGuardrailPatterns(body);
@@ -1263,6 +1264,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       stopped: false,
       failure: null,
       failureCause: null,
+      providerForbidden: false,
       finishing: false,
       writesFileChange: false,
       lastActivityAt: Date.now(),
@@ -1582,6 +1584,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       }
       turn.failure = stop === "error" ? this.#failureText(getString(message, "errorMessage")) : null;
       turn.failureCause = stop === "error" ? piFailureCause(getString(message, "errorMessage")) : null;
+      turn.providerForbidden = stop === "error" && isPiForbiddenReply(getString(message, "errorMessage"));
       if (stop === "aborted") turn.stopped = true;
     } else if (record.type === "tool_execution_start" || record.type === "tool_execution_end") {
       const id = getString(record, "toolCallId");
@@ -1627,6 +1630,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         error: { message: this.#redact(failure) },
         willRetry: false,
         ...(causeCode ? { causeCode } : {}),
+        ...(causeCode === "permission" && turn.providerForbidden ? { httpStatus: 403 } : {}),
         ...(turn.repeating ? { stoppedBy: "openbot", openBotStop: "repetition" } : {}),
       });
     yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
@@ -2248,6 +2252,13 @@ function openRouterGuardrailPatterns(body: string): string | null {
     list = next;
   }
   return list;
+}
+
+const PI_FORBIDDEN_REPLY = /^403\b:?\s*([\s\S]*)$/u;
+
+function isPiForbiddenReply(message: string | null): boolean {
+  const body = message === null ? undefined : PI_FORBIDDEN_REPLY.exec(message)?.[1];
+  return body !== undefined && openRouterGuardrailPatterns(body) === null;
 }
 
 function piRefusalReason(body: string): string | null {
