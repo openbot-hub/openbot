@@ -444,7 +444,14 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     const serverId = instructionsServerId();
     return serverId === undefined
       ? undefined
-      : { ...agentInstructionsCalls(serverId, webInstructionsApi()), openLink: openInstructionsLink };
+      : {
+          ...agentInstructionsCalls(
+            serverId,
+            webInstructionsApi(),
+            serverSupportsCapability(props.server, "agent-instructions-long-v1"),
+          ),
+          openLink: openInstructionsLink,
+        };
   });
   const routineRunCommand = createMemo(() => {
     if (props.runtime) return props.runtime.routineRunCommand;

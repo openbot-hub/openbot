@@ -141,6 +141,8 @@ export const messages = {
   "agentSettings.instructionsEdit": "Instructies bewerken",
   "agentSettings.instructionsChangedWhileEditing":
     "De agent heeft zijn instructies gewijzigd terwijl je ze bewerkte. Sla opnieuw op om zijn versie te vervangen.",
+  "agentSettings.instructionsLong":
+    "{length} tekens. De agent krijgt altijd de eerste {limit} en kan het bestand openen voor de rest. Zet de belangrijkste regels bovenaan.",
   "agentSettings.instructionsPlaceholder": "Regels die deze agent altijd volgt",
   "agentSettings.avatar.edit": "Avatar van agent bewerken",
   "agentSettings.avatar.editor": "Avatar-editor",

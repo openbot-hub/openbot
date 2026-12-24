@@ -48,6 +48,7 @@ export const messages = {
   "error.agent.promptAnswersTooLong": "提示的回答太長。",
   "error.agent.gone": "該智慧體已不存在。",
   "error.agent.instructionsTooLarge": "指令檔案太大，無法在這裡開啟。請在文字編輯器中縮短它。",
+  "error.agent.instructionsTooLargeToSave": "指令太長，無法在這裡儲存。請縮短。",
   "error.agent.instructionsOutside": "指令檔案指向助手工作區之外的位置，因此 OpenBot 不會開啟它。",
   "error.agent.instructionsReadFailed": "無法讀取指令檔案。",
   "error.agent.instructionsSaveFailed": "無法儲存指令檔案。",

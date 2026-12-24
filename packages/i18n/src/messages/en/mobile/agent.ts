@@ -839,6 +839,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.instructionsFile.title": "Instructions file",
   "mobile.agent.instructionsFile.placeholder": "Rules this agent always follows",
   "mobile.agent.instructionsFile.footer": "The agent reads this file in each session. The agent can also change it.",
+  "mobile.agent.instructionsFile.long":
+    "{length} characters. The agent always gets the first {limit}, and can open the file for the rest. Put the most important rules first.",
   "mobile.agent.instructionsFile.changed":
     "The agent changed its instructions while you edited them. Save again to replace its version.",
   "mobile.agent.instructionsFile.saveFailed": "Could not save the instructions file.",

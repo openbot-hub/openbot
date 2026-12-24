@@ -928,6 +928,8 @@ export const messages = {
   "mobile.agent.instructionsFile.title": "Файл инструкций",
   "mobile.agent.instructionsFile.placeholder": "Правила, которым этот агент всегда следует",
   "mobile.agent.instructionsFile.footer": "Агент читает этот файл в каждой сессии. Агент также может его изменить.",
+  "mobile.agent.instructionsFile.long":
+    "Символов: {length}. Агент всегда получает первые {limit}, а остальное может прочитать в файле. Поместите самые важные правила в начало.",
   "mobile.agent.instructionsFile.changed":
     "Агент изменил свои инструкции, пока вы их редактировали. Сохраните ещё раз, чтобы заменить его версию.",
   "mobile.agent.instructionsFile.saveFailed": "Не удалось сохранить файл инструкций.",

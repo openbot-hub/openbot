@@ -854,6 +854,8 @@ export const messages = {
   "mobile.agent.instructionsFile.title": "קובץ הוראות",
   "mobile.agent.instructionsFile.placeholder": "כללים שהסוכן הזה תמיד מקיים",
   "mobile.agent.instructionsFile.footer": "הסוכן קורא את הקובץ הזה בכל סשן. הסוכן יכול גם לשנות אותו.",
+  "mobile.agent.instructionsFile.long":
+    "{length} תווים. הסוכן תמיד מקבל את {limit} התווים הראשונים, ויכול לפתוח את הקובץ כדי לקרוא את השאר. כדאי לשים את הכללים החשובים ביותר בהתחלה.",
   "mobile.agent.instructionsFile.changed":
     "הסוכן שינה את ההוראות שלו בזמן שערכת אותן. יש לשמור שוב כדי להחליף את הגרסה שלו.",
   "mobile.agent.instructionsFile.saveFailed": "לא ניתן לשמור את קובץ ההוראות.",

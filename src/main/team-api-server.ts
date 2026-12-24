@@ -56,6 +56,7 @@ import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/age
 import { AGENT_FIRST_REQUEST_CAPABILITY } from "@openbot/contracts/team-protocol/agent-first-request-v1";
 import { AGENT_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-folders-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@openbot/contracts/team-protocol/agent-hidden-v1";
+import { AGENT_INSTRUCTIONS_LONG_CAPABILITY } from "@openbot/contracts/team-protocol/agent-instructions-long-v1";
 import { AGENT_INSTRUCTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-instructions-v1";
 import { AGENT_MEET_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/agent-meet-model-v1";
 import {
@@ -4316,7 +4317,8 @@ export class TeamApiServer {
         if (capability === AGENT_FOLDERS_CAPABILITY) return this.#options.admin?.folders !== undefined;
         if (capability === CHANNEL_THREADS_CAPABILITY) return this.#options.channels !== undefined;
         if (capability === CHANNEL_FOLDERS_CAPABILITY) return this.#options.admin?.channelFolders !== undefined;
-        if (capability === AGENT_INSTRUCTIONS_CAPABILITY) return this.#options.admin?.instructions !== undefined;
+        if (capability === AGENT_INSTRUCTIONS_CAPABILITY || capability === AGENT_INSTRUCTIONS_LONG_CAPABILITY)
+          return this.#options.admin?.instructions !== undefined;
         if (capability === AGENT_HIDDEN_CAPABILITY) return this.#options.hiddenAgents !== undefined;
         if (capability === AGENT_HIDDEN_WORK_CAPABILITY) return this.#options.hiddenAgents !== undefined;
         if (capability === AGENT_COLORS_CAPABILITY) return true;

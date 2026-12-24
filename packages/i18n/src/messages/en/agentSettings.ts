@@ -138,6 +138,8 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.instructionsEdit": "Edit instructions",
   "agentSettings.instructionsChangedWhileEditing":
     "The agent changed its instructions while you edited them. Save again to replace its version.",
+  "agentSettings.instructionsLong":
+    "{length} characters. The agent always gets the first {limit}, and can open the file for the rest. Put the most important rules first.",
   "agentSettings.instructionsPlaceholder": "Rules this agent always follows",
 
   "agentSettings.avatar.edit": "Edit agent avatar",

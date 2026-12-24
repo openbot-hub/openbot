@@ -146,6 +146,8 @@ export const messages = {
   "agentSettings.instructionsEdit": "עריכת ההנחיות",
   "agentSettings.instructionsChangedWhileEditing":
     "הסוכן שינה את ההנחיות שלו בזמן שערכת אותן. יש לשמור שוב כדי להחליף את הגרסה שלו.",
+  "agentSettings.instructionsLong":
+    "{length} תווים. הסוכן תמיד מקבל את {limit} התווים הראשונים, ויכול לפתוח את הקובץ כדי לקרוא את השאר. כדאי לשים את הכללים החשובים ביותר בהתחלה.",
   "agentSettings.instructionsPlaceholder": "כללים שהסוכן הזה תמיד מקיים",
 
   "agentSettings.avatar.edit": "עריכת האווטאר של הסוכן",

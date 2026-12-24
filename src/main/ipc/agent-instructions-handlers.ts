@@ -1,5 +1,9 @@
 import { parseSaveAgentInstructionsInput } from "@openbot/contracts/ipc";
 import {
+  AGENT_INSTRUCTIONS_LONG_CAPABILITY,
+  AGENT_INSTRUCTIONS_LONG_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-instructions-long-v1";
+import {
   AGENT_INSTRUCTIONS_CAPABILITY,
   AGENT_INSTRUCTIONS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-instructions-v1";
@@ -52,7 +56,14 @@ export function agentInstructionsIpcHandlers({
       }),
       saveAgentInstructions: scopedHandler(parseSaveAgentInstructionsInput, {
         local: (input) => files.save(input),
-        remote: (input, serverId) => remote(serverId, AGENT_INSTRUCTIONS_ROUTES.save, input),
+        remote: (input, serverId) =>
+          remote(
+            serverId,
+            remoteServers.supportsCapability(serverId, AGENT_INSTRUCTIONS_LONG_CAPABILITY)
+              ? AGENT_INSTRUCTIONS_LONG_ROUTES.save
+              : AGENT_INSTRUCTIONS_ROUTES.save,
+            input,
+          ),
       }),
       revealAgentInstructions: payloadHandler(parseAgentId, async (agentId) => {
         shell.showItemInFolder(await files.revealPath(agentId));

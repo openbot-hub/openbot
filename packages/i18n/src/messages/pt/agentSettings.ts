@@ -140,6 +140,8 @@ export const messages = {
   "agentSettings.instructionsEdit": "Editar instruções",
   "agentSettings.instructionsChangedWhileEditing":
     "O agente mudou suas instruções enquanto você as editava. Salve de novo para substituir a versão dele.",
+  "agentSettings.instructionsLong":
+    "{length} caracteres. O agente sempre recebe os primeiros {limit} e pode abrir o arquivo para ler o resto. Coloque as regras mais importantes no início.",
   "agentSettings.instructionsPlaceholder": "Regras que este agente sempre segue",
   "agentSettings.avatar.edit": "Editar o avatar do agente",
   "agentSettings.avatar.editor": "Editor do avatar",

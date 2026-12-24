@@ -53,6 +53,7 @@ export const messages = {
   "error.agent.gone": "このエージェントはもう存在しません。",
   "error.agent.instructionsTooLarge":
     "指示ファイルが大きすぎるため、ここでは開けません。テキストエディタで短くしてください。",
+  "error.agent.instructionsTooLargeToSave": "指示が長すぎるため、ここでは保存できません。短くしてください。",
   "error.agent.instructionsOutside":
     "指示ファイルがエージェントのワークスペース外を指しているため、OpenBot では開きません。",
   "error.agent.instructionsReadFailed": "指示ファイルを読み込めませんでした。",

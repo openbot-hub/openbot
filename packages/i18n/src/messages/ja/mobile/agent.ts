@@ -848,6 +848,8 @@ export const messages = {
   "mobile.agent.instructionsFile.placeholder": "このエージェントが常に従うルール",
   "mobile.agent.instructionsFile.footer":
     "エージェントはセッションごとにこのファイルを読みます。エージェントが変更することもあります。",
+  "mobile.agent.instructionsFile.long":
+    "{length}文字。エージェントには常に最初の{limit}文字が渡され、残りはファイルを開いて読めます。最も重要なルールを先頭に置いてください。",
   "mobile.agent.instructionsFile.changed":
     "編集中にエージェントが指示を変更しました。もう一度保存すると、エージェントの版を置き換えます。",
   "mobile.agent.instructionsFile.saveFailed": "指示ファイルを保存できませんでした。",

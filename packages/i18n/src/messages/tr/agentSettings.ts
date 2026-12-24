@@ -141,6 +141,8 @@ export const messages = {
   "agentSettings.instructionsEdit": "Talimatları düzenle",
   "agentSettings.instructionsChangedWhileEditing":
     "Sen düzenlerken ajan talimatlarını değiştirdi. Onun sürümünü değiştirmek için yeniden kaydet.",
+  "agentSettings.instructionsLong":
+    "{length} karakter. Ajan her zaman ilk {limit} karakteri alır ve kalanı için dosyayı açabilir. En önemli kuralları başa koy.",
   "agentSettings.instructionsPlaceholder": "Bu ajanın her zaman uyduğu kurallar",
   "agentSettings.avatar.edit": "Ajanın avatarını düzenle",
   "agentSettings.avatar.editor": "Avatar editörü",

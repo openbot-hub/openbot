@@ -925,6 +925,8 @@ export const messages = {
   "mobile.agent.instructionsFile.title": "Plik instrukcji",
   "mobile.agent.instructionsFile.placeholder": "Zasady, których ten agent zawsze przestrzega",
   "mobile.agent.instructionsFile.footer": "Agent czyta ten plik w każdej sesji. Agent może go też zmienić.",
+  "mobile.agent.instructionsFile.long":
+    "Liczba znaków: {length}. Agent zawsze dostaje pierwsze {limit}, a resztę może przeczytać w pliku. Umieść najważniejsze zasady na początku.",
   "mobile.agent.instructionsFile.changed":
     "Agent zmienił swoje instrukcje podczas Twojej edycji. Zapisz ponownie, aby zastąpić jego wersję.",
   "mobile.agent.instructionsFile.saveFailed": "Nie udało się zapisać pliku instrukcji.",

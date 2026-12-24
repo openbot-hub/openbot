@@ -49,6 +49,7 @@ export const messages = {
   "error.agent.promptAnswersTooLong": "Odpowiedzi na pytania są za długie.",
   "error.agent.gone": "Ten agent już nie istnieje.",
   "error.agent.instructionsTooLarge": "Plik instrukcji jest za duży, aby go tu otworzyć. Skróć go w edytorze tekstu.",
+  "error.agent.instructionsTooLargeToSave": "Instrukcje są za długie, aby je tutaj zapisać. Skróć je.",
   "error.agent.instructionsOutside":
     "Plik instrukcji wskazuje miejsce poza obszarem roboczym agenta, więc OpenBot go nie otwiera.",
   "error.agent.instructionsReadFailed": "Nie udało się odczytać pliku instrukcji.",

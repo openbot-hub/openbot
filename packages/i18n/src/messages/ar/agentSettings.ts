@@ -171,6 +171,8 @@ export const messages = {
   "agentSettings.instructionsLabel": "تعليمات الوكيل",
   "agentSettings.instructionsEdit": "تعديل التعليمات",
   "agentSettings.instructionsChangedWhileEditing": "غيّر الوكيل تعليماته أثناء تعديلك لها. احفظ مجددًا لاستبدال نسخته.",
+  "agentSettings.instructionsLong":
+    "{length} حرف. يحصل الوكيل دائمًا على أول {limit} حرف، ويمكنه فتح الملف لقراءة الباقي. ضع أهم القواعد في البداية.",
   "agentSettings.instructionsPlaceholder": "قواعد يتبعها هذا الوكيل دائمًا",
 
   "agentSettings.avatar.edit": "تعديل صورة الوكيل الرمزية",

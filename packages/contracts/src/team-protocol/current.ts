@@ -37,6 +37,7 @@ import { AGENT_HOST_SETTINGS_CAPABILITY } from "./agent-host-settings-v1";
 import { AGENT_IMPORT_CAPABILITY } from "./agent-import-v1";
 import { AGENT_IMPORT_V2_CAPABILITY } from "./agent-import-v2";
 import { AGENT_INSTALL_CAPABILITY } from "./agent-install-v1";
+import { AGENT_INSTRUCTIONS_LONG_CAPABILITY } from "./agent-instructions-long-v1";
 import { AGENT_INSTRUCTIONS_CAPABILITY } from "./agent-instructions-v1";
 import { AGENT_MEET_MODEL_CAPABILITY } from "./agent-meet-model-v1";
 import { AGENT_MEMORIES_CAPABILITY } from "./agent-memories-v1";
@@ -519,6 +520,7 @@ export {
   AGENT_IMPORT_V2_CAPABILITY,
   AGENT_INSTALL_CAPABILITY,
   AGENT_INSTRUCTIONS_CAPABILITY,
+  AGENT_INSTRUCTIONS_LONG_CAPABILITY,
   AGENT_MEMORIES_CAPABILITY,
   AGENT_MEMORY_LIMIT_CAPABILITY,
   AGENT_MEMORY_SOURCE_CAPABILITY,
@@ -1331,6 +1333,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [HOST_REMOTE_CONTROL_POLICY_CAPABILITY, V10],
   [NEW_AGENT_SKILLS_CAPABILITY, V10],
   [LIVE_VOICE_LANGUAGES_CAPABILITY, V10],
+  [AGENT_INSTRUCTIONS_LONG_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

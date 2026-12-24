@@ -49,6 +49,7 @@ export const messages = {
   "error.agent.promptAnswersTooLong": "프롬프트 답변이 너무 길어요.",
   "error.agent.gone": "이 에이전트는 더 이상 없어요.",
   "error.agent.instructionsTooLarge": "지침 파일이 너무 커서 여기서 열 수 없어요. 텍스트 편집기에서 줄여 주세요.",
+  "error.agent.instructionsTooLargeToSave": "지침이 너무 길어서 여기에 저장할 수 없어요. 지침을 줄여 주세요.",
   "error.agent.instructionsOutside": "지침 파일이 에이전트 작업 공간 밖을 가리켜서 OpenBot에서 열지 않아요.",
   "error.agent.instructionsReadFailed": "지침 파일을 읽지 못했어요.",
   "error.agent.instructionsSaveFailed": "지침 파일을 저장하지 못했어요.",

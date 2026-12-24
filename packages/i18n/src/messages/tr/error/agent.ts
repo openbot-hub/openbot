@@ -50,6 +50,7 @@ export const messages = {
   "error.agent.gone": "Bu ajan artık yok.",
   "error.agent.instructionsTooLarge":
     "Talimat dosyası burada açılamayacak kadar büyük. Bir metin düzenleyicide kısaltın.",
+  "error.agent.instructionsTooLargeToSave": "Talimatlar burada kaydedilemeyecek kadar uzun. Kısalt.",
   "error.agent.instructionsOutside":
     "Talimat dosyası ajanın çalışma alanı dışındaki bir yeri gösteriyor, bu yüzden OpenBot onu açmıyor.",
   "error.agent.instructionsReadFailed": "Talimat dosyası okunamadı.",

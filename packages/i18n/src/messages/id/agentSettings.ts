@@ -131,6 +131,8 @@ export const messages = {
   "agentSettings.instructionsEdit": "Edit instruksi",
   "agentSettings.instructionsChangedWhileEditing":
     "Agen mengubah instruksinya saat Anda mengedit. Simpan lagi untuk mengganti versi agen.",
+  "agentSettings.instructionsLong":
+    "{length} karakter. Agen selalu menerima {limit} karakter pertama dan dapat membuka file untuk membaca sisanya. Letakkan aturan terpenting di awal.",
   "agentSettings.instructionsPlaceholder": "Aturan yang selalu diikuti agen ini",
   "agentSettings.avatar.edit": "Edit avatar agen",
   "agentSettings.avatar.editor": "Editor avatar",

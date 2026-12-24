@@ -92,10 +92,12 @@ function watchersOf(serverKey: string): Set<InstructionsWatcher> {
 export function agentInstructionsCalls(
   serverId?: string,
   api?: AgentInstructionsApi,
+  longText = serverId === undefined,
 ): Omit<AgentInstructionsCalls, "openLink"> {
   const watchers = watchersOf(serverId ?? "");
   const agent = () => api ?? window.openbot.agent;
   return {
+    longText,
     read: (agentId) => agent().readAgentInstructions(agentId, serverId),
     save: async (agentId, text, expected) => {
       const file = await agent().saveAgentInstructions({ agentId, text, expected }, serverId);

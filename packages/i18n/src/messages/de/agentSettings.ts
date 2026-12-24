@@ -141,6 +141,8 @@ export const messages = {
   "agentSettings.instructionsEdit": "Anweisungen bearbeiten",
   "agentSettings.instructionsChangedWhileEditing":
     "Der Agent hat seine Anweisungen geändert, während du sie bearbeitet hast. Speichere erneut, um seine Version zu ersetzen.",
+  "agentSettings.instructionsLong":
+    "{length} Zeichen. Der Agent erhält immer die ersten {limit} und kann für den Rest die Datei öffnen. Setze die wichtigsten Regeln an den Anfang.",
   "agentSettings.instructionsPlaceholder": "Regeln, die dieser Agent immer befolgt",
   "agentSettings.avatar.edit": "Agentenavatar bearbeiten",
   "agentSettings.avatar.editor": "Avatar-Editor",

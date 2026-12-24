@@ -1,12 +1,17 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentInstructionsFile } from "@openbot/contracts/ipc";
+import { type AgentInstructionsFile, agentInstructionsTooLong } from "@openbot/contracts/ipc";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Typography } from "heroui-native";
 import { useRef, useState } from "react";
-import { InstructionsLimit, instructionsTooLong } from "@/features/agents/components/instructions-limit";
+import { InstructionsLimit } from "@/features/agents/components/instructions-limit";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { type MobileAgent, useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
+import {
+  type MobileAgent,
+  useMobileWorkspaceActions,
+  useMobileWorkspaceSelector,
+} from "@/features/workspace/context/mobile-workspace-context";
 import { queryKeys } from "@/features/workspace/model/query-keys";
+import { shownServerChecks } from "@/features/workspace/model/server-row-state";
 import { SaveError } from "@/shared/components/save-error";
 import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
@@ -19,7 +24,7 @@ import { FileText } from "@/shared/ui/icons";
 const LIMIT = INPUT_LIMITS.agentInstructionsFile;
 
 export function AgentInstructionsFileEditor({ agent, available }: { agent: MobileAgent; available: boolean }) {
-  const { t, errorMessage } = useText();
+  const { t, format, errorMessage } = useText();
   const workspace = useMobileWorkspaceActions();
   const queryScope = useQueryScope();
   const queryClient = useQueryClient();
@@ -39,7 +44,10 @@ export function AgentInstructionsFileEditor({ agent, available }: { agent: Mobil
   const savedText = file.data?.text ?? "";
   const text = edited ?? savedText;
   const dirty = edited !== undefined && edited !== (base ?? savedText);
-  const tooLong = instructionsTooLong(text, LIMIT);
+  const longText = useMobileWorkspaceSelector((current) =>
+    shownServerChecks(current, agent.serverId).canSaveLongAgentInstructions(agent.serverId),
+  );
+  const tooLong = agentInstructionsTooLong(text, longText);
 
   useDiscardGuard(dirty || saving, { busy: () => pending.current });
 
@@ -107,7 +115,20 @@ export function AgentInstructionsFileEditor({ agent, available }: { agent: Mobil
           setFailure(null);
         }}
       />
-      <InstructionsLimit text={text} limit={LIMIT} />
+      {longText ? null : <InstructionsLimit text={text} limit={LIMIT} />}
+      {longText && tooLong ? (
+        <Typography.Paragraph accessibilityRole="alert" type="body-xs" className="px-1 text-danger-text">
+          {t("error.agent.instructionsTooLargeToSave")}
+        </Typography.Paragraph>
+      ) : null}
+      {longText && !tooLong && text.length > LIMIT ? (
+        <Typography.Paragraph type="body-xs" className="px-1 text-text-secondary">
+          {t("mobile.agent.instructionsFile.long", {
+            length: format.number(text.length),
+            limit: format.number(LIMIT),
+          })}
+        </Typography.Paragraph>
+      ) : null}
       <Typography.Paragraph type="body-xs" className="px-1 text-text-secondary">
         {t("mobile.agent.instructionsFile.footer")}
       </Typography.Paragraph>

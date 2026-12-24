@@ -907,6 +907,7 @@ export interface MobileWorkspaceContextValue {
   loadAgentSpeed: (agentId: string, serverId: string) => Promise<AgentSpeedSettings | null>;
   updateAgentSpeed: (input: UpdateAgentSpeedInput, serverId: string) => Promise<AgentSpeedSettings>;
   canManageAgentInstructions: (serverId: string) => boolean;
+  canSaveLongAgentInstructions: (serverId: string) => boolean;
   loadAgentInstructions: (agentId: string, serverId: string) => Promise<AgentInstructionsFile>;
   saveAgentInstructions: (input: SaveAgentInstructionsInput, serverId: string) => Promise<AgentInstructionsFile>;
   canManageProviderAccounts: (serverId: string) => boolean;
@@ -1295,6 +1296,7 @@ type ServerCheckKey =
   | "canManageAgentDefaults"
   | "canManageBackgroundProcesses"
   | "canManageAgentInstructions"
+  | "canSaveLongAgentInstructions"
   | "canPublishAgent"
   | "canManageProviderAccounts";
 

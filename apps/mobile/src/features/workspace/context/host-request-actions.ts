@@ -101,6 +101,10 @@ import { AGENT_IMPORT_CAPABILITY, AGENT_IMPORT_UPLOAD_BYTES } from "@openbot/con
 import { AGENT_IMPORT_V2_CAPABILITY } from "@openbot/contracts/team-protocol/agent-import-v2";
 import { AGENT_INSTALL_CAPABILITY } from "@openbot/contracts/team-protocol/agent-install-v1";
 import {
+  AGENT_INSTRUCTIONS_LONG_CAPABILITY,
+  AGENT_INSTRUCTIONS_LONG_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-instructions-long-v1";
+import {
   AGENT_INSTRUCTIONS_CAPABILITY,
   AGENT_INSTRUCTIONS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-instructions-v1";
@@ -2539,7 +2543,9 @@ export function createHostRequestActions({
       );
       return request(
         "POST",
-        AGENT_INSTRUCTIONS_ROUTES.save,
+        has(serverId, AGENT_INSTRUCTIONS_LONG_CAPABILITY)
+          ? AGENT_INSTRUCTIONS_LONG_ROUTES.save
+          : AGENT_INSTRUCTIONS_ROUTES.save,
         decodeAgentInstructionsFileFromMain,
         { ...input },
         serverId,

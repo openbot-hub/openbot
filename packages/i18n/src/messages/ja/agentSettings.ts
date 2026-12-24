@@ -136,6 +136,8 @@ export const messages = {
   "agentSettings.instructionsEdit": "指示を編集",
   "agentSettings.instructionsChangedWhileEditing":
     "編集中にエージェントが指示を変更しました。もう一度保存すると、エージェントの版を置き換えます。",
+  "agentSettings.instructionsLong":
+    "{length}文字。エージェントには常に最初の{limit}文字が渡され、残りはファイルを開いて読めます。最も重要なルールを先頭に置いてください。",
   "agentSettings.instructionsPlaceholder": "このエージェントが常に守るルール",
 
   "agentSettings.avatar.edit": "エージェントのアバターを編集",

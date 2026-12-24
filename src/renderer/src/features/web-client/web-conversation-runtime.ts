@@ -19,6 +19,7 @@ import {
   AGENT_EMAIL_SEND_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-email-send-v1";
 import { AGENT_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-folders-v1";
+import { AGENT_INSTRUCTIONS_LONG_CAPABILITY } from "@openbot/contracts/team-protocol/agent-instructions-long-v1";
 import { AGENT_INSTRUCTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-instructions-v1";
 import { AGENT_MEMORY_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-memory-limit-v1";
 import {
@@ -433,7 +434,9 @@ export function createWebConversationRuntime(
     ? webAgentMemoriesApi(adminRequest, onHostEvent, (capability) => hasCapability?.(capability) === true)
     : undefined;
   const agentFolders = adminRequest ? webAgentFoldersApi(adminRequest) : undefined;
-  const agentInstructions = adminRequest ? webAgentInstructionsApi(adminRequest) : undefined;
+  const agentInstructions = adminRequest
+    ? webAgentInstructionsApi(adminRequest, () => hasCapability?.(AGENT_INSTRUCTIONS_LONG_CAPABILITY) === true)
+    : undefined;
   const routineResults = adminRequest ? webRoutineResultsCalls(adminRequest) : undefined;
   const routineModels = adminRequest ? webRoutineModelsCalls(adminRequest) : undefined;
   const agentMemoryLimit = adminRequest ? webAgentMemoryLimit(adminRequest) : undefined;

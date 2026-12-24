@@ -19,6 +19,14 @@ export interface SaveAgentInstructionsInput {
 
 export const AGENT_INSTRUCTIONS_READ_LIMIT = INPUT_LIMITS.agentInstructionsFile * 8;
 
+export function agentInstructionsTooLong(text: string, longText: boolean): boolean {
+  if (!longText) return text.length > INPUT_LIMITS.agentInstructionsFile;
+  return (
+    text.length > AGENT_INSTRUCTIONS_READ_LIMIT ||
+    new TextEncoder().encode(text).byteLength > AGENT_INSTRUCTIONS_READ_LIMIT
+  );
+}
+
 export function isAgentInstructionsFile(value: unknown): value is AgentInstructionsFile {
   return (
     isDynamicRecord(value) &&
@@ -37,7 +45,8 @@ export function parseSaveAgentInstructionsInput(value: unknown): SaveAgentInstru
   if (
     !isDynamicRecord(value) ||
     !isIdentifier(value.agentId) ||
-    !isBoundedString(value.text, INPUT_LIMITS.agentInstructionsFile) ||
+    !isBoundedString(value.text, AGENT_INSTRUCTIONS_READ_LIMIT) ||
+    agentInstructionsTooLong(value.text, true) ||
     !isBoundedString(value.expected, AGENT_INSTRUCTIONS_READ_LIMIT)
   )
     throw new Error("Invalid agent instructions input.");

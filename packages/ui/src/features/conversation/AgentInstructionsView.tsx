@@ -1,11 +1,11 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentInstructionsFile } from "@openbot/contracts/ipc";
+import { type AgentInstructionsFile, agentInstructionsTooLong } from "@openbot/contracts/ipc";
 import { Button, FileText, FolderOpen, IconButton, Textarea } from "@openbot/ui";
 import { SettingsPanelContent, SettingsPanelHeader } from "@openbot/ui/components/SettingsPanel";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../text";
-import { InstructionsLimit, instructionsTooLong } from "../agents/InstructionsLimit";
+import { InstructionsLimit } from "../agents/InstructionsLimit";
 import { breakablePath } from "./AgentSettingsPanel";
 import { MarkdownMessageText } from "./MarkdownMessageText";
 
@@ -18,6 +18,7 @@ export interface AgentInstructionsFileCalls {
 }
 
 export interface AgentInstructionsCalls extends AgentInstructionsFileCalls {
+  longText: boolean;
   openLink: (url: string) => void;
   reveal?: ((agentId: string) => Promise<void>) | undefined;
 }
@@ -182,16 +183,17 @@ export function AgentInstructionsView(props: {
 function InstructionsEditor(props: {
   agentId: string;
   initial: string;
-  calls: AgentInstructionsFileCalls;
+  calls: AgentInstructionsCalls;
   onSaved: (file: AgentInstructionsFile) => void;
   onCancel: () => void;
 }): JSX.Element {
-  const { t, errorMessage } = useText();
+  const { t, format, errorMessage } = useText();
   const [text, setText] = createSignal(untrack(() => props.initial));
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   let base = untrack(() => props.initial);
   let closed = false;
+  const tooLong = createMemo(() => agentInstructionsTooLong(text(), props.calls.longText));
 
   onSettled(() => () => {
     closed = true;
@@ -199,7 +201,7 @@ function InstructionsEditor(props: {
 
   async function save(): Promise<void> {
     const value = text();
-    if (busy() || instructionsTooLong(value, LIMIT)) return;
+    if (busy() || agentInstructionsTooLong(value, props.calls.longText)) return;
     setBusy(true);
     setError(null);
     try {
@@ -232,7 +234,7 @@ function InstructionsEditor(props: {
         value={text()}
         aria-label={t("agentSettings.instructionsLabel")}
         placeholder={t("agentSettings.instructionsPlaceholder")}
-        invalid={instructionsTooLong(text(), LIMIT)}
+        invalid={tooLong()}
         onValueChange={setText}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
@@ -246,7 +248,25 @@ function InstructionsEditor(props: {
           }
         }}
       />
-      <InstructionsLimit text={text()} limit={LIMIT} />
+      <Show when={props.calls.longText} fallback={<InstructionsLimit text={text()} limit={LIMIT} />}>
+        <Show when={text().length > LIMIT}>
+          <Show
+            when={tooLong()}
+            fallback={
+              <span class="ui-field-description">
+                {t("agentSettings.instructionsLong", {
+                  length: format.number(text().length),
+                  limit: format.number(LIMIT),
+                })}
+              </span>
+            }
+          >
+            <span class="ui-field-error" role="alert">
+              {t("error.agent.instructionsTooLargeToSave")}
+            </span>
+          </Show>
+        </Show>
+      </Show>
       <Show when={error()}>
         {(message) => (
           <span class="ui-field-error" role="alert">
@@ -258,7 +278,7 @@ function InstructionsEditor(props: {
         <Button size="sm" variant="ghost" onClick={props.onCancel}>
           {t("common.cancel")}
         </Button>
-        <Button size="sm" disabled={instructionsTooLong(text(), LIMIT)} loading={busy()} onClick={() => void save()}>
+        <Button size="sm" disabled={tooLong()} loading={busy()} onClick={() => void save()}>
           {t("common.save")}
         </Button>
       </div>

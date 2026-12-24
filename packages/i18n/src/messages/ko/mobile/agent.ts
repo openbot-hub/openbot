@@ -834,6 +834,8 @@ export const messages = {
   "mobile.agent.instructionsFile.title": "지침 파일",
   "mobile.agent.instructionsFile.placeholder": "이 에이전트가 항상 따르는 규칙",
   "mobile.agent.instructionsFile.footer": "에이전트는 세션마다 이 파일을 읽어요. 에이전트가 파일을 바꿀 수도 있어요.",
+  "mobile.agent.instructionsFile.long":
+    "{length}자. 에이전트는 항상 처음 {limit}자를 받고, 나머지는 파일을 열어 읽을 수 있어요. 가장 중요한 규칙을 맨 앞에 두세요.",
   "mobile.agent.instructionsFile.changed":
     "편집하는 동안 에이전트가 지침을 바꿨어요. 다시 저장하면 에이전트의 버전을 대체해요.",
   "mobile.agent.instructionsFile.saveFailed": "지침 파일을 저장할 수 없어요.",

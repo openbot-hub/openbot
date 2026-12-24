@@ -942,6 +942,8 @@ export const messages = {
   "mobile.agent.instructionsFile.title": "ملف التعليمات",
   "mobile.agent.instructionsFile.placeholder": "قواعد يتبعها هذا الوكيل دائمًا",
   "mobile.agent.instructionsFile.footer": "يقرأ الوكيل هذا الملف في كل جلسة. يمكن للوكيل أيضًا تغييره.",
+  "mobile.agent.instructionsFile.long":
+    "{length} حرف. يحصل الوكيل دائمًا على أول {limit} حرف، ويمكنه فتح الملف لقراءة الباقي. ضع أهم القواعد في البداية.",
   "mobile.agent.instructionsFile.changed": "غيّر الوكيل تعليماته أثناء تعديلك لها. احفظ مرة أخرى لاستبدال نسخته.",
   "mobile.agent.instructionsFile.saveFailed": "تعذّر حفظ ملف التعليمات.",
   "mobile.agent.instructionsFile.readFailed": "تعذّرت قراءة ملف التعليمات.",

@@ -135,6 +135,8 @@ export const messages = {
   "agentSettings.instructionsEdit": "지침 편집",
   "agentSettings.instructionsChangedWhileEditing":
     "편집하는 동안 에이전트가 지침을 바꿨어요. 다시 저장하면 에이전트의 버전을 대체해요.",
+  "agentSettings.instructionsLong":
+    "{length}자. 에이전트는 항상 처음 {limit}자를 받고, 나머지는 파일을 열어 읽을 수 있어요. 가장 중요한 규칙을 맨 앞에 두세요.",
   "agentSettings.instructionsPlaceholder": "이 에이전트가 항상 따르는 규칙",
   "agentSettings.avatar.edit": "에이전트 아바타 편집",
   "agentSettings.avatar.editor": "아바타 편집기",

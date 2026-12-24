@@ -163,6 +163,8 @@ export const messages = {
   "agentSettings.instructionsEdit": "Изменить инструкции",
   "agentSettings.instructionsChangedWhileEditing":
     "Агент изменил свои инструкции, пока вы их редактировали. Сохраните снова, чтобы заменить его версию.",
+  "agentSettings.instructionsLong":
+    "Символов: {length}. Агент всегда получает первые {limit}, а остальное может прочитать в файле. Поместите самые важные правила в начало.",
   "agentSettings.instructionsPlaceholder": "Правила, которым агент следует всегда",
   "agentSettings.avatar.edit": "Сменить аватар агента",
   "agentSettings.avatar.editor": "Редактирование аватара",

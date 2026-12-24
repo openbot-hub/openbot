@@ -48,6 +48,7 @@ export const messages = defineMessages("error.agent", {
   "error.agent.promptAnswersTooLong": "Prompt answers are too long.",
   "error.agent.gone": "This agent no longer exists.",
   "error.agent.instructionsTooLarge": "The instructions file is too large to open here. Shorten it in a text editor.",
+  "error.agent.instructionsTooLargeToSave": "The instructions are too long to save here. Shorten them.",
   "error.agent.instructionsOutside":
     "The instructions file links to a place outside the agent's workspace, so OpenBot does not open it.",
   "error.agent.instructionsReadFailed": "Could not read the instructions file.",

@@ -210,6 +210,10 @@ import {
 } from "@openbot/contracts/team-protocol/agent-import-v2";
 import { AGENT_INSTALL_CAPABILITY, AGENT_INSTALL_ROUTES } from "@openbot/contracts/team-protocol/agent-install-v1";
 import {
+  AGENT_INSTRUCTIONS_LONG_CAPABILITY,
+  AGENT_INSTRUCTIONS_LONG_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-instructions-long-v1";
+import {
   AGENT_INSTRUCTIONS_CAPABILITY,
   AGENT_INSTRUCTIONS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-instructions-v1";
@@ -9289,9 +9293,56 @@ try {
       ...v9,
     });
     check(
-      "a text longer than the editor saves gets 400, and the file stays",
+      "a text over 32,000 characters gets 400 on the released save route, and the file stays",
       tooLong.status === 400 && readFileSync(instructionsPath, "utf8") === file.text,
       summary(tooLong),
+    );
+    const newer = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V10 });
+    check(
+      "the host advertises agent-instructions-long-v1 to a protocol 10 peer only",
+      list(field(newer.body, "capabilities")).includes(AGENT_INSTRUCTIONS_LONG_CAPABILITY) &&
+        !list(field(compatibility.body, "capabilities")).includes(AGENT_INSTRUCTIONS_LONG_CAPABILITY),
+      [summary(newer), summary(compatibility)],
+    );
+    const long = { capabilities: [AGENT_INSTRUCTIONS_LONG_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
+    const saveLong = (text: string, expected: string, peer: { capabilities: string[]; protocol: number }, token = adaToken) =>
+      call("POST", AGENT_INSTRUCTIONS_LONG_ROUTES.save, {
+        token,
+        json: { agentId: "agent-ada", text, expected },
+        ...peer,
+      });
+    const longText = `# Ada\n${"Rule.\n".repeat(12_000)}`;
+    const withoutLong = await saveLong(longText, file.text, v9);
+    const memberLong = await saveLong(longText, file.text, long, bobToken);
+    const tooManyBytes = await saveLong("界".repeat(90_000), file.text, long);
+    check(
+      "the long save refuses a peer without the capability, a member, and a text over 256,000 bytes",
+      errorIs(withoutLong, 400, sourceText("error.team.agentInstructionsUnsupported")) &&
+        errorIs(memberLong, 403, sourceText("error.team.adminRequired")) &&
+        tooManyBytes.status === 400 &&
+        readFileSync(instructionsPath, "utf8") === file.text,
+      [summary(withoutLong), summary(memberLong), summary(tooManyBytes)],
+    );
+    const savedLong = await saveLong(longText, file.text, long);
+    const editedLong = await saveLong(`${longText}One more rule.\n`, longText, long);
+    const readLong = await call("POST", AGENT_INSTRUCTIONS_ROUTES.read, {
+      token: adaToken,
+      json: { agentId: "agent-ada" },
+      ...v9,
+    });
+    const shortened = await call("POST", AGENT_INSTRUCTIONS_ROUTES.save, {
+      token: adaToken,
+      json: { agentId: "agent-ada", text: file.text, expected: `${longText}One more rule.\n` },
+      ...v9,
+    });
+    check(
+      "a peer with the capability saves and edits a 72,000-character file, and an older peer reads and shortens it",
+      savedLong.status === 200 &&
+        editedLong.status === 200 &&
+        isDeepStrictEqual(readLong.body, { ...file, text: `${longText}One more rule.\n` }) &&
+        shortened.status === 200 &&
+        readFileSync(instructionsPath, "utf8") === file.text,
+      [savedLong.status, editedLong.status, readLong.status, summary(shortened)],
     );
     const missing = await call("POST", AGENT_INSTRUCTIONS_ROUTES.read, {
       token: adaToken,

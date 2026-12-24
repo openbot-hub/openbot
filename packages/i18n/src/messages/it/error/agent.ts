@@ -54,6 +54,7 @@ export const messages = {
   "error.agent.gone": "L’agente non esiste più.",
   "error.agent.instructionsTooLarge":
     "Il file delle istruzioni è troppo grande per aprirlo qui. Accorcialo in un editor di testo.",
+  "error.agent.instructionsTooLargeToSave": "Le istruzioni sono troppo lunghe per salvarle qui. Accorciale.",
   "error.agent.instructionsOutside":
     "Il file delle istruzioni rimanda a una posizione fuori dallo spazio di lavoro dell'agente, quindi OpenBot non lo apre.",
   "error.agent.instructionsReadFailed": "Impossibile leggere il file delle istruzioni.",

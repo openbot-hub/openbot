@@ -841,6 +841,8 @@ export const messages = {
   "mobile.agent.instructionsFile.title": "File instruksi",
   "mobile.agent.instructionsFile.placeholder": "Aturan yang selalu diikuti agen ini",
   "mobile.agent.instructionsFile.footer": "Agen membaca file ini di setiap sesi. Agen juga dapat mengubahnya.",
+  "mobile.agent.instructionsFile.long":
+    "{length} karakter. Agen selalu menerima {limit} karakter pertama dan dapat membuka file untuk membaca sisanya. Letakkan aturan terpenting di awal.",
   "mobile.agent.instructionsFile.changed":
     "Agen mengubah instruksinya saat Anda mengedit. Simpan lagi untuk mengganti versi agen.",
   "mobile.agent.instructionsFile.saveFailed": "Gagal menyimpan file instruksi.",

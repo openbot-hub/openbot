@@ -28,6 +28,7 @@ const FOLDER = "/Users/alex/OpenBot/Agents/Chief";
 function storyCalls(fileName: AgentInstructionFileName, text: string): AgentInstructionsCalls {
   let file: AgentInstructionsFile = { fileName, exists: text !== "", text };
   return {
+    longText: true,
     read: async () => file,
     save: async (_agentId, next) => {
       file = { fileName, exists: true, text: next };
@@ -71,4 +72,5 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const ClaudeFile: Story = { args: { fileName: "CLAUDE.md" } };
 export const Empty: Story = { args: { text: "" } };
+export const Long: Story = { args: { text: RULES.repeat(120) } };
 export const Wide: Story = { args: { width: 640 } };

@@ -7,6 +7,7 @@ import {
   type TeamRealtimeEvent,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
+import { AGENT_INSTRUCTIONS_LONG_ROUTES } from "@openbot/contracts/team-protocol/agent-instructions-long-v1";
 import { AGENT_INSTRUCTIONS_ROUTES } from "@openbot/contracts/team-protocol/agent-instructions-v1";
 import { AGENT_MEMORIES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-memories-v1";
 import { AGENT_MEMORY_ARCHIVE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-memory-archive-v1";
@@ -112,16 +113,20 @@ export function webChannelFoldersApi(request: () => TeamApiRequest): ChannelFold
   };
 }
 
-export function webAgentInstructionsApi(request: () => TeamApiRequest): AgentInstructionsApi {
+export function webAgentInstructionsApi(
+  request: () => TeamApiRequest,
+  savesLongText: () => boolean,
+): AgentInstructionsApi {
   return {
     readAgentInstructions: (agentId) =>
       request()("POST", AGENT_INSTRUCTIONS_ROUTES.read, decodeAgentInstructionsFileFromMain, { agentId }),
     saveAgentInstructions: ({ agentId, text, expected }) =>
-      request()("POST", AGENT_INSTRUCTIONS_ROUTES.save, decodeAgentInstructionsFileFromMain, {
-        agentId,
-        text,
-        expected,
-      }),
+      request()(
+        "POST",
+        savesLongText() ? AGENT_INSTRUCTIONS_LONG_ROUTES.save : AGENT_INSTRUCTIONS_ROUTES.save,
+        decodeAgentInstructionsFileFromMain,
+        { agentId, text, expected },
+      ),
   };
 }
 

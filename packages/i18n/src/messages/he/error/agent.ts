@@ -47,6 +47,7 @@ export const messages = {
   "error.agent.promptAnswersTooLong": "תשובות ההנחיה ארוכות מדי.",
   "error.agent.gone": "הסוכן הזה כבר לא קיים.",
   "error.agent.instructionsTooLarge": "קובץ ההנחיות גדול מדי לפתיחה כאן. יש לקצר אותו בעורך טקסט.",
+  "error.agent.instructionsTooLargeToSave": "ההנחיות ארוכות מדי לשמירה כאן. יש לקצר אותן.",
   "error.agent.instructionsOutside":
     "קובץ ההנחיות מקשר למקום מחוץ לסביבת העבודה של הסוכן, ולכן OpenBot אינו פותח אותו.",
   "error.agent.instructionsReadFailed": "לא ניתן לקרוא את קובץ ההנחיות.",

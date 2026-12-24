@@ -822,6 +822,8 @@ export const messages = {
   "mobile.agent.instructionsFile.title": "指令文件",
   "mobile.agent.instructionsFile.placeholder": "此智能体始终遵循的规则",
   "mobile.agent.instructionsFile.footer": "智能体在每次会话中读取此文件。智能体也可以更改它。",
+  "mobile.agent.instructionsFile.long":
+    "{length} 个字符。智能体始终会收到前 {limit} 个字符，其余内容可以打开文件阅读。请把最重要的规则放在最前面。",
   "mobile.agent.instructionsFile.changed": "你编辑时智能体更改了它的指令。再次保存即可替换它的版本。",
   "mobile.agent.instructionsFile.saveFailed": "无法保存指令文件。",
   "mobile.agent.instructionsFile.readFailed": "无法读取指令文件。",

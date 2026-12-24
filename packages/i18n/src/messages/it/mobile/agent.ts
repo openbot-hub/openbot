@@ -884,6 +884,8 @@ export const messages = {
   "mobile.agent.instructionsFile.title": "File delle istruzioni",
   "mobile.agent.instructionsFile.placeholder": "Regole che questo agente segue sempre",
   "mobile.agent.instructionsFile.footer": "L’agente legge questo file in ogni sessione. Può anche modificarlo.",
+  "mobile.agent.instructionsFile.long":
+    "{length} caratteri. L’agente riceve sempre i primi {limit} e può aprire il file per leggere il resto. Metti all’inizio le regole più importanti.",
   "mobile.agent.instructionsFile.changed":
     "L’agente ha modificato le sue istruzioni mentre le modificavi. Salva di nuovo per sostituire la sua versione.",
   "mobile.agent.instructionsFile.saveFailed": "Impossibile salvare il file delle istruzioni.",

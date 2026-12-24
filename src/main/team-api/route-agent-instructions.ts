@@ -1,5 +1,9 @@
 import { parseSaveAgentInstructionsInput } from "@openbot/contracts/ipc";
 import {
+  AGENT_INSTRUCTIONS_LONG_CAPABILITY,
+  AGENT_INSTRUCTIONS_LONG_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-instructions-long-v1";
+import {
   AGENT_INSTRUCTIONS_CAPABILITY,
   AGENT_INSTRUCTIONS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-instructions-v1";
@@ -16,13 +20,19 @@ export async function routeAgentInstructions(
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, member, request, json } = context;
+  const savesLongText = url.pathname === AGENT_INSTRUCTIONS_LONG_ROUTES.save;
   if (
     method !== "POST" ||
-    (url.pathname !== AGENT_INSTRUCTIONS_ROUTES.read && url.pathname !== AGENT_INSTRUCTIONS_ROUTES.save)
+    (url.pathname !== AGENT_INSTRUCTIONS_ROUTES.read &&
+      url.pathname !== AGENT_INSTRUCTIONS_ROUTES.save &&
+      !savesLongText)
   )
     return "unmatched";
   const instructions = admin?.instructions;
-  if (!instructions || !capabilities.has(AGENT_INSTRUCTIONS_CAPABILITY))
+  if (
+    !instructions ||
+    !capabilities.has(savesLongText ? AGENT_INSTRUCTIONS_LONG_CAPABILITY : AGENT_INSTRUCTIONS_CAPABILITY)
+  )
     throw new HttpError(400, sourceText("error.team.agentInstructionsUnsupported"));
   requireAdmin(member);
   const body = await readJson(request);

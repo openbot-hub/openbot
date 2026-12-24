@@ -47,6 +47,7 @@ export const messages = {
   "error.agent.promptAnswersTooLong": "الإجابات على المطالبة طويلة جدًا.",
   "error.agent.gone": "لم يعد هذا الوكيل موجودًا.",
   "error.agent.instructionsTooLarge": "ملف التعليمات أكبر من أن يُفتح هنا. اختصره في محرر نصوص.",
+  "error.agent.instructionsTooLargeToSave": "التعليمات أطول من أن تُحفظ هنا. اختصرها.",
   "error.agent.instructionsOutside": "يرتبط ملف التعليمات بمكان خارج مساحة العمل للوكيل، لذا لا يفتحه OpenBot.",
   "error.agent.instructionsReadFailed": "تعذّرت قراءة ملف التعليمات.",
   "error.agent.instructionsSaveFailed": "تعذّر حفظ ملف التعليمات.",

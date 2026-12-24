@@ -861,6 +861,8 @@ export const messages = {
   "mobile.agent.instructionsFile.title": "Instructiebestand",
   "mobile.agent.instructionsFile.placeholder": "Regels die deze agent altijd volgt",
   "mobile.agent.instructionsFile.footer": "De agent leest dit bestand in elke sessie. De agent kan het ook wijzigen.",
+  "mobile.agent.instructionsFile.long":
+    "{length} tekens. De agent krijgt altijd de eerste {limit} en kan het bestand openen voor de rest. Zet de belangrijkste regels bovenaan.",
   "mobile.agent.instructionsFile.changed":
     "De agent heeft zijn instructies gewijzigd terwijl jij ze bewerkte. Sla opnieuw op om zijn versie te vervangen.",
   "mobile.agent.instructionsFile.saveFailed": "Kan het instructiebestand niet opslaan.",

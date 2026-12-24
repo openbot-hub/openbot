@@ -807,6 +807,8 @@ export const messages = {
   "mobile.agent.instructionsFile.title": "ไฟล์คำสั่ง",
   "mobile.agent.instructionsFile.placeholder": "กฎที่เอเจนต์นี้ทำตามเสมอ",
   "mobile.agent.instructionsFile.footer": "เอเจนต์อ่านไฟล์นี้ในทุกเซสชัน และเอเจนต์เปลี่ยนไฟล์นี้ได้ด้วย",
+  "mobile.agent.instructionsFile.long":
+    "{length} อักขระ เอเจนต์จะได้รับ {limit} อักขระแรกเสมอ และเปิดไฟล์เพื่ออ่านส่วนที่เหลือได้ ให้ใส่กฎที่สำคัญที่สุดไว้ก่อน",
   "mobile.agent.instructionsFile.changed": "เอเจนต์เปลี่ยนคำสั่งของตนระหว่างที่คุณแก้ไข บันทึกอีกครั้งเพื่อแทนที่เวอร์ชันของเอเจนต์",
   "mobile.agent.instructionsFile.saveFailed": "บันทึกไฟล์คำสั่งไม่สำเร็จ",
   "mobile.agent.instructionsFile.readFailed": "อ่านไฟล์คำสั่งไม่สำเร็จ",

@@ -133,6 +133,8 @@ export const messages = {
   "agentSettings.instructionsLabel": "助手的指令",
   "agentSettings.instructionsEdit": "編輯指令",
   "agentSettings.instructionsChangedWhileEditing": "你編輯時，代理更改了它的指令。再次儲存即可替換它的版本。",
+  "agentSettings.instructionsLong":
+    "{length} 個字元。智慧體始終會收到前 {limit} 個字元，其餘內容可以開啟檔案閱讀。請把最重要的規則放在最前面。",
   "agentSettings.instructionsPlaceholder": "此助手始終遵循的規則",
   "agentSettings.avatar.edit": "修改助手頭像",
   "agentSettings.avatar.editor": "頭像編輯",

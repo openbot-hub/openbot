@@ -133,6 +133,8 @@ export const messages = {
   "agentSettings.instructionsLabel": "คำสั่งของเอเจนต์",
   "agentSettings.instructionsEdit": "แก้ไขคำสั่ง",
   "agentSettings.instructionsChangedWhileEditing": "เอเจนต์เปลี่ยนคำสั่งของตนขณะที่คุณแก้ไขอยู่ บันทึกอีกครั้งเพื่อแทนที่เวอร์ชันของเอเจนต์",
+  "agentSettings.instructionsLong":
+    "{length} อักขระ เอเจนต์จะได้รับ {limit} อักขระแรกเสมอ และเปิดไฟล์เพื่ออ่านส่วนที่เหลือได้ ให้ใส่กฎที่สำคัญที่สุดไว้ก่อน",
   "agentSettings.instructionsPlaceholder": "กฎที่เอเจนต์นี้ทำตามเสมอ",
   "agentSettings.avatar.edit": "แก้ไขรูปโปรไฟล์เอเจนต์",
   "agentSettings.avatar.editor": "ตัวแก้ไขรูปโปรไฟล์",

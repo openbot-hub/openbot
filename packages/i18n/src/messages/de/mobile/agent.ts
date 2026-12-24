@@ -867,6 +867,8 @@ export const messages = {
   "mobile.agent.instructionsFile.title": "Anweisungsdatei",
   "mobile.agent.instructionsFile.placeholder": "Regeln, die dieser Agent immer befolgt",
   "mobile.agent.instructionsFile.footer": "Der Agent liest diese Datei in jeder Sitzung. Er kann sie auch ändern.",
+  "mobile.agent.instructionsFile.long":
+    "{length} Zeichen. Der Agent erhält immer die ersten {limit} und kann für den Rest die Datei öffnen. Setze die wichtigsten Regeln an den Anfang.",
   "mobile.agent.instructionsFile.changed":
     "Der Agent hat seine Anweisungen geändert, während du sie bearbeitet hast. Speichere erneut, um seine Version zu ersetzen.",
   "mobile.agent.instructionsFile.saveFailed": "Die Anweisungsdatei konnte nicht gespeichert werden.",

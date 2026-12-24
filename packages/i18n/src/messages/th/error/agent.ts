@@ -46,6 +46,7 @@ export const messages = {
   "error.agent.promptAnswersTooLong": "คำตอบของพรอมต์ยาวเกินไป",
   "error.agent.gone": "เอเจนต์นี้ไม่มีอยู่แล้ว",
   "error.agent.instructionsTooLarge": "ไฟล์คำสั่งใหญ่เกินกว่าจะเปิดที่นี่ได้ ย่อให้สั้นลงในโปรแกรมแก้ไขข้อความ",
+  "error.agent.instructionsTooLargeToSave": "คำสั่งยาวเกินกว่าจะบันทึกที่นี่ได้ โปรดย่อให้สั้นลง",
   "error.agent.instructionsOutside": "ไฟล์คำสั่งลิงก์ไปยังตำแหน่งนอกเวิร์กสเปซของเอเจนต์ OpenBot จึงไม่เปิดไฟล์นี้",
   "error.agent.instructionsReadFailed": "อ่านไฟล์คำสั่งไม่สำเร็จ",
   "error.agent.instructionsSaveFailed": "บันทึกไฟล์คำสั่งไม่สำเร็จ",

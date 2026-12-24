@@ -868,6 +868,8 @@ export const messages = {
   "mobile.agent.instructionsFile.title": "Talimat dosyası",
   "mobile.agent.instructionsFile.placeholder": "Bu ajanın her zaman uyduğu kurallar",
   "mobile.agent.instructionsFile.footer": "Ajan bu dosyayı her oturumda okur. Ajan dosyayı değiştirebilir de.",
+  "mobile.agent.instructionsFile.long":
+    "{length} karakter. Ajan her zaman ilk {limit} karakteri alır ve kalanı için dosyayı açabilir. En önemli kuralları başa koy.",
   "mobile.agent.instructionsFile.changed":
     "Siz düzenlerken ajan talimatlarını değiştirdi. Onun sürümünü değiştirmek için yeniden kaydedin.",
   "mobile.agent.instructionsFile.saveFailed": "Talimat dosyası kaydedilemedi.",
