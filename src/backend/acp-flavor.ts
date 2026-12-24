@@ -630,7 +630,7 @@ const HERMES_TIMED_OUT = /^timed out\b/iu;
 
 function hermesInternalDetail(error: unknown): string | null {
   if (!(error instanceof RequestError) || error.code !== -32603) return null;
-  if (error.data == null) return "";
+  if (error.data == null) return error.message === "Internal error" ? "" : null;
   return isRecord(error.data) && typeof error.data.details === "string" ? error.data.details.trim() : null;
 }
 

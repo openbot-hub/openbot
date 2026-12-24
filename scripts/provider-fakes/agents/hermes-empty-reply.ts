@@ -1,4 +1,4 @@
-import { logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpError, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const EMPTY_REPLY =
   "scripted didn't produce a reply this time, even after retries. Send `continue` to try again, or switch models with /model.";
@@ -109,6 +109,24 @@ const BLOCK_REPLIES: Readonly<Record<string, readonly string[]>> = {
   BLOCK_INDENTED: ["    bun install", `\n\n${CODE_BLOCK}\n\n    bun install`],
 };
 
+const internalError = (details: string): AcpError => ({ code: -32603, message: "Internal error", data: { details } });
+const REFUSALS = new Map<string, AcpError>([
+  ["STARTING", internalError("Gateway starting: deadline")],
+  ["DRAINING", internalError("Gateway draining: update_paused")],
+  ["TIMED_OUT", internalError("timed out")],
+  ["NO_DATA", { code: -32603, message: "Internal error" }],
+  ["INACCESSIBLE", internalError("Gateway inaccessible: authorization")],
+  [
+    "LOST_TURN",
+    {
+      code: -32603,
+      message:
+        "Reasoning effort changes wait for the lost turn: a turn in this session was lost when the gateway restarted (nothing was submitted). Send `/discard lost-1` here, then continue.",
+    },
+  ],
+]);
+const refusalIn = (text: string) => REFUSALS.get(/\bREFUSE-(\w+)/u.exec(text)?.[1] ?? "");
+
 let sessions = 0;
 serveFakeAcpAgent(
   {
@@ -119,6 +137,11 @@ serveFakeAcpAgent(
         agentCapabilities: { loadSession: true },
       }),
     "session/new": (request, peer) => {
+      const refusal = refusalIn(request.params.cwd ?? "");
+      if (refusal) {
+        peer.fail(request, refusal);
+        return;
+      }
       sessions += 1;
       peer.reply(request, {
         sessionId: `s-${process.pid}-${sessions}`,
@@ -132,6 +155,11 @@ serveFakeAcpAgent(
         .map((block) => block.text ?? "")
         .join(" ")
         .split(/\s+/u);
+      const refusal = refusalIn(words.join(" "));
+      if (refusal) {
+        peer.fail(request, refusal);
+        return;
+      }
       const legacy = words.find((word) => word.startsWith("LEGACY:"))?.slice(7);
       if (legacy) {
         const reply = LEGACY_REPLIES.get(legacy);
