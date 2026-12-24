@@ -426,24 +426,26 @@ function certificateLoadFailure(failure: BrowserOperationError): BrowserOperatio
 const PROXY_SIGN_IN_ANSWERS = 8;
 const PAGE_PART_PROXY_NOTE_INTERVAL = 19;
 
+const PROXY_NOT_REACHED_ERROR = "net::ERR_PROXY_CONNECTION_FAILED";
+
 function pagePartProxyNote(cause: string, action: string): string {
-  return `A part of this page, such as a script, a picture or a frame, did not load because ${cause}. The page can stay incomplete or stop on a loading screen. OpenBot has no ad blocker, so that is not the cause. ${action}`;
+  return `A part of this page, such as a script, a picture or a frame, did not load because ${cause}. If the page works, ignore this. If the page stays incomplete or on a loading screen, tell the user to ${action}. OpenBot has no ad blocker.`;
 }
 
 const PAGE_PART_SYSTEM_PROXY_NOTE = pagePartProxyNote(
-  "the proxy in the settings of the computer that runs OpenBot does not answer or refused the connection",
-  "Tell the user to check the proxy settings of that computer and any VPN or proxy app on it.",
+  "the proxy in the settings of the computer that runs OpenBot does not answer",
+  "check the proxy settings of that computer and any VPN or proxy app on it",
 );
 
 const PAGE_PART_COMPUTER_PROXY_NOTE = pagePartProxyNote(
-  "the computer that this browser profile sends its traffic through does not answer",
-  "Tell the user to check that this computer is on and that OpenBot runs on it.",
+  "the computer that this browser profile sends its traffic through is offline",
+  "check that this computer is on and that OpenBot runs on it",
 );
 
 function pagePartProfileProxyNote(host: string): string {
   return pagePartProxyNote(
-    `the proxy ${host} of this browser profile does not answer, refused the connection or refused the sign-in`,
-    "Tell the user to check this proxy, or to select a browser profile with no proxy in the agent settings.",
+    `the proxy ${host} of this browser profile does not answer`,
+    "check this proxy, or to select a browser profile with no proxy in the agent settings",
   );
 }
 
@@ -4708,19 +4710,24 @@ export class BrowserHost {
       this.#pagePartProxyNotes.set(tab, { ...current, errorsSinceNote });
       return;
     }
-    const note = this.#pagePartProxyNote(tab, url);
+    if (!this.#proxyDoesNotAnswer(tab, error)) return;
+    const note = this.#pagePartProxyNote(tab);
     if (note === null) return;
     this.#pagePartProxyNotes.set(tab, { ...current, errorsSinceNote: 0 });
     tab.diagnostics.add({ kind: "network", level: "error", message: `${note} (${error})`, ...diagnosticUrlField(url) });
   }
 
-  #pagePartProxyNote(tab: BrowserHostTab, url: string): string | null {
+  #proxyDoesNotAnswer(tab: BrowserHostTab, error: string): boolean {
+    const proxy = this.#tabProxy(tab);
+    if (proxy?.kind === "computer") return !this.#computerOnline(proxy.memberId);
+    const relay = this.#tabRelay(tab);
+    return relay === null ? error === PROXY_NOT_REACHED_ERROR : !relay.proxyReached();
+  }
+
+  #pagePartProxyNote(tab: BrowserHostTab): string | null {
     const proxy = this.#tabProxy(tab);
     if (proxy === null) return this.#usesComputerProxySettings(tab) ? PAGE_PART_SYSTEM_PROXY_NOTE : null;
-    if (proxy.kind === "address") return pagePartProfileProxyNote(proxy.host);
-    const siteOrAddressRefused =
-      this.#siteRefusal(tab, url) !== null || this.#tabRelay(tab)?.exitFailure() === "address";
-    return siteOrAddressRefused ? null : PAGE_PART_COMPUTER_PROXY_NOTE;
+    return proxy.kind === "address" ? pagePartProfileProxyNote(proxy.host) : PAGE_PART_COMPUTER_PROXY_NOTE;
   }
 
   #computerFailureText(tab: BrowserHostTab, memberId: string, url: string): string {
