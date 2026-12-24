@@ -443,10 +443,9 @@ try {
   };
 
   const joinTurn = async (agentId: string, deliveryId: string, expectedTurnId: string) => {
-    for (;;) {
-      const { activeTurnId } = await runCauseEffect(agents.readConversation(agentId));
-      if (activeTurnId === expectedTurnId) break;
-      await waitFor("the app to run the turn", () => mailbox.findDeliveriesByTurn(agentId, expectedTurnId).length > 0);
+    const deadline = Date.now() + 20_000;
+    while ((await runCauseEffect(agents.readConversation(agentId))).activeTurnId !== expectedTurnId) {
+      if (Date.now() > deadline) throw new Error(`Timed out waiting for the app to run ${expectedTurnId}.`);
       await new Promise((done) => setTimeout(done, 25));
     }
     await runCauseEffect(agents.steerQueuedMessage({ agentId, deliveryId, expectedTurnId }));
