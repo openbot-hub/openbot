@@ -9199,14 +9199,14 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     featured: false,
     apps: [
       {
-        id: "app-elia-mcp",
+        id: "app-openbot-elia",
         name: "Elia",
         description: "Elia model presets: list models, chat completions and responses. Uses an Elia API key.",
         server: {
           name: "elia",
           transport: "stdio",
           command: "npx",
-          args: ["-y", "elia-mcp@0.1.0"],
+          args: ["-y", "openbot-elia@0.1.0"],
           auth: [
             {
               id: "elia-key",

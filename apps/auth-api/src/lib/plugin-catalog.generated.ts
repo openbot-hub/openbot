@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "53636e19d47657c055a2b1ba081dcdec157e58de86facc1a00f0decc1a4219f3",
+  catalogSha256: "cc1a4af65e23455df54ddd76a02daf10953416dec0e8a5892033e08b4f3f0a31",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1638,7 +1638,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       slug: "elia",
       version: "0.1.0",
       featured: false,
-      detailSha256: "a12e14e5c017713c1647afb13d1b7ba8a88b08fdcf08a62ab2ea50678e4f13c2",
+      detailSha256: "288d210f90ced9b9c6a0266e89c62b990b6df92f2137402ab7573ddac2bee6d1",
     },
   ],
 };
@@ -11423,7 +11423,7 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     ],
     apps: [
       {
-        id: "app-elia-mcp",
+        id: "app-openbot-elia",
         name: "Elia",
         description: "Elia model presets: list models, chat completions and responses. Uses an Elia API key.",
         iconUrl: "https://elia.run/logos/elia-mark.png",
@@ -11431,7 +11431,7 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
           name: "elia",
           transport: "stdio",
           command: "npx",
-          args: ["-y", "elia-mcp@0.1.0"],
+          args: ["-y", "openbot-elia@0.1.0"],
           auth: [
             {
               id: "elia-key",
