@@ -3434,6 +3434,21 @@ try {
           );
           assert.deepEqual(await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]), [], "It does not switch.");
 
+          const pinnedAccount = pinned === "own" ? DEFAULT_PROVIDER_ACCOUNT_ID : added.id;
+          await runCauseEffect(accounts.setPool("codex", { leftOut: [pinnedAccount] }));
+          if (pinned === "own") used(10, 95);
+          else used(95, 10);
+          await readAgain("early-pool-left-out-read");
+          const leftOut = await work("early-pool-left-out");
+          assert.equal(leftOut.provider, "codex", "The agent stays on a pinned account that the pool leaves out.");
+          assert.equal(
+            leftOut.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID,
+            pinnedAccount,
+            "It keeps the account.",
+          );
+          assert.deepEqual(await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["usage-limit"]), [], "It does not switch.");
+          await runCauseEffect(accounts.setPool("codex", { leftOut: [] }));
+
           if (pinned === "own") used(92, 95);
           else used(95, 92);
           await readAgain("early-pool-low");

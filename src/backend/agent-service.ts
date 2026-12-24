@@ -6307,13 +6307,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #usageAccounts(agent: AgentSummary, choice: AgentModelChoice): AgentModelChoice[] {
     const members = this.#pooled(choice) ? this.#readyPoolMembers(choice.provider, choice.model, agent.id) : [];
-    return members.length === 0
-      ? [choice]
-      : members.map(({ accountId }) => ({
-          provider: choice.provider,
-          model: choice.model,
-          providerAccountId: accountId,
-        }));
+    const accounts = members.map(({ accountId }) => ({
+      provider: choice.provider,
+      model: choice.model,
+      providerAccountId: accountId,
+    }));
+    return accounts.length === 0 || this.#keepsPinnedAccount(agent, choice) ? [...accounts, choice] : accounts;
   }
 
   #sharesUsageAccounts(left: AgentModelChoice, right: AgentModelChoice): boolean {
@@ -6534,8 +6533,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#pooled(agentModelChoice(agent)) && !this.#keepsPinnedAccount(agent);
   }
 
-  #keepsPinnedAccount(agent: AgentSummary): boolean {
-    const choice = agentModelChoice(agent);
+  #keepsPinnedAccount(agent: AgentSummary, choice = agentModelChoice(agent)): boolean {
     return (
       agent.pinnedAccountId === (choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) &&
       this.#usageLimitReady(choice, agent.id)
