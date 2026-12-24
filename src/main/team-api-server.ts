@@ -591,6 +591,7 @@ import { WATCH_RELAY_TEAM_CAPABILITY } from "@openbot/contracts/team-protocol/wa
 import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-agent-connector-v1";
 import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
+import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
 import { WORKFLOW_BUILDER_CAPABILITY } from "@openbot/contracts/team-protocol/workflow-builder-v1";
 import {
   WORKFLOW_PRESENCE_CAPABILITY,
@@ -867,6 +868,7 @@ import { routeWhatsAppEveryMessage } from "./team-api/route-whatsapp-every-messa
 import { routeWhatsAppFailureNotices } from "./team-api/route-whatsapp-failure-notices";
 import { routeWhatsAppReadOnly } from "./team-api/route-whatsapp-read-only";
 import { routeWhatsAppStatusReactions } from "./team-api/route-whatsapp-status-reactions";
+import { routeWhatsAppUnlink } from "./team-api/route-whatsapp-unlink";
 import { routeWhatsAppWorkingMessage } from "./team-api/route-whatsapp-working-message";
 import { routeWorkflowBuilder } from "./team-api/route-workflow-builder";
 import { routeWorkflowFolders } from "./team-api/route-workflow-folders";
@@ -1915,6 +1917,7 @@ export class TeamApiServer {
       if ((await routeConnectors(context, this.#options.connectors)) === "handled") return;
       if ((await routeDiscordAccess(context, this.#options.connectors)) === "handled") return;
       if ((await routeWhatsAppConnector(context, this.#options.connectors)) === "handled") return;
+      if ((await routeWhatsAppUnlink(context, this.#options.connectors)) === "handled") return;
       if ((await routeMessagingStatus(context, this.#options.connectors)) === "handled") return;
       if ((await routeWhatsAppWorkingMessage(context, this.#options.connectors)) === "handled") return;
       if ((await routeWhatsAppStatusReactions(context, this.#options.connectors)) === "handled") return;
@@ -4285,6 +4288,7 @@ export class TeamApiServer {
         if (capability === CONNECTORS_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === DISCORD_ACCESS_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_CONNECTOR_CAPABILITY) return this.#options.connectors !== undefined;
+        if (capability === WHATSAPP_UNLINK_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === MESSAGING_STATUS_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_WORKING_MESSAGE_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_STATUS_REACTIONS_CAPABILITY) return this.#options.connectors !== undefined;

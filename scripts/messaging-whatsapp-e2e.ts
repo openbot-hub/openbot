@@ -75,10 +75,15 @@ import { parseStartWhatsAppLinkInput, parseWhatsAppSenderInput } from "../src/ma
 import { decodeWhatsAppOverviewReply } from "../src/preload/messaging-decoding";
 
 const reactionsOnly = process.argv.includes("--reactions-only");
+const unlinkOnly = process.argv.includes("--unlink-only");
 const OUT = resolve(
   import.meta.dirname,
   "../.openbot-build",
-  reactionsOnly ? "messaging-whatsapp-reactions-e2e" : "messaging-whatsapp-e2e",
+  reactionsOnly
+    ? "messaging-whatsapp-reactions-e2e"
+    : unlinkOnly
+      ? "messaging-whatsapp-unlink-e2e"
+      : "messaging-whatsapp-e2e",
 );
 const REPORT = join(OUT, "report.json");
 const root = await mkdtemp(join(tmpdir(), "openbot-whatsapp-e2e-"));
@@ -236,8 +241,8 @@ class FakeSocket implements WhatsAppSocket {
     } else this.emit("connection.update", { qr: `2@fake-qr-${this.#phone.sockets.length}` });
   }
 
-  scan(): void {
-    this.emit("creds.update", { me: { id: `${OWNER}:5@s.whatsapp.net`, lid: `${OWNER_LID}:5@lid`, name: "Ana" } });
+  scan(number = OWNER, lid = OWNER_LID): void {
+    this.emit("creds.update", { me: { id: `${number}:5@s.whatsapp.net`, lid: `${lid}:5@lid`, name: "Ana" } });
     this.close(515);
   }
 
@@ -5149,6 +5154,89 @@ process.on("unhandledRejection", (error) => {
   unhandled.push(error instanceof Error ? error.message : String(error));
 });
 
+async function checkKeptOrchestrator(): Promise<void> {
+  await boot(async ({ agents, messaging }) => {
+    const second = "48600100999";
+    const numbers = () => messaging.whatsappOverview().connections;
+    const link = async (number: string, lid: string) => {
+      await runCauseEffect(messaging.startWhatsAppLink(parseStartWhatsAppLinkInput({ method: "qr", ownNumber: true })));
+      await linkState(messaging, (state) => state.qr !== null, "a QR code");
+      phone.current().scan(number, lid);
+      await linkState(messaging, (state) => state.status === "linked", "the link");
+      return until(
+        () => numbers().find((entry) => entry.workspaceId === number && entry.state === "connected"),
+        "connected",
+      );
+    };
+    await step("unlink: the last number goes, and the busy orchestrator stays with its data (#10993)", async () => {
+      await link(OWNER, OWNER_LID);
+      const { agentId } = await runCauseEffect(messaging.addWhatsAppOrchestrator({}));
+      const agent = () => agents.listAgents().find((entry) => entry.id === agentId);
+      const workspace = agent()?.workspacePath;
+      assert.ok(workspace, "The orchestrator has no workspace.");
+      const rules = join(workspace, "AGENTS.md");
+      writeFileSync(rules, "Answer in Portuguese.\n");
+      agents.createMemory({ agentId, text: "The owner is Ana." });
+      agents.createRoutine({
+        agentId,
+        name: "Bulletin",
+        instruction: "Write the morning bulletin.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+      });
+      const request = message({ chat: OWNER_JID, fromMe: true, text: "Plan my day." });
+      phone.current().receive([request]);
+      const conversation = await until(
+        () => agents.messaging.store.links(agentId).find((entry) => entry.platformChannelId === OWNER_JID),
+        "the conversation of the orchestrator",
+      );
+      const data = () => ({
+        rules: readFileSync(rules, "utf8"),
+        memories: agents.listMemories(agentId).map((memory) => memory.text),
+        routines: agents.listRoutines(agentId).map((routine) => routine.name),
+        conversation: agents.messaging.store.links(agentId).some((entry) => entry.linkId === conversation.linkId),
+      });
+      const before = data();
+      assert.ok(before.memories.includes("The owner is Ana.") && before.routines.includes("Bulletin"));
+      const file = storeFile(agents);
+      const logouts = phone.logouts;
+      await assert.rejects(runCauseEffect(messaging.disconnectWhatsAppNumber(OWNER)));
+      assert.equal(numbers().length, 1, "The refused disconnect of a busy orchestrator removed the number.");
+
+      await runCauseEffect(messaging.disconnectWhatsAppNumber(OWNER, true));
+      assert.equal(phone.logouts, logouts + 1, "The device was not logged out.");
+      assert.equal(existsSync(file), false, "The keys stayed on disk.");
+      assert.equal(numbers().length, 0, "The number stayed.");
+      assert.deepEqual(data(), before, "The unlink changed the orchestrator.");
+
+      const same = await link(OWNER, OWNER_LID);
+      assert.equal(same.orchestratorAgentId, agentId, "The same number did not get its orchestrator back.");
+      await runCauseEffect(messaging.disconnectWhatsAppNumber(OWNER, true));
+
+      const other = await link(second, "777999");
+      assert.equal(other.orchestratorAgentId, agentId, "Another number did not get the kept orchestrator.");
+      assert.equal((await runCauseEffect(messaging.addWhatsAppOrchestrator({}))).agentId, agentId);
+      assert.equal(agents.listAgents().filter((entry) => entry.name === "WhatsApp Orchestrator").length, 1);
+      assert.deepEqual(data(), before, "A new link changed the orchestrator.");
+      await runCauseEffect(messaging.disconnectWhatsAppNumber(second, true));
+
+      await runCauseEffect(agents.messaging.stop(conversation.linkId, OWNER));
+      await runCauseEffect(agents.deleteAgent(agentId));
+      assert.equal(agent(), undefined, "The user cannot delete the orchestrator with no number linked.");
+      return { kept: before, sameNumber: true, otherNumber: true, deletable: true };
+    });
+
+    await step("disconnect of an older client: the last number still deletes the orchestrator", async () => {
+      await link(OWNER, OWNER_LID);
+      const { agentId } = await runCauseEffect(messaging.addWhatsAppOrchestrator({}));
+      await runCauseEffect(messaging.disconnectWhatsAppNumber(OWNER));
+      assert.ok(!agents.listAgents().some((entry) => entry.id === agentId), "The orchestrator stayed.");
+      return { deleted: true };
+    });
+  });
+}
+
 async function checkConnectFailures(): Promise<void> {
   const linkedStore = (name: string) => {
     const store = WhatsAppAuthStore.open({ path: join(root, name), key: newStoreKey() });
@@ -5209,8 +5297,11 @@ async function checkConnectFailures(): Promise<void> {
 }
 
 try {
-  await checkConnectFailures();
-  await run();
+  if (!unlinkOnly) {
+    await checkConnectFailures();
+    await run();
+  }
+  await checkKeptOrchestrator();
   assert.deepEqual(unhandled, []);
   report.passed = true;
 } finally {

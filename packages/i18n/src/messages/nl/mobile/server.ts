@@ -1213,6 +1213,8 @@ export const messages = {
     "OpenBot logt uit bij WhatsApp op {number}. Als OpenBot uit stond, verwijder het apparaat dan ook in WhatsApp > Gekoppelde apparaten.",
   "mobile.server.connectors.whatsapp.disconnectEffect": "Mensen kunnen je agents niet meer bereiken via {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "De gesprekken en de WhatsApp Orchestrator blijven in OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "De gesprekken en de WhatsApp Orchestrator blijven in OpenBot. Je kunt de agent verwijderen als je hem niet meer nodig hebt.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Dit is het laatste nummer, dus de WhatsApp Orchestrator en zijn gesprekken worden uit OpenBot verwijderd.",
   "mobile.server.connectors.whatsapp.keep": "Gekoppeld houden",

@@ -1557,6 +1557,8 @@ export const messages = {
     "يسجّل OpenBot الخروج من WhatsApp على {number}. إذا كان OpenBot متوقفًا، فأزل الجهاز أيضًا من WhatsApp > الأجهزة المرتبطة.",
   "mobile.server.connectors.whatsapp.disconnectEffect": "لن يتمكن الأشخاص بعد ذلك من الوصول إلى وكلائك عبر {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "تبقى المحادثات وWhatsApp Orchestrator في OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "تبقى المحادثات وWhatsApp Orchestrator في OpenBot. يمكنك حذف الوكيل إذا لم تعد بحاجة إليه.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "هذا آخر رقم، لذلك يُحذف WhatsApp Orchestrator ومحادثاته من OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "إبقاء الربط",

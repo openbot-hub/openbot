@@ -447,6 +447,7 @@ import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "./whatsapp-every-message-v1";
 import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "./whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "./whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "./whatsapp-status-reactions-v1";
+import { WHATSAPP_UNLINK_CAPABILITY } from "./whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "./whatsapp-working-message-v1";
 import { WORKFLOW_BUILDER_CAPABILITY } from "./workflow-builder-v1";
 import { WORKFLOW_FOLDERS_CAPABILITY } from "./workflow-folders-v1";
@@ -1339,6 +1340,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [HOST_VOICE_LANGUAGE_CAPABILITY, V10],
   [USAGE_REFRESH_CAPABILITY, V10],
   [STORAGE_SHARED_CAPABILITY, V10],
+  [WHATSAPP_UNLINK_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

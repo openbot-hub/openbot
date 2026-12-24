@@ -345,6 +345,7 @@ import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-proto
 import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
+import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-working-message-v1";
 import { WORKFLOWS_CHATS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-chats-v1";
 import { WORKFLOWS_GITHUB_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-github-v1";
@@ -563,6 +564,7 @@ import {
   whatsappConnectorSetWorkingMessage,
   whatsappConnectorStartLink,
   whatsappConnectorStatusReactions,
+  whatsappConnectorUnlink,
   whatsappConnectorWorkingMessages,
 } from "@openbot/team-client/team-admin-requests";
 import {
@@ -1675,15 +1677,27 @@ export function createHostRequestActions({
               : Effect.succeed(null),
           ],
           { concurrency: "unbounded" },
-        ).pipe(Effect.map((settings) => withWhatsAppSettings(...settings))),
+        ).pipe(
+          Effect.map((settings) => ({
+            ...withWhatsAppSettings(...settings),
+            keepsOrchestrator: has(serverId, WHATSAPP_UNLINK_CAPABILITY),
+          })),
+        ),
       );
     },
     startWhatsAppLink: async (input, serverId) =>
       runTeamRequest(whatsappConnectorStartLink(whatsappAdmin(serverId), input)),
     loadWhatsAppLinkState: async (serverId) => runTeamRequest(whatsappConnectorLinkState(whatsappAdmin(serverId))),
     cancelWhatsAppLink: async (serverId) => runTeamRequest(whatsappConnectorCancelLink(whatsappAdmin(serverId))),
-    disconnectWhatsAppNumber: async (input, serverId) =>
-      runTeamRequest(whatsappConnectorDisconnect(whatsappAdmin(serverId), input)),
+    disconnectWhatsAppNumber: async ({ workspaceId, keepOrchestrator }, serverId) =>
+      runTeamRequest(
+        keepOrchestrator
+          ? whatsappConnectorUnlink(
+              capabilityApi(serverId, WHATSAPP_UNLINK_CAPABILITY, "mobile.server.connectors.unsupported"),
+              { workspaceId },
+            )
+          : whatsappConnectorDisconnect(whatsappAdmin(serverId), { workspaceId }),
+      ),
     reconnectWhatsAppNumber: async (input, serverId) =>
       runTeamRequest(whatsappConnectorReconnect(whatsappAdmin(serverId), input)),
     setWhatsAppEnabled: async (input, serverId) =>

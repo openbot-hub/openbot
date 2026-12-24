@@ -575,11 +575,12 @@ export class MessagingService {
   readonly disconnectWhatsAppNumber = Effect.fn("MessagingService.disconnectWhatsAppNumber")(function* (
     this: MessagingService,
     workspaceId: string,
+    keepOrchestrator = false,
   ) {
     const whatsapp = yield* messagingStep(() => this.#requireWhatsApp());
     const runtime = this.#whatsappRuntime;
     const record = yield* messagingStep(() => this.#requireConnection("whatsapp", workspaceId));
-    const orphan = yield* this.#orphanedOrchestrator(record);
+    const orphan = keepOrchestrator ? null : yield* this.#orphanedOrchestrator(record);
     const storeId = this.#credentials.get(record.connectionId)?.storeId;
     const handle = storeId ? runtime?.get(storeId) : null;
     if (handle) yield* handle.session.logout();

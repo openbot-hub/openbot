@@ -1277,6 +1277,8 @@ export const messages = {
     "Personen können deine Agenten nicht mehr über {number} erreichen.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot. Du kannst den Agenten löschen, wenn du ihn nicht mehr brauchst.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Das ist die letzte Nummer, daher werden der WhatsApp-Orchestrator und seine Unterhaltungen aus OpenBot gelöscht.",
   "mobile.server.connectors.whatsapp.keep": "Verknüpft lassen",

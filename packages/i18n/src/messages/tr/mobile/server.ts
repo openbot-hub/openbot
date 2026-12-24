@@ -1233,6 +1233,8 @@ export const messages = {
     "OpenBot {number} üzerinde WhatsApp oturumunu kapatır. OpenBot kapalıysa cihazı WhatsApp > Bağlı cihazlar bölümünden de kaldırın.",
   "mobile.server.connectors.whatsapp.disconnectEffect": "Kişiler artık {number} üzerinden ajanlarınıza ulaşamaz.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "Konuşmalar ve WhatsApp Düzenleyicisi OpenBot'ta kalır.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Konuşmalar ve WhatsApp Düzenleyicisi OpenBot'ta kalır. Artık ihtiyacın yoksa ajanı silebilirsin.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Bu son numara olduğundan WhatsApp Düzenleyicisi ve konuşmaları OpenBot'tan silinir.",
   "mobile.server.connectors.whatsapp.keep": "Bağlı tut",
