@@ -2,7 +2,7 @@ import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contract
 import { Effect, Schema } from "effect";
 import { readLimitedBody } from "../backend/limited-body";
 import type { CustomProviderConfig } from "../backend/opencode-config";
-import { probeModels } from "./model-server-probe";
+import { type ProbeFetch, probeModels } from "./model-server-probe";
 
 const SHOW_BODY_LIMIT = 4 * 1024 * 1024;
 
@@ -26,12 +26,14 @@ function ollamaRoot(baseUrl: string): string | null {
 }
 
 const readJson = Effect.fn("ModelReasoningProbe.readJson")(function* (
+  fetcher: ProbeFetch,
   url: string,
   headers: Headers,
   body: string | null,
 ): Effect.fn.Return<DynamicRecord, ReasoningUnknown> {
   const response = yield* Effect.tryPromise({
-    try: (signal) => fetch(url, { method: body === null ? "GET" : "POST", headers, body, redirect: "manual", signal }),
+    try: (signal) =>
+      fetcher(url, { method: body === null ? "GET" : "POST", headers, body, redirect: "manual", signal }),
     catch: () => new ReasoningUnknown({ unreachable: true }),
   });
   const refused = () => new ReasoningUnknown({ unreachable: false });
@@ -54,16 +56,17 @@ export type ReasoningProbe = (
 ) => Effect.Effect<EndpointEfforts | null | typeof UNREACHABLE>;
 
 const ollamaEfforts = Effect.fn("ModelReasoningProbe.ollamaEfforts")(function* (
+  fetcher: ProbeFetch,
   root: string,
   headers: Headers,
   models: readonly string[],
 ): Effect.fn.Return<EndpointEfforts | null, ReasoningUnknown> {
-  const version = yield* readJson(`${root}/api/version`, headers, null);
+  const version = yield* readJson(fetcher, `${root}/api/version`, headers, null);
   if (!isString(version.version)) return null;
   const found = yield* Effect.forEach(
     models,
     (model) =>
-      readJson(`${root}/api/show`, headers, JSON.stringify({ model })).pipe(
+      readJson(fetcher, `${root}/api/show`, headers, JSON.stringify({ model })).pipe(
         Effect.map((shown) =>
           Array.isArray(shown.capabilities) && !shown.capabilities.includes("thinking") ? [[model, []] as const] : [],
         ),
@@ -75,10 +78,11 @@ const ollamaEfforts = Effect.fn("ModelReasoningProbe.ollamaEfforts")(function* (
 });
 
 const listedEfforts = Effect.fn("ModelReasoningProbe.listedEfforts")(function* (
+  fetcher: ProbeFetch,
   target: Parameters<ReasoningProbe>[0],
   models: readonly string[],
 ): Effect.fn.Return<EndpointEfforts | null, ReasoningUnknown> {
-  const listed = yield* probeModels(target, REASONING_PROBE_TIMEOUT_MS, new Set(models)).pipe(
+  const listed = yield* probeModels(target, REASONING_PROBE_TIMEOUT_MS, fetcher, new Set(models)).pipe(
     Effect.mapError(
       (error) =>
         new ReasoningUnknown({
@@ -101,7 +105,11 @@ function requestHeaders(target: Parameters<ReasoningProbe>[0]): Headers {
   return headers;
 }
 
-const probeEndpointEfforts: ReasoningProbe = Effect.fn("ModelReasoningProbe.probe")(function* (target, models) {
+const probeEndpointEfforts = Effect.fn("ModelReasoningProbe.probe")(function* (
+  fetcher: ProbeFetch,
+  target: Parameters<ReasoningProbe>[0],
+  models: Parameters<ReasoningProbe>[1],
+) {
   const root = ollamaRoot(target.baseUrl);
   return yield* Effect.gen(function* () {
     const headers = yield* Effect.try({
@@ -111,15 +119,19 @@ const probeEndpointEfforts: ReasoningProbe = Effect.fn("ModelReasoningProbe.prob
     const ollama =
       root === null
         ? null
-        : yield* ollamaEfforts(root, headers, models).pipe(
+        : yield* ollamaEfforts(fetcher, root, headers, models).pipe(
             Effect.catch((unknown) => (unknown.unreachable ? Effect.fail(unknown) : Effect.succeed(null))),
           );
-    return ollama ?? (yield* listedEfforts(target, models));
+    return ollama ?? (yield* listedEfforts(fetcher, target, models));
   }).pipe(
     Effect.catch((unknown) => Effect.succeed(unknown.unreachable ? UNREACHABLE : null)),
     Effect.timeoutOrElse({ duration: REASONING_PROBE_TIMEOUT_MS, orElse: () => Effect.succeed(UNREACHABLE) }),
   );
 });
+
+export function createReasoningProbe(fetcher: ProbeFetch = fetch): ReasoningProbe {
+  return (target, models) => probeEndpointEfforts(fetcher, target, models);
+}
 
 export interface ModelReasoningSupport {
   configs(): readonly CustomProviderConfig[];
@@ -128,7 +140,7 @@ export interface ModelReasoningSupport {
 
 export function createModelReasoningSupport(
   source: () => readonly CustomProviderConfig[],
-  probe: ReasoningProbe = probeEndpointEfforts,
+  probe: ReasoningProbe = createReasoningProbe(),
 ): ModelReasoningSupport {
   let known = new Map<string, EndpointEfforts>();
   let latest = 0;

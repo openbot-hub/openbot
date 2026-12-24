@@ -88,7 +88,6 @@ import {
   net,
   powerMonitor,
   screen,
-  session,
   shell,
   systemPreferences,
   webContents,
@@ -498,7 +497,12 @@ import {
 } from "./media-approval-credits-preference-store";
 import { MemoryReviewPreferenceStore } from "./memory-review-preference-store";
 import { MessagingCredentialStore } from "./messaging-credential-store";
-import { createModelReasoningSupport, MODEL_REASONING_RETRY_WAITS_MS } from "./model-reasoning-probe";
+import {
+  createModelReasoningSupport,
+  createReasoningProbe,
+  MODEL_REASONING_RETRY_WAITS_MS,
+} from "./model-reasoning-probe";
+import { probeModels } from "./model-server-probe";
 import { ModelReleaseCatalog, ModelVisibility } from "./model-visibility";
 import { createNearIntentsGateway } from "./near-intents-gateway";
 import { NearWalletService } from "./near-wallet-service";
@@ -587,7 +591,7 @@ import { ServerSharedInstructionsPreferenceStore } from "./server-shared-instruc
 import { SERVER_TIMEZONE_PREFERENCE_FILE, ServerTimezonePreferenceStore } from "./server-timezone-preference-store";
 import { SERVER_USAGE_PATH, ServerUsageReporter } from "./server-usage-reporter";
 import { configureAttachmentProtocol, configureServerLogoProtocols } from "./session-configuration";
-import { sessionFetch } from "./session-fetch";
+import { modelListFetch, modelReasoningFetch, resolveSessionProxy, sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
 import { OWNER_PIN_KEY, SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
@@ -1089,15 +1093,6 @@ function voiceModelDirectory(name: string, developmentName = name): string {
   return app.isPackaged
     ? join(app.getPath("userData"), "runtimes", name)
     : resolve(".openbot-build/voice", developmentName);
-}
-
-function resolveSessionProxy(url: string): Effect.Effect<string> {
-  return Effect.tryPromise(() => session.defaultSession.resolveProxy(url)).pipe(
-    Effect.tapError(() =>
-      Effect.sync(() => logger.warn("OpenBot could not read the proxy settings. It connects directly.")),
-    ),
-    Effect.orElseSucceed(() => "DIRECT"),
-  );
 }
 
 async function createMessagingServices({
@@ -2341,7 +2336,10 @@ export async function createApplicationServices({
     path: join(app.getPath("userData"), CUSTOM_PROVIDERS_FILE),
     cipher: secretCipher,
   });
-  const modelReasoning = createModelReasoningSupport(() => customProviders.configs());
+  const modelReasoning = createModelReasoningSupport(
+    () => customProviders.configs(),
+    createReasoningProbe(modelReasoningFetch),
+  );
   const customAgents = new CustomAgentStore({
     path: join(app.getPath("userData"), CUSTOM_AGENTS_FILE),
     cipher: secretCipher,
@@ -2362,6 +2360,7 @@ export async function createApplicationServices({
       settings: providerDetectionSettings,
       customProviders,
       customAgents,
+      probe: (target, timeoutMs) => probeModels(target, timeoutMs, modelListFetch),
       catalog: modelReleaseCatalog,
     }),
   );
