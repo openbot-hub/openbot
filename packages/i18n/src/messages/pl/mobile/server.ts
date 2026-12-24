@@ -688,6 +688,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agenci na tym serwerze używają tego modelu, aby transkrybować dźwięk filmów bez napisów.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Język, którym mówisz. Ten model zna tylko te języki i nie rozpoznaje języka sam.",
+  "mobile.server.settings.voiceLanguageAutomatic": "Język, w którym mówisz. Automatycznie rozpoznaje go z nagrania.",
   "mobile.server.settings.voiceModelLoading": "Wczytywanie rozpoznawania mowy…",
   "mobile.server.settings.voiceModelLoadFailed": "Nie udało się wczytać modelu rozpoznawania mowy serwera.",
   "mobile.server.settings.voiceModelSaveFailed": "Nie udało się zmienić modelu rozpoznawania mowy. Spróbuj ponownie.",

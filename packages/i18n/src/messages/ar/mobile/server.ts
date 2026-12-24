@@ -719,6 +719,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "ساو باولو",
   "mobile.server.settings.voiceModelDescription":
     "يستخدم الوكلاء على هذا الخادم هذا النموذج لتفريغ صوت مقاطع الفيديو التي لا تحتوي على ترجمة نصية.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "اللغة التي تتحدث بها. يعرف هذا النموذج هذه اللغات فقط، ولا يكتشف اللغة بنفسه.",
+  "mobile.server.settings.voiceLanguageAutomatic": "اللغة التي تتحدث بها. يتعرّف عليها الخيار «تلقائي» من التسجيل.",
   "mobile.server.settings.voiceModelLoading": "جارٍ تحميل التعرّف على الكلام…",
   "mobile.server.settings.voiceModelLoadFailed": "تعذّر تحميل نموذج التعرّف على الكلام الخاص بالخادم.",
   "mobile.server.settings.voiceModelSaveFailed": "تعذّر تغيير نموذج التعرّف على الكلام. حاول مرة أخرى.",

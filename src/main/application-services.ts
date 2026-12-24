@@ -36,6 +36,7 @@ import {
   defaultVoiceSettings,
   type EmailErrorCode,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
+  type HostVoiceLanguageInput,
   type HostVoiceModelChange,
   IPC_ENDPOINTS,
   isAvatarColor,
@@ -4793,6 +4794,7 @@ export async function createApplicationServices({
             voiceModel: {
               snapshot: () => hostVoiceModel.snapshot(),
               change: (change: HostVoiceModelChange) => hostVoiceModel.change(change),
+              setLanguage: (input: HostVoiceLanguageInput) => hostVoiceModel.setLanguage(input),
             },
           }
         : {}),

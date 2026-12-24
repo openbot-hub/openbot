@@ -709,6 +709,10 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agents on this server use this model to transcribe the sound of videos that have no captions.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "The language that you speak. This model knows only these languages and does not find the language itself.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "The language that you speak. Automatic finds it from the recording.",
   "mobile.server.settings.voiceModelLoading": "Loading speech recognition…",
   "mobile.server.settings.voiceModelLoadFailed": "Could not load the speech recognition model of the server.",
   "mobile.server.settings.voiceModelSaveFailed": "Could not change the speech recognition model. Try again.",

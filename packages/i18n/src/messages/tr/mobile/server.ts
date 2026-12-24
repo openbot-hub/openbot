@@ -619,6 +619,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Bu sunucudaki ajanlar, altyazısı olmayan videoların sesini yazıya dökmek için bu modeli kullanır.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Konuştuğunuz dil. Bu model yalnızca bu dilleri bilir ve dili kendisi bulmaz.",
+  "mobile.server.settings.voiceLanguageAutomatic": "Konuştuğunuz dil. Otomatik, dili kayıttan bulur.",
   "mobile.server.settings.voiceModelLoading": "Konuşma tanıma yükleniyor…",
   "mobile.server.settings.voiceModelLoadFailed": "Sunucunun konuşma tanıma modeli yüklenemedi.",
   "mobile.server.settings.voiceModelSaveFailed": "Konuşma tanıma modeli değiştirilemedi. Tekrar deneyin.",

@@ -813,6 +813,7 @@ import type {
   GeminiLiveStart,
   GeminiLiveStatus,
   GeminiLiveStop,
+  HostVoiceLanguageInput,
   HostVoiceModel,
   HostVoiceModelChange,
   MeetModelRequest,
@@ -1587,6 +1588,9 @@ export const IPC_ENDPOINTS = {
     getVoiceModel: scopedQuery<HostVoiceModel, "required">()("host-admin:get-voice-model"),
     changeVoiceModel: scopedRequest<HostVoiceModelChange, HostVoiceModel, "required">()(
       "host-admin:change-voice-model",
+    ),
+    setVoiceLanguage: scopedRequest<HostVoiceLanguageInput, HostVoiceModel, "required">()(
+      "host-admin:set-voice-language",
     ),
     getTurnLimits: scopedQuery<HostTurnLimits, "required">()("host-admin:get-turn-limits"),
     setTurnLimits: scopedRequest<HostTurnLimitsInput, HostTurnLimits, "required">()("host-admin:set-turn-limits"),

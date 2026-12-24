@@ -720,6 +720,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agen di server ini menggunakan model ini untuk mentranskripsikan audio video yang tidak memiliki teks terjemahan.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "Bahasa yang Anda gunakan saat berbicara. Model ini hanya mengenali bahasa berikut dan tidak mendeteksinya secara otomatis.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "Bahasa yang Anda gunakan saat berbicara. Opsi Otomatis mendeteksinya dari rekaman.",
   "mobile.server.settings.voiceModelLoading": "Memuat pengenalan ucapan…",
   "mobile.server.settings.voiceModelLoadFailed": "Gagal memuat model pengenalan ucapan server.",
   "mobile.server.settings.voiceModelSaveFailed": "Gagal mengubah model pengenalan ucapan. Coba lagi.",

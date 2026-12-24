@@ -1782,6 +1782,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `host-timezone-v1` | Read and set the server timezone | `hostAdmin` |
 | `host-signal-home-v1` | Read (any member) the Signal servers of the host with the latency that the host measures, and choose (owner or admin) one or automatic. Protocol 10 only | `hostAdmin` |
 | `host-voice-model-v1` | Read the speech recognition model of the host and its downloads, and select, download, stop or remove a model. Owner or admin. Only a server in server mode, a hosted server or a server on a computer advertises it: the desktop app of a person keeps the model in its own Settings > Voice. Protocol 10 only | `hostAdmin` |
+| `host-voice-language-v1` | Read and set the language of the speech recognition model of the host. Owner or admin. The same hosts as `host-voice-model-v1` advertise it. Protocol 10 only | `hostAdmin` |
 | `host-turn-limits-v1` | Read and set the turns at the same time on the host (1 to 128, unlimited, or automatic) and the default task limit of an agent (1 to 64). Owner or admin. Protocol 9 only | `hostAdmin` |
 | `host-agent-limit-v1` | Read and set the most agents on the host (1 to 500, or the default 100). Owner or admin. Protocol 10 | `hostAdmin` |
 | `large-agent-lists-v1` | The client decodes agent lists of up to 500 agents. Above 100 agents, the host refuses a client without it. Protocol 10 | none |
@@ -1892,6 +1893,14 @@ downloads can be selected; a cloud model gets 400. The download route answers wh
 of the download arrives, and the download continues on the host; a client reads the route again each
 second while a model downloads. The desktop and web clients show it in Server settings > Agent
 defaults for a joined server; mobile shows it in Server settings > Agents.
+
+`host-voice-language-v1` adds the saved language to the answers of `host-voice-model-v1` and one route
+that changes it (`POST /v1/admin/host/voice-model/language`). A client without the capability gets the
+answers without the language, and its model changes keep the saved language. Cohere Transcribe does not
+find the language itself: without a saved language that it knows, it uses English, and the clients show
+that English. Each client shows a Language row for a model that takes a language, so a language that was
+set for one model stays visible for the next one. The language applies to member dictation, `read_video`
+and, for a model with a fixed language list, Google Meet. All other Google Meet models find the language.
 
 `host-signal-home-v1` gives the Signal server (Signal home) of the host to an owner or an admin
 (`HostSignalHomeService`, `src/main/host-signal-home.ts`). The host asks the account service for the

@@ -627,6 +627,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "San Paolo",
   "mobile.server.settings.voiceModelDescription":
     "Gli agenti su questo server usano questo modello per trascrivere l’audio dei video senza sottotitoli.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "La lingua che parli. Questo modello conosce solo queste lingue e non rileva la lingua da solo.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "La lingua che parli. «Automatica» la riconosce dalla registrazione.",
   "mobile.server.settings.voiceModelLoading": "Caricamento del riconoscimento vocale…",
   "mobile.server.settings.voiceModelLoadFailed": "Impossibile caricare il modello di riconoscimento vocale del server.",
   "mobile.server.settings.voiceModelSaveFailed": "Impossibile cambiare il modello di riconoscimento vocale. Riprova.",

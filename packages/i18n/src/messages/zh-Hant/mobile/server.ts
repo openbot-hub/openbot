@@ -600,6 +600,8 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceTokyo": "東京",
   "mobile.server.settings.signalHomePlaceSaoPaulo": "聖保羅",
   "mobile.server.settings.voiceModelDescription": "此伺服器上的助手使用此模型轉寫沒有字幕的影片中的聲音。",
+  "mobile.server.settings.voiceLanguageModelOnly": "你說的語言。此模型只支援這些語言，不會自動識別語言。",
+  "mobile.server.settings.voiceLanguageAutomatic": "你所說的語言。「自動」會根據錄音識別語言。",
   "mobile.server.settings.voiceModelLoading": "正在載入語音識別…",
   "mobile.server.settings.voiceModelLoadFailed": "無法載入伺服器的語音識別模型。",
   "mobile.server.settings.voiceModelSaveFailed": "無法更改語音識別模型，請重試。",

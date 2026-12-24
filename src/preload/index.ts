@@ -1684,6 +1684,7 @@ const openbotApi: OpenBotDesktopApi = {
     setTimezone: decodeHostTimezoneSettings,
     getVoiceModel: decodeHostVoiceModel,
     changeVoiceModel: decodeHostVoiceModel,
+    setVoiceLanguage: decodeHostVoiceModel,
     getSignalHome: decodeHostSignalHomeSettings,
     setSignalHome: decodeHostSignalHomeSettings,
     getTurnLimits: decodeHostTurnLimits,

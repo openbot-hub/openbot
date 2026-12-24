@@ -221,6 +221,7 @@ import { HOST_TURN_LIMITS_EVENTS_CAPABILITY } from "./host-turn-limits-events-v1
 import { HOST_TURN_LIMITS_CAPABILITY } from "./host-turn-limits-v1";
 import { HOST_UPDATE_EARLY_ACCESS_CAPABILITY } from "./host-update-early-access-v1";
 import { HOST_UPDATE_CAPABILITY } from "./host-update-v1";
+import { HOST_VOICE_LANGUAGE_CAPABILITY } from "./host-voice-language-v1";
 import { HOST_VOICE_MODEL_CAPABILITY } from "./host-voice-model-v1";
 import { HOSTED_SITES_CAPABILITY } from "./hosted-sites-v1";
 import { INLINE_FILE_BODIES_CAPABILITY } from "./inline-file-bodies-v1";
@@ -1331,6 +1332,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [HOST_REMOTE_CONTROL_POLICY_CAPABILITY, V10],
   [NEW_AGENT_SKILLS_CAPABILITY, V10],
   [LIVE_VOICE_LANGUAGES_CAPABILITY, V10],
+  [HOST_VOICE_LANGUAGE_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

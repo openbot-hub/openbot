@@ -302,6 +302,7 @@ const SECTION_ROWS: Partial<Record<Section, readonly AppTextKey[]>> = {
     "server.settings.timezone",
     "server.settings.turnLimit",
     "server.settings.voiceModel.section",
+    "settings.voice.language.section",
     "server.settings.agentTaskLimit",
     "server.settings.mediaApprovalAgents",
     "server.settings.mediaApprovalCredits",

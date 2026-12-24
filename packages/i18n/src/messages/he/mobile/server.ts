@@ -632,6 +632,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "סאו פאולו",
   "mobile.server.settings.voiceModelDescription":
     "הסוכנים בשרת הזה משתמשים במודל הזה כדי לתמלל את הקול של סרטונים שאין להם כתוביות.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "השפה שבה מדברים. המודל הזה מכיר רק את השפות האלה ואינו מזהה את השפה בעצמו.",
+  "mobile.server.settings.voiceLanguageAutomatic": "השפה שבה מדברים. אוטומטי מזהה אותה מההקלטה.",
   "mobile.server.settings.voiceModelLoading": "טוען את זיהוי הדיבור…",
   "mobile.server.settings.voiceModelLoadFailed": "לא ניתן לטעון את מודל זיהוי הדיבור של השרת.",
   "mobile.server.settings.voiceModelSaveFailed": "לא ניתן לשנות את מודל זיהוי הדיבור. יש לנסות שוב.",

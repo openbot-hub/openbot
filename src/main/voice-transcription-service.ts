@@ -109,6 +109,11 @@ function hostLanguage(modelId: LocalVoiceModelId, language: VoiceSettings["langu
   return used === AUTOMATIC_VOICE_LANGUAGE ? "" : used;
 }
 
+function meetLanguage(modelId: VoiceModelId, language: VoiceSettings["language"]): VoiceSettings["language"] {
+  const needsLanguage = VOICE_MODELS.some((model) => model.id === modelId && model.languages !== undefined);
+  return needsLanguage ? language : AUTOMATIC_VOICE_LANGUAGE;
+}
+
 const RECOGNIZER_IDLE_MS = 300_000;
 const SPEECH_CHECK_IDLE_MS = 60_000;
 const HOST_THREADS = transcriptionHostThreads();
@@ -277,7 +282,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
               Effect.gen({ self: this }, function* () {
                 const settings = this.#preferences.get();
                 const modelId = meetModel ?? settings.modelId;
-                const language = meetModel ? AUTOMATIC_VOICE_LANGUAGE : settings.language;
+                const language = meetModel ? meetLanguage(meetModel, settings.language) : settings.language;
                 if (isGroqVoiceModelId(modelId)) {
                   const recording = meetModel ? encodeVoiceServerWav(audio, VOICE_AUDIO_LIMITS.sampleRate) : audio;
                   return yield* this.#transcribeAtGroq(recording, modelId, language);

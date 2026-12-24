@@ -626,7 +626,7 @@ export interface TeamApiAdmin {
   restart?: { request(memberId: string): void };
   ownerTransfer?: true;
   timezone?: Pick<ServerTimezonePreferenceStore, "get" | "set">;
-  voiceModel?: Pick<HostVoiceModelService, "snapshot" | "change">;
+  voiceModel?: Pick<HostVoiceModelService, "snapshot" | "change" | "setLanguage">;
   signalHome?: Pick<HostSignalHomeService, "snapshot" | "set">;
   turnLimits?: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
   agentLimit?: Pick<HostAgentLimitSetting, "get" | "set">;

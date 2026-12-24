@@ -616,6 +616,10 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Los agentes de este servidor usan este modelo para transcribir el sonido de los vídeos que no tienen subtítulos.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "El idioma que hablas. Este modelo solo conoce estos idiomas y no detecta el idioma por sí mismo.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "El idioma que hablas. Automático lo detecta a partir de la grabación.",
   "mobile.server.settings.voiceModelLoading": "Cargando el reconocimiento de voz…",
   "mobile.server.settings.voiceModelLoadFailed": "No se pudo cargar el modelo de reconocimiento de voz del servidor.",
   "mobile.server.settings.voiceModelSaveFailed":

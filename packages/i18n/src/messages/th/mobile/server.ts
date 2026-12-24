@@ -584,6 +584,8 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceTokyo": "โตเกียว",
   "mobile.server.settings.signalHomePlaceSaoPaulo": "เซาเปาลู",
   "mobile.server.settings.voiceModelDescription": "เอเจนต์บนเซิร์ฟเวอร์นี้ใช้โมเดลนี้ถอดเสียงจากวิดีโอที่ไม่มีคำบรรยาย",
+  "mobile.server.settings.voiceLanguageModelOnly": "ภาษาที่คุณพูด โมเดลนี้รู้จักเฉพาะภาษาเหล่านี้และตรวจหาภาษาเองไม่ได้",
+  "mobile.server.settings.voiceLanguageAutomatic": "ภาษาที่คุณพูด “อัตโนมัติ” จะตรวจหาจากการบันทึกเสียง",
   "mobile.server.settings.voiceModelLoading": "กำลังโหลดการรู้จำเสียงพูด…",
   "mobile.server.settings.voiceModelLoadFailed": "ไม่สามารถโหลดโมเดลรู้จำเสียงพูดของเซิร์ฟเวอร์ได้",
   "mobile.server.settings.voiceModelSaveFailed": "ไม่สามารถเปลี่ยนโมเดลรู้จำเสียงพูดได้ ลองอีกครั้ง",

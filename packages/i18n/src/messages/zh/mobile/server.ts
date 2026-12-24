@@ -599,6 +599,8 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceTokyo": "东京",
   "mobile.server.settings.signalHomePlaceSaoPaulo": "圣保罗",
   "mobile.server.settings.voiceModelDescription": "此服务器上的助手使用此模型转写没有字幕的视频中的声音。",
+  "mobile.server.settings.voiceLanguageModelOnly": "你说的语言。此模型只支持这些语言，不会自动识别语言。",
+  "mobile.server.settings.voiceLanguageAutomatic": "你所说的语言。“自动”会根据录音识别语言。",
   "mobile.server.settings.voiceModelLoading": "正在加载语音识别…",
   "mobile.server.settings.voiceModelLoadFailed": "无法加载服务器的语音识别模型。",
   "mobile.server.settings.voiceModelSaveFailed": "无法更改语音识别模型，请重试。",

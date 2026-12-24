@@ -40,6 +40,7 @@ import {
   type HostTurnLimitsInput,
   type HostUpdateSettingsChange,
   type HostUpdateStatus,
+  type HostVoiceLanguageInput,
   type HostVoiceModelChange,
   hostAgentMemoryLimit,
   hostAgentSkillLimit,
@@ -63,6 +64,7 @@ import {
   parseAgentAccessChange,
   parseHostAgentLimitInput,
   parseHostTurnLimitsInput,
+  parseHostVoiceLanguageInput,
   parseHostVoiceModelChange,
   parseMediaApprovalCreditsUpdate,
   parseProviderModelVisibilityChange,
@@ -169,6 +171,10 @@ import {
   HOST_UPDATE_EARLY_ACCESS_ROUTES,
 } from "@openbot/contracts/team-protocol/host-update-early-access-v1";
 import { HOST_UPDATE_CAPABILITY, HOST_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/host-update-v1";
+import {
+  HOST_VOICE_LANGUAGE_CAPABILITY,
+  HOST_VOICE_LANGUAGE_ROUTES,
+} from "@openbot/contracts/team-protocol/host-voice-language-v1";
 import {
   HOST_VOICE_MODEL_CAPABILITY,
   HOST_VOICE_MODEL_ROUTES,
@@ -289,7 +295,7 @@ interface HostAdminIpcDependencies {
   host: Pick<HostService, "updateIdentity" | "rotateIdentityKey">;
   remoteServers: HostAdminRemoteServers;
   serverTimezone: Pick<ServerTimezonePreferenceStore, "get" | "set">;
-  voiceModel: Pick<HostVoiceModelService, "snapshot" | "change">;
+  voiceModel: Pick<HostVoiceModelService, "snapshot" | "change" | "setLanguage">;
   signalHome: Pick<HostSignalHomeService, "snapshot" | "set">;
   hostTurnLimits: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
   hostAgentLimit: Pick<HostAgentLimitSetting, "get" | "set">;
@@ -399,6 +405,16 @@ export function hostAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, HOST_VOICE_MODEL_CAPABILITY))
       throw new Error(sourceText("error.team.hostVoiceModelUnsupported"));
     return runCauseEffect(remoteServers.request(serverId, route, decodeHostVoiceModel, { method: "POST", body }));
+  }
+  function setRemoteVoiceLanguage(serverId: string, input: HostVoiceLanguageInput) {
+    if (!remoteServers.supportsCapability(serverId, HOST_VOICE_LANGUAGE_CAPABILITY))
+      throw new Error(sourceText("error.team.hostVoiceModelUnsupported"));
+    return runCauseEffect(
+      remoteServers.request(serverId, HOST_VOICE_LANGUAGE_ROUTES.update, decodeHostVoiceModel, {
+        method: "POST",
+        body: input,
+      }),
+    );
   }
   function remoteTurnLimits(serverId: string, route: string, body: Record<string, never> | HostTurnLimitsInput) {
     if (!remoteServers.supportsCapability(serverId, HOST_TURN_LIMITS_CAPABILITY))
@@ -734,6 +750,10 @@ export function hostAdminIpcHandlers({
       changeVoiceModel: scopedHandler(parseHostVoiceModelChange, {
         local: (change) => runCauseEffect(voiceModel.change(change)),
         remote: (change, serverId) => remoteVoiceModel(serverId, HOST_VOICE_MODEL_ROUTES.change, change),
+      }),
+      setVoiceLanguage: scopedHandler(parseHostVoiceLanguageInput, {
+        local: (input) => runCauseEffect(voiceModel.setLanguage(input)),
+        remote: (input, serverId) => setRemoteVoiceLanguage(serverId, input),
       }),
       getSignalHome: scopedQueryHandler({
         local: () => runCauseEffect(signalHome.snapshot()),
