@@ -799,7 +799,7 @@ const SCENARIOS = [
 
 void main().catch((error) => {
   process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);
-  app.exit(1);
+  process.kill(process.pid, "SIGKILL");
 });
 
 async function main(): Promise<void> {

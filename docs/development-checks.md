@@ -148,8 +148,9 @@ new step in a sharded CI job a shard (see [CI runners](ci-runners.md#speed)). It
 would also take the author's unstaged edits. When Biome changes a file that is only partly staged,
 the hook stops the commit and names the file.
 
-One project typecheck, such as `typecheck:node` or `typecheck:renderer`, takes under 10 seconds and
-less than 1.5 GB of memory. The load that the check rules prevent comes from the aggregate command,
+One project typecheck, such as `typecheck:node`, takes 6 to 7 seconds and 1.9 GB of memory without a
+cache, and about 0.5 seconds after a run with no change (M4 Pro, 2026-12-24). The hook runs two
+projects at the same time, and `check:ui` beside them. The load that the check rules prevent comes from the aggregate command,
 which starts all projects at the same time. The hook used it until it selected projects: about
 33 CPU-seconds and 8 GB of memory for each commit of code.
 
@@ -220,12 +221,12 @@ starts it; the release-upgrade-safety skill starts it before a release. On the M
 (`bun run test:provider-live`). See [Live provider test](provider-live-e2e.md).
 
 The `Release regression report` workflow is not a pull request check either. Once a day, it compares
-the two newest releases from production analytics and posts the result to a private Discord channel
+the newest release with an older one from production analytics and posts the result to a private Discord channel
 when a status changed, on Monday, or on a manual run. It runs only on `main`, with the secrets of the
 `analytics` environment, and its log shows no data. A regression does not fail the run; only a broken
 run fails. See the `openpanel` skill.
 
-`check:api` ends with `api:build:check`, which is the preview build of the Worker, so the API job
+`check:api` includes `api:build:check`, which is the preview build of the Worker, so the API job
 uploads that build as the `cloudflare-preview` artifact. The job has no secrets. After the CI run completes, the trusted
 [cloudflare-preview.yml](../.github/workflows/cloudflare-preview.yml) workflow runs its `main`
 version with the preview deploy token. It skips a closed pull request, a newer commit, and a fork. It
@@ -302,8 +303,14 @@ the only caller that splits them. The smoke test starts the real Electron binary
 xvfb on Ubuntu rather than on a macOS runner, and reads nothing the build writes, so the order
 between the halves is free. `release.yml` keeps the whole of `check:desktop` on one macOS runner of
 the same image that builds the release. It is the `repository-check` job, which runs in parallel
-with the platform builds, so the check does not make the signed macOS build wait. The publish job
-needs it.
+with the platform builds, so the check does not make the signed macOS build wait. The
+`repository-check-api` job runs `check:api` in 2 shards on the same image. The publish job needs both
+jobs.
+
+`scripts/check-api.ts` holds the list of the `check:api` checks, with the measured seconds of each
+one. `bun run check:api` runs all of them in order, and `--shard=1/2` runs one of two parts that need
+about the same time. Each check is in exactly one part. Add a new check only to this list, with its
+time. Two shards and the other macOS jobs of a release use 5 macOS runners.
 
 `bun run knip:check` fails on unused files, unused exports and exported types, unused or unlisted
 dependencies, unresolved imports and unlisted binaries in every workspace. It takes about 6 seconds. `knip.config.ts` names the entry

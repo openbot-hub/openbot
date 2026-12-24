@@ -338,6 +338,7 @@ import {
   type FinishCheckInput,
   FinishCheckResult,
   finishCheckPrompt,
+  stepSource,
 } from "./agent/finish-check";
 import { type GameBuildHost, gameProject } from "./agent/game-build";
 import type { GamePlaytestHost } from "./agent/game-playtest";
@@ -4844,7 +4845,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const answer = yield* this.#backgroundJson(agentId, "finish-check", prompt, () => true);
       if (!answer) return null;
       const result = yield* Schema.decodeUnknownEffect(FinishCheckResult)(answer.json);
-      logger.info("A finish check answered.", { agentId, verdict: result.verdict, model: answer.modelId });
+      const source = stepSource(result);
+      logger.info("A finish check answered.", {
+        agentId,
+        verdict: result.verdict,
+        ...(source === null ? {} : { stepNeedsFrom: source }),
+        model: answer.modelId,
+      });
       return result;
     },
     Effect.catchCause((cause) =>

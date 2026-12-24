@@ -16,7 +16,7 @@ import {
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import { createFormat, localeDirection, resolveLocale, translateFor, withHourCycle } from "@openbot/i18n";
-import { localizeSourceText } from "@openbot/i18n/source";
+import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { ACCOUNT_LIVE_CHECK_INTERVAL_MS } from "@openbot/team-client/account-live";
 import { createRemoteDirectoryRefresh, REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client/remote-directory";
@@ -225,6 +225,7 @@ import {
   configureContentSecurityPolicy,
   configureRendererPermissions,
   RENDERER_ROOT,
+  reserveServiceProtocols,
 } from "./session-configuration";
 import { OWNER_PIN_KEY } from "./sidebar-pin-store";
 import { singleInstanceExitMessage, singleInstanceOwnerPid } from "./single-instance-owner";
@@ -1857,6 +1858,7 @@ if (!hasSingleInstanceLock) {
         !localServerChild && !serverMode && !hostedServer && !process.env.ELECTRON_RENDERER_URL;
       const rendererEntryHold = loadsRendererEarly ? await Effect.runPromise(holdRendererEntry(RENDERER_ROOT)) : null;
       configureApplicationProtocol(rendererEntryHold);
+      if (rendererEntryHold) reserveServiceProtocols();
       const earlyRenderer = rendererEntryHold && windows.loadRendererEarly(mainWindow, rendererEntryHold);
 
       const built = await createApplicationServices({
