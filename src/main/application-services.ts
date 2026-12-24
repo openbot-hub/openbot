@@ -13,7 +13,7 @@ import { isKeyOnlyProvider, isManagedRuntimeProvider } from "@openbot/contracts/
 import { agentTemplateShareOrigin } from "@openbot/contracts/agent-template-links";
 import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import { emailLinkWebOrigin } from "@openbot/contracts/email-links";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { type GameEngineStatus, isStudioProject } from "@openbot/contracts/game-studio";
 import { selfHostedApiOrigin } from "@openbot/contracts/invite-links";
 import {
   type AgentEvent,
@@ -151,6 +151,7 @@ import {
   type RoutineResultsHandle,
   routineResultNoticeEvent,
 } from "../backend/routine-results/routine-results";
+import type { ClosedPeriod } from "../backend/routine-store";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { firstSkillsOfEachFolder } from "../backend/skill-list-limit";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
@@ -203,6 +204,10 @@ import {
   reloadingAgentMemoryLimit,
 } from "./agent-memory-limit-preference-store";
 import { AgentNotificationLevelStore, OWNER_NOTIFICATION_KEY } from "./agent-notification-level-store";
+import {
+  type AgentSkillLimitPreferenceStore,
+  createAgentSkillLimitPreferenceStore,
+} from "./agent-skill-limit-preference-store";
 import { AgentTemplateService } from "./agent-template-service";
 import { AgentTerminals } from "./agent-terminals";
 import { HostAnalytics } from "./analytics";
@@ -218,6 +223,7 @@ import { AnalyticsPreferenceService } from "./analytics-preference-service";
 import { readAnalyticsPreference, saveAnalyticsDefault } from "./analytics-preference-store";
 import { providerAuthKind } from "./analytics-provider-auth";
 import { APP_BEHAVIOR_PREFERENCE_FILE, AppBehaviorService } from "./app-behavior-service";
+import { type AppStudioControl, appStudioControl, createAppStudioPreferenceStore } from "./app-studio-preference-store";
 import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
 import { AttachmentPreviews } from "./attachment-previews";
@@ -307,7 +313,7 @@ import {
   cuaDriverDrivesWayland,
   resolveCuaDriverEndpoint,
 } from "./cua-driver-runtime";
-import { type CustomAgentChanges, createCustomAgentChanges } from "./custom-agent-changes";
+import { type CustomAgentChanges, createCustomAgentChanges, resolveCustomAgentCommand } from "./custom-agent-changes";
 import { CUSTOM_AGENTS_FILE, CustomAgentStore } from "./custom-agent-store";
 import { type CustomProviderChanges, createCustomProviderChanges } from "./custom-provider-changes";
 import { CustomProviderStore } from "./custom-provider-store";
@@ -340,6 +346,8 @@ import {
   type ExternalLinkPreferenceStore,
 } from "./external-link-opener";
 import { feedbackFacts, feedbackSender } from "./feedback";
+import { createGameStudioHost, type GameStudioHost } from "./game-studio-host";
+import { GameWebTest } from "./game-web-test";
 import { geminiLiveHost } from "./gemini-live-host";
 import { githubAppConfig } from "./github-connector-config";
 import { GitHubConnectorService } from "./github-connector-service";
@@ -494,6 +502,7 @@ import {
 } from "./media-approval-credits-preference-store";
 import { MemoryReviewPreferenceStore } from "./memory-review-preference-store";
 import { MessagingCredentialStore } from "./messaging-credential-store";
+import { MessagingInstallAttempts } from "./messaging-install-attempts";
 import { createModelReasoningSupport, MODEL_REASONING_RETRY_WAITS_MS } from "./model-reasoning-probe";
 import { ModelReleaseCatalog, ModelVisibility } from "./model-visibility";
 import { createNearIntentsGateway } from "./near-intents-gateway";
@@ -582,9 +591,14 @@ import { ServerSetupPage } from "./server-setup-page";
 import { ServerSharedInstructionsPreferenceStore } from "./server-shared-instructions-preference-store";
 import { SERVER_TIMEZONE_PREFERENCE_FILE, ServerTimezonePreferenceStore } from "./server-timezone-preference-store";
 import { SERVER_USAGE_PATH, ServerUsageReporter } from "./server-usage-reporter";
-import { configureAttachmentProtocol, configureServerLogoProtocols } from "./session-configuration";
+import {
+  configureAttachmentProtocol,
+  configureGameEngineProtocol,
+  configureServerLogoProtocols,
+} from "./session-configuration";
 import { sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
+import { SHARED_GAMES_FILE, SharedGamesStore } from "./shared-games-store";
 import { OWNER_PIN_KEY, SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
 import { agentPrintedLink, SignInRelayHost } from "./sign-in-relay-host";
@@ -596,6 +610,7 @@ import { SpeechPreferenceStore } from "./speech-preference-store";
 import { takeSkippedDatabaseHostCheck } from "./start-attempts";
 import { StartupTiming } from "./startup-timing";
 import { workBlockingStuckSetupRestart } from "./stuck-setup-restart";
+import { SHARED_GAME_FOLDER, StudioGameSharing } from "./studio-game-sharing";
 import { AGENT_CERTIFICATES_FILE, agentCertificateEnvironment } from "./system-certificates";
 import { createSystemCliTracker } from "./system-cli-tracker";
 import { mcpSignInSharedWithOthers } from "./team-api/mcp-member-access";
@@ -613,6 +628,7 @@ import {
   TelemetrySwitch,
 } from "./telemetry-preference";
 import { THEME_PALETTE_DIRECTORY } from "./theme-palette-files";
+import { THREE_LIBRARY_FILE } from "./three-game-library";
 import { TraceFile } from "./trace-file";
 import {
   macShipItDirectory,
@@ -679,6 +695,7 @@ import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
 import { createWorkflowFileExporter, type WorkflowFileExporter } from "./workflow-file-export";
 import { WorkflowFoldersService } from "./workflow-folders-service";
 import { sizeWorkflowPicture } from "./workflow-picture-size";
+import { wslOutputEnvironment } from "./wsl-output-environment";
 
 const logger = createOpenBotLogger("application-services");
 const REVIEWED_SKILLS_PER_FOLDER = 200;
@@ -699,6 +716,7 @@ const PUSH_NOTIFICATION_FILE = "openbot-push-notifications-v1.json";
 const BUSY_MESSAGE_MODE_PREFERENCE_FILE = "openbot-busy-message-mode-v1.json";
 const AGENT_DEFAULTS_PREFERENCE_FILE = "openbot-agent-defaults-v1.json";
 const AGENT_MEMORY_LIMIT_PREFERENCE_FILE = "openbot-agent-memory-limit-v1.json";
+const AGENT_SKILL_LIMIT_PREFERENCE_FILE = "openbot-agent-skill-limit-v1.json";
 const RETENTION_POLICY_FILE = "openbot-retention-v1.json";
 const MEMORY_REVIEW_PREFERENCE_FILE = "openbot-memory-review-v1.json";
 const SKILL_LEARNING_PREFERENCE_FILE = "openbot-skill-learning-v1.json";
@@ -716,6 +734,7 @@ const PROMPT_CACHE_TTL_PREFERENCE_FILE = "openbot-prompt-cache-ttl-v1.json";
 const CLAUDE_USER_SETUP_PREFERENCE_FILE = "openbot-claude-user-setup-v1.json";
 const CACHE_EXPIRY_COMPACTION_PREFERENCE_FILE = "openbot-cache-expiry-compaction-v1.json";
 const BACKGROUND_COMPACTION_PREFERENCE_FILE = "openbot-background-compaction-v1.json";
+const APP_STUDIO_PREFERENCE_FILE = "openbot-app-studio-v1.json";
 const PROMPT_SUGGESTIONS_PREFERENCE_FILE = "openbot-prompt-suggestions-v1.json";
 const VOICE_AUDIO_PREFERENCE_FILE = "openbot-voice-audio-v1.json";
 const MEDIA_APPROVAL_CREDITS_PREFERENCE_FILE = "openbot-media-approval-credits-v1.json";
@@ -796,6 +815,7 @@ const TEARDOWN_ORDER = {
   remoteServers: 60,
   voice: 70,
   speech: 71,
+  gameEngine: 72,
   remoteDesktop: 80,
   routineResults: 84,
   messaging: 85,
@@ -817,6 +837,7 @@ const TEARDOWN_ORDER = {
   dashboardRefresh: 103.9,
   customWidgetRefresh: 103.92,
   dashboardPagePublisher: 103.95,
+  gameSharing: 103.96,
   routineFeed: 104,
   mcpOAuthRedirect: 105,
   onePasswordConnector: 106,
@@ -858,6 +879,7 @@ export interface ApplicationServiceContext {
   localServerControl: Readable | null;
   systemTimezone: () => string;
   previousUncleanExit: UncleanExitProperties | null;
+  closedPeriod: ClosedPeriod | undefined;
   macHapticFeedback: MacHapticFeedback;
   teardown: TeardownRegistry;
   forwardCentralAuth: (state: CentralAuthState) => void;
@@ -866,6 +888,7 @@ export interface ApplicationServiceContext {
   forwardVoiceModelStatus: (status: VoiceModelStatus) => void;
   forwardVoiceStreamTranscript: (transcript: VoiceStreamTranscript) => void;
   forwardSpeechModelStatus: (status: SpeechModelStatus) => void;
+  forwardGameEngineStatus: (status: GameEngineStatus) => void;
   forwardVoiceServerSettings: (settings: VoiceServerSettings | null) => void;
   forwardWorkflowNotice: (notice: WorkflowNotice) => void;
   forwardAccountCreditsChanged: () => void;
@@ -876,6 +899,7 @@ export interface ApplicationServiceContext {
 
 export interface ApplicationServices extends RemoteSessionServices {
   service: AgentService;
+  gameStudio: GameStudioHost;
   workflows: WorkflowsHandle;
   workflowFiles: WorkflowFileExporter;
   workflowGitHub: WorkflowGitHubDirectory;
@@ -890,6 +914,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   mcpOAuth: McpOAuth;
   signInRelayClient: SignInRelayClient;
   localSignInPages: LocalSignInPages;
+  messagingInstallAttempts: MessagingInstallAttempts;
   relayedMessagingInstalls: RelayedMessagingInstalls;
   relayedNearSignatures: RelayedNearSignatures;
   nearSigningPageOrigin: string;
@@ -940,6 +965,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   busyMessageMode: BusyMessageModePreferenceStore;
   agentDefaults: AgentDefaultsPreferenceStore;
   agentMemoryLimit: AgentMemoryLimitSetting;
+  agentSkillLimit: AgentSkillLimitPreferenceStore;
   retention: RetentionSetting;
   memoryReview: MemoryReviewPreferenceStore;
   skillLearning: SkillLearningPreferenceStore;
@@ -962,6 +988,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   claudeUserSetup: ClaudeUserSetupControl;
   cacheExpiryCompaction: CacheExpiryCompactionControl;
   backgroundCompaction: BackgroundCompactionControl;
+  appStudio: AppStudioControl;
   promptSuggestions: PromptSuggestionsControl;
   voiceAudio: VoiceAudioControl;
   mediaApprovalCredits: MediaApprovalCreditsControl;
@@ -1330,6 +1357,7 @@ export async function createApplicationServices({
   localServerControl,
   systemTimezone,
   previousUncleanExit,
+  closedPeriod,
   macHapticFeedback,
   teardown,
   forwardCentralAuth,
@@ -1338,6 +1366,7 @@ export async function createApplicationServices({
   forwardVoiceModelStatus,
   forwardVoiceStreamTranscript,
   forwardSpeechModelStatus,
+  forwardGameEngineStatus,
   forwardVoiceServerSettings,
   forwardWorkflowNotice,
   forwardAccountCreditsChanged,
@@ -1715,6 +1744,8 @@ export async function createApplicationServices({
             DASHBOARD_FILE,
             DASHBOARD_PAGES_FILE,
             DASHBOARD_PAGE_PUBLISH_FOLDER,
+            SHARED_GAMES_FILE,
+            SHARED_GAME_FOLDER,
             CUSTOM_WIDGETS_FILE,
             CUSTOM_WIDGET_PICTURES_FOLDER,
             WORKFLOW_FOLDERS_FILE,
@@ -1779,13 +1810,16 @@ export async function createApplicationServices({
   );
   performance.mark("openbot:services.skills");
   const dashboardPages = new DashboardPagesStore(join(workspaceData, DASHBOARD_PAGES_FILE));
+  const sharedGames = new SharedGamesStore(join(workspaceData, SHARED_GAMES_FILE));
+  await runCauseEffect(sharedGames.initialize());
   const hostedSites = new HostedSiteDesktopService(
     centralAuth,
     () => {
       const hostId = teamStore.getIdentity()?.serverId;
       return hostId ? centralAuth.hostSiteCredential(hostId) : null;
     },
-    (siteId) => dashboardPages.clearPublicationForSite(siteId),
+    (siteId) =>
+      Effect.all([dashboardPages.clearPublicationForSite(siteId), sharedGames.forgetSite(siteId)], { discard: true }),
     {
       hostId: () => teamStore.getIdentity()?.serverId ?? null,
       register: () => host.register(),
@@ -1825,13 +1859,27 @@ export async function createApplicationServices({
   await runCauseEffect(libraryFolders.initialize());
   const dashboard = new DashboardStore(join(workspaceData, DASHBOARD_FILE));
   await runCauseEffect(dashboard.initialize());
+  const certificateEnvironment: { SSL_CERT_FILE?: string } = await Effect.runPromise(
+    agentCertificateEnvironment(join(app.getPath("userData"), AGENT_CERTIFICATES_FILE)).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          logger.warn("Could not give the system root certificates to agent processes:", toLogValue(error));
+          return {};
+        }),
+      ),
+    ),
+  );
+  const refreshCommandContext = (agentId: string) =>
+    agentLaunchPath().pipe(
+      Effect.orElseSucceed(() => null),
+      Effect.map((path) => ({
+        cwd: store.get(agentId)?.workspacePath,
+        env: { ...dashboardCommandEnvironment(path), ...certificateEnvironment },
+      })),
+    );
   const dashboardRefresher = new DashboardRefresher({
     store: dashboard,
-    context: (agentId) =>
-      agentLaunchPath().pipe(
-        Effect.orElseSucceed(() => null),
-        Effect.map((path) => ({ cwd: store.get(agentId)?.workspacePath, env: dashboardCommandEnvironment(path) })),
-      ),
+    context: refreshCommandContext,
   });
   const dashboardService = new DashboardService({ store: dashboard, refresher: dashboardRefresher });
   await runCauseEffect(dashboardPages.initialize());
@@ -1839,11 +1887,7 @@ export async function createApplicationServices({
   await runCauseEffect(customWidgets.initialize());
   const customWidgetRefresher = new CustomWidgetRefresher({
     store: customWidgets,
-    context: (agentId) =>
-      agentLaunchPath().pipe(
-        Effect.orElseSucceed(() => null),
-        Effect.map((path) => ({ cwd: store.get(agentId)?.workspacePath, env: dashboardCommandEnvironment(path) })),
-      ),
+    context: refreshCommandContext,
   });
   customWidgets.bindRefresher((widgetId) => customWidgetRefresher.runNow(widgetId));
   const dashboardPagesService = new DashboardPagesService(dashboardPages);
@@ -1862,6 +1906,17 @@ export async function createApplicationServices({
     centralAuth.off("changed", dashboardPagePublisher.resumeDeletes);
     dashboardPagePublisher.stop();
     return Effect.runPromise(dashboardPagePublisher.whenIdle());
+  });
+  const gameSharing = new StudioGameSharing({
+    store: sharedGames,
+    sites: hostedSites,
+    folder: join(workspaceData, SHARED_GAME_FOLDER),
+    signedIn: () => centralAuth.hasSession(),
+  });
+  centralAuth.on("changed", gameSharing.resumeDeletes);
+  teardown.push(TEARDOWN_ORDER.gameSharing, "the shared games", () => {
+    centralAuth.off("changed", gameSharing.resumeDeletes);
+    return Effect.runPromise(gameSharing.stop());
   });
   const workflowFolders = new WorkflowFoldersStore(join(workspaceData, WORKFLOW_FOLDERS_FILE));
   await runCauseEffect(workflowFolders.initialize());
@@ -1898,21 +1953,12 @@ export async function createApplicationServices({
     ? join(process.resourcesPath, "agent-runtime")
     : resolve(__dirname, "../../resources/agent-runtime");
   const cpuLimitModule = join(agentRuntimeDirectory, "cpu-limit.cjs");
-  const certificateEnvironment: { SSL_CERT_FILE?: string } = await Effect.runPromise(
-    agentCertificateEnvironment(join(app.getPath("userData"), AGENT_CERTIFICATES_FILE)).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          logger.warn("Could not give the system root certificates to agent processes:", toLogValue(error));
-          return {};
-        }),
-      ),
-    ),
-  );
   const serverEnvironment = {
     ...(hostMemory
       ? agentProcessEnvironment(existsSync(cpuLimitModule) ? cpuLimitModule : null)
       : { [AGENT_PROCESS_VARIABLE]: "1" }),
     ...certificateEnvironment,
+    ...wslOutputEnvironment(process.platform, process.env),
   };
   if (hostMemory) {
     hostMemory.start();
@@ -2058,6 +2104,9 @@ export async function createApplicationServices({
   const agentMemoryLimit = new AgentMemoryLimitPreferenceStore(
     join(app.getPath("userData"), AGENT_MEMORY_LIMIT_PREFERENCE_FILE),
   );
+  const agentSkillLimit = createAgentSkillLimitPreferenceStore(
+    join(app.getPath("userData"), AGENT_SKILL_LIMIT_PREFERENCE_FILE),
+  );
   const memoryReview = new MemoryReviewPreferenceStore(join(app.getPath("userData"), MEMORY_REVIEW_PREFERENCE_FILE));
   const agentNotificationLevels = new AgentNotificationLevelStore(
     join(app.getPath("userData"), AGENT_NOTIFICATION_LEVELS_FILE),
@@ -2120,6 +2169,7 @@ export async function createApplicationServices({
   const backgroundCompaction = createBackgroundCompactionPreferenceStore(
     join(app.getPath("userData"), BACKGROUND_COMPACTION_PREFERENCE_FILE),
   );
+  const appStudio = createAppStudioPreferenceStore(join(app.getPath("userData"), APP_STUDIO_PREFERENCE_FILE));
   const promptSuggestions = createPromptSuggestionsPreferenceStore(
     join(app.getPath("userData"), PROMPT_SUGGESTIONS_PREFERENCE_FILE),
   );
@@ -2179,6 +2229,7 @@ export async function createApplicationServices({
       notificationPreference.load(),
       busyMessageMode.load(),
       agentMemoryLimit.load(),
+      agentSkillLimit.load(),
       retentionPolicy.load(),
       agentNotificationLevels.load(),
       notificationRules.load(),
@@ -2196,6 +2247,7 @@ export async function createApplicationServices({
       claudeUserSetup.load(),
       cacheExpiryCompaction.load(),
       backgroundCompaction.load(),
+      appStudio.load(),
       promptSuggestions.load(),
       voiceAudioPreference.load(),
       mediaApprovalCredits.load(),
@@ -2328,9 +2380,11 @@ export async function createApplicationServices({
     cipher: secretCipher,
   });
   const modelReasoning = createModelReasoningSupport(() => customProviders.configs());
+  const resolveCustomAgent = resolveCustomAgentCommand((command) => providerRuntimes.installedExecutableFor(command));
   const customAgents = new CustomAgentStore({
     path: join(app.getPath("userData"), CUSTOM_AGENTS_FILE),
     cipher: secretCipher,
+    resolve: (command) => resolveCustomAgent(command).pipe(Effect.orElseSucceed(() => null)),
   });
   await Promise.all([
     runCauseEffect(providerRuntimes.initialize()),
@@ -2795,11 +2849,17 @@ export async function createApplicationServices({
         join(userData, "logs", "main"),
       ],
       runtimes: providerRuntimesRoot,
+      gameEngine: join(userData, "game-engine"),
       data: userData,
     },
     database: () => store.database.connection,
     mailbox,
-    agents: () => service.listAgents(),
+    agents: () =>
+      service.listAgents().map((agent) => ({
+        id: agent.id,
+        workspacePath: agent.workspacePath,
+        historyPath: isStudioProject(agent) ? store.studioHistory.folder(agent.id) : undefined,
+      })),
     channelFiles: (channelId: string) =>
       service.channels.store.exists(channelId)
         ? service.channels.store.messages(channelId).flatMap((entry) =>
@@ -2845,6 +2905,18 @@ export async function createApplicationServices({
     () => voiceServer,
   );
   await runCauseEffect(meetModels.load());
+  const gameStudio = createGameStudioHost(
+    Boolean(hostedServer || serverModeEnvironment || localServerChild),
+    join(__dirname, THREE_LIBRARY_FILE),
+    language.translate,
+  );
+  const { engine: gameEngine } = gameStudio;
+  if (gameEngine) {
+    teardown.push(TEARDOWN_ORDER.gameEngine, "the game engine", () => Effect.runPromise(gameEngine.dispose()));
+    gameEngine.on("status", forwardGameEngineStatus);
+    configureGameEngineProtocol(gameEngine);
+  }
+  const gameWebTest = new GameWebTest(gameEngine);
   const service: AgentService = new AgentService({
     meet: {
       browser,
@@ -2865,6 +2937,9 @@ export async function createApplicationServices({
     mediaApprovalCredits: () => mediaApprovalCredits.get(),
     creditAsks,
     visualPreview: new ChatVisualPreviewer(),
+    gamePlaytest: gameWebTest.run,
+    gameBuild: gameStudio.builder,
+    studioShare: gameSharing,
     remoteChatContent: () => remoteChatContent.get().enabled,
     avatarDecoder: (bytes) => !nativeImage.createFromBuffer(Buffer.from(bytes)).isEmpty(),
     setCommitCoAuthor: (enabled) => agentDefaultsSettings.update({ commitCoAuthor: enabled }),
@@ -2932,6 +3007,9 @@ export async function createApplicationServices({
     },
     listedMarketplaceApps: () => pluginCatalog.slugs(),
     loadMarketplaceApps: () => Effect.asVoid(pluginCatalog.load()),
+    marketplaceAppNeedsMac: (appId) =>
+      process.platform !== "darwin" &&
+      pluginCatalog.servers().some((server) => server.slug === appId && server.needsMac),
     passwordManagerConnected: (manager) => {
       if (manager === "onepassword") return onePasswordConnector.connected();
       if (manager === "bitwarden") return bitwardenConnector.connected();
@@ -2997,6 +3075,7 @@ export async function createApplicationServices({
     dashboardPages: dashboardPagesService.forAgents(),
     customWidgets,
     preferredModel: setupState.preferredModel,
+    preferredReasoningEffort: setupState.preferredReasoningEffort,
     developmentDefaults: appVariant === "dev",
     credentials: {
       apiKey: (provider) => providerCredentials.get(provider),
@@ -3011,6 +3090,7 @@ export async function createApplicationServices({
       providerEnvironment: (provider) => providerEnvironmentSetting.resolve(provider),
       customProviders: () => modelReasoning.configs(),
       customAgents: () => customAgents.configs(),
+      resolveCustomAgentCommand: resolveCustomAgent,
       mcpServers: () => service.enabledMcpServers(),
       mcpToolRuntimes: () => providerRuntimes.mcpToolRuntimes(),
       mcpOAuth,
@@ -3079,7 +3159,7 @@ export async function createApplicationServices({
     geminiLiveKey: () => geminiLiveKeys.get(),
     geminiLiveFetch: (input, init) => net.fetch(input, init),
     reviewSkillsFull: (agentId) =>
-      skills.lockedSkillIds(agentId).pipe(Effect.map((ids) => ids.length >= INPUT_LIMITS.agentSkills)),
+      skills.lockedSkillIds(agentId).pipe(Effect.map((ids) => ids.length >= agentSkillLimit.get().limit)),
     routineFlowTools: () => routineFlowRuntime,
     workflowTools: () => workflowRuntime,
     webhookRoutines: () => agentWebhookRoutineWriter(events),
@@ -3179,6 +3259,7 @@ export async function createApplicationServices({
   const backgroundCompactionSetting = backgroundCompactionControl(backgroundCompaction, (enabled) =>
     service.backgroundCompactionChanged(enabled),
   );
+  const appStudioSetting = appStudioControl(appStudio);
   const promptSuggestionsSetting = promptSuggestionsControl(promptSuggestions);
   const voiceAudio = voiceAudioControl(
     voiceAudioPreference,
@@ -3432,7 +3513,9 @@ export async function createApplicationServices({
       githubApi: githubRest,
       delivery: (deliveryId) => {
         const found = lookupDelivery(deliveryId);
-        return found ? { status: found.status, turnId: found.turnId, error: found.error } : null;
+        if (!found) return null;
+        const { status, turnId, error } = found;
+        return { status, turnId, error, startWait: status === "queued" ? service.deliveryStartWait(deliveryId) : null };
       },
       ...turnHistory,
       sendHandoff: (input) => service.enqueueRoutineHandoff(input),
@@ -3858,6 +3941,7 @@ export async function createApplicationServices({
     (agentId, source) => service.skillsChanged(agentId, source),
     new LocalSkillLibrary(join(app.getPath("userData"), "local-skills"), () => service.listAgents()),
     githubSkillSource((url, init) => fetch(url, init)),
+    () => agentSkillLimit.get().limit,
   );
   const marketplaceAgents = new AgentMarketplaceService(marketplaceAuth, service, skills);
   const agentTemplates = new AgentTemplateService(
@@ -3873,6 +3957,7 @@ export async function createApplicationServices({
   );
   const teamStore = new TeamStore(join(workspaceData, TEAM_STORE_FILE), join(workspaceData, LEGACY_TEAM_STORE_FILE));
   await runCauseEffect(teamStore.initialize());
+  gameSharing.start();
   nearHost.serverId = () => teamStore.getIdentity()?.serverId ?? null;
   performance.mark("openbot:services.team");
   const machineAlertStore = new MachineAlertPreferenceStore(
@@ -4084,7 +4169,7 @@ export async function createApplicationServices({
       }
     }),
   );
-  const customAgentChanges = createCustomAgentChanges({ service, customAgents });
+  const customAgentChanges = createCustomAgentChanges({ service, customAgents, resolve: resolveCustomAgent });
   const acpRegistry = createAcpRegistry({
     directory: app.getPath("userData"),
     customAgentChanges,
@@ -4272,6 +4357,7 @@ export async function createApplicationServices({
         },
       },
       memoryLimit: { get: () => agentMemoryLimit.get(), set: (limit) => agentMemoryLimit.set(limit) },
+      skillLimit: agentSkillLimit,
       memoryReview: { get: () => memoryReview.get(), set: (review) => memoryReview.set(review) },
       skillLearning: { get: () => skillLearning.get(), set: (mode) => skillLearning.set(mode) },
       promptCacheTtl: { get: () => promptCacheTtl.get().ttl, set: (ttl) => promptCacheTtl.set(ttl) },
@@ -4291,6 +4377,10 @@ export async function createApplicationServices({
       backgroundCompaction: {
         get: () => backgroundCompaction.get().enabled,
         set: (enabled) => backgroundCompactionSetting.set(enabled),
+      },
+      appStudio: {
+        get: () => appStudio.get().enabled,
+        set: (enabled) => appStudioSetting.set(enabled),
       },
       promptSuggestions: {
         get: () => promptSuggestions.get().enabled,
@@ -4708,6 +4798,7 @@ export async function createApplicationServices({
       personality: serverPersonality,
       sharedInstructions: serverSharedInstructions,
       memoryLimit: agentMemoryLimitSetting,
+      skillLimit: agentSkillLimit,
       retention,
       memoryReview,
       skillLearning,
@@ -4717,6 +4808,7 @@ export async function createApplicationServices({
       claudeUserSetup: claudeUserSetupSetting,
       cacheExpiryCompaction: cacheExpiryCompactionSetting,
       backgroundCompaction: backgroundCompactionSetting,
+      appStudio: appStudioSetting,
       promptSuggestions: promptSuggestionsSetting,
       voiceAudio,
       mediaApprovalCredits: mediaApprovalCreditsSetting,
@@ -4730,23 +4822,35 @@ export async function createApplicationServices({
       defaultProvider: {
         get: () =>
           readSetupState(setupFile).pipe(
-            Effect.map((state) => ({
-              provider: service.preferredProvider(),
-              model: state.preferredProvider === service.preferredProvider() ? state.preferredModel : null,
-            })),
+            Effect.map((state) => {
+              const provider = service.preferredProvider();
+              return state.preferredProvider === provider
+                ? { provider, model: state.preferredModel, effort: state.preferredReasoningEffort ?? null }
+                : { provider, model: null, effort: null };
+            }),
           ),
         set: (input) =>
           readSetupState(setupFile).pipe(
             Effect.flatMap((before) => saveAnalyticsDefault(analyticsPreferenceFile, before.completed)),
             Effect.flatMap(() => writeSetupState(setupFile, input)),
-            Effect.tap(() => service.setPreferredProvider(input.preferredProvider, input.preferredModel)),
+            Effect.tap(() =>
+              service.setPreferredProvider(
+                input.preferredProvider,
+                input.preferredModel,
+                input.preferredReasoningEffort,
+              ),
+            ),
             Effect.tap((state) =>
               Effect.sync(() => {
                 for (const window of BrowserWindow.getAllWindows())
                   sendToRenderer(window, IPC_ENDPOINTS.app.setupState, state);
               }),
             ),
-            Effect.map((state) => ({ provider: state.preferredProvider, model: state.preferredModel })),
+            Effect.map((state) => ({
+              provider: state.preferredProvider,
+              model: state.preferredModel,
+              effort: state.preferredReasoningEffort ?? null,
+            })),
           ),
       },
       routineResults: routineResultRuntime,
@@ -4821,6 +4925,15 @@ export async function createApplicationServices({
               Effect.sync(() =>
                 logger.warn("The published pages of the old server were not cleared.", toLogValue(cause)),
               ),
+            ),
+          ),
+      );
+      Effect.runFork(
+        gameSharing
+          .forgetShares()
+          .pipe(
+            Effect.catch(({ cause }) =>
+              Effect.sync(() => logger.warn("The shared apps of the old server were not cleared.", toLogValue(cause))),
             ),
           ),
       );
@@ -5860,6 +5973,7 @@ export async function createApplicationServices({
     Effect.gen(function* () {
       yield* service.initialize({
         heldRoutines: takeRoutineHold(routineHoldFile, (message) => logger.warn(message)),
+        closedPeriod,
         rosterLoaded: rosterLoaded.pipe(Effect.andThen(host.limitEarlierMemberMcpServers())),
         beforeProviderStart: Fiber.join(computerUseWarmUp).pipe(Effect.asVoid),
       });
@@ -6105,6 +6219,7 @@ export async function createApplicationServices({
 
   return {
     service,
+    gameStudio,
     pluginCatalog,
     workflows: workflowRuntime,
     workflowFiles,
@@ -6120,6 +6235,7 @@ export async function createApplicationServices({
     mcpOAuth,
     signInRelayClient,
     localSignInPages,
+    messagingInstallAttempts: new MessagingInstallAttempts(),
     relayedMessagingInstalls: new RelayedMessagingInstalls(remoteServers),
     relayedNearSignatures: new RelayedNearSignatures(remoteServers),
     nearSigningPageOrigin,
@@ -6164,6 +6280,7 @@ export async function createApplicationServices({
     busyMessageMode,
     agentDefaults,
     agentMemoryLimit: agentMemoryLimitSetting,
+    agentSkillLimit,
     retention,
     memoryReview,
     skillLearning,
@@ -6186,6 +6303,7 @@ export async function createApplicationServices({
     claudeUserSetup: claudeUserSetupSetting,
     cacheExpiryCompaction: cacheExpiryCompactionSetting,
     backgroundCompaction: backgroundCompactionSetting,
+    appStudio: appStudioSetting,
     promptSuggestions: promptSuggestionsSetting,
     voiceAudio,
     mediaApprovalCredits: mediaApprovalCreditsSetting,

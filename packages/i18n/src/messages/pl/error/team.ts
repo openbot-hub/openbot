@@ -166,6 +166,7 @@ export const messages = {
   "error.team.hostKeyRotationUnsupported": "To połączenie nie obsługuje zmiany klucza serwera.",
   "error.team.localServersUnsupported": "To połączenie nie obsługuje serwerów na tym komputerze.",
   "error.team.routineResultsUnsupported": "To połączenie nie obsługuje miejsc docelowych rutyn.",
+  "error.team.agentSkillLimitUnsupported": "To połączenie nie obsługuje limitu umiejętności agentów.",
   "error.team.agentMemoryLimitUnsupported": "To połączenie nie obsługuje limitu wspomnień agentów.",
   "error.team.retentionUnsupported": "To połączenie nie obsługuje ustawień przechowywania danych.",
   "error.team.agentMemoryArchiveUnsupported": "Ten serwer nie może archiwizować wspomnień. Zaktualizuj serwer.",
@@ -182,6 +183,7 @@ export const messages = {
     "To połączenie nie obsługuje rozmiaru kompaktowania dla tego dostawcy.",
   "error.team.cacheExpiryCompactionUnsupported":
     "To połączenie nie obsługuje kompaktowania przed wygaśnięciem pamięci podręcznej.",
+  "error.team.appStudioUnsupported": "To połączenie nie obsługuje ustawienia App Studio.",
   "error.team.backgroundCompactionUnsupported": "To połączenie nie obsługuje kompaktowania w tle.",
   "error.team.promptSuggestionsUnsupported": "To połączenie nie obsługuje sugestii następnej wiadomości.",
   "error.team.mediaApprovalCreditsUnsupported": "To połączenie nie obsługuje progu zatwierdzania kredytów.",

@@ -1,3 +1,4 @@
+import { INPUT_LIMITS } from "./input-limits";
 export const SKILL_CATEGORIES = [
   "productivity",
   "documents",
@@ -290,6 +291,35 @@ export interface LocalSkillRevisionInput {
   revision?: number | undefined;
 }
 export type InstallLocalSkillInput = LocalSkillRevisionInput & { agentId: string; revision: number };
+
+export const AGENT_SKILL_LIMITS = [32, 64, 128, INPUT_LIMITS.agentSkills] as const;
+export type AgentSkillLimit = (typeof AGENT_SKILL_LIMITS)[number];
+export const DEFAULT_AGENT_SKILL_LIMIT: AgentSkillLimit = 128;
+export const FIXED_AGENT_SKILL_LIMIT: AgentSkillLimit = 32;
+
+export function isAgentSkillLimit(value: unknown): value is AgentSkillLimit {
+  return isOneOf(AGENT_SKILL_LIMITS, value);
+}
+
+export interface AgentSkillLimitPreference {
+  limit: AgentSkillLimit;
+}
+
+export interface HostAgentSkillLimit {
+  limit: number;
+  choices: number[];
+}
+
+export function hostAgentSkillLimit({ limit }: AgentSkillLimitPreference): HostAgentSkillLimit {
+  return { limit, choices: [...AGENT_SKILL_LIMITS] };
+}
+
+export function decodeHostAgentSkillLimit(value: unknown): HostAgentSkillLimit {
+  const count = (item: unknown): item is number => typeof item === "number" && Number.isSafeInteger(item) && item > 0;
+  if (!isDynamicRecord(value) || !count(value.limit) || !Array.isArray(value.choices) || !value.choices.every(count))
+    throw new Error("Invalid agent skill limit.");
+  return { limit: value.limit, choices: [...value.choices] };
+}
 
 export const SKILL_LEARNING_MODES = ["automatic", "ask", "off"] as const;
 export type SkillLearningMode = (typeof SKILL_LEARNING_MODES)[number];

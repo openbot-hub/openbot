@@ -168,6 +168,7 @@ export const messages = {
   "error.team.hostKeyRotationUnsupported": "Esta conexão não oferece suporte à alteração da chave do servidor.",
   "error.team.localServersUnsupported": "Esta conexão não oferece suporte a servidores neste computador.",
   "error.team.routineResultsUnsupported": "Esta conexão não oferece suporte a destinos de rotinas.",
+  "error.team.agentSkillLimitUnsupported": "Esta conexão não oferece suporte ao limite de habilidades dos agentes.",
   "error.team.agentMemoryLimitUnsupported": "Esta conexão não oferece suporte ao limite de memórias dos agentes.",
   "error.team.retentionUnsupported": "Esta conexão não oferece suporte às configurações de retenção de dados.",
   "error.team.agentMemoryArchiveUnsupported": "Este servidor não pode arquivar memórias. Atualize o servidor.",
@@ -184,6 +185,7 @@ export const messages = {
     "Esta conexão não oferece suporte ao tamanho de compactação deste provedor.",
   "error.team.cacheExpiryCompactionUnsupported":
     "Esta conexão não oferece suporte à compactação antes de o cache expirar.",
+  "error.team.appStudioUnsupported": "Esta conexão não oferece suporte à configuração do App Studio.",
   "error.team.backgroundCompactionUnsupported": "Esta conexão não oferece suporte à compactação em segundo plano.",
   "error.team.promptSuggestionsUnsupported": "Esta conexão não oferece suporte a sugestões da próxima mensagem.",
   "error.team.mediaApprovalCreditsUnsupported": "Esta conexão não oferece suporte ao limite de aprovação de créditos.",

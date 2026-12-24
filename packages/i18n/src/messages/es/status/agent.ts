@@ -33,6 +33,7 @@ export const messages = {
     "Omitida: la última ejecución espera capacidad libre en el equipo que ejecuta OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Omitida: la última ejecución espera a que se inicie el proveedor",
   "status.agent.routineSkippedUsageLimit": "Omitida: se alcanzó el límite de uso",
+  "status.agent.routineSkippedNotRunning": "Omitida: OpenBot no estaba en ejecución",
   "status.agent.modelSwitchedForError": "Error del proveedor. Se cambió a {model}.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} terminó el turno sin respuesta. Se cambió a {model}.",
   "status.agent.modelSwitchedForSpentBalance":
@@ -143,6 +144,13 @@ export const messages = {
     "No pude buscar en la web. Hay demasiadas búsquedas en curso. Pregúntame de nuevo en un minuto.",
   "status.agent.meetSearchFailed":
     "La búsqueda web no terminó. Pregúntame de nuevo. Si vuelve a fallar, revisa ChatGPT en Ajustes del servidor → Proveedores.",
+  "status.agent.meetStepCamera": "Preparando la cámara del avatar.",
+  "status.agent.meetStepOpen": "Abriendo la reunión.",
+  "status.agent.meetStepName": "Introduciendo el nombre de invitado {guest}.",
+  "status.agent.meetStepRequest": "Solicitando acceso a Google Meet como {guest}.",
+  "status.agent.meetNotStarted": "La llamada de Google Meet no se inició. Inténtalo de nuevo en unos minutos.",
+  "status.agent.meetStoppedAt": "Google Meet se detuvo en este paso: {detail}",
+  "status.agent.meetStoppedWaiting": "Google Meet se detuvo mientras {guest} esperaba para unirse.",
   "status.agent.browserOpening": "Abriendo una página web…",
   "status.agent.browserReading": "Leyendo la página web…",
   "status.agent.browserClicking": "Haciendo clic en la página web…",

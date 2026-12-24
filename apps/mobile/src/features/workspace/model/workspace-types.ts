@@ -93,6 +93,7 @@ import type {
   HostAgentLimit,
   HostAgentLimitInput,
   HostAgentMemoryLimit,
+  HostAgentSkillLimit,
   HostAnalytics,
   HostAnalyticsInput,
   HostBrowsingMemory,
@@ -542,6 +543,9 @@ export interface MobileWorkspaceContextValue {
   canManageAgentMemoryLimit: (serverId: string) => boolean;
   loadAgentMemoryLimit: (serverId: string) => Promise<HostAgentMemoryLimit>;
   setAgentMemoryLimit: (limit: number, serverId: string) => Promise<HostAgentMemoryLimit>;
+  canManageAgentSkillLimit: (serverId: string) => boolean;
+  loadAgentSkillLimit: (serverId: string) => Promise<HostAgentSkillLimit>;
+  setAgentSkillLimit: (limit: number, serverId: string) => Promise<HostAgentSkillLimit>;
   canManageMediaApprovalCredits: (serverId: string) => boolean;
   loadMediaApprovalCredits: (serverId: string) => Promise<MediaApprovalCreditsSetting>;
   setMediaApprovalCredits: (
@@ -1191,6 +1195,7 @@ type ServerCheckKey =
   | "servesServerSignalHome"
   | "canReadMachineMetrics"
   | "canManageAgentMemoryLimit"
+  | "canManageAgentSkillLimit"
   | "canManageMediaApprovalCredits"
   | "canManageGoogleAppsUsage"
   | "canChooseCreditAsks"

@@ -168,6 +168,7 @@ export const messages = defineMessages("error.team", {
   "error.team.hostKeyRotationUnsupported": "Server key changes are not supported by this connection.",
   "error.team.localServersUnsupported": "Servers on this computer are not supported by this connection.",
   "error.team.routineResultsUnsupported": "Routine destinations are not supported by this connection.",
+  "error.team.agentSkillLimitUnsupported": "The agent skill limit is not supported by this connection.",
   "error.team.agentMemoryLimitUnsupported": "The agent memory limit is not supported by this connection.",
   "error.team.retentionUnsupported": "Data retention settings are not supported by this connection.",
   "error.team.agentMemoryArchiveUnsupported": "This server cannot archive memories. Update the server.",
@@ -184,6 +185,7 @@ export const messages = defineMessages("error.team", {
     "This connection does not support the compaction size for this provider.",
   "error.team.cacheExpiryCompactionUnsupported":
     "This connection does not support compaction before the cache expires.",
+  "error.team.appStudioUnsupported": "This connection does not support the App Studio setting.",
   "error.team.backgroundCompactionUnsupported": "This connection does not support background compaction.",
   "error.team.promptSuggestionsUnsupported": "This connection does not support next message suggestions.",
   "error.team.mediaApprovalCreditsUnsupported": "This connection does not support the credit approval limit.",

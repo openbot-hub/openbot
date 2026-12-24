@@ -34,6 +34,7 @@ export const messages = {
     "Overgeslagen: de vorige uitvoering wacht op vrije capaciteit op de computer waarop OpenBot draait",
   "status.agent.routineSkippedRunWaitsProvider": "Overgeslagen: de vorige uitvoering wacht tot de aanbieder start",
   "status.agent.routineSkippedUsageLimit": "Overgeslagen: gebruikslimiet bereikt",
+  "status.agent.routineSkippedNotRunning": "Overgeslagen: OpenBot was niet actief",
   "status.agent.modelSwitchedForError": "Fout bij de aanbieder. Overgeschakeld naar {model}.",
   "status.agent.modelSwitchedForNoAnswer":
     "{previous} beëindigde de beurt zonder antwoord. Overgeschakeld naar {model}.",
@@ -145,6 +146,13 @@ export const messages = {
     "Ik kon niet op het web zoeken. Er lopen te veel zoekopdrachten. Vraag het me over een minuut opnieuw.",
   "status.agent.meetSearchFailed":
     "De webzoekopdracht is niet voltooid. Vraag het me opnieuw. Lukt het weer niet, controleer dan ChatGPT in Serverinstellingen → Aanbieders.",
+  "status.agent.meetStepCamera": "De avatarcamera wordt voorbereid.",
+  "status.agent.meetStepOpen": "De vergadering wordt geopend.",
+  "status.agent.meetStepName": "De gastnaam {guest} wordt ingevuld.",
+  "status.agent.meetStepRequest": "Toegang tot Google Meet wordt gevraagd als {guest}.",
+  "status.agent.meetNotStarted": "Het Google Meet-gesprek is niet gestart. Probeer het over een paar minuten opnieuw.",
+  "status.agent.meetStoppedAt": "Google Meet is gestopt bij deze stap: {detail}",
+  "status.agent.meetStoppedWaiting": "Google Meet is gestopt terwijl {guest} wachtte om deel te nemen.",
   "status.agent.browserOpening": "Opent een webpagina…",
   "status.agent.browserReading": "Leest de webpagina…",
   "status.agent.browserClicking": "Klikt op de webpagina…",

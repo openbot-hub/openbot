@@ -56,6 +56,7 @@ import {
   STORAGE_CAPABILITY,
   type TeamRole,
   withFastServiceTiers,
+  withFixedEffortModels,
   withKeptModels,
   withSteeringModels,
   withWhatsAppSettings,
@@ -112,6 +113,10 @@ import {
   AGENT_MEMORY_SOURCE_ROUTES,
   AGENT_MEMORY_SOURCE_SELF_HOSTED_CAPABILITY,
 } from "@openbot/contracts/team-protocol/agent-memory-source-v1";
+import {
+  AGENT_MODEL_FIXED_EFFORT_CAPABILITY,
+  AGENT_MODEL_FIXED_EFFORT_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-model-fixed-effort-v1";
 import { AGENT_NEW_CHAT_CAPABILITY, AGENT_NEW_CHAT_ROUTES } from "@openbot/contracts/team-protocol/agent-new-chat-v1";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import {
@@ -121,6 +126,7 @@ import {
 import { AGENT_PUBLISH_CAPABILITY } from "@openbot/contracts/team-protocol/agent-publish-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-queue-task-v1";
 import { AGENT_SESSION_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-session-settings-v1";
+import { AGENT_SKILL_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import {
   AGENT_TASK_LIMIT_CAPABILITY,
@@ -402,6 +408,7 @@ import {
   getHostAgentBrowserProfile,
   getHostAgentLimit,
   getHostAgentMemoryLimit,
+  getHostAgentSkillLimit,
   getHostAuditLog,
   getHostBrowsingMemory,
   getHostGoogleAppsUsage,
@@ -489,6 +496,7 @@ import {
   setHostAgentAccess,
   setHostAgentLimit,
   setHostAgentMemoryLimit,
+  setHostAgentSkillLimit,
   setHostBrowserProfileProxy,
   setHostBrowsingMemory,
   setHostGoogleAppsLimit,
@@ -788,6 +796,8 @@ type HostRequestActions = Pick<
   | "setServerSignalHome"
   | "loadAgentMemoryLimit"
   | "setAgentMemoryLimit"
+  | "loadAgentSkillLimit"
+  | "setAgentSkillLimit"
   | "loadMediaApprovalCredits"
   | "setMediaApprovalCredits"
   | "loadGoogleAppsUsage"
@@ -1296,6 +1306,8 @@ export function createHostRequestActions({
     capabilityApi(serverId, HOST_VOICE_MODEL_CAPABILITY, "mobile.server.settings.voiceModelUnsupported");
   const memoryLimitAdmin = (serverId: string) =>
     capabilityApi(serverId, AGENT_MEMORY_LIMIT_CAPABILITY, "mobile.server.settings.memoryLimitUnsupported");
+  const skillLimitAdmin = (serverId: string) =>
+    capabilityApi(serverId, AGENT_SKILL_LIMIT_CAPABILITY, "mobile.server.settings.skillLimitUnsupported");
   const mediaApprovalCreditsAdmin = (serverId: string) =>
     capabilityApi(
       serverId,
@@ -1426,6 +1438,9 @@ export function createHostRequestActions({
     loadAgentMemoryLimit: async (serverId) => runTeamRequest(getHostAgentMemoryLimit(memoryLimitAdmin(serverId))),
     setAgentMemoryLimit: async (limit, serverId) =>
       runTeamRequest(setHostAgentMemoryLimit(memoryLimitAdmin(serverId), limit)),
+    loadAgentSkillLimit: async (serverId) => runTeamRequest(getHostAgentSkillLimit(skillLimitAdmin(serverId))),
+    setAgentSkillLimit: async (limit, serverId) =>
+      runTeamRequest(setHostAgentSkillLimit(skillLimitAdmin(serverId), limit)),
     loadMediaApprovalCredits: async (serverId) =>
       runTeamRequest(getHostMediaApprovalCredits(mediaApprovalCreditsAdmin(serverId))),
     setMediaApprovalCredits: async (update, serverId) =>
@@ -1935,7 +1950,7 @@ export function createHostRequestActions({
         : has(serverId, AGENT_FAST_MODE_CAPABILITY)
           ? AGENT_FAST_MODE_ROUTES.models
           : null;
-      const [options, fast, steering, kept] = await Promise.all([
+      const [options, fast, steering, kept, fixedEfforts] = await Promise.all([
         models,
         fastRoute ? request("POST", fastRoute, decodeAgentFastModels, {}, serverId).catch(() => []) : [],
         has(serverId, MODEL_STEERING_CAPABILITY)
@@ -1944,9 +1959,17 @@ export function createHostRequestActions({
         has(serverId, MODEL_VISIBILITY_KEPT_CAPABILITY)
           ? request("POST", MODEL_VISIBILITY_KEPT_ROUTES.list, decodeAgentSteeringModels, {}, serverId).catch(() => [])
           : [],
+        has(serverId, AGENT_MODEL_FIXED_EFFORT_CAPABILITY)
+          ? request("POST", AGENT_MODEL_FIXED_EFFORT_ROUTES.list, decodeAgentSteeringModels, {}, serverId).catch(
+              () => [],
+            )
+          : [],
       ]);
       return withWorkspaceOnlyLimit(
-        withSteeringModels(withKeptModels(withFastServiceTiers(options, fast), kept), steering),
+        withSteeringModels(
+          withKeptModels(withFixedEffortModels(withFastServiceTiers(options, fast), fixedEfforts), kept),
+          steering,
+        ),
         has(serverId, WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY),
       );
     },
