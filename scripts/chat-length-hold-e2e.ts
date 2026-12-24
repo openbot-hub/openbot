@@ -348,6 +348,55 @@ async function checkThread(page: Page): Promise<void> {
     frames: samples.length,
     seen: samples.some(({ top }) => top !== null),
   });
+  await checkThreadDraft(page);
+}
+
+async function typeLines(page: Page, count: number): Promise<void> {
+  await page.locator(".agent-thread-composer [contenteditable]").click();
+  for (let line = 1; line <= count; line += 1) {
+    if (line > 1) await page.keyboard.press("Shift+Enter");
+    await page.keyboard.type(`Line ${line}`);
+  }
+  await page.waitForTimeout(FRAME_WAIT_MS);
+}
+
+async function clearDraft(page: Page): Promise<void> {
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.waitForTimeout(FRAME_WAIT_MS);
+}
+
+async function checkThreadDraft(page: Page): Promise<void> {
+  const scroll = page.locator(".conversation-scroll");
+  const place = () =>
+    scroll.evaluate((element) => ({
+      top: Math.round(element.scrollTop),
+      height: element.clientHeight,
+      below: Math.round(element.scrollHeight - element.clientHeight - element.scrollTop),
+    }));
+  await scrollToLatest(page);
+  const empty = await place();
+  await typeLines(page, 8);
+  const grown = await place();
+  await clearDraft(page);
+  const cleared = await place();
+  check(
+    "Side thread: the latest message stays in view while the message box grows",
+    grown.height < empty.height && grown.below <= 1 && cleared.height === empty.height && cleared.below <= 1,
+    { empty, grown, cleared },
+  );
+
+  await scroll.hover();
+  await page.mouse.wheel(0, -600);
+  await page.waitForTimeout(FRAME_WAIT_MS);
+  const reading = await place();
+  await typeLines(page, 8);
+  const typed = await place();
+  check(
+    "Side thread: a reader who scrolled up keeps the place while the message box grows",
+    reading.below > 1 && typed.height < reading.height && typed.top === reading.top,
+    { reading, typed },
+  );
 }
 
 const browser = await chromium.launch({ channel: "chrome", args: ["--disable-smooth-scrolling"] });
@@ -367,7 +416,7 @@ try {
     checkThread(thread),
     checkPages(loaded),
   ]);
-  report.passed = report.checks.length === 11 && report.checks.every(({ passed }) => passed);
+  report.passed = report.checks.length === 13 && report.checks.every(({ passed }) => passed);
 } finally {
   await browser.close();
   mkdirSync(out, { recursive: true });

@@ -589,6 +589,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       runDock.update();
     });
     follow.observe(list);
+    follow.observe(element);
     if (atEnd) element.scrollTop = element.scrollHeight;
     else restorePlace(element);
     loadOlderNearTop(element);
