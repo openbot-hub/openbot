@@ -48,6 +48,7 @@ export type BillingCountryGate = ReturnType<typeof createBillingCountryGate>;
 export function BillingCountryPrompt(props: { gate: BillingCountryGate }): JSX.Element {
   const { t, errorMessage } = useText();
   const [error, setError] = createSignal<string | null>(null);
+  const [saving, setSaving] = createSignal(false);
   const close = () => {
     setError(null);
     props.gate.clear();
@@ -66,14 +67,16 @@ export function BillingCountryPrompt(props: { gate: BillingCountryGate }): JSX.E
       if (current.draft.country === null) setError(t("billing.details.countryMissing"));
       return;
     }
+    setSaving(true);
     try {
       await saveBillingDetails(current.calls, current.saved, current.draft);
+      await current.continueToPayment();
+      close();
     } catch (failure) {
       setError(errorMessage(failure, t("billing.details.saveFailed")));
-      return;
+    } finally {
+      setSaving(false);
     }
-    await current.continueToPayment();
-    close();
   }
   return (
     <Show when={props.gate.request()}>
@@ -89,7 +92,7 @@ export function BillingCountryPrompt(props: { gate: BillingCountryGate }): JSX.E
           onCancel={close}
           onConfirm={confirm}
         >
-          <BillingDetailsFields value={current().draft} onChange={edit} />
+          <BillingDetailsFields value={current().draft} disabled={saving()} onChange={edit} />
         </ConfirmDialog>
       )}
     </Show>
