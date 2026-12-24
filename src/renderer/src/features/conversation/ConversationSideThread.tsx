@@ -288,7 +288,10 @@ export function ConversationSideThread(props: {
     return id ? messages.find((message) => message.id === id) : undefined;
   };
   const selectionActions = (side: SideThread) => ({
-    onSend: (messageId: string, body: string) => side.onSend(body, [], threads()?.acceptsReplies ? messageId : null),
+    onSend: (messageId: string, body: string) => {
+      const stored = side.conversation?.messages.some((message) => message.id === messageId);
+      return side.onSend(body, [], stored && threads()?.acceptsReplies ? messageId : null);
+    },
     quoteShortcut: deviceQuoteShortcut(view.platform),
   });
   const branchSource = (side: SideThread, agentName: string): AgentThreadBranchSource | undefined => {
