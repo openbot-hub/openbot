@@ -71,6 +71,7 @@ export function serveFakeAcpAgent(
     onNotification?: (method: string, params: AcpParams) => void;
   } = {},
 ): void {
+  if (process.argv.includes("sessions")) process.exit(0);
   const write = (message: OutgoingMessage) =>
     process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}${NL}`);
   const asked = new Map<string, (result: unknown) => void>();

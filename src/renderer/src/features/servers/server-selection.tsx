@@ -1,3 +1,4 @@
+import type { ChatLink } from "@openbot/contracts/chat-links";
 import type { EmailLink } from "@openbot/contracts/email-links";
 import type {
   AddedAgent,
@@ -15,6 +16,7 @@ import { appPort } from "../../app-port";
 import { usePlatform } from "../../platform";
 import { createSimpleContext } from "../../simple-context";
 import { useAgents } from "../agents/agents-context";
+import { cancelChatLinkRequest, requestChatLink, setChatLinkOpener } from "../chat-links/chat-link-requests";
 import { useConversationController } from "../conversation/conversation-controller-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { requestEmailThread, setEmailLinkOpener } from "../email/email-link-requests";
@@ -23,6 +25,7 @@ import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import { useSettings } from "../settings/settings-context";
 import { useWindowPage } from "../window/window-page-context";
 import { watchAgentWorkflows } from "../workflows/agent-workflow-toast";
+import { sweepToServer } from "./server-sweep";
 import { useServerSwitch } from "./server-switch";
 import { useServers } from "./servers-context";
 import { activeServerId, serversPort } from "./servers-port";
@@ -40,6 +43,8 @@ const ServerSelection = createSimpleContext({
       setPendingChannelSelection,
       setPendingThreadSelection,
       setPreviousServerId,
+      workspaceOpened,
+      workspaceReady,
       serverOpenTiming,
     } = useServerSwitch();
     const { agentList, agentSetupOpen, creatingAgent } = useAgents();
@@ -47,6 +52,8 @@ const ServerSelection = createSimpleContext({
     const { setDirectTyping } = useDirectMessages();
     const { secondaryWindow } = usePlatform();
     const windowPage = useWindowPage();
+
+    const activeServerIs = (serverId: string) => servers().find((server) => server.active)?.id === serverId;
 
     async function selectServer(
       serverId: string,
@@ -59,6 +66,7 @@ const ServerSelection = createSimpleContext({
       const analytics = desktopAnalytics.scope();
       const previousServerId = servers().find((server) => server.active)?.id;
       const switchingServers = Boolean(previousServerId && previousServerId !== serverId);
+      if (switchingServers) cancelChatLinkRequest();
       if (switchingServers) setBrowserVisibilitySuspended(true);
       if (switchingServers && recoverAuthoritativeServer) {
         serverOpenTiming.begin(servers().find((server) => server.id === serverId));
@@ -78,7 +86,14 @@ const ServerSelection = createSimpleContext({
         }
         let nextServers: ServerSummary[];
         try {
-          nextServers = await serversPort().servers.select(serverId);
+          const select = () => serversPort().servers.select(serverId);
+          const selectIfCurrent = () => (selectionIsCurrent() ? select() : Promise.resolve(servers()));
+          const opened = (next: ServerSummary[]) =>
+            selectionIsCurrent() && next.some((server) => server.active && server.id === serverId);
+          nextServers =
+            switchingServers && workspaceOpened()
+              ? await sweepToServer(selectIfCurrent, opened, () => workspaceReady() && activeServerIs(serverId))
+              : await select();
           if (!selectionIsCurrent()) return false;
           const authoritativeServerId = nextServers.find((server) => server.active)?.id;
           if (authoritativeServerId !== serverId) {
@@ -159,16 +174,53 @@ const ServerSelection = createSimpleContext({
       windowPage.openWorkflows(null, event);
     }
 
-    async function openLinkedEmail(link: EmailLink): Promise<void> {
+    async function selectLinkedServer(
+      linkedServerId: string,
+      noServer: "email.link.noServer" | "chat.link.noServer",
+    ): Promise<string | null> {
       const localId = hostStatus().serverId ?? (await serversPort().host.getStatus()).serverId;
-      const serverId = link.serverId === localId ? LOCAL_SERVER_ID : link.serverId;
+      const serverId = linkedServerId === localId ? LOCAL_SERVER_ID : linkedServerId;
       const known = servers().length > 0 ? servers() : await serversPort().servers.list();
       if (!known.some((server) => server.id === serverId)) {
-        actionToast.error(currentText().t("email.link.noServer"));
-        return;
+        actionToast.error(currentText().t(noServer));
+        return null;
       }
       const onServer = servers().find((server) => server.active)?.id === serverId;
-      if (!onServer && !(await selectServer(serverId, false))) return;
+      return onServer || (await selectServer(serverId, false)) ? serverId : null;
+    }
+
+    async function openLinkedChat(link: ChatLink): Promise<void> {
+      if (agentSetupOpen() && creatingAgent()) {
+        chatLinkFailed();
+        return;
+      }
+      const serverId = await selectLinkedServer(link.serverId, "chat.link.noServer");
+      if (serverId !== null) requestChatLink({ ...link, serverId });
+    }
+
+    function chatLinkFailed(): void {
+      actionToast.error(currentText().t("chat.link.openFailed"));
+    }
+
+    onSettled(() => {
+      if (secondaryWindow)
+        return setChatLinkOpener((link) => void appPort().chatLinks.openInMainWindow(link).catch(chatLinkFailed));
+      const open = (link: ChatLink) => void openLinkedChat(link).catch(chatLinkFailed);
+      const stopOpener = setChatLinkOpener(open);
+      const stopEvents = appPort().chatLinks.onOpen(open);
+      void appPort()
+        .chatLinks.takePending()
+        .then((link) => link && open(link))
+        .catch(() => undefined);
+      return () => {
+        stopOpener();
+        stopEvents();
+      };
+    });
+
+    async function openLinkedEmail(link: EmailLink): Promise<void> {
+      const serverId = await selectLinkedServer(link.serverId, "email.link.noServer");
+      if (serverId === null) return;
       requestEmailThread({ serverId, accountId: link.accountId, messageId: link.messageId });
       windowPage.openEmail(null);
     }
@@ -236,7 +288,20 @@ const ServerSelection = createSimpleContext({
       await saveSetup(provider);
     }
 
+    async function serverAnswers(serverId: string): Promise<boolean> {
+      const server = servers().find((candidate) => candidate.id === serverId);
+      const checkable = server?.state === "offline" || server?.state === "error";
+      if (!checkable || server.hosted || server.paymentRequired) return true;
+      return serversPort()
+        .servers.retryConnection(serverId)
+        .then(
+          () => true,
+          () => false,
+        );
+    }
+
     async function openServerDuringSetup(serverId: string, provider: AgentProviderId): Promise<boolean> {
+      if (!(await serverAnswers(serverId))) return false;
       const previousServerId = servers().find((server) => server.active)?.id ?? "local";
       if (!(await selectServer(serverId, false))) return false;
       try {

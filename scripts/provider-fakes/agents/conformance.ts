@@ -1,3 +1,4 @@
+import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import {
   type AcpError,
   type AcpParams,
@@ -7,6 +8,7 @@ import {
   serveFakeAcpAgent,
 } from "../acp-agent";
 
+const SEND_STEPS = "send steps: ";
 const MODELS = [
   { modelId: "fake-alpha", name: "Fake Alpha" },
   { modelId: "fake-beta", name: "Fake Beta" },
@@ -97,6 +99,29 @@ function restore(request: AcpRequest, peer: AcpPeer): void {
   else peer.reply(request, setup(sessionId));
 }
 
+async function logMcpServer(server: NonNullable<AcpParams["mcpServers"]>[number]): Promise<void> {
+  const transport = server.type ?? "stdio";
+  let answer = "";
+  if (server.url) {
+    const response = await fetch(server.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        ...Object.fromEntries((server.headers ?? []).map(({ name, value }) => [name, value])),
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake", version: "1.0.0" } },
+      }),
+    });
+    answer = await response.text();
+  }
+  logEntry({ event: "mcp", configId: server.name, value: transport, text: answer });
+}
+
 function promptText(params: AcpParams): string {
   return (params.prompt ?? []).map((block) => block.text ?? "").join("");
 }
@@ -133,7 +158,14 @@ serveFakeAcpAgent(
         return;
       }
       count += 1;
-      peer.reply(request, setup(`s-${process.pid}-${count}`));
+      const session = setup(`s-${process.pid}-${count}`);
+      const servers = request.params.mcpServers ?? [];
+      if (servers.length === 0) peer.reply(request, session);
+      else
+        void Promise.all(servers.map(logMcpServer)).then(
+          () => peer.reply(request, session),
+          (error: unknown) => peer.fail(request, { code: -32603, message: String(error) }),
+        );
     },
     "session/load": restore,
     "session/resume": restore,
@@ -169,7 +201,13 @@ serveFakeAcpAgent(
         waiting.set(sessionId, () => peer.reply(request, { stopReason: "cancelled" }));
         return;
       }
-      peer.say(sessionId, `ok ${models.get(sessionId) ?? ""}`);
+      const steps: (string | SessionUpdate)[] = text.startsWith(SEND_STEPS)
+        ? JSON.parse(text.slice(SEND_STEPS.length))
+        : [`ok ${models.get(sessionId) ?? ""}`];
+      for (const step of steps) {
+        if (typeof step === "string") peer.say(sessionId, step);
+        else peer.update(sessionId, step);
+      }
       peer.reply(request, { stopReason: "end_turn" });
     },
   },
