@@ -108,7 +108,11 @@ import {
 } from "@openbot/contracts/team-protocol/provider-account-usage-v1";
 import { PROVIDER_MANY_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v1";
 import { PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
-import { QUEUE_HOLD_CAPABILITY, QUEUE_HOLD_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/queue-hold-v1";
+import {
+  QUEUE_HOLD_CAPABILITY,
+  QUEUE_HOLD_SIGN_IN_CAPABILITY,
+  QUEUE_HOLD_WORK_CAPABILITY,
+} from "@openbot/contracts/team-protocol/queue-hold-v1";
 import { QUEUE_WELCOME_CAPABILITY } from "@openbot/contracts/team-protocol/queue-welcome-v1";
 import {
   addReplySteps,
@@ -1262,6 +1266,7 @@ export class TeamWebRtcHostPeer {
             agentSetupGuide: peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
             queueHold: peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
             queueHoldSignIn: peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+            queueHoldWork: peerCapabilities.has(QUEUE_HOLD_WORK_CAPABILITY),
             queueWelcome: peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
           };
           const encoded = yield* remoteDecode(() =>
@@ -1362,6 +1367,7 @@ export class TeamWebRtcHostPeer {
                 agentSetupGuide: this.#peerCapabilities.has(AGENT_SETUP_GUIDE_CAPABILITY),
                 queueHold: this.#peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
                 queueHoldSignIn: this.#peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
+                queueHoldWork: this.#peerCapabilities.has(QUEUE_HOLD_WORK_CAPABILITY),
                 queueWelcome: this.#peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
                 errorLink: this.#peerCapabilities.has(AGENT_ERROR_LINK_CAPABILITY),
                 turnRetry: this.#peerCapabilities.has(AGENT_TURN_RETRY_CAPABILITY),

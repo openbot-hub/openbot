@@ -74,6 +74,7 @@ export interface TeamHttpCodecOptions {
   turnStartedAt?: boolean;
   queueHold?: boolean;
   queueHoldSignIn?: boolean;
+  queueHoldWork?: boolean;
   queueWelcome?: boolean;
 }
 

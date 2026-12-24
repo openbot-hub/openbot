@@ -1,5 +1,6 @@
 import { providerDisplayName } from "@openbot/contracts/agent-providers";
-import { type QueueDelivery, queuedMessageRunsInNewThread } from "@openbot/contracts/ipc";
+import { type QueueDelivery, type QueueWorkHold, queuedMessageRunsInNewThread } from "@openbot/contracts/ipc";
+import type { MobileTextKey } from "@openbot/i18n/mobile";
 import { GlassView } from "expo-glass-effect";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
@@ -27,6 +28,15 @@ const MORE_HEIGHT = 36;
 const RADIUS = NEXT_HEIGHT / 2;
 const GROW_MS = 280;
 const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
+
+const WORK_HOLD_TEXT = {
+  "agent-restarting": "mobile.chat.queue.agentRestarting",
+  "usage-limit": "mobile.chat.queue.usageLimit",
+  "server-busy": "mobile.chat.queue.serverBusy",
+  "turn-limit": "mobile.chat.queue.turnLimit",
+  "agent-busy": "mobile.chat.queue.agentBusy",
+  "one-turn": "mobile.chat.queue.oneTurn",
+} as const satisfies Record<QueueWorkHold, MobileTextKey>;
 
 interface ChatQueueButtonProps {
   queue: ChatQueueController;
@@ -135,7 +145,9 @@ function ChatQueueCard({
         ? t("mobile.chat.context.labelCompacting")
         : queue.usageLimit
           ? usageLimitLabel(queue.usageLimit, text)
-          : null;
+          : queue.workHold
+            ? t(WORK_HOLD_TEXT[queue.workHold])
+            : null;
   const more = rest > 0 || waitingLabel !== null || holdLabel !== null;
   const moreLabel = holdLabel ?? (rest > 0 ? t("mobile.chat.queue.more", { count: rest }) : waitingLabel);
   const [shownMoreLabel, setShownMoreLabel] = useState(moreLabel);

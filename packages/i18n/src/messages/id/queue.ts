@@ -9,6 +9,7 @@ export const messages = {
   "queue.hold.unnamed": "Menunggu - agen ini sedang bekerja di {channel}",
   "queue.hold.providerRestart": "Menunggu - {provider} dimulai ulang saat tugas yang berjalan selesai",
   "queue.hold.signIn": "Menunggu - Anda perlu masuk ke {provider}",
+  "queue.hold.turnLimit": "Menunggu. Server ini menjalankan utas sebanyak yang diizinkan batasnya.",
   "queue.item.label": "Pesan dalam antrean {position}: {preview}",
   "queue.item.labelEditing": "Pesan dalam antrean {position}, sedang diedit: {preview}",
   "queue.item.editing": "Sedang diedit",

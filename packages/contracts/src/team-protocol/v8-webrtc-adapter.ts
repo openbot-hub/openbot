@@ -63,6 +63,7 @@ export function encodeTeamProtocolV8WebRtcHttpResponse(
     turnStartedAt?: boolean;
     queueHold?: boolean;
     queueHoldSignIn?: boolean;
+    queueHoldWork?: boolean;
     queueWelcome?: boolean;
   } = {},
 ) {
@@ -104,6 +105,7 @@ export function createTeamProtocolV8Event(
     turnStartedAt?: boolean;
     queueHold?: boolean;
     queueHoldSignIn?: boolean;
+    queueHoldWork?: boolean;
     queueWelcome?: boolean;
     errorLink?: boolean;
     turnRetry?: boolean;

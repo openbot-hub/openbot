@@ -9,6 +9,7 @@ export const messages = {
   "queue.hold.unnamed": "Ожидание: этот агент работает в {channel}",
   "queue.hold.providerRestart": "Ожидание — {provider} перезапустится после завершения текущих задач",
   "queue.hold.signIn": "Ожидание — нужно войти в {provider}",
+  "queue.hold.turnLimit": "Ожидание. Этот сервер выполняет столько веток, сколько позволяет его лимит.",
   "queue.item.label": "Сообщение {position} в очереди: {preview}",
   "queue.item.labelEditing": "Сообщение в очереди {position}, правка: {preview}",
   "queue.item.editing": "Правка",

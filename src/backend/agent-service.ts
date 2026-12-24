@@ -195,6 +195,7 @@ import {
   isAgentAnswer,
   isContextResetMarker,
   isCustomProviderHarness,
+  isQueueWorkHold,
   type MacPermissionId,
   type McpServerAccess,
   type MediaApprovalCreditsSetting,
@@ -803,6 +804,16 @@ export interface AgentServiceOptions {
 
 const GAME_BUILD_LIMIT = "4 minutes";
 const USER_SEND_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const OWN_CHAT_UNSHOWN_HOLDS: ReadonlySet<string> = new Set([
+  "active-turn",
+  "drain-running",
+  "deleting",
+  "providers-not-ready",
+  "provider-start",
+  "provider-cli-replaced",
+  "endpoint-reload",
+  "sign-in",
+]);
 const LIVE_VOICE_RELAYED_LIMIT = 50;
 const DELIVERY_MARK_LIMIT = 200;
 
@@ -2116,7 +2127,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         queueHold: (agentId) =>
           (this.#tasks.oneTurnAtATime(agentId) ? this.channels.queueHold(agentId) : null) ??
           this.#providerRestartHold(agentId) ??
-          this.#signInHold(agentId),
+          this.#signInHold(agentId) ??
+          this.#ownChatWorkHold(agentId),
         channelRequests: (agentId) => this.#channelRequestReturns.openRequests(agentId),
         threadRequestsChanged: (agentId) => this.#tasks.requestsChanged(agentId),
       },
@@ -9629,6 +9641,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#providers.runningAgentClient(agent) === this.#providers.currentClient(provider) &&
       this.#isProviderBusyApartFrom(provider, agentId)
     );
+  }
+
+  #ownChatWorkHold(agentId: string): QueueHold | null {
+    const held = this.#drain.ownChatQueueHold(agentId);
+    if (held === null || OWN_CHAT_UNSHOWN_HOLDS.has(held)) return null;
+    const reason = publicHold(held);
+    if (reason === null || !isQueueWorkHold(reason)) return null;
+    const limited =
+      reason === "server-busy" && this.#memoryHold.mayDrain(agentId) && this.#memoryHold.turnLimitChosen();
+    return { reason: limited ? "turn-limit" : reason };
   }
 
   #signInHold(agentId: string): QueueHold | null {

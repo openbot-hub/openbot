@@ -75,6 +75,10 @@ export class MemoryHold {
     return this.#memory?.reserveTurn() ?? (() => {});
   }
 
+  turnLimitChosen(): boolean {
+    return typeof this.#chosenTurnLimit() === "number";
+  }
+
   turnLimit(): number | null {
     const chosen = this.#chosenTurnLimit();
     if (chosen === "unlimited") return null;

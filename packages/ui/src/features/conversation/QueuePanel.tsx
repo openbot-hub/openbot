@@ -1,7 +1,13 @@
 import { providerDisplayName } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
-import { type QueueDelivery, type QueueHold, queuedMessageRunsInNewThread } from "@openbot/contracts/ipc";
+import {
+  type QueueDelivery,
+  type QueueHold,
+  type QueueWorkHold,
+  queuedMessageRunsInNewThread,
+} from "@openbot/contracts/ipc";
+import type { AppTextKey } from "@openbot/i18n";
 import { Button, ConfirmDialog, LabelTooltip, LabelTooltipTrigger, Plus } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
@@ -12,6 +18,15 @@ import { useText } from "../../text";
 import { fileBadge } from "./AttachmentCards";
 import { EditIcon, QueueIcon, SteerIcon, TrashIcon } from "./ConversationIcons";
 import { createSmoothHeightResize } from "./createSmoothHeightResize";
+
+const WORK_HOLD_TEXT = {
+  "agent-restarting": "conversation.threads.hold.agentRestarting",
+  "usage-limit": "conversation.threads.hold.usageLimit",
+  "server-busy": "conversation.threads.hold.serverBusy",
+  "turn-limit": "queue.hold.turnLimit",
+  "agent-busy": "conversation.threads.hold.agentBusy",
+  "one-turn": "conversation.threads.hold.oneTurn",
+} as const satisfies Record<QueueWorkHold, AppTextKey>;
 
 interface QueuePanelProps {
   deliveries: QueueDelivery[];
@@ -330,6 +345,7 @@ export function QueuePanel(props: QueuePanelProps) {
     if (hold.reason === "provider-restart")
       return t("queue.hold.providerRestart", { provider: providerDisplayName(hold.provider) });
     if (hold.reason === "sign-in") return t("queue.hold.signIn", { provider: providerDisplayName(hold.provider) });
+    if (hold.reason !== "channel-task") return t(WORK_HOLD_TEXT[hold.reason]);
     const name = (props.agents ?? []).find((agent) => agent.id === hold.agentId)?.name;
     return name
       ? t("queue.hold.named", { name, channel: hold.channelName })
