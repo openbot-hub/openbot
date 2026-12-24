@@ -18,6 +18,10 @@ export const messages = {
     "Spowoduje to wylogowanie z {site} i usunięcie jej plików cookie oraz zapisanych danych w tym profilu przeglądarki. Inne witryny pozostaną zalogowane. Otwarte strony {site} wczytają się ponownie.",
   "mobile.browser.siteData.confirm": "Wyczyść dane",
   "mobile.browser.siteData.failed": "OpenBot nie mógł wyczyścić danych witryny.",
+  "mobile.browser.printedPage.saved": "OpenBot zapisał tę stronę jako PDF",
+  "mobile.browser.printedPage.savedHint": "Otwórz plik PDF, aby go wydrukować.",
+  "mobile.browser.printedPage.failed":
+    "OpenBot nie mógł zapisać tej strony jako PDF. Aby wydrukować tę stronę, otwórz ją we własnej przeglądarce.",
   "mobile.browser.previousPage": "Poprzednia strona",
   "mobile.browser.nextPage": "Następna strona",
   "mobile.browser.share": "Udostępnij",

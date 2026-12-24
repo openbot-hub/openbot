@@ -23,6 +23,7 @@ interface BrowserWindowOperations {
   stop: (tabId: string) => void;
   navigate: (tabId: string, direction: "back" | "forward") => void;
   openAddress: (url: string, tabId: string | undefined) => void;
+  openPrintedPage: (path: string) => void;
 }
 
 interface BrowserWindowSource {
@@ -88,6 +89,9 @@ function runBrowserWindowAction(operations: BrowserWindowOperations, action: Bro
       return;
     case "open-address":
       operations.openAddress(action.url, action.tabId);
+      return;
+    case "open-printed-page":
+      operations.openPrintedPage(action.path);
       return;
   }
 }

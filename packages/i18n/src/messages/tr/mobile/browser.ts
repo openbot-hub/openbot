@@ -18,6 +18,10 @@ export const messages = {
     "Bu işlem bu tarayıcı profilinde {site} oturumunu kapatır ve sitenin çerezlerini ve kayıtlı verilerini siler. Diğer sitelerde oturum açık kalır. {site} sitesinin açık sayfaları yeniden yüklenir.",
   "mobile.browser.siteData.confirm": "Verileri temizle",
   "mobile.browser.siteData.failed": "OpenBot site verilerini temizleyemedi.",
+  "mobile.browser.printedPage.saved": "OpenBot bu sayfayı PDF olarak kaydetti",
+  "mobile.browser.printedPage.savedHint": "Yazdırmak için PDF'yi açın.",
+  "mobile.browser.printedPage.failed":
+    "OpenBot bu sayfayı PDF olarak kaydedemedi. Bu sayfayı yazdırmak için kendi tarayıcınızda açın.",
   "mobile.browser.previousPage": "Önceki sayfa",
   "mobile.browser.nextPage": "Sonraki sayfa",
   "mobile.browser.share": "Paylaş",

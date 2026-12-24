@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useUniwind } from "uniwind";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { useMessageFileOpener } from "@/features/chat/components/chat-file-actions";
 import { ChatGlassButton, ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
 import {
   useAgentBrowserTab,
@@ -69,6 +70,7 @@ import { useBrowserLandscape } from "../components/use-browser-landscape";
 import { useBrowserLiveView } from "../components/use-browser-live-view";
 import { useBrowserLocationRequest } from "../components/use-browser-location-request";
 import { useBrowserPopupFailure } from "../components/use-browser-popup-failure";
+import { useBrowserPrintedPage } from "../components/use-browser-printed-page";
 import { useUnseenBrowserTabs } from "../components/use-unseen-browser-tabs";
 import {
   type HardwareKey,
@@ -188,6 +190,7 @@ function BrowserView({
   const appearance = theme === "dark" ? "dark" : "light";
   const iconColor = String(foreground);
   const { respondToBrowserTakeover, controlBrowserTab, answerBrowserHttpSignIn } = useMobileWorkspaceActions();
+  const printedFiles = useMessageFileOpener(agent.serverId);
   const online = useMobileWorkspaceSelector(
     (workspace) => workspace.servers.find((candidate) => candidate.id === agent.serverId)?.state === "online",
   );
@@ -309,6 +312,12 @@ function BrowserView({
     setNotice(text);
   };
   useBrowserPopupFailure(tab, fail);
+  useBrowserPrintedPage(
+    agent.serverId,
+    tab?.id ?? null,
+    (path) => void printedFiles.open({ kind: "shared", path }, null),
+    fail,
+  );
 
   const copyText = async (text: string) => {
     try {

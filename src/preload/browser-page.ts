@@ -1,13 +1,14 @@
 import { contextBridge } from "electron";
 
 const PAGE_PROMPT_REFUSED_MARKER = "openbot:page-prompt-refused";
+const PAGE_PRINT_MARKER = "openbot:page-print\n";
 
 interface OpenFilePickerOptions {
   multiple?: boolean;
   types?: { accept?: Record<string, string | string[]> }[];
 }
 
-function matchChromePageValues(hostArch: string, promptRefusedMarker: string): void {
+function matchChromePageValues(hostArch: string, promptRefusedMarker: string, printMarker: string): void {
   const nativesRequest = "matchChromePageValues:natives";
   const onWindows = navigator.userAgent.includes("Windows");
   const onMac = navigator.userAgent.includes("Macintosh");
@@ -16,6 +17,8 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
   const toolbarHeight = onWindows ? 87 : 85;
   const promptRefusalsPerInput = 3;
   const electronPromptError = "prompt() is not supported.";
+  const printCopyIntervalMs = 1_000;
+  const printCopyMaxLength = 8_000_000;
 
   const isGlobal = (value: Window | null): value is Window & typeof globalThis => {
     try {
@@ -148,10 +151,124 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     Object.defineProperty(prototype, "get", { ...descriptor, value: get });
   };
 
-  const refusePrintDialogs = (target: typeof globalThis): void => {
+  const isTag = <Name extends keyof HTMLElementTagNameMap>(
+    element: Element,
+    name: Name,
+  ): element is HTMLElementTagNameMap[Name] =>
+    element.localName === name && element.namespaceURI === "http://www.w3.org/1999/xhtml";
+
+  const pictureOf = (source: HTMLCanvasElement | HTMLImageElement): string | null => {
+    try {
+      if (isTag(source, "canvas")) return source.toDataURL();
+      const canvas = source.ownerDocument.createElement("canvas");
+      canvas.width = source.naturalWidth;
+      canvas.height = source.naturalHeight;
+      canvas.getContext("2d")?.drawImage(source, 0, 0);
+      return canvas.toDataURL();
+    } catch {
+      return null;
+    }
+  };
+
+  const styleCopy = (sheets: readonly CSSStyleSheet[], inert: Document): HTMLStyleElement => {
+    const style = inert.createElement("style");
+    for (const sheet of sheets) style.append(...[...sheet.cssRules].map((rule) => `${rule.cssText}\n`));
+    return style;
+  };
+
+  const readableFrame = (frame: HTMLIFrameElement): Document | null => {
+    try {
+      return frame.contentDocument?.contentType === "text/html" ? frame.contentDocument : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const copyElementState = (from: Element, to: Element, inert: Document): void => {
+    if (isTag(from, "input") && isTag(to, "input")) {
+      if (from.type === "password") to.removeAttribute("value");
+      else if (from.type === "checkbox" || from.type === "radio") to.toggleAttribute("checked", from.checked);
+      else if (from.type !== "file") to.setAttribute("value", from.value);
+    } else if (isTag(from, "textarea")) to.textContent = from.value;
+    else if (isTag(from, "option")) to.toggleAttribute("selected", from.selected);
+    else if (isTag(from, "style") && from.sheet?.cssRules.length && !from.textContent?.trim())
+      to.replaceWith(styleCopy([from.sheet], inert));
+    else if (isTag(from, "iframe")) {
+      to.removeAttribute("loading");
+      const framed = readableFrame(from);
+      if (framed) to.setAttribute("srcdoc", documentCopy(framed));
+    } else if (isTag(from, "canvas") || isTag(from, "img")) {
+      to.removeAttribute("loading");
+      if (isTag(from, "img") && !from.currentSrc.startsWith("blob:")) return;
+      const picture = pictureOf(from);
+      if (picture === null) return;
+      const image = inert.createElement("img");
+      for (const { name, value } of to.attributes) if (name !== "srcset") image.setAttribute(name, value);
+      image.src = picture;
+      to.replaceWith(image);
+    }
+  };
+
+  const copyState = (from: Document | ShadowRoot | Element, to: ParentNode, inert: Document): void => {
+    const copies = [...to.querySelectorAll("*")];
+    for (const [index, source] of [...from.querySelectorAll("*")].entries()) {
+      const copy = copies[index];
+      if (!copy) return;
+      if (source.matches("script, noscript, meta[http-equiv]")) {
+        copy.remove();
+        continue;
+      }
+      const shadow = source.shadowRoot;
+      if (shadow) {
+        const template = inert.createElement("template");
+        template.setAttribute("shadowrootmode", "open");
+        template.content.append(...[...shadow.childNodes].map((node) => inert.importNode(node, true)));
+        copyState(shadow, template.content, inert);
+        if (shadow.adoptedStyleSheets.length) template.content.append(styleCopy(shadow.adoptedStyleSheets, inert));
+        copy.prepend(template);
+      }
+      copyElementState(source, copy, inert);
+    }
+  };
+
+  const documentCopy = (document: Document): string => {
+    const inert = document.implementation.createHTMLDocument("");
+    const root = inert.importNode(document.documentElement, true);
+    copyState(document.documentElement, root, inert);
+    const head = root.querySelector("head") ?? root.insertBefore(inert.createElement("head"), root.firstChild);
+    if (!head.querySelector("base")) {
+      const base = inert.createElement("base");
+      base.setAttribute("href", document.baseURI);
+      head.prepend(base);
+    }
+    if (document.adoptedStyleSheets.length) head.append(styleCopy(document.adoptedStyleSheets, inert));
+    return `${document.compatMode === "BackCompat" ? "" : "<!doctype html>"}${root.outerHTML}`;
+  };
+
+  const printedPage = (target: typeof globalThis): string => {
+    try {
+      const { document, location } = target;
+      const url = location.protocol.startsWith("http") ? document.URL : `${target.origin}/`;
+      if (document.contentType !== "text/html") return "";
+      const html = documentCopy(document);
+      if (html.length > printCopyMaxLength) return "";
+      return JSON.stringify({ url, title: document.title, html });
+    } catch {
+      return "";
+    }
+  };
+
+  const savePrintsAsPdf = (target: typeof globalThis): void => {
     const descriptor = Object.getOwnPropertyDescriptor(target, "print");
     if (!descriptor || typeof descriptor.value !== "function") return;
-    const print = nativeProxy(target, descriptor.value, () => undefined);
+    const warn = target.console.warn.bind(target.console);
+    let copiedAt = Number.NEGATIVE_INFINITY;
+    const print = nativeProxy(target, descriptor.value, () => {
+      if (performance.now() - copiedAt < printCopyIntervalMs) return undefined;
+      warn(printMarker + printedPage(target));
+      copiedAt = performance.now();
+      return undefined;
+    });
     natives.set(print, "print");
     Object.defineProperty(target, "print", { ...descriptor, value: print });
   };
@@ -456,7 +573,7 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     natives.set(maskedToString, "toString");
     Object.defineProperty(functionPrototype, "toString", { value: maskedToString });
     if (onMac || onLinux) refusePasskeyDialogs(target);
-    refusePrintDialogs(target);
+    savePrintsAsPdf(target);
     silenceAppBadge(target);
     refusePromptDialogs(target);
     reportUnansweredLocation(target);
@@ -509,4 +626,7 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
   install(globalThis);
 }
 
-contextBridge.executeInMainWorld({ func: matchChromePageValues, args: [process.arch, PAGE_PROMPT_REFUSED_MARKER] });
+contextBridge.executeInMainWorld({
+  func: matchChromePageValues,
+  args: [process.arch, PAGE_PROMPT_REFUSED_MARKER, PAGE_PRINT_MARKER],
+});

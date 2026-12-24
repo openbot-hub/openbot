@@ -18,6 +18,10 @@ export const messages = {
     "Questa azione esegue la disconnessione da {site} ed elimina i suoi cookie e i dati salvati in questo profilo del browser. Gli altri siti restano connessi. Le pagine aperte di {site} si ricaricano.",
   "mobile.browser.siteData.confirm": "Cancella dati",
   "mobile.browser.siteData.failed": "OpenBot non è riuscito a cancellare i dati del sito.",
+  "mobile.browser.printedPage.saved": "OpenBot ha salvato questa pagina come PDF",
+  "mobile.browser.printedPage.savedHint": "Apri il PDF per stamparlo.",
+  "mobile.browser.printedPage.failed":
+    "OpenBot non è riuscito a salvare questa pagina come PDF. Per stampare questa pagina, aprila nel tuo browser.",
   "mobile.browser.previousPage": "Pagina indietro",
   "mobile.browser.nextPage": "Pagina avanti",
   "mobile.browser.share": "Condividi",

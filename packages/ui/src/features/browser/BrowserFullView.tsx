@@ -1,5 +1,16 @@
 import { BROWSER_DOCK_STRIP_HEIGHT } from "@openbot/contracts/ipc";
-import { Alert, AlertContent, AlertDescription, AlertTitle, ArrowLeft, Button, Tabs } from "@openbot/ui";
+import {
+  Alert,
+  AlertActions,
+  AlertContent,
+  AlertDescription,
+  AlertIcon,
+  AlertTitle,
+  ArrowLeft,
+  Button,
+  FileText,
+  Tabs,
+} from "@openbot/ui";
 import { BrowserPreviewCard } from "@openbot/ui/features/conversation/BrowserPreviewSidebar";
 import { CloseIcon, PlusIcon } from "@openbot/ui/features/conversation/ConversationIcons";
 import { useText } from "@openbot/ui/text";
@@ -19,6 +30,8 @@ export type { BrowserFullViewProps } from "./browser-full-view-types";
 
 const NARROW_QUERY = "(max-width: 720px)";
 
+const [dismissedNotices, setDismissedNotices] = createSignal<ReadonlySet<string>>(new Set());
+
 function createNarrow() {
   const query = window.matchMedia(NARROW_QUERY);
   const [narrow, setNarrow] = createSignal(query.matches);
@@ -34,8 +47,11 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
   const { t, sourceText } = useText();
   if (!props.pane) onCleanup(holdFlag(document.body, "browser-full-view"));
   const narrow = createNarrow();
-  const [dismissedPopupFailures, setDismissedPopupFailures] = createSignal<ReadonlySet<string>>(new Set());
   const popupFailure = () => props.activeTab?.popupFailure;
+  const printedPage = createMemo(() => {
+    const page = props.activeTab?.printedPage;
+    return page && !dismissedNotices().has(page.id) ? page : undefined;
+  });
   const [httpSignInAnswering, setHttpSignInAnswering] = createSignal<string | undefined>(undefined);
   const [httpSignInUsername, setHttpSignInUsername] = createSignal({ key: "", value: "" });
   const httpSignInKey = () => {
@@ -298,7 +314,7 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
               }
             />
           </BrowserPageCover>
-          <Show when={popupFailure() && !dismissedPopupFailures().has(popupFailure()?.id ?? "")}>
+          <Show when={popupFailure() && !dismissedNotices().has(popupFailure()?.id ?? "")}>
             <Alert tone="warning" role="alert" class="browser-full-alert">
               <AlertContent>
                 <AlertTitle>{t("browser.popupBlocked.title")}</AlertTitle>
@@ -311,12 +327,50 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                 data-cuelume-tap="close"
                 onClick={() => {
                   const failure = popupFailure();
-                  if (failure) setDismissedPopupFailures((current) => new Set([...current, failure.id]));
+                  if (failure) setDismissedNotices((current) => new Set([...current, failure.id]));
                 }}
               >
                 <CloseIcon />
               </Button>
             </Alert>
+          </Show>
+          <Show when={printedPage()}>
+            {(page) => (
+              <Alert tone={page().path === null ? "warning" : "success"} role="status" class="browser-full-alert">
+                <AlertIcon>
+                  <FileText />
+                </AlertIcon>
+                <AlertContent>
+                  <AlertTitle>
+                    {page().path === null ? t("browser.printedPage.failed") : t("browser.printedPage.saved")}
+                  </AlertTitle>
+                  <AlertDescription>
+                    {page().path === null ? t("browser.printedPage.failedHint") : t("browser.printedPage.savedHint")}
+                  </AlertDescription>
+                </AlertContent>
+                <AlertActions>
+                  <Show when={props.onOpenPrintedPage && page().path}>
+                    {(path) => (
+                      <Button variant="secondary" size="sm" onClick={() => props.onOpenPrintedPage?.(path())}>
+                        {t("common.open")}
+                      </Button>
+                    )}
+                  </Show>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t("common.close")}
+                    data-cuelume-tap="close"
+                    onClick={() => {
+                      const { id } = page();
+                      setDismissedNotices((current) => new Set([...current, id]));
+                    }}
+                  >
+                    <CloseIcon />
+                  </Button>
+                </AlertActions>
+              </Alert>
+            )}
           </Show>
           <Show when={props.teach}>
             {(teach) => (

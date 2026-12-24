@@ -18,6 +18,10 @@ export const messages = {
     "Hiermee meld je je af bij {site} en worden de cookies en opgeslagen gegevens van die site in dit browserprofiel verwijderd. Andere sites blijven aangemeld. De geopende pagina's van {site} worden opnieuw geladen.",
   "mobile.browser.siteData.confirm": "Gegevens wissen",
   "mobile.browser.siteData.failed": "OpenBot kon de sitegegevens niet wissen.",
+  "mobile.browser.printedPage.saved": "OpenBot heeft deze pagina als pdf opgeslagen",
+  "mobile.browser.printedPage.savedHint": "Open de pdf om deze af te drukken.",
+  "mobile.browser.printedPage.failed":
+    "OpenBot kon deze pagina niet als pdf opslaan. Open deze pagina in je eigen browser om deze af te drukken.",
   "mobile.browser.previousPage": "Vorige pagina",
   "mobile.browser.nextPage": "Volgende pagina",
   "mobile.browser.share": "Delen",

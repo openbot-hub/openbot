@@ -120,6 +120,7 @@ function BrowserWindowPage() {
       onOpenAddress={(url, tabId) =>
         void send(tabId === undefined ? { type: "open-address", url } : { type: "open-address", url, tabId })
       }
+      onOpenPrintedPage={(path) => void send({ type: "open-printed-page", path })}
       onSurface={setSurface}
       liveViewTabId={model().liveViewTabId}
       liveViewRuntime={browser}

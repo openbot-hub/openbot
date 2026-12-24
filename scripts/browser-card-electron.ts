@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -122,7 +123,9 @@ async function main(): Promise<void> {
     const httpOrigin = `http://127.0.0.1:${fixturePort}`;
     await app.whenReady();
     window = hiddenFixtureWindow();
-    browser = new BrowserHost(window, join(fixtureRoot, "downloads"), join(fixtureRoot, "tabs.json"));
+    browser = new BrowserHost(window, join(fixtureRoot, "downloads"), join(fixtureRoot, "tabs.json"), {
+      sharedRoot: join(fixtureRoot, "Shared"),
+    });
     const host = browser;
 
     phase("https-fixtures");
@@ -346,6 +349,32 @@ async function main(): Promise<void> {
       "recording-refused",
       "preview-refused",
     );
+
+    const pagePrint = JSON.stringify({ url: `${CHECKOUT}/`, title: "Order", html: `<p>${CARD.number}</p>` });
+    await main.contents.executeJavaScript(`(() => {
+      const button = document.createElement("button");
+      button.id = "print-order";
+      button.textContent = "Print order";
+      button.onclick = () => {
+        const order = open("", "order", "width=400,height=400");
+        order.console.warn(${JSON.stringify("openbot:page-print\n")} + ${JSON.stringify(pagePrint)});
+      };
+      document.body.prepend(button);
+    })()`);
+    const printed = new Promise<string | null>((resolve) => {
+      const stop = host.onChanged((changedTabs) => {
+        const page = changedTabs.find((tab) => tab.id === main.tabId)?.printedPage;
+        if (!page) return;
+        stop();
+        resolve(page.path);
+      });
+    });
+    const print = await call("click", { tabId: main.tabId, target: { kind: "css", selector: "#print-order" } });
+    assert(print.success, `The print click failed: ${redactText(text(print))}`);
+    assert.equal(await printed, null, "A pop-up of a page with a filled card saved a PDF.");
+    assert(!existsSync(join(fixtureRoot, "Shared")), "A filled card reached the shared folder.");
+    for (const tab of host.listTabs()) if (tab.openerTabId === main.tabId) await runCauseEffect(host.close(tab.id));
+    recordCases("print-from-popup-refused");
 
     phase("navigation-clears");
     const navigated = await call("navigate", { tabId: main.tabId, url: `${CHECKOUT}/next` });

@@ -127,6 +127,11 @@ function ServerBrowserWindowRelay() {
             ),
           );
       },
+      openPrintedPage: (path) => {
+        browserPort()
+          .agent.openSharedFile({ path, action: "open" }, serverId())
+          .catch(failed(currentText().t("attachment.error.openFile")));
+      },
       openAddress: (address, tabId) => {
         const value = address.trim();
         if (!value) return;

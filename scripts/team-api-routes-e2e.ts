@@ -338,6 +338,7 @@ import {
   BROWSER_SIGN_IN_STORAGE_ROUTES,
   decodeBrowserSignInStorageResult,
 } from "@openbot/contracts/team-protocol/browser-sign-in-storage-v1";
+import { BROWSER_PRINTED_PAGE_CAPABILITY } from "@openbot/contracts/team-protocol/browser-printed-page-v1";
 import {
   BROWSER_SITE_DATA_CAPABILITY,
   BROWSER_SITE_DATA_ROUTES,
@@ -6383,8 +6384,10 @@ try {
         `openbot-token.${bobToken}`,
       ]);
       const heardAccountIds: unknown[] = [];
+      const printedPages: unknown[] = [];
       const state = {
         declared: false,
+        printedPages,
         changed: 0,
         credits: 0,
         emailSync: 0,
@@ -6399,6 +6402,7 @@ try {
         if (isDynamicRecord(value) && value.type === "chat-colors-changed") state.declared = true;
         if (isDynamicRecord(value) && value.type === "host-turn-limits-changed") state.changed++;
         if (isDynamicRecord(value) && value.type === "openbot-credits-changed") state.credits++;
+        if (isDynamicRecord(value) && value.type === "browser-printed-pages-changed") state.printedPages.push(value.tabs);
         if (isDynamicRecord(value) && value.type === "email-sync-changed") {
           state.emailSync++;
           state.emailSyncAccounts = Array.isArray(value.accounts)
@@ -6455,6 +6459,30 @@ try {
       "a change of the limits reaches a member socket that has the events capability, and not an older socket",
       listening.ready && older.ready && heard && olderMarked && older.state.changed === 0,
       JSON.stringify({ listening: listening.state, older: older.state }),
+    );
+    const printListening = await openTurnLimitsSocket([BROWSER_PRINTED_PAGE_CAPABILITY]);
+    const printOlder = await openTurnLimitsSocket([]);
+    const printed = { tabId: "tab-shop", id: "print-1", path: "Shared/Printed pages/Receipt.pdf" };
+    const failedPrint = { tabId: "tab-shop", id: "print-2", path: null };
+    const hiddenPrint = { ...printed, tabId: "tab-private" };
+    for (const listener of agentEventListeners) {
+      listener({ type: "browser-printed-pages-changed", tabs: [printed, hiddenPrint] });
+      listener({ type: "browser-printed-pages-changed", tabs: [failedPrint] });
+      listener({ type: "library-folders-changed" });
+    }
+    const printsHeard = await printListening.until(() => printListening.state.printedPages.length === 3);
+    const printOlderMarked = await printOlder.until(() => printOlder.state.marked);
+    printListening.socket.close();
+    printOlder.socket.close();
+    check(
+      "a member socket with browser-printed-page-v1 gets the printed pages of the tabs that it can see, and an older socket gets none",
+      printListening.ready &&
+        printOlder.ready &&
+        printsHeard &&
+        printOlderMarked &&
+        isDeepStrictEqual(printListening.state.printedPages, [[], [printed], [failedPrint]]) &&
+        printOlder.state.printedPages.length === 0,
+      JSON.stringify({ listening: printListening.state, older: printOlder.state }),
     );
     const creditsListening = await openTurnLimitsSocket([OPENBOT_CREDITS_EVENTS_CAPABILITY]);
     const creditsOlder = await openTurnLimitsSocket([]);

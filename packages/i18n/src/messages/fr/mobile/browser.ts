@@ -18,6 +18,10 @@ export const messages = {
     "Cela vous déconnecte de {site} et supprime ses cookies et ses données enregistrées dans ce profil de navigateur. Les autres sites restent connectés. Les pages ouvertes de {site} se rechargent.",
   "mobile.browser.siteData.confirm": "Effacer les données",
   "mobile.browser.siteData.failed": "OpenBot n’a pas pu effacer les données du site.",
+  "mobile.browser.printedPage.saved": "OpenBot a enregistré cette page en PDF",
+  "mobile.browser.printedPage.savedHint": "Ouvrez le PDF pour l’imprimer.",
+  "mobile.browser.printedPage.failed":
+    "OpenBot n’a pas pu enregistrer cette page en PDF. Pour imprimer cette page, ouvrez-la dans votre propre navigateur.",
   "mobile.browser.previousPage": "Page précédente",
   "mobile.browser.nextPage": "Page suivante",
   "mobile.browser.share": "Partager",

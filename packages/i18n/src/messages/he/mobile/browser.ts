@@ -18,6 +18,10 @@ export const messages = {
     "פעולה זו מנתקת אותך מ-{site} ומוחקת את קובצי ה-Cookie והנתונים השמורים שלו בפרופיל הדפדפן הזה. אתרים אחרים נשארים מחוברים. הדפים הפתוחים של {site} נטענים מחדש.",
   "mobile.browser.siteData.confirm": "ניקוי נתונים",
   "mobile.browser.siteData.failed": "OpenBot לא הצליח לנקות את נתוני האתר.",
+  "mobile.browser.printedPage.saved": "OpenBot שמר את הדף הזה כ-PDF",
+  "mobile.browser.printedPage.savedHint": "פתחו את קובץ ה-PDF כדי להדפיס אותו.",
+  "mobile.browser.printedPage.failed":
+    "OpenBot לא הצליח לשמור את הדף הזה כ-PDF. כדי להדפיס את הדף הזה, פתחו אותו בדפדפן שלכם.",
   "mobile.browser.previousPage": "הדף הקודם",
   "mobile.browser.nextPage": "הדף הבא",
   "mobile.browser.share": "שיתוף",

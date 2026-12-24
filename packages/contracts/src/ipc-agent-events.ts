@@ -18,6 +18,7 @@ import { isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import {
   type BrowserControlState,
   type BrowserElementNote,
+  type BrowserPrintedPage,
   type BrowserTab,
   isBrowserElementNote,
 } from "./ipc-browser";
@@ -212,6 +213,7 @@ export type AgentEvent =
       tabs: { tabId: string; canGoBack: boolean; canGoForward: boolean }[];
     }
   | { type: "browser-http-sign-in-changed"; tabs: { tabId: string; origin: string; refused: boolean }[] }
+  | { type: "browser-printed-pages-changed"; tabs: ({ tabId: string } & BrowserPrintedPage)[] }
   | { type: "browser-element-notes-changed"; tabs: { tabId: string; picking: boolean; notes: BrowserElementNote[] }[] }
   | {
       type: "browser-permissions-changed";
@@ -474,6 +476,17 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         Array.isArray(value.tabs) &&
         value.tabs.every(
           (tab) => isDynamicRecord(tab) && isString(tab.tabId) && isString(tab.origin) && isBoolean(tab.refused),
+        )
+      );
+    case "browser-printed-pages-changed":
+      return (
+        Array.isArray(value.tabs) &&
+        value.tabs.every(
+          (tab) =>
+            isDynamicRecord(tab) &&
+            isString(tab.tabId) &&
+            isString(tab.id) &&
+            (tab.path === null || isString(tab.path)),
         )
       );
     case "browser-element-notes-changed":

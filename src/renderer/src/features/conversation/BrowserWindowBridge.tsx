@@ -15,6 +15,7 @@ export default function BrowserWindowBridge() {
     browserTabOwner,
     navigateBrowserTab,
     openBrowserAddress,
+    openPrintedPage,
     reloadBrowserTab,
     stopBrowserTab,
   } = useConversationViewScope();
@@ -50,6 +51,7 @@ export default function BrowserWindowBridge() {
       stop: (tabId) => void stopBrowserTab(tabId),
       navigate: (tabId, direction) => void navigateBrowserTab(tabId, direction),
       openAddress: (url, tabId) => void openBrowserAddress(url, tabId === undefined),
+      openPrintedPage: (path) => void openPrintedPage(path),
     },
   });
 

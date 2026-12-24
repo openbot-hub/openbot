@@ -18,6 +18,10 @@ export const messages = {
     "このブラウザープロファイルで {site} からサインアウトし、その Cookie と保存データを削除します。ほかのサイトはサインインしたままです。開いている {site} のページは再読み込みされます。",
   "mobile.browser.siteData.confirm": "データを消去",
   "mobile.browser.siteData.failed": "OpenBot はサイトデータを消去できませんでした。",
+  "mobile.browser.printedPage.saved": "OpenBot がこのページを PDF で保存しました",
+  "mobile.browser.printedPage.savedHint": "PDF を開いて印刷してください。",
+  "mobile.browser.printedPage.failed":
+    "OpenBot はこのページを PDF で保存できませんでした。このページを印刷するには、お使いのブラウザで開いてください。",
   "mobile.browser.previousPage": "前のページ",
   "mobile.browser.nextPage": "次のページ",
   "mobile.browser.share": "共有",

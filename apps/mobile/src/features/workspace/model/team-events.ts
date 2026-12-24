@@ -47,6 +47,8 @@ export function applyBrowserEvent(liveState: LiveWorkspaceStore, serverId: strin
     liveState.update("browserPermissions", (current) => ({ ...current, [serverId]: event.requests }));
   } else if (event.type === "browser-http-sign-in-changed") {
     liveState.update("browserHttpSignIns", (current) => ({ ...current, [serverId]: mobileHttpSignIns(event.tabs) }));
+  } else if (event.type === "browser-printed-pages-changed") {
+    liveState.update("browserPrintedPages", (current) => ({ ...current, [serverId]: event.tabs }));
   }
 }
 

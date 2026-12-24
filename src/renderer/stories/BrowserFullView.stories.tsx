@@ -229,6 +229,17 @@ export const PopupBlocked: Story = {
   },
 };
 
+export const PrintedPageSaved: Story = {
+  args: {
+    activeTab: { ...tab, printedPage: { id: "printed", path: "Shared/Printed pages/Receipt 42.pdf" } },
+    onOpenPrintedPage: fn(),
+  },
+};
+
+export const PrintedPageFailed: Story = {
+  args: { activeTab: { ...tab, printedPage: { id: "printed", path: null } }, onOpenPrintedPage: fn() },
+};
+
 const siteSignInTab = {
   ...tab,
   title: "401 Unauthorized",

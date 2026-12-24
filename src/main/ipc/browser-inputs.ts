@@ -206,6 +206,8 @@ export function parseBrowserWindowAction(value: unknown): BrowserWindowAction {
         ? { type: "open-address", url }
         : { type: "open-address", url, tabId: requireString(value.tabId, "tabId") };
     }
+    case "open-printed-page":
+      return { type: "open-printed-page", path: requireString(value.path, "path", INPUT_LIMITS.path) };
     default:
       throw new Error("Invalid browser window action.");
   }

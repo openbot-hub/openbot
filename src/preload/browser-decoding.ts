@@ -37,6 +37,7 @@ import {
   requiredString,
 } from "@openbot/contracts/ipc-decoding";
 import { type DynamicRecord, isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { decodeBrowserPrintedPage } from "@openbot/contracts/team-protocol/browser-printed-page-v1";
 
 const CONTROL_PHASES = ["acting", "waiting"] as const;
 const DIALOG_TYPES = ["alert", "confirm"] as const;
@@ -213,6 +214,8 @@ function windowAction(action: DynamicRecord): BrowserWindowAction {
         ? { type: "open-address", url }
         : { type: "open-address", url, tabId: requiredString(action, "tabId") };
     }
+    case "open-printed-page":
+      return { type: "open-printed-page", path: requiredString(action, "path") };
     default:
       throw new Error("Invalid browser window action.");
   }
@@ -286,6 +289,7 @@ function browserTab(tab: DynamicRecord): BrowserTab {
     diagnosticErrorCount,
     openerTabId,
     popupFailure,
+    printedPage,
     permissionRequest,
     userControl,
     canGoBack,
@@ -312,6 +316,7 @@ function browserTab(tab: DynamicRecord): BrowserTab {
     ...(diagnosticErrorCount === undefined ? {} : { diagnosticErrorCount }),
     ...(openerTabId === undefined ? {} : { openerTabId }),
     ...(popupFailure === undefined ? {} : { popupFailure: popupFailureOf(popupFailure) }),
+    ...(printedPage === undefined ? {} : { printedPage: decodeBrowserPrintedPage(printedPage) }),
     ...(permissionRequest === undefined ? {} : { permissionRequest: permissionRequestOf(permissionRequest) }),
     ...(userControl === true ? { userControl } : {}),
     ...(canGoBack === undefined ? {} : { canGoBack }),

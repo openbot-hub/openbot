@@ -17,6 +17,10 @@ export const messages = defineMessages("mobile.browser", {
     "This signs out of {site} and deletes its cookies and saved data in this browser profile. Other sites stay signed in. The open pages of {site} load again.",
   "mobile.browser.siteData.confirm": "Clear data",
   "mobile.browser.siteData.failed": "OpenBot could not clear the site data.",
+  "mobile.browser.printedPage.saved": "OpenBot saved this page as a PDF",
+  "mobile.browser.printedPage.savedHint": "Open the PDF to print it.",
+  "mobile.browser.printedPage.failed":
+    "OpenBot could not save this page as a PDF. To print this page, open it in your own browser.",
   "mobile.browser.previousPage": "Previous page",
   "mobile.browser.nextPage": "Next page",
   "mobile.browser.share": "Share",

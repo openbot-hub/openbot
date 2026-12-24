@@ -1,6 +1,7 @@
 import type { OpenBotDesktopApi } from "@openbot/contracts/ipc";
 
 export interface BrowserPort {
+  agent: Pick<OpenBotDesktopApi["agent"], "openSharedFile">;
   browser: Pick<
     OpenBotDesktopApi["browser"],
     | "activate"

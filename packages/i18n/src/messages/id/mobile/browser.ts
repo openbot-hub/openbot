@@ -18,6 +18,10 @@ export const messages = {
     "Tindakan ini mengeluarkan akun Anda dari {site} dan menghapus cookie serta data tersimpannya di profil browser ini. Situs lain tetap masuk. Halaman {site} yang terbuka akan dimuat ulang.",
   "mobile.browser.siteData.confirm": "Hapus data",
   "mobile.browser.siteData.failed": "OpenBot tidak dapat menghapus data situs.",
+  "mobile.browser.printedPage.saved": "OpenBot menyimpan halaman ini sebagai PDF",
+  "mobile.browser.printedPage.savedHint": "Buka PDF untuk mencetaknya.",
+  "mobile.browser.printedPage.failed":
+    "OpenBot tidak dapat menyimpan halaman ini sebagai PDF. Untuk mencetak halaman ini, buka di browser Anda sendiri.",
   "mobile.browser.previousPage": "Halaman sebelumnya",
   "mobile.browser.nextPage": "Halaman berikutnya",
   "mobile.browser.share": "Bagikan",

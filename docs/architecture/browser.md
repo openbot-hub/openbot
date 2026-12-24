@@ -201,10 +201,10 @@ contract version that the host cannot compute. The focused check is
 `bun run test:browser --scenario=identity`; add `--google-live` for the Google identifier check.
 The local identity report is `.openbot-build/browser-identity.json`.
 The tab preload (`src/preload/browser-page.ts`) makes page values agree with Chrome: the outer size,
-the screen position, `window.chrome` and the passkey dialog. It also makes `window.print()` do
-nothing in each window that it installs in: the page, a frame that loads, and a blank frame that the
-page reaches through `contentWindow` or `contentDocument`. Thus a page in an agent tab cannot open the
-system Print dialog over the app, also not for a person in takeover. In the same windows,
+the screen position, `window.chrome` and the passkey dialog. It also replaces `window.print()` in each
+window that it installs in: the page, a frame that loads, and a blank frame that the page reaches
+through `contentWindow` or `contentDocument`. A page never opens the system Print dialog, also not for
+a person in takeover; [Printed pages](#printed-pages) says what it gets. In the same windows,
 `navigator.setAppBadge()` and `navigator.clearAppBadge()` do nothing. Each tab session also registers
 a service worker preload (`src/preload/browser-service-worker.ts`) that does the same in the service
 workers of a site. Electron sends these calls to the badge of the OpenBot app icon (the Dock on
@@ -1132,6 +1132,43 @@ tab ("openbot.run says"). It dims only the page: the tabs, the address and the c
 A click outside it does not answer it, and OK has the focus. Escape answers Cancel only when the focus
 is on the sheet or the page, not in the chat box or the address. Before the first
 frame, the page area says that the page waits for the answer. The phone shows it in `Alert.alert`.
+
+### Printed pages
+
+`window.print()` saves the page as a PDF (`src/backend/browser-printed-page.ts`), because a Print dialog
+opens on the host's screen and over the user's work (#13744), and did nothing before (#18646).
+
+The tab preload copies the document inside the `print()` call, because many pages close the receipt, its
+frame or its pop-up right after it. The copy keeps form values, canvas and `blob:` pictures, style rules
+that a script added, open shadow roots and frames of the same site. It leaves out scripts and password
+values. The preload has no IPC, so it writes the copy as a console message with a fixed marker, at most
+one each second for each document. The host reads the marker before all other console handling, also in a
+takeover, and never keeps it in the diagnostics, a log or a tool result.
+
+A page can write the marker itself, so the host decides:
+
+- It saves a page only after a click or a key press in the tab, or in the tab that opened it, in the last
+  2 minutes, one page for each press, and one page at a time for each tab. With no press, only the agent
+  gets a note.
+- The address of the copy must have the origin of the tab, of its opener or of the frame that printed.
+- It refuses a tab that holds a secret or a filled card, also when a connected tab (its opener or a
+  pop-up) holds it, and a private sign-in tab.
+- A copy has a limit of 8 million characters. A PDF document in a frame cannot be copied.
+
+`printedPagePdf` loads the copy in a hidden page of the same browser session, with scripts, pop-ups and
+downloads off. DevTools `Fetch` answers the page load with the copy, so nothing asks the site for the page,
+and its pictures load with the cookies of the site. The PDF goes to `Shared/Printed pages` in the OpenBot
+folder. Its name ends in 12 random characters: a member can read a shared file by its path, but gets the
+path only for a tab that they can see. The paper is Letter or A4 by the country of the host, or the size that the page's CSS sets.
+
+The tab then has `printedPage: { id, path }`, with `path: null` for a refusal or a failure. The full view
+shows it as a notice with "Open", and the phone as an alert. The opener of the tab gets the same notice,
+because a pop-up often closes itself. A page load more than 5 seconds after the print removes it. The agent gets the path as it does for a download. On a joined server, a client with the
+`browser-printed-page-v1` capability (protocol 10) gets the list of printed pages in
+`browser-printed-pages-changed`: on each change, and when it declares the capability. The list has no tab
+that is hidden from the member. The client opens the file with the shared-file route. Ctrl+P and Cmd+P do not call `window.print()`, so they still do nothing.
+
+`bun run test:browser-dialogs` covers it.
 
 ### Files that an agent uploads
 

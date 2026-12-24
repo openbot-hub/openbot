@@ -18,6 +18,10 @@ export const messages = {
     "이 브라우저 프로필에서 {site}에서 로그아웃하고 해당 쿠키와 저장된 데이터를 삭제해요. 다른 사이트는 로그인 상태로 유지돼요. 열려 있는 {site} 페이지는 다시 로드돼요.",
   "mobile.browser.siteData.confirm": "데이터 지우기",
   "mobile.browser.siteData.failed": "OpenBot에서 사이트 데이터를 지우지 못했어요.",
+  "mobile.browser.printedPage.saved": "OpenBot이 이 페이지를 PDF로 저장했습니다",
+  "mobile.browser.printedPage.savedHint": "인쇄하려면 PDF를 여세요.",
+  "mobile.browser.printedPage.failed":
+    "OpenBot이 이 페이지를 PDF로 저장하지 못했습니다. 이 페이지를 인쇄하려면 사용 중인 브라우저에서 여세요.",
   "mobile.browser.previousPage": "이전 페이지",
   "mobile.browser.nextPage": "다음 페이지",
   "mobile.browser.share": "공유",

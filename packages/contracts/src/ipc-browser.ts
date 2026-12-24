@@ -15,12 +15,18 @@ export interface BrowserTab {
   diagnosticErrorCount?: number;
   openerTabId?: string;
   popupFailure?: { id: string; message: string };
+  printedPage?: BrowserPrintedPage;
   permissionRequest?: BrowserPermissionRequest;
   userControl?: true;
   canGoBack?: boolean;
   canGoForward?: boolean;
   httpSignIn?: BrowserHttpSignIn;
   elementNotes?: BrowserElementNotes;
+}
+
+export interface BrowserPrintedPage {
+  id: string;
+  path: string | null;
 }
 
 export interface BrowserPermissionRequest {
@@ -387,7 +393,8 @@ export type BrowserWindowAction =
   | { type: "reload"; tabId: string }
   | { type: "stop"; tabId: string }
   | { type: "navigate"; tabId: string; direction: BrowserNavigationDirection }
-  | { type: "open-address"; url: string; tabId?: string | undefined };
+  | { type: "open-address"; url: string; tabId?: string | undefined }
+  | { type: "open-printed-page"; path: string };
 
 export type BrowserWindowEvent =
   | { type: "bounds-changed"; bounds: BrowserBounds }

@@ -22,6 +22,7 @@ import type {
   AttachmentDownloadProgress,
   AttachmentImportProgress,
   AvatarImageInput,
+  BrowserTab,
   ClientAgentSummary,
   ConversationPage,
   ConversationPageAnchor,
@@ -1109,6 +1110,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
   #rulesUnsupported() {
     return new RemoteWorkflowError({ cause: new Error(sourceText("error.team.notificationRulesUnsupported")) });
+  }
+
+  withPrintedPages(serverId: string, tabs: BrowserTab[]): BrowserTab[] {
+    return this.#refresh.withPrintedPages(serverId, tabs);
   }
 
   withAgentColors(serverId: string, agents: ClientAgentSummary[]): ClientAgentSummary[] {

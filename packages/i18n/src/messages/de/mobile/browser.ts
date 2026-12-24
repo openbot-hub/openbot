@@ -18,6 +18,10 @@ export const messages = {
     "Dadurch wirst du von {site} abgemeldet, und die Cookies und gespeicherten Daten der Website in diesem Browserprofil werden gelöscht. Andere Websites bleiben angemeldet. Die geöffneten Seiten von {site} werden neu geladen.",
   "mobile.browser.siteData.confirm": "Daten löschen",
   "mobile.browser.siteData.failed": "OpenBot konnte die Websitedaten nicht löschen.",
+  "mobile.browser.printedPage.saved": "OpenBot hat diese Seite als PDF gespeichert",
+  "mobile.browser.printedPage.savedHint": "Öffne das PDF, um es zu drucken.",
+  "mobile.browser.printedPage.failed":
+    "OpenBot konnte diese Seite nicht als PDF speichern. Öffne diese Seite zum Drucken in deinem eigenen Browser.",
   "mobile.browser.previousPage": "Vorherige Seite",
   "mobile.browser.nextPage": "Nächste Seite",
   "mobile.browser.share": "Teilen",

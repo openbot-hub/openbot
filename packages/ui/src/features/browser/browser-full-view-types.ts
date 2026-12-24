@@ -52,6 +52,7 @@ export interface BrowserFullViewProps {
   onClearSiteData?: ((tabId: string, origin: string) => Promise<void>) | undefined;
   onNavigate: (tabId: string, direction: "back" | "forward") => void;
   onOpenAddress: (url: string, tabId: string | undefined) => void;
+  onOpenPrintedPage?: ((path: string) => void) | undefined;
   onSurface: (element: HTMLDivElement | undefined) => void;
   liveViewTabId: string | null;
   liveViewRuntime: BrowserViewRuntime;

@@ -8,11 +8,12 @@ import type {
   BrowserTab,
 } from "@openbot/contracts/ipc";
 import type { BrowserViewContextMenu } from "@openbot/contracts/team-protocol/browser-view-v1";
-import type { Deferred, Effect, Scope } from "effect";
+import type { Deferred, Effect, Scope, Semaphore } from "effect";
 import { BrowserWindow, type Session, type WebContents, type WebContentsView, webContents } from "electron";
 import type { BrowserCdpEngine } from "./browser-cdp";
 import type { BrowserDiagnostics } from "./browser-diagnostics";
 import type { BrowserOperationError } from "./browser-effects";
+import type { PrintPress } from "./browser-printed-page";
 import type { DeliveredSnapshot } from "./browser-snapshot-delivery";
 import { type BrowserTabSession, isPersistableBrowserUrl } from "./browser-state";
 
@@ -47,6 +48,12 @@ export interface BrowserHostTab {
   tabSession?: BrowserTabSession;
   popup: boolean;
   popupFailure?: BrowserTab["popupFailure"];
+  printedPage?: BrowserTab["printedPage"];
+  printPress?: PrintPress;
+  printing?: string | undefined;
+  printLock?: Semaphore.Semaphore;
+  printedAt?: number;
+  notePrintRefused?: (text: string) => void;
   permissionRequest?: BrowserPermissionRequest | undefined;
   closing?: boolean;
   ownerThreadId: string | null;
@@ -161,6 +168,7 @@ export function toPublicTab(tab: BrowserHostTab): BrowserTab {
     canGoForward: hasHistoryEntry(tab.contents, 1),
     ...(tab.openerTabId ? { openerTabId: tab.openerTabId } : {}),
     ...(tab.popupFailure ? { popupFailure: tab.popupFailure } : {}),
+    ...(tab.printedPage ? { printedPage: tab.printedPage } : {}),
     ...(tab.permissionRequest ? { permissionRequest: tab.permissionRequest } : {}),
     ...(tab.httpSignIn && !tab.secret
       ? { httpSignIn: { origin: tab.httpSignIn.origin, ...(tab.httpSignIn.refused ? { refused: true as const } : {}) } }

@@ -720,6 +720,15 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     await conversationRuntime(deps.props).browser.clearSiteData({ tabId, origin });
   }
 
+  async function openPrintedPage(path: string) {
+    try {
+      await conversationRuntime(deps.props).agent.openSharedFile({ path, action: "open" });
+    } catch (error) {
+      const { errorMessage, t } = currentText();
+      actionToast.error(errorMessage(error, t("attachment.error.openFile")));
+    }
+  }
+
   async function answerBrowserHttpSignIn(tabId: string, answer: { username: string; password: string } | null) {
     await conversationRuntime(deps.props).browser.answerHttpSignIn(
       answer ? { tabId, username: answer.username, password: answer.password } : { tabId, cancel: true },
@@ -1015,6 +1024,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     answerBrowserPermission,
     permissionAnswerPending,
     answerBrowserHttpSignIn,
+    openPrintedPage,
     navigateBrowserTab,
     takeBrowserControl,
     releaseBrowserControl,

@@ -18,6 +18,10 @@ export const messages = {
     "Это действие выполнит выход из {site} и удалит его файлы cookie и сохранённые данные в этом профиле браузера. Другие сайты останутся с выполненным входом. Открытые страницы {site} загрузятся заново.",
   "mobile.browser.siteData.confirm": "Очистить данные",
   "mobile.browser.siteData.failed": "OpenBot не удалось очистить данные сайта.",
+  "mobile.browser.printedPage.saved": "OpenBot сохранил эту страницу в PDF",
+  "mobile.browser.printedPage.savedHint": "Откройте PDF, чтобы напечатать его.",
+  "mobile.browser.printedPage.failed":
+    "OpenBot не смог сохранить эту страницу в PDF. Чтобы напечатать эту страницу, откройте её в своём браузере.",
   "mobile.browser.previousPage": "Предыдущая страница",
   "mobile.browser.nextPage": "Следующая страница",
   "mobile.browser.share": "Поделиться",

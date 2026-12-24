@@ -36,6 +36,7 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
     stopBrowserTab,
     clearBrowserSiteData,
     answerBrowserHttpSignIn,
+    openPrintedPage,
     setActiveRightPanel,
     setBrowserSurfaceElement,
     setBrowserPaneSurfaceElement,
@@ -188,6 +189,7 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       }
       onNavigate={(tabId, direction) => void navigateBrowserTab(tabId, direction)}
       onOpenAddress={(url, tabId) => void openBrowserAddress(url, tabId === undefined)}
+      onOpenPrintedPage={(path) => void openPrintedPage(path)}
       canEnterPip={browserCanDetach()}
       canOpenWindow={browserCanDetach()}
       onSurface={full() ? setBrowserSurfaceElement : setPaneSurface}

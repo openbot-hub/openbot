@@ -142,7 +142,7 @@ export interface BrowserIpcDependencies {
     | "changeElementNotes"
     | "takeElementNotes"
   >;
-  remoteServers: Pick<RemoteServerManager, "activeServerId" | "supportsCapability" | "request">;
+  remoteServers: Pick<RemoteServerManager, "activeServerId" | "supportsCapability" | "request" | "withPrintedPages">;
   browserView: Pick<BrowserViewClient, "start" | "stop" | "sendInput" | "sendFiles">;
   localSignIn: LocalSignInWindows;
 }
@@ -244,7 +244,8 @@ export function browserIpcHandlers({
       httpSignInUpdate(serverId),
       elementNotesUpdate(serverId),
     ]);
-    return tabs.map((tab) => updates.reduce((updated, update) => update(updated), tab));
+    const updated = tabs.map((tab) => updates.reduce((current, update) => update(current), tab));
+    return remoteServers.withPrintedPages(serverId, updated);
   };
   const userControlRequest = async (serverId: string, route: string, tabId: string): Promise<void> => {
     if (!remoteServers.supportsCapability(serverId, BROWSER_USER_CONTROL_CAPABILITY))

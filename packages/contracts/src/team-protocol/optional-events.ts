@@ -14,6 +14,7 @@ import { type BrowserElementNotesEvent, browserElementNotesEvent } from "./brows
 import { type BrowserHttpSignInEvent, browserHttpSignInEvent } from "./browser-http-sign-in-v1";
 import { type BrowserPageStateEvent, browserPageStateEvent } from "./browser-page-state-v1";
 import { type BrowserPermissionsEvent, browserPermissionsEvent } from "./browser-permissions-v1";
+import { type BrowserPrintedPagesEvent, browserPrintedPagesEvent } from "./browser-printed-page-v1";
 import { type BrowserProfilesEvent, browserProfilesEvent } from "./browser-profiles-events-v1";
 import { type BrowserUserControlEvent, browserUserControlEvent } from "./browser-user-control-v1";
 import { type ChannelEvent, channelEvent } from "./channels-v1";
@@ -87,6 +88,7 @@ export type OptionalTeamEvent =
   | BrowserHttpSignInEvent
   | BrowserPageStateEvent
   | BrowserPermissionsEvent
+  | BrowserPrintedPagesEvent
   | BrowserProfilesEvent
   | BrowserUserControlEvent
   | AgentTasksEvent
@@ -151,6 +153,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     browserHttpSignInEvent(value) ??
     browserPageStateEvent(value) ??
     browserPermissionsEvent(value) ??
+    browserPrintedPagesEvent(value) ??
     browserProfilesEvent(value) ??
     browserUserControlEvent(value) ??
     (options?.routineCards ? routineCardTaskEvent(value) : agentTasksEvent(value)) ??

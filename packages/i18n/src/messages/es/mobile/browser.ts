@@ -18,6 +18,10 @@ export const messages = {
     "Esto cierra la sesión en {site} y elimina sus cookies y datos guardados en este perfil del navegador. Los demás sitios mantienen la sesión. Las páginas abiertas de {site} se vuelven a cargar.",
   "mobile.browser.siteData.confirm": "Borrar datos",
   "mobile.browser.siteData.failed": "OpenBot no pudo borrar los datos del sitio.",
+  "mobile.browser.printedPage.saved": "OpenBot guardó esta página como PDF",
+  "mobile.browser.printedPage.savedHint": "Abre el PDF para imprimirlo.",
+  "mobile.browser.printedPage.failed":
+    "OpenBot no pudo guardar esta página como PDF. Para imprimir esta página, ábrela en tu propio navegador.",
   "mobile.browser.previousPage": "Página anterior",
   "mobile.browser.nextPage": "Página siguiente",
   "mobile.browser.share": "Compartir",
