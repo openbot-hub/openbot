@@ -185,11 +185,19 @@ export function DynamicIslandBridge() {
           .port()
           .agent.listChannels()
           .catch(() => []);
-    return listed.find(
-      (channel) =>
-        !channel.archived &&
-        channel.threads?.some((thread) => thread.agentId === agentId && thread.threadId === threadId),
-    )?.id;
+    const sideThreads =
+      channels.state.listed || !channels.threadsSupported()
+        ? channels.state.threads
+        : ((await channels
+            .port()
+            .agent.listChannelThreads?.()
+            .catch(() => [])) ?? []);
+    const asks = (threads: readonly { agentId: string; threadId: string }[] | undefined) =>
+      threads?.some((thread) => thread.agentId === agentId && thread.threadId === threadId) === true;
+    return (
+      listed.find((channel) => !channel.archived && asks(channel.threads))?.id ??
+      sideThreads.find((thread) => !thread.archived && asks(thread.threads))?.id
+    );
   }
 
   function requestThreadId(agentId: string, requestId: string | number): string | undefined {

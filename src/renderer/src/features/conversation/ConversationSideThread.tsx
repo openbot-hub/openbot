@@ -94,7 +94,7 @@ export function ConversationSideThread(props: {
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const backdropAction = useMessageBackdropAction(conversationRuntime(view));
-  const agent = () => (props.teammate ? props.teammate.agent : view.agent);
+  const agent = () => (props.teammate ? props.teammate.agent : (view.agent ?? thread()?.agent));
   const threads = () => (props.teammate ? props.teammate.threads : view.threads);
   const forOwnThread = <Value,>(value: () => Value): Value | undefined => (props.teammate ? undefined : value());
   const panelId = untrack(() => (props.teammate ? "teammate-thread-panel" : "side-thread-panel"));
@@ -128,6 +128,8 @@ export function ConversationSideThread(props: {
     return { ...message, actionMarker: { ...marker, expanded: true } };
   };
   const convertedMessages = createMemo(() => {
+    const rows = thread()?.channel?.rows;
+    if (rows) return rows.filter((message) => message.questionPrompt?.resolution !== null);
     const messages = thread()?.conversation?.messages.filter((message) => message.questionPrompt?.resolution !== null);
     if (!messages) return [];
     const results = threadResults();
@@ -169,7 +171,7 @@ export function ConversationSideThread(props: {
   const { appFocused } = usePlatform();
   createEffect(
     () => ({
-      messageId: appFocused() ? latestVisibleAgentMessageId(messages) : null,
+      messageId: !appFocused() ? null : thread()?.channel ? messages.at(-1)?.id : latestVisibleAgentMessageId(messages),
       read: thread()?.onRead,
     }),
     ({ messageId, read }) => {
@@ -308,6 +310,15 @@ export function ConversationSideThread(props: {
       onOpen: source.onOpen,
     };
   };
+  const channelChat = (side: SideThread) => {
+    const { channel } = side;
+    if (!channel) return undefined;
+    return {
+      name: channel.name,
+      member: (message: AgentMessage) =>
+        message.author === "you" && !channel.ownMessage(message) ? message.senderMember : undefined,
+    };
+  };
   const shown = () => {
     const shownAgent = agent();
     const current = thread();
@@ -340,6 +351,7 @@ export function ConversationSideThread(props: {
             failureText={view.server && view.server.kind !== "local" ? remoteAgentError : undefined}
             limit={threads()?.limit ?? 1}
             agent={current().agent}
+            channel={channelChat(current().thread)}
             agents={view.agents}
             messages={shownMessages()}
             placedPages={placedPages()}
