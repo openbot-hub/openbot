@@ -568,6 +568,34 @@ try {
     assert.ok(promptText(owner.id, wakeOf(stoppedWait) ?? "").includes("The run was stopped"));
     waits.cancel(owner.id, stoppedWait);
 
+    const routineRef = { agentId: owner.id, routineId: check.id };
+    scheduler.update({ ...routineRef, active: true });
+    await runCauseEffect(scheduler.runWithPayload({ ...routineRef, payload: "", source: "test" }));
+    const pausedWait = await openWait("Check it before the pause.");
+    scheduler.update({ ...routineRef, active: false });
+    await Promise.all(forks.splice(0));
+    assert.ok(promptText(owner.id, wakeOf(pausedWait) ?? "").includes("The run was stopped"));
+    waits.cancel(owner.id, pausedWait);
+
+    const removed = scheduler.create(
+      parseCreateRoutine({
+        agentId: owner.id,
+        name: "Old check",
+        instruction: "Check the old build.",
+        active: false,
+        timezone: "UTC",
+        schedule: { kind: "custom", expression: "0 9 * * *" },
+      }),
+      { recordConversationEvent: false },
+    );
+    const removedRef = { agentId: owner.id, routineId: removed.id };
+    await runCauseEffect(scheduler.runWithPayload({ ...removedRef, payload: "", source: "test" }));
+    const removedWait = await openWait("Check the old build.");
+    await runCauseEffect(scheduler.delete(removedRef));
+    await Promise.all(forks.splice(0));
+    assert.equal(wakeOf(removedWait), null, "A deleted routine sends no message.");
+    waits.cancel(owner.id, removedWait);
+
     const quick = await start();
     await endRun(owner.id, quick.deliveryId, "completed");
     const endedAt = Date.parse(scheduler.listRuns({ agentId: owner.id, routineId: check.id })[0]?.updatedAt ?? "");

@@ -157,7 +157,8 @@ agent can continue the request.
 
 A wait that opens after a run started wakes when that run ends, or at once when the run ended earlier
 in the same turn. The chat of the wait gets a message with the end status of the run and its answer.
-This applies to each end: success, failure, an interruption or a stop. A run wakes a wait only once.
+This applies to each end: success, failure, an interruption, a stop, or a pause of the routine before
+the run started. When the routine is deleted, the wait stays open. A run wakes a wait only once.
 A run that a local script started does not do this: its event came before the wait. A wait that the
 run itself opened, in its own thread, stays open for the next run.
 

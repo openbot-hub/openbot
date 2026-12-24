@@ -470,7 +470,7 @@ export class RoutineScheduler implements RoutineDueSource {
       Effect.yieldNow.pipe(
         Effect.andThen(
           routineStep(() => ({
-            agent: this.#store.get(agentId),
+            agent: this.#routines.getRecord(agentId, run.routineId) ? this.#store.get(agentId) : null,
             chats: this.#waits.openedDuringRun(run, deliveryId),
           })),
         ),
@@ -792,10 +792,7 @@ export class RoutineScheduler implements RoutineDueSource {
     if (!live.length) return;
     const stopped = yield* this.#interruptRunsEffect(input.agentId, live, "stop");
     yield* routineStep(() => {
-      for (const run of stopped) {
-        this.#cancelRun(run);
-        this.#wakeWaitsAfterRun(run);
-      }
+      for (const run of stopped) this.#cancelRun(run);
       this.#hooks.emitQueue(input.agentId);
       this.stateChanged(input.agentId);
       if (this.#mailbox.nextQueued(input.agentId)) this.#hooks.scheduleDrain(input.agentId);
@@ -879,6 +876,7 @@ export class RoutineScheduler implements RoutineDueSource {
       },
       () => this.#mailbox.restorePersistedState(),
     );
+    this.#wakeWaitsAfterRun(current);
   }
 
   readonly test = Effect.fn("RoutineScheduler.test")(function* (
@@ -1334,6 +1332,7 @@ export class RoutineScheduler implements RoutineDueSource {
       },
       () => this.#mailbox.restorePersistedState(),
     );
+    this.#wakeWaitsAfterRun(run);
     cancelledFor.add(run.agentId);
     return null;
   }
