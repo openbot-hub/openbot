@@ -3230,14 +3230,22 @@ export class ChannelService {
               .map((id) => taskOf(id))
               .flatMap((child) => (child && isReplyTask(child) ? [existing(child.requestMessageId)] : []))
               .find((reply) => reply?.message.turnId === message.turnId);
-      const afterEnd =
-        end !== undefined &&
+      const answer =
         message.author === "assistant" &&
         !message.questionPrompt &&
-        (!message.itemType || message.itemType === "agentMessage" || message.itemType === "final_answer") &&
+        (!message.itemType || message.itemType === "agentMessage" || message.itemType === "final_answer");
+      const afterEnd =
+        answer &&
+        end !== undefined &&
         (original
           ? original.message.itemType === "commentary" && original.sequence > end.sequence
           : activeAssignment(assignment) || late !== undefined);
+      const turnOver =
+        message.turnId !== undefined &&
+        message.turnId !== snapshot.activeTurnId &&
+        late === undefined &&
+        (owner ? !activeAssignment(owner) : assignment.turnId !== null);
+      const endedStep = answer && end === undefined && turnOver && original?.message.itemType === "commentary";
       const { attachments: lateFiles, ...withoutFiles } = message;
       const filesToResult = afterEnd && end === result && lateFiles?.length ? lateFiles : undefined;
       if (result && filesToResult) {
@@ -3248,7 +3256,7 @@ export class ChannelService {
         }
       }
       if (result?.message.text === message.text && original?.message.status !== "streaming") continue;
-      if (filesToResult) message = { ...withoutFiles, itemType: "commentary" };
+      if (filesToResult || endedStep) message = { ...withoutFiles, itemType: "commentary" };
       else if (afterEnd && !lateFiles?.length) message = { ...message, itemType: "commentary" };
       if (
         message.author === "assistant" &&
