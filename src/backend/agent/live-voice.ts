@@ -50,7 +50,9 @@ const CALL_NOT_FOUND = /\bstatus 404\b[\s\S]*(?:\/realtime\/calls\b|\brealtime w
 const FORBIDDEN = /^(?=[\s\S]*\brealtime\b)[\s\S]*(?:\bstatus 403\b|\b403 Forbidden\b)/;
 const CONNECTION_LOST =
   /^(?![\s\S]*\bcontent_filter\b)(?:[\s\S]*\bstream disconnected before completion\b|transport_closed$)/;
-const VERBATIM_CHARACTERS = 600;
+const READ_IN_FULL_LENGTH = 600;
+const SLOW_SPOKEN_CHARACTERS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
+const SLOW_SPOKEN_CHARACTER_LENGTH = 3;
 const SPEECH_LIMIT_BYTES = 4_000;
 const LINK_WITH_URL = /(?<!!)\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/gu;
 const SUMMARY_RULES =
@@ -96,12 +98,15 @@ function relayRequest(text: string): string {
   return inputs.at(-1) || (RELAY_CONTEXT.test(text) ? "" : text);
 }
 
-const characterCount = (text: string) => Array.from(text).length;
+export function isReadInFull(text: string): boolean {
+  const slowCharacters = text.match(SLOW_SPOKEN_CHARACTERS)?.length ?? 0;
+  const spokenLength = Array.from(text).length + slowCharacters * (SLOW_SPOKEN_CHARACTER_LENGTH - 1);
+  return spokenLength <= READ_IN_FULL_LENGTH;
+}
 
 function shortAnswer(text: string): string | null {
-  const short = characterCount(text) <= VERBATIM_CHARACTERS;
-  if (!short && (!text.includes("](http") || characterCount(text.replace(LINK_WITH_URL, "$1")) > VERBATIM_CHARACTERS))
-    return null;
+  const short = isReadInFull(text);
+  if (!short && (!text.includes("](http") || !isReadInFull(text.replace(LINK_WITH_URL, "$1")))) return null;
   const speech = speechTextFromMarkdown(text);
   if (!speech) return short ? text : null;
   return speech === `${text}.` ? text : speech;

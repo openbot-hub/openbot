@@ -15,7 +15,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Option, Result, Schema } from "effect";
 import { readLimitedBody } from "../limited-body";
-import type { LiveVoiceOwner, LiveVoiceRelayed, LiveVoiceReply } from "./live-voice";
+import { isReadInFull, type LiveVoiceOwner, type LiveVoiceRelayed, type LiveVoiceReply } from "./live-voice";
 import { openBotVoicePersonality } from "./openbot-personality";
 import { onlyAnnouncesNextStep } from "./plan-continuation";
 
@@ -30,7 +30,6 @@ const VOICE_NAME_LIMIT = 80;
 const HEARD_LINE_LIMIT = 20;
 const ANSWER_LIMIT = 100_000;
 const ASK_TOOL = "ask_agent";
-const RELAY_VERBATIM_CHARACTERS = 600;
 const LONG_ANSWER_MARK = "[long answer]";
 const EMPTY_REQUEST = "The request is empty.";
 const TURN_END_DETECTION = {
@@ -449,7 +448,6 @@ function requestAnswers(
 }
 
 function toolText(reply: LiveVoiceReply): string {
-  if (reply.success && Array.from(reply.text).length > RELAY_VERBATIM_CHARACTERS)
-    return `${LONG_ANSWER_MARK}\n${CHAT_REMINDER}\n${reply.text}`;
+  if (reply.success && !isReadInFull(reply.text)) return `${LONG_ANSWER_MARK}\n${CHAT_REMINDER}\n${reply.text}`;
   return (reply.success && speechTextFromMarkdown(reply.text)) || reply.text;
 }

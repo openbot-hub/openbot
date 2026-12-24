@@ -26215,6 +26215,8 @@ try {
       };
       const pageSix: LiveVoiceReply = { success: true, text: "Page six is empty." };
       const longText = "word ".repeat(140).trim();
+      const longChinese = "报告已经完成。".repeat(42);
+      const shortPolish = "Zażółć gęślą jaźń. ".repeat(30).trim();
       const continued = [
         await askContinued(
           "later-1",
@@ -26254,6 +26256,8 @@ try {
           "turn-16",
           { success: true, text: "Page seven has one file." },
         ),
+        await askShared("later-8", "Read the Chinese page", "turn-17", { success: true, text: longChinese }),
+        await askShared("later-9", "Read the Polish page", "turn-18", { success: true, text: shortPolish }),
       ];
       for (const answer of continued) answer();
       geminiVoice.observe({ type: "queue-changed", snapshot: queueSnapshot("agent-ada") });
@@ -26268,6 +26272,11 @@ try {
           ["later-5", "Page six is empty."],
           ["later-6", `[long answer]\nEnd with one sentence that says that the full answer is in the chat.\n${longText}\n\nThe end.`],
           ["later-7", "Page seven has one file."],
+          [
+            "later-8",
+            `[long answer]\nEnd with one sentence that says that the full answer is in the chat.\n${longChinese}`,
+          ],
+          ["later-9", shortPolish],
         ]),
         sharedAnswers().slice(answeredBefore),
       );
