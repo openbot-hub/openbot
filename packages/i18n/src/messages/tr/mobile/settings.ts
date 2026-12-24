@@ -674,8 +674,6 @@ export const messages = {
   "mobile.settings.voice.server.connecting": "Bağlanıyor…",
   "mobile.settings.voice.server.connectFooter":
     "Sunucuda dikte ve sesli yanıtlar için ne olduğunu görmek için bağlanın.",
-  "mobile.settings.voice.server.connectedFooter":
-    "Bağlantı çalışıyor. Bu sunucuyu kaydetmek için üstteki onay işaretine dokunun.",
   "mobile.settings.voice.server.probeFailed": "Ses sunucusuna bağlanılamadı.",
   "mobile.settings.voice.server.dictation": "Dikte",
   "mobile.settings.voice.server.speech": "Sesli yanıtlar",

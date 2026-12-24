@@ -712,8 +712,6 @@ export const messages = {
   "mobile.settings.voice.server.connecting": "Подключение…",
   "mobile.settings.voice.server.connectFooter":
     "Подключитесь, чтобы увидеть, что есть на сервере для диктовки и озвучивания ответов.",
-  "mobile.settings.voice.server.connectedFooter":
-    "Подключение работает. Нажмите галочку вверху, чтобы сохранить этот сервер.",
   "mobile.settings.voice.server.probeFailed": "Не удалось подключиться к голосовому серверу.",
   "mobile.settings.voice.server.dictation": "Диктовка",
   "mobile.settings.voice.server.speech": "Озвучивание ответов",

@@ -704,7 +704,6 @@ export const messages = {
   "mobile.settings.voice.server.connect": "اتصال",
   "mobile.settings.voice.server.connecting": "جارٍ الاتصال…",
   "mobile.settings.voice.server.connectFooter": "اتصل لترى ما يقدمه الخادم للإملاء والردود المنطوقة.",
-  "mobile.settings.voice.server.connectedFooter": "الاتصال يعمل. اضغط على علامة الصح في الأعلى لحفظ هذا الخادم.",
   "mobile.settings.voice.server.probeFailed": "تعذّر الاتصال بخادم الصوت.",
   "mobile.settings.voice.server.dictation": "الإملاء",
   "mobile.settings.voice.server.speech": "الردود المنطوقة",

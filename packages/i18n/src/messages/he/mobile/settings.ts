@@ -663,7 +663,6 @@ export const messages = {
   "mobile.settings.voice.server.connect": "התחברות",
   "mobile.settings.voice.server.connecting": "מתחבר…",
   "mobile.settings.voice.server.connectFooter": "התחברו כדי לראות מה יש בשרת להכתבה ולתשובות קוליות.",
-  "mobile.settings.voice.server.connectedFooter": "החיבור עובד. יש להקיש על סימן הווי בחלק העליון כדי לשמור את השרת.",
   "mobile.settings.voice.server.probeFailed": "לא ניתן להתחבר לשרת הקול.",
   "mobile.settings.voice.server.dictation": "הכתבה",
   "mobile.settings.voice.server.speech": "תשובות קוליות",

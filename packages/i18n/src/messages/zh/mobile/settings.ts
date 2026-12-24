@@ -635,7 +635,6 @@ export const messages = {
   "mobile.settings.voice.server.connect": "连接",
   "mobile.settings.voice.server.connecting": "正在连接…",
   "mobile.settings.voice.server.connectFooter": "连接后可查看服务器为听写和语音回复提供的内容。",
-  "mobile.settings.voice.server.connectedFooter": "连接正常。轻点顶部的对勾即可保存此服务器。",
   "mobile.settings.voice.server.probeFailed": "无法连接到语音服务器。",
   "mobile.settings.voice.server.dictation": "听写",
   "mobile.settings.voice.server.speech": "语音回复",

@@ -765,8 +765,6 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.voice.server.connect": "Connect",
   "mobile.settings.voice.server.connecting": "Connecting…",
   "mobile.settings.voice.server.connectFooter": "Connect to see what the server has for dictation and spoken replies.",
-  "mobile.settings.voice.server.connectedFooter":
-    "The connection works. Tap the checkmark at the top to save this server.",
   "mobile.settings.voice.server.probeFailed": "Could not connect to the voice server.",
   "mobile.settings.voice.server.dictation": "Dictation",
   "mobile.settings.voice.server.speech": "Spoken replies",

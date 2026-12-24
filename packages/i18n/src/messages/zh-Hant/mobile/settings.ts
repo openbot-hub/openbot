@@ -636,7 +636,6 @@ export const messages = {
   "mobile.settings.voice.server.connect": "連線",
   "mobile.settings.voice.server.connecting": "正在連線…",
   "mobile.settings.voice.server.connectFooter": "連線後可檢視伺服器為聽寫和語音回覆提供的內容。",
-  "mobile.settings.voice.server.connectedFooter": "連線正常。輕點頂部的對勾即可儲存此伺服器。",
   "mobile.settings.voice.server.probeFailed": "無法連線到語音伺服器。",
   "mobile.settings.voice.server.dictation": "聽寫",
   "mobile.settings.voice.server.speech": "語音回覆",

@@ -695,8 +695,6 @@ export const messages = {
   "mobile.settings.voice.server.connecting": "Connexion…",
   "mobile.settings.voice.server.connectFooter":
     "Connectez-vous pour voir ce que le serveur propose pour la dictée et les réponses parlées.",
-  "mobile.settings.voice.server.connectedFooter":
-    "La connexion fonctionne. Touchez la coche en haut pour enregistrer ce serveur.",
   "mobile.settings.voice.server.probeFailed": "Impossible de se connecter au serveur vocal.",
   "mobile.settings.voice.server.dictation": "Dictée",
   "mobile.settings.voice.server.speech": "Réponses parlées",

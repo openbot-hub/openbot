@@ -733,7 +733,6 @@ export const messages = {
   "mobile.settings.voice.server.connect": "เชื่อมต่อ",
   "mobile.settings.voice.server.connecting": "กำลังเชื่อมต่อ…",
   "mobile.settings.voice.server.connectFooter": "เชื่อมต่อเพื่อดูว่าเซิร์ฟเวอร์มีอะไรสำหรับการพิมพ์ด้วยเสียงและการอ่านคำตอบ",
-  "mobile.settings.voice.server.connectedFooter": "เชื่อมต่อได้แล้ว แตะเครื่องหมายถูกที่ด้านบนเพื่อบันทึกเซิร์ฟเวอร์นี้",
   "mobile.settings.voice.server.probeFailed": "ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์เสียง",
   "mobile.settings.voice.server.dictation": "พิมพ์ด้วยเสียง",
   "mobile.settings.voice.server.speech": "อ่านคำตอบ",

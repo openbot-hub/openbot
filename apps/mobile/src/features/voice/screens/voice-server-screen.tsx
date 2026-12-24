@@ -204,10 +204,6 @@ export function VoiceServerScreen() {
   const complete =
     (!routes.dictation || routes.transcriptionModel !== null) &&
     (!routes.speech || (routes.speechModel !== null && routes.voice !== null));
-  const connectFooter = () => {
-    if (!models) return t("mobile.settings.voice.server.connectFooter");
-    return complete ? t("mobile.settings.voice.server.connectedFooter") : undefined;
-  };
   return (
     <SettingsContent>
       <SheetSaveAction
@@ -247,7 +243,7 @@ export function VoiceServerScreen() {
           returnKeyType="go"
         />
       </View>
-      <SettingsSection footer={connectFooter()}>
+      <SettingsSection footer={models ? undefined : t("mobile.settings.voice.server.connectFooter")}>
         <SettingsRow
           disclosure={false}
           disabled={!trimmed || saving || test.status === "loading"}

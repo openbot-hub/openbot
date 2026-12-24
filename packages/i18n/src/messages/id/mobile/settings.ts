@@ -766,8 +766,6 @@ export const messages = {
   "mobile.settings.voice.server.connect": "Hubungkan",
   "mobile.settings.voice.server.connecting": "Menghubungkan…",
   "mobile.settings.voice.server.connectFooter": "Hubungkan untuk melihat pilihan dikte dan balasan lisan di server.",
-  "mobile.settings.voice.server.connectedFooter":
-    "Koneksi berhasil. Ketuk tanda centang di bagian atas untuk menyimpan server ini.",
   "mobile.settings.voice.server.probeFailed": "Gagal terhubung ke server suara.",
   "mobile.settings.voice.server.dictation": "Dikte",
   "mobile.settings.voice.server.speech": "Balasan lisan",

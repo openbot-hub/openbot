@@ -672,8 +672,6 @@ export const messages = {
   "mobile.settings.voice.server.connect": "接続",
   "mobile.settings.voice.server.connecting": "接続中…",
   "mobile.settings.voice.server.connectFooter": "接続すると、サーバーで使える音声入力と読み上げを確認できます。",
-  "mobile.settings.voice.server.connectedFooter":
-    "接続できました。上部のチェックマークをタップすると、このサーバーが保存されます。",
   "mobile.settings.voice.server.probeFailed": "音声サーバーに接続できませんでした。",
   "mobile.settings.voice.server.dictation": "音声入力",
   "mobile.settings.voice.server.speech": "読み上げ",

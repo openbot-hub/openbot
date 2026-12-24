@@ -658,7 +658,6 @@ export const messages = {
   "mobile.settings.voice.server.connecting": "연결 중…",
   "mobile.settings.voice.server.connectFooter":
     "연결하면 서버에서 받아쓰기와 음성 답장에 쓸 수 있는 것을 볼 수 있어요.",
-  "mobile.settings.voice.server.connectedFooter": "연결에 성공했어요. 위쪽의 체크 표시를 눌러 이 서버를 저장하세요.",
   "mobile.settings.voice.server.probeFailed": "음성 서버에 연결할 수 없어요.",
   "mobile.settings.voice.server.dictation": "받아쓰기",
   "mobile.settings.voice.server.speech": "음성 답장",
