@@ -665,6 +665,16 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   (`tool_input_schema_max_bytes`) when Codex uses OpenAI models, because they load the tools only when
   they need them. A custom endpoint and Computer Use keep the Codex default: they can get each tool in
   each request. Codex before 0.158.0 ignores the setting (#36206).
+- For an MCP tool that the model calls directly, Codex gives the model only `structuredContent` when
+  the result has it, and drops the text and the pictures of `content`. The Computer Use driver sends
+  each screenshot beside `structuredContent`, so the model got no picture (#19889). OpenBot sends
+  `features.mcp_direct_call_mixed_output` when it starts or resumes a thread on Codex 0.180.0 or later:
+  the model then gets the JSON first, and then the text and the pictures. Codex leaves out text that
+  repeats the same JSON. The tap cannot remove `structuredContent`: the driver's own MCP process
+  refuses a result without it for a tool that has an output schema. An older Codex still gives no
+  picture. Codex marks the setting as under development, so run
+  `bun scripts/codex-code-mode-mcp-e2e.ts` with each new Codex pin: it fails when the model gets no
+  picture. When Codex turns the setting on by default, it can go.
 - Each provider that is on starts at launch, to read its sign-in state and models. `ProviderRuntime`
   stops a provider that no agent uses 60 s after its start, and does not wait for the next idle check.
   Its state and models stay in the app. While no agent has a provider, such as in the first setup, the

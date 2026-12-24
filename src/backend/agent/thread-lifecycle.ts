@@ -28,7 +28,12 @@ import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { shownFailureDetail } from "../acp-flavor";
 import { type AgentClient, type AgentProvider, ProviderStoppedError, type ThreadMcpTools } from "../agent-client";
 import type { AgentStore } from "../agent-store";
-import { codexCompactsInBackground, codexTakesDynamicSubagentTools, codexTakesMcpToolListChanged } from "../cli";
+import {
+  codexCompactsInBackground,
+  codexTakesDynamicSubagentTools,
+  codexTakesMcpMixedOutput,
+  codexTakesMcpToolListChanged,
+} from "../cli";
 import { codexSupportsNativeWait } from "../codex-command-waits";
 import type { ProviderSession } from "../database/provider-sessions";
 import { providerCheckTimeoutMs } from "../disk-restore";
@@ -178,12 +183,15 @@ export const CODEX_FEATURES_CONFIG = {
   "features.async_compaction": true,
 } as const;
 
+const CODEX_MCP_MIXED_OUTPUT_CONFIG = { "features.mcp_direct_call_mixed_output": true } as const;
+
 const CODEX_NATIVE_WAIT_MS = 2_147_483_647;
 
-function codexFeaturesConfig(cliVersion: string | undefined) {
+export function codexFeaturesConfig(cliVersion: string | undefined) {
   if (codexSupportsNativeWait(cliVersion))
     return {
       ...CODEX_FEATURES_CONFIG,
+      ...(cliVersion !== undefined && codexTakesMcpMixedOutput(cliVersion) ? CODEX_MCP_MIXED_OUTPUT_CONFIG : {}),
       background_terminal_max_timeout: CODEX_NATIVE_WAIT_MS,
       "features.code_mode.default_exec_yield_time_ms": CODEX_NATIVE_WAIT_MS,
     };
