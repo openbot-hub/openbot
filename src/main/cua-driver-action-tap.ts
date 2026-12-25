@@ -557,11 +557,15 @@ function pointerWindow(tool: string, args: DynamicRecord): number | null | undef
 
 const SCREENSHOT_TOOLS = new Set(["get_window_state", RUN_STEPS_TOOL]);
 
-function windowReadOf(answer: DynamicRecord): { windowId: number; width: number | null } | null {
+function windowStateOf(answer: DynamicRecord): DynamicRecord | null {
   const result = answer.ok === true && isDynamicRecord(answer.result) ? answer.result : null;
   const structured = result && isDynamicRecord(result.structuredContent) ? result.structuredContent : null;
   const observation = structured && isDynamicRecord(structured.observation) ? structured.observation : null;
-  const state = observation && isDynamicRecord(observation.state) ? observation.state : structured;
+  return observation && isDynamicRecord(observation.state) ? observation.state : structured;
+}
+
+function windowReadOf(answer: DynamicRecord): { windowId: number; width: number | null } | null {
+  const state = windowStateOf(answer);
   const windowId = numberIn(state?.window_id);
   const width = numberIn(state?.screenshot_width);
   return windowId === null ? null : { windowId, width: width !== null && width > 0 ? width : null };
@@ -606,6 +610,11 @@ export interface ActionTapAddresses {
 
 export type CuaInputOutcome = "worked" | "failed" | "lost" | "dead";
 
+export interface CuaCaptureOutcome {
+  target: "window" | "desktop";
+  blocked: boolean;
+}
+
 interface PendingCall {
   tool: string;
   at: number;
@@ -645,6 +654,7 @@ class CallAnswerLines extends Transform {
   readonly #captured: (windowId: number, width: number) => void;
   readonly #refused: () => void;
   readonly #inputAnswered: (outcome: CuaInputOutcome) => void;
+  readonly #captureAnswered: (outcome: CuaCaptureOutcome) => void;
   readonly #now: () => number;
   readonly #compact: CompactScreenshot | null;
   readonly #listed: (line: Buffer) => Buffer;
@@ -655,6 +665,7 @@ class CallAnswerLines extends Transform {
     captured: (windowId: number, width: number) => void,
     refused: () => void,
     inputAnswered: (outcome: CuaInputOutcome) => void,
+    captureAnswered: (outcome: CuaCaptureOutcome) => void,
     now: () => number,
     compact: CompactScreenshot | null,
     listed: (line: Buffer) => Buffer,
@@ -665,6 +676,7 @@ class CallAnswerLines extends Transform {
     this.#captured = captured;
     this.#refused = refused;
     this.#inputAnswered = inputAnswered;
+    this.#captureAnswered = captureAnswered;
     this.#now = now;
     this.#compact = compact;
     this.#listed = listed;
@@ -695,10 +707,14 @@ class CallAnswerLines extends Transform {
     }
   }
 
-  takeUnanswered(): PendingCall[] {
-    const calls = [this.#answering, ...this.#expected].filter(
+  unanswered(): PendingCall[] {
+    return [this.#answering, ...this.#expected].filter(
       (call): call is PendingCall => typeof call === "object" && call !== null && "tool" in call,
     );
+  }
+
+  takeUnanswered(): PendingCall[] {
+    const calls = this.unanswered();
     this.#answering = null;
     this.#expected.length = 0;
     return calls;
@@ -772,6 +788,7 @@ class CallAnswerLines extends Transform {
       this.push(withCopy(line, read, this.#compact, withoutLockedScreen, call?.tool));
       if (isAccessibilityRefusal(line)) this.#refused();
       if (call?.input) this.#inputAnswered(inputOutcome(line));
+      if (call?.tool === DESKTOP_READ_TOOL) this.#reportCapture(desktopCaptureOutcome(line));
       if (isSessionRefusal(line)) call?.sessionRefused?.(line.includes(SESSION_HELD_BY_OTHER));
       if (call?.sessionEnded && !isFailedAnswer(line)) call.sessionEnded();
     }
@@ -780,7 +797,12 @@ class CallAnswerLines extends Transform {
   readonly #readScreenshot = (answer: DynamicRecord): void => {
     const read = windowReadOf(answer);
     if (read?.width) this.#captured(read.windowId, read.width);
+    this.#reportCapture(windowCaptureOutcome(answer));
   };
+
+  #reportCapture(outcome: CuaCaptureOutcome | null): void {
+    if (outcome) this.#captureAnswered(outcome);
+  }
 }
 
 function isFailedAnswer(line: Buffer): boolean {
@@ -817,6 +839,23 @@ function inputOutcome(line: Buffer): CuaInputOutcome {
   if (!isFailedAnswer(line)) return "worked";
   if (DEAD_INPUT_MARKERS.some((marker) => line.includes(marker))) return "dead";
   return INPUT_LOSS_MARKERS.some((marker) => line.includes(marker)) ? "lost" : "failed";
+}
+
+const DESKTOP_READ_TOOL = "get_desktop_state";
+const BLOCKED_CAPTURE = "a timed-out ScreenCaptureKit worker is still blocked";
+
+function windowCaptureOutcome(answer: DynamicRecord): CuaCaptureOutcome | null {
+  const state = windowStateOf(answer);
+  const error = state?.screenshot_error;
+  if (error === undefined) return numberIn(state?.screenshot_width) ? { target: "window", blocked: false } : null;
+  if (!isDynamicRecord(error) || error.code !== "px_capture_unavailable" || typeof error.reason !== "string")
+    return null;
+  return error.reason.includes(BLOCKED_CAPTURE) ? { target: "window", blocked: true } : null;
+}
+
+function desktopCaptureOutcome(line: Buffer): CuaCaptureOutcome | null {
+  if (!isFailedAnswer(line)) return { target: "desktop", blocked: false };
+  return line.includes(`Desktop screenshot failed: ${BLOCKED_CAPTURE}`) ? { target: "desktop", blocked: true } : null;
 }
 
 function withListedTools(
@@ -904,6 +943,7 @@ function callDriverSession(
 export class CuaDriverActionTap {
   #server: Server | null = null;
   #sockets = new Set<Socket>();
+  readonly #openAnswers = new Set<CallAnswerLines>();
   #action: ObservedAction | null = null;
   #actionAgent: AgentTap | null = null;
   #pointer: ObservedPointer | null = null;
@@ -925,6 +965,7 @@ export class CuaDriverActionTap {
   #logger: Logger;
   #onAccessibilityRefused: (() => void) | null = null;
   #onInputAnswered: ((outcome: CuaInputOutcome) => void) | null = null;
+  #onCaptureAnswered: ((outcome: CuaCaptureOutcome) => void) | null = null;
   readonly #toolCallListeners = new Set<() => void>();
   #waitBeforeToolCall: ToolCallWait | null = null;
   readonly #compact: CompactScreenshot | null;
@@ -969,6 +1010,17 @@ export class CuaDriverActionTap {
 
   onInputAnswered(listener: (outcome: CuaInputOutcome) => void): void {
     this.#onInputAnswered = listener;
+  }
+
+  onCaptureAnswered(listener: (outcome: CuaCaptureOutcome) => void): void {
+    this.#onCaptureAnswered = listener;
+  }
+
+  callInProgress(): boolean {
+    return (
+      [...this.#openAnswers].some((answers) => answers.unanswered().length > 0) ||
+      [...this.#sockets].some((socket) => socket.writableLength > 0)
+    );
   }
 
   onToolCall(listener: () => void): () => void {
@@ -1298,11 +1350,13 @@ export class CuaDriverActionTap {
       (windowId, width) => this.#keepScreenshotWidth(windowId, width),
       () => this.#onAccessibilityRefused?.(),
       (outcome) => this.#onInputAnswered?.(outcome),
+      (outcome) => this.#onCaptureAnswered?.(outcome),
       this.#now,
       this.#compact,
       (line) => this.#listed(line),
       this.#screenLocked,
     );
+    this.#openAnswers.add(answers);
     const queue: RequestPiece[] = [];
     let waitingToType: (() => void) | null = null;
     let typingWait: ReturnType<typeof setTimeout> | null = null;
@@ -1325,6 +1379,7 @@ export class CuaDriverActionTap {
         this.#logUnanswered(call.tool, this.#now() - call.at);
         call.settle?.();
       }
+      this.#openAnswers.delete(answers);
       this.#sockets.delete(client);
       this.#sockets.delete(daemon);
       agent?.sockets.delete(client);

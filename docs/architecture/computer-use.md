@@ -222,6 +222,17 @@ not restart it. The minute check waits while an agent called Computer Use in the
 5 min, and repeated repairs wait 2 min, then twice as long each time, up to 1 h.
 `scripts/computer-use-lost-socket-e2e.ts` checks these rules; CI does not run it.
 
+On macOS the driver takes one ScreenCaptureKit picture at a time for windows, and one for the desktop.
+When macOS never answers a capture, that worker stays blocked, and the driver refuses each later
+picture until its process ends (#34213). The permissions stay on and `health_report` says `ok`. So
+the tap reads the answers of `get_window_state`, `run_steps` and `get_desktop_state`. Only the text
+`a timed-out ScreenCaptureKit worker is still blocked` marks a blocked capture; one timeout, a capture
+in progress or a missing permission does not. A later picture of the same kind removes the mark. The
+minute check then restarts the driver as for a lost socket file, with the same quiet time, maximum
+wait and growing gap, but counted separately. It never restarts while a call waits for its answer.
+The same script checks these rules with a stand-in driver. A restart does not help when the capture
+service of macOS itself is blocked.
+
 One MCP entry reaches every provider. `CuaDriverRuntime.mcpServerConfig()` returns a config only
 while the daemon runs, and `AgentService.enabledMcpServers()` appends it, which is the one function
 Codex, Claude, and ACP all read. Two properties keep it there: the name is not in
