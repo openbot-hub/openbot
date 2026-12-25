@@ -1478,25 +1478,24 @@ model that its session lists: the model change gets -32602 `Unknown model ID: <i
 flavor sets `listedModelRefused` to match only that error, so the refusal also becomes
 `ProviderModelNotOfferedError`, and the agent moves to its next backup model (#20373).
 
-`UsageLimitGate.notOffered` holds the refused model of that provider account for 10 minutes after the
-first refusal. After two refusals in a row, the agents on the model move to another one with the note
-`status.agent.modelSwitchedForRemovedModel` (#27374). A second refusal that comes after the first hold
-ended starts a hold with no end. Refusals during the first hold, for example of two agents that start
-together, keep the 10 minutes. The time alone is no
-proof that the provider offers the model again: with a hold that ended, the agent went back each hour,
-and with no ready backup, one message failed each time (#39194). These end the hold: a confirmed list
-without the model (`releaseUnlisted`), so the agent goes back when a later list has it again, a
-completed turn on the model, a new sign-in in OpenBot, or a restart of OpenBot. Another error of a run on
-the model shows that the provider accepts it, so the hold then ends after 10 minutes (`#endRemoval`). A
-refusal that can end by itself, such as an expired sign-in in Hermes (`modelRefusalMayEnd`), keeps a hold
-of 10, 20, 40 and at most 60 minutes. A person can still select the
-model: for the agent (`chosen`, also when the provider starts again after the selection), or for a thread or a routine (`LaneModels.chosenByPerson`). That thread or
-routine tries the model while the selection is newer than the last refusal, and the hold stays for other
-work until a turn completes. When the model that the agent runs
-on then fails or reaches a limit, a saved return model with a hold with no end is dropped, and the
-agent goes back to the model that it left (`#returnIsGone`). The list right after a provider start can be partial, so it does not end the hold, and
-neither does the list of an added account until its running agent listed its models.
-An open session keeps the model list of its start. When only that list misses the model, the ACP client
+`UsageLimitGate.notOffered` holds the refused model of that provider account for 10 minutes after
+the first refusal. After two refusals in a row, the agents on the model move to another one with the
+note `status.agent.modelSwitchedForRemovedModel` (#27374). A second refusal that comes after the
+first hold ended starts a hold with no end. Refusals during the first hold, for example of two
+agents that start together, keep the 10 minutes. The time alone is no proof that the provider offers
+the model again: with a hold that ended, the agent went back each hour, and with no ready backup,
+one message failed each time (#39194). These end the hold: a confirmed list without the model
+(`releaseUnlisted`), so the agent goes back when a later list has it again, a completed turn on the
+model, a new sign-in in OpenBot, or a restart of OpenBot. A refusal that can end by itself, such as
+an expired sign-in in Hermes (`modelRefusalMayEnd`), keeps a hold of 10, 20, 40 and at most 60
+minutes. A person can still select the model: for the agent (`chosen`), or for a thread or a routine
+(`LaneModels.chosenByPerson`). The hold does not count for that agent, thread or routine while the
+selection is newer than the last refusal (`#removalFor`), and it stays for other work until a turn
+completes. When the model that the agent runs on then fails or reaches a limit, a saved return model
+with a hold with no end is dropped, and the agent goes back to the model that it left
+(`#returnIsGone`). The list right after a provider start can be partial, so it does not end the
+hold, and neither does the list of an added account until its running agent listed its models. An
+open session keeps the model list of its start. When only that list misses the model, the ACP client
 opens the session again one time and checks again before it refuses (`#mayListModelAgain`), except
 while the session has background work.
 

@@ -1273,7 +1273,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       allowed: (agent, choice) => !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
       offered: (choice) => this.#modelChoiceReady(choice),
       mayTryRefused: (agent, choice, chosenAt) =>
-        this.#usageLimits.refusedOnlyBefore(usageLimitOf(choice), agent.id, chosenAt) &&
+        this.#usageLimits.removedBefore(usageLimitOf(choice), agent.id, chosenAt) &&
         !this.#providers.signInRequired(choice.provider),
       held: (agent, choice) =>
         this.#usageLimitHolds(choice, agent.id) ||
@@ -6590,7 +6590,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #returnIsGone(returnTo: AgentUsageLimitReturn, agentId: string): boolean {
     return (
       (returnTo.cause === MODEL_REMOVED_RETURN_CAUSE && !this.#modelChoiceReady(returnTo)) ||
-      this.#usageLimits.refusedWithNoEnd(usageLimitOf(this.#returnTarget(returnTo, agentId)))
+      this.#usageLimits.isRemoved(usageLimitOf(this.#returnTarget(returnTo, agentId)), agentId)
     );
   }
 

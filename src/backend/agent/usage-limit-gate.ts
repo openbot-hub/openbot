@@ -121,6 +121,11 @@ interface Refusal {
   endsAt: number;
 }
 
+interface RefusalStreak {
+  holds: number;
+  inRow: number;
+}
+
 interface UsageLimit extends UsageLimitKey {
   resetsAt: number | null;
   resetFromUsage: boolean;
@@ -140,7 +145,8 @@ export class UsageLimitGate {
   readonly #announced = new Set<AgentProvider>();
   readonly #failures = new Map<string, ProviderFailure>();
   readonly #refusals = new Map<string, Refusal>();
-  readonly #refusalsInRow = new Map<string, number>();
+  readonly #removals = new Map<string, ProviderFailure>();
+  readonly #refusalStreaks = new Map<string, RefusalStreak>();
   readonly #tries = new Map<string, string>();
   readonly #choices = new Map<string, { key: string; at: number }>();
   readonly #lastAttempts = new Map<string, number>();
@@ -202,9 +208,7 @@ export class UsageLimitGate {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
     const move = this.#movesUp.get(agentId);
     const failedMoveUp = move?.key === key && move.failed;
-    const choice = this.#choices.get(agentId);
-    const chosenSince = choice?.key === key && this.refusedOnlyBefore(limit, agentId, choice.at);
-    return (failedMoveUp || (this.isFailed(limit, agentId) && !chosenSince)) && this.#tries.get(agentId) !== key;
+    return (failedMoveUp || this.isFailed(limit, agentId)) && this.#tries.get(agentId) !== key;
   }
 
   failedWithoutLimit(agentId: string): boolean {
@@ -371,8 +375,10 @@ export class UsageLimitGate {
       const failure = this.#failures.get(key);
       const ownFailure = this.#ownFailure(limit, agentId);
       const refusal = this.#refusedAccount(limit);
-      if (!reached && !failure && !ownFailure && !refusal) return [];
+      const removal = this.#removalFor(limit, agentId);
+      if (!reached && !failure && !ownFailure && !refusal && !removal) return [];
       const endsAt = Math.max(
+        removal ? Number.POSITIVE_INFINITY : 0,
         failure?.endsAt ?? 0,
         ownFailure?.endsAt ?? 0,
         refusal?.endsAt ?? 0,
@@ -401,7 +407,6 @@ export class UsageLimitGate {
     const { provider, accountId } = run ?? runAccountOf(agent);
     const turnModel = model ?? agent.model;
     const key = limitKey(provider, accountId, turnModel);
-    if (!notOffered && !refused) this.#endRemoval({ provider, accountId, model: turnModel });
     const accountFailure = spent || refused || notOffered || unlicensed || usageLimit || resetDelayMs !== null;
     if (!accountFailure && cause !== null && TURN_FAILURE_CAUSES.has(cause)) {
       this.#turnFailed(agentId, { provider, accountId, model: turnModel }, reason, cause === "empty_answer");
@@ -512,7 +517,9 @@ export class UsageLimitGate {
 
   #failureFor(limit: UsageLimitKey, agentId: string | null): ProviderFailure | undefined {
     return (
-      this.#failures.get(limitKey(limit.provider, limit.accountId, limit.model)) ?? this.#ownFailure(limit, agentId)
+      this.#failures.get(limitKey(limit.provider, limit.accountId, limit.model)) ??
+      this.#ownFailure(limit, agentId) ??
+      this.#removalFor(limit, agentId)
     );
   }
 
@@ -531,20 +538,6 @@ export class UsageLimitGate {
     else if (movedUp && cause === "invalid_request") this.#moveUpHolds.set(agentHoldKey(key, agentId), block);
   }
 
-  #endRemoval(limit: UsageLimitKey): void {
-    const key = limitKey(limit.provider, limit.accountId, limit.model);
-    const failure = this.#failures.get(key);
-    if (!failure || !this.refusedWithNoEnd(limit)) return;
-    failure.notOffered = false;
-    this.#holdFor(key, failure, PROVIDER_FAILURE_HOLD_MS);
-  }
-
-  #holdFor(key: string, failure: ProviderFailure, ms: number): void {
-    clearTimeout(failure.timer);
-    failure.endsAt = Date.now() + ms;
-    failure.timer = this.#armFailure(key, failure.endsAt);
-  }
-
   notOffered(
     agentId: string,
     model: string | null = null,
@@ -558,22 +551,25 @@ export class UsageLimitGate {
     const limit = { provider, accountId, model: model ?? agent.model };
     const key = limitKey(provider, accountId, limit.model);
     const previous = this.#failures.get(key);
-    const inTimedHold =
-      previous?.notOffered === true && previous.endsAt > Date.now() && Number.isFinite(previous.endsAt);
+    const held = previous?.notOffered === true && previous.endsAt > Date.now();
     this.failed(agentId, model, null, false, false, true, reason, false, false, run);
     const failure = this.#failures.get(key);
     if (!failure) return;
-    const inRow = (this.#refusalsInRow.get(key) ?? 0) + 1;
-    this.#refusalsInRow.set(key, inRow);
+    const last = this.#refusalStreaks.get(key);
+    const streak = { holds: (last?.holds ?? 0) + (held ? 0 : 1), inRow: (last?.inRow ?? 0) + 1 };
+    this.#refusalStreaks.set(key, streak);
     const removed = this.offersNoMore(limit);
-    if (!failure.unlicensed && (temporary || !removed || inTimedHold))
-      this.#holdFor(
-        key,
-        failure,
-        temporary
-          ? Math.min(REFUSED_CREDENTIAL_HOLD_MAX_MS, PROVIDER_FAILURE_HOLD_MS * 2 ** (inRow - 1))
-          : PROVIDER_FAILURE_HOLD_MS,
-      );
+    if (!failure.unlicensed) {
+      clearTimeout(failure.timer);
+      if (removed && !held && !temporary) {
+        this.#failures.delete(key);
+        this.#removals.set(key, failure);
+      } else {
+        const holdMs = temporary ? PROVIDER_FAILURE_HOLD_MS * 2 ** (streak.holds - 1) : PROVIDER_FAILURE_HOLD_MS;
+        failure.endsAt = Date.now() + Math.min(REFUSED_CREDENTIAL_HOLD_MAX_MS, holdMs);
+        failure.timer = this.#armFailure(key, failure.endsAt);
+      }
+    }
     if (removed) this.#hooks.offeredNoMore(limit);
   }
 
@@ -582,26 +578,47 @@ export class UsageLimitGate {
     provider: AgentProvider,
     unlisted: (limit: UsageLimitKey) => boolean,
   ) {
-    for (const [key, failure] of [...this.#failures]) {
-      if (failure.provider !== provider || !failure.notOffered || failure.unlicensed) continue;
-      if (!this.offersNoMore(failure) || !unlisted(failure)) continue;
-      this.#refusalsInRow.delete(key);
-      yield* this.#releaseFailure(key);
+    for (const [key, removal] of [...this.#removals]) {
+      if (removal.provider !== provider || !unlisted(removal)) continue;
+      this.#refusalStreaks.delete(key);
+      yield* this.#releaseRemoval(key);
     }
   }).bind(this);
 
-  refusedWithNoEnd(limit: UsageLimitKey): boolean {
-    const endsAt = this.#failures.get(limitKey(limit.provider, limit.accountId, limit.model))?.endsAt;
-    return endsAt === Number.POSITIVE_INFINITY && this.offersNoMore(limit);
+  readonly #releaseRemoval = Effect.fn("UsageLimitGate.releaseRemoval")(function* (this: UsageLimitGate, key: string) {
+    const removal = this.#removals.get(key);
+    if (!removal) return;
+    this.#removals.delete(key);
+    this.#hooks.emitRuntimeSnapshot();
+    yield* this.#hooks.released({ provider: removal.provider, accountId: removal.accountId, model: removal.model });
+  });
+
+  #removalFor(limit: UsageLimitKey, agentId: string | null): ProviderFailure | undefined {
+    const removal = this.#removals.get(limitKey(limit.provider, limit.accountId, limit.model));
+    return removal && !this.#chosenAfter(limit, agentId, removal.failedAt) ? removal : undefined;
   }
 
-  refusedOnlyBefore(limit: UsageLimitKey, agentId: string, chosenAt: number): boolean {
-    const failure = this.#failures.get(limitKey(limit.provider, limit.accountId, limit.model));
+  #chosenAfter(limit: UsageLimitKey, agentId: string | null, refusedAt: number): boolean {
+    const choice = agentId === null ? undefined : this.#choices.get(agentId);
     return (
-      failure !== undefined &&
-      failure.failedAt < chosenAt &&
-      this.refusedWithNoEnd(limit) &&
+      choice !== undefined &&
+      choice.key === limitKey(limit.provider, limit.accountId, limit.model) &&
+      choice.at > refusedAt
+    );
+  }
+
+  isRemoved(limit: UsageLimitKey, agentId: string): boolean {
+    return this.#removalFor(limit, agentId) !== undefined;
+  }
+
+  removedBefore(limit: UsageLimitKey, agentId: string, chosenAt: number): boolean {
+    const key = limitKey(limit.provider, limit.accountId, limit.model);
+    const removal = this.#removals.get(key);
+    return (
+      removal !== undefined &&
+      removal.failedAt < chosenAt &&
       !this.isLimited(limit) &&
+      !this.#failures.has(key) &&
       !this.hasOwnFailure(limit, agentId) &&
       this.#refusedAccount(limit) === undefined
     );
@@ -609,15 +626,16 @@ export class UsageLimitGate {
 
   offersNoMoreTo(limit: UsageLimitKey, agentId: string): boolean {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
-    const choice = this.#choices.get(agentId);
-    const refusedAt = this.#failures.get(key)?.failedAt ?? 0;
-    return this.offersNoMore(limit) && !(choice?.key === key && refusedAt < choice.at);
+    const refusal = this.#failures.get(key) ?? this.#removals.get(key);
+    return this.offersNoMore(limit) && !(refusal && this.#chosenAfter(limit, agentId, refusal.failedAt));
   }
 
   offersNoMore(limit: UsageLimitKey): boolean {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
     return (
-      this.#failures.get(key)?.notOffered === true && (this.#refusalsInRow.get(key) ?? 0) >= REFUSALS_UNTIL_REMOVED
+      this.#removals.has(key) ||
+      (this.#failures.get(key)?.notOffered === true &&
+        (this.#refusalStreaks.get(key)?.inRow ?? 0) >= REFUSALS_UNTIL_REMOVED)
     );
   }
 
@@ -657,7 +675,7 @@ export class UsageLimitGate {
   }
 
   failedModels(): NonNullable<AgentRuntimeSnapshot["failedModels"]> {
-    return [...this.#failures.values()]
+    return [...new Map([...this.#removals, ...this.#failures]).values()]
       .filter((failure) => failure.onlyAgentId === null)
       .slice(0, INPUT_LIMITS.agents)
       .map((failure) => ({
@@ -797,13 +815,15 @@ export class UsageLimitGate {
       this.#readReleased.delete(key);
       this.#blindRechecks.delete(key);
       this.#refusals.delete(key);
-      this.#refusalsInRow.delete(key);
+      this.#refusalStreaks.delete(key);
       this.#moveUpHolds.delete(key);
       if (endsOwnHold) this.#moveUpHolds.delete(holdKey);
       if (endsOwnHold && this.#movesUp.get(agentId)?.key === key) this.#movesUp.delete(agentId);
       if (this.#recovery.proven(key)) yield* this.#hooks.released({ provider, accountId, model: model ?? agent.model });
       if (this.#limits.has(key)) yield* this.#release(key);
       if (this.#failures.has(key)) yield* this.#releaseFailure(key);
+      if (turnStartedAt === null || turnStartedAt >= (this.#removals.get(key)?.failedAt ?? 0))
+        yield* this.#releaseRemoval(key);
     }
     if (this.#hooks.signInCoversAccount(provider)) {
       const account = limitKey(provider, accountId, "");
@@ -840,12 +860,13 @@ export class UsageLimitGate {
     this.#forgetMoveUps(account);
     for (const limit of this.#recovery.forgetAccount(account)) yield* this.#hooks.released(limit);
     for (const key of [...this.#refusals.keys()]) if (key.startsWith(account)) this.#refusals.delete(key);
-    for (const key of [...this.#refusalsInRow.keys()]) if (key.startsWith(account)) this.#refusalsInRow.delete(key);
+    for (const key of [...this.#refusalStreaks.keys()]) if (key.startsWith(account)) this.#refusalStreaks.delete(key);
     for (const key of [...this.#readReleased.keys()]) if (key.startsWith(account)) this.#readReleased.delete(key);
     for (const key of [...this.#blindRechecks.keys()]) if (key.startsWith(account)) this.#blindRechecks.delete(key);
     for (const [key, failure] of [...this.#failures])
       if ((failure.refused || failure.notOffered || failure.unlicensed) && key.startsWith(account))
         yield* this.#releaseFailure(key);
+    for (const key of [...this.#removals.keys()]) if (key.startsWith(account)) yield* this.#releaseRemoval(key);
   }).bind(this);
 
   readonly signedIn = Effect.fn("UsageLimitGate.signedIn")(function* (
@@ -865,8 +886,9 @@ export class UsageLimitGate {
     this.#limits.clear();
     for (const failure of this.#failures.values()) clearTimeout(failure.timer);
     this.#failures.clear();
+    this.#removals.clear();
     this.#refusals.clear();
-    this.#refusalsInRow.clear();
+    this.#refusalStreaks.clear();
     this.#tries.clear();
     this.#choices.clear();
     this.#lastAttempts.clear();
