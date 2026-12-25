@@ -80,12 +80,12 @@ import { finishWatches, matchingReply } from "./reply-watch";
 import {
   type Composer,
   continuesPlan,
+  followUpFailureReason,
   mergeReview,
   Review,
   type Reviewer,
   type ReviewInput,
   reminderTurnText,
-  reviewFailureReason,
   safeItem,
   sharesSubject,
 } from "./review";
@@ -2188,7 +2188,7 @@ export class FollowUps implements RoutineDueSource {
       logger.warn("A Proactivity check failed.", {
         provider: agent.provider,
         model: checkModel,
-        reason: reviewFailureReason(response.failure),
+        reason: followUpFailureReason(response.failure),
       });
       return this.#save(memberId, deferSignals(latest, keys, this.#now(), "provider"), false);
     }

@@ -181,7 +181,7 @@ function reviewId(index: number) {
   return `t${index + 1}`;
 }
 
-export function reviewFailureReason(error: unknown): string {
+export function followUpFailureReason(error: unknown): string {
   if (typeof error === "string") return error;
   if (
     error instanceof ProfileGenerationFailed &&
