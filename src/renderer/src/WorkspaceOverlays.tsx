@@ -1,5 +1,9 @@
+import { withoutStudioProjects } from "@openbot/contracts/game-studio";
 import { INSTALL_SERVER_SCRIPT_URL } from "@openbot/contracts/hosted-servers";
 import {
+  type AgentModelId,
+  type AgentProviderId,
+  type AgentReasoningEffort,
   type CentralAuthUser,
   LOCAL_SERVER_ID,
   LOCAL_SERVER_LIMIT,
@@ -27,7 +31,6 @@ import type { CustomAgentSettingsApi } from "@openbot/ui/features/custom-provide
 import type { FollowUpSettingsAction } from "@openbot/ui/features/follow-ups/FollowUpsPanel";
 import { providerDiagnosticsText } from "@openbot/ui/features/provider-diagnostics/provider-diagnostics";
 import { LeaveServerDialog } from "@openbot/ui/features/servers/LeaveServerDialog";
-import { RestartServerDialog } from "@openbot/ui/features/servers/RestartServerDialog";
 import type { HostedSiteDeleteResult } from "@openbot/ui/features/settings/stores/hosted-sites-store";
 import { sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { currentText } from "@openbot/ui/text";
@@ -39,6 +42,7 @@ import { ProviderSignInDialogs } from "./components/ProviderSignInDialogs";
 import { useAuth } from "./features/account/account-context";
 import { ExtensionSignInPrompt, type ExtensionSignInPromptCalls } from "./features/account/ExtensionSignInPrompt";
 import { useAgents } from "./features/agents/agents-context";
+import { listAgentsWithAccounts } from "./features/agents/host-provider-accounts";
 import { desktopBrowserProfileCalls } from "./features/browser/browser-profiles-port";
 import { createBrowserProfilesStore } from "./features/browser/stores/browser-profiles-store";
 import { useConnectors } from "./features/connectors/connectors-context";
@@ -66,11 +70,12 @@ import { InstallServerOverlay } from "./features/servers/InstallServerOverlay";
 import { mcpToolRuntimeNote } from "./features/servers/mcp-servers";
 import { OwnerTransferPrompt } from "./features/servers/OwnerTransferPrompt";
 import type { ServerGoogleAppsOptions } from "./features/servers/ServerGoogleAppsPanel";
-import { ServerPlanReminder } from "./features/servers/ServerPlanReminder";
+import { ServerPlanCountryPrompt, ServerPlanReminder } from "./features/servers/ServerPlanReminder";
 import type { ServerCopyOptions } from "./features/servers/ServerTransferPanel";
 import { useServerActions } from "./features/servers/server-actions";
 import {
   serverCanAdminister,
+  serverCanManageMcp,
   serverRotatesHostKey,
   serverSupportsCapability,
 } from "./features/servers/server-capabilities";
@@ -79,6 +84,7 @@ import { useServerSettings } from "./features/servers/server-settings";
 import { useServerSwitch } from "./features/servers/server-switch";
 import { useServers } from "./features/servers/servers-context";
 import { serversPort } from "./features/servers/servers-port";
+import { McpInstallLinkPrompt } from "./features/settings/McpInstallLinkPrompt";
 import type { HostProviderSettings } from "./features/settings/ProviderSettingsSection";
 import { useSettings } from "./features/settings/settings-context";
 import { settingsPort } from "./features/settings/settings-port";
@@ -88,6 +94,7 @@ import { codexLiveAccess as codexLiveAccessOf } from "./features/speech/codex-li
 import { useUpdates } from "./features/updates/updates-context";
 import { useWhatsNew } from "./features/updates/whats-new-context";
 import { usePlanLimitRows } from "./features/usage/plan-limit-rows";
+import { useUsage } from "./features/usage/usage-context";
 import { serverNearWalletApi } from "./features/vault/near-wallet-port";
 import { createLinkAccountStore } from "./features/vault/stores/link-account-store";
 import { createNearWalletStore } from "./features/vault/stores/near-wallet-store";
@@ -139,6 +146,7 @@ export function WorkspaceOverlays(props: AccountProps) {
   return (
     <>
       <SharedAgentInstall />
+      <McpInstallLink />
       <JoinServer account={props.account} />
       <AddServer />
       <CreateLocalServer />
@@ -146,7 +154,6 @@ export function WorkspaceOverlays(props: AccountProps) {
       <HostedUpsell account={props.account} />
       <PlanReminder />
       <LeaveServer />
-      <RestartServer />
       <ServerSettings />
       <TransferSignInDialogs />
       <AppSettings account={props.account} followUpSettings={props.followUpSettings} />
@@ -265,6 +272,8 @@ export function SkillsMarketplace() {
     setPendingPluginConnect,
     pendingMarketplaceListing,
     setPendingMarketplaceListing,
+    pendingMcpInstallServer,
+    setPendingMcpInstallServer,
     pendingMcpSignIn,
     setPendingMcpSignIn,
     setMcpSignIns,
@@ -309,6 +318,8 @@ export function SkillsMarketplace() {
       }}
       marketplaceListing={pendingMarketplaceListing()}
       onMarketplaceListingConsumed={() => setPendingMarketplaceListing(null)}
+      mcpInstall={pendingMcpInstallServer()}
+      onMcpInstallConsumed={() => setPendingMcpInstallServer(null)}
       connectors={connectors.active}
       macOS={platform.appInfo() ? platform.appInfo()?.platform === "darwin" : undefined}
       mcpToolRuntimeNote={mcpRuntimeNote()}
@@ -323,12 +334,60 @@ function PlanReminder() {
   const platform = usePlatform();
   const { allServers, callbacks } = useServerActions();
   return (
-    <Show when={!platform.secondaryWindow}>
-      <ServerPlanReminder
-        servers={allServers()}
-        planDeletesAt={callbacks.planDeletesAt}
-        onRenew={callbacks.onRenewPlan}
-      />
+    <>
+      <Show when={!platform.secondaryWindow}>
+        <ServerPlanReminder
+          servers={allServers()}
+          planDeletesAt={callbacks.planDeletesAt}
+          onRenew={callbacks.onRenewPlan}
+        />
+      </Show>
+      <ServerPlanCountryPrompt />
+    </>
+  );
+}
+
+function McpInstallLink() {
+  const {
+    pendingMcpInstallRequest,
+    setPendingMcpInstallRequest,
+    setPendingMcpInstallServer,
+    setSkillsMarketplaceOpen,
+  } = useSettings();
+  const { servers, serversLoaded, activeServer } = useServers();
+  const { selectServer } = useServerSelection();
+  const targetsKnown = () =>
+    serversLoaded() &&
+    !servers().some(
+      (server) =>
+        server.kind === "remote" && server.state === "connecting" && !server.compatibility?.capabilities.length,
+    );
+  const switchServer = (serverId: string) =>
+    selectServer(serverId).catch((error: unknown) => {
+      const text = currentText();
+      actionToast.error(text.t("server.select.failedTitle"), {
+        description: text.errorMessage(error, text.t("server.select.failedDescription")),
+        report: { operation: "other", source: "action", cause_code: classifyFailure(error) },
+      });
+      return false;
+    });
+  return (
+    <Show when={targetsKnown() ? pendingMcpInstallRequest() : null} keyed>
+      {(request) => (
+        <McpInstallLinkPrompt
+          request={request}
+          servers={servers()}
+          canAdd={serverCanManageMcp}
+          activeServerId={untrack(activeServer)?.id}
+          selectServer={switchServer}
+          onOpen={(server) => {
+            setPendingMcpInstallRequest(null);
+            setPendingMcpInstallServer(server);
+            setSkillsMarketplaceOpen(true);
+          }}
+          onClose={() => setPendingMcpInstallRequest(null)}
+        />
+      )}
     </Show>
   );
 }
@@ -550,21 +609,6 @@ function LeaveServer() {
   );
 }
 
-function RestartServer() {
-  const { servers } = useServers();
-  const { restartConfirmServer, restartRestoreTarget, cancelRestartServer, restartConfirmedServer } =
-    useServerSettings();
-  return (
-    <RestartServerDialog
-      server={restartConfirmServer()}
-      servers={servers()}
-      onClose={cancelRestartServer}
-      onRestart={restartConfirmedServer}
-      restoreFocusTarget={restartRestoreTarget()}
-    />
-  );
-}
-
 function TransferSignInDialogs() {
   const { connection } = useProviders();
   return <ProviderSignInDialogs api={connection} opener="transfer" />;
@@ -573,6 +617,7 @@ function TransferSignInDialogs() {
 function ServerSettings() {
   const windowPage = useWindowPage();
   const usageRows = usePlanLimitRows();
+  const usage = useUsage();
   const platform = usePlatform();
   const {
     servers,
@@ -600,8 +645,10 @@ function ServerSettings() {
     cancelProviderRuntimeDownload,
     cancelProviderSignIn,
     openProviderInstallGuide,
+    recheckMissingProviders,
     setProviderOn,
     providerUseServerId,
+    providerDownloadServerId,
     hostOffProviders,
     refreshHostProviderUse,
     measureProviderDownload,
@@ -616,6 +663,14 @@ function ServerSettings() {
     customAgentsServerId,
     hostCustomAgents,
   } = useProviders();
+  const listAgentsWithoutGames = async (serverId: string) =>
+    withoutStudioProjects(await appPort().agent.listAgents(serverId));
+  const listModelAgents = (serverId: string) =>
+    listAgentsWithAccounts(
+      servers().find((candidate) => candidate.id === serverId),
+      () => listAgentsWithoutGames(serverId),
+      appPort().providerAdmin.accounts,
+    );
   const localEndpoints = useCustomProviders();
   const localAgents = useCustomAgents();
   const detection = useProviderDetection();
@@ -693,6 +748,7 @@ function ServerSettings() {
     saveServerAppearance,
     recheckScreenRecording,
     rotateHostKey,
+    startNewServer,
     setServerPublished,
     createServerInvite,
     updateServerMember,
@@ -729,7 +785,7 @@ function ServerSettings() {
           ? createNearWalletStore(() => serverNearWalletApi(serverId))
           : undefined,
       nearAgents,
-      listAgents: () => appPort().agent.listAgents(serverId),
+      listAgents: () => listAgentsWithoutGames(serverId),
     };
   });
   const copyOptions = (): ServerCopyOptions | undefined => {
@@ -779,7 +835,12 @@ function ServerSettings() {
     return {
       get defaultProvider() {
         const state = setupState();
-        return local && state ? { ...state, save: saveSetup } : undefined;
+        if (!local || !state) return undefined;
+        return {
+          ...state,
+          save: (provider: AgentProviderId, model?: AgentModelId | null, effort?: AgentReasoningEffort) =>
+            saveSetup(provider, model, {}, undefined, effort),
+        };
       },
       get agentStatus() {
         return agentStatus();
@@ -802,6 +863,10 @@ function ServerSettings() {
       get customProviders() {
         return endpoints.customProviders();
       },
+      get unreadableCustomProviders() {
+        return endpoints.unreadableCustomProviders();
+      },
+      onRemoveUnreadableCustomProvider: endpoints.removeUnreadableCustomProvider,
       onAddCustomProvider: endpoints.saveCustomProvider,
       onDeleteCustomProvider: endpoints.deleteCustomProvider,
       get onUpdateCustomProvider() {
@@ -829,14 +894,19 @@ function ServerSettings() {
       get onInstallProvider() {
         return local && providerRuntimeDownloadsAvailable() ? openProviderInstallGuide : undefined;
       },
+      onRecheckMissingProviders: local ? recheckMissingProviders : undefined,
       get onSetProviderOn() {
         return local || server.id === providerUseServerId() ? setProviderOn : undefined;
       },
       get offProviders() {
         return local ? undefined : hostOffProviders();
       },
-      onMeasureProviderDownload: local ? measureProviderDownload : undefined,
-      onRemoveProviderDownload: local ? removeProviderDownload : undefined,
+      get onMeasureProviderDownload() {
+        return local || server.id === providerDownloadServerId() ? measureProviderDownload : undefined;
+      },
+      get onRemoveProviderDownload() {
+        return local || server.id === providerDownloadServerId() ? removeProviderDownload : undefined;
+      },
       get providerUsers() {
         return Object.fromEntries(
           (agentStatus().providers ?? []).map((provider) => [
@@ -902,10 +972,13 @@ function ServerSettings() {
       get onShown() {
         const store = detectionOf();
         const readsUse = !local && server.id === providerUseServerId();
+        const readsAgents = !local && server.id === customAgentsServerId();
         return () => {
           refreshEndpoints();
+          if (readsAgents) void hostCustomAgents.refreshCustomAgents().catch(() => undefined);
           if (store) void store.scan();
           if (readsUse) refreshHostProviderUse();
+          if (local) void recheckMissingProviders().catch(() => undefined);
         };
       },
       refreshCustomProviders: refreshEndpoints,
@@ -952,6 +1025,7 @@ function ServerSettings() {
           ? currentText().t("app.host.thisMac")
           : currentText().t("app.host.thisComputer")
         : server.name,
+    opensApps: !platform.secondaryWindow && usage.gameStudioAvailable(server),
     onOpenAgent: (agentId) => openOnServer(server, agentId, () => selectAgent(agentId)),
     onShowMessage: (agentId, messageId) =>
       openOnServer(server, agentId, () => selectGlobalSearchMessage(agentId, messageId)),
@@ -997,14 +1071,17 @@ function ServerSettings() {
           members={serverSettingsMembers()}
           invites={serverSettingsInvites()}
           loading={serverSettingsLoading()}
-          loadError={serverSettingsError()}
+          loadError={serverSettingsError()?.message ?? null}
+          loadErrorReference={serverSettingsError()?.reference ?? null}
           onRetry={() => refreshServerSettings(server().id)}
           onSaveIdentity={saveServerIdentity}
           onSaveAppearance={saveServerAppearance}
           onSetPublished={setServerPublished}
           onRotateHostKey={serverRotatesHostKey(server()) ? rotateHostKey : undefined}
+          onStartNewServer={server().kind === "local" ? startNewServer : undefined}
           onCreateInvite={createServerInvite}
           license={appPort().license}
+          planUpgrade={{ billing: appPort().billing, hostedServers: appPort().hostedServers }}
           companySignIn={appPort().auth}
           ownerTransfer={
             server().kind === "remote" &&
@@ -1059,11 +1136,13 @@ function ServerSettings() {
           hostSharedInstructions={{}}
           hostMemoryLimit={{}}
           memoryReview={{}}
+          hostSkillLimit={{}}
           skillLearning={{}}
           browsingMemory={{}}
           hostPromptCacheTtl={{}}
           claudeUserSetup={{}}
           promptSuggestions={{}}
+          appStudio={{ calls: usage.appStudioSetting }}
           backgroundCompaction={{}}
           voiceAudio={{}}
           compactionSizes={{}}
@@ -1071,13 +1150,24 @@ function ServerSettings() {
           hostModelVisibility={{}}
           hostDefaultProvider={{}}
           agentAccess={{
-            listAgents: () => appPort().agent.listAgents(server().id),
+            listAgents: () => listAgentsWithoutGames(server().id),
             folders: () => (server().id === activeServer()?.id ? sidebarLayout() : undefined),
           }}
           openbotMcp={appPort().agent}
           linkServers={servers}
           serverAudit={{ listAgents: () => appPort().agent.listAgents(server().id) }}
-          agentDefaults={{ listAgents: () => appPort().agent.listAgents(server().id) }}
+          agentDefaults={{
+            listAgents: () => listModelAgents(server().id),
+            models: {
+              calls: { ...appPort().agent, listAgents: listModelAgents },
+              get agentStatus() {
+                return providerSettings(server())?.agentStatus;
+              },
+              get customProviders() {
+                return providerSettings(server())?.customProviders;
+              },
+            },
+          }}
           initialSection={serverSettingsSection()}
           initialSectionRequest={serverSettingsOpenRequest()}
           onSectionChange={setServerSettingsShownSection}
@@ -1212,88 +1302,95 @@ function AppSettings(props: AccountProps) {
     setTelemetryOff,
   } = useSettings();
   const appSettingsVisible = () => appSettingsOpen() && windowPage.settingsPlacement("personal") !== undefined;
+  const [appSettingsMounted, setAppSettingsMounted] = createSignal(!platform.landingPreview);
+  createEffect(appSettingsVisible, (visible) => {
+    if (visible) setAppSettingsMounted(true);
+  });
   return (
-    <Loading>
-      <SettingsModal
-        open={appSettingsVisible()}
-        page={windowPage.settingsPlacement("personal")}
-        value={generalSettings()}
-        onValueChange={updateGeneralSettings}
-        preferencesLoadFailed={preferencesLoadFailed()}
-        onRetryPreferencesLoad={reloadPreferences}
-        telemetry={platform.landingPreview ? undefined : { off: telemetryOff(), setOff: setTelemetryOff }}
-        appInfo={platform.appInfo()}
-        chatWindow={platform.secondaryWindow}
-        builtInDisplayGeometry={builtInDisplayGeometry()}
-        servers={servers()}
-        activeServer={activeServer()}
-        followUpSettings={props.followUpSettings}
-        agentDock={agentDockSettings()}
-        updateStatus={updates.status()}
-        onUpdateAction={updates.runAction}
-        onOpenWhatsNew={
-          whatsNew.state.version
-            ? () => {
-                setAppSettingsOpen(false);
-                whatsNew.reopen();
-              }
-            : undefined
-        }
-        onCancelScheduledRestart={updates.cancelScheduledRestart}
-        onRestartWhenIdle={updates.restartWhenIdle}
-        onCancelIdleRestart={updates.cancelIdleRestart}
-        onRestartNow={updates.restartNow}
-        account={props.account()}
-        onUpdateAccountName={auth.updateAccountName}
-        onUpdateAccountAvatar={auth.updateAccountAvatar}
-        onSetChatColor={auth.setChatColor}
-        onCreateMobileConnect={auth.createMobileConnect}
-        onCancelMobileConnect={auth.cancelMobileConnect}
-        onGetMobileConnectLink={auth.getMobileConnectLink}
-        onCreateMobileConnectLink={auth.createMobileConnectLink}
-        onRevokeMobileConnectLink={auth.revokeMobileConnectLink}
-        onListMobileConnectedDevices={() => auth.listMobileConnectedDevices(activeServer()?.id ?? LOCAL_SERVER_ID)}
-        onRevokeMobileConnectedDevice={auth.revokeMobileConnectedDevice}
-        onGetRemoteNetworkRoute={() => settingsPort().getRemoteNetworkRoute()}
-        onSetRemoteNetworkRoute={(route) => settingsPort().setRemoteNetworkRoute({ route })}
-        onListAccountSessions={auth.listAccountSessions}
-        onRevokeAccountSession={auth.revokeAccountSession}
-        accountDeletion={platform.landingPreview ? undefined : accountDeletion}
-        onSignOut={platform.landingPreview ? undefined : auth.logoutCentralAccount}
-        extensionSignIn={EXTENSION_SIGN_IN_SNOOZE_CALLS}
-        extensionSignInReloadKey={extensionSignInChanges()}
-        billingApi={appPort().billing}
-        referralApi={appPort().referral}
-        licenseApi={appPort().license}
-        creditsApi={appPort().credits}
-        onCreditsChange={windowPage.adoptCredits}
-        creditsChanges={windowPage.creditsChanges()}
-        onBuyCredits={(serverId) => windowPage.openCredits(serverId)}
-        onContactUs={() => void appPort().openExternal("hosted-server-contact")}
-        hostedServersApi={appPort().hostedServers}
-        onAddHostedServer={() => {
-          setAppSettingsOpen(false);
-          setAddServerOpen(true, "settings_billing");
-        }}
-        codexLiveAccess={codexLiveAccess()}
-        liveVoiceAccount={liveVoiceAccount()}
-        onConnectCodex={() => {
-          setAppSettingsOpen(false);
-          openServerSettings(LOCAL_SERVER_ID, null, "providers");
-        }}
-        onTestNotification={sendTestNotification}
-        onOpenNotificationSettings={openNotificationSettings}
-        onSetServerNotificationLevel={setServerNotificationLevel}
-        onSetServerMuted={setServerMuted}
-        notificationFocusRequest={notificationFocusRequest()}
-        restoreFocusTarget={appSettingsRestoreTarget()}
-        openTab={appSettingsTab()}
-        openRequest={appSettingsOpenRequest()}
-        hostedServerDeleteRequest={hostedServerDeleteRequest()}
-        mobileInstallRequest={mobileInstallRequest()}
-        onMobileInstallRequestHandled={clearMobileInstallRequest}
-      />
-    </Loading>
+    <Show when={appSettingsMounted()}>
+      <Loading>
+        <SettingsModal
+          open={appSettingsVisible()}
+          page={windowPage.settingsPlacement("personal")}
+          value={generalSettings()}
+          onValueChange={updateGeneralSettings}
+          preferencesLoadFailed={preferencesLoadFailed()}
+          onRetryPreferencesLoad={reloadPreferences}
+          telemetry={platform.landingPreview ? undefined : { off: telemetryOff(), setOff: setTelemetryOff }}
+          appInfo={platform.appInfo()}
+          chatWindow={platform.secondaryWindow}
+          builtInDisplayGeometry={builtInDisplayGeometry()}
+          servers={servers()}
+          activeServer={activeServer()}
+          followUpSettings={props.followUpSettings}
+          agentDock={agentDockSettings()}
+          updateStatus={updates.status()}
+          onUpdateAction={updates.runAction}
+          onOpenWhatsNew={
+            whatsNew.state.version
+              ? () => {
+                  setAppSettingsOpen(false);
+                  whatsNew.reopen();
+                }
+              : undefined
+          }
+          onCancelScheduledRestart={updates.cancelScheduledRestart}
+          onRestartWhenIdle={updates.restartWhenIdle}
+          onCancelIdleRestart={updates.cancelIdleRestart}
+          onRestartNow={updates.restartNow}
+          account={props.account()}
+          onUpdateAccountName={auth.updateAccountName}
+          onUpdateAccountAvatar={auth.updateAccountAvatar}
+          onSetChatColor={auth.setChatColor}
+          onCreateMobileConnect={auth.createMobileConnect}
+          onCancelMobileConnect={auth.cancelMobileConnect}
+          onGetMobileConnectLink={auth.getMobileConnectLink}
+          onCreateMobileConnectLink={auth.createMobileConnectLink}
+          onRevokeMobileConnectLink={auth.revokeMobileConnectLink}
+          onListMobileConnectedDevices={() => auth.listMobileConnectedDevices(activeServer()?.id ?? LOCAL_SERVER_ID)}
+          onRevokeMobileConnectedDevice={auth.revokeMobileConnectedDevice}
+          onGetRemoteNetworkRoute={() => settingsPort().getRemoteNetworkRoute()}
+          onSetRemoteNetworkRoute={(route) => settingsPort().setRemoteNetworkRoute({ route })}
+          onListAccountSessions={auth.listAccountSessions}
+          onRevokeAccountSession={auth.revokeAccountSession}
+          accountDeletion={platform.landingPreview ? undefined : accountDeletion}
+          onSignOut={platform.landingPreview ? undefined : auth.logoutCentralAccount}
+          extensionSignIn={EXTENSION_SIGN_IN_SNOOZE_CALLS}
+          extensionSignInReloadKey={extensionSignInChanges()}
+          billingApi={appPort().billing}
+          referralApi={appPort().referral}
+          licenseApi={appPort().license}
+          creditsApi={appPort().credits}
+          onCreditsChange={windowPage.adoptCredits}
+          creditsChanges={windowPage.creditsChanges()}
+          onBuyCredits={(serverId) => windowPage.openCredits(serverId)}
+          creditServerPictures={windowPage.creditServerPictures}
+          onContactUs={() => void appPort().openExternal("hosted-server-contact")}
+          hostedServersApi={appPort().hostedServers}
+          onAddHostedServer={() => {
+            setAppSettingsOpen(false);
+            setAddServerOpen(true, "settings_billing");
+          }}
+          codexLiveAccess={codexLiveAccess()}
+          liveVoiceAccount={liveVoiceAccount()}
+          onConnectCodex={() => {
+            setAppSettingsOpen(false);
+            openServerSettings(LOCAL_SERVER_ID, null, "providers");
+          }}
+          onTestNotification={sendTestNotification}
+          onOpenNotificationSettings={openNotificationSettings}
+          onSetServerNotificationLevel={setServerNotificationLevel}
+          onSetServerMuted={setServerMuted}
+          notificationFocusRequest={notificationFocusRequest()}
+          restoreFocusTarget={appSettingsRestoreTarget()}
+          openTab={appSettingsTab()}
+          openRequest={appSettingsOpenRequest()}
+          hostedServerDeleteRequest={hostedServerDeleteRequest()}
+          mobileInstallRequest={mobileInstallRequest()}
+          onMobileInstallRequestHandled={clearMobileInstallRequest}
+        />
+      </Loading>
+    </Show>
   );
 }
 
