@@ -312,6 +312,10 @@ export const messages = {
     "OpenCode nie może połączyć się z własną usługą lokalną na komputerze, na którym działa. Może to blokować zapora, aplikacja zabezpieczająca albo aplikacja proxy lub VPN. Zezwól na OpenCode w tej aplikacji, a potem spróbuj ponownie.",
   "error.provider.opencodeRateLimited":
     "Dostawca modelu odrzucił żądanie z powodu limitu zapytań. Zaczekaj kilka minut lub wybierz inny model, a potem spróbuj ponownie.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "Dostawca modelu odrzucił żądanie z powodu limitu zapytań. Znowu przyjmie żądania za około {minutes} min. Zaczekaj lub wybierz inny model, a potem spróbuj ponownie.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "Dostawca modelu odrzucił żądanie z powodu limitu zapytań. Znowu przyjmie żądania za około {hours} godz. Zaczekaj lub wybierz inny model, a potem spróbuj ponownie.\n{detail}",
   "error.provider.opencodeBilling":
     "Dostawca modelu odrzucił żądanie z powodu rozliczeń konta. Czekanie tego nie naprawi. Dodaj metodę płatności lub środki na koncie dostawcy albo wybierz inny model.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -772,6 +776,10 @@ export const messages = {
   "error.provider.customAgentNotSaved": "Ten własny agent nie jest zapisany. Odśwież listę i spróbuj ponownie.",
   "error.provider.customAgentWorkspaceOnly":
     "{reason}. Blokuje to tryb „Tylko obszar roboczy”. Wybierz „Pełny dostęp”.",
+  "error.provider.qoderSessionFolder":
+    "Tryb „Tylko obszar roboczy” uniemożliwia Qoder zapisanie czatu. W Ustawienia agenta > Foldery > Dodaj folder… wybierz lub wpisz tylko „~/{home}/projects/{folder}”. Włącz „Pełny dostęp” tylko wtedy, gdy ufasz Qoder.",
+  "error.provider.qoderSessionBlocked":
+    "Tryb „Tylko obszar roboczy” uniemożliwia Qoder zapisanie czatu. W Ustawienia agenta > Foldery > Dodaj folder… wybierz lub wpisz tylko folder tego projektu w „~/{home}/projects”. Włącz „Pełny dostęp” tylko wtedy, gdy ufasz Qoder.",
   "error.provider.customAgentModelsNotListed": "{agent} nie podał listy swoich modeli. {reason}",
   "error.provider.customAgentTooMany": "Możesz zapisać maksymalnie {count} własnych agentów.",
   "error.provider.customAgentEnvValueMissing": "Wpisz wartość dla {name}.",
@@ -866,6 +874,8 @@ export const messages = {
     "Pi zatrzymał się, bo tryb „Tylko obszar roboczy” blokuje plik, którego używa. Wybierz „Pełny dostęp”.",
   "error.provider.piThreadStopped":
     "Pi nieoczekiwanie zatrzymał się przed zakończeniem tej tury. Wyślij wiadomość, aby kontynuować.",
+  "error.provider.piSummaryRefused":
+    "Model nie mógł podsumować tego czatu, więc czat się nie zmienił. Wybierz inny model w ustawieniach agenta albo zacznij nowy czat.",
   "error.provider.piModelInvalid": "Wybierz model Pi, który zawiera nazwę dostawcy.",
   "error.provider.piNetwork":
     "OpenBot nie połączył się z dostawcą modelu. Sprawdź połączenie sieciowe komputera, na którym działa OpenBot, a potem spróbuj ponownie.\n{detail}",

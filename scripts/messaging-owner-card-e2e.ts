@@ -662,6 +662,41 @@ try {
     "The phone offers the same settings link",
     mobile.some((row) => row.id === cards[0]?.id && row.kind === "proactivity-setting"),
   );
+  const whatsappSwitch = "WhatsApp: Personal number";
+  const whatsappQueries = ["WhatsApp unknown senders pairing code", "stop the whatsapp code reply to strangers"];
+  const otherQueries = ["pair a phone with a qr code", "unknown senders pairing code", "what is the code font"];
+  const whatsappPlaceQueries = [...whatsappQueries, ...otherQueries];
+  const whatsappStart = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage(
+      {
+        agentId: agent.id,
+        text: `${CALL_MARK} ${whatsappPlaceQueries.map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`).join(" ")}`,
+      },
+      PERSON,
+    ),
+  );
+  const whatsappPlaceTitles = new Map<string, string[]>();
+  for (const [index, setting] of whatsappPlaceQueries.entries()) {
+    const match = await logged(setting, whatsappStart + index);
+    assert.ok(match.success, setting);
+    const result: { serverPlaces?: { title: string }[]; next: string } = JSON.parse(match.text);
+    assert.ok(!result.next.includes("is not a setting"), setting);
+    whatsappPlaceTitles.set(
+      setting,
+      (result.serverPlaces ?? []).map((place) => place.title),
+    );
+  }
+  pass(
+    "A WhatsApp question about the code reply finds the Personal number switch first",
+    whatsappQueries.every((setting) => whatsappPlaceTitles.get(setting)?.[0] === whatsappSwitch),
+    JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
+  );
+  pass(
+    "A question that does not name WhatsApp does not show the WhatsApp switch",
+    otherQueries.every((setting) => !whatsappPlaceTitles.get(setting)?.includes(whatsappSwitch)),
+    JSON.stringify(Object.fromEntries(whatsappPlaceTitles)),
+  );
   const idle = () =>
     waitFor("the turn to end", () =>
       agents

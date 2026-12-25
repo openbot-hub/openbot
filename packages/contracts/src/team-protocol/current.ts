@@ -223,6 +223,7 @@ import { HOST_TIMEZONE_CAPABILITY } from "./host-timezone-v1";
 import { HOST_TURN_LIMITS_EVENTS_CAPABILITY } from "./host-turn-limits-events-v1";
 import { HOST_TURN_LIMITS_CAPABILITY } from "./host-turn-limits-v1";
 import { HOST_UPDATE_EARLY_ACCESS_CAPABILITY } from "./host-update-early-access-v1";
+import { HOST_UPDATE_STATUS_V2_CAPABILITY } from "./host-update-status-v2";
 import { HOST_UPDATE_CAPABILITY } from "./host-update-v1";
 import { HOST_VOICE_LANGUAGE_CAPABILITY } from "./host-voice-language-v1";
 import { HOST_VOICE_MODEL_CAPABILITY } from "./host-voice-model-v1";
@@ -243,6 +244,7 @@ import {
   LIVE_VOICE_LANGUAGES_CAPABILITY,
   LIVE_VOICE_MODEL_CAPABILITY,
   LIVE_VOICE_THREADS_CAPABILITY,
+  LIVE_VOICE_UNSENT_WORDS_CAPABILITY,
 } from "./live-voice-v1";
 import { LOCAL_SERVERS_CAPABILITY } from "./local-servers-v1";
 import { MAC_APPS_LIMIT_CAPABILITY } from "./mac-apps-limit-v1";
@@ -296,6 +298,7 @@ import { PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY } from "./provider-account-po
 import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "./provider-account-pool-v1";
 import { PROVIDER_ACCOUNT_RELAY_CAPABILITY } from "./provider-account-relay-v1";
 import { PROVIDER_ACCOUNT_RELAY_V2_CAPABILITY } from "./provider-account-relay-v2";
+import { PROVIDER_ACCOUNT_SPEEDS_CAPABILITY } from "./provider-account-speeds-v1";
 import { PROVIDER_ACCOUNT_USAGE_CAPABILITY } from "./provider-account-usage-v1";
 import { PROVIDER_ACCOUNTS_EVENTS_CAPABILITY } from "./provider-accounts-events-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "./provider-accounts-v1";
@@ -644,6 +647,7 @@ export {
   HOST_TURN_LIMITS_EVENTS_CAPABILITY,
   HOST_UPDATE_CAPABILITY,
   HOST_UPDATE_EARLY_ACCESS_CAPABILITY,
+  HOST_UPDATE_STATUS_V2_CAPABILITY,
   HOSTED_SITES_CAPABILITY,
   INSTANCE_TRANSFER_CAPABILITY,
   INSTANCE_TRANSFER_CHUNKS_CAPABILITY,
@@ -1347,12 +1351,15 @@ const TEAM_CAPABILITY_REGISTRY = [
   [NEW_AGENT_SKILLS_CAPABILITY, V10],
   [LIVE_VOICE_LANGUAGES_CAPABILITY, V10],
   [HOST_VOICE_LANGUAGE_CAPABILITY, V10],
+  [HOST_UPDATE_STATUS_V2_CAPABILITY, V10],
   [USAGE_REFRESH_CAPABILITY, V10],
   [STORAGE_SHARED_CAPABILITY, V10],
   [WHATSAPP_UNLINK_CAPABILITY, V10],
   [CONTEXT_ESTIMATE_CAPABILITY, V10],
+  [LIVE_VOICE_UNSENT_WORDS_CAPABILITY, V10],
   [MCP_SERVERS_EVENTS_CAPABILITY, V10],
   [EMAIL_SEND_REFUSALS_CAPABILITY, V10],
+  [PROVIDER_ACCOUNT_SPEEDS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

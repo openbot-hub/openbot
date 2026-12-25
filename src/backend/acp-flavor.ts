@@ -155,6 +155,7 @@ export interface AcpFlavor {
     label: string,
   ): string | null;
   emptyAnswerError?: RegExp;
+  emptyReasonedReply?: RegExp;
   textToolCallFailure?(answer: string, ranTool: boolean): string | null;
   withoutLeftoverToolTags?(answer: string): string;
   withoutToolCallEnding?(answer: string): string;

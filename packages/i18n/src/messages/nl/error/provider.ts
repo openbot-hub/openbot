@@ -318,6 +318,10 @@ export const messages = {
     "OpenCode kan zijn eigen lokale service niet bereiken op de computer waarop het draait. Een firewall, een beveiligingsapp of een proxy- of VPN-app kan dit blokkeren. Sta OpenCode toe in die app en probeer het daarna opnieuw.",
   "error.provider.opencodeRateLimited":
     "De modelaanbieder heeft het verzoek geweigerd vanwege de limiet op het aantal verzoeken. Wacht een paar minuten of kies een ander model, en probeer het opnieuw.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "De modelaanbieder heeft het verzoek geweigerd vanwege de limiet op het aantal verzoeken. Over ongeveer {minutes} min. neemt hij weer verzoeken aan. Wacht of kies een ander model, en probeer het opnieuw.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "De modelaanbieder heeft het verzoek geweigerd vanwege de limiet op het aantal verzoeken. Over ongeveer {hours} u neemt hij weer verzoeken aan. Wacht of kies een ander model, en probeer het opnieuw.\n{detail}",
   "error.provider.opencodeBilling":
     "De modelaanbieder heeft het verzoek geweigerd vanwege de facturering van het account. Wachten lost dit niet op. Voeg een betaalmethode of tegoed toe in het account van de aanbieder, of kies een ander model.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -774,6 +778,10 @@ export const messages = {
     "Deze aangepaste agent is niet opgeslagen. Vernieuw de lijst en probeer het opnieuw.",
   "error.provider.customAgentWorkspaceOnly":
     "{reason}. ‘Alleen werkruimte’ blokkeert dit. Probeer ‘Volledige toegang’.",
+  "error.provider.qoderSessionFolder":
+    "‘Alleen werkruimte’ blokkeert het opslaan van deze chat door Qoder. Kies in Agentinstellingen > Mappen > Map toevoegen… alleen ‘~/{home}/projects/{folder}’ of voer het pad in. Gebruik ‘Volledige toegang’ alleen als je Qoder vertrouwt.",
+  "error.provider.qoderSessionBlocked":
+    "‘Alleen werkruimte’ blokkeert het opslaan van deze chat door Qoder. Kies in Agentinstellingen > Mappen > Map toevoegen… alleen de map van dit project in ‘~/{home}/projects’ of voer het pad in. Gebruik ‘Volledige toegang’ alleen als je Qoder vertrouwt.",
   "error.provider.customAgentModelsNotListed": "{agent} heeft zijn modellen niet getoond. {reason}",
   "error.provider.customAgentTooMany": "Je kunt maximaal {count} aangepaste agents opslaan.",
   "error.provider.customAgentEnvValueMissing": "Voer een waarde in voor {name}.",
@@ -871,6 +879,8 @@ export const messages = {
     "Pi is gestopt omdat ‘Alleen werkruimte’ een bestand blokkeert dat het gebruikt. Probeer ‘Volledige toegang’.",
   "error.provider.piThreadStopped":
     "Pi is onverwacht gestopt voordat deze beurt klaar was. Stuur een bericht om verder te gaan.",
+  "error.provider.piSummaryRefused":
+    "Het model kon deze chat niet samenvatten, dus de chat is niet gewijzigd. Kies een ander model in Agentinstellingen of start een nieuwe chat.",
   "error.provider.piModelInvalid": "Kies een Pi-model dat de aanbieder bevat.",
   "error.provider.piNetwork":
     "OpenBot kon geen verbinding maken met de modelaanbieder. Controleer de netwerkverbinding van de computer waarop OpenBot draait en probeer het opnieuw.\n{detail}",

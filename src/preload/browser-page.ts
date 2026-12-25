@@ -7,10 +7,7 @@ interface OpenFilePickerOptions {
   types?: { accept?: Record<string, string | string[]> }[];
 }
 
-type PasskeyAnswer = (
-  target: typeof globalThis,
-  options: CredentialRequestOptions | undefined,
-) => Promise<never> | null;
+type PasskeyAnswer<Options> = (target: typeof globalThis, options: Options | undefined) => Promise<never> | null;
 
 function matchChromePageValues(hostArch: string, promptRefusedMarker: string): void {
   const nativesRequest = "matchChromePageValues:natives";
@@ -128,17 +125,27 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     }
   };
 
-  const refusePasskeyDialog: PasskeyAnswer = (target, options) =>
-    opensPasskeyDialog(options)
-      ? target.Promise.reject(
-          new target.DOMException(
-            "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.",
-            "NotAllowedError",
-          ),
-        )
-      : null;
+  const refusePasskeyRequest = (target: typeof globalThis): Promise<never> =>
+    target.Promise.reject(
+      new target.DOMException(
+        "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.",
+        "NotAllowedError",
+      ),
+    );
 
-  const holdPasskeyAutofill: PasskeyAnswer = (target, options) => {
+  const refusePasskeyDialog: PasskeyAnswer<CredentialRequestOptions> = (target, options) =>
+    opensPasskeyDialog(options) ? refusePasskeyRequest(target) : null;
+
+  const refuseBackgroundPasskeyCreation: PasskeyAnswer<CredentialCreationOptions> = (target, options) => {
+    try {
+      if (!options?.publicKey || options.signal?.aborted) return null;
+      return "mediation" in options && options.mediation === "conditional" ? refusePasskeyRequest(target) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const holdPasskeyAutofill: PasskeyAnswer<CredentialRequestOptions> = (target, options) => {
     try {
       if (!options?.publicKey || options.mediation !== "conditional" || options.signal?.aborted) return null;
       const { signal } = options;
@@ -150,12 +157,17 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     }
   };
 
-  const answerPasskeyRequests = (target: typeof globalThis, answer: PasskeyAnswer): void => {
+  const answerPasskeyRequests = <Options>(
+    target: typeof globalThis,
+    name: "get" | "create",
+    answer: PasskeyAnswer<Options>,
+  ): void => {
     if (!("CredentialsContainer" in target)) return;
     const prototype = target.CredentialsContainer.prototype;
-    const descriptor = Object.getOwnPropertyDescriptor(prototype, "get");
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
     if (!descriptor || typeof descriptor.value !== "function") return;
-    const get = nativeProxy(target, prototype.get, (method, self: unknown, args: [CredentialRequestOptions?]) => {
+    const native: (options?: Options) => Promise<Credential | null> = descriptor.value;
+    const answering = nativeProxy(target, native, (method, self: unknown, args: [Options?]) => {
       const answered = self instanceof target.CredentialsContainer ? answer(target, args[0]) : null;
       if (answered) return answered;
       try {
@@ -165,8 +177,8 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
         throw error;
       }
     });
-    natives.set(get, "get");
-    Object.defineProperty(prototype, "get", { ...descriptor, value: get });
+    natives.set(answering, name);
+    Object.defineProperty(prototype, name, { ...descriptor, value: answering });
   };
 
   const refusePrintDialogs = (target: typeof globalThis): void => {
@@ -476,8 +488,9 @@ function matchChromePageValues(hostArch: string, promptRefusedMarker: string): v
     });
     natives.set(maskedToString, "toString");
     Object.defineProperty(functionPrototype, "toString", { value: maskedToString });
-    if (onMac || onLinux) answerPasskeyRequests(target, refusePasskeyDialog);
-    if (onWindows) answerPasskeyRequests(target, holdPasskeyAutofill);
+    if (onMac || onLinux) answerPasskeyRequests(target, "get", refusePasskeyDialog);
+    if (onWindows) answerPasskeyRequests(target, "get", holdPasskeyAutofill);
+    answerPasskeyRequests(target, "create", refuseBackgroundPasskeyCreation);
     refusePrintDialogs(target);
     silenceAppBadge(target);
     refusePromptDialogs(target);

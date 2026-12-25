@@ -18,7 +18,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { resolveAgentCommand } from "./acp-agent-command";
-import { AcpAgentClient, type AcpHistoryPersistence } from "./acp-client";
+import { AcpAgentClient, type AcpHistoryPersistence, type JudgeUnfinishedReply } from "./acp-client";
 import {
   CLINE_ACP_FLAVOR,
   COPILOT_ACP_FLAVOR,
@@ -518,7 +518,7 @@ function confineHermesTarget(
   return confineSpawnTarget(target, confinement, hermesStatePaths(env));
 }
 
-const KIMI_ENV: Readonly<Record<string, string>> = { KIMI_CLI_NO_AUTO_UPDATE: "1" };
+export const KIMI_ENV: Readonly<Record<string, string>> = { KIMI_CLI_NO_AUTO_UPDATE: "1" };
 
 const KIMI_CODE_LOGIN_ENV: Readonly<Record<string, string>> =
   process.platform === "win32" ? KIMI_ENV : { ...KIMI_ENV, BROWSER: "true" };
@@ -602,6 +602,7 @@ export interface ProviderClientContext {
   readonly hostedPlan?: boolean;
   readonly waitsForPerson?: (threadId: string, turnId: string) => boolean;
   readonly endsQuietWithCallText?: (threadId: string, turnId: string, answer: string) => boolean;
+  readonly judgeUnfinishedReply?: JudgeUnfinishedReply;
   readonly openBotAgents?: OpenBotAgentNames;
   readonly claudeCompactWindow?: () => number | null;
   readonly codexTurnContext?: TurnContext;
@@ -1149,6 +1150,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         hostedPlan: context.hostedPlan,
         promptSuggestions: context.promptSuggestions,
         endsQuietWithCallText: context.endsQuietWithCallText,
+        judgeUnfinishedReply: context.judgeUnfinishedReply,
         provider: "opencode",
         flavor: OPENCODE_ACP_FLAVOR,
         argv: ["acp"],

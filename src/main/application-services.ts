@@ -144,9 +144,11 @@ import { WhatsAppRuntime } from "../backend/messaging/whatsapp/whatsapp-runtime"
 import { WhatsAppAgentRuntime, whatsAppAgentDriver } from "../backend/messaging/whatsapp-agent/whatsapp-agent-driver";
 import { microsoftSignIn } from "../backend/microsoft-mcp-sign-in";
 import { OpenBotDatabase } from "../backend/openbot-database";
+import { openRouterToolOnlyModels } from "../backend/openrouter-tool-only-models";
 import { OPENBOT_VAULT_LOGIN_PREFIX, PASSWORD_MANAGER_BRANDS } from "../backend/password-vault";
 import { passwordVaultRouter } from "../backend/password-vault-router";
 import { perfTime } from "../backend/perf-probe-hooks";
+import { codexHomeDirectory } from "../backend/process-confinement";
 import { sweepProviderTemp } from "../backend/provider-temp";
 import { routineFlowRoutines } from "../backend/routine-flows/routine-flow-routines";
 import { RoutineFlowStore } from "../backend/routine-flows/routine-flow-store";
@@ -430,6 +432,7 @@ import { localRoutineFeedDocument } from "./local-routine-calendar";
 import {
   formatLocalServerMembersRequest,
   type LocalServerChildEnvironment,
+  LocalServerKeys,
   LocalServerMarketplace,
   LocalServerMembers,
   reportLocalServerWorkingAgents,
@@ -2353,6 +2356,7 @@ export async function createApplicationServices({
     prefersInstalledCli: (provider) => providerUse.installed().includes(provider),
     root: providerRuntimesRoot,
     downloadRoot: providerDownloads,
+    fetchImpl: sessionFetch,
     hermesInstaller,
     ...(processLauncher ? { launchProcess: processLauncher.launch } : {}),
     providerFails: (runtime) => {
@@ -3304,6 +3308,7 @@ export async function createApplicationServices({
     listAgents: () => service.listAgents(),
     customEndpoints: () => customProviders.list(),
     modelsChanged: () => service.notifyProviderSettingsChanged(),
+    openRouterToolOnlyModels: openRouterToolOnlyModels(),
   });
   await runCauseEffect(modelVisibility.load());
   const turnHistory = {
@@ -3850,6 +3855,7 @@ export async function createApplicationServices({
     ingress: () => signalIngress,
     held: githubRouteHeldFile(join(workspaceData, GITHUB_ROUTE_HELD_FILE)),
   });
+  const localKeys = new LocalServerKeys((line) => process.stdout.write(line));
   const { messaging, signalIngress } = await createMessagingServices({
     language,
     workspaceData,
@@ -3986,6 +3992,15 @@ export async function createApplicationServices({
     fitSkillIcon,
     () => customAgents.configs(),
     newAgentSkills,
+    (agent) => {
+      if (agent.provider !== "codex") return null;
+      const account = agent.providerAccountId ? providerAccounts.get("codex", agent.providerAccountId) : null;
+      return codexHomeDirectory({
+        ...process.env,
+        ...(account ? { CODEX_HOME: providerAccounts.home(account) } : {}),
+        ...providerEnvironmentSetting.resolve("codex"),
+      });
+    },
   );
   const marketplaceAgents = new AgentMarketplaceService(marketplaceAuth, service, skills);
   const agentTemplates = new AgentTemplateService(
@@ -5069,6 +5084,7 @@ export async function createApplicationServices({
       centralAuth.updateRemoteHostAppearance(hostId, appearance).pipe(toRemoteWorkflowError),
     localDevelopmentHost: developmentRemoteRole === "host",
     passwordOwner: localServerChild !== null,
+    ...(localServerChild ? { localKeys } : {}),
     logDirectory: join(app.getPath("userData"), "logs", "remote"),
     removeLegacyRemoteDesktopCredential: () =>
       Effect.tryPromise({
@@ -5632,6 +5648,9 @@ export async function createApplicationServices({
                 state.status === "loading" || (state.status === "error" && state.issue.code === "auth_api_unavailable")
               );
             },
+            handOver: (handover) =>
+              centralAuth.handOverRemoteHostKey(handover.hostId, handover).pipe(toRemoteWorkflowError),
+            onKeyRotated: () => remoteServers.requestDirectoryRefresh(),
             register: (input) => centralAuth.registerRemoteHost(input).pipe(Effect.asVoid, toRemoteWorkflowError),
             registerRetryAfterMs: (cause) =>
               isFinalClientError(cause) ? null : (authApiRateLimit(cause)?.retryAfterSeconds ?? 0) * 1_000,
@@ -5701,6 +5720,7 @@ export async function createApplicationServices({
         writeReady: (line) => process.stdout.write(line),
         members: localServerMembers,
         marketplace: localServerMarketplace,
+        keys: localKeys,
         setTelemetryOff: (off) => telemetry.set(off),
         readCommands: (onLine) => {
           if (localServerControl) createInterface({ input: localServerControl }).on("line", onLine);

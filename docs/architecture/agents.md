@@ -2342,6 +2342,12 @@ The step in which a channel lead routes a message does the same when a request t
 (`initialize`, `config/read` or `thread/start`) has no answer in time (`routingStartTimeout`): the lead
 moves to its backup, and the message is routed again. With no ready backup, the task stops with
 `error.backend.channelLeadTimedOut` (#27961).
+The lead also moves when the routing step cannot start on its model: the list no longer has the model and
+no member's model can route (none is listed, or the member's routing turn fails), or the lead's custom
+agent is signed out (`routingSignInRefusal`). The hold (`#holdUnavailableLead`) is only for that lead, so
+another agent on the same model does not move. While a provider still lists its models after a start,
+routing uses the lead's saved model and nothing moves. With no ready backup, the task stops with the same
+error as before (#39237).
 A failed sign-in (`authentication`) holds the whole provider account, not only the model that failed,
 when one sign-in covers the account (a provider with `ProviderAccounts.support`: ChatGPT, Claude,
 Grok, Antigravity and Cursor). `UsageLimitGate.isFailed` is then true for each model of that account
@@ -2421,6 +2427,11 @@ its work (#8214). Voice on the desktop does not read the answer again when it re
 a progress update.
 `scripts/codex-empty-lead-turn-e2e.ts` checks these paths.
 
+An ACP agent such as Cursor can start a step after its reply and end the turn before that step finishes
+(#33072). The ACP client closes such a step as `interrupted` when the turn completes. Commands, background
+tasks and background subagents stay open. A step that was closed this way does not count as the last step
+of the turn, so the rule above still makes the reply the answer. `scripts/acp-flavor-e2e.ts` checks this.
+
 Gemini (Antigravity) can write its reply and then run one more tool step before the turn ends
 (#34041). The ACP client keeps text before a tool step as a step note, and Antigravity gets no
 "no answer" notice, so the chat showed no reply. For a completed main-chat turn that only the user
@@ -2461,7 +2472,10 @@ A user message does not steer into a turn that runs a request from another agent
 `steer-failed` mark and runs as its own turn, because the agent can answer only the other agent and
 end the turn (#20454). A manual Steer on the queued message still takes it into that turn. The desktop
 shows "Not steered" and the reason for its own agents. The Team API does not send the mark in the main
-chat queue, so the phone finds the reason from the delivery that runs in the active turn (`queueWait`, #38284).
+chat queue, so each client of a joined server finds the reason from the delivery that runs in the active turn
+(`queueWaitCause` in `packages/contracts/src/ipc-queue.ts`): the phone (#38284), and the desktop and the web client
+(#39176). The desktop and the web client show it only when they know that the agent steers. A member who is not
+an admin cannot read the busy-message mode, so that member sees no mark there.
 Server Settings > Agents changes the app default, and each agent can set its own mode. The preference file
 exists only after the user changes the setting, so a stored "queue" stays "queue". A remote client
 reads the host's default from `agent-host-settings-v1`, so a host on an older version keeps its

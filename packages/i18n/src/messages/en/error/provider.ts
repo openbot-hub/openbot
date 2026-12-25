@@ -308,6 +308,10 @@ export const messages = defineMessages("error.provider", {
     "OpenCode cannot reach its own local service on the computer that runs it. A firewall, a security app, or a proxy or VPN app can block it. Let OpenCode through in that app, then try again.",
   "error.provider.opencodeRateLimited":
     "The model provider refused the request because of its rate limit. Wait a few minutes or choose another model, then try again.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "The model provider refused the request because of its rate limit. It accepts requests again in about {minutes} min. Wait, or choose another model, then try again.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "The model provider refused the request because of its rate limit. It accepts requests again in about {hours} h. Wait, or choose another model, then try again.\n{detail}",
   "error.provider.opencodeBilling":
     "The model provider refused the request because of the account's billing. Waiting does not fix this. Add a payment method or funds in the provider account, or choose another model.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -758,6 +762,10 @@ export const messages = defineMessages("error.provider", {
     "This computer has no secure storage, so environment values cannot be saved. Remove them and try again.",
   "error.provider.customAgentNotSaved": "This custom agent is not saved. Refresh the list and try again.",
   "error.provider.customAgentWorkspaceOnly": "{reason}. Workspace only blocks this. Try Full access.",
+  "error.provider.qoderSessionFolder":
+    "Workspace only blocked Qoder from saving its session. In Agent settings > Folders > Add folder…, select or enter only “~/{home}/projects/{folder}”. Try Full access only if you trust Qoder.",
+  "error.provider.qoderSessionBlocked":
+    "Workspace only blocked Qoder from saving its session. In Agent settings > Folders > Add folder…, select or enter only this project’s folder in “~/{home}/projects”. Try Full access only if you trust Qoder.",
   "error.provider.customAgentModelsNotListed": "{agent} did not list its models. {reason}",
   "error.provider.customAgentTooMany": "You can save at most {count} custom agents.",
   "error.provider.customAgentEnvValueMissing": "Enter a value for {name}.",
@@ -847,6 +855,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.piWorkspaceOnlyBlocked":
     "Pi stopped because Workspace only blocks a file that it uses. Try Full access.",
   "error.provider.piThreadStopped": "Pi stopped unexpectedly before it finished this turn. Send a message to continue.",
+  "error.provider.piSummaryRefused":
+    "The model could not summarize this chat, so the chat did not change. Choose another model in Agent settings, or start a new chat.",
   "error.provider.piModelInvalid": "Select a Pi model that includes its provider.",
   "error.provider.piNetwork":
     "OpenBot could not connect to the model provider. Check the network connection of the computer that runs OpenBot, then try again.\n{detail}",

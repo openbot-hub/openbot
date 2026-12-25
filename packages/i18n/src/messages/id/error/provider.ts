@@ -319,6 +319,10 @@ export const messages = {
     "OpenCode tidak dapat terhubung ke layanan lokalnya sendiri di komputer yang menjalankannya. Firewall, aplikasi keamanan, atau aplikasi proksi atau VPN dapat memblokirnya. Izinkan OpenCode di aplikasi tersebut, lalu coba lagi.",
   "error.provider.opencodeRateLimited":
     "Penyedia model menolak permintaan karena batas laju permintaan tercapai. Tunggu beberapa menit atau pilih model lain, lalu coba lagi.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "Penyedia model menolak permintaan karena batas laju permintaan tercapai. Penyedia menerima permintaan lagi dalam sekitar {minutes} menit. Tunggu atau pilih model lain, lalu coba lagi.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "Penyedia model menolak permintaan karena batas laju permintaan tercapai. Penyedia menerima permintaan lagi dalam sekitar {hours} jam. Tunggu atau pilih model lain, lalu coba lagi.\n{detail}",
   "error.provider.opencodeBilling":
     "Penyedia model menolak permintaan karena masalah tagihan akun. Menunggu tidak akan mengatasinya. Tambahkan metode pembayaran atau dana ke akun penyedia, atau pilih model lain.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -776,6 +780,10 @@ export const messages = {
   "error.provider.customAgentNotSaved": "Agen khusus ini belum disimpan. Segarkan daftar dan coba lagi.",
   "error.provider.customAgentWorkspaceOnly":
     "{reason}. Izin Hanya ruang kerja memblokir tindakan ini. Coba Akses penuh.",
+  "error.provider.qoderSessionFolder":
+    "Izin Hanya ruang kerja mencegah Qoder menyimpan obrolan ini. Di Pengaturan agen > Folder > Tambah folder…, pilih atau masukkan hanya “~/{home}/projects/{folder}”. Gunakan Akses penuh hanya jika Anda memercayai Qoder.",
+  "error.provider.qoderSessionBlocked":
+    "Izin Hanya ruang kerja mencegah Qoder menyimpan obrolan ini. Di Pengaturan agen > Folder > Tambah folder…, pilih atau masukkan hanya folder proyek ini di “~/{home}/projects”. Gunakan Akses penuh hanya jika Anda memercayai Qoder.",
   "error.provider.customAgentModelsNotListed": "{agent} tidak menampilkan daftar modelnya. {reason}",
   "error.provider.customAgentTooMany": "Anda dapat menyimpan maksimal {count} agen khusus.",
   "error.provider.customAgentEnvValueMissing": "Masukkan nilai untuk {name}.",
@@ -867,6 +875,8 @@ export const messages = {
     "Pi berhenti karena izin Hanya ruang kerja memblokir file yang digunakannya. Coba Akses penuh.",
   "error.provider.piThreadStopped":
     "Pi berhenti tiba-tiba sebelum menyelesaikan giliran ini. Kirim pesan untuk melanjutkan.",
+  "error.provider.piSummaryRefused":
+    "Model tidak dapat merangkum obrolan ini, jadi obrolan tidak berubah. Pilih model lain di Pengaturan agen, atau mulai obrolan baru.",
   "error.provider.piModelInvalid": "Pilih model Pi yang mencantumkan penyedianya.",
   "error.provider.piNetwork":
     "OpenBot gagal terhubung ke penyedia model. Periksa koneksi jaringan komputer yang menjalankan OpenBot, lalu coba lagi.\n{detail}",

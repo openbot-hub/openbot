@@ -115,6 +115,7 @@ import { HOST_RELEASE_CAPABILITY } from "@openbot/contracts/team-protocol/host-r
 import { HOST_SIGNAL_HOME_ROUTES } from "@openbot/contracts/team-protocol/host-signal-home-v1";
 import { HOST_TURN_LIMITS_ROUTES } from "@openbot/contracts/team-protocol/host-turn-limits-v1";
 import { HOST_UPDATE_EARLY_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/host-update-early-access-v1";
+import { HOST_UPDATE_STATUS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/host-update-status-v2";
 import { HOST_VOICE_LANGUAGE_ROUTES } from "@openbot/contracts/team-protocol/host-voice-language-v1";
 import { HOST_VOICE_MODEL_ROUTES } from "@openbot/contracts/team-protocol/host-voice-model-v1";
 import { HOSTED_SITES_CAPABILITY } from "@openbot/contracts/team-protocol/hosted-sites-v1";
@@ -769,27 +770,38 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const hostUpdating = () => workspace.state.hostRestart?.state === "restarting";
   const errorBanners = createTurnErrorBanners();
   let resetRevocation = workspace.state.revocationRevision;
+  let draftHost = workspace.state.host?.hostId;
   createEffect(
     () => ({ host: workspace.state.host?.hostId, revocation: workspace.state.revocationRevision }),
-    ({ revocation }) => {
+    ({ host, revocation }) => {
       const revoked = revocation !== resetRevocation;
       resetRevocation = revocation;
+      const leftHost = draftHost;
+      draftHost = host;
+      const draftsOfOtherHosts = <Draft,>(drafts: Record<string, Draft>): Record<string, Draft> =>
+        revoked
+          ? {}
+          : Object.fromEntries(Object.entries(drafts).filter(([key]) => !leftHost || !key.startsWith(`${leftHost}:`)));
       controller.setComposerErrors({});
       controller.forgetKeptVoiceRecordings();
       controller.setConversationErrors({});
       errorBanners.forgetErrors();
       controller.setChannelDrafts({});
-      controller.setThreadDrafts({});
+      controller.setThreadDrafts(draftsOfOtherHosts);
+      controller.setTasksPageDrafts(() => ({}));
       controller.clearTypedPromptAnswers();
       const editAgentId = untrack(controller.editingAgentId);
       const editServerId = untrack(controller.editingServerId);
       if (!revoked && editAgentId && editServerId) {
         const key = composerDraftKey({ agentId: editAgentId, serverId: editServerId });
-        controller.setDrafts((drafts) => (drafts[key] ? { [key]: drafts[key] } : {}));
+        controller.setDrafts((drafts) => ({
+          ...draftsOfOtherHosts(drafts),
+          ...(drafts[key] ? { [key]: drafts[key] } : {}),
+        }));
         return;
       }
       clearStoredQueueEdit();
-      controller.setDrafts({});
+      controller.setDrafts(draftsOfOtherHosts);
       controller.setEditingDraftBackup(null);
       controller.setEditingOriginalAttachmentIds([]);
       controller.setEditingPendingSave(null);
@@ -2414,7 +2426,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       runTeamEffect(checkHostRelease(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
     getUpdateStatus: async (serverId) =>
       runTeamEffect(
-        getHostUpdateStatus(hostRequest(serverId), memberUpdateAccess()).pipe(Effect.mapError((error) => error.cause)),
+        getHostUpdateStatus(
+          hostRequest(serverId),
+          memberUpdateAccess(),
+          workspace.state.capabilities.includes(HOST_UPDATE_STATUS_V2_CAPABILITY),
+        ).pipe(Effect.mapError((error) => error.cause)),
       ),
     checkForUpdate: async (serverId) =>
       runTeamEffect(

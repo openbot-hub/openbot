@@ -76,12 +76,18 @@ import {
   isRecord,
   type ThreadItem,
 } from "../protocol";
+import { shortMessageId, withShortItemId } from "../short-message-id";
 import { isCompactCommand } from "../slash-command";
 import { shortenDiagnostic } from "../stderr-diagnostics";
 import { realRoots } from "../workspace-paths";
 import type { AgentMemories } from "./agent-memories";
 import { answerFilePaths } from "./answer-file-paths";
-import type { AttentionBrowserHost, AttentionRegistry, CodexSubagentParent } from "./attention-registry";
+import type {
+  AttentionBrowserHost,
+  AttentionRegistry,
+  CodexSubagentLookup,
+  CodexSubagentParent,
+} from "./attention-registry";
 import type { BrowserUploadTarget } from "./browser-uploads";
 import { modelAtCapacity, retryCause } from "./codex-error-cause";
 import { type ContextCompaction, compactsOnRequest } from "./context-compaction";
@@ -200,6 +206,7 @@ import type { RoutineReport } from "./routine-report-retries";
 import { outcomeOfAction, outcomeOfTool, type RoutineRunOutcome, strongerOutcome } from "./routine-run-outcome";
 import { type SkillLoad, skillLoads, skillLoadTokens } from "./skill-loads";
 import {
+  codexSubagentStatus,
   endCodexChild,
   foldCodexChildItem,
   foldCodexSubagentActivity,
@@ -665,6 +672,7 @@ interface HeldNoAnswerNotice {
   provider: AgentProviderId;
   model: string | null;
   afterTeammateReply: boolean;
+  unfinished?: { reply: string; notice: string };
 }
 
 export interface TurnLifecycleOptions {
@@ -697,6 +705,17 @@ export interface McpToolTurn {
   turnId: string;
 }
 
+interface CodexChildOwner {
+  agentId: string;
+  threadId: string;
+  client: AgentClient;
+  sawTurn: boolean;
+  resumed: boolean;
+  parentTurnId: string | null;
+  rowTurnId: string;
+  endsWithoutReport: number;
+}
+
 interface RunningTurn {
   client: AgentClient;
   agentId: string;
@@ -722,6 +741,7 @@ interface RunningTurn {
   workedAfterNote: boolean;
   narrationStepKnown: boolean;
   narrationOpenTools: ReadonlySet<string>;
+  narrationLaterTools: Set<string>;
   openTools: Set<string>;
   openMcpTools: Map<string, string>;
   failureReports: Set<string>;
@@ -839,6 +859,7 @@ export class TurnLifecycle {
   readonly #completingTurns = new Set<string>();
   readonly #lastEventAt = new Map<string, number>();
   readonly #codexChildren = new Map<string, CodexSubagentParent>();
+  readonly #codexOwners = new Map<string, CodexChildOwner>();
   readonly #codexChildUsage = new Map<string, CodexSubagentParent & { model: string | null; spawned: boolean }>();
   readonly #unlinkedCodexChildUsage = new Map<string, { params: unknown; source: AgentClient }>();
   readonly #codexChildTurns = new Map<string, { turnId: string; client: AgentClient }>();
@@ -852,6 +873,7 @@ export class TurnLifecycle {
     this.#mailbox = options.mailbox;
     this.#mailboxSync = options.mailboxSync;
     this.#conversation = options.conversation;
+    this.#conversation.onThreadReleased((threadId) => this.#forgetCodexSession(threadId));
     this.#providers = options.providers;
     this.#memories = options.memories;
     this.#instructions = options.instructions;
@@ -965,6 +987,7 @@ export class TurnLifecycle {
     this.#loopRestartChats.delete(agentId);
     for (const [childId, parent] of this.#codexChildren)
       if (parent.agentId === agentId) this.#codexChildren.delete(childId);
+    for (const [childId, owner] of this.#codexOwners) if (owner.agentId === agentId) this.#codexOwners.delete(childId);
     for (const [childId, parent] of this.#codexChildUsage)
       if (parent.agentId === agentId) this.#codexChildUsage.delete(childId);
     for (const [threadId, stop] of this.#stopNotes) if (stop.agentId === agentId) this.#stopNotes.delete(threadId);
@@ -1107,7 +1130,8 @@ export class TurnLifecycle {
     const turns = [...this.#runningTurns].filter(([, running]) => running.agentId === agentId);
     const exact = turns.filter(
       ([, running]) =>
-        running.threadId === origin.threadId || (origin.itemId !== null && running.openMcpTools.has(origin.itemId)),
+        running.threadId === origin.threadId ||
+        (origin.itemId !== null && running.openMcpTools.has(shortMessageId(origin.itemId))),
     );
     const calling = turns.filter(([, running]) => [...running.openMcpTools.values()].includes(tool));
     const candidates = [exact, calling, turns].find((group) => group.length > 0) ?? [];
@@ -1245,6 +1269,7 @@ export class TurnLifecycle {
     this.#loopRestartTurns.clear();
     this.#lastEventAt.clear();
     this.#codexChildren.clear();
+    this.#codexOwners.clear();
     this.#codexChildUsage.clear();
     this.#unlinkedCodexChildUsage.clear();
     this.#codexChildTurns.clear();
@@ -1265,6 +1290,7 @@ export class TurnLifecycle {
     options: { keepRecoverable?: boolean; lowMemoryStop?: string | null } = {},
   ) {
     const endedChildren: string[] = [];
+    for (const [childId, owner] of this.#codexOwners) if (owner.client === client) this.#codexOwners.delete(childId);
     for (const [threadId, live] of this.#codexChildTurns)
       if (live.client === client) {
         this.#codexChildTurns.delete(threadId);
@@ -2270,6 +2296,7 @@ export class TurnLifecycle {
     const running = this.#runningTurns.get(turnId);
     if (
       running === undefined ||
+      this.#heldNoAnswerNotices.get(turnId)?.unfinished !== undefined ||
       this.#turnErrors.has(turnId) ||
       this.#failoverTurns.has(turnId) ||
       this.#limitedTurns.has(turnId) ||
@@ -2758,10 +2785,14 @@ export class TurnLifecycle {
     );
   }
 
-  #addNoAnswerNotice(turnId: string, provider: AgentProviderId, messages: ConversationMessage[]): string {
-    const text = sourceText("error.provider.stepsWithoutAnswer", {
+  #addNoAnswerNotice(
+    turnId: string,
+    provider: AgentProviderId,
+    messages: ConversationMessage[],
+    text = sourceText("error.provider.stepsWithoutAnswer", {
       provider: agentProviderDescriptor(provider).displayName,
-    });
+    }),
+  ): string {
     messages.push({
       id: `${turnId}:no-answer`,
       author: "system",
@@ -2781,10 +2812,10 @@ export class TurnLifecycle {
   #showNoAnswerAfterSteps(
     agentId: string,
     turnId: string,
-    { provider, model }: HeldNoAnswerNotice,
+    { provider, model, unfinished }: HeldNoAnswerNotice,
     messages: ConversationMessage[],
   ): void {
-    const notice = this.#addNoAnswerNotice(turnId, provider, messages);
+    const notice = this.#addNoAnswerNotice(turnId, provider, messages, unfinished?.notice);
     this.#hooks.emitError("agent_error", notice, agentId, {
       causeCode: "empty_answer",
       provider,
@@ -3053,7 +3084,7 @@ export class TurnLifecycle {
     const { threadId, agentId } = this.#noteEvent(params);
     if (!threadId || !agentId) return;
     const turnId = getString(params, "turnId");
-    const itemId = getString(params, "itemId");
+    const itemId = shortMessageId(getString(params, "itemId") ?? "");
     const delta = notification.method === "item/reasoning/summaryPartAdded" ? "\n\n" : getString(params, "delta");
     if (
       !turnId ||
@@ -3197,6 +3228,75 @@ export class TurnLifecycle {
     );
   }
 
+  #hasNothingToAdd(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    snapshot: ConversationSnapshot,
+    deliveries: readonly DeliveryContext[],
+  ): boolean {
+    return (
+      deliveries.length === 0 ||
+      deliveries.every(({ delivery }) => this.#quietTeammateTurnDelivery(delivery)) ||
+      deliveries.every(({ delivery }) => this.#mailbox.answersHandledRequest(delivery.id)) ||
+      deliveries.every(({ delivery }) => this.#mailbox.isAgentSetupDelivery(delivery.id)) ||
+      deliveries.every((delivery) => this.#endsWithoutReply(agentId, delivery)) ||
+      deliveries.every(replaysStartedResult) ||
+      this.#quietResultTurn(snapshot, turnId, deliveries) ||
+      this.#continuesOnlyClosedWaits(deliveries) ||
+      this.#ownTaskReports(deliveries) ||
+      this.#hooks.hasOpenWait(
+        agentId,
+        deliveries.map(({ delivery }) => delivery.id),
+      ) ||
+      (deliveries.every(({ delivery }) => teammateReply(delivery)) &&
+        this.#awaitsTeammateInOwnLane(agentId, threadId, snapshot.threadId))
+    );
+  }
+
+  judgeUnfinishedReply(threadId: string, turnId: string, reply: string, notice: string): "keep" | "check" | "fail" {
+    const running = this.#runningTurns.get(turnId);
+    if (!running) return "fail";
+    const { agentId } = running;
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    if (this.#hasNothingToAdd(agentId, threadId, turnId, this.#threadSnapshot(agentId, threadId), deliveries))
+      return "keep";
+    return this.#holdUnfinishedReply(running, turnId, deliveries, { reply, notice }) ? "check" : "fail";
+  }
+
+  #holdUnfinishedReply(
+    { agentId, client, threadId }: RunningTurn,
+    turnId: string,
+    deliveries: readonly DeliveryContext[],
+    unfinished: { reply: string; notice: string },
+  ): boolean {
+    if (
+      this.#hooks.checkFinish === undefined ||
+      this.#hooks.skipsFinishCheck?.(agentId) === true ||
+      !this.#noAnswerNoticeThread(agentId, threadId)
+    )
+      return false;
+    const taskId = this.#taskForThread(agentId, threadId);
+    if (
+      routineRunTurn(deliveries) ||
+      this.#planContinues(agentId, taskId, turnId, deliveries, unfinished.reply) === "no"
+    )
+      return false;
+    const fromUser = deliveries.every(({ delivery }) => delivery.sender.kind === "user");
+    const checked = fromUser
+      ? deliveries.some(({ planContinuation }) => planContinuation !== undefined) ||
+        usedToolsInRecentRequests(this.#threadSnapshot(agentId, threadId).messages)
+      : this.#userRequestOfReplies(agentId, deliveries, this.#hooks.reportBriefs(agentId)) !== null;
+    if (!checked) return false;
+    keepBounded(this.#heldNoAnswerNotices, turnId, {
+      provider: client.provider,
+      model: this.#hooks.turnModel(agentId, turnId),
+      afterTeammateReply: !fromUser,
+      unfinished,
+    });
+    return true;
+  }
+
   #releaseQuietAnswers(turnId: string): void {
     const answers = this.#heldQuietAnswers.get(turnId);
     if (!answers) return;
@@ -3248,7 +3348,7 @@ export class TurnLifecycle {
       case "turn/started": {
         if (threadId && !agentId && source.provider === "codex") {
           const childTurnId = getString(getRecord(params, "turn"), "id");
-          if (childTurnId) this.#codexChildTurns.set(threadId, { turnId: childTurnId, client: source });
+          if (childTurnId) this.#startCodexChild(threadId, childTurnId, source);
           return;
         }
         if (!threadId || !agentId) return;
@@ -3294,6 +3394,7 @@ export class TurnLifecycle {
           workedAfterNote: false,
           narrationStepKnown: false,
           narrationOpenTools: new Set(),
+          narrationLaterTools: new Set(),
           openTools: new Set(),
           openMcpTools: new Map(),
           failureReports: new Set(),
@@ -3361,7 +3462,7 @@ export class TurnLifecycle {
         }
         if (!threadId || !agentId) return;
         const turnId = getString(params, "turnId");
-        const reported = getRecord(params, "item");
+        const reported = withShortItemId(getRecord(params, "item"));
         if (!turnId || !reported) return;
         const item: DynamicRecord =
           reported.beforeWake === true && this.#showsTextBeforeWake(agentId, threadId, turnId)
@@ -3428,10 +3529,11 @@ export class TurnLifecycle {
             running.workedAfterNote = false;
             running.narrationStepKnown = false;
             running.narrationOpenTools = new Set(running.openTools);
+            running.narrationLaterTools.clear();
           }
         } else if (running && isRepeatedWork(item)) {
           const completed = notification.method === "item/completed";
-          if (!keepsNarration(item, completed)) running.narration = null;
+          if (!keepsNarration(item, completed) && !waitsForStepEnd(running, item, completed)) running.narration = null;
           if (!(itemId !== null && running.narrationOpenTools.has(itemId)) && !keepsChannelNote(item, completed))
             running.workedAfterNote = true;
         }
@@ -3482,8 +3584,12 @@ export class TurnLifecycle {
               source,
             ).pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
         }
-        if (item.type === "collabAgentToolCall") this.#applyCodexSubagents(agentId, threadId, turnId, item);
-        if (item.type === "subAgentActivity") this.#applyCodexSubagentActivity(agentId, threadId, turnId, item);
+        if (item.type === "collabAgentToolCall") this.#applyCodexSubagents(agentId, threadId, turnId, item, source);
+        if (
+          item.type === "subAgentActivity" &&
+          (notification.method === "item/completed" || item.kind === "started" || item.kind === "interacted")
+        )
+          this.#applyCodexSubagentActivity(agentId, threadId, turnId, item, source);
         const threadItem = toThreadItem(item);
         if (!threadItem) return;
         yield* this.#applyItem(agentId, threadId, turnId, threadItem, notification.method === "item/completed");
@@ -3535,9 +3641,14 @@ export class TurnLifecycle {
       case "turn/completed": {
         if (threadId && !agentId) {
           const turn = getRecord(params, "turn");
-          if (this.#codexChildTurns.get(threadId)?.turnId === getString(turn, "id")) {
+          const live = this.#codexChildTurns.get(threadId);
+          if (live?.client === source && live.turnId === getString(turn, "id")) {
             this.#codexChildTurns.delete(threadId);
-            this.#endCodexChild(threadId, getString(turn, "status"));
+            const owner = this.#codexOwners.get(threadId);
+            const status = getString(turn, "status");
+            if (owner && status === "completed") owner.endsWithoutReport += 1;
+            if (owner && status === "interrupted") owner.parentTurnId = null;
+            this.#endCodexChild(threadId, status, owner?.resumed);
           }
           return;
         }
@@ -3555,6 +3666,8 @@ export class TurnLifecycle {
           this.#quietStops.add(turnId);
           this.#openBotStops.set(turnId, "quiet");
         }
+        const ending = this.#runningTurns.get(turnId);
+        if (ending && ending.narrationLaterTools.size > 0) ending.narration = null;
         const rejected =
           reported === "completed" &&
           turn?.handledCommand !== true &&
@@ -3743,6 +3856,9 @@ export class TurnLifecycle {
         );
         return;
       }
+      case "thread/closed":
+        if (threadId && source.provider === "codex") this.#forgetCodexSession(threadId, source);
+        return;
       case QUIET_TURN_EMPTY_ANSWER_METHOD: {
         const turnId = getString(params, "turnId");
         if (!threadId || !agentId || !turnId || !this.#runningTurns.has(turnId)) return;
@@ -3765,6 +3881,7 @@ export class TurnLifecycle {
         return;
       }
       case "thread/archived": {
+        if (threadId && source.provider === "codex") this.#forgetCodexSession(threadId, source);
         if (threadId && this.#conversation.loadedClientFor(threadId) === source)
           this.#conversation.unloadThread(threadId);
         return;
@@ -5240,16 +5357,17 @@ export class TurnLifecycle {
       const subagents = snapshot.messages.find((message) => message.id === `${turnId}:subagents`);
       const turnAgent = this.#store.get(agentId);
       const ownChat = !transientRoutine && snapshot.threadId === turnAgent?.threadId;
+      const keepsHelpers = ownChat || (taskTurn && routineRun);
       const working = new Set(
-        ownChat || (taskTurn && routineRun)
-          ? this.#workingCodexChildren(turnId).map(({ threadId: child }) => child)
-          : [],
+        keepsHelpers ? this.#workingCodexChildren(turnId).map(({ threadId: child }) => child) : [],
       );
       stopRunningSubagents(subagents?.subagents, new Date().toISOString(), { background: false, keep: working });
       if (this.#trackSubagents(agentId, turnId, subagents?.subagents)) this.#hooks.emitRuntimeSnapshot();
       if (transientRoutine && !this.#subagentsWork(agentId, turnId)) this.#archivableRoutineSessions.add(threadId);
       for (const [childId, parent] of this.#codexChildren)
         if (parent.turnId === turnId && !working.has(childId)) this.#codexChildren.delete(childId);
+      if (!keepsHelpers || status === "interrupted")
+        for (const owner of this.#codexOwners.values()) if (owner.parentTurnId === turnId) owner.parentTurnId = null;
       for (const [childId, parent] of this.#codexChildUsage)
         if (parent.turnId === turnId && !working.has(childId)) this.#codexChildUsage.delete(childId);
       for (const message of snapshot.messages) {
@@ -5555,7 +5673,9 @@ export class TurnLifecycle {
       );
       if (turnShowsResult) for (const id of requestTurnIds) this.#heldNoAnswerNotices.delete(id);
       const heldNoAnswerNotice = turnShowsResult ? undefined : this.#heldNoAnswerNotice(requestTurnIds);
-      const checkedAnswer = judgedAnswer ?? (heldNoAnswerNotice !== undefined && toolSteps.length > 0 ? "" : undefined);
+      const consideredAnswer = judgedAnswer ?? heldNoAnswerNotice?.unfinished?.reply;
+      const checkedAnswer =
+        consideredAnswer ?? (heldNoAnswerNotice !== undefined && toolSteps.length > 0 ? "" : undefined);
       const continuesRecentWork =
         checkedAnswer !== undefined &&
         !waitsForUser(checkedAnswer) &&
@@ -5595,12 +5715,12 @@ export class TurnLifecycle {
               earlierPlan: earlierPlanOf(snapshot.messages, turnId, (planTurnId) =>
                 this.#mailbox.planWaitedForUser(agentId, planTurnId),
               ),
-              answer: judgedAnswer,
+              answer: consideredAnswer,
               finishCheck,
               briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
               nextStep: !awaitsEarlierRequest && (instructionsChange === null || finishCheck === "no"),
               checkFirst: canCheckFinish && eventWaitOpen,
-              checkPlan: canCheckFinish && judgedAnswer !== undefined,
+              checkPlan: canCheckFinish && consideredAnswer !== undefined,
               origin: origin?.delivery.id,
               worked: toolSteps.length > 0,
               evidence: toolSteps.map((step) =>
@@ -5691,8 +5811,16 @@ export class TurnLifecycle {
           heldNoAnswerNotice !== undefined &&
           !(heldNoAnswerNotice.afterTeammateReply && this.#requestWorkOpen(agentId, threadId)) &&
           !this.#hooks.turnStopped(agentId, laneTaskId, turnId)
-        )
-          this.#showNoAnswerAfterSteps(agentId, turnId, heldNoAnswerNotice, snapshot.messages);
+        ) {
+          if (this.#conversation.isTaskThread(snapshot.threadId))
+            this.#addNoAnswerNotice(
+              turnId,
+              heldNoAnswerNotice.provider,
+              snapshot.messages,
+              heldNoAnswerNotice.unfinished?.notice,
+            );
+          else this.#showNoAnswerAfterSteps(agentId, turnId, heldNoAnswerNotice, snapshot.messages);
+        }
       }
       if (continuation && latestAssistant && isAnnouncement(latestAssistant, provider))
         this.#planContinuation.hideAnswer(agentId, laneTaskId);
@@ -6843,7 +6971,7 @@ export class TurnLifecycle {
     if (usage) this.#hooks.emitToolUsage({ ...usage, agentId, turnId });
     if (!completed && item.type !== "userMessage") this.#clearRetryWait(agentId, threadId, turnId);
     if (yield* this.#images.handleItem(agentId, threadId, turnId, item, completed)) return;
-    const toolProgress = toolProgressText(item, completed);
+    const toolProgress = toolProgressText(item, completed, (text) => this.#hooks.redactMcp(text));
     const running = this.#runningTurns.get(turnId);
     const openTools = running?.openTools;
     let lastToolClosed = false;
@@ -6993,37 +7121,61 @@ export class TurnLifecycle {
     return false;
   }
 
-  #applyCodexSubagents(agentId: string, threadId: string, turnId: string, item: DynamicRecord): void {
-    for (const receiver of getArray(item, "receiverThreadIds").filter(isString))
+  #applyCodexSubagents(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    item: DynamicRecord,
+    client: AgentClient,
+  ): void {
+    const followsUp = item.tool === "sendInput" || item.tool === "resumeAgent";
+    const ended = new Set<string>();
+    if (!followsUp)
+      for (const [child, state] of Object.entries(getRecord(item, "agentsStates") ?? {}))
+        if (codexSubagentStatus(getString(state, "status"))) ended.add(child);
+    for (const child of ended) if (this.#codexChildren.get(child)?.turnId === turnId) this.#codexChildren.delete(child);
+    for (const receiver of getArray(item, "receiverThreadIds").filter(isString)) {
+      if (followsUp) this.#noteCodexFollowUp(receiver, { agentId, threadId, turnId }, client);
       this.#linkCodexChildUsage(
         receiver,
         { agentId, threadId, turnId },
         getString(item, "model"),
         item.tool === "spawnAgent",
       );
+    }
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
     const current = snapshot.messages.find((candidate) => candidate.id === `${turnId}:subagents`)?.subagents ?? [];
-    const subagents = foldCodexSubagentItem(current, item, new Date().toISOString());
+    const reported = followsUp ? { ...item, agentsStates: {} } : item;
+    const subagents = foldCodexSubagentItem(current, reported, new Date().toISOString());
     const clamped = subagents && clampConversationSubagents(subagents);
     if (!clamped) return;
     for (const subagent of clamped)
       if (subagent.status === "running") {
-        this.#codexChildren.set(subagent.id, { agentId, threadId, turnId });
+        this.#trackCodexChild(subagent.id, { agentId, threadId, turnId }, client);
         this.#linkCodexChildUsage(subagent.id, { agentId, threadId, turnId }, subagent.agentType, false);
       } else {
-        this.#codexChildren.delete(subagent.id);
+        if (ended.has(subagent.id)) this.#codexChildren.delete(subagent.id);
         if (!this.#runningTurns.has(turnId)) this.#codexChildUsage.delete(subagent.id);
       }
     this.#applySubagents(agentId, threadId, turnId, clamped);
   }
 
-  #applyCodexSubagentActivity(agentId: string, threadId: string, turnId: string, item: DynamicRecord): void {
+  #applyCodexSubagentActivity(
+    agentId: string,
+    threadId: string,
+    turnId: string,
+    item: DynamicRecord,
+    client: AgentClient,
+  ): void {
     const childThreadId = getString(item, "agentThreadId");
     if (!childThreadId) return;
     const kind = getString(item, "kind");
     const starts = kind === "started" || kind === "interacted";
-    if (starts && (kind === "started" || !this.#codexChildren.has(childThreadId)))
-      this.#codexChildren.set(childThreadId, { agentId, threadId, turnId });
+    if (kind === "completed" && this.#reportsEarlierCodexTurn(childThreadId)) return;
+    const tracked = kind === "started" ? undefined : this.#codexChildren.get(childThreadId);
+    if (starts && (!tracked || !this.#codexOwners.has(childThreadId)))
+      this.#trackCodexChild(childThreadId, tracked ?? { agentId, threadId, turnId }, client);
+    if (starts) this.#noteCodexFollowUp(childThreadId, { agentId, threadId, turnId }, client);
     const parent = this.#codexChildren.get(childThreadId) ?? { agentId, threadId, turnId };
     if (starts) this.#linkCodexChildUsage(childThreadId, parent, getString(item, "model"), kind === "started");
     else if (!this.#runningTurns.has(parent.turnId)) this.#codexChildUsage.delete(childThreadId);
@@ -7037,6 +7189,13 @@ export class TurnLifecycle {
     const clamped = subagents && clampConversationSubagents(subagents);
     if (clamped) this.#applySubagents(parent.agentId, parent.threadId, parent.turnId, clamped);
     if (!starts) this.#codexChildren.delete(childThreadId);
+  }
+
+  #reportsEarlierCodexTurn(child: string): boolean {
+    const owner = this.#codexOwners.get(child);
+    if (!owner) return false;
+    owner.endsWithoutReport -= 1;
+    return owner.endsWithoutReport >= 0 && this.#codexChildTurns.has(child);
   }
 
   workingCodexChildren(
@@ -7062,11 +7221,11 @@ export class TurnLifecycle {
       });
   }
 
-  #endCodexChild(childThreadId: string, turnStatus: string | null): void {
+  #endCodexChild(childThreadId: string, turnStatus: string | null, endsInParentTurn = false): void {
     const parent = this.#codexChildren.get(childThreadId);
-    if (!parent || this.#runningTurns.has(parent.turnId)) return;
+    if (!parent || (!endsInParentTurn && this.#runningTurns.has(parent.turnId))) return;
     this.#codexChildren.delete(childThreadId);
-    this.#codexChildUsage.delete(childThreadId);
+    if (!this.#runningTurns.has(parent.turnId)) this.#codexChildUsage.delete(childThreadId);
     const snapshot = this.#conversation.ensureSnapshot(parent.agentId, parent.threadId);
     const id = `${parent.turnId}:subagents`;
     const current =
@@ -7081,9 +7240,113 @@ export class TurnLifecycle {
     if (subagents) this.#applySubagents(parent.agentId, parent.threadId, parent.turnId, subagents);
   }
 
-  codexSubagentParent(childThreadId: string): CodexSubagentParent | undefined {
-    return this.#codexChildren.get(childThreadId);
+  #noteCodexFollowUp(child: string, parent: CodexSubagentParent, client: AgentClient): void {
+    const owner = this.#codexOwners.get(child);
+    if (owner?.client !== client || owner.threadId !== parent.threadId || owner.agentId !== parent.agentId) return;
+    owner.parentTurnId = parent.turnId;
+    if (owner.sawTurn && this.#codexChildTurns.has(child) && !this.#codexChildren.has(child))
+      this.#resumeCodexChild(child, parent, owner);
   }
+
+  #resumeCodexChild(child: string, parent: CodexSubagentParent, owner: CodexChildOwner): void {
+    const { agentId, threadId, turnId } = parent;
+    const now = new Date().toISOString();
+    const rows = this.#subagentRows(agentId, threadId, turnId);
+    const row = rows.find(({ id }) => id === child);
+    const earlier = row ?? this.#subagentRows(agentId, threadId, owner.rowTurnId).find(({ id }) => id === child);
+    const resumed: ConversationSubagent = {
+      id: child,
+      title: earlier?.title ?? child,
+      agentType: earlier?.agentType ?? null,
+      prompt: earlier?.prompt ?? null,
+      status: "running",
+      startedAt: row?.startedAt ?? now,
+      endedAt: null,
+      steps: row?.steps ?? [],
+      error: null,
+    };
+    this.#codexChildren.set(child, parent);
+    owner.rowTurnId = turnId;
+    owner.resumed = true;
+    this.#linkCodexChildUsage(child, parent, resumed.agentType, false);
+    if (row?.status === "running") return;
+    const subagents = clampConversationSubagents(
+      row ? rows.map((other) => (other === row ? resumed : other)) : [...rows, resumed],
+    );
+    if (subagents) this.#applySubagents(agentId, threadId, turnId, subagents);
+  }
+
+  #subagentRows(agentId: string, threadId: string, turnId: string): readonly ConversationSubagent[] {
+    const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+    const id = `${turnId}:subagents`;
+    const message =
+      snapshot.messages.find((candidate) => candidate.id === id) ??
+      this.#store.database.readConversationMessages(agentId, snapshot.threadId, [id])[0];
+    return message?.subagents ?? [];
+  }
+
+  #forgetCodexSession(threadId: string, client?: AgentClient): void {
+    for (const [child, owner] of this.#codexOwners) {
+      if (client && owner.client !== client) continue;
+      const works = this.#codexChildTurns.get(child)?.client === owner.client;
+      if (child === threadId || (owner.threadId === threadId && !works)) this.#codexOwners.delete(child);
+    }
+  }
+
+  #trackCodexChild(child: string, parent: CodexSubagentParent, client: AgentClient): void {
+    const { agentId, threadId } = parent;
+    if (client.provider !== "codex" || this.#conversation.openClientFor(threadId) !== client) return;
+    if (this.#conversation.agentForThread(child)) return;
+    const owner = this.#codexOwners.get(child);
+    if (owner && (owner.client !== client || owner.threadId !== threadId || owner.agentId !== agentId)) return;
+    if (!owner) {
+      const sawTurn = this.#codexChildTurns.get(child)?.client === client;
+      this.#codexOwners.set(child, {
+        agentId,
+        threadId,
+        client,
+        sawTurn,
+        resumed: false,
+        parentTurnId: parent.turnId,
+        rowTurnId: parent.turnId,
+        endsWithoutReport: 0,
+      });
+    } else owner.rowTurnId = parent.turnId;
+    this.#codexChildren.set(child, parent);
+  }
+
+  #startCodexChild(child: string, turnId: string, client: AgentClient): void {
+    const owner = this.#codexOwners.get(child);
+    const previous = this.#codexChildTurns.get(child);
+    if (previous?.client === client && previous.turnId === turnId) return;
+    this.#codexChildTurns.set(child, { turnId, client });
+    if (!owner || owner.client !== client) return;
+    owner.endsWithoutReport = Math.max(0, owner.endsWithoutReport);
+    const resumed = owner.sawTurn || !this.#codexChildren.has(child);
+    owner.sawTurn = true;
+    if (!resumed) return;
+    const { agentId, threadId } = owner;
+    const running = [...this.#runningTurns].flatMap(([id, parent]) =>
+      parent.client === client && parent.threadId === threadId && parent.agentId === agentId ? [id] : [],
+    );
+    const parentTurnId = running.length === 1 ? running[0] : owner.parentTurnId;
+    if (parentTurnId) this.#resumeCodexChild(child, { agentId, threadId, turnId: parentTurnId }, owner);
+  }
+
+  readonly codexSubagentParent: CodexSubagentLookup = (child, turnId, client) => {
+    const owner = this.#codexOwners.get(child);
+    if (!owner || owner.client !== client) return;
+    const { agentId, threadId } = owner;
+    const openClient = this.#conversation.openClientFor(threadId);
+    if (this.#conversation.agentForThread(threadId) !== agentId || (openClient && openClient !== client)) {
+      this.#codexOwners.delete(child);
+      return;
+    }
+    const live = this.#codexChildTurns.get(child);
+    if (live ? live.client !== client || live.turnId !== turnId : owner.sawTurn) return;
+    const active = this.#codexChildren.get(child);
+    return active?.agentId === agentId && active.threadId === threadId ? active : undefined;
+  };
 
   #linkCodexChildUsage(
     childThreadId: string,
@@ -7157,7 +7420,8 @@ export class TurnLifecycle {
       failure: string | null;
     },
   ): void {
-    const { completed, toolProgress, failure } = step;
+    const { toolProgress, failure } = step;
+    const completed = step.completed && getString(item, "status") !== "interrupted";
     if (!isString(item.id)) return;
     if (isToolItem(item)) {
       if (item.type === "dynamicToolCall" && openBotTool(item) === "wait_for_command") return;
@@ -7534,6 +7798,17 @@ const NARRATION_KEEPING_TOOLS = new Set([
   "history_search",
   "react_to_user_message",
 ]);
+
+function waitsForStepEnd(running: RunningTurn, item: DynamicRecord, completed: boolean): boolean {
+  const step = toThreadItem(item);
+  if (step === null || step.id === undefined || !isToolItem(step)) return false;
+  if (!completed) {
+    running.narrationLaterTools.add(step.id);
+    return true;
+  }
+  running.narrationLaterTools.delete(step.id);
+  return getString(step, "status") === "interrupted";
+}
 
 const CHANNEL_NOTE_KEEPING_TOOLS = new Set([
   ...NARRATION_KEEPING_TOOLS,

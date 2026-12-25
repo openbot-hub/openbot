@@ -334,6 +334,10 @@ export const messages = {
     "OpenCode ne parvient pas à joindre son propre service local sur l’ordinateur où il s’exécute. Un pare-feu, une application de sécurité ou une application de proxy ou de VPN peut le bloquer. Autorisez OpenCode dans cette application, puis réessayez.",
   "error.provider.opencodeRateLimited":
     "Le fournisseur du modèle a refusé la requête à cause de sa limite de débit. Attendez quelques minutes ou choisissez un autre modèle, puis réessayez.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "Le fournisseur du modèle a refusé la requête à cause de sa limite de débit. Il accepte de nouveau les requêtes dans environ {minutes} min. Attendez ou choisissez un autre modèle, puis réessayez.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "Le fournisseur du modèle a refusé la requête à cause de sa limite de débit. Il accepte de nouveau les requêtes dans environ {hours} h. Attendez ou choisissez un autre modèle, puis réessayez.\n{detail}",
   "error.provider.opencodeBilling":
     "Le fournisseur du modèle a refusé la requête à cause de la facturation du compte. Attendre ne corrige pas ce problème. Ajoutez un moyen de paiement ou des fonds dans le compte du fournisseur, ou choisissez un autre modèle.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -797,6 +801,10 @@ export const messages = {
     "Cet agent personnalisé n’est pas enregistré. Actualisez la liste et réessayez.",
   "error.provider.customAgentWorkspaceOnly":
     "{reason}. « Espace de travail seul » bloque cette action. Essayez « Accès complet ».",
+  "error.provider.qoderSessionFolder":
+    "« Espace de travail seul » empêche Qoder d’enregistrer ce chat. Dans Réglages de l’agent > Dossiers > Ajouter un dossier…, indiquez seulement « ~/{home}/projects/{folder} ». N’utilisez « Accès complet » que si vous faites confiance à Qoder.",
+  "error.provider.qoderSessionBlocked":
+    "Le mode « Espace de travail seul » empêche Qoder d’enregistrer ce chat. Dans Réglages de l’agent > Dossiers > Ajouter un dossier…, choisissez ou saisissez seulement le dossier de ce projet dans « ~/{home}/projects ». N’utilisez « Accès complet » que si vous faites confiance à Qoder.",
   "error.provider.customAgentModelsNotListed": "{agent} n’a pas listé ses modèles. {reason}",
   "error.provider.customAgentTooMany": "Vous pouvez enregistrer au plus {count} agents personnalisés.",
   "error.provider.customAgentEnvValueMissing": "Saisissez une valeur pour {name}.",
@@ -890,6 +898,8 @@ export const messages = {
     "Pi s’est arrêté, car « Espace de travail seul » bloque un fichier qu’il utilise. Essayez « Accès complet ».",
   "error.provider.piThreadStopped":
     "Pi s’est arrêté de façon inattendue avant de terminer ce tour. Envoyez un message pour continuer.",
+  "error.provider.piSummaryRefused":
+    "Le modèle n’a pas pu résumer cette discussion, elle n’a donc pas changé. Choisissez un autre modèle dans les réglages de l’agent ou démarrez une nouvelle discussion.",
   "error.provider.piModelInvalid": "Sélectionnez un modèle Pi qui inclut son fournisseur.",
   "error.provider.piNetwork":
     "OpenBot n’a pas pu se connecter au fournisseur du modèle. Vérifiez la connexion réseau de l’ordinateur qui exécute OpenBot, puis réessayez.\n{detail}",

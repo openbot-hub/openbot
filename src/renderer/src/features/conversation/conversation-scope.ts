@@ -71,6 +71,7 @@ import { openChatLink } from "../chat-links/chat-link-requests";
 import { openEmailLink } from "../email/email-link-requests";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { defaultPreferredLanguages } from "../settings/voice-model-catalog";
+import { announceVoiceSettings } from "../settings/voice-settings-channel";
 import { codexLiveAccess } from "../speech/codex-live-access";
 import {
   claimDictatedSend,
@@ -140,7 +141,11 @@ import { createVoiceConversation } from "./stores/voice-conversation-store";
 import type { VoiceChat } from "./stores/voice-session-store";
 import { createVoiceStore, type KeptVoiceRecording } from "./stores/voice-store";
 import { sameList } from "./turn-steps";
-import { claimVoiceLanguageNotice } from "./voice-language-notice";
+import {
+  forgetVoiceLanguageNotice,
+  markVoiceLanguageNoticeShown,
+  voiceLanguageNoticeShown,
+} from "./voice-language-notice";
 import { voiceStopNoticeText } from "./voice-status";
 
 const READER_INPUT_WINDOW_MS = 250;
@@ -684,6 +689,7 @@ export function createConversationViewScope(props: ConversationProps) {
     presentedQueueDeliveries,
     queuePanelVisible,
     queueOpen,
+    queueWait,
     renderedQueueDeliveries,
   } = queue;
   const awaitingReplies = channel
@@ -1426,6 +1432,9 @@ export function createConversationViewScope(props: ConversationProps) {
   const [threadFocusRequest, setThreadFocusRequest] = createSignal(0);
   const [besideFocusRequest, setBesideFocusRequest] = createSignal<BesideFocusRequest>({ draftKey: null, nonce: 0 });
   const requestThreadFocus = () => setThreadFocusRequest((current) => current + 1);
+  const offerVoiceLanguageChoice = (target: ConversationTarget) => {
+    if (!resources.voiceLanguageDownloading && !voiceLanguageNoticeShown()) setVoiceLanguageChoice(target);
+  };
   const voice = createVoiceStore({
     props,
     resources,
@@ -1455,9 +1464,7 @@ export function createConversationViewScope(props: ConversationProps) {
             ? null
             : current,
       ),
-    offerVoiceLanguageChoice: (target) => {
-      if (claimVoiceLanguageNotice()) setVoiceLanguageChoice(target);
-    },
+    offerVoiceLanguageChoice,
     hooks: {
       saveEdit: (...args) => actions.saveQueuedMessageEdit(...args),
       submit: (...args) => actions.submitMessage(...args),
@@ -1621,21 +1628,43 @@ export function createConversationViewScope(props: ConversationProps) {
     if (!target) return;
     const voice = conversationRuntime(props).voice;
     const { t, errorMessage } = currentText();
+    const inVoiceConversation = voiceConversationOpen();
+    if (inVoiceConversation) forgetVoiceLanguageNotice();
     let modelId: LocalVoiceModelId;
+    let replaced: VoiceSettings;
     try {
-      const { preferredLanguages } = await voice.getSettings();
+      replaced = await voice.getSettings();
+      const { preferredLanguages } = replaced;
       modelId = otherVoiceLanguageModelId(preferredLanguages);
-      await voice.setSettings({ modelId, language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages });
+      if (!inVoiceConversation)
+        await voice.setSettings({ modelId, language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages });
     } catch (error) {
       setConversationError(target, errorMessage(error, t("settings.voice.saveFailed")));
       return;
     }
+    let ready = false;
+    resources.voiceLanguageDownloading = true;
     try {
       const status = await voice.downloadModel({ modelId });
+      ready = status.phase === "ready";
       if (status.phase === "error")
         setConversationError(target, errorMessage(status.message, t("settings.voice.downloadFailed")));
     } catch (error) {
       setConversationError(target, errorMessage(error, t("settings.voice.downloadFailed")));
+    } finally {
+      resources.voiceLanguageDownloading = false;
+    }
+    if (!inVoiceConversation || !ready) return;
+    try {
+      const current = await voice.getSettings();
+      if (current.modelId === replaced.modelId && current.language === replaced.language) {
+        const { preferredLanguages } = current;
+        await voice.setSettings({ modelId, language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages });
+        announceVoiceSettings();
+      }
+      markVoiceLanguageNoticeShown();
+    } catch (error) {
+      setConversationError(target, errorMessage(error, t("settings.voice.saveFailed")));
     }
   };
   createEffect(
@@ -3261,6 +3290,9 @@ export function createConversationViewScope(props: ConversationProps) {
     const kept = target ? voice.keptRecordingFor(target) : null;
     return kept && kept.message === currentChatError() ? kept : null;
   });
+  createEffect(voiceLanguageNotice, (shown) => {
+    if (shown) markVoiceLanguageNoticeShown();
+  });
   const chooseOtherLanguage = (kept: KeptVoiceRecording, language: WhisperLanguage) => {
     dismissVoiceLanguageNotice();
     return voice.chooseOtherLanguage(kept, language);
@@ -3651,6 +3683,7 @@ export function createConversationViewScope(props: ConversationProps) {
         if (taskId === null) setConversationError({ agentId, serverId }, message);
         else actionToast.error(message);
       },
+      offerLanguageChoice: taskId === null ? offerVoiceLanguageChoice : undefined,
     });
   };
 
@@ -3906,6 +3939,7 @@ export function createConversationViewScope(props: ConversationProps) {
     props,
     queuePanelVisible,
     queueOpen,
+    queueWait,
     renderedQueueDeliveries,
     reactToMessage,
     withPendingReaction,

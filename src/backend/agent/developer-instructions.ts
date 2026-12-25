@@ -49,7 +49,12 @@ import {
 } from "./openbot-personality";
 import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL } from "./routine-quiet-runs";
 import type { PromptInstructionsFile } from "./workspace-instructions";
-import { existingAgentFolders, refusedAgentFolders, workspaceExcludedFolders } from "./workspace-sandbox";
+import {
+  existingAgentFolders,
+  refusedAgentFolders,
+  unwritableAgentFolders,
+  workspaceExcludedFolders,
+} from "./workspace-sandbox";
 
 const CHART_GUIDANCE = [
   "For a trend, ranking, share, measured flow or schedule, draw a fenced chart block. State the finding once; OpenBot includes the table.",
@@ -650,7 +655,14 @@ export function developerInstructionParts(
     }),
   );
   const refused = agent.provider === "codex" ? refusedAgentFolders(agent) : [];
-  const folders = (options.folders ?? existingAgentFolders(agent)).filter((folder) => !refused.includes(folder));
+  const readOnlyFolders =
+    agent.provider === "codex" && workspaceAccessEnforced(agent) ? unwritableAgentFolders(agent) : [];
+  const folders = (options.folders ?? existingAgentFolders(agent)).filter(
+    (folder) => !refused.includes(folder) && !readOnlyFolders.includes(folder),
+  );
+  const writableFolderList = readOnlyFolders.length
+    ? "the writable folders listed above, "
+    : "the folders the user gave you, ";
   const excluded = workspaceExcludedFolders(agent);
   const instructionsFileName = options.instructionsFileName ?? "AGENTS.md";
   const style = options.responseStyle ?? DEFAULT_RESPONSE_STYLE;
@@ -815,7 +827,7 @@ export function developerInstructionParts(
     agentProviderDescriptor(agent.provider).foldersInFullAccess
       ? folderToolsInstruction(workspaceAccessEnforced(agent), folders.length > 0)
       : workspaceAccessEnforced(agent)
-        ? `The user limited you to Workspace only. You can read files anywhere, run local commands, and use the network, but a sandbox lets you write only in your working directory, the shared directory, ${folders.length ? "the folders the user gave you, " : ""}and the temporary directories. Do not try to get around the sandbox. When a task truly needs a write outside these directories, ${
+        ? `The user limited you to Workspace only. You can read files anywhere, run local commands, and use the network, but a sandbox lets you write only in your working directory, the shared directory, ${folders.length ? writableFolderList : ""}and the temporary directories. Do not try to get around the sandbox. When a task truly needs a write outside these directories, ${
             agent.provider === "claude"
               ? "make that one change with a file edit tool, which asks the user, and say why; commands cannot write there; the user decides"
               : agent.provider === "codex"
@@ -823,6 +835,11 @@ export function developerInstructionParts(
                 : "say so and why; no approval lets you write there, and the user can add that folder in your settings, under Folders, or give you Full access"
           }.`
         : "You have full local computer, filesystem, command, and network access as requested by the user.",
+    ...(readOnlyFolders.length
+      ? [
+          `The user also gave you these folders, but OpenBot's user has no write access to the folders themselves. You can read them. A folder that you can work in stays writable, also inside one of these. A command without administrator rights cannot add, rename or delete entries directly in these folders, also with approval: do not request approval for that, and tell the user that OpenBot cannot write there. An existing file or a subfolder in them can have other permissions, and test -w and ls -ld do not show them correctly in the sandbox. For a change there, request approval for that one command and say why. If the approved command cannot write, do not request it again, and tell the user.\n${readOnlyFolders.join("\n")}`,
+        ]
+      : []),
     ...(excluded.length
       ? [
           `The user excluded these folders: ${excluded.join(", ")}. Do not create, change, move, or delete files in them, also when a request asks for it; say that the user excluded the folder. You can read them.`,

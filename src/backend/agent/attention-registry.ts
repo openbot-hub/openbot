@@ -992,7 +992,7 @@ export interface AttentionRegistryOptions {
   personAnsweredPrompt?(requestId: RequestId, answers: Readonly<Record<string, readonly string[]>>): void;
   promptDetached?(requestId: RequestId): void;
   apiKeys?: AgentApiKeys | null | undefined;
-  codexSubagentParent?(childThreadId: string): CodexSubagentParent | undefined;
+  codexSubagentParent?: CodexSubagentLookup;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
   userStoppedTurn?(agentId: string, publicThreadId: string, turnId: string): boolean;
   sendLateAnswer?(
@@ -1007,6 +1007,12 @@ export interface AttentionRegistryOptions {
   releasedTakeoverLimitMs?: number;
   takeoverRecoveryLimitMs?: number;
 }
+
+export type CodexSubagentLookup = (
+  childThreadId: string,
+  childTurnId: string,
+  client: PromptClient,
+) => CodexSubagentParent | undefined;
 
 export interface CodexSubagentParent {
   agentId: string;
@@ -1049,7 +1055,7 @@ export class AttentionRegistry {
   readonly #personAnsweredPrompt: AttentionRegistryOptions["personAnsweredPrompt"];
   readonly #promptDetached: AttentionRegistryOptions["promptDetached"];
   readonly #apiKeys: AgentApiKeys | null;
-  readonly #codexSubagentParent: (childThreadId: string) => CodexSubagentParent | undefined;
+  readonly #codexSubagentParent: CodexSubagentLookup;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
   readonly #userStoppedTurn: NonNullable<AttentionRegistryOptions["userStoppedTurn"]>;
   readonly #sendLateAnswer: NonNullable<AttentionRegistryOptions["sendLateAnswer"]>;
@@ -3528,14 +3534,17 @@ export class AttentionRegistry {
     return mcpToolCallConsent(params) && this.#answersForAgent(agentId);
   }
 
-  #requestOwner(params: unknown): { agentId: string; publicThreadId: string; turnId: string; params: unknown } | null {
+  #requestOwner(
+    params: unknown,
+    client?: PromptClient,
+  ): { agentId: string; publicThreadId: string; turnId: string; params: unknown } | null {
     const threadId = getString(params, "threadId");
     const turnId = getString(params, "turnId");
     if (!threadId || !turnId) return null;
     const agentId = this.#conversation.agentForThread(threadId);
     if (agentId)
       return { agentId, publicThreadId: this.#conversation.publicThreadId(agentId, threadId), turnId, params };
-    const parent = this.#codexSubagentParent(threadId);
+    const parent = client && this.#codexSubagentParent(threadId, turnId, client);
     if (!parent || !isRecord(params) || this.#conversation.agentForThread(parent.threadId) !== parent.agentId)
       return null;
     return {
@@ -3592,7 +3601,7 @@ export class AttentionRegistry {
   }
 
   surfaceMcpElicitation(client: PromptClient, request: AppServerRequest): void {
-    const owner = this.#requestOwner(request.params);
+    const owner = this.#requestOwner(request.params, client);
     const questions = mcpElicitationQuestions(request.params);
     if (!owner || !questions) {
       client.respond(request.id, { action: "decline", content: null, _meta: null });

@@ -88,6 +88,7 @@ import { CUSTOM_AGENT_MODELS_LISTED } from "./../custom-acp-agents-client";
 import { DISK_RESTORE_WAIT_MS, diskRestoring, providerCheckTimeoutMs } from "../disk-restore";
 import { causeHelpers } from "../effect-boundary";
 import { isPythonKimiCli, type SignInRegion } from "../kimi-region";
+import { KimiSignInRenewal } from "../kimi-sign-in-renewal";
 import { readKimiUsage } from "../kimi-usage";
 import { McpHandoffLog } from "./../mcp-handoff-log";
 import { grokMcpServerName, providerMcpServerName } from "./../mcp-provider-shapes";
@@ -117,6 +118,7 @@ import {
   antigravityTemp,
   BUILT_IN_PROVIDER_DRIVERS,
   isKeyAccountSupport,
+  KIMI_ENV,
   type ProviderClientContext,
   requireProviderDriver,
   savedCustomAgents,
@@ -130,6 +132,7 @@ import { stopProcessTree } from "../windows-process-tree";
 import {
   ACCOUNT_USAGE_READ_TIMEOUT_MS,
   asksForAccountVerification,
+  foundExpiredSignIn,
   normalizeAccountUsage,
   readFailedUsageLimit,
   UsageReadFailed,
@@ -560,6 +563,8 @@ export class ProviderRuntime implements ProviderPort {
   readonly #codexRoutesToOpenai = new WeakMap<AgentClient, boolean>();
   readonly #usageUnreported = new Set<AgentProvider>();
   readonly #usageReadFailed = new Map<AgentProvider, AccountUsageReadFailedReason | null>();
+  readonly #usageSignInExpired = new Set<AgentProvider>();
+  readonly #kimiSignInRenewal = new KimiSignInRenewal();
   readonly #usageForgets = new Map<AgentProvider, number>();
   readonly #checkedSignedInEmails = new WeakMap<AgentClient, string>();
   readonly #usageGates = new Map<AgentProvider, UsageReadGate>();
@@ -889,7 +894,7 @@ export class ProviderRuntime implements ProviderPort {
                   this.#ownWithoutModels(row.id) ?? ownAccountNotice(this.#accounts.get(row.id)),
                   this.#credentialRefusal(row.id),
                 )
-                ?.map((account) => this.#extraModels(row.id, account))
+                ?.map((account) => this.#ownModels(row.id, account))
             : undefined;
         const pool = accounts ? this.accountPool(row.id) : null;
         const liveVoiceAccount = accounts && row.id === "codex" ? this.liveVoiceAccount() : null;
@@ -1389,6 +1394,7 @@ export class ProviderRuntime implements ProviderPort {
     scope?: { provider: AgentProvider; model: string; accountId?: string },
     only?: AgentProvider,
     asked = false,
+    renewsSignIn = asked,
   ) {
     const deadline = Effect.timeoutOrElse({
       duration: ACCOUNT_USAGE_READ_TIMEOUT_MS,
@@ -1439,8 +1445,15 @@ export class ProviderRuntime implements ProviderPort {
             const cli = this.#cli.get(provider);
             if (!cli) return null;
             const env = { ...process.env, ...this.#credentials.agentEnvironment?.() };
+            const read = readKimiUsage(isPythonKimiCli(cli), env).pipe(toProviderOperationFailed);
             usage = normalizeAccountUsage(
-              yield* readKimiUsage(isPythonKimiCli(cli), env).pipe(toProviderOperationFailed, deadline),
+              yield* read.pipe(
+                Effect.catchIf(
+                  (error) => renewsSignIn && foundExpiredSignIn(error),
+                  () => this.#renewKimiSignIn(cli).pipe(Effect.andThen(read)),
+                ),
+                deadline,
+              ),
             );
           } else if (provider === "openrouter" || provider === "deepseek") {
             const key = this.#credentials.apiKey(provider);
@@ -1489,6 +1502,7 @@ export class ProviderRuntime implements ProviderPort {
           if (!limit || !accountUsageHasReading(limit)) {
             if ((this.#usageForgets.get(provider) ?? 0) === forgets) this.#usageUnreported.add(provider);
             this.#usageReadFailed.delete(provider);
+            this.#usageSignInExpired.delete(provider);
             return null;
           }
           this.#keepUsage(provider, usage);
@@ -1507,11 +1521,14 @@ export class ProviderRuntime implements ProviderPort {
                 return kept !== undefined && usageWindowResetSince(kept, readAt);
               },
               retriesSoon: asksForAccountVerification,
+              startsNoWait: foundExpiredSignIn,
             })
             .pipe(
               Effect.catch((error) =>
-                Effect.fail(error).pipe(
-                  this.#logUsageFailure(provider),
+                (foundExpiredSignIn(error) && this.#usageSignInExpired.has(provider)
+                  ? Effect.void
+                  : Effect.fail(error).pipe(this.#logUsageFailure(provider))
+                ).pipe(
                   Effect.map(() => {
                     this.#noteUsageReadFailure(provider, error, forgets);
                     return keptReading(provider);
@@ -1573,6 +1590,7 @@ export class ProviderRuntime implements ProviderPort {
       read,
       waiting: (): AccountUsage => ({ limits: [] }),
       retriesSoon: asksForAccountVerification,
+      startsNoWait: foundExpiredSignIn,
     });
   }).bind(this);
 
@@ -1582,7 +1600,8 @@ export class ProviderRuntime implements ProviderPort {
   ) {
     yield* this.usage(undefined, provider, true);
     const ownUnread =
-      this.#usageGates.get(provider)?.waitsAfterFailure === true && this.#keptOrFailedUsage(provider) !== null;
+      (this.#usageGates.get(provider)?.waitsAfterFailure === true || this.#usageSignInExpired.has(provider)) &&
+      this.#keptOrFailedUsage(provider) !== null;
     return {
       failedAccountIds: [
         ...(ownUnread ? [DEFAULT_PROVIDER_ACCOUNT_ID] : []),
@@ -1590,6 +1609,23 @@ export class ProviderRuntime implements ProviderPort {
       ],
     };
   }).bind(this);
+
+  #renewKimiSignIn(cli: AgentCliInfo): Effect.Effect<void> {
+    return this.#kimiSignInRenewal.renew.call(this.#kimiSignInRenewal, {
+      cli,
+      environment: { ...KIMI_ENV, ...this.#credentials.agentEnvironment?.() },
+      scope: this.#scope,
+      launchProcess: this.#credentials.launchProcess,
+    });
+  }
+
+  readonly #readKimiUsageAfterTurn = Effect.fn("ProviderRuntime.readKimiUsageAfterTurn")(function* (
+    this: ProviderRuntime,
+  ) {
+    const { readAt } = this.#usageGate("kimi");
+    yield* this.usage(undefined, "kimi", true, false);
+    if (this.#usageGate("kimi").readAt !== readAt && !this.#usageUnreported.has("kimi")) this.#emitOwnUsage();
+  });
 
   #releasedUsageCli(provider: AgentProvider): AgentCliInfo | undefined {
     const cli = this.#cli.get(provider);
@@ -1813,12 +1849,15 @@ export class ProviderRuntime implements ProviderPort {
     if (!limit || !accountUsageHasReading(limit)) return;
     this.#usageUnreported.delete(provider);
     this.#usageReadFailed.delete(provider);
+    this.#usageSignInExpired.delete(provider);
     this.#lastUsage.set(provider, { ...limit, id: provider });
     this.#usageGate(provider).recordReading();
   }
 
   #noteUsageReadFailure(provider: AgentProvider, error: { readonly cause: unknown }, forgets: number): void {
     if ((this.#usageForgets.get(provider) ?? 0) !== forgets) return;
+    if (foundExpiredSignIn(error)) this.#usageSignInExpired.add(provider);
+    else this.#usageSignInExpired.delete(provider);
     if (usageReadRefused(error)) this.#usageReadFailed.delete(provider);
     else this.#usageReadFailed.set(provider, error.cause instanceof UsageReadFailed ? error.cause.reason : null);
   }
@@ -1834,6 +1873,7 @@ export class ProviderRuntime implements ProviderPort {
     this.#lastUsage.delete(provider);
     this.#usageUnreported.delete(provider);
     this.#usageReadFailed.delete(provider);
+    this.#usageSignInExpired.delete(provider);
     this.#usageForgets.set(provider, (this.#usageForgets.get(provider) ?? 0) + 1);
     this.#ownResetCredits.delete(provider);
     this.#releasedUsage.forget(releasedUsageKey(provider, ""));
@@ -2802,10 +2842,21 @@ export class ProviderRuntime implements ProviderPort {
     return (this.#providerAccounts?.keyChanged(provider) ?? Effect.void).pipe(Effect.map(() => this.status()));
   }
 
-  #extraModels(provider: AgentProvider, account: ProviderAccountStatus): ProviderAccountStatus {
+  #ownModels(provider: AgentProvider, account: ProviderAccountStatus): ProviderAccountStatus {
     if (!account.models) return account;
     const models = account.models.filter((model) => !this.#modelCatalog.lists(provider, model.id));
-    return { ...account, models };
+    const modelSpeeds = account.models.flatMap(({ id, fastServiceTier, ultrafastServiceTier }) => {
+      const shared = this.#modelCatalog.find(provider, id);
+      if (!shared || !(shared.fastServiceTier || fastServiceTier)) return [];
+      return [
+        {
+          id,
+          ...(fastServiceTier ? { fastServiceTier } : {}),
+          ...(ultrafastServiceTier ? { ultrafastServiceTier } : {}),
+        },
+      ];
+    });
+    return { ...account, models, ...(modelSpeeds.length ? { modelSpeeds } : {}) };
   }
 
   accountModels(provider: AgentProvider, accountId: string | undefined): AgentModelOption[] {
@@ -4094,12 +4145,16 @@ export class ProviderRuntime implements ProviderPort {
     this.#usageReadFailed.delete(provider);
     this.#lastUsage.set(provider, limit);
     this.#noteCredits(source, limit);
+    this.#emitOwnUsage();
+  }
+
+  #emitOwnUsage(): void {
     const shown = (item: AgentProvider) =>
       !this.#usageUnreported.has(item) && (this.#clients.has(item) || this.#released.has(item));
     const limits = [...new Set([...this.#lastUsage.keys(), ...this.#usageReadFailed.keys()])]
       .filter(shown)
       .flatMap((item) => this.#keptOrFailedUsage(item) ?? []);
-    this.#emit({ type: "usage-changed", usage: structuredClone({ limits }) });
+    if (limits.length > 0) this.#emit({ type: "usage-changed", usage: structuredClone({ limits }) });
   }
 
   #noteCredits(client: AgentClient, limit: AccountUsage["limits"][number] | undefined): void {
@@ -5474,6 +5529,8 @@ export class ProviderRuntime implements ProviderPort {
       ) {
         this.#servedTurn.add(client);
         this.#reportTurnCompleted(client, notification.params);
+        if (client.provider === "kimi")
+          Effect.runFork(this.#readKimiUsageAfterTurn().pipe(Effect.ignore, Effect.forkIn(this.#scope)));
         if (
           getRecord(notification.params, "turn")?.modelAnswered === true &&
           this.#clients.get(client.provider) === client &&

@@ -322,6 +322,10 @@ export const messages = {
     "O OpenCode não consegue acessar o próprio serviço local no computador em que ele roda. Um firewall, um app de segurança ou um app de proxy ou VPN pode bloquear o acesso. Libere o OpenCode nesse app e tente de novo.",
   "error.provider.opencodeRateLimited":
     "O provedor do modelo recusou a solicitação por causa do limite de taxa dele. Aguarde alguns minutos ou escolha outro modelo e tente novamente.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "O provedor do modelo recusou a solicitação por causa do limite de taxa dele. Ele volta a aceitar solicitações em cerca de {minutes} min. Aguarde ou escolha outro modelo e tente novamente.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "O provedor do modelo recusou a solicitação por causa do limite de taxa dele. Ele volta a aceitar solicitações em cerca de {hours} h. Aguarde ou escolha outro modelo e tente novamente.\n{detail}",
   "error.provider.opencodeBilling":
     "O provedor do modelo recusou a solicitação por causa da cobrança da conta. Esperar não resolve. Adicione uma forma de pagamento ou fundos na conta do provedor, ou escolha outro modelo.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -776,6 +780,10 @@ export const messages = {
     "Este computador não tem armazenamento seguro, então os valores de ambiente não podem ser salvos. Remova-os e tente novamente.",
   "error.provider.customAgentNotSaved": "Este agente personalizado não está salvo. Atualize a lista e tente de novo.",
   "error.provider.customAgentWorkspaceOnly": "{reason}. «Espaço de trabalho» bloqueia isso. Tente «Acesso completo».",
+  "error.provider.qoderSessionFolder":
+    "O modo Espaço de trabalho impediu o Qoder de salvar esta conversa. Em Configurações deste agente > Pastas > Adicionar pasta…, selecione ou digite apenas “~/{home}/projects/{folder}”. Só use Acesso total se confiar no Qoder.",
+  "error.provider.qoderSessionBlocked":
+    "O modo Espaço de trabalho impediu o Qoder de salvar esta conversa. Em Configurações deste agente > Pastas > Adicionar pasta…, selecione ou digite apenas a pasta deste projeto em “~/{home}/projects”. Só use Acesso total se confiar no Qoder.",
   "error.provider.customAgentModelsNotListed": "{agent} não listou seus modelos. {reason}",
   "error.provider.customAgentTooMany": "O limite é de {count} agentes personalizados salvos.",
   "error.provider.customAgentEnvValueMissing": "Insira um valor para {name}.",
@@ -870,6 +878,8 @@ export const messages = {
     "Pi parou porque «Espaço de trabalho» bloqueia um arquivo que ele usa. Tente «Acesso completo».",
   "error.provider.piThreadStopped":
     "O Pi parou inesperadamente antes de terminar este turno. Envie uma mensagem para continuar.",
+  "error.provider.piSummaryRefused":
+    "O modelo não conseguiu resumir este chat, então o chat não mudou. Escolha outro modelo nas configurações deste agente ou comece um novo chat.",
   "error.provider.piModelInvalid": "Selecione um modelo do Pi que inclua seu provedor.",
   "error.provider.piNetwork":
     "O OpenBot não conseguiu se conectar ao provedor do modelo. Verifique a conexão de rede do computador que executa o OpenBot e tente novamente.\n{detail}",

@@ -114,6 +114,7 @@ import {
   SUBAGENTS_UPDATED_METHOD,
   type SubagentChange,
   stopSubagents,
+  subagentFor,
 } from "./agent/subagent-updates";
 import { toolProgressText } from "./agent/thread-items";
 import {
@@ -806,10 +807,18 @@ interface AcpStoredTurnUsage {
   readonly sessionCost: number | null;
 }
 
+export type JudgeUnfinishedReply = (
+  threadId: string,
+  turnId: string,
+  reply: string,
+  notice: string,
+) => "keep" | "check" | "fail";
+
 export interface AcpProviderOptions {
   provider: AgentProvider;
   promptSuggestions?: (() => boolean) | undefined;
   endsQuietWithCallText?: ((threadId: string, turnId: string, answer: string) => boolean) | undefined;
+  judgeUnfinishedReply?: JudgeUnfinishedReply | undefined;
   history?: AcpHistoryPersistence | undefined;
   label?: string;
   flavor: AcpFlavor;
@@ -4218,10 +4227,39 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         yield* this.#completeTurn(thread, turn, compacted ? "completed" : "failed", null);
         return;
       }
+      const needsAnswer = response.stopReason === "end_turn" && !turn.answerOptional && !turn.stopped;
+      if (
+        needsAnswer &&
+        this.#flavor.emptyReasonedReply?.test(turn.text.trim()) &&
+        (turn.reasoned || (response.usage?.thoughtTokens ?? 0) > 0) &&
+        !turn.providerError &&
+        !turn.quietNoUpdate &&
+        !turn.showedPlanOrCompaction &&
+        turn.heldReplies.length === 0 &&
+        turn.toolNames.size === 0 &&
+        !thread.mcp.calledSince(sentAt) &&
+        !this.#openBotToolsDropped(thread)
+      ) {
+        const notice = this.#flavor.emptyAnswerFailure?.({ ...turn, reasoned: true }, this.#label) ?? "";
+        const verdict = this.options.judgeUnfinishedReply?.(thread.id, turn.id, turn.text.trim(), notice) ?? "fail";
+        if (verdict !== "keep") {
+          turn.reasoned = true;
+          turn.receivedOutput = false;
+          const item = { id: turn.itemId, type: "agentMessage", phase: "commentary", text: "" } satisfies ThreadItem;
+          this.emit("notification", {
+            method: "item/completed",
+            params: { threadId: thread.id, turnId: turn.id, item },
+          });
+          this.#endMessage(turn);
+        }
+        if (verdict === "check") {
+          this.#estimateContext(thread, turn, response);
+          yield* this.#completeTurn(thread, turn, "completed", null);
+          return;
+        }
+      }
       const emptyAnswerFailure =
-        response.stopReason === "end_turn" && !turn.receivedOutput && !turn.answerOptional && !turn.stopped
-          ? (this.#flavor.emptyAnswerFailure?.(turn, this.#label) ?? null)
-          : null;
+        needsAnswer && !turn.receivedOutput ? (this.#flavor.emptyAnswerFailure?.(turn, this.#label) ?? null) : null;
       if (emptyAnswerFailure !== null) {
         const reported = this.options.diagnoseTurnFailure
           ? yield* this.options.diagnoseTurnFailure(thread.id, sentAt)
@@ -4616,6 +4654,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       ids.push(id);
     }
     return ids;
+  }
+
+  #leftOpenAtTurnEnd(item: ThreadItem): boolean {
+    const input = item.arguments;
+    if (item.toolKind === "execute" || item.id === undefined) return false;
+    if (isRecord(input) && (input.run_in_background === true || input.background === true)) return false;
+    if (subagentFor(this.#subagents, item.id)?.background === true) return false;
+    return this.#flavor.unsentTaskTurns?.startsTask(item.id, input) !== true;
   }
 
   readonly #awaitSessionChange = Effect.fn("AcpAgentClient.awaitSessionChange")(function* (
@@ -6638,7 +6684,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #stallFailure(thread: AcpThread, turn: AcpTurn): string {
     const openStep = [...turn.toolItems.values()].at(-1);
-    const step = openStep ? toolProgressText(openStep, false) : null;
+    const step = openStep ? toolProgressText(openStep, false, (text) => this.#redact(text)) : null;
     return step
       ? sourceText("error.agent.stepStalled", { detail: step })
       : sourceText("error.agent.turnStalled", { provider: this.#providerName(thread) });
@@ -7342,7 +7388,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const endedCommandWake = !turn.wake && earlierCommands.length > 0 && stillRunning === "" ? 1 : 0;
     if ([...turn.toolItems.values()].some((item) => item.status === "in_progress")) thread.stepOutlivedTurn = true;
     for (const item of turn.toolItems.values()) {
-      const interrupted = (this.#flavor.interruptToolsOnStop === true || turn.abandoned) && status !== "completed";
+      const interrupted =
+        ((this.#flavor.interruptToolsOnStop === true || turn.abandoned) && status !== "completed") ||
+        (status === "completed" && !turn.stopped && !workRuns && this.#leftOpenAtTurnEnd(item));
       const settled = interrupted ? { ...item, status: status === "failed" ? "failed" : "interrupted" } : item;
       turn.messages.push(settled);
       if (interrupted)

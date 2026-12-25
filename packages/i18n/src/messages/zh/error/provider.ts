@@ -277,6 +277,10 @@ export const messages = {
     "OpenCode 无法连接到运行它的电脑上它自己的本地服务。防火墙、安全软件或代理、VPN 应用可能会拦截它。在该应用中允许 OpenCode，然后重试。",
   "error.provider.opencodeRateLimited":
     "模型服务商因速率限制拒绝了该请求。请等几分钟或选择其他模型，然后重试。\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "模型服务商因速率限制拒绝了该请求。约 {minutes} 分钟后它会再次接受请求。请等待或选择其他模型，然后重试。\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "模型服务商因速率限制拒绝了该请求。约 {hours} 小时后它会再次接受请求。请等待或选择其他模型，然后重试。\n{detail}",
   "error.provider.opencodeBilling":
     "模型服务商因账户的账单问题拒绝了该请求。等待无法解决此问题。请在服务商账户中添加付款方式或充值，或选择其他模型。\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -690,6 +694,10 @@ export const messages = {
   "error.provider.customAgentNoSecureStorage": "这台电脑没有安全存储，因此无法保存环境变量的值。请移除它们后重试。",
   "error.provider.customAgentNotSaved": "该自定义助手尚未保存。请刷新列表后重试。",
   "error.provider.customAgentWorkspaceOnly": "{reason}。“仅工作区”阻止了此操作。请尝试“完全访问”。",
+  "error.provider.qoderSessionFolder":
+    "“仅限工作区”阻止了 Qoder 保存此聊天。请打开“助手的设置”>“文件夹”>“添加文件夹…”，仅选择或输入“~/{home}/projects/{folder}”。仅当你信任 Qoder 时，才尝试“完全访问”。",
+  "error.provider.qoderSessionBlocked":
+    "“仅限工作区”阻止了 Qoder 保存此聊天。请打开“助手的设置”>“文件夹”>“添加文件夹…”，仅选择或输入“~/{home}/projects”中此项目的文件夹。仅当你信任 Qoder 时，才尝试“完全访问”。",
   "error.provider.customAgentModelsNotListed": "{agent} 未列出其模型。{reason}",
   "error.provider.customAgentTooMany": "最多可以保存 {count} 个自定义助手。",
   "error.provider.customAgentEnvValueMissing": "输入 {name} 的值。",
@@ -768,6 +776,8 @@ export const messages = {
   "error.provider.piExtensionFailed": "Pi 无法加载某个扩展，因此已停止。请移除或更新该扩展，然后重试。{detail}",
   "error.provider.piWorkspaceOnlyBlocked": "“仅工作区”阻止了 Pi 使用的文件，因此 Pi 已停止。请尝试“完全访问”。",
   "error.provider.piThreadStopped": "Pi 在完成本轮之前意外停止。发送一条消息以继续。",
+  "error.provider.piSummaryRefused":
+    "模型无法总结这个聊天，所以聊天没有改变。请在助手的设置中选择其他模型，或开始新聊天。",
   "error.provider.piModelInvalid": "请选择包含提供商信息的 Pi 模型。",
   "error.provider.piNetwork": "OpenBot 无法连接模型服务商。请检查运行 OpenBot 的电脑的网络连接后重试。\n{detail}",
   "error.provider.piToolInvalid": "该工具返回了无效的结果。",

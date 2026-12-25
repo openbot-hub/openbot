@@ -15,6 +15,7 @@ import {
   parseChannelCommand,
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
+import { channelFailure } from "../src/backend/channel-effects";
 import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelRequestReturns } from "../src/backend/channel-request-returns";
 import { ChannelService } from "../src/backend/channel-service";
@@ -27,6 +28,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-follow-up-bu
 const PERSON = { id: "member-e2e", name: "Owner" };
 const WAIT_MS = 5_000;
 const PARENT_CHANGED = "The parent request changed.";
+const OPEN_WORK_RULE = "Each entry of tasks lists in accepts";
 
 interface CaseReport {
   rootAssignmentCountBefore: number;
@@ -56,6 +58,7 @@ interface Report {
   lateResultFile?: { beforeFollowUp: string[]; whileNextTurnWaits: string[]; afterResultDelete: string[] };
   steeredAnswers?: Record<string, { whileRunning: string[]; atTurnEnd: string[] }>;
   agentRequests?: Record<string, { waiting: string[]; returned: string[] }>;
+  memberWork?: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   passed: boolean;
   failure?: string;
 }
@@ -89,8 +92,13 @@ const database = new OpenBotDatabase(directory);
 let channels: ChannelService | null = null;
 let routingAnswer = "";
 let routingCalls = 0;
+let routingPrompt = "";
 let interrupted: string[] = [];
 let limitedAgentId: string | null = null;
+let steeringAgentId: string | null = null;
+let duringRouting = () => {};
+let failingInterruptAgentId: string | null = null;
+const reportedErrors: unknown[] = [];
 let deletedAgentId: string | null = null;
 
 const active = (assignment: ChannelAssignment) =>
@@ -111,22 +119,28 @@ try {
   const mailbox = new MailboxStore(directory, join(directory, "shared"), database);
   const service = new ChannelService(database, mailbox, new ChannelImages(join(directory, "channel-images")), {
     agents: () => [...agents, planner].filter((item) => item.id !== deletedAgentId),
-    generate: () =>
+    generate: (_lead, prompt) =>
       Effect.sync(() => {
         routingCalls += 1;
+        routingPrompt = prompt;
+        duringRouting();
         return routingAnswer;
       }),
     schedule: () => {},
     interrupt: (agentId) =>
-      Effect.sync(() => {
-        interrupted.push(agentId);
-      }),
+      agentId === failingInterruptAgentId
+        ? Effect.fail(channelFailure(new Error("The provider did not take the interrupt.")))
+        : Effect.sync(() => {
+            interrupted.push(agentId);
+          }),
     busy: () => false,
+    steersWhenBusy: (agentId) => agentId === steeringAgentId,
     usageLimited: (agentId) => agentId === limitedAgentId,
     channelTurnLimit: () => 10,
     changed: () => {},
     error: (error) => {
-      throw error;
+      if (failingInterruptAgentId === null) throw error;
+      reportedErrors.push(error);
     },
   });
   channels = service;
@@ -337,6 +351,210 @@ try {
   assert.deepEqual(report.cases.leadRouting.subtaskErrors, [PARENT_CHANGED, PARENT_CHANGED]);
   settle(routed.channelId);
 
+  const offeredTasks = () => JSON.parse(routingPrompt.slice(routingPrompt.lastIndexOf("\n") + 1)).tasks;
+  assert.deepEqual(
+    offeredTasks().map((task: { id: string; parentTaskId: string | null; samePerson: boolean }) => [
+      task.id,
+      task.parentTaskId,
+      task.samePerson,
+    ]),
+    [routed.root, ...routed.subtasks].map((task) => [task.id, task.parentTaskId, true]),
+    "Routing did not get the parent and the person of the open work.",
+  );
+
+  const memberWork: NonNullable<Report["memberWork"]> = {};
+  report.memberWork = memberWork;
+  for (const [name, text, kind, joins, steers] of [
+    ["pause", "pausar a prospecção", "stop", true, false],
+    ["correction", "na verdade, só os 5 primeiros leads", "correction", true, true],
+    ["correctionInQueueMode", "na verdade, só os 5 primeiros leads", "correction", false, false],
+    ["newRequest", "Crie uma imagem para o Instagram", null, false, true],
+  ] as const) {
+    const { channelId, root, leadTurn } = await startTask(`Member work: ${name}`);
+    const work: ChannelTask = { ...root, ownerAgentId: writer.id, state: "running" };
+    service.store.update(service.store.get(channelId), {
+      tasks: [work],
+      assignments: [{ ...leadTurn, agentId: writer.id, state: "running", turnId: randomUUID() }],
+    });
+    interrupted = [];
+    steeringAgentId = steers ? writer.id : null;
+    routingAnswer = JSON.stringify(kind ? { taskIds: [root.id], message: kind } : { agentIds: [reviewer.id] });
+    await send(channelId, text, null);
+    const request = service.store.messages(channelId).find((item) => item.message.text === text);
+    const tasks = await until(() => {
+      const stored = service.store.tasks(channelId);
+      const follower = stored.find((task) => task.requestMessageId === request?.id && task.ownerAgentId !== null);
+      return follower && (!joins || interrupted.length > 0) ? stored : undefined;
+    }, `the lead to route the ${name}`);
+    memberWork[name] = {
+      interrupted: [...interrupted],
+      tasks: tasks.map((task) => ({ owner: task.ownerAgentId, state: task.state })),
+    };
+    const after = tasks.find((task) => task.id === root.id);
+    assert.equal(after?.ownerAgentId, writer.id);
+    assert.deepEqual(interrupted, joins ? [writer.id] : [], `The ${name} did not leave the member's work as expected.`);
+    assert.equal(after?.sourceMessageIds.includes(request?.id ?? ""), joins);
+    assert.deepEqual(
+      tasks.filter((task) => task.id !== root.id && task.ownerAgentId !== null).map((task) => task.ownerAgentId),
+      joins ? [] : [kind ? writer.id : reviewer.id],
+    );
+    assert.ok(routingPrompt.includes(OPEN_WORK_RULE), "Routing did not get the rule for open work.");
+    assert.deepEqual(
+      offeredTasks()[0]?.accepts,
+      steers ? ["stop", "correction"] : ["stop"],
+      "Routing got the wrong busy-message mode.",
+    );
+    settle(channelId);
+  }
+  steeringAgentId = null;
+
+  const cancelAll = (channelId: string) => {
+    service.store.update(service.store.get(channelId), {
+      tasks: service.store.tasks(channelId).map((task) => ({ ...task, state: "cancelled" as const })),
+    });
+    settle(channelId);
+  };
+
+  for (const [name, kind, rootState, steersAtFirst, steersAfterRouting, owner] of [
+    ["noKindInQueueMode", undefined, "waiting", false, false, writer],
+    ["stoppedRoot", "stop", "failed", true, true, lead],
+    ["queueModeDuringRouting", "correction", "waiting", true, false, writer],
+  ] as const) {
+    const refused = await withSubtasks(`Refused: ${name}`, { state: rootState });
+    const [part] = refused.subtasks;
+    assert.ok(part);
+    service.store.update(service.store.get(refused.channelId), { tasks: [{ ...part, state: "running" }] });
+    const known = new Set(service.store.tasks(refused.channelId).map((task) => task.id));
+    interrupted = [];
+    steeringAgentId = steersAtFirst ? writer.id : null;
+    duringRouting = () => {
+      steeringAgentId = steersAfterRouting ? writer.id : null;
+    };
+    routingAnswer = JSON.stringify(kind ? { taskIds: [part.id], message: kind } : { taskId: part.id });
+    await send(refused.channelId, "pausar a prospecção", null);
+    const added = await until(
+      () => service.store.tasks(refused.channelId).find((task) => !known.has(task.id) && task.ownerAgentId !== null),
+      `the lead to route the refused ${name}`,
+    );
+    const kept = service.store.tasks(refused.channelId).find((task) => task.id === part.id);
+    memberWork[name] = { interrupted: [...interrupted], tasks: [{ owner: added.ownerAgentId, state: added.state }] };
+    assert.deepEqual(interrupted, [], `A refused message interrupted the member: ${name}.`);
+    assert.equal(kept?.revision, part.revision, `A refused message changed the member's work: ${name}.`);
+    assert.equal(added.ownerAgentId, owner.id, `A refused message went to the wrong agent: ${name}.`);
+    cancelAll(refused.channelId);
+  }
+  steeringAgentId = null;
+  duringRouting = () => {};
+
+  for (const failing of [null, writer.id]) {
+    const group = await startTask("Stop for everyone");
+    const groupWork: ChannelTask[] = [writer, reviewer].map((owner, index) => {
+      const id = index === 0 ? group.root.id : randomUUID();
+      return { ...group.root, id, rootTaskId: id, ownerAgentId: owner.id, state: "running" };
+    });
+    const deletedOwnerId = randomUUID();
+    const deletedOwnerWork: ChannelTask = {
+      ...group.root,
+      id: deletedOwnerId,
+      rootTaskId: deletedOwnerId,
+      ownerAgentId: planner.id,
+      state: "waiting",
+    };
+    service.store.update(service.store.get(group.channelId), {
+      tasks: [...groupWork, deletedOwnerWork],
+      assignments: groupWork.map((task, index) => ({
+        ...group.leadTurn,
+        id: index === 0 ? group.leadTurn.id : randomUUID(),
+        deliveryId: index === 0 ? group.leadTurn.deliveryId : null,
+        taskId: task.id,
+        agentId: task.ownerAgentId ?? "",
+        state: "running" as const,
+        turnId: randomUUID(),
+      })),
+    });
+    interrupted = [];
+    failingInterruptAgentId = failing;
+    routingAnswer = JSON.stringify({ taskIds: [deletedOwnerId, ...groupWork.map((task) => task.id)], message: "stop" });
+    await send(group.channelId, "parem tudo, todos vocês", null);
+    await until(
+      () => (interrupted.length + reportedErrors.length > 1 ? true : undefined),
+      "each member to get the interrupt",
+    );
+    failingInterruptAgentId = null;
+    const groupRequest = service.store.messages(group.channelId).find((item) => item.message.text.startsWith("parem"));
+    const groupTasks = service.store.tasks(group.channelId);
+    memberWork[failing ? "stopForEveryoneWithOneFailure" : "stopForEveryone"] = {
+      interrupted: [...interrupted],
+      tasks: groupTasks.map((task) => ({ owner: task.ownerAgentId, state: task.state })),
+    };
+    assert.deepEqual(
+      [...interrupted].sort(),
+      [reviewer.id, writer.id].filter((id) => id !== failing).sort(),
+      "A stop for everyone missed a member.",
+    );
+    assert.equal(reportedErrors.length, failing ? 1 : 0, "A failed interrupt was not reported.");
+    for (const work of groupWork)
+      assert.equal(
+        groupTasks.find((task) => task.id === work.id)?.requestMessageId,
+        groupRequest?.id,
+        "A member did not get the stop for everyone.",
+      );
+    cancelAll(group.channelId);
+  }
+
+  const parts = await withSubtasks("Stop of two parts", {});
+  const [runningPart, retryingPart] = parts.subtasks;
+  assert.ok(runningPart && retryingPart);
+  service.store.update(service.store.get(parts.channelId), {
+    tasks: [
+      { ...runningPart, state: "running" },
+      { ...retryingPart, state: "waiting", retry: { attempt: 1, limit: 3, at: Date.now() + 600_000 } },
+    ],
+  });
+  routingAnswer = JSON.stringify({ taskIds: [runningPart.id, retryingPart.id], message: "stop" });
+  await send(parts.channelId, "stop, both of you", null);
+  const stoppedParts = await until(() => {
+    const tasks = service.store.tasks(parts.channelId);
+    return tasks.find((task) => task.id === parts.root.id)?.sourceMessageIds.length === 2 ? tasks : undefined;
+  }, "the parent to get the stop of its two parts");
+  memberWork.stopOfTwoParts = {
+    interrupted: [],
+    tasks: stoppedParts.map((task) => ({ owner: task.ownerAgentId, state: task.state })),
+  };
+  for (const { id } of [runningPart, retryingPart]) {
+    const part = stoppedParts.find((task) => task.id === id);
+    assert.equal(part?.state, "paused", "A part of the stopped request still works.");
+    assert.equal(part?.retry, undefined, "A stopped part still shows its next try.");
+  }
+  cancelAll(parts.channelId);
+
+  const orphans = await withSubtasks("Stop of two parts with no lead", { ownerAgentId: planner.id });
+  const [firstOrphan, secondOrphan] = orphans.subtasks;
+  assert.ok(firstOrphan && secondOrphan);
+  service.store.update(service.store.get(orphans.channelId), {
+    tasks: [firstOrphan, secondOrphan].map((task) => ({ ...task, state: "running" as const })),
+  });
+  routingAnswer = JSON.stringify({ taskIds: [firstOrphan.id, secondOrphan.id], message: "stop" });
+  await send(orphans.channelId, "stop, both of you", null);
+  const stoppedOrphans = await until(() => {
+    const tasks = service.store.tasks(orphans.channelId);
+    return tasks.some((task) => task.state === "paused") ? tasks : undefined;
+  }, "the parts with no lead to stop");
+  const orphanRequest = service.store.messages(orphans.channelId).find((item) => item.message.text.startsWith("stop"));
+  const orphanParts = [firstOrphan, secondOrphan].map(({ id }) => stoppedOrphans.find((task) => task.id === id));
+  memberWork.stopOfPartsWithNoLead = {
+    interrupted: [],
+    tasks: orphanParts.map((task) => ({ owner: task?.ownerAgentId ?? null, state: task?.state ?? "missing" })),
+  };
+  const answering = orphanParts.find((task) => task?.id === orphanRequest?.taskId);
+  assert.equal(answering?.requestMessageId, orphanRequest?.id, "No part got the stop.");
+  assert.deepEqual(
+    orphanParts.filter((task) => task !== answering).map((task) => task?.state),
+    ["paused"],
+    "The other part still works.",
+  );
+  cancelAll(orphans.channelId);
+
   const routine = await withSubtasks("Routine request", { assignmentCount: 4 });
   routingAnswer = JSON.stringify({ taskId: routine.root.id });
   const routineCalls = routingCalls;
@@ -360,6 +578,9 @@ try {
       ? tasks
       : undefined;
   }, "the lead to route the routine request to the open task");
+  assert.ok(!routingPrompt.includes(OPEN_WORK_RULE), "A routine request can interrupt the work of a person.");
+  assert.ok(!routingPrompt.includes("taskIds"), "A routine request can stop the work of a person.");
+  assert.deepEqual(Object.keys(offeredTasks()[0]).sort(), ["id", "instruction", "ownerAgentId", "state"]);
   report.cases.routineRequest = outcome(routine.channelId, routine.root, [], routineTasks);
   assert.equal(report.cases.routineRequest.rootAssignmentCountAfter, 4, "A routine request reset the count.");
   settle(routine.channelId);

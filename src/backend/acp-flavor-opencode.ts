@@ -375,20 +375,43 @@ const OPENCODE_REQUEST_FAILURES = [
 ] as const satisfies readonly (readonly [keyof SourceMessages, RegExp])[];
 
 const FREE_LIMIT_LONGEST_RESET_MS = 7 * 86_400_000;
-const FREE_LIMIT_MINUTES_SHOWN_BELOW = 120;
+const LIMIT_MINUTES_SHOWN_BELOW = 120;
 
-function openCodeFreeLimitText(retryAfterMs: unknown): string {
+function shownLimitWait(
+  retryAfterMs: unknown,
+  longestMs: number,
+): { unit: "minutes" | "hours"; amount: number } | null {
   if (
     typeof retryAfterMs !== "number" ||
     !Number.isFinite(retryAfterMs) ||
     retryAfterMs <= 0 ||
-    retryAfterMs > FREE_LIMIT_LONGEST_RESET_MS
+    retryAfterMs > longestMs
   )
-    return sourceText("error.provider.opencodeFreeLimit");
+    return null;
   const minutes = Math.ceil(retryAfterMs / 60_000);
-  return minutes < FREE_LIMIT_MINUTES_SHOWN_BELOW
-    ? sourceText("error.provider.opencodeFreeLimitResetMinutes", { count: minutes })
-    : sourceText("error.provider.opencodeFreeLimitResetHours", { count: Math.ceil(minutes / 60) });
+  return minutes < LIMIT_MINUTES_SHOWN_BELOW
+    ? { unit: "minutes", amount: minutes }
+    : { unit: "hours", amount: Math.ceil(minutes / 60) };
+}
+
+function openCodeFreeLimitText(retryAfterMs: unknown): string {
+  const wait = shownLimitWait(retryAfterMs, FREE_LIMIT_LONGEST_RESET_MS);
+  if (!wait) return sourceText("error.provider.opencodeFreeLimit");
+  return wait.unit === "minutes"
+    ? sourceText("error.provider.opencodeFreeLimitResetMinutes", { count: wait.amount })
+    : sourceText("error.provider.opencodeFreeLimitResetHours", { count: wait.amount });
+}
+
+const RATE_LIMIT_WAIT_REASON_ROOM = 103;
+
+function openCodeRateLimitText(retryAfterMs: unknown, reason: string): string {
+  const detail = shownFailureDetail(reason);
+  const wait = shownLimitWait(retryAfterMs, LONGEST_LIMIT_RESET_MS);
+  if (!wait || Array.from(reason).length > RATE_LIMIT_WAIT_REASON_ROOM)
+    return sourceText("error.provider.opencodeRateLimited", { detail });
+  return wait.unit === "minutes"
+    ? sourceText("error.provider.opencodeRateLimitedMinutes", { minutes: wait.amount, detail })
+    : sourceText("error.provider.opencodeRateLimitedHours", { hours: wait.amount, detail });
 }
 
 const FULL_CONTEXT_MIN_ROOM = 512;
@@ -548,6 +571,11 @@ function openCodeRequestFailure(
       reason,
       shownFailureDetail(redact(reason)),
     );
+  if (
+    matched === "error.provider.opencodeRateLimited" ||
+    (matched === undefined && errorName === "provider.rate-limit")
+  )
+    return openCodeRateLimitText(isRecord(error.data) ? error.data.retryAfterMs : undefined, redact(reason));
   if (!matched && namesMissingModelOrAddress(error, reason))
     return requestNotFound(shownFailureDetail(redact(reason), NOT_FOUND_REASON_LIMIT), endpoint);
   const key =
@@ -713,6 +741,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
     isOpenCodeServerLost(error) ? sourceText("error.provider.opencodeLocalServiceBlocked") : null,
   emptyAnswerFailure: ({ reasoned }) =>
     sourceText(reasoned ? "error.provider.opencodeReasoningWithoutAnswer" : "error.provider.opencodeNoAnswer"),
+  emptyReasonedReply: /^[\p{Terminal_Punctuation}\p{Dash_Punctuation}…]{1,5}$/u,
   textToolCallFailure: (answer, ranTool) => {
     const reply = withoutLeftoverToolTags(answer);
     const failed = reply.trim() ? endsWithToolCall(reply) || isJsonToolCall(reply) : answer.trim() !== "" && !ranTool;

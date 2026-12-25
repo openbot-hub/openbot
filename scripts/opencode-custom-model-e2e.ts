@@ -92,6 +92,7 @@ const paymentRefusals = [
 const LIMITED_PATH = "/limited/";
 const QUOTA_REMEDY =
   "Rate limit reached before sending: 8898 neurons remain until the daily reset at 00:00 UTC, and this call may use up to 11472 neurons. Lower max_tokens or shorten the prompt. No other model can take images and tools.";
+const PAUSED_KEYS = "All 9 DeepSeek keys are paused";
 const filled = (start: string, length: number) => start.padEnd(length, " more words");
 const advised = (key: LimitRefusalKey, detail: string) =>
   sourceText(key, { detail: detail.length > 200 ? `${detail.slice(0, 199)}…` : detail });
@@ -105,7 +106,42 @@ const limitRefusals: readonly {
   key: LimitRefusalKey;
   shown: string | null;
   plainText?: true;
+  waits?: { seconds: number; error: string };
 }[] = [
+  {
+    id: "wait-hours",
+    message: PAUSED_KEYS,
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+    waits: {
+      seconds: 3 * 3600,
+      error: sourceText("error.provider.opencodeRateLimitedHours", { hours: 3, detail: PAUSED_KEYS }),
+    },
+  },
+  {
+    id: "wait-minutes",
+    message: PAUSED_KEYS,
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+    waits: {
+      seconds: 20 * 60,
+      error: sourceText("error.provider.opencodeRateLimitedMinutes", { minutes: 20, detail: PAUSED_KEYS }),
+    },
+  },
+  {
+    id: "wait-over",
+    message: filled(PAUSED_KEYS, 104),
+    key: "error.provider.opencodeRateLimited",
+    shown: null,
+    waits: { seconds: 3 * 3600, error: advised("error.provider.opencodeRateLimited", filled(PAUSED_KEYS, 104)) },
+  },
+  {
+    id: "wait-billing",
+    message: "Insufficient balance.",
+    key: "error.provider.opencodeBilling",
+    shown: null,
+    waits: { seconds: 3 * 3600, error: advised("error.provider.opencodeBilling", "Insufficient balance.") },
+  },
   { id: "remedy", message: QUOTA_REMEDY, key: "error.provider.opencodeRateLimited", shown: QUOTA_REMEDY },
   {
     id: "rate-fits",
@@ -345,8 +381,9 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
     }
     const limited = limitRefusals.find(({ id }) => path.startsWith(`${LIMITED_PATH}${id}/`));
     if (limited) {
-      response.writeHead(limited.plainText ? 402 : 413, {
+      response.writeHead(limited.waits ? 429 : limited.plainText ? 402 : 413, {
         "content-type": limited.plainText ? "text/plain" : "application/json",
+        ...(limited.waits ? { "retry-after": String(limited.waits.seconds), "x-should-retry": "false" } : {}),
       });
       response.end(limited.plainText ? limited.message : JSON.stringify({ error: { message: limited.message } }));
       return;
@@ -884,12 +921,17 @@ try {
   );
   assert.deepEqual(
     report.limitRefusals.map(({ endpoint: id, error, shown }) => ({ id, error, shown })),
-    limitRefusals.map(({ id, message, key, plainText, shown }) => ({
+    limitRefusals.map(({ id, message, key, plainText, shown, waits }) => ({
       id,
-      error: advised(
-        key,
-        (plainText ? `Provider request failed with HTTP 402: ${message}` : message).replace(REFUSED_KEY, "[redacted]"),
-      ),
+      error:
+        waits?.error ??
+        advised(
+          key,
+          (plainText ? `Provider request failed with HTTP 402: ${message}` : message).replace(
+            REFUSED_KEY,
+            "[redacted]",
+          ),
+        ),
       shown,
     })),
     "OpenBot decides on the text with its advice, and shows a long reason alone.",

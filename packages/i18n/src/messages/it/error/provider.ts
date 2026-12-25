@@ -330,6 +330,10 @@ export const messages = {
     "OpenCode non riesce a raggiungere il proprio servizio locale sul computer su cui è in esecuzione. Un firewall, un'app di sicurezza o un'app proxy o VPN può bloccarlo. Consenti OpenCode in quell'app, poi riprova.",
   "error.provider.opencodeRateLimited":
     "Il provider del modello ha rifiutato la richiesta per via del suo limite di frequenza. Aspetta qualche minuto o scegli un altro modello, poi riprova.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "Il provider del modello ha rifiutato la richiesta per via del suo limite di frequenza. Accetta di nuovo le richieste tra circa {minutes} min. Aspetta o scegli un altro modello, poi riprova.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "Il provider del modello ha rifiutato la richiesta per via del suo limite di frequenza. Accetta di nuovo le richieste tra circa {hours} h. Aspetta o scegli un altro modello, poi riprova.\n{detail}",
   "error.provider.opencodeBilling":
     "Il provider del modello ha rifiutato la richiesta a causa della fatturazione dell'account. Aspettare non risolve il problema. Aggiungi un metodo di pagamento o dei fondi nell'account del provider, oppure scegli un altro modello.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -789,6 +793,10 @@ export const messages = {
     "Questo computer non ha un archivio sicuro, quindi i valori d'ambiente non si possono salvare. Rimuovili e riprova.",
   "error.provider.customAgentNotSaved": "Questo agente personalizzato non è salvato. Aggiorna l’elenco e riprova.",
   "error.provider.customAgentWorkspaceOnly": "{reason}. «Solo workspace» lo blocca. Prova «Accesso completo».",
+  "error.provider.qoderSessionFolder":
+    "«Limitato al workspace» impedisce a Qoder di salvare questa chat. In Impostazioni dell’agente > Cartelle > Aggiungi cartella…, scegli o inserisci solo «~/{home}/projects/{folder}». Usa «Accesso totale» solo se ti fidi di Qoder.",
+  "error.provider.qoderSessionBlocked":
+    "«Limitato al workspace» impedisce a Qoder di salvare questa chat. In Impostazioni dell’agente > Cartelle > Aggiungi cartella…, scegli o inserisci solo la cartella di questo progetto in «~/{home}/projects». Usa «Accesso totale» solo se ti fidi di Qoder.",
   "error.provider.customAgentModelsNotListed": "{agent} non ha elencato i suoi modelli. {reason}",
   "error.provider.customAgentTooMany": "Il numero massimo di agenti personalizzati che puoi salvare è {count}.",
   "error.provider.customAgentEnvValueMissing": "Indica un valore per {name}.",
@@ -885,6 +893,8 @@ export const messages = {
     "Pi si è fermato perché «Solo workspace» blocca un file che usa. Prova «Accesso completo».",
   "error.provider.piThreadStopped":
     "Pi si è fermato in modo imprevisto prima di finire questo turno. Invia un messaggio per continuare.",
+  "error.provider.piSummaryRefused":
+    "Il modello non è riuscito a riassumere questa chat, quindi la chat non è cambiata. Scegli un altro modello nelle impostazioni dell’agente o avvia una nuova chat.",
   "error.provider.piModelInvalid": "Seleziona un modello Pi che includa il suo provider.",
   "error.provider.piNetwork":
     "OpenBot non è riuscito a connettersi al provider del modello. Controlla la connessione di rete del computer che esegue OpenBot, poi riprova.\n{detail}",

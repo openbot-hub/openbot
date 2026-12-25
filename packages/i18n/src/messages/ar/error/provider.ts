@@ -297,6 +297,10 @@ export const messages = {
     "لا يستطيع OpenCode الوصول إلى خدمته المحلية على الكمبيوتر الذي يعمل عليه. قد يمنعه جدار حماية أو تطبيق أمان أو تطبيق وكيل أو VPN. اسمح لـ OpenCode في ذلك التطبيق، ثم أعد المحاولة.",
   "error.provider.opencodeRateLimited":
     "رفض مزوّد النموذج الطلب بسبب حد المعدل. انتظر بضع دقائق أو اختر نموذجًا آخر، ثم أعد المحاولة.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "رفض مزوّد النموذج الطلب بسبب حد المعدل. يقبل الطلبات مرة أخرى بعد نحو {minutes} دقيقة. انتظر أو اختر نموذجًا آخر، ثم أعد المحاولة.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "رفض مزوّد النموذج الطلب بسبب حد المعدل. يقبل الطلبات مرة أخرى بعد نحو {hours} ساعة. انتظر أو اختر نموذجًا آخر، ثم أعد المحاولة.\n{detail}",
   "error.provider.opencodeBilling":
     "رفض مزوّد النموذج الطلب بسبب فوترة الحساب. الانتظار لا يحل هذه المشكلة. أضف طريقة دفع أو رصيدًا في حساب المزوّد، أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -745,6 +749,10 @@ export const messages = {
     "لا يحتوي هذا الحاسوب على تخزين آمن، لذا لا يمكن حفظ قيم البيئة. أزلها وأعد المحاولة.",
   "error.provider.customAgentNotSaved": "هذا الوكيل المخصص غير محفوظ. حدّث القائمة وأعد المحاولة.",
   "error.provider.customAgentWorkspaceOnly": "{reason}. وضع «مساحة العمل فقط» يحظر هذا. جرّب «الوصول الكامل».",
+  "error.provider.qoderSessionFolder":
+    "منع وضع «مساحة العمل فقط» Qoder من حفظ هذه المحادثة. في إعدادات الوكيل > المجلدات > إضافة مجلد…، اختر أو أدخل «~/{home}/projects/{folder}» فقط. لا تستخدم «وصول كامل» إلا إذا كنت تثق في Qoder.",
+  "error.provider.qoderSessionBlocked":
+    "منع وضع «مساحة العمل فقط» Qoder من حفظ هذه المحادثة. في إعدادات الوكيل > المجلدات > إضافة مجلد…، اختر أو أدخل مجلد هذا المشروع فقط في «~/{home}/projects». لا تستخدم «وصول كامل» إلا إذا كنت تثق في Qoder.",
   "error.provider.customAgentModelsNotListed": "لم يعرض {agent} نماذجه. {reason}",
   "error.provider.customAgentTooMany": "يمكنك حفظ {count} من الوكلاء المخصصين كحد أقصى.",
   "error.provider.customAgentEnvValueMissing": "أدخل قيمة لـ {name}.",
@@ -828,6 +836,8 @@ export const messages = {
     "توقف Pi لأنه لم يتمكن من تحميل إضافة. أزل هذه الإضافة أو حدّثها، ثم حاول مرة أخرى. {detail}",
   "error.provider.piWorkspaceOnlyBlocked": "توقف Pi لأن وضع «مساحة العمل فقط» يحظر ملفًا يستخدمه. جرّب «الوصول الكامل».",
   "error.provider.piThreadStopped": "توقف Pi بشكل غير متوقع قبل أن ينهي هذا الدور. أرسل رسالة للمتابعة.",
+  "error.provider.piSummaryRefused":
+    "لم يتمكن النموذج من تلخيص هذه الدردشة، لذا لم تتغير الدردشة. اختر نموذجًا آخر في إعدادات الوكيل، أو ابدأ دردشة جديدة.",
   "error.provider.piModelInvalid": "اختر نموذج Pi يتضمن مزوّده.",
   "error.provider.piNetwork":
     "تعذّر على OpenBot الاتصال بمزوّد النموذج. تحقق من اتصال الشبكة للحاسوب الذي يشغّل OpenBot، ثم أعد المحاولة.\n{detail}",

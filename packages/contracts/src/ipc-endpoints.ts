@@ -1149,7 +1149,7 @@ export const IPC_ENDPOINTS = {
     setServer: request<VoiceServerSave, VoiceServerSettings | null>()("voice:set-server"),
     serverSettings: event<VoiceServerSettings | null>()("voice:server-settings"),
     startLive: scopedRequest<VoiceLiveStart, VoiceLiveSession>()("voice:start-live"),
-    stopLive: request<VoiceLiveStop, void>()("voice:stop-live"),
+    stopLive: request<VoiceLiveStop, string | undefined>()("voice:stop-live"),
     liveEvent: event<VoiceLiveEvent>()("voice:live-event"),
     getGeminiLiveStatus: scopedQuery<GeminiLiveStatus>()("voice:get-gemini-live-status"),
     setGeminiLiveKey: scopedRequest<GeminiLiveKeyInput, GeminiLiveStatus>()("voice:set-gemini-live-key"),

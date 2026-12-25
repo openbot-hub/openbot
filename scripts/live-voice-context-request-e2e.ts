@@ -204,6 +204,7 @@ let signedOut = false;
 const pendingCards = new Map<string | number, readonly AgentPromptQuestion[]>();
 const cardsSpoken: string[] = [];
 const updateCases: Record<string, string[]> = {};
+const unsentCases: Record<string, string> = {};
 let deliveryTurn = "agent-turn";
 const CALLED_THREAD = "task-1";
 const threadCall: string[] = [];
@@ -227,7 +228,10 @@ const voice = new LiveVoice({
       sentTo.push(taskId);
       if (busy) queuedIds.add(String(delivered.length));
       server.emit("delivery", relayed);
-      if (sendGate) yield* Deferred.await(sendGate);
+      if (sendGate) {
+        yield* Deferred.await(sendGate);
+        if (sendError) return yield* Effect.fail({ cause: sendError });
+      }
       return String(delivered.length);
     }),
   reply: () => answer,
@@ -1083,6 +1087,202 @@ try {
   threadCall.push(...server.spoken.slice(spokenBeforeThread));
   assert.deepEqual(threadCall, ["Answer from the thread."]);
 
+  async function wordsLeft(name: string, talk: () => void | Promise<void>, lost = false) {
+    const { session: call } = await startAgain();
+    await talk();
+    await setImmediate();
+    if (lost) server.emit("notification", { method: "thread/realtime/closed", params: { threadId: THREAD } });
+    const before = delivered.length;
+    const stopped = await Effect.runPromise(voice.stop(call.sessionId, owner.memberId));
+    assert.equal(stopped.agentId, agent.id);
+    assert.equal(delivered.length, before, name);
+    assert.deepEqual(await Effect.runPromise(voice.stop(call.sessionId, owner.memberId)), stopped);
+    assert.deepEqual(await Effect.runPromise(voice.stop(call.sessionId, "another-member")), {
+      agentId: null,
+      unsentWords: "",
+    });
+    unsentCases[name] = stopped.unsentWords;
+    return stopped.unsentWords;
+  }
+  const promisedTasks = () => {
+    server.userSays("Just listen, and log these when I am done.");
+    server.voiceSays("Okay, I will log them when you are done.");
+    server.userSays("Fix the pricing page.");
+    server.voiceSays("Got it, I will log that.");
+  };
+  const promised = "Just listen, and log these when I am done. Fix the pricing page.";
+  assert.equal(await wordsLeft("a promise with no request", promisedTasks), promised);
+  assert.equal(await wordsLeft("a lost connection", promisedTasks, true), promised);
+  assert.equal(await wordsLeft("a request that the agent has", () => request("sent-request", "Book a table.")), "");
+  assert.equal(
+    await wordsLeft("a goodbye after open tasks", () => {
+      promisedTasks();
+      server.userSays("Goodbye.");
+      server.handoff("goodbye", "Goodbye.");
+    }),
+    promised,
+  );
+  assert.equal(await wordsLeft("only a goodbye", () => server.userSays("Goodbye.")), "");
+  assert.equal(
+    await wordsLeft("the last sentence is still open", () => server.userSays("Call the printer", false)),
+    "Call the printer",
+  );
+  assert.equal(
+    await wordsLeft("a request that is not sent yet", () => {
+      server.userSays("Call the", false);
+      server.handoff("open-request", "Call the printer today.");
+    }),
+    "Call the printer today.",
+  );
+  assert.equal(
+    await wordsLeft("a refused request", async () => {
+      sendError = new Error("The agent is gone.");
+      server.userSays("Write to Tom.");
+      await server.speechAfter(() => server.handoff("refused-request", "Write to Tom."));
+      sendError = null;
+    }),
+    "Write to Tom.",
+  );
+  assert.equal(
+    await wordsLeft(
+      "a request that waits behind another one",
+      () => {
+        server.userSays("Book a", false);
+        server.handoff("first-request", "Book a table.");
+        server.handoff("second-request", "Call Ann.");
+        server.handoff("repeated-request", "call Ann");
+      },
+      true,
+    ),
+    "Book a table. Call Ann.",
+  );
+  assert.equal(
+    await wordsLeft("words after a request that is refused", async () => {
+      const gate = Deferred.makeUnsafe<void>();
+      sendGate = gate;
+      const sending = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+      server.userSays("Write to Tom", false);
+      server.handoff("gated-request", "Write to Tom");
+      await sending;
+      server.userSays(" and call Ann", false);
+      server.userSays("Write to Tom and call Ann.");
+      sendError = new Error("The agent is gone.");
+      await server.speechAfter(() => Deferred.doneUnsafe(gate, Effect.void));
+      sendError = null;
+      sendGate = null;
+    }),
+    "Write to Tom and call Ann.",
+  );
+  const handedOver = async (request: string) => {
+    const sent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+    server.handoff(request, request);
+    await sent;
+    await setImmediate();
+  };
+  const invoice = "Send the invoice to Anna.";
+  for (const [name, transcripts, left] of [
+    ["with other punctuation", ["send the invoice, to Anna"], ""],
+    ["after a greeting", ["Hi there.", invoice], "Hi there."],
+    ["in two lines", ["Send the invoice", "to Anna."], ""],
+    ["with a lead-in", ["Um, can you send the invoice to Anna?"], "Um, can you send the invoice to Anna?"],
+    ["with the opposite", ["Don't send the invoice to Anna, call Tom."], "Don't send the invoice to Anna, call Tom."],
+    ["with a task after it", ["Send the invoice to Anna, and call Tom."], "and call Tom."],
+    ["with another person", ["Send the invoice to Ana."], "Send the invoice to Ana."],
+    ["with another task", ["Send the report to Anna."], "Send the report to Anna."],
+  ] as const)
+    assert.equal(
+      await wordsLeft(`a late transcript ${name}`, async () => {
+        await handedOver(invoice);
+        for (const transcript of transcripts) server.userSays(transcript);
+      }),
+      left,
+    );
+  assert.equal(
+    await wordsLeft("a task like an earlier request that the voice said in other words", async () => {
+      server.userSays("Could you shoot Anna the bill?");
+      await handedOver(invoice);
+      server.userSays("Send the report to Anna.");
+    }),
+    "Send the report to Anna.",
+  );
+  assert.equal(
+    await wordsLeft("a late transcript with a new task in Chinese", async () => {
+      await handedOver("把发票发给安娜");
+      server.userSays("把发票发给安娜，再打电话给汤姆");
+    }),
+    "再打电话给汤姆",
+  );
+  assert.equal(
+    await wordsLeft("a part of an earlier request with another meaning", async () => {
+      await handedOver("Don't call Tom.");
+      server.userSays("Call Tom.");
+    }),
+    "Call Tom.",
+  );
+  assert.equal(
+    await wordsLeft("the opposite in the same open line", async () => {
+      const sent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+      server.userSays("Could you give Tom a ring?", false);
+      server.handoff("open-line", "Call Tom.");
+      await sent;
+      await setImmediate();
+      server.userSays(" Don't call Tom, call Anna.", false);
+    }),
+    "Don't call Tom, call Anna.",
+  );
+  assert.equal(
+    await wordsLeft("a Hindi name that differs in its vowel signs", async () => {
+      await handedOver("राम को बुलाओ");
+      server.userSays("रीमा को बुलाओ और टॉम को ईमेल करो");
+    }),
+    "रीमा को बुलाओ और टॉम को ईमेल करो",
+  );
+  assert.equal(
+    await wordsLeft("two requests before their transcript", async () => {
+      await handedOver(invoice);
+      await handedOver("Call Tom.");
+      server.userSays("Send the invoice to Anna. Call Tom.");
+      server.userSays("Fix the pricing page.");
+    }),
+    "Fix the pricing page.",
+  );
+  assert.equal(
+    await wordsLeft("a new task after a request with no transcript", async () => {
+      await handedOver("Book a table for two tomorrow.");
+      server.userSays("Fix the pricing page.");
+    }),
+    "Fix the pricing page.",
+  );
+  assert.equal(
+    await wordsLeft("a late transcript in a long call", async () => {
+      await handedOver("Book a table for two tomorrow.");
+      server.userSays("Book a table for two tomorrow.");
+      for (let line = 1; line <= 12; line += 1) {
+        server.voiceSays("Mm-hm.");
+        server.userSays(`Task number ${line}.`);
+      }
+    }),
+    Array.from({ length: 12 }, (_, line) => `Task number ${line + 1}.`).join(" "),
+  );
+  const longCall = await wordsLeft("a call of 60 lines", () => {
+    for (let line = 1; line <= 30; line += 1) {
+      server.userSays(`Task number ${line}.`);
+      server.voiceSays("Mm-hm.");
+    }
+  });
+  assert.equal(longCall, Array.from({ length: 30 }, (_, line) => `Task number ${line + 1}.`).join(" "));
+  const longTask = `Rewrite the report ${"with every detail ".repeat(70)}today.`;
+  assert.equal(
+    await wordsLeft("a line that is too long for the prompt", async () => {
+      server.userSays(longTask);
+      server.voiceSays("Sure, I will pass that on.");
+      await request("after-long-line", "What time is it?");
+    }),
+    longTask,
+  );
+  const masked = await wordsLeft("a saved secret", () => server.userSays("Use private-value for the login."));
+  assert.ok(!masked.includes("private-value"), masked);
+
   for (const { message, shown } of START_ERRORS) {
     const text = await startErrorText(message);
     assert.equal(text, shown);
@@ -1109,6 +1309,7 @@ const report = {
   spoken: server.spoken,
   cardsSpoken,
   updateCases,
+  unsentCases: Object.fromEntries(Object.entries(unsentCases).map(([name, words]) => [name, words.slice(0, 200)])),
   summaries: summaries.length,
   stopped: !server.running,
   routes: routes.map(({ provider, model }) => ({ provider, model })),

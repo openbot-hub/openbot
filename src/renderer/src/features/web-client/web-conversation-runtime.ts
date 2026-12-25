@@ -620,6 +620,10 @@ export function createWebConversationRuntime(
         return undefined;
       return webLiveVoicePort(
         adminRequest,
+        () => {
+          const server = hostId();
+          return () => remote.followUpRequest?.(server, LIVE_VOICE_CAPABILITY);
+        },
         onHostEvent,
         () => (hasCapability(LIVE_VOICE_MODEL_CAPABILITY) ? webLiveModel() : null),
         () => hasCapability(LIVE_VOICE_LANGUAGES_CAPABILITY),

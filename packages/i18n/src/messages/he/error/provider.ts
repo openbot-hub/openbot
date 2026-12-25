@@ -298,6 +298,10 @@ export const messages = {
     "OpenCode לא מצליח להגיע לשירות המקומי שלו במחשב שבו הוא פועל. חומת אש, אפליקציית אבטחה או אפליקציית פרוקסי או VPN עלולות לחסום אותו. יש לאשר את OpenCode באפליקציה הזו ולנסות שוב.",
   "error.provider.opencodeRateLimited":
     "ספק המודלים דחה את הבקשה בגלל מגבלת הקצב שלו. יש להמתין כמה דקות או לבחור מודל אחר, ואז לנסות שוב.\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "ספק המודלים דחה את הבקשה בגלל מגבלת הקצב שלו. הוא יקבל בקשות שוב בעוד כ-{minutes} דק׳. יש להמתין או לבחור מודל אחר, ואז לנסות שוב.\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "ספק המודלים דחה את הבקשה בגלל מגבלת הקצב שלו. הוא יקבל בקשות שוב בעוד כ-{hours} שע׳. יש להמתין או לבחור מודל אחר, ואז לנסות שוב.\n{detail}",
   "error.provider.opencodeBilling":
     "ספק המודלים דחה את הבקשה בגלל החיוב בחשבון. המתנה לא תפתור זאת. יש להוסיף אמצעי תשלום או כספים בחשבון הספק, או לבחור מודל אחר.\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -740,6 +744,10 @@ export const messages = {
     "במחשב הזה אין אחסון מאובטח, ולכן לא ניתן לשמור ערכי סביבה. יש להסיר אותם ולנסות שוב.",
   "error.provider.customAgentNotSaved": "הסוכן המותאם הזה לא נשמר. יש לרענן את הרשימה ולנסות שוב.",
   "error.provider.customAgentWorkspaceOnly": "{reason}. מצב סביבת עבודה בלבד חוסם זאת. אפשר לנסות גישה מלאה.",
+  "error.provider.qoderSessionFolder":
+    "המצב ״סביבת עבודה בלבד״ מנע מ־Qoder לשמור את השיחה. בהגדרות סוכן > תיקיות > הוספת תיקייה… יש לבחור או להזין רק את ״~/{home}/projects/{folder}״. יש להשתמש בגישה מלאה רק אם סומכים על Qoder.",
+  "error.provider.qoderSessionBlocked":
+    "המצב ״סביבת עבודה בלבד״ מנע מ־Qoder לשמור את השיחה. בהגדרות סוכן > תיקיות > הוספת תיקייה… יש לבחור או להזין רק את התיקייה של הפרויקט הזה בתוך ״~/{home}/projects״. יש להשתמש בגישה מלאה רק אם סומכים על Qoder.",
   "error.provider.customAgentModelsNotListed": "{agent} לא הציג את המודלים שלו. {reason}",
   "error.provider.customAgentTooMany": "אפשר לשמור עד {count} סוכנים מותאמים.",
   "error.provider.customAgentEnvValueMissing": "יש להזין ערך עבור {name}.",
@@ -823,6 +831,8 @@ export const messages = {
   "error.provider.piWorkspaceOnlyBlocked":
     "Pi נעצר כי מצב סביבת עבודה בלבד חוסם קובץ שהוא משתמש בו. אפשר לנסות גישה מלאה.",
   "error.provider.piThreadStopped": "Pi נעצר באופן בלתי צפוי לפני שסיים את התור הזה. שלחו הודעה כדי להמשיך.",
+  "error.provider.piSummaryRefused":
+    "המודל לא הצליח לסכם את הצ'אט הזה, ולכן הצ'אט לא השתנה. בחרו מודל אחר בהגדרות הסוכן, או התחילו צ'אט חדש.",
   "error.provider.piModelInvalid": "יש לבחור מודל Pi שכולל את הספק שלו.",
   "error.provider.piNetwork":
     "OpenBot לא הצליח להתחבר לספק המודלים. יש לבדוק את חיבור הרשת של המחשב שמריץ את OpenBot ואז לנסות שוב.\n{detail}",

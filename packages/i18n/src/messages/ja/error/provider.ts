@@ -328,6 +328,10 @@ export const messages = {
     "OpenCode は、実行中のコンピューター上にある自身のローカルサービスに接続できません。ファイアウォール、セキュリティアプリ、プロキシや VPN のアプリがブロックしている可能性があります。そのアプリで OpenCode を許可してから、もう一度お試しください。",
   "error.provider.opencodeRateLimited":
     "モデルプロバイダーがレート制限のためリクエストを拒否しました。数分待つか別のモデルを選んでから、もう一度お試しください。\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "モデルプロバイダーがレート制限のためリクエストを拒否しました。約 {minutes} 分後にリクエストを再び受け付けます。待つか別のモデルを選んでから、もう一度お試しください。\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "モデルプロバイダーがレート制限のためリクエストを拒否しました。約 {hours} 時間後にリクエストを再び受け付けます。待つか別のモデルを選んでから、もう一度お試しください。\n{detail}",
   "error.provider.opencodeBilling":
     "モデルプロバイダーがアカウントの請求の問題のためリクエストを拒否しました。待っても解決しません。プロバイダーのアカウントに支払い方法または残高を追加するか、別のモデルを選んでください。\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -790,6 +794,10 @@ export const messages = {
     "このカスタムエージェントは保存されていません。一覧を更新して、もう一度お試しください。",
   "error.provider.customAgentWorkspaceOnly":
     "{reason}。「ワークスペースのみ」がこれをブロックしています。「フルアクセス」をお試しください。",
+  "error.provider.qoderSessionFolder":
+    "「ワークスペースのみ」の設定で、Qoder はこのチャットを保存できませんでした。「エージェントの設定」>「フォルダー」>「フォルダーを追加…」で、「~/{home}/projects/{folder}」だけを選択または入力してください。Qoder を信頼する場合に限り「フルアクセス」をお試しください。",
+  "error.provider.qoderSessionBlocked":
+    "「ワークスペースのみ」の設定で、Qoder はこのチャットを保存できませんでした。「エージェントの設定」>「フォルダー」>「フォルダーを追加…」で、「~/{home}/projects」にあるこのプロジェクトのフォルダーだけを選択または入力してください。Qoder を信頼する場合に限り「フルアクセス」をお試しください。",
   "error.provider.customAgentModelsNotListed": "{agent} がモデルを一覧表示しませんでした。{reason}",
   "error.provider.customAgentTooMany": "保存できるカスタムエージェントは最大 {count} 個です。",
   "error.provider.customAgentEnvValueMissing": "{name} の値を入力してください。",
@@ -891,6 +899,8 @@ export const messages = {
     "「ワークスペースのみ」が Pi の使うファイルをブロックしたため、Pi は停止しました。「フルアクセス」をお試しください。",
   "error.provider.piThreadStopped":
     "Pi がこのターンを終える前に予期せず停止しました。続けるにはメッセージを送信してください。",
+  "error.provider.piSummaryRefused":
+    "モデルがこのチャットを要約できなかったため、チャットは変更されていません。エージェントの設定で別のモデルを選ぶか、新しいチャットを始めてください。",
   "error.provider.piModelInvalid": "プロバイダーを含む Pi のモデルを選択してください。",
   "error.provider.piNetwork":
     "OpenBot がモデルプロバイダーに接続できませんでした。OpenBot を実行しているコンピューターのネットワーク接続を確認してから、もう一度お試しください。\n{detail}",

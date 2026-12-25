@@ -294,6 +294,7 @@ export interface AgentThreadViewProps {
   voice?: AgentThreadVoice | undefined;
   voiceCall?: AgentThreadVoiceCall | undefined;
   focusRequest?: number | undefined;
+  sending?: boolean | undefined;
   onSend: (text: string) => Promise<boolean>;
   onStop: () => void;
   onOpenLink: (url: string) => void;
@@ -385,7 +386,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     (props.task?.startedByAgentId ? t("chat.marker.unavailableAgent") : props.agent.name);
   const readOnly = createMemo(() => props.readOnly === true);
   const attention = children(() => !readOnly() && props.attention);
-  const [sending, setSending] = createSignal(false);
+  const [localSending, setSending] = createSignal(false);
+  const sending = () => localSending() || props.sending === true;
   const [addMenuOpen, setAddMenuOpen] = createSignal(false);
   const [skillPickerRequest, setSkillPickerRequest] = createSignal(0);
   const [selectionScope, setSelectionScope] = createSignal<HTMLElement>();
