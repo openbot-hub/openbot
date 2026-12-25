@@ -49,7 +49,11 @@ and state which default you set aside. Do not argue by citing this file.
   of an agent in the chat masks the values of its app servers (setting, header and address query
   values) only as whole tokens, not inside a word, an email address or a domain (`wholeTokenMask`).
   Logs, exports and the other send paths still mask them everywhere. Decided by the developer on
-  2026-12-16.
+  2026-12-16. The MCP tool `read_task_file` does not refuse a binary file (a file with a zero byte,
+  such as an archive) for text that looks like an email address (`fileTextContainsSecret`). It still
+  refuses a file with a saved secret, a known key format, a labeled password or a web address with a
+  user name or token before its host, and a text file with an email address. Decided by the
+  automation under the maintainer's delegation of 2026-12-21 (#37899).
 - **Keep PolyForm Noncommercial 1.0.0.** Do not add incompatible dependencies or relicense files.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md#security-sensitive-changes) when a change touches the trust

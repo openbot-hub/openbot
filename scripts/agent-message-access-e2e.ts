@@ -1551,6 +1551,18 @@ try {
       ownerAgentId: reviewer.id,
     }),
   );
+  const archiveBytes = (text: string) => Buffer.concat([Buffer.from("PK\u0003\u0004\u0000\u0000"), Buffer.from(text)]);
+  const replyFiles = [generated];
+  for (const [name, mimeType, bytes] of [
+    ["icons.zip", "application/zip", archiveBytes("icons/logo@2x.png")],
+    ["known-key.zip", "application/zip", archiveBytes("config.txt sk-ant-abcdefgh12345678")],
+    ["saved-value.zip", "application/zip", archiveBytes("config.txt saved-archive-value-37899")],
+    ["contact.txt", "text/plain", Buffer.from("Write to owner@example.com")],
+  ] as const) {
+    replyFiles.push(
+      await runCauseEffect(mailbox.storeGeneratedAttachment({ bytes, name, mimeType, ownerAgentId: reviewer.id })),
+    );
+  }
   const revokedReceipt = await checkOpenBotMcp(
     join(userData, "mcp"),
     reviewer.id,
@@ -1560,7 +1572,7 @@ try {
       agents,
       actions: () => actionFixture(agents, tables),
       savePeer: (input) => agents.saveMcpServer(input),
-      files: () => [generated],
+      files: () => replyFiles,
       cost: () => 0.5,
       mailbox,
       turnAnswer: (agentId, turnId) =>

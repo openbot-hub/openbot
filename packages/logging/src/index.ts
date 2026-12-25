@@ -194,6 +194,14 @@ export function containsSecret(value: string): boolean {
   return redact(value, true, "keep") !== value;
 }
 
+const BINARY_BYTE = "\u0000";
+const WEB_ADDRESS_USER = /https?:(?:\\?\/){2}[^\s/?#@"'<>]{1,256}@/iu;
+
+export function fileTextContainsSecret(text: string): boolean {
+  if (!text.includes(BINARY_BYTE)) return containsSecret(text);
+  return WEB_ADDRESS_USER.test(text) || redact(text, false, "keep") !== text;
+}
+
 export function containsSecretBesidesSavedValues(value: string): boolean {
   const pattern = registeredSecretPattern;
   registeredSecretPattern = null;

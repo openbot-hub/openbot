@@ -3,6 +3,7 @@ import {
   containsSecret,
   containsSecretBesidesSavedValues,
   createOpenBotLogger,
+  fileTextContainsSecret,
   type LogValue,
   redactPostText,
   redactSecrets,
@@ -678,6 +679,42 @@ describe("redactTextKeepingUnscanned", () => {
       expect(redactTextKeepingUnscanned(`${list}\nkey Zq7-saved-value-91xk`)).toBe(`${list}\nkey [redacted]`);
     } finally {
       replaceSecretValueGroup("test-kept-unscanned", []);
+    }
+  });
+});
+
+describe("fileTextContainsSecret", () => {
+  const archive = (text: string) => `PK\u0003\u0004\u0000\u0000${text}\ufffd\u0000`;
+
+  it("does not read an email address in a binary file as a secret", () => {
+    expect(fileTextContainsSecret(archive("icons/logo@2x.png"))).toBe(false);
+    expect(containsSecret(archive("icons/logo@2x.png"))).toBe(true);
+    expect(redactText(archive("owner@example.com"))).toContain("[redacted-email]");
+  });
+
+  it("finds a token before the host of a web address in a binary file", () => {
+    expect(fileTextContainsSecret(archive("url = https://0123456789abcdef0123@github.com/acme/app"))).toBe(true);
+    expect(fileTextContainsSecret(archive('{"url":"https:\\/\\/0123456789abcdef0123@github.com\\/acme"}'))).toBe(true);
+    expect(fileTextContainsSecret(archive("url = https://github.com/acme/app icons/logo@2x.png"))).toBe(false);
+  });
+
+  it("finds an email address in a text file", () => {
+    expect(fileTextContainsSecret("mail owner@example.com")).toBe(true);
+    expect(fileTextContainsSecret("Quarter summary")).toBe(false);
+  });
+
+  it("finds a saved secret, a known key format and a labeled password in a binary file", () => {
+    registerSecretValue("saved-archive-secret-value");
+    for (const secret of [
+      "saved-archive-secret-value",
+      "sk-ant-abcdefgh12345678",
+      "password=hunter2-real",
+      '{"apiKey":"abcdef123456"}',
+      "-----BEGIN PRIVATE KEY-----\nQUJDREVGR0hJSktMTU5PUA==\n-----END PRIVATE KEY-----",
+    ]) {
+      expect(fileTextContainsSecret(archive(`config.txt ${secret} `))).toBe(true);
+      expect(redactText(archive(`config.txt ${secret} `))).not.toContain(secret);
+      expect(redactSecrets(archive(`config.txt ${secret} `))).not.toContain(secret);
     }
   });
 });

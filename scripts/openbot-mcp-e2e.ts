@@ -451,6 +451,30 @@ export async function checkOpenBotMcp(
       bytes.startsWith("iVBORw0K") &&
         (await call("read_task_file", { receipt: attachmentReceipt, fileId: "another" }, reviewer)).isError === true,
     );
+    const listedFiles = z
+      .object({ files: z.array(z.object({ id: z.string(), name: z.string() })) })
+      .parse(complete.structuredContent).files;
+    const readListed = (name: string) => {
+      const entry = listedFiles.find((candidate) => candidate.name === name);
+      assert.ok(entry, `Missing listed file ${name}`);
+      return call("read_task_file", { receipt: attachmentReceipt, fileId: entry.id }, reviewer);
+    };
+    const archive = await readListed("icons.zip");
+    pass(
+      "An archive with a file name that looks like an email address downloads",
+      !archive.isError &&
+        Buffer.from(z.object({ data: z.base64() }).parse(archive.structuredContent).data, "base64").includes(
+          "icons/logo@2x.png",
+        ),
+    );
+    registerSecretValue("saved-archive-value-37899");
+    for (const name of ["known-key.zip", "saved-value.zip", "contact.txt"]) {
+      const response = await readListed(name);
+      pass(
+        `The app refuses ${name} and says that its content is sensitive`,
+        response.isError === true && JSON.stringify(response.content).includes("sensitive_attachment"),
+      );
+    }
     const notification = await fetch(url, {
       method: "POST",
       headers: {

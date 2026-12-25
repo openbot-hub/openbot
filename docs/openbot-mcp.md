@@ -180,6 +180,11 @@ With file access, add `files` to a task message. Each object has `name`, `mimeTy
 Named tools use `ask_<name>_<hash>` and accept the same message fields as `start_task` without
 `agentId`. Use `tools/list` to discover the exact schemas.
 
+`read_task_file` returns `sensitive_attachment` when the file seems to contain a saved secret, a key,
+a password or an email address. In a file with a zero byte, such as a ZIP archive, the check does not
+look for email addresses: file names such as `logo@2x.png` and compressed bytes look like them. The
+check does not unpack archives.
+
 Keep each `taskRef` and `receipt`. Call `wait_for_task` with an MCP progress token to receive a
 progress notification and the result. Repeat the wait if the state is still `queued`,
 `starting` or `running`. For `waiting_for_person`, open the task in OpenBot. The final states

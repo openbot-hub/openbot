@@ -4,7 +4,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentSummary, AttachmentSummary, McpServerConfig, QueueDelivery } from "@openbot/contracts/ipc";
 import type { McpLinkIssue } from "@openbot/contracts/openbot-mcp";
-import { containsSecret, redactText, toLogValue } from "@openbot/logging";
+import { containsSecret, fileTextContainsSecret, redactText, toLogValue } from "@openbot/logging";
 import { Effect, Result } from "effect";
 import { z } from "zod";
 import { type McpTaskGrant, permitsMcpTasks } from "../backend/agent/mcp-task-access";
@@ -491,7 +491,8 @@ export class OpenBotMcpTools {
       server.registerTool(
         "read_task_file",
         {
-          description: "Read a completed reply attachment as base64. Maximum 4 MiB.",
+          description:
+            "Read a completed reply attachment as base64. Maximum 4 MiB. sensitive_attachment means that the file seems to contain a password, a key or an email address.",
           inputSchema: z.strictObject({ receipt: id, fileId: id }),
           annotations: readOnly,
         },
@@ -504,21 +505,24 @@ export class OpenBotMcpTools {
               if (!output || output.size > 4194304) return refused("not_found");
               const source = yield* mailbox.resolveAttachment(output.id);
               if (!source) return refused("not_found");
-              const data = yield* mcpCall(async () => {
+              const bytes = yield* mcpCall(async () => {
                 const handle = await open(source.path, "r");
                 try {
                   if ((await handle.stat()).size !== output.size) return null;
-                  const bytes = Buffer.alloc(output.size);
-                  const read = await handle.read(bytes);
-                  if (read.bytesRead !== bytes.length || containsSecret(bytes.toString("utf8"))) return null;
-                  return bytes.toString("base64");
+                  const content = Buffer.alloc(output.size);
+                  const read = await handle.read(content);
+                  return read.bytesRead === content.length ? content : null;
                 } finally {
                   await handle.close();
                 }
               });
-              return data === null
-                ? refused("file_unavailable")
-                : result({ name: redactText(output.name), mimeType: output.mimeType, data });
+              if (!bytes) return refused("file_unavailable");
+              if (fileTextContainsSecret(bytes.toString("utf8"))) return refused("sensitive_attachment");
+              return result({
+                name: redactText(output.name),
+                mimeType: output.mimeType,
+                data: bytes.toString("base64"),
+              });
             }),
           ),
       );
