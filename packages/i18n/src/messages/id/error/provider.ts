@@ -369,6 +369,8 @@ export const messages = {
     "Penyedia model memblokir pesan ini karena aturan keamanannya. Kirim ulang permintaan dengan kata-kata lain. Jika pesan berikutnya juga diblokir, mulai obrolan baru atau pilih model lain.",
   "error.provider.opencodeNetwork":
     "OpenCode gagal terhubung ke penyedia model. Periksa koneksi jaringan komputer yang menjalankan OpenBot, lalu coba lagi.\n{detail}",
+  "error.provider.opencodeConnectionClosed":
+    "Penyedia model menutup koneksi sebelum menjawab. Ini lebih sering terjadi di obrolan yang sangat panjang. Tunggu beberapa menit, lalu kirim ulang pesan Anda. Jika gagal lagi, mulai obrolan baru atau tambahkan model cadangan di pengaturan agen.\n{detail}",
   "error.provider.codexStateBusy":
     "ChatGPT masih menyiapkan riwayat lokalnya setelah sebelumnya dimulai. Tunggu beberapa menit, lalu coba lagi.",
   "error.provider.codexWorkspaceMissing":
