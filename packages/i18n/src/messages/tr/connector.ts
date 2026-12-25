@@ -23,10 +23,7 @@ export const messages = {
   "connector.github.repositoriesLoading": "GitHub'daki depolar okunuyor",
   "connector.github.repositoriesFailed": "OpenBot, depoları GitHub'dan okuyamadı.",
   "connector.github.noRepositories": "OpenBot GitHub Uygulaması henüz hiçbir depoya kurulu değil.",
-  "connector.github.moreRepositories": {
-    one: "{count} depo daha var",
-    other: "{count} depo daha var",
-  },
+  "connector.github.moreRepositories": { one: "{count} depo daha var", other: "{count} depo daha var" },
   "connector.github.private": "Özel",
   "connector.github.disconnect": "Bağlantıyı kes",
   "connector.github.disconnectTitle": "GitHub bağlantısını kes",
@@ -40,10 +37,7 @@ export const messages = {
   "connector.github.statusConnecting": "Bağlantı kuruluyor",
   "connector.github.statusExpired": "Süresi bitti",
   "connector.github.accountTitle": "Hesap",
-  "connector.github.filterPlaceholder": {
-    one: "{count} depo içinde ara",
-    other: "{count} depo içinde ara",
-  },
+  "connector.github.filterPlaceholder": { one: "{count} depo içinde ara", other: "{count} depo içinde ara" },
   "connector.github.filterLabel": "Depoları süz",
   "connector.github.noMatch": "“{query}” ile eşleşen depo yok.",
   "connector.github.stepSignIn": "Oturum aç",
@@ -52,10 +46,7 @@ export const messages = {
   "connector.github.codeLabel": "Kod: {code}",
   "connector.github.failedTitle": "GitHub bağlanmadı",
   "connector.github.cancelConnecting": "GitHub bağlantısından vazgeç",
-  "connector.github.connectedSummary": {
-    one: "{count} depo",
-    other: "{count} depo",
-  },
+  "connector.github.connectedSummary": { one: "{count} depo", other: "{count} depo" },
   "connector.github.done": "Tamam",
   "connector.github.later": "Sonra",
   "connector.github.disconnectConfirmTitle": "GitHub bağlantısı koparılsın mı?",
@@ -91,7 +82,6 @@ export const messages = {
   "connector.slack.description":
     "Kişiler Slack'te @OpenBot'tan söz eder veya ona doğrudan mesaj gönderir. Slack Orchestrator doğru ajana sorar ve yanıtlar.",
   "connector.slack.statusConnected": "Bağlı",
-
   "connector.slack.statusAttention": "Dikkat gerekiyor",
   "connector.slack.summaryConnected": "{workspace} · Slack Orchestrator yanıtlıyor",
   "connector.slack.summaryNoAgent": "{workspace} · Henüz yanıtlayan ajan yok",
@@ -172,7 +162,6 @@ export const messages = {
     one: "{count} çalışma alanı · Slack Düzenleyicisi yanıtlıyor",
     other: "{count} çalışma alanı · Slack Düzenleyicisi yanıtlıyor",
   },
-
   "connector.discord.title": "Discord",
   "connector.discord.description":
     "Kullanıcılar bir Discord sunucusunun kanalında @OpenBot'tan bahseder. Discord Düzenleyicisi doğru ajana sorar ve yanıtlar.",
@@ -295,10 +284,7 @@ export const messages = {
     other: "{count} sohbet için işlem gerekiyor",
   },
   "connector.telegram.attentionDescription": "Aşağıdaki durum ne yapılması gerektiğini belirtir.",
-  "connector.telegram.noAgentTitle": {
-    one: "{count} sohbetin ajanı yok",
-    other: "{count} sohbetin ajanı yok",
-  },
+  "connector.telegram.noAgentTitle": { one: "{count} sohbetin ajanı yok", other: "{count} sohbetin ajanı yok" },
   "connector.telegram.connect": "Telegram'a bağlan",
   "connector.telegram.addAgent": "Ajan ekle",
   "connector.telegram.actionFailed": "Telegram değişikliği kabul etmedi",
@@ -393,10 +379,7 @@ export const messages = {
     other: "{count} numara için işlem gerekiyor",
   },
   "connector.whatsapp.attentionDescription": "Aşağıdaki durum ne yapılması gerektiğini belirtir.",
-  "connector.whatsapp.noAgentTitle": {
-    one: "{count} numaranın ajanı yok",
-    other: "{count} numaranın ajanı yok",
-  },
+  "connector.whatsapp.noAgentTitle": { one: "{count} numaranın ajanı yok", other: "{count} numaranın ajanı yok" },
   "connector.whatsapp.connect": "WhatsApp'ı bağla",
   "connector.whatsapp.addAgent": "Ajan ekle",
   "connector.whatsapp.actionFailed": "WhatsApp değişikliği kabul etmedi",
@@ -512,6 +495,44 @@ export const messages = {
     "Bu son numara olduğundan WhatsApp Düzenleyicisi ve konuşmaları OpenBot'tan silinir.",
   "connector.whatsapp.keep": "Bağlı tut",
   "connector.whatsapp.close": "Kapat",
+  "connector.whatsappAgent.description":
+    "Kendi WhatsApp sohbetinizde bir OpenBot ajanıyla konuşun. Gruplara mesaj gönderemez. WhatsApp, Ayarlar > Ajanlar bölümünde her ajana bir anahtar verir.",
+  "connector.whatsappAgent.descriptionHost":
+    "Kendi WhatsApp sohbetinizde bu sunucudaki bir ajanla konuşun. Gruplara mesaj gönderemez. WhatsApp, Ayarlar > Ajanlar bölümünde her ajana bir anahtar verir.",
+  "connector.whatsappAgent.summary": { one: "WhatsApp'ta {count} ajan", other: "WhatsApp'ta {count} ajan" },
+  "connector.whatsappAgent.attentionTitle": {
+    one: "{count} WhatsApp ajanı ilgi gerektiriyor",
+    other: "{count} WhatsApp ajanı ilgi gerektiriyor",
+  },
+  "connector.whatsappAgent.connect": "WhatsApp'ı bağla",
+  "connector.whatsappAgent.addKey": "Ajan ekle",
+  "connector.whatsappAgent.chatsTitle": "WhatsApp'taki ajanlar",
+  "connector.whatsappAgent.rowNote": "WhatsApp sohbetinizde {agent} yanıtlıyor.",
+  "connector.whatsappAgent.rowNoAgent":
+    "Bu sohbeti yanıtlayan bir OpenBot ajanı yok. Anahtarı bir ajanla yeniden bağlayın.",
+  "connector.whatsappAgent.helpInvalidKey":
+    "WhatsApp bu anahtarı artık kabul etmiyor. WhatsApp'ta yeni bir anahtar oluşturun, ardından yeniden bağlayın.",
+  "connector.whatsappAgent.helpError": "OpenBot, WhatsApp'a ulaşamıyor. Kısa süre içinde tekrar deneyecek.",
+  "connector.whatsappAgent.newKey": "Yeniden bağla",
+  "connector.whatsappAgent.dialogTitle": "Bir WhatsApp ajanı bağla",
+  "connector.whatsappAgent.dialogDescription":
+    "WhatsApp'ta bu ajana yalnızca siz yazabilirsiniz; ajan gruplara mesaj gönderemez. Mesajlar WhatsApp sunucularından geçer ve uçtan uca şifrelenmez.",
+  "connector.whatsappAgent.stepSettings": "Telefonunuzdaki WhatsApp'ta Ayarlar, ardından Ajanlar bölümünü açın",
+  "connector.whatsappAgent.stepAdd": "Ajan ekle'ye dokunun, bir ad yazın ve API anahtarını kopyalayın",
+  "connector.whatsappAgent.stepPaste": "Anahtarı buraya yapıştırın ve yanıt verecek ajanı seçin",
+  "connector.whatsappAgent.keyLabel": "API anahtarı",
+  "connector.whatsappAgent.keyInvalid": "WhatsApp'tan aldığınız tam anahtarı boşluk olmadan yapıştırın.",
+  "connector.whatsappAgent.agentLabel": "Yanıt veren ajan",
+  "connector.whatsappAgent.connectButton": "Bağla",
+  "connector.whatsappAgent.disconnectTitle": "{name} bağlantısı kesilsin mi?",
+  "connector.whatsappAgent.disconnectDescription":
+    "OpenBot anahtarı siler ve bu WhatsApp sohbetini okumayı durdurur. Ajanı WhatsApp'tan da kaldırmak için Ayarlar > Ajanlar bölümünden silin.",
+  "connector.whatsappAgent.disconnectEffect": "Artık WhatsApp'ta {name} ajanına yazamazsınız.",
+  "connector.whatsappAgent.disconnectKept": "Ajan ve konuşmaları OpenBot'ta kalır.",
+  "connector.whatsappAgent.legacyLabel": "Numarayı cihaz olarak bağla",
+  "connector.whatsappAgent.legacyDescription":
+    "Bunu gruplar için veya WhatsApp'ta Ajanlar seçeneği olmadığında kullanın. OpenBot bir WhatsApp numarasını bağlı cihaz olarak bağlar ve izin verdiğiniz kişiler ile gruplar ona yazabilir.",
+  "connector.whatsappAgent.linkNumberInstead": "Bunun yerine numara bağla",
   "connector.whatsapp.sendersTitle": "{number} için kimler yazabilir",
   "connector.whatsapp.sendersDescription": "Bu kişiler ve gruplar ajanlarınıza iş verebilir.",
   "connector.whatsapp.sendersEmpty": "Yalnızca siz yazabilirsiniz. Bir kişi veya grup ekleyin.",
@@ -589,10 +610,7 @@ export const messages = {
   "connector.onePassword.vaultDescription":
     "Ajanların bir girişle oturum açmasına izin vermek için girişi 1Password'de bu kasaya taşıyın. Durdurmak için kaldırın.",
   "connector.onePassword.loginsLoading": "Girişler 1Password'den okunuyor",
-  "connector.onePassword.loginCount": {
-    one: "{count} giriş",
-    other: "{count} giriş",
-  },
+  "connector.onePassword.loginCount": { one: "{count} giriş", other: "{count} giriş" },
   "connector.onePassword.disconnect": "Bağlantıyı kes",
   "connector.onePassword.disconnectTitle": "1Password bağlantısını kes",
   "connector.onePassword.disconnectSummary":

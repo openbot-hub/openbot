@@ -61,6 +61,7 @@ export const messages = {
   },
   "app.rail.creditsBuy": "Satın al",
   "app.rail.creditsAgents": "Ajanlar kredi kullanabilir",
+  "app.rail.creditsAgentsSaveFailed": "Ajanların kredi kullanımı değiştirilemedi.",
   "app.rail.creditsAsk": "Kredi gerektiğinde sor",
   "app.rail.creditsAskSaveFailed": "Kredi soruları değiştirilemedi.",
   "app.rail.creditsHere": "Burada {amount}",
@@ -254,10 +255,7 @@ export const messages = {
   "app.settingsPage.results": "Ayar arama sonuçları",
   "app.settingsPage.noResults": "Eşleşen ayar yok.",
   "app.settingsPage.marketplaceApps": "Bağlayıcılar ve MCP sunucuları",
-  "app.settingsPage.resultCount": {
-    one: "{count} eşleşen ayar.",
-    other: "{count} eşleşen ayar.",
-  },
+  "app.settingsPage.resultCount": { one: "{count} eşleşen ayar.", other: "{count} eşleşen ayar." },
   "app.standingApproval.description":
     "{name}, Tam erişime geçer. Çalıştığı bilgisayarda yeniden sormadan komut ve araç çalıştırır, dosyaları değiştirir, siteleri yayımlar, kendi dosya sistemi ve ağ erişimini genişletir. Bunu ajanın İzinler ayarlarından değiştirebilirsiniz.",
   "app.standingApproval.descriptionUnnamed":

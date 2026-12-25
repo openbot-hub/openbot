@@ -8,18 +8,9 @@ export const messages = {
   "provider.custom.description": "Size ait model uç noktası",
   "provider.custom.addLabel": "Kendi sağlayıcınızı ekleyin",
   "provider.custom.installLabel": "Özel sağlayıcı kur",
-  "provider.endpointCount": {
-    one: "1 adet uç nokta",
-    other: "{count} adet uç nokta",
-  },
-  "provider.customAgentCount": {
-    one: "1 adet özel ajan",
-    other: "{count} adet özel ajan",
-  },
-  "provider.manageEndpoints": {
-    one: "1 uç noktayı düzenle",
-    other: "{count} uç noktayı düzenle",
-  },
+  "provider.endpointCount": { one: "1 adet uç nokta", other: "{count} adet uç nokta" },
+  "provider.customAgentCount": { one: "1 adet özel ajan", other: "{count} adet özel ajan" },
+  "provider.manageEndpoints": { one: "1 uç noktayı düzenle", other: "{count} uç noktayı düzenle" },
   "provider.refresh": "Tazele",
   "provider.refreshLabel": "Sağlayıcıları tazele",
   "provider.refreshingLabel": "Sağlayıcılar kontrol ediliyor",
@@ -27,7 +18,6 @@ export const messages = {
   "provider.status.connecting": "Bağlantı kuruluyor",
   "provider.status.updateAvailable": "Güncelleme var",
   "provider.status.settingUp": "Kuruluyor",
-
   "provider.status.updateFailed": "Güncelleme başarısız",
   "provider.status.updateWaiting": "Bekliyor",
   "provider.status.setupFailed": "Kurulum başarısız",
@@ -39,7 +29,6 @@ export const messages = {
   "provider.status.updateRequired": "Güncelleme gerekiyor",
   "provider.status.unavailable": "Mevcut değil",
   "provider.status.checking": "Kontrol ediliyor",
-
   "provider.status.off": "Kapalı",
   "provider.gemini.hostSignIn":
     "Gemini'yi bağlamak için ana makinede OpenBot'u açın ve Sunucu ayarları > Sağlayıcılar bölümünde Bağlan'ı seçin. Google ile oturum açmak için o ana makinede bir tarayıcı gerekir. Uzaktan oturum açma desteklenmez.",
@@ -49,7 +38,6 @@ export const messages = {
   "provider.action.restart": "Baştan başlat",
   "provider.action.updateTo": "{version} sürümüne geç",
   "provider.action.checkForUpdates": "Güncelleme var mı bak",
-
   "provider.lastError": "Son hata: {detail}",
   "provider.action.copyDiagnostics": "Tanılamayı kopyala",
   "provider.action.cancelRestart": "Baştan başlatmayı iptal et",
@@ -83,7 +71,6 @@ export const messages = {
   "provider.aria.codeFallback": "{name} için kodla oturum aç",
   "provider.aria.addressFallback": "{name} için oturum açma adresini yapıştır",
   "provider.aria.moreActions": "{name} için diğer işlemler",
-
   "provider.aria.use": "OpenBot'ta {name} kullan",
   "provider.use.inUseOne":
     "{agent}, {name} kullanıyor. Bu ajanın modelini değiştirin, ardından {name} sağlayıcısını kapatın.",
@@ -140,7 +127,6 @@ export const messages = {
   "provider.picker.providers": "Model sağlayıcılar",
   "provider.picker.downloading": "İndiriliyor %{percent}",
   "provider.picker.unavailable": "{name} şu an kullanılamıyor.",
-
   "provider.picker.updateToUse": "{name} kullanmak için OpenBot'u güncelleyin",
   "provider.picker.models": "{name} model listesi",
   "provider.picker.addProvider": "Sağlayıcı ekleyin",
@@ -201,7 +187,6 @@ export const messages = {
   "provider.effort.max": "En yüksek",
   "provider.effort.ultra": "Ultra",
   "provider.effort.persistent": "Kalıcı",
-
   "provider.museKey.title": "Muse Code için Meta API anahtarı",
   "provider.museKey.description":
     "Ana makineye bir Meta API anahtarı kaydedin veya oturum açmak için Muse Code CLI'yi kullanın.",
@@ -216,6 +201,12 @@ export const messages = {
   "provider.claudeKey.description":
     'Ana bilgisayara bir Anthropic API anahtarı kaydedin. Anthropic her isteği Claude planınıza değil, anahtarın API kredisine faturalar. Bir ajan için kullanmak üzere ajanın model menüsünde "API anahtarı" hesabını seçin. Claude\'da hiç oturum açmadıysanız veya bağlantısını keserseniz tüm ajanlar anahtarı kullanır. Claude oturumunuzun süresi dolarsa o hesaptaki ajanlar, yeniden oturum açana kadar durur.',
   "provider.claudeKey.label": "Anthropic API anahtarı",
+  "provider.codexKey.title": "OpenAI API anahtarıyla oturum aç",
+  "provider.codexKey.description":
+    "Codex anahtarı bu bilgisayara kaydeder. OpenAI her isteği ChatGPT planınıza değil, anahtara faturalandırır. Planı yeniden kullanmak için hesabın bağlantısını kesin ve ChatGPT'yi bağlayın.",
+  "provider.codexKey.descriptionHost":
+    "Codex anahtarı ana makineye kaydeder. OpenAI her isteği ChatGPT planınıza değil, anahtara faturalandırır. Planı yeniden kullanmak için hesabın bağlantısını kesin ve ChatGPT'yi bağlayın.",
+  "provider.codexKey.label": "OpenAI API anahtarı",
   "provider.codexAccountKey.description":
     "Codex anahtarı yalnızca bu hesap için bu bilgisayara kaydeder. OpenAI her isteği bir ChatGPT planına değil, anahtara faturalandırır. Diğer hesaplarınız değişmez.",
   "provider.codexAccountKey.descriptionHost":
@@ -318,10 +309,36 @@ export const messages = {
   "provider.account.poolChip": "Havuz",
   "provider.account.poolCount": "{accounts} havuzu",
   "provider.account.poolInUse": "{pool} · {name} kullanımda",
+  "provider.settings.connected": "Bağlı",
+  "provider.settings.other": "Diğer sağlayıcılar",
+  "provider.settings.search": "Sağlayıcı ara",
+  "provider.settings.open": "{name} aç",
+  "provider.settings.noneConnected": "Bağlı sağlayıcı yok.",
+  "provider.settings.noMatch": '"{query}" ile eşleşen sağlayıcı yok.',
+  "provider.settings.noConnectedMatch": '"{query}" ile eşleşen bağlı sağlayıcı yok.',
+  "provider.settings.defaultHint": "Yeni ajanlar bu sağlayıcıyla başlar.",
   "provider.settings.defaultModel": "Varsayılan model",
   "provider.settings.defaultModelHint": "Yeni ajanlar bu modelle başlar.",
   "provider.settings.useRecommended": "Önerileni kullan",
+  "provider.settings.accountsWaiting": {
+    one: "{accounts} · {count} hesapta oturum açma gerekli",
+    other: "{accounts} · {count} hesapta oturum açma gerekli",
+  },
+  "provider.settings.badge.signIn": "Oturum aç",
+  "provider.settings.badge.error": "Hata",
+  "provider.settings.status.needsSignIn": "Oturum açma gerekli",
+  "provider.settings.status.error": "Hata",
+  "provider.settings.unused": "Hiçbir ajan kullanmıyor",
+  "provider.settings.usedByCount": { one: "1 ajan kullanıyor", other: "{count} ajan kullanıyor" },
+  "provider.settings.defaultSubtitle": "Yeni ajanlar için varsayılan · {use}",
+  "provider.settings.accounts": "Hesaplar",
+  "provider.settings.accountsDescription": "{count} / {max}. Her ajan bir hesap kullanır.",
   "provider.settings.accountsPooledDescription": "{count}/{max}. Ajanlar bu hesapları paylaşır.",
+  "provider.settings.accountBlocked": "Yeniden oturum açana kadar {agents} çalışamaz.",
+  "provider.settings.removeTitle": "{name} kaldırılsın mı?",
+  "provider.settings.removeMoves": "{agents} artık {name} kullanacak.",
+  "provider.settings.removeUnused": "Hiçbir ajan bu hesabı kullanmıyor.",
+  "provider.settings.removeCredentials": "OpenBot, bu hesabın oturum açma bilgilerini bu bilgisayardan siler.",
   "provider.settings.disconnectTitle": "{name} bağlantısı kesilsin mi?",
   "provider.settings.disconnectOthers": "Diğer {provider} hesapları, {provider} yeniden bağlanana kadar bekler.",
   "provider.settings.disconnectBackup":
@@ -329,13 +346,34 @@ export const messages = {
   "provider.settings.disconnectLocal":
     "OpenBot bu bilgisayarda {provider} oturumunu kapatır. Terminalinizdeki {provider} CLI oturumu da kapanır.",
   "provider.settings.disconnectHost": "OpenBot sunucuda {provider} oturumunu kapatır.",
+  "provider.settings.usageLow": "{percent} kaldı · {window}",
+  "provider.settings.usageOf": "{name} kullanımı",
+  "provider.settings.signIn": "Oturum açma",
+  "provider.settings.apiKey": "API anahtarı",
+  "provider.settings.keySaved": "Anahtar kaydedildi",
+  "provider.settings.noKey": "Anahtar yok",
+  "provider.settings.keyOptional": "İsteğe bağlı. Anahtar, ücretli modelleri ekler.",
+  "provider.settings.keyAlternative": "Veya bir {name} API anahtarı yapıştırın.",
+  "provider.settings.geminiKeyInUse":
+    "Gemini, Google AI planınızı değil bu anahtarı kullanır. Planın kullanımı gösterilmez.",
   "provider.settings.geminiKeyReplacesAccount":
     "Google oturumu yerine kayıtlı bir Gemini API anahtarı kullanılıyor. Bir Google planını ve modellerini kullanmak için anahtarı kaldır.",
+  "provider.settings.claudeKeyInUse":
+    "Anthropic, Claude planınızı değil anahtarın API kredisini faturalandırır. Bir ajanın model menüsünden API anahtarı hesabını seçin. Claude'da hiç oturum açmadıysanız veya bağlantısını keserseniz tüm ajanlar bu anahtarı kullanır. Claude oturumunuzun süresi dolarsa, o hesaptaki ajanlar yeniden oturum açana kadar durur.",
+  "provider.settings.codexKeyInUse":
+    "ChatGPT, ChatGPT planınızı değil bu anahtarı kullanır. OpenAI her isteği anahtara faturalandırır. Planın kullanımı gösterilmez.",
+  "provider.settings.codexKeyAlternative":
+    "Veya bir OpenAI API anahtarıyla oturum açın. OpenAI her isteği anahtara faturalandırır.",
   "provider.settings.claudeKeyAlternative":
     "Ya da bir Anthropic API anahtarı kullanın. Claude planı olmadan çalışır. Anthropic her isteği anahtara faturalandırır.",
   "provider.settings.claudePlanHint": "Claude girişi için Claude Code içeren bir Claude planı gerekir.",
   "provider.settings.museKeyInUse":
     "Muse Code oturum açmanızı değil, bu anahtarı kullanır. Oturum açmanızı kullanmak için anahtarı kaldırın.",
+  "provider.settings.addKey": "Anahtar ekle",
+  "provider.settings.changeKey": "Anahtarı değiştir",
+  "provider.settings.runtime": "Çalışma zamanı",
+  "provider.settings.version": "Sürüm",
+  "provider.settings.versionAvailable": "{installed} · {available} mevcut",
   "provider.settings.versionInstalledByUser": "{version} · senin yüklediğin",
   "provider.settings.versionDownloaded": "{version} · OpenBot tarafından indirildi",
   "provider.settings.otherVersionInstalledByUser": "Kullanılmıyor: {version} · senin yüklediğin",
@@ -344,6 +382,9 @@ export const messages = {
     "Bazı modeller bu sürümde olmayan bir bileşene ihtiyaç duyar. Bunları kullanmak için OpenBot sürümünü indir.",
   "provider.settings.useInstalledVersion": "Yüklü sürümü kullan",
   "provider.settings.useDownloadedVersion": "OpenBot sürümünü kullan",
+  "provider.settings.update": "Güncelle",
+  "provider.settings.downloadLabel": "{name} indirmesi",
+  "provider.settings.diagnostics": "Tanılama",
   "provider.settings.cache": "Önbellek",
   "provider.settings.promptCache": "İstem önbelleği",
   "provider.settings.promptCacheDescription":
@@ -417,11 +458,21 @@ export const messages = {
   "provider.settings.modelShow": "{name} ({id}) modelini model seçicide göster",
   "provider.settings.modelsNoMatch": "Aramanızla eşleşen model yok.",
   "provider.settings.modelsLoadFailed": "Bu sunucunun modelleri yüklenemedi.",
+  "provider.settings.use": "Kullan",
+  "provider.settings.defaultForNew": "Yeni ajanlar için varsayılan",
+  "provider.settings.startsWith": "Yeni ajanlar {name} ile başlar.",
+  "provider.settings.connectFirst": "Önce {name} bağlantısını kurun.",
+  "provider.settings.turnOnFirst": "Önce {name} sağlayıcısını açın.",
+  "provider.settings.makeDefault": "Varsayılan yap",
+  "provider.settings.useTitle": "{name} kullan",
   "provider.settings.deleteTitle": "{name} sil",
   "provider.settings.deleteOn":
     "{name} kapatılır ve OpenBot'un indirdiği CLI silinir. Hesaplar, oturumlar ve ajanlar kalır.",
   "provider.settings.deleteOff": "OpenBot'un indirdiği CLI silinir ({size}). Hesaplar, oturumlar ve ajanlar kalır.",
   "provider.settings.removeDownloadFailed": "İndirme kaldırılamadı.",
+  "provider.settings.endpoints": "Uç noktalar",
+  "provider.settings.noEndpoints": "Uç nokta yok.",
+  "provider.settings.endpointModels": { one: "{url} · 1 model", other: "{url} · {count} model" },
   "provider.settings.disconnectLocalOnly":
     "OpenBot bu bilgisayarda {provider} oturumunu kapatır. Terminalindeki {provider} CLI kendi oturumunu korur.",
   "provider.settings.updateAll": "Tümünü güncelle",

@@ -21,7 +21,6 @@ export const messages = {
   "marketplace.kinds": "Pazar yeri içerik türleri",
   "marketplace.tab.agents": "Ajan listesi",
   "marketplace.tab.skills": "Beceri listesi",
-
   "marketplace.description.apps": "Ajanlarınızın çalıştığı araçları ve hizmetleri bağlayın.",
   "marketplace.description.agents": "Kendi talimatları ve becerileri olan hazır ajanlar.",
   "marketplace.description.skills": "Bir ajana görev veya araç öğreten talimatlar.",
@@ -30,7 +29,6 @@ export const messages = {
   "marketplace.agents.skills": "Becerileri",
   "marketplace.agents.routines": "Rutinleri",
   "marketplace.agents.routineInactive": "Etkin değil",
-
   "marketplace.agents.by": "{name} tarafından",
   "marketplace.agents.routineCount": { one: "{count} rutin", other: "{count} rutin" },
   "marketplace.agents.yours": "Ajanlarınız",
@@ -55,25 +53,13 @@ export const messages = {
   "marketplace.crumbs.label": "Bulunduğunuz yer",
   "marketplace.search.label": "Pazar yerinde ara",
   "marketplace.search.placeholder": "Ara…",
-  "marketplace.installs": {
-    one: "{installs} kurulum",
-    other: "{installs} kurulum",
-  },
+  "marketplace.installs": { one: "{installs} kurulum", other: "{installs} kurulum" },
   "marketplace.filter.clear": "Filtreleri kaldır",
   "marketplace.noMatch.apps": "Aramanıza uyan uygulama bulunamadı.",
   "marketplace.noMatch.filters": "Filtrelerle eşleşen bir şey yok.",
-  "marketplace.noMatch.showAgents": {
-    one: "{count} ajanı listele",
-    other: "{count} ajanı listele",
-  },
-  "marketplace.noMatch.showApps": {
-    one: "{count} uygulamayı listele",
-    other: "{count} uygulamayı listele",
-  },
-  "marketplace.noMatch.showSkills": {
-    one: "{count} beceriyi listele",
-    other: "{count} beceriyi listele",
-  },
+  "marketplace.noMatch.showAgents": { one: "{count} ajanı listele", other: "{count} ajanı listele" },
+  "marketplace.noMatch.showApps": { one: "{count} uygulamayı listele", other: "{count} uygulamayı listele" },
+  "marketplace.noMatch.showSkills": { one: "{count} beceriyi listele", other: "{count} beceriyi listele" },
   "marketplace.empty.agents": "Pazar yerinde henüz ajan yok.",
   "marketplace.empty.apps": "Pazar yerinde henüz uygulama yok.",
   "marketplace.empty.skills": "Pazar yerinde henüz beceri yok.",
@@ -83,15 +69,29 @@ export const messages = {
   "marketplace.properties.updated": "Güncellenme",
   "marketplace.properties.installs": "Kurulumlar",
   "marketplace.agent.add": "Ekle",
-
   "marketplace.agent.addNamed": "Ekle: {name}",
   "marketplace.agent.addAgent": "Ajanı ekle",
   "marketplace.agent.added": "Eklenmiş",
   "marketplace.agent.updateAvailable": "Güncelleme var",
   "marketplace.agent.update": "Yenile",
   "marketplace.agent.openChat": "Sohbete git",
+  "marketplace.agentUpdate.title": "{name} güncellensin mi?",
+  "marketplace.agentUpdate.body": {
+    one: "{count} beceride yerel değişiklikler var. Değiştir'i seçmediğiniz sürece olduğu gibi kalır.",
+    other: "{count} beceride yerel değişiklikler var. Değiştir'i seçmediğiniz sürece oldukları gibi kalırlar.",
+  },
+  "marketplace.agentUpdate.listLabel": "Yerel değişiklik içeren beceriler",
+  "marketplace.agentUpdate.keep": "Değişiklikleriniz korunur",
+  "marketplace.agentUpdate.lost": "Değişiklikleriniz kaybolur",
+  "marketplace.agentUpdate.choiceLabel": "{name} korunsun mu değiştirilsin mi",
+  "marketplace.agentUpdate.keepOption": "Koru",
+  "marketplace.agentUpdate.replace": "Değiştir",
+  "marketplace.agentUpdate.others": {
+    one: "Diğer {count} beceri de güncellenir.",
+    other: "Diğer {count} beceri de güncellenir.",
+  },
+  "marketplace.agentUpdate.confirm": "Ajanı güncelle",
   "marketplace.app.connect": "Bağlantı kur",
-
   "marketplace.app.reconnect": "Yeniden bağlan",
   "marketplace.app.connectNamed": "{name} bağla",
   "marketplace.app.reconnectNamed": "{name} yeniden bağla",
@@ -215,7 +215,6 @@ export const messages = {
   "marketplace.app.signInTitle": "{name} hesabında yeniden oturum açın",
   "marketplace.app.signInDescription":
     "{name}, kayıtlı oturum açma bilgisini reddetti. Yeniden oturum açana kadar ajanlarınız bunu kullanamaz.",
-
   "marketplace.plugin.aave.tagline": "Aave verileri ve işlemleri",
   "marketplace.plugin.aave.description":
     "Aave, kullanıcıların canlı Aave V3 ve V4 piyasalarını keşfetmesine, cüzdan pozisyonlarını ve DAO yönetişimini incelemesine, borç verme işlemlerini simüle etmesine ve emanetsiz işlemler hazırlamasına yardımcı olur. Her işlem imzasız olarak döndürülür: eklenti piyasaları okur ve çağrıyı yazar, cüzdan ise kullanıcıda kalır.",
@@ -704,7 +703,6 @@ export const messages = {
   "marketplace.auth.createKey": "Anahtar oluştur",
   "marketplace.skill.doc": "SKILL.md",
   "marketplace.try.in": "{name} ile dene",
-
   "marketplace.skills.yours": "Becerileriniz",
   "marketplace.skills.seeAll": "Tümünü gör",
   "marketplace.skills.seeAllName": "Tümünü gör: {name}",
@@ -800,10 +798,7 @@ export const messages = {
   },
   "marketplace.skills.library.confirmManyDescription":
     "Hiçbir ajanda bu beceriler yok. Bu, onları beceri kitaplığından siler. Geri alınamaz.",
-  "marketplace.skills.library.confirmMany": {
-    one: "{count} beceriyi kaldır",
-    other: "{count} beceriyi kaldır",
-  },
+  "marketplace.skills.library.confirmMany": { one: "{count} beceriyi kaldır", other: "{count} beceriyi kaldır" },
   "marketplace.notice.agentAdded": "{name} ajanı eklendi.",
   "marketplace.notice.agentUpdated": "{name} yenilendi.",
   "marketplace.notice.appConnected": "{name} ile bağlantı kuruldu.",
@@ -830,7 +825,6 @@ export const messages = {
   "marketplace.error.installOnHost":
     "{name} uygulamasını bu ajanları çalıştıran bilgisayara yükleyin: uygulaması tarayıcıyla oturum açmayı gerektirir.",
   "marketplace.error.appInvalid": "{name} eklenemez: {reason}",
-
   "marketplace.error.appNotConnected": "{name} bağlanamıyor: {reason}",
   "marketplace.error.uninstallNoServer": "Eklentiyi kaldırmak için yerel bir sunucu seçin.",
   "marketplace.error.uninstallPartial": "{name} uygulamasının bazı parçaları kaldırılamadı. {failures}",

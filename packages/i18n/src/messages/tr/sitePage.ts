@@ -56,6 +56,35 @@ export const messages = {
     "Bu tarayıcıdaki hiçbir OpenBot sekmesi bu oturum açmayı almadı. Bu adresi kopyalayıp OpenBot'un oturum açma penceresine yapıştırın.",
   "sitePage.mcpReturn.copy": "Adresi kopyala",
   "sitePage.mcpReturn.copied": "Adres kopyalandı",
+  "sitePage.mcpInstall.pageTitle": "OpenBot'a MCP sunucusu ekle",
+  "sitePage.mcpInstall.eyebrow": "MCP sunucusu",
+  "sitePage.mcpInstall.title": "{name} sunucusunu OpenBot'a ekle",
+  "sitePage.mcpInstall.intro":
+    "OpenBot, sunucuyu kaydetmeden önce adını ve adresini gösterir. Siz onaylayana kadar hiçbir şey değişmez.",
+  "sitePage.mcpInstall.openApp": "OpenBot'ta aç",
+  "sitePage.mcpInstall.openWeb": "Web uygulamasında aç",
+  "sitePage.mcpInstall.webHint":
+    "OpenBot'unuz barındırılan veya katıldığınız bir sunucuda çalışıyorsa web uygulamasını kullanın.",
+  "sitePage.mcpInstall.notOpened":
+    "OpenBot açılmadı. OpenBot'u başlatın veya indirin, ardından bu bağlantıyı tekrar açın.",
+  "sitePage.mcpInstall.manualTitle": "Elle ekle",
+  "sitePage.mcpInstall.step.open":
+    "OpenBot'ta {marketplace}, ardından {apps} bölümünü açın ve {addCustom} seçeneğini seçin.",
+  "sitePage.mcpInstall.step.transport": "{transport} için Streamable HTTP seçeneğini seçin.",
+  "sitePage.mcpInstall.step.values": "Bu sayfadaki {name} ve {serverUrl} değerlerini girin.",
+  "sitePage.mcpInstall.step.save": "{save} seçeneğini seçin. Sunucu oturum açmanızı isterse {signIn} seçeneğini seçin.",
+  "sitePage.mcpInstall.config": "Sunucu yapılandırması (JSON)",
+  "sitePage.mcpInstall.copyConfig": "Yapılandırmayı kopyala",
+  "sitePage.mcpInstall.copied": "Yapılandırma kopyalandı",
+  "sitePage.mcpInstall.refusedTitle": "OpenBot bu sunucuyu ekleyemiyor",
+  "sitePage.mcpInstall.refused.config": "Bu bağlantı bozuk. Yeni bir bağlantı isteyin.",
+  "sitePage.mcpInstall.refused.name": "Sunucu adı eksik, çok uzun veya OpenBot tarafından ayrılmış.",
+  "sitePage.mcpInstall.refused.stdio": "OpenBot, bağlantıdan komut (stdio) MCP sunucularını yüklemez.",
+  "sitePage.mcpInstall.refused.transport":
+    "OpenBot, bağlantıdan yalnızca Streamable HTTP sunucularını destekler. SSE desteklenmez.",
+  "sitePage.mcpInstall.refused.credentials":
+    "Bir bağlantı başlık veya ortam değişkeni sağlayamaz. Sunucu oturum açma (OAuth) kullanmalıdır.",
+  "sitePage.mcpInstall.refused.url": "Sunucu adresi geçerli bir http veya https adresi değil.",
   "sitePage.openApp.title": "Hiçbir şey açılmadı mı?",
   "sitePage.openApp.dismiss": "Şimdi değil",
   "sitePage.billing.pageTitle": "OpenBot faturalandırma",

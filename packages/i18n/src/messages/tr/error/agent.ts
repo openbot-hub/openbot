@@ -55,6 +55,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Talimat dosyası okunamadı.",
   "error.agent.instructionsSaveFailed": "Talimat dosyası kaydedilemedi.",
   "error.agent.profileGenerationBusy": "Profil oluşturma meşgul. Birazdan tekrar deneyin.",
+  "error.agent.instructionsHiddenSecrets":
+    "Talimatlar, betiklerin göremediği gizli bilgiler içeriyor. Bunları OpenBot'taki ajan ayarlarından değiştirin.",
   "error.agent.instructionsChanged":
     "Ajan talimat dosyasını değiştirdi. Son değişikliğiniz kaydedilmedi. Lütfen tekrar yapın.",
   "error.agent.initialMessageRequired": "İlk mesaj gerekli.",
@@ -267,9 +269,23 @@ export const messages = {
   "error.agent.screenCaptureDeclined": "Kullanıcı bu ekran yakalamaya izin vermedi. Hiçbir şey yakalanmadı.",
   "error.agent.creditMediaDeclined": "Kullanıcı bu oluşturmaya izin vermedi. Hiç kredi harcanmadı.",
   "error.agent.creditMediaNotSaved": "Dosya oluşturuldu, ancak OpenBot onu sohbete kaydedemedi.",
+  "error.agent.cardDiskFull":
+    "OpenBot'u çalıştıran bilgisayarın diski dolu olduğu için kart gösterilmedi. Hiçbir işlem yapılmadı. Kullanıcıya diskte yer açmasını söyleyin, sonra tekrar sorun.",
+  "error.agent.cardNotSaved": "OpenBot kaydedemediği için kart gösterilmedi. Hiçbir işlem yapılmadı. Tekrar deneyin.",
+  "error.agent.mcpServerDeclined": "Kullanıcı bu MCP sunucusu değişikliğine izin vermedi. Hiçbir şey değişmedi.",
   "error.agent.mcpToolDeclined": "Kullanıcı bu MCP aracı çağrısına izin vermedi. Araç çalışmadı.",
   "error.agent.mcpServerNotForAgent":
     "{name} uygulaması bu ajan için açık değil. Kullanıcı, onu kullanabilecek ajanları Pazar yeri, Uygulama listesi, {name}, Ajanlar bölümünde seçebilir.",
+  "error.agent.mcpServerNotSaved": "MCP sunucusu yanıt vermedi, bu nedenle kaydedilmedi. {error}",
+  "error.agent.mcpServerKeysMove":
+    "{name} MCP sunucusu mevcut sunucusu için anahtarlar barındırıyor. Kullanıcıdan Pazaryeri, Uygulamalar, {name} bölümünde adresini, komutunu, argümanlarını veya aktarım türünü değiştirmesini isteyin.",
+  "error.agent.mcpServerHeadersNeedHttp":
+    "{name} MCP sunucusu yerel bir komut çalıştırıyor, bu nedenle başlık almaz. Kullanıcıdan anahtarlarını Pazaryeri, Uygulamalar, {name} bölümüne girmesini isteyin.",
+  "error.agent.mcpServerHeadersNeedPerson":
+    "{name} MCP sunucusunun anahtarlarını yalnızca bu OpenBot'un kullanıcısı sizinle bir sohbette verebilir. Kullanıcıdan bunları Pazaryeri, Uygulamalar, {name} bölümüne girmesini isteyin.",
+  "error.agent.mcpServerBuiltIn":
+    "{name}, OpenBot'un bir parçasıdır; bu nedenle MCP araçları onu test edemez, açıp kapatamaz veya kaldıramaz. Kullanıcı bunu OpenBot'u çalıştıran bilgisayarda yönetir: GitHub bağlantısı Pazaryeri, Uygulamalar, GitHub bölümünde ve Bilgisayar Kullanımı ise Ayarlar, Bilgisayar Kullanımı bölümündedir.",
+  "error.agent.mcpServerUnknown": "{name} adında bir MCP sunucusu yok. Adlar için list_mcp_servers çağrısını yapın.",
   "error.agent.screenCaptureWindowMissing":
     "Bu pencere şu anda açık değil. Geçerli pencere kimliklerini almak için list_capture_sources çağırın.",
   "error.agent.screenCaptureDisplayMissing":
