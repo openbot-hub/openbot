@@ -773,11 +773,8 @@ export class MessagingService {
   #handled(activity: MessagingActivity, target: MessageTarget): boolean {
     if (activity.type !== "finished") return false;
     const { connectionId, linkId } = activity.link;
-    const adapter = this.#live.get(connectionId)?.adapter;
-    const placeOf = (platformChannelId: string) => adapter?.placeId?.(platformChannelId) ?? platformChannelId;
     const posted = activity.posts.some(
-      (post) =>
-        post.connectionId === connectionId && placeOf(post.platformChannelId) === placeOf(target.platformChannelId),
+      (post) => post.connectionId === connectionId && post.platformChannelId === target.platformChannelId,
     );
     return (
       posted || (activity.origin !== null && this.#threads.handedToTeammate(linkId, activity.origin.platformMessageId))

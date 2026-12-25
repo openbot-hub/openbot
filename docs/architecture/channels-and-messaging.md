@@ -1419,7 +1419,8 @@ is one linked number (`workspace_id` is the number in digits).
   A Brazilian or Mexican number has two forms, and only one has the WhatsApp account
   (`whatsAppNumberForms`). A saved contact can have the other form, and it stays as the user saved it.
   Before a post, `postPlaceId` asks WhatsApp which form has the account and uses it for the send, the
-  saved post and the reply. `messaging_history` reads both forms.
+  saved post and the reply. With no connection or no answer, the saved form stays in use, and the next
+  post asks again. `messaging_history` reads both forms.
 - **Messages.** `whatsapp-events.ts` turns a message into an `InboundMessage`: a direct chat is
   keyed by the phone number (LID forms are mapped through `remoteJidAlt`, `participantAlt` and the
   LID mapping), is one conversation (`dm`), and in a group a mention starts a conversation keyed by

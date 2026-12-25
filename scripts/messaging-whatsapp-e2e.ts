@@ -2681,6 +2681,18 @@ async function run() {
             done: true,
             texts: 1,
           });
+          agents.messaging.store.addAllowedSender(connectionId(agents), {
+            id: BRAZIL_BUYER.account,
+            kind: "contact",
+            name: "Buyer",
+          });
+          await check(
+            "direct reply posted to a contact saved in both number forms",
+            buyer,
+            post(`${BRAZIL_BUYER.saved}@s.whatsapp.net`),
+            { done: true, texts: 1 },
+          );
+          agents.messaging.store.removeAllowedSender(connectionId(agents), BRAZIL_BUYER.account);
           agents.messaging.store.removeAllowedSender(connectionId(agents), BRAZIL_BUYER.saved);
           await check("direct turn with no answer keeps its notice", direct, ignore, { done: true, texts: 1 }, null);
           await check("direct handoff keeps its status text", direct, handOff("open"), { done: true, texts: 1 });
