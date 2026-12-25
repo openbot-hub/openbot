@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -269,6 +269,7 @@ const decide = (text, model) => {
     }
     if (mode === "late-quiet" || mode === "late-user" || mode === "thread-ack-quiet" || mode === "channel-return-quiet" || mode === "chat-late-quiet") return { kind: "result", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: true, reply: "" };
     if (mode === "chat-late-quiet-answer") return { kind: "result", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: true, before: "Beta found a second leak in the east wing.", reply: "" };
+    if (mode === "late-steer") return { kind: "result", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: false, hold: RELEASE + "-late-steer-answer", reply: "Gamma found a gas leak in the north wing." };
     if (mode === "chat-late-quiet-text") return { kind: "result", mode, calls: [{ tool: "routine_no_update", arguments: {} }], empty: false, reply: "Turn ended without posting anything." };
     const empty = (mode === "empty-until-note" && !text.includes(EMPTY_NOTE)) || mode === "empty-always" || mode === "pending-empty" || mode === "repeat-new" || (mode === "repeat" && run > 1) || mode === "thread-empty-always" || mode === "chat-empty-always" || mode === "channel-empty-always" || mode === "channel-return-empty" || ((mode === "empty-once" || mode === "thread-empty-once" || mode === "chat-empty-once" || mode === "channel-empty-once") && run === 1) || ((mode === "empty-on-primary" || mode === "channel-retry-backup") && model === PRIMARY) || (mode === "restart-replay" && run > 1);
     return { kind: "result", mode, calls: [], empty, crash: mode === "restart-replay" && run === 1, reply: "Team done." };
@@ -276,7 +277,7 @@ const decide = (text, model) => {
   const named = /<<CALLS([\\s\\S]*?)CALLS>>/.exec(text);
   if (named) return { kind: "calls", calls: JSON.parse(named[1]), empty: false, reply: "Asked." };
   const question = /TEAM-QUESTION mode:([a-z-]+)/.exec(text);
-  if (question) return { kind: "question", mode: question[1], calls: [], empty: false, hold: question[1] === "pending-hold" ? RELEASE : ["late-quiet", "late-user", "chat-late-quiet", "chat-late-quiet-text", "chat-late-quiet-answer"].includes(question[1]) ? RELEASE + "-" + question[1] : null, reply: "TEAM-RESULT mode:" + question[1] };
+  if (question) return { kind: "question", mode: question[1], calls: [], empty: false, hold: question[1] === "pending-hold" ? RELEASE : ["late-quiet", "late-user", "chat-late-quiet", "chat-late-quiet-text", "chat-late-quiet-answer", "late-steer", "late-steer-third"].includes(question[1]) ? RELEASE + "-" + question[1] : null, reply: "TEAM-RESULT mode:" + question[1] };
   const narration = /NARRATION-(AFTER|BEFORE)-STEP/.exec(text);
   if (narration) return { kind: "narration", after: narration[1] === "AFTER", calls: [], empty: false, reply: "" };
   if (text.includes("ended its turn without a reply")) return { kind: "empty", calls: [], empty: true, reply: "" };
@@ -356,6 +357,7 @@ process.stdin.on("data", (chunk) => {
       else if (!message.method && waiting.has(message.id)) {
         const turn = waiting.get(message.id);
         waiting.delete(message.id);
+        if (turn.mode === "late-steer") writeFileSync(LOG + ".answered-" + turn.turnId, "");
         if (turn.toolItem) {
           write({ method: "item/completed", params: { threadId: turn.threadId, turnId: turn.turnId, item: { ...turn.toolItem, status: "completed", contentItems: message.result?.contentItems ?? null, success: message.result?.success ?? false } } });
           turn.toolItem = null;
@@ -622,6 +624,50 @@ async function lateResultInThread(leadId: string, firstId: string, lateId: strin
     outcome: idle.outcome,
     error: idle.error,
     answer,
+    errors: errorsFor(leadId, since),
+  };
+}
+
+async function resultSteeredAfterNoUpdate(leadId: string, [firstId, lateId, thirdId]: [string, string, string]) {
+  const since = events.length;
+  const ask = (recipientId: string, mode: string) => ({
+    tool: "send_message" as const,
+    arguments: { recipientAgentIds: [recipientId], text: `TEAM-QUESTION mode:${mode}`, expectsReply: true },
+  });
+  await runCauseEffect(
+    agents.sendMessage({
+      agentId: leadId,
+      text: `Ask the team. ${calls(ask(firstId, "late-steer-first"), ask(lateId, "late-steer"), ask(thirdId, "late-steer-third"))}`,
+    }),
+  );
+  const completed = (turnId: string) =>
+    events
+      .slice(since)
+      .find((event) => event.type === "turn-completed" && event.agentId === leadId && event.turnId === turnId);
+  const resultTurn = (mode: string) => fakeTurns().find((turn) => turn.kind === "result" && turn.mode === mode);
+  await waitFor("the first result to be answered", () => {
+    const turn = resultTurn("late-steer-first");
+    return turn && completed(turn.turnId);
+  });
+  writeFileSync(`${releaseFile}-late-steer`, "");
+  const late = await waitFor("the late result turn to call the tool", () => {
+    const turn = resultTurn("late-steer");
+    return turn && existsSync(`${fakeLog}.answered-${turn.turnId}`) ? turn : null;
+  });
+  writeFileSync(`${releaseFile}-late-steer-third`, "");
+  await waitFor(
+    "the third result to join the running turn",
+    () =>
+      existsSync(`${fakeLog}.steers`) && readFileSync(`${fakeLog}.steers`, "utf8").includes("mode:late-steer-third"),
+  );
+  writeFileSync(`${fakeLog}.steers`, "");
+  writeFileSync(`${releaseFile}-late-steer-answer`, "");
+  const end = await waitFor("the late result turn to end", () => completed(late.turnId));
+  return {
+    quiet: end.type === "turn-completed" && end.quiet === true,
+    messages: store.database
+      .readTurnAssistantMessages(leadId, late.turnId)
+      .map((message) => ({ text: message.text, itemType: message.itemType })),
     errors: errorsFor(leadId, since),
   };
 }
@@ -1734,6 +1780,17 @@ try {
       return outcome;
     },
   );
+
+  await check("an answer to a result that joins the turn after routine_no_update stays shown", async () => {
+    const gamma = await createAgent("Gamma");
+    const outcome = await resultSteeredAfterNoUpdate(lead.id, [alpha.id, beta.id, gamma.id]);
+    assert.deepEqual(outcome, {
+      quiet: false,
+      messages: [{ text: "Gamma found a gas leak in the north wing.", itemType: "final_answer" }],
+      errors: [],
+    });
+    return outcome;
+  });
 
   await check("in a WhatsApp group, routine_no_update with no text for a late result ends quiet", async () => {
     const outcome = await lateResultFromWhatsAppGroup(lead.id, alpha.id, beta.id, "chat-late-quiet");

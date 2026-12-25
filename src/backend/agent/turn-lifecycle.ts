@@ -5633,6 +5633,7 @@ export class TurnLifecycle {
         noUpdateCalled &&
         ((writesNoAnswer(snapshot, turnId) && this.#quietResultTurn(snapshot, turnId, deliveries)) ||
           (!answeredBeforeNoUpdate &&
+            !deliveries.some(({ delivery }) => this.#mailbox.steeredIntoOtherWork(delivery.id)) &&
             writesOnlyText(snapshot, turnId) &&
             this.#resultsAfterAnswer(snapshot, turnId, deliveries)));
       const quietTurn =

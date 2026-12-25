@@ -224,7 +224,8 @@ A teammate result that comes after the agent already answered in the same chat
 that the agent writes in that turn becomes quiet answers too, because the tool told it that the turn
 ends without a message (#35580). A file, an image or a question keeps the turn shown. So does an
 answer that the turn wrote before its first `routine_no_update` call, such as the answer to an earlier
-result steered into the same turn: the turn then ends as it did before #35580.
+result steered into the same turn, and a message that was steered into the turn
+(`steeredIntoOtherWork`), because the text can be its answer: the turn then ends as it did before #35580.
 
 A quiet turn can start background work, such as a background command or subagent. When it ends while
 no turn runs, Claude starts a turn of its own to answer it, and no delivery started that turn. The
