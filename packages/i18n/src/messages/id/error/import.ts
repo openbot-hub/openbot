@@ -80,6 +80,8 @@ export const messages = {
     "Ada kode yang belum ada saat profil dibaca. Baca ulang profil untuk mengizinkannya.",
   "error.import.hermesLinkNotSaved":
     "{name}: OpenBot gagal mencatat agen yang berasal dari profil ini sehingga impor berikutnya akan menambahkannya sebagai agen baru.",
+  "error.import.hermesNameNotSaved":
+    "{name}: OpenBot gagal menambahkan nama agen ke instruksinya. Jika agen memakai nama lain, tambahkan namanya di sana.",
   "error.import.transferRemoteTooLarge":
     "Ukuran file transfer untuk server yang Anda ikuti harus kurang dari 100 MB. Nonaktifkan file ruang kerja atau kurangi jumlah agen yang diekspor.",
   "error.import.transferNotFile": "File ini bukan file transfer OpenBot.",

@@ -65,6 +65,8 @@ export const messages = {
   "error.import.hermesSkillCodeAdded": "สกิลนี้มีโค้ดที่ไม่มีอยู่ตอนอ่านโปรไฟล์ อ่านอีกครั้งเพื่ออนุญาต",
   "error.import.hermesLinkNotSaved":
     "{name}: OpenBot บันทึกไม่ได้ว่าเอเจนต์ใดมาจากโปรไฟล์นี้ การนำเข้าครั้งถัดไปจึงจะเพิ่มเป็นเอเจนต์ใหม่",
+  "error.import.hermesNameNotSaved":
+    "{name}: OpenBot เพิ่มชื่อของเอเจนต์ลงในคำสั่งไม่ได้ หากเอเจนต์ใช้ชื่ออื่น ให้เพิ่มชื่อของเอเจนต์ในคำสั่ง",
   "error.import.transferRemoteTooLarge":
     "ไฟล์ย้ายข้อมูลสำหรับเซิร์ฟเวอร์ที่เข้าร่วมต้องเล็กกว่า 100 MB ปิดไฟล์เวิร์กสเปซ หรือส่งออกเอเจนต์ให้น้อยลง",
   "error.import.transferNotFile": "ไฟล์นี้ไม่ใช่ไฟล์ย้ายข้อมูลของ OpenBot",

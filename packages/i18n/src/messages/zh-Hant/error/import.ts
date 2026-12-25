@@ -68,6 +68,8 @@ export const messages = {
   "error.import.hermesSkillSkipped": "{name}：技能「{skill}」被跳過了。{reason}",
   "error.import.hermesSkillCodeAdded": "它包含讀取設定檔時沒有的程式碼。請重新讀取以允許它。",
   "error.import.hermesLinkNotSaved": "{name}：OpenBot 無法儲存哪個助手來自該設定檔，因此下次匯入會把它新增為新助手。",
+  "error.import.hermesNameNotSaved":
+    "{name}：OpenBot 無法把助手的名字加入其指令。如果助手使用了其他名字，請在指令中加入它的名字。",
   "error.import.transferRemoteTooLarge":
     "用於已加入伺服器的傳輸檔案必須小於 100 MB。請關閉工作區檔案，或匯出更少的助手。",
   "error.import.transferNotFile": "該檔案不是 OpenBot 傳輸檔案。",
