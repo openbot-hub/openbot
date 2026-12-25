@@ -43,7 +43,7 @@ const AgentTasks = createSimpleContext({
       modelsChoosable: () => local() || activeServerSupportsCapability(THREAD_MODELS_CAPABILITY),
       reloadKey: () => {
         const server = activeServer();
-        return `${server?.id ?? ""}:${server?.state ?? ""}:${agentStatus().phase}`;
+        return `${server?.id ?? ""}:${server?.state ?? ""}:${server?.connectionSequence ?? 0}:${agentStatus().phase}`;
       },
     });
   },

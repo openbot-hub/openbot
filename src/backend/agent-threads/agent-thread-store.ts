@@ -517,10 +517,17 @@ export class AgentThreadStore {
       `agent-thread-${command}:${threadId}:${randomUUID()}`,
       [{ aggregateType: "agent-thread", aggregateId: threadId, eventType: "agent-thread.renamed", payload: {} }],
       (db, sequences) => {
-        cachedStatement(
+        const sequence = sequences[0] ?? 0;
+        const result = cachedStatement(
           db,
           `UPDATE projection_agent_threads SET ${assignments}, last_event_sequence = ? WHERE ${condition}`,
-        ).run(title, sequences[0] ?? 0, threadId);
+        ).run(title, sequence, threadId);
+        if (result.changes > 0) {
+          cachedStatement(
+            db,
+            "UPDATE projection_threads SET title = ?, last_event_sequence = ? WHERE thread_id = ?",
+          ).run(title, sequence, threadId);
+        }
         return null;
       },
     );
