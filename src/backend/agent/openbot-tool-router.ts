@@ -437,7 +437,7 @@ import { handleStartNewChatTool, type NewChatStart } from "./start-new-chat-tool
 import { PREVIOUS_GAME_FILE_TOOL } from "./studio-history";
 import { keepTeammateApprovals, teammateLimits } from "./teammate-limits";
 import { ANSWER_TEAMMATE_QUESTION_TOOL, type TeammateQuestionRelay } from "./teammate-question-relay";
-import { isDynamicToolCall, providerLabel } from "./thread-items";
+import { isDynamicToolCall, providerLabel, REPLY_CHECK_TOOLS } from "./thread-items";
 import { messageSendIdempotencyKey, toolCallIdempotencyKey } from "./tool-call-idempotency";
 import {
   ANTIGRAVITY_DEFERRED_MCP_NOTE,
@@ -784,6 +784,8 @@ export interface OpenBotToolRouterHooks {
     turnId: string,
     channelRun: boolean,
   ): "quiet" | "shown" | "unanswered" | null;
+  countReplyWaitPoll(agentId: string, turnId: string, call: string): Effect.Effect<boolean>;
+  trackTeammateMessage(agentId: string, turnId: string, messageId: string, newRequest: boolean): void;
   reportRoutineFailure(agentId: string, turnId: string, reason: string, channelRun: boolean): boolean;
   requestNewChat(agentId: string, routineDeliveryId: string | null): void;
   requestChannelContext(agentId: string, channelId: string, taskId: string): void;
@@ -1291,6 +1293,20 @@ export class OpenBotToolRouter {
               return;
             }
           }
+          const repeatedReplyPoll =
+            params.namespace === "openbot" &&
+            !fromSubagent &&
+            caller !== undefined &&
+            REPLY_CHECK_TOOLS.has(params.tool) &&
+            (yield* this.#hooks.countReplyWaitPoll(
+              caller,
+              params.turnId,
+              JSON.stringify([params.tool, params.arguments ?? null]),
+            ));
+          const replyWaitNote = (result: ToolResult): ToolResult =>
+            repeatedReplyPoll
+              ? { ...result, contentItems: [...result.contentItems, { type: "inputText", text: REPLY_WAIT_POLL_NOTE }] }
+              : result;
           if (params.namespace === "openbot" && (params.tool === "history_search" || params.tool === "history_read")) {
             const scope = this.#conversation.historyScope(params.threadId, client);
             if (!scope || this.#channels.store.channelForThread(scope.threadId)) {
@@ -1382,7 +1398,7 @@ export class OpenBotToolRouter {
               client.respond(
                 request.id,
                 currentScope?.threadId === scope.threadId
-                  ? result
+                  ? replyWaitNote(result)
                   : openBotToolFailure(sourceText("error.agent.historyUnavailable")),
               );
             return;
@@ -1671,7 +1687,7 @@ export class OpenBotToolRouter {
                 Effect.sync(() => {
                   if (result.success)
                     this.#hooks.toolSucceeded(toolRequest.params.turnId, tool, toolRequest.params.arguments);
-                  client.respond(toolRequest.id, this.#observeTool(toolRequest.params, result));
+                  client.respond(toolRequest.id, replyWaitNote(this.#observeTool(toolRequest.params, result)));
                 }),
               ),
             );
@@ -6211,6 +6227,12 @@ export class OpenBotToolRouter {
       const snapshot = this.#conversation.ensureSnapshot(senderAgentId, params.threadId);
       this.#mailboxSync.syncMailboxMessages(snapshot);
       this.#conversation.emitConversation(snapshot);
+      const newRequest =
+        expectsReply === true ||
+        (expectsReply !== false &&
+          !answeredRequestIds.some((requestId) => this.#mailbox.isTeammateRequest(senderAgentId, requestId)));
+      this.#hooks.trackTeammateMessage(senderAgentId, params.turnId, receipt.messageId, newRequest);
+      const note = newRequest ? { note: REPLY_COMES_NOTE } : {};
       return {
         success: true,
         contentItems: [
@@ -6220,6 +6242,7 @@ export class OpenBotToolRouter {
               ...receipt,
               deliveries,
               ...thread,
+              ...note,
             }),
           },
         ],
@@ -6238,6 +6261,17 @@ function sendsOnlyToSelf(args: unknown, senderAgentId: string): boolean {
     args.recipientAgentIds[0] === senderAgentId
   );
 }
+
+interface ToolResult {
+  readonly success: boolean;
+  readonly contentItems: readonly { readonly type: string; readonly text?: string }[];
+}
+
+const REPLY_COMES_NOTE =
+  "OpenBot gives you the reply when it arrives, often only in a new turn after this turn ends. Do the parts that do not need the reply, then end your turn. Do not check the chat, the teammate or files for the reply.";
+
+const REPLY_WAIT_POLL_NOTE =
+  "You made this same call several times in this turn while a teammate reply is still open. OpenBot gives you each reply when it arrives, often only in a new turn after this turn ends. Do not check again: finish what does not need the reply and end your turn now.";
 
 const OWN_CHAT_NOTE_SENT =
   "OpenBot sent the note to your main chat for the user to read. It starts no task and gets no reply. Do not wait. If the person asked for a new task thread there, tell them what to type in your main chat to start it. Otherwise continue the channel work here.";

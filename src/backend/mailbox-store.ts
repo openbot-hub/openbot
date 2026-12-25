@@ -1793,6 +1793,37 @@ export class MailboxStore {
     );
   }
 
+  requestsWithoutReadReply(
+    agentId: string,
+    sentIds: ReadonlySet<string>,
+    lane: { taskId: string | null } | null,
+  ): string[] {
+    const messages = this.#messagesById();
+    const waitingReplies = new Set(
+      this.#state.deliveries.flatMap((delivery) => {
+        const repliesTo = messages.get(delivery.messageId)?.replyToMessageId;
+        return repliesTo && delivery.recipientAgentId === agentId && delivery.status === "queued" ? [repliesTo] : [];
+      }),
+    );
+    const open = this.#state.deliveries.filter((delivery) => {
+      const request = messages.get(delivery.messageId);
+      if (request?.sender.kind !== "agent" || request.sender.agentId !== agentId || request.expectsReply === false)
+        return false;
+      const taskId = request.senderTaskId ?? null;
+      const sentInLane =
+        lane?.taskId === taskId &&
+        request.channelId === undefined &&
+        request.senderChannelId === undefined &&
+        !(request.messagingReturn && this.#usesMessagingLane(agentId, request.messagingReturn.linkId)) &&
+        !(request.replyToMessageId && this.isTeammateRequest(agentId, request.replyToMessageId));
+      return (
+        (sentIds.has(request.id) || sentInLane) &&
+        (waitingReplies.has(request.id) || this.#awaitsTeammateDelivery(agentId, taskId, delivery, messages))
+      );
+    });
+    return [...new Set(open.map((delivery) => delivery.messageId))];
+  }
+
   teammateStillWorks(agentId: string, taskId: string | null): boolean {
     const messages = this.#messagesById();
     return this.#state.deliveries.some(
@@ -3409,6 +3440,11 @@ export class MailboxStore {
   replyReferenceMessageId(id: string): string | null {
     if (this.#messageById(id) !== undefined) return id;
     return this.#deliveryById(id)?.messageId ?? null;
+  }
+
+  isTeammateRequest(agentId: string, messageId: string): boolean {
+    const message = this.#messageById(messageId);
+    return message?.sender.kind === "agent" && message.sender.agentId !== agentId && message.expectsReply !== false;
   }
 
   isUserMessage(messageId: string): boolean {

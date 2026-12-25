@@ -3549,6 +3549,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         routineDeliveryBehindTurn: (agentId, turnId) => this.#turn.routineDeliveryBehindTurn(agentId, turnId),
         requestNoUpdate: (agentId, threadId, turnId, channelRun) =>
           this.#turn.requestNoUpdate(agentId, threadId, turnId, channelRun),
+        countReplyWaitPoll: (agentId, turnId, call) => this.#turn.countReplyWaitPoll(agentId, turnId, call),
+        trackTeammateMessage: (agentId, turnId, messageId, newRequest) =>
+          this.#turn.trackTeammateMessage(agentId, turnId, messageId, newRequest),
         reportRoutineFailure: (agentId, turnId, reason, channelRun) =>
           this.#turn.reportRoutineFailure(agentId, turnId, reason, channelRun),
         requestNewChat: (agentId, routineDeliveryId) => {

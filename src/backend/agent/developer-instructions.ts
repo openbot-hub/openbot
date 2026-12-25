@@ -576,7 +576,8 @@ export type OpenBotStop =
   | "capacity"
   | "rateLimit"
   | "quiet"
-  | "agent";
+  | "agent"
+  | "replyWait";
 
 export interface StopNote {
   readonly text: string;
@@ -591,6 +592,7 @@ const OPENBOT_STOP_REASONS: Record<OpenBotStop, string> = {
   rateLimit: "your model provider limited your requests, so OpenBot moved the work to another model",
   quiet: "you had called the no-update tool and sent nothing more",
   agent: "the agent that sent you the request stopped that work",
+  replyWait: "you kept checking for a teammate reply that OpenBot gives you when it arrives",
 };
 
 export function openBotStopNote(stop: OpenBotStop): string {

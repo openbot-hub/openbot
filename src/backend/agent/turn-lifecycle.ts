@@ -43,7 +43,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { type CauseCode, classifyFailure, isCauseCode, isForbiddenReply } from "@openbot/telemetry";
 import { classifyUserError, userErrorMessage } from "@openbot/user-errors";
-import { Cause, Deferred, Effect, Exit, Option, Result, Schedule, Schema, Scope } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, Option, Result, Schedule, Schema, Scope } from "effect";
 import type { AgentClient, AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import type { BrowserOperationError } from "../browser-effects";
@@ -219,6 +219,7 @@ import {
   isCodexRefusedImage,
   isLostSessionRefusal,
   isNonActionableCodexWarning,
+  isReplyCheck,
   isSearchTool,
   isTextBeforeWake,
   isToolItem,
@@ -240,6 +241,7 @@ import {
   toolTraceDetail,
   toolUsage,
   toThreadItem,
+  workStepKey,
 } from "./thread-items";
 import type { SessionStart } from "./thread-lifecycle";
 import { type ToolOutcome, TurnTraces, traceMessage } from "./turn-traces";
@@ -315,6 +317,10 @@ export const BLOCKED_BACKUPS_TEXT = {
 const QUIET_END_MS = 30_000;
 const QUIET_END_MAX_MS = 2 * 60_000;
 const QUIET_REPEAT_POLL_MS = 1_000;
+const REPLY_WAIT_NOTE_AFTER = 3;
+const REPLY_WAIT_STOP_AFTER = 8;
+const REPLY_WAIT_SETTLE_MS = 50;
+const REPLY_WAIT_STOP_LIMIT_MS = 2_000;
 const TURN_USAGE_MARGIN_MS = 60 * 60 * 1_000;
 const TEXT_RESET_MARGIN_MS = 60_000;
 export const FAILOVER_CAUSES: ReadonlySet<CauseCode> = new Set([
@@ -723,6 +729,7 @@ interface RunningTurn {
   narrationStepKnown: boolean;
   narrationOpenTools: ReadonlySet<string>;
   openTools: Set<string>;
+  openReplyChecks: Set<string>;
   openMcpTools: Map<string, string>;
   failureReports: Set<string>;
   readFiles: readonly string[];
@@ -741,6 +748,17 @@ interface SelfStartedOrigins {
   origins: readonly string[];
   startedAt: string;
   state: "open" | "completed" | "stopped";
+}
+
+interface ReplyWaitPolls {
+  readonly mark: string;
+  readonly calls: Map<string, { readonly made: number; readonly sinceWork: number }>;
+}
+
+interface SentToTeammates {
+  readonly requests: Set<string>;
+  readonly answers: Set<string>;
+  readonly workSteps: Set<string>;
 }
 
 export class TurnLifecycle {
@@ -828,6 +846,8 @@ export class TurnLifecycle {
   readonly #searchTurns = new Map<string, true>();
   readonly #quietEndTimers = new Map<string, NodeJS.Timeout>();
   readonly #quietStops = new Set<string>();
+  readonly #replyWaitPolls = new WeakMap<RunningTurn, ReplyWaitPolls>();
+  readonly #sentToTeammates = new WeakMap<RunningTurn, SentToTeammates>();
   readonly #providerExitTurns = new Map<string, string | null>();
   readonly #skippedWelcomes = new Set<string>();
   readonly #openBotStops = new Map<string, OpenBotStop>();
@@ -1054,7 +1074,7 @@ export class TurnLifecycle {
     }
     if (
       stop !== undefined &&
-      (status !== "completed" || stop === "quiet") &&
+      (status !== "completed" || stop === "quiet" || stop === "replyWait") &&
       !this.#conversation.isRoutineSession(threadId)
     )
       this.#stopNotes.set(threadId, { agentId, text: openBotStopNote(stop) });
@@ -2150,11 +2170,22 @@ export class TurnLifecycle {
     );
   }
 
-  #interruptForOpenBot(client: AgentClient, threadId: string, turnId: string, stop: OpenBotStop): void {
+  #interruptForOpenBot(
+    client: AgentClient,
+    threadId: string,
+    turnId: string,
+    stop: OpenBotStop,
+    failed: () => void = () => {},
+  ): Fiber.Fiber<void> {
     this.#openBotStops.set(turnId, stop);
-    Effect.runFork(
+    return Effect.runFork(
       client.request("turn/interrupt", { threadId, turnId }, decodeRecordResponse).pipe(
-        Effect.tapError(() => Effect.sync(() => this.forgetOpenBotStop(turnId))),
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            this.forgetOpenBotStop(turnId);
+            failed();
+          }),
+        ),
         Effect.ignore,
       ),
     );
@@ -3295,6 +3326,7 @@ export class TurnLifecycle {
           narrationStepKnown: false,
           narrationOpenTools: new Set(),
           openTools: new Set(),
+          openReplyChecks: new Set(),
           openMcpTools: new Map(),
           failureReports: new Set(),
           readFiles: [],
@@ -4571,6 +4603,100 @@ export class TurnLifecycle {
     }
     return this.#quietRoutineTurn(agentId, threadId, deliveries, true, () => true) ? "unanswered" : "shown";
   }
+
+  trackTeammateMessage(agentId: string, turnId: string, messageId: string, newRequest: boolean): void {
+    const running = this.#runningTurns.get(turnId);
+    if (!running || running.agentId !== agentId) return;
+    const sent = this.#teammateMessagesOf(running);
+    (newRequest ? sent.requests : sent.answers).add(messageId);
+  }
+
+  #teammateMessagesOf(running: RunningTurn): SentToTeammates {
+    const known = this.#sentToTeammates.get(running);
+    if (known) return known;
+    const sent: SentToTeammates = { requests: new Set(), answers: new Set(), workSteps: new Set() };
+    this.#sentToTeammates.set(running, sent);
+    return sent;
+  }
+
+  #noteWorkStep(running: RunningTurn, item: ThreadItem): void {
+    const sent = this.#sentToTeammates.get(running);
+    const step = sent && workStepKey(item);
+    if (!step || sent.workSteps.has(step)) return;
+    sent.workSteps.add(step);
+    const polls = this.#replyWaitPolls.get(running);
+    if (!polls) return;
+    const calls = new Map([...polls.calls].map(([call, { made }]) => [call, { made, sinceWork: 0 }]));
+    this.#replyWaitPolls.set(running, { mark: polls.mark, calls });
+  }
+
+  readonly countReplyWaitPoll = Effect.fn("TurnLifecycle.countReplyWaitPoll")(function* (
+    this: TurnLifecycle,
+    agentId: string,
+    turnId: string,
+    call: string,
+  ) {
+    const running = this.#runningTurns.get(turnId);
+    if (!running || running.agentId !== agentId) return false;
+    const mark = this.#replyWaitMark(running, turnId);
+    if (mark === null) {
+      this.#replyWaitPolls.delete(running);
+      return false;
+    }
+    const kept = this.#replyWaitPolls.get(running);
+    const polls: ReplyWaitPolls = kept?.mark === mark ? kept : { mark, calls: new Map() };
+    const { made, sinceWork } = polls.calls.get(call) ?? { made: 0, sinceWork: 0 };
+    polls.calls.set(call, { made: made + 1, sinceWork: sinceWork + 1 });
+    this.#replyWaitPolls.set(running, polls);
+    if (sinceWork + 1 >= REPLY_WAIT_STOP_AFTER) yield* this.#endReplyWait(running, turnId, polls);
+    return made + 1 >= REPLY_WAIT_NOTE_AFTER;
+  });
+
+  #replyWaitMark(running: RunningTurn, turnId: string): string | null {
+    const { agentId, threadId } = running;
+    const { requests, answers } = this.#teammateMessagesOf(running);
+    const taskId = this.#taskForThread(agentId, threadId);
+    const ownLane =
+      !this.#conversation.isRoutineSession(threadId) &&
+      (taskId !== null || !this.#conversation.isExecutionThread(this.#conversation.publicThreadId(agentId, threadId)));
+    const open = this.#mailbox
+      .requestsWithoutReadReply(agentId, requests, ownLane ? { taskId } : null)
+      .filter((id) => !answers.has(id));
+    if (open.length === 0) return null;
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId).map(({ delivery }) => delivery.id);
+    return [...open, ...deliveries].join("\n");
+  }
+
+  readonly #endReplyWait = Effect.fn("TurnLifecycle.endReplyWait")(function* (
+    this: TurnLifecycle,
+    running: RunningTurn,
+    turnId: string,
+    polls: ReplyWaitPolls,
+  ) {
+    yield* Effect.sleep(REPLY_WAIT_SETTLE_MS);
+    const { agentId, client, threadId } = running;
+    if (
+      this.#runningTurns.get(turnId) !== running ||
+      this.#quietStops.has(turnId) ||
+      this.#replyWaitPolls.get(running) !== polls ||
+      polls.mark !== this.#replyWaitMark(running, turnId) ||
+      [...running.openTools].some((id) => !running.openReplyChecks.has(id)) ||
+      this.#attention.hasAttentionForTurn(threadId, turnId) ||
+      this.#hooks.turnStopped(agentId, this.#taskForThread(agentId, threadId), turnId) ||
+      this.#stopKillsBackgroundWork(client, threadId)
+    )
+      return;
+    this.#quietStops.add(turnId);
+    logger.info("A turn kept checking for a teammate reply that OpenBot delivers by itself; OpenBot ends it.", {
+      agentId,
+      turnId,
+      provider: client.provider,
+    });
+    const stop = this.#interruptForOpenBot(client, threadId, turnId, "replyWait", () =>
+      this.#quietStops.delete(turnId),
+    );
+    yield* Fiber.await(stop).pipe(Effect.raceFirst(Effect.sleep(REPLY_WAIT_STOP_LIMIT_MS)));
+  });
 
   #quietAfterNoUpdate(agentId: string, threadId: string, turnId: string): boolean {
     const running = this.#runningTurns.get(turnId);
@@ -6841,16 +6967,19 @@ export class TurnLifecycle {
     if (item.type === "userMessage") this.#retriedAnswers.delete(turnId);
     const usage = completed ? toolUsage(item) : null;
     if (usage) this.#hooks.emitToolUsage({ ...usage, agentId, turnId });
+    const running = this.#runningTurns.get(turnId);
+    if (completed && running) this.#noteWorkStep(running, item);
     if (!completed && item.type !== "userMessage") this.#clearRetryWait(agentId, threadId, turnId);
     if (yield* this.#images.handleItem(agentId, threadId, turnId, item, completed)) return;
     const toolProgress = toolProgressText(item, completed);
-    const running = this.#runningTurns.get(turnId);
     const openTools = running?.openTools;
     let lastToolClosed = false;
     if (openTools && isToolItem(item) && isString(item.id)) {
       running.toolsSinceCompaction.add(item.id);
       if (completed) lastToolClosed = openTools.delete(item.id) && openTools.size === 0;
       else openTools.add(item.id);
+      if (completed) running.openReplyChecks.delete(item.id);
+      else if (isReplyCheck(item)) running.openReplyChecks.add(item.id);
       const mcpTool = completed ? undefined : toolUsage(item)?.tool;
       if (completed) running.openMcpTools.delete(item.id);
       else if (mcpTool) running.openMcpTools.set(item.id, mcpTool);

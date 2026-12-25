@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { randomUUID, type UUID } from "node:crypto";
+import { createHash, randomUUID, type UUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -93,7 +93,7 @@ import {
   stopSubagents,
   subagentFor,
 } from "./agent/subagent-updates";
-import { toolActivity, toolProgressText } from "./agent/thread-items";
+import { toolActivity, toolInputKey, toolProgressText } from "./agent/thread-items";
 import {
   claudeBridgedToolName,
   DIRECT_BROWSER_TOOL_DEFINITIONS,
@@ -506,6 +506,7 @@ interface ActiveTurn {
     {
       name: string;
       input: Record<string, string>;
+      inputDigest: string;
       bash?: "moveOnStart" | "foreground" | "background";
     }
   >;
@@ -4419,7 +4420,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       for (const toolCall of toolCalls) {
         if (turn.toolCalls.has(toolCall.id)) continue;
         const name = claudeBridgedToolName(toolCall.name, toolCall.input);
-        turn.toolCalls.set(toolCall.id, { name, input: completedToolInput(toolCall.input) });
+        turn.toolCalls.set(toolCall.id, {
+          name,
+          input: completedToolInput(toolCall.input),
+          inputDigest: createHash("sha256").update(toolInputKey(toolCall.input)).digest("base64url"),
+        });
         if (name !== CLAUDE_REACTION_TOOL) turn.stepNeedsAnswer = true;
         this.#emitToolCall(runtime, toolCall.id, name, false, toolCall.input);
         const plan = foldClaudePlanCall(runtime.plan, toolCall);
@@ -4468,6 +4473,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           call.input,
           isError ? text : null,
           isError ? null : text,
+          call.inputDigest,
         );
         const lostServer =
           isError && runtime.mcpRecovery ? lostClaudeMcpServer(runtime.mcpRecovery.servers, call.name, text) : null;
@@ -4753,6 +4759,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     input?: unknown,
     failure: string | null = null,
     output: string | null = null,
+    inputDigest: string | null = null,
   ): void {
     const turn = runtime.activeTurn;
     if (!turn) return;
@@ -4782,6 +4789,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           type: "toolCall",
           name,
           status: completed ? (failure === null ? "completed" : "failed") : "in_progress",
+          ...(inputDigest ? { inputDigest } : {}),
           ...(completed && failure ? { error: textEnds(failure) } : {}),
           ...(completed && !failure && output ? { output: textEnds(output) } : {}),
           ...(name === "Skill" && isRecord(input) && typeof input.skill === "string"
