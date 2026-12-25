@@ -3389,7 +3389,7 @@ model discovery, and the provider has no key until the user enters it. So when O
 on the default model, and a warning asks the user to choose it again when the provider is ready. Then it creates each selected agent through
 `AgentService` and the local skill library. Files go to the workspace root, and a name that is already
 there is saved beside it. Like the export, the import never writes `.openbot/` or the skill folders. An agent whose step fails is deleted with the skill revisions it published,
-and the others continue. When the provider of an agent is not ready here (`signedInProviders`), its model list
+and the others continue. When the provider of an agent is not ready here (`modelListPending`), its model list
 is not known. The agent then keeps the model and effort of the file (`keepUnlistedModel`), and a warning asks the
 user to connect the provider. When the provider starts later and does not list the model,
 `moveAgentsOffUnlistedModels` moves the agent as it does for a removed model. A model that a ready provider does

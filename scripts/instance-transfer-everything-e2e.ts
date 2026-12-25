@@ -41,6 +41,7 @@ const root = await mkdtemp(join(tmpdir(), "openbot-transfer-everything-"));
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const signedOutFlag = join(root, "codex-signed-out");
+const heldAccountFlag = join(root, "codex-holds-account");
 const waitingModelFlag = join(root, "codex-lists-waiting-model");
 const home = join(root, "home");
 
@@ -90,7 +91,9 @@ const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: existsSync(${JSON.stringify(signedOutFlag)}) ? { account: null, requiresOpenaiAuth: true } : { account: { type: "chatgpt", email: "codex@example.com" } } });
+    case "account/read":
+      if (existsSync(${JSON.stringify(heldAccountFlag)})) return setTimeout(() => answer(message), 25);
+      return write({ id: message.id, result: existsSync(${JSON.stringify(signedOutFlag)}) ? { account: null, requiresOpenaiAuth: true } : { account: { type: "chatgpt", email: "codex@example.com" } } });
     case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
     case "model/list": return write({ id: message.id, result: { data: ["gpt-6-luna", ...(existsSync(${JSON.stringify(waitingModelFlag)}) ? ["${WAITING_MODEL}"] : [])].map((model) => ({ model, displayName: model, supportedReasoningEfforts: ["low", "medium"].map((reasoningEffort) => ({ reasoningEffort })) })) } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
@@ -429,10 +432,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
           ),
         createWorkflow: (input) => Effect.try(() => workflows.create(input, new Date(), "saved")),
       },
-      signedInProviders: () =>
-        (agents.getStatus().providers ?? [])
-          .filter((provider) => provider.state === "available" && !provider.off)
-          .map((provider) => provider.id),
+      signedInProviders: () => [],
     },
   });
   return {
@@ -479,9 +479,10 @@ async function checkModelOfUnreadyProvider(archive: Record<string, Uint8Array>) 
   );
   const providerState = (host: ReturnType<typeof profile>) =>
     host.agents.getStatus().providers?.find((provider) => provider.id === "codex")?.state;
-  const imported = async (name: string) => {
+  const imported = async (name: string, beforeImport?: (host: ReturnType<typeof profile>) => Promise<void>) => {
     const host = profile(name);
     await runCauseEffect(host.agents.initialize());
+    await beforeImport?.(host);
     const preview = await runCauseEffect(host.transfer.stage(file));
     const result = await runCauseEffect(
       host.transfer.apply({
@@ -505,6 +506,24 @@ async function checkModelOfUnreadyProvider(archive: Record<string, Uint8Array>) 
     JSON.stringify([choice(ready.host), ready.warnings]),
   );
   await runCauseEffect(ready.host.agents.stop());
+
+  let check: Promise<unknown> = Promise.resolve();
+  const checking = await imported("model-not-offered-during-check", async (host) => {
+    writeFileSync(heldAccountFlag, "");
+    check = runCauseEffect(host.agents.refreshProviders({ automatic: false }));
+    await waitFor("the provider check", () => providerState(host) === "checking");
+  });
+  pass(
+    "a check of a connected provider does not keep a model that the provider does not offer",
+    providerState(checking.host) === "checking" &&
+      choice(checking.host)?.startsWith("codex gpt-6-luna") === true &&
+      checking.warnings.length === 1 &&
+      checking.warnings[0]?.includes("Connect ChatGPT") === false,
+    JSON.stringify([providerState(checking.host), choice(checking.host), checking.warnings]),
+  );
+  await rm(heldAccountFlag);
+  await check;
+  await runCauseEffect(checking.host.agents.stop());
 
   for (const offered of [true, false]) {
     const name = `model-waits-${offered ? "offered" : "not-offered"}`;

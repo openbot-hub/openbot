@@ -252,6 +252,7 @@ interface InstanceTransferAgents extends TransferPreferenceAgents, TransferHisto
   restoreMemorySelection(agentId: string, selections: readonly Omit<AgentMemorySelection, "revision">[]): void;
   resolveAvatar(agentId: string): { path: string; mimeType: AvatarImageInput["mimeType"] } | null;
   listModels(): Array<Pick<AgentModelOption, "provider" | "id">>;
+  modelListPending(provider: AgentProviderId): boolean;
   createAgentProfile(
     input: Omit<CreateAgentInput, "initialMessage"> & { title?: string; keepUnlistedModel?: boolean },
   ): Effect.Effect<AgentSummary, unknown>;
@@ -1961,7 +1962,7 @@ export class InstanceTransferService {
       !modelListed &&
       !providerOff &&
       source.provider !== "acp" &&
-      !this.options.settings.signedInProviders().includes(source.provider);
+      this.options.agents.modelListPending(source.provider);
     const useModel = waitsForProvider || (modelListed && !providerOff);
     if (waitsForProvider)
       warnings.push(

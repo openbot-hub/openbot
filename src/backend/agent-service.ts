@@ -4804,6 +4804,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#drain.scheduleDrain(agentId);
   }).bind(this);
 
+  modelListPending(provider: AgentProvider): boolean {
+    const state = this.#providers.status().providers?.find((row) => row.id === provider)?.state;
+    if (state === "checking") return this.#providers.currentClient(provider) === null;
+    return state !== "available";
+  }
+
   listModels(): AgentModelOption[] {
     return this.#endpoints.available();
   }
@@ -5685,7 +5691,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             model &&
             !available.some((option) => option.provider === provider && option.id === model)
           )
-            return yield* this.#store.updateAgent({ agentId: agent.id, provider, model, reasoningEffort });
+            return yield* this.#store.updateAgent({
+              agentId: agent.id,
+              provider,
+              model,
+              ...(reasoningEffort ? { reasoningEffort } : {}),
+            });
           const poolAccount =
             input.provider && input.model && !input.providerAccountId
               ? available.some((model) => model.provider === input.provider && model.id === input.model)
