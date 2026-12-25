@@ -20,6 +20,7 @@ import {
   answerRewriter,
   approvalRefusalRewriter,
   googleServer,
+  heldCallAnswerMs,
   withoutElicitation,
 } from "./mcp-approval-filter";
 import {
@@ -686,7 +687,7 @@ export class McpOAuthProxy {
     if (!need) return null;
     if (need.kind !== "withheld") return yield* this.#approve(approval, need);
     const limit = this.#options.toolCallLimitMs?.(agentKey) ?? 0;
-    const answerWithin = Math.min(WITHHELD_ANSWER_MS, limit - Math.min(LIMIT_MARGIN_MS, limit / 6));
+    const answerWithin = Math.min(WITHHELD_ANSWER_MS, heldCallAnswerMs(limit));
     const left = startedAt + answerWithin - Date.now();
     const approved =
       left <= 0
@@ -804,7 +805,6 @@ interface ApprovalContext {
 }
 
 const WITHHELD_ANSWER_MS = 165_000;
-const LIMIT_MARGIN_MS = 15_000;
 
 function withheldAnswer(answer: Response, message: string | null): Response {
   if (message === null) return answer;

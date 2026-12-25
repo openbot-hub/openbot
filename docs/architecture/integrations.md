@@ -1539,7 +1539,16 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   tools, or the input schema of one tool, with no approval; `computer_use` sends `{ tool, arguments }`
   (a name of at most 64 characters, arguments of at most 200,000 characters as JSON) and needs the
   same approval as the other actions. The host refuses both with "not shared" for a computer without
-  the flag, because an older desktop cannot decode them. The desktop (`src/main/client-computer-use.ts`)
+  the flag, because an older desktop cannot decode them. While it runs, the hub remembers which computer
+  of which member had the flag (the last 1000). When such a computer loses the flag, a call waits on the
+  hub until the flag is back, for at most 35 s from the loss. This covers the first four driver restarts
+  (2, 5, 15 and 30 s). The wait also ends before the tool limit of the agent's provider
+  (`mcpToolCallLimitMs`, else `heldCallLimitMs`, less a margin): after 25 s for Hermes, and at once for
+  OpenCode 1.x, which never gets a late answer. The call that waited never runs: the tool says that
+  Computer Use is back and to read the window again. When it does not come back in time, the tool names
+  Settings > Computer Use on that computer. The wait ends when the turn stops or the computer goes away.
+  A computer that never had the flag gets the update and setup text at once. The
+  desktop (`src/main/client-computer-use.ts`)
   sends the call through the tap socket of the agent session `remote:<serverId>:<agentId>`, so the
   member sees the agent cursor, the rim glow and the agent name and color (`agentColor` in the command
   event) as for a local agent. In "Ask" mode, "Allow" covers one call, and "Always allow this agent"

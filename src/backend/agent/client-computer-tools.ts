@@ -37,6 +37,8 @@ export class ClientComputerFailed extends Schema.TaggedError<ClientComputerFaile
 
 export interface ClientComputer {
   computers(memberId: string): readonly ClientComputerInfo[];
+  hadComputerUse(memberId: string, computerId: string): boolean;
+  waitForComputerUse(memberId: string, computerId: string, longestMs: number): Effect.Effect<void>;
   call(
     memberId: string,
     computerId: string,
@@ -222,6 +224,30 @@ function computerUseMissing(computer: ClientComputerInfo): string {
   return `Computer Use is not available on "${computer.name}". The person must update OpenBot on that computer and set up Computer Use there. You can still use the other actions.`;
 }
 
+const AFTER_COMPUTER_USE_STOP =
+  "Your last action may have worked, and pictures and elements from before the stop are no longer valid: read the window again with get_window_state before you click, type or repeat an action.";
+
+function computerUseStopped(computer: ClientComputerInfo): string {
+  return `Computer Use stopped on "${computer.name}" and is not back yet. It worked there before, so do not ask the person to update OpenBot or to set it up again. Try once more in about 30 seconds. ${AFTER_COMPUTER_USE_STOP} If Computer Use is still off then, ask the person to open Settings > Computer Use in OpenBot on that computer, which starts it again or shows what is missing. You can still use the other actions.`;
+}
+
+function computerUseBack(computer: ClientComputerInfo): string {
+  return `Computer Use stopped on "${computer.name}" and is back now, so continue the task with it. This call did not run. ${AFTER_COMPUTER_USE_STOP} If the window shows that your last action did not happen, do only that action again and finish the task.`;
+}
+
+const lostComputerUse = Effect.fn("lostComputerUse")(function* (
+  computer: ClientComputer,
+  memberId: string,
+  target: ClientComputerInfo,
+  longestWaitMs: number,
+) {
+  if (!computer.hadComputerUse(memberId, target.id)) return computerUseMissing(target);
+  yield* computer.waitForComputerUse(memberId, target.id, longestWaitMs);
+  const current = computer.computers(memberId).find((shared) => shared.id === target.id);
+  if (!current) return NOT_REACHABLE;
+  return current.computerUse ? computerUseBack(current) : computerUseStopped(current);
+});
+
 export function userComputerTurnNote(computers: readonly ClientComputerInfo[]): string {
   const list = computers.map(describedComputer).join("; ");
   const shared =
@@ -249,6 +275,7 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   args: unknown,
   place: "chat" | "channel" = "chat",
   sentHere = false,
+  longestWaitMs = Number.POSITIVE_INFINITY,
 ) {
   if (place === "channel") return failure(IN_CHANNEL);
   if (!computer) return failure(NOT_REACHABLE);
@@ -264,7 +291,8 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   if (isString(command)) return failure(command);
   const target = chosenComputer(computers, isRecord(args) ? args.machine : undefined);
   if (isString(target)) return failure(target);
-  if (clientComputerNeedsComputerUse(command) && !target.computerUse) return failure(computerUseMissing(target));
+  if (clientComputerNeedsComputerUse(command) && !target.computerUse)
+    return failure(yield* lostComputerUse(computer, memberId, target, longestWaitMs));
   if (command.kind === "rename") {
     const renamed = renameCheck(computers, target, command.name);
     if (renamed) return renamed;
