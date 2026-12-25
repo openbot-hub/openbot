@@ -502,7 +502,9 @@ that the agent saved itself, that are not essential and whose inclusion the user
 no memory can move, the save is refused as before. `search_memories` and site memories set
 `last_used_at` at most once a day. When `search_memories` finds fewer active matches than it can
 return, it also searches the archive, and restores each archived match. A save with the text of an
-archived memory restores that memory. Archive and restore are `agent-memory.archived` and
+archived memory restores that memory. A `remember` call with the ID of an archived memory restores it
+first, then stages the correction. A memory with a staged change moves to the archive only when no other
+memory can. Archive and restore are `agent-memory.archived` and
 `agent-memory.restored` events. Archiving keeps the memory's inclusion; a restore makes an essential
 memory searchable only when the essential budget is full. The archive has no size limit. Clearing the
 memories also deletes the archive, a duplicated agent gets a copy of it, and an instance transfer and
