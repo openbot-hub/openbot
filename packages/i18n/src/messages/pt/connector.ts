@@ -513,6 +513,47 @@ export const messages = {
     "Este é o último número, então o Orquestrador do WhatsApp e as conversas dele são excluídos do OpenBot.",
   "connector.whatsapp.keep": "Manter vinculado",
   "connector.whatsapp.close": "Fechar",
+  "connector.whatsappAgent.description":
+    "Converse com um agente do OpenBot no seu próprio chat do WhatsApp. Ele não pode publicar em grupos. O WhatsApp dá uma chave para cada agente em Configurações > Agentes.",
+  "connector.whatsappAgent.descriptionHost":
+    "Converse com um agente deste servidor no seu próprio chat do WhatsApp. Ele não pode publicar em grupos. O WhatsApp dá uma chave para cada agente em Configurações > Agentes.",
+  "connector.whatsappAgent.summary": {
+    one: "{count} agente no WhatsApp",
+    other: "{count} agentes no WhatsApp",
+  },
+  "connector.whatsappAgent.attentionTitle": {
+    one: "{count} agente do WhatsApp precisa de atenção",
+    other: "{count} agentes do WhatsApp precisam de atenção",
+  },
+  "connector.whatsappAgent.connect": "Conectar WhatsApp",
+  "connector.whatsappAgent.addKey": "Adicionar agente",
+  "connector.whatsappAgent.chatsTitle": "Agentes no WhatsApp",
+  "connector.whatsappAgent.rowNote": "{agent} responde no seu chat do WhatsApp.",
+  "connector.whatsappAgent.rowNoAgent":
+    "Nenhum agente do OpenBot responde a este chat. Conecte a chave de novo com um agente.",
+  "connector.whatsappAgent.helpInvalidKey":
+    "O WhatsApp não aceita mais esta chave. Crie uma nova chave no WhatsApp e conecte de novo.",
+  "connector.whatsappAgent.helpError": "O OpenBot não consegue acessar o WhatsApp. Ele tentará novamente em breve.",
+  "connector.whatsappAgent.newKey": "Conectar de novo",
+  "connector.whatsappAgent.dialogTitle": "Conectar um agente do WhatsApp",
+  "connector.whatsappAgent.dialogDescription":
+    "Só você pode escrever para este agente no WhatsApp, e ele não pode publicar em grupos. As mensagens passam pelos servidores do WhatsApp e não têm criptografia de ponta a ponta.",
+  "connector.whatsappAgent.stepSettings": "No WhatsApp do seu celular, abra Configurações e depois Agentes",
+  "connector.whatsappAgent.stepAdd": "Toque em Adicionar agente, digite um nome e copie a chave de API",
+  "connector.whatsappAgent.stepPaste": "Cole a chave aqui e selecione o agente que responde",
+  "connector.whatsappAgent.keyLabel": "Chave de API",
+  "connector.whatsappAgent.keyInvalid": "Cole a chave completa do WhatsApp, sem espaços.",
+  "connector.whatsappAgent.agentLabel": "Agente que responde",
+  "connector.whatsappAgent.connectButton": "Conectar",
+  "connector.whatsappAgent.disconnectTitle": "Desconectar {name}?",
+  "connector.whatsappAgent.disconnectDescription":
+    "O OpenBot exclui a chave e para de ler este chat do WhatsApp. Para remover o agente do WhatsApp também, exclua-o em Configurações > Agentes.",
+  "connector.whatsappAgent.disconnectEffect": "Você não poderá mais escrever para {name} no WhatsApp.",
+  "connector.whatsappAgent.disconnectKept": "O agente e as conversas dele continuam no OpenBot.",
+  "connector.whatsappAgent.legacyLabel": "Vincular um número como dispositivo",
+  "connector.whatsappAgent.legacyDescription":
+    "Use esta opção para grupos ou quando o WhatsApp não tiver a opção Agentes. O OpenBot vincula um número do WhatsApp como dispositivo conectado, e as pessoas e os grupos que você permitir podem escrever para ele.",
+  "connector.whatsappAgent.linkNumberInstead": "Vincular um número em vez disso",
   "connector.whatsapp.sendersTitle": "Quem pode escrever para {number}",
   "connector.whatsapp.sendersDescription": "Estes contatos e grupos podem passar trabalho para seus agentes.",
   "connector.whatsapp.sendersEmpty": "Só você pode escrever. Adicione um contato ou um grupo.",
