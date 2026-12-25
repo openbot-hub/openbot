@@ -64,6 +64,7 @@ export interface AskLabels extends OverlayLabels {
 export interface RunRequest {
   event: ClientBrowserCommandEvent;
   labels: AskLabels;
+  owner: string | null;
 }
 
 export function decodeRunRequest(value: unknown): RunRequest | null {
@@ -82,7 +83,7 @@ export function decodeRunRequest(value: unknown): RunRequest | null {
       userControl: short(userControl),
       done: short(done),
     };
-    return event ? { event, labels } : null;
+    return event ? { event, labels, owner: isString(value.owner) ? value.owner : null } : null;
   } catch {
     return null;
   }

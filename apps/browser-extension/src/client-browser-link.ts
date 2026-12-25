@@ -34,10 +34,13 @@ export interface ClientBrowserLink {
 
 export function createClientBrowserLink(options: {
   request: TeamApiRequest;
+  hostId: string;
+  userId: string;
   capabilities: readonly string[];
   onPresence?: (presence: ClientBrowserPresence) => void;
 }): ClientBrowserLink {
   const supported = options.capabilities.includes(CLIENT_BROWSER_CAPABILITY);
+  const owner = `${options.hostId} ${options.userId}`;
   let disposed = false;
   let shared = false;
   let wantSharing = false;
@@ -109,7 +112,7 @@ export function createClientBrowserLink(options: {
 
   async function postLateAnswers(): Promise<void> {
     if (disposed || !supported) return;
-    const late = await chrome.runtime.sendMessage({ kind: BROWSER_LATE_ANSWERS_MESSAGE });
+    const late = await chrome.runtime.sendMessage({ kind: BROWSER_LATE_ANSWERS_MESSAGE, owner });
     if (!isDynamicRecord(late) || !Array.isArray(late.answers)) return;
     for (const answer of late.answers) await postAnswer(decodeClientBrowserAnswer(answer));
   }
@@ -125,6 +128,7 @@ export function createClientBrowserLink(options: {
       answer = decodeClientBrowserAnswer(
         await chrome.runtime.sendMessage({
           kind: BROWSER_RUN_MESSAGE,
+          owner,
           event,
           labels: {
             title: t("extension.browser.notification.title", { agent: event.agentName }),

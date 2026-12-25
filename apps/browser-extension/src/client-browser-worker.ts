@@ -89,6 +89,12 @@ async function savedBeforeAnswer(item: chrome.downloads.DownloadItem, denied: bo
     : `The person denied the download of ${name}, but Chrome had already saved the file, and OpenBot could not delete it. Tell the person to look for it in the downloads folder.`;
 }
 
+interface LateAnswer {
+  owner: string;
+  answer: ClientBrowserAnswer;
+  until: number;
+}
+
 interface Options {
   panelOpen: () => boolean;
   panelWindows: () => number[];
@@ -215,7 +221,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
   const deadlines = new Map<string, number>();
   const offscreenRuns = new Set<string>();
   const runsWithoutPage = new Set<string>();
-  const lateAnswers: ClientBrowserAnswer[] = [];
+  let lateAnswers: LateAnswer[] = [];
   let listeningForDownloads = false;
   let downloadDecisions = 0;
   let downloadListenerTimer: ReturnType<typeof setTimeout> | undefined;
@@ -473,8 +479,16 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       .finally(() => deadlines.delete(event.id));
   }
 
-  function keepLateAnswer(answer: ClientBrowserAnswer): void {
-    lateAnswers.push(answer);
+  function takeLateAnswers(owner: unknown): ClientBrowserAnswer[] {
+    const now = Date.now();
+    const fresh = lateAnswers.filter((late) => late.until > now);
+    lateAnswers = fresh.filter((late) => late.owner !== owner);
+    return fresh.flatMap((late) => (late.owner === owner ? [late.answer] : []));
+  }
+
+  function keepLateAnswer(owner: string | null, answer: ClientBrowserAnswer): void {
+    if (owner === null) return;
+    lateAnswers.push({ owner, answer, until: Date.now() + CLIENT_BROWSER_COMMAND_TIMEOUT_MS });
     void chrome.runtime.sendMessage({ kind: BROWSER_CHANGED_MESSAGE }).catch(() => undefined);
   }
 
@@ -487,7 +501,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       if (sender.url === chrome.runtime.getURL(OFFSCREEN_PAGE)) offscreenRuns.add(id);
       void run(request.event, request.labels)
         .then((answer) => {
-          if (runsWithoutPage.has(id)) keepLateAnswer(answer);
+          if (runsWithoutPage.has(id)) keepLateAnswer(request.owner, answer);
           else sendResponse(answer);
         })
         .catch(() => sendResponse({}))
@@ -498,7 +512,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       return true;
     }
     if (message.kind === BROWSER_LATE_ANSWERS_MESSAGE) {
-      sendResponse({ answers: lateAnswers.splice(0) });
+      sendResponse({ answers: takeLateAnswers(message.owner) });
       return undefined;
     }
     if (message.kind === BROWSER_PRESENCE_MESSAGE) {
