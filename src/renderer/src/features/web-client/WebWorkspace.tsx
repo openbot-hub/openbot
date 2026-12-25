@@ -1585,8 +1585,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   );
   const pageCovered = () => page() !== "agents";
   const narrowPane = (): NarrowPane => (pageCovered() ? "conversation" : mobilePane());
+  const identityChangeKey = () => {
+    const change = workspace.state.identityChange;
+    return change && change.hostId === workspace.state.host?.hostId ? change.publicKey : null;
+  };
+  const workspaceShown = () => !workspace.state.otherTab && identityChangeKey() === null;
   const connectionBarVisible = () =>
     connectionShown() &&
+    workspaceShown() &&
     !fullWindowLoading() &&
     workspace.state.workspaceLoaded &&
     !frameFirstLoad() &&
@@ -4225,11 +4231,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       />
     );
   };
-  const identityChangeKey = () => {
-    const change = workspace.state.identityChange;
-    return change && change.hostId === workspace.state.host?.hostId ? change.publicKey : null;
-  };
-  const workspaceShown = () => !workspace.state.otherTab && identityChangeKey() === null;
   const [trustingIdentity, setTrustingIdentity] = createSignal(false);
   const identityBusy = () => trustingIdentity() || workspace.state.status === "connecting";
   async function trustIdentity(): Promise<void> {
