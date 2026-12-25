@@ -6,7 +6,9 @@ import type { TeamProtocolV2Json } from "./webrtc-framing";
 
 export const CHANNEL_STOPPED_WORK_CAPABILITY = "channel-stopped-work-v1";
 
-function stoppedWork(value: unknown): TeamProtocolV2Json {
+const AGENT_LIMIT = 500;
+
+function stop(value: unknown): TeamProtocolV2Json {
   if (
     !isDynamicRecord(value) ||
     !isString(value.agentId) ||
@@ -17,6 +19,11 @@ function stoppedWork(value: unknown): TeamProtocolV2Json {
   )
     throw new Error("Invalid channel stopped work.");
   return { agentId: value.agentId, at: value.at };
+}
+
+function stoppedWork(value: unknown): TeamProtocolV2Json {
+  if (!isValueArray(value) || value.length > AGENT_LIMIT) throw new Error("Invalid channel stopped work.");
+  return value.map(stop);
 }
 
 function withStoppedWork(projected: TeamProtocolV2Json[], source: unknown): TeamProtocolV2Json[] {

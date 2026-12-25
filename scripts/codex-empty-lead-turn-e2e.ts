@@ -2012,7 +2012,7 @@ try {
   await check("in a channel, a provider exit marks the stopped work, and Continue ends the mark (#6741)", async () => {
     const channel = await stepsInChannel(lead.id, "channel-exit-back", "person");
     const stopped = await channel.task(lead.id, "paused");
-    assert.equal(channel.stoppedWork()?.agentId, lead.id);
+    assert.equal(channel.stoppedWork()?.[0]?.agentId, lead.id);
     assert.equal(channel.runs(), 1, "The work does not run again before the person clicks Continue.");
     await channel.resume(stopped.id);
     await channel.task(lead.id, "completed");
@@ -2302,7 +2302,7 @@ try {
     writeFileSync(codexGoneFile, "");
     const channel = await stepsInChannel(lead.id, "channel-exit-gone", "person");
     const stopped = await channel.task(lead.id, "paused");
-    assert.equal(channel.stoppedWork()?.agentId, lead.id);
+    assert.equal(channel.stoppedWork()?.[0]?.agentId, lead.id);
     return { error: stopped.error };
   });
 

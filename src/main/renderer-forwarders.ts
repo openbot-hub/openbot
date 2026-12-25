@@ -350,16 +350,11 @@ export function createRendererForwarders({
       agentLevels,
       redact: notificationPreviewEnabled() ? redactText : null,
       stopsSince,
-    }).filter(
-      (reply) =>
-        !rules ||
-        notificationRulesAllow(
-          rules,
-          { kind: "channel", agentId: reply.agentId, channelId: reply.channelId },
-          "computer",
-          now,
-        ),
-    );
+      allows:
+        rules &&
+        ((agentId, channelId) =>
+          notificationRulesAllow(rules, { kind: "channel", agentId, channelId }, "computer", now)),
+    });
     for (const reply of replies) {
       const channelId = reply.sideThreadId ?? reply.channelId;
       const key = `${serverId}\n${channelId}`;

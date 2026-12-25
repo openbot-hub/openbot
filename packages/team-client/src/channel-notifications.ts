@@ -24,6 +24,7 @@ export interface ChannelNotificationOptions {
   agentLevels: ReadonlyMap<string, ServerNotificationLevel> | null;
   redact: ((text: string) => string) | null;
   stopsSince: string | null;
+  allows: ((agentId: string, channelId: string) => boolean) | null;
 }
 
 type SettledReply = ChannelPreview & { author: { kind: "agent"; id: string } };
@@ -56,13 +57,17 @@ export function newChannelStops(
   next: readonly ChannelSummary[],
   stopsSince: string | null,
 ): { channel: ChannelSummary; stop: ChannelStoppedWork }[] {
-  const before = new Map(previous?.map((channel) => [channel.id, channel.stoppedWork?.at ?? ""] as const));
+  const before = new Map(previous?.map((channel) => [channel.id, channel.stoppedWork ?? []] as const));
   return next.flatMap((channel) => {
-    const stop = channel.stoppedWork;
-    if (channel.archived || !stop) return [];
+    if (channel.archived || !channel.stoppedWork) return [];
     const earlier = before.get(channel.id);
-    const fresh = earlier === undefined ? stopsSince !== null && stop.at >= stopsSince : stop.at > earlier;
-    return fresh ? [{ channel, stop }] : [];
+    return channel.stoppedWork
+      .filter((stop) =>
+        earlier === undefined
+          ? stopsSince !== null && stop.at >= stopsSince
+          : stop.at > (earlier.find((known) => known.agentId === stop.agentId)?.at ?? ""),
+      )
+      .map((stop) => ({ channel, stop }));
   });
 }
 
@@ -78,23 +83,23 @@ export function channelReplyNotifications(
     agentId: stop.agentId,
     body: translate("notification.workStopped"),
   }));
-  const stopped = new Set(stops.map(({ channel }) => channel.id));
-  const replies = newChannelReplies(previous, next)
-    .filter(({ channel }) => !stopped.has(channel.id))
-    .map(({ channel, reply }) => ({
-      channel,
-      agentId: reply.author.id,
-      body:
-        reply.status === "failed"
-          ? translate("notification.failed")
-          : (options.redact && plainPreview(options.redact(reply.text))) || translate("notification.channelMessage"),
-    }));
+  const replies = newChannelReplies(previous, next).map(({ channel, reply }) => ({
+    channel,
+    agentId: reply.author.id,
+    body:
+      reply.status === "failed"
+        ? translate("notification.failed")
+        : (options.redact && plainPreview(options.redact(reply.text))) || translate("notification.channelMessage"),
+  }));
+  const notified = new Set<string>();
   return [...stops, ...replies].flatMap(({ channel, agentId, body }) => {
     const agent = options.agents.find((candidate) => candidate.id === agentId);
     if (!agent?.notifications || agentNotificationLevel(options.level, options.agentLevels, agentId) !== "all")
       return [];
-    const title = translate("notification.channelTitle", { agent: agent.name, channel: channel.name });
     const parentId = channel.parentChannelId;
+    if (notified.has(channel.id) || options.allows?.(agentId, parentId ?? channel.id) === false) return [];
+    notified.add(channel.id);
+    const title = translate("notification.channelTitle", { agent: agent.name, channel: channel.name });
     return [
       parentId
         ? { title, body, channelId: parentId, sideThreadId: channel.id, agentId }

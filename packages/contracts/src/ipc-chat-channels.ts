@@ -140,7 +140,7 @@ export interface ChannelSideThread {
   unreadCount: number;
   activeTasks: number;
   openTasks: number;
-  stoppedWork?: ChannelStoppedWork | undefined;
+  stoppedWork?: ChannelStoppedWork[] | undefined;
   lastMessage: ChannelPreview | null;
   threads: ChannelThread[];
 }
@@ -232,7 +232,7 @@ export interface ChannelSummary extends Channel {
   unreadCount: number;
   activeTasks: number;
   openTasks?: number;
-  stoppedWork?: ChannelStoppedWork | undefined;
+  stoppedWork?: ChannelStoppedWork[] | undefined;
   lastMessage: ChannelPreview | null;
   threads?: ChannelThread[];
 }
@@ -676,8 +676,12 @@ function isChannelThread(value: unknown): value is ChannelThread {
   return isDynamicRecord(value) && isIdentifier(value.agentId) && isIdentifier(value.threadId);
 }
 
-function isChannelStoppedWork(value: unknown): value is ChannelStoppedWork {
-  return isDynamicRecord(value) && isIdentifier(value.agentId) && isBoundedString(value.at, 80);
+function isChannelStoppedWork(value: unknown): value is ChannelStoppedWork[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= INPUT_LIMITS.hostAgents &&
+    value.every((stop) => isDynamicRecord(stop) && isIdentifier(stop.agentId) && isBoundedString(stop.at, 80))
+  );
 }
 
 function isChannelPreview(value: unknown): value is ChannelPreview {

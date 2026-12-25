@@ -102,9 +102,10 @@ Work that stops with no person's Stop also notifies (#6741). When the provider p
 OpenBot restarts, during a channel turn, the host pauses the task and stores `unexpectedStop` with the
 task revision and the time. Each later change of the task raises the revision, so Stop, Continue,
 Reassign and Cancel end the mark. A Stop by a person never sets it. On a host with
-`channel-stopped-work-v1`, each channel and side thread summary gives the newest marked stop as
-`stoppedWork` (agent and time). `newChannelStops` compares the time with the list before it, so one
-stop notifies once and several tasks that stop together notify once for each chat. The first list
+`channel-stopped-work-v1`, each channel and side thread summary gives the newest marked stop of each
+agent as `stoppedWork` (agent and time). `newChannelStops` compares the times with the list before it,
+so one stop notifies once. The agent, level and rule filters run first, then each chat keeps one
+notification with a stop before a reply, so a muted agent never hides another agent's stop or reply. The first list
 after a start has no list before it: the desktop then shows only the stops of its own host since it
 started, which covers its own restart. It shows none of a joined server, and the web client shows none.
 When the provider does not start again and no other provider runs, no recovery follows, so

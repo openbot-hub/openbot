@@ -765,14 +765,14 @@ try {
     });
     assert.equal(created.status, 200, `The thread failed: ${JSON.stringify(created.body)}`);
     const settle = () => new Promise((settled) => setTimeout(settled, 300));
-    const startWork = (channelId: string): ChannelTask => {
+    const startWork = (channelId: string, agentId = agent.id): ChannelTask => {
       const id = randomUUID();
       const task: ChannelTask = {
         id,
         channelId,
         parentTaskId: null,
         rootTaskId: id,
-        ownerAgentId: agent.id,
+        ownerAgentId: agentId,
         requestMessageId: randomUUID(),
         instruction: "Work through the night.",
         attachmentDraftIds: [],
@@ -789,7 +789,7 @@ try {
         id: randomUUID(),
         channelId,
         taskId: id,
-        agentId: agent.id,
+        agentId,
         taskRevision: 1,
         requestMessageId: task.requestMessageId,
         resources: [],
@@ -819,11 +819,12 @@ try {
       const response = (path: string, body: unknown) =>
         teamSideRouteCodec(path)?.response(path, 200, body, { channelAttention: true, channelStoppedWork: true });
       return {
-        channel: decodeChannelSummaries(response(CHANNEL_ROUTES.list, list.body)).find((item) => item.id === night.id)
-          ?.stoppedWork?.agentId,
-        thread: decodeChannelThreadPage(response(CHANNEL_THREADS_ROUTES.list, threads.body)).threads.find(
-          (item) => item.id === side,
-        )?.stoppedWork?.agentId,
+        channel: decodeChannelSummaries(response(CHANNEL_ROUTES.list, list.body))
+          .find((item) => item.id === night.id)
+          ?.stoppedWork?.map((stop) => stop.agentId),
+        thread: decodeChannelThreadPage(response(CHANNEL_THREADS_ROUTES.list, threads.body))
+          .threads.find((item) => item.id === side)
+          ?.stoppedWork?.map((stop) => stop.agentId),
       };
     };
 
@@ -861,6 +862,58 @@ try {
     await settle();
     const afterStop = await readWire(v10);
 
+    const helper = await runCauseEffect(
+      agentStore.createAgent({
+        name: "Night helper",
+        description: "Synthetic agent for the stopped work check",
+        avatarSeed: "night-helper",
+        avatarHue: null,
+      }),
+    );
+    const pair = await runCauseEffect(
+      channels.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId: randomUUID(),
+          draft: {
+            name: "Night pair",
+            title: "",
+            instructions: "",
+            members: [{ agentId: agent.id }, { agentId: helper.id }],
+            leadAgentId: agent.id,
+          },
+        },
+        host.channelActor(),
+      ),
+    );
+    ownRules = {
+      saved: true,
+      defaults: { ...defaultNotificationDefaults(), updatedAt: 1 },
+      exceptions: [notificationException("agent", agent.id, "nothing")],
+    };
+    changed(pair.id);
+    await settle();
+    const fromPair = shown.length;
+    startWork(pair.id, helper.id);
+    startWork(pair.id);
+    await runCauseEffect(channels.recover());
+    changed(pair.id);
+    await settle();
+    const besideMutedStop = shown.slice(fromPair);
+    startWork(pair.id);
+    channels.store.update(channels.store.get(pair.id), {
+      messages: [agentMessage(pair.id, helper, "My part is done.")],
+    });
+    changed(pair.id);
+    await settle();
+    const fromReply = shown.length;
+    await runCauseEffect(channels.recover());
+    changed(pair.id);
+    await settle();
+    const replyBesideMutedStop = shown.slice(fromReply);
+    ownRules = null;
+
     const title = english("notification.channelTitle", { agent: agent.name, channel: night.name });
     const sideTitle = english("notification.channelTitle", { agent: agent.name, channel: "Side work" });
     const body = english("notification.workStopped");
@@ -873,13 +926,29 @@ try {
     assert.deepEqual(contents(running), both, "The cut work did not notify one time for each chat.");
     assert.deepEqual(contents(firstList), both, "The first list after a start did not show the new stop.");
     assert.equal(again, 0, "One stop notified again.");
-    assert.deepEqual(sent.current, { channel: agent.id, thread: agent.id });
+    assert.deepEqual(sent.current, { channel: [agent.id], thread: [agent.id] });
     assert.deepEqual(sent.older, { channel: undefined, thread: undefined });
     assert.equal(hidden?.stoppedWork, undefined, "A member sees a stop of a hidden agent.");
     assert.deepEqual(afterStop, { channel: undefined, thread: undefined });
+    const helperTitle = english("notification.channelTitle", { agent: helper.name, channel: pair.name });
+    assert.deepEqual(contents(besideMutedStop), [[helperTitle, body]], "A muted agent's stop hid another stop.");
+    assert.deepEqual(
+      contents(replyBesideMutedStop),
+      [[helperTitle, english("notification.channelMessage")]],
+      "A muted agent's stop hid another agent's reply.",
+    );
     running[0]?.click();
     assert.equal(lastOpened().channelId, night.id);
-    return { personStop, running: contents(running), firstList: contents(firstList), again, sent, afterStop };
+    return {
+      personStop,
+      running: contents(running),
+      firstList: contents(firstList),
+      again,
+      sent,
+      afterStop,
+      besideMutedStop: contents(besideMutedStop),
+      replyBesideMutedStop: contents(replyBesideMutedStop),
+    };
   });
 
   const codec = teamSideRouteCodec(CHANNEL_ROUTES.command);
