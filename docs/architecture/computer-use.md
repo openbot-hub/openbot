@@ -822,9 +822,12 @@ click, so a later request can fail after a click. The same error can come from a
 action or from a closed window, so the text does not say that a toggle button is always there. A row
 of a GTK 4 list has no action and no toggle button. For it, the text names one click by `x,y` with
 `delivery_mode: "foreground"`, which the driver sends through the desktop portal. Drivers
-from 0.83.0 refuse the click with `background_unavailable`, or with `foreground_unavailable` in the
-foreground, and do not name the toggle button. When a pinned driver is 0.83.0 or newer, check if the
-text must match these answers. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+from 0.83.0 send no X11 request on Wayland. They refuse the click with `background_unavailable`, or with
+`foreground_unavailable` in the foreground, and do not name the toggle button. The same lead covers these
+answers, and removes the driver advice to try the element again in the foreground. The background text also
+comes for a click by `x,y` and for typing, where that advice is correct. So it gets the lead only for a
+click with no `x,y`, or for a failed `click` step that names its element.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 On macOS, the driver reads a native field back after `type_text`. When the field shows no change for
 500 ms, it answers `type_text_incomplete` with `delivered 0`, `retry_from_character: 0` and "retry only the

@@ -633,6 +633,7 @@ interface PendingCall {
   tool: string;
   at: number;
   input: boolean;
+  atPoint: boolean;
   screenLocked: boolean;
   scriptWritesPicture: boolean;
   settle?: (() => void) | undefined;
@@ -802,7 +803,7 @@ class CallAnswerLines extends Transform {
         call && takesWindowPicture(call.tool) && (call.screenLocked || this.#screenLocked())
           ? (answer: DynamicRecord) => withoutLockedScreenPicture(call.tool, answer, call.scriptWritesPicture)
           : null;
-      this.push(withCopy(line, read, this.#compact, this.#correction(withoutLockedScreen), call?.tool));
+      this.push(withCopy(line, read, this.#compact, this.#correction(withoutLockedScreen), call));
       if (isAccessibilityRefusal(line)) this.#refused();
       if (call?.input) this.#inputAnswered(inputOutcome(line));
       if (call?.tool === DESKTOP_READ_TOOL) this.#reportCapture(desktopCaptureOutcome(line));
@@ -905,7 +906,7 @@ function withCopy(
   read: ((answer: DynamicRecord) => void) | undefined,
   compact: CompactScreenshot | null,
   correct: AnswerCorrection | null,
-  tool: string | undefined,
+  call: PendingCall | null,
 ): Buffer {
   const pngCompact = compact && line.includes('"image/png"') ? compact : null;
   if (
@@ -922,7 +923,7 @@ function withCopy(
   const answer = corrected ?? parsed;
   read?.(answer);
   const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? corrected;
-  const rewritten = rewriteCallAnswer(compacted ?? answer, tool);
+  const rewritten = rewriteCallAnswer(compacted ?? answer, call?.tool, call?.atPoint);
   if (rewritten !== null) return Buffer.from(`${rewritten}\n`, "utf8");
   return compacted ? Buffer.from(`${JSON.stringify(compacted)}\n`, "utf8") : line;
 }
@@ -1506,6 +1507,7 @@ export class CuaDriverActionTap {
               tool,
               at,
               input: request.input,
+              atPoint: pointer !== null,
               screenLocked,
               scriptWritesPicture: writesPictureInScript(tool, line),
               settle: settled,
