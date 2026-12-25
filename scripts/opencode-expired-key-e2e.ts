@@ -368,7 +368,11 @@ try {
   };
   assert.equal(ownStoredGoKey.noPlan, withReason(noPlan), "A 403 shows why OpenCode Go refused (#39897).");
   assert.equal(ownStoredGoKey.invalidKey, withReason("Invalid API key."), "A 401 shows why the key was refused.");
-  assert.ok(!ownStoredGoKey.secret?.includes(goKey), "The reason does not show a key.");
+  assert.equal(
+    ownStoredGoKey.secret,
+    withReason("The key [redacted] has no active plan."),
+    "The reason shows, and the key in it does not.",
+  );
   assert.equal(ownStoredGoKey.oneWord403, sourceText("error.provider.opencodeGoRequestRefused"));
   assert.equal(ownStoredGoKey.oneWord401, sourceText("error.provider.opencodeKeyRefused"));
   assert.equal(ownStoredGoKey.webPage, sourceText("error.provider.opencodeGoRequestRefused"));
