@@ -287,6 +287,8 @@ export const messages = {
     "Het endpoint “{provider}” heeft een API-sleutel nodig. Voeg de sleutel toe bij Serverinstellingen → Aanbieders en probeer het daarna opnieuw.",
   "error.provider.customEndpointEffortRefused":
     "Het endpoint “{provider}” heeft het redeneerniveau van dit model geweigerd. Bewerk “{provider}” bij Serverinstellingen → Aanbieders. Houd bij Redeneerniveau alleen de niveaus die dit model accepteert, of kies Geen redenering. Probeer het daarna opnieuw.",
+  "error.provider.customEndpointEffortNeeded":
+    "Dit model heeft een van deze redeneerniveaus nodig: {levels}. Bewerk “{provider}” bij Serverinstellingen → Aanbieders. Kies bij Redeneerniveau alleen deze niveaus. Probeer het daarna opnieuw.",
   "error.provider.customEndpointNotFound":
     "OpenBot kan {host}, het adres van het endpoint “{provider}”, niet vinden. Controleer de basis-URL bij Serverinstellingen → Aanbieders. Klopt het adres, controleer dan de netwerkverbinding van de computer waarop OpenBot draait. Probeer het daarna opnieuw.\n{detail}",
   "error.provider.customEndpointRefused":

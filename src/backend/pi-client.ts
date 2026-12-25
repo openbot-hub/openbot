@@ -5,7 +5,7 @@ import { access, mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } 
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { agentProviderName, type KeyOnlyProviderId } from "@openbot/contracts/agent-providers";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import { CUSTOM_PROVIDER_REASONING_EFFORTS, type McpServerConfig } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, type LogValue, redactSecrets, redactText } from "@openbot/logging";
@@ -434,8 +434,15 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     }
     if (message && isContextTooSmallFailure(message)) return this.#contextTooSmall(message, endpointId);
     if (message && isPiNetworkFailure(message)) return this.#networkFailure(message, endpointId);
-    if (message && isPlainRequestRefusal(this.provider, message)) return this.#requestRefused(message);
+    const effortRefusal = message && this.#effortRefusal(message, endpointId);
+    if (effortRefusal) return effortRefusal;
+    if (message && !this.#isCustomEndpoint(endpointId) && isPlainRequestRefusal(this.provider, message))
+      return this.#requestRefused(message);
     return this.#redact(message ?? "Pi model request failed.");
+  }
+
+  #isCustomEndpoint(endpointId: string | null): boolean {
+    return this.options.customEndpoints?.().some((endpoint) => endpoint.id === endpointId) ?? false;
   }
 
   #requestRefused(message: string): string {
@@ -444,6 +451,20 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       reason: this.#redact(message),
     });
     return sourceText("error.provider.modelServiceRefused");
+  }
+
+  #effortRefusal(message: string, endpointId: string | null): string | null {
+    const endpoint = this.options.customEndpoints?.().find((candidate) => candidate.id === endpointId);
+    const levels = endpoint ? piAcceptedEfforts(message) : [];
+    if (!endpoint || levels.length === 0) return null;
+    logger.warn("A custom endpoint refused the reasoning effort.", {
+      provider: this.provider,
+      reason: this.#redact(message),
+    });
+    return sourceText("error.provider.customEndpointEffortNeeded", {
+      levels: levels.join(", "),
+      provider: endpoint.name,
+    });
   }
 
   #networkFailure(message: string, endpointId: string | null): string {
@@ -2430,6 +2451,20 @@ const PI_FORBIDDEN_REPLY = /^403\b:?\s*([\s\S]*)$/u;
 function isPiForbiddenReply(message: string | null): boolean {
   const body = message === null ? undefined : PI_FORBIDDEN_REPLY.exec(message)?.[1];
   return body !== undefined && openRouterGuardrailPatterns(body) === null;
+}
+
+const PI_EFFORT_REFUSAL =
+  /^400\b[\s\S]*?\bunsupported value:\s*[\\'"`]*(\w+)[\s\S]*?\bsupported values are:([^.\n]*)/iu;
+
+function piAcceptedEfforts(message: string): readonly string[] {
+  const [, refused = "", accepted = ""] = PI_EFFORT_REFUSAL.exec(message) ?? [];
+  if (!isEffortName(refused) || /\bverbosity\b/iu.test(message)) return [];
+  const names = new Set(accepted.toLowerCase().match(/[a-z]+/gu));
+  return CUSTOM_PROVIDER_REASONING_EFFORTS.filter((effort) => names.has(effort));
+}
+
+function isEffortName(name: string): boolean {
+  return CUSTOM_PROVIDER_REASONING_EFFORTS.some((effort) => effort === name.toLowerCase());
 }
 
 function piRefusalReason(body: string): string | null {
