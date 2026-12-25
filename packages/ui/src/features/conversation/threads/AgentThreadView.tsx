@@ -51,7 +51,7 @@ import { type ChatMessageAuthor, ChatMessageRow } from "@openbot/ui/features/con
 import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
 import {
   ComposerAttachmentRow,
-  type ComposerPendingImage,
+  type ComposerPendingFile,
   type ComposerUploadFile,
 } from "@openbot/ui/features/conversation/ComposerAttachmentRow";
 import {
@@ -271,7 +271,7 @@ export interface AgentThreadViewProps {
   draft: string;
   draftAttachments?: DraftAttachment[] | undefined;
   rowAttachments?: readonly DraftAttachment[] | undefined;
-  pendingImages?: readonly ComposerPendingImage[] | undefined;
+  pendingImages?: readonly ComposerPendingFile[] | undefined;
   uploads?: readonly ComposerUploadFile[] | undefined;
   uploadFailed?: boolean | undefined;
   onRemoveUpload?: ((uploadId: string) => void) | undefined;

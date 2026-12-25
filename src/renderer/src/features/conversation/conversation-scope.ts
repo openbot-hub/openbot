@@ -1778,6 +1778,7 @@ export function createConversationViewScope(props: ConversationProps) {
     uploadFailed,
     refuseUpload: attachmentUploads.refuse,
     syncAttachmentImports,
+    currentPastePreviews,
     setPastePreviews,
     attachmentImports,
     agentReady: () => agentReady() && !providerUpdateRequired(),

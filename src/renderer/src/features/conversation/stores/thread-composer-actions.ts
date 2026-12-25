@@ -19,7 +19,13 @@ import { composerDraftKey, threadDraftKey } from "../conversation-keys";
 import { conversationRuntime, discardDraft } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget, ConversationThreads } from "../conversation-types";
 import type { AttachmentUploadStore } from "./attachment-upload-store";
-import { AttachmentLimitError, importPastedFiles, type PastePreview, pastePreviewTracker } from "./composer-actions";
+import {
+  AttachmentLimitError,
+  importPastedFiles,
+  type PastePreview,
+  pastePreviewTracker,
+  withoutUploadingFiles,
+} from "./composer-actions";
 import { currentConversationTarget } from "./composer-store";
 
 const { t, errorMessage } = currentText();
@@ -233,6 +239,8 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
       refuseFiles();
       return;
     }
+    const added = withoutUploadingFiles(files, pendingImages(key));
+    if (!added.length) return;
     dropUnreferenced(key, target.serverId);
     const before = draft(key).text;
     const requestId = crypto.randomUUID();
@@ -240,7 +248,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const previews = pastePreviewTracker(key, deps.setPastePreviews);
     try {
       const imported = await importPastedFiles(
-        files,
+        added,
         () => draft(key).attachments.length,
         (data) => conversationRuntime(deps.props).agent.importAttachmentData(data, target.serverId),
         previews.onAccepted,
