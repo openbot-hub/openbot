@@ -217,8 +217,8 @@ released clients, so do not change it.
   the server refused. It blames the From address or a recipient only when the reply gives evidence.
   The SMTP step is not evidence: Postfix reports a refused sender and a blocked client only at
   `RCPT TO` (`smtpd_delay_reject`), and a sending limit can come at each step.
-  - `sender-refused`: the status `5.1.7` or `5.1.8` (RFC 3463), text about the sender, or another
-    `5.1.x` at `MAIL FROM`.
+  - `sender-refused`: the status `5.1.7` or `5.1.8` (RFC 3463), text about the sender, a reply that
+    names only the From address and has an address status or text, or another `5.1.x` at `MAIL FROM`.
   - `recipient-refused`: the reply names a recipient, has text about a recipient or a relay, or has
     `5.1.x` or `5.2.x` at `RCPT TO`.
   - `busy`: text that asks for a slower or later try (`THROTTLE_TEXT_PATTERN`).

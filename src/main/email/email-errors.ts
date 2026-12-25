@@ -300,7 +300,8 @@ const MAILBOX_STATUS_SUBJECT = "2";
 const ADDRESS_TEXT_PATTERN = /\S+@\S+/gu;
 const LIMIT_TEXT_PATTERN = /\b(?:limits?|quota|exceed(?:s|ed|ing)?|too many|rate)\b/iu;
 const CLIENT_TEXT_PATTERN =
-  /\bclient host\b|\bhelo\b|\bip\b|\b(?:black|block) ?list(?:ed)?\b|\bblocked using\b|\bspam\b|\breputation\b|\b(?:spf|dkim|dmarc)\b|\byour (?:account|mailbox|message|server|host)\b/iu;
+  /\bclient host\b|\bhelo\b|\bip\b|\b(?:black|block) ?list(?:ed)?\b|\bblocked using\b|\bspam\b|\breputation\b|\b(?:spf|dkim|dmarc)\b/iu;
+const OWN_ACCOUNT_TEXT_PATTERN = /\byour (?:account|mailbox|server|host)\b/iu;
 const SENDER_TEXT_PATTERN = /\bsender\b|\bsend(?:ing)? (?:as|from|on behalf)\b|\bfrom address\b|\breturn[- ]path\b/iu;
 const RECIPIENT_TEXT_PATTERN =
   /\brecipient\b|\bmailbox\b|\brelay(?:ing)?\b|\bno such\b|\b(?:unknown|invalid) (?:user|address|account)\b|\b(?:user|address|account) (?:is )?(?:unknown|invalid|not found|does(?:n't| not) exist)\b/iu;
@@ -349,11 +350,13 @@ function refusedPart(record: FailureRecord, envelope: SendEnvelope): EmailErrorC
   if (namesRecipient && !namesSender) return "recipient-refused";
   if (atRecipient && subject === MAILBOX_STATUS_SUBJECT && !namesSender) return "recipient-refused";
   if (LIMIT_TEXT_PATTERN.test(text)) return "message-refused";
-  if (namesSender && !namesRecipient && senderText) return "sender-refused";
+  if (namesSender && !namesRecipient && (senderText || recipientText || subject === ADDRESS_STATUS_SUBJECT))
+    return "sender-refused";
   if (CLIENT_TEXT_PATTERN.test(text)) return "message-refused";
-  if (senderText !== recipientText) return senderText ? "sender-refused" : "recipient-refused";
+  if (senderText && !recipientText) return "sender-refused";
   if (subject === ADDRESS_STATUS_SUBJECT) return atRecipient ? "recipient-refused" : "sender-refused";
-  return "message-refused";
+  if (OWN_ACCOUNT_TEXT_PATTERN.test(text)) return "message-refused";
+  return recipientText && !senderText ? "recipient-refused" : "message-refused";
 }
 
 function sendRefusal(cause: unknown, envelope: SendEnvelope): EmailErrorCode | null {

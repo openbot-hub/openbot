@@ -234,6 +234,26 @@ const SMTP_CASES: readonly SmtpCase[] = [
     refusal: { at: "RCPT TO", reply: "552 5.2.2 Mailbox over quota" },
     expected: "recipient-refused",
   },
+  {
+    name: "5.1.0 that names only the From address, at RCPT TO",
+    refusal: { at: "RCPT TO", reply: `550 5.1.0 <${FROM}>: Address rejected` },
+    expected: "sender-refused",
+  },
+  {
+    name: "unknown user that is the From address, at RCPT TO",
+    refusal: { at: "RCPT TO", reply: `550 <${FROM}>: User unknown` },
+    expected: "sender-refused",
+  },
+  {
+    name: "own account that cannot send from the address, at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 5.7.1 Your account is not allowed to send from this address" },
+    expected: "sender-refused",
+  },
+  {
+    name: "own message to an unknown user, at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 5.1.1 Your message could not be delivered: user unknown" },
+    expected: "recipient-refused",
+  },
   { name: "554 at DATA", refusal: { at: "DATA", reply: "554 5.7.1 Transaction failed" }, expected: "message-refused" },
   {
     name: "554 after the message data",
