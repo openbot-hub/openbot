@@ -464,6 +464,7 @@ async function main(): Promise<void> {
       new BrowserHost(fixtureWindow, join(fixtureRoot, "downloads"), join(fixtureRoot, "sign-in-tabs.json"), {
         idleMemoryLow: Effect.sync(() => lowMemory),
         tabSleep: { sweepMs: 100, awakeGraceMs: 10 * 60_000, freezeMs: 500, lowMemoryMs: 0 },
+        browserProfile: (agentId) => (agentId === "own-session-agent" ? { kind: "agent" } : { kind: "shared" }),
       });
     const openSignIn = async (host: BrowserHost, url: string) => {
       const opened = await runCauseEffect(host.open(url, "fixture-thread", "fixture-agent"));
@@ -505,6 +506,30 @@ async function main(): Promise<void> {
       "The page lost its sign-in when the browser stopped.",
     );
     recordCases("stopped-browser-saves-sign-in");
+    const openOwnSignIn = async (url: string) => {
+      const opened = await runCauseEffect(signIn.open(url, "own-session-thread", "own-session-agent"));
+      return { tabId: opened.id, contents: await waitForContents(url, "The page of the own session did not load.") };
+    };
+    const busy = await openOwnSignIn(`${origin}/sign-in?seed&own`);
+    expectSignedIn(busy.contents, "The page of the own session did not start signed in.");
+    const busyCall = runCauseEffect(
+      signIn.handleDynamicTool({
+        ...params("evaluate", {
+          tabId: busy.tabId,
+          expression: "window.busy = true, new Promise((resolve) => setTimeout(resolve, 2000, 1))",
+        }),
+        ownerAgentId: "own-session-agent",
+        threadId: "own-session-thread",
+      }),
+    );
+    while (!(await busy.contents.executeJavaScript("window.busy === true")))
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    const closing = runCauseEffect(signIn.close(busy.tabId));
+    await runCauseEffect(signIn.clearAgentSession("own-session-agent"));
+    await Promise.all([closing, busyCall]);
+    const cleared = await openOwnSignIn(`${origin}/sign-in?own`);
+    assert.equal(cleared.contents.getTitle(), "signed out", "A closing page wrote its sign-in back after the clear.");
+    recordCases("closing-page-does-not-undo-session-clear");
 
     const report = {
       status: "passed",
