@@ -293,6 +293,7 @@ import type { ApprovalAutomationPolicy } from "./agent/approval-automation";
 import { AttachmentGateway } from "./agent/attachment-gateway";
 import { AGENT_ATTACHMENT_ITEM_TYPE, buildAttentionQueue } from "./agent/attention-queue";
 import {
+  type AgentPersonWait,
   type ApprovalResponder,
   AttentionRegistry,
   type LateAnswerKind,
@@ -3613,6 +3614,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         steerAgentMessage: (recipientAgentId, deliveryId) =>
           this.#steerAgentMessage(recipientAgentId, deliveryId, true),
         providerWait: (agentId, deliveryId) => this.#providerWait(agentId, deliveryId),
+        personWaits: (agentId, deliveryId) => this.#personWaits(agentId, deliveryId),
         searchWeb: (agentId, query) =>
           this.#searchWeb(agentId, query).pipe(Effect.mapError(({ cause }) => new ToolOperationFailed({ cause }))),
         providerVersion: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.version ?? null,
@@ -11509,12 +11511,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agent = this.#store.get(recipientAgentId);
     const entry = this.#mailbox.runningTurnEntry(deliveryId);
     if (!agent || entry === null) return Effect.succeed(null);
-    const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
-    const task = taskId === null ? null : this.#runningTask(recipientAgentId, taskId);
-    const snapshot = taskId === null ? this.#conversation.snapshotToUpdate(recipientAgentId) : task?.snapshot;
+    const { taskId, task, snapshot } = this.#deliveryLane(recipientAgentId, deliveryId);
     if (!snapshot) return Effect.succeed(null);
     const ownTurn = this.#ownTurnReason(recipientAgentId, entry, snapshot.activeTurnId, taskId, deliveryId);
     return this.#steerWhenBusy(agent, task, snapshot, deliveryId, false, wait, Effect.void, false, ownTurn);
+  }
+
+  #deliveryLane(agentId: string, deliveryId: string) {
+    const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
+    const task = taskId === null ? null : this.#runningTask(agentId, taskId);
+    return { taskId, task, snapshot: taskId === null ? this.#conversation.snapshotToUpdate(agentId) : task?.snapshot };
+  }
+
+  #personWaits(agentId: string, deliveryId: string): AgentPersonWait[] {
+    const turnId = this.#deliveryLane(agentId, deliveryId).snapshot?.activeTurnId;
+    return turnId ? this.#attention.waitsInTurn(agentId, turnId) : [];
   }
 
   #ownTurnReason(

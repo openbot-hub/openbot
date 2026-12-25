@@ -609,12 +609,34 @@ try {
   await releaseAll();
 
   busyMessageMode = "steer";
-  for (const { name, work, note } of [
-    { name: "provider that cannot steer", work: "HOLD-TURN", note: /do not send it again.*click Send now/ },
+  for (const { name, work, side, answers, note } of [
+    {
+      name: "provider that cannot steer",
+      work: "HOLD-TURN",
+      side: null,
+      answers: false,
+      note: /do not send it again\. If it is urgent, the user can click Send now/,
+    },
+    {
+      name: "provider that cannot steer, answer for information",
+      work: "HOLD-TURN",
+      side: null,
+      answers: true,
+      note: /do not send it again\.$/,
+    },
     {
       name: "provider that cannot steer and waits for an approval",
       work: "NEEDS-APPROVAL",
-      note: /do not send it again.*waits for a person's approval: tell the user now/,
+      side: null,
+      answers: false,
+      note: /do not send it again\. The recipient waits for a person's approval: tell the user now\.$/,
+    },
+    {
+      name: "provider that cannot steer, approval in another thread",
+      work: "HOLD-TURN",
+      side: "NEEDS-APPROVAL",
+      answers: false,
+      note: /do not send it again\. If it is urgent, the user can click Send now/,
     },
   ]) {
     await setControl({ mode: "teammate" });
@@ -629,17 +651,33 @@ try {
         initialMessage: work,
       }),
     );
-    const turnId = await running(busy.id);
-    if (work === "NEEDS-APPROVAL")
-      await waitFor("the approval", () => agents.getRuntimeSnapshot().pendingApprovals.length === 1);
+    await running(busy.id);
+    if (side) await runCauseEffect(agents.startTask({ agentId: busy.id, text: side }));
+    const approvals = () => agents.getRuntimeSnapshot().pendingApprovals.filter(({ agentId }) => agentId === busy.id);
+    if ([work, side].includes("NEEDS-APPROVAL")) await waitFor("the approval", () => approvals().length === 1);
+    const question = answers
+      ? await runCauseEffect(
+          mailbox.enqueue({
+            sender: { kind: "agent", agentId: busy.id },
+            recipientAgentIds: [asker.id],
+            text: "Which folder is it?",
+            expectsReply: false,
+          }),
+        )
+      : null;
     const text = `Message for the ${name}.`;
-    const sent = await sendAs(asker.id, busy.id, { text, expectsReply: false });
+    const sent = await sendAs(asker.id, busy.id, {
+      text,
+      expectsReply: false,
+      ...(question ? { replyToMessageId: question.messageId } : {}),
+    });
     report.waits.push({ name, ...sent });
     assert.equal(sent.outcome, "queued", `${name}: wrong outcome`);
     assert.equal(sent.queuedBecause, "provider-unsupported", `${name}: wrong reason`);
     assert.match(sent.note ?? "", note, `${name}: wrong note`);
-    if (work === "HOLD-TURN") await setControl({ mode: "teammate", release: true });
-    else await runCauseEffect(agents.interrupt(busy.id, turnId));
+    await setControl({ mode: "teammate", release: true });
+    for (const { requestId } of approvals())
+      await runCauseEffect(agents.respondToApproval({ requestId, decision: "accept" }));
     await waitFor(`${name}: the message to run by itself`, () =>
       agents.listQueue(busy.id).deliveries.some((item) => item.text === text && item.status === "completed"),
     );

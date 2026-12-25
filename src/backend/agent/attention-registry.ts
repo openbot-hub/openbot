@@ -1308,7 +1308,18 @@ export class AttentionRegistry {
   }
 
   waitsForPersonInTurn(agentId: string, turnId: string): boolean {
-    return (
+    return this.waitsInTurn(agentId, turnId).length > 0;
+  }
+
+  waitsInTurn(agentId: string, turnId: string): AgentPersonWait[] {
+    const kinds: AgentPersonWait[] = [];
+    if (
+      [...this.#approvals.values()].some(
+        (pending) => pending.approval.agentId === agentId && pending.approval.turnId === turnId,
+      )
+    )
+      kinds.push("approval");
+    if (
       [...this.#prompts.values()].some(
         (pending) =>
           pending.agentId === agentId &&
@@ -1316,10 +1327,10 @@ export class AttentionRegistry {
           pending.detached === undefined &&
           pending.autoAnswer === undefined &&
           pending.subagent !== true,
-      ) ||
-      [...this.#approvals.values()].some(
-        (pending) => pending.approval.agentId === agentId && pending.approval.turnId === turnId,
-      ) ||
+      )
+    )
+      kinds.push("answer");
+    if (
       [...this.#takeovers.values()].some(
         (pending) =>
           pending.request.agentId === agentId &&
@@ -1328,7 +1339,9 @@ export class AttentionRegistry {
           !pending.released &&
           pending.subagent !== true,
       )
-    );
+    )
+      kinds.push("browser");
+    return kinds;
   }
 
   takeUserDecline(agentId: string, threadId: string): boolean {
