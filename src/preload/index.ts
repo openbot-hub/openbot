@@ -1016,6 +1016,7 @@ const openbotApi: OpenBotDesktopApi = {
     connectProviderInMainlandChina: decodeAgentStatusFromMain,
     cancelProviderSignIn: decodeAgentStatusFromMain,
     refreshAgentProviders: decodeAgentStatusFromMain,
+    recheckMissingProviders: decodeAgentStatusFromMain,
     setProviderOn: decodeAgentStatusFromMain,
     restartProvider: decodeAgentStatusFromMain,
     cancelProviderRestart: decodeAgentStatusFromMain,

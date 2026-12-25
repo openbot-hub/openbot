@@ -662,6 +662,7 @@ function ServerSettings() {
     cancelProviderRuntimeDownload,
     cancelProviderSignIn,
     openProviderInstallGuide,
+    recheckMissingProviders,
     setProviderOn,
     providerUseServerId,
     providerDownloadServerId,
@@ -910,6 +911,7 @@ function ServerSettings() {
       get onInstallProvider() {
         return local && providerRuntimeDownloadsAvailable() ? openProviderInstallGuide : undefined;
       },
+      onRecheckMissingProviders: local ? recheckMissingProviders : undefined,
       get onSetProviderOn() {
         return local || server.id === providerUseServerId() ? setProviderOn : undefined;
       },
@@ -993,6 +995,7 @@ function ServerSettings() {
           if (readsAgents) void hostCustomAgents.refreshCustomAgents().catch(() => undefined);
           if (store) void store.scan();
           if (readsUse) refreshHostProviderUse();
+          if (local) void recheckMissingProviders().catch(() => undefined);
         };
       },
       refreshCustomProviders: refreshEndpoints,

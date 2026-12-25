@@ -5,6 +5,7 @@ import type {
   AgentTask,
   AgentTaskHold,
   AttachmentSummary,
+  AvatarColor,
   DraftAttachment,
   InstalledSkill,
   QueueDelivery,
@@ -343,6 +344,7 @@ export interface AgentThreadViewProps {
   copiedMessageId?: string | null | undefined;
   compactMessageActions?: boolean | undefined;
   bubbleStyle?: ChatBubbleStyle | undefined;
+  ownChatColor?: AvatarColor | undefined;
   responseStyle?: ResponseStyle | undefined;
   onBranch?: ((messageId: string) => void) | undefined;
   onDeleteMessage?: ((messageId: string) => Promise<void>) | undefined;
@@ -754,13 +756,15 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     if (message.meetSpeaker) return { kind: "member", name: message.meetSpeaker, avatarSeed: message.meetSpeaker };
     const member = props.channel?.member(message);
     if (member) return { kind: "member", name: member.name, avatarSeed: member.id };
-    if (message.author === "you")
+    if (message.author === "you") {
+      const style = props.channel ? "classic" : (props.bubbleStyle ?? "classic");
       return ownMessageAuthor({
         name: t("chat.message.you"),
-        style: props.channel ? "classic" : (props.bubbleStyle ?? "classic"),
+        style,
         agent: props.agent,
-        chatColor: undefined,
+        chatColor: style === "classic" ? undefined : props.ownChatColor,
       });
+    }
     const senderId = message.senderAgentId;
     if (senderId === undefined || senderId === props.agent.id)
       return { kind: "agent", name: props.agent.name, agent: props.agent };

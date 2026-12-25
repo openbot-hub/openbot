@@ -5370,6 +5370,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       serverId={target().id}
                       hostName={target().name}
                       onBack={closeHostPage}
+                      ownChatColor={account().chatColor ?? undefined}
                       source={tasksSource}
                       failureText={remoteAgentError}
                       responseStyle={responseStyle()}
@@ -5689,6 +5690,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   responseStyle={responseStyle()}
                   presence={workspace.state.presence ?? { serverId: server()?.id ?? null, members: [], updatedAt: "" }}
                   currentUserEmail={props.accountEmail ?? ""}
+                  currentUserChatColor={account().chatColor}
                   isOwnSender={isOwnAgentChatSender}
                   browserEnabled={browserEnabled()}
                   remoteDesktopEnabled={false}
