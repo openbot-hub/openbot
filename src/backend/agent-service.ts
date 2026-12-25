@@ -2613,6 +2613,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return this.#channelRoutines.skipAtLimit(task.channelId, task.requestMessageId);
       },
       quietRoutineRequest: (requestMessageId) => this.#channelRoutines.quietRun(requestMessageId),
+      scheduledRoutineRequest: (requestMessageId) => this.#channelRoutines.scheduledRun(requestMessageId),
       usageLimitBackup: (agentId) => this.#mayFailOver(agentId),
       waitsAtLimit: (agentId, taskId) => this.#startPausedBackupsForNewWork(agentId, [taskId]),
       failedOver: (agentId) => {

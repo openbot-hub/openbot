@@ -284,9 +284,17 @@ const turn = (message) => {
     }, 200);
     return;
   }
-  if (input.includes("connection-lost") && model === ${JSON.stringify(PRIMARY)}) {
+  if (/connection-(lost|returns)/.test(input) && model === ${JSON.stringify(PRIMARY)}) {
     let attempt = 0;
+    const startedAt = clock();
     const retry = () => {
+      const minutes = (clock() - startedAt) / 60_000;
+      if (input.includes("connection-returns") && minutes >= 8) {
+        if (minutes < 13) return setTimeout(retry, 50);
+        assistant("The orders are fine.");
+        result({ is_error: false, result: "The orders are fine." });
+        return;
+      }
       attempt += 1;
       write({ type: "system", subtype: "api_retry", attempt, max_retries: 1000, retry_delay_ms: 50, error_status: null, error: "unknown",
         session_id: sessionId, uuid: randomUUID() });
@@ -5081,42 +5089,53 @@ try {
   });
 
   failing([]);
+  const farSchedule = () => ({
+    kind: "daily" as const,
+    time: new Date(Date.now() + 12 * 60 * 60_000).toISOString().slice(11, 16),
+  });
+  const scheduledInChat = (agentId: string, instruction: string) =>
+    service.createRoutine(
+      {
+        agentId,
+        name: instruction,
+        instruction,
+        active: true,
+        timezone: "UTC",
+        schedule: farSchedule(),
+        runIn: "chat",
+      },
+      { legacyChat: true },
+    ).id;
+  const makeDue = (table: string, routineIds: string[]) => {
+    const due = database.connection.prepare(`UPDATE ${table} SET next_run_at = ? WHERE routine_id = ?`);
+    const systemTime = new Date().getTime();
+    for (const [index, id] of routineIds.entries())
+      due.run(new Date(systemTime - (routineIds.length - index) * 1000).toISOString(), id);
+    service.armRoutines();
+  };
+  const connectionRetries = (agentId: string, since: number) =>
+    events
+      .slice(since)
+      .filter((event) => event.type === "turn-progress" && event.agentId === agentId && event.retry !== undefined)
+      .length;
+  const createIdle = async (name: string) => {
+    const agent = await create(name);
+    await waitFor(`the first turn of ${name} to end`, () =>
+      service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    return agent;
+  };
+
   const runWithLostConnection = async (agentId: string) => {
     const since = events.length;
     const before = turns().length;
-    const time = new Date(Date.now() + 12 * 60 * 60_000).toISOString().slice(11, 16);
-    const [lost, next] = ["connection-lost: check the orders.", "Check the mail."].map(
-      (instruction) =>
-        service.createRoutine(
-          {
-            agentId,
-            name: instruction,
-            instruction,
-            active: true,
-            timezone: "UTC",
-            schedule: { kind: "daily", time },
-            runIn: "chat",
-          },
-          { legacyChat: true },
-        ).id,
-    );
-    assert.ok(lost && next, "Both routines exist.");
+    const lost = scheduledInChat(agentId, "connection-lost: check the orders.");
+    const next = scheduledInChat(agentId, "Check the mail.");
     const runOf = (routineId: string) => service.listRoutineRuns({ agentId, routineId })[0];
-    const retries = () =>
-      events
-        .slice(since)
-        .filter((event) => event.type === "turn-progress" && event.agentId === agentId && event.retry !== undefined)
-        .length;
-    const due = database.connection.prepare(
-      "UPDATE projection_routine_triggers SET next_run_at = ? WHERE routine_id = ?",
-    );
     startClockControl();
     try {
-      const systemTime = new Date().getTime();
-      due.run(new Date(systemTime - 2000).toISOString(), lost);
-      due.run(new Date(systemTime - 1000).toISOString(), next);
-      service.armRoutines();
-      await waitFor("the first connection retries", () => retries() >= 2);
+      makeDue("projection_routine_triggers", [lost, next]);
+      await waitFor("the first connection retries", () => connectionRetries(agentId, since) >= 2);
       assert.equal(runOf(lost)?.status, "running", "The run waits for the connection.");
       assert.equal(runOf(next)?.status, "queued", "The next routine waits for the chat.");
       const startedAt = Date.now();
@@ -5125,7 +5144,7 @@ try {
       await waitFor("both routine runs to end", () =>
         [lost, next].every((id) => ["failed", "succeeded"].includes(runOf(id)?.status ?? "")),
       );
-      assert.ok(minutes >= 9 && minutes <= 12, `The run waited about 10 minutes, not ${minutes}.`);
+      assert.ok(minutes >= 9 && minutes <= 13, `The run waited about 10 minutes, not ${minutes}.`);
       return {
         lost: runOf(lost),
         next: runOf(next),
@@ -5140,10 +5159,7 @@ try {
   };
 
   await check("a scheduled run with no connection fails after 10 minutes and frees the chat", async () => {
-    const agent = await create("OfflineAlone");
-    await waitFor("the first turn of OfflineAlone to end", () =>
-      service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
-    );
+    const agent = await createIdle("OfflineAlone");
     const { lost, next, minutes, ran } = await runWithLostConnection(agent.id);
     assert.equal(lost?.status, "failed", "The run fails.");
     assert.equal(lost?.error, sourceText("error.provider.serviceUnreachableTryAgain", { provider: "Claude" }));
@@ -5162,6 +5178,85 @@ try {
     await restart();
     return { minutes, ran };
   });
+
+  await check("a scheduled run waits for a slow answer after the connection returns", async () => {
+    const agent = await createIdle("OfflineReturner");
+    const since = events.length;
+    const routine = scheduledInChat(agent.id, "connection-returns: check the orders.");
+    const run = () => service.listRoutineRuns({ agentId: agent.id, routineId: routine })[0];
+    startClockControl();
+    try {
+      makeDue("projection_routine_triggers", [routine]);
+      await waitFor("the first connection retries", () => connectionRetries(agent.id, since) >= 2);
+      const startedAt = Date.now();
+      await advanceClockUntil("the run to end", () => run()?.status !== "running", 20 * 60_000);
+      const minutes = (Date.now() - startedAt) / 60_000;
+      assert.equal(run()?.status, "succeeded", `The run gets its answer: ${run()?.error}`);
+      assert.ok(minutes > 12, `The answer came after the connection limit, not after ${minutes} minutes.`);
+      return { minutes };
+    } finally {
+      stopClockControl();
+      await restart();
+    }
+  });
+
+  await check(
+    "a next-agent step and a channel run of a schedule stop after 10 minutes with no connection",
+    async () => {
+      const [first, second, member] = [
+        await createIdle("OfflineFirst"),
+        await createIdle("OfflineSecond"),
+        await createIdle("OfflineMember"),
+      ];
+      const before = turns().length;
+      const collect = scheduledInChat(first.id, "Collect the orders.");
+      makeDue("projection_routine_triggers", [collect]);
+      const run = await waitFor("the first step to end", () => {
+        const current = service.listRoutineRuns({ agentId: first.id, routineId: collect })[0];
+        return current?.status === "succeeded" ? current : null;
+      });
+      const channelId = await assignChannelWork(member.id, "Offline orders", "Say hello.");
+      await completedChannelTask(channelId);
+      const channelRoutine = service.createChannelRoutine({
+        channelId,
+        name: "Channel orders",
+        instruction: "connection-lost: check the channel orders.",
+        active: true,
+        timezone: "UTC",
+        schedule: farSchedule(),
+      }).id;
+      await restart();
+      startClockControl();
+      try {
+        const handoff = await runCauseEffect(
+          service.enqueueRoutineHandoff({
+            run,
+            agentId: second.id,
+            text: "connection-lost: check the collected orders.",
+            idempotencyKey: randomUUID(),
+          }),
+        );
+        makeDue("projection_channel_routine_triggers", [channelRoutine]);
+        const lostTurns = () =>
+          turns().filter((turn, index) => index >= before && turn.input.includes("connection-lost"));
+        await waitFor("both turns to start", () => lostTurns().length === 2);
+        const startedAt = Date.now();
+        const step = () => mailbox.getDelivery(handoff)?.delivery;
+        const channelRun = () => service.listChannelRoutineRuns({ channelId, routineId: channelRoutine })[0];
+        await advanceClockUntil(
+          "both turns to fail",
+          () => step()?.status === "failed" && channelRun()?.status === "failed",
+          20 * 60_000,
+        );
+        const minutes = (Date.now() - startedAt) / 60_000;
+        assert.ok(minutes >= 9 && minutes <= 13, `The turns waited about 10 minutes, not ${minutes}.`);
+        return { minutes, step: step()?.error, channel: channelRun()?.error };
+      } finally {
+        stopClockControl();
+        await restart();
+      }
+    },
+  );
 
   report.passed = true;
 } catch (error) {

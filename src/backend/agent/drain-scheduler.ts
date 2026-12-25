@@ -1468,9 +1468,6 @@ export class DrainScheduler {
         !this.#conversation.isExecutionThread(snapshot.threadId) &&
         batch.every((item) => this.#mailbox.isChannelReturn(item.delivery));
       const skippableTaskReports = batch.every((item) => this.#mailbox.isSkippableTaskReport(item.delivery.id));
-      const routineFor = (item: DeliveryContext) =>
-        item.delivery.sender.kind === "routine" ? this.#routines.runForDelivery(item.delivery.id) : null;
-      const primaryRoutine = routineFor(context);
       const promptInput = (executionText: string | undefined) => {
         const continued = new Set<string>();
         const routineTasksSent = new Set<string>();
@@ -1486,7 +1483,8 @@ export class DrainScheduler {
               continued.add(resumeAfterUsageLimit.turnId);
               sentRecapWorkSteps.set(resumeAfterUsageLimit.turnId, resumeAfterUsageLimit.workSteps);
             }
-            const routineRun = item === context ? primaryRoutine : routineFor(item);
+            const routineRun =
+              item.delivery.sender.kind === "routine" ? this.#routines.runForDelivery(item.delivery.id) : null;
             const followsUpOwnAnswer = this.#mailbox.followsUpOwnAnswer(item.delivery);
             return deliveryPromptInput(repeated ? rest : item, {
               agentNames,
@@ -1705,7 +1703,10 @@ export class DrainScheduler {
             effort: agent.reasoningEffort,
             sessionSettings: sessionSettingsOverrides(ownRun ?? this.#store.get(agent.id) ?? agent),
             clientUserMessageId: delivery.id,
-            ...(client.provider === "claude" && primaryRoutine?.kind === "scheduled" ? { scheduledRoutine: true } : {}),
+            ...(client.provider === "claude" &&
+            (this.#routines.fromScheduledRun(delivery) || this.#channels?.fromScheduledRun(delivery.id))
+              ? { scheduledRoutine: true }
+              : {}),
             ...((context.resumeAfterUsageLimit || resendsPersonMessage || planNote !== undefined) &&
             client.provider !== "codex"
               ? { clientTurnId: randomUUID() }

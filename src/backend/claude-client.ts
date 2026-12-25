@@ -520,7 +520,7 @@ interface ActiveTurn {
   retryStartedAt: number;
   retryAttempts: number;
   scheduledRoutine: boolean;
-  connectionRetrySince: number | null;
+  connectionRetry: { since: number; latest: number } | null;
   sandboxBlockedWarned: boolean;
   sandboxConnectionWarned: boolean;
   unprompted: boolean;
@@ -1777,22 +1777,27 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       const asleep = now - before - CLAUDE_STALL_CHECK_MS;
       if (asleep > CLAUDE_STALL_CHECK_MS) {
         turn.lastActivityAt = Math.min(now, turn.lastActivityAt + asleep);
-        if (turn.connectionRetrySince !== null)
-          turn.connectionRetrySince = Math.min(now, turn.connectionRetrySince + asleep);
+        if (turn.connectionRetry)
+          turn.connectionRetry = {
+            since: Math.min(now, turn.connectionRetry.since + asleep),
+            latest: Math.min(now, turn.connectionRetry.latest + asleep),
+          };
       }
       if (turn.personRequests > 0 || this.#waitsForPerson(runtime.id, turn.id)) {
         turn.lastActivityAt = now;
-        if (turn.connectionRetrySince !== null) turn.connectionRetrySince = now;
+        if (turn.connectionRetry) turn.connectionRetry = { since: now, latest: now };
         continue;
       }
       const silentFor = now - turn.lastActivityAt;
       const toolOrCompaction = turn.toolCalls.size > 0 || runtime.compacting;
       const limit = toolOrCompaction ? CLAUDE_TOOL_STALL_MS : CLAUDE_TURN_STALL_MS;
-      const retrySince =
-        turn.retrying && !toolOrCompaction && turn.hostToolCalls.size === 0 ? turn.connectionRetrySince : null;
+      const retryLimit =
+        toolOrCompaction || turn.hostToolCalls.size > 0 ? CLAUDE_TOOL_STALL_MS : CLAUDE_ROUTINE_CONNECTION_RETRY_MS;
+      const unreachable =
+        turn.connectionRetry !== null && turn.connectionRetry.latest - turn.connectionRetry.since >= retryLimit;
       if (turn.stopRequested || this.#threads.get(runtime.id) !== runtime) continue;
       if (turn.hostCallsStoppedAt === null) {
-        if (retrySince === null ? silentFor < limit : now - retrySince < CLAUDE_ROUTINE_CONNECTION_RETRY_MS) continue;
+        if (silentFor < limit && !unreachable) continue;
         if (turn.hostToolCalls.size > 0) {
           queryLogger.warn("Stopped OpenBot tool calls that sent nothing past the stall limit.", {
             threadId: runtime.id,
@@ -1805,7 +1810,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           continue;
         }
       } else if (Date.now() - turn.hostCallsStoppedAt < CLAUDE_STOPPED_HOST_CALL_GRACE_MS) continue;
-      turn.stalled = retrySince === null ? "silent" : "connection";
+      turn.stalled = unreachable ? "connection" : "silent";
       queryLogger.warn("Closed a stalled Claude query.", {
         reason: turn.stalled,
         threadId: runtime.id,
@@ -3750,7 +3755,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       retryStartedAt: 0,
       retryAttempts: 0,
       scheduledRoutine: false,
-      connectionRetrySince: null,
+      connectionRetry: null,
       sandboxBlockedWarned: false,
       sandboxConnectionWarned: false,
       unprompted,
@@ -4108,7 +4113,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     runtime.lastOutputAt = Date.now();
     const apiRetry = message.type === "system" && message.subtype === "api_retry";
     const unreachable = apiRetry && message.error_status === null && !message.no_response;
-    if (runtime.activeTurn && !isToolHeartbeat(message) && !(runtime.activeTurn.scheduledRoutine && unreachable)) {
+    if (runtime.activeTurn && !isToolHeartbeat(message)) {
       runtime.activeTurn.lastActivityAt = runtime.lastOutputAt;
       runtime.activeTurn.hostCallsStoppedAt = null;
     }
@@ -4170,8 +4175,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       if (!turn || typeof message.attempt !== "number" || typeof message.max_retries !== "number") return;
       const now = Date.now();
       if (!turn.retrying) turn.retryStartedAt = now;
-      if (turn.scheduledRoutine && unreachable) turn.connectionRetrySince ??= now;
-      else turn.connectionRetrySince = null;
+      turn.connectionRetry =
+        turn.scheduledRoutine && unreachable ? { since: turn.connectionRetry?.since ?? now, latest: now } : null;
       turn.retrying = true;
       turn.retryAttempts = message.attempt;
       const wait: TurnRetryWait = {
@@ -4199,7 +4204,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       runtime.activeTurn?.retrying
     ) {
       runtime.activeTurn.retrying = false;
-      runtime.activeTurn.connectionRetrySince = null;
+      runtime.activeTurn.connectionRetry = null;
       this.#emitTurnProgress(
         runtime,
         runtime.activeTurn,

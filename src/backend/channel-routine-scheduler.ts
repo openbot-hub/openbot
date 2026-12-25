@@ -187,6 +187,10 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
     return run !== null && quietRoutineRun(run);
   }
 
+  scheduledRun(requestMessageId: string): boolean {
+    return this.#routines.runForRequest(requestMessageId)?.kind === "scheduled";
+  }
+
   skipMissed(now: Date, held?: RoutineHoldWindow, closedPeriod?: ClosedPeriod): void {
     this.#routines.skipMissed(now, held, closedPeriod, { excluded: this.#excluded() });
   }

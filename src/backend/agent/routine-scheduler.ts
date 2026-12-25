@@ -366,6 +366,10 @@ export class RoutineScheduler implements RoutineDueSource {
     return this.#routines.runForDelivery(deliveryId);
   }
 
+  fromScheduledRun({ sender }: QueueDelivery): boolean {
+    return sender.kind === "routine" && this.#routines.run(sender.runId)?.kind === "scheduled";
+  }
+
   sourceThreadId(deliveryId: string): string | null | undefined {
     const run = this.runForDelivery(deliveryId);
     if (!run) return undefined;
