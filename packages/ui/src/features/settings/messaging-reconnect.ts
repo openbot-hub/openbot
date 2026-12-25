@@ -26,8 +26,8 @@ export function createReconnectOffers(
   const [now, setNow] = createSignal(Date.now());
   let watching = false;
   createEffect(
-    () => ({ workspaceIds: waiting(), ready: loaded() }),
-    ({ ready }) => {
+    () => ({ workspaceIds: waiting(), ready: loaded(), current: untrack(connections) }),
+    ({ ready, current }) => {
       const at = Date.now();
       const opened = !watching;
       if (ready) watching = true;
@@ -35,11 +35,7 @@ export function createReconnectOffers(
       const startOf = (connection: MessagingConnection) =>
         opened && connection.state === "reconnecting" ? 0 : (earlier.get(connection.workspaceId) ?? at);
       setSince(
-        new Map(
-          untrack(connections)
-            .filter(connectsAgain)
-            .map((connection) => [connection.workspaceId, startOf(connection)]),
-        ),
+        new Map(current.filter(connectsAgain).map((connection) => [connection.workspaceId, startOf(connection)])),
       );
     },
   );
