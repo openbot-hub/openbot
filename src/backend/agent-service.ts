@@ -6023,9 +6023,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (input.providerAccountId === undefined || input.model !== undefined || input.provider !== undefined)
       return input;
     const agent = this.#store.get(input.agentId);
-    const model = agent
-      ? this.#modelForAccount({ ...agent, provider: agent.provider }, input.providerAccountId ?? undefined)
-      : null;
+    const model = agent ? this.#modelForAccount(agent, input.providerAccountId ?? undefined) : null;
     return model ? { ...input, ...model } : input;
   }
 
@@ -6241,7 +6239,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       yield* lifecycleStep("validate agent update", () => {
         this.#conversation.requireKnownAgent(input.agentId);
         const previous = this.#store.get(input.agentId);
-        const modelProvider = input.provider ?? (previous ? previous.provider : undefined);
+        const modelProvider = input.provider ?? previous?.provider;
         const accountModel = (accountId: string | undefined) =>
           modelProvider
             ? this.#providers.accountModels(modelProvider, accountId).find((model) => model.id === input.model)
@@ -6280,7 +6278,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (input.provider && requestedModel && requestedModel.provider !== input.provider) {
           throw new AgentSettingsRefused(sourceText("error.agent.modelProviderMismatch"));
         }
-        const confinedProvider = requestedProvider ?? (previous ? previous.provider : undefined);
+        const confinedProvider = requestedProvider ?? previous?.provider;
         const providerMove =
           (move === null || move === "next-turn" || move === "pool") &&
           previous !== undefined &&

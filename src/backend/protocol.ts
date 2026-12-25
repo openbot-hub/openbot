@@ -183,16 +183,8 @@ export interface ThreadItem {
   [key: string]: unknown;
 }
 
-interface TurnRecord {
-  id: string;
-  status?: string;
-  startedAt?: number;
-  items?: ThreadItem[];
-}
-
 interface ThreadRecord {
   id: string;
-  turns?: TurnRecord[];
 }
 
 export interface ThreadResponse {
