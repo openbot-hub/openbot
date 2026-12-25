@@ -2660,7 +2660,9 @@ routines and plan continuations keep the turn open, as their result must be comp
 A message that comes while a turn starts, before the provider gave the turn id, cannot steer yet and
 stays in the queue. When the mode is "steer" and a delivery of the same lane is starting,
 `AgentService` keeps its delivery id (`#steersAfterTurnStart`) and steers it at `turn-started` of the
-same thread if it is still queued. Before, it ran only after the whole turn. A message to an idle
+same thread if it is still queued. Before, it ran only after the whole turn. A message from another
+agent does the same, in a chat or a thread, and `#steerAgentMessage` decides again at the turn start, so
+the messages that wait for a turn of their own (see below) still wait (#40691). A message to an idle
 agent with a held queue is not kept, so it does not join the next turn. A Stop of a chat or task turn
 that fails or that does not stop the turn records the turn in `#failedStops`. The steers that follow
 then join the running turn. The stop mark stays, so a late interrupted end still counts as a stop.
