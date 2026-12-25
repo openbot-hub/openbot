@@ -9,6 +9,7 @@ import { isMissingFileError } from "./file-errors";
 import { isRecord } from "./protocol";
 import { StoredStateFailure, storedIO } from "./stored-state-effects";
 
+export const LEFT_AGENT_FOLDERS = "agent-folder-removals";
 const FILE_SUFFIX = ".json";
 const FILE_NAME = /^[a-z0-9][a-z0-9-]{0,63}\.json$/u;
 

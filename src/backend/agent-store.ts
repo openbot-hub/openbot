@@ -86,7 +86,7 @@ import { isEmptyStoredFile, isHeldTargetError, parseStoredJson, writeFileAtomica
 import { automationRoot } from "./automation-command";
 import type { AgentModelChange } from "./database/agent-roster";
 import { fsPromisesWithoutAsarArchives } from "./fs-without-asar-archives";
-import { type LeftAgentFolder, LeftAgentFolders } from "./left-agent-folders";
+import { LEFT_AGENT_FOLDERS, type LeftAgentFolder, LeftAgentFolders } from "./left-agent-folders";
 import { type OpenBotDatabase, type ProviderSession, stableThreadId } from "./openbot-database";
 import { isPathInside } from "./path-containment";
 import { isRecord } from "./protocol";
@@ -300,7 +300,7 @@ export class AgentStore {
       (id) => this.get(id),
       () => this.#agentDefaults().commitCoAuthor,
     );
-    this.leftFolders = new LeftAgentFolders(join(userDataPath, "agent-folder-removals"));
+    this.leftFolders = new LeftAgentFolders(join(userDataPath, LEFT_AGENT_FOLDERS));
     this.#profileCreationRecovery = new ProfileCreationRecovery(
       join(userDataPath, "agent-profile-creations"),
       this.#agentsRoot,
