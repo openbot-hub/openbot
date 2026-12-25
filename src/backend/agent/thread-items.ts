@@ -77,10 +77,15 @@ export function isArchivedThreadError(error: unknown): boolean {
 }
 
 const CODEX_MISSING_SOURCE_ROLLOUT = /^invalid paginated history lineage for \S+: missing source rollout$/;
+const CODEX_EMPTY_ROLLOUT = /: rollout at .+ is empty$/;
+
+function isCodexEmptyRollout(error: AppServerError): boolean {
+  return error.code === -32603 && CODEX_EMPTY_ROLLOUT.test(error.message);
+}
 
 export function isCodexMissingRollout(error: unknown): boolean {
   if (!(error instanceof AppServerError)) return false;
-  if (CODEX_MISSING_SOURCE_ROLLOUT.test(error.message)) return true;
+  if (CODEX_MISSING_SOURCE_ROLLOUT.test(error.message) || isCodexEmptyRollout(error)) return true;
   return error.code === -32600 && error.message.startsWith("thread not loaded:");
 }
 
@@ -470,7 +475,9 @@ export function isMissingProviderSessionError(error: unknown, provider: AgentPro
   if (provider === "codex") {
     if (!(error instanceof AppServerError)) return false;
     return (
-      MISSING_CODEX_HISTORY.some((pattern) => pattern.test(error.message)) || isCodexUnconfiguredThreadProvider(error)
+      MISSING_CODEX_HISTORY.some((pattern) => pattern.test(error.message)) ||
+      isCodexEmptyRollout(error) ||
+      isCodexUnconfiguredThreadProvider(error)
     );
   }
   if (
