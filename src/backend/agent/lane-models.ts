@@ -19,6 +19,7 @@ export interface LaneModelHooks {
   agent(agentId: string): AgentSummary | undefined;
   allowed(agent: AgentSummary, choice: AgentModelChoice): boolean;
   offered(choice: AgentModelChoice): boolean;
+  chosen(choice: AgentModelChoice): void;
   held(agent: AgentSummary, choice: AgentModelChoice): boolean;
   ready(agent: AgentSummary, choice: AgentModelChoice): boolean;
   account(agent: AgentSummary, choice: AgentModelChoice): AgentModelChoice;
@@ -60,9 +61,19 @@ export class LaneModels {
   ): AgentBackupModelChoice | null {
     const agent = this.#hooks.agent(agentId);
     if (!agent || !this.#owns(agentId, key)) throw new this.#tables.error(this.#tables.gone());
-    this.write(key, requested && this.checked(agent, requested, this.choice(key)), now);
+    this.write(key, requested && this.accept(agent, requested, this.choice(key)), now);
     this.#hooks.changed(agentId);
     return this.choice(key);
+  }
+
+  accept(
+    agent: AgentSummary,
+    requested: AgentBackupModelChoice,
+    saved: AgentBackupModelChoice | null = null,
+  ): AgentBackupModelChoice {
+    const model = this.checked(agent, requested, saved);
+    this.#hooks.chosen(withoutDefaultAccount(model));
+    return model;
   }
 
   checked(

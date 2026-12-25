@@ -8,6 +8,7 @@ export function agentThreadModels(store: AgentStore): ThreadModels {
       agent: (agentId) => store.get(agentId),
       allowed: () => true,
       offered: () => true,
+      chosen: () => undefined,
       held: () => false,
       ready: () => true,
       account: (_agent, choice) => choice,
