@@ -3,11 +3,13 @@ import { type PropsWithChildren, type ReactNode, useEffect } from "react";
 import { Pressable, View } from "react-native";
 import { GestureDetector, type PanGesture } from "react-native-gesture-handler";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
-import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
+import Animated, { Extrapolation, interpolate, type SharedValue, useAnimatedStyle } from "react-native-reanimated";
 import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { SWIPE_ACTION_WIDTH, useRowSwipe } from "@/shared/components/use-row-swipe";
 import { useReducedMotion } from "@/shared/lib/motion";
 import { END_X } from "@/shared/lib/text-direction";
+
+const OVERSHOOT_FRICTION = 4;
 
 interface SwipeLabel {
   label: string;
@@ -44,12 +46,18 @@ function SwipeActions({
 }) {
   const reducedMotion = useReducedMotion();
   const { commitDistance, revealed } = swipe;
+  const commitTranslation = revealDistance + (commitDistance - revealDistance) / OVERSHOOT_FRICTION;
   const circleStyle = useAnimatedStyle(() => ({
     transform: [
       {
         scale: reducedMotion
           ? 1
-          : 0.65 + Math.min(1, Math.max(0, (-translation.get() * END_X) / commitDistance)) * 0.55,
+          : interpolate(
+              -translation.get() * END_X,
+              [0, revealDistance, commitTranslation],
+              [0.65, 1, 1.1],
+              Extrapolation.CLAMP,
+            ),
       },
     ],
   }));
@@ -60,7 +68,7 @@ function SwipeActions({
     <>
       <Animated.View
         pointerEvents="none"
-        className="absolute size-16 rounded-full"
+        className="absolute size-15 rounded-full"
         style={[{ backgroundColor: background }, circleStyle]}
       />
       {icon}
@@ -161,7 +169,7 @@ export function SwipeActionRow({
         dragOffsetFromRight={!revealed && END_X === -1 && backSwipeWidth ? -backSwipeWidth : undefined}
         overshootRight={END_X === 1}
         overshootLeft={END_X === -1}
-        overshootFriction={1}
+        overshootFriction={OVERSHOOT_FRICTION}
         rightThreshold={SWIPE_ACTION_WIDTH / 2}
         leftThreshold={SWIPE_ACTION_WIDTH / 2}
         simultaneousWith={swipe.gesture}
