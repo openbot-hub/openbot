@@ -492,6 +492,7 @@ function ThreadRow(props: { view: EmailViewState; item: EmailListItem }) {
   const [menuOpen, setMenuOpen] = createSignal(false);
   const view = props.view;
   const tagHue = () => view.tagsOf(props.item)[0]?.hue;
+  const person = () => props.item.sentRecipient ?? props.item.from;
   let hoverTimer: ReturnType<typeof setTimeout> | undefined;
   const stopHover = () => clearTimeout(hoverTimer);
   const startHover = () => {
@@ -525,7 +526,7 @@ function ThreadRow(props: { view: EmailViewState; item: EmailListItem }) {
           onDragEnd={() => view.endDrag()}
         >
           <span class="email-row-avatar">
-            <SenderMark person={props.item.from} />
+            <SenderMark person={person()} />
             <Show when={props.item.count > 1}>
               <span class="email-row-count" aria-hidden="true">
                 {props.item.count}
@@ -534,7 +535,7 @@ function ThreadRow(props: { view: EmailViewState; item: EmailListItem }) {
           </span>
           <span class="email-row-main">
             <span class="email-row-top">
-              <span class="email-row-from">{senderName(props.item.from)}</span>
+              <span class="email-row-from">{senderName(person())}</span>
               <Show when={props.item.count > 1}>
                 <span class="sr-only">{t("email.row.count", { count: props.item.count })}</span>
               </Show>
@@ -562,14 +563,34 @@ function ThreadRow(props: { view: EmailViewState; item: EmailListItem }) {
   );
 }
 
+function unsearchableText(view: EmailViewState): string | null {
+  const ids = view.data.unsearchable;
+  if (ids.length === 0) return null;
+  return ids.map((id) => view.account(id)?.address ?? id).join(", ");
+}
+
+function UnsearchableNotice(props: { view: EmailViewState }) {
+  const { t } = useText();
+  return (
+    <Show when={unsearchableText(props.view)}>
+      {(mailboxes) => <div class="email-list-status">{t("email.list.unsearchable", { mailboxes: mailboxes() })}</div>}
+    </Show>
+  );
+}
+
 function EmptyList(props: { view: EmailViewState }) {
   const { t } = useText();
   const filtered = () =>
     props.view.data.query !== "" || props.view.state.filter !== "all" || props.view.state.sender !== null;
+  const unsearchable = () => unsearchableText(props.view);
   return (
     <div class="email-empty-list">
       <Inbox aria-hidden="true" />
-      <p>{filtered() ? t("email.list.noMatch") : t("email.list.empty")}</p>
+      <p>
+        <Show when={unsearchable()} fallback={filtered() ? t("email.list.noMatch") : t("email.list.empty")}>
+          {(mailboxes) => t("email.list.unsearchable", { mailboxes: mailboxes() })}
+        </Show>
+      </p>
       <Show when={filtered()}>
         <Button
           variant="ghost"
@@ -630,6 +651,7 @@ export function ThreadList(props: { view: EmailViewState }) {
           </Show>
         }
       >
+        <UnsearchableNotice view={view} />
         <ul class="email-rows" aria-label={t("email.list.label")}>
           <For each={view.visible()} keyed={(item) => item.key}>
             {(item) => <ThreadRow view={view} item={item()} />}

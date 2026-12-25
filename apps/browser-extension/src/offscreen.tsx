@@ -118,9 +118,9 @@ async function hostConnection(session: ExtensionSession): Promise<HostConnection
       const current = target;
       if (current?.connection !== value || update.hostId !== current.hostId) return;
       if (update.state === "online") {
-        reconnects.reset();
+        reconnects.online();
         current.link.refresh();
-      } else if (update.state === "offline" && !update.code) void reconnects.reconnect(update.hostId);
+      } else if (update.state === "offline" && !update.code) reconnects.offline(update.hostId);
     },
     sessionEnded: () => {
       if (owned?.value === value) drop();
@@ -152,8 +152,11 @@ async function currentTarget(maxWaitMs = OFFSCREEN_TARGET_RETRY_MAX_MS): Promise
     return null;
   }
   const saved = await readServerId();
-  if (target && owned?.token === session.token && (!saved || saved === target.hostId || saved === target.saved))
-    return target;
+  if (target && owned?.token === session.token && (!saved || saved === target.hostId || saved === target.saved)) {
+    const current = target;
+    await reconnects.retryNow(current.hostId, maxWaitMs);
+    if (target === current) return current;
+  }
   if (sameAttempt(failed, session.token, saved) && stillFailing(failed, maxWaitMs)) throw failed.error;
   dropTarget();
   const connection = await hostConnection(session);
@@ -162,7 +165,12 @@ async function currentTarget(maxWaitMs = OFFSCREEN_TARGET_RETRY_MAX_MS): Promise
     const host = hosts.find((entry) => entry.hostId === saved) ?? hosts[0];
     if (!host) throw new Error(currentText().t("extension.connection.noServers"));
     const capabilities = await connection.connect(host);
-    const link = createClientBrowserLink({ request: connection.request, capabilities });
+    const link = createClientBrowserLink({
+      request: connection.request,
+      hostId: host.hostId,
+      userId: session.user.id,
+      capabilities,
+    });
     target = { saved, host, hostId: host.hostId, connection, capabilities, link };
     failed = null;
     return target;

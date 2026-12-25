@@ -1,10 +1,10 @@
 {
-  "version": "0.92.0",
+  "version": "0.96.4",
   "highlights": [
-    "Update your joined server to 0.92.0 to use the new server features.",
-    "OpenBot can check in before a deadline that you mention in a main chat, and you choose the topics in Settings > Proactivity.",
-    "Connect more than one GitHub account, and read the mail of every mailbox in All Inboxes.",
-    "Allow an app tool for a whole request, and set the text weight, spacing and chat text size in Settings > Appearance.",
-    "Long chats and large channels open faster, and Stop ends a turn that stays stuck."
+    "Update your joined server to 0.96.4 to use the new server features and fixes.",
+    "Choose a model and a reasoning effort for one thread.",
+    "Get a notification when work in a channel stops before it is finished, then continue or reassign it.",
+    "OpenBot no longer crashes when it reads selected text aloud on a Mac, or when a Linux desktop cannot open the file window.",
+    "A routine no longer stops in the middle of its plan and then shows as succeeded."
   ]
 }
