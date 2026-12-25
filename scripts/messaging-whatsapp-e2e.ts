@@ -3267,7 +3267,7 @@ async function run() {
         assert.equal(entries().filter((entry) => entry.id === "IN-RESENT").length, 1, "The label stayed.");
         assert.equal(entries().find((entry) => entry.id === "IN-RESENT")?.authorName, "Ewa");
         const change = (messageId: string, text: string): WAMessage => ({
-          key: { ...key, id: `${messageId}-EDIT-${text.length}` },
+          key: { ...key, id: `${messageId}-EDIT-${text}` },
           messageTimestamp,
           message: {
             protocolMessage: {
