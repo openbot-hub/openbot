@@ -92,6 +92,7 @@ interface FakeTurn {
   exits?: boolean;
   refusesStart?: boolean;
   attaches?: string[];
+  usageLimit?: boolean;
   delayMs?: number;
   holdUntil?: string;
   streams?: string[];
@@ -159,6 +160,8 @@ const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", f
 let buffer = "";
 let threads = 0;
 let turns = 0;
+let limitResetsAt = 0;
+const limited = new Set();
 const waiting = new Map();
 const timers = new Map();
 const scripts = new Map();
@@ -210,6 +213,13 @@ const finish = (turn) => {
   if (turn.script.exits) {
     write({ method: "item/agentMessage/delta", params: { threadId: turn.threadId, turnId: turn.turnId, itemId: item.id, delta: "First part" } });
     return setTimeout(() => process.exit(1), 300);
+  }
+  if (turn.script.usageLimit) {
+    limitResetsAt = Math.floor(Date.now() / 1000) + 2;
+    limited.add(turn.threadId);
+    const error = { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
+    write({ method: "error", params: { threadId: turn.threadId, turnId: turn.turnId, willRetry: false, error } });
+    return write({ method: "turn/completed", params: { threadId: turn.threadId, turn: { id: turn.turnId, status: "failed", error } } });
   }
   if (turn.script.cutOff) {
     if (turn.script.compacts) {
@@ -289,7 +299,7 @@ const answer = (message) => {
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
+    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: Date.now() / 1000 < limitResetsAt ? { usedPercent: 100, windowDurationMins: 300, resetsAt: limitResetsAt } : null, secondary: null }, rateLimitsByLimitId: null } });
     case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
@@ -325,7 +335,7 @@ const answer = (message) => {
         return delayMs ? timers.set(turnId, setTimeout(() => finish(checked), delayMs)) : finish(checked);
       }
       const note = text.includes(NOTE);
-      if (!note) {
+      if (!note && !limited.delete(params.threadId)) {
         const named = /<<PLAN([\\s\\S]*?)PLAN>>/.exec(text.split("--- current message ---").at(-1).split("--- collaborator message ---").at(-1));
         scripts.set(params.threadId, named ? JSON.parse(named[1]) : []);
       }
@@ -601,6 +611,352 @@ const subagentStatus = (agentId: string, title: string, threadId?: string) =>
 
 try {
   await runCauseEffect(current.service.initialize());
+
+  // Hold each reply until the test opens its gate to control the order of completion.
+  const ask = (id: string, text: string) => ({
+    tool: "send_message",
+    arguments: { recipientAgentIds: [id], expectsReply: true, text },
+  });
+  const forced = (tag: string) =>
+    verdicts({ verdict: "continue", missing: `Finish it now ${tag}.` }, { verdict: "done" });
+  const answers = (answer: string, more: Partial<FakeTurn> = {}) =>
+    `${answer} ${plan({ steps: [], answer: "Noted.", ...more }, { steps: [], answer: "Did the rest." })}`;
+  const gate = (name: string) => join(root, `own-${name}`);
+  const open = (name: string) => writeFile(gate(name), "");
+  // A turn that replies after its gate opens.
+  const held = (name: string, more: Partial<FakeTurn> = {}) =>
+    plan({ steps: [], holdUntil: gate(name), answer: answers(`Result-${name}`, more) });
+  // A delivery's text without its scripted plan, which repeats the reply words of later turns. The user's
+  // own request also holds them, so only other senders count.
+  const said = (text: string) => text.replace(/<<PLAN[\s\S]*PLAN>>/, "");
+  const reply = async (agentId: string, words: string, timeoutMs?: number) => {
+    const delivery = await waitFor(
+      words,
+      () =>
+        current.service
+          .listQueue(agentId)
+          .deliveries.find((item) => item.sender.kind !== "user" && said(item.text).includes(words)),
+      timeoutMs,
+    );
+    assert.equal(await settled(delivery.id), "completed");
+  };
+  const quiet = (...ids: string[]) =>
+    waitFor("idle agents", () =>
+      ids.every((id) => current.service.listQueue(id).deliveries.every((item) => ended(item.status))),
+    );
+  // A lead with teammates, and the finish checks and lead turns of one request.
+  const team = async (tag: string, size: number) => {
+    const agents = [];
+    for (let index = 0; index <= size; index++) agents.push(await createAgent(`${tag}${index}`));
+    const [lead = "", a = "", b = "", c = ""] = agents.map((agent) => agent.id);
+    const mark = loggedTurns().length;
+    const checked = loggedChecks().length;
+    // The first turn after the mark is the lead's own, and names its provider session.
+    const leadTurns = () => {
+      const turns = loggedTurns().slice(mark);
+      return turns.filter((turn) => turn.threadId === turns[0]?.threadId);
+    };
+    return {
+      lead,
+      a,
+      b,
+      c,
+      checks: () => loggedChecks().length - checked,
+      turns: () => leadTurns().length,
+      continues: () => leadTurns().filter((turn) => turn.note).length,
+    };
+  };
+  const request = async (lead: string, text: string, calls: FakeTurn["calls"], more: Partial<FakeTurn> = {}) => {
+    const sent = await send(lead, `${text} ${plan({ steps: [], answer: "I asked.", calls, ...more })}`);
+    assert.equal(await settled(sent), "completed");
+  };
+  const channelFor = async (agentId: string, name: string) => {
+    const channelId = randomUUID();
+    await runCauseEffect(
+      current.service.channels.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId,
+          draft: { name, title: name, instructions: "", members: [{ agentId }], leadAgentId: agentId },
+        },
+        { id: "member-e2e", name: "Owner" },
+      ),
+    );
+    return channelId;
+  };
+  const handOff = (channelId: string, agentId: string, text: string) => ({
+    tool: "send_to_channel",
+    arguments: { channelId, recipientAgentIds: [agentId], text },
+  });
+  const stop = async (agentId: string, words: string) => {
+    const running = await waitFor(`${words} to run`, () =>
+      current.service
+        .listQueue(agentId)
+        .deliveries.find((item) => item.status === "running" && item.turnId && item.text.includes(words)),
+    );
+    await runCauseEffect(current.service.interrupt(agentId, running.turnId ?? ""));
+    assert.equal(await settled(running.id), "interrupted");
+  };
+
+  await check("a partial reply waits for the other teammate", async () => {
+    const t = await team("Part", 2);
+    await request(t.lead, `Audit both parts. ${forced("part")}`, [ask(t.a, held("part-a")), ask(t.b, held("part-b"))]);
+    await open("part-a");
+    await reply(t.lead, "Result-part-a");
+    assert.deepEqual([t.checks(), t.continues()], [0, 0]);
+    await open("part-b");
+    await reply(t.lead, "Result-part-b");
+    assert.deepEqual([t.checks(), t.continues()], [2, 1]);
+  });
+
+  await check("an unrelated request during the wait is still checked", async () => {
+    const t = await team("Other", 1);
+    await request(t.lead, "Hand it over.", [ask(t.a, held("other-a"))]);
+    const [checks, continues] = [t.checks(), t.continues()];
+    const sent = await send(
+      t.lead,
+      `Fix two typos. ${forced("other")} ${plan(
+        { steps: [], commands: ["ls"], answer: "One typo is fixed." },
+        { steps: [], commands: ["cat x"], answer: "Both typos are fixed." },
+      )}`,
+    );
+    assert.equal(await settled(sent), "completed");
+    assert.deepEqual([t.checks() - checks, t.continues() - continues], [2, 1]);
+    await open("other-a");
+    await quiet(t.lead, t.a);
+  });
+
+  await check("a teammate stopped before the other reply does not hold the check", async () => {
+    const t = await team("Before", 2);
+    await request(t.lead, `Lost before. ${forced("before")}`, [
+      ask(t.a, held("before-a")),
+      ask(t.b, held("before-never")),
+    ]);
+    await stop(t.b, "before-never");
+    await open("before-a");
+    await reply(t.lead, "Result-before-a");
+    assert.deepEqual([t.checks(), t.continues()], [2, 1]);
+    await quiet(t.lead);
+  });
+
+  await check("the last interrupted teammate wakes the lead once", async () => {
+    const t = await team("After", 2);
+    await request(t.lead, `Lost after. ${forced("after")}`, [ask(t.a, held("after-a")), ask(t.b, held("after-never"))]);
+    await open("after-a");
+    await reply(t.lead, "Result-after-a");
+    assert.equal(t.checks(), 0);
+    await stop(t.b, "after-never");
+    await waitFor("one recheck after stop", () => t.checks() >= 2);
+    await quiet(t.lead);
+    assert.deepEqual([t.checks(), t.continues()], [2, 1]);
+  });
+
+  await check("removing the stopped teammate preserves the pending check", async () => {
+    const t = await team("Remove", 2);
+    await request(t.lead, `Remove after. ${forced("remove")}`, [
+      ask(t.a, held("remove-a")),
+      ask(t.b, held("remove-never")),
+    ]);
+    await open("remove-a");
+    await reply(t.lead, "Result-remove-a");
+    assert.equal(t.checks(), 0);
+    await stop(t.b, "remove-never");
+    await runCauseEffect(current.service.deleteAgent(t.b));
+    await waitFor("check after removal", () => t.checks() >= 2);
+    await quiet(t.lead);
+    assert.deepEqual([t.checks(), t.continues()], [2, 1]);
+  });
+
+  await check("stopping old work does not revive a superseded request", async () => {
+    const t = await team("Superseded", 2);
+    await request(t.lead, `Check two. ${forced("old")}`, [ask(t.a, held("old-a")), ask(t.b, held("old-never"))]);
+    await open("old-a");
+    await reply(t.lead, "Result-old-a");
+    const id = await send(t.lead, `Cancel that work. ${plan({ steps: [], answer: "Cancelled." })}`);
+    assert.equal(await settled(id), "completed");
+    const before = [t.checks(), t.turns()];
+    await stop(t.b, "old-never");
+    await quiet(t.lead, t.b);
+    assert.deepEqual([t.checks(), t.turns()], before);
+  });
+
+  await check("a linked question does not replace the final answer", async () => {
+    const t = await team("Clarify", 2);
+    const back = {
+      tool: "send_message",
+      arguments: {
+        recipientAgentIds: [t.lead],
+        expectsReply: true,
+        replyToMessageId: "$REQUEST",
+        text: answers("Confirm-Q"),
+      },
+    };
+    await request(t.lead, `Audit two. ${forced("clarify")}`, [
+      ask(t.a, held("clar-a")),
+      ask(t.b, plan({ steps: [], holdUntil: gate("clar-b"), calls: [back], answer: answers("Result-clar-b") })),
+    ]);
+    await reply(t.lead, "Confirm-Q");
+    const question = current.service
+      .listQueue(t.lead)
+      .deliveries.find((d) => d.sender.kind === "agent" && said(d.text).includes("Confirm-Q"));
+    assert.ok(question && current.mailbox.expectsReply(question.messageId));
+    const active = current.service.listQueue(t.b).deliveries.find((d) => d.status === "running");
+    assert.ok(active);
+    assert.equal(current.mailbox.getDelivery(question.id)?.delivery.replyToMessageId, active.messageId);
+    await open("clar-a");
+    await reply(t.lead, "Result-clar-a");
+    assert.deepEqual([t.checks(), t.continues()], [0, 0]);
+    await open("clar-b");
+    await reply(t.lead, "Result-clar-b");
+    await quiet(t.lead, t.a, t.b);
+    assert.deepEqual([t.checks(), t.continues()], [2, 1]);
+  });
+
+  await check("identical same-turn sends reuse the native receipt", async () => {
+    const t = await team("Repeat", 1);
+    const task = ask(t.a, held("repeat-a"));
+    const jobs = () => current.service.listQueue(t.a).deliveries.filter((d) => d.text.includes("Result-repeat-a"));
+    await request(t.lead, "Check a draft.", [task, task, ask(t.a, `Revision 2 ${task.arguments.text}`)]);
+    assert.equal(jobs().length, 2);
+    await request(t.lead, "Separate request.", [task]);
+    assert.equal(jobs().length, 3);
+    await open("repeat-a");
+    await quiet(t.a, t.lead);
+    assert.equal(new Set(jobs().map((job) => job.turnId)).size, 3);
+    await request(t.lead, "Repeat completed review.", [task]);
+    await quiet(t.a, t.lead);
+    assert.equal(jobs().length, 4);
+  });
+
+  await check("reading a sibling reply cannot replay an active assignment", async () => {
+    const t = await team("Replay", 2);
+    const task = ask(t.b, held("replay-b"));
+    const jobs = () => current.service.listQueue(t.b).deliveries.filter((d) => d.text.includes("Result-replay-b"));
+    await request(t.lead, "Review both.", [
+      ask(t.a, held("replay-a", { calls: [task, ask(t.b, `Revision 2 ${task.arguments.text}`)] })),
+      task,
+    ]);
+    await open("replay-a");
+    await reply(t.lead, "Result-replay-a");
+    assert.equal(jobs().length, 2);
+    assert.equal(jobs().filter((d) => d.text.includes("Revision 2")).length, 1);
+    await open("replay-b");
+    await quiet(t.lead, t.a, t.b);
+    assert.equal(new Set(jobs().map((d) => d.turnId)).size, 2);
+  });
+
+  await check("a last reply sent from a turn that stays open is still checked", async () => {
+    const t = await team("Open", 2);
+    const back = {
+      tool: "send_message",
+      arguments: {
+        recipientAgentIds: [t.lead],
+        expectsReply: false,
+        replyToMessageId: "$REQUEST",
+        text: answers("Result-open-b"),
+      },
+    };
+    await request(t.lead, `Open turn. ${forced("open")}`, [
+      ask(t.a, plan({ steps: [], answer: answers("Result-open-a") })),
+      ask(t.b, plan({ steps: [], holdUntil: gate("open-go"), calls: [back], answer: "I am finished." })),
+    ]);
+    await reply(t.lead, "Result-open-a");
+    // B's call runs as its turn starts, and the gate then holds that turn open while the lead reads.
+    await reply(t.lead, "Result-open-b");
+    assert.ok(current.service.listQueue(t.b).deliveries.some((item) => item.status === "running"));
+    assert.equal(t.checks(), 2);
+    await open("open-go");
+    await quiet(t.lead, t.a, t.b);
+    assert.equal(t.checks(), 2);
+  });
+
+  await check("a request made while a reply is read is waited for too", async () => {
+    const t = await team("Nest", 3);
+    await request(t.lead, `Nested. ${forced("nest")}`, [
+      ask(t.a, held("nest-a", { calls: [ask(t.c, held("nest-c"))] })),
+      ask(t.b, held("nest-b")),
+    ]);
+    for (const name of ["nest-a", "nest-b"]) {
+      await open(name);
+      await reply(t.lead, `Result-${name}`);
+      assert.equal(t.checks(), 0);
+    }
+    await open("nest-c");
+    await reply(t.lead, "Result-nest-c");
+    assert.equal(t.checks(), 2);
+  });
+
+  await check("a teammate that fails after the other reply leads to the check", async () => {
+    const t = await team("Fail", 2);
+    const failure = { steps: [], cutOff: "Bad request.", dropsBeforeOutput: true };
+    await request(t.lead, `Failure. ${forced("fail")}`, [
+      ask(t.a, plan({ steps: [], answer: answers("Result-fail-a") })),
+      ask(t.b, plan({ ...failure, holdUntil: gate("fail-b") }, failure)),
+    ]);
+    await reply(t.lead, "Result-fail-a");
+    assert.equal(t.checks(), 0);
+    await open("fail-b");
+    await reply(t.lead, "Status: blocked");
+    await quiet(t.lead);
+    assert.equal(t.checks(), 2);
+  });
+
+  await check("a channel hand-off does not delay the check of a teammate reply", async () => {
+    const t = await team("Mixed", 2);
+    const channel = await channelFor(t.b, "Mixed room");
+    await request(t.lead, `Mixed. ${forced("mixed")}`, [
+      ask(t.a, plan({ steps: [], answer: answers("Result-mixed-a") })),
+      handOff(channel, t.b, held("mixed-b")),
+    ]);
+    await reply(t.lead, "Result-mixed-a");
+    assert.equal(t.checks(), 2);
+    await open("mixed-b");
+    await reply(t.lead, "Result-mixed-b");
+    await quiet(t.lead);
+  });
+
+  await check("channel hand-off results start no finish check", async () => {
+    const t = await team("Room", 2);
+    const calls = [];
+    for (const [name, agentId] of [
+      ["room-a", t.a],
+      ["room-b", t.b],
+    ] as const)
+      calls.push(handOff(await channelFor(agentId, name), agentId, held(name)));
+    await request(t.lead, `Two rooms. ${forced("room")}`, calls);
+    for (const name of ["room-a", "room-b"]) {
+      await open(name);
+      await reply(t.lead, `Result-${name}`);
+    }
+    await quiet(t.lead);
+    assert.equal(t.checks(), 0);
+  });
+
+  // The provider's reset time has a 30 second grace, so this case takes about 30 seconds.
+  await check("a request resumed after a usage limit still waits for the other teammate", async () => {
+    const t = await team("Limit", 2);
+    const sent = await send(
+      t.lead,
+      `Limited. ${forced("limit")} ${plan(
+        { steps: [], calls: [ask(t.a, held("limit-a")), ask(t.b, held("limit-b"))], usageLimit: true },
+        { steps: [], answer: "I asked." },
+      )}`,
+    );
+    await waitFor(
+      "the resumed turn",
+      () => t.turns() > 1 && ended(current.mailbox.getDelivery(sent)?.delivery.status),
+      60_000,
+    );
+    await quiet(t.lead);
+    await open("limit-a");
+    await reply(t.lead, "Result-limit-a");
+    assert.equal(t.checks(), 0);
+    await open("limit-b");
+    await reply(t.lead, "Result-limit-b");
+    await quiet(t.lead);
+    assert.equal(t.checks(), 2);
+  });
 
   await check("a turn with open steps continues once, then the request completes", async () => {
     const agent = await createAgent("Finisher");

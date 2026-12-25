@@ -75,6 +75,7 @@ const FAILED_REQUEST_REASON_LIMIT = 2_000;
 const BLOCKED_REQUEST_UNBLOCK =
   "Unblock: The model service blocked this request before the teammate answered. Do not send it again unchanged. Tell the user to change the words, or to choose a different model for the teammate. If an ordinary request was blocked by mistake, the user can contact the model provider.";
 const FAILED_REQUEST_KEY_PREFIX = "failed-request:";
+const STOP_REPORT_KEY_PREFIX = `${FAILED_REQUEST_KEY_PREFIX}stopped.`;
 export const AUTO_RESULT_KEY_PREFIX = "auto-result:";
 export const CHANNEL_RETURN_KEY_PREFIX = "channel-request-result:";
 export const SKIPPABLE_TASK_REPORT_KEY_PREFIX = "skippable-task-report:";
@@ -1806,6 +1807,62 @@ export class MailboxStore {
     );
   }
 
+  // The host already tracks continuations and nested returns. Do not pick one origin in a mixed turn.
+  #assignmentOrigin(agentId: string, messageId: string): DeliveryContext | null {
+    const turn = this.#sourceTurnIds().get(messageId);
+    const requests = this.#userRequestsOfTurn(agentId, turn ?? null, undefined);
+    return requests.length === 1 ? (requests[0] ?? null) : null;
+  }
+
+  pendingSiblingReceipt(
+    sender: string,
+    lane: string | null | undefined,
+    turnId: string,
+    replyId: string,
+    recipient: string,
+    text: string,
+  ): QueuedMessageReceipt | null {
+    const origin = this.userRequestOfReply(sender, replyId);
+    if (!origin || origin.channelId || this.messagingOrigin(origin.delivery.id) || !text.trim()) return null;
+    for (const active of this.#openDeliveriesOf(recipient)) {
+      if (!isActiveDelivery(active)) continue;
+      const prior = this.#messageById(active.messageId);
+      if (
+        prior?.sender.kind !== "agent" ||
+        prior.sender.agentId !== sender ||
+        (prior.senderTaskId ?? null) !== (lane ?? null) ||
+        prior.taskId ||
+        prior.text !== text.trim() ||
+        prior.expectsReply === false ||
+        prior.replyToMessageId ||
+        prior.channelId ||
+        prior.senderChannelId ||
+        prior.messaging ||
+        prior.messagingReturn ||
+        prior.attachments.length ||
+        prior.voiceRecording ||
+        prior.requesterIds?.length ||
+        this.#deliveriesOfMessage(prior.id).length !== 1 ||
+        this.#sourceTurnIds().get(prior.id) === turnId ||
+        this.#answeredRequest(active.id) ||
+        this.#assignmentOrigin(sender, prior.id)?.delivery.id !== origin.delivery.id
+      )
+        continue;
+      return this.#receipt(prior.id);
+    }
+    return null;
+  }
+
+  awaitsReplyForUserRequest(agentId: string, taskId: string | null, userDeliveryId: string): boolean {
+    const messages = this.#messagesById();
+    return this.#state.deliveries.some(
+      (delivery) =>
+        this.#awaitsTeammateDelivery(agentId, taskId, delivery, messages) &&
+        !this.#answeredRequest(delivery.id) &&
+        this.#assignmentOrigin(agentId, delivery.messageId)?.delivery.id === userDeliveryId,
+    );
+  }
+
   teammateStillWorks(agentId: string, taskId: string | null): boolean {
     const messages = this.#messagesById();
     return this.#state.deliveries.some(
@@ -3437,7 +3494,11 @@ export class MailboxStore {
 
   answersRequestOf(agentId: string, messageId: string): boolean {
     const reply = this.#messageById(messageId);
-    return reply !== undefined && isAnswer(reply) && this.#answeredRequestOf(agentId, reply) !== undefined;
+    return (
+      reply !== undefined &&
+      isAnswer(reply) &&
+      (this.#answeredRequestOf(agentId, reply) !== undefined || this.#stopOrigin(agentId, reply) !== null)
+    );
   }
 
   userRequestOfReply(agentId: string, messageId: string, briefs?: ReportBriefs): DeliveryContext | null {
@@ -3537,7 +3598,27 @@ export class MailboxStore {
     if (!message) return null;
     if (!isAnswer(message)) return briefs?.turnOfReport(messageId) ?? null;
     const request = this.#answeredRequestOf(agentId, message);
-    return (request && this.#sourceTurnIds().get(request.id)) ?? null;
+    return request
+      ? (this.#sourceTurnIds().get(request.id) ?? null)
+      : (this.#stopOrigin(agentId, message)?.delivery.turnId ?? null);
+  }
+
+  // Deleting the worker can remove the assignment before its blocked note is processed.
+  #stopOrigin(owner: string, reply: StoredMessage): DeliveryContext | null {
+    if (reply.channelId || !reply.replyToMessageId || this.#messageById(reply.replyToMessageId)) return null;
+    const key = Object.keys(this.#state.idempotency).find(
+      (key) => key.startsWith(STOP_REPORT_KEY_PREFIX) && this.#state.idempotency[key] === reply.id,
+    );
+    if (!key) return null;
+    const origin = this.getDelivery(key.slice(key.lastIndexOf(".") + 1));
+    return origin &&
+      origin.delivery.recipientAgentId === owner &&
+      origin.delivery.sender.kind === "user" &&
+      origin.delivery.status === "completed" &&
+      !origin.channelId &&
+      (this.#messageById(origin.delivery.messageId)?.taskId ?? null) === (reply.taskId ?? null)
+      ? origin
+      : null;
   }
 
   #userRequestsOfTurn(
@@ -3707,7 +3788,10 @@ export class MailboxStore {
   }
 
   hasResultFrom(agentId: string, messageId: string): boolean {
-    return this.hasReplyFrom(agentId, messageId) && !this.#continuesAfterAcknowledgement(agentId, messageId);
+    // A linked clarification is a reply, but it still asks for a response.
+    return (
+      this.#answeredKeys().has(`${messageId}:${agentId}`) && !this.#continuesAfterAcknowledgement(agentId, messageId)
+    );
   }
 
   #continuesAfterAcknowledgement(agentId: string, messageId: string): boolean {
@@ -3754,7 +3838,7 @@ export class MailboxStore {
       this.#state.messages
         .filter(
           (message) =>
-            message.sender.kind === "agent" &&
+            isAnswer(message) &&
             message.sender.agentId === delivery.recipientAgentId &&
             message.replyToMessageId === delivery.messageId,
         )
@@ -3810,6 +3894,31 @@ export class MailboxStore {
     );
   }
 
+  // A partial result was consumed and no further result can wake the lead. Never revive superseded work.
+  #lastStoppedOrigin(request: StoredMessage, taskOpen: (taskId: string) => boolean): string | null {
+    if (request.sender.kind !== "agent" || request.channelId || request.expectsReply === false) return null;
+    const owner = request.sender.agentId;
+    const lane = request.senderTaskId ?? null;
+    if (lane && !taskOpen(lane)) return null;
+    const origin = this.#assignmentOrigin(owner, request.id)?.delivery;
+    if (origin?.status !== "completed" || this.awaitsReplyForUserRequest(owner, lane, origin.id)) return null;
+    const deliveries = this.#deliveriesFor(owner);
+    const messages = this.#messagesById();
+    let consumed = false;
+    for (let i = deliveries.length - 1; i >= 0; i--) {
+      const item = deliveries[i];
+      if (!item) continue;
+      if (item.id === origin.id) return consumed ? origin.id : null;
+      const message = messages.get(item.messageId);
+      if (!message || (message.taskId ?? null) !== lane || message.channelId) continue;
+      if (message.sender.kind === "user") return null;
+      if (!isAnswer(message) || this.userRequestOfReply(owner, message.id)?.delivery.id !== origin.id) continue;
+      if (item.status !== "completed") return null;
+      consumed = true;
+    }
+    return null;
+  }
+
   answerFailedRequest = Effect.fn("MailboxStore.answerFailedRequest")(function* (
     this: MailboxStore,
     deliveryId: string,
@@ -3824,9 +3933,16 @@ export class MailboxStore {
     const delivery = this.#deliveryById(deliveryId);
     const request = delivery && this.#messageById(delivery.messageId);
     const steered = delivery?.status === "interrupted" && this.steeredIntoOtherWork(deliveryId);
+    const lastStopped =
+      delivery?.status === "interrupted" &&
+      !steered &&
+      !recovered &&
+      !stoppedByUser &&
+      request &&
+      this.#lastStoppedOrigin(request, taskOpen);
     const outcome =
       delivery?.status === "failed" ||
-      (delivery?.status === "interrupted" && (steered || recovered || stoppedByUser)) ||
+      (delivery?.status === "interrupted" && (steered || recovered || stoppedByUser || lastStopped)) ||
       (delivery?.status === "cancelled" && stoppedByUser)
         ? delivery.status
         : null;
@@ -3862,11 +3978,13 @@ export class MailboxStore {
                 ? `Result: OpenBot note, not written by this teammate: the teammate's turn failed after it did work, before the teammate sent a result. Part of the work can be done. ${reason}`
                 : outcome === "failed"
                   ? `Result: OpenBot note, not written by this teammate: the request failed before the teammate answered. ${reason}`
-                  : stoppedByUser
-                    ? "Result: OpenBot note, not written by this teammate: the user selected Stop for this work, so the user knows that it did not finish. Part of the work can be done."
-                    : steered
-                      ? "Result: OpenBot note, not written by this teammate: the request went into a running turn of the teammate, and that turn ended before the teammate answered."
-                      : "Result: OpenBot note, not written by this teammate: the teammate's turn stopped when OpenBot or its provider restarted, before the teammate answered. Part of the work can be done.",
+                  : lastStopped
+                    ? "Result: OpenBot stopped this assignment before a final result arrived. Check the remaining evidence once."
+                    : stoppedByUser
+                      ? "Result: OpenBot note, not written by this teammate: the user selected Stop for this work, so the user knows that it did not finish. Part of the work can be done."
+                      : steered
+                        ? "Result: OpenBot note, not written by this teammate: the request went into a running turn of the teammate, and that turn ended before the teammate answered."
+                        : "Result: OpenBot note, not written by this teammate: the teammate's turn stopped when OpenBot or its provider restarted, before the teammate answered. Part of the work can be done.",
               `Evidence: ${workEvidence ? workEvidence.lines.join(" ") : "none"}`,
               workEvidence
                 ? `Unblock: ${workEvidence.unblock}`
@@ -3876,7 +3994,7 @@ export class MailboxStore {
                     ? "Unblock: The failure can be temporary. Send the request again one time if you still need the result. If it fails again, tell the user."
                     : outcome === "failed"
                       ? "Unblock: The user must fix the cause, then ask for the request again."
-                      : stoppedByUser
+                      : stoppedByUser || lastStopped
                         ? "Unblock: Do not send the request again unless the user asks for it."
                         : steered
                           ? "Unblock: Send the request again if you still need the result."
@@ -3886,7 +4004,9 @@ export class MailboxStore {
       ...(taskId ? { taskId } : {}),
       ...(senderTaskId ? { senderTaskId } : {}),
       expectsReply: false,
-      idempotencyKey: `${FAILED_REQUEST_KEY_PREFIX}${deliveryId}`,
+      idempotencyKey: lastStopped
+        ? `${STOP_REPORT_KEY_PREFIX}${deliveryId}.${lastStopped}`
+        : `${FAILED_REQUEST_KEY_PREFIX}${deliveryId}`,
     });
     return requesterId;
   }, Effect.uninterruptible).bind(this);

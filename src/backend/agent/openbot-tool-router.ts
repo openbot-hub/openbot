@@ -6241,6 +6241,34 @@ export class OpenBotToolRouter {
           ? this.#mailbox.threadStartedInTeammate(senderAgentId, replyTo, threadAgentId)
           : null;
       const messaging = this.#mailbox.answerReturn(answeredRequestIds, recipientValues, senderAgentId);
+      // Native keys cover retries within a turn. Only inspect a replay while consuming one teammate result.
+      const incoming = turnDeliveries.length === 1 ? turnDeliveries[0] : undefined;
+      if (
+        incoming &&
+        !incoming.channelId &&
+        incoming.delivery.sender.kind === "agent" &&
+        threadAgentId &&
+        recipientValues.length === 1 &&
+        !requesterIds.length &&
+        !paths.length &&
+        !replyReference &&
+        !answeredRequestIds.length &&
+        !messaging &&
+        !messagingReturn &&
+        newThreadTitle === undefined &&
+        expectsReply !== false
+      ) {
+        const active = this.#mailbox.pendingSiblingReceipt(
+          senderAgentId,
+          senderTaskId,
+          params.turnId,
+          incoming.delivery.messageId,
+          threadAgentId,
+          params.arguments.text,
+        );
+        if (active && !active.deliveries.some(({ id, status }) => this.#deliveryStopped(id, status)))
+          return openBotToolResult({ ...active, reused: true });
+      }
       const text = params.arguments.text;
       const fileVersions = yield* sentFileVersions(paths);
       const messageKey = this.#messageSendKey(params, senderAgentId, {
