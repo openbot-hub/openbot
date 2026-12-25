@@ -83,6 +83,7 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
   codexConfig: CodexVoiceConfig = {};
   managed = false;
   speechGate: Deferred.Deferred<"say" | "refuse"> | null = null;
+  startError: string | null = null;
 
   start() {
     this.running = true;
@@ -107,7 +108,12 @@ class VoiceServer extends EventEmitter<ClientEvents> implements AgentClient {
       if (method === "thread/realtime/start") {
         this.voiceStart = isRecord(params) ? params : null;
         this.managed = isRecord(params) && params.clientManagedHandoffs === true;
-        this.emit("notification", { method: "thread/realtime/sdp", params: { threadId: THREAD, sdp: "answer" } });
+        this.emit(
+          "notification",
+          this.startError
+            ? { method: "thread/realtime/error", params: { threadId: THREAD, message: this.startError } }
+            : { method: "thread/realtime/sdp", params: { threadId: THREAD, sdp: "answer" } },
+        );
       }
       if (method === "thread/realtime/appendSpeech") {
         const speech = getString(params, "text");
@@ -184,6 +190,7 @@ let summaryText = "Summary with private-value.";
 const prepared: string[] = [];
 const routes: { provider: unknown; model: string | null }[] = [];
 let voiceModel: { model: unknown; voice: unknown } | null = null;
+const startErrors: { message: string; text: string }[] = [];
 const refusals: { signedOut: boolean; text: string | null }[] = [];
 const owner = { memberId: "member", sender: { id: "member", name: "Ana" }, privileged: false };
 let answer: LiveVoiceReply | null = { success: true, text: "**Done**." };
@@ -268,6 +275,25 @@ const GATEWAY_CONFIG: CodexVoiceConfig = {
   model_providers: { gateway: { base_url: "https://gateway.example/v1", requires_openai_auth: true } },
 };
 const REFUSED = "unexpected status 401 Unauthorized: realtime websocket handshake failed";
+const CALL_URL = "url: https://gateway.example/v1/live";
+const START_REFUSED = sourceText("error.voice.live.refused");
+const startFailed = (reason: string) => sourceText("error.voice.live.startFailed", { reason });
+const CLOUDFLARE_REGION =
+  "Access blocked by Cloudflare. This usually happens when connecting from a restricted region (status 403 Forbidden)";
+const UNSUPPORTED_REGION = "unexpected status 403 Forbidden: Country, region, or territory not supported";
+const GATEWAY_TIMEOUT = "unexpected status 504 Gateway Timeout: upstream timed out";
+const START_ERRORS = [
+  {
+    message: `unexpected status 403 Forbidden: <html>\r\n<head><title>403 Forbidden</title></head>\r\n</html>, ${CALL_URL}`,
+    shown: START_REFUSED,
+  },
+  { message: `unexpected status 403 Forbidden: <!DOCTYPE html><html></html>, ${CALL_URL}`, shown: START_REFUSED },
+  { message: `unexpected status 403 Forbidden: Unknown error, ${CALL_URL}`, shown: START_REFUSED },
+  { message: "unexpected status 403 Forbidden: realtime websocket handshake failed", shown: START_REFUSED },
+  { message: CLOUDFLARE_REGION, shown: startFailed(CLOUDFLARE_REGION) },
+  { message: UNSUPPORTED_REGION, shown: startFailed(UNSUPPORTED_REGION) },
+  { message: GATEWAY_TIMEOUT, shown: startFailed(GATEWAY_TIMEOUT) },
+] as const;
 
 async function startAgain() {
   const session = await Effect.runPromise(voice.start({ agentId: agent.id, sdp: "offer" }, null, owner));
@@ -280,6 +306,16 @@ async function refusedText() {
   const ended = events.at(-1);
   if (ended?.type !== "ended") return assert.fail("The refused call did not end.");
   return ended.error;
+}
+
+async function startErrorText(message: string) {
+  server.startError = message;
+  const failure = await startAgain().then(
+    () => assert.fail("The refused call started."),
+    (error) => (error instanceof Error && error.cause instanceof Error ? error.cause.message : String(error)),
+  );
+  server.startError = null;
+  return failure;
 }
 
 async function request(turnId: string, text: string) {
@@ -1123,6 +1159,12 @@ try {
   const masked = await wordsLeft("a saved secret", () => server.userSays("Use private-value for the login."));
   assert.ok(!masked.includes("private-value"), masked);
 
+  for (const { message, shown } of START_ERRORS) {
+    const text = await startErrorText(message);
+    assert.equal(text, shown);
+    startErrors.push({ message, text });
+  }
+
   const signedInText = await refusedText();
   assert.equal(signedInText, sourceText("error.voice.live.failed", { reason: REFUSED }));
   signedOut = true;
@@ -1149,6 +1191,7 @@ const report = {
   routes: routes.map(({ provider, model }) => ({ provider, model })),
   voiceModel,
   threadCall: { sentTo: sentTo.at(-1), spoken: threadCall },
+  startErrors,
   refusals,
 };
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

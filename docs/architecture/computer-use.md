@@ -606,6 +606,20 @@ stays an error: the click can land on a window that covers the target, and `type
 `hotkey` can give the same error from their focus click, with nothing typed. The errors that come before
 the input do not change. Remove the text when the pinned driver accepts these windows.
 
+On macOS, `bring_to_front` answers "activated" when the window is the focused window of the front app.
+A window of another app can still cover it (#8153). Drivers from 0.69.1 name that window
+(`exact_window_effect.unobstructed: false`, upstream trycua/cua#8093), but the answer stays a success. In
+this state a foreground click does not raise the window, because the window is already active, so a
+click at a covered point goes to the other app. Drivers 0.78.0 and 0.86.0 both do this
+(`with_foreground_hid_activation`). `withCoveredWindowLead` (`src/main/cua-driver-structured-text.ts`)
+puts these facts before the driver text of such an answer: look at the screen first, do not click a
+covered point in the foreground, and do not tell the user that the window is in front. It also adds
+them as `message` to `structuredContent`: for a success result that has `structuredContent`, Claude Code
+gives the model only that JSON, and so does Codex before 0.180.0. The result stays a success, and the
+driver's own fields do not change. The driver finds the covering window from window bounds only, so
+it can be small or on purpose, and the text does not call the activation a failure. Remove the text
+when the pinned driver raises a covered window before a foreground click.
+
 The highlight controller sends the placements to an overlay when they change, and again each second
 (`RESEND_AFTER_MS`), so an overlay page that loads again gets them. It reads
 `list_windows` every 33 ms while the placements change, and every 100 ms after 1 s with no change. Each
