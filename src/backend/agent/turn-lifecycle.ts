@@ -5465,11 +5465,7 @@ export class TurnLifecycle {
             carriesMedia(message),
         );
       const reportedFailure = confirmedFailure ?? (withdrawsFailure ? undefined : questionedFailure);
-      if (
-        questionedFailure !== undefined &&
-        confirmedFailure === undefined &&
-        (outcome !== "completed" || reportedFailure !== undefined)
-      )
+      if (outcome === "completed" && confirmedFailure === undefined && reportedFailure !== undefined)
         this.#hooks.routineRunFailed?.(turnId);
       const settles = outcome === "completed" && reportedFailure === undefined;
       if (routineRun && !settles) this.#hooks.forgetRoutineSource(threadId);
