@@ -1118,6 +1118,15 @@ export class TurnLifecycle {
     return this.#runningTurns.get(turnId)?.startedAt ?? null;
   }
 
+  runningSteps(turnId: string): readonly ConversationTraceStep[] {
+    const redact = (text: string) => redactText(this.#hooks.redactMcp(text));
+    return this.#traces.runningSteps(turnId).map((step) => ({
+      ...step,
+      ...(step.text === undefined ? {} : { text: redact(step.text) }),
+      ...(step.command === undefined ? {} : { command: redact(step.command) }),
+    }));
+  }
+
   turnSession(turnId: string): string | undefined {
     return this.#runningTurns.get(turnId)?.threadId;
   }

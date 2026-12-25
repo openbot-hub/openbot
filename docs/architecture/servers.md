@@ -517,7 +517,9 @@ sends the request only when the host advertises the capability.
 
 `side-question-v1` adds `POST /v1/side-questions/ask` with `{ agentId, question, earlier }` and answers
 `{ answer }`. Any member who can see the agent can send it. The host answers with the agent's provider
-and model, from the agent's profile and the end of its chat, with no tools. The question and the
+and model, from the agent's profile and the end of its chat, with no tools. While a turn runs in that
+chat, the prompt also has the progress notes and the tool steps of the turn (label, command and state,
+no results), so the agent can say how far it is. The question and the
 answer do not go into the chat, and the host keeps nothing, so `earlier` carries at most 20 earlier
 questions and answers of the side question. An earlier answer has at most 32,000 characters. A
 failed generation, such as a busy provider or a usage limit, answers 409 with a sentence for the

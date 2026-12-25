@@ -4892,13 +4892,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const messages =
         loaded?.messages ??
         this.#store.database.readLatestConversation(agent.id, threadId, SIDE_QUESTION_CHAT_MESSAGES).messages;
+      const activeTurnId = loaded?.activeTurnId;
+      const running = activeTurnId ? { turnId: activeTurnId, steps: this.#turn.runningSteps(activeTurnId) } : null;
       const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
       return yield* this.#profileClients
         .run(client, (cancelled) =>
           generateTextWithoutTools(
             client,
             { ...model, defaultReasoningEffort: agent.reasoningEffort },
-            sideQuestionPrompt(agent, messages, input, instructionsFile, this.#sharedInstructions?.()),
+            sideQuestionPrompt(agent, messages, input, instructionsFile, this.#sharedInstructions?.(), running),
             cancelled,
           ),
         )

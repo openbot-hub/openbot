@@ -8,10 +8,12 @@ import {
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
   type ConversationMessage,
+  type ConversationTraceStep,
   type HostSharedInstructions,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { instructionsFileSection, sharedInstructionsSection, tagSafe } from "./developer-instructions";
+import { REASONING_ID } from "./handoff-tool-steps";
 import { openBotSideQuestionPersonality } from "./openbot-personality";
 import type { PromptInstructionsFile } from "./workspace-instructions";
 
@@ -19,6 +21,15 @@ export const SIDE_QUESTION_CHAT_MESSAGES = 60;
 const MESSAGE_CHARACTERS = INPUT_LIMITS.sideQuestionEarlierText;
 const CHAT_CHARACTERS = 60_000;
 const EARLIER_CHARACTERS = 60_000;
+const PROGRESS_NOTE_LIMIT = 20;
+const PROGRESS_NOTE_CHARACTERS = 600;
+const PROGRESS_STEP_LIMIT = 30;
+const PROGRESS_COMMAND_CHARACTERS = 200;
+
+export interface RunningTurnProgress {
+  turnId: string;
+  steps: readonly ConversationTraceStep[];
+}
 
 export function promptJson(value: unknown): string {
   return tagSafe(JSON.stringify(value));
@@ -77,12 +88,52 @@ function earlierTurns(input: AskSideQuestionInput) {
   return turns.reverse();
 }
 
+function progressNote(message: ConversationMessage, turnId: string): boolean {
+  return (
+    message.turnId === turnId &&
+    message.author === "assistant" &&
+    message.itemType === "commentary" &&
+    !REASONING_ID.test(message.id) &&
+    message.text.trim().length > 0
+  );
+}
+
+function commandStart(command: string): string {
+  const start = command.split("\n", 1).join("").slice(0, PROGRESS_COMMAND_CHARACTERS).trimEnd();
+  return start.length < command.trimEnd().length ? `${start} …` : start;
+}
+
+function progressStep(step: ConversationTraceStep) {
+  return {
+    step: step.text ?? step.toolName ?? "Tool step",
+    ...(step.command === undefined ? {} : { command: commandStart(step.command) }),
+    state: step.endedAt === null ? "running" : step.failed ? "failed" : "done",
+  };
+}
+
+function currentWorkSection(messages: readonly ConversationMessage[], running: RunningTurnProgress | null): string[] {
+  if (!running) return [];
+  const notes = messages.filter((message) => progressNote(message, running.turnId));
+  const steps = running.steps.filter((step) => step.kind === "tool");
+  return [
+    "You work on the last request in this chat right now. Your progress so far, oldest first; it is not a final answer, and older entries can be missing:",
+    "<current_work>",
+    promptJson({
+      working: true,
+      notes: notes.slice(-PROGRESS_NOTE_LIMIT).map((note) => note.text.trim().slice(0, PROGRESS_NOTE_CHARACTERS)),
+      steps: steps.slice(-PROGRESS_STEP_LIMIT).map(progressStep),
+    }),
+    "</current_work>",
+  ];
+}
+
 export function sideQuestionPrompt(
   agent: AgentSummary,
   messages: readonly ConversationMessage[],
   input: AskSideQuestionInput,
   instructionsFile?: PromptInstructionsFile | null,
   sharedInstructions?: HostSharedInstructions,
+  running: RunningTurnProgress | null = null,
 ): string {
   const earlier = earlierTurns(input);
   return [
@@ -99,6 +150,7 @@ export function sideQuestionPrompt(
     "<chat>",
     promptJson(chatTranscript(agent, messages)),
     "</chat>",
+    ...currentWorkSection(messages, running),
     ...(earlier.length > 0 ? ["<earlier_side_questions>", promptJson(earlier), "</earlier_side_questions>"] : []),
     "<side_question>",
     promptJson(input.question),
