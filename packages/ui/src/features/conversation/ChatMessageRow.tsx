@@ -192,7 +192,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           target instanceof HTMLImageElement &&
           target.complete &&
           target.naturalWidth > 0 &&
-          target.closest(".message-author-avatar, [aria-hidden='true']") === null;
+          target.closest(".message-author-avatar, [aria-hidden='true'], [data-picture-menu]") === null;
         if (event.shiftKey || link || image || selected) event.stopPropagation();
       },
       { capture: true },

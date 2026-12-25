@@ -721,6 +721,7 @@ export function createWebConversationRuntime(
       copyUrl: (image) => attachmentMedia.copyUrl(image.id),
       fullUrl: (image) => attachmentMedia.url(image.id),
       loadFull: (image) => attachmentMedia.load(image, "generated"),
+      loadOriginal: files.original,
     },
     visualPage: files.visualPage,
     async importFiles(files) {

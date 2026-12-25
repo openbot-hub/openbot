@@ -651,6 +651,7 @@ export function MessageBody(props: {
                 aspectRatio="square"
                 attachment={attachment()}
                 copyUrl={props.imageCopies?.copyUrl(attachment())}
+                loadOriginal={props.imageCopies?.loadOriginal}
                 loading={!attachment().previewUrl}
                 onPreview={openAttachment}
                 onDownload={props.onDownload}
