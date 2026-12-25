@@ -4628,10 +4628,21 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const endedOnAdvisor = !interrupted && endedOnAdvisorResult(message);
     if (endedOnAdvisor) queryLogger.info("Claude ended a turn on an advisor result.", { threadId: runtime.id });
     const status = interrupted ? "interrupted" : completed || endedOnAdvisor ? "completed" : "failed";
+    const promptBlocked =
+      status === "completed" &&
+      completed &&
+      turn !== null &&
+      !turn.modelAnswered &&
+      !turn.ranTools &&
+      message.num_turns === 0 &&
+      typeof fallback === "string" &&
+      /^UserPromptSubmit operation blocked by hook(?::|$)/u.test(fallback.trim());
     yield* this.#completeTurn(
       runtime,
       status,
       endedOnAdvisor ? null : errors.length > 0 ? errors.join("\n") : apiError ? fallback : null,
+      false,
+      promptBlocked,
     );
     const contextRequest = ++runtime.contextRequest;
     if (runtime.query.getContextUsage)
@@ -5023,6 +5034,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     status: string,
     error: unknown,
     processEnds = false,
+    promptBlocked = false,
   ) {
     const turn = runtime.activeTurn;
     if (!turn) return;
@@ -5134,7 +5146,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         },
       });
     }
-    if (status === "failed" || processEnds) this.#turnContext.resend(runtime.id);
+    if (status === "failed" || processEnds || promptBlocked) this.#turnContext.resend(runtime.id);
     this.#emitSubagents(runtime, endSubagentTurn(runtime.subagents, turn.id, new Date().toISOString()));
     this.emit("notification", {
       method: "turn/completed",
@@ -5145,6 +5157,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           status,
           ...(status === "completed" && turn.clearedConversation ? { handledCommand: true } : {}),
           ...(status === "completed" && turn.modelAnswered ? { modelAnswered: true } : {}),
+          ...(promptBlocked ? { promptBlocked: true } : {}),
           ...this.#unreadSteersOf(runtime, turn, processEnds),
         },
       },
