@@ -357,7 +357,12 @@ export class DrainScheduler {
       },
       head: (key) => {
         const lane = laneOf(key);
-        return this.#mailbox.nextQueued(lane.agentId, lane.taskId)?.delivery ?? null;
+        const delivery = this.#mailbox.nextQueued(lane.agentId, lane.taskId)?.delivery;
+        if (!delivery) return null;
+        const fromPerson =
+          delivery.sender.kind === "user" &&
+          (laneChannelId(lane.taskId) === null || this.#channels?.deliveryAnswersPerson(delivery.id) !== false);
+        return { createdAt: delivery.createdAt, fromPerson };
       },
     });
   }

@@ -101,7 +101,8 @@ export function ServerMcpServerScreen() {
   }>();
   const [install] = useState(() => (mcpServerId ? null : mcpServerInstallDraft(installName, installUrl)));
   const mcp = useServerMcp(serverId);
-  const saved = mcpServerId ? mcp.list.data?.find((config) => config.id === mcpServerId) : undefined;
+  const [removing, setRemoving] = useState<McpServerConfig>();
+  const saved = mcpServerId ? (mcp.list.data?.find((config) => config.id === mcpServerId) ?? removing) : undefined;
   if (!mcp.server || !mcp.canManage)
     return (
       <ServerUnavailablePage
@@ -133,6 +134,7 @@ export function ServerMcpServerScreen() {
       mcp={mcp}
       signInRequested={signIn === "1"}
       install={install}
+      onRemoving={setRemoving}
     />
   );
 }
@@ -143,12 +145,14 @@ function McpServerForm({
   mcp,
   signInRequested,
   install,
+  onRemoving,
 }: {
   serverId: string;
   saved: McpServerConfig | undefined;
   mcp: ReturnType<typeof useServerMcp>;
   signInRequested: boolean;
   install: McpServerDraft | null;
+  onRemoving: (server: McpServerConfig | undefined) => void;
 }) {
   const { t, sourceText, errorMessage } = useText();
   const { theme } = useUniwind();
@@ -651,12 +655,15 @@ function McpServerForm({
                   {
                     text: t("mobile.server.mcp.remove"),
                     style: "destructive",
-                    onPress: () =>
+                    onPress: () => {
+                      onRemoving(saved);
                       void act("remove", async () => {
                         removedList.current = await removeMcpServer(saved.id, serverId);
                       }).then((removed) => {
                         if (removed) setLeaving(true);
-                      }),
+                        else onRemoving(undefined);
+                      });
+                    },
                   },
                 ],
               )

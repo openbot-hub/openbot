@@ -1804,10 +1804,6 @@ export class ChannelService {
   }
 
   #dispatchOrder(channelId: string, tasks: readonly ChannelTask[]): readonly ChannelTask[] {
-    const answersPerson = (task: ChannelTask) => {
-      const request = this.store.message(channelId, task.requestMessageId);
-      return (task.parentTaskId === null || request?.taskId === task.id) && requestPerson(request) !== null;
-    };
     const running = new Set(
       this.store
         .assignments(channelId)
@@ -1817,8 +1813,8 @@ export class ChannelService {
     const first: ChannelTask[] = [];
     const rest: ChannelTask[] = [];
     for (const task of tasks) {
-      if (running.has(task.id) && answersPerson(task)) return tasks;
-      (task.state === "queued" && answersPerson(task) ? first : rest).push(task);
+      if (running.has(task.id) && this.#answersPerson(task)) return tasks;
+      (task.state === "queued" && this.#answersPerson(task) ? first : rest).push(task);
     }
     return [...first, ...rest];
   }
@@ -2519,6 +2515,17 @@ export class ChannelService {
     const root = task && this.store.task(task.channelId, task.rootTaskId);
     const request = root && this.store.message(root.channelId, root.requestMessageId);
     return request ? isRoutineRequest(request) : false;
+  }
+
+  deliveryAnswersPerson(deliveryId: string): boolean {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    const task = assignment && this.store.task(assignment.channelId, assignment.taskId);
+    return !task || this.#answersPerson(task);
+  }
+
+  #answersPerson(task: ChannelTask): boolean {
+    const request = this.store.message(task.channelId, task.requestMessageId);
+    return (task.parentTaskId === null || request?.taskId === task.id) && requestPerson(request) !== null;
   }
 
   queueDeliveryStarted(deliveryId: string): void {

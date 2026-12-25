@@ -174,6 +174,7 @@ const OPEN_CHAT_RETAINED_MESSAGES = LATEST_PAGE_SIZE * 3;
 const PRELOADED_AGENTS = 3;
 const PRELOAD_CONCURRENCY = 2;
 const EVENT_READS_INTERVAL_MS = 1_000;
+const UNSYNCED_AGENTS_LIMIT_MS = 120_000;
 
 function trimToLatestPage(conversation: WebConversation): void {
   const page = conversation.page;
@@ -1238,8 +1239,43 @@ export function createWebWorkspace(
       if (draft.presence) draft.presence = presenceWithChatColors(draft.presence, colors.members);
     });
   }
+  let unsyncedAgents: { generation: number; until: number; agents: ClientAgentSummary[] } | null = null;
+  function currentUnsyncedAgents(): ClientAgentSummary[] {
+    if (!unsyncedAgents || unsyncedAgents.generation !== generation || Date.now() > unsyncedAgents.until) return [];
+    return unsyncedAgents.agents;
+  }
+  function keepUntilSynced(profiles: ClientAgentSummary[]): void {
+    const known = new Set(state.agents.map((agent) => agent.id));
+    const added = splitProfiles(profiles).agents.filter((agent) => !known.has(agent.id));
+    if (!added.length) return;
+    unsyncedAgents = {
+      generation,
+      until: Date.now() + UNSYNCED_AGENTS_LIMIT_MS,
+      agents: [...added, ...currentUnsyncedAgents()],
+    };
+    setState((draft) => {
+      draft.agents = [...added, ...draft.agents];
+    });
+  }
+  function forgetUnsyncedAgents(ids: ReadonlySet<string>): ClientAgentSummary[] {
+    const agents = currentUnsyncedAgents().filter((agent) => !ids.has(agent.id));
+    unsyncedAgents = unsyncedAgents && agents.length ? { ...unsyncedAgents, agents } : null;
+    return agents;
+  }
+  async function reopenSyncedAgent(id: string): Promise<void> {
+    const current = generation;
+    runtime.focusSync?.(id);
+    try {
+      await load(id);
+    } catch (error) {
+      if (!disposed && current === generation) report(error);
+    }
+  }
   function reconcileAgents(profiles: ClientAgentSummary[]): ClientAgentSummary[] {
-    const { agents, studioProjects } = splitProfiles(profiles);
+    const { agents: listed, studioProjects } = splitProfiles(profiles);
+    const listedIds = new Set(listed.map((agent) => agent.id));
+    const selectedArrived = currentUnsyncedAgents().some((agent) => agent.id === selectedId && listedIds.has(agent.id));
+    const agents = [...forgetUnsyncedAgents(listedIds), ...listed];
     const ids = new Set(agents.map((agent) => agent.id));
     const nextSelected = selectedId && ids.has(selectedId) ? selectedId : null;
     selectedId = nextSelected;
@@ -1266,6 +1302,7 @@ export function createWebWorkspace(
         ),
       };
     });
+    if (selectedArrived && nextSelected) void reopenSyncedAgent(nextSelected);
     return agents;
   }
   function setHostAppearance(id: string, appearance: ServerAppearance | null): void {
@@ -2624,11 +2661,11 @@ export function createWebWorkspace(
       void runtime.dispose({ sessionsEnded: props.accountSessionEnded?.() ?? false }).catch(() => undefined);
     };
   });
-  const listAgentsAndGames = async (fromHost?: boolean) => {
-    const agents = await runtime.listAgents(fromHost);
+  const withShownPictures = (agents: ClientAgentSummary[]) => {
     const loaded = avatars();
     return agents.map((agent) => withShownPicture(agent, loaded));
   };
+  const listAgentsAndGames = async (fromHost?: boolean) => withShownPictures(await runtime.listAgents(fromHost));
   return {
     state,
     stepLines,
@@ -2638,6 +2675,12 @@ export function createWebWorkspace(
     listAgentsAndGames,
     listShownAgents: async (fromHost?: boolean) =>
       (await listAgentsAndGames(fromHost)).filter((agent) => !isStudioProject(agent)),
+    listAgentsAfterImport: async () => {
+      const current = generation;
+      const agents = await runtime.listAgents(true).catch(() => runtime.listAgents());
+      if (!disposed && current === generation) keepUntilSynced(agents);
+      return withShownPictures(splitProfiles(agents).agents);
+    },
     profiles,
     rememberStudioProject(project: ClientAgentSummary) {
       if (disposed || !isStudioProject(project) || state.studioProjects.some((item) => item.id === project.id)) return;
@@ -2897,6 +2940,7 @@ export function createWebWorkspace(
       const wasSelected = selectedId === agentId;
       try {
         await runtime.deleteAgent(agentId);
+        forgetUnsyncedAgents(new Set([agentId]));
         preferences.removePinnedSidebarItemEverywhere({ kind: "agent", id: agentId });
         if (disposed || current !== generation) return;
         const agents = await runtime.listAgents();

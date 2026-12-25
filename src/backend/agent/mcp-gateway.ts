@@ -111,6 +111,7 @@ export interface McpGatewayHooks {
   mcpApproval?(agentId: string, prompt: McpApprovalPrompt, signal: AbortSignal): Effect.Effect<McpFormAnswer | null>;
   mcpToolCallLimitMs?(agentId: string): number | null;
   refreshAllAgentRuntimes(timing: RuntimeRefreshTiming): Effect.Effect<void, McpGatewayFailed>;
+  mcpServersChanged?(): void;
   reloadMcpServers?(): Effect.Effect<void>;
   refreshChatsWithOtherTools?(
     config: McpServerConfig,
@@ -513,6 +514,7 @@ export class McpGateway {
   ) {
     this.#reportedDrops.clear();
     for (const name of changedServers) if (name !== undefined) this.#reportedMissingCommands.delete(name);
+    this.#hooks.mcpServersChanged?.();
     yield* this.#hooks.refreshAllAgentRuntimes(timing);
     return this.list();
   });
