@@ -205,12 +205,14 @@ import {
   isAgentAnswer,
   isContextResetMarker,
   isCustomProviderHarness,
+  isWorkflowBuilderAgentId,
   type MacPermissionId,
   type McpServerAccess,
   type MediaApprovalCreditsSetting,
   type MediaApprovalOffer,
   MODEL_SWITCH_ITEM_TYPES,
   type ModelSwitchReason,
+  poolsProviderAccounts,
   type QueueSteerFallback,
   type RespondToCreditsHoldInput,
   type RespondToMediaApprovalInput,
@@ -1928,7 +1930,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         onAccountSignedIn: (provider, accountId) =>
           this.#usageLimits.signedIn(provider, accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? null : accountId),
         onAccountsChanged: () => this.#retryHeldMoves(),
-        poolSignInText: (agent) => this.#poolSignInText(agent),
+        signedOutText: (agent) => this.#builderClaudeKeyText(agent) ?? this.#poolSignInText(agent),
         onProvidersUnready: () => this.#refreshHeldAgents(),
       },
       emit: (event) => this.#emit(event),
@@ -6584,10 +6586,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       returnOnly ||
       this.#runsTurn(agentId) ||
       this.#mailbox.hasStartedDelivery(agentId) ||
-      !this.#movesInPool(agent) ||
       !this.#hasWaitingWork(agentId)
         ? null
-        : this.#poolMove(agent);
+        : (this.#poolMove(agent) ?? this.#signedOutBuilderMove(agent));
     if (pooled)
       return {
         input: {
@@ -6801,6 +6802,35 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       model: choice.model,
       ...(pick === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: pick }),
     };
+  }
+
+  #signedOutBuilderMove(agent: AgentSummary): AgentModelChoice | null {
+    const { provider, model, providerAccountId } = agentModelChoice(agent);
+    if (
+      !isWorkflowBuilderAgentId(agent.id) ||
+      agent.pendingRuntime ||
+      providerAccountId ||
+      !this.#providers.ownSignedOut(provider) ||
+      !poolsProviderAccounts(provider) ||
+      this.#providers.accountPool(provider) !== null
+    )
+      return null;
+    return (
+      this.#providers
+        .readyPlanAccounts(provider)
+        .filter((accountId) => this.#providers.accountModels(provider, accountId).some((option) => option.id === model))
+        .map((accountId): AgentModelChoice => ({ provider, model, providerAccountId: accountId }))
+        .find((choice) => this.#usageLimitReady(choice, agent.id)) ?? null
+    );
+  }
+
+  #builderClaudeKeyText(agent: AgentSummary): string | null {
+    return isWorkflowBuilderAgentId(agent.id) &&
+      agentModelChoice(agent).provider === "claude" &&
+      this.#providers.readyPlanAccounts("claude").length === 0 &&
+      this.#providers.accountReady("claude", CLAUDE_API_KEY_ACCOUNT_ID)
+      ? sourceText("error.provider.workflowChatClaudeKey")
+      : null;
   }
 
   #poolMoveWaits(agentId: string): Effect.Effect<boolean> {

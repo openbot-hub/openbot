@@ -466,7 +466,7 @@ export interface ProviderHooks {
   onAccountModelsListed?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
   onAccountSignedIn?(provider: AgentProvider, accountId: string): Effect.Effect<void>;
   onAccountsChanged?(): void;
-  poolSignInText?(agent: AgentSummary): string | null;
+  signedOutText?(agent: AgentSummary): string | null;
   onProvidersUnready?(): void;
   captureConfigRevision(): number;
   endpointsPending?(harness: CustomProviderHarness): boolean;
@@ -2732,6 +2732,12 @@ export class ProviderRuntime implements ProviderPort {
     this.#setStatus({});
   }
 
+  readyPlanAccounts(provider: AgentProvider): string[] {
+    return (this.#providerAccounts?.planAccounts(provider) ?? []).filter(
+      (accountId) => this.accountReady(provider, accountId) && !this.accountRemoving(provider, accountId),
+    );
+  }
+
   accountRemoving(provider: AgentProvider, accountId: string): boolean {
     return this.#providerAccounts?.removing(provider, accountId) ?? false;
   }
@@ -3701,7 +3707,7 @@ export class ProviderRuntime implements ProviderPort {
     if (this.#ownSignedOut.has(provider) && this.#usesOwnSignIn(agent))
       return yield* new ProviderOperationFailed({
         cause: new ProviderSignInError({
-          message: this.#hooks.poolSignInText?.(agent) ?? this.#ownSignedOutMessage(provider),
+          message: this.#hooks.signedOutText?.(agent) ?? this.#ownSignedOutMessage(provider),
         }),
       });
     for (;;) {
