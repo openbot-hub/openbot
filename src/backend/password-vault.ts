@@ -10,6 +10,8 @@ export const PASSWORD_MANAGER_BRANDS = {
 
 export const PASSWORD_MANAGER_BRAND_NAMES: readonly string[] = Object.values(PASSWORD_MANAGER_BRANDS);
 
+export const OPENBOT_VAULT_LOGIN_PREFIX = "openbot:";
+
 export type VaultAutofill = "anywhere" | "exact" | "never";
 
 export interface VaultWebsite {
@@ -33,13 +35,24 @@ const vaultLoginSchema = Schema.Struct({
 
 const skippedVaultLoginSchema = Schema.Struct({
   title: Schema.String,
-  reason: Schema.Literals(["reprompt", "matchRule", "httpWebsite"]),
+  reason: Schema.Literals([
+    "reprompt",
+    "matchRule",
+    "httpWebsite",
+    "onePasswordHttp",
+    "onePasswordExactHost",
+    "onePasswordNeverFill",
+    "onePasswordAddress",
+    "onePasswordItemType",
+  ]),
 });
 export type SkippedVaultLogin = typeof skippedVaultLoginSchema.Type;
 
 export interface VaultLoginReport {
   logins: VaultLogin[];
   skipped: SkippedVaultLogin[];
+  checked?: string[];
+  notRefreshed?: string[];
 }
 
 export class PasswordVaultError extends Schema.TaggedError<PasswordVaultError>()("PasswordVaultError", {
@@ -96,4 +109,17 @@ export function websiteMatchesOrigin(website: VaultWebsite, origin: string): boo
   if (page.hostname === saved.hostname) return true;
   const domain = getDomain(page.hostname, { allowPrivateDomains: true });
   return domain !== null && domain === getDomain(saved.hostname, { allowPrivateDomains: true });
+}
+
+export function websiteOnSite(website: URL, origin: string): boolean {
+  return websiteMatchesOrigin({ url: `https://${website.host}`, autofill: "anywhere" }, origin);
+}
+
+export function websiteMatchRank(website: VaultWebsite, origin: string): 0 | 1 | 2 | 3 {
+  if (!websiteMatchesOrigin(website, origin)) return 0;
+  const page = websiteUrl(origin);
+  const saved = websiteUrl(website.url);
+  if (page?.host === saved?.host) return 3;
+  if (page?.hostname === saved?.hostname) return 2;
+  return 1;
 }

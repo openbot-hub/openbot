@@ -1,10 +1,10 @@
 {
-  "version": "0.94.0",
+  "version": "0.96.3",
   "highlights": [
-    "Update your joined server to 0.94.0 to use the new server features and fixes.",
-    "OpenBot starts again when it has a very large message history, and starts faster on a slow disk.",
-    "Use OpenBot in Bahasa Indonesia.",
-    "Let an agent start a new chat for another agent. You turn this on in the settings of the other agent.",
-    "Chats no longer stay on \"Thinking it through…\" after the agent finished its work."
+    "Update your joined server to 0.96.3 to use the new server features and fixes.",
+    "Pictures in chats, agent pictures and server logos show again after OpenBot starts.",
+    "A message that you send at the moment when a Claude agent finishes now gets its answer.",
+    "Agents can read Apple Calendar again on a Mac with many calendars, and enter correct dates on websites.",
+    "Files that an agent attaches to a reply now show below the text."
   ]
 }

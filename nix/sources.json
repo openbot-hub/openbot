@@ -1,21 +1,21 @@
 {
-  "version": "0.94.0",
+  "version": "0.96.2",
   "assets": {
     "x86_64-linux": {
-      "name": "OpenBot-0.94.0-x86_64.AppImage",
-      "hash": "sha256-KoPf2Hs6EIDB1bqk3SNtgWyGQDT/YrJIV54I/vQqi10="
+      "name": "OpenBot-0.96.2-x86_64.AppImage",
+      "hash": "sha256-FfPk37lr59YNzDrV9tKmzsyVEzE1r53SIdcST514kfo="
     },
     "aarch64-linux": {
-      "name": "OpenBot-0.94.0-arm64.AppImage",
-      "hash": "sha256-wcwoBoa57mnnqFKrgGUkyf4bIWbCqiel1TKKboasGEU="
+      "name": "OpenBot-0.96.2-arm64.AppImage",
+      "hash": "sha256-VtDxA1avW1AGGuuHezKNvZVB3LkFV0QShP+m3QO4qWY="
     },
     "x86_64-darwin": {
-      "name": "OpenBot-0.94.0-x64.zip",
-      "hash": "sha256-CAaS53ltEzBFJCVFdQfQvTOwMBWTedKzq04FG60+jL4="
+      "name": "OpenBot-0.96.2-x64.zip",
+      "hash": "sha256-3T4IX03znKGPsU6QATqZrqAkFMZSsgj2SoqaRGyb9RU="
     },
     "aarch64-darwin": {
-      "name": "OpenBot-0.94.0-arm64.zip",
-      "hash": "sha256-ue51AlrbyxXSCA0vPcD8JTOBb/6zvS61gTsm5X/373o="
+      "name": "OpenBot-0.96.2-arm64.zip",
+      "hash": "sha256-R2F9Rny3SADdpdZfWKONfjp0rd6P6baeBFSxLEIQcz8="
     }
   }
 }
