@@ -684,6 +684,7 @@ export function createConversationViewScope(props: ConversationProps) {
     presentedQueueDeliveries,
     queuePanelVisible,
     queueOpen,
+    queueWait,
     renderedQueueDeliveries,
   } = queue;
   const awaitingReplies = channel
@@ -3906,6 +3907,7 @@ export function createConversationViewScope(props: ConversationProps) {
     props,
     queuePanelVisible,
     queueOpen,
+    queueWait,
     renderedQueueDeliveries,
     reactToMessage,
     withPendingReaction,

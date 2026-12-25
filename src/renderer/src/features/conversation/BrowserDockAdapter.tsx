@@ -48,6 +48,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     installedSkills,
     mcpServers,
     presentedQueueDeliveries,
+    queueWait,
     editingDeliveryId,
     editQueuedMessage,
     cancelQueuedMessageEdit,
@@ -334,6 +335,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
       working: working(),
       deliveries: deliveries().slice(0, BROWSER_DOCK_LIMITS.deliveries),
       hold: hold(),
+      queueWait: queueWait() ?? undefined,
       editingDeliveryId: editingDeliveryId() ?? null,
       canSteer: canSteer(),
       steerSupported: agentSteersTurns(agent, props.modelOptions),
@@ -462,6 +464,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
             working={working()}
             deliveries={deliveries()}
             hold={hold()}
+            queueWait={queueWait()}
             editingDeliveryId={editingDeliveryId()}
             canSteer={canSteer()}
             island={island()}

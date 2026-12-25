@@ -96,6 +96,29 @@ export function isRunningAgentRequest({ sender, recipientAgentId, status, expect
   );
 }
 
+export const QUEUE_WAIT_CAUSES = ["agent", "routine"] as const;
+export type QueueWaitCause = (typeof QUEUE_WAIT_CAUSES)[number];
+
+export interface QueueWait {
+  cause: QueueWaitCause;
+  marksUserMessages: boolean;
+}
+
+export function queueWaitCause(
+  deliveries: readonly QueueDelivery[] | undefined,
+  activeTurnId: string | null | undefined,
+): QueueWaitCause | null {
+  if (!activeTurnId) return null;
+  if (routineRunsTurn(deliveries, activeTurnId)) return "routine";
+  return (deliveries ?? []).some((delivery) => delivery.turnId === activeTurnId && isRunningAgentRequest(delivery))
+    ? "agent"
+    : null;
+}
+
+export function isQueueWait(value: unknown): value is QueueWait {
+  return isDynamicRecord(value) && isOneOf(QUEUE_WAIT_CAUSES, value.cause) && isBoolean(value.marksUserMessages);
+}
+
 export function isQueueDelivery(value: unknown): value is QueueDelivery {
   return (
     isDynamicRecord(value) &&
