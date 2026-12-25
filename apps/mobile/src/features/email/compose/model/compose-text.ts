@@ -53,6 +53,10 @@ export function withoutSignature(text: string, signature: string): string {
   return text.slice(0, text.length - signatureTail(text, signature).length);
 }
 
+export function hasMailText(text: string, signature: string): boolean {
+  return withoutSignature(text, signature).trim() !== "" || splitEmailQuote(text).quote !== "";
+}
+
 export function replacedBody(text: string, signature: string, body: string): string {
   const signed = endsWithSignature(text, signature) ? withSignature(body, signature) : body;
   return joinEmailQuote(signed, splitEmailQuote(text).quote);

@@ -698,6 +698,10 @@ export function withoutSignature(text: string, signature: string): string {
   return own.slice(0, own.length - signatureTail(own, signature).length);
 }
 
+export function hasMailText(text: string, signature: string): boolean {
+  return withoutSignature(text, signature).trim() !== "" || splitEmailQuote(text).quote !== "";
+}
+
 export function replacedSignature(text: string, signature: string): string {
   return joinEmailQuote(withSignature(bodyBeforeSignature(text).trimEnd(), signature), splitEmailQuote(text).quote);
 }

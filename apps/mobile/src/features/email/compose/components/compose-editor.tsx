@@ -46,6 +46,7 @@ import {
   bodyBeforeSignature,
   defaultSignatureId,
   endsWithSignature,
+  hasMailText,
   isAddressList,
   recipientCount,
   replacedBody,
@@ -249,7 +250,7 @@ export function ComposeEditor({
     onBody: setBody,
   });
   const busy = closing || dictation.busy || rewriting;
-  const hasContent = body.trim().length > 0 || hasAttachments;
+  const hasContent = hasMailText(text, signature) || hasAttachments;
   const canSend =
     host !== null &&
     account !== undefined &&
@@ -317,7 +318,7 @@ export function ComposeEditor({
   }, []);
 
   const typed =
-    body.trim() !== "" ||
+    hasMailText(text, signature) ||
     cc.trim() !== "" ||
     bcc.trim() !== "" ||
     (compose && (to.trim() !== "" || subject.trim() !== ""));

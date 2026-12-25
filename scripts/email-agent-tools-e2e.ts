@@ -1194,6 +1194,12 @@ try {
       assert.equal(model.bodyBeforeSignature("Own mail\n-- \nMe"), "Own mail");
     }
     const bare = quote.trimStart();
+    for (const model of [desktopText, mobileText]) {
+      for (const signed of [text, bare, `\n\n-- \n${signature}${quote}`])
+        assert.ok(model.hasMailText(signed, signature));
+      assert.ok(model.hasMailText(bare, ""));
+      for (const blank of ["", `\n\n-- \n${signature}`]) assert.ok(!model.hasMailText(blank, signature));
+    }
     assert.equal(desktopText.replacedSignature(bare, "New"), `\n\n-- \nNew${quote}`);
     assert.equal(mobileText.replacedBody(bare, "", "Dictated"), `Dictated${quote}`);
     assert.equal(mobileText.replacedBody(text, signature, "Dictated"), `Dictated\n\n-- \n${signature}${quote}`);
@@ -1767,6 +1773,11 @@ try {
     const malformed = await read("Html malformed", { text: `${HEADERS}\n\n${STUB}`, html: DIGEST });
     assert.equal(malformed.text, STUB);
     assert.equal(malformed.htmlText, stub.htmlText);
+    const cleaned = await plan({ replyTo: malformed.id, text: "Thanks." });
+    assert.ok(
+      cleaned.kind === "confirm" && cleaned.letter.text.endsWith(`\n\n> ${STUB}`),
+      "the quote has MIME headers",
+    );
     const headersOnly = await read("Html headers", { text: HEADERS, html: "<p>Shipped.</p>" });
     assert.deepEqual([headersOnly.text, headersOnly.htmlText], ["", "Shipped."]);
     const request = 'Content-Type: application/json\n\n{"name": "garden"}';

@@ -961,7 +961,7 @@ function quoteFor(
   const known = new Set(people.map((person) => person.address.trim().toLowerCase()));
   const knows = (address: string) => known.has(address.trim().toLowerCase()) || ownsEmailAddress(account, address);
   if (!recipients.every(knows)) return { quote: "", missing: "quote-new-people" };
-  const whole = redactPostText(emailQuote({ ...original, text: redactPostText(original.text) }));
+  const whole = redactPostText(emailQuote({ ...original, text: redactPostText(plainText(original)) }));
   const over = cardPreview(`${signed}${whole}`).length - UI_BLOCK_LIMITS.preview;
   const quote = emailQuoteWithin(whole, whole.length - Math.max(0, over));
   return quote === null ? { quote: "", missing: "quote-too-long" } : { quote };

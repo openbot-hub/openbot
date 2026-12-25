@@ -76,6 +76,7 @@ import {
   type EmailDraftContent,
   type EmailDraftStatus,
   type EmailModel,
+  hasMailText,
   recipientCount,
   replacedSignature,
   resignedText,
@@ -255,7 +256,7 @@ export function Composer(props: {
     setTemplate(null);
     filledText = null;
   };
-  const discardable = () => props.compose || body().trim().length > 0 || files.attached().length > 0;
+  const discardable = () => props.compose || hasMailText(text(), signature()) || files.attached().length > 0;
   const clearReply = () => {
     clearText();
     clearCc();
@@ -396,7 +397,7 @@ export function Composer(props: {
   const bccValid = () => recipientsValid(bcc());
   const hasInvalidChip = (value: RecipientValue) => value.addresses.some((address) => !isEmailAddress(address));
   const invalidChips = () => (props.compose && hasInvalidChip(to())) || hasInvalidChip(cc()) || hasInvalidChip(bcc());
-  const hasContent = () => body().trim().length > 0 || files.attached().length > 0;
+  const hasContent = () => hasMailText(text(), signature()) || files.attached().length > 0;
   const replyTarget = () => (props.compose ? 0 : 1);
   const recipients = () =>
     recipientCount([props.compose ? recipientsOf(to()) : [], recipientsOf(cc()), recipientsOf(bcc())]) + replyTarget();
