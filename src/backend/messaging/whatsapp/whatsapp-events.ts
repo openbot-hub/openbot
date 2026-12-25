@@ -21,7 +21,7 @@ import {
 } from "../messaging-types";
 import { WHATSAPP_HISTORY_KEEP_MS } from "./whatsapp-archive";
 import type { WhatsAppChatState } from "./whatsapp-chats";
-import { isFailureNoticeId, isOtherOpenBotPost, isWhatsAppGroupFailure } from "./whatsapp-loop-guard";
+import { isFailureNoticeId, isGroupPostId, isOtherOpenBotPost, isWhatsAppGroupFailure } from "./whatsapp-loop-guard";
 import { whatsAppText } from "./whatsapp-render";
 import {
   answersEveryMessage,
@@ -205,7 +205,8 @@ export async function whatsAppInbound(
   const quotedAuthor = jidNormalizedUser(contextInfo?.participant ?? "");
   const repliesToOwnRequest = quotedThread !== null && (await ownMentions([quotedAuthor], context)).size > 0;
   const addressesAgent = everyMessage || namesMe || repliesToPost || repliesToOwnRequest;
-  const ownGroupChatter = isGroup && Boolean(key.fromMe) && (isOtherOpenBotPost(text) || !addressesAgent);
+  const fromOtherOpenBot = isGroupPostId(id, chatJid) || isOtherOpenBotPost(text);
+  const ownGroupChatter = isGroup && Boolean(key.fromMe) && (fromOtherOpenBot || !addressesAgent);
   const savedOnly = historyOnly || ownGroupChatter;
   const threadKey = !isGroup ? WHATSAPP_DIRECT_THREAD : (quotedThread ?? (everyMessage ? WHATSAPP_DIRECT_THREAD : id));
   const target: MessageTarget = {

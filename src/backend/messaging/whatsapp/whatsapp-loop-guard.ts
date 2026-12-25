@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { TRANSLATED_LOCALES } from "@openbot/i18n/locale";
 import { fixedErrorTexts, sourceTranslateOnce } from "@openbot/i18n/source-languages";
 import { CANCEL_TEXT, chatFailureReason, FREE_LIMIT_RESET_KEYS } from "../messaging-types";
@@ -7,6 +8,8 @@ const OLD_SPACER = /\n⠀{8,}\s*$/u;
 const OLD_QUEUED = "Waiting: OpenBot is working on another request. The answer comes here.";
 export const GROUP_FAILURE_PREFIX = "OpenBot · ";
 export const FAILURE_NOTICE_SUFFIX = Buffer.from("OB-Notice").toString("hex").toUpperCase();
+const WEB_MESSAGE_ID = /^3EB0[0-9A-F]{18}$/u;
+const GROUP_POST_CHECK_LENGTH = 6;
 const NAMED_POSTS = ["status.messaging.delegatedTo", "status.messaging.delegatedToBusy"] as const;
 const EACH_PLURAL_FORM = [1, 2, 3, 11, 100] as const;
 const OWN_MESSAGE_SPAN_MS = 10_000;
@@ -29,6 +32,16 @@ export function isWhatsAppGroupFailure(text: string): boolean {
 
 export function isFailureNoticeId(id: string): boolean {
   return id.length === 40 && id.startsWith("3EB0") && id.endsWith(FAILURE_NOTICE_SUFFIX);
+}
+
+export function groupPostId(messageId: string, groupJid: string): string {
+  const start = messageId.slice(0, -GROUP_POST_CHECK_LENGTH);
+  const check = createHash("sha256").update(`openbot-group-post:${groupJid}:${start}`).digest("hex").toUpperCase();
+  return start + check.slice(0, GROUP_POST_CHECK_LENGTH);
+}
+
+export function isGroupPostId(messageId: string, groupJid: string): boolean {
+  return WEB_MESSAGE_ID.test(messageId) && messageId === groupPostId(messageId, groupJid);
 }
 
 function openBotPosts() {

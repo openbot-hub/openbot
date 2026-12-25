@@ -4034,7 +4034,7 @@ async function run() {
         };
         const readOnlyGroup = { ...everyGroup, rules: { ...everyGroup.rules, readOnly: new Set([GROUP]) } };
         const fromOwner = async (
-          input: { text: string; quotedId?: string; quotedParticipant?: string; mentions?: string[] },
+          input: { text: string; id?: string; quotedId?: string; quotedParticipant?: string; mentions?: string[] },
           context: Parameters<typeof whatsAppInbound>[1],
         ) =>
           (
@@ -4059,11 +4059,19 @@ async function run() {
         const toOwnChatter = { text: "one more thing", quotedId: "OWN-CHATTER" };
         const ownMention = { text: `@${OWNER} do it`, mentions: [OWNER_JID] };
         const busy = { text: sourceText("status.messaging.busy"), quotedId: "GROUPMENU" };
+        const agentPostIds = phone.sent
+          .filter((sent) => sent.jid === GROUP && "text" in sent.content)
+          .map(({ id }) => id);
+        const postId = agentPostIds.find((id) => id.length === 22);
+        assert.ok(postId, "No agent post in the group.");
+        const answerOfOther = { text: "The list has 3 items.", id: postId, quotedId: "OWN-REQUEST" };
         const ownerMessages = {
           everyMessage: {
             plain: await fromOwner(plainText, everyGroup),
             toPost: await fromOwner(toPost, everyGroup),
             otherOpenBot: await fromOwner(busy, everyGroup),
+            otherOpenBotAnswer: await fromOwner(answerOfOther, everyGroup),
+            sameTextFromOwner: await fromOwner({ ...answerOfOther, id: "3EB0C0FFEE00000000AAAA" }, everyGroup),
           },
           mentionsOnly: {
             plain: await fromOwner(plainText, mentionsOnly),
@@ -4073,6 +4081,7 @@ async function run() {
             toOwnRequest: await fromOwner(toOwnRequest, mentionsOnly),
             toOwnChatter: await fromOwner(toOwnChatter, mentionsOnly),
             otherOpenBot: await fromOwner(busy, mentionsOnly),
+            otherOpenBotAnswer: await fromOwner(answerOfOther, mentionsOnly),
           },
           readOnly: {
             plain: await fromOwner(plainText, readOnlyGroup),
@@ -4082,7 +4091,13 @@ async function run() {
         assert.deepEqual(
           ownerMessages,
           {
-            everyMessage: { plain: "message", toPost: "message", otherOpenBot: "saved" },
+            everyMessage: {
+              plain: "message",
+              toPost: "message",
+              otherOpenBot: "saved",
+              otherOpenBotAnswer: "saved",
+              sameTextFromOwner: "message",
+            },
             mentionsOnly: {
               plain: "saved",
               toPost: "message",
@@ -4091,6 +4106,7 @@ async function run() {
               toOwnRequest: "message",
               toOwnChatter: "saved",
               otherOpenBot: "saved",
+              otherOpenBotAnswer: "saved",
             },
             readOnly: { plain: "saved", toPost: "saved" },
           },

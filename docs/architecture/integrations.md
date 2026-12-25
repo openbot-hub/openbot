@@ -950,11 +950,17 @@ direct chat does.
 A message that the linked number itself sends in an allowed group follows the mode of the group, as a
 message of a member does (#7941). In a “Mentions only” group it starts work only when it mentions the
 number, replies to an OpenBot post, or replies to a request of the linked number, such as “stop”. A
-reply to another member's request is only saved, because there the owner answers that person. OpenBot's own posts are dropped by message ID (`isOwnPost`) before the
-sender decision. When a second OpenBot uses the same number, its posts look like messages of the owner.
-So the known status texts (`isOtherOpenBotPost`) are only saved, and `WhatsAppOwnMessageLimit` limits
-the linked number's requests in each group as it does in “Message yourself”. A group gets no pause
-notice, and the messages stay in the history. The agent treats the owner in a group as any other
+reply to another member's request is only saved, because there the owner answers that person. OpenBot's
+own posts are dropped by message ID (`isOwnPost`) before the sender decision.
+
+When a second OpenBot uses the same number, its posts look like messages of the owner. So the last 6
+characters of the message ID of each group post are a check value of the group and the rest of the ID
+(`groupPostId`). Each OpenBot only saves a post of the linked number with such an ID, or with a known
+status text (`isOtherOpenBotPost`). Thus two OpenBots do not answer each other. An OpenBot version
+without the check value never starts work for a group message of the linked number.
+`WhatsAppOwnMessageLimit` also limits the linked number's requests in each group as it does in “Message
+yourself”, for other programs that post with the number. A group gets no pause notice, and the messages
+stay in the history. The agent treats the owner in a group as any other
 member: `fromOwner` stays false, so the limits for private data and approvals do not change.
 
 In an “Every message” group, each turn prompt tells the agent to answer

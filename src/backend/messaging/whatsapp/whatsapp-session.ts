@@ -14,6 +14,7 @@ import {
   fetchLatestWaWebVersion,
   type GroupMetadata,
   generateMessageIDV2,
+  isJidGroup,
   isLidUser,
   isPnUser,
   jidNormalizedUser,
@@ -36,7 +37,7 @@ import {
   WhatsAppRefusedError,
 } from "../messaging-types";
 import type { WhatsAppUpsertWindow } from "./whatsapp-events";
-import { FAILURE_NOTICE_SUFFIX } from "./whatsapp-loop-guard";
+import { FAILURE_NOTICE_SUFFIX, groupPostId } from "./whatsapp-loop-guard";
 
 const logger = createOpenBotLogger("whatsapp");
 
@@ -649,8 +650,10 @@ export class WhatsAppSession {
       if (this.#readOnly(jid)) throw new Error("place_read_only");
       if (canSendFailure && ("text" in content || ("react" in content && content.react.text)) && !canSendFailure())
         throw new Error("failure_destination_changed");
+      const newId = generateMessageIDV2(socket.user?.id);
       messageId ??=
-        generateMessageIDV2(socket.user?.id) + (canSendFailure && "text" in content ? FAILURE_NOTICE_SUFFIX : "");
+        (isJidGroup(jid) ? groupPostId(newId, jid) : newId) +
+        (canSendFailure && "text" in content ? FAILURE_NOTICE_SUFFIX : "");
       this.#remember(messageId);
       const ack = this.#ackOf(messageId);
       try {
