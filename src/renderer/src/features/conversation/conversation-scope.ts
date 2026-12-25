@@ -1431,7 +1431,7 @@ export function createConversationViewScope(props: ConversationProps) {
   const [besideFocusRequest, setBesideFocusRequest] = createSignal<BesideFocusRequest>({ draftKey: null, nonce: 0 });
   const requestThreadFocus = () => setThreadFocusRequest((current) => current + 1);
   const offerVoiceLanguageChoice = (target: ConversationTarget) => {
-    if (!voiceLanguageNoticeShown()) setVoiceLanguageChoice(target);
+    if (!resources.voiceLanguageDownloading && !voiceLanguageNoticeShown()) setVoiceLanguageChoice(target);
   };
   const voice = createVoiceStore({
     props,
@@ -1639,6 +1639,7 @@ export function createConversationViewScope(props: ConversationProps) {
       return;
     }
     let ready = false;
+    resources.voiceLanguageDownloading = true;
     try {
       const status = await voice.downloadModel({ modelId });
       ready = status.phase === "ready";
@@ -1646,6 +1647,8 @@ export function createConversationViewScope(props: ConversationProps) {
         setConversationError(target, errorMessage(status.message, t("settings.voice.downloadFailed")));
     } catch (error) {
       setConversationError(target, errorMessage(error, t("settings.voice.downloadFailed")));
+    } finally {
+      resources.voiceLanguageDownloading = false;
     }
     if (!inVoiceConversation || !ready) return;
     try {

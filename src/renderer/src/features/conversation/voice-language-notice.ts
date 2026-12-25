@@ -10,7 +10,7 @@ function computerSpeaksOtherLanguage(): boolean {
   );
 }
 
-function noticeKey(): string {
+function noticeKey() {
   return computerSpeaksOtherLanguage() ? OTHER_LANGUAGE_STORAGE_KEY : STORAGE_KEY;
 }
 
