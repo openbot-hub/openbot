@@ -427,6 +427,7 @@ import {
 import { providerRefusal } from "./agent/provider-refusal";
 import {
   type AgentClientFactory,
+  type ProviderCliRecord,
   type ProviderIdleRelease,
   ProviderOperationFailed,
   ProviderRuntime,
@@ -768,6 +769,8 @@ export interface AgentServiceOptions {
   saveProviderUse?: (provider: AgentProvider, on: boolean) => Effect.Effect<void, AgentLifecycleFailed>;
   installedCliProviders?: readonly AgentProvider[];
   saveInstalledCliChoice?: (provider: AgentProvider, installed: boolean) => Effect.Effect<void, AgentLifecycleFailed>;
+  cliRecord?: ProviderCliRecord | null;
+  saveCliRecord?: (record: ProviderCliRecord) => Effect.Effect<void, AgentLifecycleFailed>;
   localSkillTools?: (() => LocalSkillTools) | undefined;
   reviewSkills?: ((agentId: string) => Effect.Effect<readonly ReviewSkill[], unknown>) | undefined;
   geminiLiveKey?: (() => string | null) | undefined;
@@ -1651,6 +1654,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       installedCliProviders: options.installedCliProviders ?? [],
       saveInstalledCliChoice: (provider, installed) =>
         (options.saveInstalledCliChoice?.(provider, installed) ?? Effect.void).pipe(toProviderOperationFailed),
+      ...(options.cliRecord === undefined ? {} : { cliRecord: options.cliRecord }),
+      saveCliRecord: (record) => (options.saveCliRecord?.(record) ?? Effect.void).pipe(toProviderOperationFailed),
       conversation: this.#conversation,
       hooks: {
         bindClient: (client) => {
@@ -1850,6 +1855,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isProviderAssigned: (provider) => this.#store.list().some((agent) => this.#usesProvider(agent, provider)),
         isProviderAssignedToListedAgent: (provider) =>
           withoutWorkflowBuilder(this.#store.list()).some((agent) => this.#usesProvider(agent, provider)),
+        isProviderReferenced: (provider) =>
+          this.#store
+            .list()
+            .some(
+              (agent) =>
+                this.#usesProvider(agent, provider) ||
+                agent.usageLimitReturn?.provider === provider ||
+                agent.backupModels?.order.some((choice) => choice.provider === provider) === true,
+            ),
         afterIdleCheck: () => this.#deleteReleasedFolders(),
         captureConfigRevision: () => this.#endpoints.committedRevision(),
         endpointsPending: (harness) => this.#endpoints.pending(harness),
