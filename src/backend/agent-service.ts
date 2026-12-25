@@ -2056,6 +2056,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const agentId = this.#conversation.agentForThread(threadId);
         if (agentId) this.emit("contextCompaction", { ...report, agentId });
       },
+      saveUsage: (threadId, stored) => {
+        const agentId = this.#conversation.agentForThread(threadId);
+        if (!agentId) return;
+        this.#store.database.saveThreadContextUsage(
+          this.#conversation.publicThreadId(agentId, threadId),
+          threadId,
+          stored,
+        );
+      },
       compacted: (threadId) => {
         this.#threads.forgetRoutineSource(threadId);
         this.channels.contextCompacted(threadId);
@@ -3840,6 +3849,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       attention: this.#attention,
       usageLimits: this.#usageLimits,
       waitsForLimit: (agentId) => this.#waitsForLimit(agentId),
+      waitsForHeldBackup: (agentId) => this.#waitsForHeldBackup(agentId),
       agentsWithPoolRoom: this.#agentsWithPoolRoom(),
       workingAgentIds: this.#workingAgentIds(),
     });
@@ -6367,6 +6377,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const kept = ownModel ? keepsReasoningEffort(model, effort) : model.supportedReasoningEfforts.includes(effort);
       return kept ? effort : model.defaultReasoningEffort;
     };
+    const queuesWhenBusy = queueable && !providerBound && runtimeFields && providerChanged;
+    const applyOtherFields: Effect.Effect<void, AgentLifecycleFailed> = runtimeOnly
+      ? Effect.void
+      : this.#applyFieldsNow(input, initiatingAgentId).pipe(Effect.asVoid);
+    const queueChoice = (choice: AgentModelChoice, current: AgentSummary) =>
+      applyOtherFields.pipe(
+        Effect.andThen(() =>
+          queue({
+            ...choice,
+            reasoningEffort: queuedEffort(
+              input.reasoningEffort ?? current.pendingRuntime?.reasoningEffort ?? current.reasoningEffort,
+            ),
+          }),
+        ),
+      );
+    const mayStartLater = queueable && modelChosen;
     const queued = previous?.pendingRuntime;
     if (
       queueable &&
@@ -6393,8 +6419,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#providers.status().providers ?? [],
           );
         });
-      if (input.provider || input.model) yield* this.#prepareQueuedProvider(queued.provider, true);
-      if (!runtimeOnly) yield* this.#applyFieldsNow(input, initiatingAgentId);
+      if (input.provider || input.model) yield* this.#prepareQueuedProvider(queued.provider, true, mayStartLater);
+      yield* applyOtherFields;
       return yield* queue(
         {
           ...queued,
@@ -6404,28 +6430,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         queuedModel === listedOnQueuedAccount ? {} : pin,
       );
     }
-    if (
-      queueable &&
-      !providerBound &&
-      previous &&
-      nextChoice &&
-      runtimeFields &&
-      providerChanged &&
-      idleRefusal(previous)
-    ) {
-      yield* this.#prepareQueuedProvider(nextChoice.provider, Boolean(input.provider || input.model));
-      if (!runtimeOnly) yield* this.#applyFieldsNow(input, initiatingAgentId);
-      return yield* queue({
-        ...nextChoice,
-        reasoningEffort: queuedEffort(
-          input.reasoningEffort ?? previous.pendingRuntime?.reasoningEffort ?? previous.reasoningEffort,
-        ),
-      });
+    if (queuesWhenBusy && previous && nextChoice && idleRefusal(previous)) {
+      yield* this.#prepareQueuedProvider(nextChoice.provider, Boolean(input.provider || input.model), mayStartLater);
+      return yield* queueChoice(nextChoice, previous);
     }
     const wasHeld = !this.#usageLimits.mayDrain(input.agentId);
     const captures: Array<readonly [ProviderSession, string]> = [];
     if (providerChanged && nextChoice && previous) {
-      yield* this.#ensureSwitchProvider(nextChoice.provider);
+      yield* this.#ensureSwitchProvider(nextChoice.provider, mayStartLater);
       const sessions = yield* lifecycleStep("read provider sessions", () =>
         this.#handedOverThreads(previous).flatMap((threadId) => this.#store.database.listProviderSessions(threadId)),
       );
@@ -6433,6 +6445,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const steps = yield* this.#threads.readWorkSteps(session);
         if (steps !== null) captures.push([session, steps]);
       }
+      if (queuesWhenBusy && idleRefusal(previous)) return yield* queueChoice(nextChoice, previous);
       yield* lifecycleStep("validate agent update", () => requireIdle(previous));
     }
     if (requestedProvider && (input.provider || input.model))
@@ -6577,7 +6590,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#drain.scheduleDrain(agent.id);
     }
     const isHeld = !this.#usageLimits.mayDrain(agent.id);
-    if (providerChanged || wasHeld !== isHeld) this.#emitRuntimeSnapshot();
+    const heldAccessChanged =
+      isHeld && previous !== undefined && workspaceAccessEnforced(previous) !== workspaceAccessEnforced(agent);
+    if (providerChanged || wasHeld !== isHeld || heldAccessChanged) this.#emitRuntimeSnapshot();
     if (wasHeld && !isHeld) {
       this.#drain.scheduleDrain(agent.id);
       yield* this.channels
@@ -7053,6 +7068,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
+  #waitsForHeldBackup(agentId: string): boolean {
+    const agent = this.#store.get(agentId);
+    if (!agent?.backupModels?.automatic) return false;
+    const current = agentModelChoice(agent);
+    const lowModel = this.#lowReturn(agent);
+    return agent.backupModels.order.some(
+      (choice) =>
+        !sameAgentModelChoice(choice, current) &&
+        !(lowModel && this.#sharesUsageAccounts(choice, lowModel)) &&
+        this.#modelChoiceReady(choice) &&
+        !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)) &&
+        this.#usageLimits.isHeldBriefly(usageLimitOf(choice), agentId),
+    );
+  }
+
   #blockedBackups(agentId: string): BlockedBackups | null {
     const agent = this.#store.get(agentId);
     if (!agent?.backupModels?.automatic || this.#mayFailOver(agentId)) return null;
@@ -7402,7 +7432,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return true;
   });
 
-  #ensureSwitchProvider(provider: AgentProvider): Effect.Effect<void, ProviderOperationFailed> {
+  #ensureSwitchProvider(provider: AgentProvider, mayStartLater: boolean): Effect.Effect<void, ProviderOperationFailed> {
+    if (mayStartLater && this.#providers.wakesAfterIdleStop(provider))
+      return this.#providers.ensureProvider(provider).pipe(Effect.ignore, Effect.forkDetach, Effect.asVoid);
     return this.#providers.ensureProvider(provider).pipe(
       Effect.mapError((failure) => {
         const refusal = providerRefusal(failure.cause, this.#providers.signInRequired(provider) ? provider : null);
@@ -7415,8 +7447,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     provider: AgentProvider,
     checkEnabled: boolean,
+    mayStartLater: boolean,
   ) {
-    yield* this.#ensureSwitchProvider(provider);
+    yield* this.#ensureSwitchProvider(provider, mayStartLater);
     if (checkEnabled) yield* lifecycleStep("check provider switch", () => this.#providers.requireProviderOn(provider));
   });
 
@@ -8684,6 +8717,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "initialize agent store", cause: failure.cause }),
         ),
       );
+    this.#compaction.restoreUsage();
     yield* this.#mailbox
       .initialize()
       .pipe(
@@ -8739,6 +8773,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#channelRoutines.skipMissed(startedAt, heldRoutines, options.closedPeriod);
       this.#initialized = true;
       this.#memoryHold.start();
+      this.#emitRuntimeSnapshot();
     });
     for (const { agentId, taskId, runs } of yield* lifecycleStep("recover routine threads", () =>
       this.#routines.cards.threadsToRecover(),

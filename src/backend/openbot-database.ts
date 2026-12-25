@@ -65,6 +65,11 @@ import {
 } from "./database/retention-pruner";
 import { withTransaction } from "./database/sqlite-transaction";
 import { storedMessageId, withStoredIds } from "./database/stored-message-ids";
+import {
+  activeThreadContextUsage,
+  type StoredContextUsage,
+  saveThreadContextUsage,
+} from "./database/thread-context-usage";
 import { ThreadEventCompaction, type ThreadEventCompactionBatch } from "./database/thread-event-compaction";
 import {
   agentThreadFileHistory,
@@ -498,6 +503,14 @@ export class OpenBotDatabase {
 
   deletedConversationMessageIds(threadId: string): Set<string> {
     return new Set([...deletedThreadMessageIds(this.connection, threadId)].map(shortMessageId));
+  }
+
+  saveThreadContextUsage(threadId: string, externalSessionId: string, stored: StoredContextUsage | null): void {
+    saveThreadContextUsage(this.connection, threadId, externalSessionId, stored);
+  }
+
+  activeThreadContextUsage(): Map<string, StoredContextUsage> {
+    return activeThreadContextUsage(this.connection);
   }
 
   saveThreadFileHistory(history: StoredThreadFileHistory): void {

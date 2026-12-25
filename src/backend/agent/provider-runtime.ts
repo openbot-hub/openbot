@@ -850,6 +850,7 @@ export class ProviderRuntime implements ProviderPort {
       recordProviderError: (provider, error) => this.#recordProviderError(provider, error),
       startSettingsChanged: (provider) =>
         this.startSettingsChanged(provider).pipe(Effect.ignore, Effect.forkIn(this.#scope), Effect.asVoid),
+      modelsChanged: () => this.#setStatus({}),
     });
   }
 
@@ -5139,6 +5140,7 @@ export class ProviderRuntime implements ProviderPort {
     );
 
     const activated: AgentProvider[] = [];
+    const starting = new Set(requestedProviders);
     const results = yield* Effect.forEach(
       requestedProviders,
       (provider) => {
@@ -5242,6 +5244,8 @@ export class ProviderRuntime implements ProviderPort {
               email: authenticated?.email ?? null,
             }),
           });
+          starting.delete(provider);
+          if (starting.size > 0) yield* this.#listModelsWhileOthersStart(provider).pipe(Effect.forkIn(this.#scope));
           if (this.#providerAccounts) yield* this.#providerAccounts.checkAll(provider);
           return null;
         }).pipe(
@@ -5347,6 +5351,7 @@ export class ProviderRuntime implements ProviderPort {
               ? interruptedClient.stop().pipe(Effect.catch(() => Effect.void))
               : Effect.void;
           }),
+          Effect.ensuring(Effect.sync(() => starting.delete(provider))),
         );
       },
       { concurrency: options.concurrency ?? "unbounded" },
@@ -6147,6 +6152,13 @@ export class ProviderRuntime implements ProviderPort {
       }).pipe(Effect.forkIn(this.#scope));
     }
     return fresh;
+  });
+
+  readonly #listModelsWhileOthersStart = Effect.fn("ProviderRuntime.listModelsWhileOthersStart")(function* (
+    this: ProviderRuntime,
+    provider: AgentProvider,
+  ) {
+    if (yield* this.#modelCatalog.relist(provider, { quiet: true, onlyFirstList: true })) this.#setStatus({});
   });
 
   readonly #relistModels = Effect.fn("ProviderRuntime.relistModels")(function* (
