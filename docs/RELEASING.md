@@ -197,8 +197,8 @@ electron-builder, keep this patch until the new version has the fix. Then delete
 download with `mv`. When the download is missing or `mv` fails, the user has no app. The patch copies
 the download next to the AppImage and replaces the AppImage with one rename, so a failure keeps the old
 AppImage. It is the fix of [electron-builder#10386](https://github.com/electron-userland/electron-builder/pull/10386),
-which only electron-updater 7 has. `bun run test:appimage-update-swap` checks it. When you upgrade
-electron-updater, keep this patch until the new version has the fix. Then delete it.
+which only electron-updater 7 has. When you upgrade electron-updater, keep this patch until the new
+version has the fix. Then delete it.
 
 When the earlier uninstaller fails during an update that OpenBot started, the installer starts the
 earlier copy again (`openBotStartRestoredApp` in `build/installer.nsh`). It reads the folder from
