@@ -3603,9 +3603,10 @@ export class TurnLifecycle {
       case "thread/tokenUsage/updated": {
         if (!threadId || !agentId) return;
         if (this.#conversation.openClientFor(threadId) !== source) return;
-        this.#compaction.updateBudget(threadId, params, agentId, source);
-        this.#compaction.noteProviderLimit(threadId, source.autoCompactTokenLimit?.(threadId));
         const usage = getRecord(params, "tokenUsage");
+        const windowAssumed = usage?.windowAssumed === true;
+        if (!windowAssumed) this.#compaction.updateBudget(threadId, params, agentId, source);
+        this.#compaction.noteProviderLimit(threadId, source.autoCompactTokenLimit?.(threadId));
         const last = getRecord(usage, "last");
         if (typeof last?.totalTokens === "number" && typeof usage?.modelContextWindow === "number")
           this.#compaction.observeUsage(
@@ -3613,7 +3614,7 @@ export class TurnLifecycle {
             last.totalTokens,
             usage.modelContextWindow,
             source.contextCompaction === "native" || source.compactsItself?.(threadId) === true,
-            compactsOnRequest(source.contextCompaction)
+            !windowAssumed && compactsOnRequest(source.contextCompaction)
               ? this.#compaction.autoCompactAt(threadId, source.provider, usage.modelContextWindow)
               : null,
             usage.estimated === true,

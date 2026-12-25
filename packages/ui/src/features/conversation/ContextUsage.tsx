@@ -83,6 +83,10 @@ function categoryRows(usage: ContextUsageView): { category: AgentContextCategory
   });
 }
 
+function windowAssumed(usage: ContextUsageView): boolean {
+  return usage.estimated === true && usage.autoCompactAt === null && !usage.nativeManaged;
+}
+
 function usedShare(usage: ContextUsageView): number {
   return usage.windowTokens > 0 ? Math.min(1, Math.max(0, usage.usedTokens / usage.windowTokens)) : 0;
 }
@@ -117,7 +121,10 @@ export function ContextUsageMeter(props: {
   const [compaction, setCompaction] = createSignal<
     { phase: "idle" } | { phase: "requesting" } | { phase: "refused"; message: string }
   >({ phase: "idle" });
-  const compact = () => (props.usage.sizeUnknown || props.usage.autoCompactAt !== null ? props.compact : undefined);
+  const compact = () =>
+    props.usage.sizeUnknown || props.usage.autoCompactAt !== null || windowAssumed(props.usage)
+      ? props.compact
+      : undefined;
   const compactError = () => {
     const current = compaction();
     return current.phase === "refused" ? current.message : null;
@@ -218,27 +225,35 @@ export function ContextUsageMeter(props: {
                   </li>
                 </ul>
               </Show>
-              <Popover.Description class="context-meter-note">
-                <Show
-                  when={props.usage.autoCompactAt}
-                  fallback={t(props.usage.nativeManaged ? "composer.context.nativeAuto" : "composer.context.noAuto")}
-                >
-                  {(at) => (
-                    <>{t("composer.context.autoAt", { percent: format.percent(at(), { maximumFractionDigits: 0 }) })}</>
-                  )}
-                </Show>
-                <Show when={props.usage.lastCompaction}>
-                  {(last) => (
-                    <>
-                      {" "}
-                      {t("composer.context.lastCompaction", {
-                        before: format.compact(last().beforeTokens),
-                        after: format.compact(last().afterTokens),
-                      })}
-                    </>
-                  )}
-                </Show>
-              </Popover.Description>
+              <Show when={!windowAssumed(props.usage) || props.usage.lastCompaction}>
+                <Popover.Description class="context-meter-note">
+                  <Show
+                    when={props.usage.autoCompactAt}
+                    fallback={
+                      <Show when={!windowAssumed(props.usage)}>
+                        {t(props.usage.nativeManaged ? "composer.context.nativeAuto" : "composer.context.noAuto")}
+                      </Show>
+                    }
+                  >
+                    {(at) => (
+                      <>
+                        {t("composer.context.autoAt", { percent: format.percent(at(), { maximumFractionDigits: 0 }) })}
+                      </>
+                    )}
+                  </Show>
+                  <Show when={props.usage.lastCompaction}>
+                    {(last) => (
+                      <>
+                        {" "}
+                        {t("composer.context.lastCompaction", {
+                          before: format.compact(last().beforeTokens),
+                          after: format.compact(last().afterTokens),
+                        })}
+                      </>
+                    )}
+                  </Show>
+                </Popover.Description>
+              </Show>
               <Show when={props.newChat && props.usage.compacted}>
                 <p class="context-meter-note">{t("composer.context.newChatHint")}</p>
               </Show>

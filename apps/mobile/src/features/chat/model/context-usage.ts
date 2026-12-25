@@ -85,8 +85,12 @@ export function contextMeterLevel(usage: ContextUsageView): ContextMeterLevel {
   return share < 0.5 ? "quiet" : "normal";
 }
 
+export function windowAssumed(usage: ContextUsageView): boolean {
+  return usage.estimated && usage.autoCompactAt === null && !usage.nativeManaged;
+}
+
 export function canCompact(usage: ContextUsageView): boolean {
-  return usage.sizeUnknown || usage.autoCompactAt !== null;
+  return usage.sizeUnknown || usage.autoCompactAt !== null || windowAssumed(usage);
 }
 
 export const CONTEXT_CATEGORY_LABEL = {

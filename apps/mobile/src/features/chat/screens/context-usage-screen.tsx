@@ -12,6 +12,7 @@ import {
   contextCategoryRows,
   contextMeterLevel,
   usedShare,
+  windowAssumed,
 } from "@/features/chat/model/context-usage";
 import { useAgentViewOnly } from "@/features/servers/model/use-server-roles";
 import {
@@ -98,7 +99,9 @@ export function ContextUsageScreen() {
       ? t("mobile.chat.context.autoAt", {
           percent: format.percent(usage.autoCompactAt, { maximumFractionDigits: 0 }),
         })
-      : t(usage.nativeManaged ? "mobile.chat.context.nativeAuto" : "mobile.chat.context.noAuto"),
+      : windowAssumed(usage)
+        ? null
+        : t(usage.nativeManaged ? "mobile.chat.context.nativeAuto" : "mobile.chat.context.noAuto"),
     usage.lastCompaction
       ? t("mobile.chat.context.lastCompaction", {
           before: format.compact(usage.lastCompaction.beforeTokens),

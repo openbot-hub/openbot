@@ -42,6 +42,13 @@ interface UnmarkedResult {
   showsSummary: boolean;
 }
 
+interface NoWindowResult {
+  usage: AgentContextState["usage"];
+  automaticCompactions: number;
+  manual: string;
+  usedAfterNextTurn: number | null;
+}
+
 interface Report {
   passed: boolean;
   failures: string[];
@@ -49,6 +56,7 @@ interface Report {
   manual?: { compaction: AgentContextState["compaction"]; usedTokens: number | null };
   failed?: { compaction: AgentContextState["compaction"]; errors: string[] };
   unmarked?: UnmarkedResult[];
+  noWindow?: NoWindowResult;
   fake?: FakeLine[];
   error?: string;
 }
@@ -148,6 +156,56 @@ async function unmarkedCompactions(message: string): Promise<UnmarkedResult> {
 }
 const fake = () => readJsonl<FakeLine>(logPath);
 
+async function compactionsWithNoWindow(): Promise<NoWindowResult> {
+  const folder = join(root, "no-window");
+  const log = join(folder, "fake.jsonl");
+  const oldOpenCode = join(folder, "bin", "opencode");
+  await installFakeAgent(oldOpenCode, "opencode-compaction", { FAKE_LOG: log, FAKE_VERSION: "1.19.6" });
+  process.env.OPENBOT_OPENCODE_PATH = oldOpenCode;
+  const oldDatabase = new OpenBotDatabase(join(folder, "user-data"));
+  const oldStore = new AgentStore(join(folder, "user-data"), join(folder, "home"), oldDatabase);
+  const oldMailbox = new MailboxStore(join(folder, "user-data"), oldStore.sharedRoot, oldStore.database);
+  const service = new AgentService({
+    store: oldStore,
+    mailbox: oldMailbox,
+    browser,
+    preferredProvider: "opencode",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
+    cacheExpiryCompaction: () => false,
+    contextCompactionSize: () => 200_000,
+  });
+  try {
+    await runCauseEffect(service.initialize());
+    const agent = await runCauseEffect(
+      service.createAgent({
+        name: "No window",
+        description: "Checks OpenCode 1 with an unknown context window.",
+        avatarSeed: "opencode-compaction-no-window",
+        avatarHue: null,
+        initialMessage: "No window.",
+      }),
+    );
+    const state = () => service.getRuntimeSnapshot().contextStates?.find(({ agentId }) => agentId === agent.id);
+    const settled = () => service.listQueue(agent.id).deliveries.every(({ status }) => status === "completed");
+    const compactions = async () => (await readJsonl<FakeLine>(log)).filter(({ event }) => event === "compact").length;
+    const usage = await waitFor("the estimated size", () => settled() && state()?.usage);
+    await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "One more message." }));
+    await waitFor("the second turn", settled);
+    const automaticCompactions = await compactions();
+    await runCauseEffect(service.compactAgentContext(agent.id));
+    const manual = await waitFor("the compaction with no window", () => {
+      const status = state()?.compaction?.status;
+      return status !== "running" && status;
+    });
+    await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "After the summary." }));
+    await waitFor("the size after the summary", () => settled() && state()?.usage?.usedTokens === COMPACTED_TOKENS);
+    return { usage, automaticCompactions, manual, usedAfterNextTurn: state()?.usage?.usedTokens ?? null };
+  } finally {
+    await runCauseEffect(service.stop()).catch(() => {});
+    oldDatabase.close();
+  }
+}
+
 try {
   await runCauseEffect(agents.initialize());
   const full = await runCauseEffect(
@@ -221,6 +279,14 @@ try {
       report.failures.push(`${message} showed one more compaction after the next turn.`);
     if (result.showsSummary) report.failures.push(`${message} showed the summary as a message.`);
   }
+  report.noWindow = await compactionsWithNoWindow();
+  const { usage, automaticCompactions, manual: manualWithNoWindow } = report.noWindow;
+  if (usage?.usedTokens !== 180_000 || usage.windowTokens !== 200_000 || !usage.estimated)
+    report.failures.push(`OpenCode 1 with no window shows ${JSON.stringify(usage)}, not an estimate.`);
+  if (usage?.autoCompactAt !== null || automaticCompactions !== 0)
+    report.failures.push(`An assumed window started ${automaticCompactions} automatic compactions.`);
+  if (manualWithNoWindow !== "completed")
+    report.failures.push(`Compact now with an assumed window ${manualWithNoWindow}.`);
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
