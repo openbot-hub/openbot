@@ -53,6 +53,8 @@ export const messages = {
     "La reconnaissance vocale n’est pas configurée sur ce serveur. Son propriétaire ou un administrateur peut choisir un modèle dans Réglages du serveur → Agents → Reconnaissance vocale.",
   "webClient.voice.notUnderstood":
     "OpenBot n’a pas compris cet enregistrement. Parlez à nouveau. Si cela se reproduit, le propriétaire ou un administrateur de ce serveur peut choisir un autre modèle dans Réglages du serveur → Agents → Reconnaissance vocale.",
+  "webClient.voice.liveTimedOut":
+    "La voix en direct Codex n’a pas démarré à temps. Vérifiez la connexion internet et réessayez.",
   "webClient.settings.preferences.title": "Préférences",
   "webClient.settings.preferences.description": "Choisissez la langue et les sons d’OpenBot dans ce navigateur.",
   "webClient.error.checkConversation": "Vérifiez la conversation avant d’envoyer à nouveau.",

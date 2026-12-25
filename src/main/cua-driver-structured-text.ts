@@ -1,4 +1,12 @@
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
+import { withBrowserSetupHint } from "./cua-driver-browser-setup";
+
+const CLICK_TOOL = "click";
+const RUN_STEPS_TOOL = "run_steps";
+const UNCONFIRMED_CODE = "effect_unconfirmed";
+const UNCONFIRMED_PRESS = /(?:^|: )AX action failed: AXUIElementPerformAction\(AXPress\) returned (-25204|-25205)$/u;
+const FAILED_ACTION_LINE = "ERROR (action): ";
 
 const STRUCTURED_TEXT_LABEL = "structuredContent as JSON, copied by OpenBot for clients that show only text:";
 
@@ -7,16 +15,92 @@ const MAX_STRUCTURED_TEXT_CHARS = 65_536;
 const ELEMENT_ADDRESS_NOTE =
   "To act on an element, send this pid, window_id and snapshot_id with the element_index that the tree in the result text shows.";
 
+const CLICK_SENT_REFUSAL = /foreground_unavailable: exact target HWND [^\n]* was not foreground after the click/u;
+
+const CLICK_SENT_LEAD =
+  "The click was sent. The driver could not confirm the result, because another window came to the front. That window is often the menu, dropdown or dialog that the click opened. It is a separate window, so get_window_state of the target does not show it and looks unchanged. Call get_desktop_state now and continue from what the screen shows. Do not send the click again before that. A typing call that ends this way sent only its click, and no text.";
+
 const REPEATED_TEXT_MIN_CHARS = 256;
 const BINARY_TEXT_MIN_CHARS = 1_024;
 const BASE64_TEXT = /^[A-Za-z0-9+/]+={0,2}$/u;
 
-export function rewriteCallAnswer(parsed: DynamicRecord): string | null {
+export function rewriteCallAnswer(parsed: DynamicRecord, tool?: string): string | null {
   if (parsed.ok === false) return refusalWithMessage(parsed);
   if (parsed.ok !== true) return null;
-  const copied = withStructuredText(parsed.result);
+  const changed =
+    withUnconfirmedPress(parsed.result, tool) ??
+    withBrowserSetupHint(parsed.result) ??
+    withClickSentLead(parsed.result);
+  const copied = withStructuredText(changed ?? parsed.result) ?? changed;
   const result = withErrorReason(copied ?? parsed.result) ?? copied;
   return result ? JSON.stringify({ ...parsed, result }) : null;
+}
+
+function withUnconfirmedPress(result: unknown, tool: string | undefined): DynamicRecord | null {
+  if (!isDynamicRecord(result) || result.isError !== true || !Array.isArray(result.content)) return null;
+  if (tool === CLICK_TOOL) return unconfirmedClick(result, result.content);
+  if (tool === RUN_STEPS_TOOL) return unconfirmedStep(result, result.content);
+  return null;
+}
+
+function unconfirmedClick(result: DynamicRecord, content: readonly unknown[]): DynamicRecord | null {
+  const structured = result.structuredContent ?? {};
+  if (!isDynamicRecord(structured) || Object.hasOwn(structured, "code")) return null;
+  const [driverText] = textItems(content);
+  const press = driverText === undefined ? null : unconfirmedPress(driverText);
+  if (!press) return null;
+  return {
+    ...result,
+    content: content.map((item) =>
+      isDynamicRecord(item) && item.text === driverText ? { ...item, text: press.message } : item,
+    ),
+    structuredContent: { ...structured, code: UNCONFIRMED_CODE, ax_error: press.axError, message: press.message },
+  };
+}
+
+function unconfirmedStep(result: DynamicRecord, content: readonly unknown[]): DynamicRecord | null {
+  const structured = result.structuredContent;
+  if (!isDynamicRecord(structured) || Object.hasOwn(structured, "code") || !Array.isArray(structured.steps))
+    return null;
+  const { failed_step: index } = structured;
+  if (typeof index !== "number") return null;
+  return unconfirmedStepAt({ ...result, structuredContent: structured }, content, structured.steps, index);
+}
+
+function unconfirmedStepAt(
+  result: DynamicRecord & { structuredContent: DynamicRecord },
+  content: readonly unknown[],
+  steps: readonly unknown[],
+  index: number,
+): DynamicRecord | null {
+  const step = steps[index];
+  if (!isDynamicRecord(step) || step.phase !== "action" || Object.hasOwn(step, "code")) return null;
+  const driverText = typeof step.message === "string" ? step.message : null;
+  const press = driverText === null ? null : unconfirmedPress(driverText);
+  if (!press) return null;
+  const failedLine = `${FAILED_ACTION_LINE}${driverText}`;
+  return {
+    ...result,
+    content: content.map((item) =>
+      isDynamicRecord(item) && typeof item.text === "string" && item.text.includes(failedLine)
+        ? { ...item, text: item.text.replace(failedLine, () => `${FAILED_ACTION_LINE}${press.message}`) }
+        : item,
+    ),
+    structuredContent: {
+      ...result.structuredContent,
+      code: UNCONFIRMED_CODE,
+      steps: steps.map((item, at) =>
+        at === index ? { ...step, code: UNCONFIRMED_CODE, ax_error: press.axError, message: press.message } : item,
+      ),
+    },
+  };
+}
+
+function unconfirmedPress(driverText: string): { axError: number; message: string } | null {
+  const detail = driverText.trim();
+  const axError = UNCONFIRMED_PRESS.exec(detail)?.[1];
+  if (axError === undefined) return null;
+  return { axError: Number(axError), message: sourceText("error.computerUse.pressUnconfirmed", { detail }) };
 }
 
 export function parseAnswerLine(line: string): DynamicRecord | null {
@@ -31,6 +115,22 @@ export function parseAnswerLine(line: string): DynamicRecord | null {
     return null;
   }
   return !unsafeInteger && isDynamicRecord(parsed) ? parsed : null;
+}
+
+function withClickSentLead(result: unknown): DynamicRecord | null {
+  if (!isDynamicRecord(result) || result.isError !== true || !Array.isArray(result.content)) return null;
+  const refused = result.content.findIndex(
+    (item) =>
+      isDynamicRecord(item) &&
+      item.type === "text" &&
+      typeof item.text === "string" &&
+      CLICK_SENT_REFUSAL.test(item.text),
+  );
+  if (refused === -1) return null;
+  const content = result.content.map((item, index) =>
+    index === refused ? { ...item, text: `${CLICK_SENT_LEAD}\nDriver message: ${item.text}` } : item,
+  );
+  return { ...result, content };
 }
 
 function withErrorReason(result: unknown): DynamicRecord | null {
