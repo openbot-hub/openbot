@@ -6210,8 +6210,8 @@ export class TurnLifecycle {
       if (trace && !this.#attachTrace(snapshot.messages, turnId, trace) && continuation)
         keepBounded(this.#unshownTraces, turnId, trace);
       const memoryLine = memoryChangesMessage(turnId, memoryChanges, (text) => this.#hooks.redactMcp(text));
-      if (memoryLine) snapshot.messages.push(memoryLine);
-      if (instructionsChange) snapshot.messages.push(instructionsChangeMessage(turnId, instructionsChange));
+      if (memoryLine) putLine(snapshot.messages, memoryLine);
+      if (instructionsChange) putLine(snapshot.messages, instructionsChangeMessage(turnId, instructionsChange));
       if (continuation) {
         if (continuation.kind !== "finishCheck")
           snapshot.messages.push({
@@ -6255,7 +6255,7 @@ export class TurnLifecycle {
         !this.#hooks.inMessagingLane(agentId, publicThreadId) &&
         (deliveries.length > 0 || snapshot.messages.some((message) => message.turnId === turnId))
       ) {
-        snapshot.messages.push(turnStoppedNotice(turnId));
+        putLine(snapshot.messages, turnStoppedNotice(turnId));
       }
       const signInExpired =
         provider !== undefined &&
@@ -6287,7 +6287,7 @@ export class TurnLifecycle {
         snapshot.messages.push(turnFailureNotice(turnId, reason, failedProvider));
       }
       if (ownLane && outcome === "failed" && !this.#hooks.inMessagingLane(agentId, publicThreadId) && signInExpired)
-        snapshot.messages.push({
+        putLine(snapshot.messages, {
           id: `${turnId}:sign-in-failure`,
           author: "system",
           source: "system",
@@ -8068,6 +8068,12 @@ function isRepeatedWork(item: { type?: unknown; phase?: unknown; text?: unknown;
   if (item.type !== "agentMessage") return true;
   if (item.failureReport === true) return false;
   return item.phase !== "commentary" && hasText(item);
+}
+
+function putLine(messages: ConversationMessage[], line: ConversationMessage): void {
+  const index = messages.findIndex((message) => message.id === line.id);
+  if (index === -1) messages.push(line);
+  else messages[index] = line;
 }
 
 export function turnStoppedNotice(turnId: string): ConversationMessage {
