@@ -334,7 +334,7 @@ try {
       const saved: { id: string; limitPolicy: string; limitPolicyNote?: string } = JSON.parse(result.text);
       return saved;
     };
-    const define = (name: string, schedule: ToolArguments["schedule"], limitPolicy?: "wait" | "skip") =>
+    const define = (name: string, schedule: RoutineSchedule, limitPolicy?: "wait" | "skip") =>
       save("create_routine", {
         name,
         instruction: "Send the report.",
