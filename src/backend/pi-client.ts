@@ -99,6 +99,7 @@ import type {
   ProviderHistoryRequest,
   ReadProviderHistory,
 } from "./provider-history";
+import { skipSystemSleep, sleepMeasuringSystemSleep } from "./system-sleep";
 import { withWindowsBlockNamed } from "./windows-file-block";
 import { stopProcessTree } from "./windows-process-tree";
 
@@ -134,6 +135,8 @@ function piModelSelection(provider: string, model: string) {
 }
 
 const PI_TURN_STALL_MS = 10 * 60_000;
+
+const PI_STALL_CHECK_MS = 60_000;
 
 const PI_THREAD_IDLE_RELEASE_MS = 5 * 60_000;
 
@@ -1405,7 +1408,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     while (thread.turn === turn && !turn.finishing && !turn.stopped) {
       const silentFor = Date.now() - turn.lastActivityAt;
       if (silentFor < PI_TURN_STALL_MS || turn.openTools.size > 0 || turn.waitingOnUser > 0 || turn.compacting) {
-        yield* Effect.sleep(silentFor < PI_TURN_STALL_MS ? PI_TURN_STALL_MS - silentFor : PI_TURN_STALL_MS);
+        const untilLimit = silentFor < PI_TURN_STALL_MS ? PI_TURN_STALL_MS - silentFor : PI_TURN_STALL_MS;
+        const asleep = yield* sleepMeasuringSystemSleep(Math.min(untilLimit, PI_STALL_CHECK_MS));
+        turn.lastActivityAt = skipSystemSleep(turn.lastActivityAt, asleep);
         continue;
       }
       this.emit("diagnostic", `Pi sent nothing for ${silentFor} ms; ending turn ${turn.id}.`);

@@ -213,6 +213,7 @@ import type {
   ReadProviderHistory,
 } from "./provider-history";
 import { isSlashCommand } from "./slash-command";
+import { skipSystemSleep, sleepMeasuringSystemSleep } from "./system-sleep";
 import { TimeoutError } from "./with-timeout";
 
 const logger = createOpenBotLogger("acp-client");
@@ -398,19 +399,6 @@ const EMPTY_SHOWN_TAIL: ShownTail = { text: "", thought: "" };
 const ACP_STOPPED_OUTPUT_MS = 30_000;
 
 const ACP_STALL_CHECK_MS = 60_000;
-
-const ACP_SYSTEM_SLEEP_MIN_MS = 1_000;
-
-function sleepMeasuringSystemSleep(ms: number): Effect.Effect<number> {
-  return Effect.suspend(() => {
-    const startedAt = Date.now();
-    return Effect.sleep(ms).pipe(Effect.map(() => Date.now() - startedAt - ms));
-  });
-}
-
-function skipSystemSleep(at: number, asleepMs: number): number {
-  return asleepMs < ACP_SYSTEM_SLEEP_MIN_MS ? at : Math.min(Date.now(), at + asleepMs);
-}
 
 interface ClientEvents {
   notification: [notification: AppServerNotification];
