@@ -119,9 +119,9 @@ export const messages = {
   "connector.slack.disconnectWorkspace": "Odłącz",
   "connector.slack.disconnectAllTitle": "Odłącz Slack",
   "connector.slack.disconnectAllSummary":
-    "Wszystkie przestrzenie robocze zostaną odłączone. Nikt nie dotrze już do Twoich agentów przez @OpenBot.",
+    "Wszystkie przestrzenie robocze zostaną odłączone. Nikt nie dotrze już do Twoich agentów przez @OpenBot. Aplikacja OpenBot zostaje w Slacku i nadal otrzymuje wiadomości. Jeśli nie używa jej żaden inny serwer OpenBot, usuń aplikację w Slacku.",
   "connector.slack.disconnectAllSummaryOrchestrator":
-    "Wszystkie przestrzenie robocze zostaną odłączone. Slack Orchestrator i jego rozmowy zostaną usunięte z OpenBot.",
+    "Wszystkie przestrzenie robocze zostaną odłączone. Slack Orchestrator i jego rozmowy zostaną usunięte z OpenBot. Aplikacja OpenBot zostaje w Slacku i nadal otrzymuje wiadomości. Jeśli nie używa jej żaden inny serwer OpenBot, usuń aplikację w Slacku.",
   "connector.slack.missingScopes":
     "OpenBot nie ma tych uprawnień w Slacku: {scopes}. Odłącz obszar roboczy, a potem połącz go ponownie.",
   "connector.slack.retryAt": "Slack poprosił OpenBot o czekanie. Kolejna próba o {time}.",
@@ -162,9 +162,9 @@ export const messages = {
   "connector.slack.done": "Gotowe",
   "connector.slack.disconnectTitle": "Odłączyć {workspace}?",
   "connector.slack.disconnectDescription":
-    "OpenBot przestaje odpowiadać w obszarze roboczym {workspace} i usuwa swój token Slack z tego komputera.",
+    "OpenBot przestaje odpowiadać w obszarze roboczym {workspace} i usuwa swój token Slack z tego komputera. Aplikacja OpenBot zostaje w Slacku i nadal otrzymuje wiadomości. Jeśli nie używa jej żaden inny serwer OpenBot, usuń aplikację w Slacku.",
   "connector.slack.disconnectDescriptionHost":
-    "OpenBot przestaje odpowiadać w obszarze roboczym {workspace} i usuwa swój token Slack z serwera {host}.",
+    "OpenBot przestaje odpowiadać w obszarze roboczym {workspace} i usuwa swój token Slack z serwera {host}. Aplikacja OpenBot zostaje w Slacku i nadal otrzymuje wiadomości. Jeśli nie używa jej żaden inny serwer OpenBot, usuń aplikację w Slacku.",
   "connector.slack.disconnectEffect":
     "Ludzie z obszaru roboczego {workspace} nie będą już mogli kontaktować się z twoimi agentami przez @OpenBot.",
   "connector.slack.removeEffectKept": "Rozmowy i Slack Orchestrator zostają w OpenBot.",

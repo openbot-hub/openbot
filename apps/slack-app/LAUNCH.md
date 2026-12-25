@@ -105,7 +105,8 @@ First with the test Worker and the development app, in a separate workspace:
 - [ ] Quit OpenBot, send a message, start OpenBot within 5 minutes: the message gets an answer.
 - [ ] Uninstall the app in Slack: the workspace shows **Token not accepted**. Connect it again: the
       old threads keep their agents.
-- [ ] **Disconnect**: the token is revoked, and Signal no longer routes the workspace here.
+- [ ] **Disconnect**: the token is removed from this computer, the app stays installed in Slack, and
+      Signal no longer routes the workspace here.
 - [ ] Nginx and Signal logs show no message text.
 
 Then the same with production, in the unlisted pilot.

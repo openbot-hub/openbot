@@ -2616,8 +2616,12 @@ message. The answers go from the computer to the Slack Web API directly.
   agent, with the Slack display name of each author, and files people send are kept with the agent's
   attachments. The database also holds the short facts about the workspace that its agents save
   (workspace memories); every conversation of that workspace shows them to the agent that answers.
-  Disconnect revokes and removes the token and keeps the conversations and the workspace memories;
-  deleting an agent removes its conversations and keeps the workspace memories.
+  Disconnect removes the token from the host and keeps the conversations and the workspace memories.
+  It does not end the token at Slack, because your other servers in the workspace can use the same
+  install. OpenBot also stays in its channels, so Slack continues to send their messages to Signal.
+  When no other server answers the workspace, Signal passes them to no computer and does not store
+  or log them. To end the token and the messages, a Slack admin removes the OpenBot app from the
+  workspace. Deleting an agent removes its conversations and keeps the workspace memories.
 - **Read from Slack.** The messages that mention OpenBot, the replies in a thread an agent answers,
   its direct messages, the files in them, the display names of their authors and of the people they
   mention, the names of the channels, earlier messages of a thread as context, and, when an agent

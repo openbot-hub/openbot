@@ -1064,7 +1064,7 @@ export const messages = {
     "OpenBot se une automáticamente a todos los canales públicos y a los nuevos. Para un canal privado, invítalo: /invite @OpenBot.",
   "mobile.server.connectors.slack.disconnectTitle": "¿Desconectar {workspace}?",
   "mobile.server.connectors.slack.disconnectBody":
-    "OpenBot deja de responder en {workspace} y elimina su token de Slack de {host}.",
+    "OpenBot deja de responder en {workspace} y elimina su token de Slack de {host}. La app de OpenBot sigue en Slack y sigue recibiendo mensajes. Si ningún otro servidor de OpenBot la usa, elimina la app en Slack.",
   "mobile.server.connectors.slack.disconnectKept":
     "Las conversaciones y el Orquestador de Slack permanecen en OpenBot.",
   "mobile.server.connectors.slack.disconnectDeleted":

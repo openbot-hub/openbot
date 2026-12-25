@@ -1280,7 +1280,7 @@ export const messages = defineMessages("mobile.server", {
     "OpenBot joins every public channel by itself, and each new one. For a private channel, invite it: /invite @OpenBot.",
   "mobile.server.connectors.slack.disconnectTitle": "Disconnect {workspace}?",
   "mobile.server.connectors.slack.disconnectBody":
-    "OpenBot stops answering in {workspace} and removes its Slack token from {host}.",
+    "OpenBot stops answering in {workspace} and removes its Slack token from {host}. The OpenBot app stays in Slack and still receives messages. If no other OpenBot server uses it, remove the app in Slack.",
   "mobile.server.connectors.slack.disconnectKept": "The conversations and the Slack Orchestrator stay in OpenBot.",
   "mobile.server.connectors.slack.disconnectDeleted":
     "The Slack Orchestrator and its conversations are deleted from OpenBot.",

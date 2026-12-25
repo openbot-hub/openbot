@@ -1109,7 +1109,8 @@ export const messages = {
   "mobile.server.connectors.slack.note":
     "OpenBot จะเข้าร่วมทุกช่องสาธารณะเอง รวมถึงช่องใหม่ทุกช่อง สำหรับช่องส่วนตัว ให้เชิญด้วย: /invite @OpenBot",
   "mobile.server.connectors.slack.disconnectTitle": "ยกเลิกการเชื่อมต่อ {workspace} ไหม",
-  "mobile.server.connectors.slack.disconnectBody": "OpenBot จะหยุดตอบใน {workspace} และนำโทเค็น Slack ออกจาก {host}",
+  "mobile.server.connectors.slack.disconnectBody":
+    "OpenBot จะหยุดตอบใน {workspace} และนำโทเค็น Slack ออกจาก {host} แอป OpenBot ยังอยู่ใน Slack และยังได้รับข้อความ หากไม่มีเซิร์ฟเวอร์ OpenBot อื่นใช้อยู่ ให้ลบแอปใน Slack",
   "mobile.server.connectors.slack.disconnectKept": "บทสนทนาและ Slack Orchestrator ยังคงอยู่ใน OpenBot",
   "mobile.server.connectors.slack.disconnectDeleted": "Slack Orchestrator และบทสนทนาจะถูกลบออกจาก OpenBot",
   "mobile.server.connectors.slack.agentPromptTitle": "เพิ่ม Slack Orchestrator ไหม",

@@ -106,9 +106,9 @@ export const messages = {
   "connector.slack.disconnectWorkspace": "切断",
   "connector.slack.disconnectAllTitle": "Slack を切断",
   "connector.slack.disconnectAllSummary":
-    "すべてのワークスペースが切断されます。@OpenBot からエージェントに連絡できなくなります。",
+    "すべてのワークスペースが切断されます。@OpenBot からエージェントに連絡できなくなります。OpenBot アプリは Slack に残り、引き続きメッセージを受信します。ほかの OpenBot サーバーが使っていない場合は、Slack でアプリを削除してください。",
   "connector.slack.disconnectAllSummaryOrchestrator":
-    "すべてのワークスペースが切断されます。Slack Orchestrator とその会話は OpenBot から削除されます。",
+    "すべてのワークスペースが切断されます。Slack Orchestrator とその会話は OpenBot から削除されます。OpenBot アプリは Slack に残り、引き続きメッセージを受信します。ほかの OpenBot サーバーが使っていない場合は、Slack でアプリを削除してください。",
   "connector.slack.missingScopes":
     "OpenBot には Slack で次の権限がありません: {scopes}。ワークスペースを切断してから、もう一度接続してください。",
   "connector.slack.retryAt": "Slack から待機するよう求められました。{time} に再試行します。",
@@ -150,9 +150,9 @@ export const messages = {
   "connector.slack.done": "完了",
   "connector.slack.disconnectTitle": "{workspace} を切断しますか？",
   "connector.slack.disconnectDescription":
-    "OpenBot は {workspace} での回答を停止し、Slack のトークンをこのコンピューターから削除します。",
+    "OpenBot は {workspace} での回答を停止し、Slack のトークンをこのコンピューターから削除します。OpenBot アプリは Slack に残り、引き続きメッセージを受信します。ほかの OpenBot サーバーが使っていない場合は、Slack でアプリを削除してください。",
   "connector.slack.disconnectDescriptionHost":
-    "OpenBot は {workspace} での回答を停止し、Slack のトークンを {host} から削除します。",
+    "OpenBot は {workspace} での回答を停止し、Slack のトークンを {host} から削除します。OpenBot アプリは Slack に残り、引き続きメッセージを受信します。ほかの OpenBot サーバーが使っていない場合は、Slack でアプリを削除してください。",
   "connector.slack.disconnectEffect":
     "{workspace} のメンバーは、@OpenBot からあなたのエージェントに連絡できなくなります。",
   "connector.slack.removeEffectKept": "会話と Slack Orchestrator は OpenBot に残ります。",

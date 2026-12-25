@@ -1037,7 +1037,7 @@ export const messages = {
     "OpenBot はすべての公開チャンネルと新しいチャンネルに自動で参加します。非公開チャンネルには招待してください: /invite @OpenBot",
   "mobile.server.connectors.slack.disconnectTitle": "{workspace} を切断しますか？",
   "mobile.server.connectors.slack.disconnectBody":
-    "OpenBot は {workspace} での回答を停止し、Slack のトークンを {host} から削除します。",
+    "OpenBot は {workspace} での回答を停止し、Slack のトークンを {host} から削除します。OpenBot アプリは Slack に残り、引き続きメッセージを受信します。ほかの OpenBot サーバーが使っていない場合は、Slack でアプリを削除してください。",
   "mobile.server.connectors.slack.disconnectKept": "会話と Slack Orchestrator は OpenBot に残ります。",
   "mobile.server.connectors.slack.disconnectDeleted": "Slack Orchestrator とその会話は OpenBot から削除されます。",
   "mobile.server.connectors.slack.agentPromptTitle": "Slack Orchestrator を追加しますか？",

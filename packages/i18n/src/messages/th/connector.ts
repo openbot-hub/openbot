@@ -91,9 +91,10 @@ export const messages = {
   "connector.slack.workspaceDescription": "ผู้คนเมนชัน @OpenBot หรือส่งข้อความส่วนตัวถึง",
   "connector.slack.disconnectWorkspace": "ยกเลิกการเชื่อมต่อ",
   "connector.slack.disconnectAllTitle": "ยกเลิกการเชื่อมต่อ Slack",
-  "connector.slack.disconnectAllSummary": "ทุกเวิร์กสเปซจะถูกยกเลิกการเชื่อมต่อ ผู้คนจะติดต่อเอเจนต์ของคุณผ่าน @OpenBot ไม่ได้อีก",
+  "connector.slack.disconnectAllSummary":
+    "ทุกเวิร์กสเปซจะถูกยกเลิกการเชื่อมต่อ ผู้คนจะติดต่อเอเจนต์ของคุณผ่าน @OpenBot ไม่ได้อีก แอป OpenBot ยังอยู่ใน Slack และยังได้รับข้อความ หากไม่มีเซิร์ฟเวอร์ OpenBot อื่นใช้อยู่ ให้ลบแอปใน Slack",
   "connector.slack.disconnectAllSummaryOrchestrator":
-    "ทุกเวิร์กสเปซจะถูกยกเลิกการเชื่อมต่อ ผู้ประสานงาน Slack และบทสนทนาจะถูกลบออกจาก OpenBot",
+    "ทุกเวิร์กสเปซจะถูกยกเลิกการเชื่อมต่อ ผู้ประสานงาน Slack และบทสนทนาจะถูกลบออกจาก OpenBot แอป OpenBot ยังอยู่ใน Slack และยังได้รับข้อความ หากไม่มีเซิร์ฟเวอร์ OpenBot อื่นใช้อยู่ ให้ลบแอปใน Slack",
   "connector.slack.missingScopes": "OpenBot ไม่มีสิทธิ์เหล่านี้ใน Slack: {scopes} ยกเลิกการเชื่อมต่อเวิร์กสเปซ แล้วเชื่อมต่ออีกครั้ง",
   "connector.slack.retryAt": "Slack ขอให้ OpenBot รอ ระบบจะลองอีกครั้งเวลา {time}",
   "connector.slack.reconnect": "เชื่อมต่ออีกครั้ง",
@@ -129,8 +130,10 @@ export const messages = {
   "connector.slack.doneDescription": "เมนชัน @OpenBot ในช่องสาธารณะใดก็ได้ หรือส่งข้อความส่วนตัวถึง",
   "connector.slack.done": "เสร็จสิ้น",
   "connector.slack.disconnectTitle": "ยกเลิกการเชื่อมต่อ {workspace} ไหม",
-  "connector.slack.disconnectDescription": "OpenBot จะหยุดตอบใน {workspace} และลบโทเค็น Slack ออกจากคอมพิวเตอร์เครื่องนี้",
-  "connector.slack.disconnectDescriptionHost": "OpenBot จะหยุดตอบใน {workspace} และลบโทเค็น Slack ออกจาก {host}",
+  "connector.slack.disconnectDescription":
+    "OpenBot จะหยุดตอบใน {workspace} และลบโทเค็น Slack ออกจากคอมพิวเตอร์เครื่องนี้ แอป OpenBot ยังอยู่ใน Slack และยังได้รับข้อความ หากไม่มีเซิร์ฟเวอร์ OpenBot อื่นใช้อยู่ ให้ลบแอปใน Slack",
+  "connector.slack.disconnectDescriptionHost":
+    "OpenBot จะหยุดตอบใน {workspace} และลบโทเค็น Slack ออกจาก {host} แอป OpenBot ยังอยู่ใน Slack และยังได้รับข้อความ หากไม่มีเซิร์ฟเวอร์ OpenBot อื่นใช้อยู่ ให้ลบแอปใน Slack",
   "connector.slack.disconnectEffect": "ผู้คนใน {workspace} จะติดต่อเอเจนต์ของคุณผ่าน @OpenBot ไม่ได้อีก",
   "connector.slack.removeEffectKept": "บทสนทนาและผู้ประสานงาน Slack ยังอยู่ใน OpenBot",
   "connector.slack.removeEffectDeleted": "ผู้ประสานงาน Slack และบทสนทนาจะถูกลบออกจาก OpenBot",

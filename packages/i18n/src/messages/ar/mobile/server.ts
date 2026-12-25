@@ -1367,7 +1367,7 @@ export const messages = {
     "ينضم OpenBot إلى كل قناة عامة بنفسه، وإلى كل قناة جديدة. للقناة الخاصة، ادعه: /invite @OpenBot.",
   "mobile.server.connectors.slack.disconnectTitle": "هل تريد قطع اتصال {workspace}؟",
   "mobile.server.connectors.slack.disconnectBody":
-    "يتوقف OpenBot عن الرد في {workspace} ويزيل رمز Slack المميز من {host}.",
+    "يتوقف OpenBot عن الرد في {workspace} ويزيل رمز Slack المميز من {host}. يبقى تطبيق OpenBot في Slack ويستمر في تلقي الرسائل. إذا لم يكن أي خادم OpenBot آخر يستخدمه، فأزل التطبيق في Slack.",
   "mobile.server.connectors.slack.disconnectKept": "تبقى المحادثات وSlack Orchestrator في OpenBot.",
   "mobile.server.connectors.slack.disconnectDeleted": "يُحذف Slack Orchestrator ومحادثاته من OpenBot.",
   "mobile.server.connectors.slack.agentPromptTitle": "هل تريد إضافة Slack Orchestrator؟",

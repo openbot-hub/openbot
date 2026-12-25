@@ -1064,7 +1064,7 @@ export const messages = {
     "OpenBot rejoint seul chaque canal public, et chaque nouveau canal. Pour un canal privé, invitez-le : /invite @OpenBot.",
   "mobile.server.connectors.slack.disconnectTitle": "Déconnecter {workspace} ?",
   "mobile.server.connectors.slack.disconnectBody":
-    "OpenBot cesse de répondre dans {workspace} et supprime son jeton Slack de {host}.",
+    "OpenBot cesse de répondre dans {workspace} et supprime son jeton Slack de {host}. L’application OpenBot reste dans Slack et reçoit toujours des messages. Si aucun autre serveur OpenBot ne l’utilise, supprimez l’application dans Slack.",
   "mobile.server.connectors.slack.disconnectKept": "Les conversations et le Slack Orchestrator restent dans OpenBot.",
   "mobile.server.connectors.slack.disconnectDeleted":
     "Le Slack Orchestrator et ses conversations sont supprimés d’OpenBot.",

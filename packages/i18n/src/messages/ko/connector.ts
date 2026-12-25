@@ -97,9 +97,9 @@ export const messages = {
   "connector.slack.disconnectWorkspace": "연결 해제",
   "connector.slack.disconnectAllTitle": "Slack 연결 해제",
   "connector.slack.disconnectAllSummary":
-    "모든 워크스페이스의 연결이 해제돼요. 더 이상 @OpenBot으로 에이전트에게 연락할 수 없어요.",
+    "모든 워크스페이스의 연결이 해제돼요. 더 이상 @OpenBot으로 에이전트에게 연락할 수 없어요. OpenBot 앱은 Slack에 남아 메시지를 계속 받아요. 다른 OpenBot 서버에서 사용하지 않는다면 Slack에서 앱을 삭제하세요.",
   "connector.slack.disconnectAllSummaryOrchestrator":
-    "모든 워크스페이스의 연결이 해제돼요. Slack 오케스트레이터와 그 대화가 OpenBot에서 삭제돼요.",
+    "모든 워크스페이스의 연결이 해제돼요. Slack 오케스트레이터와 그 대화가 OpenBot에서 삭제돼요. OpenBot 앱은 Slack에 남아 메시지를 계속 받아요. 다른 OpenBot 서버에서 사용하지 않는다면 Slack에서 앱을 삭제하세요.",
   "connector.slack.missingScopes":
     "OpenBot에 Slack에서 다음 권한이 없어요: {scopes}. 워크스페이스 연결을 해제한 뒤 다시 연결해 주세요.",
   "connector.slack.retryAt": "Slack이 OpenBot에 기다리라고 요청했어요. {time}에 다시 시도해요.",
@@ -138,9 +138,9 @@ export const messages = {
   "connector.slack.done": "완료",
   "connector.slack.disconnectTitle": "{workspace} 연결을 해제할까요?",
   "connector.slack.disconnectDescription":
-    "OpenBot이 {workspace}에서 더 이상 답하지 않고, 이 컴퓨터에서 Slack 토큰을 삭제해요.",
+    "OpenBot이 {workspace}에서 더 이상 답하지 않고, 이 컴퓨터에서 Slack 토큰을 삭제해요. OpenBot 앱은 Slack에 남아 메시지를 계속 받아요. 다른 OpenBot 서버에서 사용하지 않는다면 Slack에서 앱을 삭제하세요.",
   "connector.slack.disconnectDescriptionHost":
-    "OpenBot이 {workspace}에서 더 이상 답하지 않고, {host}에서 Slack 토큰을 삭제해요.",
+    "OpenBot이 {workspace}에서 더 이상 답하지 않고, {host}에서 Slack 토큰을 삭제해요. OpenBot 앱은 Slack에 남아 메시지를 계속 받아요. 다른 OpenBot 서버에서 사용하지 않는다면 Slack에서 앱을 삭제하세요.",
   "connector.slack.disconnectEffect": "{workspace}의 사람들이 더 이상 @OpenBot으로 내 에이전트에게 연락할 수 없어요.",
   "connector.slack.removeEffectKept": "대화와 Slack 오케스트레이터는 OpenBot에 그대로 남아요.",
   "connector.slack.removeEffectDeleted": "Slack 오케스트레이터와 대화가 OpenBot에서 삭제돼요.",

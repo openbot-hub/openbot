@@ -120,9 +120,9 @@ export const messages = {
   "connector.slack.disconnectWorkspace": "Отсоединить",
   "connector.slack.disconnectAllTitle": "Отключить Slack",
   "connector.slack.disconnectAllSummary":
-    "Все рабочие пространства будут отключены. Связаться с вашими агентами через @OpenBot будет нельзя.",
+    "Все рабочие пространства будут отключены. Связаться с вашими агентами через @OpenBot будет нельзя. Приложение OpenBot останется в Slack и продолжит получать сообщения. Если его не использует другой сервер OpenBot, удалите приложение в Slack.",
   "connector.slack.disconnectAllSummaryOrchestrator":
-    "Все рабочие пространства будут отключены. Оркестратор Slack и его разговоры будут удалены из OpenBot.",
+    "Все рабочие пространства будут отключены. Оркестратор Slack и его разговоры будут удалены из OpenBot. Приложение OpenBot останется в Slack и продолжит получать сообщения. Если его не использует другой сервер OpenBot, удалите приложение в Slack.",
   "connector.slack.missingScopes":
     "У OpenBot нет этих разрешений в Slack: {scopes}. Отключите рабочую область и подключите её снова.",
   "connector.slack.retryAt": "Slack попросил OpenBot подождать. Следующая попытка — {time}.",
@@ -162,9 +162,9 @@ export const messages = {
   "connector.slack.done": "Завершить",
   "connector.slack.disconnectTitle": "Отсоединить {workspace}?",
   "connector.slack.disconnectDescription":
-    "OpenBot перестанет отвечать в {workspace} и сотрёт свой токен Slack на этом компьютере.",
+    "OpenBot перестанет отвечать в {workspace} и сотрёт свой токен Slack на этом компьютере. Приложение OpenBot останется в Slack и продолжит получать сообщения. Если его не использует другой сервер OpenBot, удалите приложение в Slack.",
   "connector.slack.disconnectDescriptionHost":
-    "OpenBot перестанет отвечать в {workspace} и удалит свой токен Slack с {host}.",
+    "OpenBot перестанет отвечать в {workspace} и удалит свой токен Slack с {host}. Приложение OpenBot останется в Slack и продолжит получать сообщения. Если его не использует другой сервер OpenBot, удалите приложение в Slack.",
   "connector.slack.disconnectEffect": "Пользователи {workspace} больше не смогут писать вашим агентам через @OpenBot.",
   "connector.slack.removeEffectKept": "Диалоги и Slack Orchestrator останутся в OpenBot.",
   "connector.slack.removeEffectDeleted": "Оркестратор Slack и его диалоги будут удалены из OpenBot.",

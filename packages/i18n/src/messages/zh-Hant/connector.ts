@@ -99,8 +99,10 @@ export const messages = {
   "connector.slack.disconnectWorkspace": "解除連線",
 
   "connector.slack.disconnectAllTitle": "斷開 Slack",
-  "connector.slack.disconnectAllSummary": "所有工作區都將斷開，其他人無法再透過 @OpenBot 聯絡你的助手。",
-  "connector.slack.disconnectAllSummaryOrchestrator": "所有工作區都將斷開，Slack 排程助手及其對話將從 OpenBot 中刪除。",
+  "connector.slack.disconnectAllSummary":
+    "所有工作區都將斷開，其他人無法再透過 @OpenBot 聯絡你的助手。OpenBot 應用仍留在 Slack 中，並會繼續接收訊息。如果沒有其他 OpenBot 伺服器在使用它，請在 Slack 中移除該應用。",
+  "connector.slack.disconnectAllSummaryOrchestrator":
+    "所有工作區都將斷開，Slack 排程助手及其對話將從 OpenBot 中刪除。OpenBot 應用仍留在 Slack 中，並會繼續接收訊息。如果沒有其他 OpenBot 伺服器在使用它，請在 Slack 中移除該應用。",
   "connector.slack.missingScopes": "OpenBot 在 Slack 中沒有以下權限：{scopes}。請斷開該工作區，然後重新連線。",
   "connector.slack.retryAt": "Slack 要求 OpenBot 等待。它將在 {time}重試。",
   "connector.slack.reconnect": "重新接入",
@@ -136,8 +138,10 @@ export const messages = {
   "connector.slack.doneDescription": "在任意公開頻道提及 @OpenBot，或給它發私信。",
   "connector.slack.done": "好了",
   "connector.slack.disconnectTitle": "要解除與 {workspace} 的連線嗎？",
-  "connector.slack.disconnectDescription": "OpenBot 將停止在 {workspace} 中回答，並從這台電腦上移除其 Slack 令牌。",
-  "connector.slack.disconnectDescriptionHost": "OpenBot 將停止在 {workspace} 中回答，並從 {host} 上移除其 Slack 令牌。",
+  "connector.slack.disconnectDescription":
+    "OpenBot 將停止在 {workspace} 中回答，並從這台電腦上移除其 Slack 令牌。OpenBot 應用仍留在 Slack 中，並會繼續接收訊息。如果沒有其他 OpenBot 伺服器在使用它，請在 Slack 中移除該應用。",
+  "connector.slack.disconnectDescriptionHost":
+    "OpenBot 將停止在 {workspace} 中回答，並從 {host} 上移除其 Slack 令牌。OpenBot 應用仍留在 Slack 中，並會繼續接收訊息。如果沒有其他 OpenBot 伺服器在使用它，請在 Slack 中移除該應用。",
   "connector.slack.disconnectEffect": "{workspace} 裡的人不能再透過 @OpenBot 找到你的助手。",
   "connector.slack.removeEffectKept": "對話和 Slack 排程助手仍保留在 OpenBot 裡。",
   "connector.slack.removeEffectDeleted": "Slack 排程助手及其對話會從 OpenBot 中刪除。",

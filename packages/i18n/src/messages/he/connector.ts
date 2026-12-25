@@ -107,9 +107,10 @@ export const messages = {
   "connector.slack.workspaceDescription": "אפשר לתייג את @OpenBot או לשלוח לו הודעה ישירה.",
   "connector.slack.disconnectWorkspace": "ניתוק",
   "connector.slack.disconnectAllTitle": "ניתוק Slack",
-  "connector.slack.disconnectAllSummary": "כל סביבות העבודה מתנתקות. אי אפשר עוד להגיע לסוכנים שלך דרך @OpenBot.",
+  "connector.slack.disconnectAllSummary":
+    "כל סביבות העבודה מתנתקות. אי אפשר עוד להגיע לסוכנים שלך דרך @OpenBot. אפליקציית OpenBot נשארת ב-Slack וממשיכה לקבל הודעות. אם אין שרת OpenBot אחר שמשתמש בה, יש להסיר את האפליקציה ב-Slack.",
   "connector.slack.disconnectAllSummaryOrchestrator":
-    "כל סביבות העבודה מתנתקות. מתזמר Slack והשיחות שלו נמחקים מ-OpenBot.",
+    "כל סביבות העבודה מתנתקות. מתזמר Slack והשיחות שלו נמחקים מ-OpenBot. אפליקציית OpenBot נשארת ב-Slack וממשיכה לקבל הודעות. אם אין שרת OpenBot אחר שמשתמש בה, יש להסיר את האפליקציה ב-Slack.",
   "connector.slack.missingScopes":
     "אין ל-OpenBot את ההרשאות האלה ב-Slack: {scopes}. יש לנתק את סביבת העבודה ולחבר אותה שוב.",
   "connector.slack.retryAt": "Slack ביקש מ-OpenBot להמתין. הוא ינסה שוב ב-{time}.",
@@ -147,8 +148,10 @@ export const messages = {
   "connector.slack.doneDescription": "אפשר לתייג את @OpenBot בכל ערוץ ציבורי או לשלוח לו הודעה ישירה.",
   "connector.slack.done": "סיום",
   "connector.slack.disconnectTitle": "לנתק את {workspace}?",
-  "connector.slack.disconnectDescription": "OpenBot מפסיק לענות ב-{workspace} ומסיר את אסימון Slack שלו מהמחשב הזה.",
-  "connector.slack.disconnectDescriptionHost": "OpenBot מפסיק לענות ב-{workspace} ומסיר את אסימון Slack שלו מ-{host}.",
+  "connector.slack.disconnectDescription":
+    "OpenBot מפסיק לענות ב-{workspace} ומסיר את אסימון Slack שלו מהמחשב הזה. אפליקציית OpenBot נשארת ב-Slack וממשיכה לקבל הודעות. אם אין שרת OpenBot אחר שמשתמש בה, יש להסיר את האפליקציה ב-Slack.",
+  "connector.slack.disconnectDescriptionHost":
+    "OpenBot מפסיק לענות ב-{workspace} ומסיר את אסימון Slack שלו מ-{host}. אפליקציית OpenBot נשארת ב-Slack וממשיכה לקבל הודעות. אם אין שרת OpenBot אחר שמשתמש בה, יש להסיר את האפליקציה ב-Slack.",
   "connector.slack.disconnectEffect": "אנשים ב-{workspace} לא יוכלו עוד להגיע לסוכנים שלך דרך @OpenBot.",
   "connector.slack.removeEffectKept": "השיחות ומתזמר Slack נשארים ב-OpenBot.",
   "connector.slack.removeEffectDeleted": "מתזמר Slack והשיחות שלו נמחקים מ-OpenBot.",

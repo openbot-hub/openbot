@@ -987,7 +987,7 @@ export const messages = {
     "OpenBot 會自動加入每個公開頻道，包括之後新建的。私密頻道需要邀請它：/invite @OpenBot。",
   "mobile.server.connectors.slack.disconnectTitle": "要斷開 {workspace} 嗎？",
   "mobile.server.connectors.slack.disconnectBody":
-    "OpenBot 將不再在 {workspace} 中回答，並從 {host} 移除其 Slack 令牌。",
+    "OpenBot 將不再在 {workspace} 中回答，並從 {host} 移除其 Slack 令牌。OpenBot 應用仍留在 Slack 中，並會繼續接收訊息。如果沒有其他 OpenBot 伺服器在使用它，請在 Slack 中移除該應用。",
   "mobile.server.connectors.slack.disconnectKept": "OpenBot 中的對話和 Slack 排程助手不會被刪除。",
   "mobile.server.connectors.slack.disconnectDeleted": "Slack 排程助手及其對話會從 OpenBot 中刪除。",
   "mobile.server.connectors.slack.agentPromptTitle": "要新增 Slack 排程助手嗎？",

@@ -1217,7 +1217,7 @@ export const messages = {
     "OpenBot מצטרף בעצמו לכל ערוץ ציבורי, ולכל ערוץ חדש. לערוץ פרטי יש להזמין אותו: /invite @OpenBot.",
   "mobile.server.connectors.slack.disconnectTitle": "לנתק את {workspace}?",
   "mobile.server.connectors.slack.disconnectBody":
-    "OpenBot מפסיק לענות ב-{workspace} ומסיר את אסימון Slack שלו מ-{host}.",
+    "OpenBot מפסיק לענות ב-{workspace} ומסיר את אסימון Slack שלו מ-{host}. אפליקציית OpenBot נשארת ב-Slack וממשיכה לקבל הודעות. אם אין שרת OpenBot אחר שמשתמש בה, יש להסיר את האפליקציה ב-Slack.",
   "mobile.server.connectors.slack.disconnectKept": "השיחות ו-Slack Orchestrator נשארים ב-OpenBot.",
   "mobile.server.connectors.slack.disconnectDeleted": "Slack Orchestrator והשיחות שלו נמחקים מ-OpenBot.",
   "mobile.server.connectors.slack.agentPromptTitle": "להוסיף את Slack Orchestrator?",

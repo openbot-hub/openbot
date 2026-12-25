@@ -1011,7 +1011,7 @@ export const messages = {
     "OpenBot은 모든 공개 채널과 새로 생기는 채널에 자동으로 참여해요. 비공개 채널에는 /invite @OpenBot으로 초대하세요.",
   "mobile.server.connectors.slack.disconnectTitle": "{workspace} 연결을 해제할까요?",
   "mobile.server.connectors.slack.disconnectBody":
-    "OpenBot이 {workspace}에서 답변을 중지하고 {host}에서 Slack 토큰을 삭제해요.",
+    "OpenBot이 {workspace}에서 답변을 중지하고 {host}에서 Slack 토큰을 삭제해요. OpenBot 앱은 Slack에 남아 메시지를 계속 받아요. 다른 OpenBot 서버에서 사용하지 않는다면 Slack에서 앱을 삭제하세요.",
   "mobile.server.connectors.slack.disconnectKept": "대화와 Slack Orchestrator는 OpenBot에 그대로 남아 있어요.",
   "mobile.server.connectors.slack.disconnectDeleted": "Slack Orchestrator와 해당 대화가 OpenBot에서 삭제돼요.",
   "mobile.server.connectors.slack.agentPromptTitle": "Slack Orchestrator를 추가할까요?",

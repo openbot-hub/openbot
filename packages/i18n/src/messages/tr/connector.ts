@@ -112,9 +112,9 @@ export const messages = {
   "connector.slack.disconnectWorkspace": "Bağlantıyı kes",
   "connector.slack.disconnectAllTitle": "Slack bağlantısını kes",
   "connector.slack.disconnectAllSummary":
-    "Tüm çalışma alanlarının bağlantısı kesilir. Kimse ajanlarınıza artık @OpenBot üzerinden ulaşamaz.",
+    "Tüm çalışma alanlarının bağlantısı kesilir. Kimse ajanlarınıza artık @OpenBot üzerinden ulaşamaz. OpenBot uygulaması Slack'te kalır ve mesaj almaya devam eder. Başka bir OpenBot sunucusu kullanmıyorsa uygulamayı Slack'ten kaldırın.",
   "connector.slack.disconnectAllSummaryOrchestrator":
-    "Tüm çalışma alanlarının bağlantısı kesilir. Slack Düzenleyicisi ve sohbetleri OpenBot'tan silinir.",
+    "Tüm çalışma alanlarının bağlantısı kesilir. Slack Düzenleyicisi ve sohbetleri OpenBot'tan silinir. OpenBot uygulaması Slack'te kalır ve mesaj almaya devam eder. Başka bir OpenBot sunucusu kullanmıyorsa uygulamayı Slack'ten kaldırın.",
   "connector.slack.missingScopes":
     "OpenBot'un Slack'te şu izinleri yok: {scopes}. Çalışma alanının bağlantısını kesin, sonra yeniden bağlayın.",
   "connector.slack.retryAt": "Slack, OpenBot'tan beklemesini istedi. {time} saatinde yeniden dener.",
@@ -155,9 +155,9 @@ export const messages = {
   "connector.slack.done": "Tamam",
   "connector.slack.disconnectTitle": "{workspace} bağlantısı koparılsın mı?",
   "connector.slack.disconnectDescription":
-    "OpenBot, {workspace} içinde yanıt vermeyi bırakır ve Slack belirtecini bu bilgisayardan kaldırır.",
+    "OpenBot, {workspace} içinde yanıt vermeyi bırakır ve Slack belirtecini bu bilgisayardan kaldırır. OpenBot uygulaması Slack'te kalır ve mesaj almaya devam eder. Başka bir OpenBot sunucusu kullanmıyorsa uygulamayı Slack'ten kaldırın.",
   "connector.slack.disconnectDescriptionHost":
-    "OpenBot {workspace} içinde yanıt vermeyi durdurur ve Slack belirtecini {host} sunucusundan kaldırır.",
+    "OpenBot {workspace} içinde yanıt vermeyi durdurur ve Slack belirtecini {host} sunucusundan kaldırır. OpenBot uygulaması Slack'te kalır ve mesaj almaya devam eder. Başka bir OpenBot sunucusu kullanmıyorsa uygulamayı Slack'ten kaldırın.",
   "connector.slack.disconnectEffect": "{workspace} içindeki kişiler artık @OpenBot üzerinden ajanlarınıza ulaşamaz.",
   "connector.slack.removeEffectKept": "Konuşmalar ve Slack Orchestrator OpenBot'ta kalır.",
   "connector.slack.removeEffectDeleted": "Slack Düzenleyicisi ve konuşmaları OpenBot'tan silinir.",

@@ -1298,7 +1298,7 @@ export const messages = {
     "OpenBot otomatis bergabung ke semua saluran publik, termasuk yang baru. Untuk saluran pribadi, undang dengan /invite @OpenBot.",
   "mobile.server.connectors.slack.disconnectTitle": "Putuskan koneksi {workspace}?",
   "mobile.server.connectors.slack.disconnectBody":
-    "OpenBot berhenti membalas di {workspace} dan menghapus token Slack dari {host}.",
+    "OpenBot berhenti membalas di {workspace} dan menghapus token Slack dari {host}. Aplikasi OpenBot tetap ada di Slack dan masih menerima pesan. Jika tidak ada server OpenBot lain yang memakainya, hapus aplikasi itu di Slack.",
   "mobile.server.connectors.slack.disconnectKept": "Percakapan dan Slack Orchestrator tetap ada di OpenBot.",
   "mobile.server.connectors.slack.disconnectDeleted": "Slack Orchestrator dan percakapannya dihapus dari OpenBot.",
   "mobile.server.connectors.slack.agentPromptTitle": "Tambahkan Slack Orchestrator?",
