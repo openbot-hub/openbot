@@ -900,11 +900,11 @@ export const messages = {
   "settings.voice.language.modelLanguages":
     "Konuştuğunuz dil. Bu model yalnızca bu dilleri bilir ve dili kendisi bulmaz.",
   "settings.voice.language.parakeetChoose":
-    "Parakeet konuşulan dili kendisi bulur. Yanlış dilde yazarsa dilinizi buradan seçin. Dikte bundan sonra Whisper large-v3 turbo ({size}) kullanır ve metin yalnızca durduktan sonra görünür.",
+    "Parakeet konuşulan dili kendisi bulur. Yanlış dilde yazarsa dilinizi buradan seçin. İngilizce, Parakeet Unified EN ({englishSize}) kullanır. Diğer diller, metni yalnızca durduktan sonra gösteren Whisper large-v3 turbo ({size}) kullanır.",
   "settings.voice.language.englishOnly":
     "Bark yalnızca İngilizceyi tanır. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
-  "settings.voice.language.parakeetUnifiedEnglishOnly":
-    "Parakeet Unified yalnızca İngilizceyi tanır. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
+  "settings.voice.language.parakeetEnglish":
+    "Parakeet Unified yalnızca İngilizceyi tanır. Otomatik seçenek Parakeet TDT ({automaticSize}) kullanır. Diğer diller, metni yalnızca durduktan sonra gösteren Whisper large-v3 turbo ({size}) kullanır.",
   "settings.voice.language.automatic": "Otomatik",
   "settings.voice.pause.title": "Göndermeden önce duraklama",
   "settings.voice.pause.description":

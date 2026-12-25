@@ -28,8 +28,8 @@ never starts a sign-in and never asks for a code.
 | `/merge-as <account>` | Use this account. Necessary with more than one second account, or to use a second account when another person opened the pull request. |
 | `/merge-as logout [<account>]` | Do only "Sign out" below. |
 
-This skill never merges and never opens a pull request by itself. The user asks
-for that after it.
+This skill never merges, and never opens a pull request or an issue by itself. The
+user asks for that after it.
 
 `/as` is a short name for this skill (`.agents/skills/as/`). No other skill
 knows about this one, and all its rules are in this file. To remove it, a person
@@ -198,6 +198,65 @@ account to its commands.
 6. Do not turn on auto-merge, also when a different skill says so, such as
    `/ship`. GitHub would merge before the approval. Wait for the checks, then
    obey "Approve and merge".
+7. Create an issue only as "Create an issue" says.
+
+## Create an issue
+
+Obey this section for each new issue in this thread, also when a different skill
+creates it, and also after the merge. After the merge, use the `<account>` of the
+merge report. When it is not in the context, ask the user.
+
+Create an issue only when the user asked for it. When you find a problem that is
+not part of the task, show the title and a short summary, and wait for the answer.
+GitHub cannot change the author of an issue later.
+
+1. Do item 2 of "Use the account". When it fails, stop. Do not create the issue
+   with `<default>` in its place, and do not use a different tool than `gh`: it can
+   use `<default>`.
+2. Do not create a public issue for a vulnerability. Tell the user to obey
+   `SECURITY.md`.
+3. Read "Before opening an issue" in `CONTRIBUTING.md`, and search the open and
+   closed issues:
+   `gh issue list --repo openbot-hub/openbot --state all --search "<words>"`. When
+   one has the same problem, give the user its link and stop.
+4. Select the form and read it with `git show origin/main:<form>`:
+
+| Problem | `<form>` |
+| --- | --- |
+| A bug in the desktop app, the web client or a server | `.github/ISSUE_TEMPLATE/bug_report.yml` |
+| A bug in the iPhone or Android app | `.github/ISSUE_TEMPLATE/mobile_bug_report.yml` |
+| A new feature, or a change to how a feature works | `.github/ISSUE_TEMPLATE/feature_request.yml` |
+
+5. Write the body to a new temporary file outside the repository, in the format of
+   GitHub forms:
+   - For each field, but not `markdown`, write `### <label>`, an empty line and the
+     answer. Use the exact label and the sequence of the form.
+   - For a dropdown, use the exact text of an option.
+   - For checkboxes, write `- [x] <option>` only when it is true.
+   - For a field with `render: <language>`, put the answer in a fenced code block
+     with that language.
+   - For an optional field with no answer, write only `_No response_`.
+
+   Do not guess an answer. When a required answer is missing, or a required
+   checkbox is not true, ask the user.
+6. Remove secrets, private paths, conversation contents and personal data from the
+   title and the body.
+7. Create the issue. The title starts with the `title` of the form, and `<labels>`
+   are the `labels` of the form with a comma between them. Do not add `approved`:
+   a maintainer does that.
+
+```
+<use-account> gh issue create --repo openbot-hub/openbot --title "<title>" \
+  --label "<labels>" --body-file <file>
+```
+
+   When the command gives an error, search for the issue before you try again:
+   GitHub can create it and still give an error.
+8. `gh issue view <number> --repo openbot-hub/openbot --json url,author,labels` must
+   show `<account>` and the labels. Report the link and the author. Delete the
+   temporary file.
+9. For a feature request, do not write code for it until a maintainer adds the
+   `approved` label.
 
 ## Approve and merge
 
@@ -295,5 +354,6 @@ Then state:
   approval;
 - that the account approves immediately before the merge, when the user asks for
   the merge in this thread. A merge by hand on GitHub gets no approval;
+- that the account also creates the issues that the user asks for in this thread;
 - that the account stays in use for this branch in this thread. In a new thread,
   the user runs `/merge-as` again.

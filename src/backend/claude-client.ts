@@ -80,7 +80,9 @@ import {
 import { unlistedClaudeOpus } from "./agent/provider-models";
 import { ROUTINE_NO_UPDATE_TOOL } from "./agent/routine-quiet-runs";
 import {
+  claudeTaskSubagentId,
   endSubagentTurn,
+  endsEarlierRun,
   foldClaudeSubagentCall,
   foldClaudeSubagentMessage,
   foldClaudeSubagentResult,
@@ -120,6 +122,7 @@ import {
   CLAUDE_NO_RESPONSE_TEXT,
   type ClaudeHistoryOptions,
   claudeHistoryReader,
+  claudeSubagentLaunch,
   claudeTaskTurnId,
   claudeTranscriptFile,
   claudeTranscriptParent,
@@ -939,7 +942,8 @@ function endedBackgroundTaskReport(
   message: ClaudeStreamMessage,
   taskId: string,
 ): string | null {
-  if (subagentFor(subagents, message.tool_use_id ?? subagents.aliases.get(taskId))) return null;
+  const subagent = subagentFor(subagents, claudeTaskSubagentId(subagents, { ...message, task_id: taskId }));
+  if (subagent && !subagents.resumed.has(subagent.id)) return null;
   const status = isString(message.status) ? message.status : "ended";
   const summary = isString(message.summary) ? message.summary.trim() : "";
   const output = isString(message.output_file) ? ` Its output is saved in ${message.output_file}.` : "";
@@ -992,6 +996,7 @@ interface ClaudeStreamMessage {
   parent_task_id?: unknown;
   owned_by_subagent?: unknown;
   run_id?: unknown;
+  task_type?: unknown;
   command_uuid?: unknown;
   state?: unknown;
   user_message_uuid?: string;
@@ -4277,7 +4282,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         }
         const origin = startedTaskOrigin(runtime.taskTurns, message, turn);
         if (origin !== undefined) runtime.taskTurns.set(message.task_id, origin);
-      } else if (message.subtype === "task_notification") {
+        yield* this.#findSubagentLaunch(runtime, message, message.task_id);
+      } else if (message.subtype === "task_notification" && !endsEarlierRun(runtime.subagents, { ...message })) {
         const owner = runtime.taskTurns.get(message.task_id);
         runtime.taskTurns.delete(message.task_id);
         if (owner !== SUBAGENT_OWNED_TASK) this.#noteEndedTask(runtime, message, message.task_id, owner ?? null);
@@ -4883,11 +4889,43 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
+  readonly #findSubagentLaunch = Effect.fn("ClaudeAgentClient.findSubagentLaunch")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+    message: ClaudeStreamMessage,
+    taskId: string,
+  ): Effect.fn.Return<void> {
+    const { launches, turnOf } = runtime.subagents;
+    const toolUseId = message.tool_use_id;
+    if (message.task_type !== "local_agent" || message.owned_by_subagent === true || !isString(toolUseId)) return;
+    if (launches.has(taskId) || turnOf.has(toolUseId)) return;
+    const launch = yield* claudeSubagentLaunch(runtime.id, runtime.config.cwd, taskId, this.#historyOptions).pipe(
+      Effect.tap((found) =>
+        Effect.sync(() => {
+          if (found === null)
+            queryLogger.warn("Could not find which subagent Claude resumed.", { threadId: runtime.id, taskId });
+        }),
+      ),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          queryLogger.warn("Could not read which subagent Claude resumed.", { error: error.cause });
+          return null;
+        }),
+      ),
+    );
+    if (launch !== null && launch !== toolUseId) launches.set(taskId, launch);
+  });
+
   #emitSubagents(runtime: ThreadRuntime, change: SubagentChange | null): void {
     if (!change) return;
     this.emit("notification", {
       method: SUBAGENTS_UPDATED_METHOD,
-      params: { threadId: runtime.id, turnId: change.turnId, subagents: change.subagents },
+      params: {
+        threadId: runtime.id,
+        ...(change.detached ? {} : { turnId: change.turnId }),
+        subagents: change.subagents,
+        ...(change.resumed.length > 0 ? { resumed: change.resumed } : {}),
+      },
     });
   }
 
