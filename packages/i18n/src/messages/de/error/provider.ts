@@ -224,6 +224,8 @@ export const messages = {
     "{provider} hat diesen Chat nicht rechtzeitig geöffnet, daher ist diese Nachricht nicht gestartet. Öffne auf dem Computer, auf dem OpenBot läuft, Anbieter, wähle {provider} und klicke auf Neu starten. Versuche es dann erneut.",
   "error.provider.acpSessionOpenTimedOut":
     "{provider} hat diesen Chat nicht rechtzeitig geöffnet, daher ist diese Nachricht nicht gestartet. Sende die Nachricht erneut.",
+  "error.provider.acpBackgroundUnread":
+    "OpenBot konnte keine neuen Ergebnisse der Hintergrundarbeit von {provider} abrufen. Frag den Agenten nach dem Ergebnis.",
   "error.provider.serviceUnreachable":
     "{provider} kann keine Verbindung zu seinem Dienst herstellen. Prüfe deine Internetverbindung. OpenBot versucht es erneut.",
   "error.provider.serviceUnreachableRefresh":

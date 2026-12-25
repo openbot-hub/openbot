@@ -188,6 +188,7 @@ export const messages = {
   "error.provider.sessionResumeTimedOut":
     "{provider} 未能及時開啟此對話，因此此訊息沒有開始。請在執行 OpenBot 的電腦上開啟供應商，選擇 {provider}，點選重新啟動，然後重試。",
   "error.provider.acpSessionOpenTimedOut": "{provider} 未能及時開啟此對話，因此此訊息沒有開始。請重新發送此訊息。",
+  "error.provider.acpBackgroundUnread": "OpenBot 無法從 {provider} 取得背景任務的新結果。請向智慧體詢問結果。",
   "error.provider.serviceUnreachable": "{provider} 無法連線到其服務。請檢查網路連線。OpenBot 將重試。",
   "error.provider.serviceUnreachableRefresh": "{provider} 無法連線到其服務。請檢查網路連線，然後重新整理供應商。",
   "error.provider.serviceUnreachableTryAgain": "{provider} 無法連線到其服務。請檢查網路連線，然後重試。",

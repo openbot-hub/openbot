@@ -219,6 +219,8 @@ export const messages = {
     "{provider} tidak membuka obrolan ini tepat waktu sehingga pesan ini belum diproses. Di komputer yang menjalankan OpenBot, buka Penyedia, pilih {provider}, lalu klik Mulai ulang. Setelah itu, coba lagi.",
   "error.provider.acpSessionOpenTimedOut":
     "{provider} tidak membuka obrolan ini tepat waktu sehingga pesan ini belum diproses. Kirim ulang pesan.",
+  "error.provider.acpBackgroundUnread":
+    "OpenBot tidak dapat mengambil hasil baru pekerjaan latar belakang dari {provider}. Minta hasilnya kepada agen.",
   "error.provider.serviceUnreachable":
     "{provider} tidak dapat terhubung ke layanannya. Periksa koneksi internet Anda. OpenBot akan mencoba lagi.",
   "error.provider.serviceUnreachableRefresh":

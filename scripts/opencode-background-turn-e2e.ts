@@ -16,6 +16,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-background-
 const WAIT_MS = 60_000;
 const HELD_READ_MS = 1_000;
 const HELD_STALL_MS = 3_000;
+const FAILED_READS_MS = 5_000;
 const OWN_COMMAND_MS = HELD_STALL_MS * 3;
 
 interface Event {
@@ -38,6 +39,7 @@ interface Report {
   passed: boolean;
   events: Record<string, Event[]>;
   heldRead: { reply: string; elapsedMs: number } | null;
+  failedReads: { once: string[]; always: string[] } | null;
   heldReopen: { failure: string; elapsedMs: number } | null;
   ownCommands: Record<string, { status: string | null; lastText: string | null }> | null;
 }
@@ -45,7 +47,14 @@ interface Report {
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-background-turn-e2e-"));
 const release = join(root, "release");
 const log = join(root, "fake.jsonl");
-const report: Report = { passed: false, events: {}, heldRead: null, heldReopen: null, ownCommands: null };
+const report: Report = {
+  passed: false,
+  events: {},
+  heldRead: null,
+  failedReads: null,
+  heldReopen: null,
+  ownCommands: null,
+};
 const clients: AgentClient[] = [];
 
 function record(client: AgentClient, thread: string) {
@@ -253,6 +262,63 @@ async function polledJob(workspace: string): Promise<void> {
   );
 }
 
+async function failedReads(workspace: string): Promise<void> {
+  const open = async (refusals: number) => {
+    const name = `failed-reads-${refusals}`;
+    const executable = join(root, name, "bin", "opencode");
+    const refusedLog = join(root, `${name}.jsonl`);
+    await installFakeAgent(executable, "opencode-background-turn", {
+      FAKE_LOG: refusedLog,
+      FAKE_RELEASE: release,
+      FAKE_FAIL_LOADS: String(refusals),
+    });
+    const client = new AcpAgentClient({ executable, version: "2.2.0", source: "managed" }, 10_000, {
+      provider: "opencode",
+      flavor: OPENCODE_ACP_FLAVOR,
+      argv: ["acp"],
+      env: {},
+      signInMessage: "Sign in to the fake agent.",
+      turnStallMs: FAILED_READS_MS,
+    });
+    clients.push(client);
+    const shown: string[] = [];
+    client.on("diagnostic", (message) => shown.push(message));
+    client.on("notification", (notification) => {
+      if (notification.method === "warning") shown.push(getString(notification.params, "message") ?? "");
+    });
+    client.start();
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text: "background" })).status, "completed");
+    return { thread, events, shown, log: refusedLog };
+  };
+  const [once, always] = await Promise.all([open(1), open(Number.MAX_SAFE_INTEGER)]);
+  report.failedReads = { once: once.shown, always: always.shown };
+  await writeFile(join(release, once.thread), "");
+  const own = await once.events.until("the turn after a refused read", (event) => event.unprompted);
+  await once.events.until("its end", (event) => event.method === "turn/completed" && event.turnId === own.turnId);
+  assert.ok((await entriesOf(once.log, once.thread)).includes("load-refused"), "The first read fails.");
+  assert.ok(
+    once.events.items(own.turnId ?? "").some((item) => item?.text === "The background task finished: DONE."),
+    "The answer shows after a read that failed one time.",
+  );
+  assert.deepEqual(once.shown, [], "A read that works on the next try shows no error.");
+  await always.events.until("the message about the failed reads", (event) => event.method === "warning");
+  const refusedReads = async () =>
+    (await entriesOf(always.log, always.thread)).filter((event) => event === "load-refused").length;
+  const before = await refusedReads();
+  const deadline = Date.now() + WAIT_MS;
+  while ((await refusedReads()) < before + 3) {
+    if (Date.now() > deadline) throw new Error("OpenBot did not read the session again after the message.");
+    await new Promise((next) => setTimeout(next, 200));
+  }
+  assert.deepEqual(
+    always.shown,
+    [sourceText("error.provider.acpBackgroundUnread", { provider: "OpenCode" })],
+    "Reads that keep failing show one plain message, and OpenBot still tries again.",
+  );
+}
+
 async function subagentAnswers(workspace: string): Promise<void> {
   const executable = join(root, "subagent-answers", "bin", "opencode");
   await installFakeAgent(executable, "opencode-background-turn", {
@@ -368,6 +434,7 @@ try {
     sentTurns(workspace, "2.6.7"),
     sentTurns(workspace, "2.4.0"),
     polledJob(workspace),
+    failedReads(workspace),
     ownCommands(workspace),
     subagentAnswers(workspace),
   ]);

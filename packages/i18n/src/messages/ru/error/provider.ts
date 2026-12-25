@@ -214,6 +214,8 @@ export const messages = {
     "{provider} не открыл этот чат вовремя, поэтому это сообщение не началось. На компьютере, где работает OpenBot, откройте «Провайдеры», выберите {provider} и нажмите «Перезапустить». Затем попробуйте ещё раз.",
   "error.provider.acpSessionOpenTimedOut":
     "{provider} не открыл этот чат вовремя, поэтому это сообщение не началось. Отправьте сообщение ещё раз.",
+  "error.provider.acpBackgroundUnread":
+    "OpenBot не удалось получить новые результаты фоновой работы от {provider}. Спросите результат у агента.",
   "error.provider.serviceUnreachable":
     "{provider} не может подключиться к своему сервису. Проверьте подключение к интернету. OpenBot повторит попытку.",
   "error.provider.serviceUnreachableRefresh":

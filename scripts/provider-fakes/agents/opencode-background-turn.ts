@@ -11,6 +11,7 @@ const SENDS_OWN_TURNS = process.env.FAKE_SENDS_OWN_TURNS === "1";
 const OWN_TURN_MS = 3_000;
 const OWN_COMMAND_MS = Number(process.env.FAKE_OWN_COMMAND_MS ?? OWN_TURN_MS);
 const HANG_LOAD = process.env.FAKE_HANG_LOAD === "1";
+const FAIL_LOADS = Number(process.env.FAKE_FAIL_LOADS ?? 0);
 const HANG_RESUME = process.env.FAKE_HANG_RESUME === "1";
 const HOLD_NEW = process.env.FAKE_HOLD_NEW ?? "";
 const FAILURE = process.env.FAKE_OPENCODE_FAILURE ?? "";
@@ -199,6 +200,7 @@ function advance(session: Session): void {
 }
 
 let count = 0;
+let failedLoads = 0;
 serveFakeAcpAgent({
   initialize: (request, peer) =>
     peer.reply(request, {
@@ -280,6 +282,11 @@ serveFakeAcpAgent({
     if (!session) {
       peer.fail(request, { code: -32002, message: "Resource not found" });
       return;
+    }
+    if (failedLoads < FAIL_LOADS) {
+      failedLoads += 1;
+      logEntry({ event: "load-refused", session: session.id });
+      return peer.fail(request, { ...internalError, data: { details: "database is locked" } });
     }
     if (HANG_LOAD) {
       logEntry({ event: "load-held", session: session.id });

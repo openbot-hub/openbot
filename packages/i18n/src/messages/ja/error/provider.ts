@@ -226,6 +226,8 @@ export const messages = {
     "{provider} が時間内にこのチャットを開けなかったため、このメッセージは開始されませんでした。OpenBot を実行しているコンピューターでプロバイダーを開き、{provider} を選択して再起動をクリックしてください。その後、もう一度お試しください。",
   "error.provider.acpSessionOpenTimedOut":
     "{provider} が時間内にこのチャットを開けなかったため、このメッセージは開始されませんでした。メッセージをもう一度送信してください。",
+  "error.provider.acpBackgroundUnread":
+    "OpenBot は {provider} からバックグラウンド作業の新しい結果を取得できませんでした。エージェントに結果を尋ねてください。",
   "error.provider.serviceUnreachable":
     "{provider} がサービスに接続できません。インターネット接続を確認してください。OpenBot が再試行します。",
   "error.provider.serviceUnreachableRefresh":

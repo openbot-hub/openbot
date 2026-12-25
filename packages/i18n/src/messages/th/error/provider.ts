@@ -189,6 +189,7 @@ export const messages = {
   "error.provider.sessionResumeTimedOut":
     "{provider} ไม่ได้เปิดแชทนี้ภายในเวลาที่กำหนด ข้อความนี้จึงไม่ได้เริ่ม บนคอมพิวเตอร์ที่รัน OpenBot ให้เปิด “ผู้ให้บริการ” เลือก {provider} แล้วคลิก “รีสตาร์ต” จากนั้นลองอีกครั้ง",
   "error.provider.acpSessionOpenTimedOut": "{provider} ไม่ได้เปิดแชทนี้ภายในเวลาที่กำหนด ข้อความนี้จึงไม่ได้เริ่ม ส่งข้อความอีกครั้ง",
+  "error.provider.acpBackgroundUnread": "OpenBot รับผลลัพธ์ใหม่ของงานเบื้องหลังจาก {provider} ไม่ได้ ขอผลลัพธ์จากเอเจนต์",
   "error.provider.serviceUnreachable":
     "{provider} เชื่อมต่อบริการของตัวเองไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต OpenBot จะลองอีกครั้ง",
   "error.provider.serviceUnreachableRefresh":

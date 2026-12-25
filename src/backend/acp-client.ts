@@ -359,6 +359,7 @@ const ACP_REPEAT_CLOSE_MS = 5_000;
 const ACP_REPEAT_REOPEN_MS = 45_000;
 
 const ACP_BACKGROUND_POLL_MS = 2_000;
+const ACP_BACKGROUND_READ_FAILURE_MS = 60_000;
 
 const ACP_BACKGROUND_WATCH_MS = 30 * 60_000;
 
@@ -6973,6 +6974,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     thread: AcpThread,
   ) {
     const stallLimit = this.options.turnStallMs ?? ACP_TURN_STALL_MS;
+    const readFailureLimit = Math.min(stallLimit, ACP_BACKGROUND_READ_FAILURE_MS);
+    let readsFailSince: number | null = null;
+    let readFailureShown = false;
     while (
       this.#threads.get(thread.id) === thread &&
       (Date.now() < thread.backgroundUntil ||
@@ -6982,23 +6986,37 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       yield* Effect.sleep(ACP_BACKGROUND_POLL_MS);
       if (this.#threads.get(thread.id) !== thread) break;
       const active = thread.activeTurn;
-      if ((active && (!active.unprompted || active.stopped)) || this.#openingTurns.has(thread.id)) continue;
-      const updatedAt =
-        thread.backgroundTurnsLive || this.#backgroundSubagentRuns(thread)
-          ? null
-          : yield* this.#sessionUpdatedAt(thread).pipe(Effect.orElseSucceed(() => null));
+      if ((active && (!active.unprompted || active.stopped)) || this.#openingTurns.has(thread.id)) {
+        readsFailSince = null;
+        continue;
+      }
+      const skipsRead = thread.backgroundTurnsLive || this.#backgroundSubagentRuns(thread);
+      if (skipsRead) readsFailSince = null;
+      const updatedAt = skipsRead ? null : yield* this.#sessionUpdatedAt(thread).pipe(Effect.orElseSucceed(() => null));
       if (updatedAt !== null && updatedAt !== thread.backgroundUpdatedAt) {
-        const replayed = yield* this.#replayBackground(thread).pipe(
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              this.emit("diagnostic", this.#redact(`ACP background replay failed: ${failureText(error)}`));
-              return false;
-            }),
-          ),
-        );
-        if (replayed) {
+        const readStartedAt = Date.now();
+        const read = yield* Effect.result(this.#replayBackground(thread));
+        if (Result.isFailure(read)) {
+          readsFailSince ??= readStartedAt;
+          logger.warn("OpenBot could not read the background work of a session. It tries again.", {
+            provider: this.provider,
+            reason: this.#redact(failureText(read.failure.cause)),
+          });
+        }
+        if (Result.isSuccess(read) && read.success) {
+          readsFailSince = null;
           thread.backgroundUpdatedAt = updatedAt;
           thread.backgroundUntil = Math.max(thread.backgroundUntil, Date.now() + ACP_BACKGROUND_WATCH_MS);
+        } else if (!readFailureShown && readsFailSince !== null && Date.now() - readsFailSince >= readFailureLimit) {
+          readFailureShown = true;
+          this.emit("notification", {
+            method: "warning",
+            params: {
+              threadId: thread.id,
+              turnId: null,
+              message: sourceText("error.provider.acpBackgroundUnread", { provider: this.#label }),
+            },
+          });
         }
       }
       const turn = thread.activeTurn;

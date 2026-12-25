@@ -216,6 +216,8 @@ export const messages = {
     "{provider} opende deze chat niet op tijd, dus dit bericht is niet begonnen. Open op de computer waarop OpenBot draait Aanbieders, kies {provider} en klik op Herstarten. Probeer het daarna opnieuw.",
   "error.provider.acpSessionOpenTimedOut":
     "{provider} opende deze chat niet op tijd, dus dit bericht is niet begonnen. Stuur het bericht opnieuw.",
+  "error.provider.acpBackgroundUnread":
+    "OpenBot kon geen nieuwe resultaten van het achtergrondwerk van {provider} ophalen. Vraag de agent om het resultaat.",
   "error.provider.serviceUnreachable":
     "{provider} kan geen verbinding maken met zijn service. Controleer je internetverbinding. OpenBot probeert het opnieuw.",
   "error.provider.serviceUnreachableRefresh":
