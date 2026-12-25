@@ -4392,6 +4392,10 @@ export class ChannelService {
     const peopleMessageIds = task.sourceMessageIds.filter(
       (id) => requestPerson(this.store.message(channelId, id)) !== null,
     );
+    const handoffIds = task.sourceMessageIds.filter((id) => {
+      const message = this.store.message(channelId, id);
+      return message?.taskId === task.id && channelHandoffSenderAgentId(message) !== null;
+    });
     const next =
       tool === "channel_transfer"
         ? {
@@ -4399,7 +4403,7 @@ export class ChannelService {
             ownerAgentId: args.recipientAgentId,
             instruction: args.task,
             expectedResult: args.expectedResult,
-            sourceMessageIds: [...new Set([...sourceMessageIds, ...peopleMessageIds])],
+            sourceMessageIds: [...new Set([...handoffIds, ...sourceMessageIds, ...peopleMessageIds])],
             resources,
             dependencies: [...new Set([...task.dependencies, ...dependencies])],
             state: "queued" as const,
