@@ -228,7 +228,10 @@ const voice = new LiveVoice({
       sentTo.push(taskId);
       if (busy) queuedIds.add(String(delivered.length));
       server.emit("delivery", relayed);
-      if (sendGate) yield* Deferred.await(sendGate);
+      if (sendGate) {
+        yield* Deferred.await(sendGate);
+        if (sendError) return yield* Effect.fail({ cause: sendError });
+      }
       return String(delivered.length);
     }),
   reply: () => answer,
@@ -1139,6 +1142,35 @@ try {
       sendError = null;
     }),
     "Write to Tom.",
+  );
+  assert.equal(
+    await wordsLeft(
+      "a request that waits behind another one",
+      () => {
+        server.userSays("Book a", false);
+        server.handoff("first-request", "Book a table.");
+        server.handoff("second-request", "Call Ann.");
+      },
+      true,
+    ),
+    "Book a table. Call Ann.",
+  );
+  assert.equal(
+    await wordsLeft("words after a request that is refused", async () => {
+      const gate = Deferred.makeUnsafe<void>();
+      sendGate = gate;
+      const sending = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+      server.userSays("Write to Tom", false);
+      server.handoff("gated-request", "Write to Tom");
+      await sending;
+      server.userSays(" and call Ann", false);
+      server.userSays("Write to Tom and call Ann.");
+      sendError = new Error("The agent is gone.");
+      await server.speechAfter(() => Deferred.doneUnsafe(gate, Effect.void));
+      sendError = null;
+      sendGate = null;
+    }),
+    "Write to Tom and call Ann.",
   );
   const longCall = await wordsLeft("a call of 60 lines", () => {
     for (let line = 1; line <= 30; line += 1) {

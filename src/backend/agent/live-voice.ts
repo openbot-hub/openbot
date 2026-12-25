@@ -222,6 +222,7 @@ interface OpenUserLine {
   given: boolean;
   givenLength: number;
   request: string;
+  later: string;
   changed: Deferred.Deferred<void>;
 }
 
@@ -496,7 +497,9 @@ export class LiveVoice {
         const input = getString(item, "input_transcript");
         if (!id || input === null || session.handoffs.has(id)) return;
         session.handoffs.add(id);
-        const ask = this.#ask(session, relayRequest(input.trim()), session.userLines, session.userLine);
+        const request = relayRequest(input.trim());
+        session.unsentRequests.push(request);
+        const ask = this.#ask(session, request, session.userLines, session.userLine);
         this.#run(session, session.asking.withPermit(ask));
         return;
       }
@@ -543,14 +546,9 @@ export class LiveVoice {
     const expected = transcriptKey(text);
     const matched = pending && !pending.given && transcriptKey(pending.text) === expected;
     if (pending && !pending.given)
-      yield* settleTranscript(session, pending, expected).pipe(
-        Effect.timeoutOption(USER_LINE_WAIT_MS),
-        Effect.onInterrupt(() => Effect.sync(() => session.unsentRequests.push(text))),
-      );
-    if (!session.threadId || session.stopping) {
-      session.unsentRequests.push(text);
-      return;
-    }
+      yield* settleTranscript(session, pending, expected).pipe(Effect.timeoutOption(USER_LINE_WAIT_MS));
+    if (!session.threadId || session.stopping) return;
+    removeLast(session.unsentRequests, text);
     if (pending) pending.request = text;
     const last = session.lastAsk;
     const entries = session.heard.filter((entry) => entry.userLines <= userLines);
@@ -594,7 +592,10 @@ export class LiveVoice {
           if (!said) session.unsentRequests.push(text);
           if (partial && pending) {
             if (session.userLine === pending) pending.given = false;
-            else entries.push({ userLines, line: { role: "user", text: pending.text.trim() || partial.text } });
+            else {
+              entries.push({ userLines, line: { role: "user", text: pending.text.trim() || partial.text } });
+              removeLast(session.unsentLines, pending.later);
+            }
           }
           session.heard.unshift(...entries);
           dropOldLines(session);
@@ -920,6 +921,11 @@ const lastTranscript = Effect.fn("LiveVoice.lastTranscript")(function* (session:
 const userTexts = (lines: readonly LiveVoiceLine[]) =>
   lines.flatMap(({ role, text }) => (role === "user" ? [text] : []));
 
+function removeLast(texts: string[], text: string): void {
+  const index = texts.lastIndexOf(text);
+  if (index >= 0) texts.splice(index, 1);
+}
+
 function dropOldLines(session: LiveSession): void {
   const old = session.heard.splice(0, session.heard.length - HEARD_LINE_LIMIT);
   session.unsentLines.push(...userTexts(old.map(({ line }) => line)));
@@ -940,6 +946,9 @@ function keepUnsent(session: LiveSession, request: string, outsidePrompt: readon
   session.unsentRequests.splice(0, session.unsentRequests.length, ...requests);
 }
 
+const agentHasWords = ({ lastAsk }: LiveSession, text: string) =>
+  lastAsk !== null && [...lastAsk.words].some((words) => includesWords(words, text));
+
 function wordsAfterRequest(session: LiveSession, { text, givenLength, request }: OpenUserLine): string {
   const spoken = transcriptKey(request);
   const at = spoken ? text.toLowerCase().lastIndexOf(spoken) : -1;
@@ -947,18 +956,22 @@ function wordsAfterRequest(session: LiveSession, { text, givenLength, request }:
     .slice(Math.max(givenLength, at < 0 ? 0 : at + spoken.length))
     .replace(/^[^\p{L}\p{N}]+/u, "")
     .trim();
-  return [...(session.lastAsk?.words ?? [])].some((words) => includesWords(words, later)) ? "" : later;
+  return agentHasWords(session, later) ? "" : later;
 }
 
 function wordsNotSent(session: LiveSession): string {
   const { userLine, lastAsk } = session;
   const lines = userTexts(session.heard.map(({ line }) => line));
   if (userLine) lines.push(userLine.given ? wordsAfterRequest(session, userLine) : userLine.text.trim());
-  if (lastAsk?.awaitingTranscript && [...lastAsk.words].some((words) => includesWords(words, lines[0] ?? "")))
-    lines.shift();
+  if (lastAsk?.awaitingTranscript && agentHasWords(session, lines[0] ?? "")) lines.shift();
   const spoken = [...session.unsentLines, ...lines];
-  const requests = session.unsentRequests.filter((text) => !includesWords(spoken.join(" "), text));
-  return [...spoken.filter((line) => !requests.some((text) => includesWords(text, line))), ...new Set(requests)]
+  const requests = [...new Set(session.unsentRequests)].filter(
+    (text, _index, all) =>
+      !agentHasWords(session, text) &&
+      !includesWords(spoken.join(" "), text) &&
+      !all.some((other) => other !== text && includesWords(other, text)),
+  );
+  return [...spoken.filter((line) => !requests.some((text) => includesWords(text, line))), ...requests]
     .filter((line) => requestWords(line) && !voiceCallEnding(line, session.agentName))
     .join(" ")
     .replace(/\s+/gu, " ")
@@ -998,6 +1011,7 @@ function trackTranscript(session: LiveSession, role: LiveVoiceLine["role"], fina
         given: false,
         givenLength: 0,
         request: "",
+        later: "",
         changed: Deferred.makeUnsafe<void>(),
       };
       return;
@@ -1027,8 +1041,8 @@ function trackTranscript(session: LiveSession, role: LiveVoiceLine["role"], fina
     if (session.heard.length > HEARD_LINE_LIMIT) dropOldLines(session);
   }
   if (pending) {
-    const later = pending.given ? wordsAfterRequest(session, pending) : "";
-    if (later) session.unsentLines.push(later);
+    if (pending.given) pending.later = wordsAfterRequest(session, pending);
+    if (pending.later) session.unsentLines.push(pending.later);
     if (clean) pending.text = clean;
     session.userLine = null;
     Deferred.doneUnsafe(pending.changed, Effect.void);
