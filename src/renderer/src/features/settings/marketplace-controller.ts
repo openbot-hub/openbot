@@ -1115,6 +1115,13 @@ export function createMarketplaceController(
       setSignIns(states);
     }
   }
+  function showWrittenServers(serverId: string, written: McpServerConfig[]): boolean {
+    if (props.pluginServerId !== serverId) return false;
+    serversRead += 1;
+    setServers(written);
+    setServersReadFor(serverId);
+    return true;
+  }
   function listSignIns(serverId: string): Promise<Record<string, McpSignInState>> {
     return calls()
       .mcp.listMcpSignIns(serverId)
@@ -1395,11 +1402,7 @@ export function createMarketplaceController(
       throw cause;
     }
     analytics.track("team_action", { action, result: "succeeded", server_kind: mcpServerKind() });
-    if (props.pluginServerId !== serverId) return next;
-    serversRead += 1;
-    setServers(next);
-    setServersReadFor(serverId);
-    void readSignIns(serverId);
+    if (showWrittenServers(serverId, next)) void readSignIns(serverId);
     return next;
   }
 
@@ -1612,7 +1615,10 @@ export function createMarketplaceController(
           const connection = appConnection(app);
           if (connection.paused && !connection.signInNeeded) {
             for (const row of heldApps(app))
-              setServers(await calls().mcp.setMcpServerEnabled({ mcpServerId: row.id, enabled: true }, serverId));
+              showWrittenServers(
+                serverId,
+                await calls().mcp.setMcpServerEnabled({ mcpServerId: row.id, enabled: true }, serverId),
+              );
             continue;
           }
           const replaced = replacing.get(app.id);
@@ -1627,9 +1633,9 @@ export function createMarketplaceController(
           }
           const sharesSignIn = replaced !== undefined && sameSignInAddress(replaced.url, connected.url);
           if (replaced && !sharesSignIn)
-            setServers(await calls().mcp.removeMcpServer({ mcpServerId: replaced.id }, serverId));
+            showWrittenServers(serverId, await calls().mcp.removeMcpServer({ mcpServerId: replaced.id }, serverId));
           const saved = { ...connected, enabled: true, ...(replaced && sharesSignIn ? { id: replaced.id } : {}) };
-          setServers(await calls().mcp.saveMcpServer({ config: saved }, serverId));
+          showWrittenServers(serverId, await calls().mcp.saveMcpServer({ config: saved }, serverId));
         }
       } catch (cause) {
         await undoSkills(agentId, addedSkills);
@@ -1805,7 +1811,10 @@ export function createMarketplaceController(
     const saved = await run(async () => {
       const connected = await connectStep(app, currentPluginAppConfig(row, app), row);
       if (!connected) return false;
-      setServers(await calls().mcp.saveMcpServer({ config: { ...connected, enabled: true } }, serverId));
+      showWrittenServers(
+        serverId,
+        await calls().mcp.saveMcpServer({ config: { ...connected, enabled: true } }, serverId),
+      );
       return true;
     });
     if (saved !== false) {
@@ -1838,7 +1847,7 @@ export function createMarketplaceController(
     const saved = await run(async () => {
       const connected = await connectStep(app, config);
       if (!connected) return false;
-      setServers(await calls().mcp.saveMcpServer({ config: connected }, serverId));
+      showWrittenServers(serverId, await calls().mcp.saveMcpServer({ config: connected }, serverId));
       return true;
     });
     if (saved) await readSignIns(serverId);
@@ -1862,7 +1871,7 @@ export function createMarketplaceController(
     if (busy[key]) return false;
     mark(key, true);
     const saved = await run(() => calls().mcp.saveMcpServer({ config: { ...row, name: next } }, serverId));
-    if (saved) setServers(saved);
+    if (saved) showWrittenServers(serverId, saved);
     mark(key, false);
     return Boolean(saved);
   }
@@ -1909,7 +1918,7 @@ export function createMarketplaceController(
     let lastCause: unknown;
     for (const [app, config] of plugin.apps.flatMap((app) => heldApps(app).map((row) => [app, row] as const))) {
       try {
-        setServers(await calls().mcp.removeMcpServer({ mcpServerId: config.id }, serverId));
+        showWrittenServers(serverId, await calls().mcp.removeMcpServer({ mcpServerId: config.id }, serverId));
       } catch (cause) {
         failures.push(`${accountName(app, config)}: ${marketplaceErrorMessage(cause)}`);
         lastCause = cause;
