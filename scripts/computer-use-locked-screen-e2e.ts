@@ -97,6 +97,9 @@ function disabledRefusal(tool: string, token: string): DynamicRecord {
 const RETRY_REST = "retry only the remaining suffix";
 const RESEND_REST = "Read the field to confirm, then type only the missing rest; do not resend it all.";
 
+const HIDDEN_WINDOW_RULE =
+  "Do not type or set this text again while its window is not on the screen. The text can be there already, and an empty read of a hidden window proves nothing. If the window cannot be made visible, tell the user to look at it.";
+const FINISH_CHECK_ERROR_CHARS = 230;
 const TYPED_WINDOW = { ...APP_WINDOW, session: "memo" };
 const READ_CHANGES = { tool: "get_window_state", arguments: { ...TYPED_WINDOW, since: "latest" } };
 
@@ -313,6 +316,9 @@ async function checkIncompleteTyping(client: LineClient): Promise<DynamicRecord[
       assert.equal(report.code, "effect_unconfirmed", `${name}: code`);
       assert.equal(report.retryable, false, `${name}: retryable`);
       assert.ok(String(report.message).includes("sent the keys for 651 character(s)"), `${name}: message`);
+      assert.ok(HIDDEN_WINDOW_RULE.length <= FINISH_CHECK_ERROR_CHARS, "the finish check sees the whole rule");
+      for (const said of [first, String(answer.structured.message), String(report.message)])
+        assert.ok(said.startsWith(HIDDEN_WINDOW_RULE), `${name}: starts with the rule`);
       const target = namesWindow ? `window_id ${APP_WINDOW.window_id}` : "the window that you typed in";
       for (const said of [first, String(report.message)])
         for (const fact of [

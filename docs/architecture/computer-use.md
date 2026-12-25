@@ -777,7 +777,11 @@ a hidden window, and agents then typed again (7 of 26 Haiku agents). So the text
 `next_call` name `list_windows`: when `is_on_screen` is false, the agent calls `bring_to_front` and reads the
 window. When it is true, the app stays where it is, and the agent types only what two reads show as
 missing. When the window does not become visible, the agent asks the user. The `next_call` has only the
-pid and the session, because `list_windows` refuses a `window_id`. An answer with
+pid and the session, because `list_windows` refuses a `window_id`. The answer
+starts with the rule not to type or set the text again while the window is hidden. The finish check
+(`src/backend/agent/finish-check.ts`) sees only the first 240 characters of a failed step. When the rule came
+later, the check told an agent that had stopped correctly to type again. So the rule stays first, also
+before the earlier steps of a `run_steps` answer, and at most 230 characters long. An answer with
 1 or more delivered characters does not change. Drivers 0.78.0 to 0.86.0 answer this way. When a driver
 with trycua/cua#9447 is pinned, the rewrite can go. `bun scripts/computer-use-locked-screen-e2e.ts` checks
 the answers.

@@ -46,6 +46,8 @@ const NO_TYPING_PROGRESS =
 const RESEND_HINT =
   "Only the first 0 characters landed. Read the field to confirm, then type only the missing rest; do not resend it all.";
 const LIST_WINDOWS_TOOL = "list_windows";
+const HIDDEN_WINDOW_TYPING_RULE =
+  "Do not type or set this text again while its window is not on the screen. The text can be there already, and an empty read of a hidden window proves nothing. If the window cannot be made visible, tell the user to look at it.";
 const UNCONFIRMED_TYPING_HINT =
   "Call list_windows to see if the window is on the screen, before you type anything again. Do what the message says.";
 const UNCONFIRMED_TYPING_FACTS =
@@ -236,13 +238,14 @@ function unconfirmedTypingText(driverText: string, window: DynamicRecord | null)
   if (!NO_TYPING_PROGRESS.test(driverText)) return null;
   const target =
     typeof window?.window_id === "number" ? `window_id ${window.window_id}` : "the window that you typed in";
-  return driverText
+  const corrected = driverText
     .replace(
       NO_TYPING_PROGRESS,
       (_sentence, requested: string, route: string) =>
         `type_text sent the keys for ${requested} character(s)${route}, ${UNCONFIRMED_TYPING_FACTS} First call list_windows with the same pid and find ${target}. ${VISIBLE_WINDOW_STEPS}`,
     )
     .replace(RESEND_HINT, () => UNCONFIRMED_TYPING_HINT);
+  return `${HIDDEN_WINDOW_TYPING_RULE}\n${corrected}`;
 }
 
 function afterLead(lead: string, driverText: string): string {
