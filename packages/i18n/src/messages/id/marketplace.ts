@@ -185,6 +185,7 @@ export const messages = {
   "marketplace.app.setup.key": "Memerlukan kunci API dari akun {name} Anda.",
   "marketplace.app.setup.keySaved": "{field} disimpan di {host}.",
   "marketplace.app.account.removeDescription": "OpenBot menghapus data masuk akun ini di {host}.",
+  "marketplace.app.account.nameTaken": "Akun lain sudah memiliki nama {name}. Pilih nama lain.",
   "marketplace.app.setup.desktop": "Berjalan di aplikasi desktop {name} di {address}.",
   "marketplace.app.setup.desktopConnected": "Terhubung ke {address}.",
   "marketplace.app.setup.open": "Tidak perlu masuk atau menggunakan kunci.",
