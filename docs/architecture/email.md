@@ -494,6 +494,13 @@ their client sees.
   peer ignores both fields.
   When a thread is larger than one WebRTC frame, the host first removes `html` and `inline` from the
   oldest messages, and then removes messages. Such a message shows its plain text.
+- `EmailMessage.text` is the `text/plain` part (`readableBody` in `src/main/email/email-text.ts`).
+  The host first removes a block of MIME header lines at its start, which a malformed message puts in
+  the body. It uses the text of the HTML part when the plain text is empty, or when the HTML text is
+  at least 3 times longer and the plain text is a short stub (500 characters or less, without web
+  addresses) or is in the HTML text. Thus a "view online" stub does not hide the content from the
+  snippets, reply suggestions, workflows and `email_read`. Mail that the mailbox sent keeps its plain
+  text.
 - Desktop, web and mobile clean the HTML again with `packages/brand/src/email-html.ts`. This removes
   scripts, frames, forms, embedded objects, SVG, `meta`, `base` and `link`, all `on*` attributes, and
   each link that is not `http`, `https` or `mailto`. Each client shows the HTML in an `iframe` with
