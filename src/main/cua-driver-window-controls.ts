@@ -96,7 +96,7 @@ export class WindowControls {
     this.#windows.set(windowId, {
       pid,
       title,
-      earlierTitle: (renamed ? sameWindow?.title : sameWindow?.earlierTitle) ?? null,
+      earlierTitle: (renamed ? sameWindow?.title : sameWindow?.earlierTitle) || null,
     });
     const oldest = this.#windows.keys().next();
     if (this.#windows.size <= MAX_WINDOWS || oldest.done) return;

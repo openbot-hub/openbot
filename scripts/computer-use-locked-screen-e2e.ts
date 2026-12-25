@@ -222,6 +222,7 @@ const NO_CHANGE = "no change since s0000000b. Use snapshot_id s0000000c in eleme
 const CALENDAR_ELEMENTS = [
   { depth: 0, element_index: 0, element_token: "s0000000b:0", label: "Calendar", role: "frame" },
   { depth: 1, element_index: 1, element_token: "s0000000b:1", label: "New event", role: "push button" },
+  { depth: 1, element_index: 2, element_token: "s0000000b:2", role: "panel" },
 ];
 
 const TREES: Record<string, DynamicRecord> = {
@@ -234,7 +235,7 @@ const TREES: Record<string, DynamicRecord> = {
   popup: { tree_markdown: CALENDAR_TREE, popup: true },
   every: { tree_markdown: `${CALENDAR_TREE}\n- [2] frame "Save As (Private)" [actions=[doDefault]]` },
   unnamed: { tree_markdown: `${CALENDAR_TREE}\n- [2] frame "" [actions=[doDefault]]` },
-  unlabeled: { elements: [...CALENDAR_ELEMENTS, { depth: 0, element_index: 2, role: "frame" }] },
+  unlabeled: { elements: [...CALENDAR_ELEMENTS, { depth: 0, element_index: 3, role: "frame" }] },
   chooser: { tree_markdown: `${CALENDAR_TREE}\n- color chooser = "Save As"` },
 };
 
@@ -288,6 +289,7 @@ async function checkWindowControls(client: LineClient, otherClient: LineClient):
   const { title: _title, ...address } = SAVE_WINDOW;
   const unlisted = read(await client.call("get_window_state", { ...address, linux_tree: "tree" }));
   assert.ok(unlisted.texts.join().includes("New event"), "a title that no known window has changes nothing");
+  await client.call("list_windows", { linux_windows: "untitled" });
   for (const tap of [client, otherClient]) await tap.call("list_windows", { linux_windows: true });
   const other = read(await otherClient.call("get_window_state", { ...address, linux_tree: "tree" }));
   assert.ok(other.texts.join().includes("New event"), "other platforms keep the driver answer");
@@ -318,6 +320,8 @@ async function checkWindowControls(client: LineClient, otherClient: LineClient):
 }
 
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (args.linux_windows === "untitled")
+    return { content: [text("1 window")], structuredContent: { windows: [{ ...SAVE_WINDOW, title: "" }] } };
   if (args.linux_windows === true)
     return { content: [text("2 windows")], structuredContent: { windows: [CALENDAR, SAVE_WINDOW, UNTITLED] } };
   if (typeof args.linux_tree === "string") return appWindowRead(tool, args);
