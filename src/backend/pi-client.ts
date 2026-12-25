@@ -2459,6 +2459,7 @@ function isEffortName(name: string): boolean {
 
 const PI_GRAMMAR_LIMIT =
   /\b(?:guided_decoding|structural_tag)\b[^"\n]*\bgrammar\b[^"\n]*\b(?:over|exceeds?|too large)\b/iu;
+const PI_NO_BODY = /^(?:status code \(no body\))?$/iu;
 const PI_BARE_REFUSAL = /^provider returned (?:an )?error\.?$/iu;
 
 const PiErrorWithoutReason = Schema.fromJsonString(
@@ -2472,7 +2473,7 @@ const PiErrorWithoutReason = Schema.fromJsonString(
 function isUnexplainedRefusal(message: string): boolean {
   const body = /^400\b:?\s*([\s\S]*)$/u.exec(message)?.[1]?.trim();
   if (body === undefined) return false;
-  if (PI_GRAMMAR_LIMIT.test(body)) return true;
+  if (PI_NO_BODY.test(body) || PI_GRAMMAR_LIMIT.test(body)) return true;
   const wrapper = Schema.decodeUnknownOption(PiErrorWithoutReason, { onExcessProperty: "error" })(body);
   return PI_BARE_REFUSAL.test(Option.isSome(wrapper) ? wrapper.value.message : body);
 }
@@ -2494,7 +2495,7 @@ function piRefusalReason(body: string): string | null {
     .replace(/\s+/gu, " ")
     .trim()
     .replace(/[.\s]+$/u, "");
-  if (!reason || /^status code \(no body\)$/iu.test(reason)) return null;
+  if (PI_NO_BODY.test(reason)) return null;
   return reason.length <= PI_REFUSAL_REASON_LIMIT
     ? reason
     : `${reason.slice(0, PI_REFUSAL_REASON_LIMIT - 1).trimEnd()}…`;

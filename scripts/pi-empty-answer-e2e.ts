@@ -451,6 +451,8 @@ try {
     `400 Provider returned error\n${grammarLimit}`,
     wrapped(),
     "400 Provider returned error",
+    "400 status code (no body)",
+    "400",
   ])
     await guardedCase(
       `an unexplained refusal: ${refusal}`,
