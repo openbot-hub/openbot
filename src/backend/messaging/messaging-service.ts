@@ -774,10 +774,10 @@ export class MessagingService {
     if (activity.type !== "finished") return false;
     const { connectionId, linkId } = activity.link;
     const adapter = this.#live.get(connectionId)?.adapter;
+    const placeOf = (platformChannelId: string) => adapter?.placeId?.(platformChannelId) ?? platformChannelId;
     const posted = activity.posts.some(
       (post) =>
-        post.connectionId === connectionId &&
-        (adapter?.placeId?.(post.platformChannelId) ?? post.platformChannelId) === target.platformChannelId,
+        post.connectionId === connectionId && placeOf(post.platformChannelId) === placeOf(target.platformChannelId),
     );
     return (
       posted || (activity.origin !== null && this.#threads.handedToTeammate(linkId, activity.origin.platformMessageId))
@@ -2112,13 +2112,14 @@ export class MessagingService {
   readonly #outboundHistory = Effect.fn("MessagingService.outboundHistory")(function* (
     this: MessagingService,
     connectionId: string,
-    placeId: string,
+    named: string,
     limit: number,
     filter: HistoryFilter,
   ) {
     const live = this.#live.get(connectionId);
     if (!live?.identity) return { error: MESSAGING_NOT_RUNNING };
     const platform = live.record.platform;
+    const placeId = live.adapter.placeId?.(named) ?? named;
     return yield* Effect.gen(function* () {
       const place = live.adapter.place
         ? yield* live.adapter.place(placeId)
@@ -2182,7 +2183,9 @@ export class MessagingService {
     if (!live?.identity) return { error: MESSAGING_NOT_RUNNING, failure: "not-running" as const };
     const target = {
       ...named,
-      platformChannelId: live.adapter.placeId?.(named.platformChannelId) ?? named.platformChannelId,
+      platformChannelId: live.adapter.postPlaceId
+        ? yield* live.adapter.postPlaceId(named.platformChannelId)
+        : named.platformChannelId,
     };
     const postEmbeds = live.adapter.postEmbeds;
     if (embeds.length && !postEmbeds)
