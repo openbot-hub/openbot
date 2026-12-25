@@ -804,6 +804,22 @@
   inset: 0;
 }
 
+.wfn-card[data-media][data-clear] .wfn-asset-trigger {
+  container-type: size;
+  min-height: 0;
+}
+
+.wfn-node .wfn-card[data-media][data-clear] .wfn-asset-trigger > .wfn-media {
+  --wfn-visible-width: min(100cqw, 100cqh * var(--wfn-aspect));
+  --wfn-visible-height: calc(var(--wfn-visible-width) / var(--wfn-aspect));
+  position: absolute;
+  inset: calc((100cqh - var(--wfn-visible-height)) / 2 - var(--wfn-visible-height) * var(--wfn-crop-y)) auto auto
+    calc((100cqw - var(--wfn-visible-width)) / 2 - var(--wfn-visible-width) * var(--wfn-crop-x));
+  width: calc(var(--wfn-visible-width) * var(--wfn-crop-width));
+  max-width: none;
+  height: calc(var(--wfn-visible-height) * var(--wfn-crop-height));
+}
+
 .wfn-card[data-media] .wfn-asset-trigger {
   position: absolute;
   inset: 0;

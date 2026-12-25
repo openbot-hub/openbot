@@ -1,10 +1,52 @@
 import { createEffect, createSignal } from "solid-js";
 
 const ALPHA_SAMPLE = 96;
+const VISIBLE_ALPHA = 8;
+const VISIBLE_RATIO = { min: 1 / 4, max: 4 };
+const HEADER_BYTES = 65_536;
+const MOVING_PICTURE_HEADER = /^GIF8|^RIFF.{4}WEBPVP8X.*ANIM|^.PNG.*acTL/s;
+
+export interface PictureBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 interface PictureShape {
   clear: boolean;
   ratio: number;
+  visible: PictureBox;
+}
+
+const WHOLE: PictureBox = { x: 0, y: 0, width: 1, height: 1 };
+
+function visibleBox(pixels: Uint8ClampedArray, width: number, height: number): PictureBox {
+  let left = width;
+  let top = height;
+  let right = -1;
+  let bottom = -1;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if ((pixels[(y * width + x) * 4 + 3] ?? 255) <= VISIBLE_ALPHA) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  }
+  if (right < 0) return WHOLE;
+  return {
+    x: left / width,
+    y: top / height,
+    width: (right + 1 - left) / width,
+    height: (bottom + 1 - top) / height,
+  };
+}
+
+async function isMovingPicture(blob: Blob): Promise<boolean> {
+  const header = await blob.slice(0, HEADER_BYTES).arrayBuffer();
+  return MOVING_PICTURE_HEADER.test(new TextDecoder("latin1").decode(header));
 }
 
 const CACHE_LIMIT = 128;
@@ -12,6 +54,7 @@ const shapeCache = new Map<string, Promise<PictureShape | undefined>>();
 
 async function blobShape(blob: Blob): Promise<PictureShape | undefined> {
   if (blob.type === "image/jpeg") return undefined;
+  const moving = await isMovingPicture(blob);
   const bitmap = await createImageBitmap(blob);
   try {
     const scale = Math.min(1, ALPHA_SAMPLE / Math.max(bitmap.width, bitmap.height));
@@ -28,7 +71,11 @@ async function blobShape(blob: Blob): Promise<PictureShape | undefined> {
         break;
       }
     }
-    return { clear, ratio: bitmap.width / bitmap.height };
+    const wholeRatio = bitmap.width / bitmap.height;
+    const box = clear && !moving ? visibleBox(pixels, width, height) : WHOLE;
+    const boxRatio = (wholeRatio * box.width) / box.height;
+    const fits = boxRatio >= VISIBLE_RATIO.min && boxRatio <= VISIBLE_RATIO.max;
+    return { clear, ratio: fits ? boxRatio : wholeRatio, visible: fits ? box : WHOLE };
   } finally {
     bitmap.close();
   }

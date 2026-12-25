@@ -28,7 +28,7 @@ import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { ImageLightbox, type ImageLightboxOpening } from "../conversation/ImageLightbox";
 import { VideoPlayer } from "../conversation/VideoPlayer";
-import { usePictureShape } from "./picture-shape";
+import { type PictureBox, usePictureShape } from "./picture-shape";
 import { useBoard, type WfnBoard } from "./workflow-board";
 import { workflowClipsAllowed } from "./workflow-model";
 import {
@@ -140,6 +140,16 @@ function assetFile(board: WfnBoard, id: string): StoredFileRow | undefined {
 export function assetPicture(board: WfnBoard, id: string): string | undefined {
   const file = assetFile(board, id);
   return file?.previewKind === "image" ? (thumbUrl(board, file) ?? undefined) : undefined;
+}
+
+function visibleCrop(box: PictureBox | undefined) {
+  if (!box) return {};
+  return {
+    "--wfn-crop-x": String(box.x / box.width),
+    "--wfn-crop-y": String(box.y / box.height),
+    "--wfn-crop-width": String(1 / box.width),
+    "--wfn-crop-height": String(1 / box.height),
+  };
 }
 
 function AssetThumb(props: { file: StoredFileRow; card?: boolean }) {
@@ -443,7 +453,10 @@ export function AssetNode(props: { id: string; file?: string }) {
         kind="asset"
         media={isImage() || clip() === "video"}
         clear={clear()}
-        style={{ "--wfn-aspect": clear() ? String(shape()?.ratio ?? 4 / 3) : "4 / 3" }}
+        style={{
+          "--wfn-aspect": clear() ? String(shape()?.ratio ?? 4 / 3) : "4 / 3",
+          ...visibleCrop(clear() ? shape()?.visible : undefined),
+        }}
         output={file() ? (isImage() ? "image" : "file") : undefined}
         toolbar={
           <NodeToolbar id={props.id} name={t("workflow.asset.name")} locked={locked()} onLock={setLocked}>
