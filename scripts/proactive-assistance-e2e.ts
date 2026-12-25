@@ -3262,6 +3262,58 @@ try {
   unfinished = null;
   pass("A refused tool call or an answer that is too long does not run again");
 
+  now = Date.parse("2037-01-05T10:00:00.000Z");
+  await snapshot(owner, { kind: "reset", revision: (await snapshot()).revision });
+  await choose({ contact: true });
+  const answerGoals = reply;
+  reply = () => ({
+    ...none,
+    items: [
+      {
+        ...nextStep(deadline).items[0],
+        topic: "commitment",
+        title: "Send the release notes",
+        due: "2037-01-05T13:00",
+        dateQuote: "today at 13:00",
+      },
+    ],
+  });
+  say(deadline);
+  await fire(20 * MINUTE);
+  now = Date.parse("2037-01-05T11:20:00.000Z");
+  const beforeReminder = posts.length;
+  unfinished = "time limit";
+  say("I need a new keyboard for the office.");
+  await fire(20 * MINUTE);
+  assert.equal((await snapshot()).pending, 1);
+  await fire(25 * MINUTE);
+  assert.equal((await snapshot()).pending, 1);
+  assert.equal(posts.length, beforeReminder + 1);
+  assert.ok(database.readLatestConversation(agent.id, "main-ada", 1).messages[0]?.text.includes("release notes"));
+  pass("A message that waits for a new try does not hold a reminder that is due");
+
+  unfinished = null;
+  reply = answerGoals;
+  await fire(DAY);
+  assert.equal((await snapshot()).pending, 0);
+  unfinished = "time limit";
+  say(train);
+  say("I need a specification for project P-381.");
+  await fire(20 * MINUTE);
+  await fire(HOUR);
+  say("I need a specification for project P-382.");
+  await fire(20 * MINUTE);
+  assert.equal((await snapshot()).pending, 1);
+  unfinished = null;
+  await fire(HOUR);
+  assert.equal((await snapshot()).pending, 0);
+  assert.equal(goals("P-382"), 1);
+  reply = conflict;
+  say(meeting);
+  await fire(20 * MINUTE);
+  assert.ok((await snapshot()).offers.some((offer) => offer.kind === "conflict"));
+  pass("A plan from a message that used all its tries still counts for a later schedule conflict");
+
   writeFileSync(
     join(output, "report.json"),
     JSON.stringify(

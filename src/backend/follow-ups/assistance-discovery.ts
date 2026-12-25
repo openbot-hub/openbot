@@ -81,6 +81,7 @@ function localChanges(assistance: Assistance, task: Discovery, saved: Assistance
     facts: saved.facts,
     withdrawn,
     versions,
+    repeated,
     sources: [],
     open: [],
     ambiguous: false,
@@ -141,7 +142,7 @@ function localChanges(assistance: Assistance, task: Discovery, saved: Assistance
     pair && !eligible
       ? checked.sources.filter(({ signal }) => conflictSource(pair, signal.messageId))
       : checked.sources;
-  return { ...selected, versions, sources, facts: capture ? checked.facts : [], withdrawn, opportunity };
+  return { ...selected, versions, repeated, sources, facts: capture ? checked.facts : [], withdrawn, opportunity };
 }
 
 function missingExcerpt(assistance: Assistance, task: Discovery, request: NonNullable<AssistanceReview["need"]>) {
@@ -315,18 +316,24 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
   const investigation = fingerprint("investigation", work);
   const retryUnfinished = () => {
     const active = fresh();
-    const state = active && retryReview(active.state, task.keys, known, host.now());
-    if (!state) return false;
+    const retry = active && retryReview(active.state, task.keys, known, host.now());
+    if (!retry) return false;
     const { record } = active;
+    const dropped = input.sources.filter(({ signal }) => retry.spent.has(signalKey(signal)));
+    const { timezone } = input.settings;
+    const facts = dropped.length
+      ? chatEvidence(dropped, assistance.events(memberId, agent.id, record), timezone, now, local.repeated).facts
+      : record.facts;
     store.transaction(() => {
       store.write(memberId, {
         ...record,
+        facts,
         issue: "provider",
         lastCheckedAt: iso(host.now()),
         offers: record.offers.filter((row) => !local.withdrawn.has(row.id)),
         processed: record.processed.filter(({ hash }) => hash !== work && hash !== investigation),
       });
-      host.save(memberId, state, false);
+      host.save(memberId, retry.state, false);
     });
     return true;
   };

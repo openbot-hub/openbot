@@ -420,12 +420,14 @@ export function deferSignals(
 
 const REVIEW_TRIES = 3;
 
+export const awaitsRetry = (signal: FollowUpSignal) => signal.tries !== undefined;
+
 export function retryReview(
   state: FollowUpState,
   keys: ReadonlySet<string>,
   known: ReadonlySet<string>,
   now: number,
-): FollowUpState | null {
+): { state: FollowUpState; spent: ReadonlySet<string> } | null {
   const reviewed = state.pending.filter((signal) => keys.has(signalKey(signal)));
   const waiting = reviewed.filter(({ tries = 0 }) => tries + 1 < REVIEW_TRIES);
   const chat = waiting.find((signal) => !signal.mail);
@@ -437,14 +439,17 @@ export function retryReview(
     if (spent.has(key)) return [];
     if (keys.has(key)) return [{ ...signal, tries: (signal.tries ?? 0) + 1, collectUntil, retryAt: undefined }];
     const later = chat && signal.agentId === chat.agentId && !signal.mail && !signal.result && known.has(key);
-    return [later ? { ...signal, collectUntil } : signal];
+    return [later ? { ...signal, tries: signal.tries ?? 0, collectUntil } : signal];
   });
   return {
-    ...state,
-    pending,
-    reviewAt: reviewSchedule(pending, iso(now)).next,
-    reviewed: [...state.reviewed, ...spent].slice(-256),
-    lastCheckedAt: iso(now),
+    state: {
+      ...state,
+      pending,
+      reviewAt: reviewSchedule(pending, iso(now)).next,
+      reviewed: [...state.reviewed, ...spent].slice(-256),
+      lastCheckedAt: iso(now),
+    },
+    spent,
   };
 }
 

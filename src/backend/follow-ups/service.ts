@@ -89,6 +89,7 @@ import {
 } from "./review";
 import {
   applyPull,
+  awaitsRetry,
   canReviewText,
   chatSignal,
   deferMailCheck,
@@ -320,6 +321,7 @@ export class FollowUps implements RoutineDueSource {
       chatting: this.#holding(memberId),
       canChange: ({ item }: FollowUpEntry, signal: FollowUpSignal) => {
         if (signal.result) return !signal.retryAt;
+        if (awaitsRetry(signal)) return false;
         const { agentId } = item;
         let texts = pending.get(agentId);
         if (!texts) {
@@ -1328,7 +1330,8 @@ export class FollowUps implements RoutineDueSource {
             replyTo ? message.id === replyTo : sharesSubject(message.text.slice(0, 1800), text),
           ));
       const open = valid.items.filter(
-        ({ item, notified, edited }) => !notified && !edited && !pending.some((signal) => signal.at >= item.sourceAt),
+        ({ item, notified, edited }) =>
+          !notified && !edited && !pending.some((signal) => !awaitsRetry(signal) && signal.at >= item.sourceAt),
       );
       const help = open.length > 0 && continuesPlan(open, text, replyTo);
       if (!check && !help) return;
