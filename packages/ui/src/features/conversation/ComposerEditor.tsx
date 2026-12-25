@@ -759,17 +759,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
       if (caret !== null) restoreEditorSelection(editor, { anchor: caret, focus: caret });
     }
     emitValue();
-    // macOS sends a correction after the next character, maybe before that character's selection event.
     savedCaret = readEditorSelection(editor)?.focus ?? savedCaret;
     updateMention();
   }
 
-  /*
-   * A macOS correction or text replacement, such as "i" to "I" after a space, selects the word behind
-   * the caret and inserts the new word there. Chromium puts the caret back after the space only when
-   * the insert is not cancelled. The selection event comes later, so the saved caret is still the one
-   * from before the word was selected. A selection that the user made has the caret at one of its ends.
-   */
   function caretAfterReplacement(editor: HTMLDivElement, text: string): number | null {
     if (savedCaret === null) return null;
     const selection = readEditorSelection(editor);
