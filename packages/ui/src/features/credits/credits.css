@@ -532,6 +532,7 @@ svg.credit-target-logo {
 
 .credit-split-side {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   justify-items: center;
   gap: var(--openbot-space-4);
@@ -542,6 +543,7 @@ svg.credit-target-logo {
 }
 
 .credit-split-price {
+  flex-wrap: wrap;
   justify-content: center;
 }
 
@@ -567,10 +569,6 @@ svg.credit-target-logo {
   .credit-split-amount {
     flex-wrap: wrap;
     margin: 0;
-  }
-
-  .credit-split-price {
-    flex-wrap: wrap;
   }
 
   .credit-split-side {

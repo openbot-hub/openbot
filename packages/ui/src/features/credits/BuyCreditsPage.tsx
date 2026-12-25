@@ -91,11 +91,12 @@ function position(index: number): string {
 
 type PriceVat = "included" | "extra" | "none";
 
+const VAT_WAIT_MS = 1_000;
+
 function priceVat(details: BillingDetails): PriceVat {
   const country = details.country ?? details.suggestedCountry ?? null;
   if (country === null) return "extra";
-  if (!chargesVat(country, details.vatId)) return "none";
-  return details.country === null ? "extra" : "included";
+  return chargesVat(country, details.vatId) ? "included" : "none";
 }
 
 function shownPrice(net: number, vat: PriceVat): number {
@@ -502,13 +503,18 @@ export function BuyCreditsPage(props: BuyCreditsPageProps): JSX.Element {
   const [redeeming, setRedeeming] = createSignal(false);
   const billingDetails = untrack(() => props.billingDetails);
   const [vat, setVat] = createSignal<PriceVat | null>(billingDetails ? null : "extra");
+  const showUnknownVat = () => setVat((current) => current ?? "extra");
+  let latestVatLoad = 0;
   const loadVat = () => {
-    void billingDetails?.getDetails().then(
-      (details) => setVat(priceVat(details)),
-      () => setVat((current) => current ?? "extra"),
-    );
+    latestVatLoad += 1;
+    const load = latestVatLoad;
+    void billingDetails?.getDetails().then((details) => {
+      if (load === latestVatLoad) setVat(priceVat(details));
+    }, showUnknownVat);
   };
   loadVat();
+  const vatWait = setTimeout(showUnknownVat, VAT_WAIT_MS);
+  onCleanup(() => clearTimeout(vatWait));
   const credits = () => props.store.state.credits;
   const estimates = createMemo(() =>
     props.models && props.models.length > 0 ? creditEstimatesLive(props.models) : creditEstimates(),
@@ -535,7 +541,7 @@ export function BuyCreditsPage(props: BuyCreditsPageProps): JSX.Element {
   const ready = createMemo((): CreditsState | null => {
     const state = credits();
     const chosen = currency();
-    return state?.available && chosen !== null && target() && vat() !== null ? { ...state, currency: chosen } : null;
+    return state?.available && chosen !== null && target() ? { ...state, currency: chosen } : null;
   });
   const pickCurrency = (next: HostedCurrency) => {
     const chosen = HOSTED_BILLING_CURRENCY[next];
@@ -572,7 +578,7 @@ export function BuyCreditsPage(props: BuyCreditsPageProps): JSX.Element {
       data-tier={creditTier({ index: index() })}
       style={{ "--credit-step": creditColorStep(index()) }}
       aria-labelledby="credit-page-title"
-      aria-busy={props.store.state.loading ? "true" : undefined}
+      aria-busy={props.store.state.loading || vat() === null ? "true" : undefined}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
         if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
@@ -639,7 +645,7 @@ export function BuyCreditsPage(props: BuyCreditsPageProps): JSX.Element {
       <div class="hosted-pricing-scroll">
         <div class="credit-page-body">
           <Switch>
-            <Match when={ready()}>
+            <Match when={vat() !== null && ready()}>
               {(state) => (
                 <Show when={target()}>
                   {(selected) => (
