@@ -214,7 +214,98 @@ async function checkFinderFolders(
   return results;
 }
 
+const CALENDAR = { pid: 5151, window_id: 501, title: "Calendar" };
+const SAVE_WINDOW = { pid: 5151, window_id: 502, title: "Save As" };
+const CALENDAR_TREE = '- [0] frame "Calendar" [actions=[doDefault]]\n  - [1] push button "New event" [actions=[press]]';
+const NO_CHANGE = "no change since s0000000b. Use snapshot_id s0000000c in element_tokens (s0000000c:N).";
+const CALENDAR_ELEMENTS = [
+  { depth: 0, element_index: 0, element_token: "s0000000b:0", label: "Calendar", role: "frame" },
+  { depth: 1, element_index: 1, element_token: "s0000000b:1", label: "New event", role: "push button" },
+];
+
+const TREES: Record<string, DynamicRecord> = {
+  tree: { tree_markdown: CALENDAR_TREE },
+  since: { tree_diff: NO_CHANGE, since: "s0000000b", since_status: "no_change" },
+  elements: { elements: CALENDAR_ELEMENTS, observations: [] },
+  gtk: { tree_markdown: '- frame = "Calendar"\n  - [0] push button "New event" [actions=[press]]' },
+  nested: { tree_markdown: `${CALENDAR_TREE}\n  - [2] dialog "Save As" [actions=[doDefault]]` },
+  own: { tree_markdown: '- [0] dialog "Save As" [actions=[doDefault]]\n  - [1] push button "Save" [actions=[press]]' },
+  popup: { tree_markdown: CALENDAR_TREE, popup: true },
+};
+
+function appWindowRead(tool: unknown, args: DynamicRecord): DynamicRecord {
+  const { title, ...address } = args.window_id === CALENDAR.window_id ? CALENDAR : SAVE_WINDOW;
+  const tree = TREES[String(args.linux_tree)] ?? {};
+  const header = `window_id=${address.window_id} pid=${address.pid} elements=2 walk_ms=9 snapshot_id=s0000000b`;
+  const picture = args.include_screenshot === true ? { screenshot_width: 1280, screenshot_height: 800 } : {};
+  const state = {
+    ...address,
+    window_title: title,
+    element_count: 2,
+    elements_complete: true,
+    snapshot_id: "s0000000b",
+    ...tree,
+    ...picture,
+  };
+  const content = [
+    text(`${header}\n\n${String(tree.tree_markdown ?? tree.tree_diff ?? "(tree is in structuredContent.elements)")}`),
+    ...(args.include_screenshot === true ? [image(APP_PNG)] : []),
+  ];
+  if (tool !== "run_steps") return { content, structuredContent: state };
+  return {
+    content: [text("run_steps: 1/1 steps ok"), ...content],
+    structuredContent: { ok: true, observation: { ok: true, state } },
+  };
+}
+
+async function checkWindowControls(client: LineClient, otherClient: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, DynamicRecord, "removed" | "kept"]> = [
+    ["tree of another window", "get_window_state", { linux_tree: "tree" }, "removed"],
+    ["no change after that read", "get_window_state", { linux_tree: "since" }, "removed"],
+    ["element list of another window", "get_window_state", { linux_tree: "elements" }, "removed"],
+    ["GTK tree of another window", "get_window_state", { linux_tree: "gtk" }, "removed"],
+    ["tree with a picture", "get_window_state", { linux_tree: "tree", include_screenshot: true }, "removed"],
+    ["read after a batch", "run_steps", { linux_tree: "tree", include_screenshot: true }, "removed"],
+    ["dialog inside the tree of the main window", "get_window_state", { linux_tree: "nested" }, "kept"],
+    ["no change after a correct read", "get_window_state", { linux_tree: "since" }, "kept"],
+    ["own tree of the dialog", "get_window_state", { linux_tree: "own" }, "kept"],
+    ["open menu", "get_window_state", { linux_tree: "popup" }, "kept"],
+    ["main window", "get_window_state", { linux_tree: "tree", window_id: CALENDAR.window_id }, "kept"],
+  ];
+  const { title: _title, ...address } = SAVE_WINDOW;
+  const unlisted = read(await client.call("get_window_state", { ...address, linux_tree: "tree" }));
+  assert.ok(unlisted.texts.join().includes("New event"), "a title that no known window has changes nothing");
+  for (const tap of [client, otherClient]) await tap.call("list_windows", { linux_windows: true });
+  const other = read(await otherClient.call("get_window_state", { ...address, linux_tree: "tree" }));
+  assert.ok(other.texts.join().includes("New event"), "other platforms keep the driver answer");
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, args, controls] of cases) {
+    const answer = read(await client.call(tool, { ...address, ...args }));
+    const { observation } = answer.structured;
+    const state =
+      isDynamicRecord(observation) && isDynamicRecord(observation.state) ? observation.state : answer.structured;
+    const removed = controls === "removed";
+    const said = JSON.stringify(answer);
+    assert.equal(/New event|s0000000[bc]/u.test(said), !removed, `${name}: controls`);
+    assert.equal(state.elements_complete, !removed, `${name}: complete`);
+    assert.equal(typeof state.message, removed ? "string" : "undefined", `${name}: note in the structured result`);
+    assert.deepEqual(answer.pictures, args.include_screenshot === true ? [APP_PNG] : [], `${name}: picture`);
+    if (removed)
+      assert.equal(
+        said.includes("Use the picture in this answer"),
+        args.include_screenshot === true,
+        `${name}: advice`,
+      );
+    assert.equal(answer.isError, false, `${name}: isError`);
+    results.push({ name, controls });
+  }
+  return results;
+}
+
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (args.linux_windows === true)
+    return { content: [text("2 windows")], structuredContent: { windows: [CALENDAR, SAVE_WINDOW] } };
+  if (typeof args.linux_tree === "string") return appWindowRead(tool, args);
   if (typeof tool === "string" && typeof args.typed === "number")
     return incompleteTyping(tool, args.typed, args.unnamed !== true);
   if (tool === "launch_app") return launchResult(args);
@@ -747,6 +838,7 @@ async function main(): Promise<void> {
     const linuxClient = new LineClient(address("linux-tap"));
     clients.push(windowsClient, linuxClient);
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
+    results.push(...(await checkWindowControls(linuxClient, windowsClient)));
     await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
     const macClient = new LineClient(address("mac-tap"));
     clients.push(macClient);
