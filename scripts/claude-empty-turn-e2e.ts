@@ -98,10 +98,10 @@ const assistant = (message, content) => {
   save({ type: "assistant", uuid, message: reply });
   write(frame({ type: "assistant", uuid, message: reply, user_message_uuid: message.uuid }));
 };
-const toolStep = (message, id, name, input) => {
+const toolStep = (message, id, name, input, output = "Read.") => {
   assistant(message, [{ type: "tool_use", id, name, input }]);
   const uuid = randomUUID();
-  const result = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "Read." }] };
+  const result = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: output }] };
   save({ type: "user", uuid, message: result });
   write(frame({ type: "user", uuid, message: result }));
 };
@@ -189,6 +189,14 @@ const turn = (message) => {
     toolStep(message, "toolu_bash_" + backgroundTasks.length, "Bash", { command: "sleep 600", run_in_background: true });
     write(frame({ type: "system", subtype: "background_tasks_changed", uuid: randomUUID(), tasks: backgroundTasks }));
     result(message, "");
+    return;
+  }
+  if (text.includes("UPDATE-WITHOUT-STATUS")) {
+    const task = { subject: "Check the harbor", description: "Check the harbor" };
+    toolStep(message, "toolu_task_create", "TaskCreate", task, "Task #1 created successfully: Check the harbor");
+    toolStep(message, "toolu_task_update", "TaskUpdate", { taskId: "1" }, "Updated task #1 ");
+    assistant(message, [{ type: "text", text: "Done." }]);
+    result(message, "Done.");
     return;
   }
   if (text.includes("NEXT-STEP")) {
@@ -509,6 +517,10 @@ try {
   )
     report.failures.push(`a compaction stop with no output: ${JSON.stringify(compactionStop)}.`);
   expect("a message after a compaction stop", await runCase("AFTER-STOP"), "completed", [], "Done.");
+  const updateWithoutStatus = await runCase("UPDATE-WITHOUT-STATUS");
+  expect("a task update that names no change", updateWithoutStatus, "completed", [], "Done.");
+  if (updateWithoutStatus.turns !== 1)
+    report.failures.push(`a task update that names no change: ${updateWithoutStatus.turns} turns ran, not 1.`);
 
   const runInChannel = async (text: string): Promise<ChannelCaseResult> => {
     const person = { id: "local", name: "Alex" };

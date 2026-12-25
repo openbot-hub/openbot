@@ -441,6 +441,7 @@ export class ProviderAccounts {
             methodId: command.methodId,
             timeoutMs: command.timeoutMs,
             refusal: command.refusal,
+            folder: command.folder,
             ...(added ? {} : { logout: true }),
             privateTemp: this.#host.signInTemp(provider),
             launchProcess: this.#host.launchProcess,
@@ -1645,6 +1646,7 @@ export class ProviderAccounts {
             timeoutMs: command.timeoutMs,
             logoutOnly: true,
             signOutMethod: command.acpLogout === true ? undefined : command.acpLogout,
+            folder: command.acpFolder,
             privateTemp,
             launchProcess,
           });

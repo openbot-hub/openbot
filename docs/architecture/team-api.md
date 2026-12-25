@@ -794,6 +794,10 @@ routes. Run, test and delete stay on the released routes, which take the id of a
 `src/main/team-api/route-routines-once.ts` owns the authorization, which is that of the released
 routes: a visible agent (else 404), and `manage` on it for a save (else 403); a channel that the member
 sees, on a host with `channel-chats-v1`. An unknown routine or a date that has passed gets 400.
+The optional `routines-once-timezone-v1` capability (protocol 10 only) adds an optional `timezone` to
+the update, next to the other changed fields. The host then moves the routine to that zone and
+calculates its next run again. A client sends no `timezone` to a host without it, and that host keeps
+the zone of the routine.
 Without the capability the routes answer 400, and a client hides the `once` option for that host.
 
 The optional `routine-calendar-v1` capability (protocol 10 only) adds `POST /v1/routine-calendar`
@@ -1069,6 +1073,15 @@ sends the field only to a peer that declares the capability. The desktop, the jo
 client show no "Usage limit reached" and no "Using credits" banner above the message field for these
 agents. Without the field the banner shows as before. The host sends the released `runtime-snapshot`
 event when the list changes.
+
+The optional `agent-backup-hold-v1` capability (protocol 10) adds `agentsWaitingForBackup` to the
+`agent-usage-limit-v1` list: the visible agents that switch automatically and whose waiting message
+starts by itself on a backup model, because that model is on a hold of at most 10 minutes after a
+passing provider error. A backup model at a usage limit, with no credit, with a longer retry time,
+removed, signed out, refused or blocked by Workspace only does not count.
+A member's agent list carries no backup models, so a client cannot know this by itself. The host sends
+the field only to a peer that declares the capability. A client shows no usage-limit card for these
+agents. Without the field the card shows as before.
 
 The optional `agent-setup-guide-v1` capability adds the read-only field `setupGuide: true`
 to the OpenBot agent from desktop setup. Protocol 10 clients get it on the agent list,

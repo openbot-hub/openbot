@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { MemoryHold } from "../src/backend/agent/memory-hold";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -9,7 +10,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
 import { DesktopMemory } from "../src/main/desktop-memory";
-import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
+import { idleAgentBrowser, installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-background-command-e2e");
 const WAIT_MS = 60_000;
@@ -44,12 +45,15 @@ interface Report {
   answeredInNextTurn?: { events: Seen[]; waitsAfterTurn: boolean };
   ownReply?: { events: Seen[]; prompts: number; waitsAfterReply: boolean };
   openPrompt?: Record<string, Seen[]>;
+  fullChat?: { answers: string[]; sessionsWhileCommandRan: number; sessionsAfterReport: number };
   macMemory?: { heldAtWarning: boolean; heldAtCritical: boolean };
   failure?: string;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-background-command-e2e-"));
 process.env.GEMINI_HOME = join(root, "gemini");
+process.env.HOME = join(root, "home");
+await mkdir(process.env.HOME, { recursive: true });
 const finishDir = join(root, "finished");
 await mkdir(finishDir, { recursive: true });
 const report: Report = { passed: false };
@@ -446,6 +450,70 @@ function steer(own: { client: AgentClient; thread: string; turnId: string }, tex
   return runCauseEffect(own.client.request("turn/steer", params, () => true));
 }
 
+async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
+  const folder = join(root, "full-chat");
+  const executable = join(folder, "bin", "antigravity");
+  const log = join(folder, "agent.jsonl");
+  await installFakeAgent(executable, "antigravity-background-command", {
+    FAKE_LOG: log,
+    FAKE_FINISH_DIR: finishDir,
+    FAKE_HOLD_PROMPT: "1",
+    FAKE_VERSION: "1.5.10",
+    FAKE_USED: "900",
+  });
+  process.env.OPENBOT_ANTIGRAVITY_PATH = executable;
+  const { AgentService } = await import("../src/backend/agent-service");
+  const { AgentStore } = await import("../src/backend/agent-store");
+  const { MailboxStore } = await import("../src/backend/mailbox-store");
+  const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const userData = join(folder, "user-data");
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, join(root, "home"), database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, database);
+  const service = new AgentService({
+    store,
+    mailbox,
+    browser: idleAgentBrowser,
+    preferredProvider: "antigravity",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
+  });
+  try {
+    await runCauseEffect(service.initialize());
+    const agent = await runCauseEffect(
+      service.createAgent({
+        name: "Full chat",
+        description: "Runs a command in a chat that reached its compaction size.",
+        avatarSeed: "full-chat",
+        avatarHue: null,
+        provider: "antigravity",
+        model: "gemini-fake",
+        initialMessage: "linger",
+      }),
+    );
+    const threadId = () => store.get(agent.id)?.threadId ?? "";
+    const sessions = () => database.listProviderSessions(threadId()).length;
+    const answers = () =>
+      database
+        .readConversationPage(agent.id, threadId(), { type: "latest" }, 50)
+        .messages.filter((message) => message.author === "assistant" && message.itemType === "final_answer")
+        .map((message) => message.text.trim());
+    const answered = (text: string) => waitFor(() => answers().includes(text), `the full chat shows "${text}"`);
+    await answered("The report is ready.");
+    await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "second" }));
+    await answered("Answer to second.");
+    const sessionsWhileCommandRan = sessions();
+    const sessionId = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "prompt")?.sessionId ?? "";
+    await writeFile(join(finishDir, `${sessionId}.end`), "");
+    await answered("The command finished by itself.");
+    assert.equal(sessionsWhileCommandRan, 1, "A full chat must keep its session while its command runs.");
+    await waitFor(() => sessions() === 2, "the full chat compacts after the report of the command");
+    return { answers: answers(), sessionsWhileCommandRan, sessionsAfterReport: sessions() };
+  } finally {
+    await runCauseEffect(service.stop());
+    database.close();
+  }
+}
+
 try {
   const cases = {
     followUp: followUpOfHeldPrompt,
@@ -469,9 +537,12 @@ try {
     messageWhileAnswerStreams,
     teammateTurn: teammateTurnDuringCommand,
   };
-  report.openPrompt = Object.fromEntries(
-    await Promise.all(Object.entries(cases).map(async ([name, run]) => [name, await run()])),
-  );
+  const [fullChat, ...openPrompt] = await Promise.all([
+    commandInFullChat(),
+    ...Object.entries(cases).map(async ([name, run]) => [name, await run()] as const),
+  ]);
+  report.fullChat = fullChat;
+  report.openPrompt = Object.fromEntries(openPrompt);
 
   const own = await open("own-chat");
   const ownSeen = record(own.client, own.thread);

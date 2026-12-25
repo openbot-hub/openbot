@@ -139,7 +139,10 @@ import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/p
 import { REMOTE_CHAT_CONTENT_CAPABILITY } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
 import { ROUTINE_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RUN_PLACE_CAPABILITY } from "@openbot/contracts/team-protocol/routine-run-place-v1";
-import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
+import {
+  ROUTINES_ONCE_CAPABILITY,
+  ROUTINES_ONCE_TIMEZONE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/routines-once-v1";
 import { SERVER_RECAP_CAPABILITY, SERVER_RECAP_ROUTES } from "@openbot/contracts/team-protocol/server-recap-v1";
 import { SHARED_TABLE_ROWS_CAPABILITY } from "@openbot/contracts/team-protocol/shared-table-rows-v1";
 import { SIDE_QUESTION_CAPABILITY } from "@openbot/contracts/team-protocol/side-question-v1";
@@ -1328,6 +1331,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const webhookDomainEnabled = () =>
     eventsEnabled() && workspace.state.capabilities.includes(WEBHOOK_DOMAIN_CAPABILITY);
   const routinesOnceEnabled = () => workspace.state.capabilities.includes(ROUTINES_ONCE_CAPABILITY);
+  const routinesOnceTimezoneEnabled = () => workspace.state.capabilities.includes(ROUTINES_ONCE_TIMEZONE_CAPABILITY);
   const providerAdmin = createWebProviderSettings({
     server: () => (workspace.runtime.admin ? server() : undefined),
     request: hostRequest,
@@ -1829,11 +1833,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (unsupported) setHostPage(null);
     },
   );
-  function openTables(trigger: HTMLElement | null, name?: string): void {
+  function openTables(name: string): void {
     const id = server()?.id;
     if (!id) return;
     setTableRequest(name);
-    void openHostPage(id, "tables", trigger);
+    void openHostPage(id, "tables", null);
   }
   const emailAllowed = () => workspace.state.capabilities.includes(EMAIL_CAPABILITY);
   const emailHost = webEmailHost({
@@ -2023,6 +2027,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       {
         agents: workspace.profiles,
         hostName: () => server()?.name,
+        serverId: () => server()?.id,
         openLink: (url) => void window.open(url, "_blank", "noopener,noreferrer"),
       },
     ),
@@ -2889,6 +2894,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     webhookSenderSecretEnabled,
     routinesOnceEnabled,
     webhookDomainEnabled,
+    routinesOnceTimezoneEnabled,
   );
   const channelsSupported = () =>
     workspace.state.status === "online" &&
@@ -3171,6 +3177,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     routinesOnceEnabled,
     undefined,
     webhookAgentSecretEnabled,
+    undefined,
+    undefined,
+    routinesOnceTimezoneEnabled,
   );
   createRoutineTimezonePrompt(() => {
     const current = server();
@@ -3668,6 +3677,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     modelOptions: models,
     providers: () => providerAdmin.status().providers,
     limited: usageLimited,
+    startsOnBackup: (agentId) => hostUsageLimits()?.startsOnBackup(agentId) === true,
     update: async (agentId, updates) => {
       await updateRemoteAgent(remoteAgentAdmin, { agentId, ...updates }, workspace.runtime.updateAgent);
       await workspace.refresh();
@@ -4142,7 +4152,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const current = page();
     if (current === "agents") return "agents";
     if (current === "server-settings") return serverSettingsShownSection() === "providers" ? "providers" : null;
-    return current === "pricing" ? null : current;
+    return current === "pricing" || current === "tables" ? null : current;
   };
   const settingsKind = (): SettingsKind | null =>
     page() === "settings" ? "personal" : page() === "server-settings" ? "server" : null;
@@ -4339,7 +4349,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               onCrm={crmRailAction()}
               onCrmConnectors={crmConnectorsAction()}
               onGameStudio={gameStudioRailAction()}
-              onTables={tablesAllowed() ? (button) => openTables(button) : undefined}
               onEmail={emailRailAction()}
               emailNotice={emailNotice()}
               onDashboard={dashboardRailAction()}
@@ -5661,7 +5670,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   runtime={runtime}
                   appSettingOpener={webSettingOpener}
                   onOpenMarketplace={openMarketplace}
-                  onOpenTable={(name) => openTables(null, name)}
+                  onOpenTable={openTables}
                   connectors={connectors}
                   onOpenMarketplaceApp={openSuggestedApp}
                   agentStatus={

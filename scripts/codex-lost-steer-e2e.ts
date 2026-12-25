@@ -122,6 +122,14 @@ const answer = (message) => {
     case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
+      if (textOf(params.input).split("--- current message ---").pop().includes("SLOW-START") && !message.held) {
+        const timer = setInterval(() => {
+          if (!control().begin && !control().release) return;
+          clearInterval(timer);
+          answer({ ...message, held: true });
+        }, 25);
+        return;
+      }
       const turnId = "turn-" + (++turns);
       const threadId = params.threadId;
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
@@ -223,6 +231,13 @@ interface WaitCase extends SentDelivery {
   name: string;
 }
 
+interface TurnStartCase {
+  name: string;
+  outcome: string | null;
+  earlyJoined: boolean;
+  lateJoined: boolean;
+}
+
 interface NewChatCase {
   name: string;
   toolResult: string;
@@ -251,6 +266,7 @@ const CHANNEL_CONTEXT_KEPT = /work in channels keeps its earlier context/;
 const report: {
   cases: CaseReport[];
   waits: WaitCase[];
+  turnStarts: TurnStartCase[];
   newChats: NewChatCase[];
   retriedTurn?: RetriedTurnCase;
   refusedMessage?: { starts: string[]; statuses: Record<string, string> };
@@ -261,6 +277,7 @@ const report: {
 } = {
   cases: [],
   waits: [],
+  turnStarts: [],
   newChats: [],
   passed: false,
 };
@@ -354,6 +371,7 @@ interface FakeControl {
   request?: TeammateMessage;
   newChatFor?: string;
   release?: boolean;
+  begin?: boolean;
   refuse?: string;
 }
 
@@ -607,6 +625,43 @@ try {
     }
   }
   await releaseAll();
+
+  for (const { name, turn, mode, expectsReply, joins } of [
+    { name: "notice while the turn starts", turn: "teammate", mode: "steer", expectsReply: false, joins: true },
+    { name: "request while the turn starts", turn: "teammate", mode: "steer", expectsReply: true, joins: false },
+    { name: "notice while a person's turn starts", turn: "person", mode: "steer", expectsReply: false, joins: false },
+    {
+      name: "notice while the turn starts, Queue mode",
+      turn: "teammate",
+      mode: "queue",
+      expectsReply: false,
+      joins: false,
+    },
+  ] as const) {
+    const deliveryOf = (text: string) =>
+      agents.listQueue(recipient.id).deliveries.findLast((item) => item.text === text);
+    const slowText = `HOLD-TURN SLOW-START before the ${name}`;
+    const earlyText = `Early ${name}.`;
+    const lateText = `Late ${name}.`;
+    busyMessageMode = mode;
+    if (turn === "person") await runCauseEffect(agents.sendMessage({ agentId: recipient.id, text: slowText }));
+    else await sendAs(colleague.id, recipient.id, { text: slowText });
+    await waitFor(`${name}: the starting turn`, () => deliveryOf(slowText)?.status === "starting");
+    const early = await sendAs(asker.id, recipient.id, { text: earlyText, expectsReply });
+    await setControl({ mode: "teammate", begin: true });
+    const turnId = await running(recipient.id);
+    if (joins) await waitFor(`${name}: the early message to join`, () => deliveryOf(earlyText)?.turnId === turnId);
+    await sendAs(asker.id, recipient.id, { text: lateText, expectsReply });
+    await releaseAll();
+    const found: TurnStartCase = {
+      name,
+      outcome: early.outcome,
+      earlyJoined: deliveryOf(earlyText)?.turnId === turnId,
+      lateJoined: deliveryOf(lateText)?.turnId === turnId,
+    };
+    report.turnStarts.push(found);
+    assert.deepEqual(found, { name, outcome: "queued", earlyJoined: joins, lateJoined: joins });
+  }
 
   busyMessageMode = "steer";
   for (const { name, work, side, answers, note } of [

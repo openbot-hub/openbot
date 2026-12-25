@@ -10,6 +10,7 @@ const ownReply = process.env.FAKE_OWN_REPLY === "1";
 const silentWake = process.env.FAKE_SILENT_WAKE === "1";
 const holdsPrompt = process.env.FAKE_HOLD_PROMPT === "1";
 const usageBefore = process.env.FAKE_USAGE_BEFORE ?? "";
+const usedTokens = Number(process.env.FAKE_USED ?? 100);
 const sessions = new Map<string, { cwd: string; updatedAt: number; commandAt: number | null; finished: boolean }>();
 let opened = 0;
 let replies = 0;
@@ -45,7 +46,7 @@ function finishedCommand(sessionId: string, peer?: AcpPeer): boolean {
 }
 
 function endResponse(peer: AcpPeer, sessionId: string): void {
-  peer.update(sessionId, { sessionUpdate: "usage_update", used: 100, size: 1000 });
+  peer.update(sessionId, { sessionUpdate: "usage_update", used: usedTokens, size: 1000 });
 }
 
 function sayResponse(peer: AcpPeer, sessionId: string, text: string): void {
@@ -170,6 +171,11 @@ function promptWhileHeld(request: AcpRequest, peer: AcpPeer, sessionId: string, 
   startCommand(peer, sessionId, COMMAND);
   sayResponse(peer, sessionId, "The report is ready.");
   followHeldCommand(peer, sessionId);
+}
+
+if (process.argv.includes("--version")) {
+  process.stdout.write(`${process.env.FAKE_VERSION ?? "1.5.14"}\n`);
+  process.exit(0);
 }
 
 serveFakeAcpAgent(

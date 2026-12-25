@@ -810,11 +810,29 @@ switch. The agent, thread, workspace and messages stay. Only the agent's own cha
 execution thread has no handoff. The harness also compacts by itself; that only lowers the reported
 fill.
 
+The close of the session also ends a command that runs in the background, so an automatic compaction
+waits for it (#40718). `ContextCompaction.reserveAtLimit` asks `AgentClient.wakesAfterBackgroundWork`
+at the end of a turn and before a queued message. While the chat shows "Waiting for background work…",
+messages run in the same session, and the chat compacts at the end of the turn that reports the
+command. **Compact now** does not wait. `backgroundWorkThreads` is not the signal here: it can stay set
+for 30 minutes after the command ends.
+`scripts/antigravity-background-command-e2e.ts` checks this order.
+
 Codex retains the 80% threshold based on its last reported token usage and context-window size.
 Cumulative account usage is not context occupancy. A missing report is not zero usage. No fixed
 200,000-token context window or per-turn model summary is added. Codex 0.174.0 and later also
 prepares its summary in the background (`features.async_compaction`), which only the OpenAI and Azure
 providers support.
+
+### Saved context size
+
+`thread_context_usage` (migration 91) keeps the last reported context size of each thread, because
+most providers report it only when a turn runs. `ContextCompaction` saves the size with each change
+and reads all sizes at start, so the context ring shows the last size after a restart or an update.
+A row counts only for the active provider session that reported it. After New chat, a session rotate
+or a provider switch, the old size does not show. A compaction that ends with no lower size deletes
+the row until the next report, so a restart does not show the size from before it. The saved size is
+for display only: it does not start a compaction.
 
 ### Background compaction
 
@@ -857,6 +875,12 @@ driver in `src/backend/provider-drivers.ts`: Codex pages its list and reports a 
 Code names its models itself, OpenCode drops models that the stored key cannot use and keeps its
 free tier when discovery fails, and a custom agent gets the full request timeout. A new provider
 adds its rule there, not in the catalog.
+
+A refresh shows the models of each provider when its own read ends, and does not wait for the slowest
+provider (#40571). A failed read keeps the models that are listed at that time. When several providers
+start together, such as at launch, a provider that is ready before the others and has listed no models
+since OpenBot started gets one early read (`listModelsWhileOthersStart`). This read only shows the models. The refresh after all starts still
+decides if an agent must leave a model, because the first list of a provider can be partial.
 
 Claude sets `relistWhileRunning`, so a Claude Code that the user updates shows its new models within
 about 10 minutes, without a restart (#37968). Claude lists short names such as `sonnet`, and each
@@ -1434,10 +1458,11 @@ Go key does not help. When `hasOpenCodeMediaSignIn` finds no sign-in that can pa
 credits) stay, and their guidance sends an agent to them when it has no media tool of its own.
 
 A key keeps the tools only when its provider can pay for image or video models.
-`readOpenCodeMediaProviders` reads OpenCode's own catalog from `opencode.db` (kv
-`models-dev:v3:catalog` in 2.4, `models-dev:v2:catalog` in 2.2 and 2.3; the v3 `body` is a JSON
-string) and keeps the providers that have a model of type `image` or `video`, with their `env` key
-names. A provider entry or a model entry that does not decode is skipped. The result is cached
+`readOpenCodeMediaProviders` reads OpenCode's own catalog from `opencode.db` (the newest kv
+`models-dev:v<number>:catalog`). In the old layouts `body` is a record of providers with `env` and
+`models`, or that record as a JSON string. In the new layout (v10) `base` is a gzip JSON list of
+providers with `info.id`, `environment` and `models`. The check keeps the providers that have a model
+of type `image` or `video`, with their key names. A provider entry or a model entry that does not decode is skipped. The result is cached
 until the catalog `digest` changes, and only when the catalog row has the same `digest` as its
 `:meta` row. A Zen key (`opencode`, `OPENCODE_API_KEY`) always counts. Before OpenCode stores a
 catalog (its first start, or `OPENCODE_DB=:memory:`), or when the catalog cannot be read, the check
@@ -1859,6 +1884,12 @@ with no Carbon, Claude or GPT. The key comes before the own Google sign-in, so a
 moves to another model (`moveAgentsOffUnlistedModels`), and the own account's row says that the key
 is used in its place. Its Reconnect and Disconnect are hidden then, because the key would still serve
 the turns.
+
+The CLI starts the MCP servers of the user's own `mcp_config.json` in the folder of its process, not in the
+folder of the session. OpenBot itself runs in `/` when macOS starts it, and a server such as Firebase then
+searched the whole disk (#40499). So `antigravityProcessFolder` starts the process of a chat in the agent's
+folder. The shared process, private prompts, the browser sign-in and the sign-out start in `discoveryFolder`,
+and so does a chat whose folder does not exist.
 
 The CLI ignores `GEMINI_HOME`. It takes its folders as flags: `--gemini-dir` as an absolute path
 and `--app-data-dir` relative to the Gemini home (`antigravityArgv`). A relative `--gemini-dir` logs

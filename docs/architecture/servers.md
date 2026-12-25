@@ -553,7 +553,9 @@ the agent. Each request that the voice sends to the agent goes into the chat as 
 The start needs an open event connection of the same logical session, or it answers 409. A missing
 Codex sign-in, a timeout or a refused call also answers 409 with a sentence for the member. Any other Codex failure
 answers 409 with `error.voice.live.startFailed`: the next step and at most 160 characters of the
-redacted reason. The host log keeps the longer redacted reason. A phone that gets 500 from an older
+redacted reason. A refused sign-in (401) and a limit (429) have their own sentence with no raw reason,
+because the clients replace a text that contains such a status (`packages/user-errors`). The host keeps
+the longer redacted reason of each failure in `logs/providers/providers.log`. A phone that gets 500 from an older
 host shows `error.voice.live.hostFailed`.
 
 Codex joins the call at OpenAI also when its model requests go to a gateway. The gateway can lack a voice

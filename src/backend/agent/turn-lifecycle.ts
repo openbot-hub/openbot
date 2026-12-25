@@ -2925,7 +2925,7 @@ export class TurnLifecycle {
       provider: agentProviderDescriptor(provider).displayName,
     }),
   ): string {
-    messages.push({
+    putLine(messages, {
       id: `${turnId}:no-answer`,
       author: "system",
       source: "system",
@@ -3493,8 +3493,8 @@ export class TurnLifecycle {
         const turn = getRecord(params, "turn");
         const turnId = getString(turn, "id");
         if (!turnId) return;
-        const endedBeforeStart = this.hasEnded(turnId);
         if (this.#compaction.claimTurn(agentId, threadId, turnId)) return;
+        this.forgetEnded(turnId);
         this.#compaction.beginTurn(threadId);
         const unprompted = isRecord(params) && params.unprompted === true;
         const laneId = this.#laneForThread(agentId, threadId);
@@ -3587,11 +3587,10 @@ export class TurnLifecycle {
             this.#mailboxSync.syncMailboxMessages(snapshot);
           }
         }
-        const endedWhileStarting = () => !endedBeforeStart && this.hasEnded(turnId);
-        if (endedWhileStarting()) return;
+        if (this.hasEnded(turnId)) return;
         const workspace = this.#store.get(agentId)?.workspacePath;
         if (workspace) yield* this.#instructions.startTurn(agentId, turnId, workspace);
-        if (endedWhileStarting()) {
+        if (this.hasEnded(turnId)) {
           this.#instructions.dropTurn(agentId, turnId);
           return;
         }
@@ -5335,7 +5334,7 @@ export class TurnLifecycle {
         !mayContinue &&
         !transientRoutine &&
         !newChatFollows &&
-        this.#compaction.reserve(agentId, threadId, false, turnId);
+        (yield* this.#compaction.reserveAtLimit(agentId, threadId, turnId));
       this.#browser.endControl(publicThreadId, turnId);
       if (status === "completed") this.#loopRestartChats.get(agentId)?.delete(publicThreadId);
       const snapshot = this.#conversation.ensureSnapshot(agentId, publicThreadId);
@@ -6211,11 +6210,11 @@ export class TurnLifecycle {
       if (trace && !this.#attachTrace(snapshot.messages, turnId, trace) && continuation)
         keepBounded(this.#unshownTraces, turnId, trace);
       const memoryLine = memoryChangesMessage(turnId, memoryChanges, (text) => this.#hooks.redactMcp(text));
-      if (memoryLine) snapshot.messages.push(memoryLine);
-      if (instructionsChange) snapshot.messages.push(instructionsChangeMessage(turnId, instructionsChange));
+      if (memoryLine) putLine(snapshot.messages, memoryLine);
+      if (instructionsChange) putLine(snapshot.messages, instructionsChangeMessage(turnId, instructionsChange));
       if (continuation) {
         if (continuation.kind !== "finishCheck")
-          snapshot.messages.push({
+          putLine(snapshot.messages, {
             id: `${turnId}:plan-continuation`,
             author: "system",
             source: "system",
@@ -6236,7 +6235,7 @@ export class TurnLifecycle {
                     ),
           });
       } else if (planStopped || limitReached) {
-        snapshot.messages.push({
+        putLine(snapshot.messages, {
           id: `${turnId}${PLAN_STOPPED_ID_SUFFIX}`,
           author: "system",
           source: "system",
@@ -6256,7 +6255,7 @@ export class TurnLifecycle {
         !this.#hooks.inMessagingLane(agentId, publicThreadId) &&
         (deliveries.length > 0 || snapshot.messages.some((message) => message.turnId === turnId))
       ) {
-        snapshot.messages.push(turnStoppedNotice(turnId));
+        putLine(snapshot.messages, turnStoppedNotice(turnId));
       }
       const signInExpired =
         provider !== undefined &&
@@ -6285,10 +6284,10 @@ export class TurnLifecycle {
             : this.#hooks.redactMcp(
                 failover ? shownFailoverMessage(failover) : (compactionFailure?.message ?? failure ?? ""),
               );
-        snapshot.messages.push(turnFailureNotice(turnId, reason, failedProvider));
+        putLine(snapshot.messages, turnFailureNotice(turnId, reason, failedProvider));
       }
       if (ownLane && outcome === "failed" && !this.#hooks.inMessagingLane(agentId, publicThreadId) && signInExpired)
-        snapshot.messages.push({
+        putLine(snapshot.messages, {
           id: `${turnId}:sign-in-failure`,
           author: "system",
           source: "system",
@@ -8069,6 +8068,12 @@ function isRepeatedWork(item: { type?: unknown; phase?: unknown; text?: unknown;
   if (item.type !== "agentMessage") return true;
   if (item.failureReport === true) return false;
   return item.phase !== "commentary" && hasText(item);
+}
+
+function putLine(messages: ConversationMessage[], line: ConversationMessage): void {
+  const index = messages.findIndex((message) => message.id === line.id);
+  if (index === -1) messages.push(line);
+  else messages[index] = line;
 }
 
 export function turnStoppedNotice(turnId: string): ConversationMessage {

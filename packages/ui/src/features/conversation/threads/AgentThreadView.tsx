@@ -1367,7 +1367,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           showFull={props.showFullMessage?.(message())}
                           agents={props.agents}
                           skills={props.skills}
-                          onSelectAgent={() => undefined}
+                          onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}
                           onOpenTag={props.onOpenTag}
                           onOpenLink={props.onOpenLink}
                           mailLinks={props.mailLinks}
@@ -1400,6 +1400,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                                 list={props.stepsAbove?.(message().id) !== undefined}
                                 onReveal={revealSteps}
                                 trace={props.traceAbove?.(message().id)}
+                                facts={props.channel ? undefined : props.factsAbove?.(message().id)}
                               />
                             </Show>
                           }

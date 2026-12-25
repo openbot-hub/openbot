@@ -1242,6 +1242,7 @@ export function createBoard(options: BoardOptions) {
   const splice = (id: string, node: string) => {
     const edge = state.edges.find((entry) => entry.id === id);
     if (!edge) return;
+    const held = heldSlots(edge.to, edge.from, edge.type);
     options.beforeChange?.();
     const into: WfnEdge = {
       id: `${edge.from}${edge.branch ? `.${edge.branch}` : ""}>${node}:${edge.type}`,
@@ -1253,6 +1254,8 @@ export function createBoard(options: BoardOptions) {
     const out: WfnEdge = { id: `${node}>${edge.to}:${edge.type}`, from: node, to: edge.to, type: edge.type };
     setState((draft) => {
       draft.edges = [...draft.edges.filter((entry) => entry.id !== id), into, out];
+      if (held.length > 0)
+        draft.fields[edge.to] = { ...draft.fields[edge.to], ...Object.fromEntries(held.map((key) => [key, node])) };
       draft.edge = null;
       draft.hover = null;
       draft.message = t("workflow.board.live.inserted");
