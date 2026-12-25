@@ -70,18 +70,18 @@ export function reconcileAttentionPrompts(
   current: PendingAttentionPrompts,
   snapshot: Pick<AgentRuntimeSnapshot, "attentionComplete" | "pendingPrompts" | "pendingBrowserTakeovers">,
   submittedRequests: Record<string, string | undefined>,
+  fullListFollows: boolean,
 ): PendingAttentionPrompts {
   const next: PendingAttentionPrompts = snapshot.attentionComplete ? {} : { ...current };
+  const keepsShownPrompt = !snapshot.attentionComplete && fullListFollows;
   for (const prompt of snapshot.pendingPrompts) {
-    if (!promptAnswerInFlight(prompt, submittedRequests)) {
-      const key = attentionKey(prompt.agentId, prompt.threadId);
-      const shown = current[key];
-      const listed: PromptEvent = { type: "prompt", ...prompt };
-      next[key] =
-        shown?.type === "prompt" && isSamePromptRequest(shown, listed)
-          ? withWholePromptText(listed, shown.questions)
-          : listed;
-    }
+    if (promptAnswerInFlight(prompt, submittedRequests)) continue;
+    const key = attentionKey(prompt.agentId, prompt.threadId);
+    const shown = current[key];
+    const listed: PromptEvent = { type: "prompt", ...prompt };
+    if (shown?.type !== "prompt") next[key] = listed;
+    else if (isSamePromptRequest(shown, listed)) next[key] = withWholePromptText(listed, shown.questions);
+    else if (!keepsShownPrompt) next[key] = listed;
   }
   for (const request of snapshot.pendingBrowserTakeovers) {
     next[attentionKey(request.agentId, request.threadId)] = { type: "browser-takeover-requested", request };

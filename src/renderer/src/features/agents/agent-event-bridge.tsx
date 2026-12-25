@@ -6,6 +6,7 @@ import {
   type ConversationMessage,
   LOCAL_SERVER_ID,
 } from "@openbot/contracts/ipc";
+import { PENDING_PROMPTS_CAPABILITY } from "@openbot/contracts/team-protocol/pending-prompts-v1";
 import {
   AGENTS_SYNC_COLLECTION,
   CONVERSATION_READS_SYNC_COLLECTION,
@@ -51,7 +52,7 @@ import { latestIncomingConversationMessage } from "../conversation/conversation-
 import { createPromptSuggestionTracker } from "../conversation/prompt-suggestions";
 import { noteSocialFollowReplyCompleted } from "../conversation/social-follow-prompt";
 import { appendTurnStepLine } from "../conversation/turn-step-lines";
-import { serverCanManageMcp } from "../servers/server-capabilities";
+import { serverCanManageMcp, serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { appSettingLinkTarget } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
@@ -736,7 +737,10 @@ export function AgentEventBridge() {
         reconcileQueuesWithRuntimeWork(current, mainChatWork(snapshot, current, runtimeTurns), runtimeTurns),
       ),
     );
-    setPendingPrompts((current) => reconcileAttentionPrompts(current, snapshot, submittedPromptRequests()));
+    const listsPrompts = serverSupportsCapability(activeServer(), PENDING_PROMPTS_CAPABILITY);
+    setPendingPrompts((current) =>
+      reconcileAttentionPrompts(current, snapshot, submittedPromptRequests(), listsPrompts),
+    );
     if (!snapshot.attentionComplete) readListedPrompts();
     setApprovalsComplete(snapshot.attentionComplete);
     setApprovals((current) => {

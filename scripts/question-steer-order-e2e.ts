@@ -361,7 +361,7 @@ try {
     (item) => messagePromptRequestKey(item) === promptRequestKey(event.turnId, event.requestId),
   )?.questionPrompt?.questions;
   const key = attentionKey(event.agentId, event.threadId);
-  const desktopShown = reconcileAttentionPrompts({ [key]: event }, snapshot, {})[key];
+  const desktopShown = reconcileAttentionPrompts({ [key]: event }, snapshot, {}, true)[key];
   const desktopListed = withListedPrompts({}, listed, {}, new Set())[key];
   const webShown = keepWholePrompts(
     [event],

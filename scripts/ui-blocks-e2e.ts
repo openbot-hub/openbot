@@ -97,6 +97,12 @@ import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { RequestId } from "../src/backend/protocol";
 import { decodeRemoteBody } from "../src/main/remote-server-http";
+import {
+  attentionKey,
+  type PendingAttentionPrompts,
+  reconcileAttentionPrompts,
+  withListedPrompts,
+} from "../src/renderer/src/features/agents/agent-runtime-snapshot";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/ui-blocks-e2e");
 const PAGE_PATH = "/v1/agents/agent-1/conversation-page";
@@ -1608,6 +1614,51 @@ try {
   await step("near-payment-v1: a body without a payment record keeps its bytes", () => {
     const encoded = encodeTeamProtocolV7CurrentHttpResponse("GET", PAGE_PATH, 200, current, { uiBlocks: true });
     assert.equal(withNearPayments(encoded, current), encoded);
+  });
+
+  await step("desktop: a cut runtime snapshot does not swap the open card of a chat", async () => {
+    const chat = attentionKey("agent-1", THREAD);
+    const cardIn = (prompts: PendingAttentionPrompts) => {
+      const shown = prompts[chat];
+      return shown?.type === "prompt" ? shown.requestId : null;
+    };
+    const showing = (id: number): PendingAttentionPrompts => {
+      const prompt = registry.pendingPrompts().find((item) => item.requestId === id);
+      assert(prompt, "the card is not open");
+      return { [chat]: { type: "prompt", ...prompt } };
+    };
+    const older = [1, 2, 3, 4].map((index) => ask(confirmSpec, `turn-open-${index}`).id);
+    const newest = ask(draftSpec, "turn-open-newest").id;
+    const cut = registry.runtimeAttention();
+    assert.equal(cut.attentionComplete, false);
+    assert.ok(!cut.pendingPrompts.some((prompt) => prompt.requestId === newest));
+    const newestCutId = cut.pendingPrompts.at(-1)?.requestId;
+
+    const shown = showing(newest);
+    const afterCut = reconcileAttentionPrompts(shown, cut, {}, true);
+    const afterList = withListedPrompts(afterCut, registry.pendingPrompts(), {}, new Set());
+    assert.equal(cardIn(afterCut), newest, "the cut snapshot swapped the card");
+    assert.equal(cardIn(afterList), newest, "the full list swapped the card");
+    assert.equal(afterList[chat], shown[chat], "the card was built again");
+
+    const withoutList = cardIn(reconcileAttentionPrompts(shown, cut, {}, false));
+    assert.equal(withoutList, newestCutId, "a server with no full list shows the card of its snapshot");
+
+    const listWithoutNewest = registry.pendingPrompts().filter((prompt) => prompt.requestId !== newest);
+    const afterMissedEnd = cardIn(withListedPrompts(afterCut, listWithoutNewest, {}, new Set()));
+    assert.equal(afterMissedEnd, older.at(-1), "a card that ended stays in the chat");
+
+    await answer(newest, asNewClient(draftSpec, { actionId: "keep" }));
+    const afterAnswer = cardIn(reconcileAttentionPrompts({}, registry.runtimeAttention(), {}, true));
+    assert.ok(afterAnswer !== null && afterAnswer !== newest, "the older card does not come back after the answer");
+    for (const id of older) await answer(id, asNewClient(confirmSpec, { actionId: "cancel" }));
+    return {
+      newest,
+      cut: cut.pendingPrompts.map((prompt) => prompt.requestId),
+      withoutList,
+      afterMissedEnd,
+      afterAnswer,
+    };
   });
 
   await writeFile(resolve(OUT, "report.json"), `${JSON.stringify({ ok: true, steps }, null, 2)}\n`);
