@@ -1150,6 +1150,7 @@ try {
         server.userSays("Book a", false);
         server.handoff("first-request", "Book a table.");
         server.handoff("second-request", "Call Ann.");
+        server.handoff("repeated-request", "call Ann");
       },
       true,
     ),

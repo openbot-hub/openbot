@@ -965,11 +965,11 @@ function wordsNotSent(session: LiveSession): string {
   if (userLine) lines.push(userLine.given ? wordsAfterRequest(session, userLine) : userLine.text.trim());
   if (lastAsk?.awaitingTranscript && agentHasWords(session, lines[0] ?? "")) lines.shift();
   const spoken = [...session.unsentLines, ...lines];
-  const requests = [...new Set(session.unsentRequests)].filter(
-    (text, _index, all) =>
+  const requests = session.unsentRequests.filter(
+    (text, index, all) =>
       !agentHasWords(session, text) &&
       !includesWords(spoken.join(" "), text) &&
-      !all.some((other) => other !== text && includesWords(other, text)),
+      !all.some((other, at) => includesWords(other, text) && (at < index || !includesWords(text, other))),
   );
   return [...spoken.filter((line) => !requests.some((text) => includesWords(text, line))), ...requests]
     .filter((line) => requestWords(line) && !voiceCallEnding(line, session.agentName))
