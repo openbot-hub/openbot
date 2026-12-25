@@ -1505,6 +1505,17 @@ try {
     const quoted = `<p>${answer}</p><p>On Mon, Dec 1, 2026 Acme wrote:</p><blockquote>${"Old text. ".repeat(80)}</blockquote>`;
     const reply = await read("Html reply", { text: answer, html: quoted });
     assert.deepEqual([reply.text, reply.htmlText], [answer, undefined]);
+    const history = "The old thread has many words about the order and its delivery. ".repeat(12).trim();
+    const outlook = await read("Html outlook", {
+      text: `Thanks\n\n________________________________\nFrom: Dana\nSent: Monday\n\n${history}`,
+      html: `<p>Thanks</p><hr><p>From: Dana<br>Sent: Monday</p><p>${history}</p>`,
+    });
+    assert.deepEqual([outlook.text, outlook.htmlText], ["Thanks", undefined]);
+    const quote = await read("Html blockquote", {
+      text: `Thanks\n\n> ${history}`,
+      html: `<p>Thanks</p><blockquote>${history}</blockquote>`,
+    });
+    assert.deepEqual([quote.text, quote.htmlText], ["Thanks", undefined]);
     const parcel = "Your parcel arrives today between 2 and 4 pm.";
     const filler = await read("Html filler", { text: parcel, html: `<div>${FILLER}</div><p>${parcel}</p>` });
     assert.deepEqual([filler.text, filler.htmlText], [parcel, undefined]);
@@ -1542,6 +1553,7 @@ try {
       [Array.from({ length: 9_000 }, (_, index) => `www.${index}`).join(" "), page],
       ["Open", `<p>${"\u200C\u200D".repeat(100_000)}a</p>${page.slice(0, 50_000)}`],
       ["Open", `<p>${" \u200C".repeat(100_000)}</p>`],
+      ["Open", `<p>x${"\u200C".repeat(290_000)}a</p>`],
     ];
     const times: number[] = [];
     for (const [index, [text, html]] of crafted.entries()) {

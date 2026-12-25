@@ -75,7 +75,7 @@ export function withoutLeadingMimeHeaders(text: string): string {
 }
 
 const INVISIBLE_FILLER = /\u00AD|\u034F|\u200B|\u2060|\uFEFF/gu;
-const LONE_JOINERS = /(?<!\S)(?:\u200C|\u200D)+|(?:\u200C|\u200D)+(?!\S)/gu;
+const LONE_JOINERS = /(?<!\S)(?:\u200C|\u200D)+|(?<!\u200C|\u200D)(?:\u200C|\u200D)+(?!\S)/gu;
 
 function withoutFiller(text: string): string {
   const visible = text.replace(INVISIBLE_FILLER, "").replace(LONE_JOINERS, "");
@@ -105,6 +105,8 @@ function saysMuchMore(htmlText: string, plain: string): boolean {
 
 export function richerHtmlText(plain: string, html: string, readable: (text: string) => string): string | null {
   if (html.length < comparableText(plain).length * RICHER_HTML_FACTOR) return null;
-  const htmlText = readable(withoutFiller(htmlToText(html)));
-  return saysMuchMore(htmlText, plain) ? htmlText : null;
+  const whole = withoutFiller(htmlToText(html));
+  if (!saysMuchMore(whole, plain)) return null;
+  const shown = readable(whole);
+  return saysMuchMore(shown, readable(plain)) ? shown : null;
 }

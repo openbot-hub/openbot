@@ -1164,10 +1164,11 @@ function conversationView(
   const older = messages.slice(0, Math.max(0, messages.length - shownCount));
   const recent = messages.slice(older.length);
   const shown = recent.map((message) => {
-    const body = readable(plainText(message));
+    const plain = plainText(message);
+    const body = readable(plain);
     const clipped = clip(body, Math.max(0, Math.min(limit, budget.left)));
     budget.left = Math.max(0, budget.left - clipped.text.length);
-    const richer = message.outgoing || !message.html ? null : richerHtmlText(body, message.html, readable);
+    const richer = message.outgoing || !message.html ? null : richerHtmlText(plain, message.html, readable);
     const html = richer === null ? null : clip(richer, Math.min(limit, budget.htmlLeft));
     if (html) budget.htmlLeft = Math.max(0, budget.htmlLeft - html.text.length);
     const files = message.attachments.map((file) => ({ name: file.name, size: file.size }));
