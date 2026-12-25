@@ -520,6 +520,7 @@ import {
   workflowGenerationError,
   workflowMediaAnswerError,
   workflowMediaError,
+  workflowMediaStoreError,
 } from "./agent/workflow-generation-error";
 import {
   promptInstructionsFile,
@@ -2673,7 +2674,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const agent = this.#store.get(agentId);
         return (
           agent !== undefined &&
-          (agent.busyMessageMode ?? this.#busyMessageMode()) === "steer" &&
+          this.#steersWhenBusy(agent) &&
           agentSteersTurns({ provider: providerForAgent(agent), model: agent.model }, this.#endpoints.available())
         );
       },
@@ -4309,7 +4310,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#routines.create(input, options);
   }
 
-  updateRoutine(input: UpdateRoutineInput, options: RoutineMutationOptions = {}): Routine {
+  updateRoutine(input: UpdateRoutineInput & { timezone?: string }, options: RoutineMutationOptions = {}): Routine {
     return this.#routines.update(input, options);
   }
 
@@ -4473,7 +4474,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#channelRoutines.create(input);
   }
 
-  updateChannelRoutine(input: UpdateChannelRoutineInput): ChannelRoutine {
+  updateChannelRoutine(input: UpdateChannelRoutineInput & { timezone?: string }): ChannelRoutine {
     return this.#channelRoutines.update(input);
   }
 
@@ -5512,7 +5513,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           )
         : null;
       if (stored && Result.isSuccess(stored)) return stored.success.id;
-      if (!result) return yield* failed(sourceText("error.workflow.mediaFailed"));
+      if (stored) logger.warn("Could not store workflow media.", { provider, error: stored.failure.cause });
+      if (!result) return yield* failed(workflowMediaStoreError(stored?.failure.cause));
       const bytes = yield* Effect.try({
         try: () => decodeGeneratedImage(result),
         catch: () => failed(sourceText("error.workflow.mediaFailed")),
@@ -8616,6 +8618,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })),
       Effect.andThen(this.#removeAgentMemoryApps(agentId)),
       Effect.andThen(this.#removeSharedStudioApp(agentId)),
+      Effect.andThen(this.#removeCustomWidgets(agentId)),
+    );
+  }
+
+  #removeCustomWidgets(agentId: string): Effect.Effect<void> {
+    return Effect.suspend(() => this.#customWidgets?.removeAgent(agentId) ?? Effect.void).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() =>
+          logger.warn("Could not remove the widgets of a deleted agent.", { agentId, error: failure.cause }),
+        ),
+      ),
     );
   }
 
@@ -8658,7 +8671,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#libraryFolders?.removeAgent(agentId) ?? Effect.void,
           this.#dashboard?.removeAgent(agentId) ?? Effect.void,
           this.#dashboardPages?.removeAgent(agentId) ?? Effect.void,
-          this.#customWidgets?.removeAgent(agentId) ?? Effect.void,
         ]).pipe(
           Effect.catch((failure) =>
             Effect.sync(() =>
@@ -11531,20 +11543,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.fn.Return<AgentMessageSteer> {
     const notSteered = <Reason extends AgentMessageSteer>(reason: Reason) => afterSteer.pipe(Effect.as(reason));
     const steerTurnId = this.#turnToSteer(agent.id, task?.taskId ?? null, snapshot);
-    const steers = (agent.busyMessageMode ?? this.#busyMessageMode()) === "steer";
+    const steers = this.#steersWhenBusy(agent);
     if (!steerTurnId) {
-      if (
-        explain &&
-        steers &&
-        snapshot.activeTurnId === null &&
-        snapshot.threadId &&
-        this.#mailbox.laneActive(agent.id, task?.taskId ?? null)
-      )
-        this.#steersAfterTurnStart.set(deliveryId, {
-          agentId: agent.id,
-          taskId: task?.taskId ?? null,
-          threadId: snapshot.threadId,
-        });
+      if (snapshot.activeTurnId === null)
+        this.#steerOnceTurnStarts(agent, deliveryId, task?.taskId ?? null, snapshot.threadId);
       return yield* notSteered(null);
     }
     const runAgent = this.#threadAgent(agent, task?.threadId);
@@ -11603,6 +11605,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
+  #steersWhenBusy(agent: AgentSummary): boolean {
+    return (agent.busyMessageMode ?? this.#busyMessageMode()) === "steer";
+  }
+
+  #steerOnceTurnStarts(agent: AgentSummary, deliveryId: string, taskId: string | null, threadId: string | null): void {
+    if (threadId && this.#steersWhenBusy(agent) && this.#mailbox.laneActive(agent.id, taskId))
+      this.#steersAfterTurnStart.set(deliveryId, { agentId: agent.id, taskId, threadId });
+  }
+
   #steerAfterTurnStart(agentId: string, threadId: string): void {
     const waiting: Array<{ deliveryId: string; taskId: string | null }> = [];
     for (const [deliveryId, pending] of this.#steersAfterTurnStart) {
@@ -11642,7 +11653,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const agent = this.#store.get(agentId);
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
     if (!agent || delivery?.status !== "queued" || delivery.steerFallback) return;
-    if (taskId === null && this.#waitsForTeammateNewChat(agentId, deliveryId)) return;
+    if (delivery.sender.kind === "agent") {
+      yield* this.#steerAgentMessage(agentId, deliveryId, true);
+      return;
+    }
     const task = taskId === null ? null : this.#runningTask(agentId, taskId);
     if (taskId !== null && !task) return;
     const snapshot = task?.snapshot ?? this.#conversation.ensureSnapshot(agentId, threadId);
@@ -11688,7 +11702,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const entry = this.#mailbox.runningTurnEntry(deliveryId);
     if (!agent || entry === null) return Effect.succeed(null);
     const { taskId, task, snapshot } = this.#deliveryLane(recipientAgentId, deliveryId);
-    if (!snapshot) return Effect.succeed(null);
+    if (!snapshot?.activeTurnId) {
+      const threadId = taskId === null ? agent.threadId : this.#tasks.threadId(taskId);
+      this.#steerOnceTurnStarts(agent, deliveryId, taskId, threadId);
+      return Effect.succeed(null);
+    }
     const ownTurn = this.#ownTurnReason(recipientAgentId, entry, snapshot.activeTurnId, taskId, deliveryId);
     return this.#steerWhenBusy(agent, task, snapshot, deliveryId, false, wait, Effect.void, false, ownTurn);
   }

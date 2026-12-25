@@ -200,6 +200,7 @@ export function ConversationTimeline() {
     chatSearchMatches,
     chatSearchOpen,
     chatSearchQuery,
+    chatSearchFailed,
     chatSearchTotal,
     clearNewMessages,
     closeChatSearch,
@@ -1046,6 +1047,7 @@ export function ConversationTimeline() {
           query={chatSearchQuery()}
           current={activeChatSearchIndex()}
           total={props.onSearchMessages ? chatSearchTotal() : chatSearchMatches().length}
+          failed={chatSearchFailed()}
           inputRef={setChatSearchInputElement}
           onQueryChange={setChatSearchQuery}
           onPrevious={() => moveChatSearch(-1)}
@@ -1797,6 +1799,16 @@ export function ConversationTimeline() {
                           : "none",
                       }}
                     >
+                      <Show when={message()?.id === compactionBefore()}>
+                        <CompactionMarker />
+                      </Show>
+                      <Show when={dayMarker()}>
+                        {(label) => (
+                          <div class="time-marker">
+                            <span>{label()}</span>
+                          </div>
+                        )}
+                      </Show>
                       <Show when={message()?.id === unreadBoundaryMessageId()}>
                         <UnreadMessagesDivider
                           animateIn={unreadDividerArrives}
@@ -2268,6 +2280,7 @@ export function ConversationTimeline() {
                   agentName={ask().agentName}
                   resetsAt={ask().resetsAt}
                   options={ask().options}
+                  rememberable={ask().rememberable}
                   workspaceOnlyNote={ask().workspaceOnlyNote}
                   onSend={ask().onSend}
                   onWait={ask().onWait}

@@ -2198,8 +2198,9 @@ function agentRoutineOf(routine: OwnedRoutineRecord): Routine {
   return { ...fields, agentId: ownerId, trigger };
 }
 
-function routineChanges(input: UpdateRoutineInput | UpdateChannelRoutineInput) {
+function routineChanges(input: (UpdateRoutineInput | UpdateChannelRoutineInput) & { timezone?: string }) {
   return {
+    ...(input.timezone === undefined ? {} : { timezone: input.timezone }),
     ...(input.name === undefined ? {} : { name: input.name }),
     ...(input.instruction === undefined ? {} : { instruction: input.instruction }),
     ...(input.active === undefined ? {} : { active: input.active }),
@@ -18696,8 +18697,12 @@ try {
       ...setup,
       json: { provider: "claude", variables: [{ name: "ANTHROPIC_AUTH_TOKEN", value: null, sensitive: true }] },
     });
+    const empty = await call("POST", PROVIDER_ENVIRONMENT_ROUTES.update, {
+      ...setup,
+      json: { provider: "claude", variables: [{ name: "ANTHROPIC_AUTH_TOKEN", value: "", sensitive: true }] },
+    });
     check(
-      "the host advertises provider-environment-v1 to protocol 9 only, starts with no variable, and refuses a reserved name, an invalid name and a kept value it does not have",
+      "the host advertises provider-environment-v1 to protocol 9 only, starts with no variable, and refuses a reserved name, an invalid name, a kept value it does not have and an empty sensitive value",
       list(field(compatibility.body, "capabilities")).includes(PROVIDER_ENVIRONMENT_CAPABILITY) &&
         !list(field(older.body, "capabilities")).includes(PROVIDER_ENVIRONMENT_CAPABILITY) &&
         isDeepStrictEqual(before.body, { provider: "claude", variables: [] }) &&
@@ -18708,8 +18713,13 @@ try {
           400,
           sourceText("error.provider.customAgentEnvValueMissing", { name: "ANTHROPIC_AUTH_TOKEN" }),
         ) &&
+        errorIs(
+          empty,
+          400,
+          sourceText("error.provider.customAgentEnvValueMissing", { name: "ANTHROPIC_AUTH_TOKEN" }),
+        ) &&
         callsOf("providerEnvironmentChanged").length === 0,
-      [summary(before), summary(reserved), summary(badName), summary(missing)],
+      [summary(before), summary(reserved), summary(badName), summary(missing), summary(empty)],
     );
     const set = await call("POST", PROVIDER_ENVIRONMENT_ROUTES.update, {
       ...setup,
@@ -29642,6 +29652,24 @@ try {
         isDeepStrictEqual(onceIds(onceAfterOnce), ["routine-once", createdId]) &&
         errorIs(missing, 400, sourceText("error.backend.routineGone")),
       [summary(toDaily), summary(releasedAfterDaily), summary(backToOnce), summary(onceAfterOnce), summary(missing)],
+    );
+
+    const moved = await call("POST", ROUTINES_ONCE_ROUTES.update, {
+      token: adaToken,
+      ...v9,
+      json: {
+        owner: agentOwner,
+        id: createdId,
+        schedule: { kind: "once", date: "2026-12-06", time: "11:00" },
+        timezone: "America/New_York",
+      },
+    });
+    check(
+      "an update of a `once` routine with a time zone moves the routine to that zone, and an update without one keeps the zone",
+      moved.status === 200 &&
+        field(moved.body, "routine", "timezone") === "America/New_York" &&
+        field(backToOnce.body, "routine", "timezone") === field(created.body, "routine", "timezone"),
+      [summary(backToOnce), summary(moved)],
     );
 
     const channels = channelService;

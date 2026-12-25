@@ -1845,6 +1845,8 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   elapsed times, command and request counts, input token counts, cost and cost source when available.
   They contain no command text, output, messages or agent, chat or turn IDs. OpenBot keeps two
   log files of about 1 MB each on the host. It does not send these measurement lines to analytics.
+  The same file holds the redacted reason when a Codex live voice call cannot start, stops with an error
+  or cannot say an answer.
 - OpenBot keeps crash dumps of its own processes in the `Crashpad` folder of its user data
   (`%APPDATA%\OpenBot\Crashpad` on Windows). A dump holds part of the memory of the process that
   crashed, which can include conversation text, tokens or other secrets, and cannot be redacted.

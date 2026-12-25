@@ -839,6 +839,113 @@ async function checkTeammateThreads() {
 
 const sentMessage = z.object({ messageId: z.string().optional(), thread: z.object({ taskId: z.string() }).optional() });
 
+const waitingHistory = z.object({
+  waitingAgentMessages: z.number().optional(),
+  stateNote: z.string().optional(),
+  messages: z.array(z.object({ text: z.string() })).default([]),
+});
+
+async function checkWaitingReplies() {
+  const lead = await create("Waiter");
+  const worker = await create("Answerer");
+  const run = async (step: string, batches: unknown[], count: number) => {
+    writeFileSync(planFile, JSON.stringify({ ...JSON.parse(readFileSync(planFile, "utf8")), [step]: batches }));
+    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: `STEP:${step}` }, PERSON));
+    return (total = count) =>
+      waitFor(`${total} ${step} tool results`, () => {
+        const found = toolLogs().filter((item) => item.step === step);
+        return found.length >= total ? found.map((item) => item.result?.contentItems[0]?.text ?? "") : null;
+      });
+  };
+  const work = (name: string, thread = {}) => ({
+    tool: "send_message",
+    args: { recipientAgentIds: [worker.id], text: `STEP:held-${name}`, ...thread },
+  });
+  const looks = [
+    { tool: "history_read", args: {} },
+    { tool: "history_search", args: { query: "Result" } },
+    { tool: "history_search", args: {} },
+  ];
+  const asked = await run(
+    "waits-look",
+    [
+      [work("waits-thread", { newThreadTitle: "Waiting job" })],
+      [work("waits-chat")],
+      "release",
+      ...looks.map((look) => [look]),
+    ],
+    5,
+  );
+  const taskId = sentMessage.parse(JSON.parse((await asked(2))[0] ?? "")).thread?.taskId;
+  const sideThread = new AgentThreadStore(database).create({
+    agentId: lead.id,
+    origin: "user",
+    title: "Side",
+    titleSource: "auto",
+  });
+  for (const text of ["STEP:held-waits-side", "A second note for the side thread."])
+    await runCauseEffect(
+      mailbox.enqueue({
+        sender: { kind: "agent", agentId: worker.id },
+        recipientAgentIds: [lead.id],
+        taskId: sideThread.taskId,
+        text,
+        expectsReply: false,
+        idempotencyKey: `waits-side-${text}`,
+      }),
+    );
+  for (const name of ["waits-thread", "waits-chat"]) writeFileSync(`${releasePrefix}held-${name}`, "");
+  await waitFor(
+    "both results to wait",
+    () =>
+      agents
+        .listQueue(lead.id)
+        .deliveries.filter(({ status, text }) => status === "queued" && text.includes("Result of")).length === 2,
+  );
+  writeFileSync(`${releasePrefix}waits-look-2`, "");
+  const during = (await asked()).slice(2);
+  const sideThreadWaits = mailbox.queuedTaskMessages(lead.id, sideThread.taskId).length > 0;
+  pass(
+    "The history of a chat counts the agent messages that wait for it, not those of its side thread",
+    sideThreadWaits &&
+      during.length === looks.length &&
+      during.every((text) => {
+        const { waitingAgentMessages, stateNote } = waitingHistory.parse(JSON.parse(text));
+        return waitingAgentMessages === 2 && stateNote?.includes("after this turn ends");
+      }),
+    during.join(" | "),
+  );
+  pass("The history does not show the text of a waiting result", !during.join().includes("Result of held-waits"));
+  writeFileSync(`${releasePrefix}held-waits-side`, "");
+  await idle(lead.id);
+  const later = await (
+    await run(
+      "waits-later",
+      [
+        [looks[0]],
+        [{ tool: "history_read", args: { taskId } }],
+        [{ tool: "history_read", args: { taskId: "unknown" } }],
+      ],
+      3,
+    )
+  )();
+  const history = waitingHistory.parse(JSON.parse(later[0] ?? ""));
+  pass(
+    "After the turn, the history shows the results and no waiting note",
+    history.waitingAgentMessages === undefined &&
+      history.stateNote === undefined &&
+      history.messages.filter(({ text }) => text.includes("Result of held-waits")).length === 2,
+    later[0],
+  );
+  pass(
+    "The refusal of a teammate's thread says whose it is, and an unknown thread keeps the general refusal",
+    Boolean(taskId) &&
+      later[1]?.includes("belongs to the teammate") === true &&
+      later[2]?.includes(sourceText("error.backend.threadNotFound")) === true,
+    later.slice(1).join(" | "),
+  );
+}
+
 async function checkRepeatedMessages() {
   const lead = await create("Repeater");
   const worker = await create("Receiver");
@@ -1419,6 +1526,7 @@ try {
   await checkTeammateReads();
 
   await checkTeammateThreads();
+  await checkWaitingReplies();
   await checkRepeatedMessages();
   await checkStudioToolsAfterHelpers();
   await checkDeletedPreviews();

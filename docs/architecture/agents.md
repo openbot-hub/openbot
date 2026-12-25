@@ -1827,7 +1827,11 @@ continues only the current conversation. With `query` or with `history_read`, a 
 conversation; a `taskId` without `query` reads that conversation's newest messages. Models often skip the tool
 description, so the search of all conversations makes their first call work. A user message that waits in the
 queue of another side thread is not in that thread yet, so both tools give it in `waiting`, and the chat list
-gives the count (`waitingMessages`). The agent of the same thread does not see its own waiting messages. Each conversation is
+gives the count (`waitingMessages`). The agent of the same thread does not see its own waiting messages. When
+messages from agents, such as teammate replies, wait for the current conversation, both tools give only their count
+(`waitingAgentMessages`) and a note that they arrive after the turn: with the text, the agent would do the work twice.
+A thread that the agent started in a teammate stays unreadable, and the refusal says that the result comes back by
+itself (#40693). Each conversation is
 readable only after its latest context reset. The router (`openbot-tool-router.ts`) allows a
 `taskId`, the list and the search of all conversations only from the own chat or a side thread of the
 same agent: a messaging chat, where other people write, searches only itself, and a channel gets no
@@ -2660,7 +2664,9 @@ routines and plan continuations keep the turn open, as their result must be comp
 A message that comes while a turn starts, before the provider gave the turn id, cannot steer yet and
 stays in the queue. When the mode is "steer" and a delivery of the same lane is starting,
 `AgentService` keeps its delivery id (`#steersAfterTurnStart`) and steers it at `turn-started` of the
-same thread if it is still queued. Before, it ran only after the whole turn. A message to an idle
+same thread if it is still queued. Before, it ran only after the whole turn. A message from another
+agent does the same, in a chat or a thread, and `#steerAgentMessage` decides again at the turn start, so
+the messages that wait for a turn of their own (see below) still wait (#40691). A message to an idle
 agent with a held queue is not kept, so it does not join the next turn. A Stop of a chat or task turn
 that fails or that does not stop the turn records the turn in `#failedStops`. The steers that follow
 then join the running turn. The stop mark stays, so a late interrupted end still counts as a stop.

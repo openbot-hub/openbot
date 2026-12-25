@@ -842,6 +842,7 @@ export interface AcpProviderOptions {
   recheckSignIn?: boolean;
   noModelsWhenSignedOut?: boolean;
   discoveryCwd?: () => string;
+  processFolder?: (chatFolder: string | null) => string;
   skipsModelEfforts?: boolean;
   additionalModels?: () => Effect.Effect<AcpModel[]>;
   modelName?: (id: string, name: string) => string;
@@ -1056,7 +1057,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     super();
     this.#flavor = options.flavor;
     this.#cli = cli;
-    this.#transport = this.#newTransport((error) => {
+    this.#transport = this.#newTransport(null, (error) => {
       this.handOverCutAnswers();
       this.#stopSubagents();
       this.emit("exit", error);
@@ -1107,8 +1108,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     }
   }
 
-  #newTransport(exit: (error: Error) => void): AcpConnection {
+  #newTransport(chatFolder: string | null, exit: (error: Error) => void): AcpConnection {
     const permissionRequests: PermissionRequestCalls = new Map();
+    const processFolder = this.options.processFolder;
     return new AcpConnection({
       provider: this.options.provider,
       namesWindowsBlock: this.options.provider === "acp",
@@ -1120,6 +1122,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       causeLine: this.options.causeLine,
       privateTemp: this.options.privateTemp,
       launchProcess: this.options.launchProcess,
+      cwd: processFolder && (() => processFolder(chatFolder)),
       label: () => this.#label,
       redact: (text) => this.#redact(text),
       consume: (message) => this.#consumeMessage(message, permissionRequests),
@@ -2474,9 +2477,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   readonly #startSessionProcess = Effect.fn("AcpAgentClient.startSessionProcess")(function* (
     this: AcpAgentClient,
+    chatFolder: string,
     owner: () => AcpThread | null,
   ): Effect.fn.Return<AcpConnection, ProviderClientOperationError> {
-    const transport: AcpConnection = this.#newTransport(() => {
+    const transport: AcpConnection = this.#newTransport(chatFolder, () => {
       const thread = owner();
       if (thread?.transport !== transport) return;
       const turn = thread.activeTurn;
@@ -3034,7 +3038,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               ? yield* this.#mcpToolCheck.handoff(usable, offered, ownMcpServerNames, this.#flavor.mcpServerName)
               : offered;
             if (this.#needsOwnProcess(mcpScope, usable, handoff.servers))
-              transport = providerResult(yield* Effect.result(this.#startSessionProcess(() => threadRef)));
+              transport = providerResult(yield* Effect.result(this.#startSessionProcess(cwd, () => threadRef)));
             const sessionTransport = transport;
             const connection = () =>
               sessionTransport ? sessionTransport.requireConnection() : this.#requireConnection();
@@ -5327,7 +5331,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     restore: AcpSessionRestore,
     params: unknown,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
-    const transport = yield* this.#startSessionProcess(() => thread);
+    const transport = yield* this.#startSessionProcess(thread.cwd, () => thread);
     this.#openingSessionProcesses.delete(transport);
     if (this.#threads.get(thread.id) !== thread) {
       yield* transport.stop(Effect.void);
@@ -5403,7 +5407,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#reportFailedMcpServer(thread.cwd, server.name, detail);
     const stale = thread.transport;
     if (started && stale) {
-      const transport = yield* this.#startSessionProcess(() => thread);
+      const transport = yield* this.#startSessionProcess(thread.cwd, () => thread);
       this.#openingSessionProcesses.delete(transport);
       this.#replaceSessionProcess(thread, transport);
       yield* stale.stop(Effect.void).pipe(Effect.ignore);

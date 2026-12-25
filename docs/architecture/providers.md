@@ -1434,10 +1434,11 @@ Go key does not help. When `hasOpenCodeMediaSignIn` finds no sign-in that can pa
 credits) stay, and their guidance sends an agent to them when it has no media tool of its own.
 
 A key keeps the tools only when its provider can pay for image or video models.
-`readOpenCodeMediaProviders` reads OpenCode's own catalog from `opencode.db` (kv
-`models-dev:v3:catalog` in 2.4, `models-dev:v2:catalog` in 2.2 and 2.3; the v3 `body` is a JSON
-string) and keeps the providers that have a model of type `image` or `video`, with their `env` key
-names. A provider entry or a model entry that does not decode is skipped. The result is cached
+`readOpenCodeMediaProviders` reads OpenCode's own catalog from `opencode.db` (the newest kv
+`models-dev:v<number>:catalog`). In the old layouts `body` is a record of providers with `env` and
+`models`, or that record as a JSON string. In the new layout (v10) `base` is a gzip JSON list of
+providers with `info.id`, `environment` and `models`. The check keeps the providers that have a model
+of type `image` or `video`, with their key names. A provider entry or a model entry that does not decode is skipped. The result is cached
 until the catalog `digest` changes, and only when the catalog row has the same `digest` as its
 `:meta` row. A Zen key (`opencode`, `OPENCODE_API_KEY`) always counts. Before OpenCode stores a
 catalog (its first start, or `OPENCODE_DB=:memory:`), or when the catalog cannot be read, the check
@@ -1859,6 +1860,12 @@ with no Carbon, Claude or GPT. The key comes before the own Google sign-in, so a
 moves to another model (`moveAgentsOffUnlistedModels`), and the own account's row says that the key
 is used in its place. Its Reconnect and Disconnect are hidden then, because the key would still serve
 the turns.
+
+The CLI starts the MCP servers of the user's own `mcp_config.json` in the folder of its process, not in the
+folder of the session. OpenBot itself runs in `/` when macOS starts it, and a server such as Firebase then
+searched the whole disk (#40499). So `antigravityProcessFolder` starts the process of a chat in the agent's
+folder. The shared process, private prompts, the browser sign-in and the sign-out start in `discoveryFolder`,
+and so does a chat whose folder does not exist.
 
 The CLI ignores `GEMINI_HOME`. It takes its folders as flags: `--gemini-dir` as an absolute path
 and `--app-data-dir` relative to the Gemini home (`antigravityArgv`). A relative `--gemini-dir` logs
