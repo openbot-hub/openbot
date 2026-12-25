@@ -1624,7 +1624,7 @@ export class ProviderRuntime implements ProviderPort {
   ) {
     const { readAt } = this.#usageGate("kimi");
     yield* this.usage(undefined, "kimi", true, false);
-    if (this.#usageGate("kimi").readAt !== readAt) this.#emitOwnUsage();
+    if (this.#usageGate("kimi").readAt !== readAt && !this.#usageUnreported.has("kimi")) this.#emitOwnUsage();
   });
 
   #releasedUsageCli(provider: AgentProvider): AgentCliInfo | undefined {
@@ -4154,7 +4154,7 @@ export class ProviderRuntime implements ProviderPort {
     const limits = [...new Set([...this.#lastUsage.keys(), ...this.#usageReadFailed.keys()])]
       .filter(shown)
       .flatMap((item) => this.#keptOrFailedUsage(item) ?? []);
-    this.#emit({ type: "usage-changed", usage: structuredClone({ limits }) });
+    if (limits.length > 0) this.#emit({ type: "usage-changed", usage: structuredClone({ limits }) });
   }
 
   #noteCredits(client: AgentClient, limit: AccountUsage["limits"][number] | undefined): void {

@@ -231,12 +231,14 @@ async function checkKimi() {
   }
   mkdirSync(kimiState, { recursive: true });
   const requests: string[] = [];
+  let hasQuota = true;
   const realFetch = globalThis.fetch;
   globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url !== "https://kimi.test/coding/v1/usages") throw new Error(`Unexpected request to ${url}.`);
       requests.push(new Headers(init?.headers).get("authorization")?.replace(/^Bearer /u, "") ?? "");
+      if (!hasQuota) return Response.json({}, { status: 404 });
       return Response.json({ usage: { limit: 100, used: requests.length } });
     },
     { preconnect: realFetch.preconnect },
@@ -305,8 +307,10 @@ async function checkKimi() {
     });
 
     const pushed: number[] = [];
+    const eventSizes: number[] = [];
     kimi.on("event", (event) => {
       if (event.type !== "usage-changed") return;
+      eventSizes.push(event.usage.limits.length);
       const used = event.usage.limits.find((limit) => limit.id === "kimi")?.secondary?.usedPercent;
       if (used !== undefined) pushed.push(used);
     });
@@ -358,6 +362,24 @@ async function checkKimi() {
     report.cases.push({
       name: "a Kimi turn right after a failed refresh reads the usage",
       details: { refreshFailed, pushed: pushed.slice(pushedBefore) },
+      passed: true,
+    });
+
+    skewMs += 5 * MINUTE;
+    hasQuota = false;
+    const requestsWithQuota = requests.length;
+    const eventsWithQuota = eventSizes.length;
+    await turn(agent.id, "A message on an account with no Kimi quota.");
+    await waitFor("the read with no quota", () => requests.length > requestsWithQuota);
+    await percent();
+    assert.deepEqual(
+      eventSizes.slice(eventsWithQuota),
+      [],
+      "A turn on an account with no quota sends no usage event, because an empty one clears all readings.",
+    );
+    report.cases.push({
+      name: "a Kimi turn with no quota keeps the other readings",
+      details: { requests: requests.length - requestsWithQuota },
       passed: true,
     });
 

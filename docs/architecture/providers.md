@@ -2557,7 +2557,8 @@ The reader accepts only an `https` address. The rolling 5-hour window (the short
 `tertiary`, as OpenCode's do: the one that stops a turn first is the secondary window. No sign-in, a
 401, 403 or 404, or an answer with no quota gives no reading. The token lasts 15 minutes. Only the CLI renews it: during a turn and,
 for Kimi Code 2.x, right after it answers `initialize`. An expired token fails the read with no request, and the
-dock keeps the last reading. A completed Kimi turn reads the usage again, at most once a minute. An account with no Kimi Code plan
+dock keeps the last reading. A completed Kimi turn reads the usage again, at most once a minute, and
+sends it to the clients only when Kimi gave a quota: an empty usage event clears all readings on the desktop. An account with no Kimi Code plan
 has no reading, so a Kimi limit failure stays a turn error. The dock poll calls `readKimiUsage`
 directly, with the CLI that the last Kimi client ran on, so it does not start or wake the CLI for a
 reading. Before a Kimi client runs, the poll has no reading.
@@ -2565,7 +2566,8 @@ reading. Before a Kimi client runs, the poll has no reading.
 **Refresh usage** with an expired token starts `kimi acp` for a moment (`KimiSignInRenewal`,
 `src/backend/kimi-sign-in-renewal.ts`). It sends only `initialize`, waits until the CLI saved a new token, stops the
 process and reads the usage. OpenBot never sends the refresh token or writes the sign-in file: each renewal
-replaces the refresh token, and the CLI protects it with its own lock, also from a Kimi process that runs. The
+replaces the refresh token, and the CLI protects it with its own lock, also from a Kimi process that runs. On
+Windows, Kimi Code 2.10.1 has no such lock: a process that comes second reads the new token from the file. The
 refresh waits 20 seconds at most, but the process can stay for 2 minutes: a stop during the CLI's request loses
 the new token and can sign the user out. One process runs at a time, at most once a minute. The Python CLI 1.x
 renews only with a session, so a refresh does not start it.
