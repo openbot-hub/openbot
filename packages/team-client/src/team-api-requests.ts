@@ -25,6 +25,7 @@ import {
   type CancelQueuedMessageInput,
   type ConversationSnapshot,
   type CreateRoutineInput,
+  copyRoutineModel,
   decodeChannel,
   decodeChannelMemories,
   decodeChannelMemory,
@@ -83,9 +84,11 @@ import {
   remoteBrowserSecretResponse,
   type SetAgentMemoryInclusionInput,
   type SetMessagePinnedInput,
+  type SetThreadModelInput,
   type StartAgentTaskInput,
   type SteerQueuedMessageInput,
   type StopRoutineRunInput,
+  type ThreadModelChoice,
   type UpdateQueuedMessageInput,
   type UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
@@ -156,6 +159,7 @@ import {
 } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import {
   decodeLiveVoiceSessionResponse,
+  decodeLiveVoiceStopResponse,
   LIVE_VOICE_ROUTES,
   type LiveVoiceSessionResponse,
   type LiveVoiceStartRequest,
@@ -190,6 +194,7 @@ import {
   ROUTINE_RUN_PLACE_ROUTES,
   type RoutineRunPlaceEntry,
 } from "@openbot/contracts/team-protocol/routine-run-place-v1";
+import { decodeThreadModel, THREAD_MODELS_ROUTES } from "@openbot/contracts/team-protocol/thread-models-v1";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 import { VOICE_AGENT_PREPARE_ROUTE } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
 import { WORKFLOW_BUILDER_ROUTES } from "@openbot/contracts/team-protocol/workflow-builder-v1";
@@ -338,8 +343,8 @@ export const startLiveVoice = Effect.fn("TeamClient.startLiveVoice")(function* (
 export const stopLiveVoice = Effect.fn("TeamClient.stopLiveVoice")(function* (
   request: TeamApiRequest,
   sessionId: string,
-): Effect.fn.Return<void, TeamRequestError> {
-  return yield* teamCall(() => request("POST", LIVE_VOICE_ROUTES.stop, ignoreResponse, { sessionId }));
+): Effect.fn.Return<string | undefined, TeamRequestError> {
+  return yield* teamCall(() => request("POST", LIVE_VOICE_ROUTES.stop, decodeLiveVoiceStopResponse, { sessionId }));
 });
 
 export const getGeminiLiveVoiceStatus = Effect.fn("TeamClient.getGeminiLiveVoiceStatus")(function* (
@@ -473,8 +478,18 @@ export const setMessagePinned = Effect.fn("TeamClient.setMessagePinned")(functio
 
 export const startAgentTask = Effect.fn("TeamClient.startAgentTask")(function* (
   request: TeamApiRequest,
-  { agentId, text, attachmentDraftIds, clientMessageId }: StartAgentTaskInput,
+  { agentId, text, attachmentDraftIds, clientMessageId, model }: StartAgentTaskInput,
 ): Effect.fn.Return<AgentTask, TeamRequestError> {
+  if (model)
+    return yield* teamCall(() =>
+      request("POST", THREAD_MODELS_ROUTES.start, decodeAgentTask, {
+        agentId,
+        text,
+        attachmentDraftIds: attachmentDraftIds ?? [],
+        model: copyRoutineModel(model),
+        ...(clientMessageId === undefined ? {} : { clientMessageId }),
+      }),
+    );
   return yield* teamCall(() =>
     attachmentDraftIds?.length
       ? request("POST", AGENT_THREAD_FILES_ROUTES.start, decodeAgentTask, {
@@ -488,6 +503,19 @@ export const startAgentTask = Effect.fn("TeamClient.startAgentTask")(function* (
           text,
           ...(clientMessageId === undefined ? {} : { clientMessageId }),
         }),
+  );
+});
+
+export const setThreadModel = Effect.fn("TeamClient.setThreadModel")(function* (
+  request: TeamApiRequest,
+  { agentId, taskId, model }: SetThreadModelInput,
+): Effect.fn.Return<ThreadModelChoice | null, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", THREAD_MODELS_ROUTES.set, decodeThreadModel, {
+      agentId,
+      taskId,
+      model: model && copyRoutineModel(model),
+    }),
   );
 });
 

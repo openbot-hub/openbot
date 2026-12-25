@@ -10,6 +10,7 @@ const PROVIDER_LOG_PREFIXES = [
   "provider-turn",
   "acp-client",
   "agent-error",
+  "live-voice",
 ] as const;
 
 export function startProviderLog(logsDirectory: string): () => void {

@@ -438,7 +438,7 @@ type OnboardingStep =
   | "weekly"
   | "phone"
   | "agents";
-type OnboardingPath = "free" | "plan" | "existing";
+type OnboardingPath = "free" | "plan" | "existing" | "join";
 const ONBOARDING_WEEKLY_CHOICES = ["offered", "typed", "skipped", "not_asked"] as const;
 type OnboardingWeeklyChoice = (typeof ONBOARDING_WEEKLY_CHOICES)[number];
 type AttachmentKind = "image" | "document" | "spreadsheet" | "zip" | "other";
@@ -608,6 +608,7 @@ const SAFE_FAILURE_CODES = new Set([
   "send_failed",
   "send_now_failed",
   "server_select_failed",
+  "server_leave_failed",
   "sign_in_code_expired",
   "sign_out_failed",
   "speech_failed",
@@ -639,6 +640,7 @@ const SAFE_FAILURE_CODES = new Set([
   "revoke_failed",
   "runtime_download_failed",
   "disk_space",
+  "storage_limit",
   "download_http",
   "download_integrity",
   "download_size",
@@ -649,6 +651,8 @@ const SAFE_FAILURE_CODES = new Set([
   "large_memory_pages",
   "ipv6_missing",
   "windows_blocked",
+  "program_refused",
+  "program_not_allowed",
   "runtime_install_failed",
   "runtime_start_timed_out",
   "runtime_setup_failed",
@@ -779,7 +783,7 @@ const PROPERTY_ENUMS: Readonly<Record<string, readonly string[]>> = {
   server_kind: ["local", "remote", "unknown"],
   transport: ["unknown", "p2p", "relay"],
   transcription: ["local", "cloud", "server"],
-  trigger: ["voice_conversation", "dictation", "read_aloud"],
+  trigger: ["voice_conversation", "dictation", "read_aloud", "progress_update"],
   voice: SPEECH_VOICES,
   plan: BILLING_PLAN_IDS,
   interval: BILLING_INTERVALS,
@@ -787,7 +791,7 @@ const PROPERTY_ENUMS: Readonly<Record<string, readonly string[]>> = {
   direction: ["up", "down"],
   outcome: ["completed", "cancelled"],
   step: ["existing", "choose", "plan", "computer", "language", "meet", "work", "name", "weekly", "phone", "agents"],
-  path: ["free", "plan", "existing"],
+  path: ["free", "plan", "existing", "join"],
   weekly: ONBOARDING_WEEKLY_CHOICES,
   weekly_focus: ONBOARDING_FOCUSES,
   connector: ["slack", "discord", "telegram", "whatsapp", "github", "onepassword", "bitwarden", "protonpass"],

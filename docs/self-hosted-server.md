@@ -162,6 +162,10 @@ open a database that a newer one migrated. It also refuses a computer that is a 
 | `sudo openbot uninstall` | Sign out and remove OpenBot. The data stays (see [Remove](#remove)). |
 | `openbot version` | Show the installed version. |
 
+When the owner removes the server from the account in the app, it stays removed, also after a restart.
+`openbot status` then says so. To publish the server again, run `openbot mobile-connect`. You do not
+have to scan the QR code. Other members need a new invitation.
+
 An owner or admin can also restart the server from the app: select Restart server in the server
 menu, or in Server settings on the phone. OpenBot closes, and `openbot.service` starts it again after
 about 10 seconds. In Docker, the container must have a restart policy, such as `--restart
@@ -290,7 +294,7 @@ An image costs `⌈width / 28⌉ × ⌈height / 28⌉` visual tokens on Claude. 
 
 ### Screenshots and clicks
 
-The computer use driver (cua-driver, `cua-driver-rs-v0.78.0`) has two screenshots on Linux:
+The computer use driver (cua-driver, `cua-driver-rs-v0.84.1`) has two screenshots on Linux:
 
 - **One window** (`get_window_state`). The driver makes the image 1.15 megapixels or less, with a long
   edge of 1568 px or less, and changes the x and y of each click back to screen pixels. A 1260x780
@@ -397,6 +401,15 @@ processes, so an agent's screenshot and remote desktop do not show the OpenBot w
 display has a window manager (Openbox) and a dark background with the OpenBot logo: windows have
 title bars, and a panel at the bottom has buttons for a terminal, a file manager and the open windows. See
 [Computer Use and remote desktop](architecture/computer-use.md#agent-display-on-a-server).
+
+Xvfb draws in software, so its EGL library is Mesa. When `__EGL_VENDOR_LIBRARY_FILENAMES` is not set
+and the computer has the Mesa EGL vendor file (`50_mesa.json` in `/usr/share/glvnd/egl_vendor.d` or
+`/etc/glvnd/egl_vendor.d`), the script gives that file to the `xvfb-run` commands. Without it, a
+computer with the NVIDIA EGL library can load that library into Xvfb, and Xvfb can crash at start
+([NVIDIA/egl-gbm#10](https://github.com/NVIDIA/egl-gbm/issues/10)). OpenBot then stops with
+"Missing X server or $DISPLAY", and systemd starts it again and again (#30964). OpenBot and the
+Openbox desktop remove the variable again, so they and the agents get the environment of the
+service. A value that the administrator sets for the unit stays as it is, for Xvfb and for OpenBot.
 
 Updates work as on a hosted server (see [Updates](hosted-servers.md#updates)): the timer stages a
 new release, and it starts at the next boot, or when an owner, an admin or a permitted member

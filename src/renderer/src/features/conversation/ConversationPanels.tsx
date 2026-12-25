@@ -63,7 +63,7 @@ import {
 } from "../../components/side-panel-width";
 import { reportNotification } from "../../error-reports";
 import { usePlatform } from "../../platform";
-import { deviceQuoteShortcut } from "../../send-shortcut-preference";
+import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
 import { serverAgentTemplatePublishCalls } from "../agent-templates/agent-templates-port";
 import { createPublishAgent } from "../agent-templates/PublishAgent";
 import { desktopBrowserProfileCalls } from "../browser/browser-profiles-port";
@@ -87,6 +87,7 @@ import { type AgentNotificationLevelCalls, conversationRuntime } from "./convers
 import { useConversationViewScope } from "./conversation-scope";
 import { agentSkillsMode } from "./installed-skills-source";
 import { codexKnownMissing, rememberCodexMissing } from "./live-voice-fallback";
+import { ownChatColor } from "./own-chat-color";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
 import type { RoutineResultsCalls } from "./routines-port";
 import { pageTabsShown, showPageTabs } from "./side-panel-page-tabs";
@@ -215,6 +216,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
     serverId,
     agentName: () => pillAgent()?.name,
     end: () => controller.voiceSessions.stop(chat),
+    keepWords: (words: string) => keepSpokenWords(chat, serverId, words),
   };
   const conversation = controller.voiceSessions.open(chat, kind, (startMuted) => {
     if (kind === "codex-live")
@@ -224,7 +226,6 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
     if (kind === "gemini-live")
       return createGeminiLiveConversation({
         ...live,
-        keepWords: (words) => keepSpokenWords(chat, serverId, words),
         ...(ports?.gemini ? { port: ports.gemini } : {}),
       });
     return startVoiceConversation(chat, startMuted);
@@ -930,6 +931,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
         <SideQuestionPanel
           agent={agent()}
           bubbleStyle={bubbleStyle()}
+          ownChatColor={ownChatColor(props)}
           agents={props.agents}
           exchanges={sideQuestion().exchanges}
           skills={installedSkills()}
@@ -938,6 +940,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
           error={sideQuestion().error}
           draft={sideQuestion().draft}
           focusRequest={sideQuestion().focusRequest}
+          sendShortcut={deviceSendShortcut(props.platform)}
           onDraftChange={setSideQuestionDraft}
           onAsk={askSideQuestion}
           onClosePanel={() => closeSidePanelPane("question")}

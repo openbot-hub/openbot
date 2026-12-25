@@ -87,6 +87,7 @@ import type {
   DashboardSnapshot,
   DecideWorkflowStepInput,
   DeleteBrowserProxyInput,
+  DisconnectWhatsAppNumberInput,
   DraftAttachment,
   ExportInstanceInput,
   ForeignProviderId,
@@ -197,6 +198,7 @@ import type {
   SetNotificationExceptionInput,
   SetRoutineModelInput,
   SetRoutineResultDestinationInput,
+  SetThreadModelInput,
   SetWhatsAppFailureNoticesInput,
   SetWhatsAppGroupEveryMessageInput,
   SetWhatsAppOwnNumberInput,
@@ -213,6 +215,7 @@ import type {
   StopRoutineRunInput,
   StorageDisk,
   StorageUsage,
+  ThreadModelChoice,
   UninstallSkillInput,
   UpdateAgentAdminSettingsInput,
   UpdateAgentBackupModelsInput,
@@ -367,6 +370,7 @@ export interface MobileAgent {
   pendingRuntime?: AgentPendingRuntime | undefined;
   notifications?: boolean;
   workspacePath?: string;
+  threadId?: string | null | undefined;
   id: string;
   serverId: string;
   name: string;
@@ -689,7 +693,7 @@ export interface MobileWorkspaceContextValue {
   startWhatsAppLink: (input: StartWhatsAppLinkInput, serverId: string) => Promise<WhatsAppLinkState>;
   loadWhatsAppLinkState: (serverId: string) => Promise<WhatsAppLinkState>;
   cancelWhatsAppLink: (serverId: string) => Promise<void>;
-  disconnectWhatsAppNumber: (input: MessagingWorkspaceInput, serverId: string) => Promise<void>;
+  disconnectWhatsAppNumber: (input: DisconnectWhatsAppNumberInput, serverId: string) => Promise<void>;
   reconnectWhatsAppNumber: (input: MessagingWorkspaceInput, serverId: string) => Promise<void>;
   setWhatsAppEnabled: (input: SetMessagingEnabledInput, serverId: string) => Promise<void>;
   addWhatsAppOrchestrator: (serverId: string) => Promise<AddMessagingOrchestratorResult>;
@@ -846,6 +850,7 @@ export interface MobileWorkspaceContextValue {
   canOrderEmail: (serverId: string) => boolean;
   canFollowEmailSync: (serverId: string) => boolean;
   canSendEmailBcc: (serverId: string) => boolean;
+  canOpenEmailLinks: (serverId: string) => boolean;
   canUseEmailSignatureCards: (serverId: string) => boolean;
   canReadMachineMetrics: (serverId: string) => boolean;
   loadMachineMetrics: (serverId: string) => Promise<MachineMetrics>;
@@ -942,7 +947,7 @@ export interface MobileWorkspaceContextValue {
   setAgentLiveVoice: (agentId: string, live: CodexLiveVoice | null, serverId: string) => Promise<AgentVoiceEntry[]>;
   startLiveVoice: (input: LiveVoiceStartRequest, serverId: string) => Promise<LiveVoiceSessionResponse>;
   prepareVoiceAgent: (agentId: string, serverId: string) => Promise<void>;
-  stopLiveVoice: (sessionId: string, serverId: string) => Promise<void>;
+  stopLiveVoice: (sessionId: string, serverId: string) => Promise<string | undefined>;
   canCompactContext: (serverId: string) => boolean;
   compactContext: (agentId: string, serverId: string, taskId?: string) => Promise<void>;
   canDeleteChatHistory: (serverId: string) => boolean;
@@ -966,6 +971,7 @@ export interface MobileWorkspaceContextValue {
   canUseRoutineCards: (serverId: string) => boolean;
   canUseRoutineEndTimes: (serverId: string) => boolean;
   canUseRoutineModels: (serverId: string) => boolean;
+  canUseThreadModels: (serverId: string) => boolean;
   canUseTasks: (serverId: string) => boolean;
   canUseAssistance: (serverId: string) => boolean;
   canUseFollowUps: (serverId: string) => boolean;
@@ -1037,9 +1043,16 @@ export interface MobileWorkspaceContextValue {
   ) => Promise<ConversationSnapshot>;
   loadOlderAgentTaskMessages: (input: ReadAgentTaskPageInput, serverId: string) => Promise<AgentTaskPage>;
   startAgentTask: (
-    input: { agentId: string; text: string; attachmentDraftIds?: string[]; clientMessageId: string },
+    input: {
+      agentId: string;
+      text: string;
+      attachmentDraftIds?: string[];
+      clientMessageId: string;
+      model?: ThreadModelChoice;
+    },
     serverId: string,
   ) => Promise<AgentTask>;
+  setThreadModel: (input: SetThreadModelInput, serverId: string) => Promise<ThreadModelChoice | null>;
   runQueuedMessageAsTask: (input: { agentId: string; deliveryId: string }, serverId: string) => Promise<AgentTask>;
   sendAgentTaskMessage: (
     input: AgentTaskInput & {
@@ -1152,6 +1165,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canUseRoutineCards"
   | "canUseRoutineEndTimes"
   | "canUseRoutineModels"
+  | "canUseThreadModels"
   | "canUseTasks"
   | "canUseAssistance"
   | "canUseFollowUps"
@@ -1187,6 +1201,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canOrderEmail"
   | "canFollowEmailSync"
   | "canSendEmailBcc"
+  | "canOpenEmailLinks"
   | "canUseEmailSignatureCards"
   | "canOrganizeLibrary"
   | "canUseDashboard"

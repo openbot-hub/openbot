@@ -468,6 +468,7 @@ export const messages = {
   "mobile.server.route.storage": "儲存空間",
   "mobile.server.route.storageFiles": "所有檔案",
   "mobile.server.storage.group.workspaces": "助手的工作區",
+  "mobile.server.storage.group.shared": "共享資料夾",
   "mobile.server.storage.group.files": "聊天檔案",
   "mobile.server.storage.group.chats": "聊天記錄",
   "mobile.server.storage.group.downloads": "下載內容",
@@ -1143,6 +1144,8 @@ export const messages = {
     "OpenBot 會在 {number} 上登出 WhatsApp。如果 OpenBot 之前處於關閉狀態，還需在 WhatsApp >「已關聯的裝置」中移除該裝置。",
   "mobile.server.connectors.whatsapp.disconnectEffect": "其他人將無法再透過 {number} 聯絡你的助手。",
   "mobile.server.connectors.whatsapp.removeEffectKept": "對話和 WhatsApp 排程助手會保留在 OpenBot 中。",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "對話和 WhatsApp 排程助手會保留在 OpenBot 中。如果不再需要該智慧體，可以將其刪除。",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "這是最後一個號碼，因此 WhatsApp 排程助手及其對話將從 OpenBot 中刪除。",
   "mobile.server.connectors.whatsapp.keep": "保持關聯",
@@ -1624,6 +1627,7 @@ export const messages = {
   "mobile.server.update.cancel": "取消此次更新",
   "mobile.server.update.scheduledTitle": "{name} 會在其助手空閒時重新啟動",
   "mobile.server.update.scheduledNowTitle": "{name} 會在更新下載完成後重新啟動",
+  "mobile.server.update.waitingTitle": "{name} 的更新進度",
   "mobile.server.update.requestedBy": "{member} 請求了此更新。",
   "mobile.server.update.automatic": "{name} 將自動安裝更新。",
   "mobile.server.update.autoDownloadTitle": "自動下載新版本",
@@ -1661,6 +1665,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "一次檔案傳輸",
   "mobile.server.update.reason.browserControl": "助手對瀏覽器的控制",
   "mobile.server.update.reason.updateOperation": "更新的另一個環節",
+  "mobile.server.update.reason.temporarySpace": "伺服器臨時檔案空間的釋放",
   "mobile.server.update.reason.initialization": "OpenBot 的啟動",
   "mobile.server.update.reason.other": "其他任務",
   "mobile.server.update.actionFailed": "伺服器操作未成功。",
