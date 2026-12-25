@@ -98,6 +98,7 @@ function disabledRefusal(tool: string, token: string): DynamicRecord {
 }
 
 const TOGGLE_BUTTON_CLICK = "click the toggle button once";
+const POSITION_CLICK = "call click once with the x,y of the control in that picture";
 
 function failedElementClick(tool: string, failure: string): DynamicRecord {
   const sequence = failure === "later request" ? 4 : 1;
@@ -530,6 +531,7 @@ async function checkUnsentClicks(client: LineClient): Promise<DynamicRecord[]> {
     assert.equal(answer.isError, true, `${name}: stays an error`);
     assert.equal(first.startsWith("The driver sent no pointer click"), advised, `${name}: first words`);
     assert.equal(first.includes(TOGGLE_BUTTON_CLICK), advised, `${name}: advice`);
+    assert.equal(first.includes(POSITION_CLICK), advised, `${name}: advice with no toggle button`);
     assert.ok(first.includes("AT-SPI element click failed"), `${name}: keeps the driver text`);
     assert.ok(String(answer.structured.message).startsWith(first), `${name}: the message has the same text`);
     if (tool === "run_steps") {

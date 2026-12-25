@@ -789,7 +789,9 @@ outer one, so it tries an X11 click with the window number of GNOME as an X11 wi
 `run_steps` answer: no pointer click was sent, and the agent can click the toggle button once when the
 window shows one. It matches only `sequence: 1`: the driver asks for the window before it sends the
 click, so a later request can fail after a click. The same error can come from another element with no
-action or from a closed window, so the text does not say that a toggle button is always there. Drivers
+action or from a closed window, so the text does not say that a toggle button is always there. A row
+of a GTK 4 list has no action and no toggle button. For it, the text names one click by `x,y` with
+`delivery_mode: "foreground"`, which the driver sends through the desktop portal. Drivers
 from 0.83.0 refuse the click with `background_unavailable`, or with `foreground_unavailable` in the
 foreground, and do not name the toggle button. When a pinned driver is 0.83.0 or newer, check if the
 text must match these answers. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
