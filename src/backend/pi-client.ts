@@ -437,13 +437,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     if (message && isPiNetworkFailure(message)) return this.#networkFailure(message, endpointId);
     const effortRefusal = message && this.#effortRefusal(message, endpointId);
     if (effortRefusal) return effortRefusal;
-    if (message && !this.#isCustomEndpoint(endpointId) && isPlainRequestRefusal(this.provider, message))
-      return this.#requestRefused(message);
+    if (message && isUnexplainedRefusal(this.provider, message)) return this.#requestRefused(message);
     return this.#redact(message ?? "Pi model request failed.");
-  }
-
-  #isCustomEndpoint(endpointId: string | null): boolean {
-    return this.options.customEndpoints?.().some((endpoint) => endpoint.id === endpointId) ?? false;
   }
 
   #requestRefused(message: string): string {
@@ -2499,9 +2494,12 @@ function openRouterCreditError(message: string): string {
   return sourceText("error.provider.openrouterCreditLimit");
 }
 
-function isPlainRequestRefusal(provider: "pi" | KeyOnlyProviderId, message: string): boolean {
+const PI_UNEXPLAINED_REFUSAL =
+  /^400\b:?\s*(?:$|status code \(no body\)\s*$|provider returned (?:an )?error\b\.?[ \t]*(?:\n|$)|\{[\s\S]*"message"\s*:\s*"provider returned (?:an )?error\.?")/iu;
+
+function isUnexplainedRefusal(provider: "pi" | KeyOnlyProviderId, message: string): boolean {
   return (
-    /^400\b/u.test(message) &&
+    PI_UNEXPLAINED_REFUSAL.test(message) &&
     piFailureCause(message) === "invalid_request" &&
     !isUsageLimitDiagnostic(message) &&
     !isBalanceDiagnostic(message) &&

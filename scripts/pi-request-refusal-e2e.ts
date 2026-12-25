@@ -55,6 +55,64 @@ const cases = [
   { name: "plan limit sent as 400", errorMessage: "400: daily limit exhausted", expectPlain: false },
   { name: "content block", errorMessage: "400 content-blocked", expectPlain: false },
   { name: "balance sent as 400", errorMessage: '400: {"error":"余额不足"}', expectPlain: false },
+  {
+    name: "wrapper with the raw reason on a new line",
+    errorMessage:
+      "400 Provider returned error\nbad request: guided_decoding.structural_tag grammar is over 65536 bytes",
+    expectPlain: true,
+  },
+  {
+    name: "no body",
+    errorMessage: "400 status code (no body)",
+    expectPlain: true,
+  },
+  {
+    name: "plan limit in the wrapper",
+    errorMessage: '400: {"message":"Provider returned error","code":400,"metadata":{"raw":"daily limit exhausted"}}',
+    expectPlain: false,
+  },
+  {
+    name: "content block in the wrapper",
+    errorMessage: '400: {"message":"Provider returned error","code":400,"metadata":{"raw":"content-blocked"}}',
+    expectPlain: false,
+  },
+  {
+    name: "extra usage",
+    errorMessage:
+      '400: {"type":"invalid_request_error","message":"You\'re out of extra usage. Add more at claude.ai/settings/usage and keep going."}',
+    expectPlain: false,
+  },
+  {
+    name: "organization verification",
+    errorMessage:
+      '400: {"message":"Your organization must be verified to use this model. Click on Verify Organization."}',
+    expectPlain: false,
+  },
+  {
+    name: "invalid tool schema",
+    errorMessage: "400: Invalid schema for function 'mcp__crm__create': schema must be an object",
+    expectPlain: false,
+  },
+  {
+    name: "incorrect key",
+    errorMessage: '400: {"code":"invalid-argument","error":"Incorrect API key provided."}',
+    expectPlain: false,
+  },
+  {
+    name: "location",
+    errorMessage: '400: {"message":"User location is not supported for the API use."}',
+    expectPlain: false,
+  },
+  {
+    name: "message content risk",
+    errorMessage: '400: {"message":"Content Exists Risk"}',
+    expectPlain: false,
+  },
+  {
+    name: "explained upstream error",
+    errorMessage: "400: The upstream provider returned an error: temperature is not supported",
+    expectPlain: false,
+  },
 ];
 const providers = ["pi", "openrouter"] as const;
 
