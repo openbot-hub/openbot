@@ -52,6 +52,11 @@ export const messages = {
   "status.agent.routineSkippedNotRunning": "Dilewati karena OpenBot tidak berjalan",
   "status.agent.modelSwitchedForError": "Kesalahan penyedia. Beralih ke {model}.",
   "status.agent.modelSwitchedForErrorReason": "Beralih ke {model} setelah kesalahan penyedia: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "Balasan model tiga kali melebihi batas keluaran.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Obrolan ini memenuhi jendela konteks model, sehingga model tidak punya ruang untuk menjawab.",
+  "status.agent.modelSwitchCauseStalled": "{provider} berhenti merespons.",
+  "status.agent.modelSwitchCauseConnectionLost": "Koneksi {provider} terputus.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} mengakhiri giliran tanpa jawaban. Beralih ke {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "Kredit {previous} habis. Beralih ke {model}. Untuk menggunakannya lagi, tambahkan kredit lalu pilih kembali.",

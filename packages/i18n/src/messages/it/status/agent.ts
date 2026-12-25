@@ -40,6 +40,11 @@ export const messages = {
   "status.agent.routineSkippedNotRunning": "Saltata: OpenBot non era in esecuzione",
   "status.agent.modelSwitchedForError": "Errore del provider. Passato a {model}.",
   "status.agent.modelSwitchedForErrorReason": "Passato a {model} dopo un errore del provider: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "La risposta del modello ha superato il suo limite di output tre volte.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Questa chat ha riempito la finestra di contesto del modello, quindi il modello non aveva più spazio per rispondere.",
+  "status.agent.modelSwitchCauseStalled": "{provider} ha smesso di rispondere.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} ha perso la connessione.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} ha terminato il turno senza risposta. Passato a {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} non ha più crediti. Passaggio a {model}. Per usarlo di nuovo, aggiungi crediti e poi selezionalo.",

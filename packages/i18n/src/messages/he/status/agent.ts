@@ -35,6 +35,10 @@ export const messages = {
   "status.agent.routineSkippedNotRunning": "דולגה ריצה: OpenBot לא פעל",
   "status.agent.modelSwitchedForError": "שגיאת ספק. עבר אל {model}.",
   "status.agent.modelSwitchedForErrorReason": "עבר אל {model} אחרי שגיאת ספק: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "התשובה של המודל הייתה ארוכה ממגבלת הפלט שלו שלוש פעמים.",
+  "status.agent.modelSwitchCauseContextFull": "הצ׳אט הזה מילא את חלון ההקשר של המודל, ולכן לא נשאר למודל מקום לענות.",
+  "status.agent.modelSwitchCauseStalled": "{provider} הפסיק להגיב.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} איבד את החיבור שלו.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} סיים את התור בלי תשובה. עבר אל {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "ל-{previous} לא נשארו קרדיטים. עבר ל-{model}. כדי להשתמש בו שוב, הוסף קרדיטים ואז בחר בו.",

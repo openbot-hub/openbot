@@ -61,6 +61,24 @@ const PROVIDER_ERROR =
   'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_e2e"}';
 const CONNECTION_ERROR = "API Error: Connection error.";
 const STALLED = sourceText("error.agent.turnStalled", { provider: "Hermes" });
+const NAMED_FAILURES = [
+  [sourceText("error.provider.opencodeOutputLimit"), sourceText("status.agent.modelSwitchCauseOutputLimit")],
+  [
+    sourceText("error.provider.opencodeOutputLimitNoLowerEffort"),
+    sourceText("status.agent.modelSwitchCauseOutputLimit"),
+  ],
+  [sourceText("error.provider.opencodeOutputLimitEndpoint"), sourceText("status.agent.modelSwitchCauseOutputLimit")],
+  [
+    sourceText("error.provider.opencodeOutputLimitEndpointNoLowerEffort"),
+    sourceText("status.agent.modelSwitchCauseOutputLimit"),
+  ],
+  [sourceText("error.provider.opencodeContextFull"), sourceText("status.agent.modelSwitchCauseContextFull")],
+  [
+    sourceText("error.provider.acpServerLost", { provider: "Hermes" }),
+    sourceText("status.agent.modelSwitchCauseConnectionLost", { provider: "Hermes" }),
+  ],
+  [sourceText("error.provider.opencodeNoAnswer"), null],
+] as const;
 const REFUSED_MODEL_SWITCH =
   "API error: 429 This request would exceed your account's rate limit. Please try again later \u00b7 model not changed";
 const RATE_LIMITED =
@@ -499,6 +517,12 @@ function execute(thread, params, reply) {
       }
     }
     if (current.includes("usage-wait")) return;
+    const namedFailure = /named-failure-(\\d+)/.exec(current);
+    if (namedFailure) {
+      const message = ${JSON.stringify(NAMED_FAILURES.map(([failure]) => failure))}[Number(namedFailure[1])];
+      notify("error", { turnId, message, causeCode: "provider_internal_error" });
+      return finish("failed");
+    }
     if (current.includes("silent-stall") || current.includes("plain-stall")) {
       const marked = current.includes("silent-stall") ? { silentWithoutWork: true } : {};
       notify("error", { turnId, message: ${JSON.stringify(STALLED)}, causeCode: "stalled", stoppedBy: "openbot", ...marked });
@@ -2181,8 +2205,13 @@ try {
     const backup = `Claude · ${modelName(moved.model)}`;
     assert.deepEqual(
       notes,
-      [sourceText("status.agent.modelSwitchedForErrorReason", { model: backup, reason: STALLED })],
-      "The switch note gives the readable reason.",
+      [
+        sourceText("status.agent.modelSwitchedForErrorReason", {
+          model: backup,
+          reason: sourceText("status.agent.modelSwitchCauseStalled", { provider: "Hermes" }),
+        }),
+      ],
+      "The switch note gives only the cause.",
     );
     assert.deepEqual(errorsFor(agent.id, since), [], "The stall error does not show.");
     const healthy = await send(other.id, "Answer the question.");
@@ -2190,6 +2219,30 @@ try {
     assert.equal(agentOf(other.id).provider, "codex", "Another agent on the same model does not move.");
     assert.equal(turns().length, beforeClaude + 1, "The other agent does not run on a backup model.");
     return { outcome, notes };
+  });
+
+  await check("the switch note gives the cause of a known failure and no step for the user", async () => {
+    failing([]);
+    const seen: string[] = [];
+    for (const [index, [failure, cause]] of NAMED_FAILURES.entries()) {
+      await restart();
+      const agent = await createCodex(`Named failure ${index}`, automaticBackups);
+      const since = events.length;
+      const outcome = await send(agent.id, `named-failure-${index}: answer the question.`);
+      assert.equal(outcome.status, "completed", `The backup answers after "${failure}": ${outcome.error}`);
+      const model = `Claude · ${modelName(agentOf(agent.id).model)}`;
+      const notes = await markers(agent.id, MODEL_SWITCH_ITEM_TYPES["provider-error"]);
+      assert.deepEqual(notes, [
+        cause === null
+          ? sourceText("status.agent.modelSwitchedForError", { model })
+          : sourceText("status.agent.modelSwitchedForErrorReason", { model, reason: cause }),
+      ]);
+      const toast = switchErrorsFor(agent.id, since);
+      assert.ok(toast.length === 1 && toast[0]?.type === "model-switch-error", "The toast event is sent once.");
+      assert.equal(toast[0].reason, failure, "The toast keeps the full text.");
+      seen.push(...notes);
+    }
+    return { notes: seen };
   });
 
   await check("a stalled turn without the no-work mark stays on its model", async () => {

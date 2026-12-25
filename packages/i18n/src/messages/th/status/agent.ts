@@ -45,6 +45,10 @@ export const messages = {
   "status.agent.routineSkippedNotRunning": "ข้าม: OpenBot ไม่ได้ทำงานอยู่",
   "status.agent.modelSwitchedForError": "ผู้ให้บริการเกิดข้อผิดพลาด สลับไปใช้ {model}",
   "status.agent.modelSwitchedForErrorReason": "สลับไปใช้ {model} หลังจากผู้ให้บริการเกิดข้อผิดพลาด: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "คำตอบของโมเดลยาวเกินขีดจำกัดเอาต์พุตสามครั้ง",
+  "status.agent.modelSwitchCauseContextFull": "แชทนี้ใช้หน้าต่างบริบทของโมเดลจนเต็ม โมเดลจึงไม่มีที่เหลือสำหรับตอบ",
+  "status.agent.modelSwitchCauseStalled": "{provider} หยุดตอบสนอง",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} ขาดการเชื่อมต่อ",
   "status.agent.modelSwitchedForNoAnswer": "{previous} จบรอบโดยไม่มีคำตอบ สลับไปใช้ {model}",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} ไม่มีเครดิตเหลือ สลับไปใช้ {model} หากต้องการใช้อีกครั้ง ให้เติมเครดิตแล้วเลือกโมเดลนั้น",

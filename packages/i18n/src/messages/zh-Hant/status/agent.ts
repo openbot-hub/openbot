@@ -35,6 +35,10 @@ export const messages = {
   "status.agent.routineSkippedNotRunning": "已跳過：OpenBot 當時未在執行",
   "status.agent.modelSwitchedForError": "供應商出錯。已切換到 {model}。",
   "status.agent.modelSwitchedForErrorReason": "供應商出錯，已切換到 {model}：{reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "模型的回覆三次超出了輸出上限。",
+  "status.agent.modelSwitchCauseContextFull": "該對話已佔滿模型的上下文視窗，模型沒有空間回覆。",
+  "status.agent.modelSwitchCauseStalled": "{provider} 停止了響應。",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} 的連線已斷開。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} 結束本輪對話時沒有給出回答。已切換到 {model}。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} 的額度已用完。已切換到 {model}。要再次使用它，請新增額度，然後選擇它。",

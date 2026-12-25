@@ -40,6 +40,11 @@ export const messages = {
   "status.agent.routineSkippedNotRunning": "Пропущено: OpenBot не был запущен",
   "status.agent.modelSwitchedForError": "Ошибка провайдера. Переключено на {model}.",
   "status.agent.modelSwitchedForErrorReason": "Переключено на {model} после ошибки провайдера: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "Ответ модели три раза превысил её лимит вывода.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Этот чат заполнил контекстное окно модели, поэтому модели не хватило места для ответа.",
+  "status.agent.modelSwitchCauseStalled": "{provider} перестал отвечать.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} потерял соединение.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} завершил ход без ответа. Переключено на {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "У {previous} закончились кредиты. Выполнено переключение на {model}. Чтобы снова использовать эту модель, пополните кредиты и выберите её.",

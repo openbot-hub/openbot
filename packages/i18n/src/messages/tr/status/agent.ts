@@ -38,6 +38,11 @@ export const messages = {
   "status.agent.routineSkippedNotRunning": "Atlandı: OpenBot çalışmıyordu",
   "status.agent.modelSwitchedForError": "Sağlayıcı hatası. {model} modeline geçildi.",
   "status.agent.modelSwitchedForErrorReason": "Sağlayıcı hatası nedeniyle {model} modeline geçildi: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "Modelin yanıtı üç kez çıktı sınırını aştı.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Bu sohbet modelin bağlam penceresini doldurdu, bu yüzden modelin yanıt verecek yeri kalmadı.",
+  "status.agent.modelSwitchCauseStalled": "{provider} yanıt vermeyi bıraktı.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} bağlantısını kaybetti.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} turu yanıt vermeden bitirdi. {model} modeline geçildi.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} için kredi kalmadı. {model} modeline geçildi. Yeniden kullanmak için kredi ekleyin ve sonra seçin.",

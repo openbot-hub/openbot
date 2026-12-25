@@ -1,6 +1,6 @@
 import { type AgentRuntimeSnapshot, agentProviderName, isAgentProvider } from "@openbot/contracts/ipc";
 import { matchingSourceKeys } from "@openbot/i18n";
-import { withoutMaxOutputStep } from "@openbot/i18n/source";
+import { sourceText } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
 import { currentText } from "@openbot/ui/text";
 import { userErrorKeepsDetails } from "@openbot/user-errors";
@@ -189,7 +189,12 @@ const ERROR_TOAST_DEDUPE_MS = 30_000;
 const lastErrorToastAt = new Map<string, number>();
 
 export function remoteAgentError(message: string): string {
-  return withoutMaxOutputStep(message);
+  const keys = matchingSourceKeys(message.trim());
+  if (keys.includes("error.provider.opencodeOutputLimitEndpoint"))
+    return sourceText("error.provider.opencodeOutputLimit");
+  if (keys.includes("error.provider.opencodeOutputLimitEndpointNoLowerEffort"))
+    return sourceText("error.provider.opencodeOutputLimitNoLowerEffort");
+  return message;
 }
 
 export function readableAgentError(message: string): string {

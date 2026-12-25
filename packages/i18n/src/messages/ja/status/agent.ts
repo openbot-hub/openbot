@@ -39,6 +39,11 @@ export const messages = {
   "status.agent.routineSkippedNotRunning": "スキップ: OpenBot が起動していませんでした",
   "status.agent.modelSwitchedForError": "プロバイダーのエラーが発生しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForErrorReason": "プロバイダーのエラーのため、{model} に切り替えました。{reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "モデルの応答が出力上限を3回超えました。",
+  "status.agent.modelSwitchCauseContextFull":
+    "このチャットがモデルのコンテキストウィンドウを使い切ったため、モデルが応答する余地がありませんでした。",
+  "status.agent.modelSwitchCauseStalled": "{provider} が応答しなくなりました。",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} の接続が切れました。",
   "status.agent.modelSwitchedForNoAnswer": "{previous} が回答なしでターンを終了しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} のクレジットがなくなりました。{model} に切り替えました。再び使うには、クレジットを追加してから選択してください。",

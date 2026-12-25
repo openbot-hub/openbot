@@ -36,6 +36,10 @@ export const messages = {
   "status.agent.routineSkippedNotRunning": "تشغيل متخطى: لم يكن OpenBot قيد التشغيل",
   "status.agent.modelSwitchedForError": "خطأ في المزوّد. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForErrorReason": "تم التبديل إلى {model} بعد خطأ في المزوّد: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "كان رد النموذج أطول من حد الإخراج ثلاث مرات.",
+  "status.agent.modelSwitchCauseContextFull": "ملأت هذه الدردشة نافذة سياق النموذج، فلم يبقَ للنموذج مكان للرد.",
+  "status.agent.modelSwitchCauseStalled": "توقّف {provider} عن الاستجابة.",
+  "status.agent.modelSwitchCauseConnectionLost": "فقد {provider} اتصاله.",
   "status.agent.modelSwitchedForNoAnswer": "أنهى {previous} الدور بدون إجابة. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "لم يتبق رصيد في {previous}. تم التبديل إلى {model}. لاستخدامه مرة أخرى، أضف رصيدًا ثم اختره.",
