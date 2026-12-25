@@ -597,11 +597,14 @@ baseline.
 On Windows, the driver sends a foreground click and then checks which window is in front. It accepts
 the target, or a window that Windows links to the target as its owner. A dropdown or a dialog with no
 such link gives `foreground_unavailable: ... was not foreground after the click`, although the click
-worked (#9666, upstream trycua/cua#2681). Driver 0.86.0 still does this. `withClickSentNote`
-(`src/main/cua-driver-structured-text.ts`) adds to this one error that the click was sent, and that
-the agent must look at the screen before it clicks again. The result stays an error, because the click
-can also land on a window that covers the target. The errors that come before the input get no note.
-Remove the note when the pinned driver accepts these windows.
+worked (#9666, upstream trycua/cua#2681). Driver 0.86.0 still does this. `withClickSentLead`
+(`src/main/cua-driver-structured-text.ts`) puts the facts before this one driver message: the click was
+sent, the new window is often what the click opened, and `get_window_state` of the target cannot show
+it, so the agent must call `get_desktop_state` before it clicks again. The facts come first, because
+agents read the driver message as a refusal and trusted the unchanged picture of the target. The result
+stays an error: the click can land on a window that covers the target, and `type_text`, `press_key` and
+`hotkey` can give the same error from their focus click, with nothing typed. The errors that come before
+the input do not change. Remove the text when the pinned driver accepts these windows.
 
 The highlight controller sends the placements to an overlay when they change, and again each second
 (`RESEND_AFTER_MS`), so an overlay page that loads again gets them. It reads

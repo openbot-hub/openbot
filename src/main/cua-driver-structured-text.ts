@@ -10,8 +10,8 @@ const ELEMENT_ADDRESS_NOTE =
 
 const CLICK_SENT_REFUSAL = /foreground_unavailable: exact target HWND [^\n]* was not foreground after the click/u;
 
-const CLICK_SENT_NOTE =
-  "Next: The driver sent the click before this check, so the click can have worked. For example, it can have opened a menu, a dropdown or a dialog, or changed a value. Do not send it again before you look: call get_desktop_state and continue from what the screen shows. A typing call that ends with this error sent only its click, and no text.";
+const CLICK_SENT_LEAD =
+  "The click was sent. The driver could not confirm the result, because another window came to the front. That window is often the menu, dropdown or dialog that the click opened. It is a separate window, so get_window_state of the target does not show it and looks unchanged. Call get_desktop_state now and continue from what the screen shows. Do not send the click again before that. A typing call that ends this way sent only its click, and no text.";
 
 const REPEATED_TEXT_MIN_CHARS = 256;
 const BINARY_TEXT_MIN_CHARS = 1_024;
@@ -20,7 +20,7 @@ const BASE64_TEXT = /^[A-Za-z0-9+/]+={0,2}$/u;
 export function rewriteCallAnswer(parsed: DynamicRecord): string | null {
   if (parsed.ok === false) return refusalWithMessage(parsed);
   if (parsed.ok !== true) return null;
-  const hinted = withBrowserSetupHint(parsed.result) ?? withClickSentNote(parsed.result);
+  const hinted = withBrowserSetupHint(parsed.result) ?? withClickSentLead(parsed.result);
   const copied = withStructuredText(hinted ?? parsed.result) ?? hinted;
   const result = withErrorReason(copied ?? parsed.result) ?? copied;
   return result ? JSON.stringify({ ...parsed, result }) : null;
@@ -40,7 +40,7 @@ export function parseAnswerLine(line: string): DynamicRecord | null {
   return !unsafeInteger && isDynamicRecord(parsed) ? parsed : null;
 }
 
-function withClickSentNote(result: unknown): DynamicRecord | null {
+function withClickSentLead(result: unknown): DynamicRecord | null {
   if (!isDynamicRecord(result) || result.isError !== true || !Array.isArray(result.content)) return null;
   const refused = result.content.findIndex(
     (item) =>
@@ -51,7 +51,7 @@ function withClickSentNote(result: unknown): DynamicRecord | null {
   );
   if (refused === -1) return null;
   const content = result.content.map((item, index) =>
-    index === refused ? { ...item, text: `${item.text}\n${CLICK_SENT_NOTE}` } : item,
+    index === refused ? { ...item, text: `${CLICK_SENT_LEAD}\nDriver message: ${item.text}` } : item,
   );
   return { ...result, content };
 }
