@@ -3,10 +3,14 @@ import { yieldToEventLoop } from "./effect-boundary";
 
 let startedInThisTurn = false;
 
+function afterFullLoopTurn(done: () => void): void {
+  setImmediate(() => setImmediate(done));
+}
+
 function claimTurn(): boolean {
   if (startedInThisTurn) return false;
   startedInThisTurn = true;
-  setImmediate(() => {
+  afterFullLoopTurn(() => {
     startedInThisTurn = false;
   });
   return true;
