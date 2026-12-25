@@ -215,6 +215,9 @@ const COMPUTER_USE_NOTE = `A computer marked Computer Use also lets you control 
 export const MACOS_UNRESOLVED_WINDOW_RULE =
   "When a read has degraded_reason ax_window_unresolved, or a pixel action is refused with reason window_never_read, the driver kept no screenshot frame for that window: call get_window_state on it again with include_accessibility_tree false and include_screenshot true, and take x,y from that screenshot.";
 
+export const MACOS_CHROMIUM_CLICK_RULE =
+  "In Chrome, another Chromium browser or an Electron app (such as Slack, Notion or Visual Studio Code), a background click at a point can crash the page when it opens another view. Before each click in these apps, also inside run_steps, look at the element's own actions list. When it shows press, click it by its element and stay in the background. When it does not show press, never click it with its element_token or element_index, in any delivery mode: that can crash the page. Click it at x,y instead, from the window screenshot, with window_id and delivery_mode foreground, without a background try first: that click is safe. Do the same for double_click. When the window is not on the main display, first move it there with set_window_frame and take a new screenshot, and move it back to its old frame when your work in it is done. To type, give the field's element to type_text as usual, with no click first. To right-click, give the element to right_click as usual, in the background, also when it does not list press. On a page that get_browser_state can read, use browser_click as usual: it is safe and stays in the background. In all other apps, stay in the background as usual.";
+
 const WINDOWS_COVERED_BROWSER_NOTE =
   "On a Windows computer, a window picture of Chrome, Edge or another Chromium app can show a blank page while other windows cover the app, with no error. Take it without screenshot_out_file, and look at it before you attach or describe it. When the page is blank, use get_browser_state with include_screenshot true, or bring_to_front and a new window picture; the app needs about a second to draw, so try that picture twice. When it stays blank, do not send it: ask the person to uncover that window.";
 
@@ -237,7 +240,7 @@ export function userComputerTurnNote(computers: readonly ClientComputerInfo[]): 
       ? [WINDOWS_COVERED_BROWSER_NOTE]
       : []),
     ...(computers.some((computer) => computer.computerUse && computer.platform === "darwin")
-      ? [`For Computer Use on a Mac: ${MACOS_UNRESOLVED_WINDOW_RULE}`]
+      ? [`For Computer Use on a Mac: ${MACOS_UNRESOLVED_WINDOW_RULE} ${MACOS_CHROMIUM_CLICK_RULE}`]
       : []),
   ].join(" ");
 }

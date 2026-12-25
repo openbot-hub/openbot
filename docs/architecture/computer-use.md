@@ -712,6 +712,23 @@ accessibility result to fail, so the driver keeps its frame. The macOS agent ins
 note for a shared Mac, name that read (`MACOS_UNRESOLVED_WINDOW_RULE`). When a driver release with
 trycua/cua#8117 is pinned, the rule can go.
 
+On macOS, drivers 0.73.7 to 0.85.1 write a click ID into CGEvent field 58, which is the time of the
+event (#36987, upstream trycua/cua#7292). A background click at a point then looks older than the page.
+Chromium 152 to 159 stop the page (`SoftNavigationHeuristics::ReportSoftNavigationToMetrics`) when
+such a click changes the page address. Two clicks do not use this field: the press of an element that
+lists `press`, and a click at x,y with `window_id` and `delivery_mode: "foreground"`, which goes through
+the global HID queue. Without `window_id`, the driver sends a foreground click in the background. An
+element that does not list `press` gets a click at its centre that has the wrong time, also in the
+foreground. So the macOS agent instructions, and the turn note for a shared Mac, name the two safe
+clicks for Chromium and Electron apps (`MACOS_CHROMIUM_CLICK_RULE`). The other clicks bring the app to the
+front for a moment, and move the user's mouse pointer to the click and leave it there. The instructions
+permit pixels only on the main display, so the agent first moves a window on another display there, and
+moves it back when its work there is done. The rule is only for left clicks: a right-click by element
+opens the menu with an accessibility action and stays in the background, and a foreground right-click
+can lose its menu when the previous app comes back. A page that `get_browser_state` can read keeps
+`browser_click`, which sends no macOS event. When a driver release with trycua/cua#8132 is pinned, the
+rule can go.
+
 Drivers 0.52.9 to 0.78.0 read an empty `screenshot_out_file` as a file path: `get_window_state` then takes a
 screenshot also with `include_screenshot: false`, fails to write the PNG to `""`, and fails the
 whole read, accessibility tree included (#18369). Some models send `""` for each optional string. So
