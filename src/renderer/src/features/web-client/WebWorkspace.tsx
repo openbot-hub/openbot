@@ -1833,11 +1833,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (unsupported) setHostPage(null);
     },
   );
-  function openTables(trigger: HTMLElement | null, name?: string): void {
+  function openTables(name: string): void {
     const id = server()?.id;
     if (!id) return;
     setTableRequest(name);
-    void openHostPage(id, "tables", trigger);
+    void openHostPage(id, "tables", null);
   }
   const emailAllowed = () => workspace.state.capabilities.includes(EMAIL_CAPABILITY);
   const emailHost = webEmailHost({
@@ -4151,7 +4151,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const current = page();
     if (current === "agents") return "agents";
     if (current === "server-settings") return serverSettingsShownSection() === "providers" ? "providers" : null;
-    return current === "pricing" ? null : current;
+    return current === "pricing" || current === "tables" ? null : current;
   };
   const settingsKind = (): SettingsKind | null =>
     page() === "settings" ? "personal" : page() === "server-settings" ? "server" : null;
@@ -4348,7 +4348,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               onCrm={crmRailAction()}
               onCrmConnectors={crmConnectorsAction()}
               onGameStudio={gameStudioRailAction()}
-              onTables={tablesAllowed() ? (button) => openTables(button) : undefined}
               onEmail={emailRailAction()}
               emailNotice={emailNotice()}
               onDashboard={dashboardRailAction()}
@@ -5670,7 +5669,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   runtime={runtime}
                   appSettingOpener={webSettingOpener}
                   onOpenMarketplace={openMarketplace}
-                  onOpenTable={(name) => openTables(null, name)}
+                  onOpenTable={openTables}
                   connectors={connectors}
                   onOpenMarketplaceApp={openSuggestedApp}
                   agentStatus={
