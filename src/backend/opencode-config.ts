@@ -187,13 +187,13 @@ const REASONING_CONTENT_REPLAY = { field: "reasoning_content" } as const;
 
 const IFM_MODEL_PREFIX = "ifm/";
 
-function isIfmApi(baseUrl: string): boolean {
+function isHttpsApiOn(baseUrl: string, domain: string): boolean {
   const url = URL.parse(baseUrl);
-  return url?.protocol === "https:" && (url.hostname === "ifm.ai" || url.hostname.endsWith(".ifm.ai"));
+  return url?.protocol === "https:" && (url.hostname === domain || url.hostname.endsWith(`.${domain}`));
 }
 
 function requiresReasoningReplay(baseUrl: string, modelId: string): boolean {
-  return isIfmApi(baseUrl) || modelId.toLowerCase().startsWith(IFM_MODEL_PREFIX);
+  return isHttpsApiOn(baseUrl, "ifm.ai") || modelId.toLowerCase().startsWith(IFM_MODEL_PREFIX);
 }
 
 function sendsEffortPerRequest(provider: CustomProviderConfig): boolean {
@@ -279,15 +279,13 @@ function customProviderEntries(
 }
 
 export function isMistralApi(baseUrl: string): boolean {
-  const url = URL.parse(baseUrl);
-  return url?.protocol === "https:" && (url.hostname === "mistral.ai" || url.hostname.endsWith(".mistral.ai"));
+  return isHttpsApiOn(baseUrl, "mistral.ai");
 }
 
 const OPENCODE_MISTRAL_PACKAGE = "aisdk:@ai-sdk/mistral";
 
 function isGroqApi(baseUrl: string): boolean {
-  const url = URL.parse(baseUrl);
-  return url?.protocol === "https:" && (url.hostname === "groq.com" || url.hostname.endsWith(".groq.com"));
+  return isHttpsApiOn(baseUrl, "groq.com");
 }
 
 function nativeProviderCompatibility(provider: CustomProviderConfig): OpenCodeNativeProviderEntry["compatibility"] {
