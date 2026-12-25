@@ -472,19 +472,15 @@ class TelegramAdapter implements MessagingAdapter {
 
 const TELEGRAM_BOT_USERNAME = /^[A-Za-z][A-Za-z0-9_]{4,31}$/u;
 const WORD_JOINER = String.fromCodePoint(0x2060);
-const STYLE_TAGS = "(?:</?[bis]>)*";
-const VERBATIM_HTML = /(<pre>[\s\S]*?<\/pre>|<code>[\s\S]*?<\/code>|<a [^>]*>[\s\S]*?<\/a>)/u;
+const HTML_TAGS = "(?:<[^>]*>)*";
+const VERBATIM_HTML = String.raw`<pre>[\s\S]*?</pre>|<code>[\s\S]*?</code>|<a [^>]*>[\s\S]*?</a>`;
 
 function withLiveBotHandle(html: string, botUsername: string): string {
   if (!TELEGRAM_BOT_USERNAME.test(botUsername)) return html;
-  const inertHandle = new RegExp(
-    `(?<![A-Za-z0-9_@]${STYLE_TAGS})@${WORD_JOINER}(${botUsername})(?!${STYLE_TAGS}[A-Za-z0-9_])`,
-    "giu",
+  const inertHandle = `(?<![A-Za-z0-9_@]${HTML_TAGS})@${WORD_JOINER}(${botUsername})(?!${HTML_TAGS}[A-Za-z0-9_])`;
+  return html.replace(new RegExp(`${VERBATIM_HTML}|${inertHandle}`, "giu"), (match, handle: string | undefined) =>
+    handle ? `@${handle}` : match,
   );
-  return html
-    .split(VERBATIM_HTML)
-    .map((part, index) => (index % 2 === 1 ? part : part.replace(inertHandle, "@$1")))
-    .join("");
 }
 
 function uploadSkip(cause: unknown): MessagingUploadSkip {

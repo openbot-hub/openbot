@@ -319,7 +319,13 @@ try {
     assert.ok(html.includes(`</b>@${WORD_JOINER}openbot_e2e_bot,`), "A handle after a formatted word became live.");
     assert.ok(html.includes(`<code>${code}</code>`), "Inline code was changed.");
     assert.ok(html.includes(`<pre>${code}</pre>`), "A code block was changed.");
-    return { html };
+    const joined = await statusPostHtml(
+      "Ask @openbot_e2e_bot[x](https://example.com), @openbot_e2e_bot`x`, `x`@openbot_e2e_bot or [x](https://example.com)@openbot_e2e_bot",
+    );
+    assert.equal(joined.split(WORD_JOINER).length - 1, 4, "A handle that a link or code makes longer became live.");
+    const apart = await statusPostHtml("[Docs](https://example.com) @openbot_e2e_bot `x` **@openbot_e2e_bot**");
+    assert.ok(!apart.includes(WORD_JOINER), "The bot handle next to a link, code or bold text is not live.");
+    return { html, joined, apart };
   });
 
   await boot(async (threads) => {
