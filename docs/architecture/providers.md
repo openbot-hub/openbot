@@ -1886,6 +1886,10 @@ again. The files at the top level, which include the sign-in, are copied last an
 waits for the next start. A failed copy also waits for the next start; a full disk removes it. The staging
 folder of a running process shows that the process can use the shared folder, so another process does not
 switch while it exists: a switch would hide the chats that the first process still writes there.
+A process owns a staging folder only when it has the PID and started before the copy (`process-start-time.ts`),
+because after a restart another program can have that PID. The copy time is in the folder name; for the name of
+0.96.0 to 0.96.4, `openbot-acp.copying-<pid>`, it is the change time of the folder. When the system does not give
+the start time of the process, the owner counts as running.
 The copy uses `fs.promises.cp`, so the main process stays responsive; callers that come during the copy wait
 for the same copy, and the start command, sandbox and email reader only read the folder that it chose. The shared folder is not changed. With no shared folder, OpenBot makes an empty
 `openbot-acp`. CLI 1.5.24 reads its token file and writes its sessions in `openbot-acp` (checked on Linux).

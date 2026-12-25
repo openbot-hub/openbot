@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
+import { processStartTime } from "./process-start-time";
 
 const logger = createOpenBotLogger("antigravity-app-data");
 
@@ -15,7 +16,7 @@ const STAGING_NAME = /^openbot-acp\.copying-(\d+)(?:-(\d+))?$/;
 
 const COPY_WAIT_MS = 8_000;
 
-const FILE_CLOCK_MARGIN_MS = 2_000;
+const CLOCK_MARGIN_MS = 2_000;
 
 const UNCOPIED_FOLDERS = new Set(["log", "crashes"]);
 
@@ -134,10 +135,18 @@ async function restartClock(home: string, staged: StagedCopy, copy: AppDataCopy)
 }
 
 async function isCopiedByOtherProcess(home: string): Promise<boolean> {
-  return (await readdir(home)).some((name) => {
-    const pid = Number(STAGING_NAME.exec(name)?.[1] ?? process.pid);
-    return pid !== process.pid && processRuns(pid);
-  });
+  for (const name of await readdir(home)) if (await isCopyOfRunningProcess(home, name)) return true;
+  return false;
+}
+
+async function isCopyOfRunningProcess(home: string, name: string): Promise<boolean> {
+  const match = STAGING_NAME.exec(name);
+  const pid = Number(match?.[1] ?? process.pid);
+  if (pid === process.pid || !processRuns(pid)) return false;
+  const copiedAt = Number(match?.[2]) || (await entryAt(join(home, name)))?.ctimeMs;
+  if (!copiedAt) return false;
+  const processStartedAt = await processStartTime(pid);
+  return processStartedAt === null || processStartedAt <= copiedAt + CLOCK_MARGIN_MS;
 }
 
 async function copyPart(
@@ -193,7 +202,7 @@ function isUnchangedFile(original: Stats, copied: Stats, copyStartedAt: number):
     copied.isFile() &&
     original.size === copied.size &&
     Math.abs(original.mtimeMs - copied.mtimeMs) < 1 &&
-    original.mtimeMs < copyStartedAt - FILE_CLOCK_MARGIN_MS
+    original.mtimeMs < copyStartedAt - CLOCK_MARGIN_MS
   );
 }
 
@@ -212,8 +221,7 @@ async function takeStoppedCopy(home: string, continues: boolean): Promise<Staged
   for (const name of await readdir(home)) {
     const match = STAGING_NAME.exec(name);
     if (!match) continue;
-    const pid = Number(match[1]);
-    if (pid !== process.pid && processRuns(pid)) continue;
+    if (await isCopyOfRunningProcess(home, name)) continue;
     const startedAt = Number(match[2]);
     if (continues && !taken && startedAt) {
       const folder = stagingFolder(home, startedAt);

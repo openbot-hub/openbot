@@ -139,7 +139,8 @@ async function runScenario(name: Scenario): Promise<void> {
 
   if (name === "abandoned") {
     await sharedFolder(geminiHome);
-    for (const partial of ["openbot-acp.copying-999999999", "openbot-acp.copying-999999998-1700000000000"])
+    const reusedPid = `openbot-acp.copying-${process.ppid}-1700000000000`;
+    for (const partial of ["openbot-acp.copying-999999999", "openbot-acp.copying-999999998-1700000000000", reusedPid])
       await mkdir(join(geminiHome, partial, "conversations"), { recursive: true });
     const argvFolder = appDataFlag(await startArgv());
     const result = {
@@ -147,7 +148,11 @@ async function runScenario(name: Scenario): Promise<void> {
       token: readFileSync(join(own, "antigravity-oauth-token"), "utf8"),
       leftovers: (await readdir(geminiHome)).filter((entry) => entry.startsWith("openbot-acp.copying")),
     };
-    assert.equal(result.argvFolder, "openbot-acp", "A copy that a stopped process left does not block the copy.");
+    assert.equal(
+      result.argvFolder,
+      "openbot-acp",
+      "A copy that a stopped process left does not block the copy, also when a new process has its PID.",
+    );
     assert.equal(result.token, TOKEN, "The Gemini sign-in is copied after an abandoned copy.");
     assert.deepEqual(result.leftovers, [], "The copy of a stopped process is removed.");
     await saveResult(name, result);
