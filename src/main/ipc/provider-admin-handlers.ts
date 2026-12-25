@@ -14,10 +14,12 @@ import {
   decodeProviderApiKeyStatus,
   decodeProviderCodeLoginStart,
   decodeProviderHostSignInStatus,
+  decodeProviderRuntimeDownload,
   decodeProviderRuntimeSnapshot,
   decodeProviderRuntimeSnapshotV8,
   decodeSignInRelayFlow,
   decodeUnreadableCustomProviders,
+  type ManagedProviderId,
   type McpTestResult,
   type PasteProviderRelaySignInInput,
   type ProviderRelaySignInStatus,
@@ -83,6 +85,11 @@ import {
 } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
 import { providerAccountRelay } from "@openbot/contracts/team-protocol/provider-account-relays";
 import {
+  decodeHostProviderAccountSpeeds,
+  PROVIDER_ACCOUNT_SPEEDS_CAPABILITY,
+  PROVIDER_ACCOUNT_SPEEDS_ROUTES,
+} from "@openbot/contracts/team-protocol/provider-account-speeds-v1";
+import {
   isProviderAccountsReload,
   type ProviderAccountsReload,
 } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
@@ -94,6 +101,10 @@ import {
   PROVIDER_DEFAULT_CAPABILITY,
   PROVIDER_DEFAULT_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-default-v1";
+import {
+  PROVIDER_DOWNLOAD_CAPABILITY,
+  PROVIDER_DOWNLOAD_ROUTES,
+} from "@openbot/contracts/team-protocol/provider-download-v1";
 import {
   PROVIDER_HOST_SIGN_IN_CAPABILITY,
   PROVIDER_HOST_SIGN_IN_ERROR_LIMIT,
@@ -159,6 +170,7 @@ import {
   parseConnectProviderAccountInput,
   parseConnectProviderAccountKeyInput,
   parseDownloadableProviderId,
+  parseManagedProviderId,
   parseProviderApiKeyInput,
   parseProviderUseInput,
   parseRemoveProviderAccountInput,
@@ -243,6 +255,11 @@ export function providerAdminIpcHandlers({
         [PROVIDER_ACCOUNT_MODELS_CAPABILITY],
         PROVIDER_ACCOUNT_MODELS_ROUTES.list,
         decodeHostProviderAccountModels,
+      ),
+      speeds: optional(
+        [PROVIDER_ACCOUNT_SPEEDS_CAPABILITY],
+        PROVIDER_ACCOUNT_SPEEDS_ROUTES.list,
+        decodeHostProviderAccountSpeeds,
       ),
       pools: optional(
         [PROVIDER_ACCOUNT_POOL_CAPABILITY],
@@ -358,6 +375,17 @@ export function providerAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, PROVIDER_USE_CAPABILITY))
       throw new Error(sourceText("error.team.providerUseUnsupported"));
     return runCauseEffect(remoteServers.request(serverId, path, decodeProviderUseFromHost, { method: "POST", body }));
+  }
+
+  function providerDownload<T>(
+    serverId: string,
+    path: string,
+    provider: ManagedProviderId,
+    decoder: ResponseDecoder<T>,
+  ) {
+    if (!remoteServers.supportsCapability(serverId, PROVIDER_DOWNLOAD_CAPABILITY))
+      throw new Error(sourceText("error.team.providersUnsupported"));
+    return runCauseEffect(remoteServers.request(serverId, path, decoder, { method: "POST", body: { provider } }));
   }
 
   const usageResetRequest = <I, T>(
@@ -592,6 +620,16 @@ export function providerAdminIpcHandlers({
       setProviderUse: scopedHandler(parseProviderUseInput, {
         local: () => Promise.reject(new Error(sourceText("error.team.providerUseUnsupported"))),
         remote: (input, serverId) => providerUse(serverId, PROVIDER_USE_ROUTES.set, input),
+      }),
+      measureDownload: scopedHandler(parseManagedProviderId, {
+        local: () => Promise.reject(new Error(sourceText("error.team.providersUnsupported"))),
+        remote: (provider, serverId) =>
+          providerDownload(serverId, PROVIDER_DOWNLOAD_ROUTES.measure, provider, decodeProviderRuntimeDownload),
+      }),
+      removeDownload: scopedHandler(parseManagedProviderId, {
+        local: () => Promise.reject(new Error(sourceText("error.team.providersUnsupported"))),
+        remote: (provider, serverId) =>
+          providerDownload(serverId, PROVIDER_DOWNLOAD_ROUTES.remove, provider, acceptEmpty),
       }),
       usageResets: usageResetRequest(
         parseProviderId,

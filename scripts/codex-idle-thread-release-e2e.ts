@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS, EMPTY_HOST_SHARED_INSTRUCTIONS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import { completeLines } from "./complete-lines";
@@ -146,7 +146,12 @@ const answer = (message) => {
         const item = { type: "subAgentActivity", id: "spawn-" + turnId, agentThreadId: child, kind: "started" };
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
         write({ method: "turn/started", params: { threadId: child, turn: { id: "child-" + turnId } } });
+        let asked = false;
         const endChild = () => {
+          if (control().subagentReads && !asked) {
+            asked = true;
+            write({ id: "read-" + child, method: "item/tool/call", params: { threadId: child, turnId: "child-" + turnId, callId: "read-" + turnId, namespace: "openbot", tool: "read_agent", arguments: {} } });
+          }
           if (control().subagent) return setTimeout(endChild, 25);
           write({ method: "turn/completed", params: { threadId: child, turn: { id: "child-" + turnId, status: "completed" } } });
           log({ sent: "turn/completed", threadId: child });
@@ -181,8 +186,11 @@ process.stdin.on("data", (chunk) => {
     buffer = buffer.slice(newline + 1);
     if (line) {
       const message = JSON.parse(line);
-      log({ method: message.method ?? null, threadId: (message.params || {}).threadId ?? null });
+      const instructions = (message.params || {}).developerInstructions;
+      const rules = instructions ? { rules: instructions.match(/SHARED-RULE-\\w+/)?.[0] ?? null } : {};
+      log({ method: message.method ?? null, threadId: (message.params || {}).threadId ?? null, ...rules });
       if (message.method && message.id !== undefined) answer(message);
+      else if (String(message.id).startsWith("read-")) log({ subagentRead: message.result?.success === true, threadId: message.id.slice("read-".length) });
     }
     newline = buffer.indexOf("\\n");
   }
@@ -199,6 +207,8 @@ interface ProtocolLine {
   earlierRuns?: boolean;
   served?: string;
   effort?: string | null;
+  rules?: string | null;
+  subagentRead?: boolean;
 }
 
 interface ResumedTurn {
@@ -238,6 +248,18 @@ interface Report {
     newerKept: boolean;
     olderNext: ResumedTurn;
     newerReleasedAfterOlderTurn: boolean;
+  };
+  sharedRules?: {
+    unchangedKept: boolean;
+    keptWithTerminal: boolean;
+    replacedAfterTerminal: boolean;
+    keptAfterReplacement: boolean;
+    keptAfterRevert: boolean;
+    droppedWhenOff: boolean;
+    toolsForSubagentAfterRelease: boolean;
+    keptWithSubagentAfterRelease: boolean;
+    replacedAfterSubagent: boolean;
+    replacedAfterRestart: boolean;
   };
   delete?: { thread: string; archivedBeforeReturn: boolean; workspaceRemoved: boolean };
   archivedThreads?: {
@@ -320,6 +342,7 @@ const control = (value: {
   otherWriter?: boolean;
   heldThread?: string;
   subagent?: boolean;
+  subagentReads?: boolean;
   exitOnRelease?: string;
   usage?: boolean;
   keepsLoaded?: boolean;
@@ -336,6 +359,8 @@ const count = (method: string, threadId: string, from = 0) =>
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 
+let sharedInstructions = EMPTY_HOST_SHARED_INSTRUCTIONS;
+
 async function startApp(
   codexIdleSessions: { releaseAfterMs: number; idleLimit: number },
   providerIdleRelease?: { afterMs: number; checkMs: number },
@@ -350,6 +375,7 @@ async function startApp(
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
     codexIdleSessions,
+    sharedInstructions: () => sharedInstructions,
     ...(providerIdleRelease ? { providerIdleRelease } : {}),
   });
   const errors: { agentId: string; code: string; message: string }[] = [];
@@ -428,6 +454,85 @@ async function moveToFixedEffort(): Promise<NonNullable<Report["fixedEffort"]>> 
   const next = await turn();
   await use("gpt-5.5", "high");
   return { before, withTerminal, keptLoaded, refusedTurns, moved, next, back: await turn() };
+}
+
+async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> {
+  const save = (rules: string, enabled = true) => {
+    sharedInstructions = { enabled, aboutUser: "", rules };
+    app.agents.sharedInstructionsChanged();
+  };
+  save("SHARED-RULE-OLD");
+  const { agentId, thread } = await createAgent(app, "Rules");
+  const turn = async () => {
+    const from = protocol().length;
+    const before = app.store.activeProviderSession(agentId)?.externalSessionId;
+    await runCauseEffect(app.agents.sendMessage({ agentId, text: "Next message." }));
+    await waitFor("the turn after a change of the shared rules", () => {
+      const session = app.store.activeProviderSession(agentId)?.externalSessionId;
+      return session && count("turn/start", session, from) > 0 && idle(app, agentId);
+    });
+    const session = app.store.activeProviderSession(agentId)?.externalSessionId ?? "";
+    const started = protocol()
+      .slice(from)
+      .find((line) => line.method === "thread/start");
+    return { session, kept: session === before, rules: started?.rules };
+  };
+
+  const unchanged = await turn();
+  control({ terminals: true });
+  save("SHARED-RULE-NEW");
+  const withTerminal = await turn();
+  const keptWithTerminal = withTerminal.kept && count("thread/archive", thread) === 0;
+  control({});
+  const replaced = await turn();
+  const next = await turn();
+  save("SHARED-RULE-OTHER");
+  save("SHARED-RULE-NEW");
+  const reverted = await turn();
+  save("SHARED-RULE-NEW", false);
+  const off = await turn();
+  control({ subagent: true });
+  const delegating = await turn();
+  const releaseFrom = protocol().length;
+  await createAgent(app, "Release");
+  await waitFor(
+    "the idle release beside a working subagent",
+    () => count("thread/unsubscribe", delegating.session, releaseFrom) > 0,
+  );
+  control({ subagent: true, subagentReads: true });
+  const read = await waitFor("the OpenBot tool call of the working subagent", () =>
+    protocol().find((line) => line.subagentRead !== undefined && line.threadId === `child-of-${delegating.session}`),
+  );
+  control({ subagent: true });
+  save("SHARED-RULE-SUBAGENT");
+  const withSubagent = await turn();
+  const keptWithSubagentAfterRelease = withSubagent.kept && count("thread/archive", delegating.session) === 0;
+  control({});
+  await waitFor(
+    "both turns of the subagent to end",
+    () => protocol().filter((line) => line.sent && line.threadId === `child-of-${delegating.session}`).length >= 2,
+  );
+  const afterSubagent = await turn();
+  await runCauseEffect(app.agents.stop());
+  app.database.close();
+  sharedInstructions = { enabled: true, aboutUser: "", rules: "SHARED-RULE-LATER" };
+  app = await startApp({ releaseAfterMs: 10 * 60_000, idleLimit: 1 });
+  await runCauseEffect(app.agents.initialize());
+  await waitFor("Codex to be ready with the later rules", () => app.agents.getStatus().phase === "ready");
+  const restarted = await turn();
+  save("", false);
+  return {
+    unchangedKept: unchanged.kept,
+    keptWithTerminal,
+    replacedAfterTerminal: !replaced.kept && replaced.rules === "SHARED-RULE-NEW",
+    keptAfterReplacement: next.kept,
+    keptAfterRevert: reverted.kept,
+    droppedWhenOff: !off.kept && off.rules === null,
+    toolsForSubagentAfterRelease: read.subagentRead === true,
+    keptWithSubagentAfterRelease,
+    replacedAfterSubagent: !afterSubagent.kept && afterSubagent.rules === "SHARED-RULE-SUBAGENT",
+    replacedAfterRestart: !restarted.kept && restarted.rules === "SHARED-RULE-LATER",
+  };
 }
 
 const servedAs = ({ model, effort, turn }: ServedEffort, expected: [string, string | null, boolean]) =>
@@ -831,6 +936,8 @@ try {
   report.refreshedVoice = await prepareAndSpeak();
 
   report.fixedEffort = await moveToFixedEffort();
+  errors.push(...app.errors.splice(0));
+  report.sharedRules = await changeSharedRules();
 
   const deleted = await createAgent(app, "Delete");
   const workspace = app.store.list().find((agent) => agent.id === deleted.agentId)?.workspacePath ?? "";
@@ -871,6 +978,7 @@ try {
     servedAs(report.fixedEffort.moved, ["local-plain", null, true]) &&
     servedAs(report.fixedEffort.next, ["local-plain", null, false]) &&
     report.fixedEffort.back.model === "gpt-5.5" &&
+    Object.values(report.sharedRules).every(Boolean) &&
     !report.backgroundTerminal.releasedWhileHeld &&
     report.backgroundTerminal.checksWhileHeld >= 2 &&
     !report.race.turnResumed &&

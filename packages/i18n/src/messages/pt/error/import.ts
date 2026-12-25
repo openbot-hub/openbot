@@ -56,6 +56,7 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "Todos os nomes de arquivo da exportação são caminhos completos do computador, então nada pode ser importado. Faça a exportação de novo com o agente de exportação do OpenBot.",
+  "error.import.transferChannelThreadsLeftOut": "As threads de {name} não são transferidas, só o chat principal.",
   "error.import.transferFoldersLeftOut":
     "Pastas como node_modules, .venv e .git ficam de fora dos arquivos do espaço de trabalho.",
   "error.import.empty": "Não há nada na exportação.",
@@ -87,10 +88,16 @@ export const messages = {
     "As configurações do app no arquivo são inválidas e por isso não foram importadas.",
   "error.import.transferModelMissing":
     "{name}: o modelo “{model}” ainda não está disponível aqui, então o agente usa o modelo padrão. Escolha o modelo de novo quando o provedor dele estiver pronto.",
+  "error.import.transferModelWaits":
+    "{name}: o agente mantém o modelo “{model}”. Para usar o agente, conecte {provider}.",
   "error.import.transferSettingSkipped": "{name} não foi importado. {reason}",
+  "error.import.transferRoutineModelMissing":
+    '{name}: o modelo "{model}" da rotina "{routine}" ainda não está disponível aqui, então a rotina usa o modelo do agente.',
   "error.import.transferRunsSkipped": '{name}: o histórico de execuções da rotina "{routine}" não é importado.',
   "error.import.transferSharedSkillsSkipped":
     "Não foi possível ler as habilidades compartilhadas, então elas não estão no arquivo.",
+  "error.import.transferThreadModelMissing":
+    '{name}: o modelo "{model}" do tópico "{thread}" ainda não está disponível aqui, então o tópico usa o modelo do agente.',
   "error.import.transferSharedSkillsNotAdded":
     "Não foi possível adicionar a este servidor as habilidades compartilhadas do arquivo.",
   "error.import.transferMemberPreferencesSkipped": {
@@ -133,4 +140,10 @@ export const messages = {
     "Algumas partes do arquivo não puderam ser importadas. As outras partes estão neste servidor, então não importe o arquivo de novo.",
   "error.import.transferStalled":
     "O envio parou porque o servidor não respondeu. Verifique a conexão e tente novamente.",
+  "error.import.transferDiskFull":
+    "Não há espaço livre suficiente no disco do servidor para o arquivo de transferência. Libere espaço no servidor e tente de novo.",
+  "error.import.transferQuotaReached":
+    "O servidor atingiu o limite de armazenamento e não pode salvar o arquivo de transferência. Libere espaço no servidor e tente de novo.",
+  "error.import.transferStillPreparing":
+    "O servidor ainda está preparando o arquivo. Aguarde alguns minutos e tente de novo com as mesmas escolhas.",
 } as const satisfies PartialTranslation<typeof source>;

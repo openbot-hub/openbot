@@ -51,6 +51,7 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "כל שמות הקבצים בייצוא הם נתיבים מלאים במחשב, לכן אי אפשר לייבא דבר. צרו את הייצוא מחדש עם סוכן הייצוא של OpenBot.",
+  "error.import.transferChannelThreadsLeftOut": "השרשורים של {name} לא מועברים, רק הצ'אט הראשי.",
   "error.import.transferFoldersLeftOut": "תיקיות כמו node_modules, .venv ו-.git לא נכללות בקבצי סביבת העבודה.",
   "error.import.empty": "הייצוא ריק.",
   "error.import.remoteZipTooLarge": "כדי לייבא לשרת שהצטרפת אליו, הייצוא חייב להיות קובץ .zip קטן מ-100 MB.",
@@ -87,9 +88,14 @@ export const messages = {
   "error.import.transferSettingsInvalid": "הגדרות האפליקציה בקובץ אינן תקינות, ולכן הן לא מיובאות.",
   "error.import.transferModelMissing":
     '{name}: המודל "{model}" עדיין אינו זמין כאן, ולכן הסוכן משתמש במודל ברירת המחדל. יש לבחור את המודל שוב כשהספק שלו יהיה מוכן.',
+  "error.import.transferModelWaits": '{name}: הסוכן שומר על המודל "{model}". יש לחבר את {provider} כדי להשתמש בסוכן.',
   "error.import.transferSettingSkipped": "{name} לא מיובא. {reason}",
+  "error.import.transferRoutineModelMissing":
+    '{name}: המודל "{model}" של השגרה "{routine}" עדיין לא זמין כאן, ולכן השגרה משתמשת במודל של הסוכן.',
   "error.import.transferRunsSkipped": '{name}: היסטוריית הריצות של השגרה "{routine}" לא מיובאת.',
   "error.import.transferSharedSkillsSkipped": "לא ניתן לקרוא את המיומנויות המשותפות, ולכן הן לא בקובץ.",
+  "error.import.transferThreadModelMissing":
+    '{name}: המודל "{model}" של השרשור "{thread}" עדיין לא זמין כאן, ולכן השרשור משתמש במודל של הסוכן.',
   "error.import.transferSharedSkillsNotAdded": "לא ניתן להוסיף לשרת הזה את המיומנויות המשותפות שבקובץ.",
   "error.import.transferMemberPreferencesSkipped": {
     one: "לא ניתן לשמור את הבחירות של חבר אחד.",
@@ -129,4 +135,8 @@ export const messages = {
   "error.import.transferPartSkipped":
     "לא ניתן היה לייבא חלקים מהקובץ. החלקים האחרים נמצאים בשרת הזה, לכן אל תייבאו את הקובץ שוב.",
   "error.import.transferStalled": "ההעלאה נעצרה כי השרת לא ענה. בדוק את החיבור ונסה שוב.",
+  "error.import.transferDiskFull": "אין מספיק מקום פנוי בדיסק של השרת עבור קובץ ההעברה. פנו מקום בשרת ואז נסו שוב.",
+  "error.import.transferQuotaReached":
+    "השרת הגיע למגבלת האחסון שלו ולכן אינו יכול לשמור את קובץ ההעברה. פנו מקום בשרת ואז נסו שוב.",
+  "error.import.transferStillPreparing": "השרת עדיין מכין את הקובץ. המתינו כמה דקות ואז נסו שוב עם אותן בחירות.",
 } as const satisfies PartialTranslation<typeof source>;

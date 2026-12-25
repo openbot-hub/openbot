@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -68,6 +68,7 @@ interface Report {
   concurrentCatalog?: { createdOwner: string | null; afterRemoval: number };
   unreadOwners?: Awaited<ReturnType<typeof checkUnreadOwners>>;
   failedProvision?: Awaited<ReturnType<typeof checkFailedProvision>>;
+  wholeTableWrites?: Awaited<ReturnType<typeof checkWholeTableWrites>>;
   failure?: string;
 }
 
@@ -216,6 +217,38 @@ async function checkUserPages(tables: AgentTables) {
   return { rows: seen.length, longPageRows: long.rows.length, wide, refusals };
 }
 
+async function checkAddedColumns(execute: (agent: string, sql: string) => Promise<string>, otherAgent: string) {
+  const addDone = "ADD COLUMN done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1))";
+  assert.equal(await execute("A", 'CREATE TABLE "Added ""columns""" (id INTEGER PRIMARY KEY)'), "ok");
+  assert.equal(await execute("A", 'INSERT INTO "Added ""columns""" (id) VALUES (1)'), "ok");
+  assert.match(await execute("B", `ALTER TABLE "Added ""columns""" ${addDone}`), new RegExp(otherAgent));
+  assert.equal(
+    await execute("A", `ALTER TABLE "added ""COLUMNS""" ${addDone}`),
+    "ok",
+    "an agent could not add a column with a CHECK to its own table",
+  );
+  assert.match(await execute("A", 'UPDATE "Added ""columns""" SET done = 2 WHERE true'), /CHECK constraint failed/);
+  assert.equal(
+    await execute(
+      "A",
+      'ALTER TABLE "Added ""columns""" ADD COLUMN next_id INTEGER NOT NULL GENERATED ALWAYS AS (id + 1)',
+    ),
+    "ok",
+  );
+  assert.match(
+    await execute("A", 'ALTER TABLE "Added ""columns""" ADD COLUMN bad INTEGER DEFAULT 5 CHECK (bad IN (0, 1))'),
+    /CHECK constraint failed/,
+    "rows that break the new CHECK did not give the reason",
+  );
+  for (const argument of ["", "(5)", "('Added \"columns\"')", "('b_table')", "('openbot_metadata')"])
+    assert.match(
+      await execute("A", `INSERT INTO "Added ""columns""" (id) SELECT 9 FROM pragma_quick_check${argument}`),
+      /PRAGMA/,
+      `an agent ran a database check: ${argument}`,
+    );
+  assert.equal(await execute("A", 'DROP TABLE "Added ""columns"""'), "ok");
+}
+
 async function checkDeletedOwner(tables: AgentTables, deletedAgents: Set<string>) {
   const call = async (agent: string, tool: string, args: Record<string, string>) => {
     const reply = await Effect.runPromise(handleDataTool(tool, args, agent, tables));
@@ -231,6 +264,7 @@ async function checkDeletedOwner(tables: AgentTables, deletedAgents: Set<string>
   const changes: [string, Record<string, string>][] = [
     ["execute_data", { sql: "ALTER TABLE left_alter ADD COLUMN note TEXT" }],
     ["execute_data", { sql: "CREATE TRIGGER left_trigger AFTER INSERT ON left_alter BEGIN SELECT 1; END" }],
+    ["execute_data", { sql: "CREATE INDEX left_index ON left_alter (id)" }],
     ["execute_data", { sql: "ALTER TABLE left_rename RENAME TO taken_over" }],
     ["execute_data", { sql: "DROP TABLE left_drop" }],
     ["delete_table", { name: "left_delete" }],
@@ -372,6 +406,42 @@ async function checkFailedProvision() {
   } finally {
     tables.dispose();
   }
+}
+
+async function checkWholeTableWrites(tables: AgentTables, execute: (agent: string, sql: string) => Promise<string>) {
+  const notes = async () => {
+    const result = await Effect.runPromise(tables.query("SELECT note FROM shared_notes ORDER BY id", []));
+    assert.ok(result.ok, "the notes could not be read");
+    return result.value.rows.flat();
+  };
+  assert.equal(await execute("A", "CREATE TABLE shared_notes (id INTEGER PRIMARY KEY, note TEXT NOT NULL)"), "ok");
+  assert.equal(await execute("A", "INSERT INTO shared_notes (note) VALUES ('a'), ('b'), ('c')"), "ok");
+  const refused = [
+    "UPDATE shared_notes SET note = 'x'",
+    "DELETE FROM shared_notes",
+    "UPDATE shared_notes SET note = 'WHERE id = 1' -- WHERE id = 1",
+    "UPDATE shared_notes SET note = (SELECT note FROM shared_notes WHERE id = 1)",
+    "WITH one AS (SELECT id FROM shared_notes WHERE id = 1) DELETE FROM shared_notes",
+  ];
+  for (const sql of refused) assert.match(await execute("B", sql), /has no WHERE clause/, sql);
+  assert.deepEqual(await notes(), ["a", "b", "c"], "a refused statement changed rows");
+  assert.equal(await execute("B", "UPDATE shared_notes SET note = 'one' WHERE id = 1"), "ok");
+  const oneRow = await notes();
+  assert.deepEqual(oneRow, ["one", "b", "c"]);
+  assert.equal(
+    await execute(
+      "B",
+      "INSERT INTO shared_notes (id, note) VALUES (2, 'two') ON CONFLICT (id) DO UPDATE SET note = excluded.note",
+    ),
+    "ok",
+    "an upsert needs no WHERE",
+  );
+  assert.equal(await execute("B", "UPDATE shared_notes SET note = 'all' WHERE true"), "ok");
+  const everyRow = await notes();
+  assert.deepEqual(everyRow, ["all", "all", "all"]);
+  assert.equal(await execute("B", "DELETE FROM shared_notes WHERE true"), "ok");
+  assert.deepEqual(await notes(), []);
+  return { refused, oneRow, everyRow };
 }
 
 async function checkQueryPages(tables: AgentTables) {
@@ -710,8 +780,9 @@ try {
     steps.push({ agent, sql, result: text });
     return text;
   };
-  const OTHER_AGENT = "given a trigger";
+  const OTHER_AGENT = "a table another agent created cannot";
   try {
+    report.wholeTableWrites = await checkWholeTableWrites(tables, execute);
     assert.equal(await execute("A", "CREATE TABLE item_revisions (id INTEGER PRIMARY KEY, body TEXT NOT NULL)"), "ok");
     assert.equal(
       await execute(
@@ -722,7 +793,7 @@ try {
       "a trigger was refused",
     );
     assert.equal(await execute("A", "INSERT INTO item_revisions (body) VALUES ('a')"), "ok");
-    assert.match(await execute("B", "UPDATE item_revisions SET body = 'b'"), /Revisions are immutable/);
+    assert.match(await execute("B", "UPDATE item_revisions SET body = 'b' WHERE id = 1"), /Revisions are immutable/);
     assert.match(
       await execute(
         "A",
@@ -747,6 +818,7 @@ try {
     );
 
     assert.equal(await execute("B", "CREATE TABLE b_table (id INTEGER PRIMARY KEY)"), "ok");
+    await checkAddedColumns(execute, OTHER_AGENT);
     assert.equal(await execute("A", "CREATE TABLE parent (id INTEGER PRIMARY KEY)"), "ok");
     assert.equal(
       await execute(
@@ -797,6 +869,44 @@ try {
     report.twoProfiles = await checkTwoProfiles(join(root, "profiles"));
     report.unreadOwners = await checkUnreadOwners();
     report.failedProvision = await checkFailedProvision();
+
+    assert.equal(
+      await execute("A", "CREATE TABLE notes (id INTEGER PRIMARY KEY, code TEXT UNIQUE, title TEXT, body TEXT)"),
+      "ok",
+      "a table with a UNIQUE column was refused",
+    );
+    assert.equal(await execute("A", "CREATE INDEX notes_title ON notes (title)"), "ok", "the owner could not index");
+    assert.equal(await execute("A", "INSERT INTO notes (title, body) VALUES ('x', 'a')"), "ok");
+    assert.match(await execute("B", "CREATE UNIQUE INDEX b_unique ON notes (title)"), new RegExp(OTHER_AGENT));
+    assert.match(await execute("B", "DROP INDEX notes_title"), new RegExp(OTHER_AGENT));
+    assert.equal(
+      await execute("B", "INSERT INTO notes (title, body) VALUES ('x', 'b')"),
+      "ok",
+      "another agent could not add a row, or its unique index was made",
+    );
+    assert.match(await execute("B", "CREATE VIEW b_view AS SELECT body FROM notes"), /new views/);
+    assert.match(await execute("A", "CREATE VIEW a_view AS SELECT body FROM notes"), /new views/);
+    assert.match(await execute("A", "CREATE TEMP VIEW a_temp_view AS SELECT body FROM notes"), /new views/);
+    const joined = await Effect.runPromise(
+      tables.query("SELECT count(*) FROM notes JOIN b_table ON b_table.id = notes.id", []),
+    );
+    steps.push({ agent: "B", sql: "join notes and b_table", result: joined.ok ? "ok" : joined.message });
+    assert.ok(joined.ok, "a join across the tables of two agents was refused");
+
+    execFileSync(process.platform === "win32" ? "node.exe" : "node", [
+      "--disable-warning=ExperimentalWarning",
+      "-e",
+      'new (require("node:sqlite").DatabaseSync)(process.argv[1]).exec("CREATE VIEW legacy_view AS SELECT body FROM notes")',
+      join(root, "triggers", "Data", "agent-data.db"),
+    ]);
+    assert.match(await execute("A", "ALTER TABLE notes DROP COLUMN body"), /legacy_view/);
+    assert.equal(
+      await execute("B", "DROP VIEW legacy_view"),
+      "ok",
+      "a view from an older version could not be removed",
+    );
+    assert.equal(await execute("A", "ALTER TABLE notes DROP COLUMN body"), "ok");
+    assert.equal(await execute("A", "DROP INDEX notes_title"), "ok", "the owner could not remove its index");
   } finally {
     tables.dispose();
   }

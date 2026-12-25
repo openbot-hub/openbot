@@ -10,6 +10,8 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "Разрешить этот запрос {name}.",
   "status.agent.mcpConsentAllowAlways": "Всегда разрешать",
   "status.agent.mcpConsentAllowAlwaysDetail": "Запомнить этот доступ для будущих запросов {name}.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail":
+    "Больше не спрашивать об этом инструменте. Другие инструменты {name} могут по-прежнему спрашивать.",
   "status.agent.mcpConsentDecline": "Не разрешать",
   "status.agent.mcpConsentDeclineDetail": "Доступ останется заблокированным.",
   "status.agent.claudeWriteOutside":
@@ -19,6 +21,9 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "Лимит использования исчерпан. Переключено на {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "Лимит использования исчерпан после начала работы. Работа продолжена на {model} — первой доступной модели в порядке резервных моделей.",
+  "status.agent.modelSwitchedForLowUsage":
+    "У {previous} осталось не более {percent}% лимита использования. Переключено на {model}.",
+  "status.agent.modelReturnedWithoutBackup": "Нет готовой резервной модели. Снова используется {model}.",
   "status.agent.modelReturnedAfterLimit": "Лимит использования обновился. Снова используется {model}.",
   "status.agent.modelTriedAfterLimit":
     "Снова используется {model}, чтобы попробовать ещё раз. Провайдер не показал, обновился ли лимит использования.",
@@ -34,9 +39,17 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "Пропущено: достигнут лимит использования",
   "status.agent.routineSkippedNotRunning": "Пропущено: OpenBot не был запущен",
   "status.agent.modelSwitchedForError": "Ошибка провайдера. Переключено на {model}.",
+  "status.agent.modelSwitchedForErrorReason": "Переключено на {model} после ошибки провайдера: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "Ответ модели три раза превысил её лимит вывода.",
+  "status.agent.modelSwitchCauseContextFull":
+    "Этот чат заполнил контекстное окно модели, поэтому модели не хватило места для ответа.",
+  "status.agent.modelSwitchCauseStalled": "{provider} перестал отвечать.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} потерял соединение.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} завершил ход без ответа. Переключено на {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "У {previous} закончились кредиты. Выполнено переключение на {model}. Чтобы снова использовать эту модель, пополните кредиты и выберите её.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google отключил этот аккаунт Google для Gemini. Выполнено переключение на {model}. Чтобы попросить Google снова включить аккаунт: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google сообщает, что ваш аккаунт не может использовать {previous}. Выполнено переключение на {model}. Чтобы попробовать снова, выберите эту модель.",
   "status.agent.modelReturnedAfterError": "После ошибки провайдера снова используется {model}.",
@@ -96,6 +109,8 @@ export const messages = {
     "Перенести {agents} в профиль браузера {profile}. Они получат его входы в аккаунты и файлы cookie. Их открытые вкладки закроются.",
   "status.agent.commitCoAuthorOff": "Больше не добавлять OpenBot как соавтора в коммиты всех агентов.",
   "status.agent.commitCoAuthorOn": "Снова добавлять OpenBot как соавтора в коммиты всех агентов.",
+  "status.agent.whatsappReadOnly":
+    "Сделать {place} только для чтения на номере WhatsApp {number}. OpenBot продолжит читать, но больше не будет писать и отвечать там.",
   "status.agent.browserProfileNew":
     "Создать новый профиль браузера {profile} и перенести в него {agents}. В нём нет входов в аккаунты. Их открытые вкладки закроются.",
   "status.agent.browserProfileShared":
@@ -184,7 +199,17 @@ export const messages = {
   "status.agent.agentCoordinating": "Согласую действия с другим агентом…",
   "status.agent.agentResponseReviewing": "Изучаю ответ другого агента…",
   "status.agent.commandRunningUnnamed": "Выполнение команды…",
+  "status.agent.stepsRunning": {
+    one: "Выполнение {count} шага…",
+    few: "Выполнение {count} шагов…",
+    many: "Выполнение {count} шагов…",
+    other: "Выполнение {count} шага…",
+  },
   "status.agent.toolStepWorking": "Выполняю следующий шаг с инструментом…",
+  "status.agent.toolsFinding": "Поиск подходящего инструмента…",
+  "status.agent.toolsReading": "Чтение инструкций к инструментам…",
+  "status.agent.toolUsing": "Использование инструмента «{tool}»…",
+  "status.agent.appToolUsing": "Использование «{tool}» в {app}…",
   "status.agent.webSearching": "Поиск в интернете: «{query}»…",
   "status.agent.urlFetching": "Открытие {host}…",
   "status.agent.fileReading": "Чтение {name}…",

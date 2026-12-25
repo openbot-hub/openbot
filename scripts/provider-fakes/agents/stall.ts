@@ -1,3 +1,4 @@
+import { setTimeout as setTimeoutAsync } from "node:timers/promises";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { type AcpParams, type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
@@ -62,6 +63,24 @@ const OPEN_STEPS: Readonly<Record<string, SessionUpdate>> = {
   app: openStep("open-app", "Read design file", "other"),
 };
 
+async function failSameStep(
+  request: AcpRequest,
+  peer: AcpPeer,
+  sessionId: string,
+  { rawInput, replies, calls }: { rawInput: Readonly<Record<string, string>>; replies: number; calls: number },
+): Promise<void> {
+  for (let reply = 0; reply < replies; reply += 1) {
+    const ids = Array.from({ length: calls }, (_, call) => `same-step-${++count}-${call}`);
+    for (const id of ids) peer.update(sessionId, openStep(id, "read", "other", "pending", rawInput));
+    for (const toolCallId of ids)
+      peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "failed", rawInput });
+  }
+  peer.say(sessionId, "Recovered");
+  await setTimeoutAsync(chunkGapMs);
+  peer.say(sessionId, " answer");
+  peer.reply(request, { stopReason: "end_turn" });
+}
+
 function retryNotice(
   peer: AcpPeer,
   sessionId: string,
@@ -119,7 +138,7 @@ serveFakeAcpAgent(
     initialize: (request, peer) =>
       peer.reply(request, {
         protocolVersion: 1,
-        agentInfo: { name: "stall", version: "1.0.0" },
+        agentInfo: { name: "stall", version: "2.4.5" },
         agentCapabilities: { loadSession, ...sessionCapabilities },
         authMethods: [],
       }),
@@ -243,6 +262,16 @@ serveFakeAcpAgent(
         }, quietMs);
         return;
       }
+      if (text === "hidden-wait") {
+        const toolCallId = "background-job-1";
+        peer.update(sessionId, openStep(toolCallId, "`long-job.sh &`", "execute"));
+        peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+        setTimeout(() => {
+          peer.say(sessionId, "job done");
+          peer.reply(request, { stopReason: "end_turn" });
+        }, quietMs);
+        return;
+      }
       if (text === "tool-hang") {
         peer.update(sessionId, {
           sessionUpdate: "tool_call",
@@ -250,6 +279,15 @@ serveFakeAcpAgent(
           title: "Read design file",
           kind: "other",
           status: "in_progress",
+        });
+        return;
+      }
+      const sameStep = /^same-step:(empty|input):(\d+)x(\d+)$/u.exec(text);
+      if (sameStep) {
+        void failSameStep(request, peer, sessionId, {
+          rawInput: sameStep[1] === "input" ? { path: "missing.txt" } : {},
+          replies: Number(sameStep[2]),
+          calls: Number(sameStep[3]),
         });
         return;
       }

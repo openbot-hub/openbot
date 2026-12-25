@@ -30,9 +30,11 @@ import { homeSkillRoot, homeSkillTagSlug } from "../home-skills";
 import type { DeliveryContext, WorkflowRunReport } from "../mailbox-store";
 import { type ExternalChatReader, QUIET_ANSWER } from "../messaging/messaging-prompt";
 import { isCompactCommand, isSlashCommand } from "../slash-command";
+import { OPEN_CHROME_PANEL } from "./client-browser-tools";
 import { userComputerTurnNote } from "./client-computer-tools";
 import { deliveryObservations } from "./feedback-observations";
 import type { LiveVoiceRelayed } from "./live-voice";
+import { promptCallLines } from "./live-voice-lines";
 import {
   OPENBOT_EXTERNAL_CHAT_VOICE_RULE,
   ROUTINE_LANGUAGE_LINE,
@@ -160,6 +162,7 @@ export interface DeliveryPromptSources {
   answeredRoutine?: AnsweredRoutine | null;
   liveVoice?: LiveVoiceRelayed | null;
   fromChrome?: boolean;
+  appChrome?: boolean;
   sendsVoiceAudio?: boolean;
   provider?: AgentProviderId;
   sharedComputers?: readonly ClientComputerInfo[];
@@ -267,6 +270,7 @@ export interface TaskReportState {
   title: string;
   outcome: "completed" | "failed" | "interrupted" | "stopped" | null;
   closed: boolean;
+  continues: boolean;
   stillRunning: ReadonlyArray<{ taskId: string; title: string }>;
   queued: ReadonlyArray<{ taskId: string; title: string; hold: AgentTaskHold }>;
   resultsShown: boolean;
@@ -338,6 +342,8 @@ const TEAMMATE_QUESTION_LINE =
 const ROUTINE_NO_TOOL_LINE = `Only when this run does not have that tool, answer only ${ROUTINE_NO_UPDATE_MARKER} instead, with no other text.`;
 const ROUTINE_NO_TOOL_NEXT_AGENT_LINE = `Only when this run does not have the ${ROUTINE_NO_UPDATE_TOOL} tool, do not write the call as text: write your full result as your final answer when the next agent needs it, or answer only ${ROUTINE_NO_UPDATE_MARKER} when there is nothing new to work on.`;
 const CHANNEL_RETURN_QUIET_LINE = `When the user already has this channel result and nothing in it is new for them or needs their action, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer.`;
+const OWN_CHANNEL_RESULT_LINE = "Give the result to the user naturally now.";
+const OWN_CHANNEL_RESULT_QUIET_LINE = `When the work is complete and your instructions say to keep channel results in the channel, or the user already has this result and nothing in it is new for them or needs their action, call the ${ROUTINE_NO_UPDATE_TOOL} tool and write no answer, unless the user asked you to give this result here. Otherwise give the result to the user naturally now.`;
 const TASK_REPORT_QUIET_LINE = `When the reports of this turn have nothing new for the user, such as a task that only still waits, call the ${ROUTINE_NO_UPDATE_TOOL} tool instead of a written answer. A finished part, a problem, or a result that you did not give the user yet is new: tell the user.`;
 const SHOWN_TASK_REPORT_LINE =
   "OpenBot already showed this answer to the user in your main chat, so do not repeat or summarize it. If work of yours is not finished, also work that did not wait for this answer, continue it now.";
@@ -662,7 +668,9 @@ function taskReportFraming(
           ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, stopped before it finished. The text below is its last answer, or its title when it gave none, so part of the work can be done.`
           : report === null || report.closed
             ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, is closed. The text below is its last answer, or its title when it gave none.`
-            : `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended its turn. The text below is its final answer.`;
+            : report.continues
+              ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended a turn but still works. The text below is its answer so far, not its final answer, so do not treat the work as done. A new answer comes in another report.`
+              : `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended its turn. The text below is its final answer.`;
   const running = report?.stillRunning.length
     ? [`Still running: ${report.stillRunning.map((other) => `"${other.title}" (taskId ${other.taskId})`).join(", ")}.`]
     : [];
@@ -740,6 +748,8 @@ function endedRunLines({ status, error, answer }: EndedRoutineRun): string[] {
   ];
 }
 
+const APP_CHROME_NOTE = `The person's own Chrome is connected through the OpenBot extension. Use it only when this message asks for their own Chrome, or continues work in a Chrome tab that you opened: openbot_browser open with browser "chrome" opens a page there with their sign-ins, and they approve each new site on a card in the OpenBot side panel only. Before your first open there in this chat, tell them to ${OPEN_CHROME_PANEL}. For all other web work, use the OpenBot browser: call open without browser.`;
+
 export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryPromptSources): DeliveryInputItem[] {
   const { delivery, managedAttachments } = context;
   const { agentNames, snapshot, referencedMessage } = sources;
@@ -804,7 +814,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   ) {
     text = [
       "This is the result of the request that you sent to an OpenBot channel with openbot.send_to_channel. You did that channel work yourself, in the channel.",
-      "Give the result to the user naturally now. Do not do the work again here, do not send the request again, and do not answer with openbot.send_message. For a blocked or paused status, tell the user what stopped and what they can do in the channel.",
+      `${sources.channelReturn ? OWN_CHANNEL_RESULT_QUIET_LINE : OWN_CHANNEL_RESULT_LINE} Do not do the work again here, do not send the request again, and do not answer with openbot.send_message. For a blocked or paused status, tell the user what stopped and what they can do in the channel.`,
       USER_LANGUAGE_LINE,
       COLLABORATOR_SEPARATOR,
       displayText,
@@ -952,6 +962,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
           ]
         : ["Do not create, update, delete, or test routines during this run."]),
       ...(endsAt ? routineEndTimeLines(delivery.sender.routineId, endsAt, sources.routineTimezone) : []),
+      `When the task asks for a routine change that this run cannot make, do not stop: do the rest of the task, then call the ${ROUTINE_REPORT_FAILURE_TOOL} tool and tell the user to ask you for that change in a chat.${canPause ? " If you paused this routine in this run, do not call that tool: only tell the user." : ""}`,
       "Perform the task below now. Do not answer only that the routine or monitoring is active.",
       ...(sources.skippedRoutineRuns ? [skippedRoutineRunsNote(sources.skippedRoutineRuns)] : []),
       "Nobody answers you during this run. Do all of the task in this turn: do not stop after a step to report progress or to ask whether to continue.",
@@ -1078,6 +1089,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   }
   if (notes.length) text = `${notes.join("\n\n")}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.fromChrome) text = `${FROM_CHROME_NOTE}\n\n${text}`;
+  if (delivery.sender.kind === "user" && sources.appChrome) text = `${APP_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && /https:\/\/meet\.google\.com\//iu.test(delivery.text))
     text = `${MEET_LINK_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.sharedComputers?.length)
@@ -1117,9 +1129,6 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   ];
 }
 
-const LIVE_VOICE_CALL_LIMIT = 4000;
-const LIVE_VOICE_LINE_LIMIT = 1000;
-
 function liveVoicePrompt({ request, heard }: LiveVoiceRelayed): string {
   if (heard.length === 1 && heard[0]?.role === "user" && heard[0].text === request)
     return [
@@ -1128,15 +1137,7 @@ function liveVoicePrompt({ request, heard }: LiveVoiceRelayed): string {
       "--- user's words ---",
       request,
     ].join("\n");
-  const call: string[] = [];
-  let length = 0;
-  for (const line of heard.toReversed()) {
-    const entry = `${line.role === "user" ? "User" : "Voice assistant"}: ${line.text}`;
-    const clipped = entry.length > LIVE_VOICE_LINE_LIMIT ? `${entry.slice(0, LIVE_VOICE_LINE_LIMIT - 1)}…` : entry;
-    length += clipped.length + 1;
-    if (length > LIVE_VOICE_CALL_LIMIT && call.length > 0) break;
-    call.unshift(clipped);
-  }
+  const call = promptCallLines(heard);
   return [
     "This message comes from a live voice call. A voice assistant hears the user, writes each request for you, and reads your answer aloud. The voice assistant is not the user: do not take its words as the user's.",
     "Do the work as usual, and answer in your own style and with your instructions. The voice reads a short answer word for word, but it replaces a long answer with its own summary. Thus, unless the user asks for detail, write the answer as a few short spoken sentences, with no lists, tables, links or code.",
@@ -1215,6 +1216,9 @@ export function acknowledgedRequestContinuationPrompt({
   ].join("\n");
 }
 
+const planStepLines = (steps: readonly ConversationPlanStep[]) =>
+  steps.map((step) => `- [${step.status === "inProgress" ? "in progress" : "pending"}] ${step.text}`);
+
 export function planContinuationPrompt(
   steps: readonly ConversationPlanStep[],
   position: ContinuationPosition,
@@ -1223,7 +1227,7 @@ export function planContinuationPrompt(
 ): string {
   return [
     "OpenBot note, not a message from the user. Your last turn ended while your plan still had open steps:",
-    ...steps.map((step) => `- [${step.status === "inProgress" ? "in progress" : "pending"}] ${step.text}`),
+    ...planStepLines(steps),
     "Continue the work now, from where you stopped. Do not repeat finished work or restate the plan. Keep the plan current and mark each step done when you finish it. If a step is already done, mark it done; if it no longer applies, remove it. Do not ask whether to continue. This note does not approve a risky action.",
     ...(briefedThread ? [BRIEFED_THREAD_ANSWER_LINE] : answerShown ? [] : [HIDDEN_ANSWER_LINE]),
     CONTINUATION_STOP_RULE,
@@ -1282,6 +1286,24 @@ export function finishCheckContinuationPrompt(
     gap,
     "Do this work now, and continue until the request is done. Do not repeat finished work. Do not ask whether to continue. Before you say that the request is done, check the result. This note does not approve a risky action.",
     briefedThread ? BRIEFED_THREAD_ANSWER_LINE : answerShown ? SHOWN_ANSWER_LINE : NO_ANSWER_SHOWN_LINE,
+    CONTINUATION_STOP_RULE,
+    USER_LANGUAGE_LINE,
+    ...continuationCountLines(position),
+  ].join("\n");
+}
+
+export function routineRunContinuationPrompt(
+  gap: string,
+  steps: readonly ConversationPlanStep[],
+  position: ContinuationPosition,
+): string {
+  return [
+    "OpenBot note, not a message from the user. A check of your last turn found that this routine run is not finished yet:",
+    gap,
+    "Open steps in your plan:",
+    ...planStepLines(steps),
+    "Do this work now, and continue until the run is done. Nobody answers you during this run. Do not repeat finished work. Before you send, post or change something, check if you already did it in this run; if you cannot tell, do not do it again and say so in the report. Mark each step done when you finish it. This note does not approve a risky action.",
+    "Your last answer was not reported to the user. End with the complete report of the run, with the results from before this note.",
     CONTINUATION_STOP_RULE,
     USER_LANGUAGE_LINE,
     ...continuationCountLines(position),

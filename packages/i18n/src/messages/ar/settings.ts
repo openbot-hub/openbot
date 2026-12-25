@@ -87,7 +87,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "لم يتم حفظ الخلفية.",
   "settings.chatBackdrop.removeFailed": "لم تتم إزالة الخلفية.",
   "settings.chatColor.title": "لون الدردشة",
-  "settings.chatColor.description": "يلوّن فقاعات رسائلك. يراه الأشخاص على خوادمك أيضًا.",
+  "settings.chatColor.description":
+    'يلوّن فقاعات رسائلك. يراه الأشخاص على خوادمك أيضًا. مع "بلا"، يمكن أن تأخذ فقاعاتك لون الوكيل.',
   "settings.chatColor.yours": "لون دردشتك",
   "settings.chatColor.agentLabel": "لون دردشة {name}",
   "settings.chatColor.none": "بلا",
@@ -106,7 +107,8 @@ export const messages = {
   "settings.chatColor.green": "أخضر",
   "settings.chatColor.blue": "أزرق",
   "settings.bubbleStyle.title": "فقاعاتك",
-  "settings.bubbleStyle.description": "في الدردشة مع وكيل، تأخذ فقاعاتك لون الوكيل. أنت فقط تراه.",
+  "settings.bubbleStyle.description":
+    'في الدردشة مع وكيل، يستخدم "مصمت" و"خفيف" لون دردشتك. إذا كان "بلا"، يستخدمان لون الوكيل. أنت فقط ترى هذا النمط.',
   "settings.bubbleStyle.solid": "مصمت",
   "settings.bubbleStyle.tint": "خفيف",
   "settings.bubbleStyle.classic": "كلاسيكي",
@@ -173,7 +175,7 @@ export const messages = {
     "يعرض التفاعل والرد والمزيد بجانب الرسالة، والوقت بين الرسائل. عند إيقافه تظهر كل الإجراءات والوقت تحت كل رسالة.",
   "settings.busyMessage.title": "توجيه الوكلاء أثناء عملهم",
   "settings.busyMessage.description":
-    "تنضم الرسائل الجديدة إلى العمل الحالي للوكيل، لا إلى قائمة الانتظار. مع الوكلاء الذين لا يدعمون ذلك، تنتظر الرسائل في قائمة الانتظار.",
+    "تنضم الرسائل الجديدة إلى العمل الحالي للوكيل، لا إلى قائمة الانتظار. مع الوكلاء الذين لا يدعمون ذلك، تنتظر الرسائل في قائمة الانتظار. أثناء عمل الوكيل على طلب من وكيل آخر، تنتظر رسالتك في قائمة الانتظار.",
   "settings.agentDefaults.title": "الإعدادات الافتراضية",
   "settings.agentDefaults.description": "يتبع الوكلاء هذه الإعدادات الافتراضية، ما لم تغيّرها لوكيل.",
   "settings.agentDefaults.value": "الافتراضي: {value}",
@@ -749,11 +751,12 @@ export const messages = {
   },
   "settings.profile.deletion.sharedServers": {
     zero: "لا تملك أي خادم يستخدمه أشخاص آخرون.",
-    one: "تملك خادمًا واحدًا يستخدمه أشخاص آخرون. أزِل الأشخاص الآخرين، أو انقل الخادم إلى مالك جديد.",
-    two: "تملك خادمين يستخدمهما أشخاص آخرون. أزِل الأشخاص الآخرين، أو انقل الخادمين إلى مالكين جدد.",
-    few: "تملك {count} خوادم يستخدمها أشخاص آخرون. أزِل الأشخاص الآخرين، أو انقل الخوادم إلى مالكين جدد.",
-    many: "تملك {count} خادمًا يستخدمها أشخاص آخرون. أزِل الأشخاص الآخرين، أو انقل الخوادم إلى مالكين جدد.",
-    other: "تملك {count} خادم يستخدمها أشخاص آخرون. أزِل الأشخاص الآخرين، أو انقل الخوادم إلى مالكين جدد.",
+    one: "تملك خادمًا واحدًا يستخدمه أشخاص آخرون. أزِل الأشخاص الآخرين في إعدادات الخادم > الأعضاء. إذا ظهر هناك «نقل الملكية»، فيمكنك بدلًا من ذلك نقل الخادم إلى مالك جديد.",
+    two: "تملك خادمين يستخدمهما أشخاص آخرون. أزِل الأشخاص الآخرين من كل خادم في إعدادات الخادم > الأعضاء. إذا ظهر هناك «نقل الملكية»، فيمكنك بدلًا من ذلك نقل ذلك الخادم إلى مالك جديد.",
+    few: "تملك {count} خوادم يستخدمها أشخاص آخرون. أزِل الأشخاص الآخرين من كل خادم في إعدادات الخادم > الأعضاء. إذا ظهر هناك «نقل الملكية»، فيمكنك بدلًا من ذلك نقل ذلك الخادم إلى مالك جديد.",
+    many: "تملك {count} خادمًا يستخدمها أشخاص آخرون. أزِل الأشخاص الآخرين من كل خادم في إعدادات الخادم > الأعضاء. إذا ظهر هناك «نقل الملكية»، فيمكنك بدلًا من ذلك نقل ذلك الخادم إلى مالك جديد.",
+    other:
+      "تملك {count} خادم يستخدمها أشخاص آخرون. أزِل الأشخاص الآخرين من كل خادم في إعدادات الخادم > الأعضاء. إذا ظهر هناك «نقل الملكية»، فيمكنك بدلًا من ذلك نقل ذلك الخادم إلى مالك جديد.",
   },
   "settings.profile.deletion.openBilling": "فتح الفوترة",
   "settings.profile.deletion.action": "حذف الحساب",
@@ -1158,6 +1161,7 @@ export const messages = {
   "settings.voice.model.results": "النتائج",
   "settings.voice.model.noMatches": "لا يوجد نموذج يطابق البحث.",
   "settings.voice.model.noSuggested": "لا يوجد هنا نموذج يعرف كل لغاتك جيدًا.",
+  "settings.voice.model.noneKnowsWell": "لا يوجد هنا بعد نموذج يعرف هذه اللغات جيدًا: {languages}.",
   "settings.voice.model.gradeHelp":
     "الدرجات هي تقدير OpenBot لمدى معرفة النموذج بكل لغة من لغاتك، من A (الأفضل) إلى C. مع 3 لغات أو أكثر، يعرض الصف أضعف درجة. تعني الشرطة أن النموذج لا يدعم اللغة.",
   "settings.voice.model.parakeetUltra.description":
@@ -1174,7 +1178,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "يتعرّف Lomasub-open على التايلاندية فقط. لتحديد لغة، استخدم Whisper أو Cohere أو ElevenLabs.",
   "settings.voice.languages.title": "اللغات المفضلة",
-  "settings.voice.languages.description": "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا، كمقترحة.",
+  "settings.voice.languages.description":
+    "تظهر النماذج التي تعرف هذه اللغات جيدًا أولًا، كمقترحة. ويتوقع صوت Codex المباشر أيضًا سماع هذه اللغات.",
   "settings.voice.languages.edit": "تعديل اللغات المفضلة",
   "settings.voice.languages.dialogDescription": "يقترح OpenBot نماذج الكلام التي تعرف هذه اللغات أفضل من غيرها.",
   "settings.voice.languages.search": "ابحث عن لغات",

@@ -53,7 +53,7 @@ const INDEXED_OR_PENDING_CANDIDATES = `
   WHERE thread_message_search.text MATCH ?
   UNION
   SELECT queued_message.rowid FROM thread_message_search_pending pending
-  JOIN projection_thread_messages queued_message
+  CROSS JOIN projection_thread_messages queued_message
     ON queued_message.thread_id = pending.thread_id AND queued_message.message_id = pending.message_id
   WHERE queued_message.status IS NOT 'streaming'`;
 
@@ -152,17 +152,18 @@ export function runMessageSearch(
   const total = rows[0] ? requiredNumberColumn(rows[0], "count") : 0;
   const results = rows.flatMap((row) => {
     const messageJson = optionalStringColumn(row, "message_json");
-    if (messageJson === null) return [];
+    const [message] = messageJson === null ? [] : decodeConversationMessageJson(messageJson);
+    if (!message) return [];
     const taskId = optionalStringColumn(row, "task_id");
     return [
       {
         agentId: requiredStringColumn(row, "agent_id"),
-        message: decodeConversationMessageJson(messageJson),
+        message,
         ...(taskId === null ? {} : { taskId }),
       },
     ];
   });
-  const nextOffset = offset + results.length;
+  const nextOffset = offset + rows.filter((row) => row.message_json !== null).length;
   return {
     results,
     total,

@@ -349,6 +349,13 @@ export const messages = {
   "mobile.server.threads.actions": "スレッドの操作",
   "mobile.server.threads.stop": "スレッドを停止",
   "mobile.server.threads.close": "アーカイブ",
+  "mobile.server.threads.archiveFinished.title": "完了したスレッドをアーカイブ",
+  "mobile.server.threads.archiveFinished.day": "1 日以上前",
+  "mobile.server.threads.archiveFinished.threeDays": "3 日以上前",
+  "mobile.server.threads.archiveFinished.week": "1 週間以上前",
+  "mobile.server.threads.archiveFinished.all": "完了したものすべて",
+  "mobile.server.threads.archiveFinished.done": { other: "{count} 件のスレッドをアーカイブしました" },
+  "mobile.server.threads.archiveFinished.undo": "元に戻す",
   "mobile.server.threads.reopen": "復元",
   "mobile.server.threads.queued": "このスレッドで待機中のメッセージ",
   "mobile.server.threads.failedTitle": "スレッドが失敗しました",
@@ -423,6 +430,14 @@ export const messages = {
   "mobile.server.members.permanentLimit": "別の永続招待リンクを作成する前に、既存のリンクを取り消してください。",
   "mobile.server.members.full":
     "このサーバーのメンバーは上限の {limit} 人です。新しい人を招待するには、メンバーを削除してください。",
+  "mobile.server.members.planFull": {
+    other:
+      "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、パソコンの OpenBot でプランを変更してください。",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    other:
+      "このサーバーのプランのメンバー数は、オーナーを含めて {count} 人までです。さらに招待するには、オーナーにプランの変更を依頼してください。",
+  },
   "mobile.server.members.inviteUsed": "招待が承諾されました。メンバーがこのサーバーに参加しました。",
   "mobile.server.members.inviteSent": "{email} に招待を送信しました。",
   "mobile.server.members.permanentCreated":
@@ -459,6 +474,7 @@ export const messages = {
   "mobile.server.route.storage": "ストレージ",
   "mobile.server.route.storageFiles": "すべてのファイル",
   "mobile.server.storage.group.workspaces": "エージェントのワークスペース",
+  "mobile.server.storage.group.shared": "共有フォルダー",
   "mobile.server.storage.group.files": "チャットのファイル",
   "mobile.server.storage.group.chats": "チャット履歴",
   "mobile.server.storage.group.downloads": "ダウンロード",
@@ -602,6 +618,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "サンパウロ",
   "mobile.server.settings.voiceModelDescription":
     "このサーバーのエージェントは、字幕のない動画の音声をこのモデルで文字起こしします。",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "話す言語です。このモデルはこれらの言語のみに対応し、言語を自動で判別しません。",
+  "mobile.server.settings.voiceLanguageAutomatic": "話す言語です。「自動」は録音から言語を判別します。",
   "mobile.server.settings.voiceModelLoading": "音声認識を読み込み中…",
   "mobile.server.settings.voiceModelLoadFailed": "サーバーの音声認識モデルを読み込めませんでした。",
   "mobile.server.settings.voiceModelSaveFailed": "音声認識モデルを変更できませんでした。もう一度お試しください。",
@@ -1188,6 +1207,8 @@ export const messages = {
     "OpenBot は {number} の WhatsApp からログアウトします。OpenBot がオフだった場合は、WhatsApp の「リンク済みデバイス」からもデバイスを削除してください。",
   "mobile.server.connectors.whatsapp.disconnectEffect": "{number} からあなたのエージェントに連絡できなくなります。",
   "mobile.server.connectors.whatsapp.removeEffectKept": "会話と WhatsApp Orchestrator は OpenBot に残ります。",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "会話と WhatsApp Orchestrator は OpenBot に残ります。エージェントが不要になったら削除できます。",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "これが最後の番号のため、WhatsApp Orchestrator とその会話は OpenBot から削除されます。",
   "mobile.server.connectors.whatsapp.keep": "リンクを維持",
@@ -1435,6 +1456,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "{name} の変数を読み込めませんでした。",
   "mobile.server.environment.invalid": "先に名前を修正してください。",
   "mobile.server.providers.disconnect": "接続を解除",
+  "mobile.server.providers.deleteTitle": "{name} を削除",
+  "mobile.server.providers.deleteBody":
+    "OpenBot が {name} 用にダウンロードした CLI（{size}）を削除します。アカウント、サインイン、エージェントは残ります。",
   "mobile.server.providers.disconnectTitle": "{name} の接続を解除しますか？",
   "mobile.server.providers.disconnectBody":
     "OpenBot はサーバー上で {provider} からサインアウトします。エージェントは {provider} を再接続するまで待機します。",
@@ -1698,6 +1722,7 @@ export const messages = {
   "mobile.server.update.cancel": "アップデートをキャンセル",
   "mobile.server.update.scheduledTitle": "{name} はエージェントがアイドル状態になると再起動します",
   "mobile.server.update.scheduledNowTitle": "{name} はアップデートのダウンロード後に再起動します",
+  "mobile.server.update.waitingTitle": "{name} のアップデート",
   "mobile.server.update.requestedBy": "{member} がこのアップデートを依頼しました。",
   "mobile.server.update.automatic": "{name} はアップデートを自動的にインストールします。",
   "mobile.server.update.autoDownloadTitle": "アップデートを自動的にダウンロードする",
@@ -1741,6 +1766,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "ファイル転送",
   "mobile.server.update.reason.browserControl": "エージェントによるブラウザー操作",
   "mobile.server.update.reason.updateOperation": "別のアップデート手順",
+  "mobile.server.update.reason.temporarySpace": "サーバーの一時ファイル用の空き容量",
   "mobile.server.update.reason.initialization": "OpenBot の起動",
   "mobile.server.update.reason.other": "その他の作業",
   "mobile.server.update.actionFailed": "サーバーの操作に失敗しました。",

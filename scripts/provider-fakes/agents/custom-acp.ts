@@ -46,13 +46,14 @@ const signedOut = () =>
   );
 const listsNoModels = () => Boolean(process.env.FAKE_NO_MODELS_FILE && existsSync(process.env.FAKE_NO_MODELS_FILE));
 
+const sessionPrefix = process.env.FAKE_UNIQUE_SESSIONS ? `${process.pid}-` : "";
 let sessions = 0;
 serveFakeAcpAgent(
   {
     initialize: (request, peer) =>
       peer.reply(request, {
         protocolVersion: 1,
-        agentInfo: { name: "fake", title, version: "1.2.3" },
+        agentInfo: { name: process.env.FAKE_NAME ?? "fake", title, version: process.env.FAKE_VERSION ?? "1.2.3" },
         agentCapabilities: { loadSession: true },
       }),
     "session/new": (request, peer) => {
@@ -72,7 +73,7 @@ serveFakeAcpAgent(
             }
           : {};
       const response = {
-        sessionId: `s-${sessions}`,
+        sessionId: `s-${sessionPrefix}${sessions}`,
         ...models,
         ...(process.env.FAKE_EFFORTS ? { configOptions: effortOptions("plain") } : {}),
       };

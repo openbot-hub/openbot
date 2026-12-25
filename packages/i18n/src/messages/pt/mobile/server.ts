@@ -350,6 +350,16 @@ export const messages = {
   "mobile.server.threads.actions": "Ações do tópico",
   "mobile.server.threads.stop": "Parar tópico",
   "mobile.server.threads.close": "Arquivar",
+  "mobile.server.threads.archiveFinished.title": "Arquivar tópicos concluídos",
+  "mobile.server.threads.archiveFinished.day": "Mais de 1 dia",
+  "mobile.server.threads.archiveFinished.threeDays": "Mais de 3 dias",
+  "mobile.server.threads.archiveFinished.week": "Mais de 1 semana",
+  "mobile.server.threads.archiveFinished.all": "Todos os concluídos",
+  "mobile.server.threads.archiveFinished.done": {
+    one: "{count} tópico arquivado",
+    other: "{count} tópicos arquivados",
+  },
+  "mobile.server.threads.archiveFinished.undo": "Desfazer",
   "mobile.server.threads.reopen": "Restaurar",
   "mobile.server.threads.queued": "Mensagens em espera neste tópico",
   "mobile.server.threads.failedTitle": "O tópico falhou",
@@ -426,6 +436,16 @@ export const messages = {
   "mobile.server.members.permanentLimit": "Antes de criar outro link de convite permanente, revogue o atual.",
   "mobile.server.members.full":
     "Este servidor tem o máximo de {limit} membros. Remova um membro para convidar uma nova pessoa.",
+  "mobile.server.members.planFull": {
+    one: "O plano deste servidor permite {count} membro, incluindo o dono. Para convidar mais pessoas, altere o plano no OpenBot no computador.",
+    other:
+      "O plano deste servidor permite {count} membros, incluindo o dono. Para convidar mais pessoas, altere o plano no OpenBot no computador.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "O plano deste servidor permite {count} membro, incluindo o dono. Para convidar mais pessoas, peça ao dono para alterar o plano.",
+    other:
+      "O plano deste servidor permite {count} membros, incluindo o dono. Para convidar mais pessoas, peça ao dono para alterar o plano.",
+  },
   "mobile.server.members.inviteUsed": "Convite aceito. O membro já está neste servidor.",
   "mobile.server.members.inviteSent": "Convite enviado a {email}.",
   "mobile.server.members.permanentCreated":
@@ -465,6 +485,7 @@ export const messages = {
   "mobile.server.route.storage": "Armazenamento",
   "mobile.server.route.storageFiles": "Todos os arquivos",
   "mobile.server.storage.group.workspaces": "Espaços de trabalho dos agentes",
+  "mobile.server.storage.group.shared": "Pasta compartilhada",
   "mobile.server.storage.group.files": "Arquivos dos chats",
   "mobile.server.storage.group.chats": "Histórico de chats",
   "mobile.server.storage.group.downloads": "Downloads",
@@ -611,6 +632,9 @@ export const messages = {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Os agentes deste servidor usam este modelo para transcrever o som de vídeos que não têm legendas.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "O idioma que você fala. Este modelo conhece só estes idiomas e não detecta o idioma sozinho.",
+  "mobile.server.settings.voiceLanguageAutomatic": "O idioma que você fala. Automático o detecta a partir da gravação.",
   "mobile.server.settings.voiceModelLoading": "Carregando o reconhecimento de fala…",
   "mobile.server.settings.voiceModelLoadFailed":
     "Não foi possível carregar o modelo de reconhecimento de fala do servidor.",
@@ -1232,6 +1256,8 @@ export const messages = {
     "Ninguém poderá mais acessar seus agentes por meio de {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "As conversas e o Orquestrador do WhatsApp continuam no OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "As conversas e o Orquestrador do WhatsApp continuam no OpenBot. Você pode excluir o agente se não precisar mais dele.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Este é o último número, então o Orquestrador do WhatsApp e as conversas dele são excluídos do OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Manter vinculado",
@@ -1481,6 +1507,9 @@ export const messages = {
   "mobile.server.environment.loadFailed": "Não foi possível carregar as variáveis do {name}.",
   "mobile.server.environment.invalid": "Corrija os nomes primeiro.",
   "mobile.server.providers.disconnect": "Desconectar",
+  "mobile.server.providers.deleteTitle": "Excluir {name}",
+  "mobile.server.providers.deleteBody":
+    "Exclui a CLI que o OpenBot baixou para {name} ({size}). Contas, logins e agentes continuam.",
   "mobile.server.providers.disconnectTitle": "Desconectar {name}?",
   "mobile.server.providers.disconnectBody":
     "O OpenBot encerra a sessão de {provider} no servidor. Os agentes aguardam até você conectar {provider} novamente.",
@@ -1742,6 +1771,7 @@ export const messages = {
   "mobile.server.update.cancel": "Cancelar atualização",
   "mobile.server.update.scheduledTitle": "{name} reinicia quando seus agentes estão ociosos",
   "mobile.server.update.scheduledNowTitle": "{name} reinicia quando a atualização termina de baixar",
+  "mobile.server.update.waitingTitle": "Atualização de {name}",
   "mobile.server.update.requestedBy": "{member} solicitou esta atualização.",
   "mobile.server.update.automatic": "{name} instala atualizações automaticamente.",
   "mobile.server.update.autoDownloadTitle": "Baixar atualizações automaticamente",
@@ -1784,6 +1814,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "uma transferência de arquivo",
   "mobile.server.update.reason.browserControl": "controle do navegador por um agente",
   "mobile.server.update.reason.updateOperation": "outra etapa da atualização",
+  "mobile.server.update.reason.temporarySpace": "espaço livre para arquivos temporários no servidor",
   "mobile.server.update.reason.initialization": "a inicialização do OpenBot",
   "mobile.server.update.reason.other": "outros trabalhos",
   "mobile.server.update.actionFailed": "A ação do servidor falhou.",

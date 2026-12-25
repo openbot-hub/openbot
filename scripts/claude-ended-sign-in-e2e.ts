@@ -306,6 +306,8 @@ async function callKeyRoute(
             cancel: unused,
             checkForUpdates: unused,
             startKeyProviderCli: () => Effect.succeed(false),
+            measureDownload: () => Effect.succeed({ bytes: 0, versions: 0 }),
+            removeDownload: () => Effect.die("unused"),
           },
           customProviders: {
             list: notUsed,

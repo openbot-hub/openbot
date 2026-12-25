@@ -372,6 +372,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKey": "Chave de API",
   "mobile.agent.runtime.accountUnsupported":
     "Este computador anfitrião não pode alterar a conta do agente a partir de um dispositivo remoto.",
+  "mobile.agent.record.model.agent": "Igual ao agente ({model}, {effort})",
+  "mobile.agent.record.model.own": "Outro modelo",
   "mobile.agent.runtime.model": "Modelo",
   "mobile.agent.runtime.reasoning": "Raciocínio",
   "mobile.agent.runtime.effort.none": "Nenhum",
@@ -408,7 +410,7 @@ export const messages = {
   "mobile.agent.access.workspaceNote":
     "O agente trabalha no seu espaço de trabalho e na pasta compartilhada do computador anfitrião.",
   "mobile.agent.access.askNote":
-    "O agente pergunta antes de usar uma ferramenta do OpenBot ou publicar um site, e quando o provedor pede aprovação.",
+    "O agente pergunta antes de ações delicadas, como publicar um site, e quando o provedor pede aprovação.",
   "mobile.agent.access.fullNote": "O agente age sem perguntar, exceto pelas perguntas que faz a você.",
   "mobile.agent.access.fullTitle": "Dar acesso total a este agente?",
   "mobile.agent.access.askTitle": "Deixar este agente trabalhar fora do espaço de trabalho?",
@@ -437,7 +439,12 @@ export const messages = {
     "Quando {model} atinge o limite de uso antes de {name} começar a escrever, {name} pergunta qual modelo você quer usar.",
   "mobile.agent.backupModels.introAutomatic":
     "Quando {model} atinge o limite de uso ou de gastos, {name} troca para o primeiro modelo disponível na ordem. {name} também pode trocar quando {model} falha por um erro do provedor.",
+  "mobile.agent.backupModels.introLowUsage":
+    "Quando {model} tem {percent} ou menos de um limite de uso restante, {name} começa a próxima mensagem no primeiro modelo disponível na ordem. Ele volta para {model} depois da renovação. {name} também pode trocar quando {model} falha por um erro do provedor.",
   "mobile.agent.backupModels.ask": "Perguntar antes de trocar",
+  "mobile.agent.backupModels.switchAt": "Trocar com",
+  "mobile.agent.backupModels.switchAtLimit": "No limite",
+  "mobile.agent.backupModels.switchAtPercent": "{percent} restante",
   "mobile.agent.backupModels.order": "Ordem",
   "mobile.agent.backupModels.empty": "Nenhuma ordem definida. {name} oferece cada modelo disponível.",
   "mobile.agent.backupModels.add": "Adicionar modelo de reserva",
@@ -455,7 +462,7 @@ export const messages = {
     "Quando um limite de uso para {name} depois de começar a trabalhar, {name} continua o mesmo trabalho no primeiro modelo disponível da ordem. Volta para {model} quando o limite termina, ou 10 minutos após um erro do provedor.",
   "mobile.agent.busyMessage.label": "Durante o trabalho",
   "mobile.agent.busyMessage.footer":
-    "O que acontece com uma mensagem sua ou de outro agente que chega enquanto o agente trabalha. Fila a guarda até o fim do turno. Orientar a entrega ao agente durante o turno.",
+    "O que acontece com uma mensagem sua ou de outro agente que chega enquanto o agente trabalha. Fila a guarda até o fim do turno. Orientar a entrega ao agente durante o turno. Enquanto o agente trabalha na solicitação de outro agente, sua mensagem espera na fila.",
   "mobile.agent.busyMessage.queue": "Fila",
   "mobile.agent.busyMessage.steer": "Orientar",
   "mobile.agent.busyMessage.hostDefaultQueue": "Padrão do anfitrião (Fila)",

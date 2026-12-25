@@ -105,6 +105,8 @@ export const messages = {
     "Il modello “{model}” non supporta l’impegno di ragionamento “{effort}”. Impegni supportati: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Il modello «{model}» non ha un'impostazione del livello di impegno, quindi non puoi modificarlo.",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot non ha ancora letto i livelli di impegno del modello «{model}». Imposta ora il modello senza livello e imposta di nuovo il livello tra qualche minuto.",
   "error.agent.providerNotConnected": "{provider} non è connesso. Connettilo in Impostazioni server → Provider.",
   "error.agent.noStartingModelInSettings":
     "{provider} non ha modelli disponibili, e nessun altro provider con accesso eseguito ne ha. Accedi a un provider, oppure cambia il provider predefinito in Impostazioni server → Provider.",
@@ -195,6 +197,8 @@ export const messages = {
     "Un altro programma usa ancora la cartella di questo agente, per esempio un programma avviato dall'agente. Chiudi quel programma o riavvia il computer su cui funziona questo agente, poi elimina di nuovo l'agente.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot non ha il permesso di rimuovere alcuni file nella cartella di questo agente. Chiedi all'amministratore del computer su cui funziona questo agente di rimuoverli, poi elimina di nuovo l'agente.",
+  "error.agent.deletedFolderHeld":
+    "Un altro programma usa ancora la cartella di un agente eliminato. Chiudi quel programma e OpenBot rimuoverà la cartella da solo.",
   "error.agent.deleteWhenFolderFree":
     "Un altro lavoro in OpenBot usa ancora la cartella di questo agente. OpenBot elimina questo agente quando quel lavoro finisce. Se OpenBot si chiude o si riavvia prima, elimina di nuovo questo agente.",
   "error.agent.duplicationBusy": "Questo agente è già in corso di duplicazione.",
@@ -234,6 +238,8 @@ export const messages = {
     "Nessun modello di riserva può subentrare ora: ognuno ha raggiunto il limite di utilizzo o ha avuto un errore poco fa. I modelli di un account possono condividere un limite. Per continuare, aggiungi un modello di riserva di un altro provider o di un altro account, oppure attendi il ripristino.",
   "error.agent.backupModelsWorkspaceOnly":
     "Nessun modello di riserva può subentrare: su Windows e Linux, quelli di questo agente non funzionano con Solo workspace. Imposta Permessi su Accesso completo nelle impostazioni dell'agente, aggiungi un modello di riserva di Claude o ChatGPT, oppure attendi il ripristino.",
+  "error.agent.backupModelsProviderPaused":
+    "Nessun modello di riserva può subentrare ora: il provider di un modello di riserva non si è avviato più volte di seguito. OpenBot prova ad avviarlo di nuovo. Quando si avvia, invia di nuovo il messaggio. Se non si avvia, aggiorna i provider o attendi il ripristino.",
   "error.agent.taskLimitLocalOnly": "Il limite di attività si può impostare solo sul computer che esegue l'agente.",
   "error.agent.localScriptsOff": "Questo agente non consente script locali.",
   "error.agent.localScriptsRateLimited":
@@ -266,6 +272,8 @@ export const messages = {
     "Claude non può usare una sandbox su questo computer, quindi Solo workspace non funziona con Claude. Scegli Accesso completo o un altro provider nelle impostazioni dell'agente.",
   "error.agent.claudeSandboxBlocked":
     "Solo workspace richiede la sandbox di Claude, che Claude non riesce ad avviare su questo computer, quindi i comandi dell'agente non riescono. Scegli Accesso completo o un altro provider nelle impostazioni dell'agente.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Un comando non è riuscito a connettersi a un altro computer. Con Solo workspace, la sandbox di Claude non permette ai comandi di connettersi direttamente ad altri computer, per esempio con ssh o a un database. Per permettere queste connessioni, scegli Accesso completo o un altro provider nelle impostazioni dell'agente.",
   "error.agent.claudeModelRestricted": "La tua organizzazione non consente {requested}, quindi Claude usa {effective}.",
   "error.agent.claudeSkillsBlocked":
     "Le impostazioni di Claude della tua organizzazione non permettono a questo agente di usare le sue skill su questo computer. L'agente può comunque chattare e usare gli altri strumenti.",
@@ -280,6 +288,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "Il file è stato creato, ma OpenBot non è riuscito a salvarlo nella chat.",
   "error.agent.mcpToolDeclined":
     "L'utente non ha permesso questa chiamata allo strumento MCP. Lo strumento non è stato eseguito.",
+  "error.agent.mcpServerNotForAgent":
+    "L'app {name} non è attiva per questo agente. L'utente può scegliere gli agenti che possono usarla in Marketplace, App, {name}, Agenti.",
   "error.agent.screenCaptureWindowMissing":
     "Quella finestra ora non è aperta. Chiama list_capture_sources per ottenere gli id attuali delle finestre.",
   "error.agent.screenCaptureDisplayMissing":

@@ -239,6 +239,8 @@ try {
     listAgents: () => agents,
     agentLimit: () => 100,
     listRoutines: () => [],
+    listRoutineModels: () => [],
+    setRoutineModel: ({ model }) => model,
     listRoutineRuns: () => [],
     importRoutineRuns: () => [],
     listChannelRoutineRuns: () => [],
@@ -250,6 +252,7 @@ try {
     restoreMemorySelection: () => undefined,
     resolveAvatar: () => null,
     listModels: () => [{ provider: "codex", id: "gpt-5" }],
+    modelListPending: () => false,
     createAgentProfile: (input) =>
       Effect.promise(async () => {
         const created = agentSummary(`agent-imported-${agents.length}`, input.name);
@@ -285,7 +288,8 @@ try {
     importTransferHistory: () => Effect.die("The export has no chat history."),
     channels: {
       store: {
-        ids: () => [],
+        threadIds: () => [],
+        listedIds: () => [],
         get: () => assert.fail("The instance has no channels."),
         messages: () => [],
         update: () => assert.fail("The instance has no channels."),

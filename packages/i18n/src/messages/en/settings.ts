@@ -87,7 +87,8 @@ export const messages = defineMessages("settings", {
   "settings.chatBackdrop.saveFailed": "The backdrop was not saved.",
   "settings.chatBackdrop.removeFailed": "The backdrop was not removed.",
   "settings.chatColor.title": "Chat color",
-  "settings.chatColor.description": "Tints the bubbles of your messages. People on your servers see it too.",
+  "settings.chatColor.description":
+    "Colors the bubbles of your messages. People on your servers see it too. With None, your bubbles can take the agent's color.",
   "settings.chatColor.yours": "Your chat color",
   "settings.chatColor.agentLabel": "Chat color of {name}",
   "settings.chatColor.none": "None",
@@ -106,7 +107,8 @@ export const messages = defineMessages("settings", {
   "settings.chatColor.green": "Green",
   "settings.chatColor.blue": "Blue",
   "settings.bubbleStyle.title": "Your bubbles",
-  "settings.bubbleStyle.description": "In a chat with an agent, your bubbles take the agent's color. Only you see it.",
+  "settings.bubbleStyle.description":
+    "In a chat with an agent, Solid and Tint use your chat color. If it is None, they use the agent's color. Only you see this style.",
   "settings.bubbleStyle.solid": "Solid",
   "settings.bubbleStyle.tint": "Tint",
   "settings.bubbleStyle.classic": "Classic",
@@ -173,7 +175,7 @@ export const messages = defineMessages("settings", {
     "Show React, Reply and More beside a message, and the time between messages. When this is off, every action and the time show under each message.",
   "settings.busyMessage.title": "Steer agents while they work",
   "settings.busyMessage.description":
-    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue.",
+    "New messages join the agent’s current work, not the queue. Agents that cannot do this keep new messages in the queue. While the agent works on another agent’s request, your message waits in the queue.",
   "settings.agentDefaults.title": "Defaults",
   "settings.agentDefaults.description": "Agents follow these defaults, unless you change them for an agent.",
   "settings.agentDefaults.value": "Default: {value}",
@@ -682,8 +684,9 @@ export const messages = defineMessages("settings", {
     other: "You pay for {count} plans. Cancel them in Billing, and wait until their paid time ends.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "You own {count} server that other people use. Remove the other people, or give the server to a new owner.",
-    other: "You own {count} servers that other people use. Remove the other people, or give the servers to new owners.",
+    one: "You own {count} server that other people use. Remove the other people in Server settings > Members. If “Transfer ownership” is shown there, you can give the server to a new owner instead.",
+    other:
+      "You own {count} servers that other people use. For each server, remove the other people in Server settings > Members. If “Transfer ownership” is shown there, you can give that server to a new owner instead.",
   },
   "settings.profile.deletion.openBilling": "Open Billing",
   "settings.profile.deletion.action": "Delete account",
@@ -1090,6 +1093,7 @@ export const messages = defineMessages("settings", {
   "settings.voice.model.results": "Results",
   "settings.voice.model.noMatches": "No model matches the search.",
   "settings.voice.model.noSuggested": "No model here knows all your languages well.",
+  "settings.voice.model.noneKnowsWell": "No model here knows {languages} well yet.",
   "settings.voice.model.gradeHelp":
     "Letter grades are OpenBot's estimate of how well a model knows each of your languages, from A (best) to C. With 3 or more languages, the row shows the weakest grade. A dash means that the model does not support the language.",
   "settings.voice.model.parakeetUltra.description":
@@ -1106,7 +1110,8 @@ export const messages = defineMessages("settings", {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open recognizes Thai only. To set a language, use Whisper, Cohere or ElevenLabs.",
   "settings.voice.languages.title": "Preferred languages",
-  "settings.voice.languages.description": "Models that know these languages well show first, as suggested.",
+  "settings.voice.languages.description":
+    "Models that know these languages well show first, as suggested. Codex live voice also expects to hear these languages.",
   "settings.voice.languages.edit": "Edit preferred languages",
   "settings.voice.languages.dialogDescription": "OpenBot suggests the speech models that know these languages best.",
   "settings.voice.languages.search": "Search languages",

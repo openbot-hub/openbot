@@ -46,15 +46,52 @@ function refuseUnreadBodyOnce(): boolean {
 }
 
 const TOO_LONG = "prompt is too long: 1204511 tokens > 1000000 maximum";
-const tooLongMarker = join(process.env.FAKE_DIR ?? process.cwd(), "too-long-refused");
+const NO_ROOM = `400: ${JSON.stringify({
+  message: "Invalid 'max_output_tokens': integer below minimum value. Expected a value >= 16, but got 1 instead.",
+  type: "invalid_request_error",
+  param: "max_output_tokens",
+  code: "integer_below_min_value",
+})}`;
 
-function refuseTooLong(text: string): boolean {
-  const repeats = text.includes("TOO-LONG-AGAIN");
-  if (!repeats && existsSync(tooLongMarker)) return false;
-  if (!repeats) writeFileSync(tooLongMarker, sessionFile);
+function refuseTooLong(text: string, variant: string): boolean {
+  const marker = join(process.env.FAKE_DIR ?? process.cwd(), `too-long-refused-${variant}`);
+  const repeats = variant === "AGAIN";
+  if (!repeats && existsSync(marker)) return false;
+  if (!repeats) writeFileSync(marker, sessionFile);
   if (!text.includes("Continue the unfinished task below.")) toolStep();
-  assistant([], "error", TOO_LONG);
+  assistant([], "error", variant === "NO-ROOM" ? NO_ROOM : TOO_LONG);
   return true;
+}
+
+const CUT_SUMMARY = "Summarization failed: generation hit the token cap and the summary is incomplete";
+
+function failCompaction(reason: "overflow" | "threshold", errorMessage: string): void {
+  write({ type: "compaction_start", reason });
+  write({ type: "compaction_end", reason, aborted: false, willRetry: false, errorMessage });
+}
+
+function fullSession(name: string): void {
+  const marker = join(process.env.FAKE_DIR ?? process.cwd(), `full-${name}`);
+  if (name !== "AGAIN" && existsSync(marker)) {
+    done();
+    return;
+  }
+  writeFileSync(marker, sessionFile);
+  if (name === "ANSWERED") done();
+  else {
+    if (name.startsWith("STEP")) toolStep();
+    assistant([], name.endsWith("STOPPED") ? "stop" : "length");
+  }
+  if (name === "BUSY")
+    failCompaction("overflow", "Context overflow recovery failed: Summarization failed: 429 Provider returned error");
+  else if (name === "RETRIED")
+    failCompaction(
+      "overflow",
+      "Context overflow recovery failed after one compact-and-retry attempt. Try reducing context or switching to a larger-context model.",
+    );
+  else if (["STOPPED", "STEPSTOPPED", "ANSWERED"].includes(name))
+    failCompaction("threshold", `Auto-compaction failed: ${CUT_SUMMARY}`);
+  else failCompaction("overflow", `Context overflow recovery failed: ${CUT_SUMMARY}`);
 }
 
 const guardrailMarker = join(process.env.FAKE_DIR ?? process.cwd(), "guardrail-sessions");
@@ -104,11 +141,17 @@ function turn(text: string): void {
   const reactionTool = /REACT-WITH (\S+)/u.exec(text)?.[1];
   const answeredTool = /ANSWER-AFTER (\S+)/u.exec(text)?.[1];
   const blocked = guardrailError(text);
-  if (blocked) assistant([], "error", blocked);
-  else if (text.includes("TOO-LONG")) {
-    if (!refuseTooLong(text)) done();
+  const full = [...text.matchAll(/FULL-SESSION-([A-Z]+)/gu)].at(-1)?.[1];
+  const tooLong = [...text.matchAll(/TOO-LONG-(AFTER-STEP|AGAIN|NO-ROOM)/gu)].at(-1)?.[1];
+  const refusal = [...text.matchAll(/REFUSAL-400 (\S+)/gu)].at(-1)?.[1];
+  if (refusal) assistant([], "error", Buffer.from(refusal, "base64url").toString());
+  else if (full) fullSession(full);
+  else if (blocked) assistant([], "error", blocked);
+  else if (tooLong) {
+    if (!refuseTooLong(text, tooLong)) done();
   } else if (text.includes("OTHER-REFUSAL") && model !== "fake/backup")
     assistant([], "error", '403: {"code":403,"message":"This model is not available in your region"}');
+  else if (text.includes("CONTENT-BLOCK") && model !== "fake/backup") assistant([], "error", "400 content-blocked");
   else if (text.includes("UNREAD-BODY")) {
     if (!refuseUnreadBodyOnce()) done();
   } else if (text.includes("EMPTY-TURN")) assistant([]);

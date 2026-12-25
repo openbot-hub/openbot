@@ -107,6 +107,11 @@ export const messages = {
   "conversation.threads.toSide": "Открыть рядом с чатом",
   "conversation.threads.toChat": "Открыть в чате",
   "conversation.threads.archive": "Архивировать",
+  "conversation.threads.archiveFinished.title": "Архивировать завершённые ветки",
+  "conversation.threads.archiveFinished.day": "Старше 1 дня",
+  "conversation.threads.archiveFinished.threeDays": "Старше 3 дней",
+  "conversation.threads.archiveFinished.week": "Старше 1 недели",
+  "conversation.threads.archiveFinished.all": "Все завершённые",
   "conversation.threads.archiveCard.done": {
     one: "{count} ветка в архиве",
     few: "{count} ветки в архиве",
@@ -161,6 +166,7 @@ export const messages = {
   "conversation.sidePanel.pane.settings": "Настройки агента",
   "conversation.sidePanel.pane.question": "Побочный вопрос",
   "conversation.sidePanel.pane.subagent": "Субагент",
+  "conversation.sidePanel.pane.teammate": "Ветка коллеги",
   "conversation.sideQuestion.emptyTitle": "Спросите об этом чате",
   "conversation.sideQuestion.emptyBody":
     "{name} читает этот чат, чтобы ответить. Ничего отсюда не попадает в чат. Эти вопросы и ответы временные, OpenBot их не сохраняет. Чтобы сохранить ответ, задайте вопрос в ветке.",
@@ -207,6 +213,7 @@ export const messages = {
   "conversation.voice.replyFailed": "Агент не смог ответить. Причина указана в чате.",
   "conversation.voice.offline": "Сервер не подключён. Разговор продолжится, когда он снова подключится.",
   "conversation.speech.label": "{name} читает ответ вслух",
+  "conversation.speech.preparing": "Готовим озвучку…",
   "conversation.speech.stop": "Остановить чтение",
   "conversation.panels.openWorkspaceFailed": "Не удалось открыть папку рабочего пространства",
   "conversation.panels.tryAgain": "Повторите попытку.",

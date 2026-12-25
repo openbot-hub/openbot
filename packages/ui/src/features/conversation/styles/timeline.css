@@ -85,6 +85,10 @@
   margin-top: var(--openbot-chat-marker-gap);
 }
 
+.agent-thread-scroll > .virtual-chat-list {
+  display: flow-root;
+}
+
 .virtual-chat-list-static .virtual-chat-row {
   position: relative;
   inset: auto;

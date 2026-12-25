@@ -92,7 +92,7 @@ export const messages = {
   "settings.chatBackdrop.removeFailed": "Der Fensterhintergrund wurde nicht entfernt.",
   "settings.chatColor.title": "Chatfarbe",
   "settings.chatColor.description":
-    "Färbt die Blasen deiner Nachrichten ein. Personen auf deinen Servern sehen sie auch.",
+    "Färbt die Blasen deiner Nachrichten ein. Personen auf deinen Servern sehen sie auch. Mit „Keine“ können deine Blasen die Farbe des Agenten haben.",
   "settings.chatColor.yours": "Deine Chatfarbe",
   "settings.chatColor.agentLabel": "Chatfarbe von {name}",
   "settings.chatColor.none": "Keine",
@@ -112,7 +112,7 @@ export const messages = {
   "settings.chatColor.blue": "Blau",
   "settings.bubbleStyle.title": "Deine Blasen",
   "settings.bubbleStyle.description":
-    "Im Chat mit einem Agenten haben deine Blasen die Farbe des Agenten. Nur du siehst das.",
+    "Im Chat mit einem Agenten nutzen „Voll“ und „Getönt“ deine Chatfarbe. Steht sie auf „Keine“, nutzen sie die Farbe des Agenten. Nur du siehst diesen Stil.",
   "settings.bubbleStyle.solid": "Voll",
   "settings.bubbleStyle.tint": "Getönt",
   "settings.bubbleStyle.classic": "Klassisch",
@@ -181,7 +181,7 @@ export const messages = {
     "Zeigt Reagieren, Antworten und Mehr neben einer Nachricht und die Uhrzeit zwischen den Nachrichten. Ist es aus, stehen alle Aktionen und die Uhrzeit unter jeder Nachricht.",
   "settings.busyMessage.title": "Agenten während der Arbeit steuern",
   "settings.busyMessage.description":
-    "Neue Nachrichten fließen in die aktuelle Arbeit des Agenten ein, nicht in die Warteschlange. Bei Agenten, die das nicht können, warten sie in der Warteschlange.",
+    "Neue Nachrichten fließen in die aktuelle Arbeit des Agenten ein, nicht in die Warteschlange. Bei Agenten, die das nicht können, warten sie in der Warteschlange. Während der Agent an einer Anfrage eines anderen Agenten arbeitet, wartet deine Nachricht in der Warteschlange.",
   "settings.agentDefaults.title": "Standardwerte",
   "settings.agentDefaults.description": "Agenten folgen diesen Standardwerten, außer du änderst sie für einen Agenten.",
   "settings.agentDefaults.value": "Standard: {value}",
@@ -700,9 +700,9 @@ export const messages = {
     other: "Du zahlst für {count} Tarife. Kündige sie unter „Abrechnung“ und warte, bis ihre bezahlte Zeit endet.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Dir gehört {count} Server, den andere Personen nutzen. Entferne die anderen Personen oder übergib den Server an einen neuen Eigentümer.",
+    one: "Dir gehört {count} Server, den andere Personen nutzen. Entferne die anderen Personen unter Servereinstellungen > Mitglieder. Wenn dort „Eigentum übertragen“ angezeigt wird, kannst du den Server stattdessen an einen neuen Eigentümer übergeben.",
     other:
-      "Dir gehören {count} Server, die andere Personen nutzen. Entferne die anderen Personen oder übergib die Server an neue Eigentümer.",
+      "Dir gehören {count} Server, die andere Personen nutzen. Entferne bei jedem Server die anderen Personen unter Servereinstellungen > Mitglieder. Wenn dort „Eigentum übertragen“ angezeigt wird, kannst du diesen Server stattdessen an einen neuen Eigentümer übergeben.",
   },
   "settings.profile.deletion.openBilling": "Abrechnung öffnen",
   "settings.profile.deletion.action": "Konto löschen",
@@ -1082,6 +1082,7 @@ export const messages = {
   "settings.voice.model.results": "Ergebnisse",
   "settings.voice.model.noMatches": "Kein Modell passt zur Suche.",
   "settings.voice.model.noSuggested": "Kein Modell hier kann alle deine Sprachen gut.",
+  "settings.voice.model.noneKnowsWell": "Noch kein Modell hier kann diese Sprachen gut: {languages}.",
   "settings.voice.model.gradeHelp":
     "Die Noten sind OpenBots Einschätzung, wie gut ein Modell jede deiner Sprachen kann, von A (am besten) bis C. Bei 3 oder mehr Sprachen zeigt die Zeile die schwächste Note. Ein Strich bedeutet, dass das Modell die Sprache nicht unterstützt.",
   "settings.voice.model.parakeetUltra.description":
@@ -1099,7 +1100,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open erkennt nur Thai. Um eine Sprache festzulegen, verwende Whisper, Cohere oder ElevenLabs.",
   "settings.voice.languages.title": "Bevorzugte Sprachen",
-  "settings.voice.languages.description": "Modelle, die diese Sprachen gut können, stehen oben als Vorschlag.",
+  "settings.voice.languages.description":
+    "Modelle, die diese Sprachen gut können, stehen oben als Vorschlag. Auch die Codex-Live-Sprache rechnet mit diesen Sprachen.",
   "settings.voice.languages.edit": "Bevorzugte Sprachen bearbeiten",
   "settings.voice.languages.dialogDescription":
     "OpenBot schlägt die Sprachmodelle vor, die diese Sprachen am besten können.",

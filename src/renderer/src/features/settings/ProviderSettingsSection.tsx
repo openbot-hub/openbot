@@ -77,7 +77,7 @@ import {
 } from "@openbot/ui/features/settings/ProviderSettingsPage";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, createStore, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, onCleanup, Show, untrack } from "solid-js";
 import { ProviderSignInDialogs } from "../../components/ProviderSignInDialogs";
 import type { ProviderConnectionApi } from "../../components/provider-connection-api";
 import { useLayout } from "../../layout";
@@ -478,12 +478,14 @@ function createProviderKeyState(props: {
   readonly open: boolean;
   readonly providerKeys?: ProviderKeyApi | undefined;
   readonly codexState?: string | undefined;
+  readonly museState?: string | undefined;
 }) {
   const [keyDialogOpen, setKeyDialogOpen] = createSignal(false);
   const [keyProvider, setKeyProvider] = createSignal<KeyDialogProvider>("opencode");
   const [openCodeKeyStatus, setOpenCodeKeyStatus] = createSignal<ProviderApiKeyStatus | undefined>(undefined);
   const [claudeKeyStatus, setClaudeKeyStatus] = createSignal<ProviderApiKeyStatus | undefined>(undefined);
   const [codexKeyStatus, setCodexKeyStatus] = createSignal<ProviderApiKeyStatus | undefined>(undefined);
+  const [museKeyStatus, setMuseKeyStatus] = createSignal<ProviderApiKeyStatus | undefined>(undefined);
   async function readKeyStatus(keys: ProviderKeyApi, provider: AgentProviderId) {
     try {
       return (await keys.getProviderApiKeyState(provider)).status;
@@ -494,15 +496,17 @@ function createProviderKeyState(props: {
   async function refreshOpenCodeKeyStatus(): Promise<void> {
     const keys = props.providerKeys;
     if (!keys) return;
-    const [openCode, claude, codex] = await Promise.all([
+    const [openCode, claude, codex, muse] = await Promise.all([
       readKeyStatus(keys, "opencode"),
       keys.readsClaudeKey ? readKeyStatus(keys, "claude") : undefined,
       keys.readsCodexKey && keys.onHost ? readKeyStatus(keys, "codex") : undefined,
+      keys.onHost ? readKeyStatus(keys, "muse") : undefined,
     ]);
     if (keys !== props.providerKeys) return;
     setOpenCodeKeyStatus(openCode);
     setClaudeKeyStatus(claude);
     setCodexKeyStatus(codex);
+    setMuseKeyStatus(muse);
   }
   createEffect(
     () => (props.open ? props.providerKeys : undefined),
@@ -510,21 +514,38 @@ function createProviderKeyState(props: {
       setOpenCodeKeyStatus(undefined);
       setClaudeKeyStatus(undefined);
       setCodexKeyStatus(undefined);
+      setMuseKeyStatus(undefined);
       if (keys) void untrack(refreshOpenCodeKeyStatus);
     },
   );
-  let codexState: string | undefined;
-  createEffect(
-    () => props.codexState,
-    (state) => {
-      const previous = codexState;
-      codexState = state;
+  function rereadHostKeyOnStateChange(
+    provider: AgentProviderId,
+    state: () => string | undefined,
+    readsKey: (keys: ProviderKeyApi) => boolean,
+    setStatus: (status: ProviderApiKeyStatus | undefined) => void,
+  ) {
+    let current: string | undefined;
+    createEffect(state, (next) => {
+      const previous = current;
+      current = next;
       const keys = untrack(() => props.providerKeys);
-      if (previous === undefined || state === previous || !keys?.readsCodexKey || !keys.onHost) return;
-      void readKeyStatus(keys, "codex").then((status) => {
-        if (keys === props.providerKeys) setCodexKeyStatus(status);
+      if (previous === undefined || next === previous || !keys?.onHost || !readsKey(keys)) return;
+      void readKeyStatus(keys, provider).then((status) => {
+        if (keys === props.providerKeys) setStatus(status);
       });
-    },
+    });
+  }
+  rereadHostKeyOnStateChange(
+    "codex",
+    () => props.codexState,
+    (keys) => keys.readsCodexKey === true,
+    setCodexKeyStatus,
+  );
+  rereadHostKeyOnStateChange(
+    "muse",
+    () => props.museState,
+    () => true,
+    setMuseKeyStatus,
   );
   return {
     keyDialogOpen,
@@ -532,6 +553,7 @@ function createProviderKeyState(props: {
     openCodeKeyStatus,
     claudeKeyStatus,
     codexKeyStatus,
+    museKeyStatus,
     openKeyDialog(provider: AgentProviderId): void {
       if (
         isKeyDialogProvider(provider) &&
@@ -618,7 +640,52 @@ export interface HostProviderSettings {
   detectionSettingsError?: string | null | undefined;
   onShown?: (() => void) | undefined;
   refreshCustomProviders?: (() => void) | undefined;
+  onRecheckMissingProviders?: (() => Promise<void>) | undefined;
   usage?: readonly AccountUsageProviderRow[] | undefined;
+}
+
+const MISSING_PROVIDER_RECHECK_GAP_MS = 15_000;
+
+function recheckMissingProvidersOnFocus(
+  status: () => AgentStatus | undefined,
+  recheck: () => (() => Promise<void>) | undefined,
+): void {
+  let armed = false;
+  let lastRecheckAt = 0;
+  let gapTimer: ReturnType<typeof setTimeout> | undefined;
+  const missing = () =>
+    status()?.providers?.some((row) => row.state === "not-installed" && !row.off && row.id !== "acp") === true;
+  const clearGapTimer = () => {
+    if (gapTimer) clearTimeout(gapTimer);
+    gapTimer = undefined;
+  };
+  const blur = () => {
+    clearGapTimer();
+    armed = recheck() !== undefined && missing();
+  };
+  const focus = () => {
+    const run = recheck();
+    if (!armed || !run) return;
+    const wait = lastRecheckAt + MISSING_PROVIDER_RECHECK_GAP_MS - Date.now();
+    if (wait > 0) {
+      clearGapTimer();
+      gapTimer = setTimeout(() => {
+        gapTimer = undefined;
+        if (document.hasFocus()) focus();
+      }, wait);
+      return;
+    }
+    armed = false;
+    lastRecheckAt = Date.now();
+    void run().catch(() => undefined);
+  };
+  window.addEventListener("blur", blur);
+  window.addEventListener("focus", focus);
+  onCleanup(() => {
+    clearGapTimer();
+    window.removeEventListener("blur", blur);
+    window.removeEventListener("focus", focus);
+  });
 }
 
 export function HostProviderSettingsPanel(
@@ -639,6 +706,10 @@ export function HostProviderSettingsPanel(
 ) {
   const hostDefaultProvider = createHostDefaultProvider(() => props.hostDefaultProvider);
   const defaultModels = createProviderDefaultModels(() => props.defaultModels);
+  recheckMissingProvidersOnFocus(
+    () => props.agentStatus,
+    () => props.onRecheckMissingProviders,
+  );
   const promptCache = createProviderPromptCache(
     () => props.promptCache,
     () => props.agentStatus,
@@ -675,6 +746,10 @@ export function HostProviderSettingsPanel(
     get codexState() {
       return props.agentStatus?.providers?.find((provider) => provider.id === "codex")?.state;
     },
+    get museState() {
+      const muse = props.agentStatus?.providers?.find((provider) => provider.id === "muse");
+      return muse ? `${muse.state}:${muse.connectionState ?? ""}` : undefined;
+    },
   });
   const store = createSettingsGeneralStore({
     get agentStatus() {
@@ -689,6 +764,7 @@ export function HostProviderSettingsPanel(
     openCodeKeyStatus: keys.openCodeKeyStatus,
     claudeKeyStatus: keys.claudeKeyStatus,
     codexKeyStatus: keys.codexKeyStatus,
+    museKeyStatus: keys.museKeyStatus,
     get providerHostName() {
       return props.hostName;
     },

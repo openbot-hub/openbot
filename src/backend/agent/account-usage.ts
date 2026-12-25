@@ -26,6 +26,12 @@ export function asksForAccountVerification(error: { readonly cause: unknown }): 
   return error.cause instanceof UsageReadFailed && error.cause.reason === "accountVerification";
 }
 
+export class UsageSignInExpired extends Error {}
+
+export function foundExpiredSignIn(error: { readonly cause: unknown }): boolean {
+  return error.cause instanceof UsageSignInExpired;
+}
+
 export function readFailedUsageLimit(id: string, reason: AccountUsageReadFailedReason | null): AccountUsageLimit {
   return { id, primary: null, secondary: null, readFailed: true, ...(reason ? { readFailedReason: reason } : {}) };
 }
@@ -50,6 +56,8 @@ export function normalizeAccountUsage(
   const limits = selectedEntries.map(([id, limit]) => normalizeAccountLimit(id, limit));
   const groups = rateLimits?.groups?.slice(0, MAX_USAGE_GROUPS).map(normalizeUsageGroup);
   if (groups?.length && limits.length === 1 && limits[0]) limits[0] = { ...limits[0], groups };
+  const modelWindows = rateLimits?.modelWindows?.slice(0, MAX_USAGE_GROUPS).map(normalizeUsageGroup);
+  if (modelWindows?.length && limits.length === 1 && limits[0]) limits[0] = { ...limits[0], modelWindows };
   if (rateLimits?.sharedQuotaWith && limits.length === 1 && limits[0])
     limits[0] = { ...limits[0], sharedQuotaWith: rateLimits.sharedQuotaWith };
   const tertiary = normalizeUsageWindow(rateLimits?.tertiary);

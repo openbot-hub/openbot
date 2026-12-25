@@ -45,6 +45,7 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "ชื่อไฟล์ทั้งหมดในไฟล์ส่งออกเป็นพาธแบบเต็มของคอมพิวเตอร์ จึงนำเข้าอะไรไม่ได้ ส่งออกใหม่อีกครั้งด้วยเอเจนต์ส่งออกของ OpenBot",
+  "error.import.transferChannelThreadsLeftOut": "ไม่ย้ายเธรดของ {name} ย้ายเฉพาะแชทหลัก",
   "error.import.transferFoldersLeftOut": "ไม่รวมโฟลเดอร์อย่าง node_modules, .venv และ .git ในไฟล์เวิร์กสเปซ",
   "error.import.empty": "ไฟล์ส่งออกว่างเปล่า",
   "error.import.remoteZipTooLarge": "หากต้องการนำเข้าไปยังเซิร์ฟเวอร์ที่เข้าร่วม ไฟล์ส่งออกต้องเป็น .zip ที่เล็กกว่า 100 MB",
@@ -78,12 +79,17 @@ export const messages = {
   "error.import.transferSettingsInvalid": "การตั้งค่าแอปในไฟล์ไม่ถูกต้อง จึงไม่ได้นำเข้า",
   "error.import.transferModelMissing":
     "{name}: โมเดล “{model}” ยังไม่มีให้ใช้ที่นี่ เอเจนต์จึงใช้โมเดลเริ่มต้น เลือกโมเดลอีกครั้งเมื่อผู้ให้บริการพร้อม",
+  "error.import.transferModelWaits": "{name}: เอเจนต์ยังคงใช้โมเดล “{model}” เชื่อมต่อ {provider} เพื่อใช้เอเจนต์",
   "error.import.transferAgentSettingSkipped": "{name}: การตั้งค่าหนึ่งของเอเจนต์ไม่ถูกนำไปใช้ {reason}",
   "error.import.transferChannelInstructionsCut":
     "{name}: ไฟล์มีเฉพาะ {limit} อักขระแรกของคำสั่งช่อง เนื่องจากช่องใหม่มีได้ {limit} อักขระ",
   "error.import.transferSettingSkipped": "ไม่ได้นำเข้า {name} {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: โมเดล “{model}” ของงานประจำ “{routine}” ยังใช้ที่นี่ไม่ได้ งานประจำจึงใช้โมเดลของเอเจนต์",
   "error.import.transferRunsSkipped": "{name}: ไม่ได้นำเข้าประวัติการทำงานของงานประจำ “{routine}”",
   "error.import.transferSharedSkillsSkipped": "อ่านสกิลที่แชร์ไม่สำเร็จ จึงไม่มีอยู่ในไฟล์",
+  "error.import.transferThreadModelMissing":
+    "{name}: โมเดล “{model}” ของเธรด “{thread}” ยังใช้ที่นี่ไม่ได้ เธรดจึงใช้โมเดลของเอเจนต์",
   "error.import.transferSharedSkillsNotAdded": "เพิ่มสกิลที่แชร์ในไฟล์ลงในเซิร์ฟเวอร์นี้ไม่สำเร็จ",
   "error.import.transferMemberPreferencesSkipped": {
     other: "บันทึกตัวเลือกของสมาชิก {count} คนไม่สำเร็จ",
@@ -140,4 +146,7 @@ export const messages = {
   "error.import.transferStalled": "การอัปโหลดหยุดลงเพราะเซิร์ฟเวอร์ไม่ตอบกลับ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
   "error.import.transferStepFailed": "เซิร์ฟเวอร์นี้ไม่ได้บันทึกรายการนี้",
   "error.import.transferNoSpace": "พื้นที่ดิสก์ว่างบนเซิร์ฟเวอร์ไม่พอสำหรับไฟล์ย้ายข้อมูลนี้",
+  "error.import.transferDiskFull": "พื้นที่ดิสก์ว่างบนเซิร์ฟเวอร์ไม่พอสำหรับไฟล์ย้าย เพิ่มพื้นที่ว่างบนเซิร์ฟเวอร์ แล้วลองอีกครั้ง",
+  "error.import.transferQuotaReached": "เซิร์ฟเวอร์ใช้พื้นที่จัดเก็บถึงขีดจำกัดแล้ว จึงบันทึกไฟล์ย้ายไม่ได้ เพิ่มพื้นที่ว่างบนเซิร์ฟเวอร์ แล้วลองอีกครั้ง",
+  "error.import.transferStillPreparing": "เซิร์ฟเวอร์ยังเตรียมไฟล์อยู่ รอสักครู่ แล้วลองอีกครั้งด้วยตัวเลือกเดิม",
 } as const satisfies PartialTranslation<typeof source>;

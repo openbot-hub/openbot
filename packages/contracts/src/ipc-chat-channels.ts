@@ -127,6 +127,31 @@ export interface Channel extends ChannelDraft {
   createdAt: string;
   imageUrl?: string | null;
   folders?: string[];
+  parentChannelId?: string;
+}
+
+export interface ChannelSideThread {
+  id: string;
+  parentChannelId: string;
+  title: string;
+  archived: boolean;
+  createdAt: string;
+  updatedAt: string;
+  unreadCount: number;
+  activeTasks: number;
+  openTasks: number;
+  stoppedWork?: ChannelStoppedWork[] | undefined;
+  lastMessage: ChannelPreview | null;
+  threads: ChannelThread[];
+}
+
+export type ChannelThreadCommand =
+  | { type: "create"; operationId: string; threadId: string; channelId: string; title: string }
+  | { type: "rename"; operationId: string; threadId: string; title: string }
+  | { type: "archive" | "restore" | "delete"; operationId: string; threadId: string };
+
+export function channelThreadTitle(value: string): string {
+  return withinUnits(value.replaceAll(/\s+/g, " ").trim(), INPUT_LIMITS.agentName).trim();
 }
 
 export interface SetChannelImageInput {
@@ -165,6 +190,7 @@ export interface ChannelTask {
   error: string | null;
   seenDependencies?: string[];
   historyScope?: ChannelHistoryScope;
+  unexpectedStop?: { revision: number; at: string };
 }
 
 export interface ChannelMessage {
@@ -195,12 +221,18 @@ export interface ChannelThread {
   threadId: string;
 }
 
+export interface ChannelStoppedWork {
+  agentId: string;
+  at: string;
+}
+
 export const CHANNEL_PREVIEW_LIMIT = 160;
 
 export interface ChannelSummary extends Channel {
   unreadCount: number;
   activeTasks: number;
   openTasks?: number;
+  stoppedWork?: ChannelStoppedWork[] | undefined;
   lastMessage: ChannelPreview | null;
   threads?: ChannelThread[];
 }
@@ -412,7 +444,8 @@ export function isChannel(value: unknown): value is Channel {
     sequence(value.revision) &&
     isBoundedString(value.createdAt, 80) &&
     (value.imageUrl === undefined || value.imageUrl === null || isBoundedString(value.imageUrl, 2048)) &&
-    (value.folders === undefined || isChannelFolderPaths(value.folders))
+    (value.folders === undefined || isChannelFolderPaths(value.folders)) &&
+    (value.parentChannelId === undefined || isIdentifier(value.parentChannelId))
   );
 }
 
@@ -630,6 +663,7 @@ function isChannelSummary(value: unknown): value is ChannelSummary {
     sequence(value.unreadCount) &&
     sequence(value.activeTasks) &&
     (value.openTasks === undefined || sequence(value.openTasks)) &&
+    (value.stoppedWork === undefined || isChannelStoppedWork(value.stoppedWork)) &&
     (value.lastMessage === null || isChannelPreview(value.lastMessage)) &&
     (value.threads === undefined ||
       (Array.isArray(value.threads) &&
@@ -640,6 +674,14 @@ function isChannelSummary(value: unknown): value is ChannelSummary {
 
 function isChannelThread(value: unknown): value is ChannelThread {
   return isDynamicRecord(value) && isIdentifier(value.agentId) && isIdentifier(value.threadId);
+}
+
+function isChannelStoppedWork(value: unknown): value is ChannelStoppedWork[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= INPUT_LIMITS.hostAgents &&
+    value.every((stop) => isDynamicRecord(stop) && isIdentifier(stop.agentId) && isBoundedString(stop.at, 80))
+  );
 }
 
 function isChannelPreview(value: unknown): value is ChannelPreview {
@@ -658,6 +700,47 @@ function isChannelPreview(value: unknown): value is ChannelPreview {
     isBoundedString(value.text, CHANNEL_PREVIEW_LIMIT) &&
     isBoundedString(value.at, 80)
   );
+}
+
+function isChannelSideThread(value: unknown): value is ChannelSideThread {
+  return (
+    isDynamicRecord(value) &&
+    isIdentifier(value.id) &&
+    isIdentifier(value.parentChannelId) &&
+    isBoundedString(value.title, INPUT_LIMITS.agentName) &&
+    typeof value.archived === "boolean" &&
+    isBoundedString(value.createdAt, 80) &&
+    isBoundedString(value.updatedAt, 80) &&
+    sequence(value.unreadCount) &&
+    sequence(value.activeTasks) &&
+    sequence(value.openTasks) &&
+    (value.stoppedWork === undefined || isChannelStoppedWork(value.stoppedWork)) &&
+    (value.lastMessage === null || isChannelPreview(value.lastMessage)) &&
+    Array.isArray(value.threads) &&
+    value.threads.every(isChannelThread)
+  );
+}
+
+export function decodeChannelSideThreads(value: unknown): ChannelSideThread[] {
+  if (!Array.isArray(value) || !value.every(isChannelSideThread)) throw new Error("Invalid channel threads response.");
+  return value;
+}
+
+export function decodeChannelSideThreadList(value: unknown): ChannelSideThread[] {
+  if (!isDynamicRecord(value)) throw new Error("Invalid channel threads response.");
+  return decodeChannelSideThreads(value.threads);
+}
+
+export function parseChannelThreadCommand(value: unknown): ChannelThreadCommand {
+  if (!isDynamicRecord(value) || !isIdentifier(value.operationId) || !isIdentifier(value.threadId))
+    throw new Error("Invalid channel thread command.");
+  const { operationId, threadId, type } = value;
+  if (type === "archive" || type === "restore" || type === "delete") return { type, operationId, threadId };
+  const title = isString(value.title) ? channelThreadTitle(value.title) : "";
+  if (!title) throw new Error("Give the thread a short title.");
+  if (type === "rename") return { type, operationId, threadId, title };
+  if (type !== "create" || !isIdentifier(value.channelId)) throw new Error("Invalid channel thread command.");
+  return { type, operationId, threadId, channelId: value.channelId, title };
 }
 
 export function parseChannelRead(value: unknown): ChannelReadInput {

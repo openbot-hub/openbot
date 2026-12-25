@@ -102,6 +102,8 @@ export const messages = {
     "Model “{model}” ondersteunt redeneerniveau “{effort}” niet. Ondersteunde niveaus: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Model “{model}” heeft geen instelling voor het redeneerniveau, dus je kunt het niveau niet wijzigen.",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot heeft de redeneerniveaus van model “{model}” nog niet gelezen. Stel nu het model in zonder niveau, en stel het niveau over een paar minuten opnieuw in.",
   "error.agent.providerNotConnected": "{provider} is niet verbonden. Verbind het in Serverinstellingen → Aanbieders.",
   "error.agent.noStartingModelInSettings":
     "{provider} heeft geen model beschikbaar, en geen andere aanbieder waarbij je bent ingelogd heeft er een. Log in bij een aanbieder, of wijzig de standaardaanbieder in Serverinstellingen → Aanbieders.",
@@ -194,6 +196,8 @@ export const messages = {
     "Een ander programma gebruikt de map van deze agent nog, bijvoorbeeld een programma dat de agent heeft gestart. Sluit dat programma of start de computer waarop deze agent draait opnieuw op en verwijder de agent daarna opnieuw.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot heeft geen toestemming om enkele bestanden in de map van deze agent te verwijderen. Vraag de beheerder van de computer waarop deze agent draait om ze te verwijderen en verwijder de agent daarna opnieuw.",
+  "error.agent.deletedFolderHeld":
+    "Een ander programma gebruikt nog de map van een verwijderde agent. Sluit dat programma, dan verwijdert OpenBot de map vanzelf.",
   "error.agent.deleteWhenFolderFree":
     "Ander werk in OpenBot gebruikt de map van deze agent nog. OpenBot verwijdert deze agent als dat werk klaar is. Als OpenBot eerder sluit of opnieuw start, verwijder deze agent dan opnieuw.",
   "error.agent.duplicationBusy": "Deze agent wordt al gedupliceerd.",
@@ -230,6 +234,8 @@ export const messages = {
     "Geen reservemodel kan het nu overnemen: elk model heeft zijn gebruikslimiet bereikt of is kort geleden mislukt. Modellen van één account kunnen een limiet delen. Voeg een reservemodel van een andere provider of een ander account toe om nu verder te gaan, of wacht tot de limiet wordt hersteld.",
   "error.agent.backupModelsWorkspaceOnly":
     "Geen reservemodel kan het nu overnemen: op Windows en Linux werken de reservemodellen van deze agent niet met Alleen werkruimte. Zet Machtigingen op Volledige toegang in de agentinstellingen, voeg een reservemodel van Claude of ChatGPT toe om nu verder te gaan, of wacht tot de limiet wordt hersteld.",
+  "error.agent.backupModelsProviderPaused":
+    "Geen reservemodel kan het nu overnemen: de provider van een reservemodel is meerdere keren achter elkaar niet gestart. OpenBot probeert hem opnieuw te starten. Zodra hij start, stuur je bericht opnieuw. Start hij niet, vernieuw dan de providers of wacht op de reset.",
   "error.agent.taskLimitLocalOnly": "De takenlimiet kun je alleen instellen op de computer waarop de agent draait.",
   "error.agent.localScriptsOff": "Deze agent staat geen lokale scripts toe.",
   "error.agent.localScriptsRateLimited":
@@ -262,6 +268,8 @@ export const messages = {
     "Claude kan op deze computer geen sandbox gebruiken, dus Alleen werkruimte werkt er niet mee. Kies Volledige toegang of een andere aanbieder in de instellingen van de agent.",
   "error.agent.claudeSandboxBlocked":
     "Alleen werkruimte heeft de Claude-sandbox nodig, maar Claude kan die op deze computer niet starten, dus de opdrachten van de agent mislukken. Kies Volledige toegang of een andere aanbieder in de instellingen van de agent.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Een opdracht kon geen verbinding maken met een andere computer. Bij Alleen werkruimte laat de Claude-sandbox opdrachten niet direct verbinden met andere computers, bijvoorbeeld met ssh of met een database. Kies Volledige toegang of een andere aanbieder in de instellingen van de agent om deze verbindingen toe te staan.",
   "error.agent.claudeModelRestricted": "Je organisatie staat {requested} niet toe, dus Claude gebruikt {effective}.",
   "error.agent.claudeSkillsBlocked":
     "De Claude-instellingen van je organisatie staan deze agent niet toe zijn vaardigheden op deze computer te gebruiken. De agent kan nog steeds chatten en zijn andere tools gebruiken.",
@@ -277,6 +285,8 @@ export const messages = {
   "error.agent.mcpServerDeclined":
     "De gebruiker heeft deze wijziging van de MCP-server niet toegestaan. Er is niets gewijzigd.",
   "error.agent.mcpToolDeclined": "De gebruiker heeft deze MCP-toolaanroep niet toegestaan. De tool is niet uitgevoerd.",
+  "error.agent.mcpServerNotForAgent":
+    "De app {name} staat niet aan voor deze agent. De gebruiker kan in Marktplaats, Apps, {name}, Agents kiezen welke agents de app kunnen gebruiken.",
   "error.agent.mcpServerNotSaved": "De MCP-server reageerde niet, dus is hij niet opgeslagen. {error}",
   "error.agent.mcpServerKeysMove":
     "De MCP-server {name} bewaart sleutels voor de huidige server. Vraag de gebruiker om het adres, de opdracht, de argumenten of het transport te wijzigen in Marktplaats, Apps, {name}.",

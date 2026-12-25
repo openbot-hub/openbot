@@ -74,6 +74,7 @@ export const messages = {
   "workflow.node.stop": "עצירה",
   "workflow.node.retry": "ניסיון חוזר",
   "workflow.node.failed": "נכשל",
+  "workflow.node.failedAttempt": "נכשל · ניסיון {attempt}",
   "workflow.node.runTime": "{seconds} ש׳",
   "workflow.node.name": "שם השלב",
   "workflow.node.stepsDone": {
@@ -121,6 +122,7 @@ export const messages = {
   "workflow.agent.run": "הרצת השלב",
   "workflow.agent.task": "משימה",
   "workflow.agent.taskPlaceholder": "יש לתאר לסוכן מה לעשות",
+  "workflow.agent.runInThread": "הרצה בשרשור נפרד",
   "workflow.agent.pill": "סוכן: {name}",
   "workflow.agent.choose": "בחירת סוכן",
   "workflow.agent.removed": "הסוכן הוסר",
@@ -676,6 +678,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "ביטול",
   "workflow.runs.stopRun": "עצירת {item}",
   "workflow.runs.retryRun": "ניסיון חוזר ל-{item}",
+  "workflow.runs.retriedAt": "ניסיון חוזר · {time}",
   "workflow.runs.removeQueued": "הסרת {item}",
   "workflow.runs.next": "הבא",
   "workflow.runs.stopped": "נעצר",

@@ -112,11 +112,13 @@ export const messages = {
     "Vorgeschlagene Nachricht: {text}. Drücke Tab, um sie zu verwenden, oder Esc, um sie zu entfernen.",
   "composer.add.label": "Zur Anweisung hinzufügen",
   "composer.add.files": "Dateien anhängen",
+  "composer.add.tooltip": "Dateien anhängen und mehr",
   "composer.add.teach": "Aufgabe beibringen",
   "composer.add.skill": "Fähigkeit verwenden",
   "composer.upload.cancel": "Upload abbrechen",
   "composer.upload.uploading": "{name} wird hochgeladen",
   "composer.upload.progress": "{sent} von {total}",
+  "composer.upload.stalled": "Kein Fortschritt. Verbindung prüfen.",
   "composer.upload.failed": "Upload fehlgeschlagen",
   "composer.upload.retry": "{name} erneut hochladen",
   "composer.voice.progress": "Sprachmodell wird heruntergeladen: {progress}%",
@@ -163,6 +165,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Das Sprachmodell konnte nicht vorbereitet werden. Versuche es erneut.",
   "composer.voice.noSpeechRecorded": "Es wurde keine Sprache aufgenommen.",
   "composer.voice.noSpeechDetected": "Es wurde keine Sprache erkannt.",
+  "composer.voice.otherLanguageOffer":
+    "Das Diktat kennt 25 europäische Sprachen wie Englisch. Wenn du eine andere Sprache gesprochen hast, wähle sie aus. Das Diktat verwendet dann ein größeres Modell ({size}).",
   "composer.voice.transcriptTooShort": "Nur ein kleiner Teil dieser Aufnahme wurde transkribiert.",
   "composer.voice.silentMicrophone": "Das Mikrofon „{microphone}“ hat keinen Ton gesendet.",
   "composer.voice.silentMicrophoneUnnamed": "Das Mikrofon hat keinen Ton gesendet.",
@@ -172,6 +176,7 @@ export const messages = {
     "Öffne Einstellungen → System → Sound und wähle unter Eingabe dein Mikrofon.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Öffne die Toneinstellungen deines Computers und wähle dein Mikrofon als Eingabegerät.",
+  "composer.voice.dictationFailed": "Das Diktat konnte nicht gestartet werden.",
   "composer.voice.readFailed": "Die Antwort konnte nicht vorgelesen werden.",
   "composer.voice.languageUnsupported":
     "Die Antwort konnte nicht vorgelesen werden. Diese Sprache ist noch nicht verfügbar.",

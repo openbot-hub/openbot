@@ -102,6 +102,8 @@ export const messages = {
     "Model “{model}” tidak mendukung tingkat upaya penalaran “{effort}”. Tingkat yang didukung: {efforts}.",
   "error.agent.reasoningEffortNotConfigurable":
     "Model “{model}” tidak memiliki pengaturan upaya penalaran sehingga tingkat upayanya tidak dapat diubah.",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot belum membaca tingkat upaya penalaran model “{model}”. Atur model sekarang tanpa tingkat upaya, lalu atur lagi tingkat upayanya dalam beberapa menit.",
   "error.agent.providerNotConnected": "{provider} belum terhubung. Hubungkan di Pengaturan server → Penyedia.",
   "error.agent.noStartingModelInSettings":
     "Tidak ada model yang tersedia di {provider} maupun di penyedia lain yang sudah Anda masuki. Masuk ke penyedia atau ubah penyedia bawaan di Pengaturan server → Penyedia.",
@@ -186,6 +188,8 @@ export const messages = {
     "Program lain masih menggunakan folder agen ini, misalnya program yang dimulai oleh agen. Tutup program itu atau mulai ulang komputer yang menjalankan agen ini, lalu hapus agen lagi.",
   "error.agent.deleteFolderNoPermission":
     "OpenBot tidak memiliki izin untuk menghapus beberapa file di folder agen ini. Minta administrator komputer yang menjalankan agen ini untuk menghapus file tersebut, lalu hapus agen lagi.",
+  "error.agent.deletedFolderHeld":
+    "Program lain masih menggunakan folder agen yang sudah dihapus. Tutup program itu, lalu OpenBot akan menghapus foldernya secara otomatis.",
   "error.agent.deleteWhenFolderFree":
     "Tugas lain di OpenBot masih menggunakan folder agen ini. OpenBot akan menghapus agen ini setelah tugas itu selesai. Jika OpenBot ditutup atau dimulai ulang sebelum itu, hapus agen ini lagi.",
   "error.agent.duplicationBusy": "Agen ini sedang diduplikasi.",
@@ -223,6 +227,8 @@ export const messages = {
     "Belum ada model cadangan yang dapat mengambil alih. Semua model telah mencapai batas penggunaan atau baru saja gagal. Beberapa model dalam satu akun dapat berbagi batas yang sama. Untuk langsung melanjutkan, tambahkan model cadangan dari penyedia atau akun lain, atau tunggu hingga batas direset.",
   "error.agent.backupModelsWorkspaceOnly":
     "Belum ada model cadangan yang dapat mengambil alih. Di Windows dan Linux, model cadangan agen ini tidak berfungsi dengan izin Hanya ruang kerja. Untuk langsung melanjutkan, ubah Izin menjadi Akses penuh di pengaturan agen, tambahkan model cadangan dari Claude atau ChatGPT, atau tunggu hingga batas direset.",
+  "error.agent.backupModelsProviderPaused":
+    "Belum ada model cadangan yang dapat mengambil alih: penyedia model cadangan gagal dimulai beberapa kali berturut-turut. OpenBot mencoba memulainya lagi. Setelah dimulai, kirim ulang pesan Anda. Jika gagal, segarkan daftar penyedia atau tunggu hingga batas direset.",
   "error.agent.taskLimitLocalOnly": "Batas tugas hanya dapat diatur di komputer yang menjalankan agen.",
   "error.agent.localScriptsOff": "Agen ini tidak mengizinkan skrip lokal.",
   "error.agent.localScriptsRateLimited":
@@ -255,6 +261,8 @@ export const messages = {
     "Claude tidak dapat menggunakan sandbox di komputer ini sehingga izin Hanya ruang kerja tidak berfungsi untuk Claude. Pilih Akses penuh atau penyedia lain di pengaturan agen.",
   "error.agent.claudeSandboxBlocked":
     "Izin Hanya ruang kerja memerlukan sandbox Claude. Claude tidak dapat memulainya di komputer ini sehingga perintah agen gagal. Pilih Akses penuh atau penyedia lain di pengaturan agen.",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "Perintah tidak dapat terhubung ke komputer lain. Dengan izin Hanya ruang kerja, sandbox Claude tidak mengizinkan perintah terhubung langsung ke komputer lain, misalnya dengan ssh atau ke basis data. Untuk mengizinkan koneksi ini, pilih Akses penuh atau penyedia lain di pengaturan agen.",
   "error.agent.claudeModelRestricted":
     "Organisasi Anda tidak mengizinkan {requested}. Claude menggunakan {effective} sebagai gantinya.",
   "error.agent.claudeSkillsBlocked":
@@ -269,6 +277,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "File berhasil dibuat, tetapi OpenBot gagal menyimpannya di obrolan.",
   "error.agent.mcpServerDeclined": "Pengguna tidak mengizinkan perubahan server MCP ini. Tidak ada yang berubah.",
   "error.agent.mcpToolDeclined": "Pengguna tidak mengizinkan panggilan alat MCP ini. Alat tidak dijalankan.",
+  "error.agent.mcpServerNotForAgent":
+    "Aplikasi {name} tidak aktif untuk agen ini. Pengguna dapat memilih agen yang dapat menggunakannya di Marketplace > Aplikasi > {name} > Agen.",
   "error.agent.mcpServerNotSaved": "Server MCP tidak merespons sehingga tidak disimpan. {error}",
   "error.agent.mcpServerKeysMove":
     "Server MCP {name} menyimpan kunci untuk servernya saat ini. Minta pengguna mengubah alamat, perintah, argumen, atau metode koneksinya di Marketplace > Aplikasi > {name}.",

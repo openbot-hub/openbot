@@ -16,6 +16,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.mcpConsentAllowOnceDetail": "Allow this {name} request.",
   "status.agent.mcpConsentAllowAlways": "Always allow",
   "status.agent.mcpConsentAllowAlwaysDetail": "Remember this access for future {name} requests.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail": "Don't ask again for this tool. Other {name} tools can still ask.",
   "status.agent.mcpConsentDecline": "Don't allow",
   "status.agent.mcpConsentDeclineDetail": "Keep access blocked.",
   "status.agent.planApprovalHeader": "Plan approval",
@@ -31,6 +32,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.modelSwitchedForLimit": "Usage limit reached. Switched to {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "Usage limit reached after the work started, so it continued on {model}, the first available model in the backup order.",
+  "status.agent.modelSwitchedForLowUsage": "{previous} has {percent}% or less usage left. Switched to {model}.",
+  "status.agent.modelReturnedWithoutBackup": "No backup model is ready. Switched back to {model}.",
   "status.agent.modelReturnedAfterLimit": "Usage limit ended. Switched back to {model}.",
   "status.agent.modelTriedAfterLimit":
     "Switched back to {model} to try it again. The provider did not show if the usage limit ended.",
@@ -45,9 +48,17 @@ export const messages = defineMessages("status.agent", {
   "status.agent.routineSkippedUsageLimit": "Skipped: usage limit reached",
   "status.agent.routineSkippedNotRunning": "Skipped: OpenBot was not running",
   "status.agent.modelSwitchedForError": "Provider error. Switched to {model}.",
+  "status.agent.modelSwitchedForErrorReason": "Switched to {model} after a provider error: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "The model's reply was longer than its output limit three times.",
+  "status.agent.modelSwitchCauseContextFull":
+    "This chat filled the model's context window, so the model had no room left to answer.",
+  "status.agent.modelSwitchCauseStalled": "{provider} stopped responding.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} lost its connection.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} ended the turn with no answer. Switched to {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} has no credits left. Switched to {model}. To use it again, add credits and then select it.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google disabled this Google account for Gemini. Switched to {model}. To ask Google to enable the account again: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google says that your account cannot use {previous}. Switched to {model}. To try it again, select it.",
   "status.agent.modelReturnedAfterError": "Switched back to {model} after the provider error.",
@@ -123,6 +134,8 @@ export const messages = defineMessages("status.agent", {
     "Move {agents} to the browser profile {profile}. They get its sign-ins and cookies. Their open tabs close.",
   "status.agent.commitCoAuthorOff": "Stop adding OpenBot as a co-author to the commits of all agents.",
   "status.agent.commitCoAuthorOn": "Add OpenBot as a co-author to the commits of all agents again.",
+  "status.agent.whatsappReadOnly":
+    "Make {place} read only on the WhatsApp number {number}. OpenBot keeps reading it, but no longer posts or answers there.",
   "status.agent.browserProfileNew":
     "Make the new browser profile {profile} and move {agents} to it. It has no sign-ins. Their open tabs close.",
   "status.agent.browserProfileShared":
@@ -277,7 +290,12 @@ export const messages = defineMessages("status.agent", {
   "status.agent.agentCoordinating": "Coordinating with another agent…",
   "status.agent.agentResponseReviewing": "Reviewing the other agent’s response…",
   "status.agent.commandRunningUnnamed": "Running a command…",
+  "status.agent.stepsRunning": { one: "Running {count} step…", other: "Running {count} steps…" },
   "status.agent.toolStepWorking": "Working through the next tool-assisted step…",
+  "status.agent.toolsFinding": "Looking for the right tool…",
+  "status.agent.toolsReading": "Reading how to use the tools…",
+  "status.agent.toolUsing": "Using the tool “{tool}”…",
+  "status.agent.appToolUsing": "Using “{tool}” in {app}…",
   "status.agent.webSearching": "Searching the web for “{query}”…",
   "status.agent.urlFetching": "Visiting {host}…",
   "status.agent.fileReading": "Reading the file {name}…",

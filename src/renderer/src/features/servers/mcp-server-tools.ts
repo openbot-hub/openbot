@@ -1,5 +1,7 @@
+import { isKnownAppsOnlyMcpUrl } from "@openbot/contracts/known-apps-only-mcp";
 import type { McpSignInPageSource, McpSignInRelaySource } from "@openbot/ui/features/settings/McpSignInPage";
 import { useText } from "@openbot/ui/text";
+import { createEffect, createStore } from "solid-js";
 import type { McpPanelSignInApp } from "./McpSignInAppSection";
 import {
   isMcpKeyOnly,
@@ -10,6 +12,7 @@ import {
   type McpSignInState,
   type McpTestResult,
   type McpTestState,
+  mcpConfigChanged,
   mcpFailureKind,
   mcpSignInAddress,
   mcpTestMessage,
@@ -19,6 +22,7 @@ export interface McpServerTools {
   servers: () => readonly McpServerConfig[];
   isCatalogServer: (config: McpServerConfig) => boolean;
   signIns: () => Record<string, McpSignInState>;
+  signInChecks: ReturnType<typeof createMcpSignInChecks>;
   save: (config: McpServerConfig) => Promise<McpServerConfig>;
   test: (config: McpServerConfig) => Promise<McpTestResult>;
   setEnabled: (id: string, enabled: boolean) => Promise<void>;
@@ -53,6 +57,62 @@ interface McpServerHostTab {
 
 export type SettledTest = Exclude<McpTestState, { status: "testing" } | { status: "signing-in" }>;
 
+export function createMcpSignInChecks(
+  host: () => string | undefined,
+  servers: McpServerTools["servers"],
+  signIns: McpServerTools["signIns"],
+) {
+  type Check = { hostId: string; config: McpServerConfig; run: number; confirmed: boolean };
+  const [checks, setChecks] = createStore<Record<string, Check>>({});
+  let run = 0;
+  const unsigned = (id: string) => {
+    const state = signIns()[id];
+    return state !== undefined && !state.signedIn && !state.needsSignIn;
+  };
+  const matches = (check: Check, current: McpServerConfig) =>
+    check.hostId === host() && !mcpConfigChanged({ ...current, enabled: check.config.enabled }, check.config);
+  const noSignInNeeded = (current: McpServerConfig) => {
+    const check = checks[current.id];
+    return check?.confirmed === true && matches(check, current) && unsigned(current.id);
+  };
+  function clear(id: string) {
+    setChecks((draft) => {
+      delete draft[id];
+    });
+  }
+  createEffect(
+    () =>
+      Object.entries(checks).filter(([id, check]) => {
+        const current = servers().find((row) => row.id === id);
+        return !current || !matches(check, current) || (check.confirmed && !unsigned(id));
+      }),
+    (expired) => {
+      for (const [id] of expired) clear(id);
+    },
+  );
+  function begin(config: McpServerConfig, pending: "testing" | "signing-in") {
+    const hostId = host();
+    if (!hostId || config.transport !== "http" || (pending === "testing" && !checks[config.id])) return;
+    const { id } = config;
+    const mine = ++run;
+    const confirmed = noSignInNeeded(config);
+    setChecks((draft) => {
+      draft[id] = { hostId, config, run: mine, confirmed };
+    });
+    return (result: SettledTest | null) => {
+      const check = checks[id];
+      if (check?.run !== mine) return;
+      const current = servers().find((row) => row.id === id);
+      const passed = result?.status === "passed" && (pending === "signing-in" || confirmed);
+      if (!passed || !current || !matches(check, current) || !unsigned(id)) return clear(id);
+      setChecks((draft) => {
+        draft[id] = { hostId, config, run: mine, confirmed: true };
+      });
+    };
+  }
+  return { noSignInNeeded, begin, clear };
+}
+
 export interface SignInAppNeed {
   test: McpTestState;
   config: McpServerConfig;
@@ -80,9 +140,11 @@ export function useMcpRuns(tools: () => McpServerTools) {
   const takesSignInApp = (config: McpServerConfig) =>
     tools().signIn()?.app !== undefined && !tools().isCatalogServer(config);
 
-  function signInAppNeeded(error: string, config: McpServerConfig, toolCount: number): SettledTest | null {
+  function signInRefused(error: string, config: McpServerConfig, toolCount: number): SettledTest | null {
     const needed = isMcpRegistrationRefused(error) || mcpFailureKind(error) === "sign-in-app";
     if (!needed || !takesSignInApp(config)) return null;
+    if (isMcpRegistrationRefused(error) && isKnownAppsOnlyMcpUrl(config.url))
+      return { status: "failed", error: sourceText(error), kind: "known-apps-only" };
     return {
       status: "failed",
       error: toolCount > 0 ? t("mcp.panel.signInAppNeededTools", { count: toolCount }) : t("mcp.panel.signInAppNeeded"),
@@ -92,8 +154,8 @@ export function useMcpRuns(tools: () => McpServerTools) {
 
   function settled(result: McpTestResult, config: McpServerConfig): SettledTest {
     if (result.error) {
-      const appNeeded = signInAppNeeded(result.error, config, result.toolCount);
-      if (appNeeded) return appNeeded;
+      const refused = signInRefused(result.error, config, result.toolCount);
+      if (refused) return refused;
       const address = mcpSignInAddress(result.error);
       return {
         status: "failed",
@@ -108,8 +170,8 @@ export function useMcpRuns(tools: () => McpServerTools) {
 
   function thrown(error: unknown, config: McpServerConfig): SettledTest {
     if (!(error instanceof Error)) return { status: "failed", error: t("mcp.panel.noAnswer"), kind: "other" };
-    const appNeeded = signInAppNeeded(error.message, config, 0);
-    if (appNeeded) return appNeeded;
+    const refused = signInRefused(error.message, config, 0);
+    if (refused) return refused;
     return {
       status: "failed",
       error: errorMessage(error, t("mcp.panel.noAnswer")),
@@ -154,6 +216,10 @@ export function asksForSignIn(test: McpTestState): boolean {
 
 export function asksForSignInApp(test: McpTestState | null | undefined): boolean {
   return test?.status === "failed" && test.kind === "sign-in-app";
+}
+
+export function endsWithoutSignIn(test: McpTestState | null | undefined): boolean {
+  return asksForSignInApp(test) || (test?.status === "failed" && test.kind === "known-apps-only");
 }
 
 export function takesKeyOnly(test: McpTestState | null | undefined): boolean {

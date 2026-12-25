@@ -8,6 +8,8 @@ const NAVIGATION_TIMED_OUT = "Navigation timed out.";
 const TAB_CLOSED = "Browser tab was closed during navigation.";
 const ERR_ABORTED = -3;
 const SUCCESSOR_TIMEOUT_MS = 10_000;
+export const NAVIGATION_TIMEOUT_MS = 10_000;
+const PAGE_LEAVE_TIMEOUT_MS = 3_000;
 
 class NavigationTimeoutError extends Error {
   constructor(
@@ -49,11 +51,30 @@ export type NavigationEnd = "load" | "ready";
 export function navigateAndWait(
   contents: WebContents,
   initiate: () => boolean | Promise<unknown>,
-  timeoutMs: number | null = 10_000,
+  timeoutMs: number | null = NAVIGATION_TIMEOUT_MS,
   committedPage: CommittedPageAtDeadline = "stop",
   end: NavigationEnd = "load",
 ): Effect.Effect<void, BrowserOperationError> {
   return watchNavigation(contents, initiate, timeoutMs, committedPage, end);
+}
+
+export function closeAfterPageLeaves(contents: WebContents): Effect.Effect<void> {
+  return Effect.callback<void>((resume) => {
+    if (contents.isDestroyed()) {
+      resume(Effect.void);
+      return;
+    }
+    const forceClose = setTimeout(() => {
+      if (!contents.isDestroyed()) contents.close();
+      resume(Effect.void);
+    }, PAGE_LEAVE_TIMEOUT_MS);
+    contents.on("will-prevent-unload", (event) => event.preventDefault());
+    contents.once("destroyed", () => {
+      clearTimeout(forceClose);
+      resume(Effect.void);
+    });
+    contents.close({ waitForBeforeUnload: true });
+  });
 }
 
 export function waitForLoading(
@@ -65,6 +86,46 @@ export function waitForLoading(
     contents.isLoading()
       ? watchNavigation(contents, undefined, timeoutMs, documentCommitted ? "keep" : "stop", "load", documentCommitted)
       : Effect.void,
+  );
+}
+
+export function opensNewDocument(
+  contents: WebContents,
+  navigation: Effect.Effect<void, BrowserOperationError>,
+): Effect.Effect<boolean, BrowserOperationError> {
+  return Effect.suspend(() => {
+    let opened = false;
+    const didNavigate = () => {
+      opened = true;
+    };
+    contents.on("did-navigate", didNavigate);
+    return navigation.pipe(
+      Effect.map(() => opened),
+      Effect.ensuring(Effect.sync(() => contents.off("did-navigate", didNavigate))),
+    );
+  });
+}
+
+export function waitForPageLoad(contents: WebContents, timeoutMs: number): Effect.Effect<void> {
+  return Effect.suspend(() =>
+    contents.isDestroyed() || !contents.isLoading()
+      ? Effect.void
+      : Effect.callback<void>((resume) => {
+          const timer = setTimeout(() => done(), timeoutMs);
+          timer.unref();
+          const cleanup = () => {
+            clearTimeout(timer);
+            contents.off("did-stop-loading", done);
+            contents.off("destroyed", done);
+          };
+          const done = () => {
+            cleanup();
+            resume(Effect.void);
+          };
+          contents.on("did-stop-loading", done);
+          contents.once("destroyed", done);
+          return Effect.sync(cleanup);
+        }),
   );
 }
 

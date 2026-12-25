@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "Dónde se ejecuta la app",
+  "server.mcp.placeLocal": "En el ordenador de este servidor",
+  "server.mcp.placeLocalHint": "Usa una dirección local. Otros ordenadores no pueden conectarse.",
+  "server.mcp.placeRemote": "En otro ordenador o en la nube",
   "server.mcp.relayHint": "Las solicitudes y respuestas pasan por OpenBot. OpenBot no las almacena.",
   "server.connection.planEnded": "El plan de {name} terminó",
   "server.connection.wakeFailed": "No se pudo iniciar {name}",
@@ -517,6 +521,8 @@ export const messages = {
     "Elige los agentes que pueden usar los miembros. Un miembro tiene el acceso más alto de Todos y de sus roles. Los propietarios y administradores pueden usar todos los agentes.",
   "server.settings.remoteOnline": "El host está en línea. Su propietario controla la publicación.",
   "server.settings.remoteOffline": "El host está sin conexión. Su propietario controla la publicación.",
+  "server.settings.thisComputerPublication":
+    "OpenBot publica los servidores de este equipo mientras tienes la sesión iniciada.",
   "server.settings.reachable": "Accesible en línea. Solo las personas invitadas pueden iniciar sesión.",
   "server.settings.notReachable": "No accesible en línea. Los miembros y las invitaciones existentes se conservan.",
   "server.settings.notPublished": "No accesible en línea.",
@@ -661,6 +667,18 @@ export const messages = {
     one: "Este servidor tiene el máximo de {count} miembro. Elimina a un miembro para invitar a otra persona.",
     other: "Este servidor tiene el máximo de {count} miembros. Elimina a un miembro para invitar a otra persona.",
   },
+  "server.invite.planFull": {
+    one: "El plan de este servidor permite {count} miembro, incluido el propietario. Para invitar a más personas, cambia el plan en Facturación.",
+    other:
+      "El plan de este servidor permite {count} miembros, incluido el propietario. Para invitar a más personas, cambia el plan en Facturación.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "El plan de este servidor permite {count} miembro, incluido el propietario. Para invitar a más personas, pide al propietario que cambie el plan.",
+    other:
+      "El plan de este servidor permite {count} miembros, incluido el propietario. Para invitar a más personas, pide al propietario que cambie el plan.",
+  },
+  "server.invite.planFullLicense":
+    "Tu licencia no tiene usuarios libres, así que una persona nueva también añade 1 usuario a tu licencia.",
   "server.invite.qrLabel": "Código QR de invitación",
   "server.invite.qrDescription": "Escanea este código en OpenBot Mobile para unirte a este servidor.",
   "server.invite.accepted": "Invitación aceptada",
@@ -840,6 +858,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "una transferencia de archivos",
   "server.update.reason.browserControl": "control del navegador por un agente",
   "server.update.reason.updateOperation": "otro paso de actualización",
+  "server.update.reason.temporarySpace": "espacio libre para archivos temporales en el servidor",
   "server.update.reason.initialization": "el inicio de OpenBot",
   "server.update.reason.openQuestion": "una respuesta a la pregunta de un agente",
   "server.update.reason.other": "otro trabajo",

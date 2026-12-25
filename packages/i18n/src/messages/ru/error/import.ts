@@ -59,6 +59,7 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "Все имена файлов в экспорте — полные пути на компьютере, поэтому ничего нельзя импортировать. Создайте экспорт заново с помощью агента экспорта OpenBot.",
+  "error.import.transferChannelThreadsLeftOut": "Ветки канала {name} не переносятся, только его основной чат.",
   "error.import.transferFoldersLeftOut":
     "Папки вроде node_modules, .venv и .git не входят в файлы рабочих пространств.",
   "error.import.empty": "Экспорт ничего не содержит.",
@@ -88,9 +89,15 @@ export const messages = {
   "error.import.transferSettingsInvalid": "Настройки приложения в файле некорректны, поэтому они не импортированы.",
   "error.import.transferModelMissing":
     "{name}: модель «{model}» здесь пока недоступна, поэтому агент использует модель по умолчанию. Выберите модель снова, когда её провайдер будет готов.",
+  "error.import.transferModelWaits":
+    "{name}: агент сохраняет модель «{model}». Чтобы использовать агента, подключите {provider}.",
   "error.import.transferSettingSkipped": "{name}: не импортировано. {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: модель «{model}» регулярной задачи «{routine}» здесь пока недоступна, поэтому задача использует модель агента.",
   "error.import.transferRunsSkipped": "{name}: история запусков регулярной задачи «{routine}» не импортирована.",
   "error.import.transferSharedSkillsSkipped": "Не удалось прочитать общие навыки, поэтому их нет в файле.",
+  "error.import.transferThreadModelMissing":
+    "{name}: модель «{model}» ветки «{thread}» здесь пока недоступна, поэтому ветка использует модель агента.",
   "error.import.transferSharedSkillsNotAdded": "Не удалось добавить на этот сервер общие навыки из файла.",
   "error.import.transferMemberPreferencesSkipped": {
     one: "Не удалось сохранить выбор {count} участника.",
@@ -135,4 +142,10 @@ export const messages = {
     "Некоторые части файла не удалось импортировать. Остальные части уже на этом сервере, поэтому не импортируйте файл повторно.",
   "error.import.transferStalled":
     "Загрузка остановилась, потому что сервер не ответил. Проверьте подключение и повторите попытку.",
+  "error.import.transferDiskFull":
+    "На диске сервера недостаточно свободного места для файла переноса. Освободите место на сервере и повторите попытку.",
+  "error.import.transferQuotaReached":
+    "Сервер достиг лимита хранилища и не может сохранить файл переноса. Освободите место на сервере и повторите попытку.",
+  "error.import.transferStillPreparing":
+    "Сервер ещё готовит файл. Подождите несколько минут и повторите попытку с теми же параметрами.",
 } as const satisfies PartialTranslation<typeof source>;

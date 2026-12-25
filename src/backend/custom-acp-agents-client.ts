@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
   agentProviderName,
+  agentSkillFolders,
   CUSTOM_AGENT_DEFAULT_MODEL,
   customAgentIdOfModel,
 } from "@openbot/contracts/agent-providers";
@@ -23,6 +24,7 @@ import {
   AgentProcessExitError,
   CUSTOM_ACP_CONTEXT_COMPACTION,
   type DiagnosticOrigin,
+  type ModelResponseSignal,
   ProviderExitedBeforeStartError,
   ProviderStoppedError,
 } from "./agent-client";
@@ -46,6 +48,7 @@ import {
 } from "./protocol";
 import { ProviderClientOperationError, toProviderClientOperationError } from "./provider-client-effects";
 import type { ProviderHistoryConsumer, ProviderHistoryFragment, ProviderHistoryRequest } from "./provider-history";
+import { WindowsBlockedStartError } from "./windows-file-block";
 
 const { sync: customStep } = causeHelpers(ProviderClientOperationError);
 
@@ -339,6 +342,11 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly quietAnswerMarker = (externalThreadId: string): boolean =>
     this.#flavorOf(sessionAgent(externalThreadId))?.quietAnswerMarker === true;
 
+  readonly modelResponseSignal = (externalThreadId: string): ModelResponseSignal | undefined => {
+    const held = this.#sessions.get(externalThreadId);
+    return held?.child.modelResponseSignal?.(held.sessionId);
+  };
+
   readonly imageInput = (externalThreadId: string): boolean => {
     const held = this.#sessions.get(externalThreadId);
     return held?.child.imageInput?.(held.sessionId) === true;
@@ -367,6 +375,28 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
 
   readonly openCodeExecute = (model: string): boolean =>
     this.#flavorOf(customAgentIdOfModel(model))?.openCodeExecute === true;
+
+  readonly skillFolders = (model: string): readonly string[] =>
+    agentSkillFolders({ provider: this.provider, model }, this.#source());
+
+  #sessionChild(agentId: string, cwd: string): Effect.Effect<AgentClient, ProviderClientOperationError> {
+    return this.#child(agentId, cwd).pipe(
+      toProviderClientOperationError,
+      Effect.mapError((failure) => this.#notReadyFailure(agentId, failure)),
+    );
+  }
+
+  #notReadyFailure(agentId: string, failure: ProviderClientOperationError): ProviderClientOperationError {
+    const config = this.#source().find((candidate) => candidate.id === agentId);
+    if (!config || !customAgentFlavor(config.command).notReadyAtStart?.(failure.cause)) return failure;
+    logger.warn("A custom ACP agent was not ready for a message.", {
+      agentId,
+      reason: this.#redact(String(failure.cause)),
+    });
+    return new ProviderClientOperationError({
+      cause: new Error(sourceText("error.provider.acpNotReadyBeforeStart", { provider: config.name })),
+    });
+  }
 
   #flavorOf(agentId: string | null): AcpFlavor | undefined {
     const config = agentId ? this.#source().find((candidate) => candidate.id === agentId) : undefined;
@@ -482,7 +512,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
           const agentId = yield* customStep(() => this.#modelAgent(params));
           const cwd = yield* customStep(() => requiredCwd(params));
           this.#sessionKeys.add(childKey(agentId, cwd));
-          const child = yield* this.#child(agentId, cwd).pipe(toProviderClientOperationError);
+          const child = yield* this.#sessionChild(agentId, cwd);
           const response = yield* child
             .request(method, forChild(params, null), decodeRecordResponse, timeoutMs)
             .pipe(toProviderClientOperationError);
@@ -501,7 +531,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
           const agentId = yield* customStep(() => this.#routedAgent(params));
           const cwd = yield* customStep(() => requiredCwd(params));
           this.#sessionKeys.add(childKey(agentId, cwd));
-          const child = yield* this.#child(agentId, cwd).pipe(toProviderClientOperationError);
+          const child = yield* this.#sessionChild(agentId, cwd);
           const held = { child, sessionId: ownSessionId(threadId, agentId, cwd) };
           this.#sessions.set(threadId, held);
           return yield* child.request(method, forChild(params, held.sessionId), decodeRecordResponse, timeoutMs).pipe(
@@ -779,7 +809,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   }
 
   #redactError<E>(error: E): E | Error {
-    if (!(error instanceof Error)) return error;
+    if (!(error instanceof Error) || error instanceof WindowsBlockedStartError) return error;
     const message = this.#redact(error.message);
     return message === error.message ? error : new Error(message);
   }

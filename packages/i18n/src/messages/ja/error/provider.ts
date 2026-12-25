@@ -20,6 +20,8 @@ export const messages = {
   "error.provider.acpServerLostEnded": "{provider} の接続が切れたため、OpenBot がそのプロセスを終了しました。",
   "error.provider.acpModelLimited":
     "{provider} は現在このモデルを実行できません。しばらくしてからもう一度試すか、別のモデルを選んでください。",
+  "error.provider.acpProviderFailed":
+    "{provider} 側でエラーが発生したため、返信が止まりました。メッセージをもう一度送信するか、別のモデルを選んでください。",
   "error.provider.acpStopUnfinished":
     "{provider} が停止したターンを終えなかったため、OpenBot がそのプロセスを終了しました。",
   "error.provider.acpSettingsTimedOut":
@@ -120,10 +122,14 @@ export const messages = {
     "別のプログラムがランタイムのファイルを開いているため、インストールできませんでした。そのプログラムを閉じてから、もう一度お試しください。",
   "error.provider.runtimeInstallFailed":
     "ダウンロードは完了しましたが、OpenBot はファイルをインストールできませんでした。ウイルス対策ソフトや別のプログラムがファイルをブロックしている可能性があります。もう一度お試しください。",
+  "error.provider.runtimeFilesNotInstalled":
+    "ダウンロードは完了しましたが、OpenBot はこのコンピューターにファイルをインストールできませんでした。もう一度お試しください。エラーが続く場合は、OpenBot に問題を報告してください。",
   "error.provider.runtimeSetupFailed": "OpenBot はセットアップを完了できませんでした。もう一度お試しください。",
   "error.provider.metadataHttp": "ランタイムのメタデータのダウンロードが HTTP {status} で失敗しました。",
   "error.provider.metadataIntegrity": "ランタイムのメタデータが整合性チェックに失敗しました。",
   "error.provider.diskSpace": "このプロバイダーに必要な空きディスク容量が足りません。",
+  "error.provider.storageLimit":
+    "OpenBot はこのコンピューターでのストレージ上限に達しました。空き容量を増やしてから、もう一度お試しください。",
   "error.provider.unexpectedVersion": "プロバイダーのランタイムが予期しないバージョンを返しました。",
   "error.provider.metadataNoData": "ランタイムのメタデータのダウンロードでデータが返されませんでした。",
   "error.provider.metadataTooLarge": "ランタイムのメタデータが大きすぎます。",
@@ -215,6 +221,8 @@ export const messages = {
     "{provider} が時間内に応答しませんでした。コンピューターの負荷が高い可能性があります。プロバイダーを更新して再試行してください。",
   "error.provider.stoppedBeforeStart":
     "このメッセージが始まる前に {provider} が停止しました。メッセージをもう一度送信してください。",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider} の準備ができていなかったため、このメッセージは始まりませんでした。少し待ってから、メッセージをもう一度送信してください。",
   "error.provider.taskStartFailed":
     "{provider} がこのタスクを開始できませんでした。もう一度試すか、プロバイダーで {provider} を再起動してください。",
   "error.provider.taskTurnEnded": "{provider} はこのタスクを終える前に停止しました。もう一度お試しください。",
@@ -294,6 +302,8 @@ export const messages = {
     "エンドポイント「{provider}」には API キーが必要です。サーバー設定 → プロバイダーでキーを追加してから、もう一度お試しください。",
   "error.provider.customEndpointEffortRefused":
     "エンドポイント「{provider}」がこのモデルの推論の強さを拒否しました。サーバー設定 → プロバイダーで「{provider}」を編集してください。推論の強さでは、このモデルが受け付ける強さだけを残すか、推論なしを選んでください。そのあと、もう一度お試しください。",
+  "error.provider.customEndpointEffortNeeded":
+    "このモデルには、次のいずれかの推論の強さが必要です：{levels}。サーバー設定 → プロバイダーで「{provider}」を編集してください。推論の強さでは、これらの強さだけを選んでください。そのあと、もう一度お試しください。",
   "error.provider.customEndpointNotFound":
     "OpenBot がエンドポイント「{provider}」のアドレス {host} を見つけられません。サーバー設定 → プロバイダーでベース URL を確認してください。アドレスが正しい場合は、OpenBot を実行しているコンピューターのネットワーク接続を確認してください。そのあと、もう一度お試しください。\n{detail}",
   "error.provider.customEndpointRefused":
@@ -312,6 +322,8 @@ export const messages = {
     "OpenCode は OpenBot に保存したキーを使いませんでした。OpenCode が自身で保持している別の OpenCode Go キーを使い、OpenCode Go がそのキーを拒否しました。そのキーを削除するには、エージェントを実行しているコンピューターのターミナルで `opencode auth logout opencode-go` を実行し、そのキーを選んでください。その後、もう一度お試しください。",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go がリクエストを拒否しました。新しい API キーでは解決しません。OpenCode Go のプランが有効でないか、OpenCode Go がお使いのネットワークをブロックしている可能性があります。一部のサービスは VPN、プロキシ、または一部の国をブロックします。OpenCode Console でプランが有効か確認するか、VPN をオフにしてから、もう一度お試しください。別のモデルを選ぶこともできます。",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go がリクエストを拒否しました。OpenCode Console でプランと API キーを確認するか、別のモデルを選んでください。\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode のローカルサービスが失敗したため、このターンを完了できませんでした。もう一度お試しください。エラーが続く場合は、設定で OpenCode を再接続してください。",
   "error.provider.opencodeStorageFailure":
@@ -324,6 +336,10 @@ export const messages = {
     "OpenCode は、実行中のコンピューター上にある自身のローカルサービスに接続できません。ファイアウォール、セキュリティアプリ、プロキシや VPN のアプリがブロックしている可能性があります。そのアプリで OpenCode を許可してから、もう一度お試しください。",
   "error.provider.opencodeRateLimited":
     "モデルプロバイダーがレート制限のためリクエストを拒否しました。数分待つか別のモデルを選んでから、もう一度お試しください。\n{detail}",
+  "error.provider.opencodeRateLimitedMinutes":
+    "モデルプロバイダーがレート制限のためリクエストを拒否しました。約 {minutes} 分後にリクエストを再び受け付けます。待つか別のモデルを選んでから、もう一度お試しください。\n{detail}",
+  "error.provider.opencodeRateLimitedHours":
+    "モデルプロバイダーがレート制限のためリクエストを拒否しました。約 {hours} 時間後にリクエストを再び受け付けます。待つか別のモデルを選んでから、もう一度お試しください。\n{detail}",
   "error.provider.opencodeBilling":
     "モデルプロバイダーがアカウントの請求の問題のためリクエストを拒否しました。待っても解決しません。プロバイダーのアカウントに支払い方法または残高を追加するか、別のモデルを選んでください。\n{detail}",
   "error.provider.opencodeInvalidUpload":
@@ -340,6 +356,14 @@ export const messages = {
     "モデルプロバイダーのプランでは 1 分あたり {limit} トークンまでしか受け付けません。このメッセージにはエージェントの指示とツールも含まれるため、{requested} トークンが必要です。待っても、メッセージを短くしても解決しません。別のモデルを選ぶか、プロバイダーのアカウントでより大きなプランを選んでください。",
   "error.provider.opencodeFreeLimit":
     "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有されます。続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
+  "error.provider.opencodeFreeLimitResetMinutes": {
+    other:
+      "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有され、アカウントには紐づいていません。約 {count} 分後にリセットされます。今すぐ続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
+  },
+  "error.provider.opencodeFreeLimitResetHours": {
+    other:
+      "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有され、アカウントには紐づいていません。約 {count} 時間後にリセットされます。今すぐ続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
+  },
   "error.provider.opencodeProviderFailed":
     "モデルプロバイダー側で障害が発生しました。お使いの接続は原因ではありません。後でもう一度試すか、別のモデルを選んでください。\n{detail}",
   "error.provider.opencodeModelUnavailable":
@@ -368,22 +392,36 @@ export const messages = {
     "モデルのプロバイダーが安全ルールによりこのメッセージをブロックしました。別の言葉でもう一度リクエストを送ってください。次のメッセージもブロックされる場合は、新しいチャットを始めるか、別のモデルを選んでください。",
   "error.provider.opencodeNetwork":
     "OpenCode がモデルプロバイダーに接続できませんでした。OpenBot を実行しているコンピューターのネットワーク接続を確認してから、もう一度お試しください。\n{detail}",
+  "error.provider.opencodeConnectionClosed":
+    "モデルのプロバイダーが応答する前に接続を閉じました。これはとても長いチャットで起きやすくなります。数分待ってから、メッセージをもう一度送信してください。再び失敗する場合は、新しいチャットを始めるか、エージェント設定でバックアップモデルを追加してください。\n{detail}",
   "error.provider.codexStateBusy":
     "ChatGPT は前回の起動後、まだローカル履歴を準備しています。数分待ってから、もう一度お試しください。",
   "error.provider.codexWorkspaceMissing":
     "{provider} は選択したワークスペースを受け付けませんでした。もう一度サインインして、個人アカウントか別のワークスペースを選んでください。",
   "error.provider.codexThreadInUse":
     "別の Codex アプリ (Codex デスクトップアプリ、Codex CLI、IDE 拡張機能など) がこのチャットを開いています。Codex のチャットに書き込めるアプリは一度に 1 つだけです。そのアプリでチャットを閉じてから、メッセージをもう一度送信してください。",
+  "error.provider.codexHistoryBusy":
+    "Codex がチャット履歴の保存で忙しかったため、このメッセージは開始されませんでした。少し待ってから、メッセージをもう一度送信してください。頻繁に起きる場合は、同時に動かす Codex エージェントを減らしてください。",
+  "error.provider.codexManagedPolicyRefused":
+    "組織の Codex ポリシーでは、このエージェントが使うアクセスが許可されていません。管理者にポリシーの変更を依頼するか、このエージェントに別のプロバイダーを選んでください。",
   "error.provider.realtimeLimitZero":
     "OpenBot のリアルタイム CPU 制限が 0 のため、Linux がプロバイダーを停止しました。この制限はシステムから来ています。rtkit をインストールして起動し (`rtkit-daemon`)、`systemctl --user restart xdg-desktop-portal` を実行してから OpenBot を再起動してください。rtkit がない間は、xdg-desktop-portal を再起動するだけでは解決しません。",
   "error.provider.cpuUnsupported":
     "このコンピューターのプロセッサーでは、このプロバイダーを実行できません。別のプロバイダーを使用してください。",
+  "error.provider.programNotAllowed":
+    "このコンピューターでは、OpenBot がデータフォルダーからプログラムを起動することが許可されていません。このコンピューターの管理者に許可を依頼してください。",
+  "error.provider.programRefused":
+    "このコンピューターのオペレーティングシステムでは、このプロバイダーを起動できません。別のプロバイダーを使用してください。",
+  "error.provider.programRefusedUpdate":
+    "このコンピューターのオペレーティングシステムでは、{provider} の新しいバージョンを起動できません。OpenBot は現在のバージョンを引き続き使います。",
   "error.provider.largeMemoryPages":
     "この Linux カーネルは 4 KiB より大きいメモリーページを使用しているため、このプロバイダーを実行できません（Raspberry Pi 5 や Asahi Linux など）。4 KiB ページのカーネルか、別のプロバイダーを使用してください。",
   "error.provider.ipv6Missing":
     "このプロバイダーには IPv6 が必要ですが、このコンピューターでは IPv6 がオフになっています。IPv6 をオンにしてから、もう一度お試しください。WSL では、.wslconfig から ipv6.disable=1 を削除し、wsl --shutdown を実行してください。",
   "error.provider.windowsBlocked":
     "スマート アプリ コントロールなどの Windows のセキュリティ設定により、このプロバイダーを起動できませんでした。別のプロバイダーを使ってください。",
+  "error.provider.windowsBlockedStart":
+    "OpenBot を実行しているコンピューターの Windows またはセキュリティ プログラム（スマート アプリ コントロールやウイルス対策ソフトなど）が、{provider} の起動を妨げた可能性があります。もう一度試してください。それでも失敗する場合は、別のプロバイダーを使ってください。",
   "error.provider.windowsBlockedUpdate":
     "Windows またはこのコンピューターのセキュリティ プログラム（スマート アプリ コントロールやウイルス対策ソフトなど）が、{provider} の新しいバージョンのファイルをブロックしました。OpenBot は現在のバージョンを引き続き使います。",
   "error.provider.opencodeDatabaseNewer":
@@ -517,6 +555,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi はダウンロードされていません。続けるには OpenBot でダウンロードしてください。",
   "error.provider.kimiOutdated": "Kimi CLI {version} は古すぎます。OpenBot には 1.52.0 以降が必要です。",
   "error.provider.kimiNotStarted": "Kimi を起動できませんでした。ターミナルで `kimi --version` を実行してください。",
+  "error.provider.kimiNeedsGit":
+    "Kimi には Git for Windows が必要なため、起動しませんでした。OpenBot を実行しているコンピューターに gitforwindows.org から Git for Windows をインストールしてから、もう一度お試しください。",
   "error.provider.kimiVersionUnreadable": "Kimi CLI のバージョンを読み取れません。",
   "error.provider.kimiSignIn": "Kimi を使うには Kimi Code でサインインしてください。",
   "error.provider.kimiAccessDenied":
@@ -572,14 +612,22 @@ export const messages = {
     "Anthropic API キーに API クレジットがありません。Claude のプランは API キーでのリクエストには使われません。Anthropic Console でクレジットを追加するか、設定で Claude にサインインして、エージェントのモデルメニューで Claude アカウントを選択してください。",
   "error.provider.claudeAccountNoCredit":
     "Claude アカウントのクレジット残高が不足しています。高速モードなど一部のリクエストは、Claude のプランに使用量が残っていても使用クレジットを使います。Claude アカウントで使用クレジットを追加するか、エージェントのモデルメニューで別のモデルを選択してください。",
+  "error.provider.claudeSpendLimitReached":
+    "Claude の組織があなたの Claude アカウントに利用額の上限を設定しており、その上限に達しました。Claude の組織の管理者に上限を引き上げるよう依頼してください。今すぐ続けるには、エージェントのモデルメニューで別のプロバイダーまたは別の Claude アカウントのモデルを選択できます。",
   "error.provider.claudeEnvTokenRefused":
     "Claude は CLAUDE_CODE_OAUTH_TOKEN のサインイントークンを拒否しました。サインインし直してもこのトークンは置き換わりません。OpenBot を実行しているコンピューターの環境または Claude Code の設定で変数を削除するか置き換え、OpenBot を再起動してください。",
   "error.provider.claudeEnvTokenRefusedSetting":
     "Claude は、Claude 設定の「環境」セクションにある CLAUDE_CODE_OAUTH_TOKEN のサインイントークンを拒否しました。サインインし直してもこのトークンは置き換わりません。そこで変数を削除するか置き換え、メッセージをもう一度送信してください。",
+  "error.provider.codexWorkspaceNoCredit":
+    "ChatGPT ワークスペースのクレジットがなくなりました。これは OpenBot のクレジットではなく、ChatGPT のクレジットです。ChatGPT アカウントでワークスペースにクレジットを追加するか、エージェントのモデルメニューで別のモデルを選択してください。",
+  "error.provider.codexWorkspaceMemberNoCredit":
+    "ChatGPT ワークスペースのクレジットがなくなりました。これは OpenBot のクレジットではなく、ChatGPT のクレジットです。ChatGPT ワークスペースのオーナーにクレジットの追加を依頼するか、エージェントのモデルメニューで別のモデルを選択してください。",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code は Claude プランの代わりに、無効な Anthropic API キーを使っています。Claude Code の設定または環境変数からキーを削除し、OpenBot を再起動してください。",
   "error.provider.claudeCustomEndpointBilling":
     "Claude Code は Anthropic ではなく {host} にリクエストを送っています。Claude Code の設定または環境変数でこの API アドレスが指定されています。{host} はアカウント残高のためにリクエストを拒否しました。Claude のプランの問題ではありません。{host} のアカウントに残高を追加するか、エージェントのモデルメニューで別のモデルを選択してください。\n{detail}",
+  "error.provider.claudeCustomEndpointAccountBilling":
+    "このエージェントの Claude アカウントは {host} を使っており、{host} が残高のためにリクエストを拒否しました。そちらに残高を追加するか、モデルメニューで別の Claude アカウントを選択してください。アカウントはプロバイダー > Claude で追加できます。\n{detail}",
   "error.provider.claudeServiceBlocked":
     "Claude のサービスがこのリクエストをブロックしました。通常は Claude 側の一時的な問題で、アカウントの問題ではありません。数分後にもう一度メッセージを送信してください。",
   "error.provider.foreignReasoning":
@@ -677,6 +725,10 @@ export const messages = {
   "error.provider.acpSignInFailedReason": "サインインが完了しませんでした: {reason}",
   "error.provider.acpSignInNetwork":
     "サインインでプロバイダーのサーバーに接続できませんでした。OpenBot を実行しているコンピューターのネットワーク接続と DNS 設定を確認してから、もう一度お試しください。",
+  "error.provider.cursorBrowserOpenFailed":
+    "Cursor はブラウザーでサインインページを開けませんでした。「コードでログイン」を選んで OpenBot からページを開くか、Cursor の API キーで接続してください。",
+  "error.provider.cursorSignInUnfinished":
+    "Cursor のサインインが完了しませんでした。もう一度お試しください。再び失敗する場合は、VPN やウイルス対策ソフトがこのコンピューターで Cursor をブロックしていないか確認してください。",
   "error.provider.acpSignOutFailed": "サインアウトが完了しませんでした。",
   "error.provider.acpSignOutFailedReason": "サインアウトが完了しませんでした: {reason}",
   "error.provider.acpSignInMethodMissing":
@@ -692,6 +744,8 @@ export const messages = {
     "Gemini がこのアカウントの設定ファイルを開けないため、サインインできません。このアカウントを削除してから、もう一度追加してください。",
   "error.provider.geminiSettingsUnreadable":
     "Gemini がこのコンピューターで設定ファイルを開けないため、サインインできません。Gemini を使うほかのアプリを終了してから、OpenBot を終了してもう一度開いてください。",
+  "error.provider.geminiAccountDisabled":
+    "Google がこの Google アカウントでの Gemini の利用を停止しました。停止の対象はアカウントで、メッセージではありません。別のプロバイダーのモデルを選ぶか、アカウントの再有効化を Google に依頼してください: {link}",
   "error.provider.geminiVerificationRequired":
     "Gemini が応答するには、Google でアカウントの確認が必要です。ブラウザーで Google アカウントを確認してから、もう一度メッセージを送信してください。",
   "error.provider.geminiSignInVerifyAccount":
@@ -739,6 +793,8 @@ export const messages = {
   "error.provider.customAgentProtocolVersion":
     "このエージェントは ACP バージョン {version} を使用しています。OpenBot はバージョン 1 を使用します。",
   "error.provider.customAgentCheckFailed": "エージェントは ACP エージェントとして応答しませんでした。",
+  "error.provider.customAgentRequestRefused":
+    "{agent} は OpenBot からのセッション要求を受け付けませんでした。{agent} を更新するか、カスタムエージェントでコマンドを変更してください。",
   "error.provider.customAgentRemoveBusy":
     "このカスタムエージェントを削除する前に、実行中のターンとキューが終わるまでお待ちください。",
   "error.provider.customAgentNone": "保存されたカスタムエージェントはありません。",
@@ -752,6 +808,10 @@ export const messages = {
     "このカスタムエージェントは保存されていません。一覧を更新して、もう一度お試しください。",
   "error.provider.customAgentWorkspaceOnly":
     "{reason}。「ワークスペースのみ」がこれをブロックしています。「フルアクセス」をお試しください。",
+  "error.provider.qoderSessionFolder":
+    "「ワークスペースのみ」の設定で、Qoder はこのチャットを保存できませんでした。「エージェントの設定」>「フォルダー」>「フォルダーを追加…」で、「~/{home}/projects/{folder}」だけを選択または入力してください。Qoder を信頼する場合に限り「フルアクセス」をお試しください。",
+  "error.provider.qoderSessionBlocked":
+    "「ワークスペースのみ」の設定で、Qoder はこのチャットを保存できませんでした。「エージェントの設定」>「フォルダー」>「フォルダーを追加…」で、「~/{home}/projects」にあるこのプロジェクトのフォルダーだけを選択または入力してください。Qoder を信頼する場合に限り「フルアクセス」をお試しください。",
   "error.provider.customAgentModelsNotListed": "{agent} がモデルを一覧表示しませんでした。{reason}",
   "error.provider.customAgentTooMany": "保存できるカスタムエージェントは最大 {count} 個です。",
   "error.provider.customAgentEnvValueMissing": "{name} の値を入力してください。",
@@ -815,6 +875,8 @@ export const messages = {
     "ほかのアカウントはプールから外れているか、使用量の上限に達しています。「サーバーの設定 > プロバイダー」でもう一度サインインするか、アカウントをプールに戻してください。",
   "error.provider.poolNoneReady":
     "プールに使用できるほかのアカウントがありません。「サーバーの設定 > プロバイダー」でもう一度サインインするか、アカウントを確認してください。",
+  "error.provider.workflowChatClaudeKey":
+    "Claude のサインインの有効期限が切れました。もう一度サインインするか、APIキーを使ってください。APIキーを使うには、「サーバーの設定 > プロバイダー」で、サインアウトした Claude アカウントの「切断」を選びます。その後、このアカウントのすべてのエージェントがキーを使います。",
   "error.provider.sessionSettingUnavailable": "この設定は現在のプロバイダーセッションでは利用できません。",
   "error.provider.sessionSettingInvalid": "この値はこの設定では利用できません。",
   "error.provider.sessionSettingsBusy": "セッションの設定を変更する前に、現在のターンが終わるまでお待ちください。",
@@ -837,6 +899,10 @@ export const messages = {
     "{provider} はこのチャットの最新の状態を読み込めませんでした。もう一度メッセージを送信してください。",
   "error.provider.acpModelNotOffered":
     "{provider} は現在 {model} を提供していません。このエージェントに別のモデルを選んでから、もう一度お試しください。",
+  "error.provider.acpModelNotFound":
+    "{provider} でモデル {model} が見つかりませんでした。このエージェントに別のモデルを選んでから、メッセージをもう一度送信してください。\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} でこのエージェントのモデルが見つかりませんでした。このエージェントに別のモデルを選んでから、メッセージをもう一度送信してください。\n{detail}",
   "error.provider.piStopped": "Pi が実行されていません。Pi を接続してもう一度お試しください。",
   "error.provider.piStartTimeout":
     "{provider} の起動に時間がかかりすぎました。{provider} を再起動してもう一度お試しください。",
@@ -849,12 +915,16 @@ export const messages = {
     "「ワークスペースのみ」が Pi の使うファイルをブロックしたため、Pi は停止しました。「フルアクセス」をお試しください。",
   "error.provider.piThreadStopped":
     "Pi がこのターンを終える前に予期せず停止しました。続けるにはメッセージを送信してください。",
+  "error.provider.piSummaryRefused":
+    "モデルがこのチャットを要約できなかったため、チャットは変更されていません。エージェントの設定で別のモデルを選ぶか、新しいチャットを始めてください。",
   "error.provider.piModelInvalid": "プロバイダーを含む Pi のモデルを選択してください。",
   "error.provider.piNetwork":
     "OpenBot がモデルプロバイダーに接続できませんでした。OpenBot を実行しているコンピューターのネットワーク接続を確認してから、もう一度お試しください。\n{detail}",
   "error.provider.piToolInvalid": "ツールが無効な結果を返しました。",
   "error.provider.piSignIn":
     "ホストコンピューターの Pi で /login を使用してください。サインインが完了したら Pi を閉じてください。",
+  "error.provider.piSetup":
+    "Pi にはまだモデルがありません。「プロバイダー」（サーバーでは「サーバーの設定 > プロバイダー」）で「カスタムプロバイダー」を開き、「追加」をクリックして、「実行環境」を Pi にしてください。サーバーでは、オーナーまたは管理者がデスクトップアプリか Web アプリでこれを行います。ホストコンピューターの Pi で /login を使うこともできます。サインインが完了したら Pi を閉じてください。",
   "error.provider.museBusy": "Muse Code のセッションはビジー状態です。",
   "error.provider.museStopped": "Muse Code クライアントが実行されていません。",
   "error.provider.museUnexpectedProvider": "Muse Code が予期しないモデルプロバイダーを返しました。",
@@ -870,6 +940,8 @@ export const messages = {
   "error.provider.museConnectionFailed":
     "Muse Code への接続に失敗しました。保存された履歴を復元するには、会話を再開してください。",
   "error.provider.museChatStopped": "この返信の途中で Muse Code が停止しました。メッセージをもう一度送信してください。",
+  "error.provider.museSessionInUse":
+    "Muse Code は以前の起動からこのチャットをまだ開いたままにしているため、今は続けられません。1 分待ってからメッセージをもう一度送信してください。それでも解決しない場合は、このエージェントを実行しているコンピューターで OpenBot を再起動してください。",
   "error.provider.museUnknownSession": "不明な Muse Code セッションです。",
   "error.provider.museInvalidToolResult": "OpenBot ツールの結果が無効です。",
   "error.provider.museMcpRequired": "Muse Code はセッションの MCP サーバーに対応している必要があります。",

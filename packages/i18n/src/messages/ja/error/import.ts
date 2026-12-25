@@ -54,6 +54,7 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "エクスポート内のすべてのファイル名がコンピューターの完全なパスのため、何もインポートできません。OpenBot のエクスポートエージェントでもう一度エクスポートしてください。",
+  "error.import.transferChannelThreadsLeftOut": "{name} のスレッドは移行されません。メインチャットだけが移行されます。",
   "error.import.transferFoldersLeftOut":
     "node_modules、.venv、.git などのフォルダーはワークスペースのファイルから除外されます。",
   "error.import.empty": "エクスポートが空です。",
@@ -84,9 +85,15 @@ export const messages = {
   "error.import.transferSettingsInvalid": "ファイル内のアプリ設定は無効なため、インポートされません。",
   "error.import.transferModelMissing":
     "{name}: モデル「{model}」はまだここで利用できないため、エージェントはデフォルトのモデルを使います。プロバイダーの準備ができたら、モデルを選択し直してください。",
+  "error.import.transferModelWaits":
+    "{name}: エージェントのモデルは「{model}」のままです。エージェントを使うには {provider} を接続してください。",
   "error.import.transferSettingSkipped": "{name} はインポートされません。{reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: ルーティン「{routine}」のモデル「{model}」はここではまだ利用できないため、エージェントのモデルを使用します。",
   "error.import.transferRunsSkipped": "{name}: ルーティン「{routine}」の実行履歴はインポートされません。",
   "error.import.transferSharedSkillsSkipped": "共有スキルを読み込めなかったため、ファイルに含まれていません。",
+  "error.import.transferThreadModelMissing":
+    "{name}: スレッド「{thread}」のモデル「{model}」はここではまだ利用できないため、エージェントのモデルを使用します。",
   "error.import.transferSharedSkillsNotAdded": "ファイル内の共有スキルをこのサーバーに追加できませんでした。",
   "error.import.transferMemberPreferencesSkipped": {
     other: "{count} 人のメンバーの選択を保存できませんでした。",
@@ -127,4 +134,10 @@ export const messages = {
     "ファイルの一部をインポートできませんでした。ほかの部分はこのサーバーにあるため、ファイルを再度インポートしないでください。",
   "error.import.transferStalled":
     "サーバーが応答しなかったため、アップロードが止まりました。接続を確認してから、もう一度お試しください。",
+  "error.import.transferDiskFull":
+    "サーバーのディスクに、転送ファイル用の空き容量が足りません。サーバーの空き容量を増やしてから、もう一度お試しください。",
+  "error.import.transferQuotaReached":
+    "サーバーがストレージの上限に達したため、転送ファイルを保存できません。サーバーの空き容量を増やしてから、もう一度お試しください。",
+  "error.import.transferStillPreparing":
+    "サーバーはまだファイルを準備しています。数分待ってから、同じ選択内容でもう一度お試しください。",
 } as const satisfies PartialTranslation<typeof source>;

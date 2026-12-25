@@ -102,6 +102,11 @@ export const messages = {
   "conversation.threads.toSide": "פתיחה לצד הצ'אט",
   "conversation.threads.toChat": "פתיחה בצ'אט",
   "conversation.threads.archive": "העברה לארכיון",
+  "conversation.threads.archiveFinished.title": "העברת שרשורים שהסתיימו לארכיון",
+  "conversation.threads.archiveFinished.day": "ישנים מיום אחד",
+  "conversation.threads.archiveFinished.threeDays": "ישנים מ-3 ימים",
+  "conversation.threads.archiveFinished.week": "ישנים משבוע אחד",
+  "conversation.threads.archiveFinished.all": "כל אלה שהסתיימו",
   "conversation.threads.archiveCard.done": {
     one: "שרשור אחד הועבר לארכיון",
     two: "שני שרשורים הועברו לארכיון",
@@ -153,6 +158,7 @@ export const messages = {
   "conversation.sidePanel.pane.settings": "הגדרות הסוכן",
   "conversation.sidePanel.pane.question": "שאלת צד",
   "conversation.sidePanel.pane.subagent": "תת-סוכן",
+  "conversation.sidePanel.pane.teammate": "השרשור של חבר הצוות",
   "conversation.sideQuestion.emptyTitle": "שאלה על הצ'אט הזה",
   "conversation.sideQuestion.emptyBody":
     "{name} קורא את הצ'אט הזה כדי לענות. שום דבר מכאן לא חוזר אליו. השאלות והתשובות האלה זמניות, ו-OpenBot לא שומר אותן. כדי לשמור תשובה, יש לשאול את השאלה בשרשור.",
@@ -199,6 +205,7 @@ export const messages = {
   "conversation.voice.replyFailed": "הסוכן לא הצליח לענות. הצ׳אט מציג את הסיבה.",
   "conversation.voice.offline": "השרת לא מחובר. השיחה תמשיך כשהוא יתחבר שוב.",
   "conversation.speech.label": "{name} מקריא את התשובה",
+  "conversation.speech.preparing": "מכין את ההקראה…",
   "conversation.speech.stop": "הפסקת ההקראה",
   "conversation.panels.openWorkspaceFailed": "לא ניתן לפתוח את תיקיית סביבת העבודה",
   "conversation.panels.tryAgain": "יש לנסות שוב.",

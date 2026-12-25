@@ -352,6 +352,8 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.runtime.accountApiKeyNumbered": "API key {number}",
   "mobile.agent.runtime.accountApiKey": "API key",
   "mobile.agent.runtime.accountUnsupported": "This host cannot change the agent account from a remote device.",
+  "mobile.agent.record.model.agent": "Same as agent ({model}, {effort})",
+  "mobile.agent.record.model.own": "Another model",
   "mobile.agent.runtime.model": "Model",
   "mobile.agent.runtime.reasoning": "Reasoning",
   "mobile.agent.runtime.effort.none": "None",
@@ -386,7 +388,7 @@ export const messages = defineMessages("mobile.agent", {
   "mobile.agent.access.autoApproveLocked": "Turbo mode is on for this host, so every agent auto-approves.",
   "mobile.agent.access.workspaceNote": "The agent works in its workspace and the shared folder on the host.",
   "mobile.agent.access.askNote":
-    "The agent asks you before it uses an OpenBot tool or publishes a site, and when its provider asks for approval.",
+    "The agent asks you before sensitive actions, such as publishing a site, and when its provider asks for approval.",
   "mobile.agent.access.fullNote": "The agent acts without asking, except for questions it puts to you.",
   "mobile.agent.access.fullTitle": "Give this agent full access?",
   "mobile.agent.access.askTitle": "Let this agent work outside its workspace?",
@@ -413,7 +415,12 @@ export const messages = defineMessages("mobile.agent", {
     "When {model} reaches its usage limit before {name} starts to write, {name} asks you which model to use.",
   "mobile.agent.backupModels.introAutomatic":
     "When {model} reaches its usage limit or spending limit, {name} switches to the first available model in the order. {name} can also switch when {model} fails with a provider error.",
+  "mobile.agent.backupModels.introLowUsage":
+    "When {model} has {percent} or less of a usage limit left, {name} starts the next message on the first available model in the order. It goes back to {model} after the reset. {name} can also switch when {model} fails with a provider error.",
   "mobile.agent.backupModels.ask": "Ask before switching",
+  "mobile.agent.backupModels.switchAt": "Switch at",
+  "mobile.agent.backupModels.switchAtLimit": "At the limit",
+  "mobile.agent.backupModels.switchAtPercent": "{percent} left",
   "mobile.agent.backupModels.order": "Order",
   "mobile.agent.backupModels.empty": "No order set. {name} offers each available model.",
   "mobile.agent.backupModels.add": "Add backup model",
@@ -431,7 +438,7 @@ export const messages = defineMessages("mobile.agent", {
     "When a usage limit stops {name} after it starts to work, {name} continues the same work on the first available model in the order. It goes back to {model} when the limit ends, or 10 minutes after a provider error.",
   "mobile.agent.busyMessage.label": "While working",
   "mobile.agent.busyMessage.footer":
-    "What a message from you or another agent does when it arrives while the agent works. Queue keeps it until the turn ends. Steer gives it to the agent during the turn.",
+    "What a message from you or another agent does when it arrives while the agent works. Queue keeps it until the turn ends. Steer gives it to the agent during the turn. While the agent works on another agent’s request, your message waits in the queue.",
   "mobile.agent.busyMessage.queue": "Queue",
   "mobile.agent.busyMessage.steer": "Steer",
   "mobile.agent.busyMessage.hostDefaultQueue": "Host default (Queue)",

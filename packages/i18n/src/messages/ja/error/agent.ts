@@ -104,6 +104,8 @@ export const messages = {
     "モデル「{model}」は推論レベル「{effort}」に対応していません。対応している推論レベル: {efforts}。",
   "error.agent.reasoningEffortNotConfigurable":
     "モデル「{model}」には推論レベルの設定がないため、推論レベルを変更できません。",
+  "error.agent.reasoningEffortsPending":
+    "OpenBot はモデル「{model}」の推論レベルをまだ読み取っていません。今は推論レベルなしでモデルだけを設定し、数分後にもう一度推論レベルを設定してください。",
   "error.agent.providerNotConnected":
     "{provider} が接続されていません。サーバー設定 → プロバイダーで接続してください。",
   "error.agent.noStartingModelInSettings":
@@ -194,6 +196,8 @@ export const messages = {
     "別のプログラム（エージェントが起動したプログラムなど）がまだこのエージェントのフォルダを使っています。そのプログラムを閉じるか、このエージェントが動いているコンピューターを再起動してから、もう一度エージェントを削除してください。",
   "error.agent.deleteFolderNoPermission":
     "OpenBot には、このエージェントのフォルダにある一部のファイルを削除する権限がありません。このエージェントが動いているコンピューターの管理者にそれらのファイルを削除してもらってから、もう一度エージェントを削除してください。",
+  "error.agent.deletedFolderHeld":
+    "削除されたエージェントのフォルダーを、別のプログラムがまだ使用しています。そのプログラムを閉じると、OpenBot がフォルダーを自動的に削除します。",
   "error.agent.deleteWhenFolderFree":
     "OpenBot の別の作業がまだこのエージェントのフォルダを使っています。その作業が終わると、OpenBot がこのエージェントを削除します。その前に OpenBot が終了または再起動した場合は、このエージェントをもう一度削除してください。",
   "error.agent.duplicationBusy": "このエージェントはすでに複製中です。",
@@ -233,6 +237,8 @@ export const messages = {
     "今は引き継げる予備モデルがありません。どの予備モデルも利用上限に達したか、少し前に失敗しました。同じアカウントのモデルは上限を共有することがあります。今すぐ続けるには、別のプロバイダーまたは別のアカウントの予備モデルを追加するか、上限のリセットを待ってください。",
   "error.agent.backupModelsWorkspaceOnly":
     "今は引き継げる予備モデルがありません。Windows と Linux では、このエージェントの予備モデルは「ワークスペースのみ」では動作しません。今すぐ続けるには、エージェント設定で権限を「フルアクセス」に変更するか、Claude または ChatGPT の予備モデルを追加するか、上限のリセットを待ってください。",
+  "error.agent.backupModelsProviderPaused":
+    "今は引き継げる予備モデルがありません。予備モデルのプロバイダーの起動に続けて何度も失敗しました。OpenBot がもう一度起動を試みます。起動したら、メッセージをもう一度送信してください。起動しない場合は、プロバイダーを更新するか、リセットを待ってください。",
   "error.agent.taskLimitLocalOnly": "タスクの上限は、エージェントを実行しているコンピューターでのみ設定できます。",
   "error.agent.localScriptsOff": "このエージェントはローカルスクリプトを許可していません。",
   "error.agent.localScriptsRateLimited":
@@ -265,6 +271,8 @@ export const messages = {
     "このコンピューターでは Claude がサンドボックスを使えないため、「ワークスペースのみ」は使えません。エージェントの設定で「フルアクセス」か別のプロバイダーを選んでください。",
   "error.agent.claudeSandboxBlocked":
     "「ワークスペースのみ」には Claude のサンドボックスが必要ですが、このコンピューターでは Claude がサンドボックスを開始できないため、エージェントのコマンドが失敗します。エージェントの設定で「フルアクセス」か別のプロバイダーを選んでください。",
+  "error.agent.claudeSandboxConnectionBlocked":
+    "コマンドが別のコンピューターに接続できませんでした。「ワークスペースのみ」では、Claude のサンドボックスにより、コマンドは ssh やデータベースなどで他のコンピューターに直接接続できません。これらの接続を許可するには、エージェントの設定で「フルアクセス」か別のプロバイダーを選んでください。",
   "error.agent.claudeModelRestricted":
     "組織で {requested} が許可されていないため、Claude は {effective} を使用します。",
   "error.agent.claudeSkillsBlocked":
@@ -280,6 +288,8 @@ export const messages = {
   "error.agent.creditMediaNotSaved": "ファイルは作成されましたが、OpenBot はチャットに保存できませんでした。",
   "error.agent.mcpToolDeclined":
     "ユーザーはこの MCP ツールの呼び出しを許可しませんでした。ツールは実行されていません。",
+  "error.agent.mcpServerNotForAgent":
+    "アプリ {name} はこのエージェントでオンになっていません。ユーザーはマーケットプレイス、アプリ、{name}、エージェントで、使えるエージェントを選べます。",
   "error.agent.screenCaptureWindowMissing":
     "そのウィンドウは現在開いていません。list_capture_sources を呼び出して、現在のウィンドウ ID を取得してください。",
   "error.agent.screenCaptureDisplayMissing":

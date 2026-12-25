@@ -18,6 +18,7 @@ import {
   defaultProviderModel,
   firstChatModel,
   sameAgentModelChoice,
+  withAgentBackupSwitchPercent,
 } from "@openbot/contracts/ipc";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
@@ -25,6 +26,7 @@ import type { AgentProvider } from "../agent-client";
 import { isEncodedModelOf } from "../encoded-model-id";
 import { shortenDiagnostic } from "../stderr-diagnostics";
 import { AgentSettingsRefused } from "./agent-settings-refused";
+import { keepsReasoningEffort } from "./provider-models";
 import { providerLabel } from "./thread-items";
 import { returnsAfterProviderError } from "./usage-limit-gate";
 
@@ -64,12 +66,13 @@ interface ProviderModels {
 }
 
 type ToolModel = Pick<AgentModelOption, "id" | "name"> &
-  Partial<Pick<AgentModelOption, "defaultReasoningEffort" | "supportedReasoningEfforts">>;
+  Partial<Pick<AgentModelOption, "defaultReasoningEffort" | "supportedReasoningEfforts" | "reasoningEffortsPending">>;
 
 function toolModel(model: AgentModelOption): ToolModel {
   return {
     id: model.id,
     name: model.name,
+    ...(model.reasoningEffortsPending ? { reasoningEffortsPending: true } : {}),
     ...(model.reasoningEffortConfigurable === false
       ? {}
       : {
@@ -441,9 +444,7 @@ export function agentAccountSetup(agent: AgentSummary) {
   });
   return {
     providerAccountId: agent.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID,
-    backupModels: agent.backupModels
-      ? { automatic: agent.backupModels.automatic, order: agent.backupModels.order.map(backup) }
-      : null,
+    backupModels: agent.backupModels ? { ...agent.backupModels, order: agent.backupModels.order.map(backup) } : null,
     usageLimitReturn: agent.usageLimitReturn
       ? {
           ...choice(agent.usageLimitReturn),
@@ -537,8 +538,12 @@ export function requestedBackupModels(
     };
     add(choice);
   }
+  const switchAt = request.switchAtPercentLeft ?? saved?.switchAtPercentLeft;
   return {
-    backups: request.automatic || order.length > 0 ? { automatic: request.automatic, order } : null,
+    backups:
+      request.automatic || order.length > 0
+        ? withAgentBackupSwitchPercent({ automatic: request.automatic, order }, switchAt || undefined)
+        : null,
     ownRequested,
   };
 }
@@ -613,6 +618,8 @@ export function requestedToolModel(
 }
 
 export function requireReasoningEffort(model: AgentModelOption, effort: AgentReasoningEffort): void {
+  if (model.reasoningEffortsPending)
+    throw new AgentSettingsRefused(sourceText("error.agent.reasoningEffortsPending", { model: model.id }));
   if (model.supportedReasoningEfforts.includes(effort)) return;
   throw new AgentSettingsRefused(
     model.reasoningEffortConfigurable === false
@@ -688,11 +695,14 @@ export function requestedRuntime(
     endpoints,
   );
   if (requested) {
-    const nextEffort =
-      target.pendingRuntime?.provider === requested.provider
-        ? target.pendingRuntime.reasoningEffort
-        : target.reasoningEffort;
-    const keptEffort = requested.supportedReasoningEfforts.includes(nextEffort)
+    const effortOwner = target.pendingRuntime?.provider === requested.provider ? target.pendingRuntime : target;
+    const nextEffort = effortOwner.reasoningEffort;
+    const sameModel = requested.provider === effortOwner.provider && requested.id === effortOwner.model;
+    const keptEffort = (
+      sameModel
+        ? keepsReasoningEffort(requested, nextEffort)
+        : requested.supportedReasoningEfforts.includes(nextEffort)
+    )
       ? nextEffort
       : requested.defaultReasoningEffort;
     return {

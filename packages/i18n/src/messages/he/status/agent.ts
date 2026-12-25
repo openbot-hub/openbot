@@ -10,6 +10,7 @@ export const messages = {
   "status.agent.mcpConsentAllowOnceDetail": "אישור הבקשה הזו של {name}.",
   "status.agent.mcpConsentAllowAlways": "אישור תמיד",
   "status.agent.mcpConsentAllowAlwaysDetail": "לזכור את הגישה הזו לבקשות הבאות של {name}.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail": "לא לשאול שוב על הכלי הזה. כלים אחרים של {name} עדיין יכולים לשאול.",
   "status.agent.mcpConsentDecline": "לא לאשר",
   "status.agent.mcpConsentDeclineDetail": "הגישה תישאר חסומה.",
   "status.agent.claudeWriteOutside": "כתיבה אל {path}, מחוץ לסביבת העבודה של הסוכן, לתיקייה המשותפת ולתיקיות הזמניות.",
@@ -18,6 +19,8 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "הגעת למכסת השימוש. עבר אל {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "הגעת למכסת השימוש אחרי שהעבודה התחילה, ולכן היא המשיכה ב-{model}, המודל הזמין הראשון בסדר מודלי הגיבוי.",
+  "status.agent.modelSwitchedForLowUsage": "ל-{previous} נשארו {percent}% שימוש או פחות. עבר אל {model}.",
+  "status.agent.modelReturnedWithoutBackup": "אין מודל גיבוי מוכן. חזר אל {model}.",
   "status.agent.modelReturnedAfterLimit": "מכסת השימוש התאפסה. חזר אל {model}.",
   "status.agent.modelTriedAfterLimit": "חזר אל {model} כדי לנסות שוב. הספק לא הראה אם מכסת השימוש התאפסה.",
   "status.agent.routineSkippedRunOpen": "דולגה ריצה: הריצה הקודמת עוד לא הסתיימה",
@@ -31,9 +34,16 @@ export const messages = {
   "status.agent.routineSkippedUsageLimit": "דולגה ריצה: הגעת למכסת השימוש",
   "status.agent.routineSkippedNotRunning": "דולגה ריצה: OpenBot לא פעל",
   "status.agent.modelSwitchedForError": "שגיאת ספק. עבר אל {model}.",
+  "status.agent.modelSwitchedForErrorReason": "עבר אל {model} אחרי שגיאת ספק: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "התשובה של המודל הייתה ארוכה ממגבלת הפלט שלו שלוש פעמים.",
+  "status.agent.modelSwitchCauseContextFull": "הצ׳אט הזה מילא את חלון ההקשר של המודל, ולכן לא נשאר למודל מקום לענות.",
+  "status.agent.modelSwitchCauseStalled": "{provider} הפסיק להגיב.",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} איבד את החיבור שלו.",
   "status.agent.modelSwitchedForNoAnswer": "{previous} סיים את התור בלי תשובה. עבר אל {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "ל-{previous} לא נשארו קרדיטים. עבר ל-{model}. כדי להשתמש בו שוב, הוסף קרדיטים ואז בחר בו.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google השביתה את חשבון Google הזה עבור Gemini. עבר ל-{model}. כדי לבקש מ-Google להפעיל שוב את החשבון: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google מציינת שהחשבון שלך לא יכול להשתמש ב-{previous}. עבר ל-{model}. כדי לנסות שוב, בחר בו.",
   "status.agent.modelReturnedAfterError": "חזר אל {model} אחרי שגיאת הספק.",
@@ -90,6 +100,8 @@ export const messages = {
     "העבר את {agents} לפרופיל הדפדפן {profile}. הם יקבלו את ההתחברויות והעוגיות שלו. הכרטיסיות הפתוחות שלהם ייסגרו.",
   "status.agent.commitCoAuthorOff": "להפסיק להוסיף את OpenBot כמחבר שותף בקומיטים של כל הסוכנים.",
   "status.agent.commitCoAuthorOn": "להוסיף שוב את OpenBot כמחבר שותף בקומיטים של כל הסוכנים.",
+  "status.agent.whatsappReadOnly":
+    "להפוך את {place} לקריאה בלבד במספר WhatsApp {number}. OpenBot ממשיך לקרוא אותו, אבל לא מפרסם ולא עונה בו יותר.",
   "status.agent.browserProfileNew":
     "צור את פרופיל הדפדפן החדש {profile} והעבר אליו את {agents}. אין בו התחברויות. הכרטיסיות הפתוחות שלהם ייסגרו.",
   "status.agent.browserProfileShared":
@@ -172,7 +184,12 @@ export const messages = {
   "status.agent.agentCoordinating": "מתאם עם סוכן אחר…",
   "status.agent.agentResponseReviewing": "בודק את התשובה של הסוכן האחר…",
   "status.agent.commandRunningUnnamed": "מריץ פקודה…",
+  "status.agent.stepsRunning": { one: "מריץ שלב אחד…", two: "מריץ שני שלבים…", other: "מריץ {count} שלבים…" },
   "status.agent.toolStepWorking": "עובד על השלב הבא בעזרת כלים…",
+  "status.agent.toolsFinding": "מחפש את הכלי המתאים…",
+  "status.agent.toolsReading": "קורא איך להשתמש בכלים…",
+  "status.agent.toolUsing": "משתמש בכלי ״{tool}״…",
+  "status.agent.appToolUsing": "משתמש ב־״{tool}״ ב־{app}…",
   "status.agent.webSearching": "מחפש ברשת את ״{query}״…",
   "status.agent.urlFetching": "מבקר ב-{host}…",
   "status.agent.fileReading": "קורא את הקובץ {name}…",

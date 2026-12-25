@@ -56,6 +56,7 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "Alle Dateinamen im Export sind vollständige Computerpfade, daher kann nichts importiert werden. Erstelle den Export erneut mit dem OpenBot-Export-Agenten.",
+  "error.import.transferChannelThreadsLeftOut": "Die Threads von {name} werden nicht übertragen, nur der Hauptchat.",
   "error.import.transferFoldersLeftOut":
     "Ordner wie node_modules, .venv und .git werden bei den Dateien der Arbeitsbereiche ausgelassen.",
   "error.import.empty": "Der Export ist leer.",
@@ -87,10 +88,16 @@ export const messages = {
     "Die App-Einstellungen in der Datei sind ungültig und werden nicht importiert.",
   "error.import.transferModelMissing":
     "{name}: Das Modell „{model}“ ist hier noch nicht verfügbar, daher verwendet der Agent das Standardmodell. Wähle das Modell erneut, sobald sein Anbieter bereit ist.",
+  "error.import.transferModelWaits":
+    "{name}: Der Agent behält sein Modell „{model}“. Verbinde {provider}, um den Agenten zu verwenden.",
   "error.import.transferSettingSkipped": "{name} wird nicht importiert. {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: Das Modell „{model}“ der Routine „{routine}“ ist hier noch nicht verfügbar. Sie verwendet das Modell des Agenten.",
   "error.import.transferRunsSkipped": "{name}: Der Ausführungsverlauf der Routine „{routine}“ wird nicht importiert.",
   "error.import.transferSharedSkillsSkipped":
     "Die gemeinsamen Fähigkeiten konnten nicht gelesen werden und sind daher nicht in der Datei.",
+  "error.import.transferThreadModelMissing":
+    "{name}: Das Modell „{model}“ des Threads „{thread}“ ist hier noch nicht verfügbar. Er verwendet das Modell des Agenten.",
   "error.import.transferSharedSkillsNotAdded":
     "Die geteilten Skills in der Datei konnten nicht zu diesem Server hinzugefügt werden.",
   "error.import.transferMemberPreferencesSkipped": {
@@ -134,4 +141,10 @@ export const messages = {
     "Einige Teile der Datei konnten nicht importiert werden. Die anderen Teile sind auf diesem Server, also importiere die Datei nicht noch einmal.",
   "error.import.transferStalled":
     "Der Upload wurde angehalten, weil der Server nicht geantwortet hat. Prüfe die Verbindung und versuche es noch einmal.",
+  "error.import.transferDiskFull":
+    "Auf dem Server ist nicht genug Speicherplatz für die Übertragungsdatei frei. Gib auf dem Server Speicherplatz frei und versuche es dann erneut.",
+  "error.import.transferQuotaReached":
+    "Der Server hat sein Speicherlimit erreicht und kann die Übertragungsdatei nicht speichern. Gib auf dem Server Speicherplatz frei und versuche es dann erneut.",
+  "error.import.transferStillPreparing":
+    "Der Server bereitet die Datei noch vor. Warte ein paar Minuten und versuche es dann mit derselben Auswahl erneut.",
 } as const satisfies PartialTranslation<typeof source>;

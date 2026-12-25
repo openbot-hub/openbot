@@ -102,6 +102,11 @@ export const messages = {
   "conversation.threads.toSide": "Sohbetin yanında aç",
   "conversation.threads.toChat": "Sohbette aç",
   "conversation.threads.archive": "Arşivle",
+  "conversation.threads.archiveFinished.title": "Biten dizileri arşivle",
+  "conversation.threads.archiveFinished.day": "1 günden eski",
+  "conversation.threads.archiveFinished.threeDays": "3 günden eski",
+  "conversation.threads.archiveFinished.week": "1 haftadan eski",
+  "conversation.threads.archiveFinished.all": "Bitenlerin tümü",
   "conversation.threads.archiveCard.done": {
     one: "{count} mesaj dizisi arşivlendi",
     other: "{count} mesaj dizisi arşivlendi",
@@ -152,6 +157,7 @@ export const messages = {
   "conversation.sidePanel.pane.settings": "Ajan ayarları",
   "conversation.sidePanel.pane.question": "Yan soru",
   "conversation.sidePanel.pane.subagent": "Alt ajan",
+  "conversation.sidePanel.pane.teammate": "Ekip arkadaşının mesaj dizisi",
   "conversation.sideQuestion.emptyTitle": "Bu sohbet hakkında sor",
   "conversation.sideQuestion.emptyBody":
     "{name} yanıt vermek için bu sohbeti okur. Buradaki hiçbir şey sohbete eklenmez. Bu sorular ve yanıtlar geçicidir ve OpenBot bunları kaydetmez. Bir yanıtı saklamak için soruyu bir mesaj dizisinde sor.",
@@ -198,6 +204,7 @@ export const messages = {
   "conversation.voice.replyFailed": "Ajan yanıt veremedi. Nedeni sohbette görünüyor.",
   "conversation.voice.offline": "Sunucu bağlı değil. Yeniden bağlandığında konuşma devam eder.",
   "conversation.speech.label": "{name} yanıtı sesli okuyor",
+  "conversation.speech.preparing": "Ses hazırlanıyor…",
   "conversation.speech.stop": "Okumayı durdur",
   "conversation.panels.openWorkspaceFailed": "Çalışma alanının klasörü açılamadı",
   "conversation.panels.tryAgain": "Yeniden deneyin.",

@@ -102,6 +102,11 @@ export const messages = {
   "conversation.threads.toSide": "Neben dem Chat öffnen",
   "conversation.threads.toChat": "Im Chat öffnen",
   "conversation.threads.archive": "Archivieren",
+  "conversation.threads.archiveFinished.title": "Fertige Threads archivieren",
+  "conversation.threads.archiveFinished.day": "Älter als 1 Tag",
+  "conversation.threads.archiveFinished.threeDays": "Älter als 3 Tage",
+  "conversation.threads.archiveFinished.week": "Älter als 1 Woche",
+  "conversation.threads.archiveFinished.all": "Alle fertigen",
   "conversation.threads.archiveCard.done": { one: "{count} Thread archiviert", other: "{count} Threads archiviert" },
   "conversation.threads.archiveCard.showAll": "Alle {count} zeigen",
   "conversation.threads.archiveCard.undone": "Rückgängig gemacht",
@@ -150,6 +155,7 @@ export const messages = {
   "conversation.sidePanel.pane.settings": "Agenteneinstellungen",
   "conversation.sidePanel.pane.question": "Nebenfrage",
   "conversation.sidePanel.pane.subagent": "Subagent",
+  "conversation.sidePanel.pane.teammate": "Thread des Teammitglieds",
   "conversation.sideQuestion.emptyTitle": "Frage zu diesem Chat",
   "conversation.sideQuestion.emptyBody":
     "{name} liest diesen Chat, um zu antworten. Nichts von hier gelangt in den Chat. Diese Fragen und Antworten sind nur vorübergehend, OpenBot speichert sie nicht. Um eine Antwort zu behalten, stelle die Frage in einem Thread.",
@@ -198,6 +204,7 @@ export const messages = {
   "conversation.voice.offline":
     "Der Server ist nicht verbunden. Das Gespräch geht weiter, sobald er wieder verbunden ist.",
   "conversation.speech.label": "{name} liest die Antwort vor",
+  "conversation.speech.preparing": "Wird vorbereitet…",
   "conversation.speech.stop": "Vorlesen stoppen",
   "conversation.panels.openWorkspaceFailed": "Der Arbeitsbereichsordner konnte nicht geöffnet werden",
   "conversation.panels.tryAgain": "Versuche es erneut.",

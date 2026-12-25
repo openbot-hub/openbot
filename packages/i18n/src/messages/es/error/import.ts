@@ -55,6 +55,7 @@ export const messages = {
   },
   "error.import.onlyFullPaths":
     "Todos los nombres de archivo de la exportación son rutas completas del equipo, así que no se puede importar nada. Vuelve a hacer la exportación con el agente de exportación de OpenBot.",
+  "error.import.transferChannelThreadsLeftOut": "Los hilos de {name} no se transfieren; solo su chat principal.",
   "error.import.transferFoldersLeftOut":
     "Se omiten carpetas como node_modules, .venv y .git de los archivos del espacio de trabajo.",
   "error.import.empty": "La exportación está vacía.",
@@ -85,10 +86,16 @@ export const messages = {
   "error.import.transferSettingsInvalid": "Los ajustes de la app del archivo no son válidos, así que no se importan.",
   "error.import.transferModelMissing":
     "{name}: el modelo «{model}» aún no está disponible aquí, así que el agente usa el modelo predeterminado. Vuelve a elegir el modelo cuando su proveedor esté listo.",
+  "error.import.transferModelWaits":
+    "{name}: el agente conserva el modelo «{model}». Conecta {provider} para usar el agente.",
   "error.import.transferSettingSkipped": "{name} no se importa. {reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: el modelo «{model}» de la rutina «{routine}» aún no está disponible aquí, así que la rutina usa el modelo del agente.",
   "error.import.transferRunsSkipped": "{name}: no se importa el historial de ejecuciones de la rutina «{routine}».",
   "error.import.transferSharedSkillsSkipped":
     "No se pudieron leer las habilidades compartidas, así que no están en el archivo.",
+  "error.import.transferThreadModelMissing":
+    "{name}: el modelo «{model}» del hilo «{thread}» aún no está disponible aquí, así que el hilo usa el modelo del agente.",
   "error.import.transferSharedSkillsNotAdded":
     "No se pudieron añadir a este servidor las habilidades compartidas del archivo.",
   "error.import.transferMemberPreferencesSkipped": {
@@ -132,4 +139,10 @@ export const messages = {
     "Algunas partes del archivo no se pudieron importar. Las demás partes están en este servidor, así que no vuelvas a importar el archivo.",
   "error.import.transferStalled":
     "La subida se detuvo porque el servidor no respondió. Revisa la conexión e inténtalo de nuevo.",
+  "error.import.transferDiskFull":
+    "No hay suficiente espacio libre en el disco del servidor para el archivo de transferencia. Libera espacio en el servidor e inténtalo de nuevo.",
+  "error.import.transferQuotaReached":
+    "El servidor alcanzó su límite de almacenamiento y no puede guardar el archivo de transferencia. Libera espacio en el servidor e inténtalo de nuevo.",
+  "error.import.transferStillPreparing":
+    "El servidor todavía está preparando el archivo. Espera unos minutos e inténtalo de nuevo con las mismas opciones.",
 } as const satisfies PartialTranslation<typeof source>;

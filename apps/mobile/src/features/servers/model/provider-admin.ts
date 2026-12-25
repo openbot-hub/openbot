@@ -31,6 +31,7 @@ import {
   isLocalOnlyProvider,
   loopbackCallback,
   MANAGED_RUNTIME_PROVIDERS,
+  type ManagedProviderId,
   type PromptCacheTtl,
   type PromptCacheTtlSetting,
   type PromptSuggestionsSetting,
@@ -43,6 +44,7 @@ import {
   type ProviderEnvironmentProvider,
   type ProviderEnvironmentUpdate,
   type ProviderModelVisibility,
+  type ProviderRuntimeDownload,
   type ProviderRuntimeSnapshot,
   type ProviderRuntimeStatus,
   type ProviderUsageResetOutcome,
@@ -99,6 +101,7 @@ import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "@openbot/contracts/team-protoc
 import { providerAccountRelay } from "@openbot/contracts/team-protocol/provider-account-relays";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDER_DEFAULT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-default-v1";
+import { PROVIDER_DOWNLOAD_CAPABILITY } from "@openbot/contracts/team-protocol/provider-download-v1";
 import { PROVIDER_ENVIRONMENT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-environment-v1";
 import { providerSignInRelay } from "@openbot/contracts/team-protocol/provider-sign-in-relays";
 import { PROVIDER_SIGN_OUT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-sign-out-v1";
@@ -153,14 +156,17 @@ import {
   getHostProviderEnvironment,
   getProviderApiKeyState,
   getProviderRuntimes,
+  getProviderUse,
   type HostProviderDefault,
   listCustomAgents,
   listCustomProviders,
   listProviderAccountsWithModels,
   listUnreadableCustomProviders,
+  measureProviderDownload,
   providerAccountCodeLoginStatus,
   providerUsageResets,
   removeProviderAccount,
+  removeProviderDownload,
   removeUnreadableCustomProvider,
   renameProviderAccount,
   resetProviderUsage,
@@ -255,6 +261,7 @@ const SIGN_OUT_PROVIDERS: readonly AgentProviderId[] = [
   "copilot",
   "mistral",
   "antigravity",
+  "muse",
 ];
 
 export function providerSignOutOffered(row: ProviderRow): boolean {
@@ -319,6 +326,7 @@ export function providerRows(
   status: AgentStatus | undefined,
   snapshot: ProviderRuntimeSnapshot | undefined,
   capabilities: readonly string[],
+  offProviders: readonly AgentProviderId[] = [],
 ): ProviderRow[] {
   const runtimes = runtimeProviders(capabilities);
   return AGENT_PROVIDERS.filter(
@@ -328,7 +336,8 @@ export function providerRows(
   )
     .sort((left, right) => agentProviderDescriptor(left).pickerOrder - agentProviderDescriptor(right).pickerOrder)
     .map((provider) => {
-      const agent = status?.providers?.find((candidate) => candidate.id === provider);
+      const reported = status?.providers?.find((candidate) => candidate.id === provider);
+      const agent = offProviders.includes(provider) ? turnedOff(provider, reported) : reported;
       const managed = isOneOf(runtimes, provider) ? provider : undefined;
       const raw = managed && snapshot ? snapshot.providers[managed] : undefined;
       const runtime =
@@ -355,6 +364,10 @@ export function providerRows(
         apiKey: providerHasApiKey(provider, capabilities),
       };
     });
+}
+
+function turnedOff(provider: AgentProviderId, reported: AgentProviderStatus | undefined): AgentProviderStatus {
+  return { id: provider, state: "not-started", version: null, message: null, ...reported, off: true };
 }
 
 export function providerStatusText(row: ProviderRow): { key: MobileTextKey } | { percent: number } {
@@ -668,8 +681,17 @@ export function createProviderAdmin(request: TeamApiRequest, capabilities: reado
       : null,
     providerUse: has(PROVIDER_USE_CAPABILITY)
       ? {
+          read: (): Promise<AgentProviderId[]> => runTeamRequest(getProviderUse(request)),
           set: (provider: AgentProviderId, on: boolean): Promise<AgentProviderId[]> =>
             runTeamRequest(setProviderUse(request, provider, on)),
+        }
+      : null,
+    providerDownload: has(PROVIDER_DOWNLOAD_CAPABILITY)
+      ? {
+          measure: (provider: ManagedProviderId): Promise<ProviderRuntimeDownload> =>
+            runTeamRequest(measureProviderDownload(request, provider)),
+          remove: (provider: ManagedProviderId): Promise<void> =>
+            runTeamRequest(removeProviderDownload(request, provider)),
         }
       : null,
     defaultProvider: has(PROVIDER_DEFAULT_CAPABILITY)

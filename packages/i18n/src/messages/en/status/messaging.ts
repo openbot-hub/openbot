@@ -10,6 +10,10 @@ export const messages = defineMessages("status.messaging", {
   "status.messaging.stalled":
     "The agent showed no progress for a long time, so OpenBot ended this request. Send the message again.",
   "status.messaging.noAnswer": "OpenBot finished without a written answer.",
+  "status.messaging.answerNotPosted":
+    "The agent finished, but OpenBot could not confirm that the answer was posted here. If you do not see it, send your message again.",
+  "status.messaging.answerNotConfirmed":
+    "OpenBot could not confirm that this answer was posted, so the person may not have it.",
   "status.messaging.noAgent": "No agent can answer here yet. Add the Slack Orchestrator in OpenBot.",
   "status.messaging.delegated": "A teammate is working on it. The answer comes here.",
   "status.messaging.delegatedBehindOtherWork":
@@ -63,6 +67,7 @@ export const messages = defineMessages("status.messaging", {
   "status.messaging.whatsappNoAgent": "No agent can answer here yet. Add the WhatsApp Orchestrator in OpenBot.",
   "status.messaging.whatsappApprovalMenu": "Reply 1 to approve or 2 to deny.",
   "status.messaging.whatsappStopMenu": "Reply stop to stop.",
+  "status.messaging.whatsappQuotedMedia": "Attachment",
   "status.messaging.whatsappPairingCode":
     "This number answers only people that its owner allowed. Give the owner this code: {code}",
   "status.messaging.whatsappPairingApproved": "You can now send requests to this number.",

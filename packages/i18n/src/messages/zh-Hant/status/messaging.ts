@@ -11,6 +11,9 @@ export const messages = {
   "status.messaging.failed": "OpenBot 無法完成此請求。詳情請見 OpenBot 主機。",
   "status.messaging.stalled": "代理長時間沒有進展，因此 OpenBot 結束了此請求。請再次傳送訊息。",
   "status.messaging.noAnswer": "OpenBot 已結束，但沒有文字回答。",
+  "status.messaging.answerNotPosted":
+    "助手已完成，但 OpenBot 無法確認回答已發到這裡。如果你沒有看到回答，請再次傳送訊息。",
+  "status.messaging.answerNotConfirmed": "OpenBot 無法確認這條回答已發出，所以對方可能沒有收到。",
   "status.messaging.noAgent": "這裡還沒有可以回答的助手。請在 OpenBot 中新增 Slack 排程助手。",
   "status.messaging.delegated": "一位隊友正在處理。答案會發到這裡。",
   "status.messaging.delegatedBehindOtherWork": "團隊成員完成目前工作後會開始處理，回答會發到這裡。",
@@ -61,6 +64,7 @@ export const messages = {
   "status.messaging.whatsappNoAgent": "這裡還沒有助手能回答。請在 OpenBot 中新增 WhatsApp 排程助手。",
   "status.messaging.whatsappApprovalMenu": "回覆 1 批准，回覆 2 拒絕。",
   "status.messaging.whatsappStopMenu": "回覆「stop」即可停止。",
+  "status.messaging.whatsappQuotedMedia": "附件",
   "status.messaging.whatsappPairingCode": "該號碼只回答其所有者允許的人。請把這個程式碼交給所有者：{code}",
   "status.messaging.whatsappPairingApproved": "你現在可以向該號碼傳送請求了。",
   "status.messaging.whatsappOwnChat": "給自己發訊息",

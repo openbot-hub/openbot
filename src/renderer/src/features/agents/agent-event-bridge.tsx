@@ -18,8 +18,13 @@ import {
 import { parseSyncName } from "@openbot/contracts/team-protocol/sync-v1";
 import { cleanAgentMessageText } from "@openbot/team-client/agent-message-text";
 import { agentNotificationLevel } from "@openbot/team-client/agent-notifications";
-import { reconcileQueuesWithRuntimeWork } from "@openbot/team-client/dynamic-island-coordinator";
+import {
+  mainChatWork,
+  reconcileQueuesWithRuntimeWork,
+  workOutsideMainChat,
+} from "@openbot/team-client/dynamic-island-coordinator";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
+import { shownTurnProgress } from "@openbot/team-client/turn-progress";
 import { classifyFailure, type NotificationMetadata } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
@@ -48,9 +53,11 @@ import { noteSocialFollowReplyCompleted } from "../conversation/social-follow-pr
 import { appendTurnStepLine } from "../conversation/turn-step-lines";
 import { serverCanManageMcp } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
+import { appSettingLinkTarget } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { readDictatedReplies, setAgentSpeechVoices } from "../speech/speech-replies";
+import { setVoiceSettingOpener } from "../speech/voice-key-notice";
 import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
 import {
@@ -58,7 +65,7 @@ import {
   claimErrorToast,
   createTurnErrorBanners,
   isCompactionRefusal,
-  isRetryNotice,
+  isWarningNotice,
   mcpFailureFixableInMarketplace,
   providerErrorTitle,
   readableAgentError,
@@ -96,7 +103,7 @@ export function AgentEventBridge() {
   const channels = useChannels();
   const platform = usePlatform();
   const { activeServer, activeServerId, hostStatus } = useServers();
-  const { setSkillsMarketplaceOpen } = useSettings();
+  const { openAppSettingRow, setSkillsMarketplaceOpen } = useSettings();
   const { applyAccountUsage, accountUsageTargetKey, refreshAccountUsage, centralAuth } = useAuth();
   const { readerMemberId } = usePresence();
   const isReader = (senderId: string) => {
@@ -122,7 +129,7 @@ export function AgentEventBridge() {
     hostAccountsChanged,
   } = useAgents();
   const conversationController = useConversationController();
-  const { setConversationErrors, setConversationErrorRuns } = conversationController;
+  const { conversationErrors, setConversationErrors, setConversationErrorRuns } = conversationController;
   const trackPromptSuggestion = createPromptSuggestionTracker(conversationController);
   const { setUiErrors } = useUiErrors();
   const agentTasks = useAgentTasks();
@@ -153,6 +160,8 @@ export function AgentEventBridge() {
     setFailedModels,
     setAgentFailedModels,
     setAgentsWithPoolRoom,
+    setWorkingAgentIds,
+    setWorkElsewhere,
     setWaitedUsageLimits,
     setContextStates,
     setThreadContextStates,
@@ -202,6 +211,7 @@ export function AgentEventBridge() {
     if (
       event.type !== "conversation-delta" &&
       event.type !== "turn-progress" &&
+      event.type !== "agent-task-step" &&
       event.type !== "agent-task-conversation-delta"
     ) {
       flushConversationDeltas();
@@ -296,14 +306,16 @@ export function AgentEventBridge() {
           );
         return;
       case "turn-progress": {
-        const detail = cleanAgentMessageText(event.detail);
+        const shown = shownTurnProgress(event);
+        const detail = cleanAgentMessageText(shown.detail);
         setTurnProgress((current) => {
           const progress = current[event.agentId];
           if (
             progress?.turnId === event.turnId &&
             progress.detail === detail &&
             progress.running === (event.running ? true : undefined) &&
-            progress.activity === (event.activity || undefined) &&
+            progress.activity === (shown.activity || undefined) &&
+            progress.openCount === shown.openCount &&
             sameData(progress.retry, event.retry)
           ) {
             return;
@@ -312,11 +324,22 @@ export function AgentEventBridge() {
             turnId: event.turnId,
             detail,
             ...(event.running ? { running: true } : {}),
-            ...(event.activity ? { activity: event.activity } : {}),
+            ...(shown.activity ? { activity: shown.activity } : {}),
+            ...(shown.openCount ? { openCount: shown.openCount } : {}),
             ...(event.retry ? { retry: event.retry } : {}),
           };
         });
-        setTurnStepLines((current) => appendTurnStepLine(current, event.turnId, detail, event.error));
+        setTurnStepLines((current) =>
+          appendTurnStepLine(
+            current,
+            event.turnId,
+            cleanAgentMessageText(event.detail),
+            event.error,
+            undefined,
+            undefined,
+            event.callId,
+          ),
+        );
         return;
       }
       case "queue-changed":
@@ -335,6 +358,12 @@ export function AgentEventBridge() {
             : { ...current, [event.snapshot.agentId]: event.snapshot },
         );
         return;
+      case "agent-task-step": {
+        const { turnId, step, error } = event;
+        const detail = cleanAgentMessageText(event.detail);
+        setTurnStepLines((current) => appendTurnStepLine(current, turnId, detail, error, Date.now(), step));
+        return;
+      }
       case "agent-tasks-changed":
       case "agent-task-conversation":
       case "agent-task-conversation-delta":
@@ -525,14 +554,16 @@ export function AgentEventBridge() {
         if (agentId) {
           const key = composerDraftKey({ agentId, serverId: activeServerId() });
           const message = readableAgentError(shownError);
+          const closed = errorBanners.userClosedReroute(key, event.message, message, conversationErrors()[key]);
           errorBanners.noteError(key, event.message, message, event.code);
+          if (closed) return;
           setConversationErrors((current) => ({ ...current, [key]: message }));
           const provider = event.provider ? providerDisplayName(event.provider) : null;
           const run =
             provider && event.model ? currentText().t("agent.error.run", { provider, model: event.model }) : provider;
           const link = event.link;
           const details = agentErrorDetails(event.message, message);
-          const notice = isRetryNotice(event.message);
+          const notice = isWarningNotice(event.message);
           const compactionRefusal = isCompactionRefusal(event.message);
           const retry = event.retry;
           setConversationErrorRuns((current) => {
@@ -657,6 +688,12 @@ export function AgentEventBridge() {
         Object.fromEntries((snapshot.threadContextStates ?? []).map((state) => [state.threadId, state])),
       ),
     );
+    errorBanners.clearAfterCompaction(
+      snapshot,
+      (agentId) => composerDraftKey({ agentId, serverId: activeServerId() }),
+      setConversationErrors,
+      setConversationErrorRuns,
+    );
     const usageLimits = Object.fromEntries(
       (snapshot.usageLimits ?? []).map((limit) => [limit.agentId, limit.resetsAt]),
     );
@@ -684,8 +721,18 @@ export function AgentEventBridge() {
         ),
       ),
     );
+    setWorkingAgentIds((current) =>
+      keepEqualList(
+        current,
+        (snapshot.workingAgents ?? []).map(({ agentId }) => agentId),
+      ),
+    );
+    setWorkElsewhere((current) => keepEqualList(current, workOutsideMainChat(snapshot, runtimeTurns)));
     setQueues((current) =>
-      keepEqualRecord(current, reconcileQueuesWithRuntimeWork(current, snapshot.work, runtimeTurns)),
+      keepEqualRecord(
+        current,
+        reconcileQueuesWithRuntimeWork(current, mainChatWork(snapshot, current, runtimeTurns), runtimeTurns),
+      ),
     );
     setPendingPrompts((current) => reconcileAttentionPrompts(current, snapshot, submittedPromptRequests()));
     if (!snapshot.attentionComplete) readListedPrompts();
@@ -748,6 +795,10 @@ export function AgentEventBridge() {
     setAgentSpeechVoices((serverId, agentId) =>
       serverId === activeServerId() ? agentList().find((agent) => agent.id === agentId)?.spokenVoice : undefined,
     );
+    setVoiceSettingOpener((setting) => {
+      const { tab, row } = appSettingLinkTarget(setting, undefined);
+      openAppSettingRow(tab, row);
+    });
     const unsubscribe = agentsPort().agent.onEvent((event) => {
       rendererPerfCount(`agent.event ${event.type}`);
       if (event.type === "channels-changed") {
@@ -776,6 +827,7 @@ export function AgentEventBridge() {
       stopSync();
       syncedReloads.clear();
       setAgentSpeechVoices(undefined);
+      setVoiceSettingOpener(undefined);
       completedTurnByAgent.clear();
     };
   });
