@@ -1,4 +1,5 @@
 import { NotificationObserver, Toaster } from "@openbot/ui";
+import { Show } from "solid-js";
 import { AppAccessGate } from "./AppView";
 import { type AppProps, AppProviders } from "./app-providers";
 import { reportNotification } from "./error-reports";
@@ -17,7 +18,9 @@ export function App(props: AppProps = {}) {
         emailWindow={props.emailWindow}
         dashboardWindow={props.dashboardWindow}
       >
-        <FileWindowGuard />
+        <Show when={!props.landingPreview}>
+          <FileWindowGuard />
+        </Show>
         <WindowAmbientMotion>
           <AppAccessGate />
         </WindowAmbientMotion>

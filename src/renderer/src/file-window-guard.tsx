@@ -2,7 +2,6 @@ import { toast } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { onSettled } from "solid-js";
 import { appPort } from "./app-port";
-import { usePlatform } from "./platform";
 
 function opensFileWindow(event: MouseEvent): boolean {
   const [target] = event.composedPath();
@@ -11,10 +10,8 @@ function opensFileWindow(event: MouseEvent): boolean {
 
 export function FileWindowGuard() {
   const { t } = useText();
-  const platform = usePlatform();
 
   onSettled(() => {
-    if (platform.landingPreview) return;
     let removed = false;
     const refuseFileWindow = (event: MouseEvent) => {
       if (!opensFileWindow(event)) return;
