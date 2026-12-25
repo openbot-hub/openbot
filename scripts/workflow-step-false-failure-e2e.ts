@@ -37,6 +37,9 @@ const ANSWER = "Selected 50 posts and saved the evidence.";
 const NOTHING_FAILED = "Ninguno; la consulta REST autenticada devolvió 50 entradas válidas y se guardó la evidencia.";
 const REAL_FAILURE = "None of the servers responded.";
 const LABELED_FAILURE = "N/A: the API returned 503.";
+const REFUSED_FAILURE = "N/A. The API returned 503.";
+const REPEATED_FAILURE = "The API returned 503.";
+const THEN = " THEN ";
 
 const FAKE_CODEX = `#!/usr/bin/env node
 const { appendFileSync } = require("node:fs");
@@ -61,6 +64,22 @@ const finish = (threadId, turnId, text) => {
   write({ method: "item/completed", params: { threadId, turnId, item } });
   write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
 };
+const callTool = (threadId, turnId, [reason, ...reasons]) => {
+  const id = "tool-" + turnId + "-" + reasons.length;
+  waiting.set(id, { threadId, turnId, reasons });
+  write({
+    id,
+    method: "item/tool/call",
+    params: {
+      threadId,
+      turnId,
+      callId: "call-" + id,
+      namespace: "openbot",
+      tool: "tool_call",
+      arguments: { name: "openbot.routine_report_failure", arguments: { reason } },
+    },
+  });
+};
 const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
@@ -84,20 +103,7 @@ const answer = (message) => {
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       const match = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<REASON([\\s\\S]*?)REASON>>/g)].at(-1) : null;
       if (!match) return setTimeout(() => finish(params.threadId, turnId, "Done."), 20);
-      const id = "tool-" + turnId;
-      waiting.set(id, { threadId: params.threadId, turnId });
-      return write({
-        id,
-        method: "item/tool/call",
-        params: {
-          threadId: params.threadId,
-          turnId,
-          callId: "call-" + turnId,
-          namespace: "openbot",
-          tool: "tool_call",
-          arguments: { name: "openbot.routine_report_failure", arguments: { reason: match[1] } },
-        },
-      });
+      return callTool(params.threadId, turnId, match[1].split(${JSON.stringify(THEN)}));
     }
     case "turn/interrupt": {
       write({ id: message.id, result: {} });
@@ -121,7 +127,8 @@ process.stdin.on("data", (chunk) => {
         const turn = waiting.get(message.id);
         waiting.delete(message.id);
         log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
-        finish(turn.threadId, turn.turnId, ${JSON.stringify(ANSWER)});
+        if (turn.reasons.length > 0) callTool(turn.threadId, turn.turnId, turn.reasons);
+        else finish(turn.threadId, turn.turnId, ${JSON.stringify(ANSWER)});
       }
     }
     newline = buffer.indexOf("\\n");
@@ -340,6 +347,18 @@ try {
     "A real failure that starts with 'N/A:' is accepted",
     labeled.call.success === true && labeled.select?.status === "failed" && labeled.select.error === LABELED_FAILURE,
     JSON.stringify({ call: labeled.call, select: labeled.select }),
+  );
+
+  const repeated = await runWorkflow("repeated failure", agent.id, `${REFUSED_FAILURE}${THEN}${REPEATED_FAILURE}`);
+  pass(
+    "A refused report tells the agent to report a real failure again with only the cause",
+    repeated.call.success === false && repeated.call.text.includes("call it again with only the cause"),
+    repeated.call.text,
+  );
+  pass(
+    "The second report in the same turn fails the step",
+    repeated.select?.status === "failed" && repeated.select.error === REPEATED_FAILURE,
+    JSON.stringify(repeated.select),
   );
 
   report.passed = true;

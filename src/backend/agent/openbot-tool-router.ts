@@ -3724,7 +3724,7 @@ export class OpenBotToolRouter {
         );
       if (saysNothingFailed(reason) && this.#inWorkflowStep(senderAgentId, params.turnId))
         return openBotToolFailure(
-          "This reason says that nothing failed, so OpenBot did not end the run as failed. Do not call this tool when the task was done. Give your answer as usual.",
+          "This reason says that nothing failed, so OpenBot did not end the run as failed. When the task was done, do not call this tool again: give your answer as usual. When the task could not be done, call it again with only the cause as the reason.",
         );
       if (!this.#hooks.reportRoutineFailure(senderAgentId, params.turnId, reason, channelRun?.part === "owner"))
         return openBotToolFailure("Use this tool only in a routine run.");
