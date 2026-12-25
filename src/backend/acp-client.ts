@@ -580,6 +580,7 @@ interface AcpThread {
   requestedEffort?: string | null;
   mcp: LocalMcpSession;
   mcpListed: boolean;
+  mcpListedFrom: number;
   mcpSentAt: number;
   mcpDropped: boolean;
   toolsMissingWarning: boolean;
@@ -2715,6 +2716,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return mcp.listedWithin(sentAt, Number.POSITIVE_INFINITY);
   }
 
+  #replaceSessionProcess(thread: AcpThread, transport: AcpConnection): void {
+    thread.transport = transport;
+    thread.mcpListed = false;
+    thread.mcpListedFrom = Date.now();
+  }
+
   get #separatesFolderChats(): boolean {
     return this.#flavor.mcpServersPerDirectory === true && this.#sessionProcesses;
   }
@@ -2895,14 +2902,20 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.Effect<{ thread: { id: string } }, ProviderClientOperationError> {
     return this.#openThread(params, resume).pipe(
       Effect.catchIf(
-        ({ cause }) => cause instanceof SessionModelsNotLoadedError || cause instanceof SessionToolsNotListedError,
-        ({ cause }) => {
-          logger.warn(
-            cause instanceof SessionToolsNotListedError
-              ? "An agent session opened without OpenBot's tools. The session opens again."
-              : "An agent session opened without its model list. The session opens again.",
-            { provider: this.provider },
-          );
+        (failure) => failure.cause instanceof SessionModelsNotLoadedError,
+        () => {
+          logger.warn("An agent session opened without its model list. The session opens again.", {
+            provider: this.provider,
+          });
+          return this.#openThread(params, resume);
+        },
+      ),
+      Effect.catchIf(
+        (failure) => failure.cause instanceof SessionToolsNotListedError,
+        () => {
+          logger.warn("An agent session opened without OpenBot's tools. The session opens again.", {
+            provider: this.provider,
+          });
           return this.#openThread(params, resume, true);
         },
       ),
@@ -3220,6 +3233,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               currentModelId,
               mcp,
               mcpListed: toolsListed,
+              mcpListedFrom: sentAt,
               mcpSentAt,
               mcpDropped,
               toolsMissingWarning,
@@ -4156,7 +4170,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const send = () =>
         Effect.suspend(() => {
           sentAt = Date.now();
-          if (!thread.mcpListed) thread.mcpListed = this.#toolsListedSince(thread.mcp, thread.mcpSentAt);
+          if (!thread.mcpListed) thread.mcpListed = this.#toolsListedSince(thread.mcp, thread.mcpListedFrom);
           return this.#sendPrompt(thread, turn, unread, params);
         });
       let sent = yield* send();
@@ -4411,7 +4425,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       ) {
         turn.failureCause = "unknown";
         turn.providerError = sourceText("error.provider.acpToolsNotLoaded", { provider: this.#label });
-        if (thread.mcpDropped || !this.#toolsListedSince(thread.mcp, thread.mcpSentAt)) thread.needsResume = true;
+        if (thread.mcpDropped || !this.#toolsListedSince(thread.mcp, thread.mcpListedFrom)) thread.needsResume = true;
         logger.warn("An ACP agent ran a message without OpenBot's tools.", {
           provider: this.provider,
           version: this.#initialization?.agentInfo?.version ?? null,
@@ -5253,7 +5267,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return yield* providerFailure(this.#stoppedBeforeStart());
     }
     const stale = thread.transport;
-    thread.transport = transport;
+    this.#replaceSessionProcess(thread, transport);
     const closeStale = stale
       ? stale.stop(Effect.void)
       : this.#closesSessions
@@ -5324,7 +5338,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (started && stale) {
       const transport = yield* this.#startSessionProcess(() => thread);
       this.#openingSessionProcesses.delete(transport);
-      thread.transport = transport;
+      this.#replaceSessionProcess(thread, transport);
       yield* stale.stop(Effect.void).pipe(Effect.ignore);
     }
     const restore = { ...thread.restore, mcpServers: thread.restore.mcpServers.filter((entry) => entry !== server) };
