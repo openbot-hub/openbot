@@ -1220,6 +1220,24 @@ try {
     "Call Tom.",
   );
   assert.equal(
+    await wordsLeft("the opposite in the same open line", async () => {
+      const sent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+      server.userSays("Could you give Tom a ring?", false);
+      server.handoff("open-line", "Call Tom.");
+      await sent;
+      await setImmediate();
+      server.userSays(" Don't call Tom, call Anna.", false);
+    }),
+    "Don't call Tom, call Anna.",
+  );
+  assert.equal(
+    await wordsLeft("a Hindi name that differs in its vowel signs", async () => {
+      await handedOver("राम को बुलाओ");
+      server.userSays("रीमा को बुलाओ और टॉम को ईमेल करो");
+    }),
+    "रीमा को बुलाओ और टॉम को ईमेल करो",
+  );
+  assert.equal(
     await wordsLeft("two requests before their transcript", async () => {
       await handedOver(invoice);
       await handedOver("Call Tom.");

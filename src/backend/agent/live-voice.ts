@@ -138,7 +138,7 @@ const transcriptKey = (text: string) =>
 const requestWords = (text: string) =>
   text
     .toLocaleLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 
 const includesWords = (text: string, words: string) => ` ${requestWords(text)} `.includes(` ${requestWords(words)} `);
@@ -975,15 +975,18 @@ function keepUnsent(session: LiveSession, request: string, outsidePrompt: readon
 const agentHasWords = ({ lastAsk }: LiveSession, text: string) =>
   lastAsk !== null && [...lastAsk.words].some((words) => includesWords(words, text));
 
-const withoutLeadingMarks = (text: string) => text.replace(/^[^\p{L}\p{N}]+/u, "").trim();
+const withoutLeadingMarks = (text: string) => text.replace(/^[^\p{L}\p{M}\p{N}]+/u, "").trim();
 
 const startsWithWords = (text: string, words: string) => `${requestWords(text)} `.startsWith(`${requestWords(words)} `);
 
-function endOfRequest(text: string, request: string): number {
-  const words = request.match(/[\p{L}\p{N}]+/gu);
-  if (!words) return 0;
-  const spoken = new RegExp(`(?<![\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}(?![\\p{L}\\p{N}])`, "iu").exec(text);
-  return spoken ? spoken.index + spoken[0].length : 0;
+function requestIn(text: string, request: string): { start: number; end: number } {
+  const words = request.match(/[\p{L}\p{M}\p{N}]+/gu);
+  if (!words) return { start: 0, end: 0 };
+  const spoken = new RegExp(
+    `(?<![\\p{L}\\p{M}\\p{N}])${words.join("[^\\p{L}\\p{M}\\p{N}]+")}(?![\\p{L}\\p{M}\\p{N}])`,
+    "iu",
+  ).exec(text);
+  return spoken ? { start: spoken.index, end: spoken.index + spoken[0].length } : { start: 0, end: 0 };
 }
 
 function withoutRequests(
@@ -1010,14 +1013,15 @@ function withoutRequests(
       continue;
     }
     if (unsentRequests.some((text) => includesWords(transcript.text, text) && !includesWords(expected, text))) continue;
-    const text = withoutLeadingMarks(transcript.text.slice(endOfRequest(transcript.text, expected)));
+    const text = withoutLeadingMarks(transcript.text.slice(requestIn(transcript.text, expected).end));
     left = left.flatMap((line) => (line === transcript ? (text ? [{ ...line, text }] : []) : [line]));
   }
   return { left, waiting };
 }
 
 function wordsAfterRequest(session: LiveSession, { text, givenLength, request }: OpenUserLine): string {
-  const later = withoutLeadingMarks(text.slice(Math.max(givenLength, endOfRequest(text, request))));
+  const { start, end } = requestIn(text, request);
+  const later = withoutLeadingMarks(text.slice(start < givenLength ? Math.max(givenLength, end) : givenLength));
   return agentHasWords(session, later) ? "" : later;
 }
 
