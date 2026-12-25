@@ -732,6 +732,22 @@ a rate limit and an unreachable Google answer 409 with a sentence for the member
 session when the member stops it, loses chat access, or closes the last event connection of the
 logical session. The mobile app does not use it.
 
+### Spoken messages of a voice call
+
+`spoken-message-v1` (`team-protocol/spoken-message-v1.ts`) adds `POST /v1/spoken-messages/send`. The
+desktop app, the web client and the phone send each turn of their own voice call (not live voice) with
+it. The host marks the message as spoken: it keeps an open card for a later answer, and it adds a note
+to the agent's prompt, in a new turn and in a steer, that the app reads the answer aloud. The note
+asks for one to three short spoken sentences with no tables, links, lists, code or Markdown. Typed
+messages do not get it. Live voice requests have their own note (`liveVoicePrompt`).
+
+`spoken-message-interrupt-v1` adds the optional `interruptedReplyHeard` field (at most 4,000
+characters). When the user stops the read-out of a reply, by speaking or by hand, the phone keeps the
+parts of the reply that it started to read, and sends them with the next spoken turn, only to a host
+with the capability. The host adds them to the note, and asks the agent not to repeat them. The host
+keeps these notes in memory only, so a message that is still in the queue when the host restarts runs
+without them.
+
 ### Dictation for a member
 
 `voice-transcription-v1` (`team-protocol/voice-transcription-v1.ts`) lets any member have the host turn

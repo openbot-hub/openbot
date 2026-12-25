@@ -70,6 +70,7 @@ import {
   restartedResultInput,
   restatedContinuationInput,
   type ShownReport,
+  type SpokenCall,
   type TagReferenceSource,
   type TaskReportState,
 } from "./delivery-content";
@@ -157,6 +158,7 @@ export interface DrainHooks {
   tagReferences(agentId: string, threadId: string | null): TagReferenceSource;
   hasMeetingTranscript(threadId: string): boolean;
   liveVoiceRelayed(deliveryId: string): LiveVoiceRelayed | null;
+  spokenCall(deliveryId: string): SpokenCall | null;
   fromChrome(deliveryId: string): boolean;
   appChrome(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean;
   sendsVoiceAudio(provider: string): boolean;
@@ -1528,6 +1530,7 @@ export class DrainScheduler {
               forgottenWaits: index === openThreadsItem ? forgottenWaits : [],
               tags,
               liveVoice: this.#hooks.liveVoiceRelayed(item.delivery.id),
+              spokenCall: this.#hooks.spokenCall(item.delivery.id),
               fromChrome: this.#hooks.fromChrome(item.delivery.id),
               appChrome: appChrome && index === openThreadsItem,
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(providerForAgent(agent)),

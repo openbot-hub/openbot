@@ -317,6 +317,7 @@
     "test:acp-instructions-once": "bun scripts/acp-instructions-once-e2e.ts && bun scripts/opencode-instructions-undo-e2e.ts",
     "test:antigravity-steer": "bun scripts/antigravity-steer-e2e.ts",
     "test:opencode-steer": "bun scripts/opencode-steer-e2e.ts && bun scripts/opencode-late-steer-e2e.ts",
+    "test:voice-call-prompt": "bun scripts/voice-call-prompt-e2e.ts",
     "test:custom-agent-steer": "bun scripts/custom-agent-steer-e2e.ts",
     "test:pi-steer": "bun scripts/pi-steer-e2e.ts && bun run test:pi-custom-endpoints-subagent",
     "test:pi-custom-endpoints-subagent": "bun scripts/pi-custom-endpoints-subagent-e2e.ts",

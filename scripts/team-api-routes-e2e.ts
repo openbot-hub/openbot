@@ -970,7 +970,11 @@ import {
 } from "@openbot/contracts/team-protocol/vault-import-v1";
 import { VAULT_MEMBER_SAVE_CAPABILITY } from "@openbot/contracts/team-protocol/vault-member-save-v1";
 import { VAULT_CAPABILITY, VAULT_ROUTES } from "@openbot/contracts/team-protocol/vault-v1";
-import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
+import {
+  SPOKEN_MESSAGE_CAPABILITY,
+  SPOKEN_MESSAGE_INTERRUPT_CAPABILITY,
+  SPOKEN_MESSAGE_ROUTES,
+} from "@openbot/contracts/team-protocol/spoken-message-v1";
 import { VAULT_V2_CAPABILITY, VAULT_V2_ROUTES } from "@openbot/contracts/team-protocol/vault-v2";
 import { VAULT_V3_CAPABILITY, VAULT_V3_ROUTES } from "@openbot/contracts/team-protocol/vault-v3";
 import { VAULT_V4_CAPABILITY, VAULT_V4_ROUTES } from "@openbot/contracts/team-protocol/vault-v4";
@@ -12174,6 +12178,45 @@ try {
           ],
         ]),
       [summary(compatibility), summary(unsupported), summary(sent), summary(missing), spokenSends],
+    );
+    const interruptBefore = callsOf("sendMessage").length;
+    const interrupted = await call("POST", SPOKEN_MESSAGE_ROUTES.send, {
+      token: bobToken,
+      json: { agentId: "agent-ada", text: "Wait", interruptedReplyHeard: "  The first part.  " },
+      capabilities: [AGENT_HIDDEN_CAPABILITY, SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_INTERRUPT_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V10,
+    });
+    const blank = await call("POST", SPOKEN_MESSAGE_ROUTES.send, {
+      token: bobToken,
+      json: { agentId: "agent-ada", text: "Wait", interruptedReplyHeard: " " },
+      ...spokenV10,
+    });
+    const tooLong = await call("POST", SPOKEN_MESSAGE_ROUTES.send, {
+      token: bobToken,
+      json: { agentId: "agent-ada", text: "Wait", interruptedReplyHeard: "x".repeat(4_001) },
+      ...spokenV10,
+    });
+    const interruptSends = callsOf("sendMessage")
+      .slice(interruptBefore)
+      .map(([input]) => input);
+    check(
+      "a spoken turn after an interrupted reply reaches the agent with the part that the user heard, and the host advertises spoken-message-interrupt-v1",
+      list(field(compatibility.body, "capabilities")).includes(SPOKEN_MESSAGE_INTERRUPT_CAPABILITY) &&
+        interrupted.status === 202 &&
+        blank.status === 202 &&
+        tooLong.status === 400 &&
+        isDeepStrictEqual(interruptSends, [
+          {
+            agentId: "agent-ada",
+            text: "Wait",
+            attachmentDraftIds: [],
+            replyToMessageId: null,
+            spoken: true,
+            interruptedReplyHeard: "The first part.",
+          },
+          { agentId: "agent-ada", text: "Wait", attachmentDraftIds: [], replyToMessageId: null, spoken: true },
+        ]),
+      [summary(interrupted), summary(blank), summary(tooLong), interruptSends],
     );
   }
 

@@ -330,7 +330,7 @@ import { CustomEndpoints, MODEL_REMOVED_RETURN_CAUSE, toEndpointChangeFailed } f
 import type { AgentCustomWidgets } from "./agent/custom-widget-tools";
 import type { AgentDashboardPages } from "./agent/dashboard-page-tools";
 import type { AgentDashboard } from "./agent/dashboard-tools";
-import { agentNamesById, requestPreview, type TagReferenceSource } from "./agent/delivery-content";
+import { agentNamesById, requestPreview, type SpokenCall, type TagReferenceSource } from "./agent/delivery-content";
 import { DeltaBuffer } from "./agent/delta-buffer";
 import type { SectionTeammates } from "./agent/developer-instructions";
 import { DrainScheduler } from "./agent/drain-scheduler";
@@ -834,6 +834,7 @@ export interface AgentServiceOptions {
 const GAME_BUILD_LIMIT = "4 minutes";
 const USER_SEND_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LIVE_VOICE_RELAYED_LIMIT = 50;
+const SPOKEN_CALL_LIMIT = 200;
 const DELIVERY_MARK_LIMIT = 200;
 
 function markDeliveries(marks: Set<string>, deliveryIds: readonly string[]): void {
@@ -1012,6 +1013,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #liveVoice: LiveVoice;
   readonly #geminiLive: GeminiLiveVoice;
   readonly #liveVoiceRelayed = new Map<string, LiveVoiceRelayed>();
+  readonly #spokenCalls = new Map<string, SpokenCall>();
   readonly #fromChrome = new Set<string>();
   readonly #channelPeople = new Map<string, Set<string>>();
   readonly #clientComputer: ClientComputer | null;
@@ -2924,6 +2926,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
         hasMeetingTranscript: (threadId) => this.#meet?.hasTranscript(threadId) ?? false,
         liveVoiceRelayed: (deliveryId) => this.#liveVoiceRelayed.get(deliveryId) ?? null,
+        spokenCall: (deliveryId) => this.#spokenCalls.get(deliveryId) ?? null,
         fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
         appChrome: (agentId, threadId, deliveries) => this.#tools.appChrome(agentId, threadId, deliveries),
         sendsVoiceAudio: (provider) => this.#sendsVoiceAudio?.(provider) === true,
@@ -3132,6 +3135,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         threadAgent: (agent, threadId) => this.#threadAgent(agent, threadId),
         tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
         liveVoiceRelayed: (deliveryId) => this.#liveVoiceRelayed.get(deliveryId) ?? null,
+        spokenCall: (deliveryId) => this.#spokenCalls.get(deliveryId) ?? null,
         fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
         appChrome: (agentId, threadId, deliveries) => this.#tools.appChrome(agentId, threadId, deliveries),
         sendsVoiceAudio: (provider) => this.#sendsVoiceAudio?.(provider) === true,
@@ -11326,6 +11330,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       for (const deliveryId of this.#liveVoiceRelayed.keys()) {
         if (this.#liveVoiceRelayed.size <= LIVE_VOICE_RELAYED_LIMIT) break;
         this.#liveVoiceRelayed.delete(deliveryId);
+      }
+    }
+    if (!relayed && input.spoken === true) {
+      this.#spokenCalls.set(delivery.delivery.id, {
+        interruptedReplyHeard: input.interruptedReplyHeard
+          ? this.#mcp.redactForAgent(input.interruptedReplyHeard)
+          : null,
+      });
+      for (const deliveryId of this.#spokenCalls.keys()) {
+        if (this.#spokenCalls.size <= SPOKEN_CALL_LIMIT) break;
+        this.#spokenCalls.delete(deliveryId);
       }
     }
     if (task && this.#tasks.threadId(task.taskId) === null) {

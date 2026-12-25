@@ -164,7 +164,12 @@ import { SIGN_IN_RELAY_CAPABILITY } from "@openbot/contracts/team-protocol/sign-
 import { SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { SKILL_LIBRARY_CAPABILITY } from "@openbot/contracts/team-protocol/skill-library-v1";
 import { SKILLS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/skills-admin-v1";
-import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
+import {
+  INTERRUPTED_REPLY_HEARD_LIMIT,
+  SPOKEN_MESSAGE_CAPABILITY,
+  SPOKEN_MESSAGE_INTERRUPT_CAPABILITY,
+  SPOKEN_MESSAGE_ROUTES,
+} from "@openbot/contracts/team-protocol/spoken-message-v1";
 import { AGENT_MESSAGES_SYNC_LOG } from "@openbot/contracts/team-protocol/sync-logs";
 import { UI_BLOCK_PREVIEW_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/ui-block-preview-edit-v1";
 import type { TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
@@ -3320,6 +3325,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         targetServerId,
         clientMessageId,
         spoken = false,
+        interruptedReplyHeard,
       ) => {
         const serverId = agentServerId(agentId, targetServerId);
         const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -3342,7 +3348,16 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
             return value;
           },
           spokenRoute
-            ? { agentId, text, timezone, ...(clientMessageId ? { clientMessageId } : {}) }
+            ? {
+                agentId,
+                text,
+                timezone,
+                ...(clientMessageId ? { clientMessageId } : {}),
+                ...(interruptedReplyHeard &&
+                hasCapability(serverCapabilities.current, serverId, SPOKEN_MESSAGE_INTERRUPT_CAPABILITY)
+                  ? { interruptedReplyHeard: interruptedReplyHeard.slice(-INTERRUPTED_REPLY_HEARD_LIMIT) }
+                  : {}),
+              }
             : { text, attachmentDraftIds, replyToMessageId, timezone, ...(clientMessageId ? { clientMessageId } : {}) },
           serverId,
         );

@@ -53,7 +53,7 @@ interface CallSource {
   channel: LiveChannel | null;
   deliveries: readonly Pick<QueueDelivery, "messageId" | "turnId">[];
   provider: AgentProviderRef | undefined;
-  send: (text: string) => OutboxMessage | null;
+  send: (text: string, interruptedReplyHeard?: string) => OutboxMessage | null;
   display: VoiceCallDisplay;
   agentName: string;
 }
@@ -87,7 +87,14 @@ function useSendToOutbox(target: (text: string) => OutboxTarget) {
   const targetRef = useRef(target);
   targetRef.current = target;
   return useCallback(
-    (text: string) => store.add(targetRef.current(text), { text, replyToMessageId: null, files: [], spoken: true }),
+    (text: string, interruptedReplyHeard?: string) =>
+      store.add(targetRef.current(text), {
+        text,
+        replyToMessageId: null,
+        files: [],
+        spoken: true,
+        ...(interruptedReplyHeard ? { interruptedReplyHeard } : {}),
+      }),
     [store],
   );
 }

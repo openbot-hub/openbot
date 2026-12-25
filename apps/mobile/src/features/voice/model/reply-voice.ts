@@ -56,6 +56,7 @@ export type ReplyVoiceChoice =
 export interface ReplyReading {
   stop: () => void;
   update: (markdown: string, complete: boolean, settled?: boolean) => void;
+  heard: () => string;
 }
 
 type ReplyHandlers = {
@@ -153,6 +154,7 @@ export function streamReply(
   let settledLength = 0;
   let settledParts: string[] = [];
   let lastDone = -1;
+  let lastStarted = -1;
   let wake: (() => void) | null = null;
   const idOf = (index: number) => `${reading}:${index}`;
   const indexOf = (id: string) => {
@@ -177,7 +179,9 @@ export function streamReply(
   const listener: Listener = {
     start: (id) => {
       const index = indexOf(id);
-      if (index >= 0 && !ended) handlers.onPart(parts[index] ?? "");
+      if (index < 0 || ended) return;
+      lastStarted = Math.max(lastStarted, index);
+      handlers.onPart(parts[index] ?? "");
     },
     done: (id) => {
       const index = indexOf(id);
@@ -211,6 +215,7 @@ export function streamReply(
     wake?.();
     handlers.onDone();
   };
+  const heard = () => parts.slice(0, lastStarted + 1).join(" ");
   const settings = useVoiceSettings.getState();
   const engine = choice?.engine ?? settings.engine;
   const elevenLabsVoice = choice?.engine === "elevenlabs" ? choice.elevenLabsVoice : settings.elevenLabsVoice;
@@ -223,7 +228,7 @@ export function streamReply(
       : replyVoiceReady(engine === "voice-server" ? "voice-server" : "supertonic");
   if (!native || !ready) {
     queueMicrotask(() => end("not-ready"));
-    return { stop, update: () => undefined };
+    return { stop, update: () => undefined, heard };
   }
   stopActiveReading();
   replaceActive = replace;
@@ -337,5 +342,5 @@ export function streamReply(
     }
     wake?.();
   };
-  return { stop, update };
+  return { stop, update, heard };
 }
