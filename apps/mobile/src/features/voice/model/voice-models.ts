@@ -359,7 +359,7 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     kind: "listen",
     name: (t) => `${t("mobile.settings.voice.recognition.elevenLabs")} v3`,
     description: "mobile.settings.voice.models.description.scribe",
-    badge: "accurate",
+    badge: null,
     place: "cloud",
     speed: 3,
     download: null,
