@@ -55,7 +55,7 @@ import { haptics } from "@/shared/lib/haptics";
 import { useMotionPreference, useReducedMotion } from "@/shared/lib/motion";
 import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { selectionColorProps } from "@/shared/lib/selection-color";
-import { fitTallScript, hasTallScript } from "@/shared/lib/tall-script";
+import { fitTallScript } from "@/shared/lib/tall-script";
 import { useText } from "@/shared/lib/text";
 import { END_X, fieldDirectionStyle, layoutDirection, MIRROR_IN_RTL, textDirection } from "@/shared/lib/text-direction";
 import {
@@ -439,10 +439,10 @@ export const ChatComposer = memo(function ChatComposer({
   const rowTextWidth = barWidth - BAR_INSET * 2 - trailingInset - leadingInset;
   const [wrap, setWrap] = useState({ lines: 1, width: 0, height: lineHeight });
   const stacked = dictating || wrap.lines > 1 || wrap.width > rowTextWidth;
-  const tallField = hasTallScript(displayText);
-  const fieldLineHeight = tallField ? undefined : 22;
-  const fieldTextHeight = tallField ? wrap.height : Math.min(MAX_INPUT_LINES, wrap.lines) * lineHeight;
+  const fieldLineHeight = isIOS ? undefined : 22;
+  const fieldTextHeight = isIOS ? wrap.height : Math.min(MAX_INPUT_LINES, wrap.lines) * lineHeight;
   const fieldHeight = Math.max(TOOLBAR_HEIGHT, fieldTextHeight + FIELD_VERTICAL_PADDING);
+  const fieldPaddingVertical = Math.max(FIELD_VERTICAL_PADDING / 2, (fieldHeight - fieldTextHeight) / 2);
   const attachmentsOpen = files.length > 0;
   const reducedMotion = useReducedMotion();
   const shapeDuration = reducedMotion ? 0 : SHAPE_DURATION;
@@ -1129,7 +1129,7 @@ export const ChatComposer = memo(function ChatComposer({
                         minWidth: 0,
                         fontSize: 16,
                         lineHeight: fieldLineHeight,
-                        paddingVertical: FIELD_VERTICAL_PADDING / 2,
+                        paddingVertical: fieldPaddingVertical,
                         textAlignVertical: "top",
                         ...fieldDirection,
                       }}
