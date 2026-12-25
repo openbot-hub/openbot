@@ -1,4 +1,4 @@
-import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
+import { messageCountsAsUnread } from "@openbot/contracts/conversation-read";
 import type { ConversationMessage, RespondToPromptInput } from "@openbot/contracts/ipc";
 import { router, useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -512,21 +512,13 @@ export function MobileChatView({
       if (index !== null) {
         const before = previous[index];
         const after = all[index];
-        if (
-          before &&
-          after &&
-          before.id === after.id &&
-          (before.author !== "user" && itemTypeCountsAsUnread(before.itemType)) ===
-            (after.author !== "user" && itemTypeCountsAsUnread(after.itemType))
-        ) {
+        if (before && after && before.id === after.id && messageCountsAsUnread(before) === messageCountsAsUnread(after)) {
           lastMarkUnread.current.messages = all;
           return lastMarkUnread.current.ids;
         }
       }
     }
-    const ids = all
-      .filter((message) => message.author !== "user" && itemTypeCountsAsUnread(message.itemType))
-      .map((message) => message.id);
+    const ids = all.filter(messageCountsAsUnread).map((message) => message.id);
     const kept = keptIdSet(lastMarkUnread.current.ids, ids);
     lastMarkUnread.current = { messages: all, ids: kept };
     return kept;

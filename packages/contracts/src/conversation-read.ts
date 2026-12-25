@@ -15,6 +15,7 @@ import {
   TURN_FAILURE_NOTICE_ITEM_TYPE,
 } from "./ipc-conversation-events";
 import { CONVERSATION_MEMORY_CHANGES_ITEM_TYPE } from "./ipc-conversation-memory-changes";
+import type { ConversationMessage } from "./ipc-conversation-messages";
 import { ROUTINE_QUIET_ANSWER_ITEM_TYPE, ROUTINE_REPORTED_ANSWER_ITEM_TYPE } from "./ipc-conversation-messages";
 import { CONVERSATION_PLAN_ITEM_TYPE } from "./ipc-conversation-plan";
 import { CONVERSATION_SUBAGENTS_ITEM_TYPE } from "./ipc-conversation-subagents";
@@ -66,4 +67,55 @@ export function itemTypeCountsAsUnread(itemType: string | undefined): boolean {
     if (itemType.startsWith(prefix)) return false;
   }
   return true;
+}
+
+export type UnreadCountMessage = Pick<ConversationMessage, "author" | "itemType"> &
+  Partial<
+    Pick<
+      ConversationMessage,
+      | "status"
+      | "text"
+      | "attachments"
+      | "voiceRecording"
+      | "imageGeneration"
+      | "videoGeneration"
+      | "exchange"
+      | "routine"
+      | "questionPrompt"
+      | "plan"
+      | "subagents"
+      | "memoryChanges"
+      | "instructionsChange"
+      | "skillSuggestion"
+      | "uiBlock"
+      | "nearPayment"
+    >
+  >;
+
+export function isContentlessFinalAnswer(message: UnreadCountMessage): boolean {
+  return (
+    message.author === "assistant" &&
+    message.itemType === "final_answer" &&
+    message.status === "completed" &&
+    message.text !== undefined &&
+    message.text.trim() === "" &&
+    !message.attachments?.length &&
+    !message.voiceRecording &&
+    !message.imageGeneration &&
+    !message.videoGeneration &&
+    !message.exchange &&
+    !message.routine &&
+    !message.questionPrompt &&
+    !message.plan &&
+    !message.subagents?.length &&
+    !message.memoryChanges?.length &&
+    !message.instructionsChange &&
+    !message.skillSuggestion &&
+    !message.uiBlock &&
+    !message.nearPayment
+  );
+}
+
+export function messageCountsAsUnread(message: UnreadCountMessage): boolean {
+  return message.author !== "user" && itemTypeCountsAsUnread(message.itemType) && !isContentlessFinalAnswer(message);
 }
