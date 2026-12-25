@@ -43,7 +43,15 @@ export interface CommandWaitResult {
 
 export type CommandWaitTarget = { readonly newCommands: number } | { readonly sessionIds: readonly string[] };
 
-export type ThreadMcpTools = readonly string[] | "loaded" | "pending" | "unreadable";
+export type ThreadMcpTools =
+  | readonly string[]
+  | "loaded"
+  | "starting"
+  | "retrying"
+  | "failed"
+  | "off"
+  | "pending"
+  | "unreadable";
 
 export interface UnsentPrompt {
   readonly handoff: string | undefined;

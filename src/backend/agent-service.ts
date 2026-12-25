@@ -3123,6 +3123,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         dropRefusedSession: (agentId, externalThreadId, failedTurnImages, refusedFiles) =>
           this.#threads.dropRefusedProviderSession(agentId, externalThreadId, failedTurnImages, refusedFiles),
         forgetRefusedFiles: (agentId, externalThreadId) => this.#threads.forgetRefusedFiles(agentId, externalThreadId),
+        forgetKeptToolPromises: (agentId, externalThreadId) => {
+          Effect.runFork(
+            this.#threads
+              .forgetKeptToolPromises(agentId, externalThreadId)
+              .pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
+          );
+        },
         listAgents: () => this.listAgents(),
         finishGame: (agent, messageId) => this.#finishGame(agent, messageId),
         redactMcp: (text) => this.#mcp.redact(text),
@@ -3409,6 +3416,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         {
           pendingSince: (agentId, threadId) => this.#threads.runtimeRefreshPendingSince(agentId, threadId),
           waitsForBackground: (agentId, threadId) => this.#threads.runtimeRefreshWaitsForBackground(agentId, threadId),
+          missingChatTools: (agentId, threadId, config, tested) =>
+            this.#threads.missingChatTools(agentId, threadId, config, tested),
         },
       ),
       gmailAccounts: (agentId) =>

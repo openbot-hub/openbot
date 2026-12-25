@@ -518,6 +518,7 @@ export interface TurnHooks {
     refusedFiles?: readonly string[],
   ): Effect.Effect<void, TurnOperationFailed>;
   forgetRefusedFiles(agentId: string, externalThreadId: string): void;
+  forgetKeptToolPromises(agentId: string, externalThreadId: string): void;
   listAgents(): AgentSummary[];
   redactMcp(text: string): string;
   redactMcpKeepingUnscanned(text: string): string;
@@ -4934,6 +4935,7 @@ export class TurnLifecycle {
         ? (running?.readFiles ?? [])
         : [];
       if (status === "completed") this.#hooks.forgetRefusedFiles(agentId, threadId);
+      this.#hooks.forgetKeptToolPromises(agentId, threadId);
       const block = this.#safetyBlockedTurns.get(turnId);
       this.#safetyBlockedTurns.delete(turnId);
       const safetyFailure = block

@@ -265,6 +265,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly #hostNotes = new Map<string, string[]>();
   readonly #threadClosings = new Map<string, Deferred.Deferred<void>>();
   readonly #failedMcpServers = new Map<string, Set<string>>();
+  readonly #startingMcpServers = new Map<string, Set<string>>();
   readonly #mcpReloadRetries = new Map<string, { at: number; delay: number }>();
   readonly #primedMcpThreads = new Set<string>();
   #mcpReload: Deferred.Deferred<void> | null = null;
@@ -439,6 +440,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
   #forgetThreadMcpFailures(threadId: string): void {
     this.#failedMcpServers.delete(threadId);
+    this.#startingMcpServers.delete(threadId);
     this.#mcpReloadRetries.delete(threadId);
     this.#primedMcpThreads.delete(threadId);
   }
@@ -509,6 +511,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   ): Effect.fn.Return<ThreadMcpTools> {
     if (!this.running) return "pending";
     if (this.cliVersion !== undefined && !codexReportsThreadMcpTools(this.cliVersion)) return "unreadable";
+    if (this.#startingMcpServers.get(threadId)?.has(serverKey))
+      return this.#failedMcpServers.get(threadId)?.has(serverKey) ? "retrying" : "starting";
     const listed = yield* Effect.result(
       this.#send(
         "mcpServerStatus/list",
@@ -526,9 +530,19 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     }
     const server = listed.success.data.find((row) => row.name === serverKey);
     if (!server) return [];
-    if (server.toolsError || (server.runtimeStatus && server.runtimeStatus !== "connected")) return "pending";
+    if (server.runtimeStatus === "disabled") return "off";
+    if (server.runtimeStatus === "starting" || server.runtimeStatus === "notStarted") return "starting";
+    if (server.toolsError || (server.runtimeStatus && server.runtimeStatus !== "connected")) return "failed";
     return Object.values(server.tools).map((tool) => tool.name);
   }).bind(this);
+
+  #noteMcpServerStart(threadId: string, name: string, starting: boolean): void {
+    const servers = this.#startingMcpServers.get(threadId) ?? new Set<string>();
+    if (starting) servers.add(name);
+    else servers.delete(name);
+    if (servers.size > 0) this.#startingMcpServers.set(threadId, servers);
+    else this.#startingMcpServers.delete(threadId);
+  }
 
   #observeMcpStartupStatus(method: string, params: unknown): void {
     if (method !== "mcpServer/startupStatus/updated" || !isRecord(params)) return;
@@ -536,6 +550,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const name = getString(params, "name");
     const status = getString(params, "status");
     if (!threadId || !name) return;
+    this.#noteMcpServerStart(threadId, name, status === "starting");
     if (status === "failed") {
       const failed = this.#failedMcpServers.get(threadId) ?? new Set<string>();
       failed.add(name);
@@ -2107,6 +2122,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#userInputs.clear();
     this.#hostNotes.clear();
     this.#failedMcpServers.clear();
+    this.#startingMcpServers.clear();
     this.#mcpReloadRetries.clear();
     this.#primedMcpThreads.clear();
     if (this.#mcpReload) {
