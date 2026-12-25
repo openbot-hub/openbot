@@ -2369,17 +2369,16 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       cancelOwnerTransfer: (serverId) => transfers.cancel(serverId),
     };
   };
-  const listAgentsAfterImport = () => workspace.listShownAgents(true).catch(() => workspace.listShownAgents());
   const agentImportCalls = createWebAgentImportCalls({
     request: hostRequest,
     sendsParts: () => workspace.state.capabilities.includes(AGENT_IMPORT_V2_CAPABILITY),
-    listAgents: listAgentsAfterImport,
+    listAgents: () => workspace.listAgentsAfterImport(),
     saveFile,
   });
   const instanceTransferCalls = createWebInstanceTransferCalls({
     request: hostRequest,
     download: (serverId) => hostAdmin(serverId).download,
-    listAgents: listAgentsAfterImport,
+    listAgents: () => workspace.listAgentsAfterImport(),
     saveFile,
     fullCopy: () => instanceTransferFullCopy(),
     sendsParts: () => workspace.state.capabilities.includes(INSTANCE_TRANSFER_CHUNKS_CAPABILITY),
