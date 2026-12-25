@@ -832,7 +832,7 @@ export class BrowserHost {
   readonly #memoryCritical: () => boolean;
   readonly #tabLimit: () => number;
   readonly #processLimit: HostProcessLimit | null;
-  #launchProcessLimit: number | null = null;
+  #launchProcessLimit: { limit: number; runningPids: ReadonlySet<number> } | null = null;
   readonly #idleTabSweep: NodeJS.Timeout;
   #pageChangeTimer: NodeJS.Timeout | null = null;
   #pageChangePending = false;
@@ -3563,7 +3563,7 @@ export class BrowserHost {
         );
         this.#controls.updateTab(params, tab.id);
         if (this.#crashedAtLimit(tab.id)) return yield* this.#crashedOpenFailure(tab.id, args.url);
-        return yield* Effect.raceFirst(
+        const opened = yield* Effect.raceFirst(
           Effect.gen({ self: this }, function* () {
             yield* this.#enqueue(tab.id, (current) =>
               current.engine.settle(AGENT_OPEN_SETTLE_MS, startedAt).pipe(Effect.ignore),
@@ -3590,11 +3590,10 @@ export class BrowserHost {
             });
           }),
           this.#rendererGone(tab.id).pipe(
-            Effect.andThen(() =>
-              this.#crashedAtLimit(tab.id) ? this.#crashedOpenFailure(tab.id, args.url) : Effect.never,
-            ),
+            Effect.andThen(() => (this.#crashedAtLimit(tab.id) ? Effect.succeed(null) : Effect.never)),
           ),
         );
+        return opened ?? (yield* this.#crashedOpenFailure(tab.id, args.url));
       }),
     list_tabs: (_call, params) => browserSync(() => textResult(this.#toolTabs(params))),
     status: (_call, params) =>
@@ -5199,7 +5198,8 @@ export class BrowserHost {
       callback(signIn.username, signIn.password);
     });
     contents.on("did-navigate", () => {
-      this.#launchProcessLimit = null;
+      if (this.#launchProcessLimit?.runningPids.has(contents.getOSProcessId()) === false)
+        this.#launchProcessLimit = null;
       proxySignIns = 0;
       this.#proxySignInRefused.delete(tab);
       delete tab.httpSignInAnswer;
@@ -5379,8 +5379,12 @@ export class BrowserHost {
       tab.crashes = (tab.crashes ?? 0) + 1;
       const launchFailed = details.reason === "launch-failed";
       const reachedLimit = this.#processLimit?.reachedLimit(tab.processLimitHits ?? null) ?? null;
-      if (launchFailed && reachedLimit !== null) this.#launchProcessLimit = reachedLimit;
-      tab.crashProcessLimit = reachedLimit ?? (launchFailed ? this.#launchProcessLimit : null);
+      if (launchFailed && reachedLimit !== null)
+        this.#launchProcessLimit = {
+          limit: reachedLimit,
+          runningPids: new Set(app.getAppMetrics().map((metric) => metric.pid)),
+        };
+      tab.crashProcessLimit = reachedLimit ?? (launchFailed ? (this.#launchProcessLimit?.limit ?? null) : null);
       if (tab.secret) return;
       const reload =
         (tab.ownerThreadId !== null || tab.ownerAgentId !== null) &&

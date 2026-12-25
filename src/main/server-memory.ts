@@ -27,7 +27,8 @@ const AGENT_CGROUP = "/agents";
 const SHORTAGE_WINDOW_MS = 60_000;
 const OOM_KILLS = /^oom_kill (\d+)$/mu;
 const HOST_VM_STAT = "/proc/vmstat";
-const PROCESS_LIMIT_MARGIN = 0.02;
+const PROCESS_LIMIT_MARGIN = 8;
+const PROCESS_LIMIT_MARGIN_SHARE = 0.02;
 
 export interface ServerMemoryOptions {
   hostedPlan: boolean;
@@ -249,24 +250,25 @@ export class CgroupProcessLimit implements HostProcessLimit {
     const reading = this.#read();
     if (!reading) return null;
     const freshHit = hitsAtStart !== null && reading.hits > hitsAtStart;
-    const nearLimit = reading.current >= reading.limit - Math.ceil(reading.limit * PROCESS_LIMIT_MARGIN);
-    return freshHit || nearLimit ? reading.limit : null;
+    const margin = Math.min(PROCESS_LIMIT_MARGIN, Math.ceil(reading.limit * PROCESS_LIMIT_MARGIN_SHARE));
+    return freshHit || reading.limit - reading.current <= margin ? reading.limit : null;
   }
 
   #read(): ProcessLimitReading | null {
     const own = /^0::(\/\S*)$/m.exec(readOptionalText("/proc/self/cgroup") ?? "")?.[1];
     if (own === undefined) return null;
-    let reading: ProcessLimitReading | null = null;
+    let tightest: { limit: number; current: number } | null = null;
     let hits = 0;
     for (const dir of cgroupAncestors(own)) {
       const base = `/sys/fs/cgroup${dir}`;
-      hits += Number(/^max (\d+)$/m.exec(readOptionalText(`${base}/pids.events`) ?? "")?.[1] ?? 0);
+      const events = readOptionalText(`${base}/pids.events.local`) ?? readOptionalText(`${base}/pids.events`);
+      hits += Number(/^max (\d+)$/m.exec(events ?? "")?.[1] ?? 0);
       const limit = Number(readOptionalText(`${base}/pids.max`));
-      if (!Number.isInteger(limit) || limit <= 0 || (reading !== null && reading.limit <= limit)) continue;
       const current = Number(readOptionalText(`${base}/pids.current`));
-      if (Number.isInteger(current)) reading = { limit, current, hits };
+      if (!Number.isInteger(limit) || limit <= 0 || !Number.isInteger(current)) continue;
+      if (tightest === null || limit - current < tightest.limit - tightest.current) tightest = { limit, current };
     }
-    return reading;
+    return tightest === null ? null : { ...tightest, hits };
   }
 }
 
