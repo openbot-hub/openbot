@@ -32,6 +32,7 @@ const DYNAMIC_ISLAND_WINDOW_SIZE = { width: 614, height: 380 } as const;
 const DYNAMIC_ISLAND_COMPACT_WINDOW_HEIGHT = 50;
 const DYNAMIC_ISLAND_COMPACT_WINDOW_HOVER_ROOM = 18;
 const DYNAMIC_ISLAND_COLLAPSE_SETTLE_MS = 700;
+const NOTHING_DRAWN_X11_SHAPE: Rectangle[] = [{ x: 0, y: 0, width: 1, height: 1 }];
 
 const MACBOOK_NOTCH_REFERENCE = {
   displayWidth: 1512,
@@ -53,7 +54,7 @@ export interface DynamicIslandWindowControllerOptions {
   windowKind: DynamicIslandWindowKind | null;
   preferencePath: string;
   defaultPreference?: DynamicIslandPreference;
-  createWindow: (bounds: Rectangle, display: Display) => BrowserWindow;
+  createWindow: (bounds: Rectangle) => BrowserWindow;
   loadWindow: (window: BrowserWindow, display: Display) => Promise<void>;
   getDisplays: () => Display[];
   getPrimaryDisplay: () => Display;
@@ -253,9 +254,10 @@ export class DynamicIslandWindowController {
   }
 
   #setShape(window: BrowserWindow, shape: Rectangle[], scaleFactor: number | undefined): void {
-    const key = `${scaleFactor ?? ""}:${JSON.stringify(shape)}`;
+    const drawnShape = shape.length > 0 ? shape : NOTHING_DRAWN_X11_SHAPE;
+    const key = `${scaleFactor ?? ""}:${JSON.stringify(drawnShape)}`;
     if (this.#appliedShapes.get(window) === key) return;
-    window.setShape(shape);
+    window.setShape(drawnShape);
     this.#appliedShapes.set(window, key);
   }
 
@@ -423,7 +425,7 @@ export class DynamicIslandWindowController {
   }
 
   #openDisplayWindow(display: Display, bounds: Rectangle): Effect.Effect<void, DynamicIslandFailed> {
-    const window = this.#options.createWindow(this.#windowBounds(display, bounds, false), display);
+    const window = this.#options.createWindow(this.#windowBounds(display, bounds, false));
     this.#windows.set(display.id, window);
     window.setHasShadow(false);
     window.setAlwaysOnTop(true, this.#options.windowKind === "panel" ? "status" : "normal");

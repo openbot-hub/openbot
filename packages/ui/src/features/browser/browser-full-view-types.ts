@@ -49,6 +49,7 @@ export interface BrowserFullViewProps {
   onReopenTab: () => void;
   onReload: (tabId: string) => void;
   onStop: (tabId: string) => void;
+  onClearSiteData?: ((tabId: string, origin: string) => Promise<void>) | undefined;
   onNavigate: (tabId: string, direction: "back" | "forward") => void;
   onOpenAddress: (url: string, tabId: string | undefined) => void;
   onSurface: (element: HTMLDivElement | undefined) => void;
@@ -57,6 +58,8 @@ export interface BrowserFullViewProps {
   liveViewClipboard: boolean;
   liveViewFocus?: boolean;
   onLiveViewFocused?: () => void;
+  onLiveViewPress?: (() => void) | undefined;
+  onLiveViewLeave?: (() => void) | undefined;
   pageShownElsewhere?: BrowserPageShownElsewhere | undefined;
   canCloseTabs?: boolean;
   canEnterPip?: boolean;

@@ -347,6 +347,8 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                   onFocused={props.onLiveViewFocused}
                   site={browserPageSite(props.tabs.find((entry) => entry.id === tabId())?.url)}
                   onFrameSize={setFrameSize}
+                  onPersonPress={props.onLiveViewPress}
+                  onPersonLeave={props.onLiveViewLeave}
                 />
               )}
             </Show>

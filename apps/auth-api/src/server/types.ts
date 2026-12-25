@@ -333,7 +333,7 @@ export interface ContactMessageDelivery {
 
 export type EmailVerificationResult =
   | { status: "verified"; session: { sessionToken: string; user: AuthUser }; created: boolean }
-  | { status: "invalid" | "expired" | "too_many_attempts" };
+  | { status: "invalid" | "expired" | "earlier_code_expired" | "too_many_attempts" };
 
 export type EmailChallengeDeliveryState = "pending" | "sent" | "failed";
 
@@ -345,7 +345,7 @@ export interface EmailChallengeRecord {
   deliveryState: EmailChallengeDeliveryState;
 }
 
-export type SessionReads = "replica" | "primary" | "strict";
+export type SessionReads = "replica" | "primary" | "fresh" | "strict";
 
 export interface AuthRepository {
   listAccountSessions(

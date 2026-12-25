@@ -162,10 +162,9 @@ export function ScheduleView(props: ScheduleViewProps) {
   const refresh = coalesced(() => load(true));
   const refreshWorkflows = coalesced(() => loadWorkflows());
 
-  async function load(background = false): Promise<void> {
+  async function load(background = false, serverId = props.serverId): Promise<void> {
     const request = ++generation;
     workflowGeneration++;
-    const serverId = props.serverId;
     const requested = range;
     if (!background)
       setState((draft) => {
@@ -291,11 +290,11 @@ export function ScheduleView(props: ScheduleViewProps) {
       const loaded = loadedSchedule(serverId, visible);
       if (loaded) {
         show(serverId, loaded);
-        void load(true);
+        void load(true, serverId);
       } else {
         setShownCalendar(null);
         setShownWorkflows([]);
-        void load();
+        void load(false, serverId);
       }
       const unsubscribe = props.source.onStale(serverId, (change) =>
         change === "workflows" ? refreshWorkflows() : refresh(),
