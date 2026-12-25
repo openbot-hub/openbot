@@ -291,15 +291,17 @@ export function chatEvidence(
     const correctionGiven = correction.test(text);
     const withdrawn = schedule && (completed || eventDenial(text));
     const event = schedule && !withdrawn ? next : null;
+    const asksForWork =
+      (!schedule && (correctionGiven || completed)) || !!next || hasWork(text) || references(text).size > 0;
     if (factsSaved) {
-      if (repeated.has(input)) continue;
-      sources.add(input);
       const saved = facts.findIndex(
         ({ fact }) => fact.id === input.signal.messageId && fact.localTime === event?.fact.localTime,
       );
       const plan = facts[saved];
+      if (repeated.has(input) && !plan) continue;
+      sources.add(input);
       if (plan) conflicts.push(...scheduleConflicts(facts.slice(0, saved), plan, zone));
-      if (!schedule && (correctionGiven || completed || next || hasWork(text) || references(text).size)) review = true;
+      if (!event && !withdrawn && (!schedule || own.test(text)) && asksForWork) review = true;
       continue;
     }
     const matched =
@@ -331,7 +333,7 @@ export function chatEvidence(
       continue;
     }
     if (withdrawn || (schedule && (!own.test(text) || replaced))) continue;
-    if ((!schedule && (correctionGiven || completed)) || next || hasWork(text) || references(text).size) review = true;
+    if (asksForWork) review = true;
   }
   const pair = conflicts
     .filter(({ previous, current }) => facts.includes(previous) && facts.includes(current))

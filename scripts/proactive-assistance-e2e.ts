@@ -3356,10 +3356,11 @@ try {
   pass("A plan in a waiting message counts at once for a schedule conflict, and the new try still reads it");
 
   const conflicts = async () => (await snapshot()).offers.filter((offer) => offer.kind === "conflict").length;
-  const answerKind = (request: AssistanceRequest) =>
-    request.prompt.includes('{"conflict"') || !request.prompt.includes("I need a spec")
-      ? conflict()
-      : answerGoals(request);
+  const answerKind = (request: AssistanceRequest) => {
+    if (request.prompt.includes('Return only {"conflict"')) return conflict();
+    const offer = { ...conflict().conflict, kind: "conflict", source: 0, evidence: meeting, earlier: train };
+    return request.prompt.includes("Check the two plans below") ? { ...none, offer } : answerGoals(request);
+  };
   const startWeek = async (monday: string) => {
     hook = () => {};
     unfinished = null;
@@ -3401,7 +3402,33 @@ try {
   assert.equal(await conflicts(), 1);
   pass("A schedule conflict that the model did not finish is offered after the new try");
 
-  await startWeek("2037-04-27");
+  await startWeek("2037-04-13");
+  reply = answerKind;
+  say(train);
+  await fire(20 * MINUTE);
+  unfinished = "time limit";
+  say(meeting);
+  await fire(20 * MINUTE);
+  unfinished = null;
+  say(meeting);
+  await fire(20 * MINUTE);
+  await fire(HOUR);
+  assert.equal(await conflicts(), 1);
+  pass("A person who repeats a waiting plan still gets its schedule conflict once");
+
+  await startWeek("2037-07-27");
+  const slides = "I need to send the slides before my meeting with Kai tomorrow.";
+  reply = (request) => (request.prompt.includes(slides) ? { ...nextStep(slides), offer: null } : none);
+  unfinished = "time limit";
+  say(slides);
+  await fire(20 * MINUTE);
+  assert.equal((await snapshot()).pending, 1);
+  unfinished = null;
+  await fire(HOUR);
+  assert.equal(goals("the slides"), 1);
+  pass("A work message that mentions a meeting is tried again");
+
+  await startWeek("2037-08-31");
   reply = answerKind;
   say(train);
   await fire(20 * MINUTE);
@@ -3416,7 +3443,7 @@ try {
   assert.equal(await conflicts(), 0);
   pass("A meeting that the user cancels during the wait gives no conflict after the new try");
 
-  await startWeek("2037-05-25");
+  await startWeek("2037-10-05");
   reply = answerKind;
   say(train);
   now += MINUTE;
@@ -3432,7 +3459,7 @@ try {
   await fire(20 * MINUTE);
   assert.equal(await conflicts(), 1);
   pass("A cancellation that is tried again removes only one plan");
-  await startWeek("2037-06-29");
+  await startWeek("2037-11-09");
 
   now = Date.parse("2038-01-04T09:00:00.000Z");
   hook = (request) => {
