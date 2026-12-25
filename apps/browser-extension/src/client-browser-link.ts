@@ -12,7 +12,12 @@ import {
 import type { RemoteTeamEvent } from "@openbot/team-client/remote-peer";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { currentText } from "@openbot/ui/text";
-import { BROWSER_CHANGED_MESSAGE, BROWSER_PRESENCE_MESSAGE, BROWSER_RUN_MESSAGE } from "./client-browser-messages";
+import {
+  BROWSER_CHANGED_MESSAGE,
+  BROWSER_LATE_ANSWERS_MESSAGE,
+  BROWSER_PRESENCE_MESSAGE,
+  BROWSER_RUN_MESSAGE,
+} from "./client-browser-messages";
 import { savePresenceAck } from "./extension-storage";
 
 const HEARTBEAT_MS = 30_000;
@@ -94,9 +99,23 @@ export function createClientBrowserLink(options: {
   }
 
   function sync(): void {
-    sending = sending.then(syncNow).catch(() => {
-      if (shared || wantSharing) scheduleHeartbeat();
-    });
+    sending = sending
+      .then(syncNow)
+      .then(postLateAnswers)
+      .catch(() => {
+        if (shared || wantSharing) scheduleHeartbeat();
+      });
+  }
+
+  async function postLateAnswers(): Promise<void> {
+    if (disposed || !supported) return;
+    const late = await chrome.runtime.sendMessage({ kind: BROWSER_LATE_ANSWERS_MESSAGE });
+    if (!isDynamicRecord(late) || !Array.isArray(late.answers)) return;
+    for (const answer of late.answers) await postAnswer(decodeClientBrowserAnswer(answer));
+  }
+
+  async function postAnswer(answer: ClientBrowserAnswer): Promise<void> {
+    await options.request("POST", CLIENT_BROWSER_ROUTES.result, () => undefined, answer).catch(() => undefined);
   }
 
   async function run(event: ClientBrowserCommandEvent): Promise<void> {
@@ -121,7 +140,7 @@ export function createClientBrowserLink(options: {
     } catch {
       answer = { id: event.id, ok: false, code: "failed", error: "The extension could not run the command." };
     }
-    await options.request("POST", CLIENT_BROWSER_ROUTES.result, () => undefined, answer).catch(() => undefined);
+    await postAnswer(answer);
   }
 
   const changed = (message: unknown) => {

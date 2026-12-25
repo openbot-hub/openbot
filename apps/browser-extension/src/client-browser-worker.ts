@@ -26,6 +26,7 @@ import {
   BROWSER_ANSWER_MESSAGE,
   BROWSER_CHANGED_MESSAGE,
   BROWSER_HOLD_MESSAGE,
+  BROWSER_LATE_ANSWERS_MESSAGE,
   BROWSER_PRESENCE_MESSAGE,
   BROWSER_RUN_MESSAGE,
   type BrowserAsk,
@@ -34,6 +35,7 @@ import {
   decodeSharingEnabled,
   decodeSharingGroupId,
   decodeSites,
+  OFFSCREEN_PAGE,
   OPENBOT_GROUP_TITLE,
   SHARING_ENABLED_KEY,
   SHARING_KEY,
@@ -95,6 +97,7 @@ interface Options {
 }
 
 export interface ClientBrowserWorker {
+  offscreenClosing: () => void;
   panelClosed: () => void;
   busy: () => boolean;
 }
@@ -210,6 +213,9 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
   let changeTimer: ReturnType<typeof setTimeout> | undefined;
   const downloadGuards = new Map<string, DownloadGuard>();
   const deadlines = new Map<string, number>();
+  const offscreenRuns = new Set<string>();
+  const runsWithoutPage = new Set<string>();
+  const lateAnswers: ClientBrowserAnswer[] = [];
   let listeningForDownloads = false;
   let downloadDecisions = 0;
   let downloadListenerTimer: ReturnType<typeof setTimeout> | undefined;
@@ -467,13 +473,33 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
       .finally(() => deadlines.delete(event.id));
   }
 
+  function keepLateAnswer(answer: ClientBrowserAnswer): void {
+    lateAnswers.push(answer);
+    void chrome.runtime.sendMessage({ kind: BROWSER_CHANGED_MESSAGE }).catch(() => undefined);
+  }
+
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!isDynamicRecord(message) || !fromExtensionPage(sender)) return undefined;
     if (message.kind === BROWSER_RUN_MESSAGE) {
       const request = decodeRunRequest(message);
       if (!request) return undefined;
-      void run(request.event, request.labels).then(sendResponse, () => sendResponse({}));
+      const { id } = request.event;
+      if (sender.url === chrome.runtime.getURL(OFFSCREEN_PAGE)) offscreenRuns.add(id);
+      void run(request.event, request.labels)
+        .then((answer) => {
+          if (runsWithoutPage.has(id)) keepLateAnswer(answer);
+          else sendResponse(answer);
+        })
+        .catch(() => sendResponse({}))
+        .finally(() => {
+          offscreenRuns.delete(id);
+          runsWithoutPage.delete(id);
+        });
       return true;
+    }
+    if (message.kind === BROWSER_LATE_ANSWERS_MESSAGE) {
+      sendResponse({ answers: lateAnswers.splice(0) });
+      return undefined;
     }
     if (message.kind === BROWSER_PRESENCE_MESSAGE) {
       void presence().then(
@@ -561,6 +587,10 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
   setTimeout(() => void hold().catch(() => undefined), 2_000);
 
   return {
+    offscreenClosing: () => {
+      for (const id of offscreenRuns) runsWithoutPage.add(id);
+      offscreenRuns.clear();
+    },
     panelClosed: () => {
       setTimeout(() => void hold().catch(() => undefined), 1_000);
     },
