@@ -1276,7 +1276,7 @@ function mcpRemoteBridgeUrl(config: McpServerConfig): string | null {
   return null;
 }
 
-const UNUSABLE_CA_FILE = /(?:could not find|invalid) CA file: '([^'\n]{1,300})'/u;
+const UNUSABLE_CA_FILE = /(?:could not (?:find|load)(?: the)?|invalid) CA file:? '([^'\n]{1,300})'/u;
 const BUN_DOWNLOAD_FAILURE = /error: \w+ downloading (?:package manifest|tarball) /u;
 const NPM_DOWNLOAD_FAILURE =
   /npm (?:ERR!|error) (?:code|errno) (?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b/u;
