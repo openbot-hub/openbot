@@ -5180,7 +5180,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                 : turn.modelNotFound
                   ? { causeCode: "model_not_found" }
                   : turn.stalled
-                    ? { causeCode: "stalled" }
+                    ? { causeCode: turn.stalled === "connection" ? "network" : "stalled" }
                     : crashed
                       ? { causeCode: "provider_exited" }
                       : turn.refusedPrompt

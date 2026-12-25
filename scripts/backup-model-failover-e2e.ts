@@ -284,6 +284,17 @@ const turn = (message) => {
     }, 200);
     return;
   }
+  if (input.includes("connection-lost") && model === ${JSON.stringify(PRIMARY)}) {
+    let attempt = 0;
+    const retry = () => {
+      attempt += 1;
+      write({ type: "system", subtype: "api_retry", attempt, max_retries: 1000, retry_delay_ms: 50, error_status: null, error: "unknown",
+        session_id: sessionId, uuid: randomUUID() });
+      setTimeout(retry, 50);
+    };
+    retry();
+    return;
+  }
   const atLimit = input.includes("usage-exhausted") ||
     (model === ${JSON.stringify(PRIMARY)} && /usage-(work|chain)/.test(input));
   if (atLimit) {
@@ -5067,6 +5078,89 @@ try {
     await setClaudeSignedOut(false);
     await restart();
     return { note: receipt.note };
+  });
+
+  failing([]);
+  const runWithLostConnection = async (agentId: string) => {
+    const since = events.length;
+    const before = turns().length;
+    const time = new Date(Date.now() + 12 * 60 * 60_000).toISOString().slice(11, 16);
+    const [lost, next] = ["connection-lost: check the orders.", "Check the mail."].map(
+      (instruction) =>
+        service.createRoutine(
+          {
+            agentId,
+            name: instruction,
+            instruction,
+            active: true,
+            timezone: "UTC",
+            schedule: { kind: "daily", time },
+            runIn: "chat",
+          },
+          { legacyChat: true },
+        ).id,
+    );
+    assert.ok(lost && next, "Both routines exist.");
+    const runOf = (routineId: string) => service.listRoutineRuns({ agentId, routineId })[0];
+    const retries = () =>
+      events
+        .slice(since)
+        .filter((event) => event.type === "turn-progress" && event.agentId === agentId && event.retry !== undefined)
+        .length;
+    const due = database.connection.prepare(
+      "UPDATE projection_routine_triggers SET next_run_at = ? WHERE routine_id = ?",
+    );
+    startClockControl();
+    try {
+      const systemTime = new Date().getTime();
+      due.run(new Date(systemTime - 2000).toISOString(), lost);
+      due.run(new Date(systemTime - 1000).toISOString(), next);
+      service.armRoutines();
+      await waitFor("the first connection retries", () => retries() >= 2);
+      assert.equal(runOf(lost)?.status, "running", "The run waits for the connection.");
+      assert.equal(runOf(next)?.status, "queued", "The next routine waits for the chat.");
+      const startedAt = Date.now();
+      await advanceClockUntil("the chat to start the next turn", () => turns().length > before + 1, 20 * 60_000);
+      const minutes = (Date.now() - startedAt) / 60_000;
+      await waitFor("both routine runs to end", () =>
+        [lost, next].every((id) => ["failed", "succeeded"].includes(runOf(id)?.status ?? "")),
+      );
+      assert.ok(minutes >= 9 && minutes <= 12, `The run waited about 10 minutes, not ${minutes}.`);
+      return {
+        lost: runOf(lost),
+        next: runOf(next),
+        minutes,
+        ran: turns()
+          .slice(before)
+          .map((turn) => turn.model),
+      };
+    } finally {
+      stopClockControl();
+    }
+  };
+
+  await check("a scheduled run with no connection fails after 10 minutes and frees the chat", async () => {
+    const agent = await create("OfflineAlone");
+    await waitFor("the first turn of OfflineAlone to end", () =>
+      service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    const { lost, next, minutes, ran } = await runWithLostConnection(agent.id);
+    assert.equal(lost?.status, "failed", "The run fails.");
+    assert.equal(lost?.error, sourceText("error.provider.serviceUnreachableTryAgain", { provider: "Claude" }));
+    assert.equal(next?.status, "succeeded", "The next routine runs.");
+    assert.equal(agentOf(agent.id).model, PRIMARY, "The agent stays on its own model.");
+    await restart();
+    return { error: lost?.error, minutes, ran };
+  });
+
+  await check("a scheduled run with no connection finishes on the backup model", async () => {
+    const agent = await withBackup("OfflineMover");
+    const { lost, next, minutes, ran } = await runWithLostConnection(agent.id);
+    assert.equal(lost?.status, "succeeded", `The run finishes on the backup: ${lost?.error}`);
+    assert.equal(next?.status, "succeeded", "The next routine runs.");
+    assert.deepEqual(ran, [PRIMARY, BACKUP, BACKUP], "The backup takes the run and the next routine.");
+    await restart();
+    return { minutes, ran };
   });
 
   report.passed = true;
