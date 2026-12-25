@@ -826,6 +826,7 @@ const BACKGROUND_STOP_CAUSES = {
   toolsChanged:
     "OpenBot closed your Claude Code process while this chat was idle, because the MCP servers or tools that you can use changed. A tool that this work used is possibly not available now: do not try to get around that.",
   clientStopped: "OpenBot stopped or restarted Claude Code while this chat was idle.",
+  connectionLost: "OpenBot closed your Claude Code process, because it lost its connection to Claude.",
 } as const;
 
 type BackgroundStopCause = keyof typeof BACKGROUND_STOP_CAUSES;
@@ -1734,6 +1735,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           true,
         );
       else yield* this.#completeTurn(runtime, "interrupted", null, true);
+      const lost = turn.stalled === "connection" ? lostBackgroundWork(runtime) : null;
+      if (lost) rememberBackgroundStop(runtime.id, "connectionLost", lost.tasks);
     }
     this.#requeueUnreadSteers(runtime, turn?.stopRequested === true);
   });
@@ -1811,7 +1814,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         }
       } else if (Date.now() - turn.hostCallsStoppedAt < CLAUDE_STOPPED_HOST_CALL_GRACE_MS) continue;
       turn.stalled = unreachable ? "connection" : "silent";
-      queryLogger.warn("Closed a stalled Claude query.", {
+      queryLogger.warn("Stopped a stalled Claude turn.", {
         reason: turn.stalled,
         threadId: runtime.id,
         silentForMinutes: Math.floor(silentFor / 60_000),
@@ -1819,6 +1822,14 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         openHostRequests: turn.hostRequests,
         stoppedHostCalls: turn.hostCallsStoppedAt !== null,
       });
+      if (unreachable && runtime.unreadSteers.size === 0) {
+        yield* this.#closeIfStopIgnored(runtime, turn);
+        yield* providerCall(() => runtime.query.interrupt()).pipe(
+          Effect.timeoutOption(CLAUDE_STOP_CONFIRM_MS),
+          Effect.ignore,
+        );
+        continue;
+      }
       for (const hostToolCall of turn.hostToolCalls) hostToolCall.abort();
       turn.hostToolCalls.clear();
       yield* (runtime.config.persistSession ? this.#threads.releaseNow(runtime) : this.#threads.close(runtime)).pipe(
@@ -4690,12 +4701,18 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     }
     const endedOnAdvisor = !interrupted && endedOnAdvisorResult(message);
     if (endedOnAdvisor) queryLogger.info("Claude ended a turn on an advisor result.", { threadId: runtime.id });
-    const status = interrupted ? "interrupted" : completed || endedOnAdvisor ? "completed" : "failed";
-    yield* this.#completeTurn(
-      runtime,
-      status,
-      endedOnAdvisor ? null : errors.length > 0 ? errors.join("\n") : apiError ? fallback : null,
-    );
+    if (interrupted && turn?.stalled === "connection" && !turn.stopRequested)
+      yield* this.#completeTurn(
+        runtime,
+        "failed",
+        sourceText("error.provider.serviceUnreachableTryAgain", { provider: agentProviderName("claude") }),
+      );
+    else
+      yield* this.#completeTurn(
+        runtime,
+        interrupted ? "interrupted" : completed || endedOnAdvisor ? "completed" : "failed",
+        endedOnAdvisor ? null : errors.length > 0 ? errors.join("\n") : apiError ? fallback : null,
+      );
     const contextRequest = ++runtime.contextRequest;
     if (runtime.query.getContextUsage)
       yield* Effect.forkIn(
@@ -5194,6 +5211,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           ...(credentialRefusal ? { credentialRefusal } : {}),
           ...(credentialReplaced ? { credentialReplaced } : {}),
           ...(turn.refusedPrompt ? { contentBlocked: true } : {}),
+          ...(turn.stalled === "connection" ? { stoppedBy: "openbot" } : {}),
           ...(turn.retrying && turn.retryAttempts > 0 ? { retryAttempts: turn.retryAttempts } : {}),
         },
       });

@@ -169,6 +169,14 @@ const assistant = (text) =>
   write({ type: "assistant", message: { id: "msg_" + randomUUID(), type: "message", role: "assistant", model,
     content: [{ type: "text", text }], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } },
     parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
+let retryTimer = null;
+let ignoresStop = false;
+const stopRetries = () => {
+  if (retryTimer === null || ignoresStop) return;
+  clearTimeout(retryTimer);
+  retryTimer = null;
+  result({ subtype: "error_during_execution", is_error: true, terminal_reason: "aborted_streaming", errors: ["Request was aborted."] });
+};
 const turn = (message) => {
   transcript.append(message);
   const input = JSON.stringify(message);
@@ -284,13 +292,23 @@ const turn = (message) => {
     }, 200);
     return;
   }
-  if (/connection-(lost|returns)/.test(input) && model === ${JSON.stringify(PRIMARY)}) {
+  if (input.includes("starts-dev-server")) {
+    const task = { task_id: "bash-dev-server", task_type: "local_bash", description: "npm run dev" };
+    write({ type: "system", subtype: "task_started", tool_use_id: "toolu_dev_server", ...task, is_backgrounded: true, session_id: sessionId, uuid: randomUUID() });
+    write({ type: "system", subtype: "background_tasks_changed", tasks: [task], session_id: sessionId, uuid: randomUUID() });
+    assistant("The server runs.");
+    result({ is_error: false, result: "The server runs." });
+    return;
+  }
+  if (/connection-(lost|returns)/.test(input) && !input.includes("answers-now") && model === ${JSON.stringify(PRIMARY)}) {
+    ignoresStop = input.includes("ignores-stop");
     let attempt = 0;
     const startedAt = clock();
     const retry = () => {
       const minutes = (clock() - startedAt) / 60_000;
       if (input.includes("connection-returns") && minutes >= 8) {
-        if (minutes < 13) return setTimeout(retry, 50);
+        if (minutes < 13) return void (retryTimer = setTimeout(retry, 50));
+        retryTimer = null;
         assistant("The orders are fine.");
         result({ is_error: false, result: "The orders are fine." });
         return;
@@ -298,7 +316,7 @@ const turn = (message) => {
       attempt += 1;
       write({ type: "system", subtype: "api_retry", attempt, max_retries: 1000, retry_delay_ms: 50, error_status: null, error: "unknown",
         session_id: sessionId, uuid: randomUUID() });
-      setTimeout(retry, 50);
+      retryTimer = setTimeout(retry, 50);
     };
     retry();
     return;
@@ -429,6 +447,7 @@ process.stdin.on("data", (chunk) => {
       }
       if (message.request?.subtype === "set_model") model = message.request.model ?? model;
       write({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: {} } });
+      if (message.request?.subtype === "interrupt") stopRetries();
     } else if (message.type === "user" && !taken.has(message.uuid)) {
       taken.add(message.uuid);
       const held = !heldOnce && line.includes("session-holds");
@@ -5263,6 +5282,70 @@ try {
       }
     },
   );
+
+  for (const ignoresStop of [false, true])
+    await check(
+      ignoresStop
+        ? "the agent learns what stopped when Claude ignores the stop after a lost connection"
+        : "background work of a channel survives a scheduled run with no connection",
+      async () => {
+        const member = await createIdle(ignoresStop ? "OfflineIgnorer" : "OfflineKeeper");
+        const before = turns().length;
+        startClockControl();
+        parkedFromMs = CLOCK_STEP_MS / 3;
+        try {
+          const channelId = await assignChannelWork(member.id, `${member.name} work`, "starts-dev-server");
+          await completedChannelTask(channelId);
+          const routine = service.createChannelRoutine({
+            channelId,
+            name: "Channel orders",
+            instruction: `connection-lost: check the orders.${ignoresStop ? " ignores-stop" : ""}`,
+            active: true,
+            timezone: "UTC",
+            schedule: farSchedule(),
+          }).id;
+          const run = () => service.listChannelRoutineRuns({ channelId, routineId: routine })[0];
+          makeDue("projection_channel_routine_triggers", [routine]);
+          await waitFor("the run to start", () => turns().length === before + 2);
+          await advanceClockUntil("the run to fail", () => run()?.status === "failed", 20 * 60_000);
+          assert.equal(
+            run()?.error,
+            sourceText("error.provider.serviceUnreachableTryAgain", { provider: "Claude" }),
+            "The run shows the lost connection.",
+          );
+          await runCauseEffect(
+            service.channels.command(
+              {
+                channelId,
+                operationId: randomUUID(),
+                type: "send",
+                text: "answers-now: does the server run?",
+                recipientAgentId: member.id,
+                replyToMessageId: null,
+                attachmentDraftIds: [],
+              },
+              { id: "local", name: "Alex" },
+            ),
+          );
+          const [server, lost, next] = await waitFor("the next message to run", () => {
+            const ran = turns().slice(before);
+            return ran.length === 3 ? ran : null;
+          });
+          assert.equal(lost?.pid, server?.pid, "The run uses the process of the background work.");
+          assert.equal(next?.pid === server?.pid, !ignoresStop, "Only an ignored stop closes the process.");
+          assert.equal(next?.input.includes("npm run dev"), ignoresStop, "The agent learns only about stopped work.");
+          assert.ok(
+            next?.input.includes("The user did not stop it."),
+            "The agent learns that OpenBot stopped the run.",
+          );
+          return { sameProcess: next?.pid === server?.pid };
+        } finally {
+          parkedFromMs = PARKED_TIMER_MS;
+          stopClockControl();
+          await restart();
+        }
+      },
+    );
 
   report.passed = true;
 } catch (error) {
