@@ -18,6 +18,7 @@ import { withoutTurnContext } from "./agent/developer-instructions";
 import { secretElicitationField } from "./agent/prompts";
 import {
   isBalanceDiagnostic,
+  isContentBlockedDiagnostic,
   isContextTooSmallFailure,
   isPiCompactionNoOp,
   isUsageLimitDiagnostic,
@@ -2504,6 +2505,7 @@ function isPlainRequestRefusal(provider: "pi" | KeyOnlyProviderId, message: stri
     piFailureCause(message) === "invalid_request" &&
     !isUsageLimitDiagnostic(message) &&
     !isBalanceDiagnostic(message) &&
+    !isContentBlockedDiagnostic(message) &&
     refusedSessionFailure(provider, message) === null
   );
 }

@@ -154,6 +154,7 @@ import {
   GEMINI_INVALID_CREDENTIALS,
   isBalanceDiagnostic,
   isCodexAccountSettingsFailure,
+  isContentBlockedDiagnostic,
   isGeminiLicenseRefusal,
   isImageCountDiagnostic,
   isPlanLimitDiagnostic,
@@ -340,7 +341,6 @@ const CODEX_SAFETY_BLOCKS: ReadonlySet<string> = new Set(["cyberPolicy", "misali
 const CODEX_CYBER_REROUTE = "highRiskCyberActivity";
 const OPENAI_CYBER_ACCESS_URL = "https://chatgpt.com/cyber";
 const CODEX_USAGE_POLICY_REFUSAL = /\bflagged as potentially violating our usage policy\b/iu;
-const CONTENT_BLOCKED_REPLY = /\bcontent[_-]blocked\b/iu;
 const PROMPT_HOOK_PROVIDERS: ReadonlySet<AgentProviderId> = new Set(["codex", "claude"]);
 const PROMPT_BLOCK_TEXT = /^UserPromptSubmit operation blocked by hook(?::|$)/u;
 const PROMPT_BLOCK_ORIGINAL = "\n\nOriginal prompt: ";
@@ -5805,7 +5805,7 @@ export class TurnLifecycle {
             !refused &&
             (block
               ? !block.stopsConversation
-              : failureCause === "content_blocked" || CONTENT_BLOCKED_REPLY.test(reportedError ?? ""));
+              : failureCause === "content_blocked" || isContentBlockedDiagnostic(reportedError ?? ""));
           for (const { delivery } of deliveries)
             yield* this.#answerFailedRequest(agentId, delivery.id, temporary, evidence, stoppedByUser, blocked);
           yield* this.#relayTaskResults(

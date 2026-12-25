@@ -53,6 +53,7 @@ const cases = [
     expectPlain: false,
   },
   { name: "plan limit sent as 400", errorMessage: "400: daily limit exhausted", expectPlain: false },
+  { name: "content block", errorMessage: "400 content-blocked", expectPlain: false },
   { name: "balance sent as 400", errorMessage: '400: {"error":"余额不足"}', expectPlain: false },
 ];
 const providers = ["pi", "openrouter"] as const;

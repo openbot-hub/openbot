@@ -409,6 +409,10 @@ export function requestOverTokensPerMinute(message: string): { limit: string; re
   return limit && requested ? { limit, requested } : null;
 }
 
+export function isContentBlockedDiagnostic(message: string): boolean {
+  return /\bcontent[_-]blocked\b/iu.test(message);
+}
+
 export function isCodexAccountSettingsFailure(message: string): boolean {
   return /\bfailed to (?:re)?load workspace requirements\b/iu.test(message);
 }
