@@ -260,9 +260,15 @@ async function createFakePinRelease(version: string) {
 }
 
 const TAR_WITH_FULL_QUOTA = `case "$1" in -x*)
-  if [ -z "$LC_ALL" ] && [ "$LC_MESSAGES" = C ]; then echo "tar: antigravity: Cannot write: Disk quota exceeded" >&2
-  else echo "tar: antigravity: Der zugewiesene Plattenplatz (Quota) ist überschritten" >&2; fi
+  echo "tar: antigravity: Wrote only 512 of 10240 bytes" >&2
+  if [ -z "$LC_ALL" ] && [ "$LC_MESSAGES" = C ]; then echo "tar: LICENSE: Cannot write: Disk quota exceeded" >&2
+  else echo "tar: LICENSE: Der zugewiesene Plattenplatz (Quota) ist überschritten" >&2; fi
   exit 2;; esac`;
+const TAR_ON_FULL_DISK = `case "$1" in -x*)
+  ln -s /dev/full "$4/.write-check"
+  echo "tar: antigravity: Wrote only 512 of 10240 bytes" >&2
+  exit 2;; esac`;
+const TAR_WITH_SHORT_WRITE = `case "$1" in -x*) echo "tar: antigravity: Wrote only 512 of 10240 bytes" >&2; exit 2;; esac`;
 const TAR_WITHOUT_FILE_TIMES = `case "$1" in -x*m*) ;; -x*) echo "tar: antigravity: Cannot utime: Operation not permitted" >&2; exit 2;; esac`;
 const TAR_WITH_UNKNOWN_FAULT = `case "$1" in -x*) echo "tar: antigravity: Cannot write: Input/output error" >&2; exit 2;; esac`;
 
@@ -348,6 +354,14 @@ try {
     const failed = (message: string) => ({ phase: "download-error", message });
     const installFaults = [
       { name: "full-quota", tar: TAR_WITH_FULL_QUOTA, expected: failed(sourceText("error.provider.storageLimit")) },
+      ...(process.platform === "linux"
+        ? [{ name: "full-disk", tar: TAR_ON_FULL_DISK, expected: failed(sourceText("error.provider.diskSpace")) }]
+        : []),
+      {
+        name: "short-write-with-free-space",
+        tar: TAR_WITH_SHORT_WRITE,
+        expected: failed(sourceText("error.provider.runtimeFilesNotInstalled")),
+      },
       { name: "no-file-times", tar: TAR_WITHOUT_FILE_TIMES, expected: { phase: "ready", message: null } },
       {
         name: "unknown-fault",
