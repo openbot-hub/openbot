@@ -3498,7 +3498,7 @@ Some OpenRouter models only return a tool call and never write text, such as Sca
 (#32991). They cannot answer the user or summarize a chat: Pi sends its compaction summary with no
 tools, so the model refuses it with HTTP 400. `openrouter-tool-only-models.ts` reads the public model
 list (`https://openrouter.ai/api/v1/models`) with no key and no user data, with the same timeout,
-one-hour cache and 5-minute retry as the speed tiers, and keeps the last result when the read fails.
+one-hour cache and 5-minute retry as the speed tiers (`openrouter-public-list.ts`), and keeps the last result when the read fails.
 Only the first read waits, and each caller waits for it; a later read answers from the cache and refreshes
 it in the background, so a picker never waits on the network again.
 A model is tool-only when its `supported_parameters` has `tools` and nothing else except `tool_choice`
