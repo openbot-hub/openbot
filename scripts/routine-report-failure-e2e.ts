@@ -71,7 +71,8 @@ interface FakeCall {
     | "await_event"
     | "interrupt_agent"
     | "dashboard_page"
-    | "list_routine_flows";
+    | "list_routine_flows"
+    | "channel_result";
   arguments: {
     reason?: string;
     routineId?: string;
@@ -207,7 +208,7 @@ const answer = (message) => {
       const requestReply = request && { tool: "send_message", arguments: { recipientAgentIds: [request[1]], replyToMessageId: request[2], text: task.includes("PLACEHOLDER-RESULT") ? "Status: done\\nResult: The cache is warm. PLACEHOLDER-REPLY <<ANSWERNo response requested.ANSWER>>" : "Status: done\\nResult: The build passed.\\nEvidence: none", expectsReply: false } };
       const textOnly = task.includes("TEAMMATE-REQUEST-TEXT") || task.includes("TEAMMATE-REQUEST-FILLER");
       const filler = task.includes("FILLER") ? "(empty)" : null;
-      const turnCalls = named ? JSON.parse(named[1]) : task.includes("TEAMMATE-REQUEST-NOREPLY") ? [] : textOnly ? [requestReply] : requestReply ? [{ tool: "routine_no_update", arguments: {} }, requestReply, { tool: "routine_no_update", arguments: {} }] : task.includes("TEAMMATE-QUIET") ? [{ tool: "routine_no_update", arguments: {} }] : [];
+      const turnCalls = named ? JSON.parse(named[1].replace(/\\\\"/g, '"')) : task.includes("TEAMMATE-REQUEST-NOREPLY") ? [] : textOnly ? [requestReply] : requestReply ? [{ tool: "routine_no_update", arguments: {} }, requestReply, { tool: "routine_no_update", arguments: {} }] : task.includes("TEAMMATE-QUIET") ? [{ tool: "routine_no_update", arguments: {} }] : [];
       if (task.includes("NOTICE")) {
         const hex = (0xa000 + turns).toString(16);
         for (const [id, noteText] of [["msg_" + hex, ${JSON.stringify(NOTICE_TEXT)}], ["rs_" + hex, "Thinking about the check."]])
@@ -1450,7 +1451,9 @@ try {
         agents.runRoutineFromAutomation({ agentId: checker.id, routineId: routine.id, payload: "" }),
       ),
     );
-    return { routine, ...ran, shown: () => shownAnswers(routine.id, ran.delivery.turnId) };
+    const shown = shownAnswers(routine.id, ran.delivery.turnId);
+    await runCauseEffect(agents.deleteRoutine({ agentId: checker.id, routineId: routine.id }));
+    return { ...ran, shown };
   };
   const greenAnswer = "The build is green.";
   const withdrawn = await askedRunOf(
@@ -1471,8 +1474,8 @@ try {
     withdrawn.run.status === "succeeded" &&
       withdrawn.run.error === null &&
       withdrawn.run.quiet !== true &&
-      withdrawn.shown()?.includes(greenAnswer) === true,
-    { run: withdrawn.run, shown: withdrawn.shown() },
+      withdrawn.shown?.includes(greenAnswer) === true,
+    { run: withdrawn.run, shown: withdrawn.shown },
   );
   const quietWithdrawn = await askedRunOf(
     "Quiet, then withdrawn failure",
@@ -1480,14 +1483,26 @@ try {
   );
   pass(
     "An answer after routine_no_update and one failure report shows (#39228)",
-    quietWithdrawn.run.status === "succeeded" && quietWithdrawn.shown()?.includes(greenAnswer) === true,
-    { run: quietWithdrawn.run, shown: quietWithdrawn.shown() },
+    quietWithdrawn.run.status === "succeeded" && quietWithdrawn.shown?.includes(greenAnswer) === true,
+    { run: quietWithdrawn.run, shown: quietWithdrawn.shown },
   );
   const drawn = await askedRunOf("Asked, then picture", `Draw. DRAW-ITEM NO-FINAL ${calls(reportFailure(REASON))}`);
   pass(
     "A run whose only result is a picture ends done after one failure report (#39228)",
     drawn.run.status === "succeeded" && drawn.run.error === null,
     drawn.run,
+  );
+  const delivered = [
+    await askedRunOf("Asked, then posted", `Post. POST-ITEM RUN-STEP NO-FINAL ${calls(reportFailure(REASON))}`),
+    await askedRunOf(
+      "Asked, then teammate",
+      `Ask. RUN-STEP NO-FINAL ${calls(reportFailure(REASON), askResponder)} ${replyCalls()}`,
+    ),
+  ];
+  pass(
+    "A run that posted its result or waits for a teammate does not fail after one failure report (#39228)",
+    delivered.every(({ run }) => run.status === "succeeded" && run.error === null),
+    delivered.map(({ run }) => run),
   );
   const unconfirmed = [
     await askedRunOf("Asked, then no answer", `Check. RUN-STEP NO-FINAL ${calls(reportFailure(REASON))}`),
@@ -1499,9 +1514,8 @@ try {
     unconfirmed.every(({ run }) => run.status === "failed" && run.error?.includes("Connection refused") === true),
     unconfirmed.map(({ run }) => run),
   );
-  const channelRunOf = async (name: string, ...items: FakeCall[]) => {
-    const channelId = randomUUID();
-    await runCauseEffect(
+  const saveChannel = (channelId: string, name: string, memberIds: string[]) =>
+    runCauseEffect(
       agents.channels.command(
         {
           type: "save",
@@ -1512,33 +1526,85 @@ try {
             title: "",
             instructions: "Complete the requested steps.",
             leadAgentId: checker.id,
-            members: [{ agentId: checker.id }],
+            members: memberIds.map((agentId) => ({ agentId })),
           },
         },
         { id: "local", name: "Alex" },
       ),
     );
+  const startChannelRun = async (name: string, script: string) => {
+    const channelId = randomUUID();
+    await saveChannel(channelId, name, [checker.id]);
     const routine = agents.createChannelRoutine({
       channelId,
       name,
-      instruction: `Check the channel. ${calls(...items)} ${finalAnswer(greenAnswer)}`,
+      instruction: `Check the channel. ${script}`,
       active: false,
       timezone: "UTC",
       schedule: { kind: "daily", time: "09:00" },
     });
     await runCauseEffect(agents.testChannelRoutine({ channelId, routineId: routine.id }));
+    return { channelId, routineId: routine.id };
+  };
+  const channelRunOf = async (name: string, script: string) => {
+    const started = await startChannelRun(name, script);
     return waitFor(`${name} to end`, () =>
-      agents
-        .listChannelRoutineRuns({ channelId, routineId: routine.id })
-        .find((run) => run.status === "succeeded" || run.status === "failed"),
+      agents.listChannelRoutineRuns(started).find((run) => run.status === "succeeded" || run.status === "failed"),
     );
   };
-  const channelWithdrawn = await channelRunOf("Channel withdrawn", reportFailure(REASON));
-  const channelConfirmed = await channelRunOf("Channel confirmed", ...failRun(REASON));
+  const channelAnswer = finalAnswer(greenAnswer);
+  const channelWithdrawn = await channelRunOf("Channel withdrawn", `${calls(reportFailure(REASON))} ${channelAnswer}`);
+  const channelConfirmed = await channelRunOf("Channel confirmed", `${calls(...failRun(REASON))} ${channelAnswer}`);
   pass(
     "The owner of a channel routine run is asked once, and a second report fails the run (#39228)",
     channelWithdrawn.status === "succeeded" && channelConfirmed.status === "failed",
     { channelWithdrawn, channelConfirmed },
+  );
+  const channelResult: FakeCall = { tool: "channel_result", arguments: { text: greenAnswer } };
+  const channelPosted = [
+    await channelRunOf("Asked, then result", `RUN-STEP NO-FINAL ${calls(reportFailure(REASON), channelResult)}`),
+    await channelRunOf("Result, then asked", `RUN-STEP NO-FINAL ${calls(channelResult, reportFailure(REASON))}`),
+  ];
+  const channelSilent = await channelRunOf("Asked, then silent", `RUN-STEP NO-FINAL ${calls(reportFailure(REASON))}`);
+  pass(
+    "A channel result is an answer after one failure report, and a channel run with no answer fails (#39228)",
+    channelPosted.every((run) => run.status === "succeeded" && run.error === null) && channelSilent.status === "failed",
+    { channelPosted, channelSilent },
+  );
+  writeFileSync(holdReply, "");
+  const channelWaits = await startChannelRun(
+    "Asked, then assigned",
+    `SHOWN-ASK RUN-STEP NO-FINAL ${calls(reportFailure(REASON))}`,
+  );
+  const assignment = await waitFor("the failure report of the channel turn", () =>
+    agents.channels.store
+      .assignments(channelWaits.channelId)
+      .find((entry) => entry.turnId && toolResults(entry.turnId, "routine_report_failure").length > 0),
+  );
+  await saveChannel(channelWaits.channelId, "Asked, then assigned", [checker.id, responder.id]);
+  await runCauseEffect(
+    agents.channels.tool(channelWaits.channelId, checker.id, assignment.turnId ?? "", "assign-call", "channel_assign", {
+      recipientAgentId: responder.id,
+      task: "Check the mirror.",
+      expectedResult: "The state of the mirror.",
+      sourceMessageIds: [assignment.requestMessageId],
+    }),
+  );
+  await rm(holdReply);
+  const waitingRoot = await waitFor("the channel task to wait for its member", () =>
+    agents.channels.store
+      .tasks(channelWaits.channelId)
+      .find((task) => task.parentTaskId === null && task.dependencies.length > 0 && task.state !== "running"),
+  );
+  await waitFor("the channel turns to end", () =>
+    agents.channels.store
+      .tasks(channelWaits.channelId)
+      .every((task) => task.state !== "running" && task.state !== "queued"),
+  );
+  pass(
+    "A channel run that waits for a member after one failure report keeps no failure reason (#39228)",
+    !waitingRoot.error,
+    waitingRoot,
   );
   const quietOkThread = routineThreadOf(quietOk.id);
   const quietOkNotes = quietOkThread

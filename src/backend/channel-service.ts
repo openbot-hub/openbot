@@ -2710,6 +2710,16 @@ export class ChannelService {
     return assignment.turnId === null || !this.#changedTurns.has(assignment.turnId);
   }
 
+  deliveredOrWaits(deliveryId: string): boolean {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    if (!assignment) return false;
+    const task = this.store.task(assignment.channelId, assignment.taskId);
+    return (
+      this.store.message(assignment.channelId, channelResultId(assignment)) !== null ||
+      task?.dependencies.some((id) => !assignment.awaitedTaskIds.includes(id)) === true
+    );
+  }
+
   readonly keepForRetry = Effect.fn("ChannelService.keepForRetry")(function* (
     this: ChannelService,
     deliveryId: string,

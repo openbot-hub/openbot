@@ -558,6 +558,7 @@ export interface TurnHooks {
   mayContinueOnBackup(agentId: string, turnId: string): boolean;
   channelResultPosted(deliveryId: string): boolean;
   channelAnswerMissing(deliveryId: string): boolean;
+  channelDeliveredOrWaits(deliveryId: string): boolean;
   requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
   keepChannelDelivery(
     deliveryId: string,
@@ -5463,7 +5464,10 @@ export class TurnLifecycle {
             message.author === "assistant" &&
             message.status === "completed" &&
             carriesMedia(message),
-        );
+        ) ||
+        (questionedFailure !== undefined &&
+          (deliveries.some(({ delivery }) => this.#hooks.channelDeliveredOrWaits(delivery.id)) ||
+            this.#runDeliveredOrWaits(agentId, threadId, turnId, deliveries, snapshot.messages)));
       const reportedFailure = confirmedFailure ?? (withdrawsFailure ? undefined : questionedFailure);
       if (outcome === "completed" && confirmedFailure === undefined && reportedFailure !== undefined)
         this.#hooks.routineRunFailed?.(turnId);

@@ -294,22 +294,24 @@ A run's status comes from its queue delivery (`routineStatusForDelivery`), so a 
 `reason` when the task could not be done. Models also call it after they did the task, with a reason
 that their steps do not support (#39228). So the first call in a turn does not fail the run: its result
 has the status `not-failed-yet` and asks the agent to compare the reason with its step results. A second
-call in the same turn confirms the failure. When the agent gives an answer, a picture or a file and does not
-call again, the run is a success. When it gives no answer or only a no-update marker, the run fails with
-the first reason. A routine that the run paused is on again when the run fails or stops. After the first call, `routine_no_update` answers
-`shown`. A workflow step that OpenBot already refused because its reason says that nothing failed is not
-asked again. The question works in the same way for channel routines, flow handoffs and workflow steps.
-The confirmed reason is held in memory until the turn completes.
-When the turn completes, each routine delivery of the turn ends `completed` with the reason in its
-`error` column (redacted as other errors). The agent did answer, so the answer, the chat digest and
-the notification are as before. `routineStatusForDelivery` maps a completed delivery with an error to
-a `failed` run with that error, so the run goes from `running` to `failed` in one step, and every
-later reconcile keeps it failed. No column was added. A failed run is never quiet, also after a call
-to `routine_no_update`: that call then answers `shown`, and the history import keeps the answers. A provider error or an interrupt still wins: the delivery then ends `failed`
+call in the same turn confirms the failure. When the agent gives an answer, a picture or a file and does
+not call again, the run is a success. So is a run with no text that delivered its result with a tool,
+such as `channel_result` or `messaging_post`, or that waits for a teammate or a channel member
+(`#runDeliveredOrWaits`, `ChannelService.deliveredOrWaits`). When it gives no answer or only a no-update
+marker, the run fails with the first reason. A routine that the run paused is on again when the run
+fails or stops. After the first call, `routine_no_update` answers `shown`. A workflow step that OpenBot
+already refused because its reason says that nothing failed is not asked again. The question works in
+the same way for channel routines, flow handoffs and workflow steps. The confirmed reason is held in
+memory until the turn completes. When the turn completes, each routine delivery of the turn ends
+`completed` with the reason in its `error` column (redacted as other errors). The agent did answer, so
+the answer, the chat digest and the notification are as before. `routineStatusForDelivery` maps a
+completed delivery with an error to a `failed` run with that error, so the run goes from `running` to
+`failed` in one step, and every later reconcile keeps it failed. No column was added. A failed run is
+never quiet, also after a call to `routine_no_update`: that call then answers `shown`, and the history
+import keeps the answers. A provider error or an interrupt still wins: the delivery then ends `failed`
 or `interrupted` with its own error. The run history shows the error of a failed run. A result
-destination gets the answer of a failed run whose delivery completed; a provider failure has no
-answer and sends nothing. Outside a routine run the tool returns the same error as
-`routine_no_update`.
+destination gets the answer of a failed run whose delivery completed; a provider failure has no answer
+and sends nothing. Outside a routine run the tool returns the same error as `routine_no_update`.
 
 The scheduler counts consecutive provider failures for each active agent routine. A scheduled
 delivery must have a turn ID and end with `failed`. A missed run does not count. A successful run,
