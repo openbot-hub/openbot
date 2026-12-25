@@ -1054,6 +1054,7 @@ export const IPC_ENDPOINTS = {
     openUpdateSettings: event<undefined>()("app:open-update-settings"),
     openExternal: request<ExternalDestination, void>()("app:open-external"),
     getSentMessageStats: request<undefined, SentMessageStats>()("app:get-sent-message-stats"),
+    fileWindowsWork: request<undefined, boolean>()("app:file-windows-work"),
     openUrl: request<string, void>()("app:open-url"),
     getExternalLinkPreference: request<undefined, ExternalLinkPreference>()("app:get-external-link-preference"),
     setExternalLinkPreference: request<ExternalLinkPreference, ExternalLinkPreference>()(

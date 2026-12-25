@@ -2026,6 +2026,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     },
     openExternal: async () => undefined,
     getSentMessageStats: async () => ({ firstSentAt: "2026-10-01T09:00:00.000Z", sentCount: 40 }),
+    fileWindowsWork: async () => true,
     connectProvider: async () => clone(agentStatus),
     connectProviderInMainlandChina: async () => clone(agentStatus),
     refreshAgentProviders: async () => clone(agentStatus),

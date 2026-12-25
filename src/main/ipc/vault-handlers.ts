@@ -33,8 +33,9 @@ import { VAULT_CSV_FILE_LIMIT, vaultCsvParts } from "@openbot/team-client/vault-
 import { importVaultCsvParts } from "@openbot/team-client/vault-import-fit";
 import { userErrorMessage } from "@openbot/user-errors";
 import type { Effect } from "effect";
-import { type BrowserWindow, clipboard, dialog, type OpenDialogOptions } from "electron";
+import { type BrowserWindow, clipboard, type OpenDialogOptions } from "electron";
 import { runCauseEffect } from "../../backend/effect-boundary";
+import { showOpenDialog } from "../file-dialog";
 import type { ResponseDecoder } from "../remote-host-decoding";
 import type { RemoteRequestInit } from "../remote-server-client";
 import type { RemoteWorkflowError } from "../remote-service-effects";
@@ -108,7 +109,7 @@ export function vaultIpcHandlers({
       properties: ["openFile"],
       filters: [{ name: translate("dialog.filter.csv"), extensions: ["csv"] }],
     };
-    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+    const result = await showOpenDialog(mainWindow, options);
     return result.canceled || !result.filePaths[0] ? null : result.filePaths[0];
   };
 

@@ -935,6 +935,11 @@ export function decodeHumanCheckPassed(value: unknown): boolean {
   throw new Error("Invalid human check response.");
 }
 
+export function decodeFileWindowsWork(value: unknown): boolean {
+  if (isBoolean(value)) return value;
+  throw new Error("Invalid file window response.");
+}
+
 export function decodeHostedSiteList(value: unknown): HostedSiteList {
   const list = parseHostedSiteList(value);
   if (!list) throw new Error("Invalid hosted site list response.");

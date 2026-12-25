@@ -3,6 +3,7 @@ import { AppAccessGate } from "./AppView";
 import { type AppProps, AppProviders } from "./app-providers";
 import { reportNotification } from "./error-reports";
 import { connectionBarToastOffset } from "./features/servers/connection-bar";
+import { FileWindowGuard } from "./file-window-guard";
 import { nativeBrowserPageShown, nativeBrowserPageToastOffset } from "./native-browser-page";
 import { WindowAmbientMotion } from "./window-ambient-motion";
 
@@ -16,6 +17,7 @@ export function App(props: AppProps = {}) {
         emailWindow={props.emailWindow}
         dashboardWindow={props.dashboardWindow}
       >
+        <FileWindowGuard />
         <WindowAmbientMotion>
           <AppAccessGate />
         </WindowAmbientMotion>
