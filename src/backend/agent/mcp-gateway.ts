@@ -16,7 +16,9 @@ import type {
   TestMcpServerInput,
 } from "@openbot/contracts/ipc";
 import {
+  COMPUTER_USE_MCP_SERVER_NAME,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
+  GITHUB_CONNECTOR_MCP_SERVER_NAME,
   hasMcpCredentialHeader,
   mcpConfigErrors,
   normalizeMcpConfig,
@@ -955,8 +957,28 @@ export class McpGateway {
         this.reportSignInFailure(provider, drop.name, drop.detail);
         continue;
       }
-      this.#hooks.emitError("mcp_server_not_started", this.redact(dropText(provider, drop)));
+      const alert = this.#builtInStartAlert(provider, drop) ?? {
+        code: "mcp_server_not_started",
+        text: dropText(provider, drop),
+      };
+      this.#hooks.emitError(alert.code, this.redact(alert.text));
     }
+  }
+
+  #builtInStartAlert(provider: AgentProvider, drop: McpServerDrop): { code: string; text: string } | null {
+    if (drop.reason !== "failed_to_start" || refusedTool(drop) !== undefined) return null;
+    const label = { provider: providerLabel(provider) };
+    if (drop.name === COMPUTER_USE_MCP_SERVER_NAME)
+      return {
+        code: `${provider}_computer_use_not_started`,
+        text: sourceText("error.backend.computerUseNotStarted", label),
+      };
+    const connectsGitHub =
+      drop.name === GITHUB_CONNECTOR_MCP_SERVER_NAME &&
+      !this.#servers.listEnabled().some((config) => config.name === drop.name);
+    return connectsGitHub
+      ? { code: "mcp_server_not_started", text: sourceText("error.backend.githubToolsNotStarted", label) }
+      : null;
   }
 
   #claimDropReport(provider: AgentProvider, drop: McpServerDrop): boolean {
@@ -1054,7 +1076,7 @@ function dropText(provider: AgentProvider, drop: McpServerDrop): string {
     return sourceText("error.backend.mcpServerProgramMissing", { name: drop.name });
   const names = { provider: providerLabel(provider), name: drop.name };
   if (drop.reason === "failed_to_start") {
-    const tool = sourceTextValues(drop.detail, "error.backend.mcpToolSchemaRefused")?.tool;
+    const tool = refusedTool(drop);
     if (tool !== undefined) return sourceText("error.backend.mcpServerToolSchemaUnsupported", { ...names, tool });
     if (matchingSourceKeys(drop.detail).includes("error.backend.mcpServerStartAbandoned"))
       return sourceText("error.backend.mcpServerTimedOutInProvider", names);
@@ -1078,6 +1100,10 @@ const DROP_TEXT = {
   >,
   keyof SourceMessages
 >;
+
+function refusedTool(drop: McpServerDrop): string | undefined {
+  return sourceTextValues(drop.detail, "error.backend.mcpToolSchemaRefused")?.tool;
+}
 
 function isProgramPath(detail: string): boolean {
   const command = sourceTextValues(detail, "error.backend.mcpCommandNotFound")?.command?.trim() ?? "";
