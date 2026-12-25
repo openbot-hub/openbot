@@ -35,6 +35,8 @@ export const messages = {
     "호스트와의 연결이 너무 느려서 화면을 표시할 수 없어요. 다시 시도해 주세요. 다음 연결은 더 낮은 화질을 사용해요.",
   "error.remote.streamTooSlow":
     "호스트와의 연결이 너무 느려서 화면을 표시할 수 없어요. 더 빠른 네트워크를 사용한 다음 다시 시도해 주세요.",
+  "error.remote.screenUnreachable":
+    "이 기기에서 호스트 화면에 연결할 수 없었어요. 방화벽, VPN 또는 프록시가 연결을 차단할 수 있어요. 이 기기를 호스트와 같은 네트워크나 다른 네트워크에 연결하거나 VPN을 끈 다음 다시 시도해 주세요.",
   "error.remote.noPictureSwitchEncoder":
     "호스트가 화면을 보내지 않았어요. 다시 시도해 주세요. 다음 연결에서는 더 많은 컴퓨터에서 작동하는 비디오 설정을 사용해요.",
   "error.remote.teamSessionExpired": "팀 세션이 만료되었어요.",

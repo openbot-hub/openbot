@@ -1189,6 +1189,10 @@ session when its viewer reloads. When the TCP relay does not connect, the script
 the slow connection after Moonlight's error, or changes the encoder of a Windows host as below when
 neither attempt gave a frame. A slow stream that loses few packets is not restarted.
 
+When the first attempt never connects, the script replaces Moonlight's technical error, before it goes
+to the app and the host, with a text that says what can block the connection and what to do (#39352).
+Other errors, and errors after a connection that worked, keep their text.
+
 A Windows host lets Sunshine pick a hardware encoder, and some hardware encoders
 (AMD AMF on some drivers) pass Sunshine's start probe but never send a frame that the viewer can
 decode (#14210). When no frame came before the stall, the viewer is the only session of a Windows

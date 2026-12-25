@@ -39,6 +39,8 @@ export const messages = {
     "La connexion à l’hôte est trop lente pour l’image. Réessayez : la prochaine connexion utilisera une qualité inférieure.",
   "error.remote.streamTooSlow":
     "La connexion à l’hôte est trop lente pour l’image. Utilisez un réseau plus rapide, puis réessayez.",
+  "error.remote.screenUnreachable":
+    "Cet appareil n’a pas pu accéder à l’écran de l’hôte. Un pare-feu, un VPN ou un proxy peut bloquer la connexion. Connectez cet appareil au même réseau que l’hôte ou à un autre réseau, ou désactivez son VPN, puis réessayez.",
   "error.remote.noPictureSwitchEncoder":
     "L’hôte n’a envoyé aucune image. Réessayez : la prochaine connexion utilise un réglage vidéo qui fonctionne sur plus d’ordinateurs.",
   "error.remote.teamSessionExpired": "La session de l’équipe a expiré.",

@@ -37,6 +37,8 @@ export const messages = {
     "A conexão com o computador anfitrião está lenta demais para a imagem. Tente novamente: a próxima conexão usará uma qualidade mais baixa.",
   "error.remote.streamTooSlow":
     "A conexão com o computador anfitrião está lenta demais para a imagem. Use uma rede mais rápida e tente novamente.",
+  "error.remote.screenUnreachable":
+    "Este dispositivo não conseguiu acessar a tela do computador anfitrião. Um firewall, uma VPN ou um proxy pode bloquear a conexão. Conecte este dispositivo à mesma rede do computador anfitrião ou a outra rede, ou desative a VPN dele, e tente novamente.",
   "error.remote.noPictureSwitchEncoder":
     "O computador anfitrião não enviou nenhuma imagem. Tente novamente: a próxima conexão usa uma configuração de vídeo que funciona em mais computadores.",
   "error.remote.teamSessionExpired": "A sessão da equipe venceu.",

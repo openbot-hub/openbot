@@ -36,6 +36,8 @@ export const messages = {
     "Połączenie z hostem jest zbyt wolne, aby pokazać obraz. Spróbuj ponownie: następne połączenie użyje niższej jakości.",
   "error.remote.streamTooSlow":
     "Połączenie z hostem jest zbyt wolne, aby pokazać obraz. Użyj szybszej sieci, a następnie spróbuj ponownie.",
+  "error.remote.screenUnreachable":
+    "To urządzenie nie mogło połączyć się z ekranem hosta. Połączenie może blokować zapora, VPN lub serwer proxy. Połącz to urządzenie z tą samą siecią co host lub z inną siecią albo wyłącz na nim VPN, a następnie spróbuj ponownie.",
   "error.remote.noPictureSwitchEncoder":
     "Host nie wysłał obrazu. Spróbuj ponownie: następne połączenie użyje ustawienia wideo, które działa na większej liczbie komputerów.",
   "error.remote.teamSessionExpired": "Sesja zespołu wygasła.",

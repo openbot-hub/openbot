@@ -34,6 +34,8 @@ export const messages = defineMessages("error.remote", {
     "The connection to the host is too slow for the picture. Try again: the next connection uses a lower quality.",
   "error.remote.streamTooSlow":
     "The connection to the host is too slow for the picture. Use a faster network, then try again.",
+  "error.remote.screenUnreachable":
+    "This device could not reach the screen of the host. A firewall, VPN or proxy can block the connection. Connect this device to the same network as the host or to a different network, or turn off its VPN, then try again.",
   "error.remote.noPictureSwitchEncoder":
     "The host did not send a picture. Try again: the next connection uses a video setting that works on more computers.",
   "error.remote.teamSessionExpired": "The team session has expired.",

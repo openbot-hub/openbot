@@ -32,6 +32,8 @@ export const messages = {
   "error.remote.macScreenLocked": "Mac 已鎖定，無法共享螢幕。請在 Mac 的螢幕上解鎖，然後重試。",
   "error.remote.streamTooSlowLowerQuality": "與主機的連線太慢，無法顯示畫面。請重試：下一次連線將使用較低的畫質。",
   "error.remote.streamTooSlow": "與主機的連線太慢，無法顯示畫面。請使用更快的網路，然後重試。",
+  "error.remote.screenUnreachable":
+    "此裝置無法連線到主機的螢幕。防火牆、VPN 或代理可能會阻止連線。請將此裝置連線到與主機相同的網路或其他網路，或關閉此裝置的 VPN，然後重試。",
   "error.remote.noPictureSwitchEncoder": "主機沒有傳送畫面。請重試：下一次連線會使用適用於更多電腦的影片設定。",
   "error.remote.teamSessionExpired": "團隊會話已經過期。",
   "error.remote.finishTestBeforeSwitch": "請先完成遠端桌面測試，再切換顯示器。",

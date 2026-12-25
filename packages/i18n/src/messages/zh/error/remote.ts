@@ -31,6 +31,8 @@ export const messages = {
   "error.remote.macScreenLocked": "Mac 已锁定，无法共享屏幕。请在 Mac 的屏幕上解锁，然后重试。",
   "error.remote.streamTooSlowLowerQuality": "与主机的连接太慢，无法显示画面。请重试：下一次连接将使用较低的画质。",
   "error.remote.streamTooSlow": "与主机的连接太慢，无法显示画面。请使用更快的网络，然后重试。",
+  "error.remote.screenUnreachable":
+    "此设备无法连接到主机的屏幕。防火墙、VPN 或代理可能会阻止连接。请将此设备连接到与主机相同的网络或其他网络，或关闭此设备的 VPN，然后重试。",
   "error.remote.noPictureSwitchEncoder": "主机没有发送画面。请重试：下一次连接会使用适用于更多电脑的视频设置。",
   "error.remote.teamSessionExpired": "团队会话已经过期。",
   "error.remote.finishTestBeforeSwitch": "请先完成远程桌面测试，再切换显示器。",

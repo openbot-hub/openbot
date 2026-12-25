@@ -37,6 +37,8 @@ export const messages = {
     "Koneksi ke host terlalu lambat untuk menampilkan gambar. Coba lagi. Koneksi berikutnya akan menggunakan kualitas lebih rendah.",
   "error.remote.streamTooSlow":
     "Koneksi ke host terlalu lambat untuk menampilkan gambar. Gunakan jaringan yang lebih cepat, lalu coba lagi.",
+  "error.remote.screenUnreachable":
+    "Perangkat ini tidak dapat menjangkau layar host. Firewall, VPN, atau proxy dapat memblokir koneksi. Hubungkan perangkat ini ke jaringan yang sama dengan host atau ke jaringan lain, atau matikan VPN-nya, lalu coba lagi.",
   "error.remote.noPictureSwitchEncoder":
     "Host tidak mengirim gambar. Coba lagi. Koneksi berikutnya akan menggunakan pengaturan video yang berfungsi di lebih banyak komputer.",
   "error.remote.teamSessionExpired": "Sesi tim telah kedaluwarsa.",

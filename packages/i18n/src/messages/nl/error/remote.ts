@@ -37,6 +37,8 @@ export const messages = {
     "De verbinding met de host is te traag voor het beeld. Probeer het opnieuw: de volgende verbinding gebruikt een lagere kwaliteit.",
   "error.remote.streamTooSlow":
     "De verbinding met de host is te traag voor het beeld. Gebruik een sneller netwerk en probeer het opnieuw.",
+  "error.remote.screenUnreachable":
+    "Dit apparaat kon het scherm van de host niet bereiken. Een firewall, VPN of proxy kan de verbinding blokkeren. Verbind dit apparaat met hetzelfde netwerk als de host of met een ander netwerk, of schakel de VPN uit, en probeer het opnieuw.",
   "error.remote.noPictureSwitchEncoder":
     "De host heeft geen beeld gestuurd. Probeer het opnieuw: de volgende verbinding gebruikt een video-instelling die op meer computers werkt.",
   "error.remote.teamSessionExpired": "De teamsessie is verlopen.",

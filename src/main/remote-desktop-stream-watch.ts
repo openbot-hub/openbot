@@ -24,6 +24,7 @@ export function remoteDesktopStreamWatchScript(
   const tooSlowLowered = sourceText("error.remote.streamTooSlowLowerQuality");
   const tooSlow = sourceText("error.remote.streamTooSlow");
   const noPictureText = sourceText("error.remote.noPictureSwitchEncoder");
+  const screenUnreachable = sourceText("error.remote.screenUnreachable");
   return `{
 const QUALITY_KEY = ${JSON.stringify(`openbot-remote-quality:${serverId}`)};
 const sessionId = /\\/sessions\\/([A-Za-z0-9-]+)\\/moonlight(?:\\/|$)/.exec(location.pathname)?.[1];
@@ -65,17 +66,24 @@ let connectingSaved = Promise.resolve();
 let transport;
 window.fetch = (input, init) => {
   let followUp;
+  let request = init;
   try {
     const update = typeof input === "string" && input.endsWith("/viewer-state") ? JSON.parse(init?.body ?? "{}") : null;
     if (update?.state === "error") {
       moonlightFailed = true;
       awaitsPicture = false;
-      const relayFailed = tcpRelayOnly && !wasConnected && ${JSON.stringify(NOT_CONNECTED_ERRORS)}.includes(update.message);
+      const neverConnected = !wasConnected && ${JSON.stringify(NOT_CONNECTED_ERRORS)}.includes(update.message);
+      const relayFailed = tcpRelayOnly && neverConnected;
       const noPicture = needsOtherEncoder() && (noPictureReported || relayFailed || String(update.message ?? "").endsWith(${JSON.stringify(NO_KEY_FRAME_ERROR)}));
       if (noPicture) {
         for (const peer of peers) peer.close();
         followUp = () => report("error", ${JSON.stringify(noPictureText)}, true);
       } else if (relayFailed) followUp = () => report("error", tooSlowText());
+      else if (neverConnected) {
+        const unreachable = viewerState("error", { message: ${JSON.stringify(screenUnreachable)} });
+        tellParent(unreachable);
+        request = { ...init, body: JSON.stringify(unreachable) };
+      }
     }
     if (update?.state === "connected" && !started) {
       awaitsPicture = true;
@@ -86,7 +94,7 @@ window.fetch = (input, init) => {
       };
     }
   } catch {}
-  const sent = nativeFetch(input, init);
+  const sent = nativeFetch(input, request);
   if (followUp) void sent.catch(() => {}).then(followUp);
   return sent;
 };

@@ -36,6 +36,8 @@ export const messages = {
     "Ana makineyle bağlantı görüntü için çok yavaş. Tekrar deneyin: sonraki bağlantı daha düşük bir kalite kullanır.",
   "error.remote.streamTooSlow":
     "Ana makineyle bağlantı görüntü için çok yavaş. Daha hızlı bir ağ kullanın, ardından tekrar deneyin.",
+  "error.remote.screenUnreachable":
+    "Bu cihaz ana makinenin ekranına ulaşamadı. Bir güvenlik duvarı, VPN veya proxy bağlantıyı engelleyebilir. Bu cihazı ana makineyle aynı ağa veya başka bir ağa bağlayın ya da VPN'ini kapatın, ardından tekrar deneyin.",
   "error.remote.noPictureSwitchEncoder":
     "Ana makine görüntü göndermedi. Tekrar deneyin: sonraki bağlantı daha fazla bilgisayarda çalışan bir video ayarı kullanır.",
   "error.remote.teamSessionExpired": "Ekip oturumu zaman aşımına uğradı.",

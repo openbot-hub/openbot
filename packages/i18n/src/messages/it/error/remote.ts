@@ -36,6 +36,8 @@ export const messages = {
     "La connessione all'host è troppo lenta per l'immagine. Riprova: la prossima connessione userà una qualità più bassa.",
   "error.remote.streamTooSlow":
     "La connessione all'host è troppo lenta per l'immagine. Usa una rete più veloce, poi riprova.",
+  "error.remote.screenUnreachable":
+    "Questo dispositivo non è riuscito a raggiungere lo schermo dell'host. Un firewall, una VPN o un proxy può bloccare la connessione. Collega questo dispositivo alla stessa rete dell'host o a un'altra rete, oppure disattiva la sua VPN, poi riprova.",
   "error.remote.noPictureSwitchEncoder":
     "L'host non ha inviato alcuna immagine. Riprova: la prossima connessione usa un'impostazione video che funziona su più computer.",
   "error.remote.teamSessionExpired": "La sessione del team non è più valida.",

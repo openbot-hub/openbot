@@ -19,6 +19,7 @@ declare global {
     openbotNoPictureE2eReport?: (data: unknown) => void;
     openbotE2eFailPeer?: () => void;
     openbotE2ePeerConfig?: RTCConfiguration;
+    openbotE2eError?: string;
   }
 }
 
@@ -30,6 +31,7 @@ const browserExecutable = option("browser-executable");
 const MARKER = "sunshine-software-encoder";
 const NO_PICTURE_TEXT = sourceText("error.remote.noPictureSwitchEncoder");
 const TOO_SLOW_TEXT = sourceText("error.remote.streamTooSlowLowerQuality");
+const UNREACHABLE_TEXT = sourceText("error.remote.screenUnreachable");
 const NO_KEY_FRAME_TEXT = "ConnectionTerminated with code -101";
 const PEER_FAILED_TEXT = "Changing Peer State to failed";
 const UNUSED_PATHS: RemoteDesktopRuntimePaths = {
@@ -68,12 +70,14 @@ const relayPage = (
   udpVideo: string,
   tcpVideo: string,
   tcpError = "",
+  firstError = "",
 ) => `<!doctype html><html><head><script>
 window.RTCPeerConnection = class {
   connectionState = "connected";
   constructor(config) {
     window.openbotE2ePeerConfig = config;
-    if (${JSON.stringify(tcpError)} && config.iceTransportPolicy === "relay") this.connectionState = "new";
+    window.openbotE2eError = config.iceTransportPolicy === "relay" ? ${JSON.stringify(tcpError)} : ${JSON.stringify(firstError)};
+    if (window.openbotE2eError) this.connectionState = "new";
   }
   async getStats() {
     const video = window.openbotE2ePeerConfig.iceTransportPolicy === "relay" ? ${tcpVideo} : ${udpVideo};
@@ -84,8 +88,8 @@ window.RTCPeerConnection = class {
 </script></head><body><script>addEventListener("load", () => {
   new RTCPeerConnection({ iceServers: [{ urls: "stun:relay.test:3478" }, { urls: ${JSON.stringify(relays)}, username: "u", credential: "c" }], iceTransportPolicy: "all" });
   const sessionId = /\\/sessions\\/([A-Za-z0-9-]+)\\/moonlight/.exec(location.pathname)[1];
-  const failed = ${JSON.stringify(tcpError)} && window.openbotE2ePeerConfig.iceTransportPolicy === "relay";
-  const payload = { source: "openbot-moonlight", type: "viewer-state", sessionId, ...(failed ? { state: "error", message: ${JSON.stringify(tcpError)} } : { state: "connected", transport: "p2p" }) };
+  const message = window.openbotE2eError;
+  const payload = { source: "openbot-moonlight", type: "viewer-state", sessionId, ...(message ? { state: "error", message } : { state: "connected", transport: "p2p" }) };
   window.parent.postMessage(payload, "*");
   void fetch("/v1/remote-screen/sessions/" + sessionId + "/viewer-state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
 });</script></body></html>`;
@@ -272,6 +276,13 @@ async function keepsNoPictureAfterPeerFails(page: Page, reports: ViewerReport[],
   while (!lastErrorIsNoPicture()) await once(reported, "report", { signal: AbortSignal.timeout(20_000) });
 }
 
+async function keepsTextAfterConnection(page: Page, reports: ViewerReport[], reported: EventEmitter) {
+  const count = reports.length;
+  await page.evaluate(() => window.openbotE2eFailPeer?.());
+  while (reports.length <= count) await once(reported, "report", { signal: AbortSignal.timeout(20_000) });
+  assert.equal(reports.at(-1)?.message, PEER_FAILED_TEXT, "A connection that worked before keeps its own text.");
+}
+
 async function checkRefusedPage(pageUrl: URL, status: number) {
   const page = await browser.newPage();
   try {
@@ -309,6 +320,7 @@ interface RelayRun {
   loads: number;
   config: RTCConfiguration | undefined;
   reports: ViewerReport[];
+  saved: ViewerReport[];
 }
 
 interface RelayStep {
@@ -320,12 +332,19 @@ async function watchRelay(
   stream: string,
   steps: RelayStep[],
   platform: "win32" | "linux" = "linux",
+  firstReports = 2,
 ): Promise<RelayRun> {
   const host = await startHost(platform, 1, stream);
   const page = await browser.newPage();
   try {
     await page.clock.install();
     const reports: ViewerReport[] = [];
+    const saved: ViewerReport[] = [];
+    page.on("request", (request) => {
+      if (!request.url().endsWith("/viewer-state")) return;
+      const report = viewerReportSchema.safeParse(request.postDataJSON());
+      if (report.success) saved.push(report.data);
+    });
     let loads = 0;
     page.on("load", () => {
       if (page.url().includes("/moonlight/stream.html")) loads += 1;
@@ -346,13 +365,13 @@ async function watchRelay(
     };
     await page.goto(host.viewerUrls[0] ?? "");
     await page.waitForURL(/\/moonlight\/stream\.html/);
-    await settled(2);
+    await settled(firstReports);
     for (const { forwardMs, reportCount } of steps) {
       await page.clock.fastForward(forwardMs);
       await settled(reportCount);
     }
     await page.waitForLoadState("load");
-    return { loads, reports, config: await page.evaluate(() => window.openbotE2ePeerConfig) };
+    return { loads, reports, saved, config: await page.evaluate(() => window.openbotE2ePeerConfig) };
   } finally {
     await page.close();
     await host.close();
@@ -375,6 +394,10 @@ async function checkRelayRoutes() {
     notPaired,
     windowsRelayFails,
     windowsLossy,
+    neverConnected,
+    peerNeverConnected,
+    windowsNeverConnected,
+    firstNotPaired,
   ] = await Promise.all([
     watchRelay(relayPage(ALL_RELAYS, LOST_VIDEO, PICTURE), [{ forwardMs: 13_000, reportCount: 6 }]),
     watchRelay(relayPage(ALL_RELAYS, "null", PICTURE), [{ forwardMs: 13_000, reportCount: 5 }]),
@@ -415,6 +438,19 @@ async function checkRelayRoutes() {
       [{ forwardMs: 13_000, reportCount: 5 }],
       "win32",
     ),
+    watchRelay(relayPage(ALL_RELAYS, "null", "null", "", NOT_CONNECTED_TEXT), [{ forwardMs: 60_000, reportCount: 2 }]),
+    watchRelay(relayPage(UDP_RELAYS, "null", "null", "", PEER_FAILED_TEXT), [{ forwardMs: 60_000, reportCount: 2 }]),
+    watchRelay(
+      relayPage(ALL_RELAYS, "null", "null", "", NOT_CONNECTED_TEXT),
+      [{ forwardMs: 60_000, reportCount: 2 }],
+      "win32",
+    ),
+    watchRelay(
+      relayPage(ALL_RELAYS, "null", "null", "", NOT_PAIRED_TEXT),
+      [{ forwardMs: 60_000, reportCount: 1 }],
+      "linux",
+      1,
+    ),
   ]);
   for (const run of [switched, noVideo]) {
     assert.equal(run.loads, 2, "The viewer connects again one time.");
@@ -444,7 +480,25 @@ async function checkRelayRoutes() {
   assert.equal(windowsRelayFails.reports.at(-1)?.message, NO_PICTURE_TEXT);
   assert.equal(windowsLossy.reports.at(-1)?.noPicture, undefined, "An encoder that sent a frame stays in use.");
   assert.equal(windowsLossy.reports.at(-1)?.message, TOO_SLOW_TEXT);
+  for (const run of [neverConnected, peerNeverConnected, windowsNeverConnected]) {
+    assert.equal(run.loads, 1);
+    assert.equal(run.reports.at(-1)?.message, UNREACHABLE_TEXT, "A first connection that fails tells what to do.");
+    assert.equal(run.reports.at(-1)?.noPicture, undefined);
+    assert.deepEqual(
+      run.saved.map((report) => report.message),
+      [UNREACHABLE_TEXT],
+      "The host and the phone get only this text.",
+    );
+  }
+  assert.deepEqual(
+    firstNotPaired.reports.map((report) => report.message),
+    [NOT_PAIRED_TEXT],
+  );
   return {
+    neverConnected,
+    peerNeverConnected,
+    windowsNeverConnected,
+    firstNotPaired,
     windowsRelayFails,
     windowsLossy,
     switched,
@@ -479,7 +533,7 @@ try {
       watchUntilError(linuxHost.viewerUrls[0] ?? ""),
       watchUntilError(noVideoHost.viewerUrls[0] ?? "", isError, 45_000, keepsNoPictureAfterPeerFails),
       watchUntilError(noKeyFrameHost.viewerUrls[0] ?? "", isNoPicture, 0, keepsNoPictureAfterPeerFails),
-      watchUntilError(linuxNoKeyFrameHost.viewerUrls[0] ?? ""),
+      watchUntilError(linuxNoKeyFrameHost.viewerUrls[0] ?? "", isError, 61_000, keepsTextAfterConnection),
       ...sharedWindowsHost.viewerUrls.map((viewerUrl) => watchUntilError(viewerUrl)),
     ]);
 
