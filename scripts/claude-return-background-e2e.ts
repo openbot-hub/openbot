@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -31,6 +32,8 @@ mkdirSync(home, { recursive: true });
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { ClaudeAgentClient } = await import("../src/backend/claude-client");
+const { claudeHistoryReader } = await import("../src/backend/claude-history");
+const { readCapturedSteps } = await import("../src/backend/agent/handoff-tool-steps");
 const { ProviderAccountStore } = await import("../src/backend/agent/provider-account-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
@@ -361,6 +364,47 @@ async function startBackgroundWork(agentId: string) {
   return { session, started };
 }
 
+async function capturedTranscriptSteps(): Promise<string> {
+  const sessionId = randomUUID();
+  const configDirectory = join(root, "transcript");
+  const projectDirectory = join(configDirectory, "projects", "steps");
+  const call = (id: string, name: string) => ({ type: "tool_use", id, name, input: {} });
+  const result = (id: string, isError: boolean) => ({
+    type: "tool_result",
+    tool_use_id: id,
+    content: "output",
+    ...(isError ? { is_error: true } : {}),
+  });
+  const messages = [
+    { role: "user", content: "Do the work." },
+    { role: "assistant", content: [call("finished", "Read"), call("refused", "Edit"), call("open", "Agent")] },
+    { role: "user", content: [result("finished", false), result("refused", true)] },
+  ];
+  const uuids = messages.map(() => randomUUID());
+  const lines = messages.map((message, index) =>
+    JSON.stringify({
+      type: message.role,
+      uuid: uuids[index],
+      parentUuid: uuids[index - 1] ?? null,
+      isSidechain: false,
+      sessionId,
+      cwd: root,
+      timestamp: new Date(Date.now() + index).toISOString(),
+      message,
+    }),
+  );
+  mkdirSync(projectDirectory, { recursive: true });
+  writeFileSync(join(projectDirectory, `${sessionId}.jsonl`), `${lines.join("\n")}\n`);
+  const client = new ClaudeStandIn({ executable: claudeExecutable, version: "2.1.302" });
+  const readHistory = claudeHistoryReader({
+    configDirectory,
+    projectDirectoryName: "steps",
+    indexDirectory: join(root, "transcript-index"),
+  });
+  const captured = await runCauseEffect(readCapturedSteps(Object.assign(client, { readHistory }), sessionId));
+  return [...captured.values()].join("\n");
+}
+
 try {
   await runCauseEffect(agents.initialize());
   await waitFor("the second Claude account to connect", () =>
@@ -443,6 +487,13 @@ try {
       limitedWork.session.externalSessionId,
       "The main chat kept the session of the limited account.",
     );
+  });
+
+  const savedSteps = await capturedTranscriptSteps();
+  step("saved steps show how each step ended", limited, () => {
+    assert.match(savedSteps, /tool Read \(completed\)/u);
+    assert.match(savedSteps, /tool Edit \(failed\)/u);
+    assert.match(savedSteps, /tool Agent \(in_progress\)/u);
   });
   report.passed = report.steps.every((entry) => entry.passed);
 } catch (error) {

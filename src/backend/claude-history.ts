@@ -906,7 +906,7 @@ async function emitTurnFragments(
             !(await addItem({
               id: result.id,
               type: "toolCall",
-              status: "completed",
+              status: result.isError ? "failed" : "completed",
               ...(result.text ? { text: result.text } : {}),
             }))
           )
@@ -1292,20 +1292,21 @@ function messageHasToolResult(message: unknown): boolean {
   return message.content.some((block) => isRecord(block) && block.type === "tool_result");
 }
 
-function messageToolResults(message: unknown): Array<{ id: string; text: string }> {
+function messageToolResults(message: unknown): Array<{ id: string; text: string; isError: boolean }> {
   if (!isRecord(message) || !Array.isArray(message.content)) return [];
   return message.content.filter(isRecord).flatMap((block) => {
     const id = getString(block, "tool_use_id");
     if (block.type !== "tool_result" || !id) return [];
+    const isError = block.is_error === true;
     const content = block.content;
-    if (typeof content === "string") return [{ id, text: content }];
-    if (!Array.isArray(content)) return [{ id, text: "" }];
+    if (typeof content === "string") return [{ id, text: content, isError }];
+    if (!Array.isArray(content)) return [{ id, text: "", isError }];
     const text = content
       .filter(isRecord)
       .filter((part) => part.type === "text" && typeof part.text === "string")
       .map((part) => String(part.text))
       .join("\n");
-    return [{ id, text }];
+    return [{ id, text, isError }];
   });
 }
 

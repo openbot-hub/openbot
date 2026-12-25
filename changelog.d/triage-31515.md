@@ -5,4 +5,4 @@
   the current account until the background work ends, and then goes back. A move at a usage limit
   still happens at once. A joined server must also be on this version.
 - When an agent moves to a new session, its saved work steps from Claude now show a finished step as
-  completed, not as still in progress. So the agent no longer thinks that finished work still runs.
+  completed and a failed step as failed, not as still in progress. So the agent no longer thinks that finished work still runs.
