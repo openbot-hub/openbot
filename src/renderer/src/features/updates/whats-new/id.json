@@ -324,7 +324,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Perbarui server yang Anda ikuti ke versi 0.91.0 untuk menggunakan fitur server baru.",
+      "Perbarui server yang Anda ikuti ke versi 0.91.1 atau lebih baru untuk menggunakan fitur server baru.",
       "Jika sebelumnya Anda menyimpan kunci pribadi SSH di Brankas, tempelkan lagi."
     ],
     "groups": [
