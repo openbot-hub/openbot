@@ -2428,8 +2428,8 @@ retired when it is in neither that catalog nor the recommended list. Other model
 model can work without an entry in the catalog. OpenBot keeps the last good catalog. It retires nothing
 before the first good read, or when `CLINE_PROVIDER` selects another provider. A retired model stays in
 the model catalog with the listing `kept`, so an agent that uses it does not move to a paid model. The
-model menus show it only for an agent that uses it, and Settings, `list_models` and new agents do not
-offer it.
+model menus and the MCP tool `list_agent_models` show it only for an agent that uses it, and Settings,
+`list_models` and new agents do not offer it.
 `clineStatePaths` lets a confined process write `~/.cline/data` and protects the global settings,
 the MCP and connector settings, and the cron, task and connector databases there. The agents,
 skills, hooks and plugins in `~/.cline` and `~/Documents/Cline` stay read-only. Cline answers a lost
