@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "26a485fdb8ef6469fa41b6c2baa7e956ba7d57d12e7e12c98d55c0179ae7a015",
+  catalogSha256: "67a7d0f1b5c13619221daec8e4803c900f1b4418b58c08aed752b7788ff031d2",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -1188,7 +1188,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
       slug: "ord1nary",
       version: "1.0.0",
       featured: false,
-      detailSha256: "7f65fb7f8de421092f05fd0f837d29e3b90d973b2d8251c0182be64923012c25",
+      detailSha256: "88150e0dbbb9a437e318968988bf330b90822195eef4db71a4cf967c0d637abf",
     },
     {
       slug: "otter",
@@ -8770,7 +8770,7 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
   ord1nary: {
     slug: "ord1nary",
     name: "ord1nary",
-    tagline: "The agentic platform for your entire business",
+    tagline: "Agentic ERP and CRM",
     description:
       "ord1nary is an ERP and CRM where your team and your AI agents work together. It covers sales, finance, purchasing, inventory, production and HR in one system. Agents turn requests into quotes, issue invoices, record expenses, create purchase orders and answer questions about the business.",
     category: "productivity",

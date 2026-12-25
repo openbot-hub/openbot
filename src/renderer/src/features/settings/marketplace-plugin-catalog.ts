@@ -8240,7 +8240,7 @@ const ORD1NARY: MarketplacePluginDetail = {
   id: "plugin-ord1nary",
   slug: "ord1nary",
   name: "ord1nary",
-  tagline: "The agentic platform for your entire business",
+  tagline: "Agentic ERP and CRM",
   description:
     "ord1nary is an ERP and CRM where your team and your AI agents work together. It covers sales, finance, purchasing, inventory, production and HR in one system. Agents turn requests into quotes, issue invoices, record expenses, create purchase orders and answer questions about the business.",
   category: "productivity",
