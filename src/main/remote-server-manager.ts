@@ -690,6 +690,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#webrtcTransport?.on("eventReset", (serverId) => {
       this.#refresh.resetTaskConversations(serverId);
       this.sync.reset(serverId);
+      this.emit("syncChanged", serverId, "agent-tasks");
     });
     this.#webrtcTransport?.on("error", (serverId, code, message) => {
       const hostedStarting = this.#awaitsHostedStart(serverId);
