@@ -307,7 +307,7 @@ export class HermesImportService {
           const skills = this.skills;
           const revision = yield* Effect.gen(function* () {
             const imported = yield* library
-              .importSkill(agent.id, folder, { origin: `hermes:${skill.slug}`, installed })
+              .importSkill(agent.id, folder, { origin: `hermes:${skill.slug}`, ...(installed ? { installed } : {}) })
               .pipe(Effect.mapError((error) => archiveFailure(error.cause)));
             if (imported.published) published.push({ id: imported.skill.id, revision: imported.skill.version });
             const hadSkill = linked && (yield* skillUsers(skills, [agent.id], imported.skill.id)).length > 0;
