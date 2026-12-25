@@ -87,6 +87,7 @@ function textWithLinkAddresses(html: string): string {
   let at = 0;
   let text = "";
   let address: string | null = null;
+  let labelStart = 0;
   const end = html.lastIndexOf(">") + 1;
   for (const match of html
     .slice(0, end)
@@ -96,8 +97,9 @@ function textWithLinkAddresses(html: string): string {
     at = match.index + tag.length;
     if (/^<a(?=[\s/>])/iu.test(tag)) {
       address = linkAddress(tag);
+      labelStart = text.length;
     } else if (/^<\/a\s*>$/iu.test(tag)) {
-      if (address) text += ` (${address})`;
+      if (address && text.slice(labelStart).trim() !== address) text += ` (${address})`;
       address = null;
     } else if (/^(?:<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>)$/iu.test(tag)) {
       text += "\n";
