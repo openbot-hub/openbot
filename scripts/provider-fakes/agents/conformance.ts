@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import {
   type AcpError,
@@ -68,7 +69,7 @@ const signedOut = process.env.FAKE_SIGNED_OUT === "1";
 const kimiModelSet = process.env.FAKE_MODEL_SET === "kimi";
 const mistralModelSet = process.env.FAKE_MODEL_SET === "mistral";
 const autoMode = process.env.FAKE_AUTO_MODE === "1";
-const missingGitBash = process.env.FAKE_MISSING_GIT_BASH;
+const missingGitBash = existsSync(process.env.FAKE_GIT_BASH_FILE ?? "") ? undefined : process.env.FAKE_MISSING_GIT_BASH;
 const GIT_BASH_CRASH = String.raw`D:\a\kimi-code\kimi-code\apps\kimi-code\dist-native\intermediates\main.cjs:346499
 		if (soleListener && !isAbortError$3(reason)) throw reason;
 		                                             ^

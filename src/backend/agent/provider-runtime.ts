@@ -312,13 +312,16 @@ function userMustFixStart(reason: string | null | undefined): reason is string {
     reason === sourceText("error.provider.ipv6Missing") ||
     reason === sourceText("error.provider.geminiSettingsUnreadable") ||
     reason === sourceText("error.provider.geminiAccountSettingsUnreadable") ||
-    reason === sourceText("error.provider.grokDefaultModelNotAllowed") ||
-    reason === sourceText("error.provider.kimiNeedsGit")
+    reason === sourceText("error.provider.grokDefaultModelNotAllowed")
   );
 }
 
 function keepsStartReason(reason: string | null | undefined): reason is string {
-  return reason === sourceText("error.provider.opencodeLocalServiceBlocked") || geminiRefusedAccount(reason);
+  return (
+    reason === sourceText("error.provider.opencodeLocalServiceBlocked") ||
+    reason === sourceText("error.provider.kimiNeedsGit") ||
+    geminiRefusedAccount(reason)
+  );
 }
 function codexServiceUnreachableFailure(failure: ProviderOperationFailed): ProviderOperationFailed {
   logger.warn("A provider could not read its account.", {

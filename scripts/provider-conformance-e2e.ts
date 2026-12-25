@@ -6,6 +6,7 @@ import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { AGENT_PROVIDERS } from "@openbot/contracts/agent-providers";
 import {
   type AgentProviderId,
+  type AgentProviderStatus,
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
   type McpServerConfig,
@@ -913,10 +914,21 @@ async function missingGitBashText(driver: DriverCase, ending: "crash" | "reply")
   return text;
 }
 
-async function failedKimiConnect(earlierStart: boolean): Promise<string> {
-  const home = join(root, `kimi-connect-${earlierStart ? "after-start" : "first"}`);
+async function withKimiWithoutGitBash(
+  name: string,
+  check: (kimi: {
+    providers: ProviderRuntime;
+    row: () => AgentProviderStatus | undefined;
+    installGitBash: () => Promise<void>;
+  }) => Promise<string>,
+): Promise<string> {
+  const home = join(root, name);
+  const gitBash = join(home, "bash.exe");
   const executable = join(home, "bin", "kimi");
-  await installFakeAgent(executable, "conformance", { FAKE_MISSING_GIT_BASH: "crash" });
+  await installFakeAgent(executable, "conformance", {
+    FAKE_MISSING_GIT_BASH: "crash",
+    FAKE_GIT_BASH_FILE: gitBash,
+  });
   process.env.KIMI_CODE_HOME = join(home, "kimi-code");
   const store = new AgentStore(join(home, "profile"), home, new OpenBotDatabase(join(home, "profile")));
   const providers = new ProviderRuntime({
@@ -952,26 +964,51 @@ async function failedKimiConnect(earlierStart: boolean): Promise<string> {
   });
   const row = () => providers.status().providers?.find((candidate) => candidate.id === "kimi");
   try {
-    if (earlierStart) await runCauseEffect(Effect.result(providers.refreshProvider("kimi")));
-    const connect = await runCauseEffect(Effect.result(providers.connectProvider("kimi", () => Promise.resolve())));
-    assert.equal(Result.isSuccess(connect), true, "kimi: the sign-in starts.");
-    const deadline = Date.now() + 20_000;
-    while (row()?.state !== "error" || row()?.connectionState) {
-      if (Date.now() > deadline) throw new Error("The Kimi sign-in did not end.");
-      await new Promise((settle) => setTimeout(settle, 25));
-    }
-    const { state, message, lastError } = row() ?? {};
-    const reason = sourceText("error.provider.kimiNeedsGit");
-    assert.deepEqual(
-      { state, message, lastError },
-      { state: "error", message: reason, lastError: reason },
-      `kimi: a Connect without Git Bash shows the reason, not a line of the crash (earlier start: ${earlierStart}).`,
-    );
-    return reason;
+    return await check({ providers, row, installGitBash: () => writeFile(gitBash, "") });
   } finally {
     for (const client of await runCauseEffect(providers.dispose())) await runCauseEffect(client.stop());
     delete process.env.KIMI_CODE_HOME;
   }
+}
+
+function failedKimiConnect(earlierStart: boolean): Promise<string> {
+  return withKimiWithoutGitBash(
+    `kimi-connect-${earlierStart ? "after-start" : "first"}`,
+    async ({ providers, row }) => {
+      if (earlierStart) await runCauseEffect(Effect.result(providers.refreshProvider("kimi")));
+      const connect = await runCauseEffect(Effect.result(providers.connectProvider("kimi", () => Promise.resolve())));
+      assert.equal(Result.isSuccess(connect), true, "kimi: the sign-in starts.");
+      const deadline = Date.now() + 20_000;
+      while (row()?.state !== "error" || row()?.connectionState) {
+        if (Date.now() > deadline) throw new Error("The Kimi sign-in did not end.");
+        await new Promise((settle) => setTimeout(settle, 25));
+      }
+      const { state, message, lastError } = row() ?? {};
+      const reason = sourceText("error.provider.kimiNeedsGit");
+      assert.deepEqual(
+        { state, message, lastError },
+        { state: "error", message: reason, lastError: reason },
+        `kimi: a Connect without Git Bash shows the reason, not a line of the crash (earlier start: ${earlierStart}).`,
+      );
+      return reason;
+    },
+  );
+}
+
+function kimiMessagesAfterGitInstall(): Promise<string> {
+  return withKimiWithoutGitBash("kimi-messages", async ({ providers, row, installGitBash }) => {
+    const reason = sourceText("error.provider.kimiNeedsGit");
+    for (const message of [1, 2, 3, 4]) {
+      const refused = await runCauseEffect(Effect.result(providers.ensureProvider("kimi")));
+      assert.equal(Result.isFailure(refused), true, `kimi: message ${message} without Git Bash fails.`);
+      assert.equal(row()?.message, reason, `kimi: message ${message} without Git Bash names Git for Windows.`);
+    }
+    await installGitBash();
+    const sent = await runCauseEffect(Effect.result(providers.ensureProvider("kimi")));
+    assert.equal(Result.isSuccess(sent), true, "kimi: the next message starts Kimi after Git Bash is installed.");
+    assert.equal(row()?.state, "available", "kimi: Kimi is ready after Git Bash is installed.");
+    return "available";
+  });
 }
 
 async function conform(driver: DriverCase): Promise<DriverResult> {
@@ -1110,6 +1147,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
           reply: await missingGitBashText(driver, "reply"),
           firstConnect: await failedKimiConnect(false),
           connectAfterStart: await failedKimiConnect(true),
+          messageAfterGitInstall: await kimiMessagesAfterGitInstall(),
         }
       : undefined;
 
