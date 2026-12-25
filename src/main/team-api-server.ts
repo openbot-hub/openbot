@@ -529,6 +529,7 @@ import {
   TEAMMATE_THREADS_CAPABILITY,
   withRecipientThreads,
 } from "@openbot/contracts/team-protocol/teammate-threads-v1";
+import { THREAD_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/thread-models-v1";
 import {
   TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY,
   withUiBlockAdminActions,
@@ -854,6 +855,7 @@ import { routeStudioShare } from "./team-api/route-studio-share";
 import { routeT3Code } from "./team-api/route-t3-code";
 import { routeTeam } from "./team-api/route-team";
 import { routeThreadMessageSearch } from "./team-api/route-thread-message-search";
+import { routeThreadModels } from "./team-api/route-thread-models";
 import { routeUsageCredits } from "./team-api/route-usage-credits";
 import { routeUsageRefresh } from "./team-api/route-usage-refresh";
 import { routeVault } from "./team-api/route-vault";
@@ -2100,6 +2102,7 @@ export class TeamApiServer {
       if ((await routeAgentThreadReads(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadUnread(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadFiles(context, this.#options.agentTasks, hidden)) === "handled") return;
+      if ((await routeThreadModels(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadReplies(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadBranches(context, this.#options.agentTasks, hidden)) === "handled") return;
       if ((await routeAgentThreadPages(context, this.#options.agentTasks, hidden)) === "handled") return;
@@ -4378,6 +4381,7 @@ export class TeamApiServer {
         if (capability === AGENT_THREAD_READS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_UNREAD_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_FILES_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === THREAD_MODELS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REPLIES_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_BRANCHES_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_PAGES_CAPABILITY) return this.#options.agentTasks !== undefined;

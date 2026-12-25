@@ -55,6 +55,7 @@ type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter">
   agentText?: boolean | undefined;
   showCitationFooter?: boolean;
   streaming?: boolean;
+  arriving?: boolean | undefined;
   cut?: boolean | undefined;
   pages?: MessagePages | undefined;
   chatLinkAgent?: ((link: ChatLink) => ComposerAgent | undefined) | undefined;
@@ -261,6 +262,10 @@ export function replyTokens(body: string): Token[] {
   return lexBlockTokens(body, replyMarkdown, true);
 }
 
+export function sentMessageTokens(body: string): Token[] {
+  return lexBlockTokens(body);
+}
+
 export function markdownBlocks(body: string): DashboardPageBlocks {
   return dashboardPageBlocks(lexBlockTokens(body));
 }
@@ -298,6 +303,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       document: props.document,
       math: props.math,
       excerpt: props.excerpt,
+      arriving: props.arriving,
       onOpenImage: props.onOpenImage,
       agents: props.agents,
       skills: props.skills,
@@ -518,6 +524,13 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
     },
     { equals: (previous, next) => previous?.kind === next?.kind && previous?.source === next?.source },
   );
+  const streamedIn = createMemo((earlier: boolean | undefined) => earlier === true || props.streaming);
+  let arrivalTaken = false;
+  const takeArrival = () => {
+    const first = !arrivalTaken && (props.content.arriving === true || streamedIn());
+    arrivalTaken = true;
+    return first;
+  };
   return (
     <Switch fallback={<CodeBlock block={block()} streaming={props.streaming} document={props.content.document} />}>
       <Match when={props.content.excerpt}>
@@ -535,6 +548,7 @@ function MarkdownCode(props: { token: Tokens.Code; content: MarkdownContentProps
             kind={kind}
             document={props.content.document}
             streaming={props.streaming}
+            takeArrival={takeArrival}
             onOpenLink={props.content.onOpenLink}
             remoteContent={props.content.remoteContent}
           />

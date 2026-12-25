@@ -696,6 +696,11 @@
   outline-offset: -1px;
 }
 
+.ui-server-plush-logo.server-uploaded-logo {
+  border-radius: var(--openbot-radius-pill);
+  object-fit: cover;
+}
+
 .server-rail-mark {
   position: absolute;
   top: 50%;

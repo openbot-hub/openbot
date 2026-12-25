@@ -385,6 +385,26 @@ Clients read and set the choice through the `routineModels` IPC group. A joined 
 `routine-models-v1`. An instance transfer keeps the choice, without the account, when the new server
 offers the model.
 
+## Thread models
+
+A thread can have its own model (#20060): provider, model, account and reasoning effort. The table
+`agent_thread_models` (migration 90) holds one row for each thread with an explicit choice. A thread with
+no row follows its agent. A choice in a thread does not change the agent, its main chat or its other
+threads. `ThreadModels` (`src/backend/agent/thread-models.ts`) owns the table. It shares `LaneModels`
+(`src/backend/agent/lane-models.ts`) with `RoutineModels`, so [Routine models](#routine-models) also says
+how a thread's run resolves its model, waits at a limit, uses a backup and handles a removed account.
+
+A person makes the choice when the thread starts or later. An agent makes it with the optional
+model parameters of `openbot.start_task`. Follow-ups and restarts keep the choice. A routine's thread
+refuses a choice, because the routine owns its model.
+
+Clients read the choice in `model` of the agent task and set it through `agent.setTaskModel`. A joined
+host uses the routes of `thread-models-v1`, which need the `manage` permission, and sends `model` only
+to a peer that has the capability. The desktop and the web client show the choice in the chat header, or
+in the message box when the thread is open beside the chat. A new thread that continues another thread
+gets its choice. An instance transfer keeps the choice, without the account. When the new server does not
+offer the model, the import gives a warning and the thread follows its agent.
+
 ## Routine end times
 
 A temporary routine, such as a follow-up that waits for a reply or an event, has an end time (#34476).
@@ -2086,6 +2106,24 @@ teammate's reply to the request of the wait gets no such continuation. Retries a
 recovery after a dropped stream do not look at waits of other messages (#35323). An open wait of a
 `start_task` task also counts for the main chat (`AgentTasks.reportsToMainChat`), because each such task
 reports there when its turn ends on the wait, also when a routine started the task.
+
+A run of an agent routine in its background thread also continues, but only on proof (#15210). When the run ends
+with an answer and its own plan has open steps, OpenBot asks the finish check. Only a "continue" verdict with a gap
+starts one more turn (`considerRoutineRun`), at most 3 times (`ROUTINE_RUN_LIMIT`). Each other verdict, no verdict, or
+an agent with no finish check ends the run as before, because nobody watches the cost of a run. A plan of an
+earlier run does not count. A run with no open plan step gets no check. The note
+(`routineRunContinuationPrompt`) tells the agent to check what it already sent and to end with the complete report,
+because only the last answer goes to the source chat. After a limit, or a continuation with no tool step and the
+same open steps, the thread and the source chat show "The agent stopped with open steps in its plan".
+The answer of a run is the answer of its last turn. When that turn is quiet, has only a filler, fails, or does not
+start, it is the last real answer of an earlier turn of the same run (`routine-run-answer.ts`). Each reader uses this
+rule: the source chat, the chat-app destination, the next agent of a flow, the OpenBot MCP server, and a wait that a
+run ends. When a continued run ends outside a turn, `continuedRunEnded` returns the missing report. A failed run still
+stops its flow. A run that the user stopped gives no answer. The report also has the files of all turns of the run.
+A stop between two turns (during the check, or while the next turn waits) cancels the run, from the run card and from
+the thread. A cancelled or deleted run does not continue: `#mayContinueNow` and the queue (`routineRunOpen`) check it.
+Channel routines, workflow steps, a run that works in the main chat for an older client, and a run that continues a
+wait do not continue in this way.
 
 A direct request from another agent gets no next-step continuation and no finish check, with one exception (#24804).
 When the turn did no work and the agent only acknowledged the request ("Understood. I will do it now."), the

@@ -189,6 +189,7 @@ export interface DrainHooks {
   startEnded(agentId: string, deliveryIds: readonly string[]): void;
   continuationsSettled(agentId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   turnRestarting(turnId: string): void;
+  routineRunOpen(deliveryId: string): boolean;
   stopNote(threadId: string): StopNote | undefined;
   runsAgainAfterEmptyAnswer(deliveryId: string): boolean;
   clearStopNote(threadId: string, sent: StopNote | undefined): void;
@@ -1097,14 +1098,19 @@ export class DrainScheduler {
         else if (channelId !== null) yield* this.#hooks.startRequestedChannelContext(agentId, channelId);
         return;
       }
-      const planNote = context.planContinuation?.queued
-        ? this.#planContinuation.claim(
-            agentId,
-            taskId,
-            context.delivery.id,
-            this.#mailbox.laneQueuedIds(agentId, taskId).length > 0,
-          )
-        : null;
+      const stoppedRun =
+        context.planContinuation?.queued &&
+        context.delivery.sender.kind === "routine" &&
+        !this.#hooks.routineRunOpen(context.delivery.id);
+      const planNote =
+        context.planContinuation?.queued && !stoppedRun
+          ? this.#planContinuation.claim(
+              agentId,
+              taskId,
+              context.delivery.id,
+              this.#mailbox.laneQueuedIds(agentId, taskId).length > 0,
+            )
+          : null;
       if (context.planContinuation?.queued && planNote === null) {
         yield* this.endPlanContinuation(agentId, taskId);
         if (this.#mailbox.nextQueued(agentId, taskId)?.delivery.id === context.delivery.id)
@@ -1222,7 +1228,7 @@ export class DrainScheduler {
           ? []
           : this.#mailbox.userMessagesToStartWith(
               delivery.id,
-              this.#store.get(delivery.recipientAgentId)?.provider === "claude",
+              this.#runAgent({ agentId: delivery.recipientAgentId, taskId: laneId })?.provider === "claude",
             );
     const retried =
       planNote !== undefined || reminder || channelDelivery || ownSession || messagingDelivery
@@ -1825,7 +1831,11 @@ export class DrainScheduler {
         for (const item of batch) {
           const current = this.#mailbox.getDelivery(item.delivery.id)?.delivery;
           if (current?.status !== "running" || current.turnId !== response.turn.id) continue;
-          yield* this.#mailbox.markTerminal(item.delivery.id, "interrupted", null).pipe(toDeliveryStartFailed);
+          const reason =
+            item.delivery.sender.kind === "routine" && item.planContinuation
+              ? sourceText("error.backend.turnNotStarted")
+              : null;
+          yield* this.#mailbox.markTerminal(item.delivery.id, "interrupted", reason).pipe(toDeliveryStartFailed);
           if (channelDelivery && this.#channels)
             yield* this.#channels
               .deliveryFailed(item.delivery.id, this.#taskTurnEndedText(agent.id))
