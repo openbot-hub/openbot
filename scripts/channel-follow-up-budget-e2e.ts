@@ -16,6 +16,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { ChannelImages } from "../src/backend/channel-images";
+import { ChannelRequestReturns } from "../src/backend/channel-request-returns";
 import { ChannelService } from "../src/backend/channel-service";
 import type { ChannelAssignment } from "../src/backend/channel-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -54,6 +55,7 @@ interface Report {
   repliesToAnotherAgent: Record<string, { interrupted: string[]; tasks: { owner: string | null; state: string }[] }>;
   lateResultFile?: { beforeFollowUp: string[]; whileNextTurnWaits: string[]; afterResultDelete: string[] };
   steeredAnswers?: Record<string, { whileRunning: string[]; atTurnEnd: string[] }>;
+  agentRequests?: { requesterWaits: boolean; joined: string[]; askedAgain: string[] };
   passed: boolean;
   failure?: string;
 }
@@ -80,6 +82,7 @@ const lead = agent("agent-lead", "Chief of Staff");
 const writer = agent("agent-writer", "Ana");
 const reviewer = agent("agent-reviewer", "Ben");
 const agents = [lead, writer, reviewer];
+const planner = agent("agent-planner", "Planner");
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-channel-follow-up-budget-"));
 const database = new OpenBotDatabase(directory);
@@ -104,31 +107,27 @@ async function until<T>(read: () => T | undefined, what: string): Promise<T> {
 
 try {
   await Effect.runPromise(database.initialize());
-  const service = new ChannelService(
-    database,
-    new MailboxStore(directory, join(directory, "shared"), database),
-    new ChannelImages(join(directory, "channel-images")),
-    {
-      agents: () => agents,
-      generate: () =>
-        Effect.sync(() => {
-          routingCalls += 1;
-          return routingAnswer;
-        }),
-      schedule: () => {},
-      interrupt: (agentId) =>
-        Effect.sync(() => {
-          interrupted.push(agentId);
-        }),
-      busy: () => false,
-      usageLimited: (agentId) => agentId === limitedAgentId,
-      channelTurnLimit: () => 10,
-      changed: () => {},
-      error: (error) => {
-        throw error;
-      },
+  const mailbox = new MailboxStore(directory, join(directory, "shared"), database);
+  const service = new ChannelService(database, mailbox, new ChannelImages(join(directory, "channel-images")), {
+    agents: () => [...agents, planner],
+    generate: () =>
+      Effect.sync(() => {
+        routingCalls += 1;
+        return routingAnswer;
+      }),
+    schedule: () => {},
+    interrupt: (agentId) =>
+      Effect.sync(() => {
+        interrupted.push(agentId);
+      }),
+    busy: () => false,
+    usageLimited: (agentId) => agentId === limitedAgentId,
+    channelTurnLimit: () => 10,
+    changed: () => {},
+    error: (error) => {
+      throw error;
     },
-  );
+  });
   channels = service;
 
   const send = (channelId: string, text: string, replyToMessageId: string | null) =>
@@ -1017,6 +1016,79 @@ try {
       whileRunning: ["earlier completed: RESULT", "current completed: NEW RESULT"],
       atTurnEnd: ["earlier completed: RESULT", "current completed: NEW RESULT"],
     },
+  });
+
+  const returns = new ChannelRequestReturns(service, mailbox, {
+    agentExists: () => true,
+    taskOpen: () => false,
+    delivered: () => Effect.void,
+    error: (error) => {
+      throw error;
+    },
+  });
+  returns.restore();
+  const agentRequest = async (name: string) => {
+    const { channelId, root: personRequest } = await startTask(name);
+    settle(channelId);
+    service.store.update(service.store.get(channelId), { tasks: [{ ...personRequest, state: "completed" }] });
+    const handoff = async (sender: AgentSummary, text: string, recipientAgentIds: string[]) => {
+      await runCauseEffect(
+        service.handoff({
+          operationId: randomUUID(),
+          channelId,
+          senderAgentId: sender.id,
+          text,
+          recipientAgentIds,
+          sourcePaths: [],
+        }),
+      );
+      const request = service.store.messages(channelId).find((message) => message.message.text === text);
+      assert.ok(request);
+      return request;
+    };
+    const first = await handoff(planner, `${name}: first request`, [lead.id]);
+    const taskId = first.taskId;
+    assert.ok(taskId);
+    const task = () => {
+      const found = service.store.tasks(channelId).find((item) => item.id === taskId);
+      assert.ok(found);
+      return found;
+    };
+    const join = async (sender: AgentSummary, text: string) => {
+      routingAnswer = JSON.stringify({ taskId });
+      const request = await handoff(sender, text, []);
+      await until(() => (task().requestMessageId === request.id ? true : undefined), `the join of ${text}`);
+    };
+    const end = async (state: "completed" | "failed") => {
+      settle(channelId);
+      service.store.update(service.store.get(channelId), {
+        tasks: [{ ...task(), state, revision: task().revision + 1, error: state === "failed" ? "E2E stop" : null }],
+      });
+      await Effect.runPromise(returns.reconcile(channelId));
+    };
+    const returned = () =>
+      [...agents, planner].flatMap((recipient) =>
+        mailbox.listQueue(recipient.id).deliveries.flatMap((delivery) => {
+          const request = delivery.replyToMessageId && service.store.message(channelId, delivery.replyToMessageId);
+          return request ? [`${recipient.name}: ${request.message.text}`] : [];
+        }),
+      );
+    return { join, end, returned };
+  };
+  const joined = await agentRequest("Joined");
+  await joined.join(reviewer, "Follow-up from another agent");
+  for (let index = 1; index <= 31; index++) await joined.join(lead, `Follow-up ${index} from the lead`);
+  const requesterWaits = returns.awaitsResult(planner.id, null, null);
+  await joined.end("completed");
+  const askedAgain = await agentRequest("Asked again");
+  await askedAgain.end("failed");
+  await askedAgain.join(planner, "Asked again: second request");
+  await askedAgain.end("failed");
+  report.agentRequests = { requesterWaits, joined: joined.returned(), askedAgain: askedAgain.returned() };
+  assert.deepEqual(report.agentRequests, {
+    requesterWaits: true,
+    joined: ["Planner: Joined: first request"],
+    askedAgain: ["Planner: Asked again: first request", "Planner: Asked again: second request"],
   });
 
   const draft = service.store.get(guarded.channelId);

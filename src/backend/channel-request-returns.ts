@@ -173,7 +173,8 @@ export class ChannelRequestReturns {
         (oldest, message) => (oldest && oldest.sequence <= message.sequence ? oldest : message),
         null,
       );
-    return first ?? requests[0] ?? null;
+    const requesterId = first && channelHandoffSenderAgentId(first);
+    return requests.find((message) => !requesterId || channelHandoffSenderAgentId(message) === requesterId) ?? null;
   }
 
   readonly #send = Effect.fn("ChannelRequestReturns.send")(function* (
