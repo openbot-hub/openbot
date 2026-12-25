@@ -35,6 +35,7 @@ type Refusal =
 
 interface SmtpCase {
   name: string;
+  to?: string;
   refusal: Refusal;
   expected: EmailErrorCode | "sent";
 }
@@ -119,6 +120,36 @@ const SMTP_CASES: readonly SmtpCase[] = [
     name: "550 blocked client at MAIL FROM",
     refusal: { at: "MAIL FROM", reply: "550 192.0.2.7 is in a blocklist" },
     expected: "message-refused",
+  },
+  {
+    name: "a named recipient with an apostrophe",
+    to: "sean.o'brien@fieldnotes.test",
+    refusal: { at: "RCPT TO", reply: "554 5.7.1 <sean.o'brien@fieldnotes.test>: Relay access denied" },
+    expected: "recipient-refused",
+  },
+  {
+    name: "a named recipient in quotes before a full stop",
+    to: "jonas@fieldnotes.test",
+    refusal: { at: "RCPT TO", reply: "550 5.7.1 No sender access to 'jonas@fieldnotes.test'." },
+    expected: "recipient-refused",
+  },
+  {
+    name: "a named recipient after an equals sign",
+    to: "jonas@fieldnotes.test",
+    refusal: { at: "RCPT TO", reply: "550 5.7.1 Access denied, to=jonas@fieldnotes.test." },
+    expected: "recipient-refused",
+  },
+  {
+    name: "a recipient that contains the From address",
+    to: "news.anna@northwind.test",
+    refusal: { at: "RCPT TO", reply: "554 5.7.1 <news.anna@northwind.test>: Relay access denied" },
+    expected: "recipient-refused",
+  },
+  {
+    name: "a recipient with an international domain",
+    to: "jonas@bücher.test",
+    refusal: { at: "RCPT TO", reply: "554 5.7.1 <jonas@xn--bcher-kva.test>: Relay access denied" },
+    expected: "recipient-refused",
   },
   { name: "554 at DATA", refusal: { at: "DATA", reply: "554 5.7.1 Transaction failed" }, expected: "message-refused" },
   {
@@ -230,7 +261,11 @@ function account(port: number): StoredEmailAccount {
   };
 }
 
-async function sendThroughPool(credentials: { key: Buffer; cert: Buffer }, refusal: Refusal): Promise<EmailSendResult> {
+async function sendThroughPool(
+  credentials: { key: Buffer; cert: Buffer },
+  refusal: Refusal,
+  to: string,
+): Promise<EmailSendResult> {
   const server = await startSmtpServer(credentials, refusal);
   const pool = new SmtpPool();
   try {
@@ -238,7 +273,7 @@ async function sendThroughPool(credentials: { key: Buffer; cert: Buffer }, refus
     const message = await Effect.runPromise(
       composeMessage(
         stored,
-        { from: FROM, to: [TO], cc: [], subject: "Report", text: "Hi Jonas" },
+        { from: FROM, to: [to], cc: [], subject: "Report", text: "Hi Jonas" },
         null,
         [],
         noTemplatePictures,
@@ -338,7 +373,7 @@ async function main(): Promise<void> {
   try {
     const credentials = selfSignedCertificate(directory);
     for (const smtpCase of SMTP_CASES) {
-      const result = await sendThroughPool(credentials, smtpCase.refusal);
+      const result = await sendThroughPool(credentials, smtpCase.refusal, smtpCase.to ?? TO);
       const outcome = result.ok ? "sent" : result.error;
       record(`SMTP ${smtpCase.name} gives ${smtpCase.expected}`, outcome === smtpCase.expected, outcome);
     }

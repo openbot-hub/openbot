@@ -1,3 +1,4 @@
+import { domainToASCII } from "node:url";
 import type { EmailAuthKind, EmailErrorCode } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -301,17 +302,38 @@ const SENDER_STATUSES: ReadonlySet<string> = new Set(["1.7", "1.8"]);
 const POLICY_STATUS_SUBJECT = "7";
 const SENDER_TEXT_PATTERN = /\bsender\b|\bsend(?:ing)? (?:as|from)\b|\bfrom address\b/iu;
 const CLIENT_TEXT_PATTERN = /\bclient host\b|\bhelo command\b|\b(?:black|block) ?list(?:ed)?\b|\bblocked using\b/iu;
-const REPLY_ADDRESS_PATTERN = /[^\s<>()[\],;:"']+@[^\s<>()[\],;:"']+/gu;
+const LONGER_LOCAL_PART_PATTERN = /[\p{L}\p{N}._+-]$|[\p{L}\p{N}]'$/u;
+const LONGER_DOMAIN_PATTERN = /^\.?[\p{L}\p{N}-]/u;
 
 export interface SendEnvelope {
   from: string;
   to: readonly string[];
 }
 
-function namedParty(reply: string, envelope: SendEnvelope): EmailErrorCode | null {
-  const named = new Set((reply.match(REPLY_ADDRESS_PATTERN) ?? []).map((address) => address.toLowerCase()));
-  const sender = named.has(envelope.from.toLowerCase());
-  const recipient = envelope.to.some((address) => named.has(address.toLowerCase()));
+function asciiDomainAddress(address: string): string {
+  const domain = address.lastIndexOf("@") + 1;
+  return address.slice(0, domain) + domainToASCII(address.slice(domain));
+}
+
+function namesExactAddress(reply: string, address: string): boolean {
+  for (let start = reply.indexOf(address); start >= 0; start = reply.indexOf(address, start + 1)) {
+    const longer =
+      LONGER_LOCAL_PART_PATTERN.test(reply.slice(0, start)) ||
+      LONGER_DOMAIN_PATTERN.test(reply.slice(start + address.length));
+    if (!longer) return true;
+  }
+  return false;
+}
+
+function namesAddress(reply: string, envelopeAddress: string): boolean {
+  const address = envelopeAddress.toLowerCase();
+  return namesExactAddress(reply, address) || namesExactAddress(reply, asciiDomainAddress(address));
+}
+
+function namedParty(response: string, envelope: SendEnvelope): EmailErrorCode | null {
+  const reply = response.toLowerCase();
+  const sender = namesAddress(reply, envelope.from);
+  const recipient = envelope.to.some((address) => namesAddress(reply, address));
   if (sender === recipient) return null;
   return sender ? "sender-refused" : "recipient-refused";
 }
