@@ -5747,12 +5747,24 @@ export class ProviderRuntime implements ProviderPort {
     this.#scheduleRestart(client.provider, delayMs);
   }
 
+  #signInOpen(provider: AgentProvider): boolean {
+    return (
+      this.#cliLogin.has(provider) ||
+      this.#providerConnectionCommands.has(provider) ||
+      (provider === "codex" && this.#codexLogin.pending)
+    );
+  }
+
   #scheduleRestart(provider: AgentProvider, delayMs: number, afterTimeout = false): void {
     clearTimeout(this.#restartTimers.get(provider));
     this.#restartTimers.set(
       provider,
       setTimeout(() => {
         this.#restartTimers.delete(provider);
+        if (afterTimeout && this.#signInOpen(provider)) {
+          this.#scheduleRestart(provider, PROVIDER_RESTART_POLL_MS, afterTimeout);
+          return;
+        }
         this.#restarting.add(provider);
         Effect.runFork(
           this.#restart(provider, afterTimeout).pipe(
@@ -6014,13 +6026,7 @@ export class ProviderRuntime implements ProviderPort {
       const recheck = this.#signInRechecks.get(provider);
       if (recheck?.timer !== timer) return;
       recheck.timer = null;
-      if (
-        this.#hooks.isStopping() ||
-        this.#clients.has(provider) ||
-        this.#cliLogin.has(provider) ||
-        this.#providerConnectionCommands.has(provider) ||
-        (provider === "codex" && this.#codexLogin.pending)
-      ) {
+      if (this.#hooks.isStopping() || this.#clients.has(provider) || this.#signInOpen(provider)) {
         this.#giveUpSignInRecheck(provider);
         return;
       }

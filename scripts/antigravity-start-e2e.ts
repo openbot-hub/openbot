@@ -132,6 +132,8 @@ interface OutageView {
   spawns: number;
   state: string | undefined;
   message: string | null | undefined;
+  connectionState?: string | undefined;
+  signInPending?: boolean | undefined;
 }
 
 interface Report {
@@ -140,6 +142,7 @@ interface Report {
     short: { first: OutageView; after: OutageView };
     long: { after: OutageView; nextRequest: OutageView };
     refusedAccount: { first: OutageView; after: OutageView };
+    signInDuringOutage: { afterRetryTime: OutageView; afterCancel: OutageView };
   };
   stoppedProcess?: { tempRoot: string; envInRoot: boolean; unpackedWhileRunning: boolean; leftAfterStop: string[] };
   startCap?: { attempts: number; spawns: number; state: string | undefined; message: string | null | undefined };
@@ -309,7 +312,13 @@ async function startInOutage(name: string, cause: string) {
   const view = async (): Promise<OutageView> => {
     const row = antigravityRow(providers);
     const spawns = (await starts()).filter((entry) => entry.TMP.startsWith(`${tempRoot}${sep}`)).length;
-    return { spawns, state: row?.state, message: row?.message };
+    return {
+      spawns,
+      state: row?.state,
+      message: row?.message,
+      connectionState: row?.connectionState,
+      signInPending: row?.signInPending,
+    };
   };
   await runCauseEffect(providers.ensureProvider("antigravity").pipe(Effect.ignore));
   return { providers, view, first: await view(), end: () => rm(outage) };
@@ -458,11 +467,21 @@ try {
 
   process.env.FAKE_AGY_UNPACK_MS = "0";
   await rm(log, { force: true });
-  const [short, long, refusedAccount] = await Promise.all([
+  const [short, long, refusedAccount, signIn] = await Promise.all([
     startInOutage("short", NETWORK_FAILURE),
     startInOutage("long", NETWORK_FAILURE),
     startInOutage("refused", ACCOUNT_REFUSED),
+    startInOutage("sign-in", NETWORK_FAILURE),
   ]);
+  process.env.FAKE_AGY_SIGN_IN = "wait";
+  let outagePageOpened = false;
+  await runCauseEffect(
+    signIn.providers.connectProvider("antigravity", async () => {
+      outagePageOpened = true;
+    }),
+  );
+  await waitFor("the Google page to open during the outage", async () => outagePageOpened);
+  delete process.env.FAKE_AGY_SIGN_IN;
   await short.end();
   await waitFor("Gemini to start by itself", async () => (await short.view()).state === "available", 5_000 + WAIT_MS);
   const afterShort = await short.view();
@@ -475,12 +494,23 @@ try {
   const afterLong = await long.view();
   await long.end();
   await runCauseEffect(long.providers.ensureProvider("antigravity"));
+  const afterRetryTime = await signIn.view();
+  assert.equal(afterRetryTime.connectionState, "connecting", "a start retry does not end an open sign-in");
+  assert.equal(afterRetryTime.signInPending, true, "the open sign-in keeps its Cancel");
+  assert.equal(afterRetryTime.spawns, 2, "one start without a network and one sign-in");
+  await signIn.end();
+  await runCauseEffect(signIn.providers.cancelProviderSignIn("antigravity"));
+  await waitFor("Gemini to start after the cancelled sign-in", async () => {
+    const { state, signInPending } = await signIn.view();
+    return signInPending !== true && state === "available";
+  });
   report.outages = {
     short: { first: short.first, after: afterShort },
     long: { after: afterLong, nextRequest: await long.view() },
     refusedAccount: { first: refusedAccount.first, after: await refusedAccount.view() },
+    signInDuringOutage: { afterRetryTime, afterCancel: await signIn.view() },
   };
-  for (const outage of [short, long, refusedAccount]) await stopAll(outage.providers);
+  for (const outage of [short, long, refusedAccount, signIn]) await stopAll(outage.providers);
   assert.equal(short.first.state, "error");
   assert.equal(short.first.message, sourceText("error.provider.serviceUnreachable", { provider: "Gemini" }));
   assert.equal(afterShort.spawns, 2, "one start without a network, then one retry that connected");
