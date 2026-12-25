@@ -290,10 +290,9 @@ const alive = (pid: number) => {
 };
 
 async function startTogether(cli: ClaudeCliInfo): Promise<StartResult> {
-  const startedPids = () => standInLog().flatMap((line) => (line.start ? [line.pid] : []));
-  const pidsBefore = startedPids().length;
   const loop = countLoopTurns();
   const startTurns: number[] = [];
+  const pids: number[] = [];
   const recordStart = (options: Options): Options => {
     const spawnProcess = options.spawnClaudeCodeProcess;
     if (!spawnProcess) throw new Error("OpenBot does not start this Claude process.");
@@ -301,7 +300,10 @@ async function startTogether(cli: ClaudeCliInfo): Promise<StartResult> {
       ...options,
       spawnClaudeCodeProcess: (launch) => {
         startTurns.push(loop.current());
-        return spawnProcess(launch);
+        const child = spawnProcess(launch);
+        if (!("pid" in child) || typeof child.pid !== "number") throw new Error("A Claude process has no PID.");
+        pids.push(child.pid);
+        return child;
       },
     };
   };
@@ -322,21 +324,17 @@ async function startTogether(cli: ClaudeCliInfo): Promise<StartResult> {
   try {
     await Promise.all([first, second, first, second, first, second].map(startThread));
     const together = [...startTurns];
-    const pidsTogether = await waitFor("the processes that start together", () => {
-      const pids = startedPids().slice(pidsBefore);
-      return pids.length >= together.length && pids;
-    });
     const waiting = Promise.allSettled([stopped, stopped, stopped, stopped].map(startThread));
     await runCauseEffect(stopped.stop());
     const refusedAfterStop = (await waiting).filter((start) => start.status === "rejected").length;
-    const pids = startedPids().slice(pidsBefore + pidsTogether.length);
-    await waitFor("the stopped processes to end", () => !pids.some(alive));
+    const stoppedPids = pids.slice(together.length);
+    await waitFor("the stopped processes to end", () => !stoppedPids.some(alive), 5_000).catch(() => {});
     const startedAfterStop = Boolean(await startThread(first));
     return {
       starts: together.length,
       loopTurns: new Set(together).size,
       refusedAfterStop,
-      aliveAfterStop: pids.filter(alive).length,
+      aliveAfterStop: stoppedPids.filter(alive).length,
       startedAfterStop,
     };
   } finally {
@@ -428,11 +426,12 @@ try {
   check("crash at start", report.crashAtStart);
   if (!claudeCli) throw new Error("No Claude client was made.");
   report.startsTogether = await startTogether(claudeCli);
-  const { starts, loopTurns, refusedAfterStop, startedAfterStop } = report.startsTogether;
+  const { starts, loopTurns, refusedAfterStop, aliveAfterStop, startedAfterStop } = report.startsTogether;
   if (starts !== 6) report.failures.push(`starts together: ${starts} processes, not 6.`);
   if (loopTurns !== starts)
     report.failures.push(`starts together: ${starts} processes started in ${loopTurns} event loop turns.`);
   if (refusedAfterStop === 0) report.failures.push("starts together: a stop refused no waiting start.");
+  if (aliveAfterStop > 0) report.failures.push(`starts together: ${aliveAfterStop} processes run after the stop.`);
   if (!startedAfterStop) report.failures.push("starts together: no start after the stop.");
   report.passed = report.failures.length === 0;
 } catch (error) {

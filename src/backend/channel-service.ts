@@ -1839,13 +1839,14 @@ export class ChannelService {
   }
 
   #dispatchOrder(channelId: string, tasks: readonly ChannelTask[]): readonly ChannelTask[] {
-    const running = new Set(
-      this.store.assignmentsInStates(channelId, ACTIVE_ASSIGNMENT_STATES).map((assignment) => assignment.taskId),
-    );
+    const answersPersonNow = this.store.assignmentsInStates(channelId, ACTIVE_ASSIGNMENT_STATES).some(({ taskId }) => {
+      const task = this.store.task(channelId, taskId);
+      return task !== null && this.#answersPerson(task);
+    });
+    if (answersPersonNow) return tasks;
     const first: ChannelTask[] = [];
     const rest: ChannelTask[] = [];
     for (const task of tasks) {
-      if (running.has(task.id) && this.#answersPerson(task)) return tasks;
       (task.state === "queued" && this.#answersPerson(task) ? first : rest).push(task);
     }
     return [...first, ...rest];
