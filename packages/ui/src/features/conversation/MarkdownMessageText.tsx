@@ -321,7 +321,7 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
       actionState: props.actionState,
       mailLinks: props.mailLinks,
       fileDirectory: fileDirectory(),
-      preserveListNumbers: props.agentReply === false && !props.document,
+      preserveListNumbers: !props.document && (props.agentReply ?? props.agentText) === false,
     }),
   );
 
@@ -646,7 +646,7 @@ function MarkdownList(props: {
   const listTag = () => (props.token.ordered ? "ol" : "ul");
   const listStart = () => (props.token.start === "" ? undefined : props.token.start);
   const itemNumbers = createMemo(() => {
-    if (!props.token.ordered || !props.content.preserveListNumbers) return [];
+    if (!props.token.ordered || !props.content.preserveListNumbers) return undefined;
     return items().map((item) => {
       const number = /^ {0,3}(\d{1,9})[.)](?:[ \t\n]|$)/u.exec(item.raw)?.[1];
       return number === undefined ? undefined : Number(number);
@@ -655,10 +655,9 @@ function MarkdownList(props: {
   const markerWidth = () => {
     const start = listStart();
     if (start === undefined) return undefined;
-    const largest = itemNumbers().reduce<number>(
-      (max, number) => Math.max(max, number ?? 0),
-      start + items().length - 1,
-    );
+    const largest =
+      itemNumbers()?.reduce<number>((max, number, index) => Math.max(max, number ?? start + index), start) ??
+      start + items().length - 1;
     return `${String(largest).length}ch`;
   };
   const direction = createMemo(() => tokensDirection(items()));
@@ -688,7 +687,7 @@ function MarkdownList(props: {
           return (
             <li
               class={item().task ? "message-markdown-task" : undefined}
-              value={itemNumbers()[index]}
+              value={itemNumbers()?.[index]}
               dir={blockDirectionOverride(blocksProseText(children())) ?? "auto"}
               data-holds-table={hasTable()}
             >

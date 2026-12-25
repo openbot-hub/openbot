@@ -60,6 +60,45 @@ async function checkReview(page: Page) {
   report.checks.push("A sample table stays in code. The real table keeps its links and both copy formats.");
 }
 
+async function checkMarkers(page: Page, last: string, expected: string[]) {
+  await page.getByRole("listitem").filter({ hasText: last }).waitFor();
+  const session = await page.context().newCDPSession(page);
+  const { nodes } = await session.send("Accessibility.getFullAXTree");
+  await session.detach();
+  const tree = new Map(nodes.map((node) => [node.nodeId, node]));
+  const markers = (id: string): string[] => {
+    const node = tree.get(id);
+    if (node?.role?.value === "ListMarker") return [String(node.name?.value).trim()];
+    return node?.childIds?.flatMap(markers) ?? [];
+  };
+  assert.ok(nodes[0]);
+  assert.deepEqual(markers(nodes[0].nodeId), expected, last);
+}
+
+async function checkListNumbers(page: Page) {
+  const sent = (body: string) =>
+    updateStoryArgs(page, REVIEW, {
+      message: { id: "markdown-review", author: "you", time: "10:00", body, attachments: [] },
+    });
+  await sent("1. Read the guide\n3. Check the file\n12. Save the result\n123456789. Finish");
+  await page
+    .getByRole("list")
+    .filter({ hasText: "Finish" })
+    .screenshot({ path: resolve(OUT, "list-numbers.png") });
+  await checkMarkers(page, "Finish", ["1.", "3.", "12.", "123456789."]);
+  await sent("2) Two\n   1. Nested\n   9. Nine\n7) Seven");
+  await checkMarkers(page, "Seven", ["2.", "1.", "9.", "7."]);
+  report.checks.push("Sent lists keep skipped and large numbers, including nested lists and parenthesis markers.");
+
+  await sent("- Red\n- Blue");
+  await checkMarkers(page, "Blue", ["•", "•"]);
+  await reply(page, "1. Alpha\n1. Beta", true);
+  await checkMarkers(page, "Beta", ["1.", "2."]);
+  await reply(page, "1. Alpha\n1. Beta\n8. Gamma");
+  await checkMarkers(page, "Gamma", ["1.", "2.", "3."]);
+  report.checks.push("Bullets stay bullets. Agent replies count in sequence during and after streaming.");
+}
+
 async function checkStreaming(page: Page) {
   const start = ["1. Read the [guide][v].", "", "   ```ts loader.ts", "   const first = 1;", ""].join("\r\n");
   await reply(page, start, true);
@@ -293,12 +332,12 @@ function checkMessageCopy() {
     { body: "[a][b&#41;] &#41;\n\n[b&#41;]: https://x.test", desktop: "[a][b&#41;] )\n\n[b&#41;]: https://x.test" },
     { body: "Tom &#38; Jerry &lt;3", desktop: "Tom &amp; Jerry &lt;3", phone: "Tom & Jerry <3" },
   ];
-  const tokens = (author: "agent" | "user") => (text: string) =>
+  const tokens = (author: "agent" | "you") => (text: string) =>
     parseFinishedChatMarkdown(text, true, author === "agent");
   for (const { body, desktop, phone = desktop, sent = desktop } of cases) {
     assert.equal(markdownCopyText(body, tokens("agent")), desktop);
     assert.equal(markdownCopyText(body, tokens("agent"), decodeHtmlEntities), phone);
-    assert.equal(markdownCopyText(body, tokens("user")), sent);
+    assert.equal(markdownCopyText(body, tokens("you")), sent);
   }
   report.checks.push(
     "A copied message has the characters that the chat shows. Code, links and tables keep their form.",
@@ -507,7 +546,8 @@ async function checkOpenFence(page: Page) {
 }
 
 async function checkFile(page: Page) {
-  await open(page, "conversation-filepreviewpanel--markdown-review");
+  const story = "conversation-filepreviewpanel--markdown-review";
+  await open(page, story);
   const first = page.getByRole("heading", { name: "Import review" });
   await first.waitFor();
   const last = page.getByRole("heading", { name: "End of review" });
@@ -534,6 +574,13 @@ async function checkFile(page: Page) {
   await last.scrollIntoViewIfNeeded();
   await page.screenshot({ path: resolve(OUT, "file-end.png") });
   report.checks.push("The last code sample is available before scrolling and after a round trip to source.");
+
+  const bytes = new TextEncoder().encode("1. First entry\n3. Last entry");
+  await updateStoryArgs(page, story, {
+    preview: { name: "list.md", mimeType: "text/markdown", size: bytes.length, previewKind: "markdown", bytes },
+  });
+  await checkMarkers(page, "Last entry", ["1.", "2."]);
+  report.checks.push("Markdown file previews count in sequence.");
 }
 
 mkdirSync(OUT, { recursive: true });
@@ -556,6 +603,7 @@ try {
   });
   checkMessageCopy();
   await checkReview(page);
+  await checkListNumbers(page);
   await checkStreaming(page);
   await checkTableBoundaries(page);
   await checkWrapperTags(page);
