@@ -874,7 +874,7 @@ try {
     { placeholderTurn, placeholderEvent, placeholderAnswers },
   );
   const userPlaceholderReceipt = await runCauseEffect(
-    agents.sendMessage({ agentId: checker.id, text: `Any news? ${finalAnswer("<no_update>")}` }),
+    agents.sendMessage({ agentId: checker.id, text: `Any news? ${finalAnswer("No response requested.")}` }),
   );
   const userPlaceholderId = userPlaceholderReceipt.deliveries[0]?.id;
   assert.ok(userPlaceholderId);
@@ -888,7 +888,7 @@ try {
     userPlaceholder,
   );
   const placeholderRequest = await requestTurnOf(
-    `Check the queue build. TEAMMATE-REQUEST-NOREPLY ${finalAnswer("<no_update>")}`,
+    `Check the queue build. TEAMMATE-REQUEST-NOREPLY ${finalAnswer("No response requested.")}`,
   );
   const placeholderRequestId = /Message ID: (\S+)/.exec(placeholderRequest.turn.text ?? "")?.[1];
   const placeholderRequestResults = await waitFor("the result for the placeholder request", () => {
@@ -917,7 +917,7 @@ try {
     arguments: {
       recipientAgentIds: [checker.id],
       replyToMessageId: followUpReplyTo,
-      text: `Is the release build still green? ${finalAnswer("<no_update>")}`,
+      text: `Is the release build still green? ${finalAnswer("No response requested.")}`,
     },
   };
   await runCauseEffect(agents.sendMessage({ agentId: relay.id, text: `Follow up. ${calls(followUp)}` }));
