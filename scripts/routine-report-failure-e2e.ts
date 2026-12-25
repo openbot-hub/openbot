@@ -874,7 +874,7 @@ try {
     { placeholderTurn, placeholderEvent, placeholderAnswers },
   );
   const userPlaceholderReceipt = await runCauseEffect(
-    agents.sendMessage({ agentId: checker.id, text: `Any news? ${finalAnswer("No response requested.")}` }),
+    agents.sendMessage({ agentId: checker.id, text: `Any news? ${finalAnswer("<no_update>")}` }),
   );
   const userPlaceholderId = userPlaceholderReceipt.deliveries[0]?.id;
   assert.ok(userPlaceholderId);
@@ -888,7 +888,7 @@ try {
     userPlaceholder,
   );
   const placeholderRequest = await requestTurnOf(
-    `Check the queue build. TEAMMATE-REQUEST-NOREPLY ${finalAnswer("No response requested.")}`,
+    `Check the queue build. TEAMMATE-REQUEST-NOREPLY ${finalAnswer("<no_update>")}`,
   );
   const placeholderRequestId = /Message ID: (\S+)/.exec(placeholderRequest.turn.text ?? "")?.[1];
   const placeholderRequestResults = await waitFor("the result for the placeholder request", () => {
@@ -917,7 +917,7 @@ try {
     arguments: {
       recipientAgentIds: [checker.id],
       replyToMessageId: followUpReplyTo,
-      text: `Is the release build still green? ${finalAnswer("No response requested.")}`,
+      text: `Is the release build still green? ${finalAnswer("<no_update>")}`,
     },
   };
   await runCauseEffect(agents.sendMessage({ agentId: relay.id, text: `Follow up. ${calls(followUp)}` }));
@@ -2991,6 +2991,7 @@ try {
     ["No update, report, answer", `${calls(noUpdate, reportFailure(REASON))} ${finalAnswer(greenAnswer)}`],
     ["Report, no update, answer", `${calls(reportFailure(REASON), noUpdate)} ${finalAnswer(greenAnswer)}`],
     ["Quiet with a text", `${calls(noUpdate)} ${finalAnswer(greenAnswer)}`],
+    ["Report, posted, placeholder", `POST-ITEM ${calls(reportFailure(REASON))} ${finalAnswer("<no_update>")}`],
   ] as const) {
     const routine = createRoutine(keeper.id, name, `KEEP-HISTORY Check the build. ${script}`);
     const { delivery } = await settledRun(
@@ -3016,7 +3017,8 @@ try {
     "An answer after one failure report and routine_no_update still shows after a restart (#39228)",
     keptTypes[0]?.type === "final_answer" &&
       keptTypes[1]?.type === "final_answer" &&
-      keptTypes[2]?.type === ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+      keptTypes[2]?.type === ROUTINE_QUIET_ANSWER_ITEM_TYPE &&
+      keptTypes[3]?.type !== "final_answer",
     keptTypes,
   );
   report.passed = true;
