@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -45,6 +45,8 @@ const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-driver
 
 const CALL_MARK = "PROFILE-CALL";
 const HOLD_MARK = "PROFILE-HOLD";
+const LIMIT_MARK = "PROFILE-LIMIT";
+const THREAD_MARK = "PROFILE-THREAD";
 const MODEL = "gpt-6-luna";
 const OTHER_MODEL = "gpt-6-sol";
 const ACCOUNT_MODEL = "gpt-6.1-sol";
@@ -62,7 +64,11 @@ const CATALOG = [
   ...EXTRA_MODELS.map((model, index) => ({ model, displayName: `GPT-6 Extra ${index + 1}` })),
   { model: OTHER_MODEL, displayName: "GPT-6 Sol" },
 ];
-const ACCOUNT_CATALOG = [...CATALOG, { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" }];
+const OWN_ONLY_MODEL = "gpt-6-extra-10";
+const ACCOUNT_CATALOG = [
+  ...CATALOG.filter(({ model }) => model !== OWN_ONLY_MODEL),
+  { model: ACCOUNT_MODEL, displayName: "GPT-6.1 Sol" },
+];
 const ENDPOINT = {
   id: "gateway",
   name: "Gateway",
@@ -117,7 +123,7 @@ const answer = (message) => {
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      const match = text.includes(${JSON.stringify(CALL_MARK)}) ? /<<ARGS([\\s\\S]*?)ARGS>>/.exec(text) : null;
+      const match = text.includes(${JSON.stringify(CALL_MARK)}) ? [...text.matchAll(/<<ARGS([\\s\\S]*?)ARGS>>/g)].at(-1) : null;
       if (text.includes(${JSON.stringify(HOLD_MARK)})) {
         const held = setInterval(() => {
           if (!existsSync(${JSON.stringify(releaseFile)})) return;
@@ -125,6 +131,13 @@ const answer = (message) => {
           finish(params.threadId, turnId);
         }, 20);
         return;
+      }
+      if (text.includes(${JSON.stringify(THREAD_MARK)}))
+        log({ thread: { model: params.model, own: !process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) } });
+      if (text.includes(${JSON.stringify(LIMIT_MARK)})) {
+        const error = { message: "You've hit your usage limit. Try again later.", codexErrorInfo: "usageLimitExceeded" };
+        write({ method: "error", params: { threadId: params.threadId, turnId, willRetry: false, error } });
+        return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
       }
       if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
       const id = "tool-" + turnId;
@@ -180,6 +193,7 @@ process.stdin.on("data", (chunk) => {
 `;
 
 interface ToolLog {
+  thread?: { model: string; own: boolean };
   turnId: string;
   result: { success: boolean; contentItems: { type: string; text: string }[] } | null;
   error: unknown;
@@ -207,7 +221,13 @@ interface ProfileToolBody {
     models?: { id: string }[];
     omittedModels?: number;
     turnedOffModels?: { models: string[]; omittedModels?: number; reason: string };
-    accounts?: { id: string; label: string | null; state: string; models?: { id: string }[] }[];
+    accounts?: {
+      id: string;
+      label: string | null;
+      state: string;
+      models?: { id: string }[];
+      missingModels?: string[];
+    }[];
   }[];
   model?: string;
   name?: string;
@@ -220,6 +240,7 @@ interface ProfileToolBody {
     endpoints: { id: string; name: string; provider: string; models: string[]; message?: string }[];
   };
   updated?: number;
+  taskId?: string;
 }
 
 const report: {
@@ -1004,7 +1025,107 @@ try {
     report.deletedAgent.workspaceRemoved && !store.list().some((candidate) => candidate.id === worker.id),
   );
 
+  const statusAccounts = agents.getStatus().providers?.find((row) => row.id === "codex")?.accounts ?? [];
+  pass(
+    "The status names the model that the plan of the second account does not have (#6903)",
+    statusAccounts.length === 2 &&
+      statusAccounts[0]?.missingModels === undefined &&
+      statusAccounts[1]?.missingModels?.join(",") === OWN_ONLY_MODEL,
+    JSON.stringify(statusAccounts.map(({ id, missingModels }) => ({ id, missingModels }))),
+  );
+  const listedMissing = await callTool("list a missing model", coordinator.id, "list_models", { query: "extra 10" });
+  pass(
+    "list_models names the listed models that an account cannot run",
+    codexModels(listedMissing)?.accounts?.[1]?.missingModels?.join(",") === OWN_ONLY_MODEL &&
+      codexModels(listedMissing)?.accounts?.[0]?.missingModels === undefined,
+    listedMissing.text,
+  );
+  const planned = await create("Planned");
+  await waitFor("the planned agent's first turn to end", () => idle(planned.id));
+  const missingBackup = await callTool("back up on a missing model", coordinator.id, "update_profile", {
+    agentId: planned.id,
+    backupModels: {
+      automatic: true,
+      order: [{ provider: "codex", model: OWN_ONLY_MODEL, providerAccountId: second.id }],
+    },
+  });
+  pass(
+    "update_profile refuses a backup on an account whose plan does not have the model",
+    !missingBackup.success && missingBackup.text.includes(OWN_ONLY_MODEL) && !storedAgent(planned.id).backupModels,
+    missingBackup.text,
+  );
+  await runCauseEffect(agents.updateAgent({ agentId: planned.id, model: OWN_ONLY_MODEL }));
+  await callTool("move to the account without the model", coordinator.id, "update_profile", {
+    agentId: planned.id,
+    providerAccountId: second.id,
+  });
+  pass(
+    "An agent that moves to an account without its model gets a model of that account",
+    storedAgent(planned.id).providerAccountId === second.id && storedAgent(planned.id).model === MODEL,
+    storedAgent(planned.id).model,
+  );
+
   await runCauseEffect(accounts.setPool("codex", { leftOut: [] }));
+  await runCauseEffect(agents.updateAgent({ agentId: planned.id, model: OWN_ONLY_MODEL }));
+  await callTool("run the pooled agent on the missing model", planned.id, "list_models", { provider: "codex" });
+  pass(
+    "With Pool accounts on, a turn on a model that the agent's account does not have runs on another account",
+    storedAgent(planned.id).providerAccountId === undefined && storedAgent(planned.id).model === OWN_ONLY_MODEL,
+    JSON.stringify(agents.listAgents().find((agent) => agent.id === planned.id)),
+  );
+  for (const [tool, target] of [
+    ["update_profile", { agentId: planned.id }],
+    ["update_agents", { agentIds: [planned.id] }],
+  ] as const) {
+    await runCauseEffect(agents.updateAgent({ agentId: planned.id, model: MODEL, providerAccountId: second.id }));
+    const chosen = await callTool(`${tool} to a model of the own sign-in`, coordinator.id, tool, {
+      ...target,
+      provider: "codex",
+      model: OWN_ONLY_MODEL,
+    });
+    await callTool(`run after ${tool}`, planned.id, "list_models", { provider: "codex" });
+    pass(
+      `With Pool accounts on, ${tool} accepts a model that only another pool account has`,
+      chosen.success &&
+        storedAgent(planned.id).model === OWN_ONLY_MODEL &&
+        storedAgent(planned.id).providerAccountId === undefined,
+      `${chosen.text} ${storedAgent(planned.id).model} ${storedAgent(planned.id).providerAccountId}`,
+    );
+  }
+  await runCauseEffect(agents.updateAgent({ agentId: planned.id, model: MODEL, providerAccountId: second.id }));
+  const startedThread = await callTool("start a thread on a model of the own sign-in", planned.id, "start_task", {
+    title: "Own model",
+    brief: `${THREAD_MARK} Work on this.`,
+    provider: "codex",
+    model: OWN_ONLY_MODEL,
+  });
+  const threadRun = await waitFor(
+    "the thread to run",
+    () => toolLogs().find(({ thread }) => thread?.model === OWN_ONLY_MODEL)?.thread,
+  );
+  pass(
+    "With Pool accounts on, a thread runs a model that the agent's account does not have on another account",
+    startedThread.success && threadRun.own,
+    `${startedThread.text} ${JSON.stringify(threadRun)}`,
+  );
+  const threadTaskId = startedThread.body?.taskId ?? "";
+  agents.setTaskModel({
+    agentId: planned.id,
+    taskId: threadTaskId,
+    model: { provider: "codex", model: OWN_ONLY_MODEL, providerAccountId: second.id },
+  });
+  await runCauseEffect(
+    agents.sendMessage({ agentId: planned.id, taskId: threadTaskId, text: `${THREAD_MARK} Work again.` }),
+  );
+  const threadRuns = await waitFor("the thread to run again", () => {
+    const runs = toolLogs().flatMap(({ thread }) => (thread?.model === OWN_ONLY_MODEL ? [thread] : []));
+    return runs.length > 1 && runs;
+  });
+  pass(
+    "With Pool accounts on, a thread that saved an account without its model runs on the account that has it",
+    threadRuns.every((run) => run.own),
+    JSON.stringify(threadRuns),
+  );
   const pooled = await create("Pooled");
   await waitFor("the pooled agent's first turn to end", () => idle(pooled.id));
   const pinnedSecond = await callTool("pin the second account", coordinator.id, "update_profile", {
@@ -1233,6 +1354,23 @@ try {
       storedAgent(busy.id).providerAccountId === undefined,
     `${modelWhileQueued.text} ${JSON.stringify(mergedQueue)}`,
   );
+  await runCauseEffect(accounts.setPool("codex", { leftOut: [] }));
+  await runCauseEffect(agents.updateAgent({ agentId: busy.id, model: OWN_ONLY_MODEL }));
+  const pooledQueue = storedAgent(busy.id).pendingRuntime;
+  pass(
+    "With Pool accounts on, a waiting change to a model that its account does not have waits for another account",
+    pooledQueue?.model === OWN_ONLY_MODEL && (pooledQueue.providerAccountId ?? "default") === "default",
+    JSON.stringify(pooledQueue),
+  );
+  await runCauseEffect(accounts.setPool("codex", null));
+  await runCauseEffect(
+    agents.updateAgent({
+      agentId: busy.id,
+      provider: "codex",
+      model: EXTRA_MODELS[0] ?? MODEL,
+      providerAccountId: second.id,
+    }),
+  );
   writeFileSync(releaseFile, "");
   await waitFor(
     "the queued account change",
@@ -1246,6 +1384,44 @@ try {
     JSON.stringify(storedAgent(busy.id).backupModels) === outgoingKept,
     JSON.stringify(storedAgent(busy.id).backupModels),
   );
+
+  await waitFor("the busy agent to end its work", () => idle(busy.id));
+  await runCauseEffect(accounts.setPool("codex", { leftOut: [] }));
+  const spender = await create("Spender");
+  const chooser = await create("Chooser");
+  await waitFor("the first turns to end", () => idle(spender.id) && idle(chooser.id));
+  await runCauseEffect(agents.updateAgent({ agentId: spender.id, model: OWN_ONLY_MODEL }));
+  await runCauseEffect(agents.sendMessage({ agentId: spender.id, text: `${LIMIT_MARK} Work on this.` }));
+  await waitFor("the own sign-in to reach its limit", () =>
+    agents.getRuntimeSnapshot().usageLimitedModels?.some((limit) => limit.model === OWN_ONLY_MODEL),
+  );
+  await runCauseEffect(agents.updateAgent({ agentId: chooser.id, model: MODEL, providerAccountId: second.id }));
+  const heldChoice = await callTool("choose a model of the held sign-in", coordinator.id, "update_profile", {
+    agentId: chooser.id,
+    model: OWN_ONLY_MODEL,
+  });
+  pass(
+    "With Pool accounts on, an agent can select a model whose only account is at its usage limit",
+    heldChoice.success &&
+      storedAgent(chooser.id).model === OWN_ONLY_MODEL &&
+      storedAgent(chooser.id).providerAccountId === undefined,
+    `${heldChoice.text} ${storedAgent(chooser.id).providerAccountId}`,
+  );
+  rmSync(releaseFile);
+  await runCauseEffect(
+    agents.updateAgent({ agentId: busy.id, provider: "codex", model: MODEL, providerAccountId: null }),
+  );
+  await runCauseEffect(agents.sendMessage({ agentId: busy.id, text: `${HOLD_MARK} Work again.` }));
+  await waitFor("the busy agent to work again", () => !idle(busy.id));
+  await runCauseEffect(agents.updateAgent({ agentId: busy.id, model: MODEL, providerAccountId: second.id }));
+  await runCauseEffect(agents.updateAgent({ agentId: busy.id, model: OWN_ONLY_MODEL }));
+  pass(
+    "With Pool accounts on, a waiting change accepts a model whose only account is at its usage limit",
+    storedAgent(busy.id).pendingRuntime?.model === OWN_ONLY_MODEL &&
+      storedAgent(busy.id).pendingRuntime?.providerAccountId === undefined,
+    JSON.stringify(storedAgent(busy.id).pendingRuntime),
+  );
+  writeFileSync(releaseFile, "");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

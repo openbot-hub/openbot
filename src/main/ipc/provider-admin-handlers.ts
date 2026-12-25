@@ -71,6 +71,11 @@ import {
   PROVIDER_ACCOUNT_KEYS_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-account-keys-v1";
 import {
+  decodeHostProviderAccountMissingModels,
+  PROVIDER_ACCOUNT_MISSING_MODELS_CAPABILITY,
+  PROVIDER_ACCOUNT_MISSING_MODELS_ROUTES,
+} from "@openbot/contracts/team-protocol/provider-account-missing-models-v1";
+import {
   PROVIDER_ACCOUNT_MODELS_CAPABILITY,
   PROVIDER_ACCOUNT_MODELS_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-account-models-v1";
@@ -260,6 +265,11 @@ export function providerAdminIpcHandlers({
         [PROVIDER_ACCOUNT_SPEEDS_CAPABILITY],
         PROVIDER_ACCOUNT_SPEEDS_ROUTES.list,
         decodeHostProviderAccountSpeeds,
+      ),
+      missingModels: optional(
+        [PROVIDER_ACCOUNT_MISSING_MODELS_CAPABILITY],
+        PROVIDER_ACCOUNT_MISSING_MODELS_ROUTES.list,
+        decodeHostProviderAccountMissingModels,
       ),
       pools: optional(
         [PROVIDER_ACCOUNT_POOL_CAPABILITY],

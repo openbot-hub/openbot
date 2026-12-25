@@ -28,6 +28,7 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import { LIBRARY_FOLDERS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/library-folders-events-v1";
 import { LIVE_VOICE_ACCOUNT_ROUTES } from "@openbot/contracts/team-protocol/live-voice-account-v1";
+import { PROVIDER_ACCOUNT_MISSING_MODELS_ROUTES } from "@openbot/contracts/team-protocol/provider-account-missing-models-v1";
 import { PROVIDER_ACCOUNT_MODELS_ROUTES } from "@openbot/contracts/team-protocol/provider-account-models-v1";
 import { PROVIDER_ACCOUNT_POOL_STRATEGY_ROUTES } from "@openbot/contracts/team-protocol/provider-account-pool-strategy-v1";
 import { PROVIDER_ACCOUNT_POOL_ROUTES } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
@@ -422,6 +423,7 @@ const PART_ROUTES: Record<ProviderAccountsPart, string> = {
   poolStrategies: PROVIDER_ACCOUNT_POOL_STRATEGY_ROUTES.list,
   liveVoice: LIVE_VOICE_ACCOUNT_ROUTES.settings,
   speeds: PROVIDER_ACCOUNT_SPEEDS_ROUTES.list,
+  missingModels: PROVIDER_ACCOUNT_MISSING_MODELS_ROUTES.list,
 };
 
 interface HeldResponse {
@@ -455,6 +457,7 @@ function accountsReader(token: string) {
   const loaders = providerAccountPartLoaders(request, {
     models: true,
     speeds: true,
+    missingModels: true,
     pools: true,
     liveVoice: true,
     poolStrategy: true,
@@ -787,6 +790,34 @@ try {
       return { parts: current.parts.slice(-2), ended };
     },
   );
+
+  await step("a change of an account's missing models only names that part, and the client gets them", async () => {
+    const signalsBefore = current.signals();
+    const reader = accountsReader(ownerToken);
+    const missingOf = (accounts: HostProviderAccounts) =>
+      accounts.providers.find((row) => row.provider === "codex")?.accounts.find(({ id }) => id === THIRD_ACCOUNT)
+        ?.missingModels;
+    assert.equal(missingOf((await reader.read("all")).accounts), undefined);
+    const setMissing = (missingModels: string[]) => {
+      changeProvider((row) => ({
+        ...row,
+        accounts: (row.accounts ?? []).map((account) =>
+          account.id === THIRD_ACCOUNT ? { ...account, missingModels } : account,
+        ),
+      }));
+      agents.notifyProviderSettingsChanged();
+    };
+    setMissing(["shared"]);
+    await current.waitFor(() => current.signals() === signalsBefore + 1, "the signal after a model went missing");
+    assert.deepEqual(lastParts(current), ["missingModels"], "The change did not name only the missing models.");
+    const added = await reader.read(["missingModels"]);
+    assert.deepEqual(added.requests, [PROVIDER_ACCOUNT_MISSING_MODELS_ROUTES.list]);
+    assert.deepEqual(missingOf(added.accounts), ["shared"], "The client did not get the missing models.");
+    setMissing([]);
+    await current.waitFor(() => current.signals() === signalsBefore + 2, "the signal after the model came back");
+    assert.equal(missingOf((await reader.read(["missingModels"])).accounts), undefined, "The client kept the model.");
+    return { parts: current.parts.slice(-2) };
+  });
 
   await step("a failed part in a partial reload keeps its last value and fails the reload", async () => {
     const reader = accountsReader(ownerToken);

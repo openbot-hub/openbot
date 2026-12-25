@@ -76,6 +76,10 @@ export class ProviderAccountsHost {
     return accountSpeeds(this.#dependencies.service.getStatus());
   }
 
+  missingModels() {
+    return accountMissingModels(this.#dependencies.service.getStatus());
+  }
+
   pools() {
     return accountPools(this.#dependencies.service.getStatus());
   }
@@ -264,6 +268,11 @@ function accountChangeKeys(
         accounts.flatMap(({ id, modelSpeeds }) => (modelSpeeds ? [[row.id, id, modelSpeeds]] : [])),
       ),
     ),
+    missingModels: JSON.stringify(
+      rows.flatMap(({ row, accounts }) =>
+        accounts.flatMap(({ id, missingModels }) => (missingModels ? [[row.id, id, missingModels]] : [])),
+      ),
+    ),
   };
 }
 
@@ -273,10 +282,12 @@ function accountList(status: AgentStatus, agentList: readonly AgentSummary[]) {
       ? [
           {
             provider: row.id,
-            accounts: row.accounts.map(({ models: _models, modelSpeeds: _speeds, ...account }) => ({
-              ...account,
-              message: account.message?.slice(0, PROVIDER_ACCOUNTS_MESSAGE_LIMIT) ?? null,
-            })),
+            accounts: row.accounts.map(
+              ({ models: _models, modelSpeeds: _speeds, missingModels: _missing, ...account }) => ({
+                ...account,
+                message: account.message?.slice(0, PROVIDER_ACCOUNTS_MESSAGE_LIMIT) ?? null,
+              }),
+            ),
           },
         ]
       : [],
@@ -312,6 +323,16 @@ function accountSpeeds(status: AgentStatus) {
   const providers = (status.providers ?? []).flatMap((row) => {
     const accounts = (row.accounts ?? []).flatMap(({ id, modelSpeeds }) =>
       modelSpeeds ? [{ accountId: id, models: modelSpeeds.slice(0, PROVIDER_ACCOUNT_MODELS_LIMIT) }] : [],
+    );
+    return accounts.length ? [{ provider: row.id, accounts }] : [];
+  });
+  return { providers };
+}
+
+function accountMissingModels(status: AgentStatus) {
+  const providers = (status.providers ?? []).flatMap((row) => {
+    const accounts = (row.accounts ?? []).flatMap(({ id, missingModels }) =>
+      missingModels ? [{ accountId: id, models: missingModels.slice(0, PROVIDER_ACCOUNT_MODELS_LIMIT) }] : [],
     );
     return accounts.length ? [{ provider: row.id, accounts }] : [];
   });

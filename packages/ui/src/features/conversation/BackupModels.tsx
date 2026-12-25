@@ -86,6 +86,7 @@ export function backupModelOption(choice: AgentBackupModelChoice, source: Backup
     provider.off !== true &&
     provider.state === "available" &&
     model !== undefined &&
+    !account?.missingModels?.includes(choice.model) &&
     (accounts === undefined
       ? accountId === DEFAULT_PROVIDER_ACCOUNT_ID
       : account?.state === "connected" || (accountId === DEFAULT_PROVIDER_ACCOUNT_ID && account?.state === "error"));
@@ -110,7 +111,9 @@ export function backupModelOptions(
     const modelProvider = model.provider;
     if (!isKnownAgentProvider(modelProvider)) return [];
     const provider = source.providers?.find((status) => status.id === modelProvider);
-    const accountIds = provider?.accounts?.map((account) => account.id) ?? [DEFAULT_PROVIDER_ACCOUNT_ID];
+    const accountIds = provider?.accounts
+      ?.filter((account) => !account.missingModels?.includes(model.id))
+      .map((account) => account.id) ?? [DEFAULT_PROVIDER_ACCOUNT_ID];
     return accountIds.flatMap((accountId) =>
       option({
         provider: modelProvider,

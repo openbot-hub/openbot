@@ -292,6 +292,7 @@ import { TEAM_PROMPT_MULTI_SELECT_CAPABILITY } from "./prompt-multi-select-v1";
 import { PROMPT_SUGGESTION_CAPABILITY } from "./prompt-suggestion-v1";
 import { PROVIDER_ACCOUNT_CODE_CAPABILITY } from "./provider-account-code-v1";
 import { PROVIDER_ACCOUNT_API_KEYS_CAPABILITY, PROVIDER_ACCOUNT_KEYS_CAPABILITY } from "./provider-account-keys-v1";
+import { PROVIDER_ACCOUNT_MISSING_MODELS_CAPABILITY } from "./provider-account-missing-models-v1";
 import { PROVIDER_ACCOUNT_MODELS_CAPABILITY } from "./provider-account-models-v1";
 import { PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY } from "./provider-account-pool-models-v1";
 import { PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY } from "./provider-account-pool-strategy-v1";
@@ -1360,6 +1361,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [MCP_SERVERS_EVENTS_CAPABILITY, V10],
   [EMAIL_SEND_REFUSALS_CAPABILITY, V10],
   [PROVIDER_ACCOUNT_SPEEDS_CAPABILITY, V10],
+  [PROVIDER_ACCOUNT_MISSING_MODELS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);

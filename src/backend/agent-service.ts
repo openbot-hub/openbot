@@ -1272,7 +1272,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const laneModelHooks: Omit<LaneModelHooks, "changed"> = {
       agent: (agentId) => store.get(agentId),
       allowed: (agent, choice) => !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
-      offered: (choice) => this.#modelChoiceReady(choice),
+      offered: (choice) => this.#modelChoiceReady(this.#servingChoice(choice)),
       mayTryRefused: (agent, choice, chosenAt) =>
         this.#usageLimits.removedBefore(usageLimitOf(choice), agent.id, chosenAt) &&
         !this.#providers.signInRequired(choice.provider),
@@ -4769,9 +4769,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   poolModel(provider: AgentProvider, model: string): AgentModelOption | undefined {
     const accountId = this.#poolAccountForModel(provider, model, undefined);
-    return accountId === undefined
-      ? undefined
-      : this.#providers.accountModels(provider, accountId).find((option) => option.id === model);
+    return accountId === undefined ? undefined : this.#accountModel({ provider, model, providerAccountId: accountId });
   }
 
   #noteListedAfterStart(client: AgentClient | null): void {
@@ -4788,7 +4786,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #agentModels(agent: { provider: AgentProvider; providerAccountId?: string | undefined }): AgentModelOption[] {
-    const models = this.#endpoints.available();
+    const missing = new Set(this.#providers.missingAccountModels(agent.provider, agent.providerAccountId));
+    const models = this.#endpoints
+      .available()
+      .filter((model) => model.provider !== agent.provider || !missing.has(model.id));
     const own = this.#providers
       .accountModels(agent.provider, agent.providerAccountId)
       .filter((option) => !models.some((model) => model.provider === option.provider && model.id === option.id));
@@ -5978,7 +5979,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const lists = (models: AgentModelOption[]) =>
       models.some((model) => model.provider === choice.provider && model.id === choice.model);
     const models = this.#agentModels({ provider: choice.provider, providerAccountId: accountId });
-    if (lists(models) || !lists(this.#providers.accountModels(choice.provider, choice.providerAccountId))) return null;
+    if (lists(models) || !lists(this.#agentModels(choice))) return null;
     const model = this.#offeredStartingModel(
       choice.provider,
       models,
@@ -6189,16 +6190,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 : previous?.providerAccountId,
             ))
           : undefined;
+        const keptAccount =
+          input.providerAccountId === undefined && previous && providerForAgent(previous) === modelProvider
+            ? previous.providerAccountId
+            : undefined;
         const poolAccount =
-          input.model && !listedModel && !input.providerAccountId && modelProvider
-            ? this.#poolAccountForModel(
-                modelProvider,
-                input.model,
-                input.providerAccountId === undefined && previous && providerForAgent(previous) === modelProvider
-                  ? previous.providerAccountId
-                  : undefined,
-                input.agentId,
-              )
+          input.model &&
+          !input.providerAccountId &&
+          modelProvider &&
+          !this.#accountModel({ provider: modelProvider, model: input.model, providerAccountId: keptAccount })
+            ? this.#poolAccountForModel(modelProvider, input.model, keptAccount, input.agentId)
             : undefined;
         const requestedModel = listedModel ?? (poolAccount === undefined ? undefined : accountModel(poolAccount));
         if (input.model && !requestedModel) {
@@ -6313,18 +6314,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       (!requestedModel || requestedModel.provider === queued.provider) &&
       (!providerBound || queued.provider === providerForAgent(previous))
     ) {
-      const queuedModels = this.#agentModels(queued);
-      const listedOnQueuedAccount = queuedModels.find(
-        (model) => model.provider === queued.provider && model.id === (requestedModel?.id ?? queued.model),
-      );
-      const poolServesModel = !queued.providerAccountId && this.#pooled(queued) && poolAccount !== undefined;
-      const queuedModel = listedOnQueuedAccount ?? (poolServesModel ? requestedModel : undefined);
+      const { providerAccountId: waitingAccount, ...waiting } = queued;
+      const waitingChoice = agentModelChoice(queued);
+      const next = requestedModel ? this.#servingChoice({ ...waitingChoice, model: requestedModel.id }) : waitingChoice;
+      const queuedModel = this.#accountModel(next);
       if (requestedModel && !queuedModel)
         yield* lifecycleStep("validate agent update", () => {
           throw modelUnavailableError(
             requestedModel.id,
             queued.provider,
-            queuedModels,
+            this.#agentModels(queued),
             this.#providers.status().providers ?? [],
           );
         });
@@ -6332,11 +6331,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       if (!runtimeOnly) yield* this.#applyFieldsNow(input, initiatingAgentId);
       return yield* queue(
         {
-          ...queued,
-          ...(requestedModel ? { model: requestedModel.id } : {}),
+          ...waiting,
+          ...next,
           reasoningEffort: queuedEffort(input.reasoningEffort ?? queued.reasoningEffort, queuedModel),
         },
-        queuedModel === listedOnQueuedAccount ? {} : pin,
+        next.providerAccountId === waitingAccount ? {} : pin,
       );
     }
     if (
@@ -6828,7 +6827,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   #routineRunAccount(agent: AgentSummary, choice: AgentModelChoice): AgentModelChoice {
-    const target = this.#returnTarget({ ...choice, reasoningEffort: agent.reasoningEffort }, agent.id);
+    const saved = { ...this.#servingChoice(choice), reasoningEffort: agent.reasoningEffort };
+    const target = this.#returnTarget(saved, agent.id);
     return {
       provider: target.provider,
       model: target.model,
@@ -7052,8 +7052,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (ready !== null) return ready;
     return this.#providers
       .poolMembers(provider, model)
-      .find((member) => this.#providers.accountModels(provider, member.accountId).some((option) => option.id === model))
-      ?.accountId;
+      .find(({ accountId }) => this.#accountModel({ provider, model, providerAccountId: accountId }))?.accountId;
+  }
+
+  #accountModel(choice: AgentModelChoice): AgentModelOption | undefined {
+    return this.#agentModels(choice).find(
+      (option) => option.provider === choice.provider && option.id === choice.model,
+    );
+  }
+
+  #servingChoice(choice: AgentModelChoice): AgentModelChoice {
+    if (this.#accountModel(choice)) return choice;
+    const { providerAccountId: current, ...rest } = choice;
+    const poolAccount = this.#poolAccountForModel(choice.provider, choice.model, current);
+    if (poolAccount === undefined) return choice;
+    return poolAccount === DEFAULT_PROVIDER_ACCOUNT_ID ? rest : { ...rest, providerAccountId: poolAccount };
   }
 
   #readyPoolMembers(provider: AgentProvider, model: string | null, agentId: string | null) {
@@ -7339,7 +7352,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #modelChoiceReady(choice: AgentModelChoice): boolean {
     return (
       this.#providers.accountReady(choice.provider, choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) &&
-      this.#agentModels(choice).some((model) => model.provider === choice.provider && model.id === choice.model)
+      this.#accountModel(choice) !== undefined
     );
   }
 
@@ -12640,7 +12653,7 @@ const MODEL_SWITCH_NOTE_REASONS = {
   "no-backup-ready": "usage-limit-ended",
 } as const satisfies Record<ModelSwitchNote, ModelSwitchReason>;
 
-function agentModelChoice(agent: AgentSummary): AgentModelChoice {
+function agentModelChoice(agent: AgentModelChoice): AgentModelChoice {
   return {
     provider: agent.provider,
     model: agent.model,

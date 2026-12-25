@@ -136,6 +136,12 @@ export interface ProviderAccountStatus {
   usesApiKey?: boolean;
   models?: AgentModelOption[];
   modelSpeeds?: AccountModelSpeed[];
+  missingModels?: string[];
+}
+
+export function modelsMissingOnAll(accounts: readonly ProviderAccountStatus[]): ReadonlySet<string> {
+  const [first, ...others] = accounts;
+  return new Set(first?.missingModels?.filter((id) => others.every((account) => account.missingModels?.includes(id))));
 }
 
 export type AccountModelSpeed = Pick<AgentModelOption, "id" | "fastServiceTier" | "ultrafastServiceTier">;
@@ -171,7 +177,9 @@ export function isProviderAccountStatus(value: unknown): value is ProviderAccoun
     (value.usesApiKey === undefined || typeof value.usesApiKey === "boolean") &&
     (value.models === undefined || (Array.isArray(value.models) && value.models.every(isAgentModelOption))) &&
     (value.modelSpeeds === undefined ||
-      (Array.isArray(value.modelSpeeds) && value.modelSpeeds.every(isAccountModelSpeed)))
+      (Array.isArray(value.modelSpeeds) && value.modelSpeeds.every(isAccountModelSpeed))) &&
+    (value.missingModels === undefined ||
+      (Array.isArray(value.missingModels) && value.missingModels.every(isAgentModel)))
   );
 }
 
@@ -501,6 +509,11 @@ export interface HostProviderAccountModels {
 export type HostProviderAccountSpeeds = {
   provider: AgentProviderId;
   accounts: { accountId: string; models: AccountModelSpeed[] }[];
+}[];
+
+export type HostProviderAccountMissingModels = {
+  provider: AgentProviderId;
+  accounts: { accountId: string; models: string[] }[];
 }[];
 
 export interface SetAgentProviderAccountInput {

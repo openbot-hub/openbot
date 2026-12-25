@@ -120,6 +120,7 @@ import { PENDING_APPROVAL_ROUTES } from "@openbot/contracts/team-protocol/pendin
 import { PENDING_PROMPTS_ROUTES } from "@openbot/contracts/team-protocol/pending-prompts-v1";
 import { PROMPT_CACHE_TTL_ROUTES } from "@openbot/contracts/team-protocol/prompt-cache-ttl-v1";
 import { PROMPT_SUGGESTION_ROUTES } from "@openbot/contracts/team-protocol/prompt-suggestion-v1";
+import { PROVIDER_ACCOUNT_MISSING_MODELS_ROUTES } from "@openbot/contracts/team-protocol/provider-account-missing-models-v1";
 import { PROVIDER_ACCOUNT_MODELS_ROUTES } from "@openbot/contracts/team-protocol/provider-account-models-v1";
 import { PROVIDER_ACCOUNT_POOL_STRATEGY_ROUTES } from "@openbot/contracts/team-protocol/provider-account-pool-strategy-v1";
 import { PROVIDER_ACCOUNT_POOL_ROUTES } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
@@ -262,6 +263,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   PROVIDER_MODEL_SOURCE_ROUTES.list,
   PROVIDER_ACCOUNT_MODELS_ROUTES.list,
   PROVIDER_ACCOUNT_SPEEDS_ROUTES.list,
+  PROVIDER_ACCOUNT_MISSING_MODELS_ROUTES.list,
   PROVIDER_ACCOUNT_POOL_ROUTES.list,
   PROVIDER_ACCOUNT_POOL_STRATEGY_ROUTES.list,
   LIVE_VOICE_ACCOUNT_ROUTES.settings,

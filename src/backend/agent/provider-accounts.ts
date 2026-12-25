@@ -200,6 +200,7 @@ export class ProviderAccounts {
   readonly #clientSignIns = new WeakMap<AgentClient, SignedInAccount>();
   readonly #clientModels = new WeakMap<AgentClient, AgentModelOption[]>();
   readonly #agentListedGenerations = new Map<string, number>();
+  readonly #modelsListedAt = new Map<string, number>();
   readonly #checkedModels = new Map<string, AgentModelOption[]>();
   readonly #checkPermits = Semaphore.makeUnsafe(ACCOUNT_CLI_CONCURRENCY);
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
@@ -324,6 +325,17 @@ export class ProviderAccounts {
 
   models(provider: AgentProviderId, accountId: string | undefined): AgentModelOption[] {
     return this.listedModels(provider, accountId) ?? [];
+  }
+
+  servedModels(
+    provider: AgentProviderId,
+    accountId: string | undefined,
+  ): { ids: ReadonlySet<string>; listedAt: number } | null {
+    const account = provider === "codex" ? this.account(provider, accountId) : null;
+    if (!account || this.#usesKeyLogin(account)) return null;
+    const models = this.#models.get(account.id);
+    if (!models?.length) return null;
+    return { ids: new Set(models.map((model) => model.id)), listedAt: this.#modelsListedAt.get(account.id) ?? 0 };
   }
 
   modelsRevision(): number {
@@ -1336,6 +1348,7 @@ export class ProviderAccounts {
   #storeModels(account: StoredProviderAccount, models: AgentModelOption[] | null): Effect.Effect<void> {
     if (!models || !this.#states.has(account.id)) return Effect.void;
     this.#checkedModels.set(account.id, models);
+    this.#modelsListedAt.set(account.id, Date.now());
     const known = this.#models.get(account.id);
     const shown = this.agentListedModels(account.id) ? combinedModels([known, models]) : models;
     if (!isDeepStrictEqual(known, shown)) this.#modelsRevision += 1;
@@ -1748,6 +1761,7 @@ export class ProviderAccounts {
     this.#usageGates.delete(accountId);
     this.#agentGenerations.delete(accountId);
     this.#agentListedGenerations.delete(accountId);
+    this.#modelsListedAt.delete(accountId);
     this.#checkedModels.delete(accountId);
     if (this.#models.delete(accountId)) this.#modelsRevision += 1;
   }

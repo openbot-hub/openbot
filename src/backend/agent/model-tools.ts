@@ -61,7 +61,7 @@ interface ProviderModels {
   models: ToolModel[];
   omittedModels?: number;
   turnedOffModels?: TurnedOffModels;
-  accounts?: (Pick<ProviderAccountStatus, "id" | "label" | "state"> & { models?: ToolModel[] })[];
+  accounts?: (Pick<ProviderAccountStatus, "id" | "label" | "state" | "missingModels"> & { models?: ToolModel[] })[];
   noMatchReason?: string;
 }
 
@@ -378,12 +378,14 @@ export function listModelsPayload(
                   const extra = (account.models ?? []).filter(
                     (model) => words.length === 0 || matchesQuery(model, words),
                   );
+                  const missing = account.missingModels?.filter((model) => listed.some(({ id }) => id === model));
                   return {
                     id: account.id,
                     label: account.label,
                     state: account.state,
                     ...(account.usesApiKey ? { usesApiKey: true } : {}),
                     ...(extra.length > 0 ? { models: extra.map(toolModel) } : {}),
+                    ...(missing?.length ? { missingModels: missing } : {}),
                   };
                 }),
               }

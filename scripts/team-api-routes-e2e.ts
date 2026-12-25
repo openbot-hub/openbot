@@ -779,6 +779,11 @@ import {
   PROVIDER_ACCOUNT_MODELS_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-account-models-v1";
 import {
+  decodeHostProviderAccountMissingModels,
+  PROVIDER_ACCOUNT_MISSING_MODELS_CAPABILITY,
+  PROVIDER_ACCOUNT_MISSING_MODELS_ROUTES,
+} from "@openbot/contracts/team-protocol/provider-account-missing-models-v1";
+import {
   decodeHostProviderAccountSpeeds,
   PROVIDER_ACCOUNT_SPEEDS_CAPABILITY,
   PROVIDER_ACCOUNT_SPEEDS_ROUTES,
@@ -1948,7 +1953,7 @@ function accountModelsStatus(): AgentStatus {
         message: null,
         accounts: [
           { ...account("default"), usesApiKey: true },
-          { ...account(ULTRA_ACCOUNT, [ARGON_MODEL]), modelSpeeds: [SHARED_MODEL_SPEED] },
+          { ...account(ULTRA_ACCOUNT, [ARGON_MODEL]), modelSpeeds: [SHARED_MODEL_SPEED], missingModels: ["gemini-pro"] },
           account(FREE_ACCOUNT, []),
         ],
         ...(antigravityPool ? { accountPool: antigravityPool } : {}),
@@ -8639,6 +8644,43 @@ try {
         ],
       ),
       merged,
+    );
+  }
+
+  {
+    const route = PROVIDER_ACCOUNT_MISSING_MODELS_ROUTES.list;
+    const v10 = { capabilities: [PROVIDER_ACCOUNT_MISSING_MODELS_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
+    const older = await call("GET", TEAM_API_ROUTES.compatibility, { protocol: TEAM_PROTOCOL_V9 });
+    const without = await call("POST", route, { token: adaToken, json: {}, protocol: TEAM_PROTOCOL_V10 });
+    check(
+      "a peer without provider-account-missing-models-v1 is not offered the missing models and cannot read them",
+      older.status === 200 &&
+        !list(field(older.body, "capabilities")).includes(PROVIDER_ACCOUNT_MISSING_MODELS_CAPABILITY) &&
+        errorIs(without, 400, sourceText("error.team.providersUnsupported")),
+      [summary(older), summary(without)],
+    );
+    const member = await call("POST", route, { token: bobToken, json: {}, ...v10 });
+    check(
+      "a member cannot read the missing models",
+      errorIs(member, 403, sourceText("error.team.adminRequired")),
+      summary(member),
+    );
+    const admin = await call("POST", route, { token: adaToken, json: {}, ...v10 });
+    const released = await call("POST", PROVIDER_ACCOUNTS_ROUTES.list, {
+      token: adaToken,
+      json: {},
+      capabilities: [PROVIDER_ACCOUNTS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V9,
+    });
+    check(
+      "an admin reads the missing models of each account, and the released account list has none",
+      admin.status === 200 &&
+        released.status === 200 &&
+        !JSON.stringify(released.body).includes("missingModels") &&
+        isDeepStrictEqual(decodeHostProviderAccountMissingModels(admin.body), [
+          { provider: "antigravity", accounts: [{ accountId: ULTRA_ACCOUNT, models: ["gemini-pro"] }] },
+        ]),
+      [summary(admin), summary(released)],
     );
   }
 

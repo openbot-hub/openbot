@@ -445,6 +445,7 @@ import {
   PROVIDER_ACCOUNT_API_KEYS_CAPABILITY,
   PROVIDER_ACCOUNT_KEYS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/provider-account-keys-v1";
+import { PROVIDER_ACCOUNT_MISSING_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-missing-models-v1";
 import { PROVIDER_ACCOUNT_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-models-v1";
 import { PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-models-v1";
 import { PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-strategy-v1";
@@ -819,6 +820,7 @@ import {
   routeLiveVoiceAccount,
   routeProviderAccountCode,
   routeProviderAccountKeys,
+  routeProviderAccountMissingModels,
   routeProviderAccountModels,
   routeProviderAccountPool,
   routeProviderAccountPoolStrategy,
@@ -1948,6 +1950,7 @@ export class TeamApiServer {
       if ((await routeProviderAccounts(context, this.#options.providerAccounts)) === "handled") return;
       if ((await routeProviderAccountModels(context, this.#options.providerAccounts)) === "handled") return;
       if ((await routeProviderAccountSpeeds(context, this.#options.providerAccounts)) === "handled") return;
+      if ((await routeProviderAccountMissingModels(context, this.#options.providerAccounts)) === "handled") return;
       if ((await routeProviderAccountPool(context, this.#options.providerAccounts)) === "handled") return;
       if ((await routeProviderAccountPoolStrategy(context, this.#options.providerAccounts)) === "handled") return;
       if ((await routeLiveVoiceAccount(context, this.#options.providerAccounts)) === "handled") return;
@@ -4329,6 +4332,8 @@ export class TeamApiServer {
           return this.#options.providerAccounts !== undefined;
         if (capability === PROVIDER_ACCOUNT_MODELS_CAPABILITY) return this.#options.providerAccounts !== undefined;
         if (capability === PROVIDER_ACCOUNT_SPEEDS_CAPABILITY) return this.#options.providerAccounts !== undefined;
+        if (capability === PROVIDER_ACCOUNT_MISSING_MODELS_CAPABILITY)
+          return this.#options.providerAccounts !== undefined;
         if (capability === PROVIDER_ACCOUNT_POOL_CAPABILITY) return this.#options.providerAccounts !== undefined;
         if (capability === PROVIDER_ACCOUNT_POOL_STRATEGY_CAPABILITY)
           return this.#options.providerAccounts !== undefined;

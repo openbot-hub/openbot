@@ -2078,7 +2078,12 @@ A plan can serve models that the first account's does not, so the account check 
 `model/list` (`ModelCatalog.read`) after it marks the account connected (#5217). The account row carries as
 `models` only the ones that the provider's catalogue does not list: the picker shows the catalogue on the
 account's entry, with the models an admin turned off left out, and then these. `updateAgent` accepts a model
-of the agent's account. A failed list keeps the last one. `provider-accounts-v1` does not carry it;
+of the agent's account. A failed list keeps the last one. For Codex, a plan can also
+serve fewer models (#6903): `#agentModels` and the pickers leave out the `missingModels` of the account
+(`missingAccountModels`, `provider-account-missing-models-v1` on a joined server), and an account pool uses an
+account that has the model. The agent's current model stays visible. The catalogue can be read again later than
+the account's list, so a model that it gets more than one minute after that read is not missing. An API key
+account and each other provider have none, because their list can be partial. `provider-accounts-v1` does not carry it;
 `provider-account-models-v1` does, so the web client, a joined desktop and mobile show these models for the account.
 For a model that the catalogue also lists, the row carries the account's speeds as `modelSpeeds`
 (`provider-account-speeds-v1` on a joined server), because a plan can have Ultrafast when the first

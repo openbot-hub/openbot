@@ -472,6 +472,8 @@ export interface ProviderHooks {
   endpointsPending?(harness: CustomProviderHarness): boolean;
 }
 
+const SAME_START_MODEL_LIST_MS = 60_000;
+
 export interface ProviderPort {
   isReady(): boolean;
   clientFor(provider: AgentProvider): AgentClient | null;
@@ -2857,7 +2859,21 @@ export class ProviderRuntime implements ProviderPort {
         },
       ];
     });
-    return { ...account, models, ...(modelSpeeds.length ? { modelSpeeds } : {}) };
+    const missingModels = this.missingAccountModels(provider, account.id);
+    return {
+      ...account,
+      models,
+      ...(modelSpeeds.length ? { modelSpeeds } : {}),
+      ...(missingModels.length ? { missingModels } : {}),
+    };
+  }
+
+  missingAccountModels(provider: AgentProvider, accountId: string | undefined): string[] {
+    const served = this.#off.has(provider) ? null : this.#providerAccounts?.servedModels(provider, accountId);
+    if (!served) return [];
+    return this.#modelCatalog
+      .idsListedBy(provider, served.listedAt + SAME_START_MODEL_LIST_MS)
+      .filter((id) => !served.ids.has(id));
   }
 
   accountModels(provider: AgentProvider, accountId: string | undefined): AgentModelOption[] {

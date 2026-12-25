@@ -26,6 +26,7 @@ import {
   defaultProviderModel,
   fixedModelSettings,
   isCustomProviderHarness,
+  modelsMissingOnAll,
   PICKER_PROVIDERS,
   providerDisplayName,
 } from "@openbot/contracts/ipc";
@@ -244,13 +245,13 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     const members = accounts.filter(
       (account) => !isPlanlessAccount(account.id, rail) && !account.usesApiKey && !pool.leftOut.includes(account.id),
     );
+    const connected = members.filter((account) => account.state === "connected");
     const accountsText = t("provider.account.count", { count: members.length });
     const summary = t("provider.account.poolCount", { accounts: accountsText });
     return {
       inUse: pool.inUse,
-      models: pool.accountModels
-        ? members.flatMap((account) => (account.state === "connected" ? (account.models ?? []) : []))
-        : [],
+      connected,
+      models: pool.accountModels ? connected.flatMap((account) => account.models ?? []) : [],
       summary:
         pool.inUse && accounts.some((account) => account.id === pool.inUse)
           ? t("provider.account.poolInUse", { pool: summary, name: providerAccountName(t, accounts, pool.inUse) })
@@ -422,8 +423,12 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
   };
   const entryModelOptions = (key: RailKey): ClientAgentModelOption[] => {
     const rail = railOf(key);
-    const shared = railModelOptions(rail);
-    const own = entryAccount(key)?.account.models ?? (key === rail ? (railPool(rail)?.models ?? []) : []);
+    const account = entryAccount(key)?.account;
+    const pool = key === rail ? railPool(rail) : null;
+    const missing = modelsMissingOnAll(account ? [account] : (pool?.connected ?? []));
+    const isCurrent = (id: string) => key === activeKey() && id === props.value;
+    const shared = railModelOptions(rail).filter((option) => !missing.has(option.id) || isCurrent(option.id));
+    const own = account?.models ?? pool?.models ?? [];
     const listed = new Set(shared.map((option) => option.id));
     const added = own.filter((option) => {
       if (listed.has(option.id)) return false;

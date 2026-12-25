@@ -38,6 +38,10 @@ function withPublicIds(models: AgentModelOption[]): AgentModelOption[] {
   return models;
 }
 
+function modelKey({ provider, id }: AgentModelOption): string {
+  return `${provider}\u0000${id}`;
+}
+
 function copyModel(model: AgentModelOption): AgentModelOption {
   return {
     ...model,
@@ -62,6 +66,7 @@ export interface ModelCatalogOptions {
 export class ModelCatalog {
   readonly #options: ModelCatalogOptions;
   #models = withPublicIds(structuredClone(FALLBACK_MODELS));
+  #listedSince: ReadonlyMap<string, number> = new Map();
   readonly #sources = new Map<AgentProvider, ProviderModelSource>();
   readonly #startSettings = new WeakMap<AgentClient, string>();
 
@@ -79,6 +84,21 @@ export class ModelCatalog {
 
   find(provider: AgentProvider, id: string): Readonly<AgentModelOption> | undefined {
     return this.#models.find((model) => model.provider === provider && model.id === id);
+  }
+
+  idsListedBy(provider: AgentProvider, time: number): string[] {
+    return this.#models.flatMap((model) =>
+      model.provider === provider && (this.#listedSince.get(modelKey(model)) ?? 0) <= time ? [model.id] : [],
+    );
+  }
+
+  #setModels(models: AgentModelOption[]): void {
+    const known = new Set(this.#models.map(modelKey));
+    const now = Date.now();
+    this.#listedSince = new Map(
+      models.map(modelKey).map((key) => [key, known.has(key) ? (this.#listedSince.get(key) ?? 0) : now]),
+    );
+    this.#models = withPublicIds(models);
   }
 
   source(provider: AgentProvider): ProviderModelSource | undefined {
@@ -280,7 +300,7 @@ export class ModelCatalog {
       return client !== undefined && client !== clients.get(provider);
     };
     const current = this.#models;
-    this.#models = withPublicIds(
+    this.#setModels(
       discovered.flatMap((entry) =>
         (scope && entry.provider !== scope.provider) || replaced(entry.provider)
           ? current.filter((model) => model.provider === entry.provider)
@@ -330,7 +350,7 @@ export class ModelCatalog {
 
   replaceProviderModels(provider: AgentProvider, models: AgentModelOption[]): void {
     const current = this.#models;
-    this.#models = withPublicIds(
+    this.#setModels(
       BUILT_IN_PROVIDER_DRIVERS.flatMap(({ id }) =>
         id === provider ? models : current.filter((model) => model.provider === id),
       ),

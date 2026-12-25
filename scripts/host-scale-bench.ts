@@ -887,6 +887,7 @@ function accountReloader(port: number, token: string, mode: AccountReloadMode): 
   const loaders = providerAccountPartLoaders(request, {
     models: true,
     speeds: true,
+    missingModels: true,
     pools: true,
     liveVoice: true,
     poolStrategy: true,

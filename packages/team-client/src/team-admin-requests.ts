@@ -184,6 +184,7 @@ import {
   type HostMessagingWorkspaceInput,
   type HostNewAgentSkills,
   type HostPersonality,
+  type HostProviderAccountMissingModels,
   type HostProviderAccountModels,
   type HostProviderAccountSpeeds,
   type HostProviderAccounts,
@@ -509,6 +510,10 @@ import {
 } from "@openbot/contracts/team-protocol/prompt-suggestion-v1";
 import { PROVIDER_ACCOUNT_CODE_ROUTES } from "@openbot/contracts/team-protocol/provider-account-code-v1";
 import { PROVIDER_ACCOUNT_KEYS_ROUTES } from "@openbot/contracts/team-protocol/provider-account-keys-v1";
+import {
+  decodeHostProviderAccountMissingModels,
+  PROVIDER_ACCOUNT_MISSING_MODELS_ROUTES,
+} from "@openbot/contracts/team-protocol/provider-account-missing-models-v1";
 import { PROVIDER_ACCOUNT_MODELS_ROUTES } from "@openbot/contracts/team-protocol/provider-account-models-v1";
 import {
   decodeProviderAccountPoolStrategies,
@@ -2022,6 +2027,7 @@ export interface ProviderAccountPartLoaders<E> {
   poolStrategies: Effect.Effect<ProviderAccountPoolStrategyRow[] | null, E>;
   liveVoice: Effect.Effect<{ accountId: string | null } | null, E>;
   speeds: Effect.Effect<HostProviderAccountSpeeds | null, E>;
+  missingModels: Effect.Effect<HostProviderAccountMissingModels | null, E>;
 }
 
 export interface ProviderAccountPartsEntry {
@@ -2046,13 +2052,22 @@ const PROVIDER_ACCOUNT_PARTS_NEVER_LOADED: Readonly<Record<ProviderAccountsPart,
   poolStrategies: 0,
   liveVoice: 0,
   speeds: 0,
+  missingModels: 0,
 };
 
 let providerAccountLoadTicket = 0;
 
 function firstProviderAccountEntry(accounts: HostProviderAccounts): ProviderAccountPartsEntry {
   return {
-    parts: { accounts, models: null, pools: null, poolStrategies: null, liveVoice: null, speeds: null },
+    parts: {
+      accounts,
+      models: null,
+      pools: null,
+      poolStrategies: null,
+      liveVoice: null,
+      speeds: null,
+      missingModels: null,
+    },
     loadedAt: PROVIDER_ACCOUNT_PARTS_NEVER_LOADED,
     missing: [],
   };
@@ -2147,6 +2162,16 @@ function mergeProviderAccountResults<E>(
       parts.speeds = null;
     },
   );
+  apply(
+    "missingModels",
+    results.missingModels,
+    (value) => {
+      parts.missingModels = value;
+    },
+    () => {
+      parts.missingModels = null;
+    },
+  );
   return { entry: { parts, loadedAt, missing: [...missing] }, failures };
 }
 
@@ -2175,6 +2200,7 @@ export function loadProviderAccountParts<E>(
           poolStrategies: Effect.result(loaders.poolStrategies),
           liveVoice: Effect.result(loaders.liveVoice),
           speeds: Effect.result(loaders.speeds),
+          missingModels: Effect.result(loaders.missingModels),
         },
         { concurrency: "unbounded" },
       ).pipe(
@@ -2197,6 +2223,7 @@ export function loadProviderAccountParts<E>(
         poolStrategies: part("poolStrategies", loaders.poolStrategies),
         liveVoice: part("liveVoice", loaders.liveVoice),
         speeds: part("speeds", loaders.speeds),
+        missingModels: part("missingModels", loaders.missingModels),
       },
       { concurrency: "unbounded" },
     ).pipe(Effect.flatMap((results) => finish(results, store.current() ?? previous, false)));
@@ -2206,6 +2233,7 @@ export function loadProviderAccountParts<E>(
 export interface ProviderAccountsSupport {
   models: boolean;
   speeds: boolean;
+  missingModels: boolean;
   pools: boolean;
   liveVoice: boolean;
   poolStrategy: boolean;
@@ -2222,6 +2250,11 @@ export function providerAccountPartLoaders(
       : Effect.succeed(null),
     speeds: support.speeds
       ? adminCall(() => request("POST", PROVIDER_ACCOUNT_SPEEDS_ROUTES.list, decodeHostProviderAccountSpeeds, {}))
+      : Effect.succeed(null),
+    missingModels: support.missingModels
+      ? adminCall(() =>
+          request("POST", PROVIDER_ACCOUNT_MISSING_MODELS_ROUTES.list, decodeHostProviderAccountMissingModels, {}),
+        )
       : Effect.succeed(null),
     pools: support.pools
       ? adminCall(() => request("POST", PROVIDER_ACCOUNT_POOL_ROUTES.list, decodeHostProviderAccountPools, {}))
@@ -2247,11 +2280,13 @@ export function listProviderAccountsWithModels(
   withLiveVoice = false,
   withPoolStrategy = false,
   withSpeeds = false,
+  withMissingModels = false,
 ): Effect.Effect<HostProviderAccounts, TeamAdminRequestError> {
   if (!withModels && !withPools && !withLiveVoice) return listProviderAccounts(request);
   const loaders = providerAccountPartLoaders(request, {
     models: withModels,
     speeds: withSpeeds,
+    missingModels: withMissingModels,
     pools: withPools,
     liveVoice: withLiveVoice,
     poolStrategy: withPoolStrategy,

@@ -243,6 +243,14 @@ function providerAccounts(store: ProviderAccountStore): TeamApiProviderAccounts 
         },
       ],
     }),
+    missingModels: () => ({
+      providers: [
+        {
+          provider: PROVIDER,
+          accounts: accountIds(store).map((accountId) => ({ accountId, models: ["e2e-model"] })),
+        },
+      ],
+    }),
     speeds: () => ({
       providers: [
         {
