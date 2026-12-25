@@ -880,6 +880,8 @@ export const messages = {
     "Pi se detuvo porque «Solo espacio de trabajo» bloquea un archivo que usa. Prueba «Acceso completo».",
   "error.provider.piThreadStopped":
     "Pi se detuvo de forma inesperada antes de terminar este turno. Envía un mensaje para continuar.",
+  "error.provider.piSummaryRefused":
+    "El modelo no pudo resumir este chat, así que el chat no cambió. Elige otro modelo en Ajustes del agente o empieza un nuevo chat.",
   "error.provider.piModelInvalid": "Selecciona un modelo de Pi que incluya su proveedor.",
   "error.provider.piNetwork":
     "OpenBot no pudo conectarse al proveedor del modelo. Comprueba la conexión de red del equipo que ejecuta OpenBot e inténtalo de nuevo.\n{detail}",

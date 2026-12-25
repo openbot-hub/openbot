@@ -870,6 +870,8 @@ export const messages = {
     "Pi zatrzymał się, bo tryb „Tylko obszar roboczy” blokuje plik, którego używa. Wybierz „Pełny dostęp”.",
   "error.provider.piThreadStopped":
     "Pi nieoczekiwanie zatrzymał się przed zakończeniem tej tury. Wyślij wiadomość, aby kontynuować.",
+  "error.provider.piSummaryRefused":
+    "Model nie mógł podsumować tego czatu, więc czat się nie zmienił. Wybierz inny model w ustawieniach agenta albo zacznij nowy czat.",
   "error.provider.piModelInvalid": "Wybierz model Pi, który zawiera nazwę dostawcy.",
   "error.provider.piNetwork":
     "OpenBot nie połączył się z dostawcą modelu. Sprawdź połączenie sieciowe komputera, na którym działa OpenBot, a potem spróbuj ponownie.\n{detail}",

@@ -3327,7 +3327,8 @@ OpenBot reads the OpenRouter model list, Pi first refreshes its model catalog, a
 [Pi, Muse, and ACP registry setup](#pi-muse-and-acp-registry-setup). It also asks `openrouter.ai`,
 with the key, for the models that the key can use. To show which models have a faster speed, it
 reads OpenRouter's public list of zero-data-retention endpoints at most once an hour, with no key
-and no user data. When you choose Fast or Ultrafast for an OpenRouter agent, its requests ask
+and no user data. To leave out models that can only call tools and never write text, it reads
+OpenRouter's public model list at most once an hour, with no key and no user data. When you choose Fast or Ultrafast for an OpenRouter agent, its requests ask
 OpenRouter for that speed, which costs more per token. To show the key limit, the spend of this
 month and the balance in Usage, OpenBot also sends the key to `openrouter.ai/api/v1/key` and
 `openrouter.ai/api/v1/credits`. These requests contain no conversation, file, or model data. On a server,

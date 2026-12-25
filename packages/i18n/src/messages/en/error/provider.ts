@@ -851,6 +851,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.piWorkspaceOnlyBlocked":
     "Pi stopped because Workspace only blocks a file that it uses. Try Full access.",
   "error.provider.piThreadStopped": "Pi stopped unexpectedly before it finished this turn. Send a message to continue.",
+  "error.provider.piSummaryRefused":
+    "The model could not summarize this chat, so the chat did not change. Choose another model in Agent settings, or start a new chat.",
   "error.provider.piModelInvalid": "Select a Pi model that includes its provider.",
   "error.provider.piNetwork":
     "OpenBot could not connect to the model provider. Check the network connection of the computer that runs OpenBot, then try again.\n{detail}",

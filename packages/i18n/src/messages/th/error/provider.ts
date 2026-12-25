@@ -778,6 +778,7 @@ export const messages = {
   "error.provider.piExtensionFailed": "Pi หยุดเพราะโหลดส่วนขยายไม่ได้ นำออกหรืออัปเดตส่วนขยายนี้ แล้วลองอีกครั้ง {detail}",
   "error.provider.piWorkspaceOnlyBlocked": "Pi หยุดเพราะโหมด “เฉพาะเวิร์กสเปซ” บล็อกไฟล์ที่ใช้ ลองใช้ “เข้าถึงเต็มรูปแบบ”",
   "error.provider.piThreadStopped": "Pi หยุดโดยไม่คาดคิดก่อนทำรอบนี้เสร็จ ส่งข้อความเพื่อดำเนินการต่อ",
+  "error.provider.piSummaryRefused": "โมเดลสรุปแชทนี้ไม่ได้ แชทจึงไม่เปลี่ยนแปลง เลือกโมเดลอื่นในการตั้งค่าเอเจนต์ หรือเริ่มแชทใหม่",
   "error.provider.piModelInvalid": "เลือกโมเดล Pi ที่ระบุผู้ให้บริการ",
   "error.provider.piNetwork":
     "OpenBot ไม่สามารถเชื่อมต่อผู้ให้บริการโมเดลได้ ตรวจสอบการเชื่อมต่อเครือข่ายของคอมพิวเตอร์ที่รัน OpenBot แล้วลองอีกครั้ง\n{detail}",

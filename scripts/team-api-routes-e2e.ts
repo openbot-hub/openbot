@@ -1167,6 +1167,7 @@ import {
 import { createAgentSkillLimitPreferenceStore } from "../src/main/agent-skill-limit-preference-store";
 import { createNewAgentSkillsStore } from "../src/main/new-agent-skills-store";
 import { MemoryReviewPreferenceStore } from "../src/main/memory-review-preference-store";
+import { openRouterToolOnlyModels } from "../src/backend/openrouter-tool-only-models";
 import { ModelReleaseCatalog, ModelVisibility } from "../src/main/model-visibility";
 import { NearOperationError } from "../src/main/near-wallet-effects";
 import { NearMemberSigning } from "../src/main/near-wallet-service";
@@ -1465,6 +1466,18 @@ function startDisk(volumes: Json | undefined): boolean {
   const root = parse(realpathSync(homedir())).root;
   return list(volumes).some((volume) => field(volume, "path") === root);
 }
+
+const OPENROUTER_MODEL_LIST_URL = `data:application/json,${encodeURIComponent(
+  JSON.stringify({
+    data: [
+      { id: "scaledown/toolcall-fast", supported_parameters: ["max_tokens", "tool_choice", "tools"] },
+      { id: "scaledown/toolcall:free", supported_parameters: ["tool_choice", "tools"] },
+      { id: "scaledown/summarize", supported_parameters: ["max_tokens"] },
+      { id: "deepseek/deepseek-v4.1-flash", supported_parameters: ["max_tokens", "temperature", "tool_choice", "tools"] },
+      { id: "fake/unknown", supported_parameters: [] },
+    ],
+  }),
+)}`;
 
 const FAST_MODE_MODELS: AgentModelOption[] = [
   {
@@ -4869,6 +4882,7 @@ try {
         listAgents: () => agents,
         customEndpoints: () => [],
         modelsChanged: () => {},
+        openRouterToolOnlyModels: openRouterToolOnlyModels(OPENROUTER_MODEL_LIST_URL),
       }),
       customAgents: {
         list: () => Effect.succeed(customAgentList),
@@ -11313,6 +11327,73 @@ try {
       "after a reset no model is kept",
       reset.status === 200 && none.status === 200 && isDeepStrictEqual(none.body, { models: [] }),
       [summary(reset), summary(none)],
+    );
+  }
+
+  {
+    const currentClient = {
+      protocol: TEAM_PROTOCOL_V10,
+      capabilities: [
+        AGENT_HIDDEN_CAPABILITY,
+        TEAM_QUEUE_EDIT_CAPABILITY,
+        PROVIDERS_V8_CAPABILITY,
+        MODEL_VISIBILITY_CAPABILITY,
+      ],
+    };
+    const ada = agents.find((item) => item.id === "agent-ada");
+    assert.ok(ada, "agent-ada is missing.");
+    const backups = ada.backupModels;
+    const openRouterModels = [
+      "scaledown/toolcall-fast",
+      "scaledown/toolcall:free",
+      "scaledown/summarize",
+      "deepseek/deepseek-v4.1-flash",
+      "fake/unknown",
+    ].map(
+      (id): AgentModelOption => ({
+        provider: "openrouter",
+        id,
+        name: id,
+        description: "",
+        defaultReasoningEffort: "medium",
+        supportedReasoningEfforts: ["medium"],
+      }),
+    );
+    const firstOpenRouterModel = FAST_MODE_MODELS.length;
+    FAST_MODE_MODELS.push(...openRouterModels);
+    const openRouterIds = async () => {
+      const response = await call("GET", TEAM_API_ROUTES.agents.models, { token: bobToken, ...currentClient });
+      return list(response.body)
+        .filter((model) => field(model, "provider") === "openrouter")
+        .map((model) => field(model, "id"));
+    };
+    const unused = await openRouterIds();
+    ada.backupModels = { automatic: true, order: [{ provider: "openrouter", model: "scaledown/toolcall:free" }] };
+    const inUse = await openRouterIds();
+    const saved = await call("POST", MODEL_VISIBILITY_ROUTES.update, {
+      token: adaToken,
+      json: { provider: "openrouter", shown: inUse },
+      ...currentClient,
+    });
+    FAST_MODE_MODELS.splice(firstOpenRouterModel);
+    if (backups) ada.backupModels = backups;
+    else delete ada.backupModels;
+    const textModels = ["scaledown/summarize", "deepseek/deepseek-v4.1-flash", "fake/unknown"];
+    const withModelInUse = ["scaledown/toolcall:free", ...textModels];
+    check(
+      "the model list leaves out OpenRouter models that only call tools, except one that an agent uses",
+      isDeepStrictEqual(unused, textModels) && isDeepStrictEqual(inUse, withModelInUse),
+      [unused, inUse],
+    );
+    check(
+      "a save of the shown models does not turn off a model that only calls tools",
+      saved.status === 200 &&
+        field(saved.body, "changed") === false &&
+        isDeepStrictEqual(
+          list(field(saved.body, "models")).map((model) => field(model, "id")),
+          withModelInUse,
+        ),
+      summary(saved),
     );
   }
 

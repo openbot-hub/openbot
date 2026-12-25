@@ -832,6 +832,8 @@ export const messages = {
     "توقف Pi لأنه لم يتمكن من تحميل إضافة. أزل هذه الإضافة أو حدّثها، ثم حاول مرة أخرى. {detail}",
   "error.provider.piWorkspaceOnlyBlocked": "توقف Pi لأن وضع «مساحة العمل فقط» يحظر ملفًا يستخدمه. جرّب «الوصول الكامل».",
   "error.provider.piThreadStopped": "توقف Pi بشكل غير متوقع قبل أن ينهي هذا الدور. أرسل رسالة للمتابعة.",
+  "error.provider.piSummaryRefused":
+    "لم يتمكن النموذج من تلخيص هذه الدردشة، لذا لم تتغير الدردشة. اختر نموذجًا آخر في إعدادات الوكيل، أو ابدأ دردشة جديدة.",
   "error.provider.piModelInvalid": "اختر نموذج Pi يتضمن مزوّده.",
   "error.provider.piNetwork":
     "تعذّر على OpenBot الاتصال بمزوّد النموذج. تحقق من اتصال الشبكة للحاسوب الذي يشغّل OpenBot، ثم أعد المحاولة.\n{detail}",

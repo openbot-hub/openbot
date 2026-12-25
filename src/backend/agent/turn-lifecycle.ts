@@ -722,6 +722,7 @@ interface RunningTurn {
   workedAfterNote: boolean;
   narrationStepKnown: boolean;
   narrationOpenTools: ReadonlySet<string>;
+  narrationLaterTools: Set<string>;
   openTools: Set<string>;
   openMcpTools: Map<string, string>;
   failureReports: Set<string>;
@@ -3294,6 +3295,7 @@ export class TurnLifecycle {
           workedAfterNote: false,
           narrationStepKnown: false,
           narrationOpenTools: new Set(),
+          narrationLaterTools: new Set(),
           openTools: new Set(),
           openMcpTools: new Map(),
           failureReports: new Set(),
@@ -3428,10 +3430,11 @@ export class TurnLifecycle {
             running.workedAfterNote = false;
             running.narrationStepKnown = false;
             running.narrationOpenTools = new Set(running.openTools);
+            running.narrationLaterTools.clear();
           }
         } else if (running && isRepeatedWork(item)) {
           const completed = notification.method === "item/completed";
-          if (!keepsNarration(item, completed)) running.narration = null;
+          if (!keepsNarration(item, completed) && !waitsForStepEnd(running, item, completed)) running.narration = null;
           if (!(itemId !== null && running.narrationOpenTools.has(itemId)) && !keepsChannelNote(item, completed))
             running.workedAfterNote = true;
         }
@@ -3555,6 +3558,8 @@ export class TurnLifecycle {
           this.#quietStops.add(turnId);
           this.#openBotStops.set(turnId, "quiet");
         }
+        const ending = this.#runningTurns.get(turnId);
+        if (ending && ending.narrationLaterTools.size > 0) ending.narration = null;
         const rejected =
           reported === "completed" &&
           turn?.handledCommand !== true &&
@@ -7157,7 +7162,8 @@ export class TurnLifecycle {
       failure: string | null;
     },
   ): void {
-    const { completed, toolProgress, failure } = step;
+    const { toolProgress, failure } = step;
+    const completed = step.completed && getString(item, "status") !== "interrupted";
     if (!isString(item.id)) return;
     if (isToolItem(item)) {
       if (item.type === "dynamicToolCall" && openBotTool(item) === "wait_for_command") return;
@@ -7534,6 +7540,17 @@ const NARRATION_KEEPING_TOOLS = new Set([
   "history_search",
   "react_to_user_message",
 ]);
+
+function waitsForStepEnd(running: RunningTurn, item: DynamicRecord, completed: boolean): boolean {
+  const step = toThreadItem(item);
+  if (step === null || step.id === undefined || !isToolItem(step)) return false;
+  if (!completed) {
+    running.narrationLaterTools.add(step.id);
+    return true;
+  }
+  running.narrationLaterTools.delete(step.id);
+  return getString(step, "status") === "interrupted";
+}
 
 const CHANNEL_NOTE_KEEPING_TOOLS = new Set([
   ...NARRATION_KEEPING_TOOLS,

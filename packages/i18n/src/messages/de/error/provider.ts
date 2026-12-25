@@ -899,6 +899,8 @@ export const messages = {
     "Pi wurde beendet, weil „Nur Arbeitsbereich“ eine benötigte Datei blockiert. Versuche „Voller Zugriff“.",
   "error.provider.piThreadStopped":
     "Pi wurde unerwartet beendet, bevor dieser Durchgang fertig war. Sende eine Nachricht, um fortzufahren.",
+  "error.provider.piSummaryRefused":
+    "Das Modell konnte diesen Chat nicht zusammenfassen, daher hat sich der Chat nicht geändert. Wähle in den Agenteneinstellungen ein anderes Modell oder starte einen neuen Chat.",
   "error.provider.piModelInvalid": "Wähle ein Pi-Modell, das seinen Anbieter enthält.",
   "error.provider.piNetwork":
     "OpenBot konnte keine Verbindung zum Modellanbieter herstellen. Prüfe die Netzwerkverbindung des Computers, auf dem OpenBot läuft, und versuche es erneut.\n{detail}",

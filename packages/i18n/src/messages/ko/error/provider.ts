@@ -864,6 +864,8 @@ export const messages = {
     "'워크스페이스만'이 Pi가 사용하는 파일을 막아 Pi가 중지되었어요. '전체 접근'을 사용해 보세요.",
   "error.provider.piThreadStopped":
     "Pi가 이 턴을 마치기 전에 예기치 않게 중지되었습니다. 계속하려면 메시지를 보내세요.",
+  "error.provider.piSummaryRefused":
+    "모델이 이 채팅을 요약하지 못해서 채팅은 바뀌지 않았어요. 에이전트 설정에서 다른 모델을 선택하거나 새 채팅을 시작해 주세요.",
   "error.provider.piModelInvalid": "제공자가 포함된 Pi 모델을 선택하세요.",
   "error.provider.piNetwork":
     "OpenBot이 모델 제공자에 연결할 수 없었어요. OpenBot을 실행하는 컴퓨터의 네트워크 연결을 확인한 후 다시 시도해 주세요.\n{detail}",
