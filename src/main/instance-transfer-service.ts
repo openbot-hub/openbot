@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
-import { type AgentProviderId, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
+import { type AgentProviderId, agentProviderName, MANAGED_SKILL_FOLDERS } from "@openbot/contracts/agent-providers";
 import { AVATAR_IMAGE_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_IMPORT_LIMITS,
@@ -117,7 +117,12 @@ import {
   writeImportedFilesEffect,
   writeTreeEffect,
 } from "./agent-archive";
-import type { AgentImportSkills, ChannelActor } from "./agent-import-service";
+import {
+  type AgentImportSkills,
+  type ChannelActor,
+  installedRevisionOf,
+  withdrawUnusedSkills,
+} from "./agent-import-service";
 import { validTimezone } from "./agent-marketplace-service";
 import { type ArchiveOperationError, archiveCall, archiveFailure, archiveSync } from "./archive-effects";
 import { FREE_SPACE_MARGIN_BYTES, InstanceTransferChunks } from "./instance-transfer-chunks";
@@ -175,8 +180,9 @@ import {
   readPackFolders,
   type SkillMarketplaceFailure,
 } from "./skill-marketplace-service";
-import { isUnsafeArchivePath, normalizedFiles, MAX_BYTES as SKILL_MAX_BYTES } from "./skill-package";
+import { isUnsafeArchivePath, normalizedFiles, MAX_BYTES as SKILL_MAX_BYTES, sameSkillFiles } from "./skill-package";
 import {
+  fullDiskError,
   type TransferZipEntry,
   TransferZipWriter,
   transferFileLabel,
@@ -247,8 +253,9 @@ interface InstanceTransferAgents extends TransferPreferenceAgents, TransferHisto
   restoreMemorySelection(agentId: string, selections: readonly Omit<AgentMemorySelection, "revision">[]): void;
   resolveAvatar(agentId: string): { path: string; mimeType: AvatarImageInput["mimeType"] } | null;
   listModels(): Array<Pick<AgentModelOption, "provider" | "id">>;
+  modelListPending(provider: AgentProviderId): boolean;
   createAgentProfile(
-    input: Omit<CreateAgentInput, "initialMessage"> & { title?: string },
+    input: Omit<CreateAgentInput, "initialMessage"> & { title?: string; keepUnlistedModel?: boolean },
   ): Effect.Effect<AgentSummary, unknown>;
   updateAgent(input: UpdateAgentInput): Effect.Effect<AgentSummary, unknown>;
   setMarketplaceSource(agentId: string, source: NonNullable<AgentSummary["marketplaceSource"]>): AgentSummary;
@@ -307,6 +314,7 @@ interface InstanceTransferSkills extends AgentImportSkills {
     agentId: string;
     entry: CatalogSkillEntry;
     files: Record<string, Uint8Array>;
+    executable: ReadonlySet<string>;
   }): Effect.Effect<void, SkillMarketplaceFailure>;
 }
 
@@ -513,7 +521,12 @@ export class InstanceTransferService {
         skills.push(folder);
         for (const file of skill.files) {
           bytes += file.size;
-          entries.push({ name: `${folder}/${file.name}`, describe: file.describe, path: file.path });
+          entries.push({
+            name: `${folder}/${file.name}`,
+            describe: file.describe,
+            path: file.path,
+            executable: file.executable,
+          });
         }
       }
 
@@ -639,14 +652,14 @@ export class InstanceTransferService {
     });
     for (const channelId of channelPort.store.listedIds()) {
       const channel = channelPort.store.get(channelId);
-      if (channelPort.store.threadIds(channelId).length > 0)
-        warnings.push(sourceText("error.import.transferChannelThreadsLeftOut", { name: channel.name }));
       const members = channel.members.flatMap((member) => keys.get(member.agentId) ?? []);
       if (members.length === 0) continue;
       if (channels.length === TRANSFER_CHANNELS) {
         warnings.push(sourceText("error.import.transferChannelLimit", { limit: TRANSFER_CHANNELS }));
         break;
       }
+      if (channelPort.store.threadIds(channelId).length > 0)
+        warnings.push(sourceText("error.import.transferChannelThreadsLeftOut", { name: channel.name }));
       if (channel.instructions.length > INPUT_LIMITS.agentDescription)
         warnings.push(
           sourceText("error.import.transferChannelInstructionsCut", {
@@ -752,7 +765,7 @@ export class InstanceTransferService {
             saved: true,
             fileName: basename(path),
             warnings:
-              gone > 0 ? [...warnings, sourceText("error.import.transferFilesGone", { number: gone })] : warnings,
+              gone > 0 ? [...warnings, sourceText("error.import.transferFilesGone", { count: gone })] : warnings,
           })),
         ),
     };
@@ -1031,7 +1044,7 @@ export class InstanceTransferService {
           if (same) {
             const currentBytes = yield* port.bundle(same.id, same.version).pipe(Effect.mapError(archiveFailure));
             const currentFiles = yield* archiveSync(() => normalizedFiles(currentBytes));
-            if (!sameFiles(files, currentFiles))
+            if (!sameSkillFiles(files, currentFiles))
               warnings.push(
                 sourceText("error.import.transferSettingSkipped", {
                   name,
@@ -1207,7 +1220,7 @@ export class InstanceTransferService {
         INSTANCE_TRANSFER_MANIFEST
       ] ?? new Uint8Array();
     const { manifest, warnings } = yield* archiveSync(() => decodeTransferManifest(manifestBytes));
-    if (archive.skipped) warnings.push(sourceText("error.import.foldersSkipped", { number: archive.skipped }));
+    if (archive.skipped) warnings.push(sourceText("error.import.foldersSkipped", { count: archive.skipped }));
     const agents = manifest.agents.filter((agent) => {
       const missing = agent.skills.find((skill) => !entries.has(`${skill}/SKILL.md`));
       if (missing) warnings.push(sourceText("error.import.skillFolderMissing", { name: agent.name, skill: missing }));
@@ -1638,7 +1651,7 @@ export class InstanceTransferService {
           }
         }),
       );
-    if (kept > 0) warnings.push(sourceText("error.import.transferSharedKept", { number: kept }));
+    if (kept > 0) warnings.push(sourceText("error.import.transferSharedKept", { count: kept }));
   });
 
   readonly #readWebhookRoutines = Effect.fn("InstanceTransfer.readWebhookRoutines")(function* (
@@ -1934,25 +1947,43 @@ export class InstanceTransferService {
     );
     const skills: Array<{
       files: Array<readonly [string, Uint8Array]>;
+      executable: ReadonlySet<string>;
       slug: string;
       folder: string;
       catalog: CatalogSkillEntry | undefined;
     }> = [];
-    for (const path of source.skills)
+    for (const path of source.skills) {
+      const files = under(path);
       skills.push({
-        ...(yield* readSkillEffect(archive, under(path))),
+        ...(yield* readSkillEffect(archive, files)),
+        executable: new Set(files.flatMap(([name, entry]) => (entry.executable ? [name] : []))),
         folder: path.slice(path.lastIndexOf("/") + 1),
         catalog: catalogSkills.get(path),
       });
+    }
     const catalogFolders = new Set(
       skills.flatMap(({ catalog }) => (catalog ? [catalog.slug, ...(catalog.folders ?? [])] : [])),
     );
     const isCatalogNamesake = (skill: (typeof skills)[number]) => !skill.catalog && catalogFolders.has(skill.slug);
-    const model = this.options.agents
+    const providerOff = this.options.settings.providersOff().includes(source.provider);
+    const modelListed = this.options.agents
       .listModels()
-      .find((option) => option.provider === source.provider && option.id === source.model);
-    const useModel = model !== undefined && !this.options.settings.providersOff().includes(source.provider);
-    if (!useModel)
+      .some((option) => option.provider === source.provider && option.id === source.model);
+    const waitsForProvider =
+      !modelListed &&
+      !providerOff &&
+      source.provider !== "acp" &&
+      this.options.agents.modelListPending(source.provider);
+    const useModel = waitsForProvider || (modelListed && !providerOff);
+    if (waitsForProvider)
+      warnings.push(
+        sourceText("error.import.transferModelWaits", {
+          name: source.name,
+          model: source.model,
+          provider: agentProviderName(source.provider),
+        }),
+      );
+    else if (!useModel)
       warnings.push(sourceText("error.import.transferModelMissing", { name: source.name, model: source.model }));
 
     const published: Array<{ id: string; revision: number }> = [];
@@ -1969,6 +2000,7 @@ export class InstanceTransferService {
           ...(useModel
             ? { provider: source.provider, model: source.model, reasoningEffort: source.reasoningEffort }
             : {}),
+          ...(waitsForProvider ? { keepUnlistedModel: true } : {}),
         })
         .pipe(Effect.mapError(failure)),
       (created) =>
@@ -1993,34 +2025,40 @@ export class InstanceTransferService {
                   agentId: agent.id,
                   entry: skill.catalog,
                   files: Object.fromEntries(skill.files),
+                  executable: skill.executable,
                 })
                 .pipe(Effect.mapError(failure), Effect.uninterruptible);
               continue;
             }
-            const current = (yield* library.list().pipe(Effect.mapError(failure))).find(
-              (candidate) => candidate.slug === skill.slug,
-            );
             const folder = `${SKILL_STAGING}/${skill.slug}`;
             const target = join(agent.workspacePath, ...folder.split("/"));
             yield* Effect.acquireUseRelease(
               Effect.succeed(target),
               () =>
                 Effect.gen({ self: this }, function* () {
-                  yield* writeTreeEffect(target, skill.files);
-                  const revision = yield* (
-                    current
-                      ? library.revise(agent.id, current.id, current.version, folder)
-                      : library.create(agent.id, folder)
-                  ).pipe(Effect.mapError(failure), Effect.uninterruptible);
-                  published.push({ id: revision.id, revision: revision.version });
+                  yield* writeTreeEffect(target, skill.files, skill.executable);
+                  const imported = yield* library
+                    .importSkill(agent.id, folder, {
+                      installedRevision: installedRevisionOf(this.options.skills, agent.id),
+                    })
+                    .pipe(Effect.mapError(failure), Effect.uninterruptible);
+                  if (imported.published) published.push({ id: imported.skill.id, revision: imported.skill.version });
                   yield* this.options.skills
                     .installLocal({
                       agentId: agent.id,
-                      skillId: revision.id,
-                      revision: revision.version,
+                      skillId: imported.skill.id,
+                      revision: imported.skill.version,
                       pastLimit: true,
                     })
                     .pipe(Effect.mapError(failure), Effect.uninterruptible);
+                  if (imported.renamedFrom)
+                    warnings.push(
+                      sourceText("error.import.skillRenamed", {
+                        name: source.name,
+                        skill: imported.renamedFrom,
+                        renamed: imported.skill.name,
+                      }),
+                    );
                 }),
               () => archiveCall(() => rm(target, { recursive: true, force: true })),
             );
@@ -2040,7 +2078,7 @@ export class InstanceTransferService {
               );
               continue;
             }
-            for (const target of targets) yield* writeTreeEffect(target, skill.files);
+            for (const target of targets) yield* writeTreeEffect(target, skill.files, skill.executable);
           }
 
           const routinesOff = hiddenAgentWasStopped(source.preferences);
@@ -2169,8 +2207,11 @@ export class InstanceTransferService {
           ? Effect.void
           : Effect.gen({ self: this }, function* () {
               yield* this.options.agents.deleteAgent(agent.id).pipe(Effect.ignore);
-              for (const skill of published.reverse())
-                yield* this.options.skills.library().withdraw(skill.id, skill.revision).pipe(Effect.ignore);
+              yield* withdrawUnusedSkills(
+                this.options.skills,
+                this.options.agents.listAgents().map((item) => item.id),
+                published,
+              );
             }).pipe(Effect.orDie),
     );
   });
@@ -2486,7 +2527,7 @@ const writeZipEffect = Effect.fn("InstanceTransfer.writeZip")(function* (
   const limitBytes = limits.bytes?.limit ?? Number.POSITIVE_INFINITY;
   const { freeBytes } = yield* diskSpace(dirname(path));
   const spaceBytes = freeBytes === null ? Number.POSITIVE_INFINITY : Math.max(0, freeBytes - FREE_SPACE_MARGIN_BYTES);
-  const refusal = spaceBytes < limitBytes ? sourceText("error.import.transferNoSpace") : limits.expandedTooLarge;
+  const refusal = spaceBytes < limitBytes ? sourceText("error.import.transferDiskFull") : limits.expandedTooLarge;
   return yield* archiveCall(async () => {
     let gone = 0;
     const handle = await open(part, "w");
@@ -2499,7 +2540,10 @@ const writeZipEffect = Effect.fn("InstanceTransfer.writeZip")(function* (
     }
     await rename(part, path);
     return gone;
-  }).pipe(Effect.tapError(() => archiveCall(() => rm(part, { force: true })).pipe(Effect.ignore)));
+  }).pipe(
+    Effect.mapError((error) => archiveFailure(fullDiskError(error.cause) ?? error)),
+    Effect.tapError(() => archiveCall(() => rm(part, { force: true })).pipe(Effect.ignore)),
+  );
 });
 
 function afterImport(effect: Effect.Effect<unknown, unknown>, skipped: () => void): Effect.Effect<void> {
@@ -2540,15 +2584,6 @@ function transferBrowser(browser: ChannelBrowser, map: (id: string) => string | 
   if (browser.kind !== "member") return browser;
   const agentId = map(browser.agentId);
   return agentId ? { kind: "member", agentId } : { kind: "none" };
-}
-
-function sameFiles(a: Record<string, Uint8Array>, b: Record<string, Uint8Array>): boolean {
-  const names = Object.keys(a);
-  if (names.length !== Object.keys(b).length) return false;
-  return names.every((name) => {
-    const other = b[name];
-    return other !== undefined && Buffer.from(a[name] ?? []).equals(Buffer.from(other));
-  });
 }
 
 function decodeMemberPreferences(value: unknown): MemberPreferences<string> | null {

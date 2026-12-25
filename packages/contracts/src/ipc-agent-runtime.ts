@@ -177,6 +177,15 @@ export interface AgentContextState {
   } | null;
 }
 
+export function contextWindowAssumed(
+  usage: Pick<NonNullable<AgentContextState["usage"]>, "autoCompactAt"> & {
+    nativeManaged?: boolean | undefined;
+    estimated?: boolean | undefined;
+  },
+): boolean {
+  return usage.estimated === true && usage.autoCompactAt === null && !usage.nativeManaged;
+}
+
 function isContextCount(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
@@ -243,6 +252,7 @@ export interface AgentRuntimeSnapshot {
   failedModels?: AgentModelChoice[];
   agentFailedModels?: AgentFailedModel[];
   agentsWithPoolRoom?: string[];
+  agentsWaitingForBackup?: string[];
   subagentTurns?: Array<{ agentId: string; turnId: string }>;
   backgroundWork?: Array<{ agentId: string; taskId: string | null; since: number }>;
   planSteps?: AgentRuntimePlanStep[];
@@ -352,6 +362,10 @@ export function isAgentRuntimeSnapshot(value: unknown): value is AgentRuntimeSna
       (Array.isArray(value.agentsWithPoolRoom) &&
         value.agentsWithPoolRoom.length <= INPUT_LIMITS.hostAgents &&
         value.agentsWithPoolRoom.every(isIdentifier))) &&
+    (value.agentsWaitingForBackup === undefined ||
+      (Array.isArray(value.agentsWaitingForBackup) &&
+        value.agentsWaitingForBackup.length <= INPUT_LIMITS.hostAgents &&
+        value.agentsWaitingForBackup.every(isIdentifier))) &&
     (value.subagentTurns === undefined ||
       (Array.isArray(value.subagentTurns) &&
         value.subagentTurns.length <= INPUT_LIMITS.hostAgents &&

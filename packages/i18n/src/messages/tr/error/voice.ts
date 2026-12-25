@@ -39,7 +39,8 @@ export const messages = {
   "error.voice.speech.failed": "OpenBot yanıtı sesli okuyamadı.",
   "error.voice.speech.providerRefused": "{provider} sesi oluşturmayı reddetti: {reason}",
   "error.voice.recordingNotKept": "OpenBot ses kaydını saklayamadı.",
-  "error.voice.live.timedOut": "Codex canlı ses zamanında başlamadı. Tekrar dene.",
+  "error.voice.live.timedOut":
+    "Codex canlı ses zamanında başlamadı. İnternet bağlantısını kontrol edip tekrar deneyin veya sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
   "error.voice.live.failed": "Canlı ses durdu: {reason}",
   "error.voice.live.disconnected": "Canlı ses bağlantısı kesildi.",
   "error.voice.live.connectionLost": "Canlı ses bağlantısı koptu. Yeniden başlatmak için mikrofonun sesini açın.",
@@ -53,6 +54,10 @@ export const messages = {
   "error.voice.live.unavailable": "OpenAI canlı sesi başlatamadı. Sorun OpenAI tarafında. Daha sonra yeniden deneyin.",
   "error.voice.live.refused":
     "OpenAI canlı sesi başlatmayı reddetti. Daha sonra yeniden deneyin veya sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
+  "error.voice.live.signInRefused":
+    "Canlı ses, Codex girişini kabul etmedi. Codex'e yeniden giriş yapın ve ChatGPT planının sesi içerdiğini kontrol edin veya sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
+  "error.voice.live.limited":
+    "Canlı ses bir sınıra ulaştı. Daha sonra yeniden deneyin veya sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
   "error.voice.live.off": "Codex canlı ses kapalı. Ayarlar → Ses bölümünden açın.",
   "error.voice.geminiLive.off": "Gemini canlı ses kapalı. Ayarlar → Ses bölümünden açın.",
   "error.voice.geminiLive.serverKeyRequired":

@@ -12,6 +12,7 @@ import type {
 import {
   CONVERSATION_PLAN_ITEM_TYPE,
   CONVERSATION_SUBAGENTS_ITEM_TYPE,
+  isAgentAnswer,
   MESSAGING_LIMITS,
   NO_ANSWER_NOTICE_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
@@ -43,6 +44,7 @@ import {
   type MessageTarget,
   type MessagingPlace,
   type PostChange,
+  WhatsAppMissedTags,
   WhatsAppPostNeedsConfirmation,
   WhatsAppSentIds,
 } from "./messaging-types";
@@ -197,6 +199,11 @@ export interface MessagingOutbound {
     connectionId: string,
     send: MessagingSlackSend,
   ): Effect.Effect<{ posted: true } | { failure: Exclude<MessagingPostFailure, "gone"> }>;
+  slackFiles(
+    connectionId: string,
+    files: readonly MessagingTriggerFile[],
+    reserved: MessagingFileBudget,
+  ): Effect.Effect<MessagingTriggerFiles | "stopped", never, Scope.Scope>;
   changePost(
     connectionId: string,
     placeId: string,
@@ -227,6 +234,21 @@ export type MessagingSlackSend =
   | { action: "reply"; channelId: string; threadId: string; text: string }
   | { action: "post"; channelId: string; text: string }
   | { action: "react"; channelId: string; messageId: string; emoji: string };
+
+export interface MessagingTriggerFile {
+  id: string;
+  name: string;
+}
+
+export interface MessagingFileBudget {
+  files: number;
+  bytes: number;
+}
+
+export interface MessagingTriggerFiles {
+  paths: string[];
+  missing: string[];
+}
 
 export interface MessagingSlackMention {
   connectionId: string;
@@ -288,8 +310,11 @@ const AUTHOR_QUEUE_LIMIT = 2;
 const EMPTY_MESSAGE_TEXT = "(The message has no text.)";
 const CONTEXT_TIMEOUT_MS = 5_000;
 const HISTORY_TIMEOUT_MS = 15_000;
+const OUTBOUND_START_WAIT_MS = 60_000;
 const FILES_TIMEOUT_MS = 120_000;
 const FILES_NO_ANSWER = "The files did not arrive in time. Try again in a few minutes.";
+const MISSED_TAGS_REASON =
+  "The message was posted, but these parts of it are plain text and notified nobody: for each one, OpenBot did not find exactly one member of the group. Do not post the message again only because of this. When one of them was meant to tag a person, tell the user that this person was not notified, and check the number with them. A tag is @ and the full number with its country code, digits only, with no +.";
 const HISTORY_NO_ANSWER = "The platform did not answer, or it limits reads now. Try again in a minute.";
 const POST_CHANGE_NO_ANSWER =
   "Discord did not answer in time. The change can be applied already: check the post before you try again.";
@@ -376,6 +401,7 @@ export class MessagingThreads {
       ) => Effect.Effect<MessagingHistory | null, MessagingOperationFailed>)
     | null = null;
   #outbound: MessagingOutbound | null = null;
+  readonly #outboundWaiters: ((outbound: MessagingOutbound) => void)[] = [];
   #mentionHandler: ((mention: MessagingDiscordMention) => Effect.Effect<MessagingMentionResult>) | null = null;
   #telegramMentionHandler: ((mention: MessagingTelegramMention) => Effect.Effect<MessagingMentionResult>) | null = null;
   #slackMentionHandler: ((mention: MessagingSlackMention) => Effect.Effect<MessagingMentionResult>) | null = null;
@@ -428,6 +454,18 @@ export class MessagingThreads {
 
   setOutbound(outbound: MessagingOutbound | null): void {
     this.#outbound = outbound;
+    if (outbound) for (const started of this.#outboundWaiters.splice(0)) started(outbound);
+  }
+
+  #nextOutbound(): Effect.Effect<MessagingOutbound | null> {
+    return Effect.callback<MessagingOutbound>((resume) => {
+      const started = (outbound: MessagingOutbound) => resume(Effect.succeed(outbound));
+      this.#outboundWaiters.push(started);
+      return Effect.sync(() => {
+        const index = this.#outboundWaiters.indexOf(started);
+        if (index >= 0) this.#outboundWaiters.splice(index, 1);
+      });
+    }).pipe(Effect.timeoutOrElse({ duration: OUTBOUND_START_WAIT_MS, orElse: () => Effect.succeed(null) }));
   }
 
   keysUnreadable(connectionId: string): boolean {
@@ -504,6 +542,23 @@ export class MessagingThreads {
     return yield* outbound.slack(connectionId, send);
   });
 
+  readonly slackFiles = Effect.fn("MessagingThreads.slackFiles")(function* (
+    this: MessagingThreads,
+    connectionId: string,
+    files: readonly MessagingTriggerFile[],
+    reserved: MessagingFileBudget,
+  ): Effect.fn.Return<MessagingTriggerFiles, never, Scope.Scope> {
+    const record = this.store.connection(connectionId);
+    let outbound =
+      record?.enabled && record.platform === "slack" ? (this.#outbound ?? (yield* this.#nextOutbound())) : null;
+    while (outbound) {
+      const fetched = yield* outbound.slackFiles(connectionId, files, reserved);
+      if (fetched !== "stopped") return fetched;
+      outbound = yield* this.#nextOutbound();
+    }
+    return { paths: [], missing: files.map((file) => `${file.name} (Slack is not connected now)`) };
+  });
+
   readonly outboundTool = Effect.fn("MessagingThreads.outboundTool")(function* (
     this: MessagingThreads,
     agentId: string,
@@ -567,6 +622,7 @@ export class MessagingThreads {
       return historyResult(read.history, "channel");
     }
     const sentIds: string[] = [];
+    const missedTags = new Set<string>();
     const answer =
       call.tool === "messaging_list_places"
         ? yield* outbound.places(record.connectionId).pipe(
@@ -584,6 +640,7 @@ export class MessagingThreads {
             .pipe(
               Effect.provideService(WhatsAppPostNeedsConfirmation, true),
               Effect.provideService(WhatsAppSentIds, sentIds),
+              Effect.provideService(WhatsAppMissedTags, missedTags),
             );
     const ping = "ping" in answer ? answer.ping : undefined;
     const messageId = "posted" in answer ? answer.messageId : undefined;
@@ -602,12 +659,15 @@ export class MessagingThreads {
       );
     if ("error" in answer) return openBotToolFailure(answer.error);
     if (call.tool === "messaging_post" && "posted" in answer)
-      this.#turnOrigins
-        .get(turn.turnId)
-        ?.posts.push({ connectionId: record.connectionId, platformChannelId: call.place });
-    if (!("posted" in answer) || !answer.ping) return openBotToolResult(answer);
+      this.#turnOrigins.get(turn.turnId)?.posts.push({
+        connectionId: record.connectionId,
+        platformChannelId: answer.ping?.platformChannelId ?? call.place,
+      });
+    if (!("posted" in answer)) return openBotToolResult(answer);
     const { ping: _sentPing, ...result } = answer;
-    return openBotToolResult(result);
+    return openBotToolResult(
+      missedTags.size ? { ...result, notNotified: [...missedTags], notNotifiedReason: MISSED_TAGS_REASON } : result,
+    );
   });
 
   #postChangeAskers(
@@ -1185,7 +1245,7 @@ export class MessagingThreads {
     }
     const answer =
       status === "completed" && turnId
-        ? ([...this.#turnMessages(link, turnId)].reverse().find(isAnswer)?.text ?? null)
+        ? ([...this.#turnMessages(link, turnId)].reverse().find(isAgentAnswer)?.text ?? null)
         : null;
     this.#publish({
       type: "finished",
@@ -1292,7 +1352,7 @@ export class MessagingThreads {
     quiet: boolean,
   ): Effect.fn.Return<void, MessagingThreadFailed> {
     const messages = yield* threadsStep(() => this.#turnMessages(link, turnId));
-    const answer = [...messages].reverse().find(isAnswer)?.text ?? null;
+    const answer = [...messages].reverse().find(isAgentAnswer)?.text ?? null;
     const files: MessagingAnswerFile[] = [];
     for (const message of messages) {
       if (message.author === "user") continue;

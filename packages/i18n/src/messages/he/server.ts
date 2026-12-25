@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "היכן האפליקציה פועלת",
+  "server.mcp.placeLocal": "במחשב של השרת הזה",
+  "server.mcp.placeLocalHint": "משתמש בכתובת מקומית. מחשבים אחרים לא יכולים להתחבר.",
+  "server.mcp.placeRemote": "במחשב אחר או בענן",
   "server.mcp.relayHint": "הבקשות והתשובות עוברות דרך OpenBot. OpenBot לא שומר אותן.",
   "server.connection.planEnded": "התוכנית של {name} הסתיימה",
   "server.connection.wakeFailed": "לא ניתן להפעיל את {name}",
@@ -557,6 +561,7 @@ export const messages = {
     "שינויים בחברים, בתפקידים ובגישה לסוכנים בשרת הזה, מהחדש לישן. המארח שומר את 500 השינויים האחרונים.",
   "server.settings.remoteOnline": "המארח מחובר. הפרסום נשלט על ידי הבעלים שלו.",
   "server.settings.remoteOffline": "המארח אינו מחובר. הפרסום נשלט על ידי הבעלים שלו.",
+  "server.settings.thisComputerPublication": "OpenBot מפרסם את השרתים במחשב הזה כל עוד יש חיבור לחשבון.",
   "server.settings.reachable": "נגיש ברשת. רק אנשים שהוזמנו יכולים להתחבר.",
   "server.settings.notReachable": "אינו נגיש ברשת. חברים והזמנות קיימים נשארים.",
   "server.settings.notPublished": "אינו נגיש ברשת.",
@@ -912,6 +917,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "העברת קבצים",
   "server.update.reason.browserControl": "שליטה בדפדפן על ידי סוכן",
   "server.update.reason.updateOperation": "שלב עדכון אחר",
+  "server.update.reason.temporarySpace": "מקום פנוי לקבצים זמניים בשרת",
   "server.update.reason.initialization": "הפעלת OpenBot",
   "server.update.reason.openQuestion": "תשובה לשאלה של סוכן",
   "server.update.reason.other": "עבודה אחרת",

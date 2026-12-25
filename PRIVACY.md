@@ -325,9 +325,9 @@ actions and resources that each app or peer can use. The agents can be any agent
 also agents with Full access, Computer Use or added folders. Such an agent can act on this computer
 for the app as it does for you. The listener runs on loopback. If you
 configure [remote access](docs/openbot-mcp-remote.md), the HTTPS proxy can see requests,
-credentials, responses and files. Only use a proxy that you trust. On an OpenBot Cloud server, a key
-can use a public HTTPS address of OpenBot instead. This is off until the owner or an admin selects it for
-a key. The requests, the key, the replies and the files then pass through OpenBot Signal, which can read
+credentials, responses and files. Only use a proxy that you trust. On a server that is
+signed in to OpenBot, also this computer, a key can use a public HTTPS address of OpenBot instead. This
+is off until the owner or an admin selects it for a key. The requests, the key, the replies and the files then pass through OpenBot Signal, which can read
 them in transit. Signal does not store or log them. The account service stores only the random ID of the
 address and its server. When you accept an invitation,
 the host contacts the address in the link and saves a disabled MCP connection with a bearer token.
@@ -1458,6 +1458,8 @@ It can check the sender address against an earlier recipient in Sent. The model 
 redacted excerpts of both the message and the plan. A second request can include a longer excerpt
 of that plan if a fact is missing. The review has no tools. The server does not send another
 request to announce a result.
+If the model does not finish a review of your chat messages, the server can try again two times.
+That request can include redacted excerpts of up to 40 messages that you sent later in the same chat.
 
 Suggestions start in your private list. You can turn on messages from the primary agent.
 There is no daily message limit. The server uses alert hours, event times, recent suggestions,
@@ -1843,6 +1845,8 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   elapsed times, command and request counts, input token counts, cost and cost source when available.
   They contain no command text, output, messages or agent, chat or turn IDs. OpenBot keeps two
   log files of about 1 MB each on the host. It does not send these measurement lines to analytics.
+  The same file holds the redacted reason when a Codex live voice call cannot start, stops with an error
+  or cannot say an answer.
 - OpenBot keeps crash dumps of its own processes in the `Crashpad` folder of its user data
   (`%APPDATA%\OpenBot\Crashpad` on Windows). A dump holds part of the memory of the process that
   crashed, which can include conversation text, tokens or other secrets, and cannot be redacted.
@@ -2820,8 +2824,10 @@ restrict or block a number that it sees as automated.
   senders.
 - **Read from WhatsApp.** WhatsApp gives a linked device every message of the account. OpenBot reads
   only the owner's own "Message yourself" chat, direct messages of the contacts the owner allowed, and
-  the groups the owner allowed, where a request starts only from a mention of the number or a reply in
-  a conversation that an agent answers. Every other chat is dropped when it arrives and is not stored.
+  the groups the owner allowed. In a group, a request starts only from a mention of the number or a
+  reply in a conversation that an agent answers. In a group set to “Every message”, each message is a
+  request. This includes the messages that the owner sends in the group from the linked number. The
+  agent and its provider get each request. Every other chat is dropped when it arrives and is not stored.
   When a device links, WhatsApp sends it a first part of the account's history; OpenBot keeps from it
   only contact names and the phone forms of contacts, in memory, and drops the messages. It does not
   ask WhatsApp for the full or recent history.
@@ -3114,7 +3120,9 @@ computer, Sign in saves a Gemini API key instead: OpenBot encrypts it in its exi
 credential store, gives it to the server as `GEMINI_API_KEY`, and redacts it from logs. The server
 sends the key to Google. The server keeps its login and session files in `~/.gemini/openbot-acp`, a folder that other tools do not
 use, or in `antigravity-acp` in `$GEMINI_HOME`. Once, when only the shared folder `~/.gemini/antigravity-acp` exists,
-OpenBot copies it there, without its logs and crash reports; the shared folder stays as it was. OpenBot tells
+OpenBot copies it there, without its logs and crash reports; the shared folder stays as it was. When
+the copy is slow or fails, a partial copy stays in `~/.gemini` until a later start of OpenBot finishes it. OpenBot leaves the
+Google token out of a partial copy, but the token can be in it when OpenBot ends while it copies the last files. OpenBot tells
 the server to keep the Google token in a file there, not in the macOS Keychain. Each Gemini
 account that you add after the first keeps them in a folder of its own in OpenBot's data folder, and gets no saved API key;
 Remove deletes that folder. Once, when an account still has the token file of the earlier Antigravity server
@@ -3327,7 +3335,8 @@ OpenBot reads the OpenRouter model list, Pi first refreshes its model catalog, a
 [Pi, Muse, and ACP registry setup](#pi-muse-and-acp-registry-setup). It also asks `openrouter.ai`,
 with the key, for the models that the key can use. To show which models have a faster speed, it
 reads OpenRouter's public list of zero-data-retention endpoints at most once an hour, with no key
-and no user data. When you choose Fast or Ultrafast for an OpenRouter agent, its requests ask
+and no user data. To leave out models that can only call tools and never write text, it reads
+OpenRouter's public model list at most once an hour, with no key and no user data. When you choose Fast or Ultrafast for an OpenRouter agent, its requests ask
 OpenRouter for that speed, which costs more per token. To show the key limit, the spend of this
 month and the balance in Usage, OpenBot also sends the key to `openrouter.ai/api/v1/key` and
 `openrouter.ai/api/v1/credits`. These requests contain no conversation, file, or model data. On a server,

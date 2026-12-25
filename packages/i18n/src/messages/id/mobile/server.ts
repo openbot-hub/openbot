@@ -1466,6 +1466,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.disconnectEffect":
     "Pengguna tidak dapat lagi menghubungi agen Anda melalui {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "Percakapan dan WhatsApp Orchestrator tetap ada di OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Percakapan dan WhatsApp Orchestrator tetap ada di OpenBot. Anda dapat menghapus agen jika tidak lagi membutuhkannya.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Ini nomor terakhir, jadi WhatsApp Orchestrator dan percakapannya dihapus dari OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Tetap tertaut",
@@ -2157,6 +2159,7 @@ export const messages = {
   "mobile.server.update.cancel": "Batalkan pembaruan",
   "mobile.server.update.scheduledTitle": "{name} dimulai ulang saat agennya tidak aktif",
   "mobile.server.update.scheduledNowTitle": "{name} dimulai ulang setelah pembaruan diunduh",
+  "mobile.server.update.waitingTitle": "Pembaruan untuk {name}",
   "mobile.server.update.requestedBy": "{member} meminta pembaruan ini.",
   "mobile.server.update.automatic": "{name} memasang pembaruan secara otomatis.",
   "mobile.server.update.autoDownloadTitle": "Unduh pembaruan secara otomatis",
@@ -2198,6 +2201,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "transfer file",
   "mobile.server.update.reason.browserControl": "kendali browser oleh agen",
   "mobile.server.update.reason.updateOperation": "langkah pembaruan lain",
+  "mobile.server.update.reason.temporarySpace": "ruang kosong untuk file sementara di server",
   "mobile.server.update.reason.initialization": "proses memulai OpenBot",
   "mobile.server.update.reason.other": "pekerjaan lain",
   "mobile.server.update.actionFailed": "Tindakan server gagal.",

@@ -28,9 +28,21 @@ export const messages = {
   "routine.summary.weeklySentence": "{weekday} ב-{time}",
   "routine.summary.monthly": "ב-{day} בכל חודש, ב-{time}",
   "routine.summary.monthlySentence": "ב-{day} בכל חודש, ב-{time}",
-  "routine.summary.intervalMinutes": "כל {amount} דקות",
-  "routine.summary.intervalHours": "כל {amount} שעות",
-  "routine.summary.intervalDays": "כל {amount} ימים",
+  "routine.summary.intervalMinutes": {
+    one: "כל דקה",
+    two: "כל שתי דקות",
+    other: "כל {count} דקות",
+  },
+  "routine.summary.intervalHours": {
+    one: "כל שעה",
+    two: "כל שעתיים",
+    other: "כל {count} שעות",
+  },
+  "routine.summary.intervalDays": {
+    one: "כל יום",
+    two: "כל יומיים",
+    other: "כל {count} ימים",
+  },
   "routine.summary.advanced": "תזמון מתקדם",
   "routine.summary.cron": "Cron {expression}",
 
@@ -130,6 +142,8 @@ export const messages = {
   },
   "routine.history.ranLate": "רצה באיחור ב-{time}",
   "routine.history.nothingNew": "אין חדש",
+  "routine.history.linkedFailed": "הסוכן {name} נכשל: {reason}",
+  "routine.history.linkedUnfinished": "הסוכן {name} לא סיים.",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "לא ניתן לטעון את בקשות ה-Webhook.",
 

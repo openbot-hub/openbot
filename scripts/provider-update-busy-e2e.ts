@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { Effect, Result } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
@@ -52,6 +52,7 @@ setInterval(() => {}, 1000);
 
 interface Report {
   passed: boolean;
+  running?: { beforeUpdate: string[]; afterUpdate: string[] };
   queued?: {
     waited: boolean;
     installs: number;
@@ -167,6 +168,8 @@ try {
   await runCauseEffect(providers.ensureProvider("antigravity"));
   assert.equal(row()?.state, "available");
   assert.equal(row()?.version, INSTALLED);
+  const runningBeforeUpdate = providers.runningExecutables();
+  assert.deepEqual(runningBeforeUpdate, [installedExecutable], "the cleanup sees the version of the shared process");
 
   await runCauseEffect(store.initialize());
   const created = await runCauseEffect(
@@ -230,6 +233,11 @@ try {
     "an own process that uses the first sign-in waits when that sign-in is not known to be the same",
   );
   await runCauseEffect(providers.stopAgentProcess(created.id));
+  report.running = {
+    beforeUpdate: runningBeforeUpdate.map((path) => relative(root, path)),
+    afterUpdate: providers.runningExecutables().map((path) => relative(root, path)),
+  };
+  assert.deepEqual(providers.runningExecutables(), [newerExecutable], "the old version is free after the update");
   assert.ok(report.turnEnded.resumed >= 1, "held turns are told to go on");
 
   installs = 0;
