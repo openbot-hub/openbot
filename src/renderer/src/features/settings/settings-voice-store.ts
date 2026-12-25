@@ -77,6 +77,7 @@ export function createSettingsVoiceStore(active: () => boolean) {
     geminiLiveKey: false,
   });
   let serverRevision = 0;
+  let settingsRevision = 0;
   const setServer = (server: VoiceServerSettings | null) => {
     serverRevision += 1;
     setState((draft) => {
@@ -100,16 +101,17 @@ export function createSettingsVoiceStore(active: () => boolean) {
     if (!isActive) return;
     const voice = voicePort().voice;
     const revision = serverRevision;
+    const loadedRevision = settingsRevision;
     let closed = false;
     const stopModel = voice.onModelStatus(setStatus);
     const stopSpeechModel = voice.onSpeechModelStatus(setSpeechStatus);
     const stopServer = voice.onServerSettings(setServer);
     const stopSettings = onVoiceSettingsAnnounced(() => {
-      const generation = saveGeneration;
+      const generation = ++settingsRevision;
       void voice
         .getSettings()
         .then((settings) => {
-          if (closed || generation !== saveGeneration) return;
+          if (closed || generation !== settingsRevision) return;
           setState((draft) => {
             draft.settings = settings;
           });
@@ -130,7 +132,7 @@ export function createSettingsVoiceStore(active: () => boolean) {
         if (closed) return;
         for (const status of statuses) setStatus(status);
         setState((draft) => {
-          draft.settings = settings;
+          if (loadedRevision === settingsRevision) draft.settings = settings;
           draft.speech.status = speechStatus;
           draft.speech.settings = speechSettings;
           if (revision === serverRevision) draft.server = server;
@@ -177,8 +179,6 @@ export function createSettingsVoiceStore(active: () => boolean) {
       .catch((error: unknown) => fail(error, "settings.voice.removeFailed"));
   }
 
-  let saveGeneration = 0;
-
   function save(patch: Partial<VoiceSettings>): void {
     const current = state.settings;
     if (!current) return;
@@ -188,20 +188,20 @@ export function createSettingsVoiceStore(active: () => boolean) {
       language: merged.language,
       preferredLanguages: merged.preferredLanguages ? [...merged.preferredLanguages] : null,
     };
-    const generation = ++saveGeneration;
+    const generation = ++settingsRevision;
     setState((draft) => {
       draft.settings = next;
     });
     void voicePort()
       .voice.setSettings(next)
       .then((saved) => {
-        if (generation !== saveGeneration) return;
+        if (generation !== settingsRevision) return;
         setState((draft) => {
           draft.settings = saved;
         });
       })
       .catch((error: unknown) => {
-        if (generation === saveGeneration)
+        if (generation === settingsRevision)
           setState((draft) => {
             draft.settings = current;
           });
