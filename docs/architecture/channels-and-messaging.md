@@ -396,7 +396,8 @@ A message of a person that names nobody and stops, pauses or corrects open work 
 language, also when a member that is not the lead works on it (#7704). A stop for everyone goes to each open task. The
 running turn of each task is interrupted, its open subtasks pause, and its owner gets the message as a follow-up. The task
 itself does not stay paused. When routing names several tasks, the host uses their root tasks, because a subtask gets the
-text of a message only when the message belongs to that subtask. The prompt gives routing the parent of each open task,
+text of a message only when the message belongs to that subtask. When the owner of the root is deleted, the first named
+subtask gets the message and the others only pause. One failed interrupt does not keep the other members at work. The prompt gives routing the parent of each open task,
 says if the same person asked for it (`samePerson`), and lists the kinds of message that go to it (`accepts`: `stop`,
 `correction`). A task accepts none when it or its root is paused or failed. It accepts only `stop` when a running owner
 of it or its subtasks keeps messages until its turn ends ("Queue" is on, or the provider cannot steer). Routing answers

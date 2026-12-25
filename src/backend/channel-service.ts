@@ -1910,6 +1910,7 @@ export class ChannelService {
             yield* Effect.result(channelSync(() => this.#requester(channelId, task, [task]))),
           );
           const accepts = (item: ChannelTask, allTasks: readonly ChannelTask[]) => {
+            if (!item.ownerAgentId || !this.eligibleMembers(channel).includes(item.ownerAgentId)) return [];
             if (stopped(item) || stopped(allTasks.find((entry) => entry.id === item.rootTaskId))) return [];
             const steers = descendants(allTasks, item.id).every(
               ({ state, ownerAgentId }) =>
@@ -2067,17 +2068,29 @@ export class ChannelService {
           }
           const kind = "message" in decision ? decision.message : "correction";
           const namedTasks = openTasks.filter((item) => namedTaskIds.includes(item.id) && item.id !== task.id);
-          const targets = (
-            namedTasks.length > 1
-              ? openTasks.filter((item) => namedTasks.some((entry) => entry.rootTaskId === item.id))
-              : namedTasks
-          ).filter(
-            (item) => !terminal(item) && (person === null || accepts(item, openTasks).length > 0) && item.ownerAgentId,
-          );
-          const accepted = person === null || targets.every((item) => accepts(item, openTasks).includes(kind));
-          const continued = targets.filter(
+          const takesMessage = (item: ChannelTask) =>
+            !terminal(item) && item.ownerAgentId !== null && (person === null || accepts(item, openTasks).length > 0);
+          const targets = [
+            ...new Set(
+              namedTasks.map((item) => {
+                const root =
+                  namedTasks.length > 1 ? openTasks.find((entry) => entry.id === item.rootTaskId) : undefined;
+                return root && takesMessage(root) ? root : item;
+              }),
+            ),
+          ].filter(takesMessage);
+          const accepted =
+            person === null ||
+            (targets.every((item) => accepts(item, openTasks).includes(kind)) &&
+              (kind === "stop" || targets.filter((item) => item.parentTaskId !== null).length < 2));
+          const allowed = targets.filter(
             (item) => accepted && descendants(openTasks, item.id).every((entry) => usable(entry.ownerAgentId)),
           );
+          const [firstPart, ...otherParts] = allowed.filter((item) => item.parentTaskId !== null);
+          const continued = [
+            ...(firstPart ? [firstPart] : []),
+            ...allowed.filter((item) => item.parentTaskId === null),
+          ];
           const [existing] = continued;
           if (existing) {
             for (const { ownerAgentId } of continued)
@@ -2089,7 +2102,7 @@ export class ChannelService {
                 )
               : null;
             const channelTasks = channelResult(yield* Effect.result(channelSync(() => this.store.tasks(channelId))));
-            const affected = continued.flatMap((item) => descendants(channelTasks, item.id));
+            const affected = [...continued, ...otherParts].flatMap((item) => descendants(channelTasks, item.id));
             const freshBudget = requestPerson(source) !== null;
             channelResult(
               yield* Effect.result(
@@ -2137,7 +2150,14 @@ export class ChannelService {
               ),
             );
             this.publish(channelId);
-            channelResult(yield* Effect.result(this.interruptTasks(channelId, affected)));
+            yield* Effect.forEach(
+              affected,
+              (item) =>
+                this.interruptTasks(channelId, [item]).pipe(
+                  Effect.catch((failure) => Effect.sync(() => this.hooks.error(failure.cause))),
+                ),
+              { concurrency: "unbounded", discard: true },
+            );
             this.#wakeAgain.add(channelId);
             continue;
           }
