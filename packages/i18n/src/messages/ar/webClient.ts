@@ -56,6 +56,8 @@ export const messages = {
     "التعرّف على الكلام غير مُعدّ على هذا الخادم. يمكن لمالكه أو لمسؤول اختيار نموذج في إعدادات الخادم ← الوكلاء ← التعرّف على الكلام.",
   "webClient.voice.notUnderstood":
     "تعذّر على OpenBot فهم هذا التسجيل. تحدّث مرة أخرى. إذا تكرر ذلك، يمكن لمالك هذا الخادم أو لمسؤول اختيار نموذج آخر في إعدادات الخادم ← الوكلاء ← التعرّف على الكلام.",
+  "webClient.voice.liveTimedOut":
+    "لم يبدأ صوت Codex المباشر في الوقت المحدد. تحقّق من الاتصال بالإنترنت وحاول مرة أخرى.",
   "webClient.settings.preferences.title": "التفضيلات",
   "webClient.settings.preferences.description": "اختر لغة OpenBot وأصواته في هذا المتصفح.",
   "webClient.error.checkConversation": "تحقق من المحادثة قبل الإرسال مرة أخرى.",

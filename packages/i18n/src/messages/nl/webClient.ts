@@ -58,6 +58,8 @@ export const messages = {
     "Spraakherkenning is niet ingesteld op deze server. De eigenaar of een beheerder kan een model kiezen in Serverinstellingen → Agents → Spraakherkenning.",
   "webClient.voice.notUnderstood":
     "OpenBot kon deze opname niet verstaan. Spreek opnieuw. Gebeurt dit vaker, dan kan de eigenaar of een beheerder van deze server een ander model kiezen in Serverinstellingen → Agents → Spraakherkenning.",
+  "webClient.voice.liveTimedOut":
+    "Codex live spraak is niet op tijd gestart. Controleer de internetverbinding en probeer het opnieuw.",
   "webClient.settings.preferences.title": "Voorkeuren",
   "webClient.settings.preferences.description": "Kies de taal en geluiden van OpenBot in deze browser.",
   "webClient.error.checkConversation": "Controleer het gesprek voordat je opnieuw verstuurt.",
