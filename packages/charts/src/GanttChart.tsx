@@ -930,31 +930,33 @@ export function GanttChart(props: GanttChartProps) {
         </Show>
       </div>
       <ChartTableFallback>
-        <table class="openbot-chart-sr-only">
-          <caption>{props.title}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{props.labelTitle ?? t("chart.gantt.task")}</th>
-              <th scope="col">{t("chart.gantt.group")}</th>
-              <th scope="col">{t("chart.gantt.start")}</th>
-              <th scope="col">{t("chart.gantt.end")}</th>
-              <th scope="col">{t("chart.gantt.progress")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <For each={tableRows()} keyed={false}>
-              {(row) => (
-                <tr>
-                  <th scope="row">{row().task}</th>
-                  <td>{row().group}</td>
-                  <td>{row().start}</td>
-                  <td>{row().end}</td>
-                  <td>{row().progress}</td>
-                </tr>
-              )}
-            </For>
-          </tbody>
-        </table>
+        <div class="openbot-chart-sr-only">
+          <table>
+            <caption>{props.title}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{props.labelTitle ?? t("chart.gantt.task")}</th>
+                <th scope="col">{t("chart.gantt.group")}</th>
+                <th scope="col">{t("chart.gantt.start")}</th>
+                <th scope="col">{t("chart.gantt.end")}</th>
+                <th scope="col">{t("chart.gantt.progress")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <For each={tableRows()} keyed={false}>
+                {(row) => (
+                  <tr>
+                    <th scope="row">{row().task}</th>
+                    <td>{row().group}</td>
+                    <td>{row().start}</td>
+                    <td>{row().end}</td>
+                    <td>{row().progress}</td>
+                  </tr>
+                )}
+              </For>
+            </tbody>
+          </table>
+        </div>
       </ChartTableFallback>
     </figure>
   );
