@@ -2459,25 +2459,48 @@ try {
   );
   const interrupt: FakeCall = {
     tool: "interrupt_agent",
-    arguments: { agentId: handoffReceiver.id, reason: "HANDOFF-TURN-FAIL" },
+    arguments: { agentId: handoffReceiver.id, reason: "Not needed." },
   };
   await runCauseEffect(agents.sendMessage({ agentId: handoffSender.id, text: `Stop it. ${calls(interrupt)}` }));
-  const notice = await waitFor("the failed interrupt notice", () =>
-    receiverQueue().find(
-      (delivery) => delivery.text.startsWith("I interrupted your turn") && delivery.status === "failed",
-    ),
+  const stoppedDelivery = await waitFor("the stopped handoff", () =>
+    receiverQueue().find((delivery) => delivery.text === stoppedText && delivery.status === "interrupted"),
+  );
+  await waitFor("the sender after the stop", () =>
+    agents.listQueue(handoffSender.id).deliveries.every((delivery) => ended(delivery.status)),
+  );
+  pass(
+    "A stop by an agent sends no message to the stopped agent",
+    receiverQueue().every((delivery) => ended(delivery.status) && !delivery.text.startsWith("I interrupted")),
+    receiverQueue(),
+  );
+  const storedNotice = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: handoffSender.id },
+      recipientAgentIds: [handoffReceiver.id],
+      text: `I interrupted your turn for my message ${stoppedDelivery.messageId}.\nReason: HANDOFF-TURN-FAIL\nDo not resume that work unless I send you a new request. I do not need a result for it, and I do not need a reply to this notice.`,
+      replyToMessageId: null,
+      expectsReply: false,
+      idempotencyKey: "stored-interrupt-notice",
+    }),
   );
   const later = await runCauseEffect(agents.sendMessage({ agentId: handoffReceiver.id, text: "Anything else?" }));
   await waitFor("the turn after the interrupt notice", () =>
     receiverQueue().some((delivery) => delivery.messageId === later.messageId && ended(delivery.status)),
   );
+  const notice = await waitFor("the failed notice of an older version", () =>
+    receiverQueue().find((delivery) => delivery.messageId === storedNotice.messageId && delivery.status === "failed"),
+  );
   const noticeAnswers = agents
     .listQueue(handoffSender.id)
     .deliveries.filter((delivery) => delivery.replyToMessageId === notice.messageId);
-  pass("A failed interrupt notice does not ask its sender to send it again", noticeAnswers.length === 0, {
-    notice,
-    noticeAnswers,
-  });
+  pass(
+    "A failed interrupt notice of an older version does not ask its sender to send it again",
+    noticeAnswers.length === 0,
+    {
+      notice,
+      noticeAnswers,
+    },
+  );
 
   const pending = results.runsWithoutDelivery(since).map((run) => run.runId);
   report.resultRuns = pending;

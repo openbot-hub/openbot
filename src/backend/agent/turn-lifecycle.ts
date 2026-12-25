@@ -88,7 +88,7 @@ import { type ContextCompaction, compactsOnRequest } from "./context-compaction"
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type AcknowledgedRequest, HANDOFF_START, isPastedTextFile } from "./delivery-content";
 import type { DeltaBuffer } from "./delta-buffer";
-import { type OpenBotStop, openBotStopNote, type StopNote } from "./developer-instructions";
+import { type AgentStop, type OpenBotStop, openBotStopNote, type StopNote } from "./developer-instructions";
 import type { FailureContext, FailureSignal } from "./failure-signal";
 import {
   completedFormLine,
@@ -979,12 +979,12 @@ export class TurnLifecycle {
     return [...threads];
   }
 
-  markAgentStop(turnId: string): void {
-    this.#openBotStops.set(turnId, "agent");
+  markAgentStop(turnId: string, stop: AgentStop): void {
+    this.#openBotStops.set(turnId, stop);
   }
 
   isStoppedByAgent(turnId: string): boolean {
-    return this.#openBotStops.get(turnId) === "agent";
+    return typeof this.#openBotStops.get(turnId) === "object";
   }
 
   forgetOpenBotStop(turnId: string): void {
@@ -6083,6 +6083,8 @@ export class TurnLifecycle {
     this.#releaseQuietAnswers(turnId);
     const running = this.#runningTurns.get(turnId);
     const runningThreadId = running?.threadId ?? threadId;
+    const stoppedSession = running?.threadId ?? this.#store.activeProviderSession(agentId)?.externalSessionId;
+    if (stoppedSession && this.isStoppedByAgent(turnId)) this.#keepStopNote(agentId, stoppedSession, turnId, terminal);
     if (running) this.#keepTurnTiming(turnId, running);
     this.#showKeptSafetyBlock(agentId, runningThreadId, turnId);
     this.#runningTurns.delete(turnId);

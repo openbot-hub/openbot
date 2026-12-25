@@ -235,7 +235,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case READ_USAGE_TOOL:
       return "For a limit that the user set, read before each large step, not in a loop. To go on after a reset, create a one-time routine.";
     case "interrupt_agent":
-      return "openbot.list_agents reports each agent's status, queuedMessages, turnStartedAt, and lastActivityAt. openbot.interrupt_agent takes the agent id and a short reason. It stops only a turn that works on your message, cancels your requests still queued for that agent, and sends the agent a notice. Do not interrupt work only because it is slow.";
+      return "openbot.list_agents reports each agent's status, queuedMessages, turnStartedAt, and lastActivityAt. openbot.interrupt_agent takes the agent id and a short reason. It stops only a turn that works on your message, cancels your requests still queued for that agent, and starts no new turn. Do not interrupt work only because it is slow.";
     case "list_agents":
     case "send_message":
       return [
