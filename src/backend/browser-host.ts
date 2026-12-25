@@ -536,6 +536,8 @@ function keepNewPagesDrawing(contents: WebContents): void {
 }
 
 const MIN_HIDDEN_VIEWPORT = { width: 800, height: 600 };
+const ONE_PIXEL = { x: 0, y: 0, width: 1, height: 1 };
+const HELD_FRAME_PAUSE_MS = 33;
 const CHROME_TOOLBAR_HEIGHT = 85;
 
 function browserWebPreferences(preload: string | undefined) {
@@ -774,6 +776,7 @@ export class BrowserHost {
   readonly #documentListeners = new Set<(...args: BrowserHostEvents["documentChanged"]) => void>();
   readonly #siteVisitListeners = new Set<(...args: BrowserHostEvents["siteVisited"]) => void>();
   readonly #controls = new BrowserControlSessions();
+  readonly #frameHolds = new WeakMap<WebContents, symbol>();
   readonly #elementNotes = new BrowserElementNotePicker(() => this.#emitChanged());
   readonly #reservedDownloadPaths = new Set<string>();
   #downloadNotes: BrowserDownloadNote[] = [];
@@ -956,7 +959,10 @@ export class BrowserHost {
     );
     app.userAgentFallback = sessionBrowserUserAgent(app.userAgentFallback);
     this.#configureSession(this.#session, true);
-    this.#controls.onChanged((state) => this.#syncAgentPinchZoom(state));
+    this.#controls.onChanged((state) => {
+      this.#syncAgentPinchZoom(state);
+      this.#syncFrameHolds();
+    });
     this.#idleTabSweep = setInterval(() => {
       void runCauseEffect(this.#sleepIdleTabs()).catch((error) =>
         logger.warn("Unable to sleep browser tabs", { error: toLogValue(error) }),
@@ -1239,6 +1245,7 @@ export class BrowserHost {
   #throttle(tab: BrowserHostTab): void {
     if (tab.contents.getBackgroundThrottling()) return;
     tab.contents.setBackgroundThrottling(true);
+    this.#syncFrameHolds();
     this.#setIdleFocus(tab, false);
   }
 
@@ -1296,6 +1303,7 @@ export class BrowserHost {
     this.#thawSameOrigin(tab);
     if (!tab.contents.getBackgroundThrottling()) return;
     tab.contents.setBackgroundThrottling(false);
+    this.#syncFrameHolds();
     this.#setIdleFocus(tab, true);
   }
 
@@ -1493,6 +1501,7 @@ export class BrowserHost {
       }
       tab.engine.handOffDialogs(threadId, turnId);
     }
+    this.#syncFrameHolds();
   }
 
   clearControls(): void {
@@ -1502,6 +1511,7 @@ export class BrowserHost {
       if (this.#pressHolds.has(tab.id)) this.#endPressHoldWithTurn(tab);
       tab.engine.handOffDialogs();
     }
+    this.#syncFrameHolds();
   }
 
   isPrivate(tabId: string): boolean {
@@ -5764,6 +5774,7 @@ export class BrowserHost {
     this.#unthrottle(tab);
     tab.view.setVisible(true);
     this.#attachedViewShown = true;
+    this.#syncFrameHolds();
     this.#fitHeldPage();
     tab.contents.invalidate();
     this.#raisePictureInPictureOverlay();
@@ -5813,6 +5824,32 @@ export class BrowserHost {
 
   #hideView(view: WebContentsView): void {
     view.setVisible(SHOWS_VIEWS_IN_BACKGROUND && this.#inBackgroundWindow(view));
+    this.#syncFrameHolds();
+  }
+
+  #syncFrameHolds(): void {
+    const state = this.#controls.state();
+    for (const tab of this.#tabs.values()) {
+      const { contents } = tab;
+      if (contents.isDestroyed()) continue;
+      const used = Boolean(tab.activeToolTurns?.size) || drivenByAgent(state, tab);
+      const hold = used && !tab.closing && !tab.view.getVisible() && !contents.getBackgroundThrottling();
+      if (!hold) this.#frameHolds.delete(contents);
+      else if (!this.#frameHolds.has(contents)) this.#holdFrames(tab);
+    }
+  }
+
+  #holdFrames({ contents, scope }: BrowserHostTab): void {
+    const hold = Symbol("frame-hold");
+    this.#frameHolds.set(contents, hold);
+    Effect.runFork(
+      Effect.tryPromise(() => contents.capturePage(ONE_PIXEL)).pipe(
+        Effect.ignore,
+        Effect.andThen(Effect.sleep(HELD_FRAME_PAUSE_MS)),
+        Effect.repeat({ while: () => !contents.isDestroyed() && this.#frameHolds.get(contents) === hold }),
+        Effect.forkIn(scope, { startImmediately: true }),
+      ),
+    );
   }
 
   #viewShown(view: WebContentsView): boolean {
@@ -5948,6 +5985,7 @@ export class BrowserHost {
       if (SHOWS_VIEWS_IN_BACKGROUND)
         view.setVisible(background || (view === this.#attachedView && this.#attachedViewShown));
     }
+    this.#syncFrameHolds();
   }
 
   #backgroundBounds(window: BrowserWindow): Rectangle {
@@ -6114,6 +6152,7 @@ export class BrowserHost {
     tab.activeToolTurns ??= new Map();
     tab.activeToolTurns.set(params.threadId, params.turnId);
     if (this.#fittedTab === tab) this.#fitHeldPage();
+    this.#syncFrameHolds();
   }
 
   toolCanUseTab(params: DynamicToolCallParams, tabId: string, access?: "use"): boolean {

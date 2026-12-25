@@ -890,6 +890,8 @@ export const messages = {
     "Pi s’est arrêté, car « Espace de travail seul » bloque un fichier qu’il utilise. Essayez « Accès complet ».",
   "error.provider.piThreadStopped":
     "Pi s’est arrêté de façon inattendue avant de terminer ce tour. Envoyez un message pour continuer.",
+  "error.provider.piSummaryRefused":
+    "Le modèle n’a pas pu résumer cette discussion, elle n’a donc pas changé. Choisissez un autre modèle dans les réglages de l’agent ou démarrez une nouvelle discussion.",
   "error.provider.piModelInvalid": "Sélectionnez un modèle Pi qui inclut son fournisseur.",
   "error.provider.piNetwork":
     "OpenBot n’a pas pu se connecter au fournisseur du modèle. Vérifiez la connexion réseau de l’ordinateur qui exécute OpenBot, puis réessayez.\n{detail}",

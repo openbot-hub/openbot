@@ -2421,6 +2421,11 @@ its work (#8214). Voice on the desktop does not read the answer again when it re
 a progress update.
 `scripts/codex-empty-lead-turn-e2e.ts` checks these paths.
 
+An ACP agent such as Cursor can start a step after its reply and end the turn before that step finishes
+(#33072). The ACP client closes such a step as `interrupted` when the turn completes. Commands, background
+tasks and background subagents stay open. A step that was closed this way does not count as the last step
+of the turn, so the rule above still makes the reply the answer. `scripts/acp-flavor-e2e.ts` checks this.
+
 Gemini (Antigravity) can write its reply and then run one more tool step before the turn ends
 (#34041). The ACP client keeps text before a tool step as a step note, and Antigravity gets no
 "no answer" notice, so the chat showed no reply. For a completed main-chat turn that only the user

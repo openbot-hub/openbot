@@ -870,6 +870,8 @@ export const messages = {
     "Pi parou porque «Espaço de trabalho» bloqueia um arquivo que ele usa. Tente «Acesso completo».",
   "error.provider.piThreadStopped":
     "O Pi parou inesperadamente antes de terminar este turno. Envie uma mensagem para continuar.",
+  "error.provider.piSummaryRefused":
+    "O modelo não conseguiu resumir este chat, então o chat não mudou. Escolha outro modelo nas configurações deste agente ou comece um novo chat.",
   "error.provider.piModelInvalid": "Selecione um modelo do Pi que inclua seu provedor.",
   "error.provider.piNetwork":
     "O OpenBot não conseguiu se conectar ao provedor do modelo. Verifique a conexão de rede do computador que executa o OpenBot e tente novamente.\n{detail}",

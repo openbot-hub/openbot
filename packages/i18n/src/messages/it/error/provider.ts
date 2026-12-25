@@ -885,6 +885,8 @@ export const messages = {
     "Pi si è fermato perché «Solo workspace» blocca un file che usa. Prova «Accesso completo».",
   "error.provider.piThreadStopped":
     "Pi si è fermato in modo imprevisto prima di finire questo turno. Invia un messaggio per continuare.",
+  "error.provider.piSummaryRefused":
+    "Il modello non è riuscito a riassumere questa chat, quindi la chat non è cambiata. Scegli un altro modello nelle impostazioni dell’agente o avvia una nuova chat.",
   "error.provider.piModelInvalid": "Seleziona un modello Pi che includa il suo provider.",
   "error.provider.piNetwork":
     "OpenBot non è riuscito a connettersi al provider del modello. Controlla la connessione di rete del computer che esegue OpenBot, poi riprova.\n{detail}",

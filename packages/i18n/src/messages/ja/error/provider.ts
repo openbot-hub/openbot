@@ -891,6 +891,8 @@ export const messages = {
     "「ワークスペースのみ」が Pi の使うファイルをブロックしたため、Pi は停止しました。「フルアクセス」をお試しください。",
   "error.provider.piThreadStopped":
     "Pi がこのターンを終える前に予期せず停止しました。続けるにはメッセージを送信してください。",
+  "error.provider.piSummaryRefused":
+    "モデルがこのチャットを要約できなかったため、チャットは変更されていません。エージェントの設定で別のモデルを選ぶか、新しいチャットを始めてください。",
   "error.provider.piModelInvalid": "プロバイダーを含む Pi のモデルを選択してください。",
   "error.provider.piNetwork":
     "OpenBot がモデルプロバイダーに接続できませんでした。OpenBot を実行しているコンピューターのネットワーク接続を確認してから、もう一度お試しください。\n{detail}",
