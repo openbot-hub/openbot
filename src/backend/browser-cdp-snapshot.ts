@@ -40,8 +40,23 @@ export const SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE =
   "The page is too large to list all of its elements in time, so this element list is incomplete. To use an element that is not in the list, use a css target, or read the part of the page that you need with evaluate.";
 export const SNAPSHOT_EMPTY_PAGE_NOTE =
   "The page shows no text and no controls. It can still be drawing its content, show only pictures, or be empty on purpose. Before you decide that it failed or that a sign-in is missing, take a screenshot to see it, or wait for its text or a control with wait_for.";
-type HiddenSubtreeRule = "strict" | "drawn" | "drawn-usable";
-type SnapshotPassKind = "strict" | "drawn" | "hidden-overlays";
+const UNIQUENESS_SCAN_EXCEEDED = "Semantic target uniqueness scan exceeded the safe node limit.";
+const PAGE_HIDDEN_STATE = "hidden-by-page:true";
+type HiddenSubtreeRule = "strict" | "drawn" | "drawn-usable" | "drawn-visible" | "drawn-control";
+type ElementRule = "strict" | "drawn" | "visible";
+type SnapshotPassKind = ElementRule | "hidden-overlays";
+export type HiddenContentPass = Extract<SnapshotPassKind, "visible" | "hidden-overlays">;
+interface PassRules {
+  text: HiddenSubtreeRule;
+  controls: HiddenSubtreeRule;
+  element: ElementRule;
+}
+const PASS_RULES: Readonly<Record<SnapshotPassKind, PassRules>> = {
+  strict: { text: "strict", controls: "strict", element: "strict" },
+  drawn: { text: "drawn", controls: "drawn-usable", element: "drawn" },
+  visible: { text: "drawn-visible", controls: "drawn-control", element: "visible" },
+  "hidden-overlays": { text: "drawn", controls: "drawn-usable", element: "drawn" },
+};
 export type HiddenInputUse = "upload" | "secret";
 const HIDDEN_OVERLAY_TEXT_LABEL = "Dialog marked aria-hidden:";
 const HIDDEN_OVERLAY_STATE = "aria-hidden:true";
@@ -92,14 +107,16 @@ const SVG_RESOURCE_TAGS = [
 
 function skipHiddenSubtrees(rule: HiddenSubtreeRule): string {
   const strict = rule === "strict";
+  const skipsInert = strict || rule === "drawn-usable" || rule === "drawn-control";
+  const skipsTransparent = strict || rule === "drawn-visible" || rule === "drawn-control";
   return `{ acceptNode: node => {
   if (node.nodeType !== 1) return NodeFilter.FILTER_ACCEPT;
   if (scanned >= ${MAX_SNAPSHOT_SCANNED_NODES}) return NodeFilter.FILTER_ACCEPT;
   let hidden = node.namespaceURI === 'http://www.w3.org/2000/svg' && ${JSON.stringify(SVG_RESOURCE_TAGS)}.includes(node.localName);
-  hidden ||= Element.prototype.hasAttribute.call(node, 'hidden') || (${rule !== "drawn"} && Element.prototype.hasAttribute.call(node, 'inert')) || (${strict} && String(node.getAttribute('aria-hidden')).toLowerCase() === 'true');
+  hidden ||= Element.prototype.hasAttribute.call(node, 'hidden') || (${skipsInert} && Element.prototype.hasAttribute.call(node, 'inert')) || (${strict} && String(node.getAttribute('aria-hidden')).toLowerCase() === 'true');
   if (!hidden) {
     const style = node.ownerDocument.defaultView?.getComputedStyle(node);
-    hidden = !style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden' || (${strict} && style.opacity === '0');
+    hidden = !style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden' || (${skipsTransparent} && style.opacity === '0');
   }
   if (hidden) {
     scanned++;
@@ -110,17 +127,152 @@ function skipHiddenSubtrees(rule: HiddenSubtreeRule): string {
 }
 
 const SKIP_HIDDEN_SUBTREES = skipHiddenSubtrees("strict");
+const OPEN_MODAL_TEST = `((node.localName === 'dialog' && node.matches(':modal')) || String(node.getAttribute('aria-modal')).toLowerCase() === 'true' || ['dialog', 'alertdialog'].includes((node.getAttribute('role') || '').trim().split(' ')[0].toLowerCase()))`;
+
+const SHOWN_CONTENT_RULES = `
+  const read = (type, name, node) => Object.getOwnPropertyDescriptor(type.prototype, name).get.call(node);
+  const rootOf = node => Node.prototype.getRootNode.call(node);
+  const frameOf = element => Element.prototype.getBoundingClientRect.call(element);
+  const composedParent = node => read(Node, 'parentElement', node) ?? (rootOf(node).nodeType === Node.DOCUMENT_FRAGMENT_NODE ? rootOf(node).host : null);
+  const isInside = (node, container) => {
+    for (let element = node; element; element = composedParent(element)) if (element === container) return true;
+    return false;
+  };
+  const hiddenRoot = node => {
+    let root = null;
+    for (let element = node; element; element = composedParent(element)) {
+      if (String(Element.prototype.getAttribute.call(element, 'aria-hidden')).toLowerCase() === 'true' || Element.prototype.hasAttribute.call(element, 'inert')) root = element;
+    }
+    return root;
+  };
+  const overlap = (first, second) => ({
+    left: Math.max(first.left, second.left),
+    top: Math.max(first.top, second.top),
+    right: Math.min(first.right, second.right),
+    bottom: Math.min(first.bottom, second.bottom),
+  });
+  const isEmpty = box => box.right - box.left <= 1 || box.bottom - box.top <= 1;
+  const isInRange = (position, size, start, length) => position + size > start && position < start + length;
+  const canScrollTo = (box, scroller, left, top, scrollsX, scrollsY) => {
+    const style = getComputedStyle(scroller);
+    const [scrollLeft, scrollTop, scrollWidth, scrollHeight, clientWidth, clientHeight] =
+      ['scrollLeft', 'scrollTop', 'scrollWidth', 'scrollHeight', 'clientWidth', 'clientHeight'].map(name => read(Element, name, scroller));
+    const isFlex = style.display.endsWith('flex');
+    const startsRight = (style.direction === 'rtl') !== (isFlex && style.flexDirection === 'row-reverse') || style.writingMode.endsWith('-rl');
+    const startX = startsRight ? clientWidth - scrollWidth : 0;
+    const startY = isFlex && style.flexDirection === 'column-reverse' ? clientHeight - scrollHeight : 0;
+    const x = box.left - left;
+    const y = box.top - top;
+    const width = box.right - box.left;
+    const height = box.bottom - box.top;
+    return (scrollsX ? isInRange(x + scrollLeft, width, startX, scrollWidth) : isInRange(x, width, 0, clientWidth)) &&
+      (scrollsY ? isInRange(y + scrollTop, height, startY, scrollHeight) : isInRange(y, height, 0, clientHeight));
+  };
+  const isLayer = (element, view) => {
+    if (!['fixed', 'absolute'].includes(view.getComputedStyle(element).position)) return false;
+    const box = overlap(frameOf(element), { left: 0, top: 0, right: view.innerWidth, bottom: view.innerHeight });
+    return !isEmpty(box) && (box.right - box.left) * (box.bottom - box.top) >= view.innerWidth * view.innerHeight / 2;
+  };
+  const isPainted = (element, view) => {
+    const style = view.getComputedStyle(element);
+    return !['rgba(0, 0, 0, 0)', 'transparent'].includes(style.backgroundColor) || style.backgroundImage !== 'none' ||
+      ['img', 'video', 'canvas', 'svg', 'iframe'].includes(element.localName);
+  };
+  const staysDuringScroll = (layer, scroller, view) => {
+    let position = 'static';
+    for (let element = layer; element && position !== 'fixed'; element = composedParent(element)) {
+      const next = view.getComputedStyle(element).position;
+      const scrollsLayer = position !== 'absolute' || next !== 'static' || element === read(Node, 'ownerDocument', element).documentElement;
+      if (element === scroller && scrollsLayer) return false;
+      if (scrollsLayer) position = next;
+    }
+    return true;
+  };
+  const isUnderLayer = (node, hit, view, root, scroller) => {
+    let painted = false;
+    for (let element = hit; element && !isInside(node, element); element = composedParent(element)) {
+      painted ||= isPainted(element, view) || !isInside(element, root);
+      if (painted && isLayer(element, view) && (!scroller || staysDuringScroll(element, scroller, view))) return true;
+    }
+    return false;
+  };
+  const pointsOf = box => [[0.5, 0.5], [0.1, 0.5], [0.9, 0.5], [0.5, 0.1], [0.5, 0.9]]
+    .map(([x, y]) => [box.left + (box.right - box.left) * x, box.top + (box.bottom - box.top) * y]);
+  const isBoxShown = (node, rect, isText, root) => {
+    const document = read(Node, 'ownerDocument', node);
+    const view = document.defaultView;
+    if (!view || !view.innerWidth || !view.innerHeight) return true;
+    const page = document.scrollingElement ?? document.documentElement;
+    const pageStyle = view.getComputedStyle(document.documentElement);
+    const bodyStyle = document.body ? view.getComputedStyle(document.body) : pageStyle;
+    const isBodyPage = pageStyle.overflowX === 'visible' && pageStyle.overflowY === 'visible';
+    const isPage = element => element === document.documentElement || (element === document.body && isBodyPage);
+    let box = rect;
+    let target = node;
+    let scroller = null;
+    let position = isText ? 'static' : view.getComputedStyle(node).position;
+    if (isEmpty(box)) return false;
+    for (let element = isText ? node : composedParent(node); element && !isPage(element); element = composedParent(element)) {
+      if (position === 'fixed') break;
+      const style = view.getComputedStyle(element);
+      if (position === 'absolute' && style.position === 'static') continue;
+      const clipsX = style.overflowX !== 'visible';
+      const clipsY = style.overflowY !== 'visible';
+      if ((clipsX || clipsY) && style.display !== 'inline' && style.display !== 'contents') {
+        const frame = frameOf(element);
+        const clipped = overlap(box, {
+          left: clipsX ? frame.left : box.left,
+          right: clipsX ? frame.right : box.right,
+          top: clipsY ? frame.top : box.top,
+          bottom: clipsY ? frame.bottom : box.bottom,
+        });
+        const [scrollsX, scrollsY] = [style.overflowX, style.overflowY].map(value => value === 'auto' || value === 'scroll');
+        if (!isEmpty(clipped)) box = clipped;
+        else if ((scrollsX || scrollsY) && canScrollTo(box, element, frame.left, frame.top, scrollsX, scrollsY)) {
+          box = frame;
+          target = element;
+          scroller = element;
+        } else return false;
+        if (isEmpty(box)) return false;
+      }
+      position = style.position;
+    }
+    const inView = overlap(box, { left: 0, top: 0, right: view.innerWidth, bottom: view.innerHeight });
+    if (!isEmpty(inView)) {
+      return pointsOf(inView).some(([x, y]) => {
+        const hit = rootOf(target).elementFromPoint(x, y);
+        return !hit || isInside(target, hit) ||
+          ((isInside(hit, root) || isInside(hit, target)) && !isUnderLayer(node, hit, view, root, scroller));
+      });
+    }
+    const scrollsPageX = !['hidden', 'clip'].includes(isBodyPage ? bodyStyle.overflowX : pageStyle.overflowX);
+    if (position === 'fixed' || !canScrollTo(box, page, 0, 0, scrollsPageX, true)) return false;
+    return pointsOf({ left: 0, top: 0, right: view.innerWidth, bottom: view.innerHeight }).some(([x, y]) => {
+      const hit = document.elementFromPoint(x, y);
+      return !hit || !isUnderLayer(node, hit, view, root, document.documentElement);
+    });
+  };
+  const isShown = (node, rects, isText) => {
+    const root = hiddenRoot(node);
+    return !root || [...rects].slice(0, 5).some(rect => isBoxShown(node, rect, isText, root));
+  };`;
+
+function shownContentRules(checksHiddenContent: boolean): string {
+  return checksHiddenContent ? SHOWN_CONTENT_RULES : "const isShown = () => true;";
+}
 
 export const ELEMENT_TEXT_EXPRESSION = String.raw`String(hiddenInputUse(this) ? [...(this.labels ?? [])].map(label => label.innerText ?? label.textContent ?? '').join(' ') || (this.type === 'file' ? '' : this.name) : this.innerText ?? this.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 500)`;
 
-export function elementRules(strict: boolean): string {
+export function elementRules(rule: ElementRule): string {
+  const seesConcealed = rule !== "drawn";
   return `const unusable = node => {
       if (Element.prototype.hasAttribute.call(node, 'hidden') || Element.prototype.hasAttribute.call(node, 'inert')) return true;
       const style = node.ownerDocument.defaultView?.getComputedStyle(node);
       return !style || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' || style.contentVisibility === 'hidden';
     };
-    const concealed = node => String(Element.prototype.getAttribute.call(node, 'aria-hidden')).toLowerCase() === 'true' || node.ownerDocument.defaultView?.getComputedStyle(node).opacity === '0';
-    const hides = node => unusable(node) || (${strict} && concealed(node));
+    const transparent = node => node.ownerDocument.defaultView?.getComputedStyle(node).opacity === '0';
+    const concealed = node => String(Element.prototype.getAttribute.call(node, 'aria-hidden')).toLowerCase() === 'true' || transparent(node);
+    const hides = node => unusable(node) || (${rule === "strict"} && concealed(node)) || (${rule === "visible"} && transparent(node));
     const parentElementGetter = Object.getOwnPropertyDescriptor(Node.prototype, 'parentElement').get;
     const parentOf = node => {
       const parent = parentElementGetter.call(node);
@@ -155,8 +307,8 @@ export function elementRules(strict: boolean): string {
       return found;
     };
     const hiddenInputUse = node => {
-      if (node.localName === 'input' && node.type === 'file') return hides(node) ? 'upload' : null;
-      return ${strict} && concealedSecretField(node) ? 'secret' : null;
+      if (node.localName === 'input' && node.type === 'file') return unusable(node) || (${seesConcealed} && concealed(node)) ? 'upload' : null;
+      return ${seesConcealed} && concealedSecretField(node) ? 'secret' : null;
     };`;
 }
 
@@ -184,12 +336,15 @@ const ACTIONABLE_ROLES = new Set([
   "treeitem",
 ]);
 
+const CONTROL_TEST = `((node.localName === 'button' || node.localName === 'summary' || (node.localName === 'a' && node.hasAttribute('href')) || node.localName === 'select' || node.localName === 'textarea' || (node.localName === 'input' && node.type !== 'hidden') || node.isContentEditable || ${JSON.stringify([...ACTIONABLE_ROLES])}.includes((node.getAttribute('role') || '').trim().split(/\\s+/)[0].toLowerCase())) && node.getClientRects().length > 0)`;
+
 export interface TargetRecord {
   backendNodeId: number;
   targetId?: string | undefined;
   element: BrowserElement;
   visibleText: string;
   drawnOnly?: true;
+  opaqueOnly?: true;
   hiddenSecretField?: true;
   ownFrame?: true;
   unchangedSince?: number;
@@ -218,22 +373,30 @@ export const collectBoundedSnapshot = Effect.fn("Browser.collectBoundedSnapshot"
   controlDeadline?: number,
   listSecretFields = false,
 ) {
-  const strict = yield* collectSnapshotPass(
-    send,
-    captures,
-    revision,
-    includeText,
-    false,
-    deadline,
-    controlDeadline,
-    listSecretFields,
-  );
-  if (!includeText || strict.controlsIncomplete || strict.hasPageContent) return { ...strict, fallback: false };
-  return {
-    ...(yield* collectSnapshotPass(send, captures, revision, includeText, true, deadline, controlDeadline)),
-    fallback: true,
-  };
+  const collect = (mode: ElementRule) =>
+    collectSnapshotPass(
+      send,
+      captures,
+      revision,
+      includeText,
+      mode,
+      deadline,
+      controlDeadline,
+      listSecretFields && mode !== "drawn",
+    );
+  const strict = yield* collect("strict");
+  if (!includeText || strict.controlsIncomplete || strict.hasPageControls) return { ...strict, fallback: false };
+  if (!strict.hasPageContent) return { ...(yield* collect("drawn")), fallback: true };
+  if (strict.hasOpenModal || strict.hasHiddenOverlay) return { ...strict, fallback: false };
+  const drawn = yield* collect("visible");
+  if (drawn.controlsIncomplete || !drawnAddsContent(strict.text, drawn)) return { ...strict, fallback: false };
+  for (const element of drawn.elements) if (!strict.targets.has(element.ref)) element.states.push(PAGE_HIDDEN_STATE);
+  return { ...drawn, fallback: true };
 });
+
+function drawnAddsContent(strictText: string, drawn: { pageElementCount: number; text: string }): boolean {
+  return drawn.pageElementCount > 0 || drawn.text.length >= strictText.length * 2;
+}
 
 const withinControlBudget = Effect.fn("Browser.withinControlBudget")(function* <A, E>(
   collect: Effect.Effect<A, E>,
@@ -256,7 +419,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
   captures: SnapshotTarget[],
   revision: number,
   includeText: boolean,
-  drawnOnly: boolean,
+  mode: ElementRule,
   deadline?: number,
   controlDeadline?: number,
   listSecretFields = false,
@@ -281,8 +444,11 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
     documents.push(...frames.map((contextId) => ({ capture, contextId })));
   }
   let hasPageContent = false;
+  let hasPageControls = false;
+  let hasOpenModal = false;
+  let hasHiddenOverlay = false;
   let pageElementCount = 0;
-  const passes: SnapshotPassKind[] = drawnOnly ? ["drawn"] : ["hidden-overlays", "strict"];
+  const passes: SnapshotPassKind[] = mode === "strict" ? ["hidden-overlays", "strict"] : [mode];
   for (const { capture, contextId } of documents) {
     for (const pass of passes) {
       yield* browserSync(() => assertBeforeDeadline(deadline));
@@ -304,6 +470,8 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
           hasVisualSurface ||= summary.hasVisualSurface;
           hasFrame ||= summary.hasFrame;
           hasOverlays = summary.roots > 0;
+          if (overlayPass) hasHiddenOverlay ||= hasOverlays;
+          else hasOpenModal ||= summary.hasOpenModal;
           if (!overlayPass && !capture.sessionId && contextId === undefined) hasRoot = summary.hasRoot;
         }
       }
@@ -319,7 +487,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
               undefined,
               contextId,
               listSecretFields,
-            ).pipe(Effect.catch(() => Effect.succeed([])))
+            ).pipe(Effect.catch(() => Effect.succeed({ nodes: [], truncated: false })))
           : collectActionableNodesEffect(send, capture, remainingElements, pass, deadline, contextId, listSecretFields),
         controlDeadline,
       );
@@ -327,8 +495,11 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
         controlsIncomplete = true;
         break;
       }
-      if (!overlayPass && collected.value.some((candidate) => !candidate.hiddenInput)) hasPageContent = true;
-      for (const candidate of collected.value) {
+      if (!overlayPass && collected.value.nodes.some((candidate) => !candidate.hiddenInput)) {
+        hasPageContent = true;
+        hasPageControls = true;
+      }
+      for (const candidate of collected.value.nodes) {
         const ref = `${revision}:${capture.targetId ?? "main"}:${candidate.backendNodeId}`;
         if (targets.has(ref)) continue;
         const properties = Array.isArray(candidate.ax.properties) ? candidate.ax.properties.filter(isRecord) : [];
@@ -362,6 +533,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
           element,
           visibleText: candidate.visibleText,
           ...(pass === "strict" ? {} : { drawnOnly: true as const }),
+          ...(pass === "visible" ? { opaqueOnly: true as const } : {}),
           ...(candidate.hiddenInput === "secret" ? { hiddenSecretField: true as const } : {}),
           ...(contextId === undefined ? {} : { ownFrame: true as const }),
         });
@@ -381,6 +553,9 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
     hasFrame,
     hasRoot,
     hasPageContent,
+    hasPageControls,
+    hasOpenModal,
+    hasHiddenOverlay,
     pageElementCount,
   };
 });
@@ -440,17 +615,19 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
         let scanned = 0;
         let hasVisualSurface = document.contentType.startsWith('image/');
         let hasFrame = false;
+        let hasOpenModal = false;
+        ${shownContentRules(pass === "visible")}
         const visibleRects = node => {
           const range = node.ownerDocument.createRange();
           range.selectNodeContents(node);
           const rects = [...range.getClientRects()];
-          return rects.length > 0 ? rects : null;
+          return rects.length > 0 && isShown(node.parentElement, rects, true) ? rects : null;
         };
         while (roots.length && scanned < maxNodes) {
           const root = roots.shift();
           if (!root || seen.has(root)) continue;
           seen.add(root);
-          const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, ${skipHiddenSubtrees(pass === "strict" ? "strict" : "drawn")});
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, ${skipHiddenSubtrees(PASS_RULES[pass].text)});
           let node;
           while ((node = walker.nextNode()) && scanned < maxNodes) {
             scanned++;
@@ -481,10 +658,11 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
             }
             if (node.nodeType !== 1) continue;
             const tag = node.localName;
+            if (${OPEN_MODAL_TEST}) hasOpenModal = true;
             if (tag === 'canvas' || tag === 'video') hasVisualSurface = true;
             if (tag === 'iframe' || tag === 'frame') {
               hasFrame = true;
-              try { if (node.contentDocument) roots.push(node.contentDocument); } catch {}
+              try { if (node.contentDocument && isShown(node, node.getClientRects(), false)) roots.push(node.contentDocument); } catch {}
             }
             if (node.shadowRoot) roots.push(node.shadowRoot);
           }
@@ -492,7 +670,7 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
         if (scanned >= maxNodes) truncated = true;
         const text = [...inView.parts, ...outside.parts].join(' ');
         if (text.length > maxText) truncated = true;
-        return { text: text.slice(0, maxText), truncated, hasVisualSurface, hasFrame, hasRoot: document.documentElement !== null, roots: rootCount };
+        return { text: text.slice(0, maxText), truncated, hasVisualSurface, hasFrame, hasOpenModal, hasRoot: document.documentElement !== null, roots: rootCount };
       })()`,
       contextId,
       returnByValue: true,
@@ -507,6 +685,7 @@ const collectPageSummaryEffect = Effect.fn("Browser.collectPageSummary")(functio
     hasFrame: value?.hasFrame === true,
     hasRoot: value?.hasRoot !== false,
     roots: numberValue(value?.roots),
+    hasOpenModal: value?.hasOpenModal === true,
   };
 });
 
@@ -560,6 +739,7 @@ export const pageContainsText = Effect.fn("Browser.pageContainsText")(function* 
   captures: SnapshotTarget[],
   text: string,
   deadline: number,
+  pass: SnapshotPassKind = "strict",
 ) {
   for (const capture of captures) {
     yield* browserSync(() => assertBeforeDeadline(deadline));
@@ -574,22 +754,24 @@ export const pageContainsText = Effect.fn("Browser.pageContainsText")(function* 
         expression: `(() => {
           const needle = ${JSON.stringify(text.replace(/\s+/gu, " ").trim())};
           const scanDeadline = performance.now() + ${scanBudgetMs};
-          const roots = [document];
+          const roots = ${passRoots(pass)};
           const seen = new Set();
           let combined = '';
           let chars = 0;
           let scanned = 0;
+          ${shownContentRules(pass !== "strict")}
           const isVisibleText = node => {
             const range = node.ownerDocument.createRange();
             range.selectNodeContents(node);
-            return range.getClientRects().length > 0;
+            const rects = range.getClientRects();
+            return rects.length > 0 && isShown(node.parentElement, rects, true);
           };
           while (roots.length && scanned < ${MAX_SNAPSHOT_SCANNED_NODES} && chars < ${MAX_SCANNED_TEXT}) {
             if (performance.now() >= scanDeadline) return { matched: false, expired: true };
             const root = roots.shift();
             if (!root || seen.has(root)) continue;
             seen.add(root);
-            const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, ${SKIP_HIDDEN_SUBTREES});
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, ${skipHiddenSubtrees(pass === "strict" ? "strict" : "drawn-visible")});
             let node;
             while ((node = walker.nextNode()) && scanned < ${MAX_SNAPSHOT_SCANNED_NODES}) {
               if (performance.now() >= scanDeadline) return { matched: false, expired: true };
@@ -609,7 +791,7 @@ export const pageContainsText = Effect.fn("Browser.pageContainsText")(function* 
               }
               if (node.nodeType !== 1) continue;
               if ((node.localName === 'iframe' || node.localName === 'frame')) {
-                try { if (node.contentDocument) roots.push(node.contentDocument); } catch {}
+                try { if (node.contentDocument && isShown(node, node.getClientRects(), false)) roots.push(node.contentDocument); } catch {}
               }
               if (node.shadowRoot) roots.push(node.shadowRoot);
             }
@@ -757,6 +939,85 @@ export const semanticAxMatches = Effect.fn("Browser.semanticAxMatches")(function
   return matches;
 });
 
+export const pageHidesItsControls = Effect.fn("Browser.pageHidesItsControls")(function* (
+  send: SendCommand,
+  captures: SnapshotTarget[],
+  deadline?: number,
+) {
+  const hidesControls = Effect.fnUntraced(function* (contextId: number, sessionId: string | undefined) {
+    yield* browserSync(() => assertBeforeDeadline(deadline));
+    const result = yield* send(
+      "Runtime.evaluate",
+      { expression: HIDES_CONTROLS_EXPRESSION, contextId, returnByValue: true },
+      sessionId,
+    );
+    return recordValue(result.result)?.value === true;
+  });
+  for (const { sessionId } of captures) {
+    if (!(yield* hidesControls(yield* automationContextId(send, sessionId), sessionId))) return false;
+  }
+  for (const { sessionId } of captures) {
+    for (const contextId of yield* frameDocumentContexts(send, sessionId, Number.POSITIVE_INFINITY)) {
+      if (!(yield* hidesControls(contextId, sessionId))) return false;
+    }
+  }
+  return true;
+});
+
+const HIDES_CONTROLS_EXPRESSION = `(() => {
+  if (${HIDDEN_OVERLAY_ROOTS}.length > 0) return false;
+  const roots = [document];
+  const seen = new Set();
+  let scanned = 0;
+  while (roots.length && scanned < ${MAX_SNAPSHOT_SCANNED_NODES}) {
+    const root = roots.shift();
+    if (!root || seen.has(root)) continue;
+    seen.add(root);
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, ${SKIP_HIDDEN_SUBTREES});
+    let node;
+    while ((node = walker.nextNode()) && scanned < ${MAX_SNAPSHOT_SCANNED_NODES}) {
+      scanned++;
+      if (${CONTROL_TEST} || ${OPEN_MODAL_TEST}) return false;
+      if (node.localName === 'iframe' || node.localName === 'frame') {
+        try { if (node.contentDocument) roots.push(node.contentDocument); } catch {}
+      }
+      if (node.shadowRoot) roots.push(node.shadowRoot);
+    }
+  }
+  return scanned < ${MAX_SNAPSHOT_SCANNED_NODES};
+})()`;
+
+export const drawnRoleMatches = Effect.fn("Browser.drawnRoleMatches")(function* (
+  send: SendCommand,
+  capture: SnapshotTarget,
+  target: Extract<BrowserTarget, { kind: "role" }>,
+  pass: HiddenContentPass,
+  deadline?: number,
+  limit = MAX_TARGET_CANDIDATES,
+) {
+  const { nodes, truncated } = yield* collectActionableNodesEffect(
+    send,
+    capture,
+    MAX_SNAPSHOT_CANDIDATES,
+    pass,
+    deadline,
+  );
+  const matches = nodes.filter(
+    (node) =>
+      node.role === target.role.toLowerCase() && (!target.name || textMatches(node.name, target.name, target.exact)),
+  );
+  if (truncated && matches.length < 2) return yield* browserFailure(new Error(UNIQUENESS_SCAN_EXCEEDED));
+  return matches.slice(0, limit).map(
+    ({ backendNodeId, role, name }): SemanticMatch => ({
+      backendNodeId,
+      ...(capture.sessionId === undefined ? {} : { sessionId: capture.sessionId }),
+      ...(capture.targetId === undefined ? {} : { targetId: capture.targetId }),
+      role,
+      name,
+    }),
+  );
+});
+
 export const visibleTextObjectMatches = Effect.fn("Browser.visibleTextObjectMatches")(function* (
   send: SendCommand,
   capture: SnapshotTarget,
@@ -772,7 +1033,6 @@ export const visibleTextObjectMatches = Effect.fn("Browser.visibleTextObjectMatc
     "Runtime.evaluate",
     {
       expression: `(() => {
-        const roles = new Set(${JSON.stringify([...ACTIONABLE_ROLES])});
         const needle = ${JSON.stringify(target.text.trim().toLocaleLowerCase())};
         const exact = ${target.exact === true};
         const plainText = ${plainText};
@@ -783,12 +1043,7 @@ export const visibleTextObjectMatches = Effect.fn("Browser.visibleTextObjectMatc
         let truncated = false;
         const isCandidate = node => {
           if (node.nodeType !== 1) return false;
-          const explicitRole = (node.getAttribute('role') || '').trim().split(/\\s+/)[0].toLowerCase();
-          const tag = node.localName;
-          const semantic = tag === 'button' || tag === 'summary' || (tag === 'a' && node.hasAttribute('href')) ||
-            tag === 'select' || tag === 'textarea' || (tag === 'input' && node.type !== 'hidden') || node.isContentEditable;
-          if (!semantic && !roles.has(explicitRole)) return false;
-          return node.getClientRects().length > 0;
+          return ${CONTROL_TEST};
         };
         const ownText = node => [...node.childNodes]
           .filter(child => child.nodeType === 3)
@@ -841,7 +1096,7 @@ export const visibleTextObjectMatches = Effect.fn("Browser.visibleTextObjectMatc
           }
           if (truncated) break;
         }
-        if (truncated && matches.length < 2) throw new Error('Semantic target uniqueness scan exceeded the safe node limit.');
+        if (truncated && matches.length < 2) throw new Error(${JSON.stringify(UNIQUENESS_SCAN_EXCEEDED)});
         if (!plainText) return matches;
         const ranked = matches.length < ${collectLimit} ? prefer(prefer(matches, hasPointer), isOnTop) : matches;
         return ranked.slice(0, ${limit});
@@ -981,16 +1236,12 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
     hiddenInput: HiddenInputUse | null;
   }> = [];
   let pageElementCount = 0;
+  let truncated = false;
   const batchSize = MAX_SNAPSHOT_ELEMENTS;
   const collection = yield* send(
     "Runtime.evaluate",
     {
-      expression: actionableNodesExpression(
-        MAX_SNAPSHOT_CANDIDATES,
-        drawnOnly ? "drawn-usable" : "strict",
-        pass,
-        listSecretFields && !drawnOnly,
-      ),
+      expression: actionableNodesExpression(MAX_SNAPSHOT_CANDIDATES, pass, listSecretFields),
       contextId,
       returnByValue: false,
     },
@@ -999,7 +1250,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
   const exception = recordValue(collection.exceptionDetails);
   if (exception) return yield* browserFailure(new Error(exceptionDescription(exception)));
   const collectionId = stringValue(recordValue(collection.result)?.objectId);
-  if (!collectionId) return results;
+  if (!collectionId) return { nodes: results, truncated };
   const objectIds: string[] = [];
   yield* Effect.gen(function* () {
     const properties = yield* send(
@@ -1008,6 +1259,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
       capture.sessionId,
     );
     const descriptors = Array.isArray(properties.result) ? properties.result.filter(isRecord) : [];
+    truncated = descriptors.some(({ name, value }) => name === "truncated" && recordValue(value)?.value === true);
     objectIds.push(
       ...descriptors
         .filter((descriptor) => /^\d+$/.test(stringValue(descriptor.name)))
@@ -1030,7 +1282,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
                   {
                     objectId,
                     functionDeclaration: `function() {
-                      ${elementRules(!drawnOnly)}
+                      ${elementRules(PASS_RULES[pass].element)}
                       const text = ${ELEMENT_TEXT_EXPRESSION};
                       const rangeInput = this.localName === 'input' && (this.type === 'number' || this.type === 'range');
                       return { text, rangeValue: rangeInput ? String(this.value) : null, hiddenInput: hiddenInputUse(this) };
@@ -1051,6 +1303,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
             const pageRead = recordValue(recordValue(pageReadResult.result)?.value);
             const hiddenInput = hiddenInputUse(pageRead?.hiddenInput);
             if (!drawnOnly && (!ax || ax.ignored === true) && !hiddenInput) return null;
+            if (hiddenInput === "secret" && !listSecretFields) return null;
             const visibleText = stringValue(pageRead?.text);
             const rangeValue = isString(pageRead?.rangeValue) ? pageRead.rangeValue : null;
             const { role, name } = controlIdentity(node, ax, visibleText);
@@ -1080,17 +1333,12 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
       }).pipe(Effect.orDie),
     ),
   );
-  return results;
+  return { nodes: results, truncated };
 });
 
-function actionableNodesExpression(
-  limit: number,
-  rule: HiddenSubtreeRule,
-  pass: SnapshotPassKind,
-  listSecretFields: boolean,
-): string {
+function actionableNodesExpression(limit: number, pass: SnapshotPassKind, listSecretFields: boolean): string {
+  const { controls, element } = PASS_RULES[pass];
   return `(() => {
-    const roles = new Set(${JSON.stringify([...ACTIONABLE_ROLES])});
     const roots = ${passRoots(pass)};
     const seenRoots = new Set();
     const inView = [];
@@ -1102,28 +1350,24 @@ function actionableNodesExpression(
       const height = view?.innerHeight ?? 0;
       return [...node.getClientRects()].some(rect => rect.bottom > 0 && rect.right > 0 && rect.top < height && rect.left < width);
     };
+    ${shownContentRules(pass === "visible")}
     const isCandidate = node => {
       if (node.nodeType !== 1) return false;
-      const explicitRole = (node.getAttribute('role') || '').trim().split(/\\s+/)[0].toLowerCase();
-      const tag = node.localName;
-      const semantic = tag === 'button' || tag === 'summary' || (tag === 'a' && node.hasAttribute('href')) ||
-        tag === 'select' || tag === 'textarea' || (tag === 'input' && node.type !== 'hidden') || node.isContentEditable;
-      if (!semantic && !roles.has(explicitRole)) return false;
-      return node.getClientRects().length > 0;
+      return ${CONTROL_TEST} && isShown(node, node.getClientRects(), false);
     };
-    ${elementRules(rule === "strict")}
+    ${elementRules(element)}
     const limit = ${Math.max(0, limit)};
     while (roots.length && scanned < ${MAX_SNAPSHOT_SCANNED_NODES} && inView.length < limit) {
       const root = roots.shift();
       if (!root || seenRoots.has(root)) continue;
       seenRoots.add(root);
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, ${skipHiddenSubtrees(rule)});
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, ${skipHiddenSubtrees(controls)});
       let node;
       while ((node = walker.nextNode()) && scanned < ${MAX_SNAPSHOT_SCANNED_NODES} && inView.length < limit) {
         scanned++;
         if (node.shadowRoot) roots.push(node.shadowRoot);
         if (node.localName === 'iframe' || node.localName === 'frame') {
-          try { if (node.contentDocument) roots.push(node.contentDocument); } catch {}
+          try { if (node.contentDocument && isShown(node, node.getClientRects(), false)) roots.push(node.contentDocument); } catch {}
         }
         if (!isCandidate(node)) continue;
         if (isInView(node)) inView.push(node);
@@ -1145,7 +1389,9 @@ function actionableNodesExpression(
         if (concealedSecretField(input)) hiddenSecretFields.push(input);
       }
     }
-    return [...hiddenSecretFields, ...inView, ...hiddenFileInputs, ...outside].slice(0, limit);
+    const found = [...hiddenSecretFields, ...inView, ...hiddenFileInputs, ...outside];
+    const truncated = scanned >= ${MAX_SNAPSHOT_SCANNED_NODES} || found.length >= limit;
+    return Object.assign(found.slice(0, limit), { truncated });
   })()`;
 }
 

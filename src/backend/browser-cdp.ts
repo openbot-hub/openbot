@@ -65,14 +65,17 @@ import {
   controlIdentity,
   cssObjectMatch,
   describeTargetCandidates,
+  drawnRoleMatches,
   ELEMENT_TEXT_EXPRESSION,
   elementRules,
   fallbackRole,
+  type HiddenContentPass,
   type HiddenInputUse,
   hiddenInputUse,
   MAX_SNAPSHOT_SCANNED_NODES,
   MAX_TARGET_CANDIDATES,
   pageContainsText,
+  pageHidesItsControls,
   type SemanticMatch,
   SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE,
   SNAPSHOT_EMPTY_PAGE_NOTE,
@@ -4077,7 +4080,12 @@ export class BrowserCdpEngine {
             if (condition.url) matched &&= this.#contents.getURL().includes(condition.url);
             const text = condition.text;
             if (text) {
-              matched &&= yield* pageContainsText(send, this.#snapshotTargets(), text, deadline);
+              const captures = this.#snapshotTargets();
+              matched &&=
+                (yield* pageContainsText(send, captures, text, deadline)) ||
+                (yield* pageContainsText(send, captures, text, deadline, "hidden-overlays")) ||
+                ((yield* this.#pageHidesItsControls(send, deadline)) &&
+                  (yield* pageContainsText(send, captures, text, deadline, "visible")));
             }
             const target =
               condition.target &&
@@ -4394,9 +4402,14 @@ export class BrowserCdpEngine {
         const current =
           record.ownFrame && contextId === undefined
             ? null
-            : yield* this.#targetFingerprint(send, record.backendNodeId, sessionId, record.drawnOnly, contextId).pipe(
-                Effect.catch(() => Effect.succeed(null)),
-              );
+            : yield* this.#targetFingerprint(
+                send,
+                record.backendNodeId,
+                sessionId,
+                record.drawnOnly,
+                contextId,
+                record.opaqueOnly,
+              ).pipe(Effect.catch(() => Effect.succeed(null)));
         yield* browserSync(() => assertBeforeDeadline(deadline));
         const concealedLater = current?.hiddenInput === "secret" && !record.hiddenSecretField;
         if (concealedLater || (!current?.visible && !current?.hiddenInput))
@@ -4572,6 +4585,31 @@ export class BrowserCdpEngine {
         if (candidates.length >= limit) break;
       }
     }
+    if (target.kind === "role" && candidates.length === 0) {
+      const collectHiddenMatches = (pass: HiddenContentPass) =>
+        Effect.gen({ self: this }, function* () {
+          for (const capture of this.#snapshotTargets(Number.POSITIVE_INFINITY)) {
+            for (const candidate of yield* drawnRoleMatches(send, capture, target, pass, deadline, limit).pipe(
+              skipGoneFrame(capture.sessionId, []),
+            )) {
+              const current = yield* this.#targetFingerprint(
+                send,
+                candidate.backendNodeId,
+                candidate.sessionId,
+                true,
+                undefined,
+                pass === "visible",
+              ).pipe(Effect.catch(() => Effect.succeed(null)));
+              if (!current?.visible) continue;
+              candidates.push(candidate);
+              if (candidates.length >= limit) return;
+            }
+          }
+        });
+      yield* collectHiddenMatches("hidden-overlays");
+      if (candidates.length === 0 && (yield* this.#pageHidesItsControls(send, deadline)))
+        yield* collectHiddenMatches("visible");
+    }
     if (navigationGeneration !== this.#navigationGeneration) {
       return yield* browserFailure(
         new Error("Page navigated during semantic target collection. Take a fresh snapshot."),
@@ -4661,6 +4699,7 @@ export class BrowserCdpEngine {
     sessionId?: string,
     drawnOnly = false,
     contextId?: number,
+    opaqueOnly = false,
   ): Effect.fn.Return<
     {
       role: string;
@@ -4681,10 +4720,10 @@ export class BrowserCdpEngine {
           backendNodeId,
           `function() {
           if (this.nodeType !== 1 || !this.isConnected) return null;
-          ${elementRules(!drawnOnly)}
+          ${elementRules(opaqueOnly ? "visible" : drawnOnly ? "drawn" : "strict")}
           if (hiddenInputUse(this) === 'secret') return { visibleText: ${ELEMENT_TEXT_EXPRESSION}, hiddenInput: 'secret' };
           if (!ancestorsShown(this)) return null;
-          const visible = this.getClientRects().length > 0 && !hides(this);
+          const visible = this.getClientRects().length > 0 && !hides(this) && hiddenInputUse(this) === null;
           if (!visible && (outsideModal(this) || this.localName !== 'input' || this.type !== 'file' || this.disabled)) return null;
           return { visibleText: ${ELEMENT_TEXT_EXPRESSION}, hiddenInput: visible ? null : 'upload' };
         }`,
@@ -5135,6 +5174,12 @@ export class BrowserCdpEngine {
         .slice(0, Math.max(0, limit - 1))
         .map(([targetId, target]) => ({ ...target, targetId })),
     ];
+  }
+
+  #pageHidesItsControls(send: SendCommand, deadline?: number): Effect.Effect<boolean> {
+    return pageHidesItsControls(send, this.#snapshotTargets(Number.POSITIVE_INFINITY), deadline).pipe(
+      Effect.catch(() => Effect.succeed(false)),
+    );
   }
 
   #tabClosed(): boolean {

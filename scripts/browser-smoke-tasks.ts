@@ -3,6 +3,7 @@ export type SecretPart = (typeof SECRET_PARTS)[number];
 
 export const TASK_SCENARIOS = [
   "hidden-code-field",
+  "hidden-page",
   "stuck-click-live-view",
   "controls",
   "popups",
