@@ -7878,7 +7878,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const filePaths = kind === "file-change" ? permissionFilePaths(toolCall, thread?.cwd) : [];
     const readPaths =
       this.options.confine && thread && turn && toolKind === "read"
-        ? (this.#flavor.untrustedReadPaths?.(namedToolCall, thread.cwd) ?? [])
+        ? (this.#flavor.untrustedReadPaths?.(
+            namedToolCall,
+            thread.cwd,
+            getString(turn.toolItems.get(toolCallId)?.arguments, "command"),
+          ) ?? [])
         : [];
     if (turn && filePaths.length > 0 && !turn.toolLocations.has(toolCallId))
       turn.toolLocations.set(

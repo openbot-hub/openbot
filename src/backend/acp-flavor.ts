@@ -328,7 +328,7 @@ export interface AcpFlavor {
   toolNameInTitle?: true;
   serverToolTitle?: true;
   webRequest?(toolCall: RequestPermissionRequest["toolCall"]): boolean;
-  untrustedReadPaths?(toolCall: RequestPermissionRequest["toolCall"], cwd: string): string[];
+  untrustedReadPaths?(toolCall: RequestPermissionRequest["toolCall"], cwd: string, command: string | null): string[];
   sessionMeta?: NewSessionRequest["_meta"];
   openedSessionNotice?: { method: string; params: DynamicRecord };
   workspaceAsAdditionalDirectory?: true;

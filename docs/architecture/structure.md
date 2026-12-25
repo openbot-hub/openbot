@@ -128,6 +128,9 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
   `copilotReadPaths` reads the paths of that request and `confinedReadsAllowed` compares them with the
   roots of the chat, with links resolved. OpenBot answers without a card only when each path is inside
   and no excluded folder holds it. An unclear path list, such as one with a wildcard, keeps its card.
+  Copilot lists a name after a bare `cd` as if the shell did not move, so OpenBot also
+  reads the command. Each folder change must be a plain `cd <folder>` step at the start, into a folder
+  of the agent or this chat. Any other folder change keeps the card.
 - `browser-tabs.json` is the embedded browser's own durable state, outside `openbot.db` and outside the
   migration runner. It is versioned in the file (`v1` predates the per-tab `BrowserEnvironment`, `v2`
   carries it) and always rewritten as the current version. A downgrade that finds a newer version keeps

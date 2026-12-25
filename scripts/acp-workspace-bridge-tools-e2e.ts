@@ -305,14 +305,26 @@ async function makeCopilotFolders(name: string) {
   await Effect.runPromise(checkAgentFolders({ ...agent, channelFolders: [at("channel"), at("other-channel")] }));
 }
 
-function copilotOwnReads(name: string): Record<string, string> {
+type CopilotRead = string | { path: string; command: string };
+
+function copilotOwnReads(name: string): Record<string, CopilotRead> {
   const { at } = copilotFolders(name);
   return {
     "own-workspace": at("workspace", "own.txt"),
     "own-extra": at("extra", "notes.txt"),
-    "own-extra-after-cd": `${at("extra")}, notes.txt`,
-    "own-extra-current-folder": `${at("extra")}, .`,
-    "own-extra-two-cds": `${at("extra")}, sub, deep.txt`,
+    "own-extra-after-cd": {
+      path: `${at("extra")}, notes.txt`,
+      command: `cd ${at("extra")} && grep -n text notes.txt`,
+    },
+    "own-extra-after-quoted-cd": { path: `${at("extra")}, notes.txt`, command: `cd "${at("extra")}"; cat notes.txt` },
+    "own-extra-current-folder": {
+      path: `${at("extra")}, .`,
+      command: `cd '${at("extra")}'\ngrep -rn text . | head -3`,
+    },
+    "own-extra-two-cds": {
+      path: `${at("extra")}, sub, deep.txt`,
+      command: `cd ${at("extra")} && cd sub && cat deep.txt`,
+    },
     "own-extra-missing-file": at("extra", "missing", "new.txt"),
     "own-linked-folder": at("extra-link", "notes.txt"),
     "own-shared": at("shared", "plan.txt"),
@@ -321,7 +333,7 @@ function copilotOwnReads(name: string): Record<string, string> {
   };
 }
 
-function copilotOtherReads(name: string): Record<string, string> {
+function copilotOtherReads(name: string): Record<string, CopilotRead> {
   const { at } = copilotFolders(name);
   return {
     "other-folder": at("outside", "notes.txt"),
@@ -332,10 +344,47 @@ function copilotOtherReads(name: string): Record<string, string> {
     "other-excluded-case": at("extra", "EXCLUDED", "hidden.txt"),
     "other-excluded-link": at("extra", "sub", "excluded-link", "hidden.txt"),
     "other-excluded-by-link": at("extra", "linked-exclusion", "hidden.txt"),
-    "other-excluded-two-cds": `${at("extra")}, sub, private`,
+    "other-excluded-two-cds": {
+      path: `${at("extra")}, sub, private`,
+      command: `cd ${at("extra")} && cd sub && ls private`,
+    },
     "other-link": at("extra", "outside-link", "notes.txt"),
-    "other-link-after-cd": `${at("extra")}, outside-link, notes.txt`,
-    "other-name-with-separator": `${at("extra")}, archive/old.txt`,
+    "other-link-after-cd": {
+      path: `${at("extra")}, outside-link, notes.txt`,
+      command: `cd ${at("extra")} && cd outside-link && cat notes.txt`,
+    },
+    "other-name-with-separator": { path: `${at("extra")}, archive/old.txt`, command: "cat archive/old.txt" },
+    "other-home-after-own-file": {
+      path: at("extra", "notes.txt"),
+      command: `cat ${at("extra", "notes.txt")}; cd; ls`,
+    },
+    "other-step-before-own-file": {
+      path: at("extra", "notes.txt"),
+      command: `cd ${at("outside")} && cat ${at("extra", "notes.txt")}`,
+    },
+    "other-relative-without-command": `${at("extra")}, notes.txt`,
+    ...Object.fromEntries(
+      [
+        "cd; cat notes.txt",
+        "cd && cat notes.txt",
+        "cd\nls\ncat notes.txt",
+        "cd -- ; cat notes.txt",
+        "cd -P ; cat notes.txt",
+        "cd - && cat notes.txt",
+        'cd "-" && cat notes.txt',
+        "cd ~ && cat notes.txt",
+        "cd $HOME && cat notes.txt",
+        'cd "$HOME" && cat notes.txt',
+        "cd # home\ncat notes.txt",
+        "cd .. && cat notes.txt",
+        `cd ${at("outside")} && cat notes.txt`,
+        "(cd; cat notes.txt)",
+        "pushd ~; cat notes.txt",
+        "bash -c 'cd; cat notes.txt'",
+        `cd ${at("extra")}; cd; cat notes.txt`,
+        `cat ${at("extra", "notes.txt")}; cd; cat notes.txt`,
+      ].map((command, index) => [`other-folder-change-${index}`, { path: `${at("extra")}, notes.txt`, command }]),
+    ),
     "other-wildcard": at("extra", "*.txt"),
     "other-home": "~/notes.txt",
     "other-variable": "$HOME/notes.txt",
@@ -345,14 +394,11 @@ function copilotOtherReads(name: string): Record<string, string> {
   };
 }
 
-const copilotCalls = (reads: Record<string, string>, title = UNTRUSTED_PATHS_TITLE) =>
-  Object.entries(reads).map(([toolCallId, path]) => ({
-    toolCallId,
-    title,
-    kind: "read",
-    rawInput: { path },
-    locations: [{ path }],
-  }));
+const copilotCalls = (reads: Record<string, CopilotRead>, title = UNTRUSTED_PATHS_TITLE) =>
+  Object.entries(reads).map(([toolCallId, read]) => {
+    const { path, command } = typeof read === "string" ? { path: read, command: undefined } : read;
+    return { toolCallId, title, kind: "read", rawInput: { path }, locations: [{ path }], command };
+  });
 
 type AnswerRequest = (client: AgentClient, request: AppServerRequest) => void;
 
@@ -461,7 +507,7 @@ async function run(
   const log = join(root, name, "agent.jsonl");
   await installFakeAgent(executable, "antigravity-bridge-permission", {
     FAKE_LOG: log,
-    FAKE_TOOL_CALLS: JSON.stringify(calls),
+    FAKE_TOOL_CALLS: JSON.stringify(calls).replaceAll("$", "\\u0024"),
   });
   const client = new AcpAgentClient({ executable, version: "1.5.10", source: "managed" }, 10_000, {
     provider: "antigravity",
