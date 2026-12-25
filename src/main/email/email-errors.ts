@@ -290,18 +290,20 @@ export function mailFailure(cause: unknown, context: MailFailureContext): EmailE
   return emailError(code);
 }
 
-const REFUSED_SEND_STEPS: ReadonlyMap<string, EmailErrorCode> = new Map([
-  ["MAIL FROM", "sender-refused"],
-  ["RCPT TO", "recipient-refused"],
-  ["DATA", "message-refused"],
-]);
+const SEND_STEPS: ReadonlySet<string> = new Set(["MAIL FROM", "RCPT TO", "DATA"]);
 const UNCONFIRMED_SEND_CODES: ReadonlySet<EmailErrorCode> = new Set(["server", "network", "timeout"]);
 const ENHANCED_STATUS_PATTERN = /^\d{3}[ -][245]\.((\d{1,3})\.\d{1,3})\b/u;
-const NOT_ADDRESS_STATUS_SUBJECTS: ReadonlySet<string> = new Set(["3", "4", "6"]);
+const SYSTEM_STATUS_SUBJECTS: ReadonlySet<string> = new Set(["3", "4", "6"]);
 const SENDER_STATUSES: ReadonlySet<string> = new Set(["1.7", "1.8"]);
-const POLICY_STATUS_SUBJECT = "7";
-const SENDER_TEXT_PATTERN = /\bsender\b|\bsend(?:ing)? (?:as|from)\b|\bfrom address\b/iu;
-const CLIENT_TEXT_PATTERN = /\bclient host\b|\bhelo command\b|\b(?:black|block) ?list(?:ed)?\b|\bblocked using\b/iu;
+const ADDRESS_STATUS_SUBJECT = "1";
+const MAILBOX_STATUS_SUBJECT = "2";
+const ADDRESS_TEXT_PATTERN = /\S+@\S+/gu;
+const LIMIT_TEXT_PATTERN = /\b(?:limits?|quota|exceed(?:s|ed|ing)?|too many|rate)\b/iu;
+const CLIENT_TEXT_PATTERN =
+  /\bclient host\b|\bhelo\b|\bip\b|\b(?:black|block) ?list(?:ed)?\b|\bblocked using\b|\bspam\b|\breputation\b|\b(?:spf|dkim|dmarc)\b|\byour (?:account|mailbox|message|server|host)\b/iu;
+const SENDER_TEXT_PATTERN = /\bsender\b|\bsend(?:ing)? (?:as|from|on behalf)\b|\bfrom address\b|\breturn[- ]path\b/iu;
+const RECIPIENT_TEXT_PATTERN =
+  /\brecipient\b|\bmailbox\b|\brelay(?:ing)?\b|\bno such\b|\b(?:unknown|invalid) (?:user|address|account)\b|\b(?:user|address|account) (?:is )?(?:unknown|invalid|not found|does(?:n't| not) exist)\b/iu;
 const LONGER_LOCAL_PART_PATTERN = /[\p{L}\p{N}._+-]$|[\p{L}\p{N}]'$/u;
 const LONGER_DOMAIN_PATTERN = /^\.?[\p{L}\p{N}-]/u;
 
@@ -330,34 +332,36 @@ function namesAddress(reply: string, envelopeAddress: string): boolean {
   return namesExactAddress(reply, address) || namesExactAddress(reply, asciiDomainAddress(address));
 }
 
-function namedParty(response: string, envelope: SendEnvelope): EmailErrorCode | null {
-  const reply = response.toLowerCase();
-  const sender = namesAddress(reply, envelope.from);
-  const recipient = envelope.to.some((address) => namesAddress(reply, address));
-  if (sender === recipient) return null;
-  return sender ? "sender-refused" : "recipient-refused";
-}
-
-function refusedPart(record: FailureRecord, envelope: SendEnvelope): EmailErrorCode | undefined {
-  const step = REFUSED_SEND_STEPS.get(record.command);
-  if (!step || step === "message-refused") return step;
+function refusedPart(record: FailureRecord, envelope: SendEnvelope): EmailErrorCode {
+  if (record.command === "DATA") return "message-refused";
   const [, status = "", subject = ""] = ENHANCED_STATUS_PATTERN.exec(record.response) ?? [];
-  if (NOT_ADDRESS_STATUS_SUBJECTS.has(subject)) return "message-refused";
+  if (SYSTEM_STATUS_SUBJECTS.has(subject)) return "message-refused";
   if (SENDER_STATUSES.has(status)) return "sender-refused";
-  const named = namedParty(record.response, envelope);
-  if (named) return named;
-  if (CLIENT_TEXT_PATTERN.test(record.response)) return "message-refused";
-  if (SENDER_TEXT_PATTERN.test(record.response)) return "sender-refused";
-  return subject === POLICY_STATUS_SUBJECT ? "message-refused" : step;
+
+  const reply = record.response.toLowerCase();
+  const text = record.response.replace(ADDRESS_TEXT_PATTERN, " ");
+  const atRecipient = record.command === "RCPT TO";
+  const namesSender = namesAddress(reply, envelope.from);
+  const namesRecipient = envelope.to.some((address) => namesAddress(reply, address));
+  const senderText = SENDER_TEXT_PATTERN.test(text);
+  const recipientText = atRecipient && RECIPIENT_TEXT_PATTERN.test(text);
+
+  if (namesRecipient && !namesSender) return "recipient-refused";
+  if (atRecipient && subject === MAILBOX_STATUS_SUBJECT && !namesSender) return "recipient-refused";
+  if (LIMIT_TEXT_PATTERN.test(text)) return "message-refused";
+  if (namesSender && !namesRecipient && senderText) return "sender-refused";
+  if (CLIENT_TEXT_PATTERN.test(text)) return "message-refused";
+  if (senderText !== recipientText) return senderText ? "sender-refused" : "recipient-refused";
+  if (subject === ADDRESS_STATUS_SUBJECT) return atRecipient ? "recipient-refused" : "sender-refused";
+  return "message-refused";
 }
 
 function sendRefusal(cause: unknown, envelope: SendEnvelope): EmailErrorCode | null {
   for (const record of causeChain(cause)) {
-    const refused = refusedPart(record, envelope);
     const reply = Number(record.responseCode);
-    if (!refused || !Number.isInteger(reply)) continue;
-    if (reply >= 400 && reply < 500) return "busy";
-    if (reply >= 500 && reply < 600) return refused;
+    if (!SEND_STEPS.has(record.command) || !Number.isInteger(reply)) continue;
+    if (reply < 400 || reply >= 600) continue;
+    return reply < 500 || isThrottle(record) ? "busy" : refusedPart(record, envelope);
   }
   return null;
 }

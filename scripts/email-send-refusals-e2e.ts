@@ -151,6 +151,89 @@ const SMTP_CASES: readonly SmtpCase[] = [
     refusal: { at: "RCPT TO", reply: "554 5.7.1 <jonas@xn--bcher-kva.test>: Relay access denied" },
     expected: "recipient-refused",
   },
+  {
+    name: "sending limit that names the sender, at MAIL FROM",
+    refusal: { at: "MAIL FROM", reply: `550 User ${FROM} has exceeded its 24-hour sending limit.` },
+    expected: "message-refused",
+  },
+  {
+    name: "sending limit that names the sender, at RCPT TO",
+    refusal: { at: "RCPT TO", reply: `550 User ${FROM} has exceeded its 24-hour sending limit.` },
+    expected: "message-refused",
+  },
+  {
+    name: "rate limit with no status code at MAIL FROM",
+    refusal: { at: "MAIL FROM", reply: "550 Rate limit exceeded: 400 messages per hour" },
+    expected: "busy",
+  },
+  {
+    name: "rate limit with no status code at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 Rate limit exceeded: 400 messages per hour" },
+    expected: "busy",
+  },
+  {
+    name: "relay limit at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 SMTP relay quota exceeded" },
+    expected: "message-refused",
+  },
+  {
+    name: "message size at MAIL FROM",
+    refusal: { at: "MAIL FROM", reply: "552 Message size exceeds fixed maximum message size" },
+    expected: "message-refused",
+  },
+  {
+    name: "unclear refusal at MAIL FROM",
+    refusal: { at: "MAIL FROM", reply: "550 Access denied" },
+    expected: "message-refused",
+  },
+  {
+    name: "unclear refusal at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 Administrative prohibition" },
+    expected: "message-refused",
+  },
+  {
+    name: "suspended account that names the sender, at MAIL FROM",
+    refusal: { at: "MAIL FROM", reply: `550 Outgoing mail from ${FROM} has been suspended` },
+    expected: "message-refused",
+  },
+  {
+    name: "suspended account at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 Your mailbox is suspended" },
+    expected: "message-refused",
+  },
+  {
+    name: "no permission to send as the sender, at MAIL FROM",
+    refusal: { at: "MAIL FROM", reply: "550 5.7.60 SMTP; Client does not have permissions to send as this sender" },
+    expected: "sender-refused",
+  },
+  {
+    name: "unlisted sender with a recipient table, at RCPT TO",
+    refusal: {
+      at: "RCPT TO",
+      reply: `550 5.1.0 <${FROM}>: Sender address rejected: User unknown in local recipient table`,
+    },
+    expected: "sender-refused",
+  },
+  {
+    name: "blocked HELO at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "504 5.5.2 <laptop>: Helo command rejected: need fully-qualified hostname" },
+    expected: "message-refused",
+  },
+  {
+    name: "relay refusal with no address at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "554 5.7.1 Relay access denied" },
+    expected: "recipient-refused",
+  },
+  {
+    name: "mailbox unavailable at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 Requested action not taken: mailbox unavailable" },
+    expected: "recipient-refused",
+  },
+  {
+    name: "full mailbox at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "552 5.2.2 Mailbox over quota" },
+    expected: "recipient-refused",
+  },
   { name: "554 at DATA", refusal: { at: "DATA", reply: "554 5.7.1 Transaction failed" }, expected: "message-refused" },
   {
     name: "554 after the message data",

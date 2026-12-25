@@ -214,17 +214,16 @@ released clients, so do not change it.
 - Errors map to `EmailErrorCode`. The message is a catalog key. Server text never reaches the user
   or the log.
 - A send (`SmtpPool.send`, `sendFailure` in `email-errors.ts`) maps a 5xx SMTP reply to the part that
-  the server refused. At `DATA` or after the message data it is `message-refused`. At `MAIL FROM` and
-  `RCPT TO` the step alone is not enough: Postfix reports a refused sender and a blocked client only
-  at `RCPT TO` (`smtpd_delay_reject`). OpenBot checks the reply in this order:
-  1. An enhanced status code (RFC 3463) for the mail system, the network or the content (`5.3.x`,
-     `5.4.x`, `5.6.x`, such as a daily sending limit) is `message-refused`.
-  2. `5.1.7` and `5.1.8` are `sender-refused`.
-  3. A reply that names the From address is `sender-refused`, and one that names a recipient is
-     `recipient-refused`.
-  4. Text about a blocked client is `message-refused`, and text about the sender is `sender-refused`.
-  5. Another policy refusal (`5.7.x`) is `message-refused`: it does not say which address is wrong.
-  6. All other replies are `sender-refused` at `MAIL FROM` and `recipient-refused` at `RCPT TO`.
+  the server refused. It blames the From address or a recipient only when the reply gives evidence.
+  The SMTP step is not evidence: Postfix reports a refused sender and a blocked client only at
+  `RCPT TO` (`smtpd_delay_reject`), and a sending limit can come at each step.
+  - `sender-refused`: the status `5.1.7` or `5.1.8` (RFC 3463), text about the sender, or another
+    `5.1.x` at `MAIL FROM`.
+  - `recipient-refused`: the reply names a recipient, has text about a recipient or a relay, or has
+    `5.1.x` or `5.2.x` at `RCPT TO`.
+  - `busy`: text that asks for a slower or later try (`THROTTLE_TEXT_PATTERN`).
+  - `message-refused`: each reply at `DATA` or after the message data, `5.3.x`, `5.4.x` and `5.6.x`,
+    a limit, a blocked client or account, and each reply with no evidence.
 - A 4xx reply to a send is `busy`. Sign-in refusals stay sign-in errors. When the connection ends or
   times out after the message data went out with no reply, the result is `maybe-sent`: the server
   can already have delivered it, so the text tells the user to ask a recipient before a second send.
