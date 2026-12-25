@@ -485,6 +485,7 @@ const BROWSER_WEB_PREFERENCES = {
   allowRunningInsecureContent: false,
   backgroundThrottling: false,
   focusOnNavigation: false,
+  disableHtmlFullscreenWindowResize: true,
 };
 
 const USES_BACKGROUND_WINDOW =

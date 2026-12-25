@@ -269,6 +269,7 @@ export class LocalSignInWindows {
       contextIsolation: true,
       nodeIntegration: false,
       session: pending.session,
+      disableHtmlFullscreenWindowResize: true,
     };
     const window = new BrowserWindow({
       width: WINDOW_WIDTH,

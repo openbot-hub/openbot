@@ -780,6 +780,10 @@ whose profile no longer exists fails with `browserProfileMissing`; it never fall
 `#configureSession` applies the same user agent, headers, permissions and download policy to every
 partition. Shutdown and `flushPersistentStorage` flush every persistent partition.
 
+Pages get the `fullscreen` permission, because Electron sends no answer to a refused request and the
+full-screen button of the page then does nothing. Each view that uses `isAllowedBrowserPermission`
+sets `disableHtmlFullscreenWindowResize`, so the page fills its own view and cannot cover the screen.
+
 A reload, by the person or by an agent, uses `reloadIgnoringCache`: it gets the files of the page
 from the site again. A site can send a bad file that the browser keeps for hours, and a normal
 reload used that file again (#7772). Opening an address keeps the saved files.
@@ -1043,7 +1047,8 @@ part of the outer HTML, the element text and, when the page has one, its source 
 removes secrets from the text with the tab's `scrubText`, and the limits are in
 `BROWSER_ELEMENT_NOTE_LIMITS`. A secret tab or a tab with a typed secret cannot pick. An agent
 input action on the tab (`act`, an input tool or step, `fill_card`) stops the picker first, so the
-picker does not catch the agent's clicks and keys. The notes stay.
+picker does not catch the agent's clicks and keys. The notes stay. The start of the picker ends page
+fullscreen, because a fullscreen element covers the picker.
 
 When the picker stops and the page has unsent notes, the numbered pins stay on the page as a passive
 layer, so the user can still see which elements the notes refer to. The passive layer is `inert` and

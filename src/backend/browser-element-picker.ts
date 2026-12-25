@@ -79,6 +79,7 @@ export function pickerScript(
     source: BROWSER_ELEMENT_NOTE_LIMITS.source,
     selector: BROWSER_ELEMENT_NOTE_LIMITS.selector,
   })};
+  ${startPicking ? "if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);" : ""}
   const existing = globalThis.${PICKER_GLOBAL};
   if (existing) {
     existing.setPins(initialPins);

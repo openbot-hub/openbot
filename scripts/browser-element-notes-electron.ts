@@ -311,9 +311,22 @@ async function main(): Promise<void> {
     await waitForPinColor(contents, await cornerOf(contents, "#heading"));
     recordCases("cancelled-secret-entry-shows-pins-again");
 
+    assert.equal(
+      await contents.executeJavaScript(
+        `document.querySelector("main").requestFullscreen().then(() => document.fullscreenElement?.localName)`,
+        true,
+      ),
+      "main",
+    );
+    recordCases("page-element-enters-fullscreen");
+
     await runCauseEffect(host.changeElementNotes({ tabId: tab.id, kind: "start", labels: LABELS }));
     await settled(tab.id, (current) => current.elementNotes?.picking === true);
     await waitForPicker(contents);
+    await contents.executeJavaScript(
+      `new Promise((resolve) => { const left = () => (document.fullscreenElement ? requestAnimationFrame(left) : resolve()); left(); })`,
+    );
+    recordCases("picking-ends-page-fullscreen");
     const { revision } = await runCauseEffect(host.snapshot(tab.id));
     await runCauseEffect(host.act(tab.id, revision, { type: "scroll", deltaY: 40 }));
     await settled(tab.id, (current) => current.elementNotes?.picking === false);

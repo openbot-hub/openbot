@@ -101,7 +101,7 @@ export function isAllowedMainUrl(value: string): boolean {
 }
 
 export function isAllowedBrowserPermission(permission: string): boolean {
-  return permission === "clipboard-sanitized-write" || permission === "storage-access";
+  return permission === "clipboard-sanitized-write" || permission === "storage-access" || permission === "fullscreen";
 }
 
 export function logUrlHost(value: string): string | undefined {
