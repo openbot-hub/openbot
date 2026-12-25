@@ -27,7 +27,7 @@ export type LanguageGrade = "A" | "A−" | "B+" | "B" | "B−" | "C";
 export type GradeValue = LanguageGrade | null;
 export type ModelSpeed = 1 | 2 | 3 | 4;
 export type ModelBadge = "recommended" | "fastest" | "accurate";
-export type ModelPlace = "local" | VoiceKeyProvider;
+type ModelPlace = "local" | VoiceKeyProvider;
 export type ModelKind = "listen" | "speak";
 
 export interface CatalogModel<Id extends string = string> {
@@ -166,7 +166,6 @@ const MAJOR_LANGUAGES: readonly WhisperLanguage[] = [
   "zh",
 ];
 const WESTERN_LANGUAGES: readonly WhisperLanguage[] = ["en", "es", "de", "fr", "it", "pt"];
-const WIDE_LANGUAGES: readonly WhisperLanguage[] = WHISPER_LANGUAGES;
 const WHISPER_TURBO_WEAK_LANGUAGES: readonly WhisperLanguage[] = [
   "af",
   "am",
@@ -314,7 +313,7 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
       ["A", WESTERN_LANGUAGES],
       ["A−", MAJOR_LANGUAGES],
       ["C", WHISPER_TURBO_WEAK_LANGUAGES],
-      ["B+", WIDE_LANGUAGES],
+      ["B+", WHISPER_LANGUAGES],
     ]),
   },
   "cohere-transcribe-03-2026": {
@@ -341,7 +340,7 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
     speed: 3,
     grade: tiers([
       ["A", MAJOR_LANGUAGES],
-      ["B+", WIDE_LANGUAGES],
+      ["B+", WHISPER_LANGUAGES],
     ]),
   },
   "groq-whisper-large-v3-turbo": {
@@ -353,7 +352,7 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
       ["A", WESTERN_LANGUAGES],
       ["A−", MAJOR_LANGUAGES],
       ["C", WHISPER_TURBO_WEAK_LANGUAGES],
-      ["B+", WIDE_LANGUAGES],
+      ["B+", WHISPER_LANGUAGES],
     ]),
   },
   "groq-whisper-large-v3": {
@@ -364,7 +363,7 @@ const LISTEN_TRAITS: Record<VoiceModelId, ListenTraits> = {
     grade: tiers([
       ["A", MAJOR_LANGUAGES],
       ["C", WHISPER_LARGE_WEAK_LANGUAGES],
-      ["A−", WIDE_LANGUAGES],
+      ["A−", WHISPER_LANGUAGES],
     ]),
   },
 };
@@ -409,7 +408,7 @@ const SPEAK_TRAITS: Record<SpeechModelId, ListenTraits> = {
     grade: tiers([
       ["A", ["en"]],
       ["A−", MAJOR_LANGUAGES],
-      ["B+", WIDE_LANGUAGES],
+      ["B+", WHISPER_LANGUAGES],
     ]),
   },
   "elevenlabs-v4": {
@@ -419,7 +418,7 @@ const SPEAK_TRAITS: Record<SpeechModelId, ListenTraits> = {
     speed: 2,
     grade: tiers([
       ["A", MAJOR_LANGUAGES],
-      ["A−", WIDE_LANGUAGES],
+      ["A−", WHISPER_LANGUAGES],
     ]),
   },
   "elevenlabs-v3": {
@@ -429,7 +428,7 @@ const SPEAK_TRAITS: Record<SpeechModelId, ListenTraits> = {
     speed: 1,
     grade: tiers([
       ["A", MAJOR_LANGUAGES],
-      ["A−", WIDE_LANGUAGES],
+      ["A−", WHISPER_LANGUAGES],
     ]),
   },
   "xai-tts": {

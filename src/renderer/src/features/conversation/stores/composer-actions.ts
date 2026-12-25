@@ -248,17 +248,13 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const agentId = deps.props.agent?.id;
     if (deps.typing.idleTimer) clearTimeout(deps.typing.idleTimer);
     if (!agentId || !text.trim()) {
-      stopTeamTyping();
+      deps.stopComposerTyping();
       return;
     }
     if (deps.typing.agentId && deps.typing.agentId !== agentId) deps.props.onTypingChange(deps.typing.agentId, false);
     deps.typing.agentId = agentId;
     deps.props.onTypingChange(agentId, true);
-    deps.typing.idleTimer = setTimeout(stopTeamTyping, 3_000);
-  }
-
-  function stopTeamTyping(): void {
-    deps.stopComposerTyping();
+    deps.typing.idleTimer = setTimeout(deps.stopComposerTyping, 3_000);
   }
 
   async function addAttachments(
@@ -670,7 +666,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       if (!text.trim() && keepAttachmentIds.length === 0 && attachmentDraftIds.length === 0) return false;
     }
 
-    stopTeamTyping();
+    deps.stopComposerTyping();
     deps.setSubmitting(true);
     deps.setComposerError(null, { agentId, serverId });
     if (editId && !hasPending) {
@@ -851,7 +847,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       if (claimDictatedSend(target)) forgetDictatedMessage(target);
       if (voice?.recordingDraftId)
         discardDraft(conversationRuntime(deps.props).agent, voice.recordingDraftId, target.serverId);
-      stopTeamTyping();
+      deps.stopComposerTyping();
       deps.setComposerError(null, target);
       deps.clearConversationError(target);
       deps.clearSubmittedDraft(target, submittedSnapshot ?? draft);
@@ -884,7 +880,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.holdForUnsavedKey(() => void submitMessage(undefined, undefined, undefined, undefined, steer, true))
     )
       return false;
-    stopTeamTyping();
+    deps.stopComposerTyping();
     deps.setComposerError(null, target);
     deps.clearConversationError(target);
     queueSend(target, draft, text, voice, steer);
@@ -1140,7 +1136,6 @@ export function createComposerActions(deps: ComposerActionsDeps) {
 
   return {
     updateTeamTyping,
-    stopTeamTyping,
     addAttachments,
     pasteFiles,
     releaseCutAttachments,
