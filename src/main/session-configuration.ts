@@ -439,7 +439,7 @@ export function configureServerLogoProtocols({ teamStore, remoteServers }: Serve
 
 export const RENDERER_ROOT = resolve(__dirname, "../renderer");
 
-export function configureApplicationProtocol(entryHold: RendererEntryHold | null = null): void {
+function configureApplicationProtocol(entryHold: RendererEntryHold | null = null): void {
   if (applicationProtocolConfigured) return;
   applicationProtocolConfigured = true;
   if (session.defaultSession.protocol.isProtocolHandled("openbot-app")) return;
