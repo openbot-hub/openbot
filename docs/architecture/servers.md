@@ -2243,8 +2243,12 @@ host's agents (`openbot-claude-compact-window-v1.json`; `tokens` is a whole numb
 The 200,000 default keeps the chats of agents small: Claude Code's own size on a 1M model is 400,000.
 With `null` (the "Claude Code default" choice) it sets nothing, so Claude Code uses its own size for each model, and the Claude settings
 and the environment of the host still apply. An environment value of the agent still wins. Automatic
-compaction stays on. A change applies to the next Claude process, not to a running one. The Context
-section of the Claude page in Server settings → Providers sets it for this computer, for a joined
+compaction stays on. A change applies to an open chat at its next turn: the host sends the new size to the
+running Claude process (`applyFlagSettings`). A turn that runs keeps the old size. For a change to `null` the
+host closes the idle process and resumes the session in a new one, because Claude Code uses another size when
+the variable is cleared in a running process. While that process has background work, it keeps the old size.
+`scripts/claude-slash-command-e2e.ts` checks this with the real Claude Code program.
+The Context section of the Claude page in Server settings → Providers sets it for this computer, for a joined
 server, on the web client and in the mobile app.
 
 `context-compaction-sizes-v1` (protocol 10) reads and sets the context size of each provider that

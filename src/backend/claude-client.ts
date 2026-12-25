@@ -594,6 +594,8 @@ interface ThreadRuntime {
   appliedEffort: string | undefined;
   appliedFastMode: boolean | undefined;
   appliedPromptSuggestions: boolean | undefined;
+  appliedCompactWindow: number | null;
+  flagEnvironment: Readonly<Record<string, string>>;
   fastModeDisabledReason: string | null;
   input: AsyncMessageQueue;
   query: ClaudeQuery;
@@ -788,6 +790,10 @@ function claudeBackgroundTask(task: unknown): ClaudeBackgroundTask[] {
       description: Array.from(description).slice(0, LOST_TASK_LABEL_LENGTH).join(""),
     },
   ];
+}
+
+function compactWindowEnvironment(tokens: number): Record<string, string> {
+  return { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(tokens) };
 }
 
 function claudeReleasePolicy(runtime: ThreadRuntime): "keep" | "idle" | "quiet-background" {
@@ -1030,6 +1036,7 @@ interface ClaudeQuery extends AsyncIterable<ClaudeStreamMessage> {
     effortLevel?: ClaudeEffort | null;
     fastMode?: boolean;
     promptSuggestionEnabled?: false | null;
+    env?: Record<string, string>;
   }): Promise<void>;
   usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?(options?: { skipBehaviors?: boolean }): Promise<unknown>;
   close(): void;
@@ -2425,21 +2432,27 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     return usesKey && runtime.apiKey !== this.#environment(true).ANTHROPIC_API_KEY;
   }
 
+  #restartReason(runtime: ThreadRuntime): "api-key-change" | "compact-window-default" | null {
+    if (this.#holdsReplacedApiKey(runtime)) return "api-key-change";
+    return runtime.appliedCompactWindow !== null && this.#compactWindow() === null ? "compact-window-default" : null;
+  }
+
   readonly #wakeForTurn = Effect.fn("ClaudeAgentClient.wakeForTurn")(function* (
     this: ClaudeAgentClient,
     threadId: string,
   ): Effect.fn.Return<void, ProviderClientOperationError> {
     const runtime = this.#threads.get(threadId);
+    const reason = runtime ? this.#restartReason(runtime) : null;
     if (
       runtime &&
+      reason &&
       !runtime.activeTurn &&
       !runtime.starting &&
       !runtime.awaitsResultTurn &&
       runtime.unreadSteers.size === 0 &&
-      claudeReleasePolicy(runtime) === "idle" &&
-      this.#holdsReplacedApiKey(runtime)
+      claudeReleasePolicy(runtime) === "idle"
     ) {
-      queryLogger.info("Restarting a Claude query.", { reason: "api-key-change", count: ++this.#queryRestarts });
+      queryLogger.info("Restarting a Claude query.", { reason, count: ++this.#queryRestarts });
       yield* this.#threads.releaseNow(runtime);
       if (runtime.consume) yield* Fiber.await(runtime.consume);
     }
@@ -2721,7 +2734,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     const compactWindow = this.#compactWindow();
     const pinnedEnvironment: Record<string, string> = {
       ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
-      ...(compactWindow === null ? {} : { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow) }),
+      ...(compactWindow === null ? {} : compactWindowEnvironment(compactWindow)),
     };
     const pinnedSettings: Settings = Object.keys(pinnedEnvironment).length > 0 ? { env: pinnedEnvironment } : {};
     const settingSources = claudeSettingSources(config, userSetup);
@@ -2757,10 +2770,11 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           cliEnvironment,
           config.excludedInstructionFiles,
         );
+    const openBotFlagEnvironment = { ...openBotSettings.env, ...pinnedSettings.env };
     const flagSettings: Settings = {
       ...openBotSettings,
       ...pinnedSettings,
-      ...(openBotSettings.env || pinnedSettings.env ? { env: { ...openBotSettings.env, ...pinnedSettings.env } } : {}),
+      ...(openBotSettings.env || pinnedSettings.env ? { env: openBotFlagEnvironment } : {}),
     };
     const sandbox = config.workspaceOnly
       ? yield* claudeWorkspaceSandbox(config.additionalDirectories, config.excludedFolders, config.writeAreas)
@@ -2775,7 +2789,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
               {
                 ...signInSettings,
                 ...openBotSettings,
-                env: { ...signInSettings.env, ...openBotSettings.env, ...pinnedSettings.env },
+                env: { ...signInSettings.env, ...openBotFlagEnvironment },
                 ...(sandbox ? { sandbox } : {}),
               },
               homeHooks,
@@ -2912,6 +2926,8 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       appliedEffort,
       appliedFastMode: undefined,
       appliedPromptSuggestions: undefined,
+      appliedCompactWindow: compactWindow,
+      flagEnvironment: { ...(settingsFile ? signInSettings.env : {}), ...openBotFlagEnvironment },
       fastModeDisabledReason: null,
       input,
       query: claudeQuery,
@@ -3160,6 +3176,28 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (applied) runtime.appliedPromptSuggestions = enabled;
   });
 
+  readonly #applyCompactWindow = Effect.fn("ClaudeAgentClient.applyCompactWindow")(function* (
+    this: ClaudeAgentClient,
+    runtime: ThreadRuntime,
+  ): Effect.fn.Return<void> {
+    const compactWindow = this.#compactWindow();
+    if (compactWindow === null || compactWindow === runtime.appliedCompactWindow) return;
+    const env = { ...runtime.flagEnvironment, ...compactWindowEnvironment(compactWindow) };
+    const applied = yield* providerCall(() => runtime.query.applyFlagSettings({ env })).pipe(
+      Effect.as(true),
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          queryLogger.warn("Claude did not take the new compaction size. The next turn tries again.", {
+            threadId: runtime.id,
+            error: failure.cause,
+          });
+          return false;
+        }),
+      ),
+    );
+    if (applied) runtime.appliedCompactWindow = compactWindow;
+  });
+
   readonly #keepsMcpAddress = Effect.fnUntraced(function* (
     this: ClaudeAgentClient,
     recovery: ClaudeMcpRecovery,
@@ -3312,6 +3350,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (requestedEffort) runtime.config.effort = requestedEffort;
     yield* this.#applyFastMode(runtime, params);
     yield* this.#applyPromptSuggestions(runtime, params);
+    yield* this.#applyCompactWindow(runtime);
     yield* this.#reconnectDroppedMcpServers(runtime);
 
     const requestedTurnId = decodeRequestedTurnId(params);
