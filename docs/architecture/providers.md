@@ -1874,7 +1874,7 @@ where the file system has one. When the shared folder is itself a link, it copie
 points to. Then it renames the copy to `openbot-acp`. The sessions and the sign-in come along, so chats resume
 and the user stays signed in. Each process has its own staging folder, so two OpenBot processes on one home
 do not mix their copies; a rename that finds `openbot-acp` already there uses it, and a staging folder of a
-stopped process is removed. A failed copy is removed and logged, and that process keeps the shared folder
+stopped process is taken over or removed. A failed copy is logged, and that process keeps the shared folder
 until it ends, so its start command, sandbox and usage reader use one folder; the next process tries again.
 A start waits at most 8 seconds for the copy (`COPY_WAIT_MS`), because the first provider start holds the
 other providers and the 10-second shutdown step (#40578). When the wait ends, that process keeps the shared
@@ -1883,12 +1883,14 @@ writes in the shared folder. The next process takes over the partial copy, remov
 copies only the rest, and then renames it. A file counts as unchanged when its size and time are equal and it
 was last written before the partial copy began, so a file that the CLI wrote during the copy is always copied
 again. The files at the top level, which include the sign-in, are copied last and removed from a copy that
-waits for the next start.
+waits for the next start. A failed copy also waits for the next start; a full disk removes it. The staging
+folder of a running process shows that the process can use the shared folder, so another process does not
+switch while it exists: a switch would hide the chats that the first process still writes there.
 The copy uses `fs.promises.cp`, so the main process stays responsive; callers that come during the copy wait
 for the same copy, and the start command, sandbox and email reader only read the folder that it chose. The shared folder is not changed. With no shared folder, OpenBot makes an empty
 `openbot-acp`. CLI 1.5.24 reads its token file and writes its sessions in `openbot-acp` (checked on Linux).
 `scripts/antigravity-own-folder-e2e.ts` covers the copy, a new install, an added account, a slow copy that
-the next start finishes, and a failed copy. On macOS the CLI keeps the Google token in one Keychain
+the next start finishes, a second OpenBot process, and a failed copy. On macOS the CLI keeps the Google token in one Keychain
 item (`gemini`/`antigravity`) that every account would share. With `WSL_DISTRO_NAME` set it keeps the
 token in the file `antigravity-oauth-token` in the app data folder, so every Antigravity process gets
 `WSL_DISTRO_NAME=OpenBot` (`ANTIGRAVITY_ENV`). The CLI gives the variable to its tools and MCP

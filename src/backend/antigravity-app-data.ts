@@ -1,5 +1,5 @@
 import { constants, existsSync, type Stats } from "node:fs";
-import { cp, lstat, mkdir, readdir, realpath, rename, rm } from "node:fs/promises";
+import { chmod, cp, lstat, mkdir, readdir, realpath, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -68,8 +68,8 @@ async function chooseAppData(home: string, copyWaitMs: number): Promise<void> {
   const timer = setTimeout(() => {
     if (copy.switching) return;
     copy.waitEnded = true;
-    logger.warn("The copy of the Gemini folder is slow, so this run keeps the shared folder.", { copyWaitMs });
-    waitEnd.resolve(false);
+    logger.warn("The copy of the Gemini folder is slow, so the start does not wait for it.", { copyWaitMs });
+    waitEnd.resolve(existsSync(join(home, OWN_APP_DATA)));
   }, copyWaitMs);
   const own = await Promise.race([useOwnAppData(home, copy), waitEnd.promise]);
   clearTimeout(timer);
@@ -83,6 +83,7 @@ async function useOwnAppData(home: string, copy: AppDataCopy): Promise<boolean> 
     return true;
   }
   const shared = join(home, SHARED_APP_DATA);
+  let checked = false;
   let staged: StagedCopy = { folder: stagingFolder(home, copy.runStartedAt), startedAt: copy.runStartedAt };
   try {
     if (!existsSync(shared)) {
@@ -91,16 +92,21 @@ async function useOwnAppData(home: string, copy: AppDataCopy): Promise<boolean> 
       return true;
     }
     staged = (await takeStoppedCopy(home, true)) ?? staged;
+    await mkdir(staged.folder, { recursive: true, mode: 0o700 });
     const source = await realpath(shared);
     const kept = await keepUnchangedFiles(source, staged);
+    checked = true;
+    staged = await restartClock(home, staged, copy);
     await copyPart("folders", source, staged.folder, kept, copy);
     if (!copy.waitEnded) await copyPart("top-level files", source, staged.folder, kept, copy);
-    if (copy.waitEnded) {
+    const otherProcessCopies = !copy.waitEnded && (await isCopiedByOtherProcess(home));
+    if (copy.waitEnded || otherProcessCopies) {
       await leaveForNextRun(own, staged.folder);
       logger.info("The Gemini folder copy is ready for the next start.", {
         durationMs: Date.now() - copy.runStartedAt,
+        otherProcessCopies,
       });
-      return false;
+      return existsSync(own);
     }
     copy.switching = true;
     await rename(staged.folder, own);
@@ -108,14 +114,30 @@ async function useOwnAppData(home: string, copy: AppDataCopy): Promise<boolean> 
     return true;
   } catch (error) {
     const code = errorCode(error);
-    if (copy.waitEnded && code !== "ENOSPC") await leaveForNextRun(own, staged.folder);
-    else await removeQuietly(staged.folder);
+    if (checked && code !== "ENOSPC") await leaveForNextRun(own, staged.folder);
+    else void removeQuietly(staged.folder);
     if (existsSync(own)) return true;
     logger.warn("OpenBot could not copy the Gemini sign-in to its own folder, so it keeps the shared folder.", {
       code,
     });
     return false;
   }
+}
+
+async function restartClock(home: string, staged: StagedCopy, copy: AppDataCopy): Promise<StagedCopy> {
+  if (staged.startedAt === copy.runStartedAt) return staged;
+  const folder = stagingFolder(home, copy.runStartedAt);
+  return rename(staged.folder, folder).then(
+    () => ({ folder, startedAt: copy.runStartedAt }),
+    () => staged,
+  );
+}
+
+async function isCopiedByOtherProcess(home: string): Promise<boolean> {
+  return (await readdir(home)).some((name) => {
+    const pid = Number(STAGING_NAME.exec(name)?.[1] ?? process.pid);
+    return pid !== process.pid && processRuns(pid);
+  });
 }
 
 async function copyPart(
@@ -130,10 +152,10 @@ async function copyPart(
     mode: constants.COPYFILE_FICLONE,
     preserveTimestamps: true,
     verbatimSymlinks: true,
-    filter: async (from, to) => {
+    filter: async (from) => {
       const path = relative(source, from);
       if (!path) return true;
-      if (UNCOPIED_FOLDERS.has(path) || kept.has(to)) return false;
+      if (UNCOPIED_FOLDERS.has(path) || kept.has(path)) return false;
       const entry = await entryAt(from);
       if (!entry) return false;
       if (!path.includes(sep) && entry.isDirectory() !== (part === "folders")) return false;
@@ -145,20 +167,23 @@ async function copyPart(
 
 async function keepUnchangedFiles(source: string, staged: StagedCopy): Promise<Set<string>> {
   const kept = new Set<string>();
-  const visit = async (from: string, to: string): Promise<void> => {
+  const visit = async (folder: string): Promise<void> => {
     await Promise.all(
-      (await readdir(to)).map(async (name) => {
-        const [original, copied] = await Promise.all([entryAt(join(from, name)), entryAt(join(to, name))]);
-        if (original?.isDirectory() && copied?.isDirectory()) return visit(join(from, name), join(to, name));
-        if (original && copied && isUnchangedFile(original, copied, staged.startedAt)) kept.add(join(to, name));
-        else await rm(join(to, name), { recursive: true, force: true });
+      (await readdir(join(staged.folder, folder))).map(async (name) => {
+        const path = join(folder, name);
+        const target = join(staged.folder, path);
+        const [original, copied] = await Promise.all([entryAt(join(source, path)), entryAt(target)]);
+        if (original?.isDirectory() && copied?.isDirectory()) {
+          await chmod(target, original.mode | 0o700);
+          return visit(path);
+        }
+        if (original && copied && isUnchangedFile(original, copied, staged.startedAt)) kept.add(path);
+        else await rm(target, { recursive: true, force: true });
       }),
     );
   };
-  if (existsSync(staged.folder)) {
-    await removeTopLevelFiles(staged.folder);
-    await visit(source, staged.folder);
-  }
+  await removeTopLevelFiles(staged.folder);
+  await visit("");
   return kept;
 }
 
@@ -173,12 +198,11 @@ function isUnchangedFile(original: Stats, copied: Stats, copyStartedAt: number):
 }
 
 async function leaveForNextRun(own: string, staging: string): Promise<void> {
-  if (existsSync(own)) await removeQuietly(staging);
+  if (existsSync(own)) void removeQuietly(staging);
   else await removeTopLevelFiles(staging).catch(() => removeQuietly(staging));
 }
 
 async function removeTopLevelFiles(folder: string): Promise<void> {
-  if (!existsSync(folder)) return;
   for (const entry of await readdir(folder, { withFileTypes: true }))
     if (!entry.isDirectory()) await rm(join(folder, entry.name), { force: true });
 }
