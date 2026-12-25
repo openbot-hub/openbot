@@ -466,9 +466,18 @@ export function refusesUnreadableFile(provider: AgentProvider | undefined, refus
   );
 }
 
+function isGeneralOpenCodeRefusal(provider: AgentProvider, refusedFailure: string | null): boolean {
+  if (provider !== "opencode" || refusedFailure === null) return false;
+  return (
+    refusedFailure === sourceText("error.provider.opencodeSessionRejected") ||
+    sourceTextValues(refusedFailure, "error.provider.opencodeRequestRefused") !== null
+  );
+}
+
 export function continuesInNewSession(provider: AgentProvider, refusedFailure: string | null): boolean {
   return (
     refusesUnreadableFile(provider, refusedFailure) ||
+    isGeneralOpenCodeRefusal(provider, refusedFailure) ||
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
     (runsOnPiClient(provider) &&
       refusedFailure === sourceText("error.provider.requestTooLarge", { provider: providerLabel(provider) }))
