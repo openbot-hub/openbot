@@ -516,6 +516,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi가 다운로드되지 않았어요. 계속하려면 OpenBot에서 다운로드하세요.",
   "error.provider.kimiOutdated": "Kimi CLI {version}이(가) 너무 오래되었어요. OpenBot에는 1.52.0 이상이 필요해요.",
   "error.provider.kimiNotStarted": "Kimi를 시작할 수 없었어요. 터미널에서 `kimi --version`을 실행해 보세요.",
+  "error.provider.kimiNeedsGit":
+    "Kimi에는 Git for Windows가 필요해서 시작하지 못했어요. OpenBot을 실행하는 컴퓨터에 gitforwindows.org에서 Git for Windows를 설치한 다음 다시 시도해 주세요.",
   "error.provider.kimiVersionUnreadable": "Kimi CLI 버전을 읽을 수 없어요.",
   "error.provider.kimiSignIn": "Kimi를 사용하려면 Kimi Code로 로그인하세요.",
   "error.provider.kimiAccessDenied":

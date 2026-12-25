@@ -2502,6 +2502,12 @@ applies. OpenBot verifies an old pinned copy against the hashes in
 `kimi.legacy`. The 1.52.0 archives include a Python runtime with relative symbolic links. Only
 this older package needs those links. `resolveKimiCli` accepts version 1.52.0 and newer.
 
+On Windows, Kimi needs the `bash.exe` of Git for Windows. Without it, Kimi Code 2.x answers
+`initialize` and then exits at `session/new`, and Kimi CLI 1.x can return the reason as an error.
+OpenBot recognizes both texts (`reportsMissingKimiGitBash`) and shows `error.provider.kimiNeedsGit`.
+It does not look for Git itself, because Kimi has its own search order. A signed-out Kimi shows the
+sign-in first: it refuses the session before it needs `bash.exe`.
+
 OpenBot sets `KIMI_CLI_NO_AUTO_UPDATE=1`. Kimi Code 2.x uses `kimi login --region global` or
 `kimi login --region mainland-cn` for device sign-in. Kimi CLI 1.x uses `kimi login` or
 `kimi login --json` for a device code. On macOS and Linux, OpenBot sets `BROWSER=true` for code

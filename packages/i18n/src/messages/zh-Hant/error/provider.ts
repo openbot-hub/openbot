@@ -464,6 +464,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi 尚未下載。請在 OpenBot 中下載後繼續。",
   "error.provider.kimiOutdated": "Kimi CLI {version} 版本過低。OpenBot 需要 1.52.0 或更高版本。",
   "error.provider.kimiNotStarted": "Kimi 無法啟動。請在終端中執行 `kimi --version`。",
+  "error.provider.kimiNeedsGit":
+    "Kimi 未能啟動，因為它需要 Git for Windows。請在執行 OpenBot 的電腦上從 gitforwindows.org 安裝 Git for Windows，然後重試。",
   "error.provider.kimiVersionUnreadable": "無法讀取 Kimi CLI 版本。",
   "error.provider.kimiSignIn": "請使用 Kimi Code 登入以使用 Kimi。",
   "error.provider.kimiAccessDenied": "Kimi 拒絕訪問（HTTP 403）。請檢查你的方案是否包含 Kimi Code 和所選模型。",

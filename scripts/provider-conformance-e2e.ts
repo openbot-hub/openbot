@@ -13,7 +13,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { isNoUpdateCallText } from "../src/backend/agent/no-update-call-text";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
-import type { AgentClient } from "../src/backend/agent-client";
+import { type AgentClient, AgentProcessExitError, knownProcessExitText } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
@@ -508,6 +508,7 @@ interface DriverResult {
   mcpServers?: Record<string, McpServersResult>;
   busyFolder?: Record<string, BusyFolderResult>;
   contextReadings?: Record<string, ContextReadings>;
+  missingGitBash?: Record<string, string>;
 }
 
 interface ContextReading {
@@ -886,6 +887,26 @@ async function toolAnswers(client: AgentClient, thread: string, model: string): 
   return answers;
 }
 
+async function missingGitBashText(driver: DriverCase, ending: "crash" | "reply"): Promise<string> {
+  const { open } = await driverSetup(driver, `${driver.provider}-no-git-bash-${ending}`, {
+    FAKE_MISSING_GIT_BASH: ending,
+  });
+  const text = await runCauseEffect(open().request("initialize", {}, (value) => value)).then(
+    () => "started",
+    (error: unknown) => {
+      if (error instanceof AgentProcessExitError)
+        return knownProcessExitText(error, (detail) => detail) ?? error.message;
+      return error instanceof Error ? error.message : String(error);
+    },
+  );
+  assert.equal(
+    text,
+    sourceText("error.provider.kimiNeedsGit"),
+    `${driver.provider}: a start without Git Bash (${ending}) names Git for Windows.`,
+  );
+  return text;
+}
+
 async function conform(driver: DriverCase): Promise<DriverResult> {
   const name = `${driver.provider}-agent`;
   const log = join(root, `${driver.provider}.jsonl`);
@@ -1015,6 +1036,11 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
       ? { "1.19.6": await contextReadings("1.19.6"), "2.4.5": await contextReadings("2.4.5") }
       : undefined;
 
+  const missingGitBash =
+    driver.provider === "kimi"
+      ? { crash: await missingGitBashText(driver, "crash"), reply: await missingGitBashText(driver, "reply") }
+      : undefined;
+
   return {
     provider: driver.provider,
     models,
@@ -1033,6 +1059,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     ...(mcpServers ? { mcpServers } : {}),
     ...(busyFolder ? { busyFolder } : {}),
     ...(context ? { contextReadings: context } : {}),
+    ...(missingGitBash ? { missingGitBash } : {}),
   };
 }
 

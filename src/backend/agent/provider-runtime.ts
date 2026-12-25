@@ -312,7 +312,8 @@ function userMustFixStart(reason: string | null | undefined): reason is string {
     reason === sourceText("error.provider.ipv6Missing") ||
     reason === sourceText("error.provider.geminiSettingsUnreadable") ||
     reason === sourceText("error.provider.geminiAccountSettingsUnreadable") ||
-    reason === sourceText("error.provider.grokDefaultModelNotAllowed")
+    reason === sourceText("error.provider.grokDefaultModelNotAllowed") ||
+    reason === sourceText("error.provider.kimiNeedsGit")
   );
 }
 
