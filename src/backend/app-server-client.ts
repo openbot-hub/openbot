@@ -22,6 +22,7 @@ import {
 } from "./agent-client";
 import { cliSpawnTarget, codexReportsThreadMcpTools } from "./cli";
 import { CodexCommandWaits } from "./codex-command-waits";
+import { CodexExecutors } from "./codex-executors";
 import { listedFixedEffort, noteListedEffort, sentEffort, withoutEffort } from "./codex-fixed-efforts";
 import { codexRefusedFolders, type SandboxFolders, sandboxFolderNames } from "./codex-sandbox-log";
 import { sessionWaitTargets } from "./codex-session-waits";
@@ -230,6 +231,9 @@ export class AppServerError extends Error {
 }
 
 export class CodexAppServerClient extends EventEmitter<ClientEvents> {
+  readonly #executorDirectory = process.env.OPENBOT_CODEX_EXECUTORS_DIR;
+  readonly isolatedExecutors = this.#executorDirectory !== undefined;
+  #executors?: CodexExecutors;
   readonly contextCompaction = "events";
   readonly provider: AgentProvider = "codex";
   readonly turnContext = true;
@@ -306,7 +310,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#turnContext = turnContext;
     this.#executable = executable;
     this.#requestTimeoutMs = requestTimeoutMs;
-    this.#extraEnv = extraEnv;
+    this.#extraEnv = this.isolatedExecutors ? { ...extraEnv, CODEX_EXEC_SERVER_URL: "none" } : extraEnv;
     this.#configOverrides = configOverrides;
     if (modelAddressVariable) this.modelAddressVariable = modelAddressVariable;
   }
@@ -335,6 +339,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     ]);
     const child = startCodexProcess(target, codexEnvironment(this.#extraEnv), this.#launchProcess);
     this.#process = child;
+    if (this.#executorDirectory !== undefined)
+      this.#executors = new CodexExecutors(this.#executorDirectory, this.cliVersion);
 
     child.stdin.on("error", (error) => this.#fail(error, child));
     child.stdout.on("data", (chunk: Buffer) => {
@@ -390,6 +396,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     this.#linuxSandboxFailure = null;
     if (sandboxProbe) yield* Fiber.interrupt(sandboxProbe);
     this.#cancelToolRequests();
+    this.#executors?.stop();
     this.#process = null;
     this.#resendOpenTurns();
     this.#forgetTurns();
@@ -418,7 +425,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     threadId: string,
     resumes = false,
   ) {
-    if (!resumes) this.#turnContext.forget(threadId);
+    if (!resumes) {
+      this.#executors?.forget(threadId);
+      this.#turnContext.forget(threadId);
+    }
     this.#forgetThreadMcpFailures(threadId);
     if (!this.running) return;
     const pending = this.#threadClosings.get(threadId);
@@ -956,6 +966,28 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     decoder: ResponseDecoder<T>,
     timeoutMs = this.#requestTimeoutMs,
   ) {
+    if (
+      this.isolatedExecutors &&
+      (method === "thread/start" || method === "thread/resume" || method === "turn/start")
+    ) {
+      if (!this.#executors)
+        return yield* new ProviderClientOperationError({
+          cause: new Error(sourceText("error.agent.executorUnavailable")),
+        });
+      return yield* this.#executors.request(method, params, decoder, timeoutMs, (name, data, decode, ms) =>
+        this.#direct(name, data, decode, ms),
+      );
+    }
+    return yield* this.#direct(method, params, decoder, timeoutMs);
+  });
+
+  readonly #direct = Effect.fn("CodexAppServer.direct")(function* <T>(
+    this: CodexAppServerClient,
+    method: string,
+    params: unknown,
+    decoder: ResponseDecoder<T>,
+    timeoutMs: number,
+  ) {
     if (method === "turn/start") {
       const turnThreadId = getString(params, "threadId");
       if (turnThreadId && !this.#abandonedThreads().has(turnThreadId))
@@ -1206,7 +1238,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   }
 
   #scheduleCommandWake(clock: TurnClock): void {
-    if (clock.wake && !clock.wake.pollUnsafe()) return;
+    if (this.isolatedExecutors || (clock.wake && !clock.wake.pollUnsafe())) return;
     if (this.#continuations.get(clock.threadId)?.moving || !clock.commands.groupFor(clock.openItems)) return;
     clock.wake = Effect.runFork(this.#wakeCommand(clock));
   }
@@ -1510,6 +1542,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       this.#turnContext.set(params.threadId, params, true);
       this.#silentThreads.delete(params.threadId);
     } else if (method === "thread/archive" || method === "thread/delete") {
+      this.#executors?.forget(params.threadId);
       this.#turnContext.forget(params.threadId);
       this.#forgetThreadMcpFailures(params.threadId);
       this.#persistentThreads.delete(params.threadId);
@@ -2214,6 +2247,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   #fail(error: Error, child: StreamedProcess): void {
     if (this.#process !== child) return;
     this.#cancelToolRequests();
+    this.#executors?.stop();
     this.#process = null;
     this.#resendOpenTurns();
     this.#forgetTurns();
@@ -2279,6 +2313,7 @@ function endCodexProcess(child: StreamedProcess): Effect.Effect<void> {
 
 function codexEnvironment(extraEnv: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, ...extraEnv };
+  delete env.OPENBOT_CODEX_EXECUTORS_DIR;
   for (const key of Object.keys(env)) if (key.toUpperCase() === CODEX_APP_SANDBOX_ENV) delete env[key];
   return env;
 }

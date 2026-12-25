@@ -842,6 +842,7 @@ export class TurnLifecycle {
   });
   #scope = Scope.makeUnsafe();
   readonly #turnAssociations = new Map<string, Deferred.Deferred<void, TurnOperationFailed>>();
+  readonly #routineExecutorFailures = new Set<string>();
   readonly #turnErrors = new Map<string, string>();
   readonly #shownTurnErrors = new Map<string, { readonly message: string; readonly shown: string }>();
   readonly #turnCauses = new Map<string, CauseCode>();
@@ -1314,6 +1315,7 @@ export class TurnLifecycle {
     this.#limitFailures.clear();
     this.#followedModels.clear();
     this.#turnAssociations.clear();
+    this.#routineExecutorFailures.clear();
     this.#turnErrors.clear();
     this.#shownTurnErrors.clear();
     this.#turnCauses.clear();
@@ -3598,6 +3600,16 @@ export class TurnLifecycle {
             : reported;
         if (notification.method === "item/completed" && source.provider === "codex")
           this.#noteToolView(source, threadId, turnId, item);
+        if (
+          source.isolatedExecutors &&
+          notification.method === "item/completed" &&
+          this.#conversation.isRoutineSession(threadId) &&
+          item.type === "commandExecution" &&
+          typeof item.exitCode === "number" &&
+          item.exitCode < 0
+        ) {
+          this.#routineExecutorFailures.add(turnId);
+        }
         const workspace = this.#store.get(agentId)?.workspacePath;
         if (notification.method === "item/completed" && item.status === "completed" && workspace) {
           const written = writesFiles(item) ? getArray(params, "filePaths").filter(isString) : [];
@@ -3786,6 +3798,8 @@ export class TurnLifecycle {
         if (!turnId || this.#completingTurns.has(turnId) || this.#endedTurns.has(turnId)) return;
         this.#releaseQuietAnswers(turnId);
         const reported = getString(turn, "status") ?? "completed";
+        const commandFailed = this.#routineExecutorFailures.delete(turnId) && reported === "completed";
+        if (commandFailed) this.#turnErrors.set(turnId, sourceText("error.agent.executorCommandFailed"));
         if (
           reported === "interrupted" &&
           turn?.quietStop === true &&
@@ -3809,7 +3823,8 @@ export class TurnLifecycle {
             : (reported === "interrupted" &&
                   (this.#compactionFailures.get(turnId)?.stalled || this.#failoverTurns.get(turnId)?.movesToBackup) &&
                   !this.#hooks.turnStopped(agentId, this.#taskForThread(agentId, threadId), turnId)) ||
-                rejected
+                rejected ||
+                commandFailed
               ? "failed"
               : reported;
         if (status !== "failed") this.#dropCapacityHandOff(turnId);
@@ -4767,6 +4782,7 @@ export class TurnLifecycle {
     if (!this.#failoverTurns.get(turnId)?.movesToBackup) return false;
     this.forgetOpenBotStop(turnId);
     this.#failoverTurns.delete(turnId);
+    this.#routineExecutorFailures.delete(turnId);
     this.#turnErrors.delete(turnId);
     this.#shownTurnErrors.delete(turnId);
     this.#turnCauses.delete(turnId);
@@ -5179,6 +5195,7 @@ export class TurnLifecycle {
       const reportedError = this.#turnErrors.get(turnId);
       const shownError = this.#shownTurnErrors.get(turnId);
       this.#shownTurnErrors.delete(turnId);
+      this.#routineExecutorFailures.delete(turnId);
       this.#turnErrors.delete(turnId);
       const failureCause = this.#turnCauses.get(turnId);
       this.#turnCauses.delete(turnId);
