@@ -8,6 +8,12 @@ import {
   serveFakeAcpAgent,
 } from "../acp-agent";
 
+if (process.argv.includes("--version")) {
+  process.stdout.write("99.0.0\n");
+  process.exit(0);
+}
+if (process.argv[2] === "login") process.exit(0);
+
 const SEND_STEPS = "send steps: ";
 const SEND_STEPS_AND_WAIT = "send steps and wait: ";
 const MODELS = [

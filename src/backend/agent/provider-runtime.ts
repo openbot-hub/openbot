@@ -4646,7 +4646,8 @@ export class ProviderRuntime implements ProviderPort {
       matchingSourceKeys(rawMessage).length > 0 ||
       error instanceof ProviderSignInError ||
       /^(ChatGPT connection|OpenBot)/u.test(rawMessage);
-    if (isProviderTimeout(error) || !readable) this.#recordProviderError(provider, error);
+    const replacesCrashOutput = rawMessage === sourceText("error.provider.kimiNeedsGit");
+    if (isProviderTimeout(error) || !readable || replacesCrashOutput) this.#recordProviderError(provider, error);
     const message = readable ? redactText(rawMessage) : fallbackMessage;
     const status = hasActiveClient
       ? {
