@@ -144,4 +144,5 @@ export async function loadLocalRecognizer(engine: LocalRecognition, threads: num
   const load = loaderOf(engine);
   if (!directory || !load) throw new Error("The model is not downloaded.");
   await load.call(speechNative, directory, threads);
+  void localModelOf(engine).replaceOldFiles();
 }
