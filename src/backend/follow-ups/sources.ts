@@ -420,7 +420,7 @@ export function deferSignals(
 
 const REVIEW_TRIES = 3;
 
-export const awaitsRetry = (signal: FollowUpSignal) => signal.tries !== undefined;
+export const awaitsRetry = (signal: FollowUpSignal) => !!signal.tries;
 
 export function retryReview(
   state: FollowUpState,

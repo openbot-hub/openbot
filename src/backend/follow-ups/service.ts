@@ -49,6 +49,7 @@ import {
   reviewBatch,
   safeOfferText,
   separateReferences,
+  supersedes,
 } from "./assistance-evidence";
 import { type AssistanceModel, assistanceAccountKey, estimateMicros } from "./assistance-review";
 import { type AssistanceState, fingerprint, type Reservation, resetAt } from "./assistance-store";
@@ -335,7 +336,9 @@ export class FollowUps implements RoutineDueSource {
           pending.set(agentId, texts);
         }
         const text = texts.get(signal.messageId);
-        return !text || !separateReferences(item.evidence, text);
+        if (!text) return true;
+        const heldUnread = signal.tries === 0;
+        return (!heldUnread || supersedes(text)) && !separateReferences(item.evidence, text);
       },
     };
   }

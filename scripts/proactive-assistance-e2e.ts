@@ -3266,18 +3266,19 @@ try {
   await snapshot(owner, { kind: "reset", revision: (await snapshot()).revision });
   await choose({ contact: true });
   const answerGoals = reply;
-  reply = () => ({
+  const notesDue = (due: string) => () => ({
     ...none,
     items: [
       {
         ...nextStep(deadline).items[0],
         topic: "commitment",
         title: "Send the release notes",
-        due: "2037-01-05T13:00",
+        due,
         dateQuote: "today at 13:00",
       },
     ],
   });
+  reply = notesDue("2037-01-05T13:00");
   say(deadline);
   await fire(20 * MINUTE);
   now = Date.parse("2037-01-05T11:20:00.000Z");
@@ -3313,6 +3314,32 @@ try {
   await fire(20 * MINUTE);
   assert.ok((await snapshot()).offers.some((offer) => offer.kind === "conflict"));
   pass("A plan from a message that used all its tries still counts for a later schedule conflict");
+
+  for (const [day, last, reminders] of [
+    ["2038-01-04", "I cancelled the release notes.", 0],
+    ["2038-01-06", "I need a new desk for the office.", 1],
+  ] as const) {
+    now = Date.parse(`${day}T10:00:00.000Z`);
+    unfinished = null;
+    reply = notesDue(`${day}T13:00`);
+    say(deadline);
+    await fire(20 * MINUTE);
+    now = Date.parse(`${day}T11:20:00.000Z`);
+    const beforeBurst: number = posts.length;
+    unfinished = "time limit";
+    for (let i = 0; i < 12; i++) say(`I need a specification for project P-${day.slice(-1)}${10 + i}.`);
+    say(last);
+    await fire(20 * MINUTE);
+    assert.equal((await snapshot()).pending, 13);
+    await fire(25 * MINUTE);
+    assert.equal(posts.length, beforeBurst + reminders);
+    unfinished = null;
+    reply = () => none;
+    await fire(DAY);
+    await fire();
+    assert.equal((await snapshot()).pending, 0);
+  }
+  pass("A long burst that waits holds a reminder only when an unread message changes a plan");
 
   writeFileSync(
     join(output, "report.json"),
