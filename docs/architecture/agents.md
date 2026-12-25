@@ -2700,6 +2700,11 @@ are 2,147,483,647 ms. An explicit shorter wait still works. The settings specify
 returns control to the model. They do not limit how long the shell process can run. A model
 that calls a native tool alone can still get a session ID and make another request.
 
+OpenBot ends a Codex turn that sends nothing for 15 minutes. The time starts at the `turn/start`
+reply, because a thread that lost its subscription runs a turn without a `turn/started` event. After
+such a turn ends, OpenBot sends `thread/resume` before the next turn, so its events come back.
+`bun run test:codex-hung-app-server` checks this.
+
 After an hour without activity in a tool, OpenBot checks with Codex before it ends a quiet
 command. The limit for a persistent turn is 25 hours. For a command that still has its initial
 wait, the live terminal must match the item and process IDs. If Codex already got a session ID,
