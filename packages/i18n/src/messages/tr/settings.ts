@@ -90,7 +90,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "Arka plan kaydedilmedi.",
   "settings.chatBackdrop.removeFailed": "Arka plan kaldırılmadı.",
   "settings.chatColor.title": "Sohbet rengi",
-  "settings.chatColor.description": "Mesaj balonlarınızı renklendirir. Sunucularınızdaki kişiler de görür.",
+  "settings.chatColor.description":
+    'Mesaj balonlarınızı renklendirir. Sunucularınızdaki kişiler de görür. "Yok" seçiliyse balonlarınız ajanın rengini alabilir.',
   "settings.chatColor.yours": "Sohbet renginiz",
   "settings.chatColor.agentLabel": "{name} sohbet rengi",
   "settings.chatColor.none": "Yok",
@@ -110,7 +111,7 @@ export const messages = {
   "settings.chatColor.blue": "Mavi",
   "settings.bubbleStyle.title": "Balonlarınız",
   "settings.bubbleStyle.description":
-    "Bir ajanla sohbette balonlarınız ajanın rengini alır. Bunu yalnızca siz görürsünüz.",
+    'Bir ajanla sohbette "Dolu" ve "Ton" sohbet renginizi kullanır. Renk "Yok" ise ajanın rengini kullanırlar. Bu stili yalnızca siz görürsünüz.',
   "settings.bubbleStyle.solid": "Dolu",
   "settings.bubbleStyle.tint": "Ton",
   "settings.bubbleStyle.classic": "Klasik",

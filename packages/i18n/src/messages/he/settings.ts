@@ -88,7 +88,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "הרקע לא נשמר.",
   "settings.chatBackdrop.removeFailed": "הרקע לא הוסר.",
   "settings.chatColor.title": "צבע הצ'אט",
-  "settings.chatColor.description": "צובע את הבועות של ההודעות שלך. גם אנשים בשרתים שלך רואים אותו.",
+  "settings.chatColor.description":
+    'צובע את הבועות של ההודעות שלך. גם אנשים בשרתים שלך רואים אותו. עם "ללא", הבועות שלך יכולות לקבל את הצבע של הסוכן.',
   "settings.chatColor.yours": "צבע הצ'אט שלך",
   "settings.chatColor.agentLabel": "צבע הצ'אט של {name}",
   "settings.chatColor.none": "ללא",
@@ -107,7 +108,8 @@ export const messages = {
   "settings.chatColor.green": "ירוק",
   "settings.chatColor.blue": "כחול",
   "settings.bubbleStyle.title": "הבועות שלך",
-  "settings.bubbleStyle.description": "בצ'אט עם סוכן, הבועות שלך מקבלות את הצבע של הסוכן. זה מוצג רק לך.",
+  "settings.bubbleStyle.description":
+    'בצ\'אט עם סוכן, "מלא" ו"גוון" משתמשים בצבע הצ\'אט שלך. אם הוא "ללא", הם משתמשים בצבע של הסוכן. הסגנון הזה מוצג רק לך.',
   "settings.bubbleStyle.solid": "מלא",
   "settings.bubbleStyle.tint": "גוון",
   "settings.bubbleStyle.classic": "קלאסי",

@@ -48,6 +48,8 @@ const PAYMENT_ERRORS = {
   "PAYMENT-SHORT": "API Error: 402 This request requires more credits.",
   "PAYMENT-CREDITS": `${PAYMENT_START} https://openrouter.ai/settings/credits and add more credits`,
   "PAYMENT-PLAN": `${PAYMENT_START} https://openrouter.ai/settings/credits and upgrade to a paid account`,
+  "PAYMENT-QUOTA":
+    `API Error: 402 Usage limit of this key reached. ${"Ask the owner of the gateway for more budget. ".repeat(6)}`.trim(),
   "PAYMENT-KEY": `${PAYMENT_START} https://openrouter.ai/workspaces/default/keys/${"0123456789abcdef".repeat(4)} and adjust the key's daily limit`,
 };
 const NO_ANSWER_AFTER_STEPS = sourceText("error.provider.stepsWithoutAnswer", { provider: CLAUDE });
@@ -568,21 +570,32 @@ try {
   }
 
   const settingsFile = join(claudeConfig, "settings.json");
-  const setAddress = (source: "account" | "environment") => {
-    const address = "https://openrouter.ai/api";
-    writeFileSync(settingsFile, JSON.stringify(source === "account" ? { env: { ANTHROPIC_BASE_URL: address } } : {}));
-    if (source === "environment") process.env.ANTHROPIC_BASE_URL = address;
-    else delete process.env.ANTHROPIC_BASE_URL;
+  const addressSources = [
+    { source: "account", host: "openrouter.ai" },
+    { source: "environment", host: "openrouter.ai" },
+    { source: "both", host: "openrouter.ai" },
+    { source: "environment", host: "claude-gateway.platform.internal.example.com" },
+  ] as const;
+  const setAddress = ({ source, host }: (typeof addressSources)[number]) => {
+    const address = `https://${host}/api`;
+    writeFileSync(
+      settingsFile,
+      JSON.stringify(source === "environment" ? {} : { env: { ANTHROPIC_BASE_URL: address } }),
+    );
+    if (source === "account") delete process.env.ANTHROPIC_BASE_URL;
+    else process.env.ANTHROPIC_BASE_URL = address;
   };
-  for (const source of ["account", "environment"] as const) {
-    setAddress(source);
+  for (const addressSource of addressSources) {
+    const { source, host } = addressSource;
+    const label = `${source} ${host}`;
+    setAddress(addressSource);
     const payer = await runCauseEffect(
       agents.createAgent({
-        name: `Payer ${source}`,
+        name: `Payer ${label}`,
         description: "Checks a service that refuses a request for its balance.",
         avatarSeed: source,
         avatarHue: null,
-        initialMessage: `First message with the ${source} address.`,
+        initialMessage: `First message with the address of the ${label}.`,
         provider: "claude",
         model: CLAUDE_MODEL,
       }),
@@ -606,23 +619,24 @@ try {
         error: errors.slice(errorsBefore).find((error) => error.agentId === payer.id)?.message ?? null,
         notice: messages.slice(start + 1).findLast((message) => message.author === "system")?.text ?? null,
       };
-      report.paymentCases[`${text} ${source}`] = result;
+      report.paymentCases[`${text} ${label}`] = result;
       const [lead = ""] = sourceText(
         source === "account"
           ? "error.provider.claudeCustomEndpointAccountBilling"
           : "error.provider.claudeCustomEndpointBilling",
-        { host: "openrouter.ai", detail: "" },
+        { host, detail: "" },
       ).split("\n");
-      const shownDetail = result.error?.slice(lead.length + 1) ?? "";
+      const shownLead = lead.length < 400 ? `${lead}\n` : "";
+      const shownDetail = result.error?.slice(shownLead.length) ?? "";
       if (
         result.status !== "failed" ||
         result.error === null ||
         result.notice !== result.error ||
         userErrorMessage(result.error, "") !== result.error ||
-        !result.error.startsWith(`${lead}\n`) ||
+        !result.error.startsWith(shownLead) ||
         !(shownDetail === detail || (shownDetail.endsWith("…") && detail.startsWith(`${shownDetail.slice(0, -1)} `)))
       )
-        report.failures.push(`a refusal for the balance, ${text} ${source}: ${JSON.stringify(result)}.`);
+        report.failures.push(`a refusal for the balance, ${text} ${label}: ${JSON.stringify(result)}.`);
     }
   }
   report.passed = report.failures.length === 0;

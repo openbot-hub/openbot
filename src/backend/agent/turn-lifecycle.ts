@@ -770,6 +770,7 @@ export class TurnLifecycle {
   #scope = Scope.makeUnsafe();
   readonly #turnAssociations = new Map<string, Deferred.Deferred<void, TurnOperationFailed>>();
   readonly #turnErrors = new Map<string, string>();
+  readonly #shownTurnErrors = new Map<string, { readonly message: string; readonly shown: string }>();
   readonly #turnCauses = new Map<string, CauseCode>();
   readonly #freshSessionTurns = new Set<string>();
   readonly #refusedRequestTurns = new Set<string>();
@@ -1185,6 +1186,7 @@ export class TurnLifecycle {
     this.#failedTurns.clear();
     this.#turnAssociations.clear();
     this.#turnErrors.clear();
+    this.#shownTurnErrors.clear();
     this.#turnCauses.clear();
     this.#freshSessionTurns.clear();
     this.#refusedRequestTurns.clear();
@@ -3920,15 +3922,16 @@ export class TurnLifecycle {
           logger.warn("ChatGPT reported that its workspace is out of credits.", {
             message: this.#hooks.redactMcp(message),
           });
-        const reportedShownMessage = getString(params, "shownMessage");
         const shownMessage = accountSettingsFailure
           ? sourceText("error.provider.codexAccountSettingsUnreadable")
-          : (workspaceCredits ?? reportedShownMessage ?? message);
-        const heldShownMessage = reportedShownMessage === null ? {} : { shownMessage: reportedShownMessage };
+          : (workspaceCredits ?? message);
+        const providerShownMessage = getString(params, "shownMessage");
         if (notification.method === "error" && errorTurnId && this.#runningTurns.has(errorTurnId)) {
           if (isRecord(params) && typeof params.retryAttempts === "number" && params.retryAttempts > 0)
             this.#noteGaveUpRetries(errorTurnId, Math.round(params.retryAttempts));
           this.#turnErrors.set(errorTurnId, shownMessage);
+          if (providerShownMessage !== null)
+            this.#shownTurnErrors.set(errorTurnId, { message: shownMessage, shown: providerShownMessage });
           this.#turnCauses.set(errorTurnId, causeCode);
           if (causeCode === "stalled" || (isRecord(params) && params.stoppedBy === "openbot"))
             this.#openBotStops.set(errorTurnId, openBotStopOf(params, causeCode));
@@ -4043,7 +4046,7 @@ export class TurnLifecycle {
             const link = accountLink(params);
             this.#failoverTurns.set(errorTurnId, {
               message,
-              ...heldShownMessage,
+              ...(providerShownMessage === null ? {} : { shownMessage: providerShownMessage }),
               context,
               quiet: true,
               ...retryAfter,
@@ -4093,7 +4096,7 @@ export class TurnLifecycle {
           ) {
             this.#hooks.emitError(
               "agent_error",
-              workspaceCredits ?? reportedShownMessage ?? message,
+              workspaceCredits ?? providerShownMessage ?? message,
               agentId,
               context,
               accountLink(params),
@@ -4101,7 +4104,7 @@ export class TurnLifecycle {
             return;
           }
           this.#hooks.emitFailure?.({ code: "agent_error", ...(agentId !== undefined ? { agentId } : {}), ...context });
-          if (taskId !== null) this.#hooks.taskFailed(taskId, workspaceCredits ?? reportedShownMessage ?? message);
+          if (taskId !== null) this.#hooks.taskFailed(taskId, workspaceCredits ?? providerShownMessage ?? message);
           return;
         }
         const context = {
@@ -4193,8 +4196,8 @@ export class TurnLifecycle {
             this.#mayHoldError(agentId, errorTurnId, context.causeCode))
         ) {
           this.#failoverTurns.set(errorTurnId, {
-            message: accountSettingsFailure ? shownMessage : message,
-            ...heldShownMessage,
+            message: workspaceCredits === null ? shownMessage : message,
+            ...(providerShownMessage === null ? {} : { shownMessage: providerShownMessage }),
             context,
             ...retryAfter,
             ...(link ? { link } : {}),
@@ -4240,7 +4243,9 @@ export class TurnLifecycle {
             reason: blockedBackups,
             message: this.#hooks.redactMcp(message),
           });
-        const shown = blockedBackups ? sourceText(BLOCKED_BACKUPS_TEXT[blockedBackups]) : shownMessage;
+        const shown = blockedBackups
+          ? sourceText(BLOCKED_BACKUPS_TEXT[blockedBackups])
+          : (providerShownMessage ?? shownMessage);
         if (taskId !== null) {
           this.#hooks.emitFailure?.({ code: "agent_error", ...(agentId ? { agentId } : {}), ...context });
           this.#hooks.taskFailed(taskId, shown);
@@ -4491,6 +4496,7 @@ export class TurnLifecycle {
     this.forgetOpenBotStop(turnId);
     this.#failoverTurns.delete(turnId);
     this.#turnErrors.delete(turnId);
+    this.#shownTurnErrors.delete(turnId);
     this.#turnCauses.delete(turnId);
     this.#refusedRequestTurns.delete(turnId);
     return true;
@@ -4863,6 +4869,8 @@ export class TurnLifecycle {
         });
       }
       const reportedError = this.#turnErrors.get(turnId);
+      const shownError = this.#shownTurnErrors.get(turnId);
+      this.#shownTurnErrors.delete(turnId);
       this.#turnErrors.delete(turnId);
       const failureCause = this.#turnCauses.get(turnId);
       this.#turnCauses.delete(turnId);
@@ -5361,7 +5369,10 @@ export class TurnLifecycle {
       const ownLane = !taskTurn && this.#conversation.channelForThread(snapshot.threadId) === null;
       if (ownLane && outcome === "failed") this.#failedTurns.set(agentId, turnId);
       else if (ownLane) this.#failedTurns.delete(agentId);
-      const failure = refusedFailure ?? safetyFailure ?? reportedError;
+      const failure =
+        refusedFailure ??
+        safetyFailure ??
+        (shownError !== undefined && shownError.message === reportedError ? shownError.shown : reportedError);
       if (refused) yield* this.#hooks.dropRefusedSession(agentId, threadId, undefined, refusedFiles);
       if (refused || safetyFailure !== null) {
         const refusedContext =
@@ -6288,6 +6299,7 @@ export class TurnLifecycle {
 
   #forgetTurnState(turnId: string): void {
     this.#turnErrors.delete(turnId);
+    this.#shownTurnErrors.delete(turnId);
     this.#turnCauses.delete(turnId);
     this.#freshSessionTurns.delete(turnId);
     this.#refusedRequestTurns.delete(turnId);

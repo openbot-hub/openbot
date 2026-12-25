@@ -83,13 +83,15 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry> = {
   "appearance.chat-color": {
     title: "Chat color",
     place: `${APP} > Appearance`,
-    about: "The color of the user's own message bubbles. People on the user's servers see it too.",
+    about:
+      "The color of the user's own message bubbles. People on the user's servers see it too. With None, the user's bubbles in a chat with an agent can take the agent's color.",
     words: "bubble color accent tint",
   },
   "appearance.bubble-style": {
     title: "Your bubbles",
     place: `${APP} > Appearance`,
-    about: "In a chat with an agent, the user's bubbles take the agent's color.",
+    about:
+      "The style of the user's bubbles in a chat with an agent. Solid and Tint use the user's Chat color, or the color of the agent's avatar when Chat color is None. Classic is the plain bubble with a light tint of the Chat color.",
     words: "bubble color agent color style",
   },
   "appearance.chat-background": {

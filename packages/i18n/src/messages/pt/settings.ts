@@ -92,7 +92,7 @@ export const messages = {
   "settings.chatBackdrop.removeFailed": "O fundo não foi removido.",
   "settings.chatColor.title": "Cor do chat",
   "settings.chatColor.description":
-    "Dá um tom aos balões das suas mensagens. As pessoas dos seus servidores também a veem.",
+    'Dá um tom aos balões das suas mensagens. As pessoas dos seus servidores também a veem. Com "Nenhuma", seus balões podem ficar com a cor do agente.',
   "settings.chatColor.yours": "Sua cor do chat",
   "settings.chatColor.agentLabel": "Cor do chat de {name}",
   "settings.chatColor.none": "Nenhuma",
@@ -111,7 +111,8 @@ export const messages = {
   "settings.chatColor.green": "Verde",
   "settings.chatColor.blue": "Azul",
   "settings.bubbleStyle.title": "Seus balões",
-  "settings.bubbleStyle.description": "Em um chat com um agente, seus balões ficam com a cor do agente. Só você vê.",
+  "settings.bubbleStyle.description":
+    'Em um chat com um agente, "Sólido" e "Suave" usam sua cor do chat. Se for "Nenhuma", usam a cor do agente. Só você vê esse estilo.',
   "settings.bubbleStyle.solid": "Sólido",
   "settings.bubbleStyle.tint": "Suave",
   "settings.bubbleStyle.classic": "Clássico",

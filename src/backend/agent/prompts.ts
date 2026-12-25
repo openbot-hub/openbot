@@ -195,16 +195,17 @@ function elicitationConsentQuestion(params: unknown, serverName: string | null):
         description: sourceText("status.agent.mcpConsentAllowOnceDetail", { name: subject }),
       },
       ...(persistence.includes("always")
-        ? [
-            {
-              label: MCP_ELICITATION_ALLOW_ALWAYS,
-              description: sourceText("status.agent.mcpConsentAllowAlwaysDetail", { name: subject }),
-            },
-          ]
+        ? [{ label: MCP_ELICITATION_ALLOW_ALWAYS, description: allowAlwaysDetail(params, subject) }]
         : []),
       { label: MCP_ELICITATION_DECLINE, description: sourceText("status.agent.mcpConsentDeclineDetail") },
     ],
   };
+}
+
+function allowAlwaysDetail(params: unknown, subject: string): string {
+  return mcpToolCallConsent(params)
+    ? sourceText("status.agent.mcpConsentAllowAlwaysToolDetail", { name: subject })
+    : sourceText("status.agent.mcpConsentAllowAlwaysDetail", { name: subject });
 }
 
 function elicitationFieldQuestions(params: unknown, subject: string): AgentPromptQuestion[] {

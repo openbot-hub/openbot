@@ -594,6 +594,7 @@ export function WorkspaceShell(props: {
               <TasksPanel
                 serverId={serverId()}
                 hostName={servers().find((server) => server.id === serverId())?.name ?? t("app.page.serverFallback")}
+                ownChatColor={props.account().chatColor ?? undefined}
                 onBack={usage.closeUsage}
               />
             )}

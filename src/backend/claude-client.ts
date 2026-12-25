@@ -311,6 +311,10 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
       .filter(isString)
       .at(-1) ?? processEnvironment[name];
   const firstPartyApi = CLAUDE_OTHER_API_VARIABLES.every((name) => !environmentValue(name));
+  const customApiHost = customClaudeApiHost(environmentValue("ANTHROPIC_BASE_URL"));
+  const sharedApiHost = customClaudeApiHost(
+    projectSettings.map(settingsBaseUrl).filter(isString).at(-1) ?? processEnvironment.ANTHROPIC_BASE_URL,
+  );
   const ownSkills = new Set([
     ...(sources.includes("user") ? yield* skillFolderNames(join(configDirectory, "skills")) : []),
     ...(sources.includes("project") ? yield* skillFolderNames(join(cwd, ".claude", "skills")) : []),
@@ -341,7 +345,8 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
   return {
     settings,
     firstPartyApi,
-    customApiHost: customClaudeApiHost(environmentValue("ANTHROPIC_BASE_URL")),
+    customApiHost,
+    accountSetsApiHost: customApiHost !== sharedApiHost,
     showsReasoning: ownSettings.some((file) => file.showThinkingSummaries === true),
   };
 });
@@ -2688,6 +2693,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       settings: openBotSettings,
       firstPartyApi,
       customApiHost,
+      accountSetsApiHost,
       showsReasoning,
     } = config.profileGeneration
       ? {
@@ -2698,6 +2704,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           customApiHost: customClaudeApiHost(
             signInSettings.env?.ANTHROPIC_BASE_URL ?? cliEnvironment.ANTHROPIC_BASE_URL,
           ),
+          accountSetsApiHost: false,
           showsReasoning: false,
         }
       : yield* claudeFlagSettings(
@@ -2844,8 +2851,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       customApiHost,
       showsReasoning,
       apiKey: openBotEnvironment.ANTHROPIC_API_KEY,
-      accountSetsApiHost:
-        customApiHost !== null && customApiHost === customClaudeApiHost(settingsBaseUrl(userSettingsFile)),
+      accountSetsApiHost,
       usageCounterId: `claude-session:${threadId}`,
       usageCost: 0,
       resumedUsage: resume,
@@ -5844,7 +5850,14 @@ function customEndpointBillingText(
         : "error.provider.claudeCustomEndpointBilling",
       { host, detail: shownDetail },
     );
-  return { full: text(detail), shown: text(wholeWordsWithin(detail, USER_ERROR_MESSAGE_LIMIT - text("").length)) };
+  const detailLimit = USER_ERROR_MESSAGE_LIMIT - text("").length;
+  return {
+    full: text(detail),
+    shown:
+      detailLimit > 0
+        ? text(wholeWordsWithin(detail, detailLimit))
+        : wholeWordsWithin(detail, USER_ERROR_MESSAGE_LIMIT),
+  };
 }
 
 function wholeWordsWithin(text: string, limit: number): string {
