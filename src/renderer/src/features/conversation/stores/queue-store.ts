@@ -1,5 +1,5 @@
 import { agentSteersTurns } from "@openbot/contracts/agent-providers";
-import { type QueueDelivery, type QueueWait, queueWaitCause } from "@openbot/contracts/ipc";
+import { type QueueDelivery, type QueueWait, queueWaitCause, runningWaitCause } from "@openbot/contracts/ipc";
 import { awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingReplies";
 import { agentActivityExitDuration } from "@openbot/ui/features/conversation/activity-timing";
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
@@ -41,8 +41,9 @@ export function createQueueStore(deps: QueueStoreDeps) {
     return starting.size ? presented.filter((delivery) => !starting.has(delivery.id)) : presented;
   });
   const queueWait = createMemo((): QueueWait | null => {
-    const cause = queueWaitCause(deps.props.queue?.deliveries, deps.props.activeTurnId);
-    return cause && { cause, marksUserMessages: hostOmitsSteerMark(deps.props) };
+    const cause = runningWaitCause(activeDeliveries());
+    const turnWaits = queueWaitCause(deps.props.queue?.deliveries, deps.props.activeTurnId) !== null;
+    return cause && { cause, marksUserMessages: turnWaits && hostOmitsSteerMark(deps.props) };
   });
   const awaitingReplies = createMemo(() => {
     const hidden = deps.hiddenAwaitingReplyIds();

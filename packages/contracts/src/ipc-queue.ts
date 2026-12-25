@@ -109,10 +109,15 @@ export function queueWaitCause(
   activeTurnId: string | null | undefined,
 ): QueueWaitCause | null {
   if (!activeTurnId) return null;
-  if (routineRunsTurn(deliveries, activeTurnId)) return "routine";
-  return (deliveries ?? []).some((delivery) => delivery.turnId === activeTurnId && isRunningAgentRequest(delivery))
-    ? "agent"
-    : null;
+  return runningWaitCause((deliveries ?? []).filter((delivery) => delivery.turnId === activeTurnId));
+}
+
+export function runningWaitCause(deliveries: readonly QueueDelivery[]): QueueWaitCause | null {
+  const routineRuns = deliveries.some(
+    ({ sender, status }) => sender.kind === "routine" && (status === "starting" || status === "running"),
+  );
+  if (routineRuns) return "routine";
+  return deliveries.some(isRunningAgentRequest) ? "agent" : null;
 }
 
 export function isQueueWait(value: unknown): value is QueueWait {
