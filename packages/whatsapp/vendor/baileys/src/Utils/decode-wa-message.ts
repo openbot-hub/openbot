@@ -5,6 +5,7 @@ import type { SignalRepositoryWithLIDStore } from '../Types/Signal'
 import {
 	areJidsSameUser,
 	type BinaryNode,
+	getBinaryNodeChild,
 	isHostedLidUser,
 	isHostedPnUser,
 	isJidBroadcast,
@@ -51,6 +52,16 @@ const storeMappingFromEnvelope = async (
 
 export const NO_MESSAGE_FOUND_ERROR_TEXT = 'Message absent from node'
 export const MISSING_KEYS_ERROR_TEXT = 'Key used already or never filled'
+// OPENBOT PATCH: the reasons that WhatsApp gives when only the phone can show a message (second stub parameter).
+export const WITHHELD_MESSAGE_TYPES: ReadonlySet<string> = new Set([
+	'view_once',
+	'view_once_unavailable_fanout',
+	'hosted_unavailable_fanout',
+	'bot_unavailable_fanout',
+	'sender_drop'
+])
+// OPENBOT PATCH: second stub parameter of a failed reaction, edit or vote, which WhatsApp itself does not show.
+export const HIDDEN_DECRYPT_FAILURE = 'decrypt-fail-hide'
 export const ACCOUNT_RESTRICTED_TEXT = 'Your account has been restricted'
 
 // Retry configuration for failed decryption
@@ -402,15 +413,22 @@ export const decryptMessageNode = (
 						logger.error(errorContext, 'failed to decrypt message')
 
 						fullMessage.messageStubType = proto.WebMessageInfo.StubType.CIPHERTEXT
-						fullMessage.messageStubParameters = [err.message.toString()]
+						// OPENBOT PATCH: names a failure that the sender marked as hidden.
+						const hidden = [attrs, getBinaryNodeChild(stanza, 'meta')?.attrs].some(
+							marks => marks?.['decrypt-fail'] === 'hide'
+						)
+						fullMessage.messageStubParameters = [err.message.toString(), ...(hidden ? [HIDDEN_DECRYPT_FAILURE] : [])]
 					}
 				}
 			}
 
 			// if nothing was found to decrypt
-			if (!decryptables && !fullMessage.key?.isViewOnce) {
+			// OPENBOT PATCH: also for a view once message, and with the reason when only the phone can show the message.
+			if (!decryptables) {
+				const reason = getBinaryNodeChild(stanza, 'unavailable')?.attrs.type
+				const withheld = reason !== undefined && WITHHELD_MESSAGE_TYPES.has(reason)
 				fullMessage.messageStubType = proto.WebMessageInfo.StubType.CIPHERTEXT
-				fullMessage.messageStubParameters = [NO_MESSAGE_FOUND_ERROR_TEXT]
+				fullMessage.messageStubParameters = [NO_MESSAGE_FOUND_ERROR_TEXT, ...(withheld ? [reason] : [])]
 			}
 		}
 	}
