@@ -554,15 +554,10 @@ export class McpGateway {
           refusedToken = token;
         },
       ).pipe(toMcpGatewayFailed);
-      if (stored && !this.#savedAddress(config.url)) {
-        if (refusedToken && outcome.error === sourceText("error.backend.mcpSignInAccountRefused")) {
-          yield* stored.endRefusedSignIn(config.url, refusedToken).pipe(toMcpGatewayFailed);
+      if (refusedToken && stored && !this.#savedAddress(config.url)) {
+        yield* stored.endRefusedSignIn(config.url, refusedToken).pipe(toMcpGatewayFailed);
+        if (outcome.error === sourceText("error.backend.mcpSignInAccountRefused"))
           return { toolCount: 0, error: sourceText("error.backend.mcpSignInUnsavedAccountRefused") };
-        }
-        const refusedGrant = outcome.refusedSignIn
-          ? yield* stored.accessToken(config.url).pipe(toMcpGatewayFailed)
-          : null;
-        if (refusedGrant) yield* stored.endRefusedSignIn(config.url, refusedGrant).pipe(toMcpGatewayFailed);
       }
       if (outcome.error === null) yield* this.#recordSignInAsked(config, false);
       return { toolCount: outcome.toolCount, error: outcome.error };
