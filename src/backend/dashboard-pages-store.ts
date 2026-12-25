@@ -12,9 +12,10 @@ import {
   EMPTY_DASHBOARD_PAGES,
   withoutDashboardPageAgents,
 } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets } from "@openbot/logging";
-import { Effect, Semaphore } from "effect";
+import { Effect, Result, Semaphore } from "effect";
 import { writeFileAtomically } from "./atomic-json-file";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 import { readVersionedJsonFile, type VersionedJsonFormat } from "./versioned-json-store";
@@ -67,6 +68,17 @@ function apply(current: DashboardPagesSnapshot, change: DashboardPageChange): Da
     if (error instanceof DashboardPageRefusal) throw new DashboardPageChangeRefused(error.reason);
     throw error;
   }
+}
+
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((entry) => canonicalJson(entry)).join(",")}]`;
+  if (isDynamicRecord(value)) {
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+      .join(",")}}`;
+  }
+  return value === undefined ? "null" : JSON.stringify(value);
 }
 
 export function dashboardPageForSharing(page: DashboardPage, includeBody = true): DashboardPage {
@@ -126,8 +138,10 @@ export class DashboardPagesStore {
   mutate(change: DashboardPageChange): Effect.Effect<DashboardPagesSnapshot, StoredStateFailure> {
     return this.#enqueue(
       Effect.gen({ self: this }, function* () {
+        const adopted = yield* this.#adoptDiskState();
         const next = yield* storedSync(() => apply(this.#snapshot, change));
         if (next !== this.#snapshot) yield* this.#commit(next);
+        else if (adopted) this.#notify();
         return this.getSnapshot();
       }),
     );
@@ -135,11 +149,13 @@ export class DashboardPagesStore {
 
   clearPublicationForSite(siteId: string) {
     return this.#enqueue(
-      Effect.suspend(() => {
-        const page = this.#snapshot.pages.find((entry) => entry.published?.siteId === siteId);
-        if (!page) return Effect.void;
-        return this.#commit(apply(this.#snapshot, { type: "set-publication", pageId: page.id, publication: null }));
-      }),
+      Effect.flatMap(this.#adoptDiskState(), () =>
+        Effect.suspend(() => {
+          const page = this.#snapshot.pages.find((entry) => entry.published?.siteId === siteId);
+          if (!page) return Effect.void;
+          return this.#commit(apply(this.#snapshot, { type: "set-publication", pageId: page.id, publication: null }));
+        }),
+      ),
     );
   }
 
@@ -149,11 +165,13 @@ export class DashboardPagesStore {
 
   updatePendingDelete(siteId: string, pending: boolean) {
     return this.#enqueue(
-      Effect.suspend(() => {
-        if (this.#pendingDeletes.includes(siteId) === pending) return Effect.void;
-        const next = pending ? [...this.#pendingDeletes, siteId] : this.#pendingDeletes.filter((id) => id !== siteId);
-        return this.#commit(this.#snapshot, next);
-      }),
+      Effect.flatMap(this.#adoptDiskState(), () =>
+        Effect.suspend(() => {
+          if (this.#pendingDeletes.includes(siteId) === pending) return Effect.void;
+          const next = pending ? [...this.#pendingDeletes, siteId] : this.#pendingDeletes.filter((id) => id !== siteId);
+          return this.#commit(this.#snapshot, next);
+        }),
+      ),
     );
   }
 
@@ -170,6 +188,7 @@ export class DashboardPagesStore {
   #keepAgents(keep: (agentId: string) => boolean): Effect.Effect<DashboardPagesSnapshot, StoredStateFailure> {
     return this.#enqueue(
       Effect.gen({ self: this }, function* () {
+        yield* this.#adoptDiskState();
         const kept = withoutDashboardPageAgents(this.#snapshot, keep);
         if (kept !== this.#snapshot) {
           const removed = this.#snapshot.pages.flatMap((page) =>
@@ -187,6 +206,29 @@ export class DashboardPagesStore {
   #enqueue<T, E>(operation: Effect.Effect<T, E>): Effect.Effect<T, E> {
     return this.#operationQueue.withPermit(operation.pipe(Effect.uninterruptible));
   }
+
+  /**
+   * Adopts out-of-band disk edits before a change is applied, so a whole-store
+   * commit never reverts pages that were edited outside this process. Best
+   * effort: an unreadable, missing or damaged file keeps the in-memory state.
+   */
+  #adoptDiskState = Effect.fn("DashboardPages.adoptDiskState")(function* (this: DashboardPagesStore) {
+    const loaded = yield* Effect.result(readVersionedJsonFile(this.#writePath, DASHBOARD_PAGES_FORMAT));
+    if (!Result.isSuccess(loaded)) return false;
+    const disk = loaded.success.value;
+    if (disk === null) return false;
+    const { pendingDeletes, ...snapshot } = disk;
+    if (
+      canonicalJson(snapshot) === canonicalJson(this.#snapshot) &&
+      pendingDeletes.length === this.#pendingDeletes.length &&
+      pendingDeletes.every((id, index) => id === this.#pendingDeletes[index])
+    ) {
+      return false;
+    }
+    this.#snapshot = snapshot;
+    this.#pendingDeletes = pendingDeletes;
+    return true;
+  });
 
   #commit = Effect.fn("DashboardPages.commit")(function* (
     this: DashboardPagesStore,
