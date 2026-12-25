@@ -375,6 +375,10 @@ export const messages = defineMessages("error.provider", {
   "error.provider.realtimeLimitZero":
     "Linux stopped the provider because OpenBot has a real-time CPU limit of 0. The limit comes from your system. Install and start rtkit (`rtkit-daemon`), run `systemctl --user restart xdg-desktop-portal`, then restart OpenBot. Restarting xdg-desktop-portal alone does not help while rtkit is missing.",
   "error.provider.cpuUnsupported": "The processor of this computer cannot run this provider. Use a different provider.",
+  "error.provider.programRefused":
+    "The operating system of this computer cannot start this provider. Use a different provider.",
+  "error.provider.programRefusedUpdate":
+    "The operating system of this computer cannot start the new {provider} version. OpenBot keeps using the current version.",
   "error.provider.largeMemoryPages":
     "This provider cannot run on this Linux kernel, because the kernel uses memory pages larger than 4 KiB, as on Raspberry Pi 5 or Asahi Linux. Use a kernel with 4 KiB pages or a different provider.",
   "error.provider.ipv6Missing":
@@ -512,6 +516,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.kimiMissing": "Kimi is not downloaded. Download it in OpenBot to continue.",
   "error.provider.kimiOutdated": "Kimi CLI {version} is too old. OpenBot requires 1.52.0 or newer.",
   "error.provider.kimiNotStarted": "Kimi could not start. Run `kimi --version` in a terminal.",
+  "error.provider.kimiNeedsGit":
+    "Kimi did not start because it needs Git for Windows. Install Git for Windows from gitforwindows.org on the computer that runs OpenBot, then try again.",
   "error.provider.kimiVersionUnreadable": "Unable to read the Kimi CLI version.",
   "error.provider.kimiSignIn": "Sign in with Kimi Code to use Kimi.",
   "error.provider.kimiAccessDenied":

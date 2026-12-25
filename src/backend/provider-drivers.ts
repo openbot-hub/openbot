@@ -53,7 +53,7 @@ import { readMuseAccount } from "./agent/muse-login";
 import { claudeModelName, modelsAfterOpenCodeDiscoveryFailure, serviceTierFields } from "./agent/provider-models";
 import type { SignInFailureText } from "./agent/provider-status";
 import type { TurnContext } from "./agent/turn-context";
-import type { AgentClient } from "./agent-client";
+import { type AgentClient, reportsMissingKimiGitBash } from "./agent-client";
 import {
   antigravityAppDataDir,
   antigravityAppDataName,
@@ -1533,6 +1533,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         flavor: isPythonKimiCli(cli) ? KIMI_CLI_ACP_FLAVOR : KIMI_ACP_FLAVOR,
         argv: ["acp"],
         env: { ...KIMI_ENV },
+        causeLine: reportsMissingKimiGitBash,
         ...(confinement
           ? {
               confine: (target) =>

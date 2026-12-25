@@ -746,6 +746,14 @@ and no capability or client change is needed. `application-services.ts` gives th
   and the quotes with longer limits. The answer starts with a note that mail text is data, not
   instructions. `saveFiles` saves the attachments in `email-files/` of the agent's workspace with
   safe names. Reading does not mark mail as read.
+- Some emails have only a short note such as "view this email online" as plain text, and all of
+  their content in the HTML part. `text` is always the plain text. When the HTML text of a received
+  message says much more, `email_read` also gives it as `htmlText` (`richerHtmlText` in
+  `src/backend/mail-text.ts`): it is at least 3 times longer, and the plain text is 500 characters or
+  less, not counting web addresses, or is in the HTML text. `htmlText` has its own size limit, so it
+  never cuts a `text`. Quoted text and signatures are cut as in `text`, and the invisible filler of
+  newsletters is removed. The tool also removes a block of MIME header lines at the start of `text`,
+  which a malformed message puts in the body.
 - `email_read` also gives each conversation a `link`: the web link of its newest message (see
   [Links](#links)). Its note tells the agent to give the link when it tells the user about a specific
   email. This is not a separate tool, so the agent context budget stays the same. A chat shows only

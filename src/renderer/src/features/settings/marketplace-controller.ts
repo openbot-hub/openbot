@@ -228,6 +228,7 @@ const MAC_AUTOMATION_APP_NAME = {
 
 const SIGN_IN_RELAY_POLL_MS = 1_000;
 const GITHUB_READ_KEPT_MS = 5 * 60_000;
+const MCP_SERVERS_REFRESH_DELAY_MS = 250;
 
 export interface MarketplaceSignInRelayState {
   url: string;
@@ -1076,6 +1077,9 @@ export function createMarketplaceController(
 
   let serversRead = 0;
   let signInsRead = 0;
+  let serversRefresh = 0;
+  let refreshHeldFor: string | null = null;
+  const serversWriting: string[] = [];
   const [serversReadFor, setServersReadFor] = createSignal<string | null>(null);
   async function readServers(serverId: string) {
     const request = ++serversRead;
@@ -1089,6 +1093,53 @@ export function createMarketplaceController(
     setServers(configs);
     if (signInRequest === signInsRead) setSignIns(states);
     setServersReadFor(serverId);
+  }
+  function holdRefresh(serverId: string): boolean {
+    if (!serversWriting.includes(serverId)) return false;
+    refreshHeldFor = serverId;
+    return true;
+  }
+  async function refreshServers(serverId: string) {
+    if (holdRefresh(serverId)) return;
+    const refresh = ++serversRefresh;
+    const serversStarted = serversRead;
+    const signInsStarted = signInsRead;
+    const [configs, states] = await Promise.all([
+      calls()
+        .mcp.listMcpServers(serverId)
+        .catch(() => null),
+      calls()
+        .mcp.listMcpSignIns(serverId)
+        .then(mcpSignInRecord, () => null),
+    ]);
+    if (refresh !== serversRefresh || props.pluginServerId !== serverId || holdRefresh(serverId)) return;
+    if (configs && serversStarted === serversRead) {
+      serversRead += 1;
+      if (JSON.stringify(configs) !== JSON.stringify(servers())) setServers(configs);
+      setServersReadFor(serverId);
+    }
+    if (states && signInsStarted === signInsRead) {
+      signInsRead += 1;
+      setSignIns(states);
+    }
+  }
+  async function writeServers(serverId: string, write: () => Promise<McpServerConfig[]>): Promise<McpServerConfig[]> {
+    serversWriting.push(serverId);
+    try {
+      const written = await write();
+      if (props.pluginServerId === serverId) {
+        serversRead += 1;
+        setServers(written);
+        setServersReadFor(serverId);
+      }
+      return written;
+    } finally {
+      serversWriting.splice(serversWriting.indexOf(serverId), 1);
+      if (refreshHeldFor === serverId && !serversWriting.includes(serverId)) {
+        refreshHeldFor = null;
+        void refreshServers(serverId);
+      }
+    }
   }
   function listSignIns(serverId: string): Promise<Record<string, McpSignInState>> {
     return calls()
@@ -1110,6 +1161,21 @@ export function createMarketplaceController(
     () => (props.open ? props.pluginServerId : undefined),
     (serverId) => {
       if (serverId) void readServers(serverId);
+    },
+  );
+  createEffect(
+    () => [props.open ? props.pluginServerId : undefined, calls().onMcpServersChanged] as const,
+    ([serverId, onChanged]) => {
+      if (!serverId || !onChanged) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stop = onChanged(serverId, () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => void refreshServers(serverId), MCP_SERVERS_REFRESH_DELAY_MS);
+      });
+      return () => {
+        clearTimeout(timer);
+        stop();
+      };
     },
   );
   createEffect(
@@ -1344,7 +1410,7 @@ export function createMarketplaceController(
     const analytics = desktopAnalytics.scope();
     let next: McpServerConfig[];
     try {
-      next = await change(serverId);
+      next = await writeServers(serverId, () => change(serverId));
     } catch (cause) {
       analytics.track("team_action", {
         action,
@@ -1355,11 +1421,7 @@ export function createMarketplaceController(
       throw cause;
     }
     analytics.track("team_action", { action, result: "succeeded", server_kind: mcpServerKind() });
-    if (props.pluginServerId !== serverId) return next;
-    serversRead += 1;
-    setServers(next);
-    setServersReadFor(serverId);
-    void readSignIns(serverId);
+    if (props.pluginServerId === serverId) void readSignIns(serverId);
     return next;
   }
 
@@ -1572,7 +1634,9 @@ export function createMarketplaceController(
           const connection = appConnection(app);
           if (connection.paused && !connection.signInNeeded) {
             for (const row of heldApps(app))
-              setServers(await calls().mcp.setMcpServerEnabled({ mcpServerId: row.id, enabled: true }, serverId));
+              await writeServers(serverId, () =>
+                calls().mcp.setMcpServerEnabled({ mcpServerId: row.id, enabled: true }, serverId),
+              );
             continue;
           }
           const replaced = replacing.get(app.id);
@@ -1587,9 +1651,9 @@ export function createMarketplaceController(
           }
           const sharesSignIn = replaced !== undefined && sameSignInAddress(replaced.url, connected.url);
           if (replaced && !sharesSignIn)
-            setServers(await calls().mcp.removeMcpServer({ mcpServerId: replaced.id }, serverId));
+            await writeServers(serverId, () => calls().mcp.removeMcpServer({ mcpServerId: replaced.id }, serverId));
           const saved = { ...connected, enabled: true, ...(replaced && sharesSignIn ? { id: replaced.id } : {}) };
-          setServers(await calls().mcp.saveMcpServer({ config: saved }, serverId));
+          await writeServers(serverId, () => calls().mcp.saveMcpServer({ config: saved }, serverId));
         }
       } catch (cause) {
         await undoSkills(agentId, addedSkills);
@@ -1765,7 +1829,9 @@ export function createMarketplaceController(
     const saved = await run(async () => {
       const connected = await connectStep(app, currentPluginAppConfig(row, app), row);
       if (!connected) return false;
-      setServers(await calls().mcp.saveMcpServer({ config: { ...connected, enabled: true } }, serverId));
+      await writeServers(serverId, () =>
+        calls().mcp.saveMcpServer({ config: { ...connected, enabled: true } }, serverId),
+      );
       return true;
     });
     if (saved !== false) {
@@ -1798,7 +1864,7 @@ export function createMarketplaceController(
     const saved = await run(async () => {
       const connected = await connectStep(app, config);
       if (!connected) return false;
-      setServers(await calls().mcp.saveMcpServer({ config: connected }, serverId));
+      await writeServers(serverId, () => calls().mcp.saveMcpServer({ config: connected }, serverId));
       return true;
     });
     if (saved) await readSignIns(serverId);
@@ -1821,8 +1887,9 @@ export function createMarketplaceController(
     const key = `app:${plugin.slug}`;
     if (busy[key]) return false;
     mark(key, true);
-    const saved = await run(() => calls().mcp.saveMcpServer({ config: { ...row, name: next } }, serverId));
-    if (saved) setServers(saved);
+    const saved = await run(() =>
+      writeServers(serverId, () => calls().mcp.saveMcpServer({ config: { ...row, name: next } }, serverId)),
+    );
     mark(key, false);
     return Boolean(saved);
   }
@@ -1869,7 +1936,7 @@ export function createMarketplaceController(
     let lastCause: unknown;
     for (const [app, config] of plugin.apps.flatMap((app) => heldApps(app).map((row) => [app, row] as const))) {
       try {
-        setServers(await calls().mcp.removeMcpServer({ mcpServerId: config.id }, serverId));
+        await writeServers(serverId, () => calls().mcp.removeMcpServer({ mcpServerId: config.id }, serverId));
       } catch (cause) {
         failures.push(`${accountName(app, config)}: ${marketplaceErrorMessage(cause)}`);
         lastCause = cause;

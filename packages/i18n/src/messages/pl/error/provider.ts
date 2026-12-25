@@ -383,6 +383,10 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "Linux zatrzymał dostawcę, ponieważ OpenBot ma limit czasu procesora w czasie rzeczywistym równy 0. Ten limit pochodzi z Twojego systemu. Zainstaluj i uruchom rtkit (`rtkit-daemon`), uruchom `systemctl --user restart xdg-desktop-portal`, a potem uruchom ponownie OpenBot. Sam restart xdg-desktop-portal nie pomoże, dopóki brakuje rtkit.",
   "error.provider.cpuUnsupported": "Procesor tego komputera nie może uruchomić tego dostawcy. Użyj innego dostawcy.",
+  "error.provider.programRefused":
+    "System operacyjny tego komputera nie może uruchomić tego dostawcy. Użyj innego dostawcy.",
+  "error.provider.programRefusedUpdate":
+    "System operacyjny tego komputera nie może uruchomić nowej wersji {provider}. OpenBot nadal używa obecnej wersji.",
   "error.provider.largeMemoryPages":
     "Ten dostawca nie może działać na tym jądrze Linux, bo jądro używa stron pamięci większych niż 4 KiB, jak na Raspberry Pi 5 lub w Asahi Linux. Użyj jądra ze stronami 4 KiB albo innego dostawcy.",
   "error.provider.ipv6Missing":
@@ -522,6 +526,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi nie jest pobrany. Pobierz go w OpenBot, aby kontynuować.",
   "error.provider.kimiOutdated": "Kimi CLI {version} jest za stary. OpenBot wymaga wersji 1.52.0 lub nowszej.",
   "error.provider.kimiNotStarted": "Nie udało się uruchomić Kimi. Uruchom `kimi --version` w terminalu.",
+  "error.provider.kimiNeedsGit":
+    "Kimi się nie uruchomił, ponieważ potrzebuje Git for Windows. Zainstaluj Git for Windows z gitforwindows.org na komputerze, na którym działa OpenBot, a potem spróbuj ponownie.",
   "error.provider.kimiVersionUnreadable": "Nie można odczytać wersji Kimi CLI.",
   "error.provider.kimiSignIn": "Zaloguj się przez Kimi Code, aby używać Kimi.",
   "error.provider.kimiAccessDenied":

@@ -1173,6 +1173,43 @@ try {
     }),
     "Write to Tom and call Ann.",
   );
+  const handedOver = async (request: string) => {
+    const sent = once(server, "delivery", { signal: AbortSignal.timeout(5_000) });
+    server.handoff(request, request);
+    await sent;
+    await setImmediate();
+  };
+  for (const [request, transcript] of [
+    ["Book a table for two tomorrow.", "Um, can you book a table for 2 tomorrow?"],
+    ["ช่วยจองโต๊ะสำหรับสองคนพรุ่งนี้", "เอ่อ ช่วยจองโต๊ะสำหรับ 2 คนพรุ่งนี้หน่อย"],
+    ["明天帮我订一张两人的桌子", "嗯，明天帮我订一张2人的桌子吧"],
+  ] as const)
+    assert.equal(
+      await wordsLeft(`a late transcript with other words: ${request}`, async () => {
+        await handedOver(request);
+        server.userSays(transcript);
+        server.voiceSays("Okay.");
+      }),
+      "",
+    );
+  assert.equal(
+    await wordsLeft("a new task after a request with no transcript", async () => {
+      await handedOver("Book a table for two tomorrow.");
+      server.userSays("Fix the pricing page.");
+    }),
+    "Fix the pricing page.",
+  );
+  assert.equal(
+    await wordsLeft("a late transcript in a long call", async () => {
+      await handedOver("Book a table for two tomorrow.");
+      server.userSays("Um, can you book a table for 2 tomorrow?");
+      for (let line = 1; line <= 12; line += 1) {
+        server.voiceSays("Mm-hm.");
+        server.userSays(`Task number ${line}.`);
+      }
+    }),
+    Array.from({ length: 12 }, (_, line) => `Task number ${line + 1}.`).join(" "),
+  );
   const longCall = await wordsLeft("a call of 60 lines", () => {
     for (let line = 1; line <= 30; line += 1) {
       server.userSays(`Task number ${line}.`);

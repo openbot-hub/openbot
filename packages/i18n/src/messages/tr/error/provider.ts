@@ -384,6 +384,10 @@ export const messages = {
     "OpenBot'un gerçek zamanlı CPU sınırı 0 olduğu için Linux sağlayıcıyı durdurdu. Bu sınır sisteminizden geliyor. rtkit'i kurup başlatın (`rtkit-daemon`), `systemctl --user restart xdg-desktop-portal` komutunu çalıştırın, ardından OpenBot'u yeniden başlatın. rtkit eksikken yalnızca xdg-desktop-portal'ı yeniden başlatmak işe yaramaz.",
   "error.provider.cpuUnsupported":
     "Bu bilgisayarın işlemcisi bu sağlayıcıyı çalıştıramıyor. Başka bir sağlayıcı kullanın.",
+  "error.provider.programRefused":
+    "Bu bilgisayarın işletim sistemi bu sağlayıcıyı başlatamıyor. Başka bir sağlayıcı kullanın.",
+  "error.provider.programRefusedUpdate":
+    "Bu bilgisayarın işletim sistemi yeni {provider} sürümünü başlatamıyor. OpenBot geçerli sürümü kullanmaya devam ediyor.",
   "error.provider.largeMemoryPages":
     "Bu sağlayıcı bu Linux çekirdeğinde çalışamıyor, çünkü çekirdek 4 KiB’den büyük bellek sayfaları kullanıyor; Raspberry Pi 5 veya Asahi Linux’ta olduğu gibi. 4 KiB sayfalı bir çekirdek ya da başka bir sağlayıcı kullanın.",
   "error.provider.ipv6Missing":
@@ -524,6 +528,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi indirilmedi. Devam etmek için OpenBot içinde indirin.",
   "error.provider.kimiOutdated": "Kimi CLI {version} çok eski. OpenBot 1.52.0 veya daha yenisini gerektirir.",
   "error.provider.kimiNotStarted": "Kimi başlatılamadı. Bir terminalde `kimi --version` komutunu çalıştırın.",
+  "error.provider.kimiNeedsGit":
+    "Kimi başlamadı çünkü Git for Windows gerektiriyor. OpenBot'u çalıştıran bilgisayara gitforwindows.org adresinden Git for Windows'u yükleyin, sonra yeniden deneyin.",
   "error.provider.kimiVersionUnreadable": "Kimi CLI sürümü okunamıyor.",
   "error.provider.kimiSignIn": "Kimi'yi kullanmak için Kimi Code ile oturum açın.",
   "error.provider.kimiAccessDenied":

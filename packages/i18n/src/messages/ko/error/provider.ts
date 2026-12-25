@@ -381,6 +381,10 @@ export const messages = {
     "OpenBot의 실시간 CPU 제한이 0이어서 Linux가 공급자를 중지했습니다. 이 제한은 시스템에서 옵니다. rtkit을 설치하고 시작한 다음(`rtkit-daemon`), `systemctl --user restart xdg-desktop-portal`을 실행하고 OpenBot을 다시 시작하세요. rtkit이 없으면 xdg-desktop-portal만 다시 시작해서는 해결되지 않습니다.",
   "error.provider.cpuUnsupported":
     "이 컴퓨터의 프로세서에서는 이 제공자를 실행할 수 없어요. 다른 제공자를 사용해 주세요.",
+  "error.provider.programRefused":
+    "이 컴퓨터의 운영 체제에서는 이 제공자를 시작할 수 없어요. 다른 제공자를 사용해 주세요.",
+  "error.provider.programRefusedUpdate":
+    "이 컴퓨터의 운영 체제에서는 {provider} 새 버전을 시작할 수 없어요. OpenBot은 현재 버전을 계속 사용해요.",
   "error.provider.largeMemoryPages":
     "이 Linux 커널은 4 KiB보다 큰 메모리 페이지를 사용해서 이 제공자를 실행할 수 없어요. Raspberry Pi 5나 Asahi Linux가 그래요. 4 KiB 페이지 커널이나 다른 제공자를 사용해 주세요.",
   "error.provider.ipv6Missing":
@@ -518,6 +522,8 @@ export const messages = {
   "error.provider.kimiMissing": "Kimi가 다운로드되지 않았어요. 계속하려면 OpenBot에서 다운로드하세요.",
   "error.provider.kimiOutdated": "Kimi CLI {version}이(가) 너무 오래되었어요. OpenBot에는 1.52.0 이상이 필요해요.",
   "error.provider.kimiNotStarted": "Kimi를 시작할 수 없었어요. 터미널에서 `kimi --version`을 실행해 보세요.",
+  "error.provider.kimiNeedsGit":
+    "Kimi에는 Git for Windows가 필요해서 시작하지 못했어요. OpenBot을 실행하는 컴퓨터에 gitforwindows.org에서 Git for Windows를 설치한 다음 다시 시도해 주세요.",
   "error.provider.kimiVersionUnreadable": "Kimi CLI 버전을 읽을 수 없어요.",
   "error.provider.kimiSignIn": "Kimi를 사용하려면 Kimi Code로 로그인하세요.",
   "error.provider.kimiAccessDenied":

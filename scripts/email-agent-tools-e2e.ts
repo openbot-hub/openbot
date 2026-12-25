@@ -530,7 +530,7 @@ const readSchema = z.object({
   conversations: z.array(
     z.object({
       older: z.array(z.unknown()).optional(),
-      messages: z.array(z.object({ text: z.string() })),
+      messages: z.array(z.object({ text: z.string(), htmlText: z.string().optional(), cut: z.boolean().optional() })),
     }),
   ),
 });
@@ -1459,6 +1459,110 @@ try {
     assert.equal(calls.sent.length, before + 1);
     sendsWithoutAsking.clear();
     return state;
+  });
+
+  await step("email_read adds the HTML text when it says much more, and never loses the plain text", async () => {
+    const FOOTER = `<p>${"You get this email because Team Example uses this address. ".repeat(8)}</p>`;
+    const DIGEST =
+      "<style>p{color:red}</style><h1>You have 3 mailpieces today</h1><table><tr><td>From: ACME BANK</td></tr><tr><td>From: CITY WATER DEPARTMENT</td></tr><tr><td>From: GRANDMA ROSE</td></tr></table><p>You also have 1 package.</p>";
+    const STUB = "To view this email online, visit https://post.example.test/view?id=42";
+    const HEADERS = "Content-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 7bit";
+    const FILLER = "&#847; &zwnj; &nbsp; &#8199; &shy; ".repeat(120);
+    const LINKS = "Approve: https://t.example.test/a81f\nReject: https://t.example.test/c93d";
+    const letter = "Hello Dana, the plan for the garden is ready. ".repeat(20).trim();
+    const read = async (subject: string, fields: Partial<EmailMessage> & Pick<EmailMessage, "text">, full = false) => {
+      addMessage(BILLING.id, `t-html-${subject}`, { from: CAROL, subject, ...fields });
+      const thread = found((await call("email_find", { mailbox: BILLING.address, query: subject })).json).threads[0];
+      assert.ok(thread, `${subject} is missing`);
+      const result = await call("email_read", { ids: [thread.id], full });
+      assert.ok(result.ok, result.text);
+      const message = readSchema.parse(result.json).conversations[0]?.messages[0];
+      assert.ok(message, `${subject} has no message`);
+      return { id: thread.id, ...message };
+    };
+
+    const stub = await read("Html stub", { text: STUB, html: DIGEST });
+    assert.equal(stub.text, STUB);
+    assert.equal(
+      stub.htmlText,
+      "You have 3 mailpieces today\n\nFrom: ACME BANK\n\nFrom: CITY WATER DEPARTMENT\n\nFrom: GRANDMA ROSE\n\nYou also have 1 package.",
+    );
+    const malformed = await read("Html malformed", { text: `${HEADERS}\n\n${STUB}`, html: DIGEST });
+    assert.equal(malformed.text, STUB);
+    assert.equal(malformed.htmlText, stub.htmlText);
+    const headersOnly = await read("Html headers", { text: HEADERS, html: "<p>Shipped.</p>" });
+    assert.deepEqual([headersOnly.text, headersOnly.htmlText], ["", "Shipped."]);
+    const request = 'Content-Type: application/json\n\n{"name": "garden"}';
+    assert.equal((await read("Html request", { text: request })).text, request);
+
+    const labels = await read("Html labels", { text: LINKS, html: `<p><a>Approve</a> <a>Reject</a></p>${FOOTER}` });
+    assert.equal(labels.text, LINKS);
+    const confirmLink = "Confirm: https://t.example.test/confirm";
+    const long = await read("Html long", { text: confirmLink, html: `<p>${"word ".repeat(3_000)}</p>` });
+    assert.equal(long.text, confirmLink);
+    assert.ok((long.htmlText?.length ?? 0) <= 4_010 && long.cut === true);
+    const answer = "Yes, use this one: https://t.example.test/doc/9";
+    const quoted = `<p>${answer}</p><p>On Mon, Dec 1, 2026 Acme wrote:</p><blockquote>${"Old text. ".repeat(80)}</blockquote>`;
+    const reply = await read("Html reply", { text: answer, html: quoted });
+    assert.deepEqual([reply.text, reply.htmlText], [answer, undefined]);
+    const history = "The old thread has many words about the order and its delivery. ".repeat(12).trim();
+    const outlook = await read("Html outlook", {
+      text: `Thanks\n\n________________________________\nFrom: Dana\nSent: Monday\n\n${history}`,
+      html: `<p>Thanks</p><hr><p>From: Dana<br>Sent: Monday</p><p>${history}</p>`,
+    });
+    assert.deepEqual([outlook.text, outlook.htmlText], ["Thanks", undefined]);
+    const quote = await read("Html blockquote", {
+      text: `Thanks\n\n> ${history}`,
+      html: `<p>Thanks</p><blockquote>${history}</blockquote>`,
+    });
+    assert.deepEqual([quote.text, quote.htmlText], ["Thanks", undefined]);
+    const parcel = "Your parcel arrives today between 2 and 4 pm.";
+    const filler = await read("Html filler", { text: parcel, html: `<div>${FILLER}</div><p>${parcel}</p>` });
+    assert.deepEqual([filler.text, filler.htmlText], [parcel, undefined]);
+    const filledStub = await read("Html filled", { text: STUB, html: `<div>${FILLER}</div>${DIGEST}` });
+    assert.equal(filledStub.htmlText, stub.htmlText);
+    const words = "<p>\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645 \u{1F468}\u200D\u{1F469}\u200D\u{1F467}</p>";
+    const joined = await read("Html joined", { text: "Open", html: words.repeat(3) });
+    assert.ok(joined.htmlText?.includes("\u06CC\u200C\u062E") && joined.htmlText.includes("\u{1F468}\u200D\u{1F469}"));
+
+    const plain = await read("Html letter", { text: letter, html: `<p>${letter}</p>` });
+    assert.deepEqual([plain.text, plain.htmlText], [letter, undefined]);
+    const sent = await read("Html sent", { text: "See below.", html: DIGEST, outgoing: true });
+    assert.deepEqual([sent.text, sent.htmlText], ["See below.", undefined]);
+    const secret = await read("Html secret", { text: "Open", html: `<p>The token is ${SECRET}. Keep it.</p>` });
+    assert.ok(secret.htmlText?.includes("[redacted]"), secret.htmlText);
+
+    const page = `<p>${"news ".repeat(50_000)}</p>`;
+    const ids = await Promise.all(
+      [1, 2, 3, 4, 5].map(
+        async (index) => (await read(`Html bulk ${index}`, { text: `${STUB}&n=${index}`, html: page })).id,
+      ),
+    );
+    const bulk = readSchema
+      .parse((await call("email_read", { ids })).json)
+      .conversations.map((item) => item.messages[0]);
+    assert.deepEqual(
+      bulk.map((message) => message?.text).sort(),
+      [1, 2, 3, 4, 5].map((index) => `${STUB}&n=${index}`),
+    );
+    const htmlChars = bulk.reduce((sum, message) => sum + (message?.htmlText?.length ?? 0), 0);
+    assert.ok(htmlChars <= 20_050, `${htmlChars} characters of HTML text`);
+
+    const crafted: [string, string][] = [
+      [`Content-Type: text/plain\n${"  a\n".repeat(20_000)}end`, page],
+      [Array.from({ length: 9_000 }, (_, index) => `www.${index}`).join(" "), page],
+      ["Open", `<p>${"\u200C\u200D".repeat(100_000)}a</p>${page.slice(0, 50_000)}`],
+      ["Open", `<p>${" \u200C".repeat(100_000)}</p>`],
+      ["Open", `<p>x${"\u200C".repeat(290_000)}a</p>`],
+    ];
+    const times: number[] = [];
+    for (const [index, [text, html]] of crafted.entries()) {
+      const start = performance.now();
+      await read(`Html crafted ${index}`, { text, html });
+      times.push(Math.round(performance.now() - start));
+    }
+    assert.ok(Math.max(...times) < 5_000, `crafted emails took ${times.join(", ")} ms`);
+    return { stub, malformed, labels, htmlChars, times };
   });
 
   await step("with Email off, every tool gives the steps to turn it on", async () => {

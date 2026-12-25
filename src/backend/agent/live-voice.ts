@@ -567,7 +567,8 @@ export class LiveVoice {
       .join("\n");
     if (!text && !said) return;
     if ([text, said].every((line) => !line || voiceCallEnding(line, session.agentName))) {
-      session.unsentLines.push(...userTexts(heard));
+      const awaited = awaitedTranscript(session);
+      session.unsentLines.push(...userTexts(heard.filter((line) => line !== awaited)));
       session.heard.splice(0, entries.length);
       return;
     }
@@ -927,8 +928,11 @@ function removeLast(texts: string[], text: string): void {
 }
 
 function dropOldLines(session: LiveSession): void {
-  const old = session.heard.splice(0, session.heard.length - HEARD_LINE_LIMIT);
-  session.unsentLines.push(...userTexts(old.map(({ line }) => line)));
+  const awaited = awaitedTranscript(session);
+  const old = session.heard.splice(0, session.heard.length - HEARD_LINE_LIMIT).map(({ line }) => line);
+  if (session.lastAsk && awaited && old.includes(awaited))
+    session.lastAsk = { ...session.lastAsk, awaitingTranscript: false };
+  session.unsentLines.push(...userTexts(old.filter((line) => line !== awaited)));
 }
 
 function linesOutsidePrompt(heard: readonly (LiveVoiceLine & { fromAgent?: boolean })[]): string[] {
@@ -949,6 +953,28 @@ function keepUnsent(session: LiveSession, request: string, outsidePrompt: readon
 const agentHasWords = ({ lastAsk }: LiveSession, text: string) =>
   lastAsk !== null && [...lastAsk.words].some((words) => includesWords(words, text));
 
+function letterPairs(text: string): Set<string> {
+  const letters = Array.from(requestWords(text).replaceAll(" ", ""));
+  return new Set(letters.slice(1).map((letter, index) => `${letters[index]}${letter}`));
+}
+
+function sameSentence(one: string, other: string): boolean {
+  const [pairs, others] = [letterPairs(one), letterPairs(other)];
+  const shared = [...pairs].filter((pair) => others.has(pair)).length;
+  return shared * 2 > Math.max(pairs.size, others.size);
+}
+
+function isAwaitedTranscript(session: LiveSession, text: string): boolean {
+  const { lastAsk } = session;
+  if (!lastAsk?.awaitingTranscript) return false;
+  return agentHasWords(session, text) || [...lastAsk.words].some((words) => sameSentence(words, text));
+}
+
+function awaitedTranscript(session: LiveSession): LiveVoiceLine | undefined {
+  const first = session.heard.find(({ line }) => line.role === "user")?.line;
+  return first && isAwaitedTranscript(session, first.text) ? first : undefined;
+}
+
 function wordsAfterRequest(session: LiveSession, { text, givenLength, request }: OpenUserLine): string {
   const spoken = transcriptKey(request);
   const at = spoken ? text.toLowerCase().lastIndexOf(spoken) : -1;
@@ -960,10 +986,10 @@ function wordsAfterRequest(session: LiveSession, { text, givenLength, request }:
 }
 
 function wordsNotSent(session: LiveSession): string {
-  const { userLine, lastAsk } = session;
+  const { userLine } = session;
   const lines = userTexts(session.heard.map(({ line }) => line));
   if (userLine) lines.push(userLine.given ? wordsAfterRequest(session, userLine) : userLine.text.trim());
-  if (lastAsk?.awaitingTranscript && agentHasWords(session, lines[0] ?? "")) lines.shift();
+  if (isAwaitedTranscript(session, lines[0] ?? "")) lines.shift();
   const spoken = [...session.unsentLines, ...lines];
   const requests = session.unsentRequests.filter(
     (text, index, all) =>
