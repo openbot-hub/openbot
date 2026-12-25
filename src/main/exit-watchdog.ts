@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { join, win32 } from "node:path";
+import { join } from "node:path";
+import { windowsPowerShellPath } from "./windows-powershell-path";
 
 const EXIT_LIMIT_SECONDS = 10;
 const FILE_REQUESTS = new Set(["FSReqCallback", "FSReqPromise"]);
@@ -64,10 +65,4 @@ function startWindowsWatchdog(mainLog: string, fileRequests: number): void {
       [WINDOWS_WATCHDOG_ENV.fileRequests]: String(fileRequests),
     },
   }).unref();
-}
-
-function windowsPowerShellPath(): string | null {
-  const systemRoot = process.env.SystemRoot || process.env.windir;
-  if (!systemRoot || !/^[a-zA-Z]:[\\/]/u.test(systemRoot)) return null;
-  return win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 }
