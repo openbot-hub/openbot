@@ -529,6 +529,7 @@ interface AcpTurn {
   textMessageId: string | null;
   textMessageStart: number;
   leadingThought: LeadingThoughtSplitter;
+  steerUndecided: boolean;
   steeredReplyId: string | null;
   replyStreaming: boolean;
   steerCut: "none" | "pending" | "closed";
@@ -4078,6 +4079,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       textMessageId: null,
       textMessageStart: 0,
       leadingThought: new LeadingThoughtSplitter(),
+      steerUndecided: false,
       steeredReplyId: null,
       replyStreaming: false,
       steerCut: "none",
@@ -4746,6 +4748,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     while (Date.now() < until) {
       yield* Effect.sleep(ACP_BACKGROUND_POLL_MS);
       if (thread.activeTurn !== turn || turn.completing || turn.stopped) return "none";
+      if (turn.steerUndecided) continue;
       if (turn.steerReplies.length > 0) return "steered";
       if (turn.ownReply !== "none") {
         if (!ownReplyQuiet(turn, this.#openPromptGoesOn(thread, turn))) continue;
@@ -4807,7 +4810,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
     const open = turn.lastPrompt ?? (turn.awaitedOwnReply ? thread.outlivingPrompt : null);
     const { openPrompt, replyEnd, lastActivityAt } = turn;
-    const ownReplyEnded = turn.ownReply === "ended";
+    const ownReplyEnded = turn.awaitingCommands && turn.ownReply === "ended";
     const running = userSteer ? this.#backgroundCommandIds(turn) : [];
     if (running.length) prompt.unshift({ type: "text", text: geminiCommandSteerNote(running.length) });
     const reply = Deferred.makeUnsafe<Result.Result<PromptResponse, ProviderClientOperationError>>();
@@ -4821,9 +4824,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       { startImmediately: true },
     );
     if (this.#flavor.steerByPromptSince === undefined || !open || Deferred.isDoneUnsafe(open)) return;
+    turn.steerUndecided = true;
     const first = yield* Effect.raceFirst(
       Effect.raceFirst(Deferred.await(reply), Deferred.await(open).pipe(Effect.as("taken" as const))),
       Effect.sleep(ACP_STEER_ANSWER_MS).pipe(Effect.as(null)),
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          turn.steerUndecided = false;
+        }),
+      ),
     );
     if (first === "taken") {
       if (thread.activeTurn !== turn || turn.completing) return;

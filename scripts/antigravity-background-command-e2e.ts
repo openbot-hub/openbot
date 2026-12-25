@@ -350,7 +350,7 @@ async function openSlowAnswer(name: string, usageBefore = "") {
   });
   await own.signal("both-end");
   await waitFor(() => shown === "The first command finished.", "the reply about the first command shows");
-  return { ...own, turnId: wakeTurnId };
+  return { ...own, turnId: wakeTurnId, shown: () => shown };
 }
 
 async function slowAnswerAfterBothCommands(): Promise<Seen[]> {
@@ -382,13 +382,27 @@ async function messageDuringSlowAnswer(usageBefore: string): Promise<Seen[]> {
   return own.seen;
 }
 
-async function refusedMessageDuringSlowAnswer(): Promise<Seen[]> {
-  const own = await openSlowAnswer("refused-during-slow-answer");
-  await assert.rejects(steer(own, "refuse"), "A refused message must go back to the queue.");
+async function refusedMessageDuringSlowAnswer(text: string): Promise<Seen[]> {
+  const own = await openSlowAnswer(`${text}-during-slow-answer`);
+  await assert.rejects(steer(own, text), "A refused message must go back to the queue.");
+  assert.equal(completions(own.seen), 2, "A refused message must not end the turn.");
   await own.signal("last-answer");
   await own.turns(3);
   const answer = finalAnswers(own.seen).at(-1) ?? "";
   assert.match(answer, /^The first command finished\.\s+The command finished by itself\.$/u);
+  return own.seen;
+}
+
+async function messageWhileAnswerStreams(): Promise<Seen[]> {
+  const own = await openSlowAnswer("message-while-answer-streams");
+  await steer(own, "stream");
+  await waitFor(() => own.shown().endsWith("The long "), "the start of the answer shows");
+  await steer(own, "interrupt");
+  await own.signal("last-answer");
+  await own.turns(3);
+  const answers = finalAnswers(own.seen).slice(-3);
+  assert.deepEqual(answers.slice(0, 2), ["The first command finished.", "The long answer."]);
+  assert.match(answers[2] ?? "", /^Answer to interrupt\./u);
   return own.seen;
 }
 
@@ -450,7 +464,9 @@ try {
     slowAnswerAfterBothCommands,
     messageDuringSlowAnswer: () => messageDuringSlowAnswer(""),
     messageAfterUsageBeforeText: () => messageDuringSlowAnswer("text"),
-    refusedMessageDuringSlowAnswer,
+    refusedMessageDuringSlowAnswer: () => refusedMessageDuringSlowAnswer("refuse"),
+    lateRefusalDuringSlowAnswer: () => refusedMessageDuringSlowAnswer("refuse-late"),
+    messageWhileAnswerStreams,
     teammateTurn: teammateTurnDuringCommand,
   };
   report.openPrompt = Object.fromEntries(

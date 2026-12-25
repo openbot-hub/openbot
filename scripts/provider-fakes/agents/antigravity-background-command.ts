@@ -5,6 +5,7 @@ import { type AcpPeer, type AcpRequest, logEntry, serveFakeAcpAgent } from "../a
 const MODELS = { availableModels: [{ modelId: "gemini-fake", name: "Gemini Fake" }], currentModelId: "gemini-fake" };
 const COMMAND = "tool-linger";
 const SECOND_COMMAND = "tool-linger-2";
+const LATER_THAN_POLL_MS = 2_300;
 const ownReply = process.env.FAKE_OWN_REPLY === "1";
 const silentWake = process.env.FAKE_SILENT_WAKE === "1";
 const holdsPrompt = process.env.FAKE_HOLD_PROMPT === "1";
@@ -135,10 +136,22 @@ function promptWhileHeld(request: AcpRequest, peer: AcpPeer, sessionId: string, 
     peer.fail(request, { code: -32603, message: "The agent waits for a permission." });
     return;
   }
+  if (word === "refuse-late") {
+    setTimeout(
+      () => peer.fail(request, { code: -32603, message: "The agent waits for a permission." }),
+      LATER_THAN_POLL_MS,
+    );
+    return;
+  }
   heldPrompts.set(sessionId, request);
   if (held) answerPrompt(peer, held);
   if (followedSessions.has(sessionId)) {
     if (word === "slowly") return;
+    if (word === "stream") {
+      setTimeout(() => peer.say(sessionId, "The long "), LATER_THAN_POLL_MS);
+      return;
+    }
+    if (word === "interrupt") sayResponse(peer, sessionId, "answer.");
     if (word === "quota") {
       peer.say(sessionId, "\n\u26A0 Usage Limit Reached\n\nYou have reached your current quota for this period.");
       return;
