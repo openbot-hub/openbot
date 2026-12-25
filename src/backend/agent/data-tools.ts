@@ -34,7 +34,7 @@ export const DATA_TOOL_DEFINITIONS = [
   {
     name: "execute_data",
     description:
-      "Run one INSERT, UPDATE, DELETE, CREATE TABLE, or other write on the shared database. One statement per call, with values in params. Keep structured information here, not in a JSON or CSV file. Write many rows with one multi-row statement such as INSERT INTO people (name, email) VALUES (?, ?), (?, ?), not one call per row. Give each table a primary key and a UNIQUE natural key, and write with INSERT ... ON CONFLICT DO UPDATE so a repeated task updates a row instead of duplicating it. You own a table you create. Change rows of any table, but drop or alter only your own, or one with ownerDeleted true when the user asks. Transactions, ATTACH, PRAGMA and VACUUM are unavailable.",
+      "Run one INSERT, UPDATE, DELETE, CREATE TABLE, or other write on the shared database. One statement per call, with values in params. Keep structured information here, not in a JSON or CSV file. Write many rows with one multi-row statement such as INSERT INTO people (name, email) VALUES (?, ?), (?, ?), not one call per row. Give each table a primary key and a UNIQUE natural key, and write with INSERT ... ON CONFLICT DO UPDATE so a repeated task updates a row instead of duplicating it. For UPDATE or DELETE, always include WHERE so you change only the rows you mean. After a write, inspect changes in the result. Use WHERE 1=1 only when you intend to change or delete every row. You own a table you create. Change rows of any table, but drop or alter only your own, or one with ownerDeleted true when the user asks. Transactions, ATTACH, PRAGMA and VACUUM are unavailable.",
     shape: dataStatementSchema.shape,
   },
   {

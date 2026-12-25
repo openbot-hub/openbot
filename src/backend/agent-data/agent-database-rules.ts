@@ -7,6 +7,7 @@ interface ScannedStatement {
   hasTrailingStatement: boolean;
   unterminated: boolean;
   placeholders: number | null;
+  hasTopLevelWhere: boolean;
 }
 
 const SEMI = 0;
@@ -44,6 +45,8 @@ function scanStatement(sql: string): ScannedStatement {
   let ended = false;
   let hasTrailingStatement = false;
   let placeholders: number | null = 0;
+  let hasTopLevelWhere = false;
+  let sawWriteKeyword = false;
   const see = (token: number) => {
     if (ended && token !== SEMI) hasTrailingStatement = true;
     state = TRANSITIONS[state]?.[token] ?? state;
@@ -68,13 +71,13 @@ function scanStatement(sql: string): ScannedStatement {
     }
     if (character === "/" && sql[index + 1] === "*") {
       const end = sql.indexOf("*/", index + 2);
-      if (end === -1) return { words, hasTrailingStatement, unterminated: true, placeholders: null };
+      if (end === -1) return { words, hasTrailingStatement, unterminated: true, placeholders: null, hasTopLevelWhere };
       index = end + 2;
       continue;
     }
     if ((character === "x" || character === "X") && sql[index + 1] === "'") {
       const end = sql.indexOf("'", index + 2);
-      if (end === -1) return { words, hasTrailingStatement, unterminated: true, placeholders: null };
+      if (end === -1) return { words, hasTrailingStatement, unterminated: true, placeholders: null, hasTopLevelWhere };
       see(OTHER);
       index = end + 1;
       continue;
@@ -83,7 +86,8 @@ function scanStatement(sql: string): ScannedStatement {
       index += 1;
       for (;;) {
         const end = sql.indexOf(character, index);
-        if (end === -1) return { words, hasTrailingStatement, unterminated: true, placeholders: null };
+        if (end === -1)
+          return { words, hasTrailingStatement, unterminated: true, placeholders: null, hasTopLevelWhere };
         if (sql[end + 1] === character) {
           index = end + 2;
           continue;
@@ -96,7 +100,7 @@ function scanStatement(sql: string): ScannedStatement {
     }
     if (character === "[") {
       const end = sql.indexOf("]", index + 1);
-      if (end === -1) return { words, hasTrailingStatement, unterminated: true, placeholders: null };
+      if (end === -1) return { words, hasTrailingStatement, unterminated: true, placeholders: null, hasTopLevelWhere };
       see(OTHER);
       index = end + 1;
       continue;
@@ -123,7 +127,11 @@ function scanStatement(sql: string): ScannedStatement {
       while (end < sql.length && /[A-Za-z0-9_$\u0080-\uffff]/.test(sql.charAt(end))) end += 1;
       const word = sql.slice(index, end).toLowerCase();
       see(KEYWORD_TOKENS[word] ?? OTHER);
-      if (depth === 0) words.push(word);
+      if (depth === 0) {
+        words.push(word);
+        if (word === "update" || word === "delete") sawWriteKeyword = true;
+        if (word === "where" && sawWriteKeyword) hasTopLevelWhere = true;
+      }
       index = end;
       continue;
     }
@@ -131,7 +139,7 @@ function scanStatement(sql: string): ScannedStatement {
     index += 1;
   }
 
-  return { words, hasTrailingStatement, unterminated: false, placeholders };
+  return { words, hasTrailingStatement, unterminated: false, placeholders, hasTopLevelWhere };
 }
 
 const READ_KEYWORDS = new Set(["select", "values", "explain"]);
@@ -189,7 +197,18 @@ export function checkAgentSql(sql: string, mode: AgentDatabaseMode): AgentDataba
     return { ok: false, message: `${effective.toUpperCase()} is not available. query_data runs SELECT.` };
   }
 
-  if (WRITE_KEYWORDS.has(effective)) return { ok: true, value: sql };
+  if (WRITE_KEYWORDS.has(effective)) {
+    if ((effective === "update" || effective === "delete") && !scanned.hasTopLevelWhere) {
+      return {
+        ok: false,
+        message:
+          effective === "update"
+            ? "This UPDATE has no WHERE clause, so it would change every row. Add WHERE, for example WHERE id = ?. To change every row on purpose, write WHERE 1=1."
+            : "This DELETE has no WHERE clause, so it would delete every row. Add WHERE, for example WHERE id = ?. To delete every row on purpose, write WHERE 1=1.",
+      };
+    }
+    return { ok: true, value: sql };
+  }
   if (READ_KEYWORDS.has(effective)) {
     return { ok: false, message: "Use query_data to read rows. execute_data changes data." };
   }

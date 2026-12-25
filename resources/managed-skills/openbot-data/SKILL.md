@@ -36,6 +36,7 @@ The database is your own tool, not something the user asked for. Do the work qui
 - Name a table for what it holds, such as `people` or `invoices`, because every agent sees it.
 - Give each table a primary key and a `UNIQUE` natural key, then write with `INSERT ... ON CONFLICT DO UPDATE`. A task that runs twice then updates a row instead of adding a duplicate.
 - Write many rows in one call with one multi-row statement: `INSERT INTO people (name, email) VALUES (?, ?), (?, ?)`. Do not send one call per row.
+- For `UPDATE` or `DELETE`, always include `WHERE` so you change only the rows you mean. After a write, inspect `changes` in the result. Use `WHERE 1=1` only when you intend to change or delete every row.
 - Use `LIMIT` for an exploratory `SELECT`. For all rows, use a unique, stable order such as `ORDER BY id LIMIT -1 OFFSET ?`. Start at zero. While `truncated` is true, add `returnedRows` to the offset. A page can reach the byte limit before 500 rows. If the data can change, use a unique key after the last row instead of an offset.
 - Transactions, `ATTACH`, `PRAGMA`, `VACUUM`, and extensions are unavailable. Use `list_tables` instead of `PRAGMA`.
 - Everything together holds at most 256 MB. Keep large files on disk and keep their paths in a table.

@@ -154,6 +154,9 @@ SolidJS, provider, Cloudflare, and application code; and the account server to d
   changes nothing in it.
   The guidance the agents read ships as the managed skill `resources/managed-skills/openbot-data`,
   beside site hosting, chart creation and the skill creator. The prompt names the data tools.
+  `execute_data` refuses an `UPDATE` or `DELETE` that has no `WHERE` at parenthesis depth 0, so a
+  statement cannot change or delete every row by mistake. `WHERE` inside a string, a comment, a
+  subquery or a `WITH` clause does not count. `WHERE 1=1` is the explicit way to change every row.
   The database host counts the UTF-8 bytes of the JSON before it adds a row. The tool masks secrets
   and checks the size again. This does not change the stored values. `query_data` returns
   complete rows, up to 500 rows and 32,000 bytes per page, including its paging instructions.

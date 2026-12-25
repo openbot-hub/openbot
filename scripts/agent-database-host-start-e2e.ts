@@ -68,6 +68,7 @@ interface Report {
   concurrentCatalog?: { createdOwner: string | null; afterRemoval: number };
   unreadOwners?: Awaited<ReturnType<typeof checkUnreadOwners>>;
   failedProvision?: Awaited<ReturnType<typeof checkFailedProvision>>;
+  unscopedWrites?: Awaited<ReturnType<typeof checkUnscopedWrites>>;
   failure?: string;
 }
 
@@ -226,7 +227,7 @@ async function checkAddedColumns(execute: (agent: string, sql: string) => Promis
     "ok",
     "an agent could not add a column with a CHECK to its own table",
   );
-  assert.match(await execute("A", 'UPDATE "Added ""columns""" SET done = 2'), /CHECK constraint failed/);
+  assert.match(await execute("A", 'UPDATE "Added ""columns""" SET done = 2 WHERE id = 1'), /CHECK constraint failed/);
   assert.equal(
     await execute(
       "A",
@@ -405,6 +406,79 @@ async function checkFailedProvision() {
   } finally {
     tables.dispose();
   }
+}
+
+const UNSCOPED_UPDATE =
+  "This UPDATE has no WHERE clause, so it would change every row. Add WHERE, for example WHERE id = ?. To change every row on purpose, write WHERE 1=1.";
+const UNSCOPED_DELETE =
+  "This DELETE has no WHERE clause, so it would delete every row. Add WHERE, for example WHERE id = ?. To delete every row on purpose, write WHERE 1=1.";
+
+async function checkUnscopedWrites(tables: AgentTables, execute: (agent: string, sql: string) => Promise<string>) {
+  assert.equal(await execute("A", "CREATE TABLE unscoped_rows (id INTEGER PRIMARY KEY, note TEXT NOT NULL)"), "ok");
+  assert.equal(await execute("A", "INSERT INTO unscoped_rows (id, note) VALUES (1, 'a'), (2, 'b'), (3, 'c')"), "ok");
+  const rows = async () => {
+    const result = await Effect.runPromise(tables.query("SELECT id, note FROM unscoped_rows ORDER BY id", []));
+    assert.ok(result.ok, result.ok ? "" : result.message);
+    return result.value.rows;
+  };
+  const original = [
+    [1, "a"],
+    [2, "b"],
+    [3, "c"],
+  ];
+  assert.deepEqual(await rows(), original);
+
+  assert.equal(await execute("A", "UPDATE unscoped_rows SET note = 'appended'"), UNSCOPED_UPDATE);
+  assert.deepEqual(await rows(), original, "an UPDATE with no WHERE changed rows");
+  assert.equal(await execute("A", "DELETE FROM unscoped_rows"), UNSCOPED_DELETE);
+  assert.deepEqual(await rows(), original, "a DELETE with no WHERE removed rows");
+
+  const hiddenWhere = [
+    "UPDATE unscoped_rows SET note = 'WHERE id = 1'",
+    "UPDATE unscoped_rows SET note = 'x' -- WHERE id = 1",
+    "UPDATE unscoped_rows SET note = 'x' /* WHERE id = 1 */",
+    "DELETE FROM unscoped_rows -- WHERE id = 1",
+    "DELETE FROM unscoped_rows /* WHERE id = 1 */",
+    "UPDATE unscoped_rows SET note = (SELECT note FROM unscoped_rows WHERE id = 1)",
+    "WITH chosen AS (SELECT id FROM unscoped_rows WHERE id = 1) UPDATE unscoped_rows SET note = 'x'",
+    "WITH chosen AS (SELECT id FROM unscoped_rows WHERE id = 1) DELETE FROM unscoped_rows",
+  ];
+  const hiddenWhereRefused: string[] = [];
+  for (const sql of hiddenWhere) {
+    const refused = await execute("A", sql);
+    hiddenWhereRefused.push(refused);
+    assert.ok(
+      refused === UNSCOPED_UPDATE || refused === UNSCOPED_DELETE,
+      `WHERE that is not a top-level clause was accepted: ${sql} -> ${refused}`,
+    );
+    assert.deepEqual(await rows(), original, `a refused statement changed rows: ${sql}`);
+  }
+
+  assert.equal(await execute("A", "UPDATE unscoped_rows SET note = 'scoped' WHERE id = 1"), "ok");
+  assert.deepEqual(await rows(), [
+    [1, "scoped"],
+    [2, "b"],
+    [3, "c"],
+  ]);
+  assert.equal(await execute("A", "DELETE FROM unscoped_rows WHERE id = 1"), "ok");
+  assert.deepEqual(await rows(), [
+    [2, "b"],
+    [3, "c"],
+  ]);
+  assert.equal(await execute("A", "UPDATE unscoped_rows SET note = 'all' WHERE 1=1"), "ok");
+  assert.deepEqual(await rows(), [
+    [2, "all"],
+    [3, "all"],
+  ]);
+  assert.equal(await execute("A", "UPDATE unscoped_rows SET note = 'true' WHERE true"), "ok");
+  assert.deepEqual(await rows(), [
+    [2, "true"],
+    [3, "true"],
+  ]);
+  assert.equal(await execute("A", "DELETE FROM unscoped_rows WHERE 1=1"), "ok");
+  assert.deepEqual(await rows(), []);
+  assert.equal(await execute("A", "DROP TABLE unscoped_rows"), "ok");
+  return { hiddenWhereRefused, scoped: "ok", bulk: "ok" };
 }
 
 async function checkQueryPages(tables: AgentTables) {
@@ -755,7 +829,8 @@ try {
       "a trigger was refused",
     );
     assert.equal(await execute("A", "INSERT INTO item_revisions (body) VALUES ('a')"), "ok");
-    assert.match(await execute("B", "UPDATE item_revisions SET body = 'b'"), /Revisions are immutable/);
+    report.unscopedWrites = await checkUnscopedWrites(tables, execute);
+    assert.match(await execute("B", "UPDATE item_revisions SET body = 'b' WHERE id = 1"), /Revisions are immutable/);
     assert.match(
       await execute(
         "A",
