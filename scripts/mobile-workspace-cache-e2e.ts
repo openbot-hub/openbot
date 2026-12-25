@@ -592,7 +592,8 @@ await check("a channel refresh removes a deleted first message from the released
   const latest = { ...saved, messages: saved.messages.slice(1) };
   const store = new MobileChannelStore(async (method: string) => (method === "GET" ? channels : latest));
   const serverId = "8f0c2c4e-6b1f-4f0e-9d55-cache0000003";
-  store.restore(serverId, [CHANNEL_CHATS_CAPABILITY], channels, [saved]);
+  store.restore(serverId, [CHANNEL_CHATS_CAPABILITY], channels);
+  store.restorePages(serverId, [saved]);
   const writes: Promise<boolean>[] = [];
   const stopSaving = store.subscribeCachedChannels(serverId, (id: string) => {
     writes.push(currentCache.write(id, { ...value, conversations: [], channels: store.cachedChannels(id) }));
@@ -640,7 +641,8 @@ await check("a write on another channel during a page read does not lose the new
     await answered.promise;
     return latest;
   });
-  store.restore(serverId, [CHANNEL_CHATS_CAPABILITY], channels, [older]);
+  store.restore(serverId, [CHANNEL_CHATS_CAPABILITY], channels);
+  store.restorePages(serverId, [older]);
   const leave = store.observe(serverId, channelId);
   try {
     await store.refreshHistory(serverId, channelId);
