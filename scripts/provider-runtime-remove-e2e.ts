@@ -45,6 +45,7 @@ interface Report {
   readyBackupCollected?: boolean;
   readyRecentKept?: boolean;
   readyRecentStampedAgain?: boolean;
+  readyRunning?: { kept: boolean; stamped: boolean; collectedAfter: boolean };
   readyMeasured?: number;
   storageBefore?: { bytes: number; providers: ManagedProviderId[] };
   storageHeldFailure?: string;
@@ -181,6 +182,19 @@ try {
   assert.ok(report.readyRecentKept, "a version stamped within the window stays");
   report.readyRecentStampedAgain = (await stat(readyRecent)).mtimeMs !== recent.getTime();
   assert.equal(report.readyRecentStampedAgain, false, "the replaced version is not stamped again");
+
+  const readyRunning = await install(READY, "0.0.3", old);
+  manager.setRunningExecutables(() => [join(readyRunning, "bin", "codex")]);
+  await runCauseEffect(manager.removeOldVersions());
+  const kept = await exists(readyRunning);
+  assert.ok(kept, "an old version that a client runs from stays");
+  const stamped = (await stat(readyRunning)).mtimeMs > old.getTime();
+  assert.ok(stamped, "it is stamped, so a sibling keeps it too");
+  manager.setRunningExecutables(() => []);
+  await utimes(readyRunning, old, old);
+  await runCauseEffect(manager.removeOldVersions());
+  report.readyRunning = { kept, stamped, collectedAfter: await gone(readyRunning) };
+  assert.ok(report.readyRunning.collectedAfter, "it goes when no client runs from it");
 
   const measure = async (provider: ManagedProviderId) =>
     (await runCauseEffect(manager.measureDownload(provider))).bytes;

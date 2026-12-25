@@ -6,6 +6,7 @@ import type {
   AgentTasksSnapshot,
   ArchivedAgentTasksCursor,
   ConversationSnapshot,
+  ThreadModelChoice,
 } from "@openbot/contracts/ipc";
 import type { AgentThreadRequests } from "@openbot/contracts/team-protocol/agent-thread-requests-v1";
 import type { AppTextKey } from "@openbot/i18n";
@@ -93,6 +94,13 @@ function withOlderMessages(held: ConversationSnapshot, snapshot: ConversationSna
   return { ...snapshot, messages: [...older, ...snapshot.messages] };
 }
 
+interface TaskModelChanges {
+  latest: number;
+  saved: number;
+  open: number;
+  confirmed: ThreadModelChoice | null;
+}
+
 export interface AgentTasksOptions {
   port: () => AgentTasksPort;
   activeAgentId: () => string | undefined;
@@ -110,6 +118,7 @@ export interface AgentTasksOptions {
   archivedPageable: () => boolean;
   archivable: () => boolean;
   queuesListed: () => boolean;
+  modelsChoosable: () => boolean;
   reloadKey: () => unknown;
 }
 
@@ -789,14 +798,16 @@ export function createAgentTasks(options: AgentTasksOptions) {
     agentId: string,
     text: string,
     attachmentDraftIds: string[] = [],
+    model: ThreadModelChoice | null = null,
   ): Promise<AgentTask | null> {
-    const start = startIds([agentId, text, attachmentDraftIds]);
+    const start = startIds([agentId, text, attachmentDraftIds, model]);
     const task = await runAction(
       () =>
         port().startTask({
           agentId,
           text,
           ...(attachmentDraftIds.length ? { attachmentDraftIds } : {}),
+          ...(model ? { model } : {}),
           clientMessageId: start.id,
         }),
       "conversation.threads.error.start",
@@ -957,6 +968,61 @@ export function createAgentTasks(options: AgentTasksOptions) {
     return done !== null;
   }
 
+  const canChooseModel = (): boolean => options.modelsChoosable() && port().setTaskModel !== undefined;
+
+  function showTaskModel(agentId: string, taskId: string, model: ThreadModelChoice | null): void {
+    const update = (task: AgentTask) => {
+      if (model) task.model = { ...model };
+      else delete task.model;
+    };
+    setState((current) => {
+      const task = current.snapshots[agentId]?.tasks.find((entry) => entry.id === taskId);
+      if (task) update(task);
+    });
+    updateArchivedPage(agentId, taskId, (tasks) =>
+      tasks.map((task) => {
+        if (task.id !== taskId) return task;
+        const next = { ...task };
+        update(next);
+        return next;
+      }),
+    );
+  }
+
+  const modelChanges = new Map<string, TaskModelChanges>();
+
+  async function setTaskModel(agentId: string, taskId: string, model: ThreadModelChoice | null): Promise<boolean> {
+    const set = port().setTaskModel;
+    if (!set || !canChooseModel()) return false;
+    const shown = [...(state.snapshots[agentId]?.tasks ?? []), ...(state.archived[agentId]?.tasks ?? [])].find(
+      (task) => task.id === taskId,
+    )?.model;
+    const changes = modelChanges.get(taskId) ?? {
+      latest: 0,
+      saved: 0,
+      open: 0,
+      confirmed: shown ? { ...shown } : null,
+    };
+    modelChanges.set(taskId, changes);
+    changes.latest += 1;
+    changes.open += 1;
+    const change = changes.latest;
+    showTaskModel(agentId, taskId, model);
+    const saved = await runAction(
+      async () => ({ model: await set({ agentId, taskId, model }) }),
+      "composer.error.changeModel",
+    );
+    changes.open -= 1;
+    if (saved && change > changes.saved) {
+      changes.saved = change;
+      changes.confirmed = saved.model;
+    }
+    if (changes.open === 0) modelChanges.delete(taskId);
+    if (scopeIsCurrent() && (changes.open === 0 || change === changes.latest))
+      showTaskModel(agentId, taskId, changes.confirmed);
+    return saved !== null;
+  }
+
   async function deleteTask(agentId: string, taskId: string, serverId?: string): Promise<boolean> {
     const done = await runAction(
       () => port().deleteTask({ agentId, taskId }, serverId),
@@ -987,28 +1053,30 @@ export function createAgentTasks(options: AgentTasksOptions) {
     });
   }
 
+  function markTaskReadThrough(agentId: string, taskId: string, throughMessageId: string): void {
+    if (readMarks.get(taskId) === throughMessageId) return;
+    readMarks.set(taskId, throughMessageId);
+    nextUnreadRequest(agentId);
+    setUnread(agentId, taskId, 0);
+    marking.add(taskId);
+    void port()
+      .markTaskRead({ agentId, taskId, throughMessageId })
+      .then((read) => {
+        if (readMarks.get(taskId) !== throughMessageId) return;
+        marking.delete(taskId);
+        if (scopeIsCurrent()) setUnread(agentId, taskId, read.unreadCount);
+      })
+      .catch(() => {
+        if (readMarks.get(taskId) !== throughMessageId) return;
+        marking.delete(taskId);
+        readMarks.delete(taskId);
+        if (scopeIsCurrent()) loadUnread(agentId);
+      });
+  }
+
   function taskReadHandler(agentId: string, taskId: string) {
     if (!readable() || state.history[taskId]?.hasNewer) return undefined;
-    return (throughMessageId: string) => {
-      if (readMarks.get(taskId) === throughMessageId) return;
-      readMarks.set(taskId, throughMessageId);
-      nextUnreadRequest(agentId);
-      setUnread(agentId, taskId, 0);
-      marking.add(taskId);
-      void port()
-        .markTaskRead({ agentId, taskId, throughMessageId })
-        .then((read) => {
-          if (readMarks.get(taskId) !== throughMessageId) return;
-          marking.delete(taskId);
-          if (scopeIsCurrent()) setUnread(agentId, taskId, read.unreadCount);
-        })
-        .catch(() => {
-          if (readMarks.get(taskId) !== throughMessageId) return;
-          marking.delete(taskId);
-          readMarks.delete(taskId);
-          if (scopeIsCurrent()) loadUnread(agentId);
-        });
-    };
+    return (throughMessageId: string) => markTaskReadThrough(agentId, taskId, throughMessageId);
   }
 
   async function taskMessages(agentId: string, taskId: string): Promise<ConversationSnapshot["messages"]> {
@@ -1077,7 +1145,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     await Promise.all(
       unread.map(async (task) => {
         const latestMessageId = (await taskMessages(agentId, task.id)).at(-1)?.id;
-        if (latestMessageId && scopeIsCurrent()) taskReadHandler(agentId, task.id)?.(latestMessageId);
+        if (latestMessageId && readable() && scopeIsCurrent()) markTaskReadThrough(agentId, task.id, latestMessageId);
       }),
     );
   }
@@ -1131,6 +1199,8 @@ export function createAgentTasks(options: AgentTasksOptions) {
     openTask,
     showConversations,
     startTask,
+    canChooseModel,
+    setTaskModel,
     runQueuedMessageAsTask,
     canBranch,
     branchTask,

@@ -127,6 +127,7 @@ interface McpSignInServer {
 const CALLBACK_PATH_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.newrelic.com/mcp", issuer: "https://oauth2.service.newrelic.com" },
   { resource: "https://mcp.eu.newrelic.com/mcp", issuer: "https://oauth2.service.newrelic.com" },
+  { resource: "https://mcp.spacemail.com/mcp", issuer: "https://id.service.spaceship.com" },
 ];
 
 const LOCALHOST_FIRST_MCP_SERVERS: readonly McpSignInServer[] = [
@@ -289,6 +290,7 @@ export interface McpOAuthAuthority {
   signInOffer: (url: string) => Effect.Effect<McpSignInOffer>;
   signOut: (url: string) => Effect.Effect<void, McpOperationError>;
   forget: (url: string) => Effect.Effect<void, McpOperationError>;
+  dropUnfinishedSignIn: (url: string) => Effect.Effect<void, McpOperationError>;
   readonly redirectUrl: string;
   signInAppRedirectUrl: (url: string) => string;
   signInApp: (url: string) => McpOAuthAppSummary | null;
@@ -299,6 +301,7 @@ export interface McpOAuthAuthority {
 
 export class McpOAuth implements McpOAuthAuthority {
   readonly #options: McpOAuthOptions;
+  readonly #storedRecords: McpOAuthStorage;
   readonly #waiting = new Map<string, (code: string | null) => void>();
   readonly #openedElsewhere = new Set<string>();
   readonly #exchanges = new Map<string, Deferred.Deferred<boolean>>();
@@ -317,6 +320,7 @@ export class McpOAuth implements McpOAuthAuthority {
     const refusal = describeUnusableRedirectUrl(options.redirectUrl);
     if (refusal) throw new Error(refusal);
     this.googleMcpUsage = options.googleSignIn?.usage;
+    this.#storedRecords = options.storage;
     let storage = withMicrosoftSignInApp(options.storage, options.microsoftSignIn);
     if (options.googleSignIn) storage = withGoogleSignInApp(storage, options.googleSignIn);
     this.#options = { ...options, storage };
@@ -878,6 +882,19 @@ export class McpOAuth implements McpOAuthAuthority {
     yield* this.#options.storage.clear(key);
     yield* this.#revoke(key, record);
   }).bind(this);
+
+  readonly dropUnfinishedSignIn = Effect.fn("McpOAuth.dropUnfinishedSignIn")(function* (this: McpOAuth, url: string) {
+    const key = mcpOAuthAccountKey(url);
+    if (!key || this.#attempts.has(key)) return;
+    const record = this.#storedRecords.read(key);
+    if (!record || record.tokens) return;
+    if (record.app && !this.#isOwnGoogleApp(mcpOAuthServerUrl(key), record.app)) return;
+    yield* this.#storedRecords.clear(key);
+  }).bind(this);
+
+  #isOwnGoogleApp(server: string, app: McpOAuthApp): boolean {
+    return isGoogleSignInApp(server, app) && app.clientId === this.#options.googleSignIn?.clientId;
+  }
 
   readonly signOut = Effect.fn("McpOAuth.signOut")(function* (this: McpOAuth, url: string) {
     const key = mcpOAuthAccountKey(url);

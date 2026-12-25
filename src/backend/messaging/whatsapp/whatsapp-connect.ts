@@ -10,7 +10,8 @@ import type {
   WhatsAppSender,
 } from "@openbot/contracts/ipc";
 import { cutMessagingName, isWhatsAppPairingRequest, isWhatsAppSender, MESSAGING_LIMITS } from "@openbot/contracts/ipc";
-import { sourceText, sourceTranslateFor, type TranslatedLocale } from "@openbot/i18n/source";
+import { sourceText, type TranslatedLocale } from "@openbot/i18n/source";
+import { sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { newStoreKey } from "@openbot/whatsapp/auth-store";
 import { isJidGroup } from "@openbot/whatsapp/baileys";
 import { Effect, Schema, Semaphore } from "effect";
@@ -285,10 +286,11 @@ export class WhatsAppConnect implements WhatsAppPolicy {
     approve: boolean,
   ) {
     const connectionId = yield* this.#connectionId(workspaceId);
-    const request = this.#requests.take(workspaceId, code);
+    const request = approve ? this.#requests.find(workspaceId, code) : this.#requests.take(workspaceId, code);
     if (!request) return yield* failure("error.messaging.whatsappRequestEnded");
     if (!approve) return;
     yield* this.#allowSender(workspaceId, { id: request.senderId, kind: "contact", name: request.name }, false);
+    if (!this.#requests.take(workspaceId, code)) return;
     const handle = this.#handle(connectionId);
     if (handle)
       yield* handle.session

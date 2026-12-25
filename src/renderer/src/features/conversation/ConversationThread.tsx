@@ -39,6 +39,7 @@ import { useMessageBackdropAction } from "./message-backdrop";
 import { useThreadNearPaymentCard } from "./NearPaymentThreadCard";
 import { classicThreadRows, naturalThreadRows, questionContextRows } from "./narration-rows";
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
+import { ownChatColor } from "./own-chat-color";
 import { createPlacedPages } from "./placed-pages";
 import { threadReadingPlaces } from "./reading-places";
 import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
@@ -139,14 +140,15 @@ export function ConversationThread() {
   const hasAttention = createMemo(() => takeoverShown() || locationAsked() || questionShown());
   const streamHeld = createTurnStreamHold(() => props.threads?.open?.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
+  const threadProvider = () => props.threads?.open?.model?.provider ?? props.agent?.provider;
   const shownMessages = createMemo(() =>
     withQuestionContext(
       props.responseStyle === "natural"
-        ? naturalThreadRows(messages, props.agent?.provider, streamHeld, showAcpNotes())
-        : classicThreadRows(messages, props.agent?.provider),
+        ? naturalThreadRows(messages, threadProvider(), streamHeld, showAcpNotes())
+        : classicThreadRows(messages, threadProvider()),
       messages,
       answeredPrompt.untilRecorded()?.turnId,
-      (thinking) => questionContextRows(thinking, props.agent?.provider),
+      (thinking) => questionContextRows(thinking, threadProvider()),
     ),
   );
   const placedPages = createPlacedPages(
@@ -450,6 +452,7 @@ export function ConversationThread() {
             copiedMessageId={copiedMessageId()}
             compactMessageActions={compactMessageActions()}
             bubbleStyle={bubbleStyle()}
+            ownChatColor={ownChatColor(props)}
             responseStyle={props.responseStyle}
             onBranch={branch(current().threads)}
             onDeleteMessage={deleteMessage(current().threads)}

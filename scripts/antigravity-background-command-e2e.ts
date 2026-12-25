@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { MemoryHold } from "../src/backend/agent/memory-hold";
 import type { AgentClient } from "../src/backend/agent-client";
@@ -9,7 +10,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type AppServerNotification, getRecord, getString, isRecord } from "../src/backend/protocol";
 import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/provider-drivers";
 import { DesktopMemory } from "../src/main/desktop-memory";
-import { installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
+import { idleAgentBrowser, installFakeAgent, readJsonl, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-background-command-e2e");
 const WAIT_MS = 60_000;
@@ -44,12 +45,15 @@ interface Report {
   answeredInNextTurn?: { events: Seen[]; waitsAfterTurn: boolean };
   ownReply?: { events: Seen[]; prompts: number; waitsAfterReply: boolean };
   openPrompt?: Record<string, Seen[]>;
+  fullChat?: { answers: string[]; sessionsWhileCommandRan: number; sessionsAfterReport: number };
   macMemory?: { heldAtWarning: boolean; heldAtCritical: boolean };
   failure?: string;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-background-command-e2e-"));
 process.env.GEMINI_HOME = join(root, "gemini");
+process.env.HOME = join(root, "home");
+await mkdir(process.env.HOME, { recursive: true });
 const finishDir = join(root, "finished");
 await mkdir(finishDir, { recursive: true });
 const report: Report = { passed: false };
@@ -337,6 +341,75 @@ async function commandsOfTwoTurns(): Promise<Seen[]> {
   return own.seen;
 }
 
+async function openSlowAnswer(name: string, usageBefore = "") {
+  const own = await openHeld(name, true, usageBefore);
+  await own.turns(1);
+  await startTurn(own.client, own.thread, true, "another");
+  await own.turns(2);
+  let shown = "";
+  let wakeTurnId = "";
+  own.client.on("notification", ({ method, params }: AppServerNotification) => {
+    if (method === "item/agentMessage/delta") shown += getString(params, "delta") ?? "";
+    if (method === "turn/started") wakeTurnId = getString(getRecord(params, "turn"), "id") ?? "";
+  });
+  await own.signal("both-end");
+  await waitFor(() => shown === "The first command finished.", "the reply about the first command shows");
+  return { ...own, turnId: wakeTurnId, shown: () => shown };
+}
+
+async function slowAnswerAfterBothCommands(): Promise<Seen[]> {
+  const later = await openHeld("later-status");
+  await later.turns(1);
+  const own = await openSlowAnswer("slow-answer");
+  await later.signal("status");
+  await later.turns(2);
+  assert.equal(completions(own.seen), 2, "The turn must wait while the agent still works on its last answer.");
+  await own.signal("last-answer");
+  await own.turns(3);
+  const answer = finalAnswers(own.seen).at(-1) ?? "";
+  assert.match(answer, /^The first command finished\.\s+The command finished by itself\.$/u);
+  assert.equal(await waits(own.client, own.thread), false);
+  assert.equal((await own.entries("prompt")).length, 2, "An open prompt must not get the wake prompt.");
+  return own.seen;
+}
+
+async function messageDuringSlowAnswer(usageBefore: string): Promise<Seen[]> {
+  const own = await openSlowAnswer(`message-during-slow-answer-${usageBefore}`, usageBefore);
+  await steer(own, "steer");
+  await own.signal("last-answer");
+  await own.turns(3);
+  const [before, after] = finalAnswers(own.seen).slice(-2);
+  assert.equal(before, "The first command finished.", "The reply before the message must stay a message of its own.");
+  assert.match(after ?? "", /^Answer to steer\.\s+The command finished by itself\.$/u);
+  assert.equal(own.usageTurns.at(-1), own.turnId, "The answer must book its usage on the turn that got the message.");
+  assert.equal(own.usageTurns.length, 3);
+  return own.seen;
+}
+
+async function refusedMessageDuringSlowAnswer(text: string): Promise<Seen[]> {
+  const own = await openSlowAnswer(`${text}-during-slow-answer`);
+  await assert.rejects(steer(own, text), "A refused message must go back to the queue.");
+  assert.equal(completions(own.seen), 2, "A refused message must not end the turn.");
+  await own.signal("last-answer");
+  await own.turns(3);
+  const answer = finalAnswers(own.seen).at(-1) ?? "";
+  assert.match(answer, /^The first command finished\.\s+The command finished by itself\.$/u);
+  return own.seen;
+}
+
+async function messageWhileAnswerStreams(): Promise<Seen[]> {
+  const own = await openSlowAnswer("message-while-answer-streams");
+  await steer(own, "stream");
+  await waitFor(() => own.shown().endsWith("The long "), "the start of the answer shows");
+  await steer(own, "interrupt");
+  await own.signal("last-answer");
+  await own.turns(3);
+  const answers = finalAnswers(own.seen).slice(-3);
+  assert.deepEqual(answers.slice(0, 2), ["The first command finished.", "The long answer."]);
+  assert.match(answers[2] ?? "", /^Answer to interrupt\./u);
+  return own.seen;
+}
+
 async function teammateTurnDuringCommand(): Promise<Seen[]> {
   const own = await openHeld("teammate-turn");
   await own.turns(1);
@@ -377,6 +450,70 @@ function steer(own: { client: AgentClient; thread: string; turnId: string }, tex
   return runCauseEffect(own.client.request("turn/steer", params, () => true));
 }
 
+async function commandInFullChat(): Promise<NonNullable<Report["fullChat"]>> {
+  const folder = join(root, "full-chat");
+  const executable = join(folder, "bin", "antigravity");
+  const log = join(folder, "agent.jsonl");
+  await installFakeAgent(executable, "antigravity-background-command", {
+    FAKE_LOG: log,
+    FAKE_FINISH_DIR: finishDir,
+    FAKE_HOLD_PROMPT: "1",
+    FAKE_VERSION: "1.5.10",
+    FAKE_USED: "900",
+  });
+  process.env.OPENBOT_ANTIGRAVITY_PATH = executable;
+  const { AgentService } = await import("../src/backend/agent-service");
+  const { AgentStore } = await import("../src/backend/agent-store");
+  const { MailboxStore } = await import("../src/backend/mailbox-store");
+  const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+  const userData = join(folder, "user-data");
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, join(root, "home"), database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, database);
+  const service = new AgentService({
+    store,
+    mailbox,
+    browser: idleAgentBrowser,
+    preferredProvider: "antigravity",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity"),
+  });
+  try {
+    await runCauseEffect(service.initialize());
+    const agent = await runCauseEffect(
+      service.createAgent({
+        name: "Full chat",
+        description: "Runs a command in a chat that reached its compaction size.",
+        avatarSeed: "full-chat",
+        avatarHue: null,
+        provider: "antigravity",
+        model: "gemini-fake",
+        initialMessage: "linger",
+      }),
+    );
+    const threadId = () => store.get(agent.id)?.threadId ?? "";
+    const sessions = () => database.listProviderSessions(threadId()).length;
+    const answers = () =>
+      database
+        .readConversationPage(agent.id, threadId(), { type: "latest" }, 50)
+        .messages.filter((message) => message.author === "assistant" && message.itemType === "final_answer")
+        .map((message) => message.text.trim());
+    const answered = (text: string) => waitFor(() => answers().includes(text), `the full chat shows "${text}"`);
+    await answered("The report is ready.");
+    await runCauseEffect(service.sendMessage({ agentId: agent.id, text: "second" }));
+    await answered("Answer to second.");
+    const sessionsWhileCommandRan = sessions();
+    const sessionId = (await readJsonl<LogEntry>(log)).find((entry) => entry.event === "prompt")?.sessionId ?? "";
+    await writeFile(join(finishDir, `${sessionId}.end`), "");
+    await answered("The command finished by itself.");
+    assert.equal(sessionsWhileCommandRan, 1, "A full chat must keep its session while its command runs.");
+    await waitFor(() => sessions() === 2, "the full chat compacts after the report of the command");
+    return { answers: answers(), sessionsWhileCommandRan, sessionsAfterReport: sessions() };
+  } finally {
+    await runCauseEffect(service.stop());
+    database.close();
+  }
+}
+
 try {
   const cases = {
     followUp: followUpOfHeldPrompt,
@@ -392,11 +529,20 @@ try {
     quotaDuringCommand,
     failedFollowUp,
     commandsOfTwoTurns,
+    slowAnswerAfterBothCommands,
+    messageDuringSlowAnswer: () => messageDuringSlowAnswer(""),
+    messageAfterUsageBeforeText: () => messageDuringSlowAnswer("text"),
+    refusedMessageDuringSlowAnswer: () => refusedMessageDuringSlowAnswer("refuse"),
+    lateRefusalDuringSlowAnswer: () => refusedMessageDuringSlowAnswer("refuse-late"),
+    messageWhileAnswerStreams,
     teammateTurn: teammateTurnDuringCommand,
   };
-  report.openPrompt = Object.fromEntries(
-    await Promise.all(Object.entries(cases).map(async ([name, run]) => [name, await run()])),
-  );
+  const [fullChat, ...openPrompt] = await Promise.all([
+    commandInFullChat(),
+    ...Object.entries(cases).map(async ([name, run]) => [name, await run()] as const),
+  ]);
+  report.fullChat = fullChat;
+  report.openPrompt = Object.fromEntries(openPrompt);
 
   const own = await open("own-chat");
   const ownSeen = record(own.client, own.thread);

@@ -6,7 +6,6 @@ import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Result, Schema, Semaphore } from "effect";
-import { zipSync } from "fflate";
 import { parse as parseYaml } from "yaml";
 import type { LocalSkillListing, UnreadableLocalSkill } from "../backend/agent/skill-tools";
 import { isHeldTargetError } from "../backend/atomic-json-file";
@@ -16,15 +15,31 @@ import {
   archiveDirectory,
   inspectArchive,
   inspectSkillFile,
+  normalizedFiles,
+  numberedSkillBundle,
+  quotedSkillMarkdown,
   readSkillArchive,
   SKILL_FRONTMATTER,
-  skillZippable,
+  sameSkillFiles,
+  withQuotedFrontmatter,
 } from "./skill-package";
 
 const logger = createOpenBotLogger("local-skill-library");
 const LIST_CONCURRENCY = 4;
 const ICON_FILE = "assets/icon.png";
 const TEMPLATE_ORIGIN_FILE = "template-origin";
+
+export interface ImportedLocalSkill {
+  skill: MarketplaceSkillDetail;
+  published: boolean;
+  renamedFrom: string | null;
+}
+
+interface ImportSkillOptions {
+  installedRevision: (skillId: string) => Effect.Effect<number | null>;
+  previous?: { id: string; revise: boolean } | undefined;
+  newestOnly?: boolean;
+}
 
 export class LocalSkillLibrary {
   readonly #writes = Semaphore.makeUnsafe(1);
@@ -209,6 +224,66 @@ export class LocalSkillLibrary {
     );
   }
 
+  importSkill(
+    agentId: string,
+    sourcePath: string,
+    { installedRevision, previous, newestOnly = false }: ImportSkillOptions,
+  ): Effect.Effect<ImportedLocalSkill, LocalSkillFailure> {
+    return this.serialize(
+      Effect.gen({ self: this }, function* () {
+        const bytes = yield* this.sourceEffect(agentId, sourcePath);
+        const skills = yield* this.list();
+        const original = yield* localSync(() => inspectArchive(bytes));
+        const numbered = Effect.fn("LocalSkill.numbered")(function* (number: number) {
+          const candidate = number === 1 ? bytes : yield* localSync(() => numberedSkillBundle(bytes, number));
+          const { slug } = yield* localSync(() => inspectArchive(candidate));
+          return { candidate, slug, renamedFrom: number === 1 ? null : original.name };
+        });
+        const kept = skills.find((skill) => skill.id === previous?.id);
+        const keptNumber = kept?.slug === original.slug ? 1 : Number(/ (\d+)$/u.exec(kept?.name ?? "")?.[1] ?? 0);
+        if (kept && keptNumber > 0) {
+          const { candidate, slug, renamedFrom } = yield* numbered(keptNumber);
+          if (slug === kept.slug) {
+            if ((yield* this.sameRevision(kept.id, candidate)) === kept.version)
+              return { skill: kept, published: false, renamedFrom };
+            if (previous?.revise)
+              return { skill: yield* this.publishNext(kept, candidate), published: true, renamedFrom };
+          }
+        }
+        for (let number = 1; number <= skills.length + 2; number += 1) {
+          const { candidate, slug, renamedFrom } = yield* numbered(number);
+          const current = skills.find((skill) => skill.slug === slug);
+          if (!current) return { skill: yield* this.publishNew(candidate), published: true, renamedFrom };
+          const same = yield* this.sameRevision(current.id, candidate);
+          const installed = yield* installedRevision(current.id);
+          const reusable = newestOnly ? same === current.version : same !== null;
+          if (same !== null && reusable && (installed === null || installed === same))
+            return { skill: yield* this.get(current.id, same), published: false, renamedFrom };
+        }
+        return yield* new LocalSkillFailure({ cause: new Error(sourceText("error.skill.localNameTaken")) });
+      }),
+    );
+  }
+
+  private sameRevision(id: string, bytes: Uint8Array): Effect.Effect<number | null, LocalSkillFailure> {
+    return Effect.gen({ self: this }, function* () {
+      const incoming = yield* localSync(() => normalizedFiles(bytes));
+      for (const revision of (yield* this.revisions(id)).sort((a, b) => b - a)) {
+        const stored = yield* Effect.result(
+          this.bundle(id, revision).pipe(
+            Effect.flatMap((saved) => localSync(() => normalizedFiles(withQuotedFrontmatter(saved)))),
+          ),
+        );
+        if (Result.isFailure(stored)) {
+          logger.warn(`OpenBot skipped revision ${revision} of local skill ${id}: it could not be read.`);
+          continue;
+        }
+        if (sameSkillFiles(incoming, stored.success)) return revision;
+      }
+      return null;
+    });
+  }
+
   private publishNew(
     bytes: Uint8Array,
     templateOrigin?: string,
@@ -365,48 +440,8 @@ export class LocalSkillLibrary {
   }
 }
 
-const TOP_LEVEL_VALUE = /^([A-Za-z][\w-]*):[ \t]+(\S.*)$/u;
-const NOT_PLAIN = /^["'|>[{&*!%@`#]/u;
-
-function parsesAsYaml(text: string): boolean {
-  try {
-    parseYaml(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function withQuotedFrontmatter(bytes: Uint8Array): Uint8Array {
-  const skillFile = readSkillArchive(bytes, (name) => name === "SKILL.md").files["SKILL.md"];
-  const quoted = skillFile && quotedSkillMarkdown(skillFile);
-  if (!quoted) return bytes;
-  const { files, executable } = readSkillArchive(bytes);
-  return zipSync(skillZippable({ ...files, "SKILL.md": quoted }, executable), { level: 6 });
-}
-
 export function isLocalSkillId(id: string): boolean {
   return /^local-skill-[\da-f-]{36}$/u.test(id);
-}
-
-export function quotedSkillMarkdown(skillFile: Uint8Array): Uint8Array | null {
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(skillFile);
-  const match = SKILL_FRONTMATTER.exec(text);
-  const frontmatter = match?.[1];
-  if (!match || frontmatter === undefined || parsesAsYaml(frontmatter)) return null;
-  const quoted = frontmatter
-    .split("\n")
-    .map((line) => {
-      const value = TOP_LEVEL_VALUE.exec(line.trimEnd());
-      const key = value?.[1];
-      const plain = value?.[2];
-      if (key === undefined || plain === undefined || NOT_PLAIN.test(plain) || !/:(?:\s|$)/u.test(plain)) return line;
-      return `${key}: ${JSON.stringify(plain)}`;
-    })
-    .join("\n");
-  if (!parsesAsYaml(quoted)) return null;
-  const head = match[0].replace(frontmatter, () => quoted);
-  return new TextEncoder().encode(`${head}${text.slice(match[0].length)}`);
 }
 
 async function pathExists(path: string): Promise<boolean> {
