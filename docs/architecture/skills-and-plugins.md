@@ -41,7 +41,9 @@ GitHub preview lists the first 200 files, because the released Team API codec pe
 `workspace` skills. The list is read-only: OpenBot never writes, moves or deletes these folders, and
 they do not count toward the agent's skill limit (`agent-skill-limit-v1` in [servers.md](servers.md)). A folder without `SKILL.md` is not a skill. A
 skill gets a `problem` when its `SKILL.md` does not follow the specification, or when it is in a
-folder that the agent's provider does not read. An agent keeps its workspace when its provider
+folder that the agent's provider does not read. A Codex agent's skill in such a folder has no problem
+when the `skills` folder of its Codex home (`CODEX_HOME`, the home of its added account, or
+`~/.codex`) has a skill with the same name, because Codex loads that copy. An agent keeps its workspace when its provider
 changes, so a skill in `.agents/skills` stops working after a change to Claude Code. A skill with a
 problem is not offered as a chat tag.
 
@@ -161,6 +163,16 @@ loads. The same rules apply to `fill_card`, and
 [card payments](browser.md#card-payments) describes its approval and limits. A login matches by 1Password's autofill rule, on the registrable domain
 with private suffixes such as `github.io` counted. Agents and providers never receive the token, a
 password or a code.
+
+OpenBot keeps the list of 1Password logins for five minutes. When no login fits a page and the list
+is more than 30 seconds old, the lookup reads the vault again before it answers. It tries this at most
+once every 30 seconds, also after a failure, because 1Password limits the requests of a service
+account per day. When that read fails or takes more than 10 seconds, the lookup uses the list it has.
+`list_logins` then names 1Password in `unreadable`, not in `checked`, and its text says that a new login
+can be missing, in place of the advice to check the website of the login. An entry for the same site that OpenBot does
+not use is in `skipped` with its title and the reason: an `http://` website, an autofill setting that
+does not permit the page, a website field that is not one full address, or an item that is not of the
+type Login. The answer does not name entries of other sites (#38711).
 
 The Bitwarden connector also implements `PasswordVault`. It uses an installed `bw` executable,
 resolved to an absolute path from absolute `PATH` entries or common installation directories.

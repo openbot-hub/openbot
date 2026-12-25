@@ -23,10 +23,12 @@ import { Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
 import {
   type StoragePlacement,
   type StorageThread,
+  type StorageThreadSize,
   storagePlacementPage,
-  storageThreadSize,
+  storageThreadSizePage,
   storageThreads,
 } from "./database/storage-usage-queries";
+import { yieldToEventLoop } from "./effect-boundary";
 import type { MailboxStore, MailboxStoredFile } from "./mailbox-store";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 import type { UserFilesBytes } from "./user-files-bytes";
@@ -35,6 +37,7 @@ import type { WorkflowFileOwner } from "./workflows/workflow-file-owners";
 interface StorageRoots {
   database: string;
   downloads: string;
+  shared?: { root: string; skippedFolders: readonly string[] };
   caches: readonly string[];
   logs: readonly string[];
   runtimes: string | null;
@@ -84,9 +87,23 @@ const STAT_BATCH = 64;
 const LOG_FILE = /\.log(\.\d+)?$/;
 const CACHE_TTL_MS = 60_000;
 
-const yieldToEventLoop = Effect.callback<void>((resume) => {
-  const pending = setImmediate(() => resume(Effect.void));
-  return Effect.sync(() => clearImmediate(pending));
+const measureThread = Effect.fn("StorageUsage.measureThread")(function* (
+  db: DatabaseSync,
+  threadId: string,
+): Effect.fn.Return<StorageThreadSize, StoredStateFailure> {
+  const size: StorageThreadSize = { messageCount: 0, bytes: 0 };
+  let afterId: string | null = null;
+  do {
+    const cursor: string | null = afterId;
+    const page: ReturnType<typeof storageThreadSizePage> = yield* storedSync(() =>
+      storageThreadSizePage(db, threadId, cursor),
+    );
+    size.messageCount += page.messageCount;
+    size.bytes += page.bytes;
+    afterId = page.nextId;
+    yield* yieldToEventLoop;
+  } while (afterId !== null);
+  return size;
 });
 
 interface TreeSize {
@@ -97,6 +114,7 @@ interface TreeSize {
 export const measureTree = Effect.fn("StorageUsage.measureTree")(function* (
   root: string,
   entryLimit = STORAGE_WALK_ENTRY_LIMIT,
+  skippedFolders: readonly string[] = [],
 ): Effect.fn.Return<TreeSize, StoredStateFailure> {
   const resolved = yield* Effect.result(
     Effect.gen(function* () {
@@ -119,7 +137,7 @@ export const measureTree = Effect.fn("StorageUsage.measureTree")(function* (
     for (const child of children.success) {
       if (++entries > entryLimit) return { bytes, complete: false };
       const path = join(directory, child.name);
-      if (child.isDirectory()) pending.push(path);
+      if (child.isDirectory() && !(directory === start && skippedFolders.includes(child.name))) pending.push(path);
       else if (child.isFile()) files.push(path);
     }
     for (let index = 0; index < files.length; index += STAT_BATCH)
@@ -263,10 +281,8 @@ export class StorageUsageScanner {
     const files = yield* this.#measureFiles(input, placements, threadById, channelFiles);
     const threadSizes = new Map<string, { messageCount: number; bytes: number }>();
     const filesOnly = input.filesOnly === true;
-    for (const thread of filesOnly ? [] : threads) {
-      threadSizes.set(thread.threadId, yield* storedSync(() => storageThreadSize(db, thread.threadId)));
-      yield* yieldToEventLoop;
-    }
+    for (const thread of filesOnly ? [] : threads)
+      threadSizes.set(thread.threadId, yield* measureThread(db, thread.threadId));
 
     const filesByThread = new Map<string, MeasuredFile[]>();
     for (const file of files)
@@ -313,6 +329,7 @@ export class StorageUsageScanner {
         breakdownRow("caches", measured.caches),
         breakdownRow("runtimes", measured.runtimes),
         breakdownRow("logs", measured.logs),
+        breakdownRow("shared", measured.shared),
       ];
       const agentList = largestFirst(
         withoutWorkflowBuilder(agents).flatMap((agent) => {
@@ -529,9 +546,9 @@ export class StorageUsageScanner {
   ) {
     const roots = this.#sources.roots;
     let complete = true;
-    const measure = (path: string) =>
+    const measure = (path: string, skippedFolders: readonly string[] = []) =>
       Effect.gen(function* () {
-        const size = yield* measureTree(path);
+        const size = yield* measureTree(path, STORAGE_WALK_ENTRY_LIMIT, skippedFolders);
         complete &&= size.complete;
         return size.bytes;
       });
@@ -559,6 +576,7 @@ export class StorageUsageScanner {
         (roots.runtimes ? yield* measure(roots.runtimes) : 0) +
         (roots.gameEngine ? yield* measure(roots.gameEngine) : 0),
       logs,
+      shared: roots.shared ? yield* measure(roots.shared.root, roots.shared.skippedFolders) : 0,
       complete,
     };
   });

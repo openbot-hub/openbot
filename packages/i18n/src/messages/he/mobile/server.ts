@@ -502,6 +502,7 @@ export const messages = {
   "mobile.server.route.storage": "אחסון",
   "mobile.server.route.storageFiles": "כל הקבצים",
   "mobile.server.storage.group.workspaces": "סביבות עבודה של סוכנים",
+  "mobile.server.storage.group.shared": "תיקייה משותפת",
   "mobile.server.storage.group.files": "קבצי צ'אט",
   "mobile.server.storage.group.chats": "היסטוריית צ'אטים",
   "mobile.server.storage.group.downloads": "הורדות",
@@ -1393,6 +1394,8 @@ export const messages = {
     "OpenBot מתנתק מ-WhatsApp ב-{number}. אם OpenBot היה כבוי, יש גם להסיר את המכשיר ב-WhatsApp > Linked devices.",
   "mobile.server.connectors.whatsapp.disconnectEffect": "אנשים לא יוכלו עוד לפנות לסוכנים שלך דרך {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "השיחות ו-WhatsApp Orchestrator נשארים ב-OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "השיחות ו-WhatsApp Orchestrator נשארים ב-OpenBot. אפשר למחוק את הסוכן אם אין בו עוד צורך.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "זה המספר האחרון, ולכן WhatsApp Orchestrator והשיחות שלו נמחקים מ-OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "השארה כמקושר",
@@ -2054,6 +2057,7 @@ export const messages = {
   "mobile.server.update.cancel": "ביטול העדכון",
   "mobile.server.update.scheduledTitle": "{name} יופעל מחדש כשהסוכנים שלו לא פעילים",
   "mobile.server.update.scheduledNowTitle": "{name} יופעל מחדש כשהעדכון יורד",
+  "mobile.server.update.waitingTitle": "עדכון עבור {name}",
   "mobile.server.update.requestedBy": "{member} ביקש את העדכון הזה.",
   "mobile.server.update.automatic": "{name} מתקין עדכונים אוטומטית.",
   "mobile.server.update.autoDownloadTitle": "הורדת עדכונים אוטומטית",
@@ -2093,6 +2097,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "העברת קבצים",
   "mobile.server.update.reason.browserControl": "שליטה של סוכן בדפדפן",
   "mobile.server.update.reason.updateOperation": "שלב עדכון אחר",
+  "mobile.server.update.reason.temporarySpace": "מקום פנוי לקבצים זמניים בשרת",
   "mobile.server.update.reason.initialization": "הפעלת OpenBot",
   "mobile.server.update.reason.other": "עבודה אחרת",
   "mobile.server.update.actionFailed": "פעולת השרת נכשלה.",

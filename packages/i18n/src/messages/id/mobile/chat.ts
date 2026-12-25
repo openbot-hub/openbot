@@ -277,6 +277,7 @@ export const messages = {
   "mobile.chat.composer.cancelReply": "Batalkan balasan",
   "mobile.chat.composer.messageAgent": "Kirim pesan ke {name}",
   "mobile.chat.composer.pasteFailed": "Gagal melampirkan teks yang ditempel",
+  "mobile.chat.composer.suggestionCount": { other: "{count} saran" },
   "mobile.chat.composer.suggestionUse": "Spasi untuk menggunakan",
   "mobile.chat.composer.suggestionHint": "Saran pesan: {text}. Ketik spasi untuk menggunakannya.",
   "mobile.chat.voice.listening": "Mendengarkan…",
@@ -313,6 +314,8 @@ export const messages = {
     "Server ini tidak mendukung suara langsung GPT. Perbarui OpenBot di komputer yang menjalankannya.",
   "mobile.chat.liveVoice.gptFailed": "Suara langsung GPT gagal dimulai. Aktifkan mikrofon untuk mencoba lagi.",
   "mobile.chat.liveVoice.gptEnded": "Suara langsung GPT berhenti. Aktifkan mikrofon untuk memulainya lagi.",
+  "mobile.chat.liveVoice.wordsKept":
+    "Agen tidak menerima kata-kata terakhir Anda. Kata-kata itu ada di kotak pesan obrolannya.",
   "mobile.chat.liveVoice.gptFailedTitle": "Suara langsung GPT gagal dimulai",
   "mobile.chat.liveVoice.gptEndedTitle": "Suara langsung GPT berhenti",
   "mobile.chat.liveVoice.gptMicrophoneOff":
@@ -769,6 +772,7 @@ export const messages = {
   "mobile.chat.pullInfo.channel": "Info saluran",
   "mobile.chat.threads.draftNote": "Pesan pertama Anda memulai utas baru. Obrolan utama dengan {name} tidak berubah.",
   "mobile.chat.threads.draftPlaceholder": "Utas baru dengan {name}",
+  "mobile.chat.threads.modelScope": "Hanya utas ini",
   "mobile.chat.threads.rename": "Ganti nama",
   "mobile.chat.threads.renameTitle": "Ubah nama utas",
   "mobile.chat.threads.renameSave": "Simpan",

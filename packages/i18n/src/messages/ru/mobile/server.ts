@@ -544,6 +544,7 @@ export const messages = {
   "mobile.server.route.storage": "Хранилище",
   "mobile.server.route.storageFiles": "Все файлы",
   "mobile.server.storage.group.workspaces": "Рабочие пространства агентов",
+  "mobile.server.storage.group.shared": "Общая папка",
   "mobile.server.storage.group.files": "Файлы чатов",
   "mobile.server.storage.group.chats": "История чатов",
   "mobile.server.storage.group.downloads": "Загрузки",
@@ -1361,6 +1362,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.disconnectEffect":
     "Люди больше не смогут обращаться к вашим агентам через {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "Диалоги и Оркестратор WhatsApp останутся в OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Диалоги и Оркестратор WhatsApp останутся в OpenBot. Вы можете удалить агента, если он больше не нужен.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Это последний номер, поэтому Оркестратор WhatsApp и его диалоги будут удалены из OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Оставить привязанным",
@@ -1894,6 +1897,7 @@ export const messages = {
   "mobile.server.update.cancel": "Отменить обновление",
   "mobile.server.update.scheduledTitle": "{name} перезапустится, когда его агенты освободятся",
   "mobile.server.update.scheduledNowTitle": "{name} перезапустится, когда обновление скачается",
+  "mobile.server.update.waitingTitle": "Обновление {name}",
   "mobile.server.update.requestedBy": "Это обновление запросил(а) {member}.",
   "mobile.server.update.automatic": "{name} устанавливает обновления автоматически.",
   "mobile.server.update.autoDownloadTitle": "Скачивать обновления автоматически",
@@ -1937,6 +1941,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "передача файла",
   "mobile.server.update.reason.browserControl": "управление браузером агентом",
   "mobile.server.update.reason.updateOperation": "другой шаг обновления",
+  "mobile.server.update.reason.temporarySpace": "свободное место для временных файлов на сервере",
   "mobile.server.update.reason.initialization": "запуск OpenBot",
   "mobile.server.update.reason.other": "другая работа",
   "mobile.server.update.actionFailed": "Не удалось выполнить действие с сервером.",

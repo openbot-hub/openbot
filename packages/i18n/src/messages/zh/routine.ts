@@ -26,9 +26,15 @@ export const messages = {
   "routine.summary.weeklySentence": "{weekday} {time}",
   "routine.summary.monthly": "每个月的 {day} 日 {time}",
   "routine.summary.monthlySentence": "在每月 {day} 日的 {time}",
-  "routine.summary.intervalMinutes": "间隔 {amount} 分钟",
-  "routine.summary.intervalHours": "间隔 {amount} 小时",
-  "routine.summary.intervalDays": "间隔 {amount} 天",
+  "routine.summary.intervalMinutes": {
+    other: "间隔 {count} 分钟",
+  },
+  "routine.summary.intervalHours": {
+    other: "间隔 {count} 小时",
+  },
+  "routine.summary.intervalDays": {
+    other: "间隔 {count} 天",
+  },
   "routine.summary.advanced": "高级设置的计划",
   "routine.summary.cron": "Cron {expression}",
   "routine.draftSummary.once": "{date} {time}，仅一次",
@@ -121,6 +127,8 @@ export const messages = {
   },
   "routine.history.ranLate": "晚于计划，{time} 才运行",
   "routine.history.nothingNew": "没有新内容",
+  "routine.history.linkedFailed": "{name} 失败：{reason}",
+  "routine.history.linkedUnfinished": "{name} 未完成。",
   "routine.history.range": "{from} – {until}",
   "routine.history.activityFailed": "无法加载 Webhook 请求。",
   "routine.card.running": { other: "正在运行 {count} 个自动化任务" },

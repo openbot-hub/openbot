@@ -453,6 +453,7 @@ export const messages = {
   "mobile.server.route.storage": "พื้นที่จัดเก็บ",
   "mobile.server.route.storageFiles": "ไฟล์ทั้งหมด",
   "mobile.server.storage.group.workspaces": "เวิร์กสเปซของเอเจนต์",
+  "mobile.server.storage.group.shared": "โฟลเดอร์ที่แชร์",
   "mobile.server.storage.group.files": "ไฟล์ในแชท",
   "mobile.server.storage.group.chats": "ประวัติแชท",
   "mobile.server.storage.group.downloads": "ดาวน์โหลด",
@@ -1255,6 +1256,8 @@ export const messages = {
     "OpenBot จะออกจากระบบ WhatsApp บน {number} หาก OpenBot ปิดอยู่ ให้นำอุปกรณ์ออกใน WhatsApp > อุปกรณ์ที่ลิงก์ด้วย",
   "mobile.server.connectors.whatsapp.disconnectEffect": "ผู้คนจะติดต่อเอเจนต์ของคุณผ่าน {number} ไม่ได้อีก",
   "mobile.server.connectors.whatsapp.removeEffectKept": "บทสนทนาและ WhatsApp Orchestrator ยังคงอยู่ใน OpenBot",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "บทสนทนาและ WhatsApp Orchestrator ยังคงอยู่ใน OpenBot คุณลบเอเจนต์ได้หากไม่ต้องการใช้แล้ว",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "นี่คือหมายเลขสุดท้าย WhatsApp Orchestrator และบทสนทนาจึงจะถูกลบออกจาก OpenBot",
   "mobile.server.connectors.whatsapp.keep": "ลิงก์ไว้ต่อ",
@@ -1897,6 +1900,7 @@ export const messages = {
   "mobile.server.update.cancel": "ยกเลิกการอัปเดต",
   "mobile.server.update.scheduledTitle": "{name} จะรีสตาร์ตเมื่อเอเจนต์ว่าง",
   "mobile.server.update.scheduledNowTitle": "{name} จะรีสตาร์ตเมื่อดาวน์โหลดอัปเดตเสร็จ",
+  "mobile.server.update.waitingTitle": "อัปเดตสำหรับ {name}",
   "mobile.server.update.requestedBy": "{member} ขออัปเดตนี้",
   "mobile.server.update.automatic": "{name} ติดตั้งอัปเดตโดยอัตโนมัติ",
   "mobile.server.update.autoDownloadTitle": "ดาวน์โหลดอัปเดตโดยอัตโนมัติ",
@@ -1934,6 +1938,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "การโอนไฟล์",
   "mobile.server.update.reason.browserControl": "การควบคุมเบราว์เซอร์โดยเอเจนต์",
   "mobile.server.update.reason.updateOperation": "ขั้นตอนอัปเดตอื่น",
+  "mobile.server.update.reason.temporarySpace": "พื้นที่ว่างสำหรับไฟล์ชั่วคราวบนเซิร์ฟเวอร์",
   "mobile.server.update.reason.initialization": "การเริ่ม OpenBot",
   "mobile.server.update.reason.other": "งานอื่น",
   "mobile.server.update.actionFailed": "การดำเนินการของเซิร์ฟเวอร์ไม่สำเร็จ",

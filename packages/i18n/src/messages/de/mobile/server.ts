@@ -489,6 +489,7 @@ export const messages = {
   "mobile.server.route.storage": "Speicher",
   "mobile.server.route.storageFiles": "Alle Dateien",
   "mobile.server.storage.group.workspaces": "Arbeitsbereiche der Agenten",
+  "mobile.server.storage.group.shared": "Gemeinsamer Ordner",
   "mobile.server.storage.group.files": "Chatdateien",
   "mobile.server.storage.group.chats": "Chatverlauf",
   "mobile.server.storage.group.downloads": "Downloads",
@@ -1278,6 +1279,8 @@ export const messages = {
     "Personen können deine Agenten nicht mehr über {number} erreichen.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Die Unterhaltungen und der WhatsApp-Orchestrator bleiben in OpenBot. Du kannst den Agenten löschen, wenn du ihn nicht mehr brauchst.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Das ist die letzte Nummer, daher werden der WhatsApp-Orchestrator und seine Unterhaltungen aus OpenBot gelöscht.",
   "mobile.server.connectors.whatsapp.keep": "Verknüpft lassen",
@@ -1795,6 +1798,7 @@ export const messages = {
   "mobile.server.update.cancel": "Update abbrechen",
   "mobile.server.update.scheduledTitle": "{name} startet neu, sobald seine Agenten inaktiv sind",
   "mobile.server.update.scheduledNowTitle": "{name} startet neu, sobald das Update heruntergeladen ist",
+  "mobile.server.update.waitingTitle": "Update für {name}",
   "mobile.server.update.requestedBy": "{member} hat dieses Update angefordert.",
   "mobile.server.update.automatic": "{name} installiert Updates automatisch.",
   "mobile.server.update.autoDownloadTitle": "Updates automatisch herunterladen",
@@ -1838,6 +1842,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "eine Dateiübertragung",
   "mobile.server.update.reason.browserControl": "Browsersteuerung durch einen Agenten",
   "mobile.server.update.reason.updateOperation": "einen weiteren Update-Schritt",
+  "mobile.server.update.reason.temporarySpace": "freien Platz für temporäre Dateien auf dem Server",
   "mobile.server.update.reason.initialization": "den Start von OpenBot",
   "mobile.server.update.reason.other": "andere Aufgaben",
   "mobile.server.update.actionFailed": "Die Serveraktion ist fehlgeschlagen.",

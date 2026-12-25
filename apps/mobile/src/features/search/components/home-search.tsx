@@ -1,4 +1,5 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
+import { foldSearchText } from "@openbot/contracts/search-text";
 import { isAgentTaskOpen, taskNeedsYou } from "@openbot/team-client/agent-tasks";
 import { type Href, router, useFocusEffect } from "expo-router";
 import { useNavigation } from "expo-router/react-navigation";
@@ -176,12 +177,10 @@ export interface HomeSearch {
 function matchTargets(agents: readonly MobileAgent[], query: string): MobileAgent[] | null {
   const trimmed = query.trimStart();
   if (!trimmed.startsWith("@")) return null;
-  const needle = trimmed.slice(1).trim().toLocaleLowerCase();
+  const needle = foldSearchText(trimmed.slice(1).trim());
   return agents.filter(
     (agent) =>
-      !needle ||
-      agent.name.toLocaleLowerCase().startsWith(needle) ||
-      agent.title.trim().toLocaleLowerCase().startsWith(needle),
+      !needle || foldSearchText(agent.name).startsWith(needle) || foldSearchText(agent.title.trim()).startsWith(needle),
   );
 }
 
@@ -206,6 +205,9 @@ export function useHomeSearch(): HomeSearch {
   const targetMatches = canUseTasks && !target ? matchTargets(agents, query) : null;
 
   const openNow = useRef(false);
+  const closeCount = useRef(0);
+  const hasDraft = useRef(false);
+  hasDraft.current = query !== "" || target !== null;
   const prepare = useCallback(() => setPrepared(true), []);
   const openSearch = useCallback(() => {
     openNow.current = true;
@@ -230,6 +232,7 @@ export function useHomeSearch(): HomeSearch {
   }, []);
   const closeSearch = useCallback(() => {
     openNow.current = false;
+    closeCount.current += 1;
     input.current?.blur();
     Keyboard.dismiss();
     setOpen(false);
@@ -270,20 +273,24 @@ export function useHomeSearch(): HomeSearch {
       const task = text.trim();
       if (!task || sending) return;
       setSending(true);
+      const closesBefore = closeCount.current;
+      const closeOwnSearch = () => {
+        if (closeCount.current === closesBefore) closeSearch();
+      };
       const attempt = taskStartId(agent.serverId, agent.id, task);
       workspace()
         .startAgentTask({ agentId: agent.id, text: task, clientMessageId: attempt.id }, agent.serverId)
         .then(
           () => {
             void haptics.notification("success");
-            closeSearch();
+            closeOwnSearch();
             setResult({ id: Date.now(), agent, text: task, ok: true });
           },
           (error: unknown) => {
             attempt.failed();
             reportMobileNotification(error, "agent", "banner");
             void haptics.notification("error");
-            closeSearch();
+            closeOwnSearch();
             setResult({ id: Date.now(), agent, text: task, ok: false });
           },
         )
@@ -305,10 +312,11 @@ export function useHomeSearch(): HomeSearch {
     (ended: TaskStartResult, reopen: boolean) => {
       setResult((current) => (current?.id === ended.id ? null : current));
       if (ended.ok || ended.agent.serverId !== serverId) return;
+      if (!reopen && openNow.current && hasDraft.current) return;
       setTarget(ended.agent);
       setQuery(ended.text);
       if (reopen) {
-        openSearch();
+        if (!openNow.current) openSearch();
         input.current?.focus();
       }
     },
@@ -1124,10 +1132,10 @@ function SearchTasks({ query, onLeave }: { query?: string; onLeave: () => void }
   const { t } = useText();
   const serverId = useMobileWorkspaceSelector((current) => current.activeServer.id);
   const { agents, tasks } = useServerTasks(serverId);
-  const needle = query?.toLocaleLowerCase();
+  const needle = query ? foldSearchText(query) : "";
   const shown = newestFirst(
     tasks.filter((task) =>
-      needle ? task.title.toLocaleLowerCase().includes(needle) : isAgentTaskOpen(task) && taskNeedsYou(task),
+      needle ? foldSearchText(task.title).includes(needle) : isAgentTaskOpen(task) && taskNeedsYou(task),
     ),
   ).slice(0, SEARCH_TASK_LIMIT);
   if (shown.length === 0) return null;

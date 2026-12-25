@@ -17,10 +17,12 @@ import type { ReadProviderHistory } from "./provider-history";
 export type AgentProvider = AgentProviderId;
 
 export const CLAUDE_CONTEXT_COMPACTION = "native";
+export const ANTIGRAVITY_CONTEXT_COMPACTION = "handoff";
 export const CUSTOM_ACP_CONTEXT_COMPACTION = "unsupported";
 
 export function fixedContextCompaction(provider: AgentProvider): AgentClient["contextCompaction"] {
   if (provider === "claude") return CLAUDE_CONTEXT_COMPACTION;
+  if (provider === "antigravity") return ANTIGRAVITY_CONTEXT_COMPACTION;
   if (provider === "acp") return CUSTOM_ACP_CONTEXT_COMPACTION;
   return undefined;
 }
@@ -59,6 +61,11 @@ export interface QuietBackgroundRelease {
   tellAgent?: boolean;
 }
 
+export interface ModelResponseSignal {
+  method: string;
+  precedesCalls: boolean;
+}
+
 export interface AgentClient {
   readonly provider: AgentProvider;
   readonly cliVersion?: string;
@@ -69,6 +76,7 @@ export interface AgentClient {
   contextWindow?(externalThreadId: string): number | null;
   autoCompactTokenLimit?(externalThreadId: string): number | null | undefined;
   servesLocalModel?(externalThreadId: string): boolean;
+  modelResponseSignal?(externalThreadId: string): ModelResponseSignal | undefined;
   readsOnlyText?(externalThreadId: string): Effect.Effect<boolean>;
   readonly compactsItself?: (externalThreadId: string) => boolean;
   readonly provisionalAnswers?: boolean;
@@ -96,10 +104,12 @@ export interface AgentClient {
   readonly handOverCutAnswers?: () => void;
   readonly runsBackgroundWork?: () => boolean;
   readonly backgroundWorkThreads?: () => readonly string[];
+  readonly turnsWithOpenWork?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;
   unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
   blockedThreads?(): ReadonlySet<string>;
+  mustResume?(externalThreadId: string): boolean;
   readonly replaceForNextTurn?: (threadIds: readonly string[]) => Effect.Effect<boolean>;
   prepareCompaction?(
     externalThreadId: string,
@@ -131,9 +141,11 @@ export interface AgentClient {
     target: CommandWaitTarget,
   ): Effect.Effect<"message" | "check_output" | readonly CommandWaitResult[]>;
   stopTurnCommands?(externalThreadId: string, turnId: string): Effect.Effect<void, ProviderClientOperationError>;
+  endReplacedTurn?(externalThreadId: string, turnId: string): void;
   wakesAfterBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   waitsOnBackgroundSubagent?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   wakeAfterLostWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
+  skipLostWorkWake?(externalThreadId: string): void;
   archiveEndsWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   archiveThread?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   deleteThread?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
@@ -249,7 +261,11 @@ export class ProviderExitedBeforeStartError extends ProviderStoppedError {
 }
 
 export class ProviderModelNotOfferedError extends Error {
-  constructor(providerName: string, model: string) {
+  constructor(
+    providerName: string,
+    model: string,
+    readonly temporary = false,
+  ) {
     super(sourceText("error.provider.acpModelNotOffered", { provider: providerName, model }));
     this.name = "ProviderModelNotOfferedError";
   }
@@ -330,12 +346,19 @@ const KILLED_BY_SYSTEM = /\(signal SIGKILL\)/u;
 const ILLEGAL_INSTRUCTION = /\(signal SIGILL\)/u;
 const GROK_DEFAULT_MODEL_NOT_ALLOWED =
   /\(your default\) isn't allowed by allowed_models\b|\bNone of your models are allowed by allowed_models\b/u;
+const KIMI_GIT_BASH_MISSING =
+  /\bGit Bash was not found on this Windows host\b|\bkimi-cli on Windows requires Git for Windows\b/u;
+
+export function reportsMissingKimiGitBash(output: string): boolean {
+  return KIMI_GIT_BASH_MISSING.test(output);
+}
 
 export function knownProcessExitText(error: AgentProcessExitError, redact: (text: string) => string): string | null {
   const detailed = error.withDetail(redact).message;
   if (OPENCODE_NEWER_DATABASE.test(detailed)) return sourceText("error.provider.opencodeDatabaseNewer");
   if (CODEX_STATE_BUSY.test(detailed)) return sourceText("error.provider.codexStateBusy");
   if (GROK_DEFAULT_MODEL_NOT_ALLOWED.test(detailed)) return sourceText("error.provider.grokDefaultModelNotAllowed");
+  if (reportsMissingKimiGitBash(detailed)) return sourceText("error.provider.kimiNeedsGit");
   if (KILLED_BY_SYSTEM.test(error.message) && hasZeroRealtimeLimit())
     return sourceText("error.provider.realtimeLimitZero");
   if (reportsMissingProcessorFeature(detailed, ILLEGAL_INSTRUCTION.test(error.message)))

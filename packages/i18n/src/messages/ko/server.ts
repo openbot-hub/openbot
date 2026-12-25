@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "앱이 실행되는 위치",
+  "server.mcp.placeLocal": "이 서버의 컴퓨터",
+  "server.mcp.placeLocalHint": "로컬 주소를 사용합니다. 다른 컴퓨터는 연결할 수 없습니다.",
+  "server.mcp.placeRemote": "다른 컴퓨터 또는 클라우드",
   "server.mcp.relayHint": "요청과 응답은 OpenBot을 거칩니다. OpenBot은 이를 저장하지 않습니다.",
   "server.connection.planEnded": "{name}의 요금제가 종료되었어요",
   "server.connection.wakeFailed": "{name}을(를) 시작하지 못했어요",
@@ -509,6 +513,7 @@ export const messages = {
     "이 서버의 멤버, 역할, 에이전트 접근 권한 변경 내역이에요. 최신 항목이 먼저 보여요. 호스트는 최근 500개의 변경 내역을 보관해요.",
   "server.settings.remoteOnline": "호스트가 온라인이에요. 게시 여부는 소유자가 정해요.",
   "server.settings.remoteOffline": "호스트가 오프라인이에요. 게시 여부는 소유자가 정해요.",
+  "server.settings.thisComputerPublication": "로그인되어 있는 동안 OpenBot이 이 컴퓨터의 서버를 게시해요.",
   "server.settings.reachable": "온라인에서 접속할 수 있어요. 초대받은 사람만 로그인할 수 있어요.",
   "server.settings.notReachable": "온라인에서 접속할 수 없어요. 기존 멤버와 초대는 유지돼요.",
   "server.settings.notPublished": "온라인에서 접속할 수 없어요.",
@@ -849,6 +854,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "파일 전송",
   "server.update.reason.browserControl": "에이전트의 브라우저 제어",
   "server.update.reason.updateOperation": "다른 업데이트 단계",
+  "server.update.reason.temporarySpace": "서버의 임시 파일을 위한 여유 공간",
   "server.update.reason.initialization": "OpenBot 시작",
   "server.update.reason.openQuestion": "에이전트 질문에 대한 답변",
   "server.update.reason.other": "기타 작업",
