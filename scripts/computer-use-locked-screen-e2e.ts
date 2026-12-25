@@ -326,7 +326,9 @@ async function checkIncompleteTyping(client: LineClient): Promise<DynamicRecord[
           `find ${target}`,
           "is_on_screen",
           "call bring_to_front",
-          "two separate get_window_state calls",
+          "after the result of the first call",
+          "two new reads of the visible window, both made after this answer",
+          "A read from before you typed does not count",
           "it can then be there twice",
           "tell the user",
         ])
