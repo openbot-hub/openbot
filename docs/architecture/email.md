@@ -846,7 +846,7 @@ switch shows only while email is on. It uses `agent:admin:get-email-send` and
 (owners and admins). A change sends `email-changed`, so an open panel reads the value again when
 the agent or another client changes it.
 
-An id is a hash of the mailbox and the conversation; the router keeps up to 4000 of them in memory.
+An id is a hash of the mailbox and the conversation; the router keeps up to 100,000 of them in memory.
 After a restart the agent finds the mail again. The tools refuse a turn in an external chat (Slack,
 Telegram, Discord) and a turn that answers a message from one, because other people read that chat.
 The answers go through `redactMcpForAgent`, and the subject and text of a sent mail through
@@ -862,13 +862,13 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
 
 ## Tests
 
-- `scripts/email-agent-tools-e2e.ts` (`bun run test:email-agent-tools`) drives the agent email tools
-  and the real `AttentionRegistry` against a mail service stand-in with two mailboxes: the merged
-  paging, the quote trimming, the redaction, saved files, the moved ids, reply-all addresses, the
-  signature, the send card for a member, a refused send, draft mode, Email off, and the folders,
-  tags, rules, icons and order of `email_mailboxes` and `email_organize`, and the signatures and
-  templates of `email_templates` with a template send. It writes
-  `.openbot-build/email-agent-tools-e2e/report.json`.
+- `scripts/email-agent-tools-e2e.ts` (`bun run test:email-agent-tools`) drives the agent email
+  tools and the real `AttentionRegistry` against a mail service stand-in with two mailboxes: the
+  merged paging, the ids of a list with 4,500 conversations, the quote trimming, the redaction,
+  saved files, the moved ids, reply-all addresses, the signature, the send card for a member, a
+  refused send, draft mode, Email off, and the folders, tags, rules, icons and order of
+  `email_mailboxes` and `email_organize`, and the signatures and templates of `email_templates`
+  with a template send. It writes `.openbot-build/email-agent-tools-e2e/report.json`.
 - `scripts/email-live-smoke.ts` drives the service against a real mailbox
   (`EMAIL_SMOKE_ADDRESS`, `EMAIL_SMOKE_PASSWORD`) and writes
   `.openbot-build/email-live-smoke/report.json`. Its step `first-sync-progress` records the

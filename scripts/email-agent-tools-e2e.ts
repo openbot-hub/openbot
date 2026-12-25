@@ -1576,6 +1576,65 @@ try {
     return result.text;
   });
 
+  await step("email_read and email_update accept the first id of a list with 4,500 conversations", async () => {
+    const size = 4_500;
+    const pageSize = 50;
+    const moved: EmailMessageRef[] = [];
+    const conversation = (uid: number): EmailThreadSummary => ({
+      id: `t-large-${uid}`,
+      accountId: SUPPORT.id,
+      folderPath: "INBOX",
+      subject: `Large inbox ${uid}`,
+      from: BOB,
+      preview: "Hello.",
+      at: new Date(Date.UTC(2026, 11, 1) - uid * 60_000).toISOString(),
+      unread: false,
+      starred: false,
+      attachments: false,
+      noReply: false,
+      tagIds: [],
+      count: 1,
+      refs: [{ folderPath: "INBOX", uid }],
+    });
+    const largeInbox = new AgentEmailTools(() => ({
+      ...mail,
+      list: ({ before = 0 }) =>
+        Effect.sync(() => {
+          const count = Math.min(pageSize, size - before);
+          const threads = Array.from({ length: count }, (_, index) => conversation(before + index + 1));
+          const last = before + count;
+          return { threads, next: last < size ? last : null };
+        }),
+      thread: () => Effect.succeed({ messages: [] }),
+      apply: (change) =>
+        Effect.sync(() => {
+          const refs = "refs" in change ? change.refs : [];
+          moved.push(...refs);
+          return { ok: true, id: null, refs } as const;
+        }),
+    }));
+    const ask = (tool: string, args: unknown) => Effect.runPromise(largeInbox.handle(tool, args, context));
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = found(
+        JSON.parse(
+          textOf(await ask("email_find", { mailbox: SUPPORT.address, limit: pageSize, ...(cursor ? { cursor } : {}) })),
+        ),
+      );
+      ids.push(...page.threads.map((thread) => thread.id));
+      cursor = page.next;
+    } while (cursor);
+    assert.equal(new Set(ids).size, size);
+    const first = ids.slice(0, 1);
+    const read = await ask("email_read", { ids: first });
+    assert.ok(read.success, textOf(read));
+    const update = await ask("email_update", { ids: first, action: "move", folder: "Archive" });
+    assert.ok(update.success, textOf(update));
+    assert.deepEqual(moved, [{ folderPath: "INBOX", uid: 1 }]);
+    return { listed: ids.length };
+  });
+
   await step("no secret is in an agent answer, a sent email or a stored message", () => {
     const seen = JSON.stringify({
       answers: [...client.answers.values()],
