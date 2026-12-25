@@ -1816,6 +1816,18 @@ it: a sign-in that such a CLI kept in the Keychain is not in the file, so the ac
 sign in again. Only the usage command below gets it, and an account with no token file has no reading. On Linux the CLI still opens the sign-in page with `xdg-open` (checked in Docker with
 1.5.4). `SSH_CONNECTION` also selects the file, but then the CLI refuses a browser sign-in. A confined process also cannot write the Keychain (#2988).
 
+Before each `run_command`, the CLI writes `bin/agentapi(.bat)` in its app data folder with the path of its own
+program file, and refuses a path that contains `!`: `failed to format agentapi script: Shell Injection Detected`
+(checked with 1.5.31, 1.6.1 and 1.6.4). The CLI is in the user folder, so on Windows a user name with `!` stopped
+each command (#38880). `!` in the workspace or in `~/.gemini` does no harm. For such a path,
+`prepareAntigravityLaunchPath` (`src/backend/antigravity-launch-path.ts`) makes a hard link to the program file in
+`%ProgramData%\OpenBot-gemini-<pid>-<random>`, and the ACP clients start that link. The folder is made empty
+in the user's home folder and then moved, because a move on one volume keeps the permissions of the home folder:
+a folder made in `%ProgramData%` lets other users of the computer add files. It is a hard link and not a junction,
+because a program that starts through a junction can see the target path (it does under Wine). When the link cannot be
+made, for example with the home folder on another volume, OpenBot logs a warning and starts the normal path. The next
+process removes the folders of stopped processes.
+
 1.4 kept the token in `acp_token.json`, which 1.5 does not read. Before each start,
 `importAntigravityToken` (`src/backend/antigravity-token-import.ts`) copies the old refresh token into
 a new `antigravity-oauth-token` once, with an expired access token that the CLI refreshes, and writes
