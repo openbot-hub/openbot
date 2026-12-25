@@ -38,6 +38,8 @@ const MAX_HIDDEN_SECRET_FIELDS = 10;
 const HIDDEN_SECRET_FIELD_STATE = "hidden:submit_secret only";
 export const SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE =
   "The page is too large to list all of its elements in time, so this element list is incomplete. To use an element that is not in the list, use a css target, or read the part of the page that you need with evaluate.";
+export const SNAPSHOT_OVERLAY_KEPT_NOTE =
+  "The page has more elements than this list can hold. The list keeps the open menu, list or dialog, so some other elements are not listed. To use one of them, use a css target, or close the menu or dialog when you do not need it.";
 export const SNAPSHOT_EMPTY_PAGE_NOTE =
   "The page shows no text and no controls. It can still be drawing its content, show only pictures, or be empty on purpose. Before you decide that it failed or that a sign-in is missing, take a screenshot to see it, or wait for its text or a control with wait_for.";
 type HiddenSubtreeRule = "strict" | "drawn" | "drawn-usable";
@@ -270,6 +272,9 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
   let hasRoot = true;
   let truncated = false;
   let controlsIncomplete = false;
+  let overlayMoves = false;
+  let hasOverlayControl = false;
+  const keptRefs = new Set<string>();
   const documents: Array<{ capture: SnapshotTarget; contextId?: number }> = [];
   let frameBudget = MAX_FRAME_DOCUMENTS;
   for (const capture of captures) {
@@ -319,7 +324,7 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
               undefined,
               contextId,
               listSecretFields,
-            ).pipe(Effect.catch(() => Effect.succeed([])))
+            ).pipe(Effect.catch(() => Effect.succeed({ nodes: [], overlayMoves: false })))
           : collectActionableNodesEffect(send, capture, remainingElements, pass, deadline, contextId, listSecretFields),
         controlDeadline,
       );
@@ -327,8 +332,9 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
         controlsIncomplete = true;
         break;
       }
-      if (!overlayPass && collected.value.some((candidate) => !candidate.hiddenInput)) hasPageContent = true;
-      for (const candidate of collected.value) {
+      if (!overlayPass && collected.value.nodes.some((candidate) => !candidate.hiddenInput)) hasPageContent = true;
+      overlayMoves ||= collected.value.overlayMoves;
+      for (const candidate of collected.value.nodes) {
         const ref = `${revision}:${capture.targetId ?? "main"}:${candidate.backendNodeId}`;
         if (targets.has(ref)) continue;
         const properties = Array.isArray(candidate.ax.properties) ? candidate.ax.properties.filter(isRecord) : [];
@@ -355,6 +361,8 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
           frame: frameId ? { id: frameId, url: redactedMetadataUrl(capture.url) } : null,
         };
         elements.push(element);
+        if (candidate.kept) keptRefs.add(ref);
+        hasOverlayControl ||= candidate.kept === "overlay";
         if (!candidate.hiddenInput) pageElementCount += 1;
         targets.set(ref, {
           backendNodeId: candidate.backendNodeId,
@@ -377,6 +385,8 @@ const collectSnapshotPass = Effect.fn("Browser.collectSnapshotPass")(function* (
     truncated:
       truncated || controlsIncomplete || text.length > MAX_SNAPSHOT_TEXT || pageElementCount >= MAX_SNAPSHOT_ELEMENTS,
     controlsIncomplete,
+    overlayCut: overlayMoves && hasOverlayControl && pageElementCount >= MAX_SNAPSHOT_ELEMENTS,
+    keep: { refs: keptRefs, note: hasOverlayControl ? SNAPSHOT_OVERLAY_KEPT_NOTE : undefined },
     hasVisualSurface,
     hasFrame,
     hasRoot,
@@ -979,6 +989,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
     visibleText: string;
     rangeValue: string | null;
     hiddenInput: HiddenInputUse | null;
+    kept: "overlay" | "focus" | null;
   }> = [];
   let pageElementCount = 0;
   const batchSize = MAX_SNAPSHOT_ELEMENTS;
@@ -990,6 +1001,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
         drawnOnly ? "drawn-usable" : "strict",
         pass,
         listSecretFields && !drawnOnly,
+        limit,
       ),
       contextId,
       returnByValue: false,
@@ -999,8 +1011,9 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
   const exception = recordValue(collection.exceptionDetails);
   if (exception) return yield* browserFailure(new Error(exceptionDescription(exception)));
   const collectionId = stringValue(recordValue(collection.result)?.objectId);
-  if (!collectionId) return results;
+  if (!collectionId) return { nodes: results, overlayMoves: false };
   const objectIds: string[] = [];
+  let overlayMoves = false;
   yield* Effect.gen(function* () {
     const properties = yield* send(
       "Runtime.getProperties",
@@ -1008,6 +1021,12 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
       capture.sessionId,
     );
     const descriptors = Array.isArray(properties.result) ? properties.result.filter(isRecord) : [];
+    const listed = (name: string) =>
+      recordValue(descriptors.find((descriptor) => stringValue(descriptor.name) === name)?.value)?.value;
+    const listedIndexes = (name: string) => new Set(stringValue(listed(name)).split(",").filter(Boolean).map(Number));
+    const overlayIndexes = listedIndexes("overlayIndexes");
+    const focusedIndexes = listedIndexes("focusedIndexes");
+    overlayMoves = listed("overlayMoves") === true;
     objectIds.push(
       ...descriptors
         .filter((descriptor) => /^\d+$/.test(stringValue(descriptor.name)))
@@ -1060,9 +1079,11 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
         ),
         { concurrency: "unbounded" },
       );
-      for (const candidate of resolved) {
+      for (const [index, candidate] of resolved.entries()) {
         if (candidate === null || (!candidate.hiddenInput && pageElementCount >= limit)) continue;
-        results.push(candidate);
+        const position = offset + index;
+        const kept = overlayIndexes.has(position) ? "overlay" : focusedIndexes.has(position) ? "focus" : null;
+        results.push({ ...candidate, kept });
         if (!candidate.hiddenInput) pageElementCount += 1;
       }
       yield* browserSync(() => assertBeforeDeadline(deadline));
@@ -1080,7 +1101,7 @@ const collectActionableNodesEffect = Effect.fn("Browser.collectActionableNodes")
       }).pipe(Effect.orDie),
     ),
   );
-  return results;
+  return { nodes: results, overlayMoves };
 });
 
 function actionableNodesExpression(
@@ -1088,6 +1109,7 @@ function actionableNodesExpression(
   rule: HiddenSubtreeRule,
   pass: SnapshotPassKind,
   listSecretFields: boolean,
+  capacity: number,
 ): string {
   return `(() => {
     const roles = new Set(${JSON.stringify([...ACTIONABLE_ROLES])});
@@ -1112,26 +1134,51 @@ function actionableNodesExpression(
       return node.getClientRects().length > 0;
     };
     ${elementRules(rule === "strict")}
+    const isShown = node => node.getClientRects().length > 0 && !hides(node) && ancestorsShown(node);
     const limit = ${Math.max(0, limit)};
-    while (roots.length && scanned < ${MAX_SNAPSHOT_SCANNED_NODES} && inView.length < limit) {
-      const root = roots.shift();
-      if (!root || seenRoots.has(root)) continue;
-      seenRoots.add(root);
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, ${skipHiddenSubtrees(rule)});
-      let node;
-      while ((node = walker.nextNode()) && scanned < ${MAX_SNAPSHOT_SCANNED_NODES} && inView.length < limit) {
-        scanned++;
-        if (node.shadowRoot) roots.push(node.shadowRoot);
-        if (node.localName === 'iframe' || node.localName === 'frame') {
-          try { if (node.contentDocument) roots.push(node.contentDocument); } catch {}
-        }
-        if (!isCandidate(node)) continue;
-        if (isInView(node)) inView.push(node);
-        else if (outside.length < limit) outside.push(node);
+    const visit = (node, queue, add) => {
+      if (node.shadowRoot) queue.push(node.shadowRoot);
+      if (node.localName === 'iframe' || node.localName === 'frame') {
+        try { if (node.contentDocument) queue.push(node.contentDocument); } catch {}
       }
+      if (isCandidate(node)) add(node);
+    };
+    const walk = (queue, seen, isFull, add) => {
+      while (queue.length && scanned < ${MAX_SNAPSHOT_SCANNED_NODES} && !isFull()) {
+        const root = queue.shift();
+        if (!root || seen.has(root)) continue;
+        seen.add(root);
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, ${skipHiddenSubtrees(rule)});
+        let node;
+        while ((node = walker.nextNode()) && scanned < ${MAX_SNAPSHOT_SCANNED_NODES} && !isFull()) {
+          scanned++;
+          visit(node, queue, add);
+        }
+      }
+    };
+    const listsPage = ${pass !== "hidden-overlays"};
+    let focused = listsPage ? document.activeElement : null;
+    while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
+    const overlay = new Set();
+    const overlayOutside = new Set();
+    const addOverlayControl = node => (isInView(node) ? overlay : overlayOutside).add(node);
+    const seenInOverlays = new Set();
+    for (const root of listsPage ? (${openOverlayRootsFunction()})(focused, isShown, parentOf) : []) {
+      const queue = [root];
+      visit(root, queue, addOverlayControl);
+      walk(queue, seenInOverlays, () => overlay.size >= limit, addOverlayControl);
     }
+    const focusedControl = focused && focused !== document.body && isCandidate(focused) && isInView(focused) && isShown(focused)
+      ? [focused]
+      : [];
+    scanned = 0;
+    walk(roots, seenRoots, () => inView.length >= limit, node => {
+      if (isInView(node)) inView.push(node);
+      else if (outside.length < limit) outside.push(node);
+    });
+    const fieldRoots = new Set([...[...seenInOverlays].filter(root => root.nodeType !== 1), ...seenRoots]);
     const hiddenFileInputs = [];
-    for (const root of seenRoots) {
+    for (const root of fieldRoots) {
       for (const input of root.querySelectorAll('input[type=file]')) {
         if (hiddenFileInputs.length >= ${MAX_HIDDEN_FILE_INPUTS}) break;
         if (input.disabled || !hides(input) || !ancestorsShown(input) || outsideModal(input)) continue;
@@ -1139,14 +1186,61 @@ function actionableNodesExpression(
       }
     }
     const hiddenSecretFields = [];
-    for (const root of ${listSecretFields} ? seenRoots : []) {
+    for (const root of ${listSecretFields} ? fieldRoots : []) {
       for (const input of root.querySelectorAll('input')) {
         if (hiddenSecretFields.length >= ${MAX_HIDDEN_SECRET_FIELDS}) break;
         if (concealedSecretField(input)) hiddenSecretFields.push(input);
       }
     }
-    return [...hiddenSecretFields, ...inView, ...hiddenFileInputs, ...outside].slice(0, limit);
+    const inOrder = (...groups) => [...new Set([...hiddenSecretFields, ...groups.flat()])];
+    const cuts = (order, nodes) => {
+      const kept = new Set(order.slice(0, ${Math.max(0, capacity)}));
+      return nodes.some(node => !kept.has(node));
+    };
+    let order = inOrder(inView, hiddenFileInputs, outside);
+    const overlayControls = new Set([...overlay, ...overlayOutside]);
+    const overlayMoves = cuts(order, [...overlayControls]);
+    if (overlayMoves) order = inOrder([...overlay], inView, hiddenFileInputs, [...overlayOutside], outside);
+    if (cuts(order, focusedControl)) order = inOrder(focusedControl, order);
+    const listedNodes = order.slice(0, limit);
+    const indexesOf = nodes => listedNodes.flatMap((node, index) => nodes.has(node) ? [index] : []).join();
+    const overlayIndexes = indexesOf(overlayControls);
+    const focusedIndexes = indexesOf(new Set(focusedControl));
+    Object.assign(listedNodes, { overlayMoves, overlayIndexes, focusedIndexes });
+    return listedNodes;
   })()`;
+}
+
+function openOverlayRootsFunction(): string {
+  return `((focused, isShown, parentOf) => {
+    const popupRoles = ['menu', 'listbox', 'dialog', 'alertdialog', 'tree', 'grid'];
+    const focusRoles = ['menu', 'dialog', 'alertdialog'];
+    const roleOf = node => (node.getAttribute('role') || '').trim().split(/\\s+/)[0].toLowerCase();
+    const isPopup = (node, roles) => roles.includes(roleOf(node)) || (node.localName === 'dialog' && node.open) ||
+      node.getAttribute('aria-modal') === 'true' || node.hasAttribute('popover');
+    const opensPopup = control => roleOf(control) === 'combobox' ||
+      !['', 'false'].includes((control.getAttribute('aria-haspopup') || '').trim().toLowerCase());
+    const found = [];
+    for (let node = focused; node && node !== document.body; node = parentOf(node)) {
+      if (isPopup(node, focusRoles)) { found.push(node); break; }
+    }
+    for (const control of document.querySelectorAll('[aria-expanded="true"][aria-controls], [aria-expanded="true"][aria-owns]')) {
+      if (!opensPopup(control)) continue;
+      const ids = ((control.getAttribute('aria-controls') || '') + ' ' + (control.getAttribute('aria-owns') || '')).trim().split(/\\s+/);
+      for (const id of ids) {
+        const target = id ? control.getRootNode().getElementById?.(id) : null;
+        if (target && isPopup(target, popupRoles)) found.push(target);
+      }
+    }
+    let opened = [];
+    try { opened = [...document.querySelectorAll('dialog[open], [aria-modal="true"], :popover-open')]; } catch {
+      opened = [...document.querySelectorAll('dialog[open], [aria-modal="true"]')];
+    }
+    found.push(...opened);
+    const shown = [...new Set(found)].filter(isShown);
+    const nesting = node => shown.filter(other => other.contains(node)).length;
+    return shown.sort((left, right) => nesting(right) - nesting(left));
+  })`;
 }
 
 function redactedMetadataUrl(value: string | undefined): string {
@@ -1163,7 +1257,14 @@ function redactedMetadataUrl(value: string | undefined): string {
   }
 }
 
-export function boundSerializedSnapshot(snapshot: BrowserSnapshot): void {
+interface SnapshotKeep {
+  refs: ReadonlySet<string>;
+  note: string | undefined;
+}
+
+const KEEP_NOTHING: SnapshotKeep = { refs: new Set(), note: undefined };
+
+export function boundSerializedSnapshot(snapshot: BrowserSnapshot, keep = KEEP_NOTHING): void {
   let bytes = Buffer.byteLength(JSON.stringify(snapshot));
   while (bytes > MAX_SERIALIZED_SNAPSHOT_BYTES) {
     if (snapshot.text.length > 0) {
@@ -1171,8 +1272,12 @@ export function boundSerializedSnapshot(snapshot: BrowserSnapshot): void {
       const excess = bytes - MAX_SERIALIZED_SNAPSHOT_BYTES;
       snapshot.text = snapshot.text.slice(0, Math.max(0, snapshot.text.length - Math.max(1, excess)));
     } else if (snapshot.elements.length > 0) {
-      snapshot.elements.pop();
+      snapshot.elements.splice(
+        snapshot.elements.findLastIndex((element) => !keep.refs.has(element.ref)),
+        1,
+      );
       snapshot.truncated = true;
+      if (keep.note) snapshot.elementsNote ??= keep.note;
     } else if (snapshot.diagnostics.length > 0) snapshot.diagnostics.shift();
     else if (snapshot.actions.length > 0) snapshot.actions.shift();
     else throw new Error("Browser snapshot exceeds its serialized size limit.");
@@ -1282,12 +1387,12 @@ export class CardValueScrub {
     return this.active && this.text(value) !== value;
   }
 
-  snapshot(snapshot: BrowserSnapshot): BrowserSnapshot {
+  snapshot(snapshot: BrowserSnapshot, keep = KEEP_NOTHING): BrowserSnapshot {
     if (!this.active) return snapshot;
     const scrubbed: BrowserSnapshot = JSON.parse(JSON.stringify(snapshot), (_key, value: unknown) =>
       typeof value === "string" ? this.text(value) : value,
     );
-    boundSerializedSnapshot(scrubbed);
+    boundSerializedSnapshot(scrubbed, keep);
     return scrubbed;
   }
 }

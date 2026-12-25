@@ -2329,6 +2329,51 @@ async function main(): Promise<void> {
     }
     if (!boundedSnapshot.truncated) throw new Error("V2 snapshot did not report its element cap.");
     await boundedContents.executeJavaScript(
+      `document.body.replaceChildren(...['First', 'Second', 'Third'].map(textContent => Object.assign(document.createElement('button'), { textContent })), Object.assign(document.createElement('div'), { role: 'dialog', ariaModal: 'true', innerHTML: '<button>Dialog action</button>' })); document.querySelectorAll('button')[2].focus(); true`,
+      true,
+    );
+    const pageOrder = (await runCauseEffect(browser.snapshot(boundedTab.id))).elements.map((element) => element.name);
+    if (pageOrder.join() !== "First,Second,Third,Dialog action") {
+      throw new Error(`V2 snapshot changed the page order of a list that holds every control: ${pageOrder.join()}`);
+    }
+    await boundedContents.executeJavaScript(
+      `document.body.replaceChildren(...Array.from({ length: 90 }, (_, index) => Object.assign(document.createElement('textarea'), { ariaLabel: 'Long ' + index, value: 'x'.repeat(2_000) })), Object.assign(document.createElement('div'), { role: 'dialog', ariaModal: 'true', innerHTML: '<button>Dialog action</button>' })); true`,
+      true,
+    );
+    const largeSnapshot = await runCauseEffect(browser.snapshot(boundedTab.id));
+    if (
+      largeSnapshot.elements.length >= 91 ||
+      largeSnapshot.elements[0]?.name !== "Long 0" ||
+      largeSnapshot.elements.at(-1)?.name !== "Dialog action" ||
+      !largeSnapshot.elementsNote
+    ) {
+      throw new Error("V2 snapshot size limit cut the open dialog.");
+    }
+    for (const shadowHost of [false, true]) {
+      await boundedContents.executeJavaScript(
+        `{
+          const button = textContent => Object.assign(document.createElement('button'), { textContent });
+          const dialog = Object.assign(document.createElement('div'), { id: 'late-overlay', role: 'dialog', ariaModal: 'true', style: 'position:fixed;top:0;left:0' });
+          (${shadowHost} ? dialog.attachShadow({ mode: 'open' }) : dialog).append(button('Late overlay action'));
+          document.body.replaceChildren(...Array.from({ length: 250 }, (_, index) => button('Behind ' + index)), dialog);
+        } true`,
+        true,
+      );
+      const overlaySnapshot = await runCauseEffect(browser.snapshot(boundedTab.id));
+      const [firstElement, secondElement] = overlaySnapshot.elements;
+      if (firstElement?.name !== "Late overlay action" || secondElement?.name !== "Behind 0") {
+        throw new Error(`V2 snapshot did not list an open overlay first (shadow host: ${shadowHost}).`);
+      }
+      if (overlaySnapshot.elements.length !== 200 || !overlaySnapshot.elementsNote) {
+        throw new Error("V2 snapshot did not note the page controls that an open overlay pushed out.");
+      }
+      await boundedContents.executeJavaScript("document.getElementById('late-overlay').remove(); true", true);
+      const closedOverlaySnapshot = await runCauseEffect(browser.snapshot(boundedTab.id));
+      if (closedOverlaySnapshot.elements[0]?.name !== "Behind 0" || closedOverlaySnapshot.elementsNote) {
+        throw new Error("V2 snapshot kept its overlay order after the overlay closed.");
+      }
+    }
+    await boundedContents.executeJavaScript(
       "document.body.replaceChildren(...Array.from({ length: 400 }, (_, index) => Object.assign(document.createElement('p'), { textContent: 'Background ' + index + ' ' + 'filler '.repeat(20) })), Object.assign(document.createElement('div'), { role: 'dialog', textContent: 'Dialog sentinel', style: 'position:fixed;top:0;left:0' })); true",
       true,
     );

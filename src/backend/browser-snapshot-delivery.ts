@@ -1,4 +1,5 @@
 import type { BrowserElement, BrowserSnapshot } from "@openbot/contracts/ipc";
+import { SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE } from "./browser-cdp-snapshot";
 
 const TEXT_CONTEXT_WORDS = 6;
 const MAX_TEXT_EDITS = 600;
@@ -128,7 +129,10 @@ export function deliverSnapshot(
   isCurrentReference: (ref: string) => boolean,
 ): { payload: DeliveredSnapshotPayload; delivered: DeliveredSnapshot } {
   const full = fullSnapshotPayload(snapshot);
-  const base = snapshot.elementsNote === undefined ? baseFor(snapshot, previous, reader, referenceFloor) : null;
+  const base =
+    snapshot.elementsNote === SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE
+      ? null
+      : baseFor(snapshot, previous, reader, referenceFloor);
   if (!base) return { payload: full, delivered: deliveredState(snapshot, reader, full.elements) };
   const added: string[] = [];
   const changed: string[] = [];
