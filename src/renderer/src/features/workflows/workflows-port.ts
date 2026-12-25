@@ -1,17 +1,20 @@
 import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentAccessLevels,
+  type AgentEvent,
   type AgentTaskInput,
   type ConversationSnapshot,
   type DraftAttachment,
   type EmailOverview,
   type EmailSettings,
+  isWorkflowBuilderAgentId,
   MESSAGING_LIMITS,
   type OpenBotDesktopApi,
   type ServerSummary,
   STORAGE_CAPABILITY,
   type StorageUsage,
   type StoredFileRow,
+  telegramChatIsDirect,
   WORKFLOW_ASSET_TYPES,
   WORKFLOW_PICTURE_TYPES,
   type WorkflowFileMediaKind,
@@ -41,6 +44,7 @@ import { WORKFLOWS_MEDIA_TRANSPARENT_CAPABILITY } from "@openbot/contracts/team-
 import { WORKFLOWS_PAUSE_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-pause-v1";
 import { WORKFLOWS_PORTABLE_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-portable-v1";
 import { WORKFLOWS_STEP_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-step-settings-v1";
+import { WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-telegram-direct-v1";
 import type {
   WorkflowChannel,
   WorkflowDiscordServer,
@@ -66,10 +70,23 @@ type BoundWorkflowsApi = {
   ) => ReturnType<WorkflowsApi[Name]>;
 } & { [Name in NoInputMethod]: () => ReturnType<WorkflowsApi[Name]> };
 
+export type WorkflowBuilderEvent = TaskEvent | Extract<AgentEvent, { type: "error" }>;
+
+export function isWorkflowBuilderEvent(event: {
+  type: string;
+  code?: unknown;
+  agentId?: string | null;
+}): event is WorkflowBuilderEvent {
+  return (
+    isTaskEvent(event) ||
+    (event.type === "error" && event.code === "delivery_start_failed" && isWorkflowBuilderAgentId(event.agentId))
+  );
+}
+
 interface WorkflowBuilderPort {
   read(input: AgentTaskInput): Promise<ConversationSnapshot>;
   stop(input: AgentTaskInput): Promise<void>;
-  onEvent(apply: (event: TaskEvent) => void, reload: () => void): () => void;
+  onEvent(apply: (event: WorkflowBuilderEvent) => void, reload: () => void): () => void;
   importFiles(files: readonly File[]): Promise<DraftAttachment[]>;
   discardFile(attachmentId: string): Promise<void>;
 }
@@ -95,6 +112,7 @@ export interface WorkflowHost {
   mediaSizeSupported(): boolean;
   agentFilesSupported(): boolean;
   answersSupported(): boolean;
+  telegramDirectSupported(): boolean;
   stepSettingsSupported(): boolean;
   pauseSupported(): boolean;
   concurrencySupported(): boolean;
@@ -112,7 +130,6 @@ export interface WorkflowHost {
   mediaUrl(attachmentId: string, kind: WorkflowFileMediaKind): string | null | undefined;
   mediaPreviewUrl(attachmentId: string): string | null | undefined;
   githubConnector: GitHubConnectorPort;
-  hostName(): string | undefined;
   remote(): boolean;
   openUrl(url: string): Promise<void>;
 }
@@ -280,7 +297,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       stop: (input) => window.openbot.agent.stopTask(input, serverId),
       onEvent(apply, reload) {
         const unsubscribe = window.openbot.agent.onScopedEvent((scoped) => {
-          if (scoped.serverId === serverId && isTaskEvent(scoped.event)) apply(scoped.event);
+          if (scoped.serverId === serverId && isWorkflowBuilderEvent(scoped.event)) apply(scoped.event);
         });
         let online = true;
         const reconnect = window.openbot.servers.onEvent((servers) => {
@@ -392,7 +409,11 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       if (!chatsSupported()) return [];
       return (await options())
         .filter((option) => option.platform === "telegram")
-        .map((option) => ({ connectionId: option.connectionId, name: option.connectionName }));
+        .map((option) => ({
+          connectionId: option.connectionId,
+          name: option.connectionName,
+          direct: telegramChatIsDirect(option.places),
+        }));
     },
     async slackWorkspaces() {
       if (!chatsSupported()) return [];
@@ -446,6 +467,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     mediaSizeSupported,
     agentFilesSupported,
     answersSupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_ANSWERS_CAPABILITY),
+    telegramDirectSupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_TELEGRAM_DIRECT_CAPABILITY),
     stepSettingsSupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_STEP_SETTINGS_CAPABILITY),
     pauseSupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_PAUSE_CAPABILITY),
     concurrencySupported: () => local() || serverSupportsCapability(server(), WORKFLOWS_CONCURRENCY_CAPABILITY),
@@ -455,7 +477,6 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     get githubConnector() {
       return local() ? githubConnectorPort() : hostGitHub;
     },
-    hostName: () => (local() ? undefined : server()?.name),
     remote: () => !local(),
     openUrl: (url) => window.openbot.openUrl(url),
   };

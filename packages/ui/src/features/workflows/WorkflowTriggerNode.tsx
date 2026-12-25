@@ -1,6 +1,7 @@
 import type { WorkflowWebhookSecret } from "@openbot/contracts/ipc";
 import {
   type RoutineScheduleDraft,
+  routineDraftProblemCode,
   routineScheduleFromDraft,
   routineScheduleToDraft,
 } from "@openbot/team-client/routine-schedule-draft";
@@ -51,17 +52,21 @@ export function TriggerNode(props: {
     board.setFields(props.id, { trigger: value, ...defaults });
   };
   const offered = (type: TriggerType) => type === trigger() || triggerOffered(type, board.features()?.triggers);
-  const [edited, setEdited] = createSignal<RoutineScheduleDraft>();
+  const [edited, setEdited] = createSignal<{ draft: RoutineScheduleDraft; saved: string }>();
+  const savedSchedule = () => board.schedule(props.id) ?? newTriggerSchedule();
   const schedule = () => {
-    const saved = board.schedule(props.id) ?? newTriggerSchedule();
+    const saved = savedSchedule();
     const draft = edited();
-    return draft && stableJson(routineScheduleFromDraft(draft)) === stableJson(saved)
-      ? draft
-      : routineScheduleToDraft(saved);
+    return draft && draft.saved === stableJson(saved) ? draft.draft : routineScheduleToDraft(saved);
   };
   const changeSchedule = (draft: RoutineScheduleDraft) => {
-    setEdited(draft);
-    board.setSchedule(props.id, routineScheduleFromDraft(draft));
+    if (routineDraftProblemCode(draft)) {
+      setEdited({ draft, saved: stableJson(untrack(savedSchedule)) });
+      return;
+    }
+    const next = routineScheduleFromDraft(draft);
+    setEdited({ draft, saved: stableJson(next) });
+    board.setSchedule(props.id, next);
   };
   const [secret, setSecret] = createSignal<WorkflowWebhookSecret | null>(null);
   const [creating, setCreating] = createSignal(false);
@@ -84,7 +89,10 @@ export function TriggerNode(props: {
     return trigger() === "manual" ? t("workflow.trigger.runWorkflow") : t("workflow.trigger.runNow");
   };
   const start = () => {
-    if (isGitHub()) return board.github()?.runLastEvent(props.id);
+    if (isGitHub()) {
+      board.showLatestRun();
+      return board.github()?.runLastEvent(props.id);
+    }
     return board.runFrom ? board.runFrom(props.id) : run.start();
   };
   const nextRun = () => {
@@ -148,6 +156,7 @@ export function TriggerNode(props: {
             <RoutineSchedulePicker
               schedule={schedule()}
               density="card"
+              timeZone={knownTimeZone(board.field(props.id, "timezone"))}
               disabled={locked()}
               onChange={changeSchedule}
               onEditEnd={board.endScheduleEdit}
