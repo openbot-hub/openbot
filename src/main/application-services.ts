@@ -315,6 +315,7 @@ import { createCrmPreferenceStore, crmSettingsStore } from "./crm-preference-sto
 import { CuaDriverActionTap } from "./cua-driver-action-tap";
 import { isSupportedCuaDriverTarget, resolveCuaDriver } from "./cua-driver-artifact";
 import { CuaDriverDaemonClient } from "./cua-driver-daemon-client";
+import { openFoldersInFinder } from "./cua-driver-finder-folders";
 import {
   CuaDriverRuntime,
   cuaDriverCommandAlias,
@@ -2693,6 +2694,7 @@ export async function createApplicationServices({
       computerUseForegroundInput,
       process.platform,
       process.platform === "win32" ? screenLocked : undefined,
+      process.platform === "darwin" ? openFoldersInFinder : null,
     ),
     executable: await Effect.runPromise(resolveCuaDriverExecutable()),
     resolveExecutable: resolveCuaDriverExecutable,

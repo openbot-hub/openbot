@@ -747,6 +747,16 @@ answer stays an error with the driver text, and gets `code: "effect_unconfirmed"
 the result before you press again. Other errors and tools go to the agent as they are. When a pinned
 driver reports an unconfirmed press itself, the rewrite can go.
 
+On macOS, the driver opens a Finder folder on the AppKit main queue. With `--no-overlay` its main
+thread never runs that queue, so `launch_app` for Finder with a folder in `urls` always fails after 5 s
+(#6165, trycua/cua#7613, drivers 0.34.0 to 0.86.0). So the tap holds such a call, opens the folders with
+`/usr/bin/open -g -b com.apple.finder` and sends the call to the driver without `urls`
+(`src/main/cua-driver-finder-folders.ts`). `-g` keeps Finder in the background, as `launch_app` does. The
+driver then answers with the Finder pid and windows. The call goes to the driver unchanged when a
+target is not a folder, is an app bundle, or `open` fails. A launch inside `run_script` runs in the driver,
+so the tap cannot repair it. When a pinned driver runs its main queue with `--no-overlay`, the repair can
+go.
+
 On macOS, the driver sends no press and no `set_value` to a control that reports `AXEnabled=false`, and
 answers `element_disabled`. Some apps report this for controls that work: the Input slot of Logic Pro
 does, and a press opens its menu (#39154). A button that is really disabled also lists `AXPress`, so no

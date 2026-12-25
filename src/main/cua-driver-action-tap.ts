@@ -27,6 +27,12 @@ import {
   snapshotKey,
   type WindowReadScope,
 } from "./cua-driver-element-cursor";
+import {
+  type FinderFolderLaunch,
+  finderFolderLaunch,
+  launchAfterOpeningFolders,
+  type OpenFinderFolders,
+} from "./cua-driver-finder-folders";
 import { takesWindowPicture, withoutLockedScreenPicture, writesPictureInScript } from "./cua-driver-locked-screen";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
 
@@ -986,6 +992,7 @@ export class CuaDriverActionTap {
   #elementReading = false;
   readonly #appReads = new CuaDriverDaemonClient(() => this.#upstream, APP_READ_SESSION_ID);
   readonly #checksLaunches: boolean;
+  readonly #openFinderFolders: OpenFinderFolders | null;
   readonly #limitsRecoveryReads: boolean;
 
   constructor(
@@ -995,12 +1002,14 @@ export class CuaDriverActionTap {
     foregroundInput = false,
     platform: NodeJS.Platform = process.platform,
     screenLocked: () => boolean = () => false,
+    openFinderFolders: OpenFinderFolders | null = null,
   ) {
     this.#now = now;
     this.#logger = logger;
     this.#compact = compact;
     this.#foregroundInput = foregroundInput;
     this.#checksLaunches = platform === "win32";
+    this.#openFinderFolders = openFinderFolders;
     this.#limitsRecoveryReads = platform === "win32";
     this.#screenLocked = screenLocked;
   }
@@ -1521,13 +1530,15 @@ export class CuaDriverActionTap {
           daemon.write(`${piece.text}\n`);
           answers.expect(null);
         } else {
-          const launch = checkedLaunch || isStopped(agent) ? null : this.#launchToCheck(piece.text);
-          if (launch) {
+          const correctedLaunch = checkedLaunch || isStopped(agent) ? null : this.#correctedLaunch(piece.text);
+          if (correctedLaunch) {
             launchHeld = true;
-            this.#checkLaunch(launch, (line) => {
-              checkedLaunch = { line };
-              resumeAfterLaunch();
-            });
+            Effect.runFork(
+              Effect.map(correctedLaunch, (line) => {
+                checkedLaunch = { line };
+                resumeAfterLaunch();
+              }),
+            );
             return;
           }
           const launchLine = isStopped(agent) ? null : (checkedLaunch?.line ?? null);
@@ -1725,21 +1736,33 @@ export class CuaDriverActionTap {
     };
   }
 
-  #launchToCheck(line: string): ExecutableLaunch | null {
-    return this.#checksLaunches ? executableLaunch(line) : null;
+  #correctedLaunch(line: string): Effect.Effect<string | null> | null {
+    const executable = this.#checksLaunches ? executableLaunch(line) : null;
+    if (executable) return this.#launchOfExecutable(executable);
+    const openFolders = this.#openFinderFolders;
+    const folders = openFolders ? finderFolderLaunch(line) : null;
+    return openFolders && folders ? this.#launchWithOpenFolders(folders, openFolders) : null;
   }
 
-  #checkLaunch(launch: ExecutableLaunch, checked: (line: string | null) => void): void {
-    Effect.runFork(
-      this.#appReads.call("list_apps", {}, APP_READ_TIMEOUT_MS).pipe(
-        Effect.match({
-          onFailure: (failure) => {
-            this.#logger.debug("Computer Use tap did not read the apps", { error: toLogValue(failure.cause) });
-            return null;
-          },
-          onSuccess: (answer) => (answer.ok ? launchOfRequestedExecutable(launch, answer.result) : null),
+  #launchOfExecutable(launch: ExecutableLaunch): Effect.Effect<string | null> {
+    return this.#appReads.call("list_apps", {}, APP_READ_TIMEOUT_MS).pipe(
+      Effect.match({
+        onFailure: (failure) => {
+          this.#logger.debug("Computer Use tap did not read the apps", { error: toLogValue(failure.cause) });
+          return null;
+        },
+        onSuccess: (answer) => (answer.ok ? launchOfRequestedExecutable(launch, answer.result) : null),
+      }),
+    );
+  }
+
+  #launchWithOpenFolders(launch: FinderFolderLaunch, open: OpenFinderFolders): Effect.Effect<string | null> {
+    return launchAfterOpeningFolders(launch, open).pipe(
+      Effect.catch((failure) =>
+        Effect.sync(() => {
+          this.#logger.debug("Computer Use tap did not open a Finder folder", { error: toLogValue(failure.cause) });
+          return null;
         }),
-        Effect.map(checked),
       ),
     );
   }
