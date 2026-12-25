@@ -744,6 +744,7 @@ export function TasksView(props: TasksViewProps) {
         draft.took = null;
         draft.agentId = "";
       });
+      setPastePreviews([]);
       listRequests.clear();
       readRequests.clear();
       untrack(() => loadLists(props.agents.map((agent) => agent.id)));
