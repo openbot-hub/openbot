@@ -303,6 +303,8 @@ export const messages = {
     "Le point de terminaison « {provider} » a besoin d’une clé d’API. Ajoutez la clé dans Réglages du serveur → Fournisseurs, puis réessayez.",
   "error.provider.customEndpointEffortRefused":
     "Le point de terminaison « {provider} » a refusé l’effort de raisonnement de ce modèle. Dans Réglages du serveur → Fournisseurs, modifiez « {provider} ». Sous Effort, gardez seulement les niveaux que ce modèle accepte, ou choisissez Sans raisonnement. Puis réessayez.",
+  "error.provider.customEndpointEffortNeeded":
+    "Ce modèle a besoin de l’un de ces efforts de raisonnement : {levels}. Dans Réglages du serveur → Fournisseurs, modifiez « {provider} ». Sous Effort, choisissez seulement ces niveaux. Puis réessayez.",
   "error.provider.customEndpointNotFound":
     "OpenBot ne trouve pas {host}, l’adresse du point de terminaison « {provider} ». Vérifiez son URL de base dans Réglages du serveur → Fournisseurs. Si l’adresse est correcte, vérifiez la connexion réseau de l’ordinateur qui exécute OpenBot. Puis réessayez.\n{detail}",
   "error.provider.customEndpointRefused":

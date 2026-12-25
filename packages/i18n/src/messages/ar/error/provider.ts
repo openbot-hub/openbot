@@ -266,6 +266,8 @@ export const messages = {
     "تحتاج نقطة النهاية «{provider}» إلى مفتاح API. أضف المفتاح في إعدادات الخادم ← المزوّدون، ثم أعد المحاولة.",
   "error.provider.customEndpointEffortRefused":
     "رفضت نقطة النهاية «{provider}» جهد التفكير لهذا النموذج. في إعدادات الخادم ← المزوّدون، عدّل «{provider}». في جهد التفكير، أبقِ فقط المستويات التي يقبلها هذا النموذج، أو اختر بدون تفكير. ثم أعد المحاولة.",
+  "error.provider.customEndpointEffortNeeded":
+    "يحتاج هذا النموذج إلى أحد مستويات جهد التفكير هذه: {levels}. في إعدادات الخادم ← المزوّدون، عدّل «{provider}». في جهد التفكير، اختر هذه المستويات فقط. ثم أعد المحاولة.",
   "error.provider.customEndpointNotFound":
     "لا يجد OpenBot العنوان {host} الخاص بنقطة النهاية «{provider}». تحقق من URL الأساسي في إعدادات الخادم ← المزوّدون. إذا كان العنوان صحيحًا، فتحقق من اتصال الشبكة في الكمبيوتر الذي يشغّل OpenBot. ثم أعد المحاولة.\n{detail}",
   "error.provider.customEndpointRefused":
