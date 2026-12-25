@@ -1,5 +1,5 @@
 ### Fixed
 
 - When you send a message to an agent at its usage limit and the agent starts to work on it, the
-  sidebar and the agent dock now show "Working", not "Waits for limit". The agent also leaves
-  "Needs you" while it works. If the turn stops at the limit again, "Waits for limit" comes back.
+  sidebar, the agent dock and "Waiting for replies" now show that it works, not "Waits for limit".
+  If the turn stops at the limit again, "Waits for limit" comes back.

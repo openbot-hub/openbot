@@ -16,6 +16,7 @@ export interface SidebarAgentStatesInput {
   agentIds: readonly string[];
   activeTurns: Record<string, string | null>;
   queues: Record<string, QueueSnapshot>;
+  workingAgentIds?: ReadonlySet<string>;
   unreadReplies: Record<string, number>;
   unreadThreadReplies?: Record<string, number>;
   recentReplies: Record<string, boolean>;
@@ -30,16 +31,19 @@ export function isAgentWorking(
   agentId: string,
   activeTurns: Record<string, string | null>,
   queues: Record<string, QueueSnapshot>,
+  workingAgentIds?: ReadonlySet<string>,
 ): boolean {
-  return runsTurn(agentId, activeTurns, queues) || queueHoldWorker(queues[agentId]?.hold) === agentId;
+  return runsTurn(agentId, activeTurns, queues, workingAgentIds) || queueHoldWorker(queues[agentId]?.hold) === agentId;
 }
 
 function runsTurn(
   agentId: string,
   activeTurns: Record<string, string | null>,
   queues: Record<string, QueueSnapshot>,
+  workingAgentIds?: ReadonlySet<string>,
 ): boolean {
   return (
+    workingAgentIds?.has(agentId) === true ||
     Boolean(activeTurns[agentId]) ||
     Boolean(
       queues[agentId]?.deliveries.some((delivery) => delivery.status === "starting" || delivery.status === "running"),
@@ -51,10 +55,11 @@ export function computeSidebarAgentStates(input: SidebarAgentStatesInput): Recor
   const states: Record<string, SidebarAgentState> = {};
   for (const agentId of input.agentIds) {
     const marked =
-      sidebarAgentWait(agentId, input, runsTurn(agentId, input.activeTurns, input.queues)) ??
+      sidebarAgentWait(agentId, input, runsTurn(agentId, input.activeTurns, input.queues, input.workingAgentIds)) ??
       routineBadge(agentId, input);
     if (marked) states[agentId] = marked;
-    else if (isAgentWorking(agentId, input.activeTurns, input.queues)) states[agentId] = { kind: "working" };
+    else if (isAgentWorking(agentId, input.activeTurns, input.queues, input.workingAgentIds))
+      states[agentId] = { kind: "working" };
     else if (input.mutedAgentIds?.has(agentId)) continue;
     else {
       const own = input.unreadReplies[agentId] ?? 0;
@@ -83,12 +88,16 @@ function sidebarAgentWait(
 export function sidebarAgentWaits(
   input: Pick<
     SidebarAgentStatesInput,
-    "agentIds" | "activeTurns" | "queues" | "pendingPrompts" | "pendingApprovals" | "usageLimits"
+    "agentIds" | "activeTurns" | "queues" | "workingAgentIds" | "pendingPrompts" | "pendingApprovals" | "usageLimits"
   >,
 ): Record<string, SidebarAgentWait> {
   const waits: Record<string, SidebarAgentWait> = {};
   for (const agentId of input.agentIds) {
-    const wait = sidebarAgentWait(agentId, input, runsTurn(agentId, input.activeTurns, input.queues));
+    const wait = sidebarAgentWait(
+      agentId,
+      input,
+      runsTurn(agentId, input.activeTurns, input.queues, input.workingAgentIds),
+    );
     if (wait) waits[agentId] = wait;
   }
   return waits;
