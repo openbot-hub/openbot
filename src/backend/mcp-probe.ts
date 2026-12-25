@@ -942,6 +942,7 @@ export const isSilentMcpServer = Effect.fn("McpProbe.isSilentServer")(function* 
   const listed = yield* Effect.result(connectAndCountEffect(server, timeoutMs, null, () => {}));
   if (Result.isSuccess(listed)) return false;
   const { cause } = listed.failure;
+  if (server.config.id === GITHUB_CONNECTOR_MCP_SERVER_ID && isGitHubToolServerUnreachable(cause)) return true;
   return cause instanceof McpTimeout || CONNECT_TIMEOUT_CODES.has(networkFailureCode(cause) ?? "");
 });
 

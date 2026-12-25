@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { McpServerConfig } from "@openbot/contracts/ipc";
+import { GITHUB_CONNECTOR_MCP_SERVER_ID, type McpServerConfig } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { isCauseCode } from "@openbot/telemetry";
 import { visibleDynamicTools } from "../src/backend/agent/tool-catalog";
@@ -12,6 +12,7 @@ import { FAILOVER_CAUSES } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { GITHUB_TOOL_SERVER_NETWORK_FAILURE } from "../src/backend/mcp-probe";
 import type { McpServerDrop } from "../src/backend/mcp-provider-shapes";
 import { type AppServerRequest, getRecord, getString } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
@@ -686,6 +687,11 @@ try {
       request.resume();
       response.writeHead(401).end();
     });
+    const unreachableGitHub = createServer((request, response) => {
+      request.resume();
+      response.writeHead(502, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: GITHUB_TOOL_SERVER_NETWORK_FAILURE }));
+    });
     const addressOf = async (server: ReturnType<typeof createServer>) => {
       await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
       const address = server.address();
@@ -701,6 +707,7 @@ try {
       const servers = [
         httpServer("silent", "silent", await addressOf(silentServer)),
         httpServer("signed-out", "signed-out", await addressOf(signedOutServer)),
+        httpServer(GITHUB_CONNECTOR_MCP_SERVER_ID, "github", await addressOf(unreachableGitHub)),
       ];
       const drops: McpServerDrop[] = [];
       const client = requireProviderDriver("antigravity").createClient(
@@ -727,7 +734,7 @@ try {
       report.silent = { ...report.silent, [name]: { requests, drops } };
       return { requests, drops, prompts: requests.filter((entry) => entry.method === "session/prompt") };
     } finally {
-      for (const server of [silentServer, signedOutServer]) {
+      for (const server of [silentServer, signedOutServer, unreachableGitHub]) {
         server.closeAllConnections();
         server.close();
       }
@@ -807,19 +814,17 @@ try {
   assert.notEqual(silentResumes[0]?.pid, leftOut.prompts[0]?.pid, "The chat opens again in a new process.");
   assert.deepEqual(
     [leftOut.requests[0]?.names, silentResumes[0]?.names],
-    [["silent", "signed-out"], ["signed-out"]],
-    "Only the server that never answers is left out, not the signed-out server.",
+    [["silent", "signed-out", "github"], ["signed-out"]],
+    "The servers that cannot be reached are left out, not the signed-out server.",
   );
   assert.deepEqual(
     leftOut.drops,
-    [
-      {
-        name: "silent",
-        reason: "failed_in_provider",
-        detail: sourceText("error.backend.mcpServerTimedOutInProvider", { provider: "Gemini", name: "silent" }),
-      },
-    ],
-    "The report names only the server that did not answer.",
+    ["silent", "github"].map((name) => ({
+      name,
+      reason: "failed_in_provider",
+      detail: sourceText("error.backend.mcpServerTimedOutInProvider", { provider: "Gemini", name }),
+    })),
+    "The report names only the servers that cannot be reached.",
   );
   assert.equal(
     new Set(working.prompts.map((entry) => entry.pid)).size,
