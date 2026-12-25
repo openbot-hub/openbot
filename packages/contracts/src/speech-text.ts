@@ -1,5 +1,5 @@
 const SENTENCE_END = /[.!?…。！？]$/u;
-const DOTTED_TOKEN_REST = /^(?:\p{N}|[A-Za-z]|\p{L}\p{M}*\.)/u;
+const DOTTED_TOKEN_REST = /^[*_~`[]*(?:\p{N}|[A-Za-z]|\p{L}\p{M}*[*_~`\]]*\.|\.?$)/u;
 
 export function speechTextFromMarkdown(markdown: string): string {
   const lines = markdown
