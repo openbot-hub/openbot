@@ -27,6 +27,7 @@ const WAIT_MS = 5_000;
 const AGENTS = new Set(["agent-research"]);
 const TITLE_ANSWER = "A red bicycle at dawn";
 const DEFAULT_MODEL = "model-default";
+const LOOP_RULE = "The title needs one more pass.";
 const CALLER = "agent-builder";
 const REQUESTER_TIMEZONE = "Europe/Warsaw";
 
@@ -160,6 +161,7 @@ async function layoutProblems(label: string, workflowId: string) {
 }
 
 let calls = 0;
+let loopChecks = 0;
 
 async function call(
   label: string,
@@ -208,7 +210,9 @@ try {
       generateText: (request) =>
         request.prompt.includes("Write a title")
           ? Effect.succeed(TITLE_ANSWER)
-          : Effect.fail({ message: "Only the title step runs a model in this test." }),
+          : request.prompt.includes(LOOP_RULE)
+            ? Effect.sync(() => (loopChecks++ === 0 ? "yes" : "no"))
+            : Effect.fail({ message: "Only the title step runs a model in this test." }),
       chooseTextModel: ({ provider, model, effort }) =>
         Effect.succeed({ provider: provider ?? "codex", model: model ?? DEFAULT_MODEL, effort: effort ?? "medium" }),
       generateMedia: () => Effect.fail({ message: "No media step makes a file in this test." }),
@@ -1206,6 +1210,57 @@ try {
       retriedClip.settings.duration !== 7 &&
       firstClip?.label === "Clip A",
     clipSteps,
+  );
+  const longerClip = await call("clip-duration", "edit_workflow", {
+    workflowId: clip.workflowId,
+    ops: [{ op: "update", node: clipNodeId, fields: { stepName: "Clip C", prompt: "A red bicycle.", duration: 10 } }],
+  });
+  check("edit_workflow changes only the name and duration that the run started with", longerClip.ok, longerClip.value);
+  assert.ok(retriedClip);
+  await runCauseEffect(workflows.retryStep({ stepId: retriedClip.stepId, requestId: "clip-retry-duration" }));
+  const longerSteps = await endedSteps(3, clipRunId, clipStep);
+  const retriedLonger = longerSteps.find(
+    (step) => step.stepId !== failedClip.stepId && step.stepId !== retriedClip.stepId,
+  );
+  check(
+    "a retry of a video step with only a new duration has the new name",
+    retriedLonger?.label === "Clip C" && retriedLonger.settings?.duration === 10,
+    longerSteps,
+  );
+  const loopWorkflow = await call("loop-create", "edit_workflow", {
+    title: "Title loop",
+    ops: [
+      { op: "add", ref: "topic", kind: "prompt", fields: { text: "A bicycle." } },
+      {
+        op: "add",
+        ref: "title",
+        kind: "llm",
+        from: "topic",
+        fields: { stepName: "Pass name", prompt: "Write a title for it." },
+      },
+      { op: "add", ref: "again", kind: "condition", from: "title", fields: { rule: LOOP_RULE } },
+      { op: "connect", from: "again", to: "title", branch: "yes" },
+    ],
+  });
+  check("edit_workflow makes a workflow with a loop", loopWorkflow.ok, loopWorkflow.value);
+  const loop = created.parse(loopWorkflow.value);
+  const loopNodeId = loop.ids.title;
+  assert.ok(loopNodeId);
+  const loopStep = { workflowId: loop.workflowId, nodeId: loopNodeId };
+  const loopRunId = runStarted.parse(
+    (await call("loop-run", "run_workflow", { workflowId: loop.workflowId })).value,
+  ).runId;
+  await endedSteps(2, loopRunId, loopStep);
+  const renamedLoop = await call("loop-edit", "edit_workflow", {
+    workflowId: loop.workflowId,
+    ops: [{ op: "update", node: loopNodeId, fields: { stepName: "Later name", model: DEFAULT_MODEL } }],
+  });
+  check("edit_workflow renames the looped step and pins its model", renamedLoop.ok, renamedLoop.value);
+  const passes = await draftSteps("loop-read", loopRunId, loopStep);
+  check(
+    "each pass of a loop keeps the step name that it ran with",
+    passes.length === 2 && passes.every((step) => step.status === "done" && step.label === "Pass name"),
+    passes,
   );
 
   report.passed = true;

@@ -845,28 +845,46 @@ type NodeMap = ReadonlyMap<string, WorkflowNode>;
 
 const nodeMap = (graph: WorkflowGraph): NodeMap => new Map(graph.nodes.map((node) => [node.id, node]));
 
-const FIELDS_CHANGED_BY_RUN: ReadonlySet<string> = new Set([
-  WORKFLOW_ANSWER_FIELD,
-  "aspect",
-  "background",
-  "resolution",
-  "duration",
-]);
-
-function fieldsRanWith(node: WorkflowNode, settings: WorkflowFields): number | null {
-  const fields = Object.entries(runtimeFields(node)).filter(([name]) => !FIELDS_CHANGED_BY_RUN.has(name));
-  return fields.every(([name, value]) => settings[name] === value) ? fields.length : null;
+interface RanGraph {
+  nodes: NodeMap;
+  retries: ReadonlySet<string>;
 }
 
-function nodeOfStep(step: WorkflowStep, current: NodeMap, ran: NodeMap | null, saved: SavedSettings) {
+function retriedStepIds(steps: readonly WorkflowStep[]): ReadonlySet<string> {
+  const ended = new Set(
+    steps.flatMap((step) =>
+      step.status === "failed" || step.status === "stopped" ? [`${step.nodeId}:${step.attempt}`] : [],
+    ),
+  );
+  return new Set(steps.filter((step) => ended.has(`${step.nodeId}:${step.attempt - 1}`)).map((step) => step.id));
+}
+
+const ADJUSTED_MEDIA_FIELDS: ReadonlySet<string> = new Set(["aspect", "background", "resolution", "duration"]);
+
+function matchedFields(node: WorkflowNode, settings: WorkflowFields): { exact: number; media: number } | null {
+  const fields = Object.entries(runtimeFields(node)).filter(([name]) => name !== WORKFLOW_ANSWER_FIELD);
+  const matched = fields.filter(([name, value]) => settings[name] === value);
+  const media = matched.filter(([name]) => ADJUSTED_MEDIA_FIELDS.has(name)).length;
+  const exact = matched.length - media;
+  return exact === fields.filter(([name]) => !ADJUSTED_MEDIA_FIELDS.has(name)).length ? { exact, media } : null;
+}
+
+function retryUsedNode(now: WorkflowNode, then: WorkflowNode, settings: WorkflowFields): boolean {
+  const matchedNow = matchedFields(now, settings);
+  const matchedThen = matchedFields(then, settings);
+  if (!matchedNow || !matchedThen) return matchedNow !== null;
+  return matchedNow.exact === matchedThen.exact
+    ? matchedNow.media > matchedThen.media
+    : matchedNow.exact > matchedThen.exact;
+}
+
+function nodeOfStep(step: WorkflowStep, current: NodeMap, ran: RanGraph | null, saved: SavedSettings) {
   const now = current.get(step.nodeId);
-  const then = ran?.get(step.nodeId);
+  const then = ran?.nodes.get(step.nodeId);
   if (!then) return now;
   const settings = saved.get(step.id)?.settings;
-  if (step.attempt === 1 || now?.kind !== then.kind || !settings) return then;
-  const matchedNow = fieldsRanWith(now, settings);
-  const matchedThen = fieldsRanWith(then, settings);
-  return matchedNow !== null && (matchedThen === null || matchedNow > matchedThen) ? now : then;
+  if (!ran?.retries.has(step.id) || now?.kind !== then.kind || !settings) return then;
+  return retryUsedNode(now, then, settings) ? now : then;
 }
 
 function stepOutput(step: WorkflowStep, node: WorkflowNode | undefined) {
@@ -874,7 +892,7 @@ function stepOutput(step: WorkflowStep, node: WorkflowNode | undefined) {
   return step.status === "done" && node?.kind === "agent" ? { output: "", noOutput: true } : {};
 }
 
-function compactStep(step: WorkflowStep, current: NodeMap, ran: NodeMap | null, saved: SavedSettings) {
+function compactStep(step: WorkflowStep, current: NodeMap, ran: RanGraph | null, saved: SavedSettings) {
   const node = nodeOfStep(step, current, ran, saved);
   return {
     stepId: step.id,
@@ -890,7 +908,7 @@ function compactStep(step: WorkflowStep, current: NodeMap, ran: NodeMap | null, 
   };
 }
 
-function compactRun(detail: WorkflowRunDetail, current: NodeMap, ran: NodeMap | null, saved: SavedSettings) {
+function compactRun(detail: WorkflowRunDetail, current: NodeMap, ran: RanGraph | null, saved: SavedSettings) {
   return {
     runId: detail.run.id,
     number: detail.run.number,
@@ -1081,8 +1099,10 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     }
     const input = yield* toolStep(() => runsSchema.parse(args));
     const nodes = nodeMap((yield* seen(input.workflowId)).graph);
-    const ranNodes = (runId: string) =>
-      Effect.map(workflows.runGraph(runId), (graph) => (graph ? nodeMap(graph) : null));
+    const ranGraph = ({ run, steps }: WorkflowRunDetail) =>
+      Effect.map(workflows.runGraph(run.id), (graph): RanGraph | null =>
+        graph ? { nodes: nodeMap(graph), retries: retriedStepIds(steps) } : null,
+      );
     const memberSees = (step: WorkflowStep) =>
       !member || step.agentId === null || member.agentLevel(step.agentId) !== "none";
     const settingsOf = (steps: readonly WorkflowStep[]) =>
@@ -1094,7 +1114,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
       if (run.run.workflowId !== input.workflowId) return openBotToolFailure(`No run ${input.runId} in this workflow.`);
       const detail = { ...run, steps: run.steps.filter(memberSees) };
       const saved = yield* settingsOf(detail.steps);
-      return openBotToolResult(compactRun(detail, nodes, yield* ranNodes(detail.run.id), saved));
+      return openBotToolResult(compactRun(detail, nodes, yield* ranGraph(run), saved));
     }
     const all = yield* workflows.runs({ workflowId: input.workflowId, limit: input.limit ?? 1 });
     const page = {
@@ -1102,7 +1122,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
       soloSteps: all.soloSteps.filter(memberSees),
     };
     const saved = yield* settingsOf([...page.runs.flatMap((detail) => detail.steps), ...page.soloSteps]);
-    const ran = yield* Effect.forEach(page.runs, (detail) => ranNodes(detail.run.id));
+    const ran = yield* Effect.forEach(all.runs, ranGraph);
     return openBotToolResult({
       runs: page.runs.map((detail, index) => compactRun(detail, nodes, ran[index] ?? null, saved)),
       ...(page.soloSteps.length > 0
