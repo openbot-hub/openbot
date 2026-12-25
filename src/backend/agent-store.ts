@@ -264,7 +264,7 @@ export class AgentStore {
   readonly mcpRoot: string;
   readonly #profileCreationRecovery: ProfileCreationRecovery;
   readonly studioHistory: StudioHistory;
-  readonly #leftFolders: LeftAgentFolders;
+  readonly leftFolders: LeftAgentFolders;
   readonly #database: OpenBotDatabase;
   #state: StoredState = { version: 2, examplesInitialized: false, agents: [] };
   readonly #avatarUpdateQueue = Semaphore.makeUnsafe(1);
@@ -300,11 +300,11 @@ export class AgentStore {
       (id) => this.get(id),
       () => this.#agentDefaults().commitCoAuthor,
     );
-    this.#leftFolders = new LeftAgentFolders(join(userDataPath, "agent-folder-removals"));
+    this.leftFolders = new LeftAgentFolders(join(userDataPath, "agent-folder-removals"));
     this.#profileCreationRecovery = new ProfileCreationRecovery(
       join(userDataPath, "agent-profile-creations"),
       this.#agentsRoot,
-      (id) => this.#leftFolders.has(id),
+      (id) => this.leftFolders.has(id),
     );
   }
 
@@ -425,7 +425,7 @@ export class AgentStore {
 
   mayExistInAnyProfile(id: string): boolean {
     if (this.has(id)) return true;
-    if (this.#leftFolders.has(id)) return false;
+    if (this.leftFolders.has(id)) return false;
     const legacyId = this.#unclaimedLegacyId(id);
     return [
       join(this.#agentsRoot, id),
@@ -1134,25 +1134,11 @@ export class AgentStore {
     const agent = this.get(id);
     const workspacePath = agent?.workspacePath ?? null;
     return yield* this.#creationQueue.withPermit(
-      this.#leftFolders
+      this.leftFolders
         .save({ agentId: id, workspacePath, providers, noticeShown: false })
         .pipe(Effect.andThen(this.#removeAgentRecord(id, agent))),
     );
   }, Effect.uninterruptible).bind(this);
-
-  hasLeftFolder(id: string): boolean {
-    return this.#leftFolders.has(id);
-  }
-
-  leftFolders(): Effect.Effect<LeftAgentFolder[], StoredStateFailure> {
-    return this.#leftFolders
-      .list()
-      .pipe(Effect.map((folders) => folders.filter(({ agentId }) => isValidAgentId(agentId))));
-  }
-
-  leftFolderNoticeShown(folder: LeftAgentFolder): Effect.Effect<void, StoredStateFailure> {
-    return this.#leftFolders.save({ ...folder, noticeShown: true });
-  }
 
   removeLeftFolder({ agentId, noticeShown }: LeftAgentFolder): Effect.Effect<void, StoredStateFailure> {
     return this.#creationQueue.withPermit(
@@ -1160,7 +1146,7 @@ export class AgentStore {
         this.has(agentId)
           ? Effect.void
           : this.#removeAgentFolders(agentId, noticeShown ? AGENT_FILES_SINGLE_TRY : AGENT_FILES_REMOVAL),
-      ).pipe(Effect.andThen(this.#leftFolders.forget(agentId)), Effect.uninterruptible),
+      ).pipe(Effect.andThen(this.leftFolders.forget(agentId)), Effect.uninterruptible),
     );
   }
 

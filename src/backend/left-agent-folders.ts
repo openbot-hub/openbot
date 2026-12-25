@@ -10,6 +10,7 @@ import { isRecord } from "./protocol";
 import { StoredStateFailure, storedIO } from "./stored-state-effects";
 
 const FILE_SUFFIX = ".json";
+const FILE_NAME = /^[a-z0-9][a-z0-9-]{0,63}\.json$/u;
 
 export interface LeftAgentFolder {
   agentId: string;
@@ -65,7 +66,7 @@ export class LeftAgentFolders {
       });
       return Promise.all(
         names
-          .filter((name) => name.endsWith(FILE_SUFFIX))
+          .filter((name) => FILE_NAME.test(name))
           .map(async (name) =>
             decodeLeftFolder(
               name.slice(0, -FILE_SUFFIX.length),

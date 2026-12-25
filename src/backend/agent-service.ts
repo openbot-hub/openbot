@@ -3562,7 +3562,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         setAvatar: (agentId, image) => this.setAvatar(agentId, image).pipe(toToolOperationFailed),
         ensureAgentDeletable: (agentId) => this.ensureAgentDeletable(agentId).pipe(toToolOperationFailed),
         deleteAgent: (agentId) => this.#deleteAgentAndPlaces(agentId).pipe(toToolOperationFailed),
-        agentFolderLeft: (agentId) => this.#store.hasLeftFolder(agentId),
+        agentFolderLeft: (agentId) => this.#store.leftFolders.has(agentId),
         enabledMcpServers: (agentId) => this.enabledMcpServers(agentId),
         computerUseMissingPermissions: () => options.computerUseMissingPermissions?.() ?? [],
         computerUseArrival: (agentId, threadId, externalThreadId) =>
@@ -8564,7 +8564,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #removeLeftFolders = Effect.fn("AgentService.removeLeftFolders")(
     function* (this: AgentService) {
       if (!this.#providers.isReady()) return;
-      for (const folder of yield* this.#store.leftFolders()) {
+      for (const folder of yield* this.#store.leftFolders.list()) {
         if (this.#stopping) return;
         if (!this.#folderHeld(folder.providers)) yield* this.#removeLeftFolder(folder);
       }
@@ -8584,7 +8584,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (yield* this.#releaseFolderHolders(folder.providers, folder.workspacePath)) return;
     const second = yield* Effect.result(this.#store.removeLeftFolder(folder));
     if (Result.isSuccess(second)) return;
-    yield* this.#store.leftFolderNoticeShown(folder);
+    yield* this.#store.leftFolders.save({ ...folder, noticeShown: true });
     logger.warn("Could not remove the folder of a deleted agent.", toLogValue(second.failure.cause));
     this.#emitError("agent_folder_held", new Error(sourceText("error.agent.deletedFolderHeld")));
   });
