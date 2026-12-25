@@ -41,7 +41,7 @@ export const messages = {
   "error.voice.speech.providerRefused": "{provider} odmówił utworzenia dźwięku: {reason}",
   "error.voice.recordingNotKept": "OpenBot nie mógł zachować nagrania głosowego.",
   "error.voice.live.timedOut":
-    "Głos na żywo Codex nie uruchomił się na czas. Sprawdź połączenie z internetem i spróbuj ponownie albo wyłącz głos na żywo Codex w Ustawienia → Głos, aby rozmawiać głosem.",
+    "Głos na żywo Codex nie uruchomił się na czas. Sprawdź połączenie z internetem i spróbuj ponownie albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
   "error.voice.live.failed": "Głos na żywo zatrzymał się: {reason}",
   "error.voice.live.disconnected": "Głos na żywo został rozłączony.",
   "error.voice.live.connectionLost":

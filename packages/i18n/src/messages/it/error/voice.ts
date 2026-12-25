@@ -42,7 +42,7 @@ export const messages = {
   "error.voice.speech.providerRefused": "{provider} ha rifiutato di creare l’audio: {reason}",
   "error.voice.recordingNotKept": "OpenBot non è riuscito a conservare la registrazione vocale.",
   "error.voice.live.timedOut":
-    "La voce dal vivo di Codex non si è avviata in tempo. Controlla la connessione a internet e riprova, oppure disattiva la voce dal vivo di Codex in Impostazioni → Voce per parlare a voce.",
+    "La voce dal vivo di Codex non si è avviata in tempo. Controlla la connessione a internet e riprova, oppure disattiva la voce dal vivo in Impostazioni per parlare a voce.",
   "error.voice.live.failed": "La voce dal vivo si è interrotta: {reason}",
   "error.voice.live.disconnected": "La voce dal vivo si è disconnessa.",
   "error.voice.live.connectionLost":
