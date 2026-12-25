@@ -1964,7 +1964,13 @@ export class DrainScheduler {
               : Effect.succeed(true);
           const failsOver = (modelNotOffered || modelLimited) && mayFailOver && (yield* staysInQueue());
           if (modelNotOffered)
-            this.#usageLimits.notOffered(delivery.recipientAgentId, requestedModel, error.message, requestedRun);
+            this.#usageLimits.notOffered(
+              delivery.recipientAgentId,
+              requestedModel,
+              error.message,
+              requestedRun,
+              error.temporary,
+            );
           if (failsOver) {
             if (modelLimited) {
               logger.warn("The provider refused the agent's model at a limit. The agent moves to its backup model.", {

@@ -2018,7 +2018,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#appendModelSwitchMarker(agent, "model-removed", removed, null, false),
         providerAvailable: (provider) => this.#providerAvailable(provider),
         preference: () => this.#preference(),
-        offersNoMore: (limit) => this.#usageLimits.offersNoMore(limit),
+        offersNoMoreTo: (limit, agentId) => this.#usageLimits.offersNoMoreTo(limit, agentId),
       },
     });
     this.#compaction = new ContextCompaction({
@@ -5655,19 +5655,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               models: [requested.model],
               providerAvailable: () => true,
             });
-            return yield* this.#store.updateAgent({
-              agentId: agent.id,
-              provider: requested.provider,
-              model: requested.model.id,
-              reasoningEffort:
-                input.reasoningEffort && requested.model.supportedReasoningEfforts.includes(input.reasoningEffort)
-                  ? input.reasoningEffort
-                  : (development?.model ?? requested.model).defaultReasoningEffort,
-              ...(input.fastMode && requested.model.fastServiceTier
-                ? { fastMode: true, ultrafast: !!input.ultrafast && !!requested.model.ultrafastServiceTier }
-                : {}),
-              ...(account ? { providerAccountId: account } : {}),
-            });
+            return yield* this.#store
+              .updateAgent({
+                agentId: agent.id,
+                provider: requested.provider,
+                model: requested.model.id,
+                reasoningEffort:
+                  input.reasoningEffort && requested.model.supportedReasoningEfforts.includes(input.reasoningEffort)
+                    ? input.reasoningEffort
+                    : (development?.model ?? requested.model).defaultReasoningEffort,
+                ...(input.fastMode && requested.model.fastServiceTier
+                  ? { fastMode: true, ultrafast: !!input.ultrafast && !!requested.model.ultrafastServiceTier }
+                  : {}),
+                ...(account ? { providerAccountId: account } : {}),
+              })
+              .pipe(
+                Effect.tap((created) =>
+                  Effect.sync(() => {
+                    if (input.model) this.#usageLimits.chosen(created.id, usageLimitOf(agentModelChoice(created)));
+                  }),
+                ),
+              );
           }
           const starting = startOnRunnableProvider ? this.#runnableStartingChoice() : this.#startingChoice();
           if (starting) return yield* this.#landOnStartingChoice(agent, starting);

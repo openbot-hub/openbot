@@ -1486,8 +1486,11 @@ together, keep the 10 minutes. The time alone is no
 proof that the provider offers the model again: with a hold that ended, the agent went back each hour,
 and with no ready backup, one message failed each time (#39194). These end the hold: a confirmed list
 without the model (`releaseUnlisted`), so the agent goes back when a later list has it again, a
-completed turn on the model, a new sign-in, or a restart of OpenBot. A person can still select the
-model: for the agent (`chosen`), or for a thread or a routine (`LaneModels.chosenByPerson`). That thread or
+completed turn on the model, a new sign-in in OpenBot, or a restart of OpenBot. Another error of a run on
+the model shows that the provider accepts it, so the hold then ends after 10 minutes (`#endRemoval`). A
+refusal that can end by itself, such as an expired sign-in in Hermes (`modelRefusalMayEnd`), keeps a hold
+of 10, 20, 40 and at most 60 minutes. A person can still select the
+model: for the agent (`chosen`, also when the provider starts again after the selection), or for a thread or a routine (`LaneModels.chosenByPerson`). That thread or
 routine tries the model while the selection is newer than the last refusal, and the hold stays for other
 work until a turn completes. When the model that the agent runs
 on then fails or reaches a limit, a saved return model with a hold with no end is dropped, and the

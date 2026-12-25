@@ -251,7 +251,11 @@ export class ProviderExitedBeforeStartError extends ProviderStoppedError {
 }
 
 export class ProviderModelNotOfferedError extends Error {
-  constructor(providerName: string, model: string) {
+  constructor(
+    providerName: string,
+    model: string,
+    readonly temporary = false,
+  ) {
     super(sourceText("error.provider.acpModelNotOffered", { provider: providerName, model }));
     this.name = "ProviderModelNotOfferedError";
   }

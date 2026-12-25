@@ -142,6 +142,7 @@ export class UsageLimitGate {
   readonly #refusals = new Map<string, Refusal>();
   readonly #refusalsInRow = new Map<string, number>();
   readonly #tries = new Map<string, string>();
+  readonly #choices = new Map<string, { key: string; at: number }>();
   readonly #lastAttempts = new Map<string, number>();
   readonly #trials = new Map<string, string>();
   readonly #readReleased = new Map<string, number>();
@@ -190,6 +191,7 @@ export class UsageLimitGate {
   chosen(agentId: string, limit: UsageLimitKey): void {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
     this.#movesUp.delete(agentId);
+    this.#choices.set(agentId, { key, at: Date.now() });
     if (this.isFailed(limit, agentId) && !this.#limits.has(key)) this.#tries.set(agentId, key);
   }
 
@@ -200,7 +202,9 @@ export class UsageLimitGate {
     const key = limitKey(limit.provider, limit.accountId, limit.model);
     const move = this.#movesUp.get(agentId);
     const failedMoveUp = move?.key === key && move.failed;
-    return (failedMoveUp || this.isFailed(limit, agentId)) && this.#tries.get(agentId) !== key;
+    const choice = this.#choices.get(agentId);
+    const chosenSince = choice?.key === key && this.refusedOnlyBefore(limit, agentId, choice.at);
+    return (failedMoveUp || (this.isFailed(limit, agentId) && !chosenSince)) && this.#tries.get(agentId) !== key;
   }
 
   failedWithoutLimit(agentId: string): boolean {
@@ -397,6 +401,7 @@ export class UsageLimitGate {
     const { provider, accountId } = run ?? runAccountOf(agent);
     const turnModel = model ?? agent.model;
     const key = limitKey(provider, accountId, turnModel);
+    if (!notOffered && !refused) this.#endRemoval({ provider, accountId, model: turnModel });
     const accountFailure = spent || refused || notOffered || unlicensed || usageLimit || resetDelayMs !== null;
     if (!accountFailure && cause !== null && TURN_FAILURE_CAUSES.has(cause)) {
       this.#turnFailed(agentId, { provider, accountId, model: turnModel }, reason, cause === "empty_answer");
@@ -526,7 +531,27 @@ export class UsageLimitGate {
     else if (movedUp && cause === "invalid_request") this.#moveUpHolds.set(agentHoldKey(key, agentId), block);
   }
 
-  notOffered(agentId: string, model: string | null = null, reason: string | null = null, run?: RunAccount): void {
+  #endRemoval(limit: UsageLimitKey): void {
+    const key = limitKey(limit.provider, limit.accountId, limit.model);
+    const failure = this.#failures.get(key);
+    if (!failure || !this.refusedWithNoEnd(limit)) return;
+    failure.notOffered = false;
+    this.#holdFor(key, failure, PROVIDER_FAILURE_HOLD_MS);
+  }
+
+  #holdFor(key: string, failure: ProviderFailure, ms: number): void {
+    clearTimeout(failure.timer);
+    failure.endsAt = Date.now() + ms;
+    failure.timer = this.#armFailure(key, failure.endsAt);
+  }
+
+  notOffered(
+    agentId: string,
+    model: string | null = null,
+    reason: string | null = null,
+    run?: RunAccount,
+    temporary = false,
+  ): void {
     const agent = this.#agent(agentId);
     if (!agent) return;
     const { provider, accountId } = run ?? runAccountOf(agent);
@@ -538,13 +563,17 @@ export class UsageLimitGate {
     this.failed(agentId, model, null, false, false, true, reason, false, false, run);
     const failure = this.#failures.get(key);
     if (!failure) return;
-    this.#refusalsInRow.set(key, (this.#refusalsInRow.get(key) ?? 0) + 1);
+    const inRow = (this.#refusalsInRow.get(key) ?? 0) + 1;
+    this.#refusalsInRow.set(key, inRow);
     const removed = this.offersNoMore(limit);
-    if (!failure.unlicensed && (!removed || inTimedHold)) {
-      clearTimeout(failure.timer);
-      failure.endsAt = Date.now() + PROVIDER_FAILURE_HOLD_MS;
-      failure.timer = this.#armFailure(key, failure.endsAt);
-    }
+    if (!failure.unlicensed && (temporary || !removed || inTimedHold))
+      this.#holdFor(
+        key,
+        failure,
+        temporary
+          ? Math.min(REFUSED_CREDENTIAL_HOLD_MAX_MS, PROVIDER_FAILURE_HOLD_MS * 2 ** (inRow - 1))
+          : PROVIDER_FAILURE_HOLD_MS,
+      );
     if (removed) this.#hooks.offeredNoMore(limit);
   }
 
@@ -576,6 +605,13 @@ export class UsageLimitGate {
       !this.hasOwnFailure(limit, agentId) &&
       this.#refusedAccount(limit) === undefined
     );
+  }
+
+  offersNoMoreTo(limit: UsageLimitKey, agentId: string): boolean {
+    const key = limitKey(limit.provider, limit.accountId, limit.model);
+    const choice = this.#choices.get(agentId);
+    const refusedAt = this.#failures.get(key)?.failedAt ?? 0;
+    return this.offersNoMore(limit) && !(choice?.key === key && refusedAt < choice.at);
   }
 
   offersNoMore(limit: UsageLimitKey): boolean {
@@ -832,6 +868,7 @@ export class UsageLimitGate {
     this.#refusals.clear();
     this.#refusalsInRow.clear();
     this.#tries.clear();
+    this.#choices.clear();
     this.#lastAttempts.clear();
     this.#trials.clear();
     this.#readReleased.clear();
