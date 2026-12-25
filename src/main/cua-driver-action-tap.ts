@@ -34,6 +34,7 @@ import {
   type OpenFinderFolders,
 } from "./cua-driver-finder-folders";
 import { takesWindowPicture, withoutLockedScreenPicture, writesPictureInScript } from "./cua-driver-locked-screen";
+import { TYPE_TEXT_NAMES, typingTakesDelay, withPacedTyping } from "./cua-driver-paced-typing";
 import { parseAnswerLine, rewriteCallAnswer } from "./cua-driver-structured-text";
 
 const MAX_REQUEST_LINE_BYTES = 1_048_576;
@@ -370,7 +371,7 @@ function readSteps(
       element = stepElement;
       pointer = null;
     }
-    typesText ||= step.tool === TYPE_TEXT_TOOL;
+    typesText ||= TYPE_TEXT_NAMES.has(step.tool);
     input ||= INPUT_TOOLS.has(step.tool);
     controls ||= CONTROL_TOOLS.has(step.tool);
   }
@@ -978,6 +979,8 @@ export class CuaDriverActionTap {
   readonly #compact: CompactScreenshot | null;
   readonly #foregroundInput: boolean;
   readonly #screenLocked: () => boolean;
+  readonly #pacedTyping: boolean;
+  #typingTakesDelay = true;
   #deliveryModeTools: ReadonlySet<string> = new Set();
   #typing = false;
   readonly #typingWaiters: TypingWaiter[] = [];
@@ -1011,6 +1014,7 @@ export class CuaDriverActionTap {
     this.#checksLaunches = platform === "win32";
     this.#openFinderFolders = openFinderFolders;
     this.#limitsRecoveryReads = platform === "win32";
+    this.#pacedTyping = platform === "darwin";
     this.#screenLocked = screenLocked;
   }
 
@@ -1769,15 +1773,17 @@ export class CuaDriverActionTap {
 
   #forwarded(line: string, { tool, session }: ObservedRequest): string {
     const cleaned = withoutEmptyScreenshotFiles(line);
-    const placed = this.#foregroundInput ? inForeground(cleaned, this.#deliveryModeTools) : cleaned;
+    const paced = this.#pacedTyping && this.#typingTakesDelay ? withPacedTyping(cleaned) : cleaned;
+    const placed = this.#foregroundInput ? inForeground(paced, this.#deliveryModeTools) : paced;
     if (!this.#limitsRecoveryReads || tool !== RUN_STEPS_TOOL || !session) return placed;
     return withPictureOnlyRecovery(placed, this.#picturedWindows.get(driverSessionKey(session)) ?? new Set());
   }
 
   #listed(line: Buffer): Buffer {
-    if (!this.#foregroundInput) return withListedTools(line, HIDDEN_TOOLS, null);
-    return withListedTools(line, FOREGROUND_HIDDEN_TOOLS, (tools) => {
-      this.#deliveryModeTools = deliveryModeTools(tools);
+    if (!this.#foregroundInput && !this.#pacedTyping) return withListedTools(line, HIDDEN_TOOLS, null);
+    return withListedTools(line, this.#foregroundInput ? FOREGROUND_HIDDEN_TOOLS : HIDDEN_TOOLS, (tools) => {
+      if (this.#foregroundInput) this.#deliveryModeTools = deliveryModeTools(tools);
+      if (this.#pacedTyping) this.#typingTakesDelay = typingTakesDelay(tools) ?? this.#typingTakesDelay;
     });
   }
 

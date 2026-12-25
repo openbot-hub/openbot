@@ -214,6 +214,12 @@ async function checkFinderFolders(
   return results;
 }
 
+function toolList(listed: string): DynamicRecord {
+  const properties = listed === "delay" ? { text: {}, delay_ms: {} } : { text: {} };
+  const typing = { name: "type_text", input_schema: { type: "object", properties } };
+  return { tools: [{ name: "run_steps", input_schema: {} }, ...(listed === "no typing" ? [] : [typing])] };
+}
+
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
   if (typeof tool === "string" && typeof args.typed === "number")
     return incompleteTyping(tool, args.typed, args.unnamed !== true);
@@ -277,9 +283,17 @@ class LineClient {
   }
 
   call(name: string, args: DynamicRecord): Promise<DynamicRecord> {
+    return this.#send({ method: "call", name, args, session_id: "e2e" });
+  }
+
+  list(): Promise<DynamicRecord> {
+    return this.#send({ method: "list", session_id: "e2e" });
+  }
+
+  #send(request: DynamicRecord): Promise<DynamicRecord> {
     return new Promise((resolveAnswer) => {
       this.#waiting.push(resolveAnswer);
-      this.#socket.write(`${JSON.stringify({ method: "call", name, args, session_id: "e2e" })}\n`);
+      this.#socket.write(`${JSON.stringify(request)}\n`);
     });
   }
 
@@ -382,6 +396,113 @@ async function checkDisabledControls(client: LineClient): Promise<DynamicRecord[
     results.push({ name, text: first });
   }
   return results;
+}
+
+const PACE_MS = 8;
+
+async function checkPacedTyping(
+  macClient: LineClient,
+  otherClient: LineClient,
+  sent: DynamicRecord[],
+  setListed: (listed: string) => void,
+): Promise<DynamicRecord[]> {
+  const results: DynamicRecord[] = [];
+  const check = async (
+    name: string,
+    tool: string,
+    args: DynamicRecord,
+    expected: DynamicRecord,
+    client = macClient,
+  ) => {
+    await client.call(tool, args);
+    assert.deepEqual(sent.at(-1), expected, name);
+    results.push({ name });
+  };
+  const short = { ...APP_WINDOW, text: "echo hello" };
+  const paced = { ...short, delay_ms: PACE_MS };
+  await check("short text is paced before the first tool list", "type_text", short, paced);
+  setListed("delay");
+  await macClient.list();
+  await check("short text is paced", "type_text", short, paced);
+  await check("another platform keeps the batch", "type_text", short, short, otherClient);
+  for (const delay_ms of [0, 40])
+    await check(
+      `a delay of ${delay_ms} from the agent stays`,
+      "type_text",
+      { ...short, delay_ms },
+      { ...short, delay_ms },
+    );
+  const limit = { text: "é".repeat(500) };
+  await check("500 characters are paced", "type_text", limit, { ...limit, delay_ms: PACE_MS });
+  const long = { text: "y".repeat(501) };
+  await check("501 characters keep the batch", "type_text", long, long);
+  const closed = { text: `git commit -m "Fix (part 2)" && echo '{"a": [1]}' # don't stop` };
+  await check("closed brackets and quotes are paced", "type_text", closed, { ...closed, delay_ms: PACE_MS });
+  for (const text of ["psql app <dump.sql >out.log 2>&1", "sort <in.txt 2>&1", "wc -l <in.txt &>log", "cat <a >>b"])
+    await check(`the redirects of ${text} are paced`, "type_text", { text }, { text, delay_ms: PACE_MS });
+  for (const text of [
+    "items.map((x) => {",
+    'say "hi',
+    "1) first",
+    "if (x) {\n  y();\n}",
+    "a\tb",
+    "<b>hi",
+    '<p class="a">hi',
+    "<h1>",
+    "a</b>",
+  ])
+    await check(
+      `an editor can complete ${JSON.stringify(text)}, so it keeps the batch`,
+      "type_text",
+      { text },
+      { text },
+    );
+
+  const key = { tool: "press_key", args: { key: "return" } };
+  const forms = (extra: DynamicRecord) =>
+    ["type_text", "type"].flatMap((tool) => [
+      { tool, args: { text: "one", ...extra } },
+      { tool, text: "two", ...extra },
+      { [tool]: { text: "three", ...extra } },
+    ]);
+  const steps = [...forms({}), key];
+  await check("each step form is paced", "run_steps", { steps }, { steps: [...forms({ delay_ms: PACE_MS }), key] });
+  const part = (letter: string, extra: DynamicRecord = {}) => ({ type_text: { text: letter.repeat(200), ...extra } });
+  await check(
+    "one batch paces at most 500 characters",
+    "run_steps",
+    { steps: [part("a"), part("b"), part("c")] },
+    { steps: [part("a", { delay_ms: PACE_MS }), part("b", { delay_ms: PACE_MS }), part("c")] },
+  );
+
+  setListed("no typing");
+  await macClient.list();
+  await check("a list without type_text changes nothing", "type_text", short, paced);
+  setListed("no delay");
+  await macClient.list();
+  await check("a driver without delay_ms gets none", "type_text", short, short);
+  return results;
+}
+
+async function checkTypingTurns(
+  macClient: LineClient,
+  secondClient: LineClient,
+  probeClient: LineClient,
+  sent: DynamicRecord[],
+  holdBatch: () => { held: Promise<void>; release: () => void },
+): Promise<DynamicRecord> {
+  const name = "typing waits for a batch that types through the type alias";
+  const { held, release } = holdBatch();
+  const batch = macClient.call("run_steps", { steps: [{ type: { text: "first" } }] });
+  await held;
+  const before = sent.length;
+  const second = secondClient.call("type_text", { text: "second" });
+  for (let probe = 0; probe < 5; probe += 1) await probeClient.call("press_key", { key: "a" });
+  assert.equal(sent.length, before, name);
+  release();
+  await Promise.all([batch, second]);
+  assert.deepEqual(sent.at(-1), { text: "second", delay_ms: PACE_MS }, name);
+  return { name };
 }
 
 async function checkIncompleteTyping(client: LineClient): Promise<DynamicRecord[]> {
@@ -688,8 +809,12 @@ async function main(): Promise<void> {
   let locked = false;
   let lockAtAnswer = false;
   const batches: DynamicRecord[] = [];
+  const typed: DynamicRecord[] = [];
+  let listed = "delay";
   let heldRead: ((answer: () => void) => void) | null = null;
-  const holdRead = () => {
+  let heldTool = "get_window_state";
+  const holdAnswer = (tool: string) => {
+    heldTool = tool;
     let release: () => void = () => undefined;
     const held = new Promise<void>((reached) => {
       heldRead = (answer) => {
@@ -707,10 +832,12 @@ async function main(): Promise<void> {
       locked = lockAtAnswer;
       const args = isDynamicRecord(request.args) ? request.args : {};
       if (request.name === "run_steps") batches.push(args);
+      if (request.name === "type_text" || request.name === "run_steps") typed.push(args);
       const answer = () => {
-        socket.write(`${JSON.stringify({ ok: true, result: driverResult(request.name, args) })}\n`);
+        const result = request.method === "list" ? toolList(listed) : driverResult(request.name, args);
+        socket.write(`${JSON.stringify({ ok: true, result })}\n`);
       };
-      if (heldRead && request.name === "get_window_state") {
+      if (heldRead && request.name === heldTool) {
         heldRead(answer);
         heldRead = null;
       } else answer();
@@ -749,18 +876,27 @@ async function main(): Promise<void> {
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
     await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
     const macClient = new LineClient(address("mac-tap"));
-    clients.push(macClient);
+    const secondMacClient = new LineClient(address("mac-tap"));
+    const probeClient = new LineClient(address("mac-tap"));
+    clients.push(macClient, secondMacClient, probeClient);
     results.push(
       ...(await checkFinderFolders(macClient, linuxClient, work, opened, () => {
         openFails = true;
       })),
     );
+    const holdBatch = () => holdAnswer("run_steps");
+    results.push(await checkTypingTurns(macClient, secondMacClient, probeClient, typed, holdBatch));
+    const setListed = (value: string) => {
+      listed = value;
+    };
+    results.push(...(await checkPacedTyping(macClient, linuxClient, typed, setListed)));
+    results.push(...(await checkIncompleteTyping(macClient)));
     const agentAddress = windowsTap.addressFor(AGENT);
     assert.ok(agentAddress);
     while (!windowsTap.openAddresses().includes(agentAddress)) await new Promise(setImmediate);
     const agentClient = new LineClient(agentAddress);
     clients.push(agentClient);
-    results.push(await checkLateReadAfterStop(windowsTap, agentClient, batches, holdRead));
+    results.push(await checkLateReadAfterStop(windowsTap, agentClient, batches, () => holdAnswer("get_window_state")));
 
     const client = new LineClient(address("tap"));
     const plainClient = new LineClient(address("plain-tap"));
