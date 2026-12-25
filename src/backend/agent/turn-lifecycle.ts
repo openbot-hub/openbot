@@ -6548,6 +6548,7 @@ export class TurnLifecycle {
       const snapshot = owner ?? this.#conversation.ensureSnapshot(agentId, threadId);
       const publicThreadId = snapshot.threadId;
       if (!publicThreadId) return;
+      if (attempt === "retry" && threadId !== null && publicThreadId !== threadId) return;
       const closed = structuredClone(snapshot);
       const changedIds = new Set<string>();
       const status = normalizeCompletionStatus(terminal);
@@ -6595,7 +6596,10 @@ export class TurnLifecycle {
       Effect.catchCause((cause) => report(cause).pipe(Effect.as(false))),
     );
     if (retriedEnd) retriedEnd.turnSaved ||= turnSaved;
-    else this.#retryUnsavedTurnEnd(agentId, owner?.threadId ?? threadId, turnId, terminal, { deliveries, turnSaved });
+    else {
+      const chatId = owner?.threadId ?? (threadId && this.#conversation.publicThreadId(agentId, threadId));
+      this.#retryUnsavedTurnEnd(agentId, chatId, turnId, terminal, { deliveries, turnSaved });
+    }
     this.#forgetItemTurns(turnId);
     this.#forgetTurnState(turnId);
     this.#skippedWelcomes.delete(turnId);
