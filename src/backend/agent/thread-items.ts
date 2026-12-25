@@ -1047,7 +1047,7 @@ function toolLoadingProgress(item: ThreadItem, openBot: string | null): string {
 }
 
 function namedToolProgress(item: ThreadItem, openBot: string | null): string | null {
-  if (openBot) return openBot === "tool_call" ? null : toolLabel(openBot);
+  if (openBot) return openBot === "tool_call" ? null : toolLabel(openBot.replace(/^mcp__.+?__/u, ""));
   const bridged = bridgedToolName(item);
   if (bridged) {
     const dot = bridged.indexOf(".");

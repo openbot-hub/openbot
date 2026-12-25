@@ -6935,8 +6935,8 @@ export class TurnLifecycle {
     if (usage) this.#hooks.emitToolUsage({ ...usage, agentId, turnId });
     if (!completed && item.type !== "userMessage") this.#clearRetryWait(agentId, threadId, turnId);
     if (yield* this.#images.handleItem(agentId, threadId, turnId, item, completed)) return;
-    const progress = toolProgressText(item, completed);
-    const toolProgress = progress === null ? null : this.#hooks.redactMcp(progress);
+    const toolText = toolProgressText(item, completed);
+    const toolProgress = toolText === null ? null : this.#hooks.redactMcp(toolText);
     const running = this.#runningTurns.get(turnId);
     const openTools = running?.openTools;
     let lastToolClosed = false;
