@@ -1,6 +1,6 @@
 import type { SpeechModelFile } from "@openbot/contracts/speech-models";
 import { Directory, type DownloadProgress, File } from "expo-file-system";
-import { getNetworkStateAsync, NetworkStateType } from "expo-network";
+import { addNetworkStateListener, getNetworkStateAsync, type NetworkState, NetworkStateType } from "expo-network";
 import { Platform } from "react-native";
 import { create } from "zustand";
 import { speechNative } from "./speech-native";
@@ -20,6 +20,8 @@ async function transferFile(
 async function isCurrent(file: File, item: SpeechModelFile): Promise<boolean> {
   return file.exists && file.size === item.bytes && (await file.digest("SHA-256")) === item.sha256;
 }
+
+const onWifi = (network: NetworkState) => network.type === NetworkStateType.WIFI;
 
 type ModelPhase = "unknown" | "missing" | "downloading" | "ready" | "error";
 
@@ -84,12 +86,16 @@ export function createModelDownload(options: {
       const controller = new AbortController();
       download = controller;
       const replacements: SpeechModelFile[] = [];
+      const networkChanges = addNetworkStateListener((network) => {
+        if (!onWifi(network)) controller.abort();
+      });
       try {
-        if ((await getNetworkStateAsync()).type !== NetworkStateType.WIFI) return;
+        if (!onWifi(await getNetworkStateAsync())) return;
         triedToReplace = true;
         discardPartials(directory);
         for (const item of options.files) {
           if (await isCurrent(new File(directory, item.name), item)) continue;
+          if (controller.signal.aborted) return;
           const partial = partialOf(directory, item);
           replacements.push(item);
           await transferFile(item.url, partial, controller.signal, () => {});
@@ -105,6 +111,7 @@ export function createModelDownload(options: {
         markerOf(directory).create();
       } catch {
       } finally {
+        networkChanges.remove();
         controller.abort();
         download = null;
         if (directory.exists) discardPartials(directory);
