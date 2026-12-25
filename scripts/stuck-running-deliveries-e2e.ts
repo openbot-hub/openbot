@@ -627,7 +627,7 @@ try {
     return null;
   });
 
-  const unsavedRoutineEnd = async (details: Details, refused: "message" | "turn"): Promise<string | null> => {
+  const unsavedRoutineEnd = async (details: Details, refused: "message" | "turn") => {
     await control({ holdTurns: false, turnMs: 1_000 });
     const { agentId, deliveryId } = await agentWithRunningTurn(second, `Routine ${refused} end`);
     await need("the first chat turn to end", () => status(mailbox, deliveryId) === "completed");
@@ -658,7 +658,8 @@ try {
     };
     const completions: string[] = [];
     const onEvent = (event: AgentEvent) => {
-      if (event.type === "thread-turn-completed" && event.turn.agentId === agentId) completions.push(event.turn.turnId);
+      if (event.type === "thread-turn-completed" && event.turn.agentId === agentId)
+        completions.push(event.turn.origin ?? "unknown");
     };
     second.agents.on("event", onEvent);
     mailbox.markTerminal = (id, terminal, error = null) => {
@@ -683,6 +684,13 @@ try {
       details.refusedSaves = refusedSaves;
       details.statusAfterRetry = runs()[0]?.status ?? null;
       details.errorsFromRetries = reportedErrors() - errorsBeforeRetry;
+      const messageId = runs()[0]?.deliveryId;
+      const threadId = second.agents.listTasks(agentId).tasks[0]?.threadId;
+      details.savedMessage =
+        (threadId &&
+          second.database.readConversation(agentId, threadId).messages.find((message) => message.id === messageId)
+            ?.delivery?.status) ||
+        null;
     } finally {
       mailbox.markTerminal = markTerminal;
       second.database.persistConversationChanges = persistConversationChanges;
@@ -692,7 +700,8 @@ try {
     await waitFor(() => runs()[0]?.status === "succeeded" || runs()[0]?.status === "cancelled");
     details.nextRun = runs()[0]?.status ?? null;
     if (details.statusAfterRetry !== "interrupted") return "The run stays running after the save works again.";
-    if (details.completions !== 1) return "The end of the run was not announced one time.";
+    if (completions.join() !== "routine") return "The end of the run was not announced one time as a routine run.";
+    if (details.savedMessage !== "interrupted") return "The saved message of the run did not end.";
     if (details.errorsFromRetries !== 0) return "A later try reported the same error again.";
     if (details.nextRun !== "succeeded") return "The next run of the routine did not start.";
     return null;
@@ -703,6 +712,52 @@ try {
   await runCase("a routine run whose turn end cannot be saved for some time", (details) =>
     unsavedRoutineEnd(details, "turn"),
   );
+
+  await runCase("a chat turn whose end cannot be saved while the next message starts", async (details) => {
+    await control({ holdTurns: false, turnMs: 1_000 });
+    const target = await agentWithRunningTurn(second, "Chat turn end");
+    const queuedId = await queueSecond(second, target.agentId);
+    const persistConversationChanges = second.database.persistConversationChanges.bind(second.database);
+    let messageRefused = false;
+    let turnRefused = false;
+    mailbox.markTerminal = (deliveryId, terminal, error = null) => {
+      if (!messageRefused && deliveryId === target.deliveryId) {
+        messageRefused = true;
+        return Effect.fail(new StoredStateFailure({ cause: injected("chat message end") }));
+      }
+      return markTerminal(deliveryId, terminal, error);
+    };
+    second.database.persistConversationChanges = (input) => {
+      if (messageRefused && !turnRefused && input.eventType === "turn.completed") {
+        turnRefused = true;
+        throw injected("chat turn end");
+      }
+      return persistConversationChanges(input);
+    };
+    const completions: string[] = [];
+    const onEvent = (event: AgentEvent) => {
+      if (event.type === "turn-completed" && event.turnId === target.turnId)
+        completions.push(event.origin ?? "unknown");
+    };
+    second.agents.on("event", onEvent);
+    try {
+      await waitFor(() => completions.length > 0 && status(mailbox, queuedId) === "completed");
+    } finally {
+      mailbox.markTerminal = markTerminal;
+      second.database.persistConversationChanges = persistConversationChanges;
+      second.agents.off("event", onEvent);
+    }
+    details.turnRefused = turnRefused;
+    details.completions = completions;
+    details.first = status(mailbox, target.deliveryId);
+    details.second = status(mailbox, queuedId);
+    details.turnRow = turnRow(second.database, target.turnId);
+    if (!turnRefused) return "The turn end did not reach the injected failure.";
+    if (completions.join() !== "user") return "The end of the turn was not announced one time.";
+    if (details.first !== "interrupted") return "The first message did not end.";
+    if (details.second !== "completed") return "The next queued message did not run.";
+    return null;
+  });
 
   await runCase("e: Stop while the turn end runs", async (details) => {
     await control({ holdTurns: false, turnMs: 1_000, startedFirst: true });
@@ -1140,7 +1195,7 @@ try {
     return null;
   });
 
-  report.passed = report.cases.length === 18 && report.cases.every((entry) => entry.passed);
+  report.passed = report.cases.length === 19 && report.cases.every((entry) => entry.passed);
   if (!report.passed) process.exitCode = 1;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

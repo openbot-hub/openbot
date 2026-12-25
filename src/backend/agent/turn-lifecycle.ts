@@ -814,6 +814,11 @@ function openCallsOf(tools: readonly OpenTool[]): Pick<TurnProgressEvent, "openC
     : {};
 }
 
+interface UnsavedTurnEnd {
+  readonly deliveries: readonly DeliveryContext[];
+  turnSaved: boolean;
+}
+
 export class TurnLifecycle {
   readonly #store: AgentStore;
   readonly #mailbox: MailboxStore;
@@ -912,7 +917,7 @@ export class TurnLifecycle {
   readonly #endedTurns = new Set<string>();
   readonly #channelResultNotes = new Map<string, Set<string>>();
   readonly #completingTurns = new Set<string>();
-  readonly #retriedTurnEnds = new Map<string, { turnSaved: boolean }>();
+  readonly #retriedTurnEnds = new Map<string, UnsavedTurnEnd>();
   readonly #lastEventAt = new Map<string, number>();
   readonly #codexChildren = new Map<string, CodexSubagentParent>();
   readonly #codexOwners = new Map<string, CodexChildOwner>();
@@ -6449,10 +6454,10 @@ export class TurnLifecycle {
     threadId: string | null,
     turnId: string,
     terminal: "failed" | "interrupted",
-    turnSaved: boolean,
+    end: UnsavedTurnEnd,
   ): void {
-    const end = { turnSaved };
     const unsaved = () =>
+      this.#store.has(agentId) &&
       !this.#runningTurns.has(turnId) &&
       (!end.turnSaved || this.#mailbox.findDeliveriesByTurn(agentId, turnId).length > 0);
     if (!unsaved()) return;
@@ -6516,10 +6521,12 @@ export class TurnLifecycle {
     this.#showFinishedReplies(this.#replyMask.finishTurn(turnId));
     this.#noUpdateSteps.delete(turnId);
     yield* this.#store.studioHistory.finishTurn(agentId, turnId);
-    const deliveries = yield* turnStep(() => this.#mailbox.findDeliveriesByTurn(agentId, turnId)).pipe(
+    const openDeliveries = yield* turnStep(() => this.#mailbox.findDeliveriesByTurn(agentId, turnId)).pipe(
       Effect.catchCause((cause) => report(cause).pipe(Effect.as([]))),
     );
-    for (const [index, { delivery }] of deliveries.entries()) {
+    const retriedEnd = this.#retriedTurnEnds.get(turnId);
+    const deliveries = retriedEnd?.deliveries ?? openDeliveries;
+    for (const [index, { delivery }] of openDeliveries.entries()) {
       const saved = yield* this.#mailbox.markTerminal(delivery.id, terminal, null).pipe(
         toTurnOperationFailed,
         Effect.as(true),
@@ -6527,10 +6534,10 @@ export class TurnLifecycle {
       );
       if (!saved && attempt === "retry" && index === 0) return;
     }
-    const retriedEnd = this.#retriedTurnEnds.get(turnId);
     const owner = this.#conversation.snapshotWithTurn(agentId, turnId);
     const turnSaved = yield* turnStep(() => {
       if (
+        !retriedEnd &&
         !owner &&
         deliveries.length === 0 &&
         (threadId === null ||
@@ -6588,7 +6595,7 @@ export class TurnLifecycle {
       Effect.catchCause((cause) => report(cause).pipe(Effect.as(false))),
     );
     if (retriedEnd) retriedEnd.turnSaved ||= turnSaved;
-    else this.#retryUnsavedTurnEnd(agentId, threadId, turnId, terminal, turnSaved);
+    else this.#retryUnsavedTurnEnd(agentId, owner?.threadId ?? threadId, turnId, terminal, { deliveries, turnSaved });
     this.#forgetItemTurns(turnId);
     this.#forgetTurnState(turnId);
     this.#skippedWelcomes.delete(turnId);
