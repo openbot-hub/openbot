@@ -225,20 +225,20 @@ function failureComment(author: string): string {
   ].join("\n");
 }
 
-function checkPullRequest(number: number): Decision {
+function checkPullRequest(number: number): void {
   const pr = loadPullRequest(number);
-  const record = (trusted: boolean, result: Decision["result"], reason: string): Decision => {
-    const decision: Decision = { kind: "pr", number, author: pr.author, trusted, result, reason };
-    decisions.push(decision);
-    return decision;
+  const record = (trusted: boolean, result: Decision["result"], reason: string): void => {
+    decisions.push({ kind: "pr", number, author: pr.author, trusted, result, reason });
   };
 
   if (isTrusted(pr.author, pr.association)) {
     if (pr.state === "open") setStatus(pr.sha, "success", "Trusted author.");
-    return record(true, "skipped", "trusted author");
+    record(true, "skipped", "trusted author");
+    return;
   }
   if (pr.state !== "open") {
-    return record(false, "skipped", `pull request is ${pr.state}`);
+    record(false, "skipped", `pull request is ${pr.state}`);
+    return;
   }
 
   addLabel(number, LABEL_EXTERNAL, pr.labels);
@@ -249,7 +249,8 @@ function checkPullRequest(number: number): Decision {
       "A maintainer exempted this pull request. The contribution policy check passes.",
       false,
     );
-    return record(false, "pass", LABEL_EXEMPT);
+    record(false, "pass", LABEL_EXEMPT);
+    return;
   }
   if (!pr.labels.includes(LABEL_NEEDS_ISSUE)) {
     setStatus(pr.sha, "success", "No approved issue is necessary.");
@@ -258,7 +259,8 @@ function checkPullRequest(number: number): Decision {
       "This pull request does not need an approved issue. The contribution policy check passes.",
       false,
     );
-    return record(false, "pass", `no ${LABEL_NEEDS_ISSUE} label`);
+    record(false, "pass", `no ${LABEL_NEEDS_ISSUE} label`);
+    return;
   }
 
   const issues = linkedIssues(number);
@@ -270,16 +272,13 @@ function checkPullRequest(number: number): Decision {
       `This pull request links approved issue #${approved}. The contribution policy check passes.`,
       false,
     );
-    return record(false, "pass", `approved issue #${approved}`);
+    record(false, "pass", `approved issue #${approved}`);
+    return;
   }
 
   setStatus(pr.sha, "failure", "Link an issue that has the approved label.");
   upsertStickyComment(number, failureComment(pr.author), true);
-  return record(
-    false,
-    "fail",
-    issues.length === 0 ? "no linked issue" : `no approved issue among #${issues.join(", #")}`,
-  );
+  record(false, "fail", issues.length === 0 ? "no linked issue" : `no approved issue among #${issues.join(", #")}`);
 }
 
 function sweep(): void {
