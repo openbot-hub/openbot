@@ -269,6 +269,7 @@ function McpServerForm({
     setTest({ status: "testing" });
     testMcpServer(config, serverId)
       .then((result) => {
+        void mcp.signIns.refetch();
         if (run !== testRun.current) return;
         void haptics.notification(result.error ? "error" : "success");
         setTest({ status: "done", result });

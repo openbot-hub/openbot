@@ -213,6 +213,24 @@ released clients, so do not change it.
   wrong credentials stay a sign-in error.
 - Errors map to `EmailErrorCode`. The message is a catalog key. Server text never reaches the user
   or the log.
+- A send (`SmtpPool.send`, `sendFailure` in `email-errors.ts`) maps a 5xx SMTP reply to the part that
+  the server refused. It blames the From address or a recipient only when the reply gives evidence.
+  The SMTP step is not evidence: Postfix reports a refused sender and a blocked client only at
+  `RCPT TO` (`smtpd_delay_reject`), and a sending limit can come at each step.
+  - `sender-refused`: the status `5.1.7` or `5.1.8` (RFC 3463), text about the sender, a reply that
+    names only the From address and has an address status or text, or another `5.1.x` at `MAIL FROM`.
+  - `recipient-refused`: the reply names a recipient, has text about a recipient or a relay, or has
+    `5.1.x` or `5.2.x` at `RCPT TO`.
+  - `busy`: text that asks for a slower or later try (`THROTTLE_TEXT_PATTERN`).
+  - `message-refused`: each reply at `DATA` or after the message data, `5.3.x`, `5.4.x` and `5.6.x`,
+    a limit, a blocked client or account, and each reply with no evidence.
+- A 4xx reply to a send is `busy`. Sign-in refusals stay sign-in errors. When the connection ends or
+  times out after the message data went out with no reply, the result is `maybe-sent`: the server
+  can already have delivered it, so the text tells the user to ask a recipient before a second send.
+  OpenBot reads the "message data sent" point from the nodemailer logger entry with `tnx:
+  "message"`, linked to the send by its Message-ID. A loss before that point keeps `network` or
+  `timeout`. A send timeout closes the pool with `force`, so a connection that still uploads the
+  message stops and the server does not deliver it.
 
 ## Caches
 
@@ -388,6 +406,11 @@ optional capabilities gate the newer features:
 
 Capability `email-sync-v1`. The host sends `email-sync-changed` only to a client that has it. A host
 without it sends no event and no `sync` field, and the client shows no sync toast.
+
+The send codes `sender-refused`, `recipient-refused`, `message-refused`, `busy` and `maybe-sent`
+need the client capability `email-send-refusals-v1`. The host send route gives a client without it
+`server` for the first four and `timeout` for `maybe-sent`, because an older decoder refuses an
+unknown code. These codes never reach the account state, so the overview stays the same.
 
 Bcc needs the capability `email-bcc-v1`. Without it the client hides the Bcc row,
 and the desktop refuses a send or a draft save with Bcc to such a host. A client sends `bcc` only
