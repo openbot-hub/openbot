@@ -708,6 +708,7 @@ interface CodexChildOwner {
   threadId: string;
   client: AgentClient;
   sawTurn: boolean;
+  resumed: boolean;
   parentTurnId: string | null;
   rowTurnId: string;
   endsWithoutReport: number;
@@ -3564,9 +3565,10 @@ export class TurnLifecycle {
           if (live?.client === source && live.turnId === getString(turn, "id")) {
             this.#codexChildTurns.delete(threadId);
             const owner = this.#codexOwners.get(threadId);
-            if (owner) owner.endsWithoutReport += 1;
-            if (owner && getString(turn, "status") === "interrupted") owner.parentTurnId = null;
-            this.#endCodexChild(threadId, getString(turn, "status"));
+            const status = getString(turn, "status");
+            if (owner && status === "completed") owner.endsWithoutReport += 1;
+            if (owner && status === "interrupted") owner.parentTurnId = null;
+            this.#endCodexChild(threadId, status, owner?.resumed);
           }
           return;
         }
@@ -7077,7 +7079,7 @@ export class TurnLifecycle {
     if (!childThreadId) return;
     const kind = getString(item, "kind");
     const starts = kind === "started" || kind === "interacted";
-    if (!starts && this.#reportsEarlierCodexTurn(childThreadId)) return;
+    if (kind === "completed" && this.#reportsEarlierCodexTurn(childThreadId)) return;
     const tracked = kind === "started" ? undefined : this.#codexChildren.get(childThreadId);
     if (starts && (!tracked || !this.#codexOwners.has(childThreadId)))
       this.#trackCodexChild(childThreadId, tracked ?? { agentId, threadId, turnId }, client);
@@ -7127,11 +7129,11 @@ export class TurnLifecycle {
       });
   }
 
-  #endCodexChild(childThreadId: string, turnStatus: string | null): void {
+  #endCodexChild(childThreadId: string, turnStatus: string | null, endsInParentTurn = false): void {
     const parent = this.#codexChildren.get(childThreadId);
-    if (!parent || this.#runningTurns.has(parent.turnId)) return;
+    if (!parent || (!endsInParentTurn && this.#runningTurns.has(parent.turnId))) return;
     this.#codexChildren.delete(childThreadId);
-    this.#codexChildUsage.delete(childThreadId);
+    if (!this.#runningTurns.has(parent.turnId)) this.#codexChildUsage.delete(childThreadId);
     const snapshot = this.#conversation.ensureSnapshot(parent.agentId, parent.threadId);
     const id = `${parent.turnId}:subagents`;
     const current =
@@ -7173,6 +7175,7 @@ export class TurnLifecycle {
     };
     this.#codexChildren.set(child, parent);
     owner.rowTurnId = turnId;
+    owner.resumed = true;
     this.#linkCodexChildUsage(child, parent, resumed.agentType, false);
     if (row?.status === "running") return;
     const subagents = clampConversationSubagents(
@@ -7211,6 +7214,7 @@ export class TurnLifecycle {
         threadId,
         client,
         sawTurn,
+        resumed: false,
         parentTurnId: parent.turnId,
         rowTurnId: parent.turnId,
         endsWithoutReport: 0,

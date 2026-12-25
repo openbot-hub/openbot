@@ -184,6 +184,39 @@ const handOver = async (threadId, turnId, order) => {
   const ended = await readAgent(helper, next);
   save(path, { read, approval, ended, end: interrupted.has(next) ? "stopped" : "completed" });
 };
+const endInParentTurn = async (threadId, turnId) => {
+  const helper = "helper-ends-early";
+  const path = ${JSON.stringify(handOverPath)} + "-ends-early";
+  const start = (id) => write({ method: "turn/started", params: { threadId: helper, turn: { id } } });
+  const finish = (id, status) => write({ method: "turn/completed", params: { threadId: helper, turn: { id, status } } });
+  const activity = (kind) => write({ method: "item/completed", params: { threadId, turnId, item: { type: "subAgentActivity", id: "early-" + kind, kind, agentThreadId: helper, agentPath: "/root/ends_early" } } });
+  const reads = [];
+  const check = async (step) => {
+    save(path + "-" + step, { turnId });
+    while (!fs.existsSync(path + "-" + step + "-checked")) await new Promise((done) => setTimeout(done, 25));
+  };
+  activity("started");
+  start("early-1");
+  while ((await readAgent(helper, "early-1")) === "refused") await new Promise((done) => setTimeout(done, 25));
+  finish("early-1", "failed");
+  start("early-2");
+  reads.push(await readAgent(helper, "early-2"));
+  activity("interrupted");
+  await check("interrupted");
+  reads.push(await readAgent(helper, "early-2"));
+  finish("early-2", "interrupted");
+  start("early-3");
+  reads.push(await readAgent(helper, "early-3"));
+  finish("early-3", "failed");
+  await check("failed");
+  start("early-4");
+  reads.push(await readAgent(helper, "early-4"));
+  finish("early-4", "completed");
+  await check("completed");
+  save(path, reads);
+  write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" } } });
+  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+};
 const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
@@ -211,6 +244,7 @@ const answer = (message) => {
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       const order = /hand over ([a-z-]+)/.exec(input)?.[1];
       if (order) return void handOver(params.threadId, turnId, order);
+      if (input.includes("end the helper early")) return void endInParentTurn(params.threadId, turnId);
       if (input.includes("resume the helper")) return void resumeHelper(params.threadId, turnId);
       if (input.includes("use subagents")) runSubagents(params.threadId, turnId);
       else if (input.includes("follow up")) followUp(params.threadId, turnId);
@@ -300,6 +334,7 @@ const report: {
   analytics?: { estimatedCostUsd: number | null; processedTokens: number; unpricedRecords: number };
   helperAccess?: Record<string, string>;
   accessAfterParentTurn?: Record<string, HelperAccess>;
+  endsInParentTurn?: string[];
   passed: boolean;
   error?: string;
 } = { passed: false };
@@ -581,6 +616,33 @@ try {
       },
     },
     "A resumed helper keeps its tools after its parent turn ends, shows as working and can be stopped.",
+  );
+
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Please end the helper early." }));
+  const endsInParentTurn: string[] = [];
+  report.endsInParentTurn = endsInParentTurn;
+  for (const step of ["interrupted", "failed", "completed"]) {
+    const path = `${handOverPath}-ends-early-${step}`;
+    await waitFor(`the ${step} helper turn`, () => existsSync(path));
+    const { turnId }: { turnId: string } = JSON.parse(readFileSync(path, "utf8"));
+    await waitFor(`the ${step} helper to show as ended`, () => workingTurn(agent.id) === null);
+    assert.equal(idle(agent.id), false, "The parent turn still works.");
+    const rows = (await runCauseEffect(agents.readConversation(agent.id))).messages.find(
+      ({ id }) => id === `${turnId}:subagents`,
+    )?.subagents;
+    endsInParentTurn.push(String(rows?.map(({ status }) => status)));
+    writeFileSync(`${path}-checked`, "");
+  }
+  await waitFor("the parent turn to end after its helper", () => idle(agent.id));
+  assert.deepEqual(
+    endsInParentTurn,
+    ["stopped", "failed", "completed"],
+    "A helper that ended does not show as working.",
+  );
+  assert.deepEqual(
+    JSON.parse(readFileSync(`${handOverPath}-ends-early`, "utf8")),
+    [agent.id, "refused", agent.id, agent.id],
+    "A helper that the agent interrupted has no tools until it resumes.",
   );
   report.passed = true;
 } catch (error) {
