@@ -39,6 +39,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const processLog = join(root, "claude-processes.jsonl");
 const CLAUDE_MODEL = defaultProviderModel("claude");
+const EXTRA_MODEL = "claude-opus-5-5";
 const BACKGROUND = "START-BACKGROUND-WORK";
 const HOLD = "HOLD-TURN";
 const INSTALLED = "9.0.0";
@@ -178,6 +179,7 @@ interface ClientEvents {
 let signedInEmail: string | null = "claude@example.com";
 let savedKey: string | null = null;
 let firstAccountType = "claude";
+let withoutExtraModel: string | null = null;
 
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "claude";
@@ -266,7 +268,14 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
           decoder({ rateLimits: { limitId: "claude", primary: null, secondary: null }, rateLimitsByLimitId: null }),
         );
       case "model/list":
-        return providerSync(() => decoder({ data: [{ model: CLAUDE_MODEL, displayName: "Claude" }] }));
+        return providerSync(() =>
+          decoder({
+            data: [
+              { model: CLAUDE_MODEL, displayName: "Claude" },
+              ...(this.#accountName === withoutExtraModel ? [] : [{ model: EXTRA_MODEL, displayName: "Opus" }]),
+            ],
+          }),
+        );
       default:
         return this.#real.request(method, params, decoder, timeoutMs);
     }
@@ -376,6 +385,7 @@ const accounts = new ProviderAccountStore(
 await runCauseEffect(accounts.load());
 const second = await runCauseEffect(accounts.create("claude"));
 assert.ok(second, "The second Claude account was not created.");
+withoutExtraModel = second.id;
 const third = await runCauseEffect(accounts.create("claude"));
 assert.ok(third, "The third Claude account was not created.");
 const database = new OpenBotDatabase(userData);
@@ -618,11 +628,25 @@ async function signedOutPoolSteps(secondId: string, thirdId: string) {
   const healthy = await create("Healthy");
   const limited = await create("Limited");
   const spent = await create("Spent");
+  const chooseModel = (model: string) =>
+    runCauseEffect(
+      agents.setWorkflowBuilderRuntime({ workflowId: "leads", provider: "claude", model, reasoningEffort: "medium" }),
+    );
+  const useSecondAccount = () =>
+    runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: secondId }));
   await sendToBuilder("Use the first account.");
-  await runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: secondId }));
-  writeFileSync(flag("limit", secondId), "");
   firstAccountType = CLAUDE_CLI_API_KEY_ACCOUNT_TYPE;
   await refresh();
+  await useSecondAccount();
+  await chooseModel(EXTRA_MODEL);
+  const listed = await sendToBuilder("Use a model that the added account does not have.");
+  step("Workflow chat leaves an added account that does not have the model", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(listed.status, "completed", listed.error ?? undefined);
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), thirdId);
+  });
+  await useSecondAccount();
+  await chooseModel(CLAUDE_MODEL);
+  writeFileSync(flag("limit", secondId), "");
   const passed = await sendToBuilder("The first account runs on an API key.");
   step("Workflow chat passes over a first account that runs on an API key", WORKFLOW_BUILDER_AGENT_ID, () => {
     assert.equal(passed.status, "completed", passed.error ?? undefined);
@@ -630,16 +654,11 @@ async function signedOutPoolSteps(secondId: string, thirdId: string) {
   });
   firstAccountType = "claude";
   await refresh();
-  await runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: secondId }));
-  const returned = await sendToBuilder("Reach the limit of the added account.");
-  step(
-    "Workflow chat returns to the first account when an added account is at its limit",
-    WORKFLOW_BUILDER_AGENT_ID,
-    () => {
-      assert.equal(returned.status, "completed", returned.error ?? undefined);
-      assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), DEFAULT_PROVIDER_ACCOUNT_ID);
-    },
-  );
+  const returned = await sendToBuilder("The first account has its plan again.");
+  step("Workflow chat returns to the first account when it is ready again", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(returned.status, "completed", returned.error ?? undefined);
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), DEFAULT_PROVIDER_ACCOUNT_ID);
+  });
   writeFileSync(flag("signed-out", DEFAULT_PROVIDER_ACCOUNT_ID), "");
   await refresh();
   await waitFor("the default account to sign out", () => claudeAccount("default")?.state === "signed-out");
@@ -796,7 +815,6 @@ async function builderKeySteps(limitedIds: readonly string[]) {
   });
 
   await returnToOwnAccount();
-  await runCauseEffect(agents.removeProviderAccount("claude", ended.id));
   await runCauseEffect(agents.removeProviderAccount("claude", spare.id));
   await waitFor("Claude to be ready with the limited accounts", keyWaits);
   const limited = await sendToBuilder("Plan accounts at their limit.");
@@ -807,6 +825,7 @@ async function builderKeySteps(limitedIds: readonly string[]) {
 
   for (const id of limitedIds) await runCauseEffect(agents.removeProviderAccount("claude", id));
   await waitFor("Claude to be ready with only the key account", keyWaits);
+  await runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: ended.id }));
   const refused = await sendToBuilder("Only the key is connected.");
   step("Workflow chat does not use the API key by itself and says how to use it", WORKFLOW_BUILDER_AGENT_ID, () => {
     assert.equal(refused.status, "failed");

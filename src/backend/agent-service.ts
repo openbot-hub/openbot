@@ -6841,42 +6841,45 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agent.pendingRuntime ||
       !poolsProviderAccounts(provider) ||
       this.#providers.accountPool(provider) !== null ||
-      !this.#builderAccountEnded(agent)
+      this.#builderKeepsAccount(current)
     )
       return null;
-    return (
-      this.#providers
-        .readyPlanAccounts(provider)
-        .filter((accountId) =>
-          (accountId === DEFAULT_PROVIDER_ACCOUNT_ID
-            ? this.#endpoints.available()
-            : this.#providers.accountModels(provider, accountId)
-          ).some((option) => option.provider === provider && option.id === model),
-        )
-        .map(
-          (accountId): AgentModelChoice => ({
-            provider,
-            model,
-            ...(accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId }),
-          }),
-        )
-        .find((choice) => !sameAgentModelChoice(choice, current) && this.#usageLimitReady(choice, agent.id)) ?? null
-    );
+    const ready = this.#providers
+      .readyPlanAccounts(provider)
+      .filter((accountId) =>
+        (accountId === DEFAULT_PROVIDER_ACCOUNT_ID
+          ? this.#endpoints.available()
+          : this.#providers.accountModels(provider, accountId)
+        ).some((option) => option.provider === provider && option.id === model),
+      )
+      .map(
+        (accountId): AgentModelChoice => ({
+          provider,
+          model,
+          ...(accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId }),
+        }),
+      )
+      .filter((choice) => this.#usageLimitReady(choice, agent.id));
+    const first = ready.find((choice) => !choice.providerAccountId);
+    if (first) return current.providerAccountId ? first : null;
+    if (ready.some((choice) => sameAgentModelChoice(choice, current))) return null;
+    if (ready[0]) return ready[0];
+    return this.#addedAccount(current)?.state === "signed-out" ? { provider, model } : null;
   }
 
-  #builderAccountEnded(agent: AgentSummary): boolean {
-    const choice = agentModelChoice(agent);
-    const { provider, providerAccountId } = choice;
-    if (!providerAccountId) return this.#providers.ownSignedOut(provider);
-    if (provider === "claude" && providerAccountId === CLAUDE_API_KEY_ACCOUNT_ID) return false;
-    const state = this.getStatus()
+  #addedAccount({ provider, providerAccountId }: AgentModelChoice) {
+    if (!providerAccountId) return undefined;
+    return this.getStatus()
       .providers?.find((row) => row.id === provider)
-      ?.accounts?.find((account) => account.id === providerAccountId)?.state;
-    return (
-      state === "signed-out" ||
-      state === "error" ||
-      this.#usageLimits.reachedLimit(usageLimitOf(choice), agent.id) !== null
-    );
+      ?.accounts?.find((account) => account.id === providerAccountId);
+  }
+
+  #builderKeepsAccount(choice: AgentModelChoice): boolean {
+    const { provider, providerAccountId } = choice;
+    if (!providerAccountId) return !this.#providers.ownSignedOut(provider);
+    if (provider === "claude" && providerAccountId === CLAUDE_API_KEY_ACCOUNT_ID) return true;
+    const account = this.#addedAccount(choice);
+    return account?.usesApiKey === true || account?.state === "checking" || account?.state === "connecting";
   }
 
   #builderClaudeKeyText(agent: AgentSummary): string | null {
