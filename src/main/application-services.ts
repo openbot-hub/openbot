@@ -2809,7 +2809,10 @@ export async function createApplicationServices({
     cuaDriver.mcpServerForProviders() ? cuaDriver.socketPath() : null,
   );
   const computerUseHighlight = new ComputerUseHighlightController({
-    createWindow: createComputerUseHighlightWindow,
+    createWindow: (bounds) => {
+      ensureDefaultSessionConfigured();
+      return createComputerUseHighlightWindow(bounds);
+    },
     loadWindow: loadComputerUseHighlightRenderer,
     place: sendComputerUseHighlightPlacement,
     displays: computerUseDisplays,
@@ -5518,7 +5521,6 @@ export async function createApplicationServices({
               }),
           },
           accountReady: centralAuthInitialization,
-          headlessHost: runsAsServer,
           computerActivity: {
             awayAfterMs,
             idleSeconds: () => computerIdle.seconds(),

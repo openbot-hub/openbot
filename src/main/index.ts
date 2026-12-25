@@ -2000,7 +2000,9 @@ if (!hasSingleInstanceLock) {
       let webhookAgentIds = new Set(service.listAgents().map((agent) => agent.id));
       const onAgentEvent = (event: AgentEvent): void => {
         trace.observeAgentEvent(event);
-        if (!runsAsServer) {
+        if (runsAsServer) {
+          built.analytics.handleAgentEvent(event);
+        } else {
           forwardAgentEvent(
             "local",
             event.type === "agent-tasks-changed"
@@ -2032,20 +2034,22 @@ if (!hasSingleInstanceLock) {
         }
       };
       service.on("event", onAgentEvent);
-      const stopFollowUps = runsAsServer
-        ? () => {}
-        : service.followUps.subscribe((memberId, event, posts) => {
-            if (memberId !== host.channelActor().id) return;
-            forwardAgentEvent(LOCAL_SERVER_ID, event);
-            for (const post of posts)
-              notifyAgentMessage(LOCAL_SERVER_ID, {
-                type: "turn-completed",
-                agentId: post.agentId,
-                threadId: post.threadId,
-                turnId: post.turnId,
-                status: "completed",
-              });
+      const stopFollowUps = service.followUps.subscribe((memberId, event, posts) => {
+        if (memberId !== host.channelActor().id) return;
+        if (runsAsServer) {
+          built.analytics.handleAgentEvent(event);
+          return;
+        }
+        forwardAgentEvent(LOCAL_SERVER_ID, event);
+        for (const post of posts)
+          notifyAgentMessage(LOCAL_SERVER_ID, {
+            type: "turn-completed",
+            agentId: post.agentId,
+            threadId: post.threadId,
+            turnId: post.turnId,
+            status: "completed",
           });
+      });
       const stopProactivity = service.followUps.observe((memberId, activity) => {
         if (memberId === host.channelActor().id) built.analytics.handleProactivity(activity);
       });
@@ -2180,27 +2184,29 @@ if (!hasSingleInstanceLock) {
         void runCauseEffect(built.teamWebRtcBridge.renewHostSignal()).catch((error) =>
           logger.warn("Unable to renew the host Signal connection after sleep:", toLogValue(error)),
         );
+      const publishOnLaunch = () => {
+        const teamIdentity = teamStore.getIdentity();
+        if (
+          shouldAutoStartHost({
+            configured: Boolean(teamIdentity),
+            enabledOnLaunch: teamIdentity?.enabledOnLaunch ?? false,
+            remoteRole: developmentRemoteRole,
+          })
+        ) {
+          void runCauseEffect(built.centralAuthInitialization.pipe(Effect.flatMap(() => host.start(true)))).catch(
+            (error) => logger.error("Unable to republish this OpenBot:", toLogValue(error)),
+          );
+        }
+      };
       if (runsAsServer) {
-        const publishServerOnLaunch = () => {
-          const teamIdentity = teamStore.getIdentity();
-          if (built.serverMode) {
-            const serverModeControl = built.serverMode;
-            void runCauseEffect(
-              built.centralAuthInitialization.pipe(Effect.flatMap(() => serverModeControl.publish(true))),
-            ).catch((error) => logger.error("Unable to publish this server:", toLogValue(error)));
-          } else if (
-            shouldAutoStartHost({
-              configured: Boolean(teamIdentity),
-              enabledOnLaunch: teamIdentity?.enabledOnLaunch ?? false,
-              remoteRole: developmentRemoteRole,
-            })
-          ) {
-            void runCauseEffect(built.centralAuthInitialization.pipe(Effect.flatMap(() => host.start(true)))).catch(
-              (error) => logger.error("Unable to republish this OpenBot:", toLogValue(error)),
-            );
-          }
-        };
-        if (built.serverMode || hostedServer) publishServerOnLaunch();
+        if (built.serverMode) {
+          const serverModeControl = built.serverMode;
+          void runCauseEffect(
+            built.centralAuthInitialization.pipe(Effect.flatMap(() => serverModeControl.publish(true))),
+          ).catch((error) => logger.error("Unable to publish this server:", toLogValue(error)));
+        } else if (hostedServer) {
+          publishOnLaunch();
+        }
         if (!localServerChild) {
           startAttempts?.finished();
           built.startup?.rendererLoaded();
@@ -2239,20 +2245,6 @@ if (!hasSingleInstanceLock) {
         }
         return;
       }
-      const publishOnLaunch = () => {
-        const teamIdentity = teamStore.getIdentity();
-        if (
-          shouldAutoStartHost({
-            configured: Boolean(teamIdentity),
-            enabledOnLaunch: teamIdentity?.enabledOnLaunch ?? false,
-            remoteRole: developmentRemoteRole,
-          })
-        ) {
-          void runCauseEffect(built.centralAuthInitialization.pipe(Effect.flatMap(() => host.start(true)))).catch(
-            (error) => logger.error("Unable to republish this OpenBot:", toLogValue(error)),
-          );
-        }
-      };
       void requestDesktopNotificationPermission(built.notificationPreference, language.translate).catch((error) =>
         logger.warn("Unable to ask for notification permission:", toLogValue(error)),
       );
