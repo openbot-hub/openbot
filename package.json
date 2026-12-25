@@ -2,7 +2,7 @@
   "name": "openbot",
   "productName": "OpenBot",
   "desktopName": "openbot.desktop",
-  "version": "0.96.3",
+  "version": "0.96.5",
   "description": "A local-first multi-agent desktop workspace for Codex, Claude, and Grok.",
   "author": {
     "name": "Norbert Bodziony",
@@ -299,6 +299,7 @@
     "test:memory-changes-wire": "bun scripts/memory-changes-e2e.ts",
     "test:sign-in-relay-paste": "bun scripts/sign-in-relay-paste-e2e.ts",
     "test:mcp-many-servers": "bun scripts/mcp-many-servers-e2e.ts",
+    "test:attachment-copy-fault": "bun scripts/attachment-copy-fault-e2e.ts",
     "test:attachment-resolve-speed": "bun scripts/attachment-resolve-speed-e2e.ts",
     "bench:attachment-load": "bun scripts/attachment-load-bench.ts",
     "test:provider-accounts-events": "bun scripts/provider-accounts-events-e2e.ts",
@@ -469,7 +470,7 @@
     "test:messaging-owner-card": "bun scripts/messaging-owner-card-e2e.ts",
     "test:agent-profile-accounts": "bun scripts/agent-profile-accounts-e2e.ts",
     "test:claude-usage-resume": "bun scripts/claude-usage-resume-e2e.ts && bun scripts/claude-model-scoped-hold-e2e.ts",
-    "test:claude-background-hold": "bun scripts/claude-background-hold-e2e.ts && bun scripts/claude-pool-task-background-e2e.ts",
+    "test:claude-background-hold": "bun scripts/claude-background-hold-e2e.ts && bun scripts/claude-pool-task-background-e2e.ts && bun scripts/claude-return-background-e2e.ts",
     "test:claude-background-stop": "bun scripts/claude-background-stop-e2e.ts",
     "test:claude-late-steer": "bun scripts/claude-late-steer-e2e.ts && bun scripts/claude-steer-idle-release-e2e.ts && bun scripts/claude-steer-idle-release-e2e.ts --drop && bun scripts/claude-steer-idle-release-e2e.ts --exit-mid && bun scripts/claude-steer-idle-release-e2e.ts --restart=started && bun scripts/claude-steer-idle-release-e2e.ts --restart=listed && bun scripts/claude-steer-idle-release-e2e.ts --restart=race && bun scripts/claude-stop-queued-steer-e2e.ts && bun scripts/claude-stop-queued-steer-e2e.ts --old-cli && bun scripts/claude-stop-queued-steer-e2e.ts --openbot-stop",
     "test:claude-slash-command": "bun scripts/claude-slash-command-e2e.ts",
@@ -583,7 +584,7 @@
     "test:memory-archive": "bun scripts/agent-memory-archive-e2e.ts",
     "test:large-skill": "bun scripts/large-skill-e2e.ts",
     "test:joined-server-skill-install": "bun scripts/joined-server-skill-install-e2e.ts",
-    "test:skill-revision": "bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/skill-revision-e2e.ts",
+    "test:skill-revision": "bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/skill-revision-e2e.ts && bun scripts/imported-skill-revision-e2e.ts",
     "test:plan-continuation": "bun scripts/plan-continuation-e2e.ts",
     "test:messaging-pause-resume": "bun scripts/messaging-pause-resume-e2e.ts",
     "test:messaging-discord-access": "bun scripts/messaging-discord-access-e2e.ts",
@@ -612,6 +613,7 @@
     "test:hosted-pool-restore": "bun apps/auth-api/scripts/hosted-pool-restore-e2e.ts",
     "test:pool-operator": "bun scripts/pool-operator-e2e.ts",
     "test:pool-move-alerts": "bun scripts/hosting/pool-move-alerts-e2e.ts",
+    "test:pool-move-live-copy": "bun scripts/hosting/pool-move-live-copy-e2e.ts",
     "test:hosted-tick-scale": "bun apps/auth-api/scripts/hosted-tick-scale-e2e.ts",
     "test:purchase-alert": "bun apps/auth-api/scripts/purchase-alert-e2e.ts",
     "test:credits": "bun apps/auth-api/scripts/credits-e2e.ts",
@@ -899,7 +901,8 @@
     "expo-network@58.0.6": "patches/expo-network@58.0.6.patch",
     "expo-sharing@58.0.24": "patches/expo-sharing@58.0.24.patch",
     "@legendapp/list@3.10.0": "patches/@legendapp%2Flist@3.10.0.patch",
-    "electron-vite@6.0.0": "patches/electron-vite@6.0.0.patch"
+    "electron-vite@6.0.0": "patches/electron-vite@6.0.0.patch",
+    "electron-updater@6.8.11": "patches/electron-updater@6.8.11.patch"
   },
   "trustedDependencies": [
     "electron-winstaller",

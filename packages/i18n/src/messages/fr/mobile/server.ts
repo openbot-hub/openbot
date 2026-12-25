@@ -1252,6 +1252,8 @@ export const messages = {
   "mobile.server.connectors.whatsapp.disconnectEffect": "Personne ne peut plus joindre vos agents via {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "Les conversations et le WhatsApp Orchestrator restent dans OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "Les conversations et le WhatsApp Orchestrator restent dans OpenBot. Vous pouvez supprimer l’agent si vous n’en avez plus besoin.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "C’est le dernier numéro : le WhatsApp Orchestrator et ses conversations sont supprimés d’OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Rester associé",
@@ -1769,6 +1771,7 @@ export const messages = {
   "mobile.server.update.cancel": "Annuler la mise à jour",
   "mobile.server.update.scheduledTitle": "{name} redémarre quand ses agents sont inactifs",
   "mobile.server.update.scheduledNowTitle": "{name} redémarre quand la mise à jour est téléchargée",
+  "mobile.server.update.waitingTitle": "Mise à jour de {name}",
   "mobile.server.update.requestedBy": "{member} a demandé cette mise à jour.",
   "mobile.server.update.automatic": "{name} installe les mises à jour automatiquement.",
   "mobile.server.update.autoDownloadTitle": "Télécharger les mises à jour automatiquement",
@@ -1811,6 +1814,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "un transfert de fichier",
   "mobile.server.update.reason.browserControl": "le contrôle du navigateur par un agent",
   "mobile.server.update.reason.updateOperation": "une autre étape de mise à jour",
+  "mobile.server.update.reason.temporarySpace": "de l’espace libre pour les fichiers temporaires du serveur",
   "mobile.server.update.reason.initialization": "le démarrage d’OpenBot",
   "mobile.server.update.reason.other": "d’autres travaux",
   "mobile.server.update.actionFailed": "L’action sur le serveur a échoué.",

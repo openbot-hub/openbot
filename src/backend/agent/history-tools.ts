@@ -13,10 +13,11 @@ import { redactSecrets } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentStore } from "../agent-store";
+import type { ThreadWork } from "../agent-tasks/agent-tasks";
 import type { AgentThreadRecord, ThreadListPosition } from "../agent-threads/agent-thread-store";
 import { HistoryReferenceUnavailable, type TurnProgressNote } from "../database/agent-history-queries";
 import type { ProviderSession } from "../database/provider-sessions";
-import { stoppedBeforeStart } from "./delivery-content";
+import { stoppedBeforeStart, TASK_HOLD_REASON } from "./delivery-content";
 import { capturedNote } from "./handoff-tool-steps";
 import { openBotToolResult } from "./routine-tools";
 import { type ToolOperationFailed, toolStep } from "./tool-operation";
@@ -90,6 +91,8 @@ const SEARCH_ALL_CHARACTERS = 8_000;
 const SEARCH_SCAN_ROWS = 200;
 const SEARCH_SCAN_BUDGET = 2_000;
 const SEARCH_TERMS = /"([^"]+)"|(\S+)/gu;
+const SENT_TO_TEAMMATE_SHOWN =
+  "A message to a teammate, not a reply to the user. The chat shows it only as a closed row, which can be inside a closed group of rows.";
 
 function searchTerms(query: string): string[] {
   return [...query.toLowerCase().matchAll(SEARCH_TERMS)].flatMap((match) => {
@@ -330,9 +333,49 @@ const WAITING_SEARCH_CHARACTERS = 400;
 const WAITING_HINT =
   "The user sent these messages in that chat. They wait in its queue and start by themselves: do not do their work here.";
 
+const OWN_CHAT_WAITING_NOTE =
+  "Messages from agents, such as replies of teammates, wait for this chat. This result does not show them. OpenBot gives them to you by itself after this turn ends, so do not check for them again: finish the work that does not need them, then end your turn.";
+
+function stateNote({ state, hold, outcome }: ThreadWork): string {
+  const note =
+    state === "running"
+      ? "This chat works now. A message from an agent and the steps of the current turn show here only when that turn ends, so a missing entry does not mean that the chat is stuck."
+      : `A message waits in the queue of this chat${hold ? `: it ${TASK_HOLD_REASON[hold]}` : ""}. OpenBot starts it by itself, so do not send it again.`;
+  return outcome ? `${note} The answers here are from earlier turns.` : note;
+}
+
+interface ThreadProgress {
+  running?: true;
+  waitingAgentMessages?: number;
+  outcome?: string | null;
+  previousOutcome?: string | null;
+  openWork?: string;
+}
+
+function isUnfinished({ state }: ThreadWork): boolean {
+  return state === "running" || state === "queued";
+}
+
+function threadProgress(work: ThreadWork | null): ThreadProgress {
+  if (!work) return {};
+  const { state, outcome, waitingAgentMessages, openWork } = work;
+  const result = isUnfinished(work) ? { previousOutcome: outcome } : { outcome };
+  return {
+    ...(state === "running" ? { running: true as const } : {}),
+    ...(waitingAgentMessages ? { waitingAgentMessages } : {}),
+    ...(outcome ? result : {}),
+    ...(openWork && !isUnfinished(work) ? { openWork } : {}),
+  };
+}
+
+interface UnfinishedWork extends ThreadProgress {
+  stateNote?: string;
+}
+
 interface HistoryToolOptions {
   waitingMessages?(agentId: string, threadId: string): readonly WaitingMessage[];
-  taskWorks?(task: AgentThreadRecord): boolean;
+  waitingAgentMessages?(agentId: string, threadId: string): number;
+  threadWork?(threadId: string): ThreadWork | null;
   store: AgentStore;
   redact(text: string): string;
   capturedSteps(session: ProviderSession): Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
@@ -345,14 +388,12 @@ interface HistoryToolOptions {
   ): readonly AgentThreadRecord[];
 }
 
-interface ThreadEntry {
+interface ThreadEntry extends ThreadProgress {
   taskId: string;
   title: string;
   kind?: "chat" | "routine" | "branch";
   archived?: true;
   current?: true;
-  running?: true;
-  outcome?: string;
   lastActivityAt: string | null;
   lastRequest?: string;
   lastReply?: string;
@@ -388,6 +429,7 @@ interface HistoryEntry {
   messageId: string;
   author: string;
   sentTo?: string[];
+  shown?: string;
   createdAt: string;
   answeredBy?: { id: string; name: string };
   status?: "interrupted" | "failed" | "notStarted";
@@ -451,8 +493,7 @@ export class HistoryTools {
           ...(kind ? { kind } : {}),
           ...(record?.closedAt ? { archived: true as const } : {}),
           ...(threadId === currentThreadId ? { current: true as const } : {}),
-          ...(record && this.#options.taskWorks?.(record) ? { running: true as const } : {}),
-          ...(record?.outcome ? { outcome: record.outcome } : {}),
+          ...(record ? threadProgress(this.#threadWork(threadId)) : {}),
           lastActivityAt: activity.sort().at(-1) ?? null,
           ...(lastRequest && lastRequest !== title ? { lastRequest } : {}),
           ...(reply ? { lastReply: excerptText(redact(reply.text), REPLY_EXCERPT) } : {}),
@@ -474,6 +515,7 @@ export class HistoryTools {
     const answer = () => {
       const last = page.at(-1)?.record;
       return openBotToolResult({
+        ...this.#ownChatWaiting(agentId, currentThreadId),
         now: new Date(now).toISOString(),
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
         threads: [...(main ? [main] : []), ...page.map((item) => item.entry).filter(shown)].sort((left, right) =>
@@ -503,7 +545,35 @@ export class HistoryTools {
     tool: string,
     args: unknown,
     currentThreadId: string | null = null,
-  ) => this.#page(agentId, threadId, tool, args, currentThreadId).pipe(Effect.map(openBotToolResult));
+  ) =>
+    Effect.suspend(() =>
+      this.#page(
+        agentId,
+        threadId,
+        tool,
+        args,
+        currentThreadId,
+        SEARCH_SCAN_BUDGET,
+        threadId === currentThreadId ? this.#ownChatWaiting(agentId, threadId) : this.#unfinishedWork(threadId),
+      ),
+    ).pipe(Effect.map(openBotToolResult));
+
+  #threadWork(threadId: string): ThreadWork | null {
+    const work = this.#options.threadWork?.(threadId) ?? null;
+    return work?.openWork ? { ...work, openWork: this.#options.redact(redactSecrets(work.openWork)) } : work;
+  }
+
+  #ownChatWaiting(agentId: string, threadId: string): UnfinishedWork {
+    const waitingAgentMessages = this.#options.waitingAgentMessages?.(agentId, threadId) ?? 0;
+    return waitingAgentMessages > 0 ? { waitingAgentMessages, stateNote: OWN_CHAT_WAITING_NOTE } : {};
+  }
+
+  #unfinishedWork(threadId: string): UnfinishedWork {
+    const work = this.#threadWork(threadId);
+    if (!work) return {};
+    if (!isUnfinished(work)) return work.openWork ? { openWork: work.openWork } : {};
+    return { ...threadProgress(work), stateNote: stateNote(work) };
+  }
 
   #waitingMessages(agentId: string, threadId: string, currentThreadId: string | null): readonly WaitingMessage[] {
     return threadId === currentThreadId ? [] : (this.#options.waitingMessages?.(agentId, threadId) ?? []);
@@ -563,7 +633,7 @@ export class HistoryTools {
     ];
     if (!ordered.some((conversation) => conversation.threadId === currentThreadId))
       ordered.unshift({ taskId: null, threadId: currentThreadId, record: null });
-    const result: {
+    const result: UnfinishedWork & {
       messages: HistoryEntry[];
       waiting?: WaitingEntry[];
       waitingNote?: string;
@@ -575,6 +645,7 @@ export class HistoryTools {
       partlySearched?: string[];
       next: string;
     } = {
+      ...this.#ownChatWaiting(agentId, currentThreadId),
       messages: [],
       more: capped,
       searched: 0,
@@ -704,7 +775,8 @@ export class HistoryTools {
     tool: string,
     args: unknown,
     currentThreadId: string | null,
-    scanBudget: number = SEARCH_SCAN_BUDGET,
+    scanBudget: number,
+    unfinishedWork: UnfinishedWork = {},
   ) {
     const search = tool === "history_search" ? yield* toolStep(() => searchSchema.parse(args)) : null;
     const read = search ? null : yield* toolStep(() => readSchema.parse(args));
@@ -740,6 +812,7 @@ export class HistoryTools {
     const waitingRead = waitingMessages.filter((message) => message.id === read?.messageId);
     if (waitingRead.length > 0)
       return {
+        ...unfinishedWork,
         messages: [],
         waiting: this.#waitingEntries(waitingRead, [], WAITING_READ_CHARACTERS, read?.offset),
         waitingNote: WAITING_HINT,
@@ -784,7 +857,7 @@ export class HistoryTools {
           query: query ?? null,
         }),
       ).toString("base64url");
-    const result: {
+    const result: UnfinishedWork & {
       messages: HistoryEntry[];
       waiting?: WaitingEntry[];
       waitingNote?: string;
@@ -793,6 +866,7 @@ export class HistoryTools {
       searched?: number;
       next?: string;
     } = {
+      ...unfinishedWork,
       messages: [],
       nextCursor: null,
       order: "newest-first",
@@ -895,7 +969,7 @@ export class HistoryTools {
       const entry: HistoryEntry = {
         messageId: message.id,
         author: sentTo ? "assistant" : message.author,
-        ...(sentTo ? { sentTo } : {}),
+        ...(sentTo ? { sentTo, shown: SENT_TO_TEAMMATE_SHOWN } : {}),
         createdAt: message.createdAt,
         ...(answeredBy ? { answeredBy: { id: answeredBy.id, name: redact(answeredBy.name) } } : {}),
         ...(row.beforeReset ? { beforeNewChat: true as const } : {}),

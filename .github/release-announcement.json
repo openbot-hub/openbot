@@ -1,10 +1,10 @@
 {
-  "version": "0.96.3",
+  "version": "0.96.5",
   "highlights": [
-    "Update your joined server to 0.96.3 to use the new server features and fixes.",
-    "Pictures in chats, agent pictures and server logos show again after OpenBot starts.",
-    "A message that you send at the moment when a Claude agent finishes now gets its answer.",
-    "Agents can read Apple Calendar again on a Mac with many calendars, and enter correct dates on websites.",
-    "Files that an agent attaches to a reply now show below the text."
+    "Update your joined server to 0.96.5 to use the new server features and fixes.",
+    "Connect an app on another computer or in the cloud to any server that is signed in to OpenBot, with MCP access.",
+    "Providers no longer stay at \"Checking\" after an update because of a large Gemini folder.",
+    "An agent can no longer change or delete every row of a shared table by mistake.",
+    "The built-in browser keeps you signed in to Discord and similar websites."
   ]
 }

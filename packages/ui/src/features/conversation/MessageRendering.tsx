@@ -77,6 +77,7 @@ import {
   messageImageFiles,
 } from "./MarkdownMessageText";
 import { emptyEndedAnswerLabel } from "./new-message-tally";
+import { bindParagraphSelection, messageParagraphRange } from "./paragraph-selection";
 import { ReplyQuote } from "./ReplyQuote";
 import { ResultWave } from "./ResultWave";
 import { useDuration } from "./RunGroup";
@@ -275,6 +276,7 @@ function fileImage(file: MessageImageFile, url: string): AttachmentSummary {
 
 export function MessageBody(props: {
   animate?: boolean | undefined;
+  arriving?: boolean | undefined;
   message: AgentMessage;
   referencedMessage?: AgentMessage | undefined;
   referencedAuthorName?: string | undefined;
@@ -343,8 +345,12 @@ export function MessageBody(props: {
     if (props.open === true) expandedLongMessages.add(props.message.id);
     return expandedLongMessages.has(props.message.id);
   });
+  const [arriving, setArriving] = createSignal(
+    untrack(() => props.arriving === true && props.message.author === "agent"),
+  );
   const toggleExpanded = () => {
     const next = !expanded();
+    if (!next) setArriving(false);
     if (next) expandedLongMessages.add(props.message.id);
     else expandedLongMessages.delete(props.message.id);
     setExpanded(next);
@@ -646,6 +652,7 @@ export function MessageBody(props: {
                 aspectRatio="square"
                 attachment={attachment()}
                 copyUrl={props.imageCopies?.copyUrl(attachment())}
+                loadOriginal={props.imageCopies?.loadOriginal}
                 loading={!attachment().previewUrl}
                 onPreview={openAttachment}
                 onDownload={props.onDownload}
@@ -736,6 +743,7 @@ export function MessageBody(props: {
               <div
                 class={`message-copy message-markdown${streamingBody.animateTail() ? " t-stream" : ""}`}
                 data-selection-message-id={props.message.streaming !== true ? props.message.id : undefined}
+                ref={(element) => bindParagraphSelection(element, messageParagraphRange)}
               >
                 <MarkdownMessageText
                   body={shownText()}
@@ -756,6 +764,7 @@ export function MessageBody(props: {
                   onOpenTag={props.onOpenTag}
                   pages={props.pages}
                   streaming={streamingBody.revealing()}
+                  arriving={arriving()}
                   streamingTailAfter={streamingTailAfter()}
                   remoteContent={props.remoteContent}
                 />
@@ -1095,7 +1104,7 @@ export function MessageStepsMenuItems(props: { steps: MessageStepsMenu }) {
     <>
       <Show when={props.steps.onToggle}>
         {(onToggle) => (
-          <ContextMenu.Item onSelect={onToggle()}>
+          <ContextMenu.Item onSelectAfterClose={onToggle()}>
             <List aria-hidden="true" />
             <span>{props.steps.open ? t("chat.steps.hide") : t("chat.steps.show")}</span>
             <Show when={!props.steps.onOpenTrace && facts()}>

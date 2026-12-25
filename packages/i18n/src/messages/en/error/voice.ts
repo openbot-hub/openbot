@@ -40,7 +40,8 @@ export const messages = defineMessages("error.voice", {
   "error.voice.speech.providerRefused": "{provider} refused to make the audio: {reason}",
   "error.voice.speech.providerUnreachable": "Could not connect to {provider}. Check the connection.",
   "error.voice.recordingNotKept": "OpenBot could not keep the voice recording.",
-  "error.voice.live.timedOut": "Codex live voice did not start in time. Try again.",
+  "error.voice.live.timedOut":
+    "Codex live voice did not start in time. Check the internet connection and try again, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.failed": "Live voice stopped: {reason}",
   "error.voice.live.disconnected": "Live voice disconnected.",
   "error.voice.live.connectionLost": "Live voice lost its connection. Unmute the microphone to start it again.",
@@ -55,6 +56,10 @@ export const messages = defineMessages("error.voice", {
     "OpenAI could not start live voice. The problem is on OpenAI's side. Try again later.",
   "error.voice.live.refused":
     "OpenAI refused to start live voice. Try again later, or turn off live voice in Settings to talk by voice.",
+  "error.voice.live.signInRefused":
+    "Live voice did not accept the Codex sign-in. Sign in to Codex again and check that the ChatGPT plan includes voice, or turn off live voice in Settings to talk by voice.",
+  "error.voice.live.limited":
+    "Live voice reached a limit. Try again later, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.off": "Codex live voice is off. Turn it on in Settings → Voice.",
   "error.voice.geminiLive.off": "Gemini live voice is off. Turn it on in Settings → Voice.",
   "error.voice.geminiLive.serverKeyRequired":

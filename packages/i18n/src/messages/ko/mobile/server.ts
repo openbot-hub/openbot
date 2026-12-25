@@ -1184,6 +1184,8 @@ export const messages = {
     "OpenBot이 {number}의 WhatsApp에서 로그아웃해요. OpenBot이 꺼져 있었다면 WhatsApp > 연결된 기기에서도 기기를 삭제하세요.",
   "mobile.server.connectors.whatsapp.disconnectEffect": "더 이상 {number}을(를) 통해 내 에이전트에게 연락할 수 없어요.",
   "mobile.server.connectors.whatsapp.removeEffectKept": "대화와 WhatsApp 오케스트레이터는 OpenBot에 그대로 남아요.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "대화와 WhatsApp 오케스트레이터는 OpenBot에 그대로 남아요. 에이전트가 더 이상 필요 없으면 삭제할 수 있어요.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "마지막 번호라서 WhatsApp 오케스트레이터와 대화가 OpenBot에서 삭제돼요.",
   "mobile.server.connectors.whatsapp.keep": "연결 유지",
@@ -1681,6 +1683,7 @@ export const messages = {
   "mobile.server.update.cancel": "업데이트 취소",
   "mobile.server.update.scheduledTitle": "에이전트가 대기 상태가 되면 {name}이(가) 다시 시작돼요",
   "mobile.server.update.scheduledNowTitle": "업데이트 다운로드가 끝나면 {name}이(가) 다시 시작돼요",
+  "mobile.server.update.waitingTitle": "{name} 업데이트",
   "mobile.server.update.requestedBy": "{member} 님이 이 업데이트를 요청했어요.",
   "mobile.server.update.automatic": "{name}이(가) 업데이트를 자동으로 설치해요.",
   "mobile.server.update.autoDownloadTitle": "업데이트 자동 다운로드",
@@ -1722,6 +1725,7 @@ export const messages = {
   "mobile.server.update.reason.fileTransfer": "파일 전송",
   "mobile.server.update.reason.browserControl": "에이전트의 브라우저 제어",
   "mobile.server.update.reason.updateOperation": "다른 업데이트 단계",
+  "mobile.server.update.reason.temporarySpace": "서버의 임시 파일을 위한 여유 공간",
   "mobile.server.update.reason.initialization": "OpenBot 시작",
   "mobile.server.update.reason.other": "기타 작업",
   "mobile.server.update.actionFailed": "서버 작업에 실패했어요.",

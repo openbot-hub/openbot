@@ -201,6 +201,7 @@ import {
   EMAIL_BCC_CAPABILITY,
   EMAIL_CAPABILITY,
   EMAIL_FILES_CAPABILITY,
+  EMAIL_LINKS_CAPABILITY,
   EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
   EMAIL_ROUTES,
@@ -223,6 +224,7 @@ import { HOST_SIGNAL_HOME_CAPABILITY } from "@openbot/contracts/team-protocol/ho
 import { HOST_TIMEZONE_CAPABILITY } from "@openbot/contracts/team-protocol/host-timezone-v1";
 import { HOST_TURN_LIMITS_CAPABILITY } from "@openbot/contracts/team-protocol/host-turn-limits-v1";
 import { HOST_UPDATE_EARLY_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/host-update-early-access-v1";
+import { HOST_UPDATE_STATUS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/host-update-status-v2";
 import { HOST_UPDATE_CAPABILITY } from "@openbot/contracts/team-protocol/host-update-v1";
 import { HOST_VOICE_LANGUAGE_CAPABILITY } from "@openbot/contracts/team-protocol/host-voice-language-v1";
 import { HOST_VOICE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/host-voice-model-v1";
@@ -276,6 +278,7 @@ import { ASSISTANCE_CAPABILITY } from "@openbot/contracts/team-protocol/proactiv
 import { PROVIDER_ACCOUNT_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-models-v1";
 import { PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-models-v1";
 import { PROVIDER_ACCOUNT_POOL_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-v1";
+import { PROVIDER_ACCOUNT_SPEEDS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-speeds-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { PROVIDERS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v1";
 import { TEAM_QUEUE_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/queue-edit-v1";
@@ -310,7 +313,10 @@ import {
 import { ROUTINE_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-models-v1";
 import { ROUTINE_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-v1";
-import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
+import {
+  ROUTINES_ONCE_CAPABILITY,
+  ROUTINES_ONCE_TIMEZONE_CAPABILITY,
+} from "@openbot/contracts/team-protocol/routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@openbot/contracts/team-protocol/server-audit-v1";
 import { SHARED_TABLES_CAPABILITY } from "@openbot/contracts/team-protocol/shared-tables-v1";
 import {
@@ -346,6 +352,7 @@ import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-proto
 import { WHATSAPP_FAILURE_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-status-reactions-v1";
+import { WHATSAPP_UNLINK_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-working-message-v1";
 import { WORKFLOWS_CHATS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-chats-v1";
 import { WORKFLOWS_GITHUB_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-github-v1";
@@ -564,6 +571,7 @@ import {
   whatsappConnectorSetWorkingMessage,
   whatsappConnectorStartLink,
   whatsappConnectorStatusReactions,
+  whatsappConnectorUnlink,
   whatsappConnectorWorkingMessages,
 } from "@openbot/team-client/team-admin-requests";
 import {
@@ -1142,6 +1150,7 @@ export function createHostRequestChecks(capabilities: ServerCapabilities): HostR
     canOrderEmail: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_ORDER_CAPABILITY),
     canFollowEmailSync: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_SYNC_CAPABILITY),
     canSendEmailBcc: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_BCC_CAPABILITY),
+    canOpenEmailLinks: (serverId) => has(serverId, EMAIL_CAPABILITY) && has(serverId, EMAIL_LINKS_CAPABILITY),
     canUseEmailSignatureCards: (serverId) =>
       has(serverId, EMAIL_CAPABILITY) &&
       has(serverId, EMAIL_TEMPLATES_CAPABILITY) &&
@@ -1681,15 +1690,27 @@ export function createHostRequestActions({
               : Effect.succeed(null),
           ],
           { concurrency: "unbounded" },
-        ).pipe(Effect.map((settings) => withWhatsAppSettings(...settings))),
+        ).pipe(
+          Effect.map((settings) => ({
+            ...withWhatsAppSettings(...settings),
+            keepsOrchestrator: has(serverId, WHATSAPP_UNLINK_CAPABILITY),
+          })),
+        ),
       );
     },
     startWhatsAppLink: async (input, serverId) =>
       runTeamRequest(whatsappConnectorStartLink(whatsappAdmin(serverId), input)),
     loadWhatsAppLinkState: async (serverId) => runTeamRequest(whatsappConnectorLinkState(whatsappAdmin(serverId))),
     cancelWhatsAppLink: async (serverId) => runTeamRequest(whatsappConnectorCancelLink(whatsappAdmin(serverId))),
-    disconnectWhatsAppNumber: async (input, serverId) =>
-      runTeamRequest(whatsappConnectorDisconnect(whatsappAdmin(serverId), input)),
+    disconnectWhatsAppNumber: async ({ workspaceId, keepOrchestrator }, serverId) =>
+      runTeamRequest(
+        keepOrchestrator
+          ? whatsappConnectorUnlink(
+              capabilityApi(serverId, WHATSAPP_UNLINK_CAPABILITY, "mobile.server.connectors.unsupported"),
+              { workspaceId },
+            )
+          : whatsappConnectorDisconnect(whatsappAdmin(serverId), { workspaceId }),
+      ),
     reconnectWhatsAppNumber: async (input, serverId) =>
       runTeamRequest(whatsappConnectorReconnect(whatsappAdmin(serverId), input)),
     setWhatsAppEnabled: async (input, serverId) =>
@@ -1746,7 +1767,13 @@ export function createHostRequestActions({
         ),
       ),
     loadServerUpdate: async (serverId, access) =>
-      runTeamRequest(getHostUpdateStatus(updateApi(serverId, access), access === "member")),
+      runTeamRequest(
+        getHostUpdateStatus(
+          updateApi(serverId, access),
+          access === "member",
+          has(serverId, HOST_UPDATE_STATUS_V2_CAPABILITY),
+        ),
+      ),
     checkServerUpdate: async (serverId, access) =>
       runTeamRequest(checkHostForUpdate(updateApi(serverId, access), access === "member")),
     startServerUpdate: async (serverId, access, restart) =>
@@ -1834,7 +1861,16 @@ export function createHostRequestActions({
     listEventRoutines: (owner, serverId) =>
       runTeamRequest(listEventRoutines(eventsAdmin(serverId), { owner }, recovery(serverId))),
     saveEventRoutine: (input, serverId) =>
-      runTeamRequest(saveEventRoutine(eventsAdmin(serverId), input, recovery(serverId), false, onceRoutines(serverId))),
+      runTeamRequest(
+        saveEventRoutine(
+          eventsAdmin(serverId),
+          input,
+          recovery(serverId),
+          false,
+          onceRoutines(serverId),
+          has(serverId, ROUTINES_ONCE_TIMEZONE_CAPABILITY),
+        ),
+      ),
     loadRoutineResultOptions: (serverId) => runTeamRequest(listRoutineResultOptions(routineResultsAdmin(serverId))),
     loadRoutineResultDestination: (input, serverId) =>
       runTeamRequest(getRoutineResultDestination(routineResultsAdmin(serverId), input)),
@@ -2569,6 +2605,9 @@ export function createHostRequestActions({
           teamApi(serverId),
           has(serverId, PROVIDER_ACCOUNT_MODELS_CAPABILITY),
           has(serverId, PROVIDER_ACCOUNT_POOL_CAPABILITY),
+          false,
+          false,
+          has(serverId, PROVIDER_ACCOUNT_SPEEDS_CAPABILITY),
         ),
       );
       if (!accounts.pools || !has(serverId, PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY)) return accounts;

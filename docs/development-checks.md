@@ -162,13 +162,13 @@ Its main jobs are:
 | Check | `ubuntu-latest` | `bun run check:assets`, `bun run check:doc-links`, `bun run desktop:typecheck`, `bun run build` and `bun run verify:preload`, then `bun run check:ui`, `bun run knip:check`, `bun run check:migrations`, `bun run i18n:check`, `bun run types:ratchet`, `bun run check:agent-context` and `bun scripts/whats-new-translations.ts` in parallel |
 | Lint | `ubuntu-latest` | `bun run lint`. A pull request lints only the changed files and the files that import them ([Scanner rules](#scanner-rules)) |
 | Released database schemas | `ubuntu-latest` | `bun scripts/released-schema-fixtures.ts --check`, when the `schema` lane runs. A push to `main` skips it when it [already passed](ci-runners.md#speed) on `main` with the same inputs. It does not gate the Cloudflare deployment |
-| Browser smoke | `ubuntu-latest` | `bun run test:browser --jobs=4 --skip-slow-script-page`, when the `browser` lane runs. It makes one build and runs the core flow, the scenarios of `scripts/browser-smoke-tasks.ts` and the parts of the secret handoff as separate Electron processes, 4 at a time, each with its own virtual display. The release check runs it with the slow script page, which waits 40 seconds |
+| Browser smoke | `ubuntu-latest` | `bun run test:browser --jobs=6 --skip-slow-script-page`, when the `browser` lane runs. It makes one build and runs the core flow, the scenarios of `scripts/browser-smoke-tasks.ts` and the parts of the secret handoff as separate Electron processes, 6 at a time, each with its own virtual display. The release check runs it with the slow script page, which waits 40 seconds |
 | Tests (desktop) | `ubuntu-latest` | `bun run test:desktop`. A pull request runs only the test files that import a changed file ([Focused tests](#focused-tests)) |
 | Signal E2E | `ubuntu-latest` | `bun run test:signal`, when the `remote` lane runs |
 | Team API routes E2E | `ubuntu-latest` | `test:team-api-routes`, `test:remote-sync` and `test:remote-sync-webrtc`, each with `bun run` in its own step, at the same time, when the `team_api` lane runs |
 | Team API and reverse actions E2E | `ubuntu-latest` | `test:team-legacy-clients`, `test:team-protocol-v10`, `test:team-protocol-decoders`, `test:team-webrtc-wire-parity` and `test:team-session-revoke`, each with `bun run` in its own step, when the `team_api` lane runs |
 | Provider fakes E2E | `ubuntu-latest` | `test:provider-conformance` and `test:provider-transcript-replay`, each with `bun run` in its own step, when the `provider` lane runs. The fake agents are in `scripts/provider-fakes/`; the replayed transcripts of released CLIs are in `scripts/provider-fakes/transcripts/`, and `bun scripts/record-provider-transcript.ts` records a new one |
-| Surfaces | `ubuntu-latest` | Parallel groups described below, then `bun run remote:check:compose`, `test:mobile-share-sender` and `test:mobile-stream-reconcile`. `test:mobile-chart-view` runs with the `mobile_charts` lane; `test:mobile-ota`, `test:mobile-ota-notes` and `test:mobile-release-announcement` run with the `mobile_ota` lane |
+| Surfaces | `ubuntu-latest` | Parallel groups described below, then `bun run remote:check:compose`, `test:mobile-share-sender`, `scripts/thinking-step-long-text-e2e.ts`, `test:remote-peer-signal-home` and `test:mobile-stream-reconcile`. `test:mobile-chart-view` runs with the `mobile_charts` lane; `test:mobile-ota`, `test:mobile-ota-notes` and `test:mobile-release-announcement` run with the `mobile_ota` lane |
 | API | `ubuntu-latest` | With the `api_tests` lane: `typecheck:api`, `test:api`, `test:billing-snapshot`, `test:credits`, `test:account-deletion`, `test:access-token-revoke` and `test:session-ticket-replica`. Always: `api:build:check`, then, for a pull request from this repository, upload `apps/auth-api/dist`. `bun run check:api` runs all API tests locally |
 | Cloudflare deployments | `ubuntu-latest` | `build:account`, `build:landing` and `build:web` of `apps/auth-api`, the Worker size check, `scripts/cloudflare-objects-e2e.ts` (it also checks the deployment hold and the packages that the API Workers load) and `cloudflare-frontends-e2e.ts`, when the `api_tests` lane runs |
 | Storybook build | `ubuntu-latest` | `bun run build-storybook` |
@@ -188,13 +188,16 @@ if a step fails. The steps have separate logs. The groups run in this order:
   because it uses all the CPUs of the runner for longer than all the other checks together.
 - `Browser smoke` completes checkout, then runs `Set up Bun` and virtual-display installation
   together. The smoke test starts only after both succeed.
-- `API` runs `test:access-token-revoke`, which mostly waits, next to its other checks. The Worker build
-  starts after both, because it needs most of the runner's memory.
+- `API` runs its typecheck, its tests and the preview build of the Worker in one group. The tests mostly
+  wait, so the group takes 64 seconds and the serial steps took 112 (2026-12-24, `openbot-ci-big`,
+  1.7 GB of memory stays free).
+- `Cloudflare deployments` builds the account Worker and checks its objects next to the web and landing
+  builds, then runs `cloudflare-frontends-e2e.ts`. Three builds at the same time are slower.
 - `Surfaces` completes setup, then runs three groups: `mobile:typecheck` with
   `typecheck:team-client`; `typecheck:sites`, `typecheck:remote` and `typecheck:status`; and `typecheck:logging`,
   `typecheck:telemetry`, `typecheck:user-errors`, and `typecheck:i18n`. Each command uses `bun run`
   in its own step. Mobile generation stays inside `mobile:typecheck`. Compose validation starts
-  after all groups succeed.
+  after these groups succeed. Then all E2E tests of the job run in one group.
 
 The API checks, artifact uploads, and production
 deployment dependencies keep their existing order. Local commands do not change. Compare job
@@ -253,12 +256,12 @@ renderer bundles it. Then it selects the lanes:
 | `provider` | Provider fakes E2E | in `src/backend`, a package that it uses, the English messages, `resources/plugin-catalog` or `scripts/provider-*` |
 | `schema` | Released database schemas | in `src/backend/migrations` or `src/backend/released-schemas`, `openbot-database-schema*`, the code of `packages/i18n`, `scripts/released-schema-fixtures.ts`, or `scripts/release-module-files.ts` |
 | `team_api` | Team API routes E2E, Team API and reverse actions E2E | that these tests load: `src/backend`, `src/main`, `src/preload`, the packages that they use, the English messages, `resources/plugin-catalog`, `apps/browser-extension/src`, the voice and speech files of the renderer that the Gemini Live test loads by path, the top-level files of `packages/ui/src`, the test scripts, `package.json` or a root `tsconfig*.json`. `bun run check:ci-lanes` compares the lane with the imports of the tests |
-| `desktop` | the long thinking step test of Surfaces, which runs when this lane is off | outside `apps/auth-api`, `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` and `docker` |
+| `desktop` | no job of its own; it is part of the key of a job that passed before | outside `apps/auth-api`, `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` and `docker` |
 | `api` | API | in `apps/auth-api`, `apps/site-router`, `src/renderer` or `resources`, or a `CHANGELOG.md`. Alone, it runs only the preview build |
 | `api_tests` | the tests of API, Cloudflare deployments | in `apps/auth-api`, `apps/landing`, `apps/web`, `apps/site-router`, a package or desktop file that the API tests load, `scripts/cloudflare-*` or `scripts/auth-api-*`, or a `CHANGELOG.md` |
 | `remote` | Signal E2E | in `remote`, a package that Signal or its test uses, `scripts/signal-security-e2e.ts` or `scripts/team-relay-desktop-e2e.ts` |
 | `storybook` | Storybook build | in `.storybook`, a `*.stories.ts` or `*.stories.tsx` file, or the root `package.json`. `typecheck:storybook` in Check covers a component change that breaks a story |
-| `surfaces` | Surfaces (with the share extension page E2E test) | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts` |
+| `surfaces` | Surfaces (with the share extension page, long thinking step and phone connection E2E tests) | in `apps/mobile`, `apps/mobile-updates`, `apps/site-router`, `apps/status`, `remote` or `scripts`, or `turn-steps.ts` of the renderer. Surfaces also runs when `mobile_charts` or `mobile_ota` is on |
 | `mobile_charts` | the chart view test of Surfaces | in `packages/charts`, `packages/contracts/src`, the generated chart view document, or a script or mock that the test loads |
 | `mobile_ota` | the three mobile update tests of Surfaces | in `apps/mobile-updates`, the mobile `app.json`, `package.json`, `CHANGELOG.md`, `fingerprint.config.js` or `plugins/`, a `.gitignore`, or a script or package that the tests load |
 | `mobile_native` | Mobile runtime version | that the native build of `apps/mobile` reads: its configuration, `modules/`, `plugins/`, `targets/`, `certs/`, `assets/` and share extension, `packages/contracts/src/app-logo-color.ts` or `scripts/mobile-share-sender.ts`. Most pull requests change none, so the job does not start. After a push with other code, the job runs again, so the newest commit shows a runtime change |

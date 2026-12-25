@@ -291,9 +291,18 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Se omiten los meses sin el día {day}.",
   "mobile.agent.record.cronHint":
     "Cinco campos: minuto, hora, día del mes, mes y día de la semana. Por ejemplo, 0 9 * * 1-5 se ejecuta a las 9:00 los días laborables.",
-  "mobile.agent.record.intervalMinutes": "Cada {amount} minutos",
-  "mobile.agent.record.intervalHours": "Cada {amount} horas",
-  "mobile.agent.record.intervalDays": "Cada {amount} días",
+  "mobile.agent.record.intervalMinutes": {
+    one: "Cada minuto",
+    other: "Cada {count} minutos",
+  },
+  "mobile.agent.record.intervalHours": {
+    one: "Cada hora",
+    other: "Cada {count} horas",
+  },
+  "mobile.agent.record.intervalDays": {
+    one: "Cada día",
+    other: "Cada {count} días",
+  },
   "mobile.agent.record.intervalFirstRun": "Primera ejecución: {start}",
   "mobile.agent.record.intervalStarted": "Inicio: {start}",
   "mobile.agent.record.problem.invalidDate": "Este mes no tiene este día.",
@@ -396,7 +405,7 @@ export const messages = {
   "mobile.agent.access.workspaceNote":
     "El agente trabaja en su espacio de trabajo y en la carpeta compartida del host.",
   "mobile.agent.access.askNote":
-    "El agente te pregunta antes de usar una herramienta de OpenBot o publicar un sitio, y cuando su proveedor pide aprobación.",
+    "El agente te pregunta antes de acciones delicadas, como publicar un sitio, y cuando su proveedor pide aprobación.",
   "mobile.agent.access.fullNote": "El agente actúa sin preguntar, salvo las preguntas que te haga.",
   "mobile.agent.access.fullTitle": "¿Dar acceso completo a este agente?",
   "mobile.agent.access.askTitle": "¿Dejar que este agente trabaje fuera de su espacio de trabajo?",
@@ -603,7 +612,10 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} tokens",
   "mobile.agent.usage.noDailyCost": "No hay estimaciones de coste diario en este intervalo.",
   "mobile.agent.usage.noDailyTokens": "No hay uso diario de tokens registrado en este intervalo.",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} tokens · {cost} · {sessions} sesiones",
+  "mobile.agent.usage.selectedDay": {
+    one: "{date} · {tokens} tokens · {cost} · {sessions} sesión",
+    other: "{date} · {tokens} tokens · {cost} · {sessions} sesiones",
+  },
   "mobile.agent.usage.selectDay": "Selecciona un día para ver sus totales.",
   "mobile.agent.usage.tryOtherRange": "Prueba otro intervalo de fechas para ver actividad anterior.",
   "mobile.agent.usage.activity": "Actividad",

@@ -124,6 +124,7 @@ import { HOST_SIGNAL_HOME_CODECS } from "./host-signal-home-v1";
 import { HOST_TIMEZONE_CODECS } from "./host-timezone-v1";
 import { HOST_TURN_LIMITS_CODECS } from "./host-turn-limits-v1";
 import { HOST_UPDATE_EARLY_ACCESS_CODECS } from "./host-update-early-access-v1";
+import { HOST_UPDATE_STATUS_V2_CODECS } from "./host-update-status-v2";
 import { HOST_UPDATE_CODECS } from "./host-update-v1";
 import { HOST_VOICE_LANGUAGE_CODECS } from "./host-voice-language-v1";
 import { HOST_VOICE_MODEL_CODECS } from "./host-voice-model-v1";
@@ -172,6 +173,7 @@ import { PROVIDER_ACCOUNT_POOL_STRATEGY_CODECS } from "./provider-account-pool-s
 import { PROVIDER_ACCOUNT_POOL_CODECS } from "./provider-account-pool-v1";
 import { PROVIDER_ACCOUNT_RELAY_CODECS } from "./provider-account-relay-v1";
 import { PROVIDER_ACCOUNT_RELAY_V2_CODECS } from "./provider-account-relay-v2";
+import { PROVIDER_ACCOUNT_SPEEDS_CODECS } from "./provider-account-speeds-v1";
 import { PROVIDER_ACCOUNTS_CODECS } from "./provider-accounts-v1";
 import { PROVIDER_DEFAULT_CODECS } from "./provider-default-v1";
 import { PROVIDER_DETECTION_CODECS } from "./provider-detection-v1";
@@ -257,6 +259,7 @@ import { WHATSAPP_EVERY_MESSAGE_CODECS } from "./whatsapp-every-message-v1";
 import { WHATSAPP_FAILURE_NOTICES_CODECS } from "./whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CODECS } from "./whatsapp-read-only-v1";
 import { WHATSAPP_STATUS_REACTIONS_CODECS } from "./whatsapp-status-reactions-v1";
+import { WHATSAPP_UNLINK_CODECS } from "./whatsapp-unlink-v1";
 import { WHATSAPP_WORKING_MESSAGE_CODECS } from "./whatsapp-working-message-v1";
 import { WORKFLOW_BUILDER_CODECS } from "./workflow-builder-v1";
 import { WORKFLOW_FOLDERS_CODECS } from "./workflow-folders-v1";
@@ -308,6 +311,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...ACP_REGISTRY_CODECS,
   ...HOST_ADMIN_CODECS,
   ...HOST_UPDATE_CODECS,
+  ...HOST_UPDATE_STATUS_V2_CODECS,
   ...HOST_UPDATE_EARLY_ACCESS_CODECS,
   ...HOST_TIMEZONE_CODECS,
   ...HOST_VOICE_MODEL_CODECS,
@@ -408,6 +412,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CREDITS_HOLD_OWN_CODECS,
   ...PROVIDER_ENVIRONMENT_CODECS,
   ...PROVIDER_ACCOUNT_MODELS_CODECS,
+  ...PROVIDER_ACCOUNT_SPEEDS_CODECS,
   ...PROVIDER_ACCOUNT_POOL_CODECS,
   ...PROVIDER_ACCOUNT_POOL_STRATEGY_CODECS,
   ...PROVIDER_ACCOUNT_KEYS_CODECS,
@@ -466,6 +471,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CHAT_COLORS_CODECS,
   ...AGENT_VOICES_CODECS,
   ...WHATSAPP_CONNECTOR_CODECS,
+  ...WHATSAPP_UNLINK_CODECS,
   ...WHATSAPP_WORKING_MESSAGE_CODECS,
   ...MESSAGING_STATUS_CODECS,
   ...WHATSAPP_STATUS_REACTIONS_CODECS,

@@ -35,29 +35,47 @@ export function replaceTags(html: string, tag: RegExp, replacement: string): str
   return html.slice(0, end).replace(tag, replacement) + html.slice(end);
 }
 
-function decodeText(text: string): string {
-  return text
-    .replace(/&nbsp;/gu, " ")
-    .replace(/&lt;/gu, "<")
-    .replace(/&gt;/gu, ">")
-    .replace(/&quot;/gu, '"')
-    .replace(/&#39;/gu, "'")
-    .replace(/&amp;/gu, "&");
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  ndash: "–",
+  mdash: "—",
+  hellip: "…",
+  rsquo: "’",
+  lsquo: "‘",
+  rdquo: "”",
+  ldquo: "“",
+  copy: "©",
+  reg: "®",
+  trade: "™",
+  euro: "€",
+  bull: "•",
+  middot: "·",
+  zwnj: "",
+  zwj: "",
+  shy: "",
+};
+
+function codePointText(value: number): string {
+  return Number.isInteger(value) && value > 0 && value <= 0x10ffff ? String.fromCodePoint(value) : "";
+}
+
+export function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/giu, (entity, body: string) => {
+    if (body.startsWith("#x") || body.startsWith("#X")) return codePointText(Number.parseInt(body.slice(2), 16));
+    if (body.startsWith("#")) return codePointText(Number.parseInt(body.slice(1), 10));
+    return NAMED_ENTITIES[body.toLowerCase()] ?? entity;
+  });
 }
 
 function linkAddress(tag: string): string | null {
   for (const match of tag.matchAll(/\s+([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>\x60]+)))?/gu)) {
     if (match[1]?.toLowerCase() !== "href") continue;
-    const address = (match[2] ?? match[3] ?? match[4] ?? "")
-      .replace(/&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/giu, (entity, body: string) => {
-        if (body.startsWith("#")) {
-          const hex = body[1]?.toLowerCase() === "x";
-          const value = Number.parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10);
-          return value > 0 && value <= 0x10ffff ? String.fromCodePoint(value) : entity;
-        }
-        return body.toLowerCase() === "apos" ? "'" : decodeText(entity.toLowerCase());
-      })
-      .trim();
+    const address = decodeEntities(match[2] ?? match[3] ?? match[4] ?? "").trim();
     if (!/^(?:https?:\/\/|mailto:).+/iu.test(address) || /[\s<>]/u.test(address) || !URL.canParse(address)) return null;
     if (Array.from(address).some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return null;
     return address;
@@ -74,7 +92,7 @@ function textWithLinkAddresses(html: string): string {
     .slice(0, end)
     .matchAll(/<\/?[a-z][\w:-]*(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>|<[^>]+>/giu)) {
     const tag = match[0];
-    text += decodeText(html.slice(at, match.index));
+    text += decodeEntities(html.slice(at, match.index));
     at = match.index + tag.length;
     if (/^<a(?=[\s/>])/iu.test(tag)) {
       address = linkAddress(tag);
@@ -85,7 +103,7 @@ function textWithLinkAddresses(html: string): string {
       text += "\n";
     }
   }
-  return text + decodeText(html.slice(at));
+  return text + decodeEntities(html.slice(at));
 }
 
 export function htmlToText(html: string, options?: { keepLinkAddresses?: boolean }): string {
@@ -94,6 +112,6 @@ export function htmlToText(html: string, options?: { keepLinkAddresses?: boolean
   const visible = withoutElements(source, /<(style|script)/giu, (name) => `[^>]*>[\\s\\S]*?</${name}>`);
   const text = keepLinks
     ? textWithLinkAddresses(visible.replace(/<(?:style|script)\b[\s\S]*$/iu, ""))
-    : decodeText(replaceTags(visible.replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/giu, "\n"), /<[^>]+>/gu, ""));
+    : decodeEntities(replaceTags(visible.replace(/<br\s*\/?>|<\/(p|div|li|tr|h[1-6])>/giu, "\n"), /<[^>]+>/gu, ""));
   return text.replace(/\n{3,}/gu, "\n\n").trim();
 }
