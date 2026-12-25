@@ -516,21 +516,44 @@ async function main(): Promise<void> {
         );
       const held = { selected: "public-key", beforeStop: "pending", afterStop: "AbortError" };
 
-      await loadAs(ownUserAgent);
-      assert.equal(
-        await page(
+      const windowsUserAgent = ownUserAgent.replace(/\([^)]*\)/, "(Windows NT 10.0; Win64; x64)");
+      const macUserAgent = ownUserAgent.replace(/\([^)]*\)/, "(Macintosh; Intel Mac OS X 10_15_7)");
+      const createPasskey = (options: string, view = "window") =>
+        page(
           passkeys,
-          `navigator.credentials.create({ publicKey: {
-            challenge: new Uint8Array(32), rp: { id: "localhost", name: "fixture" },
-            user: { id: new Uint8Array(8), name: "fixture", displayName: "fixture" },
-            pubKeyCredParams: [{ type: "public-key", alg: -7 }],
-            authenticatorSelection: { residentKey: "required", userVerification: "required" },
-          } }).then((credential) => credential.type)`,
+          `(() => {
+            const stop = new AbortController();
+            const created = ${view}.navigator.credentials.create({ publicKey: {
+              challenge: new Uint8Array(32), rp: { id: "localhost", name: "fixture" },
+              user: { id: new Uint8Array(8), name: "fixture", displayName: "fixture" },
+              pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+              authenticatorSelection: { residentKey: "required", userVerification: "required" },
+            }, signal: stop.signal, ...${options} }).then((credential) => credential.type, (error) => error.name);
+            if (${options}.mediation === "conditional") stop.abort();
+            return created;
+          })()`,
           z.string(),
-        ),
-        "public-key",
-      );
-      await loadAs(ownUserAgent.replace(/\([^)]*\)/, "(Windows NT 10.0; Win64; x64)"));
+        );
+      for (const userAgent of [windowsUserAgent, macUserAgent, ownUserAgent]) {
+        await loadAs(userAgent);
+        assert.equal(await createPasskey('{ mediation: "conditional" }'), "NotAllowedError");
+        assert.equal(
+          await createPasskey(
+            '{ mediation: "conditional" }',
+            "document.body.appendChild(document.createElement('iframe')).contentWindow",
+          ),
+          "NotAllowedError",
+        );
+        assert.equal(await createPasskey('{ mediation: "conditional", signal: AbortSignal.abort() }'), "AbortError");
+        assert.equal(await createPasskey("{}"), "public-key");
+        assert.equal(
+          await page(passkeys, "navigator.credentials.create.toString()", z.string()),
+          "function create() { [native code] }",
+        );
+      }
+      recordCase("background-passkey-creation-is-refused-at-once-and-a-normal-one-works");
+
+      await loadAs(windowsUserAgent);
       assert.deepEqual(await autofillThenSelect("window"), held);
       recordCase("windows-passkey-autofill-waits-and-a-selected-passkey-signs-in");
       assert.deepEqual(
@@ -548,7 +571,7 @@ async function main(): Promise<void> {
         "function get() { [native code] }",
       );
 
-      await loadAs(ownUserAgent.replace(/\([^)]*\)/, "(Macintosh; Intel Mac OS X 10_15_7)"));
+      await loadAs(macUserAgent);
       assert.equal(await answer("{}"), "NotAllowedError");
       recordCase("mac-passkey-request-is-refused-at-once");
       passkeys.debugger.detach();

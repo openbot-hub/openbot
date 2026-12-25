@@ -267,8 +267,15 @@ window over the user's apps with no click (Electron pull request 56372). On Wind
 this request pending until the page stops it. It does not refuse it, because a site can ask again after
 each refusal. All other passkey requests still open Windows Hello, also after a click of the agent. On
 macOS and Linux, where Electron has no passkey window, the preload refuses the other requests at once,
-except those that a security key can answer. `bun run test:browser-fingerprint` covers this with a virtual
-passkey device; CI does not run it.
+except those that a security key can answer.
+
+A page can also ask to create a passkey in the background after a sign-in
+(`navigator.credentials.create()` with `mediation: "conditional"`), and wait for the answer before it goes
+on. Chrome opens no window for it and refuses it at once when no password manager can save the passkey.
+Electron sends it to the system as a normal request and can wait for 3 minutes or more. On all systems,
+the tab preload refuses this request at once with `NotAllowedError`, so the sign-in can go on. All other
+requests to create a passkey go to Electron. `bun run test:browser-fingerprint` covers these requests with
+a virtual passkey device; CI does not run it.
 
 An agent tab refuses cookie banners (`browser-consent.ts`). On `dom-ready`, the host runs a small
 script of its own in an isolated world of the main frame. For up to 15 seconds, it looks for one
