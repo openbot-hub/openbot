@@ -1,5 +1,6 @@
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { powerSaveBlocker } from "electron";
+import type { AgentService } from "../backend/agent-service";
 import type { ClientComputerClient } from "./client-computer-client";
 import type { HostService } from "./host-service";
 import { macWebRtcSleepBlock, preventMacAppNap } from "./mac-webrtc-sleep-block";
@@ -15,6 +16,7 @@ const RUNNING_REQUEST_MS = 5_000;
 const QUIET_AFTER_USE_MS = 5 * 60_000;
 
 interface ConnectionSleepHoldOptions {
+  agents: AgentService;
   bridge: TeamWebRtcBridge;
   linkBridge: TeamWebRtcBridge;
   linkTransport: TeamWebRtcClientTransport;
@@ -51,7 +53,7 @@ function macSleepPermit(turnOffBlock: boolean): () => void {
 }
 
 export function holdSleepWhileConnectionsAreUsed(options: ConnectionSleepHoldOptions): () => void {
-  const { bridge, linkBridge, linkTransport, host, remoteServers, remoteDesktop, clientComputer } = options;
+  const { agents, bridge, linkBridge, linkTransport, host, remoteServers, remoteDesktop, clientComputer } = options;
   const chromiumLetsSleep = Number.parseInt(process.versions.chrome, 10) >= CHROMIUM_WITH_SLEEP_SWITCH;
   const mac = process.platform === "darwin";
   if (!chromiumLetsSleep && !mac) return () => undefined;
@@ -62,6 +64,7 @@ export function holdSleepWhileConnectionsAreUsed(options: ConnectionSleepHoldOpt
   let connected = false;
 
   const inUse = () =>
+    agents.inMeetCall ||
     (remoteDesktop.list().length > 0 && remoteServers.hasOpenViewer()) ||
     host.describeRestartBlockers().length > 0 ||
     host.hasRequestRunningFor(RUNNING_REQUEST_MS) ||
@@ -85,11 +88,15 @@ export function holdSleepWhileConnectionsAreUsed(options: ConnectionSleepHoldOpt
     connected = true;
     check();
   };
+  const onAgentEvent = () => {
+    if (blocker === null && agents.inMeetCall) check();
+  };
   const onSharedBrowsing = () => {
     lastUseAt = Date.now();
     if (blocker === null) check();
   };
 
+  agents.on("event", onAgentEvent);
   bridge.on("incoming", check);
   bridge.on("connected", onConnected);
   bridge.on("disconnected", check);
@@ -102,6 +109,7 @@ export function holdSleepWhileConnectionsAreUsed(options: ConnectionSleepHoldOpt
 
   return () => {
     clearInterval(timer);
+    agents.off("event", onAgentEvent);
     bridge.off("incoming", check);
     bridge.off("connected", onConnected);
     bridge.off("disconnected", check);

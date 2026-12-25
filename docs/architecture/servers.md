@@ -3503,7 +3503,8 @@ A client connects to a live host with as few serial round trips as it can.
   assertion, macOS can slow down a hidden app. `connection-sleep-hold.ts` blocks sleep itself while a
   connection is in use. Only a request that runs for 5 s counts, so the regular short reads do not
   keep the computer awake. The hold ends 5 minutes after the last use, so it stays between two parts of
-  a transfer and between two commands of an agent.
+  a transfer and between two commands of an agent. Chromium takes one assertion for the whole app, so
+  the hold also covers a Google Meet call of an agent, which runs in a hidden, muted tab.
 - The web app loads the workspace code at the same time as the session request.
 - The web client stores the negotiated host protocol in `localStorage`
   (`openbot.web.host-protocol:<account>:<host>`). It holds the protocol number only. When it has one,

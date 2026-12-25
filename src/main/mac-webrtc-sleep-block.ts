@@ -87,7 +87,7 @@ export function macWebRtcSleepBlock() {
   }
 
   return {
-    async turnOff(): Promise<number> {
+    async turnOff() {
       let turnedOff = 0;
       for (const id of await activeBlockIds()) {
         const status = await turnOffBlock(id);

@@ -436,8 +436,8 @@ An open connection can also keep the computer awake with the setting off. On a M
   sleep time of the system.
 
 An entry named `Electron` is from the setting, or from a connection in use: a file transfer, a remote
-desktop session, shared browsing, or on a Mac a connected device. It goes away 5 minutes after the
-use.
+desktop session, shared browsing, a Google Meet call of an agent, or on a Mac a connected device. It
+goes away 5 minutes after the use.
 
 To see when a Mac slept, run `pmset -g log | grep -E " Sleep | Wake "`. `logs/main/main.log` (see
 [Report a problem](#report-a-problem)) has a `Keeping this computer awake.` line when OpenBot
