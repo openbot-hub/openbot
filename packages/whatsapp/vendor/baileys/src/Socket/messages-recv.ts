@@ -1673,7 +1673,14 @@ export const makeMessagesRecvSocket = (config: SocketConfig) => {
 									ev.emit('messages.update', [
 										{
 											key: msg.key,
-											update: { messageStubParameters: [NO_MESSAGE_FOUND_ERROR_TEXT, requestId] }
+											// OPENBOT PATCH: keeps the marks of the stub, because the event buffer puts this update on it.
+											update: {
+												messageStubParameters: [
+													NO_MESSAGE_FOUND_ERROR_TEXT,
+													requestId,
+													...(msg.messageStubParameters?.slice(1) ?? [])
+												]
+											}
 										}
 									])
 								}
