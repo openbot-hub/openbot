@@ -5100,13 +5100,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       !this.#supportsSessionResume
     )
       return;
-    thread.slowStartMcpServers = new Map();
+    const stale = thread.transport;
     const restore = {
       ...thread.restore,
       mcpServers: thread.restore.mcpServers.filter((server) => !silent.has(server.name)),
     };
-    this.#noteIdleStop(thread);
     const reopened = yield* Effect.result(this.#reopenInOwnProcess(thread, restore, params));
+    if (thread.transport !== stale) {
+      this.#noteIdleStop(thread);
+      thread.slowStartMcpServers = new Map([...thread.slowStartMcpServers].filter(([name]) => !silent.has(name)));
+    }
     if (Result.isFailure(reopened)) {
       logger.warn("OpenBot could not open a chat again without the MCP servers that did not answer.", {
         provider: this.provider,
