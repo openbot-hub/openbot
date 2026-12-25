@@ -79,7 +79,7 @@ export function collapseBlankLines(text: string): string {
 
 const LEADING_MIME_HEADERS = /^(?:(?:content-[a-z-]+|mime-version)[ \t]*:[^\n]*\n(?:[ \t][^\n]*\n)*)+[ \t]*\n/iu;
 const TEXT_PART_TYPE = /^content-type[ \t]*:[ \t]*text\/(?:plain|html)\b/imu;
-const WEB_ADDRESS = /\b(?:https?:\/\/|www\.)\S+/giu;
+const WEB_ADDRESS = /\b(?:https?:\/\/|www\.)[^\s<>"]+/giu;
 const ADDRESS_END_PUNCTUATION = /(?<![.,;:!?)\]])[.,;:!?)\]]+$/u;
 const STUB_TEXT_CHARS = 500;
 const RICHER_HTML_FACTOR = 3;
@@ -96,13 +96,17 @@ function htmlSaysMore(plain: string, htmlText: string): boolean {
 }
 
 function withoutLeadingMimeHeaders(text: string): string {
-  const block = LEADING_MIME_HEADERS.exec(text)?.[0];
+  const block = LEADING_MIME_HEADERS.exec(`${text}\n\n`)?.[0];
   return block && TEXT_PART_TYPE.test(block) ? text.slice(block.length) : text;
 }
 
+function webAddresses(text: string): Set<string> {
+  return new Set((text.match(WEB_ADDRESS) ?? []).map((address) => address.replace(ADDRESS_END_PUNCTUATION, "")));
+}
+
 function withPlainLinks(htmlText: string, plain: string): string {
-  const addresses = (plain.match(WEB_ADDRESS) ?? []).map((address) => address.replace(ADDRESS_END_PUNCTUATION, ""));
-  const missing = [...new Set(addresses)].filter((address) => !htmlText.includes(address));
+  const shown = webAddresses(htmlText);
+  const missing = [...webAddresses(plain)].filter((address) => !shown.has(address));
   return missing.length === 0 ? htmlText : `${htmlText}\n\n${missing.join("\n")}`;
 }
 
