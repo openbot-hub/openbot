@@ -65,9 +65,60 @@ const SMTP_CASES: readonly SmtpCase[] = [
     expected: "message-refused",
   },
   {
-    name: "554 5.7.1 relay refusal at RCPT TO",
-    refusal: { at: "RCPT TO", reply: "554 5.7.1 Relay access denied" },
+    name: "554 5.7.1 relay refusal of a named recipient",
+    refusal: { at: "RCPT TO", reply: `554 5.7.1 <${TO}>: Relay access denied` },
     expected: "recipient-refused",
+  },
+  {
+    name: "550 with no status code at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 No such user here" },
+    expected: "recipient-refused",
+  },
+  {
+    name: "550 5.7.1 of a recipient that names a sender rule",
+    refusal: { at: "RCPT TO", reply: `550 5.7.1 <${TO}>: Recipient address rejected: sender not allowed` },
+    expected: "recipient-refused",
+  },
+  {
+    name: "553 5.7.1 sender not owned, reported at RCPT TO",
+    refusal: {
+      at: "RCPT TO",
+      reply: `553 5.7.1 <${FROM.toUpperCase()}>: Sender address rejected: not owned by user anna`,
+    },
+    expected: "sender-refused",
+  },
+  {
+    name: "550 5.1.8 sender domain, reported at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 5.1.8 Domain not found" },
+    expected: "sender-refused",
+  },
+  {
+    name: "550 5.1.0 unknown sender, reported at RCPT TO",
+    refusal: { at: "RCPT TO", reply: `550 5.1.0 <${FROM}>: Sender address rejected: User unknown` },
+    expected: "sender-refused",
+  },
+  {
+    name: "550 sender verification with no status code, reported at RCPT TO",
+    refusal: { at: "RCPT TO", reply: `550-Verification failed for <${FROM}>\r\n550 Sender verify failed` },
+    expected: "sender-refused",
+  },
+  {
+    name: "554 5.7.1 blocked client, reported at RCPT TO",
+    refusal: {
+      at: "RCPT TO",
+      reply: "554 5.7.1 Service unavailable; Client host [192.0.2.7] blocked using bl.example.test",
+    },
+    expected: "message-refused",
+  },
+  {
+    name: "550 5.7.1 policy with no address at RCPT TO",
+    refusal: { at: "RCPT TO", reply: "550 5.7.1 Access denied" },
+    expected: "message-refused",
+  },
+  {
+    name: "550 blocked client at MAIL FROM",
+    refusal: { at: "MAIL FROM", reply: "550 192.0.2.7 is in a blocklist" },
+    expected: "message-refused",
   },
   { name: "554 at DATA", refusal: { at: "DATA", reply: "554 5.7.1 Transaction failed" }, expected: "message-refused" },
   {

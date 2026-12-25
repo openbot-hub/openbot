@@ -213,18 +213,25 @@ released clients, so do not change it.
   wrong credentials stay a sign-in error.
 - Errors map to `EmailErrorCode`. The message is a catalog key. Server text never reaches the user
   or the log.
-- A send (`SmtpPool.send`, `sendFailure` in `email-errors.ts`) maps an SMTP reply to the step that
-  failed: a 5xx at `MAIL FROM` is `sender-refused`, at `RCPT TO` `recipient-refused`, and at `DATA` or
-  after the message data `message-refused`. A 5xx with an enhanced status code (RFC 3463) for the
-  mail system, the network or the content (`5.3.x`, `5.4.x`, `5.6.x`, such as a daily sending limit)
-  is `message-refused` at every step, because the address is not the cause. A 4xx at these steps is
-  `busy`. Sign-in refusals stay sign-in errors. When the connection ends or times out after the
-  message data went out with no
-  reply, the result is `maybe-sent`: the server can already have delivered it, so the text tells the
-  user to ask a recipient before a second send. OpenBot reads the "message data sent" point from the
-  nodemailer logger entry with `tnx: "message"`, linked to the send by its Message-ID. A loss before
-  that point keeps `network` or `timeout`. A send timeout closes the pool with `force`, so a
-  connection that still uploads the message stops and the server does not deliver it.
+- A send (`SmtpPool.send`, `sendFailure` in `email-errors.ts`) maps a 5xx SMTP reply to the part that
+  the server refused. At `DATA` or after the message data it is `message-refused`. At `MAIL FROM` and
+  `RCPT TO` the step alone is not enough: Postfix reports a refused sender and a blocked client only
+  at `RCPT TO` (`smtpd_delay_reject`). OpenBot checks the reply in this order:
+  1. An enhanced status code (RFC 3463) for the mail system, the network or the content (`5.3.x`,
+     `5.4.x`, `5.6.x`, such as a daily sending limit) is `message-refused`.
+  2. `5.1.7` and `5.1.8` are `sender-refused`.
+  3. A reply that names the From address is `sender-refused`, and one that names a recipient is
+     `recipient-refused`.
+  4. Text about a blocked client is `message-refused`, and text about the sender is `sender-refused`.
+  5. Another policy refusal (`5.7.x`) is `message-refused`: it does not say which address is wrong.
+  6. All other replies are `sender-refused` at `MAIL FROM` and `recipient-refused` at `RCPT TO`.
+- A 4xx reply to a send is `busy`. Sign-in refusals stay sign-in errors. When the connection ends or
+  times out after the message data went out with no reply, the result is `maybe-sent`: the server
+  can already have delivered it, so the text tells the user to ask a recipient before a second send.
+  OpenBot reads the "message data sent" point from the nodemailer logger entry with `tnx:
+  "message"`, linked to the send by its Message-ID. A loss before that point keeps `network` or
+  `timeout`. A send timeout closes the pool with `force`, so a connection that still uploads the
+  message stops and the server does not deliver it.
 
 ## Caches
 

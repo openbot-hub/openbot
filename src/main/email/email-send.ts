@@ -307,7 +307,7 @@ export class SmtpPool {
       return Effect.tryPromise({
         try: () =>
           pooled.transport.sendMail({ raw: message.raw, envelope: message.envelope, messageId: message.messageId }),
-        catch: (cause) => sendFailure(cause, context, dataSent()),
+        catch: (cause) => sendFailure(cause, context, message.envelope, dataSent()),
       }).pipe(
         Effect.timeoutOrElse({
           duration: SEND_TIMEOUT_MS,
