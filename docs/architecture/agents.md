@@ -634,7 +634,8 @@ It omits a combined post if any item changed, closed, disappeared, or belongs to
 The data gives no permission to act.
 
 A routine owns a request to be reminded, such as "remind me at 15:00". The chat agent makes a one-time
-routine for it, and Proactivity makes no item, so the user gets one reminder at the requested time. The
+routine for it, and Proactivity makes no item, so the user gets one reminder at the requested time. When
+the request has only a day, the agent chooses a time and says so. When it has neither, the agent asks. The
 review model marks such a request with `reminder`, in any language, and `mergeReview` drops the marked
 item. A wait for a reply and a change to an open item stay in Proactivity.
 
