@@ -887,9 +887,14 @@ export class McpOAuth implements McpOAuthAuthority {
     const key = mcpOAuthAccountKey(url);
     if (!key || this.#attempts.has(key)) return;
     const record = this.#storedRecords.read(key);
-    if (!record || !holdsOnlyUnfinishedSignIn(record)) return;
+    if (!record || !holdsNoSignIn(record)) return;
+    if (record.app && !this.#isOwnGoogleApp(mcpOAuthServerUrl(key), record.app)) return;
     yield* this.#storedRecords.clear(key);
   }).bind(this);
+
+  #isOwnGoogleApp(server: string, app: McpOAuthApp): boolean {
+    return isGoogleSignInApp(server, app) && app.clientId === this.#options.googleSignIn?.clientId;
+  }
 
   readonly signOut = Effect.fn("McpOAuth.signOut")(function* (this: McpOAuth, url: string) {
     const key = mcpOAuthAccountKey(url);
@@ -2162,13 +2167,8 @@ function withMicrosoftSignInApp(storage: McpOAuthStorage, microsoft: MicrosoftSi
   };
 }
 
-function holdsOnlyUnfinishedSignIn(record: McpOAuthRecord): boolean {
-  return (
-    record.tokens === undefined &&
-    record.app === undefined &&
-    record.lostAt === undefined &&
-    record.neededScope === undefined
-  );
+function holdsNoSignIn(record: McpOAuthRecord): boolean {
+  return record.tokens === undefined && record.lostAt === undefined && record.neededScope === undefined;
 }
 
 function withGoogleSignInApp(storage: McpOAuthStorage, google: GoogleSignIn): McpOAuthStorage {
