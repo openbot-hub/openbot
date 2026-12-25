@@ -1864,7 +1864,8 @@ does the start or restore fail. At start and then each hour, the host also archi
 count as activity, reading does not. Routine threads are not part of either. When the user asks, the agent can
 also archive its finished threads with `archive_threads`, also the ones that the user or a routine started
 (#20455). The host keeps only the threads that pass the same idle check, and shows a confirm card with them
-(`OpenBotToolRouter.#archiveThreads`, `archiveThreadsCardSpec`). On approval it checks again and archives
+(`OpenBotToolRouter.#archiveThreads`, `archiveThreadsCardSpec`). For each other thread the agent gets the reason, such as the
+teammate whose reply the thread waits for (`AgentTasks.whyNotArchivable`, #40293). On approval it checks again and archives
 the ones that are still idle (`AgentTasks.archiveIdle`). The tool does not work in a channel or in an external
 chat, because other people read the titles there. A person can also archive finished threads by age: the thread
 list in the chat header on desktop and the web (`ThreadArchiveMenu`), and the thread list of one agent on the phone,
@@ -2091,6 +2092,9 @@ to test again. A saved change reaches the agents from their next turn.
 The finish check can also run when an agent reports a block or asks the user to sign in
 without using a tool. The check compares the request with the work, the answer and the
 agent's current instruction file. It uses the same file limit and secret masking as the agent.
+The check often runs on a smaller model than the agent, and Claude Code tells each process its own
+model name. So the check gets the model of the agent's last turn, and the rule that its own
+environment is only about itself. Without them, it told a Sonnet agent to say that it is Haiku (#40315).
 After an instruction change, the check decides whether a promised action is due now or
 describes the new rule for future requests. It also checks a reply that gives a result and
 then says what the agent will do, unless the agent clearly names an immediate step. It can
@@ -2468,7 +2472,8 @@ The answer of the new turn shows as a second message. A turn that takes a messag
 ends the mark for the older answer. A task report that the agent gets during a self-started turn says that the text is
 not the final answer. While a task runs or waits, `history_search` and `history_read` with its `taskId`
 give `running: true` or the count of the messages from agents that wait (`waitingAgentMessages`), and the result
-of the last finished turn as `previousOutcome`, not `outcome`. The text of an agent's message still shows
+of the last finished turn as `previousOutcome`, not `outcome`. When the turn ended but the thread still has open
+work, such as a teammate's reply or background work, they give the reason as `openWork` beside `outcome` (#40293). The text of an agent's message still shows
 only after its turn ends (#32143).
 
 Codex can also write its last words as narration (a `msg_` commentary item) and then send an empty
