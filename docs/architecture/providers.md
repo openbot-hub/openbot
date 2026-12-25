@@ -1858,6 +1858,12 @@ moves to another model (`moveAgentsOffUnlistedModels`), and the own account's ro
 is used in its place. Its Reconnect and Disconnect are hidden then, because the key would still serve
 the turns.
 
+The CLI starts the MCP servers of the user's own `mcp_config.json` in the folder of its process, not in the
+folder of the session. OpenBot itself runs in `/` when macOS starts it, and a server such as Firebase then
+searched the whole disk (#40499). So `antigravityProcessFolder` starts the process of a chat in the agent's
+folder. The shared process, private prompts, the browser sign-in and the sign-out start in `discoveryFolder`,
+and so does a chat whose folder does not exist.
+
 The CLI ignores `GEMINI_HOME`. It takes its folders as flags: `--gemini-dir` as an absolute path
 and `--app-data-dir` relative to the Gemini home (`antigravityArgv`). A relative `--gemini-dir` logs
 `Failed to resolve GeminiDir ... must be an absolute path ... falling back to default`, and on

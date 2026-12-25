@@ -2445,6 +2445,7 @@ export class ProviderRuntime implements ProviderPort {
               methodId: signIn.methodId,
               timeoutMs: signIn.timeoutMs,
               refusal: signIn.refusal,
+              folder: signIn.folder,
               ...(fresh
                 ? {
                     logout: true,
