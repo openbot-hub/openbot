@@ -17,6 +17,7 @@ interface Drag {
 
 const MIN_SIDE = 6;
 const GRAB = 10;
+const CORNER_INSET = 6;
 const NAME_OFFSET = 18;
 const EDGE_GAP = 6;
 
@@ -55,33 +56,34 @@ function ScreenAgentCursor(props: { agent: AgentDockAgent; at: ScreenPoint; view
   );
 }
 
-function covers(rect: ScreenAskRect, point: ScreenPoint, margin: number): boolean {
+function covers(rect: ScreenAskRect, point: ScreenPoint): boolean {
   const dx = point.x - rect.x;
   const dy = point.y - rect.y;
-  return dx >= -margin && dy >= -margin && dx <= rect.width + margin && dy <= rect.height + margin;
+  return dx >= 0 && dy >= 0 && dx <= rect.width && dy <= rect.height;
 }
 
 function handle(rect: ScreenAskRect | null, point: ScreenPoint) {
   if (!rect) return null;
-  const grab = Math.min(GRAB, Math.floor(Math.min(rect.width, rect.height) / 4));
-  if (!covers(rect, point, grab)) return null;
   const dx = point.x - rect.x;
   const dy = point.y - rect.y;
   const x = dx < rect.width / 2 ? 0 : rect.width;
   const y = dy < rect.height / 2 ? 0 : rect.height;
-  const nearSide = Math.abs(dx - x) <= grab;
-  const nearEnd = Math.abs(dy - y) <= grab;
-  if (nearSide && nearEnd) {
+  const insetX = x === 0 ? dx : rect.width - dx;
+  const insetY = y === 0 ? dy : rect.height - dy;
+  if (insetX < -GRAB || insetY < -GRAB) return null;
+  const edge = Math.min(GRAB, Math.floor(Math.min(rect.width, rect.height) / 4));
+  const corner = Math.max(edge, CORNER_INSET);
+  if (insetX <= corner && insetY <= corner) {
     return {
       cursor: (x === 0) === (y === 0) ? "nwse-resize" : "nesw-resize",
       anchor: { x: rect.x + rect.width - x, y: rect.y + rect.height - y },
     };
   }
-  return (nearSide || nearEnd) && covers(rect, point, 0) ? { cursor: "move", anchor: null } : null;
+  return covers(rect, point) && Math.min(insetX, insetY) <= edge ? { cursor: "move", anchor: null } : null;
 }
 
 function keepsSelection(rect: ScreenAskRect | null, point: ScreenPoint): rect is ScreenAskRect {
-  return rect !== null && (handle(rect, point) !== null || covers(rect, point, 0));
+  return rect !== null && (handle(rect, point) !== null || covers(rect, point));
 }
 
 function clamp(value: number, max: number): number {
