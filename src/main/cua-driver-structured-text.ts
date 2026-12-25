@@ -152,7 +152,7 @@ function withCoveredWindowLead(result: unknown): DynamicRecord | null {
       ? { ...item, text: `${COVERED_WINDOW_LEAD}\nDriver message: ${driverText}` }
       : item,
   );
-  return { ...result, content };
+  return { ...result, content, structuredContent: { message: COVERED_WINDOW_LEAD, ...structured } };
 }
 
 function withErrorReason(result: unknown): DynamicRecord | null {

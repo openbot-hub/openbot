@@ -613,8 +613,10 @@ this state a foreground click does not raise the window, because the window is a
 click at a covered point goes to the other app. Drivers 0.78.0 and 0.86.0 both do this
 (`with_foreground_hid_activation`). `withCoveredWindowLead` (`src/main/cua-driver-structured-text.ts`)
 puts these facts before the driver text of such an answer: look at the screen first, do not click a
-covered point in the foreground, and do not tell the user that the window is in front. The result and
-its `structuredContent` do not change. The driver finds the covering window from window bounds only, so
+covered point in the foreground, and do not tell the user that the window is in front. It also adds
+them as `message` to `structuredContent`: for a success result that has `structuredContent`, Claude Code
+gives the model only that JSON, and so does Codex before 0.180.0. The result stays a success, and the
+driver's own fields do not change. The driver finds the covering window from window bounds only, so
 it can be small or on purpose, and the text does not call the activation a failure. Remove the text
 when the pinned driver raises a covered window before a foreground click.
 
