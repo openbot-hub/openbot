@@ -29,6 +29,7 @@ export class MessagingHistoryStore {
     authorId: string,
     entry: ContextEntry,
     savedAt: string,
+    replacedTexts: readonly string[] = [],
   ): boolean {
     const result = this.#database.connection
       .prepare(
@@ -36,7 +37,12 @@ export class MessagingHistoryStore {
            (connection_id, platform_channel_id, message_id, thread_key, author_id, author_name, text, sent_at,
             files_json, saved_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(connection_id, platform_channel_id, message_id) DO NOTHING`,
+         ON CONFLICT(connection_id, platform_channel_id, message_id) DO UPDATE SET
+           seq = (SELECT MAX(seq) + 1 FROM projection_messaging_history),
+           thread_key = excluded.thread_key, author_id = excluded.author_id, author_name = excluded.author_name,
+           text = excluded.text, sent_at = excluded.sent_at, files_json = excluded.files_json,
+           saved_at = excluded.saved_at
+         WHERE text IN (SELECT value FROM json_each(?))`,
       )
       .run(
         connectionId,
@@ -49,6 +55,7 @@ export class MessagingHistoryStore {
         entry.sentAt,
         JSON.stringify(entry.files ?? []),
         savedAt,
+        JSON.stringify(replacedTexts),
       );
     return Number(result.changes) > 0;
   }
@@ -83,6 +90,18 @@ export class MessagingHistoryStore {
         )
         .all(connectionId, platformChannelId, threadKey, after, before, CONTEXT_MESSAGES),
     );
+  }
+
+  message(connectionId: string, platformChannelId: string, messageId: string): ContextEntry | null {
+    const row = databaseRow(
+      this.#database.connection
+        .prepare(
+          `SELECT message_id, author_name, text, sent_at, files_json FROM projection_messaging_history
+           WHERE connection_id = ? AND platform_channel_id = ? AND message_id = ?`,
+        )
+        .get(connectionId, platformChannelId, messageId),
+    );
+    return row ? entry(row) : null;
   }
 
   latest(connectionId: string, platformChannelId: string, limit: number): ThreadedEntry[] {
@@ -133,6 +152,22 @@ export class MessagingHistoryStore {
     return found.reverse();
   }
 
+  authorNames(connectionId: string, platformChannelId: string, authorIds: readonly string[]): Map<string, string> {
+    const rows = databaseRows(
+      this.#database.connection
+        .prepare(
+          `SELECT author_id, author_name, MAX(seq) FROM projection_messaging_history
+           WHERE connection_id = ? AND platform_channel_id = ? AND author_id IN (SELECT value FROM json_each(?))
+             AND author_name NOT IN (author_id, 'WhatsApp')
+           GROUP BY author_id`,
+        )
+        .all(connectionId, platformChannelId, JSON.stringify(authorIds)),
+    );
+    return new Map(
+      rows.map((row) => [requiredStringColumn(row, "author_id"), requiredStringColumn(row, "author_name")]),
+    );
+  }
+
   saveFilePath(
     connectionId: string,
     platformChannelId: string,
@@ -141,20 +176,21 @@ export class MessagingHistoryStore {
     path: string,
     size: number,
   ): boolean {
-    const files = this.#files(connectionId, platformChannelId, messageId);
-    if (!files?.some((file) => file.id === fileId)) return false;
-    const result = this.#database.connection
-      .prepare(
-        `UPDATE projection_messaging_history SET files_json = ?
-         WHERE connection_id = ? AND platform_channel_id = ? AND message_id = ?`,
-      )
-      .run(
-        JSON.stringify(files.map((file) => (file.id === fileId ? { ...file, path, size } : file))),
-        connectionId,
-        platformChannelId,
-        messageId,
-      );
-    return Number(result.changes) > 0;
+    return this.#updateFile(connectionId, platformChannelId, messageId, fileId, ({ note: _note, ...file }) => ({
+      ...file,
+      path,
+      size,
+    }));
+  }
+
+  saveFileNote(
+    connectionId: string,
+    platformChannelId: string,
+    messageId: string,
+    fileId: string,
+    note: string,
+  ): boolean {
+    return this.#updateFile(connectionId, platformChannelId, messageId, fileId, (file) => ({ ...file, note }));
   }
 
   savedFile(connectionId: string, platformChannelId: string, messageId: string, fileId: string): string | null {
@@ -231,6 +267,29 @@ export class MessagingHistoryStore {
     );
   }
 
+  #updateFile(
+    connectionId: string,
+    platformChannelId: string,
+    messageId: string,
+    fileId: string,
+    change: (file: InboundFile) => InboundFile,
+  ): boolean {
+    const files = this.#files(connectionId, platformChannelId, messageId);
+    if (!files?.some((file) => file.id === fileId)) return false;
+    const result = this.#database.connection
+      .prepare(
+        `UPDATE projection_messaging_history SET files_json = ?
+         WHERE connection_id = ? AND platform_channel_id = ? AND message_id = ?`,
+      )
+      .run(
+        JSON.stringify(files.map((file) => (file.id === fileId ? change(file) : file))),
+        connectionId,
+        platformChannelId,
+        messageId,
+      );
+    return Number(result.changes) > 0;
+  }
+
   #files(connectionId: string, platformChannelId: string, messageId: string): InboundFile[] | null {
     const row = databaseRow(
       this.#database.connection
@@ -289,7 +348,7 @@ function decodeFiles(json: string): InboundFile[] {
   if (!Array.isArray(parsed)) return [];
   return parsed.flatMap((value): InboundFile[] => {
     if (!isDynamicRecord(value)) return [];
-    const { id, name, mimeType, size, url, path } = value;
+    const { id, name, mimeType, size, url, path, note } = value;
     if (
       typeof id !== "string" ||
       typeof name !== "string" ||
@@ -298,6 +357,16 @@ function decodeFiles(json: string): InboundFile[] {
       typeof url !== "string"
     )
       return [];
-    return [{ id, name, mimeType, size, url, ...(typeof path === "string" ? { path } : {}) }];
+    return [
+      {
+        id,
+        name,
+        mimeType,
+        size,
+        url,
+        ...(typeof path === "string" ? { path } : {}),
+        ...(typeof note === "string" ? { note } : {}),
+      },
+    ];
   });
 }
