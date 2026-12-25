@@ -838,7 +838,7 @@ const CURSOR_STREAM_FAILURE = new RegExp(
   "u",
 );
 const CURSOR_MODEL_LIMIT = /\bRetriableError: \[resource_exhausted\] /u;
-const CURSOR_PROVIDER_FAILURE = /\bNonRetriableError: /u;
+const CURSOR_PROVIDER_FAILURE = /\bNonRetriableError: Provider Error\b/u;
 
 function cursorTurnFailure(error: unknown, detail: string): string {
   const text = errorText(error);
@@ -846,7 +846,7 @@ function cursorTurnFailure(error: unknown, detail: string): string {
     return sourceText("error.provider.acpServerLost", { provider: agentProviderName("cursor") });
   if (CURSOR_MODEL_LIMIT.test(text))
     return sourceText("error.provider.acpModelLimited", { provider: agentProviderName("cursor") });
-  if (!CURSOR_PROVIDER_FAILURE.test(text) || classifyFailure(text) !== "unknown") return detail;
+  if (!CURSOR_PROVIDER_FAILURE.test(text)) return detail;
   logger.warn("Cursor refused a prompt with a provider error.", { message: detail });
   return sourceText("error.provider.acpProviderFailed", { provider: agentProviderName("cursor") });
 }
@@ -854,7 +854,8 @@ function cursorTurnFailure(error: unknown, detail: string): string {
 function cursorFailureCause(error: unknown): CauseCode | null {
   const text = errorText(error);
   if (CURSOR_STREAM_FAILURE.test(text)) return "network";
-  return CURSOR_MODEL_LIMIT.test(text) ? "rate_limit" : null;
+  if (CURSOR_MODEL_LIMIT.test(text)) return "rate_limit";
+  return CURSOR_PROVIDER_FAILURE.test(text) ? "provider_internal_error" : null;
 }
 
 function cursorWebRequest({ kind, title }: RequestPermissionRequest["toolCall"]): boolean {
@@ -883,7 +884,7 @@ export const CURSOR_ACP_FLAVOR: AcpFlavor = {
     "u",
   ),
   modelLimitChunk: /^\s*Error: RetriableError: \[resource_exhausted\] [^\n]*\s*$/u,
-  providerFailedChunk: /^\s*Error: NonRetriableError: [^\n]*\s*$/u,
+  providerFailedChunk: /^\s*Error: NonRetriableError: Provider Error\b[^\n]*\s*$/u,
   turnFailure: cursorTurnFailure,
   failureCause: cursorFailureCause,
   processWideModel: true,

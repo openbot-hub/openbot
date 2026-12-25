@@ -220,6 +220,7 @@ import { skipSystemSleep, sleepMeasuringSystemSleep } from "./system-sleep";
 import { TimeoutError } from "./with-timeout";
 
 const logger = createOpenBotLogger("acp-client");
+const CLEARED_BY_ANSWER: ReadonlySet<CauseCode | null> = new Set(["network", "rate_limit", "provider_internal_error"]);
 
 const RESTORE_LIST_RETRY_MS = 500;
 
@@ -5874,13 +5875,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         return;
       }
       if (this.#flavor.providerFailedChunk?.test(update.content.text)) {
-        const failure = this.#redact(update.content.text.trim());
-        logger.warn("An ACP agent sent a provider error as its answer.", { provider: this.provider, message: failure });
-        const cause = classifyFailure(failure);
+        logger.warn("An ACP agent sent a provider error as its answer.", {
+          provider: this.provider,
+          message: this.#redact(update.content.text.trim()),
+        });
         turn.receivedOutput = true;
-        turn.failureCause = cause === "unknown" ? "provider_internal_error" : cause;
-        turn.providerError =
-          cause === "unknown" ? sourceText("error.provider.acpProviderFailed", { provider: this.#label }) : failure;
+        turn.failureCause = "provider_internal_error";
+        turn.providerError = sourceText("error.provider.acpProviderFailed", { provider: this.#label });
         return;
       }
       if (!turn.text.trim() && this.#flavor.emptyReplyChunk?.test(received)) {
@@ -5920,7 +5921,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         this.#completeThought(thread, turn);
         return;
       }
-      if ((turn.failureCause === "network" || turn.failureCause === "rate_limit") && update.content.text.trim()) {
+      if (CLEARED_BY_ANSWER.has(turn.failureCause) && update.content.text.trim()) {
         turn.failureCause = null;
         turn.providerError = null;
       }
