@@ -3411,6 +3411,13 @@ cancelled is removed. This computer always has it. A joined server offers it wit
 `provider-account-code-v1` (start, submit, status, cancel; owner or admin), and the desktop and the web
 client hide "Add account with code" and "Log in with code" on a host that does not have it.
 
+`grok login --device-auth` also opens the browser itself, and it prints the page and the code each time,
+also when no page appears. So "Add account" and "Sign in again" for Grok on this computer always use this
+sign-in (`codeSignInOpensBrowser`), and the dialog shows the page and the code next to the browser. The
+clients then hide the two code actions, because they do the same thing. A company sign-in of Grok can give
+a link with no code, or nothing: on this computer the dialog shows that link, or waits, and the CLI
+continues. A joined server keeps the separate actions and the 30 s limit for the code (#39398).
+
 Claude has a `paste` sign-in (`claude auth login --claudeai`): the page shows a code after the
 sign-in, the person pastes it into the dialog, and `ProviderAccounts.submitCode` types it into the
 CLI. The code is a credential: it goes to the CLI's stdin only, and no reply or log line has it. As

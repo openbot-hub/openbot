@@ -109,6 +109,7 @@ export const messages = {
   "provider.codeLogin.pageOpening": "{host} 正在打开 {name} 的登录页…",
   "provider.codeLogin.linkStep": "登录 {name}。OpenBot 会自动继续。",
   "provider.codeLogin.thisComputerDescription": "请在这台电脑的浏览器中打开此链接。OpenBot 会在这里等待。",
+  "provider.codeLogin.browserOpenedDescription": "请在浏览器中完成登录。如果没有打开页面，请使用此链接和代码。",
   "provider.codeLogin.copyLink": "复制链接",
   "provider.codeLogin.chatgptDeviceSetting":
     "在电脑上的 ChatGPT 中，打开安全设置，为 Codex 开启设备代码登录。工作账号由工作区管理员开启。",

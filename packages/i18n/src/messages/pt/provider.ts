@@ -112,6 +112,8 @@ export const messages = {
   "provider.codeLogin.linkStep": "Entre em {name}. O OpenBot continua sozinho.",
   "provider.codeLogin.thisComputerDescription":
     "Abra este link em um navegador neste computador. O OpenBot espera aqui.",
+  "provider.codeLogin.browserOpenedDescription":
+    "Conclua a entrada no navegador. Se nenhuma página abrir, use este link e este código.",
   "provider.codeLogin.copyLink": "Copiar link",
   "provider.codeLogin.chatgptDeviceSetting":
     "No ChatGPT em um computador, abra as configurações de segurança e ative o login com código de dispositivo para o Codex. Em uma conta de trabalho, o administrador do workspace ativa isso.",

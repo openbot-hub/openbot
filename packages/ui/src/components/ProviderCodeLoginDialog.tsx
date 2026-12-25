@@ -23,13 +23,14 @@ import {
 import { useText } from "../text";
 
 export type ProviderCodeLoginState =
-  | { phase: "starting" }
+  | { phase: "starting"; browserOpened?: boolean }
   | {
       phase: "waiting";
       userCode: string;
       verificationUrl: string;
       verificationUrlComplete?: string;
       expiresAt: number;
+      browserOpened?: boolean;
     }
   | {
       phase: "paste";
@@ -77,6 +78,8 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
   const pasting = () => (props.state.phase === "paste" ? props.state : null);
   const linking = () => (props.state.phase === "link" ? props.state : null);
   const linkOnThisComputer = () => linking()?.onThisComputer === true;
+  const browserOpened = () =>
+    (props.state.phase === "starting" || props.state.phase === "waiting") && props.state.browserOpened === true;
   const hostPage = () => (props.state.phase === "page" ? props.state : null);
   const relay = () => (props.state.phase === "relay" ? props.state : null);
   const addressPaste = () => props.state.phase === "address";
@@ -93,6 +96,8 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
     const host = hostPage();
     if (host) return t("provider.codeLogin.pageDescription", { host: host.hostName });
     if (linkOnThisComputer()) return t("provider.codeLogin.thisComputerDescription");
+    if (browserOpened())
+      return t(waiting() ? "provider.codeLogin.browserOpenedDescription" : "provider.account.finishSignIn");
     const relayed = relay();
     if (!relayed) return t("provider.codeLogin.description");
     if (!relayed.page)
@@ -130,7 +135,7 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
               <Dialog.Title class="provider-code-login-title">
                 {linking() && !linkOnThisComputer()
                   ? t("provider.codeLogin.linkTitle", { name: props.providerName })
-                  : hostPage() || relay() || linking() || addressPaste()
+                  : hostPage() || relay() || linking() || addressPaste() || browserOpened()
                     ? t("provider.codeLogin.pageTitle", { name: props.providerName })
                     : t("provider.codeLogin.title", { name: props.providerName })}
               </Dialog.Title>
@@ -198,6 +203,16 @@ export function ProviderCodeLoginDialog(props: ProviderCodeLoginDialogProps) {
                         variant="outline"
                       />
                     </div>
+
+                    <Show when={browserOpened()}>
+                      <CopyButton
+                        class="provider-code-login-copy"
+                        value={code().verificationUrlComplete ?? code().verificationUrl}
+                        label={t("provider.codeLogin.copyLink")}
+                        copiedLabel={t("common.copied")}
+                        variant="outline"
+                      />
+                    </Show>
 
                     <Text class="provider-code-login-expiry" as="p" variant="caption" tone="muted" aria-live="off">
                       <Show when={remaining() > 0} fallback={t("provider.codeLogin.expired")}>

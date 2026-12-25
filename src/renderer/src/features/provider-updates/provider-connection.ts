@@ -1,4 +1,4 @@
-import { browserSignInOnThisComputer } from "@openbot/contracts/agent-providers";
+import { browserSignInOnThisComputer, codeSignInOpensBrowser } from "@openbot/contracts/agent-providers";
 import {
   type AgentProviderId,
   type AgentStatus,
@@ -230,7 +230,12 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
     codeLoginAccountId = undefined;
     setCodeLoginOpener(opener);
     setCodeLoginProvider(provider);
-    setCodeLoginState({ phase: "starting" });
+    const browserOpened =
+      method === "code" &&
+      accountId !== undefined &&
+      options.place()?.kind === "computer" &&
+      codeSignInOpensBrowser(provider);
+    setCodeLoginState({ phase: "starting", ...(browserOpened ? { browserOpened } : {}) });
     const failConnection = options.analytics?.begin(provider);
     try {
       await codeLoginCancellation;
@@ -277,7 +282,7 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
           await followAccountCodeSignIn(provider, accountCode, account.accountId, generation);
           return;
         }
-        showCode(provider, account.start);
+        showCode(provider, account.start, browserOpened);
         codeLoginExpiry = window.setTimeout(
           () => {
             if (generation !== codeLoginGeneration) return;
@@ -321,7 +326,11 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
     }
   }
 
-  function showCode(provider: AgentProviderId, started: Exclude<ProviderCodeLoginStart, { kind: "connected" }>): void {
+  function showCode(
+    provider: AgentProviderId,
+    started: Exclude<ProviderCodeLoginStart, { kind: "connected" }>,
+    browserOpened = false,
+  ): void {
     flush(() =>
       setCodeLoginState(
         started.kind === "link"
@@ -329,7 +338,9 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
               phase: "link",
               verificationUrl: started.verificationUrl,
               expiresAt: started.expiresAt,
-              ...(agentProviderDescriptor(provider).windowsCodeSignIn === "link" ? { onThisComputer: true } : {}),
+              ...(browserOpened || agentProviderDescriptor(provider).windowsCodeSignIn === "link"
+                ? { onThisComputer: true }
+                : {}),
             }
           : started.kind === "paste"
             ? { phase: "paste", verificationUrl: started.verificationUrl, expiresAt: started.expiresAt }
@@ -341,6 +352,7 @@ export function createProviderConnection(options: ProviderConnectionOptions): Pr
                   ? {}
                   : { verificationUrlComplete: started.verificationUrlComplete }),
                 expiresAt: started.expiresAt,
+                ...(browserOpened ? { browserOpened } : {}),
               },
       ),
     );

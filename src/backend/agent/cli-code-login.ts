@@ -34,6 +34,7 @@ export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
   timeoutMs: number;
   closeInput?: boolean;
   pipedInput?: boolean;
+  opensBrowser?: boolean;
   savedSignIn?: Effect.Effect<string | null>;
   failureText?: SignInFailureText | undefined;
   platform?: NodeJS.Platform;
@@ -98,9 +99,10 @@ export const startCliCodeLogin = Effect.fnUntraced(function* (options: {
         ),
       )
     : undefined;
-  yield* Effect.forkScoped(Deferred.complete(prompt, readCodePrompt(child, options.flow, afterFailedExit)), {
-    startImmediately: true,
-  });
+  yield* Effect.forkScoped(
+    Deferred.complete(prompt, readCodePrompt(child, options.flow, options.opensBrowser === true, afterFailedExit)),
+    { startImmediately: true },
+  );
   return {
     child,
     done: Fiber.join(done),
@@ -123,6 +125,7 @@ export class CliCodeLoginFailed extends Schema.TaggedError<CliCodeLoginFailed>()
 const readCodePrompt = Effect.fnUntraced(function* (
   child: ChildProcess,
   flow: CliCodePrompt["flow"],
+  opensBrowser: boolean,
   afterFailedExit?: Effect.Effect<null, CliCodeLoginFailed>,
 ) {
   return yield* Effect.callback<CliCodePrompt | null, CliCodeLoginFailed>((resume) => {
@@ -151,7 +154,7 @@ const readCodePrompt = Effect.fnUntraced(function* (
     const read = (chunk: Buffer) => {
       if (output.length >= MAX_OUTPUT_CHARS) return;
       output += chunk.toString("utf8").slice(0, MAX_OUTPUT_CHARS - output.length);
-      const parsed = parseCliCodePrompt(flow, output);
+      const parsed = parseCliCodePrompt(flow, output) ?? (opensBrowser ? browserLink(output) : null);
       if (parsed) settle(parsed);
     };
     child.stdout?.on("data", read);
@@ -163,7 +166,9 @@ const readCodePrompt = Effect.fnUntraced(function* (
     Effect.timeoutOrElse({
       duration: PROMPT_TIMEOUT_MS,
       orElse: () =>
-        Effect.fail(new CliCodeLoginFailed({ cause: new Error(sourceText("error.provider.codeLoginNoLink")) })),
+        opensBrowser
+          ? Effect.succeed(null)
+          : Effect.fail(new CliCodeLoginFailed({ cause: new Error(sourceText("error.provider.codeLoginNoLink")) })),
     }),
     Effect.tapError(() => stopProcessTree(child).pipe(Effect.ignore)),
   );
@@ -219,6 +224,14 @@ function parseCliCodePrompt(flow: CliCodePrompt["flow"], output: string): CliCod
     verificationUrl: base.href,
     verificationUrlComplete: parsed.search ? parsed.href : null,
   };
+}
+
+function browserLink(output: string): CliCodePrompt | null {
+  const url = stripTerminalCodes(output).match(/open this url to sign in:\s*(https:\/\/[^\s"'<>]+)(?=[\s"'<>])/i)?.[1];
+  if (!url || !URL.canParse(url)) return null;
+  const verificationUrl = new URL(url).href;
+  registerSecretValue(verificationUrl);
+  return { flow: "link", verificationUrl };
 }
 
 function pastePage(url: URL): string {

@@ -675,6 +675,10 @@ export function browserSignInOnThisComputer(provider: AgentProviderId, platform:
   return provider !== "antigravity" || platform !== "win32";
 }
 
+export function codeSignInOpensBrowser(provider: AgentProviderRef): boolean {
+  return provider === "grok";
+}
+
 export const CUSTOM_AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 const AGENT_IDS_RESERVED_AT_RELEASE = ["codex", "claude", "grok", "opencode", "antigravity", "acp", "custom"] as const;

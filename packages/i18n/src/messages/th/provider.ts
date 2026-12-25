@@ -101,6 +101,7 @@ export const messages = {
   "provider.codeLogin.pageOpening": "กำลังเปิดหน้าลงชื่อเข้าใช้ {name} บน {host}…",
   "provider.codeLogin.linkStep": "เข้าสู่ระบบ {name} แล้ว OpenBot จะดำเนินการต่อเอง",
   "provider.codeLogin.thisComputerDescription": "เปิดลิงก์นี้ในเบราว์เซอร์บนคอมพิวเตอร์เครื่องนี้ OpenBot จะรออยู่ที่นี่",
+  "provider.codeLogin.browserOpenedDescription": "ลงชื่อเข้าใช้ในเบราว์เซอร์ให้เสร็จ หากไม่มีหน้าเปิดขึ้นมา ให้ใช้ลิงก์และรหัสนี้",
   "provider.codeLogin.copyLink": "คัดลอกลิงก์",
   "provider.codeLogin.chatgptDeviceSetting":
     "ใน ChatGPT บนคอมพิวเตอร์ ให้เปิดการตั้งค่าความปลอดภัยและเปิดการลงชื่อเข้าใช้ด้วยรหัสอุปกรณ์สำหรับ Codex สำหรับบัญชีงาน ผู้ดูแลเวิร์กสเปซของคุณจะเป็นผู้เปิด",

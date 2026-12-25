@@ -1,4 +1,4 @@
-import { agentProviderDescriptor, isAgentProvider } from "@openbot/contracts/agent-providers";
+import { agentProviderDescriptor, codeSignInOpensBrowser, isAgentProvider } from "@openbot/contracts/agent-providers";
 import {
   type AgentProviderId,
   type ClientAgentModelOption,
@@ -115,6 +115,7 @@ function keyAccountsHavePlan(provider: string): boolean {
 
 export function accountCodeSignInOffered(provider: string, actions: ProviderAccountActions | undefined): boolean {
   if (!actions?.connectWithCode || !isAgentProvider(provider)) return false;
+  if (actions.local && codeSignInOpensBrowser(provider)) return false;
   const descriptor = agentProviderDescriptor(provider);
   const codeSignIn = descriptor.accountCodeSignIn;
   return (

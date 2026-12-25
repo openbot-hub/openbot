@@ -2558,10 +2558,11 @@ export class ProviderRuntime implements ProviderPort {
     this: ProviderRuntime,
     provider: AgentProvider,
     accountId: string | null,
+    onThisComputer = false,
   ) {
     yield* providerStep(() => this.requireProviderOn(provider));
     const accounts = yield* this.#requireAccounts(provider);
-    return yield* accounts.connectWithCode(provider, accountId).pipe(toProviderOperationFailed);
+    return yield* accounts.connectWithCode(provider, accountId, onThisComputer).pipe(toProviderOperationFailed);
   }).bind(this);
 
   submitProviderAccountCodeLogin(provider: AgentProvider, accountId: string, code: string): void {

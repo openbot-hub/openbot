@@ -111,6 +111,8 @@ export const messages = {
   "provider.codeLogin.linkStep": "{name} にログインします。OpenBot は自動で続行します。",
   "provider.codeLogin.thisComputerDescription":
     "このコンピューターのブラウザーでこのリンクを開いてください。OpenBot はここで待機します。",
+  "provider.codeLogin.browserOpenedDescription":
+    "ブラウザーでサインインを完了してください。ページが開かない場合は、このリンクとコードを使ってください。",
   "provider.codeLogin.copyLink": "リンクをコピー",
   "provider.codeLogin.chatgptDeviceSetting":
     "パソコンの ChatGPT でセキュリティ設定を開き、Codex のデバイスコードによるサインインをオンにします。仕事用アカウントでは、ワークスペースの管理者がオンにします。",

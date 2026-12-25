@@ -104,6 +104,8 @@ export const messages = {
   "provider.codeLogin.linkStep": "Masuk ke {name}. OpenBot akan melanjutkan secara otomatis.",
   "provider.codeLogin.thisComputerDescription":
     "Buka tautan ini di browser di komputer ini. OpenBot akan menunggu di sini.",
+  "provider.codeLogin.browserOpenedDescription":
+    "Selesaikan proses masuk di browser. Jika tidak ada halaman yang terbuka, gunakan tautan dan kode ini.",
   "provider.codeLogin.copyLink": "Salin tautan",
   "provider.codeLogin.chatgptDeviceSetting":
     "Di ChatGPT di komputer, buka pengaturan keamanan dan aktifkan opsi masuk dengan kode perangkat untuk Codex. Untuk akun kerja, admin ruang kerja Anda yang mengaktifkannya.",

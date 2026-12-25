@@ -8979,9 +8979,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   startProviderAccountCodeLogin(
     provider: AgentProvider,
     accountId: string | null,
+    onThisComputer = false,
   ): Effect.Effect<ProviderAccountCodeLoginStart, AgentLifecycleFailed> {
     return this.#providers
-      .startProviderAccountCodeLogin(provider, accountId)
+      .startProviderAccountCodeLogin(provider, accountId, onThisComputer)
       .pipe(
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "connectProviderAccount", cause: failure.cause }),

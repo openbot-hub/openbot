@@ -127,6 +127,8 @@ export const messages = {
   "provider.codeLogin.pageOpening": "جارٍ فتح صفحة تسجيل الدخول إلى {name} على {host}…",
   "provider.codeLogin.linkStep": "سجّل الدخول إلى {name}. سيتابع OpenBot تلقائيًا.",
   "provider.codeLogin.thisComputerDescription": "افتح هذا الرابط في متصفح على هذا الكمبيوتر. ينتظر OpenBot هنا.",
+  "provider.codeLogin.browserOpenedDescription":
+    "أكمل تسجيل الدخول في المتصفح. إذا لم تُفتح أي صفحة، فاستخدم هذا الرابط والرمز.",
   "provider.codeLogin.copyLink": "نسخ الرابط",
   "provider.codeLogin.chatgptDeviceSetting":
     "في ChatGPT على كمبيوتر، افتح إعدادات الأمان وفعّل تسجيل الدخول برمز الجهاز لـ Codex. في حساب العمل، يفعّله مسؤول مساحة العمل.",

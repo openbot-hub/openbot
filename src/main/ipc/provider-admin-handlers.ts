@@ -542,7 +542,8 @@ export function providerAdminIpcHandlers({
         },
       }),
       startAccountCodeLogin: scopedHandler(parseConnectProviderAccountInput, {
-        local: ({ provider, accountId }) => runCauseEffect(service.startProviderAccountCodeLogin(provider, accountId)),
+        local: ({ provider, accountId }) =>
+          runCauseEffect(service.startProviderAccountCodeLogin(provider, accountId, true)),
         remote: (input, serverId) =>
           accountCode(serverId, PROVIDER_ACCOUNT_CODE_ROUTES.start, input, decodeProviderAccountCodeLoginStart),
       }),

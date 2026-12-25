@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   type AgentProviderId,
   accountUsageHasReading,
+  codeSignInOpensBrowser,
   poolsProviderAccounts,
 } from "@openbot/contracts/agent-providers";
 import {
@@ -344,6 +345,7 @@ export class ProviderAccounts {
     openExternal: (url: string) => Promise<void>,
     onHost: boolean,
     code?: Deferred.Deferred<CliCodePrompt | null>,
+    onThisComputer = false,
   ) {
     const support = this.#support(provider);
     const name = providerLabel(provider);
@@ -416,6 +418,7 @@ export class ProviderAccounts {
             timeoutMs: codeSignIn.command.timeoutMs,
             ...(closeInput ? { closeInput: true } : {}),
             ...(pipedInput ? { pipedInput: true } : {}),
+            ...(onThisComputer && codeSignInOpensBrowser(provider) ? { opensBrowser: true } : {}),
             failureText,
           }).pipe(Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })));
           const prompt = yield* login.prompt.pipe(
@@ -554,9 +557,10 @@ export class ProviderAccounts {
     this: ProviderAccounts,
     provider: AgentProviderId,
     accountId: string | null,
+    onThisComputer = false,
   ): Effect.fn.Return<ProviderAccountCodeLoginStart, ProviderAccountFailed> {
     const prompt = Deferred.makeUnsafe<CliCodePrompt | null>();
-    const signIn = yield* this.connect(provider, accountId, () => Promise.resolve(), false, prompt);
+    const signIn = yield* this.connect(provider, accountId, () => Promise.resolve(), false, prompt, onThisComputer);
     const support = this.#support(provider);
     const timeoutMs = support && !isKeyAccountSupport(support) ? (support.codeSignIn?.command.timeoutMs ?? 0) : 0;
     const expiresAt = Date.now() + timeoutMs;
