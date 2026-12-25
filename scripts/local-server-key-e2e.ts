@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -105,11 +105,13 @@ async function child(userData: string) {
     setVisible: unused,
     getDisplayState: () => ({ tabs: [], activeTabId: null }),
     loadUrl: unused,
+    clearSiteData: unused,
     isPrivate: () => false,
     startView: unused,
     dispatchViewInput: unused,
     copyViewSelection: unused,
     answerViewDialog: unused,
+    answerViewFileChooser: unused,
     importSignIn: unused,
     answerHttpSignIn: unused,
     changeElementNotes: unused,
@@ -127,6 +129,8 @@ async function child(userData: string) {
   await runCauseEffect(team.initialize());
   const write = (line: string) => process.stdout.write(line);
   const fault = join(userData, "..", "..", "fault");
+  const publishedMark = join(userData, "..", "..", "published");
+  rmSync(publishedMark, { force: true });
   const interruption = () => (existsSync(fault) ? readFileSync(fault, "utf8") : "");
   const keys: LocalServerKeys = new LocalServerKeys((line) => {
     const request = parseLocalKeyRequest(line);
@@ -177,9 +181,12 @@ async function child(userData: string) {
         });
       },
       members: { answer: () => false },
-      marketplace: { answer: () => false },
+      marketplace: { answer: () => false, setSignedIn: () => {} },
       setTelemetryOff: () => Effect.void,
-      publisher: { publish: () => Effect.void, unpublish: () => Effect.void },
+      publisher: {
+        publish: () => Effect.sync(() => writeFileSync(publishedMark, "")),
+        unpublish: () => Effect.sync(() => rmSync(publishedMark, { force: true })),
+      },
       warn: (message) => process.stderr.write(`${message}\n`),
     }),
   );
@@ -257,7 +264,7 @@ async function check() {
   });
   async function published() {
     const deadline = Date.now() + 30000;
-    while (!locals.list().servers[0]?.published) {
+    while (!locals.list().servers[0]?.published || !existsSync(join(root, "published"))) {
       assert.ok(Date.now() < deadline, "The server was not published.");
       await new Promise((resolve) => setTimeout(resolve, 30));
     }
@@ -280,6 +287,7 @@ async function check() {
           runCauseEffect(manager.request(server.id, path, decode, { method, body })),
         ),
       );
+    await published();
     const original = await pin();
     assert.equal(registrations[0], original);
     writeFileSync(join(root, "fault"), "wrong-signature");
