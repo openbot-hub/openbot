@@ -383,6 +383,8 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "Linux zatrzymał dostawcę, ponieważ OpenBot ma limit czasu procesora w czasie rzeczywistym równy 0. Ten limit pochodzi z Twojego systemu. Zainstaluj i uruchom rtkit (`rtkit-daemon`), uruchom `systemctl --user restart xdg-desktop-portal`, a potem uruchom ponownie OpenBot. Sam restart xdg-desktop-portal nie pomoże, dopóki brakuje rtkit.",
   "error.provider.cpuUnsupported": "Procesor tego komputera nie może uruchomić tego dostawcy. Użyj innego dostawcy.",
+  "error.provider.environmentTooLarge":
+    "Komputer, na którym działa OpenBot, nie mógł uruchomić tego dostawcy. Zakończ OpenBot na tym komputerze, a potem otwórz go ponownie z ikony aplikacji.",
   "error.provider.programRefused":
     "System operacyjny tego komputera nie może uruchomić tego dostawcy. Użyj innego dostawcy.",
   "error.provider.programRefusedUpdate":

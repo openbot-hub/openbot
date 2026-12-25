@@ -396,6 +396,8 @@ export const messages = {
     "Linux hat den Anbieter beendet, weil OpenBot ein Echtzeit-CPU-Limit von 0 hat. Das Limit kommt von deinem System. Installiere und starte rtkit (`rtkit-daemon`), führe `systemctl --user restart xdg-desktop-portal` aus und starte OpenBot dann neu. Ein Neustart von xdg-desktop-portal allein hilft nicht, solange rtkit fehlt.",
   "error.provider.cpuUnsupported":
     "Der Prozessor dieses Computers kann diesen Anbieter nicht ausführen. Verwende einen anderen Anbieter.",
+  "error.provider.environmentTooLarge":
+    "Der Computer, auf dem OpenBot läuft, konnte diesen Anbieter nicht starten. Beende OpenBot auf diesem Computer und öffne es dann erneut über das App-Symbol.",
   "error.provider.programRefused":
     "Das Betriebssystem dieses Computers kann diesen Anbieter nicht starten. Verwende einen anderen Anbieter.",
   "error.provider.programRefusedUpdate":

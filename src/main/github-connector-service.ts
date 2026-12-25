@@ -45,6 +45,9 @@ const REFRESH_MARGIN_MS = 10 * 60_000;
 const REFRESH_CHECK_MS = 60_000;
 const GIT_CREDENTIAL_KEY = "credential.https://github.com.helper";
 const GIT_USE_HTTP_PATH_KEY = "credential.https://github.com.useHttpPath";
+const GIT_HELPER_START = '!f() { test "$1" = get || exit 0';
+const GIT_CONFIG_ENTRIES = /(?:'[^']*'|\\.|[^\s'\\])+/gsu;
+const ORIGINAL_GH_CONFIG = /\| \((unset GH_CONFIG_DIR|GH_CONFIG_DIR='[^']*'(?:\\''[^']*')*; export GH_CONFIG_DIR); /u;
 const githubUserSchema = z.object({
   login: z.string().min(1),
   id: z.number(),
@@ -504,18 +507,15 @@ export class GitHubConnectorService {
     const tokenFile = shellQuote(this.#credentialFile().replaceAll("\\", "/"));
     const repositoriesFile = shellQuote(this.#repositoriesFile().replaceAll("\\", "/"));
     const ownersFile = shellQuote(this.#ownersFile().replaceAll("\\", "/"));
-    const inheritedGitConfig = inherited.GIT_CONFIG_PARAMETERS;
+    const { parameters: inheritedGitConfig, ownHelper } = splitInheritedGitConfig(inherited.GIT_CONFIG_PARAMETERS);
     const first = gitConfigCount(inherited.GIT_CONFIG_COUNT);
-    const ownGhConfig =
-      inherited.GH_CONFIG_DIR === undefined
-        ? "unset GH_CONFIG_DIR"
-        : `GH_CONFIG_DIR=${shellQuote(inherited.GH_CONFIG_DIR)}; export GH_CONFIG_DIR`;
+    const ownGhConfig = originalGhConfig(inherited.GH_CONFIG_DIR, ownHelper);
     const ownGitConfig =
       gitConfig === "count"
         ? `GIT_CONFIG_COUNT=${first}; export GIT_CONFIG_COUNT`
         : ownGitConfigParameters(inheritedGitConfig);
     const helper = [
-      '!f() { test "$1" = get || exit 0; p=; s=; h=; u=',
+      `${GIT_HELPER_START}; p=; s=; h=; u=`,
       "while IFS='=' read -r k v; do case $k in (path) p=$v;; (protocol) s=$v;; (host) h=$v;; (username) u=$v;; esac; done",
       `t=; test -n "$p" && t=$(awk -F '\\t' -v r="$p" 'BEGIN { sub(/\\/+$/, "", r); sub(/\\.git$/, "", r) } tolower($1) == tolower(r) { print $2; exit }' ${repositoriesFile} 2>/dev/null)`,
       `test -n "$t" || { o=$({ printf 'protocol=%s\\nhost=%s\\n' "$s" "$h"; test -z "$p" || printf 'path=%s\\n' "$p"; test -z "$u" || printf 'username=%s\\n' "$u"; echo; } | (${ownGhConfig}; ${ownGitConfig}; GIT_ASKPASS= SSH_ASKPASS= GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never exec git credential fill) 2>/dev/null) || o=`,
@@ -1353,6 +1353,31 @@ function registerTokenSecrets(tokens: Pick<GitHubTokenSet, "accessToken" | "refr
   if (tokens.refreshToken) registerSecretValue(tokens.refreshToken);
 }
 
+function splitInheritedGitConfig(inherited: string | undefined): {
+  parameters: string | undefined;
+  ownHelper: string | undefined;
+} {
+  const entries = inherited?.match(GIT_CONFIG_ENTRIES) ?? [];
+  const reset = gitConfigParameter(GIT_CREDENTIAL_KEY, "");
+  const helperStart = gitConfigParameter(GIT_CREDENTIAL_KEY, GIT_HELPER_START).slice(0, -1);
+  const useHttpPath = gitConfigParameter(GIT_USE_HTTP_PATH_KEY, "true");
+  const starts = entries.flatMap((entry, index) =>
+    entry === reset && entries[index + 1]?.startsWith(helperStart) && entries[index + 2] === useHttpPath ? [index] : [],
+  );
+  const [first] = starts;
+  if (first === undefined) return { parameters: inherited, ownHelper: undefined };
+  const others = entries.filter((_entry, index) => !starts.some((start) => index >= start && index < start + 3));
+  return { parameters: others.join(" ") || undefined, ownHelper: entries[first + 1] };
+}
+
+function originalGhConfig(inherited: string | undefined, ownHelper: string | undefined): string {
+  const saved = ownHelper && ORIGINAL_GH_CONFIG.exec(shellUnquote(ownHelper))?.[1];
+  if (saved) return saved;
+  return inherited === undefined
+    ? "unset GH_CONFIG_DIR"
+    : `GH_CONFIG_DIR=${shellQuote(inherited)}; export GH_CONFIG_DIR`;
+}
+
 function ownGitConfigParameters(inherited: string | undefined): string {
   return [
     `m=$(printf '\\047%s\\047' ${GIT_USE_HTTP_PATH_KEY}=true)`,
@@ -1371,6 +1396,10 @@ function gitConfigParameter(key: string, value: string): string {
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
+}
+
+function shellUnquote(value: string): string {
+  return value.slice(1, -1).replaceAll(`'\\''`, "'");
 }
 
 function githubApiHeaders(accessToken: string): Record<string, string> {

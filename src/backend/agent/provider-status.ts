@@ -16,6 +16,19 @@ export function isProviderTimeout(error: unknown): boolean {
   );
 }
 
+export function isProcessStartError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "syscall" in error &&
+    typeof error.syscall === "string" &&
+    /^spawn(?: |$)/u.test(error.syscall)
+  );
+}
+
+export function isEnvironmentTooLargeError(error: unknown): boolean {
+  return isProcessStartError(error) && error instanceof Error && "code" in error && error.code === "E2BIG";
+}
+
 export function setProviderStatus(
   statuses: AgentProviderStatus[],
   provider: AgentProvider,

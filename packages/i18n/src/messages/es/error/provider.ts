@@ -390,6 +390,8 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "Linux detuvo el proveedor porque OpenBot tiene un límite de CPU en tiempo real de 0. El límite viene de tu sistema. Instala e inicia rtkit (`rtkit-daemon`), ejecuta `systemctl --user restart xdg-desktop-portal` y luego reinicia OpenBot. Reiniciar solo xdg-desktop-portal no sirve mientras falte rtkit.",
   "error.provider.cpuUnsupported": "El procesador de este equipo no puede ejecutar este proveedor. Usa otro proveedor.",
+  "error.provider.environmentTooLarge":
+    "El equipo que ejecuta OpenBot no pudo iniciar este proveedor. Cierra OpenBot por completo en ese equipo y vuelve a abrirlo desde el icono de la aplicación.",
   "error.provider.programRefused":
     "El sistema operativo de este equipo no puede iniciar este proveedor. Usa otro proveedor.",
   "error.provider.programRefusedUpdate":

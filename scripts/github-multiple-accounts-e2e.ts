@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -127,6 +128,67 @@ try {
       hosts.includes("Acme-Dev") &&
       hosts.indexOf("octocat") < hosts.indexOf("Acme-Dev"),
   );
+
+  const helperKey = "credential.https://github.com.helper";
+  const gitValues = (parameters: string | undefined, key: string) =>
+    spawnSync("git", ["config", "--get-all", key], {
+      cwd: root,
+      encoding: "utf8",
+      env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_PARAMETERS: parameters },
+    })
+      .stdout.split("\n")
+      .slice(0, -1);
+  const userParameters = `'user.name=O'\\''Neil Test' '${helperKey}=!own-helper' 'core.pager'='less -R'`;
+  for (const [label, before] of [
+    ["no git settings", {}],
+    ["git settings of the user", { GIT_CONFIG_PARAMETERS: userParameters }],
+  ] as const) {
+    let environment: NodeJS.ProcessEnv = { ...before };
+    const lengths: number[] = [];
+    for (let start = 0; start < 5; start += 1) {
+      environment = { ...environment, ...service.agentEnvironment(environment) };
+      lengths.push(environment.GIT_CONFIG_PARAMETERS?.length ?? 0);
+    }
+    check(`${label}: starts inside agent shells do not grow the value`, new Set(lengths.slice(1)).size === 1);
+    const helpers = gitValues(environment.GIT_CONFIG_PARAMETERS, helperKey);
+    const own = "GIT_CONFIG_PARAMETERS" in before ? ["!own-helper"] : [];
+    check(
+      `${label}: git reads one OpenBot helper after the others`,
+      helpers.length === own.length + 2 &&
+        helpers.slice(0, -1).join() === [...own, ""].join() &&
+        helpers.at(-1)?.startsWith("!f() {") === true,
+    );
+    if (own.length > 0)
+      check(
+        `${label}: the other settings stay`,
+        gitValues(environment.GIT_CONFIG_PARAMETERS, "user.name").join() === "O'Neil Test" &&
+          gitValues(environment.GIT_CONFIG_PARAMETERS, "core.pager").join() === "less -R",
+      );
+  }
+
+  await writeFile(
+    join(root, ".gitconfig"),
+    '[credential]\n\thelper = "!f() { echo username=own; echo password=$(printenv GH_CONFIG_DIR || echo unset); }; f"\n',
+  );
+  for (const ghConfig of [undefined, join(root, "user's gh")]) {
+    let environment: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1" };
+    if (ghConfig !== undefined) environment.GH_CONFIG_DIR = ghConfig;
+    const received: string[] = [];
+    for (let start = 0; start < 3; start += 1) {
+      environment = { ...environment, ...service.agentEnvironment(environment) };
+      const filled = spawnSync("git", ["credential", "fill"], {
+        cwd: root,
+        encoding: "utf8",
+        env: environment,
+        input: "protocol=https\nhost=github.com\npath=someone/private.git\n\n",
+      });
+      received.push(/^password=(.*)$/mu.exec(filled.stdout)?.[1] ?? filled.stderr);
+    }
+    check(
+      `each start gives the computer's sign-in ${ghConfig === undefined ? "no" : "the user's"} GH_CONFIG_DIR`,
+      received.length === 3 && received.every((value) => value === (ghConfig ?? "unset")),
+    );
+  }
 
   const afterRemoval = await Effect.runPromise(service.disconnectAccount("acme-dev", false));
   check(

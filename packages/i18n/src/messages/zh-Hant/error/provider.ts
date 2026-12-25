@@ -341,6 +341,8 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "由於 OpenBot 的即時 CPU 限制為 0，Linux 停止了該提供方。此限制來自你的系統。請安裝並啟動 rtkit（`rtkit-daemon`），執行 `systemctl --user restart xdg-desktop-portal`，然後重新啟動 OpenBot。缺少 rtkit 時，僅重新啟動 xdg-desktop-portal 沒有作用。",
   "error.provider.cpuUnsupported": "這台電腦的處理器無法執行此供應商。請使用其他供應商。",
+  "error.provider.environmentTooLarge":
+    "執行 OpenBot 的電腦無法啟動該供應商。請在那台電腦上退出 OpenBot，然後透過應用圖示重新開啟。",
   "error.provider.programRefused": "這台電腦的作業系統無法啟動該供應商。請使用其他供應商。",
   "error.provider.programRefusedUpdate": "這台電腦的作業系統無法啟動 {provider} 的新版本。OpenBot 會繼續使用目前版本。",
   "error.provider.largeMemoryPages":

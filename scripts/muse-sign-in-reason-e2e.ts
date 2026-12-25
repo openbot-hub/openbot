@@ -3,18 +3,24 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentProviderStatus } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
-import { BUILT_IN_PROVIDER_DRIVERS, NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
+import {
+  BUILT_IN_PROVIDER_DRIVERS,
+  NO_PROVIDER_CREDENTIALS,
+  type ProviderClientContext,
+} from "../src/backend/provider-drivers";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/muse-sign-in-reason-e2e");
 const WAIT_MS = 20_000;
 const PAYMENT = "Muse Code requires a payment method — finish onboarding at https://dev.meta.ai, then log in again.";
 const SECRET = "abcdef1234567890";
+const LARGER_THAN_A_SYSTEM_PERMITS = 3_000_000;
 
 const FAKE_MUSE = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -96,19 +102,8 @@ const report: {
   cases: { name: string; state?: string; message?: string | null; opened: string[]; error?: string }[];
 } = { passed: false, cases: [] };
 
-async function connect(item: Case): Promise<void> {
-  const dir = join(root, item.name);
-  await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, "case.json"), JSON.stringify(item.answer));
-  process.env.FAKE_MUSE_DIR = dir;
-  const result: (typeof report.cases)[number] = { name: item.name, opened: [] };
-  report.cases.push(result);
-  let connecting = false;
-  let settle: (row: AgentProviderStatus) => void = () => {};
-  const ended = new Promise<AgentProviderStatus>((done) => {
-    settle = done;
-  });
-  const runtime = new ProviderRuntime({
+function museRuntime(credentials: ProviderClientContext, onRow: (row: AgentProviderStatus) => void): ProviderRuntime {
+  return new ProviderRuntime({
     offProviders: BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter((id) => id !== "muse"),
     conversation: new ConversationRuntime(
       store,
@@ -133,17 +128,33 @@ async function connect(item: Case): Promise<void> {
     emit: (event) => {
       if (event.type !== "status") return;
       const row = event.status.providers?.find((candidate) => candidate.id === "muse");
-      if (!row) return;
-      if (row.connectionState === "connecting") connecting = true;
-      else if (connecting) settle(row);
+      if (row) onRow(row);
     },
     emitError: () => undefined,
     requestTimeoutMs: 5_000,
     preferredProvider: "muse",
     clientFactory: null,
     bundledExecutables: {},
-    credentials: NO_PROVIDER_CREDENTIALS,
+    credentials,
     redactMcp: (text) => text,
+  });
+}
+
+async function connect(item: Case): Promise<void> {
+  const dir = join(root, item.name);
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "case.json"), JSON.stringify(item.answer));
+  process.env.FAKE_MUSE_DIR = dir;
+  const result: (typeof report.cases)[number] = { name: item.name, opened: [] };
+  report.cases.push(result);
+  let connecting = false;
+  let settle: (row: AgentProviderStatus) => void = () => {};
+  const ended = new Promise<AgentProviderStatus>((done) => {
+    settle = done;
+  });
+  const runtime = museRuntime(NO_PROVIDER_CREDENTIALS, (row) => {
+    if (row.connectionState === "connecting") connecting = true;
+    else if (connecting) settle(row);
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -170,12 +181,47 @@ async function connect(item: Case): Promise<void> {
   }
 }
 
+async function refuseStart(): Promise<void> {
+  const dir = join(root, "refused-start");
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "case.json"), JSON.stringify({ outcome: "granted" }));
+  await writeFile(join(dir, "signed-in"), "");
+  process.env.FAKE_MUSE_DIR = dir;
+  const steps: { name: string; run: (runtime: ProviderRuntime) => Effect.Effect<unknown, unknown> }[] = [
+    { name: "refused-first-start", run: (runtime) => runtime.ensureProvider("muse") },
+    {
+      name: "refused-start-after-key-change",
+      run: (runtime) => runtime.changeProviderCredential("muse", () => Effect.void),
+    },
+  ];
+  const runtime = museRuntime(
+    { ...NO_PROVIDER_CREDENTIALS, agentEnvironment: () => ({ TOO_LARGE: "x".repeat(LARGER_THAN_A_SYSTEM_PERMITS) }) },
+    () => undefined,
+  );
+  try {
+    for (const step of steps) {
+      await Effect.runPromiseExit(step.run(runtime));
+      const row = runtime.status().providers?.find((candidate) => candidate.id === "muse");
+      const passed = row?.state === "error" && row.message === sourceText("error.provider.environmentTooLarge");
+      report.cases.push({
+        name: step.name,
+        opened: [],
+        ...(row ? { state: row.state, message: row.message ?? null } : {}),
+        ...(passed ? {} : { error: "The row does not show that the computer refused the start." }),
+      });
+    }
+  } finally {
+    for (const client of await runCauseEffect(runtime.dispose())) await runCauseEffect(client.stop());
+  }
+}
+
 try {
   await mkdir(join(root, "bin"), { recursive: true });
   await writeFile(executable, FAKE_MUSE);
   await chmod(executable, 0o755);
   for (const item of CASES) await connect(item);
-  report.passed = report.cases.length === CASES.length && report.cases.every((item) => item.error === undefined);
+  await refuseStart();
+  report.passed = report.cases.length === CASES.length + 2 && report.cases.every((item) => item.error === undefined);
 } finally {
   for (const [key, value] of Object.entries(saved)) {
     if (value === undefined) delete process.env[key];

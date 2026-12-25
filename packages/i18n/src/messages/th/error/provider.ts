@@ -344,6 +344,8 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "Linux หยุดผู้ให้บริการเพราะ OpenBot มีขีดจำกัด CPU แบบเรียลไทม์เป็น 0 ขีดจำกัดนี้มาจากระบบของคุณ ติดตั้งและเริ่ม rtkit (`rtkit-daemon`) รัน `systemctl --user restart xdg-desktop-portal` แล้วรีสตาร์ต OpenBot การรีสตาร์ต xdg-desktop-portal อย่างเดียวไม่ช่วยหากไม่มี rtkit",
   "error.provider.cpuUnsupported": "โปรเซสเซอร์ของคอมพิวเตอร์เครื่องนี้รันผู้ให้บริการนี้ไม่ได้ ใช้ผู้ให้บริการอื่น",
+  "error.provider.environmentTooLarge":
+    "คอมพิวเตอร์ที่ใช้งาน OpenBot เริ่มผู้ให้บริการนี้ไม่ได้ ออกจาก OpenBot บนคอมพิวเตอร์เครื่องนั้น แล้วเปิดใหม่จากไอคอนแอป",
   "error.provider.programRefused": "ระบบปฏิบัติการของคอมพิวเตอร์เครื่องนี้เริ่มผู้ให้บริการนี้ไม่ได้ ใช้ผู้ให้บริการอื่น",
   "error.provider.programRefusedUpdate":
     "ระบบปฏิบัติการของคอมพิวเตอร์เครื่องนี้เริ่ม {provider} เวอร์ชันใหม่ไม่ได้ OpenBot ยังคงใช้เวอร์ชันปัจจุบัน",

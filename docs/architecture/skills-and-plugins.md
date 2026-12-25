@@ -276,7 +276,9 @@ with the name `github` wins. For `gh` and `git`, the service writes the token to
 `GIT_CONFIG_*` credential helper that reads that file. The helper settings are in
 `GIT_CONFIG_PARAMETERS`. Claude on macOS and Linux gets them in `GIT_CONFIG_COUNT`, because its sandbox
 replaces `GIT_CONFIG_PARAMETERS`. That form has an empty value, which Windows drops when a program
-restores its environment, so git then stops. The environment holds only paths, never the
+restores its environment, so git then stops. When an agent's shell starts OpenBot, the inherited
+`GIT_CONFIG_PARAMETERS` already has OpenBot's settings. The service removes them before it adds its own, so the
+value does not grow until the system refuses to start a program. The environment holds only paths, never the
 token. The helper gives the `openbotgit[bot]` token for a repository that has one. For other
 repositories, it first asks the git credential helpers that the computer had before (with the
 original `GH_CONFIG_DIR` and no prompts), and gives the connector's user token only when they have

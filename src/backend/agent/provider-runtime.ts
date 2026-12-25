@@ -179,6 +179,8 @@ import { PROVIDER_MISSING_KEYS } from "./provider-refusal";
 import type { SessionHistoryEnvironment } from "./provider-session-history";
 import { ProviderSignOutBusy } from "./provider-sign-out-busy";
 import {
+  isEnvironmentTooLargeError,
+  isProcessStartError,
   isProviderTimeout,
   orNewSavedSignIn,
   providerFailureStatus,
@@ -320,6 +322,7 @@ function keepsStartReason(reason: string | null | undefined): reason is string {
   return (
     reason === sourceText("error.provider.opencodeLocalServiceBlocked") ||
     reason === sourceText("error.provider.kimiNeedsGit") ||
+    reason === sourceText("error.provider.environmentTooLarge") ||
     geminiRefusedAccount(reason)
   );
 }
@@ -4336,6 +4339,8 @@ export class ProviderRuntime implements ProviderPort {
   });
 
   #withExitDetail<E>(error: E): E | AgentProcessExitError {
+    if (isEnvironmentTooLargeError(error))
+      return new AgentProcessExitError(sourceText("error.provider.environmentTooLarge"), null, { cause: error });
     if (!(error instanceof AgentProcessExitError)) return error;
     const detailed = error.withDetail(this.#redactMcp);
     const known = knownProcessExitText(error, this.#redactMcp);
@@ -4673,7 +4678,7 @@ export class ProviderRuntime implements ProviderPort {
       : error instanceof CodexCliError || cliFailed
         ? providerFailureStatus(provider, error, version)
         : {
-            state: "sign-in-required" as const,
+            state: isProcessStartError(error) ? ("error" as const) : ("sign-in-required" as const),
             version: version ?? null,
             message,
             email: null,

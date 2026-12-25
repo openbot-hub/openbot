@@ -384,6 +384,8 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "Linux menghentikan penyedia karena sistem Anda menetapkan batas CPU waktu nyata OpenBot sebesar 0. Instal dan mulai rtkit (`rtkit-daemon`), jalankan `systemctl --user restart xdg-desktop-portal`, lalu mulai ulang OpenBot. Memulai ulang xdg-desktop-portal saja tidak akan membantu jika rtkit belum terinstal.",
   "error.provider.cpuUnsupported": "Prosesor komputer ini tidak dapat menjalankan penyedia ini. Gunakan penyedia lain.",
+  "error.provider.environmentTooLarge":
+    "Komputer yang menjalankan OpenBot tidak dapat memulai penyedia ini. Keluar dari OpenBot di komputer tersebut, lalu buka lagi dari ikon aplikasinya.",
   "error.provider.programRefused":
     "Sistem operasi komputer ini tidak dapat memulai penyedia ini. Gunakan penyedia lain.",
   "error.provider.programRefusedUpdate":
