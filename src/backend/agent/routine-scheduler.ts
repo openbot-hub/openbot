@@ -80,6 +80,7 @@ import {
   openBotToolResult,
   ROUTINE_LIST_OMITTED_NOTE,
   routineListInstruction,
+  routineSavedByTool,
   routineToolAgentId,
   routineToolArguments,
   routineToolCheckScript,
@@ -1207,7 +1208,7 @@ export class RoutineScheduler implements RoutineDueSource {
         },
         this.#toolMutationOptions(agentId, senderAgentId, params),
       );
-      return openBotToolResult(routine);
+      return openBotToolResult(routineSavedByTool(routine, args));
     }
 
     if (params.tool === CREATE_WEBHOOK_ROUTINE_TOOL) {
@@ -1357,7 +1358,8 @@ export class RoutineScheduler implements RoutineDueSource {
         throw new RoutineInputError(`Routine ${input.routineId} is a webhook routine. Use update_webhook_routine.`);
       }
       if (!requestedByPerson()) refuseEndTimeExtension(current, input);
-      return openBotToolResult(this.update(input, this.#toolMutationOptions(input.agentId, senderAgentId, params)));
+      const updated = this.update(input, this.#toolMutationOptions(input.agentId, senderAgentId, params));
+      return openBotToolResult(routineSavedByTool(updated, args));
     }
 
     if (params.tool === "delete_routine") {
