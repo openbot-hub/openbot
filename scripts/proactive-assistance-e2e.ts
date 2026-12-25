@@ -3350,9 +3350,10 @@ try {
   await fire(20 * MINUTE);
   assert.ok((await snapshot()).offers.some((offer) => offer.kind === "conflict"));
   await fire(HOUR);
+  assert.ok(reviewedText().includes("P-381") && reviewedText().includes(train));
   await fire(4 * HOUR);
   assert.equal((await snapshot()).pending, 0);
-  pass("A plan in a waiting message counts at once for a schedule conflict with a new message");
+  pass("A plan in a waiting message counts at once for a schedule conflict, and the new try still reads it");
 
   now = Date.parse("2038-01-04T09:00:00.000Z");
   hook = (request) => {

@@ -293,7 +293,11 @@ export function chatEvidence(
     const matched =
       schedule && matchEvent(facts, text, input.signal.at, zone, { event, change: correctionGiven, withdrawn });
     const replaced = matched ? matched.previous : undefined;
-    if (matched && (matched.duplicate || matched.previous.fact.at > input.signal.at)) continue;
+    if (matched && (matched.duplicate || matched.previous.fact.at > input.signal.at)) {
+      if (matched.duplicate && matched.previous.fact.id === input.signal.messageId && !repeated.has(input))
+        sources.add(input);
+      continue;
+    }
     if (repeated.has(input) && !replaced) continue;
     sources.add(input);
     if (replaced) {

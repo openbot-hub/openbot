@@ -402,7 +402,7 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
   let state = done.state;
   if (result && (!mail || opportunity?.replyOwed)) {
     const changes = resolveReviewIds(reviewed, result);
-    const currentFinding = (finding: { source: number; earlier?: { source: number } | null }) =>
+    const currentFinding = (finding: { source: number; earlier?: { source: number } | null | undefined }) =>
       (!settled(finding.source) ||
         (!!finding.earlier &&
           !settled(finding.earlier.source) &&
