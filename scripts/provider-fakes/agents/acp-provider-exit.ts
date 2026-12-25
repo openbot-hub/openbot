@@ -9,7 +9,7 @@ if (scenario?.startsWith("broken") && opens() > 0) process.exit(1);
 if (scenario === "repaired" && opens() === 2 && !existsSync(`${log}.repaired`)) process.exit(1);
 
 if (process.argv.includes("--version")) {
-  process.stdout.write(scenario === "small-context" ? "Hermes Agent v0.23.3\n" : "2.4.5\n");
+  process.stdout.write(scenario === "small-context" || scenario === "paused" ? "Hermes Agent v0.23.3\n" : "2.4.5\n");
   process.exit(0);
 }
 
@@ -34,6 +34,20 @@ serveFakeAcpAgent({
     if (existsSync(`${log}.small-context`)) {
       logEntry({ event: "refused" });
       peer.fail(request, { code: -32603, message: "Internal error", data: { details: SMALL_CONTEXT } });
+      return;
+    }
+    if (scenario === "slow-sign-in") {
+      const refuse = () => peer.fail(request, { code: -32000, message: "Authentication required" });
+      setTimeout(refuse, 7_000);
+      return;
+    }
+    if (existsSync(`${log}.paused`)) {
+      logEntry({ event: "refused" });
+      peer.fail(request, {
+        code: -32603,
+        message: "Internal error",
+        data: { details: "Gateway draining: update_paused" },
+      });
       return;
     }
     if (scenario === "catalog") {

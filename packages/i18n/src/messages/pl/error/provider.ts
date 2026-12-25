@@ -204,6 +204,8 @@ export const messages = {
     "{provider} zatrzymał się, zanim ta wiadomość się rozpoczęła. Wyślij wiadomość ponownie.",
   "error.provider.acpNotReadyBeforeStart":
     "{provider} nie był gotowy, więc ta wiadomość się nie rozpoczęła. Poczekaj chwilę, a potem wyślij wiadomość ponownie.",
+  "error.provider.notReadyRetry":
+    "{provider} nie jest jeszcze gotowy. Poczekaj chwilę. OpenBot spróbuje uruchomić go ponownie.",
   "error.provider.taskStartFailed":
     "{provider} nie mógł rozpocząć tego zadania. Spróbuj ponownie lub uruchom ponownie {provider} w Dostawcach.",
   "error.provider.taskTurnEnded": "{provider} zatrzymał się przed ukończeniem tego zadania. Spróbuj ponownie.",

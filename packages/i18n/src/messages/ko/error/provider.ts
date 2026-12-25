@@ -207,6 +207,8 @@ export const messages = {
     "이 메시지가 시작되기 전에 {provider}이(가) 멈췄어요. 메시지를 다시 보내 주세요.",
   "error.provider.acpNotReadyBeforeStart":
     "{provider}이(가) 준비되지 않아 이 메시지가 시작되지 않았어요. 잠시 기다린 다음 메시지를 다시 보내 주세요.",
+  "error.provider.notReadyRetry":
+    "{provider}이(가) 아직 준비되지 않았어요. 잠시 기다려 주세요. OpenBot이 다시 시작해 볼게요.",
   "error.provider.taskStartFailed":
     "{provider}이(가) 이 작업을 시작하지 못했어요. 다시 시도하거나 제공자에서 {provider}을(를) 다시 시작하세요.",
   "error.provider.taskTurnEnded": "{provider}이(가) 이 작업을 끝내기 전에 멈췄어요. 다시 시도해 주세요.",

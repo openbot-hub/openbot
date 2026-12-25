@@ -210,6 +210,7 @@ export const messages = {
   "error.provider.stoppedBeforeStart": "{provider} berhenti sebelum pesan ini mulai diproses. Kirim ulang pesan.",
   "error.provider.acpNotReadyBeforeStart":
     "{provider} belum siap, jadi pesan ini tidak dimulai. Tunggu sebentar, lalu kirim pesan ini lagi.",
+  "error.provider.notReadyRetry": "{provider} belum siap. Tunggu sebentar. OpenBot akan mencoba memulainya lagi.",
   "error.provider.taskStartFailed":
     "{provider} tidak dapat memulai tugas ini. Coba lagi, atau mulai ulang {provider} di Penyedia.",
   "error.provider.taskTurnEnded": "{provider} berhenti sebelum menyelesaikan tugas ini. Coba lagi.",

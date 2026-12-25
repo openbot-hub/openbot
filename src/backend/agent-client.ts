@@ -241,6 +241,8 @@ export class ProviderStoppedError extends Error {
 
 export class ProviderSignInUnreachableError extends ProviderStoppedError {}
 
+export class ProviderNotReadyError extends Error {}
+
 export class ProviderExitedBeforeStartError extends ProviderStoppedError {
   constructor(
     providerName: string,

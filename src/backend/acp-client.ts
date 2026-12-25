@@ -128,6 +128,7 @@ import {
   AgentProcessExitError,
   type AgentProvider,
   type DiagnosticOrigin,
+  ProviderNotReadyError,
   ProviderSessionBusyError,
   ProviderSessionOpenTimedOutError,
   ProviderSignInUnreachableError,
@@ -2371,6 +2372,17 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           message: this.#redact(failureText(error)),
         });
         return yield* providerFailure(new Error(unreachable, { cause: error }));
+      }
+      if (this.#flavor.startNotReady?.(error)) {
+        logger.warn("An ACP agent was not ready to start.", {
+          provider: this.provider,
+          message: this.#redact(failureText(error)),
+        });
+        return yield* providerFailure(
+          new ProviderNotReadyError(sourceText("error.provider.acpNotReadyBeforeStart", { provider: this.#label }), {
+            cause: this.#withFailureDetail(error),
+          }),
+        );
       }
       return yield* providerFailure(this.#withFailureDetail(error));
     }

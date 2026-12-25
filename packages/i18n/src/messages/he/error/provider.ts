@@ -194,6 +194,7 @@ export const messages = {
   "error.provider.stoppedBeforeStart": "{provider} נעצר לפני שההודעה הזו התחילה. יש לשלוח את ההודעה שוב.",
   "error.provider.acpNotReadyBeforeStart":
     "{provider} לא היה מוכן, ולכן ההודעה הזו לא התחילה. יש להמתין רגע ואז לשלוח את ההודעה שוב.",
+  "error.provider.notReadyRetry": "{provider} עדיין לא מוכן. יש להמתין רגע. OpenBot ינסה להפעיל אותו שוב.",
   "error.provider.taskStartFailed":
     "{provider} לא הצליח להתחיל את המשימה הזו. יש לנסות שוב, או להפעיל מחדש את {provider} בספקים.",
   "error.provider.taskTurnEnded": "{provider} נעצר לפני שסיים את המשימה הזו. יש לנסות שוב.",

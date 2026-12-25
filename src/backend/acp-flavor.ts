@@ -305,6 +305,7 @@ export interface AcpFlavor {
   signInLostChunk?: RegExp;
   signInUnusable?(error: RequestError): string | null;
   startUnreachable?(error: RequestError): string | null;
+  startNotReady?(error: unknown): boolean;
   setupRequired?(error: RequestError): string | null;
   planUsedUpChunk?: RegExp;
   connectionLostChunk?: RegExp;
@@ -780,6 +781,7 @@ const HERMES_SESSION_MCP_SINCE = "0.22.3";
 const HERMES_TURN_STALL_MS = 12 * 60_000;
 
 export const HERMES_ACP_FLAVOR: AcpFlavor = {
+  startNotReady: hermesGatewayNotReady,
   turnStallMs: HERMES_TURN_STALL_MS,
   loadInsteadOfResume: { missing: (response) => response.modes == null },
   reopenKeepsPrompts: true,

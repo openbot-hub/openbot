@@ -201,6 +201,7 @@ export const messages = defineMessages("error.provider", {
   "error.provider.stoppedBeforeStart": "{provider} stopped before this message started. Send the message again.",
   "error.provider.acpNotReadyBeforeStart":
     "{provider} was not ready, so this message did not start. Wait a moment, then send the message again.",
+  "error.provider.notReadyRetry": "{provider} is not ready yet. Wait a moment. OpenBot will try to start it again.",
   "error.provider.taskStartFailed":
     "{provider} could not start this task. Try again, or restart {provider} in Providers.",
   "error.provider.taskTurnEnded": "{provider} stopped before it finished this task. Try again.",

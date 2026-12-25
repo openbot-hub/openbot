@@ -63,6 +63,7 @@ import {
   AgentProcessExitError,
   type AgentProvider,
   knownProcessExitText,
+  ProviderNotReadyError,
   type QuietBackgroundRelease,
 } from "./../agent-client";
 import { readDeepSeekUsage, readOpenRouterUsage } from "../api-key-usage";
@@ -234,6 +235,10 @@ const LAUNCH_START_CONCURRENCY = 2;
 const SIGN_IN_FILE_POLL_MS = 2_000;
 const SIGN_IN_RECHECK_DELAYS_MS: readonly number[] = [5_000, 10_000, 20_000];
 const LONG_SIGN_IN_RECHECK_DELAYS_MS: readonly number[] = [...SIGN_IN_RECHECK_DELAYS_MS, 60_000, 120_000, 300_000];
+const NOT_READY_RETRY_DELAYS_MS: readonly number[] = [
+  ...LONG_SIGN_IN_RECHECK_DELAYS_MS,
+  ...Array.from({ length: 7 }, () => 300_000),
+];
 
 function releasedUsageKey(provider: AgentProvider, model: string): string {
   return `${provider}\u0000${model}`;
@@ -589,6 +594,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #restartTimers = new Map<AgentProvider, NodeJS.Timeout>();
   readonly #exitRecovery = new Set<AgentProvider>();
   readonly #restarting = new Set<AgentProvider>();
+  readonly #notReadyRetries = new Map<AgentProvider, { attempts: number; timer: NodeJS.Timeout | null }>();
   readonly #notFoundWithoutShell = new Set<AgentProvider>();
   #recoveringLoginPath = false;
   #disposals = 0;
@@ -4076,6 +4082,7 @@ export class ProviderRuntime implements ProviderPort {
     for (const timer of this.#restartTimers.values()) clearTimeout(timer);
     this.#restartTimers.clear();
     for (const provider of [...this.#signInRechecks.keys()]) this.#endSignInRecheck(provider);
+    for (const provider of [...this.#notReadyRetries.keys()]) this.#endNotReadyRetry(provider);
     for (const timer of this.#restartsWhenIdle.values()) if (timer) clearTimeout(timer);
     this.#restartsWhenIdle.clear();
     this.#restartsKeepingTurns.clear();
@@ -4582,6 +4589,10 @@ export class ProviderRuntime implements ProviderPort {
     cliFailed = error instanceof AgentProcessExitError,
     keepsReleased = false,
   ): void {
+    if (error instanceof ProviderNotReadyError) {
+      this.#setProviderConnectionFailure(provider, error.cause, version, cliFailed, keepsReleased);
+      return;
+    }
     const hasActiveClient = this.#clients.has(provider) || (keepsReleased && this.#released.has(provider));
     const fallbackMessage = `OpenBot could not connect ${providerLabel(provider)}. Try again.`;
     const rawMessage = error instanceof Error ? error.message : String(error);
@@ -5129,6 +5140,8 @@ export class ProviderRuntime implements ProviderPort {
                 });
                 return message;
               }
+              if (error instanceof ProviderNotReadyError)
+                return this.#showNotReady(provider, cli?.version ?? previousVersions.get(provider) ?? null, disposed());
               const unreachable = provider === "codex" && stage === "account" && isCodexServiceUnreachable(error);
               const retrying = unreachable && this.#scheduleStartRetry(provider, !disposed());
               const failed =
@@ -5238,6 +5251,7 @@ export class ProviderRuntime implements ProviderPort {
     for (const provider of activated) {
       this.#restartAttempts.delete(provider);
       this.#endSignInRecheck(provider);
+      this.#endNotReadyRetry(provider);
       if (options.notifyReady !== false) this.#exitRecovery.delete(provider);
     }
     this.#setStatus({
@@ -5782,6 +5796,7 @@ export class ProviderRuntime implements ProviderPort {
   #resetRestarts(provider: AgentProvider): void {
     this.#restartAttempts.delete(provider);
     this.#endSignInRecheck(provider);
+    this.#endNotReadyRetry(provider);
     this.#cancelRestart(provider);
   }
 
@@ -5934,6 +5949,68 @@ export class ProviderRuntime implements ProviderPort {
     const recheck = this.#signInRechecks.get(provider);
     if (recheck?.timer) clearTimeout(recheck.timer);
     this.#signInRechecks.delete(provider);
+  }
+
+  #showNotReady(provider: AgentProvider, version: string | null, disposed: boolean): string {
+    if (!disposed && !this.#scheduleNotReadyRetry(provider)) {
+      this.#pauseStartsUntilRequest(provider);
+      const stopped = this.#showStartStopped(provider);
+      this.#recordProviderError(provider, new Error(stopped));
+      this.#setStatus({});
+      return stopped;
+    }
+    const message = sourceText("error.provider.notReadyRetry", { provider: providerLabel(provider) });
+    this.#recordProviderError(provider, new Error(message));
+    this.#setStatus({
+      providers: updateProviderStatus(this.#status.providers, provider, { state: "error", version, message }),
+    });
+    return message;
+  }
+
+  #scheduleNotReadyRetry(provider: AgentProvider): boolean {
+    const current = this.#notReadyRetries.get(provider);
+    if (current?.timer) return true;
+    const attempts = current?.attempts ?? 0;
+    const delayMs = NOT_READY_RETRY_DELAYS_MS[attempts];
+    if (delayMs === undefined) {
+      this.#endNotReadyRetry(provider);
+      return false;
+    }
+    const timer = setTimeout(() => {
+      const retry = this.#notReadyRetries.get(provider);
+      if (retry?.timer !== timer) return;
+      retry.timer = null;
+      if (
+        this.#providerStarts.has(provider) ||
+        this.#launchStartsPending ||
+        this.#cliLogin.has(provider) ||
+        this.#providerConnectionCommands.has(provider)
+      ) {
+        retry.attempts -= 1;
+        this.#scheduleNotReadyRetry(provider);
+        return;
+      }
+      Effect.runFork(
+        this.#startProvider(provider, { preserveCheckErrors: true }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (this.#notReadyRetries.get(provider)?.timer === null) this.#endNotReadyRetry(provider);
+            }),
+          ),
+          Effect.ignore,
+          Effect.forkIn(this.#scope),
+        ),
+      );
+    }, delayMs);
+    timer.unref?.();
+    this.#notReadyRetries.set(provider, { attempts: attempts + 1, timer });
+    return true;
+  }
+
+  #endNotReadyRetry(provider: AgentProvider): void {
+    const retry = this.#notReadyRetries.get(provider);
+    if (retry?.timer) clearTimeout(retry.timer);
+    this.#notReadyRetries.delete(provider);
   }
 
   #scheduleStartRetry(provider: AgentProvider, schedule: boolean): boolean {

@@ -207,6 +207,8 @@ export const messages = {
   "error.provider.stoppedBeforeStart": "{provider}, bu mesaj başlamadan önce durdu. Mesajı yeniden gönderin.",
   "error.provider.acpNotReadyBeforeStart":
     "{provider} hazır değildi, bu yüzden bu mesaj başlamadı. Biraz bekleyin, sonra mesajı yeniden gönderin.",
+  "error.provider.notReadyRetry":
+    "{provider} henüz hazır değil. Biraz bekleyin. OpenBot onu yeniden başlatmayı deneyecek.",
   "error.provider.taskStartFailed":
     "{provider} bu görevi başlatamadı. Tekrar deneyin veya Sağlayıcılar bölümünde {provider} öğesini yeniden başlatın.",
   "error.provider.taskTurnEnded": "{provider} bu görevi bitirmeden durdu. Tekrar deneyin.",

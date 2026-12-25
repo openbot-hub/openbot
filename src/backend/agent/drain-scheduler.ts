@@ -118,6 +118,7 @@ const logger = createOpenBotLogger("drain-scheduler");
 const RETRY_PROMISE_KEYS: ReadonlySet<string> = new Set([
   "error.provider.cliTimedOut",
   "error.provider.opencodeStillStarting",
+  "error.provider.notReadyRetry",
 ]);
 const TURN_START_GRACE_MS = 5 * 60_000;
 export const OTHER_WORK_HOLDS: ReadonlySet<string> = new Set([
