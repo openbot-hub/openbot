@@ -314,6 +314,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
   const presentation = createMemo((): BrowserDockPresentation | null => {
     const agent = props.agent;
     if (!adapterProps.overlay || !adapterProps.tab || !agent) return null;
+    const wait = queueWait();
     const text = currentDraft().text;
     if (text !== draftText) {
       draftText = text;
@@ -335,7 +336,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
       working: working(),
       deliveries: deliveries().slice(0, BROWSER_DOCK_LIMITS.deliveries),
       hold: hold(),
-      queueWait: queueWait() ?? undefined,
+      ...(wait ? { queueWait: wait } : {}),
       editingDeliveryId: editingDeliveryId() ?? null,
       canSteer: canSteer(),
       steerSupported: agentSteersTurns(agent, props.modelOptions),
