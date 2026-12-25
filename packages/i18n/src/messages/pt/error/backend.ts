@@ -450,6 +450,8 @@ export const messages = {
     "O servidor parou com o código de saída {code} antes de responder e não escreveu nenhum texto de erro. O OpenBot o inicia com menos variáveis de ambiente que um terminal, e não na pasta do terminal. Se ele precisar de uma variável, como uma chave de API, adicione o nome dela em Variáveis de ambiente repassadas: o servidor então recebe o valor do computador que executa o OpenBot. Se ele ler arquivos de uma pasta, defina Pasta de trabalho para essa pasta: então só os agentes Claude e Codex recebem este servidor.",
   "error.backend.mcpServerDownloadFailed":
     "O servidor não iniciou, porque o download falhou. Verifique a conexão com a internet e tente novamente.",
+  "error.backend.mcpServerCaFileUnusable":
+    "O servidor não iniciou, porque o arquivo de certificado {path} não existe ou não é válido. Corrija ou remova a linha cafile do arquivo .npmrc ou .bunfig.toml na pasta pessoal do computador que executa o OpenBot e tente novamente.",
   "error.backend.mcpServerFailedToStart": "O servidor não iniciou: {reason}",
   "error.backend.mcpServerProgramMissing":
     "O OpenBot não conseguiu iniciar o servidor MCP {name}, porque o programa dele não está instalado no computador que executa o OpenBot. Instale o app que fornece {name} nesse computador, ou desative {name} na Loja, Apps.",
@@ -659,6 +661,8 @@ export const messages = {
     "Este servidor está com pouca memória, então o navegador não pode abrir outra aba. Feche uma aba ou espere os outros agentes terminarem.",
   "error.backend.browserNoMemory":
     "Este servidor está quase sem memória, por isso o navegador não pode abrir uma aba agora. Aguarde os outros agentes terminarem e tente novamente.",
+  "error.backend.browserProcessLimit":
+    "O navegador não conseguiu executar esta página, provavelmente porque este servidor atingiu o limite de {limit} processos e threads. Peça ao dono do servidor para aumentar esse limite, por exemplo o limite de processos do contêiner, e depois reinicie o OpenBot. {detail}",
   "error.backend.browserOpenFailed": "Falha ao abrir {url}: {reason}",
   "error.backend.popupSecureInput":
     "Pop-ups ficam bloqueados durante a entrada segura. Conclua ou cancele a entrada segura e tente de novo na página.",

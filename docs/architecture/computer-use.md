@@ -743,6 +743,17 @@ the tap on Xvfb and checks that typed text reaches an Electron window, that a wi
 that no extra master device appears, and that the runtime does not offer `run_script`. When a driver
 release fixes trycua/cua#7930, the rewrite, the refusal and the setting can go.
 
+Some X11 apps, such as RustDesk and Remmina, hold the keyboard (an active grab). While an app does that,
+the driver refuses each key when another app shows an override-redirect window, because that window can be
+an open menu that holds the keyboard (`foreground_unavailable`). It skips only the types tooltip,
+notification and drag, and windows of 1x1 pixel. OpenBot has two such windows, so on Linux their type is
+`notification` (#39273): the highlight overlay, which shows while an agent works, and the browser
+background window, which shows while the main window is hidden or minimized. The second one is 1x1, but it
+is 2x2 pixels on a display scaled to 150% or more. The same script checks both with a window that holds
+the keyboard. Give each new overlay with `focusable: false` on Linux that type too. With no such window, the
+driver still refuses keys for an app that holds the keyboard but is not the active window when the call
+starts: it cannot know which app holds the keyboard.
+
 On a Linux desktop where the driver uses its Wayland routes (`cuaDriverDrivesWayland`), drivers
 0.41.3 to 0.82.1 start one libei worker for each process and hold its Remote Desktop portal session
 for the life of the process. When the compositor closes that session, the worker drops the EIS

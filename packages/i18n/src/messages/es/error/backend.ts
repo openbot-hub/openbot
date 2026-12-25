@@ -452,6 +452,8 @@ export const messages = {
     "El servidor se detuvo con el código de salida {code} antes de responder y no escribió ningún texto de error. OpenBot lo inicia con menos variables de entorno que una terminal, y no en la carpeta de la terminal. Si necesita una variable, como una clave de API, añade su nombre en Transferencia de variables de entorno: el servidor obtiene entonces el valor del equipo que ejecuta OpenBot. Si lee archivos de una carpeta, establece Directorio de trabajo en esa carpeta: entonces solo los agentes de Claude y Codex reciben este servidor.",
   "error.backend.mcpServerDownloadFailed":
     "El servidor no se inició porque su descarga falló. Comprueba la conexión a internet y vuelve a intentarlo.",
+  "error.backend.mcpServerCaFileUnusable":
+    "El servidor no se inició porque el archivo de certificado {path} no existe o no es válido. Corrige o elimina la línea cafile del archivo .npmrc o .bunfig.toml de la carpeta personal del ordenador que ejecuta OpenBot y vuelve a intentarlo.",
   "error.backend.mcpServerFailedToStart": "El servidor no se inició: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot no pudo iniciar el servidor MCP {name}, porque su programa no está instalado en el equipo que ejecuta OpenBot. Instala la aplicación que ofrece {name} en ese equipo, o desactiva {name} en Marketplace, Apps.",
@@ -653,6 +655,8 @@ export const messages = {
     "Este servidor tiene poca memoria disponible, por lo que el navegador no puede abrir otra pestaña. Cierra una pestaña o espera a que terminen otros agentes.",
   "error.backend.browserNoMemory":
     "Este servidor casi no tiene memoria libre, por lo que el navegador no puede abrir una pestaña ahora. Espera a que terminen otros agentes y vuelve a intentarlo.",
+  "error.backend.browserProcessLimit":
+    "El navegador no pudo ejecutar esta página, probablemente porque este servidor alcanzó su límite de {limit} procesos e hilos. Pide al propietario del servidor que aumente ese límite, por ejemplo el límite de procesos de su contenedor, y luego reinicia OpenBot. {detail}",
   "error.backend.browserOpenFailed": "No se pudo abrir {url}: {reason}",
   "error.backend.popupSecureInput":
     "Las ventanas emergentes están bloqueadas durante la entrada segura. Termina o cancela la entrada segura y vuelve a intentarlo desde la página.",

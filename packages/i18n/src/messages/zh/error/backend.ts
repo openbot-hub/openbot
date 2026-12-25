@@ -373,6 +373,8 @@ export const messages = {
   "error.backend.mcpServerExitedSilentlyWithCode":
     "服务器以退出代码 {code} 在响应之前就停止了，并且没有输出错误文本。OpenBot 启动它时使用的环境变量比终端少，也不在终端所在的文件夹中启动。如果它需要某个变量（例如 API 密钥），请在“环境变量传递”中添加该变量名：服务器会从运行 OpenBot 的电脑获取其值。如果它从某个文件夹读取文件，请将“工作文件夹”设为该文件夹：这样只有 Claude 和 Codex 智能体能使用此服务器。",
   "error.backend.mcpServerDownloadFailed": "服务器没有启动，因为下载失败。请检查网络连接，然后重试。",
+  "error.backend.mcpServerCaFileUnusable":
+    "服务器没有启动，因为证书文件 {path} 不存在或无效。请在运行 OpenBot 的电脑的主文件夹中，修改或删除 .npmrc 或 .bunfig.toml 文件里的 cafile 行，然后重试。",
   "error.backend.mcpServerFailedToStart": "服务器没有启动：{reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot 无法启动 MCP 服务器 {name}，因为运行 OpenBot 的电脑上没有安装它的程序。请在那台电脑上安装提供 {name} 的应用，或在 市场、应用 中关闭 {name}。",
@@ -560,6 +562,8 @@ export const messages = {
   "error.backend.browserLowMemory":
     "该服务器内存不足，因此浏览器无法再打开标签页。请关闭一个标签页，或等其他助手完成。",
   "error.backend.browserNoMemory": "该服务器内存几乎耗尽，浏览器现在无法打开标签页。请等其他助手结束后再试。",
+  "error.backend.browserProcessLimit":
+    "浏览器无法运行此页面，可能是因为该服务器已达到 {limit} 个进程和线程的上限。请让服务器所有者提高此上限，例如其容器的进程上限，然后重启 OpenBot。{detail}",
   "error.backend.browserOpenFailed": "打不开 {url}：{reason}",
   "error.backend.popupSecureInput": "安全输入期间会阻止弹出窗口。请完成或取消安全输入，然后在页面上重试。",
   "error.backend.popupUnsupportedType": "不支持此类弹出窗口。请使用页面上的普通链接或登录按钮。",

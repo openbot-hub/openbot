@@ -471,6 +471,8 @@ export const messages = {
     "Der Server wurde mit Exitcode {code} beendet, bevor er geantwortet hat, und schrieb keinen Fehlertext. OpenBot startet ihn mit weniger Umgebungsvariablen als ein Terminal und nicht im Ordner des Terminals. Wenn er eine Variable braucht, etwa einen API-Schlüssel, füge ihren Namen unter Weitergabe von Umgebungsvariablen hinzu: Der Server erhält den Wert dann von dem Computer, auf dem OpenBot läuft. Wenn er Dateien aus einem Ordner liest, setze Arbeitsverzeichnis auf diesen Ordner: Dann erhalten nur Claude- und Codex-Agenten diesen Server.",
   "error.backend.mcpServerDownloadFailed":
     "Der Server ist nicht gestartet, weil sein Download fehlgeschlagen ist. Prüfe die Internetverbindung und versuche es dann erneut.",
+  "error.backend.mcpServerCaFileUnusable":
+    "Der Server ist nicht gestartet, weil die Zertifikatsdatei {path} fehlt oder ungültig ist. Korrigiere oder entferne die Zeile cafile in der Datei .npmrc oder .bunfig.toml im Benutzerordner des Computers, auf dem OpenBot läuft, und versuche es dann erneut.",
   "error.backend.mcpServerFailedToStart": "Der Server ist nicht gestartet: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot konnte den MCP-Server {name} nicht starten, weil sein Programm nicht auf dem Computer installiert ist, auf dem OpenBot läuft. Installiere die App, die {name} bereitstellt, auf diesem Computer, oder schalte {name} unter Marketplace, Apps aus.",
@@ -678,6 +680,8 @@ export const messages = {
     "Dieser Server hat wenig freien Arbeitsspeicher. Der Browser kann daher keinen weiteren Tab öffnen. Schließe einen Tab oder warte, bis andere Agenten fertig sind.",
   "error.backend.browserNoMemory":
     "Der Arbeitsspeicher dieses Servers ist fast voll. Der Browser kann daher jetzt keinen Tab öffnen. Warte, bis andere Agenten fertig sind, und versuche es dann erneut.",
+  "error.backend.browserProcessLimit":
+    "Der Browser konnte diese Seite nicht ausführen, wahrscheinlich weil dieser Server sein Limit von {limit} Prozessen und Threads erreicht hat. Bitte den Besitzer des Servers, dieses Limit zu erhöhen, zum Beispiel das Prozesslimit seines Containers, und starte OpenBot danach neu. {detail}",
   "error.backend.browserOpenFailed": "{url} konnte nicht geöffnet werden: {reason}",
   "error.backend.popupSecureInput":
     "Pop-ups sind während der sicheren Eingabe blockiert. Beende die sichere Eingabe oder brich sie ab und versuche es dann erneut auf der Seite.",
