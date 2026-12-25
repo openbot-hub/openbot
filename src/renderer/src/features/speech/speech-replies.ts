@@ -95,9 +95,8 @@ interface DictatedMessage {
 
 interface AnswerFollow {
   message: DictatedMessage;
-  requestTurnIds: ReadonlySet<string>;
+  completedTurnIds: string[];
   readTurnIds: Set<string>;
-  continuedTurnIds: readonly string[];
 }
 
 interface VoiceTurns {
@@ -471,10 +470,7 @@ export function readDictatedReplies(
   if (event.type === "turn-started") {
     if (isMainThread(event.agentId, event.threadId)) {
       if (event.origin === "unknown") followTurn(key, event.turnId);
-      else if (event.origin === "user") {
-        followLateCardAnswer(key, event.turnId);
-        answerFollows.delete(key);
-      }
+      else if (event.origin === "user") followLateCardAnswer(key, event.turnId);
     }
     if (event.origin === "routine" || event.origin === "agent" || event.origin === "unknown") return;
     if (isMainThread(event.agentId, event.threadId)) stopRepliesOf(agent);
@@ -513,9 +509,8 @@ export function readDictatedReplies(
     else
       answerFollows.set(key, {
         message: next,
-        requestTurnIds: new Set([...message.continuedTurnIds, event.turnId]),
+        completedTurnIds: [...message.continuedTurnIds, event.turnId],
         readTurnIds: new Set([event.turnId]),
-        continuedTurnIds: [],
       });
   }
   if (event.status === "completed" && !event.quiet) void readReply(agent, event.turnId, message);
@@ -526,8 +521,7 @@ function readAnsweringTurn(agent: SpeechAgent, event: AgentTurnCompletedEvent): 
   const key = agentKey(agent);
   const follow = answerFollows.get(key);
   if (!follow) return;
-  const turnIds = [...follow.continuedTurnIds, event.turnId];
-  follow.continuedTurnIds = event.continues ? turnIds : [];
+  follow.completedTurnIds.push(event.turnId);
   if (event.status !== "completed" || !event.answersUser || event.quiet || event.continues) return;
   if (Date.now() - follow.message.dictatedAt > DICTATION_LIFETIME_MS) {
     answerFollows.delete(key);
@@ -536,33 +530,42 @@ function readAnsweringTurn(agent: SpeechAgent, event: AgentTurnCompletedEvent): 
   if (follow.readTurnIds.has(event.turnId)) return;
   follow.readTurnIds.add(event.turnId);
   for (const listener of replyStartListeners) listener(agent);
-  void readReply(agent, event.turnId, follow.message, async () => {
-    const messages = await loadMessages(agent);
-    const answersDictation = await answersRequest(agent, messages, turnIds, follow.requestTurnIds);
-    return answersDictation ? latestTurnAnswer(messages, event.turnId) : undefined;
-  });
+  void readReply(agent, event.turnId, follow.message, () => loadLateAnswer(agent, event.turnId, follow));
 }
 
-async function answersRequest(
+async function loadLateAnswer(
   agent: SpeechAgent,
-  latest: readonly ConversationMessage[],
-  turnIds: readonly string[],
-  requestTurnIds: ReadonlySet<string>,
-): Promise<boolean> {
+  answerTurnId: string,
+  { message, completedTurnIds }: AnswerFollow,
+): Promise<ConversationMessage | undefined> {
+  const [latest, { deliveries }] = await Promise.all([
+    loadMessages(agent),
+    speechPort().agent.listQueue(agent.agentId, agent.serverId),
+  ]);
+  const dictation = deliveries.find(({ id }) => id === message.messageId);
+  const newerUserTurn = deliveries.some(
+    ({ sender, turnId }) =>
+      sender.kind === "user" && turnId && turnId !== dictation?.turnId && completedTurnIds.includes(turnId),
+  );
+  if (!dictation || newerUserTurn) return undefined;
   let messages = latest;
-  const chain = new Set(turnIds);
-  for (const turnId of chain) {
-    if (requestTurnIds.has(turnId)) return true;
-    for (const { turnId: replyTurnId, exchange } of messages) {
-      if (replyTurnId !== turnId || exchange?.direction !== "incoming" || !exchange.replyToMessageId) continue;
-      const messageId = `outbox-${exchange.replyToMessageId}`;
-      if (!messages.some(({ id }) => id === messageId))
+  const chain = new Set([answerTurnId]);
+  for (const partId of chain) {
+    const index = completedTurnIds.indexOf(partId);
+    const laterIds = index < 0 ? [partId] : completedTurnIds.slice(index);
+    const lastPartId = laterIds.find((id) => deliveries.some(({ turnId }) => turnId === id));
+    for (const { id, turnId, sender, replyToMessageId } of deliveries) {
+      if (!lastPartId || turnId !== lastPartId) continue;
+      if (id === dictation.id) return latestTurnAnswer(latest, answerTurnId);
+      if (sender.kind !== "agent" || !replyToMessageId) continue;
+      const messageId = `outbox-${replyToMessageId}`;
+      if (!messages.some((sent) => sent.id === messageId))
         messages = [...messages, ...(await loadMessages(agent, { type: "around", messageId }))];
-      const requestTurnId = messages.find(({ id }) => id === messageId)?.turnId;
+      const requestTurnId = messages.find((sent) => sent.id === messageId)?.turnId;
       if (requestTurnId) chain.add(requestTurnId);
     }
   }
-  return false;
+  return undefined;
 }
 
 function followTurn(key: string, turnId: string): void {
