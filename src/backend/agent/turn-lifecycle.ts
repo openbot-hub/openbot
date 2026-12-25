@@ -709,6 +709,7 @@ interface CodexChildOwner {
   client: AgentClient;
   sawTurn: boolean;
   parentTurnId: string | null;
+  rowTurnId: string;
   endsWithoutReport: number;
 }
 
@@ -7050,7 +7051,8 @@ export class TurnLifecycle {
     }
     const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
     const current = snapshot.messages.find((candidate) => candidate.id === `${turnId}:subagents`)?.subagents ?? [];
-    const subagents = foldCodexSubagentItem(current, item, new Date().toISOString());
+    const reported = followsUp ? { ...item, agentsStates: {} } : item;
+    const subagents = foldCodexSubagentItem(current, reported, new Date().toISOString());
     const clamped = subagents && clampConversationSubagents(subagents);
     if (!clamped) return;
     for (const subagent of clamped)
@@ -7075,6 +7077,7 @@ export class TurnLifecycle {
     if (!childThreadId) return;
     const kind = getString(item, "kind");
     const starts = kind === "started" || kind === "interacted";
+    if (!starts && this.#reportsEarlierCodexTurn(childThreadId)) return;
     const tracked = kind === "started" ? undefined : this.#codexChildren.get(childThreadId);
     if (starts && (!tracked || !this.#codexOwners.has(childThreadId)))
       this.#trackCodexChild(childThreadId, tracked ?? { agentId, threadId, turnId }, client);
@@ -7091,7 +7094,7 @@ export class TurnLifecycle {
     const subagents = foldCodexSubagentActivity(current, item, new Date().toISOString());
     const clamped = subagents && clampConversationSubagents(subagents);
     if (clamped) this.#applySubagents(parent.agentId, parent.threadId, parent.turnId, clamped);
-    if (!starts && !this.#reportsEarlierCodexTurn(childThreadId)) this.#codexChildren.delete(childThreadId);
+    if (!starts) this.#codexChildren.delete(childThreadId);
   }
 
   #reportsEarlierCodexTurn(child: string): boolean {
@@ -7148,7 +7151,43 @@ export class TurnLifecycle {
     if (owner?.client !== client || owner.threadId !== parent.threadId || owner.agentId !== parent.agentId) return;
     owner.parentTurnId = parent.turnId;
     if (owner.sawTurn && this.#codexChildTurns.has(child) && !this.#codexChildren.has(child))
-      this.#codexChildren.set(child, parent);
+      this.#resumeCodexChild(child, parent, owner);
+  }
+
+  #resumeCodexChild(child: string, parent: CodexSubagentParent, owner: CodexChildOwner): void {
+    const { agentId, threadId, turnId } = parent;
+    const now = new Date().toISOString();
+    const rows = this.#subagentRows(agentId, threadId, turnId);
+    const row = rows.find(({ id }) => id === child);
+    const earlier = row ?? this.#subagentRows(agentId, threadId, owner.rowTurnId).find(({ id }) => id === child);
+    const resumed: ConversationSubagent = {
+      id: child,
+      title: earlier?.title ?? child,
+      agentType: earlier?.agentType ?? null,
+      prompt: earlier?.prompt ?? null,
+      status: "running",
+      startedAt: row?.startedAt ?? now,
+      endedAt: null,
+      steps: row?.steps ?? [],
+      error: null,
+    };
+    this.#codexChildren.set(child, parent);
+    owner.rowTurnId = turnId;
+    this.#linkCodexChildUsage(child, parent, resumed.agentType, false);
+    if (row?.status === "running") return;
+    const subagents = clampConversationSubagents(
+      row ? rows.map((other) => (other === row ? resumed : other)) : [...rows, resumed],
+    );
+    if (subagents) this.#applySubagents(agentId, threadId, turnId, subagents);
+  }
+
+  #subagentRows(agentId: string, threadId: string, turnId: string): readonly ConversationSubagent[] {
+    const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+    const id = `${turnId}:subagents`;
+    const message =
+      snapshot.messages.find((candidate) => candidate.id === id) ??
+      this.#store.database.readConversationMessages(agentId, snapshot.threadId, [id])[0];
+    return message?.subagents ?? [];
   }
 
   #forgetCodexSession(threadId: string, client?: AgentClient): void {
@@ -7173,9 +7212,10 @@ export class TurnLifecycle {
         client,
         sawTurn,
         parentTurnId: parent.turnId,
+        rowTurnId: parent.turnId,
         endsWithoutReport: 0,
       });
-    }
+    } else owner.rowTurnId = parent.turnId;
     this.#codexChildren.set(child, parent);
   }
 
@@ -7194,7 +7234,7 @@ export class TurnLifecycle {
       parent.client === client && parent.threadId === threadId && parent.agentId === agentId ? [id] : [],
     );
     const parentTurnId = running.length === 1 ? running[0] : owner.parentTurnId;
-    if (parentTurnId) this.#codexChildren.set(child, { agentId, threadId, turnId: parentTurnId });
+    if (parentTurnId) this.#resumeCodexChild(child, { agentId, threadId, turnId: parentTurnId }, owner);
   }
 
   readonly codexSubagentParent: CodexSubagentLookup = (child, turnId, client) => {

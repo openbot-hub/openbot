@@ -131,6 +131,11 @@ const resumeHelper = async (threadId, turnId) => {
   write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "message-" + turnId, text: "Access: " + JSON.stringify(results), phase: "final_answer" } } });
   finish(threadId, turnId);
 };
+const interrupted = new Set();
+const save = (path, value) => {
+  fs.writeFileSync(path + ".tmp", JSON.stringify(value));
+  fs.renameSync(path + ".tmp", path);
+};
 const handOver = async (threadId, turnId, order) => {
   const start = (child, id) => write({ method: "turn/started", params: { threadId: child, turn: { id } } });
   const finish = (child, id, status = "completed") => write({ method: "turn/completed", params: { threadId: child, turn: { id, status } } });
@@ -171,11 +176,13 @@ const handOver = async (threadId, turnId, order) => {
   }
   const read = await readAgent(helper, next);
   const approval = await consent(helper, next);
-  finish(helper, next);
-  const ended = await readAgent(helper, next);
+  request(helper, next, 2000);
   const path = ${JSON.stringify(handOverPath)} + "-" + order;
-  fs.writeFileSync(path + ".tmp", JSON.stringify({ read, approval, ended }));
-  fs.renameSync(path + ".tmp", path);
+  save(path + "-works", { turnId });
+  while (!fs.existsSync(path + "-checked") && !interrupted.has(next)) await new Promise((done) => setTimeout(done, 25));
+  if (!interrupted.has(next)) finish(helper, next);
+  const ended = await readAgent(helper, next);
+  save(path, { read, approval, ended, end: interrupted.has(next) ? "stopped" : "completed" });
 };
 const answer = (message) => {
   const params = message.params || {};
@@ -215,6 +222,7 @@ const answer = (message) => {
       return;
     }
     case "turn/interrupt": {
+      interrupted.add(params.turnId);
       write({ id: message.id, result: {} });
       return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
     }
@@ -274,6 +282,16 @@ interface UsageRecord {
   cost: number | null;
 }
 
+interface HelperAccess {
+  read: string;
+  approval: string;
+  ended: string;
+  end: string;
+  working: boolean;
+  usage: number;
+  row: string | undefined;
+}
+
 const report: {
   subagentTurn?: { turnId: string; records: UsageRecord[]; expected: Expected[] };
   laterTurn?: { turnId: string; records: UsageRecord[] };
@@ -281,7 +299,7 @@ const report: {
   childCounters?: Record<string, UsageTokens>;
   analytics?: { estimatedCostUsd: number | null; processedTokens: number; unpricedRecords: number };
   helperAccess?: Record<string, string>;
-  accessAfterParentTurn?: Record<string, Record<string, string>>;
+  accessAfterParentTurn?: Record<string, HelperAccess>;
   passed: boolean;
   error?: string;
 } = { passed: false };
@@ -307,6 +325,8 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
 });
+const workingTurn = (agentId: string) =>
+  agents.getRuntimeSnapshot().subagentTurns?.find((turn) => turn.agentId === agentId)?.turnId ?? null;
 const approvalCards: { threadId: string; turnId: string }[] = [];
 agents.on("event", (event) => {
   if (event.type !== "prompt") return;
@@ -518,27 +538,49 @@ try {
     "The approval card shows in the current parent turn.",
   );
 
-  const accessAfterParentTurn: Record<string, Record<string, string>> = {};
+  const accessAfterParentTurn: Record<string, HelperAccess> = {};
   report.accessAfterParentTurn = accessAfterParentTurn;
   for (const order of ["message-first", "queued", "sent-input", "long-work", "older-work", "stopped"]) {
     await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `Please hand over ${order}.` }));
     await waitFor(`the parent turn of ${order} to end`, () => idle(agent.id));
     writeFileSync(`${handOverPath}-${order}-ended`, "");
     if (order === "long-work") continue;
-    await waitFor(`the helper of ${order}`, () => existsSync(`${handOverPath}-${order}`));
-    accessAfterParentTurn[order] = JSON.parse(readFileSync(`${handOverPath}-${order}`, "utf8"));
+    const path = `${handOverPath}-${order}`;
+    await waitFor(`the helper of ${order} to work`, () => existsSync(`${path}-works`));
+    const { turnId }: { turnId: string } = JSON.parse(readFileSync(`${path}-works`, "utf8"));
+    const working = workingTurn(agent.id) === turnId;
+    if (order !== "stopped") await waitFor(`the usage of ${order}`, () => records(turnId).length > 0);
+    const usage = sumTokens(records(turnId));
+    if (order === "sent-input" || order === "message-first") await runCauseEffect(agents.interrupt(agent.id, turnId));
+    else writeFileSync(`${path}-checked`, "");
+    await waitFor(`the helper of ${order} to end`, () => existsSync(path));
+    await waitFor(`the chat to be idle after ${order}`, () => workingTurn(agent.id) === null);
+    const row = (await runCauseEffect(agents.readConversation(agent.id))).messages
+      .find(({ id }) => id === `${turnId}:subagents`)
+      ?.subagents?.at(-1)?.status;
+    accessAfterParentTurn[order] = { ...JSON.parse(readFileSync(path, "utf8")), working, usage, row };
   }
-  const goesOn = { read: agent.id, approval: "accept", ended: "refused" };
+  const goesOn = { read: agent.id, approval: "accept", ended: "refused", working: true, usage: 2100 };
+  const finished = { ...goesOn, end: "completed", row: "completed" };
+  const stopped = { ...goesOn, end: "stopped", row: "stopped" };
   assert.deepEqual(
     accessAfterParentTurn,
     {
-      "message-first": goesOn,
-      queued: goesOn,
-      "sent-input": goesOn,
-      "older-work": goesOn,
-      stopped: { read: "refused", approval: "decline", ended: "refused" },
+      "message-first": stopped,
+      queued: finished,
+      "sent-input": stopped,
+      "older-work": { ...finished, row: undefined },
+      stopped: {
+        read: "refused",
+        approval: "decline",
+        ended: "refused",
+        end: "completed",
+        working: false,
+        usage: 0,
+        row: "stopped",
+      },
     },
-    "A resumed helper keeps its tools after its parent turn ends, but not after a stop.",
+    "A resumed helper keeps its tools after its parent turn ends, shows as working and can be stopped.",
   );
   report.passed = true;
 } catch (error) {
