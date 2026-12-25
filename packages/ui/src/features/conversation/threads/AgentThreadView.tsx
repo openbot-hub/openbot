@@ -1242,6 +1242,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                     <AgentStepsDisclosure
                       steps={steps()}
                       defaultOpen={props.stepsOpenByDefault ?? false}
+                      onReveal={revealSteps}
                       trace={message().kind === "thinking" ? undefined : props.traceAbove?.(message().id)}
                       facts={props.factsAbove?.(message().id)}
                     />

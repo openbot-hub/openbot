@@ -1994,6 +1994,7 @@ export function ConversationTimeline() {
                           <AgentStepsDisclosure
                             steps={steps()}
                             defaultOpen={showAgentSteps()}
+                            onReveal={revealSteps}
                             trace={stepsTrace()}
                             facts={turnSteps.factsAbove(message()?.id)}
                           />

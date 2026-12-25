@@ -242,7 +242,7 @@ export function MessageAgentSteps(props: {
   steps: readonly AgentStep[];
   control: AgentStepsControl;
   list: boolean;
-  onReveal?: ((panel: HTMLElement) => void) | undefined;
+  onReveal?: ((steps: HTMLElement) => void) | undefined;
   trace?: AgentStepsTrace | undefined;
   panelId?: string | undefined;
 }) {
@@ -256,8 +256,7 @@ export function MessageAgentSteps(props: {
       if (!opened || !shown) return;
       void openingSettled(shown).then(() => {
         if (!shown.isConnected) return;
-        if (props.onReveal) props.onReveal(shown);
-        else if (focus) shown.scrollIntoView({ block: "nearest" });
+        props.onReveal?.(shown);
         if (focus) centerStep(shown, focus.id);
       });
     },
@@ -311,6 +310,7 @@ export function MessageAgentSteps(props: {
 export function AgentStepsDisclosure(props: {
   steps: readonly AgentStep[];
   defaultOpen: boolean;
+  onReveal?: ((steps: HTMLElement) => void) | undefined;
   trace?: AgentStepsTrace | undefined;
   facts?: AgentStepsFacts | undefined;
 }) {
@@ -319,8 +319,12 @@ export function AgentStepsDisclosure(props: {
   const turnTime = (ms: number) => duration(Math.round(ms / 1_000) * 1_000);
   const panelId = createUniqueId();
   const control = createAgentStepsControl(() => props.defaultOpen);
+  let disclosure: HTMLDivElement | undefined;
+  const reveal = () => {
+    if (disclosure) props.onReveal?.(disclosure);
+  };
   return (
-    <div class="agent-steps" data-open={control.open() ? "" : undefined}>
+    <div ref={disclosure} class="agent-steps" data-open={control.open() ? "" : undefined}>
       <div class="agent-steps-bar">
         <Button
           type="button"
@@ -358,7 +362,14 @@ export function AgentStepsDisclosure(props: {
           </Button>
         </Show>
       </div>
-      <MessageAgentSteps steps={props.steps} control={control} list trace={props.trace} panelId={panelId} />
+      <MessageAgentSteps
+        steps={props.steps}
+        control={control}
+        list
+        onReveal={reveal}
+        trace={props.trace}
+        panelId={panelId}
+      />
     </div>
   );
 }
