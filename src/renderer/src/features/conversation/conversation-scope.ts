@@ -71,6 +71,7 @@ import { openChatLink } from "../chat-links/chat-link-requests";
 import { openEmailLink } from "../email/email-link-requests";
 import { serverSupportsCapability } from "../servers/server-capabilities";
 import { defaultPreferredLanguages } from "../settings/voice-model-catalog";
+import { announceVoiceSettings } from "../settings/voice-settings-channel";
 import { codexLiveAccess } from "../speech/codex-live-access";
 import {
   claimDictatedSend,
@@ -1629,8 +1630,10 @@ export function createConversationViewScope(props: ConversationProps) {
     const inVoiceConversation = voiceConversationOpen();
     if (inVoiceConversation) forgetVoiceLanguageNotice();
     let modelId: LocalVoiceModelId;
+    let replaced: VoiceSettings;
     try {
-      const { preferredLanguages } = await voice.getSettings();
+      replaced = await voice.getSettings();
+      const { preferredLanguages } = replaced;
       modelId = otherVoiceLanguageModelId(preferredLanguages);
       if (!inVoiceConversation)
         await voice.setSettings({ modelId, language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages });
@@ -1652,8 +1655,12 @@ export function createConversationViewScope(props: ConversationProps) {
     }
     if (!inVoiceConversation || !ready) return;
     try {
-      const { saved, preferredLanguages } = await voice.getSettings();
-      if (!saved) await voice.setSettings({ modelId, language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages });
+      const current = await voice.getSettings();
+      if (current.modelId === replaced.modelId && current.language === replaced.language) {
+        const { preferredLanguages } = current;
+        await voice.setSettings({ modelId, language: AUTOMATIC_VOICE_LANGUAGE, preferredLanguages });
+        announceVoiceSettings();
+      }
       markVoiceLanguageNoticeShown();
     } catch (error) {
       setConversationError(target, errorMessage(error, t("settings.voice.saveFailed")));

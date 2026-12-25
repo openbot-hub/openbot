@@ -30,6 +30,7 @@ import { desktopAnalytics } from "../../analytics";
 import { readAloud, stopSpeech } from "../speech/speech-playback";
 import { changeSpeechSpeed, speechSpeed, updateSpeechSettings } from "../speech/speech-speed";
 import { voicePort } from "./voice-port";
+import { onVoiceSettingsAnnounced } from "./voice-settings-channel";
 
 interface SettingsVoiceState {
   statuses: Record<VoiceModelId, VoiceModelStatus | null>;
@@ -103,6 +104,20 @@ export function createSettingsVoiceStore(active: () => boolean) {
     const stopModel = voice.onModelStatus(setStatus);
     const stopSpeechModel = voice.onSpeechModelStatus(setSpeechStatus);
     const stopServer = voice.onServerSettings(setServer);
+    const stopSettings = onVoiceSettingsAnnounced(() => {
+      const generation = saveGeneration;
+      void voice
+        .getSettings()
+        .then((settings) => {
+          if (closed || generation !== saveGeneration) return;
+          setState((draft) => {
+            draft.settings = settings;
+          });
+        })
+        .catch((error: unknown) => {
+          if (!closed) fail(error, "settings.voice.loadFailed");
+        });
+    });
     void Promise.all([
       voice.getModelStatuses(),
       voice.getSettings(),
@@ -130,6 +145,7 @@ export function createSettingsVoiceStore(active: () => boolean) {
       stopModel();
       stopSpeechModel();
       stopServer();
+      stopSettings();
     };
   });
 
