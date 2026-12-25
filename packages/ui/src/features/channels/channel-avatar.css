@@ -164,7 +164,7 @@
 }
 .channel-picture-image {
   object-fit: cover;
-  background: var(--openbot-bg-control);
+  background: none;
 }
 .channel-icon-grid .channel-picture {
   width: 32px;
