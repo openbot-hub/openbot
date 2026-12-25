@@ -20,7 +20,13 @@ import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentClient, DiagnosticOrigin } from "../src/backend/agent-client";
 import type { ClaudeCliInfo } from "../src/backend/cli";
-import type { AppServerNotification, AppServerRequest, RequestId, ResponseDecoder } from "../src/backend/protocol";
+import {
+  type AppServerNotification,
+  type AppServerRequest,
+  CLAUDE_CLI_API_KEY_ACCOUNT_TYPE,
+  type RequestId,
+  type ResponseDecoder,
+} from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
 import type { ReadProviderHistory } from "../src/backend/provider-history";
@@ -171,6 +177,7 @@ interface ClientEvents {
 
 let signedInEmail: string | null = "claude@example.com";
 let savedKey: string | null = null;
+let firstAccountType = "claude";
 
 class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
   readonly provider = "claude";
@@ -248,7 +255,10 @@ class ClaudeStandIn extends EventEmitter<ClientEvents> implements AgentClient {
           decoder({
             account: existsSync(flag("signed-out", this.#accountName))
               ? null
-              : { type: "claude", email: signedInEmail },
+              : {
+                  type: this.#accountName === DEFAULT_PROVIDER_ACCOUNT_ID ? firstAccountType : "claude",
+                  email: signedInEmail,
+                },
           }),
         );
       case "account/rateLimits/read":
@@ -611,6 +621,16 @@ async function signedOutPoolSteps(secondId: string, thirdId: string) {
   await sendToBuilder("Use the first account.");
   await runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: secondId }));
   writeFileSync(flag("limit", secondId), "");
+  firstAccountType = CLAUDE_CLI_API_KEY_ACCOUNT_TYPE;
+  await refresh();
+  const passed = await sendToBuilder("The first account runs on an API key.");
+  step("Workflow chat passes over a first account that runs on an API key", WORKFLOW_BUILDER_AGENT_ID, () => {
+    assert.equal(passed.status, "completed", passed.error ?? undefined);
+    assert.equal(accountOf(WORKFLOW_BUILDER_AGENT_ID), thirdId);
+  });
+  firstAccountType = "claude";
+  await refresh();
+  await runCauseEffect(agents.updateAgent({ agentId: WORKFLOW_BUILDER_AGENT_ID, providerAccountId: secondId }));
   const returned = await sendToBuilder("Reach the limit of the added account.");
   step(
     "Workflow chat returns to the first account when an added account is at its limit",

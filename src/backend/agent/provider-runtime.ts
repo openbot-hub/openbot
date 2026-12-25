@@ -437,6 +437,8 @@ interface RefusedCredential extends CredentialRefusal {
   readonly account: AccountReadResult["account"] | undefined;
 }
 
+const PLAN_ACCOUNT_TYPES = { claude: "claude", codex: "chatgpt" } as const;
+
 export interface ProviderHooks {
   bindClient(client: AgentClient): void;
   onProvidersReady(): Effect.Effect<void, ProviderOperationFailed>;
@@ -2734,7 +2736,7 @@ export class ProviderRuntime implements ProviderPort {
 
   readyPlanAccounts(provider: AgentProvider): string[] {
     return [
-      ...(this.ownSignInUsesKey(provider) ? [] : [DEFAULT_PROVIDER_ACCOUNT_ID]),
+      ...(this.#ownSignInIsPlan(provider) ? [DEFAULT_PROVIDER_ACCOUNT_ID] : []),
       ...(this.#providerAccounts?.planAccounts(provider) ?? []),
     ].filter((accountId) => this.accountReady(provider, accountId) && !this.accountRemoving(provider, accountId));
   }
@@ -2840,6 +2842,12 @@ export class ProviderRuntime implements ProviderPort {
 
   hasProviderKey(provider: AgentProvider): boolean {
     return this.#credentials.apiKey(provider) !== null;
+  }
+
+  #ownSignInIsPlan(provider: AgentProvider): boolean {
+    if (provider === "claude" || provider === "codex")
+      return this.#accounts.get(provider)?.type === PLAN_ACCOUNT_TYPES[provider];
+    return !this.hasProviderKey(provider);
   }
 
   ownSignInUsesKey(provider: AgentProvider): boolean {
