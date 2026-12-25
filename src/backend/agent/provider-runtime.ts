@@ -2646,6 +2646,11 @@ export class ProviderRuntime implements ProviderPort {
     };
   }
 
+  poolsAccount(provider: AgentProvider, accountId: string | undefined): boolean {
+    if (!this.#providerAccounts?.pool(provider)) return false;
+    return !accountId || !this.#providerAccounts.planless(provider, accountId);
+  }
+
   remainingForBackground(provider: AgentProvider, accountId: string | undefined, model: string): number | null {
     if (!accountUsageCoversModel(provider, model)) return null;
     const account = this.#providerAccounts?.account(provider, accountId);
