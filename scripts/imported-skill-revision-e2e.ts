@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -229,6 +229,54 @@ try {
     );
   });
 
+  const notesPath = join(hermesRoot, "profiles", "alpha", "skills", "notes", "SKILL.md");
+  const writeNotes = (body: string) => write(notesPath, skillMarkdown("notes", body));
+
+  await check("a linked skill that goes back to its earlier text shows no update", async () => {
+    await writeNotes("Write long notes.");
+    await importProfiles();
+    await writeNotes("Write notes.");
+    await importProfiles();
+    const alpha = agentNamed("alpha");
+    const alphaNotes = await skillBySlug("notes-2");
+    assert.ok(alphaNotes);
+    assert.equal(alphaNotes.instructions, "Write notes.");
+    assert.equal(await run(skills.installedRevision(alpha.id, alphaNotes.id)), alphaNotes.version);
+    const states = (await run(skills.listInstalled(alpha.id))).map((skill) => skill.state);
+    assert.ok(!states.includes("update-available"), "Alpha is not offered the text that was taken back.");
+  });
+
+  await check("a linked re-import does not revise the agent's own skill with the numbered name", async () => {
+    const beta = agentNamed("beta");
+    await write(join(beta.workspacePath, "own-source", "SKILL.md"), skillMarkdown("report 3", "My own report."));
+    const own = await run(library.create(beta.id, "own-source"));
+    await run(skills.installLocal({ agentId: beta.id, skillId: own.id, revision: own.version }));
+    const second = await skillBySlug("report-2");
+    assert.ok(second);
+    const alpha = agentNamed("alpha");
+    await run(skills.installLocal({ agentId: alpha.id, skillId: second.id, revision: second.version }));
+    await write(
+      join(hermesRoot, "profiles", "beta", "skills", "report", "SKILL.md"),
+      skillMarkdown("report", "Write a report in four bullets."),
+    );
+    await importProfiles();
+    assert.deepEqual(await run(library.revisions(own.id)), [1], "Beta's own skill gets no revision.");
+    assert.equal((await skillBySlug("report-4"))?.instructions, "Write a report in four bullets.");
+  });
+
+  await check("a skill with an executable script is reused", async () => {
+    const owner = agentNamed("alpha");
+    const folder = join(owner.workspacePath, "script-source");
+    await write(join(folder, "SKILL.md"), skillMarkdown("scripted", "Run it."));
+    await write(join(folder, "run.sh"), "#!/bin/sh\necho ok\n");
+    await chmod(join(folder, "run.sh"), 0o755);
+    const saved = await run(library.create(owner.id, "script-source"));
+    await chmod(join(folder, "run.sh"), 0o644);
+    const imported = await run(library.importSkill(owner.id, "script-source"));
+    assert.equal(imported.skill.id, saved.id);
+    assert.equal(imported.published, false);
+  });
+
   await check("an unreadable older revision does not stop the import", async () => {
     const renamed = await skillBySlug("report-2");
     assert.ok(renamed);
@@ -236,7 +284,7 @@ try {
     const owner = agentNamed("beta");
     await write(join(owner.workspacePath, "damaged-source", "report", "SKILL.md"), skillMarkdown("report", "Other."));
     const imported = await run(library.importSkill(owner.id, "damaged-source/report"));
-    assert.equal(imported.skill.slug, "report-3");
+    assert.equal(imported.skill.slug, "report-5");
   });
 
   await check("a renamed skill pack renames its child skills", async () => {

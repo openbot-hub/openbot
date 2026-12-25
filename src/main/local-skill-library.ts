@@ -15,6 +15,7 @@ import {
   archiveDirectory,
   inspectArchive,
   inspectSkillFile,
+  normalizedFiles,
   numberedSkillBundle,
   quotedSkillMarkdown,
   readSkillArchive,
@@ -32,6 +33,11 @@ export interface ImportedLocalSkill {
   skill: MarketplaceSkillDetail;
   published: boolean;
   renamedFrom: string | null;
+}
+
+export interface ImportedSkillSource {
+  origin: string;
+  installed?: (skillId: string) => Effect.Effect<boolean, LocalSkillFailure>;
 }
 
 export class LocalSkillLibrary {
@@ -220,7 +226,7 @@ export class LocalSkillLibrary {
   importSkill(
     agentId: string,
     sourcePath: string,
-    installed: (skillId: string) => Effect.Effect<boolean, LocalSkillFailure> = () => Effect.succeed(false),
+    source?: ImportedSkillSource,
   ): Effect.Effect<ImportedLocalSkill, LocalSkillFailure> {
     return this.serialize(
       Effect.gen({ self: this }, function* () {
@@ -232,37 +238,45 @@ export class LocalSkillLibrary {
           const renamedFrom = number === 1 ? null : original.name;
           const { slug } = yield* localSync(() => inspectArchive(candidate));
           const current = skills.find((skill) => skill.slug === slug);
-          if (!current) return { skill: yield* this.publishNew(candidate), published: true, renamedFrom };
+          if (!current)
+            return { skill: yield* this.publishNew(candidate, source?.origin), published: true, renamedFrom };
           const same = yield* this.sameRevision(current.id, candidate);
+          if (same === current.version) return { skill: current, published: false, renamedFrom };
+          const ownCopy = renamedFrom === null || (yield* this.hasOrigin(current, source?.origin));
+          if (ownCopy && source?.installed && (yield* source.installed(current.id)))
+            return {
+              skill: yield* this.publishNext(current, candidate, source.origin),
+              published: true,
+              renamedFrom,
+            };
           if (same !== null) return { skill: yield* this.get(current.id, same), published: false, renamedFrom };
-          if (yield* installed(current.id))
-            return { skill: yield* this.publishNext(current, candidate), published: true, renamedFrom };
         }
         return yield* new LocalSkillFailure({ cause: new Error(sourceText("error.skill.localNameTaken")) });
       }),
     );
   }
 
+  private hasOrigin(skill: MarketplaceSkillDetail, origin: string | undefined): Effect.Effect<boolean> {
+    return this.templateOrigin(skill.id, skill.version).pipe(
+      Effect.map((saved) => saved !== null && saved === origin),
+      Effect.orElseSucceed(() => false),
+    );
+  }
+
   private sameRevision(id: string, bytes: Uint8Array): Effect.Effect<number | null, LocalSkillFailure> {
     return Effect.gen({ self: this }, function* () {
-      const incoming = yield* localSync(() => readSkillArchive(bytes));
+      const incoming = yield* localSync(() => normalizedFiles(bytes));
       for (const revision of (yield* this.revisions(id)).sort((a, b) => b - a)) {
         const stored = yield* Effect.result(
           this.bundle(id, revision).pipe(
-            Effect.flatMap((saved) => localSync(() => readSkillArchive(withQuotedFrontmatter(saved)))),
+            Effect.flatMap((saved) => localSync(() => normalizedFiles(withQuotedFrontmatter(saved)))),
           ),
         );
         if (Result.isFailure(stored)) {
           logger.warn(`OpenBot skipped revision ${revision} of local skill ${id}: it could not be read.`);
           continue;
         }
-        const { files, executable } = stored.success;
-        if (
-          sameSkillFiles(incoming.files, files) &&
-          incoming.executable.size === executable.size &&
-          [...incoming.executable].every((name) => executable.has(name))
-        )
-          return revision;
+        if (sameSkillFiles(incoming, stored.success)) return revision;
       }
       return null;
     });
